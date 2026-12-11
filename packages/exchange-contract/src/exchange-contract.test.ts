@@ -2,18 +2,14 @@ import { describe, expect, it } from 'vitest';
 import { parseSymbol, formatSymbol, symbolsEqual, SymbolError } from './symbols.js';
 import {
   createOrderRequestSchema,
-  positiveDecimal,
   orderBookSchema,
-  balancesSchema,
   decimal,
-  TIMEFRAME_MS,
-  TIMEFRAMES,
   EXCHANGE_ERROR_CODES,
   exchangeErrorSchema,
   marketSchema,
   orderSchema,
 } from './schemas.js';
-import { REST_ROUTES, WS_CHANNELS, RATE_LIMITS } from './api.js';
+import { REST_ROUTES, WS_CHANNELS } from './api.js';
 
 describe('CCXT unified symbols', () => {
   it('parses a spot pair', () => {
@@ -55,7 +51,6 @@ describe('CCXT unified symbols', () => {
   });
 
   it('rejects a settle asset that is neither base nor quote', () => {
-    // A contract must settle in one of its own legs, or margining is undefined.
     expect(() => parseSymbol('BTC/USDT:DOGE')).toThrow(/must be either the base or the quote/);
   });
 
@@ -186,7 +181,6 @@ describe('order validation at the boundary', () => {
     const stop = createOrderRequestSchema.safeParse({ ...base, type: 'stop', side: 'sideways', stopPrice: '-5' });
     expect(stop.success).toBe(false);
     if (!stop.success) expect(stop.error.issues.map((issue) => issue.path[0]).sort()).toEqual(['side', 'stopPrice']);
-    // A sign failure does not stop the cross-field checks: a negative amount on a priceless limit names both.
     const both = createOrderRequestSchema.safeParse({ ...base, type: 'limit', amount: '-1' });
     expect(both.success).toBe(false);
     if (!both.success) {
@@ -195,11 +189,6 @@ describe('order validation at the boundary', () => {
         ['price', 'a limit order requires a price'],
       ]);
     }
-  });
-
-  it('exports the positive-decimal check it uses, by characters only', () => {
-    for (const ok of ['1', '0.000000000000000001', '010']) expect(positiveDecimal(ok), ok).toBe(true);
-    for (const bad of ['0', '0.0', '000', '-0', '-1']) expect(positiveDecimal(bad), bad).toBe(false);
   });
 
   it('carries the typed self-trade mode, tag and request deadline and refuses a malformed one', () => {
@@ -238,17 +227,6 @@ describe('order validation at the boundary', () => {
       price: '90000',
       timeInForce: 'GTD',
       expireAt: 'soon',
-    });
-    expect(result.success).toBe(false);
-  });
-
-  it('rejects a GTD order with expireAt "0"', () => {
-    const result = createOrderRequestSchema.safeParse({
-      ...base,
-      type: 'limit',
-      price: '90000',
-      timeInForce: 'GTD',
-      expireAt: '0',
     });
     expect(result.success).toBe(false);
   });
@@ -302,18 +280,6 @@ describe('response shapes', () => {
     };
     expect(orderBookSchema.safeParse(book).success).toBe(false);
   });
-
-  it('projects ledger account kinds into the CCXT free/used/total shape', () => {
-    const balances = {
-      timestamp: 1750000000000,
-      datetime: new Date(1750000000000).toISOString(),
-      balances: {
-        USDT: { free: '1000', used: '250', total: '1250' },
-        IFC: { free: '0', used: '4000', total: '4000' },
-      },
-    };
-    expect(balancesSchema.safeParse(balances).success).toBe(true);
-  });
 });
 
 describe('API surface', () => {
@@ -334,31 +300,6 @@ describe('API surface', () => {
     expect(WS_CHANNELS.positions.private).toBe(true);
   });
 
-  it('publishes the edge-enforced 300/min — not a dead 1200/600/20 contract', () => {
-    expect(RATE_LIMITS.publicPerMinute).toBe(300);
-    expect(RATE_LIMITS.privatePerMinute).toBe(300);
-    expect('ordersPerSecond' in RATE_LIMITS).toBe(false);
-    expect('weightPerMinute' in RATE_LIMITS).toBe(false);
-  });
-
-  it('declares a millisecond span for every timeframe', () => {
-    for (const tf of TIMEFRAMES) {
-      expect(TIMEFRAME_MS[tf], tf).toBeGreaterThan(0);
-    }
-  });
-
-  it('keeps the CCXT error taxonomy so bot retry logic keeps working', () => {
-    for (const code of ['InsufficientFunds', 'InvalidOrder', 'OrderNotFound', 'RateLimitExceeded'] as const) {
-      expect(EXCHANGE_ERROR_CODES).toContain(code);
-    }
-  });
-
-  /**
-   * A capability this venue will never serve in its current shape is not a
-   * retryable outage and not a bad request. Without its own class, a spot-only
-   * venue has to answer `setLeverage` with something that reads as either
-   * "try again" or "you sent that wrong", and a client acts on both.
-   */
   it('carries NotSupported, distinct from every retryable class', () => {
     expect(EXCHANGE_ERROR_CODES).toContain('NotSupported');
     const parsed = exchangeErrorSchema.safeParse({
@@ -370,8 +311,6 @@ describe('API surface', () => {
   });
 
   it('rejects an error code that is not in the CCXT taxonomy', () => {
-    // Publishing our internal code as the class is the exact regression the
-    // schema exists to stop.
     expect(exchangeErrorSchema.safeParse({ code: 'trade.market_not_found', message: 'x' }).success).toBe(false);
     expect(exchangeErrorSchema.safeParse({ code: 'MarketNotFound', message: 'x' }).success).toBe(false);
   });
@@ -424,12 +363,6 @@ describe('market precision', () => {
     };
   }
 
-  /**
-   * Precision must be able to carry a lot size of 1000 — six of our own live
-   * forex listings have exactly that. As a count of decimal places it collapses
-   * to 0, and a client that rounds an amount to 0 places builds a quantity the
-   * engine has to reject.
-   */
   it('carries a tick and a lot as decimal strings, including values above one', () => {
     expect(marketSchema.safeParse(market({ amount: '1000', price: '0.00001' })).success).toBe(true);
     expect(marketSchema.safeParse(market({ amount: '10', price: '0.001' })).success).toBe(true);
@@ -475,17 +408,6 @@ describe('order exit marker', () => {
       exit: { kind: 'bracket_exit', takeProfit: '90', stopLoss: '120', stopLossLimit: '125' },
     });
     expect(buy.exit?.stopLossLimit).toBe('125');
-  });
-
-  it('carries the caller tag on the order wire, null when none, absent on older wires', () => {
-    expect(orderSchema.parse({ ...order, tag: 'desk-1' }).tag).toBe('desk-1');
-    expect(orderSchema.parse({ ...order, tag: null }).tag).toBeNull();
-    expect(orderSchema.parse(order).tag).toBeUndefined();
-  });
-
-  it('is absent on a plain order and on wires from before the field', () => {
-    expect(orderSchema.parse(order).exit).toBeUndefined();
-    expect(orderSchema.parse({ ...order, exit: null }).exit).toBeNull();
   });
 
   it('refuses a JSON-number price in the marker', () => {

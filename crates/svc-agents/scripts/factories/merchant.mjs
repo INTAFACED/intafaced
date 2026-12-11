@@ -1,7 +1,3 @@
-// The merchant's parity cases (`record-factories.mjs`): the policy, every branch of the approval-rate watch, and the
-// metered run's refusals before any session. A case's `port` is svc-pay's metrics answer, served to the real HTTP port
-// by a fake fetch (`{ status, body }`, or `{ throws: true }`), signed with `port.secret` when it names one.
-
 const NOW = '2026-11-19T00:00:00.000Z';
 const FRESH = '2026-11-18T23:59:30.000Z';
 

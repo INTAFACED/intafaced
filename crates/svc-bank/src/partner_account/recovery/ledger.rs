@@ -1,12 +1,3 @@
-//! svc-ledger as this slice's recovery claims and closure check read it (packages/ledger-client's http-client.ts
-//! `balances`, through svc-bank's read budget in ledger-client.ts): one owner's balances, signed as svc-bank. svc-bank
-//! holds no balance; every figure here is the ledger's answer at the moment of asking.
-//!
-//! A recovery sweep posts a `bankTransfer` recipe in the `recovery` key space through svc-ledger's `postRecipe` door,
-//! as every other slice posts (`spaces::ports::LedgerHttp::post_recipe`): svc-ledger builds the entries from the recipe
-//! and its business inputs; none is ever assembled here. A door built without the service's environment ([`Unwired`])
-//! posts nothing and the sweep is refused before anything is written.
-
 use std::time::{Duration, Instant as Clock};
 
 use service_kit::http::{Fetch, HttpRequest};
@@ -14,7 +5,6 @@ use service_kit::json::{self, Json};
 use service_kit::money::{Amount, js_trim, parse_amount};
 use service_kit::s2s::CallSigner;
 
-/// One ledger account (`AccountRef`). `purpose` is part of the account's identity.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AccountRef {
     pub owner_type: String,
@@ -36,12 +26,10 @@ impl AccountRef {
         }
     }
 
-    /// `accountPurpose`: the trimmed purpose, or empty.
     pub fn purpose(&self) -> &str {
         self.purpose.as_deref().map_or("", js_trim)
     }
 
-    /// The account as `postRecipe`'s input names it, in `AccountRef`'s key order; `purpose` only when it has one.
     pub fn json(&self) -> Json {
         let mut fields = vec![
             ("ownerType".to_owned(), Json::str(self.owner_type.clone())),
@@ -55,7 +43,6 @@ impl AccountRef {
         Json::Object(fields)
     }
 
-    /// `accountKey`.
     pub fn key(&self) -> String {
         format!(
             "{}:{}:{}:{}:{}",
@@ -68,15 +55,12 @@ impl AccountRef {
     }
 }
 
-/// One balance the ledger reports.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Balance {
     pub account: AccountRef,
     pub amount: Amount,
 }
 
-/// `recipes.bankTransfer({ transferId, occurrence, from, to, amount, kind: 'manual', keySpace })`: what the recipe is
-/// asked to post, never its entries.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BankTransfer {
     pub transfer_id: String,
@@ -87,14 +71,12 @@ pub struct BankTransfer {
     pub key_space: &'static str,
 }
 
-/// Why a post did not book: the ledger's own refusal (`LedgerError` with its code), or anything else.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum PostError {
     Ledger { code: String, message: String },
     Other(String),
 }
 
-/// `DEFINITE_POST_REFUSAL_CODES`: only these prove nothing was booked.
 pub const DEFINITE_POST_REFUSALS: [&str; 5] = [
     "ledger.insufficient_funds",
     "ledger.invalid_entry",
@@ -103,18 +85,12 @@ pub const DEFINITE_POST_REFUSALS: [&str; 5] = [
     "ledger.frozen",
 ];
 
-/// svc-ledger as the slice uses it.
 pub trait Ledger: Send + Sync {
-    /// `balances(ownerType, ownerId)`; `Err` is a read that failed.
     fn balances(&self, owner_type: &str, owner_id: &str) -> Result<Vec<Balance>, String>;
-    /// Whether a post door is wired at all.
     fn posts(&self) -> bool;
-    /// `post(recipes.bankTransfer(...))`: the booked transaction's id.
     fn bank_transfer(&self, transfer: &BankTransfer) -> Result<String, PostError>;
 }
 
-/// A door built without the service's environment (no `INTERNAL_SERVICE_SECRET`, which env.ts requires): every read
-/// fails, as the TypeScript replay's unwired ledger does, and nothing posts.
 pub struct Unwired;
 
 impl Ledger for Unwired {
@@ -133,23 +109,18 @@ impl Ledger for Unwired {
     }
 }
 
-/// The read budget (`READ_BUDGET`): 3 s an attempt, one retry after 150 ms, 5 s for the call.
 const READ_TIMEOUT_MS: u64 = 3_000;
 const READ_DEADLINE_MS: u64 = 5_000;
 const RETRY_DELAY_MS: u64 = 150;
-/// `RETRYABLE_STATUS`.
 const RETRYABLE: [u16; 3] = [502, 503, 504];
 
-/// svc-ledger over HTTP (`createLedgerClient`'s reader), signed as svc-bank for svc-ledger.
 pub struct HttpLedger {
     pub base: String,
     pub signer: CallSigner,
     pub fetch: Box<dyn Fetch>,
-    /// svc-ledger's `postRecipe` door, as every slice posts through it; `None` for a reader that never posts.
     pub post: Option<Box<dyn crate::spaces::ports::Ledger>>,
 }
 
-/// `recipes.bankTransfer`'s input for `t`, and the business key svc-ledger books it under.
 pub fn bank_transfer_input(t: &BankTransfer) -> (Json, String) {
     let kind = if t.key_space == "sched" {
         "scheduled"
@@ -174,7 +145,6 @@ pub fn bank_transfer_input(t: &BankTransfer) -> (Json, String) {
 }
 
 impl HttpLedger {
-    /// `createLedgerTransport`'s call: `POST <base><path>` with the body signed over its exact bytes.
     pub fn call_json(&self, path: &str, body: &Json) -> Result<Json, String> {
         let base = self.base.strip_suffix('/').unwrap_or(&self.base);
         let target = format!("{base}{path}");
@@ -237,7 +207,6 @@ fn text_of(row: &Json, key: &str) -> Result<String, String> {
     }
 }
 
-/// `balancesWire`: each row's account id, asset, kind, optional purpose and amount; '' (or none) is no purpose.
 pub fn parse_balances(
     owner_type: &str,
     owner_id: &str,
@@ -378,7 +347,6 @@ mod tests {
         assert!(Unwired.balances("user", "u").is_err());
     }
 
-    /// svc-ledger's recipe door as the post sees it: each call recorded, answered in turn.
     struct Recipes(
         Arc<Mutex<Vec<(String, String, String)>>>,
         Mutex<Vec<Result<&'static str, crate::spaces::ports::PostFailure>>>,
@@ -453,7 +421,6 @@ mod tests {
         )));
         assert!(l.posts());
         let from = AccountRef::available("user", "owner", "USDT");
-        // The sweep row's key (`plan`): bank.transfer.recovery:<claim>:<account key>:<round>.
         let row_key = format!("bank.transfer.recovery:claim-1:{}:2", from.key());
         let t = BankTransfer {
             transfer_id: format!("claim-1:{}", from.key()),

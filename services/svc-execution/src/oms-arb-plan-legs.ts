@@ -1,10 +1,3 @@
-/**
- * OMS external arb legs plan door — inventory-based execution only (D26-P1-X4).
- *
- * Plans buy+sell legs for a spotted opportunity. Refuses when either venue lacks
- * pre-positioned inventory — never sizes on bridge fantasy. Planning both legs
- * does not make their later cross-venue submission atomic.
- */
 import { parseAmount } from '@intafaced/ledger-client';
 
 export type OmsArbPlanLegsInput = {
@@ -15,16 +8,16 @@ export type OmsArbPlanLegsInput = {
   readonly inventory: { readonly prePositionedByVenue: Readonly<Record<string, boolean>> };
 };
 
-export type OmsArbPlanLegRefuseReason = 'same_venue' | 'inventory_missing' | 'invalid_amount';
+type OmsArbPlanLegRefuseReason = 'same_venue' | 'inventory_missing' | 'invalid_amount';
 
-export type OmsArbLeg = {
+type OmsArbLeg = {
   readonly side: 'buy' | 'sell';
   readonly venueId: string;
   readonly symbol: string;
   readonly amount: string;
 };
 
-export type OmsArbPlanLegsAccepted = {
+type OmsArbPlanLegsAccepted = {
   readonly ok: true;
   readonly atomic: false;
   readonly symbol: string;
@@ -32,7 +25,7 @@ export type OmsArbPlanLegsAccepted = {
   readonly legs: readonly [OmsArbLeg, OmsArbLeg];
 };
 
-export type OmsArbPlanLegsRefusal = {
+type OmsArbPlanLegsRefusal = {
   readonly ok: false;
   readonly reason: OmsArbPlanLegRefuseReason;
   readonly detail: string;
@@ -40,7 +33,6 @@ export type OmsArbPlanLegsRefusal = {
 
 export type OmsArbPlanLegsResult = OmsArbPlanLegsAccepted | OmsArbPlanLegsRefusal;
 
-/** Legacy symbol name retained for callers; the returned contract is explicitly non-atomic. */
 export function planOmsArbAtomicLegs(input: OmsArbPlanLegsInput): OmsArbPlanLegsResult {
   let amount;
   try {

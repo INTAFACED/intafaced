@@ -9,19 +9,13 @@ import type { PayPayoutListItem as PayoutItem } from '@intafaced/contracts/pay-p
 const PAYOUT_STATUSES = ['pending', 'posted', 'paid_out', 'failed'] as const;
 export type PayoutStatus = (typeof PAYOUT_STATUSES)[number];
 
-/** Everything the payout counts are worked out from, read once so Settlements, Payouts and Balances can never disagree. */
 export type PayoutPicture = {
   items: PayoutItem[];
-  /** The newest approval request per settlement, or null when the approvals could not be read. */
   approvals: ReadonlyMap<string, Approval> | null;
-  /** True per status when the service has more rows than the page read, so a count must say "newest". */
   more: Record<PayoutStatus, boolean>;
   approvalsMore: boolean;
   tally: PayoutTally;
 };
-
-/** How many approval requests are read to know each settlement's newest one. */
-const APPROVALS_READ = 50;
 
 async function readStatus(portal: PortalApi, merchantId: string, status: PayoutStatus, signal: AbortSignal) {
   const direct = await portal.payoutPage({ status }, undefined, signal, 25);
@@ -30,7 +24,6 @@ async function readStatus(portal: PortalApi, merchantId: string, status: PayoutS
     return { ok: true as const, data: { items: page.items, more: page.nextCursor !== null } };
   }
   if (!isNotLive(direct)) return direct;
-  // The payouts list is not released: a payout is the second half of a settlement, so read the settlements instead.
   const derived = await portal.settlementPage(merchantId, { status }, undefined, signal);
   if (!derived.ok) return derived;
   return {
@@ -78,16 +71,10 @@ async function loadPayoutPicture(portal: PortalApi, merchantId: string, signal: 
   return { ok: true, data: { items, approvals, more, approvalsMore, tally: tallyPayouts(items, approvals) } };
 }
 
-/** The shared read behind the payout counts and the state shown on every payout row. */
 export function usePayoutPicture(portal: PortalApi, merchantId: string) {
   return useResource((signal) => loadPayoutPicture(portal, merchantId, signal), `money:payout-picture:${merchantId}`);
 }
 
-/**
- * A count for display: the exact number when everything it depends on was read in full, otherwise "N newest" because
- * older rows were not read. `states` are the payout states the count adds up (ready is built from posted rows and the
- * approvals, so it depends on both).
- */
 export function pictureCount(
   picture: Pick<PayoutPicture, 'tally' | 'more' | 'approvalsMore'>,
   state: keyof PayoutTally,

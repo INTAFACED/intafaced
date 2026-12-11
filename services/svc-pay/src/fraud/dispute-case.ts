@@ -1,8 +1,5 @@
 import type { Sql, TransactionSql } from 'postgres';
 import {
-  CHARGEBACK_LEDGER_REFUSE_CODE,
-  CHARGEBACK_LEDGER_SOCKET_ID,
-  CHARGEBACK_LEDGER_UNCOVERED_CODE,
   refuseChargebackLedgerPost,
   refuseChargebackNothingToReverse,
   refuseChargebackNotInOurCustody,
@@ -13,17 +10,6 @@ import {
   type ChargebackLedgerRefuse,
 } from './chargeback-ledger-socket.js';
 
-/**
- * pay.fraud — chargeback **case** mechanism (D26-P1-P5).
- *
- * Records dispute lifecycle (open → contested | accepted | won | lost) so the
- * `disputed` payment status is no longer a dead end with no writer.
- *
- * `ledgerWire: 'posted'` only when the caller supplies a ledger tx id.
- * Anything else is a named refuse — never a silent book entry. Outcome
- * posts live next to the opening post. Blocklist content is Class X.
- */
-
 export type DisputeCaseStatus = 'open' | 'contested' | 'accepted' | 'won' | 'lost';
 
 export interface DisputeCase {
@@ -32,19 +18,13 @@ export interface DisputeCase {
   readonly merchantId: string;
   readonly amount: string;
   readonly assetId: string;
-  /** Scheme reason code — never translated; may be empty when rail omitted it. */
   readonly reasonCode: string | null;
   readonly status: DisputeCaseStatus;
   readonly openedAt: string;
   readonly updatedAt: string;
   readonly contestedAt: string | null;
   readonly closedAt: string | null;
-  /** True when payment status was moved to disputed by this open. */
   readonly paymentMarkedDisputed: boolean;
-  /**
-   * Posted only with a real ledger tx id. Fixture / cover-fail stay refuse-closed
-   * so HTTP cannot claim value moved.
-   */
   readonly ledgerWire: 'posted' | 'refused';
   readonly ledgerRefuse: ChargebackLedgerRefuse | null;
   readonly ledgerTxId: string | null;
@@ -74,16 +54,12 @@ export interface OpenDisputeCaseInput {
   readonly reasonCode?: string | null;
   readonly paymentMarkedDisputed?: boolean;
   readonly now?: Date;
-  /** Supplied only after ledger-client opening recipe returns a tx id. */
   readonly ledgerPost?: { readonly txId: string };
-  /** Cover-fail or other named refuse; absent without ledgerPost → unwired socket. */
   readonly ledgerRefuse?: ChargebackLedgerRefuse;
 }
 
-/** Sync memory store or async Postgres store. Callers that share the interface await. */
 type Awaitable<T> = T | Promise<T>;
 
-/** A pool query or the caller's open transaction. Both are template tags. */
 export type DisputeQuery = Sql | TransactionSql;
 
 export type RailResolutionOutcome = 'won' | 'lost' | 'closed';
@@ -99,17 +75,11 @@ export interface DisputeCaseStore {
   open(input: OpenDisputeCaseInput): Awaitable<DisputeCase>;
   get(disputeId: string): Awaitable<DisputeCase | null>;
   listForPayment(paymentId: string): Awaitable<readonly DisputeCase[]>;
-  /** Every case owned by one merchant, oldest first. Merchant-scoped reads (W15) start here, never from `get`. */
   listForMerchant(merchantId: string): Awaitable<readonly DisputeCase[]>;
-  /** `query`, when passed, is the caller's open transaction. The memory store ignores it. */
   contest(disputeId: string, now?: Date, query?: DisputeQuery): Awaitable<DisputeCase>;
   accept(disputeId: string, now?: Date, query?: DisputeQuery): Awaitable<DisputeCase>;
   markWon(disputeId: string, now?: Date): Awaitable<DisputeCase>;
   markLost(disputeId: string, now?: Date): Awaitable<DisputeCase>;
-  /**
-   * Move a case from a rail won/lost/closed delivery. The same rail event id
-   * returns the case unchanged. A missing case returns null.
-   */
   applyRailResolution(input: RailResolutionInput): Awaitable<DisputeCase | null>;
 }
 
@@ -121,20 +91,14 @@ const RAIL_OUTCOME_STATUS: Record<RailResolutionOutcome, DisputeCaseStatus> = {
   closed: 'accepted',
 };
 
-/** Accepted, won, and lost do not move again. */
 export function isTerminalDisputeStatus(status: DisputeCaseStatus): boolean {
   return TERMINAL.has(status);
 }
 
-/**
- * A rail delivery names a different close than the one already stored.
- * The same outcome (`closed` is `accepted`) is not a conflict.
- */
 export function railOutcomeConflicts(status: DisputeCaseStatus, outcome: RailResolutionOutcome): boolean {
   return TERMINAL.has(status) && status !== RAIL_OUTCOME_STATUS[outcome];
 }
 
-/** Validate an open and build the row. Does not read or write a store. */
 export function buildOpenDisputeCase(input: OpenDisputeCaseInput): DisputeCase {
   const disputeId = input.disputeId?.trim();
   if (!disputeId) {
@@ -167,7 +131,6 @@ export function buildOpenDisputeCase(input: OpenDisputeCaseInput): DisputeCase {
   };
 }
 
-/** The next row, or a typed refusal. Does not write a store. */
 export function buildDisputeTransition(
   current: DisputeCase,
   next: DisputeCaseStatus,
@@ -279,17 +242,9 @@ export class MemoryDisputeCaseStore implements DisputeCaseStore {
   }
 }
 
-/**
- * Process-local default for unit tests and routers that do not receive a store.
- * Production `index.ts` uses `PostgresDisputeCaseStore` instead.
- */
 export const defaultDisputeCaseStore = new MemoryDisputeCaseStore();
 
 export {
-  CHARGEBACK_LEDGER_REFUSE_CODE,
-  CHARGEBACK_LEDGER_SOCKET_ID,
-  CHARGEBACK_LEDGER_UNCOVERED_CODE,
-  refuseChargebackLedgerPost,
   refuseChargebackNothingToReverse,
   refuseChargebackNotInOurCustody,
   refuseChargebackOpeningPostedShortfallUnfunded,

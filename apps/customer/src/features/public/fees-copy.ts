@@ -1,6 +1,5 @@
 import { defineCopy } from '../../shared/i18n';
 
-// English source only. Every rate on the page is read from the published schedule; a blank one reads "not set".
 export const feesCopy = defineCopy('public-fees', {
   title: 'Trading fees',
   lead: 'What you pay to trade spot, by pair group and tier. A fee is a share of the value traded, taken from what you receive.',

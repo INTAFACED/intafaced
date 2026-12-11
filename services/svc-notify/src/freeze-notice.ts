@@ -1,18 +1,6 @@
 import { isMessageKey } from '@intafaced/i18n';
 import type { NotifyService } from './notify-service.js';
 
-/**
- * One audience-all inbox notice when the platform-wide posting freeze (svc-ledger)
- * is set or cleared.
- *
- * Reports the svc-ledger posting freeze only. It neither sets nor clears a freeze
- * and is not about the single-account freeze that belongs to svc-identity.
- *
- * The event carries an internal reason and an actor. Neither is read here: they
- * are not params, not copy, and not in any response. A customer learns that
- * postings are paused or resumed, nothing about why or who.
- */
-
 const FREEZE_NOTICE_SUBJECT = 'intafaced.notify.ledger.freeze.updated';
 const FREEZE_COPY_UNSET = 'notify.freeze_copy_unset' as const;
 
@@ -21,8 +9,7 @@ const FREEZE_CLEARED_KIND = 'ledger.freeze.cleared';
 const FREEZE_SET_KEYS = { title: 'notify.ledger.freeze.set.title', body: 'notify.ledger.freeze.set.body' } as const;
 const FREEZE_CLEARED_KEYS = { title: 'notify.ledger.freeze.cleared.title', body: 'notify.ledger.freeze.cleared.body' } as const;
 
-/** The copy keys are not in the catalog: nothing is written, and the event is redelivered. */
-export class FreezeCopyUnsetError extends Error {
+class FreezeCopyUnsetError extends Error {
   readonly code = FREEZE_COPY_UNSET;
   constructor(readonly keys: readonly string[]) {
     super(`${FREEZE_COPY_UNSET}: ${keys.join(', ')}`);
@@ -35,7 +22,6 @@ export interface FreezeUpdate {
   readonly changedAt: string;
 }
 
-/** Business key `freeze:{changedAt}:{frozen}`; a redelivery writes no second row. */
 export async function noticeFreezeChange(
   notify: NotifyService,
   update: FreezeUpdate,

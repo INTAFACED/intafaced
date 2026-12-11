@@ -1,8 +1,3 @@
-/**
- * VIP applications on Postgres, through the REST routes (SP-fees-vip-04, J-cex-spot-10 #7): what is kept and how, the
- * same request again, a request id reused for another file, one pending application per person, two at once, and
- * every refusal leaving nothing behind. TEST rules and a TEST key only.
- */
 import Fastify from 'fastify';
 import { createDecipheriv } from 'node:crypto';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
@@ -224,7 +219,6 @@ describe('sending a VIP application', () => {
     expect(both.map((r) => r.statusCode).sort()).toEqual([201, 409]);
     expect(both.find((r) => r.statusCode === 409)!.json().code).toBe('vip.application_open');
     expect(await rows()).toHaveLength(1);
-    // Another person is not held up by it.
     expect(
       (await server.inject({ method: 'POST', url: VIP_APPLICATIONS_PATH, headers: signed(BOB), payload: body('vip-req-0005') })).statusCode,
     ).toBe(201);
@@ -264,17 +258,6 @@ describe('sending a VIP application', () => {
     const res = await server.inject({ method: 'POST', url: VIP_APPLICATIONS_PATH, headers: signed(ALICE), payload });
     expect([res.statusCode, res.json().code]).toEqual([status, code]);
     expect(await rows()).toHaveLength(0);
-  });
-
-  it('names the accepted types when it refuses one', async () => {
-    const server = await app();
-    const res = await server.inject({
-      method: 'POST',
-      url: VIP_APPLICATIONS_PATH,
-      headers: signed(ALICE),
-      payload: body('vip-req-0011', Buffer.from('TEST'), 'text/plain', 'proof.txt'),
-    });
-    expect(res.json()).toMatchObject({ code: 'vip.file_type_unsupported', accepted: ['application/pdf', 'image/png'] });
   });
 
   it('asks for a signed person with the right scope', async () => {

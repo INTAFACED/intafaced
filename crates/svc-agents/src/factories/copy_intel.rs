@@ -1,13 +1,3 @@
-//! `copyIntel.*` (`router.ts` `copyIntel`, `copy-intel/`): Copy-Intel's policy, its audited leader stats over the
-//! caller's fixtures, the directory they are presented in, and the metered stats run over svc-trade's live leaders.
-//!
-//! Nothing here invents a leader, a PnL, a win rate or a ranking: a dark copy plane, a live plane without the owner's
-//! sealed allowlist (`LIVE_TRADE_COPY_LEADER_PLANE_OPEN`, `LIVE_TRADE_COPY_LEADER_IDS`), an incomplete row or a bad
-//! window is a typed refusal, and a directory is always in `leaderId` order, never by returns (D26-P1-A5). `realisedPnl`
-//! is money: it is checked as a scaled integer and handed back as the caller's own text, never a `number`. The win rate
-//! is a unitless ratio the TypeScript computes in doubles. The free-text returns-board refusal on the session's engine
-//! call is the runtime's (`runtime/copy_intel.rs`).
-
 use std::cmp::Ordering;
 
 use service_kit::http::{Fetch, HttpRequest};
@@ -23,14 +13,10 @@ use super::{Cx, json_str, metered_run, strings, unmetered};
 use crate::runtime::{ActInput, act};
 use crate::runtime::{Rt, RunError, denied};
 
-/// `COPY_INTEL_AGENT_ID`.
 pub const AGENT_ID: &str = "copy-intel";
-/// `COPY_INTEL_LEADERS_TOOL`: the declared read of one leader's fixture.
 pub const LEADERS_TOOL: &str = "trade.copy.leaders.read";
-/// `COPY_INTEL_STATS_WRITE_TOOL`: the declared write of one audited stat.
 pub const STATS_WRITE_TOOL: &str = "trade.copy.stats.write";
 
-/// `COPY_INTEL_MONEY_WRITE_TOOLS`.
 pub const MONEY_WRITE_TOOLS: [&str; 7] = [
     "ledger.post",
     "trade.order",
@@ -41,7 +27,6 @@ pub const MONEY_WRITE_TOOLS: [&str; 7] = [
     "p2p.release",
 ];
 
-/// `FORBIDDEN_RETURNS_RANK_KEYS`.
 pub const FORBIDDEN_RETURNS_RANK_KEYS: [&str; 11] = [
     "realisedPnl",
     "realizedPnl",
@@ -56,7 +41,6 @@ pub const FORBIDDEN_RETURNS_RANK_KEYS: [&str; 11] = [
     "rank",
 ];
 
-/// `RETURNS_RANK_SORT_KEYS`.
 pub const RETURNS_RANK_SORT_KEYS: [&str; 11] = [
     "returns",
     "return",
@@ -71,7 +55,6 @@ pub const RETURNS_RANK_SORT_KEYS: [&str; 11] = [
     "roi",
 ];
 
-/// `MARKETING_BOARD_MODES`.
 pub const MARKETING_BOARD_MODES: [&str; 7] = [
     "marketing_board",
     "leaderboard",
@@ -82,23 +65,15 @@ pub const MARKETING_BOARD_MODES: [&str; 7] = [
     "ranked",
 ];
 
-/// `RETURNS_RANKED_BOARD_REFUSE_REASON`.
 pub const RETURNS_RANKED_BOARD_REFUSE_REASON: &str = "returns_ranked_board_forbidden";
 
 const EMPTY_KEY: &str = "agents.copy_intel.empty";
 const UNAVAILABLE_KEY: &str = "agents.copy_intel.unavailable";
 
-/// `isForbiddenReturnsRankKey`.
 pub fn is_forbidden_returns_rank_key(rank_by: &str) -> bool {
     FORBIDDEN_RETURNS_RANK_KEYS.contains(&rank_by)
 }
 
-// ── The live plane ─────────────────────────────────────────────────────────
-
-/// The owner's live leader plane, as `live-leader-plane-refuse.ts` reads it from the process environment (read once at
-/// start-up here, into `Factories`, as the environment does not change while the process runs):
-/// open only when `LIVE_TRADE_COPY_LEADER_PLANE_OPEN` trims to `true`, with the trimmed, non-blank ids of
-/// `LIVE_TRADE_COPY_LEADER_IDS`.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct LivePlane {
     pub open: bool,
@@ -106,7 +81,6 @@ pub struct LivePlane {
 }
 
 impl LivePlane {
-    /// The plane read through `lookup` (a variable's value, or none when unset).
     pub fn from_lookup(lookup: impl Fn(&str) -> Option<String>) -> LivePlane {
         let open =
             lookup("LIVE_TRADE_COPY_LEADER_PLANE_OPEN").is_some_and(|v| js_trim(&v) == "true");
@@ -123,8 +97,6 @@ impl LivePlane {
         LivePlane { open, ids }
     }
 
-    /// `isLiveLeaderPlaneAllowlisted(requested)`: the plane open, a sealed list, and the caller naming a non-empty subset
-    /// of it.
     pub fn allowlisted(&self, requested: Option<&[String]>) -> bool {
         if !self.open || self.ids.is_empty() {
             return false;
@@ -134,19 +106,14 @@ impl LivePlane {
     }
 }
 
-// ── The stats ──────────────────────────────────────────────────────────────
-
-/// `Date.parse(value)` of whatever a fixture's window holds: its `String(value)`.
 fn date_of(v: &Value) -> Option<i64> {
     date_parse(&v.js_string())
 }
 
-/// `Number.isInteger(value)`.
 fn integer(v: &Value) -> Option<f64> {
     v.as_number().filter(|n| n.is_finite() && n.fract() == 0.0)
 }
 
-/// `winRate(closed, winning)`: none for a negative count or more winners than trades.
 #[expect(
     clippy::float_arithmetic,
     reason = "a unitless ratio of two counts, never money: the TypeScript divides doubles"
@@ -161,7 +128,6 @@ fn win_rate(closed: f64, winning: f64) -> Option<String> {
     Some(to_fixed(winning / closed, 4))
 }
 
-/// One built stat: its leader, the stat as it leaves the service, and its audit row.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Built {
     pub leader_id: String,
@@ -169,7 +135,6 @@ pub struct Built {
     pub audit: Json,
 }
 
-/// `buildLeaderStats`' outcome: `ok`'s stats with their audit rows, or the answer of any other status.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Stats {
     Ok {
@@ -194,14 +159,10 @@ fn unavailable(reason: &str) -> Json {
     ])
 }
 
-/// The JSON of a value a fixture field holds (`undefined` dropped by the caller).
 fn json_of(v: &Value) -> Json {
     v.to_json().unwrap_or(Json::Null)
 }
 
-/// `buildLeaderStats(fixtures, { now, copyPlane, leaderAllowlist })`: the dark and the unsealed live plane refuse; the
-/// allowlist scopes the rows (a missing or empty one keeps all); an incomplete row is skipped, a bad window refuses the
-/// whole build; stats keep the fixtures' order.
 pub fn build_leader_stats(
     fixtures: &[Json],
     now: Instant,
@@ -267,8 +228,6 @@ pub fn build_leader_stats(
             skipped += 1;
             continue;
         };
-        // A truthy leader the allowlist did not scope is a string on every path that reaches here but the pure
-        // build's, whose input schema holds it to one.
         let leader_id = leader.js_string();
         let stat = Json::obj([
             ("leaderId", json_of(leader)),
@@ -309,17 +268,14 @@ pub fn build_leader_stats(
     }
 }
 
-/// JavaScript's `a < b` on two strings: by UTF-16 code units.
 fn js_cmp(a: &str, b: &str) -> Ordering {
     a.encode_utf16().cmp(b.encode_utf16())
 }
 
-/// `sortDirectoryByLeaderId`: a stable `leaderId` order, never by performance.
 fn sort_by_leader<T>(rows: &mut [T], id: impl Fn(&T) -> &str) {
     rows.sort_by(|a, b| js_cmp(id(a), id(b)));
 }
 
-/// The directory's presentation head.
 fn presentation() -> Json {
     Json::obj([
         ("kind", Json::str("directory")),
@@ -340,8 +296,6 @@ fn pair(k: &str, v: Json) -> (String, Json) {
     (k.to_owned(), v)
 }
 
-/// The door's `ok` stats and audit: the stats in `leaderId` order, each with the last audit row written for its leader
-/// (`new Map(audit.map(a => [a.leaderId, a]))`).
 fn ordered(stats: &[(String, Json)], audit: &[(String, Json)]) -> (Json, Json) {
     let mut sorted: Vec<&(String, Json)> = stats.iter().collect();
     sort_by_leader(&mut sorted, |s| s.0.as_str());
@@ -358,7 +312,6 @@ fn ordered(stats: &[(String, Json)], audit: &[(String, Json)]) -> (Json, Json) {
     )
 }
 
-/// tRPC's answer when an answer breaks the call's output schema.
 fn output_invalid() -> RunError {
     RunError::Trpc(TrpcError::plain(
         "INTERNAL_SERVER_ERROR",
@@ -366,8 +319,6 @@ fn output_invalid() -> RunError {
     ))
 }
 
-/// The output schema's string fields of an `ok` answer's stats and audit rows: a live row holding another type there
-/// fails the call as tRPC's output check does.
 fn output_checked(answer: Json) -> Result<Json, RunError> {
     let is_str = |v: Option<&Json>| matches!(v, Some(Json::String(_)));
     let stat_ok = |s: &Json| {
@@ -405,10 +356,6 @@ fn output_checked(answer: Json) -> Result<Json, RunError> {
     Ok(answer)
 }
 
-// ── The directory ──────────────────────────────────────────────────────────
-
-/// `presentLeaderDirectory`: only the `directory` mode and the `leaderId` sort; a marketing mode, any other mode, a
-/// returns sort or any other sort refuses; no rows, or none the filter keeps, is empty.
 fn present_directory(input: &Value) -> Json {
     let refuse = |reason: &str| {
         Json::obj([
@@ -484,9 +431,6 @@ fn present_directory(input: &Value) -> Json {
     ])
 }
 
-// ── The policy ─────────────────────────────────────────────────────────────
-
-/// `describeCopyIntelPolicy()`.
 fn policy() -> Json {
     let has = |t: &str| Json::int(i64::from(MONEY_WRITE_TOOLS.contains(&t)));
     let flag = |t: &str| u8::from(MONEY_WRITE_TOOLS.contains(&t));
@@ -534,8 +478,6 @@ fn policy() -> Json {
     ])
 }
 
-// ── The calls ──────────────────────────────────────────────────────────────
-
 fn allowlist(v: &Value) -> Option<Vec<String>> {
     v.as_array().map(|a| {
         a.iter()
@@ -549,7 +491,6 @@ fn fixtures(v: &Value) -> Vec<Json> {
     v.as_array().unwrap_or(&[]).iter().map(json_of).collect()
 }
 
-/// Answers one `copyIntel.*` call.
 pub fn handle(cx: &Cx<'_>, call: &str) -> Result<Json, RunError> {
     let input = &cx.ctx.input;
     match call {
@@ -609,17 +550,10 @@ pub fn handle(cx: &Cx<'_>, call: &str) -> Result<Json, RunError> {
     }
 }
 
-// ── The metered run ────────────────────────────────────────────────────────
-
-/// `CopyLeaderFixturesPort`: svc-trade's live leader fixtures.
 pub trait LeaderFixtures: Send + Sync {
-    /// `sample()`: the rows as svc-trade sent them on HTTP 200 `{ ok: true, fixtures: [...] }`, or an error on
-    /// signing failure, transport error, non-200 status, non-JSON, or malformed body.
     fn sample(&self) -> Result<Vec<Json>, String>;
 }
 
-/// Explicit outcome of reading live leader fixtures before opening a session: distinguishes an actual empty
-/// HTTP 200 list (`Empty`) from an absent, throwing, non-200 or malformed port (`Refused`).
 #[derive(Debug, Clone, PartialEq)]
 pub enum LiveFixturesRead {
     Rows(Vec<Json>),
@@ -627,8 +561,6 @@ pub enum LiveFixturesRead {
     Refused(&'static str),
 }
 
-/// `readLiveLeaderFixtures`: an absent port or failed read refuses (`no_live_leaders`); an actual HTTP 200 empty
-/// list is `Empty`; non-empty rows are `Rows`.
 pub fn read_live_fixtures(port: Option<&dyn LeaderFixtures>) -> LiveFixturesRead {
     let Some(port) = port else {
         return LiveFixturesRead::Refused("no_live_leaders");
@@ -640,19 +572,14 @@ pub fn read_live_fixtures(port: Option<&dyn LeaderFixtures>) -> LiveFixturesRead
     }
 }
 
-/// What `runCopyIntelStatsSession` is handed past its runtime, user and fee asset.
 pub struct RunInput<'a> {
-    /// `live` or `dark`.
     pub plane: &'a str,
-    /// The caller's rows; a live run reads the port's instead.
     pub fixtures: Vec<Json>,
     pub allowlist: Option<&'a [String]>,
     pub now: Instant,
-    /// `rankBy`: the router never passes one.
     pub rank_by: Option<&'a str>,
 }
 
-/// The run's refusal: its reason, the two guardrail refusal counts, and the guardrail refusal code when one occurred.
 fn run_refusal(reason: &str, fixtures: usize, writes: usize, refusal_code: Option<&str>) -> Json {
     let mut fields = vec![
         pair("status", Json::str("refuse")),
@@ -667,7 +594,6 @@ fn run_refusal(reason: &str, fixtures: usize, writes: usize, refusal_code: Optio
     Json::Object(fields)
 }
 
-/// `refuseReturnsRankedMarketingBoard(rankBy)`.
 fn returns_board_refused(rank_by: &str) -> RunError {
     RunError::Agent(denied(
         "agents.refused",
@@ -682,11 +608,6 @@ fn returns_board_refused(rank_by: &str) -> RunError {
     ))
 }
 
-/// `runCopyIntelStatsSession` with the router's shaping: the free refusals before any session (a returns sort, the
-/// dark plane, a live plane without a sealed allowlist, an absent/unavailable/non-200/malformed live port, or an
-/// actual HTTP 200 empty live list), then each row read through `trade.copy.leaders.read`, the pure build, each
-/// audited stat written through `trade.copy.stats.write`, settled and closed on every path. `rt` is asked for the
-/// runtime only once a session opens.
 pub fn run_session<'a>(
     rt: impl FnOnce() -> Result<Rt<'a>, RunError>,
     user_id: &str,
@@ -820,15 +741,8 @@ pub fn run_session<'a>(
     output_checked(answer)
 }
 
-// ── The live port ──────────────────────────────────────────────────────────
-
-/// `TRADE_COPY_LEADER_FIXTURES_PATH`.
 pub const FIXTURES_PATH: &str = "/internal/agents/copy-leader-fixtures";
 
-/// `createHttpCopyLeaderFixturesPort`: svc-trade's `GET /internal/agents/copy-leader-fixtures`, signed as svc-agents
-/// for svc-trade. Only an actual HTTP 200 `{ ok: true, fixtures: [...] }` succeeds; signing failure, transport
-/// error, non-200 status, non-JSON or any malformed body returns `Err` so the caller distinguishes empty from
-/// unavailable.
 pub struct LeaderFixturesHttp {
     pub trade_url: String,
     pub signer: CallSigner,
@@ -849,7 +763,6 @@ impl LeaderFixturesHttp {
     }
 }
 
-/// `new URL(url).pathname`, for the URL this port builds (a base and a fixed path).
 fn pathname(url: &str) -> &str {
     let rest = url.split_once("://").map_or(url, |(_, r)| r);
     let path = rest.find('/').map_or("/", |i| rest.get(i..).unwrap_or("/"));
@@ -908,7 +821,6 @@ mod tests {
         list.iter().map(|s| (*s).to_owned()).collect()
     }
 
-    /// `live-leader-plane-refuse.test.ts`: closed unless the owner opens it with a sealed list the caller stays inside.
     #[test]
     fn the_live_plane_opens_only_on_the_owners_sealed_list() {
         assert!(!plane(None, None).allowlisted(Some(&ids(&["a"]))));
@@ -931,7 +843,6 @@ mod tests {
         .unwrap()
     }
 
-    /// The open plane: the build runs on the allowlisted rows only, the others counted as skipped.
     #[test]
     fn an_open_plane_builds_from_the_allowlisted_rows() {
         let open = plane(Some("true"), Some("a,b"));
@@ -977,7 +888,6 @@ mod tests {
         );
     }
 
-    /// A live row whose window is a number is parsed as `Date.parse(String(n))`, and its answer fails the output check.
     #[test]
     fn a_live_row_of_another_type_fails_the_output_check() {
         let mut r = row("a", "2026-01-01", "2026-01-02");

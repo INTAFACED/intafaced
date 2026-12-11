@@ -6,9 +6,6 @@ import { createTestDatabase, type TestDatabase } from '@intafaced/db';
 import { parseAmount } from '@intafaced/ledger-client/money';
 import { SqlVenueAlgoStore, type VenueAlgoOrder } from './venue-algo-store.js';
 
-// trade.user_venue_algo_orders (J-cex-spot-15 #6): one order per client algo id, never deleted, its terms fixed except its
-// quantity down, its trigger while it waits and its progress, a final state final, and of two writes on one order only one wins.
-
 const here = dirname(fileURLToPath(import.meta.url));
 const drizzle = join(here, '..', '..', 'drizzle');
 const migrations = readdirSync(drizzle)

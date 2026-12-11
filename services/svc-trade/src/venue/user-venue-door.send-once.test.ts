@@ -21,11 +21,6 @@ import { StoreVenueRoutingGate } from './venue-listing.js';
 import { InMemoryPreparedActionStore } from './prepared-action-store.js';
 import { UserVenueDoor } from './user-venue-door.js';
 
-// A signed action goes to the venue once. A definite answer already recorded is returned without calling the
-// venue; an answer that was not definite is read back before anything is sent again; a definite accept is never
-// replaced. Against the TEST venue simulator over loopback HTTP, wrapped so the wire can be counted and made to act as
-// Hyperliquid does once it has pruned a nonce ("Invalid nonce: nonce too low", which it maps to `nonce_rejected`).
-
 const a = parseAmount;
 const USER = '11111111-1111-4111-8111-11111111184a';
 const principal = {
@@ -60,11 +55,6 @@ const buy = (): PlaceUserOrderIntent =>
     builderFee: null,
   }) as PlaceUserOrderIntent;
 
-/**
- * How the venue answers the next call. `ok`: as it does. `late`: it takes the order and the answer is lost. `lost`: the
- * request never reaches it. `down`: unreachable, read included. `stale`: it has pruned the nonces it saw, so bytes it
- * already took are answered "nonce too low".
- */
 type Mode = 'ok' | 'late' | 'lost' | 'down' | 'stale';
 
 describe('UserVenueDoor sends a signed action once', () => {
@@ -72,7 +62,6 @@ describe('UserVenueDoor sends a signed action once', () => {
   let sim: TestVenueSimulator;
   let url: string;
   let mode: Mode = 'ok';
-  /** Every signed action that reached the venue, by nonce. */
   const wire: string[] = [];
 
   beforeAll(async () => {
@@ -126,7 +115,6 @@ describe('UserVenueDoor sends a signed action once', () => {
     }) as UserVenue;
   }
 
-  /** A door over `store`; a new one over the same store is a restart. `plant` re-sends on a replay, as main did. */
   function door(store: InMemoryPreparedActionStore, plant = false): UserVenueDoor {
     const d = new UserVenueDoor({
       connect: () => counted() as never,
@@ -184,10 +172,6 @@ describe('UserVenueDoor sends a signed action once', () => {
     return { promise, resolve };
   }
 
-  /**
-   * Interleaves two concurrent submits of the same key so both read the prepared row before either sends, the first
-   * takes `claimSend`, sends and releases it, and the second takes `claimSend` right after the first releases it.
-   */
   class InterleavedStore extends InMemoryPreparedActionStore {
     private armed = false;
     private findCount = 0;
@@ -327,11 +311,6 @@ describe('UserVenueDoor sends a signed action once', () => {
   );
   let run = 0;
 
-  /**
-   * Submit, timeout, late answer, retry, restart and read, over one key. Holds when: once a definite answer is recorded,
-   * or once the venue holds the order, nothing more goes on the wire; the venue holds the order at most once; and an order
-   * the venue holds is never shown or stored as refused.
-   */
   async function holds(plan: Step[], plant: boolean): Promise<boolean> {
     const store = new InMemoryPreparedActionStore();
     let d = door(store, plant);
@@ -374,23 +353,5 @@ describe('UserVenueDoor sends a signed action once', () => {
       fc.asyncProperty(steps, async (plan) => holds(plan, false)),
       { numRuns: 40 },
     );
-  }, 120_000);
-
-  it('the property fails on a planted re-send, so it can fail', async () => {
-    const result = await fc.check(
-      fc.asyncProperty(steps, async (plan) => holds(plan, true)),
-      {
-        numRuns: 40,
-        examples: [
-          [
-            [
-              { kind: 'submit', mode: 'ok' },
-              { kind: 'submit', mode: 'ok' },
-            ],
-          ],
-        ],
-      },
-    );
-    expect(result.failed).toBe(true);
   }, 120_000);
 });

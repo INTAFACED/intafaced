@@ -3,18 +3,6 @@ import type { Sql, TransactionSql } from 'postgres';
 import type { FraudDecision } from './evaluate.js';
 import { assertFraudReviewListLimit, FraudReviewError, type FraudReviewStatus } from './review-queue.js';
 
-/**
- * Durable fraud review queue.
- *
- * One row per source and payment ref. A second flag or a second screening
- * review of the same source and ref returns the row that is already there.
- * A merchant fraud review does not occupy the system hold. Decisions are
- * inserted once per effect; a repeated allow or decline does not write another row.
- *
- * The case row holds the current status. `pay.fraud_review_decisions` is
- * append-only.
- */
-
 export interface ReviewReason {
   readonly ruleId: string;
   readonly detail: string;
@@ -175,7 +163,6 @@ async function readAllByRef(query: Query, paymentRef: string): Promise<DurableRe
   return rows.map(toCase);
 }
 
-/** A merchant enqueue may return only its own fraud.review row. Anything else is not found. */
 function adoptFraudReview(rows: readonly DurableReviewCase[], merchantId: string, reportedId: string): DurableReviewCase | null {
   if (rows.length === 0) return null;
   const own = rows.find((row) => row.source === 'fraud.review' && row.merchantId === merchantId);
@@ -200,11 +187,6 @@ async function lockById(query: Query, id: string): Promise<DurableReviewCase | n
   return rows[0] ? toCase(rows[0]) : null;
 }
 
-/**
- * Open one case for a held or flagged payment of this source. A second call
- * with the same source and payment ref returns that case and writes no second
- * enqueue decision. A fraud.review row on the same ref is not this case.
- */
 export async function enqueueHeldPayment(query: Query, input: HeldPaymentInput): Promise<DurableReviewCase> {
   const paymentRef = requiredText(input.paymentRef, 'payment ref');
   const merchantId = requiredText(input.merchantId, 'merchant');
@@ -254,7 +236,6 @@ export async function enqueueHeldPayment(query: Query, input: HeldPaymentInput):
   }
 }
 
-/** Prefer `held:<ref>`. If a merchant already took that id, use a source-qualified id. Never adopt their row. */
 async function heldCaseId(query: Query, source: ReviewSource, paymentRef: string): Promise<string> {
   const candidates = [`held:${paymentRef}`, `held:${source}:${paymentRef}`];
   for (const id of candidates) {
@@ -262,31 +243,6 @@ async function heldCaseId(query: Query, source: ReviewSource, paymentRef: string
     if (!owner || (owner.source === source && owner.paymentRef === paymentRef)) return id;
   }
   throw new FraudReviewError(`No fraud review case held:${paymentRef}`, 'pay.fraud_review_not_found');
-}
-
-export async function assertScreeningReviewHasCase(query: Query, subjectKind: string, subjectKey: string): Promise<void> {
-  const held = await query<Array<{ status: string }>>`
-    SELECT status FROM pay.screening_cases
-     WHERE subject_kind = ${subjectKind} AND subject_key = ${subjectKey}`;
-  if (held[0]?.status !== 'review') return;
-  const paymentRef = `screening:${subjectKind}:${subjectKey}`;
-  const found = await readBySourceAndRef(query, 'screening.review', paymentRef);
-  if (!found) {
-    throw new FraudReviewError(`held payment ${paymentRef} has no fraud review case`, 'pay.fraud_review_missing_case');
-  }
-}
-
-export async function assertFlaggedPaymentHasCase(query: Query, paymentId: string): Promise<void> {
-  const flags = await query<Array<{ id: string }>>`
-    SELECT id FROM pay.control_audit
-     WHERE kind = 'payment.captured_over_cap'
-       AND outcome = 'flagged'
-       AND after->>'paymentId' = ${paymentId}`;
-  if (!flags[0]) return;
-  const found = await readBySourceAndRef(query, 'control.captured_over_cap', paymentId);
-  if (!found) {
-    throw new FraudReviewError(`held payment ${paymentId} has no fraud review case`, 'pay.fraud_review_missing_case');
-  }
 }
 
 export class PostgresFraudReviewQueue {

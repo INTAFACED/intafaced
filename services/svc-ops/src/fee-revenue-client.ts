@@ -3,7 +3,6 @@ import { ledgerFeeRevenueSchema } from '@intafaced/contracts/ledger-fee-revenue'
 import { serviceCallSigner } from '@intafaced/contracts/service-auth-http';
 import { OPS_FEE_REVENUE_UNAVAILABLE, OPS_FEE_REVENUE_UNCONFIGURED } from './codes.js';
 
-/** The ledger's fee revenue for a window, or the typed code it could not be had under. Never a zero. */
 export type FeeRevenueRead = { ok: true; value: LedgerFeeRevenue } | { ok: false; code: string; message: string };
 
 export interface FeeRevenuePort {
@@ -13,11 +12,6 @@ export interface FeeRevenuePort {
 
 const TIMEOUT_MS = 5000;
 
-/**
- * Reads svc-ledger's `feeRevenue` door. It is the only door the ledger lets svc-ops call, and it is a read. No answer is
- * ever turned into zero: a missing URL, a refusal, a timeout, a malformed body and an answer for another window each
- * come back as a typed unavailable, so the report says it could not ask rather than that no fees were taken.
- */
 export function createFeeRevenueClient(options: {
   ledgerUrl?: string;
   secret?: string;
@@ -30,7 +24,6 @@ export function createFeeRevenueClient(options: {
     if (!['https:', 'http:'].includes(url.protocol) || url.username || url.password || url.search || url.hash) throw new Error();
     base = url.href.replace(/\/$/, '');
   } catch {
-    /* Missing transport is explicitly unconfigured. */
   }
   const sign = serviceCallSigner({ service: 'svc-ops', audience: 'svc-ledger', legacySecret: options.secret ?? '', s2s: options.s2s });
   const credentialed = Boolean(options.secret && options.secret.length >= 32) || options.s2s?.mode === 'keypair';

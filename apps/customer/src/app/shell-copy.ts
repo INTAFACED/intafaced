@@ -63,7 +63,6 @@ const messages = {
   ' · session closed': ' · session closed',
   'No published markets match this search.': 'No published markets match this search.',
   'First 12 matches. Refine your search or open the market selector.': 'First 12 matches. Refine your search or open the market selector.',
-  // Redesigned top bar (UI-SPEC 3.1)
   'Main navigation': 'Main navigation',
   'Go to Home': 'Go to Home',
   Portfolio: 'Portfolio',
@@ -135,6 +134,7 @@ const messages = {
 export const shellCopy: ReturnType<typeof defineCopy<typeof messages>> = defineCopy('customer.shell', messages, {
   es: {
     'Skip to content': 'Ir al contenido',
+    'Waits for: {reason}': 'A la espera de: {reason}',
     'Customer doors': 'Secciones del cliente',
     'One account.': 'Una cuenta.',
     'Your next move.': 'Tu próximo paso.',
@@ -189,6 +189,7 @@ export const shellCopy: ReturnType<typeof defineCopy<typeof messages>> = defineC
   },
   fr: {
     'Skip to content': 'Aller au contenu',
+    'Waits for: {reason}': 'En attente de : {reason}',
     'Customer doors': 'Espaces clients',
     'One account.': 'Un compte.',
     'Your next move.': 'Votre prochaine étape.',

@@ -1,7 +1,3 @@
-/**
- * J-copy-bots-otc-03 #6: a follow that skipped a copy or stopped copying puts a notice in the follower's inbox, with the
- * reason in words and what they can do, once per event key, and no raw code.
- */
 import { en } from '@intafaced/i18n';
 import { COPY_SKIP_REASON_IDS, COPY_STOP_REASON_IDS, MemoryEventBus } from '@intafaced/events';
 import { describe, expect, it } from 'vitest';
@@ -23,7 +19,6 @@ async function wired() {
   return { bus, inbox, inboxOf };
 }
 
-/** The English text of a plain (not plural) catalog entry. */
 const words = (key: string): string => {
   const text = (en as Readonly<Record<string, unknown>>)[key];
   if (typeof text !== 'string') throw new Error(`${key} is not a plain catalog string`);
@@ -142,7 +137,6 @@ describe('copy notices (J-copy-bots-otc-03 #6)', () => {
       closeOnly: true,
       stoppedAt: '2026-10-30T08:00:00.000Z',
     });
-    // Not inbox-only: create's default (outOfApp true) lets the dispatcher try email.
     expect(sent).toEqual([
       { kind: 'trade.copy.skipped', outOfApp: undefined },
       { kind: 'trade.copy.stopped', outOfApp: undefined },

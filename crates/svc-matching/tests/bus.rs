@@ -23,7 +23,6 @@ const EVENTS: [&str; 5] = [
     "spreadFilled",
 ];
 
-/// `export const <name> = defineEvent('<service>', '<entity>', '<verb>', ...)` as its subject.
 fn catalog_subject(name: &str) -> String {
     let head = format!("export const {name} = defineEvent(");
     let at = CATALOG

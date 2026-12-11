@@ -1,6 +1,3 @@
-//! A person's own agents (`services/svc-agents/src/own/store.ts`, `OwnAgentStore`). Every read and write is scoped to
-//! the owner, so an id that belongs to someone else reads as not found. Nothing here moves value.
-
 use postgres::IsolationLevel;
 use postgres::types::ToSql;
 
@@ -16,7 +13,6 @@ use super::{OwnError, OwnRefusal};
 use crate::db;
 use crate::runtime::ms;
 
-/// `OwnAgentView`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct OwnAgent {
     pub id: String,
@@ -32,12 +28,10 @@ pub struct OwnAgent {
 }
 
 impl OwnAgent {
-    /// `protectionFindings` of the stored draft.
     pub fn findings(&self) -> Vec<&'static str> {
         protection_findings(&self.name, self.per_session_cap.as_deref())
     }
 
-    /// `ownAgentSchema`, in its order.
     pub fn to_json(&self) -> Json {
         Json::obj([
             ("id", Json::str(self.id.clone())),
@@ -61,7 +55,6 @@ impl OwnAgent {
     }
 }
 
-/// `UUID_RE`: an id Postgres could not read as a uuid is not found, never a database error.
 pub fn is_uuid(id: &str) -> bool {
     let b = id.as_bytes();
     b.len() == 36
@@ -114,8 +107,6 @@ fn tools_json(tools: &[String]) -> String {
     Json::Array(tools.iter().map(|t| Json::str(t.clone())).collect()).compact()
 }
 
-/// The insert of `create` and `createDrafted`: one at a time per person, one draft per create key, at most
-/// `OWN_AGENTS_MAX`.
 fn insert_once(
     pool: &Pool,
     owner_id: &str,
@@ -164,7 +155,6 @@ fn insert_once(
     })
 }
 
-/// `create`: one draft per create key; a retried create returns the draft the first one made.
 pub fn create(
     pool: &Pool,
     owner_id: &str,
@@ -186,7 +176,6 @@ pub fn create(
     )
 }
 
-/// `createDrafted`: a draft the person accepted from the assistant, checked by the same validator a save meets.
 pub fn create_drafted(
     pool: &Pool,
     owner_id: &str,
@@ -212,7 +201,6 @@ pub fn create_drafted(
     )
 }
 
-/// `save`: a published version never changes; an edit after it is the next version, a draft.
 pub fn save(
     pool: &Pool,
     owner_id: &str,
@@ -249,7 +237,6 @@ pub fn save(
         .unwrap_or_else(|| Err(OwnRefusal::new("agents.own.not_found").into()))
 }
 
-/// `get`: the person's own agent, or not found.
 pub fn get(pool: &Pool, owner_id: &str, id: &str) -> Result<OwnAgent, OwnError> {
     if !is_uuid(id) {
         return Err(OwnRefusal::new("agents.own.not_found").into());
@@ -268,7 +255,6 @@ pub fn get(pool: &Pool, owner_id: &str, id: &str) -> Result<OwnAgent, OwnError> 
         .unwrap_or_else(|| Err(OwnRefusal::new("agents.own.not_found").into()))
 }
 
-/// `list`: newest first.
 pub fn list(pool: &Pool, owner_id: &str, limit: i64) -> Result<Vec<OwnAgent>, OwnError> {
     let rows = db::with_client(pool, |c| {
         Ok(c.query(

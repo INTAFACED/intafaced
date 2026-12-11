@@ -1,4 +1,3 @@
-/** Browser hop for the announcement desk. Same-origin BFF only; changes go through the incident desk's change hop. */
 import type { NoticesDeskView } from './notices-model';
 import { isRecord } from '@intafaced/contracts/guards';
 

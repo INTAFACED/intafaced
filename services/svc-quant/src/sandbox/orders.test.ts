@@ -3,8 +3,6 @@ import { QUANT_PAPER_FEE_UNSET } from '../errors.js';
 import { createPaperBook } from './book.js';
 import { runIsolate } from './isolate.js';
 
-// J-algo-dev-05 #1 #2 #4 #5 #6: the paper book's orders obey their types, sizing and pre-trade checks.
-// Every figure is a TEST simulation input; the fee is a labelled TEST 10 bps.
 const limits = { maxOps: 5_000, maxSource: 8_000, run: { wallClockMs: 5_000, memoryBytes: 1_000_000, outputBytes: 1_000_000 } };
 const run = (source: string, cash = '1000', feeBps: string | null = '10') =>
   runIsolate('javascript', source, createPaperBook({ startingCash: cash, venueVaultSet: false, feeBps }), limits, true);
@@ -25,9 +23,7 @@ console.log(z.reason);`);
     expect(Number(filled?.market)).toBeLessThanOrEqual(49990);
     expect(kinds(ran, 'o2')).toEqual(['rejected']);
     expect(ran.events.find((e) => e.order === 'o2')).toMatchObject({ qty: '0', reason: 'quantity invalid' });
-    // The strategy saw the resting order as accepted and the zero order as rejected, with its reason.
     expect(ran.logs).toEqual(['accepted', 'rejected', 'quantity invalid']);
-    // The fill moved cash by notional plus fee: 0.01 x 49985 = 499.85, fee 10 bps = 0.49985.
     expect(ran.cash).toBe('499.65015');
     expect(ran.positions).toEqual([{ symbol: 'BTC-USD', qty: '0.01' }]);
   });
@@ -156,7 +152,6 @@ describe('pre-trade checks (AL-orders-03)', () => {
   });
 
   it('a buy of exactly the cash less its fee passes; one unit of fee more is rejected', () => {
-    // 0.01998 x 50000 = 999 and its fee 0.999: 999.999 against 1000 passes.
     expect(run(`oms.buy("BTC-USD", "0.01998");`).fills).toHaveLength(1);
     expect(run(`oms.buy("BTC-USD", "0.02");`).events[0]).toMatchObject({ kind: 'rejected', reason: 'insufficient cash' });
   });

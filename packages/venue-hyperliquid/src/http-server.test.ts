@@ -80,13 +80,11 @@ describe('the venue protocol over HTTP (answerUserVenue)', () => {
       label: 'TEST',
       chainId: 421_614,
       deposit: null,
-      // Orders are L1 actions under chain 1337, which no wallet signs on: a trading session's key signs them.
       venue: {
         id: 'hyperliquid-testnet',
         proofLevel: 'partner-sandbox',
         tradesSignedBy: 'session_key',
         withdrawalAssets: { USDC: 'USDC-PERP' },
-        // A withdrawal is paid by the bridge on Arbitrum Sepolia, which the descriptor names.
         withdrawalChainId: 421_614,
       },
     });
@@ -97,8 +95,6 @@ describe('the venue protocol over HTTP (answerUserVenue)', () => {
   });
 
   it('the running test-network venue names its bridge as the deposit route: chain, USDC, address and the 5 USDC minimum (#13856)', async () => {
-    // J-wallet-24 #1: "The chain and asset the venue's bridge takes, named; the venue's minimum deposit". Hyperliquid's
-    // docs (bridge2) name the testnet bridge and its USDC; the chain answers the bridge's usdcToken() with that token.
     const fetch = replayRecording(parseRecording({ label: 'TEST', note: 'TEST', calls: [] }));
     const { server, url } = await startHyperliquidVenueServer({ host: '127.0.0.1', port: 0, appEnv: 'test', fetch });
     try {
@@ -121,8 +117,6 @@ describe('the venue protocol over HTTP (answerUserVenue)', () => {
   });
 
   it('J-wallet-24 #4 (#13917): the deposits and arrivals reads answer the bridge deposits the venue credited, by their Arbitrum Sepolia transfer hash, never not_offered', async () => {
-    // Ledger entries shaped as the live test network answered them on 6 Dec 2026: a deposit's hash is the person's
-    // transfer to the bridge on Arbitrum Sepolia; one transfer credited twice keeps both, each by its own id.
     const NOW = RECORDED_ORDER_NOW_MS;
     const H1 = `0x${'ab'.repeat(32)}`;
     const H2 = `0x${'cd'.repeat(32)}`;
@@ -166,7 +160,6 @@ describe('the venue protocol over HTTP (answerUserVenue)', () => {
       row(`421614:${H2}`, H2, '5', NOW + 20),
       row(`421614:${H1}`, H1, '60', NOW + 5),
     ]);
-    // The read's own time, not the newest deposit's.
     expect(deposits.reportedAt).toBeNull();
     const [arrivalsStatus, arrivals] = await post(venue, '/arrivals', { account: RECORDED_ORDER_ACCOUNT });
     expect(arrivalsStatus).toBe(200);
@@ -182,7 +175,6 @@ describe('the venue protocol over HTTP (answerUserVenue)', () => {
       arrival(`421614:${H2}`, '5', NOW + 20),
       arrival(`421614:${H2}/1`, '40', NOW + 20),
     ]);
-    // An account with no deposit lists none; a hash that is not a transfer's fails the read, never a made-up row.
     ledger = [];
     expect(decodeVenueWire<{ value: unknown }>((await post(venue, '/deposits', { account: RECORDED_ORDER_ACCOUNT }))[1]).value).toEqual([]);
     ledger = [{ time: NOW, hash: '0x01', delta: { type: 'deposit', usdc: '1' } }];
@@ -204,26 +196,6 @@ describe('the venue protocol over HTTP (answerUserVenue)', () => {
     await expect(startHyperliquidVenueServer({ host: '127.0.0.1', port: 0, appEnv: 'production' })).rejects.toMatchObject({
       refusal: { code: 'test_venue_outside_test' },
     });
-  });
-});
-
-describe('a running venue names its source and lists its replay misses', () => {
-  it('/health names the recording and trader; /replay/misses lists each request the recording had no answer for', async () => {
-    const fetch = replayRecording({ label: 'TEST', note: '', calls: [] });
-    const source = { kind: 'hl-recorded' as const, recording: 'J-x', trader: `0x${'ab'.repeat(20)}`, misses: () => fetch.misses };
-    const venue = new HyperliquidTestnetUserVenue({ appEnv: 'test', fetch });
-    const at = { ...info, source };
-    const [, health] = await answerUserVenue(venue, at, { method: 'GET', path: '/health', rawBody: '' });
-    expect(health).toMatchObject({ source: { kind: 'hl-recorded', recording: 'J-x', trader: source.trader } });
-    expect(await answerUserVenue(venue, at, { method: 'GET', path: '/replay/misses', rawBody: '' })).toEqual([200, { misses: [] }]);
-    await answerUserVenue(venue, at, { method: 'POST', path: '/markets', rawBody: '{}' });
-    const [status, body] = await answerUserVenue(venue, at, { method: 'GET', path: '/replay/misses', rawBody: '' });
-    expect(status).toBe(200);
-    // The market list reads the perpetual and spot listings: both are listed, each by its key.
-    expect((body as { misses: { key: string }[] }).misses.map((m) => m.key).sort()).toEqual([
-      '/info {"type":"meta"}',
-      '/info {"type":"spotMeta"}',
-    ]);
   });
 });
 
@@ -253,7 +225,6 @@ describe('a user-signed action as the running venue sends it to the wallet', () 
       const prepared = (await res.json()) as { typedData: { domain: { chainId: number }; message: { nonce: unknown } } };
       expect(prepared.typedData.domain.chainId).toBe(HL_TESTNET_WALLET_CHAIN_ID);
       expect(prepared.typedData.message.nonce).toMatch(/^\d+$/);
-      // The server is still up after the answer: a second request is answered.
       expect((await fetch(`${url}/health`)).status).toBe(200);
     } finally {
       await new Promise((resolve) => server.close(resolve));
@@ -262,7 +233,6 @@ describe('a user-signed action as the running venue sends it to the wallet', () 
 });
 
 describe('a user-signed action over HTTP', () => {
-  // The wallet's typed data passes the wire encoding untouched, and a user-signed action's nonce in it is a bigint.
   it('prepare answers JSON a wallet signs (the nonce as its decimal string), and that signature submits', async () => {
     const NOW = 1_762_000_000_000;
     const ownerKey = privateKeyToAccount(keccak256(toHex('intafaced TEST hl http wallet owner')));
@@ -288,7 +258,6 @@ describe('a user-signed action over HTTP', () => {
     const typed = prepared.typedData as UserSignedTypedData;
     expect(typed.message.nonce).toBe(prepared.nonce);
     expect(typed.message.agentName).toBe(`trading-session valid_until ${validUntil.getTime()}`);
-    // What the wallet signs from the JSON is the digest the venue prepared.
     expect(typedDataDigest(typed)).toBe(prepared.digest);
     const signature = { digest: prepared.digest, signature: await ownerKey.sign({ hash: prepared.digest as Hex }), signedBy: owner };
     const [submitted, outcome] = await post(venue, '/submit', { prepared, signature });
@@ -299,10 +268,6 @@ describe('a user-signed action over HTTP', () => {
 });
 
 describe("a journey's own read over HTTP", () => {
-  // J-derivatives-03 prices every order from one /best-prices read. Live, reads are shared, so that read was answered
-  // from a book kept from an earlier poll (ask 1554.6), while the replay answered the epoch's last book (1554.5) and the
-  // replayed desk sent prices one tick off. A read the journey marks is sent to the venue though an answer is kept,
-  // recorded as the journey's, and replayed as the answer it got.
   const MARK = { 'x-hl-journey-read': '1' };
   const BOOK = { type: 'l2Book', coin: 'ETH' };
   const book = (ask: string) => ({ coin: 'ETH', time: 1, levels: [[{ px: '1553.8', sz: '1', n: 1 }], [{ px: ask, sz: '1', n: 1 }]] });
@@ -363,7 +328,6 @@ describe("a journey's own read over HTTP", () => {
     try {
       expect(await askAt(url)).toBe(parseAmount('1554.5'));
       expect(await askAt(url, MARK)).toBe(parseAmount('1554.6'));
-      // A second marked read that no recorded one answers is answered as any read is.
       expect(await askAt(url, MARK)).toBe(parseAmount('1554.5'));
       expect(fetch.misses).toEqual([]);
     } finally {

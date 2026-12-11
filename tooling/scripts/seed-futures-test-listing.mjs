@@ -1,21 +1,4 @@
 #!/usr/bin/env node
-/**
- * Local TEST futures listing. Not production config.
- *
- *   TRADE_DATABASE_URL=postgres://…/intafaced_test \
- *     node tooling/scripts/seed-futures-test-listing.mjs \
- *     --fixture services/svc-trade/fixtures/btc-usdt-swap.TEST.json
- *
- * The fixture (or every flag, when there is no fixture) must name the symbol,
- * a display name containing TEST, leverageCap, mark feed, liquidation policy,
- * and the grid and fees. Missing any of those exits non-zero. Nothing here
- * fills a blank with a default.
- *
- * The database name must look local or test (`*_test`, `test`, `local`, or a
- * name containing "local"). `intafaced` and any other name are refused.
- * TRADE_FUTURES_ENABLED is not set. The row is `test = true`. It stays off
- * GET /api/v1/markets until TRADE_FUTURES_TEST_SEED is on.
- */
 import { readFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 
@@ -35,8 +18,6 @@ const REQUIRED = [
   'takerBps',
 ];
 
-const DECIMAL_KEYS = ['leverageCap', 'tickSize', 'lotSize', 'minQty', 'minNotional'];
-
 export class SeedRefusal extends Error {
   constructor(message) {
     super(message);
@@ -53,7 +34,6 @@ export function databaseNameFromUrl(url) {
   }
 }
 
-/** True only for a name that is obviously a local or test database. */
 export function databaseLooksLocalOrTest(name) {
   const n = String(name ?? '')
     .trim()
@@ -89,9 +69,6 @@ function requiredText(value, key) {
   return s;
 }
 
-/**
- * @param {{ env: Record<string, string | undefined>, fixturePath?: string | null, fixtureText?: string | null, cli?: Record<string, string | undefined> }} input
- */
 export function evaluateSeedRequest(input) {
   if (input.env.NODE_ENV === 'production') {
     throw new SeedRefusal('refusing: NODE_ENV is production. This seed is local-only.');
@@ -153,7 +130,6 @@ export function evaluateSeedRequest(input) {
     throw new SeedRefusal('refusing: liquidationPolicy must be an explicit string or object');
   }
 
-  // Contract terms are optional: an omitted one stays null on the row (the desk shows it as not published), never invented.
   const family = raw.family == null ? null : requiredText(raw.family, 'family');
   if (family !== null && family !== 'linear') throw new SeedRefusal('refusing: family must be linear (inverse has no published formula)');
   const settleAsset = raw.settleAsset == null ? null : requiredText(raw.settleAsset, 'settleAsset');

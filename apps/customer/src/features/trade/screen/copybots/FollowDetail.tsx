@@ -1,0 +1,479 @@
+import { useId, useState } from 'react';
+import { Button } from '@intafaced/ui/lit';
+import { DecimalInput, Dialog, Sheet, TabPanel, Tabs } from '@intafaced/ui/lit/templates';
+import { Badge, EmptyState, KeyValue, Table, type BadgeTone, type TableColumn } from './kit';
+import { StepUpConfirm } from '../../../money';
+import { CopiedPositions, SkippedCopies } from './FollowCopies';
+import { VenueCopiedFills, VenueCopiedOrders } from './VenueCopies';
+import { displayAmount } from '../../../../shared/money';
+import type { z } from 'zod';
+import type { copyFollowSchema } from '../../tool-api';
+import { useResource } from '../../../../shared/resource';
+import type { CopyDesk, CopyPosition, RoomApi } from './api';
+import { SizingChoices, sizingWord, type SizingChoice } from './FollowWizard';
+import { roomCopy } from './copy';
+import type { WriteGuard } from './guard';
+import { InfoNote, RefusalNote } from './parts';
+import { localeDateTime } from '@intafaced/i18n/display';
+
+export type Follow = z.infer<typeof copyFollowSchema>;
+export type FollowAction = 'pause' | 'resume' | 'stop' | 'detach' | 'flatten';
+type CopiesTab = 'orders' | 'positions' | 'skipped';
+
+export function quoteAsset(follow: Follow): string {
+  const quotes = new Set(follow.permittedMarkets.map((m) => m.split(/[/-]/)[1] ?? ''));
+  return quotes.size === 1 ? [...quotes][0]! : '';
+}
+const withAsset = (amount: string, asset: string) => (asset ? `${displayAmount(amount)} ${asset}` : displayAmount(amount));
+
+export const STATE_TONE: Record<string, BadgeTone> = {
+  ACTIVE: 'lime',
+  PAUSED: 'warn',
+  STOPPING: 'warn',
+  CLOSE_ONLY: 'warn',
+  STOPPED: 'neutral',
+  DETACHED: 'neutral',
+};
+export function stateWord(state: string): string {
+  const word: Record<string, string> = {
+    ACTIVE: 'Active',
+    PAUSED: 'Paused',
+    STOPPING: 'Stopping',
+    CLOSE_ONLY: 'Stopping',
+    STOPPED: 'Stopped',
+    DETACHED: 'Left',
+  };
+  return word[state.toUpperCase()] ?? 'Unknown state';
+}
+const isCloseOnly = (follow: Follow) => follow.relationshipState.toUpperCase() === 'CLOSE_ONLY';
+
+function allowedActions(follow: Follow): Record<FollowAction, string | null> {
+  const state = follow.relationshipState.toUpperCase();
+  const live = state === 'ACTIVE';
+  const paused = state === 'PAUSED';
+  const done = state === 'DETACHED';
+  return {
+    pause: live ? null : 'Only an active follow can be paused',
+    resume: paused ? null : 'Only a paused follow can be resumed',
+    stop: live || paused ? null : 'This follow has already stopped',
+    detach: done ? 'You have already left this leader' : null,
+    flatten: done ? 'You have already left this leader' : null,
+  };
+}
+
+const ACTION_COPY: Record<FollowAction, { button: string; title: string; effect: string }> = {
+  pause: {
+    button: 'Pause',
+    title: 'Pause this follow?',
+    effect: 'New trades stop being copied right away. Positions already open stay as they are. You can resume any time.',
+  },
+  resume: { button: 'Resume', title: 'Resume this follow?', effect: 'New trades will be copied again, within the limits you set.' },
+  stop: {
+    button: 'Stop',
+    title: 'Stop this follow?',
+    effect:
+      'New trades stop being copied. While automatic copying is on, when the leader closes a trade you copied, your copy is closed too. Nothing else is sold for you, and you can leave the leader at any time.',
+  },
+  detach: {
+    button: 'Leave leader',
+    title: 'Leave this leader?',
+    effect: 'The follow ends. Positions already open become yours to manage. Nothing is sold for you.',
+  },
+  flatten: {
+    button: 'Close copied positions',
+    title: 'Close copied positions and leave?',
+    effect: 'Your copied positions are closed at the market price, then the follow ends. Prices can move and fees apply.',
+  },
+};
+
+const newFlattenKey = () => `flatten-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+
+function FollowActions({
+  follow,
+  api,
+  guard,
+  onDone,
+  showFailure = true,
+}: {
+  follow: Follow;
+  api: RoomApi;
+  guard: WriteGuard;
+  onDone: () => void;
+  showFailure?: boolean;
+}) {
+  const { t } = roomCopy.useCopy();
+  const [asking, setAsking] = useState<FollowAction | null>(null);
+  const [confirmingFlatten, setConfirmingFlatten] = useState<string | null>(null);
+  const allowed = allowedActions(follow);
+  const order: FollowAction[] = ['pause', 'resume', 'stop', 'detach', 'flatten'];
+  const run = (action: FollowAction, call: () => ReturnType<RoomApi['stop']>) =>
+    void guard.run({ kind: 'copy', id: follow.followId, symbol: follow.permittedMarkets.join(','), operation: action }, call, onDone);
+  const send = (action: FollowAction) => {
+    setAsking(null);
+    if (action === 'flatten') return setConfirmingFlatten(newFlattenKey());
+    run(action, () => (action === 'stop' ? api.stop(follow.followId) : api.followAction(action, follow.followId)));
+  };
+  const flatten = (requestId: string, stepUpApprovalId: string | null) => {
+    setConfirmingFlatten(null);
+    run('flatten', () => api.flatten({ followId: follow.followId, requestId, stepUpApprovalId }));
+  };
+  return (
+    <div className="cb-actions">
+      <div className="lt-actions">
+        {order.map((action) => (
+          <Button
+            key={action}
+            size="sm"
+            disabled={allowed[action] !== null || guard.busy || guard.locked}
+            onClick={() => setAsking(action)}
+          >
+            {t(ACTION_COPY[action].button as 'Pause')}
+          </Button>
+        ))}
+      </div>
+      <ul className="cb-why">
+        {order
+          .filter((action) => allowed[action] !== null)
+          .map((action) => (
+            <li key={action}>
+              {t(ACTION_COPY[action].button as 'Pause')}: {t(allowed[action]! as 'Only an active follow can be paused')}
+            </li>
+          ))}
+      </ul>
+      {showFailure && guard.failure ? <RefusalNote failure={guard.failure} /> : null}
+      {asking ? (
+        <Sheet
+          open
+          role="alertdialog"
+          title={t(ACTION_COPY[asking].title as 'Pause this follow?')}
+          description={t(ACTION_COPY[asking].effect as 'Pause')}
+          onClose={() => setAsking(null)}
+          footer={
+            <div className="lt-toolbar">
+              <Button onClick={() => setAsking(null)}>{t('Not now')}</Button>
+              <Button tone="primary" onClick={() => send(asking)}>
+                {t(ACTION_COPY[asking].button as 'Pause')}
+              </Button>
+            </div>
+          }
+        >
+          {null}
+        </Sheet>
+      ) : null}
+      {confirmingFlatten !== null ? (
+        <Dialog title={t('Confirm it’s you')} closeLabel={t('Close')} onClose={() => setConfirmingFlatten(null)}>
+          <p className="lt-hint">{t('Your copied positions are closed at the market price, then the follow ends.')}</p>
+          <StepUpConfirm
+            request={() => ({
+              scope: 'trade.step_up.copy.flatten',
+              purpose: 'copy.flatten',
+              target: follow.followId,
+              fields: { followId: follow.followId, requestId: confirmingFlatten },
+            })}
+            words={{
+              why: t('Confirm it’s you to close your copied positions and leave this leader.'),
+              code: t('Authenticator code'),
+              codeHint: t('The 6-digit code from your authenticator app'),
+              codeShort: t('Enter all 6 digits'),
+              noFactor: t('You have no passkey or authenticator app, so closing everything cannot be confirmed.'),
+              sendWithout: t('Send without confirming'),
+            }}
+            disabled={guard.busy}
+            onApproved={(id) => flatten(confirmingFlatten, id)}
+          />
+        </Dialog>
+      ) : null}
+    </div>
+  );
+}
+
+function copyingSwitch(follow: Follow): { on: boolean; blocked: string | null } {
+  const on = follow.sessionKeyGranted && !follow.sessionKeyRevoked;
+  const state = follow.relationshipState.toUpperCase();
+  if (on) return { on, blocked: null };
+  return { on, blocked: state === 'ACTIVE' || state === 'PAUSED' ? null : 'This follow has already stopped' };
+}
+
+function CopyingSwitch({ follow, api, guard, onDone }: { follow: Follow; api: RoomApi; guard: WriteGuard; onDone: () => void }) {
+  const { t } = roomCopy.useCopy();
+  const { on, blocked } = copyingSwitch(follow);
+  const send = () =>
+    void guard.run(
+      { kind: 'copy', id: follow.followId, symbol: follow.permittedMarkets.join(','), operation: on ? 'copying-off' : 'copying-on' },
+      () => (on ? api.stopCopying(follow.followId) : api.grantCopying(follow.followId)),
+      onDone,
+    );
+  return (
+    <div className="cb-actions">
+      <p>
+        {on && isCloseOnly(follow)
+          ? t('Only the leader’s closes are copied for you. Turning automatic copying off stops those too.')
+          : on
+            ? t('Each new trade the leader makes is copied for you, within your limits.')
+            : t('Trades are not copied for you until you turn on automatic copying.')}
+      </p>
+      <div className="lt-actions">
+        <Button size="sm" disabled={blocked !== null || guard.busy || guard.locked} onClick={send}>
+          {on ? t('Turn off automatic copying') : t('Turn on automatic copying')}
+        </Button>
+      </div>
+      {blocked ? <p className="cb-why">{t(blocked as 'This follow has already stopped')}</p> : null}
+    </div>
+  );
+}
+
+const sideWord = (side: CopyPosition['side']) => (side === 'buy' ? 'Buy' : 'Sell');
+const ORDER_STATE: Record<string, string> = {
+  pending: 'Sending',
+  open: 'Open',
+  filled: 'Filled',
+  cancelled: 'Cancelled',
+  rejected: 'Refused',
+  expired: 'Expired',
+  recovery_required: 'Being checked',
+  hold_unknown: 'Being checked',
+};
+
+function CopiedOrders({ follow, api }: { follow: Follow; api: RoomApi }) {
+  const { t } = roomCopy.useCopy();
+  const { resource, reload } = useResource((signal) => api.followPositions(follow.followId, signal), `positions:${follow.followId}`);
+  const columns: TableColumn<CopyPosition>[] = [
+    { id: 'market', header: t('Market'), value: (r) => r.market },
+    { id: 'side', header: t('Side'), value: (r) => t(sideWord(r.side) as 'Buy') },
+    { id: 'qty', header: t('Amount'), value: (r) => r.qty, numeric: true, cell: (r) => displayAmount(r.qty) },
+    { id: 'filled', header: t('Filled'), value: (r) => r.filledQty, numeric: true, cell: (r) => displayAmount(r.filledQty) },
+    { id: 'price', header: t('Price'), value: (r) => r.price, numeric: true, cell: (r) => displayAmount(r.price) },
+    { id: 'status', header: t('State'), value: (r) => t((ORDER_STATE[r.status] ?? 'Unknown state') as 'Open') },
+    { id: 'placed', header: t('Placed'), value: (r) => localeDateTime(new Date(r.placedAt)) },
+  ];
+  if (resource.status === 'failed') return <RefusalNote failure={resource.failure} retry={reload} />;
+  return (
+    <Table
+      label={t('Copied orders')}
+      columns={columns}
+      rows={resource.status === 'ready' ? resource.data.positions : []}
+      getRowId={(r) => r.orderId}
+      status={resource.status === 'loading' ? 'loading' : 'ready'}
+      scroll
+      emptyState={
+        <EmptyState title={t('No copied orders')} reason={t('A copy appears here when the leader trades and automatic copying is on.')} />
+      }
+    />
+  );
+}
+
+const takeFocus = (form: HTMLElement | null) => form?.focus({ preventScroll: true });
+
+export function EditLimits({
+  follow,
+  api,
+  guard,
+  desk,
+  onDone,
+  onCancel,
+}: {
+  follow: Follow;
+  api: RoomApi;
+  guard: WriteGuard;
+  desk: CopyDesk | null;
+  onDone: () => void;
+  onCancel: () => void;
+}) {
+  const { t } = roomCopy.useCopy();
+  const asset = quoteAsset(follow);
+  const [sizing, setSizing] = useState<SizingChoice>(follow.sizingMode ?? 'fixed_amount');
+  const [perMarket, setPerMarket] = useState(follow.maxPerMarket ?? '');
+  const [perDay, setPerDay] = useState(follow.maxPerDay ?? '');
+  const save = () =>
+    void guard.run(
+      { kind: 'copy', id: follow.followId, symbol: follow.permittedMarkets.join(','), operation: 'amend' },
+      () => api.amendFollow({ followId: follow.followId, sizingMode: sizing, maxPerMarket: perMarket, maxPerDay: perDay }),
+      onDone,
+    );
+  return (
+    <section ref={takeFocus} tabIndex={-1} aria-label={t('Edit limits')} className="lt-stack">
+      {guard.failure ? <RefusalNote failure={guard.failure} /> : null}
+      <SizingChoices value={sizing} onChange={setSizing} name={`sizing-${follow.followId}`} />
+      <DecimalInput
+        label={t('Most per contract ({asset})', { asset })}
+        hint={t('Optional. The most copied into one market.')}
+        value={perMarket}
+        onValueChange={setPerMarket}
+        precision={8}
+        unit={asset}
+      />
+      <DecimalInput
+        label={t('Most per day ({asset})', { asset })}
+        hint={t('Optional. Copying resumes the next day once reached.')}
+        value={perDay}
+        onValueChange={setPerDay}
+        precision={8}
+        unit={asset}
+      />
+      <InfoNote>
+        {desk?.minInvestment
+          ? t('Minimum investment: {min} {asset}', { min: displayAmount(desk.minInvestment), asset })
+          : t('The platform hasn’t set a minimum investment, so no copy can start.')}
+      </InfoNote>
+      <InfoNote>{t('Spot copying uses no leverage, so there is no leverage limit to set.')}</InfoNote>
+      <div className="lt-actions">
+        <Button tone="primary" size="sm" onClick={save} busy={guard.busy} disabled={guard.locked}>
+          {t('Save changes')}
+        </Button>
+        <Button size="sm" onClick={onCancel} disabled={guard.busy}>
+          {t('Cancel')}
+        </Button>
+      </div>
+    </section>
+  );
+}
+
+export function FollowDetail({
+  follow,
+  onClose,
+  api,
+  guard,
+  desk = null,
+  onChanged,
+  venue = false,
+}: {
+  follow: Follow | null;
+  onClose: () => void;
+  api: RoomApi;
+  guard: WriteGuard;
+  desk?: CopyDesk | null;
+  onChanged: () => void;
+  venue?: boolean;
+}) {
+  const { t } = roomCopy.useCopy();
+  const [tab, setTab] = useState<CopiesTab>('orders');
+  const [editing, setEditing] = useState(false);
+  const tabsId = useId();
+  if (!follow) return null;
+  return (
+    <Dialog
+      title={t('Follow of {leader}', { leader: follow.leaderRef ?? follow.leaderId ?? '' })}
+      closeLabel={t('Close')}
+      onClose={onClose}
+    >
+      <div className="cb-follow lt-stack">
+        <p className="lt-hint">
+          <Badge tone={STATE_TONE[follow.relationshipState.toUpperCase()] ?? 'neutral'}>
+            {t(stateWord(follow.relationshipState) as 'Active')}
+          </Badge>{' '}
+          {follow.newIntentFenced ? t('New trades are not being copied') : t('New trades are being copied')}
+        </p>
+        {isCloseOnly(follow) ? (
+          <InfoNote tone="warn">
+            {copyingSwitch(follow).on
+              ? t('Close-only: the leader’s closes still close your copied positions.')
+              : t('Close-only: turn on automatic copying for the leader’s closes to close your copied positions.')}
+          </InfoNote>
+        ) : null}
+        <h3 className="cb-h3">{t('Your limits')}</h3>
+        <KeyValue
+          items={[
+            { label: t('Markets'), value: follow.permittedMarkets.join(', ') },
+            { label: t('How each copy is sized'), value: sizingWord(follow.sizingMode ?? 'fixed_amount', t) },
+            {
+              label: t('Most per contract'),
+              value: follow.maxPerMarket ? withAsset(follow.maxPerMarket, quoteAsset(follow)) : t('Not set'),
+            },
+            {
+              label: t('Most per day'),
+              value: follow.maxPerDay ? withAsset(follow.maxPerDay, quoteAsset(follow)) : t('Not set'),
+            },
+            { label: t('Most per order'), value: withAsset(follow.maxNotionalPerOrder, quoteAsset(follow)) },
+            { label: t('Most in total'), value: withAsset(follow.maxAggregateExposure, quoteAsset(follow)) },
+            {
+              label: t('Fixed amount per copied order'),
+              value: follow.fixedOrderSize ? withAsset(follow.fixedOrderSize, quoteAsset(follow)) : t('Not set'),
+            },
+            {
+              label: t('Reserved for this copy'),
+              value: !follow.reserve
+                ? t('Not set')
+                : follow.reserve.released
+                  ? t('Released')
+                  : withAsset(follow.reserve.amount, follow.reserve.asset),
+            },
+            {
+              label: t('Stop at a loss of'),
+              value: follow.maxLoss === null ? t('Not set') : withAsset(follow.maxLoss, quoteAsset(follow)),
+            },
+            { label: t('Used now'), value: withAsset(follow.currentExposure, quoteAsset(follow)) },
+            { label: t('Left to use'), value: withAsset(follow.remainingExposure, quoteAsset(follow)) },
+            { label: t('Permission ends'), value: localeDateTime(new Date(follow.expiresAt)) },
+            { label: t('Country'), value: follow.region },
+            {
+              label: t('Copy permission'),
+              value: follow.sessionKeyRevoked ? t('Withdrawn') : follow.sessionKeyGranted ? t('Granted') : t('Not granted'),
+            },
+          ]}
+        />
+        {editing ? (
+          <EditLimits
+            follow={follow}
+            api={api}
+            guard={guard}
+            desk={desk}
+            onDone={() => {
+              setEditing(false);
+              onChanged();
+            }}
+            onCancel={() => setEditing(false)}
+          />
+        ) : (
+          <Button
+            size="sm"
+            disabled={follow.relationshipState.toUpperCase() === 'DETACHED' || guard.busy || guard.locked}
+            onClick={() => {
+              guard.setFailure(null);
+              setEditing(true);
+            }}
+          >
+            {t('Edit limits')}
+          </Button>
+        )}
+        <h3 className="cb-h3">{t('Result so far')}</h3>
+        <KeyValue
+          items={[
+            { label: t('Profit or loss'), value: null, hint: t('The service does not report it') },
+            { label: t('Fees paid'), value: null, hint: t('The service does not report it') },
+            { label: t('Leader profit share'), value: null, hint: t('Not set by the platform') },
+          ]}
+        />
+        <Tabs
+          id={tabsId}
+          label={t('What was copied')}
+          value={tab}
+          onChange={(next) => setTab(next as CopiesTab)}
+          items={[
+            { value: 'orders', label: t('Copied orders') },
+            { value: 'positions', label: t('Positions') },
+            { value: 'skipped', label: t('Skipped') },
+          ]}
+        />
+        <TabPanel id={tabsId} value="orders" current={tab}>
+          {venue ? <VenueCopiedOrders follow={follow} api={api} /> : <CopiedOrders follow={follow} api={api} />}
+        </TabPanel>
+        <TabPanel id={tabsId} value="positions" current={tab} className="lt-stack">
+          <CopiedPositions follow={follow} api={api} guard={guard} />
+          {venue ? <VenueCopiedFills follow={follow} api={api} /> : null}
+        </TabPanel>
+        <TabPanel id={tabsId} value="skipped" current={tab}>
+          <SkippedCopies follow={follow} api={api} />
+        </TabPanel>
+        <h3 className="cb-h3">{t('Automatic copying')}</h3>
+        <CopyingSwitch follow={follow} api={api} guard={guard} onDone={onChanged} />
+        <h3 className="cb-h3">{t('Change this follow')}</h3>
+        <FollowActions follow={follow} api={api} guard={guard} onDone={onChanged} showFailure={!editing} />
+        <InfoNote>
+          {t(
+            'A position you copied is sold only when you close it, when you choose Close copied positions, or after a stop when the leader closes that trade.',
+          )}
+        </InfoNote>
+      </div>
+    </Dialog>
+  );
+}

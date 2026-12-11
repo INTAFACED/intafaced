@@ -1,6 +1,3 @@
-// One environment through the TypeScript svc-ledger's `env.ts`, in a fresh process (it reads `process.env` once, on
-// import): prints the parsed environment as JSON, or the refusal's message. Run by `record-door.mjs`.
-
 import { existsSync } from 'node:fs';
 
 if (!existsSync(new URL('../../../services/svc-ledger/src/env.ts', import.meta.url))) {

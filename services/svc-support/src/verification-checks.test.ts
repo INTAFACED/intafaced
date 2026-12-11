@@ -10,12 +10,6 @@ import {
 import { MemoryReadGrantBook, ReadGrants } from './read-grants.js';
 import { SupportError } from './support-service.js';
 
-/**
- * RC-support-public-01: checks the customer can confirm are recorded on a request. Only the owning service's answer counts
- * and only a digest is kept. The checks open no read: a customer's balance, fills or withdrawal destination is refused
- * until the customer's own grant (J-support-public-20 #2, `read-grants.test.ts`), whatever checks are matched.
- */
-
 const OPERATOR = '33333333-3333-4333-8333-333333333333';
 const CUSTOMER = '44444444-4444-4444-8444-444444444444';
 const TICKET = '55555555-5555-4555-8555-555555555555';
@@ -26,7 +20,6 @@ const D1 = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc';
 const EMAIL = 'ann@example.com';
 const AT = new Date('2026-11-02T02:00:00.000Z');
 
-/** An owner that knows the customer's values; every question asked is kept. */
 function owner(answer?: boolean | null): VerificationAnswer & { asked: unknown[] } {
   const theirs = new Set([`email:${EMAIL}`, `withdrawal_id:${W1}`, `deposit_id:${D1}`, 'client_order_id:my-order-7']);
   const asked: unknown[] = [];
@@ -50,7 +43,6 @@ function desk(owners: VerificationOwners = {}, attempts: number | null = 10) {
     },
   };
   const checks = new VerificationChecks(book, tickets, attempts, owners, () => AT);
-  // The desk's reads, with no grant from the customer; each ask lands on the same audit trail as the checks.
   const reads = new ReadGrants({
     book: new MemoryReadGrantBook(),
     support: tickets,
@@ -88,7 +80,6 @@ describe('the checks a customer can confirm', () => {
       });
     expect(book.rows).toEqual([]);
     expect(await checks.list(OPERATOR, TICKET)).toEqual({ required: 2, matched: 0, attemptsAllowed: 10, attemptsUsed: 0, checks: [] });
-    // Each check and each read is an audit row with the operator; an owner with no door takes no attempt.
     expect(book.trail.filter((r) => r.action === 'record')).toHaveLength(4);
     expect(book.trail.filter((r) => r.action === 'disclosure')).toHaveLength(3);
     expect(book.trail.every((r) => r.operator === OPERATOR)).toBe(true);
@@ -139,7 +130,6 @@ describe('the checks a customer can confirm', () => {
       ['withdrawal_id', false],
     ]);
     expect((await checks.list(OPERATOR, TICKET)).matched).toBe(1);
-    // The store never holds the typed value: only a digest bound to the ticket and kind.
     expect(JSON.stringify(book.rows)).not.toContain(THEIRS);
     expect(JSON.stringify(book.rows)).not.toContain(EMAIL);
     expect(book.rows[1]!.valueDigest).toBe(checkDigest(TICKET, 'withdrawal_id', THEIRS));

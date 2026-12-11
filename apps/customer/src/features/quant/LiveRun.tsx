@@ -8,12 +8,12 @@ import { Read, Select } from '../more';
 import { useApi } from '../session';
 import { liveRunCopy } from './live-run-copy';
 import { runSchema, detailSchema, manualSchema, liquidateSchema } from '@intafaced/contracts/customer-quant-liverun';
+import { RefusalReference } from '../../shared/refusal-reference';
 export { listSchema } from '@intafaced/contracts/customer-quant-liverun';
 
 type Detail = z.infer<typeof detailSchema>;
 
 const BASE = '/quant/live-runs';
-/** The live-runs path, for the list room (live-runs/LiveRunsRoom.tsx). */
 export const liveRunsBase = BASE;
 const KNOWN = new Set([
   'quant.permission_denied',
@@ -42,12 +42,11 @@ function Refused({ refusal }: { refusal: Refusal }) {
       {refusal.code && KNOWN.has(refusal.code)
         ? t(`code_${refusal.code.replaceAll('.', '_')}` as 'code_other')
         : refusal.message || t('code_other')}{' '}
-      {refusal.code ? <code lang="zxx">{refusal.code}</code> : null}
+      {refusal.code ? <RefusalReference code={refusal.code} /> : null}
     </p>
   );
 }
 
-/** `/quant/live/:runId`: one run. */
 export function LiveRun({ runId }: { runId: string }) {
   const api = useApi();
   const { t } = liveRunCopy.useCopy();
@@ -57,8 +56,6 @@ export function LiveRun({ runId }: { runId: string }) {
     `quant-live-run:${runId}:${revision}`,
   );
   const reload = () => setRevision((n) => n + 1);
-  // After an action the run is read again; until that answer comes, the room keeps showing the run as last read, so the
-  // controls stay mounted and their note ("Stopped…", "Order under sequence…") stays on screen.
   const ready: Detail | null = detail.resource.status === 'ready' ? detail.resource.data : null;
   const shown = useKept(ready);
   const current = ready ?? (detail.resource.status === 'loading' ? shown : null);
@@ -185,7 +182,6 @@ function Controls({ d, onChange }: { d: Detail; onChange: () => void }) {
   const [note, setNote] = useState<string | null>(null);
   const [refused, setRefused] = useState<Refusal | null>(null);
   const [confirming, setConfirming] = useState(false);
-  // The press's number: the run's own Stop if it was stopped, else the first. Sent again after a lost reply, it is the same press.
   const press = d.stopSeq ?? 1;
   async function stop() {
     setBusy(true);

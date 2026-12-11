@@ -1,7 +1,3 @@
-/**
- * API-key expiresAt at the edge session door.
- * After expiresAt the session cannot place. Missing clock refuses. Never invent an expiry.
- */
 export class KeyExpiresError extends Error {
   constructor(
     message: string,
@@ -12,7 +8,7 @@ export class KeyExpiresError extends Error {
   }
 }
 
-export function requireNow(value: Date | string | number | null | undefined): Date {
+function requireNow(value: Date | string | number | null | undefined): Date {
   if (value === null || value === undefined) {
     throw new KeyExpiresError('clock is required', 'auth.clock_missing');
   }
@@ -26,8 +22,7 @@ export function requireNow(value: Date | string | number | null | undefined): Da
   return at;
 }
 
-/** Identity / exchange body only. Never invent an expiry. */
-export function optionalExpiresAt(body: unknown): Date | undefined {
+function optionalExpiresAt(body: unknown): Date | undefined {
   if (!body || typeof body !== 'object') return undefined;
   const rec = body as Record<string, unknown>;
   const raw = rec.expiresAt ?? rec.expires_at;
@@ -39,7 +34,6 @@ export function optionalExpiresAt(body: unknown): Date | undefined {
   return at;
 }
 
-/** Walk a tRPC envelope or a bare body. Never invent an expiry. */
 export function optionalExpiresAtFromExchange(body: unknown): Date | undefined {
   if (!body || typeof body !== 'object') return undefined;
   const envelope = body as {
@@ -51,8 +45,7 @@ export function optionalExpiresAtFromExchange(body: unknown): Date | undefined {
   return optionalExpiresAt(data);
 }
 
-/** After expiresAt the session cannot place. Missing expiry stays open. Missing clock refuses. */
-export function keyPastExpiresAt(expiresAt: Date | string | null | undefined, now: Date | string | number | null | undefined): boolean {
+function keyPastExpiresAt(expiresAt: Date | string | null | undefined, now: Date | string | number | null | undefined): boolean {
   const clock = requireNow(now);
   if (expiresAt === null || expiresAt === undefined) return false;
   if (typeof expiresAt === 'string' && expiresAt.trim() === '') return false;

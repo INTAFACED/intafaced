@@ -6,10 +6,6 @@ import { createTestDatabase, type TestDatabase } from '@intafaced/db';
 import { parseAmount } from '@intafaced/ledger-client/money';
 import { SqlAllowanceStore, type AllowanceRecord, type DrawRecord } from './own-agent-allowance-store.js';
 
-// trade.user_venue_own_agent_allowances and trade.user_venue_own_agent_draws (J-agents-08 #4 #6 #7): one live
-// allowance per agent, draws admitted under the allowance's row lock (two that together exceed it admit one), the same
-// order id again the same draw, and no draw admitted once the allowance is revoked.
-
 const here = dirname(fileURLToPath(import.meta.url));
 const drizzle = join(here, '..', '..', 'drizzle');
 const migrations = readdirSync(drizzle)
@@ -99,9 +95,7 @@ describe('SqlAllowanceStore on Postgres (trade.user_venue_own_agent_allowances, 
     const again = await store.admit(winner, new Date());
     expect(again).toMatchObject({ admitted: true, replayed: true });
     expect((await store.draws(USER, al.allowanceId)).length).toBe(1);
-    // A refused draw no longer counts, so the room comes back.
     await store.refuse(USER, winner.orderId);
-    // ...and the refused draw is never admitted again on its order id, so it can't be sent outside the allowance.
     expect(await store.admit(winner, new Date())).toMatchObject({ admitted: false, refusal: 'draw_refused' });
     expect(await store.admit(draw(al.allowanceId, '0.0002'), new Date())).toMatchObject({ admitted: true, replayed: false });
   });
@@ -115,7 +109,6 @@ describe('SqlAllowanceStore on Postgres (trade.user_venue_own_agent_allowances, 
     const x = draw(al.allowanceId, '0.0002');
     const y = draw(al.allowanceId, '0.0002');
     let second: ReturnType<typeof store.admit> | undefined;
-    // Another admission holds the lock: y is asked meanwhile, and x is written before the lock is let go.
     await sql.begin(async (tx) => {
       await tx`SELECT 1 FROM trade.user_venue_own_agent_allowances WHERE user_id = ${USER} AND allowance_id = ${al.allowanceId} FOR UPDATE`;
       second = store.admit(y, new Date());

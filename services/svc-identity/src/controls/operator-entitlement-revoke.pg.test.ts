@@ -27,7 +27,6 @@ import { FounderControls, parseFounderPair } from './founder-controls.js';
 import { createFounderControlsRouter } from './founder-controls-router.js';
 import { createIdentityRequestContext } from './founder-context.js';
 
-/** Loaded at runtime so the identity test project does not pull svc-edge into rootDir. */
 const edgeAdminApiHref = new URL('../../../svc-edge/src/admin-api.ts', import.meta.url).href;
 const edgeKillSwitchHref = new URL('../../../svc-edge/src/kill-switch.ts', import.meta.url).href;
 const edgeLiveAuthorityHref = new URL('../../../svc-edge/src/live-authority.ts', import.meta.url).href;
@@ -212,7 +211,6 @@ if (!available) {
     expect(secondPrincipal.scopes).toContain('admin:write');
     expect(secondPrincipal.scopes).toContain('admin:read');
 
-    // Mount real svc-identity accountControls HTTP door using createIdentityRequestContext (exact index.ts wiring).
     const identityCtx = createIdentityRequestContext({
       secret: EDGE_PRINCIPAL_SECRET,
       serviceName: 'svc-identity',
@@ -231,7 +229,6 @@ if (!available) {
     });
     identityUrl = await identityServer.listen({ host: '127.0.0.1', port: 0 });
 
-    // Mount real svc-edge admin API with sessionLive calling identity's currentAuthority (exact svc-edge/src/index.ts wiring).
     const sessionLive = async (principal: Principal) => {
       if (
         principal.kid ||
@@ -269,7 +266,6 @@ if (!available) {
     const beneficiaryId = beneficiary.userId;
     const callIdentity = makeIdentityCaller();
 
-    // 1. Before revoke: operator's token opens edge admin doors and identity admin:write doors.
     await expect(edgeAdmin.authenticate(`Bearer ${secondAccessToken}`)).resolves.toMatchObject({ userId: secondId });
     await expect(edgeAdmin.authenticateRead(`Bearer ${secondAccessToken}`)).resolves.toMatchObject({ userId: secondId });
     await expect(edgeAdmin.authenticateLookup(`Bearer ${secondAccessToken}`)).resolves.toMatchObject({ userId: secondId });
@@ -291,7 +287,6 @@ if (!available) {
       }),
     ).resolves.toMatchObject({ beneficiaryId });
 
-    // 2. Owner revokes the second operator's entitlement.
     const revoked = await controls.changeEntitlement(firstCtx, {
       requestId: randomUUID(),
       userId: secondId,
@@ -301,12 +296,10 @@ if (!available) {
     });
     expect(revoked).toMatchObject({ outcome: 'changed', entitlement: { status: 'revoked', version: '2' } });
 
-    // 3. Edge admin doors refuse the revoked operator's existing token immediately.
     await expect(edgeAdmin.authenticate(`Bearer ${secondAccessToken}`)).rejects.toMatchObject({ code: 'token.invalid' });
     await expect(edgeAdmin.authenticateRead(`Bearer ${secondAccessToken}`)).rejects.toMatchObject({ code: 'token.invalid' });
     await expect(edgeAdmin.authenticateLookup(`Bearer ${secondAccessToken}`)).rejects.toMatchObject({ code: 'token.invalid' });
 
-    // currentAuthority denies the revoked operator's session.
     expect(
       await controls.currentAuthority({
         userId: secondId,
@@ -314,10 +307,8 @@ if (!available) {
       }),
     ).toMatchObject({ status: 'denied', code: 'auth.credential_revoked' });
 
-    // Refreshing the revoked operator's session is refused too.
     await expect(auth.refresh(secondRefreshToken)).rejects.toMatchObject({ code: 'auth.session_invalid' });
 
-    // 4. Identity's own admin:write doors refuse the revoked operator's existing principal too.
     await expect(
       callIdentity(secondPrincipal).affiliates.freeze({
         beneficiaryId,
@@ -362,14 +353,12 @@ if (!available) {
       }),
     ).rejects.toMatchObject({ code: 'FORBIDDEN' });
 
-    // A fresh sign-in while still revoked mints no admin scopes and cannot pass edge admin doors.
     const whileRevokedLogin = await loginWithCode(secondHandle, secondRecoveryCodes.shift()!);
     const whileRevokedPrincipal = await verifyAccessToken(whileRevokedLogin.accessToken, tokenConfig);
     expect(whileRevokedPrincipal.scopes).not.toContain('admin:write');
     expect(whileRevokedPrincipal.scopes).not.toContain('admin:read');
     await expect(edgeAdmin.authenticate(`Bearer ${whileRevokedLogin.accessToken}`)).rejects.toMatchObject({ code: 'scope.denied' });
 
-    // 5. Restoring the entitlement leaves the old token dead, and lets a newly signed-in operator through again.
     const restored = await controls.changeEntitlement(firstCtx, {
       requestId: randomUUID(),
       userId: secondId,
@@ -379,10 +368,8 @@ if (!available) {
     });
     expect(restored).toMatchObject({ outcome: 'changed', entitlement: { status: 'enabled', version: '3' } });
 
-    // Old pre-revoke token stays refused (revoked sessions are never revived).
     await expect(edgeAdmin.authenticate(`Bearer ${secondAccessToken}`)).rejects.toMatchObject({ code: 'token.invalid' });
 
-    // Fresh sign-in after restore gets admin scopes and passes both edge admin and identity admin:write doors.
     const restoredLogin = await loginWithCode(secondHandle, secondRecoveryCodes.shift()!);
     const restoredPrincipal = await verifyAccessToken(restoredLogin.accessToken, tokenConfig);
     expect(restoredPrincipal.scopes).toContain('admin:write');

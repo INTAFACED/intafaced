@@ -21,7 +21,6 @@ const whenUtc = (instant: string) => `${instant.slice(0, 16).replace('T', ' ')} 
 
 type CopyKey = Parameters<ReturnType<typeof statusCopy.useCopy>['t']>[0];
 
-/** The time the trading modes are as of, in UTC, or the honest line that no market reported one. */
 function ModesAsOf({ at }: { at: string | null }) {
   const copy = statusCopy.useCopy();
   return (
@@ -31,11 +30,6 @@ function ModesAsOf({ at }: { at: string | null }) {
   );
 }
 
-/**
- * /status: public, signed-out, on the reading template. Components come from the founders' status page (readings and
- * published notices); each market row is the market's own reported mode. The page keeps no status of its own. Each part
- * reads on its own, so the room is always ready and each part says its own loading, empty or failed line.
- */
 export function StatusRoom() {
   const copy = statusCopy.useCopy();
   const env = useDataEnv();
@@ -44,8 +38,6 @@ export function StatusRoom() {
     [env],
   );
   const own = useSource(source);
-  // Where the venue door is on, each market's mode is the venue's own state with our listing beside it, as of the venue
-  // read's time (J-cex-spot-14 #2); where it is off, today's read stands.
   const venue = useVenueMarketStates();
   const load = useMemo(() => modesFrom(venue, own), [venue, own]);
   const maintenanceSource = useMemo(

@@ -5,7 +5,6 @@ import { serviceAuthHeadersForBody } from '@intafaced/contracts/service-auth';
 import { OutreachError } from './config.js';
 
 export type FounderAuthority = (ctx: Context) => Promise<string>;
-/** Identity authenticates the original signed interactive principal and checks current DB entitlement/session/MFA. */
 export function createFounderAuthority(options: {
   identityUrl?: string;
   serviceSecret?: string;
@@ -46,10 +45,6 @@ export function createFounderAuthority(options: {
   };
 }
 
-/**
- * The same live read, as `operatorProcedure`'s authority: enabled is `operator`, refused is `not_operator`, and an
- * unset or unreachable identity is `unavailable`.
- */
 export function operatorAuthorityFrom(founder: FounderAuthority): OperatorAuthority {
   return async (ctx) => {
     try {

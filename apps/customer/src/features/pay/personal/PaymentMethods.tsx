@@ -21,10 +21,8 @@ type MethodsT = ReturnType<typeof methodsCopy.useCopy>['t'];
 
 const EVERYWHERE = '*';
 
-/** The room's three sections, by the id its index links to. */
 export const METHODS_SECTIONS = { catalogue: 'p2p-methods-catalogue', add: 'p2p-methods-add', saved: 'p2p-methods-saved' } as const;
 
-/** svc-p2p's payment-method confirmation refusals, in this room's words: nothing was changed, and what to do next. */
 const STEP_UP_REFUSALS = {
   'auth.step_up_required': 'refusedStepUp',
   'auth.step_up_expired': 'refusedStepUpExpired',
@@ -33,10 +31,6 @@ const STEP_UP_REFUSALS = {
   'p2p.instrument_kms_required': 'keyOff',
 } as const;
 
-/**
- * What the person confirms for one change: the method's id, the kind of change and the digest of the details it saves
- * (empty for a removal). svc-p2p hashes the same from the request, so the confirmation approves this account number only.
- */
 const changeStepUp = (instrumentId: string, change: 'create' | 'remove', detailsDigest: string): StepUpBegin => ({
   scope: 'p2p.step_up.instruments.change',
   purpose: 'instruments.change',
@@ -44,19 +38,12 @@ const changeStepUp = (instrumentId: string, change: 'create' | 'remove', details
   fields: { instrumentId, change, detailsDigest },
 });
 
-/**
- * P2P payment methods (P-ads-merchant-18, -19; J-p2p-04): what each method asks for per country, adding one in the
- * person's own name, and the ones they hold. Every add and removal is confirmed with a passkey or authenticator code.
- * Whole saved values never come back here: the list shows the person's own labels, "Show details" reads them masked
- * through svc-p2p's logged read, and a buyer sees the details only on an order placed with them.
- */
 export function PaymentMethods({ pay, userId }: { pay: PersonalPayApi; userId: string | null }) {
   const { t } = methodsCopy.useCopy();
   const health = useResource((signal) => pay.health(signal), 'pay:p2p-health');
   const catalogue = useResource((signal) => pay.methods(signal), 'pay:registered-methods');
   const [limit, setLimit] = useState(50);
   const instruments = useResource((signal) => pay.instruments(limit, signal), `pay:instruments:${userId}:${limit}`);
-  // Saving needs a key service that protects the details: while its state is unknown the form stays shut too.
   const keyOn = health.resource.status === 'ready' && health.resource.data.instrumentKeyProvider === 'local-test';
   const keyOff = health.resource.status === 'ready' && !keyOn;
   return (
@@ -128,17 +115,11 @@ export function PaymentMethods({ pay, userId }: { pay: PersonalPayApi; userId: s
   );
 }
 
-/** The catalogue's fields for a saved method, by the row svc-p2p validated it against; null while unread or unknown. */
 function fieldsOf(resource: ReturnType<typeof useResource<Method[]>>['resource'], methodId: string, country: string) {
   if (resource.status !== 'ready') return null;
   return methodsIn(resource.data, country).find((method) => method.methodId === methodId)?.fields ?? null;
 }
 
-/**
- * The person's own saved details, masked (J-p2p-04 #3), read only when asked for. svc-p2p masks them (the account holder
- * whole, every other value as its last four) and logs the read like any other, so the whole account number never
- * reaches the browser on this path.
- */
 function SavedDetails({ pay, instrumentId, fields }: { pay: PersonalPayApi; instrumentId: string; fields: MethodField[] | null }) {
   const { t } = methodsCopy.useCopy();
   const [shown, setShown] = useState<ApiResult<{ details: Record<string, string> }> | 'loading' | null>(null);
@@ -190,14 +171,11 @@ function SavedDetails({ pay, instrumentId, fields }: { pay: PersonalPayApi; inst
   );
 }
 
-/** Removing a saved method, confirmed with a passkey or authenticator code each time. */
 type Impact = { fiatCurrency: string; ads: Array<{ offerId: string; asset: string; pauses: boolean }> };
 
 function RemoveMethod({ pay, instrumentId, onRemoved }: { pay: PersonalPayApi; instrumentId: string; onRemoved: () => void }) {
   const { t } = methodsCopy.useCopy();
-  // undefined: not confirmed yet; null: no factor on the account, so the removal goes without one and svc-p2p decides.
   const [approval, setApproval] = useState<string | null | undefined>(undefined);
-  // P-ads-merchant-18: which ads lose their last payable method, read when the review opens; they pause with it.
   const [impact, setImpact] = useState<Impact | null>(null);
   const [impactRead, setImpactRead] = useState(0);
   return (
@@ -224,13 +202,10 @@ function RemoveMethod({ pay, instrumentId, onRemoved }: { pay: PersonalPayApi; i
       ready={approval !== undefined && impact !== null}
       notReadyReason={t('stepUpFirst')}
       perform={async () => {
-        // The ads shown pausing are the ones agreed to: svc-p2p refuses if any other would pause.
         const pausing = (impact?.ads ?? []).filter((ad) => ad.pauses).map((ad) => ad.offerId);
         const result = await pay.removeInstrument(instrumentId, approval ?? undefined, pausing);
-        // A confirmation is spent once, kept or refused: the next try asks again.
         if (!result.ok) {
           setApproval(undefined);
-          // An ad went up between the read and the confirmation: show the list again before anything pauses.
           if (result.code === 'p2p.method_in_use') {
             setImpact(null);
             setImpactRead((n) => n + 1);
@@ -246,7 +221,6 @@ function RemoveMethod({ pay, instrumentId, onRemoved }: { pay: PersonalPayApi; i
   );
 }
 
-/** Reads what the removal does to the person's ads each time the review opens, and shows it. */
 function ImpactRead({ pay, instrumentId, onRead }: { pay: PersonalPayApi; instrumentId: string; onRead: (impact: Impact | null) => void }) {
   const impact = useResource(async (signal) => {
     onRead(null);
@@ -303,7 +277,6 @@ function stepUpWords(t: MethodsT, send: 'stepUpSendSave' | 'stepUpSendRemove') {
   };
 }
 
-/** The registry ships empty: that is a plain sentence, not a failure (svc-p2p refuses `p2p.instrument_method_unknown`). */
 function MethodsState({
   resource,
   retry,
@@ -323,10 +296,6 @@ function MethodsState({
   );
 }
 
-/**
- * The methods a person in `country` can use: each method once, by the row for that country where there is one, else
- * the every-country row. svc-p2p validates a save against that same row.
- */
 function methodsIn(methods: Method[], country: string): Method[] {
   const exact = new Set(methods.filter((method) => method.country === country).map((method) => method.methodId));
   return methods.filter((method) => method.country === country || (method.country === EVERYWHERE && !exact.has(method.methodId)));
@@ -339,7 +308,6 @@ function countryName(code: string, everywhere: string): string {
 function Catalogue({ methods }: { methods: Method[] }) {
   const { t } = methodsCopy.useCopy();
   const countries = useMemo(() => [...new Set(methods.map((method) => method.country))].sort(), [methods]);
-  // A real country first: methods registered for every country show under each one too.
   const [country, setCountry] = useState(countries.find((code) => code !== EVERYWHERE) ?? countries[0] ?? '');
   const shown = country === EVERYWHERE ? methods.filter((method) => method.country === EVERYWHERE) : methodsIn(methods, country);
   return (
@@ -379,7 +347,6 @@ function Catalogue({ methods }: { methods: Method[] }) {
   );
 }
 
-/** P-ads-merchant-19: the cash-in-person rules the method row carries: a locked price, the meeting, the proof, the release window. */
 function CashRulesView({ rules }: { rules: CashRules }) {
   const { t } = methodsCopy.useCopy();
   return (
@@ -397,10 +364,6 @@ function CashRulesView({ rules }: { rules: CashRules }) {
   );
 }
 
-/**
- * The seller's release window in words. A deadline is never shown longer than it is: whole minutes round down, and the
- * seconds show when they are not whole minutes.
- */
 function releaseText(seconds: number, t: MethodsT) {
   if (seconds % 60 !== 0) return t('cashReleaseSeconds', { seconds: String(seconds) });
   const minutes = seconds / 60;
@@ -409,7 +372,6 @@ function releaseText(seconds: number, t: MethodsT) {
   return t('cashReleaseHoursMinutes', { hours: String(Math.floor(minutes / 60)), minutes: String(minutes % 60) });
 }
 
-/** P-ads-merchant-19: what the payer writes in the payment note, and the words that never go in it. */
 function NoteRulesView({ rules }: { rules: NoteRules }) {
   const { t } = methodsCopy.useCopy();
   return (
@@ -425,7 +387,6 @@ function NoteRulesView({ rules }: { rules: NoteRules }) {
   );
 }
 
-/** The registry's settlement profile in words, to the minute: a method without one says nothing about speed. */
 function settlementText(settlement: Settlement, t: MethodsT) {
   if (settlement.instant) return t('catalogueInstant');
   if (settlement.windowSeconds === null) return t('catalogueWindowDefault');
@@ -437,7 +398,6 @@ function settlementText(settlement: Settlement, t: MethodsT) {
 
 type Refusal = { field: string | null; text: string };
 
-/** What a refused save says, and on which field, from svc-p2p's code (the service's prose is not shown). */
 function refusalOf(result: Extract<ApiResult<unknown>, { ok: false }>, method: Method | undefined, t: MethodsT): Refusal | null {
   const field = result.p2pLimit?.field ?? null;
   const spec = method?.fields.find((candidate) => candidate.key === field);
@@ -500,14 +460,10 @@ function AddMethod({
   const [refused, setRefused] = useState<Refusal | null>(null);
   const [failure, setFailure] = useState<Extract<ApiResult<unknown>, { ok: false }> | null>(null);
   const [saved, setSaved] = useState(false);
-  // The digest of exactly the details under review, which the confirmation names; null while it is worked out.
   const [digest, setDigest] = useState<string | null>(null);
   const reviewToken = useRef(0);
-  // The new destination's id, minted once per form and kept until a save is answered: a resend after a lost answer is
-  // the same destination, and pay-api settles a lost answer by finding this id in the person's list.
   const instrumentId = useRef(crypto.randomUUID());
 
-  // A method registered for every country can be added for any country; the others only where they are registered.
   const countryOk = anyCountry ? /^[A-Z]{2}$/.test(country) : countries.includes(country);
   const offered = countryOk ? methodsIn(methods, country) : [];
   const method = offered.find((candidate) => candidate.methodId === methodId);
@@ -521,7 +477,6 @@ function AddMethod({
     setSaved(false);
   }
 
-  /** The details as the save sends them: each declared field, trimmed, the blank ones left out. */
   function values(of: Method): Record<string, string> {
     return Object.fromEntries(
       of.fields.map((field) => [field.key, (details[field.key] ?? '').trim()] as const).filter(([, value]) => value !== ''),
@@ -559,7 +514,6 @@ function AddMethod({
         onSaved();
         return;
       }
-      // Refused: nothing was stored, so the next try may reuse the id.
       const known = refusalOf(result, method, t);
       if (known) setRefused(known);
       else setFailure(result);
@@ -689,7 +643,6 @@ function AddMethod({
                   </div>
                 ))}
             </dl>
-            {/* Confirming saves: the passkey or code approves exactly these details. */}
             {digest === null ? null : (
               <StepUpInline
                 request={() => changeStepUp(instrumentId.current, 'create', digest)}

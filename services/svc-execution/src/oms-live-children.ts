@@ -1,15 +1,7 @@
-/**
- * List live EMS children that block undeploy on a TWAP/VWAP/POV parent.
- *
- * Desk dashboard door. Live is the stored EMS `state` / venue execution
- * status already recorded (open/partial/acked/unknown) — the same set
- * undeploy refuses as `live_children`. Never invents a fill, never
- * cancels, never posts ledger, never touches matching.
- */
 import type { EmsOrderEvidence, EmsOrderState, EmsOrderStore } from './oms-ems-store.js';
 import type { AlgoKind, ApprovedAlgoParent, ApprovedAlgoParentStore } from './oms-start.js';
 
-export type OmsLiveChild = {
+type OmsLiveChild = {
   readonly clientOrderId: string;
   readonly venueId: string;
   readonly symbol: string;
@@ -26,7 +18,7 @@ export type OmsUndeployLiveChild = {
   readonly reason?: string;
 };
 
-export type OmsLiveChildrenOk = {
+type OmsLiveChildrenOk = {
   readonly ok: true;
   readonly parent: {
     readonly parentClientOrderId: string;
@@ -38,7 +30,7 @@ export type OmsLiveChildrenOk = {
   readonly children: readonly OmsLiveChild[];
 };
 
-export type OmsLiveChildrenRefuse =
+type OmsLiveChildrenRefuse =
   | { readonly ok: false; readonly reason: 'missing_parent'; readonly detail: string }
   | { readonly ok: false; readonly reason: 'parent_store_unwired'; readonly detail: string }
   | { readonly ok: false; readonly reason: 'not_found'; readonly detail: string }
@@ -75,8 +67,7 @@ function alreadyStopped(row: EmsOrderEvidence): boolean {
   return row.state === 'REJECTED' || row.state === 'UNWIRED' || row.state === 'CANCELED';
 }
 
-/** Same live set undeploy refuses — filled/rejected/canceled stay off the list. */
-export function asLiveEmsChild(row: EmsOrderEvidence): OmsLiveChild | null {
+function asLiveEmsChild(row: EmsOrderEvidence): OmsLiveChild | null {
   if (alreadyStopped(row)) return null;
   if (row.state === 'SUBMIT_UNKNOWN' || row.state === 'OUTCOME_UNKNOWN' || row.execution === null) {
     return {

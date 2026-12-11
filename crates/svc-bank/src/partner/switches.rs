@@ -1,18 +1,10 @@
-//! The TEST partner's switches (`partner/test-partner-switches.ts`): the one place a switch is declared, its off value,
-//! and the per-person board that keeps them in this process only.
-//!
-//! The router's input (`testPartnerSwitches.partial()`) is checked by the door's recorded schema before a handler
-//! sees it, so a change here holds only values that schema lets through.
-
 use std::collections::{BTreeMap, HashMap};
 
 use service_kit::json::Json;
 use service_kit::schema::Value;
 
-/// The most people the board keeps switches for (`MAX_PEOPLE`); past it the oldest person's go back to off.
 pub const MAX_PEOPLE: usize = 10_000;
 
-/// One person's switches (`TestPartnerSwitches`), each as its declared value.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Switches {
     pub not_offered: Vec<String>,
@@ -39,7 +31,6 @@ pub struct Switches {
 }
 
 impl Switches {
-    /// `SWITCHES_OFF`: what a person has until they set one, and what a restart puts back.
     pub fn off() -> Switches {
         let s = |v: &str| v.to_owned();
         Switches {
@@ -67,8 +58,6 @@ impl Switches {
         }
     }
 
-    /// `{ ...now, ...change }`: each switch the change names takes its value; `notOffered` once per feature, in the
-    /// order first named. The change is the parsed `testPartnerSwitches.partial()` input.
     pub fn with(&self, change: &Value) -> Switches {
         let mut next = self.clone();
         let text = |key: &str, into: &mut String| {
@@ -118,7 +107,6 @@ impl Switches {
         next
     }
 
-    /// The switches as the router's output schema lists them, in its order.
     pub fn fields(&self) -> Vec<(String, Json)> {
         let s = |v: &str| Json::str(v);
         let opt = |v: &Option<String>| v.as_deref().map_or(Json::Null, Json::str);
@@ -151,8 +139,6 @@ impl Switches {
     }
 }
 
-/// Each person's switches, in this process only (`testPartnerSwitchBoard`): one journey's switch never reaches
-/// another's account. A person set again moves to the newest place, and past `MAX_PEOPLE` the oldest is forgotten.
 #[derive(Debug, Default)]
 pub struct Board {
     kept: HashMap<String, (u64, Switches)>,
@@ -161,14 +147,12 @@ pub struct Board {
 }
 
 impl Board {
-    /// The person's switches, or every switch off.
     pub fn get(&self, user_id: &str) -> Switches {
         self.kept
             .get(user_id)
             .map_or_else(Switches::off, |(_, s)| s.clone())
     }
 
-    /// Reads the person's switches without copying them.
     pub fn read<T>(&self, user_id: &str, f: impl FnOnce(&Switches) -> T) -> T {
         match self.kept.get(user_id) {
             Some((_, s)) => f(s),
@@ -176,7 +160,6 @@ impl Board {
         }
     }
 
-    /// Sets some switches for one person and returns them all.
     pub fn set(&mut self, user_id: &str, next: Switches) -> Switches {
         if let Some((at, _)) = self.kept.remove(user_id) {
             self.order.remove(&at);
@@ -227,7 +210,6 @@ mod tests {
         }
         assert!(!board.get("u0").down);
         assert!(board.get("u1").down);
-        // Set again, a person is the newest and outlives the next one in.
         board.set("u1", on.clone());
         board.set("late", on);
         assert!(board.get("u1").down);

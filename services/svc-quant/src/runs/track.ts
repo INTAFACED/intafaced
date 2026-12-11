@@ -6,10 +6,6 @@ function throwOutcome(outcome: string): never {
   throw new QuantError(outcome as QuantCode, 'replay of a refused run');
 }
 
-/**
- * One row per client key. The runner inserts it, then sets finished and outcome
- * once. A second call returns the first success or the first refusal.
- */
 export async function trackRun<T>(
   runs: RunRepository,
   begin: BeginRun,
@@ -31,8 +27,6 @@ export async function trackRun<T>(
     try {
       await runs.finish({ id: row.id, userId: begin.userId, outcome: 'ok', stored: storedOf(value, null) });
     } catch (sizeErr) {
-      // A second call under the same key ran while the first was in flight, and the first finished the row: answer
-      // what the row holds, as a replay would.
       if (sizeErr instanceof QuantError && sizeErr.code === QUANT_RUN_IMMUTABLE) {
         const settled = await runs.replay(begin.userId, begin.idempotencyKey);
         if (settled?.finished) {

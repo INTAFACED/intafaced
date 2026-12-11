@@ -1,27 +1,4 @@
 #!/usr/bin/env node
-/**
- * MAIN TRUST — what runs after a CI run on main finishes (workflow: main-trust.yml).
- *
- *   red, first attempt   re-run the failed jobs once. Nothing is skipped or disabled.
- *   red, second attempt  the red is real: open (or update) one "Main is red" issue naming the failing tests, and start
- *                        main-bisect.yml to find the first commit since the last green where those files fail.
- *   green after a re-run the tests that failed on attempt 1 are flaky: open (or update) one
- *                        "Flaky on main: <test file>" issue each, naming the owner.
- *   green                move the `last-green` branch to this commit, never backwards, and close the open
- *                        "Main is red" issue when every red it names is this commit or older.
- *
- * Every issue this opens carries its label from the moment it exists (RULING 7, project-state #2065): "Main is red"
- * opens as `main-unknown-red` (a builder's pick 1) and main-bisect switches it to `regression` when it names the merge;
- * a "Flaky on main: <test file>" issue is a unit test, no journey step, so it opens as `flaky-test`, which is no pick 1
- * label (a journey step's flake is `flaky`, from post-merge-trust.mjs or tooling/ci/open-flaky.mjs).
- *
- * Owner of a flaky test = the author of the last commit that touched the file (the PR is named in the issue),
- * unless tooling/ci/flaky-owners.json maps a path prefix to a GitHub login. Failures are confirmed by re-run
- * before anything acts on them; there is no quarantine and no skip. (The one set-aside is the machine's, for journey
- * steps on main, never a money step: tooling/ci/journey-verdict.mjs.)
- *
- *   (CI) GH_TOKEN GITHUB_REPOSITORY RUN_ID RUN_ATTEMPT CONCLUSION HEAD_SHA node tooling/ci/main-trust.mjs
- */
 import { runJobs } from './run-jobs.mjs';
 import { existsSync, readdirSync, readFileSync, realpathSync } from 'node:fs';
 import { join } from 'node:path';
@@ -29,12 +6,12 @@ import { pathToFileURL } from 'node:url';
 import { JOB_PROBES, RED_LABELS } from './bisect-main.mjs';
 import { refusalDetail } from './refusal.mjs';
 import { countCall } from './api-count.mjs';
+import { afterReset } from './api-budget.mjs';
 
 const GROUPS = ['apps', 'services', 'packages'];
 export const LAST_GREEN_BRANCH = 'last-green';
 const FAIL_LINE = /\bFAIL\s+(\S+\.(?:test|spec)\.[cm]?[jt]sx?)/g;
 
-/** Test files named by the `Failing: …` step titles CI writes into a failed Tests job. */
 export function failingTestPaths(stepNames, resolveDir) {
   const out = new Set();
   for (const name of stepNames) {
@@ -49,7 +26,6 @@ export function failingTestPaths(stepNames, resolveDir) {
   return [...out].sort();
 }
 
-/** Resolve a package-relative test path to its workspace dir using the checkout. */
 export function dirResolver(root = process.cwd()) {
   const dirs = [];
   for (const g of GROUPS) {
@@ -69,7 +45,6 @@ export function ownerFor(path, overrides, lastCommitLogin) {
   return hit ? overrides[hit] : lastCommitLogin || null;
 }
 
-/** What to do with a finished main run. Pure, so the table is testable. */
 export function decide({ conclusion, attempt }) {
   if (conclusion === 'cancelled' || conclusion === 'skipped' || conclusion === 'neutral') return 'ignore';
   if (conclusion === 'failure' || conclusion === 'timed_out') return attempt <= 1 ? 'rerun' : 'real-red';
@@ -77,23 +52,26 @@ export function decide({ conclusion, attempt }) {
   return 'ignore';
 }
 
-// ── GitHub API ────────────────────────────────────────────────────────────
 export const API = 'https://api.github.com';
+export const budget = { sleep: undefined };
 async function gh(method, path, body) {
-  const res = await fetch(`${API}${path}`, {
-    method,
-    headers: {
-      authorization: `Bearer ${process.env.GH_TOKEN}`,
-      accept: 'application/vnd.github+json',
-      'x-github-api-version': '2022-11-28',
-      'content-type': 'application/json',
-    },
-    body: body ? JSON.stringify(body) : undefined,
-  });
-  countCall(res);
+  const ask = async () => {
+    const r = await fetch(`${API}${path}`, {
+      method,
+      headers: {
+        authorization: `Bearer ${process.env.GH_TOKEN}`,
+        accept: 'application/vnd.github+json',
+        'x-github-api-version': '2022-11-28',
+        'content-type': 'application/json',
+      },
+      body: body ? JSON.stringify(body) : undefined,
+    });
+    countCall(r);
+    return r;
+  };
+  const res = await afterReset(await ask(), ask, budget.sleep ? { sleep: budget.sleep } : {});
   const text = await res.text();
   if (res.status === 403 || res.status === 429) {
-    // AGENTS.md: a 403 or 429 from GitHub is a stop. No retry, no loop. GitHub's own reason goes in the stop line.
     throw new Error(`GitHub ${res.status} on ${method} ${path}: stopping, not retrying${refusalDetail(res.headers, text)}`);
   }
   return { status: res.status, json: text ? JSON.parse(text) : null };
@@ -109,12 +87,10 @@ async function failedStepNames(repo, runId, attempt) {
   return names;
 }
 
-/** The failed jobs of a run attempt that bisect-main.mjs can probe by their own command (JOB_PROBES). */
 async function failedProbedJobs(repo, runId, attempt) {
   return probedJobs(await runJobs(`/repos/${repo}/actions/runs/${runId}/attempts/${attempt}/jobs`, async (p) => (await gh('GET', p)).json));
 }
 
-/** Pure: the names of failed or timed-out jobs that have a probe, sorted, once each. */
 export function probedJobs(jobs) {
   const names = (jobs ?? [])
     .filter((j) => j?.conclusion === 'failure' || j?.conclusion === 'timed_out')
@@ -129,19 +105,13 @@ async function findOpenIssue(repo, title) {
   return (json?.items ?? []).find((i) => i.title === title) ?? null;
 }
 
-/** The label a unit test's "Flaky on main" issue opens with: not a journey step, so no pick 1 label. */
 export const UNIT_FLAKY_LABEL = 'flaky-test';
 
-/**
- * The labels an open issue is missing: none when it already has one of `accepted` (a "Main is red" issue that the
- * bisect switched to `regression` keeps it), else `labels`. Pure.
- */
 export function missingLabels(have, labels, accepted = labels) {
   const names = (have ?? []).map((l) => (typeof l === 'string' ? l : l?.name));
   return accepted.some((l) => names.includes(l)) ? [] : labels;
 }
 
-/** Open the issue with its labels set in the same request, or comment on the open one and give it any it lacks. */
 async function upsertIssue(repo, title, body, { assignee, labels, accepted } = {}) {
   const existing = await findOpenIssue(repo, title);
   if (existing) {
@@ -151,18 +121,15 @@ async function upsertIssue(repo, title, body, { assignee, labels, accepted } = {
     return existing.number;
   }
   let made = await gh('POST', `/repos/${repo}/issues`, { title, body, labels, assignees: assignee ? [assignee] : [] });
-  // An owner GitHub can't assign (an App, a departed login) must not cost the issue: open it unassigned, labels kept.
   if (made.status === 422 && assignee) made = await gh('POST', `/repos/${repo}/issues`, { title, body, labels });
   if (made.status !== 201) throw new Error(`could not open "${title}": HTTP ${made.status}`);
   return made.json?.number;
 }
 
-/** The commits an open "Main is red" issue names, from its body and the comments added by later reds. */
 export function redShas(texts) {
   return [...new Set(texts.flatMap((t) => [...(t ?? '').matchAll(/Main failed twice on `([0-9a-f]{7,40})`/g)].map((m) => m[1])))];
 }
 
-/** A green commit settles the issue when each red it names is that commit or an ancestor of it. */
 export function settlesRed(compareStatuses) {
   return compareStatuses.length > 0 && compareStatuses.every((s) => s === 'ahead' || s === 'identical');
 }
@@ -201,14 +168,12 @@ async function publishLastGreen(repo, sha) {
   const have = cur.json.object.sha;
   if (have === sha) return `${LAST_GREEN_BRANCH} already at ${sha}`;
   const cmp = await gh('GET', `/repos/${repo}/compare/${have}...${sha}`);
-  // Only ever forward: an older run finishing late must not move the pointer back.
   if (cmp.json?.status !== 'ahead') return `${LAST_GREEN_BRANCH} stays at ${have} (${sha} is ${cmp.json?.status})`;
   const moved = await gh('PATCH', `/repos/${repo}/git/refs/${ref}`, { sha, force: false });
   if (moved.status !== 200) throw new Error(`could not move ${LAST_GREEN_BRANCH}: HTTP ${moved.status}`);
   return `moved ${LAST_GREEN_BRANCH} ${have} -> ${sha}`;
 }
 
-/** Start the bisect between the last green and this red commit. Needs a last-green branch that is an ancestor. */
 async function startBisect(repo, sha, tests, jobs = [], runId = '') {
   if (!tests.length && !jobs.length) return 'bisect not started: no failing test file or probed job was named';
   const cur = await gh('GET', `/repos/${repo}/git/ref/heads/${LAST_GREEN_BRANCH}`);
@@ -243,6 +208,10 @@ export async function main() {
   const resolve = dirResolver();
 
   if (action === 'real-red') {
+    const green = await gh('GET', `/repos/${repo}/git/ref/heads/${LAST_GREEN_BRANCH}`);
+    const past = green.status === 200 && (await gh('GET', `/repos/${repo}/compare/${sha}...${green.json.object.sha}`)).json?.status;
+    if (past === 'ahead' || past === 'identical')
+      return console.log(`${LAST_GREEN_BRANCH} already holds ${sha.slice(0, 10)}: main is green past it`);
     const tests = failingTestPaths(await failedStepNames(repo, runId, attempt), resolve);
     const body = [
       `Main failed twice on \`${sha.slice(0, 10)}\` (the failed jobs were re-run once): [run ${runId}](${runUrl}).`,

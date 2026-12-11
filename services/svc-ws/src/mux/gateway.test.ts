@@ -15,15 +15,6 @@ import { HubMarketResolver } from './resolver.js';
 import type { MarketDirectory } from './sources.js';
 import { TickerHub } from './ticker-hub.js';
 
-/**
- * THE MULTIPLEXED DOOR, OVER A REAL SOCKET — beside the original one.
- *
- * The session tests prove the protocol against a fake socket. These prove the
- * glue: that `GET /stream` with no `market` is the multiplexed door, that every
- * `?market=` request is still exactly the socket it was (including ignoring
- * what the client says), and that the byte-level bounds hold on a real wire.
- */
-
 const BTC = 'BTC-USDT';
 
 function snapshot(sequence: number, bids: Array<[string, string]> = [['100', '1']]): DepthSnapshot {
@@ -266,11 +257,9 @@ describe('the multiplexed door, over a real socket', () => {
     it('BACKWARD COMPATIBLE: ?market= is still the original socket — snapshot then deltas, bare frames, inbound ignored', async () => {
       const legacy = connect(`/stream?market=${BTC}`);
       await legacy.until(() => legacy.frames.length >= 1);
-      // A bare DepthMessage, not an envelope: nothing about today's clients changed.
       expect(legacy.frames[0]).toMatchObject({ type: 'snapshot', marketId: BTC, sequence: 10 });
       expect(legacy.frames[0]).not.toHaveProperty('ch');
 
-      // A mux-shaped message to a legacy socket is not interpreted.
       legacy.send({ op: 'subscribe', channels: [{ ch: 'ticker' }] });
       hub.ingest(snapshot(11, [['100', '2']]));
       await legacy.until(() => legacy.frames.length >= 2);

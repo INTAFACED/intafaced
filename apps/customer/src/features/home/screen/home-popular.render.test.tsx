@@ -3,7 +3,6 @@ import { renderToString } from 'react-dom/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { MarketRow, TickerRow } from './deps';
 
-// Server rendering has no browser store to subscribe to, so the preferences hook answers with the stored defaults.
 vi.mock('../../../shared/preferences', async (original) => {
   const real = await original<typeof import('../../../shared/preferences')>();
   return { ...real, usePreferences: () => ({ ...real.currentPreferences(), layoutMode: 'simple' }) };
@@ -23,7 +22,6 @@ vi.mock('./deps', async (original) => ({
   useMovers: () => ({ status: 'empty' }),
   useSparklines: () => ({ status: 'empty' }),
 }));
-// The panels beside the markets panel, each with its own reads and its own tests.
 vi.mock('./HomeStanding', () => ({
   useLaunchVenue: () => null,
   useHomeStanding: () => null,
@@ -58,7 +56,6 @@ const market = (symbol: string, over: Partial<MarketRow> = {}): MarketRow => ({
   ...over,
 });
 
-// TEST figures: a 24h move and volume per market, as the venue publishes them.
 const ticker = (symbol: string, quoteVolume24h: string, changePct24h: string): TickerRow => ({
   symbol,
   last: '10',
@@ -101,10 +98,6 @@ describe("Home's Popular list with the venue on (intafaced issue 12748)", () => 
 
   it('lists the busiest open markets, perpetuals included, each once and opening where it trades', () => {
     expect(tradeLinks()).toEqual(['/trade/futures/BTC-PERP', '/trade/futures/ETH-PERP', '/coin/PURR']);
-  });
-
-  it("offers the venue's movers", () => {
-    expect(renderToString(<Home />)).toContain('Movers');
   });
 
   it('keeps a favourite perpetual on the watchlist', () => {

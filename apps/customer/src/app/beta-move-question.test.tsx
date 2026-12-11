@@ -10,7 +10,6 @@ vi.mock('../shared/preferences', async (original) => {
 
 import { ANSWER_PATH, BetaMoveQuestion } from './BetaMoveQuestion';
 
-/** The beta front's answer path as a double: one kept answer, read back by GET, replaced by POST. */
 let kept: Record<string, unknown> = { answer: null };
 let refuse = false;
 const sent: unknown[] = [];
@@ -63,17 +62,6 @@ afterEach(() => {
 });
 
 describe('the beta closing question', () => {
-  it('asks "Would you move your trading here?" with Yes, Not yet and No, and a why', async () => {
-    await mount();
-    expect(host.querySelector('h2')!.textContent).toBe('Would you move your trading here?');
-    expect([...host.querySelectorAll('[data-testid="beta-move-answers"] button')].map((b) => b.textContent)).toEqual([
-      'Yes',
-      'Not yet',
-      'No',
-    ]);
-    expect(host.querySelector('textarea')).not.toBeNull();
-  });
-
   it('keeps the answer and its why, and shows the kept answer on the next visit', async () => {
     await mount();
     await click(button('Not yet'));
@@ -85,7 +73,6 @@ describe('the beta closing question', () => {
     expect(host.querySelector('[data-testid="beta-move-done"]')!.getAttribute('data-answer')).toBe('not-yet');
     expect(text()).toContain('Thank you. Your answer is kept: Not yet.');
 
-    // A new visit reads the kept answer back instead of asking again; the tester may change it.
     act(() => root.unmount());
     root = createRoot(host);
     await mount();

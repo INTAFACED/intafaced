@@ -35,7 +35,6 @@ const SECRET: &str = "matching-internal-service-secret-32c";
 const MARKET: &str = "BTC-USDT";
 const ORDER: &str = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
 
-/// The door's clock is the real one, so the shared-secret and key-signed headers (signed now) are fresh.
 fn now_ms() -> i64 {
     system_seconds() * 1000
 }
@@ -82,12 +81,9 @@ fn stub() -> Box<dyn Approvals> {
     })
 }
 
-/// `registerRoutes(app, engine, SECRET, { bodyBind })`.
 fn mount(body_bind: BodyBind) -> MatchingDoor {
     door_full(body_bind, None, stub(), "ops-1, ops-confirm")
 }
-
-// ── requests ────────────────────────────────────────────────────────────
 
 struct Answer {
     status: u16,
@@ -112,7 +108,6 @@ fn send(
     payload: &str,
     headers: &[(String, String)],
 ) -> Answer {
-    // A bodyless call sends no content type, as `app.inject` sends none without a payload.
     let mut all: Vec<(String, String)> = if payload.is_empty() {
         Vec::new()
     } else {
@@ -133,12 +128,10 @@ fn send(
     }
 }
 
-/// `serviceAuthHeadersForBody(service, SECRET, body)`: v2, the body bound by its digest.
 fn v2(service: &str, body: &str) -> Headers {
     legacy_headers(service, SECRET, body, system_seconds()).unwrap()
 }
 
-/// `serviceAuthHeaders(service, SECRET)`: v1, which binds no body.
 fn v1(service: &str) -> Headers {
     let ts = system_seconds().to_string();
     let mut mac = Hmac::<Sha256>::new_from_slice(SECRET.as_bytes()).unwrap();
@@ -160,7 +153,6 @@ fn strs(items: &[&str]) -> Json {
     Json::Array(items.iter().map(|s| Json::str(*s)).collect())
 }
 
-/// `createMarketLifecycleAdmissionProof(snapshot, action)` with these allowed actions.
 fn proof(action: &str, allowed: &[&str], transition: &str) -> Json {
     let at = "2026-08-24T16:00:00.000Z";
     let snapshot = Json::obj([
@@ -196,7 +188,6 @@ fn proof(action: &str, allowed: &[&str], transition: &str) -> Json {
     ])
 }
 
-/// `validSubmit`: a GTC limit buy of 1.5 at 30000.
 fn submit_body(qty: &str, transition: &str) -> String {
     Json::obj([
         ("orderId", Json::str(ORDER)),
@@ -218,7 +209,6 @@ fn valid_submit() -> String {
     submit_body("1.5", "test.transition")
 }
 
-/// `validAmend`.
 fn amend_body() -> String {
     Json::obj([
         ("expectedVersion", Json::int(1)),
@@ -253,7 +243,6 @@ fn amend(door: &MatchingDoor, headers: &[(String, String)], payload: &str) -> An
     send(door, "PATCH", &order_url(), payload, headers)
 }
 
-/// The journal's record kinds: what the engine was asked to do.
 fn kinds(door: &MatchingDoor) -> Vec<String> {
     door.engine()
         .journal()
@@ -268,7 +257,6 @@ fn resting(door: &MatchingDoor) -> usize {
     door.engine().resting_order_count()
 }
 
-/// The engine was never asked to do anything.
 fn untouched(door: &MatchingDoor) {
     assert!(
         kinds(door).is_empty(),
@@ -277,7 +265,6 @@ fn untouched(door: &MatchingDoor) {
     );
 }
 
-/// A door with ORDER resting on the book, placed by a signed svc-trade.
 fn with_resting(body_bind: BodyBind) -> MatchingDoor {
     let door = mount(body_bind);
     let p = valid_submit();
@@ -300,8 +287,6 @@ fn unauthenticated(a: &Answer, rejected: Option<&str>) {
         assert_eq!(a.text("rejected"), why, "{}", a.body.compact());
     }
 }
-
-// ── router.test.ts: order writes require service credentials ────────────
 
 #[test]
 fn writes_refuse_an_unauthenticated_submit_and_the_engine_is_never_called() {
@@ -350,14 +335,13 @@ fn writes_answer_a_stable_403_for_an_authenticated_unmapped_submit_and_cancel() 
 }
 
 #[test]
-fn writes_accept_signed_submits_and_cancels_from_svc_execution_svc_fix_and_svc_trade() {
-    for caller in ["svc-execution", "svc-fix", "svc-trade"] {
+fn writes_accept_signed_submits_and_cancels_from_svc_execution_and_svc_trade() {
+    for caller in ["svc-execution", "svc-trade"] {
         let door = mount(BodyBind::Require);
         let p = valid_submit();
         let a = submit(&door, &v2(caller, &p), &p);
         assert_eq!(a.status, 200, "{caller}: {}", a.body.compact());
         assert_eq!(resting(&door), 1, "{caller}");
-        // A bodyless request still binds, as the digest of the empty body.
         let a = cancel(&door, &v2(caller, ""));
         assert_eq!(a.status, 200, "{caller}: {}", a.body.compact());
         assert_eq!(resting(&door), 0, "{caller}");
@@ -365,9 +349,22 @@ fn writes_accept_signed_submits_and_cancels_from_svc_execution_svc_fix_and_svc_t
 }
 
 #[test]
-fn writes_refuse_an_unsigned_svc_fix_submit_as_401_the_hmac_is_not_dropped() {
+fn writes_refuse_a_signed_svc_fix_submit_and_cancel_now_svc_fix_is_gone() {
     let door = mount(BodyBind::Require);
-    let only_name = vec![("x-intafaced-service".to_owned(), "svc-fix".to_owned())];
+    let p = valid_submit();
+    let a = submit(&door, &v2("svc-fix", &p), &p);
+    assert!(matches!(a.status, 401 | 403), "{}", a.body.compact());
+    untouched(&door);
+    let door = with_resting(BodyBind::Require);
+    let a = cancel(&door, &v2("svc-fix", ""));
+    assert!(matches!(a.status, 401 | 403), "{}", a.body.compact());
+    assert_eq!(resting(&door), 1);
+}
+
+#[test]
+fn writes_refuse_an_unsigned_svc_execution_submit_as_401_the_hmac_is_not_dropped() {
+    let door = mount(BodyBind::Require);
+    let only_name = vec![("x-intafaced-service".to_owned(), "svc-execution".to_owned())];
     unauthenticated(&submit(&door, &only_name, &valid_submit()), None);
     untouched(&door);
 }
@@ -387,8 +384,6 @@ fn writes_refuse_a_forged_signature() {
     assert_eq!(resting(&door), 1);
 }
 
-/// The replay the body bind closes: credentials captured on one funded order, replayed over a different one, would match
-/// an order svc-trade holds nothing for.
 #[test]
 fn writes_refuse_captured_credentials_replayed_over_a_mutated_order_and_the_engine_is_never_called()
 {
@@ -468,8 +463,6 @@ fn writes_leave_market_data_readable_without_credentials() {
     let markets = send(&door, "GET", "/markets", "", &[]);
     assert_eq!(markets.body.get("markets"), Some(&strs(&[MARKET])));
 }
-
-// ── router.test.ts: the reconciliation routes ───────────────────────────
 
 #[test]
 fn reconcile_the_liveness_read_refuses_an_unauthenticated_and_a_non_trade_caller() {
@@ -698,7 +691,6 @@ fn bind_open_opens_for_a_real_operator_pair_and_reports_the_people_identity_reco
     let a = post(&door, &open_url(), &body);
     assert_eq!(a.status, 200, "{}", a.body.compact());
     assert_eq!(a.text("operatorId"), OP_A);
-    // A typed confirmOperatorId is ignored: the approver comes from identity.
     assert_eq!(a.text("confirmOperatorId"), OP_B);
     assert!(!door.engine().flags(MARKET).prelaunch);
 }
@@ -801,7 +793,6 @@ fn bind_halt_binds_the_requester_too() {
     assert!(!door.engine().flags(MARKET).halted);
 }
 
-/// Every approval-gated door: its route and the action it consumes.
 const DOORS: [(&str, &str); 12] = [
     ("/markets/BTC-USDT/halt", "matching.halt"),
     ("/markets/BTC-USDT/resume", "matching.resume"),
@@ -909,8 +900,6 @@ fn bind_parse_operator_ids_lowercases_trims_and_drops_blanks() {
     assert!(parse_operator_ids(Some("")).is_empty());
 }
 
-// ── service-keys.test.ts ────────────────────────────────────────────────
-
 const KEYED_URL: &str = "/surveillance/cases?limit=2";
 
 fn pkcs8(seed: &[u8; 32]) -> String {
@@ -922,7 +911,6 @@ fn pkcs8(seed: &[u8; 32]) -> String {
     URL_SAFE_NO_PAD.encode(der)
 }
 
-/// svc-trade's and svc-pay's keys, generated per run, and the keyring that publishes them.
 struct Fleet {
     keyring: Vec<KeyringEntry>,
     trade: ServiceSigner,

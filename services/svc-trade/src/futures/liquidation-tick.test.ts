@@ -20,7 +20,6 @@ import { tradeLedgerOver } from '../trade-ledger.js';
 const USER = '11111111-1111-4111-8111-111111111111';
 
 function underwaterLong(): LiquidationPositionRow {
-  // entry 100, size 1, margin 10 → at mark 80, uPnL=-20, equity=-10 → liquidate
   return {
     positionId: 'pos-1',
     userId: USER,
@@ -43,11 +42,6 @@ function healthyLong(): LiquidationPositionRow {
   };
 }
 
-/**
- * Recording ledger for path tests. `insuranceAvailable` defaults to a large
- * pot so existing "liquidates when underwater" controls still post; set to `0n`
- * to prove the insurance shortfall bound parks without inventing cover.
- */
 function recordingLedger(opts?: { insuranceAvailable?: Amount }) {
   const posts: PostRequest[] = [];
   const insuranceAvailable = opts?.insuranceAvailable ?? amt('1000000');
@@ -59,8 +53,6 @@ function recordingLedger(opts?: { insuranceAvailable?: Amount }) {
         return { id: `tx-${posts.length}`, idempotencyKey: req.idempotencyKey } as never;
       },
       async balance(ref: AccountRef): Promise<Balance> {
-        // A position's collateral pot: ample, so the tick plans against the row's own margin (the ledger-pot
-        // divergence guard takes min(row, pot)). The guard itself is proven in liquidation-rung-machine.test.ts ("divergence guard: the plan is taken against min(row margin, ledger pot)").
         const amount =
           ref.ownerType === 'house' && ref.ownerId === 'insurance-fund'
             ? insuranceAvailable
@@ -73,10 +65,6 @@ function recordingLedger(opts?: { insuranceAvailable?: Amount }) {
   };
 }
 
-/**
- * Labelled mid quote for the suite's default money-path marks.
- * Bare markPrice-only (no invent mid) is `markPriceOnly` below.
- */
 function fixedMark(price: string | null): QuotedMarkSource {
   return {
     async markPrice() {
@@ -89,7 +77,6 @@ function fixedMark(price: string | null): QuotedMarkSource {
   };
 }
 
-/** Unlabelled source — money path must refuse inventing quality. */
 function markPriceOnly(price: string | null): MarkSource {
   return {
     async markPrice() {
@@ -127,7 +114,7 @@ describe('runLiquidationTick', () => {
   it('skips healthy positions', async () => {
     const { ledger, posts } = recordingLedger();
     const result = await runLiquidationTick({
-      marks: fixedMark('100'), // mark = entry, equity = full margin
+      marks: fixedMark('100'),
       positions: {
         async listOpen() {
           return [healthyLong()];
@@ -220,7 +207,6 @@ describe('runLiquidationTick', () => {
     await runLiquidationTick(deps);
     const second = await runLiquidationTick(deps);
     expect(second.items[0]!.outcome).toBe('skipped_already');
-    // only first attempt posts
     expect(posts.length).toBeGreaterThan(0);
     const countAfterFirst = posts.length;
     await runLiquidationTick(deps);
@@ -263,13 +249,6 @@ describe('runLiquidationTick', () => {
     );
   });
 
-  /**
-   * W5 — concurrent claim + stable lifecycle id.
-   *
-   * Two workers on the same underwater position must not both post a full loss.
-   * Default id is `liq:{positionId}` (not wall-clock minutes), and tryClaim
-   * reserves that id before any ledger post.
-   */
   it('two concurrent ticks on one position: one liquidates, one skipped_already, one post set', async () => {
     const { ledger, posts } = recordingLedger();
     const attempts = memoryLiquidationAttemptStore();
@@ -298,7 +277,6 @@ describe('runLiquidationTick', () => {
     expect(outcomes).toEqual(['liquidated', 'skipped_already']);
     expect(a.liquidated + b.liquidated).toBe(1);
     expect(closed).toEqual(['pos-1']);
-    // Second worker posted nothing — bag size is exactly one liquidator's posts.
     expect(posts.length).toBeGreaterThan(0);
     const postsAfter = posts.length;
     await runLiquidationTick(deps);
@@ -312,13 +290,6 @@ describe('runLiquidationTick', () => {
     expect(defaultLiquidationId('pos-1')).toBe(defaultLiquidationId('pos-1'));
   });
 
-  /**
-   * UNIT 10 — insurance shortfall bound.
-   *
-   * underwaterLong at mark 80: loss 20, margin 10 → fromInsurance 10. Empty fund
-   * must NOT post, must NOT mark liquidated, must NOT mark the attempt done
-   * (park for re-drive after top-up). Position is not falsely clean.
-   */
   it('empty insurance fund parks a bankrupt liquidation — no post, position stays open', async () => {
     const { ledger, posts } = recordingLedger({ insuranceAvailable: 0n });
     const closed: string[] = [];
@@ -347,19 +318,10 @@ describe('runLiquidationTick', () => {
     expect(result.items[0]!.summary).toMatch(/refusing rather than overdrawing/);
     expect(posts).toHaveLength(0);
     expect(closed).toHaveLength(0);
-    // Attempt not done — a later tick after top-up may re-drive.
     expect(await attempts.isDone('liq-empty-insurance')).toBe(false);
   });
 });
 
-/**
- * THE GATES ON THE SEIZURE PATH.
- *
- * `docs/adr/2026-08-05-futures-risk-and-mark-law.md`, done bar items 3 and 4.
- * Every assertion below checks that NOTHING WAS POSTED and NOTHING WAS CLOSED,
- * not merely that an outcome string changed — a refusal that still moves money
- * is not a refusal.
- */
 describe('runLiquidationTick — one position cannot stop the others', () => {
   const rowFor = (positionId: string): LiquidationPositionRow => ({ ...underwaterLong(), positionId });
 
@@ -439,7 +401,7 @@ describe('runLiquidationTick — one position cannot stop the others', () => {
 describe('runLiquidationTick — a parked rung is counted', () => {
   it('a claim that exists while the position is still open is skipped_already and counted as parked', async () => {
     const attempts = memoryLiquidationAttemptStore();
-    await attempts.tryClaim('liq:pos-1'); // a worker claimed, then died before closing
+    await attempts.tryClaim('liq:pos-1');
     const { ledger, posts } = recordingLedger();
     const result = await runLiquidationTick({
       marks: fixedMark('80'),
@@ -482,7 +444,6 @@ describe('runLiquidationTick — a parked rung is counted', () => {
 describe('runLiquidationTick — mark gates', () => {
   const AT = new Date('2026-08-06T12:00:00.000Z');
 
-  /** An underwater long: at mark 80 its equity is -10, so nothing but the gate saves it. */
   function quotedMark(overrides: Partial<FuturesQuotedMark> = {}): QuotedMarkSource {
     return {
       async markPrice() {
@@ -537,7 +498,6 @@ describe('runLiquidationTick — mark gates', () => {
     expect(posts.length).toBeGreaterThan(0);
   });
 
-  /** DONE BAR 3 — `last` cannot liquidate. */
   it('refuses to liquidate on a `last` mark, and nothing moves', async () => {
     const { result, posts, closed } = await tick(quotedMark({ quality: 'last' }));
     expect(result.liquidated).toBe(0);
@@ -555,7 +515,6 @@ describe('runLiquidationTick — mark gates', () => {
     expect(result.liquidated).toBe(1);
   });
 
-  /** DONE BAR 4 — a missing mark refuses to value, AND NO LIQUIDATION FOLLOWS. */
   it('a missing mark liquidates nobody — it is not a zero mark', async () => {
     const { result, posts, closed } = await tick(missingMark());
     expect(result.items[0]!.outcome).toBe('skipped_no_mark');
@@ -564,11 +523,6 @@ describe('runLiquidationTick — mark gates', () => {
     expect(closed).toEqual([]);
   });
 
-  /**
-   * The dangerous version of the same bug: a missing mark read as `0` makes
-   * every long maximally underwater at once. Prove the tick never sees a zero
-   * price by feeding it one explicitly and watching it refuse that too.
-   */
   it('refuses an explicit zero mark rather than treating it as a price', async () => {
     const { result, posts, closed } = await tick(quotedMark({ price: 0n }));
     expect(result.liquidated).toBe(0);
@@ -588,7 +542,6 @@ describe('runLiquidationTick — mark gates', () => {
 
   it('does not liquidate through the deviation breaker', async () => {
     const { result, posts } = await tick(quotedMark(), {
-      // Previous mark 200 → 80 is a 6000bps move, well past the 2000bps breaker.
       acceptedMarks: memoryAcceptedMarkStore({ 'pos-1': amt('200') }),
     });
     expect(result.liquidated).toBe(0);
@@ -597,8 +550,6 @@ describe('runLiquidationTick — mark gates', () => {
   });
 
   it('a source with no quote() cannot liquidate — bare markPrice must not invent mid', async () => {
-    // Denon handoff §6: stamping quality:'mid' + asOf:now disarmed quality and
-    // staleness. Unlabelled markPrice is darkness on the money path.
     const { result, posts } = await tick(markPriceOnly('80'));
     expect(result.liquidated).toBe(0);
     expect(result.items[0]!.outcome).toBe('skipped_no_mark');
@@ -607,16 +558,8 @@ describe('runLiquidationTick — mark gates', () => {
   });
 });
 
-/**
- * C15 / unit 9 — margin-call transport stub + grace non-start seal on the tick.
- *
- * Ladder may report `margin-call`; the tick must notify (port) and must NOT
- * seize from "grace" while delivery is false or grace is unimplemented.
- * Would fail if someone escalates margin_call → liquidate without delivery.
- */
 describe('runLiquidationTick — C15 margin-call transport + grace non-start', () => {
   const AT = new Date('2026-08-09T12:00:00.000Z');
-  /** Flat mm so health bands are hand-checkable; same shape as gap-series tests. */
   const POLICY: FuturesLadderPolicy = {
     tiers: [{ uptoDepthBps: Number.MAX_SAFE_INTEGER, maintenanceBps: 500 }],
     marginCallBps: 12_000,
@@ -624,11 +567,6 @@ describe('runLiquidationTick — C15 margin-call transport + grace non-start', (
     maxTrancheBps: 2_500,
   };
 
-  /**
-   * Long 10 @ 100, margin 100 → notional 960 at mark 96, mm 500 bps → required 48,
-   * riskPnl −40, equity 60, health = 60/48 * 10_000 = 12_500 bps → still healthy.
-   * Mark 95 → equity 50, required 47.5, health ~10_526 → margin-call band.
-   */
   function marginCallLong(): LiquidationPositionRow {
     return {
       positionId: 'pos-mc',
@@ -730,7 +668,6 @@ describe('runLiquidationTick — C15 margin-call transport + grace non-start', (
       acceptedMarks: memoryAcceptedMarkStore(),
       ledger: tradeLedgerOver(ledger),
       now: () => AT,
-      // explicit stub — same as default; documents the honest undelivered path
       notifyMarginCall: stubMarginCallNotifier,
       ladder: {
         depth: {
@@ -795,7 +732,6 @@ describe('runLiquidationTick — C15 margin-call transport + grace non-start', (
       },
     });
 
-    // Delivery accepted, but graceExpiresAt is still null on the tick path.
     expect(result.items[0]!.outcome).toBe('margin_call');
     expect(result.items[0]!.delivered).toBe(true);
     expect(result.liquidated).toBe(0);
@@ -843,8 +779,6 @@ describe('runLiquidationTick — C15 margin-call transport + grace non-start', (
 
 describe('the tick has no placeholder ladder to fall back to', () => {
   it('liquidation-tick.ts loads with the test-only ladder numbers refused, so no omitted policy can become them', async () => {
-    // The only DEFAULT_FUTURES_LADDER_POLICY lives in the test harness; the tick cannot reach it. With a ladder whose
-    // policy is omitted the tick skips (test "ladder without owner D3 policy skips — never seizes on DEFAULT placeholders").
     const fence = await loadsRefusing('futures/liquidation-tick.ts', ['futures/ladder-policy.test-harness.ts']);
     expect(fence.reached).toEqual([]);
     expect(fence.error).toBeNull();

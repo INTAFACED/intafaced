@@ -1,7 +1,7 @@
 import { useMemo, useRef, useState, type FormEvent } from 'react';
 import { NAVIGATOR_ONCHAIN_TEST_CHAIN_ID, type NavigatorOnchainBinding } from '@intafaced/contracts/agents-onchain';
 import type { ProtocolSessionKey, ProtocolSessionsList } from '@intafaced/contracts/protocol-sessions';
-import { Button, Field, Select, Tag } from '@intafaced/ui/lit';
+import { Button, Field, Select, Tag, Text } from '@intafaced/ui/lit';
 import { useResource } from '../../shared/resource';
 import { useMounted, useTimeout, useWhenSet } from '../../shared/outside';
 import { ServiceOffNotice } from '../../shared/service-off';
@@ -33,21 +33,17 @@ import {
 type T = ReturnType<typeof navigatorOnchainCopy.forLocale>['t'];
 type Agents = ReturnType<typeof useApi>;
 
-/** The router's `swapExactIn(address,address,uint256,uint256,address)`: the Navigator's one default call. */
-export const NAVIGATOR_DEFAULT_SELECTOR = '0x7b32b50e';
+const NAVIGATOR_DEFAULT_SELECTOR = '0x7b32b50e';
 const SELECTOR = /^0x[0-9a-fA-F]{8}$/;
 const FOLLOW_MS = 120_000;
 const CATCH_UP_EVERY_MS = 1_000;
 const CATCH_UP_READS = 30;
-/** The choices of expiry, in seconds. The longest stays 5 minutes under the 30-day limit, so a clock a little ahead of the chain's is never refused. */
 const EXPIRY_SECONDS = { '1h': 3_600, '1d': 86_400, '7d': 604_800, '30d': 2_592_000 - 300 } as const;
 type Expiry = keyof typeof EXPIRY_SECONDS;
-/** Allowlist codes the signer read can answer with, drawn by the shared service-off notice. */
 const SERVICE_OFF = ['rail.crypto', 'audit.external'] as const;
 
-/** What the panel shows for the key, read from the chain, with the person's revoke request from the binding. */
-export type KeyStatus = 'none' | 'active' | 'later' | 'expired' | 'revoking' | 'revoked';
-export function keyStatus(binding: NavigatorOnchainBinding, key: ProtocolSessionKey | null): KeyStatus {
+type KeyStatus = 'none' | 'active' | 'later' | 'expired' | 'revoking' | 'revoked';
+function keyStatus(binding: NavigatorOnchainBinding, key: ProtocolSessionKey | null): KeyStatus {
   if (!key) return 'none';
   if (key.status === 'revoked') return 'revoked';
   if (key.status === 'expired') return 'expired';
@@ -55,7 +51,6 @@ export function keyStatus(binding: NavigatorOnchainBinding, key: ProtocolSession
   return key.status === 'not_yet_valid' ? 'later' : 'active';
 }
 
-/** True when the key on the chain carries exactly the scope, cap and expiry the binding recorded. */
 function sameGrant(binding: NavigatorOnchainBinding, key: ProtocolSessionKey): boolean {
   const same = (a: readonly string[], b: readonly string[]) =>
     a.length === b.length && a.every((entry) => b.some((other) => other.toLowerCase() === entry.toLowerCase()));
@@ -67,11 +62,6 @@ function sameGrant(binding: NavigatorOnchainBinding, key: ProtocolSessionKey): b
   );
 }
 
-/**
- * The Navigator's on-chain access in its details (RC-agents-01, J-agents-19): a scoped, expiring session key the person
- * grants on their own smart account and can revoke. Its own wallet connection, restored without a prompt from the one the
- * person made in Wallet. The person signs the grant and the revoke; nothing here holds a key or moves value.
- */
 export function NavigatorOnChain() {
   return (
     <WalletProvider scope="agents-onchain">
@@ -86,7 +76,9 @@ function OnChainPanel() {
   const connected = wallet.status === 'connected' && wallet.address !== null;
   return (
     <section aria-label={t('title')} className="lt-stack">
-      <h4>{t('title')}</h4>
+      <Text as="h4" variant="label">
+        {t('title')}
+      </Text>
       <p className="lt-muted">{t('intro')}</p>
       <p role="note">
         <strong>{t('ceiling')}</strong> {t('ceilingRule')}
@@ -202,7 +194,6 @@ function OnChainControls({
 }) {
   const { t } = navigatorOnchainCopy.useCopy();
   const wallet = useWallet();
-  // A reload keeps the last reads, so the key never blinks out while the chain is read again.
   const [binding, setBinding] = useState<NavigatorOnchainBinding | null | undefined>(undefined);
   const [chain, setChain] = useState<ProtocolSessionsList | null>(null);
   const bindingRead = useResource(
@@ -235,7 +226,6 @@ function OnChainControls({
   const [catchUp, setCatchUp] = useState(0);
   const [representation, setRepresentation] = useState<{ call: Call; status: RepresentationStatus } | null>(null);
 
-  // The router the Navigator trades through, when its market is set; otherwise the network's published router.
   const router =
     marketRouter ??
     (deployments.resource.status === 'ready'
@@ -244,7 +234,6 @@ function OnChainControls({
   const key = chain?.keys.find((entry) => entry.key.toLowerCase() === signer.toLowerCase()) ?? null;
   const status = binding ? keyStatus(binding, key) : null;
 
-  // A revoke asked but not signed (after a reload, say) offers its unsigned call again.
   useWhenSet(status === 'revoking' ? status : null, () => {
     if (call || pending || busy) return;
     void (async () => {
@@ -271,7 +260,6 @@ function OnChainControls({
     const selectors = [...new Set([NAVIGATOR_DEFAULT_SELECTOR, ...extra.map((entry) => entry.toLowerCase())])];
     const spec = {
       key: signer,
-      // The router and the Navigator's pools: a session key reaches only the pools in its own targets.
       targets: [router, ...pools],
       selectors,
       spendLimitWei: wei,
@@ -318,7 +306,6 @@ function OnChainControls({
     }
   }
 
-  /** The representation gate first, which never fails open; then the person's wallet sends the call. */
   async function sign(current: Call) {
     setProblem(null);
     setNotice(null);
@@ -369,7 +356,6 @@ function OnChainControls({
     }
   }
 
-  // A sent call is followed until it is mined; then the chain is read again until its block reaches the call's.
   const shown = useMounted(true);
   const followed = useRef<string | undefined>(undefined);
   followed.current = pending?.hash;
@@ -437,7 +423,6 @@ function OnChainControls({
       <p className="lt-muted lt-num">{t('signer', { address: signer })}</p>
       <p className="lt-muted lt-num">{t('account', { address: account })}</p>
       <form aria-label={t('formLabel')} className="lt-stack" onSubmit={(event) => void prepare(event)} noValidate>
-        {/* The old kit's field until the kit has one whose label holds its input, as navigator-onchain.dom.test.tsx reads it. */}
         <Field label={t('capLabel')} hint={t('capHint')} inputMode="decimal" value={cap} onChange={(event) => setCap(event.target.value)} />
         <Field label={t('callsLabel')} hint={t('callsHint')} value={calls} onChange={(event) => setCalls(event.target.value)} />
         <p className="lt-muted lt-num">
@@ -517,7 +502,6 @@ function KeyFacts({
   chainKey: ProtocolSessionKey | null;
   status: KeyStatus;
 }) {
-  // The chain's own record when it has one; until then what was prepared here, said to be only that.
   const source = chainKey ?? binding;
   const prepared = chainKey ? '' : ` (${t('preparedOnly')})`;
   return (

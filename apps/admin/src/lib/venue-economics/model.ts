@@ -1,11 +1,3 @@
-/**
- * Pure model of the venue unit-economics room (RC-cex-spot-07): the cost categories, the entry form's checks and the CSV.
- * No Node-only imports, so the form in the browser and the page on the server read the same words.
- *
- * The category list repeats `OPS_COST_CATEGORIES` in packages/contracts because the contracts root is not a browser entry;
- * `model.test.ts` pins the two together.
- */
-
 export const COST_CATEGORIES = [
   'liquidity',
   'insurance_default_capital',
@@ -28,11 +20,9 @@ export const CATEGORY_LABEL: Readonly<Record<CostCategory, string>> = {
 };
 
 export const PERIOD = /^\d{4}-(0[1-9]|1[0-2])$/;
-/** Same limits svc-ops enforces before spending an approval: no leading zeros, at most 20 whole digits, 18 decimals. */
 export const COST_AMOUNT = /^(0|[1-9]\d{0,19})(\.\d{1,18})?$/;
 export const COST_ASSET = /^[A-Z0-9]{2,12}$/;
 
-/** The wire form svc-ops stores and hashes: trailing zeros after the point are dropped (`12.50` is `12.5`, `0.0` is `0`). */
 export function normaliseCostAmount(amount: string): string {
   if (!amount.includes('.')) return amount;
   const trimmed = amount.replace(/0+$/, '').replace(/\.$/, '');
@@ -43,12 +33,10 @@ export function isCategory(value: unknown): value is CostCategory {
   return typeof value === 'string' && (COST_CATEGORIES as readonly string[]).includes(value);
 }
 
-/** The month a page opens on when none is asked for: the one the clock is in (UTC). */
 export function currentPeriod(now: Date): string {
   return `${now.getUTCFullYear()}-${String(now.getUTCMonth() + 1).padStart(2, '0')}`;
 }
 
-/** `?period=` as a valid month, or null. Nothing else is passed to the service. */
 export function periodFromQuery(raw: string | string[] | undefined): string | null {
   return typeof raw === 'string' && PERIOD.test(raw) ? raw : null;
 }
@@ -60,7 +48,6 @@ export interface EntryDraft {
   readonly asset: string;
 }
 
-/** Why the entry form cannot send, in words, or null. The service checks again and refuses with its own code. */
 export function entryProblem(draft: EntryDraft): string | null {
   if (!PERIOD.test(draft.period)) return 'Choose a month, like 2026-10.';
   if (!isCategory(draft.category)) return 'Choose one of the seven cost lines.';
@@ -91,7 +78,6 @@ export interface CostLineView {
 
 const FORMULA_START = /^[=+\-@\t\r]/;
 
-/** One CSV cell as text: a leading = + - @ is guarded so a spreadsheet does not run it, and edge characters are quoted. */
 export function csvCell(text: string): string {
   const guarded = FORMULA_START.test(text) ? `'${text}` : text;
   return /[",\r\n]/.test(guarded) || guarded !== guarded.trim() ? `"${guarded.replace(/"/g, '""')}"` : guarded;
@@ -111,10 +97,6 @@ const CSV_HEADER = [
   'is_current',
 ] as const;
 
-/**
- * Every version of every line for the month, one row each, oldest first within a category. A line nobody entered is one row
- * with status not_entered and empty cells, never a zero, so the file cannot be read as a complete month when it is not.
- */
 export function venueCostsCsv(period: string, lines: readonly CostLineView[]): string {
   const rows: string[][] = [];
   for (const line of lines) {

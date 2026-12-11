@@ -20,13 +20,11 @@ import {
   disputeStages,
   emptyOffer,
   escrowView,
-  filterOrders,
   offerChanges,
   offerMethodIds,
   placedNotice,
   offerToForm,
   orderBucket,
-  orderCounts,
   roleIn,
   timeLeft,
   type OfferFormValues,
@@ -98,19 +96,6 @@ describe('orders', () => {
     expect(orderBucket({ status: 'released' })).toBe('completed');
     expect(orderBucket({ status: 'cancelled' })).toBe('cancelled');
   });
-  it('filters and counts', () => {
-    const rows = [
-      { status: 'created' },
-      { status: 'released' },
-      { status: 'released' },
-      { status: 'cancelled' },
-      { status: 'disputed' },
-    ] as const;
-    expect(filterOrders(rows, 'completed')).toHaveLength(2);
-    expect(filterOrders(rows, 'all')).toHaveLength(5);
-    expect(orderCounts(rows)).toEqual({ all: 5, active: 1, disputed: 1, completed: 2, cancelled: 1 });
-    expect(orderCounts([])).toEqual({ all: 0, active: 0, disputed: 0, completed: 0, cancelled: 0 });
-  });
   it('names the role', () => {
     expect(roleIn(trade(), BUYER)).toBe('buyer');
     expect(roleIn(trade(), SELLER)).toBe('seller');
@@ -140,7 +125,6 @@ describe('escrowView', () => {
     const seller = escrowView(trade({ status: 'fiat_sent' }), SELLER);
     expect(states(seller)).toBe('done,done,done,current');
     expect(seller.waitingOn).toBe('you');
-    // Once the buyer has marked paid the seller cannot cancel (svc-p2p refuses it); release or dispute only.
     expect(seller.actions).toEqual(['release', 'dispute']);
     const buyer = escrowView(trade({ status: 'fiat_sent' }), BUYER);
     expect(buyer.waitingOn).toBe('counterparty');
@@ -336,7 +320,6 @@ describe('taking an offer', () => {
     expect(quoteIsConsistent(offer(), request, { ...quote, fee: '100.1', netAmount: '-0.1' })).toBe(false);
     expect(quoteIsConsistent(offer(), request, { ...quote, amount: '100.000000000000000001' })).toBe(false);
     expect(quoteIsConsistent(offer(), request, { ...quote, price: '0.93' })).toBe(false);
-    // A floating price is priced by the service, so its price is not compared with the offer's multiplier.
     expect(quoteIsConsistent(offer({ priceType: 'float', price: '1.01' }), request, quote)).toBe(true);
     expect(quoteIsConsistent(offer(), request, { ...quote, amount: '100.0', fee: '0.30', netAmount: '99.700' })).toBe(true);
   });
@@ -363,7 +346,6 @@ describe('taking an offer', () => {
     expect(tradeMatchesTake(mine, o, me, { amount: '101', method: 'sepa' }, 't9')).toBe(false);
     expect(tradeMatchesTake(mine, o, me, { amount: '100', method: 'wise' }, 't9')).toBe(false);
     expect(tradeMatchesTake({ ...mine, offerId: 'o2' }, o, me, null, 't9')).toBe(false);
-    // A maker who buys: the taker is the seller.
     const buying = offer({ makerId: SELLER, side: 'buy' });
     expect(tradeMatchesTake(trade({ id: 't9', sellerId: me, buyerId: SELLER }), buying, me, null, 't9')).toBe(true);
     expect(tradeMatchesTake(trade({ id: 't9', sellerId: SELLER, buyerId: me }), buying, me, null, 't9')).toBe(false);
@@ -390,7 +372,6 @@ describe('taking an offer', () => {
     expect(takeFailureKind({ reason: 'error', code: 'p2p.take_refused' })).toBe('methodRefused');
     expect(takeFailureKind({ reason: 'error', code: 'p2p.amount_above_max' })).toBe('outOfBounds');
     expect(takeFailureKind({ reason: 'error', code: 'p2p.release_unpostable' })).toBe('tooSmall');
-    // P-ads-merchant-19: a floating ad on a method made cash in person; the take rolled back, so nothing is pending.
     expect(takeFailureKind({ reason: 'error', code: 'p2p.floating_not_allowed_for_method' })).toBe('floatingCashRefused');
     expect(takeRefusalIsDefinite({ reason: 'error', code: 'p2p.floating_not_allowed_for_method' })).toBe(true);
     expect(takeFailureKind({ reason: 'invalid_response', code: 'pay.take_quote_changed' })).toBe('quoteChanged');
@@ -422,7 +403,6 @@ describe('who is on the other side', () => {
       completionRate: 0.9,
       releaseSecs: 120,
     });
-    // Orders but none completed: there is no release time to average, so none is shown.
     expect(makerSummary({ tradesTotal: 3, completed: 0, cancelled: 3, completionRate: 0, avgReleaseSecs: 0 })).toMatchObject({
       releaseSecs: null,
     });

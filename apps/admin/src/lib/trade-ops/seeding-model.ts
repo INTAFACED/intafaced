@@ -1,13 +1,6 @@
 import { createHash } from 'node:crypto';
 import { canonicalJson } from './fees-hash';
 
-/**
- * The internal book seeding configuration in the console (J-cex-spot-20 #5, RC-cex-spot-17). svc-trade
- * (`services/svc-trade/src/admin/seed-config.ts`) owns the rule; this mirrors it so a blank value is refused here, by name
- * and with svc-trade's own code, before anything is filed, and so the approval is bound to the same canonical body
- * svc-trade hashes when it writes the version.
- */
-
 export const MM_SEED_UNSET = 'mm.seed_unset';
 export const MM_SEED_ACTION_TYPE = 'trade.mm_seed';
 export const MM_SEED_TARGET_SERVICE = 'svc-trade';
@@ -37,7 +30,6 @@ export interface SeedConfigRow extends SeedConfigDraft {
 
 const blank = (v: string | null | undefined): boolean => v == null || v.trim() === '';
 
-/** The first blank value of an enabled configuration, as svc-trade names it; null when none. */
 export function firstUnset(c: SeedConfigDraft): string | null {
   if (!c.enabled) return null;
   if (blank(c.halfSpreadBps)) return 'half spread';
@@ -54,7 +46,6 @@ const POSITIVE_DECIMAL = /^(?:0|[1-9]\d{0,19})(?:\.\d{1,18})?$/;
 
 export type SeedCheck = { ok: true; config: SeedConfigDraft } | { ok: false; code: string; message: string };
 
-/** The configuration as svc-trade will store and bind it, or the refusal it would give. */
 export function checkSeedConfig(c: SeedConfigDraft): SeedCheck {
   const unset = firstUnset(c);
   if (unset) return { ok: false, code: MM_SEED_UNSET, message: `${unset} is not set; the seed places nothing until it is.` };
@@ -89,7 +80,6 @@ export interface SeedConfigBody {
   readonly config: SeedConfigDraft;
 }
 
-/** sha256 of the canonical approval body svc-trade recomputes (`seedConfigApprovalBody`). */
 export function seedConfigPayloadHash(body: SeedConfigBody): string {
   const payload = { actionType: MM_SEED_ACTION_TYPE, market: body.market, expectedVersion: body.expectedVersion, config: body.config };
   return `sha256:${createHash('sha256').update(canonicalJson(payload)).digest('hex')}`;

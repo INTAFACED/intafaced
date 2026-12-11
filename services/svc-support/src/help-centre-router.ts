@@ -42,12 +42,6 @@ import { supportRefusal } from './record-refusal.js';
 import { kbViewerOf, requireSupportOps, type SupportService } from './support-service.js';
 import { userCopy } from './user-copy.js';
 
-/**
- * `helpCentre` is the public read (SP-help-centre-03): a signed-out visitor reads it, and a blank switch is `null`,
- * not on and not off. `setHelpCentre` and `setHelpCentreTranslation` are lead writes consuming a second-person
- * identity action approval (until `support:admin` exists). `helpCentreLanguage` refuses `support.languages_unset` when
- * a reader names a language and the owner has offered none.
- */
 export function helpCentreProcedures(
   book: HelpCentreBook,
   support: Pick<SupportService, 'listStaff'>,
@@ -129,7 +123,6 @@ export function helpCentreProcedures(
       supportRefusal,
     ),
 
-    /** The settings change log, newest first: revision, who, why, when, before and after. A blank page size refuses. */
     helpCentreChanges: scopedProcedure('support:ops')
       .input(supportHelpCentreChangesInputSchema)
       .output(supportHelpCentreChangeListSchema)
@@ -144,10 +137,6 @@ export function helpCentreProcedures(
   };
 }
 
-/**
- * The publish switch, enforced where the answers are served: once the owner has switched the help centre off, the public
- * answer doors refuse `support.help_centre_off` to every reader but support staff. A blank switch is not "off".
- */
 export function helpCentreGate(book: Pick<HelpCentreBook, 'get'>) {
   return async (principal: Pick<Principal, 'scopes'> | null | undefined): Promise<void> => {
     if (kbViewerOf(principal).staff) return;

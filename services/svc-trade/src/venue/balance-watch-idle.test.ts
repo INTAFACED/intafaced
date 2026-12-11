@@ -5,9 +5,6 @@ import { InMemoryBalanceWatchStore } from './balance-watch-store.js';
 import { VenueBalanceWatch } from './balance-watch.js';
 import { AccountPace } from './account-pace.js';
 
-// The watch's idle cost stops growing with every account. The people on the desk have each of their accounts read
-// every tick; everyone else's are read in turn at the pace, and the full list of accounts is read only every
-// BALANCE_WATCH_LIST_EVERY_MS. Counted on a venue that answers every read at once with nothing in it.
 describe('the venue balance watch at idle', () => {
   function idleWorld(accountCount: number, perMinute: number, signedSince: { userId: string; owner: string }[] = []) {
     let now = Date.UTC(2026, 11, 2, 3, 0, 0);
@@ -25,10 +22,7 @@ describe('the venue balance watch at idle', () => {
       },
       fills: async () => nothing(),
     });
-    // The people on the desk now, as ActiveUsers answers them (its own test covers its window).
     const onDesk = new Map<string, number>();
-    // Built apart from the constructor call, so this test also compiles, and fails by its expects, on the watch before
-    // `onDesk` existed.
     const deps = {
       venue: async () => venue,
       accounts: async () => {
@@ -70,10 +64,8 @@ describe('the venue balance watch at idle', () => {
       w.advance(60_000);
       let read = 0;
       for (let i = 0; i < 60; i++) read += (await w.second()).read;
-      // A minute's credit to start with, then one an elapsed second: never every account every second.
       expect(read).toBeLessThanOrEqual(120);
       expect(read).toBeGreaterThanOrEqual(60);
-      // The full list is read twice a minute, never every second.
       expect(w.reads.list).toBe(2);
     }
   });
@@ -83,12 +75,10 @@ describe('the venue balance watch at idle', () => {
     w.desk.touch('user-7');
     for (let i = 0; i < 10; i++) await w.second();
     expect(w.reads.balances.get(w.owner(7))).toBe(10);
-    // Their accounts are listed once, and again only after they call the door again.
     expect(w.reads.mine).toBe(1);
     w.desk.touch('user-7');
     await w.second();
     expect(w.reads.mine).toBe(2);
-    // Once they leave the desk their account goes back into the round.
     w.desk.leave('user-7');
     const before = w.reads.balances.get(w.owner(7));
     expect(before).toBe(11);

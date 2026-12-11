@@ -44,7 +44,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .node-version
           cache: pnpm
@@ -67,11 +67,16 @@ jobs:
       # that causes it, instead of rotting unseen (#6467).
       - name: Notifications room in the harness
         if: ${{ !cancelled() }}
-        run: pnpm exec playwright test --config apps/customer/src/screens/notifications/notifications.playwright.config.mjs
+        run: pnpm exec playwright test --config apps/customer/src/features/notifications/screen/notifications.playwright.config.mjs
 
       - name: Coin room in the harness
         if: ${{ !cancelled() }}
         run: pnpm exec playwright test --config apps/customer/src/features/coin/screen/coin.playwright.config.mjs
+
+      # Buy, sell and Convert in their harness: run here so a red shows on the pull request that causes it (#13710, #14157).
+      - name: Buy and sell in the harness
+        if: ${{ !cancelled() }}
+        run: pnpm exec playwright test --config apps/customer/src/features/trade/screen/buy/trade.playwright.config.mjs
 
       # The account settings screen (Account, Security, Verification, Display) in its harness: it rotted while only run by
       # hand (#12178).
@@ -105,7 +110,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .node-version
           cache: pnpm
@@ -123,7 +128,7 @@ jobs:
       - name: Perp desk frame on the demo world
         env:
           PERPS_FIT_SHARD: ${{ matrix.shard }}/2
-        run: pnpm exec playwright test --config apps/customer/src/screens/trade/perps/perps-fit.playwright.config.mjs
+        run: pnpm exec playwright test --config apps/customer/src/features/trade/screen/perps/perps-fit.playwright.config.mjs
 
   # The one verdict of the run: green only when the rooms and every desk part passed. The merge seal (ci-jobs-seal.mjs
   # MONEY_JOB) and the held pass (journeys-revive.mjs HELD_CHECKS) read this job by its name.

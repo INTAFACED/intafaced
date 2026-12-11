@@ -2,15 +2,6 @@
 
 import { Chip, type ChipTone } from '@/components/chip';
 
-/**
- * Route-level honesty for the operator console (§14 / §18.2 residual).
- *
- * Next's App Router special files (`error.tsx`, `not-found.tsx`, `loading.tsx`)
- * render this view in the `{children}` slot of `layout.tsx`. The top bar, nav
- * and status strip stay mounted: a failing or missing screen must not take
- * down the operator shell, and must not paint an empty users/orders/finance
- * table as if the queue were live and vacant.
- */
 export type RouteBoundaryKind = 'loading' | 'not-found' | 'error';
 
 export interface RouteBoundaryCopy {
@@ -23,7 +14,7 @@ export interface RouteBoundaryCopy {
   readonly follow: string;
 }
 
-export const ROUTE_BOUNDARY_COPY: Record<RouteBoundaryKind, RouteBoundaryCopy> = {
+const ROUTE_BOUNDARY_COPY: Record<RouteBoundaryKind, RouteBoundaryCopy> = {
   loading: {
     kind: 'loading',
     chip: 'loading',

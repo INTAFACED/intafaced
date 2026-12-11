@@ -15,12 +15,6 @@ import { confirmedTakeStepUp, metTakeGate } from './take-gate-fixture.js';
 import { CounterpartyStateUnavailableError, memoryCounterpartyState } from './counterparty-state.js';
 import { p2pLedgerOver } from './ledger-client.js';
 
-/**
- * #4689: a take against an ad whose maker is frozen, closed or unknown to identity is refused before anything is
- * reserved or locked, on a sell ad (the taker would pay fiat to a seller who must not be paid) and on a buy ad (the
- * taker's coin would be locked for a buyer who must not receive it). An unanswered check refuses too.
- */
-
 const here = dirname(fileURLToPath(import.meta.url));
 const migrations = readdirSync(join(here, '..', 'drizzle'))
   .filter((f) => f.endsWith('.sql') && !f.endsWith('.down.sql'))
@@ -136,7 +130,6 @@ describe('svc-p2p take refuses a maker who may not trade (#4689)', () => {
   async function nothingReserved(offerId: string) {
     expect((await p2p.getOffer(offerId)).remainingAmt).toBe(parseAmount('100'));
     expect(await sql`SELECT id FROM p2p.p2p_trades`).toHaveLength(0);
-    // The ledger saw only the two TEST fundings: no escrow lock was posted.
     expect(ledger.journal()).toHaveLength(2);
     expect(ledger.reconcile()).toEqual({ ok: true });
   }

@@ -9,23 +9,12 @@ import { UserVenueDoor } from './user-venue-door.js';
 import { listedTestStore } from './venue-listing-store.js';
 import { StoreVenueRoutingGate, type ShownListing, type VenueRoutingGate } from './venue-listing.js';
 
-/**
- * A spot market's day on the venue tickers (`GET /api/v1/venue/tickers`, J-cex-spot-14 #8), through the real
- * Hyperliquid adapter over the HTTP venue protocol, from J-cex-spot-01's recorded test-network answers. The venue's
- * `recentTrades` answers its last 10 trades only, so a day summed from them is a part of a day: PURR/USDC read 132.2619
- * USDC from those 10. The day's volume is the venue's own 24-hour figure, and a figure it does not publish is null.
- * Every figure is TEST.
- */
-
 const RECORDING = 'frozen-2026-12-04-J-cex-spot-01.json';
-/** The recording as main held it on 4 Dec, frozen under a dated name: the daily run rewrites its `<journey>-hl-venue.json`. */
 const loadRecording = (): HlRecording =>
   parseRecording(
     JSON.parse(fs.readFileSync(new URL(`../../../../packages/venue-hyperliquid/recordings/${RECORDING}`, import.meta.url), 'utf8')),
   );
-/** Just after the recording's newest PURR/USDC print (2026-12-03T22:35:18.703Z), so all ten fall within the day. */
 const NOW = new Date('2026-12-03T22:40:00.000Z');
-/** The recording is made for `<trader>`; these public reads name no account, so any TEST address replays them. */
 const TRADER = `0x${'ab'.repeat(20)}`;
 
 let server: http.Server | null = null;
@@ -34,7 +23,6 @@ afterEach(async () => {
   server = null;
 });
 
-/** PURR-USDC shown and open; nothing else listed. */
 function gate(): VenueRoutingGate {
   const shown: ShownListing = {
     version: 1,
@@ -70,7 +58,6 @@ async function tickers(recording: HlRecording) {
   return { read, row: read.value['PURR-USDC'], misses: replay.misses };
 }
 
-/** The recorded answer the venue gave for `type`. */
 function recorded(recording: HlRecording, type: string): unknown {
   const call = recording.calls.find((c) => (c.request as { type?: string }).type === type);
   if (!call) throw new Error(`${RECORDING} holds no ${type} answer`);
@@ -87,14 +74,11 @@ describe('a spot market on the venue tickers: the day as the venue publishes it 
 
     const { row, misses } = await tickers(recording);
     expect(misses).toEqual([]);
-    // The ten recorded prints sum to 132.2619 USDC; the venue's own day is its published figure.
     expect(row?.quoteVolume).not.toBe('132.2619');
     expect(Number(row?.quoteVolume)).toBe(Number(day.dayNtlVlm));
     expect(Number(row?.baseVolume)).toBe(Number(day.dayBaseVlm));
-    // The venue publishes no day's high or low: unknown, never the range of ten prints.
     expect(row?.high).toBeNull();
     expect(row?.low).toBeNull();
-    // The last price is still the newest print.
     expect(row?.last).toBe(trades[0]!.px);
   });
 

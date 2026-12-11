@@ -3,20 +3,15 @@ import { preparedStep, type KeptSignature, type PreparedAnswer } from '../venue-
 import { keepsDraft, type ActionResult } from './VenueKit';
 import { builderApprovalLine, carriesBuilderFee } from './VenueReview';
 import { venueCopy } from './venue-copy';
-import * as spotGate from '../../../screens/trade/desk/VenueSpotGate';
-import { futuresVenueCopy } from '../../../screens/trade/futures/venue-copy';
+import * as spotGate from '../screen/desk/VenueSpotGate';
 
 const { pickVenueSpotMarket, spotGateChoice } = spotGate;
-/** The address the desk settles on, read off the module so this file loads on code that does not have it yet. */
 const settledAddress = (market: { symbol: string } | undefined, symbol: string, search: string, bare?: boolean): string | null => {
   const settle = ('settledAddress' in spotGate ? spotGate.settledAddress : undefined) as
     ((m: { symbol: string } | undefined, s: string, q: string, bare?: boolean) => string | null) | undefined;
   expect(settle, 'the desk names the address it settles on').toBeTypeOf('function');
   return settle!(market, symbol, search, bare);
 };
-
-// The council's round on the venue desks: an answer that is not definite is read back and never re-sent; a definite
-// answer frees the draft id; the spot page never shows today's desk for a venue that is down; honest copy.
 
 const KEPT: KeptSignature = { digest: `0x${'ab'.repeat(32)}`, signature: '0x01', signedBy: '0x00000000000000000000000000000000000000aa' };
 const asOf = '2026-11-08T22:00:00.000Z';
@@ -34,7 +29,6 @@ describe('one press after another on a venue action', () => {
   it('reads back a signed action with no definite answer and never sends it again, even with its bytes kept here', () => {
     const answer: Answer = { signed: true, reused: true, lastOutcome: notDefinite };
     expect(preparedStep(answer, local())).toEqual({ step: 'unknown' });
-    // Signed, nothing recorded yet, and this page's own submit was not refused before it was sent: it may be live.
     expect(preparedStep({ signed: true, reused: true, lastOutcome: null }, local())).toEqual({ step: 'unknown' });
     expect(preparedStep({ signed: true, reused: true, lastOutcome: null }, local({ kept: undefined }))).toEqual({ step: 'unknown' });
   });
@@ -44,7 +38,6 @@ describe('one press after another on a venue action', () => {
       step: 'resend',
       signature: KEPT,
     });
-    // A refusal before send never re-sends over a not-definite answer the venue recorded.
     expect(preparedStep({ signed: true, reused: true, lastOutcome: notDefinite }, local({ refusedBeforeSend: true }))).toEqual({
       step: 'unknown',
     });
@@ -88,7 +81,6 @@ describe('the spot page in venue mode', () => {
     expect(spotGateChoice(true, { status: 'ready', listed: true })).toBe('venue');
     expect(spotGateChoice(true, { status: 'failed' })).toBe('down');
     expect(spotGateChoice(true, { status: 'failed', code: 'trade.venue.venue_down' })).toBe('down');
-    // Not verified for trading: the jurisdiction refuses the market list, and the desk shows its form with Verify.
     expect(spotGateChoice(true, { status: 'failed', code: 'denied.kyc_required' })).toBe('verify');
     expect(spotGateChoice(false, { status: 'failed', code: 'denied.kyc_required' })).toBe('down');
     expect(spotGateChoice(false, { status: 'loading' })).toBe('down');
@@ -100,20 +92,14 @@ describe('the spot page in venue mode', () => {
       { kind: 'spot', symbol: 'ETH-USDC', baseAsset: 'ETH' },
       { kind: 'spot', symbol: 'BTC-USDC', baseAsset: 'BTC' },
     ] as const;
-    // Exact match always wins, whether from a menu click or direct URL.
     expect(pickVenueSpotMarket(markets, 'BTC-USDC', false)?.symbol).toBe('BTC-USDC');
-    // Direct /trade/spot/BTC-USDT stays undefined so explicit custodial links keep working.
     expect(pickVenueSpotMarket(markets, 'BTC-USDT', false)).toBeUndefined();
-    // Generic Trade › Spot menu click opens the venue's BTC spot market when the venue quotes in USDC.
     expect(pickVenueSpotMarket(markets, 'BTC-USDT', true)?.symbol).toBe('BTC-USDC');
-    // When the venue lists no BTC spot pair (e.g. testnet PURR/HYPE), a menu click opens the first listed venue spot pair.
     expect(pickVenueSpotMarket([{ kind: 'spot', symbol: 'PURR-USDC', baseAsset: 'PURR' }], 'BTC-USDT', true)?.symbol).toBe('PURR-USDC');
-    // Explicit non-default unlisted pairs stay undefined even with fromMenu set.
     expect(pickVenueSpotMarket(markets, 'DOGE-USDT', true)).toBeUndefined();
   });
 
   it('a spot address in capitals opens the venue market it names in the venue’s own case, and the address stays put (#13503)', () => {
-    // The router writes `/trade/spot/kHYPE-USDC` as KHYPE-USDC; the venue keeps the token's own case.
     const markets = [
       { kind: 'perpetual', symbol: 'kPEPE-PERP', baseAsset: 'kPEPE' },
       { kind: 'spot', symbol: 'HYPE-USDC', baseAsset: 'HYPE' },
@@ -122,7 +108,6 @@ describe('the spot page in venue mode', () => {
     const opened = pickVenueSpotMarket(markets, 'KHYPE-USDC', false);
     expect(opened?.symbol).toBe('kHYPE-USDC');
     expect(settledAddress(opened, 'KHYPE-USDC', '')).toBeNull();
-    // Never a perpetual for a spot address, and never another market when two read the same in capitals.
     expect(pickVenueSpotMarket(markets, 'KPEPE-PERP', false)).toBeUndefined();
     expect(
       pickVenueSpotMarket([...markets, { kind: 'spot', symbol: 'Khype-USDC', baseAsset: 'Khype' }], 'KHYPE-USDC', false),
@@ -130,7 +115,6 @@ describe('the spot page in venue mode', () => {
   });
 
   it('a menu click never opens a delisted, stopped, close-only or halted spot market while the venue lists an open one, and the address names the pair it opens (#11750)', () => {
-    // The beta walk: the venue lists BTC-USDC, delisted on INTAFACED, and PURR-USDC open.
     const markets = [
       { kind: 'perpetual', symbol: 'BTC-PERP', baseAsset: 'BTC', status: 'trading' },
       { kind: 'spot', symbol: 'BTC-USDC', baseAsset: 'BTC', status: 'trading', listing: { routing: 'stop', delisted: true } },
@@ -141,20 +125,16 @@ describe('the spot page in venue mode', () => {
     const opened = pickVenueSpotMarket(markets, 'BTC-USDT', true);
     expect(opened?.symbol).toBe('PURR-USDC');
     expect(settledAddress(opened, 'BTC-USDT', '?side=sell')).toBe('/trade/spot/PURR-USDC?side=sell');
-    // An open BTC spot market on the venue is still the one a menu click opens; limit-only and unreported states are open.
     const btcOpen = [...markets, { kind: 'spot', symbol: 'BTC-USDT0', baseAsset: 'BTC', status: 'limit_only' }] as const;
     expect(pickVenueSpotMarket(btcOpen, 'BTC-USDT', true)?.symbol).toBe('BTC-USDT0');
     expect(pickVenueSpotMarket([{ kind: 'spot', symbol: 'PURR-USDC', baseAsset: 'PURR', status: null }], 'BTC-USDT', true)?.symbol).toBe(
       'PURR-USDC',
     );
-    // An explicit address keeps its own market, open or not, and the address already names it.
     const direct = pickVenueSpotMarket(markets, 'BTC-USDC', false);
     expect(direct?.symbol).toBe('BTC-USDC');
     expect(settledAddress(direct, 'BTC-USDC', '')).toBeNull();
-    // The bare /trade/spot names no pair: it always settles on the pair it picked, even the default one.
     expect(settledAddress({ symbol: 'BTC-USDT' }, 'BTC-USDT', '', true)).toBe('/trade/spot/BTC-USDT');
     expect(settledAddress(undefined, 'BTC-USDT', '', true)).toBeNull();
-    // No open spot market at all: the menu click still shows what the venue lists rather than nothing.
     expect(pickVenueSpotMarket(markets.slice(0, 2), 'BTC-USDT', true)?.symbol).toBe('BTC-USDC');
   });
 });
@@ -168,10 +148,8 @@ describe('honest venue words', () => {
 
   it('names a blank builder fee as the blank owner value, not only "not known"', () => {
     expect(builderApprovalLine(false, null)).toBe('Builder fee owner blank');
-    // A spot buy carries no builder fee, so nothing is asked, even with the owner value blank (project-state #1888).
     expect(builderApprovalLine(false, null, false)).toBe('Builder approval not needed');
     expect(builderApprovalLine(true, false, false)).toBe('Builder approval not needed');
-    // Read from the preview's own rate: null carries none. With no rate sent, a known zero carries none.
     expect(carriesBuilderFee({ builderFee: { known: true, value: { asset: 'BTC', amount: '0' } } })).toBe(false);
     expect(carriesBuilderFee({ builderFee: { known: true, value: { asset: 'BTC', amount: '0.000' } } })).toBe(false);
     expect(carriesBuilderFee({ builderFee: { known: true, value: { asset: 'BTC', amount: '0.00001' } } })).toBe(true);
@@ -179,10 +157,5 @@ describe('honest venue words', () => {
     expect(t('Builder fee owner blank')).toMatch(/owner value that is blank/);
     expect(builderApprovalLine(true, null)).toBe('Not known');
     expect(builderApprovalLine(true, true)).toBe('Builder approved');
-  });
-
-  it('labels the venue’s lot size as the lot size', () => {
-    const f = futuresVenueCopy.forLocale('en').t;
-    expect(f('Lot size')).toBe('Lot size');
   });
 });

@@ -1,8 +1,3 @@
-//! The `posting` slice's rules against what the TypeScript answered (`tests/fixtures/posting-parity/`,
-//! written by `scripts/record-posting.mjs`): for every recipe the gate was sampled from, and variants of each, the
-//! gate's candidates, every caller's allowlist verdict, `assertValidPost`'s refusal, `postFingerprint`, `hashTx`,
-//! `movesCustomerBalance` and the balance rule. The hash and the fingerprint are stored in the book and recomputed by
-//! the TypeScript, so they must match byte for byte.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -20,7 +15,6 @@ use svc_ledger::posting::rules::{self, Wide};
 
 const FIXTURES: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/posting-parity");
 
-/// `meta.json` (the callers in verdict order, the replay-meta cases) with every `cases-NN.jsonl` line as `cases`.
 fn golden() -> Json {
     let mut g =
         json::parse(&std::fs::read_to_string(format!("{FIXTURES}/meta.json")).unwrap()).unwrap();
@@ -68,7 +62,6 @@ fn said(j: Result<Option<&'static str>, gate::Violation>) -> String {
 }
 
 const TX_ID: &str = "9a9a9a9a-0000-4000-8000-000000000001";
-/// `2026-11-21T01:02:03.045Z`, the instant the fixture was hashed at.
 const POSTED_AT_MS: i64 = 1_795_222_923_045;
 
 #[test]

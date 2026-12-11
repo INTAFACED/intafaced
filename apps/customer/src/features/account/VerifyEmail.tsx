@@ -15,7 +15,6 @@ import { RefusalReference } from '../../shared/refusal-reference';
 type Refusal = Extract<ApiResult<unknown>, { ok: false }>;
 type Status = 'unknown' | 'verified' | 'unverified';
 
-/** The refusals this banner words itself; anything else falls back to the shared failure card. */
 const WORDED = new Set([
   'auth.email_confirm_rate_limited',
   'auth.email_confirm_resend_too_soon',
@@ -27,13 +26,6 @@ const WORDED = new Set([
   'vendor.email',
 ]);
 
-/**
- * The "verify your email" banner on Account (I-kyc-compliance-18, J-identity-01 #7). It shows only when the service says
- * the address is unproved, sends the mail (`auth.requestEmailConfirmation`) and takes the six-digit code from it
- * (`auth.confirmEmailCode`); the mail's link does the same, and "check again" reads the answer after a link was used.
- * An early resend is refused with the seconds left; with no mail transport the notice names it. A server that does not
- * report confirmation shows nothing rather than a guess.
- */
 export function VerifyEmail() {
   const { t } = verifyEmailCopy.useCopy();
   const { api, userId } = useSession();
@@ -155,8 +147,6 @@ export function VerifyEmail() {
       ) : (
         refusal && <Failure result={refusal} />
       )}
-      {/* The code field stays, so a code mailed before a reload or a later visit can still be typed; it goes only when
-          no mail can be sent at all. */}
       {code !== 'vendor.email' && code !== 'auth.email_confirm_unwired' && (
         <form className="lt-toolbar" onSubmit={(event) => void enter(event)}>
           <Field

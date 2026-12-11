@@ -1,7 +1,3 @@
-/**
- * The Telegram desk's outside parts: the bot send throws unless the bot API took the message, no token means off; the
- * webhook secret must match exactly; svc-trade's client answers `unavailable`, never an empty desk, on any failure.
- */
 import { describe, expect, it } from 'vitest';
 import { createTradeDeskClient, telegramTransportFromToken, webhookSecretMatches } from './wire.js';
 

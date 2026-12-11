@@ -9,16 +9,6 @@ import { MerchantOpsError } from './errors.js';
 import { iso } from './money.js';
 import { assertPermission, type MerchantCaller } from './roles.js';
 
-/**
- * Receipt branding and payment status emails (M-adv-payments-core-07).
- *
- * Template rows are append-only. A merchant with none uses the ops default.
- * Preview formats the caller's amount at the asset registry's published places.
- * A blank place count refuses `ledger.asset_precision_unset`. Status email that
- * is off queues nothing. Status email that is on refuses `vendor.email` and
- * still queues nothing: this file never inserts into pay.payment_status_email_queue.
- */
-
 export const STATUS_EMAIL_KINDS = ['succeeded', 'failed', 'refunded'] as const;
 export type StatusEmailKind = (typeof STATUS_EMAIL_KINDS)[number];
 
@@ -49,7 +39,6 @@ export class ReceiptPrecisionInvalid extends Error {
   }
 }
 
-/** Published decimal places for one asset. Null means the registry has not set them. */
 export type ReceiptAssetPlaces = (assetId: string) => number | null | Promise<number | null>;
 
 export interface ReceiptTemplateInput {
@@ -84,7 +73,6 @@ export interface ReceiptTemplateSave extends Omit<ReceiptTemplateView, 'source' 
   readonly version: number;
   readonly footer: string;
   readonly language: string;
-  /** True when this call did not append a version (same request, or the same body). */
   readonly replayed: boolean;
 }
 
@@ -135,7 +123,7 @@ function assertInteractive(caller: MerchantCaller): void {
   if (!caller.interactive) throw new MerchantOpsError('pay.receipt_interactive_only', 'forbidden');
 }
 
-export function assertReceiptAssetId(assetId: string): string {
+function assertReceiptAssetId(assetId: string): string {
   const id = assetId.trim();
   if (!/^[A-Z0-9]{1,16}$/.test(id)) throw new MerchantOpsError('pay.receipt_asset_invalid', 'bad_request');
   return id;
@@ -182,8 +170,7 @@ function canonicalLanguage(raw: string): string {
   return found.code;
 }
 
-/** One stored snapshot. A blank accent or logo is stored as none, not a default. */
-export function normalizeReceiptTemplate(input: ReceiptTemplateInput): ReceiptTemplateBody {
+function normalizeReceiptTemplate(input: ReceiptTemplateInput): ReceiptTemplateBody {
   return {
     logoRef: canonicalLogo(input.logoRef),
     accent: canonicalAccent(input.accent),
@@ -206,11 +193,7 @@ function assertPlaces(places: number): void {
   if (!Number.isInteger(places) || places < 0 || places > 18) throw new ReceiptPrecisionInvalid();
 }
 
-/**
- * Format `amount` with every published place for `localeCode`. Extra non-zero
- * places refuse; they are not rounded.
- */
-export function formatReceiptAmount(amount: string, places: number, localeCode: string, assetId: string): string {
+function formatReceiptAmount(amount: string, places: number, localeCode: string, assetId: string): string {
   assertPlaces(places);
   const asset = assertReceiptAssetId(assetId);
   const text = amount.trim();
@@ -319,10 +302,6 @@ export class ReceiptBrandingService {
     };
   }
 
-  /**
-   * Pin the template a receipt is issued with. Not called while email delivery
-   * refuses `vendor.email`. A retry of `requestId` returns the first pin.
-   */
   async pinIssuedReceipt(
     caller: MerchantCaller,
     requestId: string,
@@ -411,10 +390,6 @@ export class ReceiptBrandingService {
     return statusView(row);
   }
 
-  /**
-   * Send test. Off or unset returns `{ queued: false }` and writes nothing.
-   * On refuses `vendor.email` before any queue or issue row.
-   */
   async sendTest(caller: MerchantCaller, kind: StatusEmailKind): Promise<{ queued: false }> {
     assertPermission(caller, 'notifications.manage');
     assertInteractive(caller);

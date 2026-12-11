@@ -16,11 +16,6 @@ import { P2pService } from '../p2p-service.js';
 import { createP2pRouter } from '../router.js';
 import { p2pLedgerOver } from '../ledger-client.js';
 
-/**
- * Operator reads, manual escalation, and the default-off four-eyes ruling.
- * Postgres is the shared test server. The ledger is MemoryLedger. No Docker.
- */
-
 const here = dirname(fileURLToPath(import.meta.url));
 const root = join(here, '..', '..', '..', '..');
 const migrations = readdirSync(join(here, '..', '..', 'drizzle'))
@@ -39,9 +34,6 @@ const SECRET = 'p2p-ops-edge-secret-long-enough-ok';
 
 describe('p2p.dispute_resolve stays an operator approval', () => {
   it('svc-p2p is already an operator-level target, so this type needs no identity change', async () => {
-    // The identity half (svc-p2p is on the operator list, `p2p.` is no founder namespace) is svc-identity's own
-    // behaviour, held by services/svc-identity/src/action-approval-founder.test.ts. This half: the four-eyes ruling
-    // ships off, and only an explicit on turns it on.
     for (const host of [{}, { P2P_DISPUTE_RESOLVE_REQUIRES_APPROVAL: '' }, { P2P_DISPUTE_RESOLVE_REQUIRES_APPROVAL: 'off' }]) {
       expect((await loadP2pEnv(host)).P2P_DISPUTE_RESOLVE_REQUIRES_APPROVAL).toBe(false);
     }

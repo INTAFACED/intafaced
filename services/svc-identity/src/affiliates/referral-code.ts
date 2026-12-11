@@ -1,23 +1,14 @@
-/**
- * Short referral codes (CM-referral-01; J-campaigns-05 #1). One per person, beside the share link token (the UUID link
- * stays). Random from an alphabet without look-alike characters (no 0, O, 1 or I); the length is the owner setting
- * `IDENTITY_REFERRAL_CODE_LENGTH`, blank refuses with `referral.code_length_unset`. A collision draws a new random value;
- * a code is never reused or derived from the account. The code is an identifier, not a secret.
- */
-
 import { randomInt } from 'node:crypto';
 import type { Sql } from 'postgres';
 import { ReferralError } from './referral-tree.js';
 
-export const REFERRAL_CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-export const REFERRAL_CODE_MIN_LENGTH = 4;
-export const REFERRAL_CODE_MAX_LENGTH = 16;
-/** Fresh draws before a create gives up; at the published lengths a second draw is already rare. */
+const REFERRAL_CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+const REFERRAL_CODE_MIN_LENGTH = 4;
+const REFERRAL_CODE_MAX_LENGTH = 16;
 const DRAWS = 8;
 
 export type ReferralCode = { readonly userId: string; readonly code: string; readonly createdAt: Date };
 
-/** The owner setting, parsed. Blank stays undefined (refuses at use); a malformed value stops the service at start. */
 export function parseReferralCodeLength(raw: string | undefined): number | undefined {
   const value = raw?.trim();
   if (!value) return undefined;
@@ -28,7 +19,7 @@ export function parseReferralCodeLength(raw: string | undefined): number | undef
   return length;
 }
 
-export function drawReferralCode(length: number, pick: (max: number) => number = randomInt): string {
+function drawReferralCode(length: number, pick: (max: number) => number = randomInt): string {
   let code = '';
   for (let i = 0; i < length; i++) code += REFERRAL_CODE_ALPHABET[pick(REFERRAL_CODE_ALPHABET.length)];
   return code;
@@ -49,7 +40,6 @@ export class ReferralCodeService {
     return rows[0] ? toCode(rows[0]) : null;
   }
 
-  /** The person's code, made on the first call. Repeats return the same code. */
   async createCode(userId: string): Promise<ReferralCode> {
     const existing = await this.codeOf(userId);
     if (existing) return existing;
@@ -67,7 +57,6 @@ export class ReferralCodeService {
         RETURNING user_id, code, created_at
       `;
       if (rows[0]) return toCode(rows[0]);
-      // Either this person got a code meanwhile (return it) or the drawn code is taken (draw again).
       const raced = await this.codeOf(userId);
       if (raced) return raced;
     }

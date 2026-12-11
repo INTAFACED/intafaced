@@ -6,9 +6,6 @@ import { createTestDatabase, type TestDatabase } from '@intafaced/db';
 import { parseAmount } from '@intafaced/ledger-client/money';
 import { SqlAutoTopUpStore } from './auto-top-up-store.js';
 
-// trade.user_venue_auto_top_up_* (J-derivatives-06 #4): a crossing is claimed once against both caps, a top-up's key is
-// never reused, and a top-up row is never deleted and settles once.
-
 const here = dirname(fileURLToPath(import.meta.url));
 const drizzle = join(here, '..', '..', 'drizzle');
 const migrations = readdirSync(drizzle)
@@ -52,7 +49,6 @@ describe('SqlAutoTopUpStore on Postgres (trade.user_venue_auto_top_up_*)', () =>
       cap: a('25'),
       createdAt: at,
     });
-    // The permission's cap is set once.
     const again = await store.createPermissionOnce({
       userId: USER,
       venueId: VENUE,
@@ -88,7 +84,6 @@ describe('SqlAutoTopUpStore on Postgres (trade.user_venue_auto_top_up_*)', () =>
     });
     expect(btc).toMatchObject({ enabled: true, run: 1, armed: true, nextSequence: 1, stopped: null });
 
-    // Two claims of the same crossing at once: one top-up.
     const [x, y] = await Promise.all([
       store.claim({ settingId: btc.id, marginAt: a('99'), changeKeyOf: key('BTC-PERP'), at }),
       store.claim({ settingId: btc.id, marginAt: a('99'), changeKeyOf: key('BTC-PERP'), at }),
@@ -96,17 +91,14 @@ describe('SqlAutoTopUpStore on Postgres (trade.user_venue_auto_top_up_*)', () =>
     expect([x.kind, y.kind].sort()).toEqual(['claimed', 'none']);
     const first = x.kind === 'claimed' ? x.add : y.kind === 'claimed' ? y.add : null;
     expect(first).toMatchObject({ sequence: 1, changeKey: `margin:${OWNER}:btc-perp:auto:1`, state: 'sending', amount: a('10') });
-    // Not armed again until the margin was read above the level.
     expect((await store.claim({ settingId: btc.id, marginAt: a('99'), changeKeyOf: key('BTC-PERP'), at })).kind).toBe('none');
     await store.setArmed(btc.id, true, at);
-    // 10 added, and 10 more would pass the position's cap of 15.
     expect(await store.claim({ settingId: btc.id, marginAt: a('99'), changeKeyOf: key('BTC-PERP'), at })).toEqual({
       kind: 'stopped',
       reason: 'cap',
     });
     expect(await store.settingById(btc.id)).toMatchObject({ armed: false, stopped: 'cap', nextSequence: 2 });
 
-    // ETH: 10 more is 20 under the permission's 25; then 30 would pass it.
     expect((await store.claim({ settingId: eth.id, marginAt: a('49'), changeKeyOf: key('ETH-PERP'), at })).kind).toBe('claimed');
     await store.setArmed(eth.id, true, at);
     expect(await store.claim({ settingId: eth.id, marginAt: a('49'), changeKeyOf: key('ETH-PERP'), at })).toEqual({
@@ -115,13 +107,11 @@ describe('SqlAutoTopUpStore on Postgres (trade.user_venue_auto_top_up_*)', () =>
     });
     expect(await store.used({ userId: USER, venueId: VENUE, owner: OWNER, agentAddress: AGENT })).toBe(a('20'));
 
-    // A refused top-up moved nothing and stops counting; a settled row settles once and is never deleted.
     expect(await store.settle({ settingId: btc.id, sequence: 1, state: 'refused', refusal: 'TEST: the venue refused it', at })).toBe(true);
     expect(await store.settle({ settingId: btc.id, sequence: 1, state: 'added', refusal: null, at })).toBe(false);
     expect(await store.used({ userId: USER, venueId: VENUE, owner: OWNER, agentAddress: AGENT })).toBe(a('10'));
     await expect(db!.sql`DELETE FROM trade.user_venue_auto_top_up_adds WHERE setting_id = ${btc.id}`).rejects.toThrow(/never deleted/);
 
-    // Off, then on again: a new run whose cap counts afresh, armed, and the next key is 2, never 1 again.
     await store.turnOff(btc.id, at);
     expect(await store.enabled()).toHaveLength(1);
     const on = await store.save({

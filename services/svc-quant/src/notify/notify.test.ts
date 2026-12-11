@@ -18,7 +18,6 @@ import { createMemoryStrategyRepository } from '../studio/memory-repository.js';
 import { createMemoryNotifyRepository } from './memory-repository.js';
 import { sweepFillAlerts, type FillAnnouncement } from './sweep.js';
 
-// AL-live-06, AL-alerts-01 (J-algo-dev-04 #5, #6, #7): channels, fill alerts and the server-side sweep that announces fills.
 const SECRET = 'a-quant-paper-test-edge-secret-long-enough';
 const edgeContext = createEdgeContext({ secret: SECRET, serviceName: 'svc-quant' });
 const ACCOUNT_A = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
@@ -54,7 +53,6 @@ function signed(userId: string, scopes: string[] = ['trade:read']) {
   });
 }
 
-/** Hourly closed bars, rising then falling, at every hour the read asks for: the venue's own prints, as svc-trade gives them. */
 const CLOSES = ['100', '110', '120', '130', '115', '100', '90', '95', '105', '120'];
 function history(read: { fromMs: number; toMs: number }[] = []): VenuePricePort {
   return {
@@ -240,20 +238,17 @@ describe('fill alerts (AL-alerts-01)', () => {
     await t.a.notify.set({ strategyId: s.id, channels: ['email'] });
     const run = await t.a.paper.start(start(s.id, 0));
     const alert = await t.a.alert.create({ strategyId: s.id, strategyVersion: 1, template: TEMPLATE, ordinal: 0 });
-    // Nothing has filled yet, and no bus answers: nothing goes out and nothing is marked.
     expect(await t.sweep()).toBe(0);
     t.later(30);
     expect(await t.sweep({ bus: false })).toBe(0);
     const view = await t.a.paper.get({ runId: run.runId });
     expect(view.trades.length).toBeGreaterThan(1);
 
-    // The first fill is published but the process dies before marking it.
     t.crashBeforeMark();
     await expect(t.sweep()).resolves.toBe(0);
     expect(t.published).toHaveLength(1);
     const count = await t.sweep();
     expect(count).toBe(view.trades.length);
-    // The re-sent fill carries the same event id as the first send.
     expect(t.published[1]!.eventId).toBe(t.published[0]!.eventId);
     const ids = new Set(t.published.map((fill) => fill.eventId));
     expect(ids.size).toBe(view.trades.length);
@@ -273,7 +268,6 @@ describe('fill alerts (AL-alerts-01)', () => {
       channels: ['email'],
       message: `TEST trend v1: ${trade.side} ${trade.qty} BTC/USDT at ${trade.price} (${trade.ts})`,
     });
-    // A later sweep finds nothing new; a sweep after more bars announces only the new fills, each under a new id.
     expect(await t.sweep()).toBe(0);
     t.later(60);
     const more = await t.a.paper.get({ runId: run.runId });

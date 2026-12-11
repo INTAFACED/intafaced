@@ -15,7 +15,6 @@ import { CardSandboxAdapter } from './rails/card-sandbox.js';
 import { CryptoNativeAdapter } from './rails/crypto-native.js';
 import { BankPayoutAbsentAdapter } from './rails/bank-payout.js';
 import { MemoryChain } from './rails/chain-port.js';
-import { railFailure } from './rails/rail-adapter.js';
 import { REFERENCE_RAIL_ROUTING_PROFILES } from './routing/decide.js';
 import {
   PayoutReconcilerError,
@@ -27,10 +26,6 @@ import {
 } from './payout-reconciler.js';
 import { payLedgerOver } from './ledger-client.js';
 
-/**
- * A dispatched payout is finished by a scheduled job, not only by a hand call.
- * Blank interval or batch limit means off with a named blocker (no invented magnitude).
- */
 const here = dirname(fileURLToPath(import.meta.url));
 const drizzle = join(here, '..', 'drizzle');
 const migrations = readdirSync(drizzle)
@@ -144,7 +139,6 @@ describe('payout reconciler job', { timeout: 30_000 }, () => {
     return { settlementId, railId: 'crypto-native' as const, destination: DEST };
   }
 
-  /** Crash after the rail send: the dispatched marker and the hold are committed, the answer is lost. */
   async function crashedAfterSend(window: string) {
     const made = await readySettlement(window);
     const original = crypto.payout.bind(crypto);
@@ -188,8 +182,6 @@ describe('payout reconciler job', { timeout: 30_000 }, () => {
   });
 
   it('index.ts starts the job and env.ts has no default for either setting', () => {
-    // That the booted service starts this job with the two settings is index.db.test.ts. Here: unset stays unset,
-    // a published value is read as given, and a value that is not a positive whole number refuses the boot.
     const unset = payEnv({ PAY_PAYOUT_RECONCILE_INTERVAL_MS: undefined, PAY_PAYOUT_RECONCILE_BATCH_LIMIT: undefined });
     expect(unset.PAY_PAYOUT_RECONCILE_INTERVAL_MS).toBeUndefined();
     expect(unset.PAY_PAYOUT_RECONCILE_BATCH_LIMIT).toBeUndefined();
@@ -219,7 +211,6 @@ describe('payout reconciler job', { timeout: 30_000 }, () => {
     expect(await runPayoutReconcilePass(sql, pay, { batchLimit: 10 })).toMatchObject({ paidOut: 1 });
     const post = await ledger.getTxByKey(`pay.proceeds.payout.settle:${settlement.id}:0`);
     expect(post).not.toBeNull();
-    // The window opens after the admission, so only the later settle can bring the payout in.
     const from = new Date(admission!.admitted_at.getTime() + 1);
     expect(post!.postedAt.getTime()).toBeGreaterThanOrEqual(from.getTime());
 
@@ -246,7 +237,6 @@ describe('payout reconciler job', { timeout: 30_000 }, () => {
     expect(chain.outboundTransfers()).toHaveLength(0);
   });
 
-  // A send the chain mined and reverted moved nothing, so its hold never settles.
   it('a payout the chain reverted is never settled: the hold stays below the rail depth and goes back at it, once', async () => {
     const { merchant, settlement } = await readySettlement('recon-reverted');
     crypto.payout = async (s) => {
@@ -350,7 +340,6 @@ describe('payout reconciler job', { timeout: 30_000 }, () => {
     expect(second).toMatchObject({ examined: 1, paidOut: 1 });
     expect((await pay.getSettlement(newer.settlement.id)).status).toBe('paid_out');
     expect((await pay.getSettlement(stuck.settlement.id)).status).toBe('posted');
-    // the cursor wraps once the page is short, so the stuck one is asked again
     const third = await runPayoutReconcilePass(sql, pay, { batchLimit: 1, after: second.nextCursor });
     expect(third.examined).toBe(0);
     expect(third.nextCursor).toBeNull();

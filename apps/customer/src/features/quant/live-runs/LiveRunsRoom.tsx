@@ -8,11 +8,9 @@ import { listSchema, liveRunsBase, timeText } from '../LiveRun';
 
 const BASE = liveRunsBase;
 
-/** `/quant/live`: the person's live runs, newest first. */
 export function LiveRunsRoom() {
   const api = useApi();
   const { t } = liveRunCopy.useCopy();
-  // svc-trade's user-venue door is off on this deployment: there is no run to list and none can start, said in words.
   const list = useResource(async (signal) => {
     const read = await api.rest(BASE, listSchema, { signal });
     if (read.ok) return { ok: true as const, data: { off: false, runs: read.data.runs } };

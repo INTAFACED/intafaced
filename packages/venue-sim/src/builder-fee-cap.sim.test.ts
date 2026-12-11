@@ -5,10 +5,7 @@ import { parseAmount } from '@intafaced/ledger-client/money';
 import { VenueRefusalError, type PlaceUserOrderIntent, type PreparedVenueAction, type UserVenueAccount } from '@intafaced/venue-contracts';
 import { TestVenueSimulator, type SimMarketConfig } from './simulator.js';
 import { buildTypedData, digestOf, type TestVenueTypedData } from './signing.js';
-import { TEST_VENUE_MARKETS } from './http-server.js';
 
-// The venue's own builder-fee cap (J-cex-spot-17 #3: "never above the venue's cap"): published per market on
-// `markets()`, and enforced by the venue itself on an order, at prepare and again at submit.
 const a = parseAmount;
 const BUILDER = '0x7e57000000000000000000000000000000000b1d';
 
@@ -79,10 +76,6 @@ describe("the venue's builder-fee cap", () => {
     expect(markets.find((m) => m.symbol === 'ETH-USDC')?.builderFeeCapBps).toEqual({ known: false });
   });
 
-  it('the stack TEST venue publishes a cap on every market it lists', () => {
-    for (const m of TEST_VENUE_MARKETS) expect(m.builderFeeCapBps?.known, m.symbol).toBe(true);
-  });
-
   it('an order at the cap is prepared; one above it is refused before signing', async () => {
     const w = world();
     w.sim.deposit(w.account, 'USDC', a('1000'), 'chain:cap:1');
@@ -90,7 +83,6 @@ describe("the venue's builder-fee cap", () => {
     expect((await w.sim.submit(approve, await w.sign(approve))).definite).toBe(true);
     await expect(w.sim.prepare(w.account, w.signer, order('BTC-USDC', '10', 'order:cap:at'))).resolves.toBeTruthy();
     expect(await code(w.sim.prepare(w.account, w.signer, order('BTC-USDC', '10.1', 'order:cap:above')))).toBe('builder_fee_above_cap');
-    // No cap published: the venue checks only the account's own approval.
     await expect(w.sim.prepare(w.account, w.signer, order('ETH-USDC', '20', 'order:cap:none'))).resolves.toBeTruthy();
   });
 

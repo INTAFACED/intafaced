@@ -11,7 +11,7 @@ import { parseAmount, type Amount } from '@intafaced/ledger-client';
  * (`pay.guard_treasury_limit_unset`). A blank, malformed or non-positive entry
  * counts as unset, never as unlimited or zero-means-open.
  */
-export const PAY_TREASURY_LIMITS_ENV = 'PAY_TREASURY_EXPOSURE_LIMITS';
+const PAY_TREASURY_LIMITS_ENV = 'PAY_TREASURY_EXPOSURE_LIMITS';
 
 /**
  * ENFORCEMENT SWITCH. `PAY_TREASURY_LIMITS=off|required`, default `off`.
@@ -23,7 +23,7 @@ export const PAY_TREASURY_LIMITS_ENV = 'PAY_TREASURY_EXPOSURE_LIMITS';
  * the guards are built): a typo must never silently turn enforcement off.
  * Halts are separate and always on.
  */
-export const PAY_TREASURY_MODE_ENV = 'PAY_TREASURY_LIMITS';
+const PAY_TREASURY_MODE_ENV = 'PAY_TREASURY_LIMITS';
 export type TreasuryMode = 'off' | 'required';
 
 export function loadTreasuryMode(env: Record<string, string | undefined>): TreasuryMode {

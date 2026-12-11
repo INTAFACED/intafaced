@@ -13,19 +13,9 @@ import {
 import { describeBlockers } from './closure-blockers';
 import { IDENTITY_ACCOUNT_CONTROLS_CLOSURE } from '@intafaced/contracts/identity-account-controls-procedures';
 
-/**
- * Run an approved staff close or reopen (J-ops-console-04 #7) against identity, as the signed-in founder.
- *
- * Identity spends the approval once, in the same transaction that closes or reopens the account, and refuses without
- * it (`identity.close_requires_approver`). A close refuses while the account still has open products or balances,
- * before the approval is spent. Each run takes a new request id, for the reason given in `restore.ts`: identity
- * replays a stored refusal per request id, and single use comes from the approval.
- */
-
 type ClosureRequest = Extract<DeskRequest, { kind: 'identity.account.close' | 'identity.account.reopen' }>;
 
-/** What identity answered, as the desk shows it. Only a changed account counts as done. */
-export function closureReply(request: ClosureRequest, result: AccountClosureResult): ExecuteReply {
+function closureReply(request: ClosureRequest, result: AccountClosureResult): ExecuteReply {
   const action = request.kind === 'identity.account.close' ? 'close' : 'reopen';
   if (result.userId !== request.userId || result.action !== action)
     return { ok: false, refusal: explainRefusal('admin.ops_invalid_response', 502, true) };

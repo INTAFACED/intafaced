@@ -25,7 +25,6 @@ function principal(overrides: Partial<Principal> = {}): Principal {
     sub: USER,
     userId: USER,
     sid: '22222222-2222-4222-8222-222222222222',
-    // An operator's session: the desks below are `operatorProcedure`s.
     scopes: ['admin:read', 'admin:write'],
     tier: 'none',
     mfa: true,
@@ -44,7 +43,6 @@ async function signed(p: Principal = principal()) {
     },
     id: 'req-signed',
   });
-  // The live entitlement read reads this person as an operator.
   return { ...ctx, operatorAuthority: async () => 'operator' as const };
 }
 
@@ -55,19 +53,9 @@ describe('svc-ops health — liveness is not a custodial stamp', () => {
     expect(health).toEqual({ ok: true, service: 'svc-ops' });
     expect(health).not.toHaveProperty('custodial');
   });
-
-  it('answers the same ok + service to a signed operator, never a custodial stamp', async () => {
-    // Its output schema holds exactly these two fields; what index.ts serves over HTTP: index-boot.test.ts.
-    const api = createOpsRouter(new OpsService()).createCaller(await signed());
-    const health = await api.health();
-    expect(health).toEqual({ ok: true, service: 'svc-ops' });
-    expect(JSON.stringify(health)).not.toMatch(/custodial/);
-  });
 });
 
 describe('svc-ops mount — strict screening', () => {
-  // vitest.config.ts turns screening off for business fixtures; this test arms the production default
-  // (unset INTAFACED_SCREENING_FAIL_CLOSED) and a blank list, and proves a signed request refuses.
   it('refuses a signed request with unconfigured screening and writes nothing', async () => {
     const service = new OpsService({ warehouseEnv: {} });
     const api = createOpsRouter(service).createCaller(await signed());

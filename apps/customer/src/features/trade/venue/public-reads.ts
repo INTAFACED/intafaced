@@ -4,14 +4,11 @@ import type { VenueMarketStates, VenueTickersRead } from '../../../data/venue-ma
 import { authoredRefusal, type ApiClient } from '../../../shared/api';
 import { venueApi, type VenueApi } from '../venue-api';
 
-/**
- * True inside a venue desk whose person has not verified their identity: trading is closed, and the desk shows the
- * venue's public market data, as it does to a person who is not signed in. The door's own reads refuse them.
- */
-export const UnverifiedContext = createContext(false);
-export const useUnverified = () => useContext(UnverifiedContext);
+export type PublicStep = 'verify' | 'sign-in';
+export const UnverifiedContext = createContext<PublicStep | null>(null);
+export const useUnverified = () => useContext(UnverifiedContext) !== null;
+export const usePublicStep = () => useContext(UnverifiedContext);
 
-/** The venue's reads with its market data taken from the public routes. The venue's trade prints have none. */
 export function publicVenueApi(api: ApiClient): VenueApi {
   const book: VenueApi['book'] = (symbol, depth, signal) =>
     api.rest('/venue/public-book', venueBookReadSchema, { query: { symbol, depth: String(depth) }, signal });
@@ -33,7 +30,6 @@ export function publicVenueApi(api: ApiClient): VenueApi {
 
 const UNKNOWN = { known: false } as const;
 
-/** The venue's markets from its public states and prices; what those don't carry is not known here, never a made-up figure. */
 export function publicMarkets(states: VenueMarketStates, tickers: VenueTickersRead | null): VenueMarket[] {
   return states.value.markets.map((m) => {
     const mark = tickers?.value[m.symbol]?.mark;

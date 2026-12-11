@@ -1,13 +1,8 @@
-//! The guardrail (\`services/svc-agents/src/fleet/guardrails.ts\`): what an agent was ever allowed to do, declared, parsed
-//! once and snapshotted onto each session at open, and every rule evaluated against a proposed action while it is still
-//! a proposal. Pure: every decision is a function of (guardrail, session state, request).
-
 use service_kit::json::Json;
 use service_kit::jsregex::Regex;
 use service_kit::money::{Amount, format_amount, parse_amount};
 use service_kit::s2s::js_length;
 
-/// \`MODULE_IDS\` of \`packages/config/src/modules.ts\` (held to it by \`tests/runtime_parity.rs\`).
 pub const MODULE_IDS: [&str; 28] = [
     "identity",
     "ledger",
@@ -39,7 +34,6 @@ pub const MODULE_IDS: [&str; 28] = [
     "dex",
 ];
 
-/// `isModuleId`.
 pub fn is_module_id(id: &str) -> bool {
     MODULE_IDS.contains(&id)
 }
@@ -104,7 +98,6 @@ pub fn is_product_agent_id(agent_id: &str) -> bool {
     PRODUCT_AGENT_IDS.contains(&agent_id)
 }
 
-/// One tool grant (\`ToolGrant\`).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ToolGrant {
     pub name: String,
@@ -114,18 +107,15 @@ pub struct ToolGrant {
     pub requires_approval: bool,
 }
 
-/// \`GuardrailLimits\`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Limits {
     pub max_actions_per_session: i64,
     pub max_output_tokens_per_call: i64,
-    /// None: uncapped.
     pub max_spend_per_session: Option<Amount>,
     pub allowed_modules: Vec<String>,
     pub allowed_tasks: Vec<String>,
 }
 
-/// A parsed guardrail.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Guardrail {
     pub agent_id: String,
@@ -136,7 +126,6 @@ pub struct Guardrail {
     pub limits: Limits,
 }
 
-/// Why a guardrail was refused at parse.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Invalid(pub String);
 
@@ -144,7 +133,6 @@ fn invalid(m: impl Into<String>) -> Invalid {
     Invalid(m.into())
 }
 
-/// zod's \`z.number().int()\`: a finite safe integer.
 fn int_of(v: &Json, what: &str, min: i64, max: i64) -> Result<i64, Invalid> {
     let Json::Number(n) = v else {
         return Err(invalid(format!("{what}: expected number")));
@@ -180,7 +168,6 @@ fn str_of(v: &Json, what: &str, min: usize, max: usize) -> Result<String, Invali
     Ok(s.clone())
 }
 
-/// An absent key (zod's \`undefined\`) reads as None; \`null\` is a value.
 fn field<'a>(o: &'a Json, key: &str) -> Option<&'a Json> {
     o.get(key)
 }
@@ -206,7 +193,6 @@ fn module_of(v: &Json) -> Result<String, Invalid> {
     }
 }
 
-/// \`amountString\`: an unsigned decimal with at most 18 places.
 fn amount_string(v: &Json) -> Result<Amount, Invalid> {
     let Json::String(s) = v else {
         return Err(invalid("maxSpendPerSession: expected string"));
@@ -250,7 +236,6 @@ fn tool_of(v: &Json) -> Result<ToolGrant, Invalid> {
     })
 }
 
-/// \`parseGuardrail\`: the schema, then the contradictions a security policy must not hold.
 pub fn parse_guardrail(input: &Json) -> Result<Guardrail, Invalid> {
     if !matches!(input, Json::Object(_)) {
         return Err(invalid("guardrail: expected object"));
@@ -338,7 +323,6 @@ fn strs(v: &[String]) -> Json {
     Json::Array(v.iter().map(|s| Json::str(s.clone())).collect())
 }
 
-/// \`serialiseGuardrail\`: the jsonb form stored on the session, in the TypeScript's key order.
 pub fn serialise_guardrail(g: &Guardrail) -> Json {
     let mut fields: Vec<(String, Json)> = vec![
         ("agentId".to_owned(), Json::str(g.agent_id.clone())),
@@ -395,7 +379,6 @@ pub fn serialise_guardrail(g: &Guardrail) -> Json {
     Json::Object(fields)
 }
 
-/// A refusal (\`Refusal\`): its code, the copy key a surface renders and the key's parameters.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Refusal {
     pub code: String,
@@ -418,7 +401,6 @@ fn n(k: &str, v: i64) -> (String, Json) {
     (k.to_owned(), Json::int(v))
 }
 
-/// \`SessionState\`: what the session has consumed so far.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SessionState {
     pub closed: bool,
@@ -450,7 +432,6 @@ fn evaluate_session(g: &Guardrail, state: &SessionState) -> Result<(), Refusal> 
     Ok(())
 }
 
-/// \`toolRefusalCodes\`: every refusal a call of this declared tool can meet under this guardrail, in check order.
 pub fn tool_refusal_codes(g: &Guardrail, grant: &ToolGrant) -> Vec<&'static str> {
     let mut codes = vec!["agents.session_closed", "agents.action_limit"];
     let always = |mut c: Vec<&'static str>, code| {
@@ -490,7 +471,6 @@ pub fn tool_refusal_codes(g: &Guardrail, grant: &ToolGrant) -> Vec<&'static str>
     codes
 }
 
-/// \`evaluateToolCall\`.
 pub fn evaluate_tool_call(
     g: &Guardrail,
     state: &SessionState,
@@ -529,7 +509,6 @@ pub fn evaluate_tool_call(
             ));
         }
         if !capacity_mode_allows_live_write(g.capacity_mode.as_deref()) {
-            // A known mode, so it is set.
             let mode = g.capacity_mode.clone().unwrap_or_default();
             return Err(refuse(
                 "agents.mode_forbids_write",
@@ -579,7 +558,6 @@ pub fn evaluate_tool_call(
     Ok(())
 }
 
-/// \`evaluateCompletion\`: checked against the call's worst case, never its expected cost.
 pub fn evaluate_completion(
     g: &Guardrail,
     state: &SessionState,

@@ -1,14 +1,3 @@
-/**
- * Unit card — REGISTRATION_OPEN refuse-closed
- *
- * 1. Promise: blank / unset is unpublished (undefined). Owner-explicit true
- *    parses as true. Garbage refuses boot. env.ts has no .default(true).
- * 2. Break: boolish .default(true) makes blank look published open.
- * 3. Done bar: production env.ts loadEnv (not a forked slice) + source pin.
- * 4. Class M
- * 5. Paths: env.ts via loadEnv at import (same as boot)
- * 6. RED: unset parses as true, or .default(true) returns on REGISTRATION_OPEN
- */
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 const SECRET = 's'.repeat(32);

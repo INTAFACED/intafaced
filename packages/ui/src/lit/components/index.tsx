@@ -1,8 +1,3 @@
-/**
- * Volt kit component sheet (B1). Every component reads only `--lit-*` roles through `components.css`; names and
- * meanings are in `../contracts.ts`. Components marked (B2) in the contracts are built by the templates lane in
- * their own files beside this one.
- */
 import * as React from 'react';
 import { clsx } from 'clsx';
 import { BrandLockup, BrandMark, BrandWordmark } from '../../brand/brand.js';
@@ -13,7 +8,6 @@ import { doors as doorOrder, type Door, type GateReason, type LegalSlotProps, ty
 
 type Div = React.HTMLAttributes<HTMLDivElement>;
 
-/** A panel. Glass only on the nav and sheet layers; the content layer is solid, and money sits there. */
 export type SurfaceProps = Div & {
   flush?: boolean;
   lightFrom?: 'top' | 'bottom';
@@ -58,21 +52,15 @@ export function Surface({
 }
 
 export type ButtonProps = React.ButtonHTMLAttributes<HTMLButtonElement> & {
-  /**
-   * primary: the metal pill, one per view. secondary: the dark pill. quiet: text only. up and down: a desk's Buy and
-   * Sell, in the market's gain and loss colours (with their words, never colour alone).
-   */
-  /** bare: the button's behaviour with no look of its own; the room's class draws it (a ported design's own keys). */
   tone?: 'primary' | 'secondary' | 'quiet' | 'up' | 'down' | 'bare';
-  /** sm: a dense desk or table control. */
   size?: 'sm' | 'md' | 'lg';
   block?: boolean;
-  /** Working: the button stays in focus order, says it is busy and takes no click (no second submit, no second action). */
+  flush?: boolean;
   busy?: boolean;
 };
 
 export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(function Button(
-  { tone = 'secondary', size = 'md', block, busy = false, className, type = 'button', onClick, ...rest },
+  { tone = 'secondary', size = 'md', block, flush, busy = false, className, type = 'button', onClick, ...rest },
   ref,
 ) {
   return (
@@ -86,7 +74,6 @@ export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(function 
       onClick={
         busy
           ? (event) => {
-              // Busy: no second submit and no second action, while focus stays where it was.
               event.preventDefault();
             }
           : onClick
@@ -97,6 +84,7 @@ export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(function 
       data-tone={tone}
       data-size={size}
       data-block={block || undefined}
+      data-flush={flush || undefined}
     />
   );
 });
@@ -125,20 +113,14 @@ export function Switch({ checked, onChange, label, className, onClick, ...rest }
 }
 
 export type SegmentedProps<T extends string> = {
-  /** Each pill's words, and its full name where the words are short (`1D` named "One day", also its tooltip). `disabled`: a choice listed but not open now (the room says why beside it). */
   options: readonly { value: T; label: string; name?: string; disabled?: boolean }[];
   value: T;
   onChange: (v: T) => void;
   label: string;
   className?: string;
-  /** The row's own marks (`data-testid`), where a room's tests find it. */
   marks?: DataMarks;
 };
 
-/**
- * One choice that is always made (a chart's range, Buy or Sell, Simple or Pro): a named group of pressed buttons
- * (`aria-pressed`), one pressed at a time. The arrow keys move focus between them (`arrow-focus.ts`).
- */
 export function Segmented<T extends string>({ options, value, onChange, label, className, marks }: SegmentedProps<T>) {
   return (
     <div {...marks} className={clsx('lit-segmented', className)} role="group" aria-label={label} onKeyDown={moveFocusByArrow}>
@@ -161,21 +143,13 @@ export function Segmented<T extends string>({ options, value, onChange, label, c
 
 export type ToggleChipsProps<T extends string> = {
   options: readonly { value: T; label: string }[];
-  /** The chip in force, or null when the filter is off. */
   value: T | null;
   onChange: (next: T | null) => void;
-  /** The group's name (`Filter by change`). */
   label: string;
-  /** Pressing the chip in force again turns the filter off (`onChange(null)`); without it one chip always stays on. */
   clearable?: boolean;
   className?: string;
 };
 
-/**
- * A row of filter chips: a named group of pressed buttons (`aria-pressed`), one on at a time, wrapping to a second line
- * rather than scrolling. Segmented is for a choice that is always made (a range, Buy or Sell); chips filter a list. The
- * arrow keys move focus between the chips (`arrow-focus.ts`).
- */
 export function ToggleChips<T extends string>({ options, value, onChange, label, clearable = false, className }: ToggleChipsProps<T>) {
   return (
     <div className={clsx('lit-chips', className)} role="group" aria-label={label} onKeyDown={moveFocusByArrow}>
@@ -195,14 +169,10 @@ export function ToggleChips<T extends string>({ options, value, onChange, label,
 
 export type FieldProps = React.InputHTMLAttributes<HTMLInputElement> & {
   label: string;
-  /** Words under the field, or a key that fills it in (the market's price). */
   hint?: React.ReactNode;
   error?: string;
-  /** A mark inside the box before the text (the @ of a handle). Decorative: the label says what the box holds. */
   before?: React.ReactNode;
-  /** A control inside the box after the text (a Paste key). */
   after?: React.ReactNode;
-  /** The box itself, so the room can move focus to it. */
   ref?: React.Ref<HTMLInputElement>;
 };
 
@@ -243,25 +213,26 @@ export function Field({ label, hint, error, before, after, id, className, ...res
   );
 }
 
-/** `style`: the option's own look where the option is a value to see (a line colour drawn in its colour). */
-export type SelectOption = string | { value: string; label: string; lang?: string; dir?: 'ltr' | 'rtl'; style?: React.CSSProperties };
+export type SelectOption =
+  | string
+  | {
+      value: string;
+      label: string;
+      lang?: string;
+      dir?: 'ltr' | 'rtl';
+      disabled?: boolean;
+      style?: React.CSSProperties;
+      marks?: DataMarks;
+    };
 
 export type SelectProps = Omit<React.SelectHTMLAttributes<HTMLSelectElement>, 'onChange' | 'children'> & {
-  /** The words over the select (or, in a row, at its start); words a room marks with their language stay marked. */
   label: React.ReactNode;
-  /** Each choice, with its own `lang` and `dir` where its words are in another language than the page. */
   options: readonly SelectOption[];
   onChange?: (value: string) => void;
   hint?: React.ReactNode;
-  /** `row`: one settings row, its words and hint at the start and the select at the end (the desk's settings page). */
   layout?: 'row';
 };
 
-/**
- * A choice from a short list: the browser's own select, in the kit's field, its words above it. The words name it
- * through `aria-labelledby` (unless the caller names it with `aria-label`): a select inside its label would otherwise be named by the label and its chosen option
- * ("Status All statuses").
- */
 export function Select({ label, options, onChange, hint, layout, className, ...rest }: SelectProps) {
   const labelId = `${React.useId()}-label`;
   return (
@@ -275,7 +246,7 @@ export function Select({ label, options, onChange, hint, layout, className, ...r
               {o}
             </option>
           ) : (
-            <option key={value} value={value} lang={o.lang} dir={o.dir} style={o.style}>
+            <option {...o.marks} key={value} value={value} lang={o.lang} dir={o.dir} disabled={o.disabled} style={o.style}>
               {o.label}
             </option>
           );
@@ -287,14 +258,11 @@ export function Select({ label, options, onChange, hint, layout, className, ...r
 }
 
 export type CheckboxProps = Omit<React.InputHTMLAttributes<HTMLInputElement>, 'type' | 'onChange' | 'children'> & {
-  /** The words beside the box. A box whose words don't name it alone (a column of "Allowed" ticks) also takes an `aria-label`. */
   children: React.ReactNode;
   onCheckedChange?: (checked: boolean) => void;
-  /** `row`: one settings row, its words at the start and the box at the end, drawn as an on and off switch (still a tick box to the reader). */
   layout?: 'row';
 };
 
-/** A tick box and its words, one row, the browser's own control in the kit's accent. */
 export function Checkbox({ children, onCheckedChange, layout, className, ...rest }: CheckboxProps) {
   return (
     <label className={clsx('lt-field', className)} data-layout={layout}>
@@ -305,13 +273,10 @@ export function Checkbox({ children, onCheckedChange, layout, className, ...rest
 }
 
 export type RadioProps = Omit<React.InputHTMLAttributes<HTMLInputElement>, 'type' | 'onChange' | 'children'> & {
-  /** The words beside the button; they name it. Buttons of one choice share a `name` inside a `fieldset`. */
   children: React.ReactNode;
-  /** Called when this button becomes the chosen one. */
   onSelect?: () => void;
 };
 
-/** One answer of a short choice, one row: the browser's own radio button in the kit's accent, its words beside it. */
 export function Radio({ children, onSelect, className, ...rest }: RadioProps) {
   return (
     <label className={clsx('lt-field', className)}>
@@ -323,14 +288,11 @@ export function Radio({ children, onSelect, className, ...rest }: RadioProps) {
 
 export type TextAreaProps = Omit<React.TextareaHTMLAttributes<HTMLTextAreaElement>, 'onChange' | 'children'> & {
   label: string;
-  /** The line under the box: a hint, or why what was typed is refused (with `aria-invalid`). */
   hint?: string;
   onChange?: (value: string) => void;
-  /** The box itself, so the room can move focus to it (a chat's box after a ready-made reply). */
   ref?: React.Ref<HTMLTextAreaElement>;
 };
 
-/** A few lines of free text: the browser's own text box, in the kit's field, its words above it and its hint below. */
 export function TextArea({ label, hint, onChange, className, id, ...rest }: TextAreaProps) {
   const auto = React.useId();
   const hintId = `${id ?? auto}-hint`;
@@ -348,16 +310,12 @@ export function TextArea({ label, hint, onChange, className, id, ...rest }: Text
   );
 }
 
-/** A typed part of a formatted number (packages/i18n `formatMoneyToParts` and friends return these). */
 export type FigurePart = { readonly type: string; readonly value: string };
 
 export type FigureProps = {
-  /** From packages/i18n's *ToParts formatters, from a decimal string; never a number. Locale order is kept. */
   parts: readonly FigurePart[];
   size?: 'hero' | 'figure' | 'body';
-  /** Illustrative figure: shows the TEST label. */
   test?: boolean;
-  /** Older than its freshness limit: shows its age in words, never hidden. */
   stale?: string;
   className?: string;
 };
@@ -365,7 +323,6 @@ export type FigureProps = {
 const partClass = (t: string) =>
   t === 'currency' || t === 'unit' ? 'lit-figure__unit' : t === 'decimal' || t === 'fraction' ? 'lit-figure__minor' : undefined;
 
-/** A money figure: the unit and the minor part drawn quieter, read aloud as one value. The number is always left to right, also on a right-to-left page; its marks follow the page. */
 export function Figure({ parts, size = 'figure', test, stale, className }: FigureProps) {
   return (
     <span className={clsx('lit-figure', className)} data-slot="money" data-size={size}>
@@ -396,15 +353,10 @@ export function Figure({ parts, size = 'figure', test, stale, className }: Figur
 export type ChangeProps = {
   text: string;
   dir: 'up' | 'down' | 'flat';
-  /** The direction in the reader's language ("up", "down", "no change"), from the i18n catalogue. */
   spoken: string;
   className?: string;
 };
 
-/**
- * Up or down as words and an arrow, never colour alone. The figures are left to right on any page. The arrow is drawn
- * (lt-arrow-up / lt-arrow-down, templates.css), never typed: Volt's faces carry no ▲ ▼ glyphs.
- */
 export function Change({ text, dir, spoken, className }: ChangeProps) {
   return (
     <span className={clsx('lit-change', className)} data-dir={dir}>
@@ -421,12 +373,10 @@ export function Change({ text, dir, spoken, className }: ChangeProps) {
   );
 }
 
-/** Mono fine print for codes and scales. Never legal text. */
 export const FinePrint = ({ className, ...rest }: React.HTMLAttributes<HTMLSpanElement>) => (
   <span {...rest} className={clsx('lit-fine', className)} />
 );
 
-/** A small tag with words, toned by what it marks (colour is never the only cue: the words say it). */
 export const Tag = ({
   tone,
   className,
@@ -435,7 +385,6 @@ export const Tag = ({
   <span {...rest} className={clsx('lit-tag', className)} data-tone={tone} />
 );
 
-/** A refusal: the blocker in words, the code small, one next step. Neutral, never accent-tinted. */
 export function RefusalBox({ refusal, className }: { refusal: Refusal; className?: string }) {
   return (
     <div className={clsx('lit-refusal', className)} data-variant={refusal.variant} role="status">
@@ -493,7 +442,6 @@ export function EmptyState({
 
 export type DoorLink = { door: Door; label: string; href: string; icon: React.ReactNode };
 
-/** Five doors in contract order; any door missing from `links` is a programming error, not hidden. */
 function orderedDoors(links: readonly DoorLink[]): DoorLink[] {
   return doorOrder.map((d) => {
     const l = links.find((x) => x.door === d);
@@ -535,11 +483,6 @@ export function Rail({
   );
 }
 
-/**
- * The brand in the new look: the mark, the wordmark or the horizontal lockup, drawn by the one brand set
- * (`../../brand/brand.tsx`, from the kit's files). `size` is the mark's height in pixels; it picks the kit's optical
- * drawing. `lit` adds the accent glow.
- */
 export function Logo({
   variant = 'lockup',
   lit,
@@ -564,11 +507,6 @@ export function Logo({
   );
 }
 
-/**
- * One legal slot. The kit holds no copy: the caller resolves `textId` from the legal text registry for the
- * reader's language and passes `text`, `label` and, when the text is unset, `missing` (a designed refusal in
- * words). The id stays in a data attribute, never on screen.
- */
 export function LegalSlot({
   type,
   moment,
@@ -584,14 +522,10 @@ export function LegalSlot({
   className,
 }: LegalSlotProps & {
   text: string | null;
-  /** The rule sets the warning in bold (the risk band). */
   bold?: boolean;
-  /** Language and direction of the fixed text and its link, set on the whole band, so English kept in a right-to-left page keeps its punctuation and its start edge. */
   lang?: string;
   dir?: 'ltr' | 'rtl' | 'auto';
-  /** Accessible name of the region, for example "Risk warning". */
   label: string;
-  /** Shown when `text` is null: the refusal in words. */
   missing: string;
   learnMore?: { label: string; onOpen: () => void };
   className?: string;
@@ -623,11 +557,6 @@ export function LegalSlot({
   );
 }
 
-/**
- * The gated state. Not a skeleton: the room's real layout stays visible under the veil and inert, and the gate
- * card (an opaque panel, so its text never sits on the room) says who it is gated on and the one next step. The
- * room, veil and card share one grid cell, so a short room grows to fit the card.
- */
 export function Gate({
   reason,
   title,

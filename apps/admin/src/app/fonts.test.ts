@@ -2,8 +2,6 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 
-// next/font's loaders run only inside `next build`. Here each one answers with a class named after the variable it
-// publishes, so the rendered <html> shows exactly which fonts the console loads.
 const published = vi.hoisted(() => [] as string[]);
 vi.mock('next/font/google', () => {
   const loader = (options: { variable: string }) => {
@@ -15,7 +13,6 @@ vi.mock('next/font/google', () => {
 
 const { default: RootLayout } = await import('./layout');
 
-/** The console's <html> as served: its classes and the CSS variables its style attribute sets. */
 function servedRoot() {
   const html = renderToStaticMarkup(createElement(RootLayout, null, 'page')).match(/<html[^>]*>/)?.[0] ?? '';
   const classes = (html.match(/class="([^"]*)"/)?.[1] ?? '').split(' ');

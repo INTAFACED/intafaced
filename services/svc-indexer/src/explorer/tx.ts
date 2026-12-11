@@ -1,12 +1,7 @@
 import { ChainDataError, type ChainTx, type ChainTxLog } from '../chain/source.js';
 
-/**
- * D-explorer-02. How long a hash we already saw in the mempool may stay
- * unseen before it is `dropped`. Blank is unpublished — never a guessed window.
- */
-export const INDEXER_TX_DROP_WINDOW_UNSET = 'indexer.tx_drop_window_unset' as const;
+const INDEXER_TX_DROP_WINDOW_UNSET = 'indexer.tx_drop_window_unset' as const;
 
-/** A clock can apply this. Larger than 100 years is not a usable window. */
 const DROP_WINDOW_MAX_SECONDS = 3_153_600_000;
 
 export type DropWindow = { ok: true; seconds: number } | { ok: false; code: typeof INDEXER_TX_DROP_WINDOW_UNSET };
@@ -21,7 +16,6 @@ export function parseTxDropWindow(raw: string | undefined): DropWindow {
   return { ok: true, seconds: n };
 }
 
-/** A hash the node still has, either in the mempool or already mined. */
 export type LiveTx =
   | {
       kind: 'pending';
@@ -38,7 +32,6 @@ export type LiveTx =
 export interface IndexedExplorerTx {
   readonly tx: ChainTx;
   readonly blockStatus: 'canonical' | 'orphaned';
-  /** Set when this hash sits on an orphan and a canonical same-sender nonce replaced it. */
   readonly replacementHash: string | null;
   readonly orphaned: { reason: string } | null;
 }
@@ -75,14 +68,12 @@ export interface TxAnswer {
   receipt: TxReceipt | null;
   logs: TxLogWire[];
   orphaned: { reason: string } | null;
-  /** True only when this answer is a mempool hit that should be remembered. */
   recordPending: boolean;
 }
 
 export type TxDecision =
   { kind: 'refuse'; code: typeof INDEXER_TX_DROP_WINDOW_UNSET } | { kind: 'missing' } | { kind: 'answer'; answer: TxAnswer };
 
-/** What `indexer.explorer.tx.get` reads. The store and the node stay behind this. */
 export interface ExplorerTxSource {
   readonly dropWindow: DropWindow;
   indexed(hash: string): Promise<IndexedExplorerTx | null>;
@@ -141,12 +132,6 @@ function mined(tx: ChainTx, orphaned: { reason: string } | null, status: TxAnswe
   };
 }
 
-/**
- * One decision for `indexer.explorer.tx.get`.
- * A hash the node has never had is missing (`protocol.not_found` at the door).
- * Dropped is only a hash we already saw pending, after the owner window.
- * A blank window refuses — it does not become dropped or pending.
- */
 export function classifyExplorerTx(input: {
   indexed: IndexedExplorerTx | null;
   live: LiveTx | null;
@@ -221,7 +206,6 @@ export function classifyExplorerTx(input: {
   return { kind: 'missing' };
 }
 
-/** One row of `indexer.explorer.txs.list`: newest first, orphans kept with their reason. */
 export interface ExplorerTxListFact {
   readonly hash: string;
   readonly blockHeight: number;
@@ -235,17 +219,14 @@ export interface ExplorerTxListFact {
   readonly orphaned: { reason: string } | null;
 }
 
-/** Keyset position: the last row a page returned. */
 export interface ExplorerTxCursor {
   readonly height: number;
   readonly index: number;
   readonly hash: string;
 }
 
-/** WHERE (height, index, hash) < cursor ORDER BY height DESC, index DESC, hash DESC LIMIT limit + 1. */
 export type ExplorerTxList = (q: { cursor?: ExplorerTxCursor; blockHash?: string; limit: number }) => Promise<ExplorerTxListFact[]>;
 
-/** One page and the cursor for the next, or null when this page is the last. */
 export async function listTxPage(
   list: ExplorerTxList,
   q: { cursor?: ExplorerTxCursor; blockHash?: string; limit: number },

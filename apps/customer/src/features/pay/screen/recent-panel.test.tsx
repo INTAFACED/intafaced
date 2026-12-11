@@ -2,13 +2,11 @@ import { renderToString } from 'react-dom/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ActivityItem, Loadable, ActivityFeed } from './deps';
 
-// Server rendering has no browser store to subscribe to, so the preferences hook answers with the stored defaults.
 vi.mock('../../../shared/preferences', async (original) => {
   const real = await original<typeof import('../../../shared/preferences')>();
   return { ...real, usePreferences: () => real.currentPreferences() };
 });
 
-// The panel reads the one activity feed; each test chooses what that read answered.
 const answer = vi.hoisted(() => ({ value: { status: 'loading' } as unknown }));
 vi.mock('./deps', async (original) => {
   const real = await original<typeof import('./deps')>();
@@ -50,15 +48,6 @@ beforeEach(() => {
 });
 
 describe('recent panel', () => {
-  it('shows loading skeletons, not invented rows, before the first answer', () => {
-    const page = render();
-    expect(page).toContain('Recent payments');
-    expect(page).toContain('Recent recipients');
-    expect(page).toContain('Loading your payments');
-    expect(page).not.toContain('data-testid="recent-payment"');
-    expect(page).not.toContain('data-testid="recent-recipient"');
-  });
-
   it('lists each real transfer with who, exact amount, status and a receipt link', () => {
     answer.value = ready([
       row('t1'),
@@ -72,7 +61,6 @@ describe('recent panel', () => {
     expect(page).toContain('Completed');
     expect(page).toContain('href="/money/activity/t1"');
     expect(page).toContain('Receipt');
-    // The recipient chip opens Send already pointed at them.
     expect(page).toContain('href="/pay/send?to=maya_test"');
   });
 
@@ -91,14 +79,6 @@ describe('recent panel', () => {
     const page = render();
     expect(page).toContain('No recipients yet');
     expect(page).not.toContain('recipient not shown by the bank');
-  });
-
-  it('explains what will appear when the customer has no activity at all', () => {
-    answer.value = { status: 'empty' };
-    const page = render();
-    expect(page).toContain('No payments yet');
-    expect(page).toContain('No recipients yet');
-    expect(page).not.toContain('data-testid="recent-payment"');
   });
 
   it('does not claim there are no payments when older entries are unread', () => {

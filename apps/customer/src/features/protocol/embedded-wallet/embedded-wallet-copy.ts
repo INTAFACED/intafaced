@@ -1,11 +1,7 @@
 import { defineCopy } from '../../../shared/i18n';
 
-// The embedded wallet room (J-wallet-22). English source; other languages fall back to English. The provider is named by
-// its configured display name ({provider}), never a vendor written into the copy. No service sentence is shown, except
-// the region's own reason, which is the owner's words on the per-country switch.
 const en = {
   title: 'My wallet',
-  // The wallet's name where a room offers to connect a browser wallet ("Connect {name}").
   announceName: 'INTAFACED wallet',
   announceNameTest: 'INTAFACED wallet (TEST)',
   description: 'Your own self-custody wallet, made with a passkey. No seed phrase to write down.',

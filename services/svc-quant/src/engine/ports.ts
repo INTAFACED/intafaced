@@ -9,15 +9,8 @@ import {
 } from '../errors.js';
 import { barSpanMs, type Bar, type BarSize } from './bars.js';
 
-/**
- * The two reads a bar backtest needs, both from svc-trade's public routes (the same ones a chart or a CCXT client
- * reads): closed candles from the exchange's own taker tape (`GET /api/v1/ohlcv/:symbol`) and the published spot fee
- * schedule (`GET /api/v1/fees/published`). Neither carries account data. Unset TRADE_URL leaves both unwired and every
- * backtest refuses by name; nothing is invented in their place.
- */
 export interface HistoryPort {
   readonly wired: boolean;
-  /** Closed bars that start at or after `fromMs` and end by `toMs`, oldest first. Missing intervals are absent. */
   bars(query: { readonly symbol: string; readonly barSize: BarSize; readonly fromMs: number; readonly toMs: number }): Promise<Bar[]>;
 }
 
@@ -26,7 +19,6 @@ export interface FeePort {
   fee(symbol: string): Promise<{ readonly version: string; readonly makerBps: number; readonly takerBps: number }>;
 }
 
-/** The ohlcv route answers at most this many bars back from now in one read (svc-trade's published row cap). */
 export const HISTORY_BARS_BACK = 720;
 
 const price = z.string().regex(/^\d+(\.\d{1,18})?$/);
@@ -86,7 +78,6 @@ export function tradeHistoryPort(options: {
     async bars({ symbol, barSize, fromMs, toMs }) {
       const span = barSpanMs(barSize);
       const now = options.now();
-      // One bar short of the route's cap, so the route's own count (on its own clock) never lands one over it.
       if (fromMs < now - (HISTORY_BARS_BACK - 1) * span) {
         throw new QuantError(
           QUANT_BACKTEST_HISTORY_RANGE,
@@ -111,7 +102,6 @@ export function tradeHistoryPort(options: {
       const end = Math.min(toMs, now);
       const byOpen = new Map<number, Bar>();
       for (const [openTimeMs, open, high, low, close] of rows.data) {
-        // Only whole, closed intervals inside the window: the strategy never sees a bar that has not closed.
         if (openTimeMs < fromMs || openTimeMs + span > end || openTimeMs % span !== 0) continue;
         if (byOpen.has(openTimeMs)) {
           throw new QuantError(QUANT_BACKTEST_LAKE_MISSING, 'the history read answered two candles for one interval');
@@ -129,21 +119,13 @@ export function tradeHistoryPort(options: {
   };
 }
 
-/**
- * The prices a paper run trades on (J-algo-dev-04 #2): closed candles of the venue's own prints on the spot market we list
- * on the strategy's asset, read from svc-trade's public route (`GET /api/v1/venue/spot-candles?base=BTC&interval=1m`),
- * never a book of ours. An answer that says where the prices come from, or why there are none: the run is then unpriced
- * and nothing fills, and no bar is invented.
- */
 export type VenuePrices = { readonly venueMarket: string; readonly test: boolean; readonly bars: Bar[] } | { readonly unavailable: string };
 
 export interface VenuePricePort {
   readonly wired: boolean;
-  /** Closed bars that start at or after `fromMs` and end by `toMs`, oldest first. An interval with no print is absent. */
   bars(query: { readonly symbol: string; readonly barSize: BarSize; readonly fromMs: number; readonly toMs: number }): Promise<VenuePrices>;
 }
 
-/** The venue's candle read answers at most this many candles, the newest (svc-trade's `limit` cap on the route). */
 const VENUE_BARS_BACK = 500;
 
 const venueCandles = z.object({
@@ -172,7 +154,6 @@ export function tradeVenuePricePort(options: {
     async bars({ symbol, barSize, fromMs, toMs }) {
       const span = barSpanMs(barSize);
       const now = options.now();
-      // One candle short of the route's cap, so the venue's own count (on its own clock) never lands one over it.
       if (fromMs < now - (VENUE_BARS_BACK - 1) * span) {
         throw new QuantError(
           QUANT_BACKTEST_HISTORY_RANGE,
@@ -194,7 +175,6 @@ export function tradeVenuePricePort(options: {
       const byOpen = new Map<number, Bar>();
       for (const candle of read.data.value) {
         const openTimeMs = Date.parse(candle.openAt);
-        // Only whole, closed intervals inside the window: the strategy never sees a bar that has not closed.
         if (!Number.isFinite(openTimeMs) || openTimeMs < fromMs || openTimeMs + span > end || openTimeMs % span !== 0) continue;
         if (byOpen.has(openTimeMs)) return { unavailable: "the venue's price read answered two candles for one interval" };
         byOpen.set(openTimeMs, {
@@ -238,12 +218,6 @@ export function tradeFeePort(options: { readonly tradeUrl: string; readonly fetc
   };
 }
 
-/**
- * The venue's published margin rules for the perpetual on a backtest symbol's asset (J-algo-dev-02 #5), read from
- * svc-trade's public route (`GET /api/v1/venue/margin-rules?base=BTC`), never set by us: the maximum leverage in times and
- * the maintenance level as a percent of the position's value, each null where the venue publishes none, and the market
- * null where the venue lists no perpetual on the asset. A read that does not answer refuses by name.
- */
 export interface VenueMarginRules {
   readonly venueMarket: string | null;
   readonly maxLeverage: string | null;
@@ -263,7 +237,6 @@ const marginRulesAnswer = z.object({
   test: z.boolean(),
 });
 
-/** The asset a backtest symbol trades: `BTC/USDT` and `BTC-USDC` are BTC. */
 function baseAssetOf(symbol: string): string {
   const [asset = ''] = symbol.split(/[/-]/);
   return asset.toUpperCase();
@@ -305,7 +278,6 @@ export function tradeMarginRulesPort(options: {
           "maximum leverage — the venue's margin rules read did not answer; nothing is assumed",
         );
       }
-      // The venue lists no perpetual on the asset: there are no venue rules to follow, which the run refuses by name.
       if (answer.status === 422 && codeOf(answer.body) === 'trade.venue.not_offered') {
         return { venueMarket: null, maxLeverage: null, maintenancePercent: null, test: false };
       }

@@ -8,13 +8,6 @@ import { Known, useVenueApi } from '../venue/VenueKit';
 import { crossAccountCopy } from './cross-account-copy';
 import { localeTime } from '@intafaced/i18n/display';
 
-/**
- * The venue account's cross collateral and its cross positions (J-derivatives-25 #7 #8), every figure exactly as the venue
- * reports it. Collateral lists each asset the venue counts, with its haircut and credit value, and the buying power the
- * venue reports; nothing here adds them up. The cross positions sit under the account's one margin ratio and liquidation
- * level (the cross figures beside them): none has a liquidation price of its own, and its margin is the account's.
- */
-
 type Venue = { id: string | undefined; name: string };
 
 export function CrossCollateral({ summary, venue }: { summary: AsOf<VenueAccountSummary> | null; venue: Venue }) {

@@ -17,11 +17,6 @@ import { createIndexerRouter, type ChainProbe } from './router.js';
 import { registerIndexerPublicHttp } from './public-http.js';
 import { registerProcessHooks, startTelemetry } from '@intafaced/telemetry';
 
-// §9 — register the TracerProvider before the first span is created.
-// `@opentelemetry/api` alone is a no-op: without this call every span in
-// ./tracing.ts is built, tagged and then discarded before it reaches the
-// collector. Tracers grabbed at module scope resolve lazily through the proxy
-// provider, so registering here still captures them.
 registerProcessHooks(
   startTelemetry({
     serviceName: env.SERVICE_NAME,
@@ -51,9 +46,6 @@ registerProcessHooks(
 
 const db = createDb({ url: env.DATABASE_URL, schema: 'indexer', max: env.DATABASE_POOL_MAX, ssl: env.DATABASE_SSL }, {});
 
-// The read model must exist before we claim to serve it — a missing table here
-// is a missed migration, and it should fail at boot rather than on a user's
-// first request.
 const [table] = await db.sql<Array<{ exists: boolean }>>`
   SELECT EXISTS (
     SELECT 1 FROM information_schema.tables
@@ -66,7 +58,6 @@ if (!table?.exists) {
 
 const store = new PostgresProjectionStore(db.sql, env.INDEXER_CHAIN_ID);
 
-// Parsed before anything listens: a malformed list stops the boot instead of searching a network nobody named.
 const searchNetworks = parseSearchNetworks(env.INDEXER_SEARCH_NETWORKS, env.INDEXER_CHAIN_ID);
 
 /**
@@ -95,14 +86,6 @@ const evmSource = env.INDEXER_RPC_URL
 const source = evmSource ?? new NullChainSource(env.INDEXER_CHAIN_ID);
 const chainSource = evmSource ? 'evm' : 'null';
 
-/**
- * The live staleness probe behind `status.chain`.
- *
- * With no chain configured this still answers — it reports `kind: 'null'` and
- * says why in `reason`. "We were never given a chain" and "the chain is down"
- * are different facts and a surface that renders them identically is one that
- * will eventually render a stale book as a current one.
- */
 const chainProbe: () => Promise<ChainProbe> = evmSource
   ? () => evmSource.probe()
   : async () => ({
@@ -162,7 +145,6 @@ export const appRouter = createIndexerRouter({
     txs: (q) => store.explorerAddressTxs(q),
     tokensBySymbol: (q) => store.explorerTokensBySymbol(q),
   },
-  // Live balances need a node: with no chain wired the address page refuses as unwired rather than read a zero.
   ...(evmSource
     ? {
         addressPage: {
@@ -199,8 +181,6 @@ export const appRouter = createIndexerRouter({
 });
 export type AppRouter = typeof appRouter;
 
-// Built before the listener opens: a service that cannot authenticate the edge
-// must fail to start, not start and serve every request as anonymous.
 const edgeContext = createEdgeContext({ secret: env.EDGE_PRINCIPAL_SECRET, ...edgeTrustFromEnv(env), serviceName: env.SERVICE_NAME });
 
 await registerIndexerPublicHttp(app, {
@@ -219,15 +199,6 @@ await registerIndexerPublicHttp(app, {
   },
 });
 
-/**
- * §22, asserted at boot rather than assumed.
- *
- * If a future edit ever makes this module custodial, or moves it off the
- * protocol plane, the service refuses to start instead of quietly beginning to
- * gate users who were promised they would never be gated.
- * This probe isolates the custody/plane invariant; actual request gates keep
- * their strict region and screening policy.
- */
 const sovereignty = checkAccess({
   module: 'indexer',
   plane: 'protocol',
@@ -243,14 +214,6 @@ if (sovereignty.code !== 'allowed.permissionless') {
   );
 }
 
-/**
- * A boot-time chain check that LOGS rather than throws.
- *
- * Deliberate. Refusing to start would crash-loop a compose stack racing `evm`.
- * The process stays up, `/health` stays green, `status` names the refusal.
- * After a failed pass, data paths and `/ready` refuse so a last projection
- * is not served as live (D26-P1-I3 + serving-refuse lastError).
- */
 if (evmSource) {
   const probe = await chainProbe();
   if (probe.reachable && probe.venueDeployed) {
@@ -262,7 +225,6 @@ if (evmSource) {
 
 indexer.start(env.INDEXER_POLL_INTERVAL_MS);
 
-// Tokens that emitted before the token read existed, or past a block's read cap, get their metadata here (D-explorer-03).
 const tokenBackfill = evmSource
   ? startTokenBackfill(
       {
@@ -281,7 +243,6 @@ app.log.info(
     port: env.HTTP_PORT,
     chainId: env.INDEXER_CHAIN_ID,
     chainSource,
-    // Scheme and host only: an RPC URL often carries an API key in its path or query.
     rpcUrl: urlForLog(env.INDEXER_RPC_URL),
     venue: evmSource ? env.INDEXER_VENUE_ADDRESS : null,
     startHeight: env.INDEXER_START_HEIGHT,
@@ -291,7 +252,6 @@ app.log.info(
   'svc-indexer ready — non-custodial, permissionless, read-only',
 );
 
-/** The kill-switch surface `apps/admin` reaches (§14 admin controls). */
 export function setIngestEnabled(next: boolean): void {
   ingestEnabled = next;
 }
@@ -299,9 +259,7 @@ export function setIngestEnabled(next: boolean): void {
 let shutdownPromise: Promise<void> | undefined;
 for (const signal of ['SIGTERM', 'SIGINT'] as const) {
   process.once(signal, () => {
-    // The token backfill only retries a read; stopping it first means no new pass starts against a closing pool.
     tokenBackfill?.stop();
-    // SIGTERM followed by SIGINT shares the same drain and close sequence.
     void (shutdownPromise ??= shutdownIndexer({
       stopAndDrain: () => indexer.stopAndDrain(),
       closeApp: () => app.close(),

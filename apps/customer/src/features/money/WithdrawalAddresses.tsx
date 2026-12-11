@@ -1,5 +1,6 @@
 import { useRef, useState, type FormEvent } from 'react';
-import { Button, EmptyState, Failure, Loading, Page } from '../../shared/ui';
+import { Checkbox, Select, TextArea } from '@intafaced/ui/lit';
+import { Button, EmptyState, Failure, Field, Loading, Page } from '../../shared/ui';
 import { useResource, type Resource } from '../../shared/resource';
 import type { ApiClient, ApiResult } from '../../shared/api';
 import { useSession } from '../session';
@@ -27,17 +28,8 @@ import { BANK_RAMPS_DESTINATIONS_RENAME } from '@intafaced/contracts/bank-ramps-
 
 const OWNERSHIP_KEYS = { pending: 'aOwnPending', expired: 'aOwnExpired' } as const;
 
-/** Whether a row can be proved by signing: a wallet address the customer saved, still in the book. */
 const provable = (row: Destination) => row.kind === 'crypto' && row.origin === 'customer' && row.state !== 'archived';
 
-/**
- * The address book as a table. The columns always show; with no rows the body says why it is empty. Each row gives a short
- * form of the address and a Details control that opens the full address, so a long address never breaks the row. Every
- * cell comes from the bank's saved-destination read: a label (when one was set), the kind, the address, when it was added
- * the asset, network and tag, and the cooling-off the bank returned. An entry the bank calls active is shown as cooling off
- * while its cooling-off has not ended, and as blocked while no cooling-off is published, so the status never says "ready"
- * before it is.
- */
 export function AddressTable({
   rows,
   now = Date.now(),
@@ -158,7 +150,6 @@ export function AddressTable({
   );
 }
 
-/** The saved-destination read in its three states. A refusal goes through the shared refusal copy; no row is invented. */
 export function AddressBook({
   resource,
   reload,
@@ -181,11 +172,9 @@ export function AddressBook({
   return <AddressTable rows={resource.data} now={now} onRename={onRename} onRemove={onRemove} onProve={onProve} onUse={onUse} />;
 }
 
-/** The bank's refusals for the security lock (W-withdraw-09), which have plain words of their own. */
 const lockRefusal = (code: string | undefined) =>
   code === 'bank.security_locked' || code === 'bank.security_lock_unavailable' || code === 'bank.security_lock_unset';
 
-/** The answer to "can money be sent to this address now?" in the customer's words, first reason first. */
 export function readinessWords(
   answer: DestinationReadiness,
   label: string,
@@ -213,11 +202,6 @@ export function readinessWords(
   }
 }
 
-/**
- * "Withdraw to this address" (W-withdraw-09): the bank says whether money may be sent to this saved address now
- * (`ramps.destinations.readiness`), with the lock and cooling-off rules its send path applies. A new address is refused
- * with the time its cooling-off ends and a locked account with the lock. Nothing is sent from here.
- */
 function UseAddress({ row, onClose, onApproved }: { row: Destination; onClose: () => void; onApproved?: () => void }) {
   const { t } = withdrawalCopy.useCopy();
   const { api } = useSession();
@@ -226,9 +210,7 @@ function UseAddress({ row, onClose, onApproved }: { row: Destination; onClose: (
     `destination-readiness:${row.destinationId}`,
   );
   const answer: DestinationReadiness | null = readiness.resource.status === 'ready' ? readiness.resource.data : null;
-  // The refusal's code, or '' when the bank gave none; worded at render, in the language shown then.
   const failed = readiness.resource.status === 'failed' ? (readiness.resource.failure.code ?? '') : null;
-  // Approved here: the waiting answer no longer stands, and the approval says what happens next.
   const [approvedHere, setApprovedHere] = useState(false);
   const problem = failed === null ? null : (moneyRefusalWords(failed) ?? t('aUseFailed'));
   const words = answer ? readinessWords(answer, row.label ?? shortenAddress(row.ref), t) : null;
@@ -263,7 +245,6 @@ function UseAddress({ row, onClose, onApproved }: { row: Destination; onClose: (
   );
 }
 
-/** The bank's refusals of approving on this device, in the customer's words. */
 function approveHereWords(code: string | undefined, t: ReturnType<typeof withdrawalCopy.useCopy>['t']): string {
   switch (code) {
     case 'bank.address_approval_same_device':
@@ -281,12 +262,7 @@ function approveHereWords(code: string | undefined, t: ReturnType<typeof withdra
   }
 }
 
-/**
- * "Approve on this device" (W-withdraw-09): approves a waiting address from a signed-in device that did not save it,
- * after a fresh confirmation. The bank tells the devices apart from the access tokens, never from anything sent here, and
- * refuses the device that saved it, saying where to approve instead.
- */
-export function ApproveHere({ row, onApproved }: { row: Destination; onApproved?: () => void }) {
+function ApproveHere({ row, onApproved }: { row: Destination; onApproved?: () => void }) {
   const { t } = withdrawalCopy.useCopy();
   const { api } = useSession();
   const [confirming, setConfirming] = useState(false);
@@ -331,7 +307,6 @@ export function ApproveHere({ row, onApproved }: { row: Destination; onApproved?
               answer.code === 'bank.address_approval_device_unknown' ||
               answer.code === 'bank.address_approval_device_untrusted'
             ) {
-              // Nothing the person can fix in this dialog: it closes and the panel says where to approve instead.
               setRefused(approveHereWords(answer.code, t));
               setConfirming(false);
             }
@@ -349,7 +324,6 @@ export function ApproveHere({ row, onApproved }: { row: Destination; onApproved?
   );
 }
 
-/** The bank's refusals of an approval-link request, in the customer's words. */
 function approvalMailWords(code: string | undefined, t: ReturnType<typeof withdrawalCopy.useCopy>['t']): string {
   switch (code) {
     case 'bank.address_approval_email_unproved':
@@ -365,11 +339,6 @@ function approvalMailWords(code: string | undefined, t: ReturnType<typeof withdr
   }
 }
 
-/**
- * "Email me an approval link" (W-withdraw-09): the bank asks identity to mail a single-use link to the email address on
- * the account. The answer says the link was asked for and until when it works, never that it arrived. Asking again
- * replaces the open link, so only the newest email works.
- */
 function ApprovalMail({ destinationId, openUntil }: { destinationId: string; openUntil: string | null }) {
   const { t } = withdrawalCopy.useCopy();
   const { api } = useSession();
@@ -409,16 +378,9 @@ function ApprovalMail({ destinationId, openUntil }: { destinationId: string; ope
 type ProofOffer = { proofId: string; message: string; expiresAt: string };
 type ProofStart = Promise<ApiResult<ProofOffer>>;
 
-/** Asks the bank for a message to sign for one saved address: the person's press of Prove, or of Start again, asks. */
 const startProof = (api: ApiClient, destinationId: string): ProofStart =>
   api.call(BANK_RAMPS_DESTINATIONS_OWNERSHIP_START, { destinationId });
 
-/**
- * Prove a saved wallet by signing (W-withdraw-17). Opening it asks the bank for a message naming the address; the
- * customer signs it in that wallet and pastes the signature, and the bank checks which address signed. `bank:write`
- * only: signing proves control of the wallet, and nothing here changes where money goes. A wrong wallet, a lapsed
- * message or text that is not a signature is refused in the customer's words, and the message stays to sign again.
- */
 function ProveOwnership({
   row,
   started,
@@ -426,7 +388,6 @@ function ProveOwnership({
   onClose,
 }: {
   row: Destination;
-  /** The ask the press of Prove made for this row's message. */
   started: ProofStart;
   onProved: () => void;
   onClose: () => void;
@@ -438,7 +399,6 @@ function ProveOwnership({
   const [said, setProblem] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
   const [provedUntil, setProvedUntil] = useState<string | null>(null);
-  // One offer per press, also when a development render mounts the panel twice: the panel only reads the ask's answer.
   const [ask, setAsk] = useState({ turn: 0, started });
   const asked = useResource(() => ask.started, `wallet-proof:${row.destinationId}:${ask.turn}`);
   const address = shortenAddress(row.ref);
@@ -462,7 +422,6 @@ function ProveOwnership({
   const offer = asked.resource.status === 'ready' ? asked.resource.data : null;
   const problem = said ?? (asked.resource.status === 'failed' ? words(asked.resource.failure.code) : null);
   const [lapsed, setLapsed] = useState(false);
-  // While an offer is open the bank answers the same one again, so asking twice is harmless.
   const start = () => {
     setProblem(null);
     setLapsed(false);
@@ -479,7 +438,6 @@ function ProveOwnership({
       const answer = await api.call(BANK_RAMPS_DESTINATIONS_OWNERSHIP_VERIFY, { proofId: offer.proofId, signature: signature.trim() });
       if (!answer.ok) {
         setProblem(words(answer.code));
-        // A lapsed offer can never be signed now: the form goes, and Start again asks for a new message.
         if (answer.code === 'bank.wallet_proof_expired') setLapsed(true);
         return;
       }
@@ -498,11 +456,15 @@ function ProveOwnership({
       {!offer && !problem && <p role="status">{t('aProveStarting')}</p>}
       {offer && !provedUntil && !lapsed && (
         <form className="lt-stack" onSubmit={verify} noValidate>
-          <label data-testid="field" className="lt-field">
-            <span>{t('aProveMessage')}</span>
-            <textarea readOnly value={offer.message} rows={6} lang="und" data-testid="wallet-proof-message" />
-            <small>{t('aProveUntil', { time: date(offer.expiresAt) })}</small>
-          </label>
+          <TextArea
+            label={t('aProveMessage')}
+            readOnly
+            value={offer.message}
+            rows={6}
+            lang="und"
+            data-testid="wallet-proof-message"
+            hint={t('aProveUntil', { time: date(offer.expiresAt) })}
+          />
           <p>
             <Button
               variant="ghost"
@@ -517,22 +479,20 @@ function ProveOwnership({
             </Button>
             {copied && <small role="status"> {t('aProveCopied')}</small>}
           </p>
-          <label data-testid="field" className="lt-field">
-            <span>{t('aProveSignature')}</span>
-            <textarea
-              value={signature}
-              onChange={(event) => {
-                setSignature(event.target.value);
-                setProblem(null);
-              }}
-              rows={3}
-              lang="und"
-              autoComplete="off"
-              spellCheck={false}
-              aria-describedby="wallet-proof-signature-hint"
-            />
-            <small id="wallet-proof-signature-hint">{t('aProveSignatureHint')}</small>
-          </label>
+          <TextArea
+            label={t('aProveSignature')}
+            value={signature}
+            onChange={(value) => {
+              setSignature(value);
+              setProblem(null);
+            }}
+            rows={3}
+            lang="und"
+            autoComplete="off"
+            spellCheck={false}
+            id="wallet-proof-signature"
+            hint={t('aProveSignatureHint')}
+          />
           <Button type="submit" variant="primary" disabled={busy || !signature.trim()}>
             {t('aProveSubmit')}
           </Button>
@@ -558,10 +518,6 @@ function ProveOwnership({
 type Draft = { label: string; assetId: string; network: string; address: string; tag: string };
 const EMPTY: Draft = { label: '', assetId: '', network: '', address: '', tag: '' };
 
-/**
- * What is wrong with a draft, field by field, before anything is sent. The bank checks the same rules again; this only
- * stops a mistyped entry from costing a confirmation code.
- */
 function draftProblems(draft: Draft, assets: readonly WithdrawAsset[]) {
   const asset = assets.find((a) => a.assetId === draft.assetId);
   const label = checkLabel(draft.label.trim());
@@ -575,13 +531,6 @@ function draftProblems(draft: Draft, assets: readonly WithdrawAsset[]) {
   };
 }
 
-/**
- * The add form. Saving needs a fresh confirmation (`trade:withdraw`): the code buys one token, used for this save only.
- * Before the code is asked for, the bank checks the address (`ramps.destinations.check`, W-withdraw-03): a mixed-case
- * address whose checksum does not match is refused at the field, and one that starts and ends like a saved address but
- * is not (address poisoning) shows a warning that must be ticked before it can be saved, and an address on the owner's
- * fraud list for that network is refused at the form, before any code is asked for. The bank checks all three again on save.
- */
 function AddForm({ onSaved }: { onSaved: () => void }) {
   const { t } = withdrawalCopy.useCopy();
   const { api } = useSession();
@@ -596,7 +545,6 @@ function AddForm({ onSaved }: { onSaved: () => void }) {
   const [lookalike, setLookalike] = useState<NonNullable<DestinationCheck['lookalike']> | null>(null);
   const [checked, setChecked] = useState(false);
   const [untickedShown, setUntickedShown] = useState(false);
-  // The address and network as typed now, so a check answered after either changed is dropped, not applied to the new pair.
   const typed = useRef('');
   if (networks.resource.status === 'loading') return <Loading />;
   if (networks.resource.status === 'failed') return <Failure result={networks.resource.failure} retry={networks.reload} />;
@@ -610,7 +558,6 @@ function AddForm({ onSaved }: { onSaved: () => void }) {
     setSaved(null);
     setCheckProblem(null);
     if (patch.address !== undefined || patch.network !== undefined) {
-      // A new address or network is a new check (the fraud list is per network): the old warning and tick do not carry over.
       typed.current = `${(patch.address ?? draft.address).trim()}|${patch.network ?? draft.network}`;
       setChecksumBad(false);
       setLookalike(null);
@@ -632,7 +579,6 @@ function AddForm({ onSaved }: { onSaved: () => void }) {
     setTried(true);
     if (checking || Object.values(local).some((p) => p !== null)) return;
     if (lookalike) {
-      // Already warned about this address: it goes ahead only once ticked.
       if (checked) setConfirming(true);
       else setUntickedShown(true);
       return;
@@ -646,7 +592,6 @@ function AddForm({ onSaved }: { onSaved: () => void }) {
       const answer = await api.call(BANK_RAMPS_DESTINATIONS_CHECK, { ref, network: input.network });
       if (typed.current !== asked) return;
       if (!answer.ok) {
-        // The sanctions refusals before the confirmation code, in the same words as on save.
         if (answer.code === 'bank.destination_sanctions_listed') setCheckProblem(t('aSanctionsListed'));
         else if (answer.code === 'bank.destination_sanctions_unset') setCheckProblem(t('aSanctionsUnset'));
         else setCheckProblem(moneyRefusalWords(answer.code) ?? t('aCheckFailed'));
@@ -675,84 +620,74 @@ function AddForm({ onSaved }: { onSaved: () => void }) {
   return (
     <>
       <form className="lt-stack" onSubmit={submit} noValidate aria-label={t('aAddTitle')}>
-        <label data-testid="field" className="lt-field">
-          <span>{t('aLabel')}</span>
-          <input
-            value={draft.label}
-            onChange={(event) => set({ label: event.target.value })}
-            autoComplete="off"
-            aria-invalid={shown('label') ? true : undefined}
-            aria-describedby="address-label-hint"
-          />
-          <small id="address-label-hint" role={shown('label') ? 'alert' : undefined}>
-            {t(shown('label') ?? 'aLabelHint')}
-          </small>
-        </label>
-        <label data-testid="field" className="lt-field">
-          <span>{t('aAsset')}</span>
-          <select
-            value={draft.assetId}
-            onChange={(event) => {
-              const next = assets.find((a) => a.assetId === event.target.value);
-              set({ assetId: event.target.value, network: next?.defaultNetworkId ?? next?.networks[0]?.networkId ?? '' });
-            }}
-            aria-invalid={shown('asset') ? true : undefined}
-          >
-            <option value="">{t('aAssetAny')}</option>
-            {assets.map((a) => (
-              <option key={a.assetId} value={a.assetId}>
-                {a.assetId}
-              </option>
-            ))}
-          </select>
-          {shown('asset') && <small role="alert">{t('aAssetPick')}</small>}
-        </label>
-        <label data-testid="field" className="lt-field">
-          <span>{t('aNetwork')}</span>
-          <select
-            value={draft.network}
-            onChange={(event) => set({ network: event.target.value })}
-            disabled={!asset}
-            aria-invalid={shown('network') ? true : undefined}
-            aria-describedby="address-network-hint"
-          >
-            {!asset && <option value="">{t('aNetworkFirst')}</option>}
-            {asset?.networks.map((n) => (
-              <option key={n.networkId} value={n.networkId}>
-                {n.label}
-              </option>
-            ))}
-          </select>
-          <small id="address-network-hint">{t('aNetworkHint')}</small>
-        </label>
-        <label data-testid="field" className="lt-field">
-          <span>{t('aAddress')}</span>
-          <input
-            value={draft.address}
-            onChange={(event) => set({ address: event.target.value })}
-            autoComplete="off"
-            autoCapitalize="off"
-            spellCheck={false}
-            aria-invalid={shown('address') ? true : undefined}
-            aria-describedby="address-hint"
-          />
-          <small id="address-hint" role={shown('address') ? 'alert' : undefined}>
-            {t(shown('address') ?? 'aAddressHint')}
-          </small>
-        </label>
-        <label data-testid="field" className="lt-field">
-          <span>{t('aTag')}</span>
-          <input
-            value={draft.tag}
-            onChange={(event) => set({ tag: event.target.value })}
-            autoComplete="off"
-            aria-invalid={shown('tag') ? true : undefined}
-            aria-describedby="address-tag-hint"
-          />
-          <small id="address-tag-hint" role={shown('tag') ? 'alert' : undefined}>
-            {t(shown('tag') ?? 'aTagHint')}
-          </small>
-        </label>
+        <Field
+          label={t('aLabel')}
+          value={draft.label}
+          onChange={(event) => set({ label: event.target.value })}
+          autoComplete="off"
+          hint={<span id="address-label-hint">{t('aLabelHint')}</span>}
+          error={
+            shown('label') ? (
+              <span id="address-label-hint" role="alert">
+                {t(shown('label')!)}
+              </span>
+            ) : undefined
+          }
+        />
+        <Select
+          label={t('aAsset')}
+          value={draft.assetId}
+          onChange={(value) => {
+            const next = assets.find((a) => a.assetId === value);
+            set({ assetId: value, network: next?.defaultNetworkId ?? next?.networks[0]?.networkId ?? '' });
+          }}
+          aria-invalid={shown('asset') ? true : undefined}
+          options={[{ value: '', label: t('aAssetAny') }, ...assets.map((a) => a.assetId)]}
+          hint={shown('asset') ? <span role="alert">{t('aAssetPick')}</span> : undefined}
+        />
+        <Select
+          label={t('aNetwork')}
+          value={draft.network}
+          onChange={(value) => set({ network: value })}
+          disabled={!asset}
+          aria-invalid={shown('network') ? true : undefined}
+          aria-describedby="address-network-hint"
+          options={[
+            ...(asset ? [] : [{ value: '', label: t('aNetworkFirst') }]),
+            ...(asset?.networks.map((n) => ({ value: n.networkId, label: n.label })) ?? []),
+          ]}
+          hint={<span id="address-network-hint">{t('aNetworkHint')}</span>}
+        />
+        <Field
+          label={t('aAddress')}
+          value={draft.address}
+          onChange={(event) => set({ address: event.target.value })}
+          autoComplete="off"
+          autoCapitalize="off"
+          spellCheck={false}
+          hint={<span id="address-hint">{t('aAddressHint')}</span>}
+          error={
+            shown('address') ? (
+              <span id="address-hint" role="alert">
+                {t(shown('address')!)}
+              </span>
+            ) : undefined
+          }
+        />
+        <Field
+          label={t('aTag')}
+          value={draft.tag}
+          onChange={(event) => set({ tag: event.target.value })}
+          autoComplete="off"
+          hint={<span id="address-tag-hint">{t('aTagHint')}</span>}
+          error={
+            shown('tag') ? (
+              <span id="address-tag-hint" role="alert">
+                {t(shown('tag')!)}
+              </span>
+            ) : undefined
+          }
+        />
         {lookalike && (
           <div className="lt-stack" role="alert" data-testid="address-lookalike">
             <strong>{t('aLookalikeTitle')}</strong>
@@ -761,17 +696,16 @@ function AddForm({ onSaved }: { onSaved: () => void }) {
                 ? t('aLookalikeBody', { saved: lookalike.label, address: lookalike.refMasked })
                 : t('aLookalikeBodyUnnamed', { address: lookalike.refMasked })}
             </p>
-            <label className="money-check">
-              <input
-                type="checkbox"
-                checked={checked}
-                onChange={(event) => {
-                  setChecked(event.target.checked);
-                  setUntickedShown(false);
-                }}
-              />
-              <span>{t('aLookalikeConfirm')}</span>
-            </label>
+            <Checkbox
+              className="money-check"
+              checked={checked}
+              onCheckedChange={(next) => {
+                setChecked(next);
+                setUntickedShown(false);
+              }}
+            >
+              {t('aLookalikeConfirm')}
+            </Checkbox>
             {untickedShown && !checked && <small role="alert">{t('aLookalikeUnticked')}</small>}
           </div>
         )}
@@ -788,13 +722,11 @@ function AddForm({ onSaved }: { onSaved: () => void }) {
           why={t('aSaveWhy')}
           run={async (token) => {
             const answer = await api.call(BANK_RAMPS_DESTINATIONS_SAVE, input, { bearer: token });
-            // The address refusals in the customer's own words; the check above makes them rare.
             if (!answer.ok && answer.code === 'bank.address_lookalike') return { ...answer, message: t('aLookalikeRefused') };
             if (!answer.ok && answer.code === 'bank.address_checksum_mismatch') return { ...answer, message: t('aAddressChecksum') };
             if (!answer.ok && answer.code === 'bank.destination_fraud_listed') return { ...answer, message: t('aFraudListed') };
             if (!answer.ok && answer.code === 'bank.destination_sanctions_listed') return { ...answer, message: t('aSanctionsListed') };
             if (!answer.ok && answer.code === 'bank.destination_sanctions_unset') return { ...answer, message: t('aSanctionsUnset') };
-            // The security lock's refusals in the customer's words; any other refusal keeps the bank's own sentence.
             return !answer.ok && lockRefusal(answer.code) ? { ...answer, message: moneyRefusalWords(answer.code)! } : answer;
           }}
           onDone={() => {
@@ -813,11 +745,6 @@ function AddForm({ onSaved }: { onSaved: () => void }) {
   );
 }
 
-/**
- * `/uc/withdraw/address`: the address book and the form to add to it. The book is the bank's own saved-destination read
- * (`bank.ramps.destinations.list`); the assets and networks offered are the bank's read of the ledger's asset list. Saving
- * and removing each ask for a fresh confirmation; renaming does not, because it cannot change where money goes.
- */
 export function WithdrawalAddresses({ open }: { open?: (spec: ActionSpec) => void } = {}) {
   const { t } = withdrawalCopy.useCopy();
   const { api } = useSession();
@@ -826,7 +753,6 @@ export function WithdrawalAddresses({ open }: { open?: (spec: ActionSpec) => voi
   const [removed, setRemoved] = useState<string | null>(null);
   const [proving, setProving] = useState<{ row: Destination; started: ProofStart } | null>(null);
   const [using, setUsing] = useState<Destination | null>(null);
-  // Renaming changes only the label (`bank:write`), so it needs no confirmation.
   const rename = open
     ? (row: Destination) =>
         open({
@@ -889,7 +815,6 @@ export function WithdrawalAddresses({ open }: { open?: (spec: ActionSpec) => voi
             }
             onDone={() => {
               setRemoved(removing.label ?? shortenAddress(removing.ref));
-              // An answer about the removed address no longer stands.
               if (using?.destinationId === removing.destinationId) setUsing(null);
               setRemoving(null);
               book.reload();

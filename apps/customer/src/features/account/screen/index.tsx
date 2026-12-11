@@ -4,15 +4,11 @@ import { AccountRoutes } from '../AccountRoutes';
 import { accountScreenCopy } from './copy';
 import { sectionFor, sections } from './sections';
 import { isHiddenPath } from '../../../app/feature-registry';
+import { AccountOverview } from '../overview/AccountOverview';
 
-/**
- * Account, Security, Trading permissions, Verification and Display (UI-SPEC 5.13): one docked settings panel with a
- * header bar, the section rail on the left behind a hairline, and the room beside it (on a phone, the sections sit as
- * a wrapped row under the header bar). The rooms draw with the desk's kit parts, straight in the panel (no `.legacy-room`
- * wrapper), and `account.css` lays them out.
- */
 export default function AccountScreen({ path, search }: ScreenProps) {
   const { t } = accountScreenCopy.useCopy();
+  if (path.split('?')[0] === '/account/investing') return <AccountOverview />;
   const here = sectionFor(path);
   return (
     <div data-testid="acct" className="acct" data-section={here}>

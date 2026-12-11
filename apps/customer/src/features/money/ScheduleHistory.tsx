@@ -5,6 +5,7 @@ import type { scheduleSchema } from './contracts';
 import { standingCopy } from './standing-copy';
 import { ReportedTime, currentOwnerRecord, useBankView } from './bank-context';
 import { BANK_TRANSFERS_EXECUTIONS } from '@intafaced/contracts/bank-transfers-procedures';
+import { RefusalReference } from '../../shared/refusal-reference';
 
 export type StandingInstruction = z.infer<typeof scheduleSchema>;
 
@@ -130,9 +131,7 @@ function ExecutionRead({ id, asset, refreshInstructions }: { id: string; asset: 
             <p lang="und" dir="auto">
               {failure.message}
             </p>
-            <code lang="zxx" dir="ltr">
-              {failure.code}
-            </code>
+            <RefusalReference code={failure.code} />
           </details>
           {refreshInstructions && (
             <Button

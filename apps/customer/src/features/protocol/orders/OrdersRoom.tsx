@@ -26,7 +26,6 @@ import {
 
 type Refusal = Extract<ApiResult<unknown>, { ok: false }>;
 
-/** Codes with their own words in copy.ts; any other code reads as a plain refusal, still with its code. */
 const KNOWN = new Set([
   'dex.auth.challenge_replayed',
   'dex.auth.challenge_invalid',
@@ -37,7 +36,6 @@ const KNOWN = new Set([
   'dex.order.cap_unset',
 ]);
 
-/** The words for a refusal, with its code as support text, so a person can quote it. */
 function refusalWords(t: OrdersTranslate, refusal: Refusal): string {
   if (!refusal.code) return refusal.reason === 'unreachable' || refusal.reason === 'uncertain' ? t('unreachable') : t('refusedOther');
   const key = KNOWN.has(refusal.code) ? (`refused_${refusal.code.replace(/\./g, '_')}` as Parameters<OrdersTranslate>[0]) : null;
@@ -49,10 +47,6 @@ function useOrdersApi(): OrdersApi {
   return useMemo(() => createOrdersApi(transport), [transport]);
 }
 
-/**
- * /dex/orders (D-limit-dca-01 to -04): the person's own orders, from their own wallet. The order session comes first:
- * its scope, expiry and cap are on the page before the wallet is asked to sign anything.
- */
 export function OrdersRoom() {
   const { language } = usePreferences();
   const { t } = ordersCopy.forLocale(language);
@@ -126,7 +120,6 @@ function SessionPanel({
   const [problem, setProblem] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [signedOut, setSignedOut] = useState(false);
-  // The last challenge and signature sent, so the person can see a used signature open nothing.
   const last = useRef<{ challenge: string; signature: string } | null>(null);
 
   const write = useCallback(async () => {
@@ -161,7 +154,6 @@ function SessionPanel({
     if (!last.current) return;
     setProblem(null);
     const again = await api.verify(last.current);
-    // A second session from one signature would be a defect: the service must refuse it.
     if (again.ok) return setProblem(t('refusedOther'));
     setProblem(refusalWords(t, again));
   };
@@ -170,8 +162,6 @@ function SessionPanel({
     if (!session) return;
     setProblem(null);
     const ended = await api.logout(session.accessToken);
-    // Only the service's own yes (or its word that the session had already ended) ends it here; anything else keeps it,
-    // and says so, so no one is told a session was revoked when it was not.
     if (!ended.ok && ended.code !== 'dex.auth.unauthenticated')
       return setProblem(t('sessionSignOutFailed', { words: refusalWords(t, ended) }));
     forgetSession(address);

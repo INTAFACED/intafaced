@@ -3,20 +3,6 @@ import type { ServiceAuthMode, ServiceSigner } from '@intafaced/contracts';
 import { serviceCallSigner } from '@intafaced/contracts/service-auth-http';
 import { identitySecretSet } from './identity-grounding-honesty.js';
 
-/**
- * SUPPORT READ OF ONE ORDER (SUP-0007).
- *
- * The order row lives in svc-trade. This desk does not copy it, and it does
- * not cancel, amend, delete, or post. The only method on the port is `read`.
- * A dark plane, a silent trade process, and a matcher that is down all answer
- * `unknown` with `cancelled: false`. They never invent `cancelled`.
- *
- * Amounts stay decimal strings. The regex is the contracts wire rule
- * (`packages/contracts/src/instruments.ts` decimalString): a JSON number is
- * refused, not coerced.
- */
-
-/** Statuses svc-trade already stores. `recovery_required` is one of them. */
 const SUPPORT_ORDER_STATUSES = [
   'pending',
   'open',
@@ -54,9 +40,7 @@ export type TicketOrderUnknownReason = 'trade_silent' | 'matcher_down';
 export type TicketOrderReadResult =
   | { kind: 'order'; order: SupportOrderSnapshot }
   | { kind: 'unknown'; reason: TicketOrderUnknownReason }
-  /** svc-trade answered, signed, that it holds no order with this id (404 `trade.order_not_found`). */
   | { kind: 'missing' }
-  /** svc-trade holds the order, but its fees were charged in more than one asset (409 `trade.order_fee_mixed`): owner and status only. */
   | { kind: 'fee_mixed'; owner: SupportOrderOwner };
 
 const supportOrderOwnerSchema = z
@@ -95,25 +79,17 @@ export type TicketOrderRead = z.infer<typeof ticketOrderReadSchema>;
 
 export const SUPPORT_ORDER_USER_MISMATCH = 'support.order.user_mismatch' as const;
 
-/** No trade dependency. Every read is unknown, and nothing is cancelled. */
 export class DarkTicketOrderSource implements TicketOrderSource {
   async read(_orderId: string): Promise<TicketOrderReadResult> {
     return { kind: 'unknown', reason: 'trade_silent' };
   }
 }
 
-export const SUPPORT_ORDER_READ_PATH = '/internal/orders/';
+const SUPPORT_ORDER_READ_PATH = '/internal/orders/';
 
-/**
- * GET one order from svc-trade. Never POST, PATCH, or DELETE.
- *
- * The route is the consumer contract. Until trade serves it, a configured URL
- * that does not answer is `trade_silent`, which the desk shows as unknown.
- */
 export function createTicketOrderClient(
   baseUrl: string,
   internalSecret: string,
-  /** svc-support's own key. With it the call is key-signed for svc-trade; `dual` also sends the shared-secret form. */
   s2s?: { signer: ServiceSigner; mode: ServiceAuthMode },
 ): TicketOrderSource {
   if (!identitySecretSet(internalSecret)) return new DarkTicketOrderSource();
@@ -130,10 +106,8 @@ export function createTicketOrderClient(
           method: 'GET',
           headers: {
             accept: 'application/json',
-            // No content-type is sent on this read, so none is signed: the signature commits to the headers as they go out.
             ...sign('', { method: 'GET', url: new URL(target), contentType: '' }),
           },
-          // A trade that stalls is a trade that gave no answer, so a desk action waiting on it never hangs.
           signal: AbortSignal.timeout(5_000),
         });
       } catch {

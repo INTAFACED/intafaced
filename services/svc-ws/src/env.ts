@@ -2,38 +2,6 @@ import { z } from 'zod';
 import { baseEnvSchema, httpEnvSchema, loadEnv, natsEnvSchema, otelEnvSchema, s2sEnvSchema } from '@intafaced/config';
 import { normalizeIp } from './private/caller-ip.js';
 
-/**
- * Credentials this process must never take. Pin-tested in `env.isolation.test.ts`.
- *
- * Public depth/tape require no identity credentials. Private reads use optional
- * JWT verification and dedicated IDENTITY_OWNERSHIP_SECRET read authentication, never
- * a principal-signing key or identity database connection.
- */
-export const FORBIDDEN_SERVICE_CREDENTIALS = ['INTERNAL_SERVICE_SECRET', 'EDGE_PRINCIPAL_SECRET', 'DATABASE_URL'] as const;
-
-/**
- * svc-ws environment.
- *
- * READ THE OMISSIONS FIRST — they are the security argument for this service
- * existing at all:
- *
- *   · **no `INTERNAL_SERVICE_SECRET` env field.** Dedicated identity read
- *     authentication is configured through IDENTITY_OWNERSHIP_SECRET. Public
- *     matching/listing requests never receive this credential.
- *   · **no `EDGE_PRINCIPAL_SECRET`.** The public port is not principal-scoped.
- *     Optional `JWT_ACCESS_SECRET` is ONLY for `/private/stream` and
- *     `/drop-copy/stream` (same secret as identity/edge). Public `/stream` never reads it.
- *   · **no `DATABASE_URL`.** Depth and the trade tape are derived, never
- *     stored. The engine's book and the bus are the truth.
- *   · **no `REDIS_URL`.** One replica holds one book per subscribed market, in
- *     memory, and drops it when the last subscriber leaves. Sharing that across
- *     replicas would be a cache of a cache of the engine.
- *
- * `NATS_URL` is present for the public trade tape only: this process
- * subscribes to `orderFilled` and re-broadcasts a stripped print. That is not
- * a money path and not a principal path — order ids never leave the bus-side
- * handler. Depth still works if the bus is down; trades degrade.
- */
 const schema = baseEnvSchema
   .merge(otelEnvSchema)
   .merge(httpEnvSchema)
@@ -42,48 +10,13 @@ const schema = baseEnvSchema
   .merge(
     z.object({
       SERVICE_NAME: z.string().default('svc-ws'),
-      /**
-       * Same customer origins as svc-edge (`EDGE_ALLOWED_ORIGINS`). Blank uses
-       * the dev default outside staging/prod and a closed list in those envs.
-       * Checked on private and drop-copy upgrades, not on the public tape.
-       */
       EDGE_ALLOWED_ORIGINS: z.string().optional(),
-      /** Optional private-read authority; missing disables private upgrades only. */
       IDENTITY_URL: z.preprocess((v) => (typeof v === 'string' && !v.trim() ? undefined : v), z.string().optional()),
       IDENTITY_OWNERSHIP_SECRET: z.preprocess((v) => (typeof v === 'string' && !v.trim() ? undefined : v), z.string().optional()),
-      /** 4014: every port from 4000 to 4013 is taken by another service. */
       HTTP_PORT: z.coerce.number().int().default(4014),
 
-      /**
-       * svc-matching's HTTP base. Reads there are deliberately unauthenticated
-       * (`services/svc-matching/src/router.ts` — "Reads stay open: depth and the
-       * market list are public market data, and a price is not a secret"), which
-       * is exactly why this service can talk to it holding no secret.
-       */
       MATCHING_URL: z.string().url().default('http://localhost:4005'),
 
-      /**
-       * WHERE THE MARKET LISTING COMES FROM.
-       *
-       * svc-trade's `GET /api/v1/markets` — the same JSON the browser fetches to
-       * draw the market picker, served straight out of `trade.markets` and
-       * explicitly unauthenticated ("No auth — public market data",
-       * `services/svc-trade/src/public-rest.ts`). Reading it costs this process
-       * no credential, so being handed this URL does not weaken the argument in
-       * the omissions above: there is still nothing here to steal on the public
-       * path.
-       *
-       * Why it exists at all: `MATCHING_URL` alone was the whole bug. The
-       * engine's `/markets` is the books it currently holds, and against the
-       * running fleet its ten journal-replayed ids and svc-trade's sixteen
-       * listed ids had an EMPTY intersection — so every id a browser could
-       * legitimately discover was refused by the socket. See
-       * `depth/registry.ts`.
-       *
-       * Not svc-edge: the edge proxies this exact path to svc-trade unchanged,
-       * so a gateway hop between two services on the same network buys nothing
-       * and adds a component that can be down.
-       */
       TRADE_URL: z.string().url().default('http://localhost:4004'),
 
       /**
@@ -103,16 +36,6 @@ const schema = baseEnvSchema
         z.union([z.undefined(), z.coerce.number().int().min(1).max(500)]),
       ),
 
-      /**
-       * Poll cadence against svc-matching.
-       *
-       * Polling, not a push, because §5.1 gives the engine no outbound depth
-       * feed and adding one is a change to svc-matching, and
-       * arguably a separate design (the README's `SnapshotSink` socket is where
-       * it would land). The cost of polling is bounded and visible: one HTTP
-       * GET per subscribed market per tick, and markets with no subscriber are
-       * not polled at all.
-       */
       WS_POLL_INTERVAL_MS: z.coerce.number().int().min(50).max(60_000).default(250),
 
       /**
@@ -126,7 +49,6 @@ const schema = baseEnvSchema
         z.union([z.undefined(), z.coerce.number().int().min(1).max(500)]),
       ),
 
-      /** How often the cached market list is refreshed from `GET /markets`. */
       WS_MARKETS_REFRESH_MS: z.coerce.number().int().min(1_000).max(600_000).default(30_000),
 
       /**
@@ -168,11 +90,6 @@ const schema = baseEnvSchema
         z.union([z.undefined(), z.coerce.number().int().min(1)]),
       ),
 
-      /**
-       * Owner-published cap on new public websocket connections in one minute,
-       * shared by the single-market door and the multiplexed door. Blank /
-       * unset does not invent 30 and does not refuse. Owner may set 30.
-       */
       WS_MAX_NEW_CONNECTIONS_PER_MINUTE: z.preprocess(
         (v) => (v === undefined || (typeof v === 'string' && v.trim() === '') ? undefined : v),
         z.union([z.undefined(), z.coerce.number().int().min(1)]),
@@ -195,12 +112,6 @@ const schema = baseEnvSchema
         (v) => (v === undefined || (typeof v === 'string' && v.trim() === '') ? undefined : v),
         z.union([z.undefined(), z.coerce.number().int().min(1)]),
       ),
-      /**
-       * The reverse proxy in front of the doors, as exact IP addresses (comma-separated; no CIDR, no `true`).
-       * Unset: the per-IP guard and a key's IP allowlist on the private and drop-copy doors read the TCP peer. Set: a
-       * listed peer's `x-forwarded-for` names the caller (`publicCallerIp`). Behind a proxy without it, every caller
-       * shares the proxy's one per-IP budget and a key bound to a real address is refused.
-       */
       WS_TRUST_PROXY: z
         .string()
         .optional()
@@ -226,7 +137,6 @@ const schema = baseEnvSchema
         z.union([z.undefined(), z.coerce.number().int().min(1)]),
       ),
 
-      /** Ping cadence. A socket that misses a pong is dead and is terminated. */
       WS_HEARTBEAT_MS: z.coerce.number().int().min(1_000).default(30_000),
 
       /**
@@ -244,43 +154,16 @@ const schema = baseEnvSchema
         z.union([z.undefined(), z.coerce.number().int().min(0).max(1_000)]),
       ),
 
-      /**
-       * JetStream durable for the `orderFilled` consumer. Must be unique per
-       * replica when more than one svc-ws instance should each receive every
-       * fill (JetStream durables are exclusive).
-       */
       WS_TRADES_DURABLE: z.string().min(1).max(128).default('ws-trade-tape'),
 
-      /**
-       * Path to the Real Logic SBE 1.39.0 shaded jar (`SbeCodecMain`). Image
-       * default `/app/sbe-codec.jar`. Unset/missing → public L2 SBE refuses
-       * `depth.sbe_unavailable`. Not a secret. Not L3.
-       */
       INTAFACED_SBE_JAVA: z.string().min(1).optional(),
 
-      /**
-       * Dedicated read key for `GET /internal/sbe/consumers` (the SBE tape's consumers), signed by svc-edge alone for
-       * the founder console (J-cex-spot-20 #3). Never INTERNAL_SERVICE_SECRET. Unset: that read refuses
-       * `ws_status_unconfigured`; the tape itself is untouched.
-       */
       WS_STATUS_READ_SECRET: z.string().min(32).optional(),
 
-      /**
-       * Optional. When set, `/private/stream` and `/drop-copy/stream` accept
-       * `access_token`. Private fans order/fill/position; drop-copy fans
-       * executions on a separate durable. Unset → both upgrades 403.
-       */
       JWT_ACCESS_SECRET: z.string().min(32).optional(),
       JWT_ISSUER: z.string().default('intafaced'),
-      // Must match svc-identity / svc-edge (`intafaced.api`). A mismatch presents
-      // as "logged in but private stream 401" with no obvious cause.
       JWT_AUDIENCE: z.string().default('intafaced.api'),
       WS_PRIVATE_ORDERS_DURABLE: z.string().min(1).max(128).default('ws-private-orders'),
-      /**
-       * JetStream durable for drop-copy `fillSettled`. Distinct from
-       * `WS_PRIVATE_ORDERS_DURABLE-fills` so a private-half attach failure
-       * cannot unsubscribe execution evidence.
-       */
       WS_DROP_COPY_DURABLE: z.string().min(1).max(128).default('ws-drop-copy-fills'),
       /**
        * Owner-published drop-copy session replay length, per watched user.
@@ -346,40 +229,17 @@ const schema = baseEnvSchema
         z.union([z.undefined(), z.coerce.number().int().min(1)]),
       ),
 
-      /**
-       * All-markets ticker channel. A market's row is sent at most once per this
-       * many ms (the product spec is "about one update a second per market").
-       */
       WS_TICKER_THROTTLE_MS: z.coerce.number().int().min(100).max(60_000).default(1_000),
 
-      /**
-       * How often svc-trade's `GET /api/v1/tickers` is read while at least one
-       * connection watches the ticker channel. Nothing is read while nobody does.
-       */
       WS_TICKER_POLL_MS: z.coerce.number().int().min(250).max(60_000).default(1_000),
 
-      /**
-       * How often each WATCHED (market, interval) candle is re-read from
-       * svc-trade's `GET /api/v1/ohlcv`. Nothing is read while nobody watches.
-       */
       WS_CANDLE_POLL_MS: z.coerce.number().int().min(250).max(60_000).default(2_000),
 
-      /**
-       * Process kill-switch via env (`WS_GATEWAY_ENABLED=false`), restart, or
-       * SIGTERM/SIGINT (handler flips enabled off). svc-edge admin kill-switch
-       * cannot halt this process — ws is not on the edge route table. When false
-       * the service still answers `/health` but refuses upgrades, closes open
-       * sockets, and `/ready` returns 503 so the load balancer takes it out.
-       */
       WS_GATEWAY_ENABLED: z
         .union([z.boolean(), z.string()])
         .default(true)
         .transform((v) => (typeof v === 'boolean' ? v : !['0', 'false', 'off', 'no'].includes(v.toLowerCase()))),
 
-      /**
-       * PX-S03 §19 owner socket — dead-man lease range. Both must be set or
-       * arming refuses `cod.lease_range_unconfigured`. No invented default.
-       */
       WS_COD_MIN_LEASE_MS: z.preprocess((v) => {
         if (v === undefined || v === null || v === '') return undefined;
         const n = typeof v === 'number' ? v : Number(v);
@@ -402,52 +262,6 @@ const schema = baseEnvSchema
       ),
     }),
   );
-
-/** Keys this service's own schema layer declares (excludes shared base/nats/otel). */
-export const SVC_WS_OWN_ENV_KEYS = [
-  'SERVICE_NAME',
-  'EDGE_ALLOWED_ORIGINS',
-  'IDENTITY_URL',
-  'IDENTITY_OWNERSHIP_SECRET',
-  'HTTP_PORT',
-  'MATCHING_URL',
-  'TRADE_URL',
-  'WS_DEPTH_LIMIT',
-  'WS_POLL_INTERVAL_MS',
-  'WS_MARKETS_LIST_LIMIT',
-  'WS_MARKETS_REFRESH_MS',
-  'WS_HIGH_WATER_BYTES',
-  'WS_MAX_LAG_TICKS',
-  'WS_MAX_CONNECTIONS',
-  'WS_MAX_NEW_CONNECTIONS_PER_MINUTE',
-  'WS_PER_IP_MAX_CONNECTIONS',
-  'WS_PER_IP_STORMS_BEFORE_BAN',
-  'WS_PER_IP_BAN_SECONDS',
-  'WS_TRUST_PROXY',
-  'WS_PRIVATE_MAX_CONNECTIONS_PER_USER',
-  'WS_HEARTBEAT_MS',
-  'WS_TRADE_RECENT_LIMIT',
-  'WS_TRADES_DURABLE',
-  'INTAFACED_SBE_JAVA',
-  'WS_STATUS_READ_SECRET',
-  'JWT_ACCESS_SECRET',
-  'JWT_ISSUER',
-  'JWT_AUDIENCE',
-  'WS_PRIVATE_ORDERS_DURABLE',
-  'WS_DROP_COPY_DURABLE',
-  'WS_DROP_COPY_RECENT_LIMIT',
-  'WS_GATEWAY_ENABLED',
-  'WS_MUX_MAX_SUBSCRIPTIONS',
-  'WS_MUX_MAX_OPS_PER_SECOND',
-  'WS_MUX_MAX_SEATS',
-  'WS_MUX_IDLE_MS',
-  'WS_TICKER_THROTTLE_MS',
-  'WS_TICKER_POLL_MS',
-  'WS_CANDLE_POLL_MS',
-  'WS_COD_MIN_LEASE_MS',
-  'WS_COD_MAX_LEASE_MS',
-  'WS_MARK_FRESHNESS_SECONDS',
-] as const;
 
 export const env = loadEnv(schema);
 export type Env = typeof env;

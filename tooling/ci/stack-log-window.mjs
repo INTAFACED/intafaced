@@ -1,42 +1,12 @@
 #!/usr/bin/env node
-/**
- * The stack's service logs a journeys shard prints when a step failed or was flaky (real-app-journeys.yml, "Stack logs on
- * failure"): each log's last TAIL_LINES lines, as before, and first the lines from the minutes around each failed attempt.
- *
- * Why (#13083): the last 2000 lines of a busy log covered only the shard's last minutes, so a step that failed early in
- * the shard left nothing of its own minute. Two flaky steps on main kept lines that began 15 and 6 minutes after the
- * failure (#13030: a dialog never showed just after the page loaded; #12973: matching's health read took over 5 s).
- *
- * The windows come from the shard's own Playwright report: every attempt that did not pass (failed, timedOut,
- * interrupted), from MARGIN_MS before it started to MARGIN_MS after it ended. An attempt the report times at 0 ms failed
- * in a hook Playwright does not time (a beforeAll): it ran on until the next attempt on its worker slot started, or until
- * the shard ended, and its window reaches that far (#13780: J-derivatives-01 #6 was reported at 06:49:04 for 0 ms while
- * its beforeAll ran from 06:49:37 to 06:52:38, so none of the hook's minutes were printed). A line's time is its own (a service's
- * `"time":<ms>`, or a leading ISO or Postgres timestamp); a line with none (a stack trace) takes the time of the line
- * before it. Lines the tail prints anyway are not printed twice. A report with no failed attempt prints exactly what the
- * step printed before: each log's tail.
- *
- * It prints to the job's output, as the step always did, and keeps nothing in an artifact: the job output masks secrets
- * and an artifact does not, and this repository is public.
- *
- *   node tooling/ci/stack-log-window.mjs <report.json> <logs dir>
- * Its tests: tooling/ci/stack-log-window.test.mjs.
- */
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 export const TAIL_LINES = 2000;
-/** Each window reaches this far before an attempt started and after it ended. */
 export const MARGIN_MS = 60_000;
-/** The most lines one window prints for one log: its first and last half, with the count left out between. */
 export const WINDOW_MAX_LINES = 4000;
 
-/**
- * Every attempt in the report that did not pass: { title, status, retry, start, end, until } in ms. `end` is what the
- * report says; `until` is where its window ends: `end`, or for an attempt timed at 0 ms (a failed hook), the start of the
- * next attempt on the same worker slot, else the shard's end.
- */
 export function failedAttempts(report) {
   const out = [];
   const all = [];
@@ -79,7 +49,6 @@ export function failedAttempts(report) {
     .sort((a, b) => a.start - b.start);
 }
 
-/** The attempts' windows, widened by MARGIN_MS and merged where they meet: [{ from, to }]. */
 export function windows(attempts, margin = MARGIN_MS) {
   const out = [];
   for (const a of [...attempts].sort((x, y) => x.start - y.start)) {
@@ -91,12 +60,10 @@ export function windows(attempts, margin = MARGIN_MS) {
   return out;
 }
 
-/** A terminal colour code (ESC [ … m), which a coloured log line can start with. */
 const ANSI = new RegExp(`${String.fromCharCode(27)}\\[[0-9;]*m`, 'g');
 const JSON_TIME = /"time":(\d{12,14})\b/;
 const LEADING = /^\s*\[?(\d{4}-\d{2}-\d{2})[T ](\d{2}:\d{2}:\d{2}(?:\.\d+)?)\s*(Z|UTC|[+-]\d{2}:?\d{2})?/;
 
-/** A log line's own time in ms, or null when it names none. A leading timestamp with no zone is read as UTC. */
 export function lineTime(line) {
   const text = line.replace(ANSI, '');
   const j = JSON_TIME.exec(text);
@@ -108,10 +75,6 @@ export function lineTime(line) {
   return Number.isFinite(t) ? t : null;
 }
 
-/**
- * One log's lines to print: `before`, runs of lines inside a window that the tail does not reach (each run with the
- * index of its first line), and `tail`, the last TAIL_LINES lines.
- */
 export function selectLines(lines, wins, { tail = TAIL_LINES, max = WINDOW_MAX_LINES } = {}) {
   const tailStart = Math.max(0, lines.length - tail);
   const runs = [];
@@ -140,7 +103,6 @@ export function selectLines(lines, wins, { tail = TAIL_LINES, max = WINDOW_MAX_L
 
 const iso = (ms) => new Date(ms).toISOString();
 
-/** The step's whole output for a report and a logs folder, as lines. */
 export function render(report, logsDir, opts = {}) {
   const attempts = report ? failedAttempts(report) : [];
   const wins = windows(attempts, opts.margin);

@@ -1,7 +1,7 @@
 // volt-room: /trade/orders/:id
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useMemo, useRef, useState, type ReactNode } from 'react';
 import type { Trade } from '@intafaced/exchange-contract/schemas';
-import { Button, EmptyState } from '@intafaced/ui/lit';
+import { Button, EmptyState, Text } from '@intafaced/ui/lit';
 import { dec } from '../../../data/decimal';
 import { fmtAmount, fmtPct, fmtPrice } from '../../../data/format';
 import { useDataEnv } from '../../../data/hooks';
@@ -9,13 +9,14 @@ import { refusalCopy } from '../../../data/refusals';
 import type { ApiResult } from '../../../shared/api';
 import { usePreferences } from '../../../shared/preferences';
 import { FailureNote } from '../../../shared/failure-note';
-import { deskCopy } from '../../../screens/trade/desk/copy';
-import { useDeskMarkets } from '../../../screens/trade/desk/data';
-import { fillFeeRate, fillRole } from '../../../screens/trade/desk/fill-detail';
-import { changeLine } from '../../../screens/trade/desk/order-changes';
-import { baseOf, orderStatus, precisionOf, quoteOf, type Precision } from '../../../screens/trade/desk/OrderTables';
-import { quotePlaces } from '../../../screens/trade/desk/text';
-import { dayTime } from '../../../screens/trade/desk/time';
+import { held, useResource } from '../../../shared/resource';
+import { deskCopy } from '../screen/desk/copy';
+import { useDeskMarkets } from '../screen/desk/data';
+import { fillFeeRate, fillRole } from '../screen/desk/fill-detail';
+import { changeLine } from '../screen/desk/order-changes';
+import { baseOf, orderStatus, precisionOf, quoteOf, type Precision } from '../screen/desk/OrderTables';
+import { quotePlaces } from '../screen/desk/text';
+import { dayTime } from '../screen/desk/time';
 import { useSession } from '../../session';
 import { createTradeApi, isTerminalOrder, ORDER_TRADES_LIMIT, type Order, type OrderChange } from '../trade-api';
 import { orderReason } from './order-reason';
@@ -38,7 +39,6 @@ function Row({ label, children }: { label: string; children: ReactNode }) {
   );
 }
 
-/** The rank discount as the person reads it: "None" at zero, a percentage otherwise, "Not stated" when the wire has none. */
 function discountText(rate: string | undefined, t: OrdersT): string {
   if (rate === undefined) return t('notStated');
   return isZero(rate) ? t('discountNone') : fmtPct(rate, { signed: false });
@@ -52,7 +52,6 @@ function Reason({ order, t }: { order: Order; t: OrdersT }) {
   return <Row label={t('reason')}>{text}</Row>;
 }
 
-/** The slippage line: against the person ("worse") or for them ("better"), without the sign; none or not known in words. */
 function slippageText(s: Slippage | 'not-filled' | 'unknown', price: (value: string) => string, quote: string, t: OrdersT): string {
   if (s === 'not-filled') return t('slippageNotFilled');
   if (s === 'unknown') return t('notStated');
@@ -66,7 +65,6 @@ function slippageText(s: Slippage | 'not-filled' | 'unknown', price: (value: str
   return better ? t('slippageBetter', words) : t('slippageWorse', words);
 }
 
-/** A stop order's trigger: its stop price, whether it fired, when and at what price, and how far its fills landed. */
 function Trigger({
   order,
   average,
@@ -114,7 +112,6 @@ function Trigger({
   );
 }
 
-/** One fill, opened for its detail: price, amount, total, role, fee, fee asset, fee rate and the order's rank discount. */
 function Fill({ fill, order, precision, t }: { fill: Trade; order: Order; precision: Precision; t: OrdersT }) {
   const { timeZone } = usePreferences();
   const quote = quoteOf(fill.symbol);
@@ -199,11 +196,6 @@ function Changes({ read, tick, t }: { read: Read<OrderChange[]>; tick: string | 
   );
 }
 
-/**
- * One order (`/trade/orders/:id`): its state, what filled and what each fill cost, why it ended (or that no reason was
- * recorded), and every change with its time. Another person's order, or an id that is no order, reads "Order not found"
- * with no hint either way. An open order can be cancelled here; the page says what the cancel gave back.
- */
 export function OrderDetailRoom({ orderId }: { orderId: string }) {
   const { t } = ordersCopy.useCopy();
   const desk = deskCopy.useCopy();
@@ -214,31 +206,23 @@ export function OrderDetailRoom({ orderId }: { orderId: string }) {
   const markets = useDeskMarkets();
   const marketList = markets.status === 'ready' ? markets.data : null;
   const precision = useMemo(() => precisionOf(marketList ?? []), [marketList]);
-  const [order, setOrder] = useState<Read<Order>>({ status: 'loading' });
-  const [fills, setFills] = useState<Read<Trade[]>>({ status: 'loading' });
-  const [changes, setChanges] = useState<Read<OrderChange[]>>({ status: 'loading' });
   const [revision, setRevision] = useState(0);
   const [busy, setBusy] = useState(false);
   const busyRef = useRef(false);
   const [cancelled, setCancelled] = useState<Cancelled | null>(null);
-
-  useEffect(() => {
-    if (!userId) return;
-    const controller = new AbortController();
-    const { signal } = controller;
-    const settle =
-      <T,>(set: (read: Read<T>) => void) =>
-      (result: ApiResult<T>) => {
-        if (!signal.aborted) set(result.ok ? { status: 'ready', data: result.data } : { status: 'failed', failure: result });
-      };
-    setOrder({ status: 'loading' });
-    setFills({ status: 'loading' });
-    setChanges({ status: 'loading' });
-    void tradeApi.orderById(orderId, signal).then(settle(setOrder));
-    void tradeApi.orderTrades(orderId, signal).then(settle(setFills));
-    void tradeApi.changes(orderId, signal).then(settle(setChanges));
-    return () => controller.abort();
-  }, [orderId, userId, revision]);
+  const key = `${orderId}:${userId ?? ''}:${revision}`;
+  const order: Read<Order> = useResource(
+    (signal) => (userId ? tradeApi.orderById(orderId, signal) : held<never>()),
+    `order:${key}`,
+  ).resource;
+  const fills: Read<Trade[]> = useResource(
+    (signal) => (userId ? tradeApi.orderTrades(orderId, signal) : held<never>()),
+    `order-fills:${key}`,
+  ).resource;
+  const changes: Read<OrderChange[]> = useResource(
+    (signal) => (userId ? tradeApi.changes(orderId, signal) : held<never>()),
+    `order-changes:${key}`,
+  ).resource;
 
   const back = (
     <a className="lt-link" href="/trade/orders">
@@ -276,7 +260,6 @@ export function OrderDetailRoom({ orderId }: { orderId: string }) {
   const lot = precision.lotOf(o.symbol);
   const base = baseOf(o.symbol);
   const quote = quoteOf(o.symbol);
-  // The wire's average when it states one, else the average of the fills this page read (when they cover the order).
   const average = o.average ?? (fills.status === 'ready' ? fillsAverage(fills.data, o.filled) : null);
   const side = o.side === 'buy' ? t('sideBuy') : t('sideSell');
   async function cancel() {
@@ -289,7 +272,6 @@ export function OrderDetailRoom({ orderId }: { orderId: string }) {
     const result = await tradeApi.cancel({ id: order.data.id, symbol: order.data.symbol });
     busyRef.current = false;
     setBusy(false);
-    // The hold this page read is what came back only if nothing filled since that read; otherwise it states no number.
     if (result.ok)
       setCancelled(
         before && dec(filledBefore) !== null && dec(result.data.filled) === dec(filledBefore)
@@ -388,7 +370,9 @@ export function OrderDetailRoom({ orderId }: { orderId: string }) {
           </div>
         )}
         <section className="lt-stack">
-          <h2>{t('fillsHeading')}</h2>
+          <Text as="h2" variant="heading">
+            {t('fillsHeading')}
+          </Text>
           {fills.status === 'loading' ? <WaitingRows label={t('fillsLoading')} /> : null}
           {fills.status === 'failed' ? <p role="alert">{t('fillsFailed')}</p> : null}
           {fills.status === 'ready' ? (
@@ -409,7 +393,9 @@ export function OrderDetailRoom({ orderId }: { orderId: string }) {
           ) : null}
         </section>
         <section className="lt-stack">
-          <h2>{t('changesHeading')}</h2>
+          <Text as="h2" variant="heading">
+            {t('changesHeading')}
+          </Text>
           <Changes read={changes} tick={tick} t={t} />
         </section>
       </div>

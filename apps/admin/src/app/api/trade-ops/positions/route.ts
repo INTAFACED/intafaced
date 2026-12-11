@@ -5,11 +5,6 @@ import { ok, refused, type Outcome } from '@/lib/trade-ops/outcome';
 import { readMarkets } from '@/lib/trade-ops/reads';
 import type { TradeCtx } from '@/lib/trade-ops/edge';
 
-/**
- * Position lookup through svc-trade `admin.positions.get` (one position id) or `admin.positions.list` (one user id).
- * Bad input is refused first with its own code and nothing is sent. Market ids are named by symbol when the markets
- * list can be read; otherwise the id is shown. Every read is audited by the service.
- */
 export const dynamic = 'force-dynamic';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;

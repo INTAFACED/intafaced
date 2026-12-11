@@ -1,10 +1,3 @@
-/**
- * J-cex-spot-16: the venue markets desk and the user-venue door it governs, against the TEST venue simulator in process.
- * Two operators list a venue market before it shows (a blank opening window refuses), set our routing state and a stop,
- * our largest routed order (never above the venue's, a blank refused by name) and a delisting with one dated notice.
- * Every refusal branch is here, and the invariant: no write cancels an order, touches an open venue order or reaches the
- * ledger (nothing on this path imports a ledger write).
- */
 import { beforeEach, describe, expect, it } from 'vitest';
 import { keccak256, toHex } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
@@ -114,7 +107,6 @@ describe('venue markets desk (J-cex-spot-16)', () => {
       store: new InMemoryPreparedActionStore(),
       stepUp: { require: async () => ({ stepUpEventId: 'x', consumedAt: null, replayed: false }) },
       builder: BUILDER,
-      // The owner's market price protection is blank: these tests place limit orders only.
       slippageCapBps: null,
       closeSlippageBps: 1000,
       now: () => now,
@@ -129,7 +121,6 @@ describe('venue markets desk (J-cex-spot-16)', () => {
     expect((await door.submit(customer, approve.actionKey, await sign(approve.prepared))).outcome).toMatchObject({ accepted: true });
   });
 
-  /** A second operator approved exactly this, as identity would hand it back. */
   function approved(actionType: string, targetId: string, expectedVersion: string, payloadHash: string, approverId = APPROVER) {
     const approvalId = `approval-${(approvalSeq += 1)}`;
     book.put({
@@ -206,8 +197,6 @@ describe('venue markets desk (J-cex-spot-16)', () => {
   const account = { venueId: VENUE, owner, subAccount: null };
   const openOrders = async () => (await sim.openOrders(account)).value.map((o) => [o.venueClientOrderId, o.status, o.remaining]);
 
-  // ── #1 the listing ──────────────────────────────────────────────────────
-
   it('#1 shows a venue market only once a second operator approved its listing, with the venue state beside ours', async () => {
     const before = await desk.list(reader());
     expect(before).toMatchObject({ venueId: VENUE, test: true, label: 'TEST' });
@@ -239,7 +228,6 @@ describe('venue markets desk (J-cex-spot-16)', () => {
       expect(
         await code(desk.listingSet(writer(), { symbol: 'ETH-USDC', opensAt: blank, expectedVersion: '0', reason: REASON, ...ids })),
       ).toBe('trade.venue_listing_opening_window_blank');
-      // Still consumable: the refusal came before the approval.
       expect(
         (
           await book.consume({
@@ -395,8 +383,6 @@ describe('venue markets desk (J-cex-spot-16)', () => {
     expect(await place(order())).toMatchObject({ outcome: { definite: true, accepted: true } });
   });
 
-  // ── #2 #4 routing ───────────────────────────────────────────────────────
-
   it('#2 a routing state needs a listing, a known state and a change; it shows once approved, with the venue state beside it', async () => {
     expect(await code(route('stop', '0'))).toBe('trade.venue_listing_missing');
     await list();
@@ -423,7 +409,6 @@ describe('venue markets desk (J-cex-spot-16)', () => {
     await list();
     const resting = order({ price: a('1900'), amount: a('2') });
     expect(await place(resting)).toMatchObject({ outcome: { accepted: true, order: { status: 'open' } } });
-    // Prepared while routing showed, sent after the stop: refused at first send, and nothing reaches the venue.
     const early = await door.prepare(customer, { owner, signer, intent: order({ price: a('1800') }) });
     const before = await openOrders();
 
@@ -434,10 +419,8 @@ describe('venue markets desk (J-cex-spot-16)', () => {
     expect(await code(door.prepare(customer, { owner, signer, intent: order({ reduceOnly: true }) }))).toBe('trade.venue_routing_stopped');
     expect(await code(door.submit(customer, early.actionKey, await sign(early.prepared)))).toBe('trade.venue_routing_stopped');
     expect(await openOrders()).toEqual(before);
-    // The venue's own state beside ours, and the in-flight order as the venue has it.
     expect((await door.markets()).value[0]).toMatchObject({ status: 'trading', listing: { routing: 'stop' } });
     expect((await sim.orderByClientId(account, before[0]![0] as string)).value).toMatchObject({ status: 'open' });
-    // Cancels are never checked against our state.
     expect(await cancel('ETH-USDC', resting.clientOrderKey)).toMatchObject({ outcome: { accepted: true, order: { status: 'canceled' } } });
   });
 
@@ -449,8 +432,6 @@ describe('venue markets desk (J-cex-spot-16)', () => {
     await expect(gate.admitPlace(VENUE, perp, now)).rejects.toMatchObject({ code: 'trade.venue_routing_close_only' });
     await expect(gate.admitPlace(VENUE, { ...perp, reduceOnly: true }, now)).resolves.toBeUndefined();
   });
-
-  // ── #6 our routed-order limits ──────────────────────────────────────────
 
   it('#6 a limit edit refuses blank, inexact, above-the-venue, unknown-venue-max and stale values by name, before any approval is spent', async () => {
     expect(await code(limit('10', '10000'))).toBe('trade.venue_listing_missing');
@@ -500,7 +481,6 @@ describe('venue markets desk (J-cex-spot-16)', () => {
 
   it('#6 an approved limit records who approved it, refuses larger orders, and leaves open orders as they were', async () => {
     await list();
-    // With no limit of ours written, orders pass on the venue's own largest order.
     expect(await place(order({ price: a('1500'), amount: a('20') }))).toMatchObject({
       outcome: { accepted: true, order: { status: 'open' } },
     });
@@ -523,18 +503,14 @@ describe('venue markets desk (J-cex-spot-16)', () => {
     );
     expect(await place(order({ amount: a('5'), price: a('1500') }))).toMatchObject({ outcome: { accepted: true } });
     expect((await door.markets()).value[0]!.listing).toMatchObject({ maxOrderQty: a('5.5'), maxOrderNotional: a('15000') });
-    // A second version replaces it; the history keeps both, each with its approver.
     await limit('8', '20000', '1');
     const row = (await desk.list(reader())).markets.find((m) => m.symbol === 'ETH-USDC')!;
     expect(row.limitHistory.map((l) => [l.version, l.maxOrderQty, l.approverId])).toEqual([
       [1, '5.5', APPROVER],
       [2, '8', APPROVER],
     ]);
-    // The oversized order placed before the limit is still open, as the venue has it.
     expect((await openOrders()).find((o) => o[0] === before[0]![0])).toEqual(before[0]);
   });
-
-  // ── #8 delisting ────────────────────────────────────────────────────────
 
   it('#8 a delisting refuses blank, malformed and past dates; once approved customers get one dated notice, and opens refuse after the date', async () => {
     expect(await code(delist('2026-12-01T00:00:00.000Z', '0'))).toBe('trade.venue_listing_missing');
@@ -561,12 +537,10 @@ describe('venue markets desk (J-cex-spot-16)', () => {
     expect(published.map((p) => [p.noticeKey, p.symbol, p.delistsAt.toISOString()])).toEqual([[key, 'ETH-USDC', delistsAt]]);
     expect(written.delistingNotice).toMatchObject({ noticeKey: key, publishedAt: now.toISOString() });
     expect(await openOrders()).toEqual(before);
-    // A replay, a read and a second schedule send nothing new.
     expect(await code(delist('2026-12-15T00:00:00.000Z', '2'))).toBe('trade.venue_delisting_already_scheduled');
     await desk.list(reader());
     expect(published).toHaveLength(1);
 
-    // Before the date orders still route; after it only closing orders and cancels.
     expect(await place(order({ price: a('1800') }))).toMatchObject({ outcome: { accepted: true } });
     now = new Date('2026-12-01T00:00:00.000Z');
     expect(await code(door.prepare(customer, { owner, signer, intent: order() }))).toBe('trade.venue_market_delisted');
@@ -591,12 +565,10 @@ describe('venue markets desk (J-cex-spot-16)', () => {
     expect(written.delistingNotice).toMatchObject({ publishedAt: null });
     expect(published).toEqual([]);
     busDown = false;
-    // The operator read publishes and writes nothing; a replay of the write neither.
     await desk.list(reader());
     expect((await schedule()).listing).toMatchObject({ version: 2, approvalId: ids.approvalId });
     expect(published).toEqual([]);
     expect((await desk.list(reader())).markets.find((m) => m.symbol === 'ETH-USDC')!.delistingNotice).toMatchObject({ publishedAt: null });
-    // The background retry sends it, once.
     await publishPendingDelistingNotices(store, notices, () => now);
     await publishPendingDelistingNotices(store, notices, () => now);
     expect(published).toHaveLength(1);
@@ -640,14 +612,11 @@ describe('venue markets desk (J-cex-spot-16)', () => {
     expect(read.markets.find((m) => m.symbol === 'BTC-USDC')!.delistingNotice?.delistsAt).toBe('2026-12-02T00:00:00.000Z');
   });
 
-  // ── the money invariant ─────────────────────────────────────────────────
-
   it('no write cancels an order or touches an open one, and nothing on this path imports a ledger write', async () => {
     await list();
     await place(order({ price: a('1700'), amount: a('3') }));
     const before = await openOrders();
     const balancesBefore = (await sim.balances(account)).value;
-    // Every write runs with the process's outside calls recorded: none may reach the ledger (or any other service).
     const realFetch = globalThis.fetch;
     const called: string[] = [];
     globalThis.fetch = (async (url: string | URL | Request) => {
@@ -698,7 +667,6 @@ describe('venue markets desk (J-cex-spot-16)', () => {
       store: new InMemoryPreparedActionStore(),
       stepUp: { require: async () => ({ stepUpEventId: 'x', consumedAt: null, replayed: false }) },
       builder: BUILDER,
-      // The owner's market price protection is blank: these tests place limit orders only.
       slippageCapBps: null,
       closeSlippageBps: 1000,
       now: () => now,
@@ -767,7 +735,6 @@ describe('the canonical forms every approval hash binds', () => {
     expect(canonicalVenueTime('2026-12-01T08:00:00+08:00')).toBe('2026-12-01T00:00:00.000Z');
     expect(canonicalVenueTime('2026-12-01')).toBeNull();
     expect(canonicalVenueTime('next week')).toBeNull();
-    // A time that does not exist never rolls over into another one.
     for (const bad of [
       '2026-02-30T00:00:00Z',
       '2027-02-29T00:00:00Z',
@@ -809,7 +776,6 @@ describe('the LOCAL TEST listing seed', () => {
   it('delists a market it seeded once it leaves the seed, and never one an operator listed or changed (#11105)', async () => {
     const store = new MemoryVenueListingStore();
     expect(await seedTestListings(store, sim(), ['BTC-USDC', 'BTC-PERP'], 'dev', at)).toEqual(['BTC-USDC', 'BTC-PERP']);
-    // An operator's own listing of a market the seed never named stays as it is.
     await store.appendListing({
       venueId: VENUE,
       symbol: 'ETH-USDC',
@@ -826,7 +792,6 @@ describe('the LOCAL TEST listing seed', () => {
       recordedAt: at,
     });
     const later = new Date('2026-11-27T12:00:00.000Z');
-    // The next start's seed no longer names BTC-USDC: the stack's own listing of it is delisted now, by the two stack ids.
     expect(await seedTestListings(store, sim(), ['BTC-PERP'], 'dev', later)).toEqual([]);
     const btc = await store.latestListing(VENUE, 'BTC-USDC');
     expect(btc && [btc.version, btc.change, btc.delistsAt?.toISOString(), btc.proposerId, btc.approverId]).toEqual([
@@ -838,7 +803,6 @@ describe('the LOCAL TEST listing seed', () => {
     ]);
     expect((await store.latestListing(VENUE, 'BTC-PERP'))?.version).toBe(1);
     expect((await store.latestListing(VENUE, 'ETH-USDC'))?.version).toBe(1);
-    // Once is enough: a restart with the same seed writes nothing more.
     await seedTestListings(store, sim(), ['BTC-PERP'], 'dev', new Date('2026-11-28T12:00:00.000Z'));
     expect((await store.latestListing(VENUE, 'BTC-USDC'))?.version).toBe(2);
   });
@@ -855,7 +819,6 @@ describe('the LOCAL TEST listing seed', () => {
     expect(parseTestListings('')).toEqual([]);
     expect(() => parseTestListings('btc usdc')).toThrow(/comma list/);
     expect(() => parseTestListings('BTC-USDC,,')).toThrow(/comma list/);
-    // A HIP-3 market keeps its DEX, lower case before a colon; any other colon or case is refused.
     expect(parseTestListings('BTC-PERP,xyz:TSLA-PERP')).toEqual(['BTC-PERP', 'xyz:TSLA-PERP']);
     for (const bad of ['XYZ:TSLA-PERP', 'xyz:', 'xyz:tsla-perp', 'a:b:C-PERP'])
       expect(() => parseTestListings(bad), bad).toThrow(/comma list/);

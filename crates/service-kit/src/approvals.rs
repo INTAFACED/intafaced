@@ -1,14 +1,3 @@
-//! svc-identity's `actionApproval.consume`, as `createIdentityApprovalClient` in
-//! `packages/contracts/src/action-approval-client.ts` calls it.
-//!
-//! One POST of the checked consume input, bounded by a 5 s timeout. It is signed with the shared secret, or, once the
-//! service passes its own key ([`IdentityClient::with_key`], the TypeScript's `s2s` option), as
-//! `serviceCallSigner({ service, audience: 'svc-identity', legacySecret, s2s })` signs it. The reply counts
-//! only when it is an action approval, `CONSUMED`, and echoes the request (approval, operation, payload hash, target,
-//! version). Any other reply refuses as `action_approval.consume_failed` ([`ConsumeError::Refused`]); a call that got
-//! no reply, or an input out of bounds, is what `fetch` or zod threw ([`ConsumeError::Thrown`]). Each service maps
-//! the two onto its own refusals.
-
 use std::sync::Arc;
 
 use crate::http::{Fetch, HttpRequest};
@@ -19,14 +8,10 @@ use sha2::{Digest, Sha256};
 
 use crate::schema::js_trim;
 
-/// `IDENTITY_CONSUME_TIMEOUT_MS`.
 pub const IDENTITY_CONSUME_TIMEOUT_MS: u64 = 5000;
-/// `ACTION_APPROVAL_CONSUME_FAILED`.
 pub const ACTION_APPROVAL_CONSUME_FAILED: &str = "action_approval.consume_failed";
-/// `REFUSAL_DETAIL_MAX`.
 const REFUSAL_DETAIL_MAX: usize = 300;
 
-/// `ActionApprovalConsumeInput`: the six fields, in schema order, and the replay key when the consume has one.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ConsumeInput<'a> {
     pub approval_id: &'a str,
@@ -35,19 +20,15 @@ pub struct ConsumeInput<'a> {
     pub target_service: &'a str,
     pub target_id: &'a str,
     pub expected_version: &'a str,
-    /// `requestId` and `consumerPrincipalId`: the same key after a lost reply answers the first consume again.
     pub replay: Option<Replay<'a>>,
 }
 
-/// A replayable consume's key and, when the caller sends one, the operator who consumes it (identity then answers the
-/// replay only to that operator). svc-ledger's asset edit sends the key alone, as `applyAssetEdit` does.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Replay<'a> {
     pub request_id: &'a str,
     pub consumer_principal_id: Option<&'a str>,
 }
 
-/// The fields of the consumed `ActionApproval` a service reads after the echo check.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Consumed {
     pub action_type: String,
@@ -56,15 +37,11 @@ pub struct Consumed {
     pub status: String,
     pub requester_id: String,
     pub approver_id: Option<String>,
-    /// Identity's founder attestation; absent when identity did not send it.
     pub approver_is_founder: Option<bool>,
     pub requester_is_founder: Option<bool>,
 }
 
 impl Consumed {
-    /// The approval's other person as the caller submits it: the approver, unless the caller is that approver, then
-    /// the requester (the approving founder may submit the action the other founder proposed). With no approver, the
-    /// requester.
     pub fn other_than(&self, caller: &str) -> String {
         match &self.approver_id {
             Some(approver) if approver != caller => approver.clone(),
@@ -73,50 +50,39 @@ impl Consumed {
     }
 }
 
-/// `principalUserId` and `principalSessionId`: the person and session a same-person approval is consumed for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct PrincipalBinding<'a> {
     pub user_id: &'a str,
     pub session_id: &'a str,
 }
 
-/// Two more fields of the consumed approval a same-person consume reads: its `kind` (absent on an older identity) and
-/// `expiresAt`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Facts {
     pub kind: Option<String>,
     pub expires_at: String,
 }
 
-/// Why a consume did not answer an approval.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ConsumeError {
-    /// `opts.fail(message, ACTION_APPROVAL_CONSUME_FAILED)`: identity answered, and not with this approval consumed.
     Refused(String),
-    /// What `fetch` or the input's `parse` threw.
     Thrown(String),
 }
 
-/// The service's clock in whole seconds, for the signature's timestamp.
 pub type Seconds = fn() -> i64;
 
-/// `createIdentityApprovalClient({ service, baseUrl, internalSecret, fail, s2s })`.
 pub struct IdentityClient {
     url: String,
     service: String,
     secret: String,
     fetch: Arc<dyn Fetch>,
     now: Seconds,
-    /// `authHeadersFor`: present only when the service passed its key; absent keeps the shared secret alone.
     keyed: Option<CallSigner>,
 }
 
-/// `z.string().min(1).max(max)`, lengths in UTF-16 code units.
 fn bounded(s: &str, max: usize) -> bool {
     (1..=max).contains(&js_length(s))
 }
 
-/// `actionApprovalConsumeInputSchema.parse(input)` and `JSON.stringify` of what it returns.
 fn consume_payload(
     input: &ConsumeInput<'_>,
     principal: Option<PrincipalBinding<'_>>,
@@ -153,8 +119,6 @@ fn consume_payload(
     Ok(Json::Object(out).compact())
 }
 
-/// `refusalDetail(text)`: tRPC's `error.message` (or the text itself when it is not JSON), first line, trimmed, cut at
-/// 300 UTF-16 units with an ellipsis.
 pub fn refusal_detail(text: &str) -> String {
     let message = match json::parse(text) {
         Ok(body) => {
@@ -194,7 +158,6 @@ pub fn refusal_detail(text: &str) -> String {
     }
 }
 
-/// `unwrapTrpcData(body)`: `result.data` (or the body), and its `json` when superjson wrapped it.
 fn unwrap_trpc_data(body: Json) -> Json {
     let data = match body.get("result").and_then(|r| r.get("data")) {
         Some(d) => d.clone(),
@@ -213,7 +176,6 @@ fn str_field(o: &Json, key: &str, max: usize) -> Option<String> {
     }
 }
 
-/// An optional field: absent, or of the shape `ok` accepts.
 fn optional(o: &Json, key: &str, ok: impl Fn(&Json) -> bool) -> bool {
     o.get(key).is_none_or(ok)
 }
@@ -230,7 +192,6 @@ fn int_at_least(j: &Json, min: f64) -> bool {
     matches!(j, Json::Number(n) if n.fract() == 0.0 && n.is_finite() && *n >= min)
 }
 
-/// `actionApprovalSchema.safeParse(raw)`: the approval and its echo fields, or `None` when the reply is not one.
 struct Approval {
     consumed: Consumed,
     approval_id: String,
@@ -317,7 +278,6 @@ fn read_approval(o: &Json) -> Option<Approval> {
 }
 
 impl IdentityClient {
-    /// `createIdentityApprovalClient({ service, baseUrl, internalSecret })`.
     pub fn new(
         service: &str,
         base_url: &str,
@@ -335,8 +295,6 @@ impl IdentityClient {
         }
     }
 
-    /// The `s2s` option: with a key, every consume is signed by it for svc-identity (in dual mode with the shared
-    /// secret beside it); `None` leaves the client on the shared secret, as before.
     #[must_use]
     pub fn with_key(mut self, s2s: Option<(Arc<ServiceSigner>, Mode)>) -> IdentityClient {
         self.keyed = s2s.map(|key| {
@@ -348,14 +306,11 @@ impl IdentityClient {
         self
     }
 
-    /// The headers `authHeadersFor(payload, { method: 'POST', url: new URL(target), contentType })` or
-    /// `serviceAuthHeadersForBody(service, internalSecret, payload)` give.
     fn auth_headers(&self, payload: &str, target: &str) -> Result<s2s::Headers, ConsumeError> {
         let Some(signer) = &self.keyed else {
             return s2s::legacy_headers(&self.service, &self.secret, payload, (self.now)())
                 .map_err(ConsumeError::Thrown);
         };
-        // `new URL(target)`: the signature covers `pathname + search`.
         let url =
             url::Url::parse(target).map_err(|_| ConsumeError::Thrown("Invalid URL".to_owned()))?;
         let path = match url.query().filter(|q| !q.is_empty()) {
@@ -367,12 +322,10 @@ impl IdentityClient {
             .map_err(ConsumeError::Thrown)
     }
 
-    /// `consume(input)`: the consumed approval, or why there is none.
     pub fn consume(&self, input: &ConsumeInput<'_>) -> Result<Consumed, ConsumeError> {
         self.consume_for(input, None).map(|(c, _)| c)
     }
 
-    /// `consume` with the person and session a same-person approval is bound to, answering its kind and expiry too.
     pub fn consume_for(
         &self,
         input: &ConsumeInput<'_>,
@@ -426,9 +379,6 @@ impl IdentityClient {
     }
 }
 
-/// `JSON.stringify({ actionType, ...fields })` hashed: `sha256:` and the hex digest, as every service's
-/// `*ActionPayloadHash` writes it (a repeated key keeps its first place and its last value; integer-like keys first, as
-/// JavaScript orders them).
 pub fn payload_hash(action_type: &str, fields: &[(&str, &str)]) -> String {
     let mut all = vec![("actionType".to_owned(), Json::str(action_type))];
     for (k, v) in fields {
@@ -443,7 +393,6 @@ pub fn payload_hash(action_type: &str, fields: &[(&str, &str)]) -> String {
     format!("sha256:{hex}")
 }
 
-/// `PROTECTIVE_OPERATOR_APPROVALS`: the brakes that need no founder pair.
 const PROTECTIVE: [(&str, &str, &str); 6] = [
     ("matching.halt", "svc-matching", "halt"),
     ("matching.halt_all", "svc-matching", "halt_all"),
@@ -457,7 +406,6 @@ fn norm(s: &str) -> String {
     js_trim(s).to_lowercase()
 }
 
-/// `isProtectiveOperatorApproval(subject)`: the type, the service and the target's verb all name one brake.
 pub fn is_protective(action_type: &str, target_service: &str, target_id: &str) -> bool {
     let target = norm(target_id);
     let verb = target.split(':').next().unwrap_or_default();
@@ -467,7 +415,6 @@ pub fn is_protective(action_type: &str, target_service: &str, target_id: &str) -
         .any(|(pt, ps, pv)| *pt == t && *ps == s && *pv == verb)
 }
 
-/// `founderAttestationVerdict(row, subject)`: `None` when it holds, else `missing` or `forged`.
 pub fn founder_verdict(
     row: &Consumed,
     action_type: &str,
@@ -494,7 +441,6 @@ pub fn founder_verdict(
     }
 }
 
-/// `crypto.randomUUID()`: a version-4 UUID from the platform CSPRNG.
 pub fn random_uuid() -> Result<String, String> {
     let mut b = [0u8; 16];
     getrandom::fill(&mut b).map_err(|e| e.to_string())?;

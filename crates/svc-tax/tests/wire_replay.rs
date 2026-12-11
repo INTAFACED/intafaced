@@ -46,10 +46,8 @@ const ROWS_GOLDEN: &str = concat!(
 );
 const SECRET: &str = "a-tax-wire-replay-edge-secret-long-enough";
 const USER: &str = "11111111-1111-4111-8111-111111111111";
-/// 2026-11-19T00:00:00Z: the replay's fixed clock, so the export's filename does not move with the calendar.
 const NOW: Instant = Instant(1_795_046_400_000);
 
-/// The replay's ledger: it holds nothing.
 struct EmptyLedger;
 
 impl Ledger for EmptyLedger {
@@ -61,7 +59,6 @@ impl Ledger for EmptyLedger {
     }
 }
 
-/// The rows replay's ledger: one deposit with no cost, so there is a lot whose basis a customer may enter. TEST figures.
 struct OneUnknownLot;
 
 impl Ledger for OneUnknownLot {
@@ -94,7 +91,6 @@ impl TradeFillReader for OneUnknownLot {
             outside_inflows: vec!["BTC".to_owned()],
             inflows: Some(vec![InflowLine {
                 tx_id: "tx-1".to_owned(),
-                // 2024-01-01T00:00:00.000Z
                 posted_at: Instant(1_704_067_200_000),
                 asset_id: "BTC".to_owned(),
                 amount: parse_amount("1").unwrap(),
@@ -110,7 +106,6 @@ fn serve(map_raw: &str) -> Wire {
     serve_with(map_raw, Arc::new(EmptyLedger), None)
 }
 
-/// The service, with its Postgres stores when `stores` is given.
 fn serve_with(
     map_raw: &str,
     ledger: Arc<dyn Ledger>,
@@ -125,7 +120,6 @@ fn serve_with(
         ..TaxDeps::new(map_raw, ledger, Some(10), Box::new(|| NOW))
     })
     .unwrap();
-    // svc-tax's vitest environment (the TypeScript service's `vitest.config.ts`); vitest sets NODE_ENV to `test`.
     let env: BTreeMap<String, String> = [
         ("APP_ENV", "test"),
         ("INTAFACED_SCREENING_FAIL_CLOSED", "off"),
@@ -168,7 +162,6 @@ fn headers(scopes: Option<&[&str]>, region: &str) -> Vec<(String, String)> {
     ]
 }
 
-/// `encodeURIComponent`.
 fn encode_uri_component(s: &str) -> String {
     s.bytes()
         .map(|b| {
@@ -181,7 +174,6 @@ fn encode_uri_component(s: &str) -> String {
         .collect()
 }
 
-/// tRPC's dev stack trace carries file paths and line numbers, which move with any edit.
 fn without_stack(body: &str) -> String {
     let key = "\"stack\":\"";
     let mut out = String::new();
@@ -201,7 +193,6 @@ fn without_stack(body: &str) -> String {
     out
 }
 
-/// The replay's calls: path, kind and a valid input (`None`: no input), as JSON text in the TypeScript literal's order.
 const CALLS: [(&str, &str, Option<&str>); 12] = [
     ("health", "query", None),
     ("lotBook", "query", Some(r#"{"method":"FIFO"}"#)),
@@ -245,7 +236,6 @@ const CALLS: [(&str, &str, Option<&str>); 12] = [
     ("exportPack", "mutation", Some(r#"{"lotMethod":"FIFO"}"#)),
 ];
 
-/// The seven inputs each call gets, as `JSON.stringify` writes them (`None`: undefined).
 fn inputs(valid: Option<&str>) -> Vec<(&'static str, Option<String>)> {
     let extra = match valid.map(|v| json::parse(v).unwrap()) {
         Some(Json::Object(mut fields)) => {
@@ -278,7 +268,6 @@ const CALLERS: [(&str, Option<&[&str]>, &str); 4] = [
     ("write-US", Some(&["tax:read", "tax:write"]), "US"),
 ];
 
-/// One request as the TypeScript replay's `hit` sends it: its status and body, the stack trace masked.
 fn send(
     wire: &Wire,
     path: &str,
@@ -392,9 +381,6 @@ fn every_call_has_the_recorded_path_kind_and_caller() {
     assert_eq!(now, recorded);
 }
 
-// ── The rows replay ─────────────────────────────────────────────────────────────────────────────────────────────────
-
-/// The rows replay's valid inputs where the answer replay's name no lot that exists: here the one unknown lot does.
 fn rows_valid(path: &str) -> Option<Option<&'static str>> {
     match path {
         "basisOverride.set" => Some(Some(
@@ -405,7 +391,6 @@ fn rows_valid(path: &str) -> Option<Option<&'static str>> {
     }
 }
 
-/// One private database (`..._test`) holding the `tax` schema at its production migrations, dropped after.
 struct TestDb {
     admin: String,
     name: String,
@@ -498,8 +483,6 @@ fn safe_ident(s: &str) -> bool {
         && s.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
 }
 
-/// `MADE_BY_DATABASE` (`@intafaced/db/testing`): a column default the database makes up on insert, a clock or a
-/// random id, so a row comparison sees only that it is set.
 fn made_by_database(default: &str) -> bool {
     let d = default.to_ascii_lowercase();
     let call = [
@@ -537,8 +520,6 @@ fn made_by_database(default: &str) -> bool {
     call || uuid_v || word
 }
 
-/// `storedRows` (`@intafaced/db/testing`): every row of the `tax` schema as Postgres's own `to_jsonb` text, read in
-/// UTC in one transaction, each line `<table> <row>`, sorted, with values the database makes up masked as `<database>`.
 fn stored_rows(c: &mut Client) -> Vec<String> {
     let mut tx = c.transaction().unwrap();
     tx.batch_execute("SET LOCAL TIME ZONE 'UTC'").unwrap();
@@ -584,7 +565,6 @@ fn stored_rows(c: &mut Client) -> Vec<String> {
     lines
 }
 
-/// `rowsChange`: the lines new after a call, and the lines gone (sorted). A changed row is one of each.
 fn rows_change(before: &[String], after: &[String]) -> (Vec<String>, Vec<String>) {
     let mut left: BTreeMap<&str, usize> = BTreeMap::new();
     for line in before {
@@ -660,7 +640,6 @@ fn every_request_in_the_matrix_leaves_the_rows_the_typescript_service_left() {
         panic!("no answers in {ROWS_GOLDEN}")
     };
     assert_eq!(recorded.len(), 336);
-    // Some request must have written, or this replay compares nothing.
     assert!(
         recorded
             .iter()

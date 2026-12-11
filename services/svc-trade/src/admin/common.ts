@@ -1,15 +1,9 @@
-/**
- * Shared pieces for the trade operator desk: reads are `admin:read`, writes
- * are `admin:write`, exact decimals, append-only audit, idempotent requests,
- * and two-person approval consumption.
- * Money stays a decimal string. A blank config refuses; it is never filled in.
- */
 import type { Queryable } from '@intafaced/db';
 import { createHash, createHmac, randomUUID, timingSafeEqual } from 'node:crypto';
 import type { Sql, TransactionSql } from 'postgres';
 import { requireScope, type Principal } from '@intafaced/auth';
 
-export const OPERATOR_PERMISSION = 'admin:read' as const;
+const OPERATOR_PERMISSION = 'admin:read' as const;
 export const OPERATOR_WRITE_PERMISSION = 'admin:write' as const;
 
 export class TradeOpsError extends Error {
@@ -33,7 +27,6 @@ export function requireOperatorWrite(principal: Principal): void {
 const DECIMAL = /^(?:0|[1-9]\d*)(?:\.\d{1,18})?$/;
 const INTEGER = /^(?:0|[1-9]\d*)$/;
 
-/** Unsigned exact decimal. Rejects floats, blanks, and exponents. */
 export function exactDecimal(value: string, label: string): string {
   const trimmed = value.trim();
   if (!DECIMAL.test(trimmed)) {
@@ -50,7 +43,7 @@ export function exactInteger(value: string, label: string): string {
   return trimmed;
 }
 
-export function canonicalJson(value: unknown): string {
+function canonicalJson(value: unknown): string {
   if (value === null || typeof value === 'string' || typeof value === 'boolean') return JSON.stringify(value);
   if (typeof value === 'number' && Number.isFinite(value)) return JSON.stringify(value);
   if (Array.isArray(value)) return `[${value.map((item) => canonicalJson(item)).join(',')}]`;
@@ -93,11 +86,9 @@ export interface StoredApproval {
   readonly payloadHash: string;
   readonly requesterId: string;
   readonly approverId: string;
-  /** When set, a consume must send this exact operationId, as svc-identity enforces. */
   readonly operationId?: string;
 }
 
-/** In-process book the acceptance tests use. Production uses the identity client. */
 export class MemoryApprovalBook implements ApprovalBook {
   private readonly rows = new Map<string, StoredApproval & { status: 'APPROVED' | 'CONSUMED' }>();
 
@@ -143,10 +134,6 @@ export async function consumeApproval(
 }
 
 export interface AuditWrite {
-  /**
-   * A business-key id for a row that must be stable on retry. When set, a second write of the same id is a no-op
-   * (the row is the same record). Omitted: a fresh id per write, the row being that write's own record.
-   */
   readonly id?: string;
   readonly kind: string;
   readonly operatorId: string;
@@ -157,7 +144,6 @@ export interface AuditWrite {
   readonly detail?: unknown;
 }
 
-/** `sql` may be a transaction: the row commits with the change it records. */
 export async function writeOperatorAudit(sql: Sql | TransactionSql, row: AuditWrite, at: Date = new Date()): Promise<string> {
   const id = row.id ?? randomUUID();
   await sql`INSERT INTO trade.operator_audit (
@@ -169,7 +155,6 @@ export async function writeOperatorAudit(sql: Sql | TransactionSql, row: AuditWr
   return id;
 }
 
-/** Restriction apply path: skip when this migration is not on the database (older suites). */
 export async function writeRestrictionAudit(
   sql: Queryable,
   row: { actorUserId: string; userId: string; action: string; reason: string; requestId: string },
@@ -223,8 +208,7 @@ export function decodeCursor(cursor: string | null | undefined): { at: string; i
   }
 }
 
-/** Spreadsheet formula injection: a cell that starts with = + - or @ is prefixed. */
-export function csvCell(value: string): string {
+function csvCell(value: string): string {
   const neutral = /^[=+\-@]/.test(value) ? `'${value}` : value;
   if (/[",\n\r]/.test(neutral)) return `"${neutral.replaceAll('"', '""')}"`;
   return neutral;
@@ -245,14 +229,6 @@ export function readExportCap(): number | null {
 export function readExportSigningKey(): string | null {
   const raw = process.env.TRADE_OPERATOR_EXPORT_SIGNING_KEY?.trim() ?? '';
   return raw === '' ? null : raw;
-}
-
-export function reconcileJobsEnabled(): boolean {
-  const raw = process.env.TRADE_RECONCILE_JOBS_ENABLED;
-  if (typeof raw !== 'string') return false;
-  const text = raw.trim().toLowerCase();
-  if (text === '') return false;
-  return text === '1' || text === 'true' || text === 'on' || text === 'yes';
 }
 
 const EXPORT_TTL_SECONDS = 120;

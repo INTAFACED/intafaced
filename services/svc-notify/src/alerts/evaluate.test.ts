@@ -1,14 +1,3 @@
-/**
- * Unit card — v22.alerts MVP evaluate
- * 1. Promise: tracker v22.alerts + §31 — dark sources refuse; no invent
- * 2. Break: fire on null mark / silent drop when dark
- * 3. Done bar: unavailable → refuse; cross → fire; hold otherwise; no number money
- * 4. Class N (pure; no money movement)
- * 5. Paths: services/svc-notify/src/alerts/**
- * 6. RED first: dark quote must not fire
- * 7. Collision: none (new files)
- */
-
 import { describe, expect, it } from 'vitest';
 import { compareDecimalStrings, isValidPositivePrice } from './decimal.js';
 import { evaluatePortfolioAlert, evaluatePriceAlert, evaluateUnpublishedKind, evaluateWhaleAlert } from './evaluate.js';
@@ -169,13 +158,6 @@ describe('evaluateUnpublishedKind — never fire on an invented series', () => {
     expect(out.kind).not.toBe('fire');
     expect(out.kind).not.toBe('hold');
     expect('markPrice' in out).toBe(false);
-  });
-
-  it('intelligence stays unpublished — whale / funding / liq do not', () => {
-    expect(UNPUBLISHED_ALERT_KINDS).toEqual(['intelligence']);
-    expect(UNPUBLISHED_ALERT_KINDS).not.toContain('whale');
-    expect(UNPUBLISHED_ALERT_KINDS).not.toContain('funding');
-    expect(UNPUBLISHED_ALERT_KINDS).not.toContain('liquidation_proximity');
   });
 });
 

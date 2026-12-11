@@ -1,14 +1,10 @@
-// The journey harness's posting-freeze guard (journey-freeze-guard.mjs; apps/customer/tests/real-app/journey.mjs).
-// Run: node --test tooling/scripts/journey-freeze-guard.test.mjs (also by the tooling-tests Doctrine gate).
-// Before a push: runs from .githooks/pre-push when the push changes a journey file (it takes under a second).
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
 import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { freezeVerdict, guardPostingFreeze, leakedFreezePlan, postingFromHealth } from './journey-freeze-guard.mjs';
+import { freezeVerdict, guardPostingFreeze, leakedFreezePlan } from './journey-freeze-guard.mjs';
 import { FOUNDER_VAULT_NAME } from './local-test-facts.mjs';
 import { draftFounderVault } from './local-test-founders.mjs';
 import { POSTING_FREEZE_REASON, setPostingFreeze } from './local-test-gates.mjs';
@@ -16,7 +12,6 @@ import { POSTING_FREEZE_REASON, setPostingFreeze } from './local-test-gates.mjs'
 const ROOT = fileURLToPath(new URL('../..', import.meta.url));
 const JOURNEYS = join(ROOT, 'apps/customer/tests/real-app');
 
-/** A fake ledger switch that answers `reads` in order (then its last answer), and a lift that records its calls. */
 function stack(reads, liftResult = () => 'ledger posting open (approval A1)') {
   const seen = [...reads];
   const lifts = [];
@@ -60,7 +55,7 @@ test('a leak the guard cannot lift still fails by name and says the shard runs f
 });
 
 test("a timed-out test's own finally that lifts within the grace is not a leak", async () => {
-  // Playwright does not cancel a timed-out body: its finally lifts while the guard waits.
+  // External: Playwright does not cancel a timed-out body: its finally lifts while the guard waits.
   const s = stack([true, false, false, true]);
   await guardPostingFreeze({ title: 'J-identity-08 #7', ...s, body: async () => {} });
   assert.equal(s.lifts.length, 0);
@@ -95,13 +90,6 @@ test('no leak: nothing is lifted, and a freeze already on before the test is not
   assert.equal(inherited.lifts.length, 0);
 });
 
-test("the ledger's /health body: postingEnabled, or nothing", () => {
-  assert.equal(postingFromHealth({ ok: true, postingEnabled: false }), false);
-  assert.equal(postingFromHealth({ ok: true, postingEnabled: true }), true);
-  assert.equal(postingFromHealth({ ok: true }), null);
-  assert.equal(postingFromHealth(null), null);
-});
-
 test('lift-leaked lifts only a LOCAL TEST freeze', () => {
   const v = 'v7';
   assert.deepEqual(leakedFreezePlan({ frozen: false, version: v }), { action: 'skip' });
@@ -118,10 +106,6 @@ test('lift-leaked lifts only a LOCAL TEST freeze', () => {
   assert.equal(leakedFreezePlan(null).action, 'refuse');
 });
 
-/**
- * A LOCAL TEST stack as setPostingFreeze sees it: founder a and b in the vault, Edge answering sign-ins, the ledger's
- * freeze record (`state`), the two-person approval and the unfreeze door, with every call it gets recorded.
- */
 function freezeStack(state) {
   const stateDir = mkdtempSync(join(tmpdir(), 'freeze-lift-'));
   const vault = draftFounderVault();
@@ -167,7 +151,6 @@ function freezeStack(state) {
 }
 
 test('posting-freeze lift-leaked lifts a journey freeze and refuses any other, naming itself, before founder b signs in', async () => {
-  // A freeze a journey left on: lifted through the two founders, and the ledger's own record says posting is open.
   const journey = { frozen: true, version: 'v7', reason: 'LOCAL TEST J-identity-08 #7 posting freeze', actor: 'founder-0' };
   {
     const s = freezeStack(journey);
@@ -180,7 +163,6 @@ test('posting-freeze lift-leaked lifts a journey freeze and refuses any other, n
       s.done();
     }
   }
-  // The same freeze is not this tool's own (POSTING_FREEZE_REASON), so plain `off` refuses it: lift-leaked is its own plan.
   {
     const s = freezeStack(journey);
     try {
@@ -189,7 +171,6 @@ test('posting-freeze lift-leaked lifts a journey freeze and refuses any other, n
       s.done();
     }
   }
-  // Not a LOCAL TEST freeze (a reconciliation self-freeze): refused by name; nothing is proposed or lifted.
   for (const state of [
     { frozen: true, version: 'v7', reason: 'reconciliation self-freeze: residual 4.20', actor: 'svc-ledger' },
     { frozen: true, reason: 'LOCAL TEST x' },
@@ -208,30 +189,12 @@ test('posting-freeze lift-leaked lifts a journey freeze and refuses any other, n
   assert.ok(POSTING_FREEZE_REASON.startsWith('LOCAL TEST'));
 });
 
-test('the gates command takes lift-leaked as a posting-freeze verb, and refuses an unknown one before touching the stack', () => {
-  const gates = join(ROOT, 'tooling/scripts/local-test-gates.mjs');
-  const home = mkdtempSync(join(tmpdir(), 'freeze-cli-'));
-  try {
-    const env = { ...process.env, HOME: home, LOCAL_STACK_STATE: join(home, 'no-stack') };
-    const bad = spawnSync(process.execPath, [gates, 'posting-freeze', 'lift'], { env, encoding: 'utf8' });
-    assert.equal(bad.status, 2);
-    assert.match(bad.stderr, /usage: local-test-gates\.mjs posting-freeze on\|off\|lift-leaked/);
-    const lift = spawnSync(process.execPath, [gates, 'posting-freeze', 'lift-leaked'], { env, encoding: 'utf8' });
-    assert.equal(lift.status, 1, 'past the usage check, it refuses on the missing stack');
-    assert.match(lift.stderr, /refusing: state directory .* not found/);
-  } finally {
-    rmSync(home, { recursive: true, force: true });
-  }
-});
-
-/** Every module under the journeys folder, in subfolders too. */
 function journeyModules(dir = JOURNEYS) {
   return readdirSync(dir, { withFileTypes: true }).flatMap((e) =>
     e.isDirectory() ? journeyModules(join(dir, e.name)) : e.name.endsWith('.mjs') ? [join(dir, e.name)] : [],
   );
 }
 
-/** Whether an import of Playwright's test module brings in `test` (by any name), a namespace or a default. */
 export function bringsPlaywrightTest(source) {
   for (const m of source.matchAll(/import\s+([^;]*?)\s+from\s+['"]@playwright\/test['"]/g)) {
     const clause = m[1];

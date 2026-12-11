@@ -19,14 +19,8 @@ import { createPersonalPayApi } from '../pay-api';
 import { decodedSegment, type PersonalRoomMatch } from '../personal/rooms/rooms';
 import { roomsCopy } from '../personal/rooms/rooms-copy';
 
-/**
- * The personal Pay rooms on the record-list template: Scheduled, Cases, one case, one payment and one bill (PP-order-02).
- * Each keeps its address, its words and its controls; where nothing stands behind a room yet it says what is missing and
- * keeps its controls off. A signed-out visitor never reaches these: `PersonalRoom` sends them to sign in first.
- */
 const READY: RoomState = { kind: 'ready' };
 
-/** The way back to Pay, under the room's records. */
 function Back() {
   const { t } = roomsCopy.useCopy();
   return (
@@ -36,7 +30,6 @@ function Back() {
   );
 }
 
-/** A list room (its records, then the way back), or with `detail` a record's own page. */
 function Room({ title, line, list, detail }: { title: string; line: string; list?: ReactNode; detail?: ReactNode }) {
   return (
     <div data-testid="pay-room" data-lit-empty="inline">
@@ -71,7 +64,6 @@ function Room({ title, line, list, detail }: { title: string; line: string; list
   );
 }
 
-/** Why a room has nothing behind it yet, always on screen. `slice` is the work that connects it. */
 function Blocked({ slice, body }: { slice: string; body: string }) {
   const { t } = roomsCopy.useCopy();
   return (
@@ -81,7 +73,6 @@ function Blocked({ slice, body }: { slice: string; body: string }) {
   );
 }
 
-/** A control that cannot run yet: visible, off, and tied to the reason on screen. */
 function Off({ children }: { children: ReactNode }) {
   return (
     <Button disabled aria-describedby="pay-room-reason">
@@ -90,7 +81,6 @@ function Off({ children }: { children: ReactNode }) {
   );
 }
 
-/** A list with nothing in it yet, said plainly, with its one control off. */
 function Section({ title, empty, off }: { title: string; empty: string; off: string }) {
   return (
     <div>
@@ -116,7 +106,6 @@ function ScheduledRoom({ slice }: { slice: string }) {
   );
 }
 
-/** A send the owner's review holds, as its sender reads it: its state, the reason class, and what it would send. */
 function HeldStatus({ held }: { held: HeldSend }) {
   const { t } = roomsCopy.useCopy();
   const { timeZone } = usePreferences();
@@ -158,10 +147,6 @@ function HeldStatus({ held }: { held: HeldSend }) {
   );
 }
 
-/**
- * The sender's own send as the bank knows it (J-pay-01 #6): Confirming while the bank does not yet know the move was
- * made, then Completed with the partner's or the ledger's reference. Confirming has one control, to ask again.
- */
 function SentStatus({ sent, checkAgain }: { sent: SentSend; checkAgain: () => void }) {
   const { t } = roomsCopy.useCopy();
   const { timeZone } = usePreferences();
@@ -228,7 +213,6 @@ function SentStatus({ sent, checkAgain }: { sent: SentSend; checkAgain: () => vo
   );
 }
 
-/** A read that failed, with its one way to try again. */
 function ReadFailed({ title, retry }: { title: string; retry: () => void }) {
   const { t } = roomsCopy.useCopy();
   return (
@@ -243,9 +227,6 @@ function PaymentRoom({ id, slice }: { id: string | null; slice: string }) {
   const { t } = roomsCopy.useCopy();
   const { api, userId } = useSession();
   const { timeZone } = usePreferences();
-  // A send the review holds is not in the ledger's activity: the bank's own record of it is read first. Not found means
-  // it was never held, and the activity is read; any other failure says so, never "not in your activity".
-  // Then the bank's record of the person's own send by its id: Confirming until the bank knows the move was made.
   type Held = { state: 'none' } | { state: 'failed' } | { state: 'held'; data: HeldSend } | { state: 'sent'; data: SentSend };
   const [heldTry, retryHeld] = useState(0);
   const pay = useMemo(() => createPersonalPayApi(api, userId), [api, userId]);
@@ -257,7 +238,6 @@ function PaymentRoom({ id, slice }: { id: string | null; slice: string }) {
       if (result.code !== 'bank.held_send_not_found') return { ok: true, data: { state: 'failed' } };
       const sent = await fetchSentSend(api, id, signal);
       if (!sent.ok) return { ok: true, data: sent.code === SENT_NOT_FOUND ? { state: 'none' } : { state: 'failed' } };
-      // The send this device was still confirming is settled by the bank's own Completed for it, so Send stops waiting.
       if (!signal.aborted && sent.data.status === 'completed' && pay.unsettledSend() === id) void pay.settleSend(() => !signal.aborted);
       return { ok: true, data: { state: 'sent', data: sent.data } };
     },
@@ -407,7 +387,6 @@ function InvoiceRoom({ id, slice }: { id: string | null; slice: string }) {
   );
 }
 
-/** One personal Pay room on the record-list template, picked by the matched address. */
 export function PersonalRecordRoom({ match }: { match: PersonalRoomMatch }) {
   const { room, params } = match;
   const slice = room.slice;

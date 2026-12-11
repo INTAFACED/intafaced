@@ -1,9 +1,3 @@
-/**
- * A payment's life before refunds: create, admit, authorize and capture, and the capture reconcile.
- *
- * Moved out of `payment-service.ts` as it was (owner decision 2026-10-23): `PayService` keeps one method per
- * function here, which passes itself as `svc`.
- */
 import type { Queryable } from '@intafaced/db';
 import { z } from 'zod';
 import { recordFundsPending } from './funds.js';
@@ -58,14 +52,6 @@ import {
   toPayment,
 } from './internal.js';
 
-/**
- * `created`. Nothing has been asked of a rail yet and no value has moved.
- *
- * The rail is chosen by the caller in this PR. Smart routing — geo, method,
- * amount band, risk score, live approval rates — is its own tracker feature
- * and slots in exactly here, choosing `railAdapter`, with nothing else in
- * this file changing.
- */
 export async function createPayment(
   svc: PayServiceInternal,
   input: {
@@ -80,20 +66,11 @@ export async function createPayment(
     instrument?: PaymentIntent['instrument'];
     customerRef?: string;
     metadata?: Record<string, string>;
-    /**
-     * From the API key. `sandbox` is copied onto the created event and never
-     * updated. Absent is not sandbox: a session or an in-process fixture is
-     * not a sandbox credential.
-     */
     keyEnv?: 'live' | 'sandbox';
   },
 ): Promise<PaymentView> {
   if (input.amount <= 0n) throw new PayError('Payment amount must be positive', 'pay.invalid_amount');
 
-  // A sandbox key on a live rail is refused here, before the rail lookup, the
-  // guard, admission, and the insert. REST already resolves that key onto
-  // card-sandbox. This method does not reroute: a blank or unknown rail is
-  // not a sandbox rail, and naming a live rail must not create a row.
   if (input.keyEnv === 'sandbox' && !isSandboxRailId(input.railAdapter)) {
     throw new PayError(
       'A sandbox API key cannot create a payment on a live rail. NOTHING WAS ATTEMPTED.',
@@ -102,8 +79,6 @@ export async function createPayment(
     );
   }
 
-  // Resolved now so an unknown or incapable rail fails before a payment row
-  // exists, rather than at authorize time with a buyer watching.
   const adapter = svc.rails.require(input.railAdapter, 'authorize');
 
   if (input.profileId) {
@@ -116,9 +91,6 @@ export async function createPayment(
 
   const paymentId = input.requestId?.toLowerCase() ?? randomUUID();
   const prior = input.requestId ? await svc.existingPaymentCreation(svc.sql, input, paymentId) : null;
-  // RC-merchant-08: new intake only. A prohibited category, a restricted one with blank reserve terms, and a rail the
-  // category does not allow are refused by name before any row. A retry of a payment that exists is not new intake.
-  // The guard slot re-checks inside the admission transaction.
   if (!prior) {
     assertCategoryAllows(await merchantCategoryRule(svc.sql, input.merchantId), input.railAdapter, {
       sandboxKey: input.keyEnv === 'sandbox',
@@ -143,7 +115,6 @@ export async function createPayment(
       },
     },
     async (tx, admitted) => {
-      // Merchant lock and the guard already ran in admitPaymentOperation.
       const existing = await svc.existingPaymentCreation(tx, input, paymentId);
       if (existing) return existing;
       if (custody === 'merchant_wallet') paymentFeeBpsOf(await svc.getMerchant(input.merchantId, tx), svc.defaultFeeBps);
@@ -170,11 +141,6 @@ export async function admitPaymentOperation<T>(
         svc.assertMerchantActive(merchant);
         if (input.beforeIdentityAdmit) await input.beforeIdentityAdmit(tx, merchant);
       },
-      // Seam: runs inside the effect transaction on both the identity and the
-      // no-identity path, so no admission skips it, and at ONE point in the lock
-      // order on both (seams/guards.ts): merchant row, guard, payment row. With
-      // identity on, the wrapper has already taken the merchant lock; without
-      // it, take the same lock here, before the guard.
       async (tx, admitted) => {
         if (!admitted) svc.assertMerchantActive(await svc.lockMerchantEligibility(tx, input.merchantId));
         await svc.guards.beforePaymentAdmit({
@@ -195,24 +161,8 @@ export async function admitPaymentOperation<T>(
   }
 }
 
-/**
- * A payment that was already captured: captured, settled, refunded or disputed. A capture call on one returns it as it
- * is and appends nothing. `disputed -> captured` is in TRANSITIONS only for a won dispute (restoreAfterWonDispute), so
- * capture does not read that table: a capture retried after a dispute opened would append a second `captured` event and
- * double the captured and refundable totals.
- */
 const BEYOND_CAPTURE: ReadonlySet<string> = new Set(['captured', 'settled', 'refunded', 'disputed']);
 
-/**
- * Fresh, replay or recovery for a payment admission, from durable state, read
- * without locking the payment row (the guard runs before it is locked).
- *   create     the payment row exists: an idempotent repeat.
- *   authorize  already authorized or beyond: an idempotent repeat.
- *   capture    already captured or beyond: an idempotent repeat; still
- *              `authorized` but the ledger already holds the capture key: a
- *              recovery (the post landed, the projection did not).
- * A rail capture whose ledger post rolled back leaves no trace and is `fresh`.
- */
 export async function classifyPaymentAdmission(
   svc: PayServiceInternal,
   tx: Queryable,
@@ -268,14 +218,6 @@ export async function existingPaymentCreation(
   return svc.view(tx, current);
 }
 
-/**
- * `created → authorized`.
- *
- * No value moves here on any rail. A card authorization is a promise; a
- * crypto "authorization" is a confirmed transfer that is already ours but is
- * not booked until capture. Either way the ledger is untouched, which is why
- * this method can be retried freely.
- */
 export async function authorize(
   svc: PayServiceInternal,
   paymentId: string,
@@ -284,8 +226,6 @@ export async function authorize(
   return withMoneySpan('pay.authorize', { operation: 'authorize', paymentId }, async () => {
     const original = await readPayment(svc.sql, paymentId);
     if (['authorized', 'captured', 'settled'].includes(original.status)) return svc.getPayment(paymentId);
-    // Checkout commits a prepared row with its create marker before asking
-    // identity. A cancelled creation must never become a usable instruction.
     if (svc.identityOperationAdmission) {
       const prepared =
         await svc.sql`SELECT payload FROM pay.payment_admissions WHERE business_id=${`payment.create:${paymentId.toLowerCase()}`}`;
@@ -319,15 +259,10 @@ export async function authorize(
       async (tx, admitted) => {
         const observed = await readPayment(tx, paymentId);
 
-        // Idempotent: an authorization that already happened is not an error.
         if (observed.status === 'authorized' || observed.status === 'captured' || observed.status === 'settled') {
           return { declined: false as const, view: await svc.view(tx, observed) };
         }
 
-        // Global money lock order: merchant eligibility (taken in
-        // admitPaymentOperation, before the guard), then payment. Settlement
-        // freezes use the same order. Re-check the payment after both locks: it
-        // may have completed while this operation waited on a cutoff/settlement.
         const row = await lockPayment(tx, paymentId);
         if (row.status === 'authorized' || row.status === 'captured' || row.status === 'settled') {
           return { declined: false as const, view: await svc.view(tx, row) };
@@ -341,9 +276,6 @@ export async function authorize(
         )
           throw new PayError('Authorization payload changed after admission', 'pay.identity_admission_conflict');
 
-        // A flagged payment on a live rail never reaches the rail. createPayment
-        // refuses the same pair first. This catches a row inserted without that
-        // check. Nothing is posted and authorize is not called.
         if ((await svc.paymentIsSandbox(tx, row.id)) && !isSandboxRailId(row.rail_adapter)) {
           throw new PayError(
             'A sandbox API key cannot create a payment on a live rail. NOTHING WAS ATTEMPTED.',
@@ -354,10 +286,8 @@ export async function authorize(
 
         const adapter = svc.rails.require(row.rail_adapter, 'authorize');
         refuseUnusableRail(adapter, svc.now());
-        // RC-merchant-09: a payment held for a payer-name review is not taken in by any door until the review decides.
         if (adapter.checksPayerName) await assertNoPayerNameHold(tx, row.id);
 
-        // Launch money model: a payment to its business's own wallet carries that address to the rail.
         const receiveAt = await receivingAddressOf(tx, row.id);
         const intent: PaymentIntent = {
           paymentId: row.id,
@@ -370,10 +300,6 @@ export async function authorize(
         };
 
         const result = await withRailSpan(adapter.id, 'authorize', async () => adapter.authorize(intent));
-        // Health flipped between the gate above and this call, or the adapter
-        // clock and this service's clock disagree. That is not a decline: the
-        // rail never looked at the payment. Throw inside the transaction so
-        // it rolls back, the row stays `created`, and no event is kept.
         if (!result.ok && isRailHealthBlockingCode(result.failureCode ?? '')) {
           const failureCode = railReasonCode(result.failureCode ?? '');
           throw new PayError(
@@ -384,13 +310,10 @@ export async function authorize(
         }
         await appendEvent(tx, row.id, 'rail.authorize', railPayload(result));
 
-        // RC-merchant-09: on a rail the payer pushes money to, the name of every transfer the rail counted is checked here,
-        // in this transaction and under this lock, before any of it is authorized. One that fails holds the payment.
         if (result.ok && adapter.checksPayerName) {
           const received = result.status === 'pending' ? pendingReceived(result) : result.amount;
           const names = await holdOnPayerNames(tx, svc.payerNameMatchRule, row, { payerNames: result.payerNames, received });
           if (names === 'held') {
-            // The reference stays, so the payer's page still says where the money went. Nothing else moves.
             await tx`UPDATE pay.payments SET rail_ref = ${result.railRef || null}, updated_at = now() WHERE id = ${row.id}`;
             return { declined: false as const, view: await svc.view(tx, { ...row, rail_ref: result.railRef || null }) };
           }
@@ -402,18 +325,10 @@ export async function authorize(
             failureReason: result.failureReason ?? null,
           });
           await tx`UPDATE pay.payments SET status = 'failed', updated_at = now() WHERE id = ${row.id}`;
-          // Recorded, then thrown OUTSIDE the transaction. Throwing from in
-          // here would roll back the very rows that say the payment failed,
-          // and the next call would ask a rail that has already declined.
           return { declined: true as const, result, view: await svc.view(tx, { ...row, status: 'failed' }) };
         }
 
         if (result.status === 'pending') {
-          // The rail has taken the request but not completed it — on
-          // crypto-native, the payer has not sent yet or is not deep enough.
-          // The payment stays `created`: nothing has been authorized, and
-          // saying otherwise is how a merchant ships against a transfer that
-          // is still reorganisable.
           await tx`
             UPDATE pay.payments SET rail_ref = ${result.railRef || null}, updated_at = now() WHERE id = ${row.id}
           `;
@@ -421,10 +336,6 @@ export async function authorize(
           return { declined: false as const, view: await svc.view(tx, { ...row, rail_ref: result.railRef || null }) };
         }
 
-        // What the rail authorized is what was agreed — it may exceed what was
-        // asked (a payer who overpays on-chain has still sent the funds, and
-        // they are at an address we control). Booking the smaller number would
-        // strand the difference.
         await tx`
           UPDATE pay.payments
              SET status = 'authorized', rail_ref = ${result.railRef},
@@ -460,7 +371,6 @@ export async function authorize(
   });
 }
 
-/** Only an authorized payment is captured. */
 function assertCapturable(row: { id: string; status: string }): void {
   if (row.status === 'authorized') return;
   throw new PayError(`Payment ${row.id} is ${row.status}; only an authorized payment is captured`, 'pay.invalid_transition', {
@@ -469,27 +379,12 @@ function assertCapturable(row: { id: string; status: string }): void {
   });
 }
 
-/**
- * `authorized → captured`. THE INBOUND MONEY PATH.
- *
- * The rail moves first and the ledger books second: we only book value we
- * know has arrived.
- *
- * IF THIS CRASHES BETWEEN THE TWO, whose funds are stranded? Nobody's, but
- * they are in the wrong place for a while — captured at the rail, not yet in
- * the merchant's clearing account. The payment is still `authorized`, the
- * adapter's `capture` is idempotent, and `payment.capture:<paymentId>` means
- * the ledger post cannot double. Re-running this method finishes the job and
- * the merchant is made whole. That is the entire reason both halves are keyed
- * on the payment rather than on the attempt.
- */
 export async function capture(
   svc: PayServiceInternal,
   paymentId: string,
   options: {
     amount?: Amount;
     identityAuthority?: import('@intafaced/contracts').IdentityOperationIntent['authority'];
-    /** The caller's API key. A sandbox key cannot capture into the live book. */
     keyEnv?: 'sandbox';
   } = {},
 ): Promise<PaymentView> {
@@ -525,7 +420,6 @@ export async function capture(
           // earlier, a cutoff could commit after this check but before the
           // irreversible capture, recreating the stale-eligibility race.
           const row = await lockPayment(tx, paymentId);
-          // A concurrent capture, and then a dispute, can land between the first read and this lock.
           if (BEYOND_CAPTURE.has(row.status)) return svc.view(tx, row);
           assertCapturable(row);
           if (svc.rails.has(row.rail_adapter) && svc.rails.get(row.rail_adapter).checksPayerName) await assertNoPayerNameHold(tx, row.id);
@@ -549,9 +443,6 @@ export async function capture(
               );
             }
             if (options.amount < authorized) {
-              // §6.1's interface is `capture(ref: string)` — there is nowhere to
-              // put a partial amount. Refusing is honest; capturing the full
-              // authorization while telling the caller we captured less is not.
               throw new PayError(
                 'Partial capture is not expressible through the RailAdapter interface (§6.1) — refund the difference instead',
                 'pay.partial_capture_unsupported',
@@ -564,7 +455,6 @@ export async function capture(
             throw new PayError(`Payment ${row.id} has no rail reference to capture`, 'pay.invalid_transition');
           }
 
-          // Launch money model (OWNER 226): outside-custody capture adopts an already-booked fee before reading the current rate.
           const custody = row.custody ?? 'platform';
           const outside = custody !== 'platform';
           const bookedFee =
@@ -573,8 +463,6 @@ export async function capture(
               : null;
           const feeCall = outside && !bookedFee ? await outsideCustodyFeeCall(svc, tx, row, authorized) : null;
 
-          // Before the rail and before the ledger. A sandbox key's capture
-          // recipe debits live clearing; refusing here posts nothing.
           svc.refuseSandboxLive(
             options.keyEnv === 'sandbox' || (await svc.paymentIsSandbox(tx, row.id)),
             postRecipeRequest(
@@ -594,24 +482,16 @@ export async function capture(
           refuseUnusableRail(adapter, svc.now());
           const railRef = row.rail_ref;
 
-          // The whole authorization, named: a chain address can receive more after authorize, and the rail books what it authorized.
           const result = await withRailSpan(adapter.id, 'capture', async () => adapter.capture(railRef, { authorized }));
           await appendEvent(tx, row.id, 'rail.capture', railPayload(result));
 
           if (!result.ok) {
-            // NOT marked failed. An authorization whose capture failed is still
-            // an authorization, and a retry is the normal response. Marking it
-            // failed here would abandon a buyer's held funds on a transient
-            // acquirer error.
             throw new PayError(result.failureReason ?? 'Rail failed to capture', 'pay.rail_failed', {
               failureCode: result.failureCode,
             });
           }
 
           if (result.amount !== authorized || result.assetId !== row.currency) {
-            // The rail captured something other than what we authorized. Book
-            // neither number: one of the two systems is wrong and guessing which
-            // is how a discrepancy becomes a loss.
             throw new PayError(
               `Rail captured ${formatAmount(result.amount)} against an authorization of ${formatAmount(authorized)}`,
               'pay.rail_amount_mismatch',
@@ -619,7 +499,6 @@ export async function capture(
             );
           }
 
-          // Outside custody books only our fee once (adopting an existing post); a zero fee posts nothing.
           const posted = outside
             ? (bookedFee ?? (feeCall ? await postPayRecipe(svc.ledger, feeCall) : null))
             : await postPayRecipe(
@@ -634,8 +513,6 @@ export async function capture(
                 }),
               );
 
-          // The rail holds the funds (RC-merchant-10): record its word in this transaction, so a capture is never on the
-          // book without the hold the rail reported. Settlement waits for the rail's `funds.available` delivery.
           if (result.funds?.state === 'pending') {
             await recordFundsPending(tx, row.id, {
               ...(result.funds.availableOn ? { availableOn: result.funds.availableOn } : {}),
@@ -643,7 +520,6 @@ export async function capture(
             });
           }
 
-          // The reconciler calls this same function and does not post again.
           const view = await svc.finishBookedCapture(tx, row, {
             ledgerTxId: posted?.id ?? null,
             amount: result.amount,
@@ -661,12 +537,6 @@ export async function capture(
   );
 }
 
-/**
- * What a capture does after the ledger post has succeeded: count intake, append
- * the captured event, project the status, close the checkout. No ledger post.
- * `capture` calls it after `postPayRecipe`. The authorized-capture reconciler
- * calls it when that key is already on the book.
- */
 export async function finishBookedCapture(
   svc: PayServiceInternal,
   tx: Queryable,
@@ -679,8 +549,6 @@ export async function finishBookedCapture(
     merchantId: row.merchant_id,
     assetId: row.currency,
     amount: booked.amount,
-    // Live capture omits this: the guard clock is the booking time. The reconciler
-    // passes the ledger postedAt so the cap period is the booking, not the run.
     ...(booked.postedAt ? { at: booked.postedAt } : {}),
   });
   await appendEvent(tx, row.id, 'captured', {
@@ -689,18 +557,12 @@ export async function finishBookedCapture(
     ledgerTxId: booked.ledgerTxId,
   });
   await tx`UPDATE pay.payments SET status = 'captured', updated_at = now() WHERE id = ${row.id}`;
-  // Same transaction as the capture. A hosted checkout that says "paid" out of
-  // step with the book is the failure this feature exists to avoid.
   await completeCheckoutSession(tx, { id: row.id, amount: booked.amount, currency: row.currency });
   return svc.view(tx, { ...row, status: 'captured' });
 }
 
 const PricingHistoryRow = z.object({ from_fee_bps: z.number().int() });
 
-/**
- * Finish `authorized` payments whose ledger capture key already exists.
- * Does not post. `mode: 'off'` throws and reads nothing.
- */
 export async function reconcileAuthorizedCaptures(
   svc: PayServiceInternal,
   input: CaptureReconcileInput,
@@ -761,7 +623,6 @@ export async function reconcileAuthorizedCaptures(
   }
 }
 
-/** What a `pending` result says has arrived so far (`raw.received`, a decimal string); none when it says nothing readable. */
 function pendingReceived(result: RailResult): Amount {
   const received = result.raw?.received;
   if (typeof received !== 'string') return 0n;
@@ -793,12 +654,6 @@ function paymentCaptureCall(input: {
   };
 }
 
-/**
- * A previously booked outside-custody fee for this payment, read back by its idempotency key before capture reads the
- * current rate. Verifies key, module, reason, the exact two fee legs (`fees:pay` debit and business/partner receivable
- * credit in `row.currency` with a positive amount within `authorized`), and any metadata present (HTTP `getTxByKey`
- * returns `meta: {}`). Refuses `pay.ledger_receipt_mismatch` if the key holds a transaction that does not match.
- */
 async function existingOutsideCustodyFee(
   svc: PayServiceInternal,
   row: PaymentRow & { custody: 'merchant_wallet' | 'partner' },
@@ -893,14 +748,6 @@ function outsideFeeMetaMatches(
   return true;
 }
 
-/**
- * Our fee on a payment held outside our book (launch money model, OWNER 226; J-merchant-04's Money line): the business owes
- * it on a payment to its own wallet (`merchantFeeEarn`), the acquiring partner on one it took (`partnerFeeEarn`, the rail
- * as the partner). Both are keyed on the payment, so it is booked once however often capture runs. On the business's own
- * wallet the fee is its pricing or the published default (blank refuses `pay.fee_bps_unset`); with the partner it is our
- * rate in that partner's contract (`PAY_PARTNER_FEE_BPS`; unset refuses `pay.partner_fee_rate_unset`), never the business's
- * price. Null when the fee rounds to nothing.
- */
 async function outsideCustodyFeeCall(
   svc: PayServiceInternal,
   tx: Queryable,

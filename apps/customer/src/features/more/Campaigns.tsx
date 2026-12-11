@@ -1,7 +1,7 @@
 // volt-room: /campaigns
 // volt-room: /campaigns/mine
 import { useState, type ReactNode } from 'react';
-import { Button, Field, Tag, TextArea } from '@intafaced/ui/lit';
+import { Button, Field, Tag, TextArea, Text } from '@intafaced/ui/lit';
 import { OverviewTemplate, RecordListTemplate, SectionTabs } from '@intafaced/ui/lit/templates';
 import { useApi } from '../session';
 import { CampaignCatalogue, MyCampaigns } from './campaign-catalogue';
@@ -12,14 +12,11 @@ import type { ApiResult } from '../../shared/api';
 import { AGENTS_GROWTH_PROPOSE } from '@intafaced/contracts/agents-growth-procedures';
 
 type Tab = 'Catalogue' | 'Journey' | 'Mine' | 'Propose';
-/** One step of how a campaign runs: whether it can run today and, if not, the blocker in words. */
 type JourneyStep = { id: string; title: ReactNode; body: ReactNode; state: 'ready' | 'blocked'; stateLabel: ReactNode; reason?: ReactNode };
 const TABS: readonly Tab[] = ['Catalogue', 'Journey', 'Mine', 'Propose'];
 const STEPS = ['discover', 'join', 'tasks', 'reward'] as const;
-/** Steps svc-campaigns serves today. Tasks and rewards wait for task campaigns and the reward saga. */
 const OPEN_STEPS: ReadonlySet<string> = new Set(['discover', 'join']);
 
-/** The campaign rooms on the overview template: /campaigns opens on the catalogue. */
 export function CampaignsRoom({
   initial = 'Catalogue',
   title,
@@ -40,13 +37,10 @@ export function CampaignsRoom({
   );
 }
 
-/** /campaigns/mine on the record-list template: my joined campaigns and my vouchers. */
 export function CampaignsMineRoom({ title, description }: { title: string; description: string }) {
   return <RecordListTemplate title={title} description={description} state={{ kind: 'ready' }} list={<Campaigns initial="Mine" />} />;
 }
 
-/** Campaign rooms: the published catalogue, how a campaign runs, the campaigns I joined and my vouchers (/campaigns/mine), and a
- * draft-only proposal. Tasks and rewards state their blockers and show no invented progress or reward. */
 export function Campaigns({ initial = 'Catalogue' }: { initial?: 'Catalogue' | 'Mine' }) {
   const [tab, setTab] = useState<Tab>(initial);
   const { t } = campaignsDepthCopy.useCopy();
@@ -70,11 +64,15 @@ function HowItWorks() {
   }));
   return (
     <section>
-      <h2>{t('journeyTitle')}</h2>
+      <Text as="h2" variant="heading">
+        {t('journeyTitle')}
+      </Text>
       <ol className="lt-rows" aria-label={t('journeyLabel')}>
         {steps.map((step) => (
           <li key={step.id} data-step={step.state}>
-            <h3>{step.title}</h3>
+            <Text as="h3" variant="label">
+              {step.title}
+            </Text>
             <Tag tone={step.state === 'ready' ? 'up' : 'neutral'}>{step.stateLabel}</Tag>
             <p>{step.body}</p>
             {step.reason ? <p className="lt-hint">{step.reason}</p> : null}
@@ -120,7 +118,9 @@ function Propose() {
   }
   return (
     <section>
-      <h2>{t('proposeTitle')}</h2>
+      <Text as="h2" variant="heading">
+        {t('proposeTitle')}
+      </Text>
       <p className="lt-hint">
         <Copy k="proposeIntro" />
       </p>
@@ -157,9 +157,9 @@ function Propose() {
       {outcome && !outcome.ok ? <p role="alert">{outcome.message}</p> : null}
       {outcome?.ok && outcome.data.status === 'proposal' ? (
         <div role="status">
-          <h3>
+          <Text as="h3" variant="label">
             <Copy k="resultProposal" />
-          </h3>
+          </Text>
           <p>
             <Copy k="resultProposalBody" />
           </p>
@@ -171,9 +171,9 @@ function Propose() {
       ) : null}
       {outcome?.ok && outcome.data.status === 'refuse' ? (
         <div role="status">
-          <h3>
+          <Text as="h3" variant="label">
             <Copy k="resultRefuse" />
-          </h3>
+          </Text>
           <p>
             <Copy k={`refuse_${outcome.data.reason}`} />
           </p>

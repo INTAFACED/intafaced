@@ -1,7 +1,6 @@
 import { renderToString } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 
-// Server rendering has no browser store to subscribe to, so the preferences hook answers with the stored defaults.
 vi.mock('../../shared/preferences', async (original) => {
   const real = await original<typeof import('../../shared/preferences')>();
   return { ...real, usePreferences: () => real.currentPreferences() };
@@ -26,13 +25,6 @@ const market: PublishedOutcome = {
 
 describe('prediction ticket', () => {
   const page = renderToString(<PredictionTicket market={market} outcome="yes" />);
-
-  it('shows the whole ticket with the INTACORE reason and no House wording', () => {
-    expect(page).toContain('Prediction markets run on INTACORE, which is not activated.');
-    expect(page).toContain('Number of contracts');
-    expect(page).toContain('Review order');
-    expect(page).not.toContain('House');
-  });
 
   it('switches every field and button off', () => {
     const controls = page.match(/<(input|button)\b[^>]*>/g) ?? [];

@@ -1,15 +1,6 @@
-/**
- * Decimal-string discipline for the QuantLib adapter wire.
- *
- * This is not the ledger. Do not import ledger-client here — adapter ≠ book.
- * Inputs that are JS numbers are refused (IEEE never enters the public API).
- */
-
 const SIGNED_DECIMAL = /^-?(?:0|[1-9]\d*)(?:\.\d+)?$/;
 
 export const VANILLA_FIELDS = ['strike', 'spot', 'volatility', 'timeToExpiry', 'riskFreeRate', 'dividendYield'] as const;
-
-export type VanillaField = (typeof VANILLA_FIELDS)[number];
 
 export type DecimalRead =
   | { readonly ok: true; readonly value: string }

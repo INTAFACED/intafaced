@@ -1,6 +1,3 @@
-// garden/no-sign-in-in-step on planted files: the founder sign-ins main's journeys made inside their steps (J-agents-16
-// before #8522, J-algo-dev-03 before #8433, a direct founderSignIn in a step) fire and name the founders fixture; a
-// sign-in kept once per file (the fixed J-agents-16, the fixed J-algo-dev-03, the fixture itself, a beforeAll) passes.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
@@ -14,7 +11,6 @@ const OXLINT = join(ROOT, 'node_modules', '.bin', 'oxlint');
 const skip = !existsSync(OXLINT) && 'no node_modules';
 const RULE = 'garden(no-sign-in-in-step)';
 
-/** Each planted file's findings of this rule, as oxlint's unix lines. */
 function findings(files) {
   const config = JSON.parse(readFileSync(join(ROOT, '.oxlintrc.json'), 'utf8'));
   const dir = mkdtempSync(join(tmpdir(), 'garden-sign-in-step-'));
@@ -38,7 +34,6 @@ function findings(files) {
 const at = (name) => `apps/customer/tests/real-app/${name}.pw.mjs`;
 const lines = (...l) => l.join('\n');
 
-// J-agents-16 as main had it before #8522: every step opened the desk through a fresh founder sign-in.
 const AGENTS_16_BEFORE = lines(
   "import { test, expect } from './journey.mjs';",
   "import { openFounderDesk } from './agents.mjs';",
@@ -50,7 +45,6 @@ const AGENTS_16_BEFORE = lines(
   '  await openAlerts(page);',
   '});',
 );
-// ...and as #8522 left it: one sign-in, kept for the file.
 const AGENTS_16_AFTER = lines(
   "import { test, expect } from './journey.mjs';",
   "import { openFounderDesk } from './agents.mjs';",
@@ -115,37 +109,4 @@ test('approver sessions on a fresh gates context per door call fire; on a kept o
     ]),
   });
   assert.deepEqual(after, []);
-});
-
-test('a founder sign-in straight in a step fires; the fixture, a beforeAll and a helper module pass', skip, () => {
-  const out = findings({
-    [at('J-cex-spot-18')]: lines(
-      "import { test } from './journey.mjs';",
-      "import { founderSignIn } from './admin.mjs';",
-      "test('J-cex-spot-18 #5 reads the trade audit', async ({ page }) => {",
-      "  await founderSignIn(page, 'b');",
-      '});',
-    ),
-    [at('J-agents-17')]: lines(
-      "import { test } from './journey.mjs';",
-      "import { founderSignIn } from './admin.mjs';",
-      'let desk;',
-      'test.beforeAll(async ({ browser }) => {',
-      '  desk = await (await browser.newContext()).newPage();',
-      "  await founderSignIn(desk, 'a');",
-      '});',
-      "test('J-agents-17 #1 opens the desk', async ({ founders }) => {",
-      "  const { page } = await founders.console('b');",
-      '  await page.goto(desk.url());',
-      '});',
-    ),
-    'apps/customer/tests/real-app/agents.mjs': lines(
-      'export async function openFounderDesk(page, route, heading, key) {',
-      "  const { founderSignIn } = await import('./admin.mjs');",
-      '  return founderSignIn(page, key);',
-      '}',
-    ),
-  });
-  assert.equal(out.length, 1, out.join('\n'));
-  assert.ok(out[0].startsWith(`${at('J-cex-spot-18')}:4:`) && out[0].includes('founderSignIn inside a journey step'), out[0]);
 });

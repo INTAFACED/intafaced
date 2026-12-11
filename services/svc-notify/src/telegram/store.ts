@@ -1,21 +1,13 @@
 import type { Sql } from 'postgres';
 import { z } from 'zod';
 
-/**
- * What the Telegram desk keeps: one-time link codes (their digest only), chat links, profit targets, margin crossings and
- * the alert outbox. `MemoryTelegramStore` and `PostgresTelegramStore` answer the same way; the desk test drives the first,
- * `store.pg.test.ts` proves the second.
- */
-
 export interface TelegramLink {
   readonly userId: string;
   readonly chatId: string;
-  /** The chat's handle as Telegram reported it when the code was sent; null where it sent none. */
   readonly handle: string | null;
   readonly linkedAt: Date;
 }
 
-/** A margin-use level's state for one account: which crossing it is on, and whether that crossing may still fire. */
 export interface TelegramMark {
   readonly episode: number;
   readonly armed: boolean;
@@ -35,20 +27,16 @@ export type RedeemOutcome =
   { readonly ok: true; readonly link: TelegramLink } | { readonly ok: false; readonly reason: 'invalid' | 'chat_taken' };
 
 export interface TelegramStore {
-  /** Stores a code's digest for the person, replacing any code of theirs not yet used. */
   putCode(userId: string, digest: string, expiresAt: Date): Promise<void>;
-  /** Uses a code once: a code that is unknown, expired or already used is `invalid`; a chat linked to someone else is `chat_taken`. */
   redeemCode(digest: string, chat: { readonly chatId: string; readonly handle: string | null }, now: Date): Promise<RedeemOutcome>;
   linkByChat(chatId: string): Promise<TelegramLink | null>;
   linkByUser(userId: string): Promise<TelegramLink | null>;
   links(): Promise<readonly TelegramLink[]>;
-  /** Removes the link and every alert not yet sent to it. */
   unlink(userId: string): Promise<boolean>;
   profitTarget(userId: string): Promise<string | null>;
   setProfitTarget(userId: string, target: string | null): Promise<void>;
   mark(userId: string, mark: string): Promise<TelegramMark>;
   setMark(userId: string, mark: string, state: TelegramMark): Promise<void>;
-  /** Raises an alert under its business key: false when that key was raised before. */
   claimAlert(alert: NewTelegramAlert): Promise<boolean>;
   unsent(limit: number): Promise<readonly TelegramAlertRow[]>;
   markSent(userId: string, alertKey: string, at: Date): Promise<void>;
@@ -134,7 +122,6 @@ export class MemoryTelegramStore implements TelegramStore {
     if (a && a.sentAt === null) a.sentAt = at;
   }
 
-  /** Everything held, for a test to prove what is not stored. */
   dump(): unknown {
     return {
       codes: [...this.codes.entries()].map(([digest, c]) => ({ digest, userId: c.userId, expiresAt: c.expiresAt.toISOString() })),
@@ -160,7 +147,6 @@ const firstLink = (rows: unknown): TelegramLink | null => {
   return row ? linkOf(row) : null;
 };
 
-/** Another person linked the chat in the same moment: thrown to roll the redeem back. */
 class ChatTakenRace extends Error {}
 
 export class PostgresTelegramStore implements TelegramStore {
@@ -182,8 +168,6 @@ export class PostgresTelegramStore implements TelegramStore {
         const [holder] = UserRow.array().parse(await tx`SELECT user_id FROM notify.telegram_links WHERE chat_id = ${chatId}`);
         if (holder && holder.user_id !== code.user_id) return { ok: false, reason: 'chat_taken' };
         await tx`DELETE FROM notify.telegram_link_codes WHERE user_id = ${code.user_id} AND digest = ${digest}`;
-        // The person's old chat, if any, is replaced. A chat another person linked in the same moment wins the race: the
-        // insert absorbs the clash on either key and this code links nothing.
         await tx`DELETE FROM notify.telegram_links WHERE user_id = ${code.user_id}`;
         const link = firstLink(
           await tx`
@@ -195,7 +179,6 @@ export class PostgresTelegramStore implements TelegramStore {
         return { ok: true, link };
       })
       .catch((err: unknown): RedeemOutcome => {
-        // Rolled back: the person keeps their code and their old chat.
         if (err instanceof ChatTakenRace) return { ok: false, reason: 'chat_taken' };
         throw err;
       });
@@ -273,10 +256,6 @@ export class PostgresTelegramStore implements TelegramStore {
   }
 }
 
-/**
- * The TEST age door's subject (J-charts-desk-21 #1): a person's unused link code, made `ms` older, so its five minutes
- * pass as if waited out. The id is the person's user id; their code's own times move back together. Null with no code.
- */
 export function ageTelegramLinkCode(sql: Sql): (id: string, ms: number) => Promise<Record<string, string | null> | null> {
   return async (id, ms) => {
     const rows = z

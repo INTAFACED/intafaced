@@ -24,34 +24,21 @@ export interface AnnouncementDeskDeps {
   readonly now: () => string;
 }
 
-/** The row id follows from the business key, so a save sent twice can only ever name one row. */
-export function announcementIdFor(key: string): string {
+function announcementIdFor(key: string): string {
   const h = createHash('sha256').update(key).digest('hex');
   return `${h.slice(0, 8)}-${h.slice(8, 12)}-5${h.slice(13, 16)}-8${h.slice(17, 20)}-${h.slice(20, 32)}`;
 }
 
 const iso = (v: string) => new Date(v).toISOString();
 
-/** The action with its keys in one order: jsonb hands them back reordered. */
 const actionText = (action: AnnouncementAction) =>
   JSON.stringify(Object.fromEntries(Object.entries(action).sort(([a], [b]) => a.localeCompare(b))));
 
-/** What a save asked for, in one comparable form: a replay must ask for the same thing (the start the founder typed). */
 const asked = (a: Pick<Announcement, 'kind' | 'title' | 'body' | 'action' | 'endsAt'>, startsAt: string) =>
   JSON.stringify([a.kind, a.title, a.body, actionText(a.action), iso(startsAt), iso(a.endsAt)]);
 
-/** A published window shows from when it was published at the earliest, so it never holds time that has already gone. */
 const later = (a: string, b: string) => (Date.parse(a) >= Date.parse(b) ? a : b);
 
-/**
- * The console's announcement banner (OPS-admin-access-08, admin-access-035). A founder saves an announcement as a draft or
- * published at once, and publishes or withdraws it later. Only one shows at a time: publishing one whose window overlaps
- * another published one refuses `ops.banner_conflict` (the store's lock and the table's exclusion constraint hold the same
- * rule). A window that ends before it starts, or (to publish) has already ended, refuses `ops.banner_window_invalid`. A
- * window published with a start already past shows from the moment it was published: an announcement that has ended never
- * blocks a new one over time it can no longer show.
- * No money moves; nothing here reads or writes the posting freeze, an account or svc-notify's public notice board.
- */
 export class AnnouncementDesk {
   constructor(private readonly deps: AnnouncementDeskDeps) {}
 
@@ -119,7 +106,6 @@ export class AnnouncementDesk {
     });
   }
 
-  /** Publish a draft, or withdraw one (draft or published). Doing either again is a logged no-op. */
   async change(actorId: string, input: AnnouncementChangeInput): Promise<AnnouncementWriteOutput> {
     const now = this.deps.now();
     return this.store().change(async (locked) => {

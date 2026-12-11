@@ -1,9 +1,3 @@
-/**
- * The answer schemas of the copy follow doors (`trade.copy.*`): each names every key its handler answers with
- * (`answerKeys`) and checks no more than the handler's own type, so a reply leaves exactly as it did before the schema
- * was added. Every answer here is built key by key (follows.ts, leader-listing.ts, leader-profile.ts,
- * copied-positions.ts, venue-copy.ts, copy-service.ts), so nothing outside these keys is ever stripped.
- */
 import { answerKeys } from '../answer-keys.js';
 import type { CheckVenueFollowAnswer, CopyService } from './copy-service.js';
 import type { PresentCopyFollow } from './follows.js';

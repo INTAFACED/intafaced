@@ -16,7 +16,6 @@ use postgres::{Client, NoTls, Transaction};
 
 use service_kit::pg::db_message;
 
-/// Every migration file, by name, as built into the binary.
 pub const FILES: [(&str, &str); 68] = [
     (
         "0000_ledger_init.down.sql",
@@ -299,7 +298,6 @@ fn db(e: &postgres::Error) -> String {
     db_message(e)
 }
 
-/// The same key for up and down, so two runners cannot apply one file.
 fn lock(tx: &mut Transaction<'_>) -> Result<(), String> {
     tx.execute(
         "SELECT pg_advisory_xact_lock(hashtext('ledger.migrate')::bigint)",
@@ -309,7 +307,6 @@ fn lock(tx: &mut Transaction<'_>) -> Result<(), String> {
     .map_err(|e| db(&e))
 }
 
-/// Runs the built-in migrations against `url`, writing the runner's lines to `out`.
 pub fn run(url: &str, down: bool, out: &mut impl Write) -> Result<(), String> {
     let mut sql = Client::connect(url, NoTls).map_err(|e| db(&e))?;
     let result = apply(&mut sql, &FILES, down, out);
@@ -317,7 +314,6 @@ pub fn run(url: &str, down: bool, out: &mut impl Write) -> Result<(), String> {
     result
 }
 
-/// `runMigrations(sql, { migrationsDir, down })` over `files` (name, body), as the TypeScript runner reads a folder.
 pub fn apply(
     sql: &mut Client,
     files: &[(&str, &str)],
@@ -331,7 +327,6 @@ pub fn apply(
             .find(|(n, _)| *n == name)
             .map(|(_, body)| *body)
     };
-    // The bootstrap schema is owned by this service. Serialize tracking DDL too.
     let mut tx = sql.transaction().map_err(|e| db(&e))?;
     lock(&mut tx)?;
     tx.batch_execute(
@@ -351,7 +346,6 @@ pub fn apply(
     ups.sort_unstable();
 
     if down {
-        // One transaction owns the book check, every reversal, and its tracking row.
         let mut tx = sql.transaction().map_err(|e| db(&e))?;
         lock(&mut tx)?;
         let applied: Vec<String> = tx

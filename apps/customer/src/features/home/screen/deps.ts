@@ -1,6 +1,3 @@
-// The only file in this screen that knows where the shared pieces come from: the data layer in ../../data (B3) and the
-// feature registry (B2). Home draws from the Volt kit (@intafaced/ui/lit) and its own parts (./volt-parts).
-
 export {
   fmtAmount,
   fmtChangeLine,
@@ -16,10 +13,8 @@ export {
   useSparklines,
 } from '../../../data';
 export type { ActivityFeed, ActivityItem, Decimal, Loadable, MarketRow, TickerRow } from '../../../data';
-// One total: Home reads the same source as the Money screen (the bank's valuation, which counts named accounts).
 export { moneyUnitOf, useDisplayRate, useHomePortfolio } from '../../money';
 export { DerivedTotalTag } from '../../money';
-// One row per movement, as the Activity room groups them (an order's fills, holds and fees are one row).
 export { groupActivity } from '../../money';
 export { detailHref } from '../../money';
 export type { HomeHolding, HomePortfolio } from '../../money';
@@ -29,7 +24,6 @@ export { dec, decOrNull, ratio, roundScaled, str, sub, toFixedString } from '../
 export { isHiddenPath } from '../../../app/feature-registry';
 export { coinHref } from '../../../app/navigation';
 
-// The inbox's own row and read, so Home shows the newest notification exactly as Notifications does.
-export { NotificationRow } from '../../../screens/notifications/NotificationRow';
-export { useInboxView } from '../../../screens/notifications/use-notifications';
-export type { Notification } from '../../../screens/notifications/notify-api';
+export { NotificationRow } from '../../notifications';
+export { useInboxView } from '../../notifications';
+export type { Notification } from '../../notifications';

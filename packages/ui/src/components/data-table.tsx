@@ -1,6 +1,5 @@
 import type { ReactNode } from 'react';
 
-/** Semantic, horizontally scrollable table using the Money activity list's quiet row treatment. */
 export function DataTable({ headers, children, label }: { headers: readonly ReactNode[]; children: ReactNode; label: string }) {
   return (
     <div

@@ -1,14 +1,3 @@
-/**
- * Convert settle — named recipes on the ledger's `postRecipe` door (Doctrine §0.6); the ledger builds each post.
- *
- * Principal house inventory at the **bound** quoted notional. Spread is
- * disclosed on the quote; fee bps stay 0 (no silent second markup). This is
- * not a book trade: matching is never called.
- *
- * Bound-but-not-settled convertExecute does not re-check expiry. Default
- * `now = new Date()` so that hitch is live without a trade-service recut.
- */
-
 import { formatAmount, refusedWith, type LedgerClient } from '@intafaced/ledger-client';
 import { postRecipeRequest, type PostRecipeCall, type RecipePoster } from '@intafaced/ledger-client/post-recipe';
 import { TradeError } from '../spot/types.js';
@@ -16,33 +5,24 @@ import { assertFirmConvertQuote, legsForConvert, type BoundConvertFill } from '.
 
 export interface ConvertSettlePlan {
   readonly hold: PostRecipeCall;
-  /** Compensation for `hold` when the house cannot cover its leg. Key is fixed per order — one release, ever. */
   readonly holdRelease: PostRecipeCall;
   readonly mmHold: PostRecipeCall;
-  /** Compensation for `mmHold` (legacy order booked it before the customer hold). Fixed key, one release ever. */
   readonly mmHoldRelease: PostRecipeCall;
   readonly fill: PostRecipeCall;
   readonly expiresAt: string;
 }
 
-/** svc-trade's ledger as Convert settle uses it: the door, and the key reads that decide a release. A raw post does not compile here. */
 export type ConvertLedger = Pick<LedgerClient, 'getTxByKey'> & RecipePoster;
 
-/** The ledger key a door call books under: the recipe's own business key, built by the door's own builder. */
 export function convertSettleKey(call: PostRecipeCall): string {
   return postRecipeRequest(call).request.idempotencyKey;
 }
 
-/**
- * The five door calls for a bound quote, each checked once with the door's own builder, so inputs the ledger would
- * refuse are refused before anything is held. This module never holds balances.
- */
 export function planConvertSettle(input: {
   bound: BoundConvertFill;
   takerOrderId: string;
   makerOrderId: string;
   fillId: string;
-  /** Tests inject. Default wall clock so convertExecute's bound path refuses expired quotes. */
   now?: Date;
 }): ConvertSettlePlan {
   const now = input.now ?? new Date();
@@ -106,7 +86,6 @@ export function planConvertSettle(input: {
         takerSide: q.side,
         makerFeeBps: 0,
         takerFeeBps: 0,
-        // The bank's activity lists this fill as a conversion, not a desk trade (PF-activity-01).
         product: 'convert',
       },
     },
@@ -120,19 +99,6 @@ export function planConvertSettle(input: {
   return plan;
 }
 
-/**
- * Customer hold first, then house inventory (#4676).
- *
- * A customer shortfall fails on the first post, before any house coins move,
- * so there is nothing to undo. A house shortfall releases the customer hold
- * (`order.release:<takerOrderId>:0`, the same release spot cancel uses) and
- * refuses `trade.convert_liquidity_unavailable`.
- *
- * The hold key `order.hold:<takerOrderId>` is booked forever, so after a
- * release a retry of the same quote would "re-hold" as a ledger no-op and
- * settle against nothing. The booked release is therefore the terminal marker:
- * the same quote is refused again, and the customer asks for a new quote.
- */
 export async function postConvertSettle(ledger: ConvertLedger, plan: ConvertSettlePlan, now?: Date): Promise<void> {
   if (now != null) {
     const expiresAt = Date.parse(plan.expiresAt);
@@ -149,16 +115,12 @@ export async function postConvertSettle(ledger: ConvertLedger, plan: ConvertSett
   try {
     await ledger.postRecipe(plan.hold);
   } catch (err) {
-    // Only a shortfall that proves the customer hold never booked releases the legacy house hold.
     if (refusedWith(err, ['ledger.insufficient_funds'])) await releaseStrandedHouseHold(ledger, plan);
     throw err;
   }
   try {
     await ledger.postRecipe(plan.mmHold);
   } catch (err) {
-    // Only a definite house shortfall compensates. Any other failure (timeout,
-    // unknown outcome, a refusal of a retried call whose earlier attempt may
-    // still book) may have booked the house hold: do not release then.
     if (!refusedWith(err, ['ledger.insufficient_funds'])) throw err;
     await ledger.postRecipe(plan.holdRelease);
     throw liquidityUnavailable();
@@ -166,13 +128,6 @@ export async function postConvertSettle(ledger: ConvertLedger, plan: ConvertSett
   await ledger.postRecipe(plan.fill);
 }
 
-/**
- * Legacy bound quotes posted the house hold BEFORE the customer hold. When such a
- * quote is refused (expired, or the customer cannot cover), the house hold is
- * released exactly once (`order.release.mm:<makerOrderId>:0`; a repeat is a ledger
- * no-op). Never once the fill is booked: the hold is consumed then. Customer-first
- * settles never book a house hold before the customer hold, so this is a no-op.
- */
 export async function releaseStrandedHouseHold(ledger: ConvertLedger, plan: ConvertSettlePlan): Promise<void> {
   if ((await ledger.getTxByKey(convertSettleKey(plan.mmHold))) == null) return;
   if ((await ledger.getTxByKey(convertSettleKey(plan.fill))) != null) return;
@@ -180,7 +135,6 @@ export async function releaseStrandedHouseHold(ledger: ConvertLedger, plan: Conv
   await ledger.postRecipe(plan.mmHoldRelease);
 }
 
-/** Ledger key of the customer hold (`recipes.orderHold`); settle.test.ts pins it to the plan. */
 export function convertCustomerHoldKey(takerOrderId: string): string {
   return `order.hold:${takerOrderId}`;
 }

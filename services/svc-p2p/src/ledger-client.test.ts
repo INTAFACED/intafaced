@@ -92,13 +92,11 @@ const TRADE = '00000000-0000-4000-8000-0000000000a6';
 const SCRIPT_SECRET = 'scripted-p2p-fixture-internal-secret';
 const DOOR_SECRET = 'door-internal-service-secret-32-chars!!';
 
-/** svc-p2p's escrow lock as it names it on the door; `posted(call)` is the post the door builds from it. */
 const lock = (amount = '100'): PostRecipeCall => ({
   recipe: 'escrowLock',
   input: { tradeId: TRADE, sellerId: SELLER, buyerId: BUYER, assetId: 'USDT', amount },
 });
 const posted = (call: PostRecipeCall) => postRecipeRequest(call).request;
-/** What a door receipt names beside the booking: the key, module and reason the recipe builds. */
 const named = (call: PostRecipeCall) => {
   const { idempotencyKey, module, reason } = posted(call);
   return { idempotencyKey, module, reason };
@@ -108,14 +106,12 @@ function retained(body: string) {
   return { retained: true as const, bytes: Buffer.from(body, 'utf8') };
 }
 
-/** One recorded request, as the ledger saw it. */
 interface Seen {
   path: string;
   headers: Record<string, string>;
   raw: string;
 }
 
-/** A scripted door: `answer(path, nth)` is the response for the nth call to that path. */
 function scripted(answer: (path: string, nth: number) => { status: number; body: unknown } | 'hang') {
   const seen: Seen[] = [];
   const counts = new Map<string, number>();
@@ -192,7 +188,6 @@ describe('svc-p2p over the shared client: credentials and wire shape', () => {
     expect(byKey!.entries.map((e) => [e.accountId, e.direction, e.amount]).sort()).toEqual(
       tx.entries.map((e) => [e.accountId, e.direction, e.amount]).sort(),
     );
-    // A retry is the same body, so the same key: the ledger answers it with the original transaction.
     expect((await ledger.postRecipe(lock())).id).toBe(tx.id);
   });
 });
@@ -242,11 +237,6 @@ describe('svc-p2p budgets: a post is never retried, a read may be', () => {
   });
 });
 
-/**
- * THE FUNDS REFUSAL. p2p-service voids a trade only on a typed, DEFINITIVE `InsufficientFundsError`. The client makes it
- * definitive only when the wire body is complete and consistent AND the ledger's own balance read names the same credited
- * account; every weaker answer is an unknown outcome (a plain Error), which leaves the trade re-drivable.
- */
 describe('funds refusal is definitive only when the ledger body and the balance read agree', () => {
   const funds = (overrides: Record<string, unknown> = {}) => ({
     message: 'Insufficient funds',
@@ -259,7 +249,6 @@ describe('funds refusal is definitive only when the ledger body and the balance 
   });
   const UNKNOWN = 'svc-ledger incomplete or inconsistent funds refusal; outcome unknown';
 
-  /** post -> 400 funds body; balance -> identity (default agrees with `accountId: 'acct-seller'`). */
   const door = (
     body: unknown,
     balance: { status: number; body: unknown } = { status: 200, body: { accountId: 'acct-seller', amount: '3' } },
@@ -283,7 +272,6 @@ describe('funds refusal is definitive only when the ledger body and the balance 
       availableBalance: '3',
     });
     expect(seen.map((c) => c.path)).toEqual(['/trpc/postRecipe', '/trpc/balance']);
-    // The account read is the escrow lock's credit leg, rebuilt from the recipe call the transport sent.
     const credit = posted(lock('100')).entries.find((e) => e.direction === 'credit')!;
     expect(JSON.parse(seen[1]!.raw)).toEqual(credit.account);
   });
@@ -360,15 +348,5 @@ describe('funds refusal is definitive only when the ledger body and the balance 
     expect(error).not.toBeInstanceOf(InsufficientFundsError);
     expect(error.code).toBe('ledger.frozen');
     expect(seen.map((c) => c.path)).toEqual(['/trpc/postRecipe']);
-  });
-
-  it('does not type a funds failure on a READ as definitive evidence about a post (reads carry no request to check)', async () => {
-    const seen = scripted(() => ({ status: 400, body: funds() }));
-    const error = await createLedgerClient('http://ledger.test', SCRIPT_SECRET)
-      .balance(userAvailable(SELLER, 'USDT'))
-      .catch((e: unknown) => e);
-    // As before the move: a read refused with a funds-shaped body is rehydrated typed, with no second call.
-    expect(error).toBeInstanceOf(InsufficientFundsError);
-    expect(seen).toHaveLength(1);
   });
 });

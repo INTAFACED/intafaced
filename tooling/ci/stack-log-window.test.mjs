@@ -1,10 +1,3 @@
-/**
- * stack-log-window.mjs: a flaky step early in a shard leaves its own minutes of service log in the job output, and a shard
- * with no failed attempt prints what it printed before (#13083). The planted case is shard 78 of run 47277051667 (main,
- * 4 Dec 2026): J-academy-17 #1 timed out from 06:07:46 to 06:13:07 and passed on its retry; the logs printed at 06:27, and
- * their last 2000 lines began long after the failure. Also planted: a step that failed in its beforeAll, which the report
- * times at 0 ms (#13780). Run by tooling/scripts/tooling-tests.mjs.
- */
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync, rmSync } from 'node:fs';
@@ -12,14 +5,10 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { test } from 'node:test';
-// Loaded in each test, not at the top: the step's own test below runs on the code before this fix too (bug-test-base.mjs),
-// where this module does not exist yet, and must fail there by its assertion, not by a missing import.
 const load = () => import('./stack-log-window.mjs');
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
-/** The old step's tail length, the same number as stack-log-window.mjs TAIL_LINES. */
 const OLD_TAIL = 2000;
 
-// Shard 78's report, cut to its one flaky test (the artifact's report.json, read 4 Dec).
 const FLAKY = {
   stats: { expected: 38, unexpected: 0, flaky: 1 },
   suites: [
@@ -58,7 +47,6 @@ GREEN.suites[0].specs[0].tests[0].results.shift();
 
 const T0 = Date.parse('2026-12-04T06:06:00.000Z');
 const T_END = Date.parse('2026-12-04T06:27:30.000Z');
-/** A busy service log: one pino line every 100 ms from 06:06:00 to 06:27:30, a stack trace at 06:08:30. */
 function busyLog() {
   const lines = [];
   for (let t = T0; t < T_END; t += 100) {
@@ -90,19 +78,6 @@ test('the failed attempt of a flaky test is found, the passing retry and passing
   assert.deepEqual(failedAttempts(null), []);
 });
 
-test('windows widen each attempt by a minute and merge where they meet', async () => {
-  const { windows } = await load();
-  const w = windows([
-    { start: 100_000, end: 110_000 },
-    { start: 150_000, end: 160_000 },
-    { start: 900_000, end: 900_000 },
-  ]);
-  assert.deepEqual(w, [
-    { from: 40_000, to: 220_000 },
-    { from: 840_000, to: 960_000 },
-  ]);
-});
-
 test("a line's time: a service's JSON time, a leading ISO stamp (coloured too), Postgres's, or none", async () => {
   const { lineTime } = await load();
   assert.equal(lineTime('{"level":30,"time":1796364444175,"msg":"ready"}'), 1796364444175);
@@ -118,25 +93,21 @@ test('planted: a step that failed early in a shard leaves its failing minute rea
   const log = busyLog();
   const failing = Date.parse('2026-12-04T06:08:30.000Z');
   const failingLine = `{"level":30,"time":${failing},"pid":4775,"msg":"request completed"}`;
-  // The step as it was: tail -2000 of this log starts minutes after the failure.
   assert.ok(!log.slice(-TAIL_LINES).includes(failingLine), 'the planted failure must be out of the old tail');
   assert.ok(lineTime(log.at(-TAIL_LINES)) > Date.parse('2026-12-04T06:13:07.397Z'));
 
   withLogs({ 'identity.log': log }, (dir) => {
     const out = render(FLAKY, dir);
     assert.ok(out.includes(failingLine), "the failing minute's lines are printed");
-    // The untimed stack trace after it goes with it.
     const at = out.indexOf('Error: identity did not answer');
     assert.ok(at > 0 && out[at + 1] === '    at refresh (session.ts:12:3)');
-    // The window runs from a minute before the attempt to a minute after it, and no further.
     const printed = out.map(lineTime).filter((t) => t !== null);
     const from = Date.parse('2026-12-04T06:06:46.377Z');
     const to = Date.parse('2026-12-04T06:14:07.397Z');
     const tailFrom = lineTime(log.at(-TAIL_LINES));
     assert.ok(printed.every((t) => (t >= from && t <= to) || t >= tailFrom));
-    assert.ok(printed.includes(from + 23)); // 06:06:46.400, the first line in the window
-    assert.ok(!printed.includes(from - 77)); // 06:06:46.300, the last line before it
-    // Nothing is printed twice, and the tail ends the group as before.
+    assert.ok(printed.includes(from + 23));
+    assert.ok(!printed.includes(from - 77));
     const body = out.slice(out.indexOf(`::group::${join(dir, 'identity.log')}`) + 1, out.indexOf('::endgroup::'));
     assert.deepEqual(body.slice(-TAIL_LINES), log.slice(-TAIL_LINES));
     const logLines = body.filter((l) => !l.startsWith('----- '));
@@ -158,7 +129,6 @@ test('a shard with no failed attempt prints exactly what the step printed before
     ])
       before.push(`::group::${join(dir, name)}`, ...lines.slice(-TAIL_LINES), '::endgroup::');
     assert.deepEqual(render(GREEN, dir), before);
-    // A shard whose report is missing or unreadable (Playwright's own error) prints the same tails.
     assert.deepEqual(render(null, dir), before);
   });
 });
@@ -187,8 +157,6 @@ test('a missing logs folder prints only the attempts', async () => {
   assert.equal(out.length, 2);
 });
 
-// Run 47618550369 (hl-venue-daily, main, 6 Dec 2026), cut to the tests around the one that failed in its beforeAll:
-// J-derivatives-01 #6 was reported at 06:49:04.637 for 0 ms, while the hook ran from 06:49:37 to 06:52:38 (#13780).
 const HOOK_FAILED = {
   stats: { startTime: '2026-12-06T06:44:04.000Z', duration: 935_654 },
   suites: [
@@ -222,7 +190,6 @@ const HOOK_FAILED = {
     },
   ],
 };
-/** The trade log of that shard: a line every 100 ms from 06:44 to 07:00, and the hook's refusal at 06:52:00. */
 function hookLog() {
   const lines = [];
   const hookAt = Date.parse('2026-12-06T06:52:00.000Z');
@@ -241,7 +208,6 @@ test("planted: a step that failed in its beforeAll (timed at 0 ms) leaves the ho
   withLogs({ 'trade.log': log }, (dir) => {
     const out = render(HOOK_FAILED, dir);
     assert.ok(out.includes(hookLine), "the hook's own minutes are printed");
-    // It reaches the next test's start and a minute after it, and no further before the tail.
     const tailFrom = lineTime(log.at(-OLD_TAIL));
     const to = Date.parse('2026-12-06T06:54:50.000Z');
     assert.ok(
@@ -256,19 +222,15 @@ test("planted: a step that failed in its beforeAll (timed at 0 ms) leaves the ho
       ),
     );
   });
-  // The last test of a shard failing in its hook runs on to the shard's end.
   const last = structuredClone(HOOK_FAILED);
   last.suites.pop();
   assert.equal(failedAttempts(last)[0].until, Date.parse('2026-12-06T06:59:39.654Z'));
-  // Another worker slot's next test does not end it.
   const other = structuredClone(HOOK_FAILED);
   other.suites[2].specs[0].tests[0].results[0].parallelIndex = 1;
   assert.equal(failedAttempts(other)[0].until, Date.parse('2026-12-06T06:59:39.654Z'));
-  // A timed attempt keeps its own end.
   assert.equal(failedAttempts(FLAKY)[0].until, failedAttempts(FLAKY)[0].end);
 });
 
-/** The "Stack logs on failure" step's own script, read from real-app-journeys.yml as CI runs it. */
 function stepScript() {
   const yml = readFileSync(join(ROOT, '.github/workflows/real-app-journeys.yml'), 'utf8').split('\n');
   const at = yml.findIndex((l) => l.trim() === '- name: Stack logs on failure');

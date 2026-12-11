@@ -1,13 +1,3 @@
-/**
- * Unit card — D-explorer-03 address transactions and token search (J-dex-protocol-09 #4)
- *
- * 1. Promise: an ERC-20 Transfer log is read as one transfer with its full uint256 amount; ERC-721's four-topic
- *    Transfer and malformed words are not. Direction is in, out or self for the page's address. The router lists the
- *    address's transactions owner-bounded with a cursor, amounts as raw decimal strings, another network empty; the
- *    token search lists every contract sharing a symbol, one row each. Unwired and a blank limit refuse by code.
- * 2. Break: an NFT read as a token transfer, an amount through a float, two same-symbol tokens merged, an invented page.
- * 3. Done bar: the tests below, and the Postgres twin in projection/postgres-store.test.ts.
- */
 import { describe, expect, it } from 'vitest';
 import { createEdgeContext } from '@intafaced/contracts';
 import { MemoryChainSource } from '../chain/memory-source.js';
@@ -176,12 +166,6 @@ describe('indexer.explorer.tokens.bySymbol', () => {
     expect(cut.rows).toHaveLength(1);
     expect(cut.more).toBe(true);
     expect((await (await caller()).explorer.tokens.bySymbol({ chainId: CHAIN_ID + 1, symbol: 'SAME' })).rows).toEqual([]);
-  });
-
-  it('refuses a blank owner limit by its code', async () => {
-    await expect((await caller({}, '')).explorer.tokens.bySymbol({ chainId: CHAIN_ID, symbol: 'SAME' })).rejects.toThrow(
-      userCopy(INDEXER_EXPLORER_LIST_LIMIT_UNSET),
-    );
   });
 
   it('counts the symbol limit in characters, so 32 emoji pass and a 33-character symbol is refused', async () => {

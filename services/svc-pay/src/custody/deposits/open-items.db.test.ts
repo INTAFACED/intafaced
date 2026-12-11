@@ -18,11 +18,6 @@ import { createFounderAuthority } from '../../founder-authority.js';
 import { createPayNamespaces } from '../../namespaces/index.js';
 import { CustodyDepositBook } from './book.js';
 
-/**
- * `founderAdmin.depositOpenItems.list` (OPS-reconciliation-02, J-ops-console-27 #8) against a real Postgres: every row is made
- * by the real deposit book and the real engines, never written in by hand, and the founder check is the real one in front of
- * an identity that answers per caller. TEST figures only.
- */
 const here = dirname(fileURLToPath(import.meta.url));
 const drizzleDir = join(here, '..', '..', '..', 'drizzle');
 const migrations = readdirSync(drizzleDir)
@@ -81,7 +76,6 @@ const ctxOf = (principal: Principal | null, service: string | null = null): Cont
   requestId: randomUUID(),
   forwardedPrincipal: principal ? { raw: 'test-principal', signature: 'test-signature', region: 'DE' } : undefined,
 });
-/** Identity: the founder is enabled, the staff member is an operator whose founder entitlement is revoked, anyone else is not one. */
 const fetcher = vi.fn<typeof fetch>(async (_url, init) => {
   const { userId } = JSON.parse(String((init as RequestInit).body)) as { userId: string };
   const data =
@@ -100,7 +94,6 @@ describe('founderAdmin.depositOpenItems (real Postgres)', () => {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   let api: (principal: Principal | null, service?: string | null) => any;
 
-  /** The memory ledger as the HTTP client presents it: a refused post carries how many attempts it took (one here). */
   const oneAttempt = (): MemoryLedgerBook =>
     new Proxy(ledger, {
       get(target, prop) {
@@ -176,11 +169,6 @@ describe('founderAdmin.depositOpenItems (real Postgres)', () => {
         (${BOB}, 'USDT', 'base', 0, ${BOB_BASE}, NULL)`;
   }, 30_000);
 
-  /**
-   * Alice: one credited 25 (not an item), one 5 under the minimum (held), one 25 to her expired extra address (held), and one
-   * credited 30 the chain took back after she spent 20 of it (reversal_unfunded). Bob: 7 under the minimum on base (held) and
-   * one still confirming on ethereum (not an item).
-   */
   async function scene() {
     const b = book();
     expect(await b.receive(seen(ALICE_ETH, 1, '25'))).toMatchObject({ status: 'credited' });
@@ -203,7 +191,6 @@ describe('founderAdmin.depositOpenItems (real Postgres)', () => {
     });
     expect(await b.receive(seen(BOB_BASE, 5, '7'))).toMatchObject({ status: 'below_minimum' });
     expect(await b.receive(seen(BOB_ETH, 6, '40', 3))).toMatchObject({ status: 'confirming' });
-    // The ledger booked the two credits only: the held ones posted nothing, the unfunded reversal posted nothing.
     expect((await ledger.balance(userAvailable(ALICE, 'USDT'))).amount).toBe(parseAmount('10'));
   }
 
@@ -283,7 +270,6 @@ describe('founderAdmin.depositOpenItems (real Postgres)', () => {
     );
     await b.reverse({ address: ALICE_ETH, txHash: tx(4), outputIndex: 0 });
     expect((await founder().list({})).total).toBe(1);
-    // Topped up (TEST), the next reorg delivery covers the reversal and posts it.
     await ledger.post(recipes.deposit({ userId: ALICE, assetId: 'USDT', amount: parseAmount('30'), rail: 'test', railRef: 'top-up' }));
     expect(await b.reverse({ address: ALICE_ETH, txHash: tx(4), outputIndex: 0 })).toMatchObject({ status: 'reversed' });
     expect(await founder().list({})).toEqual({ items: [], total: 0, sums: [] });
@@ -321,7 +307,6 @@ describe('founderAdmin.depositOpenItems (real Postgres)', () => {
         (e: { code: string }) => e,
       );
     expect(anonymous).toMatchObject({ code: 'UNAUTHORIZED' });
-    // The refusal changed nothing, and a malformed input is refused only after the caller is (no shape learned first).
     expect(await rows()).toEqual(before);
     const shape = await api(principalFor(ALICE))
       .founderAdmin.depositOpenItems.list({ limit: 'all' })
@@ -330,7 +315,6 @@ describe('founderAdmin.depositOpenItems (real Postgres)', () => {
         (e: { code: string; message: string }) => e,
       );
     expect(shape).toMatchObject({ code: 'FORBIDDEN', message: 'operator.denied' });
-    // The founder reads the same rows the refusals were kept from.
     expect((await founder().list({})).total).toBe(4);
   });
 });

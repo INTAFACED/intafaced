@@ -1,23 +1,3 @@
-// Records, from the TypeScript svc-matching in this checkout, what the Rust crate's shell is held to:
-//
-// - `src/door/schemas.json`: the input schema each door parses its body with before it reaches the engine
-//   (`door-inputs.ts`, and the submit record's `MATCHING_SUBMIT_ORDER.input`), as the tree of zod 4 parts the kit's
-//   schema engine runs (`service_kit::schema`).
-// - `src/errors_table.rs`: the user copy (`userCopy`) of every `matching.*` code the TypeScript names, and the two
-//   catalogue codes the doors answer with.
-// - `tests/fixtures/requests.json`: every request the TypeScript wire replay sends (`wire-replay-matrix.ts`): its
-//   method, URL, input name and body, so the Rust replay sends the same bytes.
-// - `tests/fixtures/input-parity/<door>.json`: zod's own verdict on inputs made from each schema, one file a schema.
-// - `tests/fixtures/list-windows.golden.json`: `parsePublicL2QueryLimit`'s verdict on list windows.
-// - `tests/fixtures/env-parity.golden.json`: what `env.ts` answers for a set of environments.
-//
-// Run from the repository root:
-//   TZ=UTC node --import tsx crates/svc-matching/scripts/record-door.mjs          writes the files
-//   TZ=UTC node --import tsx crates/svc-matching/scripts/record-door.mjs --check  fails when a written file is stale
-//
-// It reads the TypeScript service and never writes there. It stops being runnable when the TypeScript service is
-// deleted, and from then on what it wrote is the reference.
-
 import { execFileSync } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
@@ -38,17 +18,12 @@ if (process.env.TZ !== 'UTC') {
 }
 
 const doorInputs = await import(`${SVC}door-inputs.ts`);
-// The exchange contract as the service resolves it, so its schemas are the very objects `door-inputs.ts` holds.
 const exchange = await import(pathToFileURL(createRequire(`${SVC}index.ts`).resolve('@intafaced/exchange-contract')).href);
 const { MATCHING_SUBMIT_ORDER, marketStateSnapshotSchema, marketLifecycleAdmissionProofSchema } = exchange;
 const { userCopy } = await import(`${SVC}user-copy.ts`);
 const matrix = await import(`${SVC}wire-replay-matrix.ts`);
 const { parsePublicL2QueryLimit } = await import(`${SVC}l2-limit.ts`);
 
-// ── The inputs the door checks ─────────────────────────────────────────────────────────────────────────────────────
-
-/** Each door's input schema, by the name the Rust door's route table uses. `snapshot` is the lifecycle proof's
- *  snapshot alone, which the proof's `superRefine` parses again before it hashes it. */
 const INPUTS = {
   submit: MATCHING_SUBMIT_ORDER.input,
   closePosition: doorInputs.closePositionBodySchema,
@@ -67,13 +42,10 @@ const INPUTS = {
   snapshot: marketStateSnapshotSchema,
 };
 
-/** Refines, by their source as tsx loads it (two spellings of one function, as its two copies load): the Rust door runs
- *  each by this name (`src/refines.rs`). */
 const REFINES = {
   'value=>value.trim()===value&&!CONTROL_CHARACTER.test(value)': 'spine_id',
   '(value) => value.trim() === value && !CONTROL_CHARACTER.test(value)': 'spine_id',
 };
-/** `superRefine`s, by the schema that carries them (their check's source is zod's own wrapper). */
 const SUPER_REFINES = new Map([
   [doorInputs.amendBodySchema, 'amend_changes_something'],
   [marketStateSnapshotSchema, 'snapshot_actions'],
@@ -195,8 +167,6 @@ function build(s) {
 
 const inputs = Object.fromEntries(Object.entries(INPUTS).map(([door, schema]) => [door, node(schema)]));
 
-// ── The replay's requests ──────────────────────────────────────────────────────────────────────────────────────────
-
 const requests = matrix.DOORS.flatMap((door) =>
   matrix.inputs(door).map(([input, url, body]) => ({
     file: door.file,
@@ -207,9 +177,6 @@ const requests = matrix.DOORS.flatMap((door) =>
   })),
 );
 
-// ── zod's verdicts ─────────────────────────────────────────────────────────────────────────────────────────────────
-
-/** `ok <output>` (`ok =` when the output is the input as sent), `issues <zod's issues>`, or `throws <message>`. */
 function verdict(schema, input, text) {
   let r;
   try {
@@ -224,7 +191,6 @@ function verdict(schema, input, text) {
 
 const proof = (action = 'PLACE', marketId = matrix.MARKET) => matrix.proof(marketId, action);
 const place = proof();
-/** A valid input of each door, and a few of its variants the samples alone would not reach. */
 const VALID = {
   submit: requestBody('orders-submit', 'valid'),
   closePosition: requestBody('positions-close', 'valid'),
@@ -304,7 +270,6 @@ const EXTRA = {
   ],
 };
 
-/** The inputs each door's verdict is recorded on. */
 function probes(door) {
   const valid = VALID[door];
   const out = [undefined, null, 7, 'x', [], {}, valid, { ...valid, extra: 1 }, ...(EXTRA[door] ?? [])];
@@ -317,7 +282,6 @@ function probes(door) {
   return out;
 }
 
-/** One file per door schema, each with its own verdicts, so every file fits one review part. */
 const parity = {};
 let cases = 0;
 for (const [door, schema] of Object.entries(INPUTS)) {
@@ -334,9 +298,6 @@ for (const [door, schema] of Object.entries(INPUTS)) {
   cases += doorCases.length;
 }
 
-// ── The list windows ───────────────────────────────────────────────────────────────────────────────────────────────
-
-/** `parsePublicL2QueryLimit`'s verdict on each query value: the window, or null when it is unpublished. */
 const LIMITS = [
   '1',
   '10',
@@ -360,8 +321,6 @@ const LIMITS = [
   '\u00a012',
 ];
 const limits = LIMITS.map((raw) => [raw, parsePublicL2QueryLimit(raw) ?? null]);
-
-// ── The environment ────────────────────────────────────────────────────────────────────────────────────────────────
 
 const A = '11111111-1111-4111-8111-111111111111';
 const B = '44444444-4444-4444-8444-444444444444';
@@ -428,8 +387,6 @@ const envCases = ENV_CASES.map((overrides) => {
   return { env: vars, answer: JSON.parse(out) };
 });
 
-// ── The user copy of each code ─────────────────────────────────────────────────────────────────────────────────────
-
 const sources = (dir) =>
   readdirSync(dir, { recursive: true, withFileTypes: true })
     .filter((e) => e.isFile() && e.name.endsWith('.ts') && !e.name.includes('.test.') && !e.name.includes('.testkit.'))
@@ -442,8 +399,6 @@ const codes = [
   ]),
 ].sort();
 const copy = codes.map((code) => [code, userCopy(code)]);
-
-// ── Writing ────────────────────────────────────────────────────────────────────────────────────────────────────────
 
 const HEADER = '// @generated by crates/svc-matching/scripts/record-door.mjs from the TypeScript svc-matching. Do not edit by hand.\n';
 const rs = (s) => JSON.stringify(s);

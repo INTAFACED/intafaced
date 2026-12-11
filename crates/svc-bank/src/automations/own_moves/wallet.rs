@@ -1,12 +1,6 @@
-//! The wallet's proof for one own move: the words it signs (`ownMoveMessage`) and the address that signed them
-//! (`ramps/wallet-ownership.ts` `recoverPersonalSignAddress`: EIP-191 `personal_sign`, a 65-byte `r || s || v`
-//! signature, `v` 27/28 or 0/1). The ramps slice's wallet proofs and buy-to-wallet requests share
-//! [`recover_personal_sign_address`].
-
 use k256::ecdsa::{RecoveryId, Signature, VerifyingKey};
 use sha3::{Digest, Keccak256};
 
-/// `ownMoveMessage`: what the wallet signs to prove it is the person's and to name the one move it is for.
 pub fn own_move_message(move_id: &str, wallet: &str, asset_id: &str, amount: &str) -> String {
     [
         "INTAFACED move to your trading account".to_owned(),
@@ -18,7 +12,6 @@ pub fn own_move_message(move_id: &str, wallet: &str, asset_id: &str, amount: &st
     .join("\n")
 }
 
-/// `personalMessageHash`: the EIP-191 digest a wallet signs for `personal_sign`.
 pub fn personal_message_hash(message: &str) -> [u8; 32] {
     let body = message.as_bytes();
     let mut h = Keccak256::new();
@@ -34,10 +27,8 @@ fn hex_byte(pair: &[u8]) -> Option<u8> {
     u8::try_from(hi * 16 + lo).ok()
 }
 
-/// `recoverPersonalSignAddress`: the address that signed `message`, lower case, or none when the signature is not one.
 pub fn recover_personal_sign_address(message: &str, signature: &str) -> Option<String> {
     let sig = service_kit::money::js_trim(signature);
-    // `^0x[0-9a-fA-F]{130}$`.
     let hex = sig.strip_prefix("0x")?;
     if hex.len() != 130 || !hex.bytes().all(|b| b.is_ascii_hexdigit()) {
         return None;
@@ -54,8 +45,6 @@ pub fn recover_personal_sign_address(message: &str, signature: &str) -> Option<S
     }
     let mut signature = Signature::from_slice(bytes.get(..64)?).ok()?;
     let mut y_odd = bit == 1;
-    // The TypeScript recovers from a high `s` as it is; k256 checks the recovered key against a low `s`. The same key
-    // signs (r, n - s) with the other parity of R, so the high form is turned to the low one first.
     let low = signature.normalize_s();
     if low != signature {
         signature = low;
@@ -80,7 +69,6 @@ mod tests {
     use super::*;
     use k256::ecdsa::SigningKey;
 
-    /// The first well-known public development key of local EVM chains (holds nothing; TEST only) and its address.
     const KEY: &str = "ac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80";
     const WALLET: &str = "0xf39fd6e51aad88f6f4ce6ab8827279cfffb92266";
 
@@ -115,7 +103,6 @@ mod tests {
             );
         }
         let (sig, ..) = sign(&m, 27);
-        // Another message is another signer, never this wallet.
         assert_ne!(
             recover_personal_sign_address(&format!("{m} "), &sig).as_deref(),
             Some(WALLET)
@@ -126,7 +113,6 @@ mod tests {
     fn a_high_s_signature_recovers_the_same_address_as_the_typescript_does() {
         let m = "a message";
         let (_, rs, bit) = sign(m, 0);
-        // n - s, with the other recovery bit: the same signer.
         let n: [u8; 32] = [
             0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff,
             0xff, 0xfe, 0xba, 0xae, 0xdc, 0xe6, 0xaf, 0x48, 0xa0, 0x3b, 0xbf, 0xd2, 0x5e, 0x8c,

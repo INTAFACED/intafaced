@@ -89,23 +89,11 @@ import {
   protocolSwapV2SettingsSchema,
 } from './protocol-swap-v2.js';
 
-/**
- * svc-protocol's AMM calls (`amm.*`), one record per call: the pools' pairs, prices and quotes, the swap's settings,
- * fees and calls, router v2, the fee relay, allowances, liquidity and pool fees. Every call is permissionless chain data
- * or an unsigned call the person's own wallet signs, behind the protocol module's jurisdiction guard; nothing here holds a
- * key or posts to the ledger. svc-protocol mounts each from here (`mountRecord`), so its path, guard, input, output and
- * named refusals are this file, not its router.
- *
- * Failures that are not named refusals are not listed: an unknown error sent as INTERNAL_SERVER_ERROR (`Protocol request
- * failed`) and the relayer's own refusal of a fee-token swap (`protocol.fee_relay_refused`, sent as BAD_GATEWAY).
- */
-
 const JURISDICTION = { caller: 'jurisdiction', module: 'protocol', plane: 'protocol' } as const;
 const base = { service: 'svc-protocol', module: 'protocol', transport: 'trpc', access: JURISDICTION } as const;
 
 const refuse = (...groups: Readonly<Record<string, RefusalStatus>>[]): Refusals => Object.freeze(Object.assign({}, ...groups));
 
-/** The chain could not be asked: no node, the wrong chain, or no contract at the address (`chain/availability.ts`). */
 const CHAIN = {
   'protocol.chain_unreachable': 'SERVICE_UNAVAILABLE',
   'protocol.contract_not_deployed': 'SERVICE_UNAVAILABLE',
@@ -113,11 +101,9 @@ const CHAIN = {
   'protocol.chain_id_mismatch': 'SERVICE_UNAVAILABLE',
 } as const;
 const FACTORY_UNSET = { 'protocol.amm_factory_unset': 'PRECONDITION_FAILED' } as const;
-/** A route, path or swap naming a token on the blocklist (D-launch-listing-02): it is not routed. */
 const BLOCKED = { 'protocol.token_blocked': 'FORBIDDEN' } as const;
 const SLIPPAGE_UNSET = { 'protocol.swap_slippage_unset': 'PRECONDITION_FAILED' } as const;
 const MIN_OUT_BELOW_BOUND = { 'protocol.swap_min_out_below_bound': 'BAD_REQUEST' } as const;
-/** A quote from one pool's reserves (`amm/math.ts`, `amm/pool-quote.ts`). */
 const POOL_QUOTE = {
   'amm.zero_input': 'BAD_REQUEST',
   'amm.no_liquidity': 'BAD_REQUEST',
@@ -133,27 +119,19 @@ const FEE_TOKEN = {
 } as const;
 const FEE_SWAP_POOL = { 'protocol.fee_swap_pool_unlisted': 'BAD_REQUEST' } as const;
 const APPROVAL_TARGET = { 'protocol.approval_target_zero': 'BAD_REQUEST' } as const;
-/** The liquidity calls' own settings (`liquidity/procedures.ts`). */
 const LIQUIDITY_ROUTER = { [LIQUIDITY_ROUTER_UNSET]: 'PRECONDITION_FAILED' } as const;
 const LISTED_POOL = { [LIQUIDITY_NOT_A_POOL]: 'NOT_FOUND' } as const;
 const BOUNDS = { [LIQUIDITY_BOUNDS_UNSET]: 'BAD_REQUEST' } as const;
 const QUOTE_TTL_UNSET = { [SWAP_SETTINGS_UNSET]: 'PRECONDITION_FAILED' } as const;
 const ROUTER_V2 = { [ROUTER_V2_UNSET]: 'PRECONDITION_FAILED' } as const;
 
-/**
- * An address as svc-protocol has always taken it: viem's `isAddress(v, { strict: false })` (0x and 40 hex digits, any
- * case), refused with the same words. The service checksums it on arrival.
- */
 const EVM_ADDRESS = /^0x[a-fA-F0-9]{40}$/;
 const evmAddress = z.string().refine((value) => EVM_ADDRESS.test(value), { message: 'not an EVM address' });
 const evmAddressCheck = (at: string | readonly string[]) => ({
   evmAddress: { at, says: 'each address is 0x followed by 40 hex digits, in any case; the service checksums it' },
 });
-/** A positive whole number of base units, at most 78 digits. */
 const positiveUnits = z.string().regex(/^[1-9][0-9]{0,77}$/);
-/** A whole number of base units, zero allowed (the quote and exact-in builder). */
 const digits = z.string().regex(/^\d+$/);
-/** A plain 0x-and-40-hex address, the router v2 and fee-claim inputs' own form (no checksum step). */
 const hexAddress = z.string().regex(/^0x[0-9a-fA-F]{40}$/);
 
 const A = '0x1111111111111111111111111111111111111111';
@@ -161,7 +139,6 @@ const B = '0x2222222222222222222222222222222222222222';
 const C = '0x3333333333333333333333333333333333333333';
 const NOT_ADDRESS = '';
 
-/** Every pool the configured factory lists and the tokens they trade, read from the chain (D-swap-01). */
 export const PROTOCOL_AMM_PAIRS = defineProcedure({
   ...base,
   name: 'protocol.amm.pairs',
@@ -173,7 +150,6 @@ export const PROTOCOL_AMM_PAIRS = defineProcedure({
   samples: [{ verdict: 'accept' }],
 });
 
-/** Every listed token's USD price from the pools, at one block, with the block's own time (D-swap-11). */
 export const PROTOCOL_AMM_PRICES = defineProcedure({
   ...base,
   name: 'protocol.amm.prices',
@@ -185,7 +161,6 @@ export const PROTOCOL_AMM_PRICES = defineProcedure({
   samples: [{ verdict: 'accept' }],
 });
 
-/** The owner's swap settings: the slippage ceiling, the quote lifetime and the confirmations. Blank refuses. */
 export const PROTOCOL_AMM_SWAP_SETTINGS = defineProcedure({
   ...base,
   name: 'protocol.amm.swapSettings',
@@ -197,7 +172,6 @@ export const PROTOCOL_AMM_SWAP_SETTINGS = defineProcedure({
   samples: [{ verdict: 'accept' }],
 });
 
-/** The swap form's Slow, Normal and Fast network fees with the owner's fee cap (D-swap-11). */
 export const PROTOCOL_AMM_FEE_LEVELS = defineProcedure({
   ...base,
   name: 'protocol.amm.feeLevels',
@@ -213,7 +187,6 @@ export const PROTOCOL_AMM_FEE_LEVELS = defineProcedure({
   samples: [{ verdict: 'accept' }],
 });
 
-/** Every factory pool for the pair ranked for `amountIn` at one block, best first (J-dex-protocol-02 #4). */
 export const PROTOCOL_AMM_ROUTES = defineProcedure({
   ...base,
   name: 'protocol.amm.routes',
@@ -236,7 +209,6 @@ export const PROTOCOL_AMM_ROUTES = defineProcedure({
   ],
 });
 
-/** A quote from one pool's reserves as read now: reserves from the chain, never from the caller. */
 export const PROTOCOL_AMM_QUOTE_FROM_POOL = defineProcedure({
   ...base,
   name: 'protocol.amm.quoteFromPool',
@@ -253,7 +225,6 @@ export const PROTOCOL_AMM_QUOTE_FROM_POOL = defineProcedure({
   ],
 });
 
-/** The exact-in swap call the wallet signs: the pool is read again and a minimum under the slippage ceiling refuses. */
 export const PROTOCOL_AMM_BUILD_SWAP_EXACT_IN = defineProcedure({
   ...base,
   name: 'protocol.amm.buildSwapExactIn',
@@ -270,7 +241,6 @@ export const PROTOCOL_AMM_BUILD_SWAP_EXACT_IN = defineProcedure({
   ],
 });
 
-/** The live allowances `owner` has given for the tokens the factory's pools trade, read at one block (D-swap-09). */
 export const PROTOCOL_AMM_ALLOWANCES = defineProcedure({
   ...base,
   name: 'protocol.amm.allowances',
@@ -287,7 +257,6 @@ export const PROTOCOL_AMM_ALLOWANCES = defineProcedure({
   ],
 });
 
-/** Whether `spender` already may move `amount` of `token` for `owner`, and if not, the calls that fix it. */
 export const PROTOCOL_AMM_CHECK_APPROVAL = defineProcedure({
   ...base,
   name: 'protocol.amm.checkApproval',
@@ -313,7 +282,6 @@ export const PROTOCOL_AMM_CHECK_APPROVAL = defineProcedure({
   ],
 });
 
-/** `approve(spender, 0)` for the wallet to sign and send. */
 export const PROTOCOL_AMM_BUILD_REVOKE = defineProcedure({
   ...base,
   name: 'protocol.amm.buildRevoke',
@@ -330,7 +298,6 @@ export const PROTOCOL_AMM_BUILD_REVOKE = defineProcedure({
   ],
 });
 
-/** The tokens the fee relay lists, its published markup and the gas a relayed swap is priced for. */
 export const PROTOCOL_AMM_FEE_TOKENS = defineProcedure({
   ...base,
   name: 'protocol.amm.feeTokens',
@@ -342,7 +309,6 @@ export const PROTOCOL_AMM_FEE_TOKENS = defineProcedure({
   samples: [{ verdict: 'accept' }],
 });
 
-/** What the gas of a relayed swap costs in `feeToken` at the most per gas chosen, priced by the relay contract. */
 export const PROTOCOL_AMM_FEE_QUOTE = defineProcedure({
   ...base,
   name: 'protocol.amm.feeQuote',
@@ -359,7 +325,6 @@ export const PROTOCOL_AMM_FEE_QUOTE = defineProcedure({
   ],
 });
 
-/** A swap whose network fee is paid in `feeToken`: the quote, a permit per token the relay pulls, and the order to sign. */
 export const PROTOCOL_AMM_PREPARE_FEE_SWAP = defineProcedure({
   ...base,
   name: 'protocol.amm.prepareFeeSwap',
@@ -406,7 +371,6 @@ export const PROTOCOL_AMM_PREPARE_FEE_SWAP = defineProcedure({
   ],
 });
 
-/** Hands a signed fee-token swap to the relayer once it checks out; the relayer sends it and pays the gas. */
 export const PROTOCOL_AMM_RELAY_FEE_SWAP = defineProcedure({
   ...base,
   name: 'protocol.amm.relayFeeSwap',
@@ -456,7 +420,6 @@ export const PROTOCOL_AMM_RELAY_FEE_SWAP = defineProcedure({
   ],
 });
 
-/** Router v2's deployment on this network and the owner's permit lifetime cap. */
 export const PROTOCOL_AMM_V2_SETTINGS = defineProcedure({
   ...base,
   name: 'protocol.amm.v2Settings',
@@ -468,7 +431,6 @@ export const PROTOCOL_AMM_V2_SETTINGS = defineProcedure({
   samples: [{ verdict: 'accept' }],
 });
 
-/** Whether the token has its own permit, works through SovereignPermit, or needs an approve transaction. */
 export const PROTOCOL_AMM_APPROVAL_ROUTE = defineProcedure({
   ...base,
   name: 'protocol.amm.approvalRoute',
@@ -484,7 +446,6 @@ export const PROTOCOL_AMM_APPROVAL_ROUTE = defineProcedure({
   ],
 });
 
-/** The permits a person signs for a router v2 swap: one exact amount, or a standing allowance. */
 export const PROTOCOL_AMM_BUILD_PERMIT = defineProcedure({
   ...base,
   name: 'protocol.amm.buildPermit',
@@ -509,7 +470,6 @@ export const PROTOCOL_AMM_BUILD_PERMIT = defineProcedure({
   ],
 });
 
-/** The best path with exactly `hops` pools under the person's hop limit, at one block. */
 export const PROTOCOL_AMM_PATHS = defineProcedure({
   ...base,
   name: 'protocol.amm.paths',
@@ -535,7 +495,6 @@ export const PROTOCOL_AMM_PATHS = defineProcedure({
   ],
 });
 
-/** The one router v2 call the wallet sends, with the minimum each hop must pay and the limits signed. */
 export const PROTOCOL_AMM_BUILD_SWAP_V2 = defineProcedure({
   ...base,
   name: 'protocol.amm.buildSwapV2',
@@ -597,7 +556,6 @@ export const PROTOCOL_AMM_BUILD_SWAP_V2 = defineProcedure({
   ],
 });
 
-/** The owner's fee tiers for a new pool. Blank refuses `amm.fee_tiers_unset`; the form then offers a custom fee only. */
 export const PROTOCOL_AMM_FEE_TIERS = defineProcedure({
   ...base,
   name: 'protocol.amm.feeTiers',
@@ -609,7 +567,6 @@ export const PROTOCOL_AMM_FEE_TIERS = defineProcedure({
   samples: [{ verdict: 'accept' }],
 });
 
-/** Whether the factory already has a pool for the pair at this fee, and its address (or the address it would get). */
 export const PROTOCOL_AMM_POOL_EXISTS = defineProcedure({
   ...base,
   name: 'protocol.amm.poolExists',
@@ -624,7 +581,6 @@ export const PROTOCOL_AMM_POOL_EXISTS = defineProcedure({
   ],
 });
 
-/** One call through the router that creates the pool and makes its first deposit. */
 export const PROTOCOL_AMM_BUILD_CREATE_AND_SEED = defineProcedure({
   ...base,
   name: 'protocol.amm.buildCreateAndSeed',
@@ -647,7 +603,6 @@ export const PROTOCOL_AMM_BUILD_CREATE_AND_SEED = defineProcedure({
   ],
 });
 
-/** What adding deposits (the pool's ratio of what was offered) and mints, from the pool as read now. */
 export const PROTOCOL_AMM_QUOTE_ADD_LIQUIDITY = defineProcedure({
   ...base,
   name: 'protocol.amm.quoteAddLiquidity',
@@ -662,7 +617,6 @@ export const PROTOCOL_AMM_QUOTE_ADD_LIQUIDITY = defineProcedure({
   ],
 });
 
-/** The add call, from a fresh read: both minimums are the owner's slippage under what the pool takes now. */
 export const PROTOCOL_AMM_BUILD_ADD_LIQUIDITY = defineProcedure({
   ...base,
   name: 'protocol.amm.buildAddLiquidity',
@@ -677,7 +631,6 @@ export const PROTOCOL_AMM_BUILD_ADD_LIQUIDITY = defineProcedure({
   ],
 });
 
-/** How much of one token swap-and-add swaps first, what the swap gives, and the shares the add then mints. */
 export const PROTOCOL_AMM_QUOTE_SWAP_AND_ADD = defineProcedure({
   ...base,
   name: 'protocol.amm.quoteSwapAndAdd',
@@ -700,7 +653,6 @@ export const PROTOCOL_AMM_QUOTE_SWAP_AND_ADD = defineProcedure({
   ],
 });
 
-/** The swap-and-add call: one transaction, so if the add does not mint `minShares` the swap is undone with it. */
 export const PROTOCOL_AMM_BUILD_SWAP_AND_ADD = defineProcedure({
   ...base,
   name: 'protocol.amm.buildSwapAndAdd',
@@ -715,7 +667,6 @@ export const PROTOCOL_AMM_BUILD_SWAP_AND_ADD = defineProcedure({
   ],
 });
 
-/** Removing shares: both tokens pro rata, each at least the owner's slippage under what they are worth now. */
 export const PROTOCOL_AMM_BUILD_REMOVE_LIQUIDITY = defineProcedure({
   ...base,
   name: 'protocol.amm.buildRemoveLiquidity',
@@ -739,7 +690,6 @@ export const PROTOCOL_AMM_BUILD_REMOVE_LIQUIDITY = defineProcedure({
   ],
 });
 
-/** Sending shares to another address: the pool share token's own `transfer`. */
 export const PROTOCOL_AMM_BUILD_SEND_SHARES = defineProcedure({
   ...base,
   name: 'protocol.amm.buildSendShares',
@@ -754,10 +704,6 @@ export const PROTOCOL_AMM_BUILD_SEND_SHARES = defineProcedure({
   ],
 });
 
-/**
- * There is nothing separate to collect: swap fees compound into every share and are paid out when liquidity is removed,
- * so this always refuses `protocol.fees_compound`. It never answers, so its answer is `never`.
- */
 export const PROTOCOL_AMM_CLAIM_FEES = defineProcedure({
   ...base,
   name: 'protocol.amm.claimFees',
@@ -772,7 +718,6 @@ export const PROTOCOL_AMM_CLAIM_FEES = defineProcedure({
   ],
 });
 
-/** Every factory pool `account` holds shares in, read from the pools at one block. */
 export const PROTOCOL_AMM_POSITIONS = defineProcedure({
   ...base,
   name: 'protocol.amm.positions',
@@ -787,7 +732,6 @@ export const PROTOCOL_AMM_POSITIONS = defineProcedure({
   ],
 });
 
-/** One position: shares, share of the pool, what they are worth now and, with an entry, what holding would have now. */
 export const PROTOCOL_AMM_POSITION = defineProcedure({
   ...base,
   name: 'protocol.amm.position',
@@ -802,7 +746,6 @@ export const PROTOCOL_AMM_POSITION = defineProcedure({
   ],
 });
 
-/** Why a liquidity call failed: the same call from the same wallet run against the chain now; the contract's error name. */
 export const PROTOCOL_AMM_EXPLAIN_LIQUIDITY_CALL = defineProcedure({
   ...base,
   name: 'protocol.amm.explainLiquidityCall',
@@ -817,7 +760,6 @@ export const PROTOCOL_AMM_EXPLAIN_LIQUIDITY_CALL = defineProcedure({
   ],
 });
 
-/** A factory pool's own fee fields, read from the chain at one block: the swap fee and who gets it. */
 export const PROTOCOL_AMM_POOL_FEES = defineProcedure({
   ...base,
   name: 'protocol.amm.poolFees',
@@ -832,10 +774,6 @@ export const PROTOCOL_AMM_POOL_FEES = defineProcedure({
   ],
 });
 
-/**
- * Asks for a protocol fee on a pool. It moves nothing and records nothing: with the owner's fee policy blank it always
- * refuses `protocol.fee_policy_unset`, so its answer is `never`.
- */
 export const PROTOCOL_AMM_REQUEST_PROTOCOL_FEE = defineProcedure({
   ...base,
   name: 'protocol.amm.requestProtocolFee',
@@ -850,7 +788,6 @@ export const PROTOCOL_AMM_REQUEST_PROTOCOL_FEE = defineProcedure({
   ],
 });
 
-/** Every amm record, in the order the router mounts them. */
 export const PROTOCOL_AMM_PROCEDURES = [
   PROTOCOL_AMM_PAIRS,
   PROTOCOL_AMM_PRICES,

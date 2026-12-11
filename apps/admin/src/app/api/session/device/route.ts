@@ -14,12 +14,6 @@ import { IDENTITY_AUTH_DEVICE_APPROVE, IDENTITY_AUTH_DEVICE_COMPLETE } from '@in
 
 export const dynamic = 'force-dynamic';
 
-/**
- * A founder sign-in waiting on identity's new-device check (I-signin-sessions-07), from the browser that signed in:
- * `approve` with the code identity mailed to the founder's address (identity approves and signs in at once), or
- * `complete` once a founder session on a trusted device approved it. Either signs in like `/api/session`, and identity
- * trusts this browser's key.
- */
 export async function POST(request: Request) {
   try {
     const config = adminSessionConfig();

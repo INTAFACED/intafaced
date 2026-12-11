@@ -42,7 +42,6 @@ import { currentRoute, subscribeRoute } from '../../shared/route-watch';
 import { boxColours } from '../../shared/box-colours';
 import { dateTimeFormatter } from '@intafaced/i18n/display';
 
-/** A trade print the chart accepts: a positive price and quantity. */
 const printSchema = tradePrintSchema.extend({
   price: tradePrintSchema.shape.price.refine((value) => parseAmount(value) > 0n),
   quantity: tradePrintSchema.shape.quantity.refine((value) => parseAmount(value) > 0n),
@@ -72,8 +71,6 @@ function identity(value: object | null) {
   }
   return id;
 }
-/** Feature-owned admission includes API, actor, mount, refresh and the
- * synchronously observed daily epoch. Retained handlers use the same gate. */
 function useChartHistory(
   api: TradeApi,
   symbol: string,
@@ -99,7 +96,6 @@ function useChartHistory(
     currentDailyPreferenceEpoch() === epoch &&
     currentRoute() === route &&
     (admit?.() ?? true);
-  // A read the room no longer admits is never started, and stays loading until the key changes.
   const { resource } = useResource<HistorySnapshot>(
     (signal) =>
       !current()
@@ -178,12 +174,12 @@ type Engine = {
   HistogramSeries: unknown;
 };
 function chartAppearance(box: Element | null) {
-  const css = { getPropertyValue: boxColours(box) },
-    up = css.getPropertyValue('--chart-up').trim() || css.getPropertyValue('--color-positive').trim() || '#c8f64a',
-    down = css.getPropertyValue('--chart-down').trim() || css.getPropertyValue('--color-negative').trim() || '#f05a68',
-    background = css.getPropertyValue('--color-shell').trim() || '#111111',
-    text = css.getPropertyValue('--color-muted').trim() || '#a3a3a3',
-    divider = css.getPropertyValue('--color-divider').trim() || '#262626';
+  const v = boxColours(box),
+    up = v('--chart-up'),
+    down = v('--chart-down'),
+    background = v('--lit-page-2'),
+    text = v('--lit-text-2'),
+    divider = v('--lit-line-strong');
   return {
     chart: {
       layout: { background: { color: background }, textColor: text },
@@ -202,7 +198,6 @@ declare global {
 type Drawing = { kind: 'level' | 'trend' | 'rectangle'; points: [number, string][] };
 export type Study = 'MA' | 'Volume' | 'VWAP' | 'RSI' | 'MACD' | 'Bollinger';
 export type ChartView = { interval: string; type: string; studies: Study[] };
-/** Numeric values are chart geometry only. They never leave this component as order data. */
 function chartBars(rows: readonly OHLCV[], type: string): Bar[] {
   let previous: Bar | undefined;
   return rows
@@ -270,8 +265,8 @@ function addStudies(chart: ChartApi, engine: Engine, bars: Bar[], studies: Study
     const series = chart.addSeries(engine.HistogramSeries, { priceFormat: { type: 'volume' }, priceLineVisible: false }, nextPane++);
     updates.push((rows) => {
       const v = boxColours(box),
-        up = v('--chart-up') || v('--color-positive'),
-        down = v('--chart-down') || v('--color-negative');
+        up = v('--chart-up'),
+        down = v('--chart-down');
       series.setData(rows.map((row) => ({ time: row.time, value: row.volume, color: row.close >= row.open ? up : down })));
     });
   }
@@ -401,8 +396,6 @@ export function MarketChart({
     [fullscreen, setFullscreen] = useState(false),
     [multi, setMulti] = useState(false),
     [countdownVisible, setCountdownVisible] = useState(true);
-  // A single immutable snapshot binds the immediate guard and rendered action.
-  // Same-candle/Escape gestures publish too; React cannot bail on a reused row.
   const [inspection, writeInspection] = useState<{ row: OHLCV | null; tool: Drawing['kind'] | null }>({ row: null, tool: null });
   const { row: inspected, tool } = inspection;
   const currentInspection = useRef(inspection);
@@ -425,7 +418,6 @@ export function MarketChart({
     [showMark, setShowMark] = useState(true),
     [showLiquidation, setShowLiquidation] = useState(true);
   const [dragging, setDragging] = useState<{ id: string; price: string; y: number } | null>(null);
-  // The view is reported where it changes: a toolbar choice or a saved layout.
   function changeView(next: Partial<ChartView>) {
     const view = { interval, type, studies, ...next };
     if (next.interval !== undefined) setIntervalValue(next.interval);
@@ -462,8 +454,6 @@ export function MarketChart({
   const selectionCurrent = () =>
     history.current() && currentInspection.current === inspection && inspected !== null && barHistory.current.includes(inspected);
   historyReady.current = resource.status === 'ready';
-  // A new history (or the start of a load) clears what was read from the old one, during the render that shows it.
-  // Every loading render returns a fresh object; one loading is the same as the next here.
   const resourceSeen = resource.status === 'loading' ? 'loading' : resource;
   const [lastResource, setLastResource] = useState<typeof resourceSeen | null>(null);
   if (lastResource !== resourceSeen) {
@@ -479,7 +469,6 @@ export function MarketChart({
     setDragging(null);
     setFocusedOrder(null);
   }
-  // The feed starts again on a new market, interval, type, daily start or history (and a zoned daily's every read).
   const zonedResource = zonedDaily ? resource : null;
   const feedRestart = useRestart([market.id, interval, type, derivedDaily, historyKey, zonedDaily, zonedResource]);
   const span = TIMEFRAME_MS[interval as keyof typeof TIMEFRAME_MS];
@@ -578,8 +567,6 @@ export function MarketChart({
   const comparison = useChartHistory(api, compare, interval, preferences, `${accountKey}:${market.id}:compare`, linkedRevision, !compare);
   function refreshHistory() {
     if (!history.current()) return;
-    // Invalidate held linked reads and imports in this event turn, before
-    // React renders the secondary's next refreshRevision.
     linkedRefresh.current = {};
     reload();
     comparison.reload();
@@ -598,7 +585,6 @@ export function MarketChart({
     },
     () => setNotice(<CopyText k={'drawingsRemainInThisWorkspaceBecauseDeviceStorageIsUnavailable'} />),
   );
-  // Another market or account starts with no comparison and no drawing or inspection under way.
   const [drawingsFor, setDrawingsFor] = useState(drawingsKey);
   if (drawingsFor !== drawingsKey) {
     setDrawingsFor(drawingsKey);
@@ -607,7 +593,6 @@ export function MarketChart({
     inspectionIndex.current = null;
     setInspected(null);
   }
-  // Saved layouts are read for each account; stored data that is not a list leaves the list as it was.
   const [layoutsFor, setLayoutsFor] = useState<string | null>(null);
   if (layoutsFor !== accountKey) {
     setLayoutsFor(accountKey);
@@ -780,8 +765,7 @@ export function MarketChart({
         for (const fill of fills.resource.data)
           lines.push({
             price: chartValue(fill.price),
-            color:
-              v(fill.side === 'buy' ? '--chart-up' : '--chart-down') || v(fill.side === 'buy' ? '--color-positive' : '--color-negative'),
+            color: v(fill.side === 'buy' ? '--chart-up' : '--chart-down'),
             lineStyle: 3,
             lineWidth: 1,
             title: copy.t('chartFill', { id: fill.id.slice(0, 6) }),
@@ -801,7 +785,7 @@ export function MarketChart({
         if (position.symbol !== market.symbol) continue;
         for (const [kind, title, value, color] of [
           ['entry', copy.t('positionEntry', { side: position.side }), position.entryPrice, 'var(--lit-warn-text)'],
-          ['mark', copy.t('positionAcceptedMark'), position.markPrice, 'var(--color-muted)'],
+          ['mark', copy.t('positionAcceptedMark'), position.markPrice, 'var(--lit-text-2)'],
           ['liquidation', copy.t('positionLiquidation'), position.liquidationPrice, 'var(--lit-down)'],
         ] as const) {
           if (
@@ -851,7 +835,6 @@ export function MarketChart({
     const lowY = series.priceToCoordinate(chartValue(formatAmount(low))),
       highY = series.priceToCoordinate(chartValue(formatAmount(high)));
     if (lowY === null || highY === null || lowY === highY) return null;
-    // Prices stay scaled bigint. Only pixel geometry is rounded to a rational screen coordinate.
     const numerator = BigInt(Math.round((y - lowY) * 1000000)),
       denominator = BigInt(Math.round((highY - lowY) * 1000000));
     if (denominator === 0n) return null;
@@ -908,8 +891,6 @@ export function MarketChart({
         if (eligible(order) && y >= 0) targets.push({ order, index, x: 8, y });
         continue;
       }
-      // Price Y is never shifted to make a hit target fit. Crowded or edge
-      // orders remain available through the original management table.
       if (y < 22 || y + 22 > pricePane.height) continue;
       const group = groups.get(parseAmount(order.price!))!;
       const grouped = group.eligible > capacity;

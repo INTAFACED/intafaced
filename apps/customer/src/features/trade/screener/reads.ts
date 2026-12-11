@@ -1,51 +1,47 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { z } from 'zod';
 import { ohlcvSchema } from '@intafaced/exchange-contract/schemas';
+import { venueChartCandlesReadSchema } from '@intafaced/contracts/trade-venue-door';
 import { openSpot, useMarketCatalogue, useVenueMarketStates, type TickerRow } from '../../../data';
 import { useSession } from '../../session';
+import { useResource } from '../../../shared/resource';
+import { keyOf } from '../../../shared/resource-key';
+import { useTimeout, useWhenSet } from '../../../shared/outside';
 import { isCandleTimeframe, timeframeChange, type CandleRow, type ScreenKind, type ScreenTimeframe } from './model';
-
-/**
- * The screener's reads (C-alerts-scan-07), one copy for every place that screens: the desk's Scanner panel and the
- * screener room. A change over 1 h, 4 h or 1 d is read from the candle route; the 24 h change is the ticker's own.
- */
 
 export type Cell = { state: 'value'; ratio: string } | { state: 'no-history' } | { state: 'not-served' } | { state: 'loading' };
 const candlesSchema = z.array(ohlcvSchema);
-/** How often a 1 h, 4 h or 1 d change is read again. */
 const CANDLE_REFRESH_MS = 60_000;
 
-/** The change over a candle timeframe for each symbol, read again every minute. 24 h needs no read: the ticker has it. */
 export function useTimeframeChanges(
   symbols: readonly string[],
   tf: ScreenTimeframe,
   tickers: Readonly<Record<string, TickerRow>> | undefined,
+  source: 'own' | 'venue' = 'own',
 ) {
   const { api } = useSession();
   const key = symbols.join(',');
-  /** Reads by `<timeframe>:<symbol>`, so a refresh keeps the last read on screen until the next one lands. */
   const [candles, setCandles] = useState<Record<string, readonly CandleRow[] | 'not-served'>>({});
   const [revision, setRevision] = useState(0);
-  useEffect(() => {
-    if (!isCandleTimeframe(tf) || key === '') return;
-    const controller = new AbortController();
-    void Promise.all(
-      key.split(',').map(async (symbol) => {
-        const result = await api.rest(`/ohlcv/${encodeURIComponent(symbol)}`, candlesSchema, {
-          query: { timeframe: tf, limit: 2 },
-          signal: controller.signal,
-        });
-        return [`${tf}:${symbol}`, result.ok ? (result.data satisfies readonly CandleRow[]) : ('not-served' as const)] as const;
-      }),
-    ).then((pairs) => {
-      if (!controller.signal.aborted) setCandles((before) => ({ ...before, ...Object.fromEntries(pairs) }));
-    });
-    const timer = setTimeout(() => setRevision((value) => value + 1), CANDLE_REFRESH_MS);
-    return () => {
-      controller.abort();
-      clearTimeout(timer);
-    };
-  }, [api, key, tf, revision]);
+  const reading = isCandleTimeframe(tf) && key !== '';
+  const candleRead = useResource(
+    async (signal) => {
+      if (!isCandleTimeframe(tf) || key === '')
+        return { ok: true as const, data: [] as (readonly [string, readonly CandleRow[] | 'not-served'])[] };
+      const pairs = await Promise.all(
+        key.split(',').map(async (symbol) => {
+          const answer = source === 'venue' ? await venueCandles(api, symbol, tf, signal) : await ownCandles(api, symbol, tf, signal);
+          return [`${tf}:${symbol}`, answer] as const;
+        }),
+      );
+      return { ok: true as const, data: pairs };
+    },
+    keyOf(api, key, tf, revision, source),
+  );
+  useWhenSet(candleRead.resource.status === 'ready' && reading ? candleRead.resource.data : null, (pairs) =>
+    setCandles((before) => ({ ...before, ...Object.fromEntries(pairs) })),
+  );
+  useTimeout(() => setRevision((value) => value + 1), reading ? CANDLE_REFRESH_MS : null, keyOf(api, key, tf, revision, source));
 
   return (symbol: string): Cell => {
     const ticker = tickers?.[symbol];
@@ -58,21 +54,41 @@ export function useTimeframeChanges(
   };
 }
 
-/**
- * The markets of one kind, their prices and, for perpetuals, their funding, from the one market catalogue: the spot markets
- * that take an order (the venue's while its door is on here, our own book's where it is off; intafaced issue 13383), or the
- * venue's own contracts.
- */
+type Api = ReturnType<typeof useSession>['api'];
+type CandleTimeframe = Exclude<ScreenTimeframe, '24h'>;
+
+async function ownCandles(
+  api: Api,
+  symbol: string,
+  tf: CandleTimeframe,
+  signal: AbortSignal,
+): Promise<readonly CandleRow[] | 'not-served'> {
+  const result = await api.rest(`/ohlcv/${encodeURIComponent(symbol)}`, candlesSchema, { query: { timeframe: tf, limit: 2 }, signal });
+  return result.ok ? (result.data satisfies readonly CandleRow[]) : 'not-served';
+}
+
+async function venueCandles(
+  api: Api,
+  symbol: string,
+  tf: CandleTimeframe,
+  signal: AbortSignal,
+): Promise<readonly CandleRow[] | 'not-served'> {
+  const result = await api.rest('/venue/chart-candles', venueChartCandlesReadSchema, { query: { symbol, interval: tf, limit: 2 }, signal });
+  if (!result.ok) return 'not-served';
+  return result.data.value.map((c): CandleRow => [Date.parse(c.openAt), c.openPrice, c.highPrice, c.lowPrice, c.closePrice, c.baseVolume]);
+}
+
 export function useScreenMarkets(kind: ScreenKind) {
   const catalogue = useMarketCatalogue({ intervalMs: 5000 });
   const states = useVenueMarketStates();
   return useMemo(() => {
-    if (kind === 'spot') return { ...openSpot(catalogue), funding: undefined };
+    if (kind === 'spot') return { ...openSpot(catalogue), funding: undefined, source: catalogue.source };
     const listed = states.status === 'ready' ? states.data.value.markets : [];
     return {
       markets: catalogue.perpetuals,
       tickers: catalogue.tickers,
       funding: Object.fromEntries(listed.map((m) => [m.symbol, m.funding1h ?? null])),
+      source: 'venue' as const,
     };
   }, [kind, catalogue, states]);
 }

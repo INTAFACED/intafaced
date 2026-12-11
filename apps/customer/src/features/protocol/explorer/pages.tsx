@@ -40,17 +40,12 @@ function useExplorer() {
   return { t, api, transport, when, clock };
 }
 
-/** Exact share used, to two places, with no float: gas used and the limit are whole numbers as decimal strings. */
-export function percentOf(used: bigint, limit: bigint): string | null {
+function percentOf(used: bigint, limit: bigint): string | null {
   if (limit <= 0n) return null;
   const scaled = (used * 10_000n) / limit;
   return `${scaled / 100n}.${(scaled % 100n).toString().padStart(2, '0')}`;
 }
 
-/**
- * The gas tracker: the newest canonical block's base fee in gwei and how full the listed canonical blocks were. Reorged
- * blocks are left out of both, since they are no longer part of the chain.
- */
 function GasTracker({ rows, t }: { rows: readonly ExplorerBlockRow[]; t: ExplorerTranslate }) {
   const canonical = rows.filter((row) => !row.orphaned);
   const newest = canonical[0];
@@ -81,10 +76,6 @@ function GasTracker({ rows, t }: { rows: readonly ExplorerBlockRow[]; t: Explore
   );
 }
 
-/**
- * The blocks list (D-explorer-02): newest first from the indexer, each row marked final or not against the finalized
- * height, a reorged block kept with its badge, the as-of time, and the gas tracker over the same rows.
- */
 export function BlocksList({ chain }: { chain: ChainRef }) {
   const { t, api, when, clock } = useExplorer();
   const chainId = chain.status === 'ready' ? chain.chainId : null;
@@ -178,7 +169,6 @@ export function BlocksList({ chain }: { chain: ChainRef }) {
   );
 }
 
-/** Newest transactions, or one block's, as a table of hash links. Shared by Chain home and the block page. */
 export function TxTable({
   api,
   chain,
@@ -304,9 +294,6 @@ function BackToChain({ t }: { t: ExplorerTranslate }) {
   );
 }
 
-/**
- * One record of the explorer (a block, a transaction) on the record-list template's record page, under the parked line.
- */
 function ExplorerRecord({
   title,
   description,
@@ -338,10 +325,6 @@ function ExplorerRecord({
   );
 }
 
-/**
- * A block height or transaction hash that is not one, from the address bar: answered not found without asking the indexer,
- * in the same words the pending pages use, with the way back to /chain.
- */
 export function RecordNotFound({ page }: { page: 'blockDetail' | 'txDetail' }) {
   const { language } = usePreferences();
   const { t } = protocolCopy.forLocale(language);
@@ -360,7 +343,6 @@ export function RecordNotFound({ page }: { page: 'blockDetail' | 'txDetail' }) {
   );
 }
 
-/** One block by height (D-explorer-02): its facts and its transactions; a height the indexer never saw is named missing. */
 export function BlockPage({ height }: { height: number }) {
   const { t, api, when } = useExplorer();
   const chain = useChainRef('explorer:block');
@@ -447,11 +429,6 @@ export function BlockPage({ height }: { height: number }) {
   );
 }
 
-/**
- * The indexer's status in words. The indexer marks a transaction `replaced` only when its block was reorged and another
- * transaction took its place, so the replacing hash leads; any other transaction from a reorged block keeps its outcome and
- * says the block was reorged. Nothing reorged or replaced ever reads as plain Success.
- */
 export function txStatusWords(tx: ExplorerTx, t: ExplorerTranslate): string {
   if (tx.status === 'replaced') return tx.replacingHash ? t('txReplacedBy', { hash: short(tx.replacingHash) }) : t('txReplaced');
   const outcome = t(TX_STATUS[tx.status]);
@@ -465,7 +442,6 @@ const TX_STATUS: Record<ExplorerTx['status'], 'txSuccess' | 'txReverted' | 'txPe
   replaced: 'txReplaced',
 };
 
-/** The indexer stores `indexer.trace_unavailable` when the node refused to trace the transaction: worded here, not stored as words. */
 function revertReasonWords(reason: string | null, t: ExplorerTranslate): string {
   if (reason === null) return t('noReasonReturned');
   return reason === 'indexer.trace_unavailable' ? t('reasonNotTraced') : reason;
@@ -473,10 +449,6 @@ function revertReasonWords(reason: string | null, t: ExplorerTranslate): string 
 
 type TxTab = 'input' | 'logs';
 
-/**
- * One transaction (D-explorer-03): status, the revert reason or "No reason returned", the input decoded against the
- * interfaces this explorer knows (never an invented name), and its logs. A hash the indexer never saw is "Not found".
- */
 export function TxPage({ hash }: { hash: string }) {
   const { t, api } = useExplorer();
   const chain = useChainRef('explorer:tx');

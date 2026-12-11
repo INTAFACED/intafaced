@@ -1,16 +1,9 @@
-/**
- * Run one approved TWAP/VWAP/POV parent in paper.
- *
- * Marks an approved (or already paper) parent `paper` using the schedule
- * already on the row. This door never submits, places, or invents a child,
- * never invents a venue, never releases residual, and does not touch matching.
- */
 import { formatAmount, parseAmount } from '@intafaced/ledger-client';
 import type { AlgoKind, ApprovedAlgoParent, ApprovedAlgoParentStore, RetainedAlgoSchedule } from './oms-start.js';
 
 export type PaperGate = { readonly enabled: boolean };
 
-export type OmsPaperOk = {
+type OmsPaperOk = {
   readonly ok: true;
   readonly paper: true;
   readonly parent: { readonly parentClientOrderId: string; readonly kind: AlgoKind };
@@ -20,7 +13,7 @@ export type OmsPaperOk = {
   readonly residual: { readonly remaining: string; readonly released: false } | null;
 };
 
-export type OmsPaperRefuse =
+type OmsPaperRefuse =
   | { readonly ok: false; readonly reason: 'missing_parent'; readonly detail: string }
   | { readonly ok: false; readonly reason: 'parent_store_unwired'; readonly detail: string }
   | { readonly ok: false; readonly reason: 'paper_gate_unwired'; readonly detail: string }

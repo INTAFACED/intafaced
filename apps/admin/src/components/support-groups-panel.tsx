@@ -12,21 +12,9 @@ import { GROUP_LOG_WORDS, ROUTING_LEAD_ONLY, ROUTING_MODES, modeGate, modeWords,
 import type { SupportGroupLogView, SupportGroupsView } from '@/lib/support/types';
 import { ActionOutcome, ConfirmStep, Failed } from './support-action-parts';
 
-/**
- * DESK GROUPS — which tickets a group of staff can see.
- *
- * A lead makes and renames groups and puts staff in them; everyone on the staff list can read them. The line at the top is
- * svc-support's own account of what the signed-in person sees. A refusal on any read is shown as that part's refusal, never as
- * "no groups". Each change needs a second click, and its key is made once when the change is armed, so a retry cannot repeat it.
- *
- * Each group also has a routing mode (who gets its requests): off, in turn, or least loaded, which a lead sets. Picking a
- * group under "Group log" shows svc-support's log for it, oldest first.
- */
-
 export type GroupStep = 'save' | 'member' | 'routing';
 
 export interface GroupsForm {
-  /** Empty means a new group. */
   readonly editing: string;
   readonly name: string;
   readonly memberGroup: string;
@@ -34,11 +22,10 @@ export interface GroupsForm {
   readonly op: 'add' | 'remove';
   readonly routingGroup: string;
   readonly routingMode: RoutingMode;
-  /** The group whose log is shown; empty shows none. */
   readonly logGroup: string;
 }
 
-export const emptyGroupsForm: GroupsForm = {
+const emptyGroupsForm: GroupsForm = {
   editing: '',
   name: '',
   memberGroup: '',
@@ -56,7 +43,6 @@ export interface GroupsPanelViewProps {
   readonly armed: GroupStep | null;
   readonly busy: boolean;
   readonly outcome: ActionReply | null;
-  /** The picked group's log, or null while none is picked or it is being read. */
   readonly log: SupportGroupLogView | null;
   readonly loadingLog: boolean;
   readonly onField: (patch: Partial<GroupsForm>) => void;
@@ -65,7 +51,7 @@ export interface GroupsPanelViewProps {
   readonly onRefresh: () => void;
 }
 
-export function GroupsPanelView(p: GroupsPanelViewProps) {
+function GroupsPanelView(p: GroupsPanelViewProps) {
   const groups = p.view?.groups.kind === 'ok' ? p.view.groups.data : null;
   const roster = p.view?.roster.kind === 'ok' ? p.view.roster.data : null;
   const me = roster?.find((m) => m.userId === p.view?.meId) ?? null;
@@ -488,7 +474,6 @@ export function GroupsPanel({ initial }: { initial: SupportGroupsView | null }) 
       setOutcome(reply);
       setArmed(null);
       if (reply.ok && armed === 'save') setForm((f) => ({ ...f, editing: '', name: '' }));
-      // Whatever the answer, read again: after "outcome not known" the page must show what is true.
       await load();
       setLogTick((n) => n + 1);
     } finally {
@@ -511,7 +496,6 @@ export function GroupsPanel({ initial }: { initial: SupportGroupsView | null }) 
         onField={(patch) => setForm((f) => ({ ...f, ...patch }))}
         onArm={(step) => {
           if (busy) return;
-          // One key per armed decision: a retry of the same confirm reuses it, a new decision gets a new one.
           if (step === 'save') key.current = `group:${crypto.randomUUID()}`;
           setArmed(step);
         }}

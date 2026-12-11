@@ -4,33 +4,8 @@ import type { CandleHub, WireCandle } from './candle-hub.js';
 import type { CandleSource, MarketDirectory, TickerSource } from './sources.js';
 import type { TickerHub, TickerRow } from './ticker-hub.js';
 
-/**
- * THE CLOCK FOR THE TICKER AND CANDLE CHANNELS.
- *
- * Same shape and same reasons as `depth/poller.ts`: the hubs own no timer, this
- * does. Nothing is read while nobody is subscribed — a market, interval or the
- * whole ticker map that nobody watches is not fetched, which is what keeps this
- * from becoming a recorder or a load generator against svc-trade.
- *
- *   · tickers: one `GET /api/v1/tickers` per `tickerPollMs`, only while the
- *     ticker hub has a subscriber. A separate, faster `flushMs` timer lets the
- *     hub release throttled rows the moment their window ends instead of
- *     waiting for the next fetch (and runs the lag sweep on quiet ticks).
- *   · candles: per WATCHED (market, interval), one `GET /api/v1/ohlcv` of the
- *     newest two buckets every `candlePollMs`. The upstream window is bounded
- *     with `since` (the start of the previous bucket) so each read scans two
- *     buckets of fills, not the market's whole history.
- */
+const CANDLE_POLL_BUCKETS = 2;
 
-/** The newest two buckets: the open one, and the one before it so a rollover can finalise it. */
-export const CANDLE_POLL_BUCKETS = 2;
-
-/**
- * The `limit` a candle read asks for: the two buckets plus one. svc-trade refuses a read whose `since`→now covers
- * more buckets than `limit`, by its own clock. A read sent just before a bucket boundary and answered just after it
- * covers three, so asking for exactly two turned a healthy read into `candles.unavailable` at the turn of a bucket.
- * The hub keeps only the newest two whatever comes back.
- */
 const CANDLE_POLL_LIMIT = CANDLE_POLL_BUCKETS + 1;
 
 export interface MuxPollerOptions {
@@ -54,9 +29,7 @@ export class MuxPoller {
   #tickerBusy = false;
   #candlesBusy = false;
   readonly #candleSeeds = new Map<string, Promise<void>>();
-  /** Last attempt per key, kept after the in-flight promise so a failure cannot be churned. */
   readonly #lastCandleAttemptAt = new Map<string, number>();
-  /** Last upstream answer per candle key (null = the read failed), for the demand path. */
   readonly #candleLast = new Map<string, { at: number; candles: readonly WireCandle[] | null }>();
   #tickerLast: { at: number; rows: readonly TickerRow[] | null } | null = null;
 
@@ -92,7 +65,6 @@ export class MuxPoller {
     this.#timers = [];
   }
 
-  /** One ticker sweep. Exposed so tests drive the clock. */
   async tickTickers(): Promise<void> {
     if (this.#tickerBusy || this.#tickers.connections === 0) return;
     this.#tickerBusy = true;
@@ -102,7 +74,6 @@ export class MuxPoller {
       const rows: TickerRow[] = [];
       for (const ticker of raw) {
         const market = this.#directory.idForSymbol(ticker.symbol);
-        // A symbol the listing does not know has no id a client could hold. Skipped, never guessed.
         if (market === null) continue;
         rows.push({ market, ...ticker });
       }
@@ -118,10 +89,6 @@ export class MuxPoller {
     }
   }
 
-  /**
-   * A subscriber arrived to an empty ticker cache. Within one poll period the
-   * last upstream answer is re-used; otherwise one shared read.
-   */
   async demandTickers(): Promise<void> {
     const last = this.#tickerLast;
     const now = this.#clock();
@@ -133,7 +100,6 @@ export class MuxPoller {
     await this.tickTickers();
   }
 
-  /** A subscriber arrived to an empty candle cache. Same read-through rule as `demandTickers`, per key. */
   async demandCandle(marketId: string, interval: MuxInterval): Promise<void> {
     const key = `${marketId}|${interval}`;
     const inFlight = this.#candleSeeds.get(key);
@@ -148,7 +114,6 @@ export class MuxPoller {
     await this.pollCandle(marketId, interval);
   }
 
-  /** One candle sweep across every watched (market, interval). */
   async tickCandles(): Promise<void> {
     if (this.#candlesBusy) return;
     this.#candlesBusy = true;
@@ -162,11 +127,6 @@ export class MuxPoller {
     }
   }
 
-  /**
-   * Read one watched key now (also the first-subscriber seed).
-   * One attempt per key per `candlePollMs`, including a failed attempt, so
-   * subscribe churn cannot turn one miss into a tight loop of svc-trade reads.
-   */
   pollCandle(marketId: string, interval: MuxInterval): Promise<void> {
     const key = `${marketId}|${interval}`;
     const inFlight = this.#candleSeeds.get(key);

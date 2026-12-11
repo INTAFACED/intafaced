@@ -8,19 +8,6 @@ import { KYB_CLOSE_NOTE_MAX, KYB_REASON_MIN, KYB_REQUEST_TEXT_MAX, kybRequestKey
 import { moduleDisabledResponse } from '@/lib/modules';
 import { PAY_KYB_REQUESTS_FILE, PAY_KYB_REQUESTS_CREATE, PAY_KYB_REQUESTS_CLOSE } from '@intafaced/contracts/pay-kyb-procedures';
 
-/**
- * Merchants panel BFF: information requests to a business (compliance, J-merchant-02 step 4).
- *
- *   POST { action: 'create', merchantId, text, dueAt }   ask the merchant for more, due at a future time
- *   POST { action: 'close',  requestId, note }           close an open or answered request with a note the merchant reads
- *   POST { action: 'file',   requestId }                 the answer file's bytes, to open it
- *
- * Founder-only (`authorizeAdminRequest`: sealed cookie, exact origin, CSRF nonce, live founder entitlement). svc-pay checks
- * admin:compliance and the second factor on the founder's own token and records who asked, who closed and who opened
- * each file. The request key is derived here from the merchant, words and due date, so a resend is the same request.
- * The browser never names an actor. No money moves.
- */
-
 export const dynamic = 'force-dynamic';
 
 const bad = () => new AdminSessionError('admin.merchants_input', 400);

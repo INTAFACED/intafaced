@@ -5,10 +5,6 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { partnerHoldsSchema, type PartnerHolds } from './contracts';
 import { HeldView } from './PartnerHolds';
 
-/**
- * J-wallet-01 #3 on the screen: Withdraw shows what the partner holds back of a purchase with its release time, what can
- * be withdrawn now, a partner that does not report its holds in those words (never 0), and each release once.
- */
 let root: Root;
 let host: HTMLDivElement;
 beforeEach(() => {

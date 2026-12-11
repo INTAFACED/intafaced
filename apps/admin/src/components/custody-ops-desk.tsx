@@ -27,16 +27,6 @@ import { formatAsOf, formatWhen } from '@/lib/as-of';
 import './desk.css';
 import './custody-ops.css';
 
-/**
- * CUSTODY APPROVALS: the tasks waiting for this approver, recent tasks, the registered approvers, and one task to read and decide.
- *
- * Built to be used on a phone: one column, large buttons, nothing that needs a hover. An approver reads the whole payload and
- * its fingerprint, then types APPROVE or REJECT plus the first eight characters of that fingerprint. svc-pay checks the approver
- * is registered and is not the person who started the task, and binds the decision to the fingerprint. The desk shows what
- * svc-pay answered and then reads again; it never advances a state itself. A task that cannot run yet (no executor is wired) is
- * not startable at all, so nothing here is ever waiting on something that cannot happen.
- */
-
 function PartFailed({ name, part }: { name: string; part: Extract<Part<unknown>, { kind: 'failed' }> }) {
   return (
     <div className="adm-callout" data-tone="danger" role="status">
@@ -121,7 +111,6 @@ function Approvers({ part }: { part: Part<readonly CustodyApprover[]> }) {
   );
 }
 
-/** Open custody items: why custody and the ledger differ right now. Read-only; resolving one is done where its deposit is handled. */
 function OpenItemsList({ part }: { part: Part<OpenItems> }) {
   if (part.kind === 'failed') return <PartFailed name="Open custody items" part={part} />;
   const { items, sums } = part.data;
@@ -169,7 +158,7 @@ function OpenItemsList({ part }: { part: Part<OpenItems> }) {
   );
 }
 
-export interface TaskPanelProps {
+interface TaskPanelProps {
   readonly task: CustodyTaskDetail;
   readonly userId: string;
   readonly now: Date;
@@ -179,7 +168,7 @@ export interface TaskPanelProps {
   readonly onClose: () => void;
 }
 
-export function TaskPanel({ task, userId, now, busy, reply, onDecide, onClose }: TaskPanelProps) {
+function TaskPanel({ task, userId, now, busy, reply, onDecide, onClose }: TaskPanelProps) {
   const [typed, setTyped] = useState('');
   const [decision, setDecision] = useState<Decision | null>(null);
   const gates = (['approve', 'reject', 'cancel'] as const).map((d) => [d, decisionGate(d, task, userId, now)] as const);
@@ -308,7 +297,7 @@ function Refusal({ refusal }: { refusal: RefusalView }) {
   );
 }
 
-export interface CustodyOpsViewProps {
+interface CustodyOpsViewProps {
   readonly read: CustodyOpsRead;
   readonly userId: string;
   readonly now: Date;
@@ -318,7 +307,7 @@ export interface CustodyOpsViewProps {
   readonly detail: React.ReactNode;
 }
 
-export function CustodyOpsView({ read, userId: _userId, now, pickedId, onPick, onRefresh, detail }: CustodyOpsViewProps) {
+function CustodyOpsView({ read, userId: _userId, now, pickedId, onPick, onRefresh, detail }: CustodyOpsViewProps) {
   return (
     <div className="co-page">
       <header className="co-row">
@@ -399,7 +388,6 @@ export function CustodyOpsDesk({ initial, userId }: { initial: CustodyOpsRead; u
     if (leaving()?.aborted) return;
     setBusy(null);
     setReply(answer);
-    // Always read the state again, whatever the answer: a refused or unknown decision may still have changed the task.
     const fresh = await fetchTask(task.id, leaving());
     if (leaving()?.aborted) return;
     if (fresh.ok) setTask(fresh.task);

@@ -45,13 +45,10 @@ export function IdentitySessions() {
       userId
         ? callAs(api, IDENTITY_LIST_SESSIONS, { userId, limit }, sessionsFor(userId, limit), { signal })
         : Promise.resolve({ ok: true as const, data: null }),
-    // A new session id (the sign-in renews about every 15 minutes) reloads the list, so "This device" never goes stale.
     `identity-seats:${userId}:${limit}:${thisDevice ?? ''}`,
   );
   const [showOlder, setShowOlder] = useState(false);
   const seats = resource.status === 'ready' && resource.data ? resource.data.sessions : null;
-  // The newest five used within a day stay in view; the rest fold behind "Show N more". This device is always in view.
-  // Worked out on every render, so a session crossing the one-day line folds without waiting for a new list.
   const split = seats ? splitSessions(seats, thisDevice, VISIBLE_SESSIONS, Date.now()) : null;
   const moreControl = seats
     ? sessionMoreControl({ hidden: split?.older.length ?? 0, expanded: showOlder, returned: seats.length, limit, maxLimit: MAX_LIMIT })
@@ -188,7 +185,6 @@ export function IdentitySessions() {
       if (mounted.current) setBusy(false);
     }
   }
-  /** The one place a raw id earns its place: what Support asks for when a sign-out result is unknown. */
   function supportReference(seatId: string) {
     return (
       <dl className="lt-kv">
@@ -270,7 +266,6 @@ export function IdentitySessions() {
               );
             })}
           </ul>
-          {/* One control. It first unfolds the rows already loaded, then asks the server for the next page. */}
           {moreControl === 'unfold' && split ? (
             <Button tone="quiet" aria-expanded={false} onClick={() => setShowOlder(true)}>
               <Copy k="showOlder" params={{ count: split.older.length }} />

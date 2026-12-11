@@ -1,7 +1,7 @@
 <div>
 <div class="if-app">
 <a href="#main" class="skip-link">Skip to content</a>
-<header data-testid="tb" class="tb" data-obscures="top">
+<header data-testid="tb" class="tb" data-obscures="top" data-panels="tiles">
 <a class="tb-brand" href="/home" aria-label="Go to Home">
 <span data-slot="brand-bar" class="brand-bar">
 <svg data-slot="brand-lockup" data-layout="horizontal" viewBox="0 0 6310.5 1000" width="151.45" height="24" fill="currentColor" focusable="false" aria-hidden="true">
@@ -89,6 +89,7 @@
 </div>
 </header>
 <main id="main" tabindex="-1">
+<p class="room-blocker" role="note" data-room-blocker="p2p">Waits for: a provider that encrypts your payment details</p>
 <div class="desk-room">
 <div lang="en" style="display: contents;">
 <div class="pay-p2p">
@@ -135,10 +136,14 @@
 </summary>
 <div data-part="body">
 <form class="lt-field-row p2p-toolbar" data-testid="pay-filters">
-<div class="lit-field-control">
-<label for="_r_3_">Asset</label>
-<input maxlength="16" id="_r_3_" data-slot="input" value="">
-</div>
+<label class="lt-field">
+<span id="_r_3_-label">Asset</span>
+<select aria-labelledby="_r_3_-label">
+<option value="">All assets</option>
+<option value="USDT">USDT</option>
+<option value="USDC">USDC</option>
+</select>
+</label>
 <label class="lt-field">
 <span id="_r_4_-label">
 <span lang="en" dir="ltr" data-i18n="pay.surface.fiatCurrency">Fiat currency</span>

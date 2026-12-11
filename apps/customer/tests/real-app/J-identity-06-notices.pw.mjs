@@ -15,6 +15,11 @@ function person(prefix) {
 }
 
 const newDeviceMails = (email) => mailedLines(email, 'factor-changed').filter((line) => line.includes(' change=new_device'));
+// Every mail that tells of the password change: its own notice, and any factor-changed mail naming it.
+const passwordMails = (email) => [
+  ...mailedLines(email, 'password-changed'),
+  ...mailedLines(email, 'factor-changed').filter((line) => /\schange=password_changed(\s|$)/.test(line)),
+];
 
 test(`${J} #7 Notifications holds a "new device sign-in" notice and a "password changed" notice, each sent once; the email still goes when text messages are off`, async ({
   browser,
@@ -77,6 +82,7 @@ test(`${J} #7 Notifications holds a "new device sign-in" notice and a "password 
   await expect(titled('Password changed')).toHaveCount(1);
   expect(newDeviceMails(who.email)).toHaveLength(1);
   expect(mailedLines(who.email, 'password-changed')).toHaveLength(1);
+  expect(passwordMails(who.email), 'the password change is mailed once, not again as a factor change').toHaveLength(1);
 
   // Text messages are off on this platform, and the security notices went by email all the same (above).
   await page.goto('/notifications?view=settings');

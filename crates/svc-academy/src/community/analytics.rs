@@ -1,10 +1,3 @@
-//! AC-analytics-01 and AC-analytics-02 (J-academy-16): learner summaries and the reports centre
-//! (`analytics/learner-summaries.ts`, `analytics/report-tasks.ts`).
-//!
-//! A report is a task: written `queued`, started by one sweep and finished by the next (so staff can watch and abort
-//! it), its CSV kept with its row count and SHA-256 until the owner's retention ends. Every change writes an event with
-//! its actor. Refusals are the `AcademyAnalyticsError` family's. Read only apart from the task rows. No money moves.
-
 use postgres::{GenericClient, Row};
 use service_kit::json::Json;
 use service_kit::pg::Pool;
@@ -19,7 +12,6 @@ use super::{sha256_hex, str_opt, strs};
 use crate::db::with_client;
 use crate::errors::Refusal;
 
-/// `analyticsRefusals`: each code's status.
 fn status_of(code: &str) -> &'static str {
     match code {
         "academy.report_out_of_order"
@@ -38,7 +30,6 @@ fn setting(value: Option<i64>, code: &str) -> Result<i64, Refusal> {
     require_setting(value, status_of(code), code)
 }
 
-/// The learners with an open enrolment, in id order, after `after`, filtered by `tag`; at most `limit`.
 pub fn learner_ids<C: GenericClient>(
     db: &mut C,
     tag: Option<&str>,
@@ -61,7 +52,6 @@ pub fn learner_ids<C: GenericClient>(
     found.iter().map(|r| col(r, 0)).collect()
 }
 
-/// One learner's summary.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Summary {
     pub user_id: String,
@@ -83,7 +73,6 @@ impl Summary {
     }
 }
 
-/// The summary of each learner in `users`, in that order.
 pub fn summaries_of<C: GenericClient>(
     db: &mut C,
     users: &[String],
@@ -144,7 +133,6 @@ pub fn summaries_of<C: GenericClient>(
     Ok(out)
 }
 
-/// One page of learner summaries; the page size is the owner's (`ACADEMY_LEARNER_SUMMARIES_PAGE_SIZE`).
 pub fn summaries_page(
     pool: &Db<'_>,
     page_size: Option<i64>,
@@ -174,8 +162,6 @@ pub fn summaries_page(
     })
 }
 
-/// The learners report as CSV: its number, when it was made and its filter on the first line, then one row a learner,
-/// each line ended `\r\n`.
 pub fn learners_report_csv(
     n: i32,
     tag: Option<&str>,
@@ -219,7 +205,6 @@ pub fn learners_report_csv(
     format!("{}\r\n", lines.join("\r\n"))
 }
 
-/// The owner's values the reports centre reads.
 #[derive(Debug, Clone, Copy, Default)]
 pub struct ReportSettings {
     pub page_size: Option<i64>,
@@ -303,7 +288,6 @@ fn undefined() -> Refusal {
     }
 }
 
-/// Every task not deleted, newest first, up to the owner's page size, and the number the caller's next request takes.
 pub fn list(
     pool: &Db<'_>,
     settings: &ReportSettings,
@@ -334,7 +318,6 @@ pub fn list(
     })
 }
 
-/// Task n of this founder: queued now when n is their next, the stored one when it already exists.
 pub fn request(
     pool: &Db<'_>,
     settings: &ReportSettings,
@@ -349,7 +332,6 @@ pub fn request(
     setting(settings.sweep_seconds, "academy.report_sweep_unset")?;
     let n32 = i32::try_from(n).unwrap_or(i32::MAX);
     begin(pool.get()?, |tx| {
-        // One request per founder at a time, so two presses cannot both take the next number.
         exec(
             tx,
             "SELECT pg_advisory_xact_lock(hashtext($1::text))",
@@ -389,7 +371,6 @@ pub fn request(
     })
 }
 
-/// Stops a queued or running task. Aborting an aborted task answers it again; any other state refuses.
 pub fn abort(pool: &Db<'_>, actor_id: &str, task_id: &str, now: Instant) -> Result<Json, Refusal> {
     begin(pool.get()?, |tx| {
         let task = first(
@@ -426,7 +407,6 @@ pub fn abort(pool: &Db<'_>, actor_id: &str, task_id: &str, now: Instant) -> Resu
     })
 }
 
-/// Takes a task off the list and drops its file. Deleting a deleted task answers the same.
 pub fn delete(pool: &Db<'_>, actor_id: &str, task_id: &str, now: Instant) -> Result<Json, Refusal> {
     let answer = || {
         Json::obj([
@@ -457,7 +437,6 @@ pub fn delete(pool: &Db<'_>, actor_id: &str, task_id: &str, now: Instant) -> Res
     })
 }
 
-/// A done task's stored CSV, exactly as it was made, while its retention lasts.
 pub fn file(pool: &Db<'_>, task_id: &str, now: Instant) -> Result<Json, Refusal> {
     with_client(pool.get()?, |db| {
         let task = first(
@@ -491,14 +470,12 @@ pub fn file(pool: &Db<'_>, task_id: &str, now: Instant) -> Result<Json, Refusal>
     })
 }
 
-/// What one sweep did.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct Swept {
     pub finished: usize,
     pub started: usize,
 }
 
-/// One pass of the report sweep: drops expired files, finishes the tasks already running, then starts the queued ones.
 pub fn sweep(pool: &Pool, settings: &ReportSettings, now: Instant) -> Result<Swept, Refusal> {
     let expired = with_client(pool, |db| {
         rows(
@@ -544,7 +521,6 @@ pub fn sweep(pool: &Pool, settings: &ReportSettings, now: Instant) -> Result<Swe
     })
 }
 
-/// Makes one running task's file, or fails it with the refusal that stops it. False when it was no longer running.
 fn finish(
     pool: &Pool,
     settings: &ReportSettings,

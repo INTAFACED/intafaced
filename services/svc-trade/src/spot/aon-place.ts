@@ -3,19 +3,11 @@ import { TradeError } from './types.js';
 import { TradeService, type PlaceOrderInput } from './trade-service.js';
 import { carriedPlacementBody } from './placement-extras.js';
 
-/**
- * Place all-or-none through the matching door that landed in #3312.
- * Fill remaining in one sweep or do not stub.
- * Missing or false is a normal place. Trade does not invent AON.
- */
-
 type PlaceWithAon = PlaceOrderInput & {
   aon?: boolean | null;
   iceberg?: boolean;
   displayQty?: unknown;
 };
-
-export const AON_ICEBERG = 'aon_iceberg' as const;
 
 function wantsAon(rec: Record<string, unknown>): boolean {
   return rec.aon !== undefined;
@@ -25,17 +17,15 @@ function wantsIceberg(rec: { readonly iceberg?: boolean; readonly displayQty?: u
   return rec.iceberg === true || rec.displayQty !== undefined;
 }
 
-/** Caller AON. Missing, null, or false is not set. */
-export function readAon(order: { readonly aon?: boolean | null }): boolean {
+function readAon(order: { readonly aon?: boolean | null }): boolean {
   return order.aon === true;
 }
 
-export function aonIcebergRefuse(aon: boolean, iceberg: boolean): TradeError | null {
+function aonIcebergRefuse(aon: boolean, iceberg: boolean): TradeError | null {
   if (!aon || !iceberg) return null;
   return new TradeError('all-or-none cannot hide a stub behind a display; trade does not invent a fill', 'trade.aon_iceberg');
 }
 
-/** What this request's own body asks for; null when it asks for nothing. */
 function stashedFor(body: Readonly<Record<string, unknown>> | null): { aon: boolean | null } | null {
   if (!body || !wantsAon(body)) return null;
   return { aon: body.aon === true ? true : body.aon == null ? null : Boolean(body.aon) };

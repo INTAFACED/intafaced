@@ -108,26 +108,6 @@ export {
   STAFF_HOLD_EXPIRY_TOO_LONG,
   STAFF_HOLD_CONFIRM_ACCOUNT_UNSET,
   STAFF_HOLD_NOT_FOUND,
-  CONSOLE_MODE_STORAGE_UNCONFIGURED,
-  OPS_CAPITAL_THRESHOLD_UNSET,
-  OPS_CAPITAL_SOURCE_UNAVAILABLE,
-  OPS_CAPITAL_SCENARIO_INPUT_MISSING,
-  OPS_CAPITAL_VENUE_NOT_CONNECTED,
-  OPS_CAPITAL_THRESHOLD_INVALID,
-  OPS_CAPITAL_STORAGE_UNCONFIGURED,
-  SERVICE_NOT_FOUND,
-  SERVICE_RECORD_INVALID,
-  SERVICE_RECORD_STALE,
-  SERVICE_STORAGE_UNCONFIGURED,
-  PREFERENCES_STALE,
-  ANNOUNCEMENT_NOT_FOUND,
-  ANNOUNCEMENT_STORAGE_UNCONFIGURED,
-  ANNOUNCEMENT_WITHDRAWN,
-  BANNER_CONFLICT,
-  BANNER_WINDOW_INVALID,
-  PREFERENCE_INVALID,
-  PREFERENCES_STORAGE_UNCONFIGURED,
-  PREFERENCES_TEAM_UNASSIGNED,
   OPS_RESTORE_STEP_OUT_OF_ORDER,
   OPS_RESTORE_TARGET_UNSET,
   OPS_RESTORE_WATERMARKS_DISAGREE,
@@ -179,37 +159,24 @@ import {
 export {
   OPS_ALERT_CHANNEL_KEY_UNSET,
   OPS_ALERT_DEFAULT_CONTACT_UNSET,
-  OPS_ALERT_ROUTE_INVALID,
-  OPS_ALERT_ROUTE_UNSET,
-  OPS_ALERT_ROUTE_VERSION_STALE,
-  OPS_CHANNEL_AUTH_CONFLICT,
-  OPS_CHANNEL_DELIVERY_FAILED,
   OPS_CHANNEL_SECRET_UNSET,
   OPS_CHANNEL_TARGET_UNSET,
-  OPS_CONTACT_POINT_IN_USE,
   OPS_CONTACT_POINT_NOT_FOUND,
-  OPS_CONTACT_VERSION_STALE,
   OPS_GROUP_TIMING_UNSET,
   OPS_FLAP_SUPPRESSION_UNSET,
   OPS_MUTE_TIMING_UNSET,
   OPS_ACTIVE_TIME_UNSET,
   OPS_MATCHER_INVALID,
-  OPS_SILENCE_END_UNSET,
-  OPS_SILENCE_ID_TAKEN,
   OPS_SILENCE_NOT_FOUND,
 };
 
-/** Not in the spec's list: the case store has no database, or the inbox a case names does not exist. */
 export const OPS_COMPLIANCE_STORAGE_UNCONFIGURED = 'ops.compliance_storage_unconfigured' as const;
-/** An open of an id that already belongs to a case in another inbox. */
 export const COMPLIANCE_CASE_ALREADY_OPEN = 'compliance.case_already_open' as const;
 export const COMPLIANCE_INBOX_NOT_FOUND = 'compliance.inbox_not_found' as const;
 
-/** The ledger's fee revenue read for the venue report could not be asked or did not answer cleanly. */
 export const OPS_FEE_REVENUE_UNCONFIGURED = 'ops.fee_revenue_unconfigured' as const;
 export const OPS_FEE_REVENUE_UNAVAILABLE = 'ops.fee_revenue_unavailable' as const;
 
-/** Machine-readable refuses. The code leads the tRPC message so IxState can quote it. */
 export const OPS_WAREHOUSE_UNWIRED = 'ops.warehouse_unwired' as const;
 export const OPS_WAREHOUSE_LAG_UNKNOWN = 'ops.warehouse_lag_unknown' as const;
 export const OPS_WAREHOUSE_LAG_STALE = 'ops.warehouse_lag_stale' as const;
@@ -241,11 +208,8 @@ export const OPS_CUSTODY_LIST_LIMIT_UNSET = 'ops.custody_list_limit_unset' as co
 export const OPS_CUSTODY_LEDGER_UNWIRED = 'ops.custody_ledger_unwired' as const;
 export const OPS_CUSTODY_KEYS_UNPUBLISHED = 'ops.custody_keys_unpublished' as const;
 export const OPS_RESTORE_WATERMARK_REQUIRED = 'ops.restore_watermark_required' as const;
-/** Not in the spec's list: a service's watermark could not be read (no URL, a refusal, a timeout or a body that is not the contract). */
 export const OPS_RESTORE_WATERMARK_UNAVAILABLE = 'ops.restore_watermark_unavailable' as const;
-/** Not in the spec's list: the joint check compares live counts only while the posting freeze is on, and it is off. */
 export const OPS_RESTORE_PLATFORM_NOT_HALTED = 'ops.restore_platform_not_halted' as const;
-/** Not in the spec's list: whether the posting freeze is on could not be read, so it is not taken as on. */
 export const OPS_RESTORE_HALT_UNREADABLE = 'ops.restore_halt_unreadable' as const;
 export const OPS_RESTORE_RUN_NOT_FOUND = 'ops.restore_run_not_found' as const;
 export const OPS_ALERT_LIST_LIMIT_UNSET = 'ops.alert_list_limit_unset' as const;
@@ -254,42 +218,22 @@ export const OPS_ALERT_RULE_VERSION_STALE = 'ops.alert_rule_version_stale' as co
 export const OPS_ALERT_RULE_RETIRED = 'ops.alert_rule_retired' as const;
 export const OPS_ALERT_RULE_NOT_RETIRED = 'ops.alert_rule_not_retired' as const;
 export const OPS_ALERT_STORAGE_UNCONFIGURED = 'ops.alert_storage_unconfigured' as const;
-/** OPS-reconciliation-03 alert codes; the contract owns the strings. */
-export {
-  OPS_ALERT_NOT_FOUND,
-  OPS_ALERT_STATE_ILLEGAL,
-  OPS_ALERT_REPEAT_UNSET,
-  OPS_ALERT_SOURCE_UNAVAILABLE,
-  OPS_ALERT_NOTE_REQUIRED,
-  OPS_ALERT_SNOOZE_END_INVALID,
-  OPS_RESOLVE_LEDGER_UNAVAILABLE,
-  OPS_RESOLVE_NOTE_REQUIRED,
-  OPS_RESOLVE_TRANSACTION_NOT_FOUND,
-};
-/** Blank actor on an operator write. Nothing is stored. */
+export { OPS_ALERT_NOT_FOUND, OPS_ALERT_STATE_ILLEGAL, OPS_ALERT_NOTE_REQUIRED, OPS_ALERT_SNOOZE_END_INVALID };
 export const OPS_ALERT_ACTOR_UNSET = 'ops.alert_actor_unset' as const;
-/** No owner window for how long a pipeline heartbeat may stay quiet. Overdue is not invented. Spec: alerts-013. */
 export const OPS_HEARTBEAT_WINDOW_UNSET = 'ops.heartbeat_window_unset' as const;
-/** A window is set and no pipeline beat has ever been recorded. That is not "late by zero". */
 export const OPS_ALERT_HEARTBEAT_ABSENT = 'ops.alert_heartbeat_absent' as const;
 export const OPS_ALERT_TEMPLATE_TITLE_UNSET = 'ops.alert_template_title_unset' as const;
 export const OPS_ALERT_TEMPLATE_BODY_UNSET = 'ops.alert_template_body_unset' as const;
 export const OPS_ALERT_TEMPLATE_NOT_FOUND = 'ops.alert_template_not_found' as const;
 export const OPS_ALERT_TEMPLATE_VERSION_STALE = 'ops.alert_template_version_stale' as const;
-/** A create used a name that already has a template. An update still uses the stale-version code. */
 export const OPS_TEMPLATE_NAME_TAKEN = 'ops.template_name_taken' as const;
 export const OPS_ALERT_TEMPLATE_VARIABLE_INVALID = 'ops.alert_template_variable_invalid' as const;
 export const OPS_ALERT_QUALITY_POLICY_UNSET = 'ops.alert_quality_policy_unset' as const;
 export const OPS_ALERT_QUALITY_NOTHING_REQUIRED = 'ops.alert_quality_nothing_required' as const;
 export const OPS_ALERT_QUALITY_REQUIREMENT_INVALID = 'ops.alert_quality_requirement_invalid' as const;
 export const OPS_ALERT_QUALITY_VERSION_STALE = 'ops.alert_quality_version_stale' as const;
-/**
- * An enforced quality requirement is missing, or a template references a variable it does not declare while enforcement is on.
- * The row was not saved. Spec name: alerts-013.
- */
 export const OPS_ALERT_LABEL_REQUIRED = 'ops.alert_label_required' as const;
-/** A panel link needs both the dashboard and the panel. Spec name: alerts-013. */
-export const OPS_PANEL_LINK_INCOMPLETE = 'ops.panel_link_incomplete' as const;
+const OPS_PANEL_LINK_INCOMPLETE = 'ops.panel_link_incomplete' as const;
 export const OPS_PROTOCOL_REASON_CODES_UNSET = 'owner.decision' as const;
 export const OPS_PROTOCOL_REASON_CODE_UNKNOWN = 'protocol.ops_reason_code_unknown' as const;
 export const OPS_PROTOCOL_LISTING_STORAGE_UNCONFIGURED = 'ops.protocol_listing_storage_unconfigured' as const;
@@ -461,7 +405,6 @@ export type OpsRefuseCode =
   | typeof INCIDENT_ALREADY_RESOLVED
   | typeof INCIDENT_STORAGE_UNCONFIGURED
   | typeof INCIDENT_REQUEST_KEY_REUSED
-  /** A ledger refusal passed through as the ledger typed it (a staff hold post refused for funds or the posting freeze). */
   | `ledger.${string}`;
 
 export class OpsError extends Error {

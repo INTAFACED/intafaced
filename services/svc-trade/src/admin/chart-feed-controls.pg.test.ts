@@ -1,7 +1,3 @@
-/**
- * J-charts-desk-19 #2 #3 #4 backend: each market's chart feed control, its journal and its export. Real Postgres via
- * TEST_DATABASE_URL. Every value here is a TEST value: the fallback list `test-backup` and the row limits.
- */
 import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -114,7 +110,6 @@ describe('chart feed source and symbol control (C-ops-03 (b)(c))', () => {
     await db.sql`DROP TRIGGER IF EXISTS test_boom_audit ON trade.operator_audit`;
   });
 
-  /** A second operator approved exactly this change (requester and approver given), bound to its hash. */
   function approve(
     approvalId: string,
     action: ChartFeedAction,
@@ -167,7 +162,6 @@ describe('chart feed source and symbol control (C-ops-03 (b)(c))', () => {
     expect(await refusalCode(apply('ap-blank', action, '0', blank))).toBe(CHART_FEED_FALLBACK_UNSET);
     expect(await count('chart_feed_state')).toBe(0);
     expect(await count('chart_feed_controls')).toBe(0);
-    // Refused before the approval was spent: it still applies once the list is set.
     await apply('ap-blank', action, '0');
   });
 
@@ -204,12 +198,10 @@ describe('chart feed source and symbol control (C-ops-03 (b)(c))', () => {
       SELECT kind, object_id, approver_id, reason, operator_id FROM trade.operator_audit WHERE kind = 'chart_feed.control'`;
     expect(audit).toMatchObject({ object_id: BTC, approver_id: APPROVER, reason: REASON, operator_id: PROPOSER });
 
-    // A retry with the same approval writes nothing new and answers the same row; the approval cannot be reused.
     const again = await apply('ap-1', action, '0');
     expect(again.control.id).toBe(applied.control.id);
     expect(await count('chart_feed_controls')).toBe(1);
 
-    // The list shows the source per market and the journal.
     const view = await desk().list(writer());
     expect(view.markets.find((m) => m.symbol === BTC)).toMatchObject({ source: 'test-backup', version: '1' });
     expect(view.journal.map((r) => r.approvalId)).toEqual(['ap-1']);
@@ -278,7 +270,6 @@ describe('chart feed source and symbol control (C-ops-03 (b)(c))', () => {
       expect((error as { code?: string }).code).toBe(CHART_FEED_EXPORT_OVER_LIMIT);
       expect((error as Error).message).toContain('row limit of 2');
     }
-    // A window under the limit still exports.
     expect((await tight.export(reader(), { from: '2026-11-19T02:01:00.000Z' })).rows).toHaveLength(2);
     expect(await refusalCode(desk({ fallbackSources: null, exportRowLimit: null }).export(reader(), {}))).toBe(
       CHART_FEED_EXPORT_LIMIT_UNSET,

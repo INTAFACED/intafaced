@@ -1,8 +1,3 @@
-//! How a service signs a call to another service (`packages/contracts/src/service-auth.ts`, `service-keys.ts`,
-//! `service-auth-http.ts`, `s2s-env.ts`): the shared-secret form (v2, bound to the body) and, once S2S is on, the
-//! service's own Ed25519 key (v3). Header names, values and their order are the TypeScript's, byte for byte
-//! (`tests/s2s_vector.rs` replays a vector the TypeScript signer recorded).
-
 use std::sync::Arc;
 
 use base64::Engine as _;
@@ -30,15 +25,13 @@ const MIN_SECRET_LENGTH: usize = 32;
 const V2_DOMAIN: &str = "intafaced-s2s-v2";
 const V3_DOMAIN: &str = "intafaced-s2s-v3\n";
 
-/// `SERVICE_NAMES`: services that sign or receive S2S calls.
-pub const SERVICE_NAMES: [&str; 23] = [
+pub const SERVICE_NAMES: [&str; 22] = [
     "svc-academy",
     "svc-agents",
     "svc-bank",
     "svc-campaigns",
     "svc-edge",
     "svc-execution",
-    "svc-fix",
     "svc-identity",
     "svc-ledger",
     "svc-market",
@@ -63,22 +56,18 @@ fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|b| format!("{b:02x}")).collect()
 }
 
-/// `serviceBodyDigest`: SHA-256 of the body's UTF-8 bytes, lower-case hex.
 pub fn body_digest(body: &str) -> String {
     hex(&Sha256::digest(body.as_bytes()))
 }
 
-/// `lengthPrefixed`: `<utf-8 byte length>:<value>\n`.
 pub fn length_prefixed(value: &str) -> String {
     format!("{}:{value}\n", value.len())
 }
 
-/// JavaScript's `string.length`: UTF-16 code units.
 pub fn js_length(s: &str) -> usize {
     s.encode_utf16().count()
 }
 
-/// `serviceAuthHeadersForBody(service, secret, body)` at `now_seconds`.
 pub fn legacy_headers(
     service: &str,
     secret: &str,
@@ -109,7 +98,6 @@ pub fn legacy_headers(
     ])
 }
 
-/// One entry of the public keyring.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct KeyringEntry {
     pub kid: String,
@@ -118,7 +106,6 @@ pub struct KeyringEntry {
     pub x: String,
 }
 
-/// `KID`: `^[a-z0-9-]{1,40}\.[a-z0-9]{1,16}$`.
 fn is_kid(s: &str) -> bool {
     let Some((owner, label)) = s.split_once('.') else {
         return false;
@@ -132,7 +119,6 @@ fn is_kid(s: &str) -> bool {
     ok(owner, 40, true) && ok(label, 16, false)
 }
 
-/// `isCanonicalKey`: 43 base64url characters that decode to 32 bytes and re-encode to the same text.
 pub fn canonical_key(x: &str) -> Option<[u8; 32]> {
     if x.len() != 43
         || !x
@@ -148,7 +134,6 @@ pub fn canonical_key(x: &str) -> Option<[u8; 32]> {
     raw.try_into().ok()
 }
 
-/// `parseKeyring`: the public keyring, refusing anything unexpected with the TypeScript's message.
 pub fn parse_keyring(text: &str) -> Result<Vec<KeyringEntry>, String> {
     let parsed = json::parse(text).map_err(|_| "S2S keyring is not valid JSON".to_owned())?;
     let Some(Json::Array(keys)) = parsed.get("keys") else {
@@ -206,7 +191,6 @@ pub fn parse_keyring(text: &str) -> Result<Vec<KeyringEntry>, String> {
     Ok(out)
 }
 
-/// What a v3 signature commits to besides the body (`ServiceSignedContext`).
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct SignedContext {
     pub principal: Option<String>,
@@ -232,7 +216,6 @@ fn context_digest(c: &SignedContext) -> String {
 pub type Clock = Arc<dyn Fn() -> i64 + Send + Sync>;
 pub type NonceSource = Arc<dyn Fn() -> Option<[u8; 16]> + Send + Sync>;
 
-/// The process clock, in whole seconds (`Math.floor(Date.now() / 1000)`).
 pub fn system_seconds() -> i64 {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
@@ -240,14 +223,11 @@ pub fn system_seconds() -> i64 {
         .unwrap_or(0)
 }
 
-/// `randomBytes(16)`. `None` when the system's randomness cannot be read: the call is then refused, never signed with a
-/// predictable nonce.
 fn random_nonce() -> Option<[u8; 16]> {
     let mut b = [0u8; 16];
     getrandom::fill(&mut b).ok().map(|()| b)
 }
 
-/// `createServiceSigner`: the service's own key, refused unless the keyring publishes its public half for this service.
 pub struct ServiceSigner {
     pub service: String,
     pub kid: String,
@@ -271,7 +251,6 @@ impl ServiceSigner {
         };
         let not_pkcs8 =
             || format!("{service}: S2S private key is not a PKCS8 Ed25519 key, base64url");
-        // Buffer.from(text, 'base64url') skips characters outside the alphabet and padding; so does this.
         let cleaned: String = private_key
             .chars()
             .filter(|c| c.is_ascii_alphanumeric() || *c == '-' || *c == '_')
@@ -299,14 +278,12 @@ impl ServiceSigner {
         })
     }
 
-    /// Pins the clock and the nonce, so a test can compare signatures byte for byte.
     pub fn with_sources(mut self, clock: Clock, nonce: NonceSource) -> ServiceSigner {
         self.clock = clock;
         self.nonce = nonce;
         self
     }
 
-    /// `signer.headers({ audience, method, url, body, context })`. `target` is `url.pathname + url.search`.
     pub fn headers(
         &self,
         audience: &str,
@@ -347,21 +324,17 @@ impl ServiceSigner {
     }
 }
 
-/// `ServiceAuthMode`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Mode {
     Dual,
     Keypair,
 }
 
-/// `s2sFromEnv`'s outcome as a calling service uses it: a signer and its mode, or nothing (the shared secret alone).
 pub struct S2s {
     pub signer: Option<Arc<ServiceSigner>>,
     pub mode: Option<Mode>,
 }
 
-/// `s2sFromEnv(env, self)`. The verifier it also builds is not kept here: svc-tax, the first user, receives no service
-/// calls; a service that does adds its verifier beside this.
 pub fn s2s_from_env(
     mode: &str,
     keyring: Option<&str>,
@@ -399,7 +372,6 @@ pub fn s2s_from_env(
     })
 }
 
-/// `serviceCallSigner({ service, audience, legacySecret, s2s })`: the headers for one JSON call to one service.
 #[derive(Clone)]
 pub struct CallSigner {
     pub service: String,
@@ -425,7 +397,6 @@ impl CallSigner {
         }
     }
 
-    /// The headers for `payload` sent as `method` to `target` (`url.pathname + url.search`) with `content_type`.
     pub fn sign(
         &self,
         payload: &str,
@@ -441,7 +412,6 @@ impl CallSigner {
             ..SignedContext::default()
         };
         let mut headers = signer.headers(&self.audience, method, target, payload, &context)?;
-        // `{ ...headers, ...serviceAuthHeadersForBody(signer.service, ...) }`, only while the shared secret is still sent.
         if *mode == Mode::Dual && !self.legacy_secret.is_empty() {
             headers.extend(legacy_headers(
                 &signer.service,

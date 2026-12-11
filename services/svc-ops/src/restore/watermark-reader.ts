@@ -11,7 +11,6 @@ export interface WatermarkReader {
 
 const TIMEOUT_MS = 5000;
 
-/** Where each service answers its `restore.watermark.read`. Ledger is a tRPC-style door; the rest are internal routes. */
 const DOORS: Record<
   RestoreService,
   { audience: 'svc-ledger' | 'svc-identity' | 'svc-bank' | 'svc-pay'; method: 'GET' | 'POST'; path: string }
@@ -22,7 +21,6 @@ const DOORS: Record<
   pay: { audience: 'svc-pay', method: 'POST', path: '/internal/restore/watermark' },
 };
 
-/** An internal service base URL: http(s), no credentials, query or fragment, no trailing slash. Null otherwise. */
 export function baseOf(raw: string | undefined): string | null {
   try {
     const url = new URL(raw ?? '');
@@ -33,11 +31,6 @@ export function baseOf(raw: string | undefined): string | null {
   }
 }
 
-/**
- * Reads the four services' watermarks. Every outcome that is not a contract-shaped answer from the right service is a
- * typed unavailable that names the service: a missing URL, a refusal, a timeout, a malformed body and an answer from
- * another service. None is turned into a position.
- */
 export function createWatermarkReader(options: {
   urls: Partial<Record<RestoreService, string | undefined>>;
   secret?: string;
@@ -65,7 +58,6 @@ export function createWatermarkReader(options: {
           method: door.method,
           redirect: 'error',
           signal: controller.signal,
-          // The GET carries the content type too, so the signed context equals what goes on the wire.
           headers: {
             'content-type': 'application/json',
             ...sign(body, { method: door.method, url: new URL(target), contentType: 'application/json' }),
@@ -86,10 +78,6 @@ export function createWatermarkReader(options: {
   };
 }
 
-/**
- * The integrity to keep with a stamp: the service's own, read live as the stamp is recorded, only when its live position
- * is the stamped watermark. Any other answer keeps none, and that stamp is judged by position alone.
- */
 export async function stampIntegrity(reader: WatermarkReader | undefined, service: string, watermark: string): Promise<string | null> {
   const name = RESTORE_SERVICES.find((s) => s === service.replace(/^svc-/, ''));
   if (!reader || name === undefined) return null;

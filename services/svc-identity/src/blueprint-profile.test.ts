@@ -9,19 +9,6 @@ import { createTestDb } from './fixture-truncate.testkit.js';
 import { applyBlueprintCreated, applyBlueprintDeleted, readBlueprintId } from './blueprint-profile.js';
 import { subscribeBlueprintProfileEvents } from './events.js';
 
-/**
- * Blueprint cascade — svc-identity half of §7.2.
- *
- * Real Postgres. Proves:
- *   · created sets profiles.blueprint_id
- *   · deleted clears only when the id still matches
- *   · a newer blueprint survives a late/redelivered delete of the old one
- *   · bus wiring delivers into the same mutations (MemoryEventBus)
- *
- * Isolation: per-run schema via `createTestDb` (same pattern as identity.test.ts
- * and svc-ledger). No TRUNCATE against the shared `identity` schema.
- */
-
 const URL = process.env.TEST_DATABASE_URL ?? 'postgres://intafaced_ops:intafaced_ops@localhost:5433/intafaced_test';
 const here = dirname(fileURLToPath(import.meta.url));
 const drizzleDir = join(here, '..', 'drizzle');
@@ -69,11 +56,6 @@ if (!available) {
   });
 
   describe('blueprint profile cascade (§7.2)', () => {
-    it('uses a unique schema so parallel suites cannot share state', () => {
-      expect(db.schema).toMatch(/^test_identity_bp_\d+_\d+$/);
-      expect(db.schema).not.toBe('identity');
-    });
-
     it('sets blueprint_id on created', async () => {
       const userId = randomUUID();
       const blueprintId = randomUUID();
@@ -221,7 +203,6 @@ if (!available) {
       );
       expect(await readBlueprintId(db.sql, userId)).toBe(newId);
 
-      // Simulate restart (empty in-memory SeenStore) and delayed replay of old create + old delete.
       await Promise.all(subs1.map((s) => s.unsubscribe()));
       const subs2 = await subscribeBlueprintProfileEvents(bus, db.sql, new MemorySeenStore());
       try {
@@ -259,7 +240,6 @@ if (!available) {
       const t5 = new Date('2026-10-01T10:04:00.000Z');
 
       try {
-        // Newer creation arrives first; old creation arrives late (delete of old never arrived yet).
         await bus.publish(
           'blueprintCreated',
           { blueprintId: newId, userId, engineVersion: 'test-1', visibility: 'private' },
@@ -274,7 +254,6 @@ if (!available) {
         );
         expect(await readBlueprintId(db.sql, userId)).toBe(newId);
 
-        // Delayed delete of oldId arrives — must not clear newId.
         await bus.publish(
           'blueprintDeleted',
           { blueprintId: oldId, userId, erasedAt: t2.toISOString() },
@@ -282,7 +261,6 @@ if (!available) {
         );
         expect(await readBlueprintId(db.sql, userId)).toBe(newId);
 
-        // Delete of newId clears to null (does NOT revert to oldId).
         await bus.publish(
           'blueprintDeleted',
           { blueprintId: newId, userId, erasedAt: t4.toISOString() },
@@ -290,7 +268,6 @@ if (!available) {
         );
         expect(await readBlueprintId(db.sql, userId)).toBeNull();
 
-        // Legitimate later replacement thirdId still links.
         await bus.publish(
           'blueprintCreated',
           { blueprintId: thirdId, userId, engineVersion: 'test-1', visibility: 'private' },

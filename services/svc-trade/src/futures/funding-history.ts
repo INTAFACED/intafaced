@@ -1,13 +1,3 @@
-/**
- * Historical funding rates for a perpetual (MKT-0082, MKT-0085, MKT-0105, MKT-0106).
- *
- * A spot symbol is refused by name. A symbol that is not a perpetual is HTTP 400
- * and returns no rate list. A perpetual with no published rate is refused and
- * the body has no fundingRate. Rows are sorted ascending by period time.
- * There is no page cap: this route's source publishes none.
- * mark_price is the risk mark stored with the row. This file does not copy a
- * last trade into a missing mark.
- */
 import type { FastifyInstance } from 'fastify';
 import { datedFuturesStyleOf } from './dated-futures.js';
 import { publicRead } from '../route-inventory.js';
@@ -25,13 +15,11 @@ export interface FundingHistoryRow {
   readonly periodTimestamp: number;
   readonly fundingRate: string;
   readonly markPrice: string | null;
-  /** The two approvers of the publish (RC-derivatives-01), kept for audit. Absent on rows from before it. */
   readonly approverIds?: readonly string[];
 }
 
 export interface FundingHistoryStore {
   record(row: FundingHistoryRow): void;
-  /** Null when this market has never had a published rate. */
   list(marketId: string): readonly FundingHistoryRow[] | null;
 }
 
@@ -61,7 +49,7 @@ function refusal(status: number, code: string, message: string, intafacedCode: s
   return { status, body: { code, message, intafacedCode } };
 }
 
-export function presentFundingHistory(input: {
+function presentFundingHistory(input: {
   readonly symbol: string;
   readonly market: FundingHistoryListing | null;
   readonly rows: readonly FundingHistoryRow[] | null;

@@ -1,11 +1,3 @@
-/**
- * OMS execute door — plan with existing SOR, then submit the winning legs.
- *
- * External submission is a distributed command. A transport exception after
- * the request may have reached the venue is therefore SUBMIT_UNKNOWN, never a
- * definitive rejection. Stable parent/group-bound child IDs and the EMS
- * journal fence a retry until the original child is looked up and resolved.
- */
 import { createHash } from 'node:crypto';
 import { executionCommandOutcomeSchema, type ExecutionCommandOutcome } from '@intafaced/exchange-contract';
 import { parseAmount } from '@intafaced/ledger-client';
@@ -28,14 +20,13 @@ import { refuseLiveOmsPaper } from './oms-paper-refuse.js';
 import { refuseLiveOmsMultivenue } from './oms-multivenue-refuse.js';
 
 export type { OmsSubmitFn } from './oms-trade-submit.js';
-export type OmsExecuteVenue = OmsPlanVenue & { readonly submit?: OmsSubmitFn };
+type OmsExecuteVenue = OmsPlanVenue & { readonly submit?: OmsSubmitFn };
 
 export type OmsExecuteInput = Omit<OmsPlanInput, 'venues'> & {
   readonly venues: readonly OmsExecuteVenue[];
   readonly submitByVenue?: Readonly<Record<string, OmsSubmitFn>>;
   readonly emsStore?: EmsOrderStore;
   readonly pauseStore?: AlgoPauseStore;
-  /** Caller-owned stable lineage. Missing identity is refused closed. */
   readonly parentClientOrderId?: string;
   readonly executionGroupId?: string;
   readonly idempotencyKey?: string;
@@ -76,7 +67,7 @@ export type OmsExecuteInput = Omit<OmsPlanInput, 'venues'> & {
   readonly wiredVenueIds?: readonly string[];
 };
 
-export type OmsChildOutcome = 'APPLIED' | 'REFUSED' | 'UNWIRED' | 'OUTCOME_UNKNOWN';
+type OmsChildOutcome = 'APPLIED' | 'REFUSED' | 'UNWIRED' | 'OUTCOME_UNKNOWN';
 export type OmsChildExecution = {
   readonly executionGroupId: string;
   readonly parentClientOrderId: string;
@@ -90,7 +81,7 @@ export type OmsChildExecution = {
   readonly reconciliationKey: string | null;
 };
 
-export type OmsExecuteOk = {
+type OmsExecuteOk = {
   readonly ok: true;
   readonly report: ExecutionReport;
   readonly executions: readonly VenueExecution[];
@@ -99,7 +90,7 @@ export type OmsExecuteOk = {
   readonly executionGroupId: string;
 };
 
-export type OmsExecuteIdentityRefuse = {
+type OmsExecuteIdentityRefuse = {
   readonly ok: false;
   readonly reason:
     | 'missing_identity'
@@ -137,7 +128,6 @@ type OmsExecuteFailureBase = {
   readonly ok: false;
   readonly reason: 'submit_failed';
   readonly detail: string;
-  /** Canonical deterministic-spine outcome; callers must inspect this field. */
   readonly outcome: 'REFUSED' | 'OUTCOME_UNKNOWN';
   readonly state: 'ENGINE_REJECTED' | 'SUBMIT_UNKNOWN';
   readonly executions: readonly VenueExecution[];
@@ -148,8 +138,8 @@ type OmsExecuteFailureBase = {
   readonly commandOutcome: ExecutionCommandOutcome;
 };
 
-export type OmsExecuteSubmitFailed = OmsExecuteFailureBase;
-export type OmsExecuteRefuse = OmsPlanRefuse | OmsExecuteIdentityRefuse | OmsExecuteSubmitFailed;
+type OmsExecuteSubmitFailed = OmsExecuteFailureBase;
+type OmsExecuteRefuse = OmsPlanRefuse | OmsExecuteIdentityRefuse | OmsExecuteSubmitFailed;
 export type OmsExecuteResult = OmsExecuteOk | OmsExecuteRefuse;
 
 function submitFor(venue: OmsExecuteVenue, map: OmsExecuteInput['submitByVenue']): OmsSubmitFn | undefined {
@@ -160,7 +150,7 @@ function submitErrorMessage(err: unknown): string {
   return err instanceof Error ? err.message : String(err);
 }
 
-export function executionRequestFingerprint(input: OmsExecuteInput): string {
+function executionRequestFingerprint(input: OmsExecuteInput): string {
   const stable = {
     symbol: input.symbol,
     side: input.side,
@@ -187,8 +177,6 @@ function lineage(input: OmsExecuteInput): OmsExecutionLineage {
 
 export type OmsChildIds = { childOrderId: string; clientOrderId: string };
 
-/** Shared deterministic parent/group-bound child identity for all external legs. */
-/** Parent-scoped claim id. It is not a child id, so a later leg lookup does not treat the claim as an execution. */
 function fingerprintClaimClientOrderId(lineageIds: OmsExecutionLineage): string {
   const digest = createHash('sha256')
     .update(JSON.stringify({ parent: lineageIds.parentClientOrderId, group: lineageIds.executionGroupId, claim: 'request-fingerprint' }))
@@ -211,7 +199,6 @@ export function childIds(lineageIds: OmsExecutionLineage, legIndex: number, occu
   };
 }
 
-/** Shared canonical command outcome evidence for external child submission. */
 export function commandOutcome(
   childOrderId: string,
   outcome: 'APPLIED' | 'REFUSED' | 'OUTCOME_UNKNOWN',
@@ -248,7 +235,6 @@ export function commandOutcome(
   });
 }
 
-/** Shared conversion of durable EMS evidence into a retry-fencing child result. */
 export function childFromAck(
   ack: EmsOrderEvidence,
   fallback: OmsChildIds,
@@ -394,7 +380,6 @@ export async function executeOmsRoute(input: OmsExecuteInput, registry?: SealedH
     return identityRefusal(lineageIds, omsOco.reason, omsOco.detail);
   }
 
-  // Later guards in this function read extraKind, so it stays declared here.
   const extraKind = input.kind?.trim().toLowerCase();
   const omsScale = refuseLiveOmsScaleExtra({ kind: input.kind });
   if (omsScale) {

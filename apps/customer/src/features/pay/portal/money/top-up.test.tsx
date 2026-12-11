@@ -21,13 +21,11 @@ describe('Top up (J-merchant-07 #5, M-money-out-02)', () => {
 
   it('with no top-up rail: says it is not set up, keeps the form, and Request is off with the reason', () => {
     const out = draw(refused('pay.topup_unconfigured'));
-    // The shared not-live card (PortalFailure through registerNotLive), not a refusal the room draws itself.
     expect(out).toMatch(/data-testid="pfo-soon"[^>]*>.*Top up is not set up for your account\./s);
     expect(out).toContain('Your balance is unchanged.');
     expect(out).toMatch(/<button[^>]*disabled=""[^>]*>Request<\/button>/);
     expect(out).toContain('Request is off because top up is not set up for your account.');
     expect(out).toMatch(/<input[^>]*disabled=""/);
-    // No figure or instruction is made up: no asset amount, no address, nothing typed in.
     expect(out).not.toMatch(/USDT|USD\b|0x[0-9a-f]/i);
     expect(out).toMatch(/<input[^>]*value=""/);
   });
@@ -53,7 +51,6 @@ describe('Top up (J-merchant-07 #5, M-money-out-02)', () => {
     const refusedOut = draw(refused('pay.topup_unconfigured'));
     expect(refusedOut).toMatch(/<button[^>]*disabled=""[^>]*>Request<\/button>/);
     expect(refusedOut).toMatch(/<input[^>]*disabled=""/);
-    // An answer is only possible once a rail's slice declares one; any answer turns the form on and drops the note.
     const answered = draw({ status: 'ready', data: {} });
     expect(answered).toMatch(/<button[^>]*>Request<\/button>/);
     expect(answered).not.toMatch(/<button[^>]*disabled=""[^>]*>Request<\/button>/);

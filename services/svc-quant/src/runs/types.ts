@@ -1,5 +1,3 @@
-/** Paper run record. Not a balance and not a ledger post. */
-
 export interface EquityPoint {
   readonly ts: string;
   readonly equity: string;
@@ -17,7 +15,6 @@ export interface CostEvidence {
   readonly source: string;
 }
 
-/** Absent evidence is null. Never a zero fee, slippage, or latency. */
 export interface CostBreakdown {
   readonly fees: CostEvidence | null;
   readonly slippage: CostEvidence | null;
@@ -66,7 +63,6 @@ export interface RunSummary {
   readonly outcome: string | null;
 }
 
-/** One of an account's own runs as its history lists it, newest first, with the person's label. */
 export interface RunHistoryRow {
   readonly id: string;
   readonly strategyId: string | null;
@@ -106,7 +102,6 @@ export interface ClaimRow {
   readonly createdAt: string;
 }
 
-/** A paper run's start settings (AL-live-01), kept beside its run row and never changed. Amounts are decimal strings. */
 export interface PaperSettings {
   readonly cash: string;
   readonly holdings: readonly { readonly symbol: string; readonly qty: string }[];
@@ -116,7 +111,6 @@ export interface PaperSettings {
   readonly delayBars: number;
 }
 
-/** A paper run: its run row (open while it runs, finished once when stopped) and its start settings. */
 export interface StoredPaperRun {
   readonly run: StoredRun;
   readonly settings: PaperSettings;

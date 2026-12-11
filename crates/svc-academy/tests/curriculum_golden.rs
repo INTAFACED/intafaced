@@ -1,8 +1,3 @@
-//! The curriculum slice held to what the TypeScript router answered (`fixtures/curriculum.golden.json`, written by
-//! `scripts/record-curriculum.mjs`): every curriculum call over a spread of inputs, and the item reads and the hub over
-//! fifteen database states. The calls that never reach the service are asked over a database that is down, which
-//! proves they read nothing from it; the item reads and the hub are asked over a real Postgres seeded with each
-//! state's rows (`TEST_DATABASE_URL_ACADEMY` or `TEST_DATABASE_URL`; skipped without one unless `REQUIRE_POSTGRES=1`).
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -33,7 +28,6 @@ const USER: &str = "11111111-1111-4111-8111-111111111111";
 const ITEM: &str = "markets-reading-the-book";
 const GRANT: &str = "33333333-3333-4333-8333-333333333333";
 
-/// The calls that reach the service.
 const ITEM_CALLS: [&str; 4] = [
     "curriculumItem",
     "curriculumItemLocalized",
@@ -65,7 +59,6 @@ fn serve(store: Store) -> AcademyDoor {
     .unwrap()
 }
 
-/// The recorder's caller: `academy:read`, no two-factor, signed for DE; or anonymous.
 fn headers(scoped: bool) -> Vec<(String, String)> {
     let region = ("x-intafaced-region".to_owned(), "DE".to_owned());
     if !scoped {
@@ -89,7 +82,6 @@ fn headers(scoped: bool) -> Vec<(String, String)> {
     ]
 }
 
-/// `encodeURIComponent`.
 fn encode_uri_component(s: &str) -> String {
     s.bytes()
         .map(|b| {
@@ -102,7 +94,6 @@ fn encode_uri_component(s: &str) -> String {
         .collect()
 }
 
-/// Replaces the value of every `"<key>":"..."` string with `<mask>`.
 fn mask(body: &str, key: &str, mask: &str) -> String {
     let key = format!("\"{key}\":\"");
     let mut out = String::new();
@@ -123,7 +114,6 @@ fn mask(body: &str, key: &str, mask: &str) -> String {
     out
 }
 
-/// One `GET /trpc/<path>?input=...` as the recorder sends it: `<status> <body>`, masked as it masks.
 fn hit(door: &AcademyDoor, path: &str, input: Option<&str>, scoped: bool) -> String {
     let headers = headers(scoped);
     let q = input
@@ -153,7 +143,6 @@ struct Answer {
     answer: Want,
 }
 
-/// What the golden holds of an answer: the text, or for a long one its SHA-256, UTF-8 byte count and opening.
 enum Want {
     Text(String),
     Digest {
@@ -227,7 +216,6 @@ fn golden() -> (Vec<Answer>, String, String) {
     (answers, s(internal, "ok"), s(internal, "refused"))
 }
 
-/// Each scenario's rows, as the recorder's stand-in database holds them for the one item asked.
 fn seed(scenario: &str) -> String {
     let grant = |starts: &str, expires: &str, state: &str| {
         format!(

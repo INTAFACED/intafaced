@@ -41,14 +41,12 @@ use service_kit::s2s_verify::{
 };
 use svc_matching::approval::{Approvals, Identity};
 
-/// `SECRET`: the shared secret, made per run.
 fn secret() -> String {
     let mut b = [0u8; 24];
     getrandom::fill(&mut b).unwrap();
     b.iter().map(|x| format!("{x:02x}")).collect()
 }
 
-/// `input`.
 fn input() -> ConsumeInput<'static> {
     ConsumeInput {
         approval_id: "a1b2c3d4-0000-4000-8000-000000000001",
@@ -61,7 +59,6 @@ fn input() -> ConsumeInput<'static> {
     }
 }
 
-/// `recorder()`: records the request and answers 200 with an empty JSON object.
 #[derive(Default)]
 struct Recorder {
     sent: Mutex<Vec<HttpRequest>>,
@@ -86,7 +83,6 @@ fn pkcs8(seed: &[u8; 32]) -> String {
     URL_SAFE_NO_PAD.encode(der)
 }
 
-/// `makeKeys(audience)`: svc-matching's key, the keyring that publishes it, and the callee's verifier.
 struct Keys {
     signer: Arc<ServiceSigner>,
     keyring: Vec<KeyringEntry>,
@@ -126,7 +122,6 @@ impl Keys {
     }
 }
 
-/// The client under test makes one request; this is it, as it went on the wire.
 fn call(secret: &str, s2s: Option<(Arc<ServiceSigner>, Mode)>) -> HttpRequest {
     let wire = Arc::new(Recorder::default());
     let client = Identity::new(
@@ -145,7 +140,6 @@ fn call(secret: &str, s2s: Option<(Arc<ServiceSigner>, Mode)>) -> HttpRequest {
     sent[0].clone()
 }
 
-/// `url.pathname + url.search` of the request.
 fn target(req: &HttpRequest) -> String {
     req.url
         .strip_prefix("http://identity.test")
@@ -160,8 +154,6 @@ fn header<'a>(req: &'a HttpRequest, name: &str) -> Option<&'a str> {
         .map(|(_, v)| v.as_str())
 }
 
-/// `judged(sent, verifier, mode)`: `verifyServiceRequest` fed the request exactly as it went on the wire. An absent
-/// mode is the TypeScript's default, dual.
 fn judged(
     req: &HttpRequest,
     method: &str,
@@ -274,7 +266,6 @@ fn a_signed_call_moved_to_another_path_or_method_or_given_another_body_is_refuse
     let k = make_keys();
     let sent = call(&secret, k.s2s(Mode::Keypair));
     let body = sent.body.clone().unwrap();
-    // As sent, it is accepted: each refusal below is the change alone.
     assert_eq!(
         judged_as_sent(&sent, &k.verifier(), &secret, Mode::Keypair)
             .service
@@ -333,8 +324,6 @@ fn a_key_signed_for_identity_is_not_accepted_by_another_service() {
         None
     );
 }
-
-// ── the binary: `main.rs` hands its own key to the identity client ──────────
 
 /// A stand-in NATS: `INFO`, a `PONG` for every `PING`, and a JetStream answer for every request with a reply subject.
 fn fake_nats() -> u16 {
@@ -425,7 +414,6 @@ fn fake_identity() -> (u16, mpsc::Receiver<HttpRequest>) {
     (port, rx)
 }
 
-/// One POST to the binary: its status.
 fn post(port: u16, path: &str, headers: &[(String, String)], body: &str) -> Option<u16> {
     let mut s = TcpStream::connect(("127.0.0.1", port)).ok()?;
     s.set_read_timeout(Some(Duration::from_secs(10))).ok()?;
@@ -444,7 +432,6 @@ fn post(port: u16, path: &str, headers: &[(String, String)], body: &str) -> Opti
 
 #[test]
 fn the_binary_under_keypair_signs_its_halt_all_approval_consume_with_its_own_key() {
-    // svc-matching's key (its identity calls) and svc-trade's (the caller of the door), one keyring for both.
     let mut seeds = [[0u8; 32]; 2];
     for s in &mut seeds {
         getrandom::fill(s).unwrap();
@@ -557,7 +544,6 @@ fn the_binary_under_keypair_signs_its_halt_all_approval_consume_with_its_own_key
     let _ = child.wait();
     let _ = std::fs::remove_dir_all(&dir);
     let sent = sent.expect("the door asked identity to consume the approval");
-    // Identity answered 503, so the door refuses; what is judged is the request it sent.
     assert_eq!(status, 400);
     assert_eq!(target(&sent), "/trpc/actionApproval.consume");
     assert_eq!(header(&sent, SERVICE_SIGNATURE_HEADER), None);

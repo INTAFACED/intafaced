@@ -10,12 +10,6 @@ import { ANY_COUNTRY } from './instruments.js';
 import { P2pError, P2pService } from './p2p-service.js';
 import { p2pLedgerOver } from './ledger-client.js';
 
-/**
- * P-ads-merchant-08 (J-p2p-05 #4): an offline maker's ads, or a scheduled one's outside every window, are off the board
- * for others and back in the next window; the to-do list orders the person's open orders by deadline; a bulk action
- * answers per ad, and once per key.
- */
-
 const here = dirname(fileURLToPath(import.meta.url));
 const files = readdirSync(join(here, '..', 'drizzle'))
   .filter((f) => f.endsWith('.sql') && !f.endsWith('.down.sql'))
@@ -110,19 +104,12 @@ describe('svc-p2p merchant console (P-ads-merchant-08)', () => {
   const board = async () => (await p2p.listOfferBoard({ limit: 50, viewerId: TAKER })).offers.map((offer: { id: string }) => offer.id);
 
   const iso = (d: Date) => d.toISOString();
-  /**
-   * The schedule is read on the database clock, so the test cannot pin "now". It works in a fixed-offset zone whose
-   * local time is at least six hours from midnight instead (UTC, or UTC+12 when UTC is near midnight): the whole test
-   * stays inside one local day, with no wait.
-   */
   const awayFromMidnight = (d: Date) => {
     const hour = d.getUTCHours();
     return hour >= 6 && hour < 18 ? { zone: 'UTC', offsetHours: 0 } : { zone: 'Etc/GMT-12', offsetHours: 12 };
   };
-  /** The zone's local wall time, carried as a UTC date so `getUTC*` reads it. */
   const local = (d: Date, offsetHours: number) => new Date(d.getTime() + offsetHours * 3_600_000);
-  const day = (d: Date) => ((d.getUTCDay() + 6) % 7) + 1; // ISO: 1 Monday … 7 Sunday
-  /** The instant of the zone's next local midnight after `d`. */
+  const day = (d: Date) => ((d.getUTCDay() + 6) % 7) + 1;
   const midnightAfter = (d: Date, offsetHours: number) => {
     const l = local(d, offsetHours);
     return new Date(Date.UTC(l.getUTCFullYear(), l.getUTCMonth(), l.getUTCDate() + 1) - offsetHours * 3_600_000);
@@ -138,9 +125,7 @@ describe('svc-p2p merchant console (P-ads-merchant-08)', () => {
     expect((await p2p.listOffers({ limit: 50 })).map((o) => o.id)).not.toContain(offer.id);
     const own = (await p2p.listOfferBoard({ limit: 50, viewerId: MAKER })).offers.map((o: { id: string }) => o.id);
     expect(own).toContain(offer.id);
-    // The order taken before going offline goes on.
     expect((await p2p.markFiatSent(trade.id, TAKER)).status).toBe('fiat_sent');
-    // Nor can it be quoted or taken while its maker is away (no schedule: no time it opens again); nothing is reserved.
     const journal = ledger.journal().length;
     const away = await refusal(take(offer.id));
     expect(away.code).toBe('p2p.maker_offline');
@@ -151,7 +136,6 @@ describe('svc-p2p merchant console (P-ads-merchant-08)', () => {
     expect(ledger.journal()).toHaveLength(journal);
     await p2p.setPresence(MAKER, { mode: 'online' });
     expect(await board()).toContain(offer.id);
-    // No row is online.
     expect(await p2p.presence(OTHER)).toMatchObject({ mode: 'online', onBoard: true, updatedAt: null });
   });
 
@@ -169,7 +153,6 @@ describe('svc-p2p merchant console (P-ads-merchant-08)', () => {
     expect(open).toMatchObject({ mode: 'scheduled', timezone: tz, onBoard: true });
     expect(iso(open.nextChangeAt!)).toBe(iso(midnightAfter(now, offsetHours)));
     expect(await board()).toContain(offer.id);
-    // Only tomorrow: off now, and back on the board when tomorrow's window opens.
     const closed = await p2p.setPresence(MAKER, {
       mode: 'scheduled',
       timezone: tz,
@@ -178,7 +161,6 @@ describe('svc-p2p merchant console (P-ads-merchant-08)', () => {
     expect(closed.onBoard).toBe(false);
     expect(iso(closed.nextChangeAt!)).toBe(iso(midnightAfter(now, offsetHours)));
     expect(await board()).not.toContain(offer.id);
-    // Back to back windows are one stretch: the change is at the end of tomorrow, not at midnight.
     const both = await p2p.setPresence(MAKER, {
       mode: 'scheduled',
       timezone: tz,
@@ -189,8 +171,6 @@ describe('svc-p2p merchant console (P-ads-merchant-08)', () => {
     });
     expect(both.onBoard).toBe(true);
     expect(iso(both.nextChangeAt!)).toBe(iso(midnightAfter(midnightAfter(now, offsetHours), offsetHours)));
-    // In another time zone the window is that zone's day: a window on the zone's today is open.
-    // That zone is also kept at least two hours from its own midnight (UTC+14, or UTC-6 while UTC+14 is near midnight).
     const far = (offset: number) => (now.getUTCHours() + offset + 24) % 24 >= 2 && (now.getUTCHours() + offset + 24) % 24 < 22;
     const { zone, offset } = far(14) ? { zone: 'Pacific/Kiritimati', offset: 14 } : { zone: 'Etc/GMT+6', offset: -6 };
     const zoneToday = day(local(now, offset));
@@ -240,7 +220,6 @@ describe('svc-p2p merchant console (P-ads-merchant-08)', () => {
     const paid = await take(offer.id);
     await p2p.markFiatSent(paid.id, TAKER);
     const third = await take(offer.id);
-    // Deadlines: the two waiting for payment end before the paid one's release window.
     const seller = await p2p.todos(MAKER, 50);
     expect(seller.map((t) => [t.tradeId, t.kind, t.role])).toEqual([
       [first.id, 'counterparty_action', 'seller'],
@@ -256,7 +235,6 @@ describe('svc-p2p merchant console (P-ads-merchant-08)', () => {
       [third.id, 'payment_required'],
       [paid.id, 'counterparty_action'],
     ]);
-    // Someone else's orders are not in it, and the limit holds.
     expect(await p2p.todos(OTHER, 50)).toEqual([]);
     expect(await p2p.todos(MAKER, 1)).toHaveLength(1);
   });
@@ -272,16 +250,13 @@ describe('svc-p2p merchant console (P-ads-merchant-08)', () => {
     const byId = Object.fromEntries(run.results.map((r) => [r.offerId, r]));
     for (const ad of ads.slice(0, 4)) expect(byId[ad.id]).toEqual({ offerId: ad.id, ok: true, status: 'paused', code: null });
     expect(byId[ads[4]!.id]).toEqual({ offerId: ads[4]!.id, ok: false, status: null, code: 'p2p.offer_closed' });
-    // Resume one by hand, then repeat the same request: the stored answer, and the resumed ad stays active.
     await p2p.resumeOffer(ads[0]!.id, MAKER);
     const again = await p2p.bulkOffers({ makerId: MAKER, action: 'pause', offerIds: [...ids].reverse(), idempotencyKey: key });
     expect(again).toEqual({ ...run, replayed: true });
     expect((await p2p.getOffer(ads[0]!.id, MAKER)).status).toBe('active');
-    // The same key for another request refuses.
     expect((await refusal(p2p.bulkOffers({ makerId: MAKER, action: 'resume', offerIds: ids, idempotencyKey: key }))).code).toBe(
       'p2p.idempotency_conflict',
     );
-    // Another person's ad answers not_a_party; all reaches every paused ad of the caller.
     const all = await p2p.bulkOffers({ makerId: MAKER, action: 'resume', all: true, idempotencyKey: `bulk:${crypto.randomUUID()}` });
     expect(all.results.map((r) => r.offerId).sort()).toEqual(ids.slice(1, 4).sort());
     expect(all.results.every((r) => r.ok && r.status === 'active')).toBe(true);
@@ -294,7 +269,6 @@ describe('svc-p2p merchant console (P-ads-merchant-08)', () => {
     expect(stranger.results).toEqual([{ offerId: ads[1]!.id, ok: false, status: null, code: 'p2p.not_a_party' }]);
     expect((await p2p.getOffer(ads[1]!.id, MAKER)).status).toBe('active');
     expect(all.more).toBe(false);
-    // A run that died mid-way (its claim kept, no results) is taken over by a retry once stale, and then answers it.
     const stale = `bulk:${crypto.randomUUID()}`;
     const first = await p2p.bulkOffers({ makerId: MAKER, action: 'pause', offerIds: [ads[2]!.id], idempotencyKey: stale });
     await sql`UPDATE p2p.offer_bulk_runs SET results = NULL WHERE idempotency_key = ${stale}`;

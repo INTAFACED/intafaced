@@ -4,43 +4,54 @@ import {
   PROTOCOL_PQ_ACCOUNT_PREPARE,
   PROTOCOL_PQ_ACCOUNT_STATUS,
   PROTOCOL_PQ_ACCOUNT_TURN_ON,
+  PROTOCOL_PQ_EVM_MOVE_PREPARE,
+  PROTOCOL_PQ_EVM_MOVE_SEND,
+  PROTOCOL_PQ_PASSKEY_REMOVE_PREPARE,
+  PROTOCOL_PQ_PASSKEY_REMOVE_SEND,
   PROTOCOL_PQ_TRADING_KEY_APPROVE,
   PROTOCOL_PQ_TRADING_KEY_PREPARE,
   PROTOCOL_PQ_WITHDRAWAL_ADDRESS_PREPARE,
   PROTOCOL_PQ_WITHDRAWAL_ADDRESS_SEND,
   PROTOCOL_PQ_WITHDRAWAL_ADDRESSES,
+  PROTOCOL_PQ_WITHDRAW_PREPARE,
+  PROTOCOL_PQ_WITHDRAW_SEND,
 } from '@intafaced/contracts/protocol-pq-account-procedures';
-import { getAddress, type Address } from 'viem';
+import { getAddress, type Address, type Hex } from 'viem';
 import { classifyChainError } from '../chain/availability.js';
 import type { EmbeddedWalletStore } from '../embedded-wallet/embedded.js';
 import { embeddedWalletTrpcError } from '../embedded-wallet/router.js';
 import { mountProtocolRecord } from '../record-mount.js';
 import {
   approvePqTradingKey,
+  moveToEvmToSign,
+  sendMoveToEvm,
   ownPqAccount,
   pqRefusal,
   readPqAccount,
   readWithdrawalAddresses,
+  removePasskeyToSign,
+  sendRemovePasskey,
+  sendPqWithdrawal,
   sendWithdrawalAddress,
   tradingKeyToSign,
   withdrawalAddressToSign,
+  withdrawToSign,
   turnOnPqAccount,
   turnOnTypedData,
   type PqAccountChain,
   type PqAccountSetting,
 } from './pq-account.js';
+import { takeRelaySend, type RelaySendStore } from './relay-cap.js';
 
-/** `pqAccount.*` (J-wallet-27). The person comes from the signed principal, and their wallet from svc-protocol's own record. */
 export interface PqAccountRouterDeps {
   chain: () => PqAccountChain;
   chainId: () => number;
   rpcUrl: () => string;
-  /** Null while the owner's settings are blank or the chain is a mainnet. */
   setting: () => PqAccountSetting | null;
   wallets: Pick<EmbeddedWalletStore, 'find'>;
-  /** Counts the signature when it is made at the owner's paid wallet provider. */
   spend: (input: { userId: string; address: string; key: string; now: Date }) => Promise<unknown>;
   post: (url: string, body: unknown) => Promise<{ status: number; body: unknown }>;
+  relaySends: RelaySendStore;
   toTrpcError: (err: unknown) => TRPCError;
 }
 
@@ -57,6 +68,13 @@ export function createPqAccountRouter(deps: PqAccountRouterDeps) {
     if (!owner) throw pqRefusal('PRECONDITION_FAILED', 'protocol.pq_account_no_wallet', 'make your own wallet first; it owns the account.');
     return { setting, owner };
   };
+  const relayFor = (userId: string, setting: PqAccountSetting) => ({
+    chain: deps.chain(),
+    setting,
+    post: deps.post,
+    take: (call: { to: Address; data: Hex }) =>
+      takeRelaySend({ store: deps.relaySends, cap: setting.relaySendsPerDay }, { userId, call, now: new Date() }),
+  });
   const onChain = async <T>(what: string, work: () => Promise<T>): Promise<T> => {
     try {
       return await work();
@@ -89,8 +107,9 @@ export function createPqAccountRouter(deps: PqAccountRouterDeps) {
       return { owner, account: account?.address ?? null };
     }),
     turnOn: mountProtocolRecord(PROTOCOL_PQ_ACCOUNT_TURN_ON, async ({ ctx, input }) => {
-      const { setting, owner } = await ready(ctx.principal.userId);
-      return onChain('pqAccount.turnOn', () => turnOnPqAccount({ chain: deps.chain(), setting, post: deps.post }, owner, input));
+      const { userId } = ctx.principal;
+      const { setting, owner } = await ready(userId);
+      return onChain('pqAccount.turnOn', () => turnOnPqAccount(relayFor(userId, setting), owner, input));
     }),
     tradingKeyPrepare: mountProtocolRecord(PROTOCOL_PQ_TRADING_KEY_PREPARE, async ({ ctx, input }) => {
       const { setting, owner } = await ready(ctx.principal.userId);
@@ -113,7 +132,7 @@ export function createPqAccountRouter(deps: PqAccountRouterDeps) {
       return onChain('pqAccount.tradingKeyApprove', async () => {
         const chain = deps.chain();
         const account = await ownPqAccount(chain, setting.factory, owner);
-        return approvePqTradingKey({ chain, setting, post: deps.post }, getAddress(account.address), input);
+        return approvePqTradingKey({ ...relayFor(ctx.principal.userId, setting), chain }, getAddress(account.address), input);
       });
     }),
     withdrawalAddresses: mountProtocolRecord(PROTOCOL_PQ_WITHDRAWAL_ADDRESSES, async ({ ctx }) => {
@@ -143,7 +162,62 @@ export function createPqAccountRouter(deps: PqAccountRouterDeps) {
       return onChain('pqAccount.withdrawalAddressSend', async () => {
         const chain = deps.chain();
         const account = await ownPqAccount(chain, setting.factory, owner);
-        return sendWithdrawalAddress({ chain, setting, post: deps.post }, getAddress(account.address), input);
+        return sendWithdrawalAddress({ ...relayFor(ctx.principal.userId, setting), chain }, getAddress(account.address), input);
+      });
+    }),
+    withdrawPrepare: mountProtocolRecord(PROTOCOL_PQ_WITHDRAW_PREPARE, async ({ ctx, input }) => {
+      const { setting, owner } = await ready(ctx.principal.userId);
+      return onChain('pqAccount.withdrawPrepare', async () => {
+        const chain = deps.chain();
+        const account = await ownPqAccount(chain, setting.factory, owner);
+        return withdrawToSign({
+          chain,
+          chainId: deps.chainId(),
+          account: getAddress(account.address),
+          to: getAddress(input.to),
+          amount: input.amount,
+          from: input.from,
+        });
+      });
+    }),
+    withdrawSend: mountProtocolRecord(PROTOCOL_PQ_WITHDRAW_SEND, async ({ ctx, input }) => {
+      const { setting, owner } = await ready(ctx.principal.userId);
+      return onChain('pqAccount.withdrawSend', async () => {
+        const chain = deps.chain();
+        const account = await ownPqAccount(chain, setting.factory, owner);
+        return sendPqWithdrawal({ ...relayFor(ctx.principal.userId, setting), chain }, getAddress(account.address), input);
+      });
+    }),
+    evmMovePrepare: mountProtocolRecord(PROTOCOL_PQ_EVM_MOVE_PREPARE, async ({ ctx, input }) => {
+      const { setting, owner } = await ready(ctx.principal.userId);
+      return onChain('pqAccount.evmMovePrepare', async () => {
+        const chain = deps.chain();
+        const account = await ownPqAccount(chain, setting.factory, owner);
+        return moveToEvmToSign({ chain, chainId: deps.chainId(), account: getAddress(account.address), amount: input.amount });
+      });
+    }),
+    evmMoveSend: mountProtocolRecord(PROTOCOL_PQ_EVM_MOVE_SEND, async ({ ctx, input }) => {
+      const { setting, owner } = await ready(ctx.principal.userId);
+      return onChain('pqAccount.evmMoveSend', async () => {
+        const chain = deps.chain();
+        const account = await ownPqAccount(chain, setting.factory, owner);
+        return sendMoveToEvm({ ...relayFor(ctx.principal.userId, setting), chain }, getAddress(account.address), input);
+      });
+    }),
+    passkeyRemovePrepare: mountProtocolRecord(PROTOCOL_PQ_PASSKEY_REMOVE_PREPARE, async ({ ctx, input }) => {
+      const { setting, owner } = await ready(ctx.principal.userId);
+      return onChain('pqAccount.passkeyRemovePrepare', async () => {
+        const chain = deps.chain();
+        const account = await ownPqAccount(chain, setting.factory, owner);
+        return removePasskeyToSign({ chain, chainId: deps.chainId(), account: getAddress(account.address), remove: input.remove });
+      });
+    }),
+    passkeyRemoveSend: mountProtocolRecord(PROTOCOL_PQ_PASSKEY_REMOVE_SEND, async ({ ctx, input }) => {
+      const { setting, owner } = await ready(ctx.principal.userId);
+      return onChain('pqAccount.passkeyRemoveSend', async () => {
+        const chain = deps.chain();
+        const account = await ownPqAccount(chain, setting.factory, owner);
+        return sendRemovePasskey({ ...relayFor(ctx.principal.userId, setting), chain }, getAddress(account.address), input);
       });
     }),
   });

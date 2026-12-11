@@ -2,11 +2,6 @@ import 'server-only';
 import { explainRefusal, OUTCOME_UNKNOWN } from './registry-model';
 import type { PayCallResult } from './pay-call';
 
-/**
- * Shared answers for the Merchants BFF routes (`/api/merchants/*`). Every answer is `no-store`, and every
- * refusal is explained in plain English by `explainRefusal`; the browser never receives a status number as
- * its only explanation or a raw service message.
- */
 const NO_STORE = { 'cache-control': 'no-store' } as const;
 
 export function json(body: unknown, status = 200): Response {

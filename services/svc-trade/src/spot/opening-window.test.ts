@@ -3,7 +3,6 @@ import { assertOutsideOpeningWindow } from './risk.js';
 import { TradeError } from './types.js';
 import { fakeMarket, openingWindowEndsAtOf, presentCcxtMarket } from '../public-rest.js';
 
-// J-cex-spot-14 #7 (SP-markets-data-02): a new listing inside its opening window takes limit orders only.
 describe('opening window', () => {
   const ends = new Date('2026-12-01T00:00:00.000Z');
   const inside = new Date('2026-11-20T00:00:00.000Z');

@@ -1,4 +1,3 @@
-// Compiled real UI + strict local HTTP fixtures. No interception, email or live service writes.
 import { chromium, expect } from '@playwright/test';
 import {
   outreachCaptureInputSchema,
@@ -59,7 +58,7 @@ const server = createServer(async (req, res) => {
         .writeHead(503, { 'content-type': 'application/json' })
         .end(JSON.stringify({ error: { message: 'ops.crm.storage_unavailable' } }));
     const prior = intents.get(input.requestId);
-    // Chromium may retry a lost socket before fetch rejects. Keep that outcome
+    // External: Chromium may retry a lost socket before fetch rejects. Keep that outcome
     // unknown until the visitor explicitly retries the persisted intent.
     if (saved.mode === 'unknown' && prior && !saved.unknownReleased)
       return res
@@ -181,7 +180,6 @@ try {
         try {
           data = JSON.parse(body);
         } catch {
-          /* Leave non-JSON transport responses unchanged. */
         }
         if (this.url.endsWith('.resume') && data?.result?.data?.completedAt) {
           window.__completionTimeline.completedResumeBodyAt = Date.now();
@@ -284,7 +282,6 @@ try {
     const receipt = page.locator('.outreach-complete');
     await expect(page.getByRole('heading', { name: 'Thank you. We’ve received your enquiry.' })).toBeVisible();
     await expect(receipt.getByRole('status')).toHaveCount(1);
-    // Erasure lives in the one quiet "Your details & this device" disclosure.
     const summary = page.locator('.saved-contact-details > summary');
     await summary.click();
     const control = page.getByRole('button', { name: 'Forget this draft on my device' });
@@ -388,7 +385,6 @@ try {
       video = page.video();
     }
     await page.reload();
-    // After sending, the welcome says so, and one click opens the confirmation.
     await expect(page.getByText('You sent an enquiry from this browser.')).toBeVisible();
     await page.getByRole('button', { name: 'View your enquiry', exact: true }).click();
     await expect(page.getByRole('heading', { name: 'Thank you. We’ve received your enquiry.' })).toBeVisible();

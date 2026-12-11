@@ -1,5 +1,5 @@
 /**
- * THE BOX'S VENUE WEIGHT, SHARED FAIRLY: Hyperliquid limits each IP by the weight of its requests a minute (1,200), and
+ * External: THE BOX'S VENUE WEIGHT, SHARED FAIRLY: Hyperliquid limits each IP by the weight of its requests a minute (1,200), and
  * every tester's reads that leave from the box, and every background job's, share that one address. A reader that paces
  * itself on its own count leaves the sum to grow with every new reader and every new tester: one trading tester spent
  * 1,479 in a minute, and one background watch alone took 480 of the box's idle minute.
@@ -24,29 +24,15 @@
 export type VenueLane = 'person' | 'background';
 
 export interface VenueWeightBudget {
-  /** The most the box spends in any 60 s, persons' reads and background together; under the venue's 1,200 for slack. */
   readonly limit: number;
-  /** The most background reads together spend in any 60 s. */
   readonly background: number;
-  /** What persons' reads leave for background reads in any 60 s, however many desks are open. */
   readonly backgroundFloor: number;
-  /** The least one account's share of the persons' room ever is, however many accounts read: what it may always spend in 60 s. */
   readonly perAccount: number;
-  /** How long a person's read waits for room before it is refused. */
   readonly waitMs: number;
 }
 
-/** The live venue server's budget (http-server.ts): measured in budget.load.test.ts. */
 export const BOX_WEIGHT_BUDGET: VenueWeightBudget = { limit: 1_050, background: 400, backgroundFloor: 200, perAccount: 300, waitMs: 8_000 };
 
-/**
- * What the box keeps longer than a browser does (`HyperliquidTestnetOptions.keepMs`):
- * - an account's fills and funding history 45 s, as its order history: read by jobs and the trade journal, never by a
- *   desk's own figures, which its browser reads;
- * - its fee rates, builder approval, agents, leverage and mode 30 minutes: each changes only by the account's own signed
- *   action, which drops it (`forgetReads`), and every open desk's door asks for them every few seconds. Kept 5 minutes,
- *   50 open desks re-read them 20 times a minute (400 of the box's weight).
- */
 export const BOX_HISTORY_KEEP_MS: Readonly<Record<string, number>> = {
   userFillsByTime: 45_000,
   userFunding: 45_000,
@@ -66,7 +52,6 @@ interface Spent {
   readonly lane: VenueLane;
 }
 
-/** Why a read was not let through: the lane's room is spent, and when the oldest weight counted leaves the window. */
 export interface BudgetRefusal {
   readonly reason: 'background_share_spent' | 'box_limit' | 'account_share_spent';
   readonly retryInMs: number;
@@ -74,7 +59,6 @@ export interface BudgetRefusal {
 
 export class WeightBudget {
   private readonly spent: Spent[] = [];
-  /** Accounts with a person read waiting for room now, by how many: each counts as reading when the shares are split. */
   private readonly waiting = new Map<string, number>();
 
   constructor(
@@ -99,7 +83,6 @@ export class WeightBudget {
     }
   }
 
-  /** The weight spent in the last 60 s: the whole box's, one lane's, or one account's persons' reads. */
   used(of: { readonly lane?: VenueLane; readonly user?: string } = {}): number {
     this.prune();
     let total = 0;
@@ -108,10 +91,6 @@ export class WeightBudget {
     return total;
   }
 
-  /**
-   * Lets one read through, counting `weight` for it, or refuses it. A person's read waits for room first; a background
-   * read never waits. The returned entry is passed to `settle` once the answer says what the read really weighed.
-   */
   async admit(
     lane: VenueLane,
     user: string | null,
@@ -145,10 +124,6 @@ export class WeightBudget {
     }
   }
 
-  /**
-   * What one account's person reads may spend in 60 s now: the persons' room (`limit` less what is kept for background's
-   * floor) split evenly between the accounts reading in the window or waiting, this one included, never under `perAccount`.
-   */
   share(user: string): number {
     this.prune();
     const who = user.toLowerCase();
@@ -158,7 +133,6 @@ export class WeightBudget {
     return Math.max(this.budget.perAccount, Math.floor((this.budget.limit - kept) / reading.size));
   }
 
-  /** The read's answer weighed more than its base (a list read's items): the extra counts too. */
   settle(entry: Spent, weight: number): void {
     if (weight > entry.weight) entry.weight = weight;
   }

@@ -3,13 +3,8 @@ import { requireModulePage } from '@/lib/module-page-guard';
 import { CampaignsPayouts, type PayoutsInitial } from '@/components/campaigns-payouts';
 import { loadDistributionPlan, loadPayoutBoard } from '@/lib/campaigns-ops/payouts-server';
 
-/** A campaign id as the console passes it on: the service's own id shape, never free text. */
 const campaignIdOf = (raw: string | string[] | undefined) => (typeof raw === 'string' && /^[A-Za-z0-9_.:-]{1,128}$/.test(raw) ? raw : null);
 
-/**
- * The payout board (J-campaigns-19): every reward intent by where it stands on its way to the customer's own wallet, with
- * its keys and ledger and chain references; with `?plan=`, an airdrop's plan account by account and its run.
- */
 export default async function Page({
   searchParams,
 }: {

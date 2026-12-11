@@ -18,7 +18,6 @@ import {
 } from '@intafaced/contracts/guest-verification';
 import { serviceCallSigner } from '@intafaced/contracts/service-auth-http';
 
-/** svc-notify answered with one of the door's typed refusals. */
 export class GuestVerificationRefusal extends Error {
   constructor(readonly code: GuestVerificationCode) {
     super(code);
@@ -26,17 +25,13 @@ export class GuestVerificationRefusal extends Error {
   }
 }
 
-/** svc-notify's guest verification door (ADR 2026-10-22 §3.5), as svc-support calls it. */
 export interface GuestVerificationDoor {
-  /** False with no notify address or no credential: nothing can be mailed, and the guest path refuses `vendor.email`. */
   readonly configured: boolean;
-  /** The receipt, a typed refusal (thrown), or null when no verified answer came back: never a reason to send again. */
   send(input: GuestVerificationSendInput): Promise<GuestVerificationReceipt | null>;
   get(businessKey: string): Promise<GuestVerificationReceipt | null>;
   erase(guestRequestId: string): Promise<GuestVerificationEraseReceipt | null>;
 }
 
-/** Exact-body, bounded call to the door on svc-support's own pairwise secret (or its per-service key). */
 export function createGuestVerificationClient(options: {
   notifyUrl?: string;
   secret?: string;
@@ -50,7 +45,6 @@ export function createGuestVerificationClient(options: {
     if (!['https:', 'http:'].includes(url.protocol) || url.username || url.password || url.search || url.hash) throw new Error();
     base = url.href.replace(/\/$/, '');
   } catch {
-    /* No address: unconfigured. */
   }
   const sign = serviceCallSigner({ service: 'svc-support', audience: 'svc-notify', legacySecret: options.secret ?? '', s2s: options.s2s });
   const credentialed = Boolean(options.secret && options.secret.length >= 32) || options.s2s?.mode === 'keypair';

@@ -1,4 +1,3 @@
-// Lane B2: the templates' honesty rules, as tests. Rendered to static markup.
 import * as React from 'react';
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
@@ -18,7 +17,6 @@ import { lit } from '../tokens.js';
 import { contrastRatio, deltaE2000, toHex } from '../colour.js';
 
 const html = (el: React.ReactElement) => renderToStaticMarkup(el);
-/** Rendered with the legal switch on, as launch prep will run it. */
 const withLegal = (el: React.ReactElement) => html(<LegalSlotsSwitch.Provider value={true}>{el}</LegalSlotsSwitch.Provider>);
 
 describe('chart parts reconcile to the total they show', () => {
@@ -183,13 +181,11 @@ describe('legal slots come only from the registry', () => {
     const out = html(<LegalSlot moment="crypto-risk-band" market="uk" on="2026-10-26" onLink={() => {}} />);
     expect(out).toContain('class="lit-legal lt-legal-band"');
     expect(out).toContain('data-bold="true"');
-    // English fixed text keeps its own direction inside a right-to-left page.
     expect(out).toContain('lang="en" dir="ltr"');
     expect(out).toContain('data-type="risk-band"');
     expect(out).toContain('data-moment="crypto-risk-band"');
     expect(out).toContain('data-jurisdiction="uk"');
     expect(out).not.toContain('data-missing');
-    // The rule's link is the kit's learn-more button, with the rule's exact words.
     expect(out).toContain('>Take 2 mins to learn more</button>');
     expect(html(<LegalSlot moment="crypto-risk-band" market="unset" />)).toContain('data-missing="true"');
   });
@@ -276,7 +272,6 @@ describe('every template draws every state, on Simple and Pro', () => {
           expect(out).toContain('data-busy="true"');
         }
         if (state === 'gated') {
-          // The layout shows behind the gate as locked outlines: no figures, and no skeleton bars (never "loading").
           expect(out).toContain('class="lt-locked"');
           expect(out).not.toContain('lt-ghost-item');
           expect(out).not.toMatch(/£\d/);
@@ -407,8 +402,6 @@ describe('states never contradict themselves', () => {
         const ready = regions(html(room({ mode, state: 'ready', market: 'uk' })));
         const gated = regions(html(room({ mode, state: 'gated', market: 'uk' })));
         for (const r of ready) {
-          // Live regions draw outside the Gate as plain content (lt-live), so they carry no region tag there;
-          // in-flight movements are figures, which a gated room never shows.
           if (LIVE.has(r) || r === 'in-flight') continue;
           expect(gated.has(r), `${id} ${mode} ${r}`).toBe(true);
         }
@@ -441,8 +434,6 @@ describe('states never contradict themselves', () => {
   });
 
   it('a part drawn as a button draws the same words as the part drawn as a link: no element rule resets its type (issue 12108)', () => {
-    // `button.lt-tab { font: inherit }` outranked `.lt-tab`'s label size and weight, so a room whose tabs are buttons
-    // (/academy) drew a larger row than one whose tabs are links (/academy/progress).
     const strip = (css: string) => css.replace(/\/\*[\s\S]*?\*\//g, '');
     for (const file of ['./templates.css', '../components/components.css']) {
       const css = strip(readFileSync(fileURLToPath(new URL(file, import.meta.url)), 'utf8'));
@@ -486,8 +477,6 @@ describe('states never contradict themselves', () => {
   });
 
   it("each of the first five shares draws a colour of its own on the dark page, none of them the main action's lime", () => {
-    // Parts that draw one colour leave /money's coins impossible to tell apart in the bar. Each part is measured as the
-    // browser lays it on the page.
     const css = readFileSync(fileURLToPath(new URL('./templates.css', import.meta.url)), 'utf8');
     const drawn = [0, 1, 2, 3, 4].map((n) => {
       const rule = new RegExp(`\\[data-part='${n}'\\][^{]*\\{\\s*background: ([^;]+);`).exec(css)?.[1] ?? '';
@@ -523,14 +512,12 @@ describe('states never contradict themselves', () => {
     expect(print).toMatch(
       /body:has\(\.lt-print-alone\) \*:not\(:has\(\.lt-print-alone\)\):not\(\.lt-print-alone, \.lt-print-alone \*\) \{\s*display: none !important;/,
     );
-    // Its frame prints as plain in-flow blocks, so the browser keeps its named page.
     expect(print).toMatch(
       /body:has\(\.lt-print-alone\),\s*body:has\(\.lt-print-alone\) \*:has\(\.lt-print-alone\) \{\s*display: block !important;\s*position: static !important;\s*float: none !important;\s*\}/,
     );
     expect(print).toMatch(/\.lt-print-alone \{\s*page: lt-print-alone;\s*\}/);
     expect(print).toMatch(/\.lt-print-alone section \{\s*break-inside: avoid;\s*\}/);
     expect(print).toMatch(/\.lt-print-alone \.lt-no-print \{\s*display: none;\s*\}/);
-    // Only its own named page is A4: no unnamed @page rule changes how any other room prints.
     expect(css).not.toMatch(/@page\s*\{/);
   });
 
@@ -554,14 +541,12 @@ describe('states never contradict themselves', () => {
       expect(at, room).toBeGreaterThan(-1);
       expect(at, room).toBeLessThan(gate);
     }
-    // A side-column room gates only its main area: the index keeps its grid column beside it.
     const settings = html(ROOMS.settings({ mode: 'simple', state: 'gated', market: 'uk' }));
     expect(settings).toMatch(/lt-grid-settings"><section[^>]*data-region="index"[\s\S]*class="lt-gate-area"/);
   });
 
   it('behind a gate, reading keeps "Talk to a person" live and draws no empty index', async () => {
     const out = html(ROOMS.reading({ mode: 'simple', state: 'gated', market: 'uk' }));
-    // The inert room's own markup: from its opening div to the div that closes it.
     const open = out.lastIndexOf('<div', out.indexOf('lit-gate__room'));
     let depth = 0;
     let end = open;
@@ -584,15 +569,12 @@ describe('states never contradict themselves', () => {
 
   it('behind a gate, "Talk to a person" stays outside the inert room', () => {
     const out = html(ROOMS.flow({ mode: 'simple', state: 'gated', market: 'uk' }));
-    // The live help sits after the Gate, in its own lt-live block, never inside the inert room.
     const live = out.lastIndexOf('class="lt-live"');
     const room = out.slice(out.indexOf('lit-gate__room'), live);
     expect(room).not.toContain('Talk to a person');
     expect(out.slice(live)).toContain('Talk to a person');
-    // The card comes before the room, in the flow.
     expect(out.indexOf('lit-gate__card')).toBeLessThan(out.indexOf('lit-gate__room'));
     expect(out).toContain('>Verify now</a>');
-    // Controls stay named and dimmed behind the gate, never folded into a lock.
     expect(out).toMatch(/data-region="actions" data-dimmed="true"[^>]*>[\s\S]*Continue/);
   });
 
@@ -650,7 +632,6 @@ describe('gallery fixtures are shaped as the API sends them', () => {
 describe('the desk on a computer leaves no empty slot beside a panel', () => {
   const css = readFileSync(fileURLToPath(new URL('./templates.css', import.meta.url)), 'utf8');
   const wide = css.slice(css.indexOf('@container room (min-width: 1024px) {\n  .lt-desk'));
-  // Each pro desk rule in the computer layout: the regions whose absence it needs, and its areas.
   const rules = [...wide.matchAll(/\.lt-desk\[data-desk='pro'\](:not\(:has\(([^{]*)\)\))? \{([^}]*)\}/g)]
     .filter((m) => !m[0].includes('[data-arranged]'))
     .map((m) => ({
@@ -668,7 +649,7 @@ describe('the desk on a computer leaves no empty slot beside a panel', () => {
   ])('%s: a row that draws a panel has no empty slot beside it', (_, present) => {
     expect(rules.length).toBeGreaterThanOrEqual(3);
     for (const row of layoutFor(present).rows) {
-      if (!row.some((area) => present.includes(area))) continue; // a row of absent regions collapses
+      if (!row.some((area) => present.includes(area))) continue;
       expect(
         row.filter((area) => !present.includes(area)),
         row.join(' '),

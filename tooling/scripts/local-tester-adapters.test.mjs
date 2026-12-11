@@ -1,7 +1,3 @@
-/**
- * Unit tests for local-tester-adapters (the tester compose stack's TEST chain and venue): what the venue waits for.
- * No chain, no network.
- */
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { recordedUsdToken } from './local-tester-adapters.mjs';

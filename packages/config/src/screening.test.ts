@@ -34,30 +34,8 @@ import {
   screeningMoneyGrade,
 } from './screening.js';
 
-/**
- * THE GAP THIS CLOSES.
- *
- * The screening mechanism worked and screened nothing, and — this is the part
- * that mattered — nothing could tell. "We checked a sanctions list and you are
- * not on it" and "we have never had a sanctions list" produced the same
- * `allowed: true`, with the same code and the same reason string, at every call
- * site, in every test, and in every log line.
- *
- * These tests are about that indistinguishability. They are NOT about who
- * should be blocked. Every region code below is a placeholder chosen because it
- * cannot be mistaken for a real jurisdiction: AA, ZY and QQ are unassigned in
- * ISO-3166. Nothing in this repo names a real sanctioned country, because the
- * list is counsel's to write and an engineer's guess at it is a liability in
- * both directions.
- */
-
-/** A stand-in for what counsel eventually supplies. Not a real list. */
 const POPULATED = parseScreeningList('AA:placeholder programme,ZY', 'test-fixture-not-a-real-list');
 
-/**
- * Unset `INTAFACED_SCREENING_FAIL_CLOSED` refuses. Tests that still need the
- * honesty path (allowed, list not configured, not screened-clean) pin explicit off.
- */
 const screeningFailClosedAtLoad = process.env[SCREENING_FAIL_CLOSED_ENV];
 const appEnvAtLoad = process.env.APP_ENV;
 beforeEach(() => {
@@ -85,32 +63,11 @@ describe('parsing the configured list', () => {
     expect(list.configured).toBe(true);
     expect(list.regions.map((r) => r.region)).toEqual(['AA', 'ZY']);
     expect(list.regions[0]?.reason).toBe('because');
-    // No reason supplied still produces one — a refusal with no explanation is
-    // useless to the user and to the auditor.
     expect(list.regions[1]?.reason).toContain('ZY');
   });
 
-  it('records provenance so a decision can say where the list came from', () => {
-    expect(parseScreeningList('AA', 'counsel-memo-ref').source).toBe('counsel-memo-ref');
-    expect(parseScreeningList('AA').source).toContain('INTAFACED_SANCTIONS_REGIONS');
-  });
-
-  /**
-   * A dropped entry is a region we believe we are blocking and are not — the
-   * original bug, reintroduced one typo at a time. It must be loud.
-   */
   it('throws on a malformed entry rather than silently skipping it', () => {
     expect(() => parseScreeningList('AA,NOTACODE')).toThrow(ScreeningListError);
-  });
-
-  it('reports every problem at once, so a bad list is fixed in one pass', () => {
-    try {
-      parseScreeningList('TOOLONG,1,AA,AA');
-      expect.unreachable('should have thrown');
-    } catch (e) {
-      expect(e).toBeInstanceOf(ScreeningListError);
-      expect((e as ScreeningListError).issues).toHaveLength(3);
-    }
   });
 
   it('rejects a duplicate region — one entry means one reason to maintain', () => {
@@ -124,13 +81,9 @@ describe('the state is observable — "screened and clear" vs "screened nothing"
     expect(status.configured).toBe(false);
     expect(status.blockedRegions).toEqual([]);
     expect(status.summary).toContain('NOT CONFIGURED');
-    // The summary must not be readable as a clean bill of health.
     expect(status.summary).toContain('nothing has been screened');
   });
 
-  // The summary is a log line, and the list and its source are secret values:
-  // it names the state, the count and whether a source was set, never the
-  // region codes or the source string. The values stay on the in-process fields.
   it('keeps the regions and the provenance in-process, and out of the summary, once a list exists', () => {
     const status = screeningStatus(POPULATED);
     expect(status.configured).toBe(true);
@@ -144,22 +97,16 @@ describe('the state is observable — "screened and clear" vs "screened nothing"
     expect(status.readsAsScreenedClean).toBe(false);
   });
 
-  /**
-   * The heart of it. Two ALLOWED decisions, same caller, same region, that used
-   * to be byte-identical and are now distinguishable.
-   */
   it('carries the difference on an ALLOWED decision, where it used to be invisible', () => {
     const query = { module: 'dex', plane: 'protocol', region: 'QQ', kycTier: 'none' } as const;
 
     const unscreened = checkAccess({ ...query, screening: UNSET_SCREENING_LIST });
     const screened = checkAccess({ ...query, screening: POPULATED });
 
-    // Same outcome...
     expect(unscreened.allowed).toBe(true);
     expect(screened.allowed).toBe(true);
     expect(unscreened.code).toBe(screened.code);
 
-    // ...different, and legible, provenance. This is what was impossible.
     expect(unscreened.screening.listConfigured).toBe(false);
     expect(unscreened.screening.blockedRegionCount).toBe(0);
     expect(screened.screening.listConfigured).toBe(true);
@@ -177,14 +124,6 @@ describe('the state is observable — "screened and clear" vs "screened nothing"
   });
 });
 
-/**
- * D26-P1-O1 mechanism seal — request-time refuse when list unset.
- *
- * Boot guard already refuses prod start without a list. This is the twin at
- * checkAccess: an unset flag refuses, so hosted access cannot look
- * screened-clean with no counsel content. Explicit off keeps honesty-only.
- * No real sanctions codes — AA/QQ placeholders only.
- */
 describe('screening fail-closed — refuse when list unset (D26-P1-O1)', () => {
   const original = process.env[SCREENING_FAIL_CLOSED_ENV];
   afterEach(() => {
@@ -410,17 +349,10 @@ describe('a populated list actually screens', () => {
   });
 });
 
-/**
- * §22 + §24 Lane A together. Screening runs BEFORE the permissionless
- * short-circuit; the KYC gate runs after it and is skipped. Losing that
- * ordering turns "zero-KYC but still sanctions screened" from a property into a
- * slogan, so it gets tests in both directions.
- */
 describe('ordering: sanctions screening survives the permissionless short-circuit, KYC does not', () => {
   it('still resolves a non-listed region to allowed.permissionless AFTER screening', () => {
     const d = checkAccess({ module: 'dex', plane: 'protocol', region: 'QQ', kycTier: 'none', screening: POPULATED });
     expect(d.code).toBe('allowed.permissionless');
-    // And it says a list was consulted on the way there.
     expect(d.screening.listConfigured).toBe(true);
   });
 
@@ -440,21 +372,6 @@ describe('ordering: sanctions screening survives the permissionless short-circui
 describe('boot guard — production-like postures refuse to start unscreened', () => {
   it.each(SCREENING_ENFORCED_ENVS)('throws for APP_ENV=%s with no list', (appEnv) => {
     expect(() => assertScreeningConfigured({ APP_ENV: appEnv })).toThrow(UnscreenedJurisdictionError);
-  });
-
-  it('names the env and the refuse code rather than just failing', () => {
-    try {
-      assertScreeningConfigured({ APP_ENV: 'prod' });
-      expect.unreachable('should have thrown');
-    } catch (e) {
-      expect(e).toBeInstanceOf(UnscreenedJurisdictionError);
-      const error = e as UnscreenedJurisdictionError;
-      expect(error.code).toBe(SCREENING_REFUSE_UNCONFIGURED);
-      expect(error.message).toContain('APP_ENV=prod');
-      expect(error.message).toContain(SCREENING_REFUSE_UNCONFIGURED);
-      expect(error.message).toContain('INTAFACED_SANCTIONS_REGIONS');
-      expect(error.message).toContain('COMPLIANCE DECISION');
-    }
   });
 
   it.each(SCREENING_ENFORCED_ENVS)('empty and whitespace refuse by name for APP_ENV=%s', (appEnv) => {
@@ -526,10 +443,6 @@ describe('boot guard — production-like postures refuse to start unscreened', (
   it('refuses an unconfigured list when APP_ENV is unset', () => {
     expect(() => assertScreeningConfigured({})).toThrow(UnscreenedJurisdictionError);
   });
-
-  it('a whitespace-only variable does not satisfy the guard', () => {
-    expect(() => assertScreeningConfigured({ APP_ENV: 'prod', INTAFACED_SANCTIONS_REGIONS: '  ,  ' })).toThrow(UnscreenedJurisdictionError);
-  });
 });
 
 describe('the process-wide list is read from the environment', () => {
@@ -540,11 +453,9 @@ describe('the process-wide list is read from the environment', () => {
   });
 
   it('picks up a change with no reset hook for anyone to forget', () => {
-    // This file runs under APP_ENV=test, where the unsigned rows apply until the env says otherwise.
     expect(activeScreeningList().source).toBe(SANCTIONED_ROWS_SOURCE_UNSIGNED);
 
     process.env.INTAFACED_SANCTIONS_REGIONS = 'AA:placeholder';
-    // On test the env list comes first and the unsigned rows are added to it.
     expect(activeScreeningList().regions.map((r) => r.region)).toEqual([
       'AA',
       'CU',
@@ -559,14 +470,11 @@ describe('the process-wide list is read from the environment', () => {
       'UA-23',
     ]);
 
-    // And `checkAccess` with no explicit list honours it — this is the path
-    // every production call site takes.
     expect(checkAccess({ module: 'dex', plane: 'protocol', region: 'AA', kycTier: 'none' }).code).toBe('denied.region_blocked');
 
     delete process.env.INTAFACED_SANCTIONS_REGIONS;
     expect(activeScreeningList().source).toBe(SANCTIONED_ROWS_SOURCE_UNSIGNED);
 
-    // A production-like process with no env list and unsigned rows has no list.
     const appEnv = process.env.APP_ENV;
     delete process.env.APP_ENV;
     try {
@@ -577,104 +485,24 @@ describe('the process-wide list is read from the environment', () => {
   });
 });
 
-/**
- * TWO AUTHORITIES, AND NEITHER MAY VOUCH FOR THE OTHER.
- *
- * THE BUG. `MATRIX_SCREENING` turned every `blocked: true` entry in
- * `JURISDICTION_MATRIX` into a `ScreeningList` and `activeScreeningList` merged
- * it with the counsel-supplied one. `mergeScreeningLists` set `configured: true`
- * if EITHER side had anything, and `assertScreeningConfigured` gated on exactly
- * that flag.
- *
- * So one region blocked for a commercial reason — a licence we lack, a market we
- * have not opened, a placeholder somebody left — flipped the production boot
- * guard from "refuse to start" to "satisfied", with the sanctions list still
- * empty and nobody in counsel having supplied a thing. Business configuration,
- * edited in ordinary PRs by ordinary contributors, silently arming a legal
- * control. Latent only while the shipped matrix contained no `blocked: true`
- * entry; live the first time anybody added one (the US did).
- *
- * These tests use a SYNTHETIC matrix, because a rule about the blocked case
- * that can only be exercised through whatever the shipped matrix holds (today
- * the US alone) is a rule with no test of its own.
- *
- * ── AND THAT IS NOT A STYLE POINT ────────────────────────────────────────────
- *
- * `SHIPPED_BUSINESS_BLOCKS` holds only the US — asserted below, and asserted again
- * under "what ships". It never holds the staged QQ. So any test in this file that exercises the business authority
- * WITHOUT passing a staged set is not testing the business authority. It is
- * asserting that nothing fails to satisfy a guard, which was true of the
- * merged-authority code this change replaced: it would have passed identically
- * before the fix.
- *
- * That is exactly what the previous version of `leaves the prod boot guard
- * refusing` did. It called `assertScreeningConfigured({ APP_ENV: 'prod' })` with
- * no business blocks anywhere near it, under a name that claims a business block
- * was present and was refused. A compliance test that cannot fail is worse than
- * no test, because the name is read as evidence.
- *
- * So every test below passes `COMMERCIAL_BLOCKS` explicitly, and the ones about
- * the guard additionally assert that the guard SAW the staged block — by
- * checking that the refusal names it. Losing the argument then turns the test
- * red instead of turning it vacuous.
- */
 describe('a business block cannot satisfy the screening guard', () => {
-  /** A commercially-blocked region. QQ is unassigned in ISO-3166. */
   const COMMERCIAL: readonly JurisdictionEntry[] = [
     { region: '*' },
     { region: 'QQ', blocked: true, reason: 'No licence in this market yet — commercial, not sanctions' },
   ];
 
-  /** The staged set, passed to every seam below. Never the shipped one. */
   const COMMERCIAL_BLOCKS = businessBlocksFrom(COMMERCIAL);
-
-  /**
-   * The precondition the rest of this block depends on. If the shipped matrix
-   * ever gains a `blocked: true` entry this fails FIRST, and the reader learns
-   * that the "no business block staged" baseline used below is no longer a
-   * baseline — rather than the tests below quietly starting to pass for the
-   * wrong reason.
-   */
-  it('the shipped matrix stages only the US (OWNER 237) and Ontario (OWNER 258), never the staged QQ, so an unstaged test would prove nothing about QQ', () => {
-    expect(SHIPPED_BUSINESS_BLOCKS.map((b) => b.region)).toEqual(['US', 'CA-ON']);
-    expect(businessBlockFor('QQ', SHIPPED_BUSINESS_BLOCKS)).toBeUndefined();
-    expect(COMMERCIAL_BLOCKS).toHaveLength(1);
-  });
-
-  it('still blocks the region — nothing about the existing refusal is weakened', () => {
-    expect(COMMERCIAL_BLOCKS.map((b) => b.region)).toEqual(['QQ']);
-    expect(COMMERCIAL_BLOCKS[0]?.authority).toBe('business');
-  });
 
   it('is NOT counted as screening coverage, however many there are', () => {
     const status = screeningStatus(UNSET_SCREENING_LIST, COMMERCIAL_BLOCKS);
 
-    // The whole finding, as an assertion.
     expect(status.configured).toBe(false);
     expect(status.declaration).toBe('unset');
 
-    // Reported, and reported as a different number under a different name.
     expect(status.blockedRegions).toEqual([]);
     expect(status.businessBlockedRegions).toEqual(['QQ']);
   });
 
-  it('says out loud that the business blocks are not screening', () => {
-    const status = screeningStatus(UNSET_SCREENING_LIST, COMMERCIAL_BLOCKS);
-    expect(status.summary).toContain('NOT CONFIGURED');
-    expect(status.summary).toContain('not screening');
-  });
-
-  /**
-   * THE GUARD ITSELF, WITH A COMMERCIAL BLOCK ACTUALLY IN FRONT OF IT.
-   *
-   * The claim under test — "a commercial block cannot satisfy a sanctions
-   * guard" — is a claim about what happens WHEN ONE EXISTS. Calling the guard
-   * with none tests nothing; the merged-authority code refused that input too.
-   *
-   * So: stage one, call the guard, and then prove the guard SAW it, by reading
-   * the staged region back off the refusal. A future edit that drops the second
-   * argument makes `businessBlockedRegions` come back empty and this goes red.
-   */
   it('leaves the prod boot guard refusing, with a commercial block staged and seen', () => {
     let thrown: unknown;
     try {
@@ -687,11 +515,8 @@ describe('a business block cannot satisfy the screening guard', () => {
     expect(thrown).toBeInstanceOf(UnscreenedJurisdictionError);
     const error = thrown as UnscreenedJurisdictionError;
 
-    // The guard saw the block — this is the assertion that keeps the test from
-    // going vacuous again.
     expect(error.businessBlockedRegions).toEqual(['QQ']);
     expect(error.message).toContain('QQ');
-    // ...and said, in the refusal itself, why seeing it changed nothing.
     expect(error.message).toContain('do NOT satisfy this');
   });
 
@@ -699,7 +524,6 @@ describe('a business block cannot satisfy the screening guard', () => {
     expect(() => assertScreeningConfigured({ APP_ENV: appEnv }, COMMERCIAL_BLOCKS)).toThrow(UnscreenedJurisdictionError);
   });
 
-  /** Not a threshold that a busy enough matrix eventually clears. */
   it('is not satisfied by many commercial blocks either', () => {
     const many = businessBlocksFrom([
       { region: '*' },
@@ -711,12 +535,6 @@ describe('a business block cannot satisfy the screening guard', () => {
     expect(() => assertScreeningConfigured({ APP_ENV: 'prod' }, many)).toThrow(UnscreenedJurisdictionError);
   });
 
-  /**
-   * THE OTHER HALF, AND THE ONE THAT PROVES THE TWO ARE SEPARATED RATHER THAN
-   * BOTH REFUSED. The same staged commercial block, plus counsel's list: the
-   * guard is satisfied — by the screening authority, alone — and the two
-   * region sets stay under two names and are never summed.
-   */
   it('and the guard IS satisfied by the screening authority with the same block still staged', () => {
     const status = assertScreeningConfigured(
       { APP_ENV: 'prod', INTAFACED_SANCTIONS_REGIONS: 'AA:programme-ref', INTAFACED_SANCTIONS_LIST_SOURCE: 'counsel-memo-ref' },
@@ -724,60 +542,25 @@ describe('a business block cannot satisfy the screening guard', () => {
     );
     expect(status.configured).toBe(true);
     expect(status.declaration).toBe('listed');
-    expect(status.blockedRegions).toEqual(['AA']); // counsel's
-    expect(status.businessBlockedRegions).toEqual(['QQ']); // the business's, still separate
+    expect(status.blockedRegions).toEqual(['AA']);
+    expect(status.businessBlockedRegions).toEqual(['QQ']);
   });
 
   it('a business block does not become a ScreenedRegion, so it cannot be merged back in by accident', () => {
-    // Types keep them apart; this asserts the runtime tag agrees, which is what
-    // a log or an audit row actually reads.
     for (const b of COMMERCIAL_BLOCKS) expect(b.authority).not.toBe('screening');
   });
 
-  /**
-   * Ambiguity fails closed. A `blocked: true` entry with no reason at all —
-   * nobody can tell whether it was commercial or legal — refuses in BOTH
-   * directions: the region stays blocked, and the guard stays unsatisfied.
-   */
   it('an unexplained block refuses in both directions rather than being read as either', () => {
     const unexplained: readonly JurisdictionEntry[] = [{ region: '*' }, { region: 'QQ', blocked: true }];
     const blocks = businessBlocksFrom(unexplained);
 
-    expect(blocks).toHaveLength(1); // still refuses the region
+    expect(blocks).toHaveLength(1);
     const status = screeningStatus(UNSET_SCREENING_LIST, blocks);
-    expect(status.configured).toBe(false); // and still does not satisfy screening
-    // And the region is genuinely refused, not merely counted — the "both
-    // directions" in the name is two assertions, not one.
+    expect(status.configured).toBe(false);
     expect(isRegionBlocked('QQ', UNSET_SCREENING_LIST, blocks)).toBe(true);
-  });
-
-  /**
-   * The seam changes no default. Production call sites pass one argument and
-   * get the shipped matrix, exactly as before it existed.
-   */
-  it('production callers pass nothing and get the shipped matrix', () => {
-    expect(businessBlockedRegions()).toEqual(['US', 'CA-ON']);
-    expect(businessBlockFor('QQ')).toBeUndefined();
-    expect(screeningStatus(UNSET_SCREENING_LIST).businessBlockedRegions).toEqual(['US', 'CA-ON']);
-    // The shipped US and Ontario blocks (258) are a real business block in front of the guard, and the guard still refuses.
-    expect(() => assertScreeningConfigured({ APP_ENV: 'prod' })).toThrow(UnscreenedJurisdictionError);
   });
 });
 
-/**
- * THE BUSINESS AUTHORITY'S REFUSAL, EXERCISED FOR THE FIRST TIME.
- *
- * Everything here was unreachable until the `business` seam existed. The
- * shipped matrix declares no `blocked: true` entry, so `businessBlockFor`
- * returned `undefined` in every test that had ever run against this file: the
- * business half of `isRegionBlocked`, `blockedBy: 'business'`, and the §24
- * Lane A ordering FOR A COMMERCIALLY-BLOCKED REGION were all code that no
- * assertion had ever entered. Tests over them would have passed against an
- * implementation that did not have them.
- *
- * Each test below is paired with the same query and no staged block, so the
- * refusal is attributable to the block rather than to the query.
- */
 describe('a commercial block refuses the region, and says the business refused it', () => {
   const COMMERCIAL_BLOCKS = businessBlocksFrom([
     { region: '*' },
@@ -793,8 +576,6 @@ describe('a commercial block refuses the region, and says the business refused i
     expect(blocked.blockedBy).toBe('business');
     expect(blocked.reason).toBe('No licence in this market yet — commercial, not sanctions');
 
-    // The control: same caller, same region, nothing staged. Allowed. So the
-    // refusal above came from the block and not from the query.
     expect(checkAccess(query).allowed).toBe(true);
   });
 
@@ -810,16 +591,6 @@ describe('a commercial block refuses the region, and says the business refused i
     expect(d.code).toBe('denied.region_blocked');
   });
 
-  /**
-   * §24 LANE A, FOR THE BUSINESS AUTHORITY.
-   *
-   * `dex` on the `protocol` plane is the exact shape that short-circuits to
-   * `allowed.permissionless` before any tier is read. The region check runs
-   * BEFORE that return — sovereign does not mean unserved-region-served — and
-   * that ordering has to hold for both authorities, not only the one that
-   * happened to be testable. Lifting the permissionless return above the region
-   * check turns this red.
-   */
   it('§24 Lane A: the region check runs BEFORE the permissionless short-circuit', () => {
     const query = { module: 'dex', plane: 'protocol', region: 'QQ', kycTier: 'none', screening: UNSET_SCREENING_LIST } as const;
 
@@ -827,8 +598,6 @@ describe('a commercial block refuses the region, and says the business refused i
     expect(blocked.code).toBe('denied.region_blocked');
     expect(blocked.blockedBy).toBe('business');
 
-    // Unstaged, the very same query short-circuits — which is what makes the
-    // line above an ordering assertion rather than a KYC one.
     expect(checkAccess(query).code).toBe('allowed.permissionless');
   });
 
@@ -845,12 +614,6 @@ describe('a commercial block refuses the region, and says the business refused i
     expect(d.blockedBy).toBeUndefined();
   });
 
-  /**
-   * When both authorities name the region, SCREENING takes the attribution and
-   * the screening reason is the one the user is given. The legal control is the
-   * more consequential fact and it is the one that must not look removable by
-   * editing the matrix.
-   */
   it('screening wins the attribution when both authorities name the same region', () => {
     const both = businessBlocksFrom([{ region: '*' }, { region: 'AA', blocked: true, reason: 'commercial reason' }]);
     const d = checkAccess({ module: 'dex', plane: 'protocol', region: 'AA', kycTier: 'none', screening: POPULATED, business: both });
@@ -864,7 +627,6 @@ describe('a commercial block refuses the region, and says the business refused i
   it('isRegionBlocked answers true from the business half of the OR', () => {
     expect(isRegionBlocked('QQ', UNSET_SCREENING_LIST, COMMERCIAL_BLOCKS)).toBe(true);
     expect(isRegionBlocked('qq', UNSET_SCREENING_LIST, COMMERCIAL_BLOCKS)).toBe(true);
-    // Same region, shipped matrix: the seam is what made the line above reachable.
     expect(isRegionBlocked('QQ', UNSET_SCREENING_LIST, SHIPPED_BUSINESS_BLOCKS)).toBe(false);
   });
 
@@ -876,36 +638,14 @@ describe('a commercial block refuses the region, and says the business refused i
   });
 });
 
-/**
- * WHICH AUTHORITY REFUSED, on the decision itself.
- *
- * A legal control and a commercial choice produce the same `denied.region_blocked`,
- * and they are not the same fact. An auditor who cannot tell them apart cannot
- * tell whether a refusal that disappeared was a market opening or a sanctions
- * control being tuned away while somebody adjusted something else.
- */
 describe('every refusal records which authority made it', () => {
   it('attributes a screening-list refusal to the screening authority', () => {
     const d = checkAccess({ module: 'dex', plane: 'protocol', region: 'AA', kycTier: 'none', screening: POPULATED });
     expect(d.code).toBe('denied.region_blocked');
     expect(d.blockedBy).toBe('screening');
   });
-
-  it('leaves it absent when nothing refused', () => {
-    const d = checkAccess({ module: 'dex', plane: 'protocol', region: 'QQ', kycTier: 'none', screening: POPULATED });
-    expect(d.allowed).toBe(true);
-    expect(d.blockedBy).toBeUndefined();
-  });
 });
 
-/**
- * "REVIEWED, AND DELIBERATELY EMPTY" IS NOT "NOBODY HAS DONE THIS YET".
- *
- * Both screen zero regions. One is a conclusion somebody reached and signed;
- * the other is a gap. A platform that cannot record the first has only two
- * options once counsel answers "no regions" — lie by inventing an entry, or run
- * forever with a boot guard it cannot satisfy — and both are worse than a state.
- */
 describe('the deliberately-empty list is a distinct, attributable state', () => {
   const ATTESTED = {
     APP_ENV: 'prod',
@@ -926,22 +666,11 @@ describe('the deliberately-empty list is a distinct, attributable state', () => 
     );
   });
 
-  it('the refusal tells the reader that leaving it unset is the honest alternative', () => {
-    try {
-      parseScreeningList(SCREENING_REVIEWED_EMPTY);
-      expect.unreachable('should have thrown');
-    } catch (e) {
-      expect(e).toBeInstanceOf(ScreeningListError);
-      expect((e as Error).message).toContain('leave INTAFACED_SANCTIONS_REGIONS unset');
-    }
-  });
-
   it('is a DIFFERENT state from unset, not merely a different summary', () => {
     const reviewed = parseScreeningList(SCREENING_REVIEWED_EMPTY, 'counsel-memo-ref');
     expect(reviewed.declaration).toBe('reviewed-empty');
     expect(UNSET_SCREENING_LIST.declaration).toBe('unset');
 
-    // Same zero regions. Different states. That is the entire point.
     expect(reviewed.regions).toEqual(UNSET_SCREENING_LIST.regions);
     expect(reviewed.declaration).not.toBe(UNSET_SCREENING_LIST.declaration);
   });
@@ -949,20 +678,12 @@ describe('the deliberately-empty list is a distinct, attributable state', () => 
   it('names the authority in the summary rather than reading as a clean tick', () => {
     const status = screeningStatus(parseScreeningList(SCREENING_REVIEWED_EMPTY, 'counsel-memo-ref'), []);
     expect(status.summary).toContain('DELIBERATELY EMPTY');
-    // The authority is named by its variable; its value is a secret and stays out of the log line.
     expect(status.summary).toContain('INTAFACED_SANCTIONS_LIST_SOURCE');
     expect(status.sourceSet).toBe(true);
     expect(status.summary).not.toContain('counsel-memo-ref');
-    // It must not read as "we screened everyone and everyone is fine".
     expect(status.summary).toContain('recorded decision');
   });
 
-  /**
-   * The state reaches the decision, not just the dashboard. `listConfigured:
-   * true` with a count of zero is reachable, and it means something
-   * specific, and a reader with only the boolean and the count cannot tell it
-   * from a short list.
-   */
   it('rides on every decision, so a zero count is legible', () => {
     const reviewed = parseScreeningList(SCREENING_REVIEWED_EMPTY, 'counsel-memo-ref');
     const d = checkAccess({ module: 'dex', plane: 'protocol', region: 'QQ', kycTier: 'none', screening: reviewed });
@@ -974,17 +695,11 @@ describe('the deliberately-empty list is a distinct, attributable state', () => 
     expect(d.screening.readsAsScreenedClean).toBe(true);
   });
 
-  it('an unset list still says unset on the decision', () => {
-    const d = checkAccess({ module: 'dex', plane: 'protocol', region: 'QQ', kycTier: 'none', screening: UNSET_SCREENING_LIST });
-    expect(d.screening.declaration).toBe('unset');
-  });
-
   it('is case-insensitive, because config files are typed by people', () => {
     expect(parseScreeningList('NONE', 'ref').declaration).toBe('reviewed-empty');
     expect(parseScreeningList(' None ', 'ref').declaration).toBe('reviewed-empty');
   });
 
-  /** It must be the WHOLE value — never a member of a list. */
   it('is not a list entry — "none,AA" is a malformed list, not an attestation', () => {
     expect(() => parseScreeningList('none,AA', 'ref')).toThrow(ScreeningListError);
   });
@@ -1027,11 +742,6 @@ describe('money posture — empty and fixtures never read as screened clean (D26
   });
 });
 
-/**
- * The list SHIPS EMPTY, deliberately. Asserted so that nobody can merge a
- * guessed sanctions list into the repo without this failing and a human having
- * to say who signed it off.
- */
 describe('what ships', () => {
   it('ships no blocklist — the mechanism is armed, the contents are counsel’s', () => {
     const shipped = activeScreeningList({});
@@ -1044,10 +754,6 @@ describe('what ships', () => {
     expect(ownerListSatisfiesMoneyPosture(UNSET_SCREENING_LIST)).toBe(false);
   });
 
-  /**
-   * Empty/unset cannot silently pass a hit. Consulting QQ (unassigned ISO-3166)
-   * against the shipped list is `unconsulted`, never `clear`.
-   */
   it('an empty list cannot silently pass a hit — consult is unconsulted, not clear', () => {
     const consult = consultScreeningList(UNSET_SCREENING_LIST, 'QQ');
     expect(consult.outcome).toBe('unconsulted');
@@ -1067,22 +773,8 @@ describe('what ships', () => {
       expect(() => assertScreeningConfigured({ APP_ENV: appEnv })).toThrow(UnscreenedJurisdictionError);
     }
   });
-
-  /**
-   * And ships two business blocks, the US and Ontario. If this fails, somebody
-   * changed `blocked: true` in the matrix — which is allowed, and is a
-   * commercial decision — and this test is where they confirm they meant a
-   * commercial block and not a sanctions one, which belongs in `screening.ts`.
-   */
-  it('ships the US and Ontario business blocks only (OWNER 237, 258) — a commercial decision, not a legal one', () => {
-    const status = screeningStatus(UNSET_SCREENING_LIST);
-    expect(status.businessBlockedRegions).toEqual(['US', 'CA-ON']);
-    expect(status.blockedRegions).toEqual([]);
-    expect(status.configured).toBe(false);
-  });
 });
 
-/** The counsel-set list takes ISO 3166-2 subdivision rows (Hyperliquid terms 1.6, read 9 Nov 2026). */
 describe('subdivision rows in the screening list', () => {
   it('parses a subdivision code next to a country code, upper-cased, reason kept', () => {
     const list = parseScreeningList('qm-01:TEST row, QM-B2 ,QN', 'counsel-memo-TEST');

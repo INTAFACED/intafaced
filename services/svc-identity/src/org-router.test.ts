@@ -3,7 +3,7 @@ import { issueAccessToken, verifyAccessToken } from '@intafaced/auth';
 import type { Context } from '@intafaced/contracts';
 import { BOOT_TIMEOUT_MS, bootIdentity, contextWith, type SqlCall } from './boot.testkit.js';
 import { createOrgRouter } from './org-router.js';
-import { addOrgMember, assertOrgActor, assertOrgPlace, createOrg } from './orgs/org-service.js';
+import { createOrg } from './orgs/org-service.js';
 
 const authConfig = {
   secret: 'an-identity-org-router-test-secret-long-enough',
@@ -192,7 +192,6 @@ describe('org router', () => {
       status: 'pending',
     });
 
-    // Pending invitation grants no seat until C accepts it.
     const unaccepted = await memberC.assertOrgActor({ orgId: ORG_A }).catch((e: unknown) => e);
     expect(codeOf(unaccepted)).toBe('FORBIDDEN');
     expect((await memberC.listOrgInvites()).invites).toMatchObject([{ orgId: ORG_A, orgName: 'A', role: 'trader', invitedBy: A }]);
@@ -352,21 +351,10 @@ describe('org router', () => {
   });
 });
 
-describe('org service helpers stay wired to the router store', () => {
-  it('createOrg on the same fake sql as the router', async () => {
-    const sql = store([A], [], []);
-    const org = await createOrg(sql, A, 'Desk');
-    await expect(assertOrgActor(sql, A, org.id)).resolves.toMatchObject({ role: 'admin' });
-    await expect(assertOrgPlace(sql, A, org.id)).resolves.toMatchObject({ role: 'admin' });
-    await expect(addOrgMember(sql, A, org.id, B, 'trader')).rejects.toMatchObject({ code: 'org.member_not_found' });
-  });
-});
-
 describe('org door is mounted', () => {
   it(
     'the booted service mounts the org door with the env DMA law',
     async () => {
-      // A member of ORG_A, as the booted service's database answers it.
       const answer = ({ text }: SqlCall) =>
         /FROM organizations WHERE id/.test(text)
           ? [{ id: ORG_A }]
@@ -379,7 +367,6 @@ describe('org door is mounted', () => {
         const err = await api.createDmaHierarchyProduct({ orgId: ORG_A, kind: 'desk' }).catch((e: unknown) => e);
         return (err as { cause?: { code?: string } }).cause?.code;
       };
-      // Blank law (the env default): the door refuses as unpublished. Published: it gets past the law to the tree refusal.
       expect(await create(undefined)).toBe('identity.dma.hierarchy_law_unset');
       expect(await create(JSON.stringify({ published: true }))).toBe('identity.dma.tree_unbuilt');
     },

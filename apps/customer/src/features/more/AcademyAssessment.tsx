@@ -24,7 +24,6 @@ import { Waiting } from './volt-parts';
 type Failure = Extract<ApiResult<never>, { ok: false }>;
 export type History = { status: 'loading' } | { status: 'ready'; data: Attempt[] } | { status: 'failed'; failure: Failure };
 
-/** This account's attempts at one assessment, read from Academy. A refresh keeps the last answer on screen while it runs. */
 function useAttemptHistory(slug: string) {
   const api = useApi(),
     { userId } = useSession();
@@ -33,8 +32,7 @@ function useAttemptHistory(slug: string) {
   return { history, refresh: reload };
 }
 
-/** The lesson's own self-check questions: study prompts from the lesson text. Nothing here is sent or scored. */
-export function StudyQuestions({ prompts }: { prompts: readonly string[] }) {
+function StudyQuestions({ prompts }: { prompts: readonly string[] }) {
   const { t } = copy.useCopy();
   if (prompts.length === 0) return null;
   return (
@@ -50,8 +48,7 @@ export function StudyQuestions({ prompts }: { prompts: readonly string[] }) {
   );
 }
 
-/** Attempt history: newest first, as Academy lists it, numbered from the first attempt. */
-export function AttemptHistory({ history, onRetry }: { history: History; onRetry: () => void }) {
+function AttemptHistory({ history, onRetry }: { history: History; onRetry: () => void }) {
   const { t } = copy.useCopy();
   const { language } = usePreferences();
   return (
@@ -94,13 +91,11 @@ export function AttemptHistory({ history, onRetry }: { history: History; onRetry
   );
 }
 
-/** Passed or not, in words with the kit's mark: done for a pass, failed for a miss. */
 function PassChip({ pass, label }: { pass: boolean; label: string }) {
   return <StatusChip status={pass ? 'done' : 'failed'} label={label} />;
 }
 
-/** Seconds as m:ss, the way a quiz clock reads. */
-export function clock(seconds: number): string {
+function clock(seconds: number): string {
   const s = Math.max(0, Math.floor(seconds));
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 }
@@ -108,9 +103,7 @@ export function clock(seconds: number): string {
 export type TimedQuizViewProps = {
   quiz: AcademyQuiz;
   attempt: AcademyQuizAttempt | null;
-  /** The open attempt's time left, counted down on screen from the server's figure; null with no time limit. */
   secondsLeft: number | null;
-  /** The open attempt was found already running when the page opened (a refresh, another device). */
   resumed: boolean;
   timeUp: boolean;
   position: number;
@@ -126,12 +119,7 @@ export type TimedQuizViewProps = {
   onRetryHistory: () => void;
 };
 
-/**
- * A timed quiz (AC-quizzes-03), one question at a time. Pure: every state arrives as a prop. The rules come first (time
- * limit, attempts, what the review shows); an open attempt shows its number, the clock and the saved answer; a finished
- * one shows the score and the review the quiz allows.
- */
-export function TimedQuizView(props: TimedQuizViewProps) {
+function TimedQuizView(props: TimedQuizViewProps) {
   const { t } = copy.useCopy();
   const { language } = usePreferences();
   const id = useId();
@@ -264,11 +252,6 @@ export function TimedQuizView(props: TimedQuizViewProps) {
   );
 }
 
-/**
- * The timed attempt's state. The server holds the attempt, its deadline and the saved answers, so a refresh reads the
- * same attempt back. Start, Finish and each answer are each safe to send twice: Academy returns the open attempt for a
- * second Start, scores a Finish once, and an answer is the latest choice. A lost reply is settled by reading again.
- */
 function TimedQuiz({ quiz, onFinished }: { quiz: AcademyQuiz; onFinished?: () => void }) {
   const api = useApi(),
     { userId } = useSession();
@@ -285,17 +268,14 @@ function TimedQuiz({ quiz, onFinished }: { quiz: AcademyQuiz; onFinished?: () =>
   const inFlight = useRef(false);
   const live = useMounted(true);
   const clockEnd = useRef<number | null>(null);
-  // Answers save one after another, in the order chosen, and Finish waits for them: the last choice is the one scored.
   const saves = useRef<Promise<void>>(Promise.resolve());
   const latestSave = useRef(0);
 
   const show = useCallback(
     (next: AcademyQuizAttempt | null) => {
       setAttempt(next);
-      // The clock runs from the server's figure; the browser's own time never sets the deadline.
       clockEnd.current = next && next.result === null && next.secondsLeft !== null ? performance.now() + next.secondsLeft * 1000 : null;
       setSecondsLeft(next && next.result === null ? next.secondsLeft : null);
-      // A hidden result has no review to read until its date.
       if (next?.result && !next.result.hidden) {
         void api.call(ACADEMY_ASSESSMENT_REVIEW, { attemptId: next.attemptId }).then((r) => {
           if (live.current && r.ok) setReview(r.data);
@@ -312,7 +292,6 @@ function TimedQuiz({ quiz, onFinished }: { quiz: AcademyQuiz; onFinished?: () =>
       quiz.questions.findIndex((q) => next.answers[q.id] === undefined),
     );
 
-  // A refresh or another device: the open attempt comes back with the same deadline and the answers saved so far.
   useResource(
     (signal) =>
       api.call(ACADEMY_ASSESSMENT_CURRENT, { slug: quiz.slug }).then((r) => {
@@ -345,7 +324,6 @@ function TimedQuiz({ quiz, onFinished }: { quiz: AcademyQuiz; onFinished?: () =>
     run(async () => {
       await saves.current;
       let done = await api.call(ACADEMY_ASSESSMENT_FINISH, { attemptId });
-      // Finishing twice scores once, so a lost reply is settled by asking again.
       if (!done.ok && done.reason === 'uncertain') done = await api.call(ACADEMY_ASSESSMENT_FINISH, { attemptId });
       if (!live.current) return;
       if (!done.ok) return setProblem(done);
@@ -372,7 +350,6 @@ function TimedQuiz({ quiz, onFinished }: { quiz: AcademyQuiz; onFinished?: () =>
     run(async () => {
       let started = await api.call(ACADEMY_ASSESSMENT_START, { slug: quiz.slug });
       if (!started.ok && started.reason === 'uncertain') {
-        // The reply was lost: Academy may have opened the attempt. Reading it back returns that same attempt.
         const open = await api.call(ACADEMY_ASSESSMENT_CURRENT, { slug: quiz.slug });
         if (open.ok && open.data) started = { ok: true, data: open.data };
       }
@@ -395,7 +372,6 @@ function TimedQuiz({ quiz, onFinished }: { quiz: AcademyQuiz; onFinished?: () =>
       const saved = await api.call(ACADEMY_ASSESSMENT_ANSWER, { attemptId, questionId, choiceId });
       if (!live.current) return;
       if (saved.ok) {
-        // Only the newest save's reply speaks for the screen; an earlier one would show answers from before it.
         if (mine === latestSave.current) {
           setSaving('saved');
           setAttempt((now) => (now && now.attemptId === saved.data.attemptId ? { ...now, answers: saved.data.answers } : now));
@@ -404,7 +380,6 @@ function TimedQuiz({ quiz, onFinished }: { quiz: AcademyQuiz; onFinished?: () =>
       }
       setSaving('idle');
       setProblem(saved);
-      // A closed attempt (its time ran out): read its result rather than leave the answers editable.
       if (academyCodeOf(saved) === 'academy.attempt_closed') void finish(attemptId, true);
     });
   };
@@ -431,11 +406,6 @@ function TimedQuiz({ quiz, onFinished }: { quiz: AcademyQuiz; onFinished?: () =>
   );
 }
 
-/**
- * Lesson-end quiz. The questions, the clock and the scoring belong to Academy: this reads the published quiz, keeps one
- * attempt open on the server, and shows the score and the review Academy returns. A lesson with no published quiz says
- * so in the service's own words and keeps its study questions.
- */
 export function Assessment({ slug, prompts, onFinished }: { slug: string; prompts: readonly string[]; onFinished?: () => void }) {
   const { t } = copy.useCopy();
   const api = useApi();
@@ -449,7 +419,6 @@ export function Assessment({ slug, prompts, onFinished }: { slug: string; prompt
       {resource.status === 'failed' && (
         <>
           {academyRefusalKey(resource.failure) === 'refAssessmentUnpublished' ? (
-            // A lesson with no assessment is an ordinary state, not an error: a quiet note, not a failure box.
             <p className="lt-hint">{t('refAssessmentUnpublished')}</p>
           ) : (
             <AcademyRefusal failure={resource.failure} retry={quiz.reload} />

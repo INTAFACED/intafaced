@@ -1,8 +1,3 @@
-/**
- * Revoke every live session for one named user. Compromise kill switch.
- * Reuses revokeSession per live seat. Already-revoked stay revoked.
- * Missing userId refuses. No other user.
- */
 import type { Sql } from 'postgres';
 import { requireUserId } from './revoke-all-api-keys.js';
 import { revokeSession } from './revoke-session.js';
@@ -17,7 +12,7 @@ export class RevokeAllSessionsError extends Error {
   }
 }
 
-export function requireSessionUserId(value: string | null | undefined): string {
+function requireSessionUserId(value: string | null | undefined): string {
   try {
     return requireUserId(value);
   } catch {

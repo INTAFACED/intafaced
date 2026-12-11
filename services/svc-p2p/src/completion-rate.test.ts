@@ -13,11 +13,6 @@ import { ANY_COUNTRY } from './instruments.js';
 import { createP2pRouter } from './router.js';
 import { p2pLedgerOver } from './ledger-client.js';
 
-/**
- * P-trade-orders-21: 30-day vs total completion rate and the one-time appeal.
- * Postgres is the shared test server (TEST_DATABASE_URL). No balances are invented.
- */
-
 const here = dirname(fileURLToPath(import.meta.url));
 const migrations = readdirSync(join(here, '..', 'drizzle'))
   .filter((f) => f.endsWith('.sql') && !f.endsWith('.down.sql'))
@@ -27,7 +22,6 @@ const migrations = readdirSync(join(here, '..', 'drizzle'))
 const MAKER = '11111111-1111-4111-8111-111111111111';
 const TAKER = '22222222-2222-4222-8222-222222222222';
 const OTHER = '33333333-3333-4333-8333-333333333333';
-const MODERATOR = '44444444-4444-4444-8444-444444444444';
 const ASSET = 'USDT';
 
 describe('svc-p2p completion rates and appeal (P-trade-orders-21)', () => {
@@ -170,7 +164,6 @@ describe('svc-p2p completion rates and appeal (P-trade-orders-21)', () => {
     await trade('cancelled');
     await trade('open');
     const old = await trade('released');
-    // Age one completed trade out of the 30-day window (created_at is not frozen).
     await sql`UPDATE p2p.p2p_trades SET created_at = now() - interval '40 days' WHERE id = ${old.id}`;
     const all = await p2p.listTrades(TAKER, 50);
     const counted = all.filter((t) => t.escrowedAt !== null && ['released', 'cancelled', 'disputed'].includes(t.status));
@@ -179,7 +172,6 @@ describe('svc-p2p completion rates and appeal (P-trade-orders-21)', () => {
     const card = await caller(OTHER, ['p2p:read']).reputation.get({ userId: TAKER });
     expect(card.completionRateTotal).toBe(pct(done.length, counted.length));
     expect(card.completionRate30d).toBe(pct(recent.filter((t) => t.status === 'released').length, recent.length));
-    // 3 of 4 finished (the open one is not counted); 2 of 3 in the window.
     expect(card.completionRateTotal).toBe('75.00');
     expect(card.completionRate30d).toBe('66.67');
     expect(card.completionDefinition.denominator).toContain('reached escrow');
@@ -227,11 +219,9 @@ describe('svc-p2p completion rates and appeal (P-trade-orders-21)', () => {
     const c = await trade('cancelled');
     expect((await caller(OTHER, ['p2p:read']).reputation.get({ userId: TAKER })).completionRateTotal).toBe('50.00');
     const ap = await caller(TAKER).reputation.appeal({ tradeId: c.id, reason: 'payment rail outage' });
-    // Submitted alone changes nothing.
     expect((await caller(OTHER, ['p2p:read']).reputation.get({ userId: TAKER })).completionRateTotal).toBe('50.00');
     await sql`UPDATE p2p.completion_appeals SET status = 'accepted', decided_by = ${OTHER}, decided_at = now(), decision_reason = 'verified outage' WHERE id = ${ap.id}`;
     expect((await caller(OTHER, ['p2p:read']).reputation.get({ userId: TAKER })).completionRateTotal).toBe('100.00');
-    // The maker's own rate is untouched by the taker's appeal.
     expect((await caller(OTHER, ['p2p:read']).reputation.get({ userId: MAKER })).completionRateTotal).toBe('50.00');
   });
 

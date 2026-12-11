@@ -9,16 +9,6 @@ import {
 } from '@intafaced/contracts/support-charts-lookup';
 import { identitySecretSet } from './identity-grounding-honesty.js';
 
-/**
- * A CUSTOMER'S ALERTS AND LAYOUTS, READ FROM THE SERVICES THAT OWN THEM (C-ops-03 (a), J-charts-desk-19 #1).
- *
- * svc-notify owns price alerts and their trigger log; svc-identity owns the saved desk layouts (`trade.desk.layouts`).
- * svc-support keeps no copy: each lookup reads both, per request, on svc-support's own service credential, for the
- * customer named by the ticket. Each door admits svc-support alone and is read-only.
- *
- * A source that cannot answer says which way: `unwired` (no address or credential set) or `plane_dark` (it did not
- * answer, or answered with a shape not its contract, or about another account). Never an empty list in their place.
- */
 export type SourceRead<T> =
   { readonly status: 'read'; readonly data: T } | { readonly status: 'unread'; readonly reason: 'plane_dark' | 'unwired' };
 
@@ -61,7 +51,6 @@ async function bounded<T>(timeoutMs: number, run: (signal: AbortSignal) => Promi
   }
 }
 
-/** svc-notify's `supportCharts.alerts`, on svc-support's pairwise secret for notify (or its per-service key). */
 export function createNotifyChartsClient(options: {
   notifyUrl?: string;
   secret?: string;
@@ -92,7 +81,6 @@ export function createNotifyChartsClient(options: {
           });
           if (!response.ok) return DARK;
           const parsed = supportChartsAlertsReadSchema.safeParse(unwrapTrpcData(await response.json()));
-          // Bound to the account asked about: an answer about anyone else is not this customer's alerts.
           if (!parsed.success || parsed.data.userId.toLowerCase() !== userId.toLowerCase()) return DARK;
           return { status: 'read', data: parsed.data };
         },
@@ -102,7 +90,6 @@ export function createNotifyChartsClient(options: {
   };
 }
 
-/** svc-identity's `GET /internal/desk-layouts/:userId`, on the internal secret (or svc-support's per-service key). */
 export function createIdentityLayoutsClient(options: {
   identityUrl?: string;
   secret?: string;

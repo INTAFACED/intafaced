@@ -1,7 +1,3 @@
-// garden/no-service-sentence: a screen never prints the sentence a service wrote. A service's `.message`, `.residual`,
-// `.residuals` and `.statusLine` are for operators (they name owner rules, env vars and decision ids); the person sees the
-// screen's own words for the refusal's code (the room's refusals.ts). Switched on per folder in .oxlintrc.json `overrides`
-// (the copy bots room's screens first), and judged by the lint ratchet (tooling/ci/lint-ratchet.mjs).
 const FIX = "show the room's own words for the refusal's code (refusals.ts), never the service's sentence";
 const OPERATOR_FIELDS = new Set(['residual', 'residuals', 'statusLine']);
 const REPLY = /(?:failure|result)$/u;
@@ -9,8 +5,6 @@ const REPLY = /(?:failure|result)$/u;
 const nameOf = (n) => (n?.type === 'Identifier' ? n.name : n?.type === 'MemberExpression' && !n.computed ? n.property?.name : null);
 const WRAPPERS = new Set(['ChainExpression', 'TSAsExpression', 'TSNonNullExpression', 'ParenthesizedExpression']);
 
-/** Is this value what a JSX container or a template prints: the whole expression, or the end of a `??`, `||`, `+` or
- * ternary inside one? */
 function printed(node) {
   let n = node;
   while (n.parent) {

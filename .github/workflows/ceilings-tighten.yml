@@ -1,0 +1,81 @@
+# Ceilings tighten (project-state#4696): every 6 hours, lowers each ceiling in tooling/ci/ceilings.json to main's count
+# + room (node tooling/ci/ceilings.mjs --tighten), so a cut that lands is held without a person tightening by hand. The
+# pull request is opened with the INTAFACED App's token, so CI and the CI review judge it as any other, and it merges by
+# auto-merge only when the merge seal holds. A newer tighten rewrites the open one's branch; the guard fails one gone
+# stale (a ceiling under its own count), so it never merges below main.
+name: Ceilings tighten
+
+on:
+  schedule:
+    - cron: '29 */6 * * *'
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: ceilings-tighten
+  cancel-in-progress: false
+
+jobs:
+  tighten:
+    name: Lower each ceiling to main's count + room
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    environment: ci-review # the App key's environment, limited to main
+    permissions:
+      contents: write
+      pull-requests: write
+    env:
+      APP_KEY_SET: ${{ secrets.INTAFACED_APP_KEY != '' }}
+    steps:
+      - name: Mint an intafaced pull-request token
+        id: app-token
+        if: env.APP_KEY_SET == 'true'
+        continue-on-error: true
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: Iv23lihKJK3UhiuiTgLa
+          private-key: ${{ secrets.INTAFACED_APP_KEY }}
+          owner: INTAFACED
+          repositories: intafaced
+          permission-contents: write
+          permission-pull-requests: write
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          token: ${{ steps.app-token.outputs.token || secrets.GITHUB_TOKEN }}
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+      - name: Tighten and open the pull request
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token || secrets.GITHUB_TOKEN }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          node tooling/ci/ceilings.mjs --tighten
+          if git diff --quiet -- tooling/ci/ceilings.json; then echo "every ceiling is at its count + room"; exit 0; fi
+          git diff -- tooling/ci/ceilings.json
+          branch=ceilings/tighten
+          sha=$(git rev-parse --short=10 HEAD)
+          git config user.name 'intafaced-ceilings'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git switch -c "$branch"
+          git commit -q -am "ceilings: each one lowered to its count + room on main $sha" -m "Tightened by $RUN_URL"
+          git push --force origin "HEAD:refs/heads/$branch"
+          {
+            echo "Each ceiling lowered to its count + room on main $sha, so the cuts that landed can't drift back (tooling/ci/ceilings.mjs --tighten). Tightened by $RUN_URL"
+            echo
+            # --json, not a judgement: a number main is already over keeps its ceiling and would fail the run.
+            node tooling/ci/ceilings.mjs --json | node -e 'const j = JSON.parse(require("fs").readFileSync(0, "utf8"));
+              for (const [k, c] of Object.entries(j.ceilings)) console.log(`- ${k}: ${j.counts[k].toLocaleString("en")} of ceiling ${c.max.toLocaleString("en")}`)'
+          } > "$RUNNER_TEMP/body.md"
+          url=$(gh pr list -R "$GITHUB_REPOSITORY" --head "$branch" --state open --json url --jq '.[0].url')
+          if [ -n "$url" ]; then
+            gh pr edit "$url" --body-file "$RUNNER_TEMP/body.md"
+          else
+            url=$(gh pr create -R "$GITHUB_REPOSITORY" --head "$branch" --base main \
+              --title "ceilings: each one lowered to its count + room on main" --body-file "$RUNNER_TEMP/body.md")
+          fi
+          echo "$url"
+          gh pr merge "$url" --auto --squash

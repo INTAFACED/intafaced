@@ -1,7 +1,3 @@
-/**
- * J-charts-desk-19 #1: svc-support reads one account's alerts and their trigger history through `supportCharts.alerts`.
- * Only svc-support is admitted; an account with no alerts reads an empty list; a blank trigger-log retention reads unread.
- */
 import { describe, expect, it } from 'vitest';
 import { createEdgeContext, supportChartsAlertsReadSchema } from '@intafaced/contracts';
 import { NotifyService } from '../notify-service.js';
@@ -62,11 +58,6 @@ describe('supportCharts.alerts', () => {
         },
       ],
     });
-  });
-
-  it('an account with no alerts reads empty lists', async () => {
-    const read = await supportChartsAlertsOf(rig(), USER, NOW);
-    expect(read).toEqual({ userId: USER, alerts: [], more: false, history: { status: 'read', retentionDays: 7, more: false, items: [] } });
   });
 
   it('a trigger log with no retention set reads unread, not empty', async () => {

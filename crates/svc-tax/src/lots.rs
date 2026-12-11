@@ -1,6 +1,3 @@
-//! The year pack's matcher (`lots.ts`): a missing cost basis is never 0 and never paired; the lots
-//! stay open and the reason is named. Realised is null unless every matched part has a basis; unrealised is always null.
-
 use crate::json::Json;
 use crate::money::cmp_products;
 use crate::tax::{
@@ -8,7 +5,6 @@ use crate::tax::{
 };
 use crate::time::Instant;
 
-/// `LotMethod`: the export's methods.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum LotMethod {
     Fifo,
@@ -17,7 +13,6 @@ pub enum LotMethod {
 }
 
 impl LotMethod {
-    /// `isLotMethod`.
     pub fn parse(raw: &str) -> Option<LotMethod> {
         match raw {
             "FIFO" => Some(Self::Fifo),
@@ -28,7 +23,6 @@ impl LotMethod {
     }
 }
 
-/// `LotMovement`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct LotMovement {
     pub asset_id: String,
@@ -41,7 +35,6 @@ pub struct LotMovement {
     pub reason: String,
 }
 
-/// `LotRun`, its lots as the export writes them.
 #[derive(Debug, Clone, PartialEq)]
 pub struct LotRun {
     pub lots_closed: Vec<Json>,
@@ -82,7 +75,6 @@ fn pick_index(open: &[Open], method: LotMethod) -> Option<usize> {
     Some(best)
 }
 
-/// `splitCost`: (taken, left).
 fn split(total: Option<Amount>, qty: Amount, take: Amount) -> (Option<Amount>, Option<Amount>) {
     match total {
         None => (None, None),
@@ -98,7 +90,6 @@ fn money(v: Option<Amount>) -> Json {
     v.map_or(Json::Null, |a| Json::str(format_amount(a)))
 }
 
-/// `runLots`.
 pub fn run_lots(movements: &[LotMovement], method: LotMethod) -> LotRun {
     let mut by_asset: Vec<(&str, Vec<&LotMovement>)> = Vec::new();
     for m in movements.iter().filter(|m| m.qty != Amount::ZERO) {

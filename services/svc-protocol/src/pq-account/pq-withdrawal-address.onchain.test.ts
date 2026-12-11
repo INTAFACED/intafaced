@@ -16,10 +16,8 @@ import {
   type WithdrawalAddressAction,
 } from './pq-account.js';
 
-// The post-quantum account's withdrawal addresses (J-wallet-27 #5) against the real contracts and the real SLH-DSA
-// verifier: an address is added or cancelled only under a post-quantum signature from one of the account's two keys, over
-// the action, this chain, this account, the address, the next nonce and an unexpired deadline; a new one is usable only
-// once the factory's wait has passed, and can be cancelled before then.
+const uncapped = async () => undefined;
+
 const rpcUrl = devRpcUrl();
 const reachable = await devChainReachable(rpcUrl);
 if (!reachable && devChainRequired()) throw new Error(`REQUIRE_EVM_CHAIN=1 but no EVM RPC at ${rpcUrl}`);
@@ -67,7 +65,7 @@ describe.skipIf(!reachable)('PqAccount withdrawal addresses on chain (J-wallet-2
   };
   const prepare = (action: WithdrawalAddressAction, to: Address) => withdrawalAddressToSign({ chain, chainId, account, action, to });
   const send = (input: Parameters<typeof sendWithdrawalAddress>[2]) =>
-    sendWithdrawalAddress({ chain, setting, post: relayer }, account, input);
+    sendWithdrawalAddress({ chain, setting, take: uncapped, post: relayer }, account, input);
   const listed = async () => (await readWithdrawalAddresses(chain, account)).addresses;
   const chainSeconds = async () => (await clients.publicClient.getBlock()).timestamp;
 
@@ -78,26 +76,37 @@ describe.skipIf(!reachable)('PqAccount withdrawal addresses on chain (J-wallet-2
     const writer = loadArtifact('TestCoreWriter');
     await clients.publicClient.request({ method: 'anvil_setCode', params: [CORE_WRITER, writer.deployedBytecode] } as never);
     const verifier = await deploy('PqSignatureVerifier', []);
-    setting = { factory: await deploy('PqAccountFactory', [verifier, DELAY]), relayUrl: 'http://relayer.invalid' };
+    setting = {
+      factory: await deploy('PqAccountFactory', [
+        verifier,
+        DELAY,
+        50n * 10n ** 8n,
+        await deploy('TestToken', ['TEST USD', 'TESTUSD', 6]),
+        6,
+      ]),
+      relayUrl: 'http://relayer.invalid',
+      relaySendsPerDay: 1000,
+    };
     sent = [];
     const owner = privateKeyToAccount(generatePrivateKey());
     const keys = { mainKey: bytesToHex(MAIN.publicKey), backupKey: bytesToHex(BACKUP.publicKey) };
     const now = new Date(Number(await chainSeconds()) * 1000);
     const { typedData, deadline } = turnOnTypedData({ setting, chainId, owner: owner.address, keys, now });
     const signature = await owner.signTypedData<Record<string, unknown>, string>(typedData);
-    await turnOnPqAccount({ chain, setting, post: relayer }, owner.address, { ...keys, deadline, signature });
+    await turnOnPqAccount({ chain, setting, take: uncapped, post: relayer }, owner.address, { ...keys, deadline, signature });
     account = getAddress((await readPqAccount(chain, setting.factory, owner.address))!.address);
   }, 120_000);
 
   it('a factory refuses a wait shorter than a minute', async () => {
     const verifier = await deploy('PqSignatureVerifier', []);
-    await expect(deploy('PqAccountFactory', [verifier, 59n])).rejects.toThrow();
+    await expect(
+      deploy('PqAccountFactory', [verifier, 59n, 50n * 10n ** 8n, await deploy('TestToken', ['TEST USD', 'TESTUSD', 6]), 6]),
+    ).rejects.toThrow();
   }, 120_000);
 
   it('adds an address under the backup passkey: usable only after the wait, as the chain reports it', async () => {
     const to = someAddress();
     const signed = await prepare('add', to);
-    // The digest is what the signing page recomputes before it signs: the account's own, over every field shown.
     expect(signed.digest).toBe(
       keccak256(
         encodeAbiParameters(
@@ -117,7 +126,6 @@ describe.skipIf(!reachable)('PqAccount withdrawal addresses on chain (J-wallet-2
     const after = await send({ action: 'add', to, deadline: signed.deadline, by: 'backup', signature: sign(signed.digest, BACKUP) });
     const entry = after.addresses.find((a) => a.address === to);
     expect(entry).toBeDefined();
-    // Usable exactly the wait after the block that added it.
     expect(BigInt(entry!.usableAt) - (await chainSeconds())).toBe(DELAY);
     expect(after.delaySeconds).toBe(String(DELAY));
   }, 120_000);
@@ -130,7 +138,6 @@ describe.skipIf(!reachable)('PqAccount withdrawal addresses on chain (J-wallet-2
     expect(cancel.digest).not.toBe(add.digest);
     const after = await send({ action: 'cancel', to, deadline: cancel.deadline, by: 'main', signature: sign(cancel.digest, MAIN) });
     expect(after.addresses.some((a) => a.address === to)).toBe(false);
-    // Off the list, it can be added again: the wait starts over.
     const again = await prepare('add', to);
     await send({ action: 'add', to, deadline: again.deadline, by: 'main', signature: sign(again.digest, MAIN) });
     expect((await listed()).filter((a) => a.address === to)).toHaveLength(1);
@@ -154,11 +161,9 @@ describe.skipIf(!reachable)('PqAccount withdrawal addresses on chain (J-wallet-2
     expect(sent).toHaveLength(count);
     expect(await listed()).toEqual(before);
     await send({ action: 'add', to, deadline: signed.deadline, by: 'main', signature: good });
-    // The add signature can't cancel it: the action is signed.
     await expect(send({ action: 'cancel', to, deadline: signed.deadline, by: 'main', signature: good })).rejects.toThrow(
       /^protocol\.pq_signature:/,
     );
-    // Used once, then never again: refused as already listed, and after a cancel, by the spent nonce.
     await expect(send({ action: 'add', to, deadline: signed.deadline, by: 'main', signature: good })).rejects.toThrow(
       /^protocol\.pq_address_listed:/,
     );
@@ -167,7 +172,6 @@ describe.skipIf(!reachable)('PqAccount withdrawal addresses on chain (J-wallet-2
     await expect(send({ action: 'add', to, deadline: signed.deadline, by: 'main', signature: good })).rejects.toThrow(
       /^protocol\.pq_signature:/,
     );
-    // Past its deadline: refused by the account's own clock.
     const late = await prepare('add', someAddress());
     const lateSignature = sign(late.digest, MAIN);
     await clients.publicClient.request({ method: 'evm_increaseTime', params: [toHex(16 * 60)] } as never);

@@ -82,9 +82,6 @@ fn amt(s: &str) -> Amount {
     parse_amount(s).unwrap()
 }
 
-// ---------------------------------------------------------------------------------------------------------------
-// Stand-ins
-
 #[derive(Default)]
 struct BookState {
     balances: BTreeMap<(String, String), Vec<LedgerBalance>>,
@@ -203,7 +200,6 @@ impl Ledger for Book {
     }
 }
 
-/// `memoryPartyHandles`.
 struct Handles(BTreeMap<String, String>);
 
 impl PartyHandles for Handles {
@@ -212,7 +208,6 @@ impl PartyHandles for Handles {
     }
 }
 
-/// `deskApprovals()`: an approval is bound to one action and one set of fields, and is consumed once.
 #[derive(Clone, Default)]
 struct Desk(Arc<Mutex<DeskState>>);
 
@@ -231,7 +226,6 @@ fn kv(fields: &[(&str, &str)]) -> Vec<(String, String)> {
 }
 
 impl Desk {
-    /// The approval's ids, as the desk sends them with the change.
     fn issue(&self, action: &str, fields: &[(&str, &str)]) -> Vec<(&'static str, Json)> {
         let id = uuid();
         self.0.lock().unwrap().issued.insert(
@@ -299,7 +293,6 @@ impl Directory for NoPeople {
     }
 }
 
-/// svc-ledger's posting freeze: open, frozen for a cause, or unreadable.
 struct FreezeAs(Option<Option<&'static str>>);
 
 impl Freeze for FreezeAs {
@@ -317,9 +310,6 @@ impl Freeze for FreezeAs {
         }
     }
 }
-
-// ---------------------------------------------------------------------------------------------------------------
-// The door
 
 struct Bank {
     door: BankDoor,
@@ -387,8 +377,7 @@ fn door_for(db: &TestDb, b: &Book, desk: &Desk, handles: bool, freeze: FreezeAs)
 }
 
 fn bank() -> Option<Bank> {
-    let db = TestDb::new()?;
-    db.migrated();
+    let db = TestDb::new_migrated()?;
     let ledger = Book::default();
     let desk = Desk::default();
     let door = door_for(&db, &ledger, &desk, true, FreezeAs(Some(None)));
@@ -401,7 +390,6 @@ fn bank() -> Option<Bank> {
 }
 
 impl Bank {
-    /// The same database, book and desk with other wiring (`services(null)`, another freeze).
     fn rewired(&self, handles: bool, freeze: FreezeAs) -> BankDoor {
         door_for(&self.db, &self.ledger, &self.desk, handles, freeze)
     }
@@ -411,7 +399,6 @@ impl Bank {
     fn count(&self, q: &str) -> i64 {
         self.db.count(q)
     }
-    /// A named space of one person, in USDT.
     fn space(&self, user: &str, name: &str) -> String {
         let id = uuid();
         self.sql(&format!(
@@ -419,7 +406,6 @@ impl Bank {
         ));
         id
     }
-    /// A monthly standing order of 25 USDT between two spaces.
     fn schedule(&self, user: &str, from: &str, to: &str) -> String {
         let id = uuid();
         self.sql(&format!(
@@ -509,14 +495,12 @@ impl Answer {
             .and_then(|d| d.get(k))
             .cloned()
     }
-    /// The tRPC code (`rejects.toMatchObject({ code })`).
     fn trpc(&self) -> String {
         match self.data("code") {
             Some(Json::String(c)) => c,
             _ => format!("ok: {}", self.1.compact()),
         }
     }
-    /// `rejects.toMatchObject({ cause: { code } })`.
     fn cause(&self) -> String {
         match self.data("cause").and_then(|c| c.get("code").cloned()) {
             Some(Json::String(c)) => c,
@@ -598,12 +582,8 @@ fn code_of(r: Result<(), Refusal>) -> String {
     }
 }
 
-// ---------------------------------------------------------------------------------------------------------------
-// ops/asset-pause.db.test.ts
-
 const PAUSE: &str = "bank.ops.setAssetPause";
 
-/// `pause(bank, approvals, asset, borrow, supply, expectedRevision, reason)`: an approval issued for this change.
 fn pause(b: &Bank, asset: &str, borrow: bool, supply: bool, expected: i64, reason: &str) -> Answer {
     let ids = b.desk.issue(
         PAUSE,
@@ -699,7 +679,6 @@ fn a_change_with_no_second_person_is_refused_and_writes_nothing() {
             "action_approval.missing".to_owned()
         )
     );
-    // An approval issued for a different state does not authorise this one.
     let other = b.desk.issue(
         PAUSE,
         &[
@@ -759,7 +738,6 @@ fn records_the_change_with_its_approver_and_business_key_a_retry_replays_a_diffe
     assert_eq!(b.desk.consumed(), 1);
 
     assert_eq!(pause(&b, "BTC", true, true, 0, REASON).trpc(), "CONFLICT");
-    // A stale revision is the loser of a concurrent toggle.
     let stale = pause(&b, "BTC", false, false, 5, REASON);
     assert_eq!(
         (stale.trpc(), stale.cause()),
@@ -810,7 +788,6 @@ fn records_the_change_with_its_approver_and_business_key_a_retry_replays_a_diffe
         (s(&second, "revision"), s(&second, "borrowPaused")),
         ("2".to_owned(), "false".to_owned())
     );
-    // The pause the readers ask: earn's deposit check reads the row this wrote.
     assert_eq!(
         b.count(
             "SELECT count(*) FROM bank.asset_pauses WHERE asset_id = 'BTC' AND NOT borrow_paused"
@@ -845,9 +822,6 @@ fn two_operators_toggling_the_same_revision_at_once_one_change_one_ops_revision_
         1
     );
 }
-
-// ---------------------------------------------------------------------------------------------------------------
-// partner/partner-stops.db.test.ts, through the desk's calls
 
 const STOP: &str = "bank.ops.setPartnerStop";
 
@@ -938,7 +912,6 @@ fn never_stopped_reads_open_at_revision_0_a_stop_refuses_only_the_kinds_it_names
         code_of(custody::assert_stop_open(&store, PARTNER, "card_hold")),
         "open"
     );
-    // Another partner is not stopped by this one's row.
     assert_eq!(
         code_of(custody::assert_stop_open(
             &store,
@@ -977,7 +950,6 @@ fn the_same_change_replays_without_a_second_approval_a_different_change_on_the_s
  {
     let Some(b) = bank() else { return };
     stop(&b, &["card_capture", "bank_move"], 0, STOP_REASON).ok();
-    // The same kinds in another order are the same change; its retry needs no approval.
     let replay = stop_with(
         &b,
         &["bank_move", "card_capture"],
@@ -1031,7 +1003,6 @@ fn refuses_a_short_reason_and_an_unknown_kind_before_asking_for_approval() {
         stop(&b, &["bank_move"], 0, "short").cause(),
         "bank.ops_reason_too_short"
     );
-    // An unknown kind never reaches the desk: the input check refuses it.
     assert_eq!(stop(&b, &["wire"], 0, STOP_REASON).trpc(), "BAD_REQUEST");
     assert_eq!(b.desk.consumed(), 0);
 }
@@ -1084,7 +1055,6 @@ fn lifting_is_a_change_too_and_the_history_keeps_each_one_under_its_business_key
         (s(&partners[0], "stoppedKinds"), s(&partners[0], "revision")),
         ("[]".to_owned(), "2".to_owned())
     );
-    // A history read with no page size refuses, as the pause's does.
     assert_eq!(
         call(
             &b,
@@ -1098,13 +1068,9 @@ fn lifting_is_a_change_too_and_the_history_keeps_each_one_under_its_business_key
     );
 }
 
-// ---------------------------------------------------------------------------------------------------------------
-// partner/partner-refusals.ts: the desk's read of what the stops refused
-
 #[test]
 fn the_desk_reads_the_freeze_the_stops_and_what_each_refused_by_reason_over_the_days_it_names() {
     let Some(b) = bank() else { return };
-    // Nothing ever refused: no first day, no counts, posting enabled.
     let empty = call(
         &b,
         OPERATOR,
@@ -1117,7 +1083,6 @@ fn the_desk_reads_the_freeze_the_stops_and_what_each_refused_by_reason_over_the_
         empty.compact(),
         r#"{"freeze":{"postingEnabled":true,"cause":null,"owner":"svc-ledger"},"stops":[],"firstDay":null,"counts":[]}"#
     );
-    // A stop refuses two moves and is counted; an old count outside the window is not read but names the first day.
     stop(&b, &["bank_move"], 0, STOP_REASON).ok();
     let store = b.db.store();
     for _ in 0..2 {
@@ -1160,7 +1125,6 @@ fn the_desk_reads_the_freeze_the_stops_and_what_each_refused_by_reason_over_the_
     );
     let first = s(&read, "firstDay");
     assert!(first < s(&counts[0], "day"), "{first}");
-    // A freeze that cannot be read is never "enabled".
     let unreadable = b.rewired(true, FreezeAs(None));
     let read = send_to(
         &unreadable,
@@ -1175,7 +1139,6 @@ fn the_desk_reads_the_freeze_the_stops_and_what_each_refused_by_reason_over_the_
         r#"{"postingEnabled":false,"cause":"unreadable","owner":"svc-ledger"}"#
     );
     assert_eq!(arr(read.get("counts").unwrap()).len(), 2);
-    // The window is required, and the customer never reads the desk.
     assert_eq!(
         call(
             &b,
@@ -1199,9 +1162,6 @@ fn the_desk_reads_the_freeze_the_stops_and_what_each_refused_by_reason_over_the_
         "FORBIDDEN"
     );
 }
-
-// ---------------------------------------------------------------------------------------------------------------
-// ops/transfer-health.db.test.ts
 
 #[test]
 fn counts_each_standing_order_status_an_exact_ratio_and_leaves_missing_sources_without_a_number() {
@@ -1558,7 +1518,6 @@ fn lists_rejected_standing_orders_newest_first_pages_without_gaps_and_refuses_th
         .trpc(),
         "FORBIDDEN"
     );
-    // With no identity wired the page refuses rather than naming nobody.
     let unwired = b.rewired(false, FreezeAs(Some(None)));
     let refused = send_to(
         &unwired,
@@ -1613,7 +1572,6 @@ fn returns_the_stored_row_the_same_not_found_for_a_bad_id_and_an_audit_line() {
             r#"{{"id":"{id}","kind":"standing_order","senderUserId":"{ADA}","receiverUserId":"{BOB}","amount":"10.5","assetId":"USDT","status":"rejected","rejectionCode":"ledger.insufficient_funds","reason":"ledger.insufficient_funds","ledgerTxId":null,"scheduleId":"{schedule}","occurrence":7,"attemptedAt":"{attempted}","settledAt":null}}"#
         )
     );
-    // An id in capitals is the same execution.
     assert_eq!(s(&read(&id.to_uppercase()).ok(), "id"), id);
     let one_off = read("xfer-detail-1").ok();
     assert_eq!(
@@ -1659,9 +1617,6 @@ fn returns_the_stored_row_the_same_not_found_for_a_bad_id_and_an_audit_line() {
     );
 }
 
-// ---------------------------------------------------------------------------------------------------------------
-// ops/customer-balances.test.ts
-
 #[test]
 fn shows_the_same_split_as_the_customer_one_column_per_lock_kind() {
     let Some(b) = bank() else { return };
@@ -1670,7 +1625,6 @@ fn shows_the_same_split_as_the_customer_one_column_per_lock_kind() {
         .balance("user", BOB, "USDT", "hold", "order:a", "20");
     b.ledger
         .balance("user", BOB, "USDT", "stake", "earn:p", "10");
-    // A named space's money is the customer's too; a claim that nets to zero shows no lock.
     let space = b.space(BOB, "Rainy day");
     b.ledger
         .balance("subaccount", &space, "USDT", "available", "", "5");
@@ -1742,7 +1696,6 @@ fn the_operator_read_scope_reads_the_balances_and_a_session_with_neither_scope_i
     let Some(b) = bank() else { return };
     b.ledger.balance("user", BOB, "USDT", "available", "", "5");
     let who = obj(&[("userId", Json::str(BOB))]);
-    // `admin:compliance` grants `admin:read`, so it reads them too.
     for scope in ["admin:read", "admin:compliance"] {
         let read = call(&b, OPERATOR, &[scope], "ops.customerBalances", &who).ok();
         assert_eq!(
@@ -1765,7 +1718,6 @@ fn the_operator_read_scope_reads_the_balances_and_a_session_with_neither_scope_i
         refused.data("intafacedCode"),
         Some(Json::str("scope.denied"))
     );
-    // The entries behind the balances stay on the treasury scope.
     let entries = obj(&[("userId", Json::str(BOB)), ("assetId", Json::str("USDT"))]);
     for scope in ["admin:read", "admin:compliance"] {
         let refused = call(
@@ -1846,7 +1798,6 @@ fn lists_one_customers_sends_to_and_from_other_people_newest_first_with_the_page
     assert_eq!(ids, ["xfer-c-3", "xfer-c-2"]);
     assert_eq!(s(&page, "truncated"), "true");
     let q = obj(&[("userId", Json::str(ADA)), ("limit", Json::int(10))]);
-    // `admin:treasury` and `admin:compliance` grant `admin:read`, so each reads them too.
     for scope in ["admin:treasury", "admin:compliance"] {
         assert_eq!(
             call(&b, OPERATOR, &[scope], "ops.customerTransfers", &q)
@@ -1943,7 +1894,6 @@ fn lists_the_entries_behind_the_balance_with_the_sum_check_and_names_a_mismatch(
         out.compact(),
         r#"{"assetId":"USDT","entries":[{"entryId":"2","txId":"t1","accountId":"main","reason":"x","direction":"credit","amount":"30","postedAt":"2026-10-02T00:00:00.000Z"},{"entryId":"1","txId":"t0","accountId":"main","reason":"x","direction":"debit","amount":"100","postedAt":"2026-10-01T00:00:00.000Z"}],"nextCursor":null,"sumCheck":{"ok":true,"entriesSum":"70","balance":"70","entryCount":2}}"#
     );
-    // One more entry than the balance shows: refused, the gap named.
     b.ledger.entry(
         "user",
         BOB,
@@ -2079,7 +2029,6 @@ fn says_the_history_is_unavailable_when_the_history_reads_fail_not_an_opaque_err
             "Activity is not available right now. Try again in a minute.".to_owned()
         )
     );
-    // A history too long to prove is refused, never shown in part.
     let mut st = b.ledger.0.lock().unwrap();
     st.pages_fail = false;
     st.pages_endless = true;
@@ -2099,9 +2048,6 @@ fn says_the_history_is_unavailable_when_the_history_reads_fail_not_an_opaque_err
         )
     );
 }
-
-// ---------------------------------------------------------------------------------------------------------------
-// transfers/transfer-terms.db.test.ts: the desk's call
 
 const PUBLISH: &str = "bank.ops.publishTransferTerms";
 
@@ -2266,9 +2212,6 @@ fn publishing_needs_admin_compliance() {
     assert_eq!(b.desk.consumed(), 0);
 }
 
-// ---------------------------------------------------------------------------------------------------------------
-// transfers/limit-requests.db.test.ts: the desk's queue and decision
-
 fn open_request(b: &Bank) -> String {
     publish(b, &["admin:compliance"], "USDT", "100", "100", "0").ok();
     let id = uuid();
@@ -2425,9 +2368,6 @@ fn refuses_an_approval_with_no_granted_amount_a_short_note_a_self_decision_and_a
     );
 }
 
-// ---------------------------------------------------------------------------------------------------------------
-// The held sends' desk (`ops.heldSends`, `releaseHeldSend`, `rejectHeldSend`; the review itself is `transfers_send_db`'s)
-
 fn held(b: &Bank, transfer_id: &str, from_space: &str, minutes_ago: i64) {
     b.sql(&format!(
         "INSERT INTO bank.personal_send_reviews (transfer_id, from_user_id, from_space_id, to_user_id, asset_id, amount, \
@@ -2490,7 +2430,6 @@ fn the_desk_lists_held_sends_oldest_first_and_a_reject_names_the_operator_and_mo
         )),
         1
     );
-    // A repeat is safe; the customer never reaches the desk.
     let again = call(
         &b,
         OPERATOR,
@@ -2530,7 +2469,6 @@ fn a_release_needs_the_second_persons_approval_for_that_send_and_without_it_noth
     let typed = release(vec![("confirmOperatorId", Json::str(APPROVER))]);
     assert_eq!(typed.cause(), "action_approval.missing");
     assert_eq!(b.count("SELECT count(*) FROM bank.personal_send_reviews WHERE status = 'in_review' AND decided_by IS NULL"), 1);
-    // An approval for an id with no held send is spent and answers not-found.
     let ghost = b.desk.issue(
         "bank.release_held_send",
         &[("transferId", "held-send-ghost")],

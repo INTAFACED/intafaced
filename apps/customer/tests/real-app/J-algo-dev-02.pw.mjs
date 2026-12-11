@@ -1,7 +1,8 @@
 // World: restart
 // Market: live
 import { test, expect } from './journey.mjs';
-import { journeyState, restartWithSetting, toUnits } from './stack.mjs';
+import { EDGE, ORIGIN, journeyState, restartWithSetting, toUnits } from './stack.mjs';
+import { quantCall, quantCallOk, quantDataOf, quantRefusalOf } from './quant-door.mjs';
 import { signIn, signUp, verify } from './desk.mjs';
 import { closedBarsSince, tapeWindow, utcMinute } from './tape.mjs';
 import { otherTraderKey, venueForThisFile, venueRecord } from './venue.mjs';
@@ -64,11 +65,45 @@ async function backtestForm(page, strategy, { from, to, slippage = '5' }) {
   return room;
 }
 
+// Each step also checks svc-quant's own doors as the developer (quant-door.mjs) beside what its screen shows, so a wrong
+// stored or computed value fails at the layer that made it.
+const door = (procedure, input, kind) => quantCall(developer(), procedure, input, kind);
+const doorOk = (procedure, input, kind) => quantCallOk(developer(), procedure, input, kind);
+/** The developer's stored runs, newest first; with a strategy id, that strategy's only. */
+const runs = async (strategyId) => (await doorOk('backtest.history', { limit: 50, ...(strategyId ? { strategyId } : {}) })).runs;
+/** The saved strategy of that name, at the version the library holds. */
+async function strategyNamed(name) {
+  const row = (await doorOk('studio.list', { limit: 50 })).strategies.find((s) => s.name === name);
+  expect(row, `the library holds no strategy named ${name}`).toBeTruthy();
+  return { id: row.id, version: row.version };
+}
+/** The request the backtest room sends for these inputs (BacktestRoom.tsx), every figure a TEST simulation input. */
+const startInput = (strategy, window, { slippage = '5', ...more } = {}) => ({
+  strategyId: strategy.id,
+  strategyVersion: strategy.version,
+  cash: '1000',
+  from: `${window.from}:00.000Z`,
+  to: `${window.to}:00.000Z`,
+  fillTiming: 'next_open',
+  costs: { feeRole: 'taker', slippageBps: slippage, delayBars: '0' },
+  ...more,
+});
+/** The signed-out read a share link opens, sent with no session at all. */
+async function publicRead(token) {
+  const res = await fetch(`${EDGE}/api/quant/trpc/result.share.public?input=${encodeURIComponent(JSON.stringify({ token }))}`, {
+    headers: { origin: ORIGIN },
+  });
+  const body = await res.json().catch(() => null);
+  return { status: res.status, data: quantDataOf(body), body };
+}
+const ONE_THIRD = { split: { preset: '1/3' } };
+
 const STRATEGY = 'TEST honest strategy';
 const WINDOW_MINUTES = 60;
 
 test(`${J} #1 sets the one-third preset: the out-of-sample part is the latest third, in UTC with no overlap; a window touching the owner holdout is refused`, async ({
   page,
+  stepPicture,
 }) => {
   test.setTimeout(15 * 60_000);
   // The start: a verified developer with a saved strategy and one completed backtest on the TEST tape.
@@ -102,12 +137,29 @@ test(`${J} #1 sets the one-third preset: the out-of-sample part is the latest th
   page.on('response', (res) => {
     if (res.url().includes('/trpc/backtest.start')) started.push(res.status());
   });
-  await room.getByLabel('From (UTC)').fill(utcMinute(30));
+  const thirty = utcMinute(30);
+  await room.getByLabel('From (UTC)').fill(thirty);
   await room.getByRole('checkbox', { name: /owner’s holdout/ }).check();
   await room.getByTestId('quant-backtest-run').click();
   await expect(room.getByTestId('quant-backtest-refusal')).toContainText('the in-sample part runs to');
   await expect(room.getByTestId('quant-bar-result')).toHaveCount(0);
   expect(started).toEqual([400]);
+  // At svc-quant's own door: the same request refuses by its code, naming where the in-sample part ends and where the
+  // holdout begins, the one after the other; no run is stored.
+  const strategy = await strategyNamed(STRATEGY);
+  const storedBefore = await runs();
+  const touching = await door(
+    'backtest.start',
+    startInput(strategy, { from: thirty, to: window.to }, { ...ONE_THIRD, enforceHoldout: true }),
+    'mutation',
+  );
+  expect(touching.status, JSON.stringify(touching.body).slice(0, 400)).toBe(400);
+  const overlap = quantRefusalOf(touching.body).match(
+    /^quant\.holdout_overlap — holdout — the in-sample part runs to (\S+Z), into the holdout that begins (\S+Z)$/,
+  );
+  expect(overlap, quantRefusalOf(touching.body)).toBeTruthy();
+  expect(Date.parse(overlap[1])).toBeGreaterThan(Date.parse(overlap[2]));
+  expect(await runs()).toEqual(storedBefore);
 
   // The hour-long window clears it: the in-sample part ends 20 minutes back, before the holdout. The run is cut into two
   // ordered parts that meet at the preview's minute and do not overlap.
@@ -123,11 +175,24 @@ test(`${J} #1 sets the one-third preset: the out-of-sample part is the latest th
   await expect(inSample).toHaveAttribute('data-to', cut.toISOString());
   await expect(outOfSample).toHaveAttribute('data-from', cut.toISOString());
   await expect(outOfSample).toHaveAttribute('data-to', `${window.to}:00.000Z`);
+  await stepPicture();
   run.write({ window });
+  // At svc-quant's own door: the same inputs read back the one stored run, split at the latest third in UTC, the two
+  // parts meeting at the cut with no overlap, and the in-sample part ending at or before the holdout begins.
+  const runId = await room.getByTestId('quant-bar-result').getAttribute('data-run-id');
+  const stored = await doorOk('backtest.start', startInput(strategy, window, { ...ONE_THIRD, enforceHoldout: true }), 'mutation');
+  expect(stored.runId).toBe(runId);
+  expect(stored.split).toEqual({ preset: '1/3', outOfSampleFrom: cut.toISOString() });
+  expect(stored.sections.inSample).toMatchObject({ from: `${window.from}:00.000Z`, to: cut.toISOString() });
+  expect(stored.sections.outOfSample).toMatchObject({ from: cut.toISOString(), to: `${window.to}:00.000Z` });
+  expect(stored.holdout.enforced).toBe(true);
+  expect(stored.holdout.from).toMatch(/Z$/);
+  expect(Date.parse(stored.sections.inSample.to)).toBeLessThanOrEqual(Date.parse(stored.holdout.from));
 });
 
 test(`${J} #2 runs with a typed verdict of "passed" in the request: the verdict shown is the computed one, the typed field is listed as ignored, and a blank criterion reads inconclusive with its name`, async ({
   page,
+  stepPicture,
 }) => {
   const { window } = run.read();
   if (!window) throw new Error(`${J} #1 fixed no window, so this step has nothing to run on`);
@@ -162,9 +227,38 @@ test(`${J} #2 runs with a typed verdict of "passed" in the request: the verdict 
   // The typed fields changed nothing and are named as ignored.
   await expect(room.getByTestId('quant-ignored-inputs')).toHaveAttribute('data-fields', 'outOfSampleStatus,strategyVariantCount');
   await expect(room.getByTestId('quant-variant-count')).not.toHaveAttribute('data-count', '1');
+  await stepPicture();
+  await page.unroute('**/api/quant/trpc/backtest.start');
+
+  // At svc-quant's own door: the stored run the screen shows holds the computed verdict, the blank criterion by name and
+  // the two typed fields as ignored.
+  const runId = await room.getByTestId('quant-bar-result').getAttribute('data-run-id');
+  const pageCount = Number(await room.getByTestId('quant-variant-count').getAttribute('data-count'));
+  const shown = await doorOk('backtest.result', { runId });
+  expect(shown.verdict).toMatchObject({ status: 'inconclusive', unset: ['maxShortfallPercent'] });
+  expect(shown.verdict.reasons).toContain('criteria_unset');
+  expect(shown.verdict.criteria).toMatchObject({ minTrades: '1', maxShortfallPercent: null });
+  expect(shown.ignoredInputs).toEqual(['outOfSampleStatus', 'strategyVariantCount']);
+  expect(shown.variantCount).toBe(pageCount);
+  // A new variant typed straight at the door with a verdict of "passed" and a variant count of one: the service still
+  // computes both and lists the typed fields as ignored.
+  const strategy = await strategyNamed(STRATEGY);
+  const typed = await doorOk(
+    'backtest.start',
+    { ...startInput(strategy, window, { slippage: '7', ...ONE_THIRD }), outOfSampleStatus: 'passed', strategyVariantCount: 1 },
+    'mutation',
+  );
+  expect(typed.runId).not.toBe(runId);
+  expect(typed.verdict.status).toBe('inconclusive');
+  expect(typed.verdict.unset).toEqual(['maxShortfallPercent']);
+  expect(typed.ignoredInputs).toEqual(['outOfSampleStatus', 'strategyVariantCount']);
+  expect(typed.variantCount).toBe(pageCount + 1);
 });
 
-test(`${J} #3 runs one strategy five times with different inputs: the variant count reads five on the result`, async ({ page }) => {
+test(`${J} #3 runs one strategy five times with different inputs: the variant count reads five on the result`, async ({
+  page,
+  stepPicture,
+}) => {
   const { window } = run.read();
   if (!window) throw new Error(`${J} #1 fixed no window, so this step has nothing to run on`);
   await signIn(page, developer());
@@ -186,13 +280,26 @@ test(`${J} #3 runs one strategy five times with different inputs: the variant co
   await room.getByTestId('quant-backtest-run').click();
   await expect(room.getByTestId('quant-bar-result')).toHaveAttribute('data-run-id', runId ?? '');
   await expect(room.getByTestId('quant-variant-count')).toHaveText('Variants tried: 5');
+  await stepPicture();
   run.write({ variants: { strategy, runId } });
+  // At svc-quant's own door: the strategy has five stored runs, all finished, and the fifth counts five; its inputs sent
+  // again read back that run, still five, and store no sixth.
+  const saved = await strategyNamed(strategy);
+  const five = await runs(saved.id);
+  expect(five.map((row) => row.outcome)).toEqual(['ok', 'ok', 'ok', 'ok', 'ok']);
+  expect(new Set(five.map((row) => row.runId)).size).toBe(5);
+  expect(five[0].runId).toBe(runId);
+  expect((await doorOk('backtest.result', { runId })).variantCount).toBe(5);
+  const again = await doorOk('backtest.start', startInput(saved, window, { slippage: '5', ...ONE_THIRD }), 'mutation');
+  expect([again.runId, again.variantCount]).toEqual([runId, 5]);
+  expect(await runs(saved.id)).toEqual(five);
 });
 
 const CHECK_NAMES = ['sample_gap', 'variant_count', 'bar_offset', 'bar_type', 'look_ahead', 'repainting'];
 
 test(`${J} #4 opens the checks panel: overfitting, look-ahead and repainting findings, each with its evidence; none is hidden`, async ({
   page,
+  stepPicture,
 }) => {
   const { window, variants } = run.read();
   if (!window || !variants) throw new Error(`${J} #3 stored no fifth variant, so this step has no checks to read`);
@@ -271,6 +378,8 @@ test(`${J} #4 opens the checks panel: overfitting, look-ahead and repainting fin
   await expect(check('repainting')).toContainText(
     'A stored run is never recomputed or rewritten: reading it again shows the same trades and equity.',
   );
+  // The step's screen: the checks panel with every finding and its evidence, before the run is read again on other tabs.
+  await stepPicture();
   const figures = async (r) => {
     await r.getByRole('button', { name: 'Orders and trades' }).click();
     const trades = await r
@@ -290,6 +399,39 @@ test(`${J} #4 opens the checks panel: overfitting, look-ahead and repainting fin
   const reread = again.getByTestId('quant-bar-result');
   await expect(reread).toHaveAttribute('data-run-id', variants.runId);
   expect(await figures(reread)).toEqual(first);
+
+  // At svc-quant's own door: the run lists all six checks in order, none hidden, each with the evidence the panel shows.
+  const stored = await doorOk('backtest.result', { runId: variants.runId });
+  expect(stored.checks.map((c) => c.name)).toEqual(CHECK_NAMES);
+  const named = Object.fromEntries(stored.checks.map((c) => [c.name, c]));
+  expect(named.variant_count).toEqual({ name: 'variant_count', status: 'warning', threshold: '3', evidence: { variants: '5' } });
+  expect(named.sample_gap.threshold).toBe('5');
+  expect(named.sample_gap.evidence).toEqual({
+    inSampleReturnPercent: stored.sections.inSample.returnPercent.value,
+    outOfSampleReturnPercent: stored.sections.outOfSample.returnPercent.value,
+    gapPercent: measured,
+  });
+  expect([named.sample_gap.evidence.inSampleReturnPercent, named.sample_gap.evidence.outOfSampleReturnPercent]).toEqual([is, oos]);
+  expect(named.sample_gap.status).toBe(toUnits(measured) > toUnits('5') ? 'warning' : 'clear');
+  expect(named.bar_offset).toMatchObject({ threshold: '1', status: shift > 1 ? 'warning' : 'clear' });
+  expect(named.bar_offset.evidence.offsetFrom).toBe(new Date(second[0]).toISOString());
+  expect(named.bar_offset.evidence.offsetFrom).toBe(stored.offsetRun.from);
+  expect(named.bar_type).toEqual({ name: 'bar_type', status: 'clear', threshold: null, evidence: { barSize: '1m', kind: 'time' } });
+  expect(named.look_ahead).toEqual({
+    name: 'look_ahead',
+    status: 'by_construction',
+    threshold: null,
+    evidence: { rule: 'closed_bars_only' },
+  });
+  expect(named.repainting).toEqual({
+    name: 'repainting',
+    status: 'by_construction',
+    threshold: null,
+    evidence: { rule: 'stored_run_immutable' },
+  });
+  // Repainting, at the door: the stored run read twice is the same run, trade for trade and bar for bar.
+  const later = await doorOk('backtest.result', { runId: variants.runId });
+  expect([later.trades, later.equity, later.checks]).toEqual([stored.trades, stored.equity, stored.checks]);
 });
 
 // At the venue's maximum of 20x, a 500 basis-point slippage alone costs about 95 % of the margin on entry (20 × 5 % over
@@ -299,6 +441,7 @@ const MARGIN_SLIPPAGE = '500';
 
 test(`${J} #5 opens the simulated account and turns on margin: the venue's maximum leverage and maintenance level and our labelled margin-call warning, read only; a blank leverage refuses by name and nothing runs; at the venue's leverage our warnings, then the venue's close at its maintenance level, in that order`, async ({
   page,
+  stepPicture,
 }) => {
   const { window } = run.read();
   if (!window) throw new Error(`${J} #1 fixed no window, so this step has nothing to run on`);
@@ -336,6 +479,16 @@ test(`${J} #5 opens the simulated account and turns on margin: the venue's maxim
   await expect(rule('marginCallPercent')).toContainText('ours, not the venue’s');
   await expect(account).toContainText('One position, netted');
   await expect(rules.locator('input, select, textarea, [contenteditable="true"]')).toHaveCount(0);
+  // At svc-quant's own door: the rules it serves are the venue's own published figures and our warning, as the venue
+  // record has them, for its BTC perpetual.
+  expect(await doorOk('backtest.accountRules', { symbol: 'BTC/USDT' })).toEqual({
+    mode: 'netting',
+    venueMarket: 'BTC-PERP',
+    maxLeverage: venueMax,
+    maintenancePercent: venueMaintenance,
+    marginCallPercent: '100',
+    test: true,
+  });
 
   // A blank leverage refuses by name and nothing runs; one above the venue's maximum refuses naming it.
   const started = [];
@@ -353,6 +506,14 @@ test(`${J} #5 opens the simulated account and turns on margin: the venue's maxim
   );
   await expect(room.getByTestId('quant-bar-result')).toHaveCount(0);
   expect(started).toEqual([400, 400]);
+  // At svc-quant's own door: a blank leverage refuses by its code and names the field; nothing is stored.
+  const saved = await strategyNamed(strategy);
+  const marginInput = (leverage) => startInput(saved, window, { slippage: MARGIN_SLIPPAGE, simulatedAccount: { leverage } });
+  const storedBefore = await runs();
+  const blank = await door('backtest.start', marginInput(''), 'mutation');
+  expect(blank.status, JSON.stringify(blank.body).slice(0, 400)).toBe(400);
+  expect(quantRefusalOf(blank.body)).toBe('quant.account_rule_unset — leverage — fill in the leverage; it is never assumed to be 1');
+  expect(await runs()).toEqual(storedBefore);
 
   await account.getByLabel('Leverage', { exact: true }).fill(venueMax);
   await room.getByTestId('quant-backtest-run').click();
@@ -401,6 +562,22 @@ test(`${J} #5 opens the simulated account and turns on margin: the venue's maxim
     expect(sell, `no venue-close sell at ${close.ts}`).toBeTruthy();
     expect(sell.text).toContain(close.price);
   }
+  // The step's screen: our margin calls, then the venue's closes, on the result, before the series and assumptions tabs.
+  await stepPicture();
+  // At svc-quant's own door: the stored run is the one the screen shows, on the venue's rules at its leverage, with the
+  // same margin calls and closes in the same order, each close a venue-close sell at its bar.
+  const runId = await result.getAttribute('data-run-id');
+  const stored = await doorOk('backtest.start', marginInput(venueMax), 'mutation');
+  expect(stored.runId).toBe(runId);
+  expect(stored.account).toMatchObject({ venueMarket: 'BTC-PERP', maxLeverage: venueMax, maintenancePercent: venueMaintenance });
+  expect(stored.account.marginCallPercent).toBe('100');
+  expect(toUnits(stored.account.leverage)).toBe(toUnits(venueMax));
+  expect(stored.marginEvents.map((e) => [e.kind, e.ts, e.price, e.marginLevelPercent])).toEqual(
+    events.map((e) => [e.kind, e.ts, e.price, e.level]),
+  );
+  for (const close of stored.marginEvents.filter((e) => e.kind === 'venue_close')) {
+    expect(stored.trades.filter((t) => t.reason === 'venue_close' && t.ts === close.ts).map((t) => t.side)).toEqual(['sell']);
+  }
 
   // The margin level is a column of the series, and the run lists how it was checked.
   await result.getByRole('button', { name: 'Charts' }).click();
@@ -428,6 +605,7 @@ async function storedVariant(page) {
 
 test(`${J} #6 presses Print: parameters, statistics, charts and labels on paper with no empty section, under the historical-simulation label`, async ({
   page,
+  stepPicture,
 }) => {
   const { result, runId } = await storedVariant(page);
   await result.getByRole('button', { name: 'Report' }).click();
@@ -447,11 +625,27 @@ test(`${J} #6 presses Print: parameters, statistics, charts and labels on paper 
   const net = await result.getByTestId('quant-bar-total-net').getAttribute('data-value');
   await result.getByRole('button', { name: 'Report' }).click();
   await expect(report.getByTestId('quant-report-section-statistics')).toContainText(net ?? '<no net>');
+  // At svc-quant's own door: the report is this run's, under the label, its six sections in order, each with rows and no
+  // blank value, the same rows the screen prints.
+  const door = await doorOk('backtest.report', { runId });
+  expect([door.runId, door.claimLabel, door.simulated, door.live]).toEqual([runId, CLAIM, true, false]);
+  expect(door.sections.map((section) => section.id)).toEqual(REPORT_SECTIONS);
+  for (const section of door.sections) {
+    expect(section.rows.length, `report section ${section.id}`).toBeGreaterThan(0);
+    for (const row of section.rows) expect(row.value.trim(), `${section.id} ${row.name}`).not.toBe('');
+    expect(await report.getByTestId(`quant-report-section-${section.id}`).getByTestId('quant-report-row').count()).toBe(
+      section.rows.length,
+    );
+  }
+  const { totals } = await doorOk('backtest.result', { runId });
+  expect(toUnits(net)).toBe(toUnits(totals.net));
   // On paper the report prints alone: every section shows, the Print button and the app around it do not.
   await page.emulateMedia({ media: 'print' });
   for (const id of REPORT_SECTIONS) await expect(report.getByTestId(`quant-report-section-${id}`)).toBeVisible();
   await expect(result.getByTestId('quant-report-print')).toBeHidden();
   await expect(page.getByTestId('quant-backtest-run')).toBeHidden();
+  // The step's screen: the report as it prints, alone, every section filled.
+  await stepPicture();
   // Nothing else on the page takes room on paper, so no blank page prints before or after the report, and no section
   // is split across two pages.
   const layout = await page.evaluate(() => {
@@ -496,9 +690,10 @@ test(`${J} #6 presses Print: parameters, statistics, charts and labels on paper 
 test(`${J} #7 creates a share link twice, opens it signed out, then revokes it: one active link; the result under its label with no source; revoked, not found; a blank embed list refuses the snippet only`, async ({
   page,
   browser,
+  stepPicture,
 }) => {
   test.setTimeout(300_000);
-  const { result, strategy } = await storedVariant(page);
+  const { result, strategy, runId } = await storedVariant(page);
   await result.getByRole('button', { name: 'Share' }).click();
   const share = result.getByTestId('quant-share');
   const state = share.getByTestId('quant-share-state');
@@ -516,6 +711,42 @@ test(`${J} #7 creates a share link twice, opens it signed out, then revokes it: 
   await expect(state).toHaveAttribute('data-active', 'true');
   await expect(state).toHaveAttribute('data-links', String(before + 1));
   await expect(share.getByTestId('quant-share-create')).toHaveCount(0);
+  // At svc-quant's own door: one more link and it is active. Created again, whether as the same press (the count the
+  // screen read) or a later one (the new count), the run answers with that one active link, shows no token again and
+  // stores no second link.
+  expect(await doorOk('result.share.get', { runId })).toMatchObject({ links: before + 1, active: true });
+  for (const seq of [before, before + 1]) {
+    const again = await doorOk('result.share.create', { runId, seq }, 'mutation');
+    expect(again, `create at seq ${seq}`).toMatchObject({ links: before + 1, active: true, token: null, path: null });
+  }
+  expect(await doorOk('result.share.get', { runId })).toMatchObject({ links: before + 1, active: true });
+  const token = decodeURIComponent(link.split('/').at(-1));
+  // Read with no session at all, the link serves the result under its label and nothing that names the account, the
+  // strategy, its source or its run.
+  const open = await publicRead(token);
+  expect(open.status, JSON.stringify(open.body).slice(0, 400)).toBe(200);
+  expect([open.data.claimLabel, open.data.simulated, open.data.live, open.data.variantCount]).toEqual([CLAIM, true, false, 5]);
+  expect(Object.keys(open.data).sort()).toEqual(
+    [
+      'charts',
+      'checks',
+      'claimLabel',
+      'costs',
+      'coverage',
+      'live',
+      'metrics',
+      'simulated',
+      'symbol',
+      'totals',
+      'variantCount',
+      'verdict',
+      'warnings',
+      'window',
+    ].sort(),
+  );
+  expect(open.data.checks.map((c) => c.name)).toEqual(CHECK_NAMES);
+  expect(JSON.stringify(open.data)).not.toContain(developer().email);
+  expect(JSON.stringify(open.data)).not.toContain(strategy);
   // The embed code frames that same link by its full address. The site's own frame policy still refuses outside frames,
   // and the room says so rather than promising a frame that would show blank.
   await expect(share.getByTestId('quant-share-embed-code')).toHaveValue(`<iframe src="${link}" title="${CLAIM}"></iframe>`);
@@ -537,6 +768,8 @@ test(`${J} #7 creates a share link twice, opens it signed out, then revokes it: 
     expect(text).not.toContain(developer().email);
     expect(text).not.toContain(strategy);
     expect(text).not.toContain('Fast average');
+    // The step's screen: the public page under its label, as the signed-out reader sees it, before the link is revoked.
+    await stepPicture(reader);
 
     // Revoked, the same link reads not found, and the owner's room says so.
     await share.getByTestId('quant-share-revoke').click();
@@ -545,6 +778,11 @@ test(`${J} #7 creates a share link twice, opens it signed out, then revokes it: 
     await reader.goto(link);
     await expect(reader.getByTestId('quant-shared-result')).toContainText('This shared result was not found.');
     await expect(reader.getByTestId('quant-shared-document')).toHaveCount(0);
+    // At svc-quant's own door: revoked, the token answers not found and the run has no active link.
+    const gone = await publicRead(token);
+    expect(gone.status, JSON.stringify(gone.body).slice(0, 400)).toBe(404);
+    expect(quantRefusalOf(gone.body)).toMatch(/^quant\.share_not_found/);
+    expect(await doorOk('result.share.get', { runId })).toMatchObject({ links: before + 1, active: false });
 
     // A blank embed list refuses the embed snippet only: a new link is still made and opens; no snippet is offered.
     restartWithSetting('quant', 'LOCAL_STACK_QUANT_EMBED_ORIGINS', 'off');
@@ -565,8 +803,20 @@ test(`${J} #7 creates a share link twice, opens it signed out, then revokes it: 
       expect(second).not.toBe(link);
       await reader.goto(second);
       await expect(reader.getByTestId('quant-shared-claim')).toHaveText(CLAIM);
+      // At svc-quant's own door: the second link opens signed out, and the run holds it as its one active link.
+      const opened = await publicRead(decodeURIComponent(second.split('/').at(-1)));
+      expect(opened.status, JSON.stringify(opened.body).slice(0, 400)).toBe(200);
+      expect(opened.data.claimLabel).toBe(CLAIM);
+      expect(await doorOk('result.share.get', { runId })).toMatchObject({ links: before + 2, active: true });
       await blank.getByTestId('quant-share-revoke').click();
       await expect(blank.getByTestId('quant-share-state')).toHaveAttribute('data-active', 'false');
+      // At svc-quant's own door, with the embed list still blank: a create stores the link and returns its token, and
+      // refuses only the snippet by its code. Revoked again, the run ends with no active link.
+      const made = await doorOk('result.share.create', { runId, seq: before + 2 }, 'mutation');
+      expect(made).toMatchObject({ links: before + 3, active: true, embed: null, embedRefusal: 'quant.embed_origins_unset' });
+      expect(made.token).toBeTruthy();
+      expect((await publicRead(made.token)).status).toBe(200);
+      expect(await doorOk('result.share.revoke', { runId }, 'mutation')).toMatchObject({ links: before + 3, active: false });
     } finally {
       restartWithSetting('quant', 'LOCAL_STACK_QUANT_EMBED_ORIGINS', null);
     }

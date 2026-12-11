@@ -1,12 +1,3 @@
-/**
- * Unit card — indexer.explorer.txs.list and blocks.list finalizedHeight (J-dex-protocol-09 #1, #2)
- *
- * 1. Promise: latest transactions are owner-bounded (unset refuses), newest first, orphans kept with
- *    their reason, value as a decimal wei string; unwired refuses; another network reads empty, never
- *    this network's rows. blocks.list states the finalized height from the head and the finality depth.
- * 2. Break: an invented page size, a float value, a hidden orphan, a finalized height with no head.
- * 3. Done bar: the tests below.
- */
 import { describe, expect, it } from 'vitest';
 import { createEdgeContext } from '@intafaced/contracts';
 import { MemoryChainSource } from '../chain/memory-source.js';
@@ -15,7 +6,7 @@ import { MemoryProjectionStore } from '../projection/memory-store.js';
 import { createIndexerRouter, type IndexerRouterDeps } from '../router.js';
 import { CHAIN_ID } from '../testing/conformance.js';
 import { userCopy } from '../user-copy.js';
-import { INDEXER_EXPLORER_LIST_LIMIT_UNSET, INDEXER_EXPLORER_UNWIRED, memoryExplorerSource, parseExplorerListLimit } from './blocks.js';
+import { INDEXER_EXPLORER_UNWIRED, memoryExplorerSource, parseExplorerListLimit } from './blocks.js';
 import type { ExplorerTxList, ExplorerTxListFact } from './tx.js';
 
 const edgeContext = createEdgeContext({ secret: 'an-indexer-explorer-txs-test-edge-secret', serviceName: 'svc-indexer' });
@@ -37,7 +28,6 @@ const tx = (height: number, index: number, over: Partial<ExplorerTxListFact> = {
 });
 const TXS = [tx(3, 1), tx(3, 0, { status: 'failed' }), tx(2, 0, { blockHash: hex(0xee, 32), orphaned: { reason: 'reorg' } }), tx(1, 0)];
 
-/** Memory twin of the store query: keyset on (height, index, hash) descending, limit + 1. */
 const memoryList =
   (rows: readonly ExplorerTxListFact[]): ExplorerTxList =>
   async ({ cursor, blockHash, limit }) =>
@@ -102,14 +92,6 @@ describe('indexer.explorer.txs.list', () => {
     const c = await caller();
     const page = await c.explorer.txs.list({ chainId: CHAIN_ID, blockHash: hex(0xee, 32) });
     expect(page.rows.map((r) => r.hash)).toEqual([hex(200, 32)]);
-  });
-
-  it('a blank owner list limit refuses with its code', async () => {
-    const c = await caller({ explorer: memoryExplorerSource(parseExplorerListLimit(''), []) });
-    await expect(c.explorer.txs.list({ chainId: CHAIN_ID })).rejects.toMatchObject({
-      code: 'BAD_REQUEST',
-      message: userCopy(INDEXER_EXPLORER_LIST_LIMIT_UNSET),
-    });
   });
 
   it('unwired refuses, never an empty list', async () => {

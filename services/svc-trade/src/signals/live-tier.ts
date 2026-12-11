@@ -1,25 +1,15 @@
-/**
- * The webhook creator's live verification tier, read on every alert (signals/signal-desk.ts), so an alert never places
- * on the tier the webhook's stored grant carries from its create.
- */
 import type { ServiceAuthMode, ServiceSigner } from '@intafaced/contracts';
 import { accountStateSchema } from '@intafaced/contracts/identity';
 import { serviceCallSigner } from '@intafaced/contracts/service-auth-http';
 import type { Principal } from '@intafaced/auth';
 import { SignalError } from './signal-desk.js';
 
-/** How long one alert waits for identity's answer before it refuses `trade.signal_tier_unavailable`. */
-export const LIVE_TIER_TIMEOUT_MS = 5_000;
+const LIVE_TIER_TIMEOUT_MS = 5_000;
 
-/** A person's live verification tier as identity holds it now. Fails closed: any read problem refuses. */
 export interface LiveTierSource {
   tierOf(userId: string): Promise<Principal['tier']>;
 }
 
-/**
- * Identity `GET /internal/account/:userId` (service credentials): `kycTier` is the highest approved, unexpired tier.
- * A transport error, a non-200 or a body that does not parse is `trade.signal_tier_unavailable` (503), never a guess.
- */
 export function createLiveTierClient(
   baseUrl: string,
   internalSecret: string,
@@ -34,7 +24,6 @@ export function createLiveTierClient(
       try {
         response = await fetch(target, {
           method: 'GET',
-          // Bounded: an alert waits at most this long for identity, then refuses (fail closed), never hangs.
           signal: AbortSignal.timeout(LIVE_TIER_TIMEOUT_MS),
           headers: {
             'content-type': 'application/json',

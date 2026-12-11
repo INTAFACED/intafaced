@@ -7,6 +7,13 @@ import {
   protocolPqAccountSchema,
   protocolPqAccountStatusOutputSchema,
   protocolPqAccountTurnOnInputSchema,
+  protocolPqEvmMovePrepareInputSchema,
+  protocolPqEvmMovePrepareOutputSchema,
+  protocolPqEvmMoveSendInputSchema,
+  protocolPqEvmMoveSendOutputSchema,
+  protocolPqPasskeyRemovePrepareInputSchema,
+  protocolPqPasskeyRemovePrepareOutputSchema,
+  protocolPqPasskeyRemoveSendInputSchema,
   protocolPqTradingKeyApproveInputSchema,
   protocolPqTradingKeyApproveOutputSchema,
   protocolPqTradingKeyPrepareInputSchema,
@@ -15,9 +22,11 @@ import {
   protocolPqWithdrawalAddressPrepareOutputSchema,
   protocolPqWithdrawalAddressesSchema,
   protocolPqWithdrawalAddressSendInputSchema,
+  protocolPqWithdrawPrepareInputSchema,
+  protocolPqWithdrawPrepareOutputSchema,
+  protocolPqWithdrawSendInputSchema,
+  protocolPqWithdrawSendOutputSchema,
 } from './protocol-pq-account.js';
-
-/** svc-protocol's `pqAccount.*` (J-wallet-27): the signed-in person's own post-quantum account. */
 
 const base = {
   service: 'svc-protocol',
@@ -27,15 +36,11 @@ const base = {
 } as const;
 
 const KEYS_REFUSED = {
-  /** The owner's settings are blank, or the chain is a mainnet: no account is made there before an outside audit. */
   'protocol.pq_account_unset': 'PRECONDITION_FAILED',
-  /** The person has no wallet of their own to own the account. */
   'protocol.pq_account_no_wallet': 'PRECONDITION_FAILED',
-  /** Both keys came from one passkey: the account needs a backup passkey. */
   'protocol.pq_account_no_backup': 'BAD_REQUEST',
 } as const satisfies Refusals;
 
-/** The published Keccak-256 digests of '' and 'abc': public values, standing in for two public keys. */
 const MAIN = '0xc5d2460186f7233c927e7db2dcc703c0e500b653ca82273b7bfad8045d85a470';
 const BACKUP = '0x4e03657aea45a94fc7d47ba826c8d667c0d1e6e33a64a036ec44f58fa12d6c45';
 
@@ -75,13 +80,10 @@ export const PROTOCOL_PQ_ACCOUNT_TURN_ON = defineProcedure({
   path: 'pqAccount.turnOn',
   refusals: {
     ...KEYS_REFUSED,
-    /** The signature is not the person's wallet's over these keys. Nothing was sent. */
     'protocol.pq_account_signature': 'FORBIDDEN',
-    /** The signature's time has passed. Nothing was sent. */
     'protocol.pq_account_expired': 'PRECONDITION_FAILED',
-    /** The relayer that pays the gas took nothing. */
     'protocol.pq_account_relay_down': 'SERVICE_UNAVAILABLE',
-    /** Sent, and the chain has not reported it yet: `status` shows the account once it has. */
+    'protocol.pq_relay_spent': 'TOO_MANY_REQUESTS',
     'protocol.pq_account_pending': 'CONFLICT',
   },
   input: protocolPqAccountTurnOnInputSchema,
@@ -92,11 +94,6 @@ export const PROTOCOL_PQ_ACCOUNT_TURN_ON = defineProcedure({
   ],
 });
 
-/**
- * svc-trade asks, as an authenticated service, which post-quantum account a wallet owns: the venue door sends money only
- * to the person's own account (J-wallet-27 #3). The chain is the record; nothing is kept. A POST although it only reads:
- * a service caller's signature is checked against the request's body, and a GET has none.
- */
 export const PROTOCOL_PQ_ACCOUNT_OF = defineProcedure({
   service: 'svc-protocol',
   transport: 'trpc',
@@ -114,20 +111,13 @@ export const PROTOCOL_PQ_ACCOUNT_OF = defineProcedure({
 });
 
 const NO_ACCOUNT_REFUSED = {
-  /** The owner's settings are blank, or the chain is a mainnet. */
   'protocol.pq_account_unset': 'PRECONDITION_FAILED',
-  /** The person has no wallet of their own. */
   'protocol.pq_account_no_wallet': 'PRECONDITION_FAILED',
-  /** The person has not turned the account on. */
   'protocol.pq_account_off': 'PRECONDITION_FAILED',
 } as const satisfies Refusals;
 
 const KEY = '0x00000000000000000000000000000000000000b7';
 
-/**
- * What the person's passkey signs to approve a trading key for their post-quantum account (J-wallet-27 #4): read from the
- * account itself (its next nonce), with a deadline. Nothing is sent or kept.
- */
 export const PROTOCOL_PQ_TRADING_KEY_PREPARE = defineProcedure({
   ...base,
   name: 'protocol.pqAccount.tradingKeyPrepare',
@@ -135,7 +125,6 @@ export const PROTOCOL_PQ_TRADING_KEY_PREPARE = defineProcedure({
   path: 'pqAccount.tradingKeyPrepare',
   refusals: {
     ...NO_ACCOUNT_REFUSED,
-    /** The approval's end is in the past, or more than 180 days ahead, which the venue refuses. */
     'protocol.pq_trading_key_expiry': 'BAD_REQUEST',
   },
   input: protocolPqTradingKeyPrepareInputSchema,
@@ -146,11 +135,6 @@ export const PROTOCOL_PQ_TRADING_KEY_PREPARE = defineProcedure({
   ],
 });
 
-/**
- * Hands the person's post-quantum signature to the relayer, which sends the account's approveTradingKey() and pays its
- * gas; the account checks the signature and tells the venue (CoreWriter). The chain's answer is returned; the venue's own
- * list of keys is read through svc-trade.
- */
 export const PROTOCOL_PQ_TRADING_KEY_APPROVE = defineProcedure({
   ...base,
   name: 'protocol.pqAccount.tradingKeyApprove',
@@ -158,13 +142,11 @@ export const PROTOCOL_PQ_TRADING_KEY_APPROVE = defineProcedure({
   path: 'pqAccount.tradingKeyApprove',
   refusals: {
     ...NO_ACCOUNT_REFUSED,
-    /** The signature is not one of the account's two keys over this approval. Nothing was sent. */
+    'protocol.pq_passkey_removed': 'FORBIDDEN',
     'protocol.pq_signature': 'FORBIDDEN',
-    /** The signature's time has passed. Nothing was sent. */
     'protocol.pq_account_expired': 'PRECONDITION_FAILED',
-    /** The relayer that pays the gas took nothing. */
     'protocol.pq_account_relay_down': 'SERVICE_UNAVAILABLE',
-    /** Sent, and the chain has not reported it yet. */
+    'protocol.pq_relay_spent': 'TOO_MANY_REQUESTS',
     'protocol.pq_account_pending': 'CONFLICT',
   },
   input: protocolPqTradingKeyApproveInputSchema,
@@ -186,7 +168,6 @@ export const PROTOCOL_PQ_TRADING_KEY_APPROVE = defineProcedure({
 
 const TO = '0x00000000000000000000000000000000000000c8';
 
-/** The person's withdrawal addresses and when each becomes usable (J-wallet-27 #5), read from their account on the chain. */
 export const PROTOCOL_PQ_WITHDRAWAL_ADDRESSES = defineProcedure({
   ...base,
   name: 'protocol.pqAccount.withdrawalAddresses',
@@ -200,18 +181,11 @@ export const PROTOCOL_PQ_WITHDRAWAL_ADDRESSES = defineProcedure({
 
 const ADDRESS_REFUSED = {
   ...NO_ACCOUNT_REFUSED,
-  /** The address is already on the list: it is not added twice. */
   'protocol.pq_address_listed': 'CONFLICT',
-  /** The address is not on the list, so there is nothing to cancel. */
   'protocol.pq_address_not_listed': 'PRECONDITION_FAILED',
-  /** The zero address, or the account itself. */
   'protocol.pq_address_invalid': 'BAD_REQUEST',
 } as const satisfies Refusals;
 
-/**
- * What the person's passkey signs to add a withdrawal address, or to cancel one (J-wallet-27 #5): read from the account
- * itself (its next nonce and its wait), with a deadline. Nothing is sent or kept.
- */
 export const PROTOCOL_PQ_WITHDRAWAL_ADDRESS_PREPARE = defineProcedure({
   ...base,
   name: 'protocol.pqAccount.withdrawalAddressPrepare',
@@ -226,11 +200,6 @@ export const PROTOCOL_PQ_WITHDRAWAL_ADDRESS_PREPARE = defineProcedure({
   ],
 });
 
-/**
- * Hands the person's post-quantum signature to the relayer, which sends the account's addWithdrawalAddress() or
- * cancelWithdrawalAddress() and pays its gas; the account checks the signature. The list as the chain then reports it is
- * returned.
- */
 export const PROTOCOL_PQ_WITHDRAWAL_ADDRESS_SEND = defineProcedure({
   ...base,
   name: 'protocol.pqAccount.withdrawalAddressSend',
@@ -238,13 +207,11 @@ export const PROTOCOL_PQ_WITHDRAWAL_ADDRESS_SEND = defineProcedure({
   path: 'pqAccount.withdrawalAddressSend',
   refusals: {
     ...ADDRESS_REFUSED,
-    /** The signature is not one of the account's two keys over this action. Nothing was sent. */
+    'protocol.pq_passkey_removed': 'FORBIDDEN',
     'protocol.pq_signature': 'FORBIDDEN',
-    /** The signature's time has passed. Nothing was sent. */
     'protocol.pq_account_expired': 'PRECONDITION_FAILED',
-    /** The relayer that pays the gas took nothing. */
     'protocol.pq_account_relay_down': 'SERVICE_UNAVAILABLE',
-    /** Sent, and the chain has not reported it yet. */
+    'protocol.pq_relay_spent': 'TOO_MANY_REQUESTS',
     'protocol.pq_account_pending': 'CONFLICT',
   },
   input: protocolPqWithdrawalAddressSendInputSchema,
@@ -255,5 +222,139 @@ export const PROTOCOL_PQ_WITHDRAWAL_ADDRESS_SEND = defineProcedure({
       input: { action: 'add', to: TO, deadline: '1800000000', by: 'backup', signature: `0x${'ab'.repeat(7856)}` },
     },
     { verdict: 'refuse', input: { action: 'add', to: TO, deadline: '1800000000', by: 'main', signature: '0xab' } },
+  ],
+});
+
+const WITHDRAW_REFUSED = {
+  ...NO_ACCOUNT_REFUSED,
+  'protocol.pq_address_not_listed': 'PRECONDITION_FAILED',
+  'protocol.pq_address_waiting': 'PRECONDITION_FAILED',
+  'protocol.pq_withdraw_amount': 'BAD_REQUEST',
+  'protocol.pq_withdraw_over_limit': 'PRECONDITION_FAILED',
+  'protocol.pq_evm_units': 'BAD_REQUEST',
+  'protocol.pq_evm_short': 'PRECONDITION_FAILED',
+} as const satisfies Refusals;
+
+export const PROTOCOL_PQ_WITHDRAW_PREPARE = defineProcedure({
+  ...base,
+  name: 'protocol.pqAccount.withdrawPrepare',
+  kind: 'mutation',
+  path: 'pqAccount.withdrawPrepare',
+  refusals: WITHDRAW_REFUSED,
+  input: protocolPqWithdrawPrepareInputSchema,
+  output: protocolPqWithdrawPrepareOutputSchema,
+  samples: [
+    { verdict: 'accept', input: { to: TO, amount: '20' } },
+    { verdict: 'accept', input: { to: TO, amount: '10', from: 'evm' } },
+    { verdict: 'refuse', input: { to: TO, amount: '-20' } },
+    { verdict: 'refuse', input: { to: TO, amount: '10', from: 'core' } },
+  ],
+});
+
+export const PROTOCOL_PQ_WITHDRAW_SEND = defineProcedure({
+  ...base,
+  name: 'protocol.pqAccount.withdrawSend',
+  kind: 'mutation',
+  path: 'pqAccount.withdrawSend',
+  refusals: {
+    ...WITHDRAW_REFUSED,
+    'protocol.pq_passkey_removed': 'FORBIDDEN',
+    'protocol.pq_signature': 'FORBIDDEN',
+    'protocol.pq_account_expired': 'PRECONDITION_FAILED',
+    'protocol.pq_account_relay_down': 'SERVICE_UNAVAILABLE',
+    'protocol.pq_relay_spent': 'TOO_MANY_REQUESTS',
+    'protocol.pq_account_pending': 'CONFLICT',
+  },
+  input: protocolPqWithdrawSendInputSchema,
+  output: protocolPqWithdrawSendOutputSchema,
+  samples: [
+    {
+      verdict: 'accept',
+      input: { to: TO, amount: '20', deadline: '1800000000', by: 'backup', signature: `0x${'ab'.repeat(7856)}` },
+    },
+    { verdict: 'refuse', input: { to: TO, amount: '20', deadline: '1800000000', by: 'main', signature: '0xab' } },
+  ],
+});
+
+const PASSKEY_REFUSED = {
+  ...NO_ACCOUNT_REFUSED,
+  'protocol.pq_passkey_removed': 'FORBIDDEN',
+} as const satisfies Refusals;
+
+export const PROTOCOL_PQ_PASSKEY_REMOVE_PREPARE = defineProcedure({
+  ...base,
+  name: 'protocol.pqAccount.passkeyRemovePrepare',
+  kind: 'mutation',
+  path: 'pqAccount.passkeyRemovePrepare',
+  refusals: PASSKEY_REFUSED,
+  input: protocolPqPasskeyRemovePrepareInputSchema,
+  output: protocolPqPasskeyRemovePrepareOutputSchema,
+  samples: [
+    { verdict: 'accept', input: { remove: 'main' } },
+    { verdict: 'refuse', input: { remove: 'both' } },
+  ],
+});
+
+export const PROTOCOL_PQ_PASSKEY_REMOVE_SEND = defineProcedure({
+  ...base,
+  name: 'protocol.pqAccount.passkeyRemoveSend',
+  kind: 'mutation',
+  path: 'pqAccount.passkeyRemoveSend',
+  refusals: {
+    ...PASSKEY_REFUSED,
+    'protocol.pq_passkey_self': 'BAD_REQUEST',
+    'protocol.pq_signature': 'FORBIDDEN',
+    'protocol.pq_account_expired': 'PRECONDITION_FAILED',
+    'protocol.pq_account_relay_down': 'SERVICE_UNAVAILABLE',
+    'protocol.pq_relay_spent': 'TOO_MANY_REQUESTS',
+    'protocol.pq_account_pending': 'CONFLICT',
+  },
+  input: protocolPqPasskeyRemoveSendInputSchema,
+  output: protocolPqAccountSchema,
+  samples: [
+    { verdict: 'accept', input: { remove: 'main', deadline: '1800000000', by: 'backup', signature: `0x${'ab'.repeat(7856)}` } },
+    { verdict: 'refuse', input: { remove: 'main', deadline: '1800000000', by: 'backup', signature: '0xab' } },
+  ],
+});
+
+const EVM_MOVE_REFUSED = {
+  ...NO_ACCOUNT_REFUSED,
+  'protocol.pq_withdraw_amount': 'BAD_REQUEST',
+  'protocol.pq_evm_units': 'BAD_REQUEST',
+} as const satisfies Refusals;
+
+export const PROTOCOL_PQ_EVM_MOVE_PREPARE = defineProcedure({
+  ...base,
+  name: 'protocol.pqAccount.evmMovePrepare',
+  kind: 'mutation',
+  path: 'pqAccount.evmMovePrepare',
+  refusals: EVM_MOVE_REFUSED,
+  input: protocolPqEvmMovePrepareInputSchema,
+  output: protocolPqEvmMovePrepareOutputSchema,
+  samples: [
+    { verdict: 'accept', input: { amount: '10' } },
+    { verdict: 'refuse', input: { amount: '-10' } },
+  ],
+});
+
+export const PROTOCOL_PQ_EVM_MOVE_SEND = defineProcedure({
+  ...base,
+  name: 'protocol.pqAccount.evmMoveSend',
+  kind: 'mutation',
+  path: 'pqAccount.evmMoveSend',
+  refusals: {
+    ...EVM_MOVE_REFUSED,
+    'protocol.pq_passkey_removed': 'FORBIDDEN',
+    'protocol.pq_signature': 'FORBIDDEN',
+    'protocol.pq_account_expired': 'PRECONDITION_FAILED',
+    'protocol.pq_account_relay_down': 'SERVICE_UNAVAILABLE',
+    'protocol.pq_relay_spent': 'TOO_MANY_REQUESTS',
+    'protocol.pq_account_pending': 'CONFLICT',
+  },
+  input: protocolPqEvmMoveSendInputSchema,
+  output: protocolPqEvmMoveSendOutputSchema,
+  samples: [
+    { verdict: 'accept', input: { amount: '10', deadline: '1800000000', by: 'backup', signature: `0x${'ab'.repeat(7856)}` } },
+    { verdict: 'refuse', input: { amount: '10', deadline: '1800000000', by: 'main', signature: '0xab' } },
   ],
 });

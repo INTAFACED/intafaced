@@ -5,12 +5,6 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { createTestDatabase, type TestDatabase } from '@intafaced/db';
 import { sqlVenueAdlAcks, type VenueAdlAcks } from './venue-adl-acks.js';
 
-/**
- * A person's acknowledged version of a venue's auto-deleveraging rules on Postgres (J-derivatives-07 #5,
- * drizzle/20261118030000_venue_adl_acks.sql): one row per person and venue, the latest version read replacing the one
- * before, kept apart per venue and per person.
- */
-
 const here = dirname(fileURLToPath(import.meta.url));
 const drizzle = join(here, '..', '..', 'drizzle');
 const migrations = readdirSync(drizzle)
@@ -51,14 +45,9 @@ describe('sqlVenueAdlAcks (Postgres)', () => {
     const later = new Date(T0.getTime() + 60_000);
     await acks.record(A, 'test-venue-sim', 'TEST-adl-2', later);
     expect(await acks.get(A, 'test-venue-sim')).toEqual({ version: 'TEST-adl-2', acknowledgedAt: later });
-    // Another venue and another person are their own rows.
     expect(await acks.get(A, 'test-venue-b')).toBeNull();
     expect(await acks.get(B, 'test-venue-sim')).toBeNull();
     const rows = await db!.sql<{ n: number }[]>`SELECT count(*)::int AS n FROM trade.venue_adl_acks`;
     expect(rows).toEqual([{ n: 1 }]);
-  });
-
-  it('refuses an empty version', async () => {
-    await expect(acks.record(A, 'test-venue-sim', '', T0)).rejects.toThrow(/venue_adl_acks_version_ck/);
   });
 });

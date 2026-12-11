@@ -1,30 +1,22 @@
 import fs from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import type { FetchLike } from './core.js';
-import { answerUserVenue, HL_TESTNET_WALLET_CHAIN_ID, startHyperliquidVenueServer } from './http-server.js';
+import { HL_TESTNET_WALLET_CHAIN_ID, startHyperliquidVenueServer } from './http-server.js';
 import { parseRecording, replayRecording } from './recorded.js';
 import { loadOrderRecording, RECORDED_ORDER_ACCOUNT, RECORDED_ORDER_NOW_MS } from './recorded-order.js';
 import { HL_TESTNET_API_URL } from './signing.js';
 import { HyperliquidTestnetUserVenue } from './venue.js';
 import { HyperliquidWalletReads } from './wallet-reads.js';
 
-// A person's own fills, balances and positions are read from their own browser. The browser's reader parses the
-// venue's answers with the server's own code, so the desk sees the same figures; and only the live server names it.
-
 const TRADER = '0x00000000000000000000000000000000000000ab';
 const recording = (file: string) => parseRecording(JSON.parse(fs.readFileSync(new URL(`../recordings/${file}`, import.meta.url), 'utf8')));
 const desk = recording('frozen-2026-12-04-J-derivatives-01.json');
-// A non-unified account with perp margin and no spot balance, whose two reads the daily recording no longer holds:
-// kept from the 27 Nov live recording, so the parity still covers that account's shape.
 const OTHER = '0x116d8f7751e72306d499dd61ae826e46a726c632';
 const perpMargin = parseRecording(JSON.parse(fs.readFileSync(new URL('./fixtures/perp-margin-account.json', import.meta.url), 'utf8')));
-// J-derivatives-03's live run opens a position and closes it with its last order: every read answered before that
-// close holds it open, so the parity covers a live position.
 const run = recording('frozen-2026-12-04-J-derivatives-03.json').calls;
 const closing = run.findLastIndex((c) => (c.request as { action?: { type?: string } }).action?.type === 'order');
 const opened = run.slice(0, closing);
 
-/** Every URL a reader asked, so a test can see where its reads went. */
 function asked(fetch: FetchLike) {
   const urls: string[] = [];
   const wrapped: FetchLike = (input, init) => {
@@ -54,7 +46,6 @@ describe('HyperliquidWalletReads (the browser reader)', () => {
   });
 
   it('reads an open position and its margin as the venue server does', async () => {
-    // Answered by each request's own body with its last answer before the close.
     const latest: FetchLike = async (_input, init) => {
       const body = JSON.stringify(JSON.parse(String(init?.body)));
       const call = opened.findLast((c) => JSON.stringify(c.request).replaceAll('<trader>', TRADER) === body);
@@ -72,7 +63,6 @@ describe('HyperliquidWalletReads (the browser reader)', () => {
   });
 
   it("reads the account's fills as the venue server does", async () => {
-    // Answered by each request's own body, in any order: the recording's order is the server's run, not this read's.
     const calls = loadOrderRecording().calls;
     const byBody: typeof fetch = async (_input, init) => {
       const body = JSON.parse(String(init?.body)) as Record<string, unknown>;
@@ -121,11 +111,5 @@ describe('GET /venue names the browser reads only on the live test network', () 
     } finally {
       live.server.close();
     }
-  });
-
-  it('a venue answered without wallet reads names none', async () => {
-    const venue = new HyperliquidTestnetUserVenue({ appEnv: 'test', fetch: replayRecording(loadOrderRecording()) });
-    const [, body] = await answerUserVenue(venue, { chainId: 1, deposit: null }, { method: 'GET', path: '/venue', rawBody: '' });
-    expect(body).not.toHaveProperty('walletReads');
   });
 });

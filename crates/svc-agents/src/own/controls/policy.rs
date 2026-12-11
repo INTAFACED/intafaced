@@ -1,14 +1,3 @@
-//! What a person's own agent may do, by action and account (`own/policy.ts`, AG-spend-02, J-agents-08 #1).
-//!
-//! The person writes allow and deny rules, each for one action at one scope. For an action on an account:
-//! 1. a deny whose scope covers the account refuses it `agents.policy_denied`, whatever order the rules were written
-//!    in and whatever allows also match;
-//! 2. otherwise an allow whose scope covers the account allows it;
-//! 3. otherwise, on an agent that requires rules, it is refused `agents.policy_no_match`; on one that does not, no rule
-//!    touches it and the agent's other gates decide.
-//!
-//! Rules only narrow: they never grant a tool the agent does not carry and never move value.
-
 use postgres::IsolationLevel;
 use service_kit::json::Json;
 use service_kit::pg::Pool;
@@ -18,10 +7,8 @@ use super::super::{OwnError, OwnRefusal};
 use crate::db::{self, StoreError};
 use crate::runtime::ms;
 
-/// `OWN_AGENT_POLICY_ACTIONS`.
 pub const POLICY_ACTIONS: [&str; 3] = ["place_order", "cancel_order", "amend_order"];
 
-/// `OwnAgentPolicyRule`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Rule {
     pub id: String,
@@ -43,12 +30,10 @@ impl Rule {
     }
 }
 
-/// `OwnAgentPolicyDecision`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Decision {
     pub action: String,
     pub account: String,
-    /// `denied`, `allowed`, `no_match_refused` or `no_rule`.
     pub outcome: &'static str,
     pub rule_id: Option<String>,
 }
@@ -64,8 +49,6 @@ impl Decision {
     }
 }
 
-/// `decide`: the rules' decision for one action on one account. The order of `rules` never changes the answer: the
-/// deciding rule is picked by id among its kind.
 pub fn decide(rules: &[Rule], rules_required: bool, action: &str, account: &str) -> Decision {
     let covers = |scope: &str| scope == "all" || scope == account;
     let first = |effect: &str| {
@@ -73,7 +56,6 @@ pub fn decide(rules: &[Rule], rules_required: bool, action: &str, account: &str)
             .iter()
             .filter(|r| r.action == action && covers(&r.scope) && r.effect == effect)
             .map(|r| r.id.clone())
-            // JavaScript's default sort compares UTF-16 code units; ids are ASCII, so byte order is the same.
             .min()
     };
     let decision = |outcome, rule_id| Decision {
@@ -98,7 +80,6 @@ pub fn decide(rules: &[Rule], rules_required: bool, action: &str, account: &str)
     )
 }
 
-/// `assertDecisionAllows`: the refusal the decision carries; an allowed or untouched action passes.
 pub fn assert_decision_allows(d: &Decision) -> Result<(), OwnRefusal> {
     let params = || [("action", d.action.clone()), ("account", d.account.clone())];
     match d.outcome {
@@ -108,7 +89,6 @@ pub fn assert_decision_allows(d: &Decision) -> Result<(), OwnRefusal> {
     }
 }
 
-/// `policyRuleKey`.
 pub fn policy_rule_key(agent_id: &str, effect: &str, action: &str, scope: &str) -> String {
     format!("agents:policy:{agent_id}:{effect}:{action}:{scope}")
 }
@@ -127,7 +107,6 @@ fn rule_columns() -> String {
     format!("id::text, effect, action, scope, {}", ms("created_at"))
 }
 
-/// `OwnPolicyStore.add`: adding a rule that is already live returns the stored row; a retry never makes a second one.
 pub fn add(
     pool: &Pool,
     owner_id: &str,
@@ -162,15 +141,12 @@ pub fn add(
             )?;
             stored.first().map(rule_of).transpose()
         })?;
-        // The live row was removed between the insert and this read: the add is the person's newer word, so it is
-        // made again.
         if let Some(rule) = found {
             return Ok(rule);
         }
     }
 }
 
-/// `OwnPolicyStore.remove`: a repeated remove of the same rule answers the same; one not the person's is not found.
 pub fn remove(pool: &Pool, owner_id: &str, agent_id: &str, rule_id: &str) -> Result<(), OwnError> {
     let removed = db::with_client(pool, |c| {
         Ok(c.query(
@@ -191,7 +167,6 @@ pub fn remove(pool: &Pool, owner_id: &str, agent_id: &str, rule_id: &str) -> Res
     Ok(())
 }
 
-/// `OwnPolicyStore.setRulesRequired`. The caller has already read the agent as the person's own.
 pub fn set_rules_required(
     pool: &Pool,
     owner_id: &str,
@@ -213,7 +188,6 @@ pub fn set_rules_required(
     Ok(())
 }
 
-/// `OwnAgentPolicy`: the live rules, whether rules are required, and the decision for every action on the main account.
 pub struct Policy {
     pub rules_required: bool,
     pub rules: Vec<Rule>,
@@ -240,7 +214,6 @@ impl Policy {
     }
 }
 
-/// `OwnPolicyStore.read`: the rules and the flag from one snapshot.
 pub fn read(pool: &Pool, owner_id: &str, agent_id: &str) -> Result<Policy, OwnError> {
     Ok(db::transaction(
         pool,
@@ -277,7 +250,6 @@ pub fn read(pool: &Pool, owner_id: &str, agent_id: &str) -> Result<Policy, OwnEr
     )?)
 }
 
-/// `OwnPolicyStore.assertAllows`: the stored rules' decision for one action, refused with its code when they refuse.
 pub fn assert_allows(
     pool: &Pool,
     owner_id: &str,
@@ -291,7 +263,6 @@ pub fn assert_allows(
     Ok(decision)
 }
 
-/// The refusals `own.policy.check` and `own.policy.forService` answer FORBIDDEN.
 pub fn policy_refused(code: &str) -> Option<&'static str> {
     matches!(
         code,
@@ -320,8 +291,6 @@ mod tests {
         }
     }
 
-    /// `policy.test.ts`: "a deny at any covering scope wins over an allow, in either order and whichever rule has the
-    /// lower id".
     #[test]
     fn a_covering_deny_wins_in_either_order_whichever_id_is_lower() {
         for (allow_id, deny_id) in [(A, B), (B, A)] {
@@ -344,7 +313,6 @@ mod tests {
         }
     }
 
-    /// "an allow alone allows; a rule for another action does not touch this one".
     #[test]
     fn an_allow_alone_allows_and_another_actions_rule_touches_nothing() {
         let allow = rule(A, "allow", "place_order", "main");
@@ -359,7 +327,6 @@ mod tests {
         );
     }
 
-    /// "no matching rule refuses on an agent that requires rules, and is left to the other gates on one that does not".
     #[test]
     fn no_match_refuses_only_when_rules_are_required() {
         let d = decide(&[], true, "cancel_order", "main");

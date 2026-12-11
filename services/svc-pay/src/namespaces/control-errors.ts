@@ -10,7 +10,6 @@ const CODES = {
   unwired: 'NOT_IMPLEMENTED',
 } as const;
 
-/** Render a control-room error for the wire. The message is the code; the cause carries `code` to the client. */
 export function toTrpcError(error: unknown): unknown {
   if (error instanceof ControlError) return new TRPCError({ code: CODES[error.errorClass], message: error.code, cause: error });
   if (error instanceof ControlRefusal) {

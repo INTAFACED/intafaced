@@ -2,7 +2,6 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { ApprovalsQueue } from './approvals-queue';
 
-// The space the pending list holds in every state, so its landing never moves the money form below it.
 const reserved = (html: string) => html.match(/data-approvals-pending="([a-z]+)" class="([^"]*)"/);
 
 describe('Approvals queue: the pending list never moves the approve form (#7538)', () => {

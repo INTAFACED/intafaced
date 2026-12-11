@@ -8,7 +8,7 @@ import { useBarSlots } from '../shared/bar-slots';
 import { useEventListener, useTimeout } from '../shared/outside';
 import { useBannerOffset } from '../shared/banner-offset';
 import { proCopy } from '../features/home/screen/pro-copy';
-import { BellPopover } from '../screens/notifications/BellPopover';
+import { BellPopover } from '../features/notifications/screen/BellPopover';
 import { currentReturnLocation } from './location';
 import { defaultDeskPair, doorLabel, markMenuSpotNavigation, safeReturnTo, type Door } from './navigation';
 import { ShellIcon } from './icons';
@@ -22,18 +22,15 @@ import { groups } from '../features/pay/portal/home-layout/groups';
 import { ShellSwitch } from '../features/protocol/ShellSwitch';
 import { lazyRoom } from '../shared/lazy-room';
 
-/** Marks generic menu clicks to the default spot pair so VenueSpotGate opens the active venue's default spot market. */
 const DEFAULT_SPOT_HREF = `/trade/spot/${defaultDeskPair}`;
 const onSpotMenuClick = (href: string) => {
   if (href === DEFAULT_SPOT_HREF) markMenuSpotNavigation();
 };
 
-// The merchant portal's chrome and menu load only when a merchant page or the Pay menu needs them.
 export const preloadMerchantChrome = () => import('../features/pay/portal/chrome/Chrome').then((m) => ({ default: m.MerchantTopBar }));
 const MerchantTopBar = lazyRoom(preloadMerchantChrome);
 const GroupedMenu = lazyRoom(() => import('../features/pay/portal/home-layout/Navigation').then((m) => ({ default: m.GroupedMenu })));
 
-/** Closes a popup on Escape, an outside press and focus leaving it. */
 function usePopup() {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
@@ -69,7 +66,6 @@ function MenuRow({ item, close, language }: { item: MenuItem; close: () => void;
 function NavTab({ tab, current, language }: { tab: TabSpec; current: Door | undefined; language: Parameters<typeof doorLabel>[1] }) {
   const { t } = shellCopy.useCopy();
   const { layoutMode } = usePreferences();
-  // Simple mode puts the advanced desks under a heading; Pro lists every row in one flat list. Every row is still a link either way.
   const mainItems = tab.items.filter((item) => layoutMode === 'pro' || !item.group);
   const advancedItems = layoutMode === 'pro' ? [] : tab.items.filter((item) => item.group === 'Advanced');
   const [open, setOpen] = useState(false);
@@ -99,9 +95,6 @@ function NavTab({ tab, current, language }: { tab: TabSpec; current: Door | unde
       ref={wrapper}
       data-testid="tb-item"
       className={`tb-item ${open ? 'tb-item--open' : ''}`}
-      // Opens on the pointer's own movement, not on mouseenter: every move to another page draws a new bar (App.tsx keys the
-      // frame by path), and the browser sends mouseenter to the new tab under a pointer that has not moved, so clicking Trade
-      // left its menu open over Markets until the pointer moved (issue 11119).
       onPointerMove={(event) => {
         if (event.pointerType !== 'touch') show();
       }}
@@ -166,7 +159,7 @@ function NavTab({ tab, current, language }: { tab: TabSpec; current: Door | unde
   );
 }
 
-function AccountButton({ onSignOut }: { onSignOut: () => void }) {
+export function AccountButton({ onSignOut }: { onSignOut: () => void }) {
   const { t } = shellCopy.useCopy();
   const { open, setOpen, ref } = usePopup();
   const button = useRef<HTMLButtonElement>(null);
@@ -206,7 +199,6 @@ function AccountButton({ onSignOut }: { onSignOut: () => void }) {
   );
 }
 
-/** The notifications key in a room's own bar, whose bell is already its alerts: the redesign's mark. */
 const Sparkle = () => (
   <svg width="18" height="18" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
     <path d="M8 1.2 9.45 5.6 13.8 7 9.45 8.4 8 12.8 6.55 8.4 2.2 7l4.35-1.4L8 1.2Z" />
@@ -214,7 +206,6 @@ const Sparkle = () => (
   </svg>
 );
 
-/** The app's doors, its search and its switches behind the logo, in a room's own top bar (`bar-slots.ts`). */
 function AppLinks({
   tabs,
   door,
@@ -282,10 +273,6 @@ function AppLinks({
   );
 }
 
-/**
- * "Simple · Pro" segmented control (UI-SPEC 3.1 point 4). Registry-gated. It writes the `layoutMode` preference, so
- * Home and the Trade list change at once; a tooltip says what changes. The bar hides it below 1000 px: the tabs, a 240 px search, bell and account already fill a narrower bar. There the same control sits in the account menu (`ModeRow`), so a person who picked Pro on a laptop can still go back to Simple on a phone.
- */
 function ModeControl() {
   const { t } = shellCopy.useCopy();
   const { t: tp } = proCopy.useCopy();
@@ -351,9 +338,14 @@ export function TopBar({
           session ? (
             <AccountButton onSignOut={onSignOut} />
           ) : restoring ? null : (
-            <a className="tb-login" href={signIn}>
-              {t('Log in')}
-            </a>
+            <>
+              <a className="tb-login" href={signIn}>
+                {t('Log in')}
+              </a>
+              <a className="tb-signup" href="/register">
+                {t('Sign up')}
+              </a>
+            </>
           ),
           slots.account,
         )}
@@ -361,7 +353,7 @@ export function TopBar({
     );
   return (
     <>
-      <header data-testid="tb" className="tb" data-obscures="top">
+      <header data-testid="tb" className="tb" data-obscures="top" data-panels="tiles">
         <a className="tb-brand" href="/home" aria-label={t('Go to Home')}>
           <BrandBar />
         </a>
@@ -373,7 +365,6 @@ export function TopBar({
           </ul>
         </nav>
         <div data-testid="tb-right" className="tb-right">
-          {/* The bar has room for the switch from 1280 px; narrower, it is in the account menu, or signed out in the row below. */}
           <ShellSwitch current="exchange" here={here} className="max-[1280px]:hidden" />
           <TopSearch />
           {session ? (
@@ -384,7 +375,6 @@ export function TopBar({
               <AccountButton onSignOut={onSignOut} />
             </>
           ) : restoring ? null : (
-            // While the boot refresh answers, the bar does not yet know who this is: neither Log in nor the account shows.
             <>
               <a className="tb-login" href={signIn}>
                 {t('Log in')}
@@ -406,7 +396,6 @@ export function TopBar({
   );
 }
 
-/** Phone (< 768): the five doors move to a bottom bar, in the computer's order: Home, Money, Trade, Pay, More. */
 export function MobileTabs({ door, language }: { door: Door | undefined; language: Parameters<typeof doorLabel>[1] }) {
   const { t } = shellCopy.useCopy();
   const { layoutMode } = usePreferences();

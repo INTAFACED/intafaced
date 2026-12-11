@@ -95,11 +95,6 @@ export type FactorStepUpApproval = {
   readonly stepUpApprovalId: string;
 };
 
-/**
- * Action-bound "Confirm it’s you" sheet for Security's own factor changes (passkey add/remove, TOTP add).
- * Mints a single-use approval via `stepUp.begin`/`stepUp.complete` bound to the operation's own request id,
- * passes it to `run` in memory only, and drops it once done.
- */
 export function SecurityStepUpSheet({
   why,
   requestId,

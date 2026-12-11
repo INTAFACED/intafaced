@@ -3,11 +3,6 @@ import { test, expect } from './journey.mjs';
 import { codeOf, keyHolder, makeKey, withKey } from './developer.mjs';
 import { answerAfterNavigation } from './navigation.mjs';
 
-// J-identity-06 #6, in the running app (docs/roadmap/journeys.json): I open Connected apps and API access and revoke a
-// key. Tests titled "J-identity-06 #<n>" prove a whole step. A verified TEST account with a passkey (only such an account
-// may hold a key) makes its keys through /uc/safe/api-keys/new, as the developer journeys do.
-const J = 'J-identity-06';
-
 test(`J-identity-06 #6 Connected apps and API access lists both keys with prefix, permissions and state, never the secret; the revoked key fails on its next call; an empty list is an honest empty state`, async ({
   browser,
 }) => {

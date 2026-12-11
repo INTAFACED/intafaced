@@ -1,9 +1,3 @@
-/**
- * KYC capability gates at the user-venue door (I-kyc-compliance-07): reads the person's live capabilities from
- * svc-identity's `kyc.gates.read` (`IDENTITY_KYC_GATES_READ`), per order that adds exposure, and keeps no copy.
- * Refuses when `trade_crypto` is `inactive` (switched off by compliance), when it is not `active`, or when the read
- * fails (fail closed). Cancels, reduce-only orders, withdrawals and grants stay open so funds are never stranded.
- */
 import {
   KYC_CAPABILITIES,
   type KycCapability,
@@ -16,7 +10,6 @@ import { serviceCallSigner } from '@intafaced/contracts/service-auth-http';
 import type { ServiceAuthMode, ServiceSigner } from '@intafaced/contracts';
 
 export interface KycGatesRead {
-  /** The person's live capabilities now. Throws `KycGatesUnavailable` when identity can't say. */
   read(userId: string): Promise<KycGatesOutput>;
 }
 
@@ -76,7 +69,6 @@ export function createIdentityKycGatesRead(options: {
   };
 }
 
-/** For tests: every capability defaults to `active`, overridden per `(userId, capability)`. */
 export class MemoryKycGatesRead implements KycGatesRead {
   private readonly overrides = new Map<string, KycCapabilityState>();
   mapped = true;

@@ -1,6 +1,5 @@
 import { defineCopy } from '../../shared/i18n';
 
-// One saved strategy's page (AL-editor-01, J-algo-dev-03 #3). Names, versions and times enter through parameters.
 const en = {
   roomTitle: 'Strategy',
   title: '{name}',

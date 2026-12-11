@@ -56,11 +56,6 @@ fn amt(s: &str) -> Amount {
     parse_amount(s).unwrap()
 }
 
-// ---------------------------------------------------------------------------------------------------------------
-// The stand-in ledger: `MemoryLedger` with the three hold recipes, a lost post and a slow one.
-
-/// A post held on its way to the ledger: `reached` once it is held, released by `open`.
-/// An account: owner, asset, kind.
 type Account = (String, String, String);
 
 #[derive(Default)]
@@ -72,9 +67,7 @@ struct Slow {
 
 #[derive(Default)]
 struct BookState {
-    /// Account (owner, asset, kind) to amount.
     accounts: BTreeMap<Account, Amount>,
-    /// Every booked key, in order, and its transaction.
     journal: Vec<(String, LedgerTx)>,
     fail_next: Option<String>,
 }
@@ -135,7 +128,6 @@ impl Book {
     fn fail_next(&self, prefix: &str) {
         self.state.lock().unwrap().fail_next = Some(prefix.to_owned());
     }
-    /// Books one move: `from` down, `to` up, refused when `from` would go below zero.
     fn book(
         &self,
         key: &str,
@@ -287,9 +279,6 @@ impl Freeze for Open {
     }
 }
 
-// ---------------------------------------------------------------------------------------------------------------
-// The door, its calls, and the slice's own parts driven directly.
-
 struct Bank {
     door: BankDoor,
     store: Store,
@@ -361,7 +350,6 @@ fn bank(db: &TestDb, book: &Book, hold_days: Option<i64>) -> Bank {
 }
 
 impl Bank {
-    /// The slice's parts as the door hands them over, at `now`.
     fn with<T>(&self, now: i64, f: impl FnOnce(&Deps<'_>) -> T) -> T {
         let custody = self.partner.custody(&self.store);
         f(&Deps {
@@ -375,7 +363,6 @@ impl Bank {
         })
     }
 
-    /// [`Self::with`] under another partner wiring: `LEDGER_CUSTODY_LAYER` switched.
     fn with_partner<T>(
         &self,
         partner: &PartnerWiring,
@@ -403,9 +390,6 @@ impl Bank {
             .unwrap()
     }
 
-    /// What `transfers.toUser` books for a send from `from` to `to`, its own request when `request` is set: the
-    /// reservation with the hold decided in it, the money moved under the send's key, the row posted, then the hold
-    /// set aside.
     fn pay(&self, from: &str, to: &str, transfer_id: &str, amount: &str, request: Option<&str>) {
         let now = now();
         let days = self.wiring.settings.stranger_hold_days;
@@ -601,12 +585,10 @@ fn now() -> i64 {
 }
 
 fn db() -> Option<TestDb> {
-    let db = TestDb::new()?;
-    db.migrated();
+    let db = TestDb::new_migrated()?;
     Some(db)
 }
 
-/// `build(30)`: Ada and Cy hold 100 USDT; Bob nothing; holds wait 30 days (a LOCAL TEST release period).
 fn setup(db: &TestDb, hold_days: Option<i64>) -> Bank {
     let book = Book::default();
     book.fund(ADA, "100");
@@ -631,9 +613,6 @@ fn completed(n: usize) -> Vec<Result<(), String>> {
     vec![Ok(()); n]
 }
 
-// ---------------------------------------------------------------------------------------------------------------
-// holds/received-holds.db.test.ts
-
 #[test]
 fn pays_a_stranger_in_by_default_with_hold_the_payment_is_set_aside_listed_with_its_reason_and_date_and_accept_releases_it_once()
  {
@@ -656,7 +635,6 @@ fn pays_a_stranger_in_by_default_with_hold_the_payment_is_set_aside_listed_with_
     assert_eq!(b.book.available(CY), "93");
     assert_eq!(b.book.available(BOB), "5");
     assert_eq!(b.book.held(BOB, "recv-held-1"), "7");
-    // The view names the sender's handle from the send's own row.
     b.sql("UPDATE bank.personal_transfers SET from_handle = 'cy' WHERE transfer_id = 'recv-held-1' RETURNING 1");
     let waiting = arr(&call(&b, BOB, "holds.waiting", "").ok());
     assert_eq!(waiting.len(), 1);
@@ -675,7 +653,6 @@ fn pays_a_stranger_in_by_default_with_hold_the_payment_is_set_aside_listed_with_
     assert_eq!(text(&accepted, "amount"), "7");
     assert_eq!(b.book.available(BOB), "12");
     assert_eq!(b.book.held(BOB, "recv-held-1"), "0");
-    // The same answer again is the same outcome, never a second post; the other answer is refused.
     let again = call(&b, BOB, "holds.accept", r#"{"transferId":"recv-held-1"}"#).ok();
     assert_eq!(text(&again, "state"), "released");
     let deny = call(&b, BOB, "holds.deny", r#"{"transferId":"recv-held-1"}"#);
@@ -725,8 +702,6 @@ fn holds_only_strangers_someone_the_recipient_has_paid_and_a_payment_of_their_ow
     b.pay(ADA, BOB, "recv-known-2", "3", None);
     assert_eq!(b.book.available(BOB), "12");
     assert_eq!(b.book.posts("pay.recv.hold:"), 1);
-    // Cy pays Bob's request: Bob asked, so it is not a stranger's payment. (The request itself is `requests`'; the
-    // send names it, which is all the hold reads.)
     b.sql(
         "INSERT INTO bank.personal_requests (id, payee_user_id, payer_user_id, asset_id, amount, status, expires_at, \
            idempotency_key) VALUES ('77777777-7777-4777-8777-777777777777', '22222222-2222-4222-8222-222222222222', \
@@ -885,7 +860,6 @@ fn a_payment_spent_before_it_could_be_set_aside_lapses_only_after_the_refusal_st
     let first = b.sweep(now());
     assert_eq!(first.len(), 1);
     assert!(first[0].is_err());
-    // Retried inside the bound, it is still owed: an earlier attempt could yet land.
     assert_eq!(b.sweep(now() + MINUTE).len(), 1);
     assert_eq!(state_of(&b, "recv-spent-1"), "placing");
     assert_eq!(b.sweep(now() + 8 * MINUTE), completed(1));
@@ -902,8 +876,6 @@ fn a_payment_spent_before_it_could_be_set_aside_lapses_only_after_the_refusal_st
     assert!(b.sweep(now() + 9 * MINUTE).is_empty());
 }
 
-/// ReceivedHold.tla, NeverStranded: the setup of the two races. Each payment's hold post is lost, Bob spends the money,
-/// and the timer's attempt is refused for funds.
 fn strand_setup(b: &Bank, ids: &[&str]) {
     set_hold(b, BOB);
     for id in ids {
@@ -1009,9 +981,6 @@ fn invariant_across_every_outcome_the_recipients_available_plus_held_equals_what
     assert_eq!(format_amount(amt(&b.book.available(CY)) + bob_total), "100");
 }
 
-// ---------------------------------------------------------------------------------------------------------------
-// step-up/step-up-store.db.test.ts
-
 const EXPIRES: &str = "2026-10-14T12:05:00.000Z";
 
 fn use_(approval: &str, session: &str, hash: &str, op: &str) -> StepUpUse {
@@ -1056,7 +1025,6 @@ fn rejects_blank_ids_at_the_database() {
     assert!(uses.record(&use_("ap-y", "", "sha256:aaa", "t-1")).is_err());
 }
 
-/// An identity that consumes every approval once for `u9`, as the TypeScript's stand-in does.
 struct Consumes(Mutex<usize>);
 
 impl Approvals for Consumes {
@@ -1140,9 +1108,6 @@ fn the_gate_replays_the_same_operation_from_postgres_and_refuses_another() {
         "bank.step_up_required"
     );
 }
-
-// ---------------------------------------------------------------------------------------------------------------
-// safety/safety.router.test.ts, region-notice.test.ts
 
 const SENT: &str = "tr-ann-00000001";
 
@@ -1235,7 +1200,6 @@ fn with_the_custody_layer_off_a_hold_is_never_set_aside_on_svc_ledger_it_refuses
         custody_layer: "off".to_owned(),
         ..partner()
     };
-    // The sweep reports each step's refusal by its words: `bank.no_partner_bank`'s.
     let swept = b.with_partner(&off, now(), |d| holds::sweep(d, 10));
     assert_eq!(
         swept,

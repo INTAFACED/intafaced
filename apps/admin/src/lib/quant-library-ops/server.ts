@@ -25,12 +25,6 @@ import {
   QUANT_OPS_LIBRARY_DISPUTE_RESOLVE,
 } from '@intafaced/contracts/quant-ops-procedures';
 
-/**
- * The strategy library desk as the signed-in founder. svc-quant holds the queue and records every action (`ops.library.*`:
- * `admin:read` to read, `admin:write` to act, module quant), naming the founder from their own token. Nothing here moves
- * money and nothing here reads a listing's source.
- */
-
 const QUANT: PartLabels = {
   service: 'svc-quant',
   forbiddenMessage:
@@ -54,7 +48,6 @@ const CODE_SUFFIX = /\s*\[[a-z][a-z0-9_]*(?:\.[a-z0-9_]+)+\]\s*$/;
 function reply(result: FounderCallResult<unknown>, what: string): { status: number; reply: LibraryDeskReply } {
   const refused = (code: string | null, status: number, message: string | null, uncertain = false) => {
     const view = explainRefusal(code, status, uncertain);
-    // svc-quant's own sentence names what was missing; a console paraphrase would lose it.
     const body = message?.replace(CODE_SUFFIX, '').trim();
     return { status: status >= 400 && status < 600 ? status : 502, reply: { ok: false as const, ...view, body: body || view.body } };
   };
@@ -84,7 +77,6 @@ const OPS = {
   'dispute-resolve': { record: QUANT_OPS_LIBRARY_DISPUTE_RESOLVE, schema: quantDisputeResolveInputSchema, what: 'the dispute is resolved' },
 } as const;
 
-/** One listed action. The input is checked against the contract here; svc-quant checks it again and decides. */
 export async function actOnLibrary(
   ctx: FounderCallContext,
   op: LibraryDeskOp,

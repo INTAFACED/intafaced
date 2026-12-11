@@ -1,8 +1,3 @@
-/**
- * Unenroll a stored passkey and revoke that user's live sessions.
- * Missing cred never revokes. Reuses unenrollPasskey then revokeAllSessions.
- * No invented session ids. Those seats cannot place.
- */
 import type { Sql } from 'postgres';
 import { unenrollPasskey } from './unenroll-passkey.js';
 import { revokeAllSessions } from './revoke-all-sessions.js';

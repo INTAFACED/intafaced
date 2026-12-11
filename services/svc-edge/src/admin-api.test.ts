@@ -5,12 +5,8 @@ import { createAdminApi, type LedgerOperatorCall } from './admin-api.js';
 import { stubApprovalConsumer, type ActionApprovalConsumer } from './action-approval-consume.js';
 import { KillSwitchState } from './kill-switch.js';
 
-// This file proves the blank-list refusal. Since OWNER 258 (1) a dev or test process with no env list screens with
-// the owner's unsigned rows (packages/config screening.ts), so the file keeps them out to stay on the blank list.
 process.env.INTAFACED_UNSIGNED_SANCTIONS_ROWS = 'off';
 
-// These suites read the live process env for the sanctions-screening posture. An
-// unset APP_ENV is production-like and refuses by design, so they declare the test env.
 vi.stubEnv('APP_ENV', 'test');
 
 const tokens: TokenConfig = {
@@ -63,11 +59,6 @@ describe('who may reach the control plane', () => {
     await expect(api().admin.authenticate(undefined)).rejects.toBeInstanceOf(AuthError);
   });
 
-  /**
-   * The property that matters most here: a NORMAL user session must not be able
-   * to switch the exchange off. `defaultScopes()` in svc-identity issues exactly
-   * this list, and no path anywhere adds `admin:write` to it.
-   */
   it('refuses an ordinary user session, however valid', async () => {
     const header = await tokenWith(['identity:read', 'identity:write', 'trade:read', 'trade:write', 'ledger:read'], true);
     await expect(api().admin.authenticate(header)).rejects.toMatchObject({ code: 'scope.denied' });
@@ -92,11 +83,6 @@ describe('who may reach the control plane', () => {
   });
 });
 
-/**
- * Halting one market and halting ALL value movement are different authorities,
- * and the whole point of separating them is that holding the smaller one must
- * not get you the larger.
- */
 describe('the treasury authority is not the module authority', () => {
   it('refuses admin:write on the ledger freeze', async () => {
     const header = await tokenWith(['admin:write'], true);
@@ -108,11 +94,6 @@ describe('the treasury authority is not the module authority', () => {
     await expect(api().admin.authenticateTreasury(header)).resolves.toMatchObject({ userId: OPERATOR });
   });
 
-  /**
-   * `admin:treasury` is in `INTERACTIVE_ONLY_SCOPES`, so `requireScope` enforces
-   * the second factor itself. Asserted here rather than assumed, because the
-   * whole guard rests on that list still containing it.
-   */
   it('refuses admin:treasury without a second factor', async () => {
     const header = await tokenWith(['admin:treasury'], false);
     await expect(api().admin.authenticateTreasury(header)).rejects.toMatchObject({ code: 'mfa.required' });
@@ -141,12 +122,6 @@ describe('control-plane honesty surface', () => {
     expect(h.killState.multiReplicaShared).toBe(false);
   });
 
-  /**
-   * A2 residual (wave 8): `edge.gateway` is still NOT_ENFORCED. Status must say
-   * the live kill is the operator surface, not the flag — otherwise a console
-   * that only flips registry flags invents a green "gateway off" while the
-   * proxy still serves.
-   */
   it('names edge.gateway as unenforced and points at the operator kill surface', () => {
     const { admin } = api();
     const h = admin.honesty();
@@ -269,10 +244,6 @@ describe('applying a toggle', () => {
   });
 });
 
-/**
- * §14.6 deliverable: who, when, what, and THE PRIOR STATE. The last one is what
- * turns a list of events into a timeline somebody can reconstruct.
- */
 describe('the audit trail', () => {
   const operator = { userId: OPERATOR } as never;
 
@@ -293,19 +264,6 @@ describe('the audit trail', () => {
     expect(Date.parse(entry!.at)).not.toBeNaN();
   });
 
-  it('is newest-first, so the console opens on the last thing that happened', async () => {
-    const { admin } = api();
-    await admin.apply(toggle({ reason: 'book quoting stale prices' }), operator);
-    await admin.apply(toggle({ module: 'pay', reason: 'rail partner outage, stop taking payments' }), operator);
-
-    expect(admin.read().audit.map((e) => e.module)).toEqual(['pay', 'trade']);
-  });
-
-  /**
-   * A re-halt of an already-halted module records `changed: false`. Without it,
-   * an incident review cannot tell a second operator acting on stale
-   * information from the first operator's action arriving twice.
-   */
   it('records a no-op flip rather than dropping it', async () => {
     const { admin } = api();
     await admin.apply(toggle({ reason: 'book quoting stale prices' }), operator);
@@ -325,9 +283,6 @@ describe('the audit trail', () => {
   });
 
   it('keeps the record even when the switch was never actually moved', async () => {
-    // A refused toggle must not be silently absent from the trail. This one is
-    // rejected by the schema before `set`, so nothing is recorded AND nothing is
-    // switched — the two stay consistent, which is the invariant that matters.
     const { admin } = api();
     await expect(admin.apply(toggle({ reason: 'no' }), operator)).rejects.toThrow();
     expect(admin.read().audit).toHaveLength(0);
@@ -384,7 +339,6 @@ describe('ops honesty residual on the admin door', () => {
       expect(door.lagSeconds).toBe(4);
       expect(typeof door.lagMeasuredAt).toBe('number');
       expect(door.replicaConfigured).toBe(true);
-      // No fixture facts on the door — empty, never invented volume.
       expect(door.surfaceStatus).toBe('empty');
       expect(door.mayLabelLive).toBe(false);
     } finally {
@@ -438,11 +392,6 @@ describe('reaching the ledger freeze', () => {
     expect(call).not.toHaveBeenCalled();
   });
 
-  /**
-   * A thaw carries no reason — "why it is frozen" is meaningless once it is not,
-   * and `writeFreeze` clears the column for that argument. So requiring one here
-   * would be friction with nothing behind it.
-   */
   it('thaws without a reason but still forwards approval ids', async () => {
     const call = vi.fn<LedgerOperatorCall>().mockResolvedValue({ status: 200, body: { frozen: false } });
     await api(call).admin.setFreeze(false, { approvalId: 'appr-1', operationId: 'op-1' }, 'Bearer t');

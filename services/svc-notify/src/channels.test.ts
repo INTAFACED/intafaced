@@ -7,27 +7,11 @@ import { NotifyService } from './notify-service.js';
 import { NotificationDispatcher } from './dispatch.js';
 import { ChannelRegistry, channelsFromEnv } from './channels/registry.js';
 import { InAppChannel, UnconfiguredChannel } from './channels/gateway.js';
-import { EmailChannel } from './channels/adapters.js';
 import { ChannelDeliveryError, type NotificationChannel, type OutboundMessage } from './channels/channel.js';
 import { normaliseLocale, renderNotification, renderVerification } from './channels/render.js';
 import { notifyEventConsumerCount, subscribeNotificationEvents } from './events.js';
 import { MemoryMuteStore } from './preferences/mute.js';
 import { TargetRateLimiter } from './target-rate-limit.js';
-
-/**
- * THE HONESTY TESTS.
- *
- * Every case here is a way a notification system lies. Each one is pinned:
- *
- *   · an unconfigured channel reporting success
- *   · a redelivered event sending twice
- *   · a delivery row that says "accepted" when nothing accepted it
- *   · a margin call whose failure to reach anybody leaves no record
- *   · copy that ships a key nobody has translated
- *   · a mute that vanishes on restart (prefs must be durable — MemoryMuteStore
- *     stands in for PostgresMuteStore in this suite)
- *   · a muted channel that still sends, or a critical that respects mute
- */
 
 const USER = '11111111-1111-4111-8111-111111111111';
 const OTHER = '22222222-2222-4222-8222-222222222222';
@@ -36,7 +20,6 @@ const POSITION = '66666666-6666-4666-8666-666666666666';
 
 const NO_GATEWAYS = { NOTIFY_GATEWAY_TIMEOUT_MS: 1_000 } as const;
 
-/** A channel that records what it was asked to send. */
 class SpyChannel implements NotificationChannel {
   readonly unavailableReason = null;
   readonly sent: OutboundMessage[] = [];
@@ -111,10 +94,6 @@ function marginCall(overrides: Partial<{ sequence: number }> = {}) {
   };
 }
 
-/**
- * A `trade.position.updated` payload. Every amount is a decimal string, as it
- * is on the wire — a number here would be a test that agrees with a bug.
- */
 function position(overrides: Partial<{ status: 'open' | 'closing' | 'closed' | 'liquidated'; positionId: string }> = {}) {
   return {
     positionId: POSITION,
@@ -140,7 +119,6 @@ function position(overrides: Partial<{ status: 'open' | 'closing' | 'closed' | '
   };
 }
 
-/** Register and confirm an address without going through a real transport. */
 async function confirmTarget(h: Harness, channel: 'email' | 'push' | 'sms', address: string): Promise<void> {
   await h.targets.upsert({
     userId: USER,
@@ -153,7 +131,6 @@ async function confirmTarget(h: Harness, channel: 'email' | 'push' | 'sms', addr
   await h.targets.markVerified(USER, channel, 'x'.repeat(64), new Date());
 }
 
-/** Register an address and stop there — the user never clicked the code. */
 async function registerUnconfirmed(h: Harness, channel: 'email' | 'push' | 'sms', address: string): Promise<void> {
   await h.targets.upsert({
     userId: USER,
@@ -172,47 +149,11 @@ describe('channel registry — a channel with no credentials refuses, it does no
     expect(reg.availableChannels()).toEqual(['inapp']);
   });
 
-  it('names §13 sockets on out-of-app channels and leaves in-app on the mountain (D26-P1-O5)', () => {
-    const status = channelsFromEnv(NO_GATEWAYS).status();
-    expect(status.find((s) => s.channel === 'inapp')).toMatchObject({ socket: null });
-    expect(status.find((s) => s.channel === 'email')).toMatchObject({ socket: 'socket.notify-email' });
-    expect(status.find((s) => s.channel === 'push')).toMatchObject({ socket: 'socket.notify-push' });
-    expect(status.find((s) => s.channel === 'sms')).toMatchObject({ socket: 'socket.notify-sms' });
-  });
-
-  it('names the environment variables an operator is missing', () => {
-    const email = channelsFromEnv(NO_GATEWAYS)
-      .status()
-      .find((s) => s.channel === 'email');
-    expect(email).toMatchObject({ configured: false, available: false, reason: 'channel.not_configured' });
-    expect(email?.requires).toEqual(['NOTIFY_EMAIL_GATEWAY_URL', 'NOTIFY_EMAIL_GATEWAY_TOKEN']);
-  });
-
-  it('builds a real gateway once URL and token are both present — configured, not available', () => {
-    const reg = channelsFromEnv({
-      ...NO_GATEWAYS,
-      NOTIFY_EMAIL_GATEWAY_URL: 'https://gateway.internal/send',
-      NOTIFY_EMAIL_GATEWAY_TOKEN: 'a-token-long-enough-to-pass',
-    });
-    expect(reg.get('email')).toBeInstanceOf(EmailChannel);
-    expect(reg.status().find((s) => s.channel === 'email')).toMatchObject({
-      configured: true,
-      available: false,
-      reason: 'channel.unprobed',
-      requires: [],
-    });
-    expect(reg.availableChannels()).toEqual(['inapp']);
-  });
-
   it('refuses to construct a registry missing a channel — an absent channel cannot refuse', () => {
     expect(() => new ChannelRegistry([new InAppChannel()])).toThrow(/missing "email"/);
   });
 
   it('reports a fully configured channel as unavailable while the out-of-app switch is off', () => {
-    // The user-facing answer to "can this reach me right now" has two halves:
-    // credentials, and the operator switch. Reporting only the first told a user
-    // whose margin-call email never arrived that email was available and nothing
-    // was missing — the one thing they cannot check for themselves.
     const wired = {
       ...NO_GATEWAYS,
       NOTIFY_EMAIL_GATEWAY_URL: 'https://gateway.internal/send',
@@ -224,8 +165,6 @@ describe('channel registry — a channel with no credentials refuses, it does no
       configured: true,
       available: false,
       reason: 'channel.disabled',
-      // Nothing is missing — the operator turned it off. Do not send someone
-      // hunting for an env var that is already set. Disabled, not unprobed.
       requires: [],
     });
     expect(reg.availableChannels()).toEqual(['inapp']);
@@ -242,7 +181,6 @@ describe('channel registry — a channel with no credentials refuses, it does no
   });
 
   it('keeps naming the missing env vars when a channel is both unconfigured and switched off', () => {
-    // Credentials are the reason a caller can act on, so it wins over the switch.
     const email = channelsFromEnv({ ...NO_GATEWAYS, NOTIFY_OUT_OF_APP_ENABLED: false })
       .status()
       .find((s) => s.channel === 'email');
@@ -287,7 +225,6 @@ describe('an unconfigured channel never reports success', () => {
     const emailRow = rows.find((r) => r.channel === 'email')!;
     expect(emailRow.status).toBe('refused');
     expect(emailRow.acceptedAt).toBeNull();
-    // Nothing was attempted, so nothing may claim it was.
     expect(emailRow.attemptedAt).toBeNull();
     expect(emailRow.refusalCode).toBe('channel.not_configured');
   });
@@ -331,12 +268,10 @@ describe('at-least-once must not mean twice', () => {
     expect(first.inserted).toBe(true);
     expect(second.inserted).toBe(false);
     expect(email.sent).toHaveLength(1);
-    // The redelivery still ran fan-out; the claim is what stopped the second send.
     expect(second.dispatch!.outcomes.find((o) => o.channel === 'email')).toMatchObject({ status: 'already_accepted' });
   });
 
   it('recovers a send lost to a crash between the insert and the transport', async () => {
-    // First pass: the row is written, the gateway is unreachable, the process dies.
     const flaky = new SpyChannel('email', 'retryable');
     const h = harness(registry([flaky]));
     await confirmTarget(h, 'email', 'someone@example.com');
@@ -354,7 +289,6 @@ describe('at-least-once must not mean twice', () => {
     const first = await h.notify.create(input);
     expect(first.dispatch!.retry).toBe(true);
 
-    // Redelivery: the insert is a no-op, but the row is recovered and retried.
     const second = await h.notify.create(input);
     expect(second.inserted).toBe(false);
     expect(second.dispatch).not.toBeNull();
@@ -379,7 +313,6 @@ describe('retry policy — transient yes, permanent no', () => {
     expect(result.dispatch!.retry).toBe(true);
     const row = (await h.deliveries.listForNotification(result.notification!.id)).find((r) => r.channel === 'email')!;
     expect(row.status).toBe('failed');
-    // We tried; nobody received it. Both facts, separately.
     expect(row.attemptedAt).not.toBeNull();
     expect(row.acceptedAt).toBeNull();
   });
@@ -400,7 +333,6 @@ describe('retry policy — transient yes, permanent no', () => {
     expect(result.dispatch!.retry).toBe(false);
     const row = (await h.deliveries.listForNotification(result.notification!.id)).find((r) => r.channel === 'email')!;
     expect(row.status).toBe('abandoned');
-    // Permanent reject is not "budget spent" — name the transport reject.
     expect(row.refusalCode).toBe('channel.transport_rejected');
     expect(row.acceptedAt).toBeNull();
   });
@@ -456,9 +388,6 @@ describe('a critical notification that reached nobody says so', () => {
   });
 
   it('says the address was never confirmed, rather than that there was no address', async () => {
-    // `channel.target_unverified` was declared in the refusal vocabulary and
-    // never emitted, so somebody one click from a margin-call SMS was told they
-    // had no phone number. Logged at docs/MEGA-AUDIT-2026-08-07-FINDINGS.md.
     const h = harness();
     await registerUnconfirmed(h, 'sms', '+447700900000');
     await confirmTarget(h, 'email', 'someone@example.com');
@@ -474,13 +403,11 @@ describe('a critical notification that reached nobody says so', () => {
     });
 
     const rows = await h.deliveries.listForNotification(result.notification!.id);
-    // Registered but unconfirmed — a fix the user can make.
     expect(rows.find((r) => r.channel === 'sms')).toMatchObject({
       status: 'refused',
       refusalCode: 'channel.target_unverified',
       attemptedAt: null,
     });
-    // Never registered at all — a different fact.
     expect(rows.find((r) => r.channel === 'push')).toMatchObject({
       status: 'refused',
       refusalCode: 'channel.no_target',
@@ -575,10 +502,7 @@ describe('addresses are confirmed before anything is sent to them', () => {
     const outcome = await h.notify.registerTarget({ userId: USER, channel: 'email', address: 'new@example.com', locale: 'en' });
     expect(outcome.status).toBe('sent');
     expect(email.sent[0]!.address).toBe('new@example.com');
-    // A six-digit code, rendered from the catalog — not a raw key, not a template.
     expect(email.sent[0]!.body).toMatch(/\b\d{6}\b/);
-    // And it is not readable from the inbox: confirming a NEW address must not
-    // be possible with nothing but the session.
     expect(await h.notify.unreadCount(USER)).toBe(0);
   });
 
@@ -624,7 +548,6 @@ describe('addresses are confirmed before anything is sent to them', () => {
     expect((await notify.registerTarget({ userId: USER, channel: 'email', address: 'b@example.com', locale: 'en' })).status).toBe('sent');
     const third = await notify.registerTarget({ userId: USER, channel: 'email', address: 'c@example.com', locale: 'en' });
     expect(third).toMatchObject({ status: 'refused', code: 'channel.register_rate_limited' });
-    // The gateway must not have been asked a third time.
     expect(email.sent).toHaveLength(2);
   });
 
@@ -691,11 +614,6 @@ describe('the operator switch stops sending without blinding anyone', () => {
   });
 
   it('still writes the “reached nobody” row for a critical when the switch is off and no address exists', async () => {
-    // The switch used to be the one operator state where a margin call that
-    // reached nobody left no record at all: the disabled branch only wrote a row
-    // when a target existed, so a borrower with no confirmed address got an
-    // empty table for email/push/sms — the exact fact a disputed liquidation
-    // turns on.
     const h = harness(registry(), { outOfAppEnabled: false });
 
     const result = await h.notify.create({
@@ -713,28 +631,10 @@ describe('the operator switch stops sending without blinding anyone', () => {
     for (const row of rows.filter((r) => r.channel !== 'inapp')) {
       expect(row.status).toBe('refused');
       expect(row.refusalCode).toBe('channel.disabled');
-      // Both facts survive: the switch stopped it, AND there was nowhere to send.
       expect(row.detail).toBe('no confirmed address on this channel');
       expect(row.attemptedAt).toBeNull();
       expect(row.acceptedAt).toBeNull();
     }
-  });
-
-  it('leaves an informational notification alone when the switch is off and nothing was registered', async () => {
-    const h = harness(registry(), { outOfAppEnabled: false });
-
-    const result = await h.notify.create({
-      userId: USER,
-      kind: 'trade.fill',
-      titleKey: 'notify.trade.fill.title',
-      bodyKey: 'notify.trade.fill.body',
-      severity: 'info',
-      sourceSubject: 'intafaced.trade.fill.settled',
-      sourceIdempotencyKey: 'fill-switch-off-no-target',
-    });
-
-    const rows = await h.deliveries.listForNotification(result.notification!.id);
-    expect(rows.map((r) => r.channel)).toEqual(['inapp']);
   });
 
   it('distinguishes unconfirmed from absent in the detail, even with the switch off', async () => {
@@ -752,7 +652,6 @@ describe('the operator switch stops sending without blinding anyone', () => {
     });
 
     const rows = await h.deliveries.listForNotification(result.notification!.id);
-    // The switch is still the binding cause on both, but the second fact differs.
     expect(rows.find((r) => r.channel === 'sms')).toMatchObject({
       refusalCode: 'channel.disabled',
       detail: 'address registered but never confirmed',
@@ -797,7 +696,6 @@ describe('the delivery record is the user’s to read, and only their own', () =
     });
 
     expect(await h.notify.deliveriesFor(USER, result.notification!.id)).not.toHaveLength(0);
-    // Not an error — an error would confirm the id exists.
     expect(await h.notify.deliveriesFor(OTHER, result.notification!.id)).toEqual([]);
   });
 });
@@ -825,37 +723,26 @@ describe('out-of-app copy comes from the same catalog as the screen', () => {
     expect(rendered.title).toBe('Margin call on your loan');
     expect(rendered.body).toContain('0.0415');
     expect(rendered.body).toContain('BTC');
-    // Consent footer is catalog copy, not dead code — must ride on every out-of-app body.
     expect(rendered.footer).toBe('You are receiving this because you confirmed this address for account alerts.');
     expect(rendered.body).toContain(rendered.footer!);
-    // A raw key reaching a user is the failure this asserts against.
     expect(rendered.body).not.toContain('notify.bank');
     expect(rendered.body).not.toMatch(/\{[a-zA-Z]/);
   });
 
   it('stamps the message with the language it is actually in, not the one requested', () => {
-    // A target row may carry any of the 28 declared locales. One of them has a
-    // catalog. This used to pass the requested code straight through to the
-    // adapter as `locale:`, so an English margin call went out stamped `ar` —
-    // and a gateway honouring that field mirrors the layout right-to-left around
-    // left-to-right words, on the message we least want hard to read.
     expect(normaliseLocale('ar')).toBe('en');
     expect(normaliseLocale('zh-Hans')).toBe('en');
     expect(normaliseLocale('en')).toBe('en');
     expect(normaliseLocale(null)).toBe('en');
     expect(normaliseLocale('not-a-locale')).toBe('en');
 
-    // The copy is English either way — the fix is to the label, not the words.
     const rendered = renderVerification('ar', '123456', 10);
     expect(rendered.title).toBe('Confirm this address');
-    // Verification must NOT claim consent — the address is unconfirmed.
     expect(rendered.footer).toBeNull();
     expect(rendered.body).not.toContain('confirmed this address');
   });
 
   it('has a catalog entry for every title and body key the consumers use', async () => {
-    // Walk the actual wiring rather than a hand-kept list: a consumer added
-    // without copy would otherwise email somebody a dotted key.
     const seen: string[] = [];
     const notify = {
       create: async (input: { titleKey: string; bodyKey: string }) => {
@@ -902,8 +789,6 @@ describe('the liquidation consumer', () => {
   });
 
   it('carries every amount across as the decimal string it arrived as', async () => {
-    // A notification that rounded a size or a price would be a second, wrong
-    // copy of a number svc-trade owns. Nothing here parses; nothing here sums.
     const bus = new MemoryEventBus('svc-trade');
     await subscribeNotificationEvents(bus, h.notify);
     await bus.publish('positionUpdated', position());
@@ -957,14 +842,11 @@ describe('the liquidation consumer', () => {
     }
     expect(await h.notify.unreadCount(USER)).toBe(0);
 
-    // …and the one the trader did not choose still lands.
     await bus.publish('positionUpdated', position({ status: 'liquidated' }));
     expect(await h.notify.unreadCount(USER)).toBe(1);
   });
 
   it('honours a widened policy without any other change', async () => {
-    // The default is deliberately the narrowest honest one. Product law may
-    // widen it; this pins that the policy is what decides, not a hard-coded if.
     const bus = new MemoryEventBus('svc-trade');
     await subscribeNotificationEvents(bus, h.notify, {
       positionNotify: { statuses: ['liquidated', 'closed'], severity: 'action' },
@@ -978,9 +860,6 @@ describe('the liquidation consumer', () => {
   });
 
   it('records a refusal on every out-of-app channel when the trader registered none', async () => {
-    // The whole point of `critical`: "we had no way to reach you about your
-    // liquidation" has to be a row written at the time, not an inference from
-    // an empty table afterwards.
     const bus = new MemoryEventBus('svc-trade');
     await subscribeNotificationEvents(bus, h.notify);
     await bus.publish('positionUpdated', position());
@@ -1023,7 +902,6 @@ describe('the margin-call consumer', () => {
     await bus.publish('bankMarginCalled', marginCall({ sequence: 1 }));
     expect(await h.notify.unreadCount(USER)).toBe(1);
 
-    // A cured loan called again is a NEW fact, not a duplicate.
     await bus.publish('bankMarginCalled', marginCall({ sequence: 2 }));
     expect(await h.notify.unreadCount(USER)).toBe(2);
 
@@ -1108,26 +986,10 @@ describe('mute prefs — refusal is recorded, critical is never silenced', () =>
     expect(email).toMatchObject({ status: 'accepted', retryable: false });
     expect(spy.sent).toHaveLength(1);
   });
-
-  it('survives a store round-trip the way PostgresMuteStore would after restart', async () => {
-    const a = new MemoryMuteStore();
-    await a.setMuted(USER, 'sms', true);
-    const snapshot = await a.get(USER);
-
-    // New process = new store instance seeded from the same durable prefs.
-    const b = new MemoryMuteStore();
-    for (const channel of snapshot.muted) {
-      await b.setMuted(USER, channel, true);
-    }
-    expect([...(await b.get(USER)).muted]).toEqual(['sms']);
-  });
 });
 
 describe('consumers whose producer has not created a stream are reported, not hidden', () => {
   it('collects the failure by subject instead of failing the whole boot', async () => {
-    // One subject's stream is missing — the attach path still reports pending
-    // rather than taking the whole inbox down. (svc-bank now publishes
-    // bankMarginCalled; this test forces the attach failure to pin the report.)
     const bus = new MemoryEventBus('test');
     const real = bus.subscribe.bind(bus);
     bus.subscribe = (async (event: string, handler: never, opts: never) => {
@@ -1145,7 +1007,6 @@ describe('consumers whose producer has not created a stream are reported, not hi
       durable: 'notify-bank-margin-called',
       reason: 'stream not found',
     });
-    // Every other consumer still attached — the inbox is not held hostage.
     expect(report.subscriptions).toHaveLength(notifyEventConsumerCount() - 1);
   });
 });

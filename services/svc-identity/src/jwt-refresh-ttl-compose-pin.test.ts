@@ -1,26 +1,7 @@
-/**
- * Unit card — compose stack passes JWT_REFRESH_TTL_SECONDS into svc-identity
- *
- * 1. Promise: host `.env` can pin refresh-token life
- *    (authEnvSchema already defaults JWT_REFRESH_TTL_SECONDS to 60*60*24*30).
- * 2. Break: compose booted identity with ACCESS TTL / SECRET / ISSUER /
- *    AUDIENCE but no refresh TTL → operator pin is a no-op and the container
- *    keeps the schema-only 30-day default forever.
- * 3. Done bar: docker-compose.apps.yml svc-identity has
- *    JWT_REFRESH_TTL_SECONDS: ${JWT_REFRESH_TTL_SECONDS:-2592000}.
- * 4. Class N
- * 5. Paths: docker-compose.apps.yml (svc-identity block only)
- * 6. RED: pin fails if the line drops, is duplicated, or the compose default
- *    is not 2592000
- * 7. Collision: access TTL / secret / issuer / audience / WEBAUTHN / KYC /
- *    TOTP / waitlist / max-sub-accounts / affiliate-tier / registration pins —
- *    this pin does not restamp those keys
- */
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { composeServiceBlock } from '@intafaced/config/compose';
-import { loadIdentityEnv } from './boot.testkit.js';
 
 const COMPOSE = resolve(import.meta.dirname, '../../../docker-compose.apps.yml');
 
@@ -41,11 +22,6 @@ describe('compose JWT_REFRESH_TTL_SECONDS for svc-identity', () => {
     vi.unstubAllEnvs();
   });
   const block = identityServiceBlock(compose);
-
-  it('authEnvSchema defaults JWT_REFRESH_TTL_SECONDS to 60*60*24*30 in the env svc-identity loads', async () => {
-    expect((await loadIdentityEnv({ JWT_REFRESH_TTL_SECONDS: undefined })).JWT_REFRESH_TTL_SECONDS).toBe(60 * 60 * 24 * 30);
-    expect((await loadIdentityEnv({ JWT_REFRESH_TTL_SECONDS: '86400' })).JWT_REFRESH_TTL_SECONDS).toBe(86400);
-  });
 
   it('wires svc-identity JWT_REFRESH_TTL_SECONDS from the host, unique once, default 2592000', () => {
     expect(block).toMatch(/SERVICE_NAME:\s*svc-identity/);

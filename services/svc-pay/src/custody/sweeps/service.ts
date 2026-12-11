@@ -7,33 +7,6 @@ import { CustodySweepError } from './errors.js';
 import { SWEEP_TRIGGERS } from './schemas.js';
 import type { SweepDueView, SweepPolicySetInput, SweepPolicyView, SweepView } from './schemas.js';
 
-/**
- * Sweeps from customer deposit addresses to the treasury address (W-custody-ops-05).
- *
- * CUSTODY SIDE ONLY. A sweep moves coins between our own addresses. It never posts to the ledger and never changes a
- * customer balance (ENGINE D-5): the customer was credited by the `deposit` post when the deposit was recorded
- * (W-deposit-05), and that stands whether a sweep succeeds, fails or is never made.
- *
- * OWNER-SET, TWO PEOPLE, BLANK REFUSES. The trigger and the treasury address change only through an approved custody
- * `config` task (scope `policy`, `payload.kind = 'sweep_policy'`), the W-custody-ops-06 quorum; `policy.validate` returns
- * the payload to propose. The proposer and the approvers are stored on the row. A pair with no policy
- * refuses every sweep and every due check. Each trigger needs its own figure (amount, count, minutes) and
- * nothing is defaulted.
- *
- * SAGA. `create` writes the intent row under a business key before the rail is asked: `sweep:<depositId>:treasury`
- * for intent 1, `sweep:<depositId>:treasury:<n>` for intent n. While an intent is live, a second create returns it.
- * `execute` asks the broadcaster with that intent's key. The rail answers a key with its first outcome, so:
- * - a definite failure is FINAL for that intent and key (`failed`); sweeping again is a new `create`, which writes intent
- *   n+1 under its own key and the current treasury address;
- * - a broadcaster that throws leaves the row `unknown` (never voided here), and the retry asks again with the original
- *   key and address, so the rail can return the first outcome;
- * - `broadcast` is final.
- * At claim time the deposit must still be `credited` and, for an intent not yet sent (`pending`), the current policy's
- * treasury address must still be the row's. Otherwise the pending intent is `canceled` and the call refuses
- * (`custody_sweep.deposit_not_credited` / `custody_sweep.policy_changed`); an `unknown` intent whose deposit is no
- * longer credited refuses and is left for the operator.
- * Without a broadcaster in this process, `execute` refuses `rail.crypto` and the row stays as it was.
- */
 export type SweepBroadcastResult =
   { readonly state: 'broadcast'; readonly txHash: string } | { readonly state: 'failed'; readonly error: string };
 
@@ -61,7 +34,7 @@ export interface SweepPolicyFields {
   readonly treasuryAddress: string;
   readonly reason: string;
 }
-export const sweepKey = (depositId: string, intentNo = 1) =>
+const sweepKey = (depositId: string, intentNo = 1) =>
   intentNo === 1 ? `sweep:${depositId}:${TIER}` : `sweep:${depositId}:${TIER}:${intentNo}`;
 
 interface PolicyRow {
@@ -136,7 +109,6 @@ const sweepView = (r: SweepRow): SweepView => ({
   updatedAt: r.updated_at.toISOString(),
 });
 
-/** numeric(38,18) comes back as a decimal string with trailing zeros; parse to bigint and print the canonical form. */
 function decimal(v: string): string {
   return formatAmount(parseAmount(String(v)));
 }
@@ -150,15 +122,10 @@ export class CustodySweepService {
     private readonly deps: {
       readonly sql: Sql;
       readonly broadcaster?: SweepBroadcaster;
-      /**
-       * Owner-set seconds after which a row left `broadcasting` (a crash after the claim) may be claimed again and
-       * re-sent under its original key. null = not set: such a row refuses `custody_sweep.stale_ttl_unset`.
-       */
       readonly staleAfterSeconds?: number | null;
     },
   ) {}
 
-  /** Checks the figures and returns the policy exactly as it would be stored. Reads and writes nothing. */
   private normalize(input: SweepPolicySetInput): SweepPolicyFields {
     const address = input.treasuryAddress.trim();
     if (
@@ -201,16 +168,10 @@ export class CustodySweepService {
     };
   }
 
-  /** What a founder proposes as the `policy` config task payload (`kind: 'sweep_policy'`). Reads and writes nothing. */
   validatePolicy(input: SweepPolicySetInput): SweepPolicyFields & { kind: typeof SWEEP_POLICY_KIND } {
     return { kind: SWEEP_POLICY_KIND, ...this.normalize(input) };
   }
 
-  /**
-   * Applier for an approved custody `config` task, scope `policy`, `payload.kind = 'sweep_policy'` (W-custody-ops-06
-   * quorum: registered approvers, never the initiator). Stores the policy with the proposer as `set_by`, the approvers
-   * from `custody_task_decisions` as `approved_by`, and the task id. A re-run of the same task stores nothing new.
-   */
   readonly policyApplier: TaskExecutor = async (task) => {
     let p: SweepPolicyFields;
     try {
@@ -255,10 +216,6 @@ export class CustodySweepService {
     return row;
   }
 
-  /**
-   * Whether the pair's trigger fires now, from credited deposits with no live sweep intent (a failed or canceled intent
-   * does not count, so that deposit is due again). `last` ignores failed and canceled intents. Reads only.
-   */
   async due(networkId: string, assetId: string): Promise<SweepDueView> {
     const policy = await this.policy(networkId, assetId);
     const [agg] = await this.deps.sql<Array<{ n: number; total: string; last: Date | null }>>`
@@ -328,7 +285,6 @@ export class CustodySweepService {
     }
     const policy = await this.policy(dep.network_id, dep.asset_id);
     const intentNo = latest ? latest.intent_no + 1 : 1;
-    // Two concurrent creates: the live-intent unique index lets one insert win; the other reads it back.
     await this.deps.sql`
       INSERT INTO pay.custody_sweeps
         (idempotency_key, deposit_id, tier, intent_no, network_id, asset_id, from_address, to_address, amount, created_by)
@@ -349,7 +305,6 @@ export class CustodySweepService {
     return rows.map(sweepView);
   }
 
-  /** Ask the rail to send one sweep, always under its original key. */
   async execute(actor: string, sweepId: string): Promise<SweepView> {
     const [row] = await this.deps.sql<SweepRow[]>`SELECT * FROM pay.custody_sweeps WHERE id = ${sweepId}`;
     if (!row) throw new CustodySweepError('custody_sweep.sweep_not_found', `no sweep ${sweepId}`);
@@ -376,9 +331,6 @@ export class CustodySweepService {
       }
     }
     await this.refuseIfStale(row);
-    // Conditional claim to a transitional status: of two concurrent calls only one moves the row and asks the rail.
-    // A row stuck in `broadcasting` past the owner-set stale time (a crash after the claim) is taken over and re-sent
-    // under its original key, which the rail treats as the same send.
     const [claimed] = await this.deps.sql<SweepRow[]>`
       UPDATE pay.custody_sweeps SET status = 'broadcasting', attempts = attempts + 1, last_executed_by = ${actor}, updated_at = now()
        WHERE id = ${sweepId}
@@ -425,10 +377,6 @@ export class CustodySweepService {
     return sweepView(done ?? (await this.byId(sweepId)));
   }
 
-  /**
-   * Refuse a send whose deposit is no longer credited, or (for an unsent intent) whose treasury address is no longer the
-   * policy's. A `pending` intent is canceled first, so a new create writes a fresh intent to the current treasury.
-   */
   private async refuseIfStale(row: SweepRow): Promise<void> {
     const [dep] = await this.deps.sql<Array<{ status: string }>>`
       SELECT status FROM pay.custody_deposits WHERE id = ${row.deposit_id}`;
@@ -460,7 +408,6 @@ export class CustodySweepService {
   }
 }
 
-/** Reads PAY_CUSTODY_SWEEP_STALE_SECONDS. Blank = not set (null, a stalled send refuses); not a positive integer = boot error. */
 export function loadSweepStaleAfterSeconds(env: Readonly<Record<string, string | undefined>>): number | null {
   const raw = (env.PAY_CUSTODY_SWEEP_STALE_SECONDS ?? '').trim();
   if (raw === '') return null;

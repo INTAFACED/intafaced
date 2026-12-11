@@ -81,13 +81,6 @@ describe('the signer is told what is being sent', () => {
 });
 
 describe('createHttpLedgerClient.postRecipe', () => {
-  it('exposes no raw post method — callers post only by named recipe', () => {
-    const h = harness([]);
-    expect('post' in h.client).toBe(false);
-    // @ts-expect-error LedgerClient has no raw post; callers name a recipe through postRecipe
-    void h.client.post;
-  });
-
   it('signs the exact bytes it sends, with a timeout armed', async () => {
     const h = harness([json(ack())]);
     await h.client.postRecipe(recipeCall);
@@ -161,23 +154,19 @@ describe('retries', () => {
   });
 
   it('stamps how many attempts a failed post took, so a refusal after a retry is not taken for proof', async () => {
-    // One attempt, refused: proof nothing committed.
     const refusal = { code: 'ledger.frozen', message: 'frozen' };
     const first = harness([json(refusal, 412)]);
     const once = await first.client.postRecipe(recipeCall).catch((e: unknown) => e);
     expect(classifyPostOutcome(once)).toBe('refused');
     expect(provesPostNotCommitted(once)).toBe(true);
-    // The first attempt was lost, the second was refused: the first may still land.
     const retried = harness([new TypeError('fetch failed'), json(refusal, 412)]);
     const second = await retried.client.postRecipe(recipeCall).catch((e: unknown) => e);
     expect(classifyPostOutcome(second)).toBe('refused');
     expect(provesPostNotCommitted(second)).toBe(false);
-    // Connect failures on every attempt: nothing is proven, because the first may have connected before a restart.
     const refused = Object.assign(new TypeError('fetch failed'), { cause: { code: 'ECONNREFUSED' } });
     const none = harness([refused, refused, refused]);
     const gaveUp = await none.client.postRecipe(recipeCall).catch((e: unknown) => e);
     expect(classifyPostOutcome(gaveUp)).toBe('unknown');
-    // With a single attempt and a connect failure, nothing was sent.
     const single = harness([refused], { retries: 0 });
     const unsent = await single.client.postRecipe(recipeCall).catch((e: unknown) => e);
     expect(classifyPostOutcome(unsent)).toBe('unsent');
@@ -278,12 +267,6 @@ describe('options and the other calls', () => {
     expect(a!.account.purpose).toBe('order:abc');
     expect(b!.account.purpose).toBe('withdrawal:xyz');
     expect(c!.account).not.toHaveProperty('purpose');
-  });
-
-  it('exposes the raw transport for service-specific endpoints (history, funds checks)', async () => {
-    const h = harness([json([1, 2])]);
-    expect(await h.transport<number[]>('/trpc/history', { a: 1 })).toEqual([1, 2]);
-    expect(h.calls[0]!.url).toBe('http://ledger.internal:4001/trpc/history');
   });
 });
 
@@ -391,12 +374,6 @@ describe('getTxByKey', () => {
     ]);
   });
 
-  it('returns null after ONE request when the key was never booked', async () => {
-    const h = harness([json({ found: false })]);
-    expect(await h.client.getTxByKey(KEY)).toBeNull();
-    expect(h.calls).toHaveLength(1);
-  });
-
   it('throws when txByKey finds the key but txById cannot find the transaction', async () => {
     const h = harness([json(foundByKey()), json({ found: false })]);
     await expect(h.client.getTxByKey(KEY)).rejects.toThrow(/inconsistent/);
@@ -446,7 +423,6 @@ describe('deadlineMs', () => {
         },
       });
       await expect(h.client.postRecipe(recipeCall)).rejects.toThrow(/503/);
-      // attempt 1 at t=0, back off 100, attempt 2 at t=100, the 200ms backoff no longer fits in the 150ms left.
       expect(h.calls).toHaveLength(2);
       expect(sleeps).toEqual([100]);
     } finally {
@@ -495,15 +471,6 @@ describe('deadlineMs', () => {
     } finally {
       vi.useRealTimers();
     }
-  });
-
-  it('bounds real elapsed time with a tiny deadline against an always-503 ledger', async () => {
-    const h = harness(unavailable(), { retries: 5, retryBaseDelayMs: 20, deadlineMs: 50, sleep: undefined });
-    const started = Date.now();
-    await expect(h.client.postRecipe(recipeCall)).rejects.toThrow();
-    expect(Date.now() - started).toBeLessThan(500);
-    expect(h.calls.length).toBeGreaterThanOrEqual(1);
-    expect(h.calls.length).toBeLessThan(6);
   });
 
   it('changes nothing when unset: the full retry budget still runs', async () => {

@@ -24,59 +24,11 @@ import {
   type FlagState,
 } from '@/lib/flag-state';
 
-/**
- * KILL-SWITCH BOARD — §14.6 "Admin controls: kill-switch + config surface".
- *
- * Two kinds of switch on one board, and telling them apart is the whole job:
- *
- *   · MODULE rows inspect svc-edge, and the module controls ask TWO founders to kill or re-enable
- *     one: the first asks, a different founder approves through identity, and svc-edge spends the
- *     approval once. The page shows what the edge returns, never a state it advanced itself.
- *   · FLAG rows are a session preview of what an override WOULD do. There is no
- *     durable flag store yet (§13), so flipping one changes this browser tab and
- *     nothing else, for ever, no matter how the console is configured.
- *
- * The second fact used to be stated in a footnote that appeared only AFTER a
- * flag had been flipped, and on the `ledger.posting` panel — the switch labelled
- * "halts ALL value movement platform-wide" — not at all. So the most dangerous
- * control on the board was also the one whose inertness was hardest to discover.
- * Every preview control now carries the word at the control (#447).
- *
- * ── THE OTHER HALF: what a row MEANS, not what its switch does
- *
- * The paragraph above is about the SWITCH. This one is about the STATE beside
- * it, and they are different lies with different fixes — knowing that flipping a
- * row does nothing tells you nothing about whether the capability is running.
- *
- * #186 fixed WHERE a flip goes. #447 said what a flip is worth. Neither fixed
- * what a row REPORTS. Every flag was drawn the same way — a `Live`/`Dark` chip —
- * and only seven of them are read by anything at all. At the default
- * `LAUNCH_DROP=0` this board showed `protocol.amm`, `academy.inviteLobbies` and
- * `edge.gateway` as `Dark` while those procedures served traffic. An operator
- * does not distinguish "the registry says off" from "the capability is off";
- * nothing on the page invited them to. A preview switch that correctly says it
- * changes nothing, sitting beside a chip that says the capability is dark, still
- * sends an operator away believing the platform is stopped.
- *
- * So a row now also carries its `ControlEffect`, and an unenforced row is not
- * dressed as a control: no `Dark` chip, a disabled switch, and its planned value
- * shown as a plan. See `flag-state.ts` for the reasoning; see
- * `kill-switch-board.test.tsx` for the assertions that keep it true.
- *
- * This is deliberately NOT the kill-switch. A module kill is an emergency stop
- * and it is enforced at svc-edge; a launch flag is a staged rollout and mostly
- * is not enforced anywhere. Merging them would give the operator one lever with
- * two meanings, which is how the first lie got written.
- */
-
 export interface KillSwitchBoardProps {
   drop: Drop;
   flagEnv: Record<string, string>;
-  /** Server-loaded snapshot so first paint matches the edge. */
   initialControlPlane: ControlPlaneState;
-  /** Why module kill and re-enable are switched off on this deployment, or null when they can send. */
   moduleWritesBlocked: string | null;
-  /** The signed-in founder's identity user id: tells the requester from the second founder. */
   userId: string;
 }
 
@@ -160,9 +112,6 @@ export function KillSwitchBoard({ drop, flagEnv, initialControlPlane, moduleWrit
 
         <Panel title="Platform state" live={liveModules}>
           <div className="adm-statrow">
-            {/* "Flags live" is a registry count and says so. It was previously the
-              first number on the page and read as a count of live CAPABILITIES,
-              which is what made every other panel plausible. */}
             <StatBlock label="Flags on in registry" value={`${liveCount} / ${staged.length}`} deltaLabel="not a capability count" />
             <StatBlock label="Flags anything reads" value={`${enforcedCount} / ${staged.length}`} deltaLabel="the rest gate nothing" />
             <StatBlock
@@ -263,8 +212,6 @@ export function KillSwitchBoard({ drop, flagEnv, initialControlPlane, moduleWrit
                   <th>Description</th>
                   <th>Drop</th>
                   <th>State</th>
-                  {/* Added because the four columns to the left described the
-                    registry and nothing described the platform. */}
                   <th>Enforced by</th>
                   <th>Decided by</th>
                   <th>Switch — preview only</th>
@@ -362,9 +309,6 @@ function ControlPlanePanel({ plane }: { plane: ControlPlaneState }) {
           )}
           {plane.status === 'unconfigured' && (
             <>
-              {/* `detail` names the variable that is ACTUALLY missing. The old
-                  copy always said "set EDGE_URL and ADMIN_OPERATOR_TOKEN", which
-                  sends an operator to check a setting that was already right. */}
               {plane.detail ?? 'This console holds no credential for the control plane.'} No current module state was read, and module kill
               and re-enable are switched off.
             </>
@@ -410,13 +354,6 @@ function FlagRow({
 }) {
   const critical = isCritical(state.def.key);
   const unenforced = state.effect === 'none';
-  // Turning the ledger's posting switch off is the one action on this board with
-  // a platform-wide blast radius, so it stays locked until the operator has
-  // acknowledged that in the panel above.
-  //
-  // `unenforced` joins that list for the opposite reason: not because the action
-  // is dangerous, but because it is inert. A switch that moves and changes
-  // nothing teaches an operator that the board works.
   const locked = moduleKilled || unenforced || (critical && state.enabled && !criticalArmed);
 
   return (
@@ -445,9 +382,6 @@ function FlagRow({
             critical={critical}
             disabled={locked}
             preview
-            // Both, and the order matters: `Switch` prefers an explicit `title`
-            // over the generic preview text, so an inert row explains WHY it is
-            // disabled and every other row still says it is preview-only.
             title={unenforced ? state.note : undefined}
             onLabel="On"
             offLabel="Off"
@@ -465,22 +399,6 @@ function FlagRow({
   );
 }
 
-/**
- * THE `State` CELL — and the one place on this board that must not overclaim.
- *
- * `Live` and `Dark` are words about a CAPABILITY. Only one row on this page has
- * earned them: a module the operator killed, where the killed set was read back
- * from svc-edge and the perimeter is refusing right now. Everything else is a
- * `FLAG_REGISTRY` value, and says so:
- *
- *   · nothing reads the flag        → `Planned on/off`, and it is serving
- *   · a service env var reads it    → `Registry on/off`, and we cannot see it
- *
- * The second case is the one the enforcement column alone still got wrong.
- * Naming `NOTIFY_FANOUT_ENABLED` as the real switch is not the same as knowing
- * which way it is set — it lives on svc-notify, defaults to on, and this
- * console has never read a service's environment.
- */
 function RowStateCell({ state, critical }: { state: FlagState; critical: boolean }) {
   if (state.stateAuthority === 'perimeter') {
     return (
@@ -533,13 +451,6 @@ function EnforcementCell({ state }: { state: FlagState }) {
   );
 }
 
-/**
- * The count an operator needs before trusting anything else on this page.
- *
- * Rendered near the top rather than as a footnote: the number this panel
- * reports was 39 of 46 at the drop the platform actually runs at, and a
- * footnote-sized disclosure of that is another way of not saying it.
- */
 function ServingWhileDarkPanel({ states, total }: { states: readonly FlagState[]; total: number }) {
   if (states.length === 0) {
     return (
@@ -639,14 +550,7 @@ function Switch({
   onToggle: () => void;
   critical?: boolean;
   disabled?: boolean;
-  /** True when flipping this changes only this browser session. */
   preview?: boolean;
-  /**
-   * Why this switch is disabled. A dead control must say so on hover, not only
-   * in a panel. Takes precedence over the generic preview text below: "nothing
-   * reads this flag" is more specific than "this is a preview", and the operator
-   * hovering a greyed-out switch is asking the specific question.
-   */
   title?: string;
 }) {
   return (
@@ -658,8 +562,6 @@ function Switch({
       data-preview={preview}
       disabled={disabled}
       aria-pressed={on}
-      // Announced by a screen reader and shown on hover. A switch that stages a
-      // preview and a switch that halts a market must not present identically.
       aria-description={preview ? 'Preview only — changes this browser session, not the platform' : undefined}
       title={title ?? (preview ? 'Preview only — changes this browser session, not the platform' : undefined)}
       onClick={onToggle}
@@ -687,13 +589,6 @@ function CriticalSwitch({
     <Panel
       title="ledger.posting — platform-wide value movement"
       className="adm-panel--warn"
-      // Two claims to get right, and #447 only fixed the first. "Preview only"
-      // is about the BUTTONS — flipping them changes this browser tab. The chip
-      // beside it is about the STATE, and a bare `StateChip` here would say
-      // HALTED/Live as if the console had asked svc-ledger, which it has not:
-      // `posting_freeze` is a durable row on that service and `Ledger ops` is
-      // what reaches it. `RowStateCell` reports the registry's answer AS the
-      // registry's answer.
       actions={
         <span className="adm-inline">
           <Chip tone="warn" dot>
@@ -704,21 +599,6 @@ function CriticalSwitch({
       }
     >
       <div className="adm-stack">
-        {/*
-          THE MOST MISLEADING CONTROL IN THE CONSOLE, BEFORE THIS.
-
-          A panel styled as the platform's emergency stop, a "Halt posting"
-          button behind an acknowledgement checkbox, and a flag switch underneath
-          it — all of which set `overrides` in this component's React state. It
-          read exactly like the money plane's kill and it was a browser boolean,
-          and nothing on the panel said otherwise.
-
-          It is kept, because seeing the resolved value of `ledger.posting` and
-          WHY it resolved that way is genuinely useful. It is de-escalated: warn
-          rather than danger, "preview" in the title bar, and the real control
-          named with a link, so an operator who came here to stop the platform
-          leaves this panel and goes to the one that can.
-        */}
         <div className="adm-callout" data-tone="warn">
           <strong>This panel halts nothing — it previews a flag</strong>
           The buttons below stage a value for <code>ledger.posting</code> in this browser session. There is no durable flag store (§13), so

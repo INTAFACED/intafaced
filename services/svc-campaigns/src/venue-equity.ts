@@ -2,17 +2,11 @@ import type { ServiceAuthMode, ServiceSigner } from '@intafaced/contracts';
 import { serviceCallSigner } from '@intafaced/contracts/service-auth-http';
 import { z } from 'zod';
 
-/**
- * One person's venue equity in one asset (J-campaigns-13 #2 #4): svc-trade `GET /internal/venue/equity?userId=&asset=`,
- * with service credentials. svc-trade reads the venue's own balances of the accounts the person's wallet signed through
- * our door; nothing is kept there. Every failure (transport, a non-2xx, a body that is not the published shape) is
- * `unread` with the code svc-trade gave, or `campaigns.equity_unread`: never 0.
- */
 export interface EquitySource {
   equity(userId: string, asset: string): Promise<{ venueId: string; asOf: string; equity: string } | { unread: string }>;
 }
 
-export const EQUITY_UNREAD = 'campaigns.equity_unread';
+const EQUITY_UNREAD = 'campaigns.equity_unread';
 
 const equitySchema = z.object({
   venueId: z.string().min(1),

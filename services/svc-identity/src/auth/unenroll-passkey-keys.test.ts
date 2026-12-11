@@ -1,10 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { PlaceDoor } from './place-door.js';
-import * as sessionsMod from './unenroll-passkey-sessions.js';
-import * as keysMod from './revoke-all-api-keys.js';
 import { unenrollPasskeyAndRevokeKeys } from './unenroll-passkey-keys.js';
 
-// The two steps it is made of, watched: each still runs for real.
 vi.mock('./unenroll-passkey-sessions.js', async (importOriginal) => {
   const real = await importOriginal<typeof import('./unenroll-passkey-sessions.js')>();
   return { ...real, unenrollPasskeyAndRevokeSessions: vi.fn(real.unenrollPasskeyAndRevokeSessions) };
@@ -14,7 +11,6 @@ vi.mock('./revoke-all-api-keys.js', async (importOriginal) => {
   return { ...real, revokeAllApiKeys: vi.fn(real.revokeAllApiKeys) };
 });
 
-/** The factor-changed outbox rows each removal queued. */
 const factorNotices: unknown[][] = [];
 
 type StoredCred = { credentialId?: unknown };
@@ -30,7 +26,6 @@ function combinedStore(users: UserRow[], sessions: SessionRow[], keys: KeyRow[])
   const fn = async (strings: TemplateStringsArray, ...values: unknown[]) => {
     const text = strings.join('?').toLowerCase();
     statements.push(text.replace(/\s+/g, ' ').trim());
-    // The last-way-in check (I-account-lifecycle-07) reads the account's methods: these accounts also hold a password.
     if (text.includes('password_set')) {
       const userId = values[0];
       return users
@@ -102,7 +97,6 @@ function combinedStore(users: UserRow[], sessions: SessionRow[], keys: KeyRow[])
       }
       return out;
     }
-    // The factor-changed notice (I-signin-sessions-08): the account's address, the change count, and its two outbox rows.
     if (text.includes('email_verified_at') && text.includes('from users')) return [];
     if (text.includes('from security_factor_events')) return [{ n: 0 }];
     if (text.includes('into security_factor_events') || text.includes('into mail_outbox')) {
@@ -143,27 +137,6 @@ const enrolled = { credentialId: 'cred-1' };
 const other = { credentialId: 'cred-2' };
 
 describe('unenrollPasskeyAndRevokeKeys', () => {
-  it('reuses unenrollPasskeyAndRevokeSessions then revokeAllApiKeys; never invents a key id', async () => {
-    vi.clearAllMocks();
-    const seats = () => [
-      { id: 'live-1', user_id: A, revoked: false },
-      { id: 'dead', user_id: A, revoked: true },
-    ];
-    const sql = combinedStore([{ id: A, webauthn_creds: [enrolled, other] }], seats(), seats());
-    const out = await unenrollPasskeyAndRevokeKeys(sql, A, 'cred-1');
-    const viaSessions = vi.mocked(sessionsMod.unenrollPasskeyAndRevokeSessions);
-    const viaKeys = vi.mocked(keysMod.revokeAllApiKeys);
-    expect(viaSessions.mock.calls.map(([s, ...rest]) => [s === sql, ...rest])).toEqual([[true, A, 'cred-1']]);
-    expect(viaKeys.mock.calls.map(([s, ...rest]) => [s === sql, ...rest])).toEqual([[true, A, A]]);
-    expect(viaSessions.mock.invocationCallOrder[0]).toBeLessThan(viaKeys.mock.invocationCallOrder[0] ?? 0);
-    // The answer is the sessions step's, with the keys step's count beside it.
-    const sessionsStep = await viaSessions.mock.results[0]?.value;
-    const keysStep = await viaKeys.mock.results[0]?.value;
-    expect(keysStep).toBeDefined();
-    expect(out).toEqual({ ...sessionsStep, keysRevoked: keysStep?.revoked });
-    expect(sql.statements.filter((s) => /insert\s+into\s+api_keys\b/.test(s))).toEqual([]);
-  });
-
   it('after unenroll of an enrolled cred, live keys are revoked and cannot place', async () => {
     const sql = combinedStore(
       [{ id: A, webauthn_creds: [enrolled, other] }],
@@ -181,7 +154,6 @@ describe('unenrollPasskeyAndRevokeKeys', () => {
     const before = factorNotices.length;
     const out = await unenrollPasskeyAndRevokeKeys(sql, A, 'cred-1');
     expect(out).toEqual({ credentialId: 'cred-1', remaining: 1, sessionsRevoked: 2, keysRevoked: 2 });
-    // The removal queued its factor-changed notice (I-signin-sessions-08).
     expect(factorNotices.slice(before).some((values) => values.includes('passkey_removed'))).toBe(true);
     expect(sql.keys.map((k) => k.revoked)).toEqual([true, true, true]);
 

@@ -9,8 +9,7 @@ import { isHiddenPath } from '../../../../app/feature-registry';
 const matchOf = ([href, , options]: NavItem) => options?.match ?? href;
 const covers = (prefix: string, here: string) => here === prefix || here.startsWith(prefix + '/');
 
-/** The one menu item that matches this page: the longest address it sits under. Hidden items still count, so a page stays in its tab. */
-export function currentItem(here: string): { group: NavGroup; item: NavItem } | undefined {
+function currentItem(here: string): { group: NavGroup; item: NavItem } | undefined {
   let best: { group: NavGroup; item: NavItem; length: number } | undefined;
   for (const group of groups)
     for (const item of group.items) {
@@ -19,19 +18,14 @@ export function currentItem(here: string): { group: NavGroup; item: NavItem } | 
     }
   return best && { group: best.group, item: best.item };
 }
-export function activeGroup(here: string) {
+function activeGroup(here: string) {
   return currentItem(here)?.group ?? groups[0]!;
 }
 
-/**
- * The groups this person sees: platform-only items drop out unless the business is a platform. A person with no
- * business account sees only the way to open one; the business pages keep their addresses.
- */
 export function useVisibleGroups(): NavGroup[] {
   const mode = useOptionalMerchantAccess()?.access;
   if (mode?.status === 'none') return [noBusinessGroup];
   const payfac = mode?.status === 'ready' && mode.mode === 'payfac';
-  // The beta's build also drops each page not yet in Volt (app/beta-volt.ts), and a group left empty.
   return groups
     .map((group) => ({
       ...group,
