@@ -13,8 +13,8 @@ The public market-data websocket gateway (§5.2 `ws.gateway`), its own public or
 - Absence is never a live zero: `404 NoBook`/`NoTape`/`NoBlotter`/`NoPositions`, never an empty list or fabricated snapshot; upstream down is `502`.
 - The single-market door never parses inbound frames; no Origin check, by design. `GET /stream` with no `market` is the multiplexed door (book, trades, ticker, candles; subscribe, unsubscribe, resync; unknown ops ignored); a request naming a market, even empty, never reaches it.
 - Candles come from svc-trade's `/api/v1/ohlcv`, not a second aggregator; empty buckets are absent.
-- A market id is checked against svc-trade's public listing; an unlisted id never reaches a depth call. svc-matching's `/markets` is only unioned in, not the authority (its ids may not intersect the listed ones); a listed market with no book stays open with no snapshot, never an empty sequence-0 book.
-- Over `WS_HIGH_WATER_BYTES` a delta is dropped and the client resnapshots once drained; over `WS_MAX_LAG_TICKS` it closes `1013`. Deltas are dropped, never queued or replayed: a replay buffer is unbounded for a slow client on a fast market, a snapshot is bounded by `WS_DEPTH_LIMIT`.
+- A market id is checked against svc-trade's public listing; an unlisted id never reaches a depth call. svc-matching's `/markets` is unioned in too, so an id only it lists also passes (its ids may not intersect the listed ones); a listed market with no book stays open with no snapshot, never an empty sequence-0 book.
+- Over `WS_HIGH_WATER_BYTES` a delta is dropped and the client resnapshots once drained; over `WS_MAX_LAG_TICKS` it closes `1013`. Only a subscriber over high water loses deltas; connecting and `since` resumes replay from a ring capped at `maxPendingDeltas`.
 
 ## Events
 

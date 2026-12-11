@@ -24,7 +24,7 @@ Routes are `src/routes.ts` (`UPSTREAMS`). An unlisted prefix is 404, never a pas
 - `EDGE_ALLOWED_ORIGINS`: `*` is a boot failure. Unset in `staging`/`prod` is a closed door. Do not re-add the :3000 dev pair.
 - `svc-ws` `/private/stream` checks no `Origin`; an httpOnly session cookie there needs an origin allowlist.
 - `OPTIONS` is answered at the edge from `Origin` alone, never proxied, and runs before the kill-switch guard so an unauthenticated caller cannot learn which modules are halted.
-- Region is resolved server-side only (a client would pick its own regulator); default `XX` means unresolved with open defaults, not a lock-down, and `INTAFACED_REGION_FAIL_CLOSED` refuses it `denied.region_unknown`.
+- Region is resolved server-side only (a client would pick its own regulator); default `XX` means unresolved with open defaults, not a lock-down, and `INTAFACED_REGION_FAIL_CLOSED` refuses it `edge.geo_region_unknown`.
 
 ## Events
 

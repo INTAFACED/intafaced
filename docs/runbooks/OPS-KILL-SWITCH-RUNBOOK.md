@@ -16,7 +16,7 @@ Law: `INTAFACED_DEFINITIVE_BUILD.md` section 14.6: edge fail-closed, never trap 
 
 ## Use
 
-Kill or enable via `apps/admin` (`EDGE_URL`, `ADMIN_OPERATOR_TOKEN` with `admin:write` + MFA; reason of at least 12 characters). `unconfigured`: fix console env, do not trust a local staged flip. `unreachable`: the edge refused or timed out; check token scopes, MFA, edge health. Break-glass: `POST $EDGE_URL/admin/kill-switches` with `{"module","disabled","reason"}`.
+Kill or enable via `apps/admin` (`EDGE_URL`, `ADMIN_OPERATOR_TOKEN` with `admin:write` + MFA; reason of at least 12 characters). `unconfigured`: fix console env, do not trust a local staged flip. `refused` (HTTP 401 or 403): check token scopes and MFA. `unreachable`: the edge timed out or failed; check edge health. Break-glass: `POST $EDGE_URL/admin/kill-switches` with `{"module","disabled","reason"}`.
 
 Ledger freeze needs `admin:treasury` (`ADMIN_TREASURY_TOKEN`): `POST $EDGE_URL/admin/ledger/freeze` with `{"reason"}`, `/admin/ledger/unfreeze` with `{}`. Without `LEDGER_URL` on svc-edge: 503 `edge.ledger_unreachable`. Freeze after an unverifiable book, not instead of killing one module.
 

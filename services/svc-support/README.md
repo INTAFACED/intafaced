@@ -12,8 +12,8 @@ Support desk for `ops.support`: refunds are requests only, no ledger posts or ba
 - Attachments refuse `support.attachment_store` in production; `local-test-*` adapters boot only when `APP_ENV` is exactly `dev` or `test`.
 - Balance disclosure (RC-support-public-01, J-support-public-20 #2): refusal is `support.verification_checks_required` (journey test on main wins over the spec's name); no owner door exists, so checks refuse `support.disclosure_unwired`; add none. Only a sha256 digest is stored.
 - `mergeTickets` is irreversible.
-- Once any desk group exists, agents see only their groups' tickets (others read as not found); a lead can join any group, so scope limits agents, not leads.
-- Internal notes and agent-set properties (`ticket_properties`) never reach the ticket owner.
+- Once any desk group exists, agents see only their groups' tickets and ones assigned to them, ungrouped ones only for a lead, and roles in `SUPPORT_ALL_GROUPS_ROLES` see every group (others read as not found); a lead can join any group, so scope limits agents, not leads.
+- Internal notes never reach the ticket owner; agent-set `ticket_properties` reach them only as `priority` and `ticketType`, where `customerSees` allows.
 
 ## Events
 

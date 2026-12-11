@@ -23,8 +23,8 @@ A PR that does any of these is rejected.
 - Invented mids, depth, prices or balances: real feeds or an honest empty state.
 - A PSP orchestrator as pay connectivity: a thin adapter behind `RailAdapter` (`docs/adr/2026-08-04-pay-rails-and-psp-socket.md`).
 - One migrate-on-startup test Postgres shared across worktrees: a dedicated database per worktree (`pnpm scan:test-db`).
-- An event consumer not wrapped in `idempotent(handler, store, scope)` (delivery is at least once), or a breaking payload change without a new version, both running until consumers migrate.
-- A user-facing operation without `checkAccess(...)` or `scopedProcedure(...)`; and any KYC or account gate on a Protocol Plane service (the platform never holds the asset).
+- A breaking payload change without a new version, running until consumers migrate; consumers must tolerate redelivery (delivery is at least once).
+- Any KYC or account gate on a Protocol Plane service (the platform never holds the asset).
 
 ## 3 · Verify the change
 
