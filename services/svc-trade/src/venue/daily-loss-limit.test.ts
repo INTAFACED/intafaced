@@ -425,5 +425,13 @@ describe('the daily loss limit at the door, on the TEST venue', { timeout: 60_00
         warnedAt: expect.any(Date),
       },
     ]);
+
+    // A replay of a key already signed is answered from the store, never counted by the limit again (#15153).
+    const replayed = await advisoryDoor.prepare(principal, { owner, signer, intent: earlyAdvisory });
+    expect(replayed).toMatchObject({ reused: true, signed: true });
+    expect(replayed.warnings).toBeUndefined();
+    expect(await advisoryStore.warned(key)).toHaveLength(1);
+    const replayedBuy = await blockingDoor.prepare(principal, { owner, signer, intent: buy });
+    expect(replayedBuy).toMatchObject({ reused: true, signed: true });
   });
 });

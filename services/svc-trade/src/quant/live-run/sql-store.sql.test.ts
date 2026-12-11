@@ -2,8 +2,11 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import type { Principal } from '@intafaced/auth';
 import { createTestDatabase, type TestDatabase } from '@intafaced/db';
 import { parseAmount } from '@intafaced/ledger-client/money';
+import type { ApprovalBook } from '../../admin/common.js';
+import { StrategyHaltDesk } from './halts.js';
 import { SqlLiveRunStore } from './sql-store.js';
 import { liveOrderKey, type LiveOrderRecord, type LiveRunRecord } from './store.js';
 
@@ -142,5 +145,44 @@ describe('the live run store on Postgres', () => {
     expect(await store.admitOrder(order(2), ['running'])).toMatchObject({ refused: 'state' });
     await store.log(USER, RUN, new Date(), 'stopped', 'TEST');
     expect((await store.events(USER, RUN)).map((e) => e.kind)).toEqual(['stopped']);
+  });
+
+  // Catches: the founder who proposed a restore confirming it, or being the one who approved it, so one person lifts a halt (#15153); only a browser journey ran this, and the approval book's own requester check hides the second refusal.
+  it('a halt is lifted only by two founders: the proposer can neither confirm the restore nor be its approver', async () => {
+    const founder = (n: string) => ({ userId: n, sub: n, scopes: ['admin:read', 'admin:write'] }) as unknown as Principal;
+    const [first, second, third] = [
+      'f0000000-0000-4000-8000-0000000000a1',
+      'f0000000-0000-4000-8000-0000000000a2',
+      'f0000000-0000-4000-8000-0000000000a3',
+    ];
+    let approver = third;
+    const approvals: ApprovalBook = { consume: async () => ({ ok: true, approverId: approver, requesterId: first }) };
+    const desk = new StrategyHaltDesk({ sql: db!.sql, approvals, now: () => new Date() });
+    const halt = await desk.halt(founder(first), {
+      requestId: 'b0000000-0000-4000-8000-0000000000a1',
+      userId: USER,
+      strategyId: 'trend',
+      reason: 'TEST risk review',
+    });
+    const restore = await desk.propose(founder(first), {
+      requestId: 'b0000000-0000-4000-8000-0000000000a2',
+      op: 'restore',
+      haltId: halt.id,
+      reason: 'TEST review done',
+      approvalId: 'TEST-approval-restore',
+    });
+    const confirm = (by: string, operationId: string) => desk.confirm(founder(by), { requestId: restore.id, operationId });
+    await expect(confirm(first, 'TEST-op-1')).rejects.toMatchObject({ code: 'approval_mismatch' });
+    approver = first;
+    await expect(confirm(second, 'TEST-op-2')).rejects.toMatchObject({ code: 'approval_mismatch' });
+    expect(await desk.haltOf(USER, 'trend')).toMatchObject({ id: halt.id });
+    approver = third;
+    expect(await confirm(second, 'TEST-op-3')).toMatchObject({
+      status: 'applied',
+      proposedBy: first,
+      confirmedBy: second,
+      approverId: third,
+    });
+    expect(await desk.haltOf(USER, 'trend')).toBeNull();
   });
 });

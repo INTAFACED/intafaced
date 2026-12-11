@@ -116,6 +116,11 @@ describe('UserVenueRouter', () => {
       [A, 'signable', 'up', true],
       [B, 'connect', 'up', true],
     ]);
+    // The route preview offers only the venue this wallet can sign for; the other is left out as no_account (#15153).
+    const route = await r.routePreview(USER, who, buy('0.01', 'p1'));
+    expect(route.chosen?.venueId).toBe(A);
+    expect(route.others).toEqual([]);
+    expect(route.excluded).toEqual([expect.objectContaining({ venueId: B, code: 'no_account' })]);
     for (const v of read.venues) {
       const book = (await sim(v.venueId!).book('BTC-USDC', 5)).value;
       expect(v.book!.value.asks.map((l) => [formatAmount(l.price), formatAmount(l.amount)])).toEqual(
