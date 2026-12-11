@@ -6,13 +6,6 @@ import { createTestDatabase, type TestDatabase } from '@intafaced/db';
 import { parseAmount } from '@intafaced/ledger-client/money';
 import { SqlVenueSellQuoteStore, presentVenueSellQuote, type VenueSellQuote } from './venue-sell-quotes.js';
 
-/**
- * Convert's venue sell quotes on Postgres (J-cex-spot-17 #8, drizzle/20261110023522_venue_sell_quotes.sql): a quote is
- * stored exactly as the venue gave it, to the last of 18 decimals, written once under its business key, newest first, and
- * a figure the venue did not give stays not known. The database refuses a known figure with no amount, an unknown one
- * with an amount, and a fill larger than the sell.
- */
-
 const here = dirname(fileURLToPath(import.meta.url));
 const drizzle = join(here, '..', '..', 'drizzle');
 const migrations = readdirSync(drizzle)

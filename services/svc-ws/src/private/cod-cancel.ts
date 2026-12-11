@@ -6,10 +6,6 @@ export interface HttpTradeCancelPortOptions {
   readonly fetch?: typeof globalThis.fetch;
 }
 
-/**
- * User-token forward to svc-trade `DELETE /api/v1/orders`. Not a service secret.
- * Unreachable / non-JSON → `reached: false` — never an invented empty cancel set.
- */
 export class HttpTradeCancelPort implements TradeCancelPort {
   readonly #baseUrl: string;
   readonly #timeoutMs: number;

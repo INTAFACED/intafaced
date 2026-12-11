@@ -20,35 +20,10 @@ import { encodePrivatePositionFrame, encodePrivatePositionsSnapshotFrame } from 
 
 export { ORDERS_ENGINE_UNAVAILABLE };
 
-/**
- * PRIVATE ORDER / FILL / POSITION FAN-OUT.
- *
- * Fans trade-owned lifecycle frames to sockets authenticated as that user only.
- * This hub never places orders, never opens positions, and never holds balances —
- * it is a mirror of events for clients that already know the user.
- *
- * ── Empty ≠ zero
- *
- * An unseeded blotter, a matching 404, or a no-blotter seed is **absence**.
- * Emitting `{ orders: [] }` / `{ positions: [] }` (or a JSON `[]`) would let a
- * client treat that as a live zero book of nothing. Listed seats stay
- * subscribed with no blotter frames until a real order or position exists.
- * Matching-down is **named** (`orders.engine_unavailable`) — never a blank
- * blotter that looks like a quiet book. Fills are never invented. Ready frames
- * (`type: "ready"`) are honesty about the bus. A `type: "snapshot"` hydrate
- * (including `orders: []`) is a reconnect book, not a live-zero delta — empty
- * list is honest empty, not omitted, and is skipped when the engine is down.
- */
-
 export type PrivateSink = DepthSink;
 
-/** Private socket catalog. Omit on attach = orders, fills and positions (back-compat); `balances` only by name. */
 export type PrivateStreamChannel = 'orders' | 'fills' | 'positions' | 'balances';
 
-/**
- * One change in the balance of a person's own venue account (J-cex-spot-15 #9): the venue's new total, what changed it
- * and the change's id. Fanned to that person's `balances` seats only, once per id.
- */
 export interface PrivateBalanceUpdate {
   readonly changeId: string;
   readonly userId: string;
@@ -63,9 +38,7 @@ export interface PrivateBalanceUpdate {
   readonly ts: string;
 }
 
-/** How many change ids the hub keeps per person to ignore a repeat. A repeat older than these is sent again. */
 const BALANCE_SEEN_PER_USER = 4096;
-/** How many people's change ids the hub keeps; the person whose ids were touched least recently is forgotten first. */
 const BALANCE_SEEN_USERS = 10_000;
 
 function encodePrivateBalanceFrame(update: PrivateBalanceUpdate): string {
@@ -108,7 +81,6 @@ export interface PrivatePositionUpdate {
   readonly userId: string;
   readonly marketId: string;
   readonly symbol: string;
-  /** Includes `closing` — voluntary exit waiting on a mark (ADR 2026-08-07). */
   readonly status: 'open' | 'closing' | 'closed' | 'liquidated';
   readonly side: 'long' | 'short';
   readonly contracts: string;
@@ -127,34 +99,14 @@ export interface PrivatePositionUpdate {
 }
 
 export interface PrivateOrderHubOptions {
-  /** Owner-published lag buffer bound. Unset = unpublished; attach refuses. Never invent 1048576. */
   readonly highWaterBytes: number | undefined;
-  /** Owner-published lag ticks. Unset = unpublished; attach refuses. Never invent 20. */
   readonly maxLagTicks: number | undefined;
   readonly maxConnections: number | undefined;
-  /**
-   * Owner-published ceiling per principal so one user cannot fill the replica
-   * pool. Blank / omitted is unpublished — attach refuses
-   * `ws.private_max_connections_per_user_unset`. Never invent 16.
-   */
   readonly maxConnectionsPerUser?: number;
-  /**
-   * Optional cold-start fetch (tests / future matching blotter). Empty or throw
-   * is absence — never flushed as `{ orders: [] }`. Fills are never seeded.
-   */
   readonly seedOrders?: (userId: string) => Promise<readonly PrivateOrderUpdate[]>;
-  /**
-   * Optional cold-start fetch for positions. Empty or throw is absence — never
-   * flushed as `{ positions: [] }`.
-   */
   readonly seedPositions?: (userId: string) => Promise<readonly PrivatePositionUpdate[]>;
 }
 
-/**
- * `{ orders: [] }` / `{ positions: [] }` / `{ fills: [] }` / JSON `[]` on the
- * wire is a priced empty blotter. Empty is absent: no frame, not a live zero
- * book of nothing. Ready frames are not a snapshot.
- */
 export function isLiveZeroBlotterPayload(value: unknown): boolean {
   if (Array.isArray(value) && value.length === 0) return true;
   if (value === null || typeof value !== 'object') return false;
@@ -175,10 +127,6 @@ function isLiveZeroBlotterFrame(frame: string): boolean {
   }
 }
 
-/**
- * Matching 404 / no private blotter. Absence, not engine-down — callers must
- * not coerce it into `{ orders: [] }` or a status frame.
- */
 class PrivateNoBlotterError extends Error {
   constructor(readonly userId: string) {
     super(`${userId}: matching holds no blotter`);
@@ -201,13 +149,11 @@ function ordersEngineUnavailableFrame(userId: string, channel: 'orders' | 'fills
 interface Subscription {
   readonly userId: string;
   readonly sink: PrivateSink;
-  /** `null` = every private channel (default attach). */
   readonly channel: PrivateStreamChannel | null;
   lagTicks: number;
   closed: boolean;
   hydrated: boolean;
   pending: string[];
-  /** Ids already sent live while this seat's cold seed is still in flight. */
   liveDuringSeed: { orders: Set<string>; positions: Set<string> } | null;
 }
 
@@ -215,7 +161,6 @@ const NO_LOG: HubLogger = { info: () => undefined, warn: () => undefined };
 
 const READY_CHANNELS = ['orders', 'fills', 'positions'] as const;
 
-/** Orders and fills seats carry the engine's trading and status frames; positions and balances seats never do. */
 const carriesEngineFrames = (channel: PrivateStreamChannel | null) => channel !== 'positions' && channel !== 'balances';
 
 export class PrivateOrderHub {
@@ -225,11 +170,8 @@ export class PrivateOrderHub {
   #droppedFrames = 0;
   #evictions = 0;
   #updates = 0;
-  /** Matching-down (process-wide). Distinct from a 404 / empty blotter. */
   #engineUnavailable = false;
-  /** Matching-up, not taking submits. '*' = venue halt-all. */
   readonly #trading = new Map<string, OrdersMatchingTradingCode>();
-  /** Per person, the balance change ids already fanned out, oldest first (a repeat is ignored). */
   readonly #balanceSeen = new Map<string, Set<string>>();
 
   constructor(options: PrivateOrderHubOptions, log: HubLogger = NO_LOG) {
@@ -241,12 +183,10 @@ export class PrivateOrderHub {
     return this.#subscriptions.size;
   }
 
-  /** Per-hub seat ceiling (same bound attach enforces). Not process-wide. Unset = unpublished. */
   get maxConnections(): number | undefined {
     return this.#options.maxConnections;
   }
 
-  /** Per-principal cap on the private hub. Unset = unpublished (never invent 16). */
   get maxConnectionsPerUser(): number | undefined {
     return this.#options.maxConnectionsPerUser;
   }
@@ -281,15 +221,6 @@ export class PrivateOrderHub {
     };
   }
 
-  /**
-   * Register a sink for `userId`. Returns a detach function, or `null` when the
-   * hub is at capacity (sink is closed with 1013 before return). Callers must
-   * not send ready frames after a null — that would claim a subscription the
-   * hub never held.
-   *
-   * `channel` is an optional fan-out filter. Omitted / null still delivers all
-   * three private channels; owner isolation is unchanged.
-   */
   attach(
     userId: string,
     sink: PrivateSink,
@@ -341,7 +272,6 @@ export class PrivateOrderHub {
     this.#subscriptions.add(sub);
     if (this.#engineUnavailable) this.#queueOrWriteUnavailable(sub);
     else this.#queueOrWriteTrading(sub);
-    // A balances seat carries no blotter: nothing to seed.
     if ((this.#options.seedOrders || this.#options.seedPositions) && channel !== 'balances') {
       void this.#seed(sub);
     }
@@ -351,7 +281,6 @@ export class PrivateOrderHub {
     };
   }
 
-  /** Flush live frames that arrived while the reconnect snapshot was in flight. */
   releaseSnapshot(sink: PrivateSink): void {
     for (const sub of this.#subscriptions) {
       if (sub.closed || sub.sink !== sink) continue;
@@ -379,12 +308,7 @@ export class PrivateOrderHub {
     }
   }
 
-  /**
-   * Matching 404 / empty / throw is absence. Replay real rows only — never
-   * `{ orders: [] }` or `{ positions: [] }`. Fills are never seeded.
-   */
   async #seed(sub: Subscription): Promise<void> {
-    // A live row that leaves during an await is newer than this cold fetch.
     const live = { orders: new Set<string>(), positions: new Set<string>() };
     sub.liveDuringSeed = live;
     try {
@@ -458,12 +382,6 @@ export class PrivateOrderHub {
     }
   }
 
-  /**
-   * Re-announce channel ready + bus honesty to every live seat.
-   * Used when the private half attaches after sockets already connected
-   * with `bus: false` (boot tape-up / private-down). Does not invent
-   * order/fill/position frames.
-   */
   announceBus(bus: boolean): void {
     for (const sub of this.#subscriptions) {
       if (sub.closed) continue;
@@ -474,11 +392,6 @@ export class PrivateOrderHub {
     }
   }
 
-  /**
-   * Matching is down. Named disclosure once per down-edge so a private seat
-   * cannot read silence as a blank blotter. Positions-only seats skip — they
-   * are not the matching orders book.
-   */
   markEngineUnavailable(): void {
     const first = !this.#engineUnavailable;
     this.#engineUnavailable = true;
@@ -489,19 +402,10 @@ export class PrivateOrderHub {
     }
   }
 
-  /** Matching answered again. Status is not retracted; live order frames resume. */
   noteEngineUp(): void {
     this.#engineUnavailable = false;
   }
 
-  /**
-   * Matching is up and this market (or the venue) is not taking submits.
-   * Named so a blotter cannot be read as tradable. Cancels still flow.
-   * `marketId` `*` is venue halt-all. Only a confirmed OPEN clears that name; omitted flags stay unknown. A cleared market
-   * or venue halt tells seats that already have it that submits resumed.
-   * Not a price and not an invented OPEN. Prelaunch, expire, and delist are
-   * not that door.
-   */
   noteMatchingTrading(
     marketId: string,
     depthCode: DepthMatchingTradingCode | null,
@@ -583,17 +487,10 @@ export class PrivateOrderHub {
   }
 
   publishPosition(update: PrivatePositionUpdate): void {
-    // Freeze strips unknown keys (including a fabricated `positions: []`).
-    // Refuse the live-zero blotter on the update, before encode, or honesty
-    // tests and tip Tests(full) see a real-looking position frame.
     if (isLiveZeroBlotterPayload(update)) return;
     this.#fanout(update.userId, 'positions', encodePrivatePositionFrame(update), update.positionId);
   }
 
-  /**
-   * One change in a person's own venue balance (J-cex-spot-15 #9), to their `balances` seats only. A change id already
-   * fanned out to this person is ignored: the watch publishes again under the same id after a restart.
-   */
   publishBalance(update: PrivateBalanceUpdate): void {
     let seen = this.#balanceSeen.get(update.userId);
     if (seen?.has(update.changeId)) return;
@@ -614,11 +511,6 @@ export class PrivateOrderHub {
     this.#fanout(update.userId, 'balances', encodePrivateBalanceFrame(update), null);
   }
 
-  /**
-   * Socket bytes plus frames still held for hydration. A stuck open-orders
-   * read never hands those frames to the kernel, so the socket mark alone
-   * would let `pending` grow without the lag check.
-   */
   #overHighWater(sub: Subscription): boolean {
     const limit = this.#options.highWaterBytes;
     if (!isPublishedHighWaterBytes(limit)) return false;
@@ -670,12 +562,6 @@ export class PrivateOrderHub {
     }
   }
 
-  /**
-   * Quiet-period lag sweep. Publish-path lag only fires when events arrive for
-   * that user — a slow socket that stops draining can pin a seat forever if
-   * the market is quiet. Gateway heartbeat calls this so private matches depth:
-   * lag over high-water for maxLagTicks → 1013, seat freed.
-   */
   sweepLag(): void {
     for (const sub of [...this.#subscriptions]) {
       if (sub.closed) continue;
@@ -691,14 +577,12 @@ export class PrivateOrderHub {
     this.#evictions++;
     sub.closed = true;
     this.#subscriptions.delete(sub);
-    // Align with depth/trade: lag is try-later (1013), not policy (1008).
     try {
       sub.sink.close(
         CLOSE_TRY_LATER,
         `slow consumer: outbound buffer over ${this.#options.highWaterBytes} bytes for ${sub.lagTicks} ticks`,
       );
     } catch {
-      /* already gone */
     }
     this.#log.warn({ userId: sub.userId }, 'ws-private: evicted lagging client');
   }
@@ -709,7 +593,6 @@ export class PrivateOrderHub {
       try {
         sub.sink.close(1001, reason);
       } catch {
-        /* ignore */
       }
     }
     this.#subscriptions.clear();
