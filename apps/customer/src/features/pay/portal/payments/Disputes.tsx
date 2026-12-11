@@ -310,15 +310,7 @@ function DisputeShortfallCover({ portal, merchantId }: { portal: PortalApi; merc
   );
 }
 
-export function DisputeDetailView({
-  portal,
-  dispute,
-  reload,
-}: {
-  portal: PortalApi;
-  dispute: Resource<DisputeDetail>;
-  reload: () => void;
-}) {
+function DisputeDetailView({ portal, dispute, reload }: { portal: PortalApi; dispute: Resource<DisputeDetail>; reload: () => void }) {
   const { t } = portalCopy.useCopy();
   return (
     <div className="lt-stack">

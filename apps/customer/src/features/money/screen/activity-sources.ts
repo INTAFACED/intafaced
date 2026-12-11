@@ -197,7 +197,7 @@ export interface VenueDepositRead {
 
 const SCALE = 10n ** 18n;
 
-export function product(a: string, b: string): string {
+function product(a: string, b: string): string {
   const raw = parseAmount(a) * parseAmount(b);
   return formatAmount((raw + SCALE - 1n) / SCALE);
 }
