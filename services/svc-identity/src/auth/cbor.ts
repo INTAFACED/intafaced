@@ -1,20 +1,7 @@
-/**
- * Minimal CBOR (RFC 8949) encode/decode for the WebAuthn surface only.
- *
- * WebAuthn needs maps, byte strings, text, integers, and arrays — nothing
- * more. Pulling a general CBOR library into the authentication path would be
- * trusting a large surface we cannot check against the few shapes we use.
- */
-
 export type CborValue = number | bigint | string | Uint8Array | boolean | null | CborValue[] | CborMap;
 
 export type CborMap = Map<CborValue, CborValue> | { [key: string]: CborValue };
 
-/**
- * Maximum enclosing arrays or maps. WebAuthn COSE keys and attestation maps
- * are only a few levels deep. The cap sits far below the stack, so a nested
- * one-element array is rejected before the walk overflows.
- */
 const MAX_CBOR_NESTING_DEPTH = 32;
 
 export function decodeCbor(input: Uint8Array): CborValue {
@@ -23,14 +10,11 @@ export function decodeCbor(input: Uint8Array): CborValue {
   return value;
 }
 
-/** Read one item at a protocol-defined boundary; the caller must validate the remaining bytes. */
 export function decodeCborItem(input: Uint8Array): { value: CborValue; bytesRead: number } {
   const view = new DataView(input.buffer, input.byteOffset, input.byteLength);
   let offset = 0;
 
   function read(depth: number): CborValue {
-    // Each array element and each map key and value calls read again.
-    // A nested one-element array grows the stack with no bound. Stop first.
     if (depth > MAX_CBOR_NESTING_DEPTH) throw new Error('CBOR: nesting too deep');
     if (offset >= input.length) throw new Error('CBOR: unexpected end of input');
     const initial = input[offset++]!;
@@ -81,8 +65,6 @@ export function decodeCborItem(input: Uint8Array): { value: CborValue; bytesRead
         const view = input.subarray(offset, offset + len);
         if (view.length !== len) throw new Error('CBOR: truncated bytes');
         offset += len;
-        // subarray shares the caller buffer. A reused request would rewrite
-        // credential bytes already returned, so hand back a copy.
         return new Uint8Array(view);
       }
       case 3: {
@@ -90,8 +72,6 @@ export function decodeCborItem(input: Uint8Array): { value: CborValue; bytesRead
         const slice = input.subarray(offset, offset + len);
         if (slice.length !== len) throw new Error('CBOR: truncated text');
         offset += len;
-        // Replacement mode maps every ill-formed sequence to U+FFFD, so
-        // distinct bad text keys collapse to one string. Reject them.
         try {
           return new TextDecoder('utf-8', { fatal: true }).decode(slice);
         } catch (err) {
@@ -108,8 +88,6 @@ export function decodeCborItem(input: Uint8Array): { value: CborValue; bytesRead
       case 5: {
         const len = asLength(argument());
         const map = new Map<CborValue, CborValue>();
-        // A 64-bit argument is a bigint; a shorter argument of the same
-        // integer is a number. Map treats those as different keys.
         const repeatsKey = (k: CborValue): boolean => {
           if (map.has(k)) return true;
           if (typeof k === 'number' && Number.isSafeInteger(k)) return map.has(BigInt(k));
@@ -231,8 +209,6 @@ export function encodeCbor(value: CborValue): Uint8Array {
 export function mapGet(map: CborValue, key: CborValue): CborValue | undefined {
   if (!(map instanceof Map)) return undefined;
   if (map.has(key)) return map.get(key);
-  // Integer keys may arrive as bigint from major-type-0 with 64-bit argument;
-  // normalise a few common cases.
   if (typeof key === 'number') {
     if (map.has(BigInt(key))) return map.get(BigInt(key));
   }

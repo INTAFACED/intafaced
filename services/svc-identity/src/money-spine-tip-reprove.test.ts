@@ -1,16 +1,3 @@
-/**
- * D26-P2-12 — tip re-prove of identity money doors.
- *
- * Matching + ledger own the tradeFill spine; identity owns the two money
- * doors that still touch ledger recipes on tip: affiliates.payout (posts
- * through ledger-client) and subAccounts.assertTransferDoor (pure assert —
- * money services call it before recipes.subAccountTransfer). Softening either
- * into a silent invent / silent post fails here while engine-only suites could
- * stay green.
- *
- * Class: N (honesty). Leverage: createIdentityRouter + MemoryLedger + recipes
- * (Phase A — no second book).
- */
 import { describe, expect, it } from 'vitest';
 import { issueAccessToken, verifyAccessToken } from '@intafaced/auth';
 import type { Context } from '@intafaced/contracts';
@@ -108,7 +95,6 @@ describe('D26-P2-12 tip re-prove — identity money doors', () => {
     const ledger = await fundedLedger();
     const store = new MemoryAccrualStore();
     await store.saveRows([accrualRow()]);
-    // Every beneficiary's account is active: this test is about the payout's keys, not the account check (#4689).
     const auth = {
       accountState: async (userId: string) => ({ userId, status: 'active', kycTier: 'basic', archived: false }),
     } as AuthService;
@@ -118,7 +104,6 @@ describe('D26-P2-12 tip re-prove — identity money doors', () => {
       registrationOpen: true,
       accruals: store,
       accrualTierLaw: publishedLaw,
-      // TEST programme depth (RC-campaigns-07): blank refuses every payout before the rate law.
       programmeDepth: 5,
       ledger: affiliatePayoutLedgerOver(ledger),
       freeze: { frozenIds: async () => new Set<string>() } as unknown as FreezeService,
@@ -144,7 +129,6 @@ describe('D26-P2-12 tip re-prove — identity money doors', () => {
       registrationOpen: true,
       accruals: store,
       accrualTierLaw: publishedLaw,
-      // TEST programme depth (RC-campaigns-07): blank refuses every payout before the rate law.
       programmeDepth: 5,
       ledger: affiliatePayoutLedgerOver(ledger),
       freeze: { frozenIds: async () => new Set<string>() } as unknown as FreezeService,
@@ -172,7 +156,6 @@ describe('D26-P2-12 tip re-prove — identity money doors', () => {
     const auth = {
       assertSubAccountTransferDoor: async () => {
         doorCalls += 1;
-        // Production code for a missing id — never invents primary (§ SPEC-SUBACCOUNTS).
         throw new AuthError('from and to sub-account ids are required', 'auth.sub_account_required');
       },
     } as unknown as AuthService;

@@ -76,16 +76,11 @@ async function mapped<T>(fn: () => Promise<T>): Promise<T> {
     throw error;
   }
 }
-/** The public settings store, or a refusal that names why there is none (svc-ops runs without its database). */
 function settingsBook(book: PublicSettingsBook | undefined): PublicSettingsBook {
   if (!book) throw new TRPCError({ code: 'PRECONDITION_FAILED', message: 'ops.crm.storage_unconfigured' });
   return book;
 }
 
-/**
- * The public read's one named refusal, as `settingsBook` and `mapped` already shape it: PRECONDITION_FAILED with the code
- * as its message. Passed on unchanged; any other error leaves as it did.
- */
 const storageRefusal: RefusalOf = (err) =>
   err instanceof TRPCError && err.message === 'ops.crm.storage_unconfigured' ? { code: err.message, error: err } : undefined;
 
@@ -469,8 +464,6 @@ export function createOutreachRouter(crm: OutreachCrm, authority: FounderAuthori
     engagement: staffRead
       .output(z.object({ status: z.literal('disabled'), reason: z.literal('api_access_unavailable') }))
       .query(() => ({ status: 'disabled' as const, reason: 'api_access_unavailable' as const })),
-    // SP-pages-02: the public partner page reads where the invitation site is served and the programme terms. A blank
-    // value is null, never an error; a founder sets them with a reason, from the revision they read.
     publicSettings: mountRecord(OPS_OUTREACH_PUBLIC_SETTINGS, () => mapped(() => settingsBook(publicSettings).get()), storageRefusal),
     setPublicSettings: staffWrite
       .input(outreachPublicSettingsSetInputSchema)

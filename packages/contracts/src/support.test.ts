@@ -83,7 +83,6 @@ describe('SupportContract searchKb / getKbArticle — public doors', () => {
 
 describe('phishing report contract (I-signin-sessions-27)', () => {
   it('accepts phishing as a category and still accepts the four older ones', () => {
-    // `scam` is a category since J-bank-18 #3 (BK-safe-02); an unknown category still refuses.
     for (const category of ['account', 'trading', 'deposit_withdraw', 'other', 'phishing', 'scam']) {
       expect(supportTicketCategorySchema.safeParse(category).success, category).toBe(true);
     }

@@ -14,8 +14,6 @@ describe('decimal discipline — the wire refuses what a number cannot carry', (
   });
 
   it('REFUSES a JSON number rather than coercing it', () => {
-    // This is the whole reason the module exists. A coercion here is a fill
-    // that is wrong in the last decimal place and looks perfect in a log.
     expect(() => readDecimal(30000.1, 'binance', 'price')).toThrow(VenueDecimalError);
     expect(() => readDecimal(30000.1, 'binance', 'price')).toThrow(/binance\.price.*JSON number/);
   });
@@ -43,8 +41,6 @@ describe('decimal discipline — the wire refuses what a number cannot carry', (
     });
 
     it('refuses a string that Number() would silently turn into a plausible sequence', () => {
-      // Number('') === 0 and Number('  7 ') === 7. A sequence of 0 that was
-      // really an empty field defeats every gap check downstream.
       expect(() => readInteger('', 'v', 'sequence')).toThrow(VenueDecimalError);
       expect(() => readInteger('  7 ', 'v', 'sequence')).toThrow(VenueDecimalError);
       expect(() => readInteger('7.5', 'v', 'sequence')).toThrow(VenueDecimalError);
@@ -110,7 +106,6 @@ describe('unified instrument', () => {
       const price = parseAmount('30000.3');
       const buy = roundToTick(price, tick, 'buy');
       const sell = roundToTick(price, tick, 'sell');
-      // A buy must not rest above the requested limit. A sell must not rest below it.
       expect(buy <= price).toBe(true);
       expect(sell >= price).toBe(true);
       expect(formatAmount(buy)).toBe('30000');
@@ -207,7 +202,6 @@ describe('book top', () => {
 
   it('detects a crossed book — the symptom of a missed removal', () => {
     expect(isCrossed(topOfBook([level('30003', '1')], [level('30002', '1')]))).toBe(true);
-    // Touching counts: bid === ask cannot rest on a real venue either.
     expect(isCrossed(topOfBook([level('30002', '1')], [level('30002', '1')]))).toBe(true);
     expect(isCrossed(topOfBook([level('30001', '1')], [level('30002', '1')]))).toBe(false);
     expect(isCrossed(topOfBook([], []))).toBe(false);
@@ -217,7 +211,6 @@ describe('book top', () => {
 describe('funding', () => {
   it('annualises so two venues on different clocks can be compared', () => {
     const eightHourly = annualisedFundingRate({ rate: parseAmount('0.0001'), intervalSeconds: 28_800 });
-    // 31_536_000 / 28_800 = 1095 settlements a year.
     expect(formatAmount(eightHourly)).toBe('0.1095');
   });
 
@@ -227,8 +220,6 @@ describe('funding', () => {
   });
 
   it('refuses a blank or corrupt interval instead of inventing a zero funding rate', () => {
-    // Zero on a real clock is a real annualised rate. One settlement a year is
-    // the last interval that still annualises to that rate.
     expect(annualisedFundingRate({ rate: 0n, intervalSeconds: 28_800 })).toBe(0n);
     expect(formatAmount(annualisedFundingRate({ rate: parseAmount('0.0001'), intervalSeconds: 31_536_000 }))).toBe('0.0001');
 
@@ -259,7 +250,6 @@ describe('credentials — the loud failure', () => {
       const missing = error as VenueCredentialsMissingError;
       expect(missing.venueId).toBe('binance');
       expect(missing.operation).toBe('placeOrder');
-      // The message has to tell the owner what to do, not just that it failed.
       expect(missing.message).toContain('TRADE-ONLY key');
       expect(missing.message).toContain('Venue Vault');
     }

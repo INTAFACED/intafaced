@@ -36,20 +36,12 @@ describe('FH-SEC-01 safe-regex (RE2)', () => {
     expect(isSafeMethodId('a'.repeat(65))).toBe(false);
   });
 
-  /**
-   * Classic catastrophic backtracking pattern on JS RegExp:
-   *   /^(a+)+$/ against 'a'.repeat(N) + '!'
-   * RE2-class matchers stay linear. We assert the call returns promptly
-   * and does not hang the test process (vitest default timeout).
-   */
   it('evil nested quantifier pattern does not hang on adversarial input', () => {
     const evil = 'a'.repeat(40) + '!';
     const started = Date.now();
-    // re2js may reject the pattern or match linearly — either is safe vs hang.
     const r = safeTest('^(a+)+$', evil);
     const elapsed = Date.now() - started;
     expect(elapsed).toBeLessThan(500);
-    // Result is either refuse pattern, or ok with matched=false (linear fail).
     if (r.ok) {
       expect(r.matched).toBe(false);
     } else {

@@ -1,19 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { countPlanted, countRule } from '../../../../tooling/lint/count-rule.mjs';
 
-/**
- * UI-SPEC 1.1 rule 5 and COMPONENT-PLAN 3.4: money never becomes a float. Floats are
- * allowed only for drawing (sparklines, charts, the light objects in `lit/fx/`) and for
- * the design values in `theme/` (spacing, type and radius sizes). Everything else in the
- * kit that touches an amount must stay on decimal strings and bigint.
- *
- * Held by the lint rule garden/no-number-money, which judges every file under `src/` but
- * those (tooling/lint/oxlint-plugin-garden/money-rules.js): a component in a subfolder
- * (`coins/`, `lit/` and its templates) is checked the moment it is added. Run strict: a disable comment
- * for the rule counts as a finding, so a float on money cannot be silenced from inside the kit.
- */
 const RULE = 'garden/no-number-money';
-/** Planted directives are built, so the lint ratchet does not count this file's own strings as suppressions. */
 const OFF = ['oxlint', 'disable'].join('-');
 const FLOATS = [
   'export const a = (s: string) => parseFloat(s);',

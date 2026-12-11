@@ -1,12 +1,3 @@
-/**
- * OMS venue-balance observation door.
- *
- * A VenueBalance is a rumour with a timestamp — never a ledger input
- * (Doctrine §0.6). Missing credentials / throw is observe_failed, not [].
- * Empty [] is honest: the venue reported no assets. Internal venues refused.
- * Optional asset forwards a single-currency observation; omitted still
- * observes every asset the street returned. Never invents a 0 row.
- */
 import type { VenueKind } from '@intafaced/venue-adapter';
 import type { VenueBalance } from '@intafaced/venue-contracts';
 

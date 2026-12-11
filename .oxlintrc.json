@@ -149,6 +149,12 @@
       "rules": {
         "garden/no-service-sentence": "error"
       }
+    },
+    {
+      "files": ["apps/customer/src/**/*.tsx"],
+      "rules": {
+        "garden/no-raw-code-on-screen": "error"
+      }
     }
   ]
 }

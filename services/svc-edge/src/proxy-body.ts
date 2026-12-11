@@ -1,5 +1,5 @@
 /**
- * Bytes the door forwards upstream.
+ * External: Bytes the door forwards upstream.
  *
  * Pay rail webhooks (`/api/pay/webhooks/:railId`) verify HMAC over the raw
  * body. Fastify's default JSON parser hands us an object; `JSON.stringify`

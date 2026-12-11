@@ -1,10 +1,3 @@
-/**
- * Repair one failed hedge child — residual stays on the parent.
- *
- * Accepts a failed EMS hedge child under that parent. This door never
- * submits, never plans a replacement hedge, never invents venue/side/
- * amount/price, and does not touch matching.
- */
 import { add, formatAmount, type Amount } from '@intafaced/ledger-client';
 import { isFailedHedge } from './oms-failed-hedges.js';
 import type { EmsOrderEvidence, EmsOrderStore } from './oms-ems-store.js';

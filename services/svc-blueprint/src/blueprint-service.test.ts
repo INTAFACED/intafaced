@@ -11,23 +11,6 @@ import { deterministicUuid } from './deterministic.js';
 import { EMPTY_CREW_SCORE, complementarity, newCrewId } from './matching/crew-matching.js';
 import { UnconfiguredCardRenderer, type CardRasterizeRequest, type CardRenderer } from './card/card-renderer.js';
 
-/**
- * svc-blueprint — onboarding, matching, ownership.
- *
- * Postgres is real, because the parts most likely to hide a bug are the
- * transaction boundaries: the placement that must not overfill a crew, and the
- * erasure that must not leave a row behind. Neither is observable against a
- * fake.
- *
- * The engine is `MockNeuralEngine` — deterministic by construction, which is
- * what lets these tests assert a *specific* placement rather than merely that
- * one happened. The real engine is an external deployment (§7.1); what this
- * service owns and what these tests exercise is everything on this side of the
- * `NeuralEngineClient` interface.
- */
-
-// createTestDatabase makes a whole database, so it connects as the test admin
-// (TEST_DATABASE_URL, which has CREATEDB), not as the svc_blueprint role.
 const raw = process.env.TEST_DATABASE_URL;
 const here = dirname(fileURLToPath(import.meta.url));
 const migrations = ['0000_blueprint_init.sql', '0001_card_shares.sql'].map((name) =>
@@ -71,15 +54,6 @@ if (!available) {
 
   const options = { crewCapacity: 4, mentorShortlistSize: 3, season: 1 };
 
-  /**
-   * Stands in for svc-identity's consumer of our events.
-   *
-   * §2 forbids this service writing another service's tables, so
-   * `profiles.blueprint_id` is set and cleared by svc-identity reacting to
-   * `blueprintCreated` / `blueprintDeleted`. This is that consumer, reduced to
-   * the one field it owns — so the cascade test can assert the reference is
-   * genuinely gone rather than assert that we published something and hope.
-   */
   class IdentityProjection {
     readonly blueprintIdByUser = new Map<string, string | null>();
 
@@ -101,14 +75,6 @@ if (!available) {
     }
   }
 
-  /**
-   * A session whose derived profile satisfies `predicate`.
-   *
-   * A deterministic search rather than a hand-written profile: the fixtures are
-   * then real engine output, so a change to the derivation that broke these
-   * assumptions shows up here instead of being papered over by hand-tuned
-   * objects the engine would never produce.
-   */
   function sessionFor(predicate: (profile: BlueprintProfile) => boolean): OnboardInput['responses'] {
     for (let seed = 0; seed < 20_000; seed++) {
       const responses = [{ key: 'q1', value: `seed-${seed}` }];
@@ -117,12 +83,6 @@ if (!available) {
     throw new Error('no session produced a profile matching the predicate');
   }
 
-  /**
-   * A session complementary enough to `members` that placement joins them
-   * rather than forming a new crew. Used wherever a test needs two users to be
-   * crewmates — asserting on co-membership that the threshold happened to allow
-   * would be a test that passes by luck.
-   */
   function sessionJoining(members: readonly BlueprintProfile[]): OnboardInput['responses'] {
     return sessionFor((profile) => complementarity(profile, members) >= EMPTY_CREW_SCORE);
   }
@@ -133,14 +93,6 @@ if (!available) {
 
   const profileOf = (responses: OnboardInput['responses']): BlueprintProfile => deriveProfile({ requestId: 'x', locale: 'en', responses });
 
-  /**
-   * Insert a crew with members directly — the fixture for "what crews exist".
-   *
-   * Member ids come from a monotonic counter rather than from the crew id: two
-   * seeded crews must not compete for the same member id, because
-   * `crew_members.user_id` is unique and the second crew would silently end up
-   * empty.
-   */
   let seededMembers = 0;
 
   async function seedCrew(crewId: string, memberProfiles: readonly BlueprintProfile[], capacity = 4): Promise<void> {
@@ -189,8 +141,6 @@ if (!available) {
     await db.drop();
   });
 
-  // ── Onboarding ────────────────────────────────────────────────────────────
-
   describe('onboarding', () => {
     it('refuses onboard when season is unpublished (does not invent 1)', async () => {
       const unpublished = new BlueprintService(sql, engine, bus, new UnconfiguredCardRenderer(), {
@@ -230,7 +180,6 @@ if (!available) {
       expect(result.blueprint.profile.crewRole).toBeDefined();
       expect(result.blueprint.profile.guardrails.maxLeverage).toBeGreaterThanOrEqual(1);
 
-      // No crew existed, so one was formed — at the derived id, not a random one.
       expect(result.placement.crewFormed).toBe(true);
       expect(result.placement.crewId).toBe(newCrewId(1, USER_A));
       expect(result.placement.crewName).toMatch(/\S/);
@@ -251,14 +200,11 @@ if (!available) {
       `;
       const stored = JSON.stringify(rows[0]?.profile);
 
-      // §10: the session's inputs are an input to the engine and are dropped.
       expect(stored).not.toContain('identifying free-text');
       expect(stored).not.toContain('1990-01-01');
       expect(stored).not.toContain('Porto');
       expect(stored).not.toContain('childhood');
 
-      // And the whole row, not just the profile column — there is no column for
-      // any of it, and this test fails the moment someone adds one.
       const wholeRow = await sql`SELECT * FROM blueprint.blueprints WHERE user_id = ${USER_A}`;
       expect(JSON.stringify(wholeRow)).not.toContain('Porto');
     });
@@ -294,17 +240,12 @@ if (!available) {
       expect(placed).toHaveLength(1);
       expect(placed[0]?.payload).toMatchObject({ crewId: result.placement.crewId, userId: USER_A, crewSize: 1 });
 
-      // §10 — the bus is a fan-out to every consumer in the OS. The axes must
-      // not be on it. `role` is: it is the crew's shape, and svc-academy needs
-      // it to route a lobby.
       const serialised = JSON.stringify([created[0]?.payload, placed[0]?.payload]);
       for (const axis of ['decisionStyle', 'riskTemperament', 'energyRhythm', 'learningMode', 'curriculumPath', 'toneRegister']) {
         expect(serialised).not.toContain(axis);
       }
     });
   });
-
-  // ── Determinism ───────────────────────────────────────────────────────────
 
   describe('matching is deterministic', () => {
     it('re-running onboarding lands the user in the same crew', async () => {
@@ -319,10 +260,8 @@ if (!available) {
       expect(second.blueprint.id).toBe(first.blueprint.id);
       expect(second.blueprint.profile).toEqual(first.blueprint.profile);
 
-      // One membership, one blueprint — a re-run must not duplicate either.
       expect(await rowCount('crew_members', 'user_id', USER_A)).toBe(1);
       expect(await rowCount('blueprints', 'user_id', USER_A)).toBe(1);
-      // But every run is recorded: §7.1 makes match_runs an audit of runs.
       expect(await rowCount('match_runs', 'user_id', USER_A)).toBe(3);
     });
 
@@ -342,22 +281,16 @@ if (!available) {
       const first = await blueprint.onboard(onboardInput(USER_A, responses));
       const second = await blueprint.onboard(onboardInput(USER_B, responses));
 
-      // B's session is identical to A's, so A's crew scores 0 for B — below the
-      // threshold, and worse than starting fresh. B forms their own crew at
-      // their own derived id.
       expect(second.placement.crewId).not.toBe(first.placement.crewId);
       expect(second.placement.crewId).toBe(newCrewId(1, USER_B));
       expect(second.placement.crewFormed).toBe(true);
 
-      // The run still records that A's crew was considered and why it lost.
       const runs = await sql<Array<{ scores: Record<string, number> }>>`
         SELECT scores FROM blueprint.match_runs WHERE user_id = ${USER_B}
       `;
       expect(runs[0]?.scores[first.placement.crewId]).toBe(0);
     });
   });
-
-  // ── Complementarity ───────────────────────────────────────────────────────
 
   describe('complementary profiles are preferred over identical ones', () => {
     it('joins the crew that shares least, not the one that shares most', async () => {
@@ -367,9 +300,7 @@ if (!available) {
       const cloneCrewId = uuid(201);
       const strangerCrewId = uuid(202);
 
-      // A crew of people identical to the subject on every axis…
       await seedCrew(cloneCrewId, [subjectProfile, subjectProfile]);
-      // …and a crew that differs on every axis.
       const stranger: BlueprintProfile = {
         ...subjectProfile,
         crewRole: subjectProfile.crewRole === 'anchor' ? 'catalyst' : 'anchor',
@@ -395,9 +326,6 @@ if (!available) {
 
       const result = await blueprint.onboard(onboardInput(USER_A, subject));
 
-      // A crew of clones scores 0, below the form-threshold — "best available"
-      // is not "good enough", so the service forms a crew rather than placing
-      // someone in an echo chamber.
       expect(result.placement.crewId).not.toBe(uuid(203));
       expect(result.placement.crewFormed).toBe(true);
       expect(result.placement.crewId).toBe(newCrewId(1, USER_A));
@@ -418,8 +346,6 @@ if (!available) {
     });
   });
 
-  // ── Capacity ──────────────────────────────────────────────────────────────
-
   describe('a full crew does not accept another member', () => {
     it('rejects a direct join with crew_full', async () => {
       const full = uuid(301);
@@ -439,7 +365,6 @@ if (!available) {
       const subjectProfile = profileOf(subject);
       const stranger: BlueprintProfile = { ...subjectProfile, crewRole: 'anchor', decisionStyle: 'collaborative' };
 
-      // The perfect crew for the subject — and it is full.
       const full = uuid(302);
       await seedCrew(full, [stranger, stranger, stranger, stranger], 4);
 
@@ -460,9 +385,6 @@ if (!available) {
         energyRhythm: subjectProfile.energyRhythm === 'dawn' ? 'nocturnal' : 'dawn',
         learningMode: subjectProfile.learningMode === 'visual' ? 'systematic' : 'visual',
       };
-      // The scored seat is complementary, so an undercount of one would treat
-      // this crew as open and choose it. Capacity stays 2: the second seat is
-      // a crew_members row with no blueprint.
       expect(complementarity(subjectProfile, [stranger])).toBeGreaterThanOrEqual(EMPTY_CREW_SCORE);
 
       const full = uuid(305);
@@ -490,9 +412,6 @@ if (!available) {
         energyRhythm: subjectProfile.energyRhythm === 'dawn' ? 'nocturnal' : 'dawn',
         learningMode: subjectProfile.learningMode === 'visual' ? 'systematic' : 'visual',
       };
-      // The scored seats are complementary, so the crew is skipped only because
-      // it is full. Capacity stays 4. The fourth seat is a crew_members row
-      // with no blueprint.
       expect(complementarity(subjectProfile, [stranger, stranger, stranger])).toBeGreaterThanOrEqual(EMPTY_CREW_SCORE);
 
       const rejected = newCrewId(1, USER_A);
@@ -522,17 +441,11 @@ if (!available) {
         energyRhythm: subjectProfile.energyRhythm === 'dawn' ? 'nocturnal' : 'dawn',
         learningMode: subjectProfile.learningMode === 'visual' ? 'systematic' : 'visual',
       };
-      // These derived crews are complementary and skipped only because they are
-      // full. Capacity stays 4. The fourth seat on each is a crew_members row
-      // with no blueprint.
       expect(complementarity(subjectProfile, [stranger, stranger, stranger])).toBeGreaterThanOrEqual(EMPTY_CREW_SCORE);
 
       const rejected = newCrewId(1, USER_A);
-      // The start-fresh salt. formCrew returns this existing row, insertMembership
-      // raises blueprint.crew_full, and the new blueprint rolls back.
       const alternate = deterministicUuid('crew:s1:start-fresh', USER_A);
       expect(alternate).toBe('115fa7a5-2acb-45ef-8a76-b09e22c291db');
-      // The next salt. A single swap off `start-fresh` must not join this one either.
       const further = deterministicUuid('crew:s1:start-fresh:2', USER_A);
 
       await seedCrew(rejected, [stranger, stranger, stranger], 4);
@@ -579,9 +492,6 @@ if (!available) {
         energyRhythm: subjectProfile.energyRhythm === 'dawn' ? 'nocturnal' : 'dawn',
         learningMode: subjectProfile.learningMode === 'visual' ? 'systematic' : 'visual',
       };
-      // These derived crews are complementary and skipped only because they are
-      // full. Capacity stays 4. The fourth seat on each is a crew_members row
-      // with no blueprint, so a member without a profile still occupies the id.
       expect(complementarity(subjectProfile, [stranger, stranger, stranger])).toBeGreaterThanOrEqual(EMPTY_CREW_SCORE);
 
       const occupied = [
@@ -607,8 +517,6 @@ if (!available) {
 
       const result = await blueprint.onboard(onboardInput(USER_A, subject));
 
-      // The next counter step after the published salts. It was empty, so the
-      // founder forms it and the blueprint transaction commits.
       const opened = deterministicUuid('crew:s1:start-fresh:8', USER_A);
       expect(opened).toBe('430a25c3-a56b-4960-b0c5-ac66e9836781');
       expect(result.placement.crewId).toBe(opened);
@@ -652,8 +560,6 @@ if (!available) {
     });
   });
 
-  // ── Engine failure ────────────────────────────────────────────────────────
-
   describe('engine failure degrades cleanly', () => {
     it('writes nothing at all when the engine is unavailable', async () => {
       const failing = new BlueprintService(
@@ -668,8 +574,6 @@ if (!available) {
         code: 'blueprint.engine_unavailable',
       });
 
-      // No half-written Blueprint: not a row with a null profile, not a crew,
-      // not a membership, not a match run.
       expect(await rowCount('blueprints', 'user_id', USER_A)).toBe(0);
       expect(await rowCount('crew_members', 'user_id', USER_A)).toBe(0);
       expect(await rowCount('match_runs', 'user_id', USER_A)).toBe(0);
@@ -727,8 +631,6 @@ if (!available) {
     });
   });
 
-  // ── Ownership: export (§7.2) ──────────────────────────────────────────────
-
   describe('export returns everything', () => {
     it('includes the blueprint, crew, membership, crewmates, runs and mentor matches', async () => {
       const mentorSession = sessionFor((p) => p.crewRole === 'anchor');
@@ -754,8 +656,6 @@ if (!available) {
 
       const exported = await blueprint.export({ userId: USER_A });
 
-      // The portrait, complete, in the export envelope. An export a user can
-      // take elsewhere should contain the artifact they actually share.
       expect(exported.card?.size).toBe('portrait');
       expect(exported.card?.width).toBe(CARD_DIMENSIONS.portrait.width);
       expect(exported.card?.svg).toContain('<svg ');
@@ -763,9 +663,6 @@ if (!available) {
     });
 
     it('carries a null card for a user who has no Blueprint, rather than failing', async () => {
-      // Export must work for anyone. A user with nothing gets an envelope of
-      // nothings — not a 404, which would make "prove you hold nothing on me"
-      // impossible to answer.
       const exported = await blueprint.export({ userId: USER_C });
 
       expect(exported.blueprint).toBeNull();
@@ -789,17 +686,14 @@ if (!available) {
 
       const exported = await blueprint.export({ userId: USER_A });
 
-      // The five §7.1 tables, each represented. If a sixth is added and the
-      // export is not extended, this list is where it should be noticed.
-      expect(exported.blueprint).not.toBeNull(); // blueprints
-      expect(exported.crew).not.toBeNull(); // crews
-      expect(exported.membership).not.toBeNull(); // crew_members
-      expect(exported.matchRuns.length).toBeGreaterThan(0); // match_runs
-      expect(exported.mentorMatches.length).toBeGreaterThan(0); // mentor_matches
+      expect(exported.blueprint).not.toBeNull();
+      expect(exported.crew).not.toBeNull();
+      expect(exported.membership).not.toBeNull();
+      expect(exported.matchRuns.length).toBeGreaterThan(0);
+      expect(exported.mentorMatches.length).toBeGreaterThan(0);
     });
 
     it('includes the shortlists this user appears ON, not just the ones they hold', async () => {
-      // USER_B is a mentor; the export for B must show that B is on A's list.
       await blueprint.onboard(
         onboardInput(
           USER_B,
@@ -825,8 +719,6 @@ if (!available) {
           sessionFor((p) => p.crewRole === 'anchor'),
         ),
       );
-      // B is chosen to be complementary enough to actually join A's crew —
-      // otherwise there are no crewmates and this asserts nothing.
       const mate = await blueprint.onboard(onboardInput(USER_B, sessionJoining([first.blueprint.profile])));
       expect(mate.placement.crewId).toBe(first.placement.crewId);
 
@@ -834,24 +726,13 @@ if (!available) {
       const serialised = JSON.stringify(exported.crewmates);
 
       expect(serialised).toContain(USER_B);
-      // A crewmate consented to being in a crew, not to being in someone's
-      // data export. Id and role only.
       expect(serialised).not.toContain(mate.blueprint.profile.curriculumPath);
       expect(serialised).not.toContain(mate.blueprint.profile.toneRegister);
     });
   });
 
-  // ── Ownership: hard delete (§7.2) ─────────────────────────────────────────
-
   describe('hard delete leaves nothing behind', () => {
-    /**
-     * The §7.2 exit criterion, stated as a test: create a Blueprint, a crew
-     * membership and a mentor match, delete, then assert NOTHING survives —
-     * including the `profiles.blueprint_id` reference svc-identity holds.
-     */
     it('erases every row in every table, and clears the identity reference', async () => {
-      // B is a mentor, so A ends up with a mentor_matches row — all four kinds
-      // of row must exist for A before the erasure proves anything.
       await blueprint.onboard(
         onboardInput(
           USER_B,
@@ -866,7 +747,6 @@ if (!available) {
         ),
       );
 
-      // Preconditions: all four kinds of row exist for A.
       expect(await rowCount('blueprints', 'user_id', USER_A)).toBe(1);
       expect(await rowCount('crew_members', 'user_id', USER_A)).toBe(1);
       expect(await rowCount('match_runs', 'user_id', USER_A)).toBe(1);
@@ -880,15 +760,12 @@ if (!available) {
       expect(receipt.removed.matchRuns).toBe(1);
       expect(receipt.removed.mentorMatches).toBe(1);
 
-      // NOTHING survives — every table, both columns of the mentor pairing.
       expect(await rowCount('blueprints', 'user_id', USER_A)).toBe(0);
       expect(await rowCount('crew_members', 'user_id', USER_A)).toBe(0);
       expect(await rowCount('match_runs', 'user_id', USER_A)).toBe(0);
       expect(await rowCount('mentor_matches', 'student_id', USER_A)).toBe(0);
       expect(await rowCount('mentor_matches', 'mentor_id', USER_A)).toBe(0);
 
-      // The reference in svc-identity's schema, cleared through the event —
-      // this service never touched identity's tables (§2).
       expect(identity.blueprintIdByUser.get(USER_A)).toBeNull();
 
       const deleted = bus.emitted('blueprintDeleted');
@@ -897,8 +774,6 @@ if (!available) {
     });
 
     it('erases the user from OTHER people’s mentor shortlists', async () => {
-      // The half that is easiest to miss: A is B's mentor, and erasing A must
-      // remove A from B's shortlist, not only B's from A's.
       await blueprint.onboard(
         onboardInput(
           USER_A,
@@ -938,8 +813,6 @@ if (!available) {
       );
       await blueprint.erase({ userId: USER_A });
 
-      // A blunt sweep across every table rather than a column-by-column check:
-      // if a future migration adds a column holding a user id, this notices.
       for (const table of ['blueprints', 'crews', 'crew_members', 'match_runs', 'mentor_matches']) {
         const rows = await sql.unsafe(`SELECT * FROM blueprint.${table}`);
         expect(JSON.stringify(rows)).not.toContain(USER_A);
@@ -947,13 +820,11 @@ if (!available) {
     });
 
     it('dissolves a crew the departure emptied, and spares one it did not', async () => {
-      // Solo crew — dissolved.
       await blueprint.onboard(onboardInput(USER_A, [{ key: 'q1', value: 'alone' }]));
       const solo = await blueprint.erase({ userId: USER_A });
       expect(solo.removed.emptiedCrews).toBe(1);
       expect(await sql`SELECT id FROM blueprint.crews`).toHaveLength(0);
 
-      // Shared crew — spared, and the crewmate keeps their membership.
       const host = await blueprint.onboard(
         onboardInput(
           USER_B,
@@ -985,8 +856,6 @@ if (!available) {
 
       await blueprint.erase({ userId: USER_A });
 
-      // B's run survives. Its placed_crew_id may now be null if the crew went,
-      // but the fact that B was matched is not rewritten to tidy a foreign key.
       expect(await rowCount('match_runs', 'user_id', USER_B)).toBeGreaterThan(0);
     });
 
@@ -1020,8 +889,6 @@ if (!available) {
       await blueprint.erase({ userId: USER_A });
       const after = await blueprint.onboard(onboardInput(USER_A, [{ key: 'q1', value: 'first life' }]));
 
-      // Same profile (same answers, deterministic engine) but a new row: the
-      // old id is gone, not resurrected.
       expect(after.blueprint.profile).toEqual(before.blueprint.profile);
       expect(after.blueprint.id).not.toBe(before.blueprint.id);
       expect(identity.blueprintIdByUser.get(USER_A)).toBe(after.blueprint.id);
@@ -1107,8 +974,6 @@ if (!available) {
     });
   });
 
-  // ── Mentor shortlist ──────────────────────────────────────────────────────
-
   describe('mentor shortlist', () => {
     it('only shortlists people who opted in', async () => {
       await blueprint.onboard(
@@ -1161,10 +1026,7 @@ if (!available) {
     });
   });
 
-  // ── The share card (§7.1, §7.2) ───────────────────────────────────────────
-
   describe('card', () => {
-    /** A renderer that really "renders" — the configured deployment. */
     class StubRenderer implements CardRenderer {
       readonly id = 'card-renderer-stub';
       calls: CardRasterizeRequest[] = [];
@@ -1180,8 +1042,6 @@ if (!available) {
     const withRenderer = (renderer: CardRenderer) => new BlueprintService(sql, engine, bus, renderer, options);
 
     it('refuses when there is no Blueprint, rather than drawing an empty card', async () => {
-      // A card for a profile that does not exist would be a branded image
-      // asserting things about a person nobody has ever profiled.
       await expect(blueprint.card({ userId: USER_A, size: 'portrait' })).rejects.toMatchObject({ code: 'blueprint.not_found' });
     });
 
@@ -1195,16 +1055,12 @@ if (!available) {
         expect(card).toMatchObject({ size, width, height });
         expect(card.svg).toContain(`width="${width}"`);
         expect(card.svg).toContain(`height="${height}"`);
-        // The user was placed on onboarding, so the card names their crew
-        // rather than claiming they are unplaced.
         expect(card.svg).not.toContain('Unplaced');
         expect(cardRenderSchema.safeParse(card).success).toBe(true);
       }
     });
 
     it('renders in full with NO rasterizer, and says why there is no PNG', async () => {
-      // The property the whole adapter split exists for: the absence of an
-      // external rail degrades the PNG, never the card.
       await blueprint.onboard(onboardInput(USER_A, [{ key: 'q1', value: 'hello' }]));
       const card = await blueprint.card({ userId: USER_A, size: 'portrait' });
 
@@ -1214,7 +1070,6 @@ if (!available) {
     });
 
     it('does NOT write card_asset_url when the raster is unavailable', async () => {
-      // The column must never hold a URL that does not resolve.
       await blueprint.onboard(onboardInput(USER_A, [{ key: 'q1', value: 'hello' }]));
       await blueprint.card({ userId: USER_A, size: 'portrait' });
 
@@ -1232,8 +1087,6 @@ if (!available) {
     });
 
     it('keys the asset on the blueprint id, never on the user id', async () => {
-      // The key becomes a public object path. An account identifier in it would
-      // make the asset URL a user-id oracle.
       const renderer = new StubRenderer(rendered);
       const service = withRenderer(renderer);
       const created = await service.onboard(onboardInput(USER_A, [{ key: 'q1', value: 'hello' }]));
@@ -1245,8 +1098,6 @@ if (!available) {
     });
 
     it('does not persist a landscape url over the primary portrait asset', async () => {
-      // §7.1's schema has ONE card column. Letting the OG image overwrite it
-      // would make `card_asset_url` mean whichever size was requested last.
       const service = withRenderer(new StubRenderer(rendered));
       await service.onboard(onboardInput(USER_A, [{ key: 'q1', value: 'hello' }]));
 
@@ -1258,15 +1109,12 @@ if (!available) {
     });
 
     it('puts no profile content on the span, and no card in the event stream', async () => {
-      // §10. The card is derived data about a person; publishing it or tracing
-      // it would copy it outside the isolation the rest of this service keeps.
       const service = withRenderer(new StubRenderer(rendered));
       await service.onboard(onboardInput(USER_A, [{ key: 'q1', value: 'hello' }]));
       const before = bus.published.length;
 
       await service.card({ userId: USER_A, size: 'portrait' });
 
-      // Rendering a card is a read. It announces nothing.
       expect(bus.published.length).toBe(before);
     });
 
@@ -1279,7 +1127,7 @@ if (!available) {
     });
 
     it('is not written by export — a read path must not persist on every read', async () => {
-      // `export` is a tRPC `.query()`: retried, prefetched and cached. It
+      // External: `export` is a tRPC `.query()`: retried, prefetched and cached. It
       // carries the card (§7.2 "JSON + card") but must not acquire `card()`'s
       // side effect along with it, or every prefetch becomes a write.
       const service = withRenderer(new StubRenderer(rendered));
@@ -1292,10 +1140,6 @@ if (!available) {
     });
 
     it('is not touched by the mentor shortlist, which reaches no rasterizer at all', async () => {
-      // `mentors` used to be `export().mentorMatches`. Once the card joined the
-      // export, that made a cheap list depend on an external renderer and its
-      // ten-second budget. It reads its own table now, and this is the
-      // assertion that keeps it there.
       const renderer = new StubRenderer(rendered);
       const service = withRenderer(renderer);
       await service.onboard(onboardInput(USER_B, [{ key: 'q1', value: 'mentor' }], { mentorAvailable: true }));
@@ -1308,8 +1152,6 @@ if (!available) {
       expect(renderer.calls).toHaveLength(0);
     });
   });
-
-  // ── Visibility (§7.1 column · scopes: reading someone else's) ─────────────
 
   describe('visibility-gated cardFor', () => {
     const notFound = { code: 'blueprint.not_found' };
@@ -1360,13 +1202,8 @@ if (!available) {
     });
   });
 
-  // ── Doctrine ──────────────────────────────────────────────────────────────
-
   describe('doctrine §0.6 — no balances here', () => {
     it('holds no money column anywhere in the schema', async () => {
-      // §0.6 is satisfied trivially by this service holding no value at all —
-      // but "trivially" is worth asserting, because `crews.xp` is the column
-      // someone would one day be tempted to pay out from.
       const numerics = await sql<Array<{ table_name: string; column_name: string; data_type: string }>>`
         SELECT table_name, column_name, data_type
           FROM information_schema.columns

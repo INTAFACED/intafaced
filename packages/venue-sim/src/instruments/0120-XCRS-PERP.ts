@@ -3,9 +3,6 @@ import { VENUE_LISTED, type TestInstrument } from './shared.js';
 
 const instrument: TestInstrument = {
   market: {
-    // J-derivatives-26: a TEST perpetual of its own on cross margin, which the TEST venue liquidates at the account's cross
-    // liquidation level (simulator CROSS_RULE), so moving its mark reaches no other journey. Only J-derivatives-26 and
-    // J-derivatives-25 #9 trade it, each setting its mark at the start and putting it back to 100 after. Priced by its TEST oracle, so a fill never moves its mark; it tracks nothing outside the simulator.
     symbol: 'XCRS-PERP',
     kind: 'perpetual',
     baseAsset: 'XCRS',
@@ -19,7 +16,6 @@ const instrument: TestInstrument = {
     makerFeeBps: { known: true, value: parseAmount('1.5') },
     takerFeeBps: { known: true, value: parseAmount('4.5') },
     builderFeeCapBps: { known: true, value: parseAmount('10') },
-    // TEST: maintenance half the initial margin at the most leverage (20x).
     maintenanceMarginRate: parseAmount('0.025'),
     markPrice: parseAmount('100'),
     contractSize: parseAmount('1'),

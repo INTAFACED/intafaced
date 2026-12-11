@@ -1,7 +1,3 @@
-/**
- * Edge consumes identity-issued approval for kill-switch mutate.
- * Freeze is forwarded to ledger (ledger consumes). Edge has no INTERNAL_SERVICE_SECRET.
- */
 import { createHash } from 'node:crypto';
 import type { ActionApproval, ActionApprovalConsumeInput } from '@intafaced/contracts';
 import { actionApprovalConsumeInputSchema, actionApprovalSchema } from '@intafaced/contracts/action-approval';
@@ -65,7 +61,6 @@ export function createHttpEdgeApprovalConsumer(opts: {
   readonly identityUrl: string;
   readonly edgeSecret: string;
   readonly region: string;
-  /** The edge's signing key when it has one; else the shared secret signs. */
   readonly ed25519?: EdgeEd25519Signing | undefined;
   readonly timeoutMs?: number;
 }): ActionApprovalConsumer {
@@ -85,7 +80,6 @@ export function createHttpEdgeApprovalConsumer(opts: {
           ...forwardedPrincipalHeaders(operator, { edgeSecret: opts.edgeSecret, ed25519: opts.ed25519, region: opts.region }),
         },
         body: payload,
-        // A hung identity must not hang the kill switch: a timeout rejects, so nothing is approved.
         signal: AbortSignal.timeout(timeoutMs),
       });
       if (!res.ok) {

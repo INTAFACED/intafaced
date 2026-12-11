@@ -10,15 +10,6 @@ import { MARKET_OPS_SCOPE, MarketError, VendorService } from '../vendor-service.
 import { CommerceService } from './commerce-service.js';
 import { marketLedgerOver } from '../ledger-client.js';
 
-/**
- * L1231 — purchase access window and period snapshot.
- *
- * Admin URL is the maintenance database. Each run creates its own database
- * (never intafaced_test) and applies the svc-market ups, including 0007 when
- * that file is present. Pending and rejected rows can store access_until on
- * 0003. These assertions fail there and pass once 0007 is applied.
- */
-
 const ADMIN_URL = process.env.TEST_DATABASE_URL?.trim();
 if (!ADMIN_URL) throw new Error('Market native migration tests require an isolated TEST_DATABASE_URL');
 const here = dirname(fileURLToPath(import.meta.url));
@@ -56,9 +47,7 @@ async function insertPurchase(fields: {
   settledAt?: string | null;
   rejectionCode?: string | null;
   accessUntil?: string | null;
-  /** Copy listings.period_seconds. Absent on the access-window inserts. */
   copyPeriod?: boolean;
-  /** Explicit purchase period. Absent leaves the column out of the insert. */
   periodSeconds?: number | null;
 }): Promise<string> {
   const id = randomUUID();
@@ -244,7 +233,6 @@ describe('market.purchases access window (L1231)', () => {
   it('does not match a pending or rejected row from the access index', async () => {
     const pred = await accessIndexPredicate();
     expect(pred).toContain('access_until is not null');
-    // A paid purchase: settled, or held and released (MC-market-02). Never pending, rejected or refunded.
     expect(pred).toContain("status = any (array['settled', 'held', 'released'])");
     expect(pred).not.toMatch(/pending|rejected|refunded/);
     expect(pred).toContain('ledger_tx_id is not null');
@@ -366,7 +354,6 @@ describe('market.purchases access window (L1231)', () => {
       periodSeconds: PERIOD,
     });
 
-    // Unpaid: the buyer holds nothing, so the claim is written and no access is stamped.
     const unpaid = randomUUID();
     await expect(commerce.purchase({ buyerId: buyer, listingId: listing.id, purchaseId: unpaid })).rejects.toBeInstanceOf(MarketError);
     const [claimed] = await sql<
@@ -382,7 +369,6 @@ describe('market.purchases access window (L1231)', () => {
       expect(claimed.access_until).toBeNull();
     }
 
-    // Paid: the snapshot period, never a month, runs from the moment it settled.
     await ledger.post(recipes.deposit({ userId: buyer, assetId: 'USDT', amount: parseAmount('100'), rail: 'test', railRef: randomUUID() }));
     const paidId = randomUUID();
     const paid = await commerce.purchase({ buyerId: buyer, listingId: listing.id, purchaseId: paidId });

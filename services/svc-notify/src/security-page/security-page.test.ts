@@ -5,12 +5,6 @@ import { SECURITY_PROTECTIONS, type SecurityProtectionId } from '@intafaced/cont
 import { MemorySecurityCheckBook } from './book.js';
 import { securityPageRouter } from './router.js';
 
-/**
- * The Security page: each post-quantum protection is listed only while its live check passes. For every
- * protection: hidden with no reading, shown once its check passes, hidden again when the check goes red, and hidden once
- * a pass is older than the check's bound. The page lists nothing while it is off.
- */
-
 const SECRET = 'security-page-edge-secret-value-0123456789';
 const FOUNDER = '11111111-1111-4111-8111-111111111111';
 const NOW = new Date('2026-12-04T12:00:00.000Z');

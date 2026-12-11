@@ -1,8 +1,3 @@
-/**
- * GET /internal/api-keys/:keyId — S2S ownership snapshot for WS/edge live-check.
- * Extra bind lists ride on the JSON (contract schema stays {id,userId,revoked}).
- * No permission scopes flatten.
- */
 import type { FastifyInstance } from 'fastify';
 import type { ServiceBodyBindMode } from '@intafaced/contracts';
 import { rawBodyOf, retainRawBody } from '@intafaced/contracts/raw-body';
@@ -19,13 +14,11 @@ export function registerApiKeyOwnershipRoute(
   opts: {
     door: Pick<PlaceDoor, 'getApiKeyOwnership'>;
     internalSecret: string;
-    /** Per-service keys (S2S v3). A key-signed call is named by its own key; ws and edge keep the no-body rule. */
     s2s?: IdentityS2s;
     privateAuthoritySecret?: string;
     edgeAuthoritySecret?: string;
     operationAdmissionSecrets?: Partial<Record<'svc-trade' | 'svc-pay', string>>;
     bodyBind?: ServiceBodyBindMode;
-    /** Isolated tests need this. Production `index.ts` already installed via accrue. */
     installRawBody?: boolean;
   },
 ): void {
@@ -47,7 +40,6 @@ export function registerApiKeyOwnershipRoute(
           bodyBindMode: scoped ? 'require' : opts.bodyBind,
         })
       : null;
-    // A key-signed ws/edge call keeps the same no-body rule as the scoped shared-secret form.
     const keyedScoped = keyed?.scheme === 'keypair' && (keyed.service === 'svc-ws' || keyed.service === 'svc-edge');
     const refused = keyed
       ? keyed.service === null || ((scoped || keyedScoped) && hasBody)

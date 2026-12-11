@@ -3,8 +3,6 @@ import { parseAmount } from '@intafaced/ledger-client/money';
 import { TestVenueSimulator } from './simulator.js';
 import { TEST_VENUE_MARKETS } from './http-server.js';
 
-// J-derivatives-01 #4: the contract strip's contract size, mark and funding are the venue's own, published on
-// `markets()`; a figure the venue does not publish is not known, never zero.
 const a = parseAmount;
 
 function world(at: Date) {
@@ -26,7 +24,6 @@ describe('the TEST venue publishes the contract strip', () => {
     });
     sim.setMark('BTC-PERP', a('60123.5'));
     expect((await market('BTC-PERP')).mark).toEqual({ known: true, value: a('60123.5') });
-    // On a whole hour the next settlement is the hour after, never now.
     setNow(new Date('2026-11-12T11:00:00.000Z'));
     const next = (await market('BTC-PERP')).funding;
     expect(next.known && next.value.nextFundingAt.toISOString()).toBe('2026-11-12T12:00:00.000Z');
@@ -42,7 +39,6 @@ describe('the TEST venue publishes the contract strip', () => {
   });
 });
 
-// J-charts-desk-04 #6: the funding the TEST venue published at each settled interval, read by a chart's funding study.
 describe('the TEST venue publishes its funding history', () => {
   it('BTC-PERP: its TEST rate at every settled whole hour since `since`, oldest first, never a future one', async () => {
     const { sim } = world(new Date('2026-11-12T10:20:30.000Z'));

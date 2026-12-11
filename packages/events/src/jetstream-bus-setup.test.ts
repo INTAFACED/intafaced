@@ -20,7 +20,6 @@ const fakeClock = (): Required<Pick<JetStreamRetryOptions, 'now' | 'pause'>> & {
 const emptyMessages = () =>
   Object.assign(
     (async function* () {
-      // no messages needed for setup tests
     })(),
     { stop: vi.fn() },
   );

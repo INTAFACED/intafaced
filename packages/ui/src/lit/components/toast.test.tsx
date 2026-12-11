@@ -1,5 +1,3 @@
-// Toast: a polite live region that is in the page before any toast arrives, and a hook that refuses to work without it.
-// Raising, closing and the timer run in a page: apps/customer/src/app/kit/volt-kit.render.test.tsx.
 import * as React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';

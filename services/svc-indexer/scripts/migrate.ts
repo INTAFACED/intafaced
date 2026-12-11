@@ -6,12 +6,6 @@ import postgres, { type Sql } from 'postgres';
 const here = dirname(fileURLToPath(import.meta.url));
 const defaultMigrationsDir = join(here, '..', 'drizzle');
 
-/**
- * Each up file and its tracking row commit together. Down reverses only the
- * recorded names, in one transaction. A shared transaction lock serializes
- * bootstrap and migration claims, including concurrent service processes.
- * Tests pass their own migration directory, never write into the service tree.
- */
 export async function runMigrations(sql: Sql, migrationsDir = defaultMigrationsDir, down = false): Promise<void> {
   await sql.begin(async (tx) => {
     await tx`SELECT pg_advisory_xact_lock(hashtext('indexer.migrations')::bigint)`;
@@ -49,7 +43,6 @@ export async function runMigrations(sql: Sql, migrationsDir = defaultMigrationsD
   for (const file of ups) {
     await sql.begin(async (tx) => {
       await tx`SELECT pg_advisory_xact_lock(hashtext('indexer.migrations')::bigint)`;
-      // Re-read under the lock: another runner may have just applied this file.
       const applied = await tx<Array<{ name: string }>>`SELECT name FROM indexer.__migrations WHERE name = ${file}`;
       if (applied.length !== 0) {
         console.log(`· ${file} (already applied)`);
@@ -63,7 +56,6 @@ export async function runMigrations(sql: Sql, migrationsDir = defaultMigrationsD
   console.log('✓ migrations up to date');
 }
 
-// Importing the runner in tests does not connect to a fleet/default database.
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const url = process.env.DATABASE_URL ?? 'postgres://svc_indexer:svc_indexer@localhost:5433/intafaced';
   const sql = postgres(url, { max: 1, onnotice: () => undefined });

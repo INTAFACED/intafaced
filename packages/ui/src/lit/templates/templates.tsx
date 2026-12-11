@@ -1,8 +1,3 @@
-/**
- * The eight templates every customer room is built from (every room in the redesign's inventory). A template fixes structure: its regions, their order on phone and
- * computer, which regions Simple and Pro show, the legal slots and the states. Rooms pass data and copy as slot
- * content, never styling. Layout follows the template's own width (container queries in templates.css).
- */
 import * as React from 'react';
 import { Stepper } from '../components/b2-basics.js';
 import { GateArea, Region, RoomFrame, WHOLE_ROOM_STATES } from './frame.js';
@@ -12,21 +7,13 @@ type Slot = React.ReactNode;
 const isPro = (p: RoomProps) => p.mode === 'pro';
 
 export interface OverviewProps extends RoomProps {
-  /** The balance on a money surface, with its breakdown grouped by protection. */
   hero: Slot;
-  /** The hint lines under the hero's figure it keeps room for while loading and once loaded (Region's `reserve`). */
   heroReserve?: number;
-  /** At most four action keys, on one line. */
   actions?: Slot;
-  /** Tasks the person must act on. */
   needsYou?: Slot;
-  /** The door's rooms ("All in Money"). */
   rooms?: Slot;
-  /** Holdings, recent activity: rows. */
   sections?: Slot;
-  /** Pro: P&L over time, allocation, open orders and positions, watchlist. Ignored in Simple. */
   pro?: Slot;
-  /** Computer right column under the In-flight lane: what the person watches. */
   watching?: Slot;
 }
 
@@ -69,15 +56,10 @@ export function OverviewTemplate(p: OverviewProps) {
 export interface RecordListProps extends RoomProps {
   filters?: Slot;
   export?: Slot;
-  /** Totals for the filtered records, when the room has them. */
   summary?: Slot;
-  /** Simple: rows grouped by day. Pro: the dense table. The room passes the one its mode needs. */
   list: Slot;
-  /** The selected record (the shared receipt). On a computer it sits beside the list; on a phone it is its own page. */
   detail?: Slot;
-  /** `/x/:id` routes render only the record. */
   detailOnly?: boolean;
-  /** Pro: column chooser, saved filters, bulk actions. */
   tools?: Slot;
 }
 
@@ -122,17 +104,11 @@ export function RecordListTemplate(p: RecordListProps) {
 }
 
 export interface MonitorProps extends RoomProps {
-  /** Two to four key figures with their period. Simple shows the first only. */
   figures: readonly Slot[];
-  /** The main chart with its range control. Every chart carries its table (its text equivalent). */
   chart?: Slot;
-  /** Status panels. */
   panels?: Slot;
-  /** What the figures mean, in plain words. */
   explain?: Slot;
-  /** The room's one action (on an asset page: Buy and Sell, equal weight, one Review). */
   actions?: Slot;
-  /** Pro: more charts, ranges, compare. */
   pro?: Slot;
   related?: Slot;
 }
@@ -183,24 +159,14 @@ export function MonitorTemplate(p: MonitorProps) {
 }
 
 export interface FlowProps extends RoomProps {
-  /** Step names and where the person is. Simple asks one question per screen on a phone. */
   steps?: { labels: readonly string[]; current: number };
-  /** The current step (Simple) or every field (Pro). */
   step: Slot;
-  /** The live summary: right column on a computer, one line above the button on a phone. */
   summary?: Slot;
-  /** Back and one button that names the action. */
   actions?: Slot;
-  /** Pro: advanced options (network and fee speed, slippage limit, schedule). */
   advanced?: Slot;
-  /** "Talk to a person" and the complaint link (Directive 2023/2673 Art 16d; Consumer Duty). */
   help?: Slot;
 }
 
-/**
- * Where the stepper stands follows the state, so it never contradicts it: empty is the first step, confirm is the
- * last (review), and once money has moved (status, receipt) the steps are over and the stepper goes.
- */
 function stepNow(p: FlowProps): number | null {
   if (!p.steps) return null;
   switch (p.state.kind) {
@@ -249,11 +215,8 @@ export function FlowTemplate(p: FlowProps) {
 }
 
 export interface SettingsProps extends RoomProps {
-  /** Section index: a list on a phone (then each section is its own page), a column on a computer. */
   index?: Slot;
-  /** The open section's rows. Simple passes the common settings; Pro every setting. */
   sections: Slot;
-  /** What each setting means and its consequence now, in plain words. */
   explain?: Slot;
 }
 
@@ -279,11 +242,8 @@ export function SettingsTemplate(p: SettingsProps) {
 
 export interface CatalogueProps extends RoomProps {
   filters?: Slot;
-  /** One featured item, not a carousel. */
   featured?: Slot;
-  /** Simple: cards with the one figure that matters and the plain risk line. Pro: the comparison table. */
   items: Slot;
-  /** Item mode: one product's own page (hero, what you get, cost, risks, legal links, one action). */
   item?: Slot;
 }
 
@@ -317,20 +277,13 @@ export function CatalogueTemplate(p: CatalogueProps) {
 }
 
 export interface DeskProps extends RoomProps {
-  /** Pair, last price with its time, 24 h figures. */
   instrument: Slot;
   chart: Slot;
   book?: Slot;
   tape?: Slot;
-  /** Available, fee, total; Buy and Sell as one switch with one Review. A sheet on a phone. */
   ticket: Slot;
   orders?: Slot;
   pairs?: Slot;
-  /**
-   * Pro, on a computer: the person's own arrangement of the side-by-side panels, left to right, each with its width
-   * (a CSS track: "13.5rem", "minmax(0, 1fr)"). The instrument runs across the top, the ticket takes the last column,
-   * the orders run across the bottom. Absent, the desk's own arrangement.
-   */
   arrangement?: { columns: readonly { region: 'pairs' | 'chart' | 'book' | 'tape'; width: string }[] };
 }
 
@@ -346,14 +299,9 @@ function arrangedStyle(arrangement: NonNullable<DeskProps['arrangement']>): Reac
   return style;
 }
 
-/**
- * Pro is the desk. In Simple the room stays visible (never hidden): chart first, the ticket, and nothing else.
- * Every panel has an explicit grid area (auto-placement can break a fixed row).
- */
 export function DeskTemplate(p: DeskProps) {
   const pro = isPro(p);
   if (WHOLE_ROOM_STATES.has(p.state.kind)) {
-    // A whole-room state takes the main column, never the narrow ticket column.
     return (
       <RoomFrame {...p} template="desk">
         <div className="lt-grid lt-grid-reading">
@@ -405,18 +353,14 @@ export function DeskTemplate(p: DeskProps) {
 }
 
 export interface ReadingProps extends RoomProps {
-  /** Date and reading time. */
   meta?: Slot;
-  /** Table of contents: beside the article on a computer, a sheet on a phone. */
   toc?: Slot;
   body: Slot;
   related?: Slot;
   contact?: Slot;
-  /** The regulated-status line and fees policy link (A1.5, MiCA 66(4)). */
   footer?: Slot;
 }
 
-/** Simple and Pro show the same content here; Pro only changes density. */
 export function ReadingTemplate(p: ReadingProps) {
   return (
     <RoomFrame {...p} template="reading" gateArea>

@@ -1,14 +1,3 @@
-/**
- * GET /ready never probes Postgres, ledger, token, or identity.
- *
- * `{ ready: true }` next to a constructed client sold process liveness as a
- * live shop. A URL + `postgres()` / HTTP client is config. This door does not
- * SELECT 1 or fetch. Process `ready: true` stays liveness.
- *
- * `market.stake_unavailable` matches stake-source — same refuse, this door
- * does not import it. `market.commission_not_configured` matches commerce.
- */
-
 const MARKET_PG_UNAVAILABLE = 'market.pg_unavailable' as const;
 const MARKET_PG_UNPROBED = 'market.pg_unprobed' as const;
 const MARKET_LEDGER_UNAVAILABLE = 'market.ledger_unavailable' as const;

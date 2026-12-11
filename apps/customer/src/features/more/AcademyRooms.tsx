@@ -26,6 +26,7 @@ import { KitLimit, KitRead, Section } from './volt-parts';
 import { SessionMedia } from './SessionMedia';
 import { RoomNotes } from './AcademyRoomNotes';
 import { ROOM_KINDS, RoomCalendar, RoomKindFilter, RoomPinnedLessons } from './AcademyRoomPage';
+import { Stamp } from '../../shared/Stamp';
 export function AcademyRooms({ action }: { action: ActionControls }) {
   const api = useApi(),
     { userId } = useSession();
@@ -129,7 +130,7 @@ export function AcademyRooms({ action }: { action: ActionControls }) {
                       <p>
                         {s.status}
                         <Text k="academyrooms.starts" />
-                        {s.startsAt}
+                        <Stamp at={s.startsAt} />
                       </p>
                       <div className="lt-actions">
                         <Button

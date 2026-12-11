@@ -1,9 +1,3 @@
-/**
- * Live HTTP doors hitch TCA mill helpers (run / parent / markouts).
- * Beat-VWAP claim without owner benchmark plus retained market data refuses
- * (`tca_claim_unset`) — never invent a benchmark. Mill files and router.ts
- * are not recut. Never withdrawHold. Never post ledger.
- */
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import type { CaptureLake } from '@intafaced/venue-adapter';
 import { refuseUnsetTcaClaim, type OmsTcaClaimRefusal } from './oms-tca-refuse.js';
@@ -45,7 +39,6 @@ function withStores(body: OmsTcaDoorBody, deps: OmsTcaDoorDeps): OmsTcaDoorBody 
   };
 }
 
-/** Pure door — tests call this. Claim refuse first, then mill hitch. */
 function handleOmsTcaClaimDoor(body: OmsTcaDoorBody): OmsTcaClaimRefusal | TcaRunResult {
   const claim = refuseUnsetTcaClaim({
     ownerBenchmark: body.ownerBenchmark,

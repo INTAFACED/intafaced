@@ -162,7 +162,6 @@ describe('mining pool reads', () => {
       { user_id: ALICE, name: 'Rig-A' },
       { user_id: ALICE, name: 'default' },
     ]);
-    // The worker labels the rig; the share's miner stays the account the payout credits.
     expect(await db.sql`SELECT share_id, miner_id FROM mining_pool.shares ORDER BY share_id`).toEqual([
       { share_id: 's-none', miner_id: ALICE },
       { share_id: 's-rig', miner_id: ALICE },
@@ -183,7 +182,6 @@ describe('mining pool reads', () => {
     const share = blankShare('s-twice', { workerName: 'Rig-A' });
     expect((await post(share)).status).toBe(200);
     expect(await post(share)).toEqual({ status: 409, body: { accepted: false, error: 'mining.share_duplicate' } });
-    // A batch carrying a new share beside the stored one is refused whole: the new share is not kept either.
     expect(
       (await post({ ...share, shares: [{ shareId: 's-new', minerId: ALICE, weight: '1', workerName: 'Rig-B' }, ...share.shares] })).body,
     ).toEqual({ accepted: false, error: 'mining.share_duplicate' });
@@ -213,7 +211,6 @@ describe('mining pool reads', () => {
       shares: rigs.map((workerName) => ({ shareId: `s-${workerName}`, minerId: ALICE, weight: '1', workerName })),
     };
     expect((await post(batch)).status).toBe(200);
-    // One transaction, one now(): every new worker has the same microsecond.
     expect(await db.sql`SELECT count(DISTINCT created_at)::int AS n FROM mining_pool.workers`).toEqual([{ n: 1 }]);
     const alice = routerFor().createCaller(signed(ALICE, ['ledger:read']));
     const first = await alice.workers.mine({ windowMinutes: 60, limit: 20 });

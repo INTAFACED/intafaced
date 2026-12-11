@@ -1,20 +1,9 @@
 import { z } from 'zod';
 
-/**
- * Shared evidence vocabulary for the professional-exchange deterministic spine.
- *
- * These schemas deliberately describe facts carried between services. They do
- * not create an order store, an authority service, a sequence writer, or a
- * second money book. The owning services remain the systems of record named by
- * PX-S01/PX-S02/PX-S03; this package only prevents their wire contracts from
- * agreeing by accident.
- */
-
 const CONTROL_CHARACTER = /[\u0000-\u001f\u007f]/;
 const UNSIGNED_INTEGER = /^(0|[1-9]\d*)$/;
 const CANONICAL_DECIMAL = /^-?(?:0|[1-9]\d*)(?:\.\d{0,17}[1-9])?$/;
 
-/** Stable opaque identifier. Whitespace and control characters are refused. */
 export const spineIdSchema = z
   .string()
   .min(1)
@@ -25,25 +14,14 @@ export const spineIdSchema = z
   );
 export type SpineId = z.infer<typeof spineIdSchema>;
 
-/** Immutable version identifier; deliberately not assumed to be numeric. */
 export const spineVersionSchema = spineIdSchema;
 export type SpineVersion = z.infer<typeof spineVersionSchema>;
 
-/**
- * Canonical signed decimal string for value-bearing fields on the wire.
- *
- * Canonical means no exponent, leading zero, trailing fractional zero, or
- * negative zero. Arithmetic still belongs in scaled-bigint money code.
- */
 export const canonicalDecimalStringSchema = z
   .string()
   .refine((value) => CANONICAL_DECIMAL.test(value) && value !== '-0', 'value must be a canonical decimal string with at most 18 places');
 export type CanonicalDecimalString = z.infer<typeof canonicalDecimalStringSchema>;
 
-/**
- * A sequence travels as a digit string so JSON cannot round it above 2^53.
- * `domain` states which single writer owns monotonicity.
- */
 export const spineSequenceSchema = z.object({
   domain: spineIdSchema,
   value: z.string().regex(UNSIGNED_INTEGER, 'sequence must be a canonical unsigned integer string'),
@@ -51,11 +29,9 @@ export const spineSequenceSchema = z.object({
 export type SpineSequence = z.infer<typeof spineSequenceSchema>;
 
 export const spineClockSchema = z.object({
-  /** Source timestamp retained even after normalization; null only when the source supplied none. */
   sourceAt: z.string().datetime({ offset: true }).nullable(),
   receivedAt: z.string().datetime({ offset: true }),
   clockSource: spineIdSchema,
-  /** Explicit timestamp precision, never inferred from string length. */
   precision: z.enum(['seconds', 'milliseconds', 'microseconds', 'nanoseconds']),
 });
 export type SpineClock = z.infer<typeof spineClockSchema>;
@@ -77,7 +53,6 @@ const authorityAttributionSchema = z.object({
   freshnessAt: z.string().datetime({ offset: true }),
 });
 
-/** Effective authority is evidence, including refusal/staleness, never a boolean supplied by a caller. */
 export const authorityEvidenceSchema = z
   .discriminatedUnion('decision', [
     authorityAttributionSchema.extend({ decision: z.literal('AUTHORIZED'), reasonCode: z.null() }),
@@ -145,7 +120,6 @@ export const orderLifecycleStateSchema = z.enum([
 ]);
 export type OrderLifecycleState = z.infer<typeof orderLifecycleStateSchema>;
 
-/** IDs and immutable versions needed to reconstruct one order command causally. */
 export const executionCommandEnvelopeSchema = z.object({
   commandId: spineIdSchema,
   idempotencyKey: spineIdSchema,
@@ -203,7 +177,6 @@ export const executionCommandOutcomeSchema = z.discriminatedUnion('outcome', [
 ]);
 export type ExecutionCommandOutcome = z.infer<typeof executionCommandOutcomeSchema>;
 
-/** Corrections append causal evidence; an original record is never edited in place. */
 export const correctionLinkSchema = z.discriminatedUnion('valueImpact', [
   z.object({
     correctionId: spineIdSchema,

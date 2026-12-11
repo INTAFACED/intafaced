@@ -1,18 +1,3 @@
-/**
- * Unit card — trade public ticker MarkSource (v22.alerts product residual)
- * 1. Promise: README § Price alerts — "until a real mark feed is wired";
- *    tracker residual "owner mark source before any watch can fire"; bank
- *    already reads the same public ticker (services/svc-bank loans/prices.ts)
- * 2. Break on tip: a ticker timestamp from 2023 still returned `{ kind: 'ok' }`
- *    and evaluateMarket fired the one-shot on a memory
- * 3. Done bar: live source fires on mid/last decimal strings; missing URL stays
- *    dark; bad/empty/stale ticker refuses by name — never invents a price
- * 4. Class P (no ledger; decimal strings only)
- * 5. Paths: services/svc-notify only
- * 6. RED: empty ticker returns ok with "0" or invents mid from nothing
- * 7. Collision: none on wall
- */
-
 import { describe, expect, it, vi } from 'vitest';
 import { NotifyService } from '../notify-service.js';
 import { MemoryNotifyStore } from '../store.js';
@@ -30,7 +15,6 @@ import { TEST_ALERT_LIMITS } from './test-limits.js';
 
 const MARKET_ID = '11111111-1111-1111-1111-111111111111';
 const SYMBOL = 'BTC/USDT';
-/** Owner-explicit page size — never a silent 50. */
 const MARKETS_LIMIT = 100;
 
 function isMarketsList(url: string): boolean {
@@ -156,7 +140,6 @@ describe('createTradeHttpMarkSource', () => {
       at: now,
     });
 
-    // Unknown market id → refuse, no second invent path
     const miss = await marks.quote('22222222-2222-2222-2222-222222222222', now);
     expect(miss.kind).toBe('unavailable');
   });

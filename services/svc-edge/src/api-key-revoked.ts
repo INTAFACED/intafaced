@@ -1,9 +1,3 @@
-/**
- * Identity API-key ownership at the HTTP session door (#3346).
- * A revoked key-minted JWT cannot open. An active key proceeds.
- * Consume GET /internal/api-keys/:id — no second store. Never invent live.
- */
-
 import { apiKeyOwnershipSchema } from '@intafaced/contracts/identity';
 import { identityCallHeaders, type EdgeS2s } from './s2s.js';
 
@@ -17,7 +11,6 @@ export class ApiKeyRevokedError extends Error {
   }
 }
 
-/** Identity could not be asked (transport failure, timeout, 5xx). Still denies; callers that can tell it apart may retry. */
 export class ApiKeyOwnershipUnavailableError extends ApiKeyRevokedError {
   constructor() {
     super('API key not found', 'auth.api_key_denied');
@@ -25,7 +18,6 @@ export class ApiKeyOwnershipUnavailableError extends ApiKeyRevokedError {
   }
 }
 
-/** Identity ownership body only. Never invent a revoke. */
 export function optionalApiKeyRevoked(body: unknown): boolean | undefined {
   if (!body || typeof body !== 'object') return undefined;
   const rec = body as Record<string, unknown>;
@@ -34,7 +26,6 @@ export function optionalApiKeyRevoked(body: unknown): boolean | undefined {
   return raw;
 }
 
-/** Walk a tRPC envelope or a bare body. Never invent a revoke. */
 export function optionalApiKeyRevokedFromExchange(body: unknown): boolean | undefined {
   if (!body || typeof body !== 'object') return undefined;
   const envelope = body as {
@@ -45,7 +36,6 @@ export function optionalApiKeyRevokedFromExchange(body: unknown): boolean | unde
   return optionalApiKeyRevoked(data);
 }
 
-/** Revoked cannot open a session. Missing stays open (no invented live-check). */
 export function apiKeyIsRevoked(revoked: boolean | null | undefined): boolean {
   return revoked === true;
 }
@@ -61,18 +51,10 @@ export interface LoadApiKeyOwnershipOptions {
   readonly apiKeyId: string;
   readonly userId: string;
   readonly identityOwnershipSecret: string;
-  /** The edge's own key. Absent leaves the call on `identityOwnershipSecret` alone. */
   readonly s2s?: EdgeS2s | undefined;
   readonly fetch?: typeof globalThis.fetch;
 }
 
-/**
- * Identity GET /internal/api-keys/:id. 404 / mismatch → denied.
- * Transport / non-OK (including 401/403) / parse → denied (fail-closed, not live).
- * `revoked: true` → revoked. Never invent live.
- * Returns the identity body so bind lists (IP allowlist) can be read without
- * a second store or a second GET. Schema extras are not stripped here.
- */
 export async function assertIdentityApiKeyLive(options: LoadApiKeyOwnershipOptions): Promise<unknown> {
   const id = typeof options.apiKeyId === 'string' ? options.apiKeyId.trim() : '';
   if (!id) {

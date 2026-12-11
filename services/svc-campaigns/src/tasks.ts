@@ -32,31 +32,6 @@ import type { VenueDepositSource } from './venue-deposits.js';
 import { NO_STREAK, streakOf } from './streaks.js';
 import { evaluateFormula, namesRead, parseFormula } from './formula.js';
 
-/**
- * Task campaigns (CM-tasks-quests-01): progress from verified bus events, the claim window, the verification gate and
- * the claim that writes one reward intent (CM-payouts-ledger-02), and the operator reads and the pot funding.
- *
- * - A step completes only from an event svc-trade published (`trade.fill.settled`), never from anything the customer
- *   reports. Each event is counted once per step by its id, so the same event delivered twice changes nothing. Only an
- *   account that had joined when the event happened, and only while the campaign is active, is counted.
- * - The claim window opens when the last step completes and lasts the campaign's `claimWindowSeconds`. A claim after it
- *   writes the intent as `forfeited` and refuses `campaigns.claim_expired`; a claim again returns the same.
- * - The verification gate reads svc-identity's tier per claim and stores nothing about it: below the gate refuses
- *   `campaigns.kyc_required` and writes nothing. A frozen account's intent is `withheld` and never posted.
- * - One claim per (campaign, account, period); this version has one-time tasks, so the period is `once`. The intent is
- *   unique on `task:<campaign>:<account>:once`, holds its terms (asset, amount) and is written under a lock on the
- *   campaign, after checking the budget limit less what the campaign's other intents hold. Then the saga posts it.
- * - A campaign with a risk-review hold (`holdSeconds` above 0) writes the claimed intent `held` until the hold ends; it
- *   keeps its place in the budget and nothing is posted. `releaseHolds` releases each one once when its hold has ended:
- *   to `qualified` and the saga, or `withheld` when the account is not active then. An unread account stays held.
- * - A campaign that gives its reward locked or as a bonus (`tasks.lock`) stores that form and the lock's length on the
- *   intent before anything posts; the saga then posts the lock into the reward's own campaigns pot, never the customer's
- *   balance. A locked reward counts its unlock step's fills while it is locked (one row per fill). `settleLocks` decides
- *   each one once, by a conditional update that writes the outcome first: unlock when the step is done, forfeit when the
- *   lock ends without it, and a bonus forfeits when it expires. A forfeited reward is never given again: a claim after
- *   it returns the same forfeited record.
- */
-
 type Sql = postgres.Sql;
 
 type TaskCampaignRow = {
@@ -103,7 +78,6 @@ type IntentRow = {
   paid_network_fee_asset?: string | null;
 };
 
-/** What a locked row shows: its campaign's lock terms and how many unlock-step fills counted so far. */
 type LockView = { lock: RewardLock | null; done: number };
 
 type AttemptRow = { reward_key: string; outcome: RedemptionAttempt['outcome']; reason: string | null; at: Date };
@@ -128,18 +102,12 @@ export interface FillEvent {
   marketId: string;
   side: 'buy' | 'sell';
   ts: string;
-  /** The fill's quote amount, fee and quantity, which an earning rule's formula may read. */
   quoteAmount?: string;
   feeAmount?: string;
-  /** The asset the fee is charged in; it need not be the market's quote asset. */
   feeAsset?: string;
   qty?: string;
 }
 
-/**
- * One event an earning rule may answer (CM-rewards-hub-05): its trigger, its own id (the business key of what it earns),
- * whose it is, when, and the names its formula reads with the asset each is in (null when unknown).
- */
 export interface EarningEvent {
   trigger: EarningTrigger;
   eventId: string;
@@ -149,7 +117,6 @@ export interface EarningEvent {
   assets: Readonly<Record<string, string | null>>;
 }
 
-/** The period an earning intent is keyed by: the rule's name and the event's id, so an event earns once per rule. */
 export const earningPeriodOf = (ruleName: string, eventId: string) => `earn:${encodeURIComponent(ruleName)}:${eventId}`;
 
 const iso = (d: Date) => d.toISOString();
@@ -159,12 +126,9 @@ const ASSET = /^[A-Z0-9]{2,12}$/;
 const TIER_RANK: Record<CampaignParticipant['kycTier'], number> = { none: 0, basic: 1, full: 2, institutional: 3 };
 const GATE_RANK: Record<KycGate, number> = { none: 0, basic: 1, full: 2 };
 const PERIOD_ONCE = 'once';
-/** How many rewards My Rewards lists, newest first. */
 const MY_REWARDS_LIMIT = 200;
-/** Seconds after a lock ends that a fill made inside it may still arrive and count, before the reward forfeits. */
 export const LOCK_FILL_GRACE_SECONDS = 60;
 
-/** A reward's plain status: an owed reward whose hold has not ended reads `on_hold`, as a held one does. */
 function statusOf(state: RewardRecord['state'], holdUntil: Date | null, now: Date): MyRewards['rewards'][number]['status'] {
   if (state === 'owed' && holdUntil && holdUntil > now) return 'on_hold';
   return REWARD_STATUS_OF[state];
@@ -172,14 +136,6 @@ function statusOf(state: RewardRecord['state'], holdUntil: Date | null, now: Dat
 
 export const rewardKeyOf = (campaignId: string, accountId: string, period: string) => `task:${campaignId}:${accountId}:${period}`;
 
-/**
- * The campaign's limits for one more reward intent of this account (CM-eligibility-rules-03): the code that refuses it,
- * or null when it fits. Read with the campaign row locked, as the budget is. A blank per-customer limit refuses
- * `campaigns.per_customer_limit_unset` (never a default); at `count` intents of this account in the last `periodSeconds`,
- * `campaigns.customer_limit_reached`; at `totalRedemptions` for everyone, `campaigns.redemption_limit_reached`. Only
- * intents that hold or spent value count, as for the budget.
- */
-/** Intent states that hold or spent none of a campaign's budget or limits: every other state counts against both. */
 const NOT_HOLDING = ['failed', 'forfeited', 'withheld', 'cancelled'] as const;
 
 export async function limitRefusalOf(
@@ -190,7 +146,6 @@ export async function limitRefusalOf(
 ): Promise<'campaigns.per_customer_limit_unset' | 'campaigns.customer_limit_reached' | 'campaigns.redemption_limit_reached' | null> {
   const per = limits?.perCustomer;
   if (!per?.count || !per.periodSeconds) return 'campaigns.per_customer_limit_unset';
-  // The window is read on the database's clock, the one that stamps each intent's created_at.
   const [mine] = await tx<{ n: number }[]>`
     SELECT count(*)::int AS n FROM campaigns.reward_intents
     WHERE campaign_id = ${campaignId} AND account_id = ${accountId} AND state NOT IN ${tx(NOT_HOLDING)}
@@ -202,17 +157,12 @@ export async function limitRefusalOf(
   return everyone!.n >= limits!.totalRedemptions ? 'campaigns.redemption_limit_reached' : null;
 }
 
-/** The words for a limit refusal, as a claim or redemption names it. */
 export const LIMIT_WORDS = {
   'campaigns.per_customer_limit_unset': 'This campaign has no per-customer limit set, so nothing can be claimed',
   'campaigns.customer_limit_reached': 'You have taken this campaign’s reward as often as its limit allows for now',
   'campaigns.redemption_limit_reached': 'This campaign has given its reward as often as its limit allows',
 } as const;
 
-/**
- * What a campaign's reward intents hold or spent of its budget: every one not failed, forfeited or withheld (as the
- * `campaign_rows` view counts it). Read with the campaign row locked, so two writes never both fit the last room.
- */
 export async function drawnOf(tx: Queryable, campaignId: string): Promise<bigint> {
   const [drawn] = await tx<{ total: string }[]>`
     SELECT COALESCE(sum(amount), 0)::text AS total FROM campaigns.reward_intents
@@ -220,12 +170,10 @@ export async function drawnOf(tx: Queryable, campaignId: string): Promise<bigint
   return parseAmount(drawn!.total);
 }
 
-/** The period of one welcome task's reward: one per task and account (CM-rewards-hub-03). */
 export const welcomePeriodOf = (event: TaskEvent) => `welcome:${event}`;
 
 type WelcomeWindow = { opensAt: Date; closesAt: Date | null; state: 'open' | 'expired' | 'unset' };
 
-/** The welcome window of one account: from sign-up for the campaign's seconds. Blank seconds: `unset`, never a default. */
 function welcomeWindowOf(signedUpAt: Date, tasks: CampaignTasks, now: Date): WelcomeWindow {
   const seconds = tasks.welcomeWindowSeconds ?? null;
   if (seconds === null) return { opensAt: signedUpAt, closesAt: null, state: 'unset' };
@@ -233,16 +181,11 @@ function welcomeWindowOf(signedUpAt: Date, tasks: CampaignTasks, now: Date): Wel
   return { opensAt: signedUpAt, closesAt, state: now >= closesAt ? 'expired' : 'open' };
 }
 
-/** When a task's first event happened, if that was inside the window; null otherwise. */
 function doneInWindow(at: Date | undefined, window: WelcomeWindow): Date | null {
   if (!at || !window.closesAt) return null;
   return at >= window.opensAt && at < window.closesAt ? at : null;
 }
 
-/**
- * Whether one step counts this fill. `symbol` is the listed symbol of the fill's market (`BTC/USDT`), null when it could
- * not be named: then only a step for any market counts it.
- */
 export function stepMatches(step: CampaignTasks['steps'][number], fill: Pick<FillEvent, 'side'> & { symbol: string | null }): boolean {
   if (step.event !== 'trade.fill') return false;
   if (step.market && step.market !== fill.symbol) return false;
@@ -252,10 +195,6 @@ export function stepMatches(step: CampaignTasks['steps'][number], fill: Pick<Fil
 
 type ProgressRow = { step_index: number; occurred_at: Date };
 
-/**
- * Each step's state from its counted events. A plain step is done at `count` events; a streak step at `streakDays`
- * consecutive days in the platform time zone (none while the zone is blank, and a campaign cannot go live then).
- */
 function stepStates(tasks: CampaignTasks, events: readonly ProgressRow[], timeZone: string | null, now: Date): TaskProgress['steps'] {
   return tasks.steps.map((s, index) => {
     const mine = events.filter((e) => e.step_index === index);
@@ -291,7 +230,6 @@ function stepStates(tasks: CampaignTasks, events: readonly ProgressRow[], timeZo
 
 type LockTerms = { form: RewardRecord['form']; seconds: number | null };
 
-/** How this campaign gives its reward and for how long a lock lasts. Blank seconds refuse; nothing is written then. */
 function lockTermsOf(tasks: CampaignTasks): LockTerms {
   const lock = tasks.lock ?? null;
   if (!lock) return { form: 'paid', seconds: null };
@@ -311,38 +249,19 @@ export function meetsGate(gate: KycGate, tier: CampaignParticipant['kycTier']): 
 export interface TaskServiceOptions {
   sql: Sql;
   participants: ParticipantSource;
-  /** Null while svc-ledger is not configured: a claim refuses `campaigns.reward_saga_unwired` and writes nothing. */
   saga: PayoutSaga | null;
-  /** Null while svc-trade is not configured: a step that names a market counts no fill. */
   markets: MarketNames | null;
-  /** The owner's platform time zone the campaign windows are read in, or null while blank. */
   timeZone: () => string | null;
-  /** Owner value: the rollback window shown on every reward record. Null reads "not set". */
   rollbackWindowSeconds: number | null;
-  /**
-   * The welcome deposit task's reads (J-campaigns-04 #2): the person's connected wallets and the venue's deposits into
-   * their venue accounts. Null while svc-protocol or svc-trade is not configured: the deposit task reads `unread`.
-   */
   venueDeposits?: VenueDepositSource | null;
-  /**
-   * What INTAFACED has paid this wallet as rewards, in USDC, from our payout records (`rewardsPaidToWallet`). A deposit
-   * counts only above it, so reward money sent back ticks nothing. Absent (unit tests only): nothing is counted as paid.
-   */
   rewardsPaidTo?: (wallet: string) => Promise<bigint>;
   now?: () => Date;
 }
 
-/** The asset a welcome deposit is counted in: USDC, deposited from the person's own wallet into their venue account. */
 const WELCOME_DEPOSIT_ASSET = 'USDC';
 
-/** How the welcome deposit task was read just now. */
 export type WelcomeDepositSource = { source: 'read' | 'unread' | 'no_wallet'; asOf: string | null };
 
-/**
- * The first venue deposit that counts for the welcome task, or null: credited USDC deposits into the wallet's venue
- * account, in the order the venue saw them, counted only once their sum passes what we have paid that wallet as
- * rewards. Pure: the same deposits and payouts always pick the same deposit.
- */
 export function firstCountingDeposit(
   deposits: readonly { depositRef: string; asset: string; amount: string; status: string; seenAt: string }[],
   paidToWallet: bigint,
@@ -381,10 +300,6 @@ export class TaskService {
     this.now = options.now ?? (() => new Date());
   }
 
-  /**
-   * One settled fill. Idempotent: progress rows are keyed by the fill id, and a completion is written once. Returns how
-   * many campaigns it moved, for the logs.
-   */
   async onFill(fill: FillEvent): Promise<number> {
     const at = new Date(fill.ts);
     if (Number.isNaN(at.getTime())) return 0;
@@ -394,7 +309,6 @@ export class TaskService {
       FROM campaigns.participations p JOIN campaigns.campaigns c ON c.id = p.campaign_id
       WHERE lower(p.account_id) = lower(${fill.userId}) AND c.type = 'task' AND c.tasks IS NOT NULL
         AND p.created_at <= ${at} AND c.state IN ('scheduled', 'active')`;
-    // A fill counts only while the campaign runs: live, and inside its weekdays and hours in the platform time zone.
     const timeZone = this.timeZone();
     const live = rows.filter(
       (row) =>
@@ -402,8 +316,6 @@ export class TaskService {
         effectiveState(row as never, at) === 'active' &&
         (!(row.weekdays || (row.hours_from && row.hours_to)) || (timeZone !== null && outsideWindow(row, at, timeZone) === null)),
     );
-    // The market is named only when a step needs it; an unreachable market list throws, so the fill comes again.
-    // Resolved at most once per fill, for the campaign steps and the lock steps alike.
     let symbol: Promise<string | null> | null = null;
     const symbolOf = (needed: boolean) => (needed && this.markets ? (symbol ??= this.markets.symbolOf(fill.marketId)) : null);
     const match = { side: fill.side, symbol: await symbolOf(live.some((row) => row.tasks!.steps.some((s) => s.market))) };
@@ -421,7 +333,6 @@ export class TaskService {
         const events = await tx<ProgressRow[]>`
           SELECT step_index, occurred_at FROM campaigns.task_progress
           WHERE campaign_id = ${row.id} AND account_id = ${row.account_id}`;
-        // A late or redelivered fill can close the steps: the claim window opens when they closed here, not earlier.
         const completedAt = new Date(Math.max(at.getTime(), this.now().getTime()));
         if (stepStates(row.tasks!, events, timeZone, at).every((s) => s.complete)) {
           await tx`
@@ -441,7 +352,6 @@ export class TaskService {
         values: { amount: fill.quoteAmount ?? '0', fee: fill.feeAmount ?? '0', qty: fill.qty ?? '0' },
         assets: { fee: fill.feeAsset ?? null },
       },
-      // The amount is in the market's quote asset and the quantity in its base asset, named only when a rule reads them.
       async (name) => {
         if (name === 'fee') return fill.feeAsset ?? null;
         const symbol = await symbolOf(true);
@@ -451,16 +361,6 @@ export class TaskService {
     return moved + earned + (await this.countLockFill(fill, at, symbolOf));
   }
 
-  /**
-   * An event against every running campaign the account joined before it that has an earning rule for its trigger
-   * (CM-rewards-hub-05). Each rule whose condition holds gives one reward intent, keyed by the rule and the event, so the
-   * same event delivered twice earns once. The incentive is the formula's answer, in the campaign's reward asset; a rule
-   * that reads one of the event's amounts (in its formula or its condition) earns only when that amount is in the reward
-   * asset, as the minimum and the incentive are written in it (otherwise the units would not match). What is written never goes past the budget limit less what the campaign's intents hold, nor past the per
-   * person limit (the campaign's reward amount) less what the account already holds from it; with no room, nothing is
-   * written. Then the saga posts it under its own key. A paused campaign earns nothing new (ENGINE T-4). With the ledger
-   * not connected nothing is written: the event comes again only by redelivery, so it is logged by the caller.
-   */
   async onEarningEvent(
     event: EarningEvent,
     assetOf: (name: string) => Promise<string | null> = async (name) => event.assets[name] ?? null,
@@ -493,8 +393,6 @@ export class TaskService {
     };
     let earned = 0;
     for (const row of live) {
-      // A points rule gives nothing while the owner question is open (J-campaigns-15 #5): no point is stored, and the
-      // campaign's other rules still pay for the event.
       for (const rule of row.earning.filter((r) => r.trigger === event.trigger && r.effect !== 'points')) {
         if (rule.minAmount !== null && values.amount! < parseAmount(rule.minAmount)) continue;
         const formula = parseFormula(rule.formula, names);
@@ -513,7 +411,6 @@ export class TaskService {
     return earned;
   }
 
-  /** Writes one earning intent under a lock on the campaign, cut to the room the budget and the per person limit leave. */
   private async writeEarning(row: TaskCampaignRow & { account_id: string }, key: string, period: string, amount: bigint): Promise<boolean> {
     return transaction(this.sql, async (tx) => {
       const [locked] = await tx<
@@ -531,7 +428,6 @@ export class TaskService {
       if (locked.budget_asset !== locked.reward_asset) return false;
       const [held] = await tx<{ n: number }[]>`SELECT count(*)::int AS n FROM campaigns.reward_intents WHERE reward_key = ${key}`;
       if (held!.n > 0) return false;
-      // An event pays nothing past the campaign's limits; there is no one to refuse, so it is skipped.
       const over = await limitRefusalOf(tx, row.id, row.account_id, locked.limits);
       if (over) {
         await tx`
@@ -559,7 +455,6 @@ export class TaskService {
     });
   }
 
-  /** A fill made while a locked reward of this account is locked counts once toward its unlock step. */
   private async countLockFill(fill: FillEvent, at: Date, symbolOf: (needed: boolean) => Promise<string | null> | null): Promise<number> {
     const locked = await this.sql<{ reward_key: string; tasks: CampaignTasks | null }[]>`
       SELECT i.reward_key, c.tasks FROM campaigns.reward_intents i JOIN campaigns.campaigns c ON c.id = i.campaign_id
@@ -579,17 +474,9 @@ export class TaskService {
     return counted;
   }
 
-  /**
-   * Decides every locked reward and bonus that is due (the reconciler calls it each pass): a locked reward whose unlock
-   * step is done unlocks; one whose lock ended without it forfeits; a bonus forfeits once it expires. The outcome is
-   * written first, by one conditional update from `locked`, so of two passes at once one decides; then
-   * the saga posts it under its own key. A crash after the decision leaves a `settling` row the reconciler posts.
-   * Returns how many it decided.
-   */
   async settleLocks(limit = 100): Promise<number> {
     if (!this.saga) return 0;
     const now = this.now();
-    // A fill made inside the lock can arrive after it ends: a locked reward forfeits only once that grace has passed too.
     const forfeitBy = new Date(now.getTime() - LOCK_FILL_GRACE_SECONDS * 1000);
     const due = await this.sql<{ reward_key: string; met: boolean }[]>`
       SELECT reward_key, met FROM (
@@ -620,7 +507,6 @@ export class TaskService {
     const tasks = row.tasks!;
     const [member] = await this.sql<{ created_at: Date }[]>`
       SELECT created_at FROM campaigns.participations WHERE campaign_id = ${row.id} AND account_id = ${input.accountId}`;
-    // A deposit step is read from the venue on each look, before the steps are counted (J-campaigns-02 #1).
     const deposit = member ? await this.readTaskDeposit(row, input.accountId, member.created_at, input.forwarded ?? {}) : null;
     const [[joined], events, [completion], [intent], budget] = await Promise.all([
       this.sql<{ k: string }[]>`
@@ -637,7 +523,6 @@ export class TaskService {
       this.budgetOf(row),
     ]);
     const timeZone = this.timeZone();
-    // Streak days are read in the platform zone: blank, a streak campaign refuses rather than show 0 days.
     if (!timeZone && tasks.steps.some((s) => s.streakDays)) {
       throw new CampaignsError('campaigns.timezone_unset', 'The platform time zone is not set, so streak days cannot be read');
     }
@@ -659,10 +544,6 @@ export class TaskService {
     };
   }
 
-  /**
-   * The campaign's budget from its reward records, summed exactly on each read: reserved (owed or still being given),
-   * spent (paid to a wallet, or posted) and the limit's rest. Failed, forfeited and withheld rewards hold nothing.
-   */
   private async budgetOf(row: TaskCampaignRow): Promise<TaskProgress['budget']> {
     if (!row.budget_asset || row.budget_limit === null) return null;
     const [sums] = await this.sql<{ reserved: string; spent: string }[]>`
@@ -683,15 +564,6 @@ export class TaskService {
     };
   }
 
-  /**
-   * A task campaign's deposit step, read from the venue (J-campaigns-02 #1), as the welcome deposit task is: the venue's
-   * own credited USDC deposits into the venue accounts of the wallets this person connected, read for them during their
-   * own request (`forwarded`). The first that counts (`firstCountingDeposit`, above what we paid that wallet as rewards),
-   * seen after they joined and while the campaign ran, is the step's one event, under the venue's own id for the
-   * transfer: the same deposit read again, or reported to the venue again, changes nothing, and a step already done keeps
-   * its event. INTAFACED keeps no copy of the venue's list and the ledger posts nothing for a deposit. A read that fails
-   * changes nothing and says `unread`, never "no deposit".
-   */
   private async readTaskDeposit(
     row: TaskCampaignRow,
     accountId: string,
@@ -730,7 +602,6 @@ export class TaskService {
     return { source: unread ? 'unread' : 'read', asOf };
   }
 
-  /** One event for steps that take a single one (a deposit step): written once per step, then the completion, as a fill. */
   private async countStepEvent(row: TaskCampaignRow, accountId: string, indexes: number[], eventId: string, at: Date) {
     await transaction(this.sql, async (tx) => {
       for (const index of indexes) {
@@ -754,10 +625,6 @@ export class TaskService {
     });
   }
 
-  /**
-   * Claims the caller's reward once. A second claim, or one sent again after a lost reply, returns the first intent as it
-   * stands now (`created: false`) and posts nothing new.
-   */
   async claim(input: { campaignId: string; accountId: string; forwarded?: Record<string, string> }): Promise<TaskClaimResult> {
     const result = await this.claimOnce(input);
     if (await this.recordPayTo(input.accountId, input.forwarded ?? {})) {
@@ -766,12 +633,6 @@ export class TaskService {
     return result;
   }
 
-  /**
-   * Notes the wallet an owed reward is paid to: the first wallet the person has connected (svc-protocol's record, read for
-   * them during their own request), on each of their USDC rewards that has none yet and is not paid or closed. A reward
-   * keeps the wallet it was given; nothing here pays. Returns whether any reward was given one. Unread or no wallet:
-   * nothing changes, and the payer says the reward waits for a connected wallet.
-   */
   async recordPayTo(accountId: string, forwarded: Record<string, string>): Promise<boolean> {
     if (!this.venueDeposits || Object.keys(forwarded).length === 0) return false;
     const [open] = await this.sql<{ n: number }[]>`
@@ -792,7 +653,6 @@ export class TaskService {
   private async claimOnce(input: { campaignId: string; accountId: string }): Promise<TaskClaimResult> {
     const key = rewardKeyOf(input.campaignId, input.accountId, PERIOD_ONCE);
     const existing = await this.intent(key);
-    // A reward withheld while the account was not active is looked at again on a later claim; any other stands.
     if (existing && existing.state !== 'withheld') return { reward: await this.record(existing), created: false };
     if (!this.saga) throw new CampaignsError('campaigns.reward_saga_unwired', 'Rewards cannot be paid: the ledger is not connected');
     const row = await this.taskCampaign(input.campaignId);
@@ -810,12 +670,10 @@ export class TaskService {
       throw new CampaignsError('campaigns.reward_unset', 'This campaign has no reward set');
     if (tasks.claimWindowSeconds === null)
       throw new CampaignsError('campaigns.claim_window_unset', 'This campaign has no claim window set');
-    // Stored before holds existed, or blank: never read as "no hold".
     const holdSeconds = tasks.holdSeconds ?? null;
     if (holdSeconds === null) throw new CampaignsError('campaigns.hold_period_unset', 'This campaign has no hold period set');
     const terms = lockTermsOf(tasks);
     const now = this.now();
-    // Withheld with a hold: claimed inside the window, so the window never applies again; it keeps what is left of the hold.
     const kept = existing?.state === 'withheld' ? existing.hold_until : null;
     const served = kept !== null;
     const holdLeft = kept !== null && kept > now ? kept : null;
@@ -824,7 +682,6 @@ export class TaskService {
       await this.write(row, input.accountId, key, 'forfeited', 'campaigns.claim_expired', null, terms);
       throw new CampaignsError('campaigns.claim_expired', 'The claim window closed; this reward is forfeited');
     }
-    // Identity is read before any write, and nothing it answers is stored.
     const who = await this.participants.read(input.accountId);
     if (!who) throw new CampaignsError('campaigns.participant_unread', 'Your account could not be checked for this claim');
     if (!meetsGate(tasks.kycGate, who.kycTier)) {
@@ -835,8 +692,6 @@ export class TaskService {
       return { reward: await this.record(made.intent), created: made.created };
     }
     const holdUntil = served ? holdLeft : holdSeconds > 0 ? new Date(now.getTime() + holdSeconds * 1000) : null;
-    // A reward INTAFACED owes is owed at its claim; its hold only delays the payment to the customer's own wallet, and
-    // the account check at hold end (checkOwedHolds) gates that payment.
     if (holdUntil && !owesReward({ form: terms.form, asset: row.reward_asset ?? '' })) {
       const held = await this.write(row, input.accountId, key, 'held', null, holdUntil, terms);
       return { reward: await this.record(held.intent), created: held.created };
@@ -846,18 +701,9 @@ export class TaskService {
     return { reward: await this.record((await this.intent(key))!), created: made.created };
   }
 
-  /**
-   * Releases every held reward whose hold has ended (the reconciler calls it each pass). Each is moved once, by a
-   * conditional update in one transaction with its log line: to `qualified`, then posted by the saga under its own key,
-   * or to `withheld` when the account is not active (a later claim, once it is active, pays it without a second hold or
-   * a window check). An account identity cannot read now stays held, behind the others, for the next pass.
-   * A crash after the release and before the post leaves a `qualified` row the reconciler posts. Returns how many it
-   * released to the saga.
-   */
   async releaseHolds(limit = 100): Promise<number> {
     if (!this.saga) return 0;
     const now = this.now();
-    // Oldest look first: a reward whose account could not be read goes to the back, so it never blocks the others.
     const due = await this.sql<{ reward_key: string; account_id: string }[]>`
       SELECT reward_key, account_id FROM campaigns.reward_intents
       WHERE state = 'held' AND hold_until <= ${now} ORDER BY updated_at, reward_key LIMIT ${limit}`;
@@ -889,14 +735,6 @@ export class TaskService {
     return released;
   }
 
-  /**
-   * The same account check at the end of an owed reward's hold. A USDC reward INTAFACED owes is owed at its claim (the
-   * launch Money line: "a held reward is owed"), so its hold delays only the payment, and the check at hold end gates
-   * the payment, never the debt. An account that is active then: the reward is released for payment, once (a
-   * `released` line). Any other: it stays owed and its payment is withheld with reason `account.<status>` (one
-   * `withheld` line per status it is found in), and it is checked again on each pass until the account is active.
-   * Nothing posts here, so nothing can move or be paid twice. An account identity cannot read waits for the next pass.
-   */
   private async checkOwedHolds(now: Date, limit: number): Promise<void> {
     const due = await this.sql<{ reward_key: string; account_id: string; reason: string | null }[]>`
       SELECT i.reward_key, i.account_id, i.reason FROM campaigns.reward_intents i
@@ -927,10 +765,6 @@ export class TaskService {
     }
   }
 
-  /**
-   * Every reward of one account, newest first, with its campaign's name and plain status, and the totals by status and
-   * asset summed from those rows (CM-rewards-hub-01). The account is the caller's principal, never a field.
-   */
   async myRewards(input: { accountId: string; forwarded?: Record<string, string> }): Promise<MyRewards> {
     await this.recordPayTo(input.accountId, input.forwarded ?? {});
     const now = this.now();
@@ -940,7 +774,6 @@ export class TaskService {
         FROM campaigns.reward_intents i JOIN campaigns.campaigns c ON c.id = i.campaign_id
         WHERE i.account_id = ${input.accountId}
         ORDER BY i.created_at DESC, i.reward_key LIMIT ${MY_REWARDS_LIMIT}`,
-      // The totals count every reward, not only the listed ones.
       this.sql<{ state: RewardRecord['state']; asset: string; amount: string; n: number; holding: boolean }[]>`
         SELECT state, asset, sum(amount)::text AS amount, count(*)::int AS n,
           (state = 'owed' AND hold_until IS NOT NULL AND hold_until > ${now}) AS holding
@@ -966,10 +799,6 @@ export class TaskService {
     return { rewards, totals, more: totals.reduce((n, l) => n + l.count, 0) > rewards.length };
   }
 
-  /**
-   * Writes the intent under a lock on the campaign. A `qualified` or `held` one must fit the budget limit less what the
-   * campaign's other intents hold (`campaigns.budget_exhausted`). Two claims at once: one row, by the unique key.
-   */
   private async write(
     row: TaskCampaignRow,
     accountId: string,
@@ -986,7 +815,6 @@ export class TaskService {
       const [first] = await tx<
         IntentRow[]
       >`SELECT *, amount::text AS amount FROM campaigns.reward_intents WHERE reward_key = ${key} FOR UPDATE`;
-      // Only a withheld reward moves on, and only to another state: the account became active, or the window closed.
       if (first && (first.state !== 'withheld' || state === 'withheld')) return { intent: first, created: false };
       if (state === 'qualified' || state === 'held') {
         if (row.budget_asset !== row.reward_asset) {
@@ -1019,14 +847,9 @@ export class TaskService {
     });
   }
 
-  /**
-   * An account signed up (`identity.user.created`): its welcome window opens then, under the welcome campaign that was
-   * live at that moment (the one started last), or none. Written once; a redelivered sign-up changes nothing.
-   */
   async onSignUp(input: { userId: string; eventId: string; at: string }): Promise<boolean> {
     const at = new Date(input.at);
     if (Number.isNaN(at.getTime())) return false;
-    // Read now, the sign-up may come late: a campaign paused or ended since still counts if it ran then, after any running one.
     const [campaign] = await this.sql<{ id: string }[]>`
       SELECT id FROM campaigns.campaigns
       WHERE type = 'welcome' AND state IN ('scheduled', 'active', 'paused', 'ended', 'closed') AND starts_at <= ${at}
@@ -1039,12 +862,6 @@ export class TaskService {
     return made.count > 0;
   }
 
-  /**
-   * One first-time event of an account: verified (`identity.kyc.approved`), a crypto deposit credited, or a spot fill
-   * settled. Only the earliest of each kind is kept, so the same event again, or a later one, changes nothing. It is
-   * kept whether or not the sign-up was read yet (at most one row per account and kind); the checklist decides at read
-   * time whether it fell inside the window. An account whose sign-up was read with no welcome campaign keeps nothing.
-   */
   async onWelcomeEvent(input: { userId: string; event: TaskEvent; eventId: string; at: string }): Promise<void> {
     const at = new Date(input.at);
     if (Number.isNaN(at.getTime())) return;
@@ -1058,12 +875,10 @@ export class TaskService {
         WHERE campaigns.welcome_events.occurred_at > EXCLUDED.occurred_at`;
   }
 
-  /** The caller's welcome checklist: its window and each task's state, reward and claimed record. */
   async welcomeChecklist(input: { accountId: string; forwarded?: Record<string, string> }): Promise<WelcomeChecklist> {
     const found = await this.welcomeOf(input.accountId);
     if (!found) return { campaign: null, signedUpAt: null, window: null, tasks: [], deposit: null };
     const deposit = await this.readWelcomeDeposit(found, input.forwarded ?? {});
-    // A claimed USDC reward with no wallet yet takes the wallet the person connected since (J-campaigns-04 #4).
     await this.recordPayTo(found.account.account_id, input.forwarded ?? {});
     const { account, campaign, events } = found;
     const keys = campaign.tasks.steps.map((s) => rewardKeyOf(campaign.id, account.account_id, welcomePeriodOf(s.event)));
@@ -1105,22 +920,12 @@ export class TaskService {
     };
   }
 
-  /**
-   * The welcome deposit task, read from the venue (J-campaigns-04 #2 #3): the venue's own deposits into the venue
-   * accounts of the wallets this person connected, from sign-up on, read for the person during their own request
-   * (`forwarded`, their edge-signed principal). The first that counts (`firstCountingDeposit`) is
-   * kept as the task's event, under the venue's own id for the transfer, so the same deposit read again, or redelivered,
-   * changes nothing. INTAFACED keeps no copy of the venue's list and the ledger posts nothing for a deposit. A read that
-   * fails changes nothing and says `unread`, never "no deposit". `found.events` is updated in place.
-   */
   private async readWelcomeDeposit(
     found: NonNullable<Awaited<ReturnType<TaskService['welcomeOf']>>>,
     forwarded: Record<string, string>,
   ): Promise<WelcomeDepositSource | null> {
     const { account, campaign, events } = found;
     if (!campaign.tasks.steps.some((s) => s.event === 'pay.deposit')) return null;
-    // Read on every look, ticked or not: the venue's record is the fact, and reading it again (its redelivery here) keeps
-    // the first deposit that counted (`onWelcomeEvent` keeps the earliest), so it never moves or ticks twice.
     if (!this.venueDeposits) return { source: 'unread', asOf: null };
     const wallets = await this.venueDeposits.wallets(forwarded);
     if (wallets === null) return { source: 'unread', asOf: null };
@@ -1151,13 +956,8 @@ export class TaskService {
     return { source: unread ? 'unread' : 'read', asOf };
   }
 
-  /**
-   * Claims one welcome task once, inside the window, under `task:<campaign>:<account>:welcome:<event>`. A second claim,
-   * or one sent again after a lost reply, returns the first (`created: false`). After the window nothing is written.
-   */
   async welcomeClaim(input: { accountId: string; event: TaskEvent; forwarded?: Record<string, string> }): Promise<TaskClaimResult> {
     const result = await this.welcomeClaimOnce(input);
-    // A USDC reward is paid to the wallet the person has connected when they claim it (J-campaigns-04 #4).
     if (await this.recordPayTo(input.accountId, input.forwarded ?? {})) {
       return { reward: await this.record((await this.intent(result.reward.rewardKey))!), created: result.created };
     }
@@ -1178,12 +978,9 @@ export class TaskService {
     const period = welcomePeriodOf(step.event);
     const key = rewardKeyOf(campaign.id, account.account_id, period);
     const existing = await this.intent(key);
-    // A reward withheld while the account was not active is looked at again on a later claim; any other stands.
     if (existing && existing.state !== 'withheld') return { reward: await this.record(existing), created: false };
     if (!this.saga) throw new CampaignsError('campaigns.reward_saga_unwired', 'Rewards cannot be paid: the ledger is not connected');
     const now = this.now();
-    // Withheld with a hold: claimed inside the window, so the window never applies again, and it keeps the terms it was
-    // claimed under and what is left of the hold.
     const kept = existing?.state === 'withheld' ? existing.hold_until : null;
     const served = kept !== null;
     const holdLeft = kept !== null && kept > now ? kept : null;
@@ -1208,7 +1005,6 @@ export class TaskService {
         `This reward needs ${campaign.tasks.kycGate} verification before it can be claimed`,
       );
     }
-    // A withheld reward keeps the terms it was first written with; a new one takes the task's reward now.
     const terms0 = existing ? { asset: existing.asset, amount: existing.amount } : step.reward!;
     const row = { ...campaign, reward_asset: terms0.asset, reward_amount: terms0.amount };
     const terms: LockTerms = { form: 'paid', seconds: null };
@@ -1217,8 +1013,6 @@ export class TaskService {
       return { reward: await this.record(made.intent), created: made.created };
     }
     const until = served ? holdLeft : holdSeconds > 0 ? new Date(now.getTime() + holdSeconds * 1000) : null;
-    // A reward INTAFACED owes is owed at its claim; its hold only delays the payment to the customer's own wallet, and
-    // the account check at hold end (checkOwedHolds) gates that payment.
     if (until && !owesReward({ form: terms.form, asset: terms0.asset })) {
       const held = await this.write(row, account.account_id, key, 'held', null, until, terms, period);
       return { reward: await this.record(held.intent), created: held.created };
@@ -1228,7 +1022,6 @@ export class TaskService {
     return { reward: await this.record((await this.intent(key))!), created: made.created };
   }
 
-  /** The account's sign-up, the welcome campaign it is under and its first events; null when it has none. */
   private async welcomeOf(accountId: string) {
     const [account] = await this.sql<{ account_id: string; signed_up_at: Date; campaign_id: string | null }[]>`
       SELECT account_id, signed_up_at, campaign_id FROM campaigns.welcome_accounts WHERE account_id = ${accountId.toLowerCase()}`;
@@ -1245,12 +1038,10 @@ export class TaskService {
     return { account, campaign, events: new Map(rows.map((r) => [r.event, r.occurred_at])) };
   }
 
-  /** The payout board (J-campaigns-19 #1 #2): every intent by where it stands, with its keys and its payment. Read only. */
   payoutBoard(input: { campaignId?: string }): Promise<PayoutBoard> {
     return payoutBoard(this.sql, input);
   }
 
-  /** Every reward record with its account and its attempts, newest first, for founder-ops and finance. */
   async payoutRecords(input: { campaignId?: string }): Promise<PayoutRecordList> {
     const rows = await this.sql<IntentRow[]>`
       SELECT *, amount::text AS amount FROM campaigns.reward_intents
@@ -1265,7 +1056,6 @@ export class TaskService {
     };
   }
 
-  /** One operator asks for a sweep of earned fees into the reward pot. The reference is the business key. */
   async requestFunding(input: {
     reference: string;
     sourceModule: PotFunding['sourceModule'];
@@ -1291,7 +1081,6 @@ export class TaskService {
         const [first] = await tx<
           FundingRow[]
         >`SELECT *, amount::text AS amount FROM campaigns.pot_fundings WHERE reference = ${input.reference}`;
-        // The same request sent again by the same person returns it; anything else is a different request.
         if (
           first &&
           first.requested_by === input.actor &&
@@ -1310,7 +1099,6 @@ export class TaskService {
     });
   }
 
-  /** A different operator approves; the approval posts the sweep. Approving again returns the funding as it stands. */
   async approveFunding(input: { reference: string; actor: string }): Promise<PotFunding> {
     if (!this.saga) throw new CampaignsError('campaigns.reward_saga_unwired', 'The pot cannot be funded: the ledger is not connected');
     const approved = await transaction(this.sql, async (tx) => {
@@ -1349,7 +1137,6 @@ export class TaskService {
     return rows.map(toFunding);
   }
 
-  /** A task campaign a customer may see, with steps. Anything else reads `campaign.unknown`, or `campaigns.no_tasks`. */
   private async taskCampaign(id: string): Promise<TaskCampaignRow> {
     const [row] = await this.sql<TaskCampaignRow[]>`
       SELECT id, type, state, starts_at, ends_at, weekdays, hours_from, hours_to, budget_asset,
@@ -1365,7 +1152,6 @@ export class TaskService {
     return row ?? null;
   }
 
-  /** The lock terms and unlock-step count of each locked reward among these rows. */
   private async locksOf(rows: readonly IntentRow[]): Promise<Map<string, LockView>> {
     const out = new Map<string, LockView>();
     const keys = rows.filter((r) => r.lock_tx_id).map((r) => r.reward_key);
@@ -1440,8 +1226,6 @@ export class TaskService {
           : null,
       rollback: owesReward(row)
         ? {
-            // A reward we owe can be rolled back only until it is paid: a payment on the chain cannot be taken back. The
-            // window runs from when it was owed and closes at the payment, or when it runs out, whichever is first.
             windowSeconds: window,
             closesAt: rollbackClosesAt(window, row.owed_at, row.paid_at),
             closesOn: 'payment',
@@ -1458,7 +1242,6 @@ export class TaskService {
   }
 }
 
-/** An owed reward's rollback window: from when it was owed, closed at its payment or when the window ends, if earlier. */
 function rollbackClosesAt(windowSeconds: number | null, owedAt: Date | null, paidAt: Date | null): string | null {
   if (!windowSeconds || !owedAt) return paidAt ? iso(paidAt) : null;
   const ends = owedAt.getTime() + windowSeconds * 1000;

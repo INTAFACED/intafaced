@@ -1,24 +1,9 @@
-/**
- * Test support: boots the real entrypoint (`src/index.ts`) inside the test process, so a test asks the booted
- * service what it wired instead of reading the file.
- *
- * What is stood in, and only that: the database (`createDb` answers the boot's table probe and records `close`),
- * the network (every `fetch`, so every RPC call, fails as unreachable), `listen` (recorded, no port opens),
- * telemetry and process hooks (off), and `process.exit` (recorded). Every module of the service itself is the real
- * one; the harness keeps the deps the entrypoint handed `registerIndexerPublicHttp`.
- *
- * `close` shuts the service down the way the container does, by raising SIGTERM through the handler the entrypoint
- * installed, then removes what the boot left behind.
- */
 import type { FastifyInstance } from 'fastify';
 import { vi } from 'vitest';
 import type { IndexerPublicHttpDeps } from '../public-http.js';
 
-/** The secret the booted service verifies the edge principal with. Fixture only. */
-/** The edge secret every boot gets unless a test sets its own. Fixture only. */
 export const BOOT_EDGE_SECRET = 'svc-indexer-boot-placeholder-edge-secret-long';
 
-/** A complete operator environment for a boot. Fixture values only. */
 export const BOOT_ENV: Readonly<Record<string, string>> = {
   DATABASE_URL: 'postgres://u:p@127.0.0.1:1/intafaced_indexer_test',
   DATABASE_POOL_MAX: '2',
@@ -39,23 +24,15 @@ const SIGNALS: readonly Signal[] = ['SIGTERM', 'SIGINT'];
 
 export interface BootedIndexer {
   readonly app: FastifyInstance;
-  /** What the entrypoint handed `registerIndexerPublicHttp`. */
   readonly publicHttp: IndexerPublicHttpDeps;
-  /** What the entrypoint asked `listen` for. */
   readonly listenArgs: unknown;
-  /** The handlers the entrypoint added for each shutdown signal. */
   readonly signalHandlers: Readonly<Record<Signal, ReadonlyArray<() => void>>>;
-  /** How many times the database was closed, and the exit codes asked for, so far. */
   readonly record: { dbCloses: number; exits: number[]; order: string[] };
-  /** Raise a shutdown signal through the entrypoint's own handler (process.exit is recorded, not run). */
   readonly raise: (signal: Signal) => void;
-  /** Resolves once the entrypoint has asked to exit `count` times. */
   readonly exited: (count?: number) => Promise<void>;
-  /** Shuts down through SIGTERM (unless already exited) and removes what the boot left behind. */
   readonly close: () => Promise<void>;
 }
 
-/** Boot `src/index.ts` with BOOT_ENV and `vars` (a `vars` entry wins; `undefined` unsets). A boot that throws rethrows. */
 export async function bootIndexer(vars: Record<string, string | undefined> = {}): Promise<BootedIndexer> {
   vi.resetModules();
   for (const [name, value] of Object.entries({ ...BOOT_ENV, ...vars })) vi.stubEnv(name, value);

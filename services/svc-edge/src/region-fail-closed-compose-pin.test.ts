@@ -1,25 +1,3 @@
-/**
- * Unit card — compose stack passes INTAFACED_REGION_FAIL_CLOSED into svc-edge
- *
- * 1. Promise: host `.env` can arm refuse-when-unresolved; packages/config
- *    jurisdiction already reads that env name.
- * 2. Break: compose pins DEFAULT_REGION=XX but does not pass FAIL_CLOSED →
- *    host cannot arm the flag without a schema-only process.env read inside
- *    the container.
- * 3. Done bar: docker-compose.apps.yml svc-edge has
- *    INTAFACED_REGION_FAIL_CLOSED:
- *    (key, no value; unset omits). Do not default true.
- * 4. Class N
- * 5. Paths: docker-compose.apps.yml (svc-edge block only)
- * 6. RED: pin fails if the unique key drops, is duplicated, gets a true
- *    default, or EDGE_GEO_COUNTRY_HEADER / sanctions list appear
- *    (EDGE_TRUST_PROXY is pinned to vendor-shell's fixed IP in
- *    trust-proxy-compose-pin.test.ts)
- * 7. Collision: jwt-ttl-kill-state / rate-limit / body-limit compose pins —
- *    this pin does not restamp DEFAULT_REGION, JWT_*, EDGE_RATE_LIMIT_*,
- *    EDGE_KILL_STATE_PATH, EDGE_BODY_LIMIT_BYTES, UPSTREAM_TIMEOUT_MS,
- *    IDENTITY_URL
- */
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -65,7 +43,6 @@ describe('compose region fail-closed pass-through for svc-edge', () => {
   it('pins EDGE_TRUST_PROXY to vendor-shell and does not invent a geo header or screening lists', () => {
     expect(block).toMatch(/^\s+EDGE_TRUST_PROXY:\s*\$\{EDGE_TRUST_PROXY:-172\.30\.0\.10\}\s*$/m);
     expect(block).not.toMatch(/EDGE_GEO_COUNTRY_HEADER:/);
-    // Operator-provided screening configuration passes through; no list/source is invented.
     const screening = block
       .split('\n')
       .filter((line) => /^\s*INTAFACED_SANCTIONS/.test(line))

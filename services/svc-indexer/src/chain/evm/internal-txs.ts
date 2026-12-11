@@ -2,19 +2,6 @@ import type { Hex, PublicClient } from 'viem';
 import { ChainUnavailableError, classifyChainError } from './availability.js';
 import type { ChainBlockInternal, ChainInternalCall } from '../source.js';
 
-/**
- * D-explorer-03. The value a block's contracts moved inside its transactions ("internal transactions"), read from the
- * node's own trace of the whole block: `trace_block` where the node has it, else `debug_traceBlockByHash` with the call
- * tracer. Only moves that stood are kept: a call with value, a contract created with value, a self-destruct sending its
- * balance; a reverted call and everything under it moved nothing. A delegate or static call moves no value of its own.
- *
- * A node that will not trace the block (no such method, history gone, tracer timed out, an answer past the size cap) is
- * the node's answer, the same on every retry, so the block is stored as "trace not read" with a code, never held back: a
- * contract that makes its trace slow or huge cannot stall ingest. A rate limit throws, so the block is read again later.
- * Any other failure (a client timeout, a gateway 5xx, a cut-off answer) throws too, until it has happened `TRACE_ATTEMPTS`
- * times over at least `TRACE_GIVE_UP_MS` for one block: then the block is stored as not traced and ingest moves on.
- */
-
 const TRACE_UNAVAILABLE = 'indexer.trace_unavailable';
 const TRACE_MALFORMED = 'indexer.trace_malformed';
 
@@ -22,28 +9,16 @@ const ADDRESS = /^0x[0-9a-fA-F]{40}$/;
 const HASH = /^0x[0-9a-fA-F]{64}$/;
 const QUANTITY = /^0x[0-9a-fA-F]{1,64}$/;
 
-/** Busy or rate-limited: asking again later gets an answer, so the block waits. */
 const TRANSIENT = /rate limit|too many requests|limit exceeded|request limit|capacity|try again/i;
 
-/** A load-balanced node that lags the indexer says these for a block it has not seen yet: a busy node, not a refusal. */
 const NOT_SEEN_YET = /header not found|unknown block|block not found/i;
 
-/** Reads of one block's trace that fail without a node's answer, before the block is stored as not traced. */
 const TRACE_ATTEMPTS = 3;
 
-/**
- * The least time between a block's first failed trace and giving up on it, so a short outage of the node's trace
- * backend (a few seconds of 502s, or a node a few blocks behind) does not store blocks as not traced.
- */
 const TRACE_GIVE_UP_MS = 120_000;
 
-/** Blocks remembered at once, in each map below; past it the oldest is forgotten. */
 const TRACES_TRACKED = 1024;
 
-/**
- * A block's failed trace attempts, and the blocks given up on. A given-up block is answered from here when it is read
- * again (the head check and the fork walk re-read blocks), so it is not traced again from a fresh count.
- */
 export class TraceAttempts {
   readonly #failing = new Map<string, { count: number; since: number }>();
   readonly #givenUp = new Map<string, ChainBlockInternal>();
@@ -53,13 +28,11 @@ export class TraceAttempts {
     return this.#givenUp.get(hash);
   }
 
-  /** The node answered. A block it declined to trace is remembered like one given up on: it would decline again. */
   answered(hash: string, answer: ChainBlockInternal): void {
     this.#failing.delete(hash);
     if (!answer.read) remember(this.#givenUp, hash, answer);
   }
 
-  /** Records one failure; true when the block has failed `TRACE_ATTEMPTS` times over at least `TRACE_GIVE_UP_MS`. */
   failed(hash: string): boolean {
     const now = this.now();
     const prior = this.#failing.get(hash);
@@ -73,7 +46,6 @@ export class TraceAttempts {
     return false;
   }
 
-  /** How many times the block has failed so far, for tests. */
   failures(hash: string): number {
     return this.#failing.get(hash)?.count ?? 0;
   }
@@ -95,7 +67,6 @@ function causes(err: unknown): unknown[] {
   return out;
 }
 
-/** A rate limit or a busy node: the only failure a block waits out without a bound. */
 function isRateLimited(err: unknown): boolean {
   return causes(err).some((link) => {
     const { code, status, message, details } = link as { code?: unknown; status?: unknown; message?: unknown; details?: unknown };
@@ -104,15 +75,10 @@ function isRateLimited(err: unknown): boolean {
   });
 }
 
-/** viem refused an answer larger than the client's body cap: the node's trace of this block is too big to read. */
 function isTooLarge(err: unknown): boolean {
   return causes(err).some((link) => (link as { name?: unknown }).name === 'ResponseBodyTooLargeError');
 }
 
-/**
- * The node answered the trace with an error response (a JSON-RPC error, or an HTTP 4xx other than 408 and 429) that is
- * not a rate limit. That answer is the node's for this block, so the block is stored as not traced.
- */
 function isTraceDeclined(err: unknown): boolean {
   if (isRateLimited(err)) return false;
   if (isTooLarge(err)) return true;
@@ -128,7 +94,6 @@ function isTraceDeclined(err: unknown): boolean {
 }
 
 class Malformed extends Error {}
-/** The node traced the block but not every transaction in it (a tracer timeout on one): the block is not read. */
 class Declined extends Error {}
 
 function address(value: unknown): string {
@@ -147,7 +112,6 @@ function txHash(value: unknown, known: ReadonlySet<string>): string {
   return value.toLowerCase();
 }
 
-/** Parity-style `trace_block`: a flat list, each entry with its tx hash and its place (`traceAddress`) in the tree. */
 function internalFromParity(traces: unknown, blockHash: string, txHashes: readonly string[]): ChainInternalCall[] {
   if (!Array.isArray(traces)) throw new Malformed('trace list');
   const known = new Set(txHashes);
@@ -168,7 +132,6 @@ function internalFromParity(traces: unknown, blockHash: string, txHashes: readon
     const path = traceAddress as number[];
     if (path.length === 0 || (error !== undefined && error !== null)) continue;
     const hash = (transactionHash as string).toLowerCase();
-    // Under a reverted call nothing stood, however deep.
     if (failed.size > 0 && underFailed(failed, hash, path)) continue;
     const act = (action ?? {}) as Record<string, unknown>;
     const key = path.join('.');
@@ -200,7 +163,6 @@ function internalFromParity(traces: unknown, blockHash: string, txHashes: readon
   return calls;
 }
 
-/** Whether a call above `path` in its transaction reverted. The prefix is built once, not once per depth. */
 function underFailed(failed: ReadonlySet<string>, hash: string, path: readonly number[]): boolean {
   let prefix = '';
   for (let depth = 0; depth < path.length; depth += 1) {
@@ -219,7 +181,6 @@ interface CallFrame {
   calls?: unknown;
 }
 
-/** Geth's call tracer over the whole block: one tree per transaction, in block order. */
 function internalFromCallTracer(traces: unknown, txHashes: readonly string[]): ChainInternalCall[] {
   if (!Array.isArray(traces) || traces.length !== txHashes.length) throw new Malformed('trace list');
   const known = new Set(txHashes);
@@ -230,7 +191,7 @@ function internalFromCallTracer(traces: unknown, txHashes: readonly string[]): C
     if (hash !== txHashes[index]) throw new Malformed('trace order');
     if (error !== undefined && error !== null) throw new Declined('trace error');
     if (!result || typeof result !== 'object') throw new Malformed('trace result');
-    // Walked with a stack, not recursion: the EVM allows 1024 nested calls.
+    // External: Walked with a stack, not recursion: the EVM allows 1024 nested calls.
     const stack: Array<{ frame: CallFrame; path: number[] }> = [{ frame: result as CallFrame, path: [] }];
     while (stack.length > 0) {
       const { frame, path } = stack.pop() as { frame: CallFrame; path: number[] };
@@ -261,13 +222,8 @@ function comparePath(a: string, b: string): number {
   return x.length - y.length;
 }
 
-/**
- * The node's own limit on tracing one block, kept under the trace client's timeout so a slow trace comes back as the
- * node's error answer (stored as not traced) rather than a dropped request.
- */
 const TRACER_TIMEOUT = '20s';
 
-/** A null trace is a node that has not seen the block yet: the block is read again, within `TRACE_ATTEMPTS`. */
 function seen(answer: unknown, block: { hash: string }, rpcUrl: string): unknown {
   if (answer === null || answer === undefined) {
     throw new ChainUnavailableError('indexer.chain_unreachable', `${rpcUrl} answered no trace for block ${block.hash}.`);
@@ -290,10 +246,6 @@ async function ask(
   }
 }
 
-/**
- * The block's internal value moves, or why the node did not trace it. `txHashes` are lowercase, in block order.
- * `failures` counts, per block hash, the reads that failed without a node's answer; the caller keeps it across passes.
- */
 export async function readBlockInternal(
   client: PublicClient,
   block: { hash: string; height: number },

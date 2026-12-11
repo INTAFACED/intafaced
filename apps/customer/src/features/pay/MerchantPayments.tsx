@@ -21,6 +21,7 @@ import {
   PAY_PAYMENT_HISTORY,
   PAY_PAYMENT_CREATE,
 } from '@intafaced/contracts/pay-payment-procedures';
+import { Stamp } from '../../shared/Stamp';
 
 function chosenStatus(status: string) {
   const chosen = s.paymentSchema.shape.status.safeParse(status);
@@ -130,7 +131,9 @@ export function MerchantPayments({ pay, room }: { pay: BusinessPayApi; room: 'pa
                   <tr key={payment.id}>
                     <td>
                       {paymentLabel(payment)}
-                      <small className="lt-hint">{payment.createdAt}</small>
+                      <small className="lt-hint">
+                        <Stamp at={payment.createdAt} />
+                      </small>
                     </td>
                     <td className="lt-num">
                       {portalAmount(payment.amount, payment.assetId)} {payment.assetId}

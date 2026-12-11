@@ -12,8 +12,6 @@ import {
 } from '@intafaced/contracts';
 import { AGENT_KEY_READERS, registerAgentKeyCallsRoute, registerAgentKeyReadRoute } from './agent-key-read.js';
 
-/** svc-trade's read of a person's own key before it binds it to an agent account (J-agents-21 #6): who may ask, and what a bad request gets. */
-
 const SECRET = 'k'.repeat(32);
 const USER = '11111111-1111-4111-8111-111111111111';
 const KEY = '22222222-2222-4222-8222-222222222222';
@@ -78,7 +76,6 @@ describe('POST /internal/agent-keys/read', () => {
   });
 });
 
-/** The key's call log for the assistant connection's Activity (J-agents-21 #11): the same readers, the same refusals. */
 describe('POST /internal/agent-keys/calls', () => {
   const LOG: AgentKeyCalls = {
     state: 'found',

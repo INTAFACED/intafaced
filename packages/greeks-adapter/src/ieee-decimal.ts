@@ -1,10 +1,3 @@
-/**
- * Convert a QuantLib IEEE-754 binary64 into a decimal string at the adapter
- * boundary. Exact (the actual float, not a rounded marketing figure).
- *
- * Never returns a `number`. Non-finite values refuse — they are not Greeks.
- */
-
 export class IeeeNonFiniteError extends Error {
   constructor() {
     super('QuantLib returned a non-finite IEEE value — refusing rather than inventing a Greek');
@@ -12,13 +5,6 @@ export class IeeeNonFiniteError extends Error {
   }
 }
 
-/**
- * Exact decimal representation of a finite float64.
- *
- * `value = mantissa × 2^exp2` with mantissa an integer (implicit 52-bit
- * fraction plus hidden bit, or subnormal). Negative powers of two become
- * `mantissa × 5^p / 10^p`.
- */
 export function ieeeFloat64ToDecimalString(value: number): string {
   if (typeof value !== 'number' || !Number.isFinite(value)) {
     throw new IeeeNonFiniteError();
