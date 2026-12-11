@@ -45,6 +45,14 @@ test('desk at 1440x900: every tab list moves with the arrow keys, and every menu
   page,
 }) => {
   test.setTimeout(240_000);
+  // The Alerts hub's code arrives late, as on a loaded runner: the settle poll below sees it held for three samples first.
+  let release = null;
+  let heldFor = 0;
+  await page.route(/\/DeskAlertsHub-[^/]*\.js$/, (route) => new Promise((go) => (release = () => go(route.fallback()))));
+  // A popover drawn from a lazy part is settled only once its code has arrived and nothing in it still says Loading.
+  const loading = new Set();
+  page.on('request', (r) => r.resourceType() === 'script' && loading.add(r));
+  for (const done of ['requestfinished', 'requestfailed']) page.on(done, (r) => loading.delete(r));
   await openDesk(page, 1440, 900);
   const desk = page.locator('main');
   const broken = await tabListsMove(page, desk, 'the desk');
@@ -72,8 +80,9 @@ test('desk at 1440x900: every tab list moves with the arrow keys, and every menu
     await expect
       .poll(
         async () => {
+          if (release && ++heldFor === 3) release();
           const now = await page.locator('[role="tablist"]:visible, [role="dialog"]:visible, [role="menu"]:visible').count();
-          const still = now === last;
+          const still = now === last && loading.size === 0 && (await page.locator('[aria-busy="true"]:visible').count()) === 0;
           last = now;
           return still;
         },

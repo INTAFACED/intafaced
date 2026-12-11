@@ -1,6 +1,6 @@
 # ADR: what the Java dual-book neutering actually guarantees
 
-Accepted 2026-08-04, owner decision (D-S-17); builds on `2026-08-02-adopt-vendored-product-keep-our-ledger.md`. Later: custody (OWNER 226); sealed by `2026-08-15-java-vs-ts-money-sot-seal.md`; not re-opened.
+Accepted 2026-08-04, owner decision (D-S-17); builds on `2026-08-02-adopt-vendored-product-keep-our-ledger.md`. Later: custody (OWNER 226); sealed 2026-08-15: TypeScript is the only book; not re-opened.
 
 - The neutralisations differ in strength; never say "the Java book is closed". No Java runtime-safety claim may cite a source scan: compose jars are gitignored and stale, and absent jars mean "runtime UNVERIFIED", not green. Do not add a jar to make something boot.
 - `decreaseBalance` has no call sites; debits were `setBalance(x.subtract(y))` on managed entities, so the "four mutators" seam covers names, not debits.
