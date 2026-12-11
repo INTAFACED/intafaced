@@ -662,3 +662,96 @@ test('check 8: a money protection that caught a bug stays whole, even cut to its
   assert.equal(isMoneyTest('apps/customer/src/pay.money.test.ts', dirs), true);
   assert.equal(isMoneyTest('apps/customer/src/pay.test.ts', dirs), false);
 });
+
+// Catches: check 8 letting a bug's own catching case go on a replay that was not a property's counterexample, not on the bug's pre-fix commit, for another bug, or whose property file is gone; or holding a cut whose every listed case a property replaced
+test('check 8: a listed case naming a bug a property test is shown catching may go; the others stay', async () => {
+  const { stillCatching, propertyCaught, bugsOf, catchBug } = await import('./test-diff-guard.mjs');
+  assert.deepEqual(bugsOf('keeps the half tick of an odd bid+ask sum (#10281)'), [10281]);
+  assert.equal(catchBug('2026-11-30T16:40:11Z regression #11859 bug #8842'), 8842);
+  assert.equal(catchBug('2026-12-04T05:07:33Z caught #12993 run 47271523457'), null);
+  assert.deepEqual(bugsOf('J-cex-spot-10 #2: withdrawal terms read not known'), [], "a journey step's number is no bug");
+  assert.deepEqual(bugsOf('HIP-3 (#11017) > lists each market'), [], "a describe's bug is not the case's");
+  const pre = '05fd0b31d5463b434ab69148880b6062b55e98bc';
+  const msg = (n, sha, why) =>
+    `\`p.property.test.ts\` fails on the code #${n} was found on (${sha}) and passes on main, by its own check (a box (#1): ${why}).`;
+  const yes = (a, exists = () => true) => propertyCaught(a, 13397, pre, exists);
+  assert.equal(yes({ annotation_level: 'notice', message: msg(13397, pre, 'Error: Property failed after 3 tests') }), true);
+  assert.equal(
+    yes({ annotation_level: 'notice', message: msg(13397, pre, 'AssertionError: expected 1 to be 2') }),
+    false,
+    'an example case',
+  );
+  assert.equal(
+    yes({ annotation_level: 'notice', message: msg(13397, 'abcdef1234', 'Error: Property failed after 3 tests') }),
+    false,
+    'another commit',
+  );
+  assert.equal(yes({ annotation_level: 'notice', message: msg(13398, pre, 'Error: Property failed after 3 tests') }), false, 'another bug');
+  assert.equal(yes({ annotation_level: 'warning', message: msg(13397, pre, 'Error: Property failed after 3 tests') }), false);
+  assert.equal(
+    yes({ annotation_level: 'notice', message: msg(13397, pre, 'Error: Property failed after 3 tests') }, () => false),
+    false,
+    'the property is gone',
+  );
+
+  const now = Date.parse('2026-12-11T06:00:00Z');
+  const list = JSON.stringify({
+    generatedAt: '2026-12-11T04:00:00Z',
+    catches: { 'a.test.ts': '2026-11-30T00:00:00Z regression #2 bug #1' },
+    cases: { 'a.test.ts': ['keeps the half tick (#1)', 'reads a lagging record again (#5)'] },
+  });
+  const base =
+    "it('keeps the half tick (#1)', () => { expect(a).toBe(1); });\nit('reads a lagging record again (#5)', () => { expect(b).toBe(2); });\nit('other', () => {});\n";
+  const cutOne = "it('reads a lagging record again (#5)', () => { expect(b).toBe(2); });\n";
+  const texts = (head) => () => ({ head, base });
+  const run = (head, proven) => stillCatching(['a.test.ts'], list, list, now, [], texts(head), () => false, new Set(proven));
+  assert.deepEqual(run(cutOne, [1]), [], 'the proven case and an uncaught one go, the other listed case stays');
+  assert.equal(run(cutOne, []).length, 1, 'with no proof the case stays');
+  assert.equal(run('', [1]).length, 1, 'a listed case of an unproven bug stays');
+  assert.deepEqual(run(null, [1, 5]), [], 'every listed case replaced: the file may go');
+  const whole = JSON.stringify({
+    generatedAt: '2026-12-11T04:00:00Z',
+    catches: { 'w.test.ts': '2026-11-30T00:00:00Z regression #2 bug #7' },
+  });
+  const runWhole = (proven) => stillCatching(['w.test.ts'], whole, whole, now, [], texts(cutOne), () => false, new Set(proven));
+  assert.deepEqual(runWhole([7]), [], "a file listed with no cases, its catch's bug shown caught by a property: it may be cut");
+  assert.equal(runWhole([2]).length, 1, "the fix's number is not the bug");
+  assert.equal(runWhole([]).length, 1, 'with no proof it stays whole');
+  const money = stillCatching(['a.test.ts'], list, list, now, [], texts(cutOne), () => true, new Set([1]));
+  assert.equal(money.length, 1, 'a money protection stays whole');
+});
+
+// Catches: the property proof read from the wrong run, job or close (a red or other run, a replay before the bug's last close, a close by no commit), or a failed read counted as proof
+test("check 8: provenByProperty reads the replay on main after the close, its green found-code job and the close commit's parent", async () => {
+  const { provenByProperty } = await import('./test-diff-guard.mjs');
+  const pre = 'aaaaaaaaaa1111111111bbbbbbbbbb2222222222';
+  const note = (n) => ({
+    annotation_level: 'notice',
+    message: `\`p.property.test.ts\` fails on the code #${n} was found on (${pre}) and passes on main, by its own check (x: Error: Property failed after 1 tests).`,
+  });
+  const pages = {
+    '/repos/R/actions/workflows/bug-test-found.yml/runs?event=workflow_dispatch&branch=main&status=success&per_page=100': {
+      workflow_runs: [
+        { id: 1, display_title: 'Bug test on the found code: #7 by #9', created_at: '2026-12-10T00:00:00Z' },
+        { id: 2, display_title: 'Bug test on the found code: #8 by #9', created_at: '2026-12-01T00:00:00Z' },
+        { id: 3, display_title: 'Bug test on the found code: #70 by #9', created_at: '2026-12-10T00:00:00Z' },
+      ],
+    },
+    '/repos/R/issues/7/timeline?per_page=100': [{ event: 'closed', commit_id: 'c7', created_at: '2026-12-05T00:00:00Z' }],
+    '/repos/R/issues/8/timeline?per_page=100': [{ event: 'closed', commit_id: 'c8', created_at: '2026-12-05T00:00:00Z' }],
+    '/repos/R/commits/c7': { parents: [{ sha: pre }] },
+    '/repos/R/commits/c8': { parents: [{ sha: pre }] },
+    '/repos/R/actions/runs/1/jobs?per_page=30&page=1': {
+      total_count: 1,
+      jobs: [{ id: 11, name: 'Bug test on the found code', conclusion: 'success' }],
+    },
+    '/repos/R/check-runs/11/annotations?per_page=100': [note(7)],
+  };
+  const api = async (p) => {
+    if (!(p in pages)) throw new Error(`GitHub 404 on ${p}`);
+    return pages[p];
+  };
+  const got = await provenByProperty([7, 8, 70, 99], 'R', api, () => true);
+  assert.deepEqual([...got], [7], 'a replay before the close (8), an unread close (70) and no replay (99) prove nothing');
+  assert.deepEqual([...(await provenByProperty([], 'R', api))], []);
+});
