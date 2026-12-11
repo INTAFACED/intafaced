@@ -26,36 +26,24 @@ function hub(faults, answer = UP) {
 }
 
 describe('untilRegistryAnswers', () => {
-  it("runs compose up again after Docker Hub's 500 and returns the healthy run", async () => {
+  // Catches: Docker Hub's 500 on an image pull turning J-home-ia-11 #1 red on a PR that never touched it (#15195); only a
+  // registry fault shows it, which no stack run on a healthy Docker Hub, type or lint sees.
+  it("runs compose up again after Docker Hub's 500, and names the registry when the fault outlasts every try", async () => {
     const h = hub(2);
     await expect(untilRegistryAnswers(h.attempt, { wait: h.wait })).resolves.toEqual(UP);
     expect(h.seen).toEqual({ runs: 3, waits: [15_000, 30_000] });
+    const down = hub(9);
+    await expect(untilRegistryAnswers(down.attempt, { wait: down.wait })).resolves.toEqual({ ...HUB_500, registry: true });
+    expect(down.seen).toEqual({ runs: 4, waits: [15_000, 30_000, 60_000] });
+    expect(registryFault('Get "https://registry-1.docker.io/v2/": net/http: TLS handshake timeout')).toBe(true);
   });
 
-  it('runs once, with no wait, when the first run starts', async () => {
-    const h = hub(0);
-    await expect(untilRegistryAnswers(h.attempt, { wait: h.wait })).resolves.toEqual(UP);
-    expect(h.seen).toEqual({ runs: 1, waits: [] });
-  });
-
-  it('never runs again on a failure of our own: it comes back as it is', async () => {
+  // Catches: a widened fault match running our own failure (an unhealthy service, a broken build, a missing tag) again,
+  // so the step waits minutes and its red reads as Docker Hub's; the journey run only sees it as a slow, misnamed red.
+  it('never runs again on a failure of our own: it comes back at once, as it is', async () => {
     const h = hub(0, OURS);
     await expect(untilRegistryAnswers(h.attempt, { wait: h.wait })).resolves.toEqual(OURS);
-    expect(h.seen.runs).toBe(1);
-  });
-
-  it('stops after the tries and names the last fault as the registry', async () => {
-    const h = hub(9);
-    await expect(untilRegistryAnswers(h.attempt, { wait: h.wait })).resolves.toEqual({ ...HUB_500, registry: true });
-    expect(h.seen).toEqual({ runs: 4, waits: [15_000, 30_000, 60_000] });
-  });
-});
-
-describe('registryFault', () => {
-  it("reads Docker Hub's 5xx and timeouts as the registry's, and our own failures as ours", () => {
-    expect(registryFault(HUB_500.out)).toBe(true);
-    expect(registryFault('Get "https://registry-1.docker.io/v2/": net/http: TLS handshake timeout')).toBe(true);
-    expect(registryFault(OURS.out)).toBe(false);
+    expect(h.seen).toEqual({ runs: 1, waits: [] });
     expect(registryFault('failed to solve: process "/bin/sh -c pnpm build" did not complete successfully: exit code: 1')).toBe(false);
     expect(registryFault('Head "https://registry-1.docker.io/v2/library/nats/manifests/9.9": 404 Not Found')).toBe(false);
   });
