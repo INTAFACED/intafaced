@@ -33,9 +33,9 @@ test(`${J} #1 opens /developers: each listed surface links to a real route, and 
     await expect(opened.getByRole('heading', { level: 1 }).first(), `${href} has its own page`).toBeVisible();
     await expect(opened, `${href} is not a dead entry`).not.toContainText(DEAD);
     // A section whose page is not written yet says what it is waiting on: an honest state on a real route, never a
-    // blank page.
-    const waits = opened.locator('[data-waits-for]');
-    if (await waits.count()) await expect(waits).toContainText(/It is waiting on /);
+    // blank page. A folded address (/developers/hosts, /developers/downloads) opens the home in place, whose waiting
+    // rows say it in their own words ("Not published — waiting on …"), so each row is read on its own.
+    for (const wait of await opened.locator('[data-waits-for]').all()) await expect(wait).toContainText(/waiting on /i);
   }
   // The two surfaces a bot builder reads first are listed and written here.
   await page.goto('/developers');
