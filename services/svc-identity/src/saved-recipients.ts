@@ -5,11 +5,11 @@
 import type { Sql } from 'postgres';
 import { HANDLE_PATTERN } from './handle-lookup.js';
 
-export const RECIPIENT_UNKNOWN = 'identity.recipient_unknown';
-export const RECIPIENT_SELF = 'identity.recipient_self';
-export const RECIPIENT_LABEL_INVALID = 'identity.recipient_label_invalid';
+const RECIPIENT_UNKNOWN = 'identity.recipient_unknown';
+const RECIPIENT_SELF = 'identity.recipient_self';
+const RECIPIENT_LABEL_INVALID = 'identity.recipient_label_invalid';
 export const RECIPIENT_CONFLICT = 'identity.recipient_conflict';
-export const RECIPIENT_LIST_LIMIT_UNSET = 'identity.saved_recipient_list_limit_unset';
+const RECIPIENT_LIST_LIMIT_UNSET = 'identity.saved_recipient_list_limit_unset';
 
 export class SavedRecipientError extends Error {
   constructor(
@@ -53,7 +53,7 @@ function normaliseHandle(value: string): string {
   return handle;
 }
 
-export function listLimit(limit: number | undefined): number {
+function listLimit(limit: number | undefined): number {
   if (limit === undefined || !Number.isInteger(limit) || limit < 1 || limit > 100) {
     throw new SavedRecipientError(
       `recipients.list needs a limit from 1 to 100 (${RECIPIENT_LIST_LIMIT_UNSET})`,

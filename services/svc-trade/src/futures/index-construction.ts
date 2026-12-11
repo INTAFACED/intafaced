@@ -13,7 +13,7 @@
  * Prices are scaled bigint (`Amount`) in memory and decimal strings on the wire. No outside network client lives
  * here: a real feed is an adapter that implements `IndexFeed` and is wired by the host.
  */
-import { formatAmount, type Amount } from '@intafaced/ledger-client';
+import { type Amount } from '@intafaced/ledger-client';
 
 /** The allowlisted blocker for an outside market feed that is not configured. */
 const NOT_CONNECTED_FEED_MARKET = 'feed.market' as const;
@@ -211,16 +211,4 @@ export function buildIndex(input: {
   }
   const price = (weighted * 2n + totalWeight) / (totalWeight * 2n);
   return { ok: true, price, median, used, rejected };
-}
-
-/** Wire form of a built index, for the desk. */
-export function presentIndex(result: IndexResult): Record<string, unknown> {
-  if (!result.ok) return { ok: false, code: result.code, message: result.message, rejected: result.rejected };
-  return {
-    ok: true,
-    price: formatAmount(result.price),
-    median: formatAmount(result.median),
-    used: result.used.map((u) => ({ sourceId: u.sourceId, price: formatAmount(u.price), weight: u.weight })),
-    rejected: result.rejected,
-  };
 }

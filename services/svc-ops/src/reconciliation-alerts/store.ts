@@ -39,9 +39,9 @@ import { asAssetId } from '@intafaced/contracts/asset-id';
 
 const SOURCE = 'ledger.reconciliation_evaluations';
 /** The actor the timeline names for what the feed did; a person is always their own user id. */
-export const FEED_ACTOR = 'system:reconciliation-feed';
+const FEED_ACTOR = 'system:reconciliation-feed';
 /** The actor for what the evaluator decided on its own: a reopen and an automatic resolve. The events say `auto` too. */
-export const AUTO_ACTOR = 'auto';
+const AUTO_ACTOR = 'auto';
 
 const sha256 = (text: string): string => createHash('sha256').update(text).digest('hex');
 /** The hash an acceptance freezes: SHA-256 (hex) of the evidence as the contract orders it. */

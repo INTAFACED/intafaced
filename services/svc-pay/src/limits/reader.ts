@@ -10,7 +10,7 @@ import type { LimitSource } from './source.js';
 import { asAssetId } from '@intafaced/contracts/asset-id';
 
 /** Limits are not enforced in this deployment (`PAY_WITHDRAWAL_LIMITS` is `off`), so there is no allowance to show. */
-export const GUARD_WITHDRAWAL_LIMITS_OFF = 'pay.guard_withdrawal_limits_off' as const;
+const GUARD_WITHDRAWAL_LIMITS_OFF = 'pay.guard_withdrawal_limits_off' as const;
 /** No allowance reader is wired into this service. */
 export const GUARD_WITHDRAWAL_LIMITS_UNWIRED = 'pay.guard_withdrawal_limits_unwired' as const;
 

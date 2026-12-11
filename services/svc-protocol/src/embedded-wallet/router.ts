@@ -84,7 +84,7 @@ export function embeddedWalletTrpcError(err: unknown): TRPCError {
 }
 
 /** The wire record: the address and the provider's wallet id. There is no key field to fill. */
-export const embeddedWalletOut = (row: EmbeddedWalletRow) => ({
+const embeddedWalletOut = (row: EmbeddedWalletRow) => ({
   address: row.address,
   providerWalletId: row.providerWalletId,
   provider: row.provider,

@@ -15,7 +15,7 @@
 import { ReferralError } from './referral-tree.js';
 
 /** Upper bound a published window may take (one year). A larger value is a typo, not a setting. */
-export const ATTACH_WINDOW_MAX_SECONDS = 31_536_000;
+const ATTACH_WINDOW_MAX_SECONDS = 31_536_000;
 
 /** The owner setting, parsed. Blank stays undefined (refuses at use); a malformed value stops the service at start. */
 export function parseAttachWindowSeconds(raw: string | undefined): number | undefined {

@@ -77,7 +77,7 @@ function fundAmount(tx: LedgerTx): bigint {
 }
 
 /** Pure: the funds card from the case and the transactions found under its keys. */
-export function disputeFunds(c: DisputeCase, txs: DisputeFundsTxs) {
+function disputeFunds(c: DisputeCase, txs: DisputeFundsTxs) {
   const disputed = parseAmount(c.amount);
   const taken = txs.open ? legs(txs.open, 'debit') : 0n;
   const shortfall = txs.open ? (txs.shortfall ? fundAmount(txs.shortfall) : 0n) : null;

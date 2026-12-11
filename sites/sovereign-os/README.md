@@ -21,4 +21,4 @@ python3 -m http.server 8765 --directory .
 
 ## Stack
 
-See [`STACK-LOCK.md`](STACK-LOCK.md). Static HTML + CSS + JS only. No Advanced Charts binary. No framework build.
+Static HTML + CSS + JS only. No Advanced Charts binary. No framework build.

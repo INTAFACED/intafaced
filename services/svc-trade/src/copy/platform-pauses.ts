@@ -25,19 +25,15 @@ import {
   type ApprovalBook,
 } from '../admin/common.js';
 
-export const COPY_BOTS_PAUSE_ACTION = 'trade.copy_bots_pause' as const;
-export const COPY_BOTS_RESUME_ACTION = 'trade.copy_bots_resume' as const;
+const COPY_BOTS_PAUSE_ACTION = 'trade.copy_bots_pause' as const;
+const COPY_BOTS_RESUME_ACTION = 'trade.copy_bots_resume' as const;
 
 /** The bot types a founder may pause: the grid bot and each algo bot kind. */
-export const PAUSABLE_BOT_TYPES = ['grid', 'twap', 'vwap', 'pov', 'chase'] as const;
+const PAUSABLE_BOT_TYPES = ['grid', 'twap', 'vwap', 'pov', 'chase'] as const;
 export type PausableBotType = (typeof PAUSABLE_BOT_TYPES)[number];
 
 export type PauseScopeKind = 'lead' | 'bot_type' | 'symbol';
 export type PauseOp = 'pause' | 'resume';
-
-/** The codes a refusal by a platform pause carries: one for copy mirrors, one for bots. */
-export const COPY_PAUSED_BY_PLATFORM = 'trade.copy_paused_by_platform' as const;
-export const BOTS_PAUSED_BY_PLATFORM = 'trade.bots_paused_by_platform' as const;
 
 export interface PauseScopeInput {
   readonly kind: PauseScopeKind;
@@ -167,7 +163,7 @@ function pauseApprovalPayload(input: { requestId: string; op: PauseOp; kind: Pau
 }
 
 /** The audit row's object: the scope, as `<kind>:<value>`. */
-export const pauseAuditObject = (kind: PauseScopeKind, value: string) => `${kind}:${value}`;
+const pauseAuditObject = (kind: PauseScopeKind, value: string) => `${kind}:${value}`;
 
 /** An id derived from a business key, so a retried write lands on the same row. */
 function idFor(key: string): string {

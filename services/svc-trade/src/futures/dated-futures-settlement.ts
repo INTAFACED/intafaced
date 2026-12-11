@@ -75,8 +75,8 @@ export type DatedFuturesSettlementJobResult =
       readonly unsettled: readonly DatedFuturesUnsettled[];
     };
 
-export const DATED_FUTURES_SETTLEMENT_UNPAID = 'trade.dated_futures_settlement_unpaid';
-export const DATED_FUTURES_SETTLEMENT_FAILED = 'trade.dated_futures_settlement_failed';
+const DATED_FUTURES_SETTLEMENT_UNPAID = 'trade.dated_futures_settlement_unpaid';
+const DATED_FUTURES_SETTLEMENT_FAILED = 'trade.dated_futures_settlement_failed';
 
 /**
  * Words only: which code an unsettled position is reported under. Both leave the position open for the next run, which

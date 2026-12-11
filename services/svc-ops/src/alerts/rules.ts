@@ -86,7 +86,7 @@ export interface AlertRuleStore {
 }
 
 /** A blank threshold, interval or pending period refuses by name; nothing here picks a number. */
-export function resolveDraft(draft: OpsAlertRuleDraft): RuleFields {
+function resolveDraft(draft: OpsAlertRuleDraft): RuleFields {
   if (!hasAnalyticsMetric(draft.signal)) {
     throw new OpsError(
       OPS_ALERT_SIGNAL_UNKNOWN,

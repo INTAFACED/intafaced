@@ -25,7 +25,7 @@ import { SpotConditionalError, type VenueSpotConditionals } from './spot-conditi
 import { UserVenueDoorError } from './user-venue-door.js';
 import { venueRefusalReply, type UserVenueRestDeps } from './user-venue-rest.js';
 
-export const SPOT_ORDERS_PATH = '/api/v1/venue/spot-orders';
+const SPOT_ORDERS_PATH = '/api/v1/venue/spot-orders';
 
 export function attachSpotConditionalRoutes(
   app: FastifyInstance,

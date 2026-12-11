@@ -36,7 +36,7 @@ export type PayoutAdmission = {
 export function stable(value: unknown): string {
   return canonicalIdentityOperationIntent(value === undefined ? null : JSON.parse(JSON.stringify(value)));
 }
-export function payoutPayloadHash(record: Omit<PayoutAdmission, 'id' | 'merchant_control_version' | 'identity_intent'>): string {
+function payoutPayloadHash(record: Omit<PayoutAdmission, 'id' | 'merchant_control_version' | 'identity_intent'>): string {
   const data = {
     settlementId: record.settlement_id,
     merchantId: record.merchant_id,

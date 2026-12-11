@@ -5,10 +5,10 @@
 import { z } from 'zod';
 import { TRADE_VIEWS_NAMESPACE } from '@intafaced/contracts/identity-preferences-procedures';
 
-export const PREFERENCES_VALUE_MAX_BYTES = 16 * 1024;
+const PREFERENCES_VALUE_MAX_BYTES = 16 * 1024;
 export const PREFERENCES_NAMESPACE_UNKNOWN = 'identity.preferences_namespace_unknown' as const;
 export const PREFERENCES_VALUE_INVALID = 'identity.preferences_value_invalid' as const;
-export const PREFERENCES_VALUE_TOO_LARGE = 'identity.preferences_value_too_large' as const;
+const PREFERENCES_VALUE_TOO_LARGE = 'identity.preferences_value_too_large' as const;
 export const PREFERENCES_VERSION_CONFLICT = 'preferences.version_conflict' as const;
 export const PREFERENCES_VERSION_UNSET = 'preferences.version_unset' as const;
 export const PREFERENCES_CLIENT_ID_UNSET = 'identity.client_request_id_unset' as const;

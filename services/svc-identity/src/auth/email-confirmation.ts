@@ -96,7 +96,7 @@ export function isEmailConfirmed(row: { readonly email_verified_at?: Date | stri
   return !Number.isNaN(parsed.getTime());
 }
 
-export function normalizeConfirmEmail(email: string): string {
+function normalizeConfirmEmail(email: string): string {
   return email.trim().toLowerCase();
 }
 

@@ -542,5 +542,3 @@ export function createControlGuards(deps: ControlGuardDeps): PartialPayGuards {
     },
   };
 }
-
-export { formatAmount };

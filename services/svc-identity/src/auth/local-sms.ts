@@ -10,7 +10,7 @@ import path from 'node:path';
  * The code is in the file. The console line names the purpose and does not include the code or the number.
  */
 
-export const LOCAL_SMS_TRANSPORT = 'local-outbox';
+const LOCAL_SMS_TRANSPORT = 'local-outbox';
 const SMS_TRANSPORT_REFUSED = 'auth.sms_transport_refused';
 
 export type SmsPurpose = 'phone-signin-link';
@@ -46,7 +46,7 @@ function localSmsLine(message: Parameters<SmsTransport['send']>[0]): string {
   return `LOCAL-TEST purpose=${message.purpose} phone=${phone} expires=${message.expiresAt.toISOString()} code=${message.code.replace(/\D/g, '')}\n`;
 }
 
-export function createLocalOutboxSms(filePath: string): SmsTransport {
+function createLocalOutboxSms(filePath: string): SmsTransport {
   return {
     async send(message) {
       await mkdir(path.dirname(filePath), { recursive: true });

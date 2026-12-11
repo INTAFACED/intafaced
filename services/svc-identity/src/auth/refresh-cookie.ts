@@ -46,8 +46,6 @@ export const REFRESH_COOKIE_NAME = 'ifc_rt';
  * match `/trpc/auth.refresh` under the cookie path algorithm.
  */
 export const REFRESH_COOKIE_PATHS = ['/trpc/auth.refresh', '/trpc/auth.logout'] as const;
-/** Paths the browser sees after svc-edge. */
-export const PUBLIC_REFRESH_COOKIE_PATHS = ['/api/identity/trpc/auth.refresh', '/api/identity/trpc/auth.logout'] as const;
 
 /**
  * Two tabs reloading together present one cookie. Ten seconds covers that
@@ -104,7 +102,7 @@ export interface RefreshCookieBag {
   issueDevice(key: string): void;
 }
 
-export function refreshCookieSecure(host: string | undefined): boolean {
+function refreshCookieSecure(host: string | undefined): boolean {
   const bare = (host ?? '')
     .trim()
     .toLowerCase()
@@ -113,14 +111,14 @@ export function refreshCookieSecure(host: string | undefined): boolean {
   return !LOCAL_HOSTS.has(hostname);
 }
 
-export function serializeRefreshCookie(token: string, options: { maxAgeSeconds: number; secure: boolean; path: string }): string {
+function serializeRefreshCookie(token: string, options: { maxAgeSeconds: number; secure: boolean; path: string }): string {
   const parts = [`${REFRESH_COOKIE_NAME}=${token}`, 'HttpOnly'];
   if (options.secure) parts.push('Secure');
   parts.push('SameSite=Strict', `Path=${options.path}`, `Max-Age=${Math.max(0, Math.floor(options.maxAgeSeconds))}`);
   return parts.join('; ');
 }
 
-export function refreshCookieLines(token: string, options: { maxAgeSeconds: number; secure: boolean }): string[] {
+function refreshCookieLines(token: string, options: { maxAgeSeconds: number; secure: boolean }): string[] {
   return REFRESH_COOKIE_PATHS.map((path) => serializeRefreshCookie(token, { ...options, path }));
 }
 
@@ -136,7 +134,7 @@ export function cookiePathMatches(cookiePath: string, requestPath: string): bool
   return req.startsWith(cookiePath) && req[cookiePath.length] === '/';
 }
 
-export function readRefreshCookie(header: string | undefined, name: string = REFRESH_COOKIE_NAME): string | null {
+function readRefreshCookie(header: string | undefined, name: string = REFRESH_COOKIE_NAME): string | null {
   if (!header) return null;
   for (const part of header.split(';')) {
     const trimmed = part.trim();
@@ -153,24 +151,11 @@ export function readRefreshCookie(header: string | undefined, name: string = REF
  * The trusted-device cookie: HttpOnly, SameSite=Strict, Secure except localhost, on the browser's own identity path
  * (the edge forwards the Cookie header on `/api/identity/trpc/auth.*`, and passes Set-Cookie through unchanged).
  */
-export function serializeDeviceCookie(key: string, secure: boolean): string {
+function serializeDeviceCookie(key: string, secure: boolean): string {
   const parts = [`${DEVICE_COOKIE_NAME}=${key}`, 'HttpOnly'];
   if (secure) parts.push('Secure');
   parts.push('SameSite=Strict', `Path=${DEVICE_COOKIE_PATH}`, `Max-Age=${DEVICE_COOKIE_MAX_AGE_SECONDS}`);
   return parts.join('; ');
-}
-
-export function rewriteRefreshCookiePath(line: string): string {
-  let out = line;
-  for (let i = 0; i < REFRESH_COOKIE_PATHS.length; i++) {
-    out = out.replaceAll(`Path=${REFRESH_COOKIE_PATHS[i]}`, `Path=${PUBLIC_REFRESH_COOKIE_PATHS[i]}`);
-  }
-  return out;
-}
-
-export function isRefreshCookieRoute(pathname: string): boolean {
-  const path = pathname.split('?')[0] ?? '';
-  return path.includes('/trpc/auth.');
 }
 
 function headerOne(value: string | string[] | undefined): string | undefined {
@@ -180,7 +165,7 @@ function headerOne(value: string | string[] | undefined): string | undefined {
   return trimmed.length > 0 ? trimmed : undefined;
 }
 
-export function openRefreshCookieBag(headers: {
+function openRefreshCookieBag(headers: {
   host?: string | string[] | undefined;
   origin?: string | string[] | undefined;
   cookie?: string | string[] | undefined;
@@ -263,18 +248,4 @@ export function installRefreshCookieHooks(app: FastifyInstance): (req: object) =
     return payload;
   });
   return (req) => bags.get(req);
-}
-
-/**
- * True when `Origin` is the same origin as the `Host` the browser called.
- * Port is part of the match: `localhost:9999` is not `localhost:4000`.
- */
-export function originMatchesRequestHost(origin: string, hostHeader: string): boolean {
-  let url: URL;
-  try {
-    url = new URL(origin);
-  } catch {
-    return false;
-  }
-  return hostHeader.trim().toLowerCase() === url.host;
 }

@@ -4,7 +4,7 @@ What gets built until INTAFACED is finished, in what order, and what waits on wh
 
 ## Finished
 
-Finished, done, built and proven are defined once, in [`../GLOSSARY.md`](../GLOSSARY.md). Getting there has three stages:
+Finished and proven are defined once, in INTAFACED/project-state `GOAL.md` and `tooling/truth/SCOREBOARD.md`. Getting there has three stages:
 
 1. **Push (now).** Build every slice. Proof per slice: its tests, the journey it serves, and screenshots.
 2. **Polish (part of finishing, after the push).** Review against the reference apps with a rubric, scripted persona tasks per module, nightly re-runs, dependency upgrades, leftover review findings.
@@ -50,7 +50,7 @@ The full slice specs (behaviour, tests, failure cases, references) live in the p
 
 ### Journey map
 
-The journeys are 454 (3022 steps) in `modules/<module>/acceptance/journeys.md`; when one is done is in [`../GLOSSARY.md`](../GLOSSARY.md). Order 1 is a module's first usable journey, and lane queues take its slices first. 70 steps still need a capability no slice covers yet.
+The journeys are 454 (3022 steps) in `modules/<module>/acceptance/journeys.md`. Order 1 is a module's first usable journey, and lane queues take its slices first. 70 steps still need a capability no slice covers yet.
 
 | Module         | Journeys | Order 1 | Order 2 | Order 3 | Steps | Steps with no slice |
 | -------------- | -------- | ------- | ------- | ------- | ----- | ------------------- |

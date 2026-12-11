@@ -62,7 +62,7 @@ export const MAX_PAYOUT_TIER_DEPTH = DEFAULT_MAX_REFERRAL_DEPTH;
 const AFFILIATE_PAYOUT_SOURCE_MODULE = DEFAULT_AFFILIATE_FEE_SOURCE_MODULE;
 
 /** Ledger `reason` on the beneficiary leg — greppable in reconciliation. */
-export const AFFILIATE_PAYOUT_REASON = 'identity.affiliate.commission';
+const AFFILIATE_PAYOUT_REASON = 'identity.affiliate.commission';
 
 /** One accrual row, priced and keyed, ready to post. */
 export type AffiliatePayoutLeg = {
@@ -104,7 +104,7 @@ function buildRefusal(message: string, code: AffiliatePayoutRefuseError['code'])
  * that an operator would "fix" by editing the rate — which is how a formatting
  * bug turns into a rate change nobody reviewed.
  */
-export function publishedTierRateForHop(law: AccrualTierLaw, hop: number): Amount | null {
+function publishedTierRateForHop(law: AccrualTierLaw, hop: number): Amount | null {
   if (!law.published) return null;
   for (const tier of law.tiers) {
     if (tier.hop === hop) return parseAmount(tier.rate);
@@ -479,7 +479,7 @@ function creditAmountOf(post: PostRequest): Amount {
   return credit;
 }
 
-export function assertPayoutPlanBalanced(plan: AffiliatePayoutPlan): void {
+function assertPayoutPlanBalanced(plan: AffiliatePayoutPlan): void {
   let summed: Amount = 0n;
   for (const leg of plan.legs) {
     const amount = parseAmount(leg.commissionAmount);

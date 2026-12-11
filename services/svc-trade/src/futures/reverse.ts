@@ -43,7 +43,7 @@ export const REVERSE_CLOSE_NOT_SENT = 'trade.reverse_close_not_sent';
 /** Another order (a stop, a take profit, a liquidation) closed the position before this reverse's close did. */
 export const REVERSE_CLOSED_ELSEWHERE = 'trade.reverse_position_closed_elsewhere';
 export const REVERSE_ALREADY_REQUESTED = 'trade.reverse_already_requested';
-export const REVERSE_LEVERAGE_UNKNOWN = 'trade.reverse_leverage_unknown';
+const REVERSE_LEVERAGE_UNKNOWN = 'trade.reverse_leverage_unknown';
 
 export interface ReverseInput {
   readonly positionId: string;

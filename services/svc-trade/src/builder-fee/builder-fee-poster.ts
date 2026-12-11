@@ -64,7 +64,7 @@ export interface BuilderFeePosterRun {
  * nothing booked (`refusedWith`): a refusal of a retried call may follow an earlier attempt that still books the fee, so
  * it stops the run and the next run posts the same key.
  */
-export const FILL_REFUSALS: ReadonlySet<string> = new Set(['ledger.asset_unknown', 'ledger.recipe_input_invalid']);
+const FILL_REFUSALS: ReadonlySet<string> = new Set(['ledger.asset_unknown', 'ledger.recipe_input_invalid']);
 
 /** The code of a refusal that belongs to the fill, or null for anything else, which must stop the run. */
 export function ledgerRefusalCode(error: unknown): string | null {

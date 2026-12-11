@@ -33,7 +33,7 @@ export const TIER_PASS_MAX_SECONDS = 366 * 86_400;
 /** The shortest pass, in seconds. */
 export const TIER_PASS_MIN_SECONDS = 60;
 
-export const tierPassKey = (campaignId: string, userId: string): string => `trial-pass:${campaignId}:${userId}`;
+const tierPassKey = (campaignId: string, userId: string): string => `trial-pass:${campaignId}:${userId}`;
 
 interface DbRow {
   pass_key: string;

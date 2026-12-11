@@ -813,7 +813,7 @@ export class MemoryCopyFollowStore implements CopyFollowStore {
 }
 
 /** Orders two cursors by time, then fill id (a null id is the moment itself, before any fill at that time). */
-export function compareCopyCursor(a: CopyCursor, b: CopyCursor): number {
+function compareCopyCursor(a: CopyCursor, b: CopyCursor): number {
   const byTime = a.at.getTime() - b.at.getTime();
   if (byTime !== 0) return byTime;
   const x = a.fillId ?? '';
@@ -825,7 +825,7 @@ export function compareCopyCursor(a: CopyCursor, b: CopyCursor): number {
  * Whether the copy driver may act for this follow now. By default only an ACTIVE follow; the driver also visits PAUSED
  * follows (to log what it skipped) and CLOSE_ONLY follows (to mirror the leader's closes) by naming those states.
  */
-export function isCopying(follow: CopyFollow, now: Date, states: readonly CopyRelationshipState[] = ['ACTIVE']): boolean {
+function isCopying(follow: CopyFollow, now: Date, states: readonly CopyRelationshipState[] = ['ACTIVE']): boolean {
   return (
     follow.placeGrant !== undefined &&
     Boolean(follow.sessionKeyHash) &&
@@ -903,7 +903,7 @@ type CopyRulesJson = {
 };
 
 /** The follower's own copy rules (follow-rules.ts) as the `copy_rules` column holds them: decimal strings, never numbers. */
-export function copyRulesToJson(envelope: CopyEnvelope): CopyRulesJson {
+function copyRulesToJson(envelope: CopyEnvelope): CopyRulesJson {
   return {
     ...(envelope.sizingMode ? { sizingMode: envelope.sizingMode } : {}),
     ...(envelope.smartSync
@@ -919,7 +919,7 @@ export function copyRulesToJson(envelope: CopyEnvelope): CopyRulesJson {
   };
 }
 
-export function copyRulesFromJson(raw: unknown): Partial<CopyEnvelope> {
+function copyRulesFromJson(raw: unknown): Partial<CopyEnvelope> {
   let value = raw;
   if (typeof value === 'string') {
     try {

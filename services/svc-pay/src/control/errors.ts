@@ -14,7 +14,7 @@ import { PayGuardRefusal } from '../seams/guards.js';
  */
 
 /** Codes a guard refuses with. Every "unconfigured" one means: an owner has not set the number, so nothing moves. */
-export const CONTROL_REFUSAL_CODES = [
+const CONTROL_REFUSAL_CODES = [
   'pay.tier_unassigned',
   'pay.caps_unconfigured',
   'pay.pricing_unconfigured',
@@ -41,7 +41,7 @@ export class ControlRefusal extends PayGuardRefusal {
   }
 }
 
-export const CONTROL_ERROR_CODES = [
+const CONTROL_ERROR_CODES = [
   'pay.merchant_not_found',
   'pay.merchant_inactive',
   'pay.interactive_required',

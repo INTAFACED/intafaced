@@ -60,7 +60,7 @@ import {
 } from './trade-views.js';
 
 /** How long a receipt is kept. Writes from the account prune the older ones. */
-export const RECEIPT_RETENTION_DAYS = 30;
+const RECEIPT_RETENTION_DAYS = 30;
 
 export type PreferenceNamespace =
   | typeof TRADE_VIEWS_NAMESPACE

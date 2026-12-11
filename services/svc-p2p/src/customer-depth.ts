@@ -157,7 +157,7 @@ export function encodeOfferCursor(offer: Pick<BoardOffer, 'priceType' | 'price' 
   return Buffer.from(parts.join('\n'), 'utf8').toString('base64url');
 }
 
-export function decodeOfferCursor(cursor: string): OfferCursor {
+function decodeOfferCursor(cursor: string): OfferCursor {
   let raw: string;
   try {
     raw = Buffer.from(cursor, 'base64url').toString('utf8');
@@ -376,7 +376,7 @@ export interface ChatMessage {
   createdAt: Date;
 }
 
-export function toChatMessage(row: ChatMessageRow): ChatMessage {
+function toChatMessage(row: ChatMessageRow): ChatMessage {
   return {
     id: row.id,
     tradeId: row.trade_id,

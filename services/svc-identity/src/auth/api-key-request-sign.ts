@@ -23,10 +23,8 @@ import { signsByDefault } from './api-key-signs-by-default.js';
 import { hashToken } from './passwords.js';
 import { decryptAtRest, encryptAtRest, TOTP_SECRET_ENC_PREFIX } from './totp-crypto.js';
 
-export { REQUEST_SIGN_VERSION };
-
 /** The longest window the service will run with: a signed request older than an hour is never fresh. */
-export const REQUEST_SIGN_WINDOW_MAX_SECONDS = 3600;
+const REQUEST_SIGN_WINDOW_MAX_SECONDS = 3600;
 
 /**
  * `IDENTITY_REQUEST_SIGN_WINDOW_SECONDS`: the owner's timestamp window, whole seconds from 1 to 3600. Blank: null,
@@ -125,13 +123,13 @@ function signaturesEqual(provided: string, expected: string): boolean {
 const CATCH_ALL_ALLOWLIST = new Set(['0.0.0.0/0', '::/0']);
 
 /** A catch-all route counts as empty: it does not restrict the caller. */
-export function ipAllowlistEntryCounts(entry: string): boolean {
+function ipAllowlistEntryCounts(entry: string): boolean {
   const trimmed = entry.trim().toLowerCase();
   if (!trimmed) return false;
   return !CATCH_ALL_ALLOWLIST.has(trimmed);
 }
 
-export function ipAllowlistSatisfied(requireNonEmpty: boolean, allowlist: readonly string[] | null | undefined): boolean {
+function ipAllowlistSatisfied(requireNonEmpty: boolean, allowlist: readonly string[] | null | undefined): boolean {
   if (!requireNonEmpty) return true;
   return (allowlist ?? []).some(ipAllowlistEntryCounts);
 }
@@ -141,7 +139,7 @@ export function ipAllowlistSatisfied(requireNonEmpty: boolean, allowlist: readon
  * (age === REQUEST_SIGN_WINDOW_MAX_SECONDS), not only today's: an owner who widens the window on restart must not
  * turn an already-used nonce fresh again.
  */
-export function nonceRetainUntil(signedAtSeconds: number): Date {
+function nonceRetainUntil(signedAtSeconds: number): Date {
   return new Date((signedAtSeconds + REQUEST_SIGN_WINDOW_MAX_SECONDS + 1) * 1000);
 }
 
@@ -212,7 +210,7 @@ async function assessRequestSignature(input: {
   return { ok: true };
 }
 
-export function postgresNonceStore(sql: Sql): NonceStore {
+function postgresNonceStore(sql: Sql): NonceStore {
   return {
     async consume(keyId, nonce, now, signedAt = now) {
       const expiresAt = nonceRetainUntil(Math.floor(signedAt.getTime() / 1000));
@@ -240,7 +238,7 @@ export function sealSigningSecret(encKey: Buffer | null, plaintext: string): str
 }
 
 /** Ciphertext only. Plaintext at rest, a missing key, or a bad seal is treated as no secret. */
-export function openSigningSecret(encKey: Buffer | null, stored: string | null | undefined): string | null {
+function openSigningSecret(encKey: Buffer | null, stored: string | null | undefined): string | null {
   if (!stored || !stored.startsWith(TOTP_SECRET_ENC_PREFIX) || !encKey) return null;
   try {
     return decryptAtRest(encKey, stored);
@@ -426,7 +424,7 @@ export type RequestSignRefusalCode =
   | 'auth.ip_allowlist_required';
 
 /** The typed code a refused signature check answers with (DV-auth-01; the edge names each one). */
-export function requestSignRefusalCode(reason: RequestSignReason): RequestSignRefusalCode {
+function requestSignRefusalCode(reason: RequestSignReason): RequestSignRefusalCode {
   return reason === 'ip_allowlist_required' ? 'auth.ip_allowlist_required' : `auth.request_${reason}`;
 }
 

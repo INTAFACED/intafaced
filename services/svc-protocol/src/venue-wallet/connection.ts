@@ -71,14 +71,14 @@ export const VENUE_CHALLENGE_TTL_MS = 5 * 60 * 1000;
  * The connection's lifetime starts when its message is written, because the message states its exact expiry. So that a
  * connection never opens with only seconds left, a challenge is signable for at most half the lifetime.
  */
-export const signableUntil = (issuedAt: number, expiresAt: number) =>
+const signableUntil = (issuedAt: number, expiresAt: number) =>
   Math.min(issuedAt + VENUE_CHALLENGE_TTL_MS, issuedAt + Math.floor((expiresAt - issuedAt) / 2));
 /** Bounds on the owner's connection lifetime: an engineering range, not a value. */
-export const VENUE_CONNECTION_TTL_MIN_SECONDS = 30;
-export const VENUE_CONNECTION_TTL_MAX_SECONDS = 30 * 86_400;
+const VENUE_CONNECTION_TTL_MIN_SECONDS = 30;
+const VENUE_CONNECTION_TTL_MAX_SECONDS = 30 * 86_400;
 
 /** The word that declares a deliberately empty list, as the region screening list declares it. */
-export const WALLET_SANCTIONS_REVIEWED_EMPTY = 'none';
+const WALLET_SANCTIONS_REVIEWED_EMPTY = 'none';
 
 export interface WalletSanctionsList {
   /** Lower-case addresses on the list. Empty only when the owner wrote `none`. */
@@ -135,7 +135,7 @@ export function venueConnectionTtlFromSetting(raw: string | undefined, rawAppEnv
 }
 
 /** Screens one address. Throws the named refusal for a blank list or a listed address. */
-export function screenWallet(list: WalletSanctionsList | null, address: string): void {
+function screenWallet(list: WalletSanctionsList | null, address: string): void {
   if (!list)
     throw new VenueConnectionRefusedError(
       WALLET_SANCTIONS_UNSET,
@@ -249,7 +249,7 @@ const statement = (expiresAt: number) =>
   'INTAFACED receives no key and cannot move this wallet’s funds; you sign every venue action in this wallet.';
 
 /** The exact message the wallet signs, rebuilt the same way from the same sealed fields. */
-export function venueConnectionMessage(fields: ChallengeFields): string {
+function venueConnectionMessage(fields: ChallengeFields): string {
   const origin = new URL(fields.origin);
   return createSiweMessage({
     domain: origin.host,

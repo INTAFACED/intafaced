@@ -1,8 +1,3 @@
-//! How postgres.js hands values across, for the area's SQL: a parameter goes as untyped text that the server reads as
-//! the column's type (uuid, an enum, text), and a uuid or enum comes back as its text. `Text` and `Param` keep the
-//! TypeScript's SQL as written (no `::text` casts); [`ms`] reads a `timestamptz` as the JavaScript `Date` postgres.js
-//! makes of it (milliseconds, the rest dropped).
-
 use std::error::Error;
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -18,7 +13,6 @@ fn texty(ty: &Type) -> bool {
     ) || matches!(ty.kind(), Kind::Enum(_))
 }
 
-/// A text, uuid or enum value as postgres.js returns it: its text (a uuid lower-case and hyphenated).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Text(pub String);
 
@@ -45,8 +39,6 @@ impl<'a> FromSql<'a> for Text {
     }
 }
 
-/// A parameter as postgres.js sends a string: text the server reads as the column's type. A uuid that does not parse
-/// fails as the server's cast would.
 #[derive(Debug, Clone, Copy)]
 pub struct Param<'a>(pub &'a str);
 
@@ -77,14 +69,12 @@ impl ToSql for Param<'_> {
     to_sql_checked!();
 }
 
-/// A `timestamptz` as a JavaScript `Date`: whole milliseconds since the epoch.
 pub fn ms(t: SystemTime) -> i64 {
     match t.duration_since(UNIX_EPOCH) {
         Ok(d) => i64::try_from(d.as_millis()).unwrap_or(i64::MAX),
         Err(e) => {
             let back = e.duration();
             let whole = i64::try_from(back.as_millis()).unwrap_or(i64::MAX);
-            // floor: a time before the epoch with a fraction of a millisecond rounds down, as `Date` does.
             if back.as_nanos() % 1_000_000 == 0 {
                 -whole
             } else {

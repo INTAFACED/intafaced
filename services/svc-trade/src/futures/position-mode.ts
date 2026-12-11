@@ -19,7 +19,7 @@ import { resolveOpenPositionMode } from './account-mode.js';
 import { FuturesError, PositionService, type OpenPositionInput } from './position-service.js';
 import type { Principal } from '@intafaced/auth';
 
-export const NAMED_POSITION_MODES = ['one_way', 'hedge'] as const;
+const NAMED_POSITION_MODES = ['one_way', 'hedge'] as const;
 export type NamedPositionMode = (typeof NAMED_POSITION_MODES)[number];
 
 export const POSITION_MODE_UNSET = 'trade.position_mode_unset' as const;
@@ -36,7 +36,7 @@ export type PositionModeCheck =
 
 const NAMED = new Set<string>(NAMED_POSITION_MODES);
 
-export function parsePositionMode(value: unknown): PositionModeCheck {
+function parsePositionMode(value: unknown): PositionModeCheck {
   if (value === undefined || value === null) {
     return {
       ok: false,

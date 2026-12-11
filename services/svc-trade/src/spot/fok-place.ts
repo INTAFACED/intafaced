@@ -10,8 +10,6 @@ import { carriedPlacementBody } from './placement-extras.js';
 
 type PlaceWithFok = PlaceOrderInput & { tif?: string };
 
-export const FOK_UNFILLABLE = 'fok_unfillable' as const;
-
 function isFok(tif: unknown): boolean {
   return tif === 'FOK';
 }

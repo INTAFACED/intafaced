@@ -35,12 +35,12 @@ function gatewayCoreDoorsMounted(): boolean {
   return GATEWAY_CORE_DOORS.every((door) => new RegExp(`\\b${door}\\s*:`).test(src));
 }
 
-export function hostedCheckoutPagePresent(): boolean {
+function hostedCheckoutPagePresent(): boolean {
   const here = dirname(fileURLToPath(import.meta.url));
   return existsSync(join(here, 'checkout-page.ts')) && existsSync(join(here, 'checkout-page.test.ts'));
 }
 
-export function gatewayMountTestsPresent(): boolean {
+function gatewayMountTestsPresent(): boolean {
   const here = dirname(fileURLToPath(import.meta.url));
   return existsSync(join(here, 'router.mount.test.ts'));
 }

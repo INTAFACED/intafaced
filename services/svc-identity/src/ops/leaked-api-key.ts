@@ -11,7 +11,7 @@ import type { Context } from '@intafaced/contracts';
 import { hashToken } from '../auth/passwords.js';
 import { queueFactorChangedNotice } from '../auth/factor-changed-notice.js';
 
-export const LEAK_REPORT_REASON = 'A leaked copy of this key was reported' as const;
+const LEAK_REPORT_REASON = 'A leaked copy of this key was reported' as const;
 
 export class LeakedKeyError extends Error {
   constructor(

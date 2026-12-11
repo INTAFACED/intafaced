@@ -54,7 +54,7 @@ function handleOmsKillDoor(body: OmsKillDoorBody): Promise<OmsKillResult> {
 }
 
 /** Pure door — parent XOR group. Never invent a canceled child. */
-export function handleOmsDrainDoor(body: OmsKillDoorBody): Promise<OmsDrainResult> {
+function handleOmsDrainDoor(body: OmsKillDoorBody): Promise<OmsDrainResult> {
   return drainInFlightAlgo({
     parentClientOrderId: body.parentClientOrderId,
     executionGroupId: body.executionGroupId,

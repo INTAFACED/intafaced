@@ -18,7 +18,7 @@ export function barSpanMs(barSize: BarSize): number {
 }
 
 /** The bar intervals a window holds: every bucket that starts at or after `fromMs` and has closed by `toMs`. */
-export function windowBuckets(spanMs: number, fromMs: number, toMs: number): { readonly first: number; readonly count: number } {
+function windowBuckets(spanMs: number, fromMs: number, toMs: number): { readonly first: number; readonly count: number } {
   const first = Math.ceil(fromMs / spanMs) * spanMs;
   const count = toMs - first < spanMs ? 0 : Math.floor((toMs - first) / spanMs);
   return { first, count };

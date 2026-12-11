@@ -45,7 +45,7 @@ function geoBlockStatus(region: string) {
 /**
  * Parse disposition body for the compliance queue. Unknown status refuses closed.
  */
-export function parseComplianceDisposition(
+function parseComplianceDisposition(
   body: {
     status?: string;
     reason?: string;

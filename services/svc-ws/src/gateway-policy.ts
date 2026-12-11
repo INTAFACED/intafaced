@@ -18,18 +18,7 @@ import {
   ORDERS_VENUE_HALTED,
 } from './matching-trading.js';
 
-export {
-  DEPTH_MARKET_DELISTED,
-  DEPTH_MARKET_EXPIRED,
-  DEPTH_MARKET_HALTED,
-  DEPTH_MARKET_PRELAUNCH,
-  DEPTH_VENUE_HALTED,
-  ORDERS_MARKET_DELISTED,
-  ORDERS_MARKET_EXPIRED,
-  ORDERS_MARKET_HALTED,
-  ORDERS_MARKET_PRELAUNCH,
-  ORDERS_VENUE_HALTED,
-};
+export { DEPTH_MARKET_HALTED };
 
 /** Mirrors `depth/hub.ts` — named unavailability, not a priced empty ladder. */
 export const DEPTH_ENGINE_UNAVAILABLE = 'depth.engine_unavailable' as const;
@@ -156,7 +145,7 @@ export function isNativeL3Ask(params: URLSearchParams): boolean {
 }
 
 /** Derived fill % — matching refuses; never invent from L2 or L3. */
-export function isQueueProbabilityAsk(params: URLSearchParams): boolean {
+function isQueueProbabilityAsk(params: URLSearchParams): boolean {
   const levelKeys = ['level', 'book', 'dataLevel', 'data_level'] as const;
   return (
     anyAlias(params, ['channel'], (value) => QUEUE_PROBABILITY_TOKENS.has(value)) ||
@@ -175,7 +164,7 @@ function isBinaryAsk(params: URLSearchParams): boolean {
 }
 
 /** Public `orderFilled` tape — the one door that is actually bus push. */
-export function isTradesChannelAsk(params: URLSearchParams): boolean {
+function isTradesChannelAsk(params: URLSearchParams): boolean {
   return firstParam(params, ['channel']) === 'trades';
 }
 
@@ -183,7 +172,7 @@ export function isTradesChannelAsk(params: URLSearchParams): boolean {
  * Client asked for engine push. Depth and native L3 are polls of matching HTTP.
  * Trades stay out — that door is NATS push.
  */
-export function isDepthPushAsk(params: URLSearchParams): boolean {
+function isDepthPushAsk(params: URLSearchParams): boolean {
   if (isTradesChannelAsk(params)) return false;
   const transportKeys = ['transport', 'mode', 'feed', 'source'] as const;
   return (
@@ -244,7 +233,7 @@ export function marketDataFeedRefuse(
   return null;
 }
 
-export function marketDataFeedRefuseMessage(code: MarketDataFeedRefuseCode): string {
+function marketDataFeedRefuseMessage(code: MarketDataFeedRefuseCode): string {
   if (code === DEPTH_L3_UNAVAILABLE) {
     return 'matching native L3 is unavailable; L2 depth is not L3';
   }
@@ -330,8 +319,6 @@ export const GATEWAY_DROP_COPY_REFUSE_CODES = [DROP_COPY_RECOVERY_REQUIRED, DROP
 
 /** PX-S03 §11 — owner lease range blank; client clock is not a substitute. */
 export const COD_LEASE_RANGE_UNCONFIGURED = 'cod.lease_range_unconfigured' as const;
-export const COD_TRADE_NOT_REACHED = 'cod.trade_not_reached' as const;
-export const COD_SESSION_SCOPE_NOT_MAPPED = 'cod.session_scope_not_mapped' as const;
 
 export const GATEWAY_COD_REFUSE_CODES = [
   'cod.malformed',
@@ -351,7 +338,7 @@ export interface DepthSnapshotSides {
 export type GatewayPolicySummary = ReturnType<typeof describeGatewayPolicy>;
 
 /** Resting depth on either side. Empty sides are absence, not a live zero book. */
-export function snapshotHasRestingDepth(snapshot: DepthSnapshotSides): boolean {
+function snapshotHasRestingDepth(snapshot: DepthSnapshotSides): boolean {
   return snapshot.bids.length > 0 || snapshot.asks.length > 0;
 }
 

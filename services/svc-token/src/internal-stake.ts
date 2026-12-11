@@ -79,7 +79,7 @@ export interface InternalStakeDeps {
 }
 
 /** The wire projection, separate from the route so the test can assert it directly. */
-export function toStakeAccessBody(access: StakeAccess): StakeAccessBody {
+function toStakeAccessBody(access: StakeAccess): StakeAccessBody {
   return {
     staked: formatAmount(access.staked),
     tier: { ...access.tier, minStake: formatAmount(access.tier.minStake) },

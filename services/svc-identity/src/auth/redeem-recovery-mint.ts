@@ -12,7 +12,7 @@ import { assertDelegateCannotGrant } from './auth-service.js';
 import type { ApiKeyMinter } from './mint-api-key-ip.js';
 import { assertOwnLiveSession, assertOwnLiveSessionLocked, redeemRecoveryCode, type RecoveryRedeemCode } from './recovery-redeem.js';
 
-export class RedeemRecoveryMintError extends Error {
+class RedeemRecoveryMintError extends Error {
   constructor(
     message: string,
     readonly code: RecoveryRedeemCode,
@@ -24,7 +24,7 @@ export class RedeemRecoveryMintError extends Error {
 
 const make = (message: string, code: RecoveryRedeemCode) => new RedeemRecoveryMintError(message, code);
 
-export function recoveryCodeMintsApiKey(code: unknown): void {
+function recoveryCodeMintsApiKey(code: unknown): void {
   const trimmed = typeof code === 'string' ? code.trim() : '';
   if (!trimmed) {
     throw make('Recovery code missing', 'auth.recovery_missing');

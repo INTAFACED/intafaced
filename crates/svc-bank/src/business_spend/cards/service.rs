@@ -1,21 +1,3 @@
-//! `BusinessCardsService` (`business/business-cards.ts`): a business gives its team cards and handles their expenses
-//! (J-bank-22; BK-bcard-01, BK-bexp-01, BK-bexp-02).
-//!
-//! The business's money is the partner bank's, in its own account at the partner, `business:<account id>`.
-//! INTAFACED's ledger posts nothing for any of this.
-//!
-//! - cards: a member with `manage_team` issues a TEST card to a member with a per-purchase limit; no card number, CVC
-//!   or PIN exists anywhere (the last four digits are derived from the card id);
-//! - purchases: over the card's limit a purchase is declined `over_limit`, moves nothing and opens one request to the
-//!   admins; within it, it is captured as one partner move from the business's account to the TEST merchant, under
-//!   `bank.business.card-capture:<purchase id>`, stored before it is sent and sent once; a lost answer is read back by
-//!   its key. The partner's no (not enough money, a restricted account) declines it;
-//! - receipts: the business's own receipt rule; a captured purchase over it with no receipt needs one, with exactly one
-//!   reminder queued; `export` downloads every receipt in one ZIP file (stored entries, written by hand);
-//! - reimbursements: a member claims back what they paid, with a receipt; someone else holding `approve` pays it as
-//!   one partner move to the member's own account under `bank.business.reimbursement:<claim id>`, the member's balance
-//!   read just before and just after, as the partner reports it.
-
 use std::collections::BTreeMap;
 
 use base64::Engine as _;
@@ -34,23 +16,18 @@ use crate::partner::{AccountRef, MERCHANT, MoveRequest, refuse};
 use crate::spaces::space::{at, in_tx, pg, with};
 use crate::transfers::Deps;
 
-/// `MAX_RECEIPT_BYTES`: 512 KiB.
 pub const MAX_RECEIPT_BYTES: usize = 524_288;
 
-/// `RECEIPT_TYPES`.
 pub const RECEIPT_TYPES: [&str; 4] = ["application/pdf", "image/png", "image/jpeg", "text/plain"];
 
-/// `cardCaptureKey`: the business key of a captured purchase's one partner move.
 pub fn card_capture_key(purchase_id: &str) -> String {
     format!("bank.business.card-capture:{purchase_id}")
 }
 
-/// `reimbursementKey`: the business key of a paid claim's one partner move.
 pub fn reimbursement_key(claim_id: &str) -> String {
     format!("bank.business.reimbursement:{claim_id}")
 }
 
-/// `DEFINITE_DECLINES`: the partner's answers that say nothing moved, and the decline each is on the card.
 fn definite_decline(code: &str) -> Option<&'static str> {
     match code {
         "bank.partner_insufficient_funds" => Some("insufficient_funds"),
@@ -59,7 +36,6 @@ fn definite_decline(code: &str) -> Option<&'static str> {
     }
 }
 
-/// `DEFINITE_REFUSALS`: a claim's refusals that say nothing moved; the claim goes back to `submitted`.
 const DEFINITE_REFUSALS: [&str; 3] = [
     "bank.partner_insufficient_funds",
     "bank.account_restricted",
@@ -73,15 +49,12 @@ fn sha256_hex(data: &[u8]) -> String {
         .collect()
 }
 
-/// `testCardTail`: the last four digits of a TEST card, from its id, so stable, and the tail of no card number anyone
-/// issued.
 pub fn test_card_tail(card_id: &str) -> String {
     let hex = sha256_hex(format!("business-card:{card_id}").as_bytes());
     let head = u64::from_str_radix(hex.get(..8).unwrap_or("0"), 16).unwrap_or(0);
     format!("{:04}", head % 10_000)
 }
 
-/// `^[^\p{Cc}]{1,<max>}$` with the `u` flag (code points), and for a file name no `/` or `\` either.
 fn plain(s: &str, max: usize, no_slashes: bool) -> bool {
     let n = s.chars().count();
     (1..=max).contains(&n)
@@ -91,8 +64,6 @@ fn plain(s: &str, max: usize, no_slashes: bool) -> bool {
         })
 }
 
-/// `Buffer.from(text, 'base64')`: Node's lenient decoder. It stops at the first `=`, skips what is not of the
-/// alphabet, and drops a trailing group's bits that make no whole byte.
 pub fn node_base64(text: &str) -> Vec<u8> {
     let mut out = Vec::with_capacity(text.len() / 4 * 3 + 2);
     let mut acc: u32 = 0;
@@ -160,9 +131,6 @@ fn get_at(r: &Row, i: usize) -> Result<Instant, Refusal> {
     get_t(r, i)?.ok_or_else(|| Refusal::Other("a timestamp column was null".to_owned()))
 }
 
-// ---------------------------------------------------------------------------------------------------------------
-// Refusals
-
 fn field_invalid(message: &str) -> Refusal {
     refuse("bank.business_card_field_invalid", message)
 }
@@ -196,7 +164,6 @@ fn purchase_not_found() -> Refusal {
     )
 }
 
-/// `need`: the caller holds `permission`, or the refusal names it.
 fn need(permissions: &[&str], permission: &str) -> Result<(), Refusal> {
     if permissions.contains(&permission) {
         return Ok(());
@@ -210,7 +177,6 @@ fn need(permissions: &[&str], permission: &str) -> Result<(), Refusal> {
     ))
 }
 
-/// `positive`: an amount above zero, or `bank.business_card_field_invalid` naming what it is.
 fn positive(raw: &str, what: &str) -> Result<Amount, Refusal> {
     let a =
         parse_amount(raw).map_err(|_| field_invalid(&format!("The {what} is not an amount.")))?;
@@ -220,13 +186,9 @@ fn positive(raw: &str, what: &str) -> Result<Amount, Refusal> {
     Ok(a)
 }
 
-/// `moneyMayMove`: refuses `bank.posting_frozen` while posting is frozen, or while the freeze cannot be read.
 fn money_may_move(d: &Deps<'_>) -> Result<(), Refusal> {
     assert_posting_enabled(d.partner.freeze.as_ref(), d.store, "bank_move", true)
 }
-
-// ---------------------------------------------------------------------------------------------------------------
-// Rows
 
 struct CardRow {
     id: String,
@@ -262,7 +224,6 @@ impl CardRow {
         })
     }
 
-    /// `toCard` through the router's `cardView`.
     fn json(&self, handles: &BTreeMap<String, String>) -> Json {
         Json::obj([
             ("id", Json::str(self.id.clone())),
@@ -365,7 +326,6 @@ impl RequestRow {
         })
     }
 
-    /// `toRequest` through the router's `requestView`.
     fn json(&self) -> Json {
         Json::obj([
             ("purchaseId", Json::str(self.purchase_id.clone())),
@@ -507,7 +467,6 @@ fn claim_row<C: GenericClient>(c: &mut C, id: &str, lock: bool) -> Result<ClaimR
     }
 }
 
-/// `policyOf`: the business's receipt rule, or none.
 fn policy_of<C: GenericClient>(c: &mut C, account_id: &str) -> Result<Option<Amount>, Refusal> {
     let rows = c
         .query(
@@ -525,7 +484,6 @@ fn policy_json(over: Option<Amount>) -> Json {
     Json::obj([("receiptOver", opt_fmt(over))])
 }
 
-/// `purchaseView`, through the router's own.
 fn purchase_view<C: GenericClient>(c: &mut C, row: &PurchaseRow) -> Result<Json, Refusal> {
     let receipt: Option<String> = c
         .query(
@@ -586,7 +544,6 @@ fn purchase_view<C: GenericClient>(c: &mut C, row: &PurchaseRow) -> Result<Json,
     ]))
 }
 
-/// `claimView`, through the router's own.
 fn claim_view<C: GenericClient>(c: &mut C, row: &ClaimRow) -> Result<Json, Refusal> {
     let rows = c
         .query(
@@ -631,7 +588,6 @@ fn claim_view<C: GenericClient>(c: &mut C, row: &ClaimRow) -> Result<Json, Refus
     ]))
 }
 
-/// Handles for a card view: a directory that cannot answer leaves every handle unknown (`.catch(() => new Map())`).
 fn handles_or_none(d: &Deps<'_>, ids: &[String]) -> BTreeMap<String, String> {
     let mut unique: Vec<String> = Vec::new();
     for id in ids {
@@ -642,11 +598,6 @@ fn handles_or_none(d: &Deps<'_>, ids: &[String]) -> BTreeMap<String, String> {
     handles_of(d, &unique).unwrap_or_default()
 }
 
-// ---------------------------------------------------------------------------------------------------------------
-// Reads
-
-/// `overview`: an admin (`manage_team`) or an approver sees the whole business; any other member their own cards,
-/// purchases and claims. Limit requests are the whole business's only for `manage_team`.
 pub fn overview(d: &Deps<'_>, account_id: &str, user_id: &str) -> Result<Json, Refusal> {
     let seat = seat(d, account_id, user_id)?;
     let all = seat.holds("manage_team") || seat.holds("approve");
@@ -768,10 +719,6 @@ pub fn overview(d: &Deps<'_>, account_id: &str, user_id: &str) -> Result<Json, R
     ]))
 }
 
-// ---------------------------------------------------------------------------------------------------------------
-// Cards (BK-bcard-01)
-
-/// What `issueCard` is asked.
 pub struct IssueAsk<'a> {
     pub account_id: &'a str,
     pub actor: &'a str,
@@ -780,8 +727,6 @@ pub struct IssueAsk<'a> {
     pub per_purchase_limit: &'a str,
 }
 
-/// `issueCard`: a TEST card for a member of the business with a per-purchase limit. The same id on the same terms is
-/// the same card.
 pub fn issue_card(d: &Deps<'_>, ask: &IssueAsk<'_>) -> Result<Json, Refusal> {
     let seat = seat(d, ask.account_id, ask.actor)?;
     need(&seat.permissions, "manage_team")?;
@@ -837,7 +782,6 @@ pub fn issue_card(d: &Deps<'_>, ask: &IssueAsk<'_>) -> Result<Json, Refusal> {
     Ok(row.json(&handles))
 }
 
-/// What `testPurchase` is asked.
 pub struct PurchaseAsk<'a> {
     pub card_id: &'a str,
     pub actor: &'a str,
@@ -846,8 +790,6 @@ pub struct PurchaseAsk<'a> {
     pub amount: &'a str,
 }
 
-/// `insertPurchase`: the purchase recorded once; a copy racing this one that recorded it first on the same terms is
-/// that purchase.
 #[allow(clippy::too_many_arguments, reason = "the TypeScript's own signature")]
 fn insert_purchase<C: GenericClient>(
     c: &mut C,
@@ -892,9 +834,6 @@ fn insert_purchase<C: GenericClient>(
     Ok(())
 }
 
-/// `testPurchase`: one purchase on the TEST card network (the `rail.card` stand-in) by the card's holder. Over the
-/// card's limit it is declined `over_limit` with one request to the admins; within it, one partner move captures it.
-/// The same purchase id is the same purchase: a retry reads back what was decided.
 pub fn test_purchase(d: &Deps<'_>, ask: &PurchaseAsk<'_>) -> Result<Json, Refusal> {
     if d.partner.partner.is_none() {
         return Err(refuse(
@@ -991,8 +930,6 @@ fn view_of(d: &Deps<'_>, purchase_id: &str) -> Result<Json, Refusal> {
     })
 }
 
-/// `capture`: the one partner move from the business's account to the TEST merchant, asked first by its key so a lost
-/// answer is never sent again blind. The partner's definite no declines the purchase.
 fn capture(d: &Deps<'_>, row: &PurchaseRow) -> Result<(), Refusal> {
     let seat = seat(d, &row.account_id, &row.member_user_id)?;
     let partner = seat.partner.ok_or_else(no_partner)?;
@@ -1045,7 +982,6 @@ fn capture(d: &Deps<'_>, row: &PurchaseRow) -> Result<(), Refusal> {
         if let Some(r) = done.first() {
             let over = opt_amount(get_o(r, 0)?.as_deref())?;
             if over.is_some_and(|over| row.amount > over) {
-                // One reminder for the purchase, never a second: the purchase id is the reminder's key.
                 tx.execute(
                     "INSERT INTO bank.business_receipt_reminders (purchase_id, account_id, member_user_id) \
                      VALUES ($1::text::uuid, $2::text::uuid, $3) ON CONFLICT (purchase_id) DO NOTHING",
@@ -1056,12 +992,9 @@ fn capture(d: &Deps<'_>, row: &PurchaseRow) -> Result<(), Refusal> {
         }
         Ok(())
     });
-    // The TypeScript's catch spans the write too; no database error carries a decline's code, so it is passed on.
     written.or_else(decline)
 }
 
-/// `decideLimitRequest`: an admin's answer to an over-limit request; approved, the card's limit becomes the requested
-/// amount (never lower than it is).
 pub fn decide_limit_request(
     d: &Deps<'_>,
     purchase_id: &str,
@@ -1109,10 +1042,6 @@ pub fn decide_limit_request(
     })
 }
 
-// ---------------------------------------------------------------------------------------------------------------
-// Receipts (BK-bexp-01)
-
-/// `setPolicy`: the business's own receipt rule; a captured purchase over this amount needs a receipt.
 pub fn set_policy(
     d: &Deps<'_>,
     account_id: &str,
@@ -1139,7 +1068,6 @@ pub fn set_policy(
     })
 }
 
-/// A receipt as a call gives it.
 pub struct ReceiptAsk<'a> {
     pub actor: &'a str,
     pub receipt_id: &'a str,
@@ -1148,7 +1076,6 @@ pub struct ReceiptAsk<'a> {
     pub content_base64: &'a str,
 }
 
-/// `insertReceipt`: the file kept once; the same id on other terms is a conflict.
 fn insert_receipt<C: GenericClient>(
     c: &mut C,
     account_id: &str,
@@ -1196,7 +1123,6 @@ fn insert_receipt<C: GenericClient>(
     Ok(())
 }
 
-/// `attachReceipt`: the card's holder gives the receipt for one of their captured purchases; its reminder is cleared.
 pub fn attach_receipt(
     d: &Deps<'_>,
     purchase_id: &str,
@@ -1242,7 +1168,6 @@ pub fn attach_receipt(
     view_of(d, &purchase.id)
 }
 
-/// The first `n` UTF-16 units of an id (`slice(0, n)`); every id here is ASCII.
 fn head(s: &str, n: usize) -> String {
     s.encode_utf16()
         .take(n)
@@ -1252,7 +1177,6 @@ fn head(s: &str, n: usize) -> String {
         .collect()
 }
 
-/// `receiptsZip`: every receipt of the business, purchases' and claims', in one ZIP file, base64 on the wire.
 pub fn receipts_zip(d: &Deps<'_>, account_id: &str, user_id: &str) -> Result<Json, Refusal> {
     let seat = seat(d, account_id, user_id)?;
     need(&seat.permissions, "export")?;
@@ -1290,10 +1214,6 @@ pub fn receipts_zip(d: &Deps<'_>, account_id: &str, user_id: &str) -> Result<Jso
     ]))
 }
 
-// ---------------------------------------------------------------------------------------------------------------
-// Reimbursements (BK-bexp-02)
-
-/// What `submitClaim` is asked.
 pub struct ClaimAsk<'a> {
     pub account_id: &'a str,
     pub claim_id: &'a str,
@@ -1302,8 +1222,6 @@ pub struct ClaimAsk<'a> {
     pub receipt: ReceiptAsk<'a>,
 }
 
-/// `submitClaim`: a member's claim for what they paid themselves, with its receipt. The same id on the same terms is
-/// the same claim.
 pub fn submit_claim(d: &Deps<'_>, ask: &ClaimAsk<'_>) -> Result<Json, Refusal> {
     let actor = ask.receipt.actor;
     let seat = seat(d, ask.account_id, actor)?;
@@ -1354,9 +1272,6 @@ pub fn submit_claim(d: &Deps<'_>, ask: &ClaimAsk<'_>) -> Result<Json, Refusal> {
     with(d.store, |c| claim_view(c, &row))
 }
 
-/// `approveAndPay`: someone holding `approve` other than the claimant approves and pays: one partner move from the
-/// business's account to the member's own, under the claim's key, sent once. A retry of a claim whose answer was lost
-/// reads it back by its key.
 pub fn approve_and_pay(d: &Deps<'_>, claim_id: &str, actor: &str) -> Result<Json, Refusal> {
     let prior = with(d.store, |c| claim_row(c, claim_id, false))?;
     let seat = seat(d, &prior.account_id, actor)?;
@@ -1407,7 +1322,6 @@ pub fn approve_and_pay(d: &Deps<'_>, claim_id: &str, actor: &str) -> Result<Json
     })
 }
 
-/// A figure the partner gave, or none when it gave none or was unavailable.
 fn reported(b: &crate::partner::Balance) -> Option<String> {
     if b.unavailable {
         return None;
@@ -1415,7 +1329,6 @@ fn reported(b: &crate::partner::Balance) -> Option<String> {
     b.amount.map(format_amount)
 }
 
-/// `pay`: the claim's one partner move. A definite refusal puts the claim back to `submitted` with its code.
 fn pay(d: &Deps<'_>, row: &ClaimRow, partner: &Held<'_>) -> Result<(), Refusal> {
     let to = AccountRef::main(&row.member_user_id, &row.asset_id);
     let already = partner.move_by_key(&row.partner_key);
@@ -1471,10 +1384,6 @@ fn pay(d: &Deps<'_>, row: &ClaimRow, partner: &Held<'_>) -> Result<(), Refusal> 
     result
 }
 
-// ---------------------------------------------------------------------------------------------------------------
-// A ZIP file with stored (uncompressed) entries
-
-/// One file of a ZIP.
 pub struct ZipFile {
     pub name: String,
     pub data: Vec<u8>,
@@ -1507,7 +1416,6 @@ const fn crc_table() -> [u32; 256] {
 
 const CRC_TABLE: [u32; 256] = crc_table();
 
-/// `crc32`: the ZIP's CRC-32 (IEEE, reflected, `0xedb88320`).
 pub fn crc32(data: &[u8]) -> u32 {
     let mut c: u32 = 0xffff_ffff;
     for b in data {
@@ -1517,7 +1425,6 @@ pub fn crc32(data: &[u8]) -> u32 {
     c ^ 0xffff_ffff
 }
 
-/// `dosTime`: the UTC time and date in MS-DOS form; a year before 1980 is 1980.
 fn dos_time(at: Instant) -> (i64, i64) {
     let days = at.0.div_euclid(86_400_000);
     let secs = at.0.rem_euclid(86_400_000) / 1000;
@@ -1530,7 +1437,6 @@ fn dos_time(at: Instant) -> (i64, i64) {
     )
 }
 
-/// `writeUInt16LE`: a value outside 0 to 65535 is Node's `RangeError`, the opaque 500.
 fn u16le(out: &mut Vec<u8>, v: i64) -> Result<(), Refusal> {
     let v = u16::try_from(v).map_err(|_| {
         Refusal::Other(format!(
@@ -1551,7 +1457,6 @@ fn u32le(out: &mut Vec<u8>, v: usize) -> Result<(), Refusal> {
     Ok(())
 }
 
-/// `zipStore`: a ZIP of the files as they are (method 0, stored), with UTF-8 names, byte for byte the TypeScript's.
 pub fn zip_store(files: &[ZipFile]) -> Result<Vec<u8>, Refusal> {
     let mut locals: Vec<u8> = Vec::new();
     let mut dir: Vec<u8> = Vec::new();
@@ -1584,7 +1489,6 @@ pub fn zip_store(files: &[ZipFile]) -> Result<Vec<u8>, Refusal> {
         u32le(&mut dir, f.data.len())?;
         u32le(&mut dir, f.data.len())?;
         u16le(&mut dir, i64::try_from(name.len()).unwrap_or(i64::MAX))?;
-        // Extra and comment lengths, disk number, internal and external attributes: zero.
         dir.extend_from_slice(&[0u8; 12]);
         u32le(&mut dir, offset)?;
         dir.extend_from_slice(name);
@@ -1619,7 +1523,6 @@ mod tests {
 
     #[test]
     fn a_test_card_tail_is_four_digits_from_the_id() {
-        // The TypeScript's `testCardTail` of the same id.
         assert_eq!(
             test_card_tail("00000000-0000-4000-8000-000000000001"),
             "5496"
@@ -1637,7 +1540,6 @@ mod tests {
         assert_eq!(node_base64("A-_B"), [0x03, 0xef, 0xc1]);
     }
 
-    /// The TypeScript's `zipStore` on the same two files, its bytes in hex (run under Node 22).
     const TS_ZIP: &str = "504b03041400000800008f52775dac2a93d802000000020000000e00000061626364656667682d722e7478746869504b0304140000080000a32043002438b23f04000000040000000f00000031323334353637382dc3bc2e706466000102ff504b010214001400000800008f52775dac2a93d802000000020000000e000000000000000000000000000000000061626364656667682d722e747874504b01021400140000080000a32043002438b23f04000000040000000f000000000000000000000000002e00000031323334353637382dc3bc2e706466504b05060000000002000200790000005f0000000000";
 
     #[test]
@@ -1646,13 +1548,11 @@ mod tests {
             ZipFile {
                 name: "abcdefgh-r.txt".to_owned(),
                 data: b"hi".to_vec(),
-                // 2026-11-23T10:20:31.250Z
                 at: Instant(1_795_429_231_250),
             },
             ZipFile {
                 name: "12345678-\u{fc}.pdf".to_owned(),
                 data: vec![0, 1, 2, 255],
-                // 1975-02-03T04:05:06Z: the year is 1980's
                 at: Instant(160_632_306_000),
             },
         ];

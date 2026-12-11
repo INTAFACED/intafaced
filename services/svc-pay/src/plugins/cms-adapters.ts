@@ -31,10 +31,10 @@ function adapter(family: ReferenceCmsFamily): ReferenceCmsAdapter {
   };
 }
 
-export const woocommerceAdapter = adapter('woocommerce');
+const woocommerceAdapter = adapter('woocommerce');
 const magentoAdapter = adapter('magento');
 const opencartAdapter = adapter('opencart');
-export const REFERENCE_CMS_ADAPTERS = [woocommerceAdapter, magentoAdapter, opencartAdapter] as const;
+const REFERENCE_CMS_ADAPTERS = [woocommerceAdapter, magentoAdapter, opencartAdapter] as const;
 
 export function listReferenceCmsAdapters(): readonly ReferenceCmsFamily[] {
   return REFERENCE_CMS_ADAPTERS.map((item) => item.family);

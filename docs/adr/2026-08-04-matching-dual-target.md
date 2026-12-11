@@ -24,7 +24,7 @@ This is settled. Agents and engineers implement it; they do not re-litigate it.
 
 `svc-matching` keeps a journal and can replay it deterministically. That determinism is real and valuable — `matching.determinism` is a tracker row of its own, and replay yielding an identical book is exactly the property an engine should have.
 
-**It is not finality, and the difference has already cost us.** `svc-ws` took its market list from the engine's journal rather than from the registry, and the journal carried ids from a previous database seed. The result was a 0-market intersection and a blocker that survived **26 agent cycles** — sealed in [`2026-08-04-market-id-authority.md`](2026-08-04-market-id-authority.md).
+**It is not finality, and the difference has already cost us.** `svc-ws` took its market list from the engine's journal rather than from the registry, and the journal carried ids from a previous database seed. The result was a 0-market intersection and a blocker that survived **26 agent cycles** — sealed in `2026-08-04-market-id-authority.md`.
 
 The general lesson: **the engine is an authority on what it matched, never on what is true.** A match is a proposal. It becomes a fact when the book that owns the value records it, and in the Fiat Plane that book is `packages/ledger-client`, by §0.6.
 
@@ -51,7 +51,7 @@ So a fill that the engine has matched but the ledger has not posted is **pending
 
 ## Decision 3 — market identity across planes stays open, and the default is "different"
 
-[`2026-08-04-market-id-authority.md`](2026-08-04-market-id-authority.md) says: _"This says nothing about INTACORE's on-chain market identity… whether its ids are these ids is an open question and belongs to D-S-06."_
+`2026-08-04-market-id-authority.md` says: _"This says nothing about INTACORE's on-chain market identity… whether its ids are these ids is an open question and belongs to D-S-06."_
 
 > **Until someone decides otherwise, an INTACORE market is a DIFFERENT market from a Fiat market with the same symbol, and its id is a different id.**
 

@@ -250,7 +250,7 @@ interface ReplayInput {
  * went out (a transfer whose other side is a listed pool is a trade, not money in or out). Returns the money in and out,
  * the entry price of each token, and the largest fall of the value with money in and out taken out.
  */
-export function replay({ transfers, syncs, pairs, setting, holder, poolSet }: ReplayInput) {
+function replay({ transfers, syncs, pairs, setting, holder, poolSet }: ReplayInput) {
   const me = lower(holder);
   const decimals = new Map(pairs.tokens.map((token) => [lower(token.address), token.decimals]));
   type Event = { block: bigint; logIndex: number } & (

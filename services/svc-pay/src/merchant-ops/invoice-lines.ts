@@ -13,8 +13,8 @@ import { MerchantOpsError } from './errors.js';
  * amount and is stored negative. Quantity stays above zero either way.
  */
 
-export const INVOICE_LINE_LIMIT = 40;
-export const INVOICE_LINE_KINDS = ['charge', 'credit'] as const;
+const INVOICE_LINE_LIMIT = 40;
+const INVOICE_LINE_KINDS = ['charge', 'credit'] as const;
 export type InvoiceLineKind = (typeof INVOICE_LINE_KINDS)[number];
 
 export interface InvoiceLineInput {

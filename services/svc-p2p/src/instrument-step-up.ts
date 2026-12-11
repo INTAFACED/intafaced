@@ -23,7 +23,7 @@ import { TakeStepUpError, type TakeStepUpCaller } from './take-step-up.js';
 
 export const INSTRUMENT_STEP_UP_SCOPE = 'p2p.step_up.instruments.change' as const;
 /** How long a used confirmation still answers a resend of the very same change after a lost answer: ten minutes. */
-export const INSTRUMENT_STEP_UP_RETRY_SECONDS = 600;
+const INSTRUMENT_STEP_UP_RETRY_SECONDS = 600;
 
 export type InstrumentChange = 'create' | 'update' | 'remove';
 

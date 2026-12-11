@@ -175,7 +175,7 @@ export interface GridExitsView {
 /** The status reason a price exit stops a grid with. */
 const PRICE_EXIT_REASON = 'price_exit';
 
-export const GRID_WITHDRAW_STEP_UP_SCOPE = 'trade.step_up.bots.grid.withdrawProfit' as const;
+const GRID_WITHDRAW_STEP_UP_SCOPE = 'trade.step_up.bots.grid.withdrawProfit' as const;
 
 export interface GridCreateInput {
   readonly clientRequestId: string;
@@ -339,7 +339,7 @@ function requestHash(input: GridCreateInput): string {
 }
 
 /** Mid of the best bid and ask. Either side empty means there is no mark to grid around. */
-export function markOf(depth: Awaited<ReturnType<GridPorts['depth']>>): Amount | null {
+function markOf(depth: Awaited<ReturnType<GridPorts['depth']>>): Amount | null {
   const bid = depth.bids[0]?.[0];
   const ask = depth.asks[0]?.[0];
   if (!bid || !ask) return null;

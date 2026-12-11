@@ -15,8 +15,8 @@ import { PortalError } from './errors.js';
  * while a sensitive change is waiting, and are still logged.
  */
 
-export const SENSITIVE_KEYS = ['legalName', 'address', 'statementDescriptor', 'industry'] as const;
-export const IMMEDIATE_KEYS = ['displayName', 'website', 'supportEmail', 'supportPhone'] as const;
+const SENSITIVE_KEYS = ['legalName', 'address', 'statementDescriptor', 'industry'] as const;
+const IMMEDIATE_KEYS = ['displayName', 'website', 'supportEmail', 'supportPhone'] as const;
 export type SensitiveKey = (typeof SENSITIVE_KEYS)[number];
 export type ImmediateKey = (typeof IMMEDIATE_KEYS)[number];
 

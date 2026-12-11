@@ -6,7 +6,6 @@ import {
   payRequestIdSchema,
   payTimestampSchema,
   payVersionSchema,
-  payoutApprovalSchema,
 } from '@intafaced/contracts/merchant-control';
 import { tierDefinitionSchema, controlPricingRuleSchema } from '@intafaced/contracts/pay-founder-admin-procedures';
 
@@ -57,6 +56,4 @@ export const controlConfigureResultSchema = z
   })
   .strict();
 export type ControlConfigureResult = z.infer<typeof controlConfigureResultSchema>;
-
-export { payoutApprovalSchema };
 export { tierDefinitionSchema };

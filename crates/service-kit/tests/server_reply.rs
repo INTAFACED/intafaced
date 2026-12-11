@@ -1,6 +1,3 @@
-//! A door's own content type and headers reach the wire (#10544): the pay-in stand-in's page is served as `text/html`
-//! with its policy, and its approve redirects with `location`. Without them a browser showed the page as text and the
-//! redirect went nowhere; every other answer stays JSON with no extra header.
 #![allow(
     clippy::unwrap_used,
     clippy::panic,

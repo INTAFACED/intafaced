@@ -11,7 +11,7 @@ import { statusForAuthError } from './admin-api.js';
 
 export const CONNECT_DATA_LAKE_PERSIST_CONSUMER_PATH = '/connect/data-lake/persist-consumer' as const;
 
-export function describeConnectDataLakePersistConsumerDoor(env: NodeJS.ProcessEnv = process.env) {
+function describeConnectDataLakePersistConsumerDoor(env: NodeJS.ProcessEnv = process.env) {
   const batch = describeIngestCaptureLakeBatch(env);
   return {
     path: CONNECT_DATA_LAKE_PERSIST_CONSUMER_PATH,

@@ -27,7 +27,7 @@ import { generateToken, hashToken } from './passwords.js';
  */
 
 /** The notices about a change to the account's security. Each one carries a freeze link. */
-export const FREEZE_LINK_PURPOSES: ReadonlySet<MailPurpose> = new Set<MailPurpose>([
+const FREEZE_LINK_PURPOSES: ReadonlySet<MailPurpose> = new Set<MailPurpose>([
   'password-changed',
   'factor-changed',
   'email-change-notice',
@@ -40,7 +40,7 @@ export const FREEZE_LINK_PURPOSES: ReadonlySet<MailPurpose> = new Set<MailPurpos
 export const FREEZE_LINK_INVALID = 'identity.freeze_link_invalid';
 
 /** The reason a freeze from a notice link records: the person said the change was not theirs. */
-export const FREEZE_LINK_REASON = 'compromise';
+const FREEZE_LINK_REASON = 'compromise';
 
 export class FreezeLinkError extends Error {
   constructor(readonly code: typeof FREEZE_LINK_INVALID) {

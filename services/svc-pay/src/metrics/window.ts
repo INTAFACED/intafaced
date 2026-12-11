@@ -11,10 +11,9 @@ const DAY_MS = 86_400_000;
 /** One year plus a leap day. An unbounded range is an unbounded scan of every merchant-day. */
 const MAX_WINDOW_DAYS = 366;
 
-export const dayOf = (d: Date): string => d.toISOString().slice(0, 10);
+const dayOf = (d: Date): string => d.toISOString().slice(0, 10);
 const parseDay = (day: string): number => Date.parse(`${day}T00:00:00.000Z`);
-export const addDays = (day: string, n: number): string => dayOf(new Date(parseDay(day) + n * DAY_MS));
-export const daysBetween = (from: string, to: string): number => Math.round((parseDay(to) - parseDay(from)) / DAY_MS);
+const addDays = (day: string, n: number): string => dayOf(new Date(parseDay(day) + n * DAY_MS));
 
 /**
  * Presets are counted in UTC day buckets, ending with today: `today` is today's

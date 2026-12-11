@@ -28,7 +28,7 @@ export type HashrateWorker = {
 } & ({ readonly hashrate: string; readonly hashrateReason: null } | { readonly hashrate: null; readonly hashrateReason: typeof NO_SHARES }); // a hashrate, or none with its reason; never both, never neither
 
 export type WorkerMode = 'pooled' | 'solo';
-export const MODE_CHANGE_IN_WINDOW = 'mining.mode_change_in_window';
+const MODE_CHANGE_IN_WINDOW = 'mining.mode_change_in_window';
 
 export type MyWorkers = {
   readonly asOf: string;

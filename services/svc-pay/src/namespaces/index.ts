@@ -43,8 +43,8 @@ import { createPayHaltsRouter, type PayHaltsDeps } from './pay-halts.js';
 import { createB2bRampRouter } from '../b2b-ramp/router.js';
 import { createCustomerEmailNamespaceRouter } from '../customer-emails/router.js';
 
-export { findUnguardedFounderProcedures, founderProcedure, isFounderGuarded } from './founder-procedure.js';
-export { notBuilt, PayNotBuiltError } from './errors.js';
+export { findUnguardedFounderProcedures, founderProcedure } from './founder-procedure.js';
+export { notBuilt } from './errors.js';
 
 /**
  * Path prefixes that must sit behind founder authority (checked by the static inventory test).

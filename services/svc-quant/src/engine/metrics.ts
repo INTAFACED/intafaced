@@ -2,12 +2,12 @@ import type { QuantBacktestMetrics, QuantBacktestResult, QuantMetric, QuantRound
 import { add, div, formatAmount, mul, parseAmount, sub, type Amount } from '@intafaced/ledger-client/money';
 
 /** The reasons a statistic is not defined (ENGINE MT-4). The screen shows each one in words. */
-export const METRIC_NO_TRADES = 'no_trades';
-export const METRIC_NO_WINS = 'no_winning_trades';
-export const METRIC_NO_LOSSES = 'no_losing_trades';
-export const METRIC_TOO_FEW_POINTS = 'too_few_equity_points';
-export const METRIC_ZERO_BASE = 'zero_base';
-export const METRIC_RISK_FREE_UNSET = 'quant.risk_free_unset';
+const METRIC_NO_TRADES = 'no_trades';
+const METRIC_NO_WINS = 'no_winning_trades';
+const METRIC_NO_LOSSES = 'no_losing_trades';
+const METRIC_TOO_FEW_POINTS = 'too_few_equity_points';
+const METRIC_ZERO_BASE = 'zero_base';
+const METRIC_RISK_FREE_UNSET = 'quant.risk_free_unset';
 
 const UNIT = parseAmount('1');
 const PERCENT_CUT = 10n ** 14n;

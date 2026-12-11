@@ -15,8 +15,8 @@ export const archiveReceiptSchema = z
   })
   .strict();
 export type ArchivePublisher = { publish(body: string): Promise<z.infer<typeof archiveReceiptSchema>> };
-export const publishedPacketSchema = z.object({ body: z.string().max(16 * 1024 * 1024), receipt: archiveReceiptSchema }).strict();
-export const currentArchiveSchema = z
+const publishedPacketSchema = z.object({ body: z.string().max(16 * 1024 * 1024), receipt: archiveReceiptSchema }).strict();
+const currentArchiveSchema = z
   .object({
     packets: z.array(publishedPacketSchema).max(10000),
     nonce: z.string().guid(),

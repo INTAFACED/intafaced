@@ -76,7 +76,7 @@ export interface AlertOutbox {
 }
 
 /** The events one evaluation announces, keyed so a repeat is the same event. */
-export function transitionEntries(ruleId: string, instance: string, result: StepResult): readonly OutboxEntry[] {
+function transitionEntries(ruleId: string, instance: string, result: StepResult): readonly OutboxEntry[] {
   return result.transitions.map((t): OutboxEntry =>
     t.kind === 'opened'
       ? {
