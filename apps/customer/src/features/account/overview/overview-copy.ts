@@ -1,6 +1,5 @@
 import { defineCopy } from '../../../shared/i18n';
 
-// The account overview (intafaced issue 14390, the redesign's S23). English source; curly apostrophes on purpose. Every
 export const accountOverviewCopy = defineCopy('customer.account-overview', {
   yourAccount: 'Your account',
   sections: 'Account sections',

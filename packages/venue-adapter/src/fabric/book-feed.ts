@@ -64,9 +64,6 @@ export class MaintainedBook {
     const subscription = await this.#adapter.streamBook(this.symbol);
     this.#subscription = subscription;
 
-    // Steps 1 and 2 are already done by the time the first delta is read: the
-    // subscription is open and the tracker buffers everything until a snapshot
-    // lands. Step 3 runs concurrently with that buffering, on purpose.
     void this.#seed();
 
     try {

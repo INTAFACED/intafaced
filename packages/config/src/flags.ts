@@ -3,12 +3,6 @@ import type { ModuleId } from './modules.js';
 export const DROPS = ['0', 'I', 'II', 'III', 'IV', 'V'] as const;
 export type Drop = (typeof DROPS)[number];
 
-/**
- * Exported, because comparing two drops is something callers legitimately need
- * and the obvious workaround is a trap: `'0' | 'I' | 'II' | 'III' | 'IV' | 'V'`
- * happens to sort correctly lexicographically, right up until someone adds
- * drop 'VI' — which sorts before 'V'.
- */
 export const DROP_ORDER: Readonly<Record<Drop, number>> = { '0': 0, I: 1, II: 2, III: 3, IV: 4, V: 5 };
 
 export function compareDrops(a: Drop, b: Drop): number {
@@ -252,13 +246,7 @@ export function resolveAll(ctx: FlagContext): Record<string, boolean> {
   return out;
 }
 
-export type FlagSource =
-  | 'kill-switch'
-  | 'override'
-  | 'env'
-  | 'drop'
-  | 'drop-pending'
-  | 'phase-gated';
+export type FlagSource = 'kill-switch' | 'override' | 'env' | 'drop' | 'drop-pending' | 'phase-gated';
 
 export interface FlagExplanation {
   readonly key: string;

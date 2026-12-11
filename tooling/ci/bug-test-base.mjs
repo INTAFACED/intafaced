@@ -160,7 +160,6 @@ export function judgeNode(absFile, lines) {
   const assertion = (error) => Boolean(error) && (error.code === 'ERR_ASSERTION' || OWN_CHECK.test(error.name));
   const property = (error) => PROPERTY_FAILED.test(`${error.name}: ${error.message}`) && assertion(error.cause);
   const own = (e) => e.error && (assertion(e.error) || property(e.error));
-  // A skipped or TODO test's failure is not a check: node:test lets it fail and the run pass.
   const caught = events.find((e) => !e.passed && !e.skipped && own(e));
   if (caught) return { state: 'caught', test: caught.name, why: `${caught.name}: ${caught.error.name}: ${caught.error.message}` };
   const failed = events.filter((e) => !e.passed && !e.skipped);

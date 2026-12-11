@@ -24,16 +24,6 @@ import {
   type BridgeTransferState,
 } from '@intafaced/contracts/protocol-bridge';
 
-/**
- * Bridge transfers (D-bridge-chain-03, J-dex-protocol-05 #6 #7): burn on one chain, the provider's attestation, mint on
- * the other. Non-custodial: this service stores the person's intent and builds the unsigned burn and mint; the wallet
- * signs and sends both, nothing here holds a key, and nothing posts to the ledger.
- *
- * The intent is stored before the wallet is asked to burn, and its id goes into the burn, which the token refuses twice
- * for one intent. So a transfer whose page closed or whose process stopped after the intent was stored is resumed from
- * the chain on the next read: a burn for its intent is found and the row moves on; with none, the same burn is offered
- * again, and can only ever happen once.
- */
 export class BridgeTransferError extends Error {
   constructor(
     readonly code: string,
@@ -54,7 +44,6 @@ export const BURNED_EVENT = parseAbiItem(
   'event Burned(bytes32 indexed intentId, address indexed sender, uint256 destinationChainId, address recipient, uint256 amount)',
 );
 
-/** A wallet keeps at most this many transfers waiting for their burn; one more is refused until one is burned. */
 export const MAX_WAITING_PER_WALLET = 5;
 
 export interface BridgeTransferRecord {
@@ -74,17 +63,11 @@ export interface BridgeTransferRecord {
 export type NewBridgeTransfer = Omit<BridgeTransferRecord, 'id' | 'state' | 'burnTx' | 'attestation' | 'createdAt'>;
 
 export interface BridgeTransferStore {
-  /**
-   * Inserts the intent, or answers the row already stored under its wallet and key (never a second row). A new row is
-   * stored only while the wallet has fewer than `maxWaiting` transfers waiting for their burn, counted and inserted as
-   * one step so two starts at once cannot both pass the count; else `'full'`.
-   */
   insert(row: NewBridgeTransfer, maxWaiting: number): Promise<BridgeTransferRecord | 'full'>;
   findByKey(wallet: Address, key: string): Promise<BridgeTransferRecord | null>;
   get(wallet: Address, id: string): Promise<BridgeTransferRecord | null>;
   list(wallet: Address): Promise<BridgeTransferRecord[]>;
   countWaiting(wallet: Address): Promise<number>;
-  /** Moves a row on, only from the state it was read in; false when another call moved it first. */
   advance(
     id: string,
     from: BridgeTransferState,
@@ -92,7 +75,6 @@ export interface BridgeTransferStore {
   ): Promise<boolean>;
 }
 
-/** The burn the wallet sent, as the source chain holds it: pending (no receipt yet), mined, or reverted. */
 export interface SentBurn {
   from: Address;
   to: Address | null;
@@ -100,21 +82,16 @@ export interface SentBurn {
   status: 'pending' | 'success' | 'reverted';
 }
 
-/** One route chain, as this service reads it. */
 export interface BridgeChain {
   burned(token: Address, intentId: Hex): Promise<boolean>;
   minted(token: Address, intentId: Hex): Promise<boolean>;
-  /** The hash of the burn carrying `intentId`, from the token's Burned events; null when none is on chain. */
   burnTx(token: Address, intentId: Hex): Promise<Hex | null>;
-  /** The transaction with this hash; null when the chain does not know it. */
   transaction(hash: Hex): Promise<SentBurn | null>;
 }
 
 export type Attestation = { status: 'pending' } | { status: 'ready'; attestation: Hex };
 
-/** The provider a route is carried by: its token on every chain, the chains it reads, and its attestation service. */
 export interface BridgeProvider {
-  /** The token each route symbol is on both chains, and its decimals. */
   tokens: Readonly<Record<string, { address: Address; decimals: number }>>;
   chain(chainId: number): BridgeChain | null;
   attestation(sourceChainId: number, burnTx: Hex): Promise<Attestation>;
@@ -122,29 +99,24 @@ export interface BridgeProvider {
 
 export interface BridgeTransfersDeps {
   routes: () => BridgeRoute[];
-  /** Null while no provider is connected (`bridge.provider_unset`). */
   provider: () => BridgeProvider | null;
   store: BridgeTransferStore;
 }
 
-/** The intent id: keccak256 of the transfer's business key. */
 export function bridgeIntentId(wallet: Address, key: string): Hex {
   return keccak256(toHex(`bridge:${wallet.toLowerCase()}:${key}`));
 }
 
-/** A positive decimal with at most `decimals` places, in the token's smallest unit; anything else refuses by name. */
 function bridgeUnits(amount: string, decimals: number): bigint {
   const text = amount.trim();
   const m = /^\d{1,30}(?:\.(\d+))?$/.exec(text);
   if (!m || (m[1] ?? '').length > decimals)
     throw new BridgeTransferError(BRIDGE_AMOUNT_INVALID, `the amount must be a positive number with at most ${decimals} decimal places`);
-  // Exact: the places were checked above, so parseUnits never rounds here.
   const units = parseUnits(text, decimals);
   if (units <= 0n) throw new BridgeTransferError(BRIDGE_AMOUNT_INVALID, 'the amount must be above zero');
   return units;
 }
 
-/** A hash or id in lower case, still typed as hex. */
 export const lowerHex = (value: string): Hex => `0x${value.slice(2).toLowerCase()}`;
 
 function formatUnitsExact(units: bigint, decimals: number): string {
@@ -186,7 +158,6 @@ function tokenOf(provider: BridgeProvider, symbol: string) {
   return token;
 }
 
-/** A chain or attestation read that failed is the provider being unreachable; a refusal of ours passes as it is. */
 async function reading<T>(what: string, read: () => Promise<T>): Promise<T> {
   try {
     return await read();
@@ -196,7 +167,6 @@ async function reading<T>(what: string, read: () => Promise<T>): Promise<T> {
   }
 }
 
-/** The row as the person sees it, with the burn or mint to sign when it is their turn. */
 function toWire(row: BridgeTransferRecord, routes: BridgeRoute[], provider: BridgeProvider): BridgeTransfer {
   const route = routes.find((r) => r.from.chainId === row.fromChainId && r.to.chainId === row.toChainId && r.token === row.token);
   const token = provider.tokens[row.token];
@@ -241,7 +211,6 @@ function toWire(row: BridgeTransferRecord, routes: BridgeRoute[], provider: Brid
   };
 }
 
-/** Starts a transfer: the intent is stored first, then the burn to sign is answered. The same key answers the same row. */
 export async function startTransfer(
   deps: BridgeTransfersDeps,
   input: { wallet: string; fromChainId: number; toChainId: number; asset: string; amount: string; clientKey: string },
@@ -282,10 +251,6 @@ export async function startTransfer(
   return toWire(row, routes, provider);
 }
 
-/**
- * The wallet sent the burn: the transaction is read on the source chain and kept only when it is this wallet's burn of
- * this transfer's intent. A burn that later reverts sends the row back to waiting for its burn on the next read.
- */
 export async function burnSubmitted(
   deps: BridgeTransfersDeps,
   input: { wallet: string; id: string; txHash: string },
@@ -326,7 +291,6 @@ export async function burnSubmitted(
   return toWire(now ?? row, routes, provider);
 }
 
-/** One row brought up to date from the chains and the provider; a read that fails leaves the row as it was. */
 async function refresh(provider: BridgeProvider, store: BridgeTransferStore, row: BridgeTransferRecord): Promise<BridgeTransferRecord> {
   const token = provider.tokens[row.token];
   const source = provider.chain(row.fromChainId);
@@ -336,7 +300,6 @@ async function refresh(provider: BridgeProvider, store: BridgeTransferStore, row
     (await store.advance(row.id, row.state, next)) ? { ...row, ...next } : ((await store.get(row.wallet, row.id)) ?? row);
   try {
     if (row.state === 'awaiting_burn') {
-      // The resume: a burn for this intent is on chain (the page or the process stopped after the wallet sent it).
       if (!(await source.burned(token.address, row.intentId))) return row;
       const burnTx = await source.burnTx(token.address, row.intentId);
       return burnTx ? move({ state: 'burn_submitted', burnTx, attestation: null }) : row;
@@ -345,7 +308,6 @@ async function refresh(provider: BridgeProvider, store: BridgeTransferStore, row
     if (await destination.minted(token.address, row.intentId))
       return move({ state: 'minted', burnTx: row.burnTx, attestation: row.attestation });
     if (row.state === 'mint_ready') return row;
-    // burn_submitted: a burn that reverted, or that the chain dropped, goes back to waiting for its burn.
     const burnTx = row.burnTx;
     if (burnTx === null) return row;
     const tx = await source.transaction(burnTx);
@@ -365,7 +327,6 @@ async function refresh(provider: BridgeProvider, store: BridgeTransferStore, row
   }
 }
 
-/** A wallet's transfers, newest first, each brought up to date. */
 export async function listTransfers(deps: BridgeTransfersDeps, input: { wallet: string }): Promise<{ transfers: BridgeTransfer[] }> {
   const routes = deps.routes();
   const provider = requireProvider(deps);

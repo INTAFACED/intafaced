@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import fc from 'fast-check';
 import { MemoryEventBus } from '@intafaced/events';
 import { parseAmount } from '@intafaced/ledger-client';
@@ -7,16 +7,17 @@ import { StubPerks, principalFor } from '../spot/testing.js';
 import { SYSTEM_OVERLOAD } from './overload.js';
 
 /*
- * The operator's overload switch, as a property (the defect class daily-limit-bypass): while TRADE_ORDER_OVERLOAD is
- * exactly "true", every way an order reaches the book (a direct place, a copy mirror, a grid level) refuses new risk
- * with trade.system_overload before any dependency is read or held, and a reduce-only or close-position order still
- * passes the switch. With the switch off or set to anything else, the switch refuses nothing.
+ * The order-door overload switch, as a property (the defect class daily-limit-bypass): whatever door an order comes
+ * through (a direct place, a copy mirror, a grid level), whatever its market, side, type, size and price, while
+ * TRADE_ORDER_OVERLOAD is exactly "true" an order that adds risk is refused with trade.system_overload before the
+ * service touches its database, ledger or matching engine; a reduce-only or close-position order, or any order with
+ * the switch off, is never refused for the overload.
  */
 
 const USER = '11111111-1111-4111-8111-111111111111';
 const PAST_DOOR = 'past the overload door: a dependency was touched';
 
-/** A dependency that records each touch and throws, so a refusal is shown to come before anything is read or held. */
+/** A dependency that records any touch and stops the place there. */
 function recording(touched: string[], name: string): never {
   const fail = (path: string) => {
     touched.push(path);
@@ -28,86 +29,76 @@ function recording(touched: string[], name: string): never {
   }) as never;
 }
 
-type Path = 'direct' | 'copy' | 'grid';
-
-const place = (trade: TradeService, path: Path, input: PlaceOrderInput): Promise<unknown> => {
-  const principal = principalFor(USER);
-  if (path === 'copy') return trade.placeCopyMirror(principal, input, 'follow-1');
-  if (path === 'grid') return trade.placeGridLevel(principal, input, 'bot-1');
-  return trade.placeOrder(principal, input);
-};
-
-const outcome = async (run: () => Promise<unknown>): Promise<{ readonly code?: unknown; readonly message?: unknown }> => {
-  try {
-    await run();
-    return {};
-  } catch (error) {
-    return error as { code?: unknown; message?: unknown };
-  }
-};
+const DOORS = ['a direct place', 'a copy mirror', 'a grid level'] as const;
+type Door = (typeof DOORS)[number];
 
 const order = fc.record({
-  symbol: fc.constantFrom('BTC/USDT', 'ETH/USDT', 'SOL/USDT'),
+  door: fc.constantFrom(...DOORS),
+  symbol: fc.constantFrom('BTC/USDT', 'ETH/USDT', 'SOL/USDC', 'BTC-PERP'),
   side: fc.constantFrom('buy' as const, 'sell' as const),
   type: fc.constantFrom('limit' as const, 'market' as const),
   qty: fc.integer({ min: 1, max: 1_000_000 }),
-  price: fc.integer({ min: 1, max: 1_000_000 }),
+  price: fc.integer({ min: 1, max: 10_000_000 }),
+  reduceOnly: fc.constantFrom(undefined, false, true),
+  closePosition: fc.constantFrom(undefined, false, true),
+  followOrBot: fc.string({ minLength: 1, maxLength: 12 }),
+  switchValue: fc.oneof(
+    { weight: 3, arbitrary: fc.constant('true') },
+    { weight: 1, arbitrary: fc.constantFrom(undefined, '', 'false', '1', 'TRUE', ' true', 'yes') },
+  ),
 });
 
-/** How the order stands on risk: new risk (each flag absent or false), reduce-only, or close-position. */
-const risk = fc.constantFrom(
-  { reduceOnly: undefined, closePosition: undefined },
-  { reduceOnly: false, closePosition: undefined },
-  { reduceOnly: undefined, closePosition: false },
-  { reduceOnly: false, closePosition: false },
-  { reduceOnly: true, closePosition: undefined },
-  { reduceOnly: undefined, closePosition: true },
-);
-
-const switchValue = fc.constantFrom('true', 'true', 'true', undefined, 'false', '1', 'TRUE', ' true', '');
-
-describe('the overload switch binds every order path (daily-limit-bypass, #8845)', () => {
-  const prev = process.env.TRADE_ORDER_OVERLOAD;
-  afterEach(() => {
-    if (prev === undefined) delete process.env.TRADE_ORDER_OVERLOAD;
-    else process.env.TRADE_ORDER_OVERLOAD = prev;
-  });
-
-  // Catches: a cap enforced on the public placeOrder only, so the other order paths (copy mirror, grid level) that
-  // reach the inner place directly skip it. An example test of a direct place passes; only drawing the path, the switch
-  // value and the order's risk flags together shows that every path refuses new risk and admits a closing order.
-  it('with the switch exactly "true", new risk is refused on every path before any dependency is touched; a reducing order passes (daily-limit-bypass, #8845)', async () => {
-    await fc.assert(
-      fc.asyncProperty(fc.constantFrom<Path>('direct', 'copy', 'grid'), order, risk, switchValue, async (path, o, flags, value) => {
-        if (value === undefined) delete process.env.TRADE_ORDER_OVERLOAD;
-        else process.env.TRADE_ORDER_OVERLOAD = value;
-        const touched: string[] = [];
-        const trade = new TradeService(
-          recording(touched, 'sql'),
-          recording(touched, 'ledger'),
-          recording(touched, 'matching'),
-          new StubPerks(),
-          new MemoryEventBus('svc-trade'),
-        );
-        const input = {
-          symbol: o.symbol,
-          side: o.side,
-          type: o.type,
-          qty: parseAmount(String(o.qty)),
-          ...(o.type === 'limit' ? { price: parseAmount(String(o.price)) } : {}),
-          ...(flags.reduceOnly === undefined ? {} : { reduceOnly: flags.reduceOnly }),
-          ...(flags.closePosition === undefined ? {} : { closePosition: flags.closePosition }),
-        } as PlaceOrderInput;
-        const result = await outcome(() => place(trade, path, input));
-        const reducing = flags.reduceOnly === true || flags.closePosition === true;
-        if (value === 'true' && !reducing) {
-          expect(result.code).toBe(SYSTEM_OVERLOAD);
-          expect(touched).toEqual([]);
-        } else {
-          expect(result.code).not.toBe(SYSTEM_OVERLOAD);
-        }
-      }),
-      { numRuns: 150, includeErrorInReport: true },
-    );
+describe('the overload switch, on every order door', () => {
+  // Catches: a new order door (a copy mirror, a grid level, a future bot kind) that calls the inner place directly and
+  // so skips a refusal wired only around the public place: types and lint pass, and an example test that places through
+  // the public door alone stays green while mirrors and grid levels add new risk with the switch on.
+  it('refuses new risk through any door while the switch is on, before anything is touched, and never refuses a reduce or close', async () => {
+    const prev = process.env.TRADE_ORDER_OVERLOAD;
+    const principal = principalFor(USER);
+    try {
+      await fc.assert(
+        fc.asyncProperty(order, async (o) => {
+          const touched: string[] = [];
+          const trade = new TradeService(
+            recording(touched, 'sql'),
+            recording(touched, 'ledger'),
+            recording(touched, 'matching'),
+            new StubPerks(),
+            new MemoryEventBus('svc-trade'),
+          );
+          if (o.switchValue === undefined) delete process.env.TRADE_ORDER_OVERLOAD;
+          else process.env.TRADE_ORDER_OVERLOAD = o.switchValue;
+          const input = {
+            symbol: o.symbol,
+            side: o.side,
+            type: o.type,
+            qty: parseAmount(String(o.qty)),
+            ...(o.type === 'limit' ? { price: parseAmount(String(o.price)) } : {}),
+            ...(o.reduceOnly === undefined ? {} : { reduceOnly: o.reduceOnly }),
+            ...(o.closePosition === undefined ? {} : { closePosition: o.closePosition }),
+          } as PlaceOrderInput;
+          const place: Record<Door, () => Promise<unknown>> = {
+            'a direct place': () => trade.placeOrder(principal, input),
+            'a copy mirror': () => trade.placeCopyMirror(principal, input, o.followOrBot),
+            'a grid level': () => trade.placeGridLevel(principal, input, o.followOrBot),
+          };
+          const refusal = await place[o.door]().then(
+            () => null,
+            (e: unknown) => e as { code?: unknown; message?: unknown },
+          );
+          const newRisk = o.reduceOnly !== true && o.closePosition !== true;
+          if (o.switchValue === 'true' && newRisk) {
+            expect(refusal?.code, `${o.door} with the switch on`).toBe(SYSTEM_OVERLOAD);
+            expect(touched, `${o.door} touched a dependency before the overload refusal`).toEqual([]);
+          } else {
+            expect(refusal?.code, `${o.door} refused for the overload`).not.toBe(SYSTEM_OVERLOAD);
+          }
+        }),
+        { numRuns: 200, includeErrorInReport: true },
+      );
+    } finally {
+      if (prev === undefined) delete process.env.TRADE_ORDER_OVERLOAD;
+      else process.env.TRADE_ORDER_OVERLOAD = prev;
+    }
   });
 });

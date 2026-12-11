@@ -18,12 +18,6 @@ export type AllowlistCode =
   | 'owner.decision'
   | 'audit.external';
 
-/**
- * The one treatment for a feature that is not live: a calm card that names what it is waiting for. `reason` is
- * required on purpose, so no card can say "not yet" without saying why. Take it from `reasons` in `chrome/copy.ts`
- * (or word a new one there). `page` fills a whole page that has no data source yet; `section` is one part of a page.
- * Real permission refusals do not use it; they keep the refusal wording. It is never a fake list row.
- */
 export function NotLiveCard({
   reason,
   title,

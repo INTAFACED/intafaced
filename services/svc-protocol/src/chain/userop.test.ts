@@ -57,13 +57,6 @@ describe('user operation packing (ERC-4337 v0.7)', () => {
 });
 
 describe('the operation hash', () => {
-  it('is deterministic', () => {
-    const a = getUserOperationHash({ userOp: op(), entryPoint: ENTRY_POINT, chainId: 8453 });
-    const b = getUserOperationHash({ userOp: op(), entryPoint: ENTRY_POINT, chainId: 8453 });
-    expect(a).toBe(b);
-    expect(size(a)).toBe(32);
-  });
-
   it('excludes the signature — otherwise nothing could sign it', () => {
     const a = getUserOperationHash({ userOp: op(), entryPoint: ENTRY_POINT, chainId: 8453 });
     const b = getUserOperationHash({

@@ -7,11 +7,6 @@ import { SessionRelay } from '../session/relay.js';
 import { DEV_CHAIN_ID } from '../../scripts/dev-chain.js';
 import { ProtocolChain } from './client.js';
 
-/**
- * Public chainStatus must not echo PROTOCOL_RPC_URL.
- * Provider keys often sit in the path or the query, so the log keeps scheme+host only.
- */
-
 async function closedPort(): Promise<number> {
   return new Promise((resolve, reject) => {
     const server = createServer();

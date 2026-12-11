@@ -1,6 +1,5 @@
 import { defineCopy } from '../../../../shared/i18n';
 
-// English source only (UI-SPEC section 4.4); other languages fall back to English. Curly apostrophes on purpose.
 const messages = {
   'Drawing tools': 'Drawing tools',
   'Group cursors': 'Cursors',

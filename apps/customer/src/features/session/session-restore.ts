@@ -152,7 +152,6 @@ export type SessionState = {
   session: Session | null;
   restoring: boolean;
   restoreFailed: boolean;
-  /** Set when the server ended the session on purpose (sign-in used elsewhere, account frozen). */
   notice: SessionNotice | null;
   subAccountWaiting?: boolean;
 };

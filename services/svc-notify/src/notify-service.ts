@@ -47,10 +47,6 @@ export type RegisterOutcome =
   | { status: 'refused'; channel: OutOfAppChannel; code: RefusalCode; expiresAt: Date }
   | { status: 'failed'; channel: OutOfAppChannel; detail: string; expiresAt: Date };
 
-/**
- * Verify outcomes. `refused` is rate-limit (named code); `rejected` is wrong /
- * expired / spent code — one answer on purpose so existence is not leaked.
- */
 export type VerifyOutcome = { status: 'verified' } | { status: 'rejected' } | { status: 'refused'; code: RefusalCode };
 
 export interface NotifyServiceOptions {
@@ -264,14 +260,6 @@ export class NotifyService {
     });
   }
 
-  /**
-   * Configured vs unprobed vs not wired.
-   *
-   * Exposed to the user on purpose. Someone who registered a phone number is
-   * entitled to know SMS is not wired rather than wondering why nothing arrives,
-   * and an operator gets the same answer from `/ready` without reading code.
-   * URL+token is `configured` + `channel.unprobed`, never `available`.
-   */
   channelStatus(): readonly ChannelStatus[] {
     return this.deps?.channels.status() ?? [];
   }

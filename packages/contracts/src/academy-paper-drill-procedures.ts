@@ -37,18 +37,6 @@ export const paperDrillOut = z.discriminatedUnion('ok', [
   }),
 ]);
 
-/**
- * Paper drill gate for a workbook (TRK-academy.paper-trading Stage 2+3).
- *
- * Read-only on purpose: the drill loop is a pure state machine and academy
- * holds no run state, so this answers one question — may this catalog item
- * be drilled against this market, and with which steps. A market that is
- * not flagged `paper: true` by trade refuses here rather than anywhere a
- * user could mistake it for live. Stage-3 ops kill-switch
- * (`ACADEMY_PAPER_TRADING_ENABLED=false`) refuses before the market check —
- * live trade is unaffected. No fills, prices or balances cross this
- * boundary; money truth stays on trade.
- */
 export const ACADEMY_PAPER_DRILL = defineProcedure({
   ...base,
   name: 'academy.paperDrill',

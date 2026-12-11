@@ -285,14 +285,6 @@ const authority = (() => {
 let enabled = env.WS_GATEWAY_ENABLED;
 const isEnabled = () => enabled;
 
-/**
- * Bus lifecycle — declared before routes so /ready getters can read status.
- * Connect/subscribe may fail at boot; the lifecycle retries with backoff so
- * an empty tape is temporary, not "until process restart". If the tape lands
- * and private does not, retryPrivate attaches the private half on the same
- * connection — do not tear the public print to recover orders. Drop-copy is a
- * third independent half on its own durable.
- */
 const busLifecycle = createBusLifecycle({
   log: app.log,
   attempt: async () => {

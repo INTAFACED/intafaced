@@ -1,5 +1,3 @@
-// A copy kept on purpose carries `// oxlint-disable-next-line garden/<rule> -- why` on its line.
-
 const fileOf = (context) =>
   String(context.filename ?? context.getFilename())
     .split('\\')
