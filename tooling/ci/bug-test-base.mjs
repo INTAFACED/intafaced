@@ -40,6 +40,7 @@ export const IMPORT_CODES = new Set([2305, 2307, 2459, 2460, 2614, 2724, 2792]);
 
 export function isTestPath(path) {
   if (TEST_NAME.test(path) || TEST_HELPER.test(path) || JOURNEY.test(path) || path.endsWith('.snap')) return true;
+  if (path === 'tooling/ci/test-catches.json') return true;
   if (/^crates\/[^/]+\/tests\//.test(path)) return true;
   return path
     .split('/')
