@@ -1,4 +1,4 @@
-import { abs, add, formatAmount, isNegative, neg, parseAmount, SCALE, sub, ZERO } from '@intafaced/money-math';
+import { abs, add, formatAmount, isNegative, mul, neg, parseAmount, SCALE, sub, ZERO } from '@intafaced/money-math';
 import type { JournalTrade, TradeJournal } from '@intafaced/contracts/trade-journal-procedures';
 
 export interface EquityPoint {
@@ -68,4 +68,27 @@ export function tradePrice(value: string, trade: Pick<JournalTrade, 'fills'>): s
   const q = abs(a) / step;
   const out = ((abs(a) % step) * 2n >= step ? q + 1n : q) * step;
   return formatAmount(isNegative(a) ? neg(out) : out);
+}
+
+/**
+ * The person's own figures to decide with, from their journal (J-portfolio-19 #8): their latest trade with a stop set
+ * before entry (its stop, entry and 1R), and their latest trade's size and value at entry. Nothing here is set by us.
+ */
+export interface OwnFigures {
+  readonly read: number;
+  readonly withStop: number;
+  readonly stop: { readonly trade: JournalTrade; readonly oneR: string } | null;
+  readonly size: { readonly trade: JournalTrade; readonly value: string } | null;
+}
+
+export function ownFigures(journal: TradeJournal): OwnFigures {
+  const latestFirst = [...journal.trades].sort((a, b) => Date.parse(b.openedAt) - Date.parse(a.openedAt));
+  const stopped = latestFirst.flatMap((t) => (t.plannedStop !== null && t.risk !== null ? [{ trade: t, oneR: t.risk }] : []));
+  const last = latestFirst[0];
+  return {
+    read: latestFirst.length,
+    withStop: stopped.length,
+    stop: stopped[0] ?? null,
+    size: last ? { trade: last, value: formatAmount(mul(parseAmount(last.entryPrice), parseAmount(last.size))) } : null,
+  };
 }

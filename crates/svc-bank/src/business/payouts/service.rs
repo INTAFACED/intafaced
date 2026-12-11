@@ -5,9 +5,8 @@ use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use postgres::error::SqlState;
 use postgres::{GenericClient, Row};
 use service_kit::json::Json;
-use service_kit::money::{Amount, format_amount, parse_amount};
+use service_kit::money::{Amount, format_amount};
 use service_kit::time::Instant;
-use sha2::{Digest, Sha256};
 
 use super::csv::{BulkIssue, BulkLine, name_ok, parse_bulk_csv};
 use super::{
@@ -15,8 +14,11 @@ use super::{
     contractor_batch_key, crypto_payroll_key, js_len, js_slice, js_trim,
 };
 use crate::automations::own_moves::wallet::recover_personal_sign_address;
-use crate::business_team::service::{self as seat, Seat};
+use crate::business_team::service::{
+    self as seat, DEFINITE_REFUSALS, Seat, conflict, forbidden, hash_token,
+};
 use crate::errors::Refusal;
+use crate::global::{Pooled, Sql, amount, get, get_o as o, get_s as s, get_t as t, iso, ms, opt};
 use crate::partner::custody::{Held, assert_posting_enabled};
 use crate::partner::router::business_account;
 use crate::partner::{MoveRequest, Payee, payouts_account, refuse};
@@ -24,63 +26,20 @@ use crate::ramps::refs::{compact_upper, is_evm_address_ref, is_iban_ref};
 use crate::spaces::space::{at, in_tx, pg, with};
 use crate::transfers::Deps;
 
-const DEFINITE_REFUSALS: [&str; 5] = [
-    "bank.partner_insufficient_funds",
-    "bank.partner_move_conflict",
-    "bank.partner_amount_invalid",
-    "bank.asset_mismatch",
-    "bank.account_restricted",
-];
-
-fn ms(col: &str) -> String {
-    format!("floor(extract(epoch from {col}) * 1000)::int8")
-}
-
-fn s(r: &Row, i: usize) -> Result<String, Refusal> {
-    r.try_get::<_, String>(i).map_err(|e| pg(&e))
-}
-
-fn o(r: &Row, i: usize) -> Result<Option<String>, Refusal> {
-    r.try_get::<_, Option<String>>(i).map_err(|e| pg(&e))
-}
-
 fn n(r: &Row, i: usize) -> Result<Option<i64>, Refusal> {
-    r.try_get::<_, Option<i64>>(i).map_err(|e| pg(&e))
-}
-
-fn t(r: &Row, i: usize) -> Result<Option<Instant>, Refusal> {
-    Ok(n(r, i)?.map(Instant))
+    get(r, i)
 }
 
 fn t0(r: &Row, i: usize) -> Result<Instant, Refusal> {
     Ok(t(r, i)?.unwrap_or(Instant(0)))
 }
 
-fn amount(raw: &str) -> Result<Amount, Refusal> {
-    parse_amount(raw).map_err(Refusal::Other)
-}
-
 fn money(a: Amount) -> Json {
     Json::str(format_amount(a))
 }
 
-fn iso(t: Option<Instant>) -> Json {
-    t.map_or(Json::Null, |t| Json::str(t.iso()))
-}
-
-fn opt(v: Option<&str>) -> Json {
-    v.map_or(Json::Null, Json::str)
-}
-
 fn int(v: Option<i64>) -> Json {
     v.map_or(Json::Null, Json::int)
-}
-
-fn sha256_hex(data: &[u8]) -> String {
-    Sha256::digest(data)
-        .iter()
-        .map(|b| format!("{b:02x}"))
-        .collect()
 }
 
 fn closed() -> Refusal {
@@ -91,13 +50,6 @@ fn no_partner() -> Refusal {
     refuse(
         "bank.no_partner_bank",
         "This business’s money is not held at a partner bank, so nothing can be paid from it.",
-    )
-}
-
-fn conflict(what: &str) -> Refusal {
-    refuse(
-        "bank.business_request_conflict",
-        format!("This {what} id is already used on different terms."),
     )
 }
 
@@ -130,13 +82,7 @@ fn need(seat: &Seat, permission: &str) -> Result<(), Refusal> {
     if seat.holds(permission) {
         return Ok(());
     }
-    Err(refuse(
-        "bank.business_role_forbidden",
-        format!(
-            "Your role on this business does not include {}, so this was refused. Nothing changed.",
-            permission.replacen('_', " ", 1)
-        ),
-    ))
+    Err(forbidden(permission))
 }
 
 fn money_may_move(d: &Deps<'_>) -> Result<(), Refusal> {
@@ -155,11 +101,10 @@ struct AccountRow {
 
 fn account_row(c: &mut impl GenericClient, account_id: &str) -> Result<AccountRow, Refusal> {
     let rows = c
-        .query(
+        .rows(
             "SELECT name, status::text, spend_threshold::text FROM bank.business_accounts WHERE id = $1::text::uuid",
             &[&account_id],
-        )
-        .map_err(|e| pg(&e))?;
+        )?;
     let Some(r) = rows.first() else {
         return Err(refuse(
             "bank.business_not_found",
@@ -278,16 +223,14 @@ fn run_row_or_none(
     run_id: &str,
     lock: bool,
 ) -> Result<Option<RunRow>, Refusal> {
-    let rows = c
-        .query(
-            &format!(
-                "SELECT {} FROM bank.business_bulk_runs WHERE id = $1::text::uuid{}",
-                run_cols(),
-                if lock { " FOR UPDATE" } else { "" }
-            ),
-            &[&run_id],
-        )
-        .map_err(|e| pg(&e))?;
+    let rows = c.rows(
+        &format!(
+            "SELECT {} FROM bank.business_bulk_runs WHERE id = $1::text::uuid{}",
+            run_cols(),
+            if lock { " FOR UPDATE" } else { "" }
+        ),
+        &[&run_id],
+    )?;
     rows.first().map(RunRow::from_row).transpose()
 }
 
@@ -314,30 +257,24 @@ fn approvals_json(rows: &[Row]) -> Result<Json, Refusal> {
 }
 
 fn run_view(c: &mut impl GenericClient, row: &RunRow) -> Result<Json, Refusal> {
-    let lines = c
-        .query(
-            "SELECT line::int8, name, iban, amount::text, reference FROM bank.business_bulk_lines \
+    let lines = c.rows(
+        "SELECT line::int8, name, iban, amount::text, reference FROM bank.business_bulk_lines \
               WHERE run_id = $1::text::uuid ORDER BY line",
-            &[&row.id],
-        )
-        .map_err(|e| pg(&e))?;
-    let issues = c
-        .query(
-            "SELECT line::int8, code, detail, raw FROM bank.business_bulk_issues \
+        &[&row.id],
+    )?;
+    let issues = c.rows(
+        "SELECT line::int8, code, detail, raw FROM bank.business_bulk_issues \
               WHERE run_id = $1::text::uuid ORDER BY line",
-            &[&row.id],
-        )
-        .map_err(|e| pg(&e))?;
-    let approvals = c
-        .query(
-            &format!(
-                "SELECT approver_user_id, {} FROM bank.business_bulk_approvals \
+        &[&row.id],
+    )?;
+    let approvals = c.rows(
+        &format!(
+            "SELECT approver_user_id, {} FROM bank.business_bulk_approvals \
                   WHERE run_id = $1::text::uuid ORDER BY approved_at",
-                ms("approved_at")
-            ),
-            &[&row.id],
-        )
-        .map_err(|e| pg(&e))?;
+            ms("approved_at")
+        ),
+        &[&row.id],
+    )?;
     let lines = lines
         .iter()
         .map(|l| {
@@ -393,16 +330,14 @@ pub fn run(d: &Deps<'_>, run_id: &str, user_id: &str) -> Result<Json, Refusal> {
 pub fn runs(d: &Deps<'_>, account_id: &str, user_id: &str) -> Result<Json, Refusal> {
     seat_of(d, account_id, user_id)?;
     with(d.store, |c| {
-        let rows = c
-            .query(
-                &format!(
-                    "SELECT {} FROM bank.business_bulk_runs WHERE account_id = $1::text::uuid \
+        let rows = c.rows(
+            &format!(
+                "SELECT {} FROM bank.business_bulk_runs WHERE account_id = $1::text::uuid \
                       ORDER BY created_at DESC, id LIMIT 50",
-                    run_cols()
-                ),
-                &[&account_id],
-            )
-            .map_err(|e| pg(&e))?;
+                run_cols()
+            ),
+            &[&account_id],
+        )?;
         let mut out = Vec::new();
         for r in &rows {
             out.push(run_view(c, &RunRow::from_row(r)?)?);
@@ -430,7 +365,7 @@ pub fn import_run(d: &Deps<'_>, ask: &ImportRun<'_>) -> Result<Json, Refusal> {
     if seat.status != "active" {
         return Err(closed());
     }
-    let sha = sha256_hex(ask.csv.as_bytes());
+    let sha = hash_token(ask.csv);
     if let Some(prior) = with(d.store, |c| run_row_or_none(c, ask.run_id, false))? {
         if prior.account_id != ask.account_id || prior.file_sha256 != sha {
             return Err(conflict("run"));
@@ -441,7 +376,7 @@ pub fn import_run(d: &Deps<'_>, ask: &ImportRun<'_>) -> Result<Json, Refusal> {
     let total: Amount = lines.iter().map(|l| l.amount).sum();
     in_tx(d.store, |tx| {
         let made = tx
-            .query(
+            .rows(
                 "INSERT INTO bank.business_bulk_runs (id, account_id, created_by, file_sha256, asset_id, amount, partner_key) \
                  VALUES ($1::text::uuid, $2::text::uuid, $3, $4, $5, $6::text::numeric, $7) \
                  ON CONFLICT DO NOTHING RETURNING id",
@@ -454,8 +389,7 @@ pub fn import_run(d: &Deps<'_>, ask: &ImportRun<'_>) -> Result<Json, Refusal> {
                     &format_amount(total),
                     &bulk_pay_key(ask.run_id),
                 ],
-            )
-            .map_err(|e| pg(&e))?;
+            )?;
         if made.is_empty() {
             return Ok(());
         }
@@ -467,12 +401,11 @@ pub fn import_run(d: &Deps<'_>, ask: &ImportRun<'_>) -> Result<Json, Refusal> {
             reference,
         } in &lines
         {
-            tx.execute(
+            tx.exec(
                 "INSERT INTO bank.business_bulk_lines (run_id, line, name, iban, amount, reference) \
                  VALUES ($1::text::uuid, $2::int8, $3, $4, $5::text::numeric, $6)",
                 &[&ask.run_id, line, name, iban, &format_amount(*amount), reference],
-            )
-            .map_err(|e| pg(&e))?;
+            )?;
         }
         for BulkIssue {
             line,
@@ -481,12 +414,11 @@ pub fn import_run(d: &Deps<'_>, ask: &ImportRun<'_>) -> Result<Json, Refusal> {
             raw,
         } in &issues
         {
-            tx.execute(
+            tx.exec(
                 "INSERT INTO bank.business_bulk_issues (run_id, line, code, detail, raw) \
                  VALUES ($1::text::uuid, $2::int8, $3, $4, $5)",
                 &[&ask.run_id, line, code, detail, raw],
-            )
-            .map_err(|e| pg(&e))?;
+            )?;
         }
         Ok(())
     })?;
@@ -502,13 +434,11 @@ fn send_run(d: &Deps<'_>, row: &RunRow, partner: Option<&Held<'_>>) -> Result<()
         return Err(no_partner());
     };
     let payees = with(d.store, |c| {
-        let rows = c
-            .query(
-                "SELECT name, iban, amount::text, reference FROM bank.business_bulk_lines \
+        let rows = c.rows(
+            "SELECT name, iban, amount::text, reference FROM bank.business_bulk_lines \
                   WHERE run_id = $1::text::uuid ORDER BY line",
-                &[&row.id],
-            )
-            .map_err(|e| pg(&e))?;
+            &[&row.id],
+        )?;
         rows.iter()
             .map(|l| {
                 Ok(Payee {
@@ -635,7 +565,7 @@ pub fn confirm_run(d: &Deps<'_>, run_id: &str, user_id: &str) -> Result<Json, Re
             "sending"
         };
         let rows = tx
-            .query(
+            .rows(
                 &format!(
                     "UPDATE bank.business_bulk_runs \
                         SET status = $2, approvals_needed = $3::int8, threshold = $4::text::numeric, \
@@ -644,8 +574,7 @@ pub fn confirm_run(d: &Deps<'_>, run_id: &str, user_id: &str) -> Result<Json, Re
                     run_cols()
                 ),
                 &[&row.id, &status, &needed, &format_amount(threshold), &user_id],
-            )
-            .map_err(|e| pg(&e))?;
+            )?;
         rows.first()
             .map(RunRow::from_row)
             .transpose()?
@@ -682,12 +611,11 @@ pub fn approve_run(d: &Deps<'_>, run_id: &str, user_id: &str) -> Result<Json, Re
         if row.status != "awaiting_approval" {
             return Ok(row);
         }
-        tx.execute(
+        tx.exec(
             "INSERT INTO bank.business_bulk_approvals (run_id, approver_user_id) VALUES ($1::text::uuid, $2) \
              ON CONFLICT DO NOTHING",
             &[&row.id, &user_id],
-        )
-        .map_err(|e| pg(&e))?;
+        )?;
         let count: i64 = tx
             .query_one(
                 "SELECT count(*)::int8 FROM bank.business_bulk_approvals WHERE run_id = $1::text::uuid",
@@ -699,14 +627,13 @@ pub fn approve_run(d: &Deps<'_>, run_id: &str, user_id: &str) -> Result<Json, Re
             return Ok(row);
         }
         let rows = tx
-            .query(
+            .rows(
                 &format!(
                     "UPDATE bank.business_bulk_runs SET status = 'sending' WHERE id = $1::text::uuid RETURNING {}",
                     run_cols()
                 ),
                 &[&row.id],
-            )
-            .map_err(|e| pg(&e))?;
+            )?;
         rows.first()
             .map(RunRow::from_row)
             .transpose()?
@@ -775,26 +702,23 @@ fn contractor_view(r: &Row, invoices: &[Row]) -> Result<Json, Refusal> {
 pub fn contractors(d: &Deps<'_>, account_id: &str, user_id: &str) -> Result<Json, Refusal> {
     seat_of(d, account_id, user_id)?;
     with(d.store, |c| {
-        let rows = c
-            .query(
-                &format!(
-                    "SELECT {} FROM bank.business_contractors WHERE account_id = $1::text::uuid \
+        let rows = c.rows(
+            &format!(
+                "SELECT {} FROM bank.business_contractors WHERE account_id = $1::text::uuid \
                       ORDER BY created_at, id LIMIT 200",
-                    contractor_cols()
-                ),
-                &[&account_id],
-            )
-            .map_err(|e| pg(&e))?;
+                contractor_cols()
+            ),
+            &[&account_id],
+        )?;
         let invoices = c
-            .query(
+            .rows(
                 &format!(
                     "SELECT {} FROM bank.business_contractor_invoices WHERE account_id = $1::text::uuid \
                       ORDER BY created_at, id",
                     invoice_cols()
                 ),
                 &[&account_id],
-            )
-            .map_err(|e| pg(&e))?;
+            )?;
         Ok(Json::Array(
             rows.iter()
                 .map(|r| contractor_view(r, &invoices))
@@ -804,31 +728,25 @@ pub fn contractors(d: &Deps<'_>, account_id: &str, user_id: &str) -> Result<Json
 }
 
 pub fn contractor(d: &Deps<'_>, contractor_id: &str, user_id: &str) -> Result<Json, Refusal> {
-    let row = with(d.store, |c| {
-        c.query(
-            &format!(
-                "SELECT {} FROM bank.business_contractors WHERE id = $1::text::uuid",
-                contractor_cols()
-            ),
-            &[&contractor_id],
-        )
-        .map_err(|e| pg(&e))
-    })?;
+    let row = d.store.rows(
+        &format!(
+            "SELECT {} FROM bank.business_contractors WHERE id = $1::text::uuid",
+            contractor_cols()
+        ),
+        &[&contractor_id],
+    )?;
     let Some(row) = row.first() else {
         return Err(contractor_not_found());
     };
     seat_of(d, &s(row, 1)?, user_id)?;
-    let invoices = with(d.store, |c| {
-        c.query(
-            &format!(
-                "SELECT {} FROM bank.business_contractor_invoices WHERE contractor_id = $1::text::uuid \
+    let invoices = d.store.rows(
+        &format!(
+            "SELECT {} FROM bank.business_contractor_invoices WHERE contractor_id = $1::text::uuid \
                   ORDER BY created_at, id",
-                invoice_cols()
-            ),
-            &[&contractor_id],
-        )
-        .map_err(|e| pg(&e))
-    })?;
+            invoice_cols()
+        ),
+        &[&contractor_id],
+    )?;
     contractor_view(row, &invoices)
 }
 
@@ -891,7 +809,7 @@ fn insert_contractor(
         ));
     }
     let rows = c
-        .query(
+        .rows(
             "INSERT INTO bank.business_contractors (id, account_id, name, email, iban, wallet_address, onboarded, created_by) \
              VALUES ($1::text::uuid, $2::text::uuid, $3, $4, $5, $6, $7, $8) \
              ON CONFLICT (id) DO UPDATE SET id = EXCLUDED.id \
@@ -906,8 +824,7 @@ fn insert_contractor(
                 &onboarded,
                 &user_id,
             ],
-        )
-        .map_err(|e| pg(&e))?;
+        )?;
     let Some(r) = rows.first() else {
         return Err(Refusal::Other(
             "the contractor's insert returned no row".to_owned(),
@@ -981,27 +898,21 @@ pub fn add_invoice(d: &Deps<'_>, ask: &NewInvoice<'_>) -> Result<Json, Refusal> 
     if ask.due_date.is_some_and(|due| !is_date(due)) {
         return Err(field("A due date is a calendar date."));
     }
-    let owner = with(d.store, |c| {
-        c.query(
-            "SELECT account_id::text FROM bank.business_contractors WHERE id = $1::text::uuid",
-            &[&ask.contractor_id],
-        )
-        .map_err(|e| pg(&e))
-    })?;
+    let owner = d.store.rows(
+        "SELECT account_id::text FROM bank.business_contractors WHERE id = $1::text::uuid",
+        &[&ask.contractor_id],
+    )?;
     let Some(owner) = owner.first() else {
         return Err(contractor_not_found());
     };
     let account_id = s(owner, 0)?;
     let seat = seat_of(d, &account_id, ask.user_id)?;
     need(&seat, "propose")?;
-    let prior = with(d.store, |c| {
-        c.query(
-            "SELECT contractor_id::text, number, amount::text FROM bank.business_contractor_invoices \
+    let prior = d.store.rows(
+        "SELECT contractor_id::text, number, amount::text FROM bank.business_contractor_invoices \
               WHERE id = $1::text::uuid",
-            &[&ask.invoice_id],
-        )
-        .map_err(|e| pg(&e))
-    })?;
+        &[&ask.invoice_id],
+    )?;
     if let Some(p) = prior.first() {
         if s(p, 0)? != ask.contractor_id || s(p, 1)? != number || amount(&s(p, 2)?)? != ask.amount {
             return Err(conflict("invoice"));
@@ -1049,14 +960,11 @@ pub fn create_invite(d: &Deps<'_>, account_id: &str, user_id: &str) -> Result<Js
         .map_err(|e| Refusal::Other(format!("no randomness for an invite: {e}")))?;
     let token = URL_SAFE_NO_PAD.encode(bytes);
     let invite_id = service_kit::approvals::random_uuid().map_err(Refusal::Other)?;
-    with(d.store, |c| {
-        c.execute(
-            "INSERT INTO bank.business_contractor_invites (id, account_id, token_sha256, created_by) \
+    d.store.exec(
+        "INSERT INTO bank.business_contractor_invites (id, account_id, token_sha256, created_by) \
              VALUES ($1::text::uuid, $2::text::uuid, $3, $4)",
-            &[&invite_id, &account_id, &sha256_hex(token.as_bytes()), &user_id],
-        )
-        .map_err(|e| pg(&e))
-    })?;
+        &[&invite_id, &account_id, &hash_token(&token), &user_id],
+    )?;
     Ok(Json::obj([
         ("inviteId", Json::str(invite_id)),
         ("token", Json::str(token)),
@@ -1064,14 +972,11 @@ pub fn create_invite(d: &Deps<'_>, account_id: &str, user_id: &str) -> Result<Js
 }
 
 pub fn invite_info(d: &Deps<'_>, token: &str) -> Result<Json, Refusal> {
-    let rows = with(d.store, |c| {
-        c.query(
-            "SELECT a.name, i.used_at IS NULL, a.status::text FROM bank.business_contractor_invites i \
+    let rows = d.store.rows(
+        "SELECT a.name, i.used_at IS NULL, a.status::text FROM bank.business_contractor_invites i \
                JOIN bank.business_accounts a ON a.id = i.account_id WHERE i.token_sha256 = $1",
-            &[&sha256_hex(token.as_bytes())],
-        )
-        .map_err(|e| pg(&e))
-    })?;
+        &[&hash_token(token)],
+    )?;
     let Some(r) = rows.first() else {
         return Err(invite_invalid());
     };
@@ -1090,12 +995,11 @@ pub fn join_as_contractor(
 ) -> Result<Json, Refusal> {
     in_tx(d.store, |tx| {
         let rows = tx
-            .query(
+            .rows(
                 "SELECT id::text, account_id::text, used_at IS NOT NULL, contractor_id::text, joined_by \
                    FROM bank.business_contractor_invites WHERE token_sha256 = $1 FOR UPDATE",
-                &[&sha256_hex(token.as_bytes())],
-            )
-            .map_err(|e| pg(&e))?;
+                &[&hash_token(token)],
+            )?;
         let Some(invite) = rows.first() else {
             return Err(invite_invalid());
         };
@@ -1123,12 +1027,11 @@ pub fn join_as_contractor(
         }
         let contractor_id = service_kit::approvals::random_uuid().map_err(Refusal::Other)?;
         insert_contractor(tx, &account_id, user_id, &contractor_id, f, "self")?;
-        tx.execute(
+        tx.exec(
             "UPDATE bank.business_contractor_invites SET joined_by = $2, contractor_id = $3::text::uuid, used_at = now() \
               WHERE id = $1::text::uuid",
             &[&invite_id, &user_id, &contractor_id],
-        )
-        .map_err(|e| pg(&e))?;
+        )?;
         Ok(Json::obj([
             ("contractorId", Json::str(contractor_id)),
             ("businessName", Json::str(account.name)),
@@ -1190,16 +1093,14 @@ fn batch_row_or_none(
     batch_id: &str,
     lock: bool,
 ) -> Result<Option<BatchRow>, Refusal> {
-    let rows = c
-        .query(
-            &format!(
-                "SELECT {} FROM bank.business_contractor_batches WHERE id = $1::text::uuid{}",
-                batch_cols(),
-                if lock { " FOR UPDATE" } else { "" }
-            ),
-            &[&batch_id],
-        )
-        .map_err(|e| pg(&e))?;
+    let rows = c.rows(
+        &format!(
+            "SELECT {} FROM bank.business_contractor_batches WHERE id = $1::text::uuid{}",
+            batch_cols(),
+            if lock { " FOR UPDATE" } else { "" }
+        ),
+        &[&batch_id],
+    )?;
     rows.first().map(BatchRow::from_row).transpose()
 }
 
@@ -1221,24 +1122,21 @@ fn first_batch(rows: &[Row]) -> Result<BatchRow, Refusal> {
 
 fn batch_view(c: &mut impl GenericClient, row: &BatchRow) -> Result<Json, Refusal> {
     let lines = c
-        .query(
+        .rows(
             "SELECT l.invoice_id::text, c.name, i.number, l.amount::text FROM bank.business_contractor_batch_lines l \
                JOIN bank.business_contractor_invoices i ON i.id = l.invoice_id \
                JOIN bank.business_contractors c ON c.id = i.contractor_id \
               WHERE l.batch_id = $1::text::uuid ORDER BY c.name, i.number",
             &[&row.id],
-        )
-        .map_err(|e| pg(&e))?;
-    let approvals = c
-        .query(
-            &format!(
-                "SELECT approver_user_id, {} FROM bank.business_contractor_batch_approvals \
+        )?;
+    let approvals = c.rows(
+        &format!(
+            "SELECT approver_user_id, {} FROM bank.business_contractor_batch_approvals \
                   WHERE batch_id = $1::text::uuid ORDER BY approved_at",
-                ms("approved_at")
-            ),
-            &[&row.id],
-        )
-        .map_err(|e| pg(&e))?;
+            ms("approved_at")
+        ),
+        &[&row.id],
+    )?;
     let lines = lines
         .iter()
         .map(|l| {
@@ -1280,16 +1178,14 @@ pub fn batch(d: &Deps<'_>, batch_id: &str, user_id: &str) -> Result<Json, Refusa
 pub fn batches(d: &Deps<'_>, account_id: &str, user_id: &str) -> Result<Json, Refusal> {
     seat_of(d, account_id, user_id)?;
     with(d.store, |c| {
-        let rows = c
-            .query(
-                &format!(
-                    "SELECT {} FROM bank.business_contractor_batches WHERE account_id = $1::text::uuid \
+        let rows = c.rows(
+            &format!(
+                "SELECT {} FROM bank.business_contractor_batches WHERE account_id = $1::text::uuid \
                       ORDER BY created_at DESC, id LIMIT 50",
-                    batch_cols()
-                ),
-                &[&account_id],
-            )
-            .map_err(|e| pg(&e))?;
+                batch_cols()
+            ),
+            &[&account_id],
+        )?;
         let mut out = Vec::new();
         for r in &rows {
             out.push(batch_view(c, &BatchRow::from_row(r)?)?);
@@ -1307,14 +1203,13 @@ fn send_batch(d: &Deps<'_>, row: &BatchRow, partner: Option<&Held<'_>>) -> Resul
     };
     let payees = with(d.store, |c| {
         let rows = c
-            .query(
+            .rows(
                 "SELECT c.name, c.iban, l.amount::text, i.number FROM bank.business_contractor_batch_lines l \
                    JOIN bank.business_contractor_invoices i ON i.id = l.invoice_id \
                    JOIN bank.business_contractors c ON c.id = i.contractor_id \
                   WHERE l.batch_id = $1::text::uuid ORDER BY i.id",
                 &[&row.id],
-            )
-            .map_err(|e| pg(&e))?;
+            )?;
         rows.iter()
             .map(|l| {
                 Ok(Payee {
@@ -1360,8 +1255,7 @@ fn send_batch(d: &Deps<'_>, row: &BatchRow, partner: Option<&Held<'_>>) -> Resul
             ),
         };
         if !done.map_err(|e| pg(&e))?.is_empty() {
-            tx.execute(REOPEN_LINES, &[&row.id, &invoices])
-                .map_err(|e| pg(&e))?;
+            tx.exec(REOPEN_LINES, &[&row.id, &invoices])?;
         }
         Ok(())
     })
@@ -1405,15 +1299,13 @@ pub fn pay_batch(d: &Deps<'_>, ask: &PayBatch<'_>) -> Result<Json, Refusal> {
     }
     let rules = with(d.store, |c| seat::rule_list(c, ask.account_id))?;
     let (created, made_by_twin) = in_tx(d.store, |tx| {
-        let invoices = tx
-            .query(
-                "SELECT i.id::text, i.account_id::text, i.status, i.amount::text, i.asset_id, c.iban \
+        let invoices = tx.rows(
+            "SELECT i.id::text, i.account_id::text, i.status, i.amount::text, i.asset_id, c.iban \
                    FROM bank.business_contractor_invoices i \
                    JOIN bank.business_contractors c ON c.id = i.contractor_id \
                   WHERE i.id = ANY($1::text[]::uuid[]) ORDER BY i.id FOR UPDATE OF i",
-                &[&ids],
-            )
-            .map_err(|e| pg(&e))?;
+            &[&ids],
+        )?;
         if let Some(prior) = batch_row_or_none(tx, ask.batch_id, false)? {
             return Ok((prior, true));
         }
@@ -1477,7 +1369,7 @@ pub fn pay_batch(d: &Deps<'_>, ask: &PayBatch<'_>) -> Result<Json, Refusal> {
         };
         let refused = status == "refused";
         let rows = tx
-            .query(
+            .rows(
                 &format!(
                     "INSERT INTO bank.business_contractor_batches \
                        (id, account_id, created_by, asset_id, amount, status, approvals_needed, rule_id, partner_key, \
@@ -1502,22 +1394,19 @@ pub fn pay_batch(d: &Deps<'_>, ask: &PayBatch<'_>) -> Result<Json, Refusal> {
                     &refused,
                     &d.now.0,
                 ],
-            )
-            .map_err(|e| pg(&e))?;
+            )?;
         for i in &invoices {
-            tx.execute(
+            tx.exec(
                 "INSERT INTO bank.business_contractor_batch_lines (batch_id, invoice_id, amount) \
                  VALUES ($1::text::uuid, $2::text::uuid, $3::text::numeric)",
                 &[&ask.batch_id, &s(i, 0)?, &s(i, 3)?],
-            )
-            .map_err(|e| pg(&e))?;
+            )?;
         }
         if !refused {
-            tx.execute(
+            tx.exec(
                 "UPDATE bank.business_contractor_invoices SET status = 'in_batch' WHERE id = ANY($1::text[]::uuid[])",
                 &[&ids],
-            )
-            .map_err(|e| pg(&e))?;
+            )?;
         }
         Ok((first_batch(&rows)?, false))
     })?;
@@ -1537,17 +1426,16 @@ fn replay_batch(
     prior: &BatchRow,
     partner: Option<&Held<'_>>,
 ) -> Result<Json, Refusal> {
-    let lines: Vec<String> = with(d.store, |c| {
-        c.query(
+    let lines: Vec<String> = d
+        .store
+        .rows(
             "SELECT invoice_id::text FROM bank.business_contractor_batch_lines \
               WHERE batch_id = $1::text::uuid ORDER BY invoice_id",
             &[&prior.id],
-        )
-        .map_err(|e| pg(&e))?
+        )?
         .iter()
         .map(|r| s(r, 0))
-        .collect()
-    })?;
+        .collect::<Result<_, Refusal>>()?;
     if prior.account_id != ask.account_id || lines != ids {
         return Err(conflict("batch"));
     }
@@ -1586,13 +1474,11 @@ pub fn approve_batch(d: &Deps<'_>, batch_id: &str, user_id: &str) -> Result<Json
         if row.status != "awaiting_approval" {
             return Ok(row);
         }
-        let added = tx
-            .query(
-                "INSERT INTO bank.business_contractor_batch_approvals (batch_id, approver_user_id) \
+        let added = tx.rows(
+            "INSERT INTO bank.business_contractor_batch_approvals (batch_id, approver_user_id) \
                  VALUES ($1::text::uuid, $2) ON CONFLICT DO NOTHING RETURNING batch_id",
-                &[&row.id, &user_id],
-            )
-            .map_err(|e| pg(&e))?;
+            &[&row.id, &user_id],
+        )?;
         if added.is_empty() {
             return Err(refuse(
                 "bank.business_already_approved",
@@ -1610,29 +1496,26 @@ pub fn approve_batch(d: &Deps<'_>, batch_id: &str, user_id: &str) -> Result<Json
             return Ok(row);
         }
         if partner.is_none() {
-            tx.execute(REOPEN_LINES, &[&row.id, &"open"])
-                .map_err(|e| pg(&e))?;
+            tx.exec(REOPEN_LINES, &[&row.id, &"open"])?;
             let rows = tx
-                .query(
+                .rows(
                     &format!(
                         "UPDATE bank.business_contractor_batches SET status = 'refused', refusal_code = 'rail.bank', \
                                 answered_at = now() WHERE id = $1::text::uuid RETURNING {}",
                         batch_cols()
                     ),
                     &[&row.id],
-                )
-                .map_err(|e| pg(&e))?;
+                )?;
             return first_batch(&rows);
         }
         let rows = tx
-            .query(
+            .rows(
                 &format!(
                     "UPDATE bank.business_contractor_batches SET status = 'sending' WHERE id = $1::text::uuid RETURNING {}",
                     batch_cols()
                 ),
                 &[&row.id],
-            )
-            .map_err(|e| pg(&e))?;
+            )?;
         first_batch(&rows)
     })?;
     if next.status == "sending" {
@@ -1692,16 +1575,13 @@ pub fn payroll_run_message(m: &RunMessage<'_>) -> String {
 }
 
 fn wallet_of(d: &Deps<'_>, account_id: &str) -> Result<Option<(String, Instant)>, Refusal> {
-    let rows = with(d.store, |c| {
-        c.query(
-            &format!(
-                "SELECT address, {} FROM bank.business_payroll_wallets WHERE account_id = $1::text::uuid",
-                ms("connected_at")
-            ),
-            &[&account_id],
-        )
-        .map_err(|e| pg(&e))
-    })?;
+    let rows = d.store.rows(
+        &format!(
+            "SELECT address, {} FROM bank.business_payroll_wallets WHERE account_id = $1::text::uuid",
+            ms("connected_at")
+        ),
+        &[&account_id],
+    )?;
     rows.first().map(|r| Ok((s(r, 0)?, t0(r, 1)?))).transpose()
 }
 
@@ -1734,14 +1614,11 @@ pub fn wallet_offer(
     need(&seat, "manage_team")?;
     let offer_id = service_kit::approvals::random_uuid().map_err(Refusal::Other)?;
     let message = wallet_connect_message(account_id, &address, &offer_id);
-    with(d.store, |c| {
-        c.execute(
-            "INSERT INTO bank.business_payroll_wallet_offers (id, account_id, address, message, created_by) \
-             VALUES ($1::text::uuid, $2::text::uuid, $3, $4, $5)",
-            &[&offer_id, &account_id, &address, &message, &user_id],
-        )
-        .map_err(|e| pg(&e))
-    })?;
+    d.store.exec(
+        "INSERT INTO bank.business_payroll_wallet_offers (id, account_id, address, message, created_by) \
+         VALUES ($1::text::uuid, $2::text::uuid, $3, $4, $5)",
+        &[&offer_id, &account_id, &address, &message, &user_id],
+    )?;
     Ok(Json::obj([
         ("offerId", Json::str(offer_id)),
         ("message", Json::str(message)),
@@ -1754,13 +1631,10 @@ pub fn connect_wallet(
     user_id: &str,
     signature: &str,
 ) -> Result<Json, Refusal> {
-    let rows = with(d.store, |c| {
-        c.query(
-            "SELECT account_id::text, address, message FROM bank.business_payroll_wallet_offers WHERE id = $1::text::uuid",
-            &[&offer_id],
-        )
-        .map_err(|e| pg(&e))
-    })?;
+    let rows = d.store.rows(
+        "SELECT account_id::text, address, message FROM bank.business_payroll_wallet_offers WHERE id = $1::text::uuid",
+        &[&offer_id],
+    )?;
     let Some(offer) = rows.first() else {
         return Err(refuse(
             "bank.payroll_wallet_invalid",
@@ -1777,20 +1651,18 @@ pub fn connect_wallet(
         ));
     }
     in_tx(d.store, |tx| {
-        tx.execute(
+        tx.exec(
             "UPDATE bank.business_payroll_wallet_offers SET used_at = now() WHERE id = $1::text::uuid AND used_at IS NULL",
             &[&offer_id],
-        )
-        .map_err(|e| pg(&e))?;
-        tx.execute(
+        )?;
+        tx.exec(
             "INSERT INTO bank.business_payroll_wallets (account_id, address, offer_id, signature, connected_by) \
              VALUES ($1::text::uuid, $2, $3::text::uuid, $4, $5) \
              ON CONFLICT (account_id) DO UPDATE \
                SET address = EXCLUDED.address, offer_id = EXCLUDED.offer_id, signature = EXCLUDED.signature, \
                    connected_by = EXCLUDED.connected_by, connected_at = now()",
             &[&account_id, &address, &offer_id, &js_trim(signature), &user_id],
-        )
-        .map_err(|e| pg(&e))?;
+        )?;
         Ok(())
     })?;
     wallet_of(d, &account_id)?
@@ -1807,30 +1679,26 @@ fn payroll_not_found() -> Refusal {
 
 fn payroll_view(d: &Deps<'_>, payroll_id: &str) -> Result<Json, Refusal> {
     with(d.store, |c| {
-        let p = c
-            .query(
-                &format!(
-                    "SELECT id::text, account_id::text, name, asset_id, day_of_month::int8, {} \
+        let p = c.rows(
+            &format!(
+                "SELECT id::text, account_id::text, name, asset_id, day_of_month::int8, {} \
                        FROM bank.business_crypto_payrolls WHERE id = $1::text::uuid",
-                    ms("created_at")
-                ),
-                &[&payroll_id],
-            )
-            .map_err(|e| pg(&e))?;
+                ms("created_at")
+            ),
+            &[&payroll_id],
+        )?;
         let Some(p) = p.first() else {
             return Err(payroll_not_found());
         };
-        let members = c
-            .query(
-                "SELECT m.contractor_id::text, c.name, c.wallet_address, m.amount::text \
+        let members = c.rows(
+            "SELECT m.contractor_id::text, c.name, c.wallet_address, m.amount::text \
                    FROM bank.business_crypto_payroll_members m \
                    JOIN bank.business_contractors c ON c.id = m.contractor_id \
                   WHERE m.payroll_id = $1::text::uuid ORDER BY c.created_at, c.id",
-                &[&payroll_id],
-            )
-            .map_err(|e| pg(&e))?;
+            &[&payroll_id],
+        )?;
         let runs = c
-            .query(
+            .rows(
                 &format!(
                     "SELECT id::text, payroll_id::text, period, run_key, wallet_address, message, amount::text, status, \
                             signature, {}, {} \
@@ -1840,8 +1708,7 @@ fn payroll_view(d: &Deps<'_>, payroll_id: &str) -> Result<Json, Refusal> {
                     ms("created_at")
                 ),
                 &[&payroll_id],
-            )
-            .map_err(|e| pg(&e))?;
+            )?;
         let run_ids = runs
             .iter()
             .map(|r| s(r, 0))
@@ -1849,13 +1716,12 @@ fn payroll_view(d: &Deps<'_>, payroll_id: &str) -> Result<Json, Refusal> {
         let slips = if run_ids.is_empty() {
             Vec::new()
         } else {
-            c.query(
+            c.rows(
                 "SELECT run_id::text, contractor_id::text, name, wallet_address, asset_id, amount::text \
                    FROM bank.business_crypto_payslips WHERE run_id = ANY($1::text[]::uuid[]) \
                   ORDER BY name, contractor_id",
                 &[&run_ids],
-            )
-            .map_err(|e| pg(&e))?
+            )?
         };
         let members = members
             .iter()
@@ -1914,17 +1780,16 @@ fn payroll_view(d: &Deps<'_>, payroll_id: &str) -> Result<Json, Refusal> {
 
 pub fn payrolls(d: &Deps<'_>, account_id: &str, user_id: &str) -> Result<Json, Refusal> {
     seat_of(d, account_id, user_id)?;
-    let ids = with(d.store, |c| {
-        c.query(
+    let ids = d
+        .store
+        .rows(
             "SELECT id::text FROM bank.business_crypto_payrolls WHERE account_id = $1::text::uuid \
               ORDER BY created_at, id LIMIT 50",
             &[&account_id],
-        )
-        .map_err(|e| pg(&e))?
+        )?
         .iter()
         .map(|r| s(r, 0))
-        .collect::<Result<Vec<_>, _>>()
-    })?;
+        .collect::<Result<Vec<_>, _>>()?;
     Ok(Json::Array(
         ids.iter()
             .map(|id| payroll_view(d, id))
@@ -1962,13 +1827,10 @@ pub fn create_payroll(d: &Deps<'_>, ask: &NewPayroll<'_>) -> Result<Json, Refusa
     if wallet_of(d, ask.account_id)?.is_none() {
         return Err(wallet_missing());
     }
-    let prior = with(d.store, |c| {
-        c.query(
-            "SELECT account_id::text, name FROM bank.business_crypto_payrolls WHERE id = $1::text::uuid",
-            &[&ask.payroll_id],
-        )
-        .map_err(|e| pg(&e))
-    })?;
+    let prior = d.store.rows(
+        "SELECT account_id::text, name FROM bank.business_crypto_payrolls WHERE id = $1::text::uuid",
+        &[&ask.payroll_id],
+    )?;
     if let Some(p) = prior.first() {
         if s(p, 0)? != ask.account_id || s(p, 1)? != name {
             return Err(conflict("payroll"));
@@ -1989,13 +1851,11 @@ pub fn create_payroll(d: &Deps<'_>, ask: &NewPayroll<'_>) -> Result<Json, Refusa
         if ids.iter().collect::<BTreeSet<_>>().len() != ids.len() {
             return Err(field("A person is in a payroll once."));
         }
-        let people = tx
-            .query(
-                "SELECT id::text, account_id::text, wallet_address FROM bank.business_contractors \
+        let people = tx.rows(
+            "SELECT id::text, account_id::text, wallet_address FROM bank.business_contractors \
                   WHERE id = ANY($1::text[]::uuid[])",
-                &[&ids],
-            )
-            .map_err(|e| pg(&e))?;
+            &[&ids],
+        )?;
         let mut foreign = people.len() != ids.len();
         let mut walletless = false;
         for p in &people {
@@ -2017,7 +1877,7 @@ pub fn create_payroll(d: &Deps<'_>, ask: &NewPayroll<'_>) -> Result<Json, Refusa
         if ask.members.iter().any(|(_, a)| *a <= Amount::ZERO) {
             return Err(field("Each member’s amount is above zero."));
         }
-        tx.execute(
+        tx.exec(
             "INSERT INTO bank.business_crypto_payrolls (id, account_id, name, asset_id, day_of_month, created_by) \
              VALUES ($1::text::uuid, $2::text::uuid, $3, $4, $5::int8, $6)",
             &[
@@ -2028,15 +1888,13 @@ pub fn create_payroll(d: &Deps<'_>, ask: &NewPayroll<'_>) -> Result<Json, Refusa
                 &day,
                 &ask.user_id,
             ],
-        )
-        .map_err(|e| pg(&e))?;
+        )?;
         for (contractor_id, a) in &ask.members {
-            tx.execute(
+            tx.exec(
                 "INSERT INTO bank.business_crypto_payroll_members (payroll_id, contractor_id, amount) \
                  VALUES ($1::text::uuid, $2::text::uuid, $3::text::numeric)",
                 &[&ask.payroll_id, contractor_id, &format_amount(*a)],
-            )
-            .map_err(|e| pg(&e))?;
+            )?;
         }
         Ok(())
     })?;
@@ -2063,13 +1921,10 @@ pub fn prepare_run(
     if !is_period(period) {
         return Err(field("A period is a month, YYYY-MM."));
     }
-    let rows = with(d.store, |c| {
-        c.query(
-            "SELECT account_id::text, asset_id FROM bank.business_crypto_payrolls WHERE id = $1::text::uuid",
-            &[&payroll_id],
-        )
-        .map_err(|e| pg(&e))
-    })?;
+    let rows = d.store.rows(
+        "SELECT account_id::text, asset_id FROM bank.business_crypto_payrolls WHERE id = $1::text::uuid",
+        &[&payroll_id],
+    )?;
     let Some(p) = rows.first() else {
         return Err(payroll_not_found());
     };
@@ -2082,24 +1937,21 @@ pub fn prepare_run(
     let run_key = crypto_payroll_key(payroll_id, period);
     in_tx(d.store, |tx| {
         if !tx
-            .query(
+            .rows(
                 "SELECT 1 FROM bank.business_crypto_payroll_runs WHERE run_key = $1",
                 &[&run_key],
-            )
-            .map_err(|e| pg(&e))?
+            )?
             .is_empty()
         {
             return Ok(());
         }
-        let members = tx
-            .query(
-                "SELECT m.contractor_id::text, c.name, c.wallet_address, m.amount::text \
+        let members = tx.rows(
+            "SELECT m.contractor_id::text, c.name, c.wallet_address, m.amount::text \
                    FROM bank.business_crypto_payroll_members m \
                    JOIN bank.business_contractors c ON c.id = m.contractor_id \
                   WHERE m.payroll_id = $1::text::uuid ORDER BY c.created_at, c.id",
-                &[&payroll_id],
-            )
-            .map_err(|e| pg(&e))?;
+            &[&payroll_id],
+        )?;
         let mut slips: Vec<(String, String, String, Amount)> = Vec::new();
         for m in &members {
             slips.push((
@@ -2127,34 +1979,31 @@ pub fn prepare_run(
             total,
         });
         let run_id = service_kit::approvals::random_uuid().map_err(Refusal::Other)?;
-        let made = tx
-            .query(
-                "INSERT INTO bank.business_crypto_payroll_runs \
+        let made = tx.rows(
+            "INSERT INTO bank.business_crypto_payroll_runs \
                    (id, payroll_id, period, run_key, wallet_address, message, amount, created_by) \
                  VALUES ($1::text::uuid, $2::text::uuid, $3, $4, $5, $6, $7::text::numeric, $8) \
                  ON CONFLICT DO NOTHING RETURNING id",
-                &[
-                    &run_id,
-                    &payroll_id,
-                    &period,
-                    &run_key,
-                    &wallet,
-                    &message,
-                    &format_amount(total),
-                    &user_id,
-                ],
-            )
-            .map_err(|e| pg(&e))?;
+            &[
+                &run_id,
+                &payroll_id,
+                &period,
+                &run_key,
+                &wallet,
+                &message,
+                &format_amount(total),
+                &user_id,
+            ],
+        )?;
         if made.is_empty() {
             return Ok(());
         }
         for (contractor_id, name, w, a) in &slips {
-            tx.execute(
+            tx.exec(
                 "INSERT INTO bank.business_crypto_payslips (run_id, contractor_id, name, wallet_address, asset_id, amount) \
                  VALUES ($1::text::uuid, $2::text::uuid, $3, $4, $5, $6::text::numeric)",
                 &[&run_id, contractor_id, name, w, &asset_id, &format_amount(*a)],
-            )
-            .map_err(|e| pg(&e))?;
+            )?;
         }
         Ok(())
     })?;
@@ -2167,15 +2016,12 @@ pub fn sign_run(
     user_id: &str,
     signature: &str,
 ) -> Result<Json, Refusal> {
-    let rows = with(d.store, |c| {
-        c.query(
-            "SELECT r.id::text, r.payroll_id::text, r.wallet_address, r.message, r.status, p.account_id::text \
-               FROM bank.business_crypto_payroll_runs r JOIN bank.business_crypto_payrolls p ON p.id = r.payroll_id \
-              WHERE r.id = $1::text::uuid",
-            &[&run_id],
-        )
-        .map_err(|e| pg(&e))
-    })?;
+    let rows = d.store.rows(
+        "SELECT r.id::text, r.payroll_id::text, r.wallet_address, r.message, r.status, p.account_id::text \
+           FROM bank.business_crypto_payroll_runs r JOIN bank.business_crypto_payrolls p ON p.id = r.payroll_id \
+          WHERE r.id = $1::text::uuid",
+        &[&run_id],
+    )?;
     let Some(r) = rows.first() else {
         return Err(refuse(
             "bank.contractor_not_found",
@@ -2201,14 +2047,11 @@ pub fn sign_run(
             "That signature is not from the business’s own wallet. The run stays unsigned.",
         ));
     }
-    with(d.store, |c| {
-        c.execute(
-            "UPDATE bank.business_crypto_payroll_runs SET status = 'signed', signature = $2, signed_at = now() \
-              WHERE id = $1::text::uuid AND status = 'awaiting_signature'",
-            &[&id, &js_trim(signature)],
-        )
-        .map_err(|e| pg(&e))
-    })?;
+    d.store.exec(
+        "UPDATE bank.business_crypto_payroll_runs SET status = 'signed', signature = $2, signed_at = now() \
+          WHERE id = $1::text::uuid AND status = 'awaiting_signature'",
+        &[&id, &js_trim(signature)],
+    )?;
     payroll_view(d, &payroll_id)
 }
 
@@ -2243,7 +2086,7 @@ mod tests {
     fn the_run_message_names_every_payee_and_the_total() {
         let slips = [Slip {
             wallet_address: "0xabc",
-            amount: parse_amount("250").unwrap_or(Amount::ZERO),
+            amount: amount("250").unwrap_or(Amount::ZERO),
         }];
         let m = payroll_run_message(&RunMessage {
             run_key: "k",
@@ -2252,7 +2095,7 @@ mod tests {
             asset_id: "USDT",
             period: "2026-12",
             payslips: &slips,
-            total: parse_amount("250").unwrap_or(Amount::ZERO),
+            total: amount("250").unwrap_or(Amount::ZERO),
         });
         assert_eq!(
             m,
