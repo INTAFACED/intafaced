@@ -86,9 +86,10 @@ jobs:
       # kind. A measurement, so a slow figure does not fail the run. It runs first, on the fresh stack under the TEST
       # venue's real-venue weight cap, as a tester opens it; after the load runs the cap is spent and every venue read
       # answers 429, so the chart would show no live price.
-      # Over HTTP/2, as the beta's testers reach it through Cloudflare (tooling/bench/h2-front.mjs): the reading.
+      # Over HTTP/2, as the beta's testers reach it through Cloudflare (tooling/bench/h2-front.mjs): the reading. Its one
+      # extra phone open saves the pictures a person sees (the first view, then the desk) to the artifact's shots/.
       - name: Desk open bench, phone and computer
-        run: node tooling/bench/desk-phone-bench.mjs --label 'desk open' --runs 5 --json "$RUNNER_TEMP/bench/desk-open.json" --md "$GITHUB_STEP_SUMMARY"
+        run: node tooling/bench/desk-phone-bench.mjs --label 'desk open' --runs 5 --json "$RUNNER_TEMP/bench/desk-open.json" --md "$GITHUB_STEP_SUMMARY" --shots "$RUNNER_TEMP/bench/shots"
       # Over HTTP/1.1 to the stack, as every reading before project-state#4570's 10 Dec row: the same build on the same
       # runner, so the protocol's own share of the open stays readable.
       - name: Desk open bench over HTTP/1.1, phone and computer

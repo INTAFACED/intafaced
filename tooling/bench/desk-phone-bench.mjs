@@ -9,7 +9,7 @@
  *
  *   node tooling/bench/desk-phone-bench.mjs [--runs 5] [--sizes phone,computer] [--path /trade/futures]
  *     [--label <text>] [--json <file>] [--md <file>] [--timeout-ms 60000] [--settle-ms 10000] [--no-throttle]
- *     [--protocol h2|h1]
+ *     [--protocol h2|h1] [--shots <dir>]
  *
  * `--protocol h2` (the default) opens the app through the bench's HTTP/2 front (h2-front.mjs), as the beta's testers
  * reach it through Cloudflare; `--protocol h1` opens the stack's Customer server directly over HTTP/1.1, as every
@@ -27,7 +27,10 @@
  * 1.6 Mb/s down, 750 kb/s up) unless `--no-throttle`; computer is 1440×900, unthrottled.
  *
  * What each open records, from navigation start:
- *   - frame: the desk's frame (`perps-frame`) is on screen;
+ *   - frame: the desk's frame is on screen with its key prices: the first of the app's own frame (`perps-frame` in #root)
+ *     and the desk's first view on a phone (`#desk-first` once it holds the market and its newest candle's prices,
+ *     apps/customer/src/app/desk-first.ts; Nino's lighter first view, project-state#4614);
+ *   - first view and app frame: each of those two on its own, so the real desk's own time stays readable;
  *   - usable: the chart's legend shows the venue's live candle (a number in `pc-ohlc`), the marker J-cex-spot-01 #1
  *     reads the venue's own prices by; it is on screen at both sizes (a phone opens on the chart);
  *   - bytes to usable and bytes over the settle window (`--settle-ms` after navigation), each split into document, JS,
@@ -35,6 +38,9 @@
  *     wire (encoded, headers included);
  *   - requests to usable, by the same kinds.
  * A marker that never shows within `--timeout-ms` is recorded as null with its reason, never as a figure.
+ *
+ * `--shots <dir>` adds one phone open after the measured ones, cold and throttled like them and counted in no figure,
+ * that saves what the person sees: the first view once its prices are drawn and the desk once the first view has left.
  *
  * Linux or macOS, Chromium from the repository's Playwright. Exit 0 with its report; 1 when the stack is not there or
  * not the TEST stack; 2 usage.
@@ -134,6 +140,8 @@ export function summarize(opens) {
   return {
     runs: opens.length,
     frameMs: field((o) => o.frameMs),
+    firstViewMs: field((o) => o.firstViewMs),
+    appFrameMs: field((o) => o.appFrameMs),
     usableMs: field((o) => o.usableMs),
     bytesToUsable: byKind((o) => o.toUsable?.bytes),
     bytesSettled: byKind((o) => o.settled?.bytes),
@@ -180,12 +188,14 @@ export function markdown(report) {
   lines.push(`Stack: ${report.stack}`, `Desk: \`${report.path}\`; ${report.runs} runs per size and mode; ${report.throttle}`, '');
   if (report.protocol) lines.push(`Protocol: ${report.protocol}`, '');
   lines.push('**Time** (ms from navigation start; median and worst of the runs that showed it)', '');
-  lines.push('| size | open | frame median | frame worst | usable median | usable worst | runs with a figure |');
-  lines.push('|---|---|---|---|---|---|---|');
+  lines.push(
+    '| size | open | frame median | frame worst | first view median | app frame median | usable median | usable worst | runs with a figure |',
+  );
+  lines.push('|---|---|---|---|---|---|---|---|---|');
   for (const [size, modes] of Object.entries(report.sizes))
     for (const [mode, s] of Object.entries(modes))
       lines.push(
-        `| ${size} | ${mode} | ${ms(s.frameMs.median)} | ${ms(s.frameMs.max)} | ${ms(s.usableMs.median)} | ${ms(s.usableMs.max)} | ${s.usableMs.n} of ${s.usableMs.of} |`,
+        `| ${size} | ${mode} | ${ms(s.frameMs.median)} | ${ms(s.frameMs.max)} | ${ms(s.firstViewMs?.median)} | ${ms(s.appFrameMs?.median)} | ${ms(s.usableMs.median)} | ${ms(s.usableMs.max)} | ${s.usableMs.n} of ${s.usableMs.of} |`,
       );
   lines.push('', '**Bytes to usable** (KiB on the wire, median of the runs; requests in brackets)', '');
   lines.push(`| size | open | ${[...KINDS, 'total'].join(' | ')} |`, `|---|---|${[...KINDS, 'total'].map(() => '---|').join('')}`);
@@ -228,6 +238,7 @@ export function parseArgs(argv) {
     pauseMs: 2_000,
     throttle: true,
     protocol: 'h2',
+    shots: null,
   };
   for (let i = 0; i < argv.length; i++) {
     const [flag, value] = [argv[i], argv[i + 1]];
@@ -257,7 +268,7 @@ export function parseArgs(argv) {
           throw new Error(`--path takes an app address starting with /, not ${JSON.stringify(value)}`);
         out.path = value;
         i++;
-      } else if (flag === '--json' || flag === '--md' || flag === '--label') {
+      } else if (flag === '--json' || flag === '--md' || flag === '--label' || flag === '--shots') {
         if (!value) throw new Error(`${flag} needs a value`);
         out[flag.slice(2)] = value;
         i++;
@@ -393,11 +404,49 @@ async function meter(context, page) {
 }
 
 /** Opens the desk once on `page` and records frame, usable, and bytes to usable and over the settle window. */
+/** The desk's first view once it holds its prices (apps/customer/src/app/desk-first.ts). */
+const FIRST_VIEW = '#desk-first[data-ready]';
+
+/**
+ * The pictures of one phone open (`--shots`): the first view once its prices are drawn, then the desk once the first
+ * view has left. A step that never comes is named in the file it would have been, never left silently missing.
+ */
+async function shootDesk(page, opts, origin, dir) {
+  fs.mkdirSync(dir, { recursive: true });
+  await page.goto(`${origin}${opts.path}`, { waitUntil: 'commit', timeout: opts.timeoutMs });
+  const shots = [
+    ['phone-first-view.png', () => page.locator(FIRST_VIEW).waitFor({ state: 'visible', timeout: opts.timeoutMs })],
+    [
+      'phone-desk.png',
+      async () => {
+        await page.waitForFunction(
+          () => /\d/.test(document.querySelector('#root [data-testid=venue-chart] [data-testid=pc-ohlc] b')?.textContent ?? ''),
+          null,
+          {
+            timeout: opts.timeoutMs,
+          },
+        );
+        await page.locator('#desk-first').waitFor({ state: 'detached', timeout: opts.timeoutMs });
+      },
+    ],
+  ];
+  for (const [name, ready] of shots) {
+    try {
+      await ready();
+      await page.screenshot({ path: path.join(dir, name) });
+    } catch (e) {
+      fs.writeFileSync(path.join(dir, `${name}.missing.txt`), `${String(e.message).split('\n')[0]}\n`);
+    }
+  }
+}
+
 async function openDesk(page, m, opts, origin) {
   m.reset();
   const t0 = Date.now();
-  const open = { frameMs: null, usableMs: null, toUsable: null, settled: null, miss: null };
-  const frame = page.locator('[data-testid=perps-frame]').first();
+  const open = { frameMs: null, firstViewMs: null, appFrameMs: null, usableMs: null, toUsable: null, settled: null, miss: null };
+  // The first view (#desk-first) sits before #root and matches only once its prices are drawn.
+  const frame = page.locator(`${FIRST_VIEW}, #root [data-testid=perps-frame]`).first();
+  const appFrame = page.locator('#root [data-testid=perps-frame]').first();
   const legend = page.locator('[data-testid=venue-chart] [data-testid=pc-ohlc] b').first();
   await page.goto(`${origin}${opts.path}`, { waitUntil: 'commit', timeout: opts.timeoutMs });
   const navStart = await page.evaluate(() => performance.timeOrigin);
@@ -406,6 +455,9 @@ async function openDesk(page, m, opts, origin) {
   try {
     await frame.waitFor({ state: 'visible', timeout: left() });
     open.frameMs = await since();
+    if (await page.locator(FIRST_VIEW).count()) open.firstViewMs = open.frameMs;
+    await appFrame.waitFor({ state: 'visible', timeout: left() });
+    open.appFrameMs = await since();
   } catch (e) {
     open.miss = `the desk frame never showed in ${opts.timeoutMs} ms (${String(e.message).split('\n')[0]})`;
   }
@@ -462,7 +514,8 @@ async function main(opts) {
   }
   const say = (line) => console.error(`desk-phone-bench ${opts.label}: ${line}`);
   const tag = crypto.randomBytes(3).toString('hex');
-  const total = opts.runs * opts.sizes.length;
+  // --shots: one more phone person, for the pictures' own open
+  const total = opts.runs * opts.sizes.length + (opts.shots && opts.sizes.includes('phone') ? 1 : 0);
   const people = [];
   for (let i = 0; i < total; i++) people.push(await makePerson(t, tag, i));
   const ctx = await gates.makeContext({ log: () => {}, shareSessions: true });
@@ -521,6 +574,34 @@ async function main(opts) {
         }
       }
       sizes[size] = { cold: summarize(opens.cold), warm: summarize(opens.warm), raw: opens };
+      if (size === 'phone' && opts.shots) {
+        const who = people.shift();
+        const context = await browser.newContext({ ...SIZES[size], storageState: facts.localTestDeviceState(['127.0.0.1']) });
+        try {
+          const login = await context.request.post(`${front ? app : t.edge}/api/identity/trpc/auth.login`, {
+            headers: { origin: app, 'content-type': 'application/json' },
+            data: { identifier: who.email, password: who.password, deviceKey: t.deviceKey },
+            ignoreHTTPSErrors: Boolean(front),
+          });
+          if (login.status() !== 200) throw new Error(`login ${who.handle}: ${login.status()} ${(await login.text()).slice(0, 300)}`);
+          const page = await context.newPage();
+          const m = await meter(context, page);
+          if (opts.throttle) {
+            await m.cdp.send('Emulation.setCPUThrottlingRate', { rate: PHONE_THROTTLE.cpuRate });
+            await m.cdp.send('Network.emulateNetworkConditions', {
+              offline: false,
+              latency: PHONE_THROTTLE.latencyMs,
+              downloadThroughput: PHONE_THROTTLE.downloadBps,
+              uploadThroughput: PHONE_THROTTLE.uploadBps,
+            });
+          }
+          await seedVenue(t.venue);
+          await shootDesk(page, opts, app, opts.shots);
+          say(`phone pictures in ${opts.shots}`);
+        } finally {
+          await context.close();
+        }
+      }
     }
   } finally {
     await browser.close();

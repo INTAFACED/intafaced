@@ -154,6 +154,295 @@
           animation: bf-pulse 1.6s ease-in-out infinite;
         }
       }
+      /*
+       * The desk's first view on a phone (src/app/desk-first.ts, project-state#4570): the desk's phone layout while the app's
+       * code downloads, shown only where that script marks the page (`data-boot="desk"`) and over #root, which draws the
+       * real desk under it at its full size. Its words are placeholders the height of their line; its figures (the market
+       * and its newest candle) are drawn by CSS from data-v, so no page selector by text finds them. Each block sits where
+       * the desk's phone layout puts it (PerpsFrame.tsx: the app bar, the parts' tabs, the market line, the chart panel's
+       * head, keys and legend, the plot and its foot, the doors bar), in the kit's tokens from the entry stylesheet.
+       */
+      #desk-first {
+        display: none;
+      }
+      html[data-boot='desk'] #desk-first {
+        display: flex;
+      }
+      #desk-first {
+        position: fixed;
+        inset: 0;
+        z-index: 2147483000;
+        flex-direction: column;
+        overflow: hidden;
+        pointer-events: none;
+        background: var(--lit-page);
+        color: var(--lit-text-1);
+        font: 400 13px/1.45 var(--lit-font-ui);
+        font-variant-numeric: tabular-nums;
+      }
+      /* under the TEST banner's fixed strip, as the app's body is (deployment/test-banner.mjs) */
+      #local-test-stack-banner ~ #desk-first {
+        top: 28px;
+      }
+      #desk-first * {
+        box-sizing: border-box;
+      }
+      #desk-first i {
+        display: block;
+        flex: none;
+        block-size: 10px;
+        border-radius: 4px;
+        background: var(--lit-solid-bg-raised);
+      }
+      #desk-first .df-v::before {
+        content: attr(data-v);
+      }
+      #desk-first .df-top {
+        display: flex;
+        flex: none;
+        align-items: center;
+        gap: 8px;
+        block-size: 44px;
+        padding-inline: 12px 20px;
+      }
+      #desk-first .df-mark {
+        inline-size: 22px;
+        block-size: 22px;
+        border-radius: 0;
+        background: var(--lit-text-1);
+        -webkit-mask: url(/brand/mark-small.svg) center / contain no-repeat;
+        mask: url(/brand/mark-small.svg) center / contain no-repeat;
+      }
+      #desk-first .df-chip {
+        inline-size: 126px;
+        block-size: 36px;
+        margin-inline-start: 4px;
+        border-radius: 8px;
+        background: var(--lit-solid-bg);
+      }
+      #desk-first .df-top .df-chev {
+        inline-size: 8px;
+        block-size: 6px;
+      }
+      #desk-first .df-top .df-dot {
+        inline-size: 14px;
+        block-size: 14px;
+      }
+      #desk-first .df-top .df-end {
+        margin-inline: auto 30px;
+      }
+      #desk-first .df-tabs {
+        display: flex;
+        flex: none;
+        align-items: center;
+        gap: 20px;
+        position: relative;
+        block-size: 45px;
+        padding-inline: 10px;
+        border-block-end: 1px solid var(--lit-line);
+      }
+      #desk-first .df-tabs::after {
+        content: '';
+        position: absolute;
+        inset: auto auto -1px 0;
+        inline-size: 54px;
+        block-size: 2px;
+        background: var(--lit-accent-fill);
+      }
+      #desk-first .df-ticker {
+        flex: none;
+        display: grid;
+        align-content: center;
+        gap: 6px;
+        block-size: 53px;
+        padding-inline: 14px;
+      }
+      #desk-first .df-line {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+      }
+      #desk-first .df-ticker b {
+        font-weight: 700;
+      }
+      #desk-first .df-panel {
+        display: flex;
+        flex: 1 1 auto;
+        flex-direction: column;
+        min-block-size: 0;
+        margin: 0 4px 70px;
+        background: var(--lit-solid-bg);
+      }
+      #desk-first .df-head {
+        flex: none;
+        display: grid;
+        align-content: center;
+        gap: 0;
+        grid-template-rows: 44px 41px;
+        align-items: center;
+        block-size: 85px;
+        padding-inline: 16px 18px;
+        border-block-end: 1px solid var(--lit-line);
+      }
+      #desk-first .df-head b {
+        font-size: 15px;
+        font-weight: 600;
+      }
+      #desk-first .df-head .df-v[data-f='close'] {
+        color: var(--lit-text-2);
+      }
+      #desk-first .df-keys {
+        flex: none;
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        block-size: 32px;
+        padding-inline: 14px;
+      }
+      #desk-first .df-keys i {
+        inline-size: 48px;
+        block-size: 23px;
+        border-radius: 6px;
+      }
+      #desk-first .df-legend {
+        flex: none;
+        display: grid;
+        align-content: start;
+        gap: 9px;
+        block-size: 42px;
+        padding-inline: 14px;
+        color: var(--lit-text-2);
+        font-size: 11.5px;
+      }
+      #desk-first .df-legend b {
+        color: var(--lit-text-1);
+        font-weight: 400;
+      }
+      #desk-first[data-en] .df-legend b[data-k]::before {
+        content: attr(data-k) '\00a0';
+        color: var(--lit-text-2);
+        font-weight: 400;
+      }
+      #desk-first[data-en] .df-legend b[data-k]::after {
+        content: attr(data-v);
+      }
+      #desk-first:not([data-en]) .df-legend b[data-k]::before {
+        content: attr(data-v);
+      }
+      #desk-first .df-plot {
+        flex: 1 1 auto;
+        border-block-end: 1px solid var(--lit-line);
+      }
+      #desk-first .df-foot {
+        flex: none;
+        display: grid;
+        align-content: center;
+        gap: 28px;
+        block-size: 88px;
+        padding-inline: 24px;
+      }
+      #desk-first .df-doors {
+        position: fixed;
+        inset: auto 12px 12px;
+        display: flex;
+        justify-content: space-around;
+        align-items: center;
+        block-size: 58px;
+        border: 1px solid var(--lit-line-strong);
+        border-radius: 999px;
+        background: var(--lit-solid-bg);
+      }
+      #desk-first .df-doors i {
+        inline-size: 18px;
+        block-size: 18px;
+        border-radius: 5px;
+      }
+      #desk-first .df-doors .df-here {
+        inline-size: 69px;
+        block-size: 46px;
+        border-radius: 999px;
+        background: var(--lit-text-1);
+      }
+      #desk-first .w18 {
+        inline-size: 18px;
+      }
+      #desk-first .w33 {
+        inline-size: 33px;
+      }
+      #desk-first .w34 {
+        inline-size: 34px;
+      }
+      #desk-first .w46 {
+        inline-size: 46px;
+      }
+      #desk-first .w47 {
+        inline-size: 47px;
+      }
+      #desk-first .w53 {
+        inline-size: 53px;
+      }
+      #desk-first .w54 {
+        inline-size: 54px;
+      }
+      #desk-first .w64 {
+        inline-size: 64px;
+      }
+      #desk-first .w74 {
+        inline-size: 74px;
+      }
+      #desk-first .w90 {
+        inline-size: 90px;
+      }
+      #desk-first .w92 {
+        inline-size: 92px;
+      }
+      #desk-first .w96 {
+        inline-size: 96px;
+      }
+      #desk-first .w150 {
+        inline-size: 150px;
+      }
+      #desk-first .df-sq {
+        inline-size: 12px;
+        block-size: 12px;
+        margin-inline-end: 6px;
+        border-radius: 2px;
+      }
+      #desk-first .df-rule {
+        inline-size: 1px;
+        block-size: 44px;
+        border-radius: 0;
+        background: var(--lit-line);
+      }
+      #desk-first .df-icon {
+        inline-size: 14px;
+        block-size: 14px;
+      }
+      #desk-first .df-head .df-line {
+        gap: 10px;
+      }
+      #desk-first .df-tools {
+        gap: 30px;
+      }
+      #desk-first .df-tools .df-end {
+        margin-inline-start: auto;
+      }
+      #desk-first .df-pill {
+        inline-size: 36px;
+        block-size: 18px;
+        border-radius: 999px;
+      }
+      #desk-first .df-gap {
+        margin-inline-start: 70px;
+      }
+      #desk-first .df-legend .df-line {
+        gap: 10px;
+      }
+      @media (prefers-reduced-motion: no-preference) {
+        #desk-first i:not(.df-mark, .df-here) {
+          animation: bf-pulse 1.6s ease-in-out infinite;
+        }
+      }
       @keyframes bf-pulse {
         50% {
           opacity: 0.55;
@@ -292,6 +581,43 @@
         </div>
       </div>
       <div class="bf-doors"><i></i><i></i><i></i><i></i><i></i></div>
+    </div>
+    <!-- the desk's first view on a phone (src/app/desk-first.ts): placeholders where the desk's words go, and the market
+         and its newest candle's prices, which the script writes into data-v -->
+    <div id="desk-first" aria-hidden="true" inert>
+      <div class="df-top">
+        <i class="df-mark"></i><i class="df-chev"></i><i class="df-chip"></i><i class="df-dot df-end"></i><i class="df-dot"></i>
+      </div>
+      <div class="df-tabs"><i class="w34"></i><i class="w33"></i><i class="w53"></i><i class="w47"></i></div>
+      <div class="df-ticker">
+        <div class="df-line"><b class="df-v" data-f="symbol"></b><i class="w64"></i></div>
+        <div class="df-line"><i class="w46"></i><i class="w150"></i></div>
+      </div>
+      <div class="df-panel">
+        <div class="df-head">
+          <div class="df-line">
+            <i class="df-sq"></i><i class="df-rule"></i><i class="df-icon"></i><b class="df-v" data-f="symbol"></b><i class="df-rule"></i
+            ><i class="w18"></i><span class="df-v" data-f="close"></span>
+          </div>
+          <div class="df-line df-tools">
+            <i class="df-pill"></i><i class="df-icon df-end"></i><i class="df-icon"></i><i class="df-icon"></i><i class="df-icon"></i
+            ><i class="df-icon"></i>
+          </div>
+        </div>
+        <div class="df-keys"><i></i><i></i></div>
+        <div class="df-legend">
+          <div class="df-line">
+            <b data-k="O" data-f="open"></b><b data-k="H" data-f="high"></b><b data-k="L" data-f="low"></b><b data-k="C" data-f="close"></b>
+          </div>
+          <div class="df-line"><i class="w74"></i><i class="w90"></i></div>
+        </div>
+        <div class="df-plot"></div>
+        <div class="df-foot">
+          <div class="df-line"><i class="w54"></i><i class="w96 df-gap"></i></div>
+          <div class="df-line"><i class="w92"></i></div>
+        </div>
+      </div>
+      <div class="df-doors"><i></i><i></i><i class="df-here"></i><i></i><i></i></div>
     </div>
     <div id="root"></div>
     <script src="/assets/no-eval-v1.js"></script>
