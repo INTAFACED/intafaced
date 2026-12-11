@@ -61,19 +61,12 @@ export function sectionsOf(
   return { inSample, outOfSample };
 }
 
-/**
- * The out-of-sample verdict (ENGINE MT-7), computed and never typed. Every criterion must be set: any blank one makes
- * the verdict inconclusive, named in `unset`, and it never reads passed. A result that fails a chance test reads not
- * distinguishable from chance, never passed; one whose chance tests were never made (stored before them) cannot pass. Fewer round trips than the minimum is
- * inconclusive too; otherwise each criterion the part misses is a reason it failed.
- */
 export function verdictOf(
   sections: Sections | null,
   criteria: QuantVerdictCriteria,
   chance: Chance = { failed: [], notRun: true },
 ): QuantBacktestResult['verdict'] {
   const unset = CRITERIA.filter((name) => criteria[name] == null);
-  // A result that fails any chance test is not distinguishable from chance, and never reads passed (J-algo-dev-02 #8).
   const luck = chance.failed.length ? ['not_distinguishable_from_chance'] : [];
   const judged = (status: QuantBacktestResult['verdict']['status'], reasons: string[]): QuantBacktestResult['verdict'] => ({
     status: status === 'passed' && luck.length ? 'failed' : status,

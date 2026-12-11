@@ -251,7 +251,6 @@ export function simulateSignalRules(input: SimulationInput): SimulationResult {
         applied.add('take_profit_without_slippage');
         fill(i, 'sell', 'take_profit', bar.open >= target ? bar.open : target, false);
       }
-      // As after the venue's close: the position is closed, so a sell the strategy queued for it is dropped.
       if ((stopHit || targetHit) && !input.exitsAtNextOpen && pending?.side === 'sell') pending = null;
     }
     if (equityStop && !reduceOnly) {
@@ -273,7 +272,6 @@ export function simulateSignalRules(input: SimulationInput): SimulationResult {
         }
       }
     }
-    // The strategy, on this close: a cross of the fast average over the slow one, or the signal given in its place.
     const f: Amount | null = fast[i] ?? null;
     const s: Amount | null = slow[i] ?? null;
     const pf: Amount | null = i > 0 ? (fast[i - 1] ?? null) : null;

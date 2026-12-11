@@ -6,7 +6,6 @@ import { barReturns, controlPValue, deflatedSharpe, pText, ratioText, sharpeStat
 
 type Sections = { readonly inSample: QuantSampleSection; readonly outOfSample: QuantSampleSection };
 type Checked = Pick<QuantBacktestResult, 'totals' | 'variantCount' | 'coverage' | 'equity' | 'controls' | 'stressRun' | 'nextOpenRun'> & {
-  /** Undefined: the run was stored before the sensitivity run existed. */
   readonly offsetRun?: QuantBacktestResult['offsetRun'];
 };
 
@@ -29,11 +28,6 @@ export function returnOf(totals: QuantBacktestResult['totals']): QuantMetric {
   return percent(sub(parseAmount(totals.endEquity), start), start);
 }
 
-/**
- * Every check on a result (ENGINE BT-9), from what the run stored and the owner's thresholds as they stood when it
- * finished. All ten are always listed. The engine reads closed bars only and a stored run is never rewritten, so
- * look-ahead and repainting are ruled out by construction; a test in engine.test.ts holds the look-ahead canary.
- */
 export function checksOf(
   result: Checked,
   sections: Sections | null,

@@ -48,10 +48,6 @@ import { z } from 'zod';
 
 type FillTiming = (typeof QUANT_FILL_TIMINGS)[number];
 
-/**
- * Part of every run key. Raise it whenever a change to the engine can change a result, so a stored run from the older
- * engine is never answered for a request the newer engine would compute differently.
- */
 const ENGINE_VERSION = 3;
 
 const SERVICE_ONLY_INPUTS = ['outOfSampleStatus', 'strategyVariantCount'] as const;
@@ -399,8 +395,6 @@ export function runOnBars(prepared: PreparedBacktest, bars: readonly Bar[], vari
     });
   const ran = simulate(bars);
   const chance = chanceRunsOf({ prepared, bars, ran, simulate });
-  // The sensitivity run: the same rules and costs from the window's second traded bar, by position, so a window that
-  // opens in a gap still starts one bar later. Under two bars left, there is none.
   const later = bars.slice(1);
   const offset = later.length >= 2 ? simulate(later) : null;
   return {

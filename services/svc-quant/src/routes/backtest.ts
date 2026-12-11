@@ -286,7 +286,6 @@ export function backtestRoutes(core: QuantCore) {
         withQuantSpan('quant.backtest.start', { language: 'rules' }, async () => {
           try {
             const accountId = accountOf(ctx, input.accountId);
-            // A key sends an Idempotency-Key; the same key for a different request runs nothing (J-algo-dev-14 #4).
             await claimKey(ctx, accountId, { procedure: 'backtest.start', input });
             return await startOne({ accountId, input });
           } catch (err) {
@@ -296,11 +295,6 @@ export function backtestRoutes(core: QuantCore) {
       quantRefusal,
     ),
 
-    /**
-     * A search over the signal's averages (J-algo-dev-02 #8): each fast and slow pair with fast under slow, run in full
-     * and stored like any backtest, one after another. Every variant counts all the search's trials, so its checks
-     * deflate the Sharpe for every one. A pair already run reads back its stored run.
-     */
     search: mountRecord(
       QUANT_BACKTEST_SEARCH,
       async ({ input, ctx }) =>
@@ -323,7 +317,6 @@ export function backtestRoutes(core: QuantCore) {
               barSize: version.modules.barSize,
               keyPrefix: BAR_BACKTEST_KEY_PREFIX,
             });
-            // Named by what it tried, not by the strategy's id, so the same search of the same inputs has the same key.
             const searchKey = createHash('sha256')
               .update(JSON.stringify([{ ...run, strategyId: null, accountId: null }, pairs]))
               .digest('hex')
@@ -347,11 +340,6 @@ export function backtestRoutes(core: QuantCore) {
       quantRefusal,
     ),
 
-    /**
-     * Stored runs of the caller's checked against chance together (J-algo-dev-02 #8): each run's p-value is the largest
-     * of its chance tests, Holm-corrected for how many runs are checked. Over the owner's maximum, a run is not
-     * distinguishable from chance. Nothing is stored.
-     */
     chance: mountRecord(
       QUANT_BACKTEST_CHANCE,
       async ({ input, ctx }) => {
@@ -377,7 +365,6 @@ export function backtestRoutes(core: QuantCore) {
       quantRefusal,
     ),
 
-    /** A stored bar backtest of the caller's own. Another account's run reads as not found. */
     result: mountRecord(
       QUANT_BACKTEST_RESULT,
       async ({ input, ctx }) => {

@@ -23,7 +23,6 @@ export interface MonteCarloResult {
   readonly ruinLevel: string | null;
 }
 
-/** A small, fast, seeded generator (mulberry32): the same seed always draws the same numbers. */
 export function seeded(seed: number): () => number {
   let a = seed >>> 0;
   return () => {

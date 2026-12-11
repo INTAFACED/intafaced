@@ -249,14 +249,8 @@ export const QUANT_BACKTEST_MONTE_CARLO = defineProcedure({
   ],
 });
 
-/** The most variants one search may try (J-algo-dev-02 #8): a search runs each one in full, controls included. */
 export const QUANT_SEARCH_VARIANTS_MAX = 25;
 
-/**
- * A search over the signal's fast and slow averages (J-algo-dev-02 #8): every pair from the two lists that keeps fast
- * under slow, each run in full on the same window and costs and stored as its own run. Every variant of one search is
- * counted against all the trials the search made, so the result's checks deflate for them.
- */
 export const QUANT_BACKTEST_SEARCH = defineProcedure({
   ...base,
   name: 'quant.backtest.search',
@@ -298,11 +292,6 @@ export const QUANT_BACKTEST_SEARCH = defineProcedure({
   ],
 });
 
-/**
- * Several stored runs checked against chance together (J-algo-dev-02 #8): each run's p-value, the largest of its chance
- * tests, and that p-value Holm-corrected for the number of runs checked. A run whose corrected p-value is over the
- * owner's maximum is not distinguishable from chance. A blank maximum refuses by name; nothing is assumed.
- */
 export const QUANT_BACKTEST_CHANCE = defineProcedure({
   ...base,
   name: 'quant.backtest.chance',
@@ -317,7 +306,6 @@ export const QUANT_BACKTEST_CHANCE = defineProcedure({
   ],
 });
 
-/** The caller's own bar backtests, newest first, with label, version and outcome (AL-backtest-03). */
 export const QUANT_BACKTEST_HISTORY = defineProcedure({
   ...base,
   name: 'quant.backtest.history',
