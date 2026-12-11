@@ -34,6 +34,8 @@ describe('Simple Home keeps the desk only', () => {
     expect(css).not.toMatch(/--if-(?!space-|dur-|ease)/);
   });
 
+  // Catches: a Spendable now part's reading or unread words put back in the amount's end column, where they squeeze its
+  // name to nothing and draw over it (#15025); types, lint and the jsdom render tests do no layout, so none see it.
   it("puts a Spendable now part's reading or unread words on their own line, never in the amount's column (#15025)", () => {
     const css = read('./home-desk.css');
     const rules = [...css.replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/([^{}]+)\{([^}]*)\}/g)].map(([, selector = '', body = '']) => ({
