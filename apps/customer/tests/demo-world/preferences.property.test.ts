@@ -40,7 +40,7 @@ describe('the demo world answers preferences.get', () => {
         expect(data?.namespace).toBe(ns);
         if (!recordedNamespaces.includes(ns)) expect({ version: data?.version, value: data?.value }).toEqual({ version: 0, value: null });
       }),
-      { numRuns: 200 },
+      { numRuns: 200, includeErrorInReport: true },
     );
   });
 });
