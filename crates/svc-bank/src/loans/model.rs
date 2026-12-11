@@ -284,22 +284,22 @@ const PRODUCT_INSERT_COLS: &str = "name, debt_asset_id, collateral_asset_id, quo
      margin_call_ltv_bps, liquidation_ltv_bps, insolvency_ltv_bps, target_ltv_bps, penalty_bps, max_tranche_bps, \
      grace_seconds, min_principal";
 
-fn product_params(p: &NewProduct) -> [i32; 9] {
-    #[allow(
-        clippy::cast_possible_truncation,
-        reason = "the columns are int4; the database refuses what does not fit"
-    )]
-    [
-        p.apr_bps as i32,
-        p.max_ltv_bps as i32,
-        p.policy.margin_call_ltv_bps as i32,
-        p.policy.liquidation_ltv_bps as i32,
-        p.policy.insolvency_ltv_bps as i32,
-        p.policy.target_ltv_bps as i32,
-        p.policy.penalty_bps as i32,
-        p.policy.max_tranche_bps as i32,
-        p.policy.grace_seconds as i32,
-    ]
+fn product_params(p: &NewProduct) -> Result<[i32; 9], Refusal> {
+    let int4 = |name: &str, v: i64| {
+        i32::try_from(v)
+            .map_err(|_| params_invalid(&format!("{name} {v} does not fit an int4 column")))
+    };
+    Ok([
+        int4("aprBps", p.apr_bps)?,
+        int4("maxLtvBps", p.max_ltv_bps)?,
+        int4("marginCallLtvBps", p.policy.margin_call_ltv_bps)?,
+        int4("liquidationLtvBps", p.policy.liquidation_ltv_bps)?,
+        int4("insolvencyLtvBps", p.policy.insolvency_ltv_bps)?,
+        int4("targetLtvBps", p.policy.target_ltv_bps)?,
+        int4("penaltyBps", p.policy.penalty_bps)?,
+        int4("maxTrancheBps", p.policy.max_tranche_bps)?,
+        int4("graceSeconds", p.policy.grace_seconds)?,
+    ])
 }
 
 pub fn create_product(c: &mut impl GenericClient, p: &NewProduct) -> Result<Product, Refusal> {
@@ -317,7 +317,7 @@ pub fn create_product(c: &mut impl GenericClient, p: &NewProduct) -> Result<Prod
     let Some(floor) = p.min_principal else {
         return Err(params_invalid("minPrincipal is blank"));
     };
-    let n = product_params(p);
+    let n = product_params(p)?;
     let rows = c
         .query(
             &format!(
@@ -385,7 +385,7 @@ pub fn create_product_once(
 ) -> Result<(Product, bool), Refusal> {
     assert_loan_params(p)?;
     let floor = p.min_principal.unwrap_or_default();
-    let n = product_params(p);
+    let n = product_params(p)?;
     let rows = c
         .query(
             &format!(
@@ -610,4 +610,38 @@ pub fn set_product_rate(
         return Err(moved());
     }
     Ok((Product::from_row(r)?, get(r, 16)?))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::loans::risk::DEFAULT_LIQUIDATION_POLICY;
+
+    fn product(grace_seconds: i64) -> NewProduct {
+        NewProduct {
+            name: "p".into(),
+            debt_asset_id: "USDC".into(),
+            collateral_asset_id: "BTC".into(),
+            quote_asset_id: "USDC".into(),
+            apr_bps: 800,
+            max_ltv_bps: 5_000,
+            min_principal: None,
+            policy: LiquidationPolicy {
+                grace_seconds,
+                ..DEFAULT_LIQUIDATION_POLICY
+            },
+        }
+    }
+
+    #[test]
+    fn a_term_past_int4_is_refused_not_wrapped() {
+        let n = product_params(&product(3_600)).unwrap();
+        assert_eq!(n[8], 3_600);
+        let past = i64::from(i32::MAX) + 1;
+        let refused = format!("{:?}", product_params(&product(past)).unwrap_err());
+        assert!(
+            refused.contains("bank.loan_params_invalid") && refused.contains("graceSeconds"),
+            "{refused}"
+        );
+    }
 }

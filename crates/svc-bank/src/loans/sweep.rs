@@ -474,7 +474,7 @@ fn raise_margin_call(
         deliver(
             d,
             l,
-            sequence,
+            (sequence, int4(sequence)?),
             call_ltv,
             amount_text(&call_cure)?,
             Instant(called_at),
@@ -512,21 +512,19 @@ fn raise_margin_call(
         .map(|_| ())
         .map_err(|e| pg(&e))
     })?;
-    deliver(d, l, sequence, ltv, cure, now, grace_at);
+    deliver(d, l, (sequence, seq32), ltv, cure, now, grace_at);
     Ok(())
 }
 
 fn deliver(
     d: &Deps<'_>,
     l: &Loan,
-    sequence: i64,
+    (sequence, seq32): (i64, i32),
     ltv: i64,
     cure: Amount,
     called_at: Instant,
     grace_at: Instant,
 ) {
-    #[allow(clippy::cast_possible_truncation, reason = "an int4 column")]
-    let seq32 = sequence as i32;
     let sent = d.margin_calls.send(&MarginCallNotice {
         loan_id: l.id.clone(),
         user_id: l.user_id.clone(),
