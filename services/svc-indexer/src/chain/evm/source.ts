@@ -29,10 +29,7 @@ export interface EvmChainProbe {
   readonly reason: string | null;
 }
 
-export function assertLogsBoundToBlock(
-  logs: readonly RawLog[],
-  expected: { hash: Hex; venue: Address; height: number; rpcUrl: string },
-): void {
+function assertLogsBoundToBlock(logs: readonly RawLog[], expected: { hash: Hex; venue: Address; height: number; rpcUrl: string }): void {
   const wantHash = expected.hash.toLowerCase();
   const wantVenue = expected.venue.toLowerCase();
   for (let i = 0; i < logs.length; i++) {

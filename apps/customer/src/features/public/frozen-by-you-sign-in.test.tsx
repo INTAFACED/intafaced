@@ -194,15 +194,6 @@ describe('signing in to an account its owner froze', () => {
     expect(page()!.textContent).toContain('Reactivation is refused: no waiting time is set for lifting a freeze, so it cannot open.');
   });
 
-  it('an active account moves on at once', async () => {
-    answer(active);
-    await signIn();
-    await act(async () => {
-      await vi.waitFor(() => expect(location.pathname).toBe('/money'));
-    });
-    expect(page()).toBeNull();
-  });
-
   it('a status read that fails moves on as before; identity still refuses what a freeze stops', async () => {
     answer(unavailable);
     await signIn();

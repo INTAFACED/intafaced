@@ -29,12 +29,8 @@ fn strings<'a>(v: &'a Value, key: &str) -> Vec<&'a str> {
         .unwrap_or_default()
 }
 
-#[allow(
-    clippy::cast_possible_truncation,
-    reason = "the input check bounds it to a small whole number"
-)]
 fn whole(v: &Value, key: &str) -> i64 {
-    v.get(key).as_number().map_or(0, |n| n as i64)
+    v.get(key).as_whole().unwrap_or(0)
 }
 
 fn record(v: &Value, key: &str) -> test_runs::Input {

@@ -1,6 +1,5 @@
 import type { Queryable } from '@intafaced/db';
 import { changeHashesEqual, founderChangeHash } from '@intafaced/contracts/founder-change-hash';
-import { payActionPayloadHash } from './action-approval-consume.js';
 import type { MerchantAddress } from './merchant-portal/fields.js';
 
 export const PAY_MERCHANT_DECIDE_KYB = 'pay.merchant_decide_kyb';
@@ -83,10 +82,6 @@ export function kybApprovalFields(input: {
   const fields = kybDecisionFields(input);
   if (input.reason === undefined) return fields;
   return { ...fields, reason: input.reason };
-}
-
-export function kybDecisionPayloadHash(actionType: string, fields: Record<string, string>): string {
-  return payActionPayloadHash(actionType, fields);
 }
 
 export function kybBindingMatches(live: { identityHash: string }, expected: { identityHash: string }): boolean {

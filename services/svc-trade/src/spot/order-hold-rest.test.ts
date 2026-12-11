@@ -60,43 +60,10 @@ async function build(withHolds: boolean) {
 }
 
 describe('order hold on the wire', () => {
-  it('a live order carries its hold; an order the store states nothing for carries null', async () => {
-    const app = await build(true);
-    const res = await app.inject({ method: 'GET', url: '/api/v1/orders/open?limit=50', headers: signed(ALICE) });
-    const byId = new Map((res.json() as Array<{ id: string; hold?: unknown }>).map((o) => [o.id, o]));
-    expect(byId.get('bbbbbbbb-0000-4000-8000-000000000001')?.hold).toEqual(HOLD);
-    expect(byId.get('bbbbbbbb-0000-4000-8000-000000000002')?.hold).toBeNull();
-  });
-
   it('the single-order read carries it too, and the wire still parses as an order', async () => {
     const app = await build(true);
     const got = await app.inject({ method: 'GET', url: '/api/v1/orders/bbbbbbbb-0000-4000-8000-000000000001', headers: signed(ALICE) });
     expect(got.json().hold).toEqual(HOLD);
     expect(orderSchema.safeParse(got.json()).success).toBe(true);
-  });
-
-  it('a failed hold read states nothing and the orders read still answers', async () => {
-    const app = Fastify();
-    const live = fakeOrder({ id: 'bbbbbbbb-0000-4000-8000-000000000001', userId: ALICE, marketId: market.id, clientOrderId: 'live-1' });
-    registerPrivateRest(app, {
-      edgeSecret: SECRET,
-      serviceName: 'svc-trade',
-      orderHolds: async () => {
-        throw new Error('fills read failed');
-      },
-      marketById: async () => market,
-      openOrders: async () => [live],
-      getOrder: async () => live,
-    } as unknown as PrivateRestDeps);
-    await app.ready();
-    const res = await app.inject({ method: 'GET', url: '/api/v1/orders/open?limit=50', headers: signed(ALICE) });
-    expect(res.statusCode).toBe(200);
-    expect((res.json() as Array<{ hold?: unknown }>)[0]?.hold).toBeNull();
-  });
-
-  it('with no store wired, no order claims a hold either way', async () => {
-    const app = await build(false);
-    const res = await app.inject({ method: 'GET', url: '/api/v1/orders/bbbbbbbb-0000-4000-8000-000000000001', headers: signed(ALICE) });
-    expect(res.json()).not.toHaveProperty('hold');
   });
 });

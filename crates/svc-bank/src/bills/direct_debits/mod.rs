@@ -66,11 +66,7 @@ pub fn answer(d: &Deps<'_>, ctx: &Ctx<'_>) -> Option<Result<Option<Json>, TrpcEr
             ]))
         }),
         "directDebits.ops.refunds" => {
-            #[allow(
-                clippy::cast_possible_truncation,
-                reason = "a whole number 1 to 100 the schema checked"
-            )]
-            let limit = input.get("limit").as_number().map(|n| n as i64);
+            let limit = input.get("limit").as_whole();
             service::ops_refunds(d, limit).map(|rows| {
                 Json::Array(
                     rows.iter()
@@ -180,9 +176,7 @@ pub fn run_body(body: &Value) -> Option<i64> {
     for (k, v) in fields(body)? {
         match (k.as_str(), v) {
             ("limit", Value::Number(n)) if n.fract() == 0.0 && (1.0..=1000.0).contains(n) => {
-                #[allow(clippy::cast_possible_truncation, reason = "a whole number 1 to 1000")]
-                let whole = *n as i64;
-                limit = Some(whole);
+                limit = Some(service_kit::json::whole(*n)?);
             }
             _ => return None,
         }

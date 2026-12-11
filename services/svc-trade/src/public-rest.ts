@@ -122,13 +122,6 @@ export function bpsToRate(bps: number): string {
   return `${whole}.${String(frac).padStart(4, '0')}`.replace(/0+$/, '');
 }
 
-export function decimalPlaces(amount: string): number {
-  const dot = amount.indexOf('.');
-  if (dot < 0) return 0;
-  const frac = amount.slice(dot + 1).replace(/0+$/, '');
-  return frac.length;
-}
-
 function presentMarketHours(schedule: TradingSchedule):
   | {
       kind: 'continuous';
@@ -357,7 +350,7 @@ export function presentCcxtMarket(
   };
 }
 
-export function presentOrderBook(symbol: string, depth: EngineDepth, nowMs: number) {
+function presentOrderBook(symbol: string, depth: EngineDepth, nowMs: number) {
   return {
     symbol,
     bids: depth.bids.map(([p, q]) => [p, q] as [string, string]),
@@ -415,7 +408,7 @@ export function presentTicker(
   };
 }
 
-export function presentPublicTrade(symbol: string, print: PublicTapePrint) {
+function presentPublicTrade(symbol: string, print: PublicTapePrint) {
   const ts = print.ts.getTime();
   return {
     id: print.id,
