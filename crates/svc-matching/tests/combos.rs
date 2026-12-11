@@ -57,7 +57,6 @@ fn leg(name: &str, ratio: Option<&str>, strike: Option<&str>, expiry: Option<&st
     }
 }
 
-/// `namedLegs()`: a call and a put at 100, the same expiry, ratios 1 and -1.
 fn named_legs() -> Vec<ComboLeg> {
     vec![
         leg("call", Some("1"), Some("100"), Some(EXPIRY)),
@@ -65,14 +64,12 @@ fn named_legs() -> Vec<ComboLeg> {
     ]
 }
 
-/// `namedLegs([over])`: the first leg changed.
 fn named_legs_first(f: impl FnOnce(&mut ComboLeg)) -> Vec<ComboLeg> {
     let mut legs = named_legs();
     f(&mut legs[0]);
     legs
 }
 
-/// The tests' `order(spec)`: a market order without a price, a limit with one, GTC; every other part absent.
 fn order(id: &str, account: &str, side: Side, qty: &str, price: Option<&str>) -> EngineOrder {
     let kind = if price.is_some() {
         OrderType::Limit
@@ -82,7 +79,6 @@ fn order(id: &str, account: &str, side: Side, qty: &str, price: Option<&str>) ->
     EngineOrder::new(id, account, kind, side, a(qty), price.map(a), Tif::Gtc)
 }
 
-/// `order({ ..., combo: true, legs })`: `legs: None` leaves legs absent.
 fn combo(
     id: &str,
     account: &str,
@@ -97,7 +93,6 @@ fn combo(
     o
 }
 
-/// `order({ ..., strike, expiry })`: an option.
 fn option(id: &str, account: &str, side: Side, qty: &str, price: &str) -> EngineOrder {
     let mut o = order(id, account, side, qty, Some(price));
     o.strike = Opt::Some(a("100"));
@@ -105,7 +100,6 @@ fn option(id: &str, account: &str, side: Side, qty: &str, price: &str) -> Engine
     o
 }
 
-/// An order carrying only combo intent, for the TypeScript helpers that read a bare `{ combo, legs }`.
 fn intent(combo: Opt<bool>, legs: Opt<Vec<ComboLeg>>) -> EngineOrder {
     let mut o = order("intent", "desk", Side::Buy, "1", None);
     o.combo = combo;
@@ -144,7 +138,6 @@ fn ids_of(levels: Option<&Json>) -> Vec<String> {
     out
 }
 
-/// `liveIds(book)`: bids then asks.
 fn live_ids(book: &OrderBook) -> Vec<String> {
     let state = book.to_state();
     let mut ids = ids_of(state.get("bids"));
@@ -169,12 +162,10 @@ fn pairs(list: &[(&str, &str)]) -> Vec<(String, String)> {
         .collect()
 }
 
-/// `book.depth(50).bids`.
 fn bids(book: &OrderBook) -> Vec<(String, String)> {
     ladder(&book.depth(50).0)
 }
 
-/// `book.depth(50).asks`.
 fn asks(book: &OrderBook) -> Vec<(String, String)> {
     ladder(&book.depth(50).1)
 }
@@ -186,7 +177,6 @@ fn stops_len(book: &OrderBook) -> usize {
     }
 }
 
-/// `comboRestOf(book, id)?.legs.map(leg => leg.name)`.
 fn rest_names(book: &OrderBook, id: &str) -> Vec<String> {
     book.combo_rest_of(id)
         .unwrap()
@@ -196,7 +186,6 @@ fn rest_names(book: &OrderBook, id: &str) -> Vec<String> {
         .collect()
 }
 
-/// `comboRestOf(book, id)?.legs.map(leg => formatAmount(leg.ratio))`.
 fn rest_ratios(book: &OrderBook, id: &str) -> Vec<String> {
     book.combo_rest_of(id)
         .unwrap()
@@ -206,7 +195,6 @@ fn rest_ratios(book: &OrderBook, id: &str) -> Vec<String> {
         .collect()
 }
 
-/// `toWire(order).legs[i].ratio`.
 fn wire_leg(wire: &Json, i: usize, key: &str) -> Json {
     let Some(Json::Array(legs)) = wire.get("legs") else {
         panic!("legs are an array")
@@ -234,7 +222,6 @@ fn fixed_clock() -> i64 {
     1_787_000_000_000
 }
 
-/// `replay(&journal.read().unwrap())`: the engine's cold start over this journal.
 fn replay(journal: Box<dyn EngineJournal + Send>) -> MatchingEngine {
     let mut engine = MatchingEngine::new(EngineParts {
         journal,
@@ -265,8 +252,6 @@ fn identity_code(r: &Result<String, svc_matching::book::types::Reject>) -> Optio
     r.as_ref().err().map(|e| e.code.as_str())
 }
 
-// ── combo-book.test.ts ──────────────────────────────────────────────────
-
 mod combo_book {
     use super::*;
 
@@ -280,8 +265,6 @@ mod combo_book {
     const SPARK: &str = "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee";
     const WARM_SELL: &str = "abababab-abab-4aba-8aba-abababababab";
     const WARM_BUY: &str = "cdcdcdcd-cdcd-4cdc-8cdc-cdcdcdcdcdcd";
-
-    // combo book — named legs rest as one instrument
 
     #[test]
     fn named_legs_ratios_combo_true_one_qty_price_accepted_exactly_one_live_order_id() {
@@ -439,8 +422,6 @@ mod combo_book {
         assert_eq!(rest_names(restored, COMBO), ids(&["call", "put"]));
         assert_eq!(rest_ratios(restored, COMBO), ids(&["1", "-1"]));
     }
-
-    // combo book — match/unwind as one instrument
 
     #[test]
     fn two_combos_with_the_same_named_legs_ratios_match_as_one_fill_not_two_option_legs() {
@@ -669,15 +650,12 @@ mod combo_book {
         assert_eq!(printed.fills.len(), 1);
         assert_eq!(format_amount(printed.fills[0].qty), "2");
         let engine = replay(Box::new(journal));
-        // The book printed, so the cold start keeps it (`restored` is defined).
         let restored = engine.existing_book(MARKET).unwrap();
         assert!(live_ids(restored).is_empty());
         assert_eq!(bids(restored), pairs(&[]));
         assert_eq!(asks(restored), pairs(&[]));
         assert!(restored.combo_rest_of(COMBO).is_none());
     }
-
-    // combo book — a triggered stop does not print a different identity
 
     fn book_at_100() -> OrderBook {
         let mut book = OrderBook::new(MARKET);
@@ -834,8 +812,6 @@ mod combo_book {
     }
 }
 
-// ── option-combo.test.ts ────────────────────────────────────────────────
-
 mod option_combo {
     use super::*;
 
@@ -939,7 +915,6 @@ mod option_combo {
             assert!(result.resting.is_none());
         }
         let _qty: Amount = a("2");
-        // `readRatio({ ratio: A('-1') })` is `A('-1')`: the identity it builds holds the short leg's ratio as -1.
         assert!(
             combo_identity(&named_legs())
                 .unwrap()
@@ -1104,8 +1079,6 @@ mod option_combo {
         assert!(!wants_combo(&intent(Opt::Some(false), Opt::Absent)));
         assert!(wants_combo(&intent(Opt::Some(true), Opt::Absent)));
         assert!(wants_combo(&intent(Opt::Absent, Opt::Some(Vec::new()))));
-        // `readRatio({})`, `readRatio({ ratio: 0 })`, `readStrike({ strike: 0 })`, `readExpiry({ expiry: '  ' })` are
-        // null, and `ratioRefuse(null)` is `missing_ratio`: through `combo_identity`, which reads each leg with them.
         assert_eq!(
             identity_code(&combo_identity(&named_legs_first(|l| l.ratio = None))),
             Some(RATIO_MISSING)
@@ -1128,12 +1101,10 @@ mod option_combo {
             ))),
             Some(EXPIRY_MISSING)
         );
-        // `comboLegsRefuse(undefined)`: a combo naming no legs.
         assert_eq!(
             combo_intent_refuse(&intent(Opt::Some(true), Opt::Absent)).map(|r| r.code),
             Some(COMBO_LEGS_MISSING.to_owned())
         );
-        // `comboDisagreesRefuse().code`: the refusal the book answers a plain take of a resting combo with.
         let mut book = OrderBook::new(MARKET);
         submit(
             &mut book,
@@ -1189,8 +1160,6 @@ mod option_combo {
             Some(EXPIRY),
         )];
 
-        // `comboLegsRefuse(pipe | semi)` and `comboIntentRefuse({ combo: true, legs: pipe | semi })`: the intent check
-        // runs the legs check first, so both read the same refusal.
         for legs in [&pipe, &semi] {
             assert_eq!(
                 combo_intent_refuse(&intent(Opt::Some(true), Opt::Some(legs.clone())))
@@ -1273,8 +1242,6 @@ mod option_combo {
     }
 }
 
-// ── option-combo.router.test.ts ─────────────────────────────────────────
-
 mod router {
     use sha2::{Digest, Sha256};
 
@@ -1293,7 +1260,6 @@ mod router {
     const SECRET: &str = "matching-option-combo-router-secretxx";
     const MARKET: &str = "BTC-USDT";
     const OBSERVED_AT: &str = "2026-08-31T12:00:00.000Z";
-    /// The proof's clock, 2026-08-31T12:00:00.000Z.
     const NOW_SECONDS: i64 = 1_788_177_600;
     const REST_ID: &str = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
     const TAKE_ID: &str = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
@@ -1302,8 +1268,6 @@ mod router {
         NOW_SECONDS * 1000
     }
 
-    /// `createMarketLifecycleAdmissionProof(snapshot, 'PLACE')`: the snapshot, its id the hash of the snapshot as
-    /// parsed (its keys in the schema's order).
     fn proof_for() -> Json {
         let strs = |v: &[&str]| Json::Array(v.iter().map(|s| Json::str(*s)).collect());
         let snapshot = Json::obj([
@@ -1337,7 +1301,6 @@ mod router {
         ])
     }
 
-    /// `legs([over])`: the call and put as decimal strings, the first leg's `key` set to `value`.
     fn legs(over: Option<(&str, Json)>) -> Json {
         let mut call = vec![
             ("name", Json::str("call")),
@@ -1363,8 +1326,6 @@ mod router {
         ])
     }
 
-    /// `submitBody(over)`: a combo limit buy of 2 at 99; `over` replaces or adds fields, and `None` drops one (a JSON
-    /// body never carries `undefined`).
     fn submit_body(over: &[(&str, Option<Json>)]) -> String {
         let mut fields: Vec<(String, Json)> = vec![
             ("orderId".into(), Json::str(REST_ID)),
@@ -1388,7 +1349,6 @@ mod router {
         Json::Object(fields).compact()
     }
 
-    /// `mount()`: an engine over an in-memory journal and bus, no snapshots, behind the door with bound bodies.
     fn mount() -> MatchingDoor {
         let mut engine = MatchingEngine::new(EngineParts {
             journal: Box::new(MemoryJournal::new()),
@@ -1417,7 +1377,6 @@ mod router {
         .unwrap()
     }
 
-    /// `post(app, body)`: signed by svc-trade, bound to the body. The status and the parsed reply.
     fn post(door: &MatchingDoor, payload: &str) -> (u16, Json) {
         let mut headers = s2s::legacy_headers("svc-trade", SECRET, payload, NOW_SECONDS).unwrap();
         headers.push(("content-type".to_owned(), "application/json".to_owned()));
@@ -1527,7 +1486,6 @@ mod router {
         assert_eq!(fills.len(), 1);
         assert_eq!(fills[0].get("makerOrderId"), Some(&Json::str(REST_ID)));
         assert_eq!(fills[0].get("takerOrderId"), Some(&Json::str(TAKE_ID)));
-        // `typeof qty === 'string'` and `typeof price === 'string'`: each is a JSON string holding the decimal.
         assert_eq!(fills[0].get("qty"), Some(&Json::str("2")));
         assert_eq!(fills[0].get("price"), Some(&Json::str("99")));
         assert_eq!(body.get("resting"), Some(&Json::Null));

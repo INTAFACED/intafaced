@@ -1,10 +1,3 @@
-//! The I/O golden, replayed in Rust. `crates/svc-tax/tests/fixtures/io-golden.json` holds what the TypeScript clients
-//! sent (method, URL, the headers they set, body) for scripted upstream answers, and what each made of the answers; its
-//! own test (`io-golden.test.ts`) holds the TypeScript clients to it. Here the Rust clients get the
-//! same answers, and must send the same requests, signatures included, and come to the same result.
-//!
-//! Requests are compared as a multiset: the TypeScript walks pages with `Promise.all` and Rust with scoped threads, so
-//! the order between independent reads is not fixed in either. Headers are compared as a set of pairs.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -68,7 +61,6 @@ fn text(v: &Json) -> String {
     }
 }
 
-/// Object keys sorted at every depth: the result's shape and values, not V8's key order.
 fn sorted(v: &Json) -> Json {
     match v {
         Json::Object(fields) => {
@@ -81,8 +73,6 @@ fn sorted(v: &Json) -> Json {
         other => other.clone(),
     }
 }
-
-// ── The fake upstream ───────────────────────────────────────────────────────────────────────────────────────────────
 
 #[derive(Clone)]
 struct Exchange {
@@ -127,7 +117,6 @@ fn exchanges(scenario: &Json) -> Vec<Exchange> {
         .collect()
 }
 
-/// Answers each request with the recorded reply to the same method, URL and body, each recorded exchange once.
 struct Scripted {
     left: Mutex<Vec<Exchange>>,
     sent: Mutex<Vec<Exchange>>,
@@ -176,8 +165,6 @@ fn key(x: &Exchange) -> String {
     format!("{} {} {:?} {:?}", x.method, x.url, x.headers, x.body)
 }
 
-// ── The clients, as the TypeScript builds them ──────────────────────────────────────────────────────────────────────
-
 const NOW_S: i64 = 1_795_046_400;
 
 fn clock() -> Arc<dyn Fn() -> i64 + Send + Sync> {
@@ -209,9 +196,6 @@ fn call_signer(v: &Json, mode: Option<Mode>) -> CallSigner {
     c
 }
 
-// ── Results, in the TypeScript's canonical form ─────────────────────────────────────────────────────────────────────
-
-/// The golden file records an amount as its scaled integer.
 fn amount(a: Amount) -> Json {
     Json::str(a.scaled().to_string())
 }
@@ -712,7 +696,6 @@ fn every_scenario_sends_what_the_typescript_sent_and_reads_what_it_read() {
         let recorded = scenario.get("result").unwrap();
         let message_differs = matches!(scenario.get("messageDiffers"), Some(Json::Bool(true)));
         let (want, got) = if message_differs {
-            // The reply the record refuses: the code must match; the message is zod's, not reproduced byte for byte.
             let code = |r: &Json| r.get("error").and_then(|e| e.get("code")).cloned();
             (
                 Json::obj([("code", code(recorded).unwrap_or(Json::Null))]),

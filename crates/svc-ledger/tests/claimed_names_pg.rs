@@ -24,7 +24,6 @@ use svc_ledger::errors::CALLER_FORBIDDEN;
 
 const SEED_KEY: &str = "test:claimed-names:seed-1";
 
-/// No per-service keys: every caller signs with the shared secret, as a launch with S2S off runs.
 const SHARED_ONLY: Setup<'static> = Setup {
     mode: None,
     services: &[],
@@ -60,7 +59,6 @@ fn leg(account: Json, direction: &str, amount: &str) -> Json {
     ])
 }
 
-/// TEST value into the trade fee pot, booked by the engine itself (no caller), so a sweep has something to move.
 fn seed(k: &Kit) -> String {
     k.engine(&Json::obj([
         ("idempotencyKey", Json::str(SEED_KEY)),
@@ -81,7 +79,6 @@ fn seed(k: &Kit) -> String {
     k.tx(SEED_KEY).unwrap().0
 }
 
-/// `sweepFeesToRewards` (module `token`): granted to svc-token, never to svc-mining-pool (`rewardPay` only).
 fn sweep(key: &str) -> Json {
     Json::obj([
         ("idempotencyKey", Json::str(key)),

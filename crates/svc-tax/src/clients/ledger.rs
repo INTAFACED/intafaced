@@ -1,8 +1,3 @@
-//! svc-tax's reads of svc-ledger (`ledger-reads.ts`, `createTaxLedgerReads`): balances, history, the
-//! paged history walk behind the customer's trade fills, and each named space's history. Every call is signed for
-//! svc-ledger (`CallSigner`); the history page goes through its record (`LEDGER_HISTORY_PAGE`): its route, its input
-//! checked before sending, its reply parsed by its schema.
-
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
@@ -20,13 +15,9 @@ use crate::zod;
 
 pub const TAX_LEDGER_HISTORY_UNAVAILABLE: &str = "tax.ledger_history_unavailable";
 
-/// Entries per ledger page (the door's maximum).
 pub const PAGE_LIMIT: i64 = 200;
-/// A technical read bound: 200 pages of 200 entries per scope. Past it the book says it is incomplete.
 pub const TRADE_FILL_PAGE_CEILING: usize = 200;
-/// Hold reads (an order's, a withdrawal's, a space's) run this many at a time.
 pub const HOLD_WALK_PARALLEL: usize = 8;
-/// Reasons for a customer's side of a spot, convert or OTC fill.
 pub const FILL_REASONS: [&str; 3] = ["trade.fill", "trade.fill.mm_maker", "trade.fill.buyback"];
 /// Reasons that put the customer's own coins back on available: not new coins.
 pub const OWN_COIN_RETURNS: [&str; 7] = [
@@ -38,10 +29,8 @@ pub const OWN_COIN_RETURNS: [&str; 7] = [
     "bank.earn.withdrawn",
     "trade.fill.fee.correction",
 ];
-/// `WITHDRAWAL_HOLD_PREFIX`.
 pub const WITHDRAWAL_HOLD_PREFIX: &str = "withdraw:";
 
-/// The history page route (`LEDGER_HISTORY_PAGE.path`).
 const HISTORY_PAGE_PATH: &str = "/trpc/historyPage";
 const HISTORY_RAILS: [&str; 4] = [
     "crypto-native",
@@ -50,12 +39,10 @@ const HISTORY_RAILS: [&str; 4] = [
     "local-test",
 ];
 
-/// An error as a thrown JavaScript value: a `TaxError` keeps its code; anything else is its message.
 fn internal(message: impl Into<String>) -> Failure {
     Failure::Internal(message.into())
 }
 
-/// `catch (err) { if (err instanceof TaxError) throw err; throw new TaxError(TAX_LEDGER_HISTORY_UNAVAILABLE, err.message) }`.
 fn history_unavailable(f: Failure) -> Failure {
     match f {
         Failure::Refused(e) => Failure::Refused(e),
@@ -66,8 +53,6 @@ fn history_unavailable(f: Failure) -> Failure {
     }
 }
 
-/// `rehydrateLedgerHttpError(path, status, detail)`: the message of the error it rebuilds. svc-tax only reads the message
-/// (and whether it is a `TaxError`, which it never is).
 pub fn rehydrate_message(path: &str, status: u16, detail: &str) -> String {
     let parsed = json::parse(detail).ok();
     let field = |k: &str| match parsed.as_ref().and_then(|p| p.get(k)) {
@@ -120,7 +105,6 @@ fn insufficient_match(message: &str) -> Option<(String, String, String)> {
     for (i, _) in message.match_indices("Insufficient ") {
         let rest = message.get(i + "Insufficient ".len()..)?;
         let token = |s: &str| -> usize { s.find(is_space).unwrap_or(s.len()) };
-        // (\S+): is greedy and backtracks to the last ':' that is followed by " requested ".
         let first_end = token(rest);
         let first = rest.get(..first_end)?;
         let Some(colon) = first.rfind(": requested").or_else(|| {
@@ -156,7 +140,6 @@ fn insufficient_match(message: &str) -> Option<(String, String, String)> {
     None
 }
 
-/// One scope the history page walks (`PageScope`).
 #[derive(Debug, Clone)]
 struct Scope {
     owner_type: &'static str,
@@ -165,7 +148,6 @@ struct Scope {
     purpose: Option<String>,
 }
 
-/// One line of the ledger's history page, as its record parses it.
 #[derive(Debug, Clone)]
 struct PageEntry {
     tx_id: String,
@@ -178,8 +160,6 @@ struct PageEntry {
     fee: Option<String>,
 }
 
-/// `new Date(e.postedAt)` for the ledger's ISO timestamps. A text that is not one would be an Invalid Date in the
-/// TypeScript, carried on silently; here it is refused (`RangeError`'s text, which `toISOString` would throw later).
 fn date(text: &str) -> Result<Instant, Failure> {
     time::zod_datetime(text, true).ok_or_else(|| internal("Invalid time value"))
 }
@@ -195,7 +175,6 @@ fn line_of(e: &PageEntry) -> Result<AccountLine, Failure> {
     })
 }
 
-/// `UUID_OWNER_ID_PATTERN`: a lowercase canonical UUID.
 fn is_lower_uuid(s: &str) -> bool {
     let b = s.as_bytes();
     b.len() == 36
@@ -208,7 +187,6 @@ fn is_lower_uuid(s: &str) -> bool {
         })
 }
 
-/// The ledger's reads, over HTTP.
 pub struct HttpLedger {
     base: String,
     signer: CallSigner,
@@ -216,8 +194,6 @@ pub struct HttpLedger {
 }
 
 impl HttpLedger {
-    /// `createTaxLedgerReads(baseUrl, internalSecret, s2s)`: `signer` is `serviceCallSigner({ service: 'svc-tax',
-    /// audience: 'svc-ledger', ... })`.
     pub fn new(base_url: &str, signer: CallSigner, fetch: Arc<dyn Fetch>) -> HttpLedger {
         HttpLedger {
             base: base_url.strip_suffix('/').unwrap_or(base_url).to_owned(),
@@ -226,7 +202,6 @@ impl HttpLedger {
         }
     }
 
-    /// POST a JSON body, signed; the reply's status and text. Transport failures are `fetch`'s own error.
     fn post(&self, path: &str, payload: String) -> Result<(u16, String), Failure> {
         let target = format!("{}{path}", self.base);
         let url =
@@ -255,7 +230,6 @@ impl HttpLedger {
         Ok((res.status, res.body))
     }
 
-    /// `call<T>(base, path, body, auth)`: a non-2xx reply is the ledger's rehydrated error; the body is JSON.
     fn call(&self, path: &str, body: &Json) -> Result<Json, Failure> {
         let (status, text) = self.post(path, body.compact())?;
         if !(200..=299).contains(&status) {
@@ -264,7 +238,6 @@ impl HttpLedger {
         json::parse(&text).map_err(|e| internal(e.message))
     }
 
-    /// `/trpc/balances` for one owner: every account, with its kind, purpose and amount as the wire sent them.
     fn accounts(&self, owner_type: &str, owner_id: &str) -> Result<Vec<RawAccount>, Failure> {
         let reply = self.call(
             "/trpc/balances",
@@ -294,7 +267,6 @@ impl HttpLedger {
             .collect())
     }
 
-    /// `callHttpRecord(LEDGER_HISTORY_PAGE, ...)`: one page.
     fn page(
         &self,
         scope: &Scope,
@@ -313,7 +285,6 @@ impl HttpLedger {
         parse_page(&reply)
     }
 
-    /// `walkScope`: every page of one scope, newest first, up to the ceiling. A ceiling hit is reported.
     fn walk(&self, scope: &Scope) -> Result<(Vec<PageEntry>, bool), Failure> {
         let mut entries = Vec::new();
         let mut cursor: Option<String> = None;
@@ -328,7 +299,6 @@ impl HttpLedger {
         Ok((entries, true))
     }
 
-    /// Walks several scopes `HOLD_WALK_PARALLEL` at a time, keeping their order (`Promise.all` over each batch).
     fn walk_all(&self, scopes: &[Scope]) -> Result<Vec<(Vec<PageEntry>, bool)>, Failure> {
         let mut out = Vec::with_capacity(scopes.len());
         for batch in scopes.chunks(HOLD_WALK_PARALLEL) {
@@ -345,7 +315,6 @@ impl HttpLedger {
                     })
                     .collect()
             });
-            // Promise.all rejects with the first rejection in time; with every read done, the first in order.
             for r in results {
                 out.push(r?);
             }
@@ -429,7 +398,6 @@ impl HttpLedger {
             .iter()
             .map(|id| user("hold", Some(format!("order:{id}"))))
             .collect();
-        // Keyed by order AND transaction: a self-trade moves two of the same user's orders in one transaction.
         let mut paid_by_leg: BTreeMap<String, FillLeg> = BTreeMap::new();
         for (order_id, (holds, cut)) in order_ids.iter().zip(self.walk_all(&order_scopes)?) {
             truncated |= cut;
@@ -488,7 +456,6 @@ struct RawAccount {
     amount: Option<Json>,
 }
 
-/// `typeof value` for a JSON value (`undefined` when absent).
 fn js_typeof(v: Option<&Json>) -> &'static str {
     match v {
         None => "undefined",
@@ -499,7 +466,6 @@ fn js_typeof(v: Option<&Json>) -> &'static str {
     }
 }
 
-/// `JSON.stringify(LEDGER_HISTORY_PAGE.input.parse(input))`: checked as the record checks it, in its key order.
 fn page_input(scope: &Scope, cursor: Option<&str>) -> Result<Json, Failure> {
     let mut ctx = zod::Ctx::new();
     if let Some(p) = &scope.purpose {
@@ -547,7 +513,6 @@ fn page_input(scope: &Scope, cursor: Option<&str>) -> Result<Json, Failure> {
     Ok(Json::Object(fields))
 }
 
-/// `PLATFORM_OWNER_ID_PATTERN`: `^[a-z][a-z0-9_-]*(:[A-Za-z0-9._-]+)*$`.
 pub fn platform_slug(s: &str) -> bool {
     let mut parts = s.split(':');
     let head = parts.next().unwrap_or("");
@@ -561,7 +526,6 @@ pub fn platform_slug(s: &str) -> bool {
         })
 }
 
-/// The reply checked against `LEDGER_HISTORY_PAGE.output`: a reply that breaks it is an error, never data.
 fn parse_page(reply: &Json) -> Result<(Vec<PageEntry>, Option<String>), Failure> {
     let broken = |what: &str| {
         internal(format!(

@@ -15,12 +15,10 @@ use crate::book::types::Reject;
 pub const MISSING_EVIDENCE: &str = "missing_evidence";
 pub const DELIST_POLICY_MISSING: &str = "delist_policy_missing";
 
-/// What an emergency or delisting command carries (`EmergencyCmd`, `DelistCmd`); `None` is absent or null.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Cmd {
     pub operator_id: Option<String>,
     pub evidence: Option<String>,
-    /// `evidenceRefs` as sent: only a non-blank string counts.
     pub evidence_refs: Option<Vec<Json>>,
     pub policy_id: Option<String>,
     pub policy_version: Option<String>,
@@ -30,7 +28,6 @@ fn non_blank(raw: Option<&str>) -> bool {
     raw.is_some_and(|s| !js_trim(s).is_empty())
 }
 
-/// `hasEvidence(cmd)`: a non-blank `evidence`, or one non-blank string among `evidenceRefs`.
 pub fn has_evidence(cmd: &Cmd) -> bool {
     non_blank(cmd.evidence.as_deref())
         || cmd.evidence_refs.as_ref().is_some_and(|refs| {
@@ -39,7 +36,6 @@ pub fn has_evidence(cmd: &Cmd) -> bool {
         })
 }
 
-/// `evidenceRefuse(cmd)`.
 pub fn evidence_refuse(cmd: &Cmd) -> Option<Reject> {
     (!has_evidence(cmd)).then(|| {
         Reject::new(
@@ -49,7 +45,6 @@ pub fn evidence_refuse(cmd: &Cmd) -> Option<Reject> {
     })
 }
 
-/// `delistPolicyRefuse(cmd)`: a policy id or a policy version.
 pub fn delist_policy_refuse(cmd: &Cmd) -> Option<Reject> {
     let has = non_blank(cmd.policy_id.as_deref()) || non_blank(cmd.policy_version.as_deref());
     (!has).then(|| {
