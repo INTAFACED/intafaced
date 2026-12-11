@@ -52,6 +52,8 @@ afterEach(() => {
 // The region follows the sheet from a MutationObserver, whose records arrive as a microtask.
 const flush = () => act(async () => {});
 
+// Catches: a toast drawn under an open modal sheet, hidden from sight and inert; types and lint cannot see the
+// browser's top layer, and the other toast tests render no dialog.
 it('a toast raised under an open modal sheet is drawn inside it, as a popover over it, and back in its place once the sheet closes', async () => {
   act(() =>
     root!.render(

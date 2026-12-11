@@ -88,6 +88,8 @@ async function fillsWhole(page) {
   });
 }
 
+// Catches: the fill's toast covered by the still-open order review; only a browser draws the top layer and
+// hit-tests it, and no other desk test raises a toast while a review is open.
 test('desk at 1440x900: after Open long fills, the Filled toast is drawn over the still-open review, the top element at its centre (#14974)', async ({
   page,
 }) => {
