@@ -179,6 +179,9 @@ const cases = boxes.chain((box) =>
 );
 
 describe('a decimal box holds only an amount the person entered, never a different number', () => {
+  // Catches: a decimal box holding a different number than the person entered: a refused mark letting later digits
+  // join on (0,02 held as 2), or two pasted cells read as one amount (12\t34 held as 1234). Types see
+  // only a string, and example cases pin a few keys in one box at one precision.
   it('typed key by key or pasted, or set from outside, in Input, DecimalInput and AmountField (#13397, #9955)', async () => {
     await fc.assert(
       fc.asyncProperty(cases, async ({ box, entry }) => {
