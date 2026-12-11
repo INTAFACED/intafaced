@@ -658,3 +658,15 @@ test('a title naming a journey or an issue is seen where the case cut cannot rea
   assert.equal(namesInTitles("it('J-pay-01 #2 pays', () => {});"), true);
   assert.equal(namesInTitles("// J-pay-01 and #4689\nit('plain', () => {});"), false, 'a comment holds nothing');
 });
+
+// Catches: a case whose own text says it went red, names the run that caught it or calls itself a regression test, cut
+// because its fix commit's lines missed it; test-snap's file-level bugEvidence reads the same words.
+test('a case whose source says RED before, names a run or calls itself a regression test stays', () => {
+  const src =
+    "it('pays once', () => {\n  // RED before the fix\n});\nit('seen in run 48858806374', f);\nit('a regression test', f);\nit('caught', f);\nit('other', f);\n";
+  const r = cutCases('a.test.ts', src, ['caught']);
+  assert.equal(
+    r.src,
+    "it('pays once', () => {\n  // RED before the fix\n});\nit('seen in run 48858806374', f);\nit('a regression test', f);\nit('caught', f);\n",
+  );
+});

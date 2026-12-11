@@ -174,7 +174,7 @@ export function caseSources(file, src) {
             ? a.quasis[0].value.cooked
             : null;
       const describe = callee.name === 'describe' || callee.name === 'suite';
-      if (!describe) out.push({ path, title, dynamic, text: src.slice(st.start, st.end) });
+      if (!describe) out.push({ path, title, dynamic, text: src.slice(st.start, st.end), start: st.start, end: st.end });
       const fn = call.arguments.find((x) => x.type === 'ArrowFunctionExpression' || x.type === 'FunctionExpression');
       if (describe && title !== null && fn?.body?.type === 'BlockStatement') visit(fn.body.body, [...path, title]);
     }
