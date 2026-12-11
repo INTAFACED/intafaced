@@ -484,7 +484,7 @@ function PositionsTable({
       key: 'margin',
       label: t('Margin'),
       align: 'end',
-      cell: (row) => shown(fmtAmount(row.margin, { places: 18 })),
+      cell: (row) => shown(fmtAmount(row.margin, { places: row.margin.split('.')[1]?.length ?? 0, fixed: true })),
       cellMarks: () => ({ 'data-cell': 'margin' }),
     },
     {
