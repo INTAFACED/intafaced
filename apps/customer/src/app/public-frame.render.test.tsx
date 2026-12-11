@@ -80,11 +80,11 @@ const INFORMATION = [
   '/lab',
 ];
 
-describe('a signed-in person keeps the app header on public pages (#10314)', () => {
+describe("the public reading screens open in the app's frame (#10314; blueprint, The spine)", () => {
   for (const path of INFORMATION) {
     it(`${path} opens inside the app frame, with one main and no website header`, async () => {
       await open(path);
-      expect(host.querySelector('.if-app [data-testid="tb-tab"]')).not.toBeNull();
+      expect(host.querySelector('.if-app [data-system="app"] nav[aria-label="Main navigation"]')).not.toBeNull();
       expect(host.querySelector('.public-header')).toBeNull();
       expect(host.textContent).not.toContain('Open your account');
       expect(host.querySelectorAll('main')).toHaveLength(1);
@@ -106,13 +106,18 @@ describe('a signed-in person keeps the app header on public pages (#10314)', () 
     expect(host.querySelector('.if-app')).toBeNull();
   });
 
-  it('keeps the website header for a signed-out visitor, with a phone menu holding its links', async () => {
+  it("gives a signed-out visitor the app's bar with Sign in and Open the desk in place of the tabs, and no website header", async () => {
     state.signedIn = false;
     await open('/help');
-    expect(host.querySelector('.if-app')).toBeNull();
-    const menu = host.querySelector('.public-header details.public-menu');
-    expect(menu?.querySelector('summary')?.textContent).toBe('Menu');
-    expect([...(menu?.querySelectorAll('a') ?? [])].map((a) => a.getAttribute('href'))).toEqual(['/trade', '/fees', '/help']);
+    expect(host.querySelector('.public-header')).toBeNull();
+    const bar = host.querySelector('[data-system="app"] .app-topbar-l')!;
+    expect(bar.querySelector('nav'), 'no tabs for a visitor').toBeNull();
+    expect([...bar.querySelectorAll('a')].map((a) => [a.textContent, a.getAttribute('href')])).toEqual([
+      ['INTAFACED', '/trade/futures'],
+      ['Sign in', '/login?redirect=%2Fhelp'],
+      ['Open the desk', '/trade/futures'],
+    ]);
+    expect(host.querySelector('.app-tabbar'), 'no tab bar for a visitor').toBeNull();
     expect(host.querySelectorAll('main')).toHaveLength(1);
   });
 });

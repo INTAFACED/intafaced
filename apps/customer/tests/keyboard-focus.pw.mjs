@@ -87,7 +87,7 @@ async function frames(page) {
 async function geometry(target) {
   return target.evaluate((el) => {
     const r = el.getBoundingClientRect(),
-      nav = document.querySelector('.mobile-doors')?.getBoundingClientRect();
+      nav = document.querySelector('.app-tabbar')?.getBoundingClientRect();
     const hit = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
     return {
       top: r.top,
@@ -188,7 +188,7 @@ test('pointer focus and mobile navigation keep native scroll and destinations', 
   await frames(page);
   expect(await page.evaluate(() => scrollY)).toBe(before);
   await expect(summary).toBeFocused();
-  const doors = page.locator('.mobile-doors a');
+  const doors = page.locator('.app-tabbar a');
   const hrefs = await doors.evaluateAll((links) => links.map((link) => link.getAttribute('href')));
   expect(hrefs).toEqual(['/money', '/exchange', '/pay', '/more']);
   await doors.first().focus();

@@ -147,7 +147,7 @@ const messages = {
   'view.default.view': 'Default view',
   'view.simple': 'Simple',
   'view.pro': 'Pro',
-  'view.default.view.hint': 'Simple shows less at a time. Pro shows everything at once. You can switch any time from the top bar.',
+  'view.default.view.hint': 'Simple shows less at a time. Pro shows everything at once.',
   'view.time.zone': 'Time zone',
   'view.charts.and.trading': 'Charts and trading',
   'view.appearance': 'Appearance',

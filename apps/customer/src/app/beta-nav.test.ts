@@ -1,9 +1,8 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { betaHides, betaRoomList, betaShownHref, setBetaAccess, type BetaAccess, type BetaRooms } from './beta-volt';
+import { betaHides, betaRoomList, betaShownHref, setBetaAccess, type BetaRooms } from './beta-volt';
 import { leaveTo, navigate } from './location';
-import { MOBILE_DOOR_ORDER, tabSpecs, type TabSpec } from './menus';
 import { findRoom, rooms } from './navigation';
 import betaScreens from './beta-screens.json';
 import { visibleSections, type Tile } from '../features/more/screen/tiles';
@@ -121,21 +120,6 @@ describe('the wallet section tabs, which move in code', () => {
   });
 });
 
-function desktopOnlyHrefs(
-  tabs: readonly TabSpec[],
-  tiles: readonly Pick<Tile, 'href'>[] = visibleSections().flatMap((group) => group.tiles),
-): string[] {
-  const phoneHrefs = new Set([
-    ...MOBILE_DOOR_ORDER.flatMap((door) => {
-      const tab = tabs.find((candidate) => candidate.door === door);
-      return tab ? [tab.href] : [];
-    }),
-    ...tiles.map((tile) => tile.href),
-  ]);
-  const desktopHrefs = [...new Set(tabs.flatMap((tab) => [tab.href, ...tab.items.map((item) => item.href)]))];
-  return desktopHrefs.filter((href) => !phoneHrefs.has(href));
-}
-
 describe("More on the beta: the redesign's Learn and account pages (#14543, #14542)", () => {
   it('offers Learn and the account overview as the first tiles a person looking for them meets, and opens both', () => {
     vi.stubGlobal('__BETA_VOLT_ROOMS__', list);
@@ -146,48 +130,5 @@ describe("More on the beta: the redesign's Learn and account pages (#14543, #145
     expect(first(/Learn|Academy/)).toBe('/learn');
     expect(first(/^Account$|Your account|Investing/)).toBe('/account/investing');
     for (const href of ['/learn', '/academy/some-lesson', '/account/investing']) expect(betaAddressRedirect(href), href).toBeUndefined();
-  });
-});
-
-describe('desktop menus vs phone navigation on the beta (#12372)', () => {
-  const ACCESS_PROFILES: ReadonlyArray<readonly [string, Partial<BetaAccess>]> = [
-    ['personal', {}],
-    ['venue', { venue: true }],
-    ['all access', { business: true, venue: true, staking: true, vaults: true }],
-  ];
-
-  it('reaches every desktop tabSpecs href (simple and pro) from the phone bottom bar or More tiles at the same path', () => {
-    vi.stubGlobal('__BETA_VOLT_ROOMS__', list);
-    for (const [label, access] of ACCESS_PROFILES) {
-      setBetaAccess(access);
-      for (const mode of ['simple', 'pro'] as const) {
-        for (const signedIn of [true, false]) {
-          const tabs = tabSpecs(mode, signedIn);
-          expect(tabs.length, `${label} ${mode} signedIn=${signedIn}`).toBeGreaterThan(0);
-          expect(desktopOnlyHrefs(tabs), `${label} ${mode} signedIn=${signedIn}`).toEqual([]);
-        }
-      }
-    }
-  });
-
-  it('fails on a planted desktop-only item, a desktop/phone path mismatch, or a dropped More tile', () => {
-    vi.stubGlobal('__BETA_VOLT_ROOMS__', list);
-    const tabs = tabSpecs('simple', true);
-    const tiles = visibleSections().flatMap((group) => group.tiles);
-
-    const withDesktopOnly = tabs.map((tab) =>
-      tab.door === 'Trade' ? { ...tab, items: [...tab.items, { id: 'planted', href: '/trade/planted', icon: 'markets' as const }] } : tab,
-    );
-    expect(desktopOnlyHrefs(withDesktopOnly, tiles)).toEqual(['/trade/planted']);
-
-    const withPathMismatch = tabs.map((tab) =>
-      tab.door === 'Trade'
-        ? { ...tab, items: tab.items.map((item) => (item.id === 'orders' ? { ...item, href: '/money/activity?tab=orders' } : item)) }
-        : tab,
-    );
-    expect(desktopOnlyHrefs(withPathMismatch, tiles)).toEqual(['/money/activity?tab=orders']);
-
-    const withoutPnl = tiles.filter((tile) => tile.href !== '/money/pnl');
-    expect(desktopOnlyHrefs(tabs, withoutPnl)).toEqual(['/money/pnl']);
   });
 });

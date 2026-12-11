@@ -14,13 +14,11 @@
     margin: 0;
     padding: 0;
   }
-  .plo :where(a),
-  .plo-grouped a {
+  .plo :where(a) {
     color: inherit;
     text-decoration: none;
   }
-  .plo :where(a, button):focus-visible,
-  .plo-grouped :where(a, button):focus-visible {
+  .plo :where(a, button):focus-visible {
     outline: 2px solid var(--lit-focus);
     outline-offset: 4px;
   }
@@ -319,25 +317,6 @@
     color: var(--lit-text-2);
     font-size: 11px;
     margin: var(--if-space-3) 0;
-  }
-  .plo-grouped a {
-    display: flex;
-    align-items: center;
-    min-height: 44px;
-    padding: var(--if-space-2) var(--if-space-3);
-    border-radius: var(--lit-radius-tile);
-    color: var(--lit-text-2);
-  }
-  .plo-grouped a[aria-current],
-  .plo-grouped a:hover {
-    color: var(--lit-text-1);
-    background: var(--lit-solid-bg-raised);
-  }
-  .tb-menu:has(.plo-grouped) {
-    width: 340px;
-    padding: var(--if-space-3) var(--if-space-5);
-    max-height: 75vh;
-    overflow-y: auto;
   }
   /* The existing Payments component keeps its data, filters, export and review flows. */
   .pay-room .plo .pay-section {

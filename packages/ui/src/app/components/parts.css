@@ -1200,6 +1200,29 @@
   block-size: max(100%, var(--app-hit));
 }
 
+/* a visitor's bar: "Sign in" as a quiet link beside the one lime key */
+.app-topbar__link {
+  block-size: var(--app-key-h);
+  display: inline-flex;
+  align-items: center;
+  padding: 0 var(--app-sp-3);
+  border-radius: var(--app-r-app-key);
+  font-weight: var(--app-w-strong);
+  color: var(--app-text-2);
+  transition: color var(--app-m-quick) var(--app-ease);
+}
+.app-topbar__link:hover {
+  color: var(--app-text-1);
+}
+.app-topbar-p .app-topbar-l__brand {
+  flex: 1;
+  font-weight: var(--app-w-strong);
+  letter-spacing: 0.08em;
+}
+.app-tabbar a {
+  text-decoration: none;
+}
+
 /* ══ laptop: one top bar with the one lime Trade key ══ */
 @media (min-width: 1024px) {
   .app-topbar-p,

@@ -357,7 +357,7 @@ async function aboveFooter(locator, minimum = 0) {
     .poll(() =>
       locator.evaluate((node, minimum) => {
         const b = node.getBoundingClientRect();
-        const nav = document.querySelector('.mobile-doors');
+        const nav = document.querySelector('.app-tabbar');
         const n = nav?.getBoundingClientRect();
         const edge = nav && getComputedStyle(nav).display !== 'none' && n.height > 0 ? n.top : innerHeight;
         return {
@@ -375,7 +375,7 @@ async function snapshot(page, state, name, locale = 'en') {
   await page.evaluate(() => document.fonts.ready);
   const observation = await page.evaluate(() => {
     const selected = document.getElementById('money-selected-instruction-heading')?.closest('section');
-    const nav = document.querySelector('.mobile-doors'),
+    const nav = document.querySelector('.app-tabbar'),
       n = nav?.getBoundingClientRect();
     const box = (node) => {
       const b = node?.getBoundingClientRect();

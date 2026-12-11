@@ -83,14 +83,6 @@
     gap: var(--if-space-1);
     line-height: var(--lit-type-body-line);
   }
-  .tb-chev {
-    flex: none;
-    transition: transform var(--lit-t-quick) var(--if-ease);
-  }
-  .tb-item--open .tb-chev {
-    transform: rotate(180deg);
-  }
-
   /* Popovers: the panel's paint, one line, one shadow */
   .tb-popover {
     position: absolute;
@@ -108,54 +100,6 @@
       transform: scale(0.98);
     }
   }
-  .tb-menu {
-    inset-block-start: calc(100% - var(--if-space-1));
-    inset-inline-start: calc(var(--if-space-4) * -1);
-    inline-size: calc(var(--if-space-1) * 85);
-    /* Money and Trade list 13 and 14 rows in Pro: a short screen scrolls the menu, so every row stays reachable. */
-    max-block-size: calc(100vh - var(--if-space-16) - var(--if-banner-offset, 0rem));
-    overflow-y: auto;
-  }
-  .tb-menu-item {
-    display: flex;
-    align-items: center;
-    gap: var(--if-space-3);
-    min-block-size: var(--if-space-14);
-    padding: var(--if-space-2) var(--if-space-3);
-    border-radius: var(--lit-radius-tile);
-    color: var(--lit-text-1);
-  }
-  .tb-menu-item:hover,
-  .tb-menu-item:focus-visible {
-    background: var(--lit-solid-bg-raised);
-  }
-  .tb-menu-item > svg {
-    flex: none;
-    color: var(--lit-text-2);
-  }
-  .tb-menu-item span {
-    display: flex;
-    flex-direction: column;
-    min-inline-size: 0;
-  }
-  .tb-menu-item strong {
-    font-size: var(--lit-type-body-size);
-    line-height: var(--lit-type-body-line);
-    font-weight: 500;
-  }
-  .tb-menu-item small {
-    font-size: var(--lit-type-micro-size);
-    line-height: var(--lit-type-micro-line);
-    color: var(--lit-text-2);
-  }
-  .tb-menu-group {
-    margin: var(--if-space-2) var(--if-space-3) var(--if-space-1);
-    font-size: var(--lit-type-micro-size);
-    color: var(--lit-text-2);
-    text-transform: uppercase;
-    letter-spacing: 0.04em;
-  }
-
   /* Right cluster */
   .tb-right {
     display: flex;
@@ -331,29 +275,6 @@
   }
   .tb-account-value {
     float: inline-end;
-    color: var(--lit-text-2);
-  }
-  .tb-profile-chip {
-    max-inline-size: calc(var(--if-space-1) * 40);
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-    padding: var(--if-space-1) var(--if-space-2-5);
-    border-radius: var(--lit-radius-key);
-    border: 1px solid var(--lit-line-strong);
-    font-size: var(--lit-type-micro-size);
-    line-height: var(--lit-type-micro-line);
-    color: var(--lit-text-1);
-  }
-  .tb-account-mode {
-    display: flex;
-    flex-direction: column;
-    gap: var(--if-space-1-5);
-    padding: var(--if-space-2-5) var(--if-space-3);
-  }
-  .tb-account-mode__label {
-    font-size: var(--lit-type-micro-size);
-    line-height: var(--lit-type-micro-line);
     color: var(--lit-text-2);
   }
   .tb-account-divider {
@@ -540,9 +461,6 @@
       inset-inline: var(--if-space-2);
       inline-size: auto;
     }
-    .tb-menu {
-      display: none;
-    }
   }
 }
 
@@ -662,8 +580,7 @@
     background-color var(--lit-t-quick) var(--lit-ease),
     color var(--lit-t-quick) var(--lit-ease);
 }
-:root .tb-tab:hover,
-:root .tb-item--open .tb-tab {
+:root .tb-tab:hover {
   color: var(--lit-text-1);
 }
 /* The open door is a raised tab, as the desk's open layout is (.tab-pill--active), not an underline. */
@@ -904,5 +821,25 @@
 @media (max-width: 50rem) {
   :root .tb-search-panel {
     inset-block-start: calc(var(--lit-topbar-h) + var(--if-banner-offset, 0rem));
+  }
+}
+
+/* The app system's bars (Shell.tsx, @intafaced/ui/app) hold the app's one search, TopSearch: a field on a laptop, the
+   phone's bar gives it the room left beside the account and the bell. */
+@layer components {
+  .app-topbar-l .tb-search {
+    flex: none;
+    inline-size: calc(var(--if-space-1) * 80);
+  }
+  .app-topbar-p .tb-search {
+    flex: 1;
+  }
+  .app-room {
+    min-inline-size: 0;
+  }
+  .app-main:focus,
+  .app-bare > main:focus {
+    /* main only takes focus when the room arrives (room-arrival.ts), never from the keyboard */
+    outline: none;
   }
 }

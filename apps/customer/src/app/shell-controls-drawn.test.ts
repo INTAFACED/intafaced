@@ -19,25 +19,27 @@ beforeAll(() => void vi.useFakeTimers({ toFake: ['Date'] }));
 afterAll(() => void vi.useRealTimers());
 
 describe('the shell draws its controls whatever the feature registry says', () => {
-  it('draws the bell, the Simple/Pro switch and the account menu, and the menu holds the switch too', { timeout: 120_000 }, async () => {
+  it('draws the bell, the Trade key and the account menu, and no Simple/Pro or Exchange/Web3 switch', { timeout: 120_000 }, async () => {
     const page = document.createElement('div');
     const html = await renderPart({
       name: '/more',
       route: '/more',
       act: (root) => {
         page.innerHTML = root.innerHTML;
-        root.querySelector<HTMLButtonElement>('[data-testid="tb-right"] button[aria-label="Account menu"]')!.click();
+        root.querySelector<HTMLButtonElement>('.app-topbar-l button[aria-label="Account menu"]')!.click();
       },
     });
-    const bar = page.querySelector('[data-testid="tb-right"]');
+    const bar = page.querySelector('[data-system="app"] .app-topbar-l');
     expect(bar, 'the top bar is drawn').not.toBeNull();
     expect(bar!.querySelector('[data-testid="tb-bell"]'), 'the bell').not.toBeNull();
-    expect(bar!.querySelector('.tb-mode [aria-label="Simple or Pro layout"]'), 'the Simple/Pro switch').not.toBeNull();
+    expect(bar!.querySelector('a.app-key--lime')?.getAttribute('href'), 'the Trade key opens the desk').toBe('/trade/futures');
     expect(bar!.querySelector('button[aria-label="Account menu"]'), 'the account menu').not.toBeNull();
+    expect(page.querySelector('[aria-label="Simple or Pro layout"]'), 'no Simple/Pro switch').toBeNull();
+    expect(page.querySelector('.web3-switch'), 'no Exchange/Web3 switch').toBeNull();
     const opened = document.createElement('div');
     opened.innerHTML = html;
     const menu = opened.querySelector('.tb-account-menu');
     expect(menu, 'the account menu opens').not.toBeNull();
-    expect(menu!.querySelector('.tb-account-mode [aria-label="Simple or Pro layout"]'), 'the Simple/Pro switch in the menu').not.toBeNull();
+    expect(menu!.querySelector('[aria-label="Simple or Pro layout"], .web3-switch'), 'no switch in the menu').toBeNull();
   });
 });

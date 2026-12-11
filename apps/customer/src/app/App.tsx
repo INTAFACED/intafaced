@@ -261,7 +261,7 @@ export function App() {
     );
   const content = redirectTo ? null : restoring ? (
     framedFallback
-  ) : room?.area === 'public' && session && !room.publicFrame ? (
+  ) : room?.area === 'public' && !room.publicFrame && !guestRequest ? (
     <Shell door={undefined} path={path}>
       {ribbon}
       <RoomBoundary key={path}>

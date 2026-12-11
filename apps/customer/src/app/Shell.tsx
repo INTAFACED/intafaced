@@ -1,15 +1,26 @@
 import { useState, type ReactNode } from 'react';
 import { HideBalancesProvider, ToastProvider, TooltipProvider } from '@intafaced/ui/lit';
+import { Shell as AppShell } from '@intafaced/ui/app';
+import '@intafaced/ui/app/app.css';
+import '@intafaced/ui/app/parts.css';
 import { useSession } from '../features/session/session';
 import { usePreferences } from '../shared/preferences';
+import { useBarSlots } from '../shared/bar-slots';
+import { useBannerOffset } from '../shared/banner-offset';
+import { useMediaQuery } from '../shared/outside';
 import type { Door } from './navigation';
+import { safeReturnTo } from './navigation';
 import { shellCopy } from './shell-copy';
-import { MobileTabs, TopBar } from './TopBar';
+import { AccountButton, TopBar } from './TopBar';
+import { TopSearch } from './TopSearch';
 import { isMerchantArea } from '../features/pay/portal/chrome/model';
 import { SessionNotice } from './SessionNotice';
 import { Button } from '../shared/ui';
 import { currentReturnLocation, navigate } from './location';
 import { AlertPopups } from '../features/notifications/screen/AlertPopups';
+import { BellPopover } from '../features/notifications/screen/BellPopover';
+import { DESK_PATH } from './way-in';
+import { APP_LINKS, appTab } from './app-links';
 
 function drawsDeskTiles(path: string): boolean {
   const pathname = path.split(/[?#]/)[0] ?? path;
@@ -32,32 +43,72 @@ export function useSignOut() {
 
 export function Shell({ door, path, children }: { door?: Door; path: string; children: ReactNode }) {
   const { t } = shellCopy.useCopy();
-  const { language, hideBalances } = usePreferences();
+  const { hideBalances } = usePreferences();
+  const { session, restoring } = useSession();
   const { logoutNote, signOut, retrySignOut } = useSignOut();
+  const slots = useBarSlots();
+  // One search on the page: the bar a screen this wide shows holds it (the app system's bars change at 1024).
+  const wide = useMediaQuery('(min-width: 1024px)');
+  useBannerOffset();
+  const merchant = isMerchantArea(path);
+  const tab = appTab(door, path);
+  const body = (
+    <>
+      {logoutNote === 'not-confirmed' && (
+        <p className="tb-note" role="status">
+          {t('Not signed out yet. Reloading would sign you back in.')}{' '}
+          <Button variant="secondary" onClick={retrySignOut}>
+            {t('Retry')}
+          </Button>
+        </p>
+      )}
+      <SessionNotice />
+      {children}
+    </>
+  );
+  const signIn = `/login?redirect=${encodeURIComponent(safeReturnTo(currentReturnLocation()))}`;
   return (
     <HideBalancesProvider hidden={hideBalances}>
       <TooltipProvider>
         <ToastProvider closeLabel={t('Dismiss')}>
           <AlertPopups />
-          <div className={isMerchantArea(path) ? 'if-app pfo-app' : 'if-app'}>
-            <a href="#main" className="skip-link">
-              {t('Skip to content')}
-            </a>
-            <TopBar door={door} path={path} onSignOut={signOut} />
-            <main id="main" tabIndex={-1} data-panels={drawsDeskTiles(path) ? 'tiles' : undefined}>
-              {logoutNote === 'not-confirmed' && (
-                <p className="tb-note" role="status">
-                  {t('Not signed out yet. Reloading would sign you back in.')}{' '}
-                  <Button variant="secondary" onClick={retrySignOut}>
-                    {t('Retry')}
-                  </Button>
-                </p>
-              )}
-              <SessionNotice />
-              {children}
-            </main>
-            {!isMerchantArea(path) && <MobileTabs door={door} language={language} />}
-          </div>
+          {merchant ? (
+            <div className="if-app pfo-app">
+              <a href="#main" className="skip-link">
+                {t('Skip to content')}
+              </a>
+              <TopBar door={door} path={path} onSignOut={signOut} />
+              <main id="main" tabIndex={-1}>
+                {body}
+              </main>
+            </div>
+          ) : (
+            <div className="if-app">
+              <a href="#main" className="skip-link">
+                {t('Skip to content')}
+              </a>
+              {/* A screen with a bar of its own (the desk) draws no app bar: the account, the bell and the logo menu go
+                  into its bar, and only the phone's tab bar stays, so the way back is one tap. The room stays at one
+                  place in the tree either way, so the desk's bar arriving never remounts it. */}
+              <AppShell
+                tab={slots ? 'trade' : tab}
+                links={APP_LINKS}
+                bare={Boolean(slots)}
+                testBar={false}
+                search={wide ? <TopSearch /> : null}
+                phoneSearch={wide ? null : <TopSearch />}
+                bell={session ? <BellPopover path={path} /> : null}
+                account={session ? <AccountButton onSignOut={signOut} /> : null}
+                guest={session || restoring ? undefined : { desk: DESK_PATH, signIn }}
+                labels={{ nav: t('Main navigation'), tabs: t('Main'), signIn: t('Sign in'), desk: t('Open the desk') }}
+              >
+                <div className="app-room" data-panels={drawsDeskTiles(path) ? 'tiles' : undefined}>
+                  {slots && <TopBar door={door} path={path} onSignOut={signOut} />}
+                  {body}
+                </div>
+              </AppShell>
+            </div>
+          )}
         </ToastProvider>
       </TooltipProvider>
     </HideBalancesProvider>

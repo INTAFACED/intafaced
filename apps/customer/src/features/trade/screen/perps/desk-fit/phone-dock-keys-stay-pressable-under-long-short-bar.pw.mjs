@@ -8,7 +8,7 @@ test('desk at 390x844: every dock key and the foot’s Long and Short are pressa
   page,
 }) => {
   await openDesk(page, 390, 844);
-  const dock = page.getByRole('navigation', { name: 'Customer doors on phone', exact: true });
+  const dock = page.getByRole('navigation', { name: 'Main', exact: true });
   const tabs = page.getByTestId('perps-phone-tabs');
   const layouts = page.getByRole('navigation', { name: 'Layouts' });
   await expect(dock).toBeVisible();
@@ -20,7 +20,7 @@ test('desk at 390x844: every dock key and the foot’s Long and Short are pressa
         const r = el.getBoundingClientRect();
         return [r.left + r.width / 2, r.top + r.height / 2];
       };
-      const keys = [...document.querySelectorAll('nav[aria-label="Customer doors on phone"] a')];
+      const keys = [...document.querySelectorAll('nav[aria-label="Main"] a')];
       const dockTop = Math.min(...keys.map((a) => a.closest('nav').getBoundingClientRect().top));
       const out = {};
       for (const key of keys) {

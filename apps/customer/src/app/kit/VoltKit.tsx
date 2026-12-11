@@ -17,7 +17,6 @@ import { AreaChart, DecimalInput, ListSelect, QuickSend, Sheet, Table, type Colu
 import { HeroFigure } from '../../features/home/screen/volt-parts';
 import { VoltStack } from '../../features/home/screen/VoltStack';
 import type { HomePortfolio } from '../../features/home/screen/deps';
-import { MobileTabs } from '../TopBar';
 import { useResolvedColours } from '../../shared/resolved-colours';
 import {
   Book,
@@ -497,16 +496,6 @@ export default function VoltKit() {
           <StatusTag status="working" />
           <StatusTag status="pending" />
           <StatusTag status="failed" />
-        </div>
-      </Block>
-
-      <Block
-        id="bars"
-        title="The tab bar and the top bar"
-        note="The top bar is this page's own, above. On a phone the pill tab bar floats at the foot of the screen."
-      >
-        <div className="vk-tabbar">
-          <MobileTabs door="Home" language="en" />
         </div>
       </Block>
 

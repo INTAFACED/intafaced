@@ -78,11 +78,6 @@ async function mock(page, overrides = {}) {
   };
 }
 const pro = (page) => page.addInitScript((key) => localStorage.setItem(key, JSON.stringify({ layoutMode: 'pro' })), PREFERENCES_KEY);
-const simple = (page) =>
-  page.addInitScript(
-    (key) => localStorage.getItem(key) ?? localStorage.setItem(key, JSON.stringify({ layoutMode: 'simple' })),
-    PREFERENCES_KEY,
-  );
 const open = async (page, query = '') => {
   await page.goto(`/pro.html${query}`);
   await page.getByTestId('tb').waitFor();
@@ -292,107 +287,6 @@ test('ready state at 1440x900: summary, assets, markets, words, numbers', async 
     await compare.screenshot({ path: join(shots, 'side-by-side-okx-markets.png') });
     await compare.close();
   }
-});
-
-test('the Simple / Pro switch changes Home at once, is remembered, and says what changes', async ({ page }) => {
-  await mock(page);
-  await simple(page);
-  await open(page);
-  await expect(page.getByTestId('if-home')).toBeVisible();
-  await expect(page.getByTestId('if-home-pro')).toHaveCount(0);
-
-  const group = page.getByRole('group', { name: 'Simple or Pro layout' });
-  await expect(group).toBeVisible();
-  await expect(group).toContainText('Simple');
-  await expect(group).toContainText('Pro');
-  expect(Math.round((await group.boundingBox()).height)).toBe(28);
-  await expect(group.getByRole('button', { name: 'Simple' })).toHaveAttribute('aria-pressed', 'true');
-
-  await group.hover();
-  const tip = page.locator('[data-slot="tooltip-content"][data-open]');
-  await expect(tip).toBeVisible();
-  await expect(tip).toContainText('Simple keeps things calm');
-  await expect(tip).toContainText('Pro is denser');
-  expect((await tip.boundingBox()).y).toBeGreaterThanOrEqual(38);
-  await page.screenshot({ path: join(shots, 'switch-tooltip-1440x900.png'), clip: { x: 800, y: 0, width: 640, height: 200 } });
-
-  await group.getByRole('button', { name: 'Pro' }).click();
-  await expect(page.getByTestId('if-home-pro')).toBeVisible();
-  await expect(page.getByTestId('if-home')).toHaveCount(0);
-  await expect(group.getByRole('button', { name: 'Pro' })).toHaveAttribute('aria-pressed', 'true');
-  expect(await page.evaluate((key) => JSON.parse(localStorage.getItem(key)).layoutMode, PREFERENCES_KEY)).toBe('pro');
-
-  await page.reload();
-  await page.getByTestId('if-home-pro').waitFor();
-  await expect(page.getByRole('group', { name: 'Simple or Pro layout' }).getByRole('button', { name: 'Pro' })).toHaveAttribute(
-    'aria-pressed',
-    'true',
-  );
-
-  await page.getByRole('group', { name: 'Simple or Pro layout' }).getByRole('button', { name: 'Simple' }).click();
-  await expect(page.getByTestId('if-home')).toBeVisible();
-  await expect(page.getByTestId('if-home-pro')).toHaveCount(0);
-
-  await page.getByRole('group', { name: 'Simple or Pro layout' }).getByRole('button', { name: 'Simple' }).focus();
-  await page.keyboard.press('ArrowRight');
-  const ring = await page.evaluate(() => {
-    const style = getComputedStyle(document.activeElement);
-    return { name: document.activeElement.textContent, ring: `${style.outlineStyle} ${style.outlineWidth} ${style.outlineColor}` };
-  });
-  await page.waitForTimeout(400);
-  const settled = await page.evaluate(() => getComputedStyle(document.activeElement).outlineColor);
-  expect(ring.name).toBe('Pro');
-  expect(settled).toBe(await tokenColour(page, '--lit-focus'));
-  await page.keyboard.press('Enter');
-  await expect(page.getByTestId('if-home-pro')).toBeVisible();
-});
-
-test('the switch also changes the Trade list: Buy in Simple, Trade in Pro', async ({ page }) => {
-  await mock(page);
-  await simple(page);
-  await open(page, '?screen=trade');
-  const row = page
-    .getByRole('grid', { name: 'Markets' })
-    .getByRole('row', { name: /BTC\/USDT/ })
-    .first();
-  await expect(row.getByRole('button', { name: 'Buy BTC' })).toBeVisible();
-  await page.getByRole('group', { name: 'Simple or Pro layout' }).getByRole('button', { name: 'Pro' }).click();
-  await expect(row.getByRole('button', { name: 'Trade BTC/USDT' })).toBeVisible();
-  await expect(row.getByRole('button', { name: 'Buy BTC' })).toHaveCount(0);
-  await page.mouse.move(0, 300);
-  await page.screenshot({ path: join(shots, 'trade-list-pro-1440x900.png') });
-  await page.getByRole('group', { name: 'Simple or Pro layout' }).getByRole('button', { name: 'Simple' }).click();
-  await expect(row.getByRole('button', { name: 'Buy BTC' })).toBeVisible();
-});
-
-test('the switch is hidden below 1000px, where the top bar has no room for it', async ({ page }) => {
-  await mock(page);
-  for (const width of [390, 768, 999]) {
-    await page.setViewportSize({ width, height: 844 });
-    await open(page);
-    await expect(page.getByRole('group', { name: 'Simple or Pro layout' })).toBeHidden();
-  }
-  await page.setViewportSize({ width: 1000, height: 800 });
-  await expect(page.getByRole('group', { name: 'Simple or Pro layout' })).toBeVisible();
-});
-
-test('below 1000px the same switch is in the account menu, so Pro can always be left (review M2)', async ({ page }) => {
-  await mock(page);
-  await page.setViewportSize({ width: 390, height: 844 });
-  await pro(page);
-  await open(page);
-  await expect(page.getByTestId('if-home-pro')).toBeVisible();
-  await page.getByRole('button', { name: 'Account menu' }).click();
-  const group = page.getByRole('group', { name: 'Simple or Pro layout' });
-  await expect(group).toBeVisible();
-  await expect(group.getByRole('button', { name: 'Pro' })).toHaveAttribute('aria-pressed', 'true');
-  await group.getByRole('button', { name: 'Simple' }).click();
-  await expect(page.getByTestId('if-home')).toBeVisible();
-  await group.getByRole('button', { name: 'Pro' }).click();
-  await expect(page.getByTestId('if-home-pro')).toBeVisible();
-  await page.setViewportSize({ width: 1280, height: 800 });
-  await page.getByRole('button', { name: 'Account menu' }).click();
-  await expect(page.getByRole('group', { name: 'Simple or Pro layout' })).toHaveCount(1);
 });
 
 test('hidden balances show bullets and prices stay', async ({ page }) => {

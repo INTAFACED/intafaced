@@ -10,7 +10,7 @@ for (const [width, height] of [
 ]) {
   test(`desk at ${width}x${height}: each layout's one chart reaches down to the dock, nothing of it under the dock`, async ({ page }) => {
     await openDesk(page, width, height);
-    const dock = page.getByRole('navigation', { name: 'Customer doors on phone', exact: true });
+    const dock = page.getByRole('navigation', { name: 'Main', exact: true });
     await expect(dock).toBeVisible();
     const layouts = page.getByRole('navigation', { name: 'Layouts' });
     for (const tab of ['Trade', 'Chart focus', 'Scanner', 'Options']) {

@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { betaHides, betaRoomList, betaRooms, setBetaAccess } from './beta-volt';
 import { betaOffFeatureFor, isHiddenPath } from './feature-registry';
-import { tabSpecs } from './menus';
+import { APP_LINKS, appMenuLinks } from './app-links';
 import { findRoom, resolveAlias, rooms, searchRooms } from './navigation';
 import betaScreens from './beta-screens.json';
 import betaProofHeld from '../../../../tooling/ci/beta-proof-held.json';
@@ -12,10 +12,7 @@ import { allServices, visibleSections } from '../features/more/screen/tiles';
 
 const shownRooms = new Set(betaScreens.rooms);
 const pathOf = (href: string) => href.split(/[?#]/)[0]!;
-const links = () =>
-  (['simple', 'pro'] as const).flatMap((mode) =>
-    [true, false].flatMap((signedIn) => tabSpecs(mode, signedIn).flatMap((tab) => [tab.href, ...tab.items.map((item) => item.href)])),
-  );
+const links = () => appMenuLinks();
 const ACCOUNT_ROWS = ['/view', '/uc/account', '/uc/safe', '/verification', '/developers', '/pay/onboarding'];
 
 afterEach(() => {
@@ -54,10 +51,7 @@ describe("the beta's menus", () => {
   it("keep Trade's Orders row, whose room (/trade/orders, More's Order history) counts in Volt", () => {
     vi.stubGlobal('__BETA_VOLT_ROOMS__', betaRoomList(betaScreens.rooms, rooms));
     expect(shownRooms.has('/trade/orders')).toBe(true);
-    for (const mode of ['simple', 'pro'] as const) {
-      const trade = tabSpecs(mode, true).find((tab) => tab.door === 'Trade');
-      expect(trade?.items.map((item) => item.href)).toContain('/trade/orders');
-    }
+    expect(searchRooms('order history', 'Personal').map((room) => room.path)).toContain('/trade/orders');
     expect(betaHides('/trade/orders')).toBe(false);
   });
 
@@ -67,13 +61,7 @@ describe("the beta's menus", () => {
     expect(shownRooms.has('/trade/futures')).toBe(true);
     expect(betaHides('/trade/futures', betaList)).toBe(false);
     expect(betaHides('/trade/futures/BTC-PERP', betaList)).toBe(false);
-    for (const mode of ['simple', 'pro'] as const) {
-      const trade = tabSpecs(mode, true).find((tab) => tab.door === 'Trade');
-      expect(
-        trade?.items.map((item) => item.href),
-        `Trade menu in ${mode} mode`,
-      ).toContain('/trade/futures');
-    }
+    expect(APP_LINKS.trade, 'the Trade tab and key open the desk').toBe('/trade/futures');
     const moreTrade = allServices().find((group) => group.id === 'Trade');
     expect(moreTrade?.rooms.map((room) => room.path)).toContain('/trade/futures');
     expect(searchRooms('perp', 'Personal').map((room) => room.path)).toContain('/trade/futures');
@@ -124,8 +112,7 @@ describe("the beta's menus", () => {
       expect(betaHides(sample, betaList), sample).toBe(false);
       expect(isHiddenPath(sample), sample).toBe(false);
     }
-    const simpleTrade = tabSpecs('simple', true).find((tab) => tab.door === 'Trade');
-    expect(simpleTrade?.items.map((item) => item.href)).toContain('/trade/buy');
+    expect(searchRooms('buy', 'Personal').map((room) => room.path)).toContain('/trade/buy');
   });
 
   it('shows API keys and the API permissions reference (/developers/permissions) on the beta (J-developer-03 #7 #9)', () => {
@@ -183,13 +170,6 @@ describe("the beta's menus", () => {
       expect(betaHides(alias, betaList), alias).toBe(false);
       expect(betaOffFeatureFor(alias), alias).toBeUndefined();
       expect(isHiddenPath(alias), alias).toBe(false);
-    }
-    for (const mode of ['simple', 'pro'] as const) {
-      const pay = tabSpecs(mode, true).find((tab) => tab.door === 'Pay');
-      expect(
-        pay?.items.map((item) => item.href),
-        `Pay menu in ${mode} mode`,
-      ).toContain('/p2p');
     }
     expect(visibleSections().flatMap((group) => group.tiles.map((tile) => tile.href))).toContain('/p2p');
     expect(allServices().flatMap((group) => group.rooms.map((room) => room.path))).toContain('/p2p');
@@ -271,7 +251,7 @@ describe("the beta's menus", () => {
       expect(betaOffFeatureFor(path), path).toBeUndefined();
       expect(isHiddenPath(path), path).toBe(false);
     }
-    expect(links().map(pathOf)).toContain('/support');
+    expect(searchRooms('support', 'Personal').map((room) => room.path)).toContain('/support');
     const allRooms = allServices().flatMap((group) => group.rooms.map((room) => room.path));
     for (const path of ['/trade/journal', '/trade/risk/rules', '/help/mule-policy']) expect(allRooms, path).toContain(path);
     for (const blockedPath of ['/rulebook', '/support/chat'])
@@ -280,42 +260,10 @@ describe("the beta's menus", () => {
 
   it('keep every door and row with the switch off, as on the test stack and in CI', () => {
     expect(betaRooms()).toBeUndefined();
-    expect(tabSpecs('simple', true).map((tab) => tab.door)).toEqual(['Home', 'Money', 'Trade', 'Pay', 'More']);
+    expect(Object.keys(APP_LINKS)).toEqual(['home', 'trade', 'money', 'account']);
     expect(links().filter((href) => isHiddenPath(pathOf(href)))).toEqual([]);
     expect(ACCOUNT_ROWS.filter((href) => isHiddenPath(href))).toEqual([]);
     expect(['/pay/scheduled', '/trade/news', '/trade/positions', '/pay/team', '/pay/merchant'].filter(isHiddenPath)).toEqual([]);
-  });
-
-  it('a door whose own room is hidden opens its first shown row, and one with none is dropped', () => {
-    vi.stubGlobal('__BETA_VOLT_ROOMS__', [
-      ['/pay', false],
-      ['/pay/send', false],
-      ['/pay/receive', true],
-      ['/trade', false],
-      ['/trade/spot/:pair', false],
-      ['/trade/buy', false],
-      ['/trade/convert', false],
-      ['/trade/margin', false],
-      ['/trade/futures', false],
-      ['/trade/options', false],
-      ['/trade/copy', false],
-      ['/trade/bots', false],
-      ['/otc', false],
-      ['/execution', false],
-      ['/quant', false],
-      ['/quant/editor', false],
-      ['/money/activity', false],
-      ['/trade/orders', false],
-      ['/trade/positions', false],
-      ['/trade/journal', false],
-      ['/trade/risk/rules', false],
-      ['/trade/markets/downloads', false],
-    ]);
-    const tabs = tabSpecs('simple', true);
-    expect(tabs.find((tab) => tab.door === 'Trade')).toBeUndefined();
-    const pay = tabs.find((tab) => tab.door === 'Pay')!;
-    expect(pay.href).toBe('/pay/receive');
-    expect(pay.items.map((item) => item.href)).not.toContain('/pay/send');
   });
 });
 
