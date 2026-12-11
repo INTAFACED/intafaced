@@ -58,6 +58,9 @@ const ranges = fc
   .filter((rs) => rs[0]!.from >= 0 && rs[rs.length - 1]!.to <= DAY_MS);
 
 describe('Coverage (property)', () => {
+  // Catches: a minimum-width or rounding change to Coverage that lets a short range's bar paint over the real gap
+  // beside it (the coverage bar then shows data where there is none); the example cases pin a few fixed layouts
+  // and miss the close-range orders a property generates.
   it('draws every range where it falls, visible, and leaves part of every gap empty, in any order', () => {
     fc.assert(
       fc.property(
