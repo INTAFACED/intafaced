@@ -734,6 +734,10 @@ test(`${J} #8 opens Journal with more closed fills than one venue page returns a
   const detail = await openTrade(page, E);
   await checkFills(detail, E);
   expect(E.fills.map((f) => f.opening)).toEqual([true, false]);
+  // They see the whole list: every closed trade once, the single-fill trade among them as one row.
+  await openJournal(page, s, { fresh: false });
+  await expect(rows).toHaveCount(trades.length, { timeout: 30_000 });
+  for (const t of trades) await expect(rowOf(page, t)).toBeInViewport();
   await stepPicture();
   await pageFills(s.owner, null);
 });
