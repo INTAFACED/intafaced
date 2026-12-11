@@ -510,7 +510,7 @@
     gap: 0.8571rem;
   }
   /* The indicators named over the price take the Volume word's row under the strip, never the strip's own row: on a
-     narrow panel the readout reaches past 12rem and they drew over its Chg (issue 14973). */
+     narrow panel the readout reaches past 12rem and they would draw over its Chg. */
   .chart-body .st-price-labels {
     inset-block-start: 3.1429rem;
   }
