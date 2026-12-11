@@ -1,11 +1,6 @@
 import { formatAmount, type Amount } from '@intafaced/ledger-client';
 import { postRecipeRequest, type PostRecipeCall } from '@intafaced/ledger-client/post-recipe';
 
-/**
- * A futures close's profit, loss and margin release, named on the ledger's `postRecipe` door (`futuresRealizeProfit`,
- * `futuresRealizeLoss`, `futuresMarginRelease`): the ledger builds the post. The ids are business keys: the close's, the
- * fill's, the tranche's or the ADL pair's root, or the release's sequence.
- */
 export function futuresProfitCall(input: {
   profitId: string;
   positionId: string;
@@ -46,7 +41,6 @@ export function futuresLossCall(input: {
   };
 }
 
-/** `releaseId` is the release's sequence (`2`) or a fill's or settlement's own root (`<root>:release`). */
 export function futuresReleaseCall(input: {
   releaseId: string | number;
   positionId: string;
@@ -68,7 +62,6 @@ export function futuresReleaseCall(input: {
   };
 }
 
-/** The ledger key the door books this call under: what a replay looks up before it posts again. */
 export function callKey(call: PostRecipeCall): string {
   return postRecipeRequest(call).request.idempotencyKey;
 }

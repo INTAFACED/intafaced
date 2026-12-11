@@ -1,7 +1,3 @@
-/**
- * Customer desk blockers and the closed control-disposition set.
- * Sentences stay on copy.opsStatus. Stop never returns a flatten disposition.
- */
 import type { Principal } from '@intafaced/auth';
 import { createEdgeContext, encodePrincipal, signPrincipalHeader } from '@intafaced/contracts';
 import { TRPCError } from '@trpc/server';
@@ -26,7 +22,6 @@ import { MemoryCopyFollowStore } from './follow-store.js';
 import { GateOpenLedger, OPEN_FOLLOW_GATE } from './test/follow-gate.fixture.js';
 import type { StepUpCheck } from '@intafaced/contracts';
 
-/** Identity's step-up, approving: these tests are about the close-all itself (the gate's own tests are in copy-flatten-step-up.test.ts). */
 const approveStepUp: StepUpCheck = { require: async () => ({ stepUpEventId: 'appr-test', consumedAt: null, replayed: false }) };
 
 const SECRET = 'copy-desk-blockers-edge-secret-32chars';
@@ -36,7 +31,6 @@ const SESSION = '00000000-0000-4000-8000-0000000000a3';
 const futureExpiry = '2099-12-01T00:00:00.000Z';
 const FORBIDDEN_WIRE = /DIRECTION|D26-|§|leader_share_bps|TRADE_COPY_PLACE_MIRROR|copy\.placeMirror/;
 
-/** Every object key at any depth. Arrays are walked; their indexes are not keys. */
 function collectKeys(value: unknown): string[] {
   const keys: string[] = [];
   const walk = (node: unknown) => {

@@ -15,22 +15,12 @@ import { copyReserveKey, type CopyCursor, type CopyEnvelope, type CopyFollow } f
 import { parseAlgoPlaceGrant } from '../algo/durable-principal.js';
 import { dropFollowSessionKey, overlayFollowSessionKey, persistFollowSessionKey } from './session-key.js';
 
-/** postgres.js surfaces PG SQLSTATE on `err.code`. */
 export function isPgUniqueViolation(err: unknown): boolean {
   return typeof err === 'object' && err !== null && (err as { code?: string }).code === '23505';
 }
 
-/** The one-live-follow-per-leader index: unique `(follower_id, leader_id)` among ACTIVE or PAUSED follows. */
 export const COPY_FOLLOW_LIVE_INDEX = 'copy_follows_follower_leader_live_idx';
 
-/**
- * Unique `(follower_id, leader_id)` among live (ACTIVE or PAUSED) follows is the durable already-following gate.
- * Concurrent follows can both pass the list check; the index must not leak a
- * raw 23505 onto the wire (same honesty as fill-sequence-conflict). saveFollow's `ON CONFLICT (follow_id)` does not
- * absorb this index, so the same venue press sent twice at once meets it too: startVenueFollow answers the row that won.
- * A 23505 on another named key is not "already following" and passes through; one with no constraint name
- * (a store fake) still maps.
- */
 export function rethrowCopyFollowUnique(err: unknown): never {
   const constraint = typeof err === 'object' && err !== null && 'constraint_name' in err ? err.constraint_name : undefined;
   if (isPgUniqueViolation(err) && (constraint === undefined || constraint === COPY_FOLLOW_LIVE_INDEX)) {
@@ -39,11 +29,6 @@ export function rethrowCopyFollowUnique(err: unknown): never {
   throw err;
 }
 
-/**
- * Unique fill_id on fee-share claim. A 23505 with no re-read row must not
- * 500 the door — map to the same refuse as a second leader. Not a ledger
- * throw: wrapping those as CopyError would unclaim after a sweep.
- */
 export function rethrowCopyFeeShareUnique(err: unknown): never {
   if (isPgUniqueViolation(err)) {
     throw new CopyError('Fill already settled for another leader — refuse fee-share', 'trade.copy_settle_refused');
@@ -51,70 +36,21 @@ export function rethrowCopyFeeShareUnique(err: unknown): never {
   throw err;
 }
 
-/**
- * Typed product refuses fire before ledger recipes. Unclaim a CopyError
- * only when **this call INSERTed** the pending row (pre-post) **and
- * reserveEarnings has not run**. Fill-not-found / wrong owner / killed /
- * not-mirrored / pre-follow / blank / expired must not burn the once-key
- * on first insert. After reserve, never DELETE unique fill_id — even if
- * stamp 0-row throws CopyError (cap is already consumed). Retry of leftover
- * pending that then CopyErrors must **keep** unique fill_id — DELETE would
- * let follow B pay. A ledger or crash throw may have swept or paid — keep
- * unique fill_id.
- */
 export function isCopyFeeSharePrePostUnclaim(err: unknown): boolean {
   return err instanceof CopyError;
 }
 
-/** DELETE unique fill_id only on pre-reserve CopyError from this call's INSERT. */
 export function shouldUnclaimCopyFeeShareClaim(insertedThisCall: boolean, err: unknown, reservedThisCall = false): boolean {
   return insertedThisCall && !reservedThisCall && isCopyFeeSharePrePostUnclaim(err);
 }
 
-/** `runFeeShareSettleOnce` body — skip reserve / unclaim when leftover or post-reserve. */
 export type FeeShareSettleOnceContext = { readonly insertedThisCall: boolean; reservedThisCall: boolean };
-
-/**
- * Durable copy-follow store (trade.copy residual — same pattern as #1010 TWAP).
- *
- * Process Maps lose follows/exposure on restart. This store keeps the envelope
- * + open exposure so a restarted process resumes the same parent state.
- * §8 rates stay refuse-closed in CopyService — this never invents them.
- *
- * Cap-critical counters use atomic reserve/add primitives so concurrent
- * settleFeeShare / planMirrorForFollow cannot over-pay or over-expose (#1191).
- *
- * Mirrored leader fills are claimed by (followId, fillId). A redelivered
- * observation must return the prior plan and never bump exposure again —
- * same business-key shape as fee-share settle / ledger fill keys. Mirror claims
- * serialise on `exp:${followId}` so they compose with addExposureIfUnderCap.
- *
- * Fee-share settle is claimed once per fillId (any follow). Unique fill_id
- * INSERT commits **before** ledger recipes (`copy-fee:${fillId}` sweep,
- * `copy-leader-share:${fillId}:${leaderId}` payout). Crash after post cannot
- * pay a second leader: the row is already there, unique-violation refuses.
- * Same-follow **pending** (`settled=false`, no skip) retries `run` — crash
- * after INSERT or a post-throw must not poison follow A. Terminal rows
- * (settled or cap/zero skip) never re-run. Other follow unique-refuses.
- * Unclaim CopyError only when this call INSERTed (`insertedThisCall`) and
- * `reservedThisCall` is still false. After reserveEarnings, never DELETE —
- * stamp 0-row CopyError keeps the row. Leftover pending retry that then
- * CopyErrors keeps the row. Any other throw from `run` may have posted —
- * keep the unique fill_id.
- * Ledger keys alone are not enough: payout keys include leaderId, so two
- * leaders would both post from one house pot. Pending retry must not
- * re-reserve a fill that already occupied cap (`cappedLeaderShare` on the
- * pending row). Reserve+stamp is one store step so leftover stamp-0 cannot
- * mean both never-reserved and reserved-stamp-lost (`copy-fee:${fillId}` /
- * `copy-leader-share:${fillId}:${leaderId}`).
- */
 
 export interface CopyPeriodStats {
   readonly earningsPaid: Amount;
   readonly roundTrips: number;
 }
 
-/** Result of atomically claiming leader fee-share headroom under the period cap. */
 export type ReserveEarningsResult = {
   readonly reserved: Amount;
   readonly newPaid: Amount;
@@ -123,10 +59,6 @@ export type ReserveEarningsResult = {
 
 export type AddExposureResult = { readonly ok: true; readonly newExposure: Amount } | { readonly ok: false; readonly current: Amount };
 
-/**
- * Prior mirror plan stored under a claimed leader fillId.
- * Enough to re-present the plan on redelivery without re-running envelope math.
- */
 export interface StoredMirrorPlan {
   readonly fillId: string;
   readonly followId: string;
@@ -139,24 +71,12 @@ export interface StoredMirrorPlan {
   readonly nextExposure: Amount;
 }
 
-/**
- * Result of claiming a leader fill for mirror under one follow.
- *
- * - `duplicate` — fillId already claimed; exposure untouched; return prior plan.
- * - `claimed` — first time; exposure advanced; plan persisted.
- * - `cap_exceeded` — would breach maxAggregate; nothing recorded.
- * - `drawdown_stop` — peak minus the current result is at the cap; nothing recorded.
- */
 export type ClaimMirrorFillResult =
   | { readonly status: 'duplicate'; readonly plan: StoredMirrorPlan }
   | { readonly status: 'claimed'; readonly plan: StoredMirrorPlan }
   | { readonly status: 'cap_exceeded'; readonly current: Amount }
   | { readonly status: 'drawdown_stop'; readonly peak: Amount };
 
-/**
- * Prior fee-share settle under a claimed (follow, fill). Enough to re-present
- * on redelivery without re-running reserve / ledger.
- */
 export interface StoredSettledFeeShare {
   readonly fillId: string;
   readonly followId: string;
@@ -175,19 +95,10 @@ export type RunFeeShareSettleOnceResult =
   | { readonly status: 'duplicate'; readonly record: StoredSettledFeeShare }
   | { readonly status: 'claimed'; readonly record: StoredSettledFeeShare };
 
-/**
- * Crash leftover / post-throw keep-claim: zeros, `settled=false`, no skip.
- * Cap/zero skips also use `settled=false` but they already finished `run`.
- */
 export function isPendingFeeShareClaim(record: StoredSettledFeeShare): boolean {
   return record.settled === false && record.skippedReason === null;
 }
 
-/**
- * Durable reserved amount on a leftover pending row. Stamp-0 means reserve
- * never committed (crash-before-reserve, or stamp failed and rolled back).
- * After reserve+stamp in one step, a committed reserve cannot stay stamp-0.
- */
 export function stampedPendingFeeShareReserve(record: StoredSettledFeeShare | null | undefined): Amount {
   return record && isPendingFeeShareClaim(record) ? record.cappedLeaderShare : 0n;
 }
@@ -195,10 +106,6 @@ export function stampedPendingFeeShareReserve(record: StoredSettledFeeShare | nu
 export type ExistingFeeShareClaimResolution =
   { readonly action: 'duplicate'; readonly record: StoredSettledFeeShare } | { readonly action: 'retry' };
 
-/**
- * Other follow on this fill_id unique-refuses (no second pay). Same-follow
- * pending retries `run`. Terminal same-follow is a duplicate.
- */
 export function resolveExistingFeeShareClaim(followId: string, existing: StoredSettledFeeShare): ExistingFeeShareClaimResolution {
   if (existing.followId !== followId) {
     throw new CopyError('Fill already settled for another leader — refuse fee-share', 'trade.copy_settle_refused');
@@ -207,7 +114,6 @@ export function resolveExistingFeeShareClaim(followId: string, existing: StoredS
   return { action: 'duplicate', record: existing };
 }
 
-/** Prior follower place under a claimed (follow, leader fill). */
 export interface StoredPlacedMirror {
   readonly followId: string;
   readonly fillId: string;
@@ -221,75 +127,25 @@ export type RunPlaceMirrorOnceResult =
   | { readonly status: 'claimed'; readonly record: StoredPlacedMirror };
 
 export interface CopyFollowStore {
-  /**
-   * Linearize every action for one follow across processes.
-   *
-   * Kill/unfollow acknowledgements wait for an already-started mirror/settle;
-   * after acknowledgement, no later action can pass a stale follow snapshot.
-   */
   runFollowExclusive<T>(followId: string, run: (lockedStore: CopyFollowStore) => Promise<T>): Promise<T>;
   saveFollow(follow: CopyFollow, exposure?: Amount): Promise<void>;
   getFollow(followId: string): Promise<CopyFollow | null>;
   deleteFollow(followId: string): Promise<void>;
-  /** All follows (hydrate / ops). Product desk uses listFollowsByFollower. */
   listFollows(): Promise<CopyFollow[]>;
-  /**
-   * Follows the copy driver may act for: unexpired, with an unrevoked session key and a place grant, in one of `states`
-   * (ACTIVE when left out).
-   */
   listCopyingFollows(now: Date, states?: readonly CopyRelationshipState[]): Promise<CopyFollow[]>;
-  /**
-   * Move the follow's copy cursor. `forward` never moves it back (a slower sweep cannot undo a later one); `reset`
-   * sets it outright, when copying is turned on. Only this writes the cursor: saving a follow leaves it alone.
-   */
   setCopyCursor(followId: string, cursor: CopyCursor, mode: 'forward' | 'reset'): Promise<void>;
-  /** Caller-scoped list — never loads another follower's envelope. Desk passes a published limit; uniqueness omits it. */
   listFollowsByFollower(followerId: string, limit?: number): Promise<CopyFollow[]>;
-  /** ACTIVE follows of one leader. The count only — no follower identity. */
   countActiveFollowsByLeader(leaderId: string): Promise<number>;
-  /**
-   * The unused part of one follower's held reserves in one asset: each reserve less its follow's open exposure (which
-   * the ledger's available balance already leaves out). Released reserves and stopping, detached or expired follows do
-   * not count.
-   */
   sumUnusedReserves(followerId: string, asset: string): Promise<Amount>;
-  /** Serialises reserve checks for one follower and asset until the surrounding transaction ends. */
   lockReserves(followerId: string, asset: string): Promise<void>;
-  /**
-   * Serialises new follows of one follower and leader until the surrounding transaction ends. Two inserts racing on
-   * the follow id and the one-live-follow index each wait on the other's speculative row and deadlock (40P01);
-   * taken first, the second waits for the first to commit and then meets its row.
-   */
   lockFollowerLeader(followerId: string, leaderId: string): Promise<void>;
   getExposure(followId: string): Promise<Amount>;
   setExposure(followId: string, amount: Amount): Promise<void>;
-  /**
-   * Atomically add `delta` to exposure when `current + delta <= maxAggregate`.
-   * Concurrent mirrors cannot both clear a near-cap check.
-   */
   addExposureIfUnderCap(followId: string, delta: Amount, maxAggregate: Amount): Promise<AddExposureResult>;
   getPeriodStats(pairKey: string): Promise<CopyPeriodStats>;
   setPeriodStats(pairKey: string, stats: CopyPeriodStats): Promise<void>;
-  /**
-   * Atomically claim up to `amount` of remaining cap headroom and +1 round-trip.
-   * `reserved = min(amount, max(cap - paid, 0))`. Always increments round-trips
-   * (including when reserved is 0) so decay still advances on cap skips.
-   */
   reserveEarnings(pairKey: string, amount: Amount, cap: Amount): Promise<ReserveEarningsResult>;
-  /**
-   * Stamp the reserved amount on a pending unique fill_id **before** ledger
-   * post. Leftover retry skip-reserves and re-posts this amount — never
-   * `grossLeaderShare`, never a live cap/zero skip over a paid fill.
-   * 0-row UPDATE throws — CopyService must not post an unstamped reserve.
-   */
   savePendingFeeShareReserve(followId: string, fillId: string, reserved: Amount): Promise<void>;
-  /**
-   * Reserve cap headroom and stamp the pending unique fill_id in **one**
-   * step. Leftover pending with a committed reserve then has
-   * `cappedLeaderShare > 0` (retry must not call reserveEarnings again).
-   * Stamp 0-row / throw rolls the reserve back — refuse to keep a consumed
-   * slot the row cannot record. Same CopyError as savePendingFeeShareReserve.
-   */
   reserveAndStampPendingFeeShare(
     pairKey: string,
     amount: Amount,
@@ -297,84 +153,30 @@ export interface CopyFollowStore {
     followId: string,
     fillId: string,
   ): Promise<ReserveEarningsResult>;
-  /**
-   * Roll back a prior reserve. Settle does not call this when unique fill_id
-   * is kept (post-throw) — releasing would let a later fill occupy the same
-   * cap while leftover retry skip-reserves and pays again.
-   */
   releaseEarnings(pairKey: string, amount: Amount): Promise<void>;
-  /** Drop a pair's churn counters — used when the follow itself goes away. */
   clearPeriodStats(pairKey: string): Promise<void>;
-  /**
-   * Look up a previously claimed mirror for (follow, leader fill).
-   * Null when this fill has never been mirrored under this follow.
-   */
   getMirroredFill(followId: string, fillId: string): Promise<StoredMirrorPlan | null>;
-  /**
-   * The quote amount of the buys this follow copied, in one market and/or from a moment on (the per-contract and daily
-   * caps, CB-copy-06). Read under runFollowExclusive, so a concurrent copy of the same follow can't slip between.
-   */
   sumCopiedBuys(followId: string, scope: { readonly marketId?: string; readonly since?: Date }): Promise<Amount>;
-  /**
-   * Atomically claim a leader fillId for this follow and apply notional to
-   * exposure when under cap. Same fillId twice → prior plan, no second bump.
-   *
-   * Serialises on followId (same exclusive domain as addExposureIfUnderCap)
-   * so concurrent first-claims cannot both advance.
-   */
   claimMirrorFill(input: {
     followId: string;
     fillId: string;
     maxAggregate: Amount;
     plan: Omit<StoredMirrorPlan, 'nextExposure'>;
-    /** When the copy is claimed; the daily cap counts by it. Omitted → the store's clock. */
     at?: Date;
-    /**
-     * When set, the peak result is raised under the same transaction as the
-     * plan insert. A stop writes nothing.
-     */
     drawdown?: { readonly current: Amount; readonly cap: Amount };
   }): Promise<ClaimMirrorFillResult>;
   releaseRefusedMirror(followId: string, fillId: string): Promise<Amount>;
-  /**
-   * Placed mirrors of this follow whose order is not terminal.
-   * A missing row or unreadable status counts as open. Another follow's
-   * orders are not included.
-   */
   countOpenMirrors(followId: string): Promise<number>;
-  /**
-   * Look up a previously claimed fee-share settle for (follow, fill).
-   * Null when this fill has never been settled under this follow.
-   */
   getSettledFeeShare(followId: string, fillId: string): Promise<StoredSettledFeeShare | null>;
-  /**
-   * Run fee-share settle body at most once per fillId (all follows).
-   * Claims the unique fill_id row **before** `run` (ledger sweep + rewardPay).
-   * Same-follow pending retries `run`. Terminal same-follow redelivery
-   * returns the prior record without re-running. A different follow on the
-   * same fill throws `trade.copy_settle_refused` (even while pending).
-   * `run` throws: unclaim CopyError only when this call INSERTed and
-   * reserve has not run; leftover / post-reserve keeps the row (second
-   * leader unique-violates).
-   */
   runFeeShareSettleOnce(
     followId: string,
     fillId: string,
     run: (ctx: FeeShareSettleOnceContext) => Promise<StoredSettledFeeShare>,
   ): Promise<RunFeeShareSettleOnceResult>;
-  /**
-   * Run follower place at most once per (followId, fillId).
-   * Redelivery returns the prior order and does not call placeOrder again.
-   */
   runPlaceMirrorOnce(followId: string, fillId: string, run: () => Promise<StoredPlacedMirror>): Promise<RunPlaceMirrorOnceResult>;
-  /** The copy already placed for this leader fill under this follow, or null. */
   getPlacedMirror(followId: string, fillId: string): Promise<StoredPlacedMirror | null>;
 }
 
-/**
- * Per-key async mutex — serialises reserve/add/claim critical sections on Memory.
- * Promise-chain: each caller awaits the previous, then holds until done.
- */
 function createExclusiveQueue() {
   const tails = new Map<string, Promise<void>>();
   return async function exclusive<T>(key: string, fn: () => Promise<T> | T): Promise<T> {
@@ -407,10 +209,6 @@ function settleKey(followId: string, fillId: string): string {
   return `${followId}\0${fillId}`;
 }
 
-/**
- * Unique fill_id claim written *before* ledger recipes. Zeros / blank asset
- * until `run` completes; crash leftover still unique-violates a second leader.
- */
 function pendingFeeShareClaim(followId: string, fillId: string, leaderId: string, followerId: string): StoredSettledFeeShare {
   return {
     fillId,
@@ -427,29 +225,21 @@ function pendingFeeShareClaim(followId: string, fillId: string, leaderId: string
   };
 }
 
-/** A stopped (close-only too) or detached follow places no new copies, so its reserve is released. */
 function reserveEnds(follow: CopyFollow): boolean {
   const state = followRelationshipState(follow);
   return state === 'STOPPING' || state === 'CLOSE_ONLY' || state === 'DETACHED';
 }
 
-/** In-memory store — default for unit tests and single-process dev. */
 export class MemoryCopyFollowStore implements CopyFollowStore {
   private readonly follows = new Map<string, CopyFollow>();
-  /** Reserve rows of removed follows: the record stays, released. */
   readonly releasedReserves = new Map<string, NonNullable<CopyFollow['reserve']>>();
   private readonly exposure = new Map<string, Amount>();
   private readonly period = new Map<string, CopyPeriodStats>();
-  /** Keyed `${followId}\0${fillId}` — one plan per leader fill under a follow. */
   private readonly mirrored = new Map<string, StoredMirrorPlan>();
   private readonly mirroredAt = new Map<string, Date>();
-  /** Keyed `${followId}\0${fillId}` — one fee-share settle per follower fill. */
   private readonly settled = new Map<string, StoredSettledFeeShare>();
-  /** Keyed fillId — one fill shares with at most one leader, including after unfollow. */
   private readonly settledByFill = new Map<string, StoredSettledFeeShare>();
-  /** Keyed `${followId}\0${fillId}` — one follower place per leader fill. */
   private readonly placed = new Map<string, StoredPlacedMirror>();
-  /** Order id → status. Missing and null both count as open. */
   private readonly orderState = new Map<string, string | null>();
   private readonly exclusive = createExclusiveQueue();
 
@@ -469,7 +259,6 @@ export class MemoryCopyFollowStore implements CopyFollowStore {
         throw new CopyError('Already following this leader', 'trade.copy_already_following');
       }
     }
-    // The reserve is held once and only ever released, the same as the SQL row.
     const held = this.follows.get(follow.followId)?.reserve ?? follow.reserve;
     const reserve = held && held.releasedAt === null && reserveEnds(follow) ? { ...held, releasedAt: new Date() } : held;
     const copyCursor = this.follows.get(follow.followId)?.copyCursor;
@@ -492,8 +281,6 @@ export class MemoryCopyFollowStore implements CopyFollowStore {
     this.follows.delete(followId);
     dropFollowSessionKey(followId);
     this.exposure.delete(followId);
-    // Drop claimed mirrors for this envelope. A re-follow gets a new followId
-    // and must not inherit old fill claims (fresh session budget).
     for (const key of [...this.mirrored.keys()]) {
       if (key.startsWith(`${followId}\0`)) {
         this.mirrored.delete(key);
@@ -504,7 +291,6 @@ export class MemoryCopyFollowStore implements CopyFollowStore {
         this.settled.delete(key);
       }
     }
-    // Keep settledByFill — a fill already shared must not pay a new follow.
     for (const key of [...this.placed.keys()]) {
       if (key.startsWith(`${followId}\0`)) {
         this.placed.delete(key);
@@ -546,11 +332,9 @@ export class MemoryCopyFollowStore implements CopyFollowStore {
   }
 
   async lockReserves(): Promise<void> {
-    // One process, no concurrent writers in tests.
   }
 
   async lockFollowerLeader(): Promise<void> {
-    // One process: saveFollow does not interleave.
   }
 
   async countActiveFollowsByLeader(leaderId: string): Promise<number> {
@@ -682,7 +466,6 @@ export class MemoryCopyFollowStore implements CopyFollowStore {
     at?: Date;
     drawdown?: { readonly current: Amount; readonly cap: Amount };
   }): Promise<ClaimMirrorFillResult> {
-    // Same exclusive domain as addExposureIfUnderCap (`exp:${followId}`).
     const fillId = canonicalizeCopyFillId(input.fillId);
     return this.exclusive(`exp:${input.followId}`, () => {
       const key = mirrorKey(input.followId, fillId);
@@ -756,10 +539,6 @@ export class MemoryCopyFollowStore implements CopyFollowStore {
     fillId: string,
     run: (ctx: FeeShareSettleOnceContext) => Promise<StoredSettledFeeShare>,
   ): Promise<RunFeeShareSettleOnceResult> {
-    // Exclusive on fillId so two follows cannot both pass a null lookup
-    // and both reserve / pay two leaders from one house fee. Claim the
-    // fill *before* `run` so a second follow sees the once-key even while
-    // ledger recipes are in flight (SQL unique fill_id is the durable form).
     const id = canonicalizeCopyFillId(fillId);
     return this.exclusive(`settle-fill:${id}`, async () => {
       let insertedThisCall = false;
@@ -812,7 +591,6 @@ export class MemoryCopyFollowStore implements CopyFollowStore {
   }
 }
 
-/** Orders two cursors by time, then fill id (a null id is the moment itself, before any fill at that time). */
 function compareCopyCursor(a: CopyCursor, b: CopyCursor): number {
   const byTime = a.at.getTime() - b.at.getTime();
   if (byTime !== 0) return byTime;
@@ -821,10 +599,6 @@ function compareCopyCursor(a: CopyCursor, b: CopyCursor): number {
   return x < y ? -1 : x > y ? 1 : 0;
 }
 
-/**
- * Whether the copy driver may act for this follow now. By default only an ACTIVE follow; the driver also visits PAUSED
- * follows (to log what it skipped) and CLOSE_ONLY follows (to mirror the leader's closes) by naming those states.
- */
 function isCopying(follow: CopyFollow, now: Date, states: readonly CopyRelationshipState[] = ['ACTIVE']): boolean {
   return (
     follow.placeGrant !== undefined &&
@@ -877,11 +651,6 @@ type MirroredFillRow = {
   next_exposure: string;
 };
 
-/**
- * Rows written before the `::text::jsonb` fix hold the list as a JSON string
- * (`'["BTC/USDT"]'`). Parse those instead of reading them as empty, or the next
- * load-and-save in copy-service would overwrite the follower's real markets.
- */
 export function marketsFromJson(raw: unknown): string[] {
   let value = raw;
   if (typeof value === 'string') {
@@ -902,7 +671,6 @@ type CopyRulesJson = {
   maxPerDay?: string;
 };
 
-/** The follower's own copy rules (follow-rules.ts) as the `copy_rules` column holds them: decimal strings, never numbers. */
 function copyRulesToJson(envelope: CopyEnvelope): CopyRulesJson {
   return {
     ...(envelope.sizingMode ? { sizingMode: envelope.sizingMode } : {}),
@@ -1005,12 +773,6 @@ function rowToMirrored(row: MirroredFillRow): StoredMirrorPlan {
   };
 }
 
-/**
- * SQL store.
- *
- * Mirrored fills live in `trade.copy_mirrored_fills` (PK follow_id + fill_id).
- * Migration: drizzle/0021_copy_mirrored_fills.sql. Unit tests use Memory.
- */
 const ReleasedPlanRow = z.object({ notional: z.string() });
 
 export class SqlCopyFollowStore implements CopyFollowStore {
@@ -1019,12 +781,6 @@ export class SqlCopyFollowStore implements CopyFollowStore {
     private readonly lockedFollowId?: string,
   ) {}
 
-  /**
-   * Pool sql has `.begin`. postgres `reserve()` returns tagged sql + `.release`
-   * only — calling `.begin` on a reserved client throws after unique INSERT.
-   * Exclusive already holds the session (advisory lock); issue BEGIN/COMMIT
-   * as SQL on that connection.
-   */
   private async withSessionTxn<T>(run: (sql: Queryable) => Promise<T>): Promise<T> {
     const begin = (this.sql as { begin?: Sql['begin'] }).begin;
     if (typeof begin === 'function') {
@@ -1039,18 +795,12 @@ export class SqlCopyFollowStore implements CopyFollowStore {
       try {
         await this.sql.unsafe('ROLLBACK');
       } catch {
-        // runFollowExclusive still releases the reserved session
       }
       throw err;
     }
   }
 
   private async withAdvisoryLock<T>(key: string, run: () => Promise<T>): Promise<T> {
-    // Session locks must be acquired and released on the SAME physical
-    // connection. `sql.reserve()` pins one; issuing lock/unlock through the pool
-    // can unlock a different session and silently leave the first lock behind.
-    // A store built on an already-reserved connection (runFollowExclusive) has
-    // no pool to reserve from. Take the second lock on that same session.
     if (typeof this.sql.reserve !== 'function') {
       await this.sql`SELECT pg_advisory_lock(hashtext(${key}))`;
       try {
@@ -1083,9 +833,6 @@ export class SqlCopyFollowStore implements CopyFollowStore {
     try {
       await connection`SELECT pg_advisory_lock(hashtext(${lockKey}))`;
       locked = true;
-      // Every guarded query uses the same pinned connection. Holding a session
-      // lock on one pool connection while querying through another can exhaust
-      // the pool when many follows settle concurrently.
       return await run(new SqlCopyFollowStore(connection, followId));
     } finally {
       try {
@@ -1163,11 +910,6 @@ export class SqlCopyFollowStore implements CopyFollowStore {
     persistFollowSessionKey(follow);
   }
 
-  /**
-   * The reserve row rides on the follow write: held once by its business key, released when the follow stops or
-   * detaches. A new follow row with a released reserve (the same follow id followed again after a removal) holds it
-   * again; an update of an existing follow never does.
-   */
   private async writeReserve(follow: CopyFollow, newFollowRow: boolean): Promise<void> {
     if (follow.reserve) {
       await this.sql`
@@ -1189,7 +931,6 @@ export class SqlCopyFollowStore implements CopyFollowStore {
     `;
   }
 
-  /** The columns every follow read selects after follow_id, follower_id, leader_id, region, permitted_markets. */
   private followColumns() {
     return this.sql`max_notional_per_order::text, max_aggregate_exposure::text,
       max_loss::text, max_slippage_bps, max_concurrent, max_drawdown::text,
@@ -1233,12 +974,9 @@ export class SqlCopyFollowStore implements CopyFollowStore {
   }
 
   async deleteFollow(followId: string): Promise<void> {
-    // Keep copy_settled_fee_shares — unique fill_id must survive unfollow
-    // so a re-follow cannot share the same fill with a second leader.
     await this.sql`DELETE FROM copy_mirrored_fills WHERE follow_id = ${followId}`;
     await this.sql`DELETE FROM copy_placed_mirrors WHERE follow_id = ${followId}`;
     await this.sql`DELETE FROM copy_follows WHERE follow_id = ${followId}`;
-    // After the follow row: a crash between the two leaves a reserve with no follow, which sumUnusedReserves skips.
     await this.releaseReserve(followId);
     dropFollowSessionKey(followId);
   }
@@ -1368,8 +1106,6 @@ export class SqlCopyFollowStore implements CopyFollowStore {
   }
 
   async reserveEarnings(pairKey: string, amount: Amount, cap: Amount): Promise<ReserveEarningsResult> {
-    // Transaction: row lock + claim headroom + bump round-trips. Concurrent
-    // settlers serialise here so paid + reserved never exceeds cap.
     return await this.withSessionTxn(async (tx) => {
       await tx`
         INSERT INTO copy_period_stats (pair_key, earnings_paid, round_trips, updated_at)
@@ -1554,8 +1290,6 @@ export class SqlCopyFollowStore implements CopyFollowStore {
     const notionalStr = formatAmount(input.plan.notional);
     const maxStr = formatAmount(input.maxAggregate);
 
-    // Transaction: lock follow row → check fill claim → drawdown peak →
-    // bump exposure under cap → insert mirrored plan. A stop writes nothing.
     return await this.withSessionTxn(async (tx) => {
       const followRows = await tx<Array<{ exposure: string; peak_result: string | null }>>`
         SELECT exposure::text, peak_result::text AS peak_result
@@ -1565,7 +1299,6 @@ export class SqlCopyFollowStore implements CopyFollowStore {
       `;
       const followRow = followRows[0];
       if (!followRow) {
-        // Follow vanished mid-flight — treat as cap refuse rather than invent.
         return { status: 'cap_exceeded' as const, current: 0n };
       }
 
@@ -1709,9 +1442,6 @@ export class SqlCopyFollowStore implements CopyFollowStore {
           return { status: 'duplicate' as const, record: resolved.record };
         }
       } else {
-        // Claim unique fill_id BEFORE ledger recipes. Payout keys include
-        // leaderId (`copy-leader-share:${fillId}:${leaderId}`); a crash after
-        // post used to leave no row, so a second follow paid a second leader.
         const follow = await this.getFollow(followId);
         const claim = pendingFeeShareClaim(followId, id, follow?.leaderId ?? '', follow?.followerId ?? '');
         try {
@@ -1762,7 +1492,6 @@ export class SqlCopyFollowStore implements CopyFollowStore {
                WHERE follow_id = ${followId} AND fill_id = ${id}
             `;
           } catch {
-            // Leftover claim is fail-closed: second leader still unique-violates.
           }
         }
         throw err;
@@ -1789,9 +1518,6 @@ export class SqlCopyFollowStore implements CopyFollowStore {
       return { status: 'claimed' as const, record: saved };
     };
     const fillLockKey = `copy-settle-fill:${id}`;
-    // CopyService holds the per-follow lock on this pinned connection.
-    // Take the fill lock on the SAME session so two follows cannot both
-    // pass the empty lookup. Unique INSERT is the crash-safe once-key.
     if (this.lockedFollowId === followId) {
       await this.sql`SELECT pg_advisory_lock(hashtext(${fillLockKey}))`;
       try {
@@ -1847,8 +1573,6 @@ export class SqlCopyFollowStore implements CopyFollowStore {
       }
       return { status: 'claimed' as const, record };
     };
-    // One lock per follow, not per fill: the concurrency cap counts open mirrors,
-    // so two different fills of one follow must not both read the same count.
     return this.withAdvisoryLock(`copy-place:${followId}`, placeOnce);
   }
 }

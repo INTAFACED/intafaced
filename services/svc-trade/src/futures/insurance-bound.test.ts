@@ -1,9 +1,3 @@
-/**
- * Insurance shortfall bound — the MECHANISM, not fund capitalisation policy.
- *
- * Proves: recipe-derived account, zero shortfall always ok, underfunded refuses
- * with the account named, funded shortfall passes. No target size is invented.
- */
 import { describe, expect, it } from 'vitest';
 import { MemoryLedger, insuranceFund, parseAmount as amt, recipes } from '@intafaced/ledger-client';
 import { checkInsuranceBound, recipeInsuranceAccount } from './insurance-bound.js';
@@ -29,7 +23,6 @@ describe('recipeInsuranceAccount', () => {
 });
 
 describe('checkInsuranceBound', () => {
-  /** Fund insurance via futuresInsuranceTopup after seeding the trade fees pot. */
   async function ledgerWithInsurance(amount: string) {
     const ledger = new MemoryLedger();
     if (amount === '0') return ledger;
