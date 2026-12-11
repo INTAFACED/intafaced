@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { featureById, features, hiddenFeatureFor, isFeatureLive, isHiddenPath, tabHome } from './feature-registry';
+import { blockedFeatureFor, featureById, features, hiddenFeatureFor, isFeatureLive, isHiddenPath, tabHome } from './feature-registry';
 import { findRoom, rooms } from './navigation';
 import { matchPath } from './path-match';
 import { menuItemWords, MOBILE_DOOR_ORDER, tabSpecs } from './menus';
@@ -19,6 +19,10 @@ describe('feature registry (UI-SPEC 3.4)', () => {
   it('hides nothing: no row is hidden and every route-bearing row is live or blocked (founder order 2026-10-17)', () => {
     for (const feature of features) expect(['live', 'blocked'], feature.id).toContain(feature.status);
     for (const feature of features.filter((row) => row.paths.length > 0)) expect(feature.status === 'hidden', feature.id).toBe(false);
+  });
+  it('keeps a shared backtest link off with the rest of algo trading (issue 15059)', () => {
+    expect(blockedFeatureFor('/quant/share/abc123')?.id).toBe('quant');
+    expect(blockedFeatureFor('/quant/backtest')?.id).toBe('quant');
   });
   it('keeps copy trading blocked with its real blocker, and bots live with evidence', () => {
     const rowFor = (path: string) => features.find((feature) => feature.paths.some((pattern) => matchPath(pattern, path)));
