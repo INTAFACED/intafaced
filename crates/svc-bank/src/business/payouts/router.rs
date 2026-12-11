@@ -14,10 +14,8 @@ pub fn answer(d: &Deps<'_>, ctx: &Ctx<'_>) -> Option<Result<Option<Json>, TrpcEr
 
 fn handle(d: &Deps<'_>, ctx: &Ctx<'_>) -> Option<Result<Json, Refusal>> {
     let input = &ctx.input;
-    let user = ctx
-        .principal
-        .map(|p| p.user_id.as_str())
-        .unwrap_or_default();
+    let principal = ctx.principal;
+    let user = principal.map(|p| p.user_id.as_str()).unwrap_or_default();
     let text = |k: &str| input.get(k).as_str().unwrap_or_default();
     let opt = |k: &str| input.get(k).as_str();
     let step_up = |b: Binding| stepped(d, ctx, &b);
