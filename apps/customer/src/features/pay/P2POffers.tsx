@@ -242,6 +242,7 @@ export function P2POffers({ pay, userId, mine }: { pay: PersonalPayApi; userId: 
     [sort, setSort] = useState<BoardSort>(initialFilter.sort ?? 'price_asc');
   const [filter, setFilter] = useState<BoardQuery>(initialFilter);
   const [reference, setReference] = useState('');
+  const [knownOpen, setKnownOpen] = useState(false);
   const makerParam = arrival.searchParams.get('makerId');
   const maker = makerParam && id.safeParse(makerParam).success ? makerParam.toLowerCase() : '';
   const makerId = mine ? (userId ?? undefined) : maker || undefined;
@@ -591,29 +592,31 @@ export function P2POffers({ pay, userId, mine }: { pay: PersonalPayApi; userId: 
           <PLine ruled>
             <Copy k="window" />
           </PLine>
-          <details className="app-p2p-known">
+          <details className="app-p2p-known" open={knownOpen} onToggle={(event) => setKnownOpen(event.currentTarget.open)}>
             <summary className="app-link">
               <Copy k="known" />
             </summary>
-            <form
-              className="app-pfig"
-              onSubmit={(event) => {
-                event.preventDefault();
-                if (!id.safeParse(reference.trim()).success) {
-                  setError('invalidId');
-                  return;
-                }
-                setError(null);
-                choose(reference.trim(), event.currentTarget.querySelector('button')!);
-              }}
-            >
-              <TextField label={t('knownId')} value={reference} onChange={(event) => setReference(event.target.value)} maxLength={36} />
-              <PanelKeys>
-                <Key variant="line" type="submit">
-                  <Copy k="inspect" />
-                </Key>
-              </PanelKeys>
-            </form>
+            {knownOpen ? (
+              <form
+                className="app-pfig"
+                onSubmit={(event) => {
+                  event.preventDefault();
+                  if (!id.safeParse(reference.trim()).success) {
+                    setError('invalidId');
+                    return;
+                  }
+                  setError(null);
+                  choose(reference.trim(), event.currentTarget.querySelector('button')!);
+                }}
+              >
+                <TextField label={t('knownId')} value={reference} onChange={(event) => setReference(event.target.value)} maxLength={36} />
+                <PanelKeys>
+                  <Key variant="line" type="submit">
+                    <Copy k="inspect" />
+                  </Key>
+                </PanelKeys>
+              </form>
+            ) : null}
           </details>
         </Panel>
       </div>

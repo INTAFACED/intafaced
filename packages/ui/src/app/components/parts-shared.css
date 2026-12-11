@@ -932,6 +932,13 @@ select.app-field__in {
   inline-size: var(--app-hit);
   block-size: var(--app-hit);
 }
+/* right to left, the start side is the right: the hit area moves back right by half itself, so it stays centred */
+.app-link:dir(rtl)::after,
+.app-seg a:dir(rtl)::after,
+.app-switch:dir(rtl)::after,
+.app-tick:dir(rtl)::after {
+  transform: translate(50%, -50%);
+}
 
 /* ══ phone ══ */
 @media (max-width: 1023.98px) {
