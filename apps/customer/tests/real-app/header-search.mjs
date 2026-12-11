@@ -28,12 +28,3 @@ export const pageRow = (panel, room) =>
     .getByRole('option')
     .filter({ has: panel.page().getByText(room.title, { exact: true }) })
     .filter({ hasText: `${room.door} > ${room.title}` });
-
-/** Pick Simple or Pro in Settings (a choice kept on this device), then go Home. */
-export async function chooseLayout(page, mode) {
-  await page.goto('/view');
-  const option = page.getByRole('group', { name: 'Default view', exact: true }).getByRole('button', { name: mode, exact: true });
-  await option.click();
-  await expect(option).toHaveAttribute('aria-pressed', 'true');
-  await page.goto('/home');
-}

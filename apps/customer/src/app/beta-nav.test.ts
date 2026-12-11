@@ -1,7 +1,8 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { betaHides, betaRoomList, betaShownHref, setBetaAccess, type BetaRooms } from './beta-volt';
+import { betaHides, betaRoomList, betaShownHref, setBetaAccess, type BetaAccess, type BetaRooms } from './beta-volt';
+import { APP_LINKS, appMenuLinks } from './app-links';
 import { leaveTo, navigate } from './location';
 import { findRoom, rooms } from './navigation';
 import betaScreens from './beta-screens.json';
@@ -130,5 +131,39 @@ describe("More on the beta: the redesign's Learn and account pages (#14543, #145
     expect(first(/Learn|Academy/)).toBe('/learn');
     expect(first(/^Account$|Your account|Investing/)).toBe('/account/investing');
     for (const href of ['/learn', '/academy/some-lesson', '/account/investing']) expect(betaAddressRedirect(href), href).toBeUndefined();
+  });
+});
+
+describe("the app's four places on the beta, the same on the laptop bar and the phone tab bar (#12372)", () => {
+  const ACCESS_PROFILES: ReadonlyArray<readonly [string, Partial<BetaAccess>]> = [
+    ['personal', {}],
+    ['venue', { venue: true }],
+    ['all access', { business: true, venue: true, staking: true, vaults: true }],
+  ];
+
+  it('opens a room the beta shows from each of the four places and Help, for every account', () => {
+    vi.stubGlobal('__BETA_VOLT_ROOMS__', list);
+    for (const [label, access] of ACCESS_PROFILES) {
+      setBetaAccess(access);
+      expect(
+        appMenuLinks().filter((href) => betaHides(href, list)),
+        label,
+      ).toEqual([]);
+    }
+    expect(betaHides(APP_LINKS.home, list)).toBe(false);
+    expect(betaHides(APP_LINKS.trade, list)).toBe(false);
+    expect(betaHides(APP_LINKS.money, list)).toBe(false);
+    expect(betaHides(APP_LINKS.account, list)).toBe(false);
+  });
+
+  it('fails on a planted place the beta hides', () => {
+    const made: BetaRooms = [
+      ['/home', true],
+      ['/trade/futures', true],
+      ['/money', false],
+      ['/uc/account', true],
+      ['/help', true],
+    ];
+    expect(appMenuLinks().filter((href) => betaHides(href, made))).toEqual(['/money']);
   });
 });

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { blockedFeatureFor, featureById, features, hiddenFeatureFor, isFeatureLive, isHiddenPath, tabHome } from './feature-registry';
-import { findRoom, rooms } from './navigation';
+import { findRoom, rooms, searchRooms } from './navigation';
 import { matchPath } from './path-match';
 import { APP_LINKS, appMenuLinks, appTab } from './app-links';
 
@@ -145,6 +145,15 @@ describe("the app's menus link rooms that open", () => {
       expect(room.door, room.path).toBe('Money');
     expect(findRoom('/bank')?.door).toBe('Money');
     expect(findRoom('/money')?.door).toBe('Money');
+  });
+  it('reaches every room the Trade menu listed by search, and the Trade tab never opens the empty spot desk (#13943)', () => {
+    const found = (words: string) => searchRooms(words, 'Personal').map((room) => room.path);
+    expect(found('markets')).toContain('/trade');
+    expect(found('positions')).toContain('/trade/positions');
+    expect(found('order history')).toContain('/trade/orders');
+    expect(found('journal')).toContain('/trade/journal');
+    expect(found('risk rules')).toContain('/trade/risk/rules');
+    expect(APP_LINKS.trade).not.toMatch(/^\/trade\/spot\//);
   });
   it("puts each room under the tab it lives in: Pay's under Money, More's and the person rooms under Account", () => {
     expect(appTab('Home', '/home')).toBe('home');

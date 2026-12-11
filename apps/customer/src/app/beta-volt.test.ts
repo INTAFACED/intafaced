@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { betaHides, betaRoomList, betaRooms, setBetaAccess } from './beta-volt';
 import { betaOffFeatureFor, isHiddenPath } from './feature-registry';
-import { APP_LINKS, appMenuLinks } from './app-links';
+import { APP_LINKS, appMenuLinks, appTab } from './app-links';
 import { findRoom, resolveAlias, rooms, searchRooms } from './navigation';
 import betaScreens from './beta-screens.json';
 import betaProofHeld from '../../../../tooling/ci/beta-proof-held.json';
@@ -171,6 +171,7 @@ describe("the beta's menus", () => {
       expect(betaOffFeatureFor(alias), alias).toBeUndefined();
       expect(isHiddenPath(alias), alias).toBe(false);
     }
+    expect(appTab(findRoom('/p2p')?.door, '/p2p'), 'P2P lights the Money tab').toBe('money');
     expect(visibleSections().flatMap((group) => group.tiles.map((tile) => tile.href))).toContain('/p2p');
     expect(allServices().flatMap((group) => group.rooms.map((room) => room.path))).toContain('/p2p');
     expect(allServices().flatMap((group) => group.rooms.map((room) => room.path))).toContain('/uc/order');
@@ -256,6 +257,14 @@ describe("the beta's menus", () => {
     for (const path of ['/trade/journal', '/trade/risk/rules', '/help/mule-policy']) expect(allRooms, path).toContain(path);
     for (const blockedPath of ['/rulebook', '/support/chat'])
       expect(betaOffFeatureFor(blockedPath)?.id, blockedPath).toBe('owner-blank-pages');
+  });
+
+  it("keep the app's four places on rooms the beta shows", () => {
+    vi.stubGlobal('__BETA_VOLT_ROOMS__', betaRoomList(betaScreens.rooms, rooms));
+    expect(links().filter((href) => betaHides(pathOf(href)))).toEqual([]);
+    expect(shownRooms.has('/home')).toBe(true);
+    expect(shownRooms.has('/money')).toBe(true);
+    expect(shownRooms.has('/uc/account')).toBe(true);
   });
 
   it('keep every door and row with the switch off, as on the test stack and in CI', () => {
