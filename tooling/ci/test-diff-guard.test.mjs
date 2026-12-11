@@ -532,7 +532,16 @@ test('check 8: no list, a stale list, or a list that drops a live entry main hol
   const stale = JSON.stringify({ generatedAt: '2026-11-20T00:00:00Z', catches: {} });
   assert.match(stillCatching(['c.test.ts'], stale, main, now)[0].why, /more than 7 days ago/);
   const edited = JSON.stringify({ generatedAt: '2026-12-07T18:00:00Z', catches: {} });
-  assert.match(stillCatching(['c.test.ts'], edited, main, now)[0].why, /drops 1 entry main lists inside the 90 days \(a\.test\.ts\)/);
+  const onMain = () => ({ head: null, base: 'test' });
+  assert.match(
+    stillCatching(['c.test.ts'], edited, main, now, [], onMain)[0].why,
+    /drops 1 entry main lists inside the 90 days \(a\.test\.ts\)/,
+  );
+  assert.deepEqual(
+    stillCatching(['c.test.ts'], edited, main, now),
+    [],
+    'main deleted a.test.ts, so a list regenerated since may leave it out',
+  );
   assert.deepEqual(stillCatching([], null, null, now), []);
 });
 
@@ -558,7 +567,10 @@ test('check 8: a catch follows its file through renames, and a regenerated list 
     catches: { 'a/features/z/x.test.ts': '2026-12-01T00:00:00Z caught #1 run 2' },
   });
   assert.deepEqual(stillCatching(['a/other.test.ts'], regenerated, main, now, renames), []);
-  assert.match(stillCatching(['a/other.test.ts'], regenerated, main, now)[0].why, /drops 1 entry/);
+  assert.match(
+    stillCatching(['a/other.test.ts'], regenerated, main, now, [], () => ({ head: null, base: 'test' }))[0].why,
+    /drops 1 entry/,
+  );
 });
 
 // Catches: check 8 passing a cut that kept a catching case's title but emptied its assertions, moved it out of its describe, or forged the list's cases; the CI review of 1d61766 found the title-only version let that through
