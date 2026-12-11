@@ -48,6 +48,7 @@ describe('the founders listing review desk (J-more-catalogue-04)', () => {
     expect(card).toContain('<dd data-testid="listing-review-period">Every 30 days</dd>');
     expect(card).toContain('<dd data-testid="listing-review-state">Waiting for review</dd>');
     expect(card).toContain('Ask a second founder to approve: approve this listing');
+    expect(card).toContain('Ask a second founder to approve: reject this listing');
     expect(card).not.toContain('control-blocked');
   });
 

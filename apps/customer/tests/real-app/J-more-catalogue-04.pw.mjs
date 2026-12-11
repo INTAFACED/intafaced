@@ -2,7 +2,7 @@
 import { test, expect } from './journey.mjs';
 import { EDGE, ORIGIN, api, journeyState, restartService, signedOutRead } from './stack.mjs';
 import { signIn } from './desk.mjs';
-import { ADMIN, assertAdminUp, founderSignIn } from './admin.mjs';
+import { ADMIN } from './admin.mjs';
 import { approvedSeller } from './market-listing.mjs';
 
 // J-more-catalogue-04, in the running app (docs/roadmap/journeys.json): review and approve market listings. One test per
@@ -50,11 +50,12 @@ async function ownListing(who, listingId) {
   return res.body.result.data.find((row) => row.id === listingId);
 }
 
-/** Founder `key` signed in to their own console, in their own browser context, on the market desk's listing review. */
-async function deskOf(browser, key) {
-  await assertAdminUp();
-  const page = await (await browser.newContext()).newPage();
-  const founder = await founderSignIn(page, key);
+/**
+ * Founder `key`'s own console (the file's `founders` fixture: signed in once, in a browser context of its own), on the
+ * market desk's listing review, read afresh.
+ */
+async function deskOf(founders, key) {
+  const { page, founder } = await founders.console(key);
   await page.goto(`${ADMIN}/more-ops/market`, { waitUntil: 'load' });
   const room = page.getByTestId('listing-review-desk');
   await expect(room).toBeVisible();
@@ -65,14 +66,6 @@ async function deskOf(browser, key) {
 const entryOf = (room, state, listingId) =>
   room.getByTestId(`listing-review-${state}`).locator(`[data-testid="listing-review-entry"][data-listing="${listingId}"]`);
 
-/** A click that must land after the page's script runs: retried until the button reads pressed. */
-async function press(button) {
-  await expect(async () => {
-    await button.click();
-    await expect(button).toHaveAttribute('aria-pressed', 'true', { timeout: 1_000 });
-  }).toPass({ timeout: 30_000 });
-}
-
 /** A asks on the card's two-founder desk: the reason, the typed phrase and the ask. Returns the request packet. */
 async function ask(card, { reason, phrase, button }) {
   const desk = card.getByTestId('control-desk');
@@ -80,26 +73,26 @@ async function ask(card, { reason, phrase, button }) {
   await desk.getByLabel(/to confirm$/).fill(phrase);
   await desk.getByRole('button', { name: button }).click();
   await expect(desk.getByTestId('packet-made')).toBeVisible({ timeout: 60_000 });
-  return (await desk.getByLabel('Request packet').inputValue()).trim();
+  return (await desk.getByLabel('Request packet', { exact: true }).inputValue()).trim();
 }
 
 /** B pastes A's packet on the same card, reads what it asks, and approves it at identity. */
 async function approveAsB(card, { packet, phrase, listingId }) {
   const desk = card.getByTestId('control-desk');
-  await desk.getByLabel('Request packet').fill(packet);
+  await desk.getByLabel('Request packet', { exact: true }).fill(packet);
   await expect(desk.getByTestId('packet-summary')).toContainText(listingId);
   await desk.getByLabel(/to approve or run it$/).fill(phrase);
-  await desk.getByRole('button', { name: 'Approve this request' }).click();
+  await desk.getByRole('button', { name: 'Approve this request', exact: true }).click();
   await expect(desk.getByTestId('step-reply')).toContainText('Approved.', { timeout: 60_000 });
 }
 
 /** A runs the request on the card (pasting the packet when this page has not got it) and returns svc-market's reply. */
 async function runAsA(card, { packet, phrase }) {
   const desk = card.getByTestId('control-desk');
-  const box = desk.getByLabel('Request packet');
+  const box = desk.getByLabel('Request packet', { exact: true });
   if ((await box.inputValue()).trim() !== packet) await box.fill(packet);
   await desk.getByLabel(/to approve or run it$/).fill(phrase);
-  await desk.getByRole('button', { name: 'Run the approved request' }).click();
+  await desk.getByRole('button', { name: 'Run the approved request', exact: true }).click();
   const reply = desk.getByTestId('step-reply');
   await expect(reply).toBeVisible({ timeout: 60_000 });
   return reply;
@@ -109,7 +102,10 @@ const approvePhrase = (id) => `APPROVE LISTING ${id.slice(0, 8)}`;
 const rejectPhrase = (id) => `REJECT LISTING ${id.slice(0, 8)}`;
 const takedownPhrase = (id) => `TAKE DOWN LISTING ${id.slice(0, 8)}`;
 
-test(`${J} starts: signed in to the admin app at /more-ops/market; two TEST listings are waiting for review`, async ({ browser }) => {
+test(`${J} starts: signed in to the admin app at /more-ops/market; two TEST listings are waiting for review`, async ({
+  browser,
+  founders,
+}) => {
   test.setTimeout(10 * 60_000);
   const listings = {};
   for (const [key, title] of [
@@ -152,13 +148,12 @@ test(`${J} starts: signed in to the admin app at /more-ops/market; two TEST list
   const shown = await publicIds();
   expect(shown).not.toContain(listings.approve.id);
   expect(shown).not.toContain(listings.reject.id);
-  const { page, room } = await deskOf(browser, 'a');
-  await expect(room.getByRole('heading', { name: 'Market desk: listing review' })).toBeVisible();
-  await page.context().close();
+  const { page, room } = await deskOf(founders, 'a');
+  await expect(room.getByRole('heading', { name: 'Market desk: listing review', exact: true })).toBeVisible();
 });
 
 test(`${J} #1 opens the review queue: applied listings with seller, terms and criteria; with the criteria blank the queue shows waiting`, async ({
-  browser,
+  founders,
   stepPicture,
 }) => {
   test.setTimeout(10 * 60_000);
@@ -167,7 +162,7 @@ test(`${J} #1 opens the review queue: applied listings with seller, terms and cr
   // The owner's criteria blank: the queue still lists both listings, says it waits, and offers no decision.
   await restartService('market', { LOCAL_STACK_MARKET_REVIEW_CRITERIA: 'off' });
   try {
-    const blank = await deskOf(browser, 'a');
+    const blank = await deskOf(founders, 'a');
     const criteria = blank.room.getByTestId('listing-review-criteria');
     await expect(criteria).toHaveAttribute('data-set', 'false');
     await expect(blank.room.getByTestId('listing-review-waiting')).toContainText('The queue is waiting: the review criteria are not set');
@@ -175,22 +170,23 @@ test(`${J} #1 opens the review queue: applied listings with seller, terms and cr
       const card = entryOf(blank.room, 'in_review', id);
       await expect(card).toBeVisible();
       await expect(card.getByTestId('listing-review-actions')).toHaveAttribute('data-waiting', 'true');
-      await expect(card.getByTestId('control-blocked')).toContainText(
-        'The owner has not set the listing review criteria, so no listing can be decided: the queue waits.',
-      );
+      // Both decisions are held back, each saying why.
+      for (const decision of ['listing-review-approve', 'listing-review-reject'])
+        await expect(card.getByTestId(decision).getByTestId('control-blocked')).toContainText(
+          'The owner has not set the listing review criteria, so no listing can be decided: the queue waits.',
+        );
     }
-    await blank.page.context().close();
   } finally {
     await restartService('market', { LOCAL_STACK_MARKET_REVIEW_CRITERIA: null });
   }
 
   // The TEST criteria set: listed beside the queue, and each card names its seller and terms.
-  const { page, room } = await deskOf(browser, 'a');
+  const { page, room } = await deskOf(founders, 'a');
   await expect(room.getByTestId('listing-review-criteria')).toHaveAttribute('data-set', 'true');
   await expect(room.getByTestId('listing-review-criteria-list').locator('li')).toHaveText(CRITERIA);
   await expect(room.getByTestId('listing-review-waiting')).toHaveCount(0);
   const card = entryOf(room, 'in_review', approveId);
-  await expect(card.getByRole('heading', { name: approveTitle })).toBeVisible();
+  await expect(card.getByRole('heading', { name: approveTitle, exact: true })).toBeVisible();
   await expect(card.getByTestId('listing-review-state')).toHaveText('Waiting for review');
   await expect(card.getByTestId('listing-review-seller')).toHaveText(`TEST seller ${approveSeller.handle}`);
   await expect(card.getByTestId('listing-review-facts')).toContainText(`Seller account${approveVendor.userId}`);
@@ -202,15 +198,13 @@ test(`${J} #1 opens the review queue: applied listings with seller, terms and cr
   await expect(entryOf(room, 'in_review', rejectId)).toBeVisible();
   // The step's picture: the queue with its criteria and the waiting listings.
   await stepPicture(page);
-  await page.context().close();
 });
 
-test(`${J} #2 approves alone: a typed refusal needing a second founder, and nothing changes`, async ({ browser, stepPicture }) => {
+test(`${J} #2 approves alone: a typed refusal needing a second founder, and nothing changes`, async ({ founders, stepPicture }) => {
   test.setTimeout(5 * 60_000);
   const { approveId } = started();
-  const { page, room } = await deskOf(browser, 'a');
-  const card = entryOf(room, 'in_review', approveId);
-  await press(card.getByRole('group', { name: 'Decision' }).getByRole('button', { name: 'Approve', exact: true }));
+  const { page, room } = await deskOf(founders, 'a');
+  const card = entryOf(room, 'in_review', approveId).getByTestId('listing-review-approve');
   const packet = await ask(card, {
     reason: APPROVE_REASON,
     phrase: approvePhrase(approveId),
@@ -224,7 +218,7 @@ test(`${J} #2 approves alone: a typed refusal needing a second founder, and noth
     'You made this request. It runs only after a different founder approves it.',
   );
   await desk.getByLabel(/to approve or run it$/).fill(approvePhrase(approveId));
-  await expect(desk.getByRole('button', { name: 'Approve this request' })).toBeDisabled();
+  await expect(desk.getByRole('button', { name: 'Approve this request', exact: true })).toBeDisabled();
   await expect(desk).toContainText('You made this request. A different founder has to approve it.');
 
   // Running it alone: identity releases no approval, so svc-market refuses by its typed code and decides nothing.
@@ -237,33 +231,34 @@ test(`${J} #2 approves alone: a typed refusal needing a second founder, and noth
   await stepPicture(page);
 
   // Nothing changed: still waiting, no decision in its audit, not on the public list.
-  await room.getByRole('button', { name: 'Refresh the listing review' }).click();
+  await room.getByRole('button', { name: 'Refresh the listing review', exact: true }).click();
   const still = entryOf(room, 'in_review', approveId);
   await expect(still.getByTestId('listing-review-state')).toHaveText('Waiting for review');
   await expect(still.getByTestId('listing-review-audit')).toHaveCount(0);
   expect(await publicIds()).not.toContain(approveId);
   expect(await ownListing(started().approveSeller, approveId)).toMatchObject({ status: 'in_review', reviewState: 'in_review' });
-  await page.context().close();
 });
 
 test(`${J} #3 a second founder approves: the listing is approved, appears in the public list, with an audit row`, async ({
-  browser,
+  founders,
   stepPicture,
 }) => {
   test.setTimeout(5 * 60_000);
   const { approveId, approveSeller, approvePacket } = started('approvePacket');
-  const b = await deskOf(browser, 'b');
-  await approveAsB(entryOf(b.room, 'in_review', approveId), {
+  const b = await deskOf(founders, 'b');
+  await approveAsB(entryOf(b.room, 'in_review', approveId).getByTestId('listing-review-approve'), {
     packet: approvePacket,
     phrase: approvePhrase(approveId),
     listingId: approveId,
   });
-  await b.page.context().close();
 
-  const { page, room, founder } = await deskOf(browser, 'a');
-  const reply = await runAsA(entryOf(room, 'in_review', approveId), { packet: approvePacket, phrase: approvePhrase(approveId) });
+  const { page, room, founder } = await deskOf(founders, 'a');
+  const reply = await runAsA(entryOf(room, 'in_review', approveId).getByTestId('listing-review-approve'), {
+    packet: approvePacket,
+    phrase: approvePhrase(approveId),
+  });
   await expect(reply).toContainText('svc-market answered: the listing is approved and on sale in the public list.');
-  await room.getByRole('button', { name: 'Refresh the listing review' }).click();
+  await room.getByRole('button', { name: 'Refresh the listing review', exact: true }).click();
   const card = entryOf(room, 'approved', approveId);
   await expect(card.getByTestId('listing-review-state')).toHaveText('Approved');
   const audit = card.getByTestId('listing-review-audit').locator('li');
@@ -279,30 +274,30 @@ test(`${J} #3 a second founder approves: the listing is approved, appears in the
   // The step's picture: the approved listing with its audit row.
   await card.scrollIntoViewIfNeeded();
   await stepPicture(page);
-  await page.context().close();
 });
 
-test(`${J} #4 rejects another with a reason: the seller sees the reason`, async ({ browser, page, stepPicture }) => {
+test(`${J} #4 rejects another with a reason: the seller sees the reason`, async ({ founders, page, stepPicture }) => {
   test.setTimeout(5 * 60_000);
   const { rejectId, rejectTitle, rejectSeller } = started();
-  const a = await deskOf(browser, 'a');
-  const card = entryOf(a.room, 'in_review', rejectId);
-  await press(card.getByRole('group', { name: 'Decision' }).getByRole('button', { name: 'Reject', exact: true }));
+  const a = await deskOf(founders, 'a');
+  const card = entryOf(a.room, 'in_review', rejectId).getByTestId('listing-review-reject');
   const packet = await ask(card, {
     reason: REJECT_REASON,
     phrase: rejectPhrase(rejectId),
     button: 'Ask a second founder to approve: reject this listing',
   });
-  const b = await deskOf(browser, 'b');
-  await approveAsB(entryOf(b.room, 'in_review', rejectId), { packet, phrase: rejectPhrase(rejectId), listingId: rejectId });
-  await b.page.context().close();
+  const b = await deskOf(founders, 'b');
+  await approveAsB(entryOf(b.room, 'in_review', rejectId).getByTestId('listing-review-reject'), {
+    packet,
+    phrase: rejectPhrase(rejectId),
+    listingId: rejectId,
+  });
   const reply = await runAsA(card, { packet, phrase: rejectPhrase(rejectId) });
   await expect(reply).toContainText('svc-market answered: the listing is rejected; its seller reads the reason.');
-  await a.room.getByRole('button', { name: 'Refresh the listing review' }).click();
+  await a.room.getByRole('button', { name: 'Refresh the listing review', exact: true }).click();
   const rejected = entryOf(a.room, 'rejected', rejectId);
   await expect(rejected.getByTestId('listing-review-state')).toHaveText('Rejected');
   await expect(rejected.getByTestId('listing-review-audit').locator('li').first()).toContainText(`Reason: ${REJECT_REASON}`);
-  await a.page.context().close();
   expect(await publicIds()).not.toContain(rejectId);
 
   // The seller, signed in to the app, reads the state and the founders' reason on their own listing.
@@ -313,7 +308,7 @@ test(`${J} #4 rejects another with a reason: the seller sees the reason`, async 
   });
   await signIn(page, rejectSeller);
   await page.goto('/market/mine');
-  const own = page.locator('article').filter({ has: page.getByRole('heading', { name: rejectTitle }) });
+  const own = page.locator('article').filter({ has: page.getByRole('heading', { name: rejectTitle, exact: true }) });
   await expect(own.locator('[data-review-state]')).toHaveAttribute('data-review-state', 'rejected');
   await expect(own.locator('[data-review-state]')).toHaveText('Rejected by the Market’s operators');
   await expect(own.getByTestId('market-review-reason')).toHaveText(REJECT_REASON);
@@ -323,26 +318,25 @@ test(`${J} #4 rejects another with a reason: the seller sees the reason`, async 
 });
 
 test(`${J} #5 takes down an approved listing: it leaves the public list and the reason shows in the audit`, async ({
-  browser,
+  founders,
   stepPicture,
 }) => {
   test.setTimeout(5 * 60_000);
   const { approveId, approveSeller } = started();
   expect(await publicIds()).toContain(approveId);
-  const a = await deskOf(browser, 'a');
+  const a = await deskOf(founders, 'a');
   const card = entryOf(a.room, 'approved', approveId);
   const packet = await ask(card.getByTestId('listing-review-takedown'), {
     reason: TAKEDOWN_REASON,
     phrase: takedownPhrase(approveId),
     button: 'Ask a second founder to approve the takedown',
   });
-  const b = await deskOf(browser, 'b');
+  const b = await deskOf(founders, 'b');
   await approveAsB(entryOf(b.room, 'approved', approveId), { packet, phrase: takedownPhrase(approveId), listingId: approveId });
-  await b.page.context().close();
   const reply = await runAsA(card, { packet, phrase: takedownPhrase(approveId) });
   await expect(reply).toContainText('svc-market answered and its returned listing is taken down.');
 
-  await a.room.getByRole('button', { name: 'Refresh the listing review' }).click();
+  await a.room.getByRole('button', { name: 'Refresh the listing review', exact: true }).click();
   const down = entryOf(a.room, 'taken_down', approveId);
   await expect(down.getByTestId('listing-review-state')).toHaveText('Taken down');
   const audit = down.getByTestId('listing-review-audit').locator('li');
@@ -362,5 +356,4 @@ test(`${J} #5 takes down an approved listing: it leaves the public list and the 
   // The step's picture: the taken-down listing with the reason in its audit.
   await down.scrollIntoViewIfNeeded();
   await stepPicture(a.page);
-  await a.page.context().close();
 });

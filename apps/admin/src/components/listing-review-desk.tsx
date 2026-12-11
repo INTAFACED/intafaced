@@ -234,35 +234,34 @@ function ReviewDecision({
   waiting: boolean;
   onChanged: () => void;
 }) {
-  const [decision, setDecision] = useState<ListingReviewDecision>('approved');
-  const copy = DECISION_COPY[decision];
-  const action: ControlAction = {
-    heading: `${copy.label} this listing`,
-    submitLabel: `Ask a second founder to approve: ${copy.label.toLowerCase()} this listing`,
-    needsReason: true,
-    reasonLabel: 'Why (kept in the listing’s audit and, for a rejection, shown to its seller; 12 to 500 characters)',
-    build: (reason) => ({ kind: 'market.listing.review', listingId: entry.listingId, round: entry.round, decision, reason }),
-    danger: copy.danger,
-  };
+  // Each decision is its own two-founder desk, so a founder asks for exactly the one they mean and nothing toggles.
   return (
     <div className="dk-stack" data-testid="listing-review-actions" data-waiting={waiting}>
-      <div className="dk-row" role="group" aria-label="Decision">
-        {(Object.keys(DECISION_COPY) as ListingReviewDecision[]).map((d) => (
-          <button key={d} type="button" className="adm-btn" aria-pressed={decision === d} onClick={() => setDecision(d)}>
-            {DECISION_COPY[d].label}
-          </button>
-        ))}
-      </div>
-      <ControlDesk
-        key={`${entry.listingId}:${entry.round}:${decision}`}
-        endpoint="/api/more-ops"
-        userId={userId}
-        blockedReason={blocked}
-        action={action}
-        consequence={`${copy.consequence} ${TWO_PEOPLE}`}
-        blockedButtonLabel="Decision unavailable"
-        onChanged={onChanged}
-      />
+      {(Object.keys(DECISION_COPY) as ListingReviewDecision[]).map((decision) => {
+        const copy = DECISION_COPY[decision];
+        const action: ControlAction = {
+          heading: `${copy.label} this listing`,
+          submitLabel: `Ask a second founder to approve: ${copy.label.toLowerCase()} this listing`,
+          needsReason: true,
+          reasonLabel: 'Why (kept in the listing’s audit and, for a rejection, shown to its seller; 12 to 500 characters)',
+          build: (reason) => ({ kind: 'market.listing.review', listingId: entry.listingId, round: entry.round, decision, reason }),
+          danger: copy.danger,
+        };
+        return (
+          <div key={decision} className="dk-stack" data-testid={`listing-review-${decision === 'approved' ? 'approve' : 'reject'}`}>
+            <ControlDesk
+              key={`${entry.listingId}:${entry.round}:${decision}`}
+              endpoint="/api/more-ops"
+              userId={userId}
+              blockedReason={blocked}
+              action={action}
+              consequence={`${copy.consequence} ${TWO_PEOPLE}`}
+              blockedButtonLabel="Decision unavailable"
+              onChanged={onChanged}
+            />
+          </div>
+        );
+      })}
     </div>
   );
 }
