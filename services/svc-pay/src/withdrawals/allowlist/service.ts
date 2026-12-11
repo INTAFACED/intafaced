@@ -22,29 +22,8 @@ import type {
   SetQuorumInput,
 } from './schemas.js';
 
-/**
- * The withdrawal allowlist (W-withdraw-10, wallet-withdraw-025 / 026 / 027). NO BALANCE LIVES HERE.
- *
- * - ENTRIES are crypto addresses the owner may withdraw to while ALLOWLIST-ONLY MODE is on, grouped internal wallet, external
- *   wallet or contract. Fiat (bank) destinations are not addressed by this list. The mode is the owner's switch, off until
- *   the owner turns it on; turning it ON applies at once (it only tightens) and turning it OFF is a governed change. With it
- *   on, a withdrawal to an address that is not an active entry refuses `pay.destination_not_allowlisted`, unless a one-time
- *   send is allowed (below).
- * - GOVERNED CHANGES: adding an entry, deleting one, turning the mode off and changing the one-time policy are each a CHANGE
- *   with a request hash (a digest of exactly what changes, for this user). It waits for the owner-set number of approvers on
- *   an owner-set team; an approver names the hash they read, so an approval cannot ride another change; the requester can
- *   never approve; ONE rejection ends it. When the last approval lands the change is applied in the same transaction.
- *   The quorum is owner-set per user; none refuses `quorum_unset`.
- * - ONE-TIME SENDS to an unlisted address are off by default; a governed change turns them on for this user, one asset and
- *   one amount ceiling per send. Eligibility of approvers is svc-bank's and is asked through a port; no answer refuses.
- * - SUSPENDED: an operator can suspend an entry (it refuses like an unlisted one) and resume it.
- *
- * The check a withdrawal meets lives in `guard.ts`, inside the claim's own transaction. This file owns the lists and decisions.
- */
-
 export interface AllowlistServiceDeps {
   readonly sql: Sql;
-  /** Absent: every approval refuses `eligibility_unwired`. */
   readonly eligibility?: BankApproverEligibilityPort;
   readonly now?: () => Date;
 }
@@ -55,7 +34,6 @@ interface ChangeRow {
   client_ref: string;
   op: ChangeOp;
   entry_id: string | null;
-  /** What svc-pay wrote when the change was filed: one of the three subjects its record names. */
   payload: ChangeView['subject'];
   request_hash: string;
   team_account_id: string;
@@ -84,20 +62,17 @@ const CHANGE_COLUMNS = `id, user_id, client_ref, op, entry_id, payload, request_
   failure_code, created_at, decided_at`;
 const ENTRY_COLUMNS = `id, user_id, group_kind, asset_id, address, label, state, created_by, suspended_reason, created_at, last_used_at`;
 
-/** The key of the lock that orders a user's list edits against each other and against withdrawal claims. */
 export const allowlistLockKey = (userId: string): string => `pay.allowlist:${userId}`;
 
 const EVM = /^0x[0-9a-fA-F]{40}$/;
 const GENERIC = /^[A-Za-z0-9:_.-]{14,128}$/;
 
-/** EVM addresses compare case-insensitively; every other form compares as written. Null when the text is not an address. */
 function normalizeAddress(address: string): string | null {
   const trimmed = address.trim();
   if (EVM.test(trimmed)) return trimmed.toLowerCase();
   return GENERIC.test(trimmed) ? trimmed : null;
 }
 
-/** A digest of exactly what a change does, for one user. A changed address is a different hash and so a new request. */
 function requestHashOf(userId: string, op: ChangeOp, entryId: string | null, subject: Record<string, unknown>): string {
   const sorted = Object.fromEntries(Object.entries(subject).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)));
   return createHash('sha256')
@@ -133,10 +108,6 @@ export type DestinationDecision =
   | { readonly allowed: true; readonly via: 'mode_off' | 'not_crypto' | 'entry' | 'one_time'; readonly entryId?: string }
   | { readonly allowed: false };
 
-/**
- * May this user withdraw this amount of this asset to this destination? Mode off: yes. Mode on: only to an ACTIVE entry of the
- * same asset, or as a one-time send within the owner-approved ceiling. Reads on `q`, so the guard asks again inside its claim.
- */
 export async function decideDestination(
   q: Sql,
   userId: string,
@@ -190,10 +161,6 @@ export class AllowlistService {
     return policyView(userId, row);
   }
 
-  /**
-   * ON applies at once and needs a quorum already set (a user whose list nobody can change must not lock themselves into the
-   * mode). OFF is a governed change.
-   */
   async setMode(userId: string, input: SetModeInput): Promise<SetModeResult> {
     if (input.enabled) {
       if (!(await this.latestQuorum(this.deps.sql, userId))) {
@@ -288,7 +255,6 @@ export class AllowlistService {
     return this.view(approverId, (await this.byId(this.deps.sql, changeId))!);
   }
 
-  /** Any eligible approver may refuse, and one refusal ends the change. */
   async reject(approverId: string, changeId: string, requestHash: string): Promise<ChangeView> {
     const change = await this.load(changeId);
     await this.assertMayDecide(approverId, change, requestHash);
@@ -308,7 +274,6 @@ export class AllowlistService {
     return this.view(approverId, (await this.byId(this.deps.sql, changeId))!);
   }
 
-  /** The requester withdraws their own change while it waits. */
   async cancel(userId: string, changeId: string): Promise<ChangeView> {
     const change = await this.load(changeId);
     if (change.user_id !== userId) throw notFound();
@@ -325,7 +290,6 @@ export class AllowlistService {
     return this.view(userId, (await this.byId(this.deps.sql, changeId))!);
   }
 
-  /** An operator suspends an entry: it refuses like an unlisted address until resumed. */
   async suspend(actor: string, entryId: string, reason: string): Promise<EntryView> {
     return this.setEntryState(actor, entryId, 'suspended', reason);
   }
@@ -366,7 +330,6 @@ export class AllowlistService {
     return Promise.all(rows.map((r) => this.view(userId, r)));
   }
 
-  /** Changes waiting on a team, for an eligible approver of that team. Their own requests are not listed. */
   async listForTeam(viewerId: string, input: ListForTeamInput): Promise<ChangeView[]> {
     const limit = this.limit(input.limit);
     await this.assertEligible(viewerId, input.teamAccountId);
@@ -380,10 +343,6 @@ export class AllowlistService {
     return Promise.all(rows.map((r) => this.view(viewerId, r)));
   }
 
-  /**
-   * The direct withdrawal door asks this first, so the caller gets the typed refusal before a claim. The guard in the claim
-   * asks the same question under the lock; this one is the friendly error and the guard is what holds under a race.
-   */
   async assertDirectAllowed(input: {
     userId: string;
     assetId: string;
@@ -394,7 +353,7 @@ export class AllowlistService {
     if (!input.destination) return;
     const [existing] = await this.deps.sql<Array<{ status: string }>>`
       SELECT status FROM pay.withdrawals WHERE user_id = ${input.userId} AND client_ref = ${input.clientRef}`;
-    if (existing && existing.status !== 'failed') return; // already admitted: a resume, not a fresh ask
+    if (existing && existing.status !== 'failed') return;
     const decision = await decideDestination(this.deps.sql, input.userId, input.assetId, input.amount, input.destination);
     if (!decision.allowed) {
       throw new AllowlistError('pay.destination_not_allowlisted', 'allowlist-only mode is on and this address is not on the list');
@@ -444,7 +403,6 @@ export class AllowlistService {
     return this.view(userId, row);
   }
 
-  /** Refuse at submit what could never apply, so a change is not left waiting for nothing. Reads under the user lock. */
   private async assertApplicable(
     tx: Queryable,
     userId: string,
@@ -468,7 +426,6 @@ export class AllowlistService {
     }
   }
 
-  /** Apply an approved change inside the transaction that counted its last approval. Returns a failure code, or null. */
   private async apply(tx: Queryable, row: ChangeRow): Promise<string | null> {
     const now = this.now();
     if (row.op === 'add') {

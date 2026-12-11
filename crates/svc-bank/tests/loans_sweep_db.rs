@@ -1,13 +1,3 @@
-//! Slice `loans` against Postgres: the risk sweep, margin calls, liquidation and bad debt, and the reserve's
-//! reconciliation (`services/svc-bank/src/loans/loans.test.ts`, "svc-bank loans PG-hard › LoanService" from "the risk
-//! sweep" to the end of the file), each test named after the TypeScript test's words. A call on `LoanService` is the
-//! Rust function it became, given the dependencies `loans_kit` builds.
-//!
-//! Where the TypeScript replaces one of `LoanService`'s own methods or `sql.unsafe` to hold a sweep at a point, this
-//! suite holds it at the same point through the ledger the sweep is handed: `collateralOf` is the ledger read of the
-//! loan's collateral account, and a sale is the ledger post of `loanLiquidate`. Nothing here skips.
-//!
-//! Without `TEST_DATABASE_URL` each test skips; with `REQUIRE_POSTGRES=1` it fails.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -120,7 +110,6 @@ fn stored_sale_loan(k: &Kit) -> String {
     k.open(&p.id, "1", "5000").unwrap().loan.id
 }
 
-/// `ledger.post(recipes.loanLiquidate({ tranche: 0, collateralSold: sold, proceeds: 1000, principalRepaid: 1000 }))`.
 fn post_sale(k: &Kit, loan_id: &str, sold: &str) -> LedgerTx {
     k.ledger
         .post(
@@ -172,8 +161,6 @@ fn insert_pending(
     ));
 }
 
-/// The one liquidation row's figures, as text: status, shortfall, proceeds, principal, interest, penalty, surplus,
-/// collateral sold, ledger tx, bad-debt tx.
 fn sale_row(k: &Kit, loan_id: &str) -> Vec<Option<String>> {
     let rows = k.rows(&format!(
         "SELECT status::text, shortfall::text, proceeds::text, principal_repaid::text, interest_repaid::text,
@@ -279,6 +266,26 @@ fn waives_grace_past_the_insolvency_threshold_and_records_that_it_did() {
     );
 }
 
+// Catches: a crashed loan whose ltv no longer fits the int4 column being refused instead of stored capped, which stops
+// its last sale, its bad-debt booking and its margin call on every sweep; the cast compiles and no other test marks
+// collateral that low.
+#[test]
+fn sells_and_books_the_shortfall_when_the_ltv_is_past_what_an_int4_column_holds() {
+    let Some(k) = kit() else { return };
+    let o = open_at(&k, "0.01");
+    let s = sweep_at(&k, k.now);
+    assert_eq!(s.liquidated, 1);
+    let rows = k.rows(&format!(
+        "SELECT ltv_bps::text, grace_waived::text, status::text
+           FROM bank.loan_liquidations WHERE loan_id = '{}'",
+        o.loan.id
+    ));
+    assert_eq!(rows.len(), 1);
+    assert_eq!(rows[0][0].as_deref(), Some("2147483647"));
+    assert_eq!(rows[0][1].as_deref(), Some("true"));
+    assert_eq!(rows[0][2].as_deref(), Some("settled"));
+}
+
 #[test]
 fn clears_a_margin_call_when_the_borrower_posts_collateral() {
     let Some(k) = kit() else { return };
@@ -327,7 +334,6 @@ fn a_liquidation_is_always_preceded_by_a_recorded_margin_call() {
     );
 }
 
-/// A doubtful mark costs a notification; a doubtful liquidation costs collateral. Refused, left for an operator.
 #[test]
 fn refuses_to_liquidate_on_a_mark_quality_that_must_not_seize_collateral() {
     let Some(k) = kit() else { return };
@@ -372,7 +378,6 @@ fn does_not_false_cure_to_active_after_full_coll_sale_leaves_unpaid_interest() {
     k.fund_reserve("USDT", "100000");
     k.fund(BORROWER, "BTC", "1");
     k.ledger.seed_market_maker("USDT", "100000");
-    // Insurance covers the principal shortfall after the dust sale.
     k.ledger.seed_insurance("USDT", "10000");
     let p = k.product_with(|p| {
         p.apr_bps = 3_650;
@@ -390,10 +395,8 @@ fn does_not_false_cure_to_active_after_full_coll_sale_leaves_unpaid_interest() {
     let residual = k.debt(&id);
     assert!(residual.interest > Amount::ZERO);
     assert!(residual.total > Amount::ZERO);
-    // The closing rung left residual debt: it must not already look healthy.
     assert_ne!(k.status(&id), "active");
 
-    // Next mark: nothing left to sell. It must not clear to active with unsecured residual interest.
     let next = sweep_at(&k, plus(k.now, MINUTE));
     assert_eq!(next.cleared, 0);
     let after = k.status(&id);
@@ -478,7 +481,6 @@ fn finishes_a_pending_liquidation_from_the_stored_sale_when_shortfall_is_still_0
 
     let row = sale_row(&k, &id);
     assert_eq!(row[0].as_deref(), Some("settled"));
-    // Closing sale: principal still owed is 5000 - 1000 repaid.
     assert_eq!(amount_of(row[1].as_ref()), "4000");
     assert_eq!(amount_of(row[2].as_ref()), "1000");
     assert_eq!(amount_of(row[3].as_ref()), "1000");
@@ -874,8 +876,6 @@ fn reconcile_reserve_reports_independent_drift_when_funding_table_and_ledger_dis
     assert_eq!(fmt(r.drift), "1000");
 }
 
-/// Insurance puts a covered shortfall back into the reserve (`loanBadDebt`), and the loan's outstanding principal
-/// already nets it out: a healthy reserve after a covered liquidation shortfall shows no drift (#10062).
 #[test]
 fn a_shortfall_insurance_covered_is_not_reported_as_reserve_drift() {
     let Some(k) = kit() else { return };
@@ -885,7 +885,6 @@ fn a_shortfall_insurance_covered_is_not_reported_as_reserve_drift() {
     k.ledger.seed_insurance("USDT", "10000");
     let p = k.product_with(|p| p.policy = policy(|q| q.max_tranche_bps = 10_000));
     let id = k.open(&p.id, "1", "5000").unwrap().loan.id;
-    // Gap crash: the whole BTC sells for 1 USDT and insurance covers the rest of the principal.
     k.prices.btc("1");
     assert_eq!(sweep_at(&k, k.now).liquidated, 1);
     assert!(tx_id(&k, &format!("bank.loan.baddebt:{id}")).is_some());

@@ -1,19 +1,3 @@
-//! The `triggers` slice's doors, proven with the TypeScript's own router tests ported test for test:
-//! `stop-limit.router.test.ts`, `trailing-stop.router.test.ts`, `trailing-mark.router.test.ts` and
-//! `oco.router.test.ts` (all under `services/svc-matching/src/`). Each module is one file; each test is named after the
-//! `it` it ports.
-//!
-//! Every request goes through the whole door (`MatchingDoor::decide`): signed as `serviceAuthHeadersForBody` signs it
-//! (svc-trade, the body bound), its input checked, then served by the engine. A body the TypeScript builds with an
-//! `undefined` field leaves that field out, as `JSON.stringify` does; a `null` field is sent as `null`.
-//!
-//! The TypeScript engines run without a clock (`snapshotEvery: 0`, no `clock`): records are stamped with a fixed time
-//! here and the expiry clock is off, as there. `trailing-mark`'s halt is `engine.halt(...)`, a venue-slice call this port
-//! does not serve: the market is halted the way the Rust engine reads it, its `halt` record appended to the journal and
-//! the engine recovered from it (as `tests/engine_calls.rs` switches a mode). Its restart is a fresh engine on the same
-//! journal, recovered (`mount(first.journal)` then `recover()`).
-//!
-//! Nothing is left unported.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -227,7 +211,6 @@ fn arr(j: &Json, k: &str) -> Vec<Json> {
     }
 }
 
-/// `engine.book(MARKET).toState()`: the TypeScript makes an empty book for a market it has none of.
 fn state(door: &MatchingDoor) -> Json {
     door.engine().existing_book(MARKET).map_or_else(
         || {
@@ -605,7 +588,6 @@ mod trailing_mark {
     fn refuses_on_a_halted_market_and_moves_nothing() {
         let placed = mount(SECRET);
         place(&placed, &[]);
-        // `engine.halt(MARKET, { operatorId: 'op-a', confirmOperatorId: 'op-b' })`: the record it journals.
         let mut journal = copy_journal(&placed);
         journal
             .append(&JournalCommand(Json::obj([

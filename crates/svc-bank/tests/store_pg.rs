@@ -1,10 +1,3 @@
-//! The `store` slice against a real Postgres (`TEST_DATABASE_URL`, a server whose admin database name ends in
-//! `_test`), each test in its own throwaway database. Without a URL it skips; with `REQUIRE_POSTGRES=1` it fails.
-//!
-//! The binary's `migrate` up, re-run and `--down` (`scripts/migrate.ts`'s three behaviours, a file never applied left
-//! alone), the schema check, each pooled connection's session settings, `POST /internal/restore/watermark` through the
-//! door (svc-ops alone, the counts and stamp the TypeScript reads), the recovery lock between two replicas, and
-//! `/health` and `/ready` through the kit's server routing.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,

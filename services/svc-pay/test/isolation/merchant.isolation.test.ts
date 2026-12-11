@@ -1,16 +1,3 @@
-/**
- * M — MERCHANT A CANNOT SEE MERCHANT B (W14, Isolation acceptance suites M1-M4, M6).
- *
- * Real routers, real Postgres, real ledger-shaped data for eight merchants (see
- * fixture.ts). Every merchant-scoped procedure is a row in `procedures.ts`; a new
- * one is one line and gets: the same-error-as-nonexistent probe (M1) as A's
- * session AND as A's `ifc_` key, a positive control (so a refusal is never a
- * broken fixture), and the no-side-effects check on B.
- *
- * "Same response as a non-existent id" is judged on what a caller can observe:
- * tRPC code + message (ids normalised) + cause code; REST status + error code +
- * message. Anything that differs is an existence oracle.
- */
 import { createHash, createHmac, randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { Context } from '@intafaced/contracts';
@@ -48,7 +35,6 @@ import {
 
 const FENCE_CODES = new Set(['pay.merchant_forbidden', 'pay.merchant_not_found', 'pay.payment_not_found', 'pay.settlement_not_found']);
 
-/** Same refusal, with the per-request correlation id removed. Both bodies must carry one. */
 function refusalBody(json: unknown): unknown {
   if (!json || typeof json !== 'object') return json;
   const body = { ...(json as Record<string, unknown>) };
@@ -62,7 +48,6 @@ function refusalBody(json: unknown): unknown {
   return body;
 }
 
-/** The owner got past the isolation fence (data, or a business answer about their own row). */
 function passedFence(o: Outcome): boolean {
   if (o.kind === 'ok') return true;
   return !(o.code === 'FORBIDDEN' || o.code === 'NOT_FOUND' || o.code === 'UNAUTHORIZED') && !FENCE_CODES.has(o.causeCode ?? '');
@@ -82,9 +67,6 @@ describe('M: merchant isolation', () => {
   const ctxFor = (kind: 'session' | 'key', tag: Tag): Context =>
     ctxOf(kind === 'session' ? sessionOf(w.e[tag].userId) : keyOf(w.e[tag].userId));
 
-  // ────────────────────────────────────────────────────────────────────────
-  // M2 first: list endpoints. Run before any mutation so counts are the seed.
-  // ────────────────────────────────────────────────────────────────────────
   describe('M2: lists return only the caller’s rows (B’s data is seeded)', () => {
     for (const lp of LIST_PROCS) {
       for (const kind of ['session', 'key'] as const) {
@@ -98,7 +80,6 @@ describe('M: merchant isolation', () => {
           expect(o.kind, JSON.stringify(o)).toBe('ok');
           const rows = lp.rows((o as { value: unknown }).value);
           const got = rows.map((r) => String(r.id));
-          // exactly A's, none of anyone else's
           for (const other of ['B', 'P', 'C1', 'G1', 'C2', 'Q', 'D1'] as const) {
             const theirs = new Set(w.idsOf(other));
             expect(
@@ -123,9 +104,6 @@ describe('M: merchant isolation', () => {
     });
   });
 
-  // ────────────────────────────────────────────────────────────────────────
-  // M3: PayFac trees. Reads only (plus an explicit grant/revoke round trip).
-  // ────────────────────────────────────────────────────────────────────────
   describe('M3: PayFac parent / sub-merchant / other tree', () => {
     const TAGS: Tag[] = ['A', 'B', 'P', 'C1', 'G1', 'C2', 'Q', 'D1'];
 
@@ -206,10 +184,8 @@ describe('M: merchant isolation', () => {
       await w.subMerchants.grantPermission(change);
       try {
         expect((await read('C1')).kind).toBe('ok');
-        // the grant is to C1 only: the sibling subtree and other tree gain nothing
         expect((await read('C2')).kind).toBe('error');
         expect((await read('D1')).kind).toBe('error');
-        // and it did not widen anything else C1 holds over G1
         const settle = await callTrpc(w, ctxFor('session', 'C1'), 'settlement.get', { settlementId: G1.settlementId });
         expect(settle).toMatchObject({ kind: 'error', code: 'FORBIDDEN' });
       } finally {
@@ -237,9 +213,6 @@ describe('M: merchant isolation', () => {
     });
   });
 
-  // ────────────────────────────────────────────────────────────────────────
-  // M1: tRPC
-  // ────────────────────────────────────────────────────────────────────────
   describe('M1 (tRPC): B’s ids look exactly like nonexistent ids', () => {
     let beforeB = '';
     let beforeQ = '';
@@ -268,7 +241,6 @@ describe('M: merchant isolation', () => {
         }
         expect(o.kind === 'error' && o.causeCode === 'pay.not_built', 'built now: remove `stub: true` from procedures.ts').toBe(false);
         if (proc.ownCause) {
-          // Refused by design, for this exact reason: the owner reached the row. A foreign or missing id never gets this cause.
           expect(o, JSON.stringify(o)).toMatchObject({ kind: 'error', causeCode: proc.ownCause });
           return;
         }
@@ -277,9 +249,6 @@ describe('M: merchant isolation', () => {
       },
     );
 
-    // Two separate questions, so a red run says which one broke:
-    //   (1) is B's data refused?            -> isolation
-    //   (2) is the refusal an existence oracle?  -> no-leak (M1's "same response as a non-existent id")
     it.each(cases.map(([p, k]) => [`${p.path}${p.stub ? ' (stub)' : ''} as A's ${k}`, p, k] as const))(
       '%s: B’s id is refused and returns no data',
       async (_name, proc, kind) => {
@@ -306,7 +275,6 @@ describe('M: merchant isolation', () => {
         const mixedGhost = { ...ghostIds(), merchantId: w.e.A.merchantId };
         const foreign = await callTrpc(w, ctx, proc.path, proc.input(mixed));
         const none = await callTrpc(w, ctx, proc.path, proc.input(mixedGhost));
-        // Either both refuse identically, or both answer identically (e.g. `{deactivated:false}`): B's row must not change the answer.
         expect(shapeOf(foreign)).toEqual(shapeOf(none));
         expect(foreign).toEqual(none);
       },
@@ -343,9 +311,6 @@ describe('M: merchant isolation', () => {
     });
   });
 
-  // ────────────────────────────────────────────────────────────────────────
-  // M1: REST
-  // ────────────────────────────────────────────────────────────────────────
   describe('M1 (REST): B’s ids look exactly like nonexistent ids', () => {
     const restCases: Array<[string, (typeof REST_ROUTES)[number], 'session' | 'key']> = [];
     for (const r of REST_ROUTES) {
@@ -396,12 +361,8 @@ describe('M: merchant isolation', () => {
     });
   });
 
-  // ────────────────────────────────────────────────────────────────────────
-  // M4: maker-checker (merchantControl.approvals.*)
-  // ────────────────────────────────────────────────────────────────────────
   describe('M4: maker-checker', () => {
     const FINANCE = randomUUID();
-    /** The router the way index.ts builds it: the real team table decides who may see and approve (teamAccessPorts). */
     const withTeam = () =>
       createPayNamespaces({ founderAuthority: w.founderAuthority, control: new ControlService(w.sql, teamAccessPorts(w.sql)) });
     const joinAs = (merchantId: string, userId: string, role: string) =>
@@ -429,7 +390,6 @@ describe('M: merchant isolation', () => {
     });
 
     it('a maker cannot approve their own payout, on a session with MFA, and the approval does not move', async () => {
-      // C2 is untouched by the M1 probes, so its approval is still pending.
       const C2 = w.e.C2;
       const before = await rowOf(C2.approvalId);
       expect(before.status).toBe('pending');
@@ -445,7 +405,7 @@ describe('M: merchant isolation', () => {
 
     it('... even when the access rules would let the maker approve (the database also refuses a checker equal to the maker)', async () => {
       const C2 = w.e.C2;
-      const router = withTeam(); // the owner holds payout.approve, so only the self-approval rule stands in the way
+      const router = withTeam();
       const caller = router.createCaller(ctxOf(sessionOf(C2.userId)));
       const e = await fail(caller.merchantControl.approvals.decide(decideInput(C2.approvalId, await hashOf(C2.approvalId))));
       expect(e).toMatchObject({ code: 'FORBIDDEN', cause: 'pay.approval_self_approval' });
@@ -514,7 +474,6 @@ describe('M: merchant isolation', () => {
         expect(shapeOf(foreign), pr.path).toEqual(shapeOf(none));
       }
       expect(await rowOf(A.approvalId)).toEqual(beforeA);
-      // POSITIVE: the same person does see and may use B's own control room, so the refusals are not a broken member row.
       const own = await callTrpc(w, asFinanceB, 'merchantControl.get', { merchantId: w.e.B.merchantId });
       expect(own.kind).toBe('ok');
       const list = await callTrpc(w, asFinanceB, 'merchantControl.approvals.list', { merchantId: w.e.B.merchantId, limit: 10 });
@@ -526,7 +485,6 @@ describe('M: merchant isolation', () => {
       await joinAs(C2.merchantId, FINANCE, 'finance');
       const router = withTeam();
       const asFinance = router.createCaller(ctxOf(sessionOf(FINANCE)));
-      // The same person has no standing on another merchant: that approval looks missing.
       const other = await fail(asFinance.merchantControl.approvals.decide(decideInput(w.e.G1.approvalId, await hashOf(w.e.G1.approvalId))));
       expect(other).toMatchObject({ code: 'NOT_FOUND', cause: 'pay.approval_not_found' });
       const ok = await asFinance.merchantControl.approvals.decide(decideInput(C2.approvalId, await hashOf(C2.approvalId)));
@@ -534,9 +492,6 @@ describe('M: merchant isolation', () => {
     });
   });
 
-  // ────────────────────────────────────────────────────────────────────────
-  // M6: webhooks and exports
-  // ────────────────────────────────────────────────────────────────────────
   describe('M6: A’s webhooks and exports contain only A’s data', () => {
     const endpointsOf = async (merchantId: string) =>
       (await w.sql`SELECT id, url, signing_secret, status FROM pay.merchant_webhook_endpoints WHERE merchant_id = ${merchantId}`) as Array<{

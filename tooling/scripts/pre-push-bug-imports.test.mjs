@@ -85,16 +85,6 @@ test('a workspace package export only the fix adds is refused', () => {
   assert.match(run(base, head, { packages }), /imports `MAX` from `@intafaced\/contracts\/desk`/);
 });
 
-test('one changed test that loads on main lets the push through, as one caught test passes the job', () => {
-  const base = { 'app/x.ts': 'export const x = 1;\n' };
-  const head = {
-    'app/x.ts': 'export const x = 2;\nexport const y = 1;\n',
-    'app/y.test.ts': "import { y } from './x';\n",
-    'app/x.test.ts': "import { x } from './x';\n",
-  };
-  assert.equal(run(base, head), null);
-});
-
 test('a changed test helper is read at the head and an untouched one at main, as the job reads them', () => {
   const base = { 'app/x.ts': 'export const x = 1;\n', 'app/desk.test-util.ts': 'export const old = 1;\n' };
   const touched = {

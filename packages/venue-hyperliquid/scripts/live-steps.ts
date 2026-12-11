@@ -226,7 +226,6 @@ export async function runLiveSteps(deps: LiveStepsDeps): Promise<LiveStepsExit> 
   const failedGroups = new Map<string, string>();
   let perpOpened = false;
   let leftOpen = false;
-  /** Cleanup lines that report something kept on purpose (the probe's agent), not an order or position left open. */
   let notes = 0;
   let stopped: string | null = null;
   let settingsShown: Record<string, string> = {};

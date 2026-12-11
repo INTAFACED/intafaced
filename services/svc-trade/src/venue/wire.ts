@@ -26,6 +26,8 @@ import { createIdentityKycGatesRead } from './kyc-gates.js';
 import { SqlDailyLossLimitStore } from './daily-loss-limit-store.js';
 import { CoolDownGuard } from './cool-down.js';
 import { SqlCoolDownStore } from './cool-down-store.js';
+import { TradeLimitGuard } from './trade-limit.js';
+import { SqlTradeLimitStore } from './trade-limit-store.js';
 import {
   UserVenueDoor,
   UserVenueDoorError,
@@ -102,6 +104,8 @@ export function wireUserVenue(deps: {
   const dailyLoss = new DailyLossGuard({ store: dailyLossStore, now: () => new Date() });
   const coolDownStore = new SqlCoolDownStore(sql);
   const coolDown = new CoolDownGuard({ store: coolDownStore, now: () => new Date() });
+  const tradeLimitStore = new SqlTradeLimitStore(sql);
+  const tradeLimit = new TradeLimitGuard({ store: tradeLimitStore, now: () => new Date() });
   const readCallers = new VenueReadCallers(
     () => new Date(),
     (minute) => process.stderr.write(`${JSON.stringify({ level: 'info', msg: 'trade.venue_reads_minute', ...minute })}\n`),
@@ -141,6 +145,7 @@ export function wireUserVenue(deps: {
         maintenanceBoard,
         dailyLoss,
         coolDown,
+        tradeLimit,
         tradingRestriction,
         kycGates,
         ...(protocolUrl ? { paidSignatures: createPaidSignatureGate(protocolUrl, env.INTERNAL_SERVICE_SECRET, { s2s: outS2s }) } : {}),
@@ -246,6 +251,7 @@ export function wireUserVenue(deps: {
     venueConverts,
     dailyLossStore,
     coolDownStore,
+    tradeLimitStore,
     startAtBoot,
   };
 }

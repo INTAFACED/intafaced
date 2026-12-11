@@ -23,10 +23,6 @@ function trackingStore(inner: MemoryBroadcastStore): { store: BroadcastStore; or
   };
 }
 
-/**
- * Public door for D26-P1-P9: this path fails closed if putSigned is skipped
- * before broadcast — crash-resume would then re-sign a second spend.
- */
 describe('runDurableBroadcast — signed persist before send (D26-P1-P9)', () => {
   it('fails if broadcast() is invoked before putSigned on a fresh claim', async () => {
     const inner = new MemoryBroadcastStore();

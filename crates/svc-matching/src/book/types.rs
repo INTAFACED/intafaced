@@ -240,12 +240,10 @@ pub struct SpreadLegDefinition {
     pub ratio: Amount,
 }
 
-/// An owner-listed spread instrument (`SpreadInstrument`). Leg 0 is the anchor, leg 1 the residual.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SpreadInstrument {
     pub spread_id: String,
     pub kind: SpreadKind,
-    /// The anchor leg, then the residual leg: a spread lists exactly two.
     pub legs: [SpreadLegDefinition; 2],
     pub tick: Amount,
     pub lot: Amount,
@@ -282,7 +280,6 @@ pub struct Exits {
     pub oco: bool,
     pub take_profit: Opt<Amount>,
     pub stop_loss: Opt<Amount>,
-    /// The stop-loss leg's limit price; absent makes it a market stop.
     pub stop_loss_limit: Opt<Amount>,
     pub take_profit_order_id: Opt<String>,
     pub stop_loss_order_id: Opt<String>,
@@ -414,12 +411,10 @@ impl EngineOrder {
     }
 }
 
-/// Native amend (`EngineAmend`): omitted fields inherit. `qty` is the new remaining quantity.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct EngineAmend {
     pub order_id: String,
     pub expected_version: u64,
-    /// Optional atomic guard against a fill reducing remaining before PATCH lands.
     pub expected_remaining: Option<Amount>,
     pub qty: Option<Amount>,
     pub price: Option<Amount>,
@@ -626,7 +621,6 @@ impl CancelledRef {
 pub struct SurveillanceCase {
     pub account_id: String,
     pub market_id: String,
-    /// `self_trade`, `spoofing` or `layering`.
     pub reason: String,
 }
 

@@ -1,11 +1,3 @@
-/**
- * SAGATEST for svc-pay's payment refund on the crypto-native rail: `refund` debits the merchant (phase 1), the rail
- * sends the money back out, then the refund is recorded. `describeMoneyDoor` replays it as a duplicate request, a lost
- * acknowledgement on each ledger post, and a crash after each post, and requires the book of one clean run every time.
- * The same `refundId` is the business key on every call. Postgres and the chain survive a crash, as they would for real.
- *
- * Two doors: a refund drawn on clearing (before the window posts) and one drawn on the merchant's proceeds (after).
- */
 import { afterAll, beforeAll, vi } from 'vitest';
 import { verifyServiceHeaders } from '@intafaced/contracts';
 import { MemoryLedger, parseAmount as amt } from '@intafaced/ledger-client';
@@ -13,7 +5,6 @@ import { describeMoneyDoor, type MoneyDoorScenario } from '@intafaced/ledger-cli
 import { createLedgerClient, payLedgerOver } from './ledger-client.js';
 import { overHarness, payServiceOver, pinPayIds, resetPay, SAGA_SECRET, sagaPayDatabase, sagaRails } from './saga-fixture-test.js';
 
-// Each replay boots a database and runs the door several times; the 5s default is too tight on a loaded CI runner.
 vi.setConfig({ testTimeout: 30_000 });
 
 const MERCHANT_USER = '11111111-1111-4111-8111-111111111111';
@@ -65,7 +56,6 @@ function refundScenario(name: string, afterSettlement: boolean): MoneyDoorScenar
         return pay.refund(PAYMENT_ID, amt('4'), { refundId: REFUND_ID });
       }),
     async invariant() {
-      // One refund, one send: the rail is never asked to pay the same refund twice.
       const sent = rails.chain.outboundTransfers().length;
       if (sent !== 1) throw new Error(`the rail sent ${sent} refund transfers`);
       const events = await pg.database()

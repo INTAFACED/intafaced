@@ -1,18 +1,6 @@
 import { ADDRESS_BOOK_LABEL_MAX, WALLET_GROUP_NAME_MAX } from '@intafaced/contracts/protocol-address-book';
 import { getAddress as toChecksum, isAddress, type Address } from 'viem';
 
-/**
- * THE WALLET ADDRESS BOOK AND WALLET GROUPS (D-portfolio-wallet-03).
- *
- * One book per wallet address: contacts (an address and a label) and groups (a name and a set of wallets, each the
- * owning wallet itself or one of its contacts). A book is read and changed only with a wallet session (`session.ts`),
- * and every function here takes the owner from that session. No balance, no money and no key: a label is a note the
- * person keeps for themselves.
- *
- * Validation lives here; the limits that must hold under concurrent writes (the owner's maximum, a duplicate address or
- * group name, a member that must be a contact) are checked by the store inside one transaction per owner.
- */
-
 export const ADDRESS_BOOK_MAX_CONTACTS_UNSET = 'protocol.address_book_max_contacts_unset' as const;
 export const WALLET_GROUPS_MAX_UNSET = 'protocol.wallet_groups_max_unset' as const;
 
@@ -71,21 +59,16 @@ export type AddContactOutcome = { kind: 'added'; contact: ContactRecord } | { ki
 export type CreateGroupOutcome =
   { kind: 'created'; group: GroupRecord } | { kind: 'full' } | { kind: 'duplicate' } | { kind: 'unknown_member'; address: Address };
 
-/** Every method is scoped to `owner`: a row of another owner is never read, changed or reported as existing. */
 export interface AddressBookStore {
   contacts(owner: Address): Promise<ContactRecord[]>;
   groups(owner: Address): Promise<GroupRecord[]>;
   group(owner: Address, id: string): Promise<GroupRecord | null>;
-  /** Atomic per owner: refuses `full` at `max` contacts and `duplicate` for an address already in the book. */
   addContact(owner: Address, contact: { address: Address; label: string }, max: number): Promise<AddContactOutcome>;
-  /** Also takes the address out of the owner's groups. False when the owner has no contact with this id. */
   removeContact(owner: Address, id: string): Promise<boolean>;
-  /** Atomic per owner: refuses `full`, a duplicate name (any case) and a member that is neither the owner nor a contact. */
   createGroup(owner: Address, group: { name: string; members: readonly Address[] }, max: number): Promise<CreateGroupOutcome>;
   removeGroup(owner: Address, id: string): Promise<boolean>;
 }
 
-/** Control and invisible formatting characters (bidi overrides, zero-width joiners) make a label lie about itself. */
 const HIDDEN = /[\p{Cc}\p{Cf}]/u;
 
 function cleanText(raw: string, max: number): string | null {
@@ -114,7 +97,6 @@ function groupName(raw: string): string {
   return name;
 }
 
-/** A 20-byte hex address. A mixed-case address must carry a valid checksum: one wrong letter is a different wallet. */
 function walletAddress(raw: string): Address {
   const text = raw.trim();
   if (!/^0x[0-9a-fA-F]{40}$/.test(text) || !isAddress(text, { strict: true }))
@@ -190,7 +172,6 @@ export async function removeGroup(store: AddressBookStore, owner: Address, id: s
     throw new AddressBookRefusedError('protocol.group_not_found', 'There is no such group in your address book.');
 }
 
-/** Resolves stored member addresses against the owner's contacts, in a stable order: the owner first, then by label. */
 export function resolveMembers(owner: Address, addresses: readonly Address[], contacts: readonly ContactRecord[]): GroupMemberRecord[] {
   const byAddress = new Map(contacts.map((c) => [c.address, c]));
   return addresses

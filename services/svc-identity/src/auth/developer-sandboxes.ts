@@ -1,19 +1,3 @@
-/**
- * Named developer sandboxes and their keys (DV-sandbox-01, journey J-developer-02 #2 and #3).
- *
- * A sandbox is a named place for TEST work on one account. Every account may hold one; a second and later one needs
- * the owner's sandbox count cap for the account's verification level (`IDENTITY_SANDBOXES_MAX_BY_TIER`), and a blank
- * cap refuses `identity.sandbox_cap_unset`. The name, the cap and the request id are decided under the account row
- * lock, so two creates at once cannot both pass.
- *
- * A sandbox key is an API key made in the `sandbox` environment, which never changes (the table refuses any update of
- * it). It may hold the sandbox-safe scopes only (`SANDBOX_KEY_SCOPES`); any other scope refuses
- * `env.scope_not_sandboxable` before a factor is spent, and nothing is made. A key never holds more than its maker, in
- * the sandbox too: the pay scopes come from the merchant grant, which has no sandbox temporary grant
- * (`@intafaced/auth` merchant-pay-scope-grant), so a person without them is refused `auth.scope_not_held`. Every
- * other key rule holds as on a live key: a fresh second factor, the passkey mint rule, a name unique among the
- * account's keys, and the owner's key cap, which counts sandbox keys with live ones.
- */
 import { createHash } from 'node:crypto';
 import type { Sql } from 'postgres';
 import { isScope } from '@intafaced/auth';

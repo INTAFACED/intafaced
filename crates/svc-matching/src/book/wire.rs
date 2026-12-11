@@ -30,7 +30,6 @@ fn opt_amount_json(a: Option<Amount>) -> Json {
     a.map_or(Json::Null, amount_json)
 }
 
-/// `toWire(order, lifecycleProof)`.
 pub fn to_wire(order: &EngineOrder, lifecycle_proof: Option<&Json>) -> Json {
     let mut f: Vec<(String, Json)> = vec![
         ("orderId".into(), Json::str(order.order_id.clone())),
@@ -260,7 +259,6 @@ fn text(o: &Json, key: &str) -> Result<String, WireError> {
     }
 }
 
-/// `value ? value : absent`: a non-empty string.
 fn truthy_text(o: &Json, key: &str) -> Option<String> {
     match o.get(key) {
         Some(Json::String(s)) if !s.is_empty() => Some(s.clone()),

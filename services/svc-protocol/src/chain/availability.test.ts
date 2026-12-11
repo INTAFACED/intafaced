@@ -1,27 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { ChainUnavailableError, classifyChainError, isZeroAddress, ZERO_ADDRESS } from './availability.js';
 
-/**
- * The classifier, tested against the error shapes viem actually throws.
- *
- * These fixtures are hand-built rather than produced by making real failing
- * calls: the point under test is the classification, and a test that needed a
- * live RPC to prove "we behave correctly without a live RPC" could never run in
- * the environment it describes.
- *
- * The shapes are taken from viem's own error classes — `name` on the wrapper and
- * a libuv `code` on the root `cause` — which is exactly why the classifier reads
- * those two fields instead of using `instanceof`.
- */
-
-/** How viem surfaces a refused connection: BaseError wrapper, libuv cause. */
 function connectionRefused(): Error {
   const root = Object.assign(new Error('connect ECONNREFUSED 127.0.0.1:8545'), { code: 'ECONNREFUSED' });
   const transport = Object.assign(new Error('HTTP request failed.'), { name: 'HttpRequestError', cause: root });
   return Object.assign(new Error('Details: connect ECONNREFUSED'), { name: 'CallExecutionError', cause: transport });
 }
 
-/** How viem surfaces a `view` call to an address with no code. */
 function zeroData(): Error {
   const zero = Object.assign(new Error('The contract function "getSession" returned no data ("0x").'), {
     name: 'ContractFunctionZeroDataError',
@@ -55,14 +40,6 @@ describe('classifying a failed chain read', () => {
     expect(classifyChainError(err, 'ownerOf', 'http://rpc').code).toBe('protocol.chain_unreachable');
   });
 
-  /**
-   * THE ONE THAT MATTERS.
-   *
-   * `returned no data ("0x")` means the contract is absent. If this were
-   * classified as `chain_unreachable` — or worse, swallowed into an empty result
-   * — `sessionStatus` would report "no session" about an account nobody has
-   * looked at.
-   */
   it('calls a zero-data view result an absent contract, not a transport failure', () => {
     const err = classifyChainError(zeroData(), 'sessionOf', 'http://rpc');
     expect(err.code).toBe('protocol.contract_not_deployed');
@@ -70,8 +47,6 @@ describe('classifying a failed chain read', () => {
   });
 
   it('prefers absence over transport when both appear in one chain', () => {
-    // A transport-shaped wrapper around a zero-data cause must not be reported
-    // as "the chain is down": the chain answered, and its answer was "no code".
     const nested = Object.assign(new Error('HTTP request failed.'), {
       name: 'HttpRequestError',
       cause: zeroData(),

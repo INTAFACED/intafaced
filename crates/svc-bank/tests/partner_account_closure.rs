@@ -1,7 +1,3 @@
-//! svc-identity's closure check through the Rust door against a real Postgres: the checks of the TypeScript's
-//! `closure/closure-check.pg.test.ts`, each test named after its words. Balances come from a memory svc-ledger; a
-//! failed read is 503. TEST data only. Without `TEST_DATABASE_URL` each test skips; with `REQUIRE_POSTGRES=1` it
-//! fails.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -125,7 +121,6 @@ fn post_raw(b: &BankDoor, raw: &str, signer: Option<(&str, &str)>) -> (u16, Json
     (res.status, json::parse(&res.body).unwrap_or(Json::Null))
 }
 
-/// `post(body)`: signed as svc-identity.
 fn post(b: &BankDoor, body: &str) -> (u16, Json) {
     post_raw(b, body, Some(("svc-identity", INTERNAL)))
 }

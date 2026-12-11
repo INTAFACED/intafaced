@@ -37,7 +37,14 @@ import { useOpeningHolds } from './OpeningHolds';
 import type { ProjectedVenueTier } from './venue-risk-logic';
 import { DailyLossRefused, dailyLossRefusal } from '../../risk/DailyLossParts';
 import { CooldownRefused } from '../../risk/CooldownParts';
-import { coolDownRefusal, type CoolDownView, type CountedDailyLoss } from '../../risk/daily-loss-source';
+import {
+  coolDownRefusal,
+  tradeLimitRefusal,
+  type CoolDownView,
+  type CountedDailyLoss,
+  type TradeLimitView,
+} from '../../risk/daily-loss-source';
+import { TradeLimitRefused } from '../../risk/TradeLimitParts';
 
 const depthOf = (levels: readonly { amount: string }[]) => sumDecimals(levels.map((l) => l.amount));
 
@@ -330,6 +337,7 @@ export function RoutedReview({
   checklist,
   dailyLoss = null,
   coolDown = null,
+  tradeLimit = null,
   tier = null,
   onSent,
   onClose,
@@ -348,6 +356,7 @@ export function RoutedReview({
   checklist: Checklist;
   dailyLoss?: CountedDailyLoss | null;
   coolDown?: CoolDownView | null;
+  tradeLimit?: TradeLimitView | null;
   tier?: ProjectedVenueTier | null;
   onSent: (result: ActionResult) => void;
   onClose: () => void;
@@ -377,6 +386,7 @@ export function RoutedReview({
     leverageBps: p?.perpetual?.leverageBps ?? null,
     dailyLoss,
     coolDown,
+    tradeLimit,
   });
   const fee = status.builder?.feeBps ?? null;
   const approvedAmount = approval.data && 'value' in approval.data ? approval.data.value : null;
@@ -608,6 +618,9 @@ export function RoutedReview({
         ) : null}
         {lossRefused ? <DailyLossRefused view={dailyLoss} code={lossRefused} /> : null}
         {result?.kind === 'refused' && coolDownRefusal(result.code) ? <CooldownRefused view={coolDown} code={result.code ?? ''} /> : null}
+        {result?.kind === 'refused' && tradeLimitRefusal(result.code) ? (
+          <TradeLimitRefused view={tradeLimit} code={result.code ?? ''} />
+        ) : null}
         {after}
       </div>
     </Sheet>

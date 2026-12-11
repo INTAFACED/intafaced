@@ -1,6 +1,3 @@
-//! svc-trade's public market data (`prices.ts`, `createTradePrices`): a coin's price when it
-//! arrived, and its candles over a window, on its USDT market, else its USDC market. Never a later price, never zero.
-
 use std::sync::Arc;
 
 use crate::http::{Fetch, HttpRequest};
@@ -219,10 +216,6 @@ impl CloseSeriesSource for TradePrices {
     }
 }
 
-/// The venue's own spot candles (`GET /api/v1/venue/spot-candles?base=<asset>&interval=<tf>&limit=500`),
-/// used to value coins arriving into the person's own venue account (deposits and staking rewards,
-/// J-portfolio-04 #3) without touching our own order book. Never values from a non-dollar pair, never
-/// reads a candle after the arrival, and never invents a zero.
 pub struct VenueSpotPrices {
     base: String,
     fetch: Arc<dyn Fetch>,

@@ -465,9 +465,6 @@ pub struct HoldingsHistory {
     pub movements: Vec<Movement>,
 }
 
-/// `PostgresLedger.holdingsHistory`: every account of the owner (available and every lock) summed per asset, and each
-/// transaction since `from` netted over them (a move between two of them is zero) before it is summed per asset, reason
-/// and bucket into what came in and what went out. Past `max_rows` rows it refuses instead of answering short.
 pub fn holdings_history(
     store: &Store,
     input: &HoldingsInput,

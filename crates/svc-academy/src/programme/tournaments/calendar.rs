@@ -121,7 +121,6 @@ pub fn assert_score_window_open(season: &SeasonRecord, at: i64) -> Result<(), To
 }
 
 #[cfg(test)]
-#[allow(clippy::unwrap_used, clippy::indexing_slicing, reason = "tests")]
 mod tests {
     use super::super::prize::{PRIZE_REFUSE_CODE, PrizeIntentKind};
     use super::*;

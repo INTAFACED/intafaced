@@ -1,9 +1,3 @@
-/**
- * D26-P1-P1 Done bar — PSP path without third-party money lib; merchant durability.
- *
- * Public-door proof via tRPC createCaller on `kyb.*` / `psp.*` (merged router).
- * Break: missing live operator decide, invent fees, or a forbidden money lib dep.
- */
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';

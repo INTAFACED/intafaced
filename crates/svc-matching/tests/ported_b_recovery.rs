@@ -1,27 +1,3 @@
-//! Ported from the TypeScript service's \`recovery-native.test.ts\` ("native recovery safeguards"): each of its cases runs
-//! here on the real Rust engine, its real file journal on disk, and its real door (\`MatchingDoor::decide\`) or binary.
-//! "After reload" is what it is in the TypeScript: the engine is dropped (which closes its journal and releases the
-//! writer lock), the file is opened again and a fresh engine recovers from it.
-//!
-//! Where the port differs, by case:
-//! - "an ambiguous fsync cannot admit a second input at the same journal sequence": the TypeScript replaces
-//!   \`fs.fsyncSync\` with one that syncs and then throws. Rust's \`File::sync_all\` cannot be replaced from a test, so the
-//!   journal's unknown-outcome latch (\`FileJournal\`'s \`io_unknown\`, which both the failed write and the failed fsync
-//!   set) is reached here through a write the kernel refuses (\`EFBIG\` under \`RLIMIT_FSIZE\`, the launcher
-//!   \`tests/journal_file.rs\` uses). What is proven is the same: after an append whose outcome is unknown, the next
-//!   append refuses \`journal_io_unknown\`, and a reopen reads exactly the durable records at their own sequences.
-//!   The fsync branch's own line is not reached by any test (see \`PORT.md\`).
-//! - "a lost fill publication keeps the accepted client ID claimed, including after reload" is two tests here: that
-//!   the publication failure is returned and the fill stays durable through a reload is
-//!   \`a_lost_fill_publication_is_returned_and_the_durable_fill_survives_reload\`; the claim itself
-//!   (\`core-tif.ts\`'s \`client_order_id_reuse\`, \`src/engine/client_ids.rs\`) is
-//!   \`defect_a_lost_fill_publication_keeps_the_accepted_client_id_claimed_including_after_reload\`, named for the defect
-//!   it first caught: the Rust engine had no claim.
-//! - "two signals share one drain and cannot close a native journal before HTTP drains": \`shutdownMatching\` is the
-//!   binary's own drain here (\`src/main.rs\`: the signal sets one flag, the server returns once every request in flight
-//!   is answered, and only then the journal is closed). The test runs the binary, holds one request open mid-body,
-//!   sends SIGTERM twice and SIGINT, and checks the journal's writer lock is still held until that request is answered,
-//!   and that the process then exits 0 once with the lock released.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -421,8 +397,6 @@ fn fok_cannot_count_the_sibling_removed_by_its_first_print() {
     assert_eq!(book.to_state().compact(), before);
 }
 
-// ── a lost fill publication ─────────────────────────────────────────────
-
 fn client(mut o: EngineOrder, client_order_id: &str) -> EngineOrder {
     o.client_order_id = Some(client_order_id.to_owned());
     o.environment = Some("paper".to_owned());
@@ -607,7 +581,6 @@ fn strict_mass_quote_requests_refuse_unsigned_and_changed_signed_bytes_before_jo
     assert_eq!(bus.published(), 0);
 }
 
-/// A stand-in NATS (\`tests/binary.rs\`'s): \`INFO\`, a \`PONG\` for every \`PING\`, a JetStream answer for every request.
 fn fake_nats() -> u16 {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let port = listener.local_addr().unwrap().port();

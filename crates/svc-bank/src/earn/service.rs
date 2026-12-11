@@ -57,8 +57,7 @@ pub fn job_batch_limit(
             ),
         ));
     };
-    #[allow(clippy::cast_precision_loss, reason = "a bound of at most 1000")]
-    let top = max as f64;
+    let top = f64::from(i32::try_from(max).unwrap_or(i32::MAX));
     if l.fract() != 0.0 || l < 1.0 || l > top {
         return Err(refuse(
             "bank.validation_failed",

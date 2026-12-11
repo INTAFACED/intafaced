@@ -810,8 +810,6 @@ fn parses_the_cap_blank_is_unpublished_and_malformed_refuses_to_start() {
     );
 }
 
-/// The door's `ops.cardDispute*` calls: reads take `admin:read`, steps `support:ops`, and each step's actor is the
-/// signed-in operator. (No TypeScript test drives these through the router; this one shows the wiring.)
 #[test]
 fn support_works_a_case_through_the_door() {
     let Some(b) = bank() else { return };

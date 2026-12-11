@@ -33,7 +33,7 @@ export type WorkList =
     };
 
 export const HOME_CONFIG_UNWIRED = 'home.config_unwired' as const;
-export const HOME_CONFIG_FAILED = 'home.config_failed' as const;
+const HOME_CONFIG_FAILED = 'home.config_failed' as const;
 
 export const WORK_ITEMS_INVALID = 'home.work_items_invalid' as const;
 

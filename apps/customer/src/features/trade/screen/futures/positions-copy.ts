@@ -1,6 +1,5 @@
 import { defineCopy } from '../../../../shared/i18n';
 
-// English source only. Customer words: what is true and why a control is off. Curly apostrophes on purpose.
 const messages = {
   'Positions table label': 'Open futures positions',
   'Positions refresh': 'Refresh',

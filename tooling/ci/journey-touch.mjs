@@ -640,17 +640,6 @@ export const dispatchCommands = (branch, files, repo = '') =>
 const JOURNEY_FILE_NAME = /^[A-Za-z0-9._-]+\.pw\.mjs$/;
 export const SHARD_JOB = /^Journeys \(shard \d+ of \d+\)$/;
 
-/**
- * One journeys run per head (project-state#2065 row d32 part (b)): the journey files that targeted runs by hand of this
- * workflow on the pull request's exact head (the builder's run before it opened the pull request) already run, so the
- * pull request's own run leaves them out. A run counts when it is this repository's, dispatched by hand on `sha`, and
- * targeted: its title (DISPATCH_TITLE) names journey files, each a journey file at the head (`journeyFiles`, a Set; null:
- * none counts). A full run by hand never counts: it may be deferred and run nothing for now (main-first.mjs), it fails
- * fast on unbuilt steps where a pull request's run keeps the ordinary limits. A targeted run still going counts (the seal waits for it); a
- * finished one counts only when its shards ran (`ranShards`, a Set of run ids with a finished shard job), never when it
- * was cancelled or skipped or stopped before its shards. The seal still reads every run on the head by its report
- * (journey-seal.mjs), so a red there stands. Returns Map(file → run id).
- */
 export function reusableRuns(runs, { sha, repo, journeyFiles, ranShards, workflow = '.github/workflows/real-app-journeys.yml' }) {
   const files = new Map();
   for (const r of runs ?? []) {

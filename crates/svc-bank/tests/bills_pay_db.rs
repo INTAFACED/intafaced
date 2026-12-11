@@ -1,13 +1,3 @@
-//! Part `pay` of slice `bills` against the Rust door on a real Postgres. Ports every bill-pay check of the TypeScript's
-//! `personal-pay/personal-pay.db.test.ts` (its first six tests; the rest of that file is slice `global`'s) and
-//! `personal-pay/bills-retry.test.ts`, each test named after the TypeScript test's words. A router call is a door call;
-//! a call on `BillPayService` (`runDue`) is the Rust function it became, given the dependencies the door gives it.
-//!
-//! The ledger is a stand-in that books `bankTransfer`, refuses too little money, can lose its answer after booking, and
-//! finds a transaction by its key. The bill partner is a stand-in whose rail answers what each test says. Two checks
-//! the TypeScript suite does not reach are added: with the custodial layer off nothing is posted (the launch money
-//! model), and a post whose answer was lost is found by its key on the retry and never posted twice.
-//! Without `TEST_DATABASE_URL` each test skips; with `REQUIRE_POSTGRES=1` it fails.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -406,7 +396,6 @@ struct Bank {
     ledger: Book,
 }
 
-/// What a test mounts: the bill ports, the step-up gate and the custodial layer.
 struct Mount {
     bills: pay::Wiring,
     step_up: Option<Identity>,

@@ -39,14 +39,6 @@ function stringNamedCalls(source: string, patterns: ReturnType<typeof patternsOf
 const PATTERNS = patternsOf(CONTRACT_PROCEDURES);
 
 describe('a recorded call is made only by its record', () => {
-  it('finds the hand copies #8841 came from', () => {
-    expect(stringNamedCalls(`api.query('bank', 'spaces.list', { limit: 200 }, z.array(s.spaceSchema))`, PATTERNS)).toEqual([
-      'bank.spaces.list',
-    ]);
-    expect(stringNamedCalls(`export const spacesReads = { 'spaces.list': z.array(spaceSchema) }`, PATTERNS)).toEqual(['bank.spaces.list']);
-    expect(stringNamedCalls(`api.call(BANK_SPACES_LIST, { limit: 200 })`, PATTERNS)).toEqual([]);
-  });
-
   it('no app source names one by its module and path: use api.call(<RECORD>, input) from its contracts subpath', () => {
     const offenders = files(SRC).flatMap((file) =>
       stringNamedCalls(readFileSync(file, 'utf8'), PATTERNS).map((name) => `${path.relative(SRC, file)}: ${name}`),

@@ -2,7 +2,6 @@ import type { Address } from 'viem';
 import type { ProtocolSwapPairs } from '@intafaced/contracts';
 import { chainDown } from '../chain/availability.js';
 
-/** The reads `listPairs` needs; `ChainClient` provides them, tests stand them in. */
 export interface PairsChain {
   headBlock(): Promise<bigint>;
   factoryPools(factory: Address, limit: number, blockNumber: bigint): Promise<Address[]>;
@@ -13,18 +12,8 @@ export interface PairsChain {
   tokenBasics(token: Address): Promise<{ name: string; symbol: string; decimals: number }>;
 }
 
-/**
- * The most pools one read lists. A read bound for one request, not a product limit: a factory with more pools than this
- * lists its first ones, in its own order.
- */
 export const PAIRS_READ_LIMIT = 200;
 
-/**
- * Every pool the factory lists with the tokens they trade (D-swap-01), all read at one block. Each value comes from the
- * pool or token contract itself; nothing is echoed from the caller. The factory is permissionless, so one pool or token
- * that does not answer as one (a reverting token, an address with no code) is left out and counted in `skipped`, never
- * allowed to take the list down for everyone. A chain that cannot be read refuses the whole answer.
- */
 export async function listPairs(chain: PairsChain, factory: Address, blockNumber?: bigint): Promise<ProtocolSwapPairs> {
   const block = blockNumber ?? (await chain.headBlock());
   const addresses = await chain.factoryPools(factory, PAIRS_READ_LIMIT, block);
@@ -56,10 +45,6 @@ export async function listPairs(chain: PairsChain, factory: Address, blockNumber
   return { factory, blockNumber: block.toString(), tokens, pools, skipped: addresses.length - pools.length };
 }
 
-/**
- * `listPairs` once per block: the answer is the same until a new block, so every caller in that block shares one read,
- * and callers that arrive while it is in flight wait for it instead of starting their own.
- */
 export function pairsReader(chain: PairsChain) {
   let last: { key: string; answer: Promise<ProtocolSwapPairs> } | null = null;
   return async (factory: Address): Promise<ProtocolSwapPairs> => {
@@ -68,7 +53,6 @@ export function pairsReader(chain: PairsChain) {
     if (last?.key !== key) {
       const answer = listPairs(chain, factory, block);
       last = { key, answer };
-      // A refused read is not kept: the next caller reads again.
       answer.catch(() => {
         if (last?.key === key) last = null;
       });

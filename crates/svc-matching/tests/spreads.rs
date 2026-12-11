@@ -1,22 +1,3 @@
-//! The spread book, ported test for test from `services/svc-matching/src/`: `engine/spread-book.test.ts`,
-//! `engine/spread-core-refuse.test.ts`, `spread-fill-publisher.test.ts` and `spread.router.test.ts`. The router tests
-//! run through [`MatchingDoor::decide`], signed as `tests/wire_replay.rs` signs; the TypeScript `spreadFills`
-//! publisher is the engine's own bus (`EngineParts::spread_fills`), so "published" is every `spreadFilled` on it.
-//!
-//! A market mode (halt, delist, expire, prelaunch, maintenance) is switched by a `venue` slice door this port does not
-//! serve yet. Each test that needs one writes the mode's journal record and cold-starts an engine on that journal, as
-//! `tests/wire_replay.rs` seeds `open`.
-//!
-//! Not ported:
-//! - `spread-book.test.ts`, "a leg market held closed by the replay hold check refuses the whole spread": `holdHalt`
-//!   is the ledger hold check's, the `serve` slice's, and is not ported.
-//! - `spread-core-refuse.test.ts`, "refuses a spread order spread_order_unsupported and takes no sequence": the Rust
-//!   book has no state without the spread layer (its `submit` always runs it), so a bare book admits a spread order
-//!   whose legs price. What still applies, that a spread order never rests or matches without its legs and a refusal
-//!   takes no sequence, is
-//!   `core_book_without_the_spread_hitch_a_spread_order_never_rests_or_matches_without_its_legs`.
-//! - `spread-fill-publisher.test.ts`, "index.ts, the file the container runs, wires the publisher into the engine":
-//!   the binary is the `serve` slice's and is not written yet.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -1684,7 +1665,6 @@ mod doors {
         }
     }
 
-    /// `mount()`: a memory journal, a bus, the spread fill publisher, the door with its approvals and operators.
     pub fn mount() -> Mounted {
         let bus = Bus::default();
         door_over(engine_on(MemoryJournal::new(), bus.clone(), true), bus)

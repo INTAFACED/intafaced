@@ -417,17 +417,6 @@ const subscriptions = new SubscriptionService(
     return { paymentId: payment.id };
   },
   {
-    /*
-     * EVERY RATE IS OWNER-ONLY, and the cycle has to refuse EARLIER than
-     * settlement does.
-     *
-     * `PAY_DEFAULT_FEE_BPS` is unset by default on purpose (see `env.ts`), and a
-     * merchant may carry no `pricing.feeBps` of its own. `prepareSettlement`
-     * already refuses to settle at an unknown price rather than settling at zero
-     * — "revenue that is not merely lost but invisible". A subscription must
-     * refuse to OPEN the charge, because by settlement time the customer has
-     * already paid and the refusal has arrived too late to be honest.
-     */
     defaultFeeBps: env.PAY_DEFAULT_FEE_BPS,
     resolveMerchantFeeBps: async (merchantId) => (await pay.getMerchant(merchantId)).pricing.feeBps,
     valueMovement: railPosture.policy,
@@ -514,21 +503,6 @@ const kybEntityTypes = new KybEntityTypeService(sql);
 const kybDocuments = new KybDocumentService(sql, kybEntityTypes, parseKybDocKey(process.env[KYB_DOC_KEY_ENV]));
 const pspMode = new PspModeService(sql);
 
-/**
- * MERGED, not nested.
- *
- * `mergeRouters` keeps one wire surface, so the edge still forwards `/api/pay`
- * to a single tRPC router and no caller has to learn a second mount. The admin
- * procedures live under `merchantState.*` and carry `admin:write` / `admin:read`
- * rather than the `pay:*` scopes the merchant surface uses — see
- * `merchant-state-router.ts` for why those and not the other three.
- *
- * Two routers rather than one file only because `router.ts` is held by open PR
- * #346 and dual-editing a partner's file is how two branches both end up
- * unmergeable. The composition is not a workaround, though: an operator surface
- * and a merchant surface having separate files is the shape this would want
- * anyway.
- */
 const actionApprovals = env.IDENTITY_URL
   ? createIdentityApprovalClient(env.IDENTITY_URL, env.INTERNAL_SERVICE_SECRET, s2sKey)
   : unwiredApprovalConsumer();

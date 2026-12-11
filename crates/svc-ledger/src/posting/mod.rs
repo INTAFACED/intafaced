@@ -115,10 +115,6 @@ impl Posting {
         }
     }
 
-    /// In production posture (`is_production_posture`), a service calling under the shared secret is held to the door
-    /// callers and recipe grants of the name it claims, as a key-signed service is: a service posting outside its
-    /// grant, or calling a door that is not its own (`operatorReverse` is svc-ops' alone), is refused, not only counted.
-    /// Local and test stacks keep counting, so their scripts may still post under a name on no list.
     pub fn binding_claimed_names(mut self, on: bool) -> Posting {
         self.claimed_names_bind = on;
         self
@@ -349,8 +345,6 @@ fn outbox_payload(row: &engine::OutboxRow) -> Result<Json, StoreError> {
 }
 
 impl TxRelay<'_> {
-    /// `publishUnpublishedOutbox({ txId? })`: each row's envelope, keyed `ledger.tx:<txId>` so two drains cannot
-    /// double-apply at JetStream, then the row marked sent.
     pub fn publish(&self, store: &Store, tx_id: Option<&str>) -> Result<usize, StoreError> {
         let pool = store.pool()?;
         let rows = with_client(pool, |c| engine::unpublished_outbox(c, tx_id))?;

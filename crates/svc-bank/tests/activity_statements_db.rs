@@ -1,18 +1,3 @@
-//! Part `statements` of slice `activity` against a real Postgres: the checks of `statements/statement-jobs.db.test.ts`
-//! (PF-statements-02, J-portfolio-11 #4, #5), each test named after the TypeScript test's words. A request is checked
-//! when asked, the same request is the same job, a worker that dies mid-render leaves a claim that lapses and is taken
-//! again on the same key, and the second file is byte for byte the file a direct download makes as of the same moment.
-//!
-//! The TypeScript reads its lines through a real `ActivityService` over stand-in ledger pages; here the feed is a stand-in
-//! `Collect` that answers the two lines that feed makes of those pages for every person (a manual transfer's debit of
-//! 2.25 USDT, money in, and its credit of 12.50 USDT, money out), within the range, asset and kinds asked, and that can
-//! be down (the feed's history unavailable) or hold its read for one person until the test opens it.
-//!
-//! Ported elsewhere or in part, with the reason: "background export settings" (both tests) are pure parsing, ported as
-//! unit tests in `src/activity/statements/jobs.rs`. "the worker makes queued jobs on its interval and stops": the
-//! interval, the stop and the "background exports are off" warning are the binary's timer (`timers.rs`, `main.rs`), not
-//! this part; here one pass of the worker (`run_statement_jobs`) makes the queued job, and a pass with background
-//! exports off makes nothing. Without `TEST_DATABASE_URL` each test skips; with `REQUIRE_POSTGRES=1` it fails.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -568,8 +553,7 @@ fn renews_its_claim_while_a_render_runs_so_a_long_render_is_not_taken_by_a_secon
                 )
                 .unwrap()
                 .get(0);
-            #[allow(clippy::cast_precision_loss, reason = "a small lease")]
-            if left > (lease_ms / 2) as f64 {
+            if left > f64::from(i32::try_from(lease_ms / 2).unwrap()) {
                 break;
             }
             assert!(

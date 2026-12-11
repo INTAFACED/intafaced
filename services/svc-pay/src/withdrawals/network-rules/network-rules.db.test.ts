@@ -17,11 +17,6 @@ import type { UserMoneyService } from '../../user-money-service.js';
 import { amountOutsideRules, refuseWithdrawalTag, withdrawalNetworkRuleDualReasons } from './service.js';
 import { parseAmount } from '@intafaced/ledger-client';
 
-/**
- * The owner's withdrawal rules per asset and network (W-withdraw-02, J-wallet-05 #1) against a real Postgres: every forward
- * migration, the founders' door through the real namespace router, and the customer's read through the real pay router.
- * `TEST_DATABASE_URL`, or a Testcontainer when it is unset.
- */
 const here = dirname(fileURLToPath(import.meta.url));
 const drizzleDir = join(here, '..', '..', '..', 'drizzle');
 const migrations = readdirSync(drizzleDir)
@@ -220,18 +215,14 @@ describe('withdrawal network rules (real Postgres)', () => {
 
   it('refuses a tag by name on every network, and never as a dropped field (J-wallet-05 #1)', async () => {
     const tagOn = (networkId: string | undefined) => refused(refuseWithdrawalTag(db.sql, 'USDT', networkId));
-    // No rules published: the rules' own refusal, never a guess that the network takes no tag.
     expect((await tagOn('ethereum')).code).toBe('withdrawal_network_rules.unset');
     await nr().save({ ...input(), ...approval });
     const none = await tagOn('ethereum');
     expect(none.code).toBe('pay.withdrawal_tag_not_taken');
     expect(none.message).toContain('ethereum takes no tag or memo');
-    // A send inside the platform names no network and takes no tag.
     expect((await tagOn(undefined)).code).toBe('pay.withdrawal_tag_not_taken');
     await nr().save({ ...input({ networkId: 'stellar', tag: 'required' }), ...approval });
-    // A network that takes a tag still refuses one: no withdrawal keeps a tag yet, so it is never sent without it.
     expect((await tagOn('stellar')).code).toBe('pay.withdrawal_tag_unsupported');
-    // No database: refused as unwired, never let through.
     expect((await refused(refuseWithdrawalTag(null, 'USDT', 'ethereum'))).code).toBe('withdrawal_network_rules.unwired');
   });
 

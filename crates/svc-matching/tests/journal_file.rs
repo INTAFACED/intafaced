@@ -1,8 +1,3 @@
-//! The file journal, ported test for test from `services/svc-matching/src/engine/journal.test.ts`: a torn last line,
-//! the clean rewrite at boot, a short write cut back, a rewrite that cannot finish, and the one writer lock with its
-//! dead-writer recovery. The children the TypeScript starts (`journal-*-child.ts`) are this test binary run again
-//! with `JOURNAL_CHILD` set, under the same `RLIMIT_FSIZE` launcher. Beyond the port: an open that holds no record in
-//! memory and leaves a clean file in place (#9577).
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -75,8 +70,6 @@ fn seqs(journal: &impl EngineJournal) -> Vec<i64> {
         .map(|r| r.seq().unwrap())
         .collect()
 }
-
-// ── decodeAll — crash mid-write residual ─────────────────────────────────────────────────────────────────────────
 
 #[test]
 fn decode_skips_a_truncated_last_line_so_recovery_can_boot() {

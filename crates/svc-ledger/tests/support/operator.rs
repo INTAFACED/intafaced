@@ -1,5 +1,3 @@
-//! The operator doors' test kit, shared by the slices' Postgres suites: an approval consumer that approves whatever it
-//! is asked (`stubApprovalConsumer`), an access token (`issueAccessToken`), and one request to the door.
 #![allow(
     dead_code,
     clippy::unwrap_used,
@@ -112,7 +110,6 @@ impl Approvals for Shared {
     }
 }
 
-/// `issueAccessToken` for the operator, with these scopes and second factor.
 pub fn bearer(scopes: &[&str], mfa: bool) -> String {
     let now = system_seconds();
     let b64 = |j: Json| URL_SAFE_NO_PAD.encode(j.compact());
