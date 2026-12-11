@@ -17,12 +17,12 @@ export type Room = {
   alias?: string;
   /** Not offered in search: a parameter route, or a sign-in step. */
   hidden?: boolean;
-  /** Redesigned screen that renders this route; rooms without one render their old view inside `.legacy-room`. */
+  /** Redesigned screen that renders this route; rooms without one render their old view through `LegacyRoom`. */
   screen?: ScreenId;
   /**
-   * An old view that draws only the kit's own parts and templates: it renders in `.desk-room`, not `.legacy-room`, so
-   * none of that wrapper's element styles reach it (the look gate's kit check names a room still inside it). Every
-   * `person` room is drawn so already.
+   * An old view that draws only the kit's own parts and templates: it renders in `.desk-room` (`roomFrame` in
+   * app/LegacyRoom.tsx), even in an area with a frame of its own (banking, Pay). No room renders in the old wrapper
+   * (`.legacy-room`) any more (issue 14327).
    */
   kit?: true;
   /**

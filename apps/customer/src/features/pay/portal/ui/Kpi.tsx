@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 
-export const KPI_MAX = 8;
+const KPI_MAX = 8;
 
 /**
  * A tile always names its period and opens the list that holds the same numbers. Both are required props, so a

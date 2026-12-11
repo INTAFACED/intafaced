@@ -505,8 +505,7 @@ fn build_door(db: &TestDb, ledger: &Book, m: Mount) -> BankDoor {
 
 /// `mount(options)`.
 fn mount(m: Mount) -> Option<Bank> {
-    let db = TestDb::new()?;
-    db.migrated();
+    let db = TestDb::new_migrated()?;
     let ledger = Book::default();
     let door = build_door(&db, &ledger, m);
     let store = db.store();

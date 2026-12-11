@@ -1476,6 +1476,32 @@ console.log('local-test-stack: customer folder override checks passed');
   }
 }
 
+// The /api/ proxy passes an API client's own request signature to Edge, as nginx does (the copied MCP setup signs
+// through the Customer origin, #14869), and still drops every other x-intafaced- or x-service- header.
+{
+  const { proxyHeaders } = await import('./local-test-stack.mjs');
+  const sent = proxyHeaders({
+    headers: {
+      authorization: 'Bearer ifc_agent_TEST',
+      'x-intafaced-request-timestamp': '1765400000',
+      'x-intafaced-request-nonce': 'nonce-TEST-1',
+      'x-intafaced-request-signature': 'ab'.repeat(32),
+      'x-intafaced-principal': 'forged',
+      'x-intafaced-user-id': 'forged',
+      'x-service-token': 'forged',
+      connection: 'keep-alive',
+    },
+    socket: { remoteAddress: '127.0.0.1' },
+  });
+  assert.equal(sent['x-intafaced-request-timestamp'], '1765400000');
+  assert.equal(sent['x-intafaced-request-nonce'], 'nonce-TEST-1');
+  assert.equal(sent['x-intafaced-request-signature'], 'ab'.repeat(32));
+  assert.equal(sent.authorization, 'Bearer ifc_agent_TEST');
+  for (const dropped of ['x-intafaced-principal', 'x-intafaced-user-id', 'x-service-token', 'connection']) {
+    assert.equal(sent[dropped], undefined, dropped);
+  }
+}
+
 // The /api/ proxy keeps the status badge's own cache life, as nginx does, and stays no-store everywhere else.
 {
   const { apiCacheControl } = await import('./local-test-stack.mjs');
@@ -2857,7 +2883,7 @@ console.log('local-test-stack: customer folder override checks passed');
       return [entry];
     }
     const at = (...rels) => rels.map((rel) => join(custSrc, rel));
-    if (routePath === '/') return at('screens/trade/futures/index.tsx');
+    if (routePath === '/') return at('features/trade/screen/futures/index.tsx');
     if (routePath === '/register') return at('features/public/way-in/WayInSheet.tsx');
     if (routePath === '/confirm-email') return at('features/public/ConfirmEmail.tsx');
     if (routePath === '/login') return at('features/public/AuthForm.tsx');
@@ -2913,10 +2939,11 @@ console.log('local-test-stack: customer folder override checks passed');
     if (routePath === '/trade/positions')
       return at(
         'features/trade/positions/AllVenuesPositions.tsx',
-        'screens/trade/futures/VenueBlotter.tsx',
-        'screens/trade/perps/PerpsFrame.tsx',
+        'features/trade/screen/futures/VenueBlotter.tsx',
+        'features/trade/screen/perps/PerpsFrame.tsx',
       );
-    if (routePath === '/trade/screener') return at('screens/trade/perps/DeskScanner.tsx', 'screens/trade/perps/PerpsFrame.tsx');
+    if (routePath === '/trade/screener')
+      return at('features/trade/screen/perps/DeskScanner.tsx', 'features/trade/screen/perps/PerpsFrame.tsx');
     if (routePath === '/p2p' || routePath === '/uc/order') return at('features/pay/P2P.tsx');
     if (routePath === '/pay/developer') return at('features/pay/portal/MerchantPortal.tsx');
     if (routePath === '/learn') return at('features/more/learn/LearnRoom.tsx');

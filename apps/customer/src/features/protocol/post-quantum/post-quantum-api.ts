@@ -2,6 +2,10 @@ import {
   PROTOCOL_PQ_ACCOUNT_PREPARE,
   PROTOCOL_PQ_ACCOUNT_STATUS,
   PROTOCOL_PQ_ACCOUNT_TURN_ON,
+  PROTOCOL_PQ_EVM_MOVE_PREPARE,
+  PROTOCOL_PQ_EVM_MOVE_SEND,
+  PROTOCOL_PQ_PASSKEY_REMOVE_PREPARE,
+  PROTOCOL_PQ_PASSKEY_REMOVE_SEND,
   PROTOCOL_PQ_TRADING_KEY_APPROVE,
   PROTOCOL_PQ_TRADING_KEY_PREPARE,
   PROTOCOL_PQ_WITHDRAWAL_ADDRESS_PREPARE,
@@ -15,7 +19,12 @@ import type { ApiClient } from '../../../shared/api';
 import type { PqKeys } from './signing-link';
 
 /** A refusal here is this call's own answer, never proof that the exchange sign-in ended. */
-const keepSessionFor = ['protocol.pq_account_signature', 'protocol.pq_signature'];
+const keepSessionFor = [
+  'protocol.pq_account_signature',
+  'protocol.pq_signature',
+  'protocol.pq_passkey_removed',
+  'protocol.pq_passkey_self',
+];
 
 /** svc-protocol's post-quantum account (J-wallet-27), for the signed-in person. Only public keys are sent. */
 export function createPostQuantumApi(api: ApiClient) {
@@ -34,10 +43,25 @@ export function createPostQuantumApi(api: ApiClient) {
     withdrawalAddressPrepare: (action: 'add' | 'cancel', to: string) => api.call(PROTOCOL_PQ_WITHDRAWAL_ADDRESS_PREPARE, { action, to }),
     withdrawalAddressSend: (signed: { action: 'add' | 'cancel'; to: string; deadline: string; by: 'main' | 'backup'; signature: string }) =>
       api.call(PROTOCOL_PQ_WITHDRAWAL_ADDRESS_SEND, signed, { keepSessionFor }),
-    /** What a passkey signs to send USDC to a waited withdrawal address (J-wallet-27 #6). */
-    withdrawPrepare: (to: string, amount: string) => api.call(PROTOCOL_PQ_WITHDRAW_PREPARE, { to, amount }),
-    withdrawSend: (signed: { to: string; amount: string; deadline: string; by: 'main' | 'backup'; signature: string }) =>
-      api.call(PROTOCOL_PQ_WITHDRAW_SEND, signed, { keepSessionFor }),
+    /** What a passkey signs to send USDC to a waited withdrawal address, from the venue account (#6) or the HyperEVM side (#9). */
+    withdrawPrepare: (to: string, amount: string, from: 'venue' | 'evm' = 'venue') =>
+      api.call(PROTOCOL_PQ_WITHDRAW_PREPARE, { to, amount, from }),
+    withdrawSend: (signed: {
+      to: string;
+      amount: string;
+      from?: 'venue' | 'evm';
+      deadline: string;
+      by: 'main' | 'backup';
+      signature: string;
+    }) => api.call(PROTOCOL_PQ_WITHDRAW_SEND, { from: 'venue', ...signed }, { keepSessionFor }),
+    /** What a passkey signs to move USDC from the venue account to the account's own HyperEVM side (J-wallet-27 #9). */
+    evmMovePrepare: (amount: string) => api.call(PROTOCOL_PQ_EVM_MOVE_PREPARE, { amount }),
+    evmMoveSend: (signed: { amount: string; deadline: string; by: 'main' | 'backup'; signature: string }) =>
+      api.call(PROTOCOL_PQ_EVM_MOVE_SEND, signed, { keepSessionFor }),
+    /** What the other passkey signs to remove one of the account's two passkeys (J-wallet-27 #8). */
+    passkeyRemovePrepare: (remove: 'main' | 'backup') => api.call(PROTOCOL_PQ_PASSKEY_REMOVE_PREPARE, { remove }),
+    passkeyRemoveSend: (signed: { remove: 'main' | 'backup'; deadline: string; by: 'main' | 'backup'; signature: string }) =>
+      api.call(PROTOCOL_PQ_PASSKEY_REMOVE_SEND, signed, { keepSessionFor }),
   };
 }
 

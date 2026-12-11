@@ -8,7 +8,7 @@
  * A refusal from the owner's caps (or a blank cap) comes back with its identity code, so the screen can say why nothing was saved.
  */
 import type { JsonValue } from '@intafaced/contracts/procedure-strict-schema';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import { z, type ZodType } from 'zod';
 import {
   SAVED_SCREENS_NAMESPACE,
@@ -23,6 +23,8 @@ import {
 import { useSession } from '../session';
 import { rebaseAndWrite, type CommitOutcome, type RecordIo, type RecordUpdate } from './rebase';
 import { callAs } from '../../shared/api';
+import { held, useResource } from '../../shared/resource';
+import { keyOf } from '../../shared/resource-key';
 import { IDENTITY_PREFERENCES_GET, IDENTITY_PREFERENCES_SET } from '@intafaced/contracts/identity-preferences-procedures';
 
 type RecordStatus = 'loading' | 'ready' | 'signed-out' | 'error';
@@ -56,7 +58,7 @@ function useAccountRecord<T extends JsonValue>(
   requestId: (userId: string, ifVersion: number, value: T) => string,
   empty: T,
 ): RecordStore<T> {
-  const { api, userId } = useSession();
+  const { api, session, userId } = useSession();
   const [status, setStatus] = useState<RecordStatus>(userId ? 'loading' : 'signed-out');
   const [value, setValue] = useState<T>(empty);
   const [busy, setBusy] = useState(false);
@@ -78,27 +80,41 @@ function useAccountRecord<T extends JsonValue>(
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const reload = useCallback(() => {
-    ready.current = false;
-    if (!userId) {
-      version.current = 0;
-      saved.current = empty;
-      setValue(empty);
-      setStatus('signed-out');
-      return;
-    }
-    setStatus('loading');
-    void callAs(api, IDENTITY_PREFERENCES_GET, { namespace }, schemas.read).then((result) => {
-      if (result.ok) adopt(result.data.version, result.data.value);
+  // The record is read when the room opens and again for a new session (a renewed sign-in included, which also gives a new
+  // api client) or namespace; signed out, it is empty.
+  const key = `account-record:${keyOf(session, userId, namespace)}`;
+  const read = useResource<{ version: number; value: T | null }>(
+    userId ? (signal) => callAs(api, IDENTITY_PREFERENCES_GET, { namespace }, schemas.read, { signal }) : held,
+    key,
+  );
+  const answer = read.resource.status === 'loading' ? null : read.resource;
+  const [seen, setSeen] = useState({ key, answer });
+  if (seen.key !== key || seen.answer !== answer) {
+    setSeen({ key, answer });
+    if (answer && answer !== seen.answer) {
+      if (answer.status === 'ready') adopt(answer.data.version, answer.data.value);
       else {
         ready.current = false;
         setStatus('error');
       }
-    });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [api, userId, namespace, adopt]);
+    } else if (!answer) {
+      // A read started (a new session, or `reload`): no write goes until it lands.
+      ready.current = false;
+      if (userId) setStatus('loading');
+      else if (seen.key !== key) {
+        version.current = 0;
+        saved.current = empty;
+        setValue(empty);
+        setStatus('signed-out');
+      }
+    }
+  }
 
-  useEffect(() => reload(), [reload]);
+  const readAgain = read.reload;
+  const reload = useCallback(() => {
+    ready.current = false;
+    readAgain();
+  }, [readAgain]);
 
   const send = async (update: RecordUpdate<T>): Promise<CommitOutcome> => {
     if (!userId) return { ok: false, code: 'auth.required' };

@@ -49,7 +49,7 @@ export function KeyRevoke({ api, apiKey, onDone }: { api: Pick<SettingsBApi, 'ke
   );
 }
 
-export function KeysView({
+function KeysView({
   resource,
   reload,
   api,
@@ -206,7 +206,7 @@ export function ModeChip({ mode }: { mode: 'live' | 'sandbox' }) {
   return <ToneChip tone="progress" label={mode === 'sandbox' ? t('modeTest') : t('modeLive')} />;
 }
 
-export function CreateKey({
+function CreateKey({
   api,
   scopes,
   onCreated,

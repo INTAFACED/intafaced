@@ -1,11 +1,11 @@
 import { useMemo, useState } from 'react';
 import { Button, ButtonLink, Select } from '@intafaced/ui/lit';
 import { TRADE_JOURNAL_MAX_DAYS, TRADE_JOURNAL_REPLAY, type TradeReplay as Replay } from '@intafaced/contracts/trade-journal-procedures';
-import { WorkbenchChart } from '../../../screens/charts/WorkbenchChart';
-import type { ChartHost } from '../../../screens/charts/chart-host';
-import { REPLAY_SPEEDS, replayBars, useReplay } from '../../../screens/charts/replay';
-import { chartFocusHref } from '../../../screens/trade/perps/places';
-import { isChartInterval } from '../../../screens/trade/desk/chart-setting';
+import { WorkbenchChart } from '../../charts';
+import type { ChartHost } from '../../charts';
+import { REPLAY_SPEEDS, replayBars, useReplay } from '../../charts';
+import { chartFocusHref } from '../screen/perps/places';
+import { isChartInterval } from '../screen/desk/chart-setting';
 import { useResource } from '../../../shared/resource';
 import { useSeriesMarks, type SeriesMark } from '../../../shared/chart-marks';
 import { chartValue } from '../../../shared/chart-value';

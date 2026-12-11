@@ -563,6 +563,33 @@ test('check 8: no list, a stale list, or a list that drops a live entry main hol
   assert.deepEqual(stillCatching([], null, null, now), []);
 });
 
+// A caught test renamed since its catch stays caught under its name now, and a list regenerated after the rename (which
+// names the file as it is now) does not read as dropping main's entry under the former name (project-state#4594).
+test('check 8: a catch follows its file through renames, and a regenerated list keeps it under its name now', async () => {
+  const { stillCatching } = await import('./test-diff-guard.mjs');
+  const now = Date.parse('2026-12-09T00:00:00Z');
+  const renames = [
+    ['a/screens/x.test.ts', 'a/features/x.test.ts'],
+    ['a/features/x.test.ts', 'a/features/z/x.test.ts'],
+  ];
+  const main = JSON.stringify({
+    generatedAt: '2026-12-07T17:00:00Z',
+    catches: { 'a/screens/x.test.ts': '2026-12-01T00:00:00Z caught #1 run 2' },
+  });
+  const got = stillCatching(['a/features/z/x.test.ts', 'a/other.test.ts'], main, main, now, renames);
+  assert.deepEqual(
+    got.map((g) => g.path),
+    ['a/features/z/x.test.ts'],
+  );
+  assert.deepEqual(stillCatching(['a/features/z/x.test.ts'], main, main, now), []);
+  const regenerated = JSON.stringify({
+    generatedAt: '2026-12-08T17:00:00Z',
+    catches: { 'a/features/z/x.test.ts': '2026-12-01T00:00:00Z caught #1 run 2' },
+  });
+  assert.deepEqual(stillCatching(['a/other.test.ts'], regenerated, main, now, renames), []);
+  assert.match(stillCatching(['a/other.test.ts'], regenerated, main, now)[0].why, /drops 1 entry/);
+});
+
 test('check 8: a listed file cut down to the cases its catches name, each exactly as on main, may lose its others', async () => {
   const { stillCatching, casesKept } = await import('./test-diff-guard.mjs');
   const now = Date.parse('2026-12-08T00:00:00Z');
@@ -580,7 +607,7 @@ test('check 8: a listed file cut down to the cases its catches name, each exactl
     'b.test.ts': "it('keeps the first', () => {});\n",
   };
   const texts = (p) => ({ head: head[p] ?? null, base: base[p] ?? null });
-  const got = stillCatching(['a.test.ts', 'b.test.ts', 'c.test.ts'], list, list, now, texts);
+  const got = stillCatching(['a.test.ts', 'b.test.ts', 'c.test.ts'], list, list, now, [], texts);
   assert.deepEqual(
     got.map((g) => g.path),
     ['b.test.ts'],
@@ -588,12 +615,12 @@ test('check 8: a listed file cut down to the cases its catches name, each exactl
   );
   assert.match(got[0].why, /in cases "keeps the first", and not all of them are still there exactly as on main/);
   assert.deepEqual(
-    stillCatching(['a.test.ts'], list, list, now, () => ({ head: null, base: base['a.test.ts'] })).map((g) => g.path),
+    stillCatching(['a.test.ts'], list, list, now, [], () => ({ head: null, base: base['a.test.ts'] })).map((g) => g.path),
     ['a.test.ts'],
     'deleted whole: it stays',
   );
   const forged = JSON.stringify({ ...JSON.parse(list), cases: { 'a.test.ts': ['pays > refuses a doubled post'] } });
-  assert.match(stillCatching(['a.test.ts'], forged, list, now, texts)[0].why, /names other cases than main's list/);
+  assert.match(stillCatching(['a.test.ts'], forged, list, now, [], texts)[0].why, /names other cases than main's list/);
   // The title kept only in a string, or the case moved out of its describe: not kept.
   assert.equal(
     casesKept(['pays > refuses a doubled post'], "const s = 'refuses a doubled post';\ndescribe('pays', () => {});\n", base['a.test.ts']),
@@ -617,4 +644,25 @@ test('check 8: an .each case vitest names by its row is found by its source titl
   const head = "describe('G6', () => {\n  it.each(PAGES)('%s redirects to /login', f);\n});\n";
   assert.equal(casesKept(['G6 > /merchants redirects to /login'], head, base), true);
   assert.equal(casesKept(['G6 > /merchants reads data'], head, base), false);
+});
+
+// A caught file renamed since its catch keeps its cases under its name now: cut down to them it passes, and losing
+// one of them it fails, as under its former name (project-state#4594).
+test('check 8: a renamed listed file is judged by the cases its former name holds', async () => {
+  const { stillCatching } = await import('./test-diff-guard.mjs');
+  const now = Date.parse('2026-12-09T00:00:00Z');
+  const renames = [['a/screens/x.test.ts', 'a/features/x.test.ts']];
+  const list = JSON.stringify({
+    generatedAt: '2026-12-08T17:00:00Z',
+    catches: { 'a/screens/x.test.ts': '2026-12-01T00:00:00Z caught #1 run 2' },
+    cases: { 'a/screens/x.test.ts': ['keeps the first'] },
+  });
+  const base = "it('keeps the first', () => { expect(y).toBe(2); });\nit('keeps the second', () => {});\n";
+  const kept = () => ({ head: "it('keeps the first', () => { expect(y).toBe(2); });\n", base });
+  const lost = () => ({ head: "it('keeps the second', () => {});\n", base });
+  assert.deepEqual(stillCatching(['a/features/x.test.ts'], list, list, now, renames, kept), []);
+  assert.match(
+    stillCatching(['a/features/x.test.ts'], list, list, now, renames, lost)[0].why,
+    /in cases "keeps the first", and not all of them are still there exactly as on main/,
+  );
 });

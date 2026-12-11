@@ -48,7 +48,7 @@ test('CI runs the venue offer scan: green on the repo, red on a planted screen t
     rmSync(tree, { recursive: true, force: true });
   }
 });
-const EXIT_LINES = 'apps/customer/src/screens/trade/futures/ExitLines.tsx';
+const EXIT_LINES = 'apps/customer/src/features/trade/screen/futures/ExitLines.tsx';
 const ACCOUNT_MODE = 'apps/customer/src/features/trade/account/AccountMode.tsx';
 
 /** One adapter refusing `kinds`, with `code` as its sources. */
@@ -104,7 +104,7 @@ test('the past mistake: a stop or target moved by a move_trigger without the ven
   assert.equal(failures.length, 1, failures.join('\n'));
   assert.match(
     failures[0],
-    /^apps\/customer\/src\/screens\/trade\/futures\/ExitLines\.tsx offers move_trigger, which packages\/venue-hyperliquid refuses/,
+    /^apps\/customer\/src\/features\/trade\/screen\/futures\/ExitLines\.tsx offers move_trigger, which packages\/venue-hyperliquid refuses/,
   );
   assert.match(failures[0], /without checking the venue descriptor's movesTriggersInPlace first/);
 });

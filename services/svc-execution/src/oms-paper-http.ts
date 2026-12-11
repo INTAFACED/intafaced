@@ -10,7 +10,7 @@ import { paperRunAlgoParent, type OmsPaperResult, type PaperGate } from './oms-p
 import type { ApprovedAlgoParentStore } from './oms-start.js';
 import { authorizeOmsWriteRequest, type OmsWriteS2s } from './oms-write-hmac.js';
 
-type OmsPaperDoorBody = {
+export type OmsPaperDoorBody = {
   readonly parentClientOrderId?: string;
   readonly kind?: string | null;
   readonly paper?: boolean | PaperGate;
@@ -30,7 +30,7 @@ export type OmsPaperDoorDeps = {
 /** Pure door — tests call this. Hitch mill; stores stay unwired unless passed.
  * The body cannot open the server paper gate or shadow the server parent store.
  */
-function handleOmsPaperDoor(body: OmsPaperDoorBody, deps: OmsPaperDoorDeps = { edgeContext: () => ({}) }): OmsPaperResult {
+export function handleOmsPaperDoor(body: OmsPaperDoorBody, deps: OmsPaperDoorDeps = { edgeContext: () => ({}) }): OmsPaperResult {
   return paperRunAlgoParent({
     parentClientOrderId: body.parentClientOrderId,
     parentStore: deps.parentStore,
@@ -38,7 +38,7 @@ function handleOmsPaperDoor(body: OmsPaperDoorBody, deps: OmsPaperDoorDeps = { e
   });
 }
 
-function handleOmsPaperExtraDoor(body: OmsPaperDoorBody): OmsPaperUnsupportedRefuse | { readonly ok: true } {
+export function handleOmsPaperExtraDoor(body: OmsPaperDoorBody): OmsPaperUnsupportedRefuse | { readonly ok: true } {
   const extra = refuseLiveOmsPaper({
     kind: body.kind,
     paper: body.paper === true,

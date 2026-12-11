@@ -7,6 +7,13 @@ import {
   protocolPqAccountSchema,
   protocolPqAccountStatusOutputSchema,
   protocolPqAccountTurnOnInputSchema,
+  protocolPqEvmMovePrepareInputSchema,
+  protocolPqEvmMovePrepareOutputSchema,
+  protocolPqEvmMoveSendInputSchema,
+  protocolPqEvmMoveSendOutputSchema,
+  protocolPqPasskeyRemovePrepareInputSchema,
+  protocolPqPasskeyRemovePrepareOutputSchema,
+  protocolPqPasskeyRemoveSendInputSchema,
   protocolPqTradingKeyApproveInputSchema,
   protocolPqTradingKeyApproveOutputSchema,
   protocolPqTradingKeyPrepareInputSchema,
@@ -164,6 +171,8 @@ export const PROTOCOL_PQ_TRADING_KEY_APPROVE = defineProcedure({
   path: 'pqAccount.tradingKeyApprove',
   refusals: {
     ...NO_ACCOUNT_REFUSED,
+    /** The passkey that signed was removed from the account: it approves nothing now. Nothing was sent. */
+    'protocol.pq_passkey_removed': 'FORBIDDEN',
     /** The signature is not one of the account's two keys over this approval. Nothing was sent. */
     'protocol.pq_signature': 'FORBIDDEN',
     /** The signature's time has passed. Nothing was sent. */
@@ -246,6 +255,8 @@ export const PROTOCOL_PQ_WITHDRAWAL_ADDRESS_SEND = defineProcedure({
   path: 'pqAccount.withdrawalAddressSend',
   refusals: {
     ...ADDRESS_REFUSED,
+    /** The passkey that signed was removed from the account: it approves nothing now. Nothing was sent. */
+    'protocol.pq_passkey_removed': 'FORBIDDEN',
     /** The signature is not one of the account's two keys over this action. Nothing was sent. */
     'protocol.pq_signature': 'FORBIDDEN',
     /** The signature's time has passed. Nothing was sent. */
@@ -278,6 +289,10 @@ const WITHDRAW_REFUSED = {
   'protocol.pq_withdraw_amount': 'BAD_REQUEST',
   /** More than is left of the day's limit. */
   'protocol.pq_withdraw_over_limit': 'PRECONDITION_FAILED',
+  /** From the HyperEVM side: an amount its token's decimals can't carry whole. Nothing was prepared or sent. */
+  'protocol.pq_evm_units': 'BAD_REQUEST',
+  /** From the HyperEVM side: more than it holds. Nothing was prepared or sent. */
+  'protocol.pq_evm_short': 'PRECONDITION_FAILED',
 } as const satisfies Refusals;
 
 /**
@@ -295,7 +310,9 @@ export const PROTOCOL_PQ_WITHDRAW_PREPARE = defineProcedure({
   output: protocolPqWithdrawPrepareOutputSchema,
   samples: [
     { verdict: 'accept', input: { to: TO, amount: '20' } },
+    { verdict: 'accept', input: { to: TO, amount: '10', from: 'evm' } },
     { verdict: 'refuse', input: { to: TO, amount: '-20' } },
+    { verdict: 'refuse', input: { to: TO, amount: '10', from: 'core' } },
   ],
 });
 
@@ -311,6 +328,8 @@ export const PROTOCOL_PQ_WITHDRAW_SEND = defineProcedure({
   path: 'pqAccount.withdrawSend',
   refusals: {
     ...WITHDRAW_REFUSED,
+    /** The passkey that signed was removed from the account: it approves nothing now. Nothing was sent. */
+    'protocol.pq_passkey_removed': 'FORBIDDEN',
     /** The signature is not one of the account's two keys over this withdrawal. Nothing was sent. */
     'protocol.pq_signature': 'FORBIDDEN',
     /** The signature's time has passed. Nothing was sent. */
@@ -330,5 +349,122 @@ export const PROTOCOL_PQ_WITHDRAW_SEND = defineProcedure({
       input: { to: TO, amount: '20', deadline: '1800000000', by: 'backup', signature: `0x${'ab'.repeat(7856)}` },
     },
     { verdict: 'refuse', input: { to: TO, amount: '20', deadline: '1800000000', by: 'main', signature: '0xab' } },
+  ],
+});
+
+const PASSKEY_REFUSED = {
+  ...NO_ACCOUNT_REFUSED,
+  /** That passkey, or the other one that would sign its removal, was already removed: one key always stays. */
+  'protocol.pq_passkey_removed': 'FORBIDDEN',
+} as const satisfies Refusals;
+
+/**
+ * What the account's other passkey signs to remove one of its two passkeys (J-wallet-27 #8): read from the account itself
+ * (the key and its next nonce), with a deadline. Refused before anything is signed when that passkey, or the other, is
+ * already removed. Nothing is sent or kept.
+ */
+export const PROTOCOL_PQ_PASSKEY_REMOVE_PREPARE = defineProcedure({
+  ...base,
+  name: 'protocol.pqAccount.passkeyRemovePrepare',
+  kind: 'mutation',
+  path: 'pqAccount.passkeyRemovePrepare',
+  refusals: PASSKEY_REFUSED,
+  input: protocolPqPasskeyRemovePrepareInputSchema,
+  output: protocolPqPasskeyRemovePrepareOutputSchema,
+  samples: [
+    { verdict: 'accept', input: { remove: 'main' } },
+    { verdict: 'refuse', input: { remove: 'both' } },
+  ],
+});
+
+/**
+ * Hands the other passkey's post-quantum signature to the relayer, which sends the account's removePasskey() and pays its
+ * gas; the account checks the signature and takes the key off. The account's keys as the chain then reports them are
+ * returned.
+ */
+export const PROTOCOL_PQ_PASSKEY_REMOVE_SEND = defineProcedure({
+  ...base,
+  name: 'protocol.pqAccount.passkeyRemoveSend',
+  kind: 'mutation',
+  path: 'pqAccount.passkeyRemoveSend',
+  refusals: {
+    ...PASSKEY_REFUSED,
+    /** A passkey can't sign its own removal: the other one does. Nothing was sent. */
+    'protocol.pq_passkey_self': 'BAD_REQUEST',
+    /** The signature is not the other passkey's over this removal. Nothing was sent. */
+    'protocol.pq_signature': 'FORBIDDEN',
+    /** The signature's time has passed. Nothing was sent. */
+    'protocol.pq_account_expired': 'PRECONDITION_FAILED',
+    /** The relayer that pays the gas took nothing. */
+    'protocol.pq_account_relay_down': 'SERVICE_UNAVAILABLE',
+    /** Today's (UTC) relayer sends, the platform's or this person's share, are used up. Nothing was sent. */
+    'protocol.pq_relay_spent': 'TOO_MANY_REQUESTS',
+    /** Sent, and the chain has not reported it yet. */
+    'protocol.pq_account_pending': 'CONFLICT',
+  },
+  input: protocolPqPasskeyRemoveSendInputSchema,
+  output: protocolPqAccountSchema,
+  samples: [
+    { verdict: 'accept', input: { remove: 'main', deadline: '1800000000', by: 'backup', signature: `0x${'ab'.repeat(7856)}` } },
+    { verdict: 'refuse', input: { remove: 'main', deadline: '1800000000', by: 'backup', signature: '0xab' } },
+  ],
+});
+
+const EVM_MOVE_REFUSED = {
+  ...NO_ACCOUNT_REFUSED,
+  /** Not a positive amount the venue's 8 decimals can hold. */
+  'protocol.pq_withdraw_amount': 'BAD_REQUEST',
+  /** An amount the HyperEVM token's decimals can't carry whole. Nothing was prepared or sent. */
+  'protocol.pq_evm_units': 'BAD_REQUEST',
+} as const satisfies Refusals;
+
+/**
+ * What the person's passkey signs to move USDC from their account's venue account to its own HyperEVM side (J-wallet-27
+ * #9): read from the account itself (its next nonce), with a deadline. Nothing is sent or kept.
+ */
+export const PROTOCOL_PQ_EVM_MOVE_PREPARE = defineProcedure({
+  ...base,
+  name: 'protocol.pqAccount.evmMovePrepare',
+  kind: 'mutation',
+  path: 'pqAccount.evmMovePrepare',
+  refusals: EVM_MOVE_REFUSED,
+  input: protocolPqEvmMovePrepareInputSchema,
+  output: protocolPqEvmMovePrepareOutputSchema,
+  samples: [
+    { verdict: 'accept', input: { amount: '10' } },
+    { verdict: 'refuse', input: { amount: '-10' } },
+  ],
+});
+
+/**
+ * Hands the person's post-quantum signature to the relayer, which sends the account's moveToEvm() and pays its gas; the
+ * account checks the signature, then asks the venue to send to the USDC system address. What the chain reports is
+ * returned; the venue's record and the HyperEVM side's balance, read apart, say whether the money went.
+ */
+export const PROTOCOL_PQ_EVM_MOVE_SEND = defineProcedure({
+  ...base,
+  name: 'protocol.pqAccount.evmMoveSend',
+  kind: 'mutation',
+  path: 'pqAccount.evmMoveSend',
+  refusals: {
+    ...EVM_MOVE_REFUSED,
+    /** The passkey that signed was removed from the account: it approves nothing now. Nothing was sent. */
+    'protocol.pq_passkey_removed': 'FORBIDDEN',
+    /** The signature is not one of the account's two keys over this move. Nothing was sent. */
+    'protocol.pq_signature': 'FORBIDDEN',
+    /** The signature's time has passed. Nothing was sent. */
+    'protocol.pq_account_expired': 'PRECONDITION_FAILED',
+    /** The relayer that pays the gas took nothing. */
+    'protocol.pq_account_relay_down': 'SERVICE_UNAVAILABLE',
+    /** Today's (UTC) relayer sends, the platform's or this person's share, are used up. Nothing was sent. */
+    'protocol.pq_relay_spent': 'TOO_MANY_REQUESTS',
+    /** Sent, and the chain has not reported it yet. */
+    'protocol.pq_account_pending': 'CONFLICT',
+  },
+  input: protocolPqEvmMoveSendInputSchema,
+  output: protocolPqEvmMoveSendOutputSchema,
+  samples: [
+    { verdict: 'accept', input: { amount: '10', deadline: '1800000000', by: 'backup', signature: `0x${'ab'.repeat(7856)}` } },
+    { verdict: 'refuse', input: { amount: '10', deadline: '1800000000', by: 'main', signature: '0xab' } },
   ],
 });

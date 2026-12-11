@@ -50,7 +50,7 @@ import '../features/pay/p2p-validate-copy';
 import '../features/pay/personal/p2p-depth-copy';
 import '../features/pay/personal/p2p-post-copy';
 import '../features/public/help-copy';
-import '../screens/notifications/alerts-copy';
+import '../features/notifications/screen/alerts-copy';
 import '../features/pay/screen/recent-copy';
 import '../features/pay/copy';
 import '../features/coin/screen/copy';
@@ -109,6 +109,7 @@ const CHECKED = new Set([
   'customer.bank.transfers',
   'customer.money.refusals',
   'customer.more',
+  'customer.more.parts',
   'academy-grant',
   'more.agentSessions',
   'more.blueprintCrew',

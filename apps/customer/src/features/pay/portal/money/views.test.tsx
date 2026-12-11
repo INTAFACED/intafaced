@@ -40,7 +40,6 @@ import { ConversionChip } from './Conversion';
 import { PayoutDetailView } from './Payouts';
 import { TierLadder } from './Limits';
 import { calculatorAssets, TierFeeTable } from './Pricing';
-import { EffectiveFeeView, EffectiveRatesList } from './fee-rate';
 import {
   merchantTierListSchema,
   type MerchantTierList as TierList,
@@ -561,28 +560,6 @@ describe('the tier ladder', () => {
   it('says nothing is published rather than inventing a tier', () => {
     const out = renderToString(<TierLadder tiers={ready({ status: 'not_configured', ownTierId: null })} retry={noop} test={false} />);
     expect(out).toContain('No tiers are published to compare with.');
-  });
-});
-
-describe('the effective fee rate', () => {
-  it('shows the service’s rate per asset: exact as is, rounded down said so, no volume said so', () => {
-    const out = renderToString(
-      <EffectiveRatesList
-        rates={[
-          { assetCode: 'USDT', fees: '3', gross: '200', rate: '0.015', rateStatus: 'exact' },
-          { assetCode: 'USD', fees: '1', gross: '63', rate: '0.015873', rateStatus: 'rounded' },
-          { assetCode: 'EUR', fees: '0', gross: '0', rate: null, rateStatus: 'no_volume' },
-        ]}
-      />,
-    );
-    expect(out).toContain('1.50%');
-    expect(out).toContain('1.5873% (rounded down)');
-    expect(out).toContain('No payments in this period');
-  });
-  it('falls back to what the caller shows while the service does not send rates', () => {
-    const out = renderToString(<EffectiveFeeView resource={ready(null)} fallback={<p>From 1.5% + 0.30</p>} note="note" />);
-    expect(out).toContain('From 1.5% + 0.30');
-    expect(out).not.toContain('note');
   });
 });
 

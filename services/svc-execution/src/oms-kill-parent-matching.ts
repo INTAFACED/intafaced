@@ -12,7 +12,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-
 const DEFAULT_TIMEOUT_MS = 5_000;
 const MIN_SERVICE_SECRET_LENGTH = 32;
 export const SERVICE_SECRET_ENV = 'INTERNAL_SERVICE_SECRET';
-const MATCHING_SERVICE_NAME = 'svc-execution';
+export const MATCHING_SERVICE_NAME = 'svc-execution';
 
 /** This service's own key and the mode it runs in. Absent leaves the matching calls on the shared secret alone. */
 export type OmsMatchingS2s = { readonly signer: ServiceSigner; readonly mode: ServiceAuthMode };
@@ -41,7 +41,7 @@ export type OmsKillParentMatchingChild = {
   readonly orderId?: string | null;
 };
 
-type OmsKillParentMatchingRefuseReason =
+export type OmsKillParentMatchingRefuseReason =
   'matching_unconfigured' | 'matching_service_auth_unconfigured' | 'missing_market' | 'missing_order_id';
 
 export type OmsKillParentMatchingRefusal = {
@@ -50,7 +50,7 @@ export type OmsKillParentMatchingRefusal = {
   readonly detail: string;
 };
 
-type OmsKillParentMatchingOk = {
+export type OmsKillParentMatchingOk = {
   readonly ok: true;
   readonly killed: boolean;
   readonly children: readonly OmsDrainChild[];

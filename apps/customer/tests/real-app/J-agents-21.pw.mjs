@@ -564,6 +564,17 @@ async function shownAs(activity, row) {
     row.order?.clientOrderId ?? 'None',
     row.order?.venueOrderId ?? 'None',
   ]);
+  // Each value is read on the screen, inside the Activity panel's edges: a code or order id past them is cut off the
+  // step's picture, and the person can't read it.
+  await shown.scrollIntoViewIfNeeded();
+  const panel = await activity.boundingBox();
+  for (const value of await shown.locator('td > *').all()) {
+    const box = await value.boundingBox();
+    expect(
+      box !== null && box.x >= panel.x - 1 && box.x + box.width <= panel.x + panel.width + 1,
+      `${await value.textContent()} at ${JSON.stringify(box)} lies outside the Activity panel ${JSON.stringify(panel)}`,
+    ).toBe(true);
+  }
 }
 
 test(`${J} #4 Funds 100 more: refused agents.account_cap_exceeded naming 50.00 of room, before the wallet is asked to sign; nothing moves`, async ({
@@ -1941,13 +1952,14 @@ const MCP_SERVER = fileURLToPath(new URL('../../../../packages/assistant-mcp/src
 
 /**
  * The assistant's own MCP client: the server as its own process over stdio, with the agent key in its environment and
- * nothing else of ours, one JSON-RPC message per line each way.
+ * nothing else of ours, one JSON-RPC message per line each way. Its API URL is the one the copied setup names (#6: the
+ * Customer origin), so the order goes where a person's copied setup sends it.
  */
 function mcpClient({ agentKey, agentSecret }) {
   const child = spawn(process.execPath, [MCP_SERVER], {
     env: {
       PATH: process.env.PATH ?? '',
-      INTAFACED_API_URL: EDGE,
+      INTAFACED_API_URL: PASSKEY_ORIGIN,
       INTAFACED_AGENT_KEY: agentKey,
       INTAFACED_AGENT_SIGNING_SECRET: agentSecret ?? '',
     },

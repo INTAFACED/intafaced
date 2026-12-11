@@ -108,6 +108,11 @@ function isApproveAgentTypedData(typed: unknown): typed is UserSignedTypedData {
  * characters long", in the venue's own words.
  */
 export const AGENT_NAME_MAX_LENGTH = 16;
+/**
+ * With an expiry the venue counts the space before ` valid_until <ms>`: `trading-session` (15) is approved with one and
+ * `trading-session2` (16) refused in the words above on the live test network.
+ */
+export const AGENT_NAME_WITH_EXPIRY_MAX_LENGTH = 15;
 
 /** The longest sub-account name the venue takes (`createSubAccount`'s `name`, 1 to 16 characters). */
 export const SUB_ACCOUNT_NAME_MAX_LENGTH = 16;
@@ -1090,11 +1095,12 @@ export class HyperliquidTestnetUserVenue extends HyperliquidReads implements Use
         // The venue reads an expiry out of the name, so a name never carries one of its own.
         if (EXPIRY_IN_NAME.test(name)) throw refusal(venueId, 'venue_rejected', 'an agent name cannot end in "valid_until <ms>"');
         // Refused before the wallet signs: the venue would refuse it only after.
-        if (name.length > AGENT_NAME_MAX_LENGTH)
+        const longest = intent.validUntil === null ? AGENT_NAME_MAX_LENGTH : AGENT_NAME_WITH_EXPIRY_MAX_LENGTH;
+        if (name.length > longest)
           throw refusal(
             venueId,
             'venue_rejected',
-            `an agent name is at most ${AGENT_NAME_MAX_LENGTH} characters on this venue: "${name}" has ${name.length}`,
+            `an agent name is at most ${longest} characters on this venue${intent.validUntil === null ? '' : ' with an expiry'}: "${name}" has ${name.length}`,
           );
         let wireName = name;
         if (intent.validUntil !== null) {

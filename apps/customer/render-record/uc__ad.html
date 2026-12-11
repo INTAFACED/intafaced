@@ -136,10 +136,14 @@
 </summary>
 <div data-part="body">
 <form class="lt-field-row p2p-toolbar" data-testid="pay-filters">
-<div class="lit-field-control">
-<label for="_r_3_">Asset</label>
-<input maxlength="16" id="_r_3_" data-slot="input" value="">
-</div>
+<label class="lt-field">
+<span id="_r_3_-label">Asset</span>
+<select aria-labelledby="_r_3_-label">
+<option value="">All assets</option>
+<option value="USDT">USDT</option>
+<option value="USDC">USDC</option>
+</select>
+</label>
 <label class="lt-field">
 <span id="_r_4_-label">
 <span lang="en" dir="ltr" data-i18n="pay.surface.fiatCurrency">Fiat currency</span>

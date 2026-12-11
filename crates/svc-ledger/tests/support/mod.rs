@@ -11,8 +11,12 @@
 
 pub mod door;
 pub mod operator;
+/// The migrated template each test's database is copied from.
+#[path = "../../../service-kit/tests/support/pg_template.rs"]
+pub mod pg_template;
 
 use std::process::Command;
+use std::sync::OnceLock;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use postgres::{Client, NoTls};
@@ -54,8 +58,48 @@ pub struct TestDb {
 
 static COUNTER: AtomicUsize = AtomicUsize::new(0);
 
+/// The database bootstrap's part (tooling/infra/postgres-init): the extensions and the schema.
+const BOOTSTRAP: &str = "CREATE EXTENSION IF NOT EXISTS \"pgcrypto\"; CREATE EXTENSION IF NOT EXISTS \"citext\"; CREATE SCHEMA IF NOT EXISTS \"ledger\"";
+
+/// This process's migrated template (`pg_template::template`), made once.
+pub fn template(admin: &str) -> &'static str {
+    static NAME: OnceLock<String> = OnceLock::new();
+    NAME.get_or_init(|| {
+        pg_template::template(
+            admin,
+            "ledger",
+            &std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("migrations"),
+            env!("CARGO_BIN_EXE_svc-ledger"),
+            BOOTSTRAP,
+        )
+    })
+}
+
 impl TestDb {
+    /// A fresh, empty database: the bootstrap only, no migration.
     pub fn new() -> Option<TestDb> {
+        let db = TestDb::named()?;
+        let mut a = Client::connect(&db.admin, NoTls).expect("the admin database answers");
+        a.batch_execute(&format!("CREATE DATABASE \"{}\"", db.name))
+            .unwrap();
+        let mut c = db.client();
+        assert_test_database(&mut c);
+        c.batch_execute(BOOTSTRAP).unwrap();
+        Some(db)
+    }
+
+    /// A fresh database as `svc-ledger migrate` leaves it, copied straight from the migrated template ([`template`]):
+    /// [`TestDb::new`] then every migration, without running 68 migrations for each test. Postgres's work for those
+    /// took as much CPU as the tests themselves on svc-ledger's part, CI's slowest Rust job (project-state#4566).
+    pub fn new_migrated() -> Option<TestDb> {
+        let db = TestDb::named()?;
+        pg_template::copy(&db.admin, &db.name, template(&db.admin));
+        assert_test_database(&mut db.client());
+        Some(db)
+    }
+
+    /// This test's database name and URL on the admin database's server; nothing is made yet.
+    fn named() -> Option<TestDb> {
         let admin = admin_url()?;
         let mut a = Client::connect(&admin, NoTls).expect("the admin database answers");
         assert_test_database(&mut a);
@@ -67,23 +111,13 @@ impl TestDb {
             std::process::id(),
             COUNTER.fetch_add(1, Ordering::SeqCst)
         );
-        a.batch_execute(&format!("CREATE DATABASE \"{name}\""))
-            .unwrap();
         let mut parsed = url::Url::parse(&admin).unwrap();
         parsed.set_path(&format!("/{name}"));
-        let db = TestDb {
+        Some(TestDb {
             admin,
             name,
             url: parsed.to_string(),
-        };
-        let mut c = db.client();
-        assert_test_database(&mut c);
-        // The database bootstrap's part (tooling/infra/postgres-init): the extensions and the schema.
-        c.batch_execute(
-            "CREATE EXTENSION IF NOT EXISTS \"pgcrypto\"; CREATE EXTENSION IF NOT EXISTS \"citext\"; CREATE SCHEMA IF NOT EXISTS \"ledger\"",
-        )
-        .unwrap();
-        Some(db)
+        })
     }
 
     pub fn client(&self) -> Client {

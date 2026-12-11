@@ -76,7 +76,6 @@ import http from 'node:http';
 import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
-import { pipeline } from 'node:stream';
 import { createRequire } from 'node:module';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { apiSecurityHeaders, securityHeaders, signingSecurityHeaders } from '../../apps/customer/deployment/render-security-headers.mjs';
@@ -134,7 +133,7 @@ import {
 import { serveTestWalletProvider, TEST_WALLET_PROVIDER_CLIENT_PATH, walletNodeUrls } from './local-test-wallet-provider.mjs';
 import { ensureTestCert, httpsGetTrusting, serveTeamTls } from './local-test-team-tls.mjs';
 import { serveVideoStore } from './local-video-store.mjs';
-import { apiEncoder, apiEncoding, encodedFiles } from './static-encoding.mjs';
+import { apiEncoding, encodedFiles, sendEncoded } from './static-encoding.mjs';
 import academy from './local-stack-services/academy.mjs';
 import agents, { AGENTS_EMPTY_CATALOGUE_DB, agentsCatalogueOff, onEmptyAgentsDb } from './local-stack-services/agents.mjs';
 import bank from './local-stack-services/bank.mjs';
@@ -3753,13 +3752,21 @@ export function apiCacheControl(pathname, upstream) {
   return pathname === STATUS_BADGE_PATH && typeof upstream === 'string' && upstream.length > 0 ? upstream : 'no-store';
 }
 
+/**
+ * The request-signing headers an API client sends itself (INTAFACED-REQ-V1, svc-edge api-key-request-sign.ts): Edge
+ * checks them, so they pass as nginx passes them. Dropping them made every signed key call through the Customer origin
+ * `auth.request_unsigned`, the copied MCP setup's included.
+ */
+const CLIENT_SIGNING_HEADERS = new Set(['x-intafaced-request-timestamp', 'x-intafaced-request-nonce', 'x-intafaced-request-signature']);
+
 /** Request headers to forward upstream: no hop-by-hop headers, and none only Edge may mint. */
-function proxyHeaders(req, { upgrade = false } = {}) {
+export function proxyHeaders(req, { upgrade = false } = {}) {
   const headers = {};
   for (const [k, v] of Object.entries(req.headers)) {
     const lk = k.toLowerCase();
     if (['connection', 'keep-alive', 'transfer-encoding', 'upgrade'].includes(lk) && !upgrade) continue;
-    if (lk.startsWith('x-intafaced-') || lk.startsWith('x-service-')) continue; // only Edge may mint these
+    // Only Edge may mint these, but for the client's own request signature.
+    if ((lk.startsWith('x-intafaced-') && !CLIENT_SIGNING_HEADERS.has(lk)) || lk.startsWith('x-service-')) continue;
     headers[k] = v;
   }
   headers['x-forwarded-for'] = forwardedFor(req.headers['x-forwarded-for'], req.socket.remoteAddress ?? HOST, publicOrigin() !== null);
@@ -3881,7 +3888,7 @@ function serveCustomer(port = PORTS.customer, site = SITES.customer) {
           headers['content-encoding'] = encoding;
         }
         res.writeHead(status, headers);
-        if (encoding) pipeline(ur, apiEncoder(encoding), res, () => undefined);
+        if (encoding) sendEncoded(ur, encoding, res);
         else ur.pipe(res);
       });
       up.on('error', () =>

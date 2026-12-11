@@ -109,16 +109,5 @@ export function initialMargin(input: { size: Amount; entryPrice: Amount; leverag
   return margin;
 }
 
-/** Test helper: parse decimal strings into Amounts then compute. */
-export function initialMarginFromDecimals(size: string, entryPrice: string, leverage: string): string {
-  const m = initialMargin({
-    size: parseAmount(size),
-    entryPrice: parseAmount(entryPrice),
-    leverage: parseAmount(leverage),
-  });
-  // format as integer string of scaled amount is internal; tests compare via parse
-  return m.toString();
-}
-
 /** Leverage is set in hundredths: the order path refuses a finer step, and so does the calculator. */
 export const LEVERAGE_STEP = 10n ** 16n;

@@ -7,7 +7,7 @@
 import { TRPCError } from '@intafaced/contracts/trpc';
 import type { AuthService } from './auth-service.js';
 
-export const DUAL_CONTROL_MISSING = 'dual_control_missing' as const;
+const DUAL_CONTROL_MISSING = 'dual_control_missing' as const;
 export const ATTRIBUTION_MISSING = 'attribution_missing' as const;
 
 export const DUAL_CONTROL_MISSING_MESSAGE =

@@ -6,9 +6,7 @@ import { IDENTITY_PREFERENCES_GET } from '@intafaced/contracts/identity-preferen
 import { NOTIFY_ALERTS } from '@intafaced/contracts/notify-notify-procedures';
 import { WATCHLISTS_NAMESPACE } from '@intafaced/contracts/watchlists-preferences';
 import type { ApiClient } from '../shared/api';
-
-/** The desk's addresses (way-in.ts DESK_PATH, and /trade/perps, which forwards there). */
-const DESK_PATHS: ReadonlySet<string> = new Set(['/trade/futures', '/trade/perps']);
+import { DESK_PATHS } from './desk-paths';
 
 /**
  * The reads the futures desk makes as it opens, signed in: measured on the desk bench's phone
@@ -45,7 +43,7 @@ const marketReads = (symbol: string): readonly Parameters<ApiClient['prime']>[0]
  * when the venue lists it, else the venue's first perpetual. A desk layout that links another market reads that one
  * itself; these four reads then only age out.
  */
-export function openingMarket(listing: unknown, requested: string | null): string | null {
+function openingMarket(listing: unknown, requested: string | null): string | null {
   const rows = Array.isArray(listing)
     ? listing
     : Array.isArray((listing as { value?: unknown } | null)?.value)
@@ -82,9 +80,4 @@ export function primeOpeningReads(api: ApiClient, where: { pathname: string; sea
     })
     .catch(() => undefined);
   for (const read of DESK_READS) void api.prime(read);
-}
-
-/** Tests only: lets the next call send again. */
-export function resetOpeningReadsForTest(): void {
-  sent = false;
 }

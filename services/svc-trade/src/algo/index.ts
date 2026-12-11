@@ -2,22 +2,9 @@
  * Algo module public surface (D-S-04 TWAP Stage).
  * Reachability: imported by TradeService + router.
  */
-export {
-  TwapEngine,
-  projectTwapEndsAt,
-  type TwapEnginePorts,
-  type PlaceChildRequest,
-  type PlaceChildResult,
-  type SliceTickResult,
-} from './twap-engine.js';
+export { TwapEngine, type TwapEnginePorts, type PlaceChildRequest, type PlaceChildResult, type SliceTickResult } from './twap-engine.js';
 export { planTwapSlices, MAX_ALGO_SEED, type TwapSlicePlan } from './schedule.js';
-export {
-  planVwapSlices,
-  planVwapSlicesFromFills,
-  planPovSliceQty,
-  timeframeForSliceInterval,
-  alignLookbackVolumes,
-} from './volume-plan.js';
+export { planVwapSlices, planPovSliceQty, timeframeForSliceInterval, alignLookbackVolumes } from './volume-plan.js';
 export { SqlTwapParentStore, MemoryTwapParentStore, type TwapParentStore, type TwapParentRecord } from './parent-store.js';
 export {
   hydrateAlgoIfMissing,

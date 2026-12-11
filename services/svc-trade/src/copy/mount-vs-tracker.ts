@@ -13,17 +13,7 @@ import { describeCopyPolicy } from './copy-policy.js';
 
 export const COPY_TRACKER_ID = 'trade.copy' as const;
 
-export const COPY_MOUNTED_DOORS = [
-  'policy',
-  'deskStatus',
-  'follow',
-  'unfollow',
-  'killFeeShare',
-  'pause',
-  'stop',
-  'detach',
-  'resume',
-] as const;
+const COPY_MOUNTED_DOORS = ['policy', 'deskStatus', 'follow', 'unfollow', 'killFeeShare', 'pause', 'stop', 'detach', 'resume'] as const;
 
 export type CopyMountedDoor = (typeof COPY_MOUNTED_DOORS)[number];
 
@@ -34,7 +24,7 @@ export function copyOwnerLawComposeGapsClosed(): boolean {
   return copyOwnerLawComposeWired();
 }
 
-export function copyDoorsInRouterSource(): readonly CopyMountedDoor[] {
+function copyDoorsInRouterSource(): readonly CopyMountedDoor[] {
   const here = dirname(fileURLToPath(import.meta.url));
   const routerPath = join(here, '..', 'router.ts');
   const src = readFileSync(routerPath, 'utf8');
@@ -45,12 +35,12 @@ export function copyDoorsInRouterSource(): readonly CopyMountedDoor[] {
   return COPY_MOUNTED_DOORS.filter((door) => new RegExp(`\\b${door}\\s*:`).test(block));
 }
 
-export function copyPolicyHonest(): boolean {
+function copyPolicyHonest(): boolean {
   const p = describeCopyPolicy();
   return p.sovereignShape === 'sovereign' && p.pnlFeeForbidden === true && p.rankingForbidden === true;
 }
 
-export function copyMountMatrixComplete(): boolean {
+function copyMountMatrixComplete(): boolean {
   return copyDoorsInRouterSource().length === COPY_MOUNTED_DOORS.length;
 }
 

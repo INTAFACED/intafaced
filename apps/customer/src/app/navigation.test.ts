@@ -256,7 +256,9 @@ describe('route table', () => {
     for (const id of ids) {
       if (id === 'home') continue;
       const at = (folder: string) => existsSync(fileURLToPath(new URL(`${folder}/index.tsx`, import.meta.url)));
-      expect(at(`../features/${id}/screen`) || at(`../screens/${id}`), id).toBe(true);
+      // A screen is its feature's screen/ folder; `trade/markets` is the trade feature's screen/markets.
+      const [feature, ...rest] = id.split('/');
+      expect(at(['../features', feature, 'screen', ...rest].join('/')), id).toBe(true);
     }
   });
 });

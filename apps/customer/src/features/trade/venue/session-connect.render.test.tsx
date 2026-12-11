@@ -104,7 +104,7 @@ vi.mock('../../session/session', () => ({ useSession: () => ({ userId: 'u-12802'
 import { forgetDeviceSessionKeys } from '../../../shared/device-session-key';
 import { DeskSessionLine, DeskSessionProvider } from './VenueSession';
 import { useVenueActions } from './VenueKit';
-import { ProtectDialog } from '../../../screens/trade/futures/VenueProtect';
+import { ProtectDialog } from '../screen/futures/VenueProtect';
 
 const STATUS = {
   enabled: true,

@@ -9,7 +9,9 @@ import { FailureNote } from '../../shared/failure-note';
 import { FirstState, type FirstStateProps } from '@intafaced/ui/lit/templates';
 import type { Resource } from '../../shared/resource';
 import { uiCopy } from '../../shared/ui-copy';
-import { t as copyText } from './copy';
+import { voltPartsCopy } from './volt-parts-copy';
+
+const copyText = voltPartsCopy.t;
 
 export { FailureNote };
 
@@ -114,21 +116,21 @@ export function KitLimit({
   return (
     <div className="lt-stack">
       <small className="lt-hint">
-        {copyText('common.showing')}
+        {copyText('showing')}
         {count}
-        {copyText('common.requested.limit')}
+        {copyText('requestedLimit')}
         {limit}
-        {copyText('common.this.service.publishes.no.continuation.cursor')}
+        {copyText('atATime')}
       </small>
       {count >= limit && limit < cap ? (
         <Button tone="secondary" onClick={() => onChange(Math.min(cap, limit + 50))}>
-          {copyText('common.load.a.larger.window')}
+          {copyText('showMore')}
         </Button>
       ) : count >= cap ? (
         <small className="lt-hint">
-          {copyText('common.the.published.limit.is')}
+          {copyText('publishedLimit')}
           {cap}
-          {copyText('common.older.rows.cannot.be.requested.here')}
+          {copyText('olderRows')}
         </small>
       ) : null}
     </div>

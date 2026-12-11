@@ -89,6 +89,11 @@ export const protocolPqWithdrawalAddressesSchema = z.object({
   dayLimit: usdc,
   /** What may still leave today. */
   leftToday: usdc,
+  /**
+   * What the account's HyperEVM side holds (J-wallet-27 #9), as the chain reports the venue's USDC token there: money the
+   * person moved out of the venue account, which leaves only to a waited address within the same day's limit.
+   */
+  evmBalance: usdc,
 });
 export type ProtocolPqWithdrawalAddresses = z.infer<typeof protocolPqWithdrawalAddressesSchema>;
 
@@ -120,8 +125,13 @@ export const protocolPqWithdrawalAddressSendInputSchema = z
   })
   .strict();
 
-/** A withdrawal of the venue's USDC to one of the person's withdrawal addresses (J-wallet-27 #6). */
-export const protocolPqWithdrawPrepareInputSchema = z.object({ to: address, amount: usdc }).strict();
+/**
+ * Where a withdrawal leaves from: the account's venue account (J-wallet-27 #6), or its HyperEVM side (#9). Each is its own
+ * signed action on the account, under the same waited addresses and the same day's limit.
+ */
+const withdrawFrom = z.enum(['venue', 'evm']);
+/** A withdrawal of the venue's USDC to one of the person's withdrawal addresses (J-wallet-27 #6, #9). */
+export const protocolPqWithdrawPrepareInputSchema = z.object({ to: address, amount: usdc, from: withdrawFrom.default('venue') }).strict();
 /**
  * Everything the post-quantum signature covers, for the signing page to show and to recompute `digest` from before it
  * signs: the address, the amount (and the same in the venue's 8-decimal wei, which is what is signed), this chain, the
@@ -130,6 +140,7 @@ export const protocolPqWithdrawPrepareInputSchema = z.object({ to: address, amou
 export const protocolPqWithdrawPrepareOutputSchema = z.object({
   account: address,
   chainId: z.number().int().positive(),
+  from: withdrawFrom,
   to: address,
   amount: usdc,
   amountWei: z.string().regex(/^[1-9][0-9]{0,19}$/),
@@ -142,6 +153,7 @@ export const protocolPqWithdrawSendInputSchema = z
   .object({
     to: address,
     amount: usdc,
+    from: withdrawFrom.default('venue'),
     deadline,
     by: z.enum(['main', 'backup']),
     signature: z.string().regex(new RegExp(`^0x[0-9a-f]{${PQ_SIGNATURE_BYTES * 2}}$`)),
@@ -153,6 +165,7 @@ export const protocolPqWithdrawSendInputSchema = z
  */
 export const protocolPqWithdrawSendOutputSchema = z.object({
   account: address,
+  from: withdrawFrom,
   to: address,
   amount: usdc,
   nonce: z.string().regex(/^(0|[1-9][0-9]{0,30})$/),
@@ -160,3 +173,74 @@ export const protocolPqWithdrawSendOutputSchema = z.object({
   sentAt: chainSeconds,
 });
 export type ProtocolPqWithdrawSend = z.infer<typeof protocolPqWithdrawSendOutputSchema>;
+
+/**
+ * Moving the venue's USDC from the account's venue account to its own HyperEVM side (J-wallet-27 #9): a spot send to the
+ * USDC system address, which the venue credits to the account's own address on the HyperEVM. The money stays the person's.
+ */
+export const protocolPqEvmMovePrepareInputSchema = z.object({ amount: usdc }).strict();
+/**
+ * Everything the post-quantum signature covers, for the signing page to show and to recompute `digest` from before it
+ * signs: the amount (and the same in the venue's 8-decimal wei, which is what is signed), this chain, the account, its
+ * next nonce and the signature's deadline.
+ */
+export const protocolPqEvmMovePrepareOutputSchema = z.object({
+  account: address,
+  chainId: z.number().int().positive(),
+  amount: usdc,
+  amountWei: z.string().regex(/^[1-9][0-9]{0,19}$/),
+  nonce: z.string().regex(/^(0|[1-9][0-9]{0,30})$/),
+  deadline,
+  digest: z.string().regex(/^0x[0-9a-f]{64}$/),
+});
+export const protocolPqEvmMoveSendInputSchema = z
+  .object({
+    amount: usdc,
+    deadline,
+    by: z.enum(['main', 'backup']),
+    signature: z.string().regex(new RegExp(`^0x[0-9a-f]{${PQ_SIGNATURE_BYTES * 2}}$`)),
+  })
+  .strict();
+/**
+ * What the chain reports of the move: the account's own MovedToEvm event, in this transaction, at this block's time. The
+ * venue takes or refuses the send after that block; its record, and the HyperEVM side's balance, say it went.
+ */
+export const protocolPqEvmMoveSendOutputSchema = z.object({
+  account: address,
+  amount: usdc,
+  nonce: z.string().regex(/^(0|[1-9][0-9]{0,30})$/),
+  txHash: z.string().regex(/^0x[0-9a-f]{64}$/),
+  sentAt: chainSeconds,
+});
+export type ProtocolPqEvmMoveSend = z.infer<typeof protocolPqEvmMoveSendOutputSchema>;
+
+/** One of the account's two passkeys: the first, or the backup. */
+const passkey = z.enum(['main', 'backup']);
+/**
+ * Removing one of the account's two passkeys (J-wallet-27 #8), signed by the other one: a lost device's passkey is taken off
+ * by the passkey still in the person's hand. A removed key's signature counts for nothing from then on.
+ */
+export const protocolPqPasskeyRemovePrepareInputSchema = z.object({ remove: passkey }).strict();
+/**
+ * Everything the post-quantum signature covers, for the signing page to show and to recompute `digest` from before it
+ * signs: which passkey is removed and its public key, this chain, the account, the account's next nonce and the
+ * signature's deadline (chain seconds). The other passkey signs it.
+ */
+export const protocolPqPasskeyRemovePrepareOutputSchema = z.object({
+  account: address,
+  chainId: z.number().int().positive(),
+  remove: passkey,
+  key: publicKey,
+  nonce: z.string().regex(/^(0|[1-9][0-9]{0,30})$/),
+  deadline,
+  digest: z.string().regex(/^0x[0-9a-f]{64}$/),
+});
+export const protocolPqPasskeyRemoveSendInputSchema = z
+  .object({
+    remove: passkey,
+    deadline,
+    /** The passkey that signed: always the other one; the account checks it as such. */
+    by: passkey,
+    signature: z.string().regex(new RegExp(`^0x[0-9a-f]{${PQ_SIGNATURE_BYTES * 2}}$`)),
+  })
+  .strict();

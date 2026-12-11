@@ -4,13 +4,8 @@ import { decimalSchema, parseAmount } from '../../shared/money';
 export type ProgrammeInfo = { id: string; simulated: boolean } | null;
 
 /** The channels the card service lets a customer switch on or off, card by card. */
-export const CARD_CHANNELS = ['online', 'contactless', 'atm', 'abroad'] as const;
+const CARD_CHANNELS = ['online', 'contactless', 'atm', 'abroad'] as const;
 export type CardChannel = (typeof CARD_CHANNELS)[number];
-
-/** True only for a real issuer: `none` means no issuer, `simulated` means no real card exists anywhere. */
-export function cardsLive(programme: ProgrammeInfo): boolean {
-  return programme !== null && !programme.simulated && programme.id !== 'none';
-}
 
 export type OrderBlock = 'loading' | 'none' | 'simulated' | 'noAssets' | null;
 /** Why ordering is not possible right now, or null when it is. Order of the checks is the order of what to fix. */

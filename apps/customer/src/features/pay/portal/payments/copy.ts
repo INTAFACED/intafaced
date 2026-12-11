@@ -43,7 +43,6 @@ const en = {
   colRefunded: 'Refunded',
   colSize: 'Size',
 
-  accountStatusBody: 'Where your account stands today.',
   dashEmptyTitle: 'No payments yet',
   dashEmptyBody:
     'Create a payment link and share it. When someone pays, the payment appears here within a minute or so, and your totals, charts and balances fill in.',
@@ -173,7 +172,6 @@ const en = {
 
   pagePayments: 'Payments',
   purposePayments: 'Every payment on your account, what it was worth, and where it stands.',
-  actPaymentTools: 'Sandbox payment tools',
   pagePayment: 'Payment',
   purposePayment: 'One payment from start to finish: what the customer paid, what was refunded, and what happened when.',
   colCreated: 'Created',
@@ -190,9 +188,6 @@ const en = {
   kpiDisputed: 'Disputed',
 
   // payment detail
-  amountsTitle: 'Amounts',
-  amountsBody: 'What was asked for, what was taken and what has gone back.',
-  amountRequested: 'Amount asked for',
   timelineEmpty: 'No history has been recorded for this payment yet.',
   step_created: 'Payment created',
   step_held_name: 'Bank transfer held for a name check',
@@ -274,7 +269,6 @@ const en = {
   subscriptionsPurpose: 'Inspect recurring schedules and the invoice executions recorded for each cycle.',
   subscriptionTitle: 'Subscription detail',
   createSubscriptionPurpose: 'Start a recurring schedule from a customer authorization already recorded as a mandate.',
-  activeSubscriptions: 'Active',
   subscriptionId: 'Subscription ID',
   noNextRun: 'No further run while this schedule is inactive',
   nextRunOverdue: 'Overdue: the scheduled run at {time} has not been recorded',

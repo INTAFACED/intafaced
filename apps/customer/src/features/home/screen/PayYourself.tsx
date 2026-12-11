@@ -15,7 +15,7 @@ import { StepUpConfirm } from '../../money';
 import type { StepUpBegin } from '../../account';
 import { useWallet } from '../../protocol';
 import type { TypedDataDocument } from '../../protocol';
-import { usePolled } from '../../protocol';
+import { networkLabel, usePolled } from '../../protocol';
 import {
   canonicalAmount,
   createVenueAccountApi,
@@ -39,6 +39,7 @@ import {
   spendableNow,
   venueFigures,
   type PayInCredit,
+  type SourceFigure,
   type PayMove,
   type PayYourselfSummary,
 } from './pay-yourself';
@@ -102,6 +103,12 @@ export default function PayYourself({
   const howId = useId();
 
   const partnerName = partner.state === 'read' ? partner.label : t('partPartnerUnnamed');
+  const partName = (id: SourceFigure['id']): string =>
+    id === 'partner'
+      ? t('partPartner', { name: partnerName })
+      : id === 'venue'
+        ? t('partVenue', { name: status.venue.displayName })
+        : t('partWallet');
   const venueRows = venue.data?.rows ?? [];
   const { withdrawable } = venueFigures(venueRows);
   const parts = spendableNow([
@@ -250,7 +257,14 @@ export default function PayYourself({
           <h2>{t('spendableTitle')}</h2>
         )}
         {parts.total !== null ? (
-          <p data-testid="spendable-total">{t('spendableTotal', { amount: displayAmount(parts.total) })}</p>
+          <>
+            <p data-testid="spendable-total">{t('spendableTotal', { amount: displayAmount(parts.total) })}</p>
+            {parts.notCounted.length > 0 ? (
+              <p className="lt-hint" data-testid="spendable-not-counted">
+                {t('spendableNotCounted', { names: parts.notCounted.map(partName).join(', ') })}
+              </p>
+            ) : null}
+          </>
         ) : (
           // No figure to add up: the kit's empty state says why, never a bare line of text.
           <div data-testid="spendable-no-total">
@@ -267,13 +281,7 @@ export default function PayYourself({
         <ul>
           {parts.parts.map((part) => (
             <li key={part.id} data-spendable={part.id}>
-              <span data-part-name>
-                {part.id === 'partner'
-                  ? t('partPartner', { name: partnerName })
-                  : part.id === 'venue'
-                    ? t('partVenue', { name: status.venue.displayName })
-                    : t('partWallet')}
-              </span>{' '}
+              <span data-part-name>{partName(part.id)}</span>{' '}
               {part.state === 'read' ? (
                 <>
                   <strong data-part-amount>{displayAmount(part.amount)} USD</strong>{' '}
@@ -283,7 +291,7 @@ export default function PayYourself({
                   </span>
                 </>
               ) : (
-                <span className="lt-hint">{part.state === 'reading' ? t('partReading') : t('partUnread')}</span>
+                <span className="lt-hint">{part.state === 'reading' ? t('partReading') : t('partNotCounted')}</span>
               )}
             </li>
           ))}
@@ -456,6 +464,10 @@ function FromWallet({
 }) {
   const send = `/wallet/send?${new URLSearchParams({ to: payIn.address, token: payIn.token }).toString()}`;
   const newest = [...credits].sort((a, b) => Date.parse(b.seenAt) - Date.parse(a.seenAt));
+  const network = networkLabel(payIn.chainId).name;
+  // The partner credits any transfer above zero (svc-bank `partner/pay_in.rs` skips only a zero one): one smallest unit.
+  const minimum = payIn.tokenDecimals > 0 ? `0.${'0'.repeat(payIn.tokenDecimals - 1)}1` : '1';
+  const [copied, setCopied] = useState<'idle' | 'copied' | 'failed'>('idle');
   return (
     <section aria-label={t('fromWalletTitle', { partner })} data-testid="pay-in-route" className="lt-stack">
       <h2>{t('fromWalletTitle', { partner })}</h2>
@@ -464,7 +476,19 @@ function FromWallet({
         <div>
           <dt>{t('fromWalletAddress')}</dt>
           <dd data-pay-in="address">
-            <code>{payIn.address}</code> <span data-pay-in="label">{t('TEST')}</span>
+            {/* One line, scrolled sideways on a narrow phone, never broken mid-address. */}
+            <div className="lt-scroll-x">
+              <code className="lt-mono lt-nowrap" dir="ltr">
+                {payIn.address}
+              </code>{' '}
+              <span data-pay-in="label">{t('TEST')}</span>
+            </div>
+          </dd>
+        </div>
+        <div>
+          <dt>{t('fromWalletNetwork')}</dt>
+          <dd data-pay-in="network" data-chain-id={String(payIn.chainId)}>
+            {network}
           </dd>
         </div>
         <div>
@@ -474,14 +498,41 @@ function FromWallet({
         <div>
           <dt>{t('fromWalletToken')}</dt>
           <dd data-pay-in="token">
-            <code>{payIn.token}</code>
+            {t('fromWalletTokenOn', { asset: payIn.asset, network })}{' '}
+            <bdi className="lt-mono lt-hint" dir="ltr">
+              {payIn.token}
+            </bdi>
           </dd>
+        </div>
+        <div>
+          <dt>{t('fromWalletMinimum')}</dt>
+          <dd data-pay-in="minimum">{t('fromWalletMinimumValue', { amount: minimum, asset: payIn.asset })}</dd>
+        </div>
+        <div>
+          <dt>{t('fromWalletTime')}</dt>
+          <dd data-pay-in="time">{t('fromWalletTimeValue', { n: String(payIn.confirmations), network })}</dd>
         </div>
         <div>
           <dt>{t('fromWalletPartnerFee')}</dt>
           <dd data-pay-in="partner-fee">{partnerFee !== null ? `${displayAmount(partnerFee)} ${payIn.asset}` : t('notKnown')}</dd>
         </div>
       </dl>
+      <p className="lt-hint" role="note" data-pay-in="wrong-chain">
+        {t('fromWalletWrongChain', { asset: payIn.asset, network })}
+      </p>
+      <Button
+        tone="secondary"
+        onClick={() => {
+          if (!navigator.clipboard) return setCopied('failed');
+          navigator.clipboard.writeText(payIn.address).then(
+            () => setCopied('copied'),
+            () => setCopied('failed'),
+          );
+        }}
+      >
+        {t('fromWalletCopy')}
+      </Button>
+      {copied !== 'idle' ? <p role="status">{copied === 'copied' ? t('fromWalletCopied') : t('fromWalletCopyFailed')}</p> : null}
       <a href={send} data-pay-in="send">
         {t('fromWalletSend')}
       </a>

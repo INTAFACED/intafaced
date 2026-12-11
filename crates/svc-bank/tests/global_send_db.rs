@@ -533,8 +533,7 @@ struct Bank {
 }
 
 fn env() -> Option<TestDb> {
-    let db = TestDb::new()?;
-    db.migrated();
+    let db = TestDb::new_migrated()?;
     Some(db)
 }
 

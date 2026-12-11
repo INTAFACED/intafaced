@@ -353,8 +353,8 @@ test(`${J} #4 replacing the authenticator on the new phone ends the old device's
   for (const old of codes) expect(fresh).not.toContain(old);
   await card.getByLabel('I saved these codes somewhere safe', { exact: true }).check();
   await card.getByRole('button', { name: 'I saved them', exact: true }).click();
-  await expect(card.getByTestId('security__recovery')).toHaveCount(0);
   await expect(card).toContainText(`Recovery codes left: ${fresh.length}`);
+  await expect(card.getByTestId('security__recovery')).toHaveCount(0);
 
   // The old phone's session has ended.
   await page.goto('/money');

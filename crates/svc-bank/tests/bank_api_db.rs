@@ -347,8 +347,7 @@ fn uuid() -> String {
 }
 
 fn db() -> Option<TestDb> {
-    let db = TestDb::new()?;
-    db.migrated();
+    let db = TestDb::new_migrated()?;
     Some(db)
 }
 

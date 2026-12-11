@@ -27,9 +27,9 @@ function codeLines(sourceCode) {
 // ---------------------------------------------------------------------------------------------------------------------
 // garden/no-promise-copy: two word lists, one per scope, as the two tests had them.
 //
-// (a) Trade lane, every non-test .ts/.tsx file (was apps/customer/src/screens/trade/copy-no-yet.test.ts).
+// (a) Trade lane, every non-test .ts/.tsx file (was apps/customer/src/features/trade/screen/copy-no-yet.test.ts).
 const TRADE_LANE = [
-  'apps/customer/src/screens/trade/',
+  'apps/customer/src/features/trade/screen/',
   'apps/customer/src/features/trade/',
   'apps/admin/src/components/trade-ops/',
   'apps/admin/src/lib/trade-ops/',
@@ -68,7 +68,7 @@ const PROMISES = [
   /\bd[’']ici là\b/i,
   /\btant que\b[^.]{0,60}\b(?:connect|publi|activ|configur|disponible|fournis|nommé)/i,
 ];
-const OTHER_LANES = ['/screens/trade/', '/features/trade/', '/features/pay/portal/', '/features/pay/merchant'];
+const OTHER_LANES = ['/features/trade/screen/', '/features/trade/', '/features/pay/portal/', '/features/pay/merchant'];
 /** Phrases that state where one record or one request stands today; each is cut out of its line before the check. */
 const FACTS = [
   ['Not signed out yet. Reloading would sign you back in.', 'the session is still active; says what a reload does'],
@@ -366,15 +366,9 @@ const noScreenLiteral = {
 // garden/own-gap-wording: in the shell, Home, notifications, public and Web3 copy, our own missing back end is never
 // "not connected" (was apps/customer/src/shared/own-gap-wording.test.ts; its list of known lines is now a suppression with
 // its reason on each line, so a reworded line leaves an unused suppression behind).
-// Notifications is named in both its homes while its screen moves into its feature (tooling/shape/feature-folders.mjs).
-const OWN_GAP_FOLDERS = [
-  'app/',
-  'features/home/screen/',
-  'screens/notifications/',
-  'features/notifications/screen/',
-  'features/public/',
-  'features/protocol/',
-].map((f) => CUSTOMER + f);
+const OWN_GAP_FOLDERS = ['app/', 'features/home/screen/', 'features/notifications/screen/', 'features/public/', 'features/protocol/'].map(
+  (f) => CUSTOMER + f,
+);
 const WORDING =
   /\b(?:is|are) not connected\b|\bisn[’']t connected\b|\bnot connected (?:here|on this platform|in this build)\b|\bis connected\b/iu;
 const ENTRY = /^ {2}(?:(['"])((?:\\.|(?!\1).)+)\1|([\w.]+)):\s*\n?\s*(['"`])((?:\\.|(?!\4)[\s\S])*?)\4/gmu;

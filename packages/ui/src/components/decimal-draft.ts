@@ -36,7 +36,7 @@ export interface Keystroke {
 }
 
 /** Where a whole-number field refused a decimal mark: the text it kept, and where the mark would have gone. */
-export interface RefusedMark {
+interface RefusedMark {
   shown: string;
   at: number;
 }

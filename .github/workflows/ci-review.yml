@@ -72,7 +72,7 @@ jobs:
         with:
           ref: ${{ github.event.repository.default_branch }}
           persist-credentials: false
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .node-version
 
@@ -170,6 +170,7 @@ jobs:
           CLAUDE_CODE_OAUTH_TOKEN_3: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN_3 }}
           CLAUDE_CODE_OAUTH_TOKEN_4: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN_4 }}
           CLAUDE_CODE_OAUTH_TOKEN_5: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN_5 }}
+          CLAUDE_CODE_OAUTH_TOKEN_6: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN_6 }}
           KEY_DRILL_PR: ${{ vars.CI_REVIEW_KEY_DRILL_PR }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
           USAGE_WORK: ${{ github.event.pull_request.head.ref }} ${{ github.event.pull_request.title }}
@@ -181,15 +182,15 @@ jobs:
           # before. Only when the key in use is refused or used up (reviewer-error.mjs --key: `other`, never a refusal
           # about the change) is the same call asked once more, on the next spare key that is set. With no spare key set
           # nothing here changes, and an unset spare (CLAUDE_CODE_OAUTH_TOKEN_3 to _5) is skipped.
-          spares=("$CLAUDE_CODE_OAUTH_TOKEN_2" "$CLAUDE_CODE_OAUTH_TOKEN_3" "$CLAUDE_CODE_OAUTH_TOKEN_4" "$CLAUDE_CODE_OAUTH_TOKEN_5")
-          names=(second third fourth fifth)
-          unset CLAUDE_CODE_OAUTH_TOKEN_2 CLAUDE_CODE_OAUTH_TOKEN_3 CLAUDE_CODE_OAUTH_TOKEN_4 CLAUDE_CODE_OAUTH_TOKEN_5
-          any_spare="${spares[0]}${spares[1]}${spares[2]}${spares[3]}"
+          spares=("$CLAUDE_CODE_OAUTH_TOKEN_2" "$CLAUDE_CODE_OAUTH_TOKEN_3" "$CLAUDE_CODE_OAUTH_TOKEN_4" "$CLAUDE_CODE_OAUTH_TOKEN_5" "$CLAUDE_CODE_OAUTH_TOKEN_6")
+          names=(second third fourth fifth sixth)
+          unset CLAUDE_CODE_OAUTH_TOKEN_2 CLAUDE_CODE_OAUTH_TOKEN_3 CLAUDE_CODE_OAUTH_TOKEN_4 CLAUDE_CODE_OAUTH_TOKEN_5 CLAUDE_CODE_OAUTH_TOKEN_6
+          any_spare="${spares[0]}${spares[1]}${spares[2]}${spares[3]}${spares[4]}"
           answered_on=first
           next=0
           other_key() {
-            while [ "$next" -lt 4 ] && [ -z "${spares[$next]}" ]; do next=$((next + 1)); done
-            [ "$next" -lt 4 ] || return 1
+            while [ "$next" -lt 5 ] && [ -z "${spares[$next]}" ]; do next=$((next + 1)); done
+            [ "$next" -lt 5 ] || return 1
             [ "$(node "$GITHUB_WORKSPACE/tooling/ci/reviewer-error.mjs" "$1" "$2" --key)" = other ] || return 1
             line="$(node "$GITHUB_WORKSPACE/tooling/ci/reviewer-error.mjs" "$1" "$2" | sed 's/^::[a-z]*:://')"
             echo "::warning::the $answered_on reviewer key failed, so this call is asked again on CLAUDE_CODE_OAUTH_TOKEN_$((next + 2)): $line"
@@ -415,7 +416,7 @@ jobs:
         with:
           ref: ${{ github.event.repository.default_branch }}
           persist-credentials: false
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .node-version
 
@@ -457,6 +458,7 @@ jobs:
           CLAUDE_CODE_OAUTH_TOKEN_3: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN_3 }}
           CLAUDE_CODE_OAUTH_TOKEN_4: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN_4 }}
           CLAUDE_CODE_OAUTH_TOKEN_5: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN_5 }}
+          CLAUDE_CODE_OAUTH_TOKEN_6: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN_6 }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
           USAGE_WORK: ${{ github.event.pull_request.head.ref }} ${{ github.event.pull_request.title }}
         run: |
@@ -464,9 +466,9 @@ jobs:
           # Each call's tokens, answered or not, one line a call, for project-state's cost read: a runner keeps no transcript.
           usage() { jq -c --arg work "$USAGE_WORK" 'select(.type? == "result") | {at: (now | todate), work: $work, speed: .usage.speed, models: .modelUsage}' "$1" >> "$RUNNER_TEMP/claude-usage.jsonl" || true; }
           # The spare keys, as in the Review step: unexported, and each asked only after the key before it is refused or used up.
-          spares=("$CLAUDE_CODE_OAUTH_TOKEN_2" "$CLAUDE_CODE_OAUTH_TOKEN_3" "$CLAUDE_CODE_OAUTH_TOKEN_4" "$CLAUDE_CODE_OAUTH_TOKEN_5")
-          names=(second third fourth fifth)
-          unset CLAUDE_CODE_OAUTH_TOKEN_2 CLAUDE_CODE_OAUTH_TOKEN_3 CLAUDE_CODE_OAUTH_TOKEN_4 CLAUDE_CODE_OAUTH_TOKEN_5
+          spares=("$CLAUDE_CODE_OAUTH_TOKEN_2" "$CLAUDE_CODE_OAUTH_TOKEN_3" "$CLAUDE_CODE_OAUTH_TOKEN_4" "$CLAUDE_CODE_OAUTH_TOKEN_5" "$CLAUDE_CODE_OAUTH_TOKEN_6")
+          names=(second third fourth fifth sixth)
+          unset CLAUDE_CODE_OAUTH_TOKEN_2 CLAUDE_CODE_OAUTH_TOKEN_3 CLAUDE_CODE_OAUTH_TOKEN_4 CLAUDE_CODE_OAUTH_TOKEN_5 CLAUDE_CODE_OAUTH_TOKEN_6
           no() { echo "::warning::no proof read of this head: $1 (it blocks nothing)"; exit 0; }
           # The first read of a head counts: an earlier attempt of this run that read it is never read again.
           had="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts?name=proof-v2-read-$HEAD_SHA" --jq '.total_count')" || no "the artifacts can't be listed"
@@ -508,7 +510,7 @@ jobs:
           read_one() {
             ask "$1" && return 0
             rc=$?
-            for k in 0 1 2 3; do
+            for k in 0 1 2 3 4; do
               [ -n "${spares[$k]}" ] || continue
               [ "$(node "$GITHUB_WORKSPACE/tooling/ci/reviewer-error.mjs" "$1/answer.json" "$rc" --key)" = other ] || return "$rc"
               echo "::warning::a reviewer key failed, so this read is asked again on CLAUDE_CODE_OAUTH_TOKEN_$((k + 2)): $(node "$GITHUB_WORKSPACE/tooling/ci/reviewer-error.mjs" "$1/answer.json" "$rc" | sed 's/^::[a-z]*:://')"
@@ -656,7 +658,7 @@ jobs:
         with:
           ref: ${{ github.event.repository.default_branch }}
           persist-credentials: false
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .node-version
       - name: Fix issue for a merged pull request

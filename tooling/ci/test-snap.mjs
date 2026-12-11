@@ -29,9 +29,14 @@ import { pathToFileURL } from 'node:url';
 import { parseSync } from 'oxc-parser';
 import { BASELINE, KEEPERS, compare, findingsOf, runKnip } from './dead-code.mjs';
 import { casesKept, titleMatches } from './test-diff-guard.mjs';
+import { renamesOf } from './test-catches.mjs';
 
 // A journey file keeps every protection: never deleted here, even when knip finds nothing starting it.
 const JOURNEY = /\.pw\.mjs$|(^|\/)tests\/real-app\//;
+// tooling/'s node:test files stay: they hold the merge checks' planted-fault proofs, and the scorer (vitest's own count,
+// project-state tooling/board/tests.mjs) does not read them, so cutting one moves no number.
+/** Whether a freed test is the snap's to cut: product tests only, never a journey or a tooling test. */
+export const snappable = (f) => !f.startsWith('tooling/') && !JOURNEY.test(f);
 
 function parse(file, src) {
   const r = parseSync(file, src, { sourceType: 'module' });
@@ -231,7 +236,9 @@ export function prune(file, src, candidates) {
 }
 
 const SOURCE = /\.[cm]?[jt]sx?$/;
-const SPECIFIER = /(?:\bfrom\s*|\bimport\s*\(\s*|\bimport\s+)['"](\.{1,2}\/[^'"]+)['"]/g;
+// `vi.importActual('./x.test.js')`, `vi.mock('./x')` and the like load a file too (Sol's read, ps#4594).
+const SPECIFIER =
+  /(?:\bfrom\s*|\bimport\s*\(\s*|\bimport\s+|\b(?:importActual|importMock|mock|doMock|unmock)\s*(?:<[^>]*>)?\s*\(\s*)['"](\.{1,2}\/[^'"]+)['"]/g;
 
 /** The repo path a relative specifier in `from` names, `.js` read as its `.ts`/`.tsx` source, or null. */
 export function resolveSpecifier(from, spec, exists) {
@@ -274,13 +281,23 @@ export function withDeadReferrers(files, dead, tracked, read = (f) => readFileSy
  * test, a service path a journey cites): knip sees imports, not a path read, so deleting one breaks its reader. Read by
  * `grep(needle)`, the tracked files holding it; `gone`: files leaving now, whose mentions don't count.
  */
-export function cited(files, grep, gone) {
+export function cited(files, grep, gone, tracked = [], read = () => '') {
   const out = [];
+  const named = new Map();
+  for (const t of tracked) {
+    const b = t.split('/').pop();
+    named.set(b, (named.get(b) ?? 0) + 1);
+  }
   for (const f of files) {
     if (!SOURCE.test(f)) continue;
     const base = f.split('/').pop();
     const needle = /^index\.[cm]?[jt]sx?$/.test(base) ? f.split('/').slice(-2).join('/') : base;
-    const by = grep(needle).filter((h) => h !== f && !gone.has(h) && h !== BASELINE && !h.endsWith('test-file-seconds.json'));
+    // A name several files share (mount-vs-tracker.ts) is this file's only from its own package, or with its path.
+    const shared = (named.get(base) ?? 0) > 1;
+    const pkg = packageOf(f);
+    const local = pkg ? f.slice(pkg.length + 1) : f;
+    const mine = (h) => !shared || (pkg && packageOf(h) === pkg) || read(h).includes(f) || (local !== f && read(h).includes(local));
+    const by = grep(needle).filter((h) => h !== f && !gone.has(h) && h !== BASELINE && !NOT_A_READ.test(h) && mine(h));
     if (by.length) out.push({ file: f, by });
   }
   return out;
@@ -387,8 +404,43 @@ export function cutCases(file, src, keep) {
   return { src: out, removed, kept };
 }
 
-// Files whose mention of a path is history or a fixture, never a read: a test listed there may go.
-const NOT_A_READ = /^tooling\/ci\/(dead-code-baseline|test-file-seconds|test-catches)\.json$|^tooling\/ci\/fixtures\/|\.md$/;
+// Files whose mention of a path is history, a fixture or a list about tests, never a read: a test listed there may go.
+// The source-text verdicts are the record of a finished purge (`garden/no-source-text-test` is an error, so no site is
+// left for classify.mjs to check a guard of); the clock-readers list loses the deleted files (`dropClockReaders`); the
+// tracker's features.mjs is data no code reads (its renderer was removed), and loses them from `requires` (`dropRequires`);
+// boundary-allow.json only warns on a stale entry (boundary-scan.mjs), and loses a deleted file's entries; this tool and
+// its test name paths as examples.
+const NOT_A_READ =
+  /^tooling\/ci\/(dead-code-baseline|test-file-seconds|test-catches)\.json$|^tooling\/ci\/fixtures\/|^tooling\/lint\/source-text\/verdicts\/[^/]+\.json$|^apps\/customer\/scripts\/clock-readers\.json$|^tooling\/tracker\/features\.mjs$|^tooling\/ci\/boundary-allow\.json$|^tooling\/ci\/test-snap(?:\.test)?\.mjs$|\.md$/;
+
+const CLOCK_READERS = 'apps/customer/scripts/clock-readers.json';
+const FEATURES_FILE = 'tooling/tracker/features.mjs';
+const ALLOW_FILE = 'tooling/ci/boundary-allow.json';
+/** boundary-allow.json's text without the entries for deleted files, or the same text. */
+export function dropAllows(text, removed) {
+  const gone = new Set(removed);
+  const doc = JSON.parse(text);
+  const allow = doc.allow.filter((e) => !gone.has(e.file));
+  return allow.length === doc.allow.length ? text : `${JSON.stringify({ ...doc, allow }, null, 2)}\n`;
+}
+/** features.mjs without the `requires` lines naming a deleted file (each such line is one quoted path and a comma). */
+export function dropRequires(text, removed) {
+  const gone = new Set(removed);
+  return text
+    .split('\n')
+    .filter((l) => {
+      const m = /^\s*'([^']+)',?$/.exec(l);
+      return !(m && gone.has(m[1]));
+    })
+    .join('\n');
+}
+/** clock-readers.json's text without the deleted test files (it lists them from the package root), or the same text. */
+export function dropClockReaders(text, gone) {
+  const leaving = new Set(gone.filter((f) => f.startsWith('apps/customer/')).map((f) => f.slice('apps/customer/'.length)));
+  const list = JSON.parse(text);
+  const files = list.files.filter((f) => !leaving.has(f));
+  return files.length === list.files.length ? text : `${JSON.stringify({ ...list, files }, null, 2)}\n`;
+}
 const PATH_CH = /[\w.@/-]/;
 
 /** The paths `text` (the file `from`) names that end in a test file name, read as the file names them: from the repo root,
@@ -456,6 +508,9 @@ export function emptied(tests, tracked) {
 // A purge's own commit (this tool's, cut90's, Theo's rule) is no evidence of a bug.
 const PURGE = /delete \d+ tests|test files? that caught no bug|90-day rule|Theo's rule|test purge/i;
 const FIX = /^(fix|revert)\b|\bregress|\bbug\b/i;
+// An audit item's fix merges under its tag, in capitals (`WSMUX: two safety gaps`, `PAYOUTDEST: stop payout destination
+// redirects`): read as a fix, as its `fix/<name>` branch said (intafaced #4922 and #4931's tests were cut for want of it).
+const TAG_FIX = /^[A-Z][A-Z0-9-]{2,}:/;
 
 /**
  * Why a test test-catches.json does not list still shows its bug happened in the window (REVIEW.md, the 2026-12-08 entry:
@@ -467,7 +522,7 @@ export function bugEvidence(text, subjects, runMin) {
   if (run) return `names run ${run}`;
   const red = /\bRED before\b|\bwent red\b|\bregression (?:test|case)\b/i.exec(text);
   if (red) return `reads "${red[0]}"`;
-  const fix = subjects.find((s) => !PURGE.test(s) && FIX.test(s));
+  const fix = subjects.find((s) => !PURGE.test(s) && (FIX.test(s) || TAG_FIX.test(s)));
   return fix ? `touched by "${fix.slice(0, 90)}"` : null;
 }
 
@@ -489,6 +544,26 @@ export function subjectsSince(log) {
     }
   }
   return by;
+}
+
+/** `by` (subjectsSince) with each file's commits under its former names added: `renames` is `[old, new]` pairs, oldest
+ *  first. A fix commit that touched a test before it moved (customer's screens/ to features/) is still its evidence. */
+export function carrySubjects(by, renames) {
+  const out = new Map(by);
+  for (const [from, to] of renames) if (out.has(from)) out.set(to, [...(out.get(to) ?? []), ...out.get(from)]);
+  return out;
+}
+
+/** The test files of `listed` a test kept for its bug (`shown`) or by a name (`named`) names or imports, not kept yet. */
+export function keptByKept(listed, named, shown, read = (f) => readFileSync(f, 'utf8'), isFile = existsSync) {
+  const kept = [...named, ...shown.keys()];
+  const keptSet = new Set(kept);
+  return namedTests(
+    listed.filter((f) => !keptSet.has(f)),
+    kept,
+    read,
+    isFile,
+  );
 }
 
 /** The test files of `tests` another kept file names by path (svc-notify's ALERTS_DONE_BAR_TEST_FILES, the tracker's
@@ -545,6 +620,37 @@ export function reachers(tests, targets, between, read, isFile) {
   return [...byImport, ...byName];
 }
 
+/** The files to keep reached for `kept`: each one, and each file of `leaving` it imports (svc-pay's dump-openapi.ts,
+ *  run by path and dead to knip, imports merchant-webhooks.ts, which only the cut's tests reached). */
+export function keptTargets(kept, leaving, read, isFile) {
+  const out = new Set(kept);
+  for (const k of kept) {
+    const text = read(k);
+    if (!text) continue;
+    for (const m of text.matchAll(SPECIFIER)) {
+      const r = resolveSpecifier(k, m[1], isFile);
+      if (r && leaving.has(r)) out.add(r);
+    }
+  }
+  return [...out];
+}
+
+/** The baseline's rows, read from disk as they are now. */
+function baselineNow(root) {
+  return JSON.parse(readFileSync(join(root, BASELINE), 'utf8'));
+}
+
+/** The files knip finds dead, beyond the baseline, once `cut` is deleted: the files are removed from disk for the one
+ *  knip run and put back from git, so the tree ends as it began. */
+export function deadAfter(root, cut, baseline, knip = runKnip) {
+  for (const f of cut) rmSync(join(root, f), { force: true });
+  try {
+    return new Set(compare(findingsOf(knip(root)), baseline).added.filter((f) => !f.includes('#')));
+  } finally {
+    for (let i = 0; i < cut.length; i += 200) git(['checkout', '--', ...cut.slice(i, i + 200)]);
+  }
+}
+
 let trackedCache = null;
 const trackedNow = () => (trackedCache ??= new Set(git(['ls-files']).stdout.split('\n')));
 
@@ -562,24 +668,76 @@ function main() {
   const keeperTests = new Set(KEEPERS.map((k) => k.replace(/\.ts$/, '.test.ts')));
   // --cases: the list's files are kept files cut down to the cases test-catches.json names; none is deleted.
   const casesMode = process.argv.includes('--cases');
-  const listed = casesMode ? [] : list.filter((f) => existsSync(f) && !keeperTests.has(f));
+  const listed = casesMode ? [] : list.filter((f) => snappable(f) && existsSync(f) && !keeperTests.has(f));
   const naming = git(['grep', '-l', '-I', '-e', '.test', '-e', '.spec']).stdout.split('\n').filter(Boolean);
-  const named = new Set(namedTests(listed, naming, (f) => readFileSync(f, 'utf8')));
-  if (named.size) console.log(`named by path in a kept file, kept: ${named.size} test file(s)`);
   // A test whose bug the list missed but its text or history shows in the window stays.
   const catches = JSON.parse(readFileSync(join(root, 'tooling/ci/test-catches.json'), 'utf8'));
   const runMin = Math.min(...Object.values(catches.catches).flatMap((v) => [...String(v).matchAll(/run (\d+)/g)].map((m) => Number(m[1]))));
-  const subjects = subjectsSince(git(['log', `--since=${catches.since}`, '--format=%x00%s', '--name-only']).stdout);
-  const shown = new Map();
-  for (const f of listed) {
-    if (named.has(f)) continue;
-    const why = bugEvidence(readFileSync(f, 'utf8'), subjects.get(f) ?? [], runMin);
-    if (why) shown.set(f, why);
+  const subjects = carrySubjects(
+    subjectsSince(git(['-c', 'core.quotePath=false', 'log', `--since=${catches.since}`, '--format=%x00%s', '--name-only']).stdout),
+    renamesOf(
+      git([
+        '-c',
+        'core.quotePath=false',
+        'log',
+        '--reverse',
+        '-M',
+        '--diff-filter=R',
+        '--name-status',
+        '--format=',
+        `--since=${catches.since}`,
+      ]).stdout,
+    ),
+  );
+  const keepFor = (namers, quiet) => {
+    const named = new Set(namedTests(listed, namers, (f) => readFileSync(f, 'utf8')));
+    if (!quiet && named.size) console.log(`named by path in a kept file, kept: ${named.size} test file(s)`);
+    const shown = new Map();
+    for (const f of listed) {
+      if (named.has(f)) continue;
+      const why = bugEvidence(readFileSync(f, 'utf8'), subjects.get(f) ?? [], runMin);
+      if (why) shown.set(f, why);
+    }
+    const red = [...shown].filter(([, w]) => w.startsWith('reads')).map(([f]) => readFileSync(f, 'utf8'));
+    const rest = listed.filter((f) => !named.has(f) && !shown.has(f));
+    for (const f of sameBug(red, rest, (x) => readFileSync(x, 'utf8'))) shown.set(f, 'cites the bug a kept regression test names');
+    if (!quiet && shown.size) console.log(`bug evidence in the window, kept: ${shown.size} test file(s)`);
+    // A test kept for its bug keeps what it names or imports, and so on: namedTests read only files outside the cut.
+    for (let more = keptByKept(listed, named, shown); more.length; more = keptByKept(listed, named, shown))
+      for (const f of more) named.add(f);
+    return { named, shown };
+  };
+  // A file that names a test holds it only if it outlives the cut. A done bar only its own freed tests reach (svc-ws's
+  // gateway-mount-vs-tracker.ts, with its existsSync list of tests) names them and is kept alive by them: a circle. So
+  // every source file naming a test starts as going with the cut; knip, asked with the cut made on disk and put back,
+  // names the ones that outlive it, and those hold their tests again, until no more come back. When that does not
+  // settle, every namer holds, as before.
+  let deadNamers = new Set(
+    process.argv.includes('--namers-live') || casesMode
+      ? []
+      : naming.filter((f) => SOURCE.test(f) && !/\.(?:test|spec)\.|\/__tests__\//.test(f)),
+  );
+  for (let pass = 1; deadNamers.size; pass++) {
+    if (pass > 8) {
+      console.log('the namers did not settle in 8 passes: every namer holds its tests');
+      deadNamers = new Set();
+      break;
+    }
+    const { named, shown } = keepFor(
+      naming.filter((f) => !deadNamers.has(f)),
+      true,
+    );
+    const dead = deadAfter(
+      root,
+      listed.filter((f) => !named.has(f) && !shown.has(f)),
+      baselineNow(root),
+    );
+    const next = new Set([...deadNamers].filter((f) => dead.has(f)));
+    console.log(`pass ${pass}: ${next.size} of ${deadNamers.size} file(s) naming tests go with the cut`);
+    if (next.size === deadNamers.size) break;
+    deadNamers = next;
   }
-  const red = [...shown].filter(([, w]) => w.startsWith('reads')).map(([f]) => readFileSync(f, 'utf8'));
-  const rest = listed.filter((f) => !named.has(f) && !shown.has(f));
-  for (const f of sameBug(red, rest, (x) => readFileSync(x, 'utf8'))) shown.set(f, 'cites the bug a kept regression test names');
-  if (shown.size) console.log(`bug evidence in the window, kept: ${shown.size} test file(s)`);
+  const { named, shown } = keepFor(naming.filter((f) => !deadNamers.has(f)));
   if (at('--evidence-out')) writeFileSync(at('--evidence-out'), [...shown].map(([f, w]) => `${f}\t${w}\n`).join(''));
   const gone = listed.filter((f) => !named.has(f) && !shown.has(f));
   for (let i = 0; i < gone.length; i += 200) git(['rm', '-q', '--', ...gone.slice(i, i + 200)]);
@@ -601,6 +759,14 @@ function main() {
       cases += removed;
     }
     console.log(`cut ${cases} case(s) from ${touched.size} listed file(s), keeping the cases their catches name`);
+  }
+  if (existsSync(CLOCK_READERS)) {
+    const text = readFileSync(CLOCK_READERS, 'utf8');
+    const out = dropClockReaders(text, gone);
+    if (out !== text) {
+      writeFileSync(CLOCK_READERS, out);
+      touched.add(CLOCK_READERS);
+    }
   }
   for (const pkg of emptied(gone, trackedNow())) {
     const file = join(pkg, 'package.json');
@@ -695,7 +861,7 @@ function main() {
     const leaving = new Set([...gone, ...removed, ...files]);
     const grep = (needle) => git(['grep', '-l', '-F', '--', needle]).stdout.split('\n').filter(Boolean);
     const kept = [
-      ...cited(files, grep, leaving),
+      ...cited(files, grep, leaving, trackedNow(), (h) => (existsSync(h) ? readFileSync(h, 'utf8') : '')),
       ...binary.map((file) => ({ file, by: ['(a file git reads as binary: never edited)'] })),
       ...buildRead,
     ];
@@ -704,13 +870,14 @@ function main() {
       // without them (an edit made already could have taken away what they import).
       const tracked = new Set(git(['ls-tree', '-r', '--name-only', 'HEAD']).stdout.split('\n'));
       const before = (f) => git(['show', `HEAD:${f}`]).stdout;
-      const keep = reachers(
-        gone,
+      // A kept file the cut would have deleted (a dead script another runs by path) keeps what it imports from the cut.
+      const targets = keptTargets(
         kept.map((k) => k.file),
-        [...files, ...removed, ...touched],
+        new Set([...leaving, ...touched]),
         before,
         (p) => tracked.has(p),
       );
+      const keep = reachers(gone, targets, [...files, ...removed, ...touched], before, (p) => tracked.has(p));
       for (const k of kept) console.log(`cited by path, kept: ${k.file} (named in ${k.by.slice(0, 2).join(', ')})`);
       const out = at('--keep-out');
       if (out) writeFileSync(out, keep.map((t) => `${t}\n`).join(''));
@@ -742,6 +909,25 @@ function main() {
   spawnSync(join(root, 'node_modules', '.bin', 'prettier'), ['--write', '--log-level', 'warn', 'turbo.json'], { stdio: 'inherit' });
   touched.add('turbo.json');
   // Only what it changed is staged: a copy of this tool beside the change stays out of it.
+  // The boundary allowlist loses the deleted files' entries.
+  if (existsSync(ALLOW_FILE)) {
+    const text = readFileSync(ALLOW_FILE, 'utf8');
+    const out = dropAllows(text, [...gone, ...removed]);
+    if (out !== text) {
+      writeFileSync(ALLOW_FILE, out);
+      spawnSync(join(root, 'node_modules', '.bin', 'prettier'), ['--write', '--log-level', 'warn', ALLOW_FILE], { stdio: 'inherit' });
+      touched.add(ALLOW_FILE);
+    }
+  }
+  // The tracker's data loses the deleted files from its `requires` lists.
+  if (existsSync(FEATURES_FILE)) {
+    const text = readFileSync(FEATURES_FILE, 'utf8');
+    const out = dropRequires(text, [...gone, ...removed]);
+    if (out !== text) {
+      writeFileSync(FEATURES_FILE, out);
+      touched.add(FEATURES_FILE);
+    }
+  }
   const staged = [...removed, ...touched, BASELINE];
   for (let i = 0; i < staged.length; i += 200) git(['add', '-A', '--', ...staged.slice(i, i + 200)]);
   if (dc.status !== 0) process.exitCode = 1;

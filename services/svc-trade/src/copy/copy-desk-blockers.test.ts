@@ -4,7 +4,6 @@
  */
 import type { Principal } from '@intafaced/auth';
 import { createEdgeContext, encodePrincipal, signPrincipalHeader } from '@intafaced/contracts';
-import { MemoryLedger } from '@intafaced/ledger-client';
 import { TRPCError } from '@trpc/server';
 import { describe, expect, it } from 'vitest';
 import { CopyService } from '../controls/test-admission.js';

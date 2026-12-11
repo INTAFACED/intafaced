@@ -69,7 +69,7 @@ export function channelsToSendNow(plan: readonly DeliveryDecision[]): readonly (
   return plan.filter((d): d is Extract<DeliveryDecision, { action: 'send_now' }> => d.action === 'send_now').map((d) => d.channel);
 }
 
-export const NOTIFY_COMBINED_PAGE_LIMIT_UNSET = 'notify.combined_page_limit_unset' as const;
+const NOTIFY_COMBINED_PAGE_LIMIT_UNSET = 'notify.combined_page_limit_unset' as const;
 
 /** Combined plan page size unpublished. Blank is not `all.length`. */
 export class NotifyCombinedPageLimitUnsetError extends Error {
@@ -85,7 +85,7 @@ export class NotifyCombinedPageLimitUnsetError extends Error {
  * Blank / non-finite / <1 refuses. Never invent `all.length` / `plan.length`.
  * A tRPC door maps this to PRECONDITION_FAILED (same as notify.list).
  */
-export function assertCombinedPageLimit(limit: number | null | undefined): number {
+function assertCombinedPageLimit(limit: number | null | undefined): number {
   if (limit === undefined || limit === null || typeof limit !== 'number' || !Number.isFinite(limit)) {
     throw new NotifyCombinedPageLimitUnsetError();
   }
