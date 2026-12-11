@@ -1268,6 +1268,26 @@ const BY_CODE: Readonly<Record<string, Entry>> = {
     body: 'The approval svc-market found is not for this listing and this reason, so the listing was left as it was.',
     next: 'Start a new request.',
   },
+  'market.review_criteria_unset': {
+    title: 'The listing review criteria are not set',
+    body: 'The owner has not published the listing review criteria (MARKET_LISTING_REVIEW_CRITERIA), so svc-market decides no listing: the queue waits.',
+    next: 'Nothing was changed and no approval was spent. The owner sets the criteria; then ask again.',
+  },
+  'market.listing_not_in_review': {
+    title: 'This listing is not waiting for this review',
+    body: 'svc-market has this listing decided already, or at another review round, so this decision does not apply.',
+    next: 'Read the queue again. Nothing was changed.',
+  },
+  'market.listing_review_reason_short': {
+    title: 'The reason is too short',
+    body: 'svc-market keeps a reason of at least 10 characters with every listing review decision.',
+    next: 'Nothing was changed. Start a new request with a fuller reason.',
+  },
+  'market.listing_review_approval_mismatch': {
+    title: 'A second founder must approve this decision',
+    body: 'svc-market found no approval of this listing, round, decision and reason by an operator other than the one who asked, so the listing was left as it was.',
+    next: 'Ask a different founder to approve the request packet, then run it.',
+  },
   'market.idempotency_conflict': {
     title: 'That request key was used for something else',
     body: 'svc-market has already seen this request key for a different listing.',

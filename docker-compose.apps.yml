@@ -1724,6 +1724,9 @@ services:
       TRADE_URL: http://svc-trade:4004
       MARKET_SIGNAL_PROVIDER_MIN_TIER: ${MARKET_SIGNAL_PROVIDER_MIN_TIER:-}
       MARKET_SIGNAL_PROVIDER_MIN_FILLS: ${MARKET_SIGNAL_PROVIDER_MIN_FILLS:-}
+      # The founders' listing review criteria (MC-market-03): an owner value, pass-through only with no compose default.
+      # Blank, the review queue waits and every decision refuses market.review_criteria_unset.
+      MARKET_LISTING_REVIEW_CRITERIA: ${MARKET_LISTING_REVIEW_CRITERIA:-}
     # L5-7: S2S — not published on host (compose network only)
     expose: ['4018']
     healthcheck: *healthcheck

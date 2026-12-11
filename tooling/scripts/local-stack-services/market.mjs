@@ -7,6 +7,15 @@ const signalCriteria = () =>
   process.env.LOCAL_STACK_MARKET_SIGNAL_CRITERIA === 'off'
     ? {}
     : { MARKET_SIGNAL_PROVIDER_MIN_TIER: 'full', MARKET_SIGNAL_PROVIDER_MIN_FILLS: '1' };
+// LOCAL TEST only, labelled in the same file: the listing review criteria (J-more-catalogue-04). A journey restarts market
+// with LOCAL_STACK_MARKET_REVIEW_CRITERIA=off to show the queue waiting (market.review_criteria_unset).
+const reviewCriteria = () =>
+  process.env.LOCAL_STACK_MARKET_REVIEW_CRITERIA === 'off'
+    ? {}
+    : {
+        MARKET_LISTING_REVIEW_CRITERIA:
+          'TEST the description says every figure is a historical simulation|TEST no claim of a guaranteed or ranked return',
+      };
 
 export default ({ c, secrets, dbUrl, urlOf, PORTS }) => ({
   name: 'market',
@@ -30,5 +39,6 @@ export default ({ c, secrets, dbUrl, urlOf, PORTS }) => ({
     MARKET_RELEASE_SWEEP_SECONDS: '5',
     ...refundPolicy(),
     ...signalCriteria(),
+    ...reviewCriteria(),
   }),
 });

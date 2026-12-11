@@ -39,6 +39,7 @@ tRPC under `/trpc` (edge mounts `/api/market`). Principal via edge HMAC
 | `mine`                     | `market:read`  | The caller's own application, or `null`                                                                       |
 | `createListing`            | `market:write` | Create a listing; claims a slot named by the listing id                                                       |
 | `createNonStrategyListing` | `market:write` | One-time listing that names a product category slug                                                           |
+| `submitStrategyListing`    | `market:write` | Strategy listing written `in_review` for the founders' listing review; on no public list until approved       |
 | `ops.setListingCategory`   | `market:ops`   | MFA + reason; audit row; idempotent on the business key                                                       |
 | `archiveListing`           | `market:write` | Archive own listing; releases its slot                                                                        |
 | `myListings`               | `market:read`  | Caller's listings                                                                                             |
@@ -52,6 +53,8 @@ tRPC under `/trpc` (edge mounts `/api/market`). Principal via edge HMAC
 | `listApplications`         | `market:ops`   | Operator queue — undecided first, oldest first                                                                |
 | `vet`                      | `market:ops`   | Record an operator's decision and apply it                                                                    |
 | `history`                  | `market:ops`   | The decision trail for one application                                                                        |
+| `ops.listingReview.list`   | `market:ops`   | Submitted listings in one review state, with seller, terms, audit and the owner's criteria                    |
+| `ops.listingReview.decide` | `market:ops`   | MFA + a second founder's identity approval; approve (on sale) or reject (reason to the seller), once a round  |
 
 HTTP: `GET /health`, `GET /ready` (`stage: commerce-subscriptions`, plus whether commission is configured).
 
@@ -71,6 +74,19 @@ matrix asks "may this USER apply/list here, at their verification tier" and an
 anonymous reader is not a user. Halting the module still lands first — `/api/market`
 is in svc-edge `UPSTREAMS`, so the kill-switch closes the door in an `onRequest`
 hook, before any of this code runs.
+
+### The founders' listing review (MC-market-03)
+
+A listing submitted through `submitStrategyListing` is written `in_review`: it holds its slot and is on no public list
+(every public read takes `status = 'active'` only). Two founders decide it through `ops.listingReview.decide`: one asks
+at identity for a `market.listing.review` approval bound to the listing, its review round, the decision and the reason;
+a different operator approves it; the decision runs once and is one append-only row in
+`market.listing_review_decisions`, keyed `market:review:<listing>:<round>`. Approve makes the listing `active`; reject
+makes it `rejected` with the reason its seller reads in `myListings`, and gives the slot back. A takedown afterwards is
+`ops.takedownListing`, and its reason shows in the queue's audit. The criteria are the owner's
+`MARKET_LISTING_REVIEW_CRITERIA` (items separated by `|`); blank, the queue waits and every decision refuses
+`market.review_criteria_unset` before an approval is spent. Listings created through `createListing` and
+`createStrategyListing` still go live at once and are not in this queue. Nothing here moves money.
 
 ### What this service will not decide
 

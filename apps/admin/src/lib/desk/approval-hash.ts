@@ -208,6 +208,14 @@ export function payloadHashFor(request: DeskRequest): string {
       });
     case 'market.listing.takedown':
       return sha('market.takedown', { listingId: request.listingId, reason: request.reason });
+    // svc-market `listingReviewPayloadHash`: the listing, its review round as a decimal string, the decision and the reason.
+    case 'market.listing.review':
+      return sha('market.listing.review', {
+        listingId: request.listingId,
+        round: String(request.round),
+        decision: request.decision,
+        reason: request.reason,
+      });
     case 'identity.auth_key.rotate':
       return shaIdentity('identity.auth_key_rotate', { keyId: request.keyId });
     case 'identity.auth_key.remove_old':
@@ -404,6 +412,16 @@ export function proposeInputFor(request: DeskRequest): ProposeInput {
     case 'market.listing.takedown':
       return {
         actionType: 'market.takedown',
+        targetService: 'svc-market',
+        targetId: request.listingId,
+        expectedVersion: '1',
+        payloadHash,
+        policyVersion: 'v1',
+      };
+    // svc-market's listing review decision is bound to the listing too (`listing-review.ts`).
+    case 'market.listing.review':
+      return {
+        actionType: 'market.listing.review',
         targetService: 'svc-market',
         targetId: request.listingId,
         expectedVersion: '1',
