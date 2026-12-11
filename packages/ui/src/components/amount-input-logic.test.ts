@@ -75,6 +75,11 @@ describe('parseTyped (typing)', () => {
     expect(parseTyped('1..2', p2)).toBeNull();
   });
 
+  it('caps decimals at the precision', () => {
+    expect(parseTyped('1.23', p2)).toBe('1.23');
+    expect(parseTyped('1.234', p2)).toBeNull();
+  });
+
   it('refuses any dot when precision is 0', () => {
     expect(parseTyped('5', { precision: 0 })).toBe('5');
     expect(parseTyped('5.', { precision: 0 })).toBeNull();
