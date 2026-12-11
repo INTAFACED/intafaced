@@ -2779,7 +2779,12 @@ import {
   TRADE_BOTS_GRID_LIST,
 } from './trade-bots-procedures.js';
 
-import { TRADE_BUILDER_ACCOUNT_MODE } from './trade-builder-mode-procedures.js';
+import {
+  TRADE_BUILDER_ACCOUNT_MODE,
+  TRADE_BUILDER_RECOVERY,
+  TRADE_BUILDER_RECOVERY_RECORD,
+  TRADE_BUILDER_RECOVERY_WITHDRAW,
+} from './trade-builder-mode-procedures.js';
 
 import { TRADE_COIN_FACTS } from './trade-coin-facts-procedures.js';
 
@@ -5790,7 +5795,12 @@ const part_trade_bots_procedures: readonly ProcedureRecord[] = [
   TRADE_BOTS_GRID_LIST,
 ];
 
-const part_trade_builder_mode_procedures: readonly ProcedureRecord[] = [TRADE_BUILDER_ACCOUNT_MODE];
+const part_trade_builder_mode_procedures: readonly ProcedureRecord[] = [
+  TRADE_BUILDER_ACCOUNT_MODE,
+  TRADE_BUILDER_RECOVERY,
+  TRADE_BUILDER_RECOVERY_RECORD,
+  TRADE_BUILDER_RECOVERY_WITHDRAW,
+];
 
 const part_trade_coin_facts_procedures: readonly ProcedureRecord[] = [TRADE_COIN_FACTS];
 
