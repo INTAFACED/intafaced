@@ -33,4 +33,16 @@ describe('Simple Home keeps the desk only', () => {
     const css = read('./home-desk.css');
     expect(css).not.toMatch(/--if-(?!space-|dur-|ease)/);
   });
+
+  it("puts a Spendable now part's reading or unread words on their own line, never in the amount's column (#15025)", () => {
+    const css = read('./home-desk.css');
+    const rules = [...css.replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/([^{}]+)\{([^}]*)\}/g)].map(([, selector, body]) => ({
+      selector: selector.trim(),
+      body,
+    }));
+    const state = rules.filter((r) => r.selector.includes('[data-spendable]') && r.selector.includes('[data-part-name] + .lt-hint'));
+    expect(state.length).toBeGreaterThan(0);
+    for (const r of state) expect(r.body).not.toMatch(/justify-self:\s*end/);
+    expect(state.some((r) => /grid-column:\s*1\s*\/\s*-1/.test(r.body))).toBe(true);
+  });
 });
