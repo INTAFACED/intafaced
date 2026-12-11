@@ -8,9 +8,9 @@ export type RoomState = { kind: 'live'; state: LiveState } | { kind: 'parked'; b
 
 export type ParkedBlocker = 'owner.decision' | 'after.launch';
 
-export const LIVE_ROOMS = { market: 'market', launch: 'token', token: 'token' } as const;
+const LIVE_ROOMS = { market: 'market', launch: 'token', token: 'token' } as const;
 
-export const PARKED_ROOMS: Readonly<Record<'predict' | 'mining' | 'blueprint', ParkedBlocker>> = {
+const PARKED_ROOMS: Readonly<Record<'predict' | 'mining' | 'blueprint', ParkedBlocker>> = {
   predict: 'owner.decision',
   mining: 'after.launch',
   blueprint: 'after.launch',
