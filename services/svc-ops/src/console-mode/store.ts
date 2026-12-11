@@ -66,35 +66,6 @@ const next = (prior: ModeState, change: ModeChange): ModeState | null => {
   };
 };
 
-export class MemoryConsoleModeStore implements ConsoleModeStore {
-  private state: ModeState = OFF;
-  private queue: Promise<unknown> = Promise.resolve();
-  readonly log: (ModeChange & { outcome: 'changed' | 'noop' })[] = [];
-
-  async get(): Promise<ModeState> {
-    return this.state;
-  }
-
-  change<T>(fn: (locked: LockedConsoleMode) => Promise<T>): Promise<T> {
-    const locked: LockedConsoleMode = {
-      get: async () => this.state,
-      logged: async (key) => {
-        const row = this.log.find((r) => r.key === key);
-        return row ? { action: row.action, reason: row.reason } : null;
-      },
-      record: async (change) => {
-        const moved = next(this.state, change);
-        this.log.push({ ...change, outcome: moved ? 'changed' : 'noop' });
-        if (moved) this.state = moved;
-        return { state: this.state, outcome: moved ? 'changed' : 'noop' };
-      },
-    };
-    const run = this.queue.then(() => fn(locked));
-    this.queue = run.catch(() => undefined);
-    return run;
-  }
-}
-
 type Row = {
   read_only: boolean;
   reason: string | null;

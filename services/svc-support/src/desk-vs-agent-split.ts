@@ -8,13 +8,13 @@
  * Exported constants keep `/ready` and tests honest about the split.
  */
 
-export const OPS_SUPPORT_MOUNTAIN = 'ops.support' as const;
-export const AGENTS_SUPPORT_ASSIST = 'agents.support' as const;
+const OPS_SUPPORT_MOUNTAIN = 'ops.support' as const;
+const AGENTS_SUPPORT_ASSIST = 'agents.support' as const;
 
-export const DESK_STAGE = '4-audited-grounded-desk' as const;
+const DESK_STAGE = '4-audited-grounded-desk' as const;
 
 /** What the desk owns — not the metered agent. */
-export const DESK_OWNS = [
+const DESK_OWNS = [
   'tickets',
   'kb',
   'operator_queue',
@@ -24,7 +24,7 @@ export const DESK_OWNS = [
 ] as const;
 
 /** Explicit non-goals for the desk mountain (agent / other planes). */
-export const DESK_DOES_NOT = [
+const DESK_DOES_NOT = [
   'metered_agent_sessions',
   'invent_ledger_balances',
   'replace_human_queue_ownership',

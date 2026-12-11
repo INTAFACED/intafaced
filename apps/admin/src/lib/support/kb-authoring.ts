@@ -8,10 +8,10 @@
 import type { SupportKbDraft, SupportKbHistory, SupportKbLibrary, SupportKbTemplate } from '@intafaced/contracts';
 
 export const KB_ID = /^[a-z0-9][a-z0-9-]{0,63}$/;
-export const KB_LANGUAGE = /^[a-z]{2,3}(?:-[a-z0-9]{2,8}){0,3}$/;
-export const KB_TITLE_MAX = 200;
-export const KB_BODY_MAX = 20_000;
-export const KB_REASON_MAX = 500;
+const KB_LANGUAGE = /^[a-z]{2,3}(?:-[a-z0-9]{2,8}){0,3}$/;
+const KB_TITLE_MAX = 200;
+const KB_BODY_MAX = 20_000;
+const KB_REASON_MAX = 500;
 
 export type KbAuthoringRequest =
   | {

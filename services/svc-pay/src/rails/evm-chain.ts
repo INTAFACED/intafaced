@@ -15,11 +15,27 @@ import {
 } from 'viem';
 import type { Amount } from '@intafaced/ledger-client';
 import type { BroadcastStore } from './broadcast-store.js';
-import { SignerChainRefusedError, type EvmSigner } from './evm-signer.js';
-import { DepositSourceChainRefusedError, type DepositAddressSource } from './deposit-source.js';
+import type { ChainWatcherCursor } from './chain-watcher.js';
+import {
+  DepositAddressCollisionError,
+  DepositAddressImportError,
+  DepositAddressUnavailableError,
+  MemoryDepositAddressStore,
+  type AssignedDepositAddressRecord,
+  type DepositAddressRecord,
+  type DepositAddressStore,
+  type UnavailableDepositAddressRecord,
+} from './deposit-address-store.js';
+import { SignerChainRefusedError, SignerUnsetError, type EvmSigner } from './evm-signer.js';
+import {
+  DepositSourceChainRefusedError,
+  DepositSourceUnsetError,
+  type DepositAddressSource,
+  type DerivedDepositAddress,
+} from './deposit-source.js';
 import { runDurableBroadcast } from './durable-broadcast.js';
 import { ERC20_TRANSFER_TOPIC, fromChainUnits, requireAsset, toChainUnits, type EvmAsset } from './evm-assets.js';
-import type { ChainSendLookup, ChainSendRequest, ConfirmedTransfer, CryptoChainPort } from './chain-port.js';
+import type { ChainSendLookup, ChainSendPeek, ChainSendRequest, ConfirmedTransfer, CryptoChainPort, SendDepth } from './chain-port.js';
 
 /**
  * LIVE EVM implementation of `CryptoChainPort`.
@@ -60,10 +76,19 @@ export interface EvmLiveChainOptions {
   readonly rpcUrl: string;
   readonly chainId: number;
   readonly chainName?: string;
-  /** Hands out per-payment acceptance addresses. The seed phrase lives behind this interface, never in settings. */
-  readonly deposits: DepositAddressSource;
-  /** Signs outbound payouts/refunds. The key lives behind this interface, never in settings. */
-  readonly signer: EvmSigner;
+  /**
+   * Hands out per-payment acceptance addresses. The seed phrase lives behind this interface, never in settings. `null` is
+   * a watch-only chain (custody layer off): it watches a business's own wallet and refuses every address of ours with
+   * `pay.deposit_source_unset`.
+   */
+  readonly deposits: DepositAddressSource | null;
+  /** Durable deposit address assignment journal. Defaults to single-process MemoryDepositAddressStore in tests/dev. */
+  readonly depositAddresses?: DepositAddressStore;
+  /**
+   * Signs outbound payouts/refunds. The key lives behind this interface, never in settings. `null` is a watch-only chain
+   * (custody layer off): every send refuses with `pay.signer_unset` before anything is claimed or signed.
+   */
+  readonly signer: EvmSigner | null;
   readonly assets: ReadonlyMap<string, EvmAsset>;
   readonly broadcasts: BroadcastStore;
   /** How deep a transfer must be before we report it as finalized. Owner-published — never invent 6. */
@@ -84,8 +109,11 @@ interface AddressBookEntry {
   readonly paymentId: string;
   readonly assetId: string;
   readonly address: Address;
-  readonly index: number;
+  readonly index: bigint;
+  readonly path?: string;
 }
+
+const MAX_COLLISION_PROBES = 64;
 
 interface ObservedInbound extends ConfirmedTransfer {
   readonly address: Address;
@@ -118,9 +146,10 @@ export class EvmLiveChain implements CryptoChainPort {
   readonly description: string;
 
   private readonly public: PublicClient;
-  private readonly wallet: WalletClient;
-  private readonly signer: EvmSigner;
-  private readonly deposits: DepositAddressSource;
+  private readonly wallet: WalletClient | null;
+  private readonly signer: EvmSigner | null;
+  private readonly deposits: DepositAddressSource | null;
+  private readonly depositAddresses: DepositAddressStore;
   private readonly assets: ReadonlyMap<string, EvmAsset>;
   private readonly broadcasts: BroadcastStore;
   private readonly minConfirmations: number;
@@ -149,27 +178,45 @@ export class EvmLiveChain implements CryptoChainPort {
 
     const transport = http(options.rpcUrl, { timeout: options.requestTimeoutMs ?? 15_000 });
     this.public = createPublicClient({ chain, transport });
-    if (!options.signer.supportsChain(options.chainId)) {
+    if (options.signer && !options.signer.supportsChain(options.chainId)) {
       throw new SignerChainRefusedError(options.signer.kind, options.chainId);
     }
     this.signer = options.signer;
-    this.wallet = createWalletClient({ account: options.signer.account(), chain, transport });
+    this.wallet = options.signer ? createWalletClient({ account: options.signer.account(), chain, transport }) : null;
 
-    if (!options.deposits.supportsChain(options.chainId)) {
+    if (options.deposits && !options.deposits.supportsChain(options.chainId)) {
       throw new DepositSourceChainRefusedError(options.deposits.kind, options.chainId);
     }
     this.deposits = options.deposits;
+    this.depositAddresses = options.depositAddresses ?? new MemoryDepositAddressStore();
 
     this.assets = options.assets;
     this.broadcasts = options.broadcasts;
     this.minConfirmations = options.minConfirmations;
     this.description =
       `live EVM chain id=${options.chainId} rpc=${redactRpc(options.rpcUrl)} ` +
-      `hot=${this.signer.address} signer=${this.signer.kind} assets=[${[...this.assets.keys()].join(',')}]`;
+      (this.signer ? `hot=${this.signer.address} signer=${this.signer.kind} ` : 'watch-only (no signer) ') +
+      `deposits=${this.deposits?.kind ?? 'none'} assets=[${[...this.assets.keys()].join(',')}]`;
   }
 
   hotWalletAddress(): Address {
-    return this.signer.address;
+    return this.requireSigner().signer.address;
+  }
+
+  /** A watch-only chain (custody layer off) has no signer: every send refuses here, typed, before any claim. */
+  private requireSigner(): { readonly signer: EvmSigner; readonly wallet: WalletClient } {
+    if (!this.signer || !this.wallet) {
+      throw new SignerUnsetError('this chain is watch-only (custody layer off): it sends nothing.');
+    }
+    return { signer: this.signer, wallet: this.wallet };
+  }
+
+  /** A watch-only chain (custody layer off) has no deposit source: no address of ours is handed out, restored or imported. */
+  private requireDeposits(): DepositAddressSource {
+    if (!this.deposits) {
+      throw new DepositSourceUnsetError('this chain is watch-only (custody layer off): it hands out no address of ours.');
+    }
+    return this.deposits;
   }
 
   /** Chain id only. Not `refresh()` — that scans blocks. */
@@ -180,25 +227,279 @@ export class EvmLiveChain implements CryptoChainPort {
     }
   }
 
-  async acceptanceAddress(paymentId: string, assetId: string): Promise<string> {
-    requireAsset(this.assets, assetId);
-    const key = `${paymentId}\0${assetId}`;
-    const existing = this.byPayment.get(key);
-    if (existing) return existing.address;
+  async getDepositAssignment(paymentId: string, assetId: string): Promise<DepositAddressRecord | null> {
+    return this.depositAddresses.get(this.options.chainId, paymentId, assetId);
+  }
 
-    // The address is a pure function of the payment, so a restart (or another replica) hands out the same one. There is no
-    // collision walk: a walk depends on which payments this process has already seen, and that order differs after a restart.
-    const index = stableDepositIndex(paymentId, assetId);
-    const address = this.deposits.addressFor(paymentId, assetId);
-    const taken = this.byAddress.get(address.toLowerCase());
-    if (taken && (taken.paymentId !== paymentId || taken.assetId !== assetId)) {
-      throw new Error('Deposit address collision between two payments — refusing to hand one address to both');
+  /**
+   * Import a verified original deposit address assignment (for example from a prior
+   * verified derivation log) into the durable journal. Refuses unless this source
+   * actually derives `address` at `(derivationIndex, derivationPath)`.
+   */
+  async importVerifiedDepositAddress(input: {
+    readonly paymentId: string;
+    readonly assetId: string;
+    readonly address: Address;
+    readonly derivationIndex: bigint;
+    readonly derivationPath: string;
+  }): Promise<AssignedDepositAddressRecord> {
+    requireAsset(this.assets, input.assetId);
+    if (!isAddress(input.address)) {
+      throw new DepositAddressImportError(`invalid EVM address: ${input.address}`);
+    }
+    const checksummed = getAddress(input.address);
+    const deposits = this.requireDeposits();
+    if (!deposits.verifyAssignment) {
+      throw new DepositAddressImportError(`deposit source "${deposits.kind}" cannot verify original derivation assignments`);
+    }
+    const verified = deposits.verifyAssignment({
+      address: checksummed,
+      index: input.derivationIndex,
+      path: input.derivationPath,
+    });
+    if (!verified) {
+      throw new DepositAddressImportError(
+        `claimed address ${checksummed} does not match source derivation at index=${input.derivationIndex} path=${input.derivationPath}`,
+      );
+    }
+    const record = await this.depositAddresses.importVerified({
+      chainId: this.options.chainId,
+      paymentId: input.paymentId,
+      assetId: input.assetId,
+      address: checksummed,
+      derivationIndex: input.derivationIndex,
+      derivationPath: input.derivationPath,
+    });
+    this.rememberEntry({
+      paymentId: record.paymentId,
+      assetId: record.assetId,
+      address: record.address,
+      index: record.derivationIndex,
+      path: record.derivationPath,
+    });
+    return record;
+  }
+
+  /**
+   * Mark an unverifiable historical deposit assignment as unavailable so no new call
+   * guesses its derivation index from a hash. If an open payment already handed out a
+   * recorded address, reserving it here prevents collisions while keeping open payment
+   * identity intact.
+   */
+  async markUnavailableDepositAddress(input: {
+    readonly paymentId: string;
+    readonly assetId: string;
+    readonly address?: string | null;
+  }): Promise<UnavailableDepositAddressRecord> {
+    requireAsset(this.assets, input.assetId);
+    const checksummed = input.address ? getAddress(input.address) : null;
+    const record = await this.depositAddresses.markUnavailable({
+      chainId: this.options.chainId,
+      paymentId: input.paymentId,
+      assetId: input.assetId,
+      address: checksummed,
+    });
+    if (record.address) {
+      await this.watchAddress(record.paymentId, record.assetId, record.address);
+    }
+    return record;
+  }
+
+  /**
+   * Restore a pre-journal open payment that already recorded an acceptance address (`payments.rail_ref`).
+   *
+   * If the journal already holds an assigned row, it must match `recordedAddress` and is re-watched.
+   * If no journal row exists yet and `recordedAddress` matches the source's primary derivation at
+   * `offset = 0` (and passes source verification when supported), it is verifiably original and is
+   * journalled as `assigned` so subsequent `acceptanceAddress` / `CryptoNativeAdapter.authorize` polls
+   * continue seamlessly. Only a real mismatch (such as an older unproven collision walk) is marked
+   * `unavailable` while keeping its watch and collision reservation intact until verified import.
+   */
+  async restoreRecordedDepositAddress(input: {
+    readonly paymentId: string;
+    readonly assetId: string;
+    readonly recordedAddress: string;
+  }): Promise<DepositAddressRecord> {
+    requireAsset(this.assets, input.assetId);
+    if (!isAddress(input.recordedAddress)) {
+      throw new DepositAddressImportError(`invalid recorded deposit address: ${input.recordedAddress}`);
+    }
+    const checksummed = getAddress(input.recordedAddress);
+    const existing = await this.depositAddresses.get(this.options.chainId, input.paymentId, input.assetId);
+    if (existing?.status === 'assigned') {
+      if (existing.address.toLowerCase() !== checksummed.toLowerCase()) {
+        throw new Error(`open payment ${input.paymentId} recorded address ${checksummed} disagrees with journalled ${existing.address}`);
+      }
+      this.rememberEntry({
+        paymentId: existing.paymentId,
+        assetId: existing.assetId,
+        address: existing.address,
+        index: existing.derivationIndex,
+        path: existing.derivationPath,
+      });
+      return existing;
+    }
+    if (existing?.status === 'unavailable') {
+      if (existing.address && existing.address.toLowerCase() !== checksummed.toLowerCase()) {
+        throw new Error(
+          `open payment ${input.paymentId} recorded address ${checksummed} disagrees with unavailable record ${existing.address}`,
+        );
+      }
+      return this.markUnavailableDepositAddress({
+        paymentId: input.paymentId,
+        assetId: input.assetId,
+        address: checksummed,
+      });
     }
 
-    const entry: AddressBookEntry = { paymentId, assetId, address, index };
+    const deposits = this.requireDeposits();
+    const primary = this.deriveCandidate(input.paymentId, input.assetId, 0);
+    const primaryMatches =
+      primary.address.toLowerCase() === checksummed.toLowerCase() && (!deposits.verifyAssignment || deposits.verifyAssignment(primary));
+    if (primaryMatches) {
+      const imported = await this.depositAddresses.importVerified({
+        chainId: this.options.chainId,
+        paymentId: input.paymentId,
+        assetId: input.assetId,
+        address: primary.address,
+        derivationIndex: primary.index,
+        derivationPath: primary.path,
+      });
+      this.rememberEntry({
+        paymentId: imported.paymentId,
+        assetId: imported.assetId,
+        address: imported.address,
+        index: imported.derivationIndex,
+        path: imported.derivationPath,
+      });
+      return imported;
+    }
+
+    return this.markUnavailableDepositAddress({
+      paymentId: input.paymentId,
+      assetId: input.assetId,
+      address: checksummed,
+    });
+  }
+
+  private rememberEntry(entry: AddressBookEntry): void {
+    const key = `${entry.paymentId}\0${entry.assetId}`;
+    const taken = this.byAddress.get(entry.address.toLowerCase());
+    if (taken && (taken.paymentId !== entry.paymentId || taken.assetId !== entry.assetId)) {
+      throw new DepositAddressCollisionError(
+        `Deposit address collision between ${taken.paymentId}/${taken.assetId} and ${entry.paymentId}/${entry.assetId}`,
+      );
+    }
     this.byPayment.set(key, entry);
-    this.byAddress.set(address.toLowerCase(), entry);
-    return address;
+    this.byAddress.set(entry.address.toLowerCase(), entry);
+  }
+
+  private deriveCandidate(paymentId: string, assetId: string, collisionOffset: number): DerivedDepositAddress {
+    const deposits = this.requireDeposits();
+    if (deposits.deriveAddress) {
+      return deposits.deriveAddress(paymentId, assetId, collisionOffset);
+    }
+    if (collisionOffset > 0) {
+      throw new DepositAddressCollisionError(
+        `Deposit address collision for ${paymentId}/${assetId} and source "${deposits.kind}" has no indexed fallback`,
+      );
+    }
+    const index = BigInt(stableDepositIndex(paymentId, assetId));
+    return {
+      address: getAddress(deposits.addressFor(paymentId, assetId)),
+      index,
+      path: `source:${deposits.kind}:${index.toString()}`,
+    };
+  }
+
+  async acceptanceAddress(paymentId: string, assetId: string): Promise<string> {
+    requireAsset(this.assets, assetId);
+    const deposits = this.requireDeposits();
+    const key = `${paymentId}\0${assetId}`;
+    const existing = this.byPayment.get(key);
+    if (existing && existing.index >= 0n) return existing.address;
+
+    const stored = await this.depositAddresses.get(this.options.chainId, paymentId, assetId);
+    if (stored) {
+      if (stored.status === 'unavailable') {
+        throw new DepositAddressUnavailableError(paymentId, assetId);
+      }
+      this.rememberEntry({
+        paymentId: stored.paymentId,
+        assetId: stored.assetId,
+        address: stored.address,
+        index: stored.derivationIndex,
+        path: stored.derivationPath,
+      });
+      return stored.address;
+    }
+
+    for (let offset = 0; offset < MAX_COLLISION_PROBES; offset++) {
+      const candidate = this.deriveCandidate(paymentId, assetId, offset);
+      const takenLocal = this.byAddress.get(candidate.address.toLowerCase());
+      if (takenLocal && (takenLocal.paymentId !== paymentId || takenLocal.assetId !== assetId)) {
+        if (!deposits.deriveAddress) {
+          throw new DepositAddressCollisionError('Deposit address collision between two payments — refusing to hand one address to both');
+        }
+        continue;
+      }
+
+      const claimed = await this.depositAddresses.claim({
+        chainId: this.options.chainId,
+        paymentId,
+        assetId,
+        address: candidate.address,
+        derivationIndex: candidate.index,
+        derivationPath: candidate.path,
+      });
+      if (claimed.kind === 'unavailable') {
+        throw new DepositAddressUnavailableError(paymentId, assetId);
+      }
+      if (claimed.kind === 'assigned') {
+        this.rememberEntry({
+          paymentId: claimed.record.paymentId,
+          assetId: claimed.record.assetId,
+          address: claimed.record.address,
+          index: claimed.record.derivationIndex,
+          path: claimed.record.derivationPath,
+        });
+        return claimed.record.address;
+      }
+      if (!deposits.deriveAddress) {
+        throw new DepositAddressCollisionError(
+          `Deposit address collision between ${claimed.owner.paymentId}/${claimed.owner.assetId} and ${paymentId}/${assetId} — refusing to hand one address to both`,
+        );
+      }
+    }
+
+    throw new DepositAddressCollisionError(
+      `Deposit address collision for ${paymentId}/${assetId} exceeded ${MAX_COLLISION_PROBES} deterministic slots`,
+    );
+  }
+
+  /**
+   * A business's own receiving address, watched for one payment. Not derived here and not ours: `index` is -1, and no
+   * send ever names it. Two payments are never given one address (svc-pay's address book refuses it), so a collision
+   * here is a bug and refuses.
+   */
+  async watchAddress(paymentId: string, assetId: string, address: string): Promise<string> {
+    requireAsset(this.assets, assetId);
+    if (!isAddress(address)) throw new Error('A receiving address must be an EVM address');
+    const key = `${paymentId}\0${assetId}`;
+    const existing = this.byPayment.get(key);
+    if (existing) {
+      if (existing.address.toLowerCase() !== address.toLowerCase()) throw new Error('A payment cannot be watched at two addresses');
+      return existing.address;
+    }
+    const checksummed = getAddress(address);
+    const taken = this.byAddress.get(checksummed.toLowerCase());
+    if (taken && (taken.paymentId !== paymentId || taken.assetId !== assetId)) {
+      throw new Error('Receiving address collision between two payments — refusing to watch one address for both');
+    }
+    const entry: AddressBookEntry = { paymentId, assetId, address: checksummed, index: -1n };
+    this.byPayment.set(key, entry);
+    this.byAddress.set(checksummed.toLowerCase(), entry);
+    return checksummed;
   }
 
   async inboundTransfer(address: string): Promise<ConfirmedTransfer | null> {
@@ -221,23 +522,39 @@ export class EvmLiveChain implements CryptoChainPort {
     // Signed bytes are journalled before the broadcast RPC. No hash yet means
     // the send may already have left. That is not proof it did not.
     if (await this.broadcasts.hasSigned(idempotencyKey)) return { state: 'unknown' };
-    return { state: 'not_sent' };
+    // A caller reverses the hold on `not_sent` (PayoutQuery.tla, NeverPaidTwice), so the answer closes the key: closed,
+    // no send ever leaves under it (one still signing fails at putSigned); held, a send journalled signed bytes and may
+    // have left.
+    const closed = await this.broadcasts.close(idempotencyKey);
+    if (closed === 'held') {
+      const landed = await this.broadcasts.get(idempotencyKey);
+      if (landed) return { state: 'sent', txHash: landed, amount: null, assetId: null };
+      return { state: 'unknown' };
+    }
+    return { state: 'not_sent', closed };
+  }
+
+  async peekSend(idempotencyKey: string): Promise<ChainSendPeek> {
+    const hash = await this.broadcasts.get(idempotencyKey);
+    if (hash) return { state: 'sent', txHash: hash, amount: null, assetId: null };
+    if (await this.broadcasts.hasSigned(idempotencyKey)) return { state: 'unknown' };
+    return { state: 'none' };
   }
 
   /**
    * The depth of the send journalled under this key: the block that mined it and every block since. No hash journalled, no
-   * receipt yet, or a node that does not answer is `null` or 0, never a guess; a reverted receipt is `null` (it never
-   * counts as confirmed).
+   * receipt yet, or a node that does not answer is `null` or 0, never a guess. A reverted receipt never counts as confirmed:
+   * it reads `{ reverted: true, depth }`, so the caller can give the hold back once the revert itself is deep enough.
    */
-  async sendDepth(idempotencyKey: string): Promise<number | null> {
+  async sendDepth(idempotencyKey: string): Promise<SendDepth> {
     const hash = await this.broadcasts.get(idempotencyKey);
     if (!hash) return null;
     const receipt = await this.receiptFor(hash as Hex);
     if (!receipt) return 0;
-    if (receipt.status !== 'success') return null;
     const tip = await this.public.getBlockNumber();
-    const depth = tip - receipt.blockNumber + 1n;
-    return depth < 0n ? 0 : Number(depth);
+    const blocks = tip - receipt.blockNumber + 1n;
+    const depth = blocks < 0n ? 0 : Number(blocks);
+    return receipt.status === 'reverted' ? { reverted: true, depth } : depth;
   }
 
   async send(request: ChainSendRequest): Promise<{ txHash: string }> {
@@ -245,6 +562,10 @@ export class EvmLiveChain implements CryptoChainPort {
     // sendRaw → put hash → wait. isAddress after claim left a permanent
     // __pending__ poison on a bad `to`. Signed bytes land before any broadcast
     // RPC so crash-resume rebroadcasts the identical payload (not a second spend).
+    if (!this.signer && (await this.broadcasts.close(request.idempotencyKey)) === 'held') {
+      throw new Error(`send ${request.idempotencyKey} was signed before this chain went watch-only; its outcome is unknown`);
+    }
+    const { signer, wallet } = this.requireSigner();
     if (!isAddress(request.to)) {
       throw new Error(`Outbound destination is not an address: ${request.to}`);
     }
@@ -257,18 +578,18 @@ export class EvmLiveChain implements CryptoChainPort {
       store: this.broadcasts,
       idempotencyKey: request.idempotencyKey,
       sign: async () => {
-        const chain = this.wallet.chain;
+        const chain = wallet.chain;
         if (asset.kind === 'native') {
-          const prepared = await this.wallet.prepareTransactionRequest({
-            account: this.signer.account(),
+          const prepared = await wallet.prepareTransactionRequest({
+            account: signer.account(),
             to,
             value: units,
             chain,
           });
-          return this.wallet.signTransaction({ ...prepared, chain });
+          return wallet.signTransaction({ ...prepared, chain });
         }
-        const prepared = await this.wallet.prepareTransactionRequest({
-          account: this.signer.account(),
+        const prepared = await wallet.prepareTransactionRequest({
+          account: signer.account(),
           to: asset.address,
           data: encodeFunctionData({
             abi: ERC20_TRANSFER_ABI,
@@ -277,7 +598,7 @@ export class EvmLiveChain implements CryptoChainPort {
           }),
           chain,
         });
-        return this.wallet.signTransaction({ ...prepared, chain });
+        return wallet.signTransaction({ ...prepared, chain });
       },
       broadcast: async (signedRaw) => this.public.sendRawTransaction({ serializedTransaction: signedRaw as Hex }),
     });
@@ -392,6 +713,17 @@ export class EvmLiveChain implements CryptoChainPort {
         blockNumber: observed.blockNumber,
         logIndex: observed.logIndex,
       }));
+  }
+
+  /**
+   * Every inbound seen and not yet delivered, in a receipt this refresh or not: the watcher's cursor never passes one. A
+   * transfer whose receipt read failed this refresh is here though `drainFinalized` leaves it out.
+   */
+  undeliveredInbound(): ChainWatcherCursor[] {
+    return [...this.observed.entries()]
+      .filter(([key]) => !this.finalizedEmitted.has(key))
+      .sort((a, b) => compareObserved(a[1], b[1]))
+      .map(([, observed]) => ({ blockNumber: observed.blockNumber.toString(), txHash: observed.txHash, logIndex: observed.logIndex }));
   }
 
   /**

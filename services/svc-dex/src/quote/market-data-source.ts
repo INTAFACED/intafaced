@@ -23,7 +23,7 @@ import { VenueExecutionRefused } from './venue.js';
  *     while doing nothing reports fills that never happened. Whoever wires
  *     execution later has to delete a throw to do it, and that is the point.
  *
- * ── Health, and what "latency grading" actually measures ────────────────────
+ * ── Health, and what "latency grading" actually measures
  *
  * §27 asks for adapters "continuously scored — round-trip, book staleness,
  * reject rates". What is scored here is round-trip and staleness of OUR LAST
@@ -159,8 +159,8 @@ export abstract class MarketDataSource implements QuoteVenue {
    * depth response carries none of them, and filling them in with plausible
    * defaults would put invented tick sizes and invented fees into a structure
    * whose whole job is to be authoritative. An empty list is a true statement
-   * about what this adapter knows. `svc-connect` (§27) is where market
-   * metadata is meant to come from.
+   * about what this adapter knows. The venue adapters (§27 Connect,
+   * `packages/venue-contracts`) are where market metadata is meant to come from.
    */
   async markets(): Promise<Market[]> {
     return [];

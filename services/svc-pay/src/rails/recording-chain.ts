@@ -1,6 +1,6 @@
 import path from 'node:path';
 import { isExplicitDevOrTest } from '@intafaced/config';
-import type { ChainSendLookup, ChainSendRequest, ConfirmedTransfer, CryptoChainPort } from './chain-port.js';
+import type { ChainSendLookup, ChainSendPeek, ChainSendRequest, ConfirmedTransfer, CryptoChainPort, SendDepth } from './chain-port.js';
 import { railRecorder, type RailRecorder } from './test-rail-records.js';
 
 /**
@@ -24,12 +24,12 @@ import { railRecorder, type RailRecorder } from './test-rail-records.js';
  * whose raw `APP_ENV` is not exactly `dev` or `test`, under `NODE_ENV=production`, to a path that is not absolute, or
  * over any chain but a sandbox, the service refuses to start.
  */
-export const PAY_TEST_RAIL_RECORDS_DIR_ENV = 'PAY_TEST_RAIL_RECORDS_DIR';
+const PAY_TEST_RAIL_RECORDS_DIR_ENV = 'PAY_TEST_RAIL_RECORDS_DIR';
 
 /** The rail the chain is the outside side of. */
 export const RECORDED_CHAIN_RAIL = 'crypto-native';
 
-export class RecordingChain implements CryptoChainPort {
+class RecordingChain implements CryptoChainPort {
   readonly posture: CryptoChainPort['posture'];
   readonly description: string;
 
@@ -45,6 +45,10 @@ export class RecordingChain implements CryptoChainPort {
     return this.inner.acceptanceAddress(paymentId, assetId);
   }
 
+  watchAddress(paymentId: string, assetId: string, address: string): Promise<string> {
+    return this.inner.watchAddress(paymentId, assetId, address);
+  }
+
   inboundTransfer(address: string): Promise<ConfirmedTransfer | null> {
     return this.inner.inboundTransfer(address);
   }
@@ -58,13 +62,14 @@ export class RecordingChain implements CryptoChainPort {
   }
 
   /** The chain's own depth. A send only the records remember has none this chain can read: `null`, so it stays held. */
-  sendDepth(idempotencyKey: string): Promise<number | null> {
+  sendDepth(idempotencyKey: string): Promise<SendDepth> {
     return this.inner.sendDepth(idempotencyKey);
   }
 
   async send(request: ChainSendRequest): Promise<{ txHash: string }> {
     const key = recordKey(request.idempotencyKey);
-    if ((await this.inner.lookupSend(request.idempotencyKey)).state !== 'sent' && (await this.records.has(key))) {
+    // Records first: `lookupSend` closes a key it answers not_sent for, so it is asked only when a record says the key went out.
+    if ((await this.records.has(key)) && (await this.inner.lookupSend(request.idempotencyKey)).state !== 'sent') {
       throw new Error(`${key} is recorded as sent before this chain's memory began; it is not sent again`);
     }
     const sent = await this.inner.send(request);
@@ -82,6 +87,15 @@ export class RecordingChain implements CryptoChainPort {
     if (found.state === 'not_sent' && (await this.records.has(recordKey(idempotencyKey)))) return { state: 'unknown' };
     return found;
   }
+
+  async peekSend(idempotencyKey: string): Promise<ChainSendPeek> {
+    const found = await this.inner.peekSend(idempotencyKey);
+    if (found.state === 'sent' && found.assetId !== null && found.amount !== null) {
+      await this.records.record(sentMovement(idempotencyKey, found.assetId, found.amount));
+    }
+    if (found.state === 'none' && (await this.records.has(recordKey(idempotencyKey)))) return { state: 'unknown' };
+    return found;
+  }
 }
 
 const recordKey = (idempotencyKey: string) => `send:${idempotencyKey}`;
@@ -94,7 +108,7 @@ const sentMovement = (idempotencyKey: string, assetId: string, amount: bigint) =
 });
 
 /** Why the service will not start with this records folder. */
-export class TestRailRecordsRefusedError extends Error {
+class TestRailRecordsRefusedError extends Error {
   readonly code = 'pay.test_rail_records_refused';
   constructor(message: string) {
     super(message);

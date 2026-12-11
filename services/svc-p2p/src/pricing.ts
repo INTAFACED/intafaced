@@ -21,6 +21,7 @@ export class PricingError extends Error {
     readonly code:
       | 'p2p.unsupported_fiat'
       | 'p2p.reference_price_unavailable'
+      | 'p2p.price_out_of_range'
       | 'p2p.amount_below_min'
       | 'p2p.amount_above_max'
       | 'p2p.insufficient_offer_liquidity'
@@ -53,7 +54,7 @@ export interface ReferencePriceSource {
  * JPY → 1, USD → 0.01, KWD → 0.001. Read from `packages/config` (§6.2:
  * "100+ fiat currencies = config, not code").
  */
-export function minorUnitQuantum(fiatCurrency: string): Amount {
+function minorUnitQuantum(fiatCurrency: string): Amount {
   const currency = fiat(fiatCurrency);
   if (!currency) throw new PricingError(`Unknown fiat currency "${fiatCurrency}"`, 'p2p.unsupported_fiat');
   return SCALE / 10n ** BigInt(currency.minorUnits);

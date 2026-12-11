@@ -51,13 +51,16 @@ export interface AddressRiskStore {
    * refusal is counted on the open report.
    */
   insertReport(report: NewReport): Promise<{ kind: 'created'; report: ReportRecord } | { kind: 'duplicate' }>;
+  /** Whether the address is a blocked token, and whether an approved onboarding checklist makes it a permissioned one. */
+  tokenStanding(chainId: number, address: Address): Promise<TokenStanding>;
 }
 
-/** The business idempotency key: one open report per reporter, chain and address. */
-export const reportKey = (reporterId: string, chainId: number, address: Address) =>
-  `report:${reporterId}:${chainId}:${address.toLowerCase()}`;
+export type TokenStanding = Pick<ProtocolAddressRisk, 'blocked' | 'permissioned'>;
 
-export function highestReputation(labels: readonly Pick<LabelRecord, 'reputation'>[]): AddressReputation {
+/** The business idempotency key: one open report per reporter, chain and address. */
+const reportKey = (reporterId: string, chainId: number, address: Address) => `report:${reporterId}:${chainId}:${address.toLowerCase()}`;
+
+function highestReputation(labels: readonly Pick<LabelRecord, 'reputation'>[]): AddressReputation {
   let top = 0;
   for (const label of labels) top = Math.max(top, ADDRESS_REPUTATIONS.indexOf(label.reputation));
   return ADDRESS_REPUTATIONS[top]!;
@@ -68,7 +71,11 @@ export async function readAddressRisk(
   input: { chainId: number; address: string; screeningLoaded: boolean },
 ): Promise<ProtocolAddressRisk> {
   const address = toChecksum(input.address);
-  const [labels, openReports] = await Promise.all([store.labels(input.chainId, address), store.openReportCount(input.chainId, address)]);
+  const [labels, openReports, standing] = await Promise.all([
+    store.labels(input.chainId, address),
+    store.openReportCount(input.chainId, address),
+    store.tokenStanding(input.chainId, address),
+  ]);
   return {
     chainId: input.chainId,
     address,
@@ -76,6 +83,8 @@ export async function readAddressRisk(
     labels: labels.map((label) => ({ ...label, setAt: label.setAt.toISOString() })),
     openReports,
     screening: input.screeningLoaded ? { status: 'loaded', code: null } : { status: 'not_loaded', code: 'vendor.aml' },
+    blocked: standing.blocked,
+    permissioned: standing.permissioned,
   };
 }
 
@@ -114,38 +123,4 @@ export async function submitReport(
     throw new AddressReportRefusedError(REPORT_DUPLICATE, 'You already reported this address; your report is still open.');
   const { report } = outcome;
   return { id: report.id, chainId: report.chainId, address: report.address, kind: report.kind, createdAt: report.createdAt.toISOString() };
-}
-
-/** In-memory store for tests. Same rules as the Postgres one. */
-export class MemoryAddressRiskStore implements AddressRiskStore {
-  readonly labelRows: (LabelRecord & { chainId: number; address: Address })[] = [];
-  readonly reports: (ReportRecord & { status: 'open' | 'published' | 'dismissed'; duplicatesRefused: number })[] = [];
-  private seq = 0;
-  addLabel(chainId: number, address: Address, label: LabelRecord) {
-    this.labelRows.push({ ...label, chainId, address: toChecksum(address) });
-  }
-  async labels(chainId: number, address: Address): Promise<LabelRecord[]> {
-    return this.labelRows
-      .filter((row) => row.chainId === chainId && row.address === toChecksum(address))
-      .map(({ chainId: _chain, address: _address, ...label }) => label);
-  }
-  async openReportCount(chainId: number, address: Address) {
-    return this.reports.filter((r) => r.chainId === chainId && r.address === toChecksum(address) && r.status === 'open').length;
-  }
-  async insertReport(report: NewReport) {
-    const open = this.reports.find((r) => r.idempotencyKey === report.idempotencyKey && r.status === 'open');
-    if (open) {
-      open.duplicatesRefused += 1;
-      return { kind: 'duplicate' as const };
-    }
-    const row = {
-      ...report,
-      id: `00000000-0000-4000-8000-${String(++this.seq).padStart(12, '0')}`,
-      createdAt: new Date(),
-      status: 'open' as 'open' | 'published' | 'dismissed',
-      duplicatesRefused: 0,
-    };
-    this.reports.push(row);
-    return { kind: 'created' as const, report: row };
-  }
 }

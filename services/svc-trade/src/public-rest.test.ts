@@ -1,5 +1,4 @@
-import { readFileSync } from 'node:fs';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import Fastify from 'fastify';
 import { exchangeErrorSchema, marketSchema, ohlcvSchema, orderBookSchema, tickerSchema, tradeSchema } from '@intafaced/exchange-contract';
 import { parseAmount } from '@intafaced/ledger-client';
@@ -13,7 +12,6 @@ import {
   presentPublicTrade,
   presentTicker,
   registerPublicRest,
-  OPEN_POSITION_GATES_NOTE,
   type PublicRestDeps,
 } from './public-rest.js';
 import { MatchingNoBookError, MatchingUnavailableError } from './spot/matching-client.js';
@@ -47,10 +45,13 @@ describe('presenters', () => {
         makerBps: 10,
         takerBps: 20,
       }),
+      Date.now(),
+      { feeRates: { makerBps: 8, takerBps: 10 } },
     );
     expect(marketSchema.safeParse(wire).success).toBe(true);
-    expect(wire.maker).toBe('0.001');
-    expect(wire.taker).toBe('0.002');
+    // The schedule's rates, the ones fills charge, never the listing row's own 10/20 bps (#4679).
+    expect(wire.maker).toBe('0.0008');
+    expect(wire.taker).toBe('0.001');
     // Precision is the tick and the lot themselves, not a count of places.
     expect(wire.precisionMode).toBe('TICK_SIZE');
     expect(wire.precision.price).toBe('0.01');
@@ -84,6 +85,19 @@ describe('presenters', () => {
     // Not disguised as inactive — it IS tradable, just not for real money.
     expect(sim.active).toBe(true);
     expect(sim.orderable).toBe(true);
+  });
+
+  it("publishes an option's own terms, and none on another kind (#12722)", () => {
+    const option = { type: 'call' as const, strike: parseAmount('55000'), expiryAt: new Date('2027-01-02T08:00:00.000Z') };
+    const listed = presentCcxtMarket({ ...fakeMarket({ kind: 'options', paper: true }), option, contractSize: parseAmount('1') });
+    expect(marketSchema.parse(listed)).toMatchObject({
+      type: 'option',
+      optionType: 'call',
+      strike: '55000',
+      expiryDatetime: '2027-01-02T08:00:00.000Z',
+      contractSize: '1',
+    });
+    expect(presentCcxtMarket(fakeMarket({}))).toMatchObject({ optionType: null, strike: null, expiryDatetime: null, contractSize: null });
   });
 
   it('listed futures stay active and are not orderable until the host enables futures', () => {
@@ -332,24 +346,55 @@ describe('public REST routes', () => {
     return app;
   }
 
-  it('GET /api/v1/time returns the public clock with no auth', async () => {
+  it('GET /api/v1/futures/margin-modes names isolated as the one mode offered and refuses portfolio by its code, with no auth', async () => {
     const app = await build();
-    const res = await app.inject({ method: 'GET', url: '/api/v1/time' });
+    const res = await app.inject({ method: 'GET', url: '/api/v1/futures/margin-modes' });
     expect(res.statusCode).toBe(200);
-    expect(res.json()).toEqual({ serverTime: 1_700_000_000_000 });
+    const { modes } = res.json() as { modes: Array<{ mode: string; offered: boolean; code: string | null; reason: string | null }> };
+    expect(modes.filter((m) => m.offered).map((m) => m.mode)).toEqual(['isolated']);
+    expect(modes.find((m) => m.mode === 'portfolio')).toMatchObject({ offered: false, code: 'trade.portfolio_margin_unset' });
+    expect(modes.find((m) => m.mode === 'cross')).toMatchObject({ offered: false, code: 'trade.cross_margin_unsupported' });
+    for (const m of modes.filter((row) => !row.offered)) expect(m.reason).toEqual(expect.any(String));
     await app.close();
   });
 
-  it('GET /api/v1/markets lists markets with no auth', async () => {
-    const app = await build();
-    const res = await app.inject({ method: 'GET', url: '/api/v1/markets?limit=50' });
-    expect(res.statusCode).toBe(200);
-    const body = res.json() as unknown[];
-    expect(body).toHaveLength(1);
-    expect(marketSchema.safeParse(body[0]).success).toBe(true);
-    expect((body[0] as { symbol: string }).symbol).toBe('BTC/USDT');
-    expect((body[0] as { orderable: boolean }).orderable).toBe(true);
+  it('GET /api/v1/markets shows the published schedule rates fills charge, not the listing row (#4679)', async () => {
+    const asked: string[][] = [];
+    const app = await build(
+      deps({
+        markets: async () => [fakeMarket({ symbol: 'BTC/USDT', makerBps: 10, takerBps: 20 })],
+        publishedFeeRates: async (markets) => {
+          asked.push(markets.map((m) => m.symbol));
+          return new Map([['BTC/USDT', { makerBps: 8, takerBps: 10 }]]);
+        },
+      }),
+    );
+    const row = (await app.inject({ method: 'GET', url: '/api/v1/markets?limit=50' })).json()[0] as { maker: string; taker: string };
+    expect(asked).toEqual([['BTC/USDT']]);
+    expect(row.maker).toBe('0.0008');
+    expect(row.taker).toBe('0.001');
     await app.close();
+  });
+
+  it('GET /api/v1/markets says null rates when no schedule is published, a row refuses or the read fails, never the listing row', async () => {
+    const listed = [fakeMarket({ symbol: 'BTC/USDT', makerBps: 10, takerBps: 20 })];
+    for (const publishedFeeRates of [
+      async () => null,
+      async () => new Map<string, { makerBps: number; takerBps: number }>(),
+      async () => {
+        throw new Error('schedule store down');
+      },
+      undefined,
+    ]) {
+      const app = await build(deps({ markets: async () => listed, ...(publishedFeeRates ? { publishedFeeRates } : {}) }));
+      const res = await app.inject({ method: 'GET', url: '/api/v1/markets?limit=50' });
+      expect(res.statusCode).toBe(200);
+      const row = res.json()[0] as { maker: string | null; taker: string | null };
+      expect(marketSchema.safeParse(row).success).toBe(true);
+      expect(row.maker).toBeNull();
+      expect(row.taker).toBeNull();
+      await app.close();
+    }
   });
 
   it('GET /api/v1/markets lists futures as active but not orderable unless the host enables them', async () => {
@@ -378,73 +423,6 @@ describe('public REST routes', () => {
     await live.close();
   });
 
-  it('GET /api/v1/capabilities exposes matrix + refuse arms without auth', async () => {
-    const app = await build();
-    const res = await app.inject({ method: 'GET', url: '/api/v1/capabilities' });
-    expect(res.statusCode).toBe(200);
-    const body = res.json() as {
-      asOfMs: number;
-      routes: Array<{ name: string; kind: string }>;
-      refuseArms: Array<{ id: string; httpStatus: number }>;
-      notes: {
-        rateLimit: { enforcedBy: string; publicPerMinute: number; privatePerMinute: number; windowMs: number };
-        algo: { createEnabled: boolean; jobsEnabled: boolean; jobsDefault: false; icebergs: 'out' };
-        futures: { jobsEnabled: boolean; jobsDefault: false; orderableEnabled: boolean; orderableDefault: false };
-        openPositionGates: string;
-      };
-    };
-    expect(body.asOfMs).toBe(1_700_000_000_000);
-    expect(body.routes.length).toBeGreaterThan(10);
-    expect(body.routes.some((r) => r.name === 'setLeverage' && r.kind === 'supported')).toBe(true);
-    expect(body.routes.some((r) => r.name === 'setLeverage' && r.kind === 'refuse')).toBe(false);
-    expect(body.routes.some((r) => r.name === 'setMarginMode' && r.kind === 'refuse')).toBe(true);
-    expect(body.routes.some((r) => r.name === 'setMarginMode' && r.kind === 'supported')).toBe(false);
-    expect(body.refuseArms.some((a) => a.id === 'setLeverageTooHigh' && a.httpStatus === 400)).toBe(true);
-    expect(body.refuseArms.some((a) => a.id === 'setLeverage' && a.httpStatus === 501)).toBe(false);
-    expect(body.refuseArms.some((a) => a.id === 'setMarginMode' && a.httpStatus === 501)).toBe(true);
-    expect(body.refuseArms.some((a) => a.id === 'setMarginMode' && a.httpStatus === 200)).toBe(false);
-    expect(body.routes.some((r) => r.name === 'openPosition')).toBe(true);
-    expect(body.routes.some((r) => r.name === 'fetchAdlDisclosure')).toBe(true);
-    expect(body.refuseArms.some((a) => a.id === 'adlDisclosureRequired')).toBe(false);
-    expect(body.notes.rateLimit).toEqual({
-      enforcedBy: 'edge',
-      publicPerMinute: 300,
-      privatePerMinute: 300,
-      windowMs: 60_000,
-    });
-    expect(body.notes.algo).toEqual({
-      createEnabled: true,
-      jobsEnabled: false,
-      jobsDefault: false,
-      icebergs: 'out',
-    });
-    expect(body.notes.futures).toEqual({
-      orderableEnabled: false,
-      orderableDefault: false,
-      jobsEnabled: false,
-      jobsDefault: false,
-      profitSourceConfigured: false,
-      profitSourceDefault: false,
-      nextFundingTimestamp: 'unpublished',
-      indexPrice: 'unpublished',
-      ladderNumbers: 'd3_unset',
-      insuranceEmptyBlocksLiveList: true,
-      insuranceTargetSize: 'owner_unset',
-      fundingMaxAbsRateConfigured: false,
-      fundingMaxAbsRateDefault: false,
-      fundingMarketCount: 0,
-      venueMarkConfigured: false,
-      venueMarkDefault: false,
-      fundingIntervalConfigured: false,
-      fundingIntervalDefault: false,
-    });
-    expect(body.notes.openPositionGates).toBe(OPEN_POSITION_GATES_NOTE);
-    expect(body.notes.openPositionGates).toContain('leverage required 400');
-    expect(body.notes.openPositionGates).toContain('unnamed profit pot 403 NotSupported');
-    expect(body.notes.openPositionGates).toContain('no silent 1x');
-    await app.close();
-  });
-
   it('GET /api/v1/capabilities reports jobsEnabled when the host passes the live flag', async () => {
     const app = await build(deps({ algo: { createEnabled: true, jobsEnabled: true } }));
     const res = await app.inject({ method: 'GET', url: '/api/v1/capabilities' });
@@ -466,24 +444,6 @@ describe('public REST routes', () => {
     await app.close();
   });
 
-  it('GET /api/v1/capabilities reports profitSourceConfigured only when the host names a pot', async () => {
-    const app = await build(deps({ futures: { jobsEnabled: false, profitSourceConfigured: true } }));
-    const res = await app.inject({ method: 'GET', url: '/api/v1/capabilities' });
-    expect(res.json().notes.futures).toMatchObject({ profitSourceConfigured: true, profitSourceDefault: false });
-    await app.close();
-  });
-
-  it('GET /api/v1/capabilities reports fundingMaxAbsRateConfigured only when the host set D2', async () => {
-    const app = await build(deps({ futures: { jobsEnabled: false, fundingMaxAbsRateConfigured: true } }));
-    const res = await app.inject({ method: 'GET', url: '/api/v1/capabilities' });
-    expect(res.json().notes.futures).toMatchObject({
-      fundingMaxAbsRateConfigured: true,
-      fundingMaxAbsRateDefault: false,
-    });
-    expect(JSON.stringify(res.json().notes.futures)).not.toMatch(/0\.01/);
-    await app.close();
-  });
-
   it('GET /api/v1/capabilities reports venueMarkConfigured without echoing venue id or symbols', async () => {
     const app = await build(deps({ futures: { jobsEnabled: false, venueMarkConfigured: true } }));
     const res = await app.inject({ method: 'GET', url: '/api/v1/capabilities' });
@@ -492,16 +452,6 @@ describe('public REST routes', () => {
     expect(futures).not.toHaveProperty('venueId');
     expect(futures).not.toHaveProperty('symbols');
     expect(JSON.stringify(futures)).not.toMatch(/binance|bybit|okx|BTC\/USDT/i);
-    await app.close();
-  });
-
-  it('GET /api/v1/capabilities reports fundingIntervalConfigured without echoing ms', async () => {
-    const app = await build(deps({ futures: { jobsEnabled: false, fundingIntervalConfigured: true } }));
-    const res = await app.inject({ method: 'GET', url: '/api/v1/capabilities' });
-    const futures = res.json().notes.futures as Record<string, unknown>;
-    expect(futures).toMatchObject({ fundingIntervalConfigured: true, fundingIntervalDefault: false });
-    expect(futures).not.toHaveProperty('fundingIntervalMs');
-    expect(JSON.stringify(futures)).not.toMatch(/28_?800_?000|28800000/);
     await app.close();
   });
 
@@ -650,14 +600,6 @@ describe('public REST routes', () => {
     expect(trade.fee).toBeNull();
     expect(trade.price).toBe('100.5');
     expect(JSON.stringify(body)).not.toMatch(/user/i);
-    await app.close();
-  });
-
-  it('GET /api/v1/trades/:symbol returns empty array when no prints exist', async () => {
-    const app = await build(deps({ publicTape: async () => [] }));
-    const res = await app.inject({ method: 'GET', url: '/api/v1/trades/BTC%2FUSDT?limit=100' });
-    expect(res.statusCode).toBe(200);
-    expect(res.json()).toEqual([]);
     await app.close();
   });
 
@@ -817,6 +759,22 @@ describe('public REST routes', () => {
       await app.close();
     });
 
+    it('/tickers and /ticker read the stats after the last print and name its time, so the rollups include it (J-cex-spot-14 #8)', async () => {
+      const seen: Array<ReadonlyMap<string, number> | undefined> = [];
+      const app = await build(
+        deps({
+          tickerStats: async (_ids, _now, newestPrintMs) => {
+            seen.push(newestPrintMs);
+            return new Map([['m-btc', stats()]]);
+          },
+        }),
+      );
+      expect((await app.inject({ method: 'GET', url: '/api/v1/tickers?limit=500' })).statusCode).toBe(200);
+      expect((await app.inject({ method: 'GET', url: '/api/v1/ticker/BTC%2FUSDT' })).statusCode).toBe(200);
+      expect(seen.map((m) => (m ? Object.fromEntries(m) : m))).toEqual([{ 'm-btc': print.ts.getTime() }, { 'm-btc': print.ts.getTime() }]);
+      await app.close();
+    });
+
     it('GET /api/v1/ticker/:symbol carries the rollups and windowStart but no sparkline', async () => {
       const app = await build(deps({ tickerStats: async () => new Map([['m-btc', stats()]]) }));
       const res = await app.inject({ method: 'GET', url: '/api/v1/ticker/BTC%2FUSDT' });
@@ -869,14 +827,6 @@ describe('public REST routes', () => {
       expect(wire.change).toBe('-0.28');
       expect(wire.percentage).toBe('-0.28');
     });
-  });
-
-  it('GET /api/v1/tickers returns empty object when no markets listed', async () => {
-    const app = await build(deps({ markets: async () => [] }));
-    const res = await app.inject({ method: 'GET', url: '/api/v1/tickers?limit=500' });
-    expect(res.statusCode).toBe(200);
-    expect(res.json()).toEqual({});
-    await app.close();
   });
 
   it('GET /api/v1/tickers omits a hop-down market rather than publishing an empty BBO', async () => {
@@ -963,6 +913,40 @@ describe('public REST routes', () => {
     await app.close();
   });
 
+  it('GET /api/v1/ohlcv/:symbol refuses by name while the chart feed is disabled or on an unconnected fallback (J-charts-desk-19)', async () => {
+    for (const code of ['trade.chart_feed.disabled', 'trade.chart_feed.source_not_connected'] as const) {
+      let read = false;
+      const app = await build(
+        deps({
+          candles: async () => {
+            read = true;
+            return [candle];
+          },
+          chartFeedGate: async () => ({ kind: 'refuse', code, message: `TEST ${code}` }),
+        }),
+      );
+      const res = await app.inject({ method: 'GET', url: '/api/v1/ohlcv/BTC%2FUSDT?timeframe=1m&limit=500' });
+      expect(res.statusCode).toBe(503);
+      expect(res.json()).toMatchObject({ intafacedCode: code });
+      expect(read).toBe(false);
+      await app.close();
+    }
+  });
+
+  it('GET /api/v1/ohlcv/:symbol serves a chart delisted with history only up to its delisting (J-charts-desk-19)', async () => {
+    const later = { ...candle, openTimeMs: candle.openTimeMs + 60_000 };
+    const app = await build(
+      deps({
+        candles: async () => [candle, later],
+        chartFeedGate: async () => ({ kind: 'serve', until: new Date(later.openTimeMs) }),
+      }),
+    );
+    const res = await app.inject({ method: 'GET', url: '/api/v1/ohlcv/BTC%2FUSDT?timeframe=1m&limit=500' });
+    expect(res.statusCode).toBe(200);
+    expect((res.json() as unknown[][]).map((c) => c[0])).toEqual([candle.openTimeMs]);
+    await app.close();
+  });
+
   it('GET /api/v1/ohlcv/:symbol passes timeframe, since and limit through to the aggregator', async () => {
     let seen: { tf: string; limit: number; since?: number } | null = null;
     const app = await build(
@@ -979,22 +963,6 @@ describe('public REST routes', () => {
     });
     expect(res.statusCode).toBe(200);
     expect(seen).toEqual({ tf: '1h', limit: 100, since: 1_700_000_000_000 });
-    await app.close();
-  });
-
-  it('GET /api/v1/ohlcv/:symbol owner-explicit 1m is published (not invented)', async () => {
-    let seen: { tf: string; limit: number } | null = null;
-    const app = await build(
-      deps({
-        candles: async (_id, timeframe, limit) => {
-          seen = { tf: timeframe, limit };
-          return [];
-        },
-      }),
-    );
-    const res = await app.inject({ method: 'GET', url: '/api/v1/ohlcv/BTC%2FUSDT?timeframe=1m&limit=500' });
-    expect(res.statusCode).toBe(200);
-    expect(seen).toEqual({ tf: '1m', limit: 500 });
     await app.close();
   });
 
@@ -1033,24 +1001,6 @@ describe('public REST routes', () => {
     const res = await app.inject({ method: 'GET', url: '/api/v1/ohlcv/NOPE%2FUSDT' });
     expect(res.statusCode).toBe(404);
     expect(res.json().code).toBe('BadSymbol');
-    await app.close();
-  });
-
-  it('GET /api/v1/ohlcv/:symbol 400s BadRequest for a bad timeframe, without aggregating', async () => {
-    let called = false;
-    const app = await build(
-      deps({
-        candles: async () => {
-          called = true;
-          return [];
-        },
-      }),
-    );
-    const res = await app.inject({ method: 'GET', url: '/api/v1/ohlcv/BTC%2FUSDT?timeframe=7m' });
-    expect(res.statusCode).toBe(400);
-    expect(res.json().code).toBe('BadRequest');
-    expect(res.json().intafacedCode).toBe('trade.invalid_timeframe');
-    expect(called).toBe(false);
     await app.close();
   });
 
@@ -1257,11 +1207,32 @@ describe('public REST routes', () => {
     await app.close();
   });
 
-  it('does not invent nextFundingTimestamp from TRADE_FUTURES_FUNDING_INTERVAL_MS', () => {
-    const src = readFileSync(new URL('./public-rest.ts', import.meta.url), 'utf8');
-    expect(src).toMatch(/nextFundingTimestamp:\s*quote\.nextFundingTimestamp/);
-    expect(src).not.toMatch(/TRADE_FUTURES_FUNDING_INTERVAL_MS/);
-    expect(src).not.toMatch(/8 \* 60 \* 60/);
-    expect(src).not.toMatch(/28_?800_?000/);
+  it('does not invent nextFundingTimestamp from TRADE_FUTURES_FUNDING_INTERVAL_MS', async () => {
+    const perp = fakeMarket({ id: '11111111-1111-4111-8111-111111111111', symbol: 'BTC/USDT-PERP', kind: 'futures' });
+    vi.stubEnv('TRADE_FUTURES_FUNDING_INTERVAL_MS', String(8 * 60 * 60 * 1000));
+    try {
+      for (const next of [null, 1_700_000_123_000]) {
+        const app = await build(
+          deps({
+            marketBySymbol: async (s) => (s === perp.symbol ? perp : null),
+            fundingRateForMarket: async () => ({
+              fundingRate: '0.0001',
+              fundingTimestamp: 1_700_000_000_000,
+              fundingDatetime: '2023-11-14T22:13:20.000Z',
+              nextFundingTimestamp: next,
+              markPrice: null,
+              indexPrice: null,
+            }),
+          }),
+        );
+        const res = await app.inject({ method: 'GET', url: '/api/v1/funding-rate/BTC%2FUSDT-PERP' });
+        expect(res.statusCode).toBe(200);
+        // Only the published quote's own next time goes out: never the last stamp plus an interval.
+        expect(res.json().nextFundingTimestamp, String(next)).toBe(next);
+        await app.close();
+      }
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
 });

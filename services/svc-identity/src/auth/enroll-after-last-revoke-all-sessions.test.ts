@@ -1,19 +1,24 @@
-import { readFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { requireVerifiedPasskey } from './mint-api-key-passkey.js';
 import {
   newlyEnrolledPasskeyRevokesAllSessions,
   revokeAllSessionsAfterNewlyEnrolledPasskey,
 } from './enroll-after-last-revoke-all-sessions.js';
 
+// The WebAuthn library, watched: revoking after a passkey must never start a ceremony of its own.
+vi.mock('@simplewebauthn/server', async (importOriginal) => {
+  const real = await importOriginal<typeof import('@simplewebauthn/server')>();
+  return { ...real, generateAuthenticationOptions: vi.fn(real.generateAuthenticationOptions) };
+});
+
 type SessionRow = { id: string; user_id: string; revoked: boolean };
 
 function fakeSql(creds: unknown[] | null, sessions: SessionRow[]) {
   let sessionWrites = 0;
+  const statements: string[] = [];
   const fn = async (strings: TemplateStringsArray, ...values: unknown[]) => {
     const text = strings.join('?').toLowerCase();
+    statements.push(text.replace(/\s+/g, ' ').trim());
     if (text.includes('select') && text.includes('webauthn_creds')) {
       if (creds === null) return [];
       return [{ webauthn_creds: creds }];
@@ -37,9 +42,10 @@ function fakeSql(creds: unknown[] | null, sessions: SessionRow[]) {
     }
     throw new Error(`unexpected sql: ${text}`);
   };
-  const sql = Object.assign(fn, { sessions }) as unknown as Parameters<typeof revokeAllSessionsAfterNewlyEnrolledPasskey>[0] & {
+  const sql = Object.assign(fn, { sessions, statements }) as Parameters<typeof revokeAllSessionsAfterNewlyEnrolledPasskey>[0] & {
     sessionWrites: number;
     sessions: SessionRow[];
+    statements: string[];
   };
   Object.defineProperty(sql, 'sessionWrites', { get: () => sessionWrites });
   return sql;
@@ -110,25 +116,5 @@ describe('newlyEnrolledPasskeyRevokesAllSessions — enroll after last unenroll'
     });
     expect(sql.sessionWrites).toBe(0);
     expect(sql.sessions.map((s) => s.revoked)).toEqual([false, false, true]);
-  });
-
-  it('missing user is auth.not_found and does not revoke', async () => {
-    const sql = fakeSql(null, liveSeats());
-    await expect(revokeAllSessionsAfterNewlyEnrolledPasskey(sql, { userId: A })).rejects.toMatchObject({
-      code: 'auth.not_found',
-    });
-    expect(sql.sessionWrites).toBe(0);
-    expect(sql.sessions.map((s) => s.revoked)).toEqual([false, false, true]);
-  });
-
-  it('source reuses requireVerifiedPasskey and revokeAllSessions; no invented challenge; not one-session revoke', () => {
-    const here = dirname(fileURLToPath(import.meta.url));
-    const src = readFileSync(join(here, 'enroll-after-last-revoke-all-sessions.ts'), 'utf8');
-    expect(src).toMatch(/requireVerifiedPasskey/);
-    expect(src).toMatch(/revokeAllSessions/);
-    expect(src).not.toMatch(/from '\.\/revoke-session/);
-    expect(src).not.toMatch(/generateAuthenticationOptions/);
-    expect(src).not.toMatch(/INSERT\s+challenges/i);
-    expect(src).not.toMatch(/INSERT\s+sessions/i);
   });
 });

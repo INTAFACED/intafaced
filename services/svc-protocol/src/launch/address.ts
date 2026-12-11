@@ -16,7 +16,7 @@ import type { TokenParams } from './params.js';
  * publishes the wrong address sends every early buyer to a contract that will
  * never exist, and the ones who send funds to it lose them to nobody.
  *
- * ── Why this needs the compiled artefact and account derivation does not ─────
+ * ── Why this needs the compiled artefact and account derivation does not
  *
  * A smart account is an EIP-1167 clone, so its creation code is 55 known bytes
  * plus an address — derivable from constants, no compiler output required.
@@ -53,7 +53,7 @@ const TEMPLATE = loadArtifact('SovereignToken');
 /** Default salt — one token per creator per parameter set unless they ask for more. */
 export const DEFAULT_TOKEN_SALT: Hex = `0x${'00'.repeat(32)}`;
 
-export class TokenAddressError extends Error {
+class TokenAddressError extends Error {
   constructor(
     message: string,
     readonly code: string,
@@ -79,7 +79,7 @@ function requireAddress(value: string, field: string): Address {
  * carry a commitment, which is what makes "this address, these parameters, this
  * creator" a single claim rather than three.
  */
-export function tokenSalt(creator: Address, userSalt: Hex = DEFAULT_TOKEN_SALT): Hex {
+function tokenSalt(creator: Address, userSalt: Hex = DEFAULT_TOKEN_SALT): Hex {
   return keccak256(encodeAbiParameters([{ type: 'address' }, { type: 'bytes32' }], [requireAddress(creator, 'creator'), userSalt]));
 }
 

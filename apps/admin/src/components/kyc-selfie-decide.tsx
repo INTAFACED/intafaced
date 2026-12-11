@@ -2,7 +2,8 @@
 
 import { useState } from 'react';
 import { ControlDesk, type ControlAction } from '@/components/control-desk';
-import { SELFIE_DECISIONS, UUID, type SelfieDecision } from '@/lib/desk/approval-packet';
+import { SELFIE_DECISIONS, type SelfieDecision } from '@/lib/desk/approval-packet';
+import { UUID } from '@/lib/approval-fields';
 import { rowText } from '@/lib/ops-desk/actions-model';
 import type { Row } from '@/lib/ops-desk/types';
 import './desk.css';
@@ -17,7 +18,7 @@ const SELFIE_COPY: Record<SelfieDecision, { label: string; consequence: string; 
 };
 
 /** Why no new decision can be asked for on this row, or null when the selfie waits and has an id identity can be asked about. */
-export function selfieDecideHold(selfieId: string | null, status: string): string | null {
+function selfieDecideHold(selfieId: string | null, status: string): string | null {
   if (selfieId === null || !UUID.test(selfieId))
     return 'This row has no selfie id the console can ask identity about, so no decision can be asked for here.';
   if (status !== 'provided')

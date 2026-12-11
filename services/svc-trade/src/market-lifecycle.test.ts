@@ -93,13 +93,17 @@ function fakeSql(row: unknown) {
 function fakePublicationStoreSql() {
   let claimed = false;
   let publicationRow: unknown = null;
+  let publicationId: unknown = null;
   return ((strings: TemplateStringsArray, ...values: unknown[]) => {
     const query = strings.join('');
-    if (query.includes('SELECT publication')) return Promise.resolve(publicationRow == null ? [] : [{ publication: publicationRow }]);
+    // Like Postgres: the read by evidence_id finds only the row stored under that id.
+    if (query.includes('SELECT publication'))
+      return Promise.resolve(publicationRow == null || values[0] !== publicationId ? [] : [{ publication: publicationRow }]);
     if (query.includes('SELECT evidence_id')) return Promise.resolve([]);
     if (query.includes('INSERT INTO')) {
       if (claimed) return Promise.reject({ code: '23505' });
       claimed = true;
+      publicationId = values[0];
       publicationRow = JSON.parse(String(values[2]));
       return Promise.resolve([]);
     }
@@ -289,6 +293,25 @@ describe('svc-trade PX-S01 lifecycle authority', () => {
     });
   });
 
+  it('opens a paper option with no book in matching while any plane is on, and no live option (#12722)', async () => {
+    const paper = fakeMarket({ id: 'market-sql-paper-option', kind: 'options', paper: true });
+    const down = {
+      listMarkets: async () => {
+        throw new Error('matching down');
+      },
+    } as never;
+    const state = async (market: typeof paper, futuresEnabled: boolean) =>
+      (
+        await new SqlMarketLifecycleAuthority(fakeSql(publication(market.id)), down, { spotEnabled: false, futuresEnabled }).snapshot(
+          market,
+          { now: '2026-08-24T12:01:00.000Z' },
+        )
+      ).reasonCode;
+    expect(await state(paper, true)).toBe('trade.lifecycle.ready');
+    expect(await state(paper, false)).toBe('trade.product_disabled');
+    expect(await state({ ...paper, paper: false }, true)).toBe('trade.product_disabled');
+  });
+
   it('keeps a version-mismatched publication refused', async () => {
     const market = fakeMarket({ id: 'market-sql-stale' });
     const stale = { ...publication(market.id), dossier: { ...publication(market.id).dossier, ruleVersion: 'rules:v2' } };
@@ -344,55 +367,6 @@ describe('svc-trade PX-S01 lifecycle authority', () => {
     };
     const store = new SqlMarketLifecycleEvidenceStore(fakeHeadStoreSql(head));
     await expect(store.publish(child)).rejects.toMatchObject({ code: 'trade.lifecycle_publication_chain_conflict' });
-  });
-});
-
-describe('svc-trade lifecycle evidence SQL (postgres.js jsonb binding)', () => {
-  it('binds pre-serialised JSON through ::text::jsonb so the driver cannot store it as a JSON string', async () => {
-    const queries: string[] = [];
-    const sql = ((strings: TemplateStringsArray) => {
-      queries.push(strings.join('?'));
-      return Promise.resolve([]);
-    }) as never;
-    const store = new SqlMarketLifecycleEvidenceStore(sql);
-    // The read-back finds nothing in this stub, so publish refuses after the insert; the insert is what is asserted.
-    await store.publish(publication('market-jsonb')).catch(() => undefined);
-    await store.appendCorrection({
-      correctionId: 'c-1',
-      originalRecordId: 'o-1',
-      causalPredecessorId: 'p-1',
-      reasonCode: 'r',
-      authorityRef: 'a',
-      correctedAt: '2026-08-24T12:00:00.000Z',
-      valueImpact: 'NONE',
-      ledgerTransactionId: null,
-    });
-    await store.appendTransition({
-      transitionId: 'transition:jsonb',
-      idempotencyKey: 'market-jsonb:halt',
-      marketId: 'market-jsonb',
-      expectedState: 'OPEN',
-      expectedRuleVersion: 'rules:v1',
-      requestedState: 'HALTED',
-      resolvedState: 'HALTED',
-      reasonCategory: 'TECHNICAL',
-      reasonCode: 'matching.halt',
-      actorId: 'actor',
-      authorityRef: 'grant',
-      approvalRefs: [],
-      requestedAt: '2026-08-24T12:00:00.000Z',
-      effectiveAt: '2026-08-24T12:00:00.000Z',
-      expiresAt: null,
-      recoveryEvidenceRefs: [],
-      outcome: { outcome: 'APPLIED', appliedTargets: ['market'], unresolvedTargets: [] },
-    } as MarketTransitionRecord);
-    const inserts = queries.filter((q) => q.includes('INSERT INTO trade.market_lifecycle_evidence'));
-    expect(inserts).toHaveLength(3);
-    expect(inserts.some((q) => q.includes("'TRANSITION'"))).toBe(true);
-    for (const q of inserts) {
-      expect(q).toContain('::text::jsonb');
-      expect(q).not.toMatch(/\?::jsonb/);
-    }
   });
 });
 

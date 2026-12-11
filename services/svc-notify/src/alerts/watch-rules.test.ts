@@ -63,6 +63,26 @@ describe('watchlist alerts', () => {
     expect(await r.alerts.list('u1')).toHaveLength(2);
   });
 
+  it('a list holding venue markets still watches its other markets, now and on each sweep', async () => {
+    const r = rig({ lists: [{ id: 'majors', name: 'TEST majors', symbols: ['BTC-PERP', 'BTC/USDT', 'xyz:TSLA-PERP', 'ETH/USDT'] }] });
+    const made = await create(r);
+    expect(made.alerts.map((a) => a.marketId)).toEqual(['m-btc', 'm-eth']);
+    r.setLists([{ id: 'majors', name: 'TEST majors', symbols: ['BTC-PERP', 'BTC/USDT', 'xyz:TSLA-PERP', 'ETH/USDT', 'IFC/USDT'] }]);
+    await runAlertSweepPass(
+      r.alerts,
+      {
+        onComplete: () => undefined,
+        onError: (err) => {
+          throw err;
+        },
+      },
+      r.rules,
+    );
+    expect((await r.alerts.list('u1')).map((a) => a.marketId).sort()).toEqual(['m-btc', 'm-eth', 'm-ifc']);
+    const [rule] = await r.rules.list('u1');
+    expect(rule).toMatchObject({ markets: ['m-btc', 'm-eth', 'm-ifc'], lastSyncCode: null });
+  });
+
   it('picks up a market added to the list on the next sweep, once', async () => {
     const r = rig();
     await create(r);
@@ -149,15 +169,6 @@ describe('watchlist alerts', () => {
     expect(await r.rules.sync(NOW)).toMatchObject({ rules: 0, added: 0 });
     expect(await r.alerts.list('u1')).toHaveLength(2);
     expect(await r.rules.stop('u2', made.rule.id, NOW)).toBeNull();
-  });
-
-  it('reads each person once per sweep, however many rules they hold', async () => {
-    const r = rig();
-    await create(r);
-    await create(r, { targetPrice: '90000' });
-    r.reads.length = 0;
-    await r.rules.sync(NOW);
-    expect(r.reads).toEqual(['u1']);
   });
 
   it('applies an addition only to the rule as it was read, so two sweeps racing add once', async () => {

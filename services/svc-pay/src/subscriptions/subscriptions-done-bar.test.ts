@@ -21,7 +21,7 @@ import { truncatePayForTest } from '../payment-events-test-reset.js';
 import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { PostgreSqlContainer } from '@testcontainers/postgresql';
+import { testPostgres } from '@intafaced/db/test-postgres';
 import Fastify from 'fastify';
 import { fastifyTRPCPlugin, type FastifyTRPCPluginOptions } from '@trpc/server/adapters/fastify';
 import type { Principal } from '@intafaced/auth';
@@ -45,6 +45,7 @@ import {
   mandateChargeDisposition,
   subscriptionsProductPosture,
 } from './index.js';
+import { payLedgerOver } from '../ledger-client.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const drizzle = join(here, '..', '..', 'drizzle');
@@ -96,7 +97,7 @@ async function openH8aAdmin(): Promise<{ url: string; stop: () => Promise<void> 
   }
 
   try {
-    const container = await new PostgreSqlContainer(H8A_IMAGE)
+    const container = await testPostgres(H8A_IMAGE)
       .withDatabase('intafaced_h8a_test')
       .withUsername('intafaced')
       .withPassword('intafaced')
@@ -199,7 +200,7 @@ describe('pay.subscriptions Done bar PG-hard', () => {
 
   function build(): { subs: SubscriptionService } {
     let subs: SubscriptionService;
-    pay = new PayService(sql, ledger, new RailRegistry([card]), {
+    pay = new PayService(sql, payLedgerOver(ledger), new RailRegistry([card]), {
       defaultFeeBps: 250,
       afterPaymentEvent: async (event) => {
         if (event.type === 'payment.captured') await subs.markExecutionSettledForPayment(event.payment.id);
@@ -304,6 +305,8 @@ describe('pay.subscriptions Done bar PG-hard', () => {
       expect(data.preChargeNotify.notifyStatus).toBe('skipped_unwired');
       expect(data.preChargeNotify.socket).toBe(PRECHARGE_NOTIFY_SOCKET);
       expect(data.dunning.maxAttemptsPerCycle).toBe(MAX_ATTEMPTS_PER_CYCLE);
+      expect(data.dunning.afterLimit).toBe('stall_named');
+      expect(data.dunning).not.toHaveProperty('then');
       expect(mandateChargeDisposition('card').kind).toBe('refuse');
       await app.close();
     });

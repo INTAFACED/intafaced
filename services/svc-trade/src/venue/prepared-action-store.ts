@@ -1,9 +1,12 @@
 import type { Sql } from 'postgres';
-import type { Amount } from '@intafaced/ledger-client/money';
+import { z } from 'zod';
+import { formatAmount, parseAmount, type Amount } from '@intafaced/ledger-client/money';
 import {
+  venueClientOrderId,
   decodeVenueWire,
   encodeVenueWire,
   type PreparedVenueAction,
+  type VenueOrderType,
   type VenueSignature,
   type VenueSubmitOutcome,
 } from '@intafaced/venue-contracts';
@@ -21,16 +24,30 @@ export interface StoredVenueAction {
   readonly prepared: PreparedVenueAction;
   readonly signature: VenueSignature | null;
   readonly lastOutcome: VenueSubmitOutcome | null;
+  /**
+   * Our builder fee on each order of the action before any discount (its rank's or a coupon's), by the order's
+   * `clientOrderKey`, as it stood when the action was prepared. A retry of the key compares this, not a discount read
+   * again, to tell "our builder fee changed" from a rank that moved or could not be read. Read by `find`;
+   * `null` on a row stored before it was kept, and on the lists.
+   */
+  readonly builderFeeBases?: Readonly<Record<string, Amount>> | null;
 }
 
 export interface PreparedActionStore {
   find(userId: string, businessKey: string): Promise<StoredVenueAction | null>;
   /** Store `prepared` under the key unless one is there; returns the row that is stored (the first one wins). */
-  insertOnce(userId: string, businessKey: string, prepared: PreparedVenueAction, at: Date): Promise<StoredVenueAction>;
+  insertOnce(
+    userId: string,
+    businessKey: string,
+    prepared: PreparedVenueAction,
+    at: Date,
+    builderFeeBases?: Readonly<Record<string, Amount>> | null,
+  ): Promise<StoredVenueAction>;
   /** Record the first signature; a later call keeps the first. Returns the stored row. */
   signOnce(userId: string, businessKey: string, signature: VenueSignature, at: Date): Promise<StoredVenueAction>;
   /**
-   * Record the venue's latest answer, except that a definite outcome is never replaced by a not-definite one. Returns the
+   * Record the venue's latest answer, except that a definite outcome is never replaced by a not-definite one, and a definite
+   * accept is never replaced at all. Returns the
    * outcome now stored (the earlier definite one when it was kept).
    */
   recordOutcome(userId: string, businessKey: string, outcome: VenueSubmitOutcome, at: Date): Promise<VenueSubmitOutcome>;
@@ -85,6 +102,49 @@ export interface PreparedActionStore {
    * signature, and an action never signed, name no account. Sorted by owner, then sub-account (main account first).
    */
   ownerSignedAccounts(userId: string, venueId: string): Promise<OwnerSignedAccount[]>;
+
+  /**
+   * Every person's accounts on this venue that their own wallet signed for, as `ownerSignedAccounts` reads one person's:
+   * the accounts the venue balance watch reads (J-cex-spot-15 #9). Sorted by person, then owner, then sub-account.
+   */
+  ownerSignedAccountsAll(venueId: string): Promise<(OwnerSignedAccount & { readonly userId: string })[]>;
+
+  /**
+   * The signed action of this person that placed the order under `venueClientOrderId` (a `place_order`, an order of a
+   * `place_orders`, or a `replace_order`'s replacement), or null when none of theirs did: the operator's read of a
+   * customer's routed order finds the customer's own venue account through it (J-cex-spot-18 #1). Another person's order
+   * under the same id is never theirs. Where two of theirs share an id, the first prepared wins.
+   */
+  placedOrder(userId: string, venueClientOrderId: string): Promise<StoredVenueAction | null>;
+
+  /**
+   * The trader's own labels on signed orders placed through this door on `account`, keyed by lowercase venue client
+   * order id (J-derivatives-04 #2), and the type each was placed as. Another person's on the same wallet are
+   * never returned.
+   */
+  orderLabels(
+    userId: string,
+    account: { readonly venueId: string; readonly owner: string; readonly subAccount: string | null },
+  ): Promise<OwnOrderNotes>;
+
+  /**
+   * Signed cap-relevant actions (`place_order`, `amend_order`, `update_leverage`) stored for `userId` on `account`
+   * whose venue answer is not yet definite (`lastOutcome?.definite !== true`). Read before an agent key signs so a
+   * process restart never drops an unsettled signed order or leverage change from the cap check.
+   */
+  unsettledAgentCapActions(
+    userId: string,
+    account: { readonly venueId: string; readonly owner: string; readonly subAccount: string | null },
+  ): Promise<readonly StoredVenueAction[]>;
+
+  /**
+   * The signed scheduled cancels (`schedule_cancel`) this person stored on `account`, oldest first, with the venue's
+   * answers: the record of the schedule for a venue that publishes no read of it.
+   */
+  signedScheduledCancels(
+    userId: string,
+    account: { readonly venueId: string; readonly owner: string; readonly subAccount: string | null },
+  ): Promise<readonly StoredVenueAction[]>;
 }
 
 export interface OwnerSignedAccount {
@@ -92,17 +152,45 @@ export interface OwnerSignedAccount {
   readonly subAccount: string | null;
 }
 
+/** The fields of a stored action that say which account its signer owns: all `signedAccountsOf` reads. */
+interface SignedAccountFields {
+  readonly userId: string;
+  readonly venueId: string;
+  readonly owner: string;
+  readonly subAccount: string | null;
+  readonly signerRole: string;
+  readonly signerAddress: string;
+  readonly signedBy: string | null;
+}
+
+const accountFieldsOf = (row: StoredVenueAction): SignedAccountFields => ({
+  userId: row.userId,
+  venueId: row.prepared.venueId,
+  owner: row.prepared.account.owner,
+  subAccount: row.prepared.account.subAccount ?? null,
+  signerRole: row.prepared.signer.role,
+  signerAddress: row.prepared.signer.address,
+  signedBy: row.signature?.signedBy ?? null,
+});
+
+/** `signedAccountsOf` for every person the rows name, sorted by person. */
+function everyonesSignedAccounts(
+  rows: readonly SignedAccountFields[],
+  venueId: string,
+): (OwnerSignedAccount & { readonly userId: string })[] {
+  const users = [...new Set(rows.map((r) => r.userId))].sort();
+  return users.flatMap((userId) => signedAccountsOf(rows, userId, venueId).map((a) => ({ userId, ...a })));
+}
+
 /** One account per owner and sub-account, sorted, from the stored actions that name it. */
-function signedAccountsOf(rows: Iterable<StoredVenueAction>, userId: string, venueId: string): OwnerSignedAccount[] {
+function signedAccountsOf(rows: Iterable<SignedAccountFields>, userId: string, venueId: string): OwnerSignedAccount[] {
   const seen = new Map<string, OwnerSignedAccount>();
   for (const row of rows) {
-    const p = row.prepared;
-    if (row.userId !== userId || p.venueId !== venueId || !row.signature) continue;
-    const owner = p.account.owner.toLowerCase();
-    if (p.signer.role !== 'owner' || p.signer.address.toLowerCase() !== owner) continue;
-    if (row.signature.signedBy.toLowerCase() !== owner) continue;
-    const subAccount = p.account.subAccount ?? null;
-    seen.set(`${owner}\u0000${subAccount ?? ''}`, { owner, subAccount });
+    if (row.userId !== userId || row.venueId !== venueId || row.signedBy === null) continue;
+    const owner = row.owner.toLowerCase();
+    if (row.signerRole !== 'owner' || row.signerAddress.toLowerCase() !== owner) continue;
+    if (row.signedBy.toLowerCase() !== owner) continue;
+    seen.set(`${owner}\u0000${row.subAccount ?? ''}`, { owner, subAccount: row.subAccount });
   }
   return [...seen.values()].sort((a, b) => a.owner.localeCompare(b.owner) || (a.subAccount ?? '').localeCompare(b.subAccount ?? ''));
 }
@@ -114,29 +202,136 @@ export interface RoutedOrder {
   readonly venueClientOrderId: string;
 }
 
-/** The builder fee rate a routed order carried, or null for an action that is not an accepted order with our fee. */
-function builderFeeRate({ prepared, signature, lastOutcome }: StoredVenueAction): Amount | null {
-  if (!signature || !lastOutcome?.definite || !lastOutcome.accepted) return null;
-  return prepared.intent.kind === 'place_order' && prepared.venueClientOrderId !== null && prepared.builderFee
-    ? prepared.builderFee.feeBps
-    : null;
+/** One order a stored action sent: its venue client id, our builder fee rate on it (or null), and whether the venue took it. */
+interface SentOrder {
+  readonly venueClientOrderId: string;
+  readonly feeBps: Amount | null;
+  readonly accepted: boolean;
 }
+
+/**
+ * The orders a stored action places: the one order of a `place_order` or a `replace_order`'s replacement, or each order of a `place_orders` (orders signed
+ * together, J-derivatives-03 #9), each under its own client id and accepted as the venue answered that order. Any other
+ * action places none. The builder-fee poster, the recon and the routing view read orders through this, so an order sent
+ * together with another is ours exactly as one sent alone.
+ */
+export function ordersOf({ prepared, lastOutcome }: Pick<StoredVenueAction, 'prepared' | 'lastOutcome'>): readonly SentOrder[] {
+  const took = !!lastOutcome?.definite && lastOutcome.accepted;
+  if (prepared.intent.kind === 'place_order') {
+    if (prepared.venueClientOrderId === null) return [];
+    return [
+      {
+        venueClientOrderId: prepared.venueClientOrderId,
+        feeBps: prepared.builderFee?.feeBps ?? null,
+        accepted: took,
+      },
+    ];
+  }
+  if (prepared.intent.kind === 'replace_order') {
+    // A cancel-and-replace places its replacement (the second answer) under the replacement's own client id.
+    const placed = took && lastOutcome?.definite && lastOutcome.accepted ? lastOutcome.legs?.[1] : undefined;
+    const order = prepared.intent.order;
+    return [
+      {
+        venueClientOrderId: venueClientOrderId(prepared.venueId, order.clientOrderKey),
+        feeBps: order.builderFee?.feeBps ?? null,
+        accepted: placed?.accepted === true,
+      },
+    ];
+  }
+  if (prepared.intent.kind !== 'place_orders') return [];
+  const legs = took && lastOutcome?.definite && lastOutcome.accepted ? (lastOutcome.legs ?? []) : [];
+  return prepared.intent.orders.map((order, i) => ({
+    venueClientOrderId: venueClientOrderId(prepared.venueId, order.clientOrderKey),
+    feeBps: order.builderFee?.feeBps ?? null,
+    accepted: took && legs[i]?.accepted === true,
+  }));
+}
+
+const labelOf = (raw: string | null | undefined) => (typeof raw === 'string' && raw.trim() !== '' ? raw.trim() : null);
+
+/** The person's own notes on their orders, by lower-case venue client order id: labels and the type each was placed as. */
+export interface OwnOrderNotes {
+  readonly labels: ReadonlyMap<string, string>;
+  readonly types: ReadonlyMap<string, VenueOrderType>;
+}
+
+/** Client id, label and type of each order one signed action on `account` placed. */
+function notesFromRow(
+  row: StoredVenueAction,
+  account: { readonly venueId: string; readonly owner: string; readonly subAccount: string | null },
+): readonly { id: string; label: string | null; type: VenueOrderType }[] {
+  const p = row.prepared;
+  if (
+    !row.signature ||
+    p.venueId !== account.venueId ||
+    !sameAddress(p.account.owner, account.owner) ||
+    !sameAddress(p.account.subAccount ?? null, account.subAccount)
+  )
+    return [];
+  if (p.intent.kind === 'place_order') {
+    return p.venueClientOrderId !== null
+      ? [{ id: p.venueClientOrderId.toLowerCase(), label: labelOf(p.intent.label), type: p.intent.type }]
+      : [];
+  }
+  if (p.intent.kind === 'replace_order') {
+    const order = p.intent.order;
+    return [{ id: venueClientOrderId(p.venueId, order.clientOrderKey).toLowerCase(), label: labelOf(order.label), type: order.type }];
+  }
+  if (p.intent.kind !== 'place_orders') return [];
+  return p.intent.orders.map((order) => ({
+    id: venueClientOrderId(p.venueId, order.clientOrderKey).toLowerCase(),
+    label: labelOf(order.label),
+    type: order.type,
+  }));
+}
+
+/** The notes of `rows`, oldest first: where two share a client id, the first prepared wins. */
+function notesFromRows(
+  rows: readonly StoredVenueAction[],
+  account: { readonly venueId: string; readonly owner: string; readonly subAccount: string | null },
+): OwnOrderNotes {
+  const labels = new Map<string, string>();
+  const types = new Map<string, VenueOrderType>();
+  for (const row of rows)
+    for (const { id, label, type } of notesFromRow(row, account)) {
+      if (label !== null && !labels.has(id)) labels.set(id, label);
+      if (!types.has(id)) types.set(id, type);
+    }
+  return { labels, types };
+}
+
+/** Each accepted order of a signed action with our builder fee, by client id, with the fee rate it carried. */
+function builderFeeRates(row: StoredVenueAction): readonly [string, Amount][] {
+  if (!row.signature) return [];
+  return ordersOf(row)
+    .filter((o) => o.accepted && o.feeBps !== null)
+    .map((o) => [o.venueClientOrderId, o.feeBps!] as [string, Amount]);
+}
+
+/** Whether a signed action placed the order under `venueClientOrderId`. */
+const placesOrder = (row: StoredVenueAction, venueClientOrderId: string) =>
+  !!row.signature && ordersOf(row).some((o) => o.venueClientOrderId === venueClientOrderId);
+/** The venue took this row's order under the client id. */
+const tookOrder = (row: StoredVenueAction, venueClientOrderId: string) =>
+  ordersOf(row).some((o) => o.venueClientOrderId === venueClientOrderId && o.accepted);
 
 /** One venue address, whatever its letter case: a hex address names the same account in upper or lower case. */
 const sameAddress = (a: string | null, b: string | null) => (a === null || b === null ? a === b : a.toLowerCase() === b.toLowerCase());
 
-/** True for an order this door stored for `account` with our builder fee attached and signed for sending. */
-function sentWithOurFee(row: StoredVenueAction, venueId: string, account: { owner: string; subAccount: string | null }): boolean {
+/** The client ids of the orders this door stored for `account` with our builder fee attached and signed for sending. */
+function sentWithOurFee(row: StoredVenueAction, venueId: string, account: { owner: string; subAccount: string | null }): string[] {
   const p = row.prepared;
-  return (
-    !!row.signature &&
-    p.venueId === venueId &&
-    p.intent.kind === 'place_order' &&
-    p.venueClientOrderId !== null &&
-    !!p.builderFee &&
-    sameAddress(p.account.owner, account.owner) &&
-    sameAddress(p.account.subAccount ?? null, account.subAccount)
-  );
+  if (
+    !row.signature ||
+    p.venueId !== venueId ||
+    !sameAddress(p.account.owner, account.owner) ||
+    !sameAddress(p.account.subAccount ?? null, account.subAccount)
+  )
+    return [];
+  return ordersOf(row)
+    .filter((o) => o.feeBps !== null)
+    .map((o) => o.venueClientOrderId);
 }
 
 const afterCursor = (row: StoredVenueAction, after: { createdAt: Date; businessKey: string } | null) =>
@@ -160,11 +355,13 @@ export class InMemoryPreparedActionStore implements PreparedActionStore {
     for (const [id, row] of this.rows) {
       const at = this.signedAt.get(id);
       const p = row.prepared;
-      if (!row.signature || !at || at > until || p.intent.kind !== 'place_order' || !p.venueClientOrderId) continue;
-      out.push({
-        at,
-        o: { venueId: p.venueId, owner: p.account.owner, subAccount: p.account.subAccount, venueClientOrderId: p.venueClientOrderId },
-      });
+      if (!row.signature || !at || at > until) continue;
+      for (const o of ordersOf(row)) {
+        out.push({
+          at,
+          o: { venueId: p.venueId, owner: p.account.owner, subAccount: p.account.subAccount, venueClientOrderId: o.venueClientOrderId },
+        });
+      }
     }
     return out
       .sort((x, y) => y.at.getTime() - x.at.getTime())
@@ -180,7 +377,13 @@ export class InMemoryPreparedActionStore implements PreparedActionStore {
     return this.rows.get(this.id(userId, businessKey)) ?? null;
   }
 
-  async insertOnce(userId: string, businessKey: string, prepared: PreparedVenueAction, at: Date) {
+  async insertOnce(
+    userId: string,
+    businessKey: string,
+    prepared: PreparedVenueAction,
+    at: Date,
+    builderFeeBases: Readonly<Record<string, Amount>> | null = null,
+  ) {
     const id = this.id(userId, businessKey);
     const existing = this.rows.get(id);
     if (existing) return existing;
@@ -191,6 +394,7 @@ export class InMemoryPreparedActionStore implements PreparedActionStore {
       prepared: wire(prepared),
       signature: null,
       lastOutcome: null,
+      builderFeeBases: builderFeeBases ? { ...builderFeeBases } : null,
     };
     this.rows.set(id, row);
     return row;
@@ -211,7 +415,8 @@ export class InMemoryPreparedActionStore implements PreparedActionStore {
     const id = this.id(userId, businessKey);
     const row = this.rows.get(id);
     if (!row) throw new Error(`no prepared venue action under ${businessKey}`);
-    if (row.lastOutcome?.definite && !outcome.definite) return row.lastOutcome;
+    // A definite answer is never replaced by a not-definite one, and a definite accept by nothing: the order is live.
+    if (row.lastOutcome?.definite && (!outcome.definite || row.lastOutcome.accepted)) return row.lastOutcome;
     const next = { ...row, lastOutcome: wire(outcome) };
     this.rows.set(id, next);
     return next.lastOutcome;
@@ -264,16 +469,29 @@ export class InMemoryPreparedActionStore implements PreparedActionStore {
   }
 
   async ownerSignedAccounts(userId: string, venueId: string) {
-    return signedAccountsOf(this.rows.values(), userId, venueId);
+    return signedAccountsOf([...this.rows.values()].map(accountFieldsOf), userId, venueId);
+  }
+
+  async ownerSignedAccountsAll(venueId: string) {
+    return everyonesSignedAccounts([...this.rows.values()].map(accountFieldsOf), venueId);
+  }
+
+  async placedOrder(userId: string, venueClientOrderId: string) {
+    const id = venueClientOrderId.toLowerCase();
+    const rows = [...this.rows.values()]
+      .filter((r) => r.userId === userId && placesOrder(r, id))
+      .sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime() || a.businessKey.localeCompare(b.businessKey));
+    // A close retried under its own client id after the venue refused it (J-derivatives-33 #5) is one order: the send the
+    // venue took, else the first.
+    return rows.find((r) => tookOrder(r, id)) ?? rows[0] ?? null;
   }
 
   async builderFeeOrders(venueId: string, venueClientOrderIds: readonly string[]) {
     const wanted = new Set(venueClientOrderIds);
     const out = new Map<string, Amount>();
     for (const row of this.rows.values()) {
-      const rate = builderFeeRate(row);
-      const id = row.prepared.venueClientOrderId!;
-      if (row.prepared.venueId === venueId && rate !== null && wanted.has(id) && !out.has(id)) out.set(id, rate);
+      if (row.prepared.venueId !== venueId) continue;
+      for (const [id, rate] of builderFeeRates(row)) if (wanted.has(id) && !out.has(id)) out.set(id, rate);
     }
     return out;
   }
@@ -285,10 +503,47 @@ export class InMemoryPreparedActionStore implements PreparedActionStore {
   ) {
     const wanted = new Set(venueClientOrderIds);
     const out = new Set<string>();
-    for (const row of this.rows.values()) {
-      if (sentWithOurFee(row, venueId, account) && wanted.has(row.prepared.venueClientOrderId!)) out.add(row.prepared.venueClientOrderId!);
-    }
+    for (const row of this.rows.values()) for (const id of sentWithOurFee(row, venueId, account)) if (wanted.has(id)) out.add(id);
     return out;
+  }
+
+  async orderLabels(userId: string, account: { venueId: string; owner: string; subAccount: string | null }) {
+    const rows = [...this.rows.values()]
+      .filter((r) => r.userId === userId)
+      .sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime() || a.businessKey.localeCompare(b.businessKey));
+    return notesFromRows(rows, account);
+  }
+
+  async unsettledAgentCapActions(userId: string, account: { venueId: string; owner: string; subAccount: string | null }) {
+    return [...this.rows.values()]
+      .filter((r) => {
+        if (r.userId !== userId || r.signature === null) return false;
+        if (r.lastOutcome?.definite === true) return false;
+        const p = r.prepared;
+        if (p.intent.kind !== 'place_order' && p.intent.kind !== 'amend_order' && p.intent.kind !== 'update_leverage') return false;
+        return (
+          p.venueId === account.venueId &&
+          sameAddress(p.account.owner, account.owner) &&
+          sameAddress(p.account.subAccount ?? null, account.subAccount)
+        );
+      })
+      .sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime() || a.businessKey.localeCompare(b.businessKey));
+  }
+
+  async signedScheduledCancels(userId: string, account: { venueId: string; owner: string; subAccount: string | null }) {
+    return [...this.rows.values()]
+      .filter((r) => {
+        const p = r.prepared;
+        return (
+          r.userId === userId &&
+          r.signature !== null &&
+          p.intent.kind === 'schedule_cancel' &&
+          p.venueId === account.venueId &&
+          sameAddress(p.account.owner, account.owner) &&
+          sameAddress(p.account.subAccount ?? null, account.subAccount)
+        );
+      })
+      .sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime() || a.businessKey.localeCompare(b.businessKey));
   }
 }
 
@@ -299,6 +554,7 @@ interface Row {
   prepared: unknown;
   signature: unknown;
   last_outcome: unknown;
+  builder_fee_bases?: unknown;
 }
 
 function fromRow(row: Row): StoredVenueAction {
@@ -309,8 +565,25 @@ function fromRow(row: Row): StoredVenueAction {
     prepared: decodeVenueWire<PreparedVenueAction>(row.prepared),
     signature: row.signature ? decodeVenueWire<VenueSignature>(row.signature) : null,
     lastOutcome: row.last_outcome ? decodeVenueWire<VenueSubmitOutcome>(row.last_outcome) : null,
+    builderFeeBases: row.builder_fee_bases ? builderFeeBasesOf(row.builder_fee_bases) : null,
   };
 }
+
+/** The stored map of decimal strings back to amounts; anything else is a row this code did not write. */
+function builderFeeBasesOf(value: unknown): Readonly<Record<string, Amount>> {
+  const parsed = z.record(z.string(), z.string()).parse(value);
+  return Object.fromEntries(Object.entries(parsed).map(([k, v]) => [k, parseAmount(v)]));
+}
+
+const signedAccountRow = z.object({
+  user_id: z.string(),
+  venue_id: z.string(),
+  owner: z.string(),
+  sub_account: z.string().nullable(),
+  signer_role: z.string(),
+  signer_address: z.string(),
+  signed_by: z.string().nullable(),
+});
 
 export class SqlPreparedActionStore implements PreparedActionStore {
   constructor(private readonly sql: Sql) {}
@@ -318,34 +591,43 @@ export class SqlPreparedActionStore implements PreparedActionStore {
   async routedOrders(until: Date, limit: number): Promise<readonly RoutedOrder[]> {
     const rows = await this.sql<{ venue_id: string; prepared: unknown }[]>`
       SELECT venue_id, prepared FROM trade.user_venue_actions
-      WHERE kind = 'place_order' AND signature IS NOT NULL AND signed_at <= ${until}
+      WHERE kind IN ('place_order', 'place_orders', 'replace_order') AND signature IS NOT NULL AND signed_at <= ${until}
       ORDER BY signed_at DESC LIMIT ${limit}`;
     const out: RoutedOrder[] = [];
     for (const row of rows) {
       const p = decodeVenueWire<PreparedVenueAction>(row.prepared);
-      if (!p.venueClientOrderId) continue;
-      out.push({
-        venueId: row.venue_id,
-        owner: p.account.owner,
-        subAccount: p.account.subAccount,
-        venueClientOrderId: p.venueClientOrderId,
-      });
+      for (const o of ordersOf({ prepared: p, lastOutcome: null })) {
+        out.push({
+          venueId: row.venue_id,
+          owner: p.account.owner,
+          subAccount: p.account.subAccount,
+          venueClientOrderId: o.venueClientOrderId,
+        });
+      }
     }
-    return out;
+    return out.slice(0, limit);
   }
 
   async find(userId: string, businessKey: string) {
     const rows = await this.sql<Row[]>`
-      SELECT user_id, business_key, created_at, prepared, signature, last_outcome FROM trade.user_venue_actions
+      SELECT user_id, business_key, created_at, prepared, signature, last_outcome, builder_fee_bases
+      FROM trade.user_venue_actions
       WHERE user_id = ${userId} AND business_key = ${businessKey}`;
     return rows[0] ? fromRow(rows[0]) : null;
   }
 
-  async insertOnce(userId: string, businessKey: string, prepared: PreparedVenueAction, at: Date) {
+  async insertOnce(
+    userId: string,
+    businessKey: string,
+    prepared: PreparedVenueAction,
+    at: Date,
+    builderFeeBases: Readonly<Record<string, Amount>> | null = null,
+  ) {
     const json = encodeVenueWire(prepared) as Parameters<Sql['json']>[0];
+    const bases = builderFeeBases ? Object.fromEntries(Object.entries(builderFeeBases).map(([k, v]) => [k, formatAmount(v)])) : null;
     await this.sql`
-      INSERT INTO trade.user_venue_actions (user_id, business_key, venue_id, kind, prepared, digest, created_at)
-      VALUES (${userId}, ${businessKey}, ${prepared.venueId}, ${prepared.intent.kind}, ${this.sql.json(json)}::jsonb, ${prepared.digest}, ${at})
+      INSERT INTO trade.user_venue_actions (user_id, business_key, venue_id, kind, prepared, digest, created_at, builder_fee_bases)
+      VALUES (${userId}, ${businessKey}, ${prepared.venueId}, ${prepared.intent.kind}, ${this.sql.json(json)}::jsonb, ${prepared.digest}, ${at}, ${bases && this.sql.json(bases)}::jsonb)
       ON CONFLICT (user_id, business_key) DO NOTHING`;
     const stored = await this.find(userId, businessKey);
     if (!stored) throw new Error(`the prepared venue action under ${businessKey} was not stored`);
@@ -367,7 +649,8 @@ export class SqlPreparedActionStore implements PreparedActionStore {
     await this.sql`
       UPDATE trade.user_venue_actions SET last_outcome = ${this.sql.json(json)}::jsonb, submitted_at = ${at}
       WHERE user_id = ${userId} AND business_key = ${businessKey}
-        AND (${outcome.definite} OR last_outcome IS NULL OR last_outcome->>'definite' IS DISTINCT FROM 'true')`;
+        AND (last_outcome IS NULL OR last_outcome->>'definite' IS DISTINCT FROM 'true'
+          OR (${outcome.definite} AND last_outcome->>'accepted' IS DISTINCT FROM 'true'))`;
     const stored = await this.find(userId, businessKey);
     if (!stored?.lastOutcome) throw new Error(`no prepared venue action under ${businessKey}`);
     return stored.lastOutcome;
@@ -421,11 +704,45 @@ export class SqlPreparedActionStore implements PreparedActionStore {
   }
 
   async ownerSignedAccounts(userId: string, venueId: string) {
-    // Every signed row of this person on this venue; the owner checks are the same code as the in-memory store's.
+    return signedAccountsOf(await this.signedAccountFields(venueId, userId), userId, venueId);
+  }
+
+  async ownerSignedAccountsAll(venueId: string) {
+    return everyonesSignedAccounts(await this.signedAccountFields(venueId, null), venueId);
+  }
+
+  private async signedAccountFields(venueId: string, userId: string | null): Promise<SignedAccountFields[]> {
+    const rows = await this.sql`
+      SELECT DISTINCT user_id, venue_id,
+        prepared #>> '{account,owner}' AS owner, prepared #>> '{account,subAccount}' AS sub_account,
+        prepared #>> '{signer,role}' AS signer_role, prepared #>> '{signer,address}' AS signer_address,
+        signature ->> 'signedBy' AS signed_by
+      FROM trade.user_venue_actions
+      WHERE venue_id = ${venueId} AND signature IS NOT NULL ${userId === null ? this.sql`` : this.sql`AND user_id = ${userId}`}`;
+    return signedAccountRow
+      .array()
+      .parse(rows)
+      .map((r) => ({
+        userId: r.user_id,
+        venueId: r.venue_id,
+        owner: r.owner,
+        subAccount: r.sub_account,
+        signerRole: r.signer_role,
+        signerAddress: r.signer_address,
+        signedBy: r.signed_by,
+      }));
+  }
+
+  async placedOrder(userId: string, venueClientOrderId: string) {
+    const id = venueClientOrderId.toLowerCase();
+    // Orders signed together carry no one client id of their own: each of their orders is matched in ordersOf.
     const rows = await this.sql<Row[]>`
       SELECT user_id, business_key, created_at, prepared, signature, last_outcome FROM trade.user_venue_actions
-      WHERE user_id = ${userId} AND venue_id = ${venueId} AND signature IS NOT NULL`;
-    return signedAccountsOf(rows.map(fromRow), userId, venueId);
+      WHERE user_id = ${userId} AND signature IS NOT NULL
+        AND ((kind = 'place_order' AND prepared->>'venueClientOrderId' = ${id}) OR kind IN ('place_orders', 'replace_order'))
+      ORDER BY created_at, business_key`;
+    const placed = rows.map(fromRow).filter((r) => placesOrder(r, id));
+    return placed.find((r) => tookOrder(r, id)) ?? placed[0] ?? null;
   }
 
   async builderFeeOrders(venueId: string, venueClientOrderIds: readonly string[]) {
@@ -433,15 +750,14 @@ export class SqlPreparedActionStore implements PreparedActionStore {
     if (venueClientOrderIds.length === 0) return out;
     const rows = await this.sql<Row[]>`
       SELECT user_id, business_key, created_at, prepared, signature, last_outcome FROM trade.user_venue_actions
-      WHERE venue_id = ${venueId} AND kind = 'place_order'
-        AND prepared->>'venueClientOrderId' = ANY(${this.sql.array([...venueClientOrderIds])})
-        AND signature IS NOT NULL
+      WHERE venue_id = ${venueId} AND signature IS NOT NULL
+        AND ((kind = 'place_order' AND prepared->>'venueClientOrderId' = ANY(${this.sql.array([...venueClientOrderIds])}))
+          OR kind IN ('place_orders', 'replace_order'))
       ORDER BY created_at, user_id, business_key`;
-    for (const row of rows.map(fromRow)) {
-      const rate = builderFeeRate(row);
-      const id = row.prepared.venueClientOrderId!;
-      if (rate !== null && !out.has(id)) out.set(id, rate);
-    }
+    const wanted = new Set(venueClientOrderIds);
+    // Orders signed together carry no one client id of their own: each of their orders is matched in ordersOf.
+    for (const row of rows.map(fromRow))
+      for (const [id, rate] of builderFeeRates(row)) if (wanted.has(id) && !out.has(id)) out.set(id, rate);
     return out;
   }
 
@@ -454,11 +770,82 @@ export class SqlPreparedActionStore implements PreparedActionStore {
     if (venueClientOrderIds.length === 0) return out;
     const rows = await this.sql<Row[]>`
       SELECT user_id, business_key, prepared, signature, last_outcome FROM trade.user_venue_actions
-      WHERE venue_id = ${venueId} AND kind = 'place_order'
-        AND prepared->>'venueClientOrderId' = ANY(${this.sql.array([...venueClientOrderIds])})
-        AND lower(prepared->'account'->>'owner') = lower(${account.owner})
-        AND signature IS NOT NULL`;
-    for (const row of rows.map(fromRow)) if (sentWithOurFee(row, venueId, account)) out.add(row.prepared.venueClientOrderId!);
+      WHERE venue_id = ${venueId} AND signature IS NOT NULL
+        AND ((kind = 'place_order' AND prepared->>'venueClientOrderId' = ANY(${this.sql.array([...venueClientOrderIds])}))
+          OR kind IN ('place_orders', 'replace_order'))
+        AND lower(prepared->'account'->>'owner') = lower(${account.owner})`;
+    const wanted = new Set(venueClientOrderIds);
+    for (const row of rows.map(fromRow)) for (const id of sentWithOurFee(row, venueId, account)) if (wanted.has(id)) out.add(id);
     return out;
+  }
+
+  async orderLabels(userId: string, account: { venueId: string; owner: string; subAccount: string | null }) {
+    const StoredRow = z.object({
+      user_id: z.string(),
+      business_key: z.string(),
+      created_at: z.date(),
+      prepared: z.unknown(),
+      signature: z.unknown(),
+      last_outcome: z.unknown(),
+    });
+    const rows = StoredRow.array().parse(
+      await this.sql`
+      SELECT user_id, business_key, created_at, prepared, signature, last_outcome FROM trade.user_venue_actions
+      WHERE user_id = ${userId} AND venue_id = ${account.venueId} AND signature IS NOT NULL
+        AND kind IN ('place_order', 'place_orders', 'replace_order')
+        AND lower(prepared->'account'->>'owner') = lower(${account.owner})
+      ORDER BY created_at, business_key`,
+    );
+    return notesFromRows(rows.map(fromRow), account);
+  }
+
+  async unsettledAgentCapActions(userId: string, account: { venueId: string; owner: string; subAccount: string | null }) {
+    const subMatch =
+      account.subAccount === null
+        ? this.sql`(prepared #>> '{account,subAccount}') IS NULL`
+        : this.sql`lower(prepared #>> '{account,subAccount}') = lower(${account.subAccount})`;
+    const StoredRow = z.object({
+      user_id: z.string(),
+      business_key: z.string(),
+      created_at: z.date(),
+      prepared: z.unknown(),
+      signature: z.unknown(),
+      last_outcome: z.unknown(),
+    });
+    const rows = StoredRow.array().parse(
+      await this.sql`
+      SELECT user_id, business_key, created_at, prepared, signature, last_outcome FROM trade.user_venue_actions
+      WHERE user_id = ${userId} AND venue_id = ${account.venueId} AND signature IS NOT NULL
+        AND (last_outcome IS NULL OR last_outcome->>'definite' IS DISTINCT FROM 'true')
+        AND kind IN ('place_order', 'amend_order', 'update_leverage')
+        AND lower(prepared #>> '{account,owner}') = lower(${account.owner})
+        AND ${subMatch}
+      ORDER BY created_at, business_key`,
+    );
+    return rows.map(fromRow);
+  }
+
+  async signedScheduledCancels(userId: string, account: { venueId: string; owner: string; subAccount: string | null }) {
+    const subMatch =
+      account.subAccount === null
+        ? this.sql`(prepared #>> '{account,subAccount}') IS NULL`
+        : this.sql`lower(prepared #>> '{account,subAccount}') = lower(${account.subAccount})`;
+    const StoredRow = z.object({
+      user_id: z.string(),
+      business_key: z.string(),
+      created_at: z.date(),
+      prepared: z.unknown(),
+      signature: z.unknown(),
+      last_outcome: z.unknown(),
+    });
+    const rows = StoredRow.array().parse(
+      await this.sql`
+      SELECT user_id, business_key, created_at, prepared, signature, last_outcome FROM trade.user_venue_actions
+      WHERE user_id = ${userId} AND venue_id = ${account.venueId} AND signature IS NOT NULL AND kind = 'schedule_cancel'
+        AND lower(prepared #>> '{account,owner}') = lower(${account.owner})
+        AND ${subMatch}
+      ORDER BY created_at, business_key`,
+    );
+    return rows.map(fromRow);
   }
 }

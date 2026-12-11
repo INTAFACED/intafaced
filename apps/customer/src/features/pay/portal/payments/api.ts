@@ -1,30 +1,65 @@
 import { z } from 'zod';
-import {
-  paymentUnmaskedSchema,
-  paymentViewDeletedSchema,
-  paymentViewSchema,
-  type PaymentViewColumn,
-  type PaymentViewFilters,
-} from '@intafaced/contracts/pay-payment-views';
+import type { ProcedureInput } from '@intafaced/contracts/procedure';
+import { type PaymentViewColumn, type PaymentViewFilters } from '@intafaced/contracts/pay-payment-views';
 import * as p from '../schemas';
-import { subscriptionSchema, mandateSchema, executionSchema, subscriptionPostureSchema, listed } from '../../schemas';
-import { cycleSchema } from './billing-schemas';
+import { subscriptionSchema, mandateSchema, executionSchema, listed } from '../../schemas';
 import * as pay from './schemas';
 import { PAGE_SIZE, type PortalTools } from '../api-tools';
+import {
+  PAY_PAYMENT_VIEWS_LIST,
+  PAY_PAYMENT_HISTORY,
+  PAY_PAYMENT_VIEWS_DELETE,
+  PAY_PAYMENT_UNMASK,
+  PAY_PAYMENT_VIEWS_CREATE,
+  PAY_PAYMENT_REFUNDS_LIST,
+  PAY_PAYMENT_LIST,
+  PAY_PAYMENT_GET,
+} from '@intafaced/contracts/pay-payment-procedures';
+import {
+  PAY_MERCHANT_OPS_CUSTOMERS_SERIES,
+  PAY_MERCHANT_OPS_DISPUTES_GET_EVIDENCE,
+  PAY_MERCHANT_OPS_CUSTOMERS_SUMMARY,
+  PAY_MERCHANT_OPS_ACTIVITY_LIST,
+  PAY_MERCHANT_OPS_DISPUTES_UPLOAD_EVIDENCE,
+  PAY_MERCHANT_OPS_DISPUTES_SUMMARY,
+  PAY_MERCHANT_OPS_DISPUTES_GET,
+  PAY_MERCHANT_OPS_DISPUTES_ADD_EVIDENCE,
+  PAY_MERCHANT_OPS_DISPUTES_RESPOND,
+  PAY_MERCHANT_OPS_CUSTOMERS_LIST,
+  PAY_MERCHANT_OPS_CUSTOMERS_GET,
+  PAY_MERCHANT_OPS_INVOICES_LIST,
+  PAY_MERCHANT_OPS_INVOICES_GET,
+  PAY_MERCHANT_OPS_INVOICES_CREATE,
+  PAY_MERCHANT_OPS_INVOICES_SEND,
+  PAY_MERCHANT_OPS_INVOICES_REISSUE_LINK,
+  PAY_MERCHANT_OPS_INVOICES_VOID,
+  PAY_MERCHANT_OPS_INVOICES_MARK_PAID_BY_PAYMENT,
+  PAY_MERCHANT_OPS_DISPUTES_LIST,
+} from '@intafaced/contracts/pay-merchant-ops-procedures';
+import {
+  PAY_SUBSCRIPTION_PRODUCT_READY,
+  PAY_SUBSCRIPTION_CYCLES,
+  PAY_SUBSCRIPTION_LIST,
+  PAY_SUBSCRIPTION_GET,
+  PAY_SUBSCRIPTION_LIST_EXECUTIONS,
+} from '@intafaced/contracts/pay-subscription-procedures';
+import { PAY_MERCHANT_LIST_LINKS, PAY_MERCHANT_CHECKOUT_SETTINGS_GET } from '@intafaced/contracts/pay-merchant-procedures';
+import { PAY_MANDATE_LIST, PAY_MANDATE_GET } from '@intafaced/contracts/pay-mandate-procedures';
+import { PAY_MERCHANT_CONTROL_TIERS_LIST } from '@intafaced/contracts/pay-merchant-control-procedures';
 
 const REFUND_PAGES = 5;
 
-export const paymentsApi = ({ query, mutate, list }: PortalTools) => ({
+export const paymentsApi = ({ queryRecord, mutateRecord, queryRecordAs, listRecordAs, listRecord }: PortalTools) => ({
   subscriptions: (merchantId: string, limit: number, signal?: AbortSignal) =>
-    query(
-      'subscription.list',
+    queryRecordAs(
+      PAY_SUBSCRIPTION_LIST,
       { merchantId, limit },
       p.page(subscriptionSchema.refine((row) => row.merchantId === merchantId)),
       signal,
     ).then(listed),
   subscription: (merchantId: string, subscriptionId: string, signal?: AbortSignal) =>
-    query(
-      'subscription.get',
+    queryRecordAs(
+      PAY_SUBSCRIPTION_GET,
       { subscriptionId },
       subscriptionSchema.refine((row) => row.merchantId === merchantId && row.id === subscriptionId),
       signal,
@@ -35,48 +70,45 @@ export const paymentsApi = ({ query, mutate, list }: PortalTools) => ({
     cursor: string | undefined,
     signal?: AbortSignal,
   ) =>
-    list(
-      'subscription.list',
-      subscriptionSchema.refine((row) => row.merchantId === merchantId),
+    listRecordAs(
+      PAY_SUBSCRIPTION_LIST,
       { merchantId, ...(cursor ? { cursor } : {}), ...Object.fromEntries(Object.entries(filters).filter(([, value]) => value)) },
+      subscriptionSchema.refine((row) => row.merchantId === merchantId),
       signal,
     ),
   mandates: (merchantId: string, signal?: AbortSignal) =>
-    query('mandate.list', { merchantId, limit: 200 }, p.page(mandateSchema.refine((row) => row.merchantId === merchantId)), signal).then(
-      listed,
-    ),
+    queryRecordAs(
+      PAY_MANDATE_LIST,
+      { merchantId, limit: 200 },
+      p.page(mandateSchema.refine((row) => row.merchantId === merchantId)),
+      signal,
+    ).then(listed),
   mandate: (merchantId: string, mandateId: string, signal?: AbortSignal) =>
-    query(
-      'mandate.get',
+    queryRecordAs(
+      PAY_MANDATE_GET,
       { mandateId },
       mandateSchema.refine((row) => row.merchantId === merchantId && row.id === mandateId),
       signal,
     ),
-  subscriptionPosture: (signal?: AbortSignal) => query('subscription.productReady', undefined, subscriptionPostureSchema, signal),
+  subscriptionPosture: (signal?: AbortSignal) => queryRecord(PAY_SUBSCRIPTION_PRODUCT_READY, undefined, signal),
   subscriptionExecutions: (subscriptionId: string, signal?: AbortSignal) =>
-    query(
-      'subscription.listExecutions',
+    queryRecordAs(
+      PAY_SUBSCRIPTION_LIST_EXECUTIONS,
       { subscriptionId, limit: 200 },
       z.array(executionSchema.refine((row) => row.subscriptionId === subscriptionId)),
       signal,
     ),
   subscriptionCycles: (subscriptionId: string, signal?: AbortSignal) =>
-    query(
-      'subscription.cycles',
-      { subscriptionId, limit: 200 },
-      z.object({ subscriptionId: z.literal(subscriptionId), cycles: z.array(cycleSchema) }),
-      signal,
-    ),
+    queryRecord(PAY_SUBSCRIPTION_CYCLES, { subscriptionId, limit: 200 }, signal),
   links: (merchantId: string, limit: number, signal?: AbortSignal) =>
-    query('merchant.listLinks', { merchantId, limit }, p.page(pay.linkRowSchema), signal).then(listed),
+    queryRecord(PAY_MERCHANT_LIST_LINKS, { merchantId, limit }, signal).then(listed),
   disputePage: (
     filters: { status?: string; search?: string; from?: string; to?: string; dueBefore?: string; deadline?: string },
     cursor: string | undefined,
     signal?: AbortSignal,
   ) =>
-    list(
-      'merchantOps.disputes.list',
-      p.disputeSchema,
+    listRecord(
+      PAY_MERCHANT_OPS_DISPUTES_LIST,
       { ...(cursor ? { cursor } : {}), ...Object.fromEntries(Object.entries(filters).filter(([, value]) => value)) },
       signal,
     ),
@@ -88,12 +120,10 @@ export const paymentsApi = ({ query, mutate, list }: PortalTools) => ({
     contentBase64: string;
     sha256: string;
     note?: string;
-  }) => mutate('merchantOps.disputes.uploadEvidence', input, p.evidenceSchema),
-  evidenceFile: (evidenceId: string) => query('merchantOps.disputes.getEvidence', { evidenceId }, pay.evidenceFileSchema),
-  disputeSummary: (signal?: AbortSignal) => query('merchantOps.disputes.summary', {}, p.disputeSummarySchema, signal),
-  disputes: (cursor: string | undefined, status: string, signal?: AbortSignal) =>
-    list('merchantOps.disputes.list', p.disputeSchema, { ...(cursor ? { cursor } : {}), ...(status ? { status } : {}) }, signal),
-  dispute: (disputeId: string, signal?: AbortSignal) => query('merchantOps.disputes.get', { disputeId }, p.disputeDetailSchema, signal),
+  }) => mutateRecord(PAY_MERCHANT_OPS_DISPUTES_UPLOAD_EVIDENCE, input),
+  evidenceFile: (evidenceId: string) => queryRecord(PAY_MERCHANT_OPS_DISPUTES_GET_EVIDENCE, { evidenceId }),
+  disputeSummary: (signal?: AbortSignal) => queryRecord(PAY_MERCHANT_OPS_DISPUTES_SUMMARY, {}, signal),
+  dispute: (disputeId: string, signal?: AbortSignal) => queryRecord(PAY_MERCHANT_OPS_DISPUTES_GET, { disputeId }, signal),
   addEvidence: (input: {
     disputeId: string;
     kind: p.EvidenceKind;
@@ -102,19 +132,22 @@ export const paymentsApi = ({ query, mutate, list }: PortalTools) => ({
     sizeBytes: number;
     sha256: string;
     note?: string;
-  }) => mutate('merchantOps.disputes.addEvidence', input, p.evidenceSchema),
+  }) => mutateRecord(PAY_MERCHANT_OPS_DISPUTES_ADD_EVIDENCE, input),
   respond: (input: { requestId: string; disputeId: string; action: 'contest' | 'accept_liability'; note?: string }) =>
-    mutate('merchantOps.disputes.respond', input, p.disputeDetailSchema),
+    mutateRecord(PAY_MERCHANT_OPS_DISPUTES_RESPOND, input),
   customerSeries: (customerRef: string, from: string, to: string, signal?: AbortSignal) =>
-    query('merchantOps.customers.series', { customerRef, from, to, bucket: 'day', limit: 200 }, pay.customerSeriesSchema, signal),
-  customerSummary: (activeSince: string, signal?: AbortSignal) =>
-    query('merchantOps.customers.summary', { activeSince }, p.customerSummarySchema, signal),
+    queryRecord(PAY_MERCHANT_OPS_CUSTOMERS_SERIES, { customerRef, from, to, bucket: 'day', limit: 200 }, signal),
+  customerSummary: (activeSince: string, signal?: AbortSignal) => queryRecord(PAY_MERCHANT_OPS_CUSTOMERS_SUMMARY, { activeSince }, signal),
   customers: (cursor: string | undefined, search: string, signal?: AbortSignal) =>
-    list('merchantOps.customers.list', p.customerSchema, { ...(cursor ? { cursor } : {}), ...(search ? { search } : {}) }, signal),
+    listRecord(PAY_MERCHANT_OPS_CUSTOMERS_LIST, { ...(cursor ? { cursor } : {}), ...(search ? { search } : {}) }, signal),
   customer: (customerRef: string, signal?: AbortSignal) =>
-    query('merchantOps.customers.get', { customerRef, recentPaymentsLimit: PAGE_SIZE }, p.customerDetailSchema, signal),
+    queryRecord(PAY_MERCHANT_OPS_CUSTOMERS_GET, { customerRef, recentPaymentsLimit: PAGE_SIZE }, signal),
   payments: async (merchantId: string, status: string, limit: number, signal?: AbortSignal) => {
-    const page = await query('payment.list', { merchantId, limit, ...(status ? { status } : {}) }, p.page(p.paymentSchema), signal);
+    const page = await queryRecord(
+      PAY_PAYMENT_LIST,
+      { merchantId, limit, ...(status ? { status: status as ProcedureInput<typeof PAY_PAYMENT_LIST>['status'] } : {}) },
+      signal,
+    );
     return page.ok ? { ok: true as const, data: page.data.items } : page;
   },
   paymentPage: (
@@ -123,9 +156,8 @@ export const paymentsApi = ({ query, mutate, list }: PortalTools) => ({
     cursor: string | undefined,
     signal?: AbortSignal,
   ) =>
-    list(
-      'payment.list',
-      p.paymentSchema,
+    listRecord(
+      PAY_PAYMENT_LIST,
       {
         merchantId,
         ...(cursor ? { cursor } : {}),
@@ -134,7 +166,7 @@ export const paymentsApi = ({ query, mutate, list }: PortalTools) => ({
       signal,
     ),
   paymentRefundRows: (paymentId: string, merchantId: string, signal?: AbortSignal) =>
-    list('payment.refunds.list', pay.paymentRefundRowSchema, { merchantId, paymentId, limit: 200 }, signal),
+    listRecord(PAY_PAYMENT_REFUNDS_LIST, { merchantId, paymentId, limit: 200 }, signal),
   /**
    * Refunds issued inside a window, worked out from the refunds list itself (the day the refund was made), not from the
    * day the payment was taken. Reads at most `REFUND_PAGES` pages and says when it stopped early.
@@ -143,8 +175,8 @@ export const paymentsApi = ({ query, mutate, list }: PortalTools) => ({
     const rows: pay.PaymentRefundRow[] = [];
     let cursor: string | undefined;
     for (let pages = 0; pages < REFUND_PAGES; pages += 1) {
-      const next = await query(
-        'payment.refunds.list',
+      const next = await queryRecord(
+        PAY_PAYMENT_REFUNDS_LIST,
         {
           merchantId,
           limit: 200,
@@ -152,7 +184,6 @@ export const paymentsApi = ({ query, mutate, list }: PortalTools) => ({
           ...(window.to ? { to: window.to } : {}),
           ...(cursor ? { cursor } : {}),
         },
-        p.page(pay.paymentRefundRowSchema),
         signal,
       );
       if (!next.ok) return next;
@@ -163,22 +194,20 @@ export const paymentsApi = ({ query, mutate, list }: PortalTools) => ({
     return { ok: true as const, data: { rows, complete: false } };
   },
   paymentActivity: (paymentId: string, signal?: AbortSignal) =>
-    list('merchantOps.activity.list', pay.activityItemSchema, { objectType: 'payment', search: paymentId, limit: 100 }, signal),
-  checkoutSettings: (merchantId: string, signal?: AbortSignal) =>
-    query('merchant.checkoutSettings.get', { merchantId }, pay.checkoutSettingsSchema, signal),
-  ownTier: (merchantId: string, signal?: AbortSignal) => query('merchantControl.tiers.list', { merchantId }, pay.ownTierSchema, signal),
+    queryRecord(PAY_MERCHANT_OPS_ACTIVITY_LIST, { objectType: 'payment', search: paymentId, limit: 100 }, signal),
+  checkoutSettings: (merchantId: string, signal?: AbortSignal) => queryRecord(PAY_MERCHANT_CHECKOUT_SETTINGS_GET, { merchantId }, signal),
+  ownTier: (merchantId: string, signal?: AbortSignal) => queryRecord(PAY_MERCHANT_CONTROL_TIERS_LIST, { merchantId }, signal),
   invoices: (
     filters: { status?: string; search?: string; assetId?: string; from?: string; to?: string },
     cursor: string | undefined,
     signal?: AbortSignal,
   ) =>
-    list(
-      'merchantOps.invoices.list',
-      pay.invoiceSchema,
+    listRecord(
+      PAY_MERCHANT_OPS_INVOICES_LIST,
       { ...(cursor ? { cursor } : {}), ...Object.fromEntries(Object.entries(filters).filter(([, value]) => value)) },
       signal,
     ),
-  invoice: (invoiceId: string, signal?: AbortSignal) => query('merchantOps.invoices.get', { invoiceId }, pay.invoiceSchema, signal),
+  invoice: (invoiceId: string, signal?: AbortSignal) => queryRecord(PAY_MERCHANT_OPS_INVOICES_GET, { invoiceId }, signal),
   createInvoice: (input: {
     requestId: string;
     assetId: string;
@@ -188,25 +217,22 @@ export const paymentsApi = ({ query, mutate, list }: PortalTools) => ({
     description?: string;
     dueAt?: string;
     lineItems?: Array<{ kind: 'charge' | 'credit'; description: string; quantity: string; unitAmount: string }>;
-  }) => mutate('merchantOps.invoices.create', input, pay.invoiceSchema),
-  sendInvoice: (input: { requestId: string; invoiceId: string }) => mutate('merchantOps.invoices.send', input, pay.invoiceSentSchema),
-  reissueInvoiceLink: (input: { requestId: string; invoiceId: string }) =>
-    mutate('merchantOps.invoices.reissueLink', input, pay.invoiceSentSchema),
-  voidInvoice: (input: { requestId: string; invoiceId: string }) => mutate('merchantOps.invoices.void', input, pay.invoiceSchema),
+  }) => mutateRecord(PAY_MERCHANT_OPS_INVOICES_CREATE, input),
+  sendInvoice: (input: { requestId: string; invoiceId: string }) => mutateRecord(PAY_MERCHANT_OPS_INVOICES_SEND, input),
+  reissueInvoiceLink: (input: { requestId: string; invoiceId: string }) => mutateRecord(PAY_MERCHANT_OPS_INVOICES_REISSUE_LINK, input),
+  voidInvoice: (input: { requestId: string; invoiceId: string }) => mutateRecord(PAY_MERCHANT_OPS_INVOICES_VOID, input),
   markInvoicePaid: (input: { requestId: string; invoiceId: string; paymentId: string }) =>
-    mutate('merchantOps.invoices.markPaidByPayment', input, pay.invoiceSchema),
-  payment: (paymentId: string, signal?: AbortSignal) => query('payment.get', { paymentId }, p.paymentSchema, signal),
+    mutateRecord(PAY_MERCHANT_OPS_INVOICES_MARK_PAID_BY_PAYMENT, input),
+  payment: (paymentId: string, signal?: AbortSignal) => queryRecord(PAY_PAYMENT_GET, { paymentId }, signal),
   /** The caller's own saved views and the team's shared ones (M-adv-payments-core-01). */
-  paymentViews: (signal?: AbortSignal) => query('payment.views.list', { limit: 200 }, p.page(paymentViewSchema), signal),
+  paymentViews: (signal?: AbortSignal) => queryRecord(PAY_PAYMENT_VIEWS_LIST, { limit: 200 }, signal),
   createPaymentView: (input: {
     name: string;
     visibility: 'private' | 'shared';
     filters: PaymentViewFilters;
     columns: PaymentViewColumn[];
-  }) => mutate('payment.views.create', input, paymentViewSchema),
-  deletePaymentView: (viewId: string) => mutate('payment.views.delete', { viewId }, paymentViewDeletedSchema),
-  unmaskPayment: (input: { paymentId: string; field: 'customerEmail'; reason: string }) =>
-    mutate('payment.unmask', input, paymentUnmaskedSchema),
-  paymentHistory: (paymentId: string, signal?: AbortSignal) =>
-    query('payment.history', { paymentId, limit: 200 }, z.array(p.paymentEventSchema), signal),
+  }) => mutateRecord(PAY_PAYMENT_VIEWS_CREATE, input),
+  deletePaymentView: (viewId: string) => mutateRecord(PAY_PAYMENT_VIEWS_DELETE, { viewId }),
+  unmaskPayment: (input: { paymentId: string; field: 'customerEmail'; reason: string }) => mutateRecord(PAY_PAYMENT_UNMASK, input),
+  paymentHistory: (paymentId: string, signal?: AbortSignal) => queryRecord(PAY_PAYMENT_HISTORY, { paymentId, limit: 200 }, signal),
 });

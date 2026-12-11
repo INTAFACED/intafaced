@@ -8,7 +8,8 @@
  */
 import * as React from 'react';
 import { AlertDialog as AlertDialogPrimitive } from '@base-ui/react/alert-dialog';
-import { cn, popupMotion, popupSurface } from './cn.js';
+import { cn, dialogMotion, popupSurface } from './cn.js';
+import { usePortalContainer } from './portal-container.js';
 
 /** For confirmations (review an order, cancel an order): focus is trapped and Escape is the only way out besides the buttons. */
 export function AlertDialog(props: AlertDialogPrimitive.Root.Props) {
@@ -23,18 +24,19 @@ export function AlertDialogTrigger(props: AlertDialogPrimitive.Trigger.Props) {
 export const AlertDialogClose = AlertDialogPrimitive.Close;
 
 export function AlertDialogContent({ className, children, ...props }: AlertDialogPrimitive.Popup.Props) {
+  const container = usePortalContainer();
   return (
-    <AlertDialogPrimitive.Portal>
+    <AlertDialogPrimitive.Portal container={container}>
       <AlertDialogPrimitive.Backdrop
         data-slot="alert-dialog-overlay"
-        className="fixed inset-0 isolate z-50 bg-scrim transition-opacity duration-(--if-t-menu) ease-if data-starting-style:opacity-0 data-ending-style:opacity-0"
+        className="fixed inset-0 isolate z-50 bg-scrim transition-opacity duration-(--if-t-fast) ease-if data-starting-style:opacity-0 data-ending-style:opacity-0"
       />
       <AlertDialogPrimitive.Popup
         data-slot="alert-dialog-content"
         className={cn(
           popupSurface,
-          popupMotion,
-          'fixed top-1/2 left-1/2 z-50 w-[calc(100vw-32px)] max-w-sm -translate-x-1/2 -translate-y-1/2 rounded-lg p-6 outline-none',
+          dialogMotion,
+          'fixed top-1/2 left-1/2 z-50 w-[calc(100vw-32px)] max-w-sm -translate-x-1/2 -translate-y-1/2 rounded-md p-5 text-sm outline-none',
           className,
         )}
         {...props}
@@ -53,18 +55,18 @@ export function AlertDialogFooter({ className, ...props }: React.ComponentProps<
   return (
     <div
       data-slot="alert-dialog-footer"
-      className={cn('mt-6 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end', className)}
+      className={cn('mt-5 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end', className)}
       {...props}
     />
   );
 }
 
 export function AlertDialogTitle({ className, ...props }: AlertDialogPrimitive.Title.Props) {
-  return <AlertDialogPrimitive.Title data-slot="alert-dialog-title" className={cn('text-lg font-semibold', className)} {...props} />;
+  return <AlertDialogPrimitive.Title data-slot="alert-dialog-title" className={cn('text-md font-semibold', className)} {...props} />;
 }
 
 export function AlertDialogDescription({ className, ...props }: AlertDialogPrimitive.Description.Props) {
   return (
-    <AlertDialogPrimitive.Description data-slot="alert-dialog-description" className={cn('text-base text-fg-2', className)} {...props} />
+    <AlertDialogPrimitive.Description data-slot="alert-dialog-description" className={cn('text-sm text-fg-2', className)} {...props} />
   );
 }

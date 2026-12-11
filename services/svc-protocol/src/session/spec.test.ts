@@ -149,10 +149,23 @@ describe('expiry', () => {
     }
   });
 
-  it('measures the cap from `validAfter` when the session starts in the future', () => {
-    const start = NOW + 86_400;
-    expect(() => spec({ validAfter: start, validUntil: start + MAX_SESSION_DURATION_SECONDS })).not.toThrow();
-    expect(() => spec({ validAfter: start, validUntil: start + MAX_SESSION_DURATION_SECONDS + 1 })).toThrowError(SessionScopeError);
+  it('measures the 30-day cap from now even when validAfter is in the future (#4562)', () => {
+    // Delayed sessions expiring more than 30 days from grant time would become active
+    // outside listSessions's 30-day grant-log window and stay hidden from the owner.
+    const startSoon = NOW + 86_400;
+    expect(() => spec({ validAfter: startSoon, validUntil: NOW + MAX_SESSION_DURATION_SECONDS })).not.toThrow();
+    for (const window of [
+      { validAfter: startSoon, validUntil: NOW + MAX_SESSION_DURATION_SECONDS + 1 },
+      { validAfter: NOW + MAX_SESSION_DURATION_SECONDS + 86_400, validUntil: NOW + MAX_SESSION_DURATION_SECONDS + 2 * 86_400 },
+    ]) {
+      try {
+        spec(window);
+        throw new Error('a delayed session expiring more than 30 days from now was constructed');
+      } catch (err) {
+        expect(err).toBeInstanceOf(SessionScopeError);
+        expect((err as SessionScopeError).code).toBe('session.duration_exceeded');
+      }
+    }
   });
 
   it('refuses a window that closes before it opens', () => {

@@ -1,5 +1,4 @@
 import { createContext, useContext, type ReactNode } from 'react';
-import { z } from 'zod';
 import { P2P } from './P2P';
 import { BusinessPay } from './BusinessPay';
 import { MerchantPortal, PortalFrame } from './portal/MerchantPortal';
@@ -11,13 +10,11 @@ import { payCopy } from './copy';
 import { PortalNotFound, Redirect } from './portal/chrome/PortalNotFound';
 import { MerchantAccessProvider, useMerchantAccess } from './portal/access/MerchantAccess';
 import { authorityFromAccess } from './portal/access/authority';
-import { useSession } from '../session/session';
+import { useSession } from '../session';
 import { useResource } from '../../shared/resource';
+import { landingOf } from '../../app/location';
 import './pay.css';
-
-const starterFeeRead = z.object({
-  starterFee: z.object({ bps: z.number().int().min(0).max(10_000), source: z.literal('local_test') }).nullable(),
-});
+import { PAY_MERCHANT_STARTER_FEE } from '@intafaced/contracts/pay-merchant-procedures';
 
 const BusinessContext = createContext<PayBusinessAuthority | null>(null);
 /** A future authoritative company membership source may supply this context.
@@ -53,6 +50,9 @@ function PayRooms({ path }: { path: string }) {
   )
     return <P2P key={path} path={path} />;
   const redirect = portalRedirect(path);
+  // The beta may show an old address but keep its new one off (`/pay/developer` shown, `/pay/developer/keys` not): sending
+  // the browser there lands back here and the room stays blank. Then this address draws the room it now lives at.
+  if (redirect && landingOf(redirect) !== redirect) return <PortalEntry key={path} path={redirect} authority={authority} />;
   if (redirect) return <Redirect to={redirect} />;
   if (parsePortalRoute(path)) return <PortalEntry key={path} path={path} authority={authority} />;
   // The older sandbox tools stay reachable by address only (`?view=tools`).
@@ -68,10 +68,7 @@ function PayRooms({ path }: { path: string }) {
 /** The fee INTAFACED has published for new accounts (#4897), read once so onboarding can show it. */
 function PortalEntry({ path, authority }: { path: string; authority: PayBusinessAuthority | null }) {
   const { api, userId } = useSession();
-  const fee = useResource(
-    (signal) => api.query('pay', 'merchant.starterFee', undefined, starterFeeRead, { signal }),
-    `pay:starter-fee:${userId ?? 'anon'}`,
-  );
+  const fee = useResource((signal) => api.call(PAY_MERCHANT_STARTER_FEE, undefined, { signal }), `pay:starter-fee:${userId ?? 'anon'}`);
   const starterFee = fee.resource.status === 'ready' ? (fee.resource.data.starterFee ?? null) : null;
   return <MerchantPortal path={path} authority={authority} starterFee={starterFee} />;
 }

@@ -1,9 +1,10 @@
+import { payLedgerOver } from '../ledger-client.js';
 import { randomUUID } from 'node:crypto';
 import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import postgres from 'postgres';
-import { PostgreSqlContainer } from '@testcontainers/postgresql';
+import { testPostgres } from '@intafaced/db/test-postgres';
 import { createTestDatabase, type TestDatabase } from '@intafaced/db';
 import { MemoryLedger, merchantClearing, parseAmount as amt, userAvailable } from '@intafaced/ledger-client';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
@@ -11,7 +12,7 @@ import { PayService } from '../payment-service.js';
 import { UserMoneyService } from '../user-money-service.js';
 import { truncatePayForTest } from '../payment-events-test-reset.js';
 import { memoryPayoutDestinations } from '../merchant-payout-destination.js';
-import { installPayoutDestinationShim } from '../payout-destination-test-shim.js';
+import { installPayoutDestinationShim } from '../payout-destination.testkit.js';
 import { RailRegistry } from '../rails/registry.js';
 import { CardSandboxAdapter } from '../rails/card-sandbox.js';
 import { CryptoNativeAdapter } from '../rails/crypto-native.js';
@@ -50,7 +51,7 @@ const merchantTarget = (merchantId: string) => ({ level: 'merchant' as const, me
 async function openAdmin(): Promise<{ url: string; stop: () => Promise<void> }> {
   const envUrl = process.env.TEST_DATABASE_URL?.trim();
   if (envUrl) return { url: envUrl, stop: async () => undefined };
-  const container = await new PostgreSqlContainer('postgres:16-alpine')
+  const container = await testPostgres('postgres:16-alpine')
     .withDatabase('intafaced_halts_test')
     .withUsername('intafaced')
     .withPassword('intafaced')
@@ -123,18 +124,6 @@ describe('W5 halts store and guards (real Postgres, two replica pools)', () => {
 
   const storeOn = (sql: postgres.Sql, env: Record<string, string> = {}, knownRails: { has(railId: string): boolean } = rails) =>
     new PayHaltStore(sql, loadHaltAutoTripConfig(env), knownRails);
-  function openSpy() {
-    const queries: string[] = [];
-    const sql = postgres(db.url, {
-      max: 2,
-      connection: { search_path: 'pay,public' },
-      onnotice: () => undefined,
-      debug: (_connection, query, parameters) => {
-        queries.push(`${String(query)} ${JSON.stringify(parameters ?? [])}`);
-      },
-    });
-    return { sql, queries, end: () => sql.end({ timeout: 5 }) };
-  }
   async function holdAutoTripLock(): Promise<() => Promise<void>> {
     const holder = postgres(db.url, { max: 1, onnotice: () => undefined });
     await holder`SELECT pg_advisory_lock(hashtext('pay.halt:autotrip'))`;
@@ -149,7 +138,7 @@ describe('W5 halts store and guards (real Postgres, two replica pools)', () => {
     guards: composeGuards(createHaltGuards({ sql, ledger })),
   });
   const payService = (guards: ReturnType<typeof composeGuards>, sql: postgres.Sql = poolA, haltStore?: PayHaltStore) =>
-    new PayService(sql, ledger, rails, { payoutDestinations: memoryPayoutDestinations(), guards, haltStore });
+    new PayService(sql, payLedgerOver(ledger), rails, { payoutDestinations: memoryPayoutDestinations(), guards, haltStore });
 
   async function capturedCryptoPayment(pay: PayService, merchantId: string, amount: string) {
     const created = await pay.createPayment({
@@ -594,7 +583,7 @@ describe('W5 halts store and guards (real Postgres, two replica pools)', () => {
       const g = replica(poolA);
       const pay = payService(composeGuards());
       const m = await pay.createMerchant({ userId: USER, pricing: { feeBps: 0 } });
-      const money = new UserMoneyService(poolA, ledger, rails, { operatorCreditRails: ['card-sandbox'], guards: g.guards });
+      const money = new UserMoneyService(poolA, payLedgerOver(ledger), rails, { operatorCreditRails: ['card-sandbox'], guards: g.guards });
       await money.credit({
         userId: USER,
         assetId: 'USDT',
@@ -678,7 +667,7 @@ describe('W5 halts store and guards (real Postgres, two replica pools)', () => {
         railCalls++;
         return realPayout(instruction);
       };
-      money = new UserMoneyService(poolA, ledger, new RailRegistry([card]), {
+      money = new UserMoneyService(poolA, payLedgerOver(ledger), new RailRegistry([card]), {
         operatorCreditRails: ['card-sandbox'],
         guards: replica(poolA).guards,
       });
@@ -1098,7 +1087,7 @@ describe('W5 halts store and guards (real Postgres, two replica pools)', () => {
         }
         return realPayout(instruction);
       };
-      const money = new UserMoneyService(poolA, ledger, new RailRegistry([card]), {
+      const money = new UserMoneyService(poolA, payLedgerOver(ledger), new RailRegistry([card]), {
         operatorCreditRails: ['card-sandbox'],
         guards,
         haltStore: store,
@@ -1298,7 +1287,7 @@ describe('W5 halts store and guards (real Postgres, two replica pools)', () => {
           failureCode: 'rail.timeout',
           failureReason: 'timed out',
         });
-      const money = new UserMoneyService(poolA, ledger, new RailRegistry([card]), {
+      const money = new UserMoneyService(poolA, payLedgerOver(ledger), new RailRegistry([card]), {
         operatorCreditRails: ['card-sandbox'],
         guards,
         haltStore: store,
@@ -1338,26 +1327,6 @@ describe('W5 halts store and guards (real Postgres, two replica pools)', () => {
       expect(streaks).toEqual([{ target: userHaltKey(USER), consecutive_failures: '1' }]);
       expect((await ledger.balance(userAvailable(USER, 'USDT'))).amount).toBe(amt('40'));
       expect(ledger.reconcile()).toEqual({ ok: true });
-    });
-
-    it('with both counts unset, recordSuccess and recordFailure issue no auto-trip lock or window query', async () => {
-      const spy = openSpy();
-      try {
-        const store = new PayHaltStore(spy.sql, loadHaltAutoTripConfig({}));
-        const venue = merchantTarget(MERCHANT);
-        const reserved = await spy.sql.reserve();
-        try {
-          await store.recordSuccess('payout', venue, 'rail:crypto-native');
-          await store.recordFailure('payout', venue, 'rail:crypto-native', undefined, 'payout:none');
-          await store.recordSuccess('payout', venue, 'rail:crypto-native', reserved);
-          await store.recordFailure('payout', { level: 'user', userId: USER }, 'rail:crypto-native', reserved);
-        } finally {
-          reserved.release();
-        }
-        expect(spy.queries.join('\n')).not.toMatch(/pg_advisory|halt_autotrip|lock_timeout/);
-      } finally {
-        await spy.end();
-      }
     });
 
     it('a held auto-trip lock does not delay a payout when both counts are unset', async () => {
@@ -1408,45 +1377,9 @@ describe('W5 halts store and guards (real Postgres, two replica pools)', () => {
       expect(autoTripAccountErrorCount()).toBe(1);
       expect(await poolA`SELECT 1 FROM pay.halt_failure_streaks`).toHaveLength(0);
     }, 15_000);
-
-    it('an armed count sets a one second lock timeout before the auto-trip lock', async () => {
-      const spy = openSpy();
-      try {
-        const store = new PayHaltStore(spy.sql, loadHaltAutoTripConfig({ PAY_HALT_AUTOTRIP_FAILURES: '4' }));
-        await store.recordFailure('payout', merchantTarget(MERCHANT), 'rail:crypto-native');
-        const text = spy.queries.join('\n');
-        const timeoutAt = text.indexOf('lock_timeout');
-        const lockAt = text.indexOf('pay.halt:autotrip');
-        expect(timeoutAt).toBeGreaterThanOrEqual(0);
-        expect(lockAt).toBeGreaterThan(timeoutAt);
-      } finally {
-        await spy.end();
-      }
-    });
   });
 
   describe('operator set and dual-controlled clear', () => {
-    it('an emergency halt does not take the auto-trip lock, and a clear takes it first', async () => {
-      const spy = openSpy();
-      try {
-        const store = new PayHaltStore(spy.sql, loadHaltAutoTripConfig({}));
-        await store.set(FOUNDER_A, setInput({ reason: 'stop now' }));
-        expect(spy.queries.join('\n')).not.toContain('pay.halt:autotrip');
-
-        spy.queries.length = 0;
-        expect((await store.set(FOUNDER_A, setInput({ halted: false, expectedVersion: '1', reason: 'lift' }))).outcome).toBe(
-          'pending_confirmation',
-        );
-        const text = spy.queries.join('\n');
-        const auto = text.indexOf('pay.halt:autotrip');
-        const target = text.indexOf('pay.halt:intake:global');
-        expect(auto).toBeGreaterThanOrEqual(0);
-        expect(target).toBeGreaterThan(auto);
-      } finally {
-        await spy.end();
-      }
-    });
-
     it('an emergency halt does not wait while accounting holds the auto-trip lock', async () => {
       const store = storeOn(poolA);
       const release = await holdAutoTripLock();

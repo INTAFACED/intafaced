@@ -15,6 +15,7 @@ import { AuthService } from './auth-service.js';
 import { issueAccessToken } from '@intafaced/auth';
 import { mergeRouters } from '@intafaced/contracts';
 import { createIdentityRouter } from '../router.js';
+import { createApiKeyAccountRouter } from '../api-key-account-router.js';
 import { createApiKeyIpRouter } from '../api-key-ip-router.js';
 import { createApiKeyOriginRouter } from '../api-key-origin-router.js';
 import { createApiKeyProductRouter } from '../api-key-product-router.js';
@@ -28,7 +29,6 @@ import {
   buildAuthenticatorData,
   buildClientDataJSON,
   coseKeyFromJwk,
-  generateChallenge,
   type AuthenticationResponseJSON,
   type RegistrationResponseJSON,
 } from './webauthn.js';
@@ -178,10 +178,6 @@ if (!available) {
     return started;
   }
 
-  function allow(userId: string, merchantId = MERCHANT) {
-    grants.set(`${userId}:${merchantId}`, { refundsCreate: true, payoutSend: true });
-  }
-
   async function enrolPasskey(userId: string) {
     const authenticator = syncedPasskey();
     const options = await auth.startWebauthnRegistration(userId, PASSWORD_SESSION);
@@ -189,14 +185,11 @@ if (!available) {
     return authenticator;
   }
 
-  function replayProof(assertion: AuthenticationResponseJSON, challenge: string) {
-    return { webauthn: assertion, webauthnChallenge: challenge };
-  }
-
   const signingKey = randomBytes(32);
   const appRouter = mergeRouters(
     createApiKeyOriginRouter(db.sql, auth, auth),
     createApiKeyProductRouter(db.sql, auth, auth),
+    createApiKeyAccountRouter(db.sql, auth, auth, 5),
     createIdentityRouter(auth, rank, { registrationOpen: true }),
     createApiKeyIpRouter(db.sql, auth, auth),
     createApiKeyRotateRouter(db.sql, auth, auth),
@@ -596,6 +589,60 @@ if (!available) {
       await expect(
         asKey.apiKeys.create({ name: 'child', scopes: ['trade:read'], factorProof: await freshProof(session) }),
       ).rejects.toMatchObject({ code: 'FORBIDDEN' });
+      expect(await keyCount(session.userId)).toBe('1');
+    });
+
+    it('the older create door never mints an unsigned key that can place orders', async () => {
+      const session = await register();
+      const { secret } = await enrolTotp(session.userId);
+      const c = await caller(session);
+      const factorProof = { totpCode: totpNext(secret) };
+      await c.apiKeys.create({ name: 'bot', scopes: ['trade:write'], factorProof }).catch(() => undefined);
+      const unsigned = await db.sql`SELECT scopes FROM api_keys WHERE user_id = ${session.userId} AND require_signature = false`;
+      expect(unsigned).toHaveLength(0);
+    });
+
+    it('every older create door refuses order and copy-trading scopes, points to developerKeys.create, and does not spend the factor', async () => {
+      const session = await register();
+      await enrolTotp(session.userId);
+      const c = await caller(session);
+      const sub = await auth.createSubAccount(session.userId, 'desk-sub');
+      const proof = await freshProof(session, 'create');
+      const refused = {
+        code: 'BAD_REQUEST',
+        message: expect.stringMatching(/developerKeys\.create.*\[identity\.use_developer_keys_create\]/),
+      };
+
+      for (const scopes of [['trade:write'], ['copy:lead'], ['trade:write', 'copy:lead'], ['copy:follow']]) {
+        await expect(c.apiKeys.create({ name: 'bot', scopes, factorProof: proof })).rejects.toMatchObject(refused);
+        await expect(c.mintApiKeyWithIpAllowlist({ name: 'bot', scopes, ips: [], factorProof: proof })).rejects.toMatchObject(refused);
+        await expect(c.mintApiKeyWithOriginAllowlist({ name: 'bot', scopes, origins: [], factorProof: proof })).rejects.toMatchObject(
+          refused,
+        );
+        await expect(c.mintApiKeyWithProductScope({ name: 'bot', scopes, products: [], factorProof: proof })).rejects.toMatchObject(
+          refused,
+        );
+        await expect(c.mintApiKeyBoundToAccount({ name: 'bot', scopes, accountId: sub.id, factorProof: proof })).rejects.toMatchObject(
+          refused,
+        );
+        await expect(c.attribution.mint({ name: 'bot', scopes, factorProof: proof })).rejects.toMatchObject(refused);
+      }
+
+      expect(await keyCount(session.userId)).toBe('0');
+      expect(await auditCount(session.userId)).toBe('0');
+
+      // The proof was not spent by any refusal and still creates a non-order key.
+      const readKey = await c.apiKeys.create({ name: 'reader', scopes: ['trade:read'], factorProof: proof });
+      expect(readKey.key).toBeTruthy();
+      expect(await keyCount(session.userId)).toBe('1');
+      expect(await auditCount(session.userId)).toBe('1');
+
+      // A delegate key calling apiKeys.create with copy:lead still receives the delegate refusal (J-copy-bots-otc-07).
+      const asKey = await caller(session, { apiKeyId: readKey.id });
+      await expect(asKey.apiKeys.create({ name: 'child', scopes: ['copy:lead'] })).rejects.toMatchObject({
+        code: 'FORBIDDEN',
+        message: 'A delegate cannot grant further',
+      });
       expect(await keyCount(session.userId)).toBe('1');
     });
   });

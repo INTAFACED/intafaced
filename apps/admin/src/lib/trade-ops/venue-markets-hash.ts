@@ -31,14 +31,14 @@ function canonicalJson(value: unknown): string {
 const hash = (body: unknown) => `sha256:${createHash('sha256').update(canonicalJson(body)).digest('hex')}`;
 
 /** A decimal in the one spelling svc-trade binds: `5.50` → `5.5`, `5.000` → `5`. */
-export function canonicalVenueDecimal(value: string): string {
+function canonicalVenueDecimal(value: string): string {
   const [whole, frac = ''] = value.trim().split('.');
   const f = frac.replace(/0+$/, '');
   return f === '' ? whole! : `${whole}.${f}`;
 }
 
 /** A time in the one form svc-trade binds (ISO, UTC, milliseconds). Throws on a time svc-trade refuses. */
-export function canonicalVenueTime(value: string): string {
+function canonicalVenueTime(value: string): string {
   const at = strictVenueTime(value);
   if (at === null) throw new Error(`${JSON.stringify(value)} is not a time svc-trade takes`);
   return at;

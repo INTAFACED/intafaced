@@ -2,7 +2,7 @@ import { close, instanceOf, isDue, step } from './evaluate.js';
 import { ALERT_EVALUATOR_ACTOR, ALERT_EVALUATOR_REASON, fingerprintOf, pipelineHeartbeatKey, type AlertDeskStore } from './desk-store.js';
 import type { AlertRuleStore } from './rules.js';
 import type { SignalReader } from './signals.js';
-import type { AlertEventName, AlertOutbox, AlertStateStore } from './state-store.js';
+import type { AlertEventName, AlertStateStore } from './state-store.js';
 
 /** The part of the event bus the publisher needs; `@intafaced/events` bus implementations satisfy it. */
 export interface AlertBus {
@@ -41,7 +41,9 @@ export class AlertEvaluator {
     let resolved = 0;
     let cursor: { folder: string; group: string; name: string; id: string } | undefined;
     const count = (result: { transitions: readonly { kind: string }[] } | null): void => {
-      for (const t of result?.transitions ?? []) t.kind === 'opened' ? (opened += 1) : (resolved += 1);
+      for (const t of result?.transitions ?? [])
+        if (t.kind === 'opened') opened += 1;
+        else resolved += 1;
     };
     for (;;) {
       // Retired rules are listed too: one that was firing when it was retired is closed here.
@@ -83,33 +85,5 @@ export class AlertEvaluator {
       });
     }
     return { evaluated, opened, resolved };
-  }
-}
-
-/**
- * Publishes the outbox in order. A row stays pending until the bus accepts it; a crash between accept and mark republishes the same
- * business key, which the bus drops as a duplicate and consumers handle idempotently.
- */
-export class AlertOutboxPublisher {
-  constructor(
-    private readonly outbox: AlertOutbox,
-    private readonly bus: AlertBus,
-    private readonly now: () => string = () => new Date().toISOString(),
-  ) {}
-
-  async runOnce(limit = 50): Promise<number> {
-    let published = 0;
-    for (const row of await this.outbox.pending(limit)) {
-      try {
-        await this.bus.publish(row.event, row.payload as never, { idempotencyKey: row.idempotencyKey });
-        await this.outbox.markPublished(row.id, this.now());
-        published += 1;
-      } catch (err) {
-        await this.outbox.markFailed(row.id, err instanceof Error ? err.message : 'publish failed');
-        // Keep order: a later row must not overtake a failed one.
-        break;
-      }
-    }
-    return published;
   }
 }

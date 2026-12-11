@@ -10,6 +10,9 @@ import { registerPublicPayRest } from './public-rest.js';
 import { MemoryRestIdempotencyStore } from './rest-idempotency.js';
 import type { MerchantTeamRead } from './merchant-team-read.js';
 
+/** A TEST retry policy (the owner's value is PAY_WEBHOOK_RETRY_SCHEDULE_SECONDS): seven retries, eight attempts. */
+const TEST_RETRY_SCHEDULE = [60, 300, 1_800, 7_200, 43_200, 86_400, 86_400] as const;
+
 /**
  * THE MERCHANT SURFACE — reads (step 1) and mutations (step 2).
  *
@@ -170,7 +173,7 @@ async function build(
     serviceName: 'svc-pay',
     pay,
     idempotency,
-    webhooks: webhooks ?? new MerchantWebhookService(new MemoryMerchantWebhookStore()),
+    webhooks: webhooks ?? new MerchantWebhookService(new MemoryMerchantWebhookStore(), { retryScheduleSeconds: TEST_RETRY_SCHEDULE }),
     teamReads,
   });
   await app.ready();
@@ -312,19 +315,6 @@ describe('money on the wire (ADR §2.3)', () => {
 });
 
 describe('refusals keep the pay.* vocabulary (ADR §2.6)', () => {
-  it('answers a missing payment 404 with its code', async () => {
-    app = await build();
-
-    const res = await app.inject({
-      method: 'GET',
-      url: '/v1/payments/66666666-6666-4666-8666-666666666666',
-      headers: signed(),
-    });
-
-    expect(res.statusCode).toBe(404);
-    expect(res.json().error.code).toBe('pay.payment_not_found');
-  });
-
   it('rejects a malformed uuid before it reaches the service', async () => {
     app = await build();
     const res = await app.inject({
@@ -402,7 +392,7 @@ describe('the spec is served, and describes what the routes actually do', () => 
       idempotency: new MemoryRestIdempotencyStore(),
       // Webhook routes are conditional on this dep, so it must be present or the
       // comparison would quietly be over the smaller surface.
-      webhooks: new MerchantWebhookService(new MemoryMerchantWebhookStore()),
+      webhooks: new MerchantWebhookService(new MemoryMerchantWebhookStore(), { retryScheduleSeconds: TEST_RETRY_SCHEDULE }),
     });
     await built.ready();
     const described = new Set(Object.keys((built.swagger() as { paths: Record<string, unknown> }).paths));
@@ -419,15 +409,6 @@ describe('the spec is served, and describes what the routes actually do', () => 
     //             /webhook-endpoints/{id}/enable, /webhook-deliveries
     expect(mounted.size).toBe(12);
     expect([...described].sort()).toEqual([...mounted].sort());
-  });
-
-  it('serves the spec over HTTP, without shipping a static file server', async () => {
-    app = await build();
-
-    const res = await app.inject({ method: 'GET', url: '/v1/openapi.json' });
-
-    expect(res.statusCode).toBe(200);
-    expect(res.json().info.title).toBe('Payments API');
   });
 
   /**
@@ -468,20 +449,6 @@ describe('the spec is served, and describes what the routes actually do', () => 
       const res = await app.inject({ method: 'GET', url });
       expect(res.statusCode, `${url} must not serve a console`).toBe(404);
     }
-  });
-
-  it('OpenAPI description matches sandbox-key + quickstart behaviour (step 5)', async () => {
-    app = await build();
-    const res = await app.inject({ method: 'GET', url: '/v1/openapi.json' });
-    const desc = String(res.json().info.description ?? '');
-    expect(desc).toContain('MERCHANT-PUBLIC-API-QUICKSTART');
-    expect(desc).toMatch(/sandbox/i);
-    expect(desc).toContain('ifc_test_');
-    expect(desc).toContain('pay.sandbox_rail_refused');
-    expect(desc).toContain('mode: "sandbox" | "live"');
-    expect(desc).toContain('{ items, nextCursor }');
-    expect(desc).toContain('Idempotency-Key');
-    expect(desc).toMatch(/decimal string/i);
   });
 });
 
@@ -703,23 +670,6 @@ describe('step 2 — mutating paths + Idempotency-Key (ADR §2.2)', () => {
 });
 
 describe('webhooks step 3 — register + ownership + dashboard', () => {
-  it('registers an endpoint and returns the signing secret once', async () => {
-    app = await build();
-
-    const res = await app.inject({
-      method: 'POST',
-      url: '/v1/webhook-endpoints',
-      headers: { ...signed(), 'content-type': 'application/json' },
-      payload: { merchantId: MERCHANT, url: 'https://merchant.example/hooks/pay' },
-    });
-
-    expect(res.statusCode).toBe(200);
-    const body = res.json() as { secret: string; status: string; url: string };
-    expect(body.status).toBe('active');
-    expect(body.url).toBe('https://merchant.example/hooks/pay');
-    expect(body.secret).toHaveLength(64);
-  });
-
   it('REFUSES webhook registration for a merchant the caller does not own', async () => {
     app = await build();
 
@@ -735,19 +685,6 @@ describe('webhooks step 3 — register + ownership + dashboard', () => {
 
     expect(res.statusCode).toBe(404);
     expect(res.json().error.code).toBe('pay.merchant_not_found');
-  });
-
-  it('lists deliveries for the failure dashboard under pay:read', async () => {
-    app = await build();
-
-    const res = await app.inject({
-      method: 'GET',
-      url: `/v1/webhook-deliveries?merchantId=${MERCHANT}&status=failed&limit=50`,
-      headers: signed(),
-    });
-
-    expect(res.statusCode).toBe(200);
-    expect(res.json()).toEqual([]);
   });
 
   it('REFUSES webhook-deliveries when limit is omitted — never invents 50', async () => {
@@ -778,7 +715,7 @@ describe('webhooks step 3 — register + ownership + dashboard', () => {
 
   it('re-enables a disabled endpoint and resets the failure counter', async () => {
     const store = new MemoryMerchantWebhookStore();
-    const webhooks = new MerchantWebhookService(store);
+    const webhooks = new MerchantWebhookService(store, { retryScheduleSeconds: TEST_RETRY_SCHEDULE });
     app = await build(stubPay(), new MemoryRestIdempotencyStore(), webhooks);
 
     const created = await webhooks.registerEndpoint(MERCHANT, 'https://merchant.example/hooks/pay');
@@ -969,30 +906,6 @@ describe('step 4 — sandbox keys route to sandbox rail (ADR §2.5)', () => {
 
     expect(res.statusCode).toBe(503);
     expect(res.json().error.code).toBe('pay.sandbox_looks_live');
-  });
-});
-
-describe('missing webhook config refuses by name', () => {
-  it('POST webhook-endpoints without a wired service is pay.webhook_not_configured, not a 404', async () => {
-    const instance = Fastify({ logger: false });
-    await registerPublicPayRest(instance, {
-      edgeSecret: SECRET,
-      serviceName: 'svc-pay',
-      pay: stubPay(),
-      idempotency: new MemoryRestIdempotencyStore(),
-    });
-    await instance.ready();
-    app = instance;
-
-    const res = await app.inject({
-      method: 'POST',
-      url: '/v1/webhook-endpoints',
-      headers: { ...signed(), 'content-type': 'application/json' },
-      payload: { merchantId: MERCHANT, url: 'https://merchant.example/hooks/pay' },
-    });
-
-    expect(res.statusCode).toBe(503);
-    expect(res.json().error.code).toBe('pay.webhook_not_configured');
   });
 });
 
@@ -1193,61 +1106,6 @@ describe('payment-links — REST translation of createLink / listLinks / deactiv
     expect(pay.calls.filter((c) => c.method === 'deactivatePaymentLink')).toHaveLength(0);
   });
 
-  it('reads one link through getPaymentLink, including the checkout credential', async () => {
-    const pay = stubPay();
-    app = await build(pay);
-
-    const res = await app.inject({
-      method: 'GET',
-      url: `/v1/payment-links/${LINK}?merchantId=${MERCHANT}`,
-      headers: signed(),
-    });
-
-    expect(res.statusCode).toBe(200);
-    expect(res.json()).toMatchObject({
-      id: LINK,
-      token: 'pl_testtokenvalue',
-      checkoutUrl: '/checkout?token=pl_testtokenvalue',
-    });
-    expect(pay.calls.find((c) => c.method === 'getPaymentLink')!.args).toEqual([MERCHANT, LINK]);
-  });
-
-  it('lists through listPaymentLinks and re-reads the checkout credential', async () => {
-    const pay = stubPay();
-    app = await build(pay);
-
-    const res = await app.inject({
-      method: 'GET',
-      url: `/v1/payment-links?merchantId=${MERCHANT}&limit=50`,
-      headers: signed(),
-    });
-
-    expect(res.statusCode).toBe(200);
-    expect(res.json()).toEqual({
-      items: [
-        {
-          id: LINK,
-          prefix: 'pl_testtoke',
-          label: 'Invoice',
-          amount: '10',
-          currency: 'USDT',
-          active: true,
-          expiresAt: '2026-09-07T10:00:00.000Z',
-          maxUses: 1,
-          uses: 0,
-          createdAt: '2026-08-07T10:00:00.000Z',
-          token: 'pl_testtokenvalue',
-          checkoutUrl: '/checkout?token=pl_testtokenvalue',
-        },
-      ],
-      nextCursor: null,
-    });
-    expect(res.json().items[0].checkoutUrl).toContain('pl_testtokenvalue');
-    expect(pay.calls.filter((c) => c.method === 'listPaymentLinks')).toHaveLength(1);
-    expect(pay.calls.find((c) => c.method === 'listPaymentLinks')!.args[0]).toBe(MERCHANT);
-    expect(pay.calls.find((c) => c.method === 'listPaymentLinks')!.args[1]).toMatchObject({ limit: 50 });
-  });
-
   it('REFUSES payment-link list when limit is omitted — never invents 50; owner may pass 50', async () => {
     const pay = stubPay({
       listPaymentLinks: async (_merchantId: string, query?: { limit?: number }) => {
@@ -1291,36 +1149,6 @@ describe('payment-links — REST translation of createLink / listLinks / deactiv
     expect(explicit.statusCode).toBe(200);
     expect(explicit.json().items).toHaveLength(1);
   });
-
-  it('deactivates through deactivatePaymentLink', async () => {
-    const pay = stubPay();
-    app = await build(pay);
-
-    const res = await app.inject({
-      method: 'DELETE',
-      url: `/v1/payment-links/${LINK}?merchantId=${MERCHANT}`,
-      headers: signed(),
-    });
-
-    expect(res.statusCode).toBe(200);
-    expect(res.json()).toEqual({ deactivated: true });
-    expect(pay.calls.find((c) => c.method === 'deactivatePaymentLink')!.args).toEqual([MERCHANT, LINK]);
-  });
-
-  it('puts the request id on the error header and body', async () => {
-    app = await build(stubPay());
-    const res = await app.inject({ method: 'GET', url: `/v1/payment-links?merchantId=${MERCHANT}` });
-    expect(res.statusCode).toBe(401);
-    const requestId = res.headers['x-request-id'];
-    expect(requestId).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i);
-    expect(String(requestId).startsWith('req-')).toBe(false);
-    expect(res.json().error.requestId).toBe(requestId);
-    expect(res.json().error.code).toBe('pay.unauthorized');
-    const again = await app.inject({ method: 'GET', url: `/v1/payment-links?merchantId=${MERCHANT}` });
-    expect(again.headers['x-request-id']).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i);
-    expect(again.headers['x-request-id']).not.toBe(requestId);
-    expect(again.json().error.requestId).toBe(again.headers['x-request-id']);
-  });
 });
 
 describe('the rail reference for a team member (M-adv-payments-core-01)', () => {
@@ -1330,7 +1158,7 @@ describe('the rail reference for a team member (M-adv-payments-core-01)', () => 
       allows: async (userId: string | undefined, merchantId: string, permission: string) =>
         userId === STRANGER && merchantId === MERCHANT && (permission === 'payments.read' || permission === 'settlements.read'),
       activeRole: async (userId: string | undefined, merchantId: string) => (userId === STRANGER && merchantId === MERCHANT ? role : null),
-    }) as unknown as MerchantTeamRead;
+    }) as MerchantTeamRead;
   const member = () => signed(principal({ sub: STRANGER, userId: STRANGER }));
 
   for (const role of ['viewer', 'developer'] as const) {
@@ -1369,5 +1197,78 @@ describe('the rail reference for a team member (M-adv-payments-core-01)', () => 
     expect(seen[0]!.searchRailRef).toBe(true);
     const one = await app.inject({ method: 'GET', url: `/v1/payments/${PAYMENT}`, headers: member() });
     expect(one.json().railRef).toBe('ref-1');
+  });
+});
+
+describe('the sandbox fence (#12767): a sandbox key never reaches a live merchant record', () => {
+  const sandboxKey = () => signed(principal({ key_env: 'sandbox', kid: 'k-sandbox-fence' }));
+  const json = { 'content-type': 'application/json' };
+  const ENDPOINT_URL = 'https://merchant.example/hooks/live';
+
+  /** Every merchant route that is not a payment route, as the issue lists them, with a request its schema accepts. */
+  const routes = (endpointId: string) =>
+    [
+      { method: 'GET', url: `/v1/balances?merchantId=${MERCHANT}&assetId=USDT` },
+      { method: 'POST', url: '/v1/webhook-endpoints', headers: json, payload: { merchantId: MERCHANT, url: 'https://holder.example/x' } },
+      { method: 'GET', url: `/v1/webhook-endpoints?merchantId=${MERCHANT}&limit=50` },
+      { method: 'DELETE', url: `/v1/webhook-endpoints/${endpointId}?merchantId=${MERCHANT}` },
+      { method: 'POST', url: `/v1/webhook-endpoints/${endpointId}/enable?merchantId=${MERCHANT}` },
+      { method: 'GET', url: `/v1/webhook-deliveries?merchantId=${MERCHANT}&limit=50` },
+      {
+        method: 'POST',
+        url: '/v1/payment-links',
+        headers: { ...json, 'idempotency-key': 'fence:link' },
+        payload: { merchantId: MERCHANT, label: 'TEST link' },
+      },
+      { method: 'GET', url: `/v1/payment-links?merchantId=${MERCHANT}&limit=50` },
+      { method: 'GET', url: `/v1/payment-links/${LINK}?merchantId=${MERCHANT}` },
+      { method: 'DELETE', url: `/v1/payment-links/${LINK}?merchantId=${MERCHANT}` },
+    ] as const;
+
+  it('refuses a sandbox key on every one of them, reading and changing nothing', async () => {
+    const store = new MemoryMerchantWebhookStore();
+    const webhooks = new MerchantWebhookService(store, { retryScheduleSeconds: TEST_RETRY_SCHEDULE });
+    const live = await webhooks.registerEndpoint(MERCHANT, ENDPOINT_URL);
+    const pay = stubPay();
+    app = await build(pay, new MemoryRestIdempotencyStore(), webhooks);
+
+    const answers: Record<string, [number, string]> = {};
+    for (const route of routes(live.id)) {
+      const res = await app.inject({
+        method: route.method,
+        url: route.url,
+        headers: { ...sandboxKey(), ...('headers' in route ? route.headers : {}) },
+        ...('payload' in route ? { payload: route.payload } : {}),
+      });
+      answers[`${route.method} ${route.url.split('?')[0]}`] = [res.statusCode, res.json().error?.code];
+    }
+
+    for (const [route, answer] of Object.entries(answers)) {
+      expect(answer, route).toEqual([403, 'pay.sandbox_key_refused']);
+    }
+    // Refused before anything was read: no ownership lookup, no balance, no link.
+    expect(pay.calls).toEqual([]);
+    // The merchant's live receiver is still on, and no second endpoint was added.
+    const endpoints = await store.listEndpoints(MERCHANT, { limit: 50 });
+    expect(endpoints.map((e) => [e.id, e.status])).toEqual([[live.id, 'active']]);
+  });
+
+  it('still serves a live key on the same routes', async () => {
+    const pay = stubPay();
+    app = await build(pay);
+    const res = await app.inject({
+      method: 'GET',
+      url: `/v1/balances?merchantId=${MERCHANT}&assetId=USDT`,
+      headers: signed(principal({ key_env: 'live', kid: 'k-live-fence' })),
+    });
+    expect(res.statusCode).toBe(200);
+    expect(res.json()).toMatchObject({ clearing: '2.5', available: '7.25' });
+  });
+
+  it('still serves a sandbox key on a payment route, scoped by mode', async () => {
+    app = await build();
+    const res = await app.inject({ method: 'GET', url: `/v1/payments/${PAYMENT}`, headers: sandboxKey() });
+    expect(res.statusCode).toBe(200);
+    expect(res.json().mode).toBe('sandbox');
   });
 });

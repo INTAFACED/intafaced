@@ -5,19 +5,16 @@
 import { z } from 'zod';
 import {
   SAME_PERSON_ACTION_TYPES,
-  actionApprovalApproveInputSchema,
+  type SamePersonActionType,
   actionApprovalConsumeInputSchema,
-  actionApprovalIdInputSchema,
-  actionApprovalPoliciesReadSchema,
-  actionApprovalProposeInputSchema,
   actionApprovalSchema,
-  protectedProcedure,
-  router,
-  scopedProcedure,
-  serviceProcedure,
-  TRPCError,
-} from '@intafaced/contracts';
+} from '@intafaced/contracts/action-approval';
+import { type DeviceApprovalBinding, type WithdrawTokenApproval, withdrawTokenApprovalSchema } from '@intafaced/contracts/device-signature';
+import { protectedProcedure, router, scopedProcedure, serviceProcedure, TRPCError } from '@intafaced/contracts/trpc';
 import { AuthError as GuardError, hasScope, requireMfa } from '@intafaced/auth';
+import { IDENTITY_ACTION_APPROVAL_LIST } from '@intafaced/contracts/identity-action-approval-procedures';
+import { mountRecord } from '@intafaced/contracts/procedure-mount';
+import { codedRefusal } from './record-refusal.js';
 import { ActionApprovalError, type ActionApprovalService } from './auth/action-approval-service.js';
 import {
   isInteractiveFounderPrincipal,
@@ -26,7 +23,16 @@ import {
   type ApprovalSubject,
 } from './auth/action-approval-audience.js';
 import { AuthError, type AuthService } from './auth/auth-service.js';
+import { stepUpPurposeOf } from './auth/passkey-purposes.js';
+import { TradeIdentityAuthError } from './auth/trade-identity-auth.js';
 import { userCopy } from './user-copy.js';
+import {
+  IDENTITY_ACTION_APPROVAL_REJECT,
+  IDENTITY_ACTION_APPROVAL_PROPOSE,
+  IDENTITY_ACTION_APPROVAL_APPROVE,
+  IDENTITY_ACTION_APPROVAL_POLICIES,
+  IDENTITY_ACTION_APPROVAL_REVOKE,
+} from '@intafaced/contracts/identity-action-approval-records';
 
 /**
  * Proves ONE fresh second factor for this user and session, or throws `AuthError`.
@@ -39,6 +45,9 @@ export type SamePersonFactorVerifier = (input: {
   readonly sessionId: string;
   readonly totpCode?: string;
   readonly webauthn?: Parameters<AuthService['stepUp']>[0]['webauthn'];
+  /** This device's signature, when its session holds a signing key, over this approval's own action type and payload. */
+  readonly deviceApproval?: WithdrawTokenApproval;
+  readonly deviceBinding?: DeviceApprovalBinding;
 }) => Promise<void>;
 
 const webauthnShape = () =>
@@ -55,9 +64,19 @@ const webauthnShape = () =>
     clientExtensionResults: z.record(z.string(), z.unknown()).optional(),
   });
 
+type MoneyOutSamePersonActionType = Exclude<SamePersonActionType, `identity.step_up.${string}`>;
+
+function moneyOutSamePersonActionTypes(): [MoneyOutSamePersonActionType, ...MoneyOutSamePersonActionType[]] {
+  const [first, ...rest] = SAME_PERSON_ACTION_TYPES.filter((t): t is MoneyOutSamePersonActionType => stepUpPurposeOf(t) === 'money_out');
+  if (!first) throw new Error('SAME_PERSON_ACTION_TYPES has no money-out types');
+  return [first, ...rest];
+}
+
+const MONEY_OUT_SAME_PERSON_ACTION_TYPES = moneyOutSamePersonActionTypes();
+
 const samePersonCreateInput = z
   .object({
-    actionType: z.enum(SAME_PERSON_ACTION_TYPES),
+    actionType: z.enum(MONEY_OUT_SAME_PERSON_ACTION_TYPES),
     payloadHash: z.string().regex(/^sha256:[0-9a-f]{64}$/),
     // Six-digit TOTP ONLY. A recovery code (XXXXX-XXXXX) is deliberately not accepted for money-out.
     totpCode: z
@@ -65,6 +84,9 @@ const samePersonCreateInput = z
       .regex(/^\d{6}$/)
       .optional(),
     webauthn: webauthnShape().optional(),
+    // A trusted device holding a signing key signs `deviceApprovalMessage` over a `deviceKey.challenge` challenge,
+    // this action type as its scope and this payload hash, so the signature approves this one payload only.
+    deviceApproval: withdrawTokenApprovalSchema.optional(),
   })
   .strict()
   .refine((v) => Boolean(v.totpCode) !== Boolean(v.webauthn), {
@@ -84,6 +106,8 @@ function factorToTrpc(err: AuthError): TRPCError {
       return new TRPCError({ code: 'TOO_MANY_REQUESTS', message, cause: err });
     case 'auth.mfa_not_enrolled':
     case 'auth.webauthn_not_enrolled':
+    case 'auth.device_signature_required':
+    case 'auth.device_signature_invalid':
     case 'auth.account_frozen':
       return new TRPCError({ code: 'FORBIDDEN', message, cause: err });
     case 'auth.not_found':
@@ -120,12 +144,19 @@ function toTrpc(err: unknown): never {
     throw new TRPCError({ code, message: `${err.message} [${err.code}]`, cause: err });
   }
   if (err instanceof AuthError) throw factorToTrpc(err);
+  if (err instanceof TradeIdentityAuthError) {
+    throw new TRPCError({ code: 'FORBIDDEN', message: `${err.message} [${err.code}]`, cause: err });
+  }
   throw err;
 }
 
 export function createActionApprovalRouter(
   svc: ActionApprovalService,
-  deps: { readonly verifyFactor?: SamePersonFactorVerifier; readonly privilegedUserIds?: readonly string[] } = {},
+  deps: {
+    readonly verifyFactor?: SamePersonFactorVerifier;
+    readonly privilegedUserIds?: readonly string[];
+    readonly assertStaffSessionLive?: (sessionId: string, userId: string) => Promise<void>;
+  } = {},
 ) {
   const privilegedUserIds = deps.privilegedUserIds ?? [];
 
@@ -216,6 +247,8 @@ export function createActionApprovalRouter(
               sessionId: ctx.principal.sid,
               ...(input.totpCode ? { totpCode: input.totpCode } : {}),
               ...(input.webauthn ? { webauthn: input.webauthn } : {}),
+              ...(input.deviceApproval ? { deviceApproval: input.deviceApproval } : {}),
+              deviceBinding: { scope: input.actionType, payloadHash: input.payloadHash },
             });
             return await svc.createSamePerson(
               { userId: ctx.principal.userId, sessionId: ctx.principal.sid },
@@ -227,22 +260,22 @@ export function createActionApprovalRouter(
           }
         }),
 
-      propose: protectedProcedure
-        .input(actionApprovalProposeInputSchema)
-        .output(actionApprovalSchema)
-        .mutation(async ({ ctx, input }) => {
+      propose: mountRecord(
+        IDENTITY_ACTION_APPROVAL_PROPOSE,
+        async ({ ctx, input }) => {
           try {
             await assertAudienceFor(ctx.principal, input);
             return await svc.propose(ctx.principal.userId, input);
           } catch (err) {
             toTrpc(err);
           }
-        }),
+        },
+        codedRefusal,
+      ),
 
-      approve: protectedProcedure
-        .input(actionApprovalApproveInputSchema)
-        .output(actionApprovalSchema)
-        .mutation(async ({ ctx, input }) => {
+      approve: mountRecord(
+        IDENTITY_ACTION_APPROVAL_APPROVE,
+        async ({ ctx, input }) => {
           try {
             requireMfa(ctx.principal);
             await assertAudienceFor(ctx.principal, await svc.subjectOf(input.approvalId));
@@ -250,12 +283,13 @@ export function createActionApprovalRouter(
           } catch (err) {
             toTrpc(err);
           }
-        }),
+        },
+        codedRefusal,
+      ),
 
-      reject: protectedProcedure
-        .input(actionApprovalIdInputSchema)
-        .output(actionApprovalSchema)
-        .mutation(async ({ ctx, input }) => {
+      reject: mountRecord(
+        IDENTITY_ACTION_APPROVAL_REJECT,
+        async ({ ctx, input }) => {
           try {
             requireMfa(ctx.principal);
             await assertAudienceFor(ctx.principal, await svc.subjectOf(input.approvalId), 'default');
@@ -263,43 +297,53 @@ export function createActionApprovalRouter(
           } catch (err) {
             toTrpc(err);
           }
-        }),
+        },
+        codedRefusal,
+      ),
 
       /**
        * Pending approvals this caller may decide, or the caller's own requests.
        * A session that is neither an operator nor a founder is refused the pending
        * view. `mine` is the caller's own rows. Limit is required — omit is not a page.
        */
-      list: protectedProcedure
-        .input(z.object({ view: z.enum(['pending', 'mine']), limit: z.number().int().min(1).max(100) }))
-        .output(z.object({ approvals: z.array(actionApprovalSchema), pageFull: z.boolean() }))
-        .query(async ({ ctx, input }) => {
+      list: mountRecord(
+        IDENTITY_ACTION_APPROVAL_LIST,
+        async ({ ctx, input }) => {
+          const principal = ctx.principal;
+          // The record's signed-in guard has already refused a call with no principal.
+          if (!principal) throw new TRPCError({ code: 'UNAUTHORIZED', message: 'Authentication required' });
           try {
-            const access = await callerAccess(ctx.principal);
+            const access = await callerAccess(principal);
             if (input.view === 'pending' && !access.operator && !access.founder) {
               throw new ActionApprovalError('pending approvals are an operator or founder read', 'action_approval.operator_only');
             }
-            return await svc.listForCaller(ctx.principal.userId, input.view, input.limit, access);
+            return await svc.listForCaller(principal.userId, input.view, input.limit, access);
           } catch (err) {
             toTrpc(err);
           }
-        }),
+        },
+        codedRefusal,
+      ),
 
       /**
        * Every policy-governed action type with its owner policy row, or `unset` with `action_approval.policy_unset`
        * (OPS-change-control-01 CR-1). A founder or operator read for the console; it changes nothing.
        */
-      policies: protectedProcedure.output(actionApprovalPoliciesReadSchema).query(async ({ ctx }) => {
-        try {
-          const access = await callerAccess(ctx.principal);
-          if (!access.operator && !access.founder) {
-            throw new ActionApprovalError('approval policies are an operator or founder read', 'action_approval.operator_only');
+      policies: mountRecord(
+        IDENTITY_ACTION_APPROVAL_POLICIES,
+        async ({ ctx }) => {
+          try {
+            const access = await callerAccess(ctx.principal);
+            if (!access.operator && !access.founder) {
+              throw new ActionApprovalError('approval policies are an operator or founder read', 'action_approval.operator_only');
+            }
+            return { policies: svc.policyEntries() };
+          } catch (err) {
+            toTrpc(err);
           }
-          return { policies: svc.policyEntries() };
-        } catch (err) {
-          toTrpc(err);
-        }
-      }),
+        },
+        codedRefusal,
+      ),
 
       /** One approval by id. The requester, or an operator/founder in its audience. */
       get: protectedProcedure
@@ -313,16 +357,17 @@ export function createActionApprovalRouter(
           }
         }),
 
-      revoke: protectedProcedure
-        .input(actionApprovalIdInputSchema)
-        .output(actionApprovalSchema)
-        .mutation(async ({ ctx, input }) => {
+      revoke: mountRecord(
+        IDENTITY_ACTION_APPROVAL_REVOKE,
+        async ({ ctx, input }) => {
           try {
             return await svc.revoke(ctx.principal.userId, input.approvalId);
           } catch (err) {
             toTrpc(err);
           }
-        }),
+        },
+        codedRefusal,
+      ),
 
       consume: serviceProcedure
         .input(actionApprovalConsumeInputSchema)
@@ -345,6 +390,9 @@ export function createActionApprovalRouter(
         .mutation(async ({ ctx, input }) => {
           try {
             requireMfa(ctx.principal);
+            if (deps.assertStaffSessionLive) {
+              await deps.assertStaffSessionLive(ctx.principal.sid, ctx.principal.userId);
+            }
             if (input.targetService !== 'svc-edge') {
               throw new TRPCError({
                 code: 'FORBIDDEN',

@@ -6,7 +6,7 @@ import type { ReputationSnapshot } from './reputation.js';
  * `TRK-p2p.merchants.md` Stage 1. This file is the state machine and the
  * eligibility rule; `p2p-service` does the writing and the history.
  *
- * ── THE ONE RULE THE SPEC LEADS WITH ─────────────────────────────────────
+ * ── THE ONE RULE THE SPEC LEADS WITH
  *
  * "Limits and badges derive from reputation + explicit programme rules, not a
  * fresh account borrowing merchant trust."
@@ -18,7 +18,7 @@ import type { ReputationSnapshot } from './reputation.js';
  * justified an approval are stored on the row rather than recomputed, because
  * reputation moves and a decision has to stay explicable afterwards.
  *
- * ── WHAT THIS FILE DELIBERATELY DOES NOT DECIDE ──────────────────────────
+ * ── WHAT THIS FILE DELIBERATELY DOES NOT DECIDE
  *
  * The tier ladder and the numeric limits are PRODUCT LAW and are open questions
  * in the spec (§5: "Badge tiers and numeric limits — product law?"). Inventing
@@ -32,15 +32,6 @@ import type { ReputationSnapshot } from './reputation.js';
  */
 
 export type MerchantStatus = 'applied' | 'approved' | 'rejected' | 'suspended' | 'withdrawn';
-
-/**
- * Stage 3 merchant API keys / scopes / rate limits are EXPLICITLY CUT.
- *
- * `identity.apikeys` already owns named keys. A second mint/revoke/table plane
- * inside svc-p2p would dual-write credentials. Membership here is standing
- * only; machine credentials never live in this file.
- */
-export const MERCHANT_API_KEY_PLANE = 'identity.apikeys' as const;
 
 /**
  * Who may make each transition.
@@ -64,7 +55,7 @@ export interface MerchantTransition {
  * in one screen and a missing edge is visible rather than buried. Every state
  * that is not listed as a source is terminal for that actor.
  */
-export const TRANSITIONS: Readonly<Record<MerchantStatus, readonly MerchantTransition[]>> = Object.freeze({
+const TRANSITIONS: Readonly<Record<MerchantStatus, readonly MerchantTransition[]>> = Object.freeze({
   applied: [
     { to: 'approved', by: 'operator', description: 'Application accepted.' },
     { to: 'rejected', by: 'operator', description: 'Application refused.' },

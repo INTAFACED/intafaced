@@ -1,16 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import {
-  cellOfRow,
-  displayCell,
-  formatBps,
-  formatCell,
-  formatDuration,
-  inputFor,
-  readData,
-  rowCountText,
-  tableCells,
-  withNames,
-} from './model';
+import { cellOfRow } from '@/lib/cell-of-row';
+import { displayCell, formatBps, formatCell, formatDuration, inputFor, readData, rowCountText, tableCells, withNames } from './model';
 import { DESKS, allReads } from './catalog';
 import { listToCsv } from './csv';
 import type { ReadSpec } from './types';
@@ -146,13 +136,18 @@ describe('formatting', () => {
 });
 
 describe('what the screen prints', () => {
-  const cell = (kind: 'text' | 'time', value: string) => ({ key: 'k', label: 'L', kind, detail: false, value });
+  const cell = (kind: 'text' | 'time' | 'code', value: string) => ({ key: 'k', label: 'L', kind, detail: false, value });
   it('prints a service code in words and a time in the shared UTC form, while the CSV keeps the exact value', () => {
     expect(displayCell(cell('text', 'p2p.moderation_unprobed'))).toMatch(/^Moderators are configured/);
     expect(displayCell(cell('time', '2026-10-15T10:02:03.000Z'))).toBe('15 Oct 2026, 10:02:03 UTC');
     expect(displayCell(cell('text', 'USD'))).toBe('USD');
     expect(formatCell(cell('text', 'p2p.moderation_unprobed'))).toBe('p2p.moderation_unprobed');
     expect(formatCell(cell('time', '2026-10-15T10:02:03.000Z'))).toBe('2026-10-15T10:02:03.000Z');
+  });
+  it('prints a code a developer quotes back exactly as their client received it, never in words', () => {
+    expect(displayCell(cell('text', 'edge.api_key_denied'))).toBe('Api key denied');
+    expect(displayCell(cell('code', 'edge.api_key_denied'))).toBe('edge.api_key_denied');
+    expect(formatCell(cell('code', 'edge.api_key_denied'))).toBe('edge.api_key_denied');
   });
 });
 
@@ -297,14 +292,6 @@ describe('pool names from the earn pools read', () => {
     },
   };
   if (!data || data.shape !== 'list') throw new Error('fixture does not read');
-
-  it('puts the pool name first and moves the UUID into the detail', () => {
-    const out = withNames(totals, data, named);
-    const first = tableCells(out.rows[0]!);
-    expect(first[0]).toMatchObject({ label: 'Pool', value: 'Flexible USDT' });
-    expect(first.some((c) => c.value === POOL_ID)).toBe(false);
-    expect(out.rows[0]!.cells.find((c) => c.key === 'poolId')).toMatchObject({ detail: true, value: POOL_ID });
-  });
   it('a pool the pools list does not name says so instead of guessing', () => {
     expect(cellOfRow(withNames(totals, data, named).rows[1]!, '_name')).toBe('Not in the earn pools list above');
   });

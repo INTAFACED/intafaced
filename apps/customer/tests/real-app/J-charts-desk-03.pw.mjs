@@ -2,7 +2,7 @@
 import { test, expect } from './journey.mjs';
 import { signUp } from './desk.mjs';
 import { EDGE } from './stack.mjs';
-import { chartBars, expectLines, F } from './charts-desk-studies.mjs';
+import { chartBars, expectLines, F, untradedMarket } from './charts-desk-studies.mjs';
 
 // J-charts-desk-03 "I add indicators, tune them, and read their values" (docs/roadmap/journeys.json). One test per step,
 // titled "J-charts-desk-03 #<n>", run in the Real-app journeys workflow. Each test opens the workbench on
@@ -79,27 +79,6 @@ async function addStudy(page, search, name) {
   await page.getByRole('button', { name: `Add ${name}`, exact: true }).click();
 }
 
-/**
- * An open spot market the public tape holds no trade for, read from the public routes (the markets list, then each one's
- * newest trade). The step's other branch needs one; a stack whose every market trades fails here by name.
- */
-async function untradedMarket() {
-  const res = await fetch(`${EDGE}/api/v1/markets?limit=500`);
-  expect(res.status).toBe(200);
-  const markets = await res.json();
-  const listed = [];
-  for (const m of markets) {
-    if (typeof m.symbol !== 'string' || m.symbol.includes(':')) continue;
-    // Only a market open for trading: a market that is not open has no chart studies to read.
-    const life = await fetch(`${EDGE}/api/v1/market-lifecycle/${encodeURIComponent(m.symbol)}`);
-    if (!life.ok || (await life.json()).state !== 'OPEN') continue;
-    listed.push(m.symbol);
-    const tape = await fetch(`${EDGE}/api/v1/trades/${encodeURIComponent(m.symbol)}?limit=1`);
-    if (tape.ok && (await tape.json()).length === 0) return m.symbol;
-  }
-  throw new Error(`no open spot market is without trades on this stack (open: ${listed.join(', ')})`);
-}
-
 const legend = (page) => page.getByTestId('study-legend');
 const row = (page, id) => page.locator(`[data-study="${id}"]`);
 const host = (page) => page.getByTestId('cw').getByTestId('wc-host');
@@ -170,7 +149,7 @@ test('J-charts-desk-03 #2 adds a moving average with period 50 on High and sets 
     color: 'ma-2',
   });
   // Drawn with that style: the library's line for sma-1 is a line on the price pane in the ma-2 token's colour.
-  const ma2 = await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--if-ma-2').trim());
+  const ma2 = await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--lit-study-2').trim());
   expect(ma2).not.toBe('');
   await expect
     .poll(async () => JSON.parse((await host(page).getAttribute('data-study-series')) ?? '[]').find((x) => x.key === 'sma-1'))

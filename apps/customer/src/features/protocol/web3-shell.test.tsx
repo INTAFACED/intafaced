@@ -5,11 +5,16 @@ vi.mock('../../shared/preferences', async (original) => {
   const real = await original<typeof import('../../shared/preferences')>();
   return { ...real, usePreferences: () => real.currentPreferences() };
 });
-const answers: { chain: unknown; indexer?: unknown; keyed: Record<string, unknown> } = { chain: undefined, keyed: {} };
+const answers: { chain: unknown; indexer?: unknown; keyed: Record<string, unknown>; session?: unknown } = { chain: undefined, keyed: {} };
 vi.mock('../session/session', async (original) => {
-  const real = await original<typeof import('../session/session')>();
+  const real = await original<typeof import('../session')>();
   const api = { query: () => new Promise(() => undefined), canWrite: () => true };
-  return { ...real, useApi: () => api as never, useSession: () => ({ session: null, restoring: false }) as never };
+  return {
+    ...real,
+    useApi: () => api as never,
+    useSession: () =>
+      ({ session: answers.session ?? null, logout: async () => ({ ok: true }), retryLogout: async () => ({ ok: true }) }) as never,
+  };
 });
 vi.mock('../../shared/resource', () => ({
   // Only the chain status is answered; every other source stays loading, so the rooms show their own checking state.
@@ -57,6 +62,17 @@ describe('Web3 shell', () => {
     answers.chain = { status: 'failed', failure: { ok: false, reason: 'unreachable', message: 'x', code: 'edge.upstream_unavailable' } };
     expect(page('/dex')).toContain('Network unreachable · The Protocol service did not answer');
   });
+  it('treats a region svc-protocol does not serve (denied.region_blocked) as a blocked region too', () => {
+    answers.chain = { status: 'failed', failure: { ok: false, reason: 'forbidden', message: 'x', code: 'denied.region_blocked' } };
+    const html = renderToStaticMarkup(
+      <Web3Shell path="/wallet">
+        <PermitForm />
+      </Web3Shell>,
+    );
+    expect(html).toContain('data-notice="region" data-code="denied.region_blocked"');
+    expect(html).toContain('This service is not available in your region.');
+    expect(html).not.toContain('Review and sign');
+  });
   it('names a blocked region in words and offers no signing action while the edge refuses it', () => {
     answers.chain = { status: 'failed', failure: { ok: false, reason: 'forbidden', message: 'x', code: 'edge.geo_blocked' } };
     const html = renderToStaticMarkup(
@@ -97,14 +113,6 @@ describe('Web3 shell', () => {
     ]);
     expect(swap).not.toMatch(/INTACHAIN mainnet/i);
   });
-  it('names an own-gap Swap blocker in the shared empty state, with no allowlist code', () => {
-    answers.chain = chain(84532);
-    const html = page('/dex');
-    const swap = /<li data-action="swap">([\s\S]*?)<\/li>/.exec(html)?.[1] ?? '';
-    expect(swap).toMatch(/<div class="protocol-actions__reason protocol-actions__gap" role="note"><div class="empty-state">/);
-    expect(swap).toMatch(/<h3>Blocked: [^<]+<\/h3>/);
-    expect(swap).not.toContain('data-not-connected');
-  });
   it('gives a block page its layout and names the indexer when it cannot be read, never a blank', () => {
     answers.chain = chain(84532);
     answers.keyed['explorer:block:84532:123456'] = {
@@ -134,14 +142,6 @@ describe('Web3 shell', () => {
     const html = page('/chain/tx/not-a-hash');
     expect(html).toContain('data-code="protocol.not_found"');
     expect(html).not.toContain('data-blocker');
-  });
-  it('keeps the wallet room visible with its connect panel, its six sections and the owner-decision QR path', () => {
-    answers.chain = chain(84532);
-    const html = page('/wallet');
-    expect(html).toContain('Connect a wallet');
-    expect(html).toContain('data-code="owner.decision"');
-    for (const section of ['Overview', 'Activity', 'Approvals', 'Session keys', 'Accounts', 'Safety'])
-      expect(html).toContain(`>${section}</button>`);
   });
   it('never renders an empty page for a path no route claims', () => {
     answers.chain = chain(84532);

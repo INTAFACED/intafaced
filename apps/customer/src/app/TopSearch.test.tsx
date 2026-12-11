@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Storage } from 'happy-dom';
 import { SessionProvider } from '../features/session/session';
 import { TopSearch } from './TopSearch';
+import { setDefaultPoller } from '../data/poll';
 
 let host: HTMLDivElement, root: Root;
 const fetcher = vi.fn();
@@ -23,6 +24,14 @@ async function type(value: string) {
 async function press(key: string, target: EventTarget = document.body) {
   await act(async () => void target.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true })));
 }
+/**
+ * The venue door's read where it is off on this deployment (`trade.user_venue_off`): the markets are then our own book's
+ * alone, so an empty book is an answer, and a search that finds nothing is a miss.
+ */
+const venueDoorOff = () =>
+  new Response(JSON.stringify({ intafacedCode: 'trade.user_venue_off', code: 'trade.user_venue_off', message: 'venue door off' }), {
+    status: 422,
+  });
 const helpCalls = () => fetcher.mock.calls.filter(([url]) => String(url).includes('searchKb'));
 
 async function mount(helpCap?: number | null) {
@@ -62,6 +71,8 @@ afterEach(async () => {
   await act(async () => root.unmount());
   host.remove();
   vi.useRealTimers();
+  // Each test's reads start fresh: the tab's one scheduler would otherwise keep the last test's venue read.
+  setDefaultPoller(null);
 });
 
 describe('header search: where a page lives and the Help group', () => {
@@ -91,6 +102,15 @@ describe('header search: where a page lives and the Help group', () => {
     expect(helpCalls()).toHaveLength(1);
     const rows = rowTexts();
     expect(rows.slice(-2)).toEqual(['Sign-in and account access', 'Open Help']);
+  });
+
+  it('J-home-ia-02 #5: a search only a Help article matches lists the article and never says it found nothing', async () => {
+    vi.useFakeTimers();
+    await mount(3);
+    await type('zzqx nothing here');
+    await act(async () => void (await vi.advanceTimersByTimeAsync(300)));
+    expect(rowTexts()).toEqual(['Sign-in and account access', 'Open Help']);
+    expect(host.textContent).not.toContain('No results for');
   });
 
   it('keeps the other groups when the Help call fails', async () => {
@@ -141,16 +161,18 @@ describe('header search: where a page lives and the Help group', () => {
 
   it('counts a submitted search that found nothing once, with no words or session in the call, and Enter opens Help', async () => {
     fetcher.mockImplementation(async (url: string) =>
-      String(url).includes('/api/v1/markets')
-        ? new Response(JSON.stringify([]), { status: 200 })
-        : String(url).includes('home.config')
-          ? new Response(
-              JSON.stringify({ result: { data: { workListCap: null, workListOrder: null, searchResultCap: null, revision: 0 } } }),
-              {
-                status: 200,
-              },
-            )
-          : new Response('{}', { status: 503 }),
+      String(url).includes('/venue/market-states')
+        ? venueDoorOff()
+        : String(url).includes('/api/v1/markets')
+          ? new Response(JSON.stringify([]), { status: 200 })
+          : String(url).includes('home.config')
+            ? new Response(
+                JSON.stringify({ result: { data: { workListCap: null, workListOrder: null, searchResultCap: null, revision: 0 } } }),
+                {
+                  status: 200,
+                },
+              )
+            : new Response('{}', { status: 503 }),
     );
     await mount();
     await type('zzqx nothing here');
@@ -175,14 +197,16 @@ describe('header search: where a page lives and the Help group', () => {
 
   it('counts a miss once "No results" has stood for a moment, without Enter, and not the words passed while typing', async () => {
     fetcher.mockImplementation(async (url: string) =>
-      String(url).includes('/api/v1/markets')
-        ? new Response(JSON.stringify([]), { status: 200 })
-        : String(url).includes('home.config')
-          ? new Response(
-              JSON.stringify({ result: { data: { workListCap: null, workListOrder: null, searchResultCap: null, revision: 0 } } }),
-              { status: 200 },
-            )
-          : new Response('{}', { status: 503 }),
+      String(url).includes('/venue/market-states')
+        ? venueDoorOff()
+        : String(url).includes('/api/v1/markets')
+          ? new Response(JSON.stringify([]), { status: 200 })
+          : String(url).includes('home.config')
+            ? new Response(
+                JSON.stringify({ result: { data: { workListCap: null, workListOrder: null, searchResultCap: null, revision: 0 } } }),
+                { status: 200 },
+              )
+            : new Response('{}', { status: 503 }),
     );
     const misses = () => fetcher.mock.calls.filter(([url]) => String(url).includes('navMetrics.searchMiss'));
     await mount();
@@ -197,7 +221,11 @@ describe('header search: where a page lives and the Help group', () => {
 
   it('counts a one-letter search that found nothing, which Help is not asked about', async () => {
     fetcher.mockImplementation(async (url: string) =>
-      String(url).includes('/api/v1/markets') ? new Response(JSON.stringify([]), { status: 200 }) : new Response('{}', { status: 503 }),
+      String(url).includes('/venue/market-states')
+        ? venueDoorOff()
+        : String(url).includes('/api/v1/markets')
+          ? new Response(JSON.stringify([]), { status: 200 })
+          : new Response('{}', { status: 503 }),
     );
     await mount();
     await type('ζ');
@@ -208,7 +236,11 @@ describe('header search: where a page lives and the Help group', () => {
 
   it('counts nothing while a group failed to answer, since it may have found something', async () => {
     fetcher.mockImplementation(async (url: string) =>
-      String(url).includes('/api/v1/markets') ? new Response(JSON.stringify([]), { status: 200 }) : new Response('{}', { status: 503 }),
+      String(url).includes('/venue/market-states')
+        ? venueDoorOff()
+        : String(url).includes('/api/v1/markets')
+          ? new Response(JSON.stringify([]), { status: 200 })
+          : new Response('{}', { status: 503 }),
     );
     await mount();
     await type('zzqx nothing here');
@@ -239,6 +271,21 @@ describe('header search: where a page lives and the Help group', () => {
     expect(host.textContent).not.toContain('Payments');
   });
 
+  it('closes its results when keyboard focus moves on past the search, and keeps them while focus stays inside', async () => {
+    const next = document.createElement('button');
+    document.body.append(next);
+    await mount();
+    await act(async () => input().focus());
+    expect(panel()).not.toBeNull();
+    const list = host.querySelector<HTMLElement>('[role="listbox"]')!;
+    list.tabIndex = -1;
+    await act(async () => list.focus());
+    expect(panel()).not.toBeNull();
+    await act(async () => next.focus());
+    expect(panel()).toBeNull();
+    next.remove();
+  });
+
   it('opens on "/" outside a field, but a "/" typed into a field stays a character', async () => {
     await mount();
     expect(panel()).toBeNull();
@@ -247,5 +294,61 @@ describe('header search: where a page lives and the Help group', () => {
     await press('/');
     expect(panel()).not.toBeNull();
     expect(document.activeElement).toBe(input());
+  });
+
+  it('closes when Tab moves the focus out to another control, and stays open when the focus goes nowhere (a press on a result)', async () => {
+    await mount();
+    const outside = document.createElement('button');
+    document.body.appendChild(outside);
+    await act(async () => input().focus());
+    await type('password');
+    expect(panel()).not.toBeNull();
+    await act(async () => void input().dispatchEvent(new FocusEvent('focusout', { bubbles: true, relatedTarget: null })));
+    expect(panel()).not.toBeNull();
+    await act(async () => outside.focus());
+    expect(panel()).toBeNull();
+    outside.remove();
+  });
+});
+
+describe('header search: the venue markets (intafaced issue 12318)', () => {
+  const venueMarket = (symbol: string, kind: 'spot' | 'perpetual') => ({
+    symbol,
+    kind,
+    baseAsset: 'BTC',
+    quoteAsset: 'USDC',
+    tickSize: '0.1',
+    lotSize: '0.001',
+    status: 'trading',
+    session: { known: false },
+    listing: { opensAt: '2026-11-24T09:00:00.000Z', delistsAt: null, routing: 'show', open: true, delisted: false },
+  });
+
+  it('finds the venue perpetual and its spot market, and the perpetual opens the futures desk', async () => {
+    const answer = fetcher.getMockImplementation()!;
+    fetcher.mockImplementation(async (url: string) =>
+      String(url).includes('venue/market-states')
+        ? new Response(
+            JSON.stringify({
+              venueId: 'test',
+              asOf: '2026-12-01T00:00:00.000Z',
+              value: {
+                venue: { id: 'test', displayName: 'TEST venue' },
+                markets: [venueMarket('BTC-USDC', 'spot'), venueMarket('BTC-PERP', 'perpetual')],
+                test: true,
+              },
+            }),
+            { status: 200 },
+          )
+        : answer(url),
+    );
+    await mount();
+    await type('btc');
+    await vi.waitFor(() => expect(rowTexts()).toEqual(expect.arrayContaining(['BTC-PERP', 'BTC-USDC'])));
+    // The coin is the spot market's; the perpetual is a market, never a coin of its own.
+    expect(rowTexts().map((text) => text?.trim())).toEqual(['BTCBitcoin', 'BTC-USDC', 'BTC-PERP', 'Open Help']);
+    const perp = Array.from(host.querySelectorAll<HTMLElement>('[role="option"]')).find((row) => row.textContent === 'BTC-PERP')!;
+    await act(async () => perp.click());
+    expect(window.location.pathname).toBe('/trade/futures/BTC-PERP');
   });
 });

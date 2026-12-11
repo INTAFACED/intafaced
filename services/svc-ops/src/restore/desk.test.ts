@@ -53,6 +53,7 @@ async function stamped(services: RestoreService[] = ['ledger', 'identity', 'bank
       recordedAt: '2026-10-20T11:30:00.000Z',
       recordedBy: REQUESTER,
       approverId: APPROVER,
+      integrity: null,
     });
   }
   return stamps;
@@ -190,6 +191,35 @@ describe('restore desk', () => {
     await expect(step(down.desk, 'validate')).rejects.toMatchObject({ code: OPS_RESTORE_WATERMARKS_DISAGREE });
     const view = await down.desk.get('R-1');
     expect(view.live.reads.find((r) => r.service === 'pay')).toMatchObject({ ok: false, code: 'ops.restore_watermark_unavailable' });
+  });
+
+  it('refuses validate when identity keeps its count but its integrity moved since the stamp (#7044)', async () => {
+    const stamps = createMemoryRestoreStore();
+    for (const service of ['ledger', 'identity', 'bank', 'pay'] as const) {
+      await stamps.append(`stamp-${service}`, `fp-${service}`, {
+        service,
+        kind: 'joint',
+        watermark: POSITIONS[service],
+        recordedAt: '2026-10-20T11:30:00.000Z',
+        recordedBy: REQUESTER,
+        approverId: APPROVER,
+        integrity: service === 'identity' ? 'digest-before' : null,
+      });
+    }
+    const revoked: WatermarkReader = {
+      async read(service) {
+        const base = await reads().read(service);
+        return base.ok && service === 'identity' ? { ok: true, value: { ...base.value, integrity: 'digest-after' } } : base;
+      },
+    };
+    const { desk: d, store } = await desk({ stamps, reader: revoked });
+    await start(d);
+    await step(d, 'restore_clean');
+    await expect(step(d, 'validate')).rejects.toMatchObject({
+      code: OPS_RESTORE_WATERMARKS_DISAGREE,
+      message: expect.stringContaining('identity: integrity_differs'),
+    });
+    expect((await store.steps('R-1')).map((s) => s.step)).toEqual(['restore_clean']);
   });
 
   it('refuses finalize when the services drifted after validate, consuming no approval', async () => {

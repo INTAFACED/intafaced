@@ -4,7 +4,7 @@
  */
 import { TRPCError } from '@trpc/server';
 import { z } from 'zod';
-import { router, scopedProcedure } from '@intafaced/contracts';
+import { router, scopedProcedure } from '@intafaced/contracts/trpc';
 import type { AlertRules } from './rules.js';
 import type { AlertStateStore } from './state-store.js';
 import { fingerprintOf, missingRequirements, previewTemplate, type AlertDeskStore, type HeartbeatRow } from './desk-store.js';
@@ -35,7 +35,7 @@ const requirementSchema = z.object({
   mode: z.enum(['detect', 'enforce']),
 });
 
-export function heartbeatJudgement(last: HeartbeatRow | null, maxAgeSeconds: number | null, nowIso: string) {
+function heartbeatJudgement(last: HeartbeatRow | null, maxAgeSeconds: number | null, nowIso: string) {
   if (maxAgeSeconds === null) {
     return { last, maxAgeSeconds: null, overdue: null, code: OPS_HEARTBEAT_WINDOW_UNSET };
   }

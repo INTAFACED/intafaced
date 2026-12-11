@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { PostgreSqlContainer } from '@testcontainers/postgresql';
+import { testPostgres } from '@intafaced/db/test-postgres';
 import { createTestDatabase, type TestDatabase } from '@intafaced/db';
 import { describe, expect, it, beforeAll, beforeEach, afterAll } from 'vitest';
 import { MemoryEventBus } from '@intafaced/events';
@@ -10,6 +10,7 @@ import { P2pService } from './p2p-service.js';
 import { InstrumentService } from './instrument-service.js';
 import { ANY_COUNTRY } from './instruments.js';
 import { P2pErasure } from './erasure.js';
+import { p2pLedgerOver } from './ledger-client.js';
 
 /**
  * P2P EXPORT AND ERASURE — stage 1.
@@ -50,7 +51,7 @@ async function openH8aAdmin(): Promise<{ url: string; stop: () => Promise<void> 
   }
 
   try {
-    const container = await new PostgreSqlContainer(H8A_IMAGE)
+    const container = await testPostgres(H8A_IMAGE)
       .withDatabase('intafaced_h8a_test')
       .withUsername('intafaced')
       .withPassword('intafaced')
@@ -193,7 +194,7 @@ describe('p2p export and erasure', () => {
     await db!.truncateAll();
     ledger = new MemoryLedger();
     bus = new MemoryEventBus('svc-p2p');
-    p2p = new P2pService(sql, ledger, bus, options);
+    p2p = new P2pService(sql, p2pLedgerOver(ledger), bus, options);
     erasure = new P2pErasure(sql);
     await seedPaymentRails();
   });

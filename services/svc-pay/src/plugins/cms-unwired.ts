@@ -5,7 +5,7 @@
  * Callers must not treat Magento / OpenCart as shipped product.
  */
 
-export const PAY_PLUGIN_CMS_UNWIRED = 'pay.plugin_cms_unwired' as const;
+const PAY_PLUGIN_CMS_UNWIRED = 'pay.plugin_cms_unwired' as const;
 
 export const CMS_PLUGIN_SOCKET = 'socket.pay-plugin-cms-php' as const;
 
@@ -29,10 +29,6 @@ export type CmsPluginRefuse = {
   readonly message: string;
 };
 
-export function isCmsPluginShipped(family: CmsPluginFamily): boolean {
-  return family === SHIPPED_CMS_PLUGIN_FAMILY;
-}
-
 export function refuseCmsPlugin(family: UnwiredCmsPluginFamily): CmsPluginRefuse {
   return {
     status: 'refuse',
@@ -43,10 +39,6 @@ export function refuseCmsPlugin(family: UnwiredCmsPluginFamily): CmsPluginRefuse
     phpTree: false,
     message: `First-party ${family} PHP plugin is unwired (§13 ${CMS_PLUGIN_SOCKET}). Use the TypeScript reference client or the WooCommerce adapter.`,
   };
-}
-
-export function refuseAllCmsPlugins(): readonly CmsPluginRefuse[] {
-  return UNWIRED_CMS_PLUGIN_FAMILIES.map(refuseCmsPlugin);
 }
 
 /** WooCommerce PHP adapter is the shipped CMS path; Magento/OpenCart stay unwired. */
@@ -71,22 +63,3 @@ export type CmsPluginStatus = {
   readonly shipped: CmsPluginShipped;
   readonly refuse: readonly CmsPluginRefuse[];
 };
-
-/** Public door for pay.plugins.cmsStatus — Woo shipped, Magento/OpenCart refused. */
-export function getCmsPluginStatus(): CmsPluginStatus {
-  return {
-    socket: CMS_PLUGIN_SOCKET,
-    code: PAY_PLUGIN_CMS_UNWIRED,
-    shippedFamily: SHIPPED_CMS_PLUGIN_FAMILY,
-    cmsPluginsShipped: cmsPluginsShipped(),
-    families: CMS_PLUGIN_FAMILIES,
-    unwiredFamilies: UNWIRED_CMS_PLUGIN_FAMILIES,
-    shipped: {
-      status: 'shipped',
-      family: SHIPPED_CMS_PLUGIN_FAMILY,
-      shipped: true,
-      phpTree: true,
-    },
-    refuse: refuseAllCmsPlugins(),
-  };
-}

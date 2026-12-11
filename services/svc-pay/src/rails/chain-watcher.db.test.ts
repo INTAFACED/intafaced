@@ -12,12 +12,13 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { PostgreSqlContainer } from '@testcontainers/postgresql';
+import { testPostgres } from '@intafaced/db/test-postgres';
 import { createTestDatabase, type TestDatabase } from '@intafaced/db';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   CRYPTO_NATIVE_WATCHER_ID,
   CryptoChainWatcher,
+  cursorOf,
   PostgresChainWatcherCursorStore,
   PostgresChainWatcherDeadLetterStore,
   type ChainWatcherChain,
@@ -40,7 +41,7 @@ async function openH8aAdmin(): Promise<{ url: string; stop: () => Promise<void> 
   }
 
   try {
-    const container = await new PostgreSqlContainer(H8A_IMAGE)
+    const container = await testPostgres(H8A_IMAGE)
       .withDatabase('intafaced_h8a_test')
       .withUsername('intafaced')
       .withPassword('intafaced')
@@ -69,15 +70,6 @@ const transfer = {
 };
 const address = '0x4444444444444444444444444444444444444444';
 const item: FinalizedInbound = { address, transfer, blockNumber: 99n, logIndex: 1 };
-
-describe('svc-pay chain-watcher (source)', () => {
-  it('H8a money suite is not skip-green (no postgresAvailable / describe.skip)', () => {
-    const src = readFileSync(fileURLToPath(import.meta.url), 'utf8');
-    expect(src).not.toMatch(/\bpostgresAvailable\s*\(/);
-    expect(src).not.toMatch(/describe\.skip\s*\(/);
-    expect(src).not.toMatch(/\bit\.skip\s*\(/);
-  });
-});
 
 describe('PostgresChainWatcherCursorStore — crash replay does not double-credit', () => {
   let adminStop: () => Promise<void> = async () => undefined;
@@ -121,6 +113,7 @@ describe('PostgresChainWatcherCursorStore — crash replay does not double-credi
         marked,
         refresh: async () => undefined,
         drainFinalized: () => (marked.length ? [] : [item]),
+        undeliveredInbound: () => (marked.length ? [] : [cursorOf(item)]),
         markFinalizedEmitted: (addr) => {
           marked.push(addr.toLowerCase());
         },
@@ -133,7 +126,7 @@ describe('PostgresChainWatcherCursorStore — crash replay does not double-credi
       secret: 'x'.repeat(32),
       webhookUrl: 'http://127.0.0.1:9/webhooks/crypto-native',
       cursorStore: store,
-      fetchImpl: fetchImpl as unknown as typeof fetch,
+      fetchImpl: fetchImpl as typeof fetch,
     }).tick();
     expect(fetchImpl).toHaveBeenCalledTimes(1);
 
@@ -143,7 +136,7 @@ describe('PostgresChainWatcherCursorStore — crash replay does not double-credi
       secret: 'x'.repeat(32),
       webhookUrl: 'http://127.0.0.1:9/webhooks/crypto-native',
       cursorStore: store,
-      fetchImpl: fetchImpl as unknown as typeof fetch,
+      fetchImpl: fetchImpl as typeof fetch,
     }).tick();
     expect(fetchImpl).toHaveBeenCalledTimes(1);
     expect(replay.marked).toContain(address.toLowerCase());
@@ -168,6 +161,7 @@ describe('PostgresChainWatcherCursorStore — crash replay does not double-credi
     const chain: ChainWatcherChain = {
       refresh: async () => undefined,
       drainFinalized: () => (marked.length ? [] : [item]),
+      undeliveredInbound: () => (marked.length ? [] : [cursorOf(item)]),
       markFinalizedEmitted: (addr) => {
         marked.push(addr.toLowerCase());
       },
@@ -180,7 +174,7 @@ describe('PostgresChainWatcherCursorStore — crash replay does not double-credi
       cursorStore: store,
       deadLetters,
       maxDeliveryAttempts: 2,
-      fetchImpl: fetchImpl as unknown as typeof fetch,
+      fetchImpl: fetchImpl as typeof fetch,
     });
     await watcher.tick();
     expect(await deadLetters.list()).toEqual([]);

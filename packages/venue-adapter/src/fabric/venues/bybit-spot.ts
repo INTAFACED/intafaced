@@ -25,9 +25,7 @@ import type { RestLatencyGrade, WsLatencyGrade } from '@intafaced/venue-contract
  * BYBIT SPOT — the SECOND venue, and the first thing that makes grading mean
  * anything.
  *
- * ═══════════════════════════════════════════════════════════════════════════
  * WHY A SECOND VENUE AT ALL, AND WHY THIS ONE
- * ═══════════════════════════════════════════════════════════════════════════
  *
  * `latency.ts` claims §27's *"every adapter continuously scored … feeding
  * execution routing weights live"*, and `cross-check.ts` claims a median across
@@ -67,9 +65,7 @@ import type { RestLatencyGrade, WsLatencyGrade } from '@intafaced/venue-contract
  * public HTTP and WS surface through the same `HttpPort`/`StreamPort` seam the
  * first venue uses.
  *
- * ═══════════════════════════════════════════════════════════════════════════
  * WHERE BYBIT DIFFERS FROM BINANCE, AND WHY EACH DIFFERENCE IS LOAD-BEARING
- * ═══════════════════════════════════════════════════════════════════════════
  *
  * These are not cosmetic. Each one is a way the Binance-shaped assumption would
  * have failed silently here:
@@ -97,9 +93,7 @@ import type { RestLatencyGrade, WsLatencyGrade } from '@intafaced/venue-contract
  *   6. **`orderbook.1` on spot is snapshot-only**, so it cannot be used as a
  *      delta feed at all, and only the 1000-level stream shares the REST `u` numbering, so the stream is that tier (`WS_DEPTH`).
  *
- * ═══════════════════════════════════════════════════════════════════════════
  * TRADING / ACCOUNT — signed, observation-only balances
- * ═══════════════════════════════════════════════════════════════════════════
  *
  * Signed place/cancel/fetch lives in `bybit-spot-trade.ts`. Signed SPOT wallet
  * observation lives in `bybit-spot-account.ts`. transferRails stays not_ready.
@@ -512,8 +506,6 @@ export class BybitSpotMarketData implements MarketDataAdapter {
     };
   }
 
-  // ────────────────────────────────────────────────────────────────────────
-
   /**
    * Open the socket, subscribe, and start the heartbeat.
    *
@@ -705,14 +697,10 @@ export class BybitSpotMarketData implements MarketDataAdapter {
   }
 }
 
-// ════════════════════════════════════════════════════════════════════════════
 // TRADING AND ACCOUNT — signed trade + signed SPOT wallet observation
-// ════════════════════════════════════════════════════════════════════════════
 
 export { BybitSpotTrade, mapBybitSpotOrder, signBybitV5 } from './bybit-spot-trade.js';
 export { BybitSpotAccount, mapBybitSpotCoins } from './bybit-spot-account.js';
-
-// ──────────────────────────────────────────────────────────────────────────────
 
 /**
  * `BTC/USDT` → `BTCUSDT`. The venue's spelling is used when talking TO it, and

@@ -4,8 +4,8 @@
  * Both rules are the service's own: a note is plain text of up to 140 characters with no control characters, and a
  * reference is 1 to 64 printable ASCII characters. Blank means "none" and is simply left out of the request.
  */
-export const NOTE_MAX = 140;
-export const REFERENCE_MAX = 64;
+const NOTE_MAX = 140;
+const REFERENCE_MAX = 64;
 
 /** Trimmed text, or undefined when nothing is left. The request carries a field only when the customer wrote one. */
 export function cleanText(value: string | undefined | null): string | undefined {

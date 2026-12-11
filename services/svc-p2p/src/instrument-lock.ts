@@ -1,9 +1,8 @@
-import type { Sql } from 'postgres';
+import type { Queryable } from '@intafaced/db';
 
 /**
  * THE ERASE/TAKE LOCK — one person's payment destinations, one writer at a time.
  *
- * ─────────────────────────────────────────────────────────────────────────────
  * THE RACE THIS EXISTS FOR, exactly as it was reproduced
  *
  * `eraseFor` runs at READ COMMITTED and, before this file, took no lock at all.
@@ -24,7 +23,6 @@ import type { Sql } from 'postgres';
  * `purgeExpiredSnapshots` only sweeps TERMINATED trades, so a trade that never
  * terminates carries it indefinitely.
  *
- * ─────────────────────────────────────────────────────────────────────────────
  * WHY A LOCK AND NOT `FOR UPDATE`
  *
  * `SELECT … FOR UPDATE` on `payment_instruments` fixes exactly one ordering. If
@@ -47,7 +45,6 @@ import type { Sql } from 'postgres';
  * Both outcomes are coherent. The one that could not be reached before is the
  * incoherent one.
  *
- * ─────────────────────────────────────────────────────────────────────────────
  * ORDERING, so this cannot become the deadlock it is preventing
  *
  * A take involves TWO people — the maker and the taker, either of whom may be
@@ -86,7 +83,7 @@ export const INSTRUMENT_OWNER_LOCK_CLASS = 8_140_703;
  * serialisation — never correctness, because a collision can only ever make
  * this more exclusive than it needs to be.
  */
-export async function lockInstrumentOwners(tx: Sql, ...ownerIds: string[]): Promise<void> {
+export async function lockInstrumentOwners(tx: Queryable, ...ownerIds: string[]): Promise<void> {
   for (const ownerId of [...new Set(ownerIds)].sort()) {
     await tx`SELECT pg_advisory_xact_lock(${INSTRUMENT_OWNER_LOCK_CLASS}, hashtext(${ownerId}))`;
   }

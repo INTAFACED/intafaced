@@ -1,14 +1,19 @@
-import { readFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { requireVerifiedPasskey } from './mint-api-key-passkey.js';
 import { newlyEnrolledPasskeyRevokesSession, revokeSessionAfterNewlyEnrolledPasskey } from './enroll-after-last-session-revoke.js';
 
+// The WebAuthn library, watched: revoking after a passkey must never start a ceremony of its own.
+vi.mock('@simplewebauthn/server', async (importOriginal) => {
+  const real = await importOriginal<typeof import('@simplewebauthn/server')>();
+  return { ...real, generateAuthenticationOptions: vi.fn(real.generateAuthenticationOptions) };
+});
+
 function fakeSql(creds: unknown[], liveSessionId?: string) {
   let sessionWrites = 0;
+  const statements: Array<{ text: string; values: unknown[] }> = [];
   const fn = async (strings: TemplateStringsArray, ...values: unknown[]) => {
     const text = strings.join('?').toLowerCase();
+    statements.push({ text: text.replace(/\s+/g, ' ').trim(), values });
     if (text.includes('select') && text.includes('webauthn_creds')) {
       return [{ webauthn_creds: creds }];
     }
@@ -20,8 +25,9 @@ function fakeSql(creds: unknown[], liveSessionId?: string) {
     }
     throw new Error(`unexpected sql: ${text}`);
   };
-  const sql = fn as unknown as Parameters<typeof revokeSessionAfterNewlyEnrolledPasskey>[0] & {
+  const sql = Object.assign(fn, { statements }) as Parameters<typeof revokeSessionAfterNewlyEnrolledPasskey>[0] & {
     sessionWrites: number;
+    statements: Array<{ text: string; values: unknown[] }>;
   };
   Object.defineProperty(sql, 'sessionWrites', { get: () => sessionWrites });
   return sql;
@@ -81,15 +87,5 @@ describe('newlyEnrolledPasskeyRevokesSession — enroll after last unenroll', ()
       code: 'auth.passkey_missing',
     });
     expect(sql.sessionWrites).toBe(0);
-  });
-
-  it('source reuses requireVerifiedPasskey and revokeSession; no invented challenge', () => {
-    const here = dirname(fileURLToPath(import.meta.url));
-    const src = readFileSync(join(here, 'enroll-after-last-session-revoke.ts'), 'utf8');
-    expect(src).toMatch(/requireVerifiedPasskey/);
-    expect(src).toMatch(/revokeSession/);
-    expect(src).not.toMatch(/generateAuthenticationOptions/);
-    expect(src).not.toMatch(/INSERT\s+sessions/i);
-    expect(src).not.toMatch(/INSERT\s+challenges/i);
   });
 });

@@ -293,4 +293,21 @@ describe('saved views: retries, stale tabs and dates (SP-desk-01 review)', () =>
     const listed = await d.lead.listAll({ limit: 50, filter: { field: 'created', op: 'eq', value: spelled } });
     expect(listed.map((row) => row.id)).toEqual([ticket.id]);
   });
+
+  it('orders ascending by the actual queue score including recovery weight', async () => {
+    const d = await desk();
+    const recovery = await d.ticket(CUSTOMER, 'Order needs recovery');
+    const withdrawal = await d.support.createTicket({
+      userId: CUSTOMER,
+      category: 'deposit_withdraw',
+      subject: 'Withdrawal pending',
+      body: 'Please check this request',
+    });
+    d.support.useRecoveryLinks(async () => new Set([recovery.id]));
+    const queue = await d.lead.listQueue({ limit: 10, sort: { key: 'score', dir: 'asc' } });
+    expect(queue).toMatchObject({
+      status: 'ok',
+      entries: [{ ticketId: withdrawal.id }, { ticketId: recovery.id }],
+    });
+  });
 });

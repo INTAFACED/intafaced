@@ -3,14 +3,15 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createTestDatabase, type TestDatabase } from '@intafaced/db';
 import { MemoryEventBus } from '@intafaced/events';
-import { MemoryLedger, formatAmount, parseAmount, recipes } from '@intafaced/ledger-client';
+import { MemoryLedger, parseAmount, recipes } from '@intafaced/ledger-client';
 import { createEdgeContext, encodePrincipal, signPrincipalHeader } from '@intafaced/contracts';
 import type { Principal } from '@intafaced/auth';
 import { describe, expect, it, beforeAll, beforeEach, afterAll, vi } from 'vitest';
-import { P2pService, P2pError } from './p2p-service.js';
+import { P2pService } from './p2p-service.js';
 import { InstrumentService } from './instrument-service.js';
 import { ANY_COUNTRY } from './instruments.js';
 import { createP2pRouter } from './router.js';
+import { p2pLedgerOver } from './ledger-client.js';
 
 /**
  * P-trade-orders-13: order list paging, filters, tab counts and displayStatus.
@@ -26,7 +27,6 @@ const migrations = readdirSync(join(here, '..', 'drizzle'))
 const MAKER = '11111111-1111-4111-8111-111111111111';
 const TAKER = '22222222-2222-4222-8222-222222222222';
 const OTHER = '33333333-3333-4333-8333-333333333333';
-const MODERATOR = '44444444-4444-4444-8444-444444444444';
 const ASSET = 'USDT';
 
 describe('svc-p2p order list (P-trade-orders-13)', () => {
@@ -47,7 +47,7 @@ describe('svc-p2p order list (P-trade-orders-13)', () => {
     ledger = new MemoryLedger();
     bus = new MemoryEventBus('svc-p2p');
     instruments = new InstrumentService(sql);
-    p2p = new P2pService(sql, ledger, bus, {
+    p2p = new P2pService(sql, p2pLedgerOver(ledger), bus, {
       instruments,
       feeBps: 100,
       deadlines: {

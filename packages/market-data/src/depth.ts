@@ -8,7 +8,7 @@ import { CaptureLog, bookLevelsFromCapture, type CaptureRecord, type VenueConnec
  * A real one takes one snapshot and applies a stream of deltas — and that is
  * where order books quietly go wrong.
  *
- * ── The failure this module exists to make impossible ───────────────────────
+ * ── The failure this module exists to make impossible
  *
  * Every incremental book has the same hazard: a delta that is applied twice,
  * applied out of order, or applied on top of a gap. None of those crash. The
@@ -21,7 +21,7 @@ import { CaptureLog, bookLevelsFromCapture, type CaptureRecord, type VenueConnec
  * telling the caller to resnapshot. A book cannot silently drift, because the
  * only function that can mutate it will not do so out of order.
  *
- * ── Why levels are absolute, not relative ───────────────────────────────────
+ * ── Why levels are absolute, not relative
  *
  * A delta carries the NEW TOTAL at a price, never a change to it. Two reasons,
  * both learned the hard way by every exchange that did it the other way:
@@ -36,7 +36,7 @@ import { CaptureLog, bookLevelsFromCapture, type CaptureRecord, type VenueConnec
  * an absent level in a delta means UNCHANGED, never removed, and conflating
  * those two is how a book grows phantom liquidity.
  *
- * ── Money ───────────────────────────────────────────────────────────────────
+ * ── Money
  *
  * Prices and quantities are decimal strings on the wire and scaled bigint in
  * memory. Never `number`: a float sums 0.1 + 0.2 to something that is not 0.3,

@@ -1,9 +1,7 @@
 /**
  * THE DEVIATION BREAKER'S BASIS — the last mark a position was accepted against.
  *
- * ─────────────────────────────────────────────────────────────────────────────
  * WHY THIS FILE EXISTS
- * ─────────────────────────────────────────────────────────────────────────────
  *
  * `mark-policy.ts`'s `acceptableForLiquidation` has always carried a deviation
  * breaker, and it has always been correct. It was also, until this file, DEAD:
@@ -20,9 +18,7 @@
  * A breaker with nothing to compare against is not a breaker. This file is the
  * memory it was missing.
  *
- * ─────────────────────────────────────────────────────────────────────────────
  * WHERE THE BASIS COMES FROM, AND WHY IT CANNOT COME FROM ANYWHERE ELSE
- * ─────────────────────────────────────────────────────────────────────────────
  *
  * `docs/adr/2026-08-05-futures-risk-and-mark-law.md`: **a price that moves money
  * is never supplied by the party it pays.** The basis is such a price — it is
@@ -38,9 +34,7 @@
  * back with everything else, so the breaker measures from the last mark the
  * platform ACTED on, not from the last one it merely looked at.
  *
- * ─────────────────────────────────────────────────────────────────────────────
  * THE FIRST MARK IS UNARMED, AND THAT IS THE ONLY LEGITIMATE UNARMED CASE
- * ─────────────────────────────────────────────────────────────────────────────
  *
  * A position's first valuation cannot deviate from anything — there is nothing
  * behind it. `PreviousMark` names that case (`first_valuation`) instead of

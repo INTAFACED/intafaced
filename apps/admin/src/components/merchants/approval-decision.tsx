@@ -105,7 +105,7 @@ export function ApprovalDecision({ subject }: { subject: DecisionSubject }) {
   );
 }
 
-export function DecisionPanel({
+function DecisionPanel({
   subject,
   mode,
   choice,
@@ -220,7 +220,7 @@ export function DecisionPanel({
 }
 
 /** What the service says happened after a founder's decision. A first approval is NOT the end: the payout still waits. */
-export function DecisionResult({ approval, choice }: { approval: Pick<PayoutApproval, 'status'>; choice: 'approve' | 'reject' }) {
+function DecisionResult({ approval, choice }: { approval: Pick<PayoutApproval, 'status'>; choice: 'approve' | 'reject' }) {
   if (approval.status === 'approved')
     return (
       <StateBlock kind="success" title="Fully approved">

@@ -26,9 +26,11 @@
  * App token, issues on project-state). Every failure warns: this runs only in steps that can't fail their job
  * (continue-on-error), and the seal waits whatever it does.
  */
+import { runJobs } from './run-jobs.mjs';
 import { appendFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { VERDICT_STEPS, isJudgeDown, reviewRan } from './review-marker.mjs';
+import { REVIEW_JOB, VERDICT_STEPS, isJudgeDown, reviewRan } from './review-marker.mjs';
+import { countCall } from './api-count.mjs';
 
 export const CONTEXT = 'judge';
 export const ISSUE_REPO = 'INTAFACED/project-state';
@@ -58,7 +60,7 @@ export function times(now = new Date()) {
 /** The issue's body: the error line, the time, the one action, and for a sign-in the exact link (OWNER 203). */
 export function issueBody({ source, line, action, signIn, signInUrl, runUrl, now = new Date() }) {
   return [
-    `The judge is down: the ${source} reviewer call failed for a reason that is not the change, so no PR gets a verdict. A PR the review can stop (a gate file, a look baseline, a journey test or shared test code) waits; any other merges on its tests and its journeys (OWNER 302). Open PRs show the pending \`judge\` status, not a red check.`,
+    `The judge is down: the ${source} reviewer call failed for a reason that is not the change, so no PR gets a verdict. A PR the review can stop (a gate file, a Customer room, a journey test or shared test code) waits; any other merges on its tests and its journeys (OWNER 302). Open PRs show the pending \`judge\` status, not a red check.`,
     '',
     `- **Error:** \`${String(line).replace(/`/g, "'")}\``,
     `- **Since:** ${times(now)}, ${runUrl}`,
@@ -68,6 +70,10 @@ export function issueBody({ source, line, action, signIn, signInUrl, runUrl, now
     `Later down runs add nothing here. The first CI review whose reviewer call succeeds closes this and re-runs the CI review on the oldest ${CATCH_UP_CAP} PR heads that have no verdict (open ones first, then those that merged while the judge was down), and each re-run that succeeds takes the next ${CATCH_UP_CAP} until none is left (tooling/ci/judge-down.mjs).`,
   ].join('\n');
 }
+
+/** Whether a head's newest `judge` status is the proof read's pending down one (downStatus "proof read"). */
+export const isProofReadDown = (status) =>
+  status?.state === 'pending' && String(status?.description ?? '').startsWith('judge down: proof read.');
 
 /** Whether a CI review job has a verdict: a verdict step that concluded success or failure. */
 export const hasVerdict = (job) =>
@@ -81,9 +87,12 @@ export const hasVerdict = (job) =>
  * tests and its journeys, and the judge reads it now: project-state OWNER 302; a FAIL there opens a fix issue,
  * afterMergeIssue); heads in the order their newest run was made, oldest first, open ones before merged ones, at most `cap`. Heads whose newest run is still
  * going, heads with no run, and this run's own head are left. Returns { targets, left }: `left` counts heads past the cap
- * found without a verdict (heads not reached within JOBS_READ_CAP job reads are not counted).
+ * found without a verdict (heads not reached within JOBS_READ_CAP job reads are not counted). An open head whose review
+ * has a verdict is also taken when its newest `judge` status (`judgeOf(sha)`, one read each, counted in JOBS_READ_CAP)
+ * is the proof read's pending down one: that head's builder waits on `proof v2 read`, and only a re-run reads it again.
+ * (Failure it prevents: #10609 waited eight hours after the judge was back, until its run was re-run by hand; #10771.)
  */
-export async function catchUpTargets({ pulls, runs, jobsOf, repo, skipSha, cap = CATCH_UP_CAP }) {
+export async function catchUpTargets({ pulls, runs, jobsOf, judgeOf, repo, skipSha, cap = CATCH_UP_CAP }) {
   const byHead = new Map();
   for (const r of runs ?? []) {
     if (r?.event !== 'pull_request_target' || r?.path !== '.github/workflows/ci-review.yml') continue;
@@ -119,12 +128,61 @@ export async function catchUpTargets({ pulls, runs, jobsOf, repo, skipSha, cap =
       }
     }
     if (reads >= JOBS_READ_CAP && !found) break;
-    if (!found || hasVerdict(found.job) || (h.pull.state !== 'open' && !isJudgeDown(found.job))) continue;
+    if (!found) continue;
+    if (hasVerdict(found.job)) {
+      if (h.pull.state !== 'open' || !judgeOf || reads >= JOBS_READ_CAP) continue;
+      reads++;
+      if (!isProofReadDown(await judgeOf(h.pull.head.sha))) continue;
+    } else if (h.pull.state !== 'open' && !isJudgeDown(found.job)) continue;
     if (targets.length < cap) targets.push({ pull: h.pull, run: found.run });
     else left++;
   }
   return { targets, left };
 }
+
+/**
+ * The CI review runs that could take this run's catch-up (backCatchUp) over, newest first; [] when this run scans
+ * itself. A catch-up costs up to JOBS_READ_CAP reads of the workflow token's hourly budget (about 80 a scan on 4 Dec
+ * 2026), and every re-run attempt whose reviewer call succeeded scans: 17 scans in the 6 minutes after the 14:42 UTC
+ * reset, 1,351 calls, 13 of them finding nothing and the rest re-running the same heads (HTTP 403, already running), the
+ * largest counted spender of that window (intafaced#13276). A scan reads every open head as it is when it runs, so a
+ * scan that starts later finds everything an earlier one would have.
+ *
+ * So a re-run attempt that did not close the judge-down issue (`closedHere` false) may leave its scan to another CI
+ * review run that is a re-run attempt too (`run_attempt` above 1, so its own catch-up step runs once its review answers),
+ * is in progress now, and started its attempt after this one (by `run_started_at`, then id). backCatchUp then reads that
+ * run's jobs, and leaves the scan to it only while its CATCH_UP_JOB has not started (catchUpAhead): its scan is still to
+ * come. `runs` is the ci-review.yml runs list the scan reads anyway; `runId` this run's id. The run that closes the issue
+ * always scans, as before, and so does a run not in `runs`. Pure.
+ */
+export function catchUpTakers(runs, { runId, closedHere = false }) {
+  if (closedHere) return [];
+  const list = (runs ?? []).filter((r) => r?.event === 'pull_request_target' && r?.path === '.github/workflows/ci-review.yml');
+  const own = list.find((r) => String(r?.id) === String(runId));
+  if (!own) return [];
+  const at = (r) => Date.parse(r?.run_started_at ?? r?.created_at ?? '') || 0;
+  const after = (a, b) => at(a) > at(b) || (at(a) === at(b) && Number(a.id) > Number(b.id));
+  return list
+    .filter((r) => String(r.id) !== String(runId) && Number(r.run_attempt) > 1 && r.status === 'in_progress' && after(r, own))
+    .sort((a, b) => (after(a, b) ? -1 : 1));
+}
+
+/** ci-review.yml's job that runs the catch-up (its `seal-start` job's name). */
+export const CATCH_UP_JOB = 'Start the seal';
+/** The most takers whose jobs backCatchUp reads (one GET each) before it scans itself. */
+export const TAKERS_READ = 3;
+
+/**
+ * Whether an in-progress run's latest-attempt `jobs` show its catch-up still to come: its review job (REVIEW_JOB) listed
+ * and not skipped (a title or body edit's run skips it, and its CATCH_UP_JOB with it), and its CATCH_UP_JOB not yet
+ * started. GitHub lists a job only once the jobs it needs have ended (run 47357197549, 4 Dec 2026: `Start the seal` was
+ * not listed while `Proof read` ran), so an unlisted CATCH_UP_JOB is one still to come. Anything else (no review job, a
+ * skipped one, a CATCH_UP_JOB already going or ended) is not ahead. Pure.
+ */
+export const catchUpAhead = (jobs) =>
+  Array.isArray(jobs) &&
+  jobs.some((j) => j?.name === REVIEW_JOB && j?.conclusion !== 'skipped') &&
+  !jobs.some((j) => j?.name === CATCH_UP_JOB && !['queued', 'waiting', 'pending', 'requested'].includes(j?.status));
 
 async function call(token, method, path, body) {
   const res = await fetch(`https://api.github.com${path}`, {
@@ -138,6 +196,7 @@ async function call(token, method, path, body) {
     body: body ? JSON.stringify(body) : undefined,
     signal: AbortSignal.timeout(30_000),
   });
+  countCall(res);
   const text = await res.text();
   // A refusal or a limit stops this script: never retried here (AGENTS.md, GitHub and git).
   if ((res.status === 403 && !/already running/i.test(text)) || res.status === 429)
@@ -154,7 +213,7 @@ const openIssues = async (token, label = LABEL, title = ISSUE_TITLE) => {
 /** The second-key issue's body: the first key's error line and the one action, before the second key runs out too. */
 export function keyIssueBody({ line, runUrl, now = new Date() }) {
   return [
-    'The CI review runs on its second key, `CLAUDE_CODE_OAUTH_TOKEN_2`: its first key, `CLAUDE_CODE_OAUTH_TOKEN`, was refused or used up, so each reviewer call is asked again on the second. PRs still get their verdicts.',
+    'The CI review runs on its second key, `CLAUDE_CODE_OAUTH_TOKEN_2`, or a later spare (`_3` to `_5`): its first key, `CLAUDE_CODE_OAUTH_TOKEN`, was refused or used up, so each reviewer call is asked again on the next spare that is set. PRs still get their verdicts.',
     '',
     `- **First key's error:** \`${String(line || '(not given)').replace(/`/g, "'")}\``,
     `- **Since:** ${times(now)}, ${runUrl}`,
@@ -167,7 +226,9 @@ export function keyIssueBody({ line, runUrl, now = new Date() }) {
 /** Which key answered: `second` opens the one second-key issue (none while one is open), `first` closes it. */
 async function keyIssue(which) {
   const { RUN_URL = '', LINE = '', ISSUE_TOKEN } = process.env;
-  console.log(`reviewer key: ${which}${which === 'second' ? ' (CLAUDE_CODE_OAUTH_TOKEN_2); renew CLAUDE_CODE_OAUTH_TOKEN' : ''}`);
+  console.log(
+    `reviewer key: ${which}${which === 'second' ? ' (a spare, CLAUDE_CODE_OAUTH_TOKEN_2 to _5); renew CLAUDE_CODE_OAUTH_TOKEN' : ''}`,
+  );
   if (!ISSUE_TOKEN) return console.log(`::warning::no project-state issues token, so no "${KEY_ISSUE_TITLE}" issue is read or written`);
   const open = await openIssues(ISSUE_TOKEN, KEY_LABEL, KEY_ISSUE_TITLE);
   if (which === 'first') {
@@ -266,12 +327,25 @@ async function backIssue(source) {
 }
 
 async function backCatchUp(source) {
-  const { GH_TOKEN, REPO, HEAD_SHA } = process.env;
+  const { GH_TOKEN, REPO, HEAD_SHA, GITHUB_RUN_ID, CLOSED_HERE } = process.env;
   if (source !== 'CI review') return;
+  const runs = await call(GH_TOKEN, 'GET', `/repos/${REPO}/actions/workflows/ci-review.yml/runs?event=pull_request_target&per_page=100`);
+  // A newer re-run whose catch-up is still to come reads every head later than this one would (catchUpTakers).
+  const takers =
+    runs.status === 200 ? catchUpTakers(runs.json?.workflow_runs, { runId: GITHUB_RUN_ID, closedHere: CLOSED_HERE === 'true' }) : [];
+  for (const t of takers.slice(0, TAKERS_READ)) {
+    const jobs = await runJobs(
+      `/repos/${REPO}/actions/runs/${t.id}/jobs?filter=latest`,
+      async (p) => (await call(GH_TOKEN, 'GET', p)).json,
+    );
+    if (catchUpAhead(jobs))
+      return console.log(
+        `No catch-up from this run: CI review run ${t.id} (attempt ${t.run_attempt}, started ${t.run_started_at}) is a later re-run whose ${CATCH_UP_JOB} job has not started, and its catch-up reads every head when it does.`,
+      );
+  }
   const pulls = await call(GH_TOKEN, 'GET', `/repos/${REPO}/pulls?state=open&base=main&sort=created&direction=asc&per_page=100`);
   // The pull requests closed most recently: those that merged while the judge was down are read now too (OWNER 302).
   const closed = await call(GH_TOKEN, 'GET', `/repos/${REPO}/pulls?state=closed&base=main&sort=updated&direction=desc&per_page=100`);
-  const runs = await call(GH_TOKEN, 'GET', `/repos/${REPO}/actions/workflows/ci-review.yml/runs?event=pull_request_target&per_page=100`);
   if (pulls.status !== 200 || closed.status !== 200 || runs.status !== 200)
     throw new Error(`could not list the open or closed PRs or the review runs`);
   const { targets, left } = await catchUpTargets({
@@ -280,7 +354,12 @@ async function backCatchUp(source) {
     repo: REPO,
     skipSha: HEAD_SHA,
     jobsOf: async (run) =>
-      (await call(GH_TOKEN, 'GET', `/repos/${REPO}/actions/runs/${run.id}/jobs?filter=latest&per_page=100`)).json?.jobs ?? [],
+      (await runJobs(`/repos/${REPO}/actions/runs/${run.id}/jobs?filter=latest`, async (p) => (await call(GH_TOKEN, 'GET', p)).json)) ?? [],
+    // The newest status first (GitHub's order), as backStatus reads it.
+    judgeOf: async (sha) => {
+      const st = await call(GH_TOKEN, 'GET', `/repos/${REPO}/commits/${sha}/statuses?per_page=100`);
+      return (Array.isArray(st.json) ? st.json : []).find((x) => x?.context === CONTEXT) ?? null;
+    },
   });
   // A whole run re-run: its own Start the seal job starts that head's seal when the review ends.
   const done = [];
@@ -291,7 +370,7 @@ async function backCatchUp(source) {
   console.log(
     [
       done.length
-        ? `Re-ran the CI review on the oldest ${done.length} PR heads with no verdict (open, or merged while the judge was down): ${done.join(', ')}.`
+        ? `Re-ran the CI review on the oldest ${done.length} PR heads with no verdict or a down proof read (open, or merged while the judge was down): ${done.join(', ')}.`
         : 'No open PR head, and no PR merged while the judge was down, was left without a verdict.',
       left ? `${left} more head(s) have no verdict past the cap of ${CATCH_UP_CAP}; the re-runs' own catch-ups take them.` : '',
     ]

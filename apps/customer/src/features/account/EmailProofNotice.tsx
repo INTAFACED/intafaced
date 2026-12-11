@@ -1,6 +1,7 @@
-import { useEffect, useState } from 'react';
-import { useSession } from '../session/session';
+import { useSession } from '../session';
 import { fetchMe } from '../../data/identity';
+import type { ApiResult } from '../../shared/api';
+import { useResource } from '../../shared/resource';
 import { emailProofNoticeCopy } from './email-proof-notice-copy';
 
 /**
@@ -11,25 +12,25 @@ import { emailProofNoticeCopy } from './email-proof-notice-copy';
 export function EmailProofNotice() {
   const { t } = emailProofNoticeCopy.useCopy();
   const { api, userId } = useSession();
-  const [unproved, setUnproved] = useState(false);
-
-  useEffect(() => {
-    setUnproved(false);
-    if (!userId) return;
-    const controller = new AbortController();
-    void fetchMe(api, controller.signal).then((me) => {
-      if (controller.signal.aborted || me.kind !== 'ok' || me.userId !== userId) return;
-      setUnproved(me.emailVerified === false);
-    });
-    return () => controller.abort();
-  }, [api, userId]);
+  const { resource } = useResource(
+    (signal): Promise<ApiResult<boolean>> =>
+      userId
+        ? fetchMe(api, signal).then((me) => ({ ok: true, data: me.kind === 'ok' && me.userId === userId && me.emailVerified === false }))
+        : Promise.resolve({ ok: true, data: false }),
+    `email-proof-notice:${userId}`,
+  );
+  const unproved = resource.status === 'ready' && resource.data;
 
   if (!unproved) return null;
   return (
-    <section className="notice email-proof-notice" aria-labelledby="email-proof-notice-title">
-      <h2 id="email-proof-notice-title">{t('title')}</h2>
-      <p>{t('body')}</p>
-      <a href="/uc/account">{t('action')}</a>
+    <section className="lt-callout lt-callout-warn" aria-labelledby="email-proof-notice-title">
+      <h2 id="email-proof-notice-title" className="lt-panel-title">
+        {t('title')}
+      </h2>
+      <p className="lt-note">{t('body')}</p>
+      <a className="lt-link" href="/uc/account">
+        {t('action')}
+      </a>
     </section>
   );
 }

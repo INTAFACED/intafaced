@@ -13,7 +13,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { Principal } from '@intafaced/auth';
 import { createTestDatabase, type TestDatabase } from '@intafaced/db';
-import { formatAmount, MemoryLedger, parseAmount, recipes, type LedgerClient } from '@intafaced/ledger-client';
+import { formatAmount, MemoryLedger, parseAmount, recipes, type MemoryLedgerBook } from '@intafaced/ledger-client';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { SqlCopyFollowStore } from './follow-store.js';
 import { truncateTradeExceptOrderEvents } from '../orders/order-events.js';
@@ -192,7 +192,7 @@ describe('copy.flatten follower port (TRD-0723)', () => {
     }
   }
 
-  async function deposit(ledger: LedgerClient, assetId: string, amount: string): Promise<void> {
+  async function deposit(ledger: MemoryLedgerBook, assetId: string, amount: string): Promise<void> {
     await ledger.post(
       recipes.deposit({
         userId: FOLLOWER,
@@ -262,7 +262,7 @@ describe('copy.flatten follower port (TRD-0723)', () => {
       permittedMarkets: markets,
       maxNotionalPerOrder: '100000',
       maxAggregateExposure: '100000',
-      expiresAt: '2026-12-01T00:00:00.000Z',
+      expiresAt: '2099-12-01T00:00:00.000Z',
     });
   }
 

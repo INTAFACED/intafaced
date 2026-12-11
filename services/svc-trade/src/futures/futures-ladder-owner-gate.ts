@@ -5,7 +5,7 @@
  */
 import { assertLadderPolicyCoherent, type FuturesLadderPolicy } from './maintenance-ladder.js';
 
-export const TRADE_FUTURES_LADDER_POLICY_ENV = 'TRADE_FUTURES_LADDER_POLICY' as const;
+const TRADE_FUTURES_LADDER_POLICY_ENV = 'TRADE_FUTURES_LADDER_POLICY' as const;
 
 export type FuturesLadderRefuseReason = 'ladder_unset' | 'ladder_invalid_json' | 'ladder_incoherent';
 
@@ -13,7 +13,7 @@ export type FuturesLadderGate =
   | { readonly configured: true; readonly policy: FuturesLadderPolicy }
   | { readonly configured: false; readonly reason: FuturesLadderRefuseReason; readonly detail: string };
 
-export function futuresLadderPolicyGate(env: NodeJS.ProcessEnv = process.env): FuturesLadderGate {
+function futuresLadderPolicyGate(env: NodeJS.ProcessEnv = process.env): FuturesLadderGate {
   const raw = env[TRADE_FUTURES_LADDER_POLICY_ENV]?.trim() ?? '';
   if (!raw) {
     return { configured: false, reason: 'ladder_unset', detail: `${TRADE_FUTURES_LADDER_POLICY_ENV} is unset` };

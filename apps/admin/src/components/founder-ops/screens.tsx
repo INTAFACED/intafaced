@@ -2,13 +2,22 @@ import type { FounderMerchantSection } from '@intafaced/contracts';
 import type { FounderScreen } from '@/lib/founder-ops/screens';
 import { DRILLDOWN } from '@/lib/founder-ops/screens';
 import type { OpsData, FraudRow } from '@/lib/founder-ops/loaders';
-import { AsOf, Card, FailureState, KpiTile, MoneyText, PageHead, StateBlock } from '@/components/merchants/ui';
-import { CopyButton } from '@/components/merchants/copy-button';
-import { CsvButton } from '@/components/merchants/csv-button';
-import { buildCsv } from '@/lib/merchants/csv';
+import {
+  AsOf,
+  Card,
+  CopyButton,
+  CsvButton,
+  FailureState,
+  HaltHistoryTable,
+  HaltStatesTable,
+  KpiTile,
+  MoneyText,
+  PageHead,
+  StateBlock,
+  TreasuryView,
+} from '@/components/merchants';
+import { buildCsv } from '@/lib/csv';
 import { Chip } from '@/components/chip';
-import { HaltHistoryTable, HaltStatesTable } from '@/components/merchants/halts-panels';
-import { TreasuryView } from '@/components/merchants/treasury-view';
 import { LiveRefresh } from './navigation';
 import { MetricsCharts } from './metrics';
 import { NotesPanel } from './notes-panel';
@@ -18,7 +27,7 @@ import { DisputesView, LiveView, PayoutsView, RecentMerchantsView, RiskView } fr
 import { SCREEN_SECTIONS, slugOf, type Query } from '@/lib/founder-ops/read-model';
 import './screens.css';
 
-export function NotConnected({ reason }: { reason: string }) {
+function NotConnected({ reason }: { reason: string }) {
   return (
     <StateBlock
       kind="not_built"
@@ -328,8 +337,18 @@ function FraudQueue({
   testData: boolean;
 }) {
   const csv = buildCsv({
-    header: ['Review', 'Merchant', 'Payment', 'Amount', 'Asset', 'Status', 'Created at'],
-    rows: rows.map((r) => [r.id, r.merchantId, r.paymentId ?? '', r.amount, r.assetId, r.status, r.createdAt]),
+    header: ['Review', 'Merchant', 'Payment', 'Amount', 'Asset', 'Status', 'Claimed by', 'Claimed at', 'Created at'],
+    rows: rows.map((r) => [
+      r.id,
+      r.merchantId,
+      r.paymentId ?? '',
+      r.amount,
+      r.assetId,
+      r.status,
+      r.claimedBy ?? '',
+      r.claimedAt ?? '',
+      r.createdAt,
+    ]),
     generatedAt: readAt,
     asOf: readAt,
     note: `${testData ? 'TEST DATA. ' : ''}Bounded process-local open review snapshot, up to 100 rows. Not a global aggregate.`,
@@ -393,9 +412,18 @@ function FraudQueue({
                         <MoneyText amount={r.amount} assetCode={r.assetId} />
                       </td>
                       <td>
-                        <Chip tone="warn" title="The payment is awaiting manual review; no decision has been recorded.">
-                          {r.status}
-                        </Chip>
+                        {r.status === 'claimed' && r.claimedBy ? (
+                          <Chip
+                            tone="warn"
+                            title={`Claimed ${r.claimedAt ?? ''}. Another operator is working this review; no decision has been recorded.`}
+                          >
+                            Claimed by {r.claimedBy}
+                          </Chip>
+                        ) : (
+                          <Chip tone="warn" title="The payment is awaiting manual review; no decision has been recorded.">
+                            {r.status}
+                          </Chip>
+                        )}
                       </td>
                       <td>
                         <Chip tone="warn" title={`Created ${r.createdAt}. No SLA threshold has been configured.`}>
@@ -439,6 +467,17 @@ function FraudDetail({ row }: { row: FraudRow }) {
           <li>
             Review created · <time dateTime={row.createdAt}>{row.createdAt}</time>
           </li>
+          {row.status === 'claimed' && row.claimedBy ? (
+            <li>
+              Claimed by {row.claimedBy}
+              {row.claimedAt ? (
+                <>
+                  {' · '}
+                  <time dateTime={row.claimedAt}>{row.claimedAt}</time>
+                </>
+              ) : null}
+            </li>
+          ) : null}
           <li>Decision: awaiting founder review</li>
         </ol>
         <a className="mp-btn" href="/tools">
@@ -492,7 +531,7 @@ function noPointer(id: string): boolean {
 }
 
 /** A genuine external blocker, named: what is missing, and that nothing is shown in its place. */
-export function NamedBlocker({ title, reason }: { title: string; reason: string }) {
+function NamedBlocker({ title, reason }: { title: string; reason: string }) {
   return (
     <StateBlock kind="not_built" title={title}>
       {reason} Nothing is shown in its place.

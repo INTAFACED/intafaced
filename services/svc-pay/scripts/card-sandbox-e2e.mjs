@@ -12,13 +12,17 @@
  * Crypto regression: run scripts/live-rail-e2e.mjs separately with PAY_CRYPTO_*.
  */
 import { randomUUID } from 'node:crypto';
-import { encodePrincipal, signPrincipalHeader } from '@intafaced/contracts';
+import { pathToFileURL } from 'node:url';
+import { encodeForwardedPrincipal, encodePrincipal, signPrincipalHeader, signPrincipalHeaderEd25519 } from '@intafaced/contracts';
 
 const PAY_URL = process.env.PAY_URL ?? 'http://127.0.0.1:4006';
-const EDGE_SECRET = process.env.EDGE_PRINCIPAL_SECRET ?? 'dev-only-edge-secret-at-least-32-chars-long';
+const EDGE_PRIVATE_KEY = process.env.EDGE_PRINCIPAL_PRIVATE_KEY?.trim() ?? '';
+const EDGE_MAX_LIFETIME_SECONDS = Number(process.env.EDGE_PRINCIPAL_MAX_LIFETIME_SECONDS ?? 300);
+const EDGE_SECRET = process.env.EDGE_PRINCIPAL_SECRET || 'dev-only-edge-secret-at-least-32-chars-long';
 /** Fresh principal each run so KYB stub is not stuck on a prior approved row. */
 const USER = process.env.PAY_E2E_USER_ID ?? randomUUID();
 const REGION = 'DE';
+const PAYMENT_LIST_LIMIT = 50;
 
 function fail(msg, detail) {
   console.error('E2E FAIL:', msg, detail ?? '');
@@ -29,23 +33,35 @@ function ok(msg, detail) {
   console.log('✓', msg, detail ? JSON.stringify(detail) : '');
 }
 
-function signedHeaders(scopes) {
+export function signedHeaders(scopes, opts = {}) {
+  const userId = opts.userId ?? USER;
+  const region = opts.region ?? REGION;
+  const privateKey = opts.edgePrivateKey ?? EDGE_PRIVATE_KEY;
+  const maxLifetimeSeconds = opts.edgeMaxLifetimeSeconds ?? EDGE_MAX_LIFETIME_SECONDS;
+  const secret = opts.edgeSecret ?? EDGE_SECRET;
   const principal = {
-    sub: USER,
-    userId: USER,
+    sub: userId,
+    userId,
     sid: 'dddddddd-dddd-4ddd-8ddd-dddddddddddd',
     scopes,
     tier: 'full',
     mfa: true,
     expiresAt: new Date(Date.now() + 10 * 60_000),
   };
-  const raw = encodePrincipal(principal);
+  const raw = privateKey ? encodeForwardedPrincipal(principal, maxLifetimeSeconds) : encodePrincipal(principal);
+  const sig = privateKey ? signPrincipalHeaderEd25519(raw, privateKey, region) : signPrincipalHeader(raw, secret, region);
   return {
     'content-type': 'application/json',
     'x-intafaced-principal': raw,
-    'x-intafaced-principal-sig': signPrincipalHeader(raw, EDGE_SECRET, REGION),
-    'x-intafaced-region': REGION,
+    'x-intafaced-principal-sig': sig,
+    'x-intafaced-region': region,
   };
+}
+
+export function itemsOfPaymentList(page) {
+  if (Array.isArray(page)) return page;
+  if (page && Array.isArray(page.items)) return page.items;
+  return null;
 }
 
 async function trpc(procedure, input, scopes, { query = false } = {}) {
@@ -79,17 +95,17 @@ async function main() {
   }
   ok('svc-pay ready', { valueMovement: ready.valueMovement, railModes: modes });
 
-  const created = await trpc('merchant.create', { mode: 'gateway', pricing: { feeBps: 100 } }, ['pay:write']);
+  const created = await trpc('merchant.create', { mode: 'gateway', pricing: { feeBps: 100 } }, ['pay:onboard']);
   ok('merchant.create', created);
 
-  const me = await trpc('merchant.me', undefined, ['pay:read'], { query: true });
+  const me = await trpc('merchant.me', undefined, ['pay:onboard', 'pay:read'], { query: true });
   if (!me?.id) fail('merchant.me empty', me);
   ok('merchant.me', { id: me.id, kybStatus: me.kybStatus, userId: USER });
 
   if (me.kybStatus === 'approved') {
     ok('KYB already approved — skip stub');
   } else {
-    const kyb = await trpc('merchant.submitKyb', { merchantId: me.id, kybRef: `e2e-${USER.slice(0, 8)}` }, ['pay:write']);
+    const kyb = await trpc('merchant.submitKyb', { merchantId: me.id, kybRef: `e2e-${USER.slice(0, 8)}` }, ['pay:onboard']);
     if (kyb.kybStatus !== 'pending') fail('KYB not pending', kyb);
     ok('merchant.submitKyb', kyb);
 
@@ -128,14 +144,18 @@ async function main() {
   const settlement = await trpc('settlement.run', { merchantId: me.id, window, assetId: 'USDT' }, ['pay:write']);
   ok('settlement.run', { id: settlement.id, status: settlement.status, net: settlement.net });
 
-  const listed = await trpc('payment.list', { merchantId: me.id, status: 'settled' }, ['pay:read'], { query: true });
-  if (!Array.isArray(listed) || !listed.some((p) => p.id === payment.id)) {
+  const listed = await trpc('payment.list', { merchantId: me.id, status: 'settled', limit: PAYMENT_LIST_LIMIT }, ['pay:read'], {
+    query: true,
+  });
+  const settledItems = itemsOfPaymentList(listed);
+  if (!settledItems || !settledItems.some((p) => p.id === payment.id)) {
     // may still be captured if settle didn't include — accept captured|settled
-    const any = await trpc('payment.list', { merchantId: me.id }, ['pay:read'], { query: true });
-    if (!any.some((p) => p.id === payment.id)) fail('payment.list missing payment', { listed, any });
-    ok('payment.list', { count: any.length, status: any.find((p) => p.id === payment.id)?.status });
+    const any = await trpc('payment.list', { merchantId: me.id, limit: PAYMENT_LIST_LIMIT }, ['pay:read'], { query: true });
+    const anyItems = itemsOfPaymentList(any);
+    if (!anyItems || !anyItems.some((p) => p.id === payment.id)) fail('payment.list missing payment', { listed, any });
+    ok('payment.list', { count: anyItems.length, status: anyItems.find((p) => p.id === payment.id)?.status });
   } else {
-    ok('payment.list settled', { count: listed.length });
+    ok('payment.list settled', { count: settledItems.length });
   }
 
   // Fresh payment for refund-before-settle proof
@@ -160,7 +180,9 @@ async function main() {
   console.log('\nCARD_SANDBOX_E2E_ALL_GREEN');
 }
 
-main().catch((err) => {
-  console.error(err);
-  process.exit(1);
-});
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  main().catch((err) => {
+    console.error(err);
+    process.exit(1);
+  });
+}

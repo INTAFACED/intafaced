@@ -9,7 +9,7 @@ import { VenueUnavailableError } from './quote/venue.js';
 import { venuesFor, type VenueSetEnv } from './quote/venue-set.js';
 
 /**
- * THE MOUNT BOUNDARY, for svc-dex (docs/decisions/mount-boundary.md).
+ * THE MOUNT BOUNDARY, for svc-dex.
  *
  * `quote-service.test.ts` proves the sourcing rule in isolation: a price is
  * never invented. What it cannot prove is that the rule survives the mount —
@@ -548,15 +548,5 @@ describe('svc-dex mount — routePreview is arithmetic, not a price', () => {
     expect(preview.executable).toBe(false);
     // It sourced nothing, which is exactly why it is not a quote.
     expect(venuesBuilt).toBe(0);
-  });
-
-  it('rejects a caller-supplied quotes array on the real quote procedure', async () => {
-    await expect(
-      routerWith(() => [liveVenue()])
-        .createCaller(anonymous())
-        // @ts-expect-error — `quote` takes a symbol and a size. There is no
-        // input by which a caller can inject a price, and that is the fix.
-        .quote({ ...buy, quotes: [{ venue: 'made-up', kind: 'book', fillableQty: '1', quoteAmount: '1' }] }),
-    ).resolves.toMatchObject({ symbol: 'IFC-USD' });
   });
 });

@@ -96,8 +96,6 @@ export class CustodyFeesService {
     if (!row) throw new CustodyFeesError('custody_fees.network_unknown', `network "${networkId}" is not in the registry`);
   }
 
-  // ── fee settings ───────────────────────────────────────────────────────────
-
   /** Record the fee level, cap and nonce switch for a network. Appended; the latest row is the setting. */
   async setFees(actor: string, input: FeeSetInput): Promise<FeeSettingView> {
     await this.assertNetwork(this.deps.sql, input.networkId);
@@ -136,8 +134,6 @@ export class CustodyFeesService {
         FROM pay.network_fee_settings_events WHERE network_id = ${networkId} ORDER BY seq DESC LIMIT ${limit}`;
     return rows.map(feeView);
   }
-
-  // ── estimate and the send check ────────────────────────────────────────────
 
   private async rawEstimate(networkId: string): Promise<FeeEstimate> {
     await this.assertNetwork(this.deps.sql, networkId);
@@ -196,8 +192,6 @@ export class CustodyFeesService {
     }
     return { networkId, level: chosen, fee, cap: setting.feeCap, unit: est.unit, managedNonce: setting.managedNonce };
   }
-
-  // ── gas policy and refuels ─────────────────────────────────────────────────
 
   async setGasPolicy(actor: string, input: GasSetInput): Promise<GasPolicyView> {
     await this.assertNetwork(this.deps.sql, input.networkId);

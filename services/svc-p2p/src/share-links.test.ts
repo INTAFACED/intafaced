@@ -8,6 +8,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { InstrumentService } from './instrument-service.js';
 import { ANY_COUNTRY } from './instruments.js';
 import { P2pError, P2pService, shareTokenHash } from './p2p-service.js';
+import { p2pLedgerOver } from './ledger-client.js';
 
 /**
  * P-ads-merchant-07 (J-p2p-05 #3): a private ad is off the board and reachable only by its maker or a live share link;
@@ -51,7 +52,12 @@ describe('svc-p2p private ads and share links (P-ads-merchant-07)', () => {
   let p2p!: P2pService;
 
   const service = (shareLinkMaxSeconds: number | null) =>
-    new P2pService(sql, ledger, new MemoryEventBus('svc-p2p'), { instruments, feeBps: 0, deadlines: DEADLINES, shareLinkMaxSeconds });
+    new P2pService(sql, p2pLedgerOver(ledger), new MemoryEventBus('svc-p2p'), {
+      instruments,
+      feeBps: 0,
+      deadlines: DEADLINES,
+      shareLinkMaxSeconds,
+    });
 
   beforeAll(async () => {
     db = await createTestDatabase({ service: 'p2p', url: process.env.TEST_DATABASE_URL, migrations });

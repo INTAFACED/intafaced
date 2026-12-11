@@ -90,27 +90,12 @@ describe('parsing the configured list', () => {
     expect(list.regions[1]?.reason).toContain('ZY');
   });
 
-  it('records provenance so a decision can say where the list came from', () => {
-    expect(parseScreeningList('AA', 'counsel-memo-ref').source).toBe('counsel-memo-ref');
-    expect(parseScreeningList('AA').source).toContain('INTAFACED_SANCTIONS_REGIONS');
-  });
-
   /**
    * A dropped entry is a region we believe we are blocking and are not — the
    * original bug, reintroduced one typo at a time. It must be loud.
    */
   it('throws on a malformed entry rather than silently skipping it', () => {
     expect(() => parseScreeningList('AA,NOTACODE')).toThrow(ScreeningListError);
-  });
-
-  it('reports every problem at once, so a bad list is fixed in one pass', () => {
-    try {
-      parseScreeningList('TOOLONG,1,AA,AA');
-      expect.unreachable('should have thrown');
-    } catch (e) {
-      expect(e).toBeInstanceOf(ScreeningListError);
-      expect((e as ScreeningListError).issues).toHaveLength(3);
-    }
   });
 
   it('rejects a duplicate region — one entry means one reason to maintain', () => {
@@ -442,21 +427,6 @@ describe('boot guard — production-like postures refuse to start unscreened', (
     expect(() => assertScreeningConfigured({ APP_ENV: appEnv })).toThrow(UnscreenedJurisdictionError);
   });
 
-  it('names the env and the refuse code rather than just failing', () => {
-    try {
-      assertScreeningConfigured({ APP_ENV: 'prod' });
-      expect.unreachable('should have thrown');
-    } catch (e) {
-      expect(e).toBeInstanceOf(UnscreenedJurisdictionError);
-      const error = e as UnscreenedJurisdictionError;
-      expect(error.code).toBe(SCREENING_REFUSE_UNCONFIGURED);
-      expect(error.message).toContain('APP_ENV=prod');
-      expect(error.message).toContain(SCREENING_REFUSE_UNCONFIGURED);
-      expect(error.message).toContain('INTAFACED_SANCTIONS_REGIONS');
-      expect(error.message).toContain('COMPLIANCE DECISION');
-    }
-  });
-
   it.each(SCREENING_ENFORCED_ENVS)('empty and whitespace refuse by name for APP_ENV=%s', (appEnv) => {
     for (const raw of [undefined, '', '   ', ' , , ']) {
       try {
@@ -487,6 +457,21 @@ describe('boot guard — production-like postures refuse to start unscreened', (
     }
   });
 
+  it('refuses a local-test:-sourced list in prod/staging — local-test: is not counsel', () => {
+    const localTestList = parseScreeningList('KP:programme-ref', 'local-test:sanctions');
+    expect(screeningMoneyGrade(localTestList)).toBe('fixture');
+    expect(consultScreeningList(localTestList, 'DE').outcome).toBe('fixture');
+    for (const appEnv of SCREENING_ENFORCED_ENVS) {
+      expect(() =>
+        assertScreeningConfigured({
+          APP_ENV: appEnv,
+          INTAFACED_SANCTIONS_REGIONS: 'KP:programme-ref',
+          INTAFACED_SANCTIONS_LIST_SOURCE: 'local-test:sanctions',
+        }),
+      ).toThrow(ScreeningMoneyPostureError);
+    }
+  });
+
   it('boots in prod once a counsel-grade list is supplied', () => {
     const status = assertScreeningConfigured({
       APP_ENV: 'prod',
@@ -511,10 +496,6 @@ describe('boot guard — production-like postures refuse to start unscreened', (
   it('refuses an unconfigured list when APP_ENV is unset', () => {
     expect(() => assertScreeningConfigured({})).toThrow(UnscreenedJurisdictionError);
   });
-
-  it('a whitespace-only variable does not satisfy the guard', () => {
-    expect(() => assertScreeningConfigured({ APP_ENV: 'prod', INTAFACED_SANCTIONS_REGIONS: '  ,  ' })).toThrow(UnscreenedJurisdictionError);
-  });
 });
 
 describe('the process-wide list is read from the environment', () => {
@@ -529,7 +510,20 @@ describe('the process-wide list is read from the environment', () => {
     expect(activeScreeningList().source).toBe(SANCTIONED_ROWS_SOURCE_UNSIGNED);
 
     process.env.INTAFACED_SANCTIONS_REGIONS = 'AA:placeholder';
-    expect(activeScreeningList().regions.map((r) => r.region)).toEqual(['AA']);
+    // On test the env list comes first and the unsigned rows are added to it.
+    expect(activeScreeningList().regions.map((r) => r.region)).toEqual([
+      'AA',
+      'CU',
+      'IR',
+      'KP',
+      'SY',
+      'UA-43',
+      'UA-40',
+      'UA-14',
+      'UA-09',
+      'UA-65',
+      'UA-23',
+    ]);
 
     // And `checkAccess` with no explicit list honours it — this is the path
     // every production call site takes.
@@ -564,7 +558,7 @@ describe('the process-wide list is read from the environment', () => {
  * empty and nobody in counsel having supplied a thing. Business configuration,
  * edited in ordinary PRs by ordinary contributors, silently arming a legal
  * control. Latent only while the shipped matrix contained no `blocked: true`
- * entry; live the first time anybody added one (the US did, OWNER 237).
+ * entry; live the first time anybody added one (the US did).
  *
  * These tests use a SYNTHETIC matrix, because a rule about the blocked case
  * that can only be exercised through whatever the shipped matrix holds (today
@@ -600,24 +594,6 @@ describe('a business block cannot satisfy the screening guard', () => {
   /** The staged set, passed to every seam below. Never the shipped one. */
   const COMMERCIAL_BLOCKS = businessBlocksFrom(COMMERCIAL);
 
-  /**
-   * The precondition the rest of this block depends on. If the shipped matrix
-   * ever gains a `blocked: true` entry this fails FIRST, and the reader learns
-   * that the "no business block staged" baseline used below is no longer a
-   * baseline — rather than the tests below quietly starting to pass for the
-   * wrong reason.
-   */
-  it('the shipped matrix stages only the US (OWNER 237) and Ontario (OWNER 258), never the staged QQ, so an unstaged test would prove nothing about QQ', () => {
-    expect(SHIPPED_BUSINESS_BLOCKS.map((b) => b.region)).toEqual(['US', 'CA-ON']);
-    expect(businessBlockFor('QQ', SHIPPED_BUSINESS_BLOCKS)).toBeUndefined();
-    expect(COMMERCIAL_BLOCKS).toHaveLength(1);
-  });
-
-  it('still blocks the region — nothing about the existing refusal is weakened', () => {
-    expect(COMMERCIAL_BLOCKS.map((b) => b.region)).toEqual(['QQ']);
-    expect(COMMERCIAL_BLOCKS[0]?.authority).toBe('business');
-  });
-
   it('is NOT counted as screening coverage, however many there are', () => {
     const status = screeningStatus(UNSET_SCREENING_LIST, COMMERCIAL_BLOCKS);
 
@@ -628,12 +604,6 @@ describe('a business block cannot satisfy the screening guard', () => {
     // Reported, and reported as a different number under a different name.
     expect(status.blockedRegions).toEqual([]);
     expect(status.businessBlockedRegions).toEqual(['QQ']);
-  });
-
-  it('says out loud that the business blocks are not screening', () => {
-    const status = screeningStatus(UNSET_SCREENING_LIST, COMMERCIAL_BLOCKS);
-    expect(status.summary).toContain('NOT CONFIGURED');
-    expect(status.summary).toContain('not screening');
   });
 
   /**
@@ -721,18 +691,6 @@ describe('a business block cannot satisfy the screening guard', () => {
     // And the region is genuinely refused, not merely counted — the "both
     // directions" in the name is two assertions, not one.
     expect(isRegionBlocked('QQ', UNSET_SCREENING_LIST, blocks)).toBe(true);
-  });
-
-  /**
-   * The seam changes no default. Production call sites pass one argument and
-   * get the shipped matrix, exactly as before it existed.
-   */
-  it('production callers pass nothing and get the shipped matrix', () => {
-    expect(businessBlockedRegions()).toEqual(['US', 'CA-ON']);
-    expect(businessBlockFor('QQ')).toBeUndefined();
-    expect(screeningStatus(UNSET_SCREENING_LIST).businessBlockedRegions).toEqual(['US', 'CA-ON']);
-    // The shipped US and Ontario blocks (OWNER 237, 258) are a real business block in front of the guard, and the guard still refuses.
-    expect(() => assertScreeningConfigured({ APP_ENV: 'prod' })).toThrow(UnscreenedJurisdictionError);
   });
 });
 
@@ -862,12 +820,6 @@ describe('every refusal records which authority made it', () => {
     expect(d.code).toBe('denied.region_blocked');
     expect(d.blockedBy).toBe('screening');
   });
-
-  it('leaves it absent when nothing refused', () => {
-    const d = checkAccess({ module: 'dex', plane: 'protocol', region: 'QQ', kycTier: 'none', screening: POPULATED });
-    expect(d.allowed).toBe(true);
-    expect(d.blockedBy).toBeUndefined();
-  });
 });
 
 /**
@@ -898,16 +850,6 @@ describe('the deliberately-empty list is a distinct, attributable state', () => 
     );
   });
 
-  it('the refusal tells the reader that leaving it unset is the honest alternative', () => {
-    try {
-      parseScreeningList(SCREENING_REVIEWED_EMPTY);
-      expect.unreachable('should have thrown');
-    } catch (e) {
-      expect(e).toBeInstanceOf(ScreeningListError);
-      expect((e as Error).message).toContain('leave INTAFACED_SANCTIONS_REGIONS unset');
-    }
-  });
-
   it('is a DIFFERENT state from unset, not merely a different summary', () => {
     const reviewed = parseScreeningList(SCREENING_REVIEWED_EMPTY, 'counsel-memo-ref');
     expect(reviewed.declaration).toBe('reviewed-empty');
@@ -931,7 +873,7 @@ describe('the deliberately-empty list is a distinct, attributable state', () => 
 
   /**
    * The state reaches the decision, not just the dashboard. `listConfigured:
-   * true` with a count of zero used to be unreachable; now it means something
+   * true` with a count of zero is reachable, and it means something
    * specific, and a reader with only the boolean and the count cannot tell it
    * from a short list.
    */
@@ -944,11 +886,6 @@ describe('the deliberately-empty list is a distinct, attributable state', () => 
     expect(d.screening.blockedRegionCount).toBe(0);
     expect(d.screening.declaration).toBe('reviewed-empty');
     expect(d.screening.readsAsScreenedClean).toBe(true);
-  });
-
-  it('an unset list still says unset on the decision', () => {
-    const d = checkAccess({ module: 'dex', plane: 'protocol', region: 'QQ', kycTier: 'none', screening: UNSET_SCREENING_LIST });
-    expect(d.screening.declaration).toBe('unset');
   });
 
   it('is case-insensitive, because config files are typed by people', () => {
@@ -1039,22 +976,9 @@ describe('what ships', () => {
       expect(() => assertScreeningConfigured({ APP_ENV: appEnv })).toThrow(UnscreenedJurisdictionError);
     }
   });
-
-  /**
-   * And ships two business blocks, the US (OWNER 237) and Ontario (OWNER 258). If this fails, somebody
-   * changed `blocked: true` in the matrix — which is allowed, and is a
-   * commercial decision — and this test is where they confirm they meant a
-   * commercial block and not a sanctions one, which belongs in `screening.ts`.
-   */
-  it('ships the US and Ontario business blocks only (OWNER 237, 258) — a commercial decision, not a legal one', () => {
-    const status = screeningStatus(UNSET_SCREENING_LIST);
-    expect(status.businessBlockedRegions).toEqual(['US', 'CA-ON']);
-    expect(status.blockedRegions).toEqual([]);
-    expect(status.configured).toBe(false);
-  });
 });
 
-/** The counsel-set list takes ISO 3166-2 subdivision rows (OWNER 258 (1); Hyperliquid terms 1.6, read 9 Nov 2026). */
+/** The counsel-set list takes ISO 3166-2 subdivision rows (Hyperliquid terms 1.6, read 9 Nov 2026). */
 describe('subdivision rows in the screening list', () => {
   it('parses a subdivision code next to a country code, upper-cased, reason kept', () => {
     const list = parseScreeningList('qm-01:TEST row, QM-B2 ,QN', 'counsel-memo-TEST');

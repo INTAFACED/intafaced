@@ -28,6 +28,8 @@ function render(node: React.ReactNode) {
 }
 
 const offer = (patch: Partial<Offer>): Offer => ({
+  takerRequirements: null,
+  autoReply: '',
   id: '33333333-3333-4333-8333-333333333333',
   makerId: '11111111-1111-4111-8111-111111111111',
   side: 'sell',
@@ -42,6 +44,17 @@ const offer = (patch: Partial<Offer>): Offer => ({
   terms: '',
   status: 'active',
   createdAt: '2026-10-24T05:00:00.000Z',
+  totalAmount: '500',
+  filledAmount: '0',
+  tradesCompleted: 0,
+  nonInstantMethods: [],
+  acceptsNonInstant: false,
+  releaseWindowSeconds: null,
+  pauseReason: null,
+  closeReason: null,
+  visibility: 'public',
+  statusSince: '2026-10-17T00:00:00Z',
+  relistedFrom: null,
   ...patch,
 });
 const trade = (settlement: Trade['settlement']): Trade => ({
@@ -62,6 +75,10 @@ const trade = (settlement: Trade['settlement']): Trade => ({
   escrowedAt: '2026-10-24T05:00:01.000Z',
   resolvedAt: null,
   settledAt: null,
+  sharedFrom: false,
+  releaseWindowSeconds: null,
+  escrowKind: 'ledger',
+  contract: null,
   ...(settlement ? { settlement } : {}),
 });
 

@@ -1,7 +1,7 @@
 import { refusalCopy } from '../../data';
 
 /** The bank's typed statement refusals, each named by its statement centre copy key. */
-export const STATEMENT_REFUSAL_KEYS = {
+const STATEMENT_REFUSAL_KEYS = {
   'bank.statement_pdf_one_month': 'pdfOneMonth',
   'bank.statement_range': 'range',
   'bank.statement_too_large': 'tooLarge',

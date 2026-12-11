@@ -1,4 +1,4 @@
-import { randomBytes, randomUUID } from 'node:crypto';
+import { randomBytes } from 'node:crypto';
 import { inject } from 'vitest';
 import { encodePrincipal, serviceAuthHeadersForBody, signPrincipalHeader } from '@intafaced/contracts';
 import { claimsOf, hashOf, identityCall, proveEmail, randomHandle, totpCode, type Claims, type Issued } from './identity';
@@ -29,7 +29,7 @@ function edgeHeaders(session: Session): Record<string, string> {
   };
 }
 
-export type FetchLog = { method: string; path: string; status: number }[];
+type FetchLog = { method: string; path: string; status: number }[];
 
 /**
  * A fetch for the customer's own ApiClient. The client asks for `/api/v1/...` on its own origin; this sends that call to

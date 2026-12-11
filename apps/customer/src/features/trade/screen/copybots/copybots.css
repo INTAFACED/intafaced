@@ -1,0 +1,359 @@
+/*
+ * Copy and Bots rooms. Colour, type and radius from the kit's --lit-* roles, spacing from --if-space-*; layout only (every control, table and chip comes from @intafaced/ui).
+ * The whole file is in `@layer components`.
+ */
+@layer theme, base, components, utilities;
+@layer components {
+  .cb-page {
+    display: flex;
+    flex-direction: column;
+    gap: var(--if-space-4);
+    padding-bottom: var(--if-space-24);
+    color: var(--lit-text-1);
+    font-family: var(--lit-font-ui);
+  }
+  .cb-meta {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--if-space-2);
+  }
+  .cb-note {
+    display: flex;
+    align-items: flex-start;
+    gap: var(--if-space-3);
+    margin: 0;
+    padding: var(--if-space-3) var(--if-space-4);
+    border: 1px solid var(--lit-line-strong);
+    border-radius: var(--lit-radius-tile);
+    background: var(--lit-solid-bg);
+    color: var(--lit-text-2);
+    font-size: var(--lit-type-body-size);
+    line-height: var(--lit-type-body-line);
+  }
+  .cb-note[data-tone='warn'] {
+    border-color: var(--lit-warn-text);
+  }
+  .cb-note > svg {
+    flex: none;
+    margin-top: var(--if-space-0-5);
+    color: var(--lit-warn-text);
+  }
+  .cb-note > div {
+    flex: 1;
+    min-width: 0;
+  }
+  .cb-note-title {
+    margin: 0;
+    color: var(--lit-text-1);
+    font-weight: 600;
+  }
+  .cb-note-body,
+  .cb-note-ref {
+    margin: var(--if-space-1) 0 0;
+  }
+  .cb-note-ref {
+    font-size: var(--lit-type-micro-size);
+    color: var(--lit-text-3);
+  }
+  .cb-reasons {
+    margin: var(--if-space-1) 0 0;
+    padding-left: 18px;
+    list-style: disc;
+  }
+  .cb-wrap {
+    display: block;
+    padding: var(--if-space-2) 0;
+    white-space: normal;
+    line-height: var(--lit-type-body-line);
+  }
+  .cb-toolbar > :first-child {
+    width: min(360px, 100%);
+  }
+  .cb-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--if-space-4);
+    margin-bottom: var(--if-space-3);
+  }
+  .cb-rankings {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--if-space-2);
+    margin-bottom: var(--if-space-3);
+  }
+  .cb-metrics {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+    gap: var(--if-space-3);
+    margin: 0 0 var(--if-space-3);
+  }
+  .cb-metric {
+    display: flex;
+    flex-direction: column;
+    gap: var(--if-space-1);
+    padding: var(--if-space-3);
+    border: 1px solid var(--lit-line-strong);
+    border-radius: var(--lit-radius-tile);
+  }
+  .cb-metric dt {
+    color: var(--lit-text-2);
+    font-size: var(--lit-type-label-size);
+  }
+  .cb-metric dd {
+    display: flex;
+    flex-direction: column;
+    gap: var(--if-space-1);
+    margin: 0;
+    color: var(--lit-text-1);
+    font-size: var(--lit-type-body-size);
+  }
+  /* The share words keep their lines and wrap inside the sheet, never past its edge. */
+  .cb-share-text {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    margin: 0;
+  }
+  .cb-metric-def {
+    color: var(--lit-text-2);
+    font-size: var(--lit-type-micro-size);
+  }
+  .cb-switch,
+  .cb-check {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--if-space-2-5);
+    color: var(--lit-text-1);
+    font-size: var(--lit-type-body-size);
+  }
+  /* The app resets native inputs to appearance: none, which leaves a radio with no size: keep the browser's own (as
+     pay's stranger rule does). Without it the sizing choice in the wizard and on Edit limits can't be seen or pressed. */
+  .cb-check input[type='radio'] {
+    appearance: auto;
+    flex: none;
+    inline-size: 1rem;
+    block-size: 1rem;
+    margin: 0;
+    accent-color: var(--lit-text-1);
+  }
+  .cb-dialog {
+    max-width: 560px;
+    max-height: calc(100vh - 120px);
+    overflow-y: auto;
+  }
+  .cb-form {
+    display: flex;
+    flex-direction: column;
+    gap: var(--if-space-4);
+    margin: var(--if-space-4) 0;
+  }
+  .cb-fieldset {
+    margin: 0;
+    padding: 0;
+    border: 0;
+  }
+  .cb-choice {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    gap: 0 var(--if-space-2-5);
+    align-items: center;
+    margin-block-end: var(--if-space-2);
+    font-size: var(--lit-type-body-size);
+  }
+  /* The kit's base reset strips native controls (appearance: none), which leaves a radio with no size; the fee choices keep the browser's own. */
+  .cb-choice input[type='radio'] {
+    appearance: auto;
+    inline-size: 1rem;
+    block-size: 1rem;
+    margin: 0;
+  }
+  .cb-choice .cb-hint {
+    grid-column: 2;
+    color: var(--lit-text-2);
+    font-size: var(--lit-type-micro-size);
+  }
+  .cb-checklist {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--if-space-2) var(--if-space-4);
+    margin: var(--if-space-2) 0 0;
+    padding: 0;
+    list-style: none;
+    max-height: 220px;
+    overflow-y: auto;
+  }
+  .cb-checklist label {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--if-space-2-5);
+    font-size: var(--lit-type-body-size);
+  }
+  .cb-label {
+    display: block;
+    margin-bottom: var(--if-space-1-5);
+    color: var(--lit-text-2);
+    font-size: var(--lit-type-micro-size);
+    line-height: var(--lit-type-micro-line);
+    font-weight: 500;
+  }
+  .cb-selectfield {
+    display: flex;
+    flex-direction: column;
+  }
+  .cb-error {
+    margin: 0;
+    color: var(--lit-error-text);
+    font-size: var(--lit-type-micro-size);
+  }
+  .cb-h3 {
+    margin: var(--if-space-4) 0 var(--if-space-1);
+    color: var(--lit-text-1);
+    font-size: var(--lit-type-body-size);
+    line-height: var(--lit-type-body-line);
+    font-weight: 600;
+  }
+  .cb-cost {
+    padding: var(--if-space-2) var(--if-space-3) var(--if-space-3);
+    border: 1px solid var(--lit-line-strong);
+    border-radius: var(--lit-radius-tile);
+  }
+  .cb-action-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--if-space-2);
+    margin-top: var(--if-space-2);
+  }
+  .cb-why {
+    margin: var(--if-space-2) 0 0;
+    padding-left: 18px;
+    color: var(--lit-text-2);
+    font-size: var(--lit-type-micro-size);
+    line-height: var(--lit-type-micro-line);
+  }
+  .cb-progress {
+    display: flex;
+    align-items: center;
+    gap: var(--if-space-3);
+    margin: var(--if-space-2) 0;
+  }
+  .cb-progress progress {
+    flex: 1;
+    height: 8px;
+    accent-color: var(--lit-text-1);
+  }
+  .cb-mono {
+    font-family: var(--lit-font-figure);
+    font-size: var(--lit-type-micro-size);
+  }
+  .cb-statuscell {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: var(--if-space-0-5);
+  }
+  .cb-statuscell small {
+    color: var(--lit-text-2);
+    font-size: var(--lit-type-micro-size);
+    line-height: var(--lit-type-micro-line);
+    white-space: normal;
+  }
+  .cb-levels {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(7rem, 1fr));
+    gap: var(--if-space-1) var(--if-space-3);
+    margin: 0;
+    padding-inline-start: var(--if-space-5);
+    color: var(--lit-text-1);
+    font-size: var(--lit-type-label-size);
+    font-variant-numeric: tabular-nums;
+  }
+  .cb-types {
+    display: grid;
+    /* Never wider than the screen, at 200% text too. */
+    grid-template-columns: repeat(auto-fill, minmax(min(16rem, 100%), 1fr));
+    gap: var(--if-space-3);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .cb-types li {
+    display: flex;
+    flex-direction: column;
+    gap: var(--if-space-1);
+    padding: var(--if-space-3);
+    border: 0.0625rem solid var(--lit-line-strong);
+    border-radius: var(--lit-radius-tile);
+  }
+  .cb-types span {
+    color: var(--lit-text-2);
+    font-size: var(--lit-type-micro-size);
+  }
+  .cb-byid {
+    display: flex;
+    align-items: flex-end;
+    gap: var(--if-space-3);
+    margin-top: var(--if-space-4);
+    max-width: 520px;
+  }
+  .cb-byid > :first-child {
+    flex: 1;
+  }
+
+  /*
+   * Cost boxes sit in a dialog about 450 px wide on a desktop and the width of the screen on a phone. The kit's KeyValue lays its
+   * rows on a two-column grid (label | value). Here the labels are long and the values are sentences, so the value column shrank to
+   * a few letters (one word per line on a desktop, clipped at 390 px). Stack label over value at every width.
+   * The kit sets its grid with utility classes, which sit in a later layer than this file, so these overrides need !important.
+   */
+  .cb-cost [data-slot='key-value'] {
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
+  .cb-cost [data-slot='key-value-row'] {
+    grid-column: 1 / -1 !important;
+    padding-block: var(--if-space-2);
+  }
+  .cb-cost [data-slot='key-value-row'] dd {
+    text-align: left !important;
+    overflow-wrap: anywhere;
+  }
+  @media (max-width: 640px) {
+    /* Notes with an action button (Check what happened, Try again, Dismiss): put the button under the text, not beside a one-word-wide column. */
+    .cb-note {
+      flex-wrap: wrap;
+    }
+    .cb-note > div {
+      flex: 1 1 14rem;
+    }
+  }
+
+  /*
+   * The bot catalogue gives its first four columns fixed widths (1080 px) and leaves the Action column to share the rest, but the
+   * kit's minWidth for it is 1000 px. Below about 1220 px of room the Action column got 0 px and its buttons (Set up, Not built,
+   * See strategies) sat outside the scroll area where nobody could reach them. Keep 140 px for that column so the table scrolls
+   * sideways with the button inside it. minWidth is an inline style, so this needs !important.
+   */
+  @media (min-width: 600px) {
+    .cb-page [data-slot='table-scroll'] > table:has(> colgroup > col:nth-child(5):last-child:not([style])) {
+      min-width: 1220px !important;
+    }
+  }
+
+  /*
+   * Empty and error rows span the whole table, which is wider than the screen on a phone, so their text was laid out across the
+   * full width and cut off at the edge (the blocker sentence under "No leaders are listed" ended mid-word). Pin the message to the
+   * left edge of the scroll area and stop it at the width of the screen.
+   */
+  .cb-page [data-slot='table-empty-row'] > td > *,
+  .cb-page [data-slot='table-error-row'] > td > * {
+    position: sticky;
+    left: 0;
+    width: min(100%, calc(100vw - 2 * var(--if-gutter)));
+  }
+}
+
+/* A follow's dialog holds its copied orders, positions and skips: wide tables, so it takes the wide dialog. Unlayered, so it
+   wins over the kit's dialog width. */
+.lt-dialog:has(> .lt-sheet-body > .cb-follow) {
+  inline-size: min(100vw - 1rem, 80rem);
+}

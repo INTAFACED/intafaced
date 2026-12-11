@@ -2,7 +2,8 @@
 
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
+import { useResource } from '@/lib/hooks/use-resource';
 import { fetchViews, postSupportAction, type ActionReply } from '@/lib/support/browser';
 import { VIEW_NAME_MAX } from '@/lib/support/model';
 import { FILTER_FIELDS, clauseOf, queueQueryString, type QueueQuery } from '@/lib/support/queue-query';
@@ -19,7 +20,7 @@ import { ActionOutcome, Failed } from './support-action-parts';
 
 const SAVE_REASON = 'Saved from the support queue';
 
-export function refusalSentence(refused: QueueRefusal): string {
+function refusalSentence(refused: QueueRefusal): string {
   const code = refused.code ? ` (${refused.code})` : '';
   if (refused.what === 'view') return `svc-support could not open that saved view${code}. The list below is the whole queue.`;
   if (refused.what === 'search') return `svc-support refused that search${code}. The list below is the whole queue.`;
@@ -46,9 +47,7 @@ export function QueueFilters({ query, view, refused }: { query: QueueQuery; view
     if (mine === viewsSeq.current) setViews(next);
   }
 
-  useEffect(() => {
-    void reloadViews();
-  }, []);
+  useResource(() => reloadViews(), 'support-saved-views');
 
   function go(next: QueueQuery) {
     const search = queueQueryString(next);
@@ -106,7 +105,7 @@ export function QueueFilters({ query, view, refused }: { query: QueueQuery; view
       >
         <div className="adm-field">
           <label htmlFor="sd-filter-field">Field</label>
-          <select id="sd-filter-field" value={field} onChange={(e) => setField(e.target.value)}>
+          <select className="adm-select" id="sd-filter-field" value={field} onChange={(e) => setField(e.target.value)}>
             {FILTER_FIELDS.map((f) => (
               <option key={f.id} value={f.id}>
                 {f.label}
@@ -116,11 +115,11 @@ export function QueueFilters({ query, view, refused }: { query: QueueQuery; view
         </div>
         <div className="adm-field">
           <label htmlFor="sd-filter-value">Value</label>
-          <input id="sd-filter-value" value={value} maxLength={200} onChange={(e) => setValue(e.target.value)} />
+          <input className="adm-input" id="sd-filter-value" value={value} maxLength={200} onChange={(e) => setValue(e.target.value)} />
         </div>
         <div className="adm-field">
           <label htmlFor="sd-filter-q">Search requests</label>
-          <input id="sd-filter-q" type="search" value={q} maxLength={200} onChange={(e) => setQ(e.target.value)} />
+          <input className="adm-input" id="sd-filter-q" type="search" value={q} maxLength={200} onChange={(e) => setQ(e.target.value)} />
         </div>
         <button type="submit" className="adm-btn" data-tone="primary">
           Apply
@@ -153,7 +152,13 @@ export function QueueFilters({ query, view, refused }: { query: QueueQuery; view
           <strong>Save this filter as a view</strong>
           <div className="adm-field">
             <label htmlFor="sd-view-name">View name</label>
-            <input id="sd-view-name" value={name} maxLength={VIEW_NAME_MAX} onChange={(e) => setName(e.target.value)} />
+            <input
+              className="adm-input"
+              id="sd-view-name"
+              value={name}
+              maxLength={VIEW_NAME_MAX}
+              onChange={(e) => setName(e.target.value)}
+            />
           </div>
           <label className="dk-row" htmlFor="sd-view-share">
             <input id="sd-view-share" type="checkbox" checked={share} onChange={(e) => setShare(e.target.checked)} />

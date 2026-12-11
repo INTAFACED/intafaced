@@ -1,6 +1,7 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
+import { useResource } from '@/lib/hooks/use-resource';
 import type { SupportTicket, SupportWaitingOn } from '@intafaced/contracts';
 import { fetchTicketLifecycle } from '@/lib/support/browser';
 import type { SupportLifecycleView } from '@/lib/support/types';
@@ -17,13 +18,13 @@ import { Failed } from './support-action-parts';
 
 const WAITING: Readonly<Record<SupportWaitingOn, string>> = { team: 'The support team', customer: 'The customer' };
 
-export interface TicketLifecycleViewProps {
+interface TicketLifecycleViewProps {
   readonly ticket: Pick<SupportTicket, 'id' | 'status'>;
   readonly view: SupportLifecycleView | null;
   readonly loading: boolean;
 }
 
-export function TicketLifecycleView({ ticket, view, loading }: TicketLifecycleViewProps) {
+function TicketLifecycleView({ ticket, view, loading }: TicketLifecycleViewProps) {
   const part = view?.lifecycle;
   const current = part?.kind === 'ok' ? part.data : null;
   return (
@@ -60,15 +61,12 @@ export function TicketLifecycleView({ ticket, view, loading }: TicketLifecycleVi
 export function TicketLifecycle({ ticket }: { ticket: Pick<SupportTicket, 'id' | 'status' | 'updatedAt'> }) {
   const [view, setView] = useState<SupportLifecycleView | null>(null);
   const [loading, setLoading] = useState(true);
-  useEffect(() => {
-    const controller = new AbortController();
+  useResource(async (signal) => {
     setLoading(true);
-    void fetchTicketLifecycle(ticket.id, controller.signal).then((next) => {
-      if (controller.signal.aborted) return;
-      setView(next);
-      setLoading(false);
-    });
-    return () => controller.abort();
-  }, [ticket.id, ticket.status, ticket.updatedAt]);
+    const next = await fetchTicketLifecycle(ticket.id, signal);
+    if (signal.aborted) return;
+    setView(next);
+    setLoading(false);
+  }, `support-lifecycle:${ticket.id}:${ticket.status}:${ticket.updatedAt}`);
   return <TicketLifecycleView ticket={ticket} view={view} loading={loading} />;
 }

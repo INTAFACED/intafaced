@@ -1,12 +1,14 @@
 import { accountStatusSchema, type AccountRestriction } from '@intafaced/contracts/identity-account-status';
-import { useSession } from '../session/session';
+import { useSession } from '../session';
 import { useResource } from '../../shared/resource';
-import { Failure, Loading } from '../../shared/ui';
+import { Failure, Loading } from './kit-parts';
 import { usePreferences } from '../../shared/preferences';
-import { stamp } from '../../screens/money/time';
+import { stamp } from '../../shared/time';
 import { accountStatusCopy as copy } from './account-status-copy';
 import { verificationCapabilitiesCopy } from './verification-capabilities-copy';
 import { AccountAppeals } from './AccountAppeals';
+import { callAs } from '../../shared/api';
+import { IDENTITY_ACCOUNT_STATUS_MINE } from '@intafaced/contracts/identity-account-status-procedures';
 
 /**
  * I-signin-sessions-22: the account status card on /uc/account. It lists what the person can still do and what they
@@ -16,10 +18,11 @@ import { AccountAppeals } from './AccountAppeals';
 export function AccountStatus() {
   const { api, userId } = useSession();
   const { t, Copy } = copy.useCopy();
+  const { timeZone } = usePreferences();
   const { resource, reload } = useResource(
     (signal) =>
       userId
-        ? api.query('identity', 'accountStatus.mine', undefined, accountStatusSchema, { signal })
+        ? callAs(api, IDENTITY_ACCOUNT_STATUS_MINE, undefined, accountStatusSchema, { signal })
         : Promise.resolve({ ok: true as const, data: null }),
     `account-status:${userId}`,
   );
@@ -37,17 +40,24 @@ export function AccountStatus() {
       );
     const status = resource.data;
     if (!status) return null;
+    // A staff close with a grace date (J-identity-14 #1): closed, but open to withdraw until the date.
+    const graceUntil = status.state === 'closed' ? (status.restrictions.find((r) => r.kind === 'closed')?.graceUntil ?? null) : null;
     return (
-      <div className="stack">
-        <p data-testid="account-status__state" data-state={status.state}>
-          <Copy k={status.state === 'active' && status.restrictions.length > 0 ? 'activeWithRecords' : status.state} />
+      <div>
+        <p data-testid="account-status__state" data-state={status.state} data-grace-until={graceUntil ?? undefined}>
+          {graceUntil ? (
+            <Copy k="closing" params={{ time: stamp(graceUntil, timeZone) }} />
+          ) : (
+            <Copy k={status.state === 'active' && status.restrictions.length > 0 ? 'activeWithRecords' : status.state} />
+          )}
         </p>
-        <div className="account-status__lists">
+        {/* The two lists one under the other, each from the start: a wrapping toolbar centred the short one mid-list. */}
+        <div className="lt-stack">
           <div>
             <h3>
               <Copy k="canStill" />
             </h3>
-            <ul data-testid="account-status__can">
+            <ul className="lt-rows" data-testid="account-status__can">
               {status.canStill.length === 0 ? (
                 <li>
                   <Copy k="nothing" />
@@ -61,7 +71,7 @@ export function AccountStatus() {
             <h3>
               <Copy k="cannot" />
             </h3>
-            <ul data-testid="account-status__cannot">
+            <ul className="lt-rows" data-testid="account-status__cannot">
               {status.cannot.length === 0 ? (
                 <li>
                   <Copy k="nothing" />
@@ -90,7 +100,7 @@ export function AccountStatus() {
   };
 
   return (
-    <section className="account-status" aria-labelledby="account-status-title" data-testid="account-status">
+    <section id="account-status" aria-labelledby="account-status-title" data-testid="account-status">
       <h2 id="account-status-title">
         <Copy k="title" />
       </h2>
@@ -172,7 +182,20 @@ export function RestrictionList({
           </strong>{' '}
           {reason(r)} {r.since && <Copy k="since" params={{ time: stamp(r.since, timeZone) }} />}{' '}
           {r.kind === 'trading_restricted' && <Copy k="stops_trading_restricted" />}
-          {r.kind === 'capability_off' && <Copy k={r.blocks.length > 0 ? 'capabilityStops' : 'capabilityStopsNothing'} />} {lift(r)}
+          {r.kind === 'capability_off' && (
+            <Copy
+              k={
+                r.blocks.includes('trade')
+                  ? 'capabilityStopsTrade'
+                  : r.blocks.includes('withdraw_to_address')
+                    ? 'capabilityStopsTransfer'
+                    : r.blocks.length > 0
+                      ? 'capabilityStops'
+                      : 'capabilityStopsNothing'
+              }
+            />
+          )}{' '}
+          {lift(r)}
         </li>
       ))}
     </ul>

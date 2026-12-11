@@ -1,5 +1,6 @@
 // World: none
 import { test, expect } from './journey.mjs';
+import { academyStaff } from './academy-staff.mjs';
 import { EDGE, ORIGIN, api, journeyState } from './stack.mjs';
 import { signIn, signUp, verify } from './desk.mjs';
 
@@ -47,6 +48,7 @@ async function termsOf(who, slug) {
 
 test(`${J} #1 a course page offers Enrol now on the free track, with the start date, seats not set and the paid track closed in words`, async ({
   page,
+  stepPicture,
 }) => {
   const [first, second] = await courses();
   expect(second, 'two published courses are needed: #1 enrols one, #2 the other').toBeTruthy();
@@ -77,10 +79,16 @@ test(`${J} #1 a course page offers Enrol now on the free track, with the start d
     ],
   });
 
+  // The learner chooses the free audit track, then presses Enrol now, and the enrolment is on that track.
+  await block.getByRole('radio', { name: /Free track/ }).check();
+  await expect(block.getByRole('radio', { name: /Free track/ })).toBeChecked();
+  // The step's picture: the course page as the learner chooses, before Enrol now; the test goes on to other courses.
+  await stepPicture();
   await block.getByRole('button', { name: 'Enrol now', exact: true }).click();
   await expect(block.getByText(/^You are enrolled on the Free track since /)).toBeVisible();
   await expect(block.getByRole('button', { name: 'Enrol now', exact: true })).toHaveCount(0);
   expect((await enrolments(who)).filter((row) => row.pathSlug === first)).toHaveLength(1);
+  expect((await termsOf(who, first)).enrolment).toMatchObject({ track: 'audit' });
 
   // Seats only when a cap exists, and a closed course says why in words. Staff set each condition on the third course
   // (nobody in this run is enrolled in it until #4) through Academy's admin door, one at a time, and take it off again.
@@ -101,7 +109,11 @@ test(`${J} #1 a course page offers Enrol now on the free track, with the start d
     const capped = await terms();
     expect(capped.seatCap).toBe(3);
     expect(capped.closed).toBeNull();
-    await expect(seats(await page3())).toHaveText(`${capped.seatsRemaining} of 3 left`);
+    const open = await page3();
+    await expect(seats(open)).toHaveText(`${capped.seatsRemaining} of 3 left`);
+    // Seats left under a cap: the course stays open, with no closed reason and Enrol now offered.
+    await expect(open.getByText(/so the course is closed for enrolment|The enrolment window has/)).toHaveCount(0);
+    await expect(open.getByRole('button', { name: 'Enrol now', exact: true })).toBeEnabled();
 
     // Full: a cap of the seats already taken (one other TEST learner enrols first), so none is left.
     const other = await (await page.context().browser().newContext()).newPage();
@@ -162,6 +174,7 @@ test(`${J} #1 a course page offers Enrol now on the free track, with the start d
 
 test(`${J} #2 pressing Enrol now twice with the reply lost sends one request, records one enrolment, and the page reads it back`, async ({
   page,
+  stepPicture,
 }) => {
   const { who, second } = state('who', 'second');
   await signIn(page, who);
@@ -185,6 +198,8 @@ test(`${J} #2 pressing Enrol now twice with the reply lost sends one request, re
   await page.reload();
   await expect(enrolBlock(page).getByText(/^You are enrolled on the Free track since /)).toBeVisible();
   expect(sent).toHaveLength(1);
+  // The step's picture: the course page re-read from the stored enrolment, before the test checks the receipt elsewhere.
+  await stepPicture();
   // One receipt: the progress page holds exactly one free access record for the course.
   await page.goto('/academy/progress');
   await expect(page.locator(`[data-access-grant="${second}"]`)).toHaveCount(1);
@@ -220,19 +235,9 @@ test(`${J} #3 /academy/progress shows a free access record with no expiry for ea
   await expect(page.locator('[data-access-grant]')).toHaveCount(2);
 });
 
-/** Staff act through Academy's admin door with the stack's TEST founder session, the same door the ops desk uses. */
-let staffDoor;
-async function staff(procedure, input) {
-  staffDoor ??= (async () => {
-    const gates = await import('../../../../tooling/scripts/local-test-gates.mjs');
-    const ctx = await gates.makeContext({ log: () => {} });
-    const founders = await gates.approverSessions(ctx);
-    return { ctx, token: await founders.a.tradeOpsToken() };
-  })();
-  const { ctx, token } = await staffDoor;
-  const res = await ctx.edge.mutate('academy', procedure, input, token);
-  expect(res.status, res.text.slice(0, 300)).toBe(200);
-}
+/** Staff act through Academy's admin door as the stack's TEST founder A (academy-staff.mjs). */
+const asStaff = academyStaff();
+const staff = (procedure, input) => asStaff('mutate', procedure, input);
 
 const setPrerequisites = (itemSlug, prerequisites) => staff('admin.setItemPrerequisites', { itemSlug, prerequisites });
 const setQuiz = (slug, quiz) => staff('admin.setQuiz', { slug, quiz, reason: `${J} TEST quiz` });
@@ -256,7 +261,9 @@ const TEST_QUIZ = {
   ],
 };
 const setCourseStart = (slug, startsAt) => staff('admin.setCourseStart', { slug, startsAt, reason: `TEST ${J}` });
-// The staff doors #1 needs to set a seat cap, an enrolment window and a course's visibility (not in svc-academy yet).
+// Academy's staff doors #1 uses to set a seat cap, an enrolment window and a course's visibility (svc-academy router.ts
+// `admin.setCourseSeatCap`, `admin.setCourseEnrolmentWindow`, `admin.setCourseVisibility`; `staff` fails the step on any
+// answer but 200, so a missing door is a red, never a pass).
 const setSeatCap = (slug, seatCap, reason) => staff('admin.setCourseSeatCap', { slug, seatCap, reason });
 const setEnrolmentWindow = (slug, window, reason) => staff('admin.setCourseEnrolmentWindow', { slug, ...window, reason });
 const setVisibility = (slug, visibility, reason) => staff('admin.setCourseVisibility', { slug, visibility, reason });
@@ -476,6 +483,6 @@ test(`${J} #8 with a mail address and no mail provider for Academy, enrolment wo
   await expect(block.getByText(/^You are enrolled on the Free track since /)).toBeVisible();
   expect((await enrolments(who)).filter((row) => row.pathSlug === first)).toHaveLength(1);
   await expect(block.locator('[data-not-connected="vendor.email"]')).toHaveText(
-    'The activation mail needs an email delivery provider. It is switched off in this build. vendor.email',
+    'The activation mail needs an email sender. It is switched off in this build. vendor.email',
   );
 });

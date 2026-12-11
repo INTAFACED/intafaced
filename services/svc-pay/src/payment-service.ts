@@ -1,4 +1,5 @@
 import { heldClearingOf, type HeldClearing } from './payment-service/funds.js';
+import { payableOnLink } from './payment-service/link-overpayment.js';
 import { checkoutUrlFor, paymentLinkCreateFingerprint, paymentLinkCreateKey } from './payment-link-create.js';
 import { linkPrice } from './link-price.js';
 import { checkoutLookOf, type CheckoutLook } from './checkout-branding/branding.js';
@@ -16,14 +17,15 @@ import {
   type CaptureReconcileReport,
 } from './capture-reconcile.js';
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
-import { preparePaymentAdmission, type PreparedPaymentOperation } from './payment-admission.js';
+import { preparePaymentAdmission, type PreparedLifecyclePaymentOperation } from './payment-admission.js';
 import { FRESH, NOOP_GUARDS, type GuardReplay, type PayGuards } from './seams/guards.js';
 import { type PayHaltStore } from './halts/store.js';
 import type { PayHaltTarget } from './halts/types.js';
 import type { OwnerIdentityAuthorityPort } from './payment-authority.js';
 import type { Sql } from 'postgres';
-import { transaction } from '@intafaced/db';
-import { formatAmount, parseAmount, type Amount, type LedgerClient, type LedgerTx, type PostRequest } from '@intafaced/ledger-client';
+import { transaction, type Queryable } from '@intafaced/db';
+import { formatAmount, parseAmount, type Amount, type LedgerTx, type PostRequest } from '@intafaced/ledger-client';
+import type { PayLedger } from './ledger-client.js';
 import { liveAccountsIn } from './sandbox-ledger-guard.js';
 import { type PaymentIntent, type RailAdapter, type RailEvent, type RailWebhookRequest } from './rails/rail-adapter.js';
 import type { RailRegistry } from './rails/registry.js';
@@ -82,11 +84,15 @@ import {
   toMerchant,
   listFilters,
   paymentCreationPayload,
+  paymentCustodyFor,
   insertPayment,
   appendEvent,
   totalsFor,
   toPayment,
+  partnerFeeBpsOf,
+  paymentFeeBpsOf,
 } from './payment-service/internal.js';
+import { allocateReceivingAddress } from './receiving-wallet/wallet.js';
 
 export {
   PayError,
@@ -165,6 +171,12 @@ export type PayErrorCode =
   | 'pay.merchant_name_invalid'
   /** Owner `PAY_DEFAULT_FEE_BPS` unpublished. Blank env is not 0. */
   | 'pay.fee_bps_unset'
+  /** Launch money model: the owner has not set our fee rate with the partner that would take this payment. */
+  | 'pay.partner_fee_rate_unset'
+  /** Launch money model: the business has not given its own receiving wallet, so crypto at hosted checkout is refused. */
+  | 'pay.receiving_wallet_unset'
+  /** Launch money model: the money is in the business's own wallet or with the partner, so nothing here sends it back. */
+  | 'pay.payment_not_in_our_custody'
   /** KYB transition refused (wrong status, or stub decide blocked under live-only). */
   | 'pay.kyb_invalid'
   | 'pay.kyb_operator_required'
@@ -198,6 +210,8 @@ export type PayErrorCode =
   | 'pay.link_expired'
   /** The link's `maxUses` has been reached. Never resolved by retrying. */
   | 'pay.link_exhausted'
+  /** Payments opened on a capped link that can still be paid fill its remaining uses. Nothing was written. */
+  | 'pay.link_payment_waiting'
   /** A merchant asked for a link that never expires, or one past the lifetime cap. */
   | 'pay.link_expiry_invalid'
   /** Confirmation message or redirect was blank. Nothing was stored. */
@@ -270,6 +284,8 @@ export type PayErrorCode =
    */
   | 'pay.refund_id_spent'
   | 'pay.refund_id_conflict'
+  | 'pay.refund_id_required'
+  | 'pay.invalid_refund_id'
   /** A redelivered chargeback names a different amount than the opening already planned for that dispute. */
   | 'pay.chargeback_plan_conflict'
   /** Merchant pots cannot cover the dispute and the insurance fund cannot cover the rest. */
@@ -444,6 +460,11 @@ export type PayErrorCode =
    */
   | 'pay.sandbox_looks_live'
   /**
+   * A sandbox API key named a live merchant record that has no sandbox mode
+   * (balances, payment links, webhook endpoints, PayFac grants). NOTHING WAS ATTEMPTED.
+   */
+  | 'pay.sandbox_key_refused'
+  /**
    * A sandbox key, or a payment created with one, named a recipe whose
    * accounts are the live book (clearing, proceeds, the owner's balance,
    * house fees, the insurance fund, or a live rail). NOTHING WAS POSTED.
@@ -566,6 +587,10 @@ export type PayErrorCode =
    * completed. Paused still counts: the schedule exists.
    */
   | 'pay.subscription_mandate_open'
+  /** Legacy subscription execution has NULL original business key or attempt time and cannot be retried/reused. */
+  | 'pay.subscription_legacy_identity_unknown'
+  /** Stored subscription execution business key does not match the period's original business key. */
+  | 'pay.subscription_identity_mismatch'
   /** A subscription started from a catalogue price: no such price of this business. */
   | 'pay.price_not_found'
   /** That price is archived (or replaced), so nothing new starts on it. */
@@ -791,6 +816,8 @@ export interface PaymentRecord {
 export interface PaymentView extends PaymentRecord {
   capturedAmount: Amount;
   refundedAmount: Amount;
+  /** The merchant's own reference for the customer, from the `created` event. Null when none was given. */
+  customerRef: string | null;
 }
 
 /** A payment read: the row, plus the fee snapshot and failure stored for it. Both are null when nothing was stored. */
@@ -927,6 +954,21 @@ export interface PayServiceOptions {
    * refuses to run.
    */
   readonly defaultFeeBps?: number | null;
+
+  /**
+   * Our fee rate with each payment partner, in bps, by the partner's rail id (`PAY_PARTNER_FEE_BPS`): what `partnerFeeEarn`
+   * books on a payment the partner took. Absent means unset, and such a payment refuses `pay.partner_fee_rate_unset`.
+   */
+  readonly partnerFeeBps?: Readonly<Record<string, number>>;
+
+  /**
+   * The custody switch (OWNER 226; `LEDGER_CUSTODY_LAYER`). `off`, the launch model: a hosted checkout payment goes to the
+   * business's own wallet (crypto) or the acquiring partner (every other rail), and capture books only our fee on it.
+   * `on`: the custodial layer, where the payment lands at an address we control and is booked to the business's clearing.
+   * Unset here is `on`, the behaviour every caller built before the switch expects; the service's boot passes the
+   * environment's value, whose unset is `off`.
+   */
+  readonly custodyLayer?: 'on' | 'off';
 
   /**
    * Whether a SANDBOX rail may be asked to send money out of the platform —
@@ -1159,7 +1201,16 @@ export interface PaymentRow {
   rail_ref: string | null;
   status: PaymentStatus;
   created_at: Date;
+  /** Who holds the payment's money. Read where it decides what is booked; absent on rows read without it. */
+  custody?: PaymentCustody;
 }
+
+/**
+ * Who holds a payment's money (OWNER 226). `platform`: the custodial layer, an address we control, booked to the business's
+ * clearing. `merchant_wallet`: the business's own wallet. `partner`: the acquiring partner. For the last two our ledger
+ * records only our own fee on the payment.
+ */
+export type PaymentCustody = 'platform' | 'merchant_wallet' | 'partner';
 
 export interface MerchantRow {
   id: string;
@@ -1257,6 +1308,7 @@ export type PayServiceInternal = { [K in keyof PayService]: PayService[K] } & {
   classifyPaymentAdmission: PayService['classifyPaymentAdmission'];
   custodyDeposits: PayService['custodyDeposits'];
   defaultFeeBps: PayService['defaultFeeBps'];
+  partnerFeeBps: PayService['partnerFeeBps'];
   disputeCases: PayService['disputeCases'];
   enqueueChargebackOutcome: PayService['enqueueChargebackOutcome'];
   ensureChargebackPlanLive: PayService['ensureChargebackPlanLive'];
@@ -1272,7 +1324,6 @@ export type PayServiceInternal = { [K in keyof PayService]: PayService[K] } & {
   markDisputedIfLive: PayService['markDisputedIfLive'];
   markFailed: PayService['markFailed'];
   notifyPayAffiliateAccrue: PayService['notifyPayAffiliateAccrue'];
-  notifyPayAffiliatePayout: PayService['notifyPayAffiliatePayout'];
   notifyPaymentEvent: PayService['notifyPaymentEvent'];
   now: PayService['now'];
   paymentFactsFor: PayService['paymentFactsFor'];
@@ -1281,6 +1332,7 @@ export type PayServiceInternal = { [K in keyof PayService]: PayService[K] } & {
   payoutDestinations: PayService['payoutDestinations'];
   postChargebackOpenOrRefuse: PayService['postChargebackOpenOrRefuse'];
   postPendingSettlement: PayService['postPendingSettlement'];
+  custodyLayer: PayService['custodyLayer'];
   prepareSettlement: PayService['prepareSettlement'];
   recognisedPayoutBook: PayService['recognisedPayoutBook'];
   recordChargebackLedgerEffect: PayService['recordChargebackLedgerEffect'];
@@ -1311,6 +1363,8 @@ export class PayService {
   }
 
   private readonly defaultFeeBps: number | null;
+  private readonly partnerFeeBps: Readonly<Record<string, number>>;
+  private readonly custodyLayer: 'on' | 'off';
   private readonly valueMovement: ValueMovementPolicy;
   private readonly publicCheckoutMovement: ValueMovementPolicy;
   private readonly checkoutRails: readonly CheckoutRail[];
@@ -1348,11 +1402,13 @@ export class PayService {
 
   constructor(
     private readonly sql: Sql,
-    private readonly ledger: LedgerClient,
+    private readonly ledger: PayLedger,
     private readonly rails: RailRegistry,
     options: PayServiceOptions = {},
   ) {
     this.defaultFeeBps = options.defaultFeeBps ?? null;
+    this.partnerFeeBps = options.partnerFeeBps ?? {};
+    this.custodyLayer = options.custodyLayer ?? 'on';
     this.valueMovement = options.valueMovement ?? 'allow-sandbox';
     this.publicCheckoutMovement = options.publicCheckoutMovement ?? this.valueMovement;
     this.checkoutRails = options.checkoutRails ?? DEFAULT_CHECKOUT_RAILS;
@@ -1500,11 +1556,11 @@ export class PayService {
     return merchants.createMerchant(this.internal, input);
   }
 
-  async getMerchant(merchantId: string, connection: Sql = this.sql): Promise<MerchantRecord> {
+  async getMerchant(merchantId: string, connection: Queryable = this.sql): Promise<MerchantRecord> {
     return merchants.getMerchant(this.internal, merchantId, connection);
   }
 
-  private async lockMerchantEligibility(sql: Sql, merchantId: string): Promise<MerchantRecord> {
+  private async lockMerchantEligibility(sql: Queryable, merchantId: string): Promise<MerchantRecord> {
     return merchants.lockMerchantEligibility(this.internal, sql, merchantId);
   }
 
@@ -1838,7 +1894,7 @@ export class PayService {
     });
   }
 
-  private async lockMerchantForLinkCreate(sql: Sql, merchantId: string): Promise<MerchantRecord> {
+  private async lockMerchantForLinkCreate(sql: Queryable, merchantId: string): Promise<MerchantRecord> {
     const rows = await sql<MerchantRow[]>`
       SELECT id, user_id, mode, tier, kyb_status, kyb_ref, status, pricing, settlement_prefs
         FROM pay.merchants WHERE id = ${merchantId} FOR UPDATE
@@ -1848,7 +1904,7 @@ export class PayService {
     return toMerchant(row);
   }
 
-  private async assertLinkProfile(sql: Sql, merchantId: string, profileId: string | null | undefined): Promise<void> {
+  private async assertLinkProfile(sql: Queryable, merchantId: string, profileId: string | null | undefined): Promise<void> {
     if (!profileId) return;
     const profiles = await sql<Array<{ id: string }>>`
       SELECT id FROM pay.payment_profiles
@@ -1862,7 +1918,7 @@ export class PayService {
   }
 
   private async insertPaymentLink(
-    sql: Sql,
+    sql: Queryable,
     input: {
       merchantId: string;
       label: string;
@@ -1923,7 +1979,7 @@ export class PayService {
 
   /** Replay of a create. The token is the one stored with the link, not a new mint. */
   private async readCreatedLink(
-    sql: Sql,
+    sql: Queryable,
     merchantId: string,
     linkId: string,
   ): Promise<{
@@ -2048,7 +2104,7 @@ export class PayService {
   }
 
   private async readLink(
-    sql: Sql,
+    sql: Queryable,
     token: string,
     options: { forUpdate?: boolean } = {},
   ): Promise<{
@@ -2350,8 +2406,6 @@ export class PayService {
     return { deactivated: result.count > 0 };
   }
 
-  // ── Hosted checkout (§6.1) ─────────────────────────────────────────────────
-  //
   // THIS IS THE ONLY PUBLIC, UNAUTHENTICATED, VALUE-BEARING SURFACE IN THE
   // SERVICE. Everything below assumes the caller is hostile until proven
   // otherwise, and the design rules that follow from that are:
@@ -2457,6 +2511,13 @@ export class PayService {
         // same refusal: a suspended merchant does not take money from the
         // public either.
         this.assertMerchantActive(merchant);
+        // Launch money model (OWNER 226): with the custodial layer off the payer pays the business's own wallet (crypto)
+        // or the acquiring partner, and our ledger records only our fee: the business's price on its own wallet, our rate
+        // with the partner on the partner's. A blank one refuses here, before the payer is shown where to pay: once they
+        // have paid someone else's wallet, nothing of ours could refuse it.
+        const custody = paymentCustodyFor(this.custodyLayer, adapter);
+        if (custody === 'merchant_wallet') paymentFeeBpsOf(merchant, this.defaultFeeBps);
+        if (custody === 'partner') partnerFeeBpsOf(this.partnerFeeBps, adapter.id);
 
         // The floor under an anonymous caller opening rows off one URL forever.
         // Not a rate limiter — a rate limiter belongs at the edge, and this is
@@ -2470,6 +2531,15 @@ export class PayService {
           throw new PayError(`Too many checkout sessions are already open on this payment link`, 'pay.checkout_busy', {
             limit,
           });
+        }
+
+        if (link.remainingUses !== null) {
+          const waiting = await payableOnLink(tx, link.id);
+          if (waiting >= link.remainingUses) {
+            throw new PayError('a payment opened on this payment link is still waiting to be paid', 'pay.link_payment_waiting', {
+              waiting,
+            });
+          }
         }
 
         // ── THE AMOUNT. The link always wins. ──
@@ -2527,7 +2597,10 @@ export class PayService {
             async () => this.assertMerchantActive(merchant),
             this.identityAuthorityGuard,
           );
-        const payment = await insertPayment(tx, { ...creationInput, id: paymentId });
+        const payment = await insertPayment(tx, { ...creationInput, id: paymentId, custody });
+        // The business's own receiving address for this payment, given out in this transaction (no wallet set refuses
+        // `pay.receiving_wallet_unset`, and the whole open is undone).
+        if (custody === 'merchant_wallet') await allocateReceivingAddress(tx, link.merchantId, payment.id);
         if (payerName !== null) await recordGivenPayerName(tx, payment.id, payerName);
 
         // SPEC §5 — reason per decision. Taxonomy only (no cost/approval invent).
@@ -2754,16 +2827,19 @@ export class PayService {
     return lifecycle.createPayment(this.internal, input);
   }
 
-  private async admitPaymentOperation<T>(input: PreparedPaymentOperation, effect: (tx: Sql, admitted: boolean) => Promise<T>): Promise<T> {
+  private async admitPaymentOperation<T>(
+    input: PreparedLifecyclePaymentOperation,
+    effect: (tx: Queryable, admitted: boolean) => Promise<T>,
+  ): Promise<T> {
     return lifecycle.admitPaymentOperation(this.internal, input, effect);
   }
 
-  private async classifyPaymentAdmission(tx: Sql, input: PreparedPaymentOperation): Promise<GuardReplay> {
+  private async classifyPaymentAdmission(tx: Queryable, input: PreparedLifecyclePaymentOperation): Promise<GuardReplay> {
     return lifecycle.classifyPaymentAdmission(this.internal, tx, input);
   }
 
   private async existingPaymentCreation(
-    tx: Sql,
+    tx: Queryable,
     input: Parameters<PayService['createPayment']>[0],
     paymentId: string,
   ): Promise<PaymentView | null> {
@@ -2789,7 +2865,7 @@ export class PayService {
     return lifecycle.capture(this.internal, paymentId, options);
   }
 
-  private async finishBookedCapture(tx: Sql, row: PaymentRow, booked: BookedCaptureCompletion): Promise<PaymentView> {
+  private async finishBookedCapture(tx: Queryable, row: PaymentRow, booked: BookedCaptureCompletion): Promise<PaymentView> {
     return lifecycle.finishBookedCapture(this.internal, tx, row, booked);
   }
 
@@ -2797,15 +2873,31 @@ export class PayService {
     return lifecycle.reconcileAuthorizedCaptures(this.internal, input, mode);
   }
 
-  async refund(paymentId: string, amount: Amount, options: { refundId?: string; keyEnv?: 'sandbox' } = {}): Promise<PaymentView> {
+  async refund(
+    paymentId: string,
+    amount: Amount,
+    options: {
+      refundId?: string;
+      keyEnv?: 'sandbox';
+      identityAuthority?: import('@intafaced/contracts').IdentityOperationIntent['authority'];
+    } = {},
+  ): Promise<PaymentView> {
     return refunds.refund(this.internal, paymentId, amount, options);
   }
 
-  private async refundInner(paymentId: string, amount: Amount, options: { refundId?: string; keyEnv?: 'sandbox' }): Promise<PaymentView> {
+  private async refundInner(
+    paymentId: string,
+    amount: Amount,
+    options: {
+      refundId?: string;
+      keyEnv?: 'sandbox';
+      identityAuthority?: import('@intafaced/contracts').IdentityOperationIntent['authority'];
+    },
+  ): Promise<PaymentView> {
     return refunds.refundInner(this.internal, paymentId, amount, options);
   }
 
-  private async settledPotForPayment(sql: Sql, paymentId: string, merchantUserId: string): Promise<'proceeds' | 'user'> {
+  private async settledPotForPayment(sql: Queryable, paymentId: string, merchantUserId: string): Promise<'proceeds' | 'user'> {
     return refunds.settledPotForPayment(this.internal, sql, paymentId, merchantUserId);
   }
 
@@ -2906,8 +2998,8 @@ export class PayService {
     return settlement.notifyPayAffiliateAccrue(this.internal, posted, merchantUserId);
   }
 
-  private async notifyPayAffiliatePayout(posted: SettlementRecord, merchantUserId: string): Promise<void> {
-    return settlement.notifyPayAffiliatePayout(this.internal, posted, merchantUserId);
+  async sweepAffiliateAccruals(limit?: number): Promise<settlement.PayAffiliateAccrualSweepResult> {
+    return settlement.sweepAffiliateAccruals(this.internal, limit);
   }
 
   private async prepareSettlement(input: {
@@ -2958,7 +3050,7 @@ export class PayService {
     return payouts.resolvePayoutDestination(this.internal, railId, merchantId, connection);
   }
 
-  async getSettlement(settlementId: string, connection: Sql = this.sql): Promise<SettlementRecord> {
+  async getSettlement(settlementId: string, connection: Queryable = this.sql): Promise<SettlementRecord> {
     return payouts.getSettlement(this.internal, settlementId, connection);
   }
 
@@ -3138,9 +3230,9 @@ export class PayService {
     return chargebacks.postChargebackOpenOrRefuse(this.internal, input);
   }
 
-  private async view(sql: Sql, row: PaymentRow): Promise<PaymentView> {
+  private async view(sql: Queryable, row: PaymentRow): Promise<PaymentView> {
     const totals = await totalsFor(sql, row.id);
-    return { ...toPayment(row), capturedAmount: totals.captured, refundedAmount: totals.refunded };
+    return { ...toPayment(row), capturedAmount: totals.captured, refundedAmount: totals.refunded, customerRef: totals.customerRef };
   }
 
   /**
@@ -3209,7 +3301,7 @@ export class PayService {
    * Sandbox flag from the created event. Absent is not sandbox. The event is
    * insert-only, so a later call cannot clear it.
    */
-  private async paymentIsSandbox(sql: Sql, paymentId: string): Promise<boolean> {
+  private async paymentIsSandbox(sql: Queryable, paymentId: string): Promise<boolean> {
     const rows = await sql<Array<{ sandbox: string | null }>>`
       SELECT payload->>'sandbox' AS sandbox
         FROM pay.payment_events
@@ -3220,7 +3312,7 @@ export class PayService {
   }
 
   /** True when a frozen window contains a payment created with a sandbox key. */
-  private async settlementIncludesSandbox(sql: Sql, settlementId: string): Promise<boolean> {
+  private async settlementIncludesSandbox(sql: Queryable, settlementId: string): Promise<boolean> {
     const rows = await sql<Array<{ ok: number }>>`
       SELECT 1 AS ok
         FROM pay.payment_events inc

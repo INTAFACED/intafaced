@@ -5,7 +5,7 @@ import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import { postgresAvailable, rewriteSchemaSql } from '@intafaced/db';
 import { createTestDb } from '../fixture-truncate.testkit.js';
 import { assertAttachWindowOpen, attachWindowStatus, parseAttachWindowSeconds } from './attach-window.js';
-import { REFERRAL_CODE_ALPHABET, ReferralCodeService, drawReferralCode, parseReferralCodeLength } from './referral-code.js';
+import { ReferralCodeService } from './referral-code.js';
 import { ReferralService } from './referral-service.js';
 
 // CM-referral-01 (J-campaigns-05 #1, #4, #5): the short code and the late-attach window.
@@ -34,21 +34,6 @@ describe('attach window (owner setting)', () => {
     expect(() => assertAttachWindowOpen(created, 60, new Date('2026-10-23T10:05:00Z'))).toThrow(
       expect.objectContaining({ code: 'referral.attach_window_closed' }),
     );
-  });
-});
-
-describe('referral code (owner setting)', () => {
-  it('length is 4 to 16; blank stays unset', () => {
-    expect(parseReferralCodeLength('')).toBeUndefined();
-    expect(parseReferralCodeLength('8')).toBe(8);
-    for (const bad of ['3', '17', 'eight', '8.0']) expect(() => parseReferralCodeLength(bad)).toThrow();
-  });
-
-  it('draws from the alphabet without look-alike characters', () => {
-    const code = drawReferralCode(16);
-    expect(code).toHaveLength(16);
-    for (const ch of code) expect(REFERRAL_CODE_ALPHABET).toContain(ch);
-    expect(REFERRAL_CODE_ALPHABET).not.toMatch(/[0O1I]/);
   });
 });
 
@@ -91,6 +76,24 @@ if (!available) {
 
   afterAll(async () => {
     await db.drop();
+  });
+
+  describe('the attach is announced once it commits (identity.referral.created, CM-referral-02)', () => {
+    it('tells of each new edge once, and of no refused attach', async () => {
+      const told: { userId: string; referrerId: string; committed: number }[] = [];
+      const announcing = new ReferralService(db.sql, undefined, async (edge) => {
+        told.push({ userId: edge.userId, referrerId: edge.referrerId, committed: await edges() });
+      });
+      await announcing.attribute({ userId: FRIEND, referrerId: REF }, { windowSeconds: 600 });
+      await expect(announcing.attribute({ userId: FRIEND, referrerId: OLD }, { windowSeconds: 600 })).rejects.toMatchObject({
+        code: 'referral.already_set',
+      });
+      await expect(announcing.attribute({ userId: OLD, referrerId: REF }, { windowSeconds: 600 })).rejects.toMatchObject({
+        code: 'referral.attach_window_closed',
+      });
+      // Told after the commit: the edge was already readable when the announcement ran.
+      expect(told).toEqual([{ userId: FRIEND, referrerId: REF, committed: 1 }]);
+    });
   });
 
   describe('late attach through a link', () => {

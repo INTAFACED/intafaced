@@ -1,30 +1,27 @@
 import { describe, expect, it, vi } from 'vitest';
+import { assetIdSchema } from './asset-id.js';
 import {
-  BANK_SEND_DESTINATION_CALLERS,
-  BANK_SEND_DESTINATION_PROCEDURE,
   BANK_SEND_DESTINATION_STATES,
   bankSendDestinationInputSchema,
   bankSendDestinationSchema,
   createBankSendDestinationClient,
   verifyServiceHeaders,
 } from './index.js';
-import { SERVICE_NAMES } from './service-keys.js';
 
 const SECRET = 'send-destination-secret-long-enough-0001';
 const DESTINATION = '11111111-1111-4111-8111-111111111111';
-const input = { userId: 'user-sender', assetId: 'USDT', network: 'ethereum', ref: '0x52908400098527886E0F7030069857D2E4169EE7' };
+const input = {
+  userId: 'user-sender',
+  assetId: assetIdSchema.parse('USDT'),
+  network: 'ethereum',
+  ref: '0x52908400098527886E0F7030069857D2E4169EE7',
+};
 const ready = { state: 'ready', destinationId: DESTINATION, coolingOffEndsAt: '2026-10-28T00:00:00.000Z' };
 
 const reply = (data: unknown, status = 200): Response =>
   new Response(JSON.stringify({ result: { data } }), { status, headers: { 'content-type': 'application/json' } });
 
 describe('bank send destination contract', () => {
-  it('names one procedure and one caller, and the caller is a real service', () => {
-    expect(BANK_SEND_DESTINATION_PROCEDURE).toBe('ramps.destinations.sendable');
-    expect(BANK_SEND_DESTINATION_CALLERS).toEqual(['svc-pay']);
-    for (const caller of BANK_SEND_DESTINATION_CALLERS) expect(SERVICE_NAMES).toContain(caller);
-  });
-
   it('refuses a field it does not name, a malformed network and a blank address', () => {
     expect(bankSendDestinationInputSchema.safeParse(input).success).toBe(true);
     expect(bankSendDestinationInputSchema.safeParse({ ...input, tag: 'memo' }).success).toBe(false);
@@ -69,7 +66,7 @@ describe('bank send destination client', () => {
     ['a short secret', { bankUrl: 'http://bank.internal', secret: 'short' }],
   ])('answers unavailable without fetching for %s', async (_name, options) => {
     const fetcher = vi.fn();
-    const client = createBankSendDestinationClient({ ...options, fetcher: fetcher as unknown as typeof fetch });
+    const client = createBankSendDestinationClient({ ...options, fetcher: fetcher as typeof fetch });
     await expect(client.check(input)).resolves.toEqual({ state: 'unavailable', code: 'bank.send_destination_unavailable' });
     expect(fetcher).not.toHaveBeenCalled();
   });
@@ -79,7 +76,7 @@ describe('bank send destination client', () => {
     const client = createBankSendDestinationClient({
       bankUrl: 'http://bank.internal',
       secret: SECRET,
-      fetcher: fetcher as unknown as typeof fetch,
+      fetcher: fetcher as typeof fetch,
     });
     await expect(client.check({ ...input, network: '' })).resolves.toMatchObject({ state: 'unavailable' });
     expect(fetcher).not.toHaveBeenCalled();
@@ -94,7 +91,7 @@ describe('bank send destination client', () => {
     const client = createBankSendDestinationClient({
       bankUrl: 'http://bank.internal',
       secret: SECRET,
-      fetcher: fetcher as unknown as typeof fetch,
+      fetcher: fetcher as typeof fetch,
     });
     await expect(client.check(input)).resolves.toEqual({ state: 'unavailable', code: 'bank.send_destination_unavailable' });
   });
@@ -108,7 +105,7 @@ describe('bank send destination client', () => {
       bankUrl: 'http://bank.internal',
       secret: SECRET,
       timeoutMs: 20,
-      fetcher: fetcher as unknown as typeof fetch,
+      fetcher: fetcher as typeof fetch,
     });
     await expect(client.check(input)).resolves.toMatchObject({ state: 'unavailable' });
   });

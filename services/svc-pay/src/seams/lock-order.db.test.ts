@@ -8,6 +8,7 @@ import { ChangeService } from '../control/changes.js';
 import { applyChange, migrations, openAdmin, resetControl, TEST_GLOBAL_RULE, TEST_TIER } from '../control/control.testkit.js';
 import { FRESH } from './guards.js';
 import { buildPayGuards } from './registry.js';
+import { payLedgerOver } from '../ledger-client.js';
 
 /**
  * LOCK ORDER ACROSS SLOTS. The seams doc fixes it: merchant row, then halts (W5), then the treasury advisory lock
@@ -41,7 +42,7 @@ describe('guard seams: W5 treasury lock comes before W1 counter locks', () => {
     process.env.PAY_TREASURY_EXPOSURE_LIMITS = '{"USDT":"1000"}';
     await resetControl(sql);
     ledger = new MemoryLedger();
-    const pay = new PayService(sql, ledger, new RailRegistry([]), {});
+    const pay = new PayService(sql, payLedgerOver(ledger), new RailRegistry([]), {});
     ownerUserId = randomUUID();
     merchantId = (await pay.createMerchant({ userId: ownerUserId, pricing: { feeBps: 0 } })).id;
     // A pending row with no settlement post. A reader reports it absent, so it
@@ -78,7 +79,7 @@ describe('guard seams: W5 treasury lock comes before W1 counter locks', () => {
       const spy = new Proxy(tx, {
         apply: (target, thisArg, args: unknown[]) => {
           if (Array.isArray(args[0])) seen.push((args[0] as string[]).join('?').replace(/\s+/g, ' ').trim());
-          return Reflect.apply(target as unknown as (...a: unknown[]) => unknown, thisArg, args);
+          return Reflect.apply(target as (...a: unknown[]) => unknown, thisArg, args);
         },
         get: (target, prop, receiver) => {
           const value = Reflect.get(target, prop, receiver) as unknown;
@@ -129,7 +130,7 @@ describe('guard seams: W5 treasury lock comes before W1 counter locks', () => {
   });
 
   it('parallel admissions on two merchants through both slots all finish: the order is the same everywhere, so no deadlock', async () => {
-    const pay = new PayService(sql, new MemoryLedger(), new RailRegistry([]), {});
+    const pay = new PayService(sql, payLedgerOver(new MemoryLedger()), new RailRegistry([]), {});
     const other = (await pay.createMerchant({ userId: randomUUID(), pricing: { feeBps: 0 } })).id;
     await applyChange(changes, sql, {
       scope: 'merchant',
@@ -168,7 +169,7 @@ describe('guard seams: W5 treasury lock comes before W1 counter locks', () => {
       const spy = new Proxy(tx, {
         apply: (target, thisArg, args: unknown[]) => {
           if (Array.isArray(args[0])) seen.push((args[0] as string[]).join('?').replace(/\s+/g, ' ').trim());
-          return Reflect.apply(target as unknown as (...a: unknown[]) => unknown, thisArg, args);
+          return Reflect.apply(target as (...a: unknown[]) => unknown, thisArg, args);
         },
         get: (target, prop, receiver) => {
           const value = Reflect.get(target, prop, receiver) as unknown;
@@ -241,7 +242,7 @@ describe('guard seams: W5 treasury lock comes before W1 counter locks', () => {
       const spy = new Proxy(tx, {
         apply: (target, thisArg, args: unknown[]) => {
           if (Array.isArray(args[0])) seen.push((args[0] as string[]).join('?').replace(/\s+/g, ' ').trim());
-          return Reflect.apply(target as unknown as (...a: unknown[]) => unknown, thisArg, args);
+          return Reflect.apply(target as (...a: unknown[]) => unknown, thisArg, args);
         },
         get: (target, prop, receiver) => {
           const value = Reflect.get(target, prop, receiver) as unknown;

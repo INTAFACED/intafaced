@@ -1,6 +1,6 @@
 import type { ApiClient } from '../../../shared/api';
 import { coreApi } from './api-core';
-import { PAGE_SIZE, portalTools } from './api-tools';
+import { portalTools } from './api-tools';
 import { moneyApi } from './money/api';
 import { settlementAssetsApi } from './money/settlement-assets-api';
 import { partnerTermsApi } from './money/partner-terms-api';
@@ -10,6 +10,7 @@ import { settingsApi } from './settings/api';
 import { catalogApi } from './catalog/api';
 import { lookApi } from './payments/look-api';
 import { methodsApi } from './payments/methods-api';
+import { walletApi } from './payments/wallet-api';
 
 /**
  * The merchant portal's own client. Every procedure here scopes itself on the server from the signed
@@ -21,8 +22,6 @@ import { methodsApi } from './payments/methods-api';
  * so `api-registry.test.ts` fails on a duplicate.
  */
 export type PortalApi = ReturnType<typeof createPortalApi>;
-
-export { PAGE_SIZE };
 
 export function createPortalApi(api: ApiClient, userId: string | null) {
   const tools = portalTools(api, userId);
@@ -37,5 +36,6 @@ export function createPortalApi(api: ApiClient, userId: string | null) {
     ...catalogApi(tools),
     ...lookApi(tools),
     ...methodsApi(tools),
+    ...walletApi(tools),
   };
 }

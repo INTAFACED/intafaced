@@ -1,5 +1,4 @@
 import { test, expect } from '@playwright/test';
-import AxeBuilder from '@axe-core/playwright';
 import { readFileSync, mkdirSync, writeFileSync } from 'node:fs';
 const dir = process.env.MORE_ORIGINAL_EVIDENCE || '/tmp/intafaced-more-original';
 mkdirSync(dir, { recursive: true });
@@ -119,7 +118,6 @@ const modes = {
   },
 };
 const markerKey = 'intafaced:more:pending:' + owner + ':market';
-const results = [];
 async function network(context, mode = 'purchase', outcome = 'success', overrides = {}) {
   const calls = { reads: [], writes: [], journals: [], errors: [] };
   const observeErrors = (page) => page.on('pageerror', (e) => calls.errors.push(e.message));
@@ -228,20 +226,6 @@ async function stage(page, mode) {
     await page.getByRole('button', { name: text('en', 'cancel.access'), exact: true }).click();
   } else await page.getByRole('button', { name: text('en', mode === 'release' ? 'release.2' : 'archive'), exact: true }).click();
 }
-function expected(mode, input) {
-  if (mode === 'purchase') return { listingId, purchaseId: input.purchaseId };
-  if (mode === 'application') return { displayName: rawTitle, description: rawDescription };
-  if (mode === 'release') return { ref: listingId };
-  if (mode === 'archive' || mode === 'cancel') return { listingId };
-  return {
-    title: rawTitle,
-    description: rawDescription,
-    assetId: asset,
-    price: exactPrice,
-    periodSeconds: 3600,
-    ...(mode === 'listing' ? { offerType: 'subscription' } : {}),
-  };
-}
 
 const observations = [];
 test.beforeEach(async ({ page }, info) => {
@@ -300,7 +284,7 @@ test('preserved getItem-only fault keeps original bytes and refuses ordinary Buy
     Storage.prototype.getItem = window.__moreGetter;
   });
   await page.getByRole('button', { name: 'Retry recovery storage', exact: true }).click();
-  await expect(page.locator('.failure').filter({ hasText: originalId })).toBeVisible();
+  await expect(page.locator(':is(.failure, .lt-refusal)').filter({ hasText: originalId })).toBeVisible();
   await page.getByRole('button', { name: 'Check original outcome', exact: true }).click();
   await expect.poll(() => rawSaved(page)).toBeNull();
   await expect(buyButton(page)).toBeEnabled();

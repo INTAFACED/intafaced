@@ -1,4 +1,4 @@
-import { buildCsv } from '../merchants/csv';
+import { buildCsv } from '@/lib/csv';
 
 /**
  * The shape of svc-trade's builder-fee recon (services/svc-trade/src/builder-fee/builder-fee-recon.ts), read strictly: a field
@@ -7,7 +7,7 @@ import { buildCsv } from '../merchants/csv';
 export type BuilderFeeLineStatus =
   'matched' | 'not_in_ledger' | 'not_reported_by_venue' | 'amounts_differ' | 'ledger_refused' | 'ledger_missing' | 'not_our_order';
 
-export interface BuilderFeeReconLine {
+interface BuilderFeeReconLine {
   readonly fillId: string;
   /** The venue account of the fill, as the ledger key names it: one fill id can be two of our accounts' sides. */
   readonly venueAccount: string;
@@ -21,7 +21,7 @@ export interface BuilderFeeReconLine {
   readonly refusalCode: string | null;
 }
 
-export interface BuilderFeeReconTotal {
+interface BuilderFeeReconTotal {
   readonly assetId: string;
   readonly venueTotal: string;
   readonly ledgerTotal: string;
@@ -29,7 +29,7 @@ export interface BuilderFeeReconTotal {
 }
 
 /** The venue's own totals for our builder address against the ledger's, per fee asset (OWNER 288 change 1e). */
-export interface BuilderFeeVenueTotalRow {
+interface BuilderFeeVenueTotalRow {
   readonly assetId: string;
   readonly ledgerEarned: string;
   readonly venueEarned: string;
@@ -47,20 +47,20 @@ const TOTALS_UNKNOWN: readonly BuilderFeeVenueTotalsUnknown[] = [
   'venue_refused',
 ];
 
-export type BuilderFeeVenueTotals =
+type BuilderFeeVenueTotals =
   | { readonly state: 'known'; readonly builder: string; readonly asOf: string; readonly rows: readonly BuilderFeeVenueTotalRow[] }
   | { readonly state: 'unknown'; readonly reason: BuilderFeeVenueTotalsUnknown; readonly message: string };
 
 export type BuilderFeeReconVerdict = 'matched' | 'break' | 'nothing_to_compare' | 'totals_unknown';
 const VERDICTS: readonly BuilderFeeReconVerdict[] = ['matched', 'break', 'nothing_to_compare', 'totals_unknown'];
 
-export interface BuilderFeeOwed {
+interface BuilderFeeOwed {
   readonly assetId: string;
   readonly amount: string;
   readonly state: 'owed' | 'overpaid';
 }
 
-export interface BuilderFeeVolumeRow {
+interface BuilderFeeVolumeRow {
   readonly assetId: string;
   readonly quoteAsset: string;
   readonly fills: number;
@@ -74,7 +74,7 @@ export interface BuilderFeeVolumeRow {
 export type BuilderFeeVolumeGapReason = 'fee_differs' | 'not_a_routed_order' | 'fee_asset_unknown' | 'market_unknown';
 const GAP_REASONS: readonly BuilderFeeVolumeGapReason[] = ['fee_differs', 'not_a_routed_order', 'fee_asset_unknown', 'market_unknown'];
 
-export interface BuilderFeeVolumeGap {
+interface BuilderFeeVolumeGap {
   readonly fillId: string;
   readonly symbol: string;
   readonly assetId: string;
@@ -98,7 +98,7 @@ export interface BuilderFeeLedgerRecord {
 }
 
 /** Where the builder-fee poster stopped: the venue, and the account and fill when it had reached one. */
-export interface BuilderFeePosterStop {
+interface BuilderFeePosterStop {
   readonly venueId: string;
   readonly venueAccount: string | null;
   readonly fillId: string | null;
@@ -366,7 +366,7 @@ export const TOTALS_UNKNOWN_WORDS: Readonly<Record<BuilderFeeVenueTotalsUnknown,
 };
 
 /** How long ago `iso` was, from `now`, in whole minutes, hours or days: "4 minutes", "2 hours", "3 days". */
-export function agoText(iso: string, now: Date): string {
+function agoText(iso: string, now: Date): string {
   const minutes = Math.max(0, Math.floor((now.getTime() - Date.parse(iso)) / 60_000));
   const [n, unit] =
     minutes < 120 ? [minutes, 'minute'] : minutes < 48 * 60 ? [Math.floor(minutes / 60), 'hour'] : [Math.floor(minutes / 1440), 'day'];

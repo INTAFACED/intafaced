@@ -7,9 +7,7 @@ import { ChainDataError, type ChainEvent } from '../source.js';
  * LOG → `ChainEvent`. The only place an EVM word becomes something this service
  * will project.
  *
- * ═══════════════════════════════════════════════════════════════════════════
  * MONEY: THE CONVERSION THAT ISN'T ONE
- * ═══════════════════════════════════════════════════════════════════════════
  *
  * An on-chain `uint256` price with eighteen implied decimals and an
  * `@intafaced/ledger-client/money` `Amount` are THE SAME NUMBER in the same
@@ -30,9 +28,7 @@ import { ChainDataError, type ChainEvent } from '../source.js';
  * double at all — 2^53 is where a `number` stops counting, and a wei-scale price
  * passes that at 0.009 of a unit.
  *
- * ═══════════════════════════════════════════════════════════════════════════
  * WHAT AN UNRECOGNISED LOG DOES
- * ═══════════════════════════════════════════════════════════════════════════
  *
  * It is skipped, and that is deliberate rather than lazy. A real venue address
  * emits events this adapter has never heard of — an ownership transfer, an
@@ -62,7 +58,7 @@ export type RawLog = Log<bigint, number, false>;
  * produce a value this large. `MemoryChainSource` writes decimal strings a human
  * typed.
  */
-export const MAX_STORABLE_SCALED = 10n ** 38n;
+const MAX_STORABLE_SCALED = 10n ** 38n;
 
 function amountString(value: bigint, what: string): string {
   const magnitude = value < 0n ? -value : value;
@@ -83,9 +79,9 @@ function amountString(value: bigint, what: string): string {
  * refused). ASCII stays a symbol; keccak stays the 0x word unless it is a
  * known P0 id. Guessing a symbol from a hash is what we still will not do.
  */
-export const P0_TEST_USDC_MARKET_ID = keccak256(stringToHex('TEST/USDC'));
+const P0_TEST_USDC_MARKET_ID = keccak256(stringToHex('TEST/USDC'));
 
-export function marketFromBytes32(value: Hex, what = 'market'): string {
+function marketFromBytes32(value: Hex, what = 'market'): string {
   if (!/^0x[0-9a-fA-F]{64}$/.test(value)) {
     throw new ChainDataError(`${what} must be a 32-byte hex word, got "${value}"`, 'indexer.bad_market');
   }
@@ -137,7 +133,7 @@ function addressOf(value: string): string {
  * decode — the adapter and the contract disagreeing is not something to skip
  * past.
  */
-export function decodeVenueLog(log: RawLog): ChainEvent | null {
+function decodeVenueLog(log: RawLog): ChainEvent | null {
   const topic0 = log.topics[0];
   if (!topic0) return null; // an anonymous event; not ours by definition
   const eventName = VENUE_TOPICS.get(topic0);

@@ -1,7 +1,7 @@
 import 'server-only';
-import { founderCall, type FounderCallContext } from '@/lib/desk/founder-call';
-import { partFrom, type Part } from '@/lib/desk/part';
+import { type FounderCallContext, partFrom, type Part, founderRecordRead } from '@/lib/desk';
 import { refusalWords } from './model';
+import { BANK_GLOBAL_OPS_HOLDS, BANK_GLOBAL_OPS_CONTROLS } from '@intafaced/contracts/bank-global-records';
 
 type Rec = Record<string, unknown>;
 const rec = (v: unknown): Rec | null => (v && typeof v === 'object' && !Array.isArray(v) ? (v as Rec) : null);
@@ -11,7 +11,7 @@ const num = (v: unknown): v is number => typeof v === 'number' && Number.isFinit
 const numOrNull = (v: unknown): v is number | null => v === null || num(v);
 const setting = (v: unknown): v is 'unset' | 'published' => v === 'unset' || v === 'published';
 
-export type HoldState = 'requested' | 'under_review' | 'released';
+type HoldState = 'requested' | 'under_review' | 'released';
 export interface HoldRow {
   readonly id: string;
   readonly sendId: string;
@@ -87,13 +87,13 @@ function parseRow(raw: unknown): HoldRow | null {
   };
 }
 
-export function parseQueue(raw: unknown): HoldRow[] | null {
+function parseQueue(raw: unknown): HoldRow[] | null {
   if (!Array.isArray(raw)) return null;
   const rows = raw.map(parseRow);
   return rows.every((r): r is HoldRow => r !== null) ? rows : null;
 }
 
-export function parseControls(raw: unknown): HoldControls | null {
+function parseControls(raw: unknown): HoldControls | null {
   const r = rec(raw);
   const payee = rec(r?.payeeControls);
   const allow = rec(r?.exchangeAllowance);
@@ -111,7 +111,7 @@ export function parseControls(raw: unknown): HoldControls | null {
 }
 
 /** The most the service lists in one read; the desk asks for all of it and never sums or pages on its own. */
-export const QUEUE_LIMIT = 100;
+const QUEUE_LIMIT = 100;
 
 export interface HoldDesk {
   readonly asOf: string;
@@ -128,8 +128,8 @@ const labels = {
 /** Both parts are read on their own, so a refused queue never hides the controls and the other way round. */
 export async function readHoldDesk(ctx: FounderCallContext): Promise<HoldDesk> {
   const [queue, controls] = await Promise.all([
-    founderCall(ctx, 'bank', 'global.ops.holds', 'GET', { limit: QUEUE_LIMIT }, parseQueue),
-    founderCall(ctx, 'bank', 'global.ops.controls', 'GET', undefined, parseControls),
+    founderRecordRead(ctx, BANK_GLOBAL_OPS_HOLDS, { limit: QUEUE_LIMIT }, parseQueue),
+    founderRecordRead(ctx, BANK_GLOBAL_OPS_CONTROLS, undefined, parseControls),
   ]);
   return { asOf: new Date().toISOString(), queue: partFrom(queue, (d) => d, labels), controls: partFrom(controls, (d) => d, labels) };
 }

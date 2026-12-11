@@ -13,6 +13,14 @@ export const CONDITIONAL_KINDS = ['stop_market', 'stop_limit', 'take_profit', 't
 export type ConditionalKind = (typeof CONDITIONAL_KINDS)[number];
 export type ConditionalSide = 'buy' | 'sell';
 export type ConditionalStatus = 'armed' | 'triggered' | 'filled' | 'cancelled' | 'failed';
+/** Whether each conditional order status is final: it will neither trigger nor fill again. */
+export const CONDITIONAL_FINAL = {
+  armed: false,
+  triggered: false,
+  filled: true,
+  cancelled: true,
+  failed: true,
+} as const satisfies Record<ConditionalStatus, boolean>;
 export type AttachmentLeg = 'take_profit' | 'stop_loss';
 /** The price a trigger is judged on: the published mark, or the futures book's last trade. */
 export type TriggerSource = 'mark' | 'last';

@@ -10,7 +10,7 @@ import { layoutCopy as sharedLayoutCopy } from '../home-layout/copy';
  * file or in a shared one, never both. Plain English: what happened, why, what to do next.
  */
 const en = {
-  pageDashboard: 'Merchant dashboard',
+  pageDashboard: 'Business overview',
   purposeDashboard: 'Your payments, fees and balances at a glance, with the time each number was last updated.',
   actCreateLink: 'Create a payment link',
   pageDisputes: 'Disputes',
@@ -43,7 +43,6 @@ const en = {
   colRefunded: 'Refunded',
   colSize: 'Size',
 
-  accountStatusBody: 'Where your account stands today.',
   dashEmptyTitle: 'No payments yet',
   dashEmptyBody:
     'Create a payment link and share it. When someone pays, the payment appears here within a minute or so, and your totals, charts and balances fill in.',
@@ -74,7 +73,6 @@ const en = {
   balancesBody: 'Available is yours to pay out. Pending is on its way.',
   balancesEmpty: 'No balances yet. They appear after your first settled payment.',
   balancesNote: 'Read from the ledger. Each asset is shown on its own.',
-  // disputes
   disputeKpis: 'Dispute totals',
   kpiOpen: 'Needs a response',
   kpiWon: 'Won',
@@ -141,7 +139,6 @@ const en = {
   whyNoContestStatus: 'You can only contest a dispute that is still open.',
   whyNoContestEvidence: 'Add at least one piece of evidence to contest.',
 
-  // customers
   customerKpis: 'Customer totals',
   kpiCustomers: 'Customers',
   kpiActive30: 'Active in 30 days',
@@ -175,7 +172,6 @@ const en = {
 
   pagePayments: 'Payments',
   purposePayments: 'Every payment on your account, what it was worth, and where it stands.',
-  actPaymentTools: 'Sandbox payment tools',
   pagePayment: 'Payment',
   purposePayment: 'One payment from start to finish: what the customer paid, what was refunded, and what happened when.',
   colCreated: 'Created',
@@ -192,9 +188,6 @@ const en = {
   kpiDisputed: 'Disputed',
 
   // payment detail
-  amountsTitle: 'Amounts',
-  amountsBody: 'What was asked for, what was taken and what has gone back.',
-  amountRequested: 'Amount asked for',
   timelineEmpty: 'No history has been recorded for this payment yet.',
   step_created: 'Payment created',
   step_held_name: 'Bank transfer held for a name check',
@@ -276,7 +269,6 @@ const en = {
   subscriptionsPurpose: 'Inspect recurring schedules and the invoice executions recorded for each cycle.',
   subscriptionTitle: 'Subscription detail',
   createSubscriptionPurpose: 'Start a recurring schedule from a customer authorization already recorded as a mandate.',
-  activeSubscriptions: 'Active',
   subscriptionId: 'Subscription ID',
   noNextRun: 'No further run while this schedule is inactive',
   nextRunOverdue: 'Overdue: the scheduled run at {time} has not been recorded',
@@ -650,6 +642,7 @@ const en = {
   inv_problem_past: 'Pick today or a later day.',
   inv_problem_lines: 'Fix the highlighted lines first.',
   inv_problem_total: 'The total must be more than zero.',
+  inv_problem_totalTooLarge: 'The total is too large. Lower a quantity or a price.',
   inv_problem_tooManyLines: 'An invoice can have at most 40 lines.',
   inv_historyTitle: 'History',
   inv_event_created: 'Created as a draft',
@@ -740,6 +733,8 @@ const en = {
   cs_created: 'Checkout added.',
   checkoutSettingsTitle: 'Checkout',
   checkoutSettingsPurpose: 'The checkout your customers see, and the websites it is set up for.',
+  checkoutSettingsExplain:
+    'The look, payment methods and wallet you save here are what your hosted checkout uses from then on. Only a verified business can change them.',
 } as const;
 
 export const paymentsCopy = defineCopy('pay.portal.payments', en);

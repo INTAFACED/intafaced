@@ -1,11 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { readFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import Fastify from 'fastify';
 import { forwardUpstreamResponseHeaders, prepareUpstreamRequestHeaders, refuseCookieCsrf } from './refresh-cookie-proxy.js';
-
-const here = dirname(fileURLToPath(import.meta.url));
 
 function headers(lines: string[], contentType = 'application/json') {
   return {
@@ -61,6 +56,22 @@ describe('refresh cookie at the edge', () => {
     expect(prepareUpstreamRequestHeaders('/api/trade/trpc/orders.list', headersIn).accept).toBe('application/json');
   });
 
+  it("forwards Cookie to passkey verify, so identity sees the browser's trusted-device cookie (#10103)", () => {
+    const headersIn = { cookie: 'ifc_dk=device-key-0123456789abcdef', accept: 'application/json' };
+    expect(prepareUpstreamRequestHeaders('/api/identity/trpc/webauthn.authVerify', headersIn).cookie).toBe(
+      'ifc_dk=device-key-0123456789abcdef',
+    );
+    expect(prepareUpstreamRequestHeaders('/api/identity/trpc/webauthn.authOptions', headersIn).cookie).toBeUndefined();
+    expect(
+      refuseCookieCsrf({
+        method: 'POST',
+        pathname: '/api/identity/trpc/webauthn.authVerify',
+        headers: { cookie: 'ifc_rt=secret', origin: 'http://localhost:9999' },
+        allowedOrigins: ['https://app.example.com'],
+      }),
+    ).toEqual({ code: 'edge.origin_not_allowed' });
+  });
+
   it('refuses a cookie-authenticated auth mutation from a foreign origin', () => {
     const foreign = refuseCookieCsrf({
       method: 'POST',
@@ -93,18 +104,6 @@ describe('refresh cookie at the edge', () => {
       allowedOrigins: [],
     });
     expect(noCookie).toBeNull();
-  });
-
-  it('index.ts refuses the cookie before it proxies upstream', () => {
-    const src = readFileSync(join(here, 'index.ts'), 'utf8');
-    const csrfCall = src.indexOf('refuseCookieCsrf(');
-    const refuseReturn = src.indexOf('code: csrf.code');
-    const fetchCall = src.indexOf('await fetch(');
-    expect(csrfCall).toBeGreaterThan(-1);
-    expect(refuseReturn).toBeGreaterThan(csrfCall);
-    expect(fetchCall).toBeGreaterThan(refuseReturn);
-    expect(src).toContain('prepareUpstreamRequestHeaders(');
-    expect(src).toContain('forwardUpstreamResponseHeaders(');
   });
 });
 

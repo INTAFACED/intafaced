@@ -2,7 +2,7 @@
 // publishes; it is not a published value.
 import { NOT_MINE, USER_ID, hex, iso, ok, page, refuse } from '../mock/shared.mjs';
 
-export const TEST_IMAGE_RULES = { maxBytes: 500_000, types: ['image/png', 'image/jpeg', 'image/webp'] };
+const TEST_IMAGE_RULES = { maxBytes: 500_000, types: ['image/png', 'image/jpeg', 'image/webp'] };
 
 /** The product catalogue's stand-in (`merchantCatalog.*`), answering like svc-pay. A new business has no products. */
 export function createCatalogMock(ctx) {

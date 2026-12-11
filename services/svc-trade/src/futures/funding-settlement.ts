@@ -1,14 +1,15 @@
 /**
  * Funding settlement planner (trade.futures residual).
  *
- * PURE: given open positions + an externally supplied funding rate, builds
- * ledger recipe inputs. Does NOT invent rates, does NOT post, does NOT touch
- * mark/oracle. A cron/job supplies rate + posts recipes.futuresFundingPay.
+ * PURE: given open positions + an externally supplied funding rate, names
+ * `futuresFundingPay` and its inputs for the ledger's `postRecipe` door, which
+ * builds the post. Does NOT invent rates, does NOT post, does NOT touch
+ * mark/oracle. A cron/job supplies the rate and posts the calls.
  *
  * Convention: positive rate → longs pay shorts (amount = |rate| * notional).
  * Rate is a decimal string in ABSOLUTE terms for the period (e.g. "0.0001" = 1bp).
  *
- * ── The ledger key is `(period, payer, payee)`, and it must stay that way ────
+ * ── The ledger key is `(period, payer, payee)`, and it must stay that way
  *
  * `runFundingTick` posts these legs BEFORE it writes the settle marker, so a
  * crash in that gap replays the whole plan. The replay is only safe because the
@@ -42,7 +43,8 @@
  * depend on it, so a replay after the oracle republished the period at a new
  * rate would re-post leg 1 under the same key with a different amount.
  */
-import { formatAmount, mul, parseAmount, recipes, type Amount, type PostRequest } from '@intafaced/ledger-client';
+import { formatAmount, mul, parseAmount, type Amount } from '@intafaced/ledger-client';
+import { postRecipeRequest, type PostRecipeCall } from '@intafaced/ledger-client/post-recipe';
 import { assertFundingRateWithinBound } from './funding-rate-bound.js';
 
 export interface FundingOpenPosition {
@@ -53,6 +55,12 @@ export interface FundingOpenPosition {
   size: Amount;
   entryPrice: Amount;
   marginAsset: string;
+  /**
+   * Available collateral pot (`margin_current`) when known.
+   * When present, a payer's planned legs never sum to more than this amount,
+   * so funding never plans a leg the ledger must refuse for insufficient funds.
+   */
+  margin?: Amount;
 }
 
 export interface FundingPlanInput {
@@ -74,10 +82,20 @@ export interface FundingPlanInput {
 }
 
 export interface FundingLeg {
-  recipe: PostRequest;
+  /** `futuresFundingPay` on the ledger's `postRecipe` door: the ledger builds the post. */
+  call: PostRecipeCall;
+  /** The ledger key the door books it under, `futures.funding:<fundingId>`. */
+  key: string;
   payerPositionId: string;
   payeePositionId: string;
   amount: Amount;
+}
+
+export interface FundingPlanShortfall {
+  payerPositionId: string;
+  payeePositionId: string;
+  amount: Amount;
+  reason: 'margin_capped';
 }
 
 const SCALE = 10n ** 18n;
@@ -96,6 +114,34 @@ export function fundingAmount(notional: Amount, rateAbs: Amount): Amount {
   return mul(notional, rateAbs, 'floor');
 }
 
+/** The widest position id svc-trade mints (a UUID), which every funding leg must fit beside its period id. */
+const WIDEST_POSITION_ID = 'ffffffff-ffff-4fff-bfff-ffffffffffff';
+
+/**
+ * Why the ledger's funding door would refuse every leg of `periodId`, or null when it books them. It asks the door
+ * itself, so the publisher never accepts a period the tick would freeze and then fail to post, leaving the payer
+ * holding the payment and the payee with nothing.
+ */
+export function fundingPeriodIdRefusal(periodId: string): string | null {
+  try {
+    postRecipeRequest({
+      recipe: 'futuresFundingPay',
+      input: {
+        fundingId: `${periodId}:${WIDEST_POSITION_ID}:${WIDEST_POSITION_ID}`,
+        payerUserId: WIDEST_POSITION_ID,
+        payerPositionId: WIDEST_POSITION_ID,
+        payeeUserId: WIDEST_POSITION_ID,
+        payeePositionId: WIDEST_POSITION_ID,
+        assetId: 'USDT',
+        amount: '1',
+      },
+    });
+    return null;
+  } catch (err) {
+    return err instanceof Error ? err.message : String(err);
+  }
+}
+
 /**
  * Build funding pay recipes: each long pairs against proportional shorts by
  * notional weight. Simple v1: net long notional vs net short notional —
@@ -111,28 +157,31 @@ export function fundingAmount(notional: Amount, rateAbs: Amount): Amount {
  * - Legs: for each long, for each short, amount = longPay * shortShare
  *   (so sum of legs from a long = their full pay)
  */
-export function planFundingSettlement(input: FundingPlanInput): FundingLeg[] {
+export function planFundingSettlementWithShortfalls(input: FundingPlanInput): {
+  legs: FundingLeg[];
+  cappedShortfalls: FundingPlanShortfall[];
+} {
   // Zero is a completed period outcome (no transfer). Bound still applies to
   // any non-zero rate — including the absurd `"1000000"` that used to charge
   // 1e6 × notional with no ceiling (C12 / BUILD-STOP D2).
   const rate = parseAmount(input.rate);
-  if (rate === 0n) return [];
+  if (rate === 0n) return { legs: [], cappedShortfalls: [] };
   assertFundingRateWithinBound(input.rate, input.maxAbsRate);
 
   const longs = input.positions.filter((p) => p.side === 'long');
   const shorts = input.positions.filter((p) => p.side === 'short');
-  if (longs.length === 0 || shorts.length === 0) return [];
+  if (longs.length === 0 || shorts.length === 0) return { legs: [], cappedShortfalls: [] };
 
   const longN = longs.map((p) => ({ p, n: notionalQuote(p.size, p.entryPrice) }));
   const shortN = shorts.map((p) => ({ p, n: notionalQuote(p.size, p.entryPrice) }));
   const L = longN.reduce((a, x) => a + x.n, 0n);
   const S = shortN.reduce((a, x) => a + x.n, 0n);
-  if (L <= 0n || S <= 0n) return [];
+  if (L <= 0n || S <= 0n) return { legs: [], cappedShortfalls: [] };
 
   const matchable = L < S ? L : S;
   const rateAbs = rate < 0n ? -rate : rate;
   const total = fundingAmount(matchable, rateAbs);
-  if (total <= 0n) return [];
+  if (total <= 0n) return { legs: [], cappedShortfalls: [] };
 
   // Positive rate: longs pay. Negative: shorts pay (flip sides).
   const payers = rate > 0n ? longN : shortN;
@@ -141,12 +190,31 @@ export function planFundingSettlement(input: FundingPlanInput): FundingLeg[] {
   const payeePool = rate > 0n ? S : L;
 
   const legs: FundingLeg[] = [];
+  const cappedShortfalls: FundingPlanShortfall[] = [];
   for (const { p: payer, n: pn } of payers) {
-    const payerShare = (total * pn) / payerPool;
+    const owed = (total * pn) / payerPool;
+    if (owed <= 0n) continue;
+    const payerShare = payer.margin !== undefined ? (payer.margin <= 0n ? 0n : owed < payer.margin ? owed : payer.margin) : owed;
+    if (payerShare < owed) {
+      let shortRemaining = owed - payerShare;
+      for (const [i, entry] of payees.entries()) {
+        const { p: payee, n: sn } = entry;
+        const isLast = i === payees.length - 1;
+        const shortPiece = isLast ? shortRemaining : ((owed - payerShare) * sn) / payeePool;
+        if (shortPiece <= 0n) continue;
+        shortRemaining -= shortPiece;
+        cappedShortfalls.push({
+          payerPositionId: payer.positionId,
+          payeePositionId: payee.positionId,
+          amount: shortPiece,
+          reason: 'margin_capped',
+        });
+      }
+    }
     if (payerShare <= 0n) continue;
     let remaining = payerShare;
-    for (let i = 0; i < payees.length; i++) {
-      const { p: payee, n: sn } = payees[i]!;
+    for (const [i, entry] of payees.entries()) {
+      const { p: payee, n: sn } = entry;
       const isLast = i === payees.length - 1;
       const piece = isLast ? remaining : (payerShare * sn) / payeePool;
       if (piece <= 0n) continue;
@@ -159,15 +227,19 @@ export function planFundingSettlement(input: FundingPlanInput): FundingLeg[] {
         payerPositionId: payer.positionId,
         payeePositionId: payee.positionId,
         amount: piece,
-        recipe: recipes.futuresFundingPay({
-          fundingId,
-          payerUserId: payer.userId,
-          payerPositionId: payer.positionId,
-          payeeUserId: payee.userId,
-          payeePositionId: payee.positionId,
-          assetId: payer.marginAsset,
-          amount: piece,
-        }),
+        call: {
+          recipe: 'futuresFundingPay',
+          input: {
+            fundingId,
+            payerUserId: payer.userId,
+            payerPositionId: payer.positionId,
+            payeeUserId: payee.userId,
+            payeePositionId: payee.positionId,
+            assetId: payer.marginAsset,
+            amount: formatAmount(piece),
+          },
+        },
+        key: `futures.funding:${fundingId}`,
       });
     }
   }
@@ -183,7 +255,7 @@ export function planFundingSettlement(input: FundingPlanInput): FundingLeg[] {
   // decrements from margin, so the row and the money disagree with no error.
   //
   // Cheaper to refuse the plan than to discover that in a reconcile.
-  const keys = new Set(legs.map((l) => l.recipe.idempotencyKey));
+  const keys = new Set(legs.map((l) => l.key));
   if (keys.size !== legs.length) {
     throw new Error(
       `funding plan for ${input.periodId} produced ${legs.length} legs under ${keys.size} distinct ledger keys — ` +
@@ -191,7 +263,11 @@ export function planFundingSettlement(input: FundingPlanInput): FundingLeg[] {
     );
   }
 
-  return legs;
+  return { legs, cappedShortfalls };
+}
+
+export function planFundingSettlement(input: FundingPlanInput): FundingLeg[] {
+  return planFundingSettlementWithShortfalls(input).legs;
 }
 
 /** Human-readable summary for logs / PR bodies. */

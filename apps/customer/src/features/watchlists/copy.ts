@@ -101,4 +101,3 @@ const messages = {
 } as const;
 
 export const watchlistsCopy: ReturnType<typeof defineCopy<typeof messages>> = defineCopy('customer.watchlists', messages);
-export type WatchlistKey = keyof typeof messages;

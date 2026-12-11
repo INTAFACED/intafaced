@@ -1,14 +1,12 @@
 import type { Amount } from '@intafaced/ledger-client/money';
-import type { BlockHash, BookSide, ChainBlock, TakerSide } from '../chain/source.js';
+import type { BlockHash, ChainBlock, TakerSide } from '../chain/source.js';
 
 /**
  * THE PROJECTION STORE — the read model, and the reorg contract.
  *
- * ═══════════════════════════════════════════════════════════════════════════
  * WHY THIS INTERFACE IS SHAPED THE WAY IT IS
- * ═══════════════════════════════════════════════════════════════════════════
  *
- * ── The problem ────────────────────────────────────────────────────────────
+ * ── The problem
  *
  * Chain data is not final on arrival. A projection that applies a block by
  * overwriting the current value cannot undo it, because the value it replaced
@@ -17,7 +15,7 @@ import type { BlockHash, BookSide, ChainBlock, TakerSide } from '../chain/source
  * user sees a number. That is the failure this interface exists to make
  * impossible.
  *
- * ── The option not taken: confirmation depth alone ─────────────────────────
+ * ── The option not taken: confirmation depth alone
  *
  * The usual answer is "only project blocks that are N deep". It is not a reorg
  * strategy, it is a probability knob:
@@ -29,7 +27,7 @@ import type { BlockHash, BookSide, ChainBlock, TakerSide } from '../chain/source
  *   · it does not answer the question. It reduces how often the question is
  *     asked
  *
- * ── The option taken: provenance + unwind ──────────────────────────────────
+ * ── The option taken: provenance + unwind
  *
  * Every projected row records the block that wrote it, and the state tables are
  * VERSIONED BY BLOCK HEIGHT — one row per (key, block) rather than one row per
@@ -45,7 +43,7 @@ import type { BlockHash, BookSide, ChainBlock, TakerSide } from '../chain/source
  * actually is: the retention threshold for `prune`, i.e. the deepest reorg
  * repairable without a full re-index, plus a confidence number on reads.
  *
- * ── The cost, stated ───────────────────────────────────────────────────────
+ * ── The cost, stated
  *
  * Version rows, and a `DISTINCT ON` on every book read instead of a plain
  * scan. `prune` bounds the first; the second is served by an index whose
@@ -53,14 +51,12 @@ import type { BlockHash, BookSide, ChainBlock, TakerSide } from '../chain/source
  * this is a read model, and a read model that is fast and wrong is worth less
  * than one that is fast enough and right.
  *
- * ── What is NOT solved here ────────────────────────────────────────────────
+ * ── What is NOT solved here
  *
  * A reorg deeper than retained history. `findForkPoint` in `indexer.ts` refuses
  * rather than guesses — see the argument there.
  *
- * ═══════════════════════════════════════════════════════════════════════════
  * MONEY
- * ═══════════════════════════════════════════════════════════════════════════
  *
  * Prices, quantities and sizes are `Amount` (scaled bigint) across this
  * interface, decimal strings on the wire, and `numeric(38,18)` in Postgres.
@@ -155,8 +151,6 @@ export interface UnwindOutcome {
 export interface ProjectionStore {
   readonly chainId: number;
 
-  // ── Chain of record ─────────────────────────────────────────────────────
-
   /** Highest canonical block, or `null` on an empty index. */
   head(): Promise<StoredBlock | null>;
 
@@ -165,8 +159,6 @@ export interface ProjectionStore {
 
   /** Lowest canonical height still recorded — the floor `prune` has left. */
   earliestHeight(): Promise<number | null>;
-
-  // ── Projection ──────────────────────────────────────────────────────────
 
   /**
    * Journal the block and project every one of its events, ATOMICALLY.
@@ -203,8 +195,6 @@ export interface ProjectionStore {
    * no further job. Returns rows removed.
    */
   prune(throughHeight: number): Promise<number>;
-
-  // ── Reads ───────────────────────────────────────────────────────────────
 
   /**
    * The book. With no `atHeight` it is the canonical head's book. With

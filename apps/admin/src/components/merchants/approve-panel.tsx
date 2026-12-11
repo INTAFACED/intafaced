@@ -13,7 +13,7 @@ interface Parsed {
 }
 
 /** Reads the request the first founder copied. Anything that is not exactly that shape is refused. */
-export function parseHandoff(text: string): Parsed | null {
+function parseHandoff(text: string): Parsed | null {
   try {
     const raw = JSON.parse(text) as Record<string, unknown>;
     const registry = REGISTRY_KINDS.find((k) => k === raw.registry);

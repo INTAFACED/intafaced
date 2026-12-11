@@ -1,32 +1,19 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { PostgreSqlContainer } from '@testcontainers/postgresql';
+import { testPostgres } from '@intafaced/db/test-postgres';
 import postgres from 'postgres';
-import { founderDisputeListSchema } from '@intafaced/contracts';
 import { createTestDatabase, type TestDatabase } from '@intafaced/db';
-import {
-  InsufficientFundsError,
-  MemoryLedger,
-  formatAmount,
-  insuranceFund,
-  merchantProceeds,
-  parseAmount as amt,
-  railBoundary,
-  userAvailable,
-  type PostRequest,
-} from '@intafaced/ledger-client';
+import { MemoryLedger, formatAmount, merchantProceeds, parseAmount as amt } from '@intafaced/ledger-client';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { DISPUTE_FEE_NOTE } from './chargeback-ledger.js';
 import { PostgresDisputeCaseStore } from './fraud/dispute-case-store.js';
 import { memoryPayoutDestinations } from './merchant-payout-destination.js';
-import { createFounderMerchantReads } from './namespaces/founder-merchant-reads.js';
-import { listControlAudit } from './control/audit.js';
-import { PayError, PayService, type PaymentView } from './payment-service.js';
+import { PayService, type PaymentView } from './payment-service.js';
 import { truncatePayForTest } from './payment-events-test-reset.js';
 import { CardSandboxAdapter } from './rails/card-sandbox.js';
 import { RailRegistry } from './rails/registry.js';
 import { signPayload } from './rails/webhook-signature.js';
+import { payLedgerOver } from './ledger-client.js';
 
 /**
  * Lost, won, and shortfall outcomes against the real pay tables and MemoryLedger.
@@ -58,7 +45,7 @@ async function openAdmin(): Promise<{ url: string; stop: () => Promise<void> }> 
     if (!name.endsWith('_test')) parsed.pathname = '/intafaced_test';
     return { url: parsed.toString(), stop: async () => undefined };
   }
-  const container = await new PostgreSqlContainer('postgres:16-alpine')
+  const container = await testPostgres('postgres:16-alpine')
     .withDatabase('intafaced_chargeback_outcome_test')
     .withUsername('intafaced')
     .withPassword('intafaced')
@@ -91,7 +78,7 @@ describe('a dispute opened on a payment that was never captured', { timeout: 30_
     ledger = new MemoryLedger();
     store = new PostgresDisputeCaseStore(sql);
     const card = new CardSandboxAdapter({ secret: SECRET, toleranceSeconds: 300 });
-    pay = new PayService(sql, ledger, new RailRegistry([card]), {
+    pay = new PayService(sql, payLedgerOver(ledger), new RailRegistry([card]), {
       payoutDestinations: memoryPayoutDestinations(),
       linkDefaultTtlDays: 30,
       linkMaxTtlDays: 365,

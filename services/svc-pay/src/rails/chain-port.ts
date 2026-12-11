@@ -1,4 +1,15 @@
 import { formatAmount, type Amount } from '@intafaced/ledger-client';
+import { MemoryBroadcastStore, type KeyClosed } from './broadcast-store.js';
+import { BroadcastClosedError } from './durable-broadcast.js';
+
+/** A send the chain mined and reverted: it moved nothing. `depth` counts its block and every block since. */
+export interface RevertedSend {
+  readonly reverted: true;
+  readonly depth: number;
+}
+
+/** How deep a send is: blocks for a mined success, a reverted send, or `null` when the chain cannot say. */
+export type SendDepth = number | RevertedSend | null;
 
 /**
  * The chain, as `crypto-native` needs it.
@@ -68,6 +79,12 @@ export interface CryptoChainPort {
   /** Deterministic per (payment, asset) — the same payment always gets the same address. */
   acceptanceAddress(paymentId: string, assetId: string): Promise<string>;
   /**
+   * Watches an address that is not ours for one payment: a business's own receiving address (launch money model, OWNER
+   * 226), derived from the extended public key it gave. The chain reports transfers to it exactly as to an acceptance
+   * address, and nobody here can move what lands there. Returns the address as the chain will report it.
+   */
+  watchAddress(paymentId: string, assetId: string, address: string): Promise<string>;
+  /**
    * The inbound transfer to an acceptance address, if one has landed.
    *
    * Takes only the address, and the transfer says what asset arrived. The
@@ -91,11 +108,17 @@ export interface CryptoChainPort {
    */
   lookupSend(idempotencyKey: string): Promise<ChainSendLookup>;
   /**
+   * Read-only check of whether this business key already has a journalled hash (`sent`) or signed bytes (`unknown`).
+   * Unlike `lookupSend`, `none` does NOT close the key, so a caller may still proceed to `send` when nothing was sent.
+   */
+  peekSend(idempotencyKey: string): Promise<ChainSendPeek>;
+  /**
    * How deep the outbound transfer journalled for this business key is now: the blocks that include it and every block
    * after (W-withdraw-06). `null` means this port cannot say (it never saw the send, or forgot it): never a guess, so a
-   * withdrawal waiting on it stays held.
+   * withdrawal waiting on it stays held. A send the chain mined and reverted is `{ reverted: true, depth }`: it moved
+   * nothing, and once that depth reaches the owner's settle depth its hold may go back.
    */
-  sendDepth(idempotencyKey: string): Promise<number | null>;
+  sendDepth(idempotencyKey: string): Promise<SendDepth>;
   /**
    * One cheap liveness check. MemoryChain resolves. A live chain reads its
    * chain id and must not scan blocks. UnconfiguredChain throws.
@@ -105,8 +128,14 @@ export interface CryptoChainPort {
 
 export type ChainSendLookup =
   | { readonly state: 'sent'; readonly txHash: string; readonly amount: Amount | null; readonly assetId: string | null }
-  | { readonly state: 'not_sent' }
+  /** Never sent, and never will be: `closed` is the proof `BroadcastStore.close` took the key. */
+  | { readonly state: 'not_sent'; readonly closed: KeyClosed }
   | { readonly state: 'unknown' };
+
+export type ChainSendPeek =
+  | { readonly state: 'sent'; readonly txHash: string; readonly amount: Amount | null; readonly assetId: string | null }
+  | { readonly state: 'unknown' }
+  | { readonly state: 'none' };
 
 /**
  * Dev and test only (J-wallet-05 #8): how the in-memory chain paces a send, so a real send can be watched on its page.
@@ -165,8 +194,10 @@ export class MemoryChain implements CryptoChainPort {
   private readonly sent = new Map<string, { txHash: string }>();
   /** When each send answered, and any depth a test set for it (`setSendDepth`). */
   private readonly answeredAt = new Map<string, number>();
-  private readonly depthSet = new Map<string, number>();
+  private readonly depthSet = new Map<string, Exclude<SendDepth, null>>();
   private readonly outbound: Array<ChainSendRequest & { txHash: string }> = [];
+  /** Keys a `not_sent` answer closed. */
+  private readonly keys = new MemoryBroadcastStore();
   private nonce = 0;
   private broadcastError: Error | null = null;
   private callError: Error | null = null;
@@ -174,6 +205,11 @@ export class MemoryChain implements CryptoChainPort {
   async acceptanceAddress(paymentId: string, assetId: string): Promise<string> {
     this.takeCallError();
     return `addr_${assetId.toLowerCase()}_${paymentId}`;
+  }
+
+  async watchAddress(_paymentId: string, _assetId: string, address: string): Promise<string> {
+    this.takeCallError();
+    return address;
   }
 
   async inboundTransfer(address: string): Promise<ConfirmedTransfer | null> {
@@ -188,7 +224,18 @@ export class MemoryChain implements CryptoChainPort {
 
   async lookupSend(idempotencyKey: string): Promise<ChainSendLookup> {
     const hit = this.outbound.find((row) => row.idempotencyKey === idempotencyKey);
-    if (!hit) return { state: 'not_sent' };
+    if (!hit) {
+      // Answered not sent, so the key is closed: a later send under it refuses, as on a real chain port.
+      const closed = await this.keys.close(idempotencyKey);
+      if (closed === 'held') throw new Error(`MemoryChain: key ${idempotencyKey} is held with no send recorded`);
+      return { state: 'not_sent', closed };
+    }
+    return { state: 'sent', txHash: hit.txHash, amount: hit.amount, assetId: hit.assetId };
+  }
+
+  async peekSend(idempotencyKey: string): Promise<ChainSendPeek> {
+    const hit = this.outbound.find((row) => row.idempotencyKey === idempotencyKey);
+    if (!hit) return { state: 'none' };
     return { state: 'sent', txHash: hit.txHash, amount: hit.amount, assetId: hit.assetId };
   }
 
@@ -203,6 +250,7 @@ export class MemoryChain implements CryptoChainPort {
     // no matter what the node is doing now.
     const existing = this.sent.get(request.idempotencyKey);
     if (existing) return existing;
+    if (this.keys.isClosed(request.idempotencyKey)) throw new BroadcastClosedError(request.idempotencyKey);
 
     this.takeCallError();
 
@@ -225,7 +273,7 @@ export class MemoryChain implements CryptoChainPort {
     return { txHash };
   }
 
-  async sendDepth(idempotencyKey: string): Promise<number | null> {
+  async sendDepth(idempotencyKey: string): Promise<SendDepth> {
     this.takeCallError();
     if (!this.sent.has(idempotencyKey)) return null;
     const set = this.depthSet.get(idempotencyKey);
@@ -236,8 +284,6 @@ export class MemoryChain implements CryptoChainPort {
     if (!this.pace.blockMs) return Number.MAX_SAFE_INTEGER;
     return Math.floor((Date.now() - answered) / this.pace.blockMs);
   }
-
-  // ── Test / dev controls ────────────────────────────────────────────────────
 
   /** Simulate a payer sending funds to an acceptance address: the only transfer there, replacing any before it. */
   credit(input: CreditInput): void {
@@ -277,7 +323,7 @@ export class MemoryChain implements CryptoChainPort {
   }
 
   /** Set how deep the send under this business key reads, whatever the pace says — drives the confirm-later branch. */
-  setSendDepth(idempotencyKey: string, depth: number): void {
+  setSendDepth(idempotencyKey: string, depth: Exclude<SendDepth, null>): void {
     this.depthSet.set(idempotencyKey, depth);
   }
 
@@ -311,6 +357,7 @@ export class MemoryChain implements CryptoChainPort {
     this.answeredAt.clear();
     this.depthSet.clear();
     this.outbound.length = 0;
+    this.keys.reset();
     this.broadcastError = null;
     this.callError = null;
     this.nonce = 0;
@@ -383,6 +430,11 @@ export class UnconfiguredChain implements CryptoChainPort {
     throw new ChainNotConfiguredError('derive an acceptance address');
   }
 
+  async watchAddress(): Promise<string> {
+    // The same refusal as an acceptance address: a payer must never be shown an address no chain is watching.
+    throw new ChainNotConfiguredError('watch a receiving address');
+  }
+
   async inboundTransfers(): Promise<readonly ConfirmedTransfer[]> {
     // NOT empty, for the same reason as `inboundTransfer` below.
     throw new ChainNotConfiguredError('read inbound transfers');
@@ -407,7 +459,11 @@ export class UnconfiguredChain implements CryptoChainPort {
     throw new ChainNotConfiguredError('look up an outbound transfer');
   }
 
-  async sendDepth(): Promise<number | null> {
+  async peekSend(): Promise<ChainSendPeek> {
+    throw new ChainNotConfiguredError('look up an outbound transfer');
+  }
+
+  async sendDepth(): Promise<SendDepth> {
     throw new ChainNotConfiguredError('read the depth of an outbound transfer');
   }
 

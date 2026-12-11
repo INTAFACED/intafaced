@@ -7,7 +7,7 @@ import { randomBytes } from 'node:crypto';
 import { readFileSync, readdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { afterAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, describe, expect, it } from 'vitest';
 import { kycCapabilitiesOutputSchema } from '@intafaced/contracts/identity-kyc-capabilities';
 import { postgresAvailable, rewriteSchemaSql, type TestDb } from '@intafaced/db';
 import { MemoryEventBus } from '@intafaced/events';
@@ -218,7 +218,7 @@ if (!available) {
     it('a lapsed level stops reading active; a level approved before capabilities existed reads active', async () => {
       const userId = await person();
       const [legacy] = await db.sql<Array<{ id: string }>>`
-        INSERT INTO kyc_records (user_id, tier, jurisdiction, status, reviewed_at) VALUES (${userId}, 'basic', 'DE', 'approved', now())
+        INSERT INTO kyc_records (user_id, tier, jurisdiction, status, reviewed_at, reviewed_by) VALUES (${userId}, 'basic', 'DE', 'approved', now(), ${await person()})
         RETURNING id`;
       expect(await states(userId)).toMatchObject({ custody_crypto: 'active', trade_crypto: 'active', custody_fiat: 'unrequested' });
       await db.sql`UPDATE kyc_records SET expires_at = now() - interval '1 minute' WHERE id = ${legacy!.id}`;
@@ -226,6 +226,18 @@ if (!available) {
       // Asking again after the lapse marks it pending again.
       await auth.submitKyc({ userId, tier: 'basic', jurisdiction: 'DE' });
       expect(await states(userId)).toMatchObject({ custody_crypto: 'pending', custody_fiat: 'unrequested' });
+    });
+
+    it('marks a renewed capability pending after its recorded approval expires', async () => {
+      const userId = await person();
+      const first = await auth.submitKyc({ userId, tier: 'basic', jurisdiction: 'DE' });
+      await approve(first.id, await person());
+      expect(await states(userId)).toMatchObject({ custody_crypto: 'active' });
+
+      await db.sql`UPDATE kyc_records SET expires_at = now() - interval '1 minute' WHERE id = ${first.id}`;
+      const renewal = await auth.submitKyc({ userId, tier: 'basic', jurisdiction: 'DE' });
+      expect(renewal.status).toBe('pending');
+      expect(await states(userId)).toMatchObject({ custody_crypto: 'pending' });
     });
 
     it('a reject puts back only what its own request made pending', async () => {

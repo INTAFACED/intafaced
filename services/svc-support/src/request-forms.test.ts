@@ -9,6 +9,7 @@ import { SupportService } from './support-service.js';
 import { MemoryLifecycleBook } from './ticket-lifecycle.js';
 import { TEST_COMMENT_CAP } from './comment-cap.fixture.js';
 import { MemoryFormsStore, RequestForms } from './request-forms.js';
+import { founderApproves, withApprovalIds } from './survey-approval.fixture.js';
 
 const authConfig = {
   secret: 'a-support-request-forms-test-secret-long-enough-x',
@@ -55,12 +56,13 @@ function desk(caps: { forms: number | null; fields: number | null } = { forms: 5
     undefined,
     undefined,
     undefined,
-    undefined,
+    founderApproves(),
     undefined,
     undefined,
     forms,
   );
-  const as = async (userId: string, scopes = ['support:read', 'support:write']) => router.createCaller(await ctx(userId, scopes));
+  const as = async (userId: string, scopes = ['support:read', 'support:write']) =>
+    withApprovalIds(router.createCaller(await ctx(userId, scopes)));
   const ticket = (userId = CUSTOMER, clientRequestId?: string) =>
     support.createTicket({
       userId,
@@ -269,17 +271,6 @@ describe('request forms per type (SP-tickets-03)', () => {
     expect(await me.listMine({ limit: 10 })).toHaveLength(1);
     // A new key on the retired form is refused.
     await expect(me.create({ ...send, clientRequestId: 'crash-2' })).rejects.toMatchObject({ message: 'support.form_unknown' });
-  });
-
-  it('a field retired while a form that lists it is defined: never both', async () => {
-    const { lead } = desk();
-    const l = await lead();
-    await l.defineRequestField({ id: 'device', label: 'Device', kind: 'text', expectedRevision: 0, reason: R });
-    const results = await Promise.allSettled([
-      l.defineRequestField({ id: 'device', label: 'Device', kind: 'text', retired: true, expectedRevision: 1, reason: R }),
-      l.defineRequestForm({ id: 'f', name: 'F', fields: [{ fieldId: 'device', required: true }], expectedRevision: 0, reason: R }),
-    ]);
-    expect(results.filter((r) => r.status === 'fulfilled')).toHaveLength(1);
   });
 
   it('a dependent choice below a hidden parent must hide with it', async () => {

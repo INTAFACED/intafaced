@@ -119,7 +119,7 @@ export const MetalButton = forwardRef<HTMLDivElement, MetalButtonProps>(function
 
 MetalButton.displayName = 'MetalButton';
 
-export const MetalIconButton = forwardRef<HTMLDivElement, MetalIconButtonProps>(function MetalIconButton(
+const MetalIconButton = forwardRef<HTMLDivElement, MetalIconButtonProps>(function MetalIconButton(
   { size = 'icon-sm', metalVariant = 'circle', className, ...props },
   ref,
 ) {

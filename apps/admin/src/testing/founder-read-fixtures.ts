@@ -8,7 +8,7 @@
  */
 
 export const TEST_MERCHANT = '22222222-2222-4222-8222-222222222222';
-export const TEST_OTHER_MERCHANT = '55555555-5555-4555-8555-555555555555';
+const TEST_OTHER_MERCHANT = '55555555-5555-4555-8555-555555555555';
 const U = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 export const BIG = '9007199254740993.000000000000000001';
 const T = '2026-10-15T10:00:00.000Z';
@@ -270,6 +270,8 @@ const rows = {
       status: 'disabled' as const,
       disabledReason: 'too_many_failures',
       consecutiveFailures: 7,
+      eventTypes: ['payment.captured', 'payment.refunded'],
+      previousSecretUntil: null,
       createdAt: T,
       updatedAt: T2,
     },
@@ -410,6 +412,7 @@ export const tiersFixture = [
     founderThresholds: [{ assetCode: 'USDT', amount: '10000.00' }],
     approvalTtlSeconds: 86_400,
     merchantVisible: false,
+    payoutFee: null,
     version: '3',
     merchants: 12,
   },
@@ -423,13 +426,14 @@ export const tiersFixture = [
     founderThresholds: [{ assetCode: 'EUR', amount: '25000.00' }],
     approvalTtlSeconds: 3600,
     merchantVisible: true,
+    payoutFee: null,
     version: '1',
     merchants: 0,
   },
 ];
 
 /** TEST DATA: open limit-increase asks. The second has caps the service could no longer read. */
-export const limitRequestsFixture = {
+const limitRequestsFixture = {
   requests: [
     {
       requestId: U(400),
@@ -457,7 +461,7 @@ export const limitRequestsFixture = {
 };
 
 /** TEST DATA: control audit rows, newest first. The first has a second approver and a money before/after. */
-export const auditFixture = {
+const auditFixture = {
   entries: [
     {
       id: U(500),
@@ -498,7 +502,7 @@ export const auditFixture = {
 export type SectionFixtureName = keyof typeof rows | 'apiKeys' | 'profile';
 
 /** One section page as the service returns it. `nextCursor` is null unless a test asks for a second page. */
-export function sectionFixture(
+function sectionFixture(
   section: SectionFixtureName,
   over: { nextCursor?: string | null; items?: unknown[] } = {},
 ): Record<string, unknown> {
@@ -507,7 +511,7 @@ export function sectionFixture(
   return { section, items: over.items ?? rows[section], nextCursor: over.nextCursor ?? null };
 }
 
-export const recentFixture = {
+const recentFixture = {
   items: [
     {
       merchantId: TEST_MERCHANT,
@@ -522,10 +526,10 @@ export const recentFixture = {
   nextCursor: null,
 };
 
-export const payoutsFixture = { items: rows.payouts, nextCursor: 'cursor-payouts-2' };
-export const disputesFixture = { items: rows.disputes, nextCursor: null };
+const payoutsFixture = { items: rows.payouts, nextCursor: 'cursor-payouts-2' };
+const disputesFixture = { items: rows.disputes, nextCursor: null };
 
-export const liveFixture = {
+const liveFixture = {
   asOf: '2026-10-17T07:00:00.000Z',
   h1: {
     payments: [
@@ -552,7 +556,7 @@ export const liveFixture = {
   },
 };
 
-export const riskFixture = {
+const riskFixture = {
   window: null,
   projectedThrough: '2026-10-16',
   concentration: [
@@ -620,27 +624,6 @@ export const notesFixture = {
   ],
   nextCursor: null,
 };
-
-/** The full set of sections, for tests that walk every one. */
-export const ALL_SECTIONS = [
-  'payments',
-  'refunds',
-  'disputes',
-  'settlements',
-  'payouts',
-  'destinations',
-  'customers',
-  'links',
-  'invoices',
-  'subscriptions',
-  'team',
-  'apiKeys',
-  'webhooks',
-  'deliveries',
-  'activity',
-  'exports',
-  'profile',
-] as const satisfies readonly SectionFixtureName[];
 
 type Handler = unknown | ((input: Record<string, unknown>) => unknown);
 

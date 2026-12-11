@@ -5,7 +5,6 @@ import { userCopy } from './user-copy.js';
 /**
  * BROWSER ORIGINS — the door `apps/web` has been knocking on since it was built.
  *
- * ─────────────────────────────────────────────────────────────────────────────
  * WHY THIS FILE EXISTS
  *
  * svc-edge sent no CORS headers at all. Not a permissive set — none. There is no
@@ -32,7 +31,6 @@ import { userCopy } from './user-copy.js';
  * same-origin, so no `Origin` header is sent and none of this applies to it.
  * Nothing in this file changes that path, and there is a test saying so.
  *
- * ─────────────────────────────────────────────────────────────────────────────
  * THE SHAPE, AND WHY EACH PART IS SHAPED THAT WAY
  *
  * **An allowlist from configuration, never a wildcard.** The origin we echo is
@@ -70,7 +68,6 @@ import { userCopy } from './user-copy.js';
  * UI say "unreachable" instead of "switched off by the operator". The status
  * code is the message; it has to survive.
  *
- * ─────────────────────────────────────────────────────────────────────────────
  * WHAT IS DELIBERATELY LEFT CLOSED
  *
  *   · `/admin/*` is not a CORS surface. `apps/admin` reaches the edge only from
@@ -103,7 +100,7 @@ import { userCopy } from './user-copy.js';
  */
 
 /** Comma-separated absolute origins. See `parseOriginList` for the exact shape. */
-export const ALLOWED_ORIGINS_ENV = 'EDGE_ALLOWED_ORIGINS';
+const ALLOWED_ORIGINS_ENV = 'EDGE_ALLOWED_ORIGINS';
 
 /**
  * APP_ENVs where the dev default does not apply.
@@ -136,7 +133,6 @@ export const CORS_ENFORCED_ENVS = ['staging', 'prod'] as const;
  * same-origin and proxies `/api` to this service by service name, so its browser
  * never makes a cross-origin request at all.
  *
- * ─────────────────────────────────────────────────────────────────────────────
  * THE :3000 PAIR IS GONE, with `apps/web` — taken in the deletion commit exactly
  * as the note that stood here required.
  *
@@ -147,7 +143,7 @@ export const CORS_ENFORCED_ENVS = ['staging', 'prod'] as const;
  * because nobody remembers the port belonged to a deleted app. Do not re-add
  * either spelling for a dev convenience; set `EDGE_ALLOWED_ORIGINS` instead.
  */
-export const DEV_ORIGINS: readonly string[] = ['http://localhost:3100', 'http://127.0.0.1:3100'];
+const DEV_ORIGINS: readonly string[] = ['http://localhost:3100', 'http://127.0.0.1:3100'];
 
 /**
  * `GET, POST, OPTIONS` and nothing more — for browser CORS preflight only.
@@ -161,7 +157,7 @@ export const DEV_ORIGINS: readonly string[] = ['http://localhost:3100', 'http://
  *
  * Do not re-read this constant as "the edge has no DELETE routes."
  */
-export const ALLOWED_METHODS = 'GET, POST, OPTIONS';
+const ALLOWED_METHODS = 'GET, POST, OPTIONS';
 
 /**
  * The exact set `apps/web` sends, stated rather than reflected.
@@ -181,16 +177,17 @@ export const ALLOWED_METHODS = 'GET, POST, OPTIONS';
  * (`/developers/explorer`, DV-console-01) sends: a write's business key, and the
  * tag that lets the edge refuse the explorer's writes with a live key
  * (`explorer-guard.ts`). With a sandbox key the explorer calls the sandbox
- * address, another origin, so both must be named here.
+ * address, another origin, so both must be named here. `intafaced-version` is the dated API version every key caller
+ * sends on `/api/v1` (`api-version.ts`), the explorer included.
  */
-export const ALLOWED_REQUEST_HEADERS = 'authorization, content-type, idempotency-key, x-api-explorer';
+const ALLOWED_REQUEST_HEADERS = 'authorization, content-type, idempotency-key, x-api-explorer, intafaced-version';
 
 /**
  * Ten minutes. Long enough that a terminal firing many calls preflights once,
  * short enough that removing an origin takes effect within a coffee break rather
  * than at the mercy of a cache. Chromium caps this at two hours regardless.
  */
-export const PREFLIGHT_MAX_AGE_SECONDS = 600;
+const PREFLIGHT_MAX_AGE_SECONDS = 600;
 
 export interface OriginAllowlist {
   /** Exact origins to echo. Never contains `*`; may be empty, which means closed. */
@@ -210,7 +207,7 @@ export interface OriginAllowlist {
   readonly summary: string;
 }
 
-export class OriginListError extends Error {
+class OriginListError extends Error {
   constructor(
     message: string,
     readonly issues: readonly string[],
@@ -241,7 +238,7 @@ export class OriginListError extends Error {
  * `edgeOriginAllowlist`), and the asymmetry is the point: saying nothing is a
  * closed door, saying something wrong is a boot failure.
  */
-export function parseOriginList(raw: string | undefined): readonly string[] {
+function parseOriginList(raw: string | undefined): readonly string[] {
   const trimmed = raw?.trim() ?? '';
   if (trimmed === '') return [];
 
@@ -312,7 +309,6 @@ export function parseOriginList(raw: string | undefined): readonly string[] {
 /**
  * The allowlist for this process.
  *
- * ─────────────────────────────────────────────────────────────────────────────
  * THE DECISION: an enforced environment with no configured origins serves a
  * CLOSED DOOR. It does not refuse to boot.
  *
@@ -386,7 +382,7 @@ export function edgeOriginAllowlist(env: Record<string, string | undefined> = pr
 }
 
 /** Paths a browser is allowed to reach cross-origin. `/admin/*` is not one. */
-export function isCorsSurface(pathname: string): boolean {
+function isCorsSurface(pathname: string): boolean {
   return pathname === '/api' || pathname.startsWith('/api/') || pathname === '/health' || pathname === '/ready';
 }
 

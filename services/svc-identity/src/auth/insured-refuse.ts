@@ -15,7 +15,7 @@ export type InsuredRefuse = {
 
 export type InsuredOk = { readonly accepted: true };
 
-export function refuseInsuredClaim(text: string): InsuredOk | InsuredRefuse {
+function refuseInsuredClaim(text: string): InsuredOk | InsuredRefuse {
   const verdict = assertMarketingLanguageAllowed(text);
   if (!verdict.ok && verdict.words.includes('insured')) {
     return { accepted: false, rejected: { code: INSURED_REFUSED, message: INSURED_REFUSED_MESSAGE } };

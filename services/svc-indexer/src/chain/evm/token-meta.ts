@@ -1,3 +1,4 @@
+import { INDEXER_SYMBOL_MAX_CHARS } from '@intafaced/contracts/indexer-procedures';
 import { decodeAbiParameters, hexToString, type Hex, type PublicClient } from 'viem';
 import { classifyChainError } from './availability.js';
 import { storableReason } from './revert-reason.js';
@@ -16,7 +17,6 @@ import type { ChainToken } from '../source.js';
 const SELECTOR = { symbol: '0x95d89b41', name: '0x06fdde03', decimals: '0x313ce567' } as const;
 
 /** Longest symbol and name kept, in characters (code points). The contract chooses them, so they are cleaned and capped. */
-export const SYMBOL_MAX_CHARS = 32;
 const NAME_MAX_CHARS = 64;
 
 /** Cached answers kept per process before the cache starts again; a contract is only re-read, never lost. */
@@ -60,7 +60,7 @@ function cleaned(text: string, max: number): string | null {
 }
 
 /** An ABI `string`, or the older `bytes32` some tokens return. Anything else is no answer. */
-export function decodeTokenText(data: string, max: number): string | null {
+function decodeTokenText(data: string, max: number): string | null {
   if (!/^0x([0-9a-fA-F]{2})*$/.test(data) || data.length <= 2) return null;
   try {
     const [text] = decodeAbiParameters([{ type: 'string' }], data as Hex);
@@ -76,7 +76,7 @@ export function decodeTokenText(data: string, max: number): string | null {
 }
 
 /** `uint8` decimals. A value over 255 is not a `uint8` answer. */
-export function decodeTokenDecimals(data: string): number | null {
+function decodeTokenDecimals(data: string): number | null {
   if (!/^0x[0-9a-fA-F]{64}$/.test(data)) return null;
   const value = BigInt(data);
   return value <= 255n ? Number(value) : null;
@@ -111,7 +111,7 @@ export class TokenMetaReader {
     ]);
     const token = {
       address,
-      symbol: symbol === null ? null : decodeTokenText(symbol, SYMBOL_MAX_CHARS),
+      symbol: symbol === null ? null : decodeTokenText(symbol, INDEXER_SYMBOL_MAX_CHARS),
       name: name === null ? null : decodeTokenText(name, NAME_MAX_CHARS),
       decimals: decimals === null ? null : decodeTokenDecimals(decimals),
     };

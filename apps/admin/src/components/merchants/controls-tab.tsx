@@ -14,7 +14,7 @@ import {
 } from '@/lib/merchants/control-model';
 import type { ControlsData } from '@/lib/merchants/loaders';
 import type { ChipSpec } from '@/lib/merchants/chips';
-import { formatAmount } from '@/lib/merchants/money';
+import { formatAmount } from '@/lib/money';
 import { formatUtc } from '@/lib/merchants/time';
 import { ConfirmChangePanel } from './confirm-change-panel';
 import { ControlChangeForm } from './control-change-form';
@@ -28,7 +28,7 @@ const sameCaps = (a: readonly PayCap[], b: readonly PayCap[]) => {
 };
 
 /** Which sections of this merchant's control profile are missing. Each missing one means money refuses. */
-export function missingSections(profile: MerchantControlProfile): string[] {
+function missingSections(profile: MerchantControlProfile): string[] {
   return [
     profile.tierId === null ? 'tier' : null,
     profile.caps === null ? 'caps' : null,

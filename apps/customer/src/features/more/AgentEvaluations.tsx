@@ -1,19 +1,19 @@
 import { useRef, useState } from 'react';
-import { useApi } from '../session/session';
+import { useApi } from '../session';
 import { useResource } from '../../shared/resource';
 import type { ApiResult } from '../../shared/api';
-import { Button, DataTable, Failure, Field, Panel } from '../../shared/ui';
-import { Read } from './common';
+import { Button, Text } from '@intafaced/ui/lit';
+import { DataTable, Failure, Field, Panel, Read } from './agent-room/parts';
 import { agentEvalsCopy, hasEvalWords } from './agent-evals-copy';
 import {
   OWN_AGENT_EVAL_LIMITS,
-  ownAgentEvalRunSchema,
-  ownAgentEvalsSchema,
   type OwnAgent,
   type OwnAgentEvalCase,
   type OwnAgentEvalRun,
   type OwnAgentEvals,
 } from '@intafaced/contracts/agents-own';
+import { AGENTS_OWN_EVALS_GET, AGENTS_OWN_EVALS_START } from '@intafaced/contracts/agents-own-procedures';
+import { localeDateTime } from '@intafaced/i18n/display';
 
 /**
  * An own agent's Evaluations page (AG-testing-02). Every answer is svc-agents': the stored test set (a visible warning
@@ -65,12 +65,12 @@ export function EvaluationsPage({ agent }: { agent: OwnAgent }) {
   const again = useState<{ requestId: string } | null>(null);
   const keys = useRef<RequestKeys>({ visit: Date.now().toString(36), presses: 0, pending: null });
   const loaded = useResource(
-    (signal) => api.query('agents', 'own.evals.get', { id: agent.id, limit: 50 }, ownAgentEvalsSchema, { signal }),
+    (signal) => api.call(AGENTS_OWN_EVALS_GET, { id: agent.id, limit: 50 }, { signal }),
     `own-evals:${agent.id}:${version}`,
   );
   return (
     <Panel title={t('title')} role="region" aria-label={t('title')}>
-      <p className="muted">{t('intro')}</p>
+      <p className="lt-muted">{t('intro')}</p>
       <Read resource={loaded.resource} retry={loaded.reload}>
         {(evals) => (
           <Evaluations agent={agent} evals={evals} again={again} keys={keys.current} onChanged={() => setVersion((v) => v + 1)} />
@@ -118,12 +118,7 @@ function Evaluations({
       keys.pending = `own-eval:${agent.id}:${keys.visit}:${keys.presses}`;
     }
     const requestId = keys.pending;
-    const res = await api.mutate(
-      'agents',
-      'own.evals.start',
-      { id: agent.id, requestId, cases, repeats, threshold },
-      ownAgentEvalRunSchema,
-    );
+    const res = await api.call(AGENTS_OWN_EVALS_START, { id: agent.id, requestId, cases, repeats, threshold });
     setBusy(false);
     // A clear answer settles the request. One whose outcome is unknown (a timeout, a gateway error) keeps its key, so
     // pressing Start again is the same request and can never run the evaluation twice.
@@ -136,12 +131,13 @@ function Evaluations({
     setBusy(true);
     setAgain(null);
     setAgainRefused(null);
-    const res = await api.mutate(
-      'agents',
-      'own.evals.start',
-      { id: agent.id, requestId: run.requestId, cases: run.cases, repeats: String(run.repeats), threshold: run.threshold },
-      ownAgentEvalRunSchema,
-    );
+    const res = await api.call(AGENTS_OWN_EVALS_START, {
+      id: agent.id,
+      requestId: run.requestId,
+      cases: run.cases,
+      repeats: String(run.repeats),
+      threshold: run.threshold,
+    });
     setBusy(false);
     if (!res.ok) return setAgainRefused(res);
     if (res.data.id === run.id) setAgain({ requestId: run.requestId });
@@ -159,8 +155,10 @@ function Evaluations({
         <p role="alert">{t('noTestSet')}</p>
       ) : (
         <section aria-label={t('testSetTitle')}>
-          <h3>{t('testSetTitle')}</h3>
-          <p className="muted">{t('testSetCount', { count: String(evals.testSet.length) })}</p>
+          <Text as="h3" variant="label">
+            {t('testSetTitle')}
+          </Text>
+          <p className="lt-muted">{t('testSetCount', { count: String(evals.testSet.length) })}</p>
         </section>
       )}
 
@@ -171,8 +169,10 @@ function Evaluations({
           void start();
         }}
       >
-        <h3>{t('startTitle')}</h3>
-        {cases.length === 0 ? <p className="muted">{t('noCases')}</p> : null}
+        <Text as="h3" variant="label">
+          {t('startTitle')}
+        </Text>
+        {cases.length === 0 ? <p className="lt-muted">{t('noCases')}</p> : null}
         {cases.map((entry, index) => {
           const n = String(index + 1);
           return (
@@ -190,7 +190,7 @@ function Evaluations({
                 onChange={(event) => setCase(index, { expected: event.target.value })}
               />
               <Button
-                variant="ghost"
+                tone="quiet"
                 onClick={() => {
                   edited();
                   setCases((current) => current.filter((_, i) => i !== index));
@@ -202,7 +202,7 @@ function Evaluations({
           );
         })}
         <Button
-          variant="secondary"
+          tone="secondary"
           disabled={cases.length >= OWN_AGENT_EVAL_LIMITS.cases}
           onClick={() => {
             edited();
@@ -233,7 +233,7 @@ function Evaluations({
             setThreshold(event.target.value);
           }}
         />
-        <Button type="submit" disabled={busy}>
+        <Button tone="primary" type="submit" disabled={busy}>
           {t('start')}
         </Button>
         {refused ? <Answer failed={refused} /> : null}
@@ -241,18 +241,20 @@ function Evaluations({
 
       {latest ? (
         <section aria-label={t('latestTitle')}>
-          <h3>{t('latestTitle')}</h3>
+          <Text as="h3" variant="label">
+            {t('latestTitle')}
+          </Text>
           <p>
             {t('score')}: <strong data-testid="eval-score">{latest.score}%</strong> · {t('verdict')}:{' '}
             <strong data-testid="eval-verdict">{t(`verdict_${latest.verdict}`)}</strong> · TEST
           </p>
-          <p className="muted">
+          <p className="lt-muted">
             {t('scoreLine', { passed: String(latest.passed), total: String(latest.total), threshold: latest.threshold })}
           </p>
-          <Button variant="secondary" disabled={busy} onClick={() => void sendAgain(latest)}>
+          <Button tone="secondary" disabled={busy} onClick={() => void sendAgain(latest)}>
             {t('sendAgain')}
           </Button>
-          <p className="muted">{t('sendAgainHint')}</p>
+          <p className="lt-muted">{t('sendAgainHint')}</p>
           {again ? <p role="status">{t('sameRun', { requestId: again.requestId })}</p> : null}
           {againRefused ? <Answer failed={againRefused} /> : null}
           <DataTable
@@ -274,14 +276,16 @@ function Evaluations({
         </section>
       ) : null}
 
-      <h3>{t('runsTitle')}</h3>
+      <Text as="h3" variant="label">
+        {t('runsTitle')}
+      </Text>
       <DataTable
         label={t('runsTitle')}
         headers={[t('colWhen'), t('colCases'), t('colRepeats'), t('colThreshold'), t('colScore'), t('colVerdict'), t('colLabel')]}
       >
         {evals.runs.map((run) => (
           <tr key={run.id}>
-            <td>{new Date(run.createdAt).toLocaleString()}</td>
+            <td>{localeDateTime(new Date(run.createdAt))}</td>
             <td>{run.cases}</td>
             <td>{run.repeats}</td>
             <td>{run.threshold}%</td>
@@ -291,7 +295,7 @@ function Evaluations({
           </tr>
         ))}
       </DataTable>
-      {evals.runs.length === 0 ? <p className="muted">{t('noRuns')}</p> : null}
+      {evals.runs.length === 0 ? <p className="lt-muted">{t('noRuns')}</p> : null}
     </>
   );
 }

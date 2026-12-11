@@ -1,5 +1,5 @@
 import { createContext, useContext, useState } from 'react';
-import { Amount, Button } from '@intafaced/ui';
+import { Amount, Button } from '@intafaced/ui/lit';
 import { layoutCopy } from './home-layout/copy';
 import type { Payment } from './schemas';
 import { useExactMoneyScope } from './ui/ExactMoneyScope';
@@ -56,7 +56,7 @@ export function MoneyDisplay({
       <Amount data-testid={testId} className={className} value={exact && canShowExact ? full : compact} sensitive={sensitive} />
       {unitText}
       {canShowExact && hasExtraPrecision && (
-        <Button variant="ghost" aria-pressed={exact} onClick={() => setExact(!exact)}>
+        <Button tone="quiet" aria-pressed={exact} onClick={() => setExact(!exact)}>
           {t(exact ? 'hideExact' : 'showExact')}
         </Button>
       )}

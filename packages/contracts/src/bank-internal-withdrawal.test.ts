@@ -1,15 +1,14 @@
 import { generateKeyPairSync } from 'node:crypto';
+import { assetIdSchema } from './asset-id.js';
 import { describe, expect, it, vi } from 'vitest';
 import {
-  BANK_INTERNAL_WITHDRAWAL_CALLERS,
-  BANK_INTERNAL_WITHDRAWAL_PROCEDURE,
   bankInternalWithdrawalInputSchema,
   bankInternalWithdrawalSchema,
   createBankInternalWithdrawalClient,
   internalWithdrawalTransferId,
   verifyServiceHeaders,
 } from './index.js';
-import { SERVICE_NAMES, createServiceSigner, createServiceVerifier, type Keyring } from './service-keys.js';
+import { createServiceSigner, createServiceVerifier, type Keyring } from './service-keys.js';
 import { verifyServiceRequest } from './service-auth-http.js';
 import { SERVICE_HEADER, SERVICE_SIGNATURE_HEADER } from './service-auth.js';
 
@@ -19,7 +18,7 @@ const input = {
   transferId: internalWithdrawalTransferId(WITHDRAWAL),
   fromUserId: 'user-sender',
   toUserId: 'user-receiver',
-  assetId: 'USDT',
+  assetId: assetIdSchema.parse('USDT'),
   amount: '25.5',
 };
 const UNKNOWN = { state: 'unknown', code: 'bank.internal_withdrawal_unknown' };
@@ -28,12 +27,6 @@ const reply = (data: unknown, status = 200): Response =>
   new Response(JSON.stringify({ result: { data } }), { status, headers: { 'content-type': 'application/json' } });
 
 describe('bank internal withdrawal contract', () => {
-  it('names one procedure and one caller, and the caller is a real service', () => {
-    expect(BANK_INTERNAL_WITHDRAWAL_PROCEDURE).toBe('transfers.settleWithdrawal');
-    expect(BANK_INTERNAL_WITHDRAWAL_CALLERS).toEqual(['svc-pay']);
-    for (const caller of BANK_INTERNAL_WITHDRAWAL_CALLERS) expect(SERVICE_NAMES).toContain(caller);
-  });
-
   it('keys one send per withdrawal', () => {
     expect(internalWithdrawalTransferId(WITHDRAWAL)).toBe(`withdraw:${WITHDRAWAL}`);
   });
@@ -121,7 +114,7 @@ describe('bank internal withdrawal client', () => {
     ['a short secret', { bankUrl: 'http://bank.internal', secret: 'short' }],
   ])('answers unknown without fetching for %s, never refused', async (_name, options) => {
     const fetcher = vi.fn();
-    const client = createBankInternalWithdrawalClient({ ...options, fetcher: fetcher as unknown as typeof fetch });
+    const client = createBankInternalWithdrawalClient({ ...options, fetcher: fetcher as typeof fetch });
     await expect(client.settle(input)).resolves.toEqual(UNKNOWN);
     expect(fetcher).not.toHaveBeenCalled();
   });
@@ -131,7 +124,7 @@ describe('bank internal withdrawal client', () => {
     const client = createBankInternalWithdrawalClient({
       bankUrl: 'http://bank.internal',
       secret: SECRET,
-      fetcher: fetcher as unknown as typeof fetch,
+      fetcher: fetcher as typeof fetch,
     });
     await expect(client.settle({ ...input, toUserId: input.fromUserId })).rejects.toThrow();
     expect(fetcher).not.toHaveBeenCalled();
@@ -146,7 +139,7 @@ describe('bank internal withdrawal client', () => {
     const client = createBankInternalWithdrawalClient({
       bankUrl: 'http://bank.internal',
       secret: SECRET,
-      fetcher: fetcher as unknown as typeof fetch,
+      fetcher: fetcher as typeof fetch,
     });
     await expect(client.settle(input)).resolves.toEqual(UNKNOWN);
   });
@@ -160,7 +153,7 @@ describe('bank internal withdrawal client', () => {
       bankUrl: 'http://bank.internal',
       secret: SECRET,
       timeoutMs: 20,
-      fetcher: fetcher as unknown as typeof fetch,
+      fetcher: fetcher as typeof fetch,
     });
     await expect(client.settle(input)).resolves.toEqual(UNKNOWN);
   });

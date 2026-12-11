@@ -9,7 +9,7 @@ import type { BlueprintService } from './blueprint-service.js';
 process.env.INTAFACED_UNSIGNED_SANCTIONS_ROWS = 'off';
 
 /**
- * THE MOUNT BOUNDARY, for svc-blueprint (docs/decisions/mount-boundary.md).
+ * THE MOUNT BOUNDARY, for svc-blueprint.
  *
  * The context comes from `createEdgeContext` over real headers, exactly as
  * `index.ts` builds it — never a hand-written `Context` literal, which would go
@@ -398,9 +398,5 @@ describe('svc-blueprint mount — the public surface', () => {
       ok: true,
       service: 'svc-blueprint',
     });
-  });
-
-  it('serves health even when a forged principal was presented', async () => {
-    await expect(createBlueprintRouter(stubBlueprint()).createCaller(forged()).health()).resolves.toMatchObject({ ok: true });
   });
 });

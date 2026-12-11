@@ -4,13 +4,8 @@
  * `notify.notice_publish_approval_unavailable` rather than inventing a second person.
  */
 
-import {
-  createIdentityApprovalClient,
-  type ActionApproval,
-  type ActionApprovalConsumeInput,
-  type ServiceAuthMode,
-  type ServiceSigner,
-} from '@intafaced/contracts';
+import type { ActionApproval, ActionApprovalConsumeInput, ServiceAuthMode, ServiceSigner } from '@intafaced/contracts';
+import { createIdentityApprovalClient } from '@intafaced/contracts/action-approval-client';
 import type { NoticeApprovalConsumer } from './board.js';
 
 type S2sKey = { signer: ServiceSigner; mode: ServiceAuthMode };
@@ -28,7 +23,7 @@ export function noticeApprovalConsumerFromProcessEnv(s2s?: S2sKey): NoticeApprov
 }
 
 /** The shared identity approval client: one bounded call, key-signed once svc-notify has a key, CONSUMED echo checked. */
-export function createNoticeApprovalClient(baseUrl: string, internalSecret: string, s2s?: S2sKey): NoticeApprovalConsumer {
+function createNoticeApprovalClient(baseUrl: string, internalSecret: string, s2s?: S2sKey): NoticeApprovalConsumer {
   const client = createIdentityApprovalClient({
     service: 'svc-notify',
     baseUrl,

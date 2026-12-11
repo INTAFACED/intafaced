@@ -8,6 +8,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { InstrumentService } from './instrument-service.js';
 import { ANY_COUNTRY } from './instruments.js';
 import { P2pError, P2pService, relistedOfferId } from './p2p-service.js';
+import { p2pLedgerOver } from './ledger-client.js';
 
 /**
  * P-ads-merchant-06 (J-p2p-05 #1, #2): My Ads lists closed ads with why; closing an ad with an open order refuses with
@@ -53,7 +54,7 @@ describe('svc-p2p ad lifecycle (P-ads-merchant-06)', () => {
   let p2p!: P2pService;
 
   const service = (offerEditsPerDay?: number | null) =>
-    new P2pService(sql, ledger, new MemoryEventBus('svc-p2p'), {
+    new P2pService(sql, p2pLedgerOver(ledger), new MemoryEventBus('svc-p2p'), {
       instruments,
       feeBps: 0,
       deadlines: DEADLINES,
@@ -207,7 +208,7 @@ describe('svc-p2p ad lifecycle (P-ads-merchant-06)', () => {
     const offer = await sellOffer('400', '10', '50');
     await p2p.closeOffer(offer.id, MAKER);
     // The maker moves most of the balance out meanwhile; the new sell ad would offer more than is free.
-    const strict = new P2pService(sql, ledger, new MemoryEventBus('svc-p2p'), {
+    const strict = new P2pService(sql, p2pLedgerOver(ledger), new MemoryEventBus('svc-p2p'), {
       instruments,
       feeBps: 0,
       deadlines: DEADLINES,

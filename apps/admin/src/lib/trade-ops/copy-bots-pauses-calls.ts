@@ -20,8 +20,8 @@ import type { Outcome } from './outcome';
  * Nothing is cached or retried.
  */
 
-export const COPY_BOTS_PAUSE_ACTION = 'trade.copy_bots_pause';
-export const COPY_BOTS_RESUME_ACTION = 'trade.copy_bots_resume';
+const COPY_BOTS_PAUSE_ACTION = 'trade.copy_bots_pause';
+const COPY_BOTS_RESUME_ACTION = 'trade.copy_bots_resume';
 const TARGET_SERVICE = 'svc-trade';
 const POLICY_VERSION = 'trade-copy-bots-pause-v1';
 

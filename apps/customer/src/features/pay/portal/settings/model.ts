@@ -1,5 +1,5 @@
 import type { Member, MemberRole, MerchantRecord, TeamRole } from '../schemas';
-import { type StepState, type Steps, nameProblem, text } from '../model';
+import { type StepState, type Steps, nameProblem } from '../model';
 
 /**
  * Progress comes from the service, never from the browser: a merchant record means step 1 is done, a KYB
@@ -101,8 +101,6 @@ export function destinationShapeOk(kind: 'crypto' | 'bank', ref: string): boolea
 }
 
 export const railKind = (railId: string): 'crypto' | 'bank' => (railId.startsWith('crypto') ? 'crypto' : 'bank');
-
-// ---- team ----------------------------------------------------------------------------------------------
 
 export const memberActions = (me: MemberRole | null, member: Member) => {
   const manage = me === 'owner' || me === 'admin';

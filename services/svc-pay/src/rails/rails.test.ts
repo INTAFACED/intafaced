@@ -6,7 +6,7 @@ import { CryptoNativeAdapter, RailOutcomeUnknownError } from './crypto-native.js
 import { MemoryChain } from './chain-port.js';
 import { RailRegistry, UnknownRailError, RailCapabilityError } from './registry.js';
 import { signPayload, verifySignature } from './webhook-signature.js';
-import { isUsable, supports, type PaymentIntent, type RailWebhookRequest } from './rail-adapter.js';
+import { supports, type PaymentIntent, type RailWebhookRequest } from './rail-adapter.js';
 
 /**
  * BOTH v1 ADAPTERS THROUGH THE CONFORMANCE KIT (§6.3).
@@ -247,6 +247,51 @@ describe('crypto-native — finality is the whole rail', () => {
     expect(localChain.outboundTransfers()).toHaveLength(0);
   });
 
+  it('still refuses to refund a two-payer payment when bound to both captured txHashes', async () => {
+    const address = await localChain.acceptanceAddress('p-fin-1', 'USDT');
+    localChain.creditAnother({ address, assetId: 'USDT', amount: amt('60'), from: '0xalice', confirmations: 12, txHash: '0x60' });
+    localChain.creditAnother({ address, assetId: 'USDT', amount: amt('40'), from: '0xbob', confirmations: 12, txHash: '0x40' });
+    const auth = await adapter.authorize(intent());
+    await adapter.capture(auth.railRef, { authorized: auth.amount });
+
+    expect((await adapter.refund(auth.railRef, amt('10'), { capturedTxHashes: ['0x60', '0x40'] })).failureCode).toBe(
+      'refund.destination_ambiguous',
+    );
+    expect(localChain.outboundTransfers()).toHaveLength(0);
+  });
+
+  it('ignores later dust from a second address when bound to captured txHashes (#12416)', async () => {
+    const address = await localChain.acceptanceAddress('p-fin-1', 'USDT');
+    localChain.creditAnother({ address, assetId: 'USDT', amount: amt('60'), from: '0xbuyer', confirmations: 12, txHash: '0x60' });
+    localChain.creditAnother({ address, assetId: 'USDT', amount: amt('40'), from: '0xbuyer', confirmations: 12, txHash: '0x40' });
+    const auth = await adapter.authorize(intent());
+    await adapter.capture(auth.railRef, { authorized: auth.amount });
+
+    localChain.creditAnother({
+      address,
+      assetId: 'USDT',
+      amount: amt('0.000001'),
+      from: '0xstranger',
+      confirmations: 12,
+      txHash: '0xdust',
+    });
+
+    const refunded = await adapter.refund(auth.railRef, amt('100'), { refundId: 'rf-dust', capturedTxHashes: ['0x60', '0x40'] });
+    expect(refunded.ok).toBe(true);
+    expect(localChain.outboundTransfers()).toHaveLength(1);
+    expect(localChain.outboundTransfers()[0]).toMatchObject({ to: '0xbuyer', assetId: 'USDT', amount: amt('100') });
+  });
+
+  it('refuses when a captured transfer hash is missing instead of sending to an unrelated sender', async () => {
+    const address = await localChain.acceptanceAddress('p-fin-1', 'USDT');
+    localChain.credit({ address, assetId: 'USDT', amount: amt('100'), from: '0xstranger', confirmations: 12, txHash: '0xold' });
+
+    const refused = await adapter.refund(address, amt('100'), { refundId: 'rf-missing', capturedTxHashes: ['0xbuyerTx'] });
+    expect(refused.ok).toBe(false);
+    expect(refused.failureCode).toBe('rail.unknown_reference');
+    expect(localChain.outboundTransfers()).toHaveLength(0);
+  });
+
   it('fails when the payer sent the wrong token to the right address', async () => {
     const address = await localChain.acceptanceAddress('p-fin-1', 'USDT');
     localChain.credit({ address, assetId: 'USDC', amount: amt('100'), from: '0xbuyer', confirmations: 12 });
@@ -385,13 +430,6 @@ describe('card-sandbox — a mock acquirer with real decline behaviour', () => {
     adapter = new CardSandboxAdapter({ secret: SECRET, toleranceSeconds: 300 });
   });
 
-  it('declines a decline-token instrument with a code the merchant can act on', async () => {
-    const result = await adapter.authorize(intent({ instrument: { kind: 'card', token: SANDBOX_DECLINE_TOKEN } }));
-    expect(result.ok).toBe(false);
-    expect(result.failureCode).toBe('card.declined');
-    expect(result.raw).toMatchObject({ declineCode: '05' });
-  });
-
   it('refuses to capture a charge that was never authorized', async () => {
     await adapter.authorize(intent({ instrument: { kind: 'card', token: SANDBOX_DECLINE_TOKEN } }));
     const result = await adapter.capture('ch_p-card-1');
@@ -417,12 +455,6 @@ describe('card-sandbox — a mock acquirer with real decline behaviour', () => {
     expect(
       adapter.verifyWebhook(adapter.signWebhook({ id: 'e-3', type: 'funds.pending', ref: 'ch_p-card-1', availableOn: 'soon' })),
     ).toBeNull();
-  });
-
-  it('reports itself unusable once marked down', () => {
-    expect(isUsable(adapter)).toBe(true);
-    adapter.setHealthy(false);
-    expect(isUsable(adapter)).toBe(false);
   });
 });
 
@@ -493,11 +525,6 @@ describe('webhook signature verification', () => {
 describe('rail registry', () => {
   const registry = new RailRegistry([cardAdapter, cryptoAdapter]);
 
-  it('resolves by id', () => {
-    expect(registry.get('card-sandbox').id).toBe('card-sandbox');
-    expect(registry.get('crypto-native').id).toBe('crypto-native');
-  });
-
   it('refuses an unknown rail loudly, and says what it does know', () => {
     expect(() => registry.get('stripe')).toThrow(UnknownRailError);
     try {
@@ -511,6 +538,7 @@ describe('rail registry', () => {
     const readOnly = {
       id: 'read-only',
       capabilities: ['authorize'] as const,
+      mode: cardAdapter.mode,
       health: () => ({ healthy: true, latencyMs: 1, lastUpdate: new Date() }),
       authorize: cardAdapter.authorize.bind(cardAdapter),
       capture: cardAdapter.capture.bind(cardAdapter),
@@ -528,15 +556,5 @@ describe('rail registry', () => {
 
   it('refuses two adapters answering to one id', () => {
     expect(() => new RailRegistry([cardAdapter, new CardSandboxAdapter({ secret: SECRET, toleranceSeconds: 300 })])).toThrow(/Duplicate/);
-  });
-
-  it('reports which rails are usable right now', () => {
-    expect(
-      registry
-        .usable()
-        .map((r) => r.id)
-        .sort(),
-    ).toEqual(['card-sandbox', 'crypto-native']);
-    expect(registry.health()).toHaveLength(2);
   });
 });

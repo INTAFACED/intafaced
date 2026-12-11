@@ -1,13 +1,15 @@
-import { useEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
+import { useLinkToken } from '../../shared/link-token';
 import { Button, Page } from '../../shared/ui';
-import { useSession } from '../session/session';
+import { useSession } from '../session';
 import { date } from './components';
-import { destinationSchema, type Destination } from './contracts';
+import { type Destination } from './contracts';
 import { moneyRefusalWords } from './money-refusal-copy';
 import { WithdrawStepUp } from './WithdrawStepUp';
 import { shortenAddress } from './withdraw-model';
 import { withdrawalCopy } from './withdrawal-copy';
 import './bank-depth.css';
+import { BANK_RAMPS_DESTINATIONS_APPROVAL_CONFIRM_LINK } from '@intafaced/contracts/bank-ramps-procedures';
 
 /** Refusals that mean this link can never work, so the page says so instead of offering Approve again. */
 const DEAD = {
@@ -27,16 +29,12 @@ const DEAD = {
 export function ApproveAddress({ search }: { search: string }) {
   const { t } = withdrawalCopy.useCopy();
   const { api } = useSession();
-  const token = useRef(new URLSearchParams(search).get('token')?.trim() ?? '').current;
+  // The token stays out of the address bar and history once read.
+  const token = useLinkToken('search', search);
   const [confirming, setConfirming] = useState(false);
   const [done, setDone] = useState<Destination | null>(null);
   const [dead, setDead] = useState<(typeof DEAD)[keyof typeof DEAD] | 'apNoToken' | null>(token ? null : 'apNoToken');
   const answered = useRef<Destination | null>(null);
-
-  useEffect(() => {
-    // The token stays out of the address bar and history once read.
-    if (location.search) history.replaceState(history.state, '', location.pathname);
-  }, []);
 
   const label = (row: Destination) => row.label ?? shortenAddress(row.ref);
   return (
@@ -70,7 +68,7 @@ export function ApproveAddress({ search }: { search: string }) {
         <WithdrawStepUp
           why={t('aApproveWhy')}
           run={async (bearer) => {
-            const answer = await api.mutate('bank', 'ramps.destinations.approval.confirmLink', { token }, destinationSchema, { bearer });
+            const answer = await api.call(BANK_RAMPS_DESTINATIONS_APPROVAL_CONFIRM_LINK, { token }, { bearer });
             if (answer.ok) {
               answered.current = answer.data;
               return answer;
