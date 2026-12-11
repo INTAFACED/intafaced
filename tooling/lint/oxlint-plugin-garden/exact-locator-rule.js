@@ -1,4 +1,4 @@
-// External: Playwright's getByLabel / getByText / getByRole({ name }) match any element whose name CONTAINS the string, case-blind,
+// External: Playwright's getByLabel / getByText / getByRole({ name }) match any element whose name contains the string, case-insensitively.
 const REAL_APP = /(?:^|\/)apps\/customer\/tests\/real-app\/.+\.mjs$/u;
 const BY_STRING = new Set(['getByLabel', 'getByText', 'getByPlaceholder', 'getByTitle', 'getByAltText']);
 

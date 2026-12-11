@@ -746,7 +746,7 @@ export function makeIo(repo, token) {
       const b = got.data?.repository?.object;
       return typeof b?.text === 'string' && !b.isTruncated && !b.isBinary ? b.text : null;
     },
-    // External: A pull request's commit shas, oldest first (journey-carry.mjs carriedHeads): GitHub lists up to 250.
+    // External: GitHub lists at most 250 commits of a pull request.
     prCommits: async (n) => {
       const out = [];
       for (let page = 1; page <= 3; page++) {
@@ -991,7 +991,7 @@ export const moneyInput = (path) =>
   /^(?:apps|services|packages|tooling)\/[^/]+\/package\.json$/.test(path) ||
   /^crates\/[^/]+\/Cargo\.toml$/.test(path);
 
-/** External: A pull request's changed paths, whole: GitHub lists at most 3,000, so a longer list fails closed. */
+/** External: GitHub lists at most 3,000 changed files of a pull request. */
 export async function pullFiles(get, repo, n) {
   const all = [];
   for (let page = 1; page <= 30; page++) {
@@ -1356,13 +1356,7 @@ export const inheritedLines = (split) => [
   ...split.passed.map((x) => `${x.step} is red on this head and inherited: ${x.why}`),
 ];
 
-/**
- * External: One notice annotation per red step this seal passed over as main's (inheritedLines), so `why-red.mjs` can tell a builder
- * the red is not theirs from the seal's own verdict, never a second definition of main's (project-state#4141: main's
- * recording break was in 18 of 22 red journeys runs on open PRs on 27-28 Nov, and builders debugged them). Its title is
- * MAINS_TITLE and the step; at most MAINS_NOTICES (GitHub keeps 10 notices a step), so a step past them is read as the
- * pull request's own. A money step is among them (project-state decision PR #4578).
- */
+/** External: GitHub keeps 10 notices a step. */
 export const MAINS_TITLE = "main's: ";
 export const MAINS_NOTICES = 10;
 const INHERITED_LINE = /(J-[a-z][a-z0-9]*(?:-[a-z][a-z0-9]*)*-\d+#\d+) is red on this head and inherited: (.*)$/;
@@ -1835,10 +1829,7 @@ export function recheckStep(runs, jobsByRun = new Map(), event = 'pull_request',
     const runId = String(run.id);
     if (!jobsByRun.has(runId)) return { act: 'jobs', runId, msg: `reading run ${runId}'s jobs` };
     const seal = (jobsByRun.get(runId) ?? []).filter((j) => j?.name === SEAL).sort((a, b) => b.id - a.id)[0];
-    // External: merge-seal.yml: GitHub reads the required check from the newest run of a workflow on the head alone (probe
-    // intafaced#8246, 13 Nov 2026; #8225 stopped every merge for an hour by leaving its verdict on an older run). So the
-    // newest run decides: one that finished without its seal (it waited for its inputs, or was cancelled before its jobs)
-    // is started, never passed over for an older run's verdict, which GitHub no longer reads.
+    // External: GitHub reads the required check from the newest run of a workflow on the head alone.
     if (event === 'pull_request_target' && run.status === 'completed' && (!seal || seal.conclusion === 'skipped'))
       return { act: 'start', runId, msg: `run ${runId}, the newest seal run on this head, has no verdict` };
     if (seal?.status === 'completed' && seal?.conclusion === 'skipped') continue;
@@ -2264,14 +2255,7 @@ async function sealNowStep({ repo, token }) {
 export function waitStep({ pull, sha, going }) {
   if (pull?.state !== 'open') return { act: 'judge', msg: `#${pull?.number} is no longer open` };
   if (pull?.head?.sha !== sha) return { act: 'judge', msg: `#${pull.number}'s head moved to ${String(pull?.head?.sha).slice(0, 10)}` };
-  // External: GitHub runs no CI on a pull request that conflicts with its base (inputsGoing `always`), so a seal that runs at once
-  // judges it now, as before, rather than waiting out WAIT_POLLS for a run that never starts.
-  // A draft: the CI review skips drafts, so a seal that runs on one (an edit re-judging a verdict already on the head,
-  // or a change under .github/ while the ruleset takes the seal from any source: sealNow) waits as a running check,
-  // which blocks a merge as the seal must, and judges once `gh pr ready` has started the review. Before 25 Nov 2026 it
-  // judged at once, red on the missing review: 6 of the 82 heads red on the seal alone in the 48 h to 25 Nov 00:43 UTC
-  // (INTAFACED/project-state#4047). It never stops holding a check: while the ruleset takes the seal from any source, a pull
-  // request's own job named `CI merge seal` could stand alone in the gap.
+  // External: GitHub runs no CI on a pull request that conflicts with its base.
   if (pull?.draft === true) return { act: 'wait', msg: `#${pull.number} is a draft, which the CI review skips: \`gh pr ready\` starts it` };
   if (pull?.mergeable === false && going.some((g) => g.includes(NO_RUN)))
     return { act: 'judge', msg: `#${pull.number} conflicts with its base, so no CI runs on it` };

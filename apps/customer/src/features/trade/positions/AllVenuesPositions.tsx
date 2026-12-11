@@ -66,7 +66,7 @@ interface Venue {
   readonly down: string | null;
   readonly modes: readonly VenuePositionMode[];
   readonly moves: boolean;
-  /** External: The asset the venue keeps perpetual margin in (Hyperliquid: `USDC-PERP`, apart from spot `USDC`): what a margin move takes. */
+  /** External: Hyperliquid keeps perpetual margin in `USDC-PERP`, apart from spot `USDC`. */
   readonly marginAsset: string;
 }
 

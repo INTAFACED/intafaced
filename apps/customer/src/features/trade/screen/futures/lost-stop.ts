@@ -20,6 +20,23 @@ export function positionStart(
   return { start: Date.parse(own[own.length - 1]!.filledAt), orders, complete: false };
 }
 
+export function ofOpenPosition(
+  position: Pick<VenuePosition, 'symbol' | 'side' | 'size'>,
+  protections: readonly ProtectionView[],
+  fills: readonly Pick<VenueFill, 'symbol' | 'side' | 'amount' | 'filledAt' | 'venueClientOrderId'>[] | null,
+): readonly ProtectionView[] {
+  if (fills === null || parseAmount(position.size) <= 0n) return protections;
+  const began = positionStart(position, fills);
+  if (began === null || !began.complete) return protections;
+  return protections.filter(
+    (p) =>
+      p.status === 'armed' ||
+      p.status === 'triggered' ||
+      (p.placedAt !== null && Date.parse(p.placedAt) >= began.start) ||
+      (p.parentClientOrderId !== null && began.orders.has(p.parentClientOrderId)),
+  );
+}
+
 export function lostStop(
   position: Pick<VenuePosition, 'symbol' | 'side' | 'size'>,
   protections: readonly ProtectionView[],

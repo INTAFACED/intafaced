@@ -7,12 +7,6 @@ import { STATIC_SECURITY_HEADERS } from './src/lib/security-headers.mjs';
 const here = dirname(fileURLToPath(import.meta.url));
 
 /**
- * apps/admin — the operator console (§8.8, §14.6).
- *
- * Nothing here is cached and nothing here is exported statically: the console
- * reports the state of the platform as it is right now, and a stale kill-switch
- * reading is worse than no reading at all.
- *
  * @type {import('next').NextConfig}
  */
 const nextConfig = {
@@ -27,10 +21,6 @@ const nextConfig = {
 };
 
 /**
- * A production build on a shared machine (INTAFACED_LOCAL_JOBS set) takes that machine's bound: fewer Turbopack threads,
- * no build cache and no source maps (tooling/scripts/local-jobs.mjs, localNextBuild). Every other phase, and every build
- * with the setting unset, is the config above as it is.
- *
  * @param {string} phase
  * @returns {import('next').NextConfig}
  */

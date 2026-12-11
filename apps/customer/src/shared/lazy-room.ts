@@ -77,8 +77,7 @@ export async function reloadIntoNewBuild(
 }
 
 /**
- * External: Loads the page again when the app can be reached. Safari never asks again for a file a room imports once that file
- * failed, whatever address the room is asked for under: only a new page does.
+ * External: Safari never asks again for a file a room imports once that file failed, whatever address it is asked for under: only a new page does.
  */
 async function reloadReachableApp(
   servedEntry: () => Promise<string | null> = readServedEntry,

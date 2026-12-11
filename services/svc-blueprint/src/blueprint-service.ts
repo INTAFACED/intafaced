@@ -709,16 +709,6 @@ export class BlueprintService implements BlueprintContract {
     });
   }
 
-  /**
-   * External: Compose the card and ask the renderer for a raster. **Writes nothing.**
-   *
-   * Split out of `card()` so `export()` can carry the same artifact without
-   * inheriting the side effect. `export` is a tRPC `.query()` — retried,
-   * prefetched, and cached by any sane client — and a read path that persists a
-   * column on every call is a write path wearing a read's clothes. `card()` writes
-   * `card_asset_url`, and so does an owner's read of their own share (a real
-   * portrait render only, inside that share transaction). A stranger's read does not.
-   */
   private async renderCard(blueprint: BlueprintRecord, size: CardSize, sql?: Sql): Promise<CardRender> {
     const db = sql ?? this.sql;
     const placed = z

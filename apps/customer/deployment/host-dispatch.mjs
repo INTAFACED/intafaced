@@ -1,7 +1,4 @@
 #!/usr/bin/env node
-//   INTAFACED_APEX_HOST=https://intafaced.com INTAFACED_APP_HOST=https://beta.intafaced.com \
-//   INTAFACED_JOIN_HOST=https://join.intafaced.com node apps/customer/deployment/host-dispatch.mjs [--out file]
-// http://127.0.0.1:<port>, and the receipt says `test: true`. It refuses unless APP_ENV is exactly dev or test, never
 import { createHash } from 'node:crypto';
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
