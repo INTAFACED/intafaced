@@ -305,7 +305,7 @@ test("two callers through the front get two of Edge's rate-limit buckets; a spoo
 
 // #11217: on the beta, a sign-up only works with the viewer's own TEST address, the only one whose code the mailbox
 // shows them; any other address is refused before it reaches the stack, with the address to use and the mailbox.
-test("a sign-up with any address but the viewer's TEST address is refused at the front, naming the address and the mailbox", async () => {
+test("a sign-up with any address but the viewer's TEST address or own Access email is refused at the front, naming the address and the mailbox", async () => {
   const http = await import('node:http');
   const { frontApp, MAILBOX_URL } = await import('./beta-front.mjs');
   const listen = (server) => new Promise((resolve) => server.listen(0, '127.0.0.1', () => resolve(server.address().port)));
@@ -353,7 +353,7 @@ test("a sign-up with any address but the viewer's TEST address is refused at the
   const form = { channel: 'email', handle: 'alice1', password: 'x', country: 'DE', dateOfBirth: '1990-01-01', accountType: 'individual' };
   try {
     for (const email of [
-      'alice@gmail.com',
+      'alice@work.example',
       `${viewerToken('bob@x.io')}.1@local-test.invalid`,
       `${token}.1@example.com`,
       `${token}x@local-test.invalid`,
@@ -366,14 +366,26 @@ test("a sign-up with any address but the viewer's TEST address is refused at the
       assert.ok(error.message.includes(MAILBOX_URL), `names the mailbox: ${error.message}`);
     }
     assert.equal(seen.length, 0, 'a refused sign-up never reaches the stack');
-    for (const email of [`${token}.1@local-test.invalid`, `${token}@local-test.invalid`, `${token.toUpperCase()}.Two@Local-Test.Invalid`]) {
+    // #14902: the email Access verified for this viewer is theirs too, in any case; another viewer's never.
+    for (const email of [
+      `${token}.1@local-test.invalid`,
+      `${token}@local-test.invalid`,
+      `${token.toUpperCase()}.Two@Local-Test.Invalid`,
+      'alice@gmail.com',
+      ' Alice@Gmail.com',
+    ]) {
       const answer = await signUp({ ...form, email }, alice);
       assert.equal(answer.status, 200, email);
       assert.equal(JSON.parse(seen.at(-1).body).email, email, 'the body reaches the stack unchanged');
     }
     // No Access token (the box's own loopback): the front names no viewer and leaves the stack to answer.
     assert.equal((await signUp({ ...form, email: 'alice@gmail.com' })).status, 200);
-    assert.equal(seen.length, 4);
+    assert.equal(seen.length, 6);
+    const bobOwn = await signUp({ ...form, email: 'bob@x.io' }, alice);
+    assert.equal(JSON.parse(bobOwn.text).error.data.code, 'beta.signup_address_not_yours', "another viewer's Access email stays refused");
+    const bobAsAlice = await signUp({ ...form, email: 'alice@gmail.com' }, { cookie: `CF_Authorization=${jwt({ email: 'bob@x.io' })}` });
+    assert.equal(bobAsAlice.status, 400, "nobody signs up as another viewer's Access email");
+    assert.equal(seen.length, 6);
   } finally {
     front.close();
     upstream.close();
@@ -529,7 +541,7 @@ test("the front checks every address-taking identity call svc-identity's router 
   assert.deepEqual(fields, [], 'beta-front.mjs ADDRESS_FIELDS is missing these address fields');
 });
 
-test("every address-taking identity call is refused at the front for any address but the viewer's TEST address", async () => {
+test("every address-taking identity call is refused at the front for any address but the viewer's TEST address or own Access email", async () => {
   const http = await import('node:http');
   const { frontApp, MAILBOX_URL, REFUSED_CALLS } = await import('./beta-front.mjs');
   const calls = await routerAddressCalls();
@@ -584,7 +596,7 @@ test("every address-taking identity call is refused at the front for any address
     return error;
   };
   const notYours = [
-    'alice@gmail.com',
+    'alice@work.example',
     `${viewerToken('bob@x.io')}.1@local-test.invalid`,
     `${token}.1@example.com`,
     `${token}x@local-test.invalid`,
@@ -596,7 +608,7 @@ test("every address-taking identity call is refused at the front for any address
         const before = seen.length;
         for (const email of notYours) refused(await post(procedure, { [field]: email }), `${procedure} ${field} ${email}`);
         assert.equal(seen.length, before, `a refused ${procedure} never reaches the stack`);
-        for (const email of [`${token}.1@local-test.invalid`, `${token.toUpperCase()}.Two@Local-Test.Invalid`]) {
+        for (const email of [`${token}.1@local-test.invalid`, `${token.toUpperCase()}.Two@Local-Test.Invalid`, 'Alice@gmail.com']) {
           const answer = await post(procedure, { [field]: email });
           assert.equal(answer.status, 200, `${procedure} ${field} ${email}`);
           assert.equal(JSON.parse(seen.at(-1).body)[field], email, 'the body reaches the stack unchanged');
@@ -605,26 +617,26 @@ test("every address-taking identity call is refused at the front for any address
     const passed = seen.length;
 
     // Code sign-in says where its code goes; the sign-up refusal is the one #11217 shipped.
-    const code = refused(await post('auth.loginCodeRequest', { identifier: 'alice@gmail.com' }), 'code sign-in');
-    assert.ok(code.message.includes('its code arrives only in your TEST mailbox'), code.message);
-    const signUp = refused(await post('auth.signUpFinish', { channel: 'email', email: 'alice@gmail.com' }), 'sign-up');
+    const code = refused(await post('auth.loginCodeRequest', { identifier: 'alice@work.example' }), 'code sign-in');
+    assert.ok(code.message.includes('the email you signed in to the beta with'), code.message);
+    const signUp = refused(await post('auth.signUpFinish', { channel: 'email', email: 'alice@work.example' }), 'sign-up');
     assert.equal(signUp.data.code, 'beta.signup_address_not_yours');
-    assert.ok(signUp.message.startsWith(`On the beta, sign up with ${token}.1@local-test.invalid`), signUp.message);
+    assert.ok(signUp.message.startsWith('On the beta, sign up with the email you signed in to the beta with'), signUp.message);
     refused(await post('auth.signUpFinish', { channel: 'email' }), 'a sign-up by email with no address');
 
     // The same call by another route: a batch, an escaped name, a nested field, a body the front cannot read.
-    refused(await post('auth.signUpFinish,auth.loginCodeRequest?batch=1', { 1: { identifier: 'alice@gmail.com' } }), 'a batch');
-    refused(await post('auth.loginCode%52equest', { identifier: 'alice@gmail.com' }), 'an escaped name');
+    refused(await post('auth.signUpFinish,auth.loginCodeRequest?batch=1', { 1: { identifier: 'alice@work.example' } }), 'a batch');
+    refused(await post('auth.loginCode%52equest', { identifier: 'alice@work.example' }), 'an escaped name');
     refused(
       await post('auth.signUpFinish%2Cauth.login?batch=1', {
         0: { email: `${token}.1@local-test.invalid` },
-        1: { identifier: 'alice@gmail.com' },
+        1: { identifier: 'alice@work.example' },
       }),
       'an escaped batch',
     );
-    refused(await post('account.email.begin', { change: { newEmail: 'alice@gmail.com' } }), 'a nested field');
-    refused(await post('auth.login', `﻿${JSON.stringify({ identifier: 'alice@gmail.com' })}`), 'a body with a byte-order mark');
-    refused(await post('auth.login', `${JSON.stringify({ identifier: 'alice@gmail.com' })}x`), 'a body the front cannot read');
+    refused(await post('account.email.begin', { change: { newEmail: 'alice@work.example' } }), 'a nested field');
+    refused(await post('auth.login', `﻿${JSON.stringify({ identifier: 'alice@work.example' })}`), 'a body with a byte-order mark');
+    refused(await post('auth.login', `${JSON.stringify({ identifier: 'alice@work.example' })}x`), 'a body the front cannot read');
     assert.equal(seen.length, passed, 'none of them reaches the stack');
 
     // A handle is not an address; the box's own loopback (no Access token) names no viewer; other calls pass.
@@ -698,7 +710,7 @@ test('#12399: failed identity calls, signed out included, and app crashes are lo
       await send('POST', '/api/identity/trpc/auth.signUpFinish?x=alice%40gmail.com', { email: `${token}.1@local-test.invalid` }),
       500,
     );
-    assert.equal(await send('POST', '/api/identity/trpc/auth.signUpFinish', { email: 'alice@gmail.com' }), 400);
+    assert.equal(await send('POST', '/api/identity/trpc/auth.signUpFinish', { email: 'alice@work.example' }), 400);
     assert.equal(await send('POST', '/api/identity/trpc/auth.me', {}), 200);
     // The app's crash beacon.
     assert.equal(
@@ -857,7 +869,7 @@ test('the code-less auth.register door is refused at the front, by every route, 
 test('the front refuses a request whose raw path is not its normal form, so a dot segment cannot skip the address check (#12398)', async () => {
   const h = await frontHarness();
   const alice = accessCookie('alice@gmail.com');
-  const body = { channel: 'email', email: 'alice@gmail.com' };
+  const body = { channel: 'email', email: 'alice@work.example' };
   try {
     for (const at of [
       '/api/trade/../identity/trpc/auth.signUpFinish',
@@ -1278,5 +1290,194 @@ test('the join front serves the invitation site at join.intafaced.com, with the 
   } finally {
     front.close();
     site.close();
+  }
+});
+
+// #14902: a listed tester signs up with the email Cloudflare Access verified, and handles no code but Access's own. The
+// front lets that one address through, the watch script reads its mailed code from the front (which answers only for
+// exactly that email), fills it and sends the form; that read records the viewer with their email, so the invited pass
+// approves and funds that account and revoke ends it. Any other address answers nothing, as before.
+// Catches: the front refusing a tester's own Access email again, the own-email code door answering another address's
+// code, or the invite pass not counting that account; only this test drives the front, mailbox and watch script together.
+test("#14902: a viewer's own Access email signs up with its code filled for them; no other address's code is ever answered", async () => {
+  const fs = await import('node:fs');
+  const os = await import('node:os');
+  const path = await import('node:path');
+  const http = await import('node:http');
+  const vm = await import('node:vm');
+  const { frontApp, OWN_CODE_PATH, OWN_EMAIL_HEADER, WATCH_SCRIPT } = await import('./beta-front.mjs');
+  const { betaPaths, serveMailbox } = await import('./beta-host.mjs');
+  const { invitedOwner, planPass, readInvited, revokeInvited, revokePlan } = await import('./beta-invited.mjs');
+  const jwt = (claims) => `h.${Buffer.from(JSON.stringify(claims)).toString('base64url')}.s`;
+  const listening = (server) =>
+    new Promise((r) => (server.listening ? r(server.address().port) : server.on('listening', () => r(server.address().port))));
+  const paths = betaPaths(fs.mkdtempSync(path.join(os.tmpdir(), 'beta-front-own-email-')));
+  fs.mkdirSync(paths.state, { recursive: true });
+  const alice = viewerToken('alice@gmail.com');
+  const bob = viewerToken('bob@x.io');
+  const soon = new Date(Date.now() + 600_000).toISOString();
+  const gone = new Date(Date.now() - 60_000).toISOString();
+  const line = (purpose, email, code, expires = soon) => `LOCAL-TEST purpose=${purpose} email=${email} expires=${expires} code=${code}`;
+  fs.writeFileSync(
+    path.join(paths.state, 'email-outbox.log'),
+    `${[
+      line('login-code', 'alice@gmail.com', '999999', gone),
+      line('signup-code', 'alice@gmail.com', '123456'),
+      line('signup-code', `${alice}.1@local-test.invalid`, '222222'),
+      line('signup-code', 'bob@x.io', '333333'),
+    ].join('\n')}\n`,
+  );
+  const mailbox = serveMailbox(paths, 0, { walletProvider: 'turnkey' });
+  const stack = http.createServer((req, res) => {
+    res.writeHead(200, { 'content-type': 'application/json' });
+    res.end('{}');
+  });
+  stack.listen(0, '127.0.0.1');
+  const front = frontApp({
+    upstream: await listening(stack),
+    mailUpstream: await listening(mailbox),
+    dir: ownBetaDir(),
+    statusFile: '/nonexistent/status.json',
+  }).listen(0, '127.0.0.1');
+  const port = await listening(front);
+  const ask = (at, headers = {}, to = port) =>
+    new Promise((resolve, reject) => {
+      http
+        .get({ host: '127.0.0.1', port: to, path: at, headers: { host: 'beta.intafaced.com', ...headers } }, (res) => {
+          const chunks = [];
+          res.on('data', (c) => chunks.push(c));
+          res.on('end', () => resolve({ status: res.statusCode, text: Buffer.concat(chunks).toString('utf8') }));
+        })
+        .on('error', reject);
+    });
+  const aliceAccess = { cookie: `CF_Authorization=${jwt({ email: 'alice@gmail.com' })}` };
+  const bobAccess = { cookie: `CF_Authorization=${jwt({ email: 'bob@x.io' })}` };
+  const code = async (address, headers = aliceAccess, purpose = 'signup-code,login-code') => {
+    const r = await ask(`${OWN_CODE_PATH}?for=${encodeURIComponent(address)}&purpose=${purpose}`, headers);
+    return { status: r.status, code: r.status === 200 || r.status === 404 ? JSON.parse(r.text).code : null };
+  };
+  try {
+    // Nothing answered for another address: the mailbox is never asked, so nobody is recorded.
+    assert.deepEqual(await code('bob@x.io'), { status: 404, code: null }, "another viewer's address answers nothing");
+    assert.deepEqual(await code(`${alice}.1@local-test.invalid`), { status: 404, code: null }, 'a TEST address keeps its mailbox');
+    assert.deepEqual(await code('alice@gmail.com', bobAccess), { status: 404, code: null }, "nobody reads another's own-email code");
+    assert.equal((await code('alice@gmail.com', {})).status, 403, 'no Access token, no code');
+    assert.equal(readInvited(paths.invited).size, 0);
+
+    // Her own address, in any case: the newest unexpired code mailed to exactly it.
+    assert.deepEqual(await code('Alice@Gmail.com '), { status: 200, code: '123456' });
+    assert.deepEqual(await code('alice@gmail.com', aliceAccess, 'new-device-code'), { status: 404, code: null });
+    // A caller's own email header changes nothing: the front sets it from the Access token, and the mailbox keeps it only
+    // for that email's own viewer.
+    assert.deepEqual(await code('alice@gmail.com', { ...bobAccess, [OWN_EMAIL_HEADER]: 'alice@gmail.com' }), { status: 404, code: null });
+    const spoofed = await ask(
+      '/code?own=1&purpose=signup-code',
+      { [VIEWER_HEADER]: bob, [OWN_EMAIL_HEADER]: 'alice@gmail.com' },
+      await listening(mailbox),
+    );
+    assert.equal(spoofed.status, 404, "the mailbox never answers an email that is not the viewer's own");
+
+    // The watch script, as a browser runs it: she types her Access email, the code field shows, it is filled and sent.
+    const page = (typedAddress) => {
+      const listeners = {};
+      const intervals = [];
+      class Input {
+        constructor(name) {
+          this.name = name;
+          this.v = '';
+          this.disabled = false;
+          this.form = {
+            sent: 0,
+            requestSubmit() {
+              this.sent += 1;
+            },
+          };
+        }
+        get value() {
+          return this.v;
+        }
+        set value(v) {
+          this.v = v;
+        }
+        getClientRects() {
+          return [{}];
+        }
+        dispatchEvent() {
+          return true;
+        }
+      }
+      const field = new Input('code');
+      const asked = [];
+      const store = new Map();
+      const world = {
+        document: { querySelectorAll: (sel) => (sel.includes('name="code"') ? [field] : []) },
+        addEventListener: (type, fn) => (listeners[type] ??= []).push(fn),
+        sessionStorage: { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, String(v)) },
+        setInterval: (fn) => intervals.push(fn),
+        clearInterval() {},
+        setTimeout: (fn) => fn(),
+        navigator: { sendBeacon() {} },
+        location: { pathname: '/register', origin: 'https://beta.intafaced.com', reload() {} },
+        Event: class {},
+        fetch: (url) => {
+          const answer = ask(url, aliceAccess).then((r) => ({ ok: r.status === 200, json: async () => JSON.parse(r.text) }));
+          asked.push(answer);
+          return answer;
+        },
+      };
+      vm.runInNewContext(WATCH_SCRIPT, world);
+      for (const fn of listeners.input ?? []) fn({ target: { name: 'identifier', value: typedAddress } });
+      return {
+        field,
+        tick: async () => {
+          for (const fn of intervals) fn();
+          // Each read the page made has answered; then the script's own steps after it run (microtasks only).
+          await Promise.all(asked);
+          for (let i = 0; i < 10; i += 1) await Promise.resolve();
+        },
+      };
+    };
+    const own = page('alice@gmail.com');
+    await own.tick();
+    assert.equal(own.field.value, '123456', 'the code mailed to her Access email is filled for her');
+    assert.equal(own.field.form.sent, 1, 'and the form is sent: she types no code');
+    own.field.value = '';
+    await own.tick();
+    assert.equal(own.field.value, '', 'a code is filled once, never again');
+    const other = page('alice@work.example');
+    await other.tick();
+    assert.equal(other.field.value, '', 'any other address gets nothing filled');
+    assert.equal(other.field.form.sent, 0);
+
+    // Reading her code recorded her with her email: her account is invited, approved, funded and revoked like a TEST address's.
+    const tokens = readInvited(paths.invited);
+    assert.ok(tokens.has(alice));
+    assert.equal(invitedOwner('ALICE@gmail.com', tokens), alice);
+    assert.equal(invitedOwner('bob@x.io', tokens), null, 'only the email recorded for that token');
+    assert.deepEqual([...tokens.emails], [['alice@gmail.com', alice]], "the spoofed header recorded no email for bob's token");
+    const users = [
+      { id: 'u1', email: 'alice@gmail.com' },
+      { id: 'u2', email: 'alice@work.example' },
+    ];
+    const plan = planPass({
+      users,
+      approved: new Map([['u1', new Set(['full'])]]),
+      pending: [
+        { userId: 'u1', tier: 'full' },
+        { userId: 'u2', tier: 'full' },
+      ],
+      tokens,
+      granted: {},
+    });
+    assert.deepEqual(plan.approve, ['u1']);
+    assert.deepEqual(
+      plan.fund.map((f) => [f.userId, f.token]),
+      [['u1', alice]],
+    );
+    assert.deepEqual(revokePlan({ users, token: alice, email: 'alice@gmail.com' }), ['u1']);
+    revokeInvited(paths.invited, alice);
+    assert.equal(invitedOwner('alice@gmail.com', readInvited(paths.invited)), null, 'revoked, her account is nobody invited');
+  } finally {
+    for (const s of [front, mailbox, stack]) s.close();
   }
 });
