@@ -835,6 +835,17 @@ jobs:
         run: |
           if [ -f apps/customer/dist/index.html ]; then pnpm --filter @intafaced/customer test:deployment
           else echo "the Customer app was not built: nothing to test"; fi
+      # Wire bytes (tooling/ci/ceilings.mjs, project-state#4696): what the Customer app's first open loads, brotli, stays under
+      # its ceiling in main's tooling/ci/ceilings.json, measured by main's guard whenever this job built the Customer app.
+      - name: Wire bytes ceiling (rules from main)
+        if: github.event_name == 'pull_request'
+        run: |
+          [ -f apps/customer/dist/index.html ] || { echo "the Customer app was not built: nothing to measure"; exit 0; }
+          git cat-file -e origin/main:tooling/ci/ceilings.mjs 2>/dev/null || { echo "main has no tooling/ci/ceilings.mjs yet: nothing to judge by"; exit 0; }
+          main="$RUNNER_TEMP/ceilings-main"
+          mkdir -p "$main"
+          git archive origin/main tooling/ci/ceilings.mjs tooling/ci/exact-revert.mjs tooling/ci/ceilings.json | tar -x --strip-components=2 -C "$main"
+          node "$main/ceilings.mjs" --built --ceilings "$main/ceilings.json"
       # The tooling tests that read a build (NEEDS_BUILD in tooling/scripts/tooling-tests.mjs; the Doctrine gates job runs
       # the rest unbuilt). Each runs when the build output it names is there: a change that builds none of what a test
       # reads cannot move what it checks (tooling-tests.test.mjs proves each one's inputs build its output). A build of the
