@@ -274,45 +274,11 @@ fn custom_role(id: Option<&str>, name: Option<&str>) -> Json {
     })
 }
 
-#[derive(Clone)]
-struct RuleRow {
-    id: String,
-    over_amount: Amount,
-    payee: Option<String>,
-    payment_type: Option<String>,
-    approvals: i64,
-    created_at: Instant,
-}
-
 fn rule_cols() -> String {
     format!(
         "id::text, over_amount::text, payee, payment_type, approvals, {}, account_id::text",
         ms("created_at")
     )
-}
-
-impl RuleRow {
-    fn from_row(r: &Row) -> Result<RuleRow, Refusal> {
-        Ok(RuleRow {
-            id: get_s(r, 0)?,
-            over_amount: amount(&get_s(r, 1)?)?,
-            payee: get_o(r, 2)?,
-            payment_type: get_o(r, 3)?,
-            approvals: i64::from(get::<i32>(r, 4)?),
-            created_at: get_t(r, 5)?.unwrap_or(Instant(0)),
-        })
-    }
-
-    fn json(&self) -> Json {
-        Json::obj([
-            ("id", Json::str(self.id.clone())),
-            ("overAmount", Json::str(format_amount(self.over_amount))),
-            ("payee", opt(self.payee.as_deref())),
-            ("paymentType", opt(self.payment_type.as_deref())),
-            ("approvals", Json::int(self.approvals)),
-            ("createdAt", Json::str(self.created_at.iso())),
-        ])
-    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -406,6 +372,19 @@ pub struct TeamRule {
 }
 
 impl TeamRule {
+    fn from_row(r: &Row) -> Result<TeamRule, Refusal> {
+        Ok(TeamRule {
+            id: get_s(r, 0)?,
+            rule: Rule {
+                over_amount: amount(&get_s(r, 1)?)?,
+                payee: get_o(r, 2)?,
+                payment_type: get_o(r, 3)?,
+                approvals: i64::from(get::<i32>(r, 4)?),
+            },
+            created_at: get_t(r, 5)?.unwrap_or(Instant(0)),
+        })
+    }
+
     pub fn json(&self) -> Json {
         Json::obj([
             ("id", Json::str(self.id.clone())),
@@ -419,22 +398,6 @@ impl TeamRule {
             ("createdAt", Json::str(self.created_at.iso())),
         ])
     }
-}
-
-pub fn rule_list<C: GenericClient>(c: &mut C, account_id: &str) -> Result<Vec<TeamRule>, Refusal> {
-    Ok(rule_rows(c, account_id)?
-        .into_iter()
-        .map(|r| TeamRule {
-            id: r.id,
-            rule: Rule {
-                over_amount: r.over_amount,
-                payee: r.payee,
-                payment_type: r.payment_type,
-                approvals: r.approvals,
-            },
-            created_at: r.created_at,
-        })
-        .collect())
 }
 
 pub fn partner_of<'a>(d: &Deps<'a>, seat: &Seat) -> Option<Held<'a>> {
@@ -642,7 +605,7 @@ fn role_in<C: GenericClient>(
     Ok((get_s(r, 0)?, get::<Vec<String>>(r, 1)?))
 }
 
-fn rule_rows<C: GenericClient>(c: &mut C, account_id: &str) -> Result<Vec<RuleRow>, Refusal> {
+pub fn rule_list<C: GenericClient>(c: &mut C, account_id: &str) -> Result<Vec<TeamRule>, Refusal> {
     c.rows(
         &format!(
             "SELECT {} FROM bank.business_payment_rules WHERE account_id = $1::text::uuid \
@@ -652,7 +615,7 @@ fn rule_rows<C: GenericClient>(c: &mut C, account_id: &str) -> Result<Vec<RuleRo
         &[&account_id],
     )?
     .iter()
-    .map(RuleRow::from_row)
+    .map(TeamRule::from_row)
     .collect()
 }
 
@@ -721,7 +684,7 @@ fn invite_view<C: GenericClient>(c: &mut C, invite_id: &str) -> Result<Json, Ref
     invite_json(r)
 }
 
-fn handles(d: &Deps<'_>, ids: &[String]) -> Result<BTreeMap<String, String>, Refusal> {
+pub fn handles_of(d: &Deps<'_>, ids: &[String]) -> Result<BTreeMap<String, String>, Refusal> {
     let mut unique: Vec<String> = Vec::new();
     for id in ids {
         if !unique.contains(id) {
@@ -835,10 +798,6 @@ fn assert_invite_open(row: &InviteRow) -> Result<(), Refusal> {
     }
 }
 
-pub fn handles_of(d: &Deps<'_>, user_ids: &[String]) -> Result<BTreeMap<String, String>, Refusal> {
-    handles(d, user_ids)
-}
-
 pub fn overview(
     d: &Deps<'_>,
     account_id: &str,
@@ -848,7 +807,7 @@ pub fn overview(
     let (a, me) = with(d.store, |c| {
         Ok((account(c, account_id)?, member(c, account_id, user_id)?))
     })?;
-    let names = handles(d, &[user_id.to_owned()])?;
+    let names = handles_of(d, &[user_id.to_owned()])?;
     let partner = partner_for(d, &a).map(|p| {
         let b = p.balance(&partner_account(&a.id, &a.asset_id), d.now);
         Json::obj([
@@ -881,7 +840,7 @@ pub fn members(d: &Deps<'_>, account_id: &str, user_id: &str) -> Result<Json, Re
         member_rows(c, account_id)
     })?;
     let ids: Vec<String> = rows.iter().map(|r| r.user_id.clone()).collect();
-    let names = handles(d, &ids)?;
+    let names = handles_of(d, &ids)?;
     Ok(Json::Array(rows.iter().map(|r| r.json(&names)).collect()))
 }
 
@@ -959,7 +918,7 @@ pub fn advisors(d: &Deps<'_>, account_id: &str, user_id: &str) -> Result<Json, R
         .iter()
         .flat_map(|r| [r.0.clone(), r.1.clone()])
         .collect();
-    let names = handles(d, &ids)?;
+    let names = handles_of(d, &ids)?;
     let name = |id: &str| names.get(id).cloned().unwrap_or_default();
     Ok(Json::Array(
         rows.iter()
@@ -990,9 +949,9 @@ pub fn rules(d: &Deps<'_>, account_id: &str, user_id: &str) -> Result<Json, Refu
     with(d.store, |c| {
         member(c, account_id, user_id)?;
         Ok(Json::Array(
-            rule_rows(c, account_id)?
+            rule_list(c, account_id)?
                 .iter()
-                .map(RuleRow::json)
+                .map(TeamRule::json)
                 .collect(),
         ))
     })
@@ -1063,14 +1022,14 @@ fn with_approvals(d: &Deps<'_>, rows: &[PaymentRow]) -> Result<Vec<Json>, Refusa
                 &[&rule_ids],
             )?
             .iter()
-            .map(RuleRow::from_row)
+            .map(TeamRule::from_row)
             .collect::<Result<Vec<_>, Refusal>>()?
         };
         Ok((approvals, rules))
     })?;
     let mut people: Vec<String> = rows.iter().map(|r| r.maker_user_id.clone()).collect();
     people.extend(approvals.iter().map(|a| a.1.clone()));
-    let names = handles(d, &people)?;
+    let names = handles_of(d, &people)?;
     let name = |id: &str| Json::str(names.get(id).cloned().unwrap_or_default());
     Ok(rows
         .iter()
@@ -1078,7 +1037,7 @@ fn with_approvals(d: &Deps<'_>, rows: &[PaymentRow]) -> Result<Vec<Json>, Refusa
             let rule = rules
                 .iter()
                 .find(|r| Some(&r.id) == row.rule_id.as_ref())
-                .map_or(Json::Null, RuleRow::json);
+                .map_or(Json::Null, TeamRule::json);
             Json::obj([
                 ("id", Json::str(row.id.clone())),
                 ("accountId", Json::str(row.account_id.clone())),
@@ -1295,7 +1254,7 @@ pub fn assign_role(
             )?;
         }
         let row = member(tx, account_id, user_id)?;
-        Ok(row.json(&handles(d, &[user_id.to_owned()])?))
+        Ok(row.json(&handles_of(d, &[user_id.to_owned()])?))
     })
 }
 
@@ -1369,7 +1328,7 @@ pub fn add_advisor(
         if row.0 == "approved" {
             seat_advisor(tx, account_id, &person)?;
         }
-        let names = handles(d, std::slice::from_ref(&row.1))?;
+        let names = handles_of(d, std::slice::from_ref(&row.1))?;
         Ok(advisor_json(
             &person,
             &person_handle,
@@ -1412,7 +1371,7 @@ pub fn approve_advisor(
             )
         })?;
         seat_advisor(tx, account_id, user_id)?;
-        let names = handles(d, &[user_id.to_owned(), row.1.clone()])?;
+        let names = handles_of(d, &[user_id.to_owned(), row.1.clone()])?;
         let name = |id: &str| names.get(id).cloned().unwrap_or_default();
         Ok(advisor_json(
             user_id,
@@ -1647,7 +1606,7 @@ fn joined(d: &Deps<'_>, a: &AccountRow, m: &MemberRow, user_id: &str) -> Result<
     Ok(Json::obj([
         ("accountId", Json::str(a.id.clone())),
         ("name", Json::str(a.name.clone())),
-        ("member", m.json(&handles(d, &[user_id.to_owned()])?)),
+        ("member", m.json(&handles_of(d, &[user_id.to_owned()])?)),
     ]))
 }
 
@@ -1792,16 +1751,16 @@ pub fn add_rule(d: &Deps<'_>, ask: &RuleAsk<'_>) -> Result<Json, Refusal> {
         let r = rows
             .first()
             .ok_or_else(|| Refusal::Other("a rule row vanished".to_owned()))?;
-        let rule = RuleRow::from_row(r)?;
+        let t = TeamRule::from_row(r)?;
         let same = get_s(r, 6)? == ask.account_id
-            && rule.over_amount == ask.over_amount
-            && rule.payee.as_deref() == payee
-            && rule.payment_type.as_deref() == ask.payment_type
-            && rule.approvals == i64::from(approvals);
+            && t.rule.over_amount == ask.over_amount
+            && t.rule.payee.as_deref() == payee
+            && t.rule.payment_type.as_deref() == ask.payment_type
+            && t.rule.approvals == i64::from(approvals);
         if !same {
             return Err(conflict("rule"));
         }
-        Ok(rule.json())
+        Ok(t.json())
     })
 }
 
@@ -1850,18 +1809,10 @@ pub fn propose(d: &Deps<'_>, ask: &ProposeAsk<'_>) -> Result<Json, Refusal> {
         if partner_for(d, &a).is_none() {
             return Err(no_partner());
         }
-        let rows = rule_rows(tx, ask.account_id)?;
-        let rules: Vec<Rule> = rows
-            .iter()
-            .map(|r| Rule {
-                over_amount: r.over_amount,
-                payee: r.payee.clone(),
-                payment_type: r.payment_type.clone(),
-                approvals: r.approvals,
-            })
-            .collect();
+        let rows = rule_list(tx, ask.account_id)?;
+        let rules: Vec<Rule> = rows.iter().map(|t| t.rule.clone()).collect();
         let rule = pick_rule(&rules, ask.amount, payee, ask.payment_type).and_then(|i| rows.get(i));
-        let needed = rule.map_or(0, |r| r.approvals);
+        let needed = rule.map_or(0, |t| t.rule.approvals);
         if needed > 0 {
             let pool = member_rows(tx, ask.account_id)?
                 .into_iter()
@@ -2161,7 +2112,7 @@ pub fn set_department(
             &[&department_id, &account_id, &user_id],
         )?;
         let row = member(tx, account_id, user_id)?;
-        Ok(row.json(&handles(d, &[user_id.to_owned()])?))
+        Ok(row.json(&handles_of(d, &[user_id.to_owned()])?))
     })
 }
 
@@ -2198,7 +2149,7 @@ pub fn spend(d: &Deps<'_>, account_id: &str, user_id: &str) -> Result<Json, Refu
         .filter(|r| team || r.user_id == user_id)
         .collect();
     let ids: Vec<String> = shown.iter().map(|r| r.user_id.clone()).collect();
-    let names = handles(d, &ids)?;
+    let names = handles_of(d, &ids)?;
     let mut totals: Vec<(String, Option<String>, Amount)> = Vec::new();
     let members: Vec<Json> = shown
         .iter()
