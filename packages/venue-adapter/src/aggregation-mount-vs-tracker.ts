@@ -1,10 +1,3 @@
-/**
- * D73-P1 — venue.aggregation mount vs tracker honest gaps.
- *
- * Trading-half + MD factory on tip. The live-network smoke runs by hand
- * (VENUE_AGGREGATION_LIVE_NETWORK_CI=1); its workflow was removed on 15 Nov 2026.
- */
-
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';

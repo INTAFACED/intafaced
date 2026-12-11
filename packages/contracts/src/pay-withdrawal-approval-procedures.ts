@@ -2,9 +2,6 @@ import { z } from 'zod';
 import { defineProcedure } from './procedure.js';
 import { decideInputSchema, getInputSchema, listInputSchema, requestViewSchema } from './pay-call-schemas.js';
 
-// Written by tooling/codemod/call-records from the router; edit freely, the codemod only appends.
-/** svc-pay `withdrawalApproval.*`, one record per call: svc-pay mounts each (`mountRecord`) and every app caller calls it by its record. */
-
 const base = { service: 'svc-pay', module: 'pay', transport: 'trpc' } as const;
 
 export const PAY_WITHDRAWAL_APPROVAL_LIST = defineProcedure({

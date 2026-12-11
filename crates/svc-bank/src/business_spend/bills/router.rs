@@ -1,6 +1,3 @@
-//! `businessBills.*` (`router/business-bills.router.ts`), each answered through the router's guard, and the job doors
-//! `bill-pay/{run-due,returned}` (`index.ts`'s `jobDoor`: the body's check, the work, a `BankError` as 400).
-
 use service_kit::json::Json;
 use service_kit::money::{Amount, parse_amount};
 use service_kit::schema::Value;
@@ -20,9 +17,7 @@ use crate::partner::refuse;
 use crate::transfers::Deps;
 use crate::transfers::step_up::{self, Binding};
 
-/// `/internal/jobs/bill-pay/run-due`.
 pub const BILL_PAY_RUN_DUE: &str = "/internal/jobs/bill-pay/run-due";
-/// `/internal/jobs/bill-pay/returned`.
 pub const BILL_PAY_RETURNED: &str = "/internal/jobs/bill-pay/returned";
 
 fn amount_of(v: &Value) -> Result<Amount, Refusal> {
@@ -35,7 +30,6 @@ fn amount_or_none(v: &Value) -> Result<Option<Amount>, Refusal> {
         .transpose()
 }
 
-/// `billPayBinding`: the payment's own id is its operation key.
 fn bill_pay_binding(actor: &str, bill_id: &str, payment_id: &str, scheduled_for: &str) -> Binding {
     Binding {
         action_type: "bank.step_up.businessBills.pay",
@@ -52,7 +46,6 @@ fn bill_pay_binding(actor: &str, bill_id: &str, payment_id: &str, scheduled_for:
     }
 }
 
-/// `businessBills.*`; `None` for a call outside it.
 pub fn answer(d: &Deps<'_>, ctx: &Ctx<'_>) -> Option<Result<Option<Json>, TrpcError>> {
     let out = handle(d, ctx)?;
     Some(out.map(Some).map_err(|r| {
@@ -180,7 +173,6 @@ fn fields(body: &Value) -> Option<&[(String, Value)]> {
     }
 }
 
-/// `z.object({ limit: z.number().int().min(1).max(500) }).strict()`.
 fn run_due_body(body: &Value) -> Option<i64> {
     let mut limit = None;
     for (k, v) in fields(body)? {
@@ -196,7 +188,6 @@ fn run_due_body(body: &Value) -> Option<i64> {
     limit
 }
 
-/// `z.object({ paymentId: z.string().guid(), reason: z.enum(BILL_RETURN_REASONS) }).strict()`.
 fn returned_body(body: &Value) -> Option<(String, String)> {
     let (mut payment_id, mut reason) = (None, None);
     for (k, v) in fields(body)? {
@@ -214,7 +205,6 @@ fn not_in_shape() -> Response {
     reply(400, "body not in shape", "bank.validation_failed")
 }
 
-/// `POST /internal/jobs/bill-pay/{run-due,returned}` past the signature; `None` for another path.
 pub fn job(d: &Deps<'_>, path: &str, body: &Value) -> Option<Response> {
     Some(match path {
         BILL_PAY_RUN_DUE => match run_due_body(body) {

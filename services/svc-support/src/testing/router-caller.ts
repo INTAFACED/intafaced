@@ -3,7 +3,6 @@ import type { Context } from '@intafaced/contracts';
 import { createSupportRouter } from '../router.js';
 import type { SupportService } from '../support-service.js';
 
-/** Test-only: the support router's caller for one signed-in person with these scopes, as the edge forwards them. */
 const authConfig = {
   secret: 'a-support-router-caller-fixture-secret-long-enough',
   issuer: 'intafaced',

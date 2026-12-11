@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { runSandbox } from './run.js';
 
-// RC-algo-dev-03 (J-algo-dev-16 #1): a Python strategy meets the same events and the same limits as its JavaScript twin.
 const deps = {
   wired: true,
   venueVaultSet: false,

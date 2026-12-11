@@ -21,10 +21,6 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-/**
- * Runs the job's fake clock forward until `done` settles, at most `ms`; fails with `why()` if it never does.
- * The jobs tick on `setInterval`, so the clock is the test's, not the wall's.
- */
 async function within(done: Promise<void>, ms: number, why: () => string): Promise<void> {
   let settled = false;
   const watched = done.finally(() => {
@@ -46,7 +42,6 @@ class JobStubMatching implements Pick<MatchingClient, 'submit' | 'depth' | 'canc
   readonly live = new Set<string>();
   depthReply: EngineDepth = { bids: [], asks: [], sequence: 0 };
   private seq = 0;
-  /** When true, depth follows live set (empty when no live orders). */
   trackDepthFromLive = false;
 
   async depth(_marketId: string, _limit?: number): Promise<EngineDepth> {
@@ -110,7 +105,6 @@ describe('parseMmSeedTargets', () => {
       { marketId: 'btc-usdt', baseAsset: 'BTC', quoteAsset: 'USDT' },
       { marketId: 'eth-usdt', baseAsset: 'ETH', quoteAsset: 'USDT' },
     ]);
-    // bad segments skipped
     expect(parseMmSeedTargets('only-two:parts,ok:A:B')).toEqual([{ marketId: 'ok', baseAsset: 'A', quoteAsset: 'B' }]);
   });
 });
@@ -341,7 +335,6 @@ describe('startMmSeedJobs', () => {
         const h = startReadyMmSeedJobs({
           ledger: tradeLedgerOver(new MemoryLedger()),
           matching,
-          // Fail-first boundary: a decimal alone says nothing about provenance.
           midSource: (() => '100') as never,
           marketFor: marketForActive,
           config: {
@@ -493,7 +486,6 @@ describe('startMmSeedJobs', () => {
           onResult: async (_id, result) => {
             try {
               if ('skipped' in result) {
-                // book_not_empty between first seed and clear is fine
                 return;
               }
               if (!('ok' in result) || !result.ok) {
@@ -505,18 +497,14 @@ describe('startMmSeedJobs', () => {
               if (seedCount === 1) {
                 expect(matching.submitted).toHaveLength(2);
                 expect(matching.live.size).toBe(2);
-                // Book empty and the orders are gone, so cancel answers cancelled false.
-                // Those holds stay for the fill; the next run draws again.
                 matching.live.clear();
                 return;
               }
               if (seedCount === 2) {
                 expect(cancelCount).toBeGreaterThanOrEqual(1);
                 expect(runIds[0]).not.toBe(runIds[1]);
-                // second seed used new order ids (4 submits total)
                 expect(matching.submitted.length).toBe(4);
                 expect(matching.cancelled.length).toBe(2);
-                // first holds were not returned; second seed drew another 99 USDT and 1 BTC
                 expect(formatAmount((await ledger.balance(marketMaker('USDT'))).amount)).toBe('9802');
                 expect(formatAmount((await ledger.balance(marketMaker('BTC'))).amount)).toBe('98');
                 h.stop();

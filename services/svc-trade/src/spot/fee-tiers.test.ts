@@ -11,8 +11,6 @@ import {
   type FeeTierProgram,
 } from './fee-tiers.js';
 
-/** The tier programme (SP-fees-vip-03, J-cex-spot-10 #5-#6): TEST thresholds, never owner values. */
-
 const ROWS = [
   { pairGroup: 'all-others', tierId: 'regular', zeroFee: false, makerBps: '8', takerBps: '10', minFee: null },
   { pairGroup: 'all-others', tierId: 'test-vip-1', zeroFee: false, makerBps: '6', takerBps: '9', minFee: null },
@@ -64,7 +62,6 @@ describe('the tier programme in the fee schedule', () => {
     expect(refusal({ subAccounts: 'count-to-parent' }).message).toMatch(/sub-account volume/);
     expect(refusal({ botsAndCopy: 'count' }).message).toMatch(/copy trading volume/);
     expect(refusal({ thresholds: [{ tierId: 'test-vip-1', minVolume30d: '1000', minAssets: '100' }] }).message).toMatch(/asset tier/);
-    // A blank rule is written as null, never left out.
     const { botsAndCopy: _dropped, ...withoutBots } = PROGRAM;
     expect(() => schedule(withoutBots)).toThrow(/botsAndCopy must be null/);
   });

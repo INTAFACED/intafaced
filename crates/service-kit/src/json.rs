@@ -1,12 +1,5 @@
-//! JSON as the TypeScript service reads and writes it: `JSON.parse` and `JSON.stringify` semantics, byte for byte.
-//!
-//! Hand-written rather than serde_json because the wire must match V8 exactly: an object keeps its keys in JavaScript's
-//! order (array-index keys first, ascending, then the rest as they arrived), a repeated key keeps its first place and its
-//! last value, and output escapes exactly what `JSON.stringify` escapes.
-
 use std::fmt::Write as _;
 
-/// A JSON value. Numbers are `f64`, as in JavaScript; an object is an ordered list of keys.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Json {
     Null,
@@ -18,12 +11,10 @@ pub enum Json {
 }
 
 impl Json {
-    /// A string value.
     pub fn str(s: impl Into<String>) -> Json {
         Json::String(s.into())
     }
 
-    /// An integer as a JSON number. Every integer the service writes is far inside f64's exact range.
     pub fn int(n: i64) -> Json {
         #[expect(
             clippy::cast_precision_loss,
@@ -32,12 +23,10 @@ impl Json {
         Json::Number(n as f64)
     }
 
-    /// An object from its fields, in the order given.
     pub fn obj<const N: usize>(fields: [(&str, Json); N]) -> Json {
         Json::Object(fields.into_iter().map(|(k, v)| (k.to_owned(), v)).collect())
     }
 
-    /// The value at `key`, when this is an object holding it.
     pub fn get(&self, key: &str) -> Option<&Json> {
         match self {
             Json::Object(fields) => fields.iter().find(|(k, _)| k == key).map(|(_, v)| v),
@@ -45,14 +34,12 @@ impl Json {
         }
     }
 
-    /// `JSON.stringify(value)`.
     pub fn compact(&self) -> String {
         let mut out = String::new();
         write_value(&mut out, self, None, 0);
         out
     }
 
-    /// `JSON.stringify(value, null, 2)`.
     pub fn pretty(&self) -> String {
         let mut out = String::new();
         write_value(&mut out, self, Some(2), 0);
@@ -60,13 +47,11 @@ impl Json {
     }
 }
 
-/// Why a text is not JSON. The message is this parser's own, not V8's wording.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ParseError {
     pub message: String,
 }
 
-/// `JSON.parse(text)`.
 pub fn parse(text: &str) -> Result<Json, ParseError> {
     let mut p = Parser {
         s: text.as_bytes(),
@@ -168,7 +153,6 @@ impl Parser<'_> {
         }
         let text =
             std::str::from_utf8(self.s.get(start..self.i).unwrap_or_default()).unwrap_or_default();
-        // Rust's float parsing rounds correctly, as V8's does; an exponent past f64's range is ±Infinity in both.
         text.parse::<f64>()
             .map(Json::Number)
             .map_err(|_| self.err("Bad number"))
@@ -190,14 +174,13 @@ impl Parser<'_> {
     }
 
     fn string(&mut self) -> Result<String, ParseError> {
-        self.i += 1; // the opening quote
+        self.i += 1;
         let mut out = String::new();
         loop {
             let start = self.i;
             while matches!(self.peek(), Some(c) if c != b'"' && c != b'\\' && c >= 0x20) {
                 self.i += 1;
             }
-            // The input is a &str, so any run between ASCII delimiters is whole UTF-8.
             out.push_str(
                 std::str::from_utf8(self.s.get(start..self.i).unwrap_or_default())
                     .unwrap_or_default(),
@@ -239,8 +222,6 @@ impl Parser<'_> {
                             } else {
                                 hi
                             };
-                            // A lone surrogate is legal in JSON and in a JavaScript string, and has no Rust `char`:
-                            // it reads as U+FFFD, one UTF-16 unit either way, so lengths still count the same.
                             out.push(char::from_u32(code).unwrap_or('\u{FFFD}'));
                         }
                         _ => return Err(self.err("Bad escaped character in JSON")),
@@ -296,7 +277,6 @@ impl Parser<'_> {
             self.i += 1;
             self.ws();
             let v = self.value(depth + 1)?;
-            // A repeated key keeps its first place and takes the last value, as a JavaScript object does.
             match fields.iter_mut().find(|(k, _)| *k == key) {
                 Some(slot) => slot.1 = v,
                 None => fields.push((key, v)),
@@ -314,7 +294,6 @@ impl Parser<'_> {
     }
 }
 
-/// A key JavaScript treats as an array index: the canonical decimal form of an integer below 2^32 - 1.
 fn array_index(key: &str) -> Option<u32> {
     if key.is_empty()
         || (key.len() > 1 && key.starts_with('0'))
@@ -325,7 +304,6 @@ fn array_index(key: &str) -> Option<u32> {
     key.parse::<u32>().ok().filter(|n| *n != u32::MAX)
 }
 
-/// JavaScript's own key order: array-index keys first, ascending, then every other key in the order it was added.
 pub fn js_key_order(fields: Vec<(String, Json)>) -> Vec<(String, Json)> {
     let (mut indexed, rest): (Vec<_>, Vec<_>) = fields
         .into_iter()
@@ -335,7 +313,6 @@ pub fn js_key_order(fields: Vec<(String, Json)>) -> Vec<(String, Json)> {
     indexed
 }
 
-/// A string as `JSON.stringify` writes it.
 pub fn quote(out: &mut String, s: &str) {
     out.push('"');
     for c in s.chars() {
@@ -356,7 +333,6 @@ pub fn quote(out: &mut String, s: &str) {
     out.push('"');
 }
 
-/// A number as JavaScript prints it in JSON: `Number.prototype.toString`, with ±Infinity and NaN as `null`.
 fn number(out: &mut String, n: f64) {
     if n.is_finite() {
         out.push_str(&js_number_string(n));
@@ -365,8 +341,6 @@ fn number(out: &mut String, n: f64) {
     }
 }
 
-/// `Number.prototype.toString()` (`Number::toString(x)` in ECMAScript): the shortest digits that read back as the same
-/// number, written plainly from 1e-7 up to 1e21 and in exponent form (`1e+21`, `1.5e-7`) outside it.
 pub fn js_number_string(n: f64) -> String {
     if n.is_nan() {
         return "NaN".to_owned();
@@ -378,12 +352,10 @@ pub fn js_number_string(n: f64) -> String {
         return if n > 0.0 { "Infinity" } else { "-Infinity" }.to_owned();
     }
     let sign = if n < 0.0 { "-" } else { "" };
-    // Rust's `{:e}` is the shortest round-trip form: `d.ddde±x`.
     let sci = format!("{:e}", n.abs());
     let (mantissa, exp) = sci.split_once('e').unwrap_or((&sci, "0"));
     let digits: String = mantissa.chars().filter(char::is_ascii_digit).collect();
     let k = i64::try_from(digits.len()).unwrap_or(1);
-    // The value is 0.<digits> x 10^point.
     let point = exp.parse::<i64>().unwrap_or(0) + 1;
     let body = if k <= point && point <= 21 {
         format!(

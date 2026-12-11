@@ -1,36 +1,14 @@
 #!/usr/bin/env node
-/**
- * Workflows may not write commit statuses or checks, except where main already lets one.
- *
- * Required checks are posted by GitHub Actions, and every workflow token is GitHub Actions, so a workflow token that may
- * write statuses or checks can stand in for any required check on any head. A workflow that a branch can run in its own
- * copy (push, pull_request, workflow_dispatch and every trigger not in MAIN_COPY_TRIGGERS) may therefore never be granted
- * `statuses: write`, `checks: write` or `write-all`. A workflow that only ever runs main's copy may keep the grants main's
- * copy (or the branch's merge base with main) already holds, and may gain none.
- *
- * The file is read with a YAML parser (the `yaml` package, YAML 1.2, aliases resolved), never as text. Whatever it can't
- * read is refused: invalid YAML, duplicate keys, a merge key (`<<`), a permission it doesn't know, or a value other than
- * `read` or `none` for statuses and checks.
- *
- * Two callers:
- *   node tooling/ci/workflow-writes.mjs --pushed <sha>…   .githooks/pre-push: every workflow in each pushed tip
- *   REPO=owner/name HEAD_SHA=<sha> PR_NUMBER=<n> WORKFLOW_YAML_DIR=<dir> node tooling/ci/workflow-writes.mjs --seal
- *     merge-seal.yml: each workflow file the pull request changes, at its head, against this checkout (the default branch's);
- *     WORKFLOW_YAML_DIR is where it installs the parser (.github/workflows/merge-seal/package-lock.json) when one is changed
- */
 import { execFileSync } from 'node:child_process';
 import { copyFileSync, existsSync, mkdirSync, readFileSync, realpathSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
-/** Triggers whose run always uses the default branch's copy of the workflow file, never a branch's. */
 export const MAIN_COPY_TRIGGERS = new Set(['pull_request_target', 'workflow_run', 'schedule', 'issue_comment', 'issues']);
 
-/** A workflow file GitHub runs: directly in .github/workflows, .yml or .yaml. */
 export const WORKFLOW_FILE = /^\.github\/workflows\/[^/]+\.ya?ml$/i;
 
-/** The GITHUB_TOKEN permissions GitHub knows; any other key is refused. */
 const PERMISSIONS = new Set([
   'actions',
   'artifact-metadata',
@@ -57,7 +35,6 @@ const PERMISSIONS = new Set([
 const WRITES = ['statuses', 'checks'];
 const READS = ['read', 'none'];
 
-/** The `yaml` package: from the seal's install (WORKFLOW_YAML_DIR) or this checkout's node_modules. */
 export async function loadYaml(dir = process.env.WORKFLOW_YAML_DIR) {
   if (dir) return createRequire(resolve(dir, 'package.json'))('yaml');
   try {
@@ -67,10 +44,8 @@ export async function loadYaml(dir = process.env.WORKFLOW_YAML_DIR) {
   }
 }
 
-/** A plain mapping: never an array, nor the Map or Set a `!!omap` or `!!set` tag makes. */
 const isMap = (v) => v !== null && typeof v === 'object' && Object.getPrototypeOf(v) === Object.prototype;
 
-/** The grants of write access to statuses or checks in one `permissions:` value (`what` each), or a reason it can't be read. */
 function grantsIn(perms) {
   if (perms === undefined || perms === null || perms === 'read-all') return [];
   if (perms === 'write-all') return ['write-all'];
@@ -84,7 +59,6 @@ function grantsIn(perms) {
   return out;
 }
 
-/** Whether any mapping in the tree has a merge key (`<<`), which some YAML readers expand and others don't. */
 function hasMergeKey(v, seen = new Set()) {
   if (v === null || typeof v !== 'object' || seen.has(v)) return false;
   seen.add(v);
@@ -93,7 +67,7 @@ function hasMergeKey(v, seen = new Set()) {
 }
 
 /**
- * Keys the parser's own duplicate check can't see: an alias as a key, a key that isn't a string (`true` beside `"true"`),
+ * External: Keys the parser's own duplicate check can't see: an alias as a key, a key that isn't a string (`true` beside `"true"`),
  * and two keys of one mapping alike but for case (GitHub compares keys that way).
  */
 function keysProblem(doc, YAML) {
@@ -116,10 +90,6 @@ function keysProblem(doc, YAML) {
   return problem;
 }
 
-/**
- * One workflow file read: `{ triggers, grants }`, triggers null when they can't be read and grants `{ scope, what }`
- * (scope the job id, or null for the workflow's own), or `{ problem }` when the file can't be read at all.
- */
 export function readWorkflow(text, YAML) {
   let js;
   try {
@@ -135,7 +105,6 @@ export function readWorkflow(text, YAML) {
   }
   if (!isMap(js)) return { problem: 'it is not a mapping' };
   if (hasMergeKey(js)) return { problem: 'it holds a merge key (`<<`)' };
-  // A key GitHub reads, written in another case (`Permissions:`), is refused, never passed as some other key.
   const cased = (obj, names) => Object.keys(obj).find((k) => names.includes(k.toLowerCase()) && k !== k.toLowerCase());
   const odd =
     cased(js, ['on', 'jobs', 'permissions']) ??
@@ -155,10 +124,8 @@ export function readWorkflow(text, YAML) {
   return { triggers, grants };
 }
 
-/** Whether a branch can run its own copy of this workflow: a trigger outside MAIN_COPY_TRIGGERS, or triggers it can't read. */
 export const runsBranchCopy = (triggers) => !triggers?.length || !triggers.every((t) => MAIN_COPY_TRIGGERS.has(t));
 
-/** The refusals for one workflow file at the head, against the copies whose grants it may keep (main's, the merge base's). */
 export function judge(path, text, keptTexts, YAML) {
   const head = readWorkflow(text, YAML);
   if (head.problem) return [`${path}: ${head.problem}, so it can't be checked`];
@@ -196,10 +163,6 @@ const gitOr = (...a) => {
   }
 };
 
-/**
- * pre-push: each workflow file in each pushed tip that differs from both origin/main's copy and the merge base's (the
- * others were judged on main), against those copies. The parser loads only when there is one to read.
- */
 async function pushed(shas) {
   let YAML;
   const bad = [];
@@ -230,10 +193,6 @@ async function pushed(shas) {
   if (bad.length) FAIL([...new Set(bad)]);
 }
 
-/**
- * The seal's parser, installed into `dir` by npm ci from .github/workflows/merge-seal/package-lock.json (the default
- * branch's, hash-checked), only when a pull request changes a workflow file: no other seal waits on the registry.
- */
 function installYaml(dir) {
   if (!dir || existsSync(join(dir, 'node_modules', 'yaml', 'package.json'))) return dir;
   mkdirSync(dir, { recursive: true });
@@ -242,7 +201,6 @@ function installYaml(dir) {
   return dir;
 }
 
-/** merge-seal.yml: each workflow file the pull request changes, at its head, against this checkout (the default branch's). */
 async function seal({ repo, head, pr }) {
   if (!repo || !head || !pr) throw new Error('REPO, HEAD_SHA and PR_NUMBER are required');
   const { githubFetch, githubToken } = await import('./github-fetch.mjs');
@@ -261,7 +219,6 @@ async function seal({ repo, head, pr }) {
     paths.push(...files.filter((f) => f?.status !== 'removed' && WORKFLOW_FILE.test(f?.filename ?? '')).map((f) => f.filename));
     if (files.length < 100) break;
   }
-  // The files list is the pull request's newest head: read on another head, it judges nothing.
   const now = (await get(`pulls/${pr}`))?.head?.sha;
   if (now !== head) throw new Error(`#${pr} has moved from ${head.slice(0, 12)} to ${String(now).slice(0, 12)}`);
   if (!paths.length) {

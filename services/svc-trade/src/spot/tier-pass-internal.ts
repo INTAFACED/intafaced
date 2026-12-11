@@ -15,7 +15,7 @@ import type { OwnerFeeSchedule } from './fee-schedule.js';
 import { TIER_PASS_MAX_SECONDS, TIER_PASS_MIN_SECONDS, grantTierPass } from './tier-passes.js';
 
 export const TIER_PASS_PATH = '/internal/tier-pass';
-export const TIER_PASS_CALLERS: ReadonlySet<string> = new Set(['svc-campaigns']);
+const TIER_PASS_CALLERS: ReadonlySet<string> = new Set(['svc-campaigns']);
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const CAMPAIGN = /^[A-Za-z0-9_.-]{1,128}$/;
@@ -29,7 +29,7 @@ export interface TierPassBody {
   readonly grantedBy: string;
 }
 
-export function parseTierPassBody(body: unknown): TierPassBody | null {
+function parseTierPassBody(body: unknown): TierPassBody | null {
   if (body === null || typeof body !== 'object' || Array.isArray(body)) return null;
   const b = body as Record<string, unknown>;
   if (typeof b.userId !== 'string' || !UUID.test(b.userId)) return null;

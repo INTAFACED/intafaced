@@ -1,16 +1,3 @@
-//! `GlobalHoldService` (`personal-pay/holds.ts`): compliance holds on a global send, and the document a customer is
-//! asked for.
-//!
-//! A hold applies only to a send that is still `submitted` with no ledger transaction, so no value has moved and none
-//! is reserved. If a hold lands in the instant the forward entry is being posted, the debit stands on the held send and
-//! no payout is made until it is released. The hold's reason is internal; the customer sees only the request an
-//! operator wrote for them. Release needs a different person from the one who held. If releasing leaves the outcome
-//! unknown and nothing was posted, the hold goes back on.
-//!
-//! Cancel: while a send is on hold with nothing posted, its customer can cancel it, and the owner's window
-//! (`BANK_GLOBAL_HOLD_CANCEL_HOURS`, no default) cancels one still on hold that long after the hold was placed. A
-//! cancelled send never posts; the window is applied whenever the send or the queue is read and before any release.
-
 use base64::Engine as _;
 use postgres::{GenericClient, Row};
 use service_kit::json::Json;
@@ -27,12 +14,10 @@ use crate::spaces::space::{at, in_tx, pg, with};
 
 const HOUR_MS: i64 = 3_600_000;
 
-/// Who placed a hold the stand-in's screening put on: not a person, so it never matches a signed-in operator.
 pub const SCREENING_OPERATOR: &str = "system:test-screening";
 const SCREENING_REASON: &str =
     "TEST screening: the stand-in marks this amount for a compliance look";
 
-/// `readHoldCancelHours`: the owner's window in whole hours (1 or more), or none when blank or not a whole number.
 pub fn read_hold_cancel_hours(raw: Option<&str>) -> Option<i64> {
     let t = js_trim(raw.unwrap_or(""));
     if t.is_empty() || t.len() > 6 || !t.bytes().all(|b| b.is_ascii_digit()) {
@@ -41,7 +26,6 @@ pub fn read_hold_cancel_hours(raw: Option<&str>) -> Option<i64> {
     t.parse::<i64>().ok().filter(|h| *h >= 1)
 }
 
-/// `HoldRow`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct HoldRow {
     id: String,
@@ -61,7 +45,6 @@ struct HoldRow {
     created_at: Instant,
 }
 
-/// `COLUMNS`, each prefixed with `p` (`h.` in a join, empty otherwise).
 fn cols(p: &str) -> String {
     format!(
         "{p}id::text, {p}send_id::text, {p}hold_key, {p}reason, {p}placed_by, {p}state, {p}info_request, {p}proof_name, \
@@ -100,7 +83,6 @@ impl HoldRow {
         })
     }
 
-    /// `holdView`, in `operatorHoldView`'s order: everything but the file itself.
     fn fields(&self) -> Vec<(String, Json)> {
         let o = |v: &Option<String>| v.clone().map_or(Json::Null, Json::String);
         let proof = match (&self.proof_sha256, self.proof_uploaded_at) {
@@ -170,12 +152,10 @@ fn open_hold(d: &Deps<'_>, send_id: &str) -> Result<Option<HoldRow>, Refusal> {
     .next())
 }
 
-/// `mustOpen`.
 fn must_open(d: &Deps<'_>, send_id: &str) -> Result<HoldRow, Refusal> {
     open_hold(d, send_id)?.ok_or_else(|| refuse("bank.hold_not_found"))
 }
 
-/// `autoCancelRule`: the window, or that it is not published (`{ state, hours }`).
 pub fn auto_cancel_hours(d: &Deps<'_>) -> Option<i64> {
     read_hold_cancel_hours(d.w.settings.hold_cancel_hours.as_deref())
 }
@@ -194,12 +174,10 @@ fn rule_fields(hours: Option<i64>) -> Vec<(String, Json)> {
     ]
 }
 
-/// `global.autoCancelRule`.
 pub fn auto_cancel_rule(d: &Deps<'_>) -> Json {
     Json::Object(rule_fields(auto_cancel_hours(d)))
 }
 
-/// `cancelsAt`: when the window cancels this hold, none when the rule is unset or the hold is closed.
 fn cancels_at(d: &Deps<'_>, hold: &HoldRow) -> Option<Instant> {
     let hours = auto_cancel_hours(d)?;
     if hold.state != "requested" && hold.state != "under_review" {
@@ -209,8 +187,6 @@ fn cancels_at(d: &Deps<'_>, hold: &HoldRow) -> Option<Instant> {
     (at.abs() <= 8_640_000_000_000_000).then_some(Instant(at))
 }
 
-/// `cancelHold`: closes an open hold as cancelled and cancels its send, in one transaction; only a held send with
-/// nothing posted.
 fn cancel_hold(d: &Deps<'_>, hold: &HoldRow, by_customer: bool) -> Result<(), Refusal> {
     let closer = if by_customer {
         "customer"
@@ -236,7 +212,6 @@ fn cancel_hold(d: &Deps<'_>, hold: &HoldRow, by_customer: bool) -> Result<(), Re
                 &[&hold.send_id, &by],
             )
             .map_err(|e| pg(&e))?;
-        // A hold that landed while the forward entry was being posted stands on a debit: that send cannot be cancelled.
         if moved.is_empty() {
             return Err(refuse("bank.transfer_settled"));
         }
@@ -244,15 +219,12 @@ fn cancel_hold(d: &Deps<'_>, hold: &HoldRow, by_customer: bool) -> Result<(), Re
     })
 }
 
-/// Whose holds `expireOverdue` looks at.
 #[derive(Debug, Clone, Copy, Default)]
 pub struct Scope<'a> {
     pub user_id: Option<&'a str>,
     pub send_id: Option<&'a str>,
 }
 
-/// `expireOverdue`: every open hold placed longer ago than the window, on a send with nothing posted, is cancelled.
-/// Blank window, nothing happens.
 pub fn expire_overdue(d: &Deps<'_>, scope: Scope<'_>) -> Result<i64, Refusal> {
     let Some(hours) = auto_cancel_hours(d) else {
         return Ok(0);
@@ -291,7 +263,6 @@ pub fn expire_overdue(d: &Deps<'_>, scope: Scope<'_>) -> Result<i64, Refusal> {
     Ok(cancelled)
 }
 
-/// `cancel`: the customer cancels their send while it is on hold. Nothing was posted, so nothing is returned.
 pub fn cancel(d: &Deps<'_>, user_id: &str, send_id: &str) -> Result<Json, Refusal> {
     send::get(d, user_id, send_id)?;
     expire_overdue(
@@ -302,7 +273,6 @@ pub fn cancel(d: &Deps<'_>, user_id: &str, send_id: &str) -> Result<Json, Refusa
         },
     )?;
     let row = send::get(d, user_id, send_id)?;
-    // Cancelled already (by the customer, or by the window just now) is the same answer.
     if row.status == "cancelled" {
         return Ok(row.view());
     }
@@ -322,7 +292,6 @@ pub fn cancel(d: &Deps<'_>, user_id: &str, send_id: &str) -> Result<Json, Refusa
     Ok(send::get(d, user_id, send_id)?.view())
 }
 
-/// What `ops.hold` asks for.
 pub struct HoldAsk<'a> {
     pub send_id: &'a str,
     pub operator_id: &'a str,
@@ -331,7 +300,6 @@ pub struct HoldAsk<'a> {
     pub info_request: Option<&'a str>,
 }
 
-/// `hold`: puts a send that has not left on hold. Replaying the same hold key returns the same hold.
 pub fn hold(d: &Deps<'_>, i: &HoldAsk<'_>) -> Result<Json, Refusal> {
     let hold_key = require_text(i.hold_key, 128)?;
     if units(&hold_key) < 8 {
@@ -386,8 +354,6 @@ pub fn hold(d: &Deps<'_>, i: &HoldAsk<'_>) -> Result<Json, Refusal> {
     Ok(placed.view())
 }
 
-/// `screen`: the TEST stand-in's screening puts a send it marks on hold before anything is posted, once: a send that
-/// has ever been held carries on. True when the send now waits on this hold.
 pub fn screen(d: &Deps<'_>, send_id: &str) -> Result<bool, Refusal> {
     let id = uuid()?;
     in_tx(d.store, |tx| {
@@ -413,7 +379,6 @@ pub fn screen(d: &Deps<'_>, send_id: &str) -> Result<bool, Refusal> {
     })
 }
 
-/// `requestInfo`: writes (or rewrites) what the customer is asked for, while the hold is open.
 pub fn request_info(d: &Deps<'_>, send_id: &str, info_request: &str) -> Result<Json, Refusal> {
     let info_request = require_text(info_request, 1000)?;
     let rows = with(d.store, |c| {
@@ -435,7 +400,6 @@ pub fn request_info(d: &Deps<'_>, send_id: &str, info_request: &str) -> Result<J
         .ok_or_else(|| refuse("bank.hold_not_found"))
 }
 
-/// `queue`: open holds, newest first, each with its send as the operator reads it.
 pub fn queue(d: &Deps<'_>, limit: Option<i64>) -> Result<Json, Refusal> {
     let limit = limit.ok_or_else(|| refuse("bank.global_list_limit_unset"))?;
     expire_overdue(d, Scope::default())?;
@@ -458,7 +422,6 @@ pub fn queue(d: &Deps<'_>, limit: Option<i64>) -> Result<Json, Refusal> {
     Ok(Json::Array(out))
 }
 
-/// `forCustomer`: the customer's own view of the hold on their send: no reason, no operator, no screening detail.
 pub fn for_customer(d: &Deps<'_>, user_id: &str, send_id: &str) -> Result<Json, Refusal> {
     send::get(d, user_id, send_id)?;
     expire_overdue(
@@ -515,7 +478,6 @@ pub fn for_customer(d: &Deps<'_>, user_id: &str, send_id: &str) -> Result<Json, 
     ]))
 }
 
-/// What `global.hold.uploadProof` asks for.
 pub struct ProofAsk<'a> {
     pub user_id: &'a str,
     pub send_id: &'a str,
@@ -524,7 +486,6 @@ pub struct ProofAsk<'a> {
     pub content_base64: &'a str,
 }
 
-/// `/^[A-Za-z0-9+/]+={0,2}$/` and a length that is a multiple of four.
 fn proof_shape(b64: &str) -> bool {
     let body = b64.trim_end_matches('=');
     let pad = b64.len() - body.len();
@@ -536,7 +497,6 @@ fn proof_shape(b64: &str) -> bool {
         && b64.len().is_multiple_of(4)
 }
 
-/// `uploadProof`: one file, by hash: the same file again is the same answer, a different one is refused.
 pub fn upload_proof(d: &Deps<'_>, i: &ProofAsk<'_>) -> Result<Json, Refusal> {
     let limits = rules::proof_limits(d.w.settings.proof_limits.as_deref())
         .ok_or_else(|| refuse("bank.proof_limits_unset"))?;
@@ -599,7 +559,6 @@ pub fn upload_proof(d: &Deps<'_>, i: &ProofAsk<'_>) -> Result<Json, Refusal> {
     for_customer(d, i.user_id, i.send_id)
 }
 
-/// `proofFor`: the stored document, for an operator who has to read it.
 pub fn proof_for(d: &Deps<'_>, send_id: &str) -> Result<Json, Refusal> {
     let row = with(d.store, |c| {
         c.query(
@@ -629,7 +588,6 @@ pub fn proof_for(d: &Deps<'_>, send_id: &str) -> Result<Json, Refusal> {
     ]))
 }
 
-/// `close`: the hold released by this operator, and its send back to `submitted`.
 fn close(d: &Deps<'_>, hold: &HoldRow, operator_id: &str) -> Result<(), Refusal> {
     in_tx(d.store, |tx| {
         let closed = tx
@@ -651,8 +609,6 @@ fn close(d: &Deps<'_>, hold: &HoldRow, operator_id: &str) -> Result<(), Refusal>
     })
 }
 
-/// `putBack`: release left the outcome unknown. If nothing was posted the hold goes back on; if value moved the send
-/// is retried instead.
 fn put_back(d: &Deps<'_>, hold: &HoldRow) -> Result<(), Refusal> {
     in_tx(d.store, |tx| {
         let back = tx
@@ -675,7 +631,6 @@ fn put_back(d: &Deps<'_>, hold: &HoldRow) -> Result<(), Refusal> {
     })
 }
 
-/// Resumes a send after its hold closed; an unknown outcome puts the hold back on.
 fn resume_after(d: &Deps<'_>, hold: &HoldRow) -> Result<Json, Refusal> {
     match send::resume(d, &hold.send_id) {
         Ok(v) => Ok(v),
@@ -688,7 +643,6 @@ fn resume_after(d: &Deps<'_>, hold: &HoldRow) -> Result<Json, Refusal> {
     }
 }
 
-/// `release`: lets a held send carry on. The person who held it cannot release it.
 pub fn release(d: &Deps<'_>, send_id: &str, operator_id: &str) -> Result<Json, Refusal> {
     let operator_id = require_text(operator_id, 128)?;
     if expire_overdue(
@@ -709,7 +663,6 @@ pub fn release(d: &Deps<'_>, send_id: &str, operator_id: &str) -> Result<Json, R
     resume_after(d, &hold)
 }
 
-/// `linkReference`: links an incoming payment's reference to a send. If the send is held, the link releases it.
 pub fn link_reference(
     d: &Deps<'_>,
     send_id: &str,
@@ -773,7 +726,6 @@ pub fn link_reference(
     Ok(linked(resume_after(d, &hold)?))
 }
 
-/// `global.get` as the router runs it: read, apply the window, read again.
 pub fn get_send(d: &Deps<'_>, user_id: &str, id: &str) -> Result<SendRow, Refusal> {
     send::get(d, user_id, id)?;
     expire_overdue(

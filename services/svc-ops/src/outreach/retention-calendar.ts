@@ -1,6 +1,5 @@
 import { OutreachError } from './config.js';
 
-/** Published outreach policy: six calendar months in UTC, with month-end clamp. */
 export function outreachInactivityDeadline(lastMeaningfulAt: Date): Date {
   if (!Number.isFinite(lastMeaningfulAt.getTime())) throw new OutreachError('ops.crm.retention_clock_invalid');
   const deadline = new Date(lastMeaningfulAt);

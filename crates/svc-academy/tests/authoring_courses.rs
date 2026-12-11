@@ -1,6 +1,3 @@
-//! `curriculum/courses.db.test.ts` (AC-course-structure-01 and -02) against a real Postgres: a draft with a fixed slug,
-//! edits over a revision, every move with who and why, publish refusing a paid course with no price and a course with
-//! nothing in it, the price withdrawal, the list and the outline.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -25,7 +22,6 @@ fn now() -> i64 {
     at(NOW)
 }
 
-/// The `free` details, with fields replaced.
 fn free(extra: &str) -> String {
     let base = r#""slug":"risk-basics","title":"Risk basics","summary":null,"thumbnailUrl":null,"pricing":"free","price":null,"priceAsset":null"#;
     if extra.is_empty() {
@@ -56,8 +52,6 @@ fn limited(max_sections: i64, max_items: i64) -> CourseRecords {
 fn create(st: &Store, details: &str, op: &str, at_ms: i64) -> Json {
     records().create(st, &v(details), op, at_ms).unwrap()
 }
-
-// ── creating a course ───────────────────────────────────────────────────────────────────────────────────────────────
 
 #[test]
 fn saves_a_draft_at_revision_1_with_a_created_event_and_a_repeat_answers_with_the_stored_course() {
@@ -102,7 +96,6 @@ fn refuses_a_reserved_tab_a_shipped_course_a_lesson_address_and_a_taken_slug_wit
         code(r.create(&st, &another, B, now())),
         "academy.course_slug_taken"
     );
-    // The same details from another founder are not their create: the course is someone else's.
     assert_eq!(
         code(r.create(&st, &v(&free("")), B, now())),
         "academy.course_slug_taken"
@@ -112,8 +105,6 @@ fn refuses_a_reserved_tab_a_shipped_course_a_lesson_address_and_a_taken_slug_wit
         1
     );
 }
-
-// ── editing and publishing ──────────────────────────────────────────────────────────────────────────────────────────
 
 fn edit(course_id: &str, revision: i64, extra: &str) -> String {
     let base = free("").replace(r#""pricing":"free","price":null,"priceAsset":null"#, extra);
@@ -239,8 +230,6 @@ fn the_database_itself_refuses_a_published_paid_course_with_no_price() {
     );
 }
 
-// ── withdrawing a published course's price (J-academy-01 #5) ───────────────────────────────────────────────────────
-
 const LESSON: &str = r#"[{"title":"Week one","items":[{"kind":"lesson","title":"First lesson","indent":0,"url":null}]}]"#;
 
 fn paid(slug: &str) -> String {
@@ -250,7 +239,6 @@ fn paid(slug: &str) -> String {
     )
 }
 
-/// A course with a one-lesson outline, published: revision 3.
 fn published(st: &Store, details: &str) -> Json {
     let w = limited(5, 20);
     let id = s(&w.create(st, &v(details), A, now()).unwrap(), "id");
@@ -327,7 +315,6 @@ fn takes_the_price_down_keeps_the_course_published_and_paid_writes_the_event_and
             iso(later)
         ),
     );
-    // A lost reply asked again answers with the stored course, and writes nothing more.
     same(
         &withdraw(&st, &id, 3, "price under review", B, now() + 999_000).unwrap(),
         &done,
@@ -336,7 +323,6 @@ fn takes_the_price_down_keeps_the_course_published_and_paid_writes_the_event_and
         len(&limited(5, 20).get(&st, &id).unwrap(), "events"),
         len(&detail, "events")
     );
-    // Someone else's repeat at the old revision is stale, not theirs.
     assert_eq!(
         code(withdraw(&st, &id, 3, "price under review", A, later)),
         "academy.course_revision_stale"
@@ -421,7 +407,6 @@ fn publishing_a_paid_course_with_no_price_still_refuses_and_the_database_still_r
         )),
         "academy.price_unset"
     );
-    // A withdrawn price does not open the door to publishing another unpriced course straight past the service either.
     let err = db
         .client()
         .execute(
@@ -434,8 +419,6 @@ fn publishing_a_paid_course_with_no_price_still_refuses_and_the_database_still_r
         "{err:?}"
     );
 }
-
-// ── the list ────────────────────────────────────────────────────────────────────────────────────────────────────────
 
 #[test]
 fn the_list_needs_a_page_size_filters_by_state_and_counts_every_state() {
@@ -469,8 +452,6 @@ fn the_list_needs_a_page_size_filters_by_state_and_counts_every_state() {
         0
     );
 }
-
-// ── the outline (AC-course-structure-02) ────────────────────────────────────────────────────────────────────────────
 
 const START: &str = r#"{"title":"Start here","items":[{"kind":"subheader","title":"Part 1","indent":0,"url":null},{"kind":"lesson","title":"Position size","indent":1,"url":null}]}"#;
 const PRACTICE: &str = r#"{"title":"Practice","items":[{"kind":"link","title":"Reading list","indent":0,"url":"https://example.com/read"}]}"#;
@@ -560,7 +541,6 @@ fn saves_sections_of_typed_items_in_order_subheaders_are_not_counted_a_repeat_an
         "academy.outline_too_large"
     );
     assert_eq!(n(&records().get(&st, &id).unwrap(), "course.revision"), 2);
-    // The item limit counts what a learner can open, as the desk's item count does: two more subheaders fit under 3.
     let labels = r#"{"title":"Start here","items":[{"kind":"subheader","title":"Part 1","indent":0,"url":null},{"kind":"lesson","title":"Position size","indent":1,"url":null},{"kind":"subheader","title":"Part 1","indent":0,"url":null}]}"#;
     let with_labels = save(
         &st,

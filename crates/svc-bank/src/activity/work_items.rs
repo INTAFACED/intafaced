@@ -1,19 +1,3 @@
-//! Part `work_items` of the activity slice: the bank's part of the Home work list (`home/work-items.ts`,
-//! HM-dashboard-03), `workItems.list`.
-//!
-//! It answers the signed person's bank kinds, derived from svc-bank's own records and never stored. A row exists while
-//! its record says so and is gone when the record is resolved.
-//!
-//! - `margin_health:<loan id>`: an open loan of theirs with an open margin call: `action` while the call stands (due when
-//!   its grace ends, with the collateral to post and the loan-to-value the call was raised at), `warning` once the loan
-//!   is liquidating. A loan only drifting towards its call band would need the margin warning level, an owner value
-//!   that must stay blank (`readMarginWarningLevel`, held at boot by `crate::env`), so only loans already in a call are listed.
-//! - `loan_payment_due`: never listed; the crypto-backed loan has no repayment schedule, and none is invented.
-//! - `card_frozen:<card id>`: a frozen card of theirs: `action` when they froze it (or nobody is recorded, before
-//!   migration 0040), `info` when the bank did.
-//!
-//! The bank sends copy keys and record values, never sentences, and links only into its own rooms (`/bank`).
-
 use postgres::GenericClient;
 use service_kit::json::Json;
 use service_kit::money::{format_amount, parse_amount};
@@ -25,30 +9,24 @@ use crate::door::Ctx;
 use crate::errors::{Refusal, to_trpc};
 use crate::spaces::space::{pg, with};
 
-/// The most items one answer carries (`items.slice(0, 100)`).
 const MAX_ITEMS: usize = 100;
 
-/// One open margin call of an open loan (`MarginRow`).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct MarginRow {
     pub loan_id: String,
-    /// `active`, `margin_call` or `liquidating`.
     pub status: String,
     pub collateral_asset_id: String,
     pub ltv_bps: i64,
-    /// `cure_collateral_amount::text`.
     pub cure_collateral_amount: String,
     pub grace_expires_at: Instant,
 }
 
-/// One frozen card (`FrozenCardRow`).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FrozenCardRow {
     pub id: String,
     pub frozen_by: Option<String>,
 }
 
-/// `bpsRatio`: basis points as the contract's ratio, where 1 is 100%: 8500 is "0.85".
 pub fn bps_ratio(bps: i64) -> Result<String, Refusal> {
     if bps < 0 {
         return Err(Refusal::Other(format!("Not a basis-point value: {bps}")));
@@ -63,9 +41,7 @@ pub fn bps_ratio(bps: i64) -> Result<String, Refusal> {
     })
 }
 
-/// `marginItem`.
 pub fn margin_item(row: &MarginRow) -> Result<Json, Refusal> {
-    // A call written just before its loan's status moved is still a call: only liquidation changes what is owed.
     let calling = row.status != "liquidating";
     let cure = parse_amount(&row.cure_collateral_amount).map_err(Refusal::Other)?;
     Ok(Json::obj([
@@ -97,9 +73,7 @@ pub fn margin_item(row: &MarginRow) -> Result<Json, Refusal> {
     ]))
 }
 
-/// `frozenCardItem`.
 pub fn frozen_card_item(row: &FrozenCardRow) -> Json {
-    // Only a freeze the bank made is out of the owner's hands; one with no recorded actor (before 0040) is theirs to lift.
     let by = row.frozen_by.as_deref();
     let by_bank = by == Some("operator");
     let mut fields = vec![
@@ -132,9 +106,7 @@ pub fn frozen_card_item(row: &FrozenCardRow) -> Json {
     Json::Object(fields)
 }
 
-/// `listBankWorkItems`: the person's bank items, margin calls soonest due first, then frozen cards.
 pub fn list(c: &mut impl GenericClient, user_id: &str) -> Result<Json, Refusal> {
-    // The newest open call of each open loan. A cured call has `cleared_at`; a repaid or liquidated loan is closed.
     let margins = c
         .query(
             "SELECT DISTINCT ON (l.id) \
@@ -176,8 +148,6 @@ pub fn list(c: &mut impl GenericClient, user_id: &str) -> Result<Json, Refusal> 
     items(margins, &cards)
 }
 
-/// The answer from the rows: margin calls by when their grace ends (a stable sort, as `Array.prototype.sort`), then the
-/// frozen cards in their own order, at most [`MAX_ITEMS`].
 pub fn items(mut margins: Vec<MarginRow>, cards: &[FrozenCardRow]) -> Result<Json, Refusal> {
     margins.sort_by_key(|m| m.grace_expires_at.0);
     let mut out = margins
@@ -189,13 +159,11 @@ pub fn items(mut margins: Vec<MarginRow>, cards: &[FrozenCardRow]) -> Result<Jso
     Ok(Json::obj([("items", Json::Array(out))]))
 }
 
-/// This part's answer to one of its calls (`createWorkItemsRouter`).
 pub fn answer(d: &Deps<'_>, ctx: &Ctx<'_>) -> Option<Result<Json, TrpcError>> {
     if ctx.call.path != "workItems.list" {
         return None;
     }
     let p = ctx.principal?;
-    // An API key or a sub-account has no Home of its own, as identity's answer says too. Refused before the guard.
     let set = |v: &Option<String>| v.as_deref().is_some_and(|s| !s.is_empty());
     if set(&p.kid) || set(&p.sub_account) {
         return Some(Err(TrpcError::plain(

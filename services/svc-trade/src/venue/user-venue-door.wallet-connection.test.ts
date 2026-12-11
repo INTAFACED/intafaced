@@ -17,12 +17,6 @@ import { VenueProtections } from './protections.js';
 import { UserVenueDoor } from './user-venue-door.js';
 import { MemoryWalletConnectionGate } from './wallet-connection.testkit.js';
 
-/**
- * The user-venue door refuses, at `prepare` and again at the first `submit`, any action on an `owner` that has no live
- * venue-wallet connection for `principal.userId` or is on the wallet sanctions list, before the venue is asked or
- * anything is stored. Cancelling an existing order stays allowed.
- */
-
 const a = parseAmount;
 const USER = '11111111-1111-4111-8111-111111112624';
 const OTHER_USER = '22222222-2222-4222-8222-222222222624';
@@ -132,12 +126,9 @@ describe('UserVenueDoor requires a live, unsanctioned venue-wallet connection (#
 
   it('refuses prepare for (a) an owner never connected, (b) a connected owner later sanctioned, and (c) a disconnected owner before asking the venue or storing anything', async () => {
     const gate = new MemoryWalletConnectionGate();
-    // (a) NEVER_CONNECTED was never connected (even if another user connected it).
     gate.connect(OTHER_USER, NEVER_CONNECTED);
-    // (b) SANCTIONED_LATER was connected, then added to the wallet sanctions list.
     gate.connect(USER, SANCTIONED_LATER);
     gate.sanctioned.add(SANCTIONED_LATER);
-    // (c) DISCONNECTED was connected, then disconnected.
     gate.connect(USER, DISCONNECTED);
     gate.disconnect(USER, DISCONNECTED);
 
@@ -207,7 +198,6 @@ describe('UserVenueDoor requires a live, unsanctioned venue-wallet connection (#
     const d = door(gate, store);
     const before = await openOnVenue(LIVE);
 
-    // Prepare while connected, then disconnect before first submit.
     const k1 = keyed(LIVE);
     const p1 = await d.prepare(principal, { owner: LIVE, signer: { role: 'owner', address: LIVE }, intent: order(k1) });
     gate.disconnect(USER, LIVE);
@@ -218,7 +208,6 @@ describe('UserVenueDoor requires a live, unsanctioned venue-wallet connection (#
     expect((await store.find(USER, k1))?.signature).toBeNull();
     expect(await openOnVenue(LIVE)).toBe(before);
 
-    // Reconnect, prepare, then sanction before first submit.
     gate.connect(USER, LIVE);
     const k2 = keyed(LIVE);
     const p2 = await d.prepare(principal, { owner: LIVE, signer: { role: 'owner', address: LIVE }, intent: order(k2) });
@@ -258,7 +247,6 @@ describe('UserVenueDoor requires a live, unsanctioned venue-wallet connection (#
     expect(sent.outcome).toMatchObject({ definite: true, accepted: true });
     const resting = await openOnVenue(LIVE);
 
-    // Disconnect and sanction the wallet: cancelling the resting order still succeeds so funds are never trapped.
     gate.disconnect(USER, LIVE);
     gate.sanctioned.add(LIVE);
     const cancel = await d.prepare(principal, {
@@ -434,7 +422,6 @@ describe('UserVenueDoor requires a live, unsanctioned venue-wallet connection (#
       withdrawalKey: `withdraw:${LIVE}:12774:${suffix}`,
     });
 
-    // Listed destination (including mixed case) is refused at prepare before step-up, venue dial, or storage.
     const listedKey = mkWithdraw('listed', destination.toUpperCase().replace('0X', '0x'));
     await expect(d.prepare(principal, { owner: LIVE, signer: { role: 'owner', address: LIVE }, intent: listedKey })).rejects.toMatchObject({
       code: 'trade.wallet_sanctioned',
@@ -444,7 +431,6 @@ describe('UserVenueDoor requires a live, unsanctioned venue-wallet connection (#
     expect(venuePrepares).toBe(0);
     expect(await store.find(USER, listedKey.withdrawalKey)).toBeNull();
 
-    // Blank sanctions list and unreadable list refuse at prepare before step-up or storage.
     gate.sanctioned.delete(destination);
     gate.sanctionsUnset = true;
     await expect(
@@ -458,7 +444,6 @@ describe('UserVenueDoor requires a live, unsanctioned venue-wallet connection (#
     expect(stepUps).toBe(0);
     expect(venuePrepares).toBe(0);
 
-    // Clean unconnected destination prepares; if sanctioned, unset, or unreadable before first submit, first submit refuses with no signature stored.
     gate.down = false;
     const prepared = await d.prepare(principal, { owner: LIVE, signer: { role: 'owner', address: LIVE }, intent: mkWithdraw('post-prep') });
     expect(stepUps).toBe(1);
@@ -484,13 +469,11 @@ describe('UserVenueDoor requires a live, unsanctioned venue-wallet connection (#
     });
     expect((await store.find(USER, prepared.actionKey))?.signature).toBeNull();
 
-    // Once the clean destination passes screening, first submit succeeds even though destination is not connected.
     gate.down = false;
     const sent = await d.submit(principal, prepared.actionKey, sig);
     expect(sent.outcome).toMatchObject({ definite: true, accepted: true });
   });
 
-  // J-wallet-27 #3: a send leaves the account for another, so the door sends only to the owner's own post-quantum account.
   it('sends to the owner’s own post-quantum account and refuses any other address, a wallet with none, and a check that is down or unset, before the venue is asked', async () => {
     const gate = new MemoryWalletConnectionGate();
     gate.connect(USER, LIVE);
@@ -508,24 +491,20 @@ describe('UserVenueDoor requires a live, unsanctioned venue-wallet connection (#
       (await sim.balances({ venueId: sim.venue.id, owner, subAccount: null })).value.find((b) => b.asset === 'USDC')?.total ?? ZERO;
     const before = await venueUsdc(LIVE);
 
-    // No post-quantum account yet: refused by name, nothing stored or asked.
     await expect(d.prepare(principal, send(pq, `pq-send:${LIVE}:1`))).rejects.toMatchObject({
       code: 'trade.venue_send_not_own',
       status: 403,
     });
     gate.pqAccounts.set(LIVE, pq);
-    // Another address than the owner's own account: refused.
     await expect(d.prepare(principal, send(stranger, `pq-send:${LIVE}:2`))).rejects.toMatchObject({
       code: 'trade.venue_send_not_own',
       status: 403,
     });
-    // The check down: refused, nothing sent.
     gate.down = true;
     await expect(d.prepare(principal, send(pq, `pq-send:${LIVE}:3`))).rejects.toMatchObject({
       code: 'trade.wallet_connection_unavailable',
     });
     gate.down = false;
-    // No svc-protocol address for the check: refused, nothing sent.
     await expect(door(gate, store, { noPqAccounts: true }).prepare(principal, send(pq, `pq-send:${LIVE}:5`))).rejects.toMatchObject({
       code: 'trade.pq_account_check_unavailable',
       status: 503,
@@ -533,7 +512,6 @@ describe('UserVenueDoor requires a live, unsanctioned venue-wallet connection (#
     for (const key of [1, 2, 3, 5]) expect(await store.find(USER, `pq-send:${LIVE}:${key}`)).toBeNull();
     expect(venuePrepareCalls).toBe(0);
 
-    // The owner's own account: prepared, signed by the owner's wallet, applied once by the venue.
     const p = await d.prepare(principal, send(pq.toUpperCase().replace('0X', '0x'), `pq-send:${LIVE}:4`));
     expect(p.prepared.intent).toMatchObject({ kind: 'usd_send', destination: pq });
     const sent = await d.submit(principal, p.actionKey, await signWith(liveKey, p.prepared));

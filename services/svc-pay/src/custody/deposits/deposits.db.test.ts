@@ -11,7 +11,6 @@ import type { NetworkState } from '../../registries/policy.js';
 import { CustodyDepositService } from './service.js';
 import { registerCustodyDepositRoutes } from './routes.js';
 
-/** Customer deposit addresses against a real Postgres, and through the signed routes. TEST figures only. */
 const here = dirname(fileURLToPath(import.meta.url));
 const drizzleDir = join(here, '..', '..', '..', 'drizzle');
 const migrations = readdirSync(drizzleDir)
@@ -103,11 +102,9 @@ describe('custody deposit addresses (real Postgres)', () => {
       const byAsset = new Map(catalogue.entries.map((entry) => [entry.assetId, entry]));
       expect(byAsset.get('USDT')?.unsupported).toEqual(cases);
       expect(byAsset.get('USDC')).not.toHaveProperty('unsupported');
-      // The table holds at most 20 cases and no null one.
       await expect(
         db.sql`UPDATE pay.custody_deposit_settings SET unsupported_cases = ${db.sql.array(Array.from({ length: 21 }, (_, i) => `TEST ${i}`))}::text[]`,
       ).rejects.toThrow();
-      // Nor a null, blank, padded, overlong or repeated case: the catalogue svc-bank parses can never be broken by a row.
       for (const bad of [
         'ARRAY[NULL]::text[]',
         "ARRAY['']",
@@ -133,13 +130,11 @@ describe('custody deposit addresses (real Postgres)', () => {
     it('names a pair the owner switched off, with the note, only where its network would otherwise take it, and issues it no address', async () => {
       await setting();
       await setting('DAI', 'ethereum', { enabled: false, haltNote: 'TEST maintenance' });
-      // Switched on once (its audit says so), then off with no note.
       await setting('USDC', 'ethereum', { enabled: false });
       await db.sql`
         INSERT INTO pay.custody_deposit_setting_events (asset_id, network_id, action, actor_id, approver_id, dual_control, before, after, reason)
         VALUES ('USDC', 'ethereum', 'update', 'test-founder-a', 'test-founder-b', true, ${db.sql.json({ enabled: false })},
                 ${db.sql.json({ enabled: true })}, 'TEST switch on')`;
-      // Created off and never switched on: not launched, so not mentioned.
       await setting('EURC', 'ethereum', { enabled: false });
       networks = [network({ assetCodes: ['USDT', 'DAI', 'USDC', 'EURC'] })];
       const catalogue = await service().catalogue();
@@ -152,7 +147,6 @@ describe('custody deposit addresses (real Postgres)', () => {
         state: 'refused',
         code: 'pay.deposit_pair_unpublished',
       });
-      // A switched-off pair on a network that is not routable, or does not list the asset, is not named at all.
       for (const nets of [[], [network({ enabled: false, confirmationsRequired: null })], [network({ assetCodes: ['USDT'] })]]) {
         networks = nets;
         expect((await service().catalogue()).halted).toEqual([]);
@@ -198,9 +192,6 @@ describe('custody deposit addresses (real Postgres)', () => {
 
     it('returns the row that won when a first call loses the insert race on the address index (#8526)', async () => {
       await setting();
-      // Two first calls for one person both pass the read and insert at once. Postgres checks the (network, address) index
-      // before the key ON CONFLICT names, so the loser gets a unique violation there. This replays that order for real: the
-      // other call's row commits, then this call's insert meets a real violation of the address index.
       const racing = new Proxy(db.sql, {
         apply(target, thisArg, args: [TemplateStringsArray, ...unknown[]]) {
           const [strings, ...values] = args;
@@ -280,7 +271,6 @@ describe('custody deposit addresses (real Postgres)', () => {
         state: 'issued',
         address: { address: 'addr_usdt_deposit-user-extra:1:user-alice', memo: null, qrPayload: null, addressIndex: 1, expiresAt },
       });
-      // A later call with another expiry returns the stored one: an address's expiry is set once.
       expect(
         await service().address({
           userId: ALICE,
@@ -292,7 +282,6 @@ describe('custody deposit addresses (real Postgres)', () => {
       ).toEqual(extra);
       const second = await service().address({ userId: ALICE, assetId: 'USDT', networkId: 'ethereum', addressIndex: 2, expiresAt });
       expect(second.state === 'issued' && second.address.address).toBe('addr_usdt_deposit-user-extra:2:user-alice');
-      // Asking for index 0 again still returns the first address, untouched.
       expect(await service().address({ userId: ALICE, assetId: 'USDT', networkId: 'ethereum' })).toEqual(first);
       expect(await db.sql`SELECT 1 FROM pay.custody_deposit_addresses`).toHaveLength(3);
     });
@@ -319,7 +308,6 @@ describe('custody deposit addresses (real Postgres)', () => {
       const soon = new Date(Date.now() + 60_000).toISOString();
       await service().address({ userId: ALICE, assetId: 'USDT', networkId: 'ethereum', addressIndex: 1, expiresAt: soon });
       await db.sql`UPDATE pay.custody_deposit_addresses SET expires_at = now() - interval '1 hour' WHERE address_index = 1`;
-      // The caller sees the stored expiry and decides; the address is still watched, and a deposit to it is held for release.
       expect(
         await service().address({ userId: ALICE, assetId: 'USDT', networkId: 'ethereum', addressIndex: 1, expiresAt: soon }),
       ).toMatchObject({ state: 'issued', address: { addressIndex: 1 } });
@@ -327,7 +315,6 @@ describe('custody deposit addresses (real Postgres)', () => {
 
     it('never derives one reference for two people, whatever their ids hold', async () => {
       await setting();
-      // 'u' at index 1 and 'u:1' or '1:u' at index 0 would collide under a joined reference; they do not here.
       for (const userId of ['u:1', '1:u']) await service().address({ userId, assetId: 'USDT', networkId: 'ethereum' });
       const extra = await service().address({
         userId: 'u',
@@ -441,7 +428,6 @@ describe('custody deposit addresses (real Postgres)', () => {
       expect((await a.inject(post(path, { userId: ALICE, assetId: 'USDT', networkId: 'ethereum' }, 'svc-identity'))).statusCode).toBe(403);
       expect((await a.inject(post(path, { userId: ALICE, assetId: 'USDT' }))).statusCode).toBe(400);
       expect((await a.inject(post(path, { userId: ALICE, assetId: 'USDT', networkId: 'ethereum', extra: 1 }))).statusCode).toBe(400);
-      // An extra address without an expiry, a first address with one, and an index past the cap are not the contract.
       expect((await a.inject(post(path, { userId: ALICE, assetId: 'USDT', networkId: 'ethereum', addressIndex: 1 }))).statusCode).toBe(400);
       const expiresAt = '2099-11-24T00:00:00.000Z';
       expect((await a.inject(post(path, { userId: ALICE, assetId: 'USDT', networkId: 'ethereum', expiresAt }))).statusCode).toBe(400);

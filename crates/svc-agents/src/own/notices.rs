@@ -1,9 +1,3 @@
-//! The owner is told of a held call (`own/approval-notices.ts`, AG-approvals-01, J-agents-05 #4): every request not
-//! yet announced is published on its business key, `agents.approval.requested:<id>`, then marked. Each is published
-//! under its row lock, read again under that lock, so a request a decision or an expiry holds is left for the next
-//! sweep, and one that stopped waiting is only marked. A crash between the publish and the mark publishes it again
-//! under the same key, which JetStream and the consumer drop. One that cannot be published never holds back the rest.
-
 use postgres::IsolationLevel;
 use service_kit::json::Json;
 use service_kit::pg::Pool;
@@ -13,29 +7,21 @@ use crate::db::{self, StoreError};
 use crate::metering::Metering;
 use crate::runtime::{envelope, ms};
 
-/// `agentApprovalRequested`'s subject.
 pub const APPROVAL_REQUESTED: &str = "intafaced.agents.approval.requested";
 
-/// `approvalNoticeKey`.
 pub fn approval_notice_key(request_id: &str) -> String {
     format!("agents.approval.requested:{request_id}")
 }
 
-/// Told of one request that could not be published: the error, then the request's id.
 pub type OnError<'a> = &'a dyn Fn(&str, &str);
 
-/// Which requests a sweep publishes.
 #[derive(Default)]
 pub struct Scope<'a> {
-    /// Only this person's requests.
     pub owner_id: Option<&'a str>,
-    /// Only this request (the one a call just held).
     pub request_id: Option<&'a str>,
-    /// Told of each request that could not be published; it stays unpublished for the next sweep.
     pub on_error: Option<OnError<'a>>,
 }
 
-/// `publishPendingApprovalRequests`: how many were published.
 pub fn publish_pending_approval_requests(
     pool: &Pool,
     m: &Metering,
@@ -69,8 +55,6 @@ pub fn publish_pending_approval_requests(
     Ok(published)
 }
 
-/// One request, under its lock: published while it still waits, then marked either way. False when it was published
-/// meanwhile, another sweep holds it, or it stopped waiting.
 fn publish_one(pool: &Pool, m: &Metering, now: Instant, id: &str) -> Result<bool, String> {
     db::transaction(pool, IsolationLevel::ReadCommitted, |tx| {
         let rows = tx.query(
@@ -101,7 +85,6 @@ fn publish_one(pool: &Pool, m: &Metering, now: Instant, id: &str) -> Result<bool
             let env = envelope(m, APPROVAL_REQUESTED, &key, payload, now)
                 .map_err(|e| StoreError::new(e, None))?;
             db::OUTBOX.write(tx, &env)?;
-            // Sent under the request's lock; a bus refusal rolls the request back to unpublished for the next sweep.
             if !db::OUTBOX.send_in(tx, m.bus.as_ref(), &key)? {
                 return Err(StoreError::new(format!("the bus did not take {key}"), None));
             }
@@ -115,9 +98,6 @@ fn publish_one(pool: &Pool, m: &Metering, now: Instant, id: &str) -> Result<bool
     .map_err(|e| e.message)
 }
 
-/// The `unpublished sweep` timer (`index.ts`, `sweepUnpublished`): the recorded usage alerts, then every held call not
-/// yet announced, then the outbox's relay of every event still owed. Each part runs whatever the others did; a failure
-/// of any, or a request that could not be published, is the run's error, which the timer logs (the next tick retries).
 pub fn sweep_unpublished(door: &crate::door::AgentsDoor) -> Result<(), String> {
     let pool = door.store().pool().map_err(|e| e.message)?;
     let x = crate::runtime::Rt {
@@ -149,7 +129,6 @@ pub fn sweep_unpublished(door: &crate::door::AgentsDoor) -> Result<(), String> {
         errors.push(format!("approval request sweep failed: {}", e.message));
     }
     errors.extend(failed.into_inner());
-    // Then every event the outbox still owes, whichever path wrote it: one the bus refused after its commit goes again.
     match crate::db::OUTBOX.relay(pool, x.m.bus.as_ref(), crate::db::RELAY_BATCH) {
         Ok(r) if r.failed > 0 => errors.push(format!("{} owed events not published", r.failed)),
         Ok(_) => {}

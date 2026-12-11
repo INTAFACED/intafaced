@@ -1,13 +1,3 @@
-/**
- * POST /internal/jobs/reconcile-authorized-captures
- *
- * External cron, same shape as the subscription due pass: its own module so a
- * test can hit it, service credentials required, no second copy of the handler
- * in index.ts. Not a setInterval — N replicas would each run a pass.
- *
- * The flag is checked inside the job. `off` refuses and moves nothing.
- */
-
 import type { FastifyInstance } from 'fastify';
 import type { ServiceAuthMode, ServiceVerifier } from '@intafaced/contracts';
 import { retainRawBody } from '@intafaced/contracts/raw-body';
@@ -17,11 +7,9 @@ import { PayError, type PayService } from './payment-service.js';
 
 export interface CaptureReconcileRouteDeps {
   readonly internalSecret: string;
-  /** Per-service keys (S2S v3). Unset: the shared secret alone, as before. */
   readonly s2s?: { readonly verifier: ServiceVerifier; readonly mode: ServiceAuthMode };
   readonly pay: Pick<PayService, 'reconcileAuthorizedCaptures'>;
   readonly mode: CaptureReconcileMode;
-  /** Isolated tests install retention. Production index already called `retainRawBody`. */
   readonly installRawBody?: boolean;
 }
 
@@ -40,7 +28,6 @@ export function registerCaptureReconcileRoutes(app: FastifyInstance, deps: Captu
       return reply.code(401).send({ error: 'pay.unauthenticated', message: 'service credentials required' });
     }
     try {
-      // Shape first. A null cursor or a numeric createdAt must be 400, not a throw from a string method.
       const input = captureReconcileInputFromBody(req.body);
       const report = await deps.pay.reconcileAuthorizedCaptures(input, deps.mode);
       if (report.busy) return reply.code(409).send(report);

@@ -6,18 +6,6 @@ import { MarketError, type VendorRecord } from '../vendor-service.js';
 import type { CommerceService, ListingRecord } from '../commerce/commerce-service.js';
 import { refuseStrategyCopyLaw } from '../strategy/strategy-listing.js';
 
-/**
- * Signal publishing, provider vetting and provider earnings (CB-bots-api-signal-05, -06, -07; J-copy-bots-otc-22).
- *
- * A provider publishes a signal under their own publish key; a retried publish answers the first. Before the first
- * publish the provider is vetted once against the owner's criteria (lowest verification tier, fewest fills of their own
- * orders); both blank refuses `market.provider_criteria_not_set`, and the record of what was seen is kept. Fee models
- * are free and a monthly fee: a monthly fee signal holds one Market subscription listing, which buyers pay through the
- * existing purchase and which the provider's earnings read. A profit share is refused as forbidden (copy law); an
- * automatic recurring subscription is refused as not built. Archiving withdraws the signal and its listing; buyers keep
- * the period they paid for (the listing's purchases are untouched). Nothing here moves money.
- */
-
 export const SIGNAL_TIERS = ['none', 'basic', 'full', 'institutional'] as const;
 export type SignalTier = (typeof SIGNAL_TIERS)[number];
 
@@ -41,7 +29,6 @@ export interface TrackRecord {
   readonly firstFillAt: string | null;
 }
 
-/** svc-trade's count of a provider's own fills. Fails closed: any read problem refuses. */
 export interface TrackRecordSource {
   recordOf(userId: string): Promise<TrackRecord>;
 }
@@ -89,7 +76,6 @@ export interface SignalEarnings {
   readonly to: string;
   readonly settlement: 'at_sale';
   readonly assets: Array<{ assetId: string; gross: string; commission: string; net: string; sales: number }>;
-  /** Profit share is not offered by the platform: no received or pending figure exists. */
   readonly profitShare: null;
 }
 
@@ -155,7 +141,6 @@ function toVetting(row: VettingRow): SignalVetting {
   };
 }
 
-/** A positive decimal string, or a typed refusal naming the field. */
 function positiveAmount(raw: string, code: string, what: string): string {
   let value: bigint;
   try {
@@ -178,13 +163,11 @@ export interface SignalPublisherDeps {
 export class SignalPublisher {
   constructor(private readonly deps: SignalPublisherDeps) {}
 
-  /** The criteria in force, or null while the owner has not set them. */
   criteria(): ProviderCriteria | null {
     return this.deps.criteria;
   }
 
   async publish(input: PublishInput): Promise<{ signal: SignalRecord; vetting: SignalVetting; replayed: boolean }> {
-    // Copy law first: a profit share is forbidden whatever else the request says.
     refuseStrategyCopyLaw(input as Record<string, unknown>);
     if (input.feeModel === 'profit_share') {
       throw new MarketError('A signal cannot charge a share of its subscribers’ profit', SIGNAL_PROFIT_SHARE_FORBIDDEN);
@@ -201,7 +184,6 @@ export class SignalPublisher {
     const vendor = await this.deps.myVendor(input.userId);
     if (!vendor) throw new MarketError('You have not applied to sell in the Market', 'market.vendor_not_found');
 
-    // A retried publish answers the first, before anything else is read or checked again.
     const existing = await this.byKey(vendor.id, publishKey);
     if (existing && existing.status !== 'pending') {
       const vetting = await this.vettingOf(vendor.id);
@@ -261,9 +243,6 @@ export class SignalPublisher {
     }
     if (row.status !== 'pending') return { signal: toSignal(row), vetting, replayed: true };
 
-    // A monthly fee signal is sold through one Market subscription listing; a free one has none.
-    // A publish that stopped after its listing was made and before it was recorded here finds that listing again by
-    // its signal's own terms, so a retry never makes a second one.
     let listing: Pick<ListingRecord, 'id'> | null = null;
     if (row.fee_model === 'monthly') listing = await this.orphanListing(row);
     if (row.fee_model === 'monthly' && !listing) {
@@ -286,7 +265,6 @@ export class SignalPublisher {
     return { signal: toSignal(final), vetting, replayed: false };
   }
 
-  /** Withdraws the signal and its listing. Buyers keep the period they paid for. A second archive answers the first. */
   async archive(input: { userId: string; signalId: string }): Promise<SignalRecord> {
     const vendor = await this.deps.myVendor(input.userId);
     if (!vendor) throw new MarketError('No signal with that id', SIGNAL_NOT_FOUND);
@@ -305,7 +283,6 @@ export class SignalPublisher {
     return toSignal(again as SignalRow);
   }
 
-  /** The caller's signals, newest first, and their vetting (null before the first publish). */
   async mine(userId: string, limit: number): Promise<{ signals: SignalRecord[]; vetting: SignalVetting | null }> {
     const vendor = await this.deps.myVendor(userId);
     if (!vendor) return { signals: [], vetting: null };
@@ -316,7 +293,6 @@ export class SignalPublisher {
     return { signals: rows.map(toSignal), vetting: await this.vettingOf(vendor.id) };
   }
 
-  /** Published signals in publish order, oldest first. Archived ones are withdrawn. No return figure is projected. */
   async catalogue(limit: number): Promise<SignalRecord[]> {
     const rows = await this.deps.sql<SignalRow[]>`
       SELECT ${this.deps.sql.unsafe(SIGNAL_COLUMNS)} FROM market.signals
@@ -324,10 +300,6 @@ export class SignalPublisher {
     return rows.map(toSignal);
   }
 
-  /**
-   * The provider's earnings from their monthly fee signals, per asset: gross is the sum of the settled sales, net is
-   * gross less the house commission each sale carried. Settled at sale; no monthly batch, no pending figure.
-   */
   async earnings(input: { userId: string; from: string; to: string }): Promise<SignalEarnings> {
     const vendor = await this.deps.myVendor(input.userId);
     if (!vendor) throw new MarketError('market.earnings_vendor_required', 'market.earnings_vendor_required');
@@ -386,7 +358,6 @@ export class SignalPublisher {
     return row ? toVetting(row) : null;
   }
 
-  /** The one vetting of this provider: a pass already recorded stands; otherwise the criteria are checked now. */
   private async vetOnce(vendor: VendorRecord, userId: string, tier: SignalTier, criteria: ProviderCriteria): Promise<SignalVetting> {
     const passed = await this.vettingOf(vendor.id);
     if (passed) return passed;
@@ -439,7 +410,6 @@ export class SignalPublisher {
   }
 }
 
-/** The owner's criteria from the environment: both set, or none. */
 export function providerCriteriaFromEnv(env: {
   MARKET_SIGNAL_PROVIDER_MIN_TIER?: 'basic' | 'full' | 'institutional' | undefined;
   MARKET_SIGNAL_PROVIDER_MIN_FILLS?: number | undefined;
@@ -450,7 +420,6 @@ export function providerCriteriaFromEnv(env: {
 
 const TRACK_RECORD_TIMEOUT_MS = 5_000;
 
-/** svc-trade `GET /internal/track-record/:userId`. Any transport error, non-200 or bad body refuses; never zero. */
 export function createTrackRecordClient(
   baseUrl: string,
   internalSecret: string,

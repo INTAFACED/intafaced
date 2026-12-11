@@ -11,8 +11,6 @@ import {
 } from '@intafaced/contracts';
 import { deskLayoutsFor, registerSupportDeskLayoutsRoute } from './desk-layouts-support-read.js';
 
-/** svc-support's read of one account's saved desk layouts (J-charts-desk-19 #1): who may ask, and what "none" reads as. */
-
 const SECRET = 'd'.repeat(32);
 const USER = '11111111-1111-4111-8111-111111111111';
 const LAYOUT: SavedDeskLayout = {

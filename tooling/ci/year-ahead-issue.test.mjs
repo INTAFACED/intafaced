@@ -1,4 +1,3 @@
-// The nightly year-ahead run keeps one `bug` issue naming each failing test and the date it depends on (#14664).
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';

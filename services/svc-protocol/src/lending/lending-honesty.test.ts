@@ -1,7 +1,3 @@
-/**
- * S-A4 honesty — hermetic. No invent rates, no AMM marks, no admin rate knobs.
- * Maps SPEC-LENDING §1 / §4 / §7 without requiring anvil.
- */
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -31,7 +27,6 @@ describe('S-A4 honesty · no invent rates / no AMM oracle', () => {
 
   it('FailClosedOracle.sol has no AMM/pool read path and no fallback price', () => {
     const src = readFileSync(join(contractsDir, 'oracle/FailClosedOracle.sol'), 'utf8');
-    // NatSpec may name AMM to refuse it — assert no callable pool/AMM coupling.
     expect(src).not.toMatch(/ConstantProductPool|PoolFactory|getReserves|swapExactIn/);
     expect(src).toMatch(/revert Disagreement/);
     expect(src).toMatch(/revert Stale/);

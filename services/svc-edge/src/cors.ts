@@ -99,20 +99,8 @@ import { userCopy } from './user-copy.js';
  *     grant a cross-origin capability to something that already works without one.
  */
 
-/** Comma-separated absolute origins. See `parseOriginList` for the exact shape. */
 const ALLOWED_ORIGINS_ENV = 'EDGE_ALLOWED_ORIGINS';
 
-/**
- * APP_ENVs where the dev default does not apply.
- *
- * `staging` is included for the same reason `SCREENING_ENFORCED_ENVS` and
- * `RAIL_POSTURE_ENFORCED_ENVS` include it: it is a production-like posture
- * reachable by real people, and it is where a convenient default gets normalised
- * before it reaches prod. Handing `localhost` a cross-origin grant on a hosted
- * environment is not dangerous by itself — nobody's `localhost` is ours — but it
- * means the deployment believes it has an allowlist when nothing was ever
- * decided, which is the state this repo keeps building controls against.
- */
 export const CORS_ENFORCED_ENVS = ['staging', 'prod'] as const;
 
 /**
@@ -145,65 +133,16 @@ export const CORS_ENFORCED_ENVS = ['staging', 'prod'] as const;
  */
 const DEV_ORIGINS: readonly string[] = ['http://localhost:3100', 'http://127.0.0.1:3100'];
 
-/**
- * `GET, POST, OPTIONS` and nothing more — for browser CORS preflight only.
- *
- * tRPC uses GET for queries and POST for mutations. Browsers that cancel orders
- * use `orders.cancel` (POST). The CCXT REST contract also exposes DELETE
- * cancels on `/api/v1/orders…` (see `ALWAYS_ALLOWED_REST` in kill-switch.ts);
- * those are for bots/ccxt clients that do not send `Origin`, so CORS never
- * applies. Advertising DELETE here would grant a cross-origin cancel surface
- * to any allowed browser origin with no product need.
- *
- * Do not re-read this constant as "the edge has no DELETE routes."
- */
 const ALLOWED_METHODS = 'GET, POST, OPTIONS';
 
-/**
- * The exact set `apps/web` sends, stated rather than reflected.
- *
- * Echoing `Access-Control-Request-Headers` back is the common shortcut and it
- * means the allowed set is whatever the caller asked for, which is not a control.
- * `authorization` is what makes every tRPC call preflight in the first place;
- * `content-type: application/json` is not CORS-safelisted, so a POST needs it
- * named here. `accept` is safelisted and needs no permission.
- *
- * `trpc-accept` is absent because `httpLink` does not send it — only
- * `httpBatchStreamLink` does, and `edge-client.ts` uses `httpLink` for a reason
- * it documents. If a link that streams is ever adopted, this line is what has to
- * change with it, and the failure until it does is loud rather than subtle.
- *
- * `idempotency-key` and `x-api-explorer` are what the API explorer
- * (`/developers/explorer`, DV-console-01) sends: a write's business key, and the
- * tag that lets the edge refuse the explorer's writes with a live key
- * (`explorer-guard.ts`). With a sandbox key the explorer calls the sandbox
- * address, another origin, so both must be named here. `intafaced-version` is the dated API version every key caller
- * sends on `/api/v1` (`api-version.ts`), the explorer included.
- */
 const ALLOWED_REQUEST_HEADERS = 'authorization, content-type, idempotency-key, x-api-explorer, intafaced-version';
 
-/**
- * Ten minutes. Long enough that a terminal firing many calls preflights once,
- * short enough that removing an origin takes effect within a coffee break rather
- * than at the mercy of a cache. Chromium caps this at two hours regardless.
- */
 const PREFLIGHT_MAX_AGE_SECONDS = 600;
 
 export interface OriginAllowlist {
-  /** Exact origins to echo. Never contains `*`; may be empty, which means closed. */
   readonly origins: readonly string[];
-  /**
-   * Did an operator supply this list?
-   *
-   * The same distinction `ScreeningList.configured` draws, for the same reason:
-   * a list that was never supplied and a list that was supplied and is short are
-   * different facts, and a dashboard that renders both as a number cannot tell
-   * anyone which one they are looking at.
-   */
   readonly configured: boolean;
-  /** Provenance, for the boot log and `/ready`. */
   readonly source: string;
-  /** One line an operator can read in a log. */
   readonly summary: string;
 }
 
@@ -258,10 +197,6 @@ function parseOriginList(raw: string | undefined): readonly string[] {
       continue;
     }
 
-    // `null` is what a browser sends from a sandboxed iframe, a `data:` URL or a
-    // file. Matching it grants a cross-origin capability to content whose source
-    // cannot be established, which is the one origin value that is never a claim
-    // about anybody.
     if (entry.toLowerCase() === 'null') {
       issues.push(`"null" — an opaque origin. A sandboxed frame or a local file is not an origin we can vouch for.`);
       continue;
@@ -281,10 +216,6 @@ function parseOriginList(raw: string | undefined): readonly string[] {
       continue;
     }
 
-    // `URL.origin` is exactly the string a browser puts in the `Origin` header.
-    // Anything else — a path, a trailing slash, userinfo, an explicit default
-    // port — produces a value that would never match at runtime, so it is
-    // rejected here rather than quietly never matching in production.
     if (url.origin !== normalized) {
       issues.push(`"${entry}" — not an origin. A browser sends "${url.origin}"; use that exact string, with no path or trailing slash.`);
       continue;
@@ -306,42 +237,6 @@ function parseOriginList(raw: string | undefined): readonly string[] {
   return origins;
 }
 
-/**
- * The allowlist for this process.
- *
- * THE DECISION: an enforced environment with no configured origins serves a
- * CLOSED DOOR. It does not refuse to boot.
- *
- * `assertScreeningConfigured` and `assertRailPosture` both refuse to start, and
- * this deliberately does not, because the failure they prevent is not the
- * failure here. An unscreened process is SILENTLY PERMISSIVE and DISHONEST: it
- * clears every region and reports that as "screened", and nothing downstream —
- * no log line, no dashboard, no call site — can tell that apart from a real
- * check that passed. A sandbox rail tells a user their money moved. Both lie,
- * and neither lie is visible from inside the process, so refusing to run is the
- * only way to make them visible at all.
- *
- * An unconfigured origin list is the opposite on both counts. It is SILENTLY
- * RESTRICTIVE — the door is shut, nobody is let through who should not be — and
- * it is not silent to the person affected: the browser refuses the response and
- * names the missing header in the console, which is about as loud as a diagnostic
- * gets. Nobody is told anything untrue.
- *
- * And the blast radius of refusing runs the wrong way. The edge is the front door
- * for the entire platform, including callers that need no CORS at all: the
- * vendored shell on `:8090` (same-origin through nginx), the CCXT REST contract,
- * every server-to-server integration, `/health` for the load balancer. Refusing
- * to boot over a browser-only convenience would take all of those down to fix a
- * problem none of them have — trading a partial outage for a total one.
- *
- * So: boot, serve nobody a cross-origin grant, and be loud about it. `index.ts`
- * logs this at ERROR in an enforced environment and puts it on `/ready`, so the
- * state is answerable from a probe rather than from someone's memory.
- *
- * A MISCONFIGURED list is the other case and it does refuse to boot — see
- * `parseOriginList`. Saying nothing is a closed door; saying something that is
- * not what you meant is a failure to start.
- */
 export function edgeOriginAllowlist(env: Record<string, string | undefined> = process.env): OriginAllowlist {
   const configuredOrigins = parseOriginList(env[ALLOWED_ORIGINS_ENV]);
   const appEnv = env.APP_ENV ?? 'dev';
@@ -381,24 +276,10 @@ export function edgeOriginAllowlist(env: Record<string, string | undefined> = pr
   };
 }
 
-/** Paths a browser is allowed to reach cross-origin. `/admin/*` is not one. */
 function isCorsSurface(pathname: string): boolean {
   return pathname === '/api' || pathname.startsWith('/api/') || pathname === '/health' || pathname === '/ready';
 }
 
-/**
- * Register the CORS layer.
- *
- * MUST BE REGISTERED BEFORE `registerKillSwitchGuard`. Fastify runs `onRequest`
- * hooks in registration order, and the ordering carries two properties:
- *
- *   · A preflight is answered without the kill-switch being consulted, so the
- *     unauthenticated request cannot report which modules an operator has
- *     halted. Operational state is not public.
- *   · The allow-origin header is set on the reply BEFORE the kill-switch sends
- *     its 503, so the browser can read the refusal. A header set here survives
- *     whichever later hook or handler ends up doing the sending.
- */
 export function registerCors(app: FastifyInstance, allowlist: OriginAllowlist): void {
   const allowed = new Set(allowlist.origins);
 
@@ -406,38 +287,13 @@ export function registerCors(app: FastifyInstance, allowlist: OriginAllowlist): 
     const pathname = req.url.split('?')[0] ?? req.url;
     if (!isCorsSurface(pathname)) return;
 
-    /**
-     * `Vary: Origin` on every answer, including the ones that carry no
-     * allow-origin header at all.
-     *
-     * Without it a shared cache in front of the edge may serve a response
-     * generated for an allowed origin — allow-origin header and all — to a
-     * request from a different one, which converts a correct allowlist into a
-     * wildcard that nothing in this file emitted. It is set before any branch
-     * below so no path can forget it.
-     */
     reply.header('vary', 'origin');
 
     const rawOrigin = req.headers.origin;
     const origin = Array.isArray(rawOrigin) ? rawOrigin[0] : rawOrigin;
 
-    /**
-     * EVERY `OPTIONS` ENDS HERE. See the header: the one unauthenticated request
-     * shape in the platform is the one we forward none of.
-     *
-     * The answer depends on the `Origin` header and on nothing else — not the
-     * path, not the route table, not the method being asked about. Two preflights
-     * from the same origin to `/api/trade/trpc/orders.create` and to
-     * `/api/does-not-exist` are indistinguishable, which is what stops this being
-     * a route oracle for anyone who can open a socket.
-     */
     if (req.method === 'OPTIONS') {
       if (origin === undefined || !allowed.has(origin)) {
-        // No allow-origin header on a refusal — a 200 carrying a permissive
-        // header would be the bug this file exists to not have. 403 rather than
-        // a bare 204 so a developer staring at devtools is told the origin was
-        // the problem; it reveals nothing, because the decision was made before
-        // anything about the path was looked at.
         return reply.code(403).send({ error: userCopy('edge.origin_not_allowed'), code: 'edge.origin_not_allowed' });
       }
 
@@ -451,27 +307,10 @@ export function registerCors(app: FastifyInstance, allowlist: OriginAllowlist): 
         .send();
     }
 
-    // No `Origin` at all: same-origin, `curl`, a server-to-server caller, or the
-    // vendored shell reaching us through nginx. None of them are subject to any
-    // of this, and adding headers for them would be describing a policy to a
-    // client that has no use for one.
     if (origin === undefined) return;
 
-    /**
-     * A disallowed origin is NOT refused — it simply gets no allow-origin header,
-     * and the browser drops the response on the caller's side.
-     *
-     * Refusing outright would be a behaviour change for non-browser clients that
-     * happen to set `Origin`, to protect against nothing: a request that carries
-     * no ambient credential and reaches an endpoint that demands a bearer token
-     * gets exactly as far as an anonymous `curl` would. The cross-site risk this
-     * layer exists to contain is READING the answer, and that is the part the
-     * missing header shuts down.
-     */
     if (!allowed.has(origin)) return;
 
-    // The exact origin we were configured with — echoed, never `*`. Credentials
-    // are announced only beside that exact origin. See the header.
     reply.header('access-control-allow-origin', origin);
     reply.header('access-control-allow-credentials', 'true');
     reply.header('access-control-expose-headers', EXPOSED_RESPONSE_HEADERS.join(', '));

@@ -6,7 +6,8 @@ import { candles, fills, markets, tickers, wireTicker } from './coin.fixtures.mj
 const VENUE_OFF = { status: 404, json: { code: 'NotFound', message: 'the user-venue door is off', intafacedCode: 'trade.user_venue_off' } };
 
 export async function mock(page, overrides = {}, options = {}) {
-  const world = { young: false, history: 'long', ...options };
+  const world = { young: false, history: 'long', now: Date.now(), ...options };
+  await page.clock.setFixedTime(world.now);
   const base = await tradeMock(page, { markets: () => markets, tickers: () => tickers(world), ...overrides.trade });
   const calls = [];
   const held = [];
@@ -21,8 +22,8 @@ export async function mock(page, overrides = {}, options = {}) {
     markets: () => markets,
     tickers: () => tickers(world),
     ticker: ({ symbol }) => (symbol in book ? wireTicker(symbol, world) : undefined),
-    ohlcv: ({ symbol, timeframe, limit }) => candles(symbol, timeframe, limit, world.history),
-    fills: () => fills(),
+    ohlcv: ({ symbol, timeframe, limit }) => candles(symbol, timeframe, limit, world.history, world.now),
+    fills: () => fills(world.now),
     venueStatus: () => ({ enabled: false }),
     venueMarketStates: VENUE_OFF,
     venueTickers: VENUE_OFF,

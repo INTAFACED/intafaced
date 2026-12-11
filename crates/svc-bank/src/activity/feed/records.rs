@@ -1,11 +1,3 @@
-//! Words on a line the ledger does not store (`activity-records.ts`): a transfer message both parties see, the
-//! person's own private note and report description, an open dispute (nothing here refunds or decides), and the
-//! crypto address of the person's own off-ramp. With the feed's other reads of svc-bank's own tables: the person's
-//! named spaces (`allNamedSpaces`) and a personal send's words (`personal-pay.ts` `factsFor`).
-//!
-//! Each query is the TypeScript's SQL; a user id goes in as text and is cast where the column is a uuid, so a value
-//! that is not one fails in Postgres as it does for the TypeScript.
-
 use std::collections::BTreeMap;
 
 use postgres::IsolationLevel;
@@ -15,7 +7,6 @@ use super::service::{
 };
 use crate::db::{Store, StoreError, transaction, with_client};
 
-/// `floor(extract(epoch from <col>) * 1000)::int8`: a `Date`'s milliseconds.
 pub fn ms_col(col: &str) -> String {
     format!("floor(extract(epoch from {col}) * 1000)::int8")
 }
@@ -28,7 +19,6 @@ fn pg(e: postgres::Error) -> FeedError {
     FeedError::Other(StoreError::from(e))
 }
 
-/// svc-bank's own tables, read for the feed.
 pub struct StoreFeed<'a>(pub &'a Store);
 
 impl StoreFeed<'_> {
@@ -198,7 +188,6 @@ impl Records for StoreFeed<'_> {
     }
 }
 
-/// A recorded numeric fee as the wire writes an amount: no trailing zeros ("0", "0.5").
 fn figure(v: &str) -> String {
     match v.split_once('.') {
         Some((whole, frac)) => match frac.trim_end_matches('0') {
@@ -210,7 +199,6 @@ fn figure(v: &str) -> String {
 }
 
 impl TransferFacts for StoreFeed<'_> {
-    /// `factsFor`: posted sends, by ledger tx id or the partner's move id.
     fn for_transfers(
         &self,
         user_id: &str,
@@ -257,7 +245,6 @@ impl TransferFacts for StoreFeed<'_> {
     }
 }
 
-/// `setNote`'s and `openDispute`'s answers.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct NoteSet {
     pub activity_id: String,
@@ -278,12 +265,10 @@ fn is_unique(e: &StoreError) -> bool {
     e.code.as_deref() == Some("23505")
 }
 
-/// `isSerializationFailure`.
 fn is_serialization(e: &StoreError) -> bool {
     matches!(e.code.as_deref(), Some("40001" | "40P01"))
 }
 
-/// `transaction(sql, fn)`: serializable, up to five attempts on a serialization failure.
 fn serializable<T>(
     store: &Store,
     mut f: impl FnMut(&mut postgres::Transaction<'_>) -> Result<T, StoreError>,
@@ -303,8 +288,6 @@ fn serializable<T>(
     }
 }
 
-/// `setNote`: write the person's private note and/or report description on one line. A field left out keeps what it
-/// had; the command id makes a repeat of the same press one write, and the same id with other words refuses.
 pub fn set_note(
     store: &Store,
     user_id: &str,
@@ -400,7 +383,6 @@ pub fn set_note(
             &[&user_id, &activity_id, &text, &description],
         )?;
         let at: i64 = row.try_get(0)?;
-        // The TypeScript writes back the `Date` it read: the moment to the millisecond.
         tx.execute(
             &format!(
                 "INSERT INTO bank.activity_note_commands (command_id, user_id, activity_id, text, report_description, updated_at) \
@@ -430,7 +412,6 @@ pub fn set_note(
     }
 }
 
-/// `openDispute`: one open dispute per line; the dispute id makes a repeat one write.
 pub fn open_dispute(
     store: &Store,
     user_id: &str,

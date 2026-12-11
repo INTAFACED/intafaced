@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 const here = dirname(fileURLToPath(import.meta.url));
 
 /** The area files that hold `TradeService`'s moved code, as paths: `trade-service/<area>.ts`. */
-export function tradeServiceAreaFiles(): string[] {
+function tradeServiceAreaFiles(): string[] {
   return readdirSync(here)
     .filter((f) => f.endsWith('.ts') && !f.endsWith('.test.ts') && !f.endsWith('.testkit.ts'))
     .sort()

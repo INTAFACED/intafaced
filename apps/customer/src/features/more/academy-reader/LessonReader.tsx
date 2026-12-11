@@ -21,6 +21,7 @@ import { KitLimit, KitRead, Section } from '../volt-parts';
 import type { ActionControls } from '../common';
 import { LessonBody } from './lesson-body';
 import { LessonVideo } from './LessonVideo';
+import { Stamp } from '../../../shared/Stamp';
 
 function ReviewContent({ lesson, certId }: { lesson: AcademyLocalizedItem; certId: string }) {
   const { Copy } = copy.useCopy();
@@ -156,7 +157,7 @@ export function LessonArticle({
                         [
                           t('recordedAt'),
                           <time dateTime={receipt.data.completedAt} lang="zxx">
-                            {receipt.data.completedAt}
+                            <Stamp at={receipt.data.completedAt} />
                           </time>,
                         ],
                         [t('originalLesson'), <span lang="und">{lesson.title}</span>],

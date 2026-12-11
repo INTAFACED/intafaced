@@ -1,7 +1,3 @@
-//! The session API's reads (`src/door/session_reads.json`) against the door: the list names exactly the queries under its
-//! prefixes that `door::calls::CALLS` serves, and each read's input passes that call's own schema, so J-agents-12 #1 meets
-//! the scope check and not a parse error. A read added to the door fails here, on its own pull request, until it is listed
-//! with an input (#8495).
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -16,7 +12,6 @@ use svc_agents::door::inputs;
 
 const READS: &str = include_str!("../src/door/session_reads.json");
 
-/// Ids shaped as the service's own (uuids); only their shape matters to a schema.
 fn id_for(placeholder: &str) -> Option<&'static str> {
     match placeholder {
         "<sessionId>" => Some("33333333-3333-4333-8333-333333333333"),

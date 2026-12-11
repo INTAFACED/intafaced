@@ -1,6 +1,3 @@
-//! `businessCards.*` (`router/business-cards.router.ts`), each answered through the router's guard, with the
-//! money-out step-up where the TypeScript asks it (`reimbursementPayBinding`).
-
 use service_kit::json::Json;
 use service_kit::schema::Value;
 use service_kit::trpc::TrpcError;
@@ -11,7 +8,6 @@ use crate::errors::{Refusal, to_trpc};
 use crate::transfers::Deps;
 use crate::transfers::step_up::{self, Binding};
 
-/// `reimbursementPayBinding`: one approval for one claim, by its approver.
 pub fn reimbursement_pay_binding(actor: &str, claim_id: &str) -> Binding {
     Binding {
         action_type: "bank.step_up.businessCards.approveAndPay",
@@ -23,7 +19,6 @@ pub fn reimbursement_pay_binding(actor: &str, claim_id: &str) -> Binding {
     }
 }
 
-/// `businessCards.*`; `None` for a call outside it.
 pub fn answer(d: &Deps<'_>, ctx: &Ctx<'_>) -> Option<Result<Option<Json>, TrpcError>> {
     let out = handle(d, ctx)?;
     Some(out.map(Some).map_err(|r| {

@@ -1,12 +1,3 @@
-/**
- * Expire one TWAP/VWAP/POV parent on the schedule already on the row.
- *
- * Marks a live (approved or running) parent `expired` using expireAt
- * already retained on the schedule. Paper, staged, and abandoned stay
- * as they are — parentStore.expire is not called. This door never
- * invents expireAt from durationMs, startedAt, or the wall clock,
- * never invents a cancel, and does not touch matching.
- */
 import type { AlgoKind, ApprovedAlgoParentStore, RetainedAlgoSchedule } from './oms-start.js';
 
 type OmsExpireOk = {

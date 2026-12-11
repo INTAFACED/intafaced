@@ -1,9 +1,3 @@
-//! The slice's calls (`createBankApiRouter` in `router/bank-api.router.ts`), each answered through the main router's guard, and
-//! the TEST partner's `testPartner.settlePayment` (`partner/test-partner.router.ts`), which records a payment's state change here.
-//!
-//! Reads take `bank:read`; a move between the person's own accounts and an endpoint take `bank:write`; a payment out takes
-//! `trade:withdraw`, the person's own signed-in session after its second factor, never a key (the door's guards hold each).
-
 use service_kit::json::Json;
 use service_kit::money::parse_amount;
 use service_kit::schema::Value;
@@ -33,7 +27,6 @@ fn guard(out: Result<Json, Refusal>) -> Result<Option<Json>, TrpcError> {
     })
 }
 
-/// The answer of one of the slice's calls, by its path; `None` for a path outside it.
 pub fn answer(d: &Deps<'_>, ctx: &Ctx<'_>) -> Option<Result<Option<Json>, TrpcError>> {
     let user = ctx
         .principal

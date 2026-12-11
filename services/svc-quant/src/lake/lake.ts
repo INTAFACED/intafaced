@@ -3,16 +3,6 @@ import { randomUUID } from 'node:crypto';
 import type { Sql } from 'postgres';
 import { z } from 'zod';
 
-/**
- * The market data lake (RC-algo-dev-02; J-algo-dev-16 #2). A capture pass reads the exchange's own public market data
- * from svc-trade's public routes, the ones any chart reads (`/api/v1/ticker`, `/api/v1/orderbook`, `/api/v1/trades`),
- * normalises it into the lake's record shapes (`@intafaced/connect-data-lake` `MeasuredTick`, `MeasuredBook`,
- * `MeasuredFill`: decimal strings, the capture time and the source's own time) and stores it, with one pass row per
- * symbol and kind. A read that fails, or a symbol an operator paused, stores no row and leaves the pass missing, so the
- * catalogue shows that time as a gap: coverage is read from what was captured, never inferred. The fills are the
- * exchange's anonymised taker prints; no account's own order or fill is ever read here. Holds no balance.
- */
-
 export const LAKE_KINDS = ['tick', 'book', 'fill'] as const;
 export type LakeKind = (typeof LAKE_KINDS)[number];
 
@@ -21,7 +11,6 @@ export interface LakeRow {
   readonly kind: LakeKind;
   readonly symbol: string;
   readonly observedAt: string;
-  /** A jsonb row as stored: JSON values only, as the catalogue answers it. */
   readonly payload: Record<string, JsonValue>;
 }
 
@@ -46,23 +35,17 @@ export interface CaptureChange {
 export interface LakeStore {
   write(rows: readonly LakeRow[], passes: readonly LakePass[]): Promise<void>;
   passes(symbol: string, kind: LakeKind, sinceIso: string): Promise<readonly LakePass[]>;
-  /** Row count, first and last observation of one symbol and kind. */
   extent(symbol: string, kind: LakeKind): Promise<{ count: number; first: string | null; last: string | null }>;
   latest(symbol: string, kind: LakeKind, limit: number): Promise<readonly LakeRow[]>;
-  /** The newest fill's source time for one symbol, the cursor the next pass reads from. */
   lastFillMs(symbol: string): Promise<number | null>;
-  /** Removes rows and passes older than the cutoff; idempotent on its cutoff. */
   purge(cutoffIso: string): Promise<void>;
   change(input: Omit<CaptureChange, 'id'>): Promise<CaptureChange>;
   changes(symbol: string, limit: number): Promise<readonly CaptureChange[]>;
 }
 
 export interface LakeSettings {
-  /** QUANT_LAKE_SYMBOLS: the symbols the lake captures. Empty: the lake has no store configured. */
   readonly symbols: readonly string[];
-  /** QUANT_LAKE_CAPTURE_SECONDS: seconds between passes. Null: no capture runs. */
   readonly captureSeconds: number | null;
-  /** QUANT_LAKE_RETENTION_DAYS: days a captured row is kept. Null: not set. */
   readonly retentionDays: number | null;
 }
 
@@ -82,7 +65,6 @@ type Fetch = (url: string, init?: { signal?: AbortSignal }) => Promise<{ status:
 const TRADES_PER_PASS = 500;
 const BOOK_DEPTH = 10;
 
-/** One capture pass over every configured symbol not paused. What could not be read is a missing pass, never a row. */
 export async function capturePass(input: {
   readonly tradeUrl: string;
   readonly settings: LakeSettings;
@@ -103,7 +85,7 @@ export async function capturePass(input: {
   let holes = 0;
   for (const symbol of input.settings.symbols) {
     const [latestChange] = await input.store.changes(symbol, 1);
-    if (latestChange && !latestChange.capturing) continue; // paused: no pass, so the time reads as a gap
+    if (latestChange && !latestChange.capturing) continue;
     const s = encodeURIComponent(symbol);
     const hole = (kind: LakeKind, reason: string) => {
       holes += 1;
@@ -183,13 +165,7 @@ export interface CoverageRange {
   readonly to: string;
 }
 
-/**
- * Coverage from the stored passes: consecutive ok passes no further apart than twice the capture interval make one
- * range; anything longer between them, or a failed pass, is a hole. One pass alone covers its own instant.
- */
 export function coverageOf(passes: readonly LakePass[], captureSeconds: number): { ranges: CoverageRange[]; holes: CoverageRange[] } {
-  // Every pass in time order, failed ones included: a failed pass between two ok passes breaks the range.
-  // At one instant an ok pass sorts before a failed one, so a failure there still ends the range.
   const timeline = passes.map((p) => ({ t: Date.parse(p.at), ok: p.ok })).sort((a, b) => a.t - b.t || Number(b.ok) - Number(a.ok));
   const ranges: CoverageRange[] = [];
   const holes: CoverageRange[] = [];

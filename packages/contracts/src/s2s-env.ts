@@ -9,23 +9,12 @@ import {
 } from './service-keys.js';
 import type { ServiceAuthMode } from './service-auth-http.js';
 
-/**
- * What a service builds at boot from its environment to speak S2S v3.
- *
- *   S2S_AUTH_MODE      `off` (default, and when unset): nothing changes, the shared secret is the only form.
- *                      `dual`: receivers accept a key-signed call and the shared secret. `keypair`: key-signed only.
- *   S2S_KEYRING        The public keyring JSON, the same text in every service. Public keys only.
- *   S2S_SIGNING_KID    This service's own key id in the keyring. S2S_SIGNING_KEY is its private key; both or neither.
- *
- * No private key is committed or defaulted anywhere: a real key is an owner action at launch, and tests generate theirs.
- */
 export interface S2sFromEnv {
   serviceVerifier?: ServiceVerifier;
   s2sMode?: ServiceAuthMode;
   signer?: ServiceSigner;
 }
 
-/** Structural, so a service can pass its parsed env object (which also holds booleans and numbers) as it is. */
 export interface S2sEnv {
   S2S_AUTH_MODE?: string | undefined;
   S2S_KEYRING?: string | undefined;

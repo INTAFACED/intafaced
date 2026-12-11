@@ -9,56 +9,19 @@ import { div, formatAmount, mul, parseAmount, type Amount } from '@intafaced/led
 import { isTestVenue, VenueRefusalError, type UserVenue, type UserVenueBuilderClaim, type UserVenueFill } from '@intafaced/venue-contracts';
 import { builderFeeVenueAccount, type BuilderFeeStop, type BuilderFeeStore, type LoggedBuilderFee } from './builder-fee-store.js';
 
-/**
- * THE BUILDER-FEE RECON (J-derivatives-17 #1 #2; D-venue-07, D-ops-02). For one period, the builder fees the venue
- * reports on our users' fills against the builder fees the ledger records as earned
- * (`builder-fee:<venueId>:<venueAccount>:<fillId>`), matched fill by fill on each venue account. Read only: a break is a row for a person, never an entry to make the two agree; a correction is
- * a separate approved ledger action.
- *
- * - The venue's side is the venue's own fills, read now, each with its builder fee.
- * - The ledger's side is the ledger's own transaction under each key: for every fill the venue reports, and for every
- *   fill the poster recorded in the period (so a fee the ledger holds and the venue no longer reports is listed too).
- * - A venue that can't be read is `unknown` with its reason, never a zero; a ledger that can't be read fails the read.
- *
- * Alongside (J-derivatives-17 #3 #4 #5):
- * - `owed`: what the venue owes us now, the ledger's own balance of `venueBuilderFeeReceivable` for the venue: every builder
- *   fee earned there less every payout received (`builderFeeReceive`). It is the whole book, not the period.
- * - `volume` and `volumeGaps`: the routed volume, the notional of the period's fills on orders we sent with our builder
- *   fee, against the builder fee the venue charged on them. The fee each fill should carry is its order's rate on the
- *   venue's fee basis; a fill whose charged fee differs, or a fee charged on a fill of no routed order, is a gap, named.
- * - `ledgerRecords`: the ledger's builder-fee transactions for the period's fills, as the export file lists them.
- * - `poster`: when the builder-fee poster last completed a run on the venue, and its last stop (OWNER 288 change 1c).
- *
- * A fill the poster recorded as `not_our_order` (its order is none our door sent) is listed as such and is not a break:
- * its builder fee is not ours, so it counts in neither total (OWNER 288 change 1b).
- *
- * The venue's own totals decide (OWNER 288 change 1e): a dropped side, a foreign fee and a fill older than the venue's
- * history each leave the fill-by-fill match green, so the recon also compares, per fee asset, the ledger's earned total
- * at the venue (what it owes us plus every payout it has received from the venue, the whole book) against the venue's own
- * earned total for our builder address, and what the ledger says the venue owes us against the venue's own unclaimed
- * figure. A payout received is the ledger's own `builderFeeReceive` transaction under each claim the venue records for
- * our address, never our builder account's balance: the sweep moves our money on from that account
- * (`own-funds-sweep.ts`), which leaves what we earned unchanged. The verdict is `matched` only when every fill matches, both totals match, and at least one fill was compared; a
- * period with none reads `nothing_to_compare`, never matched; totals the venue can't give read `totals_unknown`.
- */
 export type BuilderFeeLineStatus =
   'matched' | 'not_in_ledger' | 'not_reported_by_venue' | 'amounts_differ' | 'ledger_refused' | 'ledger_missing' | 'not_our_order';
 
 export interface BuilderFeeReconLine {
   readonly fillId: string;
-  /** The venue account of the fill, as the ledger key names it (the owner, or `<owner>/<subAccount>`). */
   readonly venueAccount: string;
   readonly userId: string | null;
   readonly assetId: string;
-  /** The venue's builder fee on the fill, or null when the venue doesn't report the fill. */
   readonly venueAmount: string | null;
-  /** The fee the ledger records as earned under the fill's key, or null when it records none. */
   readonly ledgerAmount: string | null;
-  /** The asset of the ledger's transaction, or null when it records none. A different asset than the venue's is a break. */
   readonly ledgerAssetId: string | null;
   readonly filledAt: string;
   readonly status: BuilderFeeLineStatus;
-  /** The ledger's refusal, for a fill the poster could not post. */
   readonly refusalCode: string | null;
 }
 
@@ -69,20 +32,11 @@ export interface BuilderFeeReconTotal {
   readonly matched: boolean;
 }
 
-/**
- * What a venue owes us in builder fees now, per asset: the receivable's balance, negated. `owed` while fees are earned
- * and not received; `overpaid` when the ledger records more received than earned, a break for a person (never netted).
- */
-/** The venue's own totals for our builder address against the ledger's, per fee asset (OWNER 288 change 1e). */
 export interface BuilderFeeVenueTotalRow {
   readonly assetId: string;
-  /** What the ledger records as earned at the venue: owed now plus paid out to our builder account. The whole book. */
   readonly ledgerEarned: string;
-  /** The venue's own earned total for our builder address; "0" when the venue lists none in this asset. */
   readonly venueEarned: string;
-  /** What the ledger says the venue owes us now. */
   readonly ledgerOwed: string;
-  /** The venue's own unclaimed figure for our builder address. */
   readonly venueUnclaimed: string;
   readonly earnedMatched: boolean;
   readonly owedMatched: boolean;
@@ -94,7 +48,6 @@ export type BuilderFeeVenueTotals =
   | { readonly state: 'known'; readonly builder: string; readonly asOf: string; readonly rows: readonly BuilderFeeVenueTotalRow[] }
   | { readonly state: 'unknown'; readonly reason: BuilderFeeVenueTotalsUnknown; readonly message: string };
 
-/** `matched` only with every fill and both venue totals matching and at least one fill compared. */
 export type BuilderFeeReconVerdict = 'matched' | 'break' | 'nothing_to_compare' | 'totals_unknown';
 
 export interface BuilderFeeOwed {
@@ -103,20 +56,14 @@ export interface BuilderFeeOwed {
   readonly state: 'owed' | 'overpaid';
 }
 
-/** The routed volume and its builder fees, per fee asset and quote asset. */
 export interface BuilderFeeVolumeRow {
   readonly assetId: string;
   readonly quoteAsset: string;
   readonly fills: number;
-  /** The notional of the routed fills, in the quote asset. */
   readonly volume: string;
-  /** The builder fee the routed fills should carry at their orders' rates. */
   readonly expectedFee: string;
-  /** The builder fee the venue charged on those fills. */
   readonly chargedFee: string;
-  /** Charged less expected over the row. */
   readonly gap: string;
-  /** True only when every routed fill in the row carries exactly its order rate (offsetting gaps never net to green). */
   readonly matched: boolean;
 }
 
@@ -127,17 +74,13 @@ export interface BuilderFeeVolumeGap {
   readonly symbol: string;
   readonly assetId: string;
   readonly volume: string;
-  /** The rate on the order we sent, or null for a fill of no order of ours. */
   readonly feeBps: string | null;
-  /** The fee at the order rate, or null when it can't be worked out (an unknown market, a fee in a third asset). */
   readonly expectedFee: string | null;
   readonly chargedFee: string;
-  /** Charged less expected, or null when there is no expected fee to compare. */
   readonly gap: string | null;
   readonly reason: BuilderFeeVolumeGapReason;
 }
 
-/** One ledger builder-fee transaction, as the export file lists it. */
 export interface BuilderFeeLedgerRecord {
   readonly ledgerTxId: string;
   readonly idempotencyKey: string;
@@ -149,11 +92,8 @@ export interface BuilderFeeLedgerRecord {
   readonly postedAt: string;
 }
 
-/** The builder-fee poster's runs on the venue, for the operations desk. */
 export interface BuilderFeePosterState {
-  /** When a run last read every account and posted or recorded every fill; null when none is recorded. */
   readonly lastCompleteAt: string | null;
-  /** The last stop, with the venue, the account and the fill it stopped at; null when none is recorded. */
   readonly lastStopAt: string | null;
   readonly lastStop: BuilderFeeStop | null;
 }
@@ -164,12 +104,9 @@ export type BuilderFeeReconVenue =
       readonly displayName: string;
       readonly test: boolean;
       readonly state: 'read';
-      /** The time read through: the oldest of the venue's reads behind this result. */
       readonly asOf: string;
       readonly verdict: BuilderFeeReconVerdict;
-      /** True only when the verdict is `matched`. */
       readonly matched: boolean;
-      /** The fills compared fill by fill: every line but a fill that is not ours. */
       readonly compared: number;
       readonly totals: readonly BuilderFeeReconTotal[];
       readonly venueTotals: BuilderFeeVenueTotals;
@@ -192,25 +129,17 @@ export type BuilderFeeReconVenue =
 export interface BuilderFeeRecon {
   readonly from: string;
   readonly to: string;
-  /** True when the period hasn't ended: fills may still arrive, so a green row can still change. */
   readonly periodOpen: boolean;
   readonly venues: readonly BuilderFeeReconVenue[];
 }
 
 export interface BuilderFeeReconDeps {
-  /** The venues we route to. Today one, through the user-venue door; null when the door is off. */
   readonly venue: (() => Promise<UserVenue>) | null;
   readonly ledger: Pick<LedgerClient, 'getTxByKey' | 'balances'>;
   readonly store: BuilderFeeStore;
-  /** The orders we sent with our builder fee, among these venue client order ids, each with its rate (prepared-action-store.ts). */
   readonly routedOrders: (venueId: string, venueClientOrderIds: readonly string[]) => Promise<ReadonlyMap<string, Amount>>;
-  /** Our builder address on the venue (the owner value), or null when it is blank: the venue's totals are then unknown. */
   readonly builder: string | null;
   readonly now: () => Date;
-  /**
-   * Waited on before each account's fills are read (`AccountReadPace`), so a scheduled run spreads its reads instead of
-   * reading every account in one burst. Absent: every account is read at once, as the console's read does.
-   */
   readonly readPace?: { wait(): Promise<void> };
 }
 
@@ -224,35 +153,25 @@ export class BuilderFeeReconError extends Error {
   }
 }
 
-/** How many ledger reads the recon has in flight at once. */
 const LEDGER_READS_AT_ONCE = 8;
 
-/** The longest period one read covers, so a read stays bounded. */
-export const BUILDER_FEE_RECON_MAX_DAYS = 31;
+const BUILDER_FEE_RECON_MAX_DAYS = 31;
 
-/** The fee the ledger records as earned in a `builderFeeEarn` transaction: its one debit, to house builder-fee revenue. */
-export function earnedAmount(tx: LedgerTx): Amount {
+function earnedAmount(tx: LedgerTx): Amount {
   return tx.entries.filter((e) => e.direction === 'debit').reduce((sum, e) => sum + e.amount, 0n);
 }
 
-/** The asset of a `builderFeeEarn` transaction: its debit's. */
-export function earnedAsset(tx: LedgerTx): string | null {
+function earnedAsset(tx: LedgerTx): string | null {
   return tx.entries.find((e) => e.direction === 'debit')?.assetId ?? null;
 }
 
 const BPS = parseAmount('10000');
 
-/** The base and quote asset of a market, from the venue's own market list. */
 export interface FeeMarket {
   readonly baseAsset: string;
   readonly quoteAsset: string;
 }
 
-/**
- * The builder fee a fill should carry at `feeBps`, on the venue's fee basis: the quantity when the fee is charged in the
- * market's base asset (a spot buy pays in what it receives), the notional when it is charged in the quote asset. Rounded
- * up, as a fee is. Null when the fee is in neither asset: the two can't be compared, and the recon names that gap.
- */
 export function expectedBuilderFee(fill: UserVenueFill, market: FeeMarket, feeBps: Amount): Amount | null {
   const basis = fill.feeAsset === market.baseAsset ? fill.amount : fill.feeAsset === market.quoteAsset ? notional(fill) : null;
   return basis === null ? null : div(mul(basis, feeBps, 'ceil'), BPS, 'ceil');
@@ -260,7 +179,7 @@ export function expectedBuilderFee(fill: UserVenueFill, market: FeeMarket, feeBp
 
 const notional = (fill: UserVenueFill) => mul(fill.price, fill.amount, 'ceil');
 
-export function assertReconPeriod(from: Date, to: Date): void {
+function assertReconPeriod(from: Date, to: Date): void {
   if (Number.isNaN(from.getTime()) || Number.isNaN(to.getTime()) || from >= to) {
     throw new BuilderFeeReconError('The period must start before it ends', 'trade.builder_fee_recon_period_invalid');
   }
@@ -335,7 +254,6 @@ export async function builderFeeRecon(deps: BuilderFeeReconDeps, from: Date, to:
   const lines: BuilderFeeReconLine[] = [];
   const ledgerRecords: BuilderFeeLedgerRecord[] = [];
   const totals = new Map<string, { venue: Amount; ledger: Amount }>();
-  // The ledger's transaction under each fill's key, read a few at a time so a long period stays bounded.
   const entries = [...sides.entries()];
   const txs = new Map<string, LedgerTx | null>();
   for (let i = 0; i < entries.length; i += LEDGER_READS_AT_ONCE) {
@@ -358,8 +276,6 @@ export async function builderFeeRecon(deps: BuilderFeeReconDeps, from: Date, to:
     const assetId = side.venue?.feeAsset ?? ledgerAsset ?? side.logged!.assetId;
     let status: BuilderFeeLineStatus;
     if (venueAmount === null && ledgerAmount === null) {
-      // Neither side has it. A refused fill the venue no longer reports is nothing on either side; a fill recorded as
-      // posted whose transaction the ledger no longer has is a break in our own records, listed, never hidden.
       if (side.logged?.status !== 'posted') continue;
       status = 'ledger_missing';
     } else if (venueAmount === null) status = 'not_reported_by_venue';
@@ -367,8 +283,6 @@ export async function builderFeeRecon(deps: BuilderFeeReconDeps, from: Date, to:
       status =
         side.logged?.status === 'refused' ? 'ledger_refused' : side.logged?.status === 'not_our_order' ? 'not_our_order' : 'not_in_ledger';
     else status = ledgerAmount === venueAmount && ledgerAsset === side.venue!.feeAsset ? 'matched' : 'amounts_differ';
-    // Each side's amount counts in its own asset, so two assets never net against each other. A fee that is not ours
-    // counts in neither total.
     if (venueAmount !== null && status !== 'not_our_order') add(side.venue!.feeAsset, venueAmount, 0n);
     if (ledgerAmount !== null) add(ledgerAsset ?? assetId, 0n, ledgerAmount);
     if (tx && ledgerAmount !== null) {
@@ -403,8 +317,6 @@ export async function builderFeeRecon(deps: BuilderFeeReconDeps, from: Date, to:
     (a, b) => a.postedAt.localeCompare(b.postedAt) || a.fillId.localeCompare(b.fillId) || a.venueAccount.localeCompare(b.venueAccount),
   );
 
-  // What the venue owes us now (the receivable's own balance, negative while fees are earned and not yet paid out), and
-  // the orders we routed among the period's fills: two reads that share nothing, run together.
   const ids = [...new Set(inPeriod.map((f) => f.venueClientOrderId).filter((id): id is string => id !== null))];
   const [balances, received, rates, runs] = await Promise.all([
     deps.ledger.balances('treasury', venueBuilderFeeReceivable(venueId, '').ownerId),
@@ -421,8 +333,6 @@ export async function builderFeeRecon(deps: BuilderFeeReconDeps, from: Date, to:
     }))
     .sort((a, b) => a.assetId.localeCompare(b.assetId));
 
-  // The routed volume: fills of the orders we sent with our builder fee, against the fee charged on them. A fill the venue
-  // charged our fee on with no routed order of ours is not routed volume: it is listed as a gap only.
   const volumeSums = new Map<
     string,
     { assetId: string; quoteAsset: string; fills: number; volume: Amount; expected: Amount; charged: Amount; gaps: number }
@@ -547,12 +457,10 @@ type VenueSide =
       readonly builder: string;
       readonly asOf: Date;
       readonly byAsset: ReadonlyMap<string, { earned: Amount; unclaimed: Amount }>;
-      /** Every claim the venue records for our builder address: what it has paid out to us. */
       readonly claims: readonly UserVenueBuilderClaim[];
     }
   | { readonly state: 'unknown'; readonly reason: BuilderFeeVenueTotalsUnknown; readonly message: string };
 
-/** The venue's own builder totals for our address. A venue that can't give them is unknown with its reason, never zero. */
 async function readVenueTotals(venue: UserVenue, builder: string | null): Promise<VenueSide> {
   if (!builder) {
     return {
@@ -568,7 +476,6 @@ async function readVenueTotals(venue: UserVenue, builder: string | null): Promis
   try {
     read = await venue.builderTotals(builder);
   } catch (error) {
-    // A venue that is down fails the whole read (above); a refusal of this one read leaves the fills compared.
     if (!(error instanceof VenueRefusalError) || error.refusal.code === 'venue_down') throw error;
     return { state: 'unknown', reason: 'venue_refused', message: `venue.${error.refusal.code}: ${error.message}` };
   }
@@ -577,8 +484,6 @@ async function readVenueTotals(venue: UserVenue, builder: string | null): Promis
   }
   const byAsset = new Map<string, { earned: Amount; unclaimed: Amount }>();
   for (const a of read.value.value.assets) byAsset.set(a.asset, { earned: a.earned, unclaimed: a.unclaimed });
-  // The venue's claim record for our address: each claim is a payout the ledger receives once (builder-fee-collect.ts).
-  // An adapter that does not read it has nothing collected, so no payout can have been received.
   let claims: readonly UserVenueBuilderClaim[] = [];
   if (venue.builderClaims) {
     try {
@@ -592,10 +497,6 @@ async function readVenueTotals(venue: UserVenue, builder: string | null): Promis
   return { state: 'known', builder: read.value.value.builder, asOf: read.asOf, byAsset, claims };
 }
 
-/**
- * What the ledger has received from the venue, per asset: the credit of the ledger's own `builderFeeReceive` transaction
- * under each claim's key. A claim the ledger has not received yet is still in the receivable, so it counts there.
- */
 async function receivedPayouts(
   ledger: Pick<LedgerClient, 'getTxByKey'>,
   venueId: string,
@@ -617,11 +518,6 @@ async function receivedPayouts(
 
 type Balance = Awaited<ReturnType<LedgerClient['balances']>>[number];
 
-/**
- * Per fee asset, the ledger's earned total (what the venue owes us, the receivable negated, plus every payout the ledger
- * has received from it) and what it owes us, against the venue's own earned and unclaimed figures. Every
- * asset either side holds is a row, so a fee asset only one side knows is a break, never left out.
- */
 function compareVenueTotals(side: VenueSide, receivable: readonly Balance[], paid: ReadonlyMap<string, Amount>): BuilderFeeVenueTotals {
   if (side.state === 'unknown') return side;
   const available = (bs: readonly Balance[]) =>
@@ -633,7 +529,6 @@ function compareVenueTotals(side: VenueSide, receivable: readonly Balance[], pai
     const ledgerOwed = owed.get(assetId) ?? 0n;
     const ledgerEarned = ledgerOwed + (paid.get(assetId) ?? 0n);
     const venue = side.byAsset.get(assetId) ?? { earned: 0n, unclaimed: 0n };
-    // An asset with nothing on either side is no row.
     if (ledgerOwed === 0n && ledgerEarned === 0n && venue.earned === 0n && venue.unclaimed === 0n) continue;
     rows.push({
       assetId,

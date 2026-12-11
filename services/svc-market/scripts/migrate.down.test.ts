@@ -21,8 +21,6 @@ async function fixture() {
   const db = await createTestDatabase({ service: 'market', url, migrations });
   try {
     await db.sql`CREATE TABLE market.__migrations (name text PRIMARY KEY, applied_at timestamptz NOT NULL DEFAULT now())`;
-    // These fixtures test the recorded 0007 reversal only. Earlier schema
-    // migrations were applied by the isolated harness, not claimed by this CLI.
     await db.sql`INSERT INTO market.__migrations (name) VALUES (${migration})`;
     const vendor = randomUUID(),
       seller = randomUUID(),
@@ -40,11 +38,6 @@ async function fixture() {
 
 async function run(db: TestDatabase, down = false) {
   try {
-    // One Node process. `pnpm exec tsx` starts pnpm, then the tsx CLI, then
-    // another node. On a loaded runner that startup exceeds this 10s budget,
-    // the process is signalled, and `code` comes back null — the same shape as
-    // a migration that did not exit 1 or 0. The script, flags, and database
-    // URL are unchanged. The budget is unchanged.
     const result = await execute(process.execPath, ['--import', 'tsx', 'scripts/migrate.ts', ...(down ? ['--down'] : [])], {
       cwd: serviceRoot,
       env: { ...process.env, DATABASE_URL: db.url },
@@ -67,7 +60,6 @@ async function row(db: TestDatabase, purchase: string) {
   return result!.row as Record<string, unknown>;
 }
 
-// Each test shells out to the real migration runner against a fresh database; 5 s is not enough under CI load.
 describe('actual market migration runner down transactions', { timeout: 90_000 }, () => {
   it('rolls back the complete reversal when its tracking-row delete fails', async () => {
     const { db, purchase } = await fixture();
@@ -82,8 +74,6 @@ describe('actual market migration runner down transactions', { timeout: 90_000 }
       expect(await row(db, purchase)).toEqual(original);
       const [tracked] = await db.sql`SELECT name FROM market.__migrations WHERE name = ${migration}`;
       expect(tracked?.name).toBe(migration);
-      // The complete file's triggers/constraints also survive; its column
-      // alone is insufficient proof that all DDL rolled back.
       await expect(db.sql`UPDATE market.purchases SET period_seconds = 7200 WHERE id = ${purchase}`).rejects.toMatchObject({
         code: '23514',
       });
@@ -98,8 +88,6 @@ describe('actual market migration runner down transactions', { timeout: 90_000 }
   it('refuses known periods without clearing terms or the applied marker', async () => {
     const { db, purchase } = await fixture();
     try {
-      // Insert a genuine new known-term claim; the existing NULL snapshot is
-      // immutable and cannot be populated from a current listing afterward.
       const [old] = await db.sql`SELECT * FROM market.purchases WHERE id = ${purchase}`;
       const known = randomUUID();
       await db.sql`INSERT INTO market.purchases (id, listing_id, buyer_id, vendor_id, vendor_user_id, asset_id, price, commission_bps, period_seconds, status) VALUES (${known}, ${old!.listing_id}, ${old!.buyer_id}, ${old!.vendor_id}, ${old!.vendor_user_id}, 'USDT', 10, 500, 3600, 'pending')`;

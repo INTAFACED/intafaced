@@ -27,12 +27,6 @@ import { templateRoutes } from './routes/template.js';
 import { tierRoutes } from './routes/tier.js';
 import { createMemoryStrategyRepository } from './studio/memory-repository.js';
 
-/**
- * Weed project-state#2731: router.ts held every procedure of every area (4,007 lines), so every algo-dev
- * journey edited it and parallel builds collided there (16 merged PRs in 7 days). Now each area's
- * procedures live in routes/<area>.ts and router.ts only composes the areas: the composed router serves exactly the
- * procedures its area files make, under the area's name, and nothing of its own.
- */
 type AnyRouter = { _def: { procedure?: boolean; procedures: Record<string, unknown>; record: Record<string, unknown> } };
 
 const AREAS: Record<string, (core: QuantCore) => unknown> = {
@@ -69,7 +63,6 @@ const deps: QuantRouterDeps = {
   strategies: createMemoryStrategyRepository(),
 };
 
-/** Every procedure path a router (or one procedure) serves, under the area `name`. */
 function paths(r: unknown, name = ''): string[] {
   const def = (r as AnyRouter)._def;
   if (def.procedure) return [name];
@@ -82,7 +75,6 @@ describe('router.ts only composes the areas', () => {
   const composed = createQuantRouter(deps);
 
   it("every top-level entry is one area's, none written in router.ts", () => {
-    // A procedure written into router.ts is an entry no area file made: put it in its area's file, routes/<area>.ts.
     expect(Object.keys(composed._def.record).sort()).toEqual(Object.keys(AREAS).sort());
   });
 

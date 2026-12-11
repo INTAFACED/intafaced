@@ -73,7 +73,7 @@ export interface MarketAssets {
 }
 
 /** One venue's expected cost of the order from its own preview. */
-export function costOf(c: RankedCandidate, side: 'buy' | 'sell', size: Amount, assets: MarketAssets): CandidateCost {
+function costOf(c: RankedCandidate, side: 'buy' | 'sell', size: Amount, assets: MarketAssets): CandidateCost {
   const p = c.preview;
   const fillsNow = p.fill.known ? p.fill.value.amount : null;
   const averagePrice = p.fill.known ? p.fill.value.averagePrice : null;

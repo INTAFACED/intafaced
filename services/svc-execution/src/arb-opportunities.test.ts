@@ -40,7 +40,6 @@ function signed(scopes: string[]) {
 
 const terms = (venueId: string) => ({ feeBps: 5, expectedImpactBps: 0, transferCostBps: 0, latencyGrade: latencyGradeWire(venueId) });
 
-/** TEST books: two venues one unit apart. */
 function testRead(asOfMs: number, overrides: Partial<ArbOpportunityFeedRead> = {}): ArbOpportunityFeedRead {
   return {
     quotes: [

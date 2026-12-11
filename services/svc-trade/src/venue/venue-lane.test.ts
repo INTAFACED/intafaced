@@ -4,10 +4,6 @@ import { VENUE_LANE_HEADER } from '@intafaced/venue-contracts';
 import { HttpUserVenue } from './http-user-venue.js';
 import { installPersonLane } from './venue-lane.js';
 
-/**
- * A venue read made while answering a request says it is a person's; any other (a watch, a poster, a timer) says
- * nothing and is background at the venue, so a new background job never takes the desks' room.
- */
 describe('svc-trade names the lane of each venue read', () => {
   it("a read made inside a request is a person's; the same read from a timer names no lane", async () => {
     const lanes: Array<string | null> = [];

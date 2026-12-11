@@ -12,6 +12,7 @@ import { amount, date } from './money-format';
 import { FailureBox, LoadingLine } from '../../shared/record/record-parts';
 import { approvalCopy } from './withdrawal-approval-copy';
 import { createApprovalReads, requestedApproval, type ApprovalRequest } from './withdrawal-approval-reads';
+import { RefusalReference } from '../../shared/refusal-reference';
 
 export type ApprovalReadContext = { current: () => boolean };
 const href = (id: string) => `/uc/withdraw/approvals?requestId=${encodeURIComponent(id)}`;
@@ -248,7 +249,7 @@ function Detail({ id, current }: { id: string; current: () => boolean }) {
       [t('expires'), <time dateTime={request.expiresAt}>{date(request.expiresAt)}</time>],
       [t('created'), <time dateTime={request.createdAt}>{date(request.createdAt)}</time>],
       [t('decided'), request.decidedAt === null ? t('none') : <time dateTime={request.decidedAt}>{date(request.decidedAt)}</time>],
-      [t('failureCode'), request.failureCode === null ? t('none') : <span lang="und">{request.failureCode}</span>],
+      [t('failureCode'), request.failureCode === null ? t('none') : <RefusalReference code={request.failureCode} />],
     ];
   }
   return (

@@ -1,8 +1,3 @@
-/**
- * One request, several quotes, one accept (real PostgreSQL, J-copy-bots-otc-24 #5): the quotes of a request are read
- * back together, the database refuses a second accepted quote of the same request, and the board groups requests by
- * status with counts and ranks each request's quotes best first, ties to the quote asked earlier. Rows are TEST quotes.
- */
 import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -35,7 +30,6 @@ const principal = (userId: string) => ({ userId, sub: userId, scopes: ['trade:re
 const T0 = new Date('2026-10-30T10:00:00.000Z');
 const window = { from: '2026-10-30T00:00:00.000Z', to: '2026-10-30T23:00:00.000Z', limit: 50 };
 
-/** One quote of request `rfqId`, priced off a TEST mid of 65000 at `spreadBps`. */
 function quote(
   rfqId: string,
   seq: number,
@@ -93,7 +87,6 @@ describe('RFQ with several quotes, in PostgreSQL', () => {
 
   it('saves a request all or none: a quote the database refuses leaves no other quote of that request open', async () => {
     const good = quote('rfq-torn', 1, 'house', 20);
-    // A side the table's check refuses, standing in for any failure part-way through the request.
     const refused = { ...quote('rfq-torn', 2, 'test-lp-1', 10), side: 'neither' as OtcSide };
     await expect(store.saveOpenRequest([good, refused])).rejects.toMatchObject({ code: '23514' });
     expect(await store.listRfq('rfq-torn')).toEqual([]);
@@ -117,23 +110,18 @@ describe('RFQ with several quotes, in PostgreSQL', () => {
   });
 
   it('groups the caller’s requests by status with counts and ranks each request’s quotes, ties to the earlier', async () => {
-    // Open: three quotes; providers 1 and 3 both at 10 bps, so provider 1 (asked second) beats provider 3 (asked third).
     await store.saveOpen(quote('rfq-open', 1, 'test-lp-2', 30));
     await store.saveOpen(quote('rfq-open', 2, 'test-lp-1', 10));
     await store.saveOpen(quote('rfq-open', 3, 'test-lp-3', 10));
-    // Accepted: one quote bound.
     const bound = quote('rfq-accepted', 1, 'house', 20, { at: new Date(T0.getTime() + 1_000) });
     await store.saveOpen(bound);
     await store.saveBound(bound, acceptOtcQuote({ quote: bound, now: T0 }));
-    // Settled.
     const settled = quote('rfq-settled', 1, 'house', 20, { at: new Date(T0.getTime() + 2_000) });
     await store.saveOpen(settled);
     const fill = acceptOtcQuote({ quote: settled, now: T0 });
     await store.saveBound(settled, fill);
     await store.saveSettled(settled, fill, T0);
-    // Expired: priced an hour earlier and never accepted.
     await store.saveOpen(quote('rfq-expired', 1, 'house', 20, { at: new Date(T0.getTime() - 3_600_000) }));
-    // Another account's request never shows.
     await store.saveOpen(quote('rfq-bob', 1, 'house', 20, { userId: BOB }));
 
     const board = await listRfqBoard(db.sql, principal(ALICE), window, new Date(T0.getTime() + 10_000));

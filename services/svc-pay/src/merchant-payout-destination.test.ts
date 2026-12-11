@@ -55,7 +55,6 @@ describe('memoryPayoutDestinations', () => {
       code: 'pay.payout_destination_missing',
     });
     await dests.persist({ merchantId: 'm', railId: 'crypto-native', kind: 'crypto', ref: EVM });
-    // Saved but not verified: its own typed refusal, not "missing" (J-merchant-02 #5).
     await expect(dests.require({ merchantId: 'm', railId: 'crypto-native' })).rejects.toMatchObject({
       code: 'pay.payout_destination_unverified',
     });
@@ -81,7 +80,6 @@ describe('destination states (J-merchant-02 #5)', () => {
       state: 'held',
       activatesAt: at('2026-10-30T12:00:00.001Z'),
     });
-    // Exactly at activatesAt it is active.
     expect(destinationLifecycle({ verified: true, activatesAt: now }, now)).toEqual({ state: 'active', activatesAt: null });
     expect(destinationLifecycle({ verified: true, activatesAt: null }, now)).toEqual({ state: 'active', activatesAt: null });
   });

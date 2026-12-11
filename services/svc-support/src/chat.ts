@@ -1,28 +1,3 @@
-/**
- * Live support chat (SP-chat-01, J-support-public-05).
- *
- * A customer chats with a person from the site or the app, signed in or as a guest; a closed chat becomes one request
- * holding the transcript. Our own channel, so it is built, never labelled not connected. New messages are read with a
- * cursor every `SUPPORT_CHAT_POLL_MS`; a push channel would be a transport change on svc-ws and svc-edge, not here.
- *
- * Identity. A session belongs to the signed principal, or to the account a claim names when svc-support signed that claim
- * for that account (`identityToken`, short-lived, the owner's `SUPPORT_CHAT_IDENTITY_TTL_SECONDS`). Any other claim fails:
- * a signed-in caller keeps their own identity, a caller with no session of ours is a guest. The body never names the owner.
- * Every session has an access token (only its hash is kept), the way back in for a guest or an embedding page.
- *
- * Keys, never clocks or random ids: an open is keyed by its `clientKey`, a message by (session, `clientMessageId`), the
- * request a chat becomes by `chat:<session>`. Close writes first and acts second: the session is closed, then the request is
- * made under its key, then linked; a crash between leaves a closed session that the same close finishes.
- *
- * Owner values, each blank by default and refused by name: the per-chat message rate and its window
- * (`support.chat_rate_limit_unset`), the identity claim lifetime (`support.chat_identity_ttl_unset`) and the pre-chat
- * fields (blank asks for a free-text first message only). A guest's address is sealed with the guest address key and
- * erased after the guest retention, as a guest request's is.
- *
- * Continuing a chat by email (chat-email.ts): a signed-in customer's chat is mailed to their own proved address through
- * svc-identity, and stays open. Without a mailbox, or for a guest (whose address only svc-support holds, sealed), it answers
- * `vendor.email` and leaves the chat as it was.
- */
 import { createHash, createHmac, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
 import type { Sql } from 'postgres';
 import type {
@@ -73,9 +48,6 @@ import { seal } from './guest-requests.js';
 import { refuseCommentSecret, SupportError } from './support-service.js';
 import type { StaffMember } from './desk-staff.js';
 
-// What the chat needs from the rest of the service.
-
-/** The part of the support service a chat uses: the desk's members as they read now, and the request a chat becomes. */
 export interface ChatTicketDesk {
   listStaff(): Promise<StaffMember[]>;
   createTicket(input: {
@@ -85,22 +57,15 @@ export interface ChatTicketDesk {
     body: string;
     clientRequestId: string;
   }): Promise<SupportTicket>;
-  /** Refuses as not found a ticket outside the viewer's desk groups; a missing ticket is left to the caller. */
   assertDeskVisible(viewerId: string, ticketId: string): Promise<void>;
 }
 
-/** The profile type of an account, read from svc-identity per chat; null when identity could not answer. */
 export interface ChatProfileSource {
   profileOf(userId: string): Promise<SupportChatProfileType | null>;
 }
 
-/** Identity not wired: every account reads unread, never an invented type. */
 const UNREAD_PROFILES: ChatProfileSource = { profileOf: async () => null };
 
-/**
- * svc-identity's `GET /internal/campaign-participant/:userId` (`campaignParticipantSchema`), which answers the account
- * type. S2S, read per chat and never kept as a customer copy; any failure or an answer for another account is unread.
- */
 export function createChatProfileClient(
   baseUrl: string,
   internalSecret: string,
@@ -133,25 +98,17 @@ export function createChatProfileClient(
 }
 
 export interface ChatSettings {
-  /** Customer messages one chat may send per window. */
   readonly rateLimit: number | null;
   readonly rateWindowSeconds: number | null;
-  /** How long a signed identity claim works. */
   readonly identityTtlSeconds: number | null;
-  /** The pre-chat fields the owner asks a guest for; empty means a free-text first message only. */
   readonly prechatFields: readonly SupportChatPrechatField[];
-  /** The guest address key (32 bytes as hex), retention and per-address rate, shared with guest requests. */
   readonly addressKey: string | null;
   readonly retentionDays: number | null;
   readonly guestRateLimit: number | null;
   readonly guestRateWindowSeconds: number | null;
-  /** Signs identity claims. Derived from the service's internal secret; never sent anywhere. */
   readonly claimSecret: string;
 }
 
-// Pure rules.
-
-/** Who can answer now, from the desk's members as they read (the heartbeat window already folded in). */
 export function agentsNow(staff: readonly Pick<StaffMember, 'availability'>[]): SupportChatAgents {
   if (staff.some((m) => m.availability === 'online')) return 'online';
   if (staff.some((m) => m.availability === 'busy')) return 'busy';
@@ -162,13 +119,11 @@ const b64 = (value: string | Buffer) => Buffer.from(value).toString('base64url')
 const mac = (secret: string, payload: string) => createHmac('sha256', secret).update(`support.chat.identity.v1:${payload}`).digest();
 const sha256 = (value: string) => createHash('sha256').update(value).digest('hex');
 
-/** A claim naming one account, signed by svc-support, working until `expiresAt`. */
 export function signIdentityClaim(secret: string, userId: string, expiresAt: Date): string {
   const payload = b64(JSON.stringify({ u: userId, e: Math.floor(expiresAt.getTime() / 1000), n: randomBytes(9).toString('base64url') }));
   return `${payload}.${b64(mac(secret, payload))}`;
 }
 
-/** The account a claim names, or null when it is not one svc-support signed, is malformed or has expired. */
 export function verifyIdentityClaim(secret: string, claim: string, now: Date): string | null {
   const [payload = '', signature = '', extra] = claim.split('.');
   if (!payload || !signature || extra !== undefined) return null;
@@ -191,11 +146,6 @@ export type ChatOwner = {
   claimRefusal: string | null;
 };
 
-/**
- * Who a new session belongs to. The signed principal wins; a claim counts only when svc-support signed it and, with a
- * principal present, names that same account. A claim that fails is recorded as refused: the principal keeps its own
- * identity, and with no principal the session is a guest.
- */
 export function ownerOf(principalUserId: string | null, claim: string | undefined, verify: (claim: string) => string | null): ChatOwner {
   if (claim === undefined) return { userId: principalUserId, claim: 'none', claimRefusal: null };
   const named = verify(claim);
@@ -204,17 +154,13 @@ export function ownerOf(principalUserId: string | null, claim: string | undefine
   return { userId: named, claim: 'verified', claimRefusal: null };
 }
 
-/** The transcript as a request body: one line per message, oldest first. Past the body limit it says where the rest is. */
 export function transcriptText(messages: readonly Pick<SupportChatMessage, 'author' | 'body' | 'createdAt'>[], max = 10_000): string {
-  // The labels are not recovery-phrase words, so a label next to a message can never make a run the message alone did not.
   const lines = messages.map((m) => `[${m.createdAt}] ${m.author === 'agent' ? 'Operator' : 'Customer'}: ${m.body}`);
   const full = `Transcript (${messages.length} messages)\n\n${lines.join('\n')}`;
   if (full.length <= max) return full;
   const tail = `\n… the rest of the ${messages.length} messages is in the transcript linked to this request.`;
   return full.slice(0, max - tail.length) + tail;
 }
-
-// The book: where sessions, messages and enquiries are kept.
 
 export type SessionRow = {
   id: string;
@@ -232,9 +178,7 @@ export type SessionRow = {
   lastSeq: number;
   createdAt: string;
   closedAt: string | null;
-  /** The fingerprint of what opened it, so a replayed key with different content is refused. */
   fingerprint: string;
-  /** When the customer continued it by email; from then on each agent reply is mailed into that thread. */
   emailedAt: string | null;
 };
 
@@ -245,36 +189,24 @@ export type NewMessage = { author: 'customer' | 'agent'; authorId: string | null
 export type Rate = { limit: number; windowSeconds: number };
 
 export interface ChatBook {
-  /** Stores a new session with its first message (and enquiry), or answers the session the key already opened. */
   open(
     session: Omit<SessionRow, 'id' | 'lastSeq' | 'ticketId' | 'closedAt' | 'agentId' | 'acceptedAt' | 'status' | 'emailedAt'>,
     first: NewMessage,
     enquiry: EnquiryRow | null,
-    /** The opening message counts against the rate like any other. */
     rate: Rate,
   ): Promise<{ session: SessionRow; first: SupportChatMessage; created: boolean }>;
   get(sessionId: string): Promise<SessionRow | null>;
-  /** The session a key (its hash) opened, or null. */
   byClientKey(clientKeyHash: string): Promise<SessionRow | null>;
-  /**
-   * Adds a message under the session lock: refused on a closed chat, a replayed key answers the stored message, and a
-   * customer message counts against the rate (the window of `at`).
-   */
   add(sessionId: string, message: NewMessage, rate: Rate | null): Promise<SupportChatMessage>;
   after(sessionId: string, after: number, limit: number): Promise<SupportChatMessage[]>;
-  /** Sets the agent on a waiting session. Refuses one that already has an agent or is closed. */
   accept(sessionId: string, agentId: string, at: string): Promise<SessionRow>;
-  /** Marks the session closed (once; a second close changes nothing). */
   close(sessionId: string, by: string, at: string): Promise<SessionRow>;
-  /** Records that the chat was continued by email (the first time; later calls keep it). */
   markEmailed(sessionId: string, at: string): Promise<SessionRow>;
-  /** Links the closed session to its request and writes the request's source row (once). */
   link(sessionId: string, ticketId: string): Promise<SessionRow>;
   openSessions(limit: number): Promise<SessionRow[]>;
   enquiries(sessionId: string | undefined, limit: number): Promise<SupportChatEnquiry[]>;
   sourceOf(ticketId: string): Promise<SessionRow | null>;
   eraseDue(now: string, batch: number): Promise<number>;
-  /** Counts one guest open for a (keyed) address in a window; answers the count including this one. */
   countGuestOpen(addressKey: string, window: number): Promise<number>;
 }
 
@@ -387,14 +319,12 @@ export class MemoryChatBook implements ChatBook {
     return s;
   }
   async openSessions(limit: number) {
-    // Oldest first, as the Postgres book orders them.
     return [...this.sessions.values()]
       .filter((s) => s.status !== 'closed')
       .sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id))
       .slice(0, limit);
   }
   async enquiries(sessionId: string | undefined, limit: number) {
-    // Newest first, as the Postgres book orders them.
     return [...this.enquiryRows.entries()]
       .filter(([sid]) => sessionId === undefined || sid === sessionId)
       .sort(([, a], [, b]) => b.createdAt.localeCompare(a.createdAt) || b.id.localeCompare(a.id))
@@ -489,7 +419,6 @@ const fromMessage = (r: MessageDb): SupportChatMessage => ({
   createdAt: iso(r.created_at)!,
 });
 
-/** One transaction on a reserved connection: committed, or rolled back on any throw. */
 async function inTransaction<T>(sql: Sql, body: (tx: Sql) => Promise<T>): Promise<T> {
   const conn = await sql.reserve();
   try {
@@ -674,9 +603,6 @@ export class SqlChatBook implements ChatBook {
   }
 }
 
-// The service.
-
-/** Who is calling a session door: the signed principal's account, if any, and the access token the body carried. */
 export type ChatCaller = { userId: string | null; accessToken?: string };
 
 export class SupportChat {
@@ -685,7 +611,6 @@ export class SupportChat {
     private readonly desk: ChatTicketDesk,
     private readonly profiles: ChatProfileSource,
     private readonly settings: ChatSettings,
-    /** Reads the contact channels' chat hours (the owner's, or null). */
     private readonly hours: () => Promise<string | null>,
     private readonly now: () => Date = () => new Date(),
     private readonly mail: ChatMailPort = NO_CHAT_MAIL,
@@ -714,15 +639,12 @@ export class SupportChat {
     const rate = this.rate();
     refuseCommentSecret(input.message);
     const prechat = input.prechat ?? {};
-    // What the page sent, not what it was decided to be: a retry after a claim expired or a sign-in lapsed still finds its
-    // chat. The key is the capability, so whoever holds it gets the chat back as it was opened.
     const fingerprint = sha256(JSON.stringify([input.identity ?? null, prechat.name ?? null, prechat.email ?? null, input.message]));
     const known = await this.knownOpen(input.clientKey, fingerprint);
     if (known) return known;
 
     const owner = ownerOf(principalUserId, input.identity, (claim) => verifyIdentityClaim(this.settings.claimSecret, claim, this.now()));
     const guest = owner.userId === null;
-    // A guest answers the owner's pre-chat fields, and nothing else; an account's identity is its own, so it sends none.
     const asked = new Set(this.settings.prechatFields);
     for (const field of Object.keys(prechat) as SupportChatPrechatField[])
       if (!guest || !asked.has(field)) throw new SupportError(`the pre-chat form does not ask for ${field}`, SUPPORT_CHAT_PRECHAT_INVALID);
@@ -748,8 +670,6 @@ export class SupportChat {
     }
     const profileType = guest ? null : await this.profiles.profileOf(owner.userId!);
     const at = this.now().toISOString();
-    // The token is derived from the key (a 256-bit capability the page made), so a lost answer is recovered by opening with
-    // the same key again; only the key's hash and the token's hash are kept.
     const accessToken = this.accessTokenOf(input.clientKey);
     const opened = await this.book.open(
       {
@@ -776,11 +696,6 @@ export class SupportChat {
     return createHmac('sha256', this.settings.claimSecret).update(`support.chat.access.v1:${clientKey}`).digest('base64url');
   }
 
-  /**
-   * A guest's opens per address per window, under the guest request limit (`SUPPORT_GUEST_RATE_LIMIT` per
-   * `SUPPORT_GUEST_RATE_WINDOW_SECONDS`). The address is counted under a keyed hash, so the count names no one without the
-   * service's key. Opens with no address are bounded by Edge's per-caller rate limit.
-   */
   private async countGuestOpen(email: string): Promise<void> {
     const { guestRateLimit: limit, guestRateWindowSeconds: seconds } = this.settings;
     if (limit === null || seconds === null) throw new SupportError('the guest rate limit is not set', SUPPORT_GUEST_RATE_LIMIT_UNSET);
@@ -789,7 +704,6 @@ export class SupportChat {
     if (opened > limit) throw new SupportError('too many chats from this address for now', SUPPORT_GUEST_RATE_LIMITED);
   }
 
-  /** A key that already opened a chat answers that chat (the same content) or is refused (different content). */
   private async knownOpen(clientKey: string, fingerprint: string): Promise<SupportChatOpenResult | null> {
     const prior = await this.book.byClientKey(sha256(clientKey));
     if (!prior) return null;
@@ -798,7 +712,6 @@ export class SupportChat {
     return { session: this.view(prior), accessToken: this.accessTokenOf(clientKey), first: first! };
   }
 
-  /** The session, if the caller may use it: its own account's principal, or the access token. Anything else reads as none. */
   private async session(sessionId: string, caller: ChatCaller): Promise<SessionRow> {
     const s = await this.book.get(sessionId);
     const byAccount = s !== null && s.userId !== null && caller.userId === s.userId;
@@ -834,19 +747,12 @@ export class SupportChat {
     return this.view(await this.finish(session.id, session.userId ?? `guest:${session.id}`));
   }
 
-  /**
-   * Continue by email: the signed-in owner's chat is mailed to their own proved address (once per chat a day) and stays
-   * open. A guest, or no mailbox, answers `vendor.email` and leaves the chat as it was.
-   */
   async continueByEmail(caller: ChatCaller, sessionId: string): Promise<SupportChatEmailResult> {
     const session = await this.session(sessionId, caller);
     if (session.status === 'closed') throw new SupportError('this chat is closed', SUPPORT_CHAT_CLOSED);
-    // Only the signed-in owner can send their chat to their own mailbox; a page holding the chat's token cannot.
     if (session.userId !== null && caller.userId === session.userId) {
       const now = this.now();
       const sent = await this.mail.send(chatMailRequest({ sessionId: session.id, userId: session.userId, now }));
-      // Mailed first, then recorded: a crash between leaves the chat unmarked, and asking again the same day answers the
-      // same mail and marks it.
       if (sent) return { status: 'emailed', session: this.view(await this.book.markEmailed(session.id, now.toISOString())) };
     }
     return { status: 'not_connected', code: 'vendor.email', session: this.view(session) };
@@ -873,8 +779,6 @@ export class SupportChat {
       { author: 'agent', authorId: agentId, clientMessageId: input.clientMessageId, body: input.body, at: this.now().toISOString() },
       null,
     );
-    // A chat continued by email gets each agent reply in that thread, under the reply's own key: stored first, then mailed,
-    // so a crash between is finished by the same reply sent again (its key answers the stored message and the same mail).
     if (s.emailedAt !== null && s.userId !== null)
       await this.mail.send(chatMailRequest({ sessionId: s.id, userId: s.userId, now: this.now(), reply: message }));
     return message;
@@ -890,7 +794,6 @@ export class SupportChat {
     };
   }
 
-  /** The accepting agent ends their chat; a lead may end any chat (one nobody took, or for someone who left). */
   async deskClose(agentId: string, sessionId: string): Promise<SupportChatDeskSession> {
     const me = (await this.desk.listStaff()).find((m) => m.userId === agentId);
     if (!me) throw new SupportError('only desk staff can end a chat', 'support.not_staff');
@@ -904,7 +807,6 @@ export class SupportChat {
     return this.book.enquiries(sessionId, limit);
   }
 
-  /** Desk scope first: a ticket the operator may not see answers not found, as on every operator door. */
   async requestSource(operatorId: string, ticketId: string): Promise<SupportRequestSource | null> {
     await this.desk.assertDeskVisible(operatorId, ticketId);
     const s = await this.book.sourceOf(ticketId);
@@ -923,7 +825,6 @@ export class SupportChat {
     return this.book.eraseDue(this.now().toISOString(), batch);
   }
 
-  /** Close, then the request under `chat:<session>`, then the link. Each step is safe to repeat. */
   private async finish(sessionId: string, by: string): Promise<SessionRow> {
     const closed = await this.book.close(sessionId, by, this.now().toISOString());
     if (closed.ticketId !== null) return closed;

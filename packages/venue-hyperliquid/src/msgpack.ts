@@ -1,5 +1,5 @@
 /**
- * A small, exact MessagePack encoder for Hyperliquid action hashing.
+ * External: A small, exact MessagePack encoder for Hyperliquid action hashing.
  *
  * Hyperliquid's L1 action hash is keccak256 over `msgpack.packb(action)` (the
  * official Python SDK, `msgpack-python` defaults) followed by the nonce and the
@@ -45,11 +45,9 @@ class Writer {
   bytes(bs: Uint8Array): void {
     for (const b of bs) this.chunks.push(b);
   }
-  /** Big-endian unsigned integer of `width` bytes. */
   uint(value: bigint, width: number): void {
     for (let i = width - 1; i >= 0; i -= 1) this.byte(Number((value >> BigInt(i * 8)) & 0xffn));
   }
-  /** Big-endian two's complement of `width` bytes. */
   int(value: bigint, width: number): void {
     const mod = 1n << BigInt(width * 8);
     this.uint(value < 0n ? value + mod : value, width);
@@ -128,7 +126,6 @@ function writeValue(w: Writer, value: MsgpackValue, path: string): void {
       return;
     case 'string': {
       const bytes = utf8.encode(value);
-      // str8 (0xd9) exists in the msgpack spec msgpack-python writes with use_bin_type=True (its default).
       writeLength(w, bytes.length, { base: 0xa0, max: 31 }, [0xd9, 0xda, 0xdb]);
       w.bytes(bytes);
       return;
@@ -159,7 +156,6 @@ function writeValue(w: Writer, value: MsgpackValue, path: string): void {
   }
 }
 
-/** Encode `value` exactly as msgpack-python's `packb` does for the same Python value. */
 export function encodeMsgpack(value: MsgpackValue): Uint8Array {
   const w = new Writer();
   writeValue(w, value, '$');

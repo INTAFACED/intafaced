@@ -8,8 +8,6 @@ import { afterAll, describe, expect, it } from 'vitest';
 import { AlertQuotaReachedError, PostgresAlertStore } from './store.js';
 import { PostgresWatchRuleStore } from './watch-rules.js';
 
-/** The Postgres engine of watchlist alerts (J-charts-desk-09 #7): the rule and its alerts written together, or not at all. */
-
 const URL = process.env.TEST_DATABASE_URL_NOTIFY ?? 'postgres://svc_notify:svc_notify@localhost:5433/intafaced_test';
 const here = dirname(fileURLToPath(import.meta.url));
 const migration = (f: string) => readFileSync(join(here, '..', '..', 'drizzle', f), 'utf8');
@@ -21,7 +19,6 @@ const MIGRATIONS = [
   '0018_notify_alert_conditions.sql',
   '0019_notify_alert_extra_conditions.sql',
   '0020_notify_alert_stopped.sql',
-  // 0022 copies the old trigger log from 0021's table, so on a fresh database it applies only after 0021.
   '0021_notify_alert_triggers.sql',
   '0022_notify_alert_frequency.sql',
   '0026_notify_alert_burst.sql',
@@ -31,7 +28,6 @@ const MIGRATIONS = [
   '20261201025955_notify_alert_venue_market.sql',
 ];
 
-// Runs against a real database every time: CI provides it. Without one the suite fails, and says so.
 const sql = postgres(URL, { max: 3, onnotice: () => undefined });
 await assertTestDatabase(sql, 'svc-notify watch-rules.pg.test');
 for (const f of MIGRATIONS) await sql.unsafe(migration(f)).catch(() => undefined);

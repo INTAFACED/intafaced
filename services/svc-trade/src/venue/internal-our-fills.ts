@@ -22,7 +22,7 @@ import { VenueRefusalError, type UserVenueAccount, type UserVenueFill } from '@i
 import { builderFeeVenueAccount } from '../builder-fee/builder-fee-store.js';
 import type { PreparedActionStore } from './prepared-action-store.js';
 
-export const INTERNAL_OUR_FILLS_CALLERS: ReadonlySet<string> = new Set(['svc-campaigns']);
+const INTERNAL_OUR_FILLS_CALLERS: ReadonlySet<string> = new Set(['svc-campaigns']);
 const USER_ID = /^[A-Za-z0-9_:.@-]{1,128}$/;
 
 export interface OurFill {

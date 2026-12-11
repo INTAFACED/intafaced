@@ -7,6 +7,7 @@ import { Button } from '@intafaced/ui/lit';
 import { supportEventsCopy } from './support-events-copy';
 import { EmptyNote, FailureNote, Waiting } from './volt-parts';
 import { localeDateTime } from '@intafaced/i18n/display';
+import { Stamp } from '../../shared/Stamp';
 
 export type SupportEvent = SupportTicketEvent;
 
@@ -115,7 +116,9 @@ export function SupportEvents({ ticketId, ticketUpdatedAt }: { ticketId: string;
                             <dt>
                               <Copy k="recordedAt" />
                             </dt>
-                            <dd lang="zxx">{event.occurredAt}</dd>
+                            <dd lang="zxx">
+                              <Stamp at={event.occurredAt} />
+                            </dd>
                           </div>
                         </dl>
                       </details>

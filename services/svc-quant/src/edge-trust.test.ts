@@ -1,8 +1,3 @@
-/**
- * The edge principal is verified with the shared secret AND, when configured, the edge's public key.
- * The trust settings come from the service's edge env settings through `edgeTrustFromEnv`; that index.ts hands
- * them to its edge context is proven by booting it (index-boot.test.ts).
- */
 import { describe, expect, it } from 'vitest';
 import { edgeEnvSchema, edgeTrustFromEnv, loadEnv } from '@intafaced/config';
 import {

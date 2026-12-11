@@ -16,7 +16,6 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const SCRIPT = join(ROOT, 'tooling', 'ci', 'lint-ratchet.mjs');
 const OXLINT = join(ROOT, 'node_modules', '.bin', 'oxlint');
 const skip = { skip: !existsSync(OXLINT) && 'no node_modules' };
-// A hook's GIT_* variables would point git at the real repository; CI's GITHUB_ACTIONS would make it fetch main.
 const ENV = Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('GIT_') && k !== 'GITHUB_ACTIONS'));
 
 const CAST = 'export const n = ("1" as unknown as number) + 1;\n';
@@ -26,7 +25,6 @@ const CONFIG = {
   rules: { 'garden/no-double-cast': 'error', 'garden/no-promise-copy': 'error' },
 };
 
-/** A repository whose main holds the config, the real plugin, `starts` and `onMain`; returns helpers to plant a pull request. */
 function repo(starts, config = CONFIG, onMain = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'lint-ratchet-'));
   const git = (...args) => execFileSync('git', args, { cwd: dir, env: ENV, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
@@ -156,7 +154,6 @@ test("main's ratchet.json fails a new fixed wait in a journey and in a unit test
   }
   const k = repo(starts, { ...CONFIG, rules: { ...CONFIG.rules, ...waits } });
   try {
-    // A garden rule silenced in a test file counts like one silenced anywhere (intafaced #9041).
     const silenced = k.pr({
       'apps/customer/tests/real-app/y.pw.mjs':
         'export async function t(page) {\n  // oxlint-disable-next-line garden/no-wait-for-timeout -- proves no second toast arrives\n  await page.waitForTimeout(500);\n}\n',
@@ -187,10 +184,8 @@ test('one rule with several kinds: a removed copy of one kind never pays for an 
     { [svc]: 'export const get = (u: string) => fetch(u);\n' },
   );
   try {
-    // The known-good state: the same kind removed and added in one file passes.
     const same = r.pr({ [svc]: 'export const get = (u: string) => fetch(`${u}/v2`);\n' });
     assert.equal(same.code, 0, same.out);
-    // The planted fault: the fetch copy goes and a local money scale arrives in the same file.
     const { code, out } = r.pr({ [svc]: 'export const SCALE = 10n ** 18n;\n' });
     assert.equal(code, 1, out);
     assert.match(out, /garden\/use-shared-helper\[local-scale\] rose from 0 to 1/u);
@@ -201,7 +196,6 @@ test('one rule with several kinds: a removed copy of one kind never pays for an 
 
 test('the verdict: names and sums', () => {
   assert.equal(ruleOf({ code: 'garden(no-double-cast)' }), 'garden/no-double-cast');
-  // One rule, several kinds: each kind is its own count, so one kind's removal never pays for another's addition.
   assert.equal(
     ruleOf({ code: 'garden(use-shared-helper)', message: '[local-scale] local `10n ** 18n` scale: import the scale' }),
     'garden/use-shared-helper[local-scale]',
@@ -225,8 +219,6 @@ test('a rule that replaced a test of added files fails in an added file even whe
   }
 });
 
-// project-state#2963: main's config turns on four built-in rules for service and package source outside tests; each
-// planted new finding in a touched file fails and prints its fix, and an untouched file's old findings do not count.
 const REAL_CONFIG = JSON.parse(readFileSync(join(ROOT, '.oxlintrc.json'), 'utf8'));
 const REAL_STARTS = JSON.parse(readFileSync(join(ROOT, 'tooling', 'lint', 'ratchet.json'), 'utf8'));
 const OLD = 'services/svc-x/src/old.ts';
@@ -269,7 +261,6 @@ test('a new suppression in a touched product file fails like the finding it sile
   try {
     const held = r.pr({ [silenced]: '// oxlint-disable-next-line no-console -- kept\nconsole.log(2);\n' });
     assert.equal(held.code, 0, held.out);
-    // The past mistake (product suppressions rose 89 to 100, 11 to 18 Nov): a finding silenced instead of fixed.
     const { code, out } = r.pr({
       'services/svc-x/src/new.ts': 'export function f() {\n  // oxlint-disable-next-line no-console -- quiet\n  console.log("x");\n}\n',
     });
@@ -302,9 +293,6 @@ test('suppressions: names, lines and the test-file door', () => {
   assert.ok(!countedIn('services/a/src/x.test.ts', 'suppression/no-console'));
 });
 
-// The past mistake (intafaced #9041, planted 19 Nov on main c198fc1b): in a test file a suppression got a new garden-rule
-// copy past the ratchet, because test-file suppressions were not counted at all. The directive is spelled in two pieces so
-// this file's own text holds none.
 const OFF = ['oxlint', 'disable'].join('-');
 test('a new suppression of a garden rule, or a bare disable, in a test file fails; other test-file suppressions stay free', skip, () => {
   const oldTest = 'services/svc-x/src/router.test.ts';
@@ -334,8 +322,6 @@ test('a new suppression of a garden rule, or a bare disable, in a test file fail
   }
 });
 
-// Garden plan v2's one rule (project-state#4359): a rule a change turns on lands at zero over the whole tree.
-// Split so this file holds no suppression of its own.
 const QUIET = `// oxlint-${'disable'}-next-line garden/no-double-cast -- the reason it stays`;
 const WITHOUT_CAST = { ...CONFIG, rules: { 'garden/no-promise-copy': 'error' } };
 
@@ -395,10 +381,8 @@ test('a rule main turned on after the branch began is not new here: its fresh su
   }
 });
 
-/** `k` double casts, each its own name. */
 const casts = (k) => Array.from({ length: k }, (_, i) => `export const n${i} = ("1" as unknown as number) + 1;\n`).join('');
 
-/** `r`'s main deletes `path` (at `date`, git's --date form), and its pull request branch starts again from there. */
 function mainDeletes(r, path, date) {
   r.git('checkout', '-q', 'main');
   r.write({ [path]: null });

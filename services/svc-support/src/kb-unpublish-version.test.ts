@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { SupportService } from './support-service.js';
 
-// An unpublished article answers null on get, whichever version is named.
 describe('getKbArticle hides unpublished articles even when a version is named', () => {
   it('returns null for every version after unpublishKb', async () => {
     const svc = new SupportService();

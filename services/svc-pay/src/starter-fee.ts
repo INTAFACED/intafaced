@@ -11,7 +11,7 @@
 
 import { MAX_FEE_BPS } from './fee-bps-bound.js';
 
-export const STARTER_FEE_ENV = 'PAY_MERCHANT_STARTER_FEE_BPS';
+const STARTER_FEE_ENV = 'PAY_MERCHANT_STARTER_FEE_BPS';
 
 class MerchantStarterFeeBootError extends Error {
   constructor(message: string) {
@@ -65,7 +65,7 @@ function appEnvName(env: StarterFeeEnv): string {
 }
 
 /** True only for the local test stack's APP_ENV. Unset is not local. */
-export function isLocalTestAppEnv(env: StarterFeeEnv): boolean {
+function isLocalTestAppEnv(env: StarterFeeEnv): boolean {
   return env.APP_ENV === 'dev' || env.APP_ENV === 'test';
 }
 

@@ -16,8 +16,6 @@
 import { createCipheriv, createDecipheriv, createHash, randomBytes, randomUUID } from 'node:crypto';
 import type { Sql, TransactionSql } from 'postgres';
 
-export const VIP_PROOF_KEY_ENV = 'TRADE_VIP_PROOF_KEY';
-
 /** The largest proof the owner may allow: the route reads at most this, base64-encoded, in one body. */
 export const VIP_PROOF_MAX_BYTES_CEILING = 5 * 1024 * 1024;
 

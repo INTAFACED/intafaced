@@ -8,12 +8,6 @@ import type {
 } from '@intafaced/contracts';
 import { WithdrawalFreezes, type IdentityWithdrawalFreeze } from './withdrawal-freeze.js';
 
-/**
- * A withdrawal freeze asked from a request (J-support-public-20 #7): svc-identity records it for the request's own
- * customer, with the agent as the signed principal; an identity with no answer, or an answer about anyone else, claims
- * nothing; a closed request takes no freeze.
- */
-
 const CUSTOMER = '11111111-1111-4111-8111-111111111111';
 const OTHER = '22222222-2222-4222-8222-222222222222';
 const OPERATOR = '33333333-3333-4333-8333-333333333333';

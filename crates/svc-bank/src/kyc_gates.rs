@@ -1,10 +1,3 @@
-//! KYC capability gates (`kyc.gates.read`, I-kyc-compliance-07), asked of svc-identity per money-moving action.
-//!
-//! Service-signed `GET /trpc/kyc.gates.read?input={"userId":"..."}`. Any transport, status, off-contract or
-//! wrong-user failure is `bank.kyc_gates_unavailable`; no `IDENTITY_URL` is `bank.kyc_gates_unset`. A capability
-//! compliance switched off (`inactive`) refuses `bank.capability_inactive`; one not yet `active` refuses
-//! `bank.capability_required`. Nothing is cached or copied.
-
 use std::collections::BTreeMap;
 
 use service_kit::http::{Fetch, HttpRequest};
@@ -16,7 +9,6 @@ use crate::partner::refuse;
 
 const FETCH_MS: u64 = 3_000;
 
-/// The five capabilities declared by `packages/contracts/src/identity-kyc-capabilities.ts`.
 pub const CAPABILITIES: [&str; 5] = [
     "custody_crypto",
     "custody_fiat",
@@ -25,7 +17,6 @@ pub const CAPABILITIES: [&str; 5] = [
     "trade_crypto",
 ];
 
-/// ISO-4217 fiat codes matching `packages/config/src/fiat.ts`.
 const FIAT_CODES: &[&str] = &[
     "AED", "AFN", "ALL", "AMD", "ANG", "AOA", "ARS", "AUD", "AWG", "AZN", "BAM", "BBD", "BDT",
     "BGN", "BHD", "BND", "BOB", "BRL", "BSD", "BWP", "BZD", "CAD", "CDF", "CHF", "CLP", "CNY",
@@ -39,7 +30,6 @@ const FIAT_CODES: &[&str] = &[
     "XPF", "ZAR", "ZMW",
 ];
 
-/// Whether moving `asset_id` requires `transfer_fiat` (ISO-4217 fiat) or `transfer_crypto`.
 pub fn transfer_capability_for_asset(asset_id: &str) -> &'static str {
     let code = asset_id.trim().to_ascii_uppercase();
     if FIAT_CODES.binary_search(&code.as_str()).is_ok() {
@@ -64,12 +54,9 @@ pub struct KycGatesState {
 }
 
 pub trait KycGates: Send + Sync {
-    /// The person's live capabilities now, or `bank.kyc_gates_unavailable` / `bank.kyc_gates_unset`.
     fn read(&self, user_id: &str) -> Result<KycGatesState, Refusal>;
 }
 
-/// Checks `capability` via `kyc.gates.read`. `None` is a test-only unwired seam; production always wires
-/// `IdentityKycGates` or `UnconfiguredKycGates`.
 pub fn assert_capability_active(
     gates: Option<&dyn KycGates>,
     user_id: &str,
@@ -95,7 +82,6 @@ pub fn assert_capability_active(
     }
 }
 
-/// No `IDENTITY_URL`: every ask refuses fail-closed.
 pub struct UnconfiguredKycGates;
 
 impl KycGates for UnconfiguredKycGates {

@@ -4,12 +4,6 @@ import { CLOSE_POLICY, DepthHub, type DepthSink } from './depth/hub.js';
 import type { DepthSource } from './depth/source.js';
 import { isLiveZeroTapeFrame, TradeHub, type TradeSink } from './trade/hub.js';
 
-/**
- * Empty ≠ zero. A public trades hub must not emit `{ trades: [] }` (or JSON
- * `[]`) that a client can read as a live zero tape. Unknown markets stay a
- * typed close. No invented prints or mids.
- */
-
 const MARKET = 'BTC-USDT';
 
 function liveSnapshot(sequence: number, marketId = MARKET): DepthSnapshot {
@@ -71,7 +65,6 @@ function depthHub(source: FakeSource) {
   });
 }
 
-/** Done-bar: a client must not be able to read [] as a live zero tape. */
 function expectNoLiveZeroTape(frames: readonly string[]): void {
   for (const frame of frames) {
     expect(isLiveZeroTapeFrame(frame), `live zero tape on the wire: ${frame}`).toBe(false);

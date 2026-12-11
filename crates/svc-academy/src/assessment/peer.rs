@@ -1,6 +1,3 @@
-//! Rubrics and peer or self review on an assignment (`curriculum/peer-review.ts`). Each review is one row keyed
-//! `peer:<assignment>:<reviewer>:<author>`, written when the work is handed out and completed once with the marks.
-
 use postgres::GenericClient;
 
 use crate::db::Store;
@@ -15,12 +12,10 @@ use super::{
 };
 use crate::errors::Refusal;
 
-/// `hundredths(level)`: "1.5" is 150.
 pub fn hundredths(level: &str) -> i128 {
     parse_amount(level).unwrap_or(Amount::ZERO).scaled() / 10_i128.pow(16)
 }
 
-/// `rubricTotal(marks)`.
 pub fn rubric_total(marks: &[String]) -> String {
     let sum: i128 = marks.iter().map(|m| hundredths(m)).sum();
     let fraction = format!("{:02}", sum % 100);
@@ -35,7 +30,6 @@ pub fn rubric_total(marks: &[String]) -> String {
 const STEPS: &str = "SELECT s.revision, s.peer, s.peer_count, s.self, s.rubric_id::text AS rubric_id, r.criteria::text AS criteria \
     FROM academy.assignment_review_steps s LEFT JOIN academy.assignment_rubrics r ON r.id = s.rubric_id WHERE s.item_id = $1::text::uuid";
 
-/// `reviewStepsOf(sql, itemId)`: null until first saved.
 pub fn review_steps_of<C: GenericClient>(
     c: &mut C,
     item_id: &str,
@@ -104,7 +98,6 @@ pub fn review_steps_of<C: GenericClient>(
     ])))
 }
 
-/// `assertPeerCountsSet(sql, courseId)`.
 pub fn assert_peer_counts_set<C: GenericClient>(c: &mut C, course_id: &str) -> Result<(), Refusal> {
     let unset = first(
         c,
@@ -124,18 +117,15 @@ pub fn assert_peer_counts_set<C: GenericClient>(c: &mut C, course_id: &str) -> R
     Ok(())
 }
 
-/// The review steps as staff save them.
 pub struct StepsInput<'a> {
     pub item_id: &'a str,
     pub revision: i64,
     pub peer: bool,
     pub peer_count: Option<i64>,
     pub self_review: bool,
-    /// `criteria` as the input schema returned it (names trimmed).
     pub criteria: &'a [Json],
 }
 
-/// `save(input)`.
 pub fn save(pool: &Store, input: &StepsInput<'_>, operator: &str, now: i64) -> Result<(), Refusal> {
     begin(pool, |tx| {
         let item = first(
@@ -251,7 +241,6 @@ pub fn save(pool: &Store, input: &StepsInput<'_>, operator: &str, now: i64) -> R
     })
 }
 
-/// `isDeepStrictEqual(a, b)` over JSON: objects compare by their own keys, in any order.
 pub fn deep_strict_equal(a: &Json, b: &Json) -> bool {
     match (a, b) {
         (Json::Array(x), Json::Array(y)) => {
@@ -270,7 +259,6 @@ pub fn deep_strict_equal(a: &Json, b: &Json) -> bool {
     }
 }
 
-/// `openTask(tx, itemId, userId, kind)`.
 fn open_task<C: GenericClient>(
     c: &mut C,
     item_id: &str,
@@ -335,7 +323,6 @@ fn open_task<C: GenericClient>(
     ])))
 }
 
-/// `handOut(...)`: a second hand-out of the same pair is the same row.
 fn hand_out<C: GenericClient>(
     c: &mut C,
     item_id: &str,
@@ -355,7 +342,6 @@ fn hand_out<C: GenericClient>(
     Ok(())
 }
 
-/// `stateIn(tx, itemId, userId, now)`.
 pub fn state_in<C: GenericClient>(
     c: &mut C,
     item_id: &str,
@@ -485,12 +471,10 @@ pub fn state_in<C: GenericClient>(
     Ok(at("done", None))
 }
 
-/// `state(input)`.
 pub fn state(pool: &Store, item_id: &str, user_id: &str, now: i64) -> Result<Json, Refusal> {
     begin(pool, |tx| state_in(tx, item_id, user_id, now))
 }
 
-/// `submit(input)`: one review's marks, then the learner's next stage.
 pub fn submit(
     pool: &Store,
     item_id: &str,
@@ -549,7 +533,6 @@ pub fn submit(
     })
 }
 
-/// `file(input)`: the file handed to the caller to review, read back from our store and checked against its SHA-256.
 pub fn file(
     pool: &Store,
     storage: Option<&StorageConfig>,

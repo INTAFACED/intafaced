@@ -1,7 +1,3 @@
-//! The tournament calls through the door, as the app calls them, on real Postgres; and the pins the TypeScript keeps
-//! by reading its own source (`tournaments/wire-tx-atomic.test.ts`, `tournaments/tournaments.policy-route.test.ts`,
-//! `season-standings-sql-limit-unset.test.ts`, `list-remaining-sql-lists-limit-unset.test.ts` for `listSeasons`, and
-//! `tournaments/tournament-compose-pin.test.ts`), held here to the Rust source that replaced it.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -105,7 +101,6 @@ fn a_season_runs_its_whole_life_through_the_door() {
     assert_eq!(str_at(&season, "confirmOperatorId"), APPROVER);
     let id = str_at(&season, "id").to_owned();
 
-    // Reads.
     let reader = principal(OPERATOR, &["academy:read"], false);
     let listed = call(
         &door,
@@ -143,7 +138,6 @@ fn a_season_runs_its_whole_life_through_the_door() {
         Some("academy.seasons_list_limit_unset")
     );
 
-    // A standing refuses while scheduled.
     let early = call(
         &door,
         &op,
@@ -257,7 +251,6 @@ fn a_season_runs_its_whole_life_through_the_door() {
         Some("academy.standings_limit_unset")
     );
 
-    // The calendar, at a given time and now.
     let at = call(
         &door,
         &reader,
@@ -283,7 +276,6 @@ fn a_season_runs_its_whole_life_through_the_door() {
     );
     assert_eq!(data(&now).get("scoreWindowOpen"), Some(&Json::Bool(true)));
 
-    // Freeze through the door, and its audit.
     let admin = principal(OPERATOR, &["admin:read"], false);
     let before = call(
         &door,
@@ -325,7 +317,6 @@ fn a_season_runs_its_whole_life_through_the_door() {
     assert_eq!(str_at(&standings[0], "userId"), BOB);
     assert_eq!(standings[0].get("score"), Some(&Json::int(9)));
 
-    // frozen → live is closed.
     let reopen = call(
         &door,
         &op,
@@ -339,7 +330,6 @@ fn a_season_runs_its_whole_life_through_the_door() {
     assert_eq!(reopen.0, 400);
     assert_eq!(cause(&reopen).as_deref(), Some("academy.season_invalid"));
 
-    // A missing season.
     let missing = call(
         &door,
         &reader,
@@ -378,7 +368,6 @@ fn a_write_without_an_approval_refuses_before_anything_is_stored() {
         .unwrap()
         .get(0);
     assert_eq!(n, 0);
-    // Unwired identity: nobody approves.
     let unwired = db.door(Ports::unwired(), settings(&[]));
     let answer = call(
         &unwired,
@@ -429,7 +418,6 @@ fn the_ladder_switched_off_refuses_every_season_call() {
         cause(&create).as_deref(),
         Some("academy.tournament_disabled")
     );
-    // The honesty board and the prize plane still answer.
     let policy = call(&door, &[], "tournaments.policy", true, None);
     assert_eq!(data(&policy).get("movesMoney"), Some(&Json::Bool(false)));
 }
@@ -457,7 +445,6 @@ fn a_duplicate_slug_is_a_plain_failure_and_a_bad_title_refuses() {
     assert_eq!(again.0, 500);
     assert_eq!(message(&again), "Request failed");
     assert_eq!(cause(&again).as_deref(), Some("23505"));
-    // Three characters before the trim, two after.
     let short = create("short-title", " ab ");
     assert_eq!(short.0, 400);
     assert_eq!(cause(&short).as_deref(), Some("academy.season_invalid"));
@@ -514,9 +501,6 @@ fn the_prize_calls_refuse_closed_on_the_wire() {
     assert_eq!(n, 0);
 }
 
-// ── Source pins ──────────────────────────────────────────────────────────────────────────────────────────────────
-
-/// The body of `fn <name>(` in `src`: from its first `{` to the matching `}`.
 fn fn_body<'a>(src: &'a str, name: &str) -> &'a str {
     let start = src
         .find(&format!("fn {name}("))
@@ -538,7 +522,6 @@ fn fn_body<'a>(src: &'a str, name: &str) -> &'a str {
     panic!("fn {name}: unclosed body");
 }
 
-/// `wire-tx-atomic.test.ts`: the bulk write upserts in one transaction under the season lock, re-gated there.
 #[test]
 fn bulk_set_standings_upserts_under_one_transaction_and_the_season_lock() {
     let src = read("src/programme/tournaments/service.rs");
@@ -565,7 +548,6 @@ fn bulk_set_standings_upserts_under_one_transaction_and_the_season_lock() {
     assert!(fn_body(&src, "upsert_standing").contains("INSERT INTO academy.tournament_standings"));
 }
 
-/// `wire-tx-atomic.test.ts`: live → frozen writes the snapshot and flips the status in one transaction, in that order.
 #[test]
 fn the_freeze_writes_snapshot_and_status_in_one_transaction_under_the_lock() {
     let src = read("src/programme/tournaments/service.rs");
@@ -579,7 +561,6 @@ fn the_freeze_writes_snapshot_and_status_in_one_transaction_under_the_lock() {
     assert!(lock < snap && snap < status);
 }
 
-/// `tournaments.policy-route.test.ts`: the public honesty board is mounted from `describe_tournament_policy`.
 #[test]
 fn the_router_mounts_the_public_policy_from_describe_tournament_policy() {
     let router = read("src/programme/tournaments/mod.rs");
@@ -592,8 +573,6 @@ fn the_router_mounts_the_public_policy_from_describe_tournament_policy() {
     assert!(calls[at..at + 200].contains("access: Access::Public"));
 }
 
-/// `season-standings-sql-limit-unset.test.ts` and `list-remaining-sql-lists-limit-unset.test.ts`: the SQL dumps take
-/// the published limit and never invent one.
 #[test]
 fn the_season_and_standings_sql_take_the_published_limit() {
     let src = read("src/programme/tournaments/service.rs");
@@ -618,7 +597,6 @@ fn the_season_and_standings_sql_take_the_published_limit() {
     }
 }
 
-/// `tournament-compose-pin.test.ts`: the compose stack hands the tournament switch to svc-academy, default on, once.
 #[test]
 fn compose_passes_the_tournament_switch_to_svc_academy() {
     let env = read("src/env.rs");
@@ -627,7 +605,6 @@ fn compose_passes_the_tournament_switch_to_svc_academy() {
     assert!(switch.contains("is_none_or"), "an unset switch is on");
 
     let compose = read("../../docker-compose.apps.yml");
-    // The service's block: its own line and every line after it until the next key at its depth or above.
     let block: String = compose
         .lines()
         .skip_while(|l| *l != "  svc-academy:")

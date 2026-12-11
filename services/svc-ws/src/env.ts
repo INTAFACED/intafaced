@@ -2,29 +2,6 @@ import { z } from 'zod';
 import { baseEnvSchema, httpEnvSchema, loadEnv, natsEnvSchema, otelEnvSchema, s2sEnvSchema } from '@intafaced/config';
 import { normalizeIp } from './private/caller-ip.js';
 
-/**
- * svc-ws environment.
- *
- * READ THE OMISSIONS FIRST — they are the security argument for this service
- * existing at all:
- *
- *   · **no `INTERNAL_SERVICE_SECRET` env field.** Dedicated identity read
- *     authentication is configured through IDENTITY_OWNERSHIP_SECRET. Public
- *     matching/listing requests never receive this credential.
- *   · **no `EDGE_PRINCIPAL_SECRET`.** The public port is not principal-scoped.
- *     Optional `JWT_ACCESS_SECRET` is ONLY for `/private/stream` and
- *     `/drop-copy/stream` (same secret as identity/edge). Public `/stream` never reads it.
- *   · **no `DATABASE_URL`.** Depth and the trade tape are derived, never
- *     stored. The engine's book and the bus are the truth.
- *   · **no `REDIS_URL`.** One replica holds one book per subscribed market, in
- *     memory, and drops it when the last subscriber leaves. Sharing that across
- *     replicas would be a cache of a cache of the engine.
- *
- * `NATS_URL` is present for the public trade tape only: this process
- * subscribes to `orderFilled` and re-broadcasts a stripped print. That is not
- * a money path and not a principal path — order ids never leave the bus-side
- * handler. Depth still works if the bus is down; trades degrade.
- */
 const schema = baseEnvSchema
   .merge(otelEnvSchema)
   .merge(httpEnvSchema)
@@ -263,8 +240,6 @@ const schema = baseEnvSchema
        */
       JWT_ACCESS_SECRET: z.string().min(32).optional(),
       JWT_ISSUER: z.string().default('intafaced'),
-      // Must match svc-identity / svc-edge (`intafaced.api`). A mismatch presents
-      // as "logged in but private stream 401" with no obvious cause.
       JWT_AUDIENCE: z.string().default('intafaced.api'),
       WS_PRIVATE_ORDERS_DURABLE: z.string().min(1).max(128).default('ws-private-orders'),
       /**

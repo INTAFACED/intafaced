@@ -1,8 +1,3 @@
-// The daily Hyperliquid recordings pull request reaching the CI review (ci-review.mjs summarizeRecordings, through
-// summarizeGenerated; test-judge.mjs ciSource given the diff the review read). intafaced #11192: four recordings, a
-// 5,282,119-byte compare diff, over what MAX_PARTS parts of MAX_DIFF_BYTES carry, so the review could only FAIL it
-// ("split the pull request"), and the test part's second read of the same diff closed (`UND_ERR_SOCKET other side
-// closed`) before either verdict was written. Built here as git builds it, in a repository of its own.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
@@ -20,7 +15,6 @@ const briefs = {
 };
 const never = async () => assert.fail('no step words are read for a change no test part applies to');
 
-// A day's recording: the large listings the venue answers every run (their prices move daily), then the trader's calls.
 const hex = (n, day) => (n * 2654435761 + day * 40503).toString(16).padStart(8, '0').slice(-8);
 const listing = (day, n) => ({
   universe: Array.from({ length: n }, (_, i) => ({ name: `@${i}`, tokens: [i, 0], index: i, isCanonical: false })),
@@ -72,10 +66,8 @@ const recording = (name, day, { status = 200, extra = [], trader = '<trader>' } 
     ...extra,
   ],
 });
-// As tooling/scripts/local-test-venue.mjs writes it.
 const pretty = (r) => `${JSON.stringify(r, null, 2)}\n`;
 
-/** A repository with `before` committed and then `after`; its diff as the compare API gives it, and its blobs. */
 const repo = (before, after) => {
   const root = mkdtempSync(join(tmpdir(), 'ci-review-recordings-'));
   const git = (...a) => execFileSync('git', ['-C', root, ...a], { encoding: 'utf8', maxBuffer: 256 * 1024 * 1024 });
@@ -98,7 +90,6 @@ const repo = (before, after) => {
   return { root, base, head, diff, readBlob: gitBlobs(root), done: () => rmSync(root, { recursive: true }) };
 };
 
-/** #11192's shape: one recording changed in place (J-derivatives-01, on main already), three added. */
 const daily = (overNow = {}) => {
   const names = ['J-cex-spot-01-hl-venue', 'J-cex-spot-04-hl-venue', 'J-derivatives-01-hl-venue', 'J-derivatives-03-hl-venue'];
   const before = { [`${DIR}/J-derivatives-01-hl-venue.json`]: pretty(recording('J-derivatives-01-hl-venue', 26)) };
@@ -126,19 +117,16 @@ test("#11192's daily recordings reach the reviewer as their calls, in one call, 
   try {
     const bytes = Buffer.byteLength(r.diff);
     assert.ok(bytes > MAX_DIFF_BYTES * MAX_PARTS, `${bytes} bytes: over what ${MAX_PARTS} parts carry, as on #11192`);
-    // The job reads the blobs (cmdDiff: exportBlobsNeeded), and the reviewer gets each recording's calls, in one call.
     const out = summarizeGenerated(r.diff, { readBlob: r.readBlob });
     assert.ok(Buffer.byteLength(out) < MAX_DIFF_BYTES, `${Buffer.byteLength(out)} bytes reach the reviewer`);
     const got = await inputs(r, out);
     assert.ok(!got.skipped && got.verdict === null, `the reviewer is asked: ${got.said}`);
     for (const p of ['J-cex-spot-01', 'J-cex-spot-04', 'J-derivatives-01', 'J-derivatives-03'])
       assert.ok(got.prompt.includes(`diff --git a/${DIR}/${p}-hl-venue.json b/${DIR}/${p}-hl-venue.json`), p);
-    // Whole, as before this summary, it is a FAIL written without the reviewer: "split the pull request".
     assert.match(splitDiff(r.diff).tooLarge, /parts of 400000 bytes, over 10|over 400000/, 'whole, it cannot be parted');
     const whole = await inputs(r, r.diff);
     assert.ok(whole.skipped && /split the pull request/.test(whole.verdict.findings[0]), 'whole, a FAIL for its size');
     const lines = out.split('\n');
-    // What the review reads in a recording: the trader held as <trader>, the addresses asked about, which calls changed.
     assert.ok(lines.includes('+ "trader" "<trader>"'), 'an added file names its trader');
     assert.ok(lines.includes(`# addresses its requests name, with how many times: ${HOUSE} (15)`));
     assert.ok(!lines.some((l) => l.startsWith('!')), 'nothing a recording should never hold');
@@ -199,7 +187,6 @@ test('planted on the daily diff: a signature, a key, a trader not held, a status
 });
 
 test('stays whole: a diff under the cap, a blob not the one named, a recording not in its exact form, and a rename', () => {
-  // Under the cap: the reviewer reads the recording's diff as it is.
   const small = repo(
     { [`${DIR}/a.json`]: pretty({ label: 'TEST', note: 'x', calls: [] }) },
     { [`${DIR}/a.json`]: pretty({ label: 'TEST', note: 'y', calls: [] }) },
@@ -213,7 +200,6 @@ test('stays whole: a diff under the cap, a blob not the one named, a recording n
   try {
     const changed = `${DIR}/J-derivatives-01-hl-venue.json`;
     const section = (d) => d.slice(d.indexOf(`diff --git a/${changed}`), d.indexOf('diff --git', d.indexOf(`diff --git a/${changed}`) + 1));
-    // Without the blobs, or with a wrong one, the changed file stays whole; the added ones are read from their hunks.
     for (const readBlob of [null, () => 'not the blob', () => assert.fail('throws')]) {
       const out = summarizeGenerated(r.diff, { readBlob });
       assert.ok(out.includes(section(r.diff)), 'the changed file whole');
@@ -222,7 +208,6 @@ test('stays whole: a diff under the cap, a blob not the one named, a recording n
   } finally {
     r.done();
   }
-  // A top-level key no recording has, a call with a key of its own, a repeated key: whole, byte for byte.
   const odd = recording('J-cex-spot-01-hl-venue', 27);
   for (const text of [
     pretty({ ...odd, planted: 1 }),
@@ -236,9 +221,7 @@ test('stays whole: a diff under the cap, a blob not the one named, a recording n
       x.done();
     }
   }
-  // A recording moved to another path stays whole.
   const big = pretty(recording('J-cex-spot-01-hl-venue', 27));
-  // In a diff over the cap, beside the daily one, so only its being a rename keeps it whole.
   const r2 = daily();
   const moved = repo(
     { [`${DIR}/one.json`]: big },
@@ -273,7 +256,6 @@ test("the test part judges the compare diff the review read, and never downloads
     assert.equal(got.diff, origin.diff, 'the diff the review read, byte for byte');
     assert.equal(got.mergeBase, origin.base);
     assert.deepEqual(asked, [`/repos/INTAFACED/intafaced/compare/${origin.base}...${origin.head}?per_page=1`], 'one small read, no diff');
-    // Another base or head is read as before, and its failed read still fails.
     const other = ciSource('INTAFACED/intafaced', 'token', clone, { base: origin.head, head: origin.head, diff: 'stale' });
     await assert.rejects(other.diff(origin.base, origin.head), /fetch failed|other side closed/);
   } finally {

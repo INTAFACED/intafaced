@@ -1,6 +1,3 @@
-//! The slice's calls (`router/business-team.router.ts`), each answered through the router's guard, with the money-out
-//! step-up where the TypeScript asks it.
-
 use service_kit::edge::Principal;
 use service_kit::json::Json;
 use service_kit::money::{Amount, parse_amount};
@@ -28,8 +25,6 @@ fn amount_of(v: &Value) -> Result<Amount, Refusal> {
     parse_amount(v.as_str().unwrap_or_default()).map_err(Refusal::Other)
 }
 
-/// The answer of one of the slice's calls, by its path; `None` for a path outside it. `invite_minutes` is
-/// `BANK_BUSINESS_INVITE_MINUTES` as published.
 pub fn answer(
     d: &Deps<'_>,
     ctx: &Ctx<'_>,
@@ -175,7 +170,6 @@ fn handle(d: &Deps<'_>, ctx: &Ctx<'_>, minutes: Option<&str>) -> Option<Result<J
             )
         })(),
         "businessTeam.propose" => (|| {
-            // Money leaves here when no rule applies, so the maker confirms the exact payment as the business door asks.
             step_up(binding(
                 "bank.step_up.businessTeam.propose",
                 text("paymentId").to_owned(),

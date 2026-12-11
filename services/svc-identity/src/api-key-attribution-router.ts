@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { publicProcedure, router, scopedOrServiceProcedure, scopedProcedure, TRPCError } from '@intafaced/contracts/trpc';
 import { AuthError, assertDelegateCannotGrant, type AuthService } from './auth/auth-service.js';
 import { optionalFactorProof, guardedApiKeyAction } from './auth/api-key-fresh-factor.js';
-import { ATTRIBUTION_MISSING, AttributionError, attributedSurfaces, requireAttribution } from './auth/four-eyes.js';
+import { AttributionError, attributedSurfaces, requireAttribution } from './auth/four-eyes.js';
 import { assertEdgeSignedRequest, requestSignAls, requestSignWireSchema } from './auth/api-key-request-sign.js';
 import { assertNotOrderKeyOnLegacyDoor } from './auth/api-key-signs-by-default.js';
 import { userCopy } from './user-copy.js';
@@ -65,19 +65,9 @@ function mapAttributionErr(err: unknown): never {
   throw new TRPCError({ code: 'BAD_REQUEST', message: (err as Error).message, cause: err });
 }
 
-/**
- * Top-level mint / exchange / assert attribution (not nested under apiKeys)
- * so mergeRouters cannot replace apiKeys.exchange. Hitch uses four-eyes
- * stampAttribution — missing session AND API-key is attribution_missing.
- * Signed-out is a named refuse, not an empty stamp.
- */
 export function createApiKeyAttributionRouter(auth: AuthService) {
   return router({
     attribution: router({
-      /**
-       * Public: caller names session and/or API-key. Both missing → 412.
-       * Trade persists the three surfaces; identity does not write ledger.
-       */
       stamp: publicProcedure
         .input(z.object({ sessionId: z.string().optional(), apiKeyId: z.string().optional() }))
         .output(surfacesView)
@@ -241,5 +231,3 @@ export function createApiKeyAttributionRouter(auth: AuthService) {
     }),
   });
 }
-
-export { ATTRIBUTION_MISSING };

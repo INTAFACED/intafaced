@@ -36,7 +36,7 @@ import { agentKeyFor } from './agent-key.js';
 import type { AccountFreezeRead } from '../quant/live-run/ports.js';
 import { assertNotSelfFrozen, freezePrincipal } from './self-freeze.js';
 import { dailyLossOf, startOfUtcDay } from './daily-loss.js';
-import { AGENT_ORDER_PREFIX, orderOriginOf, UserVenueDoorError, type UserVenueDoor } from './user-venue-door.js';
+import { AGENT_ORDER_PREFIX, UserVenueDoorError, type UserVenueDoor } from './user-venue-door.js';
 
 /**
  * THE ASSISTANT'S TRADE PATH (J-agents-21 #6 #7 #8 #10; piece 1: svc-trade, spot; piece 2: perpetuals). The person's own outside assistant calls our
@@ -71,7 +71,7 @@ import { AGENT_ORDER_PREFIX, orderOriginOf, UserVenueDoorError, type UserVenueDo
  */
 
 /** The scopes an assistant's key may hold, and the one it must: trading, never moving funds or settings. */
-export const AGENT_KEY_TRADE_SCOPES: ReadonlySet<string> = new Set(['trade:read', 'trade:write']);
+const AGENT_KEY_TRADE_SCOPES: ReadonlySet<string> = new Set(['trade:read', 'trade:write']);
 
 export const agentOrderKey = (keyId: string, clientOrderId: string) => `${AGENT_ORDER_PREFIX}${keyId}:${clientOrderId}`;
 /** The business key of the leverage setting an assistant's perpetual order needs first (#8). */
@@ -82,12 +82,11 @@ export const agentLeverageKey = (keyId: string, clientOrderId: string) => `agent
  */
 export const agentRevokeKey = (accountId: string) => `agent:account:${accountId}:revoke`;
 /** #12: the business key of the one cancel a revoke sends for one of the assistant's resting orders (its order key). */
-export const agentRevokeCancelKey = (keyId: string, orderKey: string) => `agent:revoke:${keyId}:cancel:${orderKey}`;
+const agentRevokeCancelKey = (keyId: string, orderKey: string) => `agent:revoke:${keyId}:cancel:${orderKey}`;
 const revokeCancelPrefix = (keyId: string) => `agent:revoke:${keyId}:cancel:`;
 /** 1x in basis points of 1x, the unit a venue's leverage travels in. */
 const ONE_X_BPS = 10_000;
 const LEVERAGE_RE = /^[1-9][0-9]{0,2}$/;
-export { orderOriginOf };
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const CLIENT_ORDER_ID_RE = /^[A-Za-z0-9_-]{1,64}$/;

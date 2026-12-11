@@ -17,23 +17,9 @@ import { payRefusal } from '../record-refusal.js';
 import { hasScope } from '@intafaced/auth';
 import { PAY_PAY_HALTS_STATUS } from '@intafaced/contracts/pay-pay-halts-procedures';
 
-/**
- * `payHalts.*` (W5).
- *   - `status` is readable by a merchant: its own effective halts, MERCHANT-SAFE
- *     shape only (on/off and since when; no reason, actor or trip source).
- *   - `operatorStatus`, `set`, `history` and `pendingClears` are OPERATOR actions
- *     behind founder authority, each mounted from its record (`pay-halt-procedures`). Setting a halt takes one founder. CLEARING one takes
- *     two distinct founders: the first call answers `pending_confirmation`, a different
- *     founder repeating the same call applies it. `pendingClears` lists those open proposals.
- *
- * Without a store (`deps` absent) every procedure refuses with
- * `pay.halt_store_unavailable`; it never answers "nothing is halted".
- */
 export interface PayHaltsDeps {
   readonly store: PayHaltStore;
-  /** Only `getMerchant` is used, to prove the caller owns the merchant it asks about. */
   readonly merchants: MerchantOwnerLookup;
-  /** Active team members, by role. Absent keeps the owner-only rule. */
   readonly team?: MerchantTeamRead | null;
 }
 
@@ -70,7 +56,6 @@ function mapError(error: unknown): never {
 }
 
 export function createPayHaltsRouter(founderAuthority: FounderAuthority, deps?: PayHaltsDeps) {
-  // The founder guard runs before any input is parsed; each operator door is mounted behind it.
   const parts = { refusalOf: payRefusal, founder: founderProcedure(founderAuthority) };
   return router({
     payHalts: router({
@@ -78,7 +63,6 @@ export function createPayHaltsRouter(founderAuthority: FounderAuthority, deps?: 
         PAY_PAY_HALTS_STATUS,
         async ({ ctx, input }) => {
           if (!deps) return unavailable();
-          // The platform-wide answer stays with acquiring merchants; an owner still onboarding asks about its own.
           if (!input.merchantId && !hasScope(ctx.principal.scopes, 'pay:read')) {
             throw new TRPCError({ code: 'FORBIDDEN', message: 'Scope "pay:read" is required' });
           }
@@ -93,7 +77,6 @@ export function createPayHaltsRouter(founderAuthority: FounderAuthority, deps?: 
               });
             } catch (err) {
               if (err instanceof PayError && err.code !== 'pay.merchant_not_found') throw err;
-              // Same answer for "not yours" and "does not exist": no existence leak.
               const cause = new PayHaltsRouterError('pay.merchant_forbidden');
               throw new TRPCError({ code: 'FORBIDDEN', message: cause.code, cause });
             }

@@ -31,7 +31,6 @@ async function openTicket(support: SupportService) {
   return support.createTicket({ userId: USER, category: 'account', subject: 'S', body: 'B' });
 }
 
-/** The refusal code, never the sentence. */
 async function codeOf(run: () => Promise<unknown>): Promise<string> {
   try {
     await run();
@@ -131,7 +130,6 @@ describe('audit trail', () => {
   it("a stranger's trail is not found, not forbidden", async () => {
     const { support } = desk();
     const t = await openTicket(support);
-    // Same answer as `get`, so the trail cannot be used to probe for ticket ids.
     expect(await codeOf(() => support.listTicketEvents({ userId: OTHER, ticketId: t.id, limit: 100 }))).toBe('support.not_found');
   });
 });
@@ -143,9 +141,6 @@ describe('account-state grounding', () => {
     const grounding = await support.readAccountState({ operatorId: OP, ticketId: t.id });
 
     expect(grounding).toMatchObject({ status: 'read', state: frozen });
-    // The user id came off the TICKET. There is no parameter for an operator to
-    // pass a different one, which is what stops `support:ops` from being a
-    // platform-wide account lookup.
     expect((accounts as FixedAccountState).calls).toEqual([USER]);
   });
 
@@ -197,10 +192,7 @@ describe('escalation carries its case file', () => {
 
     expect(file.grounding).toMatchObject({ status: 'read', state: frozen });
     expect(file.citations.map((c) => c.kind).sort()).toEqual(['account_state', 'kb_article', 'ticket_comment']);
-    // Every citation is a ref plus a digest. None of them is content.
     for (const c of file.citations) expect(c.digest).toMatch(/^[0-9a-f]{64}$/);
-    // No cited content either: not the comment, and not its card digits outside the random ids and digests, whose hex can
-    // hold "4321" by chance (a ticket id ending 6c843211 did once).
     expect(JSON.stringify(file)).not.toContain('card ending');
     expect(JSON.stringify(file).replace(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|[0-9a-f]{64}/g, '')).not.toContain(
       '4321',
@@ -208,7 +200,6 @@ describe('escalation carries its case file', () => {
   });
 
   it('an escalation that read nothing at all is refused by code', async () => {
-    // Dark plane, no comments, no article ids → nothing was read.
     const { support } = desk(new FixedAccountState(null));
     const t = await openTicket(support);
     expect(await codeOf(() => support.escalate({ operatorId: OP, ticketId: t.id, reason: 'other', summary: 'Escalating.' }))).toBe(
@@ -228,8 +219,6 @@ describe('escalation carries its case file', () => {
       summary: 'Login loop.',
       citedArticleIds: ['kb-does-not-exist', 'kb-also-not-real'],
     });
-    // Grounded by the comment alone. An escalation cannot be made to LOOK
-    // grounded by citing articles that were never there.
     expect(file.citations.map((c) => c.kind)).toEqual(['ticket_comment']);
   });
 
@@ -261,8 +250,6 @@ describe('escalation carries its case file', () => {
   });
 
   it('a crash after the case file and before the trail leaves neither', async () => {
-    // The residual: putCaseFile then appendEvent as two writes. A mid-flight
-    // failure left a case file with no escalated row — desk incomplete.
     const base = new MemorySupportStore();
     const store: SupportStore = {
       createTicket: (i) => base.createTicket(i),
@@ -339,9 +326,6 @@ describe('escalation carries its case file', () => {
       reason: 'money_request',
       summary: 'User asks for a refund of 250.00 EUR.',
     });
-    // The operator's prose may mention a number — it is prose. What matters is
-    // that the RECORD has no field a downstream system could read as an
-    // instruction, and that no ticket status implies value moved.
     expect(Object.keys(file)).not.toContain('amount');
     const ticket = await support.getTicket({ userId: USER, ticketId: t.id, asOperator: true });
     expect(ticket.status).toBe('open');

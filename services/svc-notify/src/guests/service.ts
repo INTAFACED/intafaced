@@ -68,13 +68,10 @@ function message(row: Row): OutboundMessage {
     href: null,
     locale: 'en',
     address: input.recipientEmail,
-    // Business identity survives restoration of an older notify database;
-    // the generated row ID does not. Keep the transport key opaque.
     idempotencyKey: `guest-email-v1:${createHash('sha256').update(row.business_key).digest('hex')}`,
   };
 }
 
-/** Owned prospect messages; no identity or platform-target lookup. */
 export class GuestNotificationService {
   constructor(
     private readonly sql: Sql,
@@ -172,8 +169,6 @@ export class GuestNotificationService {
       const expiresAt = prepared.row.lease_until?.getTime() ?? NaN;
       const attemptedAt = prepared.row.attempted_at?.getTime() ?? NaN;
       const elapsed = performance.now() - claimStartedAt;
-      // Start BEFORE SQL: a delayed COMMIT receipt cannot restart the dispatch window.
-      // Database wall time can shorten the budget; it cannot extend the monotonic cap.
       const remaining = Math.min(Math.min(leaseMs, expiresAt - attemptedAt) - elapsed, expiresAt - Date.now());
       if (
         !Number.isFinite(remaining) ||
@@ -193,7 +188,6 @@ export class GuestNotificationService {
             }),
           ]);
           status = 'accepted';
-          // Never retain gateway error bodies or a URL containing a token as a reference.
           reference =
             result.reference && /^[A-Za-z0-9._:-]{1,256}$/.test(result.reference) && !result.reference.includes('://')
               ? result.reference

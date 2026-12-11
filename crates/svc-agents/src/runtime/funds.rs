@@ -1,10 +1,3 @@
-//! The funds a run is checked against before the engine is called (\`services/svc-agents/src/funds.ts\`, OWNER 107,
-//! J-agents-02 #4), and how \`index.ts\` reads them (\`teamFunds\` over \`paymentMethodFunds\`).
-//!
-//! A ledger reading is the person's available balance in the fee asset; a wallet reading is the chosen wallet's balance
-//! as the chain reports it, with the platform balance the run is billed to. A reading that cannot be made is unread, and
-//! the run refuses \`agents.funds_unread\`: an unknown balance is not a covered one.
-
 use std::sync::Arc;
 use std::sync::mpsc;
 use std::time::Duration;
@@ -20,7 +13,6 @@ use crate::metering::ports::{HeldBy, UsagePayment};
 use crate::navigator::onchain::ports::{Linked, LinkedWallets};
 use crate::runtime::chain_balance::ChainBalance;
 
-/// \`FundsReading\`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Reading {
     Ledger(Amount),
@@ -31,20 +23,16 @@ pub enum Reading {
         chain_id: i64,
         block: String,
         as_of: String,
-        /// The platform balance the run is billed to; none on a reading made before it was added.
         billed: Option<Amount>,
     },
 }
 
-/// \`FundsUnreadError\`'s method and reason, or neither for any other failed read.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Unread {
-    /// The wallet's address when the method was a wallet.
     pub address: Option<String>,
     pub reason: Option<&'static str>,
 }
 
-/// A query on a connection the caller already holds: a client or an open transaction.
 pub trait Rows {
     fn rows(
         &mut self,
@@ -63,11 +51,7 @@ impl<C: GenericClient> Rows for C {
     }
 }
 
-/// \`FundsPort\`.
 pub trait Funds: Send + Sync {
-    /// The reading for this run; `db` is the caller's own connection to the agents' database, for what the session and
-    /// the agent say: a hold passes the transaction it already holds, so the read takes no second pooled connection
-    /// (#10290).
     fn available(
         &self,
         db: &mut dyn Rows,
@@ -78,14 +62,12 @@ pub trait Funds: Send + Sync {
     ) -> Result<Reading, Unread>;
 }
 
-/// \`FundsOutcome\`: a reading, or why there is none.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Outcome {
     Read(Reading),
     Unread(Unread),
 }
 
-/// \`fundsShortfall\`: none when the reading covers \`amount\` after \`owed\`; else the outcome the refusal names.
 pub fn shortfall(reading: &Reading, owed: Amount, amount: Amount) -> Option<Outcome> {
     match reading {
         Reading::Ledger(available) => {
@@ -105,8 +87,6 @@ pub fn shortfall(reading: &Reading, owed: Amount, amount: Amount) -> Option<Outc
     }
 }
 
-/// \`fundsRefusalParams\`: a ledger reading keeps \`{ worstCase, asset }\`; a wallet adds its method, figure, source and
-/// time; an unread wallet adds its method and reason.
 pub fn refusal_params(worst_case: &str, asset: &str, outcome: &Outcome) -> Vec<(String, Json)> {
     let s = |k: &str, v: &str| (k.to_owned(), Json::str(v));
     let mut base = vec![s("worstCase", worst_case), s("asset", asset)];
@@ -154,12 +134,10 @@ pub fn refusal_params(worst_case: &str, asset: &str, outcome: &Outcome) -> Vec<(
     base
 }
 
-/// The person's available balance in one asset, as svc-ledger records it (\`ledger.balance(userAvailable(...))\`).
 pub trait Balances: Send + Sync {
     fn available(&self, user_id: &str, asset_id: &str) -> Result<Amount, String>;
 }
 
-/// No ledger to read: every read fails, so a run that needs a balance is refused as unread.
 pub struct NoBalances;
 
 impl Balances for NoBalances {
@@ -168,7 +146,6 @@ impl Balances for NoBalances {
     }
 }
 
-/// svc-ledger's \`/trpc/balance\` door, signed as svc-agents, retried as the ledger client retries.
 pub struct BalancesHttp {
     pub base_url: String,
     pub signer: CallSigner,
@@ -178,7 +155,6 @@ pub struct BalancesHttp {
     pub sleep: fn(Duration),
 }
 
-/// svc-ledger's balance read.
 pub const BALANCE_PATH: &str = "/trpc/balance";
 
 impl BalancesHttp {
@@ -241,25 +217,16 @@ impl Balances for BalancesHttp {
     }
 }
 
-/// How \`index.ts\` reads funds: a team session by its business's payment method (\`teamFunds\`); a person's own agent
-/// with a wallet chosen as its payment method by that wallet (`paymentMethodFunds`: identity says it is still linked,
-/// then the chain's figure, with the platform balance the run is billed to); everyone else by how they pay: nothing to
-/// pay with reads 0, a partner's reported figure (an unreported one is unread, never 0), else the ledger balance.
 pub struct PersonFunds {
     pub payment: Box<dyn UsagePayment>,
     pub balances: Box<dyn Balances>,
-    /// Identity's list of the person's linked wallets; none reads `identity_unreachable`.
     pub wallets: Option<Arc<dyn LinkedWallets>>,
-    /// The payment token's chain reader; none (a blank owner value) reads `payment_token_unset`.
     pub chain: Option<Arc<dyn ChainBalance>>,
-    /// The deadline over identity's and the chain's reads of one wallet (`FUNDS_READ_DEADLINE_MS`).
     pub deadline_ms: u64,
 }
 
-/// `FUNDS_READ_DEADLINE_MS`: the reading runs under the person's spend lock, so a slow node must not hold it.
 pub const FUNDS_READ_DEADLINE_MS: u64 = 5_000;
 
-/// `UUID_RE`: an id Postgres reads as a uuid, case-insensitively.
 pub fn is_uuid(s: &str) -> bool {
     let b = s.as_bytes();
     b.len() == 36
@@ -274,9 +241,6 @@ fn unread() -> Unread {
 }
 
 impl PersonFunds {
-    /// `paymentMethodFunds`' wallet reading: identity says the chosen wallet is still linked, then the chain's figure,
-    /// both under one deadline (past it the wallet is `method_unread`: which read was slow is not known); then the
-    /// platform balance the run is billed to, which a failed read leaves unread with no method named.
     fn wallet(&self, user_id: &str, asset_id: &str, address: String) -> Result<Reading, Unread> {
         let unread = |reason: &'static str| Unread {
             address: Some(address.clone()),
@@ -288,7 +252,6 @@ impl PersonFunds {
         let wallets = self.wallets.clone();
         let (user, chosen) = (user_id.to_owned(), address.clone());
         let (tx, rx) = mpsc::channel();
-        // A thread of its own, so a node that never answers is let go at the deadline; its late answer is dropped.
         std::thread::spawn(move || {
             let read = match wallets.as_ref().and_then(|w| w.read(&user)) {
                 None => Err("identity_unreachable"),

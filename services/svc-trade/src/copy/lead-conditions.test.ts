@@ -1,7 +1,3 @@
-/**
- * The outside reads applying to lead is measured by (J-copy-bots-otc-04 #1): whom the applicant follows and has not left,
- * by its listing, and the USDC of the applicant's own venue accounts as the venue reports them. TEST figures only.
- */
 import { describe, expect, it } from 'vitest';
 import { parseAmount } from '@intafaced/ledger-client/money';
 import type { AsOf, UserVenue, UserVenueAccount, UserVenueBalance, UserVenueDescriptor } from '@intafaced/venue-contracts';
@@ -40,7 +36,6 @@ describe('leadFollowing', () => {
 
 describe('leadVenueUsdc', () => {
   const asOf = new Date('2026-11-12T00:00:00.000Z');
-  // The descriptor's other fields are never read here; a TEST proof level makes it a TEST venue.
   const descriptor = { id: 'test-venue', displayName: 'TEST venue', proofLevel: 'simulator' } as UserVenueDescriptor;
   const venue = (balances: Record<string, string>): Pick<UserVenue, 'venue' | 'balances'> => ({
     venue: descriptor,

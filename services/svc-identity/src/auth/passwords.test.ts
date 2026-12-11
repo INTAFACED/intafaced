@@ -41,7 +41,6 @@ describe('password hashing', () => {
   it('never falls back to a fast hash', async () => {
     const algorithm = algorithmOf(await hashPassword('correct horse battery staple'));
     expect(['argon2id', 'scrypt']).toContain(algorithm);
-    // Whichever path was taken, it must be memory-hard.
     expect(algorithm).not.toBe('unknown');
   });
 
@@ -51,9 +50,6 @@ describe('password hashing', () => {
   });
 
   it('verifies a scrypt hash even when argon2 is available, so nobody is locked out', async () => {
-    // Simulates a user whose hash predates the argon2 rollout.
-    // maxmem must be raised here for the same reason it is in the source:
-    // 128·N·r at N=2^15, r=8 is exactly Node's 32 MiB default ceiling.
     const salt = Buffer.from('0123456789abcdef');
     const { scryptSync } = await import('node:crypto');
     const derived = scryptSync('legacy password here', salt, 64, { N: 32768, r: 8, p: 1, maxmem: 96 * 1024 * 1024 });
@@ -64,8 +60,6 @@ describe('password hashing', () => {
   });
 
   it('returns false for a corrupt stored hash instead of throwing', async () => {
-    // A row we cannot evaluate is a failed login, never a 500 — and never a
-    // timing signal for which accounts have unusable hashes.
     expect(await verifyPassword('$scrypt$N=99999999,r=8,p=1$AAAA$BBBB', 'anything')).toBe(false);
     expect(await verifyPassword('$scrypt$broken', 'anything')).toBe(false);
   });
@@ -88,7 +82,6 @@ describe('password policy — length over composition', () => {
   });
 
   it('accepts a passphrase with no symbols or digits', () => {
-    // Composition rules push people to "Password1!". NIST dropped them; so do we.
     expect(() => assertPasswordShape('correct horse battery staple')).not.toThrow();
   });
 
@@ -98,7 +91,6 @@ describe('password policy — length over composition', () => {
 
   it('rejects over 72 bytes, keeping a bcrypt migration open', () => {
     expect(() => assertPasswordShape('a'.repeat(73))).toThrow(/72 bytes/);
-    // Multi-byte characters count as bytes, not characters.
     expect(() => assertPasswordShape('🔑'.repeat(19))).toThrow(/72 bytes/);
   });
 });

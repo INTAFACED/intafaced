@@ -1,10 +1,3 @@
-/**
- * `auth.logout` with an access token (no refresh token or cookie) against real Postgres:
- * - A signed-in person calling `auth.logout` with only their access token revokes their session (`sid`)
- *   and its refresh chain, so signed-in doors and refreshes refuse that session while other logins stay live.
- * - An anonymous caller with no principal and no refresh material still gets `{ ok: true }` without revealing anything.
- * - An API-key, sub-account or service-forwarded principal cannot use `auth.logout` to end the owner's session.
- */
 import { randomBytes } from 'node:crypto';
 import { readFileSync, readdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -200,7 +193,6 @@ if (!available) {
         });
       }
 
-      // Even with an unknown refresh token in the body, a delegated principal never falls back to owner.sid.
       await expect(subCaller.auth.logout({ refreshToken: 'not-a-real-refresh-token' })).resolves.toEqual({ ok: true });
       await expect(keyOwnerSidCaller.auth.logout({ refreshToken: 'not-a-real-refresh-token' })).resolves.toEqual({ ok: true });
 

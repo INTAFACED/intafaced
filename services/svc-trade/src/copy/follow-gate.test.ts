@@ -1,8 +1,3 @@
-/**
- * Start copying (CB-copy-03, CB-copy-04; J-copy-bots-otc-01 #5 and #7): who may follow, the fixed amount, the reserve
- * held from the follower's own free spot balance, and the same request returning the same follow. Every refusal is
- * checked to write nothing; the reserve is checked to post nothing to the ledger.
- */
 import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -206,7 +201,6 @@ describe('the fixed amount and the reserve', () => {
 
   it('reads the grid reserves again under the reserve lock, after a grid create that held it first', async () => {
     let reads = 0;
-    // The quick check sees no grid; by the locked check a grid create has reserved 300.
     const ctx = await setup({ usdt: '700', gridUnusedReserves: async () => (reads++ === 0 ? 0n : parseAmount('300')) });
     await expect(ctx.copy.startFollow(principal(), input())).rejects.toMatchObject({ code: 'trade.copy_reserve_exceeds_balance' });
     expect(reads).toBe(2);
@@ -223,9 +217,7 @@ describe('the fixed amount and the reserve', () => {
     expect(first).toMatchObject({ fixedOrderSize: '25', reserve: { asset: 'USDT', amount: '500', released: false } });
     expect(await ctx.store.listFollowsByFollower(FOLLOWER)).toHaveLength(1);
     expect(await ctx.store.sumUnusedReserves(FOLLOWER, 'USDT')).toBe(parseAmount('500'));
-    // The reserve is a limit row: the follower's ledger balance is exactly what it was.
     expect(await ctx.ledger.balances('user', FOLLOWER)).toEqual(before);
-    // A different request key for the same leader is a second follow, which is refused as one.
     await expect(ctx.copy.startFollow(principal(), input({ clientRequestId: 'start-copy-0003' }))).rejects.toMatchObject({
       code: 'trade.copy_already_following',
     });
@@ -305,15 +297,12 @@ describe('the reserve after review', () => {
       notional: parseAmount('90'),
       observedAt: NOW,
     };
-    // On a 0.00001 lot: 0.002 x 20 / 90 = 0.000444… rounds down to 0.00044, which costs 19.80 at the leader's 45,000.
     const plan = planMirror({ follow, observation, currentExposure: 0n, now: NOW, lotSize: parseAmount('0.00001') });
     expect(plan.qty).toBe(parseAmount('0.00044'));
     expect(plan.notional).toBe(parseAmount('19.8'));
     expect(plan.nextExposure).toBe(parseAmount('19.8'));
-    // Without a lot step the quantity is only rounded to the ledger scale.
     const unstepped = planMirror({ follow, observation, currentExposure: 0n, now: NOW });
     expect(unstepped.qty).toBe((parseAmount('0.002') * parseAmount('20')) / parseAmount('90'));
-    // A lot step larger than the fixed amount buys refuses rather than rounding to nothing.
     expect(() => planMirror({ follow, observation, currentExposure: 0n, now: NOW, lotSize: parseAmount('0.001') })).toThrow(
       expect.objectContaining({ code: 'trade.copy_cap_exceeded' }),
     );
@@ -394,7 +383,6 @@ describe('the reserve row on Postgres', () => {
   it('two Start copying presses at once cannot both reserve the same free balance', async () => {
     const follower = '00000000-0000-4000-8000-0000000000f2';
     const p = principal({ sub: follower, userId: follower });
-    // The SQL directory, as production mounts it, so the follow and its reserve check share one transaction.
     const ctx = await setup({ store: new SqlCopyFollowStore(db!.sql), sqlDirectory: db!.sql });
     await ctx.ledger.post(
       recipes.deposit({ userId: follower, assetId: 'USDT', amount: parseAmount('1000'), rail: 'test', railRef: 'race-fund' }),
@@ -428,7 +416,6 @@ describe('the reserve row on Postgres', () => {
       .then(() => {
         secondDone = true;
       });
-    // Another asset is not held up.
     await db!.sql.begin(async (tx) => {
       await new SqlCopyFollowStore(tx as unknown as Sql).lockReserves(follower, 'USDC');
     });
@@ -457,7 +444,6 @@ describe('the reserve row on Postgres', () => {
   });
 
   it('two Start copying on the venue presses with one key at once both answer the one follow, never a 23505 or Already following (#8875)', async () => {
-    // A leader with no listing row: the directory's FOR UPDATE locks nothing, so only the store keeps the two apart.
     const follower = '00000000-0000-4000-8000-0000000000f5';
     const p = principal({ sub: follower, userId: follower });
     const binds: string[] = [];
@@ -484,11 +470,9 @@ describe('the reserve row on Postgres', () => {
         SELECT count(*)::int AS n FROM copy_follows WHERE follower_id = ${follower} AND relationship_state IN ('ACTIVE', 'PAUSED')
       `;
       expect(rows).toEqual([{ n: 1 }]);
-      // Another key for the same leader is another follow: still refused while this one is live.
       await expect(ctx.copy.startVenueFollow(p, { ...press, clientRequestId: `venue-other-${round}` })).rejects.toMatchObject({
         code: 'trade.copy_already_following',
       });
-      // Free the leader for the next round's new key.
       await ctx.copy.unfollow(p, { followId });
     }
   });
@@ -502,7 +486,6 @@ describe('the reserve row on Postgres', () => {
     const firstInside = new Promise<void>((resolve) => (firstBound = resolve));
     let binds = 0;
     const port: VenueFollowsPort = {
-      // Runs inside the follow's transaction, just before its insert. The first press holds there.
       bind: async () => {
         binds += 1;
         if (binds === 1) {
@@ -522,8 +505,6 @@ describe('the reserve row on Postgres', () => {
     const first = ctx.copy.startVenueFollow(p, press);
     await firstInside;
     const second = ctx.copy.startVenueFollow(p, press);
-    // Either the second press reaches its own bind (both inside at once: the deadlock's precondition) or it waits on
-    // the follower-and-leader lock. Wait for whichever happens; no timer decides.
     for (;;) {
       if (binds > 1) break;
       const waiting = await db!.sql<Array<{ n: number }>>`
@@ -553,7 +534,6 @@ describe('the reserve row on Postgres', () => {
 });
 
 describe('start copying on the venue, checked first (J-copy-bots-otc-01 #5 #7)', () => {
-  /** The venue desk's port: records every bind, so a check that bound an account would show. */
   function venueDesk() {
     const binds: string[] = [];
     const port: VenueFollowsPort = {

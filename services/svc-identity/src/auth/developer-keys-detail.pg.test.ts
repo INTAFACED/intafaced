@@ -1,9 +1,3 @@
-/**
- * The developer room's key detail, revoke and end date (DV-keys-03, J-developer-03 #1 and #9) against Postgres: a
- * revoked key says why (the person with their reason, an account freeze, the older revoke door), the detail shows the
- * IP policy and the owner's idle period (blank is `not set`), the end date narrows without a factor and widens only
- * with a fresh one, and a key can never move its own end date (T-8).
- */
 import { randomBytes, randomUUID } from 'node:crypto';
 import { readFileSync, readdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -54,13 +48,10 @@ describe('the revoke reason', () => {
   });
 
   it('keeps joiners and variation selectors, so emoji stay whole', () => {
-    // A person at a computer: woman, zero-width joiner, laptop. A heart with a variation selector. A zero-width non-joiner.
     for (const good of ['rotated \u{1F469}‍\u{1F4BB}', 'thanks ❤️', 'zw‌nj']) {
       expect(checkRevokeReason(good)).toBe(good);
     }
-    // A Persian word ("I want") needs its zero-width non-joiner.
     expect(checkRevokeReason('می‌خواهم')).toBe('می‌خواهم');
-    // The flag of Scotland: black flag, the tag letters g b s c t, cancel tag.
     const scotland = String.fromCodePoint(0x1f3f4, 0xe0067, 0xe0062, 0xe0073, 0xe0063, 0xe0074, 0xe007f);
     expect(checkRevokeReason(`moved to ${scotland}`)).toBe(`moved to ${scotland}`);
   });
@@ -76,14 +67,12 @@ describe('the revoke reason', () => {
 
   it('refuses hidden format characters among visible text, and treats a reason of only invisible characters as none', () => {
     const at = (...points: number[]) => String.fromCodePoint(...points);
-    // Zero-width space, byte-order mark, left-to-right mark, a tag letter.
     for (const hidden of [at(0x200b), at(0xfeff), at(0x200e), at(0xe0041)]) {
       expect(() => checkRevokeReason(`TEST ${hidden}rotated`), JSON.stringify(hidden)).toThrow(
         expect.objectContaining({ code: 'identity.key_revoke_reason_invalid' }),
       );
       expect(checkRevokeReason(hidden), JSON.stringify(hidden)).toBeNull();
     }
-    // Joiners, a variation selector and spaces on their own say nothing: no reason, and the revoke still goes ahead.
     for (const invisible of [at(0x200d), at(0x200c, 0x200d), at(0xfe0f), ` ${at(0x200d, 0xfe0f)} `, at(0x200b, 0x200d)]) {
       expect(checkRevokeReason(invisible), JSON.stringify(invisible)).toBeNull();
     }
@@ -201,7 +190,6 @@ if (!available) {
     return appRouter.createCaller({ principal, service: null, region: 'DE', requestId: 'r' });
   }
 
-  /** A proof row from a factor confirmed just now, bound to one action (and key). */
   async function proof(session: { userId: string; sessionId: string }, action = 'create', keyId: string | null = null) {
     const proofId = randomUUID();
     const now = new Date();
@@ -232,7 +220,6 @@ if (!available) {
       const list = await c.developerKeys.list({ limit: 50 });
       expect(list.keys).toEqual([out.record]);
       expect(list.cap.live).toBe(0);
-      // No factor was spent: the only audit row is the create's.
       const audit = await db.sql`SELECT action FROM api_key_action_audit WHERE user_id = ${s.userId}`;
       expect(audit).toEqual([{ action: 'create' }]);
     });
@@ -245,7 +232,6 @@ if (!available) {
       expect(first.record).toMatchObject({ revokedBy: 'owner', revokeReason: null });
       const again = await c.developerKeys.revoke({ keyId: key.id, reason: 'later words' });
       expect(again).toEqual({ record: first.record, changed: false });
-      // A repeat answers with the record as it stands even when its own reason would refuse.
       const hidden = await c.developerKeys.revoke({ keyId: key.id, reason: 'later \u200bwords' });
       expect(hidden).toEqual({ record: first.record, changed: false });
     });
@@ -369,7 +355,6 @@ if (!available) {
       });
       const [kept] = await db.sql<Array<{ expires_at: Date }>>`SELECT expires_at FROM api_keys WHERE id = ${key.id}`;
       expect(kept!.expires_at.toISOString()).toBe(near);
-      // A proof made for another action does not count.
       await expect(
         c.developerKeys.setExpiry({ keyId: key.id, expiresAt: far, factorProof: await proof(s, 'create') }),
       ).rejects.toMatchObject({ message: expect.stringContaining('[auth.step_up_required]') });
@@ -436,7 +421,6 @@ if (!available) {
         expiresAt: far,
       });
 
-      // Ending a key now still works with no factor (it narrows); afterwards nothing moves its end date again.
       const ended = await makeKey(s, 'bot-2');
       const past = new Date(Date.now() - 1000).toISOString();
       expect((await c.expireApiKey({ keyId: ended.id, expiresAt: past })).expiresAt).toBe(past);
@@ -500,7 +484,6 @@ if (!available) {
   });
 
   describe('a key or sub-account that revokes a sibling key', () => {
-    /** The same person as a sub-account principal (the doors below only look at whether one is present). */
     async function asSubAccount(session: { userId: string; sessionId: string; accessToken: string }) {
       const base = await verifyAccessToken(session.accessToken, tokenConfig);
       const { token } = await issueAccessToken(
@@ -536,7 +519,6 @@ if (!available) {
       for (const key of [a, b, c, d]) {
         expect((await person.developerKeys.get({ keyId: key.id })).key, key.name).toMatchObject({ revokedBy: 'delegate' });
       }
-      // The person's own revoke through the same doors still reads "you".
       const e = await makeKey(s, 'e');
       const f = await makeKey(s, 'f');
       await person.apiKeys.revoke({ keyId: e.id });

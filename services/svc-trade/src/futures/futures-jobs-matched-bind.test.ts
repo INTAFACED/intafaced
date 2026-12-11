@@ -1,8 +1,3 @@
-/**
- * The matched-order book is bound to the futures jobs after they start (index.ts builds the book later), so the
- * liquidation job reads the bound book at each tick, never once at start: a book bound after start is the one the next
- * tick pulls growing orders from, and a book unbound again is not used.
- */
 import { describe, expect, it, vi } from 'vitest';
 import { partial } from '@intafaced/service-kit/testing';
 import type { FuturesJobsDeps } from './futures-jobs.js';

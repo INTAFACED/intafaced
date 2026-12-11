@@ -1,16 +1,10 @@
-//! The owner settings register (`settings/register.ts`, AC-order-02): every class-a owner value the Academy refuses on
-//! while blank, with its state (`set` / `not_set`), where it is kept, whether it is read-only and the refusal shown
-//! while blank. State only: no value and no default ever leaves it. `admin.settingsStatus` answers it.
-
 use service_kit::json::Json;
 use service_kit::schema::js_trim;
 
-/// The owner values the register reads: the loaded environment's JSON (`crate::env::AcademyEnv::json`), key for key.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Settings(pub Json);
 
 impl Settings {
-    /// Every value blank (the TypeScript router's default `settings = {}`).
     pub fn empty() -> Settings {
         Settings(Json::Object(Vec::new()))
     }
@@ -36,13 +30,11 @@ impl Settings {
     }
 }
 
-/// How a row's state is read from the settings.
 enum Rule {
     Filled(&'static str),
     PositiveInt(&'static str),
     Number(&'static str),
     List(&'static str),
-    /// Set to anything but `none`.
     Chosen(&'static str),
     All(&'static [Rule]),
     Never,
@@ -68,7 +60,6 @@ enum Store {
     RefuseClosed,
 }
 
-/// `(key, state rule, store, refusal code)`, in the register's order. Refuse-closed rows are read-only.
 const ROWS: [(&str, Rule, Store, Option<&str>); 41] = [
     (
         "course_payments",
@@ -335,7 +326,6 @@ const ROWS: [(&str, Rule, Store, Option<&str>); 41] = [
     ),
 ];
 
-/// `PENDING_OWNER_SETTINGS`: owner values with no store yet; listed as not set, read-only, with no code of their own.
 pub const PENDING_OWNER_SETTINGS: [&str; 9] = [
     "undelete_window",
     "dwell_seconds",
@@ -358,7 +348,6 @@ fn row(key: &str, set: bool, store: &str, read_only: bool, code: Option<&str>) -
     ])
 }
 
-/// `settingsRegister(env)`.
 pub fn register(settings: &Settings) -> Vec<Json> {
     let mut rows: Vec<Json> = ROWS
         .iter()
@@ -378,7 +367,6 @@ pub fn register(settings: &Settings) -> Vec<Json> {
     rows
 }
 
-/// `admin.settingsStatus`'s answer: `{ rows }`.
 pub fn status(settings: &Settings) -> Json {
     Json::obj([("rows", Json::Array(register(settings)))])
 }

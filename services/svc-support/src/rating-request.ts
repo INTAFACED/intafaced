@@ -1,9 +1,3 @@
-/**
- * The emailed rating request, as an outbox. A resolved ticket gets one row; the row is
- * published as `support.ticket.resolved` and marked. svc-notify decides whether anyone
- * is reached (inbox always, email when an address is confirmed and the gateway is set).
- * With no bus the rows stay pending and nothing is claimed sent.
- */
 import type { Sql } from 'postgres';
 import type { EventBus } from '@intafaced/events';
 
@@ -14,9 +8,7 @@ export interface RatingRequest {
 }
 
 export interface RatingRequestBook {
-  /** Remember the ask. Only the first resolve of a ticket records; later calls change nothing. */
   record(request: RatingRequest): Promise<void>;
-  /** Asks the bus has not taken yet, oldest first. */
   pending(limit: number): Promise<RatingRequest[]>;
   markPublished(ticketId: string, at: string): Promise<void>;
 }
@@ -79,7 +71,6 @@ export class SqlRatingRequestBook implements RatingRequestBook {
   }
 }
 
-/** The bus end. The key is the business key, so a replay or a second replica publishes the same message. */
 export function eventRatingRequestSink(bus: EventBus): RatingRequestSink {
   return {
     send: async (request) => {
@@ -92,13 +83,11 @@ export function eventRatingRequestSink(bus: EventBus): RatingRequestSink {
   };
 }
 
-/** How many asks one sweep takes. A batch size, not a business limit. */
 const SWEEP_BATCH = 50;
 
 export class RatingRequestOutbox {
   constructor(
     private readonly book: RatingRequestBook,
-    /** Resolves null while no bus is connected: asks stay pending and `flush` publishes nothing. */
     private readonly sink: () => Promise<RatingRequestSink | null>,
     private readonly now: () => Date = () => new Date(),
   ) {}
@@ -107,13 +96,7 @@ export class RatingRequestOutbox {
     return this.book.record(request);
   }
 
-  /**
-   * Publish what is pending. A failed publish keeps its row and the sweep goes on to the
-   * next; a crash between publish and mark re-publishes under the same key. Returns the
-   * number the bus took.
-   */
   flush(): Promise<number> {
-    // One sweep at a time: a resolve click that starts one and the timer joining it send each ask once.
     this.sweeping ??= this.sweep().finally(() => {
       this.sweeping = null;
     });
@@ -132,7 +115,6 @@ export class RatingRequestOutbox {
         await this.book.markPublished(request.ticketId, this.now().toISOString());
         sent += 1;
       } catch {
-        // Stays pending; the next sweep tries again.
       }
     }
     return sent;

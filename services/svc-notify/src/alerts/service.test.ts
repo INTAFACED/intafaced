@@ -1,7 +1,3 @@
-/**
- * AlertService — create + dark refuse + cross fires one inbox row.
- */
-
 import { describe, expect, it } from 'vitest';
 import { NotifyService } from '../notify-service.js';
 import { MemoryNotifyStore } from '../store.js';
@@ -22,9 +18,6 @@ import { TEST_ALERT_LIMITS } from './test-limits.js';
 
 function quoteSource(mark: MarkQuote): MarkSource {
   return {
-    // A fake that CAN quote is `live` — `kind` describes the wiring, and a test
-    // source answering `{ kind: 'ok' }` while claiming to be dark would be the
-    // same lie in the other direction.
     kind: mark.kind === 'ok' ? 'live' : 'dark',
     async quote() {
       return mark;
@@ -34,8 +27,6 @@ function quoteSource(mark: MarkQuote): MarkSource {
 
 function harness(mark: MarkQuote, whaleMark: MarkQuote | 'dark' = 'dark') {
   const notifyStore = new MemoryNotifyStore();
-  // Inbox-only NotifyService is enough: alerts ride create() for the row;
-  // out-of-app dispatch is the same path as every other bus consumer.
   const notify = new NotifyService(notifyStore, { fanoutEnabled: true });
   const whaleMarks = whaleMark === 'dark' ? createDarkWhaleMarkSource() : quoteSource(whaleMark);
   const alerts = new AlertService(new MemoryAlertStore(), quoteSource(mark), notify, whaleMarks, TEST_ALERT_LIMITS);
@@ -73,7 +64,6 @@ describe('AlertService — rides notify fan-out, refuses dark marks', () => {
       outcome: { kind: 'refuse', code: 'alert.price_unavailable' },
       notificationId: null,
     });
-    // Still active — dark is not a fire.
     expect((await alerts.list('u1'))[0]!.status).toBe('active');
     expect(await notifyStore.unreadCount('u1')).toBe(0);
   });
@@ -101,7 +91,6 @@ describe('AlertService — rides notify fan-out, refuses dark marks', () => {
     });
     expect((await alerts.list('u1'))[0]!.status).toBe('fired');
 
-    // Second evaluate does not re-fire (no longer active).
     const again = await alerts.evaluateMarket('BTC-USD');
     expect(again.results).toHaveLength(0);
     expect(await notifyStore.unreadCount('u1')).toBe(1);
@@ -284,22 +273,6 @@ describe('AlertService — funding and liquidation_proximity on the sourced mark
 });
 
 describe('AlertService — fire only when the inbox can receive it', () => {
-  /**
-   * Unit card — markFired-before-notify burns the watch under kill / crash
-   * 1. Promise: README price alerts — cross marks fired AND inserts one
-   *    notification; fan-out kill writes nothing (fanout-off-pin); notify.create
-   *    recovers crash-after-insert by re-fanning (notify-service.ts)
-   * 2. Break: evaluateMarket called markFired then fireNotification — under
-   *    NOTIFY_FANOUT_ENABLED=false create is a pure no-op AFTER status is
-   *    already fired → user sees fired + empty inbox, one-shot never retries.
-   *    Same if create throws after mark.
-   * 3. Done bar: fire notification first; markFired only when an inbox row
-   *    exists or was recovered (dispatch/notification); fanout-off leaves active
-   * 4. Class N
-   * 5. Paths: services/svc-notify/src/alerts/**
-   * 6. RED: this suite
-   * 7. Collision: none on wall
-   */
   it('fan-out kill leaves a crossed watch active with an empty inbox', async () => {
     const notifyStore = new MemoryNotifyStore();
     const notify = new NotifyService(notifyStore, { fanoutEnabled: false });
@@ -320,7 +293,6 @@ describe('AlertService — fire only when the inbox can receive it', () => {
     const report = await alerts.evaluateMarket('BTC-USD');
     expect(report.results[0]!.outcome.kind).toBe('fire');
     expect(report.results[0]!.notificationId).toBeNull();
-    // Must still be active so a later pass (fan-out back on) can deliver.
     expect((await alerts.list('u1'))[0]!.status).toBe('active');
     expect(await notifyStore.unreadCount('u1')).toBe(0);
   });
@@ -377,7 +349,6 @@ describe('AlertService — fire only when the inbox can receive it', () => {
     expect((await alertsKilled.list('u1'))[0]!.status).toBe('active');
     expect(await notifyStore.unreadCount('u1')).toBe(0);
 
-    // Same watch store, fan-out re-enabled — the blocked cross must still land once.
     const alertsLive = new AlertService(
       alertStore,
       marks,
@@ -391,7 +362,6 @@ describe('AlertService — fire only when the inbox can receive it', () => {
     expect((await alertsLive.list('u1'))[0]!.status).toBe('fired');
     expect(await notifyStore.unreadCount('u1')).toBe(1);
 
-    // One-shot holds after recovery.
     const again = await alertsLive.evaluateMarket('BTC-USD');
     expect(again.results).toHaveLength(0);
     expect(await notifyStore.unreadCount('u1')).toBe(1);
@@ -466,7 +436,6 @@ describe('AlertService — fire only when the inbox can receive it', () => {
     expect((await alerts.list('u1'))[0]!.status).toBe('active');
     expect(await notifyStore.unreadCount('u1')).toBe(1);
 
-    // Same cross as compareDecimalStrings: 100.50 === 100.5. The recovery key must match.
     price = '100.5';
     const again = await alerts.evaluateMarket('BTC-USD');
     expect(again.results[0]!.outcome.kind).toBe('fire');
@@ -503,7 +472,6 @@ describe('AlertService — fire only when the inbox can receive it', () => {
     );
     const row = await alerts.create({ userId: 'u1', marketId: 'BTC-USD', direction: 'above', targetPrice: '100' });
     await expect(alerts.evaluateMarket('BTC-USD')).rejects.toThrow(/markFired missed/);
-    // The next pass reads a different mark: the same firing all the same.
     price = '102';
     expect((await alerts.evaluateMarket('BTC-USD')).results[0]!.outcome.kind).toBe('fire');
     const inbox = await notifyStore.list({ userId: 'u1', limit: 10, unreadOnly: false });

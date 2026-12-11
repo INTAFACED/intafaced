@@ -16,8 +16,6 @@ type PlaceWithStopLimit = PlaceOrderInput & {
   stopPrice?: Amount | null;
 };
 
-export const STOP_PX_MISSING = 'missing_stop_price' as const;
-
 function wantsStopLimit(rec: Record<string, unknown>): boolean {
   return rec.type === 'stop_limit' || rec.stopPx !== undefined;
 }
@@ -28,7 +26,7 @@ function readStopPx(rec: { readonly stopPx?: Amount | null; readonly stopPrice?:
   return null;
 }
 
-export function stopPxRefuse(stopPx: Amount | null): TradeError | null {
+function stopPxRefuse(stopPx: Amount | null): TradeError | null {
   if (stopPx === null || stopPx <= (0n as Amount)) {
     return new TradeError('a stop-limit requires a stopPx; trade does not invent a trigger', 'trade.missing_stop_price');
   }

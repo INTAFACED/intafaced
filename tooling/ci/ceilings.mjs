@@ -1,23 +1,4 @@
 #!/usr/bin/env node
-/**
- * CEILINGS: the numbers our runs have won, each held under a ceiling so it cannot drift back (project-state#4696).
- *
- * Each number is counted on HEAD's tree through git (git grep, so the checkout's files are never read), by the
- * definition in NUMBERS below, the same as its run's scorer. tooling/ci/ceilings.json holds each number's ceiling
- * (`max`) and its `room`: how far above the count `--tighten` sets the ceiling, so a product change has room to land.
- *
- * CI's Rules from main job runs main's copy on the pull request's merge, with main's ceilings.json (--ceilings), so a
- * change cannot lift the ceiling it is judged by. It fails when a number is over its ceiling, naming the number, its
- * count and the fix, and when the change's own ceilings.json raises a ceiling or drops a number (it would land the
- * raise for the next change), deletes the guard or its CI step, or writes a ceiling that is not a whole number. A number
- * already over its ceiling on main (two changes each green against the same main) fails only a change that adds to it,
- * and main-bisect's proven automatic revert passes every count, as it does lint-ratchet's.
- * A ceiling only falls: a change that cuts a number lowers its ceiling with --tighten.
- *
- *   node tooling/ci/ceilings.mjs [--ceilings <file>]   judge HEAD; exit 1 naming each number over its ceiling
- *   node tooling/ci/ceilings.mjs --tighten             lower each ceiling in ceilings.json to its count + room
- *   node tooling/ci/ceilings.mjs --json [--ref <ref>]  the counts and ceilings, on <ref> (project-state#4696's scorer)
- */
 import { spawnSync } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
@@ -26,16 +7,13 @@ import { autoRevertOf } from './exact-revert.mjs';
 export const FILE = 'tooling/ci/ceilings.json';
 const GUARD = 'tooling/ci/ceilings.mjs';
 const STEP = 'guard=tooling/ci/ceilings.mjs';
-// Any letter case, so a renamed extension stays counted.
 const CODE = ['ts', 'tsx', 'mts', 'cts', 'js', 'mjs', 'cjs', 'rs'].map((e) => `:(icase)*.${e}`);
-// Product code: project-state#4690's scorer, its test paths left out.
 const NOT_TESTS = [
   ...['test', 'tests', '__tests__', 'e2e', 'journey', 'journeys', 'fixture', 'fixtures', '__mocks__', 'testdata', 'bench', 'benches'].map(
     (d) => `:(exclude,glob)**/${d}/**`,
   ),
   ...['*.test.*', '*.spec.*', '*.pw.*', '*.e2e.*', '*_test.rs', '*/tests.rs'].map((p) => `:(exclude)${p}`),
 ];
-/** Each number: the lines git grep counts (`pattern`, extended; null counts every line) in `paths`, and the run that won it. */
 export const NUMBERS = {
   'comment lines': {
     run: 'project-state#4689',
@@ -70,8 +48,6 @@ function git(args, cwd) {
   return r;
 }
 
-/** A number's count on `ref`'s tree: git grep -c over its paths, every file read as text. Any git error throws, so no
- *  unreadable file counts as zero (git grep exits 1 on no match: 0). */
 export function count(n, { ref = 'HEAD', cwd = process.cwd() } = {}) {
   const how = n.pattern === null ? ['-e', ''] : ['-E', '-e', n.pattern];
   return git(['grep', '-c', '-a', ...how, ref, '--', ...n.paths], cwd)
@@ -80,15 +56,12 @@ export function count(n, { ref = 'HEAD', cwd = process.cwd() } = {}) {
     .reduce((s, l) => s + Number(l.slice(l.lastIndexOf(':') + 1)), 0);
 }
 
-/** Why a ceilings file is unusable, else null: each number's max and room a whole number, 0 or more. */
 export function invalid(c) {
   if (!c || typeof c.numbers !== 'object' || c.numbers === null) return `${FILE} has no "numbers" object`;
   const bad = Object.entries(c.numbers).filter(([, v]) => ![v?.max, v?.room].every((x) => Number.isSafeInteger(x) && x >= 0));
   return bad.length ? `${FILE}: ${bad.map(([k]) => k).join(', ')} need a whole-number max and room` : null;
 }
 
-/** The findings, given each count, the ceilings judged by (main's), the change's own ceilings file (null: none) and each
- *  count on main (`base`, null: judged alone). */
 export function judge(counts, ceilings, own, base = null) {
   const out = [];
   for (const [name, c] of Object.entries(ceilings.numbers)) {
@@ -106,13 +79,14 @@ export function judge(counts, ceilings, own, base = null) {
     const was = ceilings.numbers[name];
     if (was && c.max > was.max)
       out.push(`${name}: this change raises its ceiling in ${FILE} from ${was.max} to ${c.max}; a ceiling only falls`);
+    else if (was && c.max < was.max && counts[name] > c.max)
+      out.push(`${name}: this change lowers its ceiling to ${c.max}, under its count of ${counts[name]}; run --tighten on it again`);
   }
   for (const name of Object.keys(ceilings.numbers))
     if (!own.numbers[name]) out.push(`${name}: this change drops its ceiling from ${FILE}; a ceiling only falls`);
   return out;
 }
 
-/** Each ceiling lowered to its count + room, never raised. */
 export function tighten(counts, ceilings) {
   const numbers = Object.fromEntries(
     Object.entries(ceilings.numbers).map(([k, c]) => [k, { ...c, max: Math.min(c.max, counts[k] + c.room) }]),
@@ -120,7 +94,6 @@ export function tighten(counts, ceilings) {
   return { ...ceilings, numbers };
 }
 
-/** A file on HEAD's tree, else null. */
 const shown = (path) => {
   try {
     return git(['show', `HEAD:${path}`]).stdout;
@@ -150,8 +123,6 @@ function main(argv) {
   const found = [];
   let own = null;
   if (at >= 0) {
-    // CI: the change is HEAD, main its first parent. The guard, its step and its file stay; a number main is already
-    // over fails only a change adding to it.
     if (shown(GUARD) === null) found.push(`this change deletes ${GUARD}; a ceiling only falls`);
     if (!(shown('.github/workflows/ci.yml') ?? '').split('\n').some((l) => l.trim() === STEP))
       found.push(`this change takes the Ceilings step (${STEP}) out of ci.yml; a ceiling only falls`);
@@ -164,8 +135,6 @@ function main(argv) {
       }
   }
   const over = Object.entries(ceilings.numbers).some(([k, c]) => counts[k] > c.max);
-  // main-bisect's proven revert of X restores X^ (exact-revert.mjs autoRevertOf), so main's repair is never held by a
-  // ceiling a cut tightened after X.
   const restored = at >= 0 && over ? autoRevertOf(process.env, git(['rev-parse', 'HEAD^1']).stdout.trim(), (a) => git(a).stdout) : null;
   if (restored)
     console.log(`main-bisect's automatic revert of ${restored.slice(0, 10)}: it restores ${restored.slice(0, 10)}^, so no count holds it`);

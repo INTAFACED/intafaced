@@ -6,8 +6,6 @@ import { VenueRefusalError, type PlaceUserOrderIntent, type PreparedVenueAction,
 import { TestVenueSimulator, type SimMarketConfig } from './simulator.js';
 import { buildTypedData, digestOf, type TestVenueTypedData } from './signing.js';
 
-// The venue's own builder-fee cap (J-cex-spot-17 #3: "never above the venue's cap"): published per market on
-// `markets()`, and enforced by the venue itself on an order, at prepare and again at submit.
 const a = parseAmount;
 const BUILDER = '0x7e57000000000000000000000000000000000b1d';
 
@@ -85,7 +83,6 @@ describe("the venue's builder-fee cap", () => {
     expect((await w.sim.submit(approve, await w.sign(approve))).definite).toBe(true);
     await expect(w.sim.prepare(w.account, w.signer, order('BTC-USDC', '10', 'order:cap:at'))).resolves.toBeTruthy();
     expect(await code(w.sim.prepare(w.account, w.signer, order('BTC-USDC', '10.1', 'order:cap:above')))).toBe('builder_fee_above_cap');
-    // No cap published: the venue checks only the account's own approval.
     await expect(w.sim.prepare(w.account, w.signer, order('ETH-USDC', '20', 'order:cap:none'))).resolves.toBeTruthy();
   });
 
