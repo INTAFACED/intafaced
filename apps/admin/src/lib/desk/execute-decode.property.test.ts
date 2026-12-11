@@ -23,6 +23,8 @@ const catchAllAnswer = fc.record({
 });
 
 describe('the freeze desk on the ledger catch-all answer', () => {
+  // Catches: a decode change that maps the ledger's catch-all to "nothing changed" (for one status or message), so an
+  // operator re-runs a freeze that already committed; the body is untyped JSON, and the example test pins one 400 answer.
   it('never says nothing changed: the outcome stays unknown and its words claim no outcome', () => {
     fc.assert(
       fc.property(catchAllAnswer, ({ status, message, extra, frozen }) => {
