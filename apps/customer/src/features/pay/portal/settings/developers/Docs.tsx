@@ -77,8 +77,7 @@ function Refused({ result, retry }: { result: Failed; retry: () => void }) {
         >
           {t('signIn')}
         </a>
-      ) :
-      result.reason !== 'uncertain' && result.reason !== 'forbidden' ? (
+      ) : result.reason !== 'uncertain' && result.reason !== 'forbidden' ? (
         <Button onClick={retry}>{t('tryAgain')}</Button>
       ) : null}
     </div>

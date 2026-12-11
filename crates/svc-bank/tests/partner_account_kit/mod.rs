@@ -71,7 +71,6 @@ pub fn records_dir() -> String {
 pub struct Book {
     pub balances: HashMap<String, Amount>,
     pub journal: Vec<(String, String)>,
-    /// What `available` answers instead of the balance (a read that moved since).
     pub available_says: Option<Amount>,
     pub down: bool,
 }
@@ -200,7 +199,6 @@ impl Ledger for MemLedger {
     }
 }
 
-/// A TEST deposit into a person's available USDT (`recipes.deposit` on rail `test`).
 pub fn fund(ledger: &MemLedger, user: &str, value: &str, rail_ref: &str) {
     ledger.post_ok(&Recipe::Deposit {
         user_id: user.to_owned(),
@@ -258,7 +256,6 @@ pub struct Setup {
     pub cooling: Option<&'static str>,
     pub partner: Option<Partner>,
     pub partner_bank: bool,
-    /// The pool's size and its session-lock gate's (`DATABASE_POOL_MAX`).
     pub pool_max: usize,
     pub security_lock: Option<Box<dyn SecurityLock>>,
 }

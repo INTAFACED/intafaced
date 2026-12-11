@@ -54,7 +54,7 @@ export function IncomingRows({ lines, more = false }: { lines: readonly Incoming
   );
 }
 
-export function IncomingRules() {
+function IncomingRules() {
   const { t } = incomingCopy.useCopy();
   return (
     <div className="lt-stack-tight" data-testid="incoming-rules">

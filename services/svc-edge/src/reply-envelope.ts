@@ -4,48 +4,6 @@ import { AUTH_ERRORS_PATH } from '@intafaced/contracts/auth-errors';
 import { refusalCopy } from './user-copy.js';
 import { API_VERSION_REPLY_HEADERS } from './api-version.js';
 
-/**
- * What every reply from the front door carries (DV-errors-01, RC-developer-03).
- *
- * THE HEADERS — on every reply, every path, every status
- *
- *   · `x-request-id`: the edge's own id for this request, a random UUID. It is a
- *     support handle, not a secret and not an idempotency key, and it holds no
- *     user data. The edge never adopts a caller's id (`requestIdHeader: false`):
- *     an id a client could choose is an id a client could collide with someone
- *     else's call in our logs. The same id goes upstream as `x-request-id`,
- *     replacing anything the caller sent under that name.
- *   · `x-server-received` / `x-server-sent`: unix milliseconds from this
- *     process's clock, read when the request arrived (the first hook) and when
- *     the reply is serialised. Sent is never before received. Millisecond
- *     resolution only: the pair tells an integrator how much of their latency
- *     is ours, which they could already estimate from the round trip; it is not
- *     precise enough to time a comparison.
- *
- * THE ERROR BODY — every JSON object error under `/api/*`
- *
- *   · An edge refusal (anything this process answered itself) gets `requestId`
- *     (the header's value), a `docs` link when it has none, a human `message`
- *     beside the older `error` string (never a bare code), and an `edge.` code.
- *   · A THROWN error (Fastify's error-handler shape, with `statusCode` in the
- *     body) whose code is not already `edge.*` is renamed: oversize body
- *     `edge.body_too_large`, unsupported media type
- *     `edge.unsupported_media_type`, anything else `edge.internal_error` (5xx)
- *     or `edge.request_invalid` (4xx). Its own code and message (an
- *     `ERR_INVALID_URL`, a `token.invalid`, a stack-ish sentence) go to the log
- *     only, the body gets a catalogue sentence, and `statusCode` is dropped. A
- *     code the edge sends on purpose (`account_frozen`, `PermissionDenied`,
- *     `auth.csrf_origin_required`) is never renamed: it is not thrown.
- *   · A proxied service error gets `requestId` and nothing else. The service
- *     owns its body: its code, its message, its field list. The edge does not
- *     re-word what it did not decide, and it inserts the one field without
- *     re-serialising the rest, so no number in the service's body is rounded.
- *     A service body that already names a `requestId` is left untouched.
- *   · Arrays (tRPC batches), non-JSON and non-object bodies, success replies and
- *     everything outside `/api/*` (the operator plane, probes) are untouched
- *     apart from the headers.
- */
-
 export const REQUEST_ID_HEADER = 'x-request-id' as const;
 const SERVER_RECEIVED_HEADER = 'x-server-received' as const;
 const SERVER_SENT_HEADER = 'x-server-sent' as const;
@@ -117,8 +75,6 @@ export function completeEdgeErrorBody(
   const body = plainObject(text);
   if (!body) return text;
   const rawCode = typeof body.code === 'string' ? body.code : undefined;
-  // Fastify's error handler serialises a thrown error with `statusCode` in the body; a reply the edge
-  // sends on purpose never carries one.
   const thrown = typeof body.statusCode === 'number';
   let code = rawCode;
   let renamed = false;

@@ -20,14 +20,16 @@ import { journalCopy } from './journal-copy';
 import { equityOf, equityPlaces, feesOf, minusOneRLessFees, tradePrice, type EquityPoint } from './journal-model';
 import { JournalTrades, tradeFromPath } from './JournalTrades';
 import { TradeReplay } from './TradeReplay';
+import { JournalCoach } from './JournalCoach';
 
-type View = 'trades' | 'equity';
+type View = 'trades' | 'equity' | 'coach';
+const VIEWS: readonly View[] = ['trades', 'equity', 'coach'];
 const DAY_MS = 86_400_000;
 const READ_DAYS = TRADE_JOURNAL_MAX_DAYS - 1;
 
 export function JournalView({ owner, path }: { owner: string; path: string }) {
   const params = new URL(path, 'http://journal.invalid').searchParams;
-  const first: View = params.get('view') === 'equity' ? 'equity' : 'trades';
+  const first: View = VIEWS.find((v) => v !== 'trades' && v === params.get('view')) ?? 'trades';
   const replay = params.get('replay');
   return replay ? <TradeReplay owner={owner} tradeId={replay} /> : <Journal owner={owner} first={first} picked={tradeFromPath(path)} />;
 }
@@ -47,7 +49,7 @@ function Journal({ owner, first, picked }: { owner: string; first: View; picked:
   const choose = (next: View) => {
     setView(next);
     const url = new URL(location.href);
-    if (next === 'equity') url.searchParams.set('view', 'equity');
+    if (next !== 'trades') url.searchParams.set('view', next);
     else url.searchParams.delete('view');
     history.replaceState(history.state, '', url);
   };
@@ -57,6 +59,7 @@ function Journal({ owner, first, picked }: { owner: string; first: View; picked:
       tabs={[
         { id: 'trades', label: t('tabTrades') },
         { id: 'equity', label: t('tabEquity') },
+        { id: 'coach', label: t('tabCoach') },
       ]}
       value={view}
       onChange={choose}
@@ -78,8 +81,10 @@ function Journal({ owner, first, picked }: { owner: string; first: View; picked:
         </p>
       ) : view === 'trades' ? (
         <JournalTrades journal={journal} picked={picked} />
-      ) : (
+      ) : view === 'equity' ? (
         <Equity journal={journal} />
+      ) : (
+        <JournalCoach owner={owner} journal={journal} />
       )}
       {journal ? (
         <p className="lt-hint" data-testid="journal-as-of">

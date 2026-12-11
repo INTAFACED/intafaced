@@ -7,13 +7,6 @@ import { CardSandboxAdapter } from './rails/card-sandbox.js';
 import { MemoryChain } from './rails/chain-port.js';
 import { CryptoNativeAdapter } from './rails/crypto-native.js';
 
-/**
- * Owner signed-webhook replay window is refuse-closed when unset.
- *
- * `z.coerce.number().default(300)` treated blank skew env as a published
- * 300s replay window. Blank is unset; 300 only when the owner publishes it.
- */
-
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '../../..');
 
 describe('PAY_WEBHOOK_TOLERANCE_SECONDS unset refuse', () => {
@@ -37,7 +30,6 @@ describe('PAY_WEBHOOK_TOLERANCE_SECONDS unset refuse', () => {
   });
 
   it('inbound rails take the window they are given — never 300 of their own', () => {
-    // The window is a required number on both rails' options; what each rail then accepts is exactly that window.
     const now = new Date('2026-11-28T12:00:00.000Z');
     const secret = 'webhook-tolerance-secret-at-least-32-chars';
     const payload = { id: 'evt_1', ref: 'ch_1', type: 'captured', amount: '1' };
@@ -59,7 +51,6 @@ describe('PAY_WEBHOOK_TOLERANCE_SECONDS unset refuse', () => {
         expect(rail.verifyWebhook(rail.signWebhook(payload, ago(windowSeconds + 10))), `${rail.id} past ${windowSeconds}s`).toBeNull();
       }
     }
-    // Built with the window missing, neither rail takes 300 of its own, nor accepts any age: it refuses to build.
     const cardOptions = { secret, toleranceSeconds: 300, now: () => now };
     const cryptoOptions = { chain: new MemoryChain(), secret, minConfirmations: 6, toleranceSeconds: 300, now: () => now };
     Reflect.deleteProperty(cardOptions, 'toleranceSeconds');

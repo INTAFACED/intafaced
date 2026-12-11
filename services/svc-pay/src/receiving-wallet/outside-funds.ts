@@ -5,19 +5,6 @@ import { iso } from '../merchant-ops/money.js';
 import type { MerchantCaller } from '../merchant-ops/roles.js';
 import { asAssetId } from '@intafaced/contracts/asset-id';
 
-/**
- * A business's money held outside our book, per asset and holder (J-merchant-04: "the merchant sees it as clearing, then
- * available, as the acquiring partner or the chain reports, with its time"; launch money model, OWNER 226).
- *
- * Read from the payments' own append-only events, which record what the chain or the partner reported, never from the
- * ledger (our ledger holds only our fee on these payments):
- * - an open payment to the business's own wallet: the chain's last report (`rail.pending`): what is final is available
- *   in the wallet, what is still confirming is clearing; once authorized, the chain has reported it all final, so the
- *   authorized amount is available from that report, before capture;
- * - a captured payment: available, unless the partner reported its funds held (`funds.pending` with no `funds.available`
- *   since), which is clearing. Captured minus refunded: a refund the partner reported is no longer the business's.
- * `asOf` is the newest of those reports' times.
- */
 interface Row {
   currency: string;
   custody: 'merchant_wallet' | 'partner';

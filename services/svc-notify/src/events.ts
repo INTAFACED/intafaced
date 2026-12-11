@@ -135,12 +135,6 @@ export interface SubscribeOptions {
   readonly now?: () => Date;
 }
 
-/**
- * Throw when — and only when — a channel wants another attempt.
- *
- * The message names the channel on purpose. An operator reading a nak needs to
- * know which transport is unhappy, not that "dispatch failed".
- */
 function nakIfRetryable(...results: readonly CreateResult[]): void {
   const wants = results.filter((r) => r.dispatch?.retry);
   if (wants.length === 0) return;

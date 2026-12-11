@@ -17,7 +17,7 @@ import {
 } from './venue.mjs';
 import { ledgerUntouched, ledgerView } from './venue-door.mjs';
 import { connectWhenAsked } from './dex.mjs';
-import { clearOfDayTurn, dayTurnWait, MINUTE } from './clock.mjs';
+import { clearOfDayTurn, dayTurnWait, HOUR, MINUTE } from './clock.mjs';
 
 // J-derivatives-35, "I set a daily loss limit that warns me or stops new trades, can't be loosened for 24 hours, and never
 // stops an exit", in the running app against the stack's TEST venue simulator. One test per step, titled
@@ -102,6 +102,7 @@ async function setMarket(price) {
 }
 
 const rules = (page) => page.getByTestId('daily-loss');
+const cooldown = (page) => page.getByTestId('loss-cooldown');
 const form = (page) => page.getByTestId('daily-loss-form');
 const ticket = (page) => page.getByTestId('venue-ticket');
 const row = (page) => page.getByTestId('venue-positions').locator(`tr[data-symbol="${SYMBOL}"]`);
@@ -147,6 +148,38 @@ async function saveRule(page, { mode, limit }) {
   const saved = page.getByTestId('daily-loss-saved');
   await expect(saved).toBeVisible({ timeout: 15_000 });
   return saved;
+}
+
+/** svc-trade's own record of the cool-down after a loss: its terms, a change waiting, and the close it runs from. */
+async function coolView() {
+  const s = state();
+  const me = await api(s.account);
+  const res = await me.get(`/api/trade/trpc/coolDown.get?input=${encodeURIComponent(JSON.stringify({ owner: s.owner }))}`);
+  expect(res.status, JSON.stringify(res.body).slice(0, 300)).toBe(200);
+  return res.body.result.data;
+}
+
+/** Chooses the cool-down's mode and minutes on Risk rules and saves; answers the saved line. */
+async function saveCooldown(page, { mode, minutes }) {
+  const f = page.getByTestId('loss-cooldown-form');
+  await f.getByRole('group', { name: 'After a losing close', exact: true }).getByRole('button', { name: mode, exact: true }).click();
+  await f.getByRole('textbox', { name: 'Minutes', exact: true }).fill(minutes);
+  await f.getByRole('button', { name: 'Save', exact: true }).click();
+  const saved = page.getByTestId('loss-cooldown-saved');
+  await expect(saved).toBeVisible({ timeout: 15_000 });
+  return saved;
+}
+
+/** The newest close on the TEST venue's own fills of the last day whose realised result, less its fees, is below zero. */
+async function venueLastLosingClose(owner) {
+  let last = null;
+  for (const f of (await venueRecord(owner, '/fills', { since: new Date(Date.now() - DAY_MS).toISOString() })).value) {
+    if (f.realisedPnl === null || toUnits(f.realisedPnl) === 0n) continue;
+    expect(f.feeAsset).toBe('USDC');
+    if (toUnits(f.realisedPnl) - toUnits(f.venueFee) - toUnits(f.builderFee) >= 0n) continue;
+    if (!last || Date.parse(f.filledAt) > Date.parse(last.filledAt)) last = f;
+  }
+  return last;
 }
 
 /** The ticket filled for a long of `size` ETH (market, or a limit at `price`) and Review pressed; returns the sheet. */
@@ -540,4 +573,334 @@ test(`${J} #6 lowers the limit to TEST 50 USDC: takes effect at once`, async ({ 
   await expect(today).toContainText(`${shown(view.today.loss)} USDC of your 50 USDC limit.`);
   await expect(rules(page).getByTestId('daily-loss-reached')).toContainText('has reached your limit of 50 USDC');
   await stepPicture();
+});
+
+test(`${J} #7 turns on "Cool down after a loss" with TEST 30 minutes and "Stop new trades", then closes a TEST trade at a loss: off until set; for 30 minutes after the losing close an opening order is refused, naming the rule, the losing close and when the cool-down ends; with "Warn me" the order goes after a confirm naming the rule; a reduce-only close, stop, target and cancel go as normal`, async ({
+  page,
+  stepPicture,
+}) => {
+  test.setTimeout(600_000);
+  const { owner } = state();
+
+  // The trade to close: a TEST long of 0.4 ETH from the desk (the 50 USDC daily loss limit warns, so its confirm is ticked).
+  const wallet = await openDesk(page);
+  const entry = await reviewLong(page, '0.4');
+  await entry.getByTestId('daily-loss-confirm').getByRole('checkbox').check();
+  await entry.getByRole('button', { name: 'Open long', exact: true }).click();
+  await continueInWallet(page);
+  await expect(entry.getByTestId('venue-outcome').last()).toContainText('Filled on the venue.', { timeout: 15_000 });
+  await entry.getByRole('button', { name: 'Back', exact: true }).click();
+  expect(sameDecimal((await positionOf(owner)).size, '0.4')).toBe(true);
+
+  // Off until set, then turned on: 30 minutes, "Stop new trades".
+  await openRules(page);
+  const section = cooldown(page);
+  const ruleState = section.getByTestId('loss-cooldown-state');
+  await expect(ruleState).toHaveText('Off', { timeout: 20_000 });
+  await expect(ruleState).toHaveAttribute('data-mode', 'off');
+  expect(await coolView()).toMatchObject({ active: null, pending: null, cooling: null });
+  await section.getByRole('button', { name: 'Turn on', exact: true }).click();
+  await expect(await saveCooldown(page, { mode: 'Stop new trades', minutes: '30' })).toHaveText('Saved. It applies now.');
+  await expect(ruleState).toHaveText('On: stop new trades for 30 minutes after a losing close');
+  expect(await coolView()).toMatchObject({ active: { mode: 'blocking', minutes: 30 }, pending: null });
+
+  // The TEST market falls from 2600 to 2500 and half the long is closed: a losing close.
+  await openDesk(page);
+  await setMarket('2500');
+  const close = row(page).getByTestId('venue-close');
+  await close.getByRole('textbox').fill('50');
+  await close.getByRole('button', { name: 'Close 50%', exact: true }).click();
+  await page.getByTestId('venue-close-review').getByRole('button', { name: 'Confirm close', exact: true }).click();
+  await continueInWallet(page);
+  await expect(close.getByTestId('venue-close-outcome')).toContainText('Close of 0.2 ETH: Filled on the venue.', { timeout: 15_000 });
+
+  // svc-trade runs the cool-down from that close, as the venue's own fills show it, for 30 minutes.
+  const lost = await venueLastLosingClose(owner);
+  expect(lost).not.toBeNull();
+  expect(lost.symbol).toBe(SYMBOL);
+  const cooling = (await coolView()).cooling;
+  expect(cooling.lossFillId).toBe(lost.fillId);
+  expect(Date.parse(cooling.lossAt)).toBe(Date.parse(lost.filledAt));
+  expect(cooling.endsAt).toBe(new Date(Date.parse(lost.filledAt) + 30 * MINUTE).toISOString());
+
+  // An opening order is refused, naming the rule, the losing close and when the cool-down ends; nothing is sent.
+  const ordersBefore = await openOrders(owner);
+  const positionBefore = await positionOf(owner);
+  const signedBefore = signatures(wallet);
+  const sent = submits(page);
+  const sheet = await reviewLong(page, '0.1', '2000');
+  await sheet.getByTestId('daily-loss-confirm').getByRole('checkbox').check();
+  await sheet.getByRole('button', { name: 'Open long', exact: true }).click();
+  const refused = sheet.getByTestId('loss-cooldown-refused');
+  await expect(refused).toBeVisible({ timeout: 15_000 });
+  await expect(sheet.getByTestId('venue-outcome').last()).toHaveAttribute('data-code', 'trade.cool_down_active');
+  await expect(refused).toHaveAttribute('data-ends-at', cooling.endsAt);
+  await expect(refused).toHaveAttribute('data-loss-at', cooling.lossAt);
+  await expect(refused).toContainText('A close at');
+  await expect(refused).toContainText(
+    'lost money, so this opening order was refused under your cool-down of 30 minutes. Nothing was sent. The cool-down ends at',
+  );
+  await expect(sheet.getByTestId('venue-outcome').last()).toContainText(
+    `your cool-down after a loss holds new opening orders for 30 minutes: ${SYMBOL} closed at a loss at ${cooling.lossAt}, so it ends at ${cooling.endsAt}`,
+  );
+  // The picture waits for the close's notices to go, so none covers the refusal.
+  await expect(page.locator('[data-slot="toast"]')).toHaveCount(0, { timeout: 20_000 });
+  await refused.scrollIntoViewIfNeeded();
+  await stepPicture();
+  expect(signatures(wallet)).toBe(signedBefore);
+  expect(sent).toHaveLength(0);
+  expect(await openOrders(owner)).toEqual(ordersBefore);
+  expect((await positionOf(owner)).size).toBe(positionBefore.size);
+  await sheet.getByRole('button', { name: 'Back', exact: true }).click();
+
+  // While it cools, a stop and a target are armed, the target cancelled and the rest of the position closed: each goes to
+  // the venue once, with no cool-down confirm or refusal.
+  const dialog = await exitOrders(page);
+  const once = async (act) => {
+    const before = { signed: signatures(wallet), sent: sent.length };
+    await act();
+    expect(signatures(wallet) - before.signed).toBe(1);
+    expect(sent.length - before.sent).toBe(1);
+  };
+  const arm = (kind, trigger) =>
+    once(async () => {
+      await dialog.getByRole('button', { name: kind, exact: true }).click();
+      await dialog.getByRole('button', { name: 'Mark', exact: true }).click();
+      await dialog.getByRole('textbox', { name: 'Size to close', exact: true }).fill('0.2');
+      await dialog.getByRole('textbox', { name: 'Trigger price', exact: true }).fill(trigger);
+      await dialog.getByRole('button', { name: 'Arm exit order', exact: true }).click();
+      await continueInWallet(page);
+      await expect(dialog.getByTestId('protection-outcome')).toHaveText('Armed on the venue.', { timeout: 15_000 });
+    });
+  const triggerAt = async (price) =>
+    (await openOrders(owner)).filter((o) => o.reduceOnly && o.trigger && sameDecimal(o.trigger.price, price));
+  await arm('Stop loss', '2300');
+  await expect.poll(async () => (await triggerAt('2300')).length, { timeout: 15_000 }).toBe(1);
+  await arm('Take profit', '2700');
+  await expect.poll(async () => (await triggerAt('2700')).length, { timeout: 15_000 }).toBe(1);
+  const target = dialog.locator('li[data-kind="take_profit"][data-status="armed"]');
+  await expect(target).toHaveCount(1, { timeout: 15_000 });
+  await once(async () => {
+    await target.getByRole('button', { name: 'Cancel', exact: true }).click();
+    await continueInWallet(page);
+    await expect.poll(async () => (await triggerAt('2700')).length, { timeout: 20_000 }).toBe(0);
+  });
+  await dialog.getByRole('button', { name: 'Close dialog', exact: true }).click();
+  await once(async () => {
+    await close.getByRole('textbox').fill('100');
+    await close.getByRole('button', { name: 'Close 100%', exact: true }).click();
+    await page.getByTestId('venue-close-review').getByRole('button', { name: 'Confirm close', exact: true }).click();
+    await continueInWallet(page);
+    await expect(close).toHaveCount(0, { timeout: 20_000 });
+  });
+  expect(await positionOf(owner)).toBeNull();
+  await expect(page.getByTestId('loss-cooldown-confirm')).toHaveCount(0);
+  await expect(page.getByTestId('loss-cooldown-refused')).toHaveCount(0);
+
+  // "Warn me" loosens the rule, so it waits 24 hours (TEST clock: the age door moves only the waiting change back).
+  await openRules(page);
+  await expect(await saveCooldown(page, { mode: 'Warn me', minutes: '30' })).toContainText(
+    'Saved. It loosens your cool-down, so it waits 24 hours, until',
+  );
+  const waiting = await coolView();
+  expect(waiting).toMatchObject({ active: { mode: 'blocking', minutes: 30 }, pending: { terms: { mode: 'advisory', minutes: 30 } } });
+  await ageRecord('trade', 'cool-down', owner, Math.min(DAY_MS, Date.parse(waiting.pending.effectiveAt) - Date.now() + 1_000));
+  const warn = await coolView();
+  expect(warn).toMatchObject({ active: { mode: 'advisory', minutes: 30 }, pending: null });
+  const newest = await venueLastLosingClose(owner);
+  expect(warn.cooling.lossFillId).toBe(newest.fillId);
+  expect(warn.cooling.endsAt).toBe(new Date(Date.parse(newest.filledAt) + 30 * MINUTE).toISOString());
+  await openRules(page);
+  await expect(section.getByTestId('loss-cooldown-state')).toHaveText('On: warn me for 30 minutes after a losing close', {
+    timeout: 20_000,
+  });
+  await expect(section.getByTestId('loss-cooldown-cooling')).toHaveAttribute('data-ends-at', warn.cooling.endsAt);
+
+  // With "Warn me" an opening order asks a confirm naming the rule, and goes once ticked.
+  await openDesk(page);
+  const restingBefore = (await openOrders(owner)).filter((o) => !o.reduceOnly && o.side === 'buy').length;
+  const signedWarn = signatures(wallet);
+  const warned = await reviewLong(page, '0.1', '2000');
+  const confirm = warned.getByTestId('loss-cooldown-confirm');
+  await expect(confirm).toBeVisible({ timeout: 15_000 });
+  await expect(confirm).toHaveAttribute('data-ends-at', warn.cooling.endsAt);
+  await expect(confirm).toHaveAttribute('data-loss-at', warn.cooling.lossAt);
+  await expect(confirm).toContainText('A close at');
+  await expect(confirm).toContainText('lost money; your cool-down of 30 minutes runs until');
+  const open = warned.getByRole('button', { name: 'Open long', exact: true });
+  await warned.getByTestId('daily-loss-confirm').getByRole('checkbox').check();
+  await expect(open).toBeDisabled();
+  await confirm.getByRole('checkbox', { name: 'Open it anyway, inside my cool-down after a loss', exact: true }).check();
+  await expect(open).toBeEnabled();
+  await open.click();
+  await continueInWallet(page);
+  await expect(warned.getByTestId('venue-outcome').last()).toContainText('Open on the venue.', { timeout: 15_000 });
+  expect(signatures(wallet) - signedWarn).toBe(1);
+  expect((await openOrders(owner)).filter((o) => !o.reduceOnly && o.side === 'buy')).toHaveLength(restingBefore + 1);
+  await ledgerUntouched(state());
+});
+
+/** svc-trade's own record of the trade limit: its terms, a change waiting, and the opening orders it counts. */
+async function tradeLimitView() {
+  const s = state();
+  const me = await api(s.account);
+  const res = await me.get(`/api/trade/trpc/tradeLimit.get?input=${encodeURIComponent(JSON.stringify({ owner: s.owner }))}`);
+  expect(res.status, JSON.stringify(res.body).slice(0, 300)).toBe(200);
+  return res.body.result.data;
+}
+
+/** The TEST venue's own order history: the opening orders (not reduce-only, placed by the person) since `fromIso`, oldest first. */
+async function venueOpeningOrders(owner, fromIso) {
+  return (await venueRecord(owner, '/order-history')).value
+    .filter(
+      (r) => r.order.symbol === SYMBOL && !r.order.reduceOnly && (r.order.origin ?? 'user') === 'user' && r.order.status !== 'rejected',
+    )
+    .filter((r) => Date.parse(r.placedAt) >= Date.parse(fromIso))
+    .sort((a, b) => Date.parse(a.placedAt) - Date.parse(b.placedAt));
+}
+
+/** Ticks each confirm the earlier rules ask while they hold (the daily loss limit's, the cool-down's), as they come. */
+async function tickEarlierRules(sheet) {
+  for (const id of ['daily-loss-confirm', 'loss-cooldown-confirm']) {
+    const box = sheet.getByTestId(id).getByRole('checkbox');
+    if ((await box.count()) > 0) await box.check();
+  }
+}
+
+test(`${J} #8 turns on "Trade limit" with at most TEST 3 opening orders an hour and 10 a day, then sends a fourth opening order within the hour: off until set; the fourth is warned or refused by the chosen mode, naming the count, the limit and when the hour resets; a reducing order is never counted or held; any help text names example numbers as examples, never as a default`, async ({
+  page,
+  stepPicture,
+}) => {
+  test.setTimeout(600_000);
+  const { owner } = state();
+
+  // Off until set; the form opens empty, its help naming example numbers as an example only.
+  await openRules(page);
+  const section = page.getByTestId('trade-limit');
+  const ruleState = section.getByTestId('trade-limit-state');
+  await expect(ruleState).toHaveText('Off', { timeout: 20_000 });
+  await expect(ruleState).toHaveAttribute('data-mode', 'off');
+  expect(await tradeLimitView()).toMatchObject({ active: null, pending: null, countsFrom: null, counted: null });
+  await section.getByRole('button', { name: 'Turn on', exact: true }).click();
+  const f = page.getByTestId('trade-limit-form');
+  const perHour = f.getByRole('textbox', { name: 'Opening orders an hour', exact: true });
+  const perDay = f.getByRole('textbox', { name: 'Opening orders a day', exact: true });
+  await expect(perHour).toHaveValue('');
+  await expect(perDay).toHaveValue('');
+  await expect(f).toContainText('For example, 3 an hour and 10 a day: an example only, not a default.');
+  const modes = f.getByRole('group', { name: 'Past the limit', exact: true });
+  await expect(modes.getByRole('button', { name: 'Warn me', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await perHour.fill('3');
+  await perDay.fill('10');
+  await f.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(page.getByTestId('trade-limit-saved')).toHaveText('Saved. It applies now.', { timeout: 15_000 });
+  await expect(ruleState).toHaveText('On: warn me past 3 opening orders an hour or 10 opening orders a day');
+  const on = await tradeLimitView();
+  expect(on).toMatchObject({
+    active: { mode: 'advisory', perHour: 3, perDay: 10 },
+    pending: null,
+    counted: { hour: { count: 0 }, reached: null },
+  });
+
+  // Three opening orders within the hour: a TEST market long of 0.1 ETH, then two TEST limit longs resting at 2000.
+  const wallet = await openDesk(page);
+  const send = async (sheet, outcome) => {
+    await tickEarlierRules(sheet);
+    await sheet.getByRole('button', { name: 'Open long', exact: true }).click();
+    await continueInWallet(page);
+    await expect(sheet.getByTestId('venue-outcome').last()).toContainText(outcome, { timeout: 15_000 });
+    await sheet.getByRole('button', { name: 'Back', exact: true }).click();
+  };
+  for (const [n, price] of [
+    [1, null],
+    [2, '2000'],
+    [3, '2000'],
+  ]) {
+    const sheet = await reviewLong(page, '0.1', price);
+    await expect(sheet.getByTestId('trade-limit-confirm')).toHaveCount(0);
+    await send(sheet, price ? 'Open on the venue.' : 'Filled on the venue.');
+    await expect.poll(async () => (await tradeLimitView()).counted.hour.count, { timeout: 15_000 }).toBe(n);
+  }
+  const three = await tradeLimitView();
+  const counted = await venueOpeningOrders(owner, three.countsFrom);
+  expect(counted).toHaveLength(3);
+  expect(three.counted).toMatchObject({ reached: 'hour', clearsAt: new Date(Date.parse(counted[0].placedAt) + HOUR).toISOString() });
+
+  // "Warn me": the fourth asks a confirm naming the count, the limit and when the hour clears, and goes once ticked.
+  const signedWarn = signatures(wallet);
+  const fourth = await reviewLong(page, '0.1', '2000');
+  const confirm = fourth.getByTestId('trade-limit-confirm');
+  await expect(confirm).toBeVisible({ timeout: 15_000 });
+  await expect(confirm).toHaveAttribute('data-count', '3');
+  await expect(confirm).toHaveAttribute('data-limit', '3');
+  await expect(confirm).toHaveAttribute('data-clears-at', three.counted.clearsAt);
+  await expect(confirm).toContainText('3 opening orders placed in the last hour, against your limit of 3 an hour. The hour clears at');
+  await tickEarlierRules(fourth);
+  const open = fourth.getByRole('button', { name: 'Open long', exact: true });
+  await expect(open).toBeDisabled();
+  await confirm.getByRole('checkbox', { name: 'Open it anyway, past my trade limit', exact: true }).check();
+  await expect(open).toBeEnabled();
+  await open.click();
+  await continueInWallet(page);
+  await expect(fourth.getByTestId('venue-outcome').last()).toContainText('Open on the venue.', { timeout: 15_000 });
+  expect(signatures(wallet) - signedWarn).toBe(1);
+  await fourth.getByRole('button', { name: 'Back', exact: true }).click();
+  await expect.poll(async () => (await tradeLimitView()).counted.hour.count, { timeout: 15_000 }).toBe(4);
+
+  // "Stop new trades" tightens, so it applies at once.
+  await openRules(page);
+  await f.getByRole('group', { name: 'Past the limit', exact: true }).getByRole('button', { name: 'Stop new trades', exact: true }).click();
+  await f.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(page.getByTestId('trade-limit-saved')).toHaveText('Saved. It applies now.', { timeout: 15_000 });
+  const stop = await tradeLimitView();
+  expect(stop).toMatchObject({
+    active: { mode: 'blocking', perHour: 3, perDay: 10 },
+    pending: null,
+    counted: { hour: { count: 4 }, reached: 'hour' },
+  });
+  const four = await venueOpeningOrders(owner, stop.countsFrom);
+  expect(four).toHaveLength(4);
+  // Four in the hour against 3: one more fits once the two oldest are an hour old.
+  expect(stop.counted.clearsAt).toBe(new Date(Date.parse(four[1].placedAt) + HOUR).toISOString());
+
+  // A fifth opening order is refused, naming the count, the limit and when the hour clears; nothing is sent.
+  await openDesk(page);
+  const ordersBefore = await openOrders(owner);
+  const signedBefore = signatures(wallet);
+  const sent = submits(page);
+  const fifth = await reviewLong(page, '0.1', '2000');
+  await tickEarlierRules(fifth);
+  await fifth.getByRole('button', { name: 'Open long', exact: true }).click();
+  const refused = fifth.getByTestId('trade-limit-refused');
+  await expect(refused).toBeVisible({ timeout: 15_000 });
+  await expect(fifth.getByTestId('venue-outcome').last()).toHaveAttribute('data-code', 'trade.trade_limit_reached');
+  await expect(fifth.getByTestId('venue-outcome').last()).toContainText(
+    `your trade limit allows at most 3 opening orders an hour, and 4 were placed in the last hour, so this opening order is refused until ${stop.counted.clearsAt}`,
+  );
+  await expect(refused).toHaveAttribute('data-count', '4');
+  await expect(refused).toHaveAttribute('data-limit', '3');
+  await expect(refused).toHaveAttribute('data-clears-at', stop.counted.clearsAt);
+  await expect(refused).toContainText(
+    '4 opening orders placed in the last hour, against your limit of 3 an hour, so this opening order was refused. Nothing was sent. The hour clears at',
+  );
+  await expect(page.locator('[data-slot="toast"]')).toHaveCount(0, { timeout: 20_000 });
+  await refused.scrollIntoViewIfNeeded();
+  await stepPicture();
+  expect(signatures(wallet)).toBe(signedBefore);
+  expect(sent).toHaveLength(0);
+  expect(await openOrders(owner)).toEqual(ordersBefore);
+  await fifth.getByRole('button', { name: 'Back', exact: true }).click();
+
+  // A reducing order is never held or counted: half the long closes once, and the count stays at 4.
+  const close = row(page).getByTestId('venue-close');
+  await close.getByRole('textbox').fill('50');
+  await close.getByRole('button', { name: 'Close 50%', exact: true }).click();
+  await page.getByTestId('venue-close-review').getByRole('button', { name: 'Confirm close', exact: true }).click();
+  await continueInWallet(page);
+  await expect(close.getByTestId('venue-close-outcome')).toContainText('Filled on the venue.', { timeout: 15_000 });
+  expect(signatures(wallet) - signedBefore).toBe(1);
+  expect(sent).toHaveLength(1);
+  expect((await tradeLimitView()).counted.hour.count).toBe(4);
+  expect(await venueOpeningOrders(owner, stop.countsFrom)).toHaveLength(4);
+  await ledgerUntouched(state());
 });

@@ -399,7 +399,7 @@ export const EXCHANGE_ERROR_CODES = [
   'ExchangeNotAvailable',
   'OnMaintenance',
   /**
-   * The venue understood the call and will never serve it in its current shape:
+   * External: The venue understood the call and will never serve it in its current shape:
    * a funding rate on a spot market, leverage on a venue with no derivatives.
    * CCXT's own `NotSupported`, and deliberately distinct from every retryable
    * code above — a bot that sees this must stop calling, not back off. Answering

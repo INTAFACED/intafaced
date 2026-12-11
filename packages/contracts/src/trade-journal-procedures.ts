@@ -146,6 +146,56 @@ export const TRADE_JOURNAL_CLOSED_TRADES = defineProcedure({
   ],
 });
 
+/**
+ * The trades of a person's own journal opened after a losing close (J-portfolio-19 #7), read by the Coach in svc-agents:
+ * each trade whose last close before it opened lost money, with the minutes between that losing close and its opening.
+ * Worked from the journal's own trades; nothing is guessed and no window of minutes is set by us.
+ */
+export const journalAfterLossTradeSchema = z.object({
+  tradeId: z.string().min(1),
+  symbol: z.string().min(1),
+  openedAt: z.string(),
+  netPnl: decimal.nullable(),
+  rMultiple: decimal.nullable(),
+  loss: z.object({ tradeId: z.string().min(1), closedAt: z.string(), netPnl: decimal }),
+  minutesAfter: z.number().int().min(0),
+});
+export type JournalAfterLossTrade = z.infer<typeof journalAfterLossTradeSchema>;
+
+export const journalAfterLossSchema = z.object({
+  venue: z.object({ id: z.string(), name: z.string(), test: z.boolean() }),
+  asOf: z.string(),
+  since: z.string(),
+  read: z.number().int().min(0),
+  losingCloses: z.number().int().min(0),
+  feeAsset: z.string().nullable(),
+  trades: z.array(journalAfterLossTradeSchema),
+  netPnl: decimal,
+  netUnknown: z.number().int().min(0),
+  r: decimal,
+  rCount: z.number().int().min(0),
+});
+export type JournalAfterLoss = z.infer<typeof journalAfterLossSchema>;
+
+export const TRADE_JOURNAL_AFTER_LOSS = defineProcedure({
+  ...base,
+  name: 'trade.journal.afterLoss',
+  kind: 'mutation',
+  path: 'journal.afterLoss',
+  access: { caller: 'service', callers: ['svc-agents'] },
+  refusals: refuse({
+    'trade.journal_unavailable': 'SERVICE_UNAVAILABLE',
+    'trade.journal_request_invalid': 'BAD_REQUEST',
+    'trade.journal_wallet_not_own': 'FORBIDDEN',
+  }),
+  input: z.object({ userId: z.string().min(1).max(128), owner: z.string().min(1).max(64) }),
+  output: journalAfterLossSchema,
+  samples: [
+    { verdict: 'accept', input: { userId: 'user-1', owner: OWNER } },
+    { verdict: 'refuse', input: { userId: 'user-1' } },
+  ],
+});
+
 export const REPLAY_BARS_BEFORE_ENTRY = 10;
 
 export const replayBarSchema = z.object({

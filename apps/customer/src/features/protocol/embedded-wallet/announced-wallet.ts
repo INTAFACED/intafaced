@@ -14,8 +14,7 @@ function wasConnected(walletId: string): boolean {
 function rememberConnected(walletId: string): void {
   try {
     sessionStorage.setItem(connectedKey(walletId), '1');
-  } catch {
-  }
+  } catch {}
 }
 const chainKey = (walletId: string) => `if.embedded-wallet.chain.${walletId}`;
 function keptChain(walletId: string): number | undefined {

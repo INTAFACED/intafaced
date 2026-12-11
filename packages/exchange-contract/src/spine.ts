@@ -150,11 +150,6 @@ const outcomeBaseSchema = z.object({
   observedAt: z.string().datetime({ offset: true }),
 });
 
-/**
- * Acknowledgement, refusal, and unknown outcome are intentionally disjoint.
- * Unknown requires a durable reconciliation key and cannot masquerade as a
- * rejection that invites a risk-increasing retry.
- */
 export const executionCommandOutcomeSchema = z.discriminatedUnion('outcome', [
   outcomeBaseSchema.extend({
     outcome: z.literal('APPLIED'),

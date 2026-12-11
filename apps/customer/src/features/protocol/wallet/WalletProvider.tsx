@@ -40,8 +40,7 @@ function remember(store: Pick<Storage, 'setItem' | 'removeItem'> | undefined, rd
   try {
     if (rdns) store?.setItem(REMEMBER_KEY, rdns);
     else store?.removeItem(REMEMBER_KEY);
-  } catch {
-  }
+  } catch {}
 }
 function browserStore(): Storage | undefined {
   try {
@@ -166,8 +165,7 @@ export async function waitMined(
           status: receipt.status === '0x1' ? 'success' : 'reverted',
           blockNumber: receipt.blockNumber ? BigInt(receipt.blockNumber) : null,
         };
-    } catch {
-    }
+    } catch {}
     await new Promise((resolve) => setTimeout(resolve, 500));
   }
   return { status: 'timeout' };

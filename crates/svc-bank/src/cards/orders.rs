@@ -530,8 +530,7 @@ pub fn record_shipment(d: &Deps<'_>, s: &Shipment) -> Result<Json, Refusal> {
                 format!("A {current} card cannot go back to {}", s.state),
             ));
         }
-        #[allow(clippy::cast_possible_wrap, reason = "an index of a four-entry list")]
-        let to = to.map_or(-1, |i| i as i64);
+        let to = to.map_or(-1, |i| i64::try_from(i).unwrap_or(-1));
         tx.execute(
             "UPDATE bank.card_shipments \
                 SET state = $2, \

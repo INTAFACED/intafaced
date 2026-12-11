@@ -15,13 +15,11 @@ import {
 } from './schemas.js';
 import { PurchaseHoldService } from './service.js';
 
-/** What a mount supplies besides the founder authority. */
 export type PurchaseHoldMountDeps = Omit<PurchaseHoldRouterDeps, 'founderAuthority'>;
 
 export interface PurchaseHoldRouterDeps {
   readonly founderAuthority: FounderAuthority;
   readonly sql: Sql;
-  /** Tests inject a clock; production uses the wall clock. */
   readonly now?: () => Date;
 }
 
@@ -39,11 +37,6 @@ async function wrap<T>(fn: () => Promise<T>): Promise<T> {
   }
 }
 
-/**
- * `founderAdmin.purchaseHolds.*`: holds on funds bought by card, ACH or PayPal (W-withdraw-13). Founder-only: every
- * procedure is built from `founderProcedure`. Mounted INSIDE the founderAdmin router. Recording a hold moves no money;
- * it limits what may be withdrawn. The release period is set by the owner here and is never defaulted.
- */
 export function createPurchaseHoldRouter(deps: PurchaseHoldRouterDeps) {
   const founder = founderProcedure(deps.founderAuthority);
   const service = new PurchaseHoldService({ sql: deps.sql, now: deps.now });

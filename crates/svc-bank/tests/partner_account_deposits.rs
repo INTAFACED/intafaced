@@ -1,7 +1,3 @@
-//! Extra deposit addresses through the Rust door against a real Postgres: the checks of the TypeScript's
-//! `deposits/deposit-addresses.db.test.ts`, each test named after its words. The owner's cap and expiry window are TEST
-//! values handed in; custody is a memory port that issues one address per number and keeps the expiry it was first
-//! given, as svc-pay does. Without `TEST_DATABASE_URL` each test skips; with `REQUIRE_POSTGRES=1` it fails.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,

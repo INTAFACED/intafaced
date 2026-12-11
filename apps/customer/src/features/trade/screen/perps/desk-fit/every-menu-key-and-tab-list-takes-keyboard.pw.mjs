@@ -45,6 +45,22 @@ test('desk at 1440x900: every tab list moves with the arrow keys, and every menu
   page,
 }) => {
   test.setTimeout(240_000);
+  // The Alerts hub's code arrives late and then takes a second to run, as on a loaded runner: the settle poll below
+  // sees it held for three samples first, then sees the code arrived with nothing drawn from it yet.
+  let release = null;
+  let heldFor = 0;
+  await page.route(/\/DeskAlertsHub-[^/]*\.js$/, async (route) => {
+    const code = await (await route.fetch()).text();
+    await new Promise((go) => (release = go));
+    await route.fulfill({ contentType: 'text/javascript', body: `await new Promise((go) => setTimeout(go, 1000));\n${code}` });
+  });
+  // A popover drawn from a lazy part is settled only once its code has arrived, something new is drawn from it, and nothing
+  // in it still says Loading: code that has arrived may not be drawn yet.
+  const loading = new Set();
+  let asked = 0;
+  page.on('request', (r) => r.resourceType() === 'script' && loading.add(r) && ++asked);
+  const drawnParts = () => page.locator('[role="tablist"]:visible, [role="dialog"]:visible, [role="menu"]:visible').count();
+  for (const done of ['requestfinished', 'requestfailed']) page.on(done, (r) => loading.delete(r));
   await openDesk(page, 1440, 900);
   const desk = page.locator('main');
   const broken = await tabListsMove(page, desk, 'the desk');
@@ -54,6 +70,8 @@ test('desk at 1440x900: every tab list moves with the arrow keys, and every menu
     if (!(await key.isVisible())) continue;
     const name = (await key.getAttribute('aria-label')) ?? (await key.innerText()).trim();
     await key.focus();
+    const drawnBefore = await drawnParts();
+    const askedBefore = asked;
     await page.keyboard.press('Enter');
     await settle(page);
     if ((await key.getAttribute('aria-expanded')) !== 'true') {
@@ -72,8 +90,10 @@ test('desk at 1440x900: every tab list moves with the arrow keys, and every menu
     await expect
       .poll(
         async () => {
-          const now = await page.locator('[role="tablist"]:visible, [role="dialog"]:visible, [role="menu"]:visible').count();
-          const still = now === last;
+          if (release && ++heldFor === 3) release();
+          const now = await drawnParts();
+          const drawn = asked === askedBefore || now !== drawnBefore;
+          const still = drawn && now === last && loading.size === 0 && (await page.locator('[aria-busy="true"]:visible').count()) === 0;
           last = now;
           return still;
         },

@@ -81,7 +81,7 @@ import { useOptionOrderLines } from './option-lines';
 import { deskFeed, useDeskDataStatus, useSeenAt } from './desk-data-status';
 import { useNow } from '../../../../shared/use-now';
 import { chartsCopy } from '../../../charts';
-import { refusalText, StatusBanner, StatusChip } from '../../../charts';
+import { newestPrintMs, refusalText, StatusBanner, StatusChip } from '../../../charts';
 import './redesign/shell.css';
 import './redesign/chart-menus.css';
 import './chart.css';
@@ -276,7 +276,13 @@ export function PerpsChart({
     () => deskFeed(read, candles.failure !== null, candles.live === true, seenAt, now, candles.reload),
     [read, candles.failure, candles.live, seenAt, now, candles.reload],
   );
-  const data = useDeskDataStatus({ market, feed, now, asOf: source.kind === 'venue' ? source.asOf : 0 });
+  const data = useDeskDataStatus({
+    market,
+    feed,
+    now,
+    newestTradeMs: newestPrintMs(tape.data?.value),
+    asOf: source.kind === 'venue' ? source.asOf : 0,
+  });
   const { t: ct } = chartsCopy.useCopy();
   const entryStop = refusalText(data.stop, ct);
   const statusTime = (ms: number) =>

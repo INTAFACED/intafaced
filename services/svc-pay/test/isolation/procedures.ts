@@ -1,22 +1,3 @@
-/**
- * THE TABLES. Adding a procedure to an isolation suite is one entry here.
- *
- *   FOUNDER_INPUTS   founder-only procedures (G suites), each a function of the world
- *                    (so an input can name a seeded merchant). A founder-only procedure
- *                    with no entry still gets every G test, called with `{}`:
- *                    authority runs before input parsing, so `{}` is enough to
- *                    prove refusal. Add an entry only to prove the founder PASSES.
- *   FOUNDER_EXTRA    operator surfaces that are NOT under `founderAdmin.` / `payHalts.`
- *                    but are founder-only in effect. They guard themselves, so the
- *                    G7 static inventory cannot see them; the G1-G5 tables do.
- *   COMPLIANCE_PROCS operator procedures on `admin:compliance` (not founder-only,
- *                    not a merchant pay:write door). Same class as
- *                    `merchant.decideKyb`, `kyb.decide`, and `kyb.decisionBinding`.
- *   MERCHANT_PROCS   every merchant-scoped tRPC procedure that takes an id (M1).
- *   LIST_PROCS       every list endpoint (M2).
- *   REST_ROUTES      the same for the public REST door (M1/M2).
- *   TREE_PROCS       procedures probed across the PayFac tree (M3).
- */
 import { randomUUID } from 'node:crypto';
 import { ISOLATION_TIER } from './control-seed.js';
 import {
@@ -31,22 +12,13 @@ import {
 
 const hash = `sha256:${'a'.repeat(64)}`;
 const window = { kind: 'preset', preset: 'today' } as const;
-/** An explicit range must sit on UTC midnights. */
 const series = { from: '2026-10-01T00:00:00Z', to: '2026-10-08T00:00:00Z', bucket: 'day' } as const;
-/** Statement reads refuse without a window. Seven days sits inside the 92-day technical cap. */
 function statementWindow(): { from: string; to: string } {
   const to = Date.now() + 24 * 60 * 60 * 1000;
   return { from: new Date(to - 7 * 24 * 60 * 60 * 1000).toISOString(), to: new Date(to).toISOString() };
 }
 export const ghost = (): string => randomUUID();
 
-// ── G: founder-only ─────────────────────────────────────────────────────────
-
-/**
- * Compliance procedures. Not founder-guarded and not in MERCHANT_PROCS: a pay:write
- * session is refused by scope, the same way `merchant.decideKyb` and `kyb.decide` are.
- * `kyb.decisionBinding` is the read a compliance proposer uses to file that approval.
- */
 export const COMPLIANCE_PROCS = [
   'merchant.decideKyb',
   'kyb.decide',
@@ -69,7 +41,6 @@ export const FOUNDER_EXTRA = [
   'merchantState.history',
 ] as const;
 
-/** Prefixes whose procedures must be founder-guarded (mirror of FOUNDER_ONLY_PREFIXES, restated so a change there is noticed). */
 export const FOUNDER_PREFIXES = [
   'founderAdmin.',
   'payHalts.set',
@@ -79,15 +50,10 @@ export const FOUNDER_PREFIXES = [
   'b2bRamp.founderStatus',
 ] as const;
 
-/**
- * Live-founder verdicts that are past the guard. While pay.b2b_ramp is off,
- * founderStatus refuses with this cause; that is not an authority refusal.
- */
 export const FOUNDER_FLAG_OFF: Readonly<Record<string, string>> = {
   'b2bRamp.founderStatus': 'pay.b2b_ramp_off',
 };
 
-/** A merchant id nobody owns: the control-write targets it, so even a broken guard mutates nothing real. */
 const NOBODY = ghost();
 const control = (over: Record<string, unknown> = {}) => ({
   requestId: randomUUID(),
@@ -98,10 +64,6 @@ const control = (over: Record<string, unknown> = {}) => ({
   ...over,
 });
 
-/**
- * Registry saves create real rows. Venue ids are a closed list (a venue adapter must exist), and a wallet
- * route needs a network the fixture seeded, so these two are fixed; a network id is free, so it is fresh.
- */
 const fresh = (): string => `iso-${randomUUID().slice(0, 8)}`;
 const registryReason = 'isolation drill';
 const venueChange = () => ({
@@ -130,8 +92,6 @@ const networkChange = () => ({
 });
 
 export const FOUNDER_INPUTS: Record<string, (w: World) => unknown> = {
-  // A real halt write, but on the one scope nothing in this world runs (conversion), and the fixture wires no
-  // guards. Repeats answer `conflict` (version moved), which is still a founder PASS.
   'payHalts.set': () => ({
     requestId: randomUUID(),
     scope: 'conversion',
@@ -142,7 +102,6 @@ export const FOUNDER_INPUTS: Record<string, (w: World) => unknown> = {
   }),
   'payHalts.history': () => ({ limit: 10 }),
   'payHalts.pendingClears': () => ({ limit: 10 }),
-  // Takes no input (`{}` is what the sweep sends by default); listed so the entry is explicit.
   'payHalts.operatorStatus': () => undefined,
   'founderAdmin.merchants.list': () => ({ limit: 10 }),
   'founderAdmin.merchants.drilldown': (w) => ({ merchantId: w.e.A.merchantId, window }),
@@ -153,7 +112,6 @@ export const FOUNDER_INPUTS: Record<string, (w: World) => unknown> = {
   'founderAdmin.live.summary': () => ({}),
   'founderAdmin.risk.summary': () => ({ topN: 5 }),
   'founderAdmin.metrics.global': () => ({ window }),
-  // A real merchant: founder authority replaces ownership, so the founder gets A's figures.
   'founderAdmin.metrics.merchant': (w) => ({ merchantId: w.e.A.merchantId, window }),
   'founderAdmin.metrics.merchantSeries': (w) => ({ merchantId: w.e.A.merchantId, ...series }),
   'founderAdmin.registries.venues.list': () => ({}),
@@ -173,9 +131,6 @@ export const FOUNDER_INPUTS: Record<string, (w: World) => unknown> = {
   }),
   'founderAdmin.registries.preview': () => ({ registry: 'network', change: networkChange() }),
   'founderAdmin.registries.history': () => ({ registry: 'venue', limit: 10 }),
-  // W1 control room. The two `confirm` procedures and `control.approvals.decide` are one-shot: each aims at a request
-  // another founder opened (or an approval whose merchant-side checker is done) in control-seed.ts, so the positive
-  // control signs a real row. A repeat would answer a business refusal, which is why the sweep runs it once.
   'founderAdmin.changes.submit': (w) => ({
     requestId: randomUUID(),
     merchantId: w.control.changeMerchantId,
@@ -257,7 +212,6 @@ export const FOUNDER_INPUTS: Record<string, (w: World) => unknown> = {
     reason: 'isolation drill',
     expectedChangeHash: hash,
   }),
-  // W15 operator notes: A is a real merchant, and the seeded note is live exactly until the positive control retracts it.
   'founderAdmin.ops.notes.add': (w) => ({ merchantId: w.e.A.merchantId, body: 'isolation drill', tags: ['drill'], flagged: false }),
   'founderAdmin.ops.notes.list': (w) => ({ merchantId: w.e.A.merchantId, limit: 10 }),
   'founderAdmin.ops.notes.retract': (w) => ({ noteId: w.operatorNoteId, reason: 'isolation drill' }),
@@ -275,9 +229,6 @@ export const FOUNDER_INPUTS: Record<string, (w: World) => unknown> = {
   'merchantState.history': () => ({ target: { area: 'merchant', merchantId: NOBODY }, limit: 5 }),
 };
 
-// ── M: merchant-scoped ──────────────────────────────────────────────────────
-
-/** The ids a probe puts on the wire. `merchantId` is what the caller names; the rest are resource ids. */
 export interface ProbeIds {
   merchantId: string;
   paymentId: string;
@@ -286,16 +237,13 @@ export interface ProbeIds {
   endpointId: string;
   spareEndpointId: string;
   deliveryId: string;
-  /** W15 merchant operations ids. */
   disputeId: string;
   customerRef: string;
   exportJobId: string;
   notificationId: string;
   memberId: string;
   inviteId: string;
-  /** W1: a pending payout approval (the owner of that merchant is its maker). */
   approvalId: string;
-  /** `refund.posted` event id for payment.refunds.get. */
   refundEventId: string;
   invoiceId: string;
   evidenceId: string;
@@ -344,26 +292,10 @@ export interface MerchantProc {
   path: string;
   scope: string;
   input: (ids: ProbeIds) => unknown;
-  /** Also probe "my merchantId + their child resource id" (the id is B's, the merchant is A's own). */
   mixed?: boolean;
-  /**
-   * `ok`: the owner's call succeeds (a read).
-   * `service`: the owner's call gets past the isolation fence; the service may still refuse on state.
-   */
   own: 'ok' | 'service';
-  /**
-   * The owner can only do this from an interactive, MFA'd session: an `ifc_` key is refused by design
-   * (team changes), so there is no key positive control. The refusal itself is not weakened: a key still
-   * cannot call it, and the session case still proves the foreign id is refused like a missing one.
-   */
   sessionOnly?: boolean;
-  /**
-   * The owner's own call is refused BY DESIGN with this typed cause (a maker deciding their own payout). The positive
-   * control then asserts exactly that cause: the owner reached the row and was refused for the right reason, which a
-   * foreign or missing id never is. The refusal is not weakened; B's id must still equal a ghost's.
-   */
   ownCause?: string;
-  /** The body is a `pay.not_built` stub. Remove the flag when the workstream lands: strict assertions then apply. */
   stub?: boolean;
 }
 
@@ -377,7 +309,6 @@ const paymentBody = (ids: ProbeIds) => ({
 });
 
 export const MERCHANT_PROCS: MerchantProc[] = [
-  // merchant.*
   {
     path: 'merchant.setPayoutDestination',
     scope: 'pay:write',
@@ -395,7 +326,6 @@ export const MERCHANT_PROCS: MerchantProc[] = [
     input: (i) => ({ merchantId: i.merchantId, railId: 'crypto-native', kind: 'crypto', ref: EVM_DESTINATION }),
   },
   {
-    // J-merchant-02 #5: saves an unverified destination. No step-up, but an `ifc_` key is refused by design.
     path: 'merchant.payoutDestinations.add',
     scope: 'pay:write',
     own: 'service',
@@ -491,7 +421,6 @@ export const MERCHANT_PROCS: MerchantProc[] = [
     input: (i) => ({ merchantId: i.merchantId, destinationId: ghost() }),
   },
   {
-    // J-merchant-02 #5 cancel: owner only, an `ifc_` key is refused by design.
     path: 'merchant.payoutDestinations.cancelHold',
     scope: 'pay:write',
     own: 'service',
@@ -512,9 +441,7 @@ export const MERCHANT_PROCS: MerchantProc[] = [
     own: 'ok',
     input: (i) => ({ merchantId: i.merchantId, limit: 50, ...statementWindow() }),
   },
-  // W5: the merchant-readable halt status for a named merchant (merchant-safe shape; an unnamed read is the global switch only).
   { path: 'payHalts.status', scope: 'pay:read', own: 'ok', input: (i) => ({ merchantId: i.merchantId }) },
-  // payment.*
   { path: 'payment.create', scope: 'pay:write', own: 'service', input: (i) => paymentBody(i) },
   { path: 'payment.authorize', scope: 'pay:write', own: 'service', input: (i) => ({ paymentId: i.paymentId }) },
   { path: 'payment.capture', scope: 'pay:write', own: 'service', input: (i) => ({ paymentId: i.paymentId }) },
@@ -529,7 +456,6 @@ export const MERCHANT_PROCS: MerchantProc[] = [
   { path: 'payment.history', scope: 'pay:read', own: 'ok', input: (i) => ({ paymentId: i.paymentId, limit: 50 }) },
   { path: 'payment.refunds.list', scope: 'pay:read', own: 'ok', input: (i) => ({ merchantId: i.merchantId, limit: 50 }) },
   { path: 'payment.refunds.get', scope: 'pay:read', own: 'ok', input: (i) => ({ refundEventId: i.refundEventId }) },
-  // settlement.*
   {
     path: 'settlement.run',
     scope: 'pay:write',
@@ -546,7 +472,6 @@ export const MERCHANT_PROCS: MerchantProc[] = [
   { path: 'settlement.lifecycle', scope: 'pay:read', own: 'ok', input: (i) => ({ settlementId: i.settlementId }) },
   { path: 'settlement.list', scope: 'pay:read', own: 'ok', input: (i) => ({ merchantId: i.merchantId, limit: 50 }) },
   { path: 'settlement.release', scope: 'pay:write', own: 'service', input: (i) => ({ settlementId: i.settlementId, reason: 'probe' }) },
-  // kyb.*
   { path: 'kyb.submit', scope: 'pay:onboard', own: 'service', input: (i) => ({ merchantId: i.merchantId, kybRef: 'dossier-2' }) },
   { path: 'fraud.getDispute', scope: 'pay:read', own: 'ok', input: (i) => ({ disputeId: i.disputeId }) },
   {
@@ -562,16 +487,13 @@ export const MERCHANT_PROCS: MerchantProc[] = [
       thresholds: { maxPaymentsInWindow: 5, velocityCountAction: 'review' },
     }),
   },
-  // sub-merchant tree, probed from outside the tree (inside-tree cases are the M3 table)
   { path: 'submerchant.get', scope: 'pay:read', own: 'ok', input: (i) => ({ merchantId: i.merchantId }) },
   { path: 'submerchant.list', scope: 'pay:read', own: 'ok', input: (i) => ({ merchantId: i.merchantId, limit: 50 }) },
   { path: 'submerchantPermission.list', scope: 'pay:read', own: 'ok', input: (i) => ({ subjectMerchantId: i.merchantId, limit: 50 }) },
   { path: 'submerchantPermission.history', scope: 'pay:read', own: 'ok', input: (i) => ({ subjectMerchantId: i.merchantId, limit: 50 }) },
-  // W1 merchant control room. Reads first; the actions that consume the owner's approval (decide, cancel) come last.
   { path: 'merchantControl.get', scope: 'pay:read', own: 'ok', input: (i) => ({ merchantId: i.merchantId }) },
   { path: 'merchantControl.usage', scope: 'pay:read', own: 'ok', input: (i) => ({ merchantId: i.merchantId }) },
   { path: 'merchantControl.reserve', scope: 'pay:read', own: 'ok', input: (i) => ({ merchantId: i.merchantId }) },
-  // M-money-out-02: no top-up rail is wired, so the owner reaches the business and is refused for exactly that reason.
   {
     path: 'merchantControl.topUp.options',
     scope: 'pay:read',
@@ -609,7 +531,6 @@ export const MERCHANT_PROCS: MerchantProc[] = [
     ownCause: 'pay.limit_request_not_found',
     input: (i) => ({ merchantId: i.merchantId, requestId: randomUUID(), reason: 'isolation drill' }),
   },
-  // The default isolation key does not carry pay:payout (D-145), so there is no key case. "My merchant + their settlement" must look like a missing settlement.
   {
     path: 'merchantControl.approvals.request',
     scope: 'pay:payout',
@@ -618,7 +539,6 @@ export const MERCHANT_PROCS: MerchantProc[] = [
     sessionOnly: true,
     input: (i) => ({ merchantId: i.merchantId, settlementId: i.settlementId, railId: 'crypto-native' }),
   },
-  // A maker cannot approve their own payout: the owner's call is refused as self-approval, B's id as "no such approval".
   {
     path: 'merchantControl.approvals.decide',
     scope: 'pay:write',
@@ -634,7 +554,6 @@ export const MERCHANT_PROCS: MerchantProc[] = [
     sessionOnly: true,
     input: (i) => ({ approvalId: i.approvalId, reason: 'isolation drill' }),
   },
-  // W2 landed: the metrics runtime is mounted, so these answer for real and the strict assertions apply.
   { path: 'merchantMetrics.snapshot', scope: 'pay:read', own: 'ok', input: (i) => ({ merchantId: i.merchantId, window }) },
   {
     path: 'merchantMetrics.series',
@@ -663,9 +582,6 @@ export const MERCHANT_PROCS: MerchantProc[] = [
   { path: 'conversion.execute', scope: 'pay:payout', own: 'service', input: () => ({ requestId: ghost(), quoteId: ghost() }) },
   { path: 'conversion.get', scope: 'pay:read', own: 'service', input: () => ({ conversionId: ghost() }) },
   { path: 'conversion.list', scope: 'pay:read', own: 'ok', input: (i) => ({ merchantId: i.merchantId, limit: 10 }) },
-  // W15 merchantOps.*: every procedure that takes a resource id. (The caller's merchant comes from the principal,
-  // never the body, so there is no `mixed` case: the id is the only thing a caller can aim at someone else.)
-  // Order matters for the positive controls: an action that consumes the row (remove, decline, respond) comes after its siblings.
   {
     path: 'merchantOps.disputes.get',
     scope: 'pay:read',
@@ -676,7 +592,6 @@ export const MERCHANT_PROCS: MerchantProc[] = [
     path: 'merchantOps.disputes.getEvidence',
     scope: 'pay:read',
     own: 'ok',
-    // Evidence bytes are an interactive respond action. An API key is refused even for the owner.
     sessionOnly: true,
     input: (i) => ({ evidenceId: i.evidenceId }),
   },
@@ -771,8 +686,6 @@ export const MERCHANT_PROCS: MerchantProc[] = [
     input: (i) => ({ memberId: i.memberId, role: 'developer' }),
   },
   { path: 'merchantOps.team.remove', scope: 'pay:write', own: 'ok', sessionOnly: true, input: (i) => ({ memberId: i.memberId }) },
-  // The invited account answers its own invitation; here the invitation names the owner's own account, so the owner can.
-  // Accepting is refused as a conflict (an owner cannot join a team), which is past the fence.
   {
     path: 'merchantOps.team.acceptInvite',
     scope: 'pay:write',
@@ -818,7 +731,6 @@ export const MERCHANT_PROCS: MerchantProc[] = [
     input: (i) => ({ endpointId: i.endpointId, requestId: randomUUID(), since: new Date(Date.now() - 3_600_000).toISOString() }),
   },
   { path: 'merchantOps.webhooks.deliveries.attempts', scope: 'pay:read', own: 'ok', input: (i) => ({ deliveryId: i.deliveryId }) },
-  // W10: while pay.b2b_ramp is off, the owner and a stranger get the same refusal. The flag check runs before any merchant lookup.
   {
     path: 'b2bRamp.status',
     scope: 'pay:read',
@@ -850,15 +762,10 @@ export const MERCHANT_PROCS: MerchantProc[] = [
 
 export const keyCanCall = (p: MerchantProc): boolean => !p.sessionOnly && MERCHANT_KEY_SCOPES.includes(p.scope);
 
-// ── M2: list endpoints ──────────────────────────────────────────────────────
-
 export interface ListProc {
   name: string;
-  /** How to ask for `e`'s rows. */
   call: { via: 'trpc'; path: string; input: (e: Entity) => unknown } | { via: 'rest'; req: (e: Entity) => RestCall };
-  /** Reduce the success value to the rows. */
   rows: (value: unknown) => Array<Record<string, unknown>>;
-  /** The ids the owner must see, exactly. `undefined`: check `merchantId` on every row instead. */
   expectedIds?: (e: Entity) => string[];
 }
 
@@ -999,8 +906,6 @@ export const LIST_PROCS: ListProc[] = [
   },
 ];
 
-// ── REST ────────────────────────────────────────────────────────────────────
-
 export interface RestRoute {
   name: string;
   scope: string;
@@ -1119,9 +1024,6 @@ export const REST_ROUTES: RestRoute[] = [
   },
 ];
 
-// ── M3: the PayFac tree ─────────────────────────────────────────────────────
-
-/** Tree 1: P -> { C1 -> { G1 }, C2 }.  Tree 2: Q -> { D1 }.  A and B are standalone. */
 export const PARENT: Readonly<Record<string, string | undefined>> = { C1: 'P', G1: 'C1', C2: 'P', D1: 'Q' };
 
 export type Relation = 'self' | 'root-over' | 'intermediate-over' | 'hidden';
@@ -1137,7 +1039,6 @@ export function relationOf(actor: string, subject: string): Relation {
 
 export interface TreeProc {
   path: string;
-  /** The permission area it needs over the subject. */
   area: string;
   input: (i: ProbeIds) => unknown;
 }
@@ -1157,7 +1058,6 @@ export const TREE_PROCS: TreeProc[] = [
   { path: 'payment.refunds.list', area: 'payment', input: (i) => ({ merchantId: i.merchantId, limit: 50 }) },
   { path: 'payment.refunds.get', area: 'payment', input: (i) => ({ refundEventId: i.refundEventId }) },
   { path: 'merchant.statement.list', area: 'payment', input: (i) => ({ merchantId: i.merchantId, limit: 50, ...statementWindow() }) },
-  // The merchant metrics need BOTH `payment` and `settlement` over the subject; neither is a default grant, so one name stands for the pair.
   { path: 'merchantMetrics.snapshot', area: 'payment', input: (i) => ({ merchantId: i.merchantId, window }) },
   { path: 'merchantMetrics.series', area: 'payment', input: (i) => ({ merchantId: i.merchantId, ...series }) },
   { path: 'merchantMetrics.settlementAssets', area: 'payment', input: (i) => ({ merchantId: i.merchantId }) },
@@ -1188,5 +1088,4 @@ export const TREE_PROCS: TreeProc[] = [
   { path: 'merchant.onboarding.progress', area: 'merchant.profile', input: (i) => ({ merchantId: i.merchantId }) },
 ];
 
-/** Default grants every sub-merchant gets from its parent (submerchants.ts DEFAULT_GRANTED_AREAS). */
 export const DEFAULT_AREAS = ['merchant.profile', 'submerchant'] as const;

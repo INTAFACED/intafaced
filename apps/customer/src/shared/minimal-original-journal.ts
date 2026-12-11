@@ -58,8 +58,7 @@ export function createMinimalOriginalJournal<T>(key: string, decode: (raw: strin
         ] as const) {
           try {
             originals.push({ raw, value: decode(raw), origin });
-          } catch {
-          }
+          } catch {}
         }
         return { status: 'unreadable', reason: 'conflict', originals };
       }
@@ -75,8 +74,7 @@ export function createMinimalOriginalJournal<T>(key: string, decode: (raw: strin
     let locks: JournalLocks | undefined;
     try {
       locks = ports.locks();
-    } catch {
-    }
+    } catch {}
     if (!locks) return { ok: false, reason: 'locks-unavailable' };
     try {
       return await locks.request(`intafaced.original:${key}`, { mode: 'exclusive', ifAvailable: true }, async (lock) => {

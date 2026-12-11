@@ -7,7 +7,8 @@ const RUST = /\.rs$/u;
 const C_LIKE = /\.(?:sol|java|kt|swift|go|c|h|cc|cpp|proto|gradle|jsonc|scss|tla)$|(?:^|\/)tsconfig[\w.-]*\.json$/u;
 const CSS = /\.css$/u;
 const SQL = /\.sql$/u;
-const HASH = /\.(?:sh|bash|envsh|py|ya?ml|toml|rb|conf|properties|pro|gitignore|dockerignore|gitattributes|prettierignore|npmrc|example|template)$|(?:^|\/)(?:Dockerfile[\w.-]*|Makefile|\.env[\w.-]*)$/u;
+const HASH =
+  /\.(?:sh|bash|envsh|py|ya?ml|toml|rb|conf|properties|pro|gitignore|dockerignore|gitattributes|prettierignore|npmrc|example|template)$|(?:^|\/)(?:Dockerfile[\w.-]*|Makefile|\.env[\w.-]*)$/u;
 const MARKUP = /\.(?:html|svg|xml|plist)$/u;
 
 /** The language family a path's comments are read with, or null for a file with none (data, prose, binaries). */
@@ -49,7 +50,8 @@ function jsComments(path, text) {
   const r = parseSync(path, text, { lang, sourceType: 'unambiguous' });
   if (r.errors?.length && !r.program?.body?.length) throw new Error(path + ': does not parse: ' + r.errors[0].message);
   const out = r.comments.map((c) => ({ start: c.start, end: c.end }));
-  if (r.program.hashbang && !out.some((c) => c.start === r.program.hashbang.start)) out.unshift({ start: r.program.hashbang.start, end: r.program.hashbang.end, hashbang: true });
+  if (r.program.hashbang && !out.some((c) => c.start === r.program.hashbang.start))
+    out.unshift({ start: r.program.hashbang.start, end: r.program.hashbang.end, hashbang: true });
   return out;
 }
 
@@ -68,16 +70,23 @@ function cComments(s, { nested = false, rust = false, noLine = false }) {
       let depth = 1;
       let j = i + 2;
       while (j < n && depth) {
-        if (nested && s[j] === '/' && s[j + 1] === '*') { depth++; j += 2; }
-        else if (s[j] === '*' && s[j + 1] === '/') { depth--; j += 2; }
-        else j++;
+        if (nested && s[j] === '/' && s[j + 1] === '*') {
+          depth++;
+          j += 2;
+        } else if (s[j] === '*' && s[j + 1] === '/') {
+          depth--;
+          j += 2;
+        } else j++;
       }
       out.push({ start: i, end: j });
       i = j;
     } else if (rust && (ch === 'r' || (ch === 'b' && s[i + 1] === 'r')) && !/[\w]/u.test(s[i - 1] ?? '')) {
       let j = i + (ch === 'b' ? 2 : 1);
       let hashes = 0;
-      while (s[j] === '#') { hashes++; j++; }
+      while (s[j] === '#') {
+        hashes++;
+        j++;
+      }
       if (s[j] === '"') {
         const close = '"' + '#'.repeat(hashes);
         const e = s.indexOf(close, j + 1);
@@ -121,9 +130,13 @@ function sqlComments(s) {
       let depth = 1;
       let j = i + 2;
       while (j < n && depth) {
-        if (s[j] === '/' && s[j + 1] === '*') { depth++; j += 2; }
-        else if (s[j] === '*' && s[j + 1] === '/') { depth--; j += 2; }
-        else j++;
+        if (s[j] === '/' && s[j + 1] === '*') {
+          depth++;
+          j += 2;
+        } else if (s[j] === '*' && s[j + 1] === '/') {
+          depth--;
+          j += 2;
+        } else j++;
       }
       out.push({ start: i, end: j });
       i = j;
@@ -162,7 +175,10 @@ function hashComments(path, s) {
       const e = s.indexOf('\n', i);
       const lineEnd = e < 0 ? n : e;
       let j = i + 1;
-      while (j < lineEnd && s[j] !== ch) { if (s[j] === '\\' && ch === '"') j++; j++; }
+      while (j < lineEnd && s[j] !== ch) {
+        if (s[j] === '\\' && ch === '"') j++;
+        j++;
+      }
       i = j < lineEnd ? j + 1 : i + 1;
     } else i++;
   }
@@ -199,11 +215,13 @@ const CRATE_LIB = /^crates\/[^/]+\/src\/lib\.rs$/u;
 const TEST_FILE = /\.(?:test|spec|pw)\.[cm]?[jt]sx?$/u;
 const GUARD_ASSERT = /\b(?:expect(?:\.\w+)?|assert(?:\.\w+)?|t\.(?:is|equal|deepEqual|throws|true|false|truthy|falsy))\s*\(/u;
 const LICENCE = /\b(?:SPDX-License-Identifier|Copyright\s+(?:\(c\)|©|\d{4})|Licensed under|MIT License|Apache License)/iu;
+const FLOOR_8_TEST_LABEL = /^[\s*/#-]*(?:LOCAL TEST|SMOKE RIG ONLY)\b/u;
 const LINK = /https?:\/\//u;
 // In a JS file a JSDoc type tag is a type the checker reads, not prose.
 const JS_TYPE = /@(?:type|typedef|param\s*\{|returns?\s*\{|template|callback|satisfies|import|implements|extends|enum|this|overload)\b/u;
 // A surprise the comment explains instead of the code: listed as MUST KILL, fixed by rename, type or redesign, not cut blind.
-export const SURPRISE = /\b(?:work-?around|for now|temporar(?:y|ily)|do not remove|don'?t remove|DO NOT|IMPORTANT|WARNING|HACK|FIXME|TODO|XXX|kludge|careful|gotcha|on purpose|intentional(?:ly)?)\b/u;
+export const SURPRISE =
+  /\b(?:work-?around|for now|temporar(?:y|ily)|do not remove|don'?t remove|DO NOT|IMPORTANT|WARNING|HACK|FIXME|TODO|XXX|kludge|careful|gotcha|on purpose|intentional(?:ly)?)\b/u;
 
 /** Why a comment stays, or null when it is cut: 'suppression' | 'directive' | 'licence' | 'link' | 'frozen'. */
 function keepOf(path, body, { hashbang = false, frozen = false } = {}) {
@@ -213,6 +231,7 @@ function keepOf(path, body, { hashbang = false, frozen = false } = {}) {
   if (DIRECTIVE.test(body)) return 'directive';
   if (LICENCE.test(body)) return 'licence';
   if (EXTERNAL.test(body)) return 'external';
+  if (FLOOR_8_TEST_LABEL.test(body)) return 'label';
   if (CRATE_LIB.test(path) && body.startsWith('//!')) return 'directive';
   if (TEST_FILE.test(path) && GUARD_ASSERT.test(body)) return 'directive';
   if (LINK.test(body)) return 'link';
@@ -248,8 +267,10 @@ function runsOf(text, cs) {
   for (const c of cs) {
     const k = kind(c);
     const last = out.at(-1);
-    if (k && k === prevKind && /^[ \t]*\n[ \t]*$/u.test(text.slice(last.end, c.start))) { last.end = c.end; last.parts.push(c); }
-    else out.push({ ...c, parts: [c] });
+    if (k && k === prevKind && /^[ \t]*\n[ \t]*$/u.test(text.slice(last.end, c.start))) {
+      last.end = c.end;
+      last.parts.push(c);
+    } else out.push({ ...c, parts: [c] });
     prevKind = k;
   }
   return out;
@@ -260,8 +281,13 @@ export function classify(path, text) {
   const lineStarts = [0];
   for (let i = 0; i < text.length; i++) if (text.charCodeAt(i) === 10) lineStarts.push(i + 1);
   const lineOf = (pos) => {
-    let lo = 0, hi = lineStarts.length - 1;
-    while (lo < hi) { const mid = (lo + hi + 1) >> 1; if (lineStarts[mid] <= pos) lo = mid; else hi = mid - 1; }
+    let lo = 0,
+      hi = lineStarts.length - 1;
+    while (lo < hi) {
+      const mid = (lo + hi + 1) >> 1;
+      if (lineStarts[mid] <= pos) lo = mid;
+      else hi = mid - 1;
+    }
     return lo;
   };
   const frozen = frozenFile(path, text);
@@ -269,8 +295,16 @@ export function classify(path, text) {
     const body = text.slice(c.start, c.end);
     const first = lineOf(c.start);
     const last = lineOf(Math.max(c.start, c.end - 1));
-    const owner = OWNER_SETTING_FILE.test(path) && body.startsWith('/**') && OWNER_SETTING.test(body) && SETTING_NEXT.test(text.slice(c.end, c.end + 200));
-    const keep = (owner ? 'directive' : null) ?? keepOf(path, body, { ...c, frozen }) ?? c.parts.map((p) => keepOf(path, text.slice(p.start, p.end), { ...p, frozen })).find(Boolean) ?? null;
+    const owner =
+      OWNER_SETTING_FILE.test(path) &&
+      body.startsWith('/**') &&
+      OWNER_SETTING.test(body) &&
+      SETTING_NEXT.test(text.slice(c.end, c.end + 200));
+    const keep =
+      (owner ? 'directive' : null) ??
+      keepOf(path, body, { ...c, frozen }) ??
+      c.parts.map((p) => keepOf(path, text.slice(p.start, p.end), { ...p, frozen })).find(Boolean) ??
+      null;
     return { start: c.start, end: c.end, hashbang: c.hashbang, first, last, keep };
   });
 }

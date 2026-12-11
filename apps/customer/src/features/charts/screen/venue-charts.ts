@@ -86,11 +86,22 @@ export function useVenueChartMarkets(): VenueMarketsRead {
   }, [snap, env]);
 }
 
+/** When the newest print on the market's tape traded, or null with no tape read yet. */
+export function newestPrintMs(prints: readonly { readonly tradedAt: string }[] | null | undefined): number | null {
+  let newest: number | null = null;
+  for (const print of prints ?? []) {
+    const at = Date.parse(print.tradedAt);
+    if (Number.isFinite(at) && (newest === null || at > newest)) newest = at;
+  }
+  return newest;
+}
+
 export function venueStatusInputs(
   venue: Extract<ChartSource, { kind: 'venue' }>,
   symbol: string,
   candles: Loadable<Candle[]>,
   nowMs: number,
+  newestPrintMs: number | null = null,
 ): {
   lifecycle: Loadable<LifecycleView>;
   bookHalt: Loadable<BookHaltView>;
@@ -130,9 +141,10 @@ export function venueStatusInputs(
         break;
       }
     }
+    if (newestPrintMs !== null && (newest === null || newestPrintMs > newest)) newest = newestPrintMs;
     lastTrade = { status: 'ready', data: newest, asOf: candles.asOf };
   } else if (candles.status === 'empty') {
-    lastTrade = { status: 'ready', data: null, asOf: nowMs };
+    lastTrade = { status: 'ready', data: newestPrintMs, asOf: nowMs };
   } else {
     lastTrade = candles as Loadable<never>;
   }

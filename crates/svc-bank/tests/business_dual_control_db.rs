@@ -1,31 +1,3 @@
-//! Slice `business`'s maker/checker dual control with ledger holds against the Rust slice on a real Postgres. Ports the
-//! TypeScript's `services/svc-bank/src/business/business.test.ts`, the describe "maker/checker dual control with ledger
-//! holds" from its `beforeEach` through "a release that dies after reject returns the hold on the next reject" (the
-//! tests from "held funds cannot be double-spent while pending" on are another file's). Each test is named after the
-//! TypeScript test's words; an `it.each` is one Rust test per case, its case in the name.
-//!
-//! The TypeScript calls `bank.business.*` directly; here each is the Rust function in `svc_bank::business::service`,
-//! given the door's own dependencies (`Bank::deps`). `bank.spaces.ensurePrimary`, `bank.spaces.create` and
-//! `bank.spaces.balanceOf` are the kit's `primary`, `pot` and `balance`; `bank.transfers.transfer` is
-//! `transfers::moves::transfer`. Each test has its own migrated database, so the `beforeEach` TRUNCATE is implied.
-//!
-//! Where the TypeScript wraps `ledger.post`, the kit's `Book` hook answers for the ledger before a post is booked (a post
-//! that throws without landing) or after (a lost acknowledgement, or a pause while the post has landed). Where it wraps
-//! `ledger.getTxByKey`, the call runs over [`Spy`], this file's ledger that answers `tx_by_key` as the test says and
-//! passes everything else to the same `Book`. Where it pauses a call on a promise and races a second call, the first
-//! call runs on its own thread and pauses on a [`Latch`]; a pause that is never released (the TypeScript would hang)
-//! gives up after [`WAIT`] and fails the test, so a deadlock is a failure, not a hung run.
-//!
-//! Not ported as written:
-//! - `rejects.toMatchObject({ code: 'ledger.unavailable' })`: the Rust slice turns a ledger failure that is not a
-//!   definite refusal into `Refusal::Other` (`transfers::moves::post_refusal`), which carries the ledger's message and
-//!   no code. The test accepts either the code (should the slice carry it) or `Refusal::Other` naming the very ledger
-//!   failure the test injected ([`unavailable`]).
-//! - `ledger.journal().filter((tx) => tx.reason === 'bank.business.approval.settled')`: the kit's journal keeps the
-//!   recipe, not its reason; the settle recipe (`businessApprovalSettle`) is the one that books that reason, and is
-//!   counted instead.
-//! - `rejects.toThrow(/.../)`: matched against the refusal's own text (its code and sentence, or the opaque failure's
-//!   message), as [`text_of`] reads it.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -93,8 +65,6 @@ fn throws<T: std::fmt::Debug>(r: Result<T, Refusal>, text: &str) {
     }
 }
 
-/// `rejects.toMatchObject({ code: 'ledger.unavailable' })`: the code, or the opaque failure carrying one of the
-/// ledger failures the test injected (see the module's notes).
 #[track_caller]
 fn unavailable<T: std::fmt::Debug>(r: Result<T, Refusal>, injected: &[&str]) {
     match r {
@@ -540,7 +510,6 @@ fn reserves_over_threshold_on_propose_checker_settle_lands_at_destination() {
     let client = uuid();
     let proposed = propose(&b, &ask(&client, &account, &primary, &pot, "250")).unwrap();
     assert!(matches!(proposed, Proposed::Pending(_)), "{proposed:?}");
-    // LEDger hold: available drops immediately; pot not credited yet.
     assert_eq!(b.ledger.available(MAKER, "USDT"), "750");
     assert_eq!(b.balance(&pot), "0");
     let a = pending(proposed);
@@ -584,8 +553,6 @@ fn reconciles_a_committed_settle_after_its_acknowledgement_is_lost_without_relea
     assert!(b.ledger.reconciles());
 }
 
-/// The race the two "claims ... terms" tests share: the first proposal pauses once its post under `pause_key` has
-/// landed; a changed proposal under the same id is made meanwhile. Answers (first, changed, whether a pause timed out).
 fn race_changed(
     b: &Bank,
     fx: &Fx,

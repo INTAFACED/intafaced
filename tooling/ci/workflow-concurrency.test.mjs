@@ -177,10 +177,7 @@ const prEvent = (event_name, n, sha, extra = {}) => ({
   inputs: {},
 });
 
-export const PR_EXCEPTIONS = new Set([
-  'real-app-journeys.yml',
-  'ci.yml',
-]);
+export const PR_EXCEPTIONS = new Set(['real-app-journeys.yml', 'ci.yml']);
 
 export function prProblems(file, text) {
   const on = triggers(text);

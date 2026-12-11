@@ -12,12 +12,6 @@ import { cardBlocksCopy, declineKey } from '../card-blocks-copy';
 import { withPlainRefusal } from '../money-refusal-copy';
 import { localeDateTime } from '@intafaced/i18n/display';
 
-/**
- * A card's controls (J-bank-14 #1, BK-cctl-01): the categories, merchants and countries the person blocked, and the
- * history of the card's temporary lock (its freeze). Every state shown is svc-bank's own answer; blocking only protects
- * the card, and a block is lifted by the person's own press. Nothing here moves money.
- */
-
 type CardRecord = z.infer<typeof cardSchema>;
 type Failed = Extract<ApiResult<unknown>, { ok: false }>;
 

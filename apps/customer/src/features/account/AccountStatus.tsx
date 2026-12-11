@@ -102,13 +102,7 @@ export function AccountStatus() {
   );
 }
 
-export function RestrictionList({
-  restrictions,
-  labelledBy,
-}: {
-  restrictions: readonly AccountRestriction[];
-  labelledBy?: string;
-}) {
+export function RestrictionList({ restrictions, labelledBy }: { restrictions: readonly AccountRestriction[]; labelledBy?: string }) {
   const { t, Copy } = copy.useCopy();
   const capabilities = verificationCapabilitiesCopy.useCopy();
   const { timeZone } = usePreferences();

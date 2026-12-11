@@ -236,8 +236,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   } catch {
     try {
       await close();
-    } catch {
-    }
+    } catch {}
     fail();
   }
 }

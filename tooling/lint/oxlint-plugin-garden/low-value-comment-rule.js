@@ -1,6 +1,3 @@
-// repeats the name below it, keeps commented-out code, carries an unlinked TODO, or restates a TypeScript type in JSDoc.
-// `oxlint --fix` deletes a divider or a repeated name; a TODO needs words.
-
 const PRODUCT = /(?:^|\/)(?:apps|services|packages|sdks|sites|plugins)\//u;
 const VENDORED = /\/(?:vendor|vendored|node_modules)\//u;
 const TEST_FILE = /(?:^|\/)(?:tests?|testing|__tests__|fixtures)\/|\.(?:test|spec|pw|testkit)\.[cm]?[jt]sx?$/u;

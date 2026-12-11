@@ -97,8 +97,7 @@ export async function cancelOmsOrder(input: OmsCancelInput): Promise<OmsCancelRe
         reconciliationKey: null,
         recordedAtMs: Date.now(),
       });
-    } catch {
-    }
+    } catch {}
   }
 
   return { ok: true, order };

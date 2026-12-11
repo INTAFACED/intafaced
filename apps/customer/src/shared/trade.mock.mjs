@@ -48,7 +48,6 @@ const DESK_UNPUBLISHED = {
   },
 };
 const HARNESS_USER = '00000000-0000-4000-8000-000000000001';
-/** A browser's console line for an answer the mock gave on purpose: the venue door's typed 404 while it is off. */
 export const doorOff = (message) =>
   message.text().startsWith('Failed to load resource: the server responded with a status of 404') &&
   /\/api\/v1\/venue\/(market-states|tickers)$/.test(new URL(message.location().url).pathname);

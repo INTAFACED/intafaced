@@ -1,14 +1,3 @@
-//! `accountDetails.list/get/request` and `eligibility.get` (`account-details/`), as `account-details.router.ts` serves
-//! them from `AccountDetailsService`.
-//!
-//! Reads, and one request the banking partner answers; nothing here writes to the ledger or the database. A set of
-//! account details is issued by a banking partner, never made up here: with no partner for the person every currency
-//! answers `unavailable` with the blocker `rail.bank`, and `get` and `request` refuse `rail.bank`. On the TEST stack the
-//! TEST partner answers only a person whose `accountDetails` switch is `issued` (`testPartnerAccountDetails`). The
-//! currencies are the owner's list (`BANK_ACCOUNT_DETAILS_CURRENCIES`), and the eligibility statement the owner's rule set
-//! (`BANK_ELIGIBILITY_JSON`) beside the platform's own verdict for a region (`JURISDICTION_MATRIX`'s bank rule and its
-//! whole-region business blocks); a blank or unreadable value refuses with its own code.
-
 use std::collections::BTreeMap;
 
 use service_kit::json::{self, Json};
@@ -66,7 +55,6 @@ pub trait DetailsPartner: Send + Sync {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CurrencyDetails {
     pub currency: String,
-    /// `unavailable` or the partner's state.
     pub state: String,
     pub blocker: Option<&'static str>,
     pub sets: Vec<DetailSet>,
@@ -245,7 +233,6 @@ fn partner<'a>(d: &'a Deps<'_>, user_id: &str) -> Result<Issuer<'a>, Refusal> {
     })
 }
 
-/// `list`: every owner-listed currency, `unavailable` with `rail.bank` when no partner answers the person.
 pub fn list(d: &Deps<'_>, user_id: &str) -> Result<Vec<CurrencyDetails>, Refusal> {
     let codes = currencies(&d.wiring.account_details)?;
     let Some(partner) = partner_of(d, user_id) else {
@@ -326,8 +313,6 @@ fn strings(v: &Json, ok: impl Fn(&str) -> bool) -> Option<Vec<&str>> {
         .collect()
 }
 
-/// `parseEligibilityRules`: the owner's rule set held to `ruleSetSchema` and written in its order. Blank, not JSON or
-/// not in shape refuses; there is no built-in list.
 pub fn parse_rules(raw: Option<&str>) -> Result<Json, Refusal> {
     let text = raw.map(js_trim).unwrap_or_default();
     if text.is_empty() {

@@ -5,8 +5,7 @@ import { join, posix } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { parseSync } from 'oxc-parser';
 import { BASELINE, KEEPERS, compare, findingsOf, runKnip } from './dead-code.mjs';
-import { casesKept, isMoneyTest, titleMatches } from './test-diff-guard.mjs';
-import { manifestsAt, moneyCodeDirs } from './journey-verdict.mjs';
+import { casesKept, titleMatches } from './test-diff-guard.mjs';
 import { renamesOf } from './test-catches.mjs';
 
 const JOURNEY = /\.pw\.mjs$|(^|\/)tests\/real-app\//;
@@ -315,7 +314,9 @@ export function cutCases(file, src, keep) {
           want.has(t.title) ||
           (t.dynamic &&
             [...want].some((w) => titleMatches([...path, t.title].join(' > '), w) || titleMatches(t.title, w.split(' > ').pop()))));
-      const stays = t.title === null || t.dynamic || JOURNEY_STEP.test(t.title) || wanted;
+      // A case is titled for a journey step when its vitest name is: its own title or any describe around it
+      // (REVIEW.md's d76 entry; the CI review of intafaced#14961 found 16 such cases cut by their describe).
+      const stays = t.title === null || t.dynamic || JOURNEY_STEP.test(name) || wanted;
       if (wanted) matched++;
       if (stays) {
         left++;
@@ -619,10 +620,9 @@ function main() {
   const touched = new Set();
   if (casesMode) {
     let cases = 0;
-    const moneyDirs = moneyCodeDirs(manifestsAt(root));
     for (const f of list) {
       const names = catches.cases?.[f];
-      if (!names || !existsSync(f) || JOURNEY.test(f) || isMoneyTest(f, moneyDirs)) continue;
+      if (!names || !existsSync(f) || JOURNEY.test(f)) continue;
       const before = readFileSync(f, 'utf8');
       if (before.includes('\0')) continue;
       const { src, removed } = cutCases(f, before, names);

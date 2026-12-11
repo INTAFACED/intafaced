@@ -37,7 +37,6 @@ pub const FILES: [(&str, &str); 8] = [
     ),
 ];
 
-/// The runner's default target when `DATABASE_URL` is unset, as the TypeScript runner's.
 pub const DEFAULT_URL: &str = "postgres://svc_tax:svc_tax@localhost:5433/intafaced";
 
 pub const MIGRATIONS: Migrations = Migrations {

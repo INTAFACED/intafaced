@@ -88,7 +88,6 @@ fn window_bounds(window: Option<&Window>, now: Instant) -> Result<(), Refusal> {
     Ok(())
 }
 
-/// `placeLimitOrder`: checks the principal and the order, then refuses placement. Never `Ok`.
 pub fn place(principal: Option<&str>, input: &LimitOrder, now: Instant) -> Refusal {
     match check(principal, input, now) {
         Err(r) => r,

@@ -301,10 +301,6 @@ fn health_bodies_edge_reads_are_the_fixtures_it_reads() {
     assert_eq!(body_of(&halted), fixture("health-venue-halted.json"));
 }
 
-/// #12973: every book write holds the engine's lock through its journal sync and its bus publish, and svc-edge reads
-/// `/health` before every new trade request with a 5 s limit, refusing it 503 `edge.venue_halt_unavailable` when the
-/// read fails. While a write holds the lock, `/health` still answers the venue halt, open and then halted by a live
-/// switch, from the engine's own flag and within the edge's limit; once the lock is free the full body is back.
 #[test]
 fn health_answers_the_venue_halt_while_a_book_write_holds_the_engine() {
     use svc_matching::door::HEALTH_LOCK_WAIT;

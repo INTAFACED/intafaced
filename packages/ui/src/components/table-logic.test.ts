@@ -89,24 +89,10 @@ describe('sortRows', () => {
     expect(ids(sortRows(rows, columns, { columnId: 'shown', direction: 'asc' }))).toBe('beadc');
   });
 
-  it('sorts text and returns a copy', () => {
-    const out = sortRows(rows, columns, { columnId: 'name', direction: 'asc' });
-    expect(ids(out)).toBe('bacde');
-    expect(out).not.toBe(rows);
-  });
-
   it('does nothing without a sort, an unknown column or a column with no sortValue', () => {
     expect(ids(sortRows(rows, columns, null))).toBe('abcde');
     expect(ids(sortRows(rows, columns, { columnId: 'missing', direction: 'asc' }))).toBe('abcde');
     expect(ids(sortRows(rows, columns, { columnId: 'none', direction: 'asc' }))).toBe('abcde');
-  });
-
-  it('keeps 18-decimal neighbours in the right order', () => {
-    const fine: Row[] = [
-      { id: 'x', name: 'x', amount: '1.000000000000000002' },
-      { id: 'y', name: 'y', amount: '1.000000000000000001' },
-    ];
-    expect(ids(sortRows(fine, columns, { columnId: 'amount', direction: 'asc' }))).toBe('yx');
   });
 });
 

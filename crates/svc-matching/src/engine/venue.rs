@@ -1,14 +1,3 @@
-//! The `venue` slice's engine calls: the switches of each market mode (`halt`, `resume`, `reduceOnly`, `postOnly`,
-//! `prelaunch`, `open`, `expire`, `delist` and their reverses), the venue halt (`haltAll`, `resumeAll`), a dead session
-//! (`sessionDead`), and the open surveillance evidence (`surveillance-persist.ts`).
-//!
-//! The TypeScript layers up to three modules over each switch. As `index.ts` composes them, outermost first:
-//! `cod-fence.ts` on the four halts (two distinct operators; it installs last, its import-time install deferred by its
-//! import cycle with `engine.ts`), `rulebook-refuse.ts` on the halts, the expiry and the delisting (an emergency action
-//! names its operator and its evidence; a delisting names an owner policy), and the base engine (two distinct operators
-//! on every market switch, one operator on the venue halt). [`MatchingEngine::switch`] runs the same gates in the same
-//! order and answers what the first that refuses answers.
-
 use std::collections::HashSet;
 
 use service_kit::json::Json;
@@ -72,7 +61,6 @@ impl Switch {
         }
     }
 
-    /// `rulebook-refuse.ts`'s emergency gate: the operator, then the evidence.
     fn emergency(self) -> bool {
         matches!(
             self,
@@ -81,8 +69,6 @@ impl Switch {
     }
 }
 
-/// What the door hands a switch (`EmergencyCmd`, `DelistCmd`): the two operators, the evidence of the approval they
-/// spent, and a delisting's owner policy.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct SwitchCmd {
     pub operator_id: Option<String>,
@@ -288,7 +274,6 @@ impl MatchingEngine {
                 )
             })
         };
-        // cod-fence.ts, on the four halts: two distinct operators.
         let halts = matches!(
             switch,
             Switch::Halt | Switch::Resume | Switch::HaltAll | Switch::ResumeAll
@@ -296,7 +281,6 @@ impl MatchingEngine {
         if halts && let Some(r) = dual() {
             return Ok(r);
         }
-        // rulebook-refuse.ts: the operator, then the evidence or the delisting's policy.
         if switch.emergency() || switch == Switch::Delist {
             let gate_cmd = refuse::Cmd {
                 operator_id: cmd.operator_id.clone(),
@@ -314,12 +298,9 @@ impl MatchingEngine {
                 return Ok(self.refused_switch(switch, market_id, g.operator_id, None, g.rejected));
             }
         }
-        // The base engine: two distinct operators on every market switch (the venue halt's base asks one, but
-        // cod-fence asked two before it).
         if let Some(r) = dual() {
             return Ok(r);
         }
-        // Past the dual-control gate the operator is named.
         let Some(operator) = operator else {
             return Ok(self.refused_switch(
                 switch,

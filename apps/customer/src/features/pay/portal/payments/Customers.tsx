@@ -231,18 +231,6 @@ function useCustomersSlots({ summary, list, search, setSearch, loadMore, retry }
   };
 }
 
-export function CustomersView(props: CustomersProps) {
-  const slots = useCustomersSlots(props);
-  return (
-    <div className="lt-stack">
-      {slots.summary}
-      {slots.filters}
-      {slots.export}
-      {slots.list}
-    </div>
-  );
-}
-
 export function CustomerRoom({ portal, customerRef }: { portal: PortalApi; customerRef: string }) {
   const customer = useResource((s) => portal.customer(customerRef, s), `portal:customer:${customerRef}`);
   const window = useMemo(() => {

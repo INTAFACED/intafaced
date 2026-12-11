@@ -28,15 +28,7 @@ type PanelSide = 'start' | 'end' | 'top' | 'bottom';
 const ARROW_SIDE: Record<string, PanelSide> = { ArrowUp: 'top', ArrowDown: 'bottom', ArrowLeft: 'start', ArrowRight: 'end' };
 const FLIPPED: Partial<Record<PanelSide, PanelSide>> = { start: 'end', end: 'start' };
 
-export function PanelGrip({
-  head,
-  name,
-  held = false,
-}: {
-  head: PanelHead;
-  name: string;
-  held?: boolean;
-}) {
+export function PanelGrip({ head, name, held = false }: { head: PanelHead; name: string; held?: boolean }) {
   const { t } = perpsCopy.useCopy();
   const hint = useId();
   if (!head.grip) return null;

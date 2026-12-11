@@ -124,8 +124,7 @@ function stopAllOnSignal() {
       for (const pid of RUNNING) {
         try {
           process.kill(-pid, 'SIGKILL');
-        } catch {
-        }
+        } catch {}
       }
       process.exit(1);
     });
@@ -161,8 +160,7 @@ function runFile(file, { cwd = ROOT, timeoutMs = FILE_TIMEOUT_MS, env = process.
     const stopGroup = (signal) => {
       try {
         process.kill(-child.pid, signal);
-      } catch {
-      }
+      } catch {}
     };
     const timer = setTimeout(() => {
       timedOut = true;

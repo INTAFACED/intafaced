@@ -314,7 +314,6 @@ export type OwnAgentEvals = z.infer<typeof ownAgentEvalsSchema>;
 export const ownAgentEvalStartSchema = z.object({
   id: z.string().min(1).max(64),
   requestId: z.string().min(8).max(200),
-  // Loose on purpose: a blank case, a long one or one case too many reaches the service, which refuses it by name.
   cases: z.array(z.object({ input: z.string().max(20_000), expected: z.string().max(20_000) })).max(100),
   repeats: z.string().max(16),
   threshold: z.string().max(16),

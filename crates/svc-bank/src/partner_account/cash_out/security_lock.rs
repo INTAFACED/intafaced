@@ -1,8 +1,3 @@
-//! The customer security lock (`security-lock.ts`), asked of svc-identity, which owns it: `GET
-//! /internal/security-lock/:userId` and `GET /internal/self-freeze/:userId`, both service-signed, on every ask. Either
-//! read failing (a transport error, a timeout, a non-2xx, an unreadable body or one about another user) is
-//! `bank.security_lock_unavailable`; no `IDENTITY_URL` is `bank.security_lock_unset`. The bank keeps no copy.
-
 use service_kit::http::{Fetch, HttpRequest};
 use service_kit::json::{self, Json};
 use service_kit::s2s::CallSigner;
@@ -19,7 +14,6 @@ pub struct LockState {
 }
 
 pub trait SecurityLock: Send + Sync {
-    /// The lock as identity holds it now, or `bank.security_lock_unavailable` / `bank.security_lock_unset`.
     fn read(&self, user_id: &str) -> Result<LockState, Refusal>;
 }
 
@@ -60,7 +54,6 @@ impl SecurityLock for Unconfigured {
     }
 }
 
-/// `createIdentitySecurityLock`: svc-identity's two reads, signed as svc-bank, three seconds each.
 pub struct Identity {
     pub base_url: String,
     pub fetch: Box<dyn Fetch>,

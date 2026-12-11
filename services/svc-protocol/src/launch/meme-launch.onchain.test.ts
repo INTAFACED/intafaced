@@ -160,8 +160,7 @@ describeOnChain('MemeLaunch on chain (S-G1)', () => {
           lpLock = decoded.args.lpLock ?? ZERO;
           liquidity = decoded.args.liquidity ?? 0n;
         }
-      } catch {
-      }
+      } catch {}
     }
     expect(pool).not.toBe(ZERO);
     expect(lpLock).not.toBe(ZERO);
@@ -289,8 +288,7 @@ describeOnChain('MemeLaunch on chain (S-G1)', () => {
           pool = decoded.args.pool ?? ZERO;
           lpLock = decoded.args.lpLock ?? ZERO;
         }
-      } catch {
-      }
+      } catch {}
     }
     expect(pool).not.toBe(ZERO);
     expect(lpLock).not.toBe(ZERO);
@@ -316,8 +314,7 @@ describeOnChain('MemeLaunch on chain (S-G1)', () => {
           chain: clients.walletClient.chain,
         }),
       );
-    } catch {
-    }
+    } catch {}
 
     const minimumLiquidity = 1_000n;
     expect(await tokenBalance(token, pool)).toBe(minimumLiquidity);

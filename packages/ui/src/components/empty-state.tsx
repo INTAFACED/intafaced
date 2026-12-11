@@ -25,11 +25,7 @@ type Shared = Omit<React.ComponentProps<'div'>, 'title'> & {
   size?: EmptyStateSize;
 };
 
-export type EmptyStateProps = Shared &
-  (
-    | { variant?: 'empty'; reason?: string }
-    | { variant: 'refused' | 'unavailable'; reason: string }
-  );
+export type EmptyStateProps = Shared & ({ variant?: 'empty'; reason?: string } | { variant: 'refused' | 'unavailable'; reason: string });
 
 const defaultIcon: Record<EmptyStateVariant, React.ComponentType<{ size?: number }>> = {
   empty: Inbox,
