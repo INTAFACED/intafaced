@@ -285,7 +285,9 @@ test(`${J} #2 opens the base-URL table: one row per protocol, environment and re
   await page.goto('/developers');
   await page.getByRole('link', { name: /Open the table of base addresses/ }).click();
   await expect(page).toHaveURL(/\/developers\/hosts$/);
-  await expect(page.getByRole('heading', { name: 'Base addresses', level: 1 })).toBeVisible();
+  // The address opens Developers at its Base addresses part (beta blueprint fold), focus on the part's heading.
+  await expect(page.getByRole('heading', { name: 'Developers', level: 1 })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Base addresses', level: 2 })).toBeFocused();
   const rows = bodyRows(page.getByRole('table'));
   await expect(rows).toHaveCount(9);
   const rowOf = (protocol, environment) =>
