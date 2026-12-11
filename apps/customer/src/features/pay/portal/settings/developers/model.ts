@@ -10,7 +10,7 @@ const v4 = (host: string): number[] | null => {
 };
 
 /** Hosts INTAFACED will never post to. The service checks again (and resolves the name); this keeps the obvious mistakes off the wire. */
-export function isPrivateHost(rawHost: string): boolean {
+function isPrivateHost(rawHost: string): boolean {
   const host = rawHost
     .toLowerCase()
     .replace(/^\[|\]$/g, '')

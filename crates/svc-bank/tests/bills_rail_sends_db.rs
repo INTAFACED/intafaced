@@ -158,8 +158,7 @@ fn door_for(store: Store, ledger: &Book, cooling: &str) -> BankDoor {
 
 /// `beforeEach`: a fresh database, Ada's TEST deposit of 50 USDT, her main space, and a window of 24 hours.
 fn bank() -> Option<Bank> {
-    let db = TestDb::new()?;
-    db.migrated();
+    let db = TestDb::new_migrated()?;
     let store = db.store();
     let ledger = Book::default();
     ledger.fund(ADA, "50");

@@ -139,7 +139,7 @@ export function HeroFigure({
   );
 }
 
-export interface StateAction {
+interface StateAction {
   label: string;
   onClick?: () => void;
   href?: string;

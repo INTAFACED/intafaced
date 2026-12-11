@@ -105,11 +105,11 @@ export function assertSamePlaceCommand(
 }
 
 /** Blank / non-integer / out of 1..500 public-tape limit refuse. Never invent 100. */
-export const TRADE_PUBLIC_TAPE_LIMIT_UNSET = 'trade.public_tape_limit_unset' as const;
+const TRADE_PUBLIC_TAPE_LIMIT_UNSET = 'trade.public_tape_limit_unset' as const;
 
-export const PUBLIC_TAPE_LIMIT_MAX = 500;
+const PUBLIC_TAPE_LIMIT_MAX = 500;
 
-export class PublicTapeLimitUnsetError extends Error {
+class PublicTapeLimitUnsetError extends Error {
   constructor(
     message: string,
     readonly code: typeof TRADE_PUBLIC_TAPE_LIMIT_UNSET,
@@ -130,7 +130,7 @@ export function publishedPublicTapeLimit(value: number | undefined | null): numb
 /** Blank / non-integer / out of 1..500 fills.mine / myFills limit refuse. Never invent 100. */
 export const TRADE_FILLS_MINE_LIMIT_UNSET = 'trade.fills_mine_limit_unset' as const;
 
-export const FILLS_MINE_LIMIT_MAX = 500;
+const FILLS_MINE_LIMIT_MAX = 500;
 
 export class FillsMineLimitUnsetError extends Error {
   constructor(
@@ -153,7 +153,7 @@ export function publishedFillsMineLimit(value: number | undefined | null): numbe
 /** Blank / non-integer / out of 1..500 orders.history / orderHistory limit refuse. Never invent 100. */
 export const TRADE_ORDER_HISTORY_LIMIT_UNSET = 'trade.order_history_limit_unset' as const;
 
-export const ORDER_HISTORY_LIMIT_MAX = 500;
+const ORDER_HISTORY_LIMIT_MAX = 500;
 
 export class OrderHistoryLimitUnsetError extends Error {
   constructor(
@@ -174,11 +174,11 @@ export function publishedOrderHistoryLimit(value: number | undefined | null): nu
 }
 
 /** Blank / non-integer / out of 1..500 adminOpenOrders limit refuse. Never invent 100. */
-export const TRADE_ADMIN_OPEN_ORDERS_LIMIT_UNSET = 'trade.admin_open_orders_limit_unset' as const;
+const TRADE_ADMIN_OPEN_ORDERS_LIMIT_UNSET = 'trade.admin_open_orders_limit_unset' as const;
 
-export const ADMIN_OPEN_ORDERS_LIMIT_MAX = 500;
+const ADMIN_OPEN_ORDERS_LIMIT_MAX = 500;
 
-export class AdminOpenOrdersLimitUnsetError extends Error {
+class AdminOpenOrdersLimitUnsetError extends Error {
   constructor(
     message: string,
     readonly code: typeof TRADE_ADMIN_OPEN_ORDERS_LIMIT_UNSET,
@@ -199,7 +199,7 @@ export function publishedAdminOpenOrdersLimit(value: number | undefined | null):
 /** Blank / non-integer / out of 1..500 openOrders limit refuse. Never invent 100. */
 export const TRADE_OPEN_ORDERS_LIMIT_UNSET = 'trade.open_orders_limit_unset' as const;
 
-export const OPEN_ORDERS_LIMIT_MAX = 500;
+const OPEN_ORDERS_LIMIT_MAX = 500;
 
 export class OpenOrdersLimitUnsetError extends Error {
   constructor(

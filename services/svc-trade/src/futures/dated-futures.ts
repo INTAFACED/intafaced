@@ -17,10 +17,10 @@ import { TradeError, type Market } from '../spot/types.js';
 export type FuturesContractStyle = 'perpetual' | 'dated';
 
 /** SOCKET pin — dated listing/place without a valid expiry. */
-export const DATED_FUTURES_EXPIRY_REQUIRED = 'trade.dated_futures_expiry_required' as const;
+const DATED_FUTURES_EXPIRY_REQUIRED = 'trade.dated_futures_expiry_required' as const;
 
 /** Half-listed dated terms, or dated terms on a non-futures / perpetual row. */
-export const DATED_FUTURES_TERMS_INCOMPLETE = 'trade.dated_futures_terms_incomplete' as const;
+const DATED_FUTURES_TERMS_INCOMPLETE = 'trade.dated_futures_terms_incomplete' as const;
 
 /** TRADE_FUTURES_SETTLEMENT_FIXING empty on a dated product. */
 export const DATED_FUTURES_FIXING_UNCONFIGURED = 'trade.dated_futures_fixing_unconfigured' as const;
@@ -32,7 +32,7 @@ export const DATED_FUTURES_SETTLEMENT_PRICE_UNSET = 'trade.dated_futures_settlem
 export const DATED_FUTURES_EXPIRED = 'trade.dated_futures_expired' as const;
 
 /** Opaque paper-drill fixing stamp — not a settlement price, not a live oracle. */
-export const DATED_FUTURES_PAPER_FIXING_STAMP = 'paper' as const;
+const DATED_FUTURES_PAPER_FIXING_STAMP = 'paper' as const;
 
 export interface DatedFuturesListingTerms {
   readonly style: FuturesContractStyle;
@@ -134,11 +134,6 @@ export function datedFuturesStyleOf(market: Pick<Market, 'kind' | 'futuresContra
   return market.futuresContractStyle === 'dated' ? 'dated' : 'perpetual';
 }
 
-/** Dated contracts do not accrue perpetual funding. Perps do. */
-export function datedFuturesAccruesFunding(style: FuturesContractStyle | null): boolean {
-  return style === 'perpetual';
-}
-
 /**
  * Place/open gate: dated without expiry or owner fixing refuses; after expiry
  * refuses. Perpetuals pass through (perp remains perp). Clock is optional so
@@ -186,7 +181,7 @@ export type DatedFuturesSettlementResult =
  * prove they are ignored. They are never read as a fallback. Missing/invalid
  * owner price → `trade.dated_futures_settlement_price_unset`.
  */
-export function resolveDatedFuturesSettlement(input: {
+function resolveDatedFuturesSettlement(input: {
   readonly style: FuturesContractStyle | null;
   readonly expiryAt: Date | null;
   readonly now: Date;

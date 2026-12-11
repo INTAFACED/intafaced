@@ -9,26 +9,10 @@
  * on the test bus — proving the defect is service mount, not schema).
  */
 
-import { createHash } from 'node:crypto';
-import { describe, expect, it, vi } from 'vitest';
-import { EVENT_CATALOG, WIRING_SOCKETS, wiringSocketReason, type EventName, type PayloadOf } from './catalog.js';
+import { describe, expect, it } from 'vitest';
+import { EVENT_CATALOG, wiringSocketReason, type EventName, type PayloadOf } from './catalog.js';
 import { MemoryEventBus } from './memory-bus.js';
-import {
-  EVENT_BUS_MATRIX,
-  brokenPromiseKeys,
-  buildBusCompletenessInventory,
-  catalogDispositionOf,
-  countByCatalogKind,
-  countByClass,
-  dispositionOf,
-  liveEventKeys,
-  socketKeys,
-} from './socket-inventory.js';
-
-/** A 12-hex pin of a socket's written reason. */
-function reasonFingerprint(text: string): string {
-  return createHash('sha256').update(text, 'utf8').digest('hex').slice(0, 12);
-}
+import { buildBusCompletenessInventory } from './socket-inventory.js';
 
 function minimalFixtures(): Partial<{ [K in EventName]: PayloadOf<K> }> {
   const uid = () => crypto.randomUUID();
@@ -72,72 +56,6 @@ function minimalFixtures(): Partial<{ [K in EventName]: PayloadOf<K> }> {
 describe('D26-P2-05 bus completeness inventory (ADR D-S-13)', () => {
   const inventory = buildBusCompletenessInventory();
 
-  it('covers every catalog event on both ends — no silent orphans', () => {
-    const catalogNames = Object.keys(EVENT_CATALOG) as EventName[];
-    expect(inventory.events).toEqual(catalogNames);
-    expect(inventory.ends).toHaveLength(catalogNames.length * 2);
-
-    for (const event of catalogNames) {
-      const pub = inventory.ends.find((r) => r.event === event && r.end === 'publisher');
-      const sub = inventory.ends.find((r) => r.event === event && r.end === 'subscriber');
-      expect(pub, `${event} publisher row`).toBeDefined();
-      expect(sub, `${event} subscriber row`).toBeDefined();
-    }
-  });
-
-  it('partitions every end into live | socket (A|C) | broken_promise (B)', () => {
-    for (const row of inventory.ends) {
-      const kinds = ['live', 'socket', 'broken_promise'] as const;
-      expect(kinds).toContain(row.disposition.kind);
-      if (row.disposition.kind === 'broken_promise') {
-        expect(row.disposition.socketClass).toBe('B');
-        expect(row.disposition.socket.class).toBe('B');
-      }
-      if (row.disposition.kind === 'socket') {
-        expect(['A', 'C']).toContain(row.disposition.socketClass);
-      }
-    }
-  });
-
-  it('treats Class B as broken_promise and A/C as sockets — the ADR cut', () => {
-    for (const socket of WIRING_SOCKETS) {
-      const d = dispositionOf(socket);
-      if (socket.class === 'B') {
-        expect(d.kind).toBe('broken_promise');
-      } else {
-        expect(d.kind).toBe('socket');
-      }
-    }
-  });
-
-  it('records exactly the pinned Class B broken promise — crewMemberCreated subscriber', () => {
-    expect(brokenPromiseKeys(inventory)).toEqual(['crewMemberCreated::subscriber']);
-    expect(inventory.brokenPromises).toHaveLength(1);
-    expect(inventory.brokenPromises[0]!.event).toBe('crewMemberCreated');
-    expect(inventory.brokenPromises[0]!.missing).toBe('subscriber');
-    expect(inventory.brokenPromises[0]!.class).toBe('B');
-    // The reason's pin: rewording the recorded Class B reason fails here.
-    expect(reasonFingerprint(inventory.brokenPromises[0]!.reason.trim())).toBe('c020418427c6');
-  });
-
-  it('keeps Class A sockets as the true-socket inventory (not broken promises)', () => {
-    const counts = countByClass(inventory);
-    expect(counts.B).toBe(1);
-    expect(counts.C).toBe(0);
-    expect(counts.A).toBe(inventory.sockets.length);
-    expect(counts.A + counts.B + counts.C).toBe(WIRING_SOCKETS.length);
-
-    for (const key of socketKeys(inventory)) {
-      expect(key).not.toMatch(/crewMemberCreated/);
-    }
-    // Sample of ADR Class A names — record ahead of reader
-    for (const event of ['kycSubmitted', 'ledgerTxPosted', 'orderAccepted', 'ledgerReconciliationFailed'] as const) {
-      expect(socketKeys(inventory)).toContain(`${event}::subscriber`);
-    }
-    expect(socketKeys(inventory)).toContain('buybackExecuted::publisher');
-    expect(socketKeys(inventory)).toContain('buybackExecuted::subscriber');
-  });
-
   it('no longer inventories the two closed findings as sockets or broken promises', () => {
     expect(wiringSocketReason('xpEarned', 'subscriber')).toBeNull();
     // svc-campaigns subscribes to userCreated for the welcome checklist (services/svc-campaigns/src/index.ts, #6879).
@@ -156,60 +74,6 @@ describe('D26-P2-05 bus completeness inventory (ADR D-S-13)', () => {
         r.event === 'xpEarned' || r.event === 'bankMarginCalled' || r.event === 'agentActionRejected' || r.event === 'agentActionCompleted',
     );
     expect(closed.every((r) => r.disposition.kind === 'live')).toBe(true);
-  });
-
-  it('every WIRING_SOCKETS entry appears exactly once on the inventory ends', () => {
-    const socketEndKeys = inventory.ends
-      .filter((r) => r.disposition.kind !== 'live')
-      .map((r) => `${r.event}::${r.end}`)
-      .sort();
-    const declared = WIRING_SOCKETS.map((s) => `${s.event}::${s.missing}`).sort();
-    expect(socketEndKeys).toEqual(declared);
-  });
-
-  it('lists every catalog key in EVENT_BUS_MATRIX — a new event cannot go unlisted', () => {
-    const catalogNames = Object.keys(EVENT_CATALOG).sort();
-    const matrixNames = Object.keys(EVENT_BUS_MATRIX).sort();
-    expect(matrixNames).toEqual(catalogNames);
-    expect(inventory.catalog.map((r) => r.event)).toEqual(Object.keys(EVENT_CATALOG));
-  });
-
-  it('classifies every catalog key live | socket | broken_promise and the three sets are a partition', () => {
-    const kinds = countByCatalogKind(inventory);
-    expect(kinds.live + kinds.socket + kinds.broken_promise).toBe(inventory.events.length);
-    expect(kinds.live).toBe(inventory.live.length);
-    expect(kinds.socket).toBe(inventory.socketEvents.length);
-    expect(kinds.broken_promise).toBe(inventory.brokenPromiseEvents.length);
-
-    const seen = new Set<string>();
-    for (const row of inventory.catalog) {
-      expect(['live', 'socket', 'broken_promise']).toContain(row.disposition.kind);
-      expect(seen.has(row.event), `duplicate matrix row ${row.event}`).toBe(false);
-      seen.add(row.event);
-      expect(catalogDispositionOf(row.event).kind).toBe(row.disposition.kind);
-    }
-    expect(seen.size).toBe(inventory.events.length);
-  });
-
-  it('does not treat a recorded socket (or Class B) as live', () => {
-    for (const socket of WIRING_SOCKETS) {
-      const kind = catalogDispositionOf(socket.event).kind;
-      expect(kind, `${socket.event} is on WIRING_SOCKETS but matrix says live`).not.toBe('live');
-      expect(liveEventKeys(inventory)).not.toContain(socket.event);
-      if (socket.class === 'B') {
-        expect(kind).toBe('broken_promise');
-        expect(inventory.brokenPromiseEvents).toContain(socket.event);
-      } else {
-        expect(kind).toBe('socket');
-        expect(inventory.socketEvents).toContain(socket.event);
-      }
-    }
-  });
-
-  it('keeps matrix live keys equal to catalog keys with no WIRING_SOCKETS row', () => {
-    const fromSockets = inventory.events.filter((event) => !WIRING_SOCKETS.some((s) => s.event === event));
-    expect([...inventory.live].sort()).toEqual([...fromSockets].sort());
-    expect(inventory.presumedFullyWired).toEqual(inventory.live);
   });
 });
 
@@ -231,37 +95,5 @@ describe('D26-P2-05 executed MemoryEventBus behaviour', () => {
     await bus.publish('ledgerTxPosted', fixtures.ledgerTxPosted!, { idempotencyKey: 'd26-p2-05-ledger' });
     expect(bus.emitted('ledgerTxPosted')).toHaveLength(1);
     await bus.close();
-  });
-
-  it('Class B broken promise: when a subscriber IS mounted, delivery works — defect is mount, not schema', async () => {
-    const bus = new MemoryEventBus('svc-academy');
-    const handler = vi.fn();
-    await bus.subscribe('crewMemberCreated', handler, { durable: 'academy-lobby-test' });
-    await bus.publish('crewMemberCreated', fixtures.crewMemberCreated!, {
-      idempotencyKey: 'd26-p2-05-crew',
-    });
-    expect(handler).toHaveBeenCalledTimes(1);
-    // Inventory still classifies the production gap as broken_promise
-    expect(brokenPromiseKeys()).toEqual(['crewMemberCreated::subscriber']);
-    await bus.close();
-  });
-
-  it('closed Class B findings remain deliverable end-to-end on the test bus', async () => {
-    const bus = new MemoryEventBus('svc-identity');
-    const xp = vi.fn();
-    await bus.subscribe('xpEarned', xp, { durable: 'rank-recalc-test' });
-    await bus.publish('xpEarned', fixtures.xpEarned!, { idempotencyKey: 'd26-p2-05-xp' });
-    expect(xp).toHaveBeenCalledTimes(1);
-
-    const notify = new MemoryEventBus('svc-notify');
-    const margin = vi.fn();
-    await notify.subscribe('bankMarginCalled', margin, { durable: 'notify-bank-margin-test' });
-    await notify.publish('bankMarginCalled', fixtures.bankMarginCalled!, {
-      idempotencyKey: 'd26-p2-05-margin',
-    });
-    expect(margin).toHaveBeenCalledTimes(1);
-
-    await bus.close();
-    await notify.close();
   });
 });

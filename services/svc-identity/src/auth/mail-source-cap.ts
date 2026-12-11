@@ -12,7 +12,7 @@ import { z } from 'zod';
  * under a transaction-scoped advisory lock acquired before any per-target lock.
  */
 
-type MailSourceDoor = 'signup' | 'email_confirm' | 'login_code' | 'password_reset';
+type MailSourceDoor = 'email_confirm' | 'login_code' | 'password_reset';
 
 const CountRow = z.object({ n: z.coerce.number().int() });
 const CreatedAtRow = z.object({ created_at: z.union([z.date(), z.string()]) });

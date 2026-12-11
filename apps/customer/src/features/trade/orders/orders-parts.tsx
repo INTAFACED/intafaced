@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import { EmptyState } from '@intafaced/ui/lit';
 import { RecordListTemplate, SelectField, Skeleton, type RoomState } from '@intafaced/ui/lit/templates';
-import { LinkButton } from '../../../screens/trade/kit-parts';
+import { LinkButton } from '../screen/kit-parts';
 
 /**
  * The orders room's parts on the record-list template (intafaced issue 9565): the room itself, the signed-out answer, a

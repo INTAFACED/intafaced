@@ -4,6 +4,7 @@ import { useCallback, useState } from 'react';
 import { Chip } from '@/components/chip';
 import './desk.css';
 import { formatAsOf, formatWhen } from '@/lib/as-of';
+import { useHydrated } from '@/lib/use-hydrated';
 import { fetchGradingQueue, postGradingChange } from '@/lib/academy/grading-browser';
 import type {
   AcademyBulkGradeResult,
@@ -217,6 +218,9 @@ export function AcademyGradingQueue({ itemId, initial }: { itemId: string; initi
   const [open, setOpen] = useState<string | null>(null);
   const [filter, setFilter] = useState<Filter>('all');
   const [bulk, setBulk] = useState<AcademyBulkGradeResult | null>(null);
+  // The served queue's controls stay off until React runs the page: a Grade pressed on the served HTML did nothing, so
+  // no hold was taken and no form opened (J-academy-13 #2, intafaced#14085).
+  const hydrated = useHydrated();
 
   const reload = useCallback(async () => {
     const next = await fetchGradingQueue(itemId);
@@ -247,7 +251,7 @@ export function AcademyGradingQueue({ itemId, initial }: { itemId: string; initi
       {!part && <p className="dk-why">The console could not reach its own server for this queue. Nothing is shown rather than a guess.</p>}
       {part?.kind === 'failed' && <Failed title="Could not read the grading queue" message={part.message} code={part.code} />}
       {queue && (
-        <>
+        <fieldset className="dk-stack dk-fieldset" disabled={!hydrated} data-testid="grading-controls">
           <dl className="dk-kv">
             <dt>Points</dt>
             <dd>{queue.points}</dd>
@@ -298,7 +302,7 @@ export function AcademyGradingQueue({ itemId, initial }: { itemId: string; initi
           )}
           {queue.rows.length > 0 && <BulkGrade busy={busy} onUpload={(fileName, csv) => void send({ op: 'bulk', fileName, csv })} />}
           {bulk && <BulkResult result={bulk} />}
-        </>
+        </fieldset>
       )}
     </section>
   );

@@ -69,7 +69,8 @@ test.beforeAll(async ({ browser }) => {
   test.setTimeout(300_000);
   const page = await browser.newPage();
   try {
-    const account = await signUp(page, 'h01');
+    // Home reads the venue's prices, which this file's recording does not hold.
+    const account = await signUp(page, 'h01', { landing: '/verification' });
     await verify(page, account);
     run.reset({ account, walletKey: venue.key ? null : testWalletKey() });
   } finally {

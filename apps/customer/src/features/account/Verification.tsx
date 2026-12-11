@@ -1,7 +1,7 @@
 // volt-room: /verification
 import { useRef, useState } from 'react';
 import { Button, Field, PageColumn, PageGrid, Surface } from '@intafaced/ui/lit';
-import { Dialog, FlowTemplate, StatusChip } from '@intafaced/ui/lit/templates';
+import { Dialog, FlowTemplate, SelectField, StatusChip } from '@intafaced/ui/lit/templates';
 import { useSession } from '../session';
 import { Empty, Failure, Loading } from './kit-parts';
 import { uiCopy } from '../../shared/ui-copy';
@@ -529,7 +529,7 @@ export function Verification() {
             </section>
             <VerificationTradingChecks
               disabled={!userId || !api.canWrite()}
-              onDone={reload}
+              onDone={() => reload()}
               levelHeld={resource.status === 'loading' ? null : heldLevel !== 'none'}
             />
           </Surface>
@@ -551,25 +551,16 @@ export function Verification() {
                     open();
                   }}
                 >
-                  <label className="lt-field">
-                    <span>
-                      <Copy k="tier" />
-                    </span>
-                    <select
-                      value={privateVisible ? chosenTier : (offeredTiers[0] ?? 'basic')}
-                      disabled={blocked}
-                      onChange={(event) => {
-                        const parsed = requestedTier.safeParse(event.target.value);
-                        if (parsed.success) setTier(parsed.data);
-                      }}
-                    >
-                      {offeredTiers.map((level) => (
-                        <option key={level} value={level}>
-                          {t(level)}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
+                  <SelectField
+                    label={<Copy k="tier" />}
+                    value={privateVisible ? chosenTier : (offeredTiers[0] ?? 'basic')}
+                    disabled={blocked}
+                    onChange={(value) => {
+                      const parsed = requestedTier.safeParse(value);
+                      if (parsed.success) setTier(parsed.data);
+                    }}
+                    options={offeredTiers.map((level) => ({ value: level, label: t(level) }))}
+                  />
                   <Field
                     label={t('country')}
                     name="kyc-country"

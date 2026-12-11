@@ -6,7 +6,7 @@
 const SCALE = 18;
 export const DECIMAL_RE = /^\d+(\.\d{1,18})?$/;
 
-export function toScaled(value: string): bigint {
+function toScaled(value: string): bigint {
   if (!DECIMAL_RE.test(value)) throw new Error(`not an unsigned decimal string: ${value}`);
   const [whole, frac = ''] = value.split('.');
   return BigInt(whole!) * 10n ** BigInt(SCALE) + BigInt(frac.padEnd(SCALE, '0'));

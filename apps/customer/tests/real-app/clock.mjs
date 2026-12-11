@@ -92,3 +92,13 @@ export function weekTurnWait(at, need) {
 
 /** Waits `weekTurnWait(Date.now(), need)` on `page`; returns the ms waited. Raise the step's timeout by it first. */
 export const clearOfWeekTurn = (page, need) => waitOut(page, weekTurnWait(Date.now(), need));
+
+/**
+ * How far apart two points of a repeating cycle `period` long are, the short way round: a countdown read just after a
+ * candle closes shows the old candle's last second (1) while the clock already counts the new one's whole length
+ * (299.5 of 300), and they are a second and a half apart, not 298.5 (J-charts-desk-25 #3).
+ */
+export function cycleGap(a, b, period) {
+  const gap = (((a - b) % period) + period) % period;
+  return Math.min(gap, period - gap);
+}

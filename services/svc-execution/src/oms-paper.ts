@@ -10,7 +10,7 @@ import type { AlgoKind, ApprovedAlgoParent, ApprovedAlgoParentStore, RetainedAlg
 
 export type PaperGate = { readonly enabled: boolean };
 
-export type OmsPaperOk = {
+type OmsPaperOk = {
   readonly ok: true;
   readonly paper: true;
   readonly parent: { readonly parentClientOrderId: string; readonly kind: AlgoKind };
@@ -20,7 +20,7 @@ export type OmsPaperOk = {
   readonly residual: { readonly remaining: string; readonly released: false } | null;
 };
 
-export type OmsPaperRefuse =
+type OmsPaperRefuse =
   | { readonly ok: false; readonly reason: 'missing_parent'; readonly detail: string }
   | { readonly ok: false; readonly reason: 'parent_store_unwired'; readonly detail: string }
   | { readonly ok: false; readonly reason: 'paper_gate_unwired'; readonly detail: string }

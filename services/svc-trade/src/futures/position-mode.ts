@@ -194,14 +194,14 @@ function refusePlace(check: Extract<PositionModeCheck, { ok: false }>): never {
 }
 
 /** A spot-path order on a futures book while futures orders go through the matching book (futures ADR slice 6). */
-export const FUTURES_ORDERS_THROUGH_BOOK = 'trade.futures_orders_through_book' as const;
+const FUTURES_ORDERS_THROUGH_BOOK = 'trade.futures_orders_through_book' as const;
 
 /**
  * TRADE_FUTURES_MATCHING_ENABLED, read the way env.ts reads it. While it is on, a futures book takes matched futures
  * orders only: a spot-path order resting there would hold spot funds against a futures fill, and the fill could not
  * settle on either path (`trade.futures_fill_crosses_order_paths`).
  */
-export function futuresOrdersThroughBook(env: NodeJS.ProcessEnv = process.env): boolean {
+function futuresOrdersThroughBook(env: NodeJS.ProcessEnv = process.env): boolean {
   // Exactly env.ts's transform (no trim): the routes it mounts and this refusal must never disagree.
   return ['1', 'true', 'on', 'yes'].includes((env.TRADE_FUTURES_MATCHING_ENABLED ?? '').toLowerCase());
 }

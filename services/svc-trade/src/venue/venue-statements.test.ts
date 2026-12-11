@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { keccak256, toHex } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 import { parseAmount } from '@intafaced/ledger-client/money';
-import type { UserVenueAccount, VenueIntent } from '@intafaced/venue-contracts';
+import { VenueRefusalError, type UserVenueAccount, type VenueIntent } from '@intafaced/venue-contracts';
 import { TEST_VENUE_MARKETS, TestVenueSimulator, type TestVenueTypedData } from '@intafaced/venue-sim';
 import { composeVenueStatement } from './venue-statements.js';
 
@@ -169,5 +169,21 @@ describe('composeVenueStatement (J-cex-spot-07 #5)', () => {
     );
     expect(built.liquidations).toBe(0);
     expect(parse(built.csv).filter((r) => r.record === 'liquidation')).toEqual([]);
+  });
+  it('lists no liquidation where the venue refuses its liquidation read not_offered, and fails on any other refusal (#14479)', async () => {
+    const w = world();
+    const refusing = (code: 'not_offered' | 'venue_down') =>
+      Object.assign(Object.create(Object.getPrototypeOf(w.sim)), w.sim, {
+        liquidations: async () => {
+          throw new VenueRefusalError({ venueId: w.sim.venue.id, code, detail: 'TEST venue simulator does not offer liquidations' });
+        },
+      });
+    const range = { from: new Date(T0), to: new Date(T0 + HOUR) };
+    const built = await composeVenueStatement({ venue: refusing('not_offered'), account: w.me.account, withdrawalNonces: [] }, range);
+    expect(built.liquidations).toBe(0);
+    expect(parse(built.csv).filter((r) => r.record === 'liquidation')).toEqual([]);
+    await expect(
+      composeVenueStatement({ venue: refusing('venue_down'), account: w.me.account, withdrawalNonces: [] }, range),
+    ).rejects.toBeInstanceOf(VenueRefusalError);
   });
 });

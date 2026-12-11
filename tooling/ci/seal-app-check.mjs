@@ -35,6 +35,7 @@
  */
 import { appendFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
+import { runJobs } from './run-jobs.mjs';
 
 export const SEAL = 'CI merge seal';
 export const APP_ID = 6023382;
@@ -114,12 +115,43 @@ export function caller(token, { fetchFn = fetch, wait = (ms) => new Promise((r) 
   };
 }
 
-/** The newer run that stops this one from writing, or null. */
+export const PUBLISH = "The seal's verdict from its App";
+
+export const NOW = 'Does the seal wait for its inputs';
+
+/**
+ * Whether a finished run only waited, so it wrote no verdict and never will unless re-run: the run succeeded, its `now`
+ * job succeeded, and its `publish` job was skipped. Anything else (a failed or cancelled run, a publisher queued or
+ * running, jobs missing) may write or should decide, so it still stops an older run (review of #13941).
+ */
+export function onlyWaited(run, jobs) {
+  if (run?.status !== 'completed' || run?.conclusion !== 'success' || !Array.isArray(jobs)) return false;
+  const job = (name) => jobs.find((j) => j?.name === name);
+  return job(NOW)?.conclusion === 'success' && job(PUBLISH)?.conclusion === 'skipped';
+}
+
+/**
+ * The newer run that stops this one from writing, or null. A newer run that has only waited (onlyWaited: its seal decided
+ * to wait, so `seal` and `publish` were skipped) wrote no verdict and never will
+ * unless re-run, and a re-run starts later than this one, so it decides then: it stops nothing (intafaced #13884 and
+ * #13843, 5 Dec 2026: run 47569949681's verdict deferred to waiting run 47570076655, already finished, and the App's
+ * seal never closed, so two green armed PRs stayed blocked).
+ */
 async function superseded({ read, repo, sha, runId }) {
   const q = new URLSearchParams({ head_sha: sha, event: 'pull_request_target', per_page: '100' });
-  const runs = (await read('GET', `/repos/${repo}/actions/workflows/${WORKFLOW}/runs?${q}`))?.workflow_runs;
+  let runs = (await read('GET', `/repos/${repo}/actions/workflows/${WORKFLOW}/runs?${q}`))?.workflow_runs;
   if (!Array.isArray(runs)) throw new Error(`${WORKFLOW} runs on ${sha}: not a list`);
-  return newerRun(runs, runId);
+  for (;;) {
+    const newer = newerRun(runs, runId);
+    if (!newer || newer.status !== 'completed' || newer.conclusion !== 'success') return newer;
+    // The attempt the run list names, so a re-run started since can't lend its jobs; an unread list decides as before.
+    const attempt = Number(newer.run_attempt) || 1;
+    const jobs = await runJobs(`/repos/${repo}/actions/runs/${newer.id}/attempts/${attempt}/jobs`, (page) => read('GET', page)).catch(
+      () => null,
+    );
+    if (!onlyWaited(newer, jobs)) return newer;
+    runs = runs.filter((r) => r !== newer);
+  }
 }
 
 async function listed({ call, repo, sha }) {
@@ -166,8 +198,14 @@ export async function open(ctx) {
 }
 
 /** --close: the seal job's result as the App's newest check on the head. Returns the conclusion, or a reason it wrote nothing. */
-export async function close({ jobStatus, ...ctx }) {
-  const newer = await superseded(ctx);
+export async function close({ jobStatus, wait = (ms) => new Promise((r) => setTimeout(r, ms)), ...ctx }) {
+  // A newer run still running may be one that only waits (its `now` job takes seconds): give it a minute to finish,
+  // so a waiting run that ends meanwhile stops nothing (superseded) and this verdict is written.
+  let newer = await superseded(ctx);
+  for (let i = 0; ['queued', 'in_progress', 'waiting', 'pending', 'requested'].includes(newer?.status) && i < 4; i++) {
+    await wait(15_000);
+    newer = await superseded(ctx);
+  }
   if (newer) return { skipped: `run ${newer.id} is newer on this head and writes the App's check` };
   const conclusion = conclusionOf(jobStatus);
   const { id, newer: late } = await write(ctx, {

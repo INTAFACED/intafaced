@@ -24,7 +24,7 @@
  *       fund id, so a restart of svc-bank (which empties the TEST partner) puts it back whether or not the person is
  *       signed in (#12441). On a stack whose svc-ledger runs custody off, as the beta's does and launch will
  *       (#11019), the ledger holds no tester's money: the grant posts nothing there (`local:fund` to a person refuses then)
- *       and is kept only at the TEST partner. An invited account holding full that has made its own embedded wallet gets
+ *       and is kept only at the TEST partner. An invited account cleared to trade that has made its own embedded wallet gets
  *       TEST USDC on Hyperliquid's TEST network in that wallet, once (beta-testnet.mjs, #10842). Prints one line per
  *       action and nothing when there is nothing to do. `--root` holds invited.json, granted.json and
  *       testnet-funded.json (default ~/.intafaced/beta); `--checkout` is the stack's checkout whose tools it runs (default: this file's own).
@@ -41,8 +41,12 @@ import { liveDeps, readTestnet, testnetAddress, testnetCandidates, testnetStep }
 
 const SELF = fileURLToPath(import.meta.url);
 
-/** The TEST funds an invited person's verified account gets, once. */
-export const GRANT = Object.freeze({ asset: 'USDT', amount: '1000' });
+/**
+ * The TEST funds an invited person's verified account gets, once: USDC, the asset the venue takes as a deposit, so the
+ * trader can move it from the TEST partner to their trading account (J-derivatives-25 starts with "TEST 1000 USDC in
+ * the TEST partner account"; in USDT it could neither move nor convert, #14647).
+ */
+export const GRANT = Object.freeze({ asset: 'USDC', amount: '1000' });
 /** How many of one person's accounts are funded: the TEST funds one invite can reach are capped at 3 × GRANT. */
 export const MAX_FUNDED_PER_PERSON = 3;
 /** The only domain an invited person's TEST addresses use (the mailbox's own example address). */
@@ -73,8 +77,11 @@ export const agentsInvite = (token) => String(token ?? '').startsWith(AGENTS_INV
 
 /** The ledger reference of an account's one grant: fixed, so a second post of it is a no-op. */
 export const grantRef = (userId) => `beta-invite-${userId}`;
-/** The TEST partner's fund id of an account's grant: the partner pays it in once per person and fund id. */
-export const PARTNER_FUND_ID = 'beta-invite:v1';
+/**
+ * The TEST partner's fund id of an account's grant: the partner pays it in once per person and fund id, and refuses the
+ * same id again with another asset, so the grant's move to USDC (#14647) took a new id; `v1` was the USDT grant.
+ */
+export const PARTNER_FUND_ID = 'beta-invite:v2';
 
 /**
  * The granted accounts whose GRANT is kept at the TEST partner on this pass: every account granted to a token still
@@ -305,7 +312,7 @@ async function pass({ root, checkout }) {
 }
 
 /**
- * TEST USDC on the testnet to an invited, Full account's own wallet, once (beta-testnet.mjs): its embedded wallet, read
+ * TEST USDC on the testnet to an invited, cleared-to-trade account's own wallet, once (beta-testnet.mjs): its embedded wallet, read
  * through svc-protocol's `protocol.embeddedWallet.status` record, else its own browser wallet connected on /wallet/venue
  * (`protocol.venueWallet.status`, testnetAddress), each read as that person on their live session.
  */

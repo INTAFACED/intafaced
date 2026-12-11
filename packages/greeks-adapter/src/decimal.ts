@@ -9,8 +9,6 @@ const SIGNED_DECIMAL = /^-?(?:0|[1-9]\d*)(?:\.\d+)?$/;
 
 export const VANILLA_FIELDS = ['strike', 'spot', 'volatility', 'timeToExpiry', 'riskFreeRate', 'dividendYield'] as const;
 
-export type VanillaField = (typeof VANILLA_FIELDS)[number];
-
 export type DecimalRead =
   | { readonly ok: true; readonly value: string }
   | { readonly ok: false; readonly reason: 'missing_input' | 'ieee_input' | 'invalid_decimal'; readonly message: string };

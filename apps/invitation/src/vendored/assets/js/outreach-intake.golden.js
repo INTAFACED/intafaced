@@ -1,8 +1,6 @@
 'use strict';
 let assert = require('node:assert/strict');
 let crypto = require('node:crypto').webcrypto;
-let fs = require('node:fs');
-let path = require('node:path');
 let intake = require('./outreach-intake.js');
 let countries = require('./outreach-countries.js').countryOptions('en');
 let contact = {

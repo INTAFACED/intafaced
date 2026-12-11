@@ -182,7 +182,7 @@ async function nativePermitDomain(client: PublicClient, token: Address, chainId:
 }
 
 /** How `owner` may let router v2 move `token` now, with both allowances and the standing allowance, read at one block. */
-export async function readApprovalRoute(deps: SwapV2Deps, owner: Address, token: Address): Promise<ProtocolApprovalRouteOutput> {
+async function readApprovalRoute(deps: SwapV2Deps, owner: Address, token: Address): Promise<ProtocolApprovalRouteOutput> {
   const setting = requireSetting(deps);
   const client = deps.client();
   const { blockNumber, blockTime } = await head(client);
@@ -218,7 +218,7 @@ export async function readApprovalRoute(deps: SwapV2Deps, owner: Address, token:
  * token-level approval of SovereignPermit for the same amount when it is short (the token's permit, or an approve
  * transaction for a token with none). Never unlimited. The owner's lifetime cap bounds both; blank refuses.
  */
-export async function buildPermit(deps: SwapV2Deps, input: ProtocolBuildPermitInput): Promise<ProtocolBuildPermitOutput> {
+async function buildPermit(deps: SwapV2Deps, input: ProtocolBuildPermitInput): Promise<ProtocolBuildPermitOutput> {
   const setting = requireSetting(deps);
   const cap = deps.permitLifetimeCapSeconds();
   if (cap === null)
@@ -481,7 +481,7 @@ function refusalFor(name: string, args: readonly unknown[] | undefined): TRPCErr
  * the swap in one multicall. A deadline of zero or at or before the chain's time refuses; slippage above the owner's
  * ceiling refuses. With `simulate`, the call is run from the owner first and a revert refuses by name.
  */
-export async function buildSwapV2(deps: SwapV2Deps, input: ProtocolBuildSwapV2Input): Promise<ProtocolBuildSwapV2Output> {
+async function buildSwapV2(deps: SwapV2Deps, input: ProtocolBuildSwapV2Input): Promise<ProtocolBuildSwapV2Output> {
   const setting = requireSetting(deps);
   await deps.routable(input.path);
   const client = deps.client();

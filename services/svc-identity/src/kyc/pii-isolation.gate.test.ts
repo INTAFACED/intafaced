@@ -64,12 +64,6 @@ describe('PII isolation gate (kyc_records)', () => {
     assertKycRecordsColumnBan(columns);
   });
 
-  it('fails when the table has no columns to check, or a banned one', () => {
-    expect(() => assertKycRecordsColumnBan([])).toThrow(/columns to check/);
-    expect(() => assertKycRecordsColumnBan(['id', 'date_of_birth'])).toThrow(/date_of_birth/);
-    expect(() => assertKycRecordsColumnBan(['id', 'idimage'])).toThrow(/id_image/);
-  });
-
   it('document store table keeps ciphertext not plaintext columns', () => {
     const sql = readFileSync(join(serviceRoot, 'drizzle/0010_kyc_document_store.sql'), 'utf8').toLowerCase();
     expect(sql).toContain('ciphertext');

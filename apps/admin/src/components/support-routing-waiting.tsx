@@ -15,13 +15,13 @@ import { Failed } from './support-action-parts';
  * is shown as that part's refusal, never as "none waiting".
  */
 
-export interface RoutingWaitingViewProps {
+interface RoutingWaitingViewProps {
   readonly view: SupportRoutingWaitingView | null;
   readonly loading: boolean;
   readonly onRefresh: () => void;
 }
 
-export function RoutingWaitingView({ view, loading, onRefresh }: RoutingWaitingViewProps) {
+function RoutingWaitingView({ view, loading, onRefresh }: RoutingWaitingViewProps) {
   return (
     <section className="dk-stack" aria-label="Waiting for an agent" data-testid="routing-waiting">
       <h3>Waiting for an agent</h3>

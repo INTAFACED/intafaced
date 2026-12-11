@@ -1,5 +1,5 @@
 import { useMemo, useState, type FormEvent, type ReactNode } from 'react';
-import { Button as KitButton } from '@intafaced/ui/lit';
+import { Button as KitButton, Checkbox, Radio, Select } from '@intafaced/ui/lit';
 import { FlowTemplate, type RoomState } from '@intafaced/ui/lit/templates';
 import { Button, Field, Loading } from '../../shared/ui';
 import { isVerifyFirst, type ApiResult } from '../../shared/api';
@@ -163,16 +163,12 @@ export function CardOrderRoom() {
   return room(
     <div className="lt-stack">
       <DepthPanel title={t('eligibilityTitle')}>
-        <label className="lt-field">
-          <span>{t('countryLabel')}</span>
-          <select value={country} onChange={(event) => setCountry(event.target.value)}>
-            {countries.map((o) => (
-              <option key={o.code} value={o.code}>
-                {o.name}
-              </option>
-            ))}
-          </select>
-        </label>
+        <Select
+          label={t('countryLabel')}
+          value={country}
+          onChange={setCountry}
+          options={countries.map((o) => ({ value: o.code, label: o.name }))}
+        />
         <p data-testid="card-eligibility" data-eligible={c.eligible ? 'yes' : 'no'} data-code={c.reason ?? ''} role="status">
           {c.eligible ? t('eligible', { country: nameOf(c.country) }) : t('notEligible', { country: nameOf(c.country) })}
         </p>
@@ -190,9 +186,9 @@ export function CardOrderRoom() {
             </p>
           ) : (
             <>
-              <label className="choice">
-                <input type="checkbox" checked={checked} onChange={(event) => setChecked(event.target.checked)} /> {t('acceptLabel')}
-              </label>
+              <Checkbox checked={checked} onCheckedChange={setChecked}>
+                {t('acceptLabel')}
+              </Checkbox>
               <Button disabled={!checked || busy} onClick={() => void accept()}>
                 {t('accept')}
               </Button>
@@ -204,21 +200,12 @@ export function CardOrderRoom() {
         <form className="lt-stack" onSubmit={order} noValidate>
           <fieldset>
             {(['virtual', 'physical'] as const).map((type) => (
-              <label key={type} className="choice">
-                <input type="radio" name="card-type" checked={cardType === type} onChange={() => setCardType(type)} /> {t(type)}
-              </label>
+              <Radio key={type} name="card-type" checked={cardType === type} onSelect={() => setCardType(type)}>
+                {t(type)}
+              </Radio>
             ))}
           </fieldset>
-          <label className="lt-field">
-            <span>{t('funding')}</span>
-            <select value={asset} onChange={(event) => setAsset(event.target.value)}>
-              {assets.map((id) => (
-                <option key={id} value={id}>
-                  {id}
-                </option>
-              ))}
-            </select>
-          </label>
+          <Select label={t('funding')} value={asset} onChange={setAsset} options={assets} />
           <Field
             label={t('limit', { asset })}
             inputMode="decimal"
@@ -226,26 +213,25 @@ export function CardOrderRoom() {
             onChange={(event) => setLimit(event.target.value.trim())}
           />
           {cardType === 'virtual' ? (
-            <label className="choice">
-              <input type="checkbox" checked={singleUse} onChange={(event) => setSingleUse(event.target.checked)} /> {t('singleUse')}
-            </label>
+            <Checkbox checked={singleUse} onCheckedChange={setSingleUse}>
+              {t('singleUse')}
+            </Checkbox>
           ) : (
             <>
               <div role="radiogroup" aria-label={t('design')}>
                 <strong>{t('design')}</strong>
                 {c.designs.map((d) => (
-                  <label key={d.id} className="choice">
-                    <input type="radio" name="card-design" checked={chosenDesign === d.id} onChange={() => setDesign(d.id)} /> {d.name}
-                  </label>
+                  <Radio key={d.id} name="card-design" checked={chosenDesign === d.id} onSelect={() => setDesign(d.id)}>
+                    {d.name}
+                  </Radio>
                 ))}
               </div>
               <div role="radiogroup" aria-label={t('speed')}>
                 <strong>{t('speed')}</strong>
                 {c.speeds.map((s) => (
-                  <label key={s.speed} className="choice">
-                    <input type="radio" name="card-speed" checked={chosenSpeed === s.speed} onChange={() => setSpeed(s.speed)} />{' '}
+                  <Radio key={s.speed} name="card-speed" checked={chosenSpeed === s.speed} onSelect={() => setSpeed(s.speed)}>
                     {t('speedLine', { speed: speedName(s.speed), days: String(s.days) })}
-                  </label>
+                  </Radio>
                 ))}
               </div>
               <Field label={t('name')} value={address.name} onChange={(event) => setAddress({ ...address, name: event.target.value })} />
@@ -257,16 +243,12 @@ export function CardOrderRoom() {
                 value={address.postalCode}
                 onChange={(event) => setAddress({ ...address, postalCode: event.target.value })}
               />
-              <label className="lt-field">
-                <span>{t('deliveryCountry')}</span>
-                <select value={deliverTo} onChange={(event) => setAddress({ ...address, country: event.target.value })}>
-                  {c.deliveryCountries.map((code) => (
-                    <option key={code} value={code}>
-                      {nameOf(code)}
-                    </option>
-                  ))}
-                </select>
-              </label>
+              <Select
+                label={t('deliveryCountry')}
+                value={deliverTo}
+                onChange={(country) => setAddress({ ...address, country })}
+                options={c.deliveryCountries.map((code) => ({ value: code, label: nameOf(code) }))}
+              />
               <p className="lt-muted" data-code="hardware">
                 {t('hardware')}
               </p>

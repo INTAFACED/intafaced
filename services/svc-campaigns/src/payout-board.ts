@@ -45,12 +45,19 @@ type Row = {
   pay_reason: string | null;
 };
 
-const POT_SHORT = 'ledger.insufficient_funds';
+/** A `posting` intent's stored reason that finance reads as another state: a retry in flight after the pot refused it. */
+const POSTING_READ_AS: Readonly<Partial<Record<string, RewardState>>> = { 'ledger.insufficient_funds': 'pending_funding' };
 
 /** The intent's state as finance reads it: a retry in flight after the pot refused it is still `pending_funding`. */
 function standingOf(state: RewardState, reason: string | null): RewardState {
-  return state === 'posting' && reason === POT_SHORT ? 'pending_funding' : state;
+  return state === 'posting' && reason !== null ? (POSTING_READ_AS[reason] ?? state) : state;
 }
+
+/** The stored reasons `standingOf` reads as `pending_funding`, as a SQL list. */
+const POT_SHORT_SQL = Object.entries(POSTING_READ_AS)
+  .filter(([, read]) => read === 'pending_funding')
+  .map(([reason]) => `'${reason}'`)
+  .join(', ');
 
 /** Where one intent stands on the board, from its own state (as `standingOf` reads it) and its payment's. */
 export function boardStateOf(state: string, payment: Row['pay_state']): PayoutBoardState {
@@ -65,7 +72,7 @@ export function boardStateOf(state: string, payment: Row['pay_state']): PayoutBo
 const BOARD_SQL = `CASE
   WHEN i.state = 'paid' THEN 'paid'
   WHEN i.state = 'failed' OR p.state = 'failed' THEN 'failed'
-  WHEN i.state = 'pending_funding' OR (i.state = 'posting' AND i.reason = '${POT_SHORT}') THEN 'pending_funding'
+  WHEN i.state = 'pending_funding' OR (i.state = 'posting' AND i.reason IN (${POT_SHORT_SQL})) THEN 'pending_funding'
   WHEN i.state = 'owed' AND p.state IN ('sending', 'sent') THEN 'sending'
   WHEN i.state = 'owed' THEN 'owed'
   ELSE 'other' END`;

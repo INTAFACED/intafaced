@@ -15,8 +15,8 @@ import { formatAmount, parseAmount, type Amount } from '@intafaced/ledger-client
 import { TradeError, type Candle } from './types.js';
 
 /** Blank / non-integer / out of 1..1000 fill-aggregation limit refuse. Never invent 500. */
-export const TRADE_CANDLES_FILL_LIMIT_UNSET = 'trade.candles_fill_limit_unset' as const;
-export const CANDLES_FILL_LIMIT_MAX = 1000;
+const TRADE_CANDLES_FILL_LIMIT_UNSET = 'trade.candles_fill_limit_unset' as const;
+const CANDLES_FILL_LIMIT_MAX = 1000;
 
 /**
  * A request is answered in full for the window it asked for, or refused.
@@ -24,12 +24,12 @@ export const CANDLES_FILL_LIMIT_MAX = 1000;
  * {@link OHLC_RECENT_ROW_CAP} before SQL. A legal limit does not shrink the
  * window into a partial series.
  */
-export const TRADE_CANDLES_RANGE_POINT_CAP = 'trade.candles_range_point_cap' as const;
+const TRADE_CANDLES_RANGE_POINT_CAP = 'trade.candles_range_point_cap' as const;
 
 /** Kraken returns at most the 720 most recent OHLC rows. Older rows are absent, never invented. */
 export const OHLC_RECENT_ROW_CAP = 720;
 
-export class CandlesFillLimitUnsetError extends Error {
+class CandlesFillLimitUnsetError extends Error {
   constructor(
     message: string,
     readonly code: typeof TRADE_CANDLES_FILL_LIMIT_UNSET,
@@ -52,7 +52,7 @@ export interface QueryCandlesOpts {
 }
 
 /** Buckets a [sinceMs, endMs) selection would cover. End at or before start is an empty selection. */
-export function candleRangePointCount(timeframe: Timeframe, sinceMs: number, endMs: number): number {
+function candleRangePointCount(timeframe: Timeframe, sinceMs: number, endMs: number): number {
   const span = TIMEFRAME_MS[timeframe];
   if (!Number.isInteger(sinceMs) || !Number.isInteger(endMs) || endMs <= sinceMs) return 0;
   const delta = endMs - sinceMs;
@@ -93,7 +93,7 @@ export function exportOhlcv(candles: readonly Candle[], timeframe: Timeframe, no
 }
 
 /** Owner-published fill window. Missing / null / non-int / out of 1..max refuses. Never invent 500. */
-export function publishedFillCandleLimit(value: number | undefined | null): number {
+function publishedFillCandleLimit(value: number | undefined | null): number {
   if (value === undefined || value === null || !Number.isInteger(value) || value < 1 || value > CANDLES_FILL_LIMIT_MAX) {
     throw new CandlesFillLimitUnsetError('candles fill limit is unset — refuse to invent 500', TRADE_CANDLES_FILL_LIMIT_UNSET);
   }

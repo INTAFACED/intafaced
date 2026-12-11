@@ -33,14 +33,30 @@ const added =
     assert.equal(typeof script[name], 'function', `bug-test-base.mjs has no ${name}`);
     return script[name](...args);
   };
-const [agreed, closerOf, closerQuery, commandData, isDependencyFile, judgeVitestRuns, mergedFix] = [
+const [
+  agreed,
+  bugsOf,
+  closerOf,
+  closerQuery,
+  commandData,
+  isDependencyFile,
+  judgeVitestRuns,
+  mergedFix,
+  foundFix,
+  foundVerdict,
+  whichOutputs,
+] = [
   'agreed',
+  'bugsOf',
   'closerOf',
   'closerQuery',
   'commandData',
   'isDependencyFile',
   'judgeVitestRuns',
   'mergedFix',
+  'foundFix',
+  'foundVerdict',
+  'whichOutputs',
 ].map(added);
 
 const SCRIPT = fileURLToPath(new URL('./bug-test-base.mjs', import.meta.url));
@@ -96,6 +112,41 @@ test('which candidate is a bug; one that cannot be read, refused or unreachable,
     'could not read #4 (GitHub answered 502); the bug test runs for it',
     'could not read #5 (fetch failed); the bug test runs for it',
   ]);
+});
+
+// #14294: a pull request that fixes several bugs had only the first judged; the others went out with no test shown failing.
+test('every candidate that is a bug, in order; one that cannot be read is a bug too, and the rest are still read', async () => {
+  const answer = (body, ok = true, status = 200) => ({ ok, status, json: async () => body });
+  const issues = {
+    1: answer({ labels: [{ name: 'bug' }] }),
+    2: answer({ labels: [{ name: 'hunt' }] }),
+    3: answer({ labels: ['bug'] }),
+    4: answer({}, false, 502),
+    5: answer({ labels: [{ name: 'bug' }], pull_request: {} }),
+    6: answer({ labels: [{ name: 'bug' }] }),
+  };
+  const warned = [];
+  assert.deepEqual(
+    await bugsOf(
+      [1, 2, 3, 4, 5, 6],
+      async (n) => issues[n],
+      (l) => warned.push(l),
+    ),
+    ['1', '3', '4', '6'],
+  );
+  assert.deepEqual(warned, ['could not read #4 (GitHub answered 502); the bug test runs for it']);
+  assert.deepEqual(await bugsOf([2, 5], async (n) => issues[n]), []);
+  // The pre-push check's one claim branch still reads the first.
+  assert.equal(await bugOf([2, 3, 6], async (n) => issues[n]), '3');
+});
+
+test("--which names each bug in its own judging step's slot, and refuses more bugs than ci.yml has steps", () => {
+  assert.deepEqual(whichOutputs(['14294', '12', '7']).lines, ['issue=14294', 'issue_2=12', 'issue_3=7', 'issue_4=', 'issue_5=']);
+  assert.deepEqual(whichOutputs([]).lines, ['issue=', 'issue_2=', 'issue_3=', 'issue_4=', 'issue_5=']);
+  assert.equal(whichOutputs(['1', '2', '3', '4', '5']).refusal, undefined);
+  const six = whichOutputs(['1', '2', '3', '4', '5', '6']);
+  assert.equal(six.lines, undefined);
+  assert.match(six.refusal, /fixes 6 bugs \(#1, #2, #3, #4, #5, #6\).*at most 5.*split it/);
 });
 
 test("GitHub's closing links: the pull request's own, then those of a pull request it names (#12479's shape)", async () => {
@@ -155,8 +206,8 @@ test('test paths stay at the head; everything else goes back to the base', () =>
     'apps/customer/render-record/login.html',
     'tooling/ci/fixtures/case.json',
     // Shared helpers only tests import (#13448's fix renamed an export in one): kept at the head, never run.
-    'apps/customer/src/screens/trade/perps/testing/desk-render.test-util.tsx',
-    'apps/customer/src/screens/trade/perps/testing/desk-fit.test-util.mjs',
+    'apps/customer/src/features/trade/screen/perps/testing/desk-render.test-util.tsx',
+    'apps/customer/src/features/trade/screen/perps/testing/desk-fit.test-util.mjs',
     'apps/customer/src/shared/recorded-venue.testkit.ts',
   ])
     assert.equal(isTestPath(p), true, p);
@@ -245,6 +296,7 @@ test("vitest: a failed rejects or resolves matcher is the test's own check; a pr
   );
   assert.deepEqual(one(rejects), {
     state: 'caught',
+    test: 'r',
     why: "r: Error: expected TradeError: A venue file is not corrected { code: 'a' } to match object { code: 'b' }",
   });
   assert.equal(one(asyncFail("Error: expected [Function] to throw error including 'y' but got 'x'", '__VITEST_REJECTS__')).state, 'caught');
@@ -562,6 +614,35 @@ test('planted: a test that fails on the base only because it imports what the fi
     assert.equal(added.status, 1, added.stdout);
     assert.match(added.stdout, /`lib\/new\.test\.mjs` does not load/);
     assert.equal(r.git('status', '--porcelain'), '');
+  } finally {
+    r.done();
+  }
+});
+
+// PR #14406: the fix deleted a helper under a tests/ folder and moved its code into the changed file that re-exported it.
+test('a helper under a tests/ folder the fix deletes comes back on the base, so the file importing it there still loads', () => {
+  const r = repo();
+  try {
+    r.commit(
+      {
+        'lib/tests/routes.mjs': 'export const routes = 1;\n',
+        'lib/rooms.mjs': "export { routes } from './tests/routes.mjs';\n",
+      },
+      'a helper re-exported from a tests folder',
+    );
+    r.git('rm', '-q', 'lib/tests/routes.mjs');
+    r.commit(
+      {
+        'lib/rooms.mjs': 'export const routes = 2;\n',
+        'lib/rooms.test.mjs': `${header}import { routes } from './rooms.mjs';\ntest('routes', () => assert.equal(routes, 2));\n`,
+      },
+      'fix: the helper moves into rooms.mjs',
+    );
+    const out = r.run();
+    assert.equal(out.status, 0, out.stdout + out.stderr);
+    assert.match(out.stdout, /`lib\/rooms\.test\.mjs` fails on the code before this fix, by its own check/);
+    assert.equal(r.git('status', '--porcelain'), '');
+    assert.throws(() => readFileSync(join(r.dir, 'lib/tests/routes.mjs')), /ENOENT/, 'deleted again after the run');
   } finally {
     r.done();
   }
@@ -1054,6 +1135,142 @@ test("a merged fix's replay shows a test only when it fails on the code before t
     );
     // The live job keeps its words: an open pull request's run is not a replay.
     assert.doesNotMatch(r.run().stdout, /passes on the fix/);
+  } finally {
+    rmSync(bin, { recursive: true, force: true });
+    r.done();
+  }
+});
+
+// ── A check written after the fix, on the code the bug was found on (project-state#4434) ────────────────────────────
+
+test("a later check is tied to its bug only by its merge commit's own words, and judged only on a found commit of main before it", () => {
+  const pr = {
+    number: 13084,
+    merged_at: '2026-12-04T09:16:49Z',
+    merge_commit_sha: 'a'.repeat(40),
+    base: { ref: 'main' },
+    changed_files: 1,
+  };
+  const issue = { number: 11346, state: 'closed', labels: [{ name: 'bug' }] };
+  const files = [{ filename: 'apps/customer/src/app/home-own-wallet.dom.test.tsx', status: 'added' }];
+  const found = { sha: 'f'.repeat(40), onMain: true, beforeMerge: true };
+  const message = 'test(customer): Home reads a funded wallet as funded (#11346) (#13084)\n\nFixes #11346\n';
+  const tie = (over = {}) => foundFix({ pr, issue, files, message, found, ...over });
+  assert.deepEqual(tie(), { sha: 'f'.repeat(40), files: ['apps/customer/src/app/home-own-wallet.dom.test.tsx'] });
+  // Planted: a merge commit that names the bug without a closing word, names another bug, or names none; its body is not read.
+  assert.match(tie({ message: 'test: a check (#11346)' }).refusal, /does not say it fixes or closes #11346/);
+  assert.match(tie({ message: 'Fixes #11347' }).refusal, /does not say it fixes or closes #11346/);
+  assert.ok(tie({ message: '', pr: { ...pr, body: 'Fixes #11346' } }).refusal);
+  // Planted: a found commit off main's history, at or after the check's merge, or not a commit at all.
+  assert.match(tie({ found: { ...found, onMain: false } }).refusal, /not on main's history/);
+  assert.match(tie({ found: { ...found, beforeMerge: false } }).refusal, /not before #13084's merge/);
+  assert.match(tie({ found: { sha: 'f1234' } }).refusal, /not a commit of this repository/);
+  // Not merged, merged elsewhere, an open bug, not a bug; a check that changes CI; nothing that runs here; a cut list.
+  assert.match(tie({ pr: { ...pr, merged_at: null } }).refusal, /not merged/);
+  assert.match(tie({ pr: { ...pr, base: { ref: 'next' } } }).refusal, /into next, not main/);
+  assert.match(tie({ issue: { ...issue, state: 'open' } }).refusal, /is open/);
+  assert.match(tie({ issue: { ...issue, labels: [] } }).refusal, /not a `bug` issue/);
+  assert.match(
+    tie({ pr: { ...pr, changed_files: 2 }, files: [...files, { filename: '.github/workflows/x.yml', status: 'added' }] }).refusal,
+    /changes `\.github\/workflows\/x\.yml`/,
+  );
+  assert.match(tie({ files: [{ filename: 'apps/x/a.pw.mjs', status: 'added' }] }).refusal, /no test file that runs here/);
+  assert.match(tie({ files: [{ ...files[0], status: 'removed' }] }).refusal, /no test file that runs here/);
+  assert.match(tie({ pr: { ...pr, changed_files: 2 } }).refusal, /listed 1 of #13084's 2 changed files/);
+});
+
+test('the found-code verdict shows a check only when it fails on the found code by its own check and passes on main', () => {
+  const sha = 'f'.repeat(40);
+  const v = foundVerdict({
+    issue: 9,
+    sha,
+    before: [
+      { file: 'a.test.mjs', state: 'caught', test: 'sum', why: 'sum: AssertionError' },
+      { file: 'b.test.mjs', state: 'caught', why: 'x: AssertionError' },
+      { file: 'c.test.mjs', state: 'passes', why: '1 test(s) passed' },
+      { file: 'd.test.mjs', state: 'not-loaded', why: 'no module' },
+    ],
+    after: [
+      { file: 'a.test.mjs', state: 'passes', passed: ['sum'], statuses: [0], why: '1 test(s) passed' },
+      { file: 'b.test.mjs', state: 'caught', why: 'x: AssertionError' },
+      { file: 'c.test.mjs', state: 'passes', why: '1 test(s) passed' },
+      { file: 'd.test.mjs', state: 'passes', why: '1 test(s) passed' },
+    ],
+  });
+  assert.equal(v.ok, true);
+  assert.deepEqual(
+    v.lines.filter((l) => l.level === 'notice').map((l) => l.text),
+    [`\`a.test.mjs\` fails on the code #9 was found on (${sha}) and passes on main, by its own check (sum: AssertionError).`],
+  );
+  assert.equal(v.lines.filter((l) => l.level === 'error').length, 3);
+  assert.equal(foundVerdict({ issue: 9, sha, before: [{ file: 'c.test.mjs', state: 'passes', why: '' }], after: [] }).ok, false);
+  // Planted (GPT read on project-state#4468): the failing test skipped on main while another test in the file passes,
+  // or a pass from a run that exited nonzero, shows nothing.
+  const caught = [{ file: 'a.test.mjs', state: 'caught', test: 'sum', why: 'sum: AssertionError' }];
+  const on = (after) =>
+    foundVerdict({ issue: 9, sha, before: caught, after: [{ file: 'a.test.mjs', state: 'passes', why: '', ...after }] });
+  assert.equal(on({ passed: ['smoke'], statuses: [0] }).ok, false, 'the caught test skipped on main');
+  assert.equal(on({ passed: ['sum'], statuses: [1] }).ok, false, 'a pass from a run that exited nonzero');
+  assert.equal(on({ passed: ['sum'], statuses: [0, null] }).ok, false, 'a run killed or timed out');
+  assert.equal(on({ passed: ['sum'], statuses: [0] }).ok, true);
+});
+
+test('a later check replayed on the found commit: shown when it fails there and passes on main; a forged "before" commit shows nothing', () => {
+  const r = repo();
+  const bin = mkdtempSync(join(tmpdir(), 'bug-test-base-bin-'));
+  try {
+    // Both installs, stood in for: the replay installs each commit before it judges it.
+    writeFileSync(join(bin, 'pnpm'), '#!/bin/sh\nexit 0\n', { mode: 0o755 });
+    const env = { ...process.env, PATH: `${bin}:${process.env.PATH}` };
+    const found = r.git('rev-parse', 'HEAD').trim();
+    r.commit(FIX, 'the fix, with no check of its own');
+    const fixed = r.git('rev-parse', 'HEAD').trim();
+    const check = 'lib/sum-later.test.mjs';
+    r.commit(
+      { [check]: `${header}import { sum } from './sum.mjs';\ntest('sum', () => assert.equal(sum(1, 2), 3));\n` },
+      'the check, later',
+    );
+    const head = r.git('rev-parse', 'HEAD').trim();
+    const replay = (at) =>
+      spawnSync('node', [SCRIPT, '--issue', '9', '--found-code', at, '--files', check], { cwd: r.dir, encoding: 'utf8', env });
+    const good = replay(found);
+    assert.equal(good.status, 0, good.stdout + good.stderr);
+    assert.match(
+      good.stdout,
+      new RegExp(
+        `::notice::\`lib/sum-later\\.test\\.mjs\` fails on the code #9 was found on \\(${found}\\) and passes on main, by its own check \\(sum: AssertionError`,
+      ),
+    );
+    assert.equal(r.git('rev-parse', 'HEAD').trim(), head);
+    assert.equal(r.git('status', '--porcelain'), '');
+    // Planted: a forged "before" commit, one that already has the fix. The check passes there, so nothing is shown.
+    const forged = replay(fixed);
+    assert.equal(forged.status, 1, forged.stdout);
+    assert.doesNotMatch(forged.stdout, /::notice::/);
+    assert.match(forged.stdout, /::error::`lib\/sum-later\.test\.mjs` passes on the code #9 was found on/);
+    assert.equal(r.git('rev-parse', 'HEAD').trim(), head);
+    assert.equal(r.git('status', '--porcelain'), '');
+    // Planted (GPT read on project-state#4468): the found phase leaves an ignored file the main phase would read. Each
+    // phase starts clean, so a check that passes on main only through that leftover shows nothing.
+    writeFileSync(join(r.dir, '.gitignore'), 'leftover.txt\n');
+    r.commit(
+      {
+        '.gitignore': 'leftover.txt\n',
+        [check]: `${header}import { existsSync, writeFileSync } from 'node:fs';\nimport { sum } from './sum.mjs';\ntest('sum', () => { if (sum(1, 2) !== 3) { writeFileSync('leftover.txt', 'x'); assert.equal(sum(1, 2), 3); } assert.ok(existsSync('leftover.txt')); });\n`,
+      },
+      'a check that leans on a leftover',
+    );
+    const leaned = replay(found);
+    assert.equal(leaned.status, 1, leaned.stdout);
+    assert.doesNotMatch(leaned.stdout, /::notice::/);
+    // Planted: a check that fails on main too (it shows no fix).
+    r.commit(
+      { [check]: `${header}import { sum } from './sum.mjs';\ntest('sum', () => assert.equal(sum(1, 2), 5));\n` },
+      'a check that fails everywhere',
+    );
+    const both = replay(found);
+    assert.equal(both.status, 1, both.stdout);
+    assert.match(both.stdout, /::error::.*does not pass on main/);
   } finally {
     rmSync(bin, { recursive: true, force: true });
     r.done();

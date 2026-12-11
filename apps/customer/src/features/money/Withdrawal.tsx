@@ -8,6 +8,7 @@ import { useResource, type Resource } from '../../shared/resource';
 import { Button, EmptyState, Failure, Field, Loading, Page } from '../../shared/ui';
 import { useSession } from '../session';
 import { amount, date, Section } from './components';
+import { Select } from '@intafaced/ui/lit';
 import { WithdrawForm } from './WithdrawForm';
 import { PartnerHolds } from './PartnerHolds';
 import { asksForWallet } from './withdraw-to-wallet';
@@ -180,41 +181,32 @@ function List({ current }: { current: () => boolean }) {
         }
       >
         <div className="withdrawal-filters" data-testid="withdrawal-filters">
-          <label className="lt-field">
-            <span>{t('filterCoin')}</span>
-            <select
-              name="withdrawal-coin"
-              value={filter.assetId ?? ''}
-              onChange={(event) => choose({ assetId: event.target.value || null })}
-              aria-describedby={assets.resource.status === 'failed' ? 'withdrawal-coins-unread' : undefined}
-            >
-              <option value="">{t('allCoins')}</option>
-              {[...new Set([...coins, ...(filter.assetId ? [filter.assetId] : [])])].map((coin) => (
-                <option key={coin} value={coin} lang="und">
-                  {coin}
-                </option>
-              ))}
-            </select>
-            {assets.resource.status === 'failed' && <small id="withdrawal-coins-unread">{t('coinsUnread')}</small>}
-          </label>
-          <label className="lt-field">
-            <span>{t('status')}</span>
-            <select
-              name="withdrawal-status"
-              value={filter.status ?? ''}
-              onChange={(event) => {
-                const value = WITHDRAWAL_SHOWN.find((status) => status === event.target.value) ?? null;
-                choose({ status: value });
-              }}
-            >
-              <option value="">{t('allStatuses')}</option>
-              {WITHDRAWAL_SHOWN.map((status) => (
-                <option key={status} value={status}>
-                  {t(`s_${status}`)}
-                </option>
-              ))}
-            </select>
-          </label>
+          <Select
+            label={t('filterCoin')}
+            name="withdrawal-coin"
+            value={filter.assetId ?? ''}
+            onChange={(value) => choose({ assetId: value || null })}
+            aria-describedby={assets.resource.status === 'failed' ? 'withdrawal-coins-unread' : undefined}
+            options={[
+              { value: '', label: t('allCoins') },
+              ...[...new Set([...coins, ...(filter.assetId ? [filter.assetId] : [])])].map((coin) => ({
+                value: coin,
+                label: coin,
+                lang: 'und',
+              })),
+            ]}
+            hint={assets.resource.status === 'failed' ? <span id="withdrawal-coins-unread">{t('coinsUnread')}</span> : undefined}
+          />
+          <Select
+            label={t('status')}
+            name="withdrawal-status"
+            value={filter.status ?? ''}
+            onChange={(value) => choose({ status: WITHDRAWAL_SHOWN.find((status) => status === value) ?? null })}
+            options={[
+              { value: '', label: t('allStatuses') },
+              ...WITHDRAWAL_SHOWN.map((status) => ({ value: status, label: t(`s_${status}`) })),
+            ]}
+          />
         </div>
         <ReadResult resource={resource} retry={refresh}>
           {() => (

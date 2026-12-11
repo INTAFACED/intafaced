@@ -2,7 +2,7 @@ import type { InvokeResponse } from '@/lib/operator-tools-browser';
 
 export const KYC_QUEUE_TOOL_ID = 'identity.kyc.pending';
 
-export type KycTier = 'none' | 'basic' | 'full' | 'institutional';
+type KycTier = 'none' | 'basic' | 'full' | 'institutional';
 
 export interface KycQueueRow {
   readonly id: string;
@@ -17,7 +17,7 @@ export interface KycQueueRow {
   readonly screeningHeld: boolean;
 }
 
-export type QueueFailureKind = 'refused' | 'unauthorized' | 'malformed' | 'unreachable';
+type QueueFailureKind = 'refused' | 'unauthorized' | 'malformed' | 'unreachable';
 
 export type KycQueueSnapshot =
   | { readonly kind: 'loading'; readonly requestedLimit: number }

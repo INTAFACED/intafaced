@@ -14,7 +14,7 @@ import type { FillConfirmStore } from './oms-fill-confirm.js';
 import type { AlgoKind, ApprovedAlgoParent, ApprovedAlgoParentStore } from './oms-start.js';
 import { refuseUnconfirmedHandoff } from './oms-unconfirmed.js';
 
-export type OmsPassOk = {
+type OmsPassOk = {
   readonly ok: true;
   readonly passed: true;
   readonly parent: { readonly parentClientOrderId: string; readonly kind: AlgoKind };
@@ -23,7 +23,7 @@ export type OmsPassOk = {
   readonly pendingPassExpireAt: string;
 };
 
-export type OmsPassAcceptOk = {
+type OmsPassAcceptOk = {
   readonly ok: true;
   readonly accepted: true;
   readonly parent: { readonly parentClientOrderId: string; readonly kind: AlgoKind };
@@ -31,7 +31,7 @@ export type OmsPassAcceptOk = {
   readonly pendingPassTo: null;
 };
 
-export type OmsPassRejectOk = {
+type OmsPassRejectOk = {
   readonly ok: true;
   readonly rejected: true;
   readonly parent: { readonly parentClientOrderId: string; readonly kind: AlgoKind };
@@ -39,7 +39,7 @@ export type OmsPassRejectOk = {
   readonly pendingPassTo: null;
 };
 
-export type OmsPassTimeoutOk = {
+type OmsPassTimeoutOk = {
   readonly ok: true;
   readonly timedOut: true;
   readonly parent: { readonly parentClientOrderId: string; readonly kind: AlgoKind };
@@ -48,7 +48,7 @@ export type OmsPassTimeoutOk = {
   readonly expireAt: string;
 };
 
-export type OmsPassRefuse =
+type OmsPassRefuse =
   | { readonly ok: false; readonly reason: 'missing_parent'; readonly detail: string }
   | { readonly ok: false; readonly reason: 'parent_store_unwired'; readonly detail: string }
   | { readonly ok: false; readonly reason: 'not_found'; readonly detail: string }

@@ -70,7 +70,7 @@ function Activity({ portal }: { portal: PortalApi }) {
   );
 }
 
-export function ActivityView(props: {
+function ActivityView(props: {
   filters: ListFilters;
   type: string;
   setType: (v: string) => void;

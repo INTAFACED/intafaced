@@ -52,7 +52,8 @@ export const setCategoryPrefReplySchema = z.object({ rows: categoryRowsSchema, l
 
 /**
  * Which market a price alert watches: one of our own markets by its id, or a market the venue door lists by the venue's own
- * symbol (`BTC-PERP`). An alert stored before the venue could be named is one of ours. A venue market is checked against
+ * symbol (`BTC-PERP`, or `xyz:GOLD-PERP` on a builder-deployed market, whose DEX the venue keeps before a colon, as
+ * `venueSymbolBody` in `@intafaced/venue-contracts` reads it). An alert stored before the venue could be named is one of ours. A venue market is checked against
  * svc-trade's public venue list when the alert is made, and marked from the venue's public prices.
  */
 export const alertMarketSchema = z.discriminatedUnion('kind', [
@@ -62,8 +63,8 @@ export const alertMarketSchema = z.discriminatedUnion('kind', [
     symbol: z
       .string()
       .min(1)
-      .max(64)
-      .regex(/^[A-Za-z0-9][A-Za-z0-9/._-]{0,63}$/),
+      .max(80)
+      .regex(/^(?:[a-z0-9]{1,15}:)?[A-Za-z0-9][A-Za-z0-9/._-]{0,63}$/),
   }),
 ]);
 export type AlertMarket = z.infer<typeof alertMarketSchema>;

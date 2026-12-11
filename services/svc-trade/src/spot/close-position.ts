@@ -161,6 +161,8 @@ export const CLOSE_SETTLEMENT_PENDING_MESSAGE =
   'The close reached the engine and its settlement is not confirmed: read the order before sending it again';
 export const CLOSE_SETTLEMENT_REFUSED_MESSAGE =
   'The close reached the engine and the ledger refused a posting of its settlement; it is held for recovery: read the order before sending it again';
+/** Words only: ledger codes a close's failed settlement is answered as pending for (the posting freeze). */
+const SETTLEMENT_PENDING_ON: Readonly<Record<string, true>> = { 'ledger.frozen': true };
 /** Any other failure: nobody knows how far the close got. */
 export const CLOSE_OUTCOME_UNKNOWN_MESSAGE =
   'The close did not finish and its outcome is not known: read the order before sending it again';
@@ -228,7 +230,7 @@ export function attachClosePosition(app: FastifyInstance, deps: ClosePositionRes
         //   - a refusal the ledger names by its engine (`classifyPostOutcome` 'refused') or a post that never left: a
         //     posting was refused; earlier posts of the same close may have booked. Held for recovery, its own code.
         const outcome = classifyPostOutcome(error);
-        if (error.code === 'ledger.frozen' || outcome === 'unknown') {
+        if (SETTLEMENT_PENDING_ON[error.code] === true || outcome === 'unknown') {
           return sendError(reply, 503, SETTLEMENT_PENDING, CLOSE_SETTLEMENT_PENDING_MESSAGE);
         }
         return sendError(reply, 500, CLOSE_SETTLEMENT_REFUSED, CLOSE_SETTLEMENT_REFUSED_MESSAGE);

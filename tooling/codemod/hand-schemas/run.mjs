@@ -47,7 +47,7 @@ const BROWSER_HELD = {
   'features/account/verification-guards.ts': ['verificationOriginal'],
   'features/account/api-key-revoke-contract.ts': ['originalSchema'],
   'features/account/subaccount-guards.ts': ['subaccountRecord'],
-  'screens/trade/copybots/guard.ts': ['markerSchema'],
+  'features/trade/screen/copybots/guard.ts': ['markerSchema'],
   'features/more/Agents.tsx': ['inspectionSchema'],
   'features/session/session-restore.ts': ['channelMessage', 'tabChoice'],
   'features/more/blueprint-shared-card-contract.ts': ['sharedCardSelection'],

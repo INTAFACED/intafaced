@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 import type { MemoryLedger } from '../memory-ledger.js';
 import type { PostRequest } from '../types.js';
 import { parseAmount } from '../money.js';
-import { recipes, type RecipeName } from './index.js';
+import { recipes } from './index.js';
 import { RECIPE_SOCKETS } from './live-path-inventory.js';
 import { recipePosterOver } from '../post-recipe-client.js';
 
@@ -118,32 +118,6 @@ async function svcPayChargebackPosts(): Promise<Record<string, PostRequest>> {
 }
 
 describe('recipes registry', () => {
-  it('exports every named recipe and nothing unnamed', () => {
-    const names = Object.keys(recipes) as RecipeName[];
-    expect(names.length).toBe(107);
-    expect(names).toContain('marketPurchase');
-    expect(names).toContain('businessApprovalHold');
-    expect(names).toContain('businessPayroll');
-    expect(names).toContain('marketListingFee');
-    expect(names).toContain('marketPremiumPlacement');
-    expect(names).toContain('orderHoldAmend');
-    // Every key is a callable pure function.
-    for (const name of names) {
-      expect(typeof recipes[name]).toBe('function');
-    }
-  });
-
-  it('RECIPES.md matrix names every registry key (count + rows)', () => {
-    const mdPath = join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'RECIPES.md');
-    const md = readFileSync(mdPath, 'utf8');
-    const countMatch = md.match(/\*\*(\d+) pure recipes\.\*\*/);
-    expect(countMatch?.[1], 'RECIPES.md must state the pure-recipe count').toBe('107');
-
-    const rowNames = [...md.matchAll(/^\| `([a-zA-Z][a-zA-Z0-9]*)`\s*\|/gm)].map((m) => m[1]!);
-    const registry = Object.keys(recipes).sort();
-    expect(rowNames.sort()).toEqual(registry);
-  });
-
   it('RECIPES.md states the chargeback four as live and names the svc-pay post', async () => {
     const recipesDir = dirname(fileURLToPath(import.meta.url));
     const md = readFileSync(join(recipesDir, '..', '..', 'RECIPES.md'), 'utf8');

@@ -1,0 +1,326 @@
+# The unit and Rust tests once a day on main with the wall clock a year ahead (tooling/ci/clock-ahead.sh, libfaketime and
+# the compiled shift): a test that passes only until a literal date in it or its fixtures goes red here a year before
+# that date, not on main on the day (main went red on 1 Dec 2026 with no commit to blame, #11954). Until #14664 this ran
+# on every pull request beside its Tests and Rust jobs, doubling them (34 more shards for a 145-line tooling change on
+# #14645); once a day it finds the same fault 364 days early. A red run opens or updates one `bug` issue naming each
+# failing test and the date it depends on (tooling/ci/year-ahead-issue.mjs), so the pull hands it out; the next green run
+# closes it. No failure is excused: a failure here is one the real clock will bring.
+#
+# It also runs on a pull request that changes what it runs (this file, the clock and Postgres scripts, the issue script),
+# so such a change is proven on its own head; there it keeps no issue and only shows, by a plant, the one it would.
+# Dispatched with `plant`, a test dated 200 days ahead stays in the run: the run goes red and keeps the issue, which
+# proves the whole path on main (close the issue it opens by hand).
+name: Tests a year ahead
+
+on:
+  schedule:
+    - cron: '41 3 * * *'
+  workflow_dispatch:
+    inputs:
+      plant:
+        description: 'Plant a test dated 200 days ahead and leave it failing (proves the issue path; close the issue after)'
+        type: boolean
+        default: false
+  pull_request:
+    paths:
+      - .github/workflows/year-ahead.yml
+      - tooling/ci/year-ahead-issue.mjs
+      - tooling/ci/clock-ahead.sh
+      - tooling/ci/clock-shift.c
+      - tooling/ci/postgres-ahead.sh
+
+permissions: {}
+
+concurrency:
+  group: year-ahead-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  TURBO_TELEMETRY_DISABLED: 1
+
+jobs:
+  plan:
+    name: Shards
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      shards: ${{ steps.shards.outputs.shards }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+      # Every shard a run-everything run of ci.yml's Tests job takes (ci-affected.mjs shardMatrix, test-shards.mjs).
+      - id: shards
+        run: |
+          shards=$(node --input-type=module -e "import { shardMatrix } from './tooling/ci/ci-affected.mjs'; console.log(JSON.stringify(shardMatrix({ full: true })))")
+          echo "shards=$shards" >> "$GITHUB_OUTPUT"
+          echo "shards: $shards"
+
+  tests:
+    name: Tests a year ahead (${{ matrix.shard }})
+    needs: [plan]
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: ${{ fromJSON(needs.plan.outputs.shards) }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    permissions:
+      contents: read
+
+    services:
+      redis:
+        image: redis:7-alpine
+        ports: ['6379:6379']
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 20
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      # The year-ahead Postgres and anvil images pull while pnpm and node set up, not after (tooling/ci/prepull-images.sh).
+      - run: bash tooling/ci/prepull-images.sh --ahead
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      # The test Postgres runs a year ahead too, so SQL's now() and the tests' clock agree (a service container can't
+      # preload libfaketime).
+      - name: Postgres a year ahead
+        run: bash tooling/ci/postgres-ahead.sh intafaced
+
+      - uses: ./.github/actions/test-infra
+
+      # The dev chains' block time moves a year ahead with the tests' clock, so a session or deadline read off a block
+      # agrees with the clock the code checks it against.
+      - name: The dev chains a year ahead
+        run: |
+          for port in 8545 8546; do
+            curl -sf -X POST -H 'content-type: application/json' http://127.0.0.1:$port \
+              --data '{"jsonrpc":"2.0","id":1,"method":"evm_increaseTime","params":[31536000]}' > /dev/null
+            curl -sf -X POST -H 'content-type: application/json' http://127.0.0.1:$port \
+              --data '{"jsonrpc":"2.0","id":2,"method":"evm_mine","params":[]}' > /dev/null
+          done
+
+      - name: Pick this job's packages
+        env:
+          SHARD: ${{ matrix.shard }}
+        run: |
+          node tooling/ci/test-shards.mjs --shard "$SHARD" > "$RUNNER_TEMP/filters.txt"
+          node tooling/ci/test-shards.mjs --vitest-shard "$SHARD" > "$RUNNER_TEMP/piece.txt"
+          echo "packages for $SHARD:"; cat "$RUNNER_TEMP/filters.txt"
+          if [ ! -s "$RUNNER_TEMP/filters.txt" ]; then echo "::error::no packages for $SHARD"; exit 1; fi
+
+      # Through the same route as the run below (pnpm test, so turbo, so vitest's workers): turbo passes a task only the
+      # environment turbo.json lets through, and a run that lost the preload on the way would read today's clock and pass.
+      # The plant is dated 200 days ahead: it passes today, fails a year ahead, and the issue script names it with its date.
+      # Every year-ahead run passes `--log-prefix=task`: turbo leaves a lone task's lines unprefixed, and the issue script
+      # finds a failing test's package by its `<package>:test:` prefix (the first run of this plant named no test).
+      - name: The check fails on a planted test dated 200 days ahead, and names its date
+        if: strategy.job-index == 0
+        env:
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -o pipefail
+          plant=packages/events/src/planted-clock-ahead.test.ts
+          day=$(date -u -d '+200 days' +%F)
+          printf "import { expect, it } from 'vitest';\n\nit('a date 200 days ahead is still ahead', () => {\n  expect(Date.parse('%sT00:00:00Z')).toBeGreaterThan(Date.now());\n});\n" \
+            "$day" > "$plant"
+          pnpm test --filter=@intafaced/events --only -- src/planted-clock-ahead.test.ts || { echo "::error::the planted test failed on today's clock"; exit 1; }
+          if bash tooling/ci/clock-ahead.sh pnpm test --log-prefix=task --filter=@intafaced/events --only -- src/planted-clock-ahead.test.ts > "$RUNNER_TEMP/planted.log" 2>&1; then
+            cat "$RUNNER_TEMP/planted.log"; echo "::error::a year ahead passed the planted test dated 200 days ahead"; exit 1
+          fi
+          grep -q 'a date 200 days ahead is still ahead' "$RUNNER_TEMP/planted.log" ||
+            { cat "$RUNNER_TEMP/planted.log"; echo "::error::a year ahead failed, but not on the planted test"; exit 1; }
+          mkdir -p "$RUNNER_TEMP/plant"
+          sed -E 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/planted.log" | { grep -E '(^|[: ]) FAIL  ' || true; } | sed 's#@intafaced/##' > "$RUNNER_TEMP/plant/failures.txt"
+          node tooling/ci/year-ahead-issue.mjs --result failure --failures "$RUNNER_TEMP/plant" --dry-run | tee "$RUNNER_TEMP/plant.out"
+          grep -q "events: a date 200 days ahead is still ahead | packages/events/src/planted-clock-ahead.test.ts | $day" "$RUNNER_TEMP/plant.out" ||
+            { echo "::error::the issue script did not name the planted test with its date $day"; exit 1; }
+          rm "$plant"
+          echo "the planted test passed on today's clock, failed a year ahead, and the issue names it with $day, as it must"
+
+      # Dispatched with `plant`: the planted test stays failing, so this run is red and keeps the issue.
+      - name: Leave a planted test dated 200 days ahead failing
+        if: strategy.job-index == 0 && inputs.plant
+        run: |
+          set -o pipefail
+          plant=packages/events/src/planted-clock-ahead.test.ts
+          printf "import { expect, it } from 'vitest';\n\nit('a date 200 days ahead is still ahead', () => {\n  expect(Date.parse('%sT00:00:00Z')).toBeGreaterThan(Date.now());\n});\n" \
+            "$(date -u -d '+200 days' +%F)" > "$plant"
+          bash tooling/ci/clock-ahead.sh pnpm test --log-prefix=task --filter=@intafaced/events --only -- src/planted-clock-ahead.test.ts 2>&1 |
+            tee "$RUNNER_TEMP/test-output.log"
+
+      # main's turbo cache, restored only (CI's build job alone saves it): every package's build at main, so a package
+      # this change leaves alone is not built again. The hashes match because both build under tooling/ci/test-env.sh (#14586).
+      - name: Restore main's turbo cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .turbo/cache
+          key: turbo-main-${{ runner.os }}-${{ github.sha }}
+          restore-keys: turbo-main-${{ runner.os }}-
+      - name: Build this job's packages
+        run: |
+          filters=()
+          while IFS= read -r f; do filters+=("--filter=$f"); done < "$RUNNER_TEMP/filters.txt"
+          pnpm turbo run build "${filters[@]}" '--filter=!./apps/*'
+
+      # Maven Central's TLS certificate reads as expired on a clock a year ahead, so what sbe-codec fetches from it is
+      # fetched here on today's clock: its jar when this job tests svc-ws or sbe-codec, and its test phase's plugins
+      # when it tests sbe-codec, so the run below fetches nothing.
+      - name: Fetch sbe-codec's Maven needs on today's clock
+        run: |
+          set -o pipefail
+          filters=()
+          while IFS= read -r f; do filters+=("--filter=$f"); done < "$RUNNER_TEMP/filters.txt"
+          names=$(pnpm ls -r --depth -1 --json "${filters[@]}" | jq -r '.[].name')
+          if grep -xE '@intafaced/(sbe-codec|svc-ws)' <<< "$names" > /dev/null; then
+            pnpm --filter @intafaced/sbe-codec run build:jar
+          else
+            echo "no sbe-codec or svc-ws tests in this job"
+          fi
+          if grep -x '@intafaced/sbe-codec' <<< "$names" > /dev/null; then
+            node packages/sbe-codec/scripts/run-mvn.mjs test -DskipTests
+          fi
+
+      # INTAFACED_CLOCK_AHEAD: a package that lists which of its test files read the real clock runs only those here
+      # (apps/customer/scripts/clock-readers.mjs; every other run of its tests fails a reader it does not list). A file that
+      # never reads the clock gives the same result on any date. Every other package runs whole.
+      - name: Run pnpm test a year ahead
+        env:
+          CLOCK_AHEAD_SYSTEM: '1'
+          INTAFACED_CLOCK_AHEAD: '1'
+        run: |
+          set -o pipefail
+          filters=()
+          while IFS= read -r f; do filters+=("--filter=$f"); done < "$RUNNER_TEMP/filters.txt"
+          piece=()
+          if [ -s "$RUNNER_TEMP/piece.txt" ]; then piece=(-- "--shard=$(cat "$RUNNER_TEMP/piece.txt")"); fi
+          bash tooling/ci/clock-ahead.sh pnpm test --log-prefix=task --continue --concurrency=3 "${filters[@]}" "${piece[@]}" 2>&1 |
+            tee -a "$RUNNER_TEMP/test-output.log"
+
+      - name: Collect failing tests
+        if: failure()
+        run: |
+          mkdir -p "$RUNNER_TEMP/failures"
+          out="$RUNNER_TEMP/test-output.log"
+          [ -f "$out" ] || exit 0
+          sed -E 's/\x1b\[[0-9;]*m//g' "$out" | { grep -E '(^|[: ]) FAIL  ' || true; } | sed 's#@intafaced/##' | cut -c1-300 | sort -u |
+            head -n 60 | tee "$RUNNER_TEMP/failures/failures.txt" | sed 's/^/::error::/'
+          { echo "## Failing a year ahead"; echo '```'; cat "$RUNNER_TEMP/failures/failures.txt"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Keep the failing tests for the issue
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: year-ahead-failures-tests-${{ strategy.job-index }}
+          path: ${{ runner.temp }}/failures
+          if-no-files-found: ignore
+          retention-days: 7
+
+      - name: Every infrastructure-backed suite actually ran
+        if: always()
+        run: node tooling/ci/infra-verdict.mjs
+
+  # The Rust tests a year ahead, every crate (rust-scope.mjs with no crates named tests the whole workspace, part by part).
+  # The tests are built first on the real clock, then only run ahead. The test database runs a year ahead too.
+  rust:
+    name: Rust a year ahead (${{ matrix.part }})
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [svc-bank, svc-ledger, svc-agents, rest]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    env:
+      TEST_DATABASE_URL: postgres://intafaced:intafaced@localhost:5432/intafaced_test
+      REQUIRE_POSTGRES: '1'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # The year-ahead Postgres image pulls while node and the toolchain set up, not after (tooling/ci/prepull-images.sh).
+      - run: bash tooling/ci/prepull-images.sh --postgres-ahead
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+      - name: Install the pinned toolchain
+        run: rustup toolchain install && rustc --version
+      - name: Which crates
+        env:
+          PART: ${{ matrix.part }}
+        run: |
+          part=$(node tooling/ci/rust-scope.mjs --part "$PART")
+          echo "RUST_PART=$part" >> "$GITHUB_ENV"
+          echo "this part ($PART) tests: ${part:-nothing}"
+      - name: Postgres a year ahead
+        if: env.RUST_PART != ''
+        run: bash tooling/ci/postgres-ahead.sh intafaced_test
+      - name: Test Postgres skips crash durability
+        if: env.RUST_PART != ''
+        run: bash tooling/ci/postgres-skip-durability.sh "$TEST_DATABASE_URL"
+      - name: Build the tests on the real clock
+        if: env.RUST_PART != ''
+        run: cargo test $RUST_PART --locked --no-run
+      - name: Run the tests a year ahead
+        if: env.RUST_PART != ''
+        env:
+          CLOCK_AHEAD_SYSTEM: '1'
+          CLOCK_AHEAD_WITH: shift
+        run: |
+          set -o pipefail
+          bash tooling/ci/clock-ahead.sh cargo test $RUST_PART --locked --no-fail-fast 2>&1 | tee "$RUNNER_TEMP/test-output.log"
+      - name: Collect failing tests
+        if: failure()
+        run: |
+          mkdir -p "$RUNNER_TEMP/failures"
+          out="$RUNNER_TEMP/test-output.log"
+          [ -f "$out" ] || exit 0
+          { grep -E '^test .* \.\.\. FAILED$' "$out" || true; } | sed 's/^/rust: /' | sort -u | head -n 60 |
+            tee "$RUNNER_TEMP/failures/failures.txt" | sed 's/^/::error::/'
+      - name: Keep the failing tests for the issue
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: year-ahead-failures-rust-${{ matrix.part }}
+          path: ${{ runner.temp }}/failures
+          if-no-files-found: ignore
+          retention-days: 7
+
+  # One issue while the run is red on main: opened on the first red, updated on each later one, closed by the next green.
+  issue:
+    name: Keep the red-run issue
+    needs: [plan, tests, rust]
+    if: ${{ !cancelled() && github.ref == 'refs/heads/main' && github.event_name != 'pull_request' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write
+      actions: read # the run's own artifacts
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+      # A red job that left no failing line leaves no artifact; the issue then says to read the log.
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        continue-on-error: true
+        with:
+          pattern: year-ahead-failures-*
+          path: ${{ runner.temp }}/failures
+      - name: Open, update or close the issue
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          RESULT: ${{ (needs.plan.result == 'success' && needs.tests.result == 'success' && needs.rust.result == 'success') && 'success' || 'failure' }}
+        run: node tooling/ci/year-ahead-issue.mjs --result "$RESULT" --failures "$RUNNER_TEMP/failures"

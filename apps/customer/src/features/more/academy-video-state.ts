@@ -17,7 +17,7 @@ import { academyRefusalText } from './academy-flows';
 import { academyLmsCopy as copy } from './academy-lms-copy';
 
 type Failure = Extract<ApiResult<never>, { ok: false }>;
-export type Saved = { positionSeconds: number; completedItems: string[] };
+type Saved = { positionSeconds: number; completedItems: string[] };
 
 export const VIDEO_SPEEDS = [0.5, 0.75, 1, 1.25, 1.5, 2] as const;
 
@@ -31,7 +31,7 @@ export function clock(seconds: number): string {
 }
 
 /** A WebVTT file from Academy's cues, for the browser's own caption rendering. */
-export function cuesToVtt(cues: readonly AcademyVideoCue[]): string {
+function cuesToVtt(cues: readonly AcademyVideoCue[]): string {
   const stamp = (ms: number) =>
     `${String(Math.floor(ms / 3_600_000)).padStart(2, '0')}:${String(Math.floor(ms / 60_000) % 60).padStart(2, '0')}:${String(
       Math.floor(ms / 1000) % 60,
@@ -47,7 +47,7 @@ export function cuePlainText(text: string): string {
 }
 
 /** The cue playing at `seconds`, or -1. */
-export function activeCue(cues: readonly AcademyVideoCue[], seconds: number): number {
+function activeCue(cues: readonly AcademyVideoCue[], seconds: number): number {
   const ms = seconds * 1000;
   return cues.findIndex((cue) => ms >= cue.startMs && ms < cue.endMs);
 }

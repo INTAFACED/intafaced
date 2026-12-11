@@ -4,10 +4,10 @@
   justify-items: start;
   gap: var(--if-space-2);
   padding: var(--if-space-4) var(--if-space-5);
-  border: 1px dashed var(--if-line);
-  border-radius: var(--if-r-lg);
-  background: var(--if-panel);
-  color: var(--if-fg);
+  border: 1px dashed var(--lit-line-strong);
+  border-radius: var(--lit-radius-panel);
+  background: var(--lit-solid-bg);
+  color: var(--lit-text-1);
 }
 .sa-blocker h3 {
   margin: 0;
@@ -17,9 +17,9 @@
 .sa-blocker p {
   margin: 0;
   max-width: 62ch;
-  font-size: var(--if-text-base);
+  font-size: var(--lit-type-body-size);
   line-height: 1.55;
-  color: var(--if-fg-2);
+  color: var(--lit-text-2);
 }
 .sa-steps {
   display: grid;
@@ -34,9 +34,9 @@
   gap: var(--if-space-2);
   align-content: start;
   padding: var(--if-space-4);
-  border: 1px solid var(--if-line);
-  border-radius: var(--if-r-lg);
-  background: var(--if-panel);
+  border: 1px solid var(--lit-line-strong);
+  border-radius: var(--lit-radius-panel);
+  background: var(--lit-solid-bg);
 }
 .sa-step h3 {
   margin: 0;
@@ -45,8 +45,8 @@
 }
 .sa-step p {
   margin: 0;
-  font-size: var(--if-text-base);
-  color: var(--if-fg-2);
+  font-size: var(--lit-type-body-size);
+  color: var(--lit-text-2);
 }
 .sa-list {
   margin: 0;
@@ -55,33 +55,33 @@
   gap: var(--if-space-1-5);
 }
 .sa-pin {
-  font-size: var(--if-text-xs);
-  color: var(--if-fg-2);
+  font-size: var(--lit-type-micro-size);
+  color: var(--lit-text-2);
 }
 .sa-group {
   display: grid;
   gap: var(--if-space-3);
   margin: 0;
   padding: var(--if-space-4);
-  border: 1px solid var(--if-line);
-  border-radius: var(--if-r-lg);
+  border: 1px solid var(--lit-line-strong);
+  border-radius: var(--lit-radius-panel);
 }
 .sa-group legend {
   padding: 0 var(--if-space-1-5);
-  font-size: var(--if-text-sm);
-  color: var(--if-fg-2);
+  font-size: var(--lit-type-label-size);
+  color: var(--lit-text-2);
 }
 .sa-reviewed {
-  font-size: var(--if-text-xs);
-  color: var(--if-fg-2);
+  font-size: var(--lit-type-micro-size);
+  color: var(--lit-text-2);
 }
 .sa-diff {
   display: grid;
   gap: var(--if-space-1);
-  font-size: var(--if-text-sm);
+  font-size: var(--lit-type-label-size);
 }
 .sa-diff del {
-  color: var(--if-fg-2);
+  color: var(--lit-text-2);
 }
 .sa-tabs {
   display: flex;

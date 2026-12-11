@@ -236,8 +236,7 @@ struct Room {
 
 impl Room {
     fn new() -> Option<Room> {
-        let db = TestDb::new()?;
-        db.migrated();
+        let db = TestDb::new_migrated()?;
         let b = bank(&db, sim(), true);
         Some(Room {
             _db: db,
@@ -556,8 +555,9 @@ fn on_a_lost_report_closes_the_card_once_and_leaves_one_new_inactive_card_with_i
 
 #[test]
 fn every_room_call_refuses_while_the_programme_is_unpublished() {
-    let Some(db) = TestDb::new() else { return };
-    db.migrated();
+    let Some(db) = TestDb::new_migrated() else {
+        return;
+    };
     let b = bank(&db, sim(), false);
     let user = uuid();
     for (path, input) in [
@@ -654,8 +654,9 @@ fn a_delivery_is_only_its_owners_and_only_a_physical_cards() {
 
 #[test]
 fn the_printer_door_needs_a_signed_service_a_body_in_shape_a_physical_card_and_the_simulator() {
-    let Some(db) = TestDb::new() else { return };
-    db.migrated();
+    let Some(db) = TestDb::new_migrated() else {
+        return;
+    };
     let b = bank(&db, sim(), true);
     let unknown = uuid();
     let (status, body) = printer(

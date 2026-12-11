@@ -27,10 +27,10 @@ export async function chosePro(page) {
 
 /** A fresh TEST account, signed up in the browser (details, then the code the stack mails to its outbox file), with a
  * TEST password kept only in the run file (mode 600). */
-export async function signUp(page, prefix) {
+export async function signUp(page, prefix, options) {
   const handle = `${prefix}${Date.now().toString(36)}`;
   const who = { handle, email: `${handle}@local-test.invalid`, password: `TEST-${randomBytes(9).toString('base64url')}-9a` };
-  await signUpInBrowser(page, who);
+  await signUpInBrowser(page, who, options);
   await expect(page).not.toHaveURL(/\/register/);
   return who;
 }
@@ -96,9 +96,29 @@ async function verificationShown(page) {
   }
 }
 
+/**
+ * The account holds an approved Basic level. Verification offers a person cleared for trading (every sign-up) Full and
+ * up, so Basic is asked of identity's own door, and the stack's two TEST operators approve it.
+ */
+export async function verifyBasic(who) {
+  const client = await api(who);
+  const asked = await client.post('/api/identity/trpc/kyc.submit', { tier: 'basic', jurisdiction: 'DE' });
+  expect(asked.status, JSON.stringify(asked.body).slice(0, 300)).toBe(200);
+  const { refused } = await verifyPending();
+  const { body } = await client.get(`/api/identity/trpc/kyc.status?input=${encodeURIComponent(JSON.stringify({ limit: 10 }))}`);
+  const held = body.result.data;
+  expect(held.tier, JSON.stringify(refused)).toBe('basic');
+  expect(held.records.find((r) => r.id === asked.body.result.data.id)?.status, JSON.stringify(refused)).toBe('approved');
+}
+
 /** The signed-in person asks for a verification level (Full unless named); the stack's two TEST operators approve it
  * through identity's own door. The cookies are cleared after, so the next sign-in carries the new tier. */
 export async function verify(page, who, level = 'Full') {
+  if (level === 'Basic') {
+    await verifyBasic(who);
+    await signOutBrowser(page.context());
+    return;
+  }
   await page.goto('/verification');
   try {
     await page.getByLabel('Level to request').selectOption({ label: level });

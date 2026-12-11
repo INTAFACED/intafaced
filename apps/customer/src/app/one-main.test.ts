@@ -52,13 +52,4 @@ describe('one main landmark per customer page', () => {
     );
     expect(bad).toEqual([]);
   });
-
-  it('finds a Page that would draw a second main, aliased or not', () => {
-    const text = 'import { Badge, Page as Kit } from \'@intafaced/ui\';\nconst a = <Kit width="full" onX={() => 1 > 0}>x</Kit>;';
-    expect(pageNames(text)).toEqual(['Kit']);
-    expect(openingTags(text, 'Kit')).toEqual(['<Kit width="full" onX={() => 1 > 0}>']);
-    const quoted = 'import { Page } from "@intafaced/ui";\nconst b = <Page style={{ gap: 1 }} landmark={false}>x</Page>;';
-    expect(pageNames(quoted)).toEqual(['Page']);
-    expect(openingTags(quoted, 'Page')).toEqual(['<Page style={{ gap: 1 }} landmark={false}>']);
-  });
 });

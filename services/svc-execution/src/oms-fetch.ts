@@ -22,8 +22,8 @@ export type OmsFetchInput = {
   readonly emsStore?: EmsOrderStore;
 };
 
-export type OmsFetchOk = { readonly ok: true; readonly order: VenueOrder };
-export type OmsFetchRefuse =
+type OmsFetchOk = { readonly ok: true; readonly order: VenueOrder };
+type OmsFetchRefuse =
   | { readonly ok: false; readonly reason: 'internal_venue'; readonly detail: string }
   | { readonly ok: false; readonly reason: 'fetch_failed'; readonly detail: string };
 

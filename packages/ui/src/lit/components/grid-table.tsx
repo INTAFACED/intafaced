@@ -93,6 +93,7 @@ export function GridTable<Row>({
                 scope="col"
                 data-align={c.align ?? 'start'}
                 aria-sort={sorts && c.sortType ? ariaSortOf(sort ?? null, c.key) : undefined}
+                data-said={sorts && c.sortType && !c.quietLabel ? c.label : undefined}
               >
                 {c.quietLabel ? (
                   <span className="lt-sr">{c.label}</span>

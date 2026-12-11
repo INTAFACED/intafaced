@@ -87,7 +87,7 @@ export const venueStatusSchema = z.union([
     // J-cex-spot-05: whether the venue lowers an order in place, and how many it cancels in one signed action (0: one each).
     amendsInPlace: z.boolean().optional(),
     replacesCarryBuilderFee: z.boolean().optional(),
-    // J-derivatives-32: whether a resting stop or target moves in place, so its chart line can be dragged.
+    // J-derivatives-32: whether a resting stop or target moves in place; where none does, a move places it anew, then cancels the old.
     movesTriggersInPlace: z.boolean().optional(),
     cancelsPerAction: z.number().int().min(0).optional(),
     // Who signs the venue's orders, cancels and changes: the owner's wallet, or a trading session's key the wallet approved
@@ -122,6 +122,8 @@ export const venueStatusSchema = z.union([
           positionModes: z.array(z.enum(['one_way', 'hedge'])).optional(),
           // J-derivatives-05 #7: true when the venue moves an open position between the main account and a sub-account.
           positionMoves: z.boolean().optional(),
+          // INTAFACED/intafaced#14521: the asset this venue keeps perpetual margin in, which a margin move between accounts takes.
+          marginAsset: z.string().min(1).optional(),
           // INTAFACED/intafaced#13178: the chain this venue pays a withdrawal on (null: it declares none).
           withdrawalChainId: z.number().int().positive().nullable().optional(),
         }),
@@ -1313,8 +1315,9 @@ export interface BreakevenRequest {
 }
 
 /**
- * `POST /api/v1/venue/protections/move` (svc-trade src/venue/protections.ts `move`, J-derivatives-32): the one action
- * that moves a resting stop or take profit in place to `triggerPrice`, to sign and send through `/api/v1/venue/submit`.
+ * `POST /api/v1/venue/protections/move` (svc-trade src/venue/protections.ts `move`, J-derivatives-32): the next action
+ * that moves a resting stop or take profit to `triggerPrice`, to sign and send through `/api/v1/venue/submit`; while
+ * `next` is `call_again`, the same request is made again once it is taken.
  */
 export const triggerMoveAnswerSchema = z.object({
   symbol: z.string(),
@@ -1326,6 +1329,10 @@ export const triggerMoveAnswerSchema = z.object({
   actionKey: z.string(),
   prepared: preparedAnswerSchema.shape.prepared,
   reused: z.boolean(),
+  // The move in place; or, on a venue that moves none in place, the new order placed, then (on the next call) the old
+  // one cancelled.
+  does: z.enum(['move', 'place', 'cancel']),
+  next: z.enum(['call_again', 'done']),
 });
 export type TriggerMoveAnswer = z.infer<typeof triggerMoveAnswerSchema>;
 
@@ -1352,6 +1359,12 @@ export interface ProtectionRequest {
   clientOrderId: string;
   /** The entry order's own client order key, for a take profit or stop loss attached to it. */
   attachTo?: string;
+  /**
+   * A stop move: the venue's client id of the resting stop or take profit of the same role this one replaces. The new one
+   * is placed while the old one still rests, and the old one is cancelled once the venue took it, so a move never leaves
+   * the position unprotected; the one-whole-close rule judges the new one without the one it replaces.
+   */
+  replaces?: string;
   /**
    * Who signs a trigger order that rests on the venue: the owner's wallet when absent, or the trading session's key on a
    * venue whose trades only a session key signs (status `tradesSignedBy: session_key`).

@@ -8,7 +8,7 @@
  *
  * A service calls another when its source (services/<svc>/src or crates/<svc>/src, tests, fixtures and its env schema left out) names
  * that service's address variable outside a comment, or a Rust service the field it is read into (`env.ledger_url`): `LEDGER_URL` → svc-ledger, `IDENTITY_CLOSURE_BANK_URL` →
- * svc-bank, `FIX_STATUS_URL` → svc-fix. Every client and record call takes its address from one of these. A line that
+ * svc-bank. Every client and record call takes its address from one of these. A line that
  * names one without calling it (it only reports whether the address is set) ends with `shape-not-a-call: <reason>`.
  *
  * Output: `{ "services": { "svc-<name>": { "calls": [...], "calledBy": [...] } }, "cycles": [[...]], "longestChain": [...] }`,

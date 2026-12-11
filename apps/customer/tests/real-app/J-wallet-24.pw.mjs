@@ -87,11 +87,11 @@ test(`${J} #1 opens Deposit to the venue: the chain and asset the venue's bridge
   page,
 }) => {
   test.setTimeout(240_000);
-  // The person and their wallet, made as in J-wallet-22: signed up, Create my wallet with a passkey on this device.
+  // The person and their wallet, made as in J-wallet-22: signed up, "Create with a passkey" on this device.
   const phone = await device(page);
   const who = await signUp(page, 'jwallet24');
   await openRoom(page, who);
-  await page.getByRole('button', { name: 'Create my wallet', exact: true }).click();
+  await page.getByRole('button', { name: 'Create with a passkey', exact: true }).click();
   const shownAddress = page.locator('[data-embedded-address]');
   await expect(shownAddress).toHaveText(/^0x[0-9a-fA-F]{40}$/, { timeout: 20_000 });
   const { wallet } = await recorded(who);

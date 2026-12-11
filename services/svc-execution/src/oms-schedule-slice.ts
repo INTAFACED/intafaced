@@ -17,14 +17,14 @@ import { sliceLiveAlgoParent, type OmsSliceOk, type OmsSliceRefuse } from './oms
 import type { ApprovedAlgoParent, ApprovedAlgoParentStore } from './oms-start.js';
 import type { OmsSubmitFn } from './oms-trade-submit.js';
 
-export type OmsScheduleSliceOk = OmsSliceOk & {
+type OmsScheduleSliceOk = OmsSliceOk & {
   readonly scheduled: true;
   readonly sliceIndex: number;
   readonly dueAt: string;
   readonly slicesPlanned: number;
 };
 
-export type OmsScheduleSliceRefuse = {
+type OmsScheduleSliceRefuse = {
   readonly ok: false;
   readonly reason: OmsSliceRefuse['reason'] | 'missing_schedule' | 'missing_clock' | 'not_due';
   readonly detail: string;

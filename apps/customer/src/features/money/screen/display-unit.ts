@@ -15,7 +15,7 @@ const BTC_DP = 8n;
 const SCALE_DOWN = 10n ** (18n - BTC_DP);
 
 /** A USD value in BTC at `priceUsd`, as an 8-place string; null when either is unknown or the price is not positive. */
-export function usdToBtc(usd: string | null, priceUsd: string): string | null {
+function usdToBtc(usd: string | null, priceUsd: string): string | null {
   const value = dec(usd);
   const price = dec(priceUsd);
   if (value === null || price === null || price <= 0n) return null;
@@ -27,7 +27,7 @@ export function usdToBtc(usd: string | null, priceUsd: string): string | null {
 }
 
 /** The text for a USD value in the chosen unit: "$1,234.56" through `usd`, or "₿0.01234567". Null stays null. */
-export function valueText(unit: ValueUnit, value: string | null, usd: (value: string) => string): string | null {
+function valueText(unit: ValueUnit, value: string | null, usd: (value: string) => string): string | null {
   if (value === null) return null;
   if (unit.code === 'USD') return usd(value);
   const btc = usdToBtc(value, unit.priceUsd);

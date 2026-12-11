@@ -3,6 +3,7 @@ import { keccak256, toHex } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 import { compare, parseAmount, ZERO, type Amount } from '@intafaced/ledger-client/money';
 import {
+  USER_VENUE_READS,
   VenueRefusalError,
   VenueWireError,
   decodeVenueWire,
@@ -16,6 +17,7 @@ import {
   type UserVenueAccount,
   type UserVenueDepositRoute,
   type UserVenueMarketStatus,
+  type UserVenueNotOffered,
   type VenueIntent,
   type VenueSignature,
   type VenueSubmitOutcome,
@@ -26,7 +28,7 @@ import {
 } from '@intafaced/venue-contracts';
 import type { TestVenueTypedData } from './signing.js';
 import { loadTestInstruments } from './instruments.js';
-import { TEST_VENUE_FIGURE_STALE_AFTER_MS, TestVenueSimulator, type SimMarketConfig } from './simulator.js';
+import { TEST_VENUE_FIGURE_STALE_AFTER_MS, TestVenueSimulator, type SimMarketConfig, type WeightCaller } from './simulator.js';
 
 /**
  * THE TEST VENUE SIMULATOR OVER LOOPBACK HTTP — one `TestVenueSimulator` as an outside process, so "venue down" is a
@@ -58,7 +60,7 @@ import { TEST_VENUE_FIGURE_STALE_AFTER_MS, TestVenueSimulator, type SimMarketCon
  *   POST /test/deposit-route {asset, route: {network,how} | null}   the venue's route for an asset its bridge does not take
  *        /test/deficit {account,asset,amount,lossRef}     a loss past margin booked as a deficit: the balance may go below zero
  *        /test/stake {account,asset,amount,stakeRef}      a TEST stake: free into locked, reported in the balance's lockedBy.staked
- *        /test/switches {venueDown?,unlistPerpetuals?,declaredAgentPermissionReach?,amendsInPlace?,cancelsPerAction?,scheduledCancelMinLeadMs?,tradesSignedBy?,withdrawalFee?,networkFee?,withdrawalArrivalSeconds?,withdrawalsHeld?,depositExplorerTxUrl?,otherFeesUnpublished?,builderModeRequirementUnpublished?,crossTiersUnpublished?}   each fee a MaybeKnown<Amount>
+ *        /test/switches {venueDown?,unlistPerpetuals?,declaredAgentPermissionReach?,amendsInPlace?,movesTriggersInPlace?,cancelsPerAction?,scheduledCancelMinLeadMs?,tradesSignedBy?,withdrawalFee?,networkFee?,withdrawalArrivalSeconds?,withdrawalsHeld?,depositExplorerTxUrl?,otherFeesUnpublished?,builderModeRequirementUnpublished?,crossTiersUnpublished?}   each fee a MaybeKnown<Amount>
  *        /test/account-mode {account,mode?,actionsToday?,unreported?,refuseSwitch?}   the account's mode (J-derivatives-29),
  *                                                         the day's action count, the mode withheld from reads, a mode
  *                                                         switch the venue refuses with that reason (null: takes it)
@@ -69,23 +71,27 @@ import { TEST_VENUE_FIGURE_STALE_AFTER_MS, TestVenueSimulator, type SimMarketCon
  *                                                         reward paid, withdrawals queued up to the venue's limit)
  *        /test/vault-lockup {account,vault}               the venue's clock passes one account's lock-up in one vault
  *                                                         (J-derivatives-31 #5); every other position keeps its own
- *        /test/account-switches {owner,down?,loseAnswers?,failAfterSend?,failBeforeApply?,submitDelayMs?,holdAccountReads?,refuseTriggerMoves?,refuseClose?}   one owner's account only, so a journey can
+ *        /test/account-switches {owner,down?,loseAnswers?,dropAnswers?,failAfterSend?,failBeforeApply?,submitDelayMs?,holdAccountReads?,refuseTriggerMoves?,refuseClose?}   one owner's account only, so a journey can
  *                                                         take the venue away from its own person and no one else's:
  *                                                         `down` refuses every call on that owner's account venue_down
  *                                                         (and the read of its account mode as a builder);
  *                                                         `loseAnswers` applies the next N submits and answers each
- *                                                         `definite: false` (timeout); `failAfterSend` applies the next N
+ *                                                         `definite: false` (timeout); `dropAnswers` answers the next N
+ *                                                         submits `definite: false` (timeout) and applies none of them;
+ *                                                         `failAfterSend` applies the next N
  *                                                         submits and answers each HTTP 500; `failBeforeApply` answers the
  *                                                         next N submits HTTP 500 and applies nothing (a venue at its
  *                                                         request limit: the answer is lost and the order rests as it
  *                                                         was); `submitDelayMs` holds each submit
- *                                                         that long (at most 10 s) before the venue applies it;
+ *                                                         that long (at most 30 s) before the venue applies it;
  *                                                         `holdAccountReads` holds `/positions` and `/open-orders` reads
  *                                                         for this owner until switched back to `false`, stamping `asOf`
  *                                                         on release (and reports currently waiting counts in `heldReads`;
  *                                                         J-derivatives-33 #3);
  *                                                         `refuseTriggerMoves` (the venue's reason, or null) refuses each
- *                                                         move of a resting stop or take profit, nothing moved;
+ *                                                         move of a resting stop or take profit, nothing moved: in place,
+ *                                                         or the new order placed for one (its client order key
+ *                                                         `trigger-move:`) where the venue moves none in place;
  *                                                         `refuseClose` {symbol,reason} refuses every reduce-only order
  *                                                         on that market definitely, in the reason's words, applying
  *                                                         nothing (null: takes them again; J-derivatives-33 #4)
@@ -499,6 +505,8 @@ export interface AccountSwitches {
    */
   figures: 'live' | 'stale' | 'unknown';
   loseAnswers: number;
+  /** The next N submits are answered `definite: false` (timeout) and never applied: the request never reached the venue. */
+  dropAnswers: number;
   failAfterSend: number;
   /** The next N submits are answered HTTP 500 with nothing applied: the answer is lost and nothing changed. */
   failBeforeApply: number;
@@ -509,8 +517,9 @@ export interface AccountSwitches {
    */
   holdAccountReads: boolean;
   /**
-   * The venue's reason for refusing every move of a resting stop or take profit on this account (`move_trigger`,
-   * J-derivatives-32 #4), answered as its definite refusal with nothing moved; null (the default) takes each move.
+   * The venue's reason for refusing every move of a resting stop or take profit on this account (`move_trigger`, or the
+   * new order placed for a move under a `trigger-move:` key where none moves in place; J-derivatives-32 #4), answered as
+   * its definite refusal with nothing moved; null (the default) takes each move.
    */
   refuseTriggerMoves: string | null;
   /** Every reduce-only order on `symbol` is refused definitely with `reason`, applying nothing; null takes them. */
@@ -646,6 +655,7 @@ function setAccountSwitches(
     down: false,
     figures: 'live',
     loseAnswers: 0,
+    dropAnswers: 0,
     failAfterSend: 0,
     failBeforeApply: 0,
     submitDelayMs: 0,
@@ -668,16 +678,17 @@ function setAccountSwitches(
     s.holdAccountReads = body.holdAccountReads;
     if (!s.holdAccountReads) releaseAccountReads(sim, owner);
   }
-  const whole = (k: 'loseAnswers' | 'failAfterSend' | 'failBeforeApply' | 'submitDelayMs', max: number) => {
+  const whole = (k: 'loseAnswers' | 'dropAnswers' | 'failAfterSend' | 'failBeforeApply' | 'submitDelayMs', max: number) => {
     const v = body[k];
     if (v === undefined) return;
     if (typeof v !== 'number' || !Number.isInteger(v) || v < 0 || v > max) throw new VenueWireError(`${k} is a whole number 0 to ${max}`);
     s[k] = v;
   };
   whole('loseAnswers', 100);
+  whole('dropAnswers', 100);
   whole('failAfterSend', 100);
   whole('failBeforeApply', 100);
-  whole('submitDelayMs', 10_000);
+  whole('submitDelayMs', 30_000);
   if (body.refuseTriggerMoves !== undefined) {
     const why = body.refuseTriggerMoves;
     if (why !== null && (typeof why !== 'string' || why.trim() === '' || why.length > 300))
@@ -744,6 +755,42 @@ export function requestWeightOf(path: string): number {
   return LIGHT_WEIGHT_PATHS.has(path) ? 2 : 20;
 }
 
+/**
+ * The header a journey's own request carries (`journey`), so its weight is charged to the test runner's budget and
+ * never to the app's: on Hyperliquid the test runner is another caller with its own limit.
+ */
+export const WEIGHT_CALLER_HEADER = 'x-test-venue-caller';
+
+/** The weight caller a request's `WEIGHT_CALLER_HEADER` names: `journey`, or the app for anything else. */
+export function weightCallerOf(header: string | readonly string[] | undefined): WeightCaller {
+  return header === 'journey' ? 'journey' : 'app';
+}
+
+/** Each read's name by its path (`USER_VENUE_READS`), as a venue's HTTP server routes it. */
+const READ_NAME_BY_PATH: ReadonlyMap<string, string> = new Map(Object.entries(USER_VENUE_READS).map(([name, spec]) => [spec.path, name]));
+
+/**
+ * Strict real-venue mode: what the real venue's adapter refuses `not_offered` is refused here as its server refuses it
+ * (packages/venue-hyperliquid http-server.ts, 422 `{ refusal }`): an action kind it does not build, at `/prepare`, in its
+ * words; a read it has no method for, as "<venue> does not offer <read>". Refused at this door, where the app reaches
+ * the venue: the venue's own TEST setup (`seedTestVenue`, the TEST makers) runs in-process, and a journey's own call
+ * is the test runner checking the venue, not the app a tester uses, so neither is refused.
+ */
+function notOfferedAt(
+  sim: TestVenueSimulator,
+  { path, body, caller }: { readonly path: string; readonly body: Record<string, unknown>; readonly caller: WeightCaller },
+): VenueRefusalError | null {
+  if (!sim.notOffered || caller === 'journey') return null;
+  const refused = (detail: string) => new VenueRefusalError({ venueId: sim.venue.id, code: 'not_offered', detail });
+  if (path === '/prepare') {
+    const kind = field(body.intent, 'kind');
+    const why = Object.entries(sim.notOffered.intents).find(([refusedKind]) => refusedKind === kind)?.[1];
+    return why === undefined ? null : refused(why);
+  }
+  const name = READ_NAME_BY_PATH.get(path);
+  return name && sim.notOffered.reads.some((read) => read === name) ? refused(`${sim.venue.displayName} does not offer ${name}`) : null;
+}
+
 /** One request's answer. Exported so a test can drive it without a socket. */
 export async function answerTestVenue(
   sim: TestVenueSimulator,
@@ -751,6 +798,7 @@ export async function answerTestVenue(
   path: string,
   rawBody: string,
   deposit: UserVenueDepositRoute | null = null,
+  caller: WeightCaller = 'app',
 ): Promise<Answer> {
   if (!path.startsWith('/test/')) recordRequest(sim, path, null);
   if (method === 'GET' && path === '/health')
@@ -762,7 +810,7 @@ export async function answerTestVenue(
     ];
   if (method !== 'POST') return [405, { error: 'POST only' }];
   if (!path.startsWith('/test/')) {
-    const budget = sim.spendWeight(requestWeightOf(path));
+    const budget = sim.spendWeight(requestWeightOf(path), caller);
     if (!budget.allowed) {
       return [
         429,
@@ -784,6 +832,8 @@ export async function answerTestVenue(
     return [400, { error: (err as Error).message }];
   }
   try {
+    const notOffered = notOfferedAt(sim, { path, body, caller });
+    if (notOffered) throw notOffered;
     // A builder address's own mode read names it as `builder`, so its owner's `down` switch takes that read away too.
     const owner = path.startsWith('/test/')
       ? null
@@ -811,6 +861,10 @@ export async function answerTestVenue(
       mine.loseAnswers -= 1;
       return [200, encodeVenueWire({ definite: false, reason: 'timeout' })];
     }
+    if (path === '/submit' && mine && mine.dropAnswers > 0) {
+      mine.dropAnswers -= 1;
+      return [200, encodeVenueWire({ definite: false, reason: 'timeout' })];
+    }
     if (path === '/submit' && mine && mine.failBeforeApply > 0) {
       mine.failBeforeApply -= 1;
       return [500, { error: 'TEST venue error; the submit was not applied (TEST switch)' }];
@@ -823,7 +877,17 @@ export async function answerTestVenue(
     }
     const prepared = body.prepared;
     const intent = prepared && typeof prepared === 'object' && 'intent' in prepared ? prepared.intent : null;
-    const moving = !!intent && typeof intent === 'object' && 'kind' in intent && intent.kind === 'move_trigger';
+    // A move in place, or, where the venue moves none in place, the new stop or target placed for it (svc-trade's
+    // protections.ts `move` keys it `trigger-move:`).
+    const moving =
+      !!intent &&
+      typeof intent === 'object' &&
+      'kind' in intent &&
+      (intent.kind === 'move_trigger' ||
+        (intent.kind === 'place_order' &&
+          'clientOrderKey' in intent &&
+          typeof intent.clientOrderKey === 'string' &&
+          intent.clientOrderKey.startsWith('trigger-move:')));
     if (path === '/submit' && mine?.refuseTriggerMoves && moving) {
       // The venue's definite no to a move: nothing applied, the order resting as it was.
       const refusal = { venueId: sim.venue.id, code: 'venue_rejected', detail: mine.refuseTriggerMoves };
@@ -921,6 +985,8 @@ async function route(
       return sim.deposits(account(body));
     case '/arrivals':
       return sim.arrivals(account(body));
+    case '/departures':
+      return sim.departures(account(body));
     case '/builder-fee-approval':
       return sim.builderFeeApproval(account(body), str(body, 'builder'));
     case '/fee-status':
@@ -1029,6 +1095,10 @@ async function route(
         if (typeof body.amendsInPlace !== 'boolean') throw new VenueWireError('amendsInPlace must be true or false');
         sim.declareAmendsInPlace(body.amendsInPlace);
       }
+      if (body.movesTriggersInPlace !== undefined) {
+        if (typeof body.movesTriggersInPlace !== 'boolean') throw new VenueWireError('movesTriggersInPlace must be true or false');
+        sim.declareMovesTriggersInPlace(body.movesTriggersInPlace);
+      }
       if (body.cancelsPerAction !== undefined) {
         const n = body.cancelsPerAction;
         if (n !== null && !(typeof n === 'number' && Number.isInteger(n) && n > 1))
@@ -1101,6 +1171,7 @@ async function route(
         builderTotalsUnknown: sim.switches.builderTotalsUnknown,
         declaredAgentPermissionReach: sim.venue.agentPermissionReach,
         amendsInPlace: sim.venue.amendsInPlace === true,
+        movesTriggersInPlace: sim.venue.movesTriggersInPlace === true,
         cancelsPerAction: sim.venue.cancelsPerAction ?? null,
         scheduledCancelMinLeadMs: sim.venue.scheduledCancel?.minLeadMs ?? null,
         tradesSignedBy: sim.venue.tradesSignedBy ?? null,
@@ -1730,20 +1801,23 @@ export function testVenueHandler(
     });
     req.on('end', () => {
       const path = url.pathname;
-      void answerTestVenue(sim, req.method ?? 'GET', path, Buffer.concat(chunks).toString('utf8'), deposit).then(([status, body]) => {
-        const retryAfter =
-          status === 429 && body !== null && typeof body === 'object' && 'retryAfterSec' in body && typeof body.retryAfterSec === 'number'
-            ? String(body.retryAfterSec)
-            : null;
-        res.writeHead(status, {
-          'content-type': 'application/json',
-          'cache-control': 'no-store',
-          ...(retryAfter ? { 'retry-after': retryAfter } : {}),
-        });
-        res.end(JSON.stringify(body));
-        if (books.open > 0) void books.check();
-        if (trades.open > 0) void trades.check();
-      });
+      const caller = weightCallerOf(req.headers[WEIGHT_CALLER_HEADER]);
+      void answerTestVenue(sim, req.method ?? 'GET', path, Buffer.concat(chunks).toString('utf8'), deposit, caller).then(
+        ([status, body]) => {
+          const retryAfter =
+            status === 429 && body !== null && typeof body === 'object' && 'retryAfterSec' in body && typeof body.retryAfterSec === 'number'
+              ? String(body.retryAfterSec)
+              : null;
+          res.writeHead(status, {
+            'content-type': 'application/json',
+            'cache-control': 'no-store',
+            ...(retryAfter ? { 'retry-after': retryAfter } : {}),
+          });
+          res.end(JSON.stringify(body));
+          if (books.open > 0) void books.check();
+          if (trades.open > 0) void trades.check();
+        },
+      );
     });
   };
 }
@@ -1773,8 +1847,8 @@ export interface StartTestVenueOptions {
   readonly positionMoves?: boolean;
   /** The deposit route `GET /venue` names (the TEST chain's watcher is started by the caller, chain-deposits.ts). */
   readonly deposit?: UserVenueDepositRoute | null;
-  /** Strict real-venue mode: Hyperliquid's rules on sig figs, unpublished bands/fees, not_offered arrivals, cancel lag, and 429 budget. */
-  readonly realVenue?: boolean;
+  /** Strict real-venue mode, given what the real venue's adapter refuses (`SimOptions.realVenue`). */
+  readonly realVenue?: UserVenueNotOffered;
   /** Override the per-minute request-weight cap (null disables); defaults to `REAL_VENUE_WEIGHT_BUDGET_PER_MINUTE` when `realVenue` is true. */
   readonly weightBudgetPerMinute?: number | null;
 }
@@ -1804,7 +1878,7 @@ export async function startTestVenueServer(
     ...(opts.scheduledCancelMinLeadMs !== undefined ? { scheduledCancelMinLeadMs: opts.scheduledCancelMinLeadMs } : {}),
     ...(opts.positionModes ? { positionModes: opts.positionModes } : {}),
     ...(opts.positionMoves ? { positionMoves: true } : {}),
-    ...(opts.realVenue ? { realVenue: true } : {}),
+    ...(opts.realVenue ? { realVenue: opts.realVenue } : {}),
     ...(opts.weightBudgetPerMinute !== undefined ? { weightBudgetPerMinute: opts.weightBudgetPerMinute } : {}),
   });
   refuseTestVenueOutsideTest(sim.venue, opts.appEnv, opts.betaPosture);

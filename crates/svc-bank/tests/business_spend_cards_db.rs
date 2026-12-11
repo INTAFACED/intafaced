@@ -142,8 +142,7 @@ fn door_over(db: &TestDb, ledger: &Book, people: &People, test_network: bool) ->
 }
 
 fn bank() -> Option<Bank> {
-    let db = TestDb::new()?;
-    db.migrated();
+    let db = TestDb::new_migrated()?;
     let ledger = Book::default();
     let people = People::default();
     for (n, handle) in [(OWNER, "owner"), (MEMBER, "member"), (APPROVER, "approver")] {

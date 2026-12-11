@@ -87,7 +87,7 @@ export function createLedgerPages(
 }
 
 /** One wire line, checked: a line without an entry id, or with an amount or time that does not parse, is refused. */
-export function readLine(e: WireLine): LedgerLine {
+function readLine(e: WireLine): LedgerLine {
   if (typeof e.entryId !== 'string' || !/^\d{1,19}$/.test(e.entryId)) throw new Error('svc-ledger history line has no entry id');
   if (e.direction !== 'debit' && e.direction !== 'credit') throw new Error('svc-ledger history line has no direction');
   const postedAt = new Date(e.postedAt);

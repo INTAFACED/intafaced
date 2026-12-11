@@ -821,7 +821,7 @@ describe('venue protections (J-derivatives-03)', { timeout: 60_000 }, () => {
         code: 'tier.insufficient',
       });
       const moved = await p.move(person, { owner, symbol: ETH, venueClientOrderId: tpId, triggerPrice: '3150' });
-      expect(moved).toMatchObject({ role: 'take_profit', from: '3100', triggerPrice: '3150', price: '2835' });
+      expect(moved).toMatchObject({ role: 'take_profit', from: '3100', triggerPrice: '3150', price: '2835', does: 'move', next: 'done' });
       expect(triggerMoveAnswerSchema.safeParse(encodeVenueWire(moved)).success).toBe(true);
       expect(moved.actionKey).toBe(`trigger-move:${owner}:${tpId.toLowerCase()}:3150`);
       expect(moved.prepared.intent).toEqual({
@@ -857,6 +857,108 @@ describe('venue protections (J-derivatives-03)', { timeout: 60_000 }, () => {
     }
   });
 
+  it('#13878: where the venue moves none in place, a dragged take profit is placed anew beside it, then the old one cancelled; a refused placement leaves the old one', async () => {
+    sim.declareMovesTriggersInPlace(false);
+    door = doorOn(() => HttpUserVenue.connect({ baseUrl: url, timeoutMs: 5000 }));
+    build();
+    await flat();
+    await long('1');
+    const account = await door.account(owner);
+    const tp = await p.create(person, base({ kind: 'take_profit', triggerPrice: '3100' }), REGION);
+    const sl = await p.create(person, base({ kind: 'stop_loss', triggerPrice: '2900' }), REGION);
+    if (tp.restsOn !== 'venue' || sl.restsOn !== 'venue') throw new Error('expected the venue');
+    for (const made of [tp, sl]) expect((await send(made)).outcome).toMatchObject({ accepted: true });
+    const tpId = tp.prepared.venueClientOrderId!;
+    const slId = sl.prepared.venueClientOrderId!;
+    const waiting = async (role: 'take_profit' | 'stop_loss') =>
+      (await sim.openOrders(account)).value
+        .filter((o) => o.symbol === ETH && o.trigger?.role === role && o.trigger.state === 'waiting')
+        .map((o) => [o.venueClientOrderId, o.trigger!.price]);
+    try {
+      // First call: the new take profit, placed beside the old one under the move's own key; nothing cancelled yet.
+      const placed = await p.move(person, { owner, symbol: ETH, venueClientOrderId: tpId, triggerPrice: '3150' });
+      expect(placed).toMatchObject({ does: 'place', next: 'call_again', role: 'take_profit', from: '3100', triggerPrice: '3150' });
+      expect(triggerMoveAnswerSchema.safeParse(encodeVenueWire(placed)).success).toBe(true);
+      expect(placed.prepared.intent).toMatchObject({
+        kind: 'place_order',
+        side: 'sell',
+        type: 'market',
+        amount: a('1'),
+        reduceOnly: true,
+        trigger: { price: a('3150'), source: 'mark', role: 'take_profit' },
+        clientOrderKey: `trigger-move:${owner}:${tpId.toLowerCase()}:3150`,
+      });
+      // Asked again before it is sent: the same placement, never a second one.
+      expect((await p.move(person, { owner, symbol: ETH, venueClientOrderId: tpId, triggerPrice: '3150' })).actionKey).toBe(
+        placed.actionKey,
+      );
+      expect((await send(placed)).outcome).toMatchObject({ definite: true, accepted: true });
+      const newId = placed.prepared.venueClientOrderId!;
+      expect(await waiting('take_profit')).toEqual([
+        [tpId, a('3100')],
+        [newId, a('3150')],
+      ]);
+      // Second call: the placement was taken, so the old one is cancelled.
+      const cancel = await p.move(person, { owner, symbol: ETH, venueClientOrderId: tpId, triggerPrice: '3150' });
+      expect(cancel).toMatchObject({ does: 'cancel', next: 'done' });
+      expect(cancel.prepared.intent).toMatchObject({ kind: 'cancel_order', symbol: ETH });
+      expect((await send(cancel)).outcome).toMatchObject({ definite: true, accepted: true });
+      expect(await waiting('take_profit')).toEqual([[newId, a('3150')]]);
+      expect(await waiting('stop_loss')).toEqual([[slId, a('2900')]]);
+
+      // The venue refuses the new stop: the old one rests as it was, never cancelled, and the same move asked again is
+      // prepared afresh rather than answered with the refusal.
+      const refuse = (reason: string | null) =>
+        fetch(`${url}/test/account-switches`, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify(encodeVenueWire({ owner, refuseTriggerMoves: reason })),
+        });
+      expect((await refuse('TEST: the venue refuses this change')).status).toBe(200);
+      const tried = await p.move(person, { owner, symbol: ETH, venueClientOrderId: slId, triggerPrice: '2950' });
+      expect(tried).toMatchObject({ does: 'place', next: 'call_again' });
+      expect((await send(tried)).outcome).toMatchObject({ definite: true, accepted: false });
+      expect(await waiting('stop_loss')).toEqual([[slId, a('2900')]]);
+      expect((await refuse(null)).status).toBe(200);
+      const again = await p.move(person, { owner, symbol: ETH, venueClientOrderId: slId, triggerPrice: '2950' });
+      expect(again).toMatchObject({ does: 'place', next: 'call_again' });
+      expect(again.actionKey).not.toBe(tried.actionKey);
+      expect(again.prepared.venueClientOrderId).toBe(tried.prepared.venueClientOrderId);
+    } finally {
+      sim.declareMovesTriggersInPlace(true);
+      await flat();
+    }
+  });
+
+  // A stop dragged 2900 -> 2850 -> back to 2900 is a new move each time: never the first drag's stored, answered action
+  // replayed while the venue holds 2850, so "Stop moved" is said only of a stop the venue moved.
+  it('J-derivatives-32: a stop dragged back to a trigger it was moved to before is moved there on the venue', async () => {
+    await flat();
+    await long('1');
+    const account = await door.account(owner);
+    const sl = await p.create(person, base({ kind: 'stop_loss', triggerPrice: '2800' }), REGION);
+    if (sl.restsOn !== 'venue') throw new Error('expected the venue');
+    expect((await send(sl)).outcome).toMatchObject({ accepted: true });
+    const slId = sl.prepared.venueClientOrderId!;
+    const restsAt = async () =>
+      (await sim.openOrders(account)).value.find((o) => o.venueClientOrderId?.toLowerCase() === slId.toLowerCase())!.trigger!.price;
+    try {
+      const first = await p.move(person, { owner, symbol: ETH, venueClientOrderId: slId, triggerPrice: '2900' });
+      expect((await send(first)).outcome).toMatchObject({ definite: true, accepted: true });
+      expect(await restsAt()).toBe(a('2900'));
+      const second = await p.move(person, { owner, symbol: ETH, venueClientOrderId: slId, triggerPrice: '2850' });
+      expect((await send(second)).outcome).toMatchObject({ definite: true, accepted: true });
+      expect(await restsAt()).toBe(a('2850'));
+      // Dragged back to 2900: a new move, as the person sees it.
+      const back = await p.move(person, { owner, symbol: ETH, venueClientOrderId: slId, triggerPrice: '2900' });
+      const sent = await send(back);
+      // What the person is told (accepted) must be what the venue holds.
+      expect(sent.outcome).toMatchObject({ definite: true, accepted: true });
+      expect(await restsAt()).toBe(a('2900'));
+    } finally {
+      await flat();
+    }
+  });
   it('#11070: refused in words with no position, or with a fee the venue does not report', async () => {
     await flat();
     expect((await refused(p.breakeven(person, { owner, symbol: ETH, clientOrderId: id('be') }))).code).toBe('trade.breakeven_no_position');

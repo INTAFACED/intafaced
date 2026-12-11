@@ -20,7 +20,6 @@ const tiles = [
   ['positions', '/trade/positions', 'Positions', 'Your open futures positions'],
   ['journal', '/trade/journal', 'Journal', 'Your closed futures trades'],
   ['risk', '/trade/risk/rules', 'Risk rules', 'A daily loss limit on your venue account'],
-  ['downloads', '/trade/markets/downloads', 'Data downloads', 'Historical tick, book and trade files'],
   ['academy', '/academy', 'Academy', 'Learning paths and certificates'],
   ['agents', '/agents', 'Agents', 'Your agent fleet'],
   ['quant', '/quant', 'Algo dev', 'Build, backtest and paper-run strategies'],

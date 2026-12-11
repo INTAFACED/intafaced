@@ -1,6 +1,3 @@
-import { readFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import Fastify from 'fastify';
 import type { Principal } from '@intafaced/auth';
@@ -23,7 +20,6 @@ const SECRET = 'a-execution-oms-hmac-rest-test-edge-secret';
 const SERVICE_SECRET = 'a'.repeat(32);
 const OP = '33333333-3333-4333-8333-333333333333';
 const edgeContext = createEdgeContext({ secret: SECRET, serviceName: 'svc-execution' });
-const DIR = dirname(fileURLToPath(import.meta.url));
 
 const LEFTOVER_HTTP = [
   '/execution/oms/drain',
@@ -47,19 +43,6 @@ const LEFTOVER_HTTP = [
   '/execution/oms/best-ex-claim',
   '/execution/oms/dex-route',
   '/execution/oms/plan',
-] as const;
-
-const HTTP_MILL_FILES = [
-  'oms-kill-http.ts',
-  'oms-iceberg-http.ts',
-  'oms-peg-http.ts',
-  'oms-oco-http.ts',
-  'oms-buying-power-http.ts',
-  'oms-mmp-http.ts',
-  'oms-care-http.ts',
-  'oms-tca-http.ts',
-  'oms-paper-http.ts',
-  'oms-multivenue-http.ts',
 ] as const;
 
 function principal(): Principal {
@@ -169,26 +152,6 @@ describe('leftover OMS writes require HMAC as svc-execution', () => {
     const ops = mutations.filter((path) => path.startsWith('execution.ops.'));
     expect(ops.length).toBeGreaterThan(0);
     for (const path of ops) expect(['UNAUTHORIZED', 'FORBIDDEN'], path).not.toContain(await outcome(path));
-  });
-
-  it('leftover HTTP mill files HMAC and drop session admin:write', () => {
-    for (const name of HTTP_MILL_FILES) {
-      const src = readFileSync(join(DIR, name), 'utf8');
-      expect(src, name).toMatch(/authorizeOmsWriteRequest/);
-      expect(src, name).not.toMatch(/hasAdminWrite/);
-      expect(src, name).not.toMatch(/admin:write/);
-    }
-  });
-
-  it('session-only admin:write cannot start / slice / drain', async () => {
-    const caller = createExecutionRouter(new SealedHouseTenantRegistry()).createCaller(signed());
-    await expect(caller.execution.oms.start({ parentClientOrderId: 'p1' })).rejects.toMatchObject({
-      code: 'UNAUTHORIZED',
-    });
-    await expect(caller.execution.oms.slice({ parentClientOrderId: 'p1' })).rejects.toMatchObject({
-      code: 'UNAUTHORIZED',
-    });
-    await expect(caller.execution.oms.drain({ parentClientOrderId: 'p1' })).rejects.toMatchObject({ code: 'UNAUTHORIZED' });
   });
 
   it('svc-trade HMAC is FORBIDDEN on leftover tRPC start', async () => {

@@ -22,6 +22,7 @@ import {
   type AgentConnection,
   type AgentNext,
   type AgentRevoke,
+  type RevokeWaiting,
 } from './agent-connect-api';
 import { agentConnectCopy as copy } from './agent-connect-copy';
 import { STEP_KEY, refusalText } from './agent-connect-shared';
@@ -273,20 +274,29 @@ function Activity({ keyId, name }: { keyId: string; name: string }) {
           <ScrollTable
             label={t('activityTitle')}
             headers={[t('colTime'), t('colTool'), t('colOutcome'), t('colStatus'), t('colCode'), t('colOrder'), t('colVenueOrder')]}
+            stack
           >
             {resource.data.rows.map((r) => (
               <tr key={r.requestId} data-request={r.requestId} data-outcome={r.outcome}>
-                <td>
+                <td data-label={t('colTime')}>
                   <time dateTime={r.at}>{utcTime(r.at)}</time>
                 </td>
-                <td>
+                <td data-label={t('colTool')}>
                   <code lang="und">{r.tool}</code>
                 </td>
-                <td>{outcome(r)}</td>
-                <td>{r.status}</td>
-                <td>{r.code === null ? t('none') : <code lang="und">{r.code}</code>}</td>
-                <td>{r.order === null ? t('none') : <code lang="und">{r.order.clientOrderId}</code>}</td>
-                <td>{r.order?.venueOrderId ? <code lang="und">{r.order.venueOrderId}</code> : t('none')}</td>
+                <td data-label={t('colOutcome')}>
+                  <span>{outcome(r)}</span>
+                </td>
+                <td data-label={t('colStatus')}>
+                  <span>{r.status}</span>
+                </td>
+                <td data-label={t('colCode')}>{r.code === null ? <span>{t('none')}</span> : <code lang="und">{r.code}</code>}</td>
+                <td data-label={t('colOrder')}>
+                  {r.order === null ? <span>{t('none')}</span> : <code lang="und">{r.order.clientOrderId}</code>}
+                </td>
+                <td data-label={t('colVenueOrder')}>
+                  {r.order?.venueOrderId ? <code lang="und">{r.order.venueOrderId}</code> : <span>{t('none')}</span>}
+                </td>
               </tr>
             ))}
           </ScrollTable>
@@ -313,15 +323,18 @@ function Activity({ keyId, name }: { keyId: string; name: string }) {
  * The person's connected assistants (J-agents-21 #11 #12 #19): each key with the agent account it trades and its end
  * date as identity holds it, its Activity, and Revoke. Revoke is the person's own two calls, then their wallet: identity
  * switches the API key off, svc-trade ends the connection, cancels the assistant's resting orders once and drops our
- * copy of the venue agent key, and the wallet signs the venue's own revoke of that agent. Nothing moves.
+ * copy of the venue agent key, and the wallet signs the venue's own revoke of that agent. Nothing moves. A revoke the
+ * wallet has not signed is svc-trade's to list (`waiting`), so the control to sign it stays after a reload.
  */
 export function Connections({
   connections,
+  waiting,
   keys,
   accounts,
   reload,
 }: {
   connections: AgentConnection[];
+  waiting: RevokeWaiting[];
   keys: ApiKeyList['keys'];
   accounts: AgentAccount[];
   reload: () => void;
@@ -332,8 +345,6 @@ export function Connections({
   const [shown, setShown] = useState<{ keyId: string; name: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<Note | null>(null);
-  // A revoke the venue still waits on: its key is off already, and the wallet can be asked again while this page is open.
-  const [unsigned, setUnsigned] = useState<{ keyId: string; owner: string; view: AgentRevoke } | null>(null);
 
   const revokedNote = (view: AgentRevoke): Note => ({
     text: t('revoked', { cancelled: String(view.cancels.filter((c) => c.state === 'cancelled').length) }),
@@ -342,17 +353,12 @@ export function Connections({
 
   /** The wallet signs the venue's revoke of the agent behind the key; until it does, the venue still lists it. */
   async function signVenueRevoke(keyId: string, owner: string, view: AgentRevoke): Promise<Note> {
-    if (!view.next) {
-      setUnsigned(null);
-      return revokedNote(view);
-    }
-    setUnsigned({ keyId, owner, view });
+    if (!view.next) return revokedNote(view);
     const signed = await sign(view.next, owner);
     if (!signed.ok) return { text: t('revokedVenueWaits', { why: signed.why }), failed: true };
     const sent = await revokeAssistant(api, keyId, { actionKey: view.next.actionKey, signature: signed.signature });
     if (!sent.ok) return { text: t('revokedVenueWaits', { why: refusalText(t, sent) }), failed: true };
     if (sent.data.next) return { text: t('revokedVenueWaits', { why: t('notFinished') }), failed: true };
-    setUnsigned(null);
     return revokedNote(sent.data);
   }
 
@@ -376,6 +382,15 @@ export function Connections({
       if (!ended.ok) return { text: refusalText(t, ended), failed: true };
       const owner = accounts.find((a) => a.accountId === c.accountId)?.owner ?? '';
       return signVenueRevoke(c.keyId, owner, ended.data);
+    });
+
+  /** The wallet is asked again for a revoke svc-trade still lists as waiting: the same stored revoke, read back. */
+  const signWaiting = (w: RevokeWaiting) =>
+    void run(async () => {
+      const view = await revokeAssistant(api, w.keyId);
+      if (!view.ok) return { text: t('revokedVenueWaits', { why: refusalText(t, view) }), failed: true };
+      const owner = accounts.find((a) => a.accountId === w.accountId)?.owner ?? '';
+      return signVenueRevoke(w.keyId, owner, view.data);
     });
 
   return (
@@ -415,13 +430,18 @@ export function Connections({
         </ScrollTable>
       )}
       <Said note={note} />
-      {unsigned && !busy && (
-        <div className="lt-actions">
-          <Button tone="secondary" onClick={() => void run(() => signVenueRevoke(unsigned.keyId, unsigned.owner, unsigned.view))}>
-            {t('signVenueRevoke')}
-          </Button>
-        </div>
-      )}
+      {waiting.map((w) => {
+        const name = keys.find((k) => k.id === w.keyId)?.name ?? w.keyId;
+        const account = accounts.find((a) => a.accountId === w.accountId)?.name ?? w.accountId;
+        return (
+          <div className="lt-actions" key={w.keyId} data-testid="agent-connect__revoke-waiting" data-key={w.keyId}>
+            <p className="lt-muted">{t('revokeWaiting', { name, account })}</p>
+            <Button tone="secondary" disabled={busy} onClick={() => signWaiting(w)}>
+              {t('signVenueRevoke')}
+            </Button>
+          </div>
+        );
+      })}
       {shown && <Activity key={shown.keyId} keyId={shown.keyId} name={shown.name} />}
     </Section>
   );

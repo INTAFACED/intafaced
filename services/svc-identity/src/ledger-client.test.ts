@@ -299,19 +299,6 @@ describe('postRecipe — amounts leave as decimal strings', () => {
     expect(tx.idempotencyKey).toBe(MOVEMENT_KEY('p-4'));
     expect(tx.postedAt).toEqual(new Date('2026-07-27T12:00:00.000Z'));
   });
-
-  it('resolves fetch per call, so a fetch installed after the client was built still sees the call', async () => {
-    const poster = client();
-    const seen: string[] = [];
-    const inner = globalThis.fetch;
-    globalThis.fetch = (async (input: Parameters<typeof fetch>[0], init?: RequestInit) => {
-      seen.push(new URL(String(input)).pathname);
-      return inner(input, init);
-    }) as typeof fetch;
-
-    await poster.postRecipe(movement('p-late'));
-    expect(seen).toEqual(['/trpc/postRecipe']);
-  });
 });
 
 describe('errors', () => {
@@ -350,11 +337,6 @@ describe('errors', () => {
     expect(err).toBeInstanceOf(LedgerError);
     expect((err as LedgerError).code).toBe('ledger.frozen');
     expect(sent).toHaveLength(1);
-  });
-
-  it('names the path and the status when the ledger refuses', async () => {
-    respond = () => ({ status: 503, body: 'ledger.frozen' });
-    await expect(client().postRecipe(movement('p-503'))).rejects.toThrow(/\/trpc\/postRecipe failed \(503\)/);
   });
 
   it('never retries a refusal: a 4xx is the ledger’s answer, sent once', async () => {

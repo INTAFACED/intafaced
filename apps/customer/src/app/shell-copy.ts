@@ -135,6 +135,7 @@ const messages = {
 export const shellCopy: ReturnType<typeof defineCopy<typeof messages>> = defineCopy('customer.shell', messages, {
   es: {
     'Skip to content': 'Ir al contenido',
+    'Waits for: {reason}': 'A la espera de: {reason}',
     'Customer doors': 'Secciones del cliente',
     'One account.': 'Una cuenta.',
     'Your next move.': 'Tu próximo paso.',
@@ -189,6 +190,7 @@ export const shellCopy: ReturnType<typeof defineCopy<typeof messages>> = defineC
   },
   fr: {
     'Skip to content': 'Aller au contenu',
+    'Waits for: {reason}': 'En attente de : {reason}',
     'Customer doors': 'Espaces clients',
     'One account.': 'Un compte.',
     'Your next move.': 'Votre prochaine étape.',

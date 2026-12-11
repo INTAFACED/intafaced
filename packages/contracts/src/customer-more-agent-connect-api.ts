@@ -70,4 +70,11 @@ export const walletDomain = z
   })
   .passthrough();
 export const agentAccountsSchema = z.object({ accounts: z.array(agentAccountSchema) });
-export const agentConnectionsSchema = z.object({ connections: z.array(agentConnectionSchema) });
+/**
+ * The person's connected assistants, and each revoked one whose venue revoke still waits on their wallet (J-agents-21
+ * #12): its connection has ended, so it is listed here, by the key it was revoked under, until the venue takes the revoke.
+ */
+export const agentConnectionsSchema = z.object({
+  connections: z.array(agentConnectionSchema),
+  revokesWaiting: z.array(z.object({ keyId: z.string(), accountId: z.string() })).default([]),
+});

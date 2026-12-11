@@ -3,6 +3,7 @@ import type { Sql } from 'postgres';
 import { requireScope, type Principal } from '@intafaced/auth';
 import { formatAmount } from '@intafaced/ledger-client/money';
 import type { UserVenue, UserVenueAccount } from '@intafaced/venue-contracts';
+import { isNotOfferedError } from './venue-capabilities.js';
 import {
   csvCell,
   parseStatementRequest,
@@ -100,13 +101,21 @@ export async function composeVenueStatement(src: VenueStatementSource, range: { 
   const arrivals = venue.arrivals ? (await venue.arrivals(account)).value.filter((x) => inRange(x.arrivedAt, range)) : null;
   if (arrivals === null) throw new Incomplete(`${name} reports no credits into the account`);
   // Each part of each liquidation the venue reports on the account, in range (J-derivatives-26 #7). A venue with no
-  // liquidation read liquidates nothing we can list, and the file says so by having no liquidation row.
-  const liquidationParts = venue.liquidations
-    ? (await venue.liquidations(account, range.from)).value
-        .flatMap((l) => l.parts.map((part) => ({ l, part })))
-        .filter(({ part }) => inRange(part.liquidatedAt, range))
-        .sort((a, b) => a.part.liquidatedAt.getTime() - b.part.liquidatedAt.getTime())
+  // liquidation read, or one reached over HTTP that refuses it `not_offered` (the Hyperliquid adapter), liquidates
+  // nothing we can list, and the file says so by having no liquidation row. Any other refusal fails the job.
+  const reported = venue.liquidations
+    ? await venue.liquidations(account, range.from).then(
+        (r) => r.value,
+        (err: unknown) => {
+          if (isNotOfferedError(err)) return [];
+          throw err;
+        },
+      )
     : [];
+  const liquidationParts = reported
+    .flatMap((l) => l.parts.map((part) => ({ l, part })))
+    .filter(({ part }) => inRange(part.liquidatedAt, range))
+    .sort((a, b) => a.part.liquidatedAt.getTime() - b.part.liquidatedAt.getTime());
   const withdrawals = [];
   for (const nonce of src.withdrawalNonces) {
     const w = (await venue.withdrawal(account, nonce)).value;

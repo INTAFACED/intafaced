@@ -2,6 +2,7 @@ import { stepUpTokenSchema } from '@intafaced/contracts/identity-account-room';
 import type { ApiClient, ApiResult } from '../../shared/api';
 import { requestPasskeyAssertion, type PasskeyAssertion } from '../session';
 import { callAs } from '../../shared/api';
+import { signWithdrawToken } from '../../shared/step-up-device';
 import { IDENTITY_AUTH_STEP_UP } from '@intafaced/contracts/identity-auth-procedures';
 
 /** What the person answers with: a 6-digit authenticator code, a recovery code, or a passkey. */
@@ -31,7 +32,8 @@ export async function mintWithdrawToken(
     if (!assertion.ok) return assertion;
     proof = { webauthn: assertion.data };
   }
-  const result = await callAs(api, IDENTITY_AUTH_STEP_UP, proof, stepUpTokenSchema, {
+  const deviceApproval = await signWithdrawToken(api, signal);
+  const result = await callAs(api, IDENTITY_AUTH_STEP_UP, deviceApproval ? { ...proof, deviceApproval } : proof, stepUpTokenSchema, {
     signal,
     keepSessionFor: ['auth.mfa_invalid', 'auth.webauthn_invalid', 'auth.mfa_not_enrolled', 'auth.webauthn_not_enrolled'],
   });

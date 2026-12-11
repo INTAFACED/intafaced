@@ -19,6 +19,7 @@ import {
   parseAmount as amt,
   positionCollateralAccount,
   recipes,
+  stampPostAttempts,
   userAvailable,
   type Amount,
   type MemoryLedgerBook,
@@ -500,7 +501,10 @@ describe('ADL pairs at the bankruptcy price (PG-hard)', () => {
           // The earlier attempt lands between this run's key check and its funds check.
           landed = true;
           await ledger.post(req);
-          throw new InsufficientFundsError('position', 'USDT', '5000', '0');
+          // This run's own single attempt, refused: the key was posted by an earlier run, which the key re-read finds.
+          const err = new InsufficientFundsError('position', 'USDT', '5000', '0');
+          stampPostAttempts(err, 1);
+          throw err;
         }
         return ledger.post(req);
       },
@@ -513,6 +517,40 @@ describe('ADL pairs at the bankruptcy price (PG-hard)', () => {
     expect((await row(bob)).status).toBe('closed');
     expect(await pot()).toBe('0');
     expect(await bal(userAvailable(BOB, 'USDT'))).toBe('10000');
+    expect(ledger.reconcile().ok).toBe(true);
+  });
+
+  it('never abandons a pair when a retried loss post is refused while its earlier attempt is still in flight', async () => {
+    const { alice, bob } = await plannedPair('futures.loss.realized');
+    const lossKey = `futures.loss:${(await sql<{ pair_id: string }[]>`SELECT pair_id FROM trade.futures_adl_pairs`)[0]!.pair_id}:loss`;
+    let inFlight: Parameters<MemoryLedgerBook['post']>[0] | null = null;
+    // The loss's first attempt timed out on this side and has not landed; the client's retry is refused for funds.
+    const retrying: Pick<MemoryLedgerBook, 'post' | 'balance' | 'getTxByKey'> = {
+      balance: (ref) => ledger.balance(ref),
+      getTxByKey: (key) => ledger.getTxByKey(key),
+      post: async (req) => {
+        if (req.idempotencyKey === lossKey && inFlight === null) {
+          inFlight = req;
+          const err = new InsufficientFundsError('position', 'USDT', '5000', '0');
+          stampPostAttempts(err, 2);
+          throw err;
+        }
+        return ledger.post(req);
+      },
+    };
+
+    await expect(sqlAdlPairReducer(sql, tradeLedgerOver(retrying)).replayPlanned(alice)).rejects.toMatchObject({
+      code: 'ledger.insufficient_funds',
+    });
+    expect((await sql<{ state: string }[]>`SELECT state FROM trade.futures_adl_pairs`).map((r) => r.state)).toEqual(['planned']);
+
+    // The earlier attempt lands; the next replay finds it and applies the pair once.
+    await ledger.post(inFlight!);
+    expect(await sqlAdlPairReducer(sql, tradeLedgerOver(ledger)).replayPlanned(alice)).toBe(true);
+    expect((await sql<{ state: string }[]>`SELECT state FROM trade.futures_adl_pairs`).map((r) => r.state)).toEqual(['applied']);
+    expect((await row(alice)).status).toBe('closed');
+    expect((await row(bob)).status).toBe('closed');
+    expect(ledger.journal().filter((tx) => tx.idempotencyKey === lossKey)).toHaveLength(1);
     expect(ledger.reconcile().ok).toBe(true);
   });
 

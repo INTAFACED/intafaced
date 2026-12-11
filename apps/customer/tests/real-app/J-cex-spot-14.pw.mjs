@@ -1268,44 +1268,50 @@ test(`${J} #9 /trade/analytics/:pair shows the aggressor differential and window
     reads.push({ window: url.searchParams.get('window'), status: r.status(), body: await r.json().catch(() => null) });
   });
   await openVenueDesk(page, who, `/trade/spot/${ana.symbol}`, walletKey);
+  // Market analytics, /trade/analytics/:pair, opens the spot desk on this pair with its asset panel on Who's trading
+  // (the one-workspace plan, issue 14329): the address is followed, and the figures are read there.
+  const analytics = await page.getByTestId('dk-analytics-link').getAttribute('href');
+  expect(analytics).toBe(`/trade/analytics/${ana.symbol}`);
   await page.getByTestId('dk-analytics-link').click();
-  await expect(page).toHaveURL(new RegExp(`/trade/analytics/${ana.symbol}$`));
+  await expect(page).toHaveURL(new RegExp(`/trade/spot/${ana.symbol}\\?(.*&)?open=whos-trading(&|$)`));
+  const whos = page.getByTestId('perps-whos-trading');
+  const figure = (key) => whos.getByTestId(`perps-whos-${key}`);
+  const windowKey = (name) => whos.getByRole('group', { name: 'Window', exact: true }).getByRole('button', { name, exact: true });
   const utc = (iso) => iso.slice(0, 16).replace('T', ' ');
 
   const showsRead = async (window, named) => {
     let read;
     await expect(async () => {
       read = reads.filter((x) => x.window === window).at(-1);
-      expect(read, `the room read the ${window} window`).toBeTruthy();
+      expect(read, `the desk read the ${window} window`).toBeTruthy();
       expect(read.status, JSON.stringify(read.body).slice(0, 300)).toBe(200);
       expect(read.body).toMatchObject({ symbol: ana.symbol, window, trades: 2, buyTrades: 1, sellTrades: 1, complete: true });
       const b = read.body;
       expect(toUnits(b.buyVolume)).toBe(ownBuyVol);
       expect(toUnits(b.sellVolume)).toBe(ownSellVol);
       expect(toUnits(b.aggressorDifferential)).toBe(ownBuyVol - ownSellVol);
-      await expect(page.getByTestId('analytics-differential').locator('strong')).toHaveText(b.aggressorDifferential, { timeout: 1_000 });
-      await expect(page.getByTestId('analytics-differential')).toContainText('Aggressor differential');
-      await expect(page.getByTestId('analytics-differential')).toContainText(`Bought by takers minus sold by takers, in ${ana.base}`);
-      await expect(page.getByTestId('analytics-bought').locator('strong')).toHaveText(b.buyVolume, { timeout: 1_000 });
-      await expect(page.getByTestId('analytics-sold').locator('strong')).toHaveText(b.sellVolume, { timeout: 1_000 });
-      await expect(page.getByTestId('analytics-trades').locator('strong')).toHaveText('2', { timeout: 1_000 });
-      await expect(page.getByTestId('analytics-trades')).toContainText('1 buy-initiated, 1 sell-initiated', { timeout: 1_000 });
-      await expect(page.getByTestId('analytics-range')).toHaveText(`Range: ${b.low} – ${b.high}`, { timeout: 1_000 });
-      await expect(page.getByTestId('analytics-window')).toHaveText(`Window: ${named}, ${utc(b.from)} to ${utc(b.to)} UTC`, {
+      await expect(figure('differential').getByRole('term')).toHaveText('Aggressor differential', { timeout: 1_000 });
+      await expect(figure('differential').getByRole('definition')).toHaveText(`${b.aggressorDifferential} ${ana.base}`, { timeout: 1_000 });
+      await expect(whos.getByText(`Bought by takers minus sold by takers, in ${ana.base}`, { exact: true })).toBeVisible({
         timeout: 1_000,
       });
-      await expect(page.getByTestId('analytics-partial')).toHaveCount(0);
+      await expect(figure('bought').getByRole('definition')).toHaveText(`${b.buyVolume} ${ana.base}`, { timeout: 1_000 });
+      await expect(figure('sold').getByRole('definition')).toHaveText(`${b.sellVolume} ${ana.base}`, { timeout: 1_000 });
+      await expect(figure('trades').getByRole('definition')).toHaveText('2', { timeout: 1_000 });
+      await expect(figure('split').getByRole('term')).toHaveText('1 buy-initiated, 1 sell-initiated', { timeout: 1_000 });
+      await expect(figure('range').getByRole('definition')).toHaveText(`${b.low} – ${b.high}`, { timeout: 1_000 });
+      await expect(whos.getByTestId('perps-whos-window')).toHaveText(`Window: ${named}, ${utc(b.from)} to ${utc(b.to)} UTC`, {
+        timeout: 1_000,
+      });
+      await expect(whos.getByTestId('perps-whos-partial')).toHaveCount(0);
     }).toPass({ timeout: 20_000 });
     const span = Date.parse(read.body.to) - Date.parse(read.body.from);
     expect(span).toBe({ '5m': 5 * 60_000, '1h': 3_600_000, '24h': 86_400_000 }[window]);
   };
 
   await showsRead('1h', 'Last 1 hour');
-  await expect(page.getByTestId('analytics-windows').getByRole('button', { name: 'Last 1 hour', exact: true })).toHaveAttribute(
-    'aria-pressed',
-    'true',
-  );
-  await page.getByTestId('analytics-windows').getByRole('button', { name: 'Last 24 hours', exact: true }).click();
+  await expect(windowKey('Last 1 hour')).toHaveAttribute('aria-pressed', 'true');
+  await windowKey('Last 24 hours').click();
   await showsRead('24h', 'Last 24 hours');
   await stepPicture();
 

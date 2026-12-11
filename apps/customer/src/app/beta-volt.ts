@@ -69,11 +69,21 @@ export function betaHides(path: string, list: BetaRooms | undefined = betaRooms(
 export function betaShownHref(
   href: string,
   list: BetaRooms | undefined = betaRooms(),
-  hides: (path: string) => boolean = (path) => betaHides(path, list),
+  hides: (href: string) => boolean = (path) => betaHides(path.split(/[?#]/)[0] || '/', list),
 ): string {
   if (!list || !href.startsWith('/') || href.startsWith('//')) return href;
   const path = href.split(/[?#]/)[0] || '/';
-  if (!hides(path)) return href;
+  if (!hides(href.split('#')[0]!)) return href;
+  if (!hides(path)) {
+    // Only a part the query asks for is gated: drop each pair that alone is hidden and the hash (it points into that
+    // part), keep the other pairs (`/trade/futures?symbol=ETH-PERP&open=account` lands on `/trade/futures?symbol=ETH-PERP`).
+    const search = href.split('#')[0]!.split('?')[1] ?? '';
+    const kept = new URLSearchParams(search);
+    for (const [name, value] of new URLSearchParams(search))
+      if (hides(`${path}?${new URLSearchParams([[name, value]])}`)) kept.delete(name, value);
+    const rest = `${path}${kept.size ? `?${kept}` : ''}`;
+    return hides(rest) ? path : rest;
+  }
   const shown = new Set(list.filter(([route, on]) => on && !hasPattern(route)).map(([route]) => route));
   for (let parent = path.slice(0, path.lastIndexOf('/')); parent; parent = parent.slice(0, parent.lastIndexOf('/')))
     if (shown.has(parent) && !hides(parent)) return parent;

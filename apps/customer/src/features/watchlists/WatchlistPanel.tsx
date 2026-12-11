@@ -1,20 +1,20 @@
 import {
-  useEffect,
   useMemo,
   useRef,
   useState,
-  type ChangeEvent,
   type DragEvent,
   type MouseEvent,
   type PointerEvent as ReactPointerEvent,
   type KeyboardEvent as ReactKeyboardEvent,
 } from 'react';
 import type { WatchlistsValue } from '@intafaced/contracts/watchlists-preferences';
-import { Dialog } from '@intafaced/ui/lit/templates';
+import { Button, Field, Select } from '@intafaced/ui/lit';
+import { Dialog, FileField } from '@intafaced/ui/lit/templates';
 import { everyMarket, fmtAmount, fmtPct, fmtPrice, refusalCopy, useMarketCatalogue, type MarketRow, type TickerRow } from '../../data';
 import { compareDecimal } from '../../data/decimal';
 import { navigate } from '../../app/location';
 import { useSession } from '../session';
+import { useTimeout, useWhenSet } from '../../shared/outside';
 import { watchlistsCopy } from './copy';
 import { chartHrefFor, WATCHLIST_DRAG_TYPE } from './links';
 import {
@@ -79,42 +79,55 @@ interface Notice {
   text: string;
 }
 
+type Tick = 'up' | 'down';
+/** A moment's colour ending: each symbol in `moved` loses its colour then, unless it has since moved the other way. */
+type TickEnd = { moved: Record<string, Tick>; at: number; wait: number };
+const TICK_MS = 1500;
+
 /** Quote cells read the live ticker; a tick that moved is coloured for a moment (up or down). */
-function useTicks(tickers: Readonly<Record<string, TickerRow>> | undefined): Record<string, 'up' | 'down'> {
-  const [ticks, setTicks] = useState<Record<string, 'up' | 'down'>>({});
-  const seen = useRef<Record<string, string>>({});
-  const timers = useRef<number[]>([]);
-  useEffect(() => {
-    if (!tickers) return;
-    const moved: Record<string, 'up' | 'down'> = {};
-    for (const [symbol, ticker] of Object.entries(tickers)) {
+function useTicks(tickers: Readonly<Record<string, TickerRow>> | undefined): Record<string, Tick> {
+  const [memory, setMemory] = useState<{
+    tickers: typeof tickers;
+    seen: Record<string, string>;
+    ticks: Record<string, Tick>;
+    ends: TickEnd[];
+  }>(() => ({ tickers: undefined, seen: {}, ticks: {}, ends: [] }));
+  // Each new ticker is compared with the last price seen while rendering; the moments end in the order they began.
+  if (tickers !== memory.tickers) {
+    const seen = { ...memory.seen };
+    const moved: Record<string, Tick> = {};
+    for (const [symbol, ticker] of Object.entries(tickers ?? {})) {
       const last = ticker.last;
       if (last === null) continue;
-      const before = seen.current[symbol];
+      const before = seen[symbol];
       if (before !== undefined) {
         const order = compareDecimal(last, before);
         if (order !== null && order !== 0) moved[symbol] = order > 0 ? 'up' : 'down';
       }
-      seen.current[symbol] = last;
+      seen[symbol] = last;
     }
-    if (Object.keys(moved).length === 0) return;
-    setTicks((now) => ({ ...now, ...moved }));
-    const timer = window.setTimeout(() => {
-      setTicks((now) => {
-        const next = { ...now };
-        for (const symbol of Object.keys(moved)) if (next[symbol] === moved[symbol]) delete next[symbol];
-        return next;
-      });
-    }, 1500);
-    timers.current.push(timer);
-  }, [tickers]);
-  useEffect(() => {
-    const pending = timers.current;
-    return () => {
-      for (const timer of pending) window.clearTimeout(timer);
-    };
-  }, []);
-  return ticks;
+    if (Object.keys(moved).length === 0) setMemory({ ...memory, tickers, seen });
+    else {
+      const at = Date.now() + TICK_MS;
+      const previous = memory.ends[memory.ends.length - 1];
+      const end = { moved, at, wait: previous ? Math.max(0, at - previous.at) : TICK_MS };
+      setMemory({ tickers, seen, ticks: { ...memory.ticks, ...moved }, ends: [...memory.ends, end] });
+    }
+  }
+  const next = memory.ends[0] ?? null;
+  useTimeout(
+    () =>
+      setMemory((now) => {
+        const [ended, ...ends] = now.ends;
+        if (!ended) return now;
+        const ticks = { ...now.ticks };
+        for (const symbol of Object.keys(ended.moved)) if (ticks[symbol] === ended.moved[symbol]) delete ticks[symbol];
+        return { ...now, ticks, ends };
+      }),
+    next ? next.wait : null,
+    next,
+  );
+  return memory.ticks;
 }
 
 function Quote({ row, column, tickSize }: { row: WatchRow; column: Exclude<WatchlistColumn, 'symbol'>; tickSize: string | null }) {
@@ -331,9 +344,8 @@ export function WatchlistPanel({ workbench }: WatchlistPanelProps) {
     setNotice({ tone: 'ok', text: t('Export ready', { file }) });
   };
 
-  const importCsv = async (event: ChangeEvent<HTMLInputElement>) => {
-    const file = event.target.files?.[0];
-    event.target.value = '';
+  const importCsv = async (file: File | null) => {
+    if (fileInput.current) fileInput.current.value = '';
     if (!file || !userId) return;
     if (file.size > IMPORT_MAX_BYTES) {
       setNotice({ tone: 'warn', text: t('Import too large') });
@@ -384,17 +396,17 @@ export function WatchlistPanel({ workbench }: WatchlistPanelProps) {
   };
 
   // A picked file is read once the listing has settled: checked against it when it arrives, refused when it cannot be read.
-  useEffect(() => {
-    if (pendingImport === null) return;
-    if (markets.status === 'loading') {
-      setNotice({ tone: 'ok', text: t('Import waits for markets') });
-      return;
-    }
+  const waiting = pendingImport !== null && markets.status === 'loading' ? pendingImport : null;
+  const [toldWaiting, setToldWaiting] = useState<{ text: string } | null>(null);
+  if (waiting !== toldWaiting) {
+    setToldWaiting(waiting);
+    if (waiting) setNotice({ tone: 'ok', text: t('Import waits for markets') });
+  }
+  // runImport reads the render it is called from: the one where the file and the settled listing are both there.
+  useWhenSet(pendingImport !== null && markets.status !== 'loading' ? pendingImport : null, (picked) => {
     setPendingImport(null);
-    void runImport(pendingImport.text);
-    // runImport reads the render it is called from; only a new file or the listing settling starts it.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [pendingImport, markets.status]);
+    void runImport(picked.text);
+  });
 
   // The separator also takes the arrow keys: 8 pixels a press, kept on this device.
   const nudgeResize = (event: ReactKeyboardEvent<HTMLSpanElement>, column: WatchlistColumn) => {
@@ -456,48 +468,46 @@ export function WatchlistPanel({ workbench }: WatchlistPanelProps) {
         <h2>{t('Watchlists')}</h2>
         <div className="wl-head-actions">
           {store.value.length > 0 && (
-            <label className="wl-field">
-              <span>{t('List')}</span>
-              <select aria-label={t('List')} value={list?.id ?? ''} onChange={(event) => setSelectedId(event.target.value)}>
-                {store.value.map((item) => (
-                  <option key={item.id} value={item.id}>
-                    {item.name}
-                  </option>
-                ))}
-              </select>
-            </label>
+            <Select
+              className="wl-field"
+              label={t('List')}
+              aria-label={t('List')}
+              value={list?.id ?? ''}
+              onChange={setSelectedId}
+              options={store.value.map((item) => ({ value: item.id, label: item.name }))}
+            />
           )}
           {list && (
-            <label className="wl-field">
-              <span>{t('Flag')}</span>
-              <select aria-label={t('Flag')} value={list.flag ?? ''} disabled={locked} onChange={(event) => chooseFlag(event.target.value)}>
-                <option value="">{t('No flag')}</option>
-                {WATCHLIST_FLAG_IDS.map((flag) => (
-                  <option key={flag} value={flag}>
-                    {t(FLAG_KEY[flag])}
-                  </option>
-                ))}
-              </select>
-            </label>
+            <Select
+              className="wl-field"
+              label={t('Flag')}
+              aria-label={t('Flag')}
+              value={list.flag ?? ''}
+              disabled={locked}
+              onChange={chooseFlag}
+              options={[
+                { value: '', label: t('No flag') },
+                ...WATCHLIST_FLAG_IDS.map((flag) => ({ value: flag, label: t(FLAG_KEY[flag]) })),
+              ]}
+            />
           )}
-          <button type="button" className="wl-btn" disabled={locked} onClick={() => setNewName(newName === null ? '' : null)}>
+          <Button tone="bare" type="button" className="wl-btn" disabled={locked} onClick={() => setNewName(newName === null ? '' : null)}>
             {t('New list')}
-          </button>
-          <button type="button" className="wl-btn" disabled={!list} onClick={exportCsv}>
+          </Button>
+          <Button tone="bare" type="button" className="wl-btn" disabled={!list} onClick={exportCsv}>
             {t('Export CSV')}
-          </button>
-          <label className="wl-btn" aria-disabled={signedOut || undefined}>
-            {t('Import CSV')}
-            <input
+          </Button>
+          <div className="wl-btn wl-import" aria-disabled={signedOut || undefined}>
+            <FileField
               ref={fileInput}
-              type="file"
+              label={t('Import CSV')}
               accept=".csv,text/csv"
               aria-label={t('Import CSV file')}
               className="wl-file"
               disabled={locked}
-              onChange={(event) => void importCsv(event)}
+              onChange={(file) => void importCsv(file)}
             />
-          </label>
+          </div>
         </div>
       </header>
 
@@ -510,51 +520,48 @@ export function WatchlistPanel({ workbench }: WatchlistPanelProps) {
             void createNamed();
           }}
         >
-          <input aria-label={t('New list name')} value={newName} onChange={(event) => setNewName(event.target.value)} maxLength={40} />
-          <button type="submit" className="wl-btn" disabled={locked}>
+          <Field label={t('New list name')} value={newName} onChange={(event) => setNewName(event.target.value)} maxLength={40} />
+          <Button tone="bare" type="submit" className="wl-btn" disabled={locked}>
             {t('Create list')}
-          </button>
+          </Button>
         </form>
       )}
 
       {store.status === 'error' && (
         <p role="alert" className="lt-hint">
           {t('Could not read your lists')}{' '}
-          <button type="button" className="wl-btn" onClick={store.reload}>
+          <Button tone="bare" type="button" className="wl-btn" onClick={store.reload}>
             {t('Try again')}
-          </button>
+          </Button>
         </p>
       )}
       {!signedOut && store.status !== 'error' && (
         <div className="wl-add">
-          <label className="wl-field wl-search">
-            <span>{t('Add a market')}</span>
-            <input
-              type="search"
-              disabled={locked}
-              aria-label={t('Add a market')}
-              placeholder={t('Search markets')}
-              value={query}
-              onChange={(event) => setQuery(event.target.value)}
-            />
-          </label>
+          <Field
+            className="wl-field wl-search"
+            label={t('Add a market')}
+            type="search"
+            disabled={locked}
+            placeholder={t('Search markets')}
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+          />
           {list && list.sections.length > 1 && (
-            <label className="wl-field">
-              <span>{t('Section to add to')}</span>
-              <select aria-label={t('Section to add to')} value={section?.id ?? ''} onChange={(event) => setSectionId(event.target.value)}>
-                {list.sections.map((item) => (
-                  <option key={item.id} value={item.id}>
-                    {item.title}
-                  </option>
-                ))}
-              </select>
-            </label>
+            <Select
+              className="wl-field"
+              label={t('Section to add to')}
+              aria-label={t('Section to add to')}
+              value={section?.id ?? ''}
+              onChange={setSectionId}
+              options={list.sections.map((item) => ({ value: item.id, label: item.title }))}
+            />
           )}
           {query.trim() !== '' && (
             <ul className="wl-results" aria-label={t('Matching markets')}>
               {matches.map((market) => (
                 <li key={market.symbol}>
-                  <button
+                  <Button
+                    tone="bare"
                     type="button"
                     className="wl-btn"
                     aria-label={t('Add to list', { symbol: market.symbol })}
@@ -562,7 +569,7 @@ export function WatchlistPanel({ workbench }: WatchlistPanelProps) {
                     onClick={() => void addMarket(market)}
                   >
                     {market.symbol}
-                  </button>
+                  </Button>
                 </li>
               ))}
               {matches.length === 0 && (
@@ -601,7 +608,8 @@ export function WatchlistPanel({ workbench }: WatchlistPanelProps) {
                   const label = t(COLUMN_LABEL[column]);
                   return (
                     <th key={column} scope="col" aria-sort={active === 'asc' ? 'ascending' : active === 'desc' ? 'descending' : undefined}>
-                      <button
+                      <Button
+                        tone="bare"
                         type="button"
                         className="wl-sort"
                         aria-label={t('Sort by {column}', { column: label })}
@@ -609,7 +617,7 @@ export function WatchlistPanel({ workbench }: WatchlistPanelProps) {
                       >
                         {label}
                         {active && <span aria-hidden="true">{active === 'asc' ? ' ▲' : ' ▼'}</span>}
-                      </button>
+                      </Button>
                       <span
                         role="separator"
                         aria-orientation="vertical"
@@ -633,7 +641,8 @@ export function WatchlistPanel({ workbench }: WatchlistPanelProps) {
                 <tbody key={item.id} data-section={item.id}>
                   <tr className="wl-section">
                     <th colSpan={WATCHLIST_COLUMNS.length + 1} scope="rowgroup">
-                      <button
+                      <Button
+                        tone="bare"
                         type="button"
                         className="wl-collapse"
                         aria-expanded={!item.collapsed}
@@ -646,7 +655,7 @@ export function WatchlistPanel({ workbench }: WatchlistPanelProps) {
                         onClick={() => toggleSection(item.id, !item.collapsed)}
                       >
                         {item.title}
-                      </button>
+                      </Button>
                       <span className="wl-count">{t('{count} markets', { count: item.symbols.length })}</span>
                     </th>
                   </tr>
@@ -672,15 +681,17 @@ export function WatchlistPanel({ workbench }: WatchlistPanelProps) {
                             </td>
                           ))}
                           <td className="wl-actions">
-                            <button
+                            <Button
+                              tone="bare"
                               type="button"
                               className="wl-btn"
                               aria-label={t('Details for {symbol}', { symbol: row.symbol })}
                               onClick={() => setDetails(row.symbol)}
                             >
                               {t('Details')}
-                            </button>
-                            <button
+                            </Button>
+                            <Button
+                              tone="bare"
                               type="button"
                               className="wl-btn"
                               aria-label={t('Remove {symbol}', { symbol: row.symbol })}
@@ -688,7 +699,7 @@ export function WatchlistPanel({ workbench }: WatchlistPanelProps) {
                               onClick={() => void removeMarket(row.symbol)}
                             >
                               {t('Remove')}
-                            </button>
+                            </Button>
                           </td>
                         </tr>
                       );
@@ -709,16 +720,10 @@ export function WatchlistPanel({ workbench }: WatchlistPanelProps) {
               void createSection();
             }}
           >
-            <input
-              aria-label={t('New section name')}
-              placeholder={t('New section name')}
-              value={newTitle}
-              onChange={(event) => setNewTitle(event.target.value)}
-              maxLength={40}
-            />
-            <button type="submit" className="wl-btn" disabled={locked}>
+            <Field label={t('New section name')} value={newTitle} onChange={(event) => setNewTitle(event.target.value)} maxLength={40} />
+            <Button tone="bare" type="submit" className="wl-btn" disabled={locked}>
               {t('Add section')}
-            </button>
+            </Button>
           </form>
         </div>
       )}

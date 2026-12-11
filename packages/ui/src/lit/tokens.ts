@@ -59,6 +59,9 @@ export const flat: RoleMap = {
   'corner-glow': 'transparent',
   'top-glow': 'transparent',
   'header-tint': v('panel'),
+  'study-1': v('ma-1'),
+  'study-2': v('ma-2'),
+  'study-3': v('ma-3'),
   'link-1': v('up'),
   'link-2': v('accent-text'),
   'link-3': v('warn-text'),
@@ -110,6 +113,8 @@ export const flat: RoleMap = {
   'radius-tile': v('r-md'),
   'radius-key': v('r-md'),
   'radius-control': v('r-sm'),
+  'radius-mark': v('r-2xs'),
+  'radius-chip': v('r-xs'),
   ease: v('ease'),
   'ease-spring': v('ease'),
   't-quick': v('t-fast'),
@@ -167,6 +172,10 @@ const litBase: RoleMap = {
   'top-glow': 'transparent',
   'header-tint': 'var(--lit-solid-bg)',
   'grid-line': 'var(--lit-line)',
+  // A chart's study lines keep the hues they drew with as --if-ma-1..3 (theme/tokens.ts), so moving them is no change.
+  'study-1': '#FFA726',
+  'study-2': '#EC407A',
+  'study-3': '#27C6DA',
   // The four link-group hues the owner picked with Lime A (29 Nov); no Volt room draws a link group yet.
   'link-1': '#A6D94E',
   'link-2': '#D99BFF',
@@ -223,6 +232,9 @@ const litBase: RoleMap = {
   'radius-tile': '18px',
   'radius-key': '18px',
   'radius-control': '14px',
+  // In rem, as the desk draws its corners (14px to the rem).
+  'radius-mark': '0.142857143rem',
+  'radius-chip': '4px',
   ease: 'cubic-bezier(0.2, 0.8, 0.2, 1)',
   'ease-spring': 'cubic-bezier(0.34, 1.4, 0.64, 1)',
   't-quick': '120ms',
@@ -552,6 +564,12 @@ const litBaseType: Record<TypeRole, { size: string; line: string; weight: string
   body: { size: '15px', line: '22px', weight: '400', tracking: '0' },
   label: { size: '13px', line: '18px', weight: '500', tracking: '0' },
   micro: { size: '11px', line: '14px', weight: '500', tracking: '0.08em' },
+  // The desk's own steps, in rem as the desk draws them (14px to the rem), so they grow with the reader's text size.
+  pane: { size: '1.5rem', line: '1.928571429rem', weight: '400', tracking: '-0.007142857rem' },
+  caption: { size: '0.75rem', line: '1rem', weight: '600', tracking: '0.035714286rem' },
+  readout: { size: '0.821428571rem', line: '1.5rem', weight: '400', tracking: '0' },
+  notice: { size: '1.071428571rem', line: '1.428571429rem', weight: '400', tracking: '0' },
+  menu: { size: '1rem', line: '1.428571429rem', weight: '400', tracking: '0' },
 };
 
 /** Volt, the look (owner's pick, 2026-11-21): dark, the one the beta ships. */
@@ -568,6 +586,11 @@ export const flatTypeMap: Record<TypeRole, string> = {
   body: 'base',
   label: 'sm',
   micro: 'xs',
+  pane: 'xl',
+  caption: '2xs',
+  readout: 'xs',
+  notice: 'md',
+  menu: 'md',
 };
 
 const decl = (vars: Record<string, string>) =>

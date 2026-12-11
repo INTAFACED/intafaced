@@ -4,8 +4,8 @@
     width: min(var(--if-container-max), calc(100% - 56px));
     margin: 0 auto;
     padding: var(--if-space-6) 0 100px;
-    color: var(--if-fg);
-    font-family: var(--if-font-ui);
+    color: var(--lit-text-1);
+    font-family: var(--lit-font-ui);
   }
   .plo * {
     box-sizing: border-box;
@@ -21,7 +21,7 @@
   }
   .plo :where(a, button):focus-visible,
   .plo-grouped :where(a, button):focus-visible {
-    outline: 2px solid var(--if-focus);
+    outline: 2px solid var(--lit-focus);
     outline-offset: 4px;
   }
   .plo-content {
@@ -35,39 +35,39 @@
     margin: var(--if-space-8) 0;
   }
   .plo-heading h1 {
-    font-size: var(--if-text-xl);
+    font-size: var(--lit-type-title-size);
     font-weight: 600;
     letter-spacing: -0.6px;
     margin-top: var(--if-space-2);
   }
   .plo-heading p {
-    color: var(--if-fg-2);
-    font-size: var(--if-text-base);
+    color: var(--lit-text-2);
+    font-size: var(--lit-type-body-size);
     margin-top: var(--if-space-2);
   }
   .plo-eyebrow {
-    font-size: var(--if-text-xs);
-    color: var(--if-fg-2) !important;
+    font-size: var(--lit-type-micro-size);
+    color: var(--lit-text-2) !important;
   }
   .plo-tabs {
     display: flex;
     gap: var(--if-space-7);
-    border-bottom: 1px solid var(--if-line);
+    border-block-end: 1px solid var(--lit-line-strong);
     overflow-x: auto;
     scrollbar-width: none;
   }
   .plo-tabs a {
     flex-shrink: 0;
-    font-size: var(--if-text-base);
-    color: var(--if-fg-2);
+    font-size: var(--lit-type-body-size);
+    color: var(--lit-text-2);
     min-height: 48px;
     display: flex;
     align-items: center;
     border-bottom: 2px solid transparent;
   }
   .plo-tabs a[aria-current] {
-    color: var(--if-fg);
-    border-color: var(--if-lime);
+    color: var(--lit-text-1);
+    border-color: var(--lit-text-1);
   }
   .plo-subtabs {
     display: flex;
@@ -76,13 +76,13 @@
     overflow-x: auto;
   }
   .plo-subtabs a {
-    font-size: var(--if-text-sm);
-    color: var(--if-fg-2);
+    font-size: var(--lit-type-label-size);
+    color: var(--lit-text-2);
     white-space: nowrap;
     min-height: 30px;
   }
   .plo-subtabs a[aria-current] {
-    color: var(--if-fg);
+    color: var(--lit-text-1);
   }
   .plo-home-grid {
     width: 100%;
@@ -103,9 +103,9 @@
     padding: 0 0 var(--if-space-8);
   }
   .plo-label {
-    color: var(--if-fg-2);
-    font-size: var(--if-text-sm);
-    line-height: var(--if-leading-base);
+    color: var(--lit-text-2);
+    font-size: var(--lit-type-label-size);
+    line-height: var(--lit-type-body-line);
   }
   .plo-balance-asset {
     display: flex;
@@ -123,14 +123,14 @@
     overflow-wrap: anywhere;
   }
   .plo-unit {
-    font-size: var(--if-text-md);
-    color: var(--if-fg-2);
+    font-size: var(--lit-type-notice-size);
+    color: var(--lit-text-2);
   }
   .plo .pp-asof {
     font-size: 11px;
     margin: var(--if-space-2) 0 0;
-    color: var(--if-fg-2);
-    line-height: var(--if-leading-sm);
+    color: var(--lit-text-2);
+    line-height: var(--lit-type-label-line);
   }
   .plo .pp-asof p {
     margin-top: var(--if-space-1-5);
@@ -142,12 +142,12 @@
     margin-top: var(--if-space-6);
   }
   .plo-actions [data-slot='button'] {
-    font-size: var(--if-text-sm);
+    font-size: var(--lit-type-label-size);
     gap: var(--if-space-2);
   }
   .plo-card {
-    border-radius: var(--if-r-lg);
-    background: var(--if-panel);
+    border-radius: var(--lit-radius-panel);
+    background: var(--lit-solid-bg);
     padding: var(--if-space-6);
     margin: 0 0 var(--if-space-6);
   }
@@ -155,7 +155,7 @@
     margin: 0;
   }
   .plo h2 {
-    font-size: var(--if-text-md);
+    font-size: var(--lit-type-notice-size);
     font-weight: 600;
     letter-spacing: -0.2px;
   }
@@ -168,27 +168,27 @@
     flex-wrap: wrap;
   }
   .plo-section-head > a {
-    font-size: var(--if-text-xs);
-    color: var(--if-fg-2);
+    font-size: var(--lit-type-micro-size);
+    color: var(--lit-text-2);
     min-height: 32px;
     display: flex;
     align-items: center;
   }
   .plo-section-head > a:hover {
-    color: var(--if-fg);
+    color: var(--lit-text-1);
   }
   .plo-account-status {
     display: flex;
     flex-wrap: wrap;
     gap: var(--if-space-2);
     align-items: center;
-    font-size: var(--if-text-xs);
+    font-size: var(--lit-type-micro-size);
     margin-bottom: var(--if-space-4);
   }
   .plo-account p {
-    font-size: var(--if-text-xs);
-    color: var(--if-fg-2);
-    line-height: var(--if-leading-base);
+    font-size: var(--lit-type-micro-size);
+    color: var(--lit-text-2);
+    line-height: var(--lit-type-body-line);
   }
   .plo-pending {
     font-size: 22px;
@@ -207,7 +207,7 @@
   .plo-kpi-strip a > span {
     display: block;
     font-size: 11px;
-    color: var(--if-fg-2);
+    color: var(--lit-text-2);
     margin-bottom: var(--if-space-2);
   }
   .plo-kpi-strip strong {
@@ -225,7 +225,7 @@
     list-style: none;
   }
   .plo-payment-feed li + li {
-    border-top: 1px solid var(--if-line);
+    border-block-start: 1px solid var(--lit-line-strong);
   }
   .plo-payment-feed a {
     display: flex;
@@ -242,28 +242,28 @@
     align-items: center;
     justify-content: center;
     border-radius: 50%;
-    background: var(--if-hover);
-    color: var(--if-fg-2);
+    background: var(--lit-solid-bg-raised);
+    color: var(--lit-text-2);
   }
   .plo-payment-label {
     min-width: 0;
     flex: 1;
   }
   .plo-payment-label strong {
-    font-size: var(--if-text-sm);
+    font-size: var(--lit-type-label-size);
     font-weight: 500;
     display: block;
     margin-bottom: var(--if-space-1-5);
   }
   .plo-payment-label > span {
     font-size: 11px;
-    color: var(--if-fg-2);
+    color: var(--lit-text-2);
   }
   .plo-payment-label [data-slot='status-tag'] {
     font-size: 10px;
   }
   .plo-payment-amount {
-    font-size: var(--if-text-base);
+    font-size: var(--lit-type-body-size);
     text-align: right;
   }
   .plo-payment-amount .pp-unit {
@@ -273,10 +273,10 @@
     display: none;
   }
   .plo-rail .plo-payment-label strong {
-    font-size: var(--if-text-xs);
+    font-size: var(--lit-type-micro-size);
   }
   .plo-rail .plo-payment-amount {
-    font-size: var(--if-text-xs);
+    font-size: var(--lit-type-micro-size);
   }
   .plo-rail .plo-payment-feed a {
     gap: var(--if-space-2);
@@ -286,8 +286,8 @@
     margin-bottom: var(--if-space-6);
   }
   .plo-chart-caption {
-    font-size: var(--if-text-xs);
-    color: var(--if-fg-2);
+    font-size: var(--lit-type-micro-size);
+    color: var(--lit-text-2);
     margin-bottom: var(--if-space-3) !important;
   }
   .plo-chart {
@@ -297,8 +297,8 @@
     align-items: end;
     padding-top: var(--if-space-6);
     margin-top: var(--if-space-2);
-    border-bottom: 1px solid var(--if-line);
-    background: repeating-linear-gradient(to top, transparent 0, transparent calc(25% - 1px), var(--if-line) 25%);
+    border-block-end: 1px solid var(--lit-line-strong);
+    background: repeating-linear-gradient(to top, transparent 0, transparent calc(25% - 1px), var(--lit-line-strong) 25%);
   }
   .plo-chart-slot {
     flex: 1;
@@ -310,13 +310,13 @@
   .plo-chart-slot span {
     width: 100%;
     max-width: 48px;
-    background: var(--if-fg-2);
+    background: var(--lit-text-2);
     border-radius: 3px 3px 0 0;
   }
   .plo-chart-axis {
     display: flex;
     justify-content: space-between;
-    color: var(--if-fg-2);
+    color: var(--lit-text-2);
     font-size: 11px;
     margin: var(--if-space-3) 0;
   }
@@ -325,13 +325,13 @@
     align-items: center;
     min-height: 44px;
     padding: var(--if-space-2) var(--if-space-3);
-    border-radius: var(--if-r-sm);
-    color: var(--if-fg-2);
+    border-radius: var(--lit-radius-tile);
+    color: var(--lit-text-2);
   }
   .plo-grouped a[aria-current],
   .plo-grouped a:hover {
-    color: var(--if-fg);
-    background: var(--if-hover);
+    color: var(--lit-text-1);
+    background: var(--lit-solid-bg-raised);
   }
   .tb-menu:has(.plo-grouped) {
     width: 340px;
@@ -340,49 +340,49 @@
     overflow-y: auto;
   }
   /* The existing Payments component keeps its data, filters, export and review flows. */
-  .if-business .plo .pay-section {
+  .pay-room .plo .pay-section {
     background: transparent;
     padding: 0 0 var(--if-space-7);
     border: 0;
     border-radius: 0;
   }
-  .if-business .plo .pay-section > header {
+  .pay-room .plo .pay-section > header {
     margin-bottom: var(--if-space-5);
   }
-  .if-business .plo .pp-kpis {
+  .pay-room .plo .pp-kpis {
     grid-template-columns: repeat(4, minmax(0, 1fr));
     gap: var(--if-space-5);
-    border-top: 1px solid var(--if-line);
-    border-bottom: 1px solid var(--if-line);
+    border-block-start: 1px solid var(--lit-line-strong);
+    border-block-end: 1px solid var(--lit-line-strong);
     padding: var(--if-space-5) 0;
   }
-  .if-business .plo .pp-kpi {
+  .pay-room .plo .pp-kpi {
     border: 0;
     border-radius: 0;
     padding: 0;
     background: transparent;
   }
-  .if-business .plo .pp-kpi strong,
-  .if-business .plo .pp-kpi-value {
+  .pay-room .plo .pp-kpi strong,
+  .pay-room .plo .pp-kpi-value {
     font-size: 23px;
   }
-  .if-business .plo .pp-filter-row {
+  .pay-room .plo .pp-filter-row {
     display: grid;
     grid-template-columns: repeat(4, minmax(0, 1fr));
     gap: var(--if-space-3);
     align-items: start;
   }
-  .if-business .plo .pp-filter-row > * {
+  .pay-room .plo .pp-filter-row > * {
     min-width: 0;
   }
-  .if-business .plo .pp-filter-row > :nth-child(5) {
+  .pay-room .plo .pp-filter-row > :nth-child(5) {
     grid-column: span 2;
   }
-  .if-business .plo .pp-payout-filters {
+  .pay-room .plo .pp-payout-filters {
     align-items: end;
   }
-  .if-business .plo [data-slot='table-container'] {
-    border-radius: var(--if-r-md);
+  .pay-room .plo [data-slot='table-container'] {
+    border-radius: var(--lit-radius-tile);
   }
   .plo-content {
     padding-top: var(--if-space-7);
@@ -399,18 +399,18 @@
     border-bottom: 2px solid transparent;
   }
   .plo-subtabs a[aria-current] {
-    border-color: var(--if-line);
+    border-color: var(--lit-line-strong);
   }
-  .if-business .plo .pay-section {
-    background: var(--if-panel);
+  .pay-room .plo .pay-section {
+    background: var(--lit-solid-bg);
     padding: var(--if-space-6);
-    border-radius: var(--if-r-lg);
+    border-radius: var(--lit-radius-panel);
   }
   .plo-heading {
     margin-top: 0;
   }
   .plo [data-slot='status-tag'] {
-    border-radius: var(--if-r-pill);
+    border-radius: var(--lit-radius-key);
     border-color: transparent;
     padding-inline: var(--if-space-2);
   }
@@ -425,7 +425,7 @@
     min-height: 32px;
     padding: var(--if-space-0-5) var(--if-space-1-5);
   }
-  .if-business .plo .pp-kpi-value {
+  .pay-room .plo .pp-kpi-value {
     overflow-wrap: anywhere;
   }
   .plo [data-slot='accordion-panel'] .pp-dashboard {
@@ -455,7 +455,7 @@
       gap: var(--if-space-6);
     }
     .plo-tabs a {
-      font-size: var(--if-text-xs);
+      font-size: var(--lit-type-micro-size);
       min-height: 48px;
     }
     .plo-subtabs {
@@ -473,7 +473,7 @@
       gap: var(--if-space-2);
     }
     .plo-unit {
-      font-size: var(--if-text-base);
+      font-size: var(--lit-type-body-size);
     }
     .plo-balance {
       padding-bottom: var(--if-space-7);
@@ -483,14 +483,14 @@
       flex-wrap: wrap;
     }
     .plo-heading h1 {
-      font-size: var(--if-text-xl);
+      font-size: var(--lit-type-title-size);
     }
     .plo-actions {
       gap: var(--if-space-2);
       margin-top: var(--if-space-5);
     }
     .plo-actions [data-slot='button'] {
-      font-size: var(--if-text-xs);
+      font-size: var(--lit-type-micro-size);
       padding-inline: var(--if-space-3-5);
       min-height: 44px;
     }
@@ -498,7 +498,7 @@
       width: 14px;
     }
     .plo-card,
-    .if-business .plo .pay-section {
+    .pay-room .plo .pay-section {
       padding: var(--if-space-5);
     }
     .plo .pp-asof {
@@ -509,21 +509,21 @@
       gap: 3px;
     }
     .plo-payment-label strong {
-      font-size: var(--if-text-xs);
+      font-size: var(--lit-type-micro-size);
     }
     .plo-payment-amount {
-      font-size: var(--if-text-sm);
+      font-size: var(--lit-type-label-size);
     }
-    .if-business .plo .pp-kpis {
+    .pay-room .plo .pp-kpis {
       grid-template-columns: repeat(2, minmax(0, 1fr));
     }
-    .if-business .plo .pp-filter-row {
+    .pay-room .plo .pp-filter-row {
       grid-template-columns: repeat(2, minmax(0, 1fr));
     }
-    .if-business .plo .pp-filter-row > :nth-child(5) {
+    .pay-room .plo .pp-filter-row > :nth-child(5) {
       grid-column: span 2;
     }
-    .if-business .plo .pay-section > header {
+    .pay-room .plo .pay-section > header {
       flex-direction: column;
       align-items: flex-start;
     }
