@@ -239,6 +239,7 @@ function build(env: QuantEnv, clock: (() => number) | undefined): { router: Retu
         minReturnPercent: env.QUANT_OOS_MIN_RETURN_PERCENT ?? null,
         maxDrawdownPercent: env.QUANT_OOS_MAX_DRAWDOWN_PERCENT ?? null,
         maxShortfallPercent: env.QUANT_OOS_MAX_SHORTFALL_PERCENT ?? null,
+        maxPValue: env.QUANT_OOS_MAX_P_VALUE ?? null,
       },
       holdoutStart: env.QUANT_HOLDOUT_START ?? null,
       checks: {
@@ -324,6 +325,7 @@ function setEnv(url: string): QuantEnv {
     QUANT_OOS_MIN_RETURN_PERCENT: '0',
     QUANT_OOS_MAX_DRAWDOWN_PERCENT: '50',
     QUANT_OOS_MAX_SHORTFALL_PERCENT: '50',
+    QUANT_OOS_MAX_P_VALUE: '0.05',
     QUANT_HOLDOUT_START: '2026-10-20T04:00:00.000Z',
     QUANT_CHECK_MAX_SAMPLE_GAP_PERCENT: '10',
     QUANT_CHECK_MAX_VARIANTS: '10',

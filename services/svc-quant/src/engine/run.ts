@@ -11,6 +11,7 @@ import type {
 } from '@intafaced/contracts';
 import {
   QUANT_BACKTEST_ASSUMPTIONS,
+  QUANT_CONTROL_RUNS,
   QUANT_FEE_ROLES,
   QUANT_FILL_TIMINGS,
   QUANT_SPLIT_PRESETS,
@@ -38,9 +39,10 @@ import { barSpanMs, coverageOf, type Bar, type BarSize } from './bars.js';
 import { logOf } from './log.js';
 import { metricsOf } from './metrics.js';
 import { missingMarginRules, type FeePort, type HistoryPort, type MarginRulesPort } from './ports.js';
-import { simulateSignalRules, type EquityStop, type MarginAccount } from './simulate.js';
-import { sectionsOf, verdictOf } from './verdict.js';
+import { simulateSignalRules, type EquityStop, type MarginAccount, type SimulationInput, type SimulationResult } from './simulate.js';
+import { chanceOf, sectionsOf, verdictOf } from './verdict.js';
 import { checksOf, returnOf } from './checks.js';
+import { controlSeed, median, randomSignal, seeded } from './chance.js';
 import { z } from 'zod';
 
 type FillTiming = (typeof QUANT_FILL_TIMINGS)[number];
@@ -49,7 +51,7 @@ type FillTiming = (typeof QUANT_FILL_TIMINGS)[number];
  * Part of every run key. Raise it whenever a change to the engine can change a result, so a stored run from the older
  * engine is never answered for a request the newer engine would compute differently.
  */
-export const ENGINE_VERSION = 2;
+export const ENGINE_VERSION = 3;
 
 /** Fields only the service may set (ENGINE MT-6, MT-7). A request that sends them is run, and they are ignored. */
 const SERVICE_ONLY_INPUTS = ['outOfSampleStatus', 'strategyVariantCount'] as const;
@@ -72,7 +74,7 @@ export interface AccountJudgement {
 }
 
 export const NO_JUDGEMENT: Judgement = {
-  criteria: { minTrades: null, minReturnPercent: null, maxDrawdownPercent: null, maxShortfallPercent: null },
+  criteria: { minTrades: null, minReturnPercent: null, maxDrawdownPercent: null, maxShortfallPercent: null, maxPValue: null },
   holdoutStart: null,
   checks: { maxSampleGapPercent: null, maxVariants: null, maxOffsetShiftPercent: null },
   account: { marginCallPercent: null, venue: missingMarginRules() },
@@ -139,6 +141,8 @@ export interface PreparedBacktest {
   readonly holdout: { readonly enforced: boolean; readonly fromMs: number | null; readonly refusal: QuantError | null };
   readonly ignoredInputs: readonly string[];
   readonly equityStop: EquityStop | null;
+  /** The signal inputs a search ran in place of the version's (J-algo-dev-02 #8); null for the version as saved. */
+  readonly search: { readonly searchKey: string; readonly fast: string; readonly slow: string } | null;
 }
 
 function instantOf(name: string, raw: string): number {
@@ -231,6 +235,7 @@ export async function prepareBacktest(
   fees: FeePort,
   now: number,
   judgement: Judgement = NO_JUDGEMENT,
+  search: PreparedBacktest['search'] = null,
 ): Promise<PreparedBacktest> {
   if (!strategy.modules) {
     throw new QuantError(QUANT_BACKTEST_RULES_REQUIRED, 'a bar backtest runs signal rules; this version trades by order blocks');
@@ -265,7 +270,11 @@ export async function prepareBacktest(
     throw new QuantError(QUANT_COST_UNSET, `delay — must be a whole number of bars from 0 to ${MAX_DELAY_BARS}`);
   }
 
-  const rules = compileSignalRules(strategy.modules).rules;
+  // A search variant runs the version's rules with its own averages, checked like any saved rules.
+  const modules = search
+    ? { ...strategy.modules, signal: { ...strategy.modules.signal, fast: search.fast, slow: search.slow } }
+    : strategy.modules;
+  const rules = compileSignalRules(modules).rules;
   const split = splitOf(input.split, fromMs, toMs, barSpanMs(rules.barSize as BarSize));
   const holdout = holdoutOf(input.enforceHoldout === true, judgement.holdoutStart, split?.outOfSampleFromMs ?? toMs, now);
   const account = input.simulatedAccount ? accountOf(input.simulatedAccount, await accountRulesFor(judgement.account, rules.symbol)) : null;
@@ -292,6 +301,7 @@ export async function prepareBacktest(
     holdout,
     ignoredInputs: SERVICE_ONLY_INPUTS.filter((name) => input[name] !== undefined),
     equityStop: strategy.equityStop ?? null,
+    search,
   };
   // The split and the holdout choice are part of the window.
   const windowHash = split || holdout.enforced ? hash([fromMs, toMs, split, holdout.enforced]) : hash([fromMs, toMs]);
@@ -388,6 +398,11 @@ const storedBacktestSchema = quantBacktestResultSchema
     criteria: quantVerdictCriteriaSchema.default(NO_JUDGEMENT.criteria),
     // Undefined on a run stored before the sensitivity run existed: its check says it was not run, not that bars were short.
     offsetRun: quantBacktestResultSchema.shape.offsetRun.optional(),
+    // Null on a run stored before the chance tests existed: its checks say they were not run.
+    controls: quantBacktestResultSchema.shape.controls.default(null),
+    stressRun: quantBacktestResultSchema.shape.stressRun.default(null),
+    nextOpenRun: quantBacktestResultSchema.shape.nextOpenRun.default(null),
+    search: quantBacktestResultSchema.shape.search.default(null),
     account: quantBacktestResultSchema.shape.account.default(null),
     marginEvents: quantBacktestResultSchema.shape.marginEvents.default([]),
     riskEvents: quantBacktestResultSchema.shape.riskEvents.default([]),
@@ -405,6 +420,8 @@ export function readStoredBacktest(response: unknown): StoredBacktest | null {
 export function presentBacktest(stored: StoredBacktest, runId: string): QuantBacktestResult {
   const { criteria, checkThresholds, ...rest } = stored;
   const sections = stored.split ? sectionsOf(stored, stored.split.outOfSampleFrom) : null;
+  const checks = checksOf(stored, sections, { ...checkThresholds, maxPValue: criteria.maxPValue ?? null });
+  const chance = chanceOf(checks);
   return {
     ...rest,
     offsetRun: stored.offsetRun ?? null,
@@ -412,15 +429,15 @@ export function presentBacktest(stored: StoredBacktest, runId: string): QuantBac
     metrics: metricsOf(stored),
     log: logOf(stored),
     sections,
-    verdict: verdictOf(sections, criteria),
-    checks: checksOf(stored, sections, checkThresholds),
+    verdict: verdictOf(sections, criteria, chance),
+    checks,
   };
 }
 
 export function runOnBars(prepared: PreparedBacktest, bars: readonly Bar[], variantCount: number | null = null): StoredBacktest {
   if (prepared.holdout.refusal) throw prepared.holdout.refusal;
   const barSize = prepared.rules.barSize as BarSize;
-  const simulate = (on: readonly Bar[]) =>
+  const simulate: Simulate = (on, more = {}) =>
     simulateSignalRules({
       rules: prepared.rules,
       bars: on,
@@ -431,8 +448,10 @@ export function runOnBars(prepared: PreparedBacktest, bars: readonly Bar[], vari
       delayBars: prepared.delayBars,
       account: prepared.account,
       equityStop: prepared.equityStop,
+      ...more,
     });
   const ran = simulate(bars);
+  const chance = chanceRunsOf(prepared, bars, ran, simulate);
   // The sensitivity run: the same rules and costs from the window's second traded bar, by position, so a window that
   // opens in a gap still starts one bar later. Under two bars left, there is none.
   const later = bars.slice(1);
@@ -473,6 +492,10 @@ export function runOnBars(prepared: PreparedBacktest, bars: readonly Bar[], vari
       offset === null
         ? null
         : { from: new Date(later[0]!.openTimeMs).toISOString(), returnPercent: returnOf(offset.totals), trades: offset.trades.length },
+    controls: chance.controls,
+    stressRun: chance.stressRun,
+    nextOpenRun: chance.nextOpenRun,
+    search: prepared.search,
     checkThresholds: prepared.checks,
     account: prepared.account?.rules ?? null,
     marginEvents: [...ran.marginEvents],
@@ -480,5 +503,53 @@ export function runOnBars(prepared: PreparedBacktest, bars: readonly Bar[], vari
     simulated: true,
     live: false,
     claimLabel: 'Historical simulation — not a forecast',
+  };
+}
+
+type Simulate = (
+  on: readonly Bar[],
+  more?: Partial<Pick<SimulationInput, 'feeBps' | 'slippageBps' | 'delayBars' | 'signal' | 'exitsAtNextOpen'>>,
+) => SimulationResult;
+
+/**
+ * The runs a result is tested against chance with (J-algo-dev-02 #8, #9), all on the same bars: random-signal controls
+ * at the same costs, acting as often as the strategy did; the strategy again one bar late at twice the fee rate and
+ * slippage; and, when the run filled an exit inside a bar, the strategy again with each such exit at the next bar's open.
+ */
+export function chanceRunsOf(
+  prepared: PreparedBacktest,
+  bars: readonly Bar[],
+  ran: SimulationResult,
+  simulate: Simulate,
+): Pick<StoredBacktest, 'controls' | 'stressRun' | 'nextOpenRun'> {
+  const summary = (run: SimulationResult) => ({ returnPercent: returnOf(run.totals), trades: run.trades.length });
+  // How often the strategy acted: its signal fills over the closes it could act on.
+  const acted = ran.trades.filter((trade) => trade.reason === 'signal').length;
+  const rate = bars.length ? acted / bars.length : 0;
+  // The seed comes from everything in the key but the strategy's id: the same rules, window and costs draw the same controls.
+  const seed = controlSeed(prepared.key.slice(`${BAR_BACKTEST_KEY_PREFIX}${prepared.strategyId}:`.length));
+  const draw = seeded(seed);
+  const returnPercents = Array.from({ length: QUANT_CONTROL_RUNS }, () => {
+    const control = simulate(bars, { signal: randomSignal(rate, draw) });
+    return returnOf(control.totals).value;
+  });
+  const stressed = simulate(bars, {
+    delayBars: prepared.delayBars + 1,
+    feeBps: prepared.feeBps * 2,
+    slippageBps: prepared.slippageBps * 2n,
+  });
+  const opens = new Map(bars.map((bar) => [new Date(bar.openTimeMs).toISOString(), bar.open]));
+  const insideBarFills = ran.trades.filter(
+    (trade) => (trade.reason === 'stop_loss' || trade.reason === 'take_profit') && opens.get(trade.ts) !== parseAmount(trade.barPrice),
+  ).length;
+  return {
+    controls: { runs: QUANT_CONTROL_RUNS, seed: String(seed), returnPercents, medianReturnPercent: median(returnPercents) },
+    stressRun: {
+      delayBars: prepared.delayBars + 1,
+      feeBps: prepared.feeBps * 2,
+      slippageBps: formatAmount(prepared.slippageBps * 2n),
+      ...summary(stressed),
+    },
+    nextOpenRun: { insideBarFills, ...summary(insideBarFills ? simulate(bars, { exitsAtNextOpen: true }) : ran) },
   };
 }

@@ -2,9 +2,10 @@ import type { QuantBacktestResult, QuantCheck, QuantCheckThresholds, QuantMetric
 import { QUANT_BAR_SIZES } from '@intafaced/contracts/quant-algo';
 import { formatAmount, parseAmount, sub, type Amount } from '@intafaced/ledger-client/money';
 import { percent } from './metrics.js';
+import { barReturns, controlPValue, deflatedSharpe, pText, ratioText, sharpeStats } from './chance.js';
 
 type Sections = { readonly inSample: QuantSampleSection; readonly outOfSample: QuantSampleSection };
-type Checked = Pick<QuantBacktestResult, 'totals' | 'variantCount' | 'coverage'> & {
+type Checked = Pick<QuantBacktestResult, 'totals' | 'variantCount' | 'coverage' | 'equity' | 'controls' | 'stressRun' | 'nextOpenRun'> & {
   /** Undefined: the run was stored before the sensitivity run existed. */
   readonly offsetRun?: QuantBacktestResult['offsetRun'];
 };
@@ -32,10 +33,14 @@ export function returnOf(totals: QuantBacktestResult['totals']): QuantMetric {
 
 /**
  * Every check on a result (ENGINE BT-9), from what the run stored and the owner's thresholds as they stood when it
- * finished. All six are always listed. The engine reads closed bars only and a stored run is never rewritten, so
+ * finished. All ten are always listed. The engine reads closed bars only and a stored run is never rewritten, so
  * look-ahead and repainting are ruled out by construction; a test in engine.test.ts holds the look-ahead canary.
  */
-export function checksOf(result: Checked, sections: Sections | null, thresholds: QuantCheckThresholds): QuantCheck[] {
+export function checksOf(
+  result: Checked,
+  sections: Sections | null,
+  thresholds: QuantCheckThresholds & { readonly maxPValue: string | null },
+): QuantCheck[] {
   const checks: QuantCheck[] = [];
 
   // Overfitting: how far the out-of-sample return falls below the in-sample one, in percentage points.
@@ -91,5 +96,91 @@ export function checksOf(result: Checked, sections: Sections | null, thresholds:
   });
   checks.push({ name: 'look_ahead', status: 'by_construction', threshold: null, evidence: { rule: 'closed_bars_only' } });
   checks.push({ name: 'repainting', status: 'by_construction', threshold: null, evidence: { rule: 'stored_run_immutable' } });
+  checks.push(...chanceChecksOf(result, thresholds.maxPValue));
+  return checks;
+}
+
+/**
+ * The tests of a result against chance (J-algo-dev-02 #8), each judged by its p-value against the owner's maximum, and
+ * the inside-bar fill notice (#9). The Sharpe is deflated for every trial the account made of this strategy on this
+ * symbol and bar size; the controls and the late, costly run were made with the run and stored with it.
+ */
+function chanceChecksOf(result: Checked, maxPValue: string | null): QuantCheck[] {
+  const checks: QuantCheck[] = [];
+  const trials = result.variantCount ?? 1;
+  const stats = sharpeStats(barReturns(result.totals.startCash, result.equity));
+  if (!stats) {
+    checks.push(
+      judged('deflated_sharpe', parseAmount('1'), maxPValue, {
+        trials: String(trials),
+        rawSharpe: null,
+        expectedMaxSharpe: null,
+        deflatedSharpe: null,
+        pValue: pText(1),
+      }),
+    );
+  } else {
+    const deflated = deflatedSharpe(stats, trials);
+    checks.push(
+      judged('deflated_sharpe', parseAmount(pText(deflated.pValue)), maxPValue, {
+        trials: String(trials),
+        bars: String(stats.bars),
+        rawSharpe: ratioText(deflated.rawSharpe),
+        expectedMaxSharpe: ratioText(deflated.expectedMaxSharpe),
+        deflatedSharpe: ratioText(deflated.deflatedSharpe),
+        pValue: pText(deflated.pValue),
+      }),
+    );
+  }
+  const own = returnOf(result.totals).value;
+  const controls = result.controls;
+  const stress = result.stressRun;
+  if (!controls) {
+    checks.push(notApplicable('random_control', 'not_run', maxPValue));
+    checks.push(notApplicable('late_and_costly', 'not_run', maxPValue));
+  } else {
+    const asGood = (figure: string | null) =>
+      String(controls.returnPercents.filter((c) => figure === null || c === null || parseAmount(c) >= parseAmount(figure)).length);
+    const ownP = pText(controlPValue(own, controls.returnPercents));
+    checks.push(
+      judged('random_control', parseAmount(ownP), maxPValue, {
+        controls: String(controls.runs),
+        seed: controls.seed,
+        returnPercent: own,
+        medianControlReturnPercent: controls.medianReturnPercent,
+        controlsAsGood: asGood(own),
+        pValue: ownP,
+      }),
+    );
+    if (!stress) checks.push(notApplicable('late_and_costly', 'not_run', maxPValue));
+    else {
+      const stressP = pText(controlPValue(stress.returnPercent.value, controls.returnPercents));
+      checks.push(
+        judged('late_and_costly', parseAmount(stressP), maxPValue, {
+          delayBars: String(stress.delayBars),
+          feeBps: String(stress.feeBps),
+          slippageBps: stress.slippageBps,
+          returnPercent: own,
+          stressedReturnPercent: stress.returnPercent.value,
+          controlsAsGood: asGood(stress.returnPercent.value),
+          pValue: stressP,
+        }),
+      );
+    }
+  }
+  const nextOpen = result.nextOpenRun;
+  if (!nextOpen) checks.push(notApplicable('inside_bar_fills', 'not_run', null));
+  else {
+    checks.push({
+      name: 'inside_bar_fills',
+      status: nextOpen.insideBarFills > 0 ? 'warning' : 'clear',
+      threshold: null,
+      evidence: {
+        insideBarFills: String(nextOpen.insideBarFills),
+        returnPercent: own,
+        nextOpenReturnPercent: nextOpen.returnPercent.value,
+      },
+    });
+  }
   return checks;
 }

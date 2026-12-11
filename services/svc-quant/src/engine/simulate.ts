@@ -29,6 +29,16 @@ export interface SimulationInput {
   readonly account?: MarginAccount | null;
   /** The risk screen's equity-stop floor and its policy (AL-risk-01); absent, no floor. */
   readonly equityStop?: EquityStop | null;
+  /**
+   * In place of the averages' cross, what the strategy reads at each close (J-algo-dev-02 #8's random-signal control):
+   * 1 a cross up, -1 a cross down, 0 none. Asked once at every close, in order, whatever the position.
+   */
+  readonly signal?: ((i: number, holding: boolean) => 1 | -1 | 0) | null;
+  /**
+   * A stop loss or take profit the bar reached is sold at the next bar's open instead of at its level inside the bar
+   * (J-algo-dev-02 #9). Absent, the level inside the bar.
+   */
+  readonly exitsAtNextOpen?: boolean;
 }
 
 /** An equity floor in the run's cash unit, and what happens below it. */
@@ -278,7 +288,10 @@ export function simulateSignalRules(input: SimulationInput): SimulationResult {
       const target = takeProfit === null ? null : add(entry, mul(entry, takeProfit, 'half-up'));
       const stopHit = stop !== null && bar.low <= stop;
       const targetHit = target !== null && bar.high >= target;
-      if (stopHit) {
+      if ((stopHit || targetHit) && input.exitsAtNextOpen) {
+        // Sold at the next bar's open, like a signal read on this close; a sell already queued stands.
+        if (pending === null || pending.side !== 'sell') pending = { side: 'sell', dueMs: bar.openTimeMs + input.spanMs };
+      } else if (stopHit) {
         if (targetHit) applied.add('stop_loss_first');
         fill(i, 'sell', 'stop_loss', bar.open <= stop ? bar.open : stop, true);
       } else if (targetHit) {
@@ -286,7 +299,7 @@ export function simulateSignalRules(input: SimulationInput): SimulationResult {
         fill(i, 'sell', 'take_profit', bar.open >= target ? bar.open : target, false);
       }
       // As after the venue's close: the position is closed, so a sell the strategy queued for it is dropped.
-      if ((stopHit || targetHit) && pending?.side === 'sell') pending = null;
+      if ((stopHit || targetHit) && !input.exitsAtNextOpen && pending?.side === 'sell') pending = null;
     }
     // The equity stop, against the bar's low (the worst equity reached): recorded once. A queued entry is dropped; under
     // close-out one sell closes the position at the price where equity reached the floor, or at the open when it opened
@@ -310,14 +323,16 @@ export function simulateSignalRules(input: SimulationInput): SimulationResult {
         }
       }
     }
-    // The strategy, on this close: a cross of the fast average over the slow one.
+    // The strategy, on this close: a cross of the fast average over the slow one, or the signal given in its place.
     const f: Amount | null = fast[i] ?? null;
     const s: Amount | null = slow[i] ?? null;
     const pf: Amount | null = i > 0 ? (fast[i - 1] ?? null) : null;
     const ps: Amount | null = i > 0 ? (slow[i - 1] ?? null) : null;
-    if (pending === null && f !== null && s !== null && pf !== null && ps !== null) {
-      const crossedUp: boolean = pf <= ps && f > s;
-      const crossedDown: boolean = pf >= ps && f < s;
+    const given = input.signal ? input.signal(i, qty > 0n) : null;
+    const averaged = f !== null && s !== null && pf !== null && ps !== null;
+    if (pending === null && (given !== null || averaged)) {
+      const crossedUp: boolean = given !== null ? given === 1 : pf! <= ps! && f! > s!;
+      const crossedDown: boolean = given !== null ? given === -1 : pf! >= ps! && f! < s!;
       const side: 'buy' | 'sell' | null = crossedUp && qty === 0n ? 'buy' : crossedDown && qty > 0n ? 'sell' : null;
       if (side === 'buy' && reduceOnly) {
         rejected.push({ ts: new Date(bar.openTimeMs).toISOString(), side, reason: 'reduce_only' });

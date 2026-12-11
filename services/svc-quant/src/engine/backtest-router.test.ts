@@ -378,7 +378,8 @@ describe('history read', () => {
 });
 
 describe('honest results: split, computed verdict, variant count (AL-backtest-04)', () => {
-  const CRITERIA = { minTrades: '0', minReturnPercent: '-100', maxDrawdownPercent: '100', maxShortfallPercent: null };
+  // The chance maximum is set wide (1): this test is about the out-of-sample criteria, not chance (#8 tests that).
+  const CRITERIA = { minTrades: '0', minReturnPercent: '-100', maxDrawdownPercent: '100', maxShortfallPercent: null, maxPValue: '1' };
 
   it('splits off the latest third, computes the verdict, names the blank criterion, and ignores a typed verdict', async () => {
     const { a } = setup({ judgement: { ...NO_JUDGEMENT, criteria: CRITERIA } });
@@ -446,7 +447,7 @@ describe('honest results: split, computed verdict, variant count (AL-backtest-04
     // The sensitivity run starts at the window's second bar.
     expect(first.offsetRun).toMatchObject({ from: new Date(T0 + HOUR).toISOString() });
     const checks = Object.fromEntries(first.checks.map((check) => [check.name, check]));
-    expect(first.checks).toHaveLength(6);
+    expect(first.checks).toHaveLength(10);
     expect(checks.sample_gap).toMatchObject({ status: 'clear', threshold: '1000' });
     expect(checks.variant_count).toMatchObject({ status: 'clear', evidence: { variants: '1' } });
     expect(checks.bar_offset).toMatchObject({ status: 'not_set', threshold: null });
@@ -696,5 +697,145 @@ describe('risk screen (AL-risk-01)', () => {
     expect(floored.trades.filter((t) => t.reason === 'close_out')).toHaveLength(1);
     expect(floored.totals.openQty).toBe('0');
     expect(floored.assumptions).toContain('equity_stop_at_bar_low');
+  });
+});
+
+/** Every out-of-sample criterion set wide (TEST), so only the chance tests can keep a verdict from passing. */
+const WIDE = { minTrades: '0', minReturnPercent: '-100', maxDrawdownPercent: '100', maxShortfallPercent: '1000' };
+
+describe('J-algo-dev-02 #8 a search of 20 variants, tested against chance', () => {
+  const grid = { fast: ['1', '2', '3', '4', '5'], slow: ['2', '3', '4', '5', '6', '7'] };
+
+  it('runs every fast and slow pair as its own stored run, each counting all 20 trials, and deflates the Sharpe for them', async () => {
+    const { a, runs } = setup({ judgement: { ...NO_JUDGEMENT, criteria: { ...WIDE, maxPValue: '0.05' } } });
+    const strategy = await saved(a);
+    const search = await a.backtest.search({ ...request(strategy.id), split: { preset: '1/3' }, grid });
+    expect(search.variants).toHaveLength(20);
+    expect(search.variants.map((v) => `${v.fast}/${v.slow}`)).toContain('5/7');
+    expect(new Set(search.variants.map((v) => v.runId)).size).toBe(20);
+    expect(search.variants.every((v) => v.variantCount === 20)).toBe(true);
+    expect((await runs.list({ from: null, to: null, kind: 'backtest', userId: ACCOUNT_A, limit: 50, cursor: null })).runs).toHaveLength(20);
+
+    const opened = await a.backtest.result({ runId: search.variants[0]!.runId });
+    expect(opened.search).toMatchObject({ fast: '1', slow: '2', searchKey: search.searchKey });
+    const named = Object.fromEntries(opened.checks.map((check) => [check.name, check]));
+    // The deflated Sharpe sits beside the raw one: the raw less what the best of 20 luck-only trials would show.
+    const sharpe = named.deflated_sharpe!;
+    expect(sharpe.threshold).toBe('0.05');
+    expect(sharpe.evidence.trials).toBe('20');
+    const raw = Number(sharpe.evidence.rawSharpe);
+    const benchmark = Number(sharpe.evidence.expectedMaxSharpe);
+    expect(benchmark).toBeGreaterThan(0);
+    expect(Number(sharpe.evidence.deflatedSharpe)).toBeCloseTo(raw - benchmark, 3);
+    // The same pair run alone is one trial, which expects no luck at all: only the search's 20 trials deflate it.
+    const fresh = setup({ judgement: { ...NO_JUDGEMENT, criteria: { ...WIDE, maxPValue: '0.05' } } });
+    const once = await fresh.a.backtest.start({ ...request((await saved(fresh.a)).id), split: { preset: '1/3' } });
+    const alone = once.checks.find((check) => check.name === 'deflated_sharpe')!;
+    expect(alone.evidence).toMatchObject({ trials: '1', expectedMaxSharpe: '0.0000', rawSharpe: sharpe.evidence.rawSharpe });
+
+    // The random-signal control: 39 controls on the same bars and costs, the run's return against them.
+    const control = named.random_control!;
+    expect(opened.controls).toMatchObject({ runs: 39 });
+    expect(opened.controls!.returnPercents).toHaveLength(39);
+    expect(control.evidence).toMatchObject({ controls: '39', returnPercent: opened.metrics.returns.netPercent.value });
+    const asGood = Number(control.evidence.controlsAsGood);
+    expect(control.evidence.pValue).toBe(((1 + asGood) / 40).toFixed(4));
+    // The run again one bar late and at double costs.
+    expect(opened.stressRun).toMatchObject({ delayBars: 1, feeBps: 20, slippageBps: '0' });
+    expect(named.late_and_costly!.evidence).toMatchObject({
+      delayBars: '1',
+      feeBps: '20',
+      stressedReturnPercent: opened.stressRun!.returnPercent.value,
+    });
+    // The same controls come back on every read: they are stored with the run, from a seed of its key.
+    expect((await a.backtest.result({ runId: opened.runId })).controls).toEqual(opened.controls);
+  });
+
+  it('reads not distinguishable from chance, never passed, when any chance test is over the maximum', async () => {
+    const strict = setup({ judgement: { ...NO_JUDGEMENT, criteria: { ...WIDE, maxPValue: '0.05' } } });
+    const strategy = await saved(strict.a);
+    const result = await strict.a.backtest.start({ ...request(strategy.id), split: { preset: '1/3' } });
+    const failed = result.checks.filter((check) => ['deflated_sharpe', 'random_control', 'late_and_costly'].includes(check.name));
+    expect(failed.some((check) => check.status === 'warning')).toBe(true);
+    expect(result.verdict.status).toBe('failed');
+    expect(result.verdict.reasons).toEqual(['not_distinguishable_from_chance']);
+    // The same run judged with a maximum every p-value meets passes: only the chance tests stood in its way.
+    const loose = setup({ judgement: { ...NO_JUDGEMENT, criteria: { ...WIDE, maxPValue: '1' } } });
+    const same = await saved(loose.a);
+    const passed = await loose.a.backtest.start({ ...request(same.id), split: { preset: '1/3' } });
+    expect(passed.verdict).toMatchObject({ status: 'passed', reasons: [] });
+    // A blank maximum is named and the verdict is inconclusive, never passed.
+    const blank = setup({ judgement: { ...NO_JUDGEMENT, criteria: { ...WIDE, maxPValue: null } } });
+    const third = await saved(blank.a);
+    const unjudged = await blank.a.backtest.start({ ...request(third.id), split: { preset: '1/3' } });
+    expect(unjudged.verdict).toMatchObject({ status: 'inconclusive', unset: ['maxPValue'] });
+  });
+
+  it('checks several strategies together, each p-value Holm-corrected, and refuses a blank maximum by name', async () => {
+    const { a } = setup({ judgement: { ...NO_JUDGEMENT, criteria: { ...WIDE, maxPValue: '0.05' } } });
+    const first = await saved(a);
+    const second = await a.studio.save({
+      name: 'cross two',
+      blocks: [],
+      modules: { ...RULES, signal: { ...RULES.signal, slow: '3' } },
+      risk: { maxDrawdown: '500', maxNotional: '10000', kill: '100' },
+      cash: '1000',
+      environment: 'paper',
+      clientStrategyId: 'client-rules-two',
+      idempotencyKey: 'studio.save:client-rules-two',
+    });
+    const one = await a.backtest.start(request(first.id));
+    const two = await a.backtest.start(request(second.id));
+    const together = await a.backtest.chance({ runIds: [one.runId, two.runId] });
+    expect(together.maxPValue).toBe('0.05');
+    expect(together.rows.map((row) => row.strategyId)).toEqual([first.id, second.id]);
+    const ps = together.rows.map((row) => Number(row.pValue));
+    // Holm with two: the smaller doubles, the larger stays, and neither falls below the one before it.
+    const [low, high] = ps[0]! <= ps[1]! ? [0, 1] : [1, 0];
+    expect(Number(together.rows[low]!.holmPValue)).toBeCloseTo(Math.min(1, 2 * ps[low]!), 4);
+    expect(Number(together.rows[high]!.holmPValue)).toBeCloseTo(Math.max(Math.min(1, 2 * ps[low]!), ps[high]!), 4);
+    for (const row of together.rows) expect(row.distinguishable).toBe(Number(row.holmPValue) <= 0.05);
+
+    const blank = setup({ judgement: { ...NO_JUDGEMENT, criteria: { ...WIDE, maxPValue: null } } });
+    const s = await saved(blank.a);
+    const r = await blank.a.backtest.start(request(s.id));
+    await expect(blank.a.backtest.chance({ runIds: [r.runId, r.runId] })).rejects.toThrow(/quant\.chance_p_value_unset/);
+  });
+
+  it('refuses a search with no pair, a repeated input, or more pairs than one search may try, running nothing', async () => {
+    const { a, runs } = setup();
+    const strategy = await saved(a);
+    await expect(a.backtest.search({ ...request(strategy.id), grid: { fast: ['5'], slow: ['3'] } })).rejects.toThrow(
+      /quant\.search_invalid/,
+    );
+    await expect(a.backtest.search({ ...request(strategy.id), grid: { fast: ['1', '1'], slow: ['3'] } })).rejects.toThrow(/repeats/);
+    const many = Array.from({ length: 7 }, (_, i) => String(i + 1));
+    const more = Array.from({ length: 7 }, (_, i) => String(i + 20));
+    await expect(a.backtest.search({ ...request(strategy.id), grid: { fast: many, slow: more } })).rejects.toThrow(/more than the 25/);
+    expect((await runs.list({ from: null, to: null, kind: 'backtest', userId: ACCOUNT_A, limit: 10, cursor: null })).runs).toEqual([]);
+  });
+});
+
+describe('J-algo-dev-02 #9 a scalping exit filled inside a bar', () => {
+  it('names each fill assumed inside a bar and shows the same run with those fills at the next bar open beside it', async () => {
+    const { a } = setup();
+    // A tight take profit: the bar after the entry reaches it, and the run assumes a fill at that level inside the bar.
+    const strategy = await saved(a, { ...RULES, exit: { stopLossPercent: '', takeProfitPercent: '5' } });
+    const result = await a.backtest.start(request(strategy.id));
+    const exit = result.trades.find((trade) => trade.reason === 'take_profit');
+    expect(exit).toMatchObject({ barPrice: '115.5' });
+    expect(result.nextOpenRun).toMatchObject({ insideBarFills: 1 });
+    const check = result.checks.find((c) => c.name === 'inside_bar_fills')!;
+    expect(check.status).toBe('warning');
+    expect(check.evidence).toMatchObject({
+      insideBarFills: '1',
+      returnPercent: result.metrics.returns.netPercent.value,
+      nextOpenReturnPercent: result.nextOpenRun!.returnPercent.value,
+    });
+    expect(check.evidence.nextOpenReturnPercent).not.toBe(check.evidence.returnPercent);
+    // A strategy with no exit inside a bar raises no notice, and its next-open run is the run itself.
+    const other = setup();
+    const plain = await other.a.backtest.start(request((await saved(other.a)).id));
+    expect(plain.checks.find((c) => c.name === 'inside_bar_fills')).toMatchObject({ status: 'clear', evidence: { insideBarFills: '0' } });
   });
 });

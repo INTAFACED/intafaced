@@ -338,12 +338,17 @@ export function quantOutOfSampleFrom(
 }
 
 /** The owner's out-of-sample criteria a verdict is judged against (ENGINE MT-7). Each null one is not set. */
-export const QUANT_VERDICT_CRITERIA = ['minTrades', 'minReturnPercent', 'maxDrawdownPercent', 'maxShortfallPercent'] as const;
+export const QUANT_VERDICT_CRITERIA = ['minTrades', 'minReturnPercent', 'maxDrawdownPercent', 'maxShortfallPercent', 'maxPValue'] as const;
 export const quantVerdictCriteriaSchema = z.object({
   minTrades: z.string().nullable(),
   minReturnPercent: z.string().nullable(),
   maxDrawdownPercent: z.string().nullable(),
   maxShortfallPercent: z.string().nullable(),
+  /**
+   * The largest chance a result's edge is luck that still lets it pass (J-algo-dev-02 #8): every chance test's p-value
+   * must be at or under it. Default null, so a run stored before it existed reads it as not set.
+   */
+  maxPValue: z.string().nullable().default(null),
 });
 export type QuantVerdictCriteria = z.infer<typeof quantVerdictCriteriaSchema>;
 export const QUANT_VERDICT_STATUSES = ['passed', 'failed', 'inconclusive'] as const;
@@ -353,7 +358,22 @@ export const QUANT_VERDICT_STATUSES = ['passed', 'failed', 'inconclusive'] as co
  * blank threshold reads `not_set` and raises no warning; a check the run cannot make reads `not_applicable` with why.
  * Look-ahead and repainting cannot happen by how the engine is built, and say so.
  */
-export const QUANT_CHECKS = ['sample_gap', 'variant_count', 'bar_offset', 'bar_type', 'look_ahead', 'repainting'] as const;
+export const QUANT_CHECKS = [
+  'sample_gap',
+  'variant_count',
+  'bar_offset',
+  'bar_type',
+  'look_ahead',
+  'repainting',
+  'deflated_sharpe',
+  'random_control',
+  'late_and_costly',
+  'inside_bar_fills',
+] as const;
+/** The checks that test a result against chance (J-algo-dev-02 #8): failing any, it reads not distinguishable from chance. */
+export const QUANT_CHANCE_CHECKS = ['deflated_sharpe', 'random_control', 'late_and_costly'] as const;
+/** Random-signal controls each bar backtest runs beside itself, so the smallest p-value one can show is 1 in 40. */
+export const QUANT_CONTROL_RUNS = 39;
 export const QUANT_CHECK_STATUSES = ['warning', 'clear', 'not_set', 'not_applicable', 'by_construction'] as const;
 export const quantCheckThresholdsSchema = z.object({
   maxSampleGapPercent: z.string().nullable(),
@@ -492,6 +512,31 @@ export const quantSampleSectionSchema = z.object({
 });
 export type QuantSampleSection = z.infer<typeof quantSampleSectionSchema>;
 
+/** The random-signal controls of a run: how many, the seed, each control's return, and how many matched or beat the run. */
+export const quantControlsSchema = z.object({
+  runs: z.number().int().positive(),
+  seed: z.string(),
+  /** Each control's whole-window return in percent, in the order they ran; a null one had no defined return. */
+  returnPercents: z.array(z.string().nullable()),
+  medianReturnPercent: z.string().nullable(),
+});
+/** The run again one bar later than its own delay, at twice its fee rate and slippage. */
+export const quantStressRunSchema = z.object({
+  delayBars: z.number().int().nonnegative(),
+  feeBps: z.number().int().nonnegative(),
+  slippageBps: decimalText,
+  returnPercent: quantMetricSchema,
+  trades: z.number().int().nonnegative(),
+});
+/** Fills the run assumed inside a bar, and its return with each filled at the next bar's open instead. */
+export const quantNextOpenRunSchema = z.object({
+  insideBarFills: z.number().int().nonnegative(),
+  returnPercent: quantMetricSchema,
+  trades: z.number().int().nonnegative(),
+});
+/** The signal inputs one search variant ran with in place of the version's. */
+export const quantSearchParamsSchema = z.object({ searchKey: z.string(), fast: z.string(), slow: z.string() });
+
 export const quantBacktestResultSchema = z.object({
   runId: z.string(),
   runKey: z.string(),
@@ -555,6 +600,20 @@ export const quantBacktestResultSchema = z.object({
    * it starts. Null when it was not made; the `bar_offset` check says why (too few bars, or a run stored before it).
    */
   offsetRun: z.object({ from: z.string(), returnPercent: quantMetricSchema, trades: z.number().int().nonnegative() }).nullable(),
+  /**
+   * Random-signal controls on the same bars and costs (J-algo-dev-02 #8): entries and exits at random closes, as often
+   * as the strategy itself entered, from a seed derived from the run key. Null on a run stored before they existed.
+   */
+  controls: quantControlsSchema.nullable(),
+  /** The same rules run again one bar late and at double fees and slippage (J-algo-dev-02 #8). Null as for `controls`. */
+  stressRun: quantStressRunSchema.nullable(),
+  /**
+   * Exits the run filled inside a bar (a stop loss or take profit at its level), and the same run with every one of them
+   * filled at the next bar's open instead (J-algo-dev-02 #9). Null as for `controls`.
+   */
+  nextOpenRun: quantNextOpenRunSchema.nullable(),
+  /** The parameters a search tried on this run, over the version's own; null for a run of the version as saved. */
+  search: quantSearchParamsSchema.nullable(),
   /** Overfitting, look-ahead and repainting checks, derived on every read; every check is listed, none is hidden. */
   checks: z.array(quantCheckSchema),
   log: z.array(quantBacktestLogLineSchema),
@@ -563,6 +622,43 @@ export const quantBacktestResultSchema = z.object({
   claimLabel: z.literal('Historical simulation — not a forecast'),
 });
 export type QuantBacktestResult = z.infer<typeof quantBacktestResultSchema>;
+
+/** The signal inputs a search tries (J-algo-dev-02 #8): whole bar counts, each list without repeats. */
+const searchBars = z
+  .array(z.string().regex(/^\d{1,4}$/))
+  .min(1)
+  .max(25);
+export const quantSearchGridSchema = z.object({ fast: searchBars, slow: searchBars });
+export const quantSearchResultSchema = z.object({
+  searchKey: z.string(),
+  /** Every variant the search tried, in the order it ran each. */
+  variants: z.array(
+    z.object({
+      runId: z.string(),
+      fast: z.string(),
+      slow: z.string(),
+      variantCount: z.number().int().positive().nullable(),
+      returnPercent: quantMetricSchema,
+      verdict: z.enum(QUANT_VERDICT_STATUSES),
+    }),
+  ),
+});
+export type QuantSearchResult = z.infer<typeof quantSearchResultSchema>;
+/** Runs checked against chance together, each p-value with its Holm correction. */
+export const quantChanceTogetherSchema = z.object({
+  maxPValue: z.string(),
+  rows: z.array(
+    z.object({
+      runId: z.string(),
+      strategyId: z.string(),
+      strategyVersion: z.number().int().positive(),
+      pValue: z.string(),
+      holmPValue: z.string(),
+      distinguishable: z.boolean(),
+    }),
+  ),
+});
+export type QuantChanceTogether = z.infer<typeof quantChanceTogetherSchema>;
 
 /** One stored bar backtest of the caller's, as the run history lists it: newest first, with its label. */
 export const quantBacktestHistoryRowSchema = z.object({
@@ -1106,6 +1202,8 @@ export const QUANT_OWNER_CRITERIA = [
   'oos.minReturnPercent',
   'oos.maxDrawdownPercent',
   'oos.maxShortfallPercent',
+  /** The largest p-value a result's chance tests may show and still pass (J-algo-dev-02 #8). */
+  'oos.maxPValue',
   /** The platform's live switch for strategies (ENGINE E-4, AL-risk-01's `quant.live`): `on`, or blank for off. */
   'live.enabled',
   /** How many listings one page of the library review queue holds (AL-library-03); blank refuses the queue. */

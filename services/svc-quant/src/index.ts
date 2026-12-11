@@ -123,6 +123,7 @@ export const appRouter = createQuantRouter({
       minReturnPercent: env.QUANT_OOS_MIN_RETURN_PERCENT ?? null,
       maxDrawdownPercent: env.QUANT_OOS_MAX_DRAWDOWN_PERCENT ?? null,
       maxShortfallPercent: env.QUANT_OOS_MAX_SHORTFALL_PERCENT ?? null,
+      maxPValue: env.QUANT_OOS_MAX_P_VALUE ?? null,
     },
     holdoutStart: env.QUANT_HOLDOUT_START ?? null,
     checks: {

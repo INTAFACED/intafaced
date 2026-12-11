@@ -40,6 +40,11 @@
     "caller": "jurisdiction"
   },
   {
+    "path": "backtest.chance",
+    "type": "query",
+    "caller": "jurisdiction"
+  },
+  {
     "path": "backtest.fee",
     "type": "query",
     "caller": "jurisdiction"
@@ -76,6 +81,11 @@
   },
   {
     "path": "backtest.run",
+    "type": "mutation",
+    "caller": "jurisdiction"
+  },
+  {
+    "path": "backtest.search",
     "type": "mutation",
     "caller": "jurisdiction"
   },

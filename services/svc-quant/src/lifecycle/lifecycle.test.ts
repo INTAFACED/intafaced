@@ -95,7 +95,7 @@ function setup() {
     // The boot values leave the shortfall blank, as the test stack does: no run can pass until an operator sets it.
     judgement: {
       ...NO_JUDGEMENT,
-      criteria: { minTrades: '0', minReturnPercent: '-100', maxDrawdownPercent: '100', maxShortfallPercent: null },
+      criteria: { minTrades: '0', minReturnPercent: '-100', maxDrawdownPercent: '100', maxShortfallPercent: null, maxPValue: '1' },
     },
   });
   const writer = app.createCaller(signed(OPERATOR, ['admin:write']));

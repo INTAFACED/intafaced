@@ -15,6 +15,8 @@ import {
   QUANT_MONTECARLO_RUNS_UNSET,
   QUANT_RUN_IMMUTABLE,
   QUANT_RUN_NOT_FOUND,
+  QUANT_CHANCE_P_VALUE_UNSET,
+  QUANT_SEARCH_INVALID,
   QuantError,
 } from '../errors.js';
 import { QUANT_RUN_LABEL_MAX } from '@intafaced/contracts/quant-algo';
@@ -29,7 +31,13 @@ import {
   QUANT_BACKTEST_RESULT,
   QUANT_BACKTEST_RUN,
   QUANT_BACKTEST_START,
+  QUANT_BACKTEST_SEARCH,
+  QUANT_BACKTEST_CHANCE,
 } from '@intafaced/contracts/quant-backtest-procedures';
+import type { QuantBacktestInput, QuantBacktestResult, QuantSearchResult } from '@intafaced/contracts/quant-algo';
+import { createHash } from 'node:crypto';
+import { returnOf } from '../engine/checks.js';
+import { chanceTogether, searchPairs } from '../engine/search.js';
 import { QUANT_BACKTEST_REPORT } from '@intafaced/contracts/quant-result-share-procedures';
 import { type QuantContext, claimKeyIdempotency } from '../key-api/key-api.js';
 import { type RunResultBody } from '../runs/types.js';
@@ -62,6 +70,88 @@ export function backtestRoutes(core: QuantCore) {
     accountOf,
     ownedBar,
   } = core;
+
+  /**
+   * One bar backtest of a saved version, as `backtest.start` runs it. A search variant passes its own averages and the
+   * number of trials it counts for: every variant of one search counts all of the search's trials (J-algo-dev-02 #8).
+   */
+  async function startOne(
+    accountId: string,
+    input: QuantBacktestInput,
+    search: { readonly searchKey: string; readonly fast: string; readonly slow: string } | null = null,
+    trials: number | null = null,
+  ): Promise<QuantBacktestResult> {
+    const found = await strategies.get({ accountId, id: input.strategyId });
+    const version = found && !found.deletedAt ? found.versions.find((row) => row.version === input.strategyVersion) : undefined;
+    if (!found || !version) missingStrategy();
+    const prepared = await prepareBacktest(
+      input,
+      {
+        id: found.id,
+        version: version.version,
+        modules: version.modules,
+        risk: version.risk,
+        equityStop: await equityStopOf(accountId, found.id),
+      },
+      fees,
+      now(),
+      // The owner's out-of-sample criteria as they stand now: an operator's stored value wins over the boot one.
+      { ...judgement, criteria: verdictCriteriaOf(await lifecycle.criteria(), judgement.criteria) },
+      search,
+    );
+    // What this request sent that only the service may set is named on the answer, also when it replays a run.
+    const withRun = async (result: StoredBacktest) => {
+      const row = await runs.replay(accountId, prepared.key);
+      return presentBacktest({ ...result, ignoredInputs: [...prepared.ignoredInputs] }, row?.id ?? '');
+    };
+    const prior = await runs.replay(accountId, prepared.key);
+    if (prior?.finished && prior.outcome === 'ok') {
+      // A stored result is read back, never run again; one that no longer reads is refused, not replaced.
+      const stored = readStoredBacktest(prior.response);
+      if (!stored) throw new QuantError(QUANT_RUN_IMMUTABLE, 'run — its stored result cannot be read; it is not run again');
+      return withRun(stored);
+    }
+    // Bars are read before the run row, so a history read that fails stores nothing and the same key can run later.
+    const bars = await readWindowBars(prepared, history);
+    const result = await trackRun(
+      runs,
+      {
+        userId: accountId,
+        idempotencyKey: prepared.key,
+        kind: 'backtest',
+        strategyId: found.id,
+        strategyVersion: version.version,
+      },
+      async () => {
+        // This run is one more variant: the account's earlier distinct runs of the family, and this one.
+        const earlier = await runs.variantCount({
+          userId: accountId,
+          strategyId: found.id,
+          symbol: prepared.rules.symbol,
+          barSize: prepared.rules.barSize,
+          keyPrefix: BAR_BACKTEST_KEY_PREFIX,
+        });
+        return runOnBars(prepared, bars, trials ?? earlier + 1);
+      },
+      (value, err) => ({
+        detail: err
+          ? null
+          : {
+              equityCurve: value.equity,
+              trades: value.trades.map((trade) => ({ ts: trade.ts, symbol: value.symbol, qty: trade.qty, price: trade.price })),
+              costs: null,
+              pnl: value.totals.net,
+              simulated: true,
+              live: false,
+              environment: 'backtest',
+              kind: 'simulated',
+              claimLabel: value.claimLabel,
+            },
+        response: err ? null : value,
+      }),
+    );
+    return withRun(result);
+  }
   return router({
     run: mountRecord(
       QUANT_BACKTEST_RUN,
@@ -198,79 +288,91 @@ export function backtestRoutes(core: QuantCore) {
             const accountId = accountOf(ctx, input.accountId);
             // A key sends an Idempotency-Key; the same key for a different request runs nothing (J-algo-dev-14 #4).
             await claimKeyIdempotency(ctx as QuantContext, accountId, 'backtest.start', input, keyIdempotency, new Date(now()));
-            const found = await strategies.get({ accountId, id: input.strategyId });
-            const version = found && !found.deletedAt ? found.versions.find((row) => row.version === input.strategyVersion) : undefined;
-            if (!found || !version) missingStrategy();
-            const prepared = await prepareBacktest(
-              input,
-              {
-                id: found.id,
-                version: version.version,
-                modules: version.modules,
-                risk: version.risk,
-                equityStop: await equityStopOf(accountId, found.id),
-              },
-              fees,
-              now(),
-              // The owner's out-of-sample criteria as they stand now: an operator's stored value wins over the boot one.
-              { ...judgement, criteria: verdictCriteriaOf(await lifecycle.criteria(), judgement.criteria) },
-            );
-            // What this request sent that only the service may set is named on the answer, also when it replays a run.
-            const withRun = async (result: StoredBacktest) => {
-              const row = await runs.replay(accountId, prepared.key);
-              return presentBacktest({ ...result, ignoredInputs: [...prepared.ignoredInputs] }, row?.id ?? '');
-            };
-            const prior = await runs.replay(accountId, prepared.key);
-            if (prior?.finished && prior.outcome === 'ok') {
-              // A stored result is read back, never run again; one that no longer reads is refused, not replaced.
-              const stored = readStoredBacktest(prior.response);
-              if (!stored) throw new QuantError(QUANT_RUN_IMMUTABLE, 'run — its stored result cannot be read; it is not run again');
-              return withRun(stored);
-            }
-            // Bars are read before the run row, so a history read that fails stores nothing and the same key can run later.
-            const bars = await readWindowBars(prepared, history);
-            const result = await trackRun(
-              runs,
-              {
-                userId: accountId,
-                idempotencyKey: prepared.key,
-                kind: 'backtest',
-                strategyId: found.id,
-                strategyVersion: version.version,
-              },
-              async () => {
-                // This run is one more variant: the account's earlier distinct runs of the family, and this one.
-                const earlier = await runs.variantCount({
-                  userId: accountId,
-                  strategyId: found.id,
-                  symbol: prepared.rules.symbol,
-                  barSize: prepared.rules.barSize,
-                  keyPrefix: BAR_BACKTEST_KEY_PREFIX,
-                });
-                return runOnBars(prepared, bars, earlier + 1);
-              },
-              (value, err) => ({
-                detail: err
-                  ? null
-                  : {
-                      equityCurve: value.equity,
-                      trades: value.trades.map((trade) => ({ ts: trade.ts, symbol: value.symbol, qty: trade.qty, price: trade.price })),
-                      costs: null,
-                      pnl: value.totals.net,
-                      simulated: true,
-                      live: false,
-                      environment: 'backtest',
-                      kind: 'simulated',
-                      claimLabel: value.claimLabel,
-                    },
-                response: err ? null : value,
-              }),
-            );
-            return withRun(result);
+            return await startOne(accountId, input);
           } catch (err) {
             toTrpc(err);
           }
         }),
+      quantRefusal,
+    ),
+
+    /**
+     * A search over the signal's averages (J-algo-dev-02 #8): each fast and slow pair with fast under slow, run in full
+     * and stored like any backtest, one after another. Every variant counts all the search's trials, so its checks
+     * deflate the Sharpe for every one. A pair already run reads back its stored run.
+     */
+    search: mountRecord(
+      QUANT_BACKTEST_SEARCH,
+      async ({ input, ctx }) =>
+        withQuantSpan('quant.backtest.search', { language: 'rules' }, async () => {
+          try {
+            const accountId = accountOf(ctx, input.accountId);
+            await claimKeyIdempotency(ctx as QuantContext, accountId, 'backtest.search', input, keyIdempotency, new Date(now()));
+            const { grid, ...run } = input;
+            const pairs = searchPairs(grid);
+            const found = await strategies.get({ accountId, id: input.strategyId });
+            const version = found && !found.deletedAt ? found.versions.find((row) => row.version === input.strategyVersion) : undefined;
+            if (!found || !version) missingStrategy();
+            if (!version.modules) {
+              throw new QuantError(QUANT_SEARCH_INVALID, 'search — a search varies signal rules; this version trades by order blocks');
+            }
+            const before = await runs.variantCount({
+              userId: accountId,
+              strategyId: found.id,
+              symbol: version.modules.symbol.trim(),
+              barSize: version.modules.barSize,
+              keyPrefix: BAR_BACKTEST_KEY_PREFIX,
+            });
+            const searchKey = createHash('sha256')
+              .update(JSON.stringify([run, pairs]))
+              .digest('hex')
+              .slice(0, 12);
+            const variants: QuantSearchResult['variants'] = [];
+            for (const pair of pairs) {
+              const result = await startOne(accountId, run, { searchKey, ...pair }, before + pairs.length);
+              variants.push({
+                runId: result.runId,
+                ...pair,
+                variantCount: result.variantCount,
+                returnPercent: returnOf(result.totals),
+                verdict: result.verdict.status,
+              });
+            }
+            return { searchKey, variants };
+          } catch (err) {
+            toTrpc(err);
+          }
+        }),
+      quantRefusal,
+    ),
+
+    /**
+     * Stored runs of the caller's checked against chance together (J-algo-dev-02 #8): each run's p-value is the largest
+     * of its chance tests, Holm-corrected for how many runs are checked. Over the owner's maximum, a run is not
+     * distinguishable from chance. Nothing is stored.
+     */
+    chance: mountRecord(
+      QUANT_BACKTEST_CHANCE,
+      async ({ input, ctx }) => {
+        try {
+          const userId = accountOf(ctx, input.accountId);
+          const maxPValue = verdictCriteriaOf(await lifecycle.criteria(), judgement.criteria).maxPValue;
+          if (maxPValue === null) {
+            throw new QuantError(QUANT_CHANCE_P_VALUE_UNSET, 'maximum p-value — the owner has not set it; nothing is assumed');
+          }
+          const ids = [...new Set(input.runIds)];
+          const read = [];
+          for (const id of ids) {
+            const row = await runs.get({ userId, id });
+            const stored = row && isBarBacktest(row) ? readStoredBacktest(row.response) : null;
+            if (!row || !stored) throw new QuantError(QUANT_RUN_NOT_FOUND, `run ${id} not found`);
+            read.push(presentBacktest(stored, row.id));
+          }
+          return chanceTogether(read, maxPValue);
+        } catch (err) {
+          toTrpc(err);
+        }
+      },
       quantRefusal,
     ),
 

@@ -6,6 +6,9 @@ import {
   quantBacktestHistorySchema,
   quantBacktestInputSchema,
   quantBacktestResultSchema,
+  quantChanceTogetherSchema,
+  quantSearchGridSchema,
+  quantSearchResultSchema,
 } from './quant-algo.js';
 import { quantMonteCarloSchema } from './quant-research.js';
 import {
@@ -276,6 +279,74 @@ export const QUANT_BACKTEST_MONTE_CARLO = defineProcedure({
     { verdict: 'accept', input: { runId: 'r-1', seed: 7 } },
     { verdict: 'refuse', input: { runId: 'r-1', seed: -1 } },
     { verdict: 'refuse', input: { runId: '', seed: 7 } },
+  ],
+});
+
+/** The most variants one search may try (J-algo-dev-02 #8): a search runs each one in full, controls included. */
+export const QUANT_SEARCH_VARIANTS_MAX = 25;
+
+/**
+ * A search over the signal's fast and slow averages (J-algo-dev-02 #8): every pair from the two lists that keeps fast
+ * under slow, each run in full on the same window and costs and stored as its own run. Every variant of one search is
+ * counted against all the trials the search made, so the result's checks deflate for them.
+ */
+export const QUANT_BACKTEST_SEARCH = defineProcedure({
+  ...base,
+  name: 'quant.backtest.search',
+  kind: 'mutation',
+  path: 'backtest.search',
+  refusals: {
+    ...QUANT_BACKTEST_START.refusals,
+    'quant.search_invalid': 'BAD_REQUEST',
+  },
+  input: quantBacktestInputSchema.extend({ grid: quantSearchGridSchema, ...quantAccountField }),
+  output: quantSearchResultSchema,
+  samples: [
+    {
+      verdict: 'accept',
+      input: {
+        strategyId: 's-1',
+        strategyVersion: 1,
+        cash: '10000',
+        from: T0,
+        to: T2,
+        fillTiming: 'next_open',
+        costs: { feeRole: 'taker', slippageBps: '5', delayBars: '0' },
+        grid: { fast: ['1', '2'], slow: ['3', '4'] },
+      },
+    },
+    {
+      verdict: 'refuse',
+      input: {
+        strategyId: 's-1',
+        strategyVersion: 1,
+        cash: '10000',
+        from: T0,
+        to: T2,
+        fillTiming: 'next_open',
+        costs: { feeRole: 'taker', slippageBps: '5', delayBars: '0' },
+        grid: { fast: [], slow: ['3'] },
+      },
+    },
+  ],
+});
+
+/**
+ * Several stored runs checked against chance together (J-algo-dev-02 #8): each run's p-value, the largest of its chance
+ * tests, and that p-value Holm-corrected for the number of runs checked. A run whose corrected p-value is over the
+ * owner's maximum is not distinguishable from chance. A blank maximum refuses by name; nothing is assumed.
+ */
+export const QUANT_BACKTEST_CHANCE = defineProcedure({
+  ...base,
+  name: 'quant.backtest.chance',
+  kind: 'query',
+  path: 'backtest.chance',
+  refusals: { ...STORED_RUN, 'quant.chance_p_value_unset': 'PRECONDITION_FAILED' },
+  input: z.object({ runIds: z.array(z.string().min(1).max(128)).min(2).max(QUANT_SEARCH_VARIANTS_MAX), ...quantAccountField }),
+  output: quantChanceTogetherSchema,
+  samples: [
+    { verdict: 'accept', input: { runIds: ['r-1', 'r-2'] } },
+    { verdict: 'refuse', input: { runIds: ['r-1'] } },
   ],
 });
 
