@@ -12,15 +12,6 @@ import { createW9ScreeningGuards } from '../seams/slots/w9-screening.js';
 import { screeningSubjectKey, type ScreeningAnswer, type ScreeningCaseStore, type ScreeningScreener } from './guard.js';
 import { createMemoryScreeningCaseStore } from './store.js';
 
-/**
- * S14 acceptance (OPS-0028, OPS-0031, PAY-0129).
- *
- * The custodial send is the guard hook the money path already calls, and the
- * ledger post is the next step in that path (payment-service payout execute,
- * user-money withdrawal claim). A refusal must happen before that post.
- * Amounts and addresses here are TEST fixtures, not live balances.
- */
-
 const TEST_AMOUNT = 1n;
 const SETTLEMENT = '11111111-1111-4111-8111-111111111111';
 const MERCHANT = '22222222-2222-4222-8222-222222222222';
@@ -72,7 +63,6 @@ function guardsFor(options: {
   return { guards, store };
 }
 
-/** Same order as the service: settle the refusal, then the error still refuses the send. */
 async function submitPayout(guards: PartialPayGuards, posts: string[], ctx = payoutCtx()): Promise<void> {
   try {
     await guards.beforePayoutExecute!(ctx);

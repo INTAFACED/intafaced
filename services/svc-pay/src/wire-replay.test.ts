@@ -62,43 +62,17 @@ import { loadTreasuryLimits } from './treasury/config.js';
 import { ControlService, teamAccessPorts } from './control/index.js';
 import { createConversionInventory } from './conversion/inventory.js';
 
-/**
- * The wire replay for svc-pay: the pay and merchant calls' current answers, recorded before anyone moves them.
- *
- * `wire-replay.golden/` holds what svc-pay's tRPC surface answered (main 2026-11-19, as it is, bugs included) to a
- * matrix of requests: every procedure of the merged router `index.ts` mounts, six inputs, four callers, sent through the
- * production Fastify adapter with `index.ts`'s context. A later move of these calls must answer each one byte for byte
- * the same; a wrong scope, a changed refusal code, a widened input or a reshaped envelope shows here as a difference.
- *
- * No database, ledger or partner: every dependency `index.ts` builds before it composes the router is a recording stub
- * that refuses any call with its own name (`replay stub: <name>`), and every service `index.ts` builds inside the
- * composition is the real class over that stub. Two gates say yes, so calls reach their own checks: identity vouches
- * for the caller as a founder, and the owner's pay grant still holds. So the recording pins the boundary (who may call, what input is
- * accepted, how each refusal is shaped) and which dependency each accepted call reaches first. Settings are read from a
- * blank environment, so every owner value is the blank one.
- *
- * `WIRE_REPLAY_WRITE=1` rewrites the golden file. Only for a change that is meant to change the wire, named in its PR.
- */
-
 const GOLDEN = new URL('./wire-replay.golden/', import.meta.url);
-/**
- * Error replies no longer carry tRPC's stack. Recordings made before that hold `"stack":"<stack>"` in their error bodies;
- * it is dropped on reading, while the live side still turns any stack into `<stack>`, so a stack that comes back fails.
- */
 const RECORDED_STACK = '\\"stack\\":\\"<stack>\\",';
-/** One recorded JSON file in the recording folder. */
 const goldenJson = (name: string) => new URL(`./wire-replay.golden/${name}.json`, import.meta.url);
-/** One review part holds 400 KB and a new file is one hunk, so each recorded file stays under this. */
 const SHARD_BYTES = 350_000;
 const SECRET = 'a-pay-wire-replay-edge-secret-long-enough';
 const INTERNAL = 'a-pay-wire-replay-internal-secret-long-enough';
 const USER = '11111111-1111-4111-8111-111111111111';
 const ID = '22222222-2222-4222-8222-222222222222';
 const FOUNDER = '44444444-4444-4444-8444-444444444444';
-/** Blank owner settings: nothing set, as on a stack nobody configured. */
 const ENV: NodeJS.ProcessEnv = { APP_ENV: 'test' };
 
-/** A dependency nobody wired: any property is another stub, any call refuses with the path it was reached by. */
 function stub(name: string): never {
   const target = function () {};
   return new Proxy(target, {
@@ -124,7 +98,6 @@ export function createReplayPayRouter() {
   const actionApprovals = stub('actionApprovals');
   const disputeCases = stub('disputeCases');
   const ledger = stub('ledger');
-  /** Identity vouches for the caller as a founder, so founder calls reach their own checks. */
   const founderAuthority = async () => FOUNDER;
   const kyb = stub('kyb');
   const kybEntityTypes = stub('kybEntityTypes');
@@ -222,12 +195,9 @@ export function createReplayPayRouter() {
   );
 }
 
-/** A blank-env context exactly as `index.ts` builds it: the edge's signed principal, and the owner-grant recheck. */
 const edgeContext = createEdgeContext({ secret: SECRET, serviceName: 'svc-pay' });
-/** The owner's pay grant still holds, so merchant calls reach their own checks (the recheck has its own tests). */
 const ownerPayGrant = { assertStillGranted: async () => {} };
 
-/** Every REST route `index.ts` mounts through an exported register function, in its order, with its options. */
 async function registerRest(app: ReturnType<typeof Fastify>) {
   const door = { internalSecret: INTERNAL, s2s: undefined, installRawBody: false } as const;
   const sql = stub('sql');
@@ -262,9 +232,7 @@ async function registerRest(app: ReturnType<typeof Fastify>) {
   });
 }
 
-/** One app as `index.ts` builds it: the raw-body parser, the REST routes, then the tRPC mount. */
 async function serve(routes: Array<{ method: string; url: string; body: unknown }>) {
-  // `index.ts` gives each request a random id; one fixed id keeps an added call from shifting every later answer.
   const app = Fastify({ maxParamLength: 5_000, genReqId: () => 'replay-request' });
   app.addHook('onRoute', (route) => {
     for (const method of [route.method].flat()) {
@@ -311,7 +279,6 @@ interface Caller {
   readonly region: string;
 }
 
-/** Nobody; a signed-in person holding no scope; a fully verified holder of every scope, in a served and an unserved region. */
 const CALLERS: ReadonlyArray<[string, Caller]> = [
   ['anon', { scopes: null, tier: 'none', mfa: false, region: 'DE' }],
   ['no-scope', { scopes: [], tier: 'basic', mfa: false, region: 'DE' }],
@@ -319,12 +286,10 @@ const CALLERS: ReadonlyArray<[string, Caller]> = [
   ['all-US', { scopes: [...SCOPES], tier: 'full', mfa: true, region: 'US' }],
 ];
 
-/** The signed services svc-pay's internal doors name, each calling with a body-bound signature. */
 const SERVICES = ['svc-identity', 'svc-ledger', 'svc-ops', 'svc-bank', 'svc-support', 'svc-agents'] as const;
 
 type Json = { [k: string]: unknown };
 
-/** Strings tried against a schema's pattern, in order: the first that matches is the sample. */
 const PATTERN_TRIES = [
   '1.50',
   '1',
@@ -341,7 +306,6 @@ const PATTERN_TRIES = [
   '0x' + 'a'.repeat(40),
 ];
 
-/** A plain sample of what an input's own JSON schema asks for. Not always accepted (custom checks are not in the schema): that answer is recorded too. */
 function sample(schema: unknown, depth = 0): unknown {
   if (acceptsAnyJson(schema)) return null;
   if (typeof schema !== 'object' || schema === null || depth > 8) return null;
@@ -380,7 +344,6 @@ function sample(schema: unknown, depth = 0): unknown {
         const re = new RegExp(s.pattern as string, 'u');
         return PATTERN_TRIES.find((t) => re.test(t)) ?? 'x';
       }
-      // A sample says it is a placeholder, so the secret scan never reads a sample `key` as a committed credential.
       const min = typeof s.minLength === 'number' ? s.minLength : 1;
       const max = typeof s.maxLength === 'number' ? s.maxLength : Infinity;
       return 'placeholder'.length <= max ? 'placeholder'.padEnd(min, 'x') : 'x'.repeat(Math.max(1, min));
@@ -402,10 +365,6 @@ function sampleInput(proc: Proc): unknown {
   }
 }
 
-/**
- * The two inputs made from a call's own schema, recorded in the golden file so a changed schema cannot change its own
- * requests. Kept as the JSON text that is sent, byte for byte.
- */
 type Samples = { readonly sample: string; readonly 'sample-nulls': string };
 
 function nulls(valid: unknown): unknown {
@@ -418,7 +377,6 @@ function samplesOf(valid: unknown): Samples {
   return { sample: JSON.stringify(valid ?? null), 'sample-nulls': JSON.stringify(nulls(valid)) };
 }
 
-/** Each call gets: nothing; null; a wrong type; an object missing every field; a sample; the sample with every field null. */
 function inputs(samples: Samples): Array<[string, unknown]> {
   return [
     ['absent', undefined],
@@ -434,16 +392,10 @@ type Answer = { status: number; body: string };
 
 interface Golden {
   readonly callers: unknown;
-  /** The requests made from each call's schema when the recording was written: replayed as they are. */
   readonly inputs: Record<string, Samples>;
-  /** Per call, per `<input> <caller>`: the answer. */
   readonly answers: Record<string, Record<string, Answer>>;
 }
 
-/**
- * The shard a call is kept in: its namespace (`merchantOps`), or for REST its first two fixed path parts
- * (`rest-v1-payments`); `depth` adds one more part when a shard would pass SHARD_BYTES.
- */
 function shardOf(call: string, depth: number): string {
   const rest = /^[A-Z]+ (\/.*)$/.exec(call);
   if (rest)
@@ -457,7 +409,6 @@ function shardOf(call: string, depth: number): string {
   return call.split('.').slice(0, depth).join('.');
 }
 
-/** One shard file: each distinct body once, every answer a status and that body's index. One line per body and per call. */
 function shardText(calls: string[], g: Golden): string {
   const bodies: string[] = [];
   const index = new Map<string, number>();
@@ -479,7 +430,6 @@ function shardText(calls: string[], g: Golden): string {
   ].join('\n');
 }
 
-/** Writes the recording in the repo's own format (the format check reads JSON), each shard under SHARD_BYTES. */
 async function writeGolden(g: Golden) {
   const prettier = await import('prettier');
   const format = async (name: string, text: string) => {
@@ -536,7 +486,6 @@ async function send(
     headers: payload === undefined ? h : { ...h, 'content-type': 'application/json' },
     ...(payload === undefined ? {} : { payload }),
   });
-  // tRPC's dev stack trace carries file paths and line numbers, which move with any edit.
   return { status: res.statusCode, body: res.body.replace(/"stack":"(?:[^"\\]|\\.)*"/g, '"stack":"<stack>"') };
 }
 
@@ -552,7 +501,6 @@ async function replay(recorded: Golden['inputs'] | null): Promise<Golden> {
     for (const path of Object.keys(procedures).sort()) {
       const proc = procedures[path]!;
       if (proc._def.type === 'subscription') continue;
-      // A call missing from the recording gets samples from its schema; its answers then match no recorded key and fail.
       samples[path] = recorded?.[path] ?? samplesOf(sampleInput(proc));
       for (const [inputName, input] of inputs(samples[path]))
         for (const [callerName, caller] of CALLERS) {
@@ -567,7 +515,6 @@ async function replay(recorded: Golden['inputs'] | null): Promise<Golden> {
           );
         }
     }
-    // REST: every route, path parameters filled with one id; a body-taking route gets the same six bodies.
     for (const route of [...routes].sort((a, b) => `${a.url} ${a.method}`.localeCompare(`${b.url} ${b.method}`))) {
       const name = `${route.method} ${route.url}`;
       const url = route.url.replace(/:[A-Za-z]+/g, ID);
@@ -617,10 +564,6 @@ describe('the wire replay: svc-pay answers every pay and merchant call as record
   }, 300_000);
 });
 
-/**
- * `jsonValueSchema` (z.json()) as JSON Schema: a choice of every JSON kind. Main had `z.unknown()` there (`{}`), which
- * the sampler read as null; this reads the same, so the replay sends main's request (tooling/codemod/call-records/portable.mjs).
- */
 function acceptsAnyJson(schema: unknown): boolean {
   if (typeof schema !== 'object' || schema === null) return false;
   const options = (schema as { anyOf?: unknown }).anyOf;

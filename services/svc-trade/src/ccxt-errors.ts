@@ -320,7 +320,6 @@ export function badRequest(message: string, intafacedCode: string): CcxtErrorRes
   return { status: 400, body: { code: 'BadRequest', message, intafacedCode } };
 }
 
-/** A route we mount on purpose and will not serve in this venue's shape. */
 export function notSupported(message: string, intafacedCode: string): CcxtErrorResponse {
   return { status: 501, body: { code: 'NotSupported', message, intafacedCode } };
 }

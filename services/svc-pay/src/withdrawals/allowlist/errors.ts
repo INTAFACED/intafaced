@@ -43,7 +43,6 @@ const KIND: Record<AllowlistErrorCode, TRPCError['code']> = {
   'allowlist.list_limit_unset': 'BAD_REQUEST',
 };
 
-/** One typed refusal per rule. `code` reaches the client in the message and as `error.data.cause.code`; `detail` is safe to show. */
 export class AllowlistError extends Error {
   constructor(
     readonly code: AllowlistErrorCode,

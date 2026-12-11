@@ -18,16 +18,9 @@ import { asUuid, assertPortalPageLimit, cursorStamp, portalFilters, stableUuid }
 
 type Reader = Pick<LedgerClient, 'balance' | 'getTxByKey'>;
 
-/**
- * Technical safety bounds for one statement request. Not a retention rule,
- * a fee, or a tier. Documented on `listMerchantStatement` and in
- * `services/svc-pay/README.md`.
- */
 const STATEMENT_MAX_SPAN_MS = 92 * 24 * 60 * 60 * 1000;
 const STATEMENT_MAX_CANDIDATE_KEYS = 2000;
-/** After this, a crashed scan's row can be replaced. Not a fee or a quota. */
 export const STATEMENT_LEASE_SECONDS = 60;
-/** Statement scans this process runs at once. Not a fee or a quota. */
 export const STATEMENT_INSTANCE_CAP = 2;
 
 export interface StatementLine {
@@ -41,7 +34,6 @@ export interface StatementLine {
   direction: 'debit' | 'credit';
   runningClearing: string | null;
   runningProceeds: string | null;
-  /** Signed net of this line's account inside the window. Null when an opening was used or the line is unordered. */
   windowNet: string | null;
   runningOrder: 'clear' | 'order_ambiguous';
   runningReason: 'no_opening' | 'order_ambiguous' | null;
@@ -113,11 +105,6 @@ function metaId(tx: LedgerTx, key: string): string | null {
   return asUuid(tx.meta[key]);
 }
 
-/**
- * `ledger_tx.seq` is the hash-chain position in svc-ledger. LedgerClient does
- * not put it on `LedgerTx`. A client that does expose `seq` or `sequence` is
- * honoured; otherwise the hash chain among the loaded transactions is used.
- */
 function ledgerSequence(tx: LedgerTx): number | null {
   const extra = tx as LedgerTx & { sequence?: unknown; seq?: unknown };
   return asSequence(extra.sequence) ?? asSequence(extra.seq);
@@ -270,11 +257,6 @@ function apply(balance: Amount, direction: 'debit' | 'credit', amount: Amount): 
   return direction === 'debit' ? balance + amount : balance - amount;
 }
 
-/**
- * Two ledger transactions at one timestamp are ordered when every line has a
- * sequence and those sequences differ, or when their hash-chain ranks differ.
- * Lines of one transaction are ordered by entry index and are not a tie.
- */
 function unorderedAcrossTxs(lines: readonly Draft[]): boolean {
   const txIds = new Set(lines.map((line) => line.ledgerTxId));
   if (txIds.size < 2) return false;
@@ -314,18 +296,6 @@ function tiedStamps(drafts: readonly Draft[]): Set<string> {
 
 let statementScansInFlight = 0;
 
-/**
- * One statement scan per merchant, and at most `STATEMENT_INSTANCE_CAP` scans
- * on this process. Neither bound holds a pooled connection across the ledger
- * walk.
- *
- * The merchant slot is one row in `pay.merchant_statement_leases`. The insert
- * wins, or replaces a row whose `expires_at` is already past. The scan then
- * uses the pool only for its own queries. `finally` deletes the row when
- * `lease_id` is still ours, so a later takeover is left in place. Sixty
- * seconds is the bound after which a crashed scan can be replaced. A scan
- * that is still running then can overlap the next one for that merchant.
- */
 async function withStatementInFlight<T>(sql: Sql, merchantId: string, fail: PayFail, run: () => Promise<T>): Promise<T> {
   if (statementScansInFlight >= STATEMENT_INSTANCE_CAP) {
     fail(`This process is already running ${STATEMENT_INSTANCE_CAP} statement scans.`, 'pay.statement_busy');
@@ -374,40 +344,8 @@ function ambiguousLine(draft: Draft): Lined {
   };
 }
 
-/** How far a dispute's, refund's or payout's event may sit from its ledger posting and still name its keys. */
 const STATEMENT_DISPUTE_CLOCK_MARGIN_MS = 15 * 60_000;
 
-/**
- * One merchant's ledger statement.
- *
- * `from` and `to` are required (`pay.statement_range_required`). The window
- * is at most 92 days (`pay.statement_range_too_wide`). One request resolves
- * at most 2000 candidate ledger keys (`pay.statement_too_large`). These are
- * technical safety bounds so a read cannot walk every capture, settlement,
- * refund, dispute, and payout the merchant has ever had. They are not a
- * retention rule and not a fee.
- *
- * Running balances sum the lines inside `[from, to)` from an opening at
- * `from`. That opening is `balanceAsOf` when the ledger client exposes it.
- * svc-ledger does not, so `runningBalances` is `within_range`, `opening` is
- * null, and each ordered line carries `windowNet` (signed; a debit is
- * positive) with `runningReason: no_opening`. Running balances stay null.
- * A negative window net is an outflow with no opening. It stays `clear`.
- *
- * svc-ledger has no cursor endpoint that pages entries by account, so this
- * scans candidate keys. See services/svc-pay/README.md.
- *
- * Same-timestamp lines from different transactions follow the ledger sequence
- * when every line at that instant exposes one (`seq` / `sequence`), otherwise
- * hash-chain position (`previousHash`). A real tie, or a from-opening
- * reconstruction that would go negative, flags that asset
- * (`runningOrder: order_ambiguous`, `runningReason: order_ambiguous`) and
- * does not fail the page.
- *
- * One list runs per merchant. The slot is a lease row, deleted when the scan
- * finishes, and this process runs at most two scans at once. A further call
- * is `pay.statement_busy`. Both bounds are concurrency limits.
- */
 export async function listMerchantStatement(
   sql: Sql,
   ledger: Reader,
@@ -474,11 +412,6 @@ async function readStatementWindow(
          OR (sent_at >= ${from} AND sent_at < ${to})
          OR (failed_at >= ${from} AND failed_at < ${to})
        )`;
-  // A refund's reversal posts when the rail refuses it, which can be long after
-  // the refund itself posted. So a refund is a candidate when its posting or its
-  // reversal was recorded in the window, widened by the clock margin both ways:
-  // each event is stamped at its transaction's start, before or after the
-  // ledger's own clock reads. Each transaction's own posting time decides the window.
   const refunds = await sql<Array<{ payment_id: string; refund_id: string; currency: string }>>`
     SELECT DISTINCT e.payment_id, e.payload->>'refundId' AS refund_id, p.currency
       FROM pay.payment_events e
@@ -487,11 +420,6 @@ async function readStatementWindow(
        AND e.payload->>'refundId' IS NOT NULL
        AND e.ts >= ${new Date(from.getTime() - STATEMENT_DISPUTE_CLOCK_MARGIN_MS)}
        AND e.ts < ${new Date(to.getTime() + STATEMENT_DISPUTE_CLOCK_MARGIN_MS)}`;
-  // A dispute's outcome (won, shortfall recovered) can post inside the window
-  // long after it opened. So a dispute is a candidate when it opened before `to`
-  // and any event of it (opening, outcome, ledger effect) is at or after `from`,
-  // less a margin for the ledger's clock against this database's. A candidate
-  // only names keys: each transaction's own posting time decides the window.
   const disputes = await sql<Array<{ dispute_id: string; currency: string }>>`
     SELECT e.payload->>'disputeId' AS dispute_id, p.currency
       FROM pay.payment_events e
@@ -501,11 +429,6 @@ async function readStatementWindow(
      GROUP BY e.payload->>'disputeId', p.currency
     HAVING bool_or(e.event IN ('chargeback.opening_planned', 'disputed') AND e.ts < ${to})
        AND max(e.ts) >= ${new Date(from.getTime() - STATEMENT_DISPUTE_CLOCK_MARGIN_MS)}`;
-  // A payout reconciled later settles or reverses inside a window long after
-  // its admission. So, as for disputes, a payout is a candidate when it was
-  // admitted before `to` and its admission or any outcome of it is at or after
-  // `from`, less the clock margin. Each outcome is written at or after the
-  // ledger posting it follows.
   const payouts = await sql<Array<{ settlement_id: string; attempt: number; asset_id: string }>>`
     SELECT a.settlement_id, a.attempt, a.asset_id FROM pay.payout_admissions a
      WHERE a.merchant_id = ${input.merchantId}

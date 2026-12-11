@@ -3,19 +3,10 @@ import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import postgres from 'postgres';
 
-/**
- * Migration runner — same shape as every other service (§14, SERVICE_TEMPLATE).
- *
- * Applies every `NNNN_*.sql` in order, tracked in `protocol.__migrations` so a
- * re-run is a no-op. `--down` applies the reversals in reverse, which exists so
- * CI can prove reversibility.
- */
-
 const here = dirname(fileURLToPath(import.meta.url));
 const migrationsDir = join(here, '..', 'drizzle');
 const down = process.argv.includes('--down');
 
-/** Runs as the schema owner. That role holds no database-level CREATE (§2). */
 const url = process.env.DATABASE_URL ?? 'postgres://svc_protocol:svc_protocol@localhost:5433/intafaced';
 const sql = postgres(url, { max: 1, onnotice: () => undefined });
 

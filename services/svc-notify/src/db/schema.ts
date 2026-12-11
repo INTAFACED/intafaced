@@ -131,21 +131,6 @@ export const recipientReleaseAudit = schema.table(
   (t) => [uniqueIndex('recipient_release_audit_key_uq').on(t.userId, t.channel, t.reasonId)],
 );
 
-/**
- * One row per (notification, channel) — the attempt AND the outcome.
- *
- * `attempted_at` and `accepted_at` are separate columns on purpose, and this is
- * the single most important line in the schema. "We tried and the gateway was
- * down" (attempted, not accepted) and "we never had an address" (neither) and
- * "a transport took it" (both) are three different facts about a margin call, and
- * a borrower disputing a liquidation is entitled to know which one applies.
- * svc-bank keeps `notified_at` apart from `called_at` for the same reason; this
- * is that discipline one layer out.
- *
- * The unique index is the idempotency guard: at-least-once bus delivery means a
- * redelivered event tries to send again, and the claim on this key is what turns
- * the second attempt into a no-op instead of a second email.
- */
 export const deliveries = schema.table(
   'deliveries',
   {
@@ -168,11 +153,6 @@ export const deliveries = schema.table(
   (t) => [uniqueIndex('deliveries_notification_channel_idx').on(t.notificationId, t.channel)],
 );
 
-/**
- * Out-of-app mute prefs. Presence of a row = muted for info/action.
- * Critical severity ignores mute in dispatch — this table has no severity column
- * on purpose (product answer: users cannot silence critical).
- */
 export const channelMutes = schema.table(
   'channel_mutes',
   {

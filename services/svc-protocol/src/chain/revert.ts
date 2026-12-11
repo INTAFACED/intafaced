@@ -1,5 +1,5 @@
 /**
- * Was this error the EVM saying "execution reverted", or something else wearing its name?
+ * External: Was this error the EVM saying "execution reverted", or something else wearing its name?
  *
  * viem wraps a bare `-32603 Internal error`, a timeout and any HTTP 5xx body that merely contains the words
  * "execution reverted" in `ExecutionRevertedError` / `ContractFunctionRevertedError`. A flaky node must never read as a

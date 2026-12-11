@@ -3,7 +3,6 @@ import type { Address, Hex } from 'viem';
 import { readPortfolio, type HolderTransfer, type PortfolioChain } from './portfolio.js';
 import { TokensReadError } from './tokens.js';
 
-// One address's portfolio worked out from logs (J-dex-protocol-06 #1 #2 #3): the journey's own figures, on a stand-in chain.
 const FACTORY = '0x00000000000000000000000000000000000fac70' as Address;
 const ME = '0x1111111111111111111111111111111111111111' as Address;
 const MOVER = '0x2222222222222222222222222222222222222222' as Address;
@@ -33,7 +32,6 @@ function world() {
     transfers.push({ token, from, to, value, block, logIndex: 0, tx: tx(Number(block)) });
     block++;
   };
-  // Pools sort their pair: token0 is the lower address. A (…a11ce) and USD (…d011): A first; B (…b0b00) and USD: B first.
   sync(POOL_AU, usd(1_000_000), usd(1_000_000));
   sync(POOL_BU, e18(1_000_000), usd(1_000_000));
   sync(POOL_AT, usd(0.001), 10n ** 15n);
@@ -92,8 +90,8 @@ describe('protocol.portfolio.read', () => {
     w.send(A.address, MOVER, ME, usd(80));
     w.send(USD.address, MOVER, ME, usd(20));
     w.send(THIN.address, MOVER, ME, e18(5));
-    w.send(A.address, MOVER, ME, usd(20)); // the deposit: worth 120
-    w.sync(POOL_AU, usd(1_000_000), usd(700_000)); // TEST Token A to 0.70: worth 90
+    w.send(A.address, MOVER, ME, usd(20));
+    w.sync(POOL_AU, usd(1_000_000), usd(700_000));
     const answer = await read(w.chain());
     expect(answer.totalUsd).toBe('90');
     expect(answer.pnl).toMatchObject({ usd: '-30', depositsUsd: '120', withdrawalsUsd: '0' });
@@ -122,9 +120,9 @@ describe('protocol.portfolio.read', () => {
 
   it('the entry price is the price at the block the token arrived, not today', async () => {
     const w = world();
-    w.sync(POOL_BU, e18(1_000_000), usd(2_000_000)); // TEST Token B at 2
+    w.sync(POOL_BU, e18(1_000_000), usd(2_000_000));
     w.send(B.address, MOVER, ME, e18(10));
-    w.sync(POOL_BU, e18(1_000_000), usd(1_000_000)); // back to 1
+    w.sync(POOL_BU, e18(1_000_000), usd(1_000_000));
     const answer = await read(w.chain());
     const b = answer.holdings.find((h) => h.symbol === 'TESTB')!;
     expect(b.usd).toBe('1');

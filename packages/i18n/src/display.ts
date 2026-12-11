@@ -1,16 +1,3 @@
-/**
- * The display language: the one language the customer app and the UI kit write dates, times, numbers and money in.
- *
- * The app sets it from the person's language setting (`setDisplayLocale`); every helper here formats in it unless a
- * caller names a fixed locale on purpose (a machine-readable day key such as `en-CA`'s "2026-11-30"). This is the only
- * place outside the formatters in `format.ts` that touches `toLocale*String` or makes an `Intl` formatter, so
- * `garden/no-bare-locale-format` can refuse them everywhere else in the app and the kit.
- *
- * `localeDate`, `localeTime` and `localeDateTime` call the engine's own `toLocale*String` with the
- * display language's tag, and `localeNumber` is the `Intl.NumberFormat` that `number.toLocaleString` makes, so each
- * gives exactly what the bare call gave in that language. Money stays a decimal string:
- * format it with `formatMoney(amount, currency, displayLocale())`, never `localeNumber`.
- */
 import { DEFAULT_LOCALE, intlTagFor, isSupportedLocale, locale, type LocaleCode } from './locales.js';
 
 export type Locales = string | readonly string[];
