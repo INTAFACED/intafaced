@@ -15,6 +15,7 @@
     "src/data/activity.test.ts",
     "src/features/account/account-language-sync.render.test.tsx",
     "src/features/account/account-subaccount-delete.render.test.tsx",
+    "src/features/account/api-key-create.property.test.tsx",
     "src/features/account/api-key-detail.render.test.tsx",
     "src/features/account/connect-device.render.test.tsx",
     "src/features/account/device-signing-key.render.test.tsx",
