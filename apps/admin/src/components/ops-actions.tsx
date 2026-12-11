@@ -255,7 +255,7 @@ export function ListingActions({ row, userId, onChanged }: { row: Row; userId: s
   );
 }
 
-const CARD_COPY: Record<CardStatus, { label: string; consequence: string; danger: boolean }> = {
+export const CARD_COPY: Record<CardStatus, { label: string; consequence: string; danger: boolean }> = {
   frozen: {
     label: 'Freeze',
     consequence: 'The card is frozen and its owner cannot unfreeze it; only an operator can lift it. The owner can still close it.',
