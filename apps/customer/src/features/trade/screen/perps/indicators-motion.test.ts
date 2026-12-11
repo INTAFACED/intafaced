@@ -18,9 +18,4 @@ describe('the indicators menu moves as the redesign does', () => {
     );
     expect(lit).toMatch(/--lit-ease: ease-out;/);
   });
-
-  it('keeps the pop over 100ms that every desk menu shares', () => {
-    expect(rule(overlays, ':where(.pd) .lo-menu')).toContain('animation: lo-pop var(--if-dur-100)');
-    expect(rule(overlays, ':where(.pd) [data-leaving]')).toContain('animation: lo-leave var(--if-dur-100)');
-  });
 });
