@@ -192,7 +192,7 @@ function presentParams(row: ParamsRow): FundingParamsVersion {
   };
 }
 
-export function emptyParamsVersion(marketId: string): FundingParamsVersion {
+function emptyParamsVersion(marketId: string): FundingParamsVersion {
   return {
     marketId,
     version: '0',
@@ -230,7 +230,7 @@ interface SourcesRow {
   created_at: Date;
 }
 
-export function emptySourcesVersion(marketId: string): IndexSourcesVersion {
+function emptySourcesVersion(marketId: string): IndexSourcesVersion {
   return {
     marketId,
     version: '0',

@@ -29,7 +29,7 @@ const LABEL = /^[a-z][a-z0-9_]{0,62}$/;
 const WILD = /^[a-zA-Z0-9_.*-]{1,80}$/;
 const KEY_ENV = 'OPS_ALERT_CHANNEL_KEY';
 
-export const CHANNEL_KINDS = ['email', 'sms', 'push', 'webhook', 'chat', 'paging'] as const;
+const CHANNEL_KINDS = ['email', 'sms', 'push', 'webhook', 'chat', 'paging'] as const;
 export type ChannelKind = (typeof CHANNEL_KINDS)[number];
 
 export interface Timing {
@@ -289,7 +289,7 @@ function numberList(value: unknown, min: number, max: number, code: WindowCode, 
 }
 
 /** Omitted is blank. A present window must name every part; a zero-length range is blank. */
-export function parseNoticeWindow(value: unknown, code: WindowCode): NoticeWindow | null {
+function parseNoticeWindow(value: unknown, code: WindowCode): NoticeWindow | null {
   if (value === undefined || value === null) return null;
   if (typeof value !== 'object') throw new OpsError(code, 'The time window is blank. No window is invented, and nothing was saved.');
   const row = value as { days?: unknown; months?: unknown; years?: unknown; start?: unknown; end?: unknown; location?: unknown };
@@ -459,7 +459,7 @@ export function resolveRoute(tree: RouteBody, labels: Readonly<Record<string, st
   return { contacts, policyIds: hits.map((hit) => hit.policyId), timing: deepest.timing, primaryContact: deepest.contactId };
 }
 
-export function sealSecret(plain: string): string {
+function sealSecret(plain: string): string {
   const key = process.env[KEY_ENV]?.trim() ?? '';
   if (!key) {
     throw new OpsError(OPS_ALERT_CHANNEL_KEY_UNSET, 'OPS_ALERT_CHANNEL_KEY is blank. A channel secret was not stored.');

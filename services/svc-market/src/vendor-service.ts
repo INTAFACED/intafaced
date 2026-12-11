@@ -82,13 +82,13 @@ export class MarketError extends Error {
 }
 
 /** Public `listed` page size unpublished. Blank is not 20. */
-export const MARKET_LISTED_VENDORS_LIST_LIMIT_UNSET = 'market.listed_vendors_list_limit_unset' as const;
+const MARKET_LISTED_VENDORS_LIST_LIMIT_UNSET = 'market.listed_vendors_list_limit_unset' as const;
 
 /** Operator `listApplications` page size unpublished. Blank is not 50. */
-export const MARKET_APPLICATIONS_LIST_LIMIT_UNSET = 'market.applications_list_limit_unset' as const;
+const MARKET_APPLICATIONS_LIST_LIMIT_UNSET = 'market.applications_list_limit_unset' as const;
 
 /** Operator `history` page size unpublished. Blank is not 50. */
-export const MARKET_HISTORY_LIMIT_UNSET = 'market.history_limit_unset' as const;
+const MARKET_HISTORY_LIMIT_UNSET = 'market.history_limit_unset' as const;
 
 /**
  * How many candidates one directory page may check, as a multiple of its size.

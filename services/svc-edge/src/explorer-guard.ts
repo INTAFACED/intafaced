@@ -6,7 +6,7 @@
  * forwarded, with `edge.explorer_live_write_refused`. A sandbox key's write goes on to the sandbox as any key's would.
  * An untagged request is not the explorer's and is untouched: the key's own scopes still decide it.
  */
-export const EXPLORER_HEADER = 'x-api-explorer';
+const EXPLORER_HEADER = 'x-api-explorer';
 export const EXPLORER_LIVE_WRITE_REFUSED = 'edge.explorer_live_write_refused';
 
 const READS = new Set(['GET', 'HEAD', 'OPTIONS']);

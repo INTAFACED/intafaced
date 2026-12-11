@@ -38,27 +38,27 @@ function urlIsSet(url: string | undefined): boolean {
   return (url?.trim() ?? '').length > 0;
 }
 
-export function pgHonesty(configured: boolean): MarketDepHonesty {
+function pgHonesty(configured: boolean): MarketDepHonesty {
   if (!configured) return { status: 'absent', code: MARKET_PG_UNAVAILABLE };
   return { status: 'configured', code: MARKET_PG_UNPROBED };
 }
 
-export function ledgerHonesty(configured: boolean): MarketDepHonesty {
+function ledgerHonesty(configured: boolean): MarketDepHonesty {
   if (!configured) return { status: 'absent', code: MARKET_LEDGER_UNAVAILABLE };
   return { status: 'configured', code: MARKET_LEDGER_UNPROBED };
 }
 
-export function tokenHonesty(configured: boolean): MarketDepHonesty {
+function tokenHonesty(configured: boolean): MarketDepHonesty {
   if (!configured) return { status: 'absent', code: MARKET_STAKE_UNAVAILABLE };
   return { status: 'configured', code: MARKET_TOKEN_UNPROBED };
 }
 
-export function identityHonesty(configured: boolean): MarketDepHonesty {
+function identityHonesty(configured: boolean): MarketDepHonesty {
   if (!configured) return { status: 'absent', code: MARKET_IDENTITY_UNWIRED };
   return { status: 'configured', code: MARKET_IDENTITY_UNPROBED };
 }
 
-export function commissionHonesty(configured: boolean): MarketCommissionHonesty {
+function commissionHonesty(configured: boolean): MarketCommissionHonesty {
   if (!configured) return { status: 'unset', code: MARKET_COMMISSION_NOT_CONFIGURED };
   return { status: 'configured' };
 }

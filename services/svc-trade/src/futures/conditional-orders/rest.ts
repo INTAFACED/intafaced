@@ -11,12 +11,11 @@ import type { EdgeRequest } from '@intafaced/contracts';
 import { createEdgeContext } from '@intafaced/contracts/edge';
 import { FuturesError } from '../position-service.js';
 import type { ConditionalOrderService } from './service.js';
-import { FUTURES_RESTING_UNSUPPORTED } from './resting.js';
 import type { EdgeTrust } from '../../edge-trust.js';
 import { privateRead, privateWrite } from '../../route-inventory.js';
 
 const CONDITIONAL_ORDERS_PATH = '/api/v1/futures/conditional-orders';
-export const PROTECTION_PATH = '/api/v1/positions/:id/protection';
+const PROTECTION_PATH = '/api/v1/positions/:id/protection';
 const RESTING_ORDERS_PATH = '/api/v1/futures/orders';
 const ENTRY_PROTECTION_PATH = '/api/v1/futures/entry-protection';
 
@@ -167,5 +166,3 @@ export function registerConditionalOrdersRest(app: FastifyInstance, deps: Condit
   app.get(RESTING_ORDERS_PATH, privateRead, async (req, reply) => refuseResting(req, reply, false));
   app.delete<{ Params: { id: string } }>(`${RESTING_ORDERS_PATH}/:id`, privateWrite, async (req, reply) => refuseResting(req, reply, true));
 }
-
-export { FUTURES_RESTING_UNSUPPORTED };

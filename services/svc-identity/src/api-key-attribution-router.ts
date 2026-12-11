@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { publicProcedure, router, scopedOrServiceProcedure, scopedProcedure, TRPCError } from '@intafaced/contracts/trpc';
 import { AuthError, assertDelegateCannotGrant, type AuthService } from './auth/auth-service.js';
 import { optionalFactorProof, guardedApiKeyAction } from './auth/api-key-fresh-factor.js';
-import { ATTRIBUTION_MISSING, AttributionError, attributedSurfaces, requireAttribution } from './auth/four-eyes.js';
+import { AttributionError, attributedSurfaces, requireAttribution } from './auth/four-eyes.js';
 import { assertEdgeSignedRequest, requestSignAls, requestSignWireSchema } from './auth/api-key-request-sign.js';
 import { assertNotOrderKeyOnLegacyDoor } from './auth/api-key-signs-by-default.js';
 import { userCopy } from './user-copy.js';
@@ -241,5 +241,3 @@ export function createApiKeyAttributionRouter(auth: AuthService) {
     }),
   });
 }
-
-export { ATTRIBUTION_MISSING };

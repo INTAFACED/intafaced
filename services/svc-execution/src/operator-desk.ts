@@ -10,12 +10,12 @@ import { createIdentityApprovalClient } from '@intafaced/contracts/action-approv
 import type { EmsOrderEvidence, EmsOrderState } from './oms-ems-store.js';
 
 export const EXECUTION_EMS_STORE_UNWIRED = 'execution.ems_store_unwired' as const;
-export const EXECUTION_HALT_SCOPE = 'execution.halt_scope' as const;
-export const EXECUTION_IDEMPOTENCY_KEY_INVALID = 'execution.idempotency_key_invalid' as const;
+const EXECUTION_HALT_SCOPE = 'execution.halt_scope' as const;
+const EXECUTION_IDEMPOTENCY_KEY_INVALID = 'execution.idempotency_key_invalid' as const;
 export const EXECUTION_IDEMPOTENCY_CONFLICT = 'execution.idempotency_conflict' as const;
 const EXECUTION_APPROVAL_UNWIRED = 'action_approval.identity_unwired' as const;
-export const EXECUTION_APPROVAL_MISSING = 'action_approval.missing' as const;
-export const EXECUTION_APPROVAL_WRONG = 'action_approval.wrong_action' as const;
+const EXECUTION_APPROVAL_MISSING = 'action_approval.missing' as const;
+const EXECUTION_APPROVAL_WRONG = 'action_approval.wrong_action' as const;
 
 const TERMINAL = new Set<EmsOrderState>(['REJECTED', 'UNWIRED', 'CANCELED']);
 
@@ -102,7 +102,7 @@ export function createExecutionApprovalClient(
   });
 }
 
-export function unwiredExecutionApproval(): ApprovalConsumer {
+function unwiredExecutionApproval(): ApprovalConsumer {
   return {
     async consume() {
       throw new OperatorDeskError(

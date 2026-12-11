@@ -12,7 +12,7 @@
  * raise for the next change), deletes the guard or its CI step, or writes a ceiling that is not a whole number. A number
  * already over its ceiling on main (two changes each green against the same main) fails only a change that adds to it,
  * and main-bisect's proven automatic revert passes every count, as it does lint-ratchet's.
- * A ceiling only falls: a change that cuts a number lowers its ceiling with --tighten.
+ * A ceiling only falls, never under the change's own count: ceilings-tighten.yml lowers each to main's count + room.
  *
  *   node tooling/ci/ceilings.mjs [--ceilings <file>]   judge HEAD; exit 1 naming each number over its ceiling
  *   node tooling/ci/ceilings.mjs --tighten             lower each ceiling in ceilings.json to its count + room
@@ -106,6 +106,8 @@ export function judge(counts, ceilings, own, base = null) {
     const was = ceilings.numbers[name];
     if (was && c.max > was.max)
       out.push(`${name}: this change raises its ceiling in ${FILE} from ${was.max} to ${c.max}; a ceiling only falls`);
+    else if (was && c.max < was.max && counts[name] > c.max)
+      out.push(`${name}: this change lowers its ceiling to ${c.max}, under its count of ${counts[name]}; run --tighten on it again`);
   }
   for (const name of Object.keys(ceilings.numbers))
     if (!own.numbers[name]) out.push(`${name}: this change drops its ceiling from ${FILE}; a ceiling only falls`);

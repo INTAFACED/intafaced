@@ -7,7 +7,7 @@ import { scopedProcedure, TRPCError } from '@intafaced/contracts/trpc';
 import { userCopy } from '../user-copy.js';
 import { SubAccountEditError, type SubAccountEditService } from './sub-account-edit.js';
 
-export function subAccountEditToTrpc(err: unknown): never {
+function subAccountEditToTrpc(err: unknown): never {
   if (err instanceof TRPCError) throw err;
   if (err instanceof SubAccountEditError) {
     const code =

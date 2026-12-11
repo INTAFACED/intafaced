@@ -19,11 +19,11 @@ import type { Sql } from 'postgres';
 import { div, parseAmount, type Amount } from '@intafaced/ledger-client';
 
 /** How far before the window the last-print (carry) lookup searches. */
-export const CARRY_LOOKBACK_MS = 30 * 24 * 60 * 60 * 1000;
+const CARRY_LOOKBACK_MS = 30 * 24 * 60 * 60 * 1000;
 
 export const TICKER_WINDOW_MS = 24 * 60 * 60 * 1000;
-export const SPARKLINE_BUCKET_MS = 60 * 60 * 1000;
-export const SPARKLINE_POINTS = 24;
+const SPARKLINE_BUCKET_MS = 60 * 60 * 1000;
+const SPARKLINE_POINTS = 24;
 
 /** Server-side ticker facts for one market. All-null `open…quoteVolume` = no trade in the window. */
 export interface TickerStats24h {

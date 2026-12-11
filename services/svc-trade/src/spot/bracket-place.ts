@@ -81,7 +81,7 @@ export function wantsOto(rec: { readonly oto?: boolean }): boolean {
   return rec.oto === true;
 }
 
-export function readEntry(order: { readonly type?: string; readonly price?: Amount | null }): Amount | null {
+function readEntry(order: { readonly type?: string; readonly price?: Amount | null }): Amount | null {
   if (order.type === 'market') return null;
   if (order.price === undefined || order.price === null || order.price <= ZERO) return null;
   return order.price;
@@ -190,7 +190,7 @@ export interface BracketSweepResult {
   readonly failed: number;
 }
 
-export function exitClientOrderId(entryId: string): string {
+function exitClientOrderId(entryId: string): string {
   return `bracket:${entryId}:exit`;
 }
 
@@ -289,7 +289,7 @@ function firstExtra(rec: object, allowed: ReadonlySet<string>): string | null {
   return null;
 }
 
-export function deferredEntryField(input: PlaceOrderInput): string | null {
+function deferredEntryField(input: PlaceOrderInput): string | null {
   if (input.type !== 'market' && input.type !== 'limit') return `type ${String(input.type)}`;
   const own = firstExtra(input, PLAIN_ENTRY_FIELDS);
   if (own !== null) return own;

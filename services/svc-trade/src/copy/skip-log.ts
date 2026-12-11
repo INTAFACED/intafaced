@@ -18,7 +18,7 @@ import { CopyCloseError } from './copy-close-errors.js';
 import { CopyError } from './errors.js';
 import type { MirrorEventLog } from './mirror-events.js';
 
-export const COPY_SKIP_REASONS = [
+const COPY_SKIP_REASONS = [
   /** The follower had paused the follow. */
   'paused',
   /** The follower had stopped the follow (or left, or withdrew the permission): no new opens. */

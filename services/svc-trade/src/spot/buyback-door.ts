@@ -44,7 +44,7 @@ function positiveAmount(value: unknown): Amount | null {
   }
 }
 
-export function parseBuybackBody(body: unknown): BuybackIocBuyInput | null {
+function parseBuybackBody(body: unknown): BuybackIocBuyInput | null {
   if (body === null || typeof body !== 'object' || Array.isArray(body)) return null;
   const { symbol, qty, price, clientOrderId } = body as Record<string, unknown>;
   if (typeof symbol !== 'string' || symbol.length === 0 || symbol.trim() !== symbol) return null;

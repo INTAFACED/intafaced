@@ -196,18 +196,3 @@ export type CommissionSummary = {
   readonly totalCommission: string;
   readonly asset: string | null;
 };
-
-/** Add two non-negative decimal strings (truncate to 18dp). */
-export function decimalAdd(a: string, b: string, dp = 18): string {
-  const aa = assertAmount(a, 'commission.fee');
-  const bb = assertAmount(b, 'commission.fee');
-  const [aw, af = ''] = aa.split('.') as [string, string?];
-  const [bw, bf = ''] = bb.split('.') as [string, string?];
-  const as = BigInt(aw + af.padEnd(dp, '0').slice(0, dp));
-  const bs = BigInt(bw + bf.padEnd(dp, '0').slice(0, dp));
-  const sum = as + bs;
-  const str = sum.toString().padStart(dp + 1, '0');
-  const w = str.slice(0, str.length - dp) || '0';
-  const f = str.slice(str.length - dp).replace(/0+$/, '');
-  return f.length ? `${w}.${f}` : w;
-}

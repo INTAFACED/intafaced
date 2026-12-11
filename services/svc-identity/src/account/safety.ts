@@ -9,9 +9,9 @@ import type { Sql } from 'postgres';
 import { transaction, type Queryable } from '@intafaced/db';
 import type { ExtraControl, ExtraControlsFor, SafetyRead } from '@intafaced/contracts/identity-safety';
 
-export const EXTRA_CONTROLS_UNSET = 'identity.extra_controls_unset';
-export const EXTRA_CONTROLS_TOO_FEW = 'identity.extra_controls_too_few';
-export const LOCATION_CONSENT_REQUIRED = 'identity.location_consent_required';
+const EXTRA_CONTROLS_UNSET = 'identity.extra_controls_unset';
+const EXTRA_CONTROLS_TOO_FEW = 'identity.extra_controls_too_few';
+const LOCATION_CONSENT_REQUIRED = 'identity.location_consent_required';
 
 export type SafetyErrorCode = typeof EXTRA_CONTROLS_UNSET | typeof EXTRA_CONTROLS_TOO_FEW | typeof LOCATION_CONSENT_REQUIRED;
 

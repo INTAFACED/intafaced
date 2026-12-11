@@ -22,7 +22,7 @@ export const FUNDING_RECON_DIVERGED = 'trade.funding_recon_diverged' as const;
 
 type FundingReconRefuseCode = typeof FUNDING_RATE_UNSET | typeof FUNDING_RECON_DIVERGED;
 
-export class FundingReconError extends Error {
+class FundingReconError extends Error {
   readonly code: FundingReconRefuseCode;
   readonly status = 400;
   constructor(code: FundingReconRefuseCode, message: string) {

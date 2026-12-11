@@ -125,7 +125,7 @@ export function handleOmsMmpHedgeDoor(body: OmsMmpHedgeDoorBody): OmsMmpHedgeRes
 }
 
 /** Pure door — mill cancel-both-sides on MQQ breach. Never matching/flatten. */
-export function handleOmsMmpMqqDoor(body: OmsMmpMqqDoorBody): OmsMmpMqqResult | OmsMmpUnsupportedRefuse {
+function handleOmsMmpMqqDoor(body: OmsMmpMqqDoorBody): OmsMmpMqqResult | OmsMmpUnsupportedRefuse {
   const refused = refuseInventedGreeks(body);
   if (refused) return refused;
   if (!isLedgerText(body.mqq)) {

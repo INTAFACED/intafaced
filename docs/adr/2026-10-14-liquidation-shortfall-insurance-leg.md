@@ -23,7 +23,7 @@ What `driveRung` in `liquidation-tick.ts` does today:
 ## Decision drivers
 
 - **Money truth.** Every unit of bad debt is a ledger fact under a named account, not a gap between a log line and a pot.
-- **Existing law.** The insurance ADR ([`2026-08-13-insurance-fund-funding-policy.md`](2026-08-13-insurance-fund-funding-policy.md)) and the risk ADR ([`2026-08-05-futures-risk-and-mark-law.md`](2026-08-05-futures-risk-and-mark-law.md)) both say a house account is not an insurance fund.
+- **Existing law.** The insurance ADR (`2026-08-13-insurance-fund-funding-policy.md`) and the risk ADR ([`2026-08-05-futures-risk-and-mark-law.md`](2026-08-05-futures-risk-and-mark-law.md)) both say a house account is not an insurance fund.
 - **The isolated-margin promise.** The trader never loses more than the position's margin.
 - **Reduce risk first.** Never leave leveraged exposure open to save a bookkeeping entry.
 - **Fraud.** A trader must not be able to withdraw collateral into a liquidation and have insurance refill it.

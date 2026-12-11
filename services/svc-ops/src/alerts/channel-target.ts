@@ -19,7 +19,7 @@ export type ChannelResolver = (host: string) => Promise<readonly string[]>;
 const systemResolver: ChannelResolver = async (host) => (await lookup(host, { all: true, verbatim: true })).map((a) => a.address);
 
 /** Read per call, like the channel key, so the posture follows the process it runs in. */
-export function localTargetsAllowed(): boolean {
+function localTargetsAllowed(): boolean {
   const appEnv = process.env.APP_ENV?.trim();
   return appEnv === 'dev' || appEnv === 'test' || process.env.NODE_ENV === 'test';
 }

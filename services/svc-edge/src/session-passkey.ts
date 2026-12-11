@@ -59,7 +59,7 @@ export function optionalLastVerifiedAt(body: unknown): string | undefined {
 }
 
 /** Identity body only. Never invent verified. Reads passkeyVerified / verified if boolean. */
-export function optionalPasskeyVerified(body: unknown): boolean | undefined {
+function optionalPasskeyVerified(body: unknown): boolean | undefined {
   const data = identityAccountBody(body);
   if (!data || typeof data !== 'object') return undefined;
   const rec = data as Record<string, unknown>;

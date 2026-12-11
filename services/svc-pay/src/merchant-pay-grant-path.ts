@@ -11,16 +11,12 @@
  */
 
 import {
-  MERCHANT_PAY_SCOPE_GRANT_RESIDUAL,
   MerchantPayScopeGrantError,
-  assertMerchantPayScopeGrantAllowed,
   issueMerchantPayScopes,
   type MerchantPayScope,
   type MerchantPayScopeGrantRequest,
   type OwnerMerchantPayScope,
 } from '@intafaced/auth';
-
-export { MERCHANT_PAY_SCOPE_GRANT_RESIDUAL };
 
 export type MerchantPayGrantPathRequest = MerchantPayScopeGrantRequest;
 
@@ -33,13 +29,6 @@ export function issueMerchantPayScopesViaGrantPath(request: MerchantPayGrantPath
   merchantId: string;
 } {
   return issueMerchantPayScopes(request);
-}
-
-/**
- * Gate-only form for call sites that check before building a credential.
- */
-export function assertMerchantPayGrantPathAllowed(request: MerchantPayGrantPathRequest): void {
-  assertMerchantPayScopeGrantAllowed(request);
 }
 
 export type OwnerPayScopeMerchant = {

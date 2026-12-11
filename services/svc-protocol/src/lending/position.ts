@@ -17,7 +17,7 @@ import { protocolRefusal } from '../refusal.js';
  * Refuses `protocol.lending_market_unset` when no market is set (`PROTOCOL_LENDING_MARKET_ADDRESS`, an owner setting):
  * nothing is read, and no zero is shown in place of a position.
  */
-export const LENDING_POSITION_ABI = parseAbi([
+const LENDING_POSITION_ABI = parseAbi([
   'function collateralToken() view returns (address)',
   'function borrowToken() view returns (address)',
   'function maxLtvBps() view returns (uint16)',

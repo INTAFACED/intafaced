@@ -151,7 +151,7 @@ const approvalOf = (r: ApprovalSql): StoredApproval => ({
   decidedAt: r.decided_at === null ? null : iso(r.decided_at),
 });
 
-export function createPostgresApprovalRepository(sql: Sql): ApprovalRepository {
+function createPostgresApprovalRepository(sql: Sql): ApprovalRepository {
   return {
     async policy(accountId) {
       const [row] = await sql<PolicySql[]>`SELECT * FROM quant.approval_policies WHERE account_id = ${accountId}`;

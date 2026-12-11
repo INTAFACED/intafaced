@@ -15,7 +15,7 @@ import type { EdgeTrust } from './edge-trust.js';
 import { internalRoute, privateWrite, publicRead } from './route-inventory.js';
 
 /** Why no market can be published yet: the owner's determination decision (E-1) is open. */
-export const OUTCOME_PUBLISH_BLOCKER = 'owner.decision' as const;
+const OUTCOME_PUBLISH_BLOCKER = 'owner.decision' as const;
 
 export interface OutcomeCatalogue {
   list(): readonly OutcomeMarket[];

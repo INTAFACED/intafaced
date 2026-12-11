@@ -198,7 +198,7 @@ export function escalationDeadline(from: Date, policy: DeadlinePolicy): Date {
   return new Date(from.getTime() + policy.escalationRecheckSeconds * 1000);
 }
 
-export const DEADLINE_KEY: Readonly<Record<TradeStatus, keyof Deadlines | null>> = {
+const DEADLINE_KEY: Readonly<Record<TradeStatus, keyof Deadlines | null>> = {
   created: 'escrowBy',
   escrowed: 'paymentBy',
   fiat_sent: 'releaseBy',

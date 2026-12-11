@@ -30,7 +30,7 @@ import {
   type ApprovalBook,
 } from './common.js';
 
-export const CHART_SCALAR_KEYS = [
+const CHART_SCALAR_KEYS = [
   'compareCap',
   'chartCountLimit',
   'drawingCap',
@@ -44,7 +44,7 @@ export const CHART_SCALAR_KEYS = [
 export type ChartScalarKey = (typeof CHART_SCALAR_KEYS)[number];
 
 /** Schema bounds for a set count. A count outside 1..bound refuses by schema; the bound is not a default. */
-export const CHART_SCALAR_BOUNDS: Readonly<Record<ChartScalarKey, number>> = {
+const CHART_SCALAR_BOUNDS: Readonly<Record<ChartScalarKey, number>> = {
   compareCap: 50,
   chartCountLimit: 64,
   drawingCap: 10_000,
@@ -56,14 +56,14 @@ export const CHART_SCALAR_BOUNDS: Readonly<Record<ChartScalarKey, number>> = {
   queueFillWindowSeconds: 86_400,
 };
 
-export const CHART_DATA_CLASSES = ['real_time', 'delayed', 'end_of_day'] as const;
+const CHART_DATA_CLASSES = ['real_time', 'delayed', 'end_of_day'] as const;
 export type ChartDataClass = (typeof CHART_DATA_CLASSES)[number];
 
 /** A page of markets is never unbounded. The market list is small; this is a ceiling, not a default. */
 const MAX_MARKETS_LISTED = 500;
 
-export const CHART_OWNER_VALUE_STALE = 'chart_owner_values_stale' as const;
-export const CHART_OWNER_VALUE_NOT_WRITTEN = 'chart_owner_values_not_written' as const;
+const CHART_OWNER_VALUE_STALE = 'chart_owner_values_stale' as const;
+const CHART_OWNER_VALUE_NOT_WRITTEN = 'chart_owner_values_not_written' as const;
 
 export type ChartValues = Readonly<Record<ChartScalarKey, number | null>>;
 
@@ -178,7 +178,7 @@ export async function readChartScalars(sql: Queryable): Promise<ChartScalarsView
 }
 
 /** The latest data class row for one market symbol, or null when none was ever written. */
-export async function readChartDataClass(sql: Sql, symbol: string): Promise<{ version: string; dataClass: ChartDataClass | null } | null> {
+async function readChartDataClass(sql: Sql, symbol: string): Promise<{ version: string; dataClass: ChartDataClass | null } | null> {
   const [row] = await sql<Array<{ version: string; data_class: ChartDataClass | null }>>`
     SELECT version::text AS version, data_class FROM trade.chart_data_class
      WHERE symbol = ${symbol} ORDER BY chart_data_class.version DESC LIMIT 1`;
@@ -217,7 +217,7 @@ async function readDataClasses(sql: Queryable): Promise<ChartDataClassView[]> {
   }));
 }
 
-export async function readChartOwnerValuesAdmin(sql: Queryable): Promise<ChartOwnerValuesReadView> {
+async function readChartOwnerValuesAdmin(sql: Queryable): Promise<ChartOwnerValuesReadView> {
   return { scalars: await readChartScalars(sql), dataClasses: await readDataClasses(sql) };
 }
 

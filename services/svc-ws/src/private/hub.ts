@@ -193,7 +193,7 @@ export interface PrivateEngineStatusFrame {
   readonly userId: string;
 }
 
-export function ordersEngineUnavailableFrame(userId: string, channel: 'orders' | 'fills' = 'orders'): string {
+function ordersEngineUnavailableFrame(userId: string, channel: 'orders' | 'fills' = 'orders'): string {
   const frame: PrivateEngineStatusFrame = { type: 'status', code: ORDERS_ENGINE_UNAVAILABLE, channel, userId };
   return JSON.stringify(frame);
 }

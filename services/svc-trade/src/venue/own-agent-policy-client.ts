@@ -18,7 +18,7 @@ export interface OwnAgentPolicy {
   check(userId: string, agentId: string, action: 'place_order', account: `sub:${string}`): Promise<OwnAgentPolicyAnswer | null>;
 }
 
-export const OWN_AGENT_POLICY_PATH = '/trpc/own.policy.forService';
+const OWN_AGENT_POLICY_PATH = '/trpc/own.policy.forService';
 const FETCH_MS = 3_000;
 const CODE_RE = /^agents\.[a-z_.]+$/;
 

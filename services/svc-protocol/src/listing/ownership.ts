@@ -136,7 +136,7 @@ const ownerUnknown = () =>
   );
 
 /** The exact text the owner signs. One token, one chain, one nonce and an expiry; it authorises nothing else. */
-export function challengeMessage(args: { chainId: number; token: Address; nonce: string; issuedAt: Date; expiresAt: Date }): string {
+function challengeMessage(args: { chainId: number; token: Address; nonce: string; issuedAt: Date; expiresAt: Date }): string {
   return [
     'INTAFACED — prove you control this token',
     '',

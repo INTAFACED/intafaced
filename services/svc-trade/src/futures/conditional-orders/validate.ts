@@ -9,7 +9,7 @@ import { createHash } from 'node:crypto';
 import { formatAmount, parseAmount, type Amount } from '@intafaced/ledger-client';
 import { FuturesError } from '../position-service.js';
 
-export const CONDITIONAL_KINDS = ['stop_market', 'stop_limit', 'take_profit', 'trailing_stop'] as const;
+const CONDITIONAL_KINDS = ['stop_market', 'stop_limit', 'take_profit', 'trailing_stop'] as const;
 export type ConditionalKind = (typeof CONDITIONAL_KINDS)[number];
 export type ConditionalSide = 'buy' | 'sell';
 export type ConditionalStatus = 'armed' | 'triggered' | 'filled' | 'cancelled' | 'failed';

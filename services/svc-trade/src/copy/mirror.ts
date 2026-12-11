@@ -93,7 +93,7 @@ export interface PresentMirrorPlan {
  * them. The check and the write now call this, and the approved value rides on
  * the plan, so they cannot drift apart.
  */
-export function exposureAfterMirror(currentExposure: Amount, _side: MirrorSide, notional: Amount): Amount {
+function exposureAfterMirror(currentExposure: Amount, _side: MirrorSide, notional: Amount): Amount {
   return currentExposure + notional;
 }
 

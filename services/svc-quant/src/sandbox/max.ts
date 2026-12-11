@@ -8,11 +8,11 @@ import { QUANT_SANDBOX_MAX_OPS_UNSET, QUANT_SANDBOX_MAX_SOURCE_UNSET, QuantError
  *
  * Env schema envelope (not a published default) for tRPC input when unpublished.
  */
-export const SANDBOX_MAX_OPS_MIN = 100;
-export const SANDBOX_MAX_OPS_MAX = 1_000_000;
-export const SANDBOX_MAX_SOURCE_MIN = 32;
+const SANDBOX_MAX_OPS_MIN = 100;
+const SANDBOX_MAX_OPS_MAX = 1_000_000;
+const SANDBOX_MAX_SOURCE_MIN = 32;
 /** The record's own ceiling on a source (`sandbox.run`), the most `SANDBOX_MAX_SOURCE` may be. */
-export const SANDBOX_MAX_SOURCE_ENVELOPE = QUANT_SANDBOX_SOURCE_ENVELOPE;
+const SANDBOX_MAX_SOURCE_ENVELOPE = QUANT_SANDBOX_SOURCE_ENVELOPE;
 
 export function assertPublishedSandboxMaxOps(max: number | undefined): number {
   if (max === undefined || typeof max !== 'number' || !Number.isInteger(max) || max < SANDBOX_MAX_OPS_MIN || max > SANDBOX_MAX_OPS_MAX) {

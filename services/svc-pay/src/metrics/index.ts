@@ -1,5 +1,5 @@
 export { MetricsError, metricsToTrpcError, merchantNotFound, type MetricsErrorCode } from './errors.js';
-export { createMerchantMetricsAuthority, METRICS_AREAS, type MerchantMetricsAuthority } from './authority.js';
+export { createMerchantMetricsAuthority, type MerchantMetricsAuthority } from './authority.js';
 export {
   MetricsProjector,
   startMetricsRefresher,

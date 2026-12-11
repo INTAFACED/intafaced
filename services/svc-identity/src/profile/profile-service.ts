@@ -67,7 +67,7 @@ function view(row: StoredProfile): ProfileRow {
  * NFC, trimmed, 1 to 60 code points, no control / zero-width / bidi characters.
  * Returns null when the name is not acceptable.
  */
-export function normaliseDisplayName(raw: string): string | null {
+function normaliseDisplayName(raw: string): string | null {
   const name = raw.normalize('NFC').trim();
   const length = Array.from(name).length;
   if (length < 1 || length > 60) return null;
@@ -75,7 +75,7 @@ export function normaliseDisplayName(raw: string): string | null {
   return name;
 }
 
-export function isSupportedLocale(locale: string): boolean {
+function isSupportedLocale(locale: string): boolean {
   return SUPPORTED.has(locale);
 }
 

@@ -10,11 +10,11 @@
  * a retry class for marks / locks here.
  */
 
-export const OPERATOR_PROFIT_POT_CODES = ['trade.futures_unconfigured', 'trade.profit_source_unconfigured'] as const;
+const OPERATOR_PROFIT_POT_CODES = ['trade.futures_unconfigured', 'trade.profit_source_unconfigured'] as const;
 
 export type OperatorProfitPotCode = (typeof OPERATOR_PROFIT_POT_CODES)[number];
 
-export function isOperatorProfitPotCode(code: string): code is OperatorProfitPotCode {
+function isOperatorProfitPotCode(code: string): code is OperatorProfitPotCode {
   return (OPERATOR_PROFIT_POT_CODES as readonly string[]).includes(code);
 }
 

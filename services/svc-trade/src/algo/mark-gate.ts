@@ -17,9 +17,9 @@ export const DEFAULT_ALGO_MARK_POLICY: AlgoMarkPolicy = {
   maxAgeSeconds: 300,
 };
 
-export const ALGO_MARK_UNUSABLE = 'trade.algo_mark_unusable' as const;
-export const ALGO_MARK_MISSING = 'trade.algo_mark_missing' as const;
-export const ALGO_MARK_INVALID = 'trade.algo_mark_invalid' as const;
+const ALGO_MARK_UNUSABLE = 'trade.algo_mark_unusable' as const;
+const ALGO_MARK_MISSING = 'trade.algo_mark_missing' as const;
+const ALGO_MARK_INVALID = 'trade.algo_mark_invalid' as const;
 
 export type AlgoMarkErrorCode = typeof ALGO_MARK_UNUSABLE | typeof ALGO_MARK_MISSING | typeof ALGO_MARK_INVALID;
 

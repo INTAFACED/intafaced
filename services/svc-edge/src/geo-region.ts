@@ -18,9 +18,6 @@
 
 import { UNRESOLVED_REGION, isRegionResolved } from '@intafaced/config';
 
-/** Env: trusted geo country header name (e.g. `cf-ipcountry`). Empty = not wired. */
-export const EDGE_GEO_COUNTRY_HEADER_ENV = 'EDGE_GEO_COUNTRY_HEADER';
-
 export type RegionSource = 'default' | 'trusted_header' | 'unresolved' | 'header_ignored_no_trust';
 
 /** Missing or untrusted geo header — caller must not set region. */

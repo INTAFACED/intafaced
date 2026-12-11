@@ -33,7 +33,7 @@ const QUANT_KEY_API: Readonly<Record<string, KeyScope>> = {
 };
 
 /** The published reference a refusal points at. A fixed path: it names no account. */
-export const QUANT_KEY_API_DOCS = '/developers/quant' as const;
+const QUANT_KEY_API_DOCS = '/developers/quant' as const;
 
 /** 1 to 128 printable ASCII characters, as the trade door takes an `Idempotency-Key`. */
 const KEY_SHAPE = /^[\x21-\x7e]{1,128}$/;
@@ -94,7 +94,7 @@ export function createMemoryKeyIdempotencyRepository(): KeyIdempotencyRepository
   };
 }
 
-export function createPostgresKeyIdempotencyRepository(sql: Sql): KeyIdempotencyRepository {
+function createPostgresKeyIdempotencyRepository(sql: Sql): KeyIdempotencyRepository {
   return {
     async claim({ accountId, key, requestHash, at }) {
       await sql`
@@ -110,7 +110,7 @@ export function createPostgresKeyIdempotencyRepository(sql: Sql): KeyIdempotency
 }
 
 /** A store that refuses by name: svc-quant has no database. */
-export function refusingKeyIdempotencyRepository(): KeyIdempotencyRepository {
+function refusingKeyIdempotencyRepository(): KeyIdempotencyRepository {
   return {
     async claim() {
       throw new QuantError(QUANT_DATABASE_URL_UNSET, 'DATABASE_URL is unset');

@@ -85,10 +85,10 @@ type ClosedStatus = Exclude<GridOrder['status'], 'open'>;
 const WINDING_DOWN: readonly GridStatus[] = ['stopped', 'initialization_failed'];
 
 /** Same advisory key copy follows lock (copy/follow-store.ts), so a grid create and a follow create serialise. */
-export const reserveLockKey = (userId: string, asset: string): string => `copy.reserve:${userId}:${asset}`;
+const reserveLockKey = (userId: string, asset: string): string => `copy.reserve:${userId}:${asset}`;
 
 /** The UTC day of `at`: [start, end). */
-export function utcDay(at: Date): { start: Date; end: Date } {
+function utcDay(at: Date): { start: Date; end: Date } {
   const start = new Date(Date.UTC(at.getUTCFullYear(), at.getUTCMonth(), at.getUTCDate()));
   return { start, end: new Date(start.getTime() + 86_400_000) };
 }

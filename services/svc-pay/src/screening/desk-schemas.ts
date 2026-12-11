@@ -58,7 +58,7 @@ export const caseViewSchema = z
   .strict();
 export type CaseView = z.infer<typeof caseViewSchema>;
 
-export const caseEventViewSchema = z
+const caseEventViewSchema = z
   .object({
     id: z.string(),
     seq: z.string(),

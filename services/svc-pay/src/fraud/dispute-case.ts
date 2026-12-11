@@ -1,7 +1,5 @@
 import type { Sql, TransactionSql } from 'postgres';
 import {
-  CHARGEBACK_LEDGER_REFUSE_CODE,
-  CHARGEBACK_LEDGER_UNCOVERED_CODE,
   refuseChargebackLedgerPost,
   refuseChargebackNothingToReverse,
   refuseChargebackNotInOurCustody,
@@ -285,9 +283,6 @@ export class MemoryDisputeCaseStore implements DisputeCaseStore {
 export const defaultDisputeCaseStore = new MemoryDisputeCaseStore();
 
 export {
-  CHARGEBACK_LEDGER_REFUSE_CODE,
-  CHARGEBACK_LEDGER_UNCOVERED_CODE,
-  refuseChargebackLedgerPost,
   refuseChargebackNothingToReverse,
   refuseChargebackNotInOurCustody,
   refuseChargebackOpeningPostedShortfallUnfunded,

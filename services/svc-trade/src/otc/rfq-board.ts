@@ -17,7 +17,7 @@ import type { OtcQuoteLifecycle } from './quote-store.js';
 export type RfqBoardStatus = 'open' | 'accepted' | 'settled' | 'expired';
 
 /** The board's groups, in the order the room shows them. Every group is always present, with its count. */
-export const RFQ_BOARD_STATUSES: readonly RfqBoardStatus[] = ['open', 'accepted', 'settled', 'expired'];
+const RFQ_BOARD_STATUSES: readonly RfqBoardStatus[] = ['open', 'accepted', 'settled', 'expired'];
 
 export interface RfqBoardQuote {
   readonly quoteId: string;

@@ -135,7 +135,7 @@ function causeCode(err: unknown): string | undefined {
 }
 
 /** Classify a fetch that threw: refused before sending, timed out, or lost after sending. */
-export function classifyFetchFailure(err: unknown): Failure {
+function classifyFetchFailure(err: unknown): Failure {
   const name = (err as { name?: unknown } | null)?.name;
   if (name === 'TimeoutError' || name === 'AbortError') return { kind: 'timeout', detail: 'no answer within the timeout' };
   const code = causeCode(err);

@@ -3,7 +3,7 @@
  * in bytes. Blank means no size is published, and every image upload refuses `pay.product_image_rules_unset`; a
  * product can still be made without an image. Never a guessed default.
  */
-export const PRODUCT_IMAGE_MAX_BYTES_ENV = 'PAY_PRODUCT_IMAGE_MAX_BYTES';
+const PRODUCT_IMAGE_MAX_BYTES_ENV = 'PAY_PRODUCT_IMAGE_MAX_BYTES';
 
 export interface ProductImageRule {
   readonly maxBytes: number | null;

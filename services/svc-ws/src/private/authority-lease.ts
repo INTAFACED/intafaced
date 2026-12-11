@@ -4,8 +4,8 @@ import { currentAuthorityInputSchema, currentAuthorityResultSchema } from '@inta
 import type { CurrentAuthorityPort } from './authority.js';
 import type { LiveCredentialInput } from './live-credential.js';
 
-export const PRIVATE_AUTHORITY_MAX_MS = 5000;
-export const PRIVATE_AUTHORITY_REQUEST_MS = 1000;
+const PRIVATE_AUTHORITY_MAX_MS = 5000;
+const PRIVATE_AUTHORITY_REQUEST_MS = 1000;
 export interface AuthorityClock {
   monotonic(): number;
   wall(): number;

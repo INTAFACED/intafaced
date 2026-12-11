@@ -21,7 +21,7 @@ import { verifyServiceRequest } from '@intafaced/contracts/service-auth-http';
 import { VenueRefusalError, type UserVenueAccount, type UserVenueFill } from '@intafaced/venue-contracts';
 import type { PreparedActionStore } from './prepared-action-store.js';
 
-export const INTERNAL_REALISED_CALLERS: ReadonlySet<string> = new Set(['svc-bank']);
+const INTERNAL_REALISED_CALLERS: ReadonlySet<string> = new Set(['svc-bank']);
 const USER_ID = /^[A-Za-z0-9_:.@-]{1,128}$/;
 const ASSET = /^[A-Z0-9]{2,12}$/;
 

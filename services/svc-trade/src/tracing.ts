@@ -63,16 +63,3 @@ export async function withMoneySpan<T>(name: string, attributes: MoneySpanAttrib
     }
   });
 }
-
-export async function withSpan<T>(name: string, fn: () => Promise<T>): Promise<T> {
-  return tracer.startActiveSpan(name, async (span) => {
-    try {
-      return await fn();
-    } catch (err) {
-      span.setStatus({ code: SpanStatusCode.ERROR, message: err instanceof Error ? err.message : String(err) });
-      throw err;
-    } finally {
-      span.end();
-    }
-  });
-}

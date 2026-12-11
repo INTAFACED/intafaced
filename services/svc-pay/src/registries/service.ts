@@ -45,7 +45,7 @@ import * as store from './store.js';
 export const KNOWN_VENUE_KEYS: readonly string[] = ['binance-spot', 'bybit-spot', 'okx-spot'];
 
 /** The action an identity approval must be issued for. */
-export const REGISTRY_CHANGE_ACTION = 'pay.registry_change';
+const REGISTRY_CHANGE_ACTION = 'pay.registry_change';
 
 export interface RegistryServiceDeps {
   sql: Sql;

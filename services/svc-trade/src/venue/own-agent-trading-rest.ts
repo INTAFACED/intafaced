@@ -29,7 +29,7 @@ import type { OwnAgentTrading } from './own-agent-trading.js';
 import { UserVenueDoorError } from './user-venue-door.js';
 import { venueRefusalReply, type UserVenueRestDeps } from './user-venue-rest.js';
 
-export const OWN_AGENTS_PATH = '/api/v1/venue/own-agents';
+const OWN_AGENTS_PATH = '/api/v1/venue/own-agents';
 
 export function attachOwnAgentTradingRoutes(
   app: FastifyInstance,

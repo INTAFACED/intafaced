@@ -18,7 +18,7 @@ import type { LimitOverride } from './identity-override.js';
  *
  * Each withdrawal counts what left the balance: its amount and the quoted network fee its hold carries (J-wallet-05 #6).
  */
-export const WITHDRAWAL_STATES_NOT_COUNTED = ['failed', 'canceled'] as const;
+const WITHDRAWAL_STATES_NOT_COUNTED = ['failed', 'canceled'] as const;
 
 export interface Allowance {
   readonly perTx: Amount;

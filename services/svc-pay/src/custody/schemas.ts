@@ -7,10 +7,10 @@ import { looksLikeSecret } from '../registries/secret-guard.js';
  * Nothing here is a balance: the ledger is the only book. A blank entity, environment, name or reference is a
  * parse error, never a default.
  */
-export const CUSTODY_ENVIRONMENTS = ['sandbox', 'testnet', 'mainnet'] as const;
-export const environmentSchema = z.enum(CUSTODY_ENVIRONMENTS);
-export const CUSTODY_OWNERSHIPS = ['entity_owned', 'customer_attributed'] as const;
-export const ownershipSchema = z.enum(CUSTODY_OWNERSHIPS);
+const CUSTODY_ENVIRONMENTS = ['sandbox', 'testnet', 'mainnet'] as const;
+const environmentSchema = z.enum(CUSTODY_ENVIRONMENTS);
+const CUSTODY_OWNERSHIPS = ['entity_owned', 'customer_attributed'] as const;
+const ownershipSchema = z.enum(CUSTODY_OWNERSHIPS);
 
 const entityId = z
   .string()
@@ -80,7 +80,7 @@ export const vaultRenameInputSchema = z.object({ vaultId, name, expectedVersion:
 export const vaultVisibilityInputSchema = z
   .object({ vaultId, hidden: z.boolean(), expectedVersion: z.number().int().min(1).max(2_147_483_647) })
   .strict();
-export const VAULT_VISIBILITIES = ['visible', 'hidden', 'all'] as const;
+const VAULT_VISIBILITIES = ['visible', 'hidden', 'all'] as const;
 export const vaultListInputSchema = z
   .object({ entityId, visibility: z.enum(VAULT_VISIBILITIES), limit, after: vaultId.optional() })
   .strict();

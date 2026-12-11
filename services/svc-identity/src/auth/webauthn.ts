@@ -235,8 +235,6 @@ export class SqlChallengeStore implements ChallengeStorePort {
   }
 }
 
-export { DEFAULT_TTL_MS as CHALLENGE_DEFAULT_TTL_MS };
-
 export function generateChallenge(): string {
   return b64urlEncode(randomBytes(CHALLENGE_BYTES));
 }
@@ -274,8 +272,8 @@ export function createRegistrationOptions(
 }
 
 /** Fewest and most credential ids a sign-in answer lists for an account that cannot sign in. */
-export const DECOY_COUNT_MIN = 1;
-export const DECOY_COUNT_MAX = 3;
+const DECOY_COUNT_MIN = 1;
+const DECOY_COUNT_MAX = 3;
 /** Byte lengths real credential ids come in (platform authenticators 32, security keys 64). */
 const DECOY_ID_BYTES = [32, 64] as const;
 

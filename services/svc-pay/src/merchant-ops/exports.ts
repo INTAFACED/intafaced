@@ -88,7 +88,7 @@ export interface ExportFilters {
 }
 
 /** Engineering ceiling so one request cannot hold the whole table in memory. A bigger report must be narrowed. */
-export const DEFAULT_EXPORT_ROW_CEILING = 100_000;
+const DEFAULT_EXPORT_ROW_CEILING = 100_000;
 const DEFAULT_BATCH = 1000;
 
 export interface ExportDeps {
@@ -164,7 +164,7 @@ function projectLine(header: readonly string[], cells: readonly string[], chosen
   return chosen.map((name) => byName.get(name) ?? '').join(',');
 }
 
-export function validateFilters(kind: PayExportKind, f: ExportFilters): void {
+function validateFilters(kind: PayExportKind, f: ExportFilters): void {
   const bad = () => new MerchantOpsError('pay.export_filter_invalid', 'bad_request');
   for (const key of ['from', 'to'] as const) {
     const v = f[key];

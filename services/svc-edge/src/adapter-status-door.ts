@@ -123,7 +123,7 @@ export function adapterRead(
 export type SbeConsumer = z.output<typeof sbeConsumerSchema>;
 
 /** svc-ws's reply by its record, named fields only (`service` is the record's own literal and is not passed on). */
-export function parseSbeStatus(raw: unknown): { codecLinked: boolean; consumers: SbeConsumer[]; asOf: string } | null {
+function parseSbeStatus(raw: unknown): { codecLinked: boolean; consumers: SbeConsumer[]; asOf: string } | null {
   const read = WS_SBE_CONSUMERS.output.safeParse(raw);
   if (!read.success) return null;
   const { codecLinked, consumers, asOf } = read.data;

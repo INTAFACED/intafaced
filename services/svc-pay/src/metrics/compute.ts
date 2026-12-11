@@ -49,7 +49,7 @@ export interface DayProjection {
   readonly links: LinkRow[];
 }
 
-export const emptyProjection = (): DayProjection => ({ days: [], statuses: [], links: [] });
+const emptyProjection = (): DayProjection => ({ days: [], statuses: [], links: [] });
 
 const keyArrays = (keys: readonly MetricsKey[]) => ({ ids: keys.map((k) => k.merchantId), days: keys.map((k) => k.day) });
 

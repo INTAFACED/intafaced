@@ -25,7 +25,7 @@ import { requireOperator, TradeOpsError, writeOperatorAudit } from './common.js'
 /** The scope a customer lookup needs, on top of the desk read scope (J-copy-bots-otc-13 #3). */
 export const COPY_LOOKUP_SCOPE = 'support:lookup' satisfies Scope;
 export const COPY_LOOKUP_AUDIT_KIND = 'copy_bots_otc.lookup' as const;
-export const METRICS_WINDOW_KEY = 'TRADE_OPS_METRICS_WINDOW_SECONDS';
+const METRICS_WINDOW_KEY = 'TRADE_OPS_METRICS_WINDOW_SECONDS';
 const METRIC_UNAVAILABLE = 'trade.ops_metric_unavailable';
 const LIST_LIMIT = 200;
 

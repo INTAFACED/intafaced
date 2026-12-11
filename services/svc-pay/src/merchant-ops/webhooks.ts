@@ -82,7 +82,7 @@ export function loadWebhookRetryLimit(env: Record<string, string | undefined>): 
  * The retry policy: positive whole seconds, comma separated, one per retry. Anything else, or blank, is unset: the
  * worker then sends nothing.
  */
-export function loadWebhookRetrySchedule(env: Record<string, string | undefined>): readonly number[] | undefined {
+function loadWebhookRetrySchedule(env: Record<string, string | undefined>): readonly number[] | undefined {
   const raw = env.PAY_WEBHOOK_RETRY_SCHEDULE_SECONDS?.trim() ?? '';
   if (!raw) return undefined;
   const parts = raw.split(',').map((p) => positive(p));

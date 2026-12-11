@@ -65,7 +65,7 @@ export function mergeFilter(base: ComplianceInboxFilter, req: ComplianceInboxFil
 
 const CLOSED = new Set(['cleared', 'rejected', 'partner_cleared']);
 
-export function matchesCase(c: ComplianceCase, inboxId: string, f: ComplianceInboxFilter, now: string): boolean {
+function matchesCase(c: ComplianceCase, inboxId: string, f: ComplianceInboxFilter, now: string): boolean {
   if (c.inboxId !== inboxId) return false;
   if (f.closedOnly ? !CLOSED.has(c.status) : c.status !== 'pending') return false;
   if (f.assignee !== undefined && c.assignee !== f.assignee) return false;

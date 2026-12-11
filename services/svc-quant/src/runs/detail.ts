@@ -56,7 +56,7 @@ function evidence(value: { readonly kind: string; readonly source: string } | nu
   return { kind: value.kind, source: value.source };
 }
 
-export function costsOf(model: BacktestCostModel | null | undefined): CostBreakdown | null {
+function costsOf(model: BacktestCostModel | null | undefined): CostBreakdown | null {
   if (model == null) return null;
   return {
     fees: evidence(model.fees),

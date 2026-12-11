@@ -58,7 +58,7 @@ type StaffRow = {
 const STAFF_COLUMNS = `id, email::text AS email, display_name, user_id, status, role_ids, invited_by, invited_at, activated_at,
   disabled_at, last_sign_in_at, version`;
 
-export function staffEntryOf(row: StaffRow): StaffEntry {
+function staffEntryOf(row: StaffRow): StaffEntry {
   return {
     staffId: row.id,
     userId: row.user_id,
@@ -75,8 +75,8 @@ export function staffEntryOf(row: StaffRow): StaffEntry {
   };
 }
 
-export const tokenHashOf = (token: string): string => createHash('sha256').update(token).digest('hex');
-export const staffPayloadHash = (text: string): string => `sha256:${createHash('sha256').update(text).digest('hex')}`;
+const tokenHashOf = (token: string): string => createHash('sha256').update(token).digest('hex');
+const staffPayloadHash = (text: string): string => `sha256:${createHash('sha256').update(text).digest('hex')}`;
 
 export interface StaffDirectoryDeps {
   readonly sql: Sql;

@@ -86,7 +86,7 @@ export async function requirePayoutApproval(tx: Sql, pool: Sql, payload: PayoutP
  * (a concurrent `request` or `decide` may hold a stale row) and best effort: the next
  * decision or request voids it too.
  */
-export async function voidStaleApprovalsBounded(pool: Sql, payload: PayoutPayload, currentHash: string): Promise<void> {
+async function voidStaleApprovalsBounded(pool: Sql, payload: PayoutPayload, currentHash: string): Promise<void> {
   try {
     await pool.begin(async (t) => {
       await t`SET LOCAL lock_timeout = '2s'`;

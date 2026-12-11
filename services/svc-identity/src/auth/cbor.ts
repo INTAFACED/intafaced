@@ -15,7 +15,7 @@ export type CborMap = Map<CborValue, CborValue> | { [key: string]: CborValue };
  * are only a few levels deep. The cap sits far below the stack, so a nested
  * one-element array is rejected before the walk overflows.
  */
-export const MAX_CBOR_NESTING_DEPTH = 32;
+const MAX_CBOR_NESTING_DEPTH = 32;
 
 export function decodeCbor(input: Uint8Array): CborValue {
   const { value, bytesRead } = decodeCborItem(input);

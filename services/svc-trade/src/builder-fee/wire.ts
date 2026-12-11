@@ -303,7 +303,7 @@ function ownFundsSweepSettings(e: {
 }
 
 /** Our builder key, derived from the owner's seed and never stored (as `agent-key.ts` derives agent keys). */
-export function builderKeyFor(seed: string) {
+function builderKeyFor(seed: string) {
   return privateKeyToAccount(keccak256(toHex(`intafaced builder key\u0000${seed}`)));
 }
 

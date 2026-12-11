@@ -8,7 +8,7 @@ import { createCipheriv, createDecipheriv, randomBytes } from 'node:crypto';
  * The sealed text always starts `local-test:v1:`. This is not owner KMS.
  */
 
-export const LOCAL_TEST_SEAL_PREFIX = 'local-test:v1:' as const;
+const LOCAL_TEST_SEAL_PREFIX = 'local-test:v1:' as const;
 
 const NONCE_BYTES = 12;
 const TAG_BYTES = 16;

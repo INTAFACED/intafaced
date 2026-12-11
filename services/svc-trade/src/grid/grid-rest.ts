@@ -56,7 +56,7 @@ const HTTP_STATUS: Record<string, [number, string]> = {
 };
 
 /** A bot as the API reads it: `id` and `state` first, then every field the web's view carries. */
-export function presentGridBot(view: GridBotView) {
+function presentGridBot(view: GridBotView) {
   return { id: view.botId, state: view.status, ...view };
 }
 

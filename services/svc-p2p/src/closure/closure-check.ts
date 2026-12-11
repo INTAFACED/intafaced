@@ -25,7 +25,7 @@ function callerOf(req: FastifyRequest, secret: string, s2s?: { verifier: Service
   }
 }
 
-export function parseClosureCheckBody(body: unknown): ClosureCheckBody | null {
+function parseClosureCheckBody(body: unknown): ClosureCheckBody | null {
   if (body === null || typeof body !== 'object' || Array.isArray(body)) return null;
   const row = body as { userId?: unknown; subAccountIds?: unknown };
   if (typeof row.userId !== 'string' || !UUID.test(row.userId)) return null;
@@ -40,7 +40,7 @@ export function parseClosureCheckBody(body: unknown): ClosureCheckBody | null {
   return { userId: row.userId.toLowerCase(), subAccountIds };
 }
 
-export async function runP2pClosureCheck(sql: Sql, input: ClosureCheckBody): Promise<{ asOf: string; blockers: ClosureBlocker[] }> {
+async function runP2pClosureCheck(sql: Sql, input: ClosureCheckBody): Promise<{ asOf: string; blockers: ClosureBlocker[] }> {
   const ids = [input.userId, ...input.subAccountIds.filter((id) => id !== input.userId)];
   const offers = await sql<{ n: number }[]>`
     SELECT count(*)::int AS n FROM p2p.offers

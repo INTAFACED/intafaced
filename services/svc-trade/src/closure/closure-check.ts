@@ -30,7 +30,7 @@ function callerOf(req: FastifyRequest, secret: string, s2s?: { verifier: Service
   }
 }
 
-export function parseClosureCheckBody(body: unknown): ClosureCheckBody | null {
+function parseClosureCheckBody(body: unknown): ClosureCheckBody | null {
   if (body === null || typeof body !== 'object' || Array.isArray(body)) return null;
   const row = body as { userId?: unknown; subAccountIds?: unknown; scope?: unknown };
   if (row.scope !== undefined && row.scope !== 'account' && row.scope !== 'sub_accounts') return null;
@@ -50,7 +50,7 @@ export function parseClosureCheckBody(body: unknown): ClosureCheckBody | null {
   return { userId, subAccountIds, scope };
 }
 
-export async function runTradeClosureCheck(sql: Sql, input: ClosureCheckBody): Promise<{ asOf: string; blockers: ClosureBlocker[] }> {
+async function runTradeClosureCheck(sql: Sql, input: ClosureCheckBody): Promise<{ asOf: string; blockers: ClosureBlocker[] }> {
   const subs = input.subAccountIds.filter((id) => id !== input.userId);
   const orderRows =
     input.scope === 'sub_accounts'

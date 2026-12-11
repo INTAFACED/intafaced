@@ -14,7 +14,7 @@ const SAFETY =
   /\b(guarantee(?:d|s)?|risk[-\s]?free|no[-\s]risk|can(?:not|'t|’t)\s+lose|never\s+lose(?:s)?|sure[-\s]?fire|always\s+(?:wins?|profits?))\b/i;
 
 /** The text split into sentences, each trimmed; blank pieces are dropped. */
-export function sentencesOf(text: string): string[] {
+function sentencesOf(text: string): string[] {
   return text
     .split(/(?<=[.!?])\s+|\n+/)
     .map((piece) => piece.trim())

@@ -288,5 +288,3 @@ export function createLaunchRouter(launch: LaunchService, options: LaunchRouterO
     ),
   });
 }
-
-export { LAUNCH_ISSUER_SET_ACTION };

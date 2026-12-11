@@ -108,7 +108,7 @@ export class MemoryChainSource implements ChainSource {
 }
 
 /** Genesis has no parent; the zero hash is the conventional stand-in. */
-export const GENESIS_PARENT = `0x${'0'.repeat(64)}`;
+const GENESIS_PARENT = `0x${'0'.repeat(64)}`;
 
 function hashBlock(
   chainId: number,

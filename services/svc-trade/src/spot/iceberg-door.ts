@@ -59,7 +59,7 @@ function symbolCap(symbol: string): TradeError {
  * for a non-positive peak, a peak above the order, a peak off the lot, a
  * non-limit order, or a market whose lifecycle does not allow PLACE.
  */
-export function assertIcebergDisplay(qty: Amount, displayQty: Amount, lotSize: Amount): void {
+function assertIcebergDisplay(qty: Amount, displayQty: Amount, lotSize: Amount): void {
   if (displayQty <= 0n || displayQty >= qty || lotSize <= 0n || displayQty % lotSize !== 0n) {
     throw new TradeError(
       'iceberg displayQty must be greater than zero, smaller than the order quantity, and a multiple of the lot',

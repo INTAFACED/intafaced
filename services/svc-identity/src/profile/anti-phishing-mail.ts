@@ -19,7 +19,7 @@ import type { MailPurpose, PasswordResetMail } from '../auth/password-reset.js';
 import { openStoredCode } from './anti-phishing.js';
 
 /** The purposes that go to an account's own address about that account. */
-export const ANTI_PHISHING_MAIL_PURPOSES: ReadonlySet<MailPurpose> = new Set<MailPurpose>([
+const ANTI_PHISHING_MAIL_PURPOSES: ReadonlySet<MailPurpose> = new Set<MailPurpose>([
   'password-reset',
   'email-change-notice',
   'handle-recovery',
@@ -40,7 +40,7 @@ export const ANTI_PHISHING_MAIL_PURPOSES: ReadonlySet<MailPurpose> = new Set<Mai
 ]);
 
 /** The code set on the account (by id, else by its address), or null (no account, no code, no key, or unreadable). */
-export async function antiPhishingCodeFor(
+async function antiPhishingCodeFor(
   sql: Sql,
   key: Buffer | null,
   account: { readonly userId?: string; readonly email: string },

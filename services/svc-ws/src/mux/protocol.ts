@@ -48,10 +48,10 @@ export const MUX_MAX_PAYLOAD_BYTES = 8 * 1024;
 export const MUX_MAX_CHANNELS_PER_OP = 64;
 /** Operations accepted but not yet answered. Past this the client is not waiting for answers. */
 export const MUX_MAX_PENDING_OPS = 16;
-export const MUX_MAX_ID_LENGTH = 64;
+const MUX_MAX_ID_LENGTH = 64;
 
 /** A market id (`BTC-USDT`, a uuid) or a unified symbol (`BTC/USDT`). Bounded before any lookup. */
-export const MUX_MARKET = /^[A-Za-z0-9._:/-]{1,64}$/;
+const MUX_MARKET = /^[A-Za-z0-9._:/-]{1,64}$/;
 
 export type MuxChannelName = 'book' | 'trades' | 'ticker' | 'candles';
 export const MUX_CHANNELS: readonly MuxChannelName[] = ['book', 'trades', 'ticker', 'candles'];
@@ -132,7 +132,7 @@ export type ParsedChannel =
   | { readonly ok: false; readonly code: 'bad_request' | 'unknown_channel' | 'bad_interval'; readonly message: string };
 
 /** Symbol inside `futures.mark.<symbol>`. Null when the channel is not that shape. */
-export function futuresMarkSymbol(channel: string): string | null {
+function futuresMarkSymbol(channel: string): string | null {
   if (!channel.startsWith(FUTURES_MARK_PREFIX)) return null;
   const symbol = channel.slice(FUTURES_MARK_PREFIX.length);
   if (!MUX_MARKET.test(symbol)) return null;
@@ -186,7 +186,7 @@ export function isPublishedMuxLimit(value: number | undefined): value is number 
 }
 
 /** A hub closes a lagging sink with a reason that starts with this. The mux door turns it into a whole-connection close. */
-export const SLOW_CONSUMER_PREFIX = 'slow consumer';
+const SLOW_CONSUMER_PREFIX = 'slow consumer';
 
 export function isSlowConsumerReason(reason: string): boolean {
   return reason.startsWith(SLOW_CONSUMER_PREFIX);
