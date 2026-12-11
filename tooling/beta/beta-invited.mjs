@@ -28,7 +28,17 @@ export function invitedOwner(email, tokens) {
 }
 
 export const AGENTS_INVITE_PREFIX = 'zenyoda';
-export const agentsInvite = (token) => String(token ?? '').startsWith(AGENTS_INVITE_PREFIX);
+/**
+ * The SHA-256 of each Access email an agents' walk signs in with as a listed person would (#14946): project-state
+ * tooling/beta/real-path.mjs WALKER, which comes in through Cloudflare Access and signs up with that email, so its
+ * viewer token (beta-front.mjs viewerToken: readable part, then the hash's first 10 hex) has no agents' prefix. Kept as
+ * a hash only, as this repo is public. Its walks are the agents' own: never a tester's report, nor a tester seen.
+ */
+const AGENTS_ACCESS_EMAIL_SHA256 = Object.freeze(['97b039f8f2b54de85d748a95fd4fc5777c2394b6f7c7c2d9ab5cac5c5e659691']);
+export const agentsInvite = (token) => {
+  const t = String(token ?? '');
+  return t.startsWith(AGENTS_INVITE_PREFIX) || AGENTS_ACCESS_EMAIL_SHA256.some((h) => t.endsWith(`-${h.slice(0, 10)}`));
+};
 
 export const grantRef = (userId) => `beta-invite-${userId}`;
 export const PARTNER_FUND_ID = 'beta-invite:v2';
