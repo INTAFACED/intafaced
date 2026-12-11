@@ -104,7 +104,7 @@ const TABLES: &[&str] = &[
 fn the_binary_applies_every_migration_once_then_skips_them_then_reverses_them() {
     let Some(db) = TestDb::new() else { return };
     let ups: Vec<&str> = MIGRATIONS.ups().into_iter().map(|(n, _)| n).collect();
-    assert_eq!(ups.len(), 47);
+    assert_eq!(ups.len(), 48);
 
     let (code, out) = db.binary(false);
     assert_eq!(code, 0, "{out}");
@@ -117,7 +117,7 @@ fn the_binary_applies_every_migration_once_then_skips_them_then_reverses_them() 
         ]
         .concat()
     );
-    assert_eq!(db.count("SELECT count(*) FROM agents.__migrations"), 47);
+    assert_eq!(db.count("SELECT count(*) FROM agents.__migrations"), 48);
     assert_eq!(TABLES.len(), 72);
     for table in TABLES {
         assert!(
@@ -132,9 +132,9 @@ fn the_binary_applies_every_migration_once_then_skips_them_then_reverses_them() 
         out.lines()
             .filter(|l| l.ends_with("(already applied)"))
             .count(),
-        47
+        48
     );
-    assert_eq!(db.count("SELECT count(*) FROM agents.__migrations"), 47);
+    assert_eq!(db.count("SELECT count(*) FROM agents.__migrations"), 48);
 
     let (code, out) = db.binary(true);
     assert_eq!(code, 0, "{out}");
