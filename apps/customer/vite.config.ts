@@ -205,18 +205,25 @@ export default defineConfig(({ mode }) => {
       rolldownOptions: {
         output: {
           codeSplitting: {
-            includeDependenciesRecursively: false,
             groups: [
               {
-                name: (() => {
-                  const read = (f: string) =>
-                    (JSON.parse(readFileSync(new URL(f, import.meta.url), 'utf8')) as string[]).map((s) => '/' + s);
-                  const sets = [
-                    ['core', read('./probe-entry.json')],
-                    ['desk-first', read('./probe-desk.json')],
-                  ] as const;
-                  return (id: string) =>
-                    /[.]css($|[?])/.test(id) ? null : (sets.find(([, tails]) => tails.some((t) => id.endsWith(t)))?.[0] ?? null);
+                name: 'core',
+                priority: 2,
+                test: (() => {
+                  const tails = (JSON.parse(readFileSync(new URL('./probe-entry.json', import.meta.url), 'utf8')) as string[]).map(
+                    (s) => '/' + s,
+                  );
+                  return (id: string) => !/[.]css($|[?])/.test(id) && tails.some((t) => id.endsWith(t));
+                })(),
+              },
+              {
+                name: 'desk-first',
+                priority: 1,
+                test: (() => {
+                  const tails = (JSON.parse(readFileSync(new URL('./probe-desk.json', import.meta.url), 'utf8')) as string[]).map(
+                    (s) => '/' + s,
+                  );
+                  return (id: string) => !/[.]css($|[?])/.test(id) && tails.some((t) => id.endsWith(t));
                 })(),
               },
             ],
