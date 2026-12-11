@@ -190,8 +190,7 @@ export function placeOf(url, root = ROOT) {
   let file = url;
   try {
     if (url.startsWith('file:')) file = fileURLToPath(url);
-  } catch {
-  }
+  } catch {}
   const nm = file.lastIndexOf('/node_modules/');
   if (nm >= 0) {
     const parts = file.slice(nm + 14).split('/');
@@ -405,8 +404,7 @@ function parents() {
     if (!/^\d+$/.test(d)) continue;
     try {
       out[d] = parseStat(fs.readFileSync(`/proc/${d}/stat`, 'utf8')).ppid;
-    } catch {
-    }
+    } catch {}
   }
   return out;
 }
@@ -421,8 +419,7 @@ function roots() {
   try {
     const pg = Number(fs.readFileSync(path.join(STATE, 'data', 'postgres', 'postmaster.pid'), 'utf8').split('\n')[0]);
     if (fs.existsSync(`/proc/${pg}`)) out.postgres = pg;
-  } catch {
-  }
+  } catch {}
   return out;
 }
 
@@ -436,8 +433,7 @@ function sample(rootPids) {
       try {
         rssKiB += Number(/VmRSS:\s+(\d+) kB/.exec(fs.readFileSync(`/proc/${p}/status`, 'utf8'))?.[1] ?? 0);
         cpuTicks += parseStat(fs.readFileSync(`/proc/${p}/stat`, 'utf8')).cpuTicks;
-      } catch {
-      }
+      } catch {}
     }
     out[name] = { rssKiB, cpuTicks };
   }
@@ -545,8 +541,7 @@ function call(agent, method, url, { body, token } = {}) {
           let parsed = text;
           try {
             parsed = JSON.parse(text);
-          } catch {
-          }
+          } catch {}
           resolve({ status: res.statusCode, body: parsed, ms: performance.now() - t0 });
         });
       },

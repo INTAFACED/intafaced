@@ -167,9 +167,7 @@ export async function orderHistory(
                  : svc.sql``
        }
        ${sinceDate ? svc.sql`AND created_at >= ${sinceDate}` : svc.sql``}
-       ${
-         untilDate ? svc.sql`AND created_at < ${untilDate}::timestamptz + interval '1 millisecond'` : svc.sql``
-       }
+       ${untilDate ? svc.sql`AND created_at < ${untilDate}::timestamptz + interval '1 millisecond'` : svc.sql``}
        ${
          input.before !== undefined
            ? svc.sql`AND (created_at, id) < (SELECT c.created_at, c.id FROM trade.orders c WHERE c.id = ${input.before})`

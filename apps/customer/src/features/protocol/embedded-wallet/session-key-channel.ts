@@ -34,8 +34,7 @@ export function heldKey(userId: string, store: Storage | null = storage()): Held
 export function keepKey(userId: string, key: HeldKey, store: Storage | null = storage()): HeldKey {
   try {
     store?.setItem(storeKey(userId), JSON.stringify(key));
-  } catch {
-  }
+  } catch {}
   return key;
 }
 
@@ -75,8 +74,7 @@ function nextLane(userId: string, held: HeldKey, store: Storage | null): string 
     const parsed = raw ? lanesGivenSchema.safeParse(JSON.parse(raw)) : null;
     if (parsed?.success && parsed.data.address === held.address) given = parsed.data.given;
     store?.setItem(lanesKey(userId), JSON.stringify({ address: held.address, given: given + 1 }));
-  } catch {
-  }
+  } catch {}
   return held.lane ? `${held.lane}.${given + 1}` : `${given + 1}`;
 }
 
@@ -104,8 +102,7 @@ export function answerSessionKeyAsks({ open = browserChannel, store = storage() 
       const given = JSON.stringify({ privateKey: held.privateKey, lane: nextLane(ask.data.userId, held, store) });
       const sealed = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, await sealKey(ask.data.ask, session), text.encode(given));
       channel.postMessage({ type: 'give', ask: ask.data.ask, iv: toHex(iv), sealed: toHex(new Uint8Array(sealed)) });
-    })().catch(() => {
-    });
+    })().catch(() => {});
   };
   return () => channel.close();
 }

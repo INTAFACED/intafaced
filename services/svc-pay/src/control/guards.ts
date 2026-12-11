@@ -240,8 +240,7 @@ export function createControlGuards(deps: ControlGuardDeps): PartialPayGuards {
         };
         try {
           (deps.warn ?? overCapNoticeWarn)(fields, 'over-cap notification failed');
-        } catch {
-        }
+        } catch {}
       }
       overCap = { paymentId: ctx.paymentId, merchantId: ctx.merchantId, assetCode, amount: amountText, exceeded: over };
     }

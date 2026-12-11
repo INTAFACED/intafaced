@@ -113,8 +113,7 @@ const alertDesk = crmSql ? createPgAlertDesk(crmSql) : undefined;
 let outreachConfiguration: unknown = null;
 try {
   outreachConfiguration = JSON.parse(process.env.OPS_OUTREACH_CONFIG ?? 'null');
-} catch {
-}
+} catch {}
 const s2s = s2sFromEnv(env, 'svc-ops');
 const s2sKey = s2s.signer && s2s.s2sMode ? { signer: s2s.signer, mode: s2s.s2sMode } : undefined;
 const evaluationFeed = createEvaluationFeedClient({

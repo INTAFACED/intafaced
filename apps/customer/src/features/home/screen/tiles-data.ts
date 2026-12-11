@@ -30,8 +30,7 @@ function writeDevice(userId: string, value: HomeTilesValue | null): void {
   try {
     if (value) localStorage.setItem(deviceKey(userId), JSON.stringify(value));
     else localStorage.removeItem(deviceKey(userId));
-  } catch {
-  }
+  } catch {}
 }
 
 type Failure = Extract<ApiResult<unknown>, { ok: false }>;

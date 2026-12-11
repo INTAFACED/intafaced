@@ -204,10 +204,7 @@ export const yieldPayouts = token.table(
     paidAt: tstz('paid_at'),
     plannedAt: tstz('planned_at').notNull().defaultNow(),
   },
-  (t) => [
-    primaryKey({ columns: [t.windowId, t.userId] }),
-    index('yield_payouts_unpaid_idx').on(t.windowId),
-  ],
+  (t) => [primaryKey({ columns: [t.windowId, t.userId] }), index('yield_payouts_unpaid_idx').on(t.windowId)],
 );
 
 export const schema = {

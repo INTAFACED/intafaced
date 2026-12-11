@@ -64,8 +64,7 @@ function productWorkspaces(): { name: string; dir: string }[] {
       const dir = join(parent, name);
       try {
         if (statSync(join(dir, 'package.json')).isFile()) rows.push({ name: `${root}/${name}`, dir });
-      } catch {
-      }
+      } catch {}
     }
   }
   return rows;

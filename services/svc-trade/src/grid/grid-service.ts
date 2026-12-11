@@ -463,8 +463,7 @@ export class GridService {
     }
     try {
       await this.windDown(principal, bot);
-    } catch {
-    }
+    } catch {}
     throw new GridError(INITIALIZATION_FAILED, 'trade.grid_initialization_failed', { reason });
   }
 
@@ -930,8 +929,7 @@ export class GridService {
     for (const bot of await this.ports.store.listWindingDown()) {
       try {
         await this.windDown(this.tickPrincipal(bot), bot);
-      } catch {
-      }
+      } catch {}
     }
     return ticked;
   }

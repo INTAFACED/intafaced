@@ -8,13 +8,7 @@ import { TEXT_SIZES, TONES, type Tone } from './model';
 
 type Translate = (key: keyof typeof drawingsMessages, vars?: Record<string, string>) => string;
 
-export function DrawingToolbar({
-  api,
-  picked = false,
-}: {
-  api: DrawingsApi;
-  picked?: boolean;
-}) {
+export function DrawingToolbar({ api, picked = false }: { api: DrawingsApi; picked?: boolean }) {
   const { t: copyT } = drawingsCopy.useCopy();
   const t = copyT as unknown as Translate;
   const [confirmClear, setConfirmClear] = useState(false);

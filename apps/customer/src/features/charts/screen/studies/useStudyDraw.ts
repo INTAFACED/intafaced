@@ -147,14 +147,12 @@ function teardown(drawn: Drawn): void {
   for (const api of apis) {
     try {
       chart.removeSeries(api);
-    } catch {
-    }
+    } catch {}
   }
   for (let p = panes; p >= 1; p -= 1) {
     try {
       chart.removePane(p);
-    } catch {
-    }
+    } catch {}
   }
 }
 

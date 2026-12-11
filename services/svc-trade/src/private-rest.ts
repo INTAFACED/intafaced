@@ -2687,8 +2687,7 @@ export function registerPrivateRest(app: FastifyInstance, deps: PrivateRestDeps)
                 clientOrderId: input.clientOrderId,
               });
               if (row) await deps.icebergDisplay.remember(row.id, principal.userId, displayQty);
-            } catch {
-            }
+            } catch {}
           }
           throw placeErr;
         }

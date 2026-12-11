@@ -14,9 +14,7 @@ export const handleNamed = (reply: object): boolean => !('handle' in reply) || r
 const HANDLE_PATTERN = /^[a-zA-Z0-9_]{3,32}$/;
 
 export type MeOutcome =
-  | { kind: 'ok'; userId: string; handle: string; emailVerified?: boolean }
-  | { kind: 'unavailable' }
-  | { kind: 'failed' };
+  { kind: 'ok'; userId: string; handle: string; emailVerified?: boolean } | { kind: 'unavailable' } | { kind: 'failed' };
 
 export type ResolveOutcome =
   | { kind: 'found'; userId: string; handle: string; self: boolean }
