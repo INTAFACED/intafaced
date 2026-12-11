@@ -36,7 +36,7 @@ afterEach(() => {
 });
 
 describe('Pay yourself when its summary could not be read', () => {
-  // Catches: the panel waiting on “Reading…” for good when the summary read refuses (#15024); usePolled keeps data null on a failure, so the type allows it and only a render shows it.
+  // Catches: the panel waiting on “Reading…” for good when the summary read refuses; usePolled keeps data null on a failure, so the type allows it and only a render shows it.
   it('shows a typed error with the refusal’s reference, never “Reading…” for good (#15024)', async () => {
     await act(async () =>
       root.render(
