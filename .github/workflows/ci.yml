@@ -265,7 +265,7 @@ jobs:
           node "$GITHUB_WORKSPACE/$guard" guard
 
       # The ceilings (tooling/ci/ceilings.mjs, project-state#4696): each number a run won (comment lines, suppressions,
-      # markdown lines) stays under its ceiling in main's tooling/ci/ceilings.json, and the change raises or drops none.
+      # product lines, markdown lines) stays under its ceiling in main's tooling/ci/ceilings.json, and the change raises or drops none.
       # Main holds no copy only until the pull request adding it merges.
       - name: Ceilings (rules from main)
         if: github.event_name == 'pull_request' && !cancelled() && steps.pr.outcome == 'success'

@@ -10,7 +10,8 @@
  * change cannot lift the ceiling it is judged by. It fails when a number is over its ceiling, naming the number, its
  * count and the fix, and when the change's own ceilings.json raises a ceiling or drops a number (it would land the
  * raise for the next change), deletes the guard or its CI step, or writes a ceiling that is not a whole number. A number
- * already over its ceiling on main (two changes each green against the same main) fails only a change that adds to it.
+ * already over its ceiling on main (two changes each green against the same main) fails only a change that adds to it,
+ * and main-bisect's proven automatic revert passes every count, as it does lint-ratchet's.
  * A ceiling only falls: a change that cuts a number lowers its ceiling with --tighten.
  *
  *   node tooling/ci/ceilings.mjs [--ceilings <file>]   judge HEAD; exit 1 naming each number over its ceiling
@@ -20,6 +21,7 @@
 import { spawnSync } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
+import { autoRevertOf } from './exact-revert.mjs';
 
 export const FILE = 'tooling/ci/ceilings.json';
 const GUARD = 'tooling/ci/ceilings.mjs';
@@ -46,6 +48,12 @@ export const NUMBERS = {
     pattern: '#\\[allow\\(|(oxlint|eslint)-disable|@ts-(ignore|expect-error|nocheck)',
     paths: CODE,
     fix: 'fix the finding instead of silencing it',
+  },
+  'product lines': {
+    run: 'project-state#4690',
+    pattern: null,
+    paths: [...CODE, ...NOT_TESTS],
+    fix: 'delete code: dead files and exports first (tooling/ci/dead-code.mjs lists them)',
   },
   'markdown lines': {
     run: 'project-state#4691',
@@ -156,7 +164,14 @@ function main(argv) {
       }
   }
   const over = Object.entries(ceilings.numbers).some(([k, c]) => counts[k] > c.max);
-  const base = at >= 0 && over ? Object.fromEntries(Object.entries(NUMBERS).map(([k, n]) => [k, count(n, { ref: 'HEAD^1' })])) : null;
+  // main-bisect's proven revert of X restores X^ (exact-revert.mjs autoRevertOf), so main's repair is never held by a
+  // ceiling a cut tightened after X.
+  const restored = at >= 0 && over ? autoRevertOf(process.env, git(['rev-parse', 'HEAD^1']).stdout.trim(), (a) => git(a).stdout) : null;
+  if (restored)
+    console.log(`main-bisect's automatic revert of ${restored.slice(0, 10)}: it restores ${restored.slice(0, 10)}^, so no count holds it`);
+  const base = !(at >= 0 && over)
+    ? null
+    : Object.fromEntries(Object.entries(NUMBERS).map(([k, n]) => [k, restored ? Infinity : count(n, { ref: 'HEAD^1' })]));
   found.push(...judge(counts, ceilings, at >= 0 && ownText !== null ? (own ?? { numbers: null }) : null, base));
   for (const f of found) console.log(`::error title=Ceilings::${f}`);
   if (found.length) process.exitCode = 1;

@@ -9,6 +9,10 @@
       "max": 317,
       "room": 5
     },
+    "product lines": {
+      "max": 1959302,
+      "room": 60000
+    },
     "markdown lines": {
       "max": 25475,
       "room": 100
