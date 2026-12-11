@@ -73,18 +73,10 @@ export async function flattenFollowerCopyPosition(
   }
   const closed = await port(principal, { followId: follow.followId, followerId: follow.followerId });
   if (closed.refuse === 'drift') {
-    throw new CopyError(
-      'copy.flatten refuses when the close drifted — never invent a flatten',
-      'trade.copy_flatten_drift',
-      COPY_FLATTEN_DRIFT_RESIDUAL,
-    );
+    throw new CopyError(COPY_FLATTEN_DRIFT_RESIDUAL, 'trade.copy_flatten_drift', COPY_FLATTEN_DRIFT_RESIDUAL);
   }
   if (closed.refuse === 'unavailable') {
-    throw new CopyError(
-      'copy.flatten refuses when the close is unavailable — never invent a flatten',
-      'trade.copy_flatten_unavailable',
-      COPY_FLATTEN_UNAVAILABLE_RESIDUAL,
-    );
+    throw new CopyError(COPY_FLATTEN_UNAVAILABLE_RESIDUAL, 'trade.copy_flatten_unavailable', COPY_FLATTEN_UNAVAILABLE_RESIDUAL);
   }
   if (closed.refuse === 'partial') {
     const orderIds = closed.orderIds;

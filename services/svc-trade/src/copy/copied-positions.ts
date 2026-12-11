@@ -183,19 +183,14 @@ export function sqlCopiedPositions(sql: Sql): ReadCopiedPositions {
   };
 }
 
-function sellEffect(row: { qty: string; filled_qty: string; status: string | null }): CopiedSell {
-  const qty = parseAmount(row.qty);
-  const filled = parseAmount(row.filled_qty);
-  if (row.status === null) return { sold: 0n, pending: qty };
-  return { sold: filled, pending: LIVE_ORDER.includes(row.status) ? qty - filled : 0n };
-}
-
 function groupSells(rows: readonly SellRow[]): Map<string, CopiedSell[]> {
   const out = new Map<string, CopiedSell[]>();
   for (const row of rows) {
-    const list = out.get(row.key) ?? [];
-    list.push(sellEffect(row));
-    out.set(row.key, list);
+    const qty = parseAmount(row.qty);
+    const filled = parseAmount(row.filled_qty);
+    const sell =
+      row.status === null ? { sold: 0n, pending: qty } : { sold: filled, pending: LIVE_ORDER.includes(row.status) ? qty - filled : 0n };
+    out.set(row.key, [...(out.get(row.key) ?? []), sell]);
   }
   return out;
 }

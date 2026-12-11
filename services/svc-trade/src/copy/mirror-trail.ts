@@ -81,19 +81,11 @@ function encodeCopyTrailCursor(occurredAt: string, seq: string): string {
 }
 
 function decodeCopyTrailCursor(cursor: string): { occurredAt: string; seq: string } {
-  let raw: string;
-  try {
-    raw = Buffer.from(cursor, 'base64url').toString('utf8');
-  } catch {
-    throw new CopyError('copy trail cursor is invalid', TRADE_COPY_TRAIL_CURSOR_INVALID);
-  }
+  const raw = Buffer.from(cursor, 'base64url').toString('utf8');
   const split = raw.indexOf('\n');
-  if (split <= 0 || split === raw.length - 1) {
-    throw new CopyError('copy trail cursor is invalid', TRADE_COPY_TRAIL_CURSOR_INVALID);
-  }
   const occurredAt = raw.slice(0, split);
   const seq = raw.slice(split + 1);
-  if (!Number.isFinite(Date.parse(occurredAt)) || !/^\d+$/.test(seq)) {
+  if (split <= 0 || split === raw.length - 1 || !Number.isFinite(Date.parse(occurredAt)) || !/^\d+$/.test(seq)) {
     throw new CopyError('copy trail cursor is invalid', TRADE_COPY_TRAIL_CURSOR_INVALID);
   }
   return { occurredAt, seq };
@@ -128,34 +120,7 @@ async function selectEvents(
   cursor: { occurredAt: string; seq: string } | null,
   limit: number | null,
 ): Promise<StoredEvent[]> {
-  if (cursor && limit != null) {
-    const cursorAt = new Date(cursor.occurredAt);
-    return await sql<StoredEvent[]>`
-      SELECT event_id::text AS event_id, follow_id, leader_fill_id, kind,
-             follower_order_id, follower_fill_id, quantity::text AS quantity, price::text AS price,
-             basis_points::text AS basis_points, code, occurred_at, seq::text AS seq
-        FROM copy_mirror_events
-       WHERE follow_id = ${followId}
-         AND occurred_at >= ${window.from}
-         AND occurred_at <= ${window.to}
-         AND (occurred_at > ${cursorAt} OR (occurred_at = ${cursorAt} AND copy_mirror_events.seq > ${cursor.seq}::bigint))
-       ORDER BY occurred_at ASC, copy_mirror_events.seq ASC
-       LIMIT ${limit}
-    `;
-  }
-  if (limit != null) {
-    return await sql<StoredEvent[]>`
-      SELECT event_id::text AS event_id, follow_id, leader_fill_id, kind,
-             follower_order_id, follower_fill_id, quantity::text AS quantity, price::text AS price,
-             basis_points::text AS basis_points, code, occurred_at, seq::text AS seq
-        FROM copy_mirror_events
-       WHERE follow_id = ${followId}
-         AND occurred_at >= ${window.from}
-         AND occurred_at <= ${window.to}
-       ORDER BY occurred_at ASC, copy_mirror_events.seq ASC
-       LIMIT ${limit}
-    `;
-  }
+  const after = cursor && limit != null ? { at: new Date(cursor.occurredAt), seq: cursor.seq } : null;
   return await sql<StoredEvent[]>`
     SELECT event_id::text AS event_id, follow_id, leader_fill_id, kind,
            follower_order_id, follower_fill_id, quantity::text AS quantity, price::text AS price,
@@ -164,7 +129,9 @@ async function selectEvents(
      WHERE follow_id = ${followId}
        AND occurred_at >= ${window.from}
        AND occurred_at <= ${window.to}
+       ${after ? sql`AND (occurred_at > ${after.at} OR (occurred_at = ${after.at} AND copy_mirror_events.seq > ${after.seq}::bigint))` : sql``}
      ORDER BY occurred_at ASC, copy_mirror_events.seq ASC
+     ${limit != null ? sql`LIMIT ${limit}` : sql``}
   `;
 }
 
