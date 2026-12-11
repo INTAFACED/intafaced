@@ -3,7 +3,6 @@ use std::sync::{Condvar, Mutex};
 use crate::db::{Store, StoreError};
 use crate::errors::Refusal;
 
-/// The slots lock holders may take (`sessionLockCapacity(DATABASE_POOL_MAX)`), and the pool's size.
 pub struct Gate {
     pub pool_max: usize,
     active: Mutex<usize>,

@@ -1,11 +1,3 @@
-//! What the address book asks of svc-identity, each signed as svc-bank for svc-identity:
-//!
-//! - [`ApprovalMail`] (`address-approval.ts`, `createIdentityApprovalMail`): `POST /internal/mail`, purpose
-//!   `withdraw-address-approval`, 5 s. Identity holds the customer's address; its acceptance means queued, not delivered.
-//! - [`TrustedDevices`] (`trusted-devices.ts`): `GET /internal/trusted-devices/:userId/:deviceId`, 3 s.
-//!
-//! With no `IDENTITY_URL` each refuses ([`NoIdentity`]): no link is shown as sent and no device is taken as trusted.
-
 use service_kit::http::{Fetch, FetchError, HttpRequest, TIMED_OUT};
 use service_kit::json::{self, Json};
 use service_kit::s2s::CallSigner;
@@ -73,7 +65,6 @@ fn device_unavailable(why: &str) -> Refusal {
     )
 }
 
-/// No `IDENTITY_URL`: every mail and every device read refuses.
 pub struct NoIdentity;
 
 impl ApprovalMail for NoIdentity {
@@ -91,7 +82,6 @@ impl TrustedDevices for NoIdentity {
     }
 }
 
-/// svc-identity over HTTP, signed as svc-bank.
 pub struct IdentityHttp {
     base: String,
     signer: CallSigner,

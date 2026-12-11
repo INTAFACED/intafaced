@@ -236,9 +236,6 @@ fn booked_id(b: &Bank, key: &str) -> String {
         .unwrap()
 }
 
-/// A hook that counts payroll posts and, the first time `raced` is booked, writes its run row (no lines) before the
-/// slice records it, as the TypeScript's wrapped `ledger.post` does. The raced transaction's id lands in the second
-/// value.
 fn racing_hook(
     b: &Bank,
     raced: &str,

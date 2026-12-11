@@ -1,30 +1,3 @@
-//! The venue slice's dead sessions, halts' dual control and surveillance evidence, proven with the TypeScript's own
-//! tests ported test for test: `engine/session.test.ts`, `engine/cod-fence.test.ts`,
-//! `engine/surveillance-persist.test.ts` and `engine/surveillance-case.test.ts` (all under
-//! `services/svc-matching/src/`). Each test is named after the TypeScript `it` it ports, prefixed with its file's topic.
-//! `index.ts` installs `cod-fence.ts` and `surveillance-persist.ts` over the base engine, and those wrappers are what
-//! the Rust engine follows.
-//!
-//! Not ported, and why:
-//! - session `still records the session dead if a book.cancel throws`, cod-fence `cancelIdsIndependently names the
-//!   throw`, `one cancel throw still cancels the other` and `one book cancel throw still cancels the other market`:
-//!   each replaces a book's or the engine's `cancel` with one that throws. A Rust cancel cannot throw and nothing can
-//!   replace it, so the `failed` rows they read have no source here (`SessionDeadResult` has no `failed`).
-//! - cod-fence `split-brain`: `declareSplitBrain` is reached by no door and this slice does not port it.
-//! - surveillance-persist `returns the accepted SubmitResult when the journal throws on read`: a Rust journal's `read`
-//!   cannot fail. The `append` half is ported.
-//! - cod-fence's mass-cancel parts are not in `engine_calls.rs` (it ports `mass-cancel.test.ts`, not these); the one
-//!   that injects no throw, `cancels both lives when neither throw`, is ported here.
-//!
-//! Ported in part, and why:
-//! - `recordOpenSurveillanceCase`, `runDetector`, `detectorStatus`, `closeSurveillanceCase` and
-//!   `punishSurveillanceCase` are reached by no door and are not ported. A test that records a case appends the
-//!   `open_surveillance` record `persistToJournal` writes and recovers, as `engine_calls.rs` does with a mode switch; the
-//!   checks before that recover (the in-process store) have nothing to read. The detectors and the adjudicate and fine
-//!   refusals are read where the Rust answers them: the `/surveillance/*` doors (`door/venue.rs`).
-//! - cod-fence's halt tests install only cod-fence. In production cod-fence installs last, so its dual control runs
-//!   before `rulebook-refuse.ts`'s evidence gate, and the Rust switch follows that: the refused call names no evidence,
-//!   as in the TypeScript; the accepted one names evidence, which the production gate behind the dual control asks.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -785,7 +758,6 @@ mod cod_fence {
     const ASK: &str = "11111111-1111-4111-8111-111111111111";
     const ASK2: &str = "22222222-2222-4222-8222-222222222222";
 
-    /// `{ operatorId }`: one operator, nothing else.
     fn one(operator: &str) -> SwitchCmd {
         SwitchCmd {
             operator_id: Some(operator.to_owned()),
@@ -793,7 +765,6 @@ mod cod_fence {
         }
     }
 
-    /// `{ operatorId, confirmOperatorId }`, with the evidence `rulebook-refuse.ts` asks after the dual control.
     fn two(operator: &str, confirm: &str) -> SwitchCmd {
         SwitchCmd {
             operator_id: Some(operator.to_owned()),
@@ -931,7 +902,6 @@ mod surveillance_persist {
             .unwrap();
         let mut engine = recovered_from(journal);
 
-        // The door takes no reason: one refusal stands for spoofing, layering, self_trade and the direct call.
         let refused = surveillance_door(&mut engine, "POST", "/surveillance/adjudicate");
         assert_eq!(refused.get("ok"), Some(&Json::Bool(false)));
         assert_eq!(text(&refused, "code"), "auto_adjudicate_forbidden");

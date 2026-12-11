@@ -1,11 +1,3 @@
-//! The ledger's database: the `ledger` schema in Postgres, through one bounded pool (`service_kit::pg`) made once in
-//! the binary and passed to every slice (`docs/agents/shape.md` rule 5).
-//!
-//! Every connection is opened as `ledgerPostgresOptions` (`services/svc-ledger/src/db/connection-options.ts`) opens
-//! one: `search_path` `ledger,public`, the service's `application_name`, a 15 s `statement_timeout` and a 60 s
-//! `idle_in_transaction_session_timeout` (a stalled post must release the `chain_tip` lock, never hold it), and a
-//! 10 s connect timeout. [`transaction`] runs a closure in one transaction at an isolation level.
-
 use postgres::{Client, IsolationLevel, Transaction};
 
 use service_kit::pg::{DbError, Pool, db_message};
@@ -18,8 +10,6 @@ pub const CONNECT_TIMEOUT_S: u32 = 10;
 pub struct StoreError {
     pub message: String,
     pub code: Option<String>,
-    /// The server never answered: the connection was refused, dropped or timed out (the TypeScript driver's socket
-    /// codes, `ECONNREFUSED` and the like). A write that fails so is blocked, not faulty (`write-block.ts`).
     pub socket: bool,
     pub constraint: Option<String>,
 }
@@ -126,7 +116,6 @@ impl Store {
     }
 }
 
-/// `DATABASE_URL` with the session settings `ledgerPostgresOptions` gives every connection.
 pub fn connection_url(database_url: &str, service_name: &str) -> Result<String, String> {
     let mut url = url::Url::parse(database_url).map_err(|e| format!("DATABASE_URL: {e}"))?;
     let enc = |v: &str| {
@@ -150,9 +139,6 @@ pub fn connection_url(database_url: &str, service_name: &str) -> Result<String, 
     Ok(url.into())
 }
 
-/// The pool `index.ts` opens: `DATABASE_POOL_MAX` connections at most, each with the ledger's session settings.
-/// `DATABASE_SSL=true` (`ssl: 'require'`) is refused: the kit's pool speaks plain TCP only, and a ledger that silently
-/// dropped TLS would be worse than one that does not start.
 pub fn open(
     database_url: &str,
     service_name: &str,

@@ -1,8 +1,3 @@
-//! The ledger's refusals and how each door answers them: `httpError` in `services/svc-ledger/src/s2s-http.ts` for the
-//! service doors, and the operator doors' own map in `operator-http.ts` (its auth refusals, then `guarded`'s catch).
-//! A refusal carries its code and its own message; the answer is the code's user copy (`userCopy`, the recorded
-//! `errors_table.rs`) where the TypeScript sends that instead.
-
 use service_kit::json::Json;
 
 use crate::errors_table::USER_COPY;
@@ -79,7 +74,6 @@ pub enum Failure {
         code: String,
         message: String,
     },
-    /// `InsufficientFundsError`: the answer names the account, the asset and both amounts (decimal strings).
     InsufficientFunds {
         account_id: String,
         asset_id: String,
@@ -151,7 +145,6 @@ pub fn http_error(err: &Failure) -> (u16, Json) {
     }
 }
 
-/// An operator door's auth refusal (`AuthError`): 403 for `scope.denied`, else 401 (`statusForAuthError`).
 pub fn auth_error(message: &str, code: &str) -> (u16, Json) {
     (
         if code == "scope.denied" { 403 } else { 401 },
@@ -159,12 +152,10 @@ pub fn auth_error(message: &str, code: &str) -> (u16, Json) {
     )
 }
 
-/// An operator lookup whose input does not parse: 400 with the door's fixed sentence (`LOOKUP_INPUT_INVALID`).
 pub fn lookup_invalid(message: &str) -> (u16, Json) {
     (400, body(message, Some("ledger.lookup_input_invalid")))
 }
 
-/// `guarded`'s catch-all on an operator door: 400, the thrown message, `ledger.operator_request_failed`.
 pub fn operator_failed(message: &str) -> (u16, Json) {
     (400, body(message, Some("ledger.operator_request_failed")))
 }

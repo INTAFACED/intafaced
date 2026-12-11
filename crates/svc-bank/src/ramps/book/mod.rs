@@ -1,18 +1,3 @@
-//! The address book (`PORT.md`, slice `ramps`): `ramps.destinations.*` (`router/ramps.router.ts`) and the desk's fraud
-//! list calls (`ops.destinationFraudList`, `ops.setDestinationFraudListing`), each checked as the TypeScript checks it.
-//!
-//! - `store`: the legacy slot the off-ramp writes and the saved entries, with every shape check
-//!   (`withdraw-destination.ts`).
-//! - `customer`: the list and its views, the add form's check, save, rename, readiness, svc-pay's sendable question and
-//!   the registry's networks (`customer-ramps.ts`, `send-destination.ts`, `withdraw-networks.ts`).
-//! - `approval`: approving a new address by an emailed link or from another device (`address-approval.ts`).
-//! - `ownership`: the signed-message proof that the customer controls a saved wallet (`wallet-ownership.ts`).
-//! - `fraud`: the owner's destination fraud list and its approved change (`fraud-list.ts`).
-//! - `ports`: identity's approval mail and trusted devices (`trusted-devices.ts`).
-//!
-//! Nothing here moves money. The security lock is the transfers slice's port; the operator's approval is
-//! `ops_approval::consume`, consumed after the change's checks and before it is written.
-
 pub mod approval;
 pub mod customer;
 pub mod fraud;
@@ -39,7 +24,6 @@ pub struct Wiring {
 }
 
 impl Wiring {
-    /// No `IDENTITY_URL`: every approval mail and every device read refuses.
     pub fn none() -> Wiring {
         Wiring {
             mail: Box::new(ports::NoIdentity),
@@ -81,7 +65,6 @@ fn approvals<'a>(d: &'a Deps<'a>) -> approval::Approval<'a> {
     }
 }
 
-/// The sign-in and device the verified access token names (`ctx.principal.fam`, `dev`), never the request's.
 fn signed_in(ctx: &Ctx<'_>) -> SavedOn {
     SavedOn {
         fam: ctx.principal.and_then(|p| p.fam.clone()),

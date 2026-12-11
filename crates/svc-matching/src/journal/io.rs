@@ -1,8 +1,3 @@
-//! Where the journal lives (`journal-io.ts`): in memory for tests, or an append-only newline-delimited JSON file,
-//! fsynced per record, with one writer. The file journal keeps no record in memory: it knows its length, and reads its
-//! records from disk when a cold start asks for them, so the process does not grow with the history (#9577). At the
-//! owner's cadence it keeps a durable snapshot beside it and holds only the records after that (#11465).
-
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, BufRead as _, BufReader, Write as _};
 use std::path::{Path, PathBuf};

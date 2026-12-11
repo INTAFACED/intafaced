@@ -1,26 +1,3 @@
-//! The database's own guards on a real Postgres (`TEST_DATABASE_URL_LEDGER` or `TEST_DATABASE_URL`, an admin database whose
-//! name ends in `_test`), each test in its own throwaway database. Without a URL it skips; with `REQUIRE_POSTGRES=1`
-//! it fails.
-//!
-//! Each guard is made to refuse something with raw SQL, the posting path out of the picture: a database backstop is
-//! worth something only when it holds while the service is not the one writing. Where the TypeScript posted through
-//! `PostgresLedger`, the book here is posted through the Rust engine (`posting::post`).
-//!
-//! Ported case for case from `services/svc-ledger`:
-//!
-//! - `src/db/guards-executed.test.ts`: `guards_*`.
-//! - `src/db/journal-immutable.db.test.ts`: `journal_*`.
-//! - `src/db/idempotency-key-backstop.test.ts`: `idempotency_key_*`.
-//! - `src/db/outbox-amount-string.test.ts`: `outbox_amount_*`.
-//! - `src/ledger/asset-registry.test.ts`: `asset_fk_*` and `asset_0006_*`.
-//! - `src/ledger/owner-identity.test.ts`: `owner_space_*` and `owner_0005_*`.
-//! - `src/ledger/purposed-locks.test.ts`: `lock_purpose_*`.
-//! - `src/ledger/operator-owner-balances.test.ts`, its `operator_access_log (0024)` cases: `access_log_*`. Its
-//!   in-memory cases (the row first, refused when it cannot be written) are `tests/desk_pg.rs`'s.
-//! - `src/ledger/chain-page-entries.test.ts`: `chain_page_*`, counting the statements `reconcile::verify_chain` sends.
-//!
-//! Each TypeScript file's "H8a … not skip-green" source case is `this_suite_never_skips_a_case`: no case here is
-//! ignored, and `support::admin_url` fails the run under `REQUIRE_POSTGRES=1` (CI's Rust job sets it).
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -1194,8 +1171,6 @@ fn kind_with_purpose(kind: &str, purpose: &str) -> String {
     )
 }
 
-/// Every kind the database's `account_kind` enum declares but `available`: driven off the kind list, not a copy of it,
-/// so a new lock kind is covered the moment it joins the enum.
 fn lock_kinds(c: &mut Client) -> Vec<String> {
     c.query(
         "SELECT k::text FROM unnest(enum_range(NULL::ledger.account_kind)) AS k",
@@ -1298,8 +1273,6 @@ fn lock_purpose_refuses_a_purpose_on_available() {
         CHECK_VIOLATION,
     );
 }
-
-// ── operator-owner-balances.test.ts, operator_access_log (0024) ─────────────────────────────────────────────────────
 
 const OPERATOR: &str = "ffffffff-ffff-4fff-8fff-ffffffffffff";
 const ACCESS_USER: &str = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";

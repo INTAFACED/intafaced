@@ -1,20 +1,3 @@
-//! Slice `card-ops`' product rules around a card move, against the Rust door on a real Postgres: cashback by rank card
-//! tier (`cards/card-cashback-tier.money.test.ts`), a payment by the pay-from order held at the partner
-//! (`cards/pay-from-holds.money.test.ts`), the doors of `cards/cards-auth-product.test.ts`, the PIN decline of
-//! `cards/cards-procedures.test.ts`, a lost card's open hold given back (`cards/cards.test.ts`, "on a lost report closes
-//! the card once, reverses its open hold once"), and the cashback pot's funding (`ops.fundCashbackPot`). Every test is
-//! named after the TypeScript test it ports; the last two of this file are the Rust door's own checks of a branch the
-//! TypeScript reaches only through the PIN programme.
-//!
-//! Not ported, with the reason: "refuses the stand-in at boot outside dev or test" is `terms::sim_cashback_for`'s unit
-//! test; "Pay from shows the partner's own quote" is `cards.payFrom`, slice `cards` (`cards_reads_db.rs`); the
-//! reconciliation (#8) and "a partner answer for another amount or an asset outside the order" are the operator desk's
-//! `ops.cardPayFromReconciliation` and a swapped partner adapter; "module kill refuses issue and authorise" needs two
-//! doors on one database (one with cards on to issue, one with cards off to authorise), and the kit makes one door per
-//! database; the live-posture tests (`APP_ENV=production` with card-sim) need a door whose environment refuses the TEST
-//! partner, which the kit's TEST stack never is. Without `TEST_DATABASE_URL` each test skips; with `REQUIRE_POSTGRES=1`
-//! it fails.
-
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
