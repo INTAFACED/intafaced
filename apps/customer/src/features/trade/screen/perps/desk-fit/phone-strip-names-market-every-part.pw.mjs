@@ -4,9 +4,6 @@ import { LOADING, prepareDemoPage } from '../../../../../../tests/demo-world/pag
 
 useDemoNode();
 
-// Issue 14858: "Trade ETH-PERP" on a 390x844 phone opened the desk on a layout with no chart (P&L) and nothing on screen
-// named the market, its mark price or its funding; the Order part showed the ticket with no market above it. Every part
-// of every layout now has the perpetual's strip at its top: the market, its mark price and its funding.
 test('desk at 390x844: each part names the market, its mark price and funding, the Order part above its ticket', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await prepareDemoPage(page, {
@@ -29,15 +26,12 @@ test('desk at 390x844: each part names the market, its mark price and funding, t
     expect(sideways, 'the strip scrolls the page sideways').toBeLessThanOrEqual(0);
   };
 
-  // The Trade layout, on its chart.
   await named();
 
-  // The P&L layout, the one the walk landed on: no chart, the account's value first.
   await page.getByRole('navigation', { name: 'Layouts' }).getByRole('button', { name: 'P&L', exact: true }).click();
   await expect(page.getByRole('navigation', { name: 'Layouts' }).locator('[aria-current="true"]')).toHaveText('P&L');
   await named();
 
-  // Its Order part keeps the strip above the ticket.
   await showPart(page, 'Order');
   await named();
   const ticket = page.getByTestId('perps-ticket');

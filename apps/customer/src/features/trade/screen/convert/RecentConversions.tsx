@@ -13,11 +13,6 @@ const ACTIVITY_HREF = '/money/activity?tab=all';
 
 const TONE = { settled: 'accent', accepted: 'warn', refused: 'error', unknown: 'warn', quoted: 'neutral', expired: 'neutral' } as const;
 
-/**
- * Recent conversions (TRMKT R3): the customer's own convert history from the trade service, newest first. Nothing is
- * listed from Activity, which cannot tell a conversion from a zero-fee spot order. A refused or failed read keeps its
- * own typed state and never reads as "none".
- */
 export function RecentConversions() {
   const { t } = convertCopy.useCopy();
   const { timeZone } = usePreferences();

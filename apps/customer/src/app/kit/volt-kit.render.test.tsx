@@ -3,15 +3,12 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
-// The candle chart's engine reads resolved colours from the page, which happy-dom cannot give (it throws "Failed to parse
-// color" after the test); here the chart is its labelled frame with its candles counted. The drawn chart is in the pictures.
 vi.mock('../../features/trade/screen/chart/PriceChart', () => ({
   PriceChart: ({ candles, labels }: { candles: readonly unknown[]; labels: { chart: string } }) => (
     <div className="pc-root" role="img" aria-label={labels.chart} data-candles={candles.length} />
   ),
 }));
 
-// Signed out, the boot refresh answered: the kit page needs no session, and nothing on it reads.
 vi.mock('../../features/session/session', async (original) => {
   const real = await original<typeof import('../../features/session/session')>();
   const api = {
@@ -87,8 +84,6 @@ async function open(path: string) {
   });
 }
 
-// The blocks intafaced issue 9302 lists, in its order, with the parts issues 9326 and 9563 add.
-
 describe('the Volt kit page (intafaced issue 9302), with Volt the only look (issue 9315)', () => {
   it('/kit: the arrow keys move focus between the range pills, wrapping, Home and End to the ends, without pressing one', async () => {
     await open('/kit');
@@ -111,7 +106,6 @@ describe('the Volt kit page (intafaced issue 9302), with Volt the only look (iss
     expect(document.activeElement).toBe(pill('1D'));
     expect(pill('1D').getAttribute('aria-pressed'), 'moving focus presses nothing').toBe('true');
     expect(ranges.querySelectorAll('button[aria-pressed="true"]')).toHaveLength(1);
-    // The bar's sections answer the arrows the same way.
     const tabs = [...host.querySelectorAll('[data-testid="kit-room-bar"] [role="group"] button')] as HTMLElement[];
     act(() => tabs[0]!.focus());
     press('ArrowRight');
@@ -144,7 +138,6 @@ describe('the Volt kit page (intafaced issue 9302), with Volt the only look (iss
     await act(async () => chip('Losers').click());
     expect(chips.querySelector('[aria-pressed="true"]'), 'pressing the chip in force again turns the filter off').toBeNull();
 
-    // happy-dom lays nothing out (each measured row is 0 tall), so the drawn window may start anywhere in the list.
     const start = Number(rows()[0]!.dataset.index);
     const first = rows()[0]!.querySelector<HTMLElement>('.lt-row-link')!;
     first.focus();

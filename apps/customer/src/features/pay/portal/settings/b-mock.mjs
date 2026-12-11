@@ -5,7 +5,6 @@ import { createAnalyticsMock } from './analytics/mock.mjs';
 import { createDevelopersMock } from './developers/mock.mjs';
 import { createReportsMock } from './reports/mock.mjs';
 
-/** The stand-in answers for the developers, reports and analytics pages, as one part for `portal.mock.mjs`. */
 export function createSettingsBMock(ctx) {
   const parts = [createDevelopersMock(ctx), createReportsMock(ctx), createAnalyticsMock(ctx)];
   return {

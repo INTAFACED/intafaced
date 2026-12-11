@@ -4,10 +4,6 @@ import { LOADING, prepareDemoPage } from '../../../../../../tests/demo-world/pag
 
 useDemoNode();
 
-// The widget keys (S08): on every ready-made layout, Shift with ↓ pressed once per panel visits each panel once and the
-// next press returns to the first; Shift with ↑ goes back the other way. The keys press nothing, so no menu, list or
-// dialog opens on the way (issue 13363: on Chart focus the first press stuck in the chart's market search, and on Trade
-// the second opened the account panel's menu).
 const PRESETS = [
   { tab: 'Trade', panels: ['perps-account', 'perps-markets', 'perps-chart', 'perps-blotter', 'perps-ticket', 'perps-orders'] },
   { tab: 'Chart focus', panels: ['perps-chart', 'perps-blotter', 'perps-ticket'] },
@@ -20,13 +16,11 @@ const PRESETS = [
   },
 ];
 
-/** The panel the focus is in, by its test id, or null when it is outside every panel. */
 const focusedPanel = (page) =>
   page.evaluate(
     () => document.activeElement?.closest('[data-panel]')?.querySelector('section.pd-panel')?.getAttribute('data-testid') ?? null,
   );
 
-/** Anything a key could have opened: a menu, a list of choices or a dialog. */
 const opened = (page) =>
   page
     .locator('[role="menu"], [role="listbox"], [role="dialog"], [aria-expanded="true"]')
@@ -48,9 +42,7 @@ test('desk at 1440x900: on each preset Shift with ↓ visits every panel once an
   for (const preset of PRESETS) {
     await layouts.getByRole('button', { name: preset.tab, exact: true }).click();
     await expect(layouts.getByRole('button', { name: preset.tab, exact: true })).toHaveAttribute('aria-current', 'true');
-    // The tab keeps the focus, outside every panel: the first press goes to the first panel.
     expect(await focusedPanel(page), preset.tab).toBeNull();
-    // What stands open before the keys (a fold shown open is drawn so at rest): the keys leave exactly that.
     const before = await opened(page);
     const visited = [];
     for (let i = 0; i < preset.panels.length; i += 1) {

@@ -15,10 +15,6 @@ import { useInboxView } from './use-notifications';
 
 const CHANNEL = { inapp: 'channelInbox', email: 'channelEmail', push: 'channelPush', sms: 'channelSms' } as const;
 
-/**
- * Delivery history (`/notifications?view=delivery`): the newest updates, and for each one on request where it was sent and what
- * happened. The record comes from the service per update; nothing here is computed or guessed.
- */
 export default function DeliveryLog() {
   const copy = centreCopy.useCopy();
   const base = notifyCopy.useCopy();
@@ -83,8 +79,6 @@ function Row({
     setOpen(next);
     if (!next || records.status === 'ready' || records.status === 'loading') return;
     setRecords({ status: 'loading' });
-    // The platform's own channel state beside the record: with no email sender, no email copy can exist, and the record says
-    // which outside service that waits on (vendor.email) rather than leaving the missing row unexplained.
     const [result, channels] = await Promise.all([deliveries(api, item.id), channelStatus(api)]);
     const emailOff = channels.ok && channels.data.some((c) => c.channel === 'email' && !c.configured);
     setRecords(result.ok ? { status: 'ready', rows: sortDeliveries(result.data), emailOff } : { status: 'failed' });

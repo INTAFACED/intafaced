@@ -7,11 +7,6 @@ import type { Loadable } from '../../../data/types';
 import { rulebookFetcher, rulebookTime, type Rulebook } from './rulebook-data';
 import { rulebookCopy } from './rulebook-copy';
 
-/**
- * /rulebook: the published trading rulebook for anyone, signed in or not (RC-cex-spot-08, J-cex-spot-20 #6), on the
- * reading template. The version in force, section by section, with when it took effect; a published future version as
- * "takes effect on"; and every version with the sections it changed. Bodies are plain text, rendered escaped.
- */
 export function RulebookRoom() {
   const env = useDataEnv();
   const source = useMemo(() => env.poller.source<Rulebook>('public-rulebook', rulebookFetcher(env.api), { intervalMs: 60_000 }), [env]);
@@ -20,7 +15,6 @@ export function RulebookRoom() {
 
 export function RulebookView({ load }: { load: Loadable<Rulebook> }) {
   const { t, renderedLocale } = rulebookCopy.useCopy();
-  // Dates in the language the page's words render in, always in UTC.
   const at = (iso: string) => rulebookTime(iso, renderedLocale);
   const data = load.status === 'ready' ? load.data : null;
   const current = data?.current.published ? data.current : null;

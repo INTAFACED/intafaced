@@ -15,10 +15,6 @@ const copy = defineCopy('session.owner-passkey', {
   'portal.passkey_failed': 'The passkey did not answer. Nothing was changed.',
 });
 
-/**
- * Beside a form's password field: proves the account is the person's with a passkey instead. `identifier` is for a person
- * who is signed out; it answers the name they typed, or null when the form is not ready and says so itself.
- */
 export function OwnerPasskey({
   disabled,
   identifier,

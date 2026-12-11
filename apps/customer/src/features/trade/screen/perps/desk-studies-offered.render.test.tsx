@@ -1,8 +1,4 @@
 // @vitest-environment happy-dom
-// On the perp desk, Volume delta and Volume profile read the house exchange's tape (`/trades/BTC-PERP`,
-// 404: it lists no venue market) and drew nothing; Open interest and On-chain were listed and refuse on every venue
-// market; and a refused study said why only under Manage. The venue's tape here is its own, as a recording answered it
-// played back through the venue server's own adapter, never written by hand.
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -22,7 +18,6 @@ import type { StudyKind } from '../../../charts';
 
 const houseTape = vi.hoisted(() => ({ reads: 0, answer: { status: 'refused', code: 'trade.bad_symbol' } }));
 vi.mock('../../../session/session', () => ({ useSession: () => ({ userId: 'u1', api: {} }) }));
-// The house exchange's tape: the desk must never read it for a venue market.
 vi.mock('../../../charts/screen/studies/data', async (original) => ({
   ...(await original<typeof import('../../../charts')>()),
   useTape: () => {
@@ -63,7 +58,6 @@ function fakeHost(): { host: ChartHost; made: Made[] } {
     },
     panes: () => [],
     removePane: () => undefined,
-    // The studies keep the same candles in view across a redraw: they read and set the visible range.
     timeScale: () => ({ getVisibleLogicalRange: () => null, setVisibleLogicalRange: () => undefined }),
     subscribeCrosshairMove: () => undefined,
     unsubscribeCrosshairMove: () => undefined,
@@ -79,7 +73,7 @@ function fakeHost(): { host: ChartHost; made: Made[] } {
   return { host, made };
 }
 
-const STEP = 900_000; // 15 minutes, in ms
+const STEP = 900_000;
 const market: DeskMarket = {
   symbol: 'BTC-PERP',
   base: 'BTC',
@@ -94,7 +88,6 @@ const market: DeskMarket = {
 
 let prints: VenuePrint[];
 beforeAll(async () => {
-  // From the customer app's folder, where its tests run.
   const file = join(process.cwd(), '..', '..', 'packages', 'venue-hyperliquid', 'recordings', 'frozen-2026-12-04-J-derivatives-01.json');
   const recording = parseRecording(JSON.parse(readFileSync(file, 'utf8')));
   const venue = new HyperliquidTestnetUserVenue({
@@ -104,15 +97,12 @@ beforeAll(async () => {
   const read = await venue.trades('BTC-PERP', 30);
   prints = z.array(venuePrintSchema).parse(JSON.parse(JSON.stringify(encodeVenueWire(read.value))));
 });
-/** TEST bars at 15 minutes over one day from 00:15 UTC: no whole prior UTC day is loaded, so Pivot points refuses. */
 const START = Date.UTC(2026, 11, 3, 0, 15);
 const bars: Candle[] = Array.from({ length: 96 }, (_, i) => {
   const c = String(54_000 + (i % 10));
   return { t: START + i * STEP, o: c, h: String(54_100 + (i % 10)), l: String(53_900 + (i % 10)), c, v: '1', filled: false };
 });
-/** The perp desk's left-out studies (`studiesLeftOut`), read by name so this file loads on code that has none. */
 const LEFT_OUT = Reflect.get(FEATURESETS['perp-desk'], 'studiesLeftOut') as readonly StudyKind[] | undefined;
-/** The props this file gives the desk's studies beyond the bar's own. */
 const deskOnly: Record<string, unknown> = { leftOut: LEFT_OUT };
 const noteOf = (row: object): string | null => (Reflect.get(row, 'note') as string | null | undefined) ?? null;
 
@@ -173,7 +163,6 @@ describe('the perp desk offers only the studies its venue markets have data for'
     expect(prints.length).toBeLessThanOrEqual(10);
     const times = prints.map((p) => Date.parse(p.tradedAt));
     expect(Math.max(...times) - Math.min(...times)).toBeLessThan(60_000);
-    // Even at one minute, the shortest interval, Volume delta has no whole bar to count from that tape.
     const newest = Math.floor(Math.max(...times) / 60_000) * 60_000;
     const minuteBars = Array.from({ length: 60 }, (_, i) => ({ ...bars[0]!, t: newest - (59 - i) * 60_000 }));
     const tape = prints.flatMap((p) =>

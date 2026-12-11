@@ -22,11 +22,6 @@ import {
   ACADEMY_ADMIN_WITHDRAW_ASSIGNMENT,
 } from '@intafaced/contracts/academy-admin-records';
 
-/**
- * An assignment's brief as the signed-in founder (AC-assignments-01). svc-academy keeps the revision and records the
- * founder from their own token on every save and withdraw. No money moves and no learner record is written.
- */
-
 const ACADEMY: PartLabels = {
   service: 'svc-academy',
   forbiddenMessage:
@@ -62,7 +57,6 @@ function reply(result: FounderCallResult<AcademyAdminAssignment | null>, what: s
   }
 }
 
-/** What the founder sent, checked as svc-academy checks it, so a form mistake is named before anything is sent. */
 const OPS = {
   save: {
     schema: academySaveAssignmentInputSchema,

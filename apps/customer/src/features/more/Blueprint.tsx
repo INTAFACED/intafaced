@@ -21,7 +21,6 @@ import {
 } from './blueprint-reads';
 import './blueprint.css';
 
-/** The old view of the Blueprint room, which the /blueprint/crew section still draws; /blueprint itself is `BlueprintRoom` on the kit. */
 export function Blueprint({ path = '/blueprint' }: { path?: string }) {
   const api = useApi(),
     { userId } = useSession(),
@@ -36,7 +35,6 @@ export function Blueprint({ path = '/blueprint' }: { path?: string }) {
   const { me, mentors, share, reload } = useBlueprintReads(size);
   const currentMentors = useRef(mentors.resource);
   currentMentors.current = mentors.resource;
-  // /blueprint/crew opens on the crew section.
   const openOnCrew = useCallback(
     (columns: HTMLDivElement | null) => {
       if (columns && /^\/blueprint\/crew\/?$/.test(path.split(/[?#]/)[0] ?? ''))

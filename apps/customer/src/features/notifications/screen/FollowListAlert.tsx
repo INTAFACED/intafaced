@@ -1,13 +1,3 @@
-/**
- * Following a watchlist (J-charts-desk-09 #7, C-alerts-scan-03): one alert on every market of one of the person's account
- * watchlists (`trade.watchlists`, kept beside the chart), and a market added to that list later picked up by the service at its
- * next price check. The page sends only which list and the rule; the service reads the list itself, so what is followed is the
- * list on the account, not a copy taken here.
- *
- * Each market gets an ordinary price alert, listed and managed on its own below. The followed lists are listed here with what
- * they cover and, when the last check added nothing it should have (the lists or markets could not be read, the list is gone,
- * the quota is full), the reason in words. Stopping a follow keeps its alerts.
- */
 import { useId, useMemo, useState } from 'react';
 import { useWatchlists } from '../../watchlists';
 import { useSession } from '../../session';
@@ -59,7 +49,6 @@ const SYNC_KEY = {
   'alert.watchlist_sync_failed': 'followSyncFailed',
 } as const;
 
-/** Answers that do not say whether the write was stored. */
 const UNSURE: ReadonlySet<string> = new Set(['uncertain', 'unreachable', 'invalid_response', 'aborted']);
 
 type Failure = Extract<ApiResult<unknown>, { ok: false }>;
@@ -78,16 +67,13 @@ export function FollowListAlert({
 }: {
   markets: readonly AlertMarket[];
   blockedReason: BlockedReason | null;
-  /** A time in the person's own zone, as the rest of the page writes it. */
   stamp: (iso: string) => string;
-  /** The alerts list and the quota are read again after a change. */
   onChanged: () => void;
 }) {
   const copy = alertsCopy.useCopy();
   const id = useId();
   const { api, userId } = useSession();
   const lists = useWatchlists();
-  // Read again after a change (`reloadRules`), the list keeps what is on screen until the new answer lands.
   const rulesRead = useResource<{ items: WatchRule[] }>(
     userId ? (signal) => listWatchRules(api, signal) : held,
     `notify-watch-rules:${keyOf(api, userId)}`,
@@ -136,7 +122,6 @@ export function FollowListAlert({
         setTouched(false);
         setNote({ tone: 'ok', text: copy.t('followSaved', { list: result.data.rule.listName }) });
       } else if (UNSURE.has(result.reason)) {
-        // A save that may have landed is over: saving the same follow again could make a second one.
         setReview(null);
         setNote({ tone: 'bad', text: copy.t('followUnsure') });
       } else {

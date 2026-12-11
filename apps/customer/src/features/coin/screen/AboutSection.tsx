@@ -1,7 +1,6 @@
 import { aboutFor } from './about';
 import { coinCopy } from './copy';
 
-/** "About {Name}" (UI-SPEC 5.5): static copy for the assets that have approved wording; nothing at all for the rest. */
 export function AboutSection({ asset, name }: { asset: string; name: string }) {
   const { t } = coinCopy.useCopy();
   const paragraphs = aboutFor(asset);

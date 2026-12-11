@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { annualisedOf, fundingDirection } from './venue-funding-logic';
 
-// intafaced issue 14857: the funding a short on ETH-PERP earns, read before the order is placed.
 describe('funding on the ticket and in the Funding tab', () => {
   // Catches: the rate a year counted by 365x24 periods or 8760 rounding drift instead of the whole periods svc-trade counts, so the tab and the door disagree; types see only strings.
   it("annualises the venue's hourly rate by the whole hours in a year, as svc-trade counts each history row", () => {

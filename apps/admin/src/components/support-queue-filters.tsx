@@ -10,14 +10,6 @@ import { FILTER_FIELDS, clauseOf, queueQueryString, type QueueQuery } from '@/li
 import type { QueueRefusal, QueueViewRef, SupportViewsView } from '@/lib/support/types';
 import { ActionOutcome, Failed } from './support-action-parts';
 
-/**
- * SP-desk-01 — filter, search and saved views over the support queue.
- *
- * The filter and search live in the page address, so a view or a search can be linked and reloaded. svc-support is the
- * judge of a filter: a field it does not have is refused by name above the plain queue, never shown as an empty list.
- * Only the lead shares a view; another agent opens a shared view read-only (svc-support refuses anyone else's change).
- */
-
 const SAVE_REASON = 'Saved from the support queue';
 
 function refusalSentence(refused: QueueRefusal): string {

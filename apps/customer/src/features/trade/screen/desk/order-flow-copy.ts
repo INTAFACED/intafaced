@@ -1,7 +1,5 @@
 import { defineCopy } from '../../../../shared/i18n';
 
-// The desk's order flow (J-charts-desk-14): the DOM ladder, time and sales, the depth chart and trading from the chart.
-// English source only; other languages fall back to English. Money words only, no service codes.
 export const flowCopy = defineCopy('trade.desk.flow', {
   'Open DOM': 'Open DOM',
   'Close DOM': 'Close DOM',
@@ -29,8 +27,6 @@ export const flowCopy = defineCopy('trade.desk.flow', {
   'Ladder hint': 'A click fills the ticket at that price and opens the review. Nothing is sent until you confirm.',
   'Ladder hint instant': 'Instant placement is on: a click sends at that price at once, at the click size.',
   'Time and sales': 'Time and sales',
-  // No control here is named with the ticket's own words (Amount, Price, Order type): the desk's journeys find the
-  // ticket by those names, and a second field answering to them would take their input.
   'Minimum amount': 'Hide trades under',
   'Minimum invalid': 'Type a number, or leave it empty to show every trade.',
   Units: 'Units',
@@ -65,7 +61,6 @@ export const flowCopy = defineCopy('trade.desk.flow', {
   'Click amount': 'Click size ({asset})',
   'Click amount first': 'Type a click size first: a click fills the ticket with it.',
   'Click amount invalid': 'The click size must be a number on the lot size ({lot}).',
-  // One-click trading (J-charts-desk-14 #6 and #7).
   'One-click trading': 'One-click trading',
   'Instant placement': 'Instant placement',
   'Instant off': 'Off: every click opens the review first.',
@@ -127,7 +122,6 @@ export const flowCopy = defineCopy('trade.desk.flow', {
   'My queue basis unset': 'No estimate is shown until the venue sets the window it reads recent trading over.',
   'My queue source': 'From the matching engine’s own queue.',
   'My queue unavailable': 'The queue is not available right now.',
-  // The DOM on the venue spot desk: the venue's own book and prints, and an estimate of my place from them.
   'Chart market': 'Chart market',
   'Full chart': 'Full chart',
   'My queue venue ahead': 'At most {size} {asset} ahead of you at this price',

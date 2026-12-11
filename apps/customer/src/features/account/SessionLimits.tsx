@@ -10,12 +10,6 @@ import { IDENTITY_SESSION_SETTINGS } from '@intafaced/contracts/identity-session
 import { IDENTITY_SET_IDLE_SIGNOUT } from '@intafaced/contracts/identity-set-idle-signout-procedures';
 import { useMounted } from '../../shared/outside';
 
-/**
- * Idle sign-out and the signed-in device limit in Security (slice I-signin-sessions-06, journey J-identity-06 #4): the
- * platform's idle sign-out and device limit as the owner set them (or that none is set), the time that applies to this
- * account, and a shorter time of the person's own. A longer time than the platform's is refused by identity and nothing
- * changes. The time is chosen in whole minutes.
- */
 export function SessionLimits() {
   const { t, languageFor } = copy.useCopy();
   const { api, userId } = useSession();

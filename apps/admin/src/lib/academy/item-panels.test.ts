@@ -15,8 +15,6 @@ const quizDown = { quiz: failed(null) };
 const quizNone = { quiz: failed('academy.quiz_not_found', 'x') };
 
 describe('the panels an outline item shows', () => {
-  // The past mistake (intafaced#9266): on a quiz item the assignment read timed out, its failure took the brief slot and the
-  // quiz editor was never drawn.
   it('shows a quiz item its quiz when the assignment read did not answer', () => {
     expect(itemPanels(lessonOf('quiz'), assignmentDown, quizOk)).toEqual({ assignment: null, quiz: quizOk });
   });

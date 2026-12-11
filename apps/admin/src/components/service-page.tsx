@@ -8,14 +8,6 @@ import { HEALTH_ROWS, HEALTH_SOURCE_UNAVAILABLE, HEALTH_SOURCE_UNWIRED } from '@
 import { INCIDENT_ACTIONS_BLOCKER, MODULE_ALERT_LABEL, type Panel, type ServicePageView } from '@/lib/service-page/model';
 import './desk.css';
 
-/**
- * ONE MODULE'S SERVICE PAGE (`/health/:module`, OPS-service-health-01).
- *
- * Owner, who is on call, dependencies, runbook, open incidents, alerts, objectives and dashboards, each in its own panel.
- * A panel whose source fails refuses on its own and the others still show; a panel with no source in this build names its
- * blocker. Nobody is shown as owner until a founder names the team ("owner not set").
- */
-
 const labelOf = (module: string) => HEALTH_ROWS.find((r) => r.module === module)?.label ?? module;
 
 function PanelCard<T>({ id, title, panel, children }: { id: string; title: string; panel: Panel<T>; children: (data: T) => ReactNode }) {

@@ -11,12 +11,6 @@ import type { InboxState } from './use-notifications';
 
 const ICONS: Record<NotifyIcon, LucideIcon> = { fill: CircleCheck, ended: CircleX, verified: ShieldCheck, rank: Award, bell: Bell };
 
-/**
- * One notification, drawn from the Volt kit wherever it shows (the inbox, the bell, Home): type icon, title, one line of
- * body, relative time and, while unread, a dot.
- * It is a link when the notification opens a live screen; otherwise a button that only marks it read.
- * `onOpen` is called for every click on an unread row (the caller marks it read).
- */
 export function NotificationRow({
   item,
   markets,
@@ -28,7 +22,6 @@ export function NotificationRow({
   markets: ReadonlyMap<string, NotifyMarket>;
   now: number;
   onOpen: (item: Notification) => void;
-  /** Set by the popover: called with the destination before the app navigates, so it can close itself. */
   onNavigate?: (href: string) => void;
 }) {
   const copy = notifyCopy.useCopy();
@@ -68,7 +61,6 @@ export function NotificationRow({
     if (unread) onOpen(item);
     if (!href) return;
     onNavigate?.(href);
-    // Popover only: it sits outside the page's own link handler, so a plain left-click goes there from here.
     if (onNavigate && event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) {
       event.preventDefault();
       navigate(href);
@@ -85,7 +77,6 @@ export function NotificationRow({
   );
 }
 
-/** On a test build every amount is TEST money, so a notification that names one says so (inbox and delivery log). */
 function TestFigureTag({ item }: { item: Pick<Notification, 'params'> }) {
   const copy = notifyCopy.useCopy();
   return isTestBuild() && carriesFigure(item) ? (
@@ -95,7 +86,6 @@ function TestFigureTag({ item }: { item: Pick<Notification, 'params'> }) {
   ) : null;
 }
 
-/** The failure state shared by the popover and the page: refused words from the data layer, or "Couldn't load" with Try again. */
 export function InboxFailure({ state, onRetry }: { state: Extract<InboxState, { status: 'failed' }>; onRetry: () => void }) {
   const copy = notifyCopy.useCopy();
   const { failure } = state;

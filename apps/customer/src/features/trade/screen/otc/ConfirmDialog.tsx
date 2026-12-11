@@ -7,10 +7,6 @@ import { costOf, type Countdown } from './model';
 
 export type Confirming = 'accept' | 'settle' | 'expire';
 
-/**
- * The last look before money moves. It repeats the numbers the person is about to be held to: size, price, the value
- * including the spread, the spread cost, the fee, the counterparty and, for accept, how long the quote stays firm.
- */
 export function ConfirmDialog({
   action,
   quote,
@@ -26,7 +22,6 @@ export function ConfirmDialog({
   countdown: Countdown;
   expiresText: string;
   sending: boolean;
-  /** Why Confirm is off right now, or null. */
   blockedWhy: string | null;
   onConfirm: () => void;
   onClose: () => void;

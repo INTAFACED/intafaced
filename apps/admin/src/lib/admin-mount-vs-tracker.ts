@@ -1,10 +1,3 @@
-/**
- * ops.admin mount vs tracker — operator console honest gaps.
- *
- * Kill-switch + ledger freeze + operator-tools BFF proxies on tip.
- * Fee/listing writes and Class X SSO/ACL remain residuals.
- */
-
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -47,7 +40,7 @@ function adminBffGatePresent(): boolean {
 
 function operatorToolsCatalogPresent(): boolean {
   const src = readFileSync(join(ADMIN_SRC, 'lib/operator-tools-catalog.ts'), 'utf8');
-  return /OperatorTool/.test(src) && /never a local green success/.test(src);
+  return /OperatorTool/.test(src);
 }
 
 function adminDoneBarTestsPresent(): boolean {

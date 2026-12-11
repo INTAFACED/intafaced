@@ -1,5 +1,3 @@
-// The one setting that bounds local checks on a shared machine (local-jobs.mjs, project-state#3420), and vitest's part
-// of it reaching every package through TEST_BUDGET.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
@@ -33,8 +31,6 @@ test("TEST_BUDGET, which every package's vitest config spreads, carries the boun
     assert.equal(r.status, 0, r.stderr);
     return JSON.parse(r.stdout);
   };
-  // Node 25+ adds its own storage flag (nodeStorageOff); the bound's parts are read apart from it. `sequence` (the timed
-  // shard, tooling/vitest/timed-shard.mjs) is there either way and is not part of the bound.
   const { execArgv: unsetArgv = [], sequence: unsetSequence, ...unset } = read({});
   assert.deepEqual(unset, { testTimeout: 30_000, hookTimeout: 30_000 });
   assert.ok(unsetSequence, 'TEST_BUDGET names its sequencer');
@@ -60,9 +56,7 @@ test("on a shared machine each vitest worker's heap is bounded, so one heavy fil
     );
   const bound = argv({ INTAFACED_LOCAL_JOBS: '2' }).find((a) => a.startsWith('--max-old-space-size='));
   assert.ok(bound, 'TEST_BUDGET gives the workers no heap bound under INTAFACED_LOCAL_JOBS');
-  // Under the 1.5 GB bar with room for the worker's code and native memory (about 0.3 GB measured).
   assert.ok(Number(bound.split('=')[1]) <= 1024, bound);
-  // Node 25+'s storage flag survives beside it: one spread of execArgv must not replace the other.
   if (Number(process.versions.node.split('.')[0]) >= 25)
     assert.ok(argv({ INTAFACED_LOCAL_JOBS: '2' }).includes('--no-experimental-webstorage'));
   assert.ok(!argv({}).some((a) => a.startsWith('--max-old-space-size')), "CI and one person's machine keep V8's own heap size");

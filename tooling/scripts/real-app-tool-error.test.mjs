@@ -1,6 +1,3 @@
-// The error a real-app journey's stack tool throws (apps/customer/tests/real-app/stack.mjs `toolError`): only the
-// allow-listed lines of its output, masked and cut, and nothing else of it anywhere on the error (#7463, review round 1).
-// Every value here is fake.
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -10,15 +7,12 @@ import { test } from 'node:test';
 import util from 'node:util';
 import { shownOutput, toolError } from '../../apps/customer/tests/real-app/stack.mjs';
 
-// A fake generated secret (64 hex, as the stack generates them), a short fake one, and a fake log value.
 const LONG = 'f'.repeat(16) + '0123456789abcdef'.repeat(3);
 const SHORT = 'plantedShort9';
 const LOGGED = 'PLANTED-LOG-VALUE';
-// A fake 19-character value, short enough that no opaque-run mask catches it (review round 2's stand-in length).
 const PLANT19 = 'plantedNineteen19ch';
 const FAKES = [LONG, SHORT, LOGGED, PLANT19, LONG.slice(0, 24), LONG.slice(-24)];
 
-/** Every text an error carries: its own properties (hidden ones too), its stack, its causes, and how it prints. */
 function everything(error) {
   const parts = [util.inspect(error, { showHidden: true, depth: Infinity, breakLength: Infinity })];
   for (let e = error; e; e = e.cause) {
@@ -64,8 +58,6 @@ test('a status line keeps its shape with opaque runs masked, a credential line i
 });
 
 test('planted fault: a failing restart whose service log tail holds a value shows the header only, and its status lines', () => {
-  // The real header: local-test-stack.mjs `fail()` writes `\nlocal-test-stack: <message>\n` (round 2 found the test used
-  // a header without the prefix, which passed while the real shape leaked).
   const raw = Object.assign(new Error(`Command failed: node local-test-stack.mjs restart identity`), {
     status: 1,
     stdout: '  identity: stopped\n  postgres, nats: already running\n',
@@ -87,7 +79,6 @@ test('planted fault: a failing restart whose service log tail holds a value show
 });
 
 test('the error tool() throws for a real failed command carries none of a secret its stderr held: message, stdout, stderr, stack, causes', () => {
-  // A real command that fails as a stack tool can: status lines on stdout, then a value on stderr in every shape.
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'tool-error-'));
   const script = path.join(dir, 'planted-tool.mjs');
   fs.writeFileSync(
@@ -108,7 +99,6 @@ test('the error tool() throws for a real failed command carries none of a secret
   } catch (e) {
     raw = e;
   }
-  // Node's own error carries every fake value: in its message (stderr appended) and in its stderr and output.
   assert.ok(raw && carriesNone(everything(raw)).length === FAKES.length - 1, 'the planted command must leak through Node');
   const error = toolError(raw, 'planted-tool.mjs', []);
   assert.equal(error.status, 3);
@@ -116,8 +106,6 @@ test('the error tool() throws for a real failed command carries none of a secret
   assert.equal(error.stdout, '  identity: stopped\ntest market: ok (TEST)');
   assert.match(error.stderr, /^ {2}admin: token \[withheld\]$/);
   assert.deepEqual(carriesNone(everything(error)), []);
-  // What a test report gets from a thrown error: Playwright serializes `message`, `stack` and its causes (all above),
-  // and a `String(err.stdout ?? '')` reader still finds the status line it parses first.
   assert.match(String(error.stdout ?? ''), /^test market: /m);
 });
 
@@ -149,7 +137,6 @@ test("scoped-session's stdout (a TEST session's cookies) is never shown, even wh
   assert.deepEqual(carriesNone(everything(error)), []);
 });
 
-/** Runs a real child that writes `text` to stderr and exits 1, as a stack script's `fail()` does; Node's error. */
 function failingChild(stdout, stderr) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'tool-fail-'));
   const script = path.join(dir, 'planted-fail.mjs');
@@ -166,8 +153,6 @@ function failingChild(stdout, stderr) {
 }
 
 test('review round 2: the log tail under the real `local-test-stack: … exited during start` header never reaches the error', () => {
-  // Exactly what local-test-stack.mjs `waitHealthy` makes `fail()` write: the prefixed header, then the log's tail. The
-  // tail holds status-shaped lines whose fake value is too short, or too broken up, for the opaque mask.
   const tail = [
     '{"level":50,"msg":"connect failed"}',
     "  code: 'ECONNREFUSED',",
@@ -200,7 +185,6 @@ test('every log-tail header a tool prints is held to the header, with or without
     assert.equal(out.text, `  matching: stopped\n${shown}`, header);
     assert.equal(out.withheld, 3, header);
   }
-  // "did not become healthy" carries no tail; with its prefix it is shown, as far as its own words go.
   const healthy = shownOutput('local-test-stack: identity did not become healthy at http://127.0.0.1:14502/health within 90s (see /x)');
   assert.equal(healthy.lines, 1);
 });

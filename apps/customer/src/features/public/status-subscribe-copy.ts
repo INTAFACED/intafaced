@@ -1,6 +1,5 @@
 import { defineCopy } from '../../shared/i18n';
 
-// English source only. Subscribing to status updates (SP-status-04): what is offered, what is not, and why.
 export const statusSubscribeCopy = defineCopy('public-status-subscribe', {
   title: 'Get status updates',
   lead: 'We email you when a published incident or maintenance notice concerns what you chose. You confirm by a link first; nothing else is sent before that.',
@@ -23,7 +22,6 @@ export const statusSubscribeCopy = defineCopy('public-status-subscribe', {
   policyLoading: 'Loading subscription options…',
   policyFailed: 'Couldn’t load subscription options.',
   retry: 'Try again',
-  // The confirm, manage and unsubscribe pages.
   eyebrow: 'Status updates',
   confirmTitle: 'Confirm status updates',
   confirmIntro: 'Press Confirm to start getting status updates at this address. Opening this page alone changes nothing.',

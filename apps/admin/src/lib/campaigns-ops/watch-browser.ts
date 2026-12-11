@@ -1,4 +1,3 @@
-/** Browser hop for the campaign watch desk. Same-origin BFF only; the CSRF nonce is fetched per change. */
 import { founderMutationHeaders } from '@/lib/founder-browser';
 import type { RuleAnswer } from './builder-browser';
 import { isRecord } from '@intafaced/contracts/guards';
@@ -6,7 +5,6 @@ import { isRecord } from '@intafaced/contracts/guards';
 const URL_ = '/api/more-ops/campaigns/watch';
 
 function answerOf<T>(answer: unknown, unknown: string): RuleAnswer<T> {
-  // The console's own route shaped it from the service's schema-checked answer (watch-server.ts).
   if (isRecord(answer) && answer.ok === true && 'data' in answer) return { ok: true, data: answer.data as T };
   if (isRecord(answer) && typeof answer.title === 'string' && typeof answer.body === 'string')
     return {
@@ -28,7 +26,6 @@ export async function watchRead<T>(query: string): Promise<RuleAnswer<T>> {
   }
 }
 
-/** One change. A dropped connection is an unknown outcome: the desk reads again and never repeats the change on its own. */
 export async function watchChange<T>(body: Record<string, unknown>): Promise<RuleAnswer<T>> {
   let headers: Record<string, string>;
   try {
@@ -50,7 +47,6 @@ export async function watchChange<T>(body: Record<string, unknown>): Promise<Rul
   }
 }
 
-/** An export's file while its link is valid, or the service's refusal (past its validity: `campaigns.export_expired`). */
 export async function watchDownload(
   exportId: string,
 ): Promise<{ ok: true; blob: Blob; filename: string } | Extract<RuleAnswer<never>, { ok: false }>> {
@@ -69,7 +65,6 @@ export async function watchDownload(
   }
 }
 
-/** Saves a file the browser holds, by a link it clicks once. */
 export function saveFile(blob: Blob, filename: string): void {
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
@@ -81,7 +76,6 @@ export function saveFile(blob: Blob, filename: string): void {
   setTimeout(() => URL.revokeObjectURL(url), 10_000);
 }
 
-/** The codes of a CSV: the first column of each row, a header row named `code` left out, blanks skipped. */
 export function codesOfCsv(text: string): string[] {
   const rows = text
     .split(/\r?\n/)

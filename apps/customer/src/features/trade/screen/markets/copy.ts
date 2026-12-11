@@ -1,6 +1,5 @@
 import { defineCopy } from '../../../../shared/i18n';
 
-// English source only (UI-SPEC §4.4); other languages fall back to English.
 const messages = {
   Markets: 'Markets',
   'Markets intro both': {
@@ -160,7 +159,6 @@ const assetNameKey = {
   USDC: 'USD Coin',
 } as const satisfies Record<string, keyof typeof messages>;
 
-/** The plain name for an asset we can name without guessing, else null (the ticker then stands alone). */
 export function assetName(base: string, copy: Pick<ReturnType<typeof marketsCopy.useCopy>, 't'>): string | null {
   return base in assetNameKey ? copy.t(assetNameKey[base as keyof typeof assetNameKey]) : null;
 }

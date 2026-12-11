@@ -4,10 +4,6 @@ import { LOADING, prepareDemoPage } from '../../../../../../tests/demo-world/pag
 
 useDemoNode();
 
-// At a 1440 window the chart shares its panel with the book and the recent orders take a quarter of the width: the chart
-// footer's ranges, interval and Auto-scale lie whole inside the chart's own column, none cut or running into the book,
-// and the recent orders' Market, Status, Side, Type, Amount and Filled headers and the Filled figures lie whole inside
-// their panel with nothing scrolled.
 test('desk at 1440x900: the chart footer and the recent orders up to Filled lie whole inside their panels', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await prepareDemoPage(page, {

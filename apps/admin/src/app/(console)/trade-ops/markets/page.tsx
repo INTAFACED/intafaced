@@ -10,15 +10,6 @@ import { oldestAsOf } from '@/lib/trade-ops/markets-model';
 import { readVenueMarkets } from '@/lib/trade-ops/venue-markets-calls';
 import { VenueMarketsPanel } from '@/components/trade-ops/venue-markets-panel';
 
-/**
- * Markets: every market, its rules, record status, lifecycle state and the orders resting on it.
- * Markets, lifecycle and open orders are read separately; a refused lifecycle or order read shows as such in its
- * own cells and notice, and the rest of the table stays.
- *
- * Venue markets (J-cex-spot-16): the outside venue's markets, which of them INTAFACED shows, our routing state and our
- * largest routed order beside the venue's own, each changed by two founders. Read on its own: a refusal (the user-venue
- * door off) shows in that section only.
- */
 export const dynamic = 'force-dynamic';
 
 export default async function MarketsPage() {

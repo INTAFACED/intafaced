@@ -3,8 +3,6 @@ import type { VenueFeeTier, VenuePublicFees } from '@intafaced/contracts/trade-v
 import { describe, expect, it } from 'vitest';
 import { VenueFeesView, VenueTierView } from './VenueFees';
 
-// J-cex-spot-21 #4: My tier reads our builder fee from a second request. Until it answers, the builder-fee cell
-// carries no value, so a reader never takes "loading" for "not set"; once it answers, the cell holds our fee. TEST rates only.
 const rate = (value: string) => ({ known: true as const, value });
 const tier = {
   asOf: '2026-11-23T00:00:00.000Z',
@@ -66,8 +64,6 @@ describe('My tier: our builder fee beside the staking discount', () => {
   });
 });
 
-// The public fee page lists what a withdrawal to the wallet costs, as the venue publishes it; a figure it gives
-// none of reads "not published", never zero, and a venue that publishes no terms says each withdrawal shows its fee.
 describe("/fees: a withdrawal's cost beside the trading fees", () => {
   const fees = (withdrawal: VenuePublicFees['value']['withdrawal']) =>
     ({

@@ -1,8 +1,4 @@
 // @vitest-environment happy-dom
-// A market order's worst price is never a limit price left over from the ticket's Limit tab, sent silently
-// while the review names only the slippage cap. Switching to Market re-fills the field from the best price and the cap
-// (the bound svc-trade itself puts on a market order, `slippageLimit`); a worst price on the wrong side of the market
-// is refused before anything is sent; and the review names the worst price the order goes at.
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -18,19 +14,15 @@ const { ASOF, mockState, preview, bestPrices } = vi.hoisted(() => ({
   mockState: { markets: [], best: { bid: '89990', ask: '90000' }, unpolled: [], feeTier: null } as {
     markets: VenueMarket[];
     best: { bid: string | null; ask: string | null };
-    /** Contracts whose best-price poll has not answered yet: only the fresh read at review knows their price. */
     unpolled: string[];
-    /** The account's own fee rates (`acct-tier:<venue>:<owner>`): the read as it stands; null reads as not answered yet. */
     feeTier: { data: unknown; failure: unknown } | null;
   },
   preview: vi.fn(),
   bestPrices: vi.fn(),
 }));
 
-// ETH-PERP's book sits far from BTC-PERP's, so a worst price carried over from the other contract shows.
 const bestOf = (symbol: string) => (symbol === 'ETH-PERP' ? { bid: '2999', ask: '3000' } : mockState.best);
 
-// The daily loss limit's read (J-derivatives-35) needs a session, which this desk has none of: the limit reads as off.
 vi.mock('../../risk/daily-loss-source', async (original) => ({
   ...(await original<typeof import('../../risk/daily-loss-source')>()),
   useDailyLoss: () => ({ status: 'empty' }),
@@ -129,7 +121,6 @@ beforeEach(() => {
   mockState.unpolled = [];
   mockState.feeTier = null;
   preview.mockReset();
-  // The review reads the best price fresh: here it answers as the poll does.
   bestPrices.mockReset();
   bestPrices.mockImplementation(async (symbol: string) => ({
     ok: true,
@@ -195,7 +186,6 @@ describe('the futures ticket never sends a worst price left over from a limit or
     await chooseType('Limit');
     type(ticketField('Price'), '20000');
     await chooseType('Market');
-    // 90000 × (1 + 0.005) = 90450, on the 1 tick: the bound svc-trade puts on a market buy.
     expect(ticketField('Worst price (slippage limit)').value).toBe('90450');
   });
 
@@ -217,8 +207,6 @@ describe('the futures ticket never sends a worst price left over from a limit or
     mockState.markets = [{ ...BTC, lotSize: '0.000001', minOrderNotional: '10' }];
     render();
     await chooseType('Market');
-    // 0.000111 BTC is 9.99 USDC at the 90,000 ask; at the 90,450 worst price it would be 10.03995. The value named is at the
-    // worst price, the one a typed value is sized at, so typing it buys the 0.000112 BTC named.
     type(ticketField('Size (BTC)'), '0.000111');
     expect(ticketField('Worst price (slippage limit)').value).toBe('90450');
     expect(ticket().querySelector('[data-testid="venue-ticket-below-minimum"]')?.textContent).toBe(
@@ -260,7 +248,6 @@ describe('the futures ticket never sends a worst price left over from a limit or
     render();
     await chooseType('Market');
     await press(button(ticket(), 'Short'));
-    // 89990 × (1 − 0.005) = 89540.05, up toward the market on the venue's price rule: the bound on a market sell.
     expect(ticketField('Worst price (slippage limit)').value).toBe('89541');
     type(ticketField('Size (BTC)'), '0.001');
     type(ticketField('Worst price (slippage limit)'), '95000');
@@ -300,15 +287,12 @@ async function choose(symbol: string) {
   await press(tile);
 }
 
-// A market ticket on a contract chosen after the desk opened shows its worst price from that contract's best price and
-// the cap, and reviews at it even before that contract's best-price poll has answered.
 describe('a market ticket on a newly chosen contract has its worst price from that contract', () => {
   it('shows the worst price from the new contract’s best ask plus the 50 bps cap, with no price typed', async () => {
     mockState.markets = [BTC, ETH];
     render();
     await choose('ETH-PERP');
     await chooseType('Market');
-    // 3000 × (1 + 0.005) = 3015, on the 0.1 tick.
     expect(ticketField('Worst price (slippage limit)').value).toBe('3015');
   });
 
@@ -339,8 +323,6 @@ describe('a market ticket on a newly chosen contract has its worst price from th
   });
 });
 
-// A stop corrected after a size-from-risk refusal is read afresh (J-derivatives-34 #1 #2): the refusal for the
-// old stop goes, and the size and the loss at the new stop show, before Review is pressed again.
 describe('a corrected stop clears the refusal for the old one', () => {
   const riskField = () =>
     host.querySelector<HTMLInputElement>(
@@ -348,7 +330,6 @@ describe('a corrected stop clears the refusal for the old one', () => {
     )!;
 
   it('drops the wrong-side alert and shows the worked-out size and loss once the stop moves below the mark', async () => {
-    // A TEST builder fee of 0.5 bps, so the size can be worked out after every fee.
     render({ ...STATUS, builder: { address: '0x7e57000000000000000000000000000000000b1d', feeBps: '0.5' } });
     await chooseType('Market');
     await press(button(ticket(), 'More order options'));
@@ -364,7 +345,6 @@ describe('a corrected stop clears the refusal for the old one', () => {
     const note = ticket().querySelector<HTMLElement>('[data-testid="venue-risk-size"]');
     expect(note?.dataset.reason).toBeUndefined();
     expect(note?.dataset.size).toBe('0.007');
-    // The exact loss is kept on the line; its words show it in cents, rounded up.
     expect(note?.dataset.loss).toBe('10.5896525');
     expect(note?.textContent).toContain('Size 0.007 BTC, worked out from a loss of 12 USDC at a stop of 89,000 USDC');
     expect(note?.textContent).toContain('At the stop it loses 10.59 USDC, after the venue’s fee');
@@ -372,7 +352,6 @@ describe('a corrected stop clears the refusal for the old one', () => {
   });
 });
 
-// A fee the venue has not answered with yet is a wait in the venue's own words, never "not published".
 describe('size from risk while the venue holds the fee read', () => {
   const HELD = "info userFees not sent: the venue's rate limit holds reads for 5 s more";
   const BUILT: VenueUp = { ...STATUS, builder: { address: '0x7e57000000000000000000000000000000000b1d', feeBps: '0.5' } };
@@ -405,8 +384,6 @@ describe('size from risk while the venue holds the fee read', () => {
   });
 });
 
-// J-derivatives-03 #4: the protection arms on the filled size, so a take profit or stop the ticket already knows sits on
-// the wrong side of the mark (it could never arm) is refused before the entry is sent, never after it fills.
 describe('the ticket refuses an exit on the wrong side of the mark before it sends the entry', () => {
   const EXITS: VenueMarket = { ...BTC, triggerSources: ['mark'] };
 
@@ -479,7 +456,6 @@ describe('the ticket refuses an exit on the wrong side of the mark before it sen
   });
 });
 
-// A limit order that will rest arms its exits when it fills, at its own price, so they are judged on that price.
 describe('a resting limit order’s exits are judged on its own limit price', () => {
   async function reviewAt(side: 'long' | 'short', price: string, exits: { takeProfit?: string; stopLoss?: string }) {
     mockState.markets = [{ ...BTC, triggerSources: ['mark'], mark: { known: true, value: '1563.5' } }];
@@ -507,7 +483,6 @@ describe('a resting limit order’s exits are judged on its own limit price', ()
   it.each([
     ['long', '1500', { stopLoss: '1540' }, 'a long’s stop loss must sit below the order’s limit price, 1,500 USDC'],
     ['short', '1650', { stopLoss: '1600' }, 'a short’s stop loss must sit above the order’s limit price, 1,650 USDC'],
-    // Priced through the book it fills at once, so the mark judges it.
     ['long', '1600', { stopLoss: '1580' }, 'a long’s stop loss must sit below the mark, 1,563.5 USDC, or it could never arm'],
   ] as const)('refuses a %s at %s with %o, and sends nothing', async (side, price, exits, words) => {
     expect(await reviewAt(side, price, exits)).toBe(`Refused: ${words}. Nothing was sent.`);
@@ -515,7 +490,6 @@ describe('a resting limit order’s exits are judged on its own limit price', ()
   });
 });
 
-// S13, issue 14400: the venue's refusal of a first order with no leverage set offers the way to set it, below the ticket.
 describe('a first order refused for want of leverage', () => {
   it('names the venue’s refusal and takes the trader to the leverage setting', async () => {
     preview.mockResolvedValue({

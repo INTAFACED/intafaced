@@ -38,14 +38,12 @@ import {
 const payoutHref = (settlementId: string) => `/pay/payouts/${encodeURIComponent(settlementId)}`;
 const noNames: ReadonlyMap<string, string> = new Map();
 
-/** Where a payout would go, in words: "Wallet 0x1234…abcd · Crypto network". Empty when the request does not say. */
 export function useApprovalDestination() {
   const { t } = mc.useCopy();
   return (a: Pick<Approval, 'destinationKind' | 'destinationMasked' | 'railId'>): string | null =>
     a.destinationMasked ? describeDestination(t, a.destinationKind ?? '', a.destinationMasked, a.railId ?? '') : null;
 }
 
-/** `/pay/approvals` on the record-list template, for the business the access resolved. */
 export function ApprovalsRoom({ portal }: { portal: PortalApi }) {
   return (
     <RecordListRoom need="settlements.read">
@@ -54,7 +52,6 @@ export function ApprovalsRoom({ portal }: { portal: PortalApi }) {
   );
 }
 
-/** `/pay/approvals`: payout requests waiting on a second person. Nobody can approve a payout they asked for. */
 function Approvals({ portal, merchantId }: { portal: PortalApi; merchantId: string }) {
   const { t } = mc.useCopy();
   const locale = uiCopy.useCopy().requestedLocale;
@@ -84,7 +81,6 @@ function Approvals({ portal, merchantId }: { portal: PortalApi; merchantId: stri
   const oldest = open?.length ? open.reduce((a, b) => (Date.parse(a.createdAt) <= Date.parse(b.createdAt) ? a : b)) : null;
   const minePending = open ? open.filter((a) => me !== null && a.makerUserId === me).length : null;
   const expiring = open ? open.filter((a) => expiresToday(a, now)).length : null;
-  // A payout is named by its settlement's day, as on Payouts; an approval only knows the day it was asked for.
   const picture = usePayoutPicture(portal, merchantId);
   const settledOn = new Map((picture.resource.status === 'ready' ? picture.resource.data.items : []).map((p) => [p.id, p.createdAt]));
   const name = (a: Approval) => payoutName(t, locale, { createdAt: settledOn.get(a.settlementId) }, a);
@@ -220,10 +216,8 @@ function Approvals({ portal, merchantId }: { portal: PortalApi; merchantId: stri
   );
 }
 
-/** Stands in for the amount while the sentence is split around it. */
 const LEFT_MARK = '\u0001';
 
-/** Approve or reject one request. The reason is required and is kept with the decision. */
 export function ApprovalDecision({
   portal,
   approval,
@@ -240,7 +234,6 @@ export function ApprovalDecision({
   role: RoleLike;
   now: number;
   names?: ReadonlyMap<string, string>;
-  /** What is left of today's payout limit for this asset, when known. More than this warns before approving. */
   remaining?: string | null;
   onDone: () => void;
 }) {
@@ -252,7 +245,6 @@ export function ApprovalDecision({
   const why = block ? t(`block_${block}` as 'block_own') : reasonOk ? null : t('reasonNeeded');
   const disabled = block !== null || !reasonOk;
   const overLimit = remaining !== null && overRemaining(approval.amount, remaining);
-  // The amount left is a <MoneyText>, so inside the review it shows every digit like the other figures there.
   const [overBefore = '', overAfter = ''] = t('apvOverLimit', { left: LEFT_MARK }).split(LEFT_MARK);
   const overWarning = overLimit ? (
     <>
@@ -261,7 +253,6 @@ export function ApprovalDecision({
       {overAfter}
     </>
   ) : null;
-  // A decision the service answered but that did not take effect (voided or ended meanwhile) is shown as a refusal.
   const decide = (decision: 'approve' | 'reject') => async () => {
     const result = await portal.decideApproval({
       approvalId: approval.approvalId,
@@ -352,7 +343,6 @@ export function ApprovalDecision({
   );
 }
 
-/** The person who asked can take the request back while it is still waiting. */
 export function CancelRequest({
   portal,
   approval,
@@ -367,7 +357,6 @@ export function CancelRequest({
   const { t } = mc.useCopy();
   const destination = useApprovalDestination();
   const [reason, setReason] = useState('');
-  // Taking a request back carries the payout scope, like making it.
   const stepReason = useMoneyReason('payout', 'cancel');
   const mine = me !== null && approval.makerUserId === me;
   if (approval.status !== 'pending') return null;

@@ -1,6 +1,4 @@
 // @vitest-environment happy-dom
-// The spot ticket on a market that takes no new order: whatever is typed, the ticket names the market's state and who set
-// it (J-cex-spot-02 #8), and the Buy key stays off.
 import { act, createRef } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -13,7 +11,6 @@ import { recordedVenueAccount, type RecordedVenueAccount } from '../../../../sha
 
 const OWNER = '0x1111111111111111111111111111111111111111';
 const { preview, venue } = vi.hoisted(() => {
-  // TEST: the venue takes every order asked of it; its fees read as not known.
   const preview = vi.fn(async (_owner: string, intent: { symbol: string; amount: string }) => ({
     ok: true,
     data: {
@@ -91,7 +88,6 @@ const ACCOUNT: VenueAccount = {
 };
 
 let recorded: RecordedVenueAccount;
-/** The recorded BTC-USDC, as Hyperliquid's test network lists it: a lot of one whole coin. */
 let base: VenueMarket;
 let market: VenueMarket;
 beforeAll(async () => {
@@ -197,7 +193,6 @@ describe('J-cex-spot-02 #8', () => {
     );
     try {
       await typedOrder();
-      // The venue's answer, once the ticket asks for its preview.
       await vi.waitFor(() => expect(reason().querySelector('[data-testid="venue-ticket-refused"]')).not.toBeNull());
       expect(go().disabled).toBe(true);
       expect(reason().querySelector('[data-testid="venue-ticket-stopped"]')).toBeNull();

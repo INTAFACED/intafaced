@@ -1,9 +1,5 @@
 import { areaCopy, areaRooms } from './room';
 
-/**
- * The trade area's room labels, in English and as written in each other language: every title and description of a row
- * in `tradeRooms` is a key here, or one that more than one area uses (`sharedNavigationCopy` in ../navigation-copy.ts).
- */
 export const tradeCopy = areaCopy({
   en: {
     'Trading account': 'Trading account',
@@ -162,7 +158,6 @@ export const tradeCopy = areaCopy({
   },
 });
 
-/** The trade area's rooms, in the order lookup and search meet them (`rooms` in ../navigation.ts). */
 export const tradeRooms = areaRooms('trade', tradeCopy, [
   { path: '/trade', title: 'Markets', description: 'Prices for every market', door: 'Trade', area: 'trade', screen: 'trade/markets' },
   { path: '/exchange', title: 'Trade', description: 'Spot trading terminal', door: 'Trade', area: 'trade', alias: '/trade' },
@@ -235,7 +230,6 @@ export const tradeRooms = areaRooms('trade', tradeCopy, [
     screen: 'trade/futures',
   },
   {
-    // A contract's own address (/trade/futures/BTC-PERP) opens the desk on that contract, as /trade/spot/:pair does for spot.
     path: '/trade/futures/:pair',
     title: 'Futures',
     description: 'Perpetual and dated contracts',
@@ -280,8 +274,6 @@ export const tradeRooms = areaRooms('trade', tradeCopy, [
     hidden: true,
   },
   {
-    // A perpetual's address opens the desk's Who's trading tab; a spot pair's room draws on the kit's monitor template,
-    // so it sits in the desk's frame, never the old wrapper (issue 14329).
     path: '/trade/analytics/:pair',
     kit: true,
     title: 'Market analytics',
@@ -291,7 +283,6 @@ export const tradeRooms = areaRooms('trade', tradeCopy, [
     hidden: true,
   },
   {
-    // The screener is the desk's Scanner layout now, with the person's saved screens: the old address opens it (issue 13043).
     path: '/trade/screener',
     title: 'Screener',
     description: 'Screen the markets by your own rules, and save the screen',
@@ -300,7 +291,6 @@ export const tradeRooms = areaRooms('trade', tradeCopy, [
     alias: '/trade/futures?open=scanner',
   },
   {
-    // Data downloads sits under Developers now (the owner's one-workspace plan of 4 Dec): the old address opens it (issue 14349).
     path: '/trade/markets/downloads',
     title: 'Data downloads',
     description: 'Historical tick, book and trade files with checksums',
@@ -361,7 +351,6 @@ export const tradeRooms = areaRooms('trade', tradeCopy, [
     screen: 'trade/futures',
   },
   {
-    // The trading account is the desk's Account panel and its move-money sheet now: the old address opens the desk with both open.
     path: '/trade/account',
     title: 'Trading account',
     description: 'Your trading money on your venue accounts beside your spending money at your partner bank, and moves between them',
@@ -402,8 +391,6 @@ export const tradeRooms = areaRooms('trade', tradeCopy, [
     area: 'trade',
   },
   {
-    // A venue order's address is the desk with its side sheet; the other orders' rooms draw the kit's parts alone, as
-    // /trade/orders does, so none of them sits in the old wrapper (issue 14329).
     path: '/trade/orders/:id',
     kit: true,
     title: 'Order detail',

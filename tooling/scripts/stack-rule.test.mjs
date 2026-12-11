@@ -1,5 +1,3 @@
-// The one rule for heavy work (stack-slots.json, owner decision A, project-state#4160): what an agent's start may run,
-// and the queue for a shared slot.
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -104,7 +102,7 @@ test("an agent's start that may not run a stack exits 3 before it claims anythin
 test('a shared stack starts only with its measured cost free over the share the memory killer keeps', () => {
   const info = (totalGiB, availGiB) =>
     `MemTotal: ${Math.round(totalGiB * 2 ** 20)} kB\nMemFree: 1 kB\nMemAvailable: ${Math.round(availGiB * 2 ** 20)} kB\n`;
-  const need = STACK_GIB + 29.6 * KEEP_FREE; // the box: 29.6 GiB, 13.84 needed
+  const need = STACK_GIB + 29.6 * KEEP_FREE;
   assert.equal(memoryShort(info(29.6, need + 0.1)), null, 'enough: it starts');
   assert.match(memoryShort(info(29.6, need - 0.1)), /GiB available, under the 13\.8 GiB a stack needs/);
   assert.equal(memoryShort(''), null, 'unread: the slot alone decides');

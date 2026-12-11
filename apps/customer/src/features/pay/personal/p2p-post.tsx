@@ -11,10 +11,6 @@ import type { Offer, P2PPostingEligibility, PostOfferInput } from '../schemas';
 import { postCopy } from './p2p-post-copy';
 import { REQUIRED_LEVELS, requirementProblems, requirementsInput, type OfferFormValues } from './p2p-model';
 
-/**
- * P-ads-merchant-01: what a sell ad may offer, from the same ledger read svc-p2p checks at post. Nothing is held when
- * the ad is posted; each order holds its coins in escrow when it is taken.
- */
 export function SellAvailability({ pay, asset }: { pay: PersonalPayApi; asset: string }) {
   const { t } = postCopy.useCopy();
   const balance = useResource((signal) => pay.sellBalance(asset, signal), `pay:p2p-sell-balance:${asset}`);
@@ -33,10 +29,6 @@ export function SellAvailability({ pay, asset }: { pay: PersonalPayApi; asset: s
   );
 }
 
-/**
- * P-ads-merchant-02: the per-order band for this person's verification level. A buy ad's orders must fit it (every
- * take of a buy ad meets the maker's level); a sell ad's buyers each meet their own level when they take.
- */
 export function LevelLimits({ pay, side }: { pay: PersonalPayApi; side: 'buy' | 'sell' }) {
   const { t } = postCopy.useCopy();
   const limits = useResource((signal) => pay.levelLimits(signal), 'pay:p2p-level-limits');
@@ -64,7 +56,6 @@ export function LevelLimits({ pay, side }: { pay: PersonalPayApi; side: 'buy' | 
   );
 }
 
-/** The operator's state of the table is said as it is; only a read that failed for another reason offers a retry. */
 function LevelLimitsFailure({ code, retry }: { code: string | undefined; retry: () => void }) {
   const { t } = postCopy.useCopy();
   const settled =
@@ -88,10 +79,6 @@ function LevelLimitsFailure({ code, retry }: { code: string | undefined; retry: 
 
 const LEVEL_LABEL = { none: 'levelNone', basic: 'levelBasic', full: 'levelFull', institutional: 'levelInstitutional' } as const;
 
-/**
- * P-ads-merchant-12: what posting an ad in the chosen fiat needs, read from svc-p2p's checklist, which judges the same
- * checks a post is refused on. Each check shows the person's value and the target.
- */
 export function PostingChecklist({ pay, fiatCurrency }: { pay: PersonalPayApi; fiatCurrency: string }) {
   const { t } = postCopy.useCopy();
   return (
@@ -147,7 +134,6 @@ const STATE_LABEL = { met: 'checkMet', not_met: 'checkNotMet', unknown: 'checkUn
 
 type PostT = ReturnType<typeof postCopy.useCopy>['t'];
 
-/** A check's value in words: the level by name, the rate as a percent. */
 function checkValue(t: PostT, id: Check['id'], value: string | null): string {
   if (value === null) return t('checkNoValue');
   if (id === 'kyc_tier' && value in LEVEL_LABEL) return t(LEVEL_LABEL[value as keyof typeof LEVEL_LABEL]);
@@ -155,7 +141,6 @@ function checkValue(t: PostT, id: Check['id'], value: string | null): string {
   return value;
 }
 
-/** Both numbers of a check: the quota as open now and at most, the region by name, the rest as yours and needed. */
 function checkSentence(t: PostT, check: Check): string {
   if (check.id === 'jurisdiction')
     return t(check.state === 'met' ? 'checkRegionMet' : 'checkRegionNotMet', { region: check.current ?? t('checkNoValue') });
@@ -163,7 +148,6 @@ function checkSentence(t: PostT, check: Check): string {
   return t(check.id === 'online_ads' ? 'checkQuotaValues' : 'checkValues', values);
 }
 
-/** The advertiser terms, read in full and accepted for the exact version svc-p2p published. */
 export function AdvertiserTermsSheet({
   pay,
   version,
@@ -215,7 +199,6 @@ export function AdvertiserTermsSheet({
   );
 }
 
-/** The form's values as `offers.create` takes them: trimmed, the coin in capitals, blank optional fields left out. */
 export function postInput(values: OfferFormValues): PostOfferInput {
   const terms = values.terms.trim();
   return {
@@ -237,10 +220,6 @@ export function postInput(values: OfferFormValues): PostOfferInput {
 
 const REQ_LEVEL_LABEL = { basic: 'reqLevelBasic', full: 'reqLevelFull', institutional: 'reqLevelInstitutional' } as const;
 
-/**
- * P-ads-merchant-04: what a taker must have to take this ad, set at post. A taker below one is refused at take and told
- * what they would need. Blank asks nothing.
- */
 export function RequirementFields({
   values,
   onChange,
@@ -299,7 +278,6 @@ export function RequirementFields({
   );
 }
 
-/** The requirements in words for the summary, or null when the ad asks nothing more. */
 function requirementsSummary(t: PostT, input: PostOfferInput): string | null {
   const req = input.takerRequirements;
   if (!req) return null;
@@ -312,7 +290,6 @@ function requirementsSummary(t: PostT, input: PostOfferInput): string | null {
 
 type Failure = Extract<ApiResult<unknown>, { ok: false }>;
 
-/** A post refusal the room says in its own words, or null for the shared failure notice. */
 function refusalKey(failure: Failure | null) {
   switch (failure?.code) {
     case 'p2p.config_unset':
@@ -343,7 +320,6 @@ function refusalKey(failure: Failure | null) {
       return 'refusedLevelCurrency' as const;
     case 'p2p.verification_level_unwired':
       return 'refusedLevelUnwired' as const;
-    // The form's key already named a different ad: a reply was lost after it posted.
     case 'p2p.idempotency_conflict':
     case 'p2p.idempotency_in_progress':
       return 'refusedPostedAlready' as const;
@@ -352,10 +328,6 @@ function refusalKey(failure: Failure | null) {
   }
 }
 
-/**
- * Every field of the reviewed ad, the frozen-terms note and the advertiser terms state, then Post. A refusal is shown
- * here in the room's words; `p2p.terms_not_accepted` and `p2p.terms_version_stale` open the terms instead.
- */
 export function OfferSummary({
   input,
   methodLabels,
@@ -457,7 +429,6 @@ export function OfferSummary({
   );
 }
 
-/** The posted ad: its id and status as svc-p2p answered, and the ways on. */
 export function OfferReceipt({ offer, onAnother }: { offer: Offer; onAnother: () => void }) {
   const { t } = postCopy.useCopy();
   const status = offer.status === 'active' ? t('statusActive') : offer.status === 'paused' ? t('statusPaused') : t('statusClosed');

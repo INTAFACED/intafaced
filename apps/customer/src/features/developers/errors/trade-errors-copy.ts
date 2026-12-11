@@ -1,8 +1,6 @@
 import type { TradeErrorCause } from '@intafaced/contracts/trade-errors';
 import { defineCopy } from '../../../shared/i18n';
 
-// The order error catalogue's words. The codes, statuses and anchors are not copy: they come from
-// `@intafaced/contracts/trade-errors`, which svc-trade's tests hold to what it sends.
 export const tradeErrorsCopy = defineCopy(
   'developers-trade-errors',
   {

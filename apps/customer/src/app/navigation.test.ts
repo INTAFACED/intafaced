@@ -19,7 +19,6 @@ it('returns a signed-in customer to a requested room, but refuses external and t
   expect(safeReturnTo('/bank/spaces')).toBe('/bank/spaces');
   expect(safeReturnTo('//example.com')).toBe('/home');
   expect(safeReturnTo('/ops')).toBe('/home');
-  // The help centre's sign-in prompt returns to the answer it was on; other public rooms still send home.
   expect(safeReturnTo('/helpdetail?id=kb-signed-in-only')).toBe('/helpdetail?id=kb-signed-in-only');
   expect(safeReturnTo('/help/section/withdrawals')).toBe('/help/section/withdrawals');
   expect(safeReturnTo('/login')).toBe('/home');
@@ -79,8 +78,6 @@ it('finds the Merchant home and the parked Protocol rooms in Personal search, bu
 });
 
 it('lists a room searched by its own title before any room that only mentions it, so a short list keeps it', () => {
-  // The header search shows only the first few pages. "Payments" is in descriptions that say "repayments"; the room titled
-  // Payments must still come first (J-home-ia-02 #7 went red when six credit previews pushed it off the list).
   for (const mode of ['Personal', 'Business'] as const)
     for (const room of searchRooms('', mode)) {
       const found = searchRooms(room.title, mode);
@@ -109,7 +106,6 @@ it('finds translated and canonical room labels while preserving customer scope',
   expect(searchRooms('seguridad', 'Personal', 'es').map((room) => room.path)).toContain('/uc/safe');
   expect(searchRooms('security', 'Personal', 'es').map((room) => room.path)).toContain('/uc/safe');
   expect(searchRooms('sécurité', 'Personal', 'fr').map((room) => room.path)).toContain('/uc/safe');
-  // Business rooms wait for Business mode; the Merchant home is the one entry a Personal account may find.
   expect(searchRooms('paiements entreprise', 'Personal', 'fr').map((room) => room.path)).toEqual(['/pay/merchant']);
   expect(searchRooms('operador', 'Personal', 'es')).toHaveLength(0);
 });
@@ -256,7 +252,6 @@ describe('route table', () => {
     for (const id of ids) {
       if (id === 'home') continue;
       const at = (folder: string) => existsSync(fileURLToPath(new URL(`${folder}/index.tsx`, import.meta.url)));
-      // A screen is its feature's screen/ folder; `trade/markets` is the trade feature's screen/markets.
       const [feature, ...rest] = id.split('/');
       expect(at(['../features', feature, 'screen', ...rest].join('/')), id).toBe(true);
     }

@@ -14,12 +14,6 @@ import { createExplorerApi, type ExplorerAddressInternalPage } from './explorer-
 import { BlockerNote, NoteRow, refusalWords, short, useChainRef } from './parts';
 import { localeDateTime } from '@intafaced/i18n/display';
 
-/**
- * The live parts of an address page (D-explorer-03): its kind and balance, the tokens it holds, the value moved to or
- * from it inside transactions, and its balance at a past point. Every figure is the indexer's, read at a block the
- * indexer has stored; with no answer each part keeps its layout and says why. Nothing here moves value.
- */
-
 const NONE = { ok: true as const, data: null };
 
 function useExplorer(address: string) {
@@ -31,7 +25,6 @@ function useExplorer(address: string) {
 
 const network = (chainId: number | null) => (chainId === null ? '' : networkLabel(chainId).name);
 
-/** The address's kind (account or contract) and native balance, as rows of the page's summary. */
 export function AddressSummary({ address, labels }: { address: string; labels: { address: string; kind: string; balance: string } }) {
   const { language } = usePreferences();
   const { t } = explorerCopy.forLocale(language);
@@ -91,12 +84,10 @@ export function AddressSummary({ address, labels }: { address: string; labels: {
   );
 }
 
-/** A token amount in the token's own decimals, or its raw base units when the contract did not say. No float. */
 function tokenAmount(balance: string, decimals: number | null, t: ExplorerTranslate): string {
   return decimals === null ? t('rawUnitsAlone', { amount: balance }) : formatUnits(BigInt(balance), decimals);
 }
 
-/** The tokens the address holds, each from the token's own `balanceOf`, with the count that carry no price. */
 export function AddressHoldings({ address }: { address: string }) {
   const { language } = usePreferences();
   const { t } = explorerCopy.forLocale(language);
@@ -174,7 +165,6 @@ const TRACE_REASONS: Readonly<Record<string, 'reasonTraceNotRecorded' | 'reasonT
   'indexer.trace_malformed': 'reasonTraceMalformed',
 };
 
-/** The indexed blocks whose trace was not read, named with their range and why, so a missing move is never silent. */
 function TraceGaps({ gaps, t }: { gaps: ExplorerAddressInternalPage['gaps']; t: ExplorerTranslate }) {
   if (gaps.blocks === 0 || gaps.fromHeight === null || gaps.toHeight === null) return null;
   const reasons = gaps.reasons
@@ -196,7 +186,6 @@ function TraceGaps({ gaps, t }: { gaps: ExplorerAddressInternalPage['gaps']; t: 
   );
 }
 
-/** Value moved to or from the address inside transactions, newest first, one row per move. */
 function AddressInternal({ address }: { address: string }) {
   const { language } = usePreferences();
   const { t, renderedLocale } = explorerCopy.forLocale(language);
@@ -283,7 +272,6 @@ function AddressInternal({ address }: { address: string }) {
   );
 }
 
-/** The address's transactions and its internal transactions, as two tabs. */
 export function AddressActivity({ address }: { address: string }) {
   const { language } = usePreferences();
   const { t } = explorerCopy.forLocale(language);
@@ -305,7 +293,6 @@ export function AddressActivity({ address }: { address: string }) {
 
 type PastPoint = { height: number } | { date: string };
 
-/** What the reader typed, as a block height or a UTC date; null when it is neither. */
 function parsePastPoint(text: string): PastPoint | null {
   const value = text.trim();
   if (/^\d{1,15}$/.test(value)) return { height: Number(value) };
@@ -315,7 +302,6 @@ function parsePastPoint(text: string): PastPoint | null {
   return Number.isNaN(parsed.getTime()) || parsed.toISOString().slice(0, 10) !== value ? null : { date: value };
 }
 
-/** The address's native balance at a past block or at the end of a UTC day, or the indexed range when outside it. */
 export function PastBalance({ address }: { address: string }) {
   const { language } = usePreferences();
   const { t, renderedLocale } = explorerCopy.forLocale(language);

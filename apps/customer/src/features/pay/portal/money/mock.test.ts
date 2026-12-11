@@ -2,15 +2,10 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { createPortalMock } from '../portal.mock.mjs';
 import { effectiveRateSchema } from './fee-rate-schema';
 
-/**
- * The money pages' stand-in answers the destination, payout and fee-rate procedures the way the real service does, and
- * its answers add up. TEST data only.
- */
 const NOW = Date.parse('2026-10-17T09:00:00.000Z');
 const DAY = 86_400_000;
 const MERCHANT = '11111111-1111-4111-8111-111111111111';
 
-// The stand-in seeds records relative to `now` but checks expiry with the wall clock, so run the wall clock from NOW.
 beforeAll(() => {
   vi.useFakeTimers({ now: NOW, toFake: ['Date'], shouldAdvanceTime: true });
 });
@@ -60,7 +55,6 @@ describe('payout destinations in the stand-in', () => {
   it('refuses to remove a destination a payout is waiting on, and a destination that is not there', async () => {
     const mock = createPortalMock('active', { now: NOW });
     const [wallet] = (await ok(mock, 'merchant.payoutDestinations.list', { merchantId: MERCHANT, limit: 50 })).items as Any[];
-    // two payouts are waiting for approval to the wallet
     const refused = await ask(mock, 'merchant.payoutDestinations.remove', { merchantId: MERCHANT, destinationId: wallet.id });
     expect(refused.status).toBe(409);
     expect(refused.code).toBe('pay.payout_destination_in_flight');
@@ -98,7 +92,6 @@ describe('a payout in the stand-in', () => {
       expectedPayloadHash: waiting.payloadHash,
       reason: 'Checked',
     });
-    // asking again returns the approved request instead of making a second one
     const again = await ok(mock, 'merchantControl.approvals.request', {
       merchantId: MERCHANT,
       settlementId: WAITING,
@@ -109,7 +102,6 @@ describe('a payout in the stand-in', () => {
     const before = Date.now();
     const sent = await ok(mock, 'settlement.payout', { settlementId: WAITING, railId: 'crypto-native' });
     expect(sent.status).toBe('paid_out');
-    // stamped when it was sent, with where it went
     expect(Date.parse(sent.sentAt)).toBeGreaterThanOrEqual(before);
     const lifecycle = await ok(mock, 'settlement.lifecycle', { settlementId: WAITING });
     expect(lifecycle.destination).toEqual({ railId: 'crypto-native', kind: 'crypto', destinationMasked: '0x7a3f…4421' });
@@ -117,7 +109,6 @@ describe('a payout in the stand-in', () => {
       (a: Any) => a.approvalId === waiting.approvalId,
     );
     expect(used.status).toBe('consumed');
-    // and the wallet now shows as used just now
     const wallet = (await ok(mock, 'merchant.payoutDestinations.list', { merchantId: MERCHANT, limit: 50 })).items[0];
     expect(Date.parse(wallet.lastUsedAt)).toBeGreaterThanOrEqual(before);
   });
@@ -172,11 +163,9 @@ describe('the effective fee rate in the stand-in', () => {
       expect(effectiveRateSchema.safeParse(rate).success, JSON.stringify(rate)).toBe(true);
       const rows = page.items.filter((i: Any) => i.assetCode === rate.assetCode);
       const sum = (key: 'gross' | 'fees') => rows.reduce((t: bigint, r: Any) => t + BigInt(Math.round(Number(r[key]) * 1e6)), 0n);
-      // the rate in millionths: fees ÷ gross, rounded down
       const expected = (sum('fees') * 1_000_000n) / sum('gross');
       const [whole = '0', fraction = ''] = String(rate.rate).split('.');
       expect(BigInt(whole) * 1_000_000n + BigInt(fraction.padEnd(6, '0'))).toBe(expected);
-      // no payment's 1.5% + 0.30 can make the rate come out below the 1.5% price
       expect(Number(rate.rate)).toBeGreaterThanOrEqual(0.015);
     }
   });

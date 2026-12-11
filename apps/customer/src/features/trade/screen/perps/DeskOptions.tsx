@@ -30,17 +30,12 @@ import { deskOptionsCopy } from './options-copy';
 import './redesign-panels.css';
 import './options.css';
 
-/** The desk trades paper contracts only: whatever the policy says of live orders, a live contract's ticket stays disabled. */
 function paperOnly(policy: Loadable<OptionsPolicy>): Loadable<OptionsPolicy> {
   if (policy.status !== 'ready') return policy;
   return { ...policy, data: { ...policy.data, allowed: { ...policy.data.allowed, liveOptionsOrders: false } } };
 }
 
 const VIEWS = ['Chain', 'Returns', 'Orders'] as const;
-/**
- * What an options chain panel keeps in its own layout settings, so a layout switch or a reload draws it as it was left: its
- * view, call or put, expiry and strike order. Each panel keeps its own; a value that does not read counts as absent.
- */
 const chainKeptSchema = z
   .object({ view: z.enum(VIEWS), right: z.enum(['call', 'put']), day: z.string().max(10).nullable(), falling: z.boolean() })
   .partial()
@@ -52,12 +47,6 @@ const keptChain = (value: unknown): ChainKept => {
 };
 const dayOf = (m: ListedMarket) => m.expiryDatetime?.slice(0, 10) ?? null;
 
-/**
- * The options chain on the panel's market: its contracts by strike, highest first, the market's price between them, for
- * the side, type and expiry picked above it; a row opens its order ticket over the desk, on one contract at its quote's
- * price. Beside it, the result at expiry of the order typed, and the person's option orders. A contract with no published
- * terms lists under every type and expiry.
- */
 export function OptionChain({
   options,
   under,
@@ -69,14 +58,10 @@ export function OptionChain({
 }: {
   options: DeskOptions;
   under: VenueMarket;
-  /** Moves the panel's market to the one on this asset. */
   choose: (base: string) => void;
-  /** Where the panel's row takes the chain's views. */
   bar: HTMLElement | null;
   layer: React.RefObject<HTMLDivElement | null>;
-  /** The view and choices this panel kept in its layout settings (`keptChain` reads them); absent, it starts on the chain. */
   kept?: unknown;
-  /** Keeps the view and choices in the panel's layout settings, on every change to them. */
   keep?: (chain: ChainKept) => void;
 }) {
   const { t } = deskOptionsCopy.useCopy();
@@ -189,10 +174,8 @@ function Chain({
   choose: (base: string) => void;
   markets: Loadable<ListedMarket[]>;
   policy: Loadable<OptionsPolicy>;
-  /** Each contract's figures, by symbol, when the service has any. */
   quotes: ReadonlyMap<string, OptionQuote>;
   pick: (symbol: string) => void;
-  /** Call or put, expiry and strike order as the panel kept them. */
   kept?: ChainKept;
   keep?: (chain: ChainKept) => void;
 }) {
@@ -204,10 +187,8 @@ function Chain({
   const [day, setDay] = useState<string | null>(kept.day ?? null);
   const [falling, setFalling] = useState(kept.falling ?? true);
   const [shown, setShown] = useState<string | null>(null);
-  // Whether the expiry list was last reached by the pointer: Chromium rings a native list on a click as if by keyboard,
-  // where the redesign's list, a key, rings only from the keyboard (issue 13829). A key pressed in it brings the ring back.
+  // External: Whether the expiry list was last reached by the pointer: Chromium rings a native list on a click as if by keyboard,
   const [byPointer, setByPointer] = useState(false);
-  // As the redesign's options picture (S02) names it, "Exp Dec 4 (5D)": the year only when it isn't this one's.
   const expiryLabel = (one: string) => {
     const date = formatListDay(one, now);
     const left = utcCalendarDaysUntil(one, now);
@@ -366,11 +347,6 @@ function Chain({
   );
 }
 
-/**
- * Scrolls the chain so the strikes either side of the underlying's price sit in its middle. The price row sticks to the
- * chain's edge while those strikes are scrolled away, so where it stands now is not where it belongs: its place is the
- * line between the row before it and the row after it.
- */
 function centreOnPrice(key: HTMLElement) {
   const row = key.closest('.chain-atm');
   const table = row?.closest('.chain-table');
@@ -379,7 +355,6 @@ function centreOnPrice(key: HTMLElement) {
   const before = row.previousElementSibling;
   const line = after?.classList.contains('chain-row') ? after.getBoundingClientRect().top : before?.getBoundingClientRect().bottom;
   if (line === undefined) return;
-  // A phone's chain grows with its strikes and the page scrolls instead: the row after the price comes to the middle.
   if (table.scrollHeight <= table.clientHeight + 1) {
     after?.scrollIntoView({ block: 'center' });
     return;
@@ -388,10 +363,6 @@ function centreOnPrice(key: HTMLElement) {
   table.scrollTo({ top: table.scrollTop + line - top - table.clientHeight / 2 });
 }
 
-/**
- * The chain's figure columns, each named in full as the redesign's options picture (S02, issue 12921) names them, and by
- * its short name only in a chain too narrow for the full one (options.css, `chain` container).
- */
 const CHAIN_FIGURES = [
   ['Vol', 'Volume'],
   ['OI', 'Open interest'],
@@ -399,10 +370,6 @@ const CHAIN_FIGURES = [
   ['Delta', 'Delta'],
 ] as const;
 
-/**
- * Where the chain's figures come from: an outside market's quotes, named with the time of the latest read, and what any
- * row it doesn't quote shows instead; TEST figures; or no feed at all.
- */
 function QuoteNote({ quoted }: { quoted: readonly (OptionQuote | undefined)[] }) {
   const { t } = deskOptionsCopy.useCopy();
   const outside = quoted.flatMap((q) => (q?.quoteSource ? [q.quoteSource] : []));
@@ -421,7 +388,6 @@ function QuoteNote({ quoted }: { quoted: readonly (OptionQuote | undefined)[] })
   return <p className="pds-note pdo-note">{t(quoted.some((q) => q?.test) ? 'Test quotes' : 'No quotes')}</p>;
 }
 
-/** An expiry in the chain's list: month and day, with the year only when it isn't the year now (UTC). */
 const formatListDay = (day: string, now: number) =>
   localeDate(new Date(day), {
     day: 'numeric',
@@ -430,17 +396,12 @@ const formatListDay = (day: string, now: number) =>
     timeZone: 'UTC',
   });
 
-/**
- * One choice of a few, as the reference draws its switches: a round button for each, hidden, under the words that are
- * pressed (issue 13829). A screen reader hears a group of round buttons, and the arrow keys move between them.
- */
 function Choices<V extends string>({
   item,
   value,
   options,
   onPick,
 }: {
-  /** The class each choice's words are drawn with. */
   item: string;
   value: V;
   options: readonly (readonly [V, string])[];
@@ -479,7 +440,6 @@ function Pair<V extends string>({
   );
 }
 
-/** One contract: its strike and figures; pressing the row (or Enter or Space on it) opens its ticket, its chevron unfolds its terms. */
 function ChainRow({
   market: m,
   quote,
@@ -491,7 +451,6 @@ function ChainRow({
   pick,
 }: {
   market: ListedMarket;
-  /** Its figures, when the service has any. */
   quote: OptionQuote | undefined;
   side: 'buy' | 'sell';
   now: number;
@@ -507,7 +466,6 @@ function ChainRow({
   const left = timeLeft(m.expiryDatetime, now);
   const price = side === 'buy' ? quote?.ask : quote?.bid;
   const priced = price ? figure(fmtAmount(price), quote?.test) : null;
-  // A price from the last good read, its latest read having failed, says how old it is.
   const stale = priced && quote?.quoteSource?.stale ? quote.quoteSource : null;
   const asOf = stale ? formatAsOf(Date.parse(stale.at), { now }) : null;
   const columns = [
@@ -603,7 +561,6 @@ function ChainRow({
   );
 }
 
-/** The result at expiry of the contract picked, from the side, size and price in its ticket. */
 export function OptionPayoff({ options }: { options: DeskOptions }) {
   const { t } = perpsCopy.useCopy();
   const markets = useOptionMarkets();

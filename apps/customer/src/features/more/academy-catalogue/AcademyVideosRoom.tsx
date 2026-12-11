@@ -17,11 +17,6 @@ import { EmptyNote, KitRead, Section, Waiting } from '../volt-parts';
 import { CatalogueTemplate } from '@intafaced/ui/lit/templates';
 import { AcademyVisitor, academyCatalogue } from './frame';
 
-/**
- * /academy/videos on the catalogue template (intafaced issue 9566): the video library grouped by path, the player for the
- * chosen recording, and a way back to the matching lesson. Signed out it lists the published videos and says playback
- * needs sign-in. The player is the lesson reader's (academy-reader/LessonVideo.tsx).
- */
 export function AcademyVideosRoom({ signedIn }: { signedIn: boolean }) {
   if (!signedIn)
     return (
@@ -52,7 +47,6 @@ function SignedInVideos() {
   );
 }
 
-/** Video library: recordings grouped by path, the player for the chosen one, and a way back to the matching lesson. */
 function AcademyVideos() {
   const api = useApi(),
     { userId } = useSession();
@@ -66,7 +60,6 @@ function AcademyVideos() {
           <Copy k="videoIntro" />
         </p>
         {list.resource.status === 'failed' ? (
-          // A typed refusal (video storage not configured, for one) is worded; the layout and the player panel stay.
           <AcademyRefusal failure={list.resource.failure} retry={list.reload} />
         ) : (
           <KitRead resource={list.resource} retry={list.reload} empty={copyText('academy.no.videos.are.available')}>
@@ -118,7 +111,6 @@ function AcademyVideos() {
   );
 }
 
-/** The published videos for a visitor with no account: their titles, and playback that needs sign-in. */
 function PublicVideos() {
   const api = useApi();
   const { t, Copy } = copy.useCopy();

@@ -91,8 +91,6 @@ function OwnerTargets({ userId, revision, onChanged }: OwnerProps) {
         onChanged();
         return;
       }
-      // The mounted writes have no version/address precondition. This fresh
-      // owner read narrows the race; it cannot provide atomic compare-and-set.
       let outcome: ApiResult<unknown>;
       if (action.kind === 'register') {
         const result = await api.call(
@@ -134,7 +132,6 @@ function OwnerTargets({ userId, revision, onChanged }: OwnerProps) {
         setFailure(outcome);
         setNote({ key: outcome.reason === 'uncertain' ? 'unknown' : 'requestRefused', channel: id });
       }
-      // A response is historical evidence, never the current target projection.
       read.reload();
       onChanged();
     } finally {

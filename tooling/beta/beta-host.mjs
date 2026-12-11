@@ -75,7 +75,7 @@ import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { PUBLIC_ORIGIN, viewerToken } from './beta-front.mjs';
+import { OWN_EMAIL_HEADER, PUBLIC_ORIGIN, viewerToken } from './beta-front.mjs';
 import {
   AGENTS_INVITE_PREFIX,
   agentsInvite,
@@ -808,6 +808,32 @@ function tourCode(text, viewer, purposes, now = Date.now()) {
   return row ? { purpose: row.purpose, email: row.email, code: row.code, expires: row.expires } : null;
 }
 
+/**
+ * The one code the front fills for a viewer who signs up or in with the email Cloudflare Access verified (#14902,
+ * beta-front.mjs OWN_CODE_PATH): the newest still-unexpired code mailed to exactly that address for one of `purposes`;
+ * null without that address. No TEST address's code is ever answered here (those stay on the mailbox page and the tour).
+ */
+function ownCode(text, email, purposes, now = Date.now()) {
+  const wanted = [].concat(purposes).filter((p) => TOUR_CODE_PURPOSES.includes(p));
+  if (!email || wanted.length === 0) return null;
+  const row = mailboxRows(text, { now, hours: 0, max: Infinity }).find(
+    (r) =>
+      String(r.email ?? '').toLowerCase() === email &&
+      wanted.includes(r.purpose) &&
+      /^\d{4,12}$/.test(r.code ?? '') &&
+      Date.parse(r.expires) > now,
+  );
+  return row ? { purpose: row.purpose, code: row.code, expires: row.expires } : null;
+}
+
+/** The Access email the front named beside `viewer` (OWN_EMAIL_HEADER), only when it is that viewer's own; else null. */
+function ownEmailOf(header, viewer) {
+  const email = String(header ?? '')
+    .trim()
+    .toLowerCase();
+  return email && viewer !== undefined && viewerToken(email) === String(viewer) ? email : null;
+}
+
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 
 /**
@@ -818,7 +844,7 @@ function signUpLead(viewer, link) {
   const address = `${String(viewer).replace(/[^a-z0-9-]/g, '')}.1@local-test.invalid`;
   return `<section class="lead"><p class="big">Sign up with <code id="signup-address">${esc(address)}</code></p>
 <p><button type="button" id="copy-address">Copy</button> <a href="${esc(link)}">Back to the beta</a></p>
-<p>Use it, not your own email, on the beta's Sign up page; its code appears below.</p></section>
+<p>Use it on the beta's Sign up page; its code appears below. Or sign up with the email you signed in to the beta with: its code is filled in for you, and never shows here.</p></section>
 <script>document.getElementById('copy-address').onclick=function(){navigator.clipboard.writeText(${JSON.stringify(address)}).then(()=>{this.textContent='Copied'})}</script>`;
 }
 
@@ -879,11 +905,21 @@ export function serveMailbox(paths, port = MAILBOX_PORT, { walletProvider = BETA
       text = fs.readFileSync(path.join(paths.state, 'email-outbox.log'), 'utf8');
     } catch {}
     // A viewer the front passed on came through Cloudflare Access, so is on the invite list (beta-invited.mjs).
-    if (viewer !== undefined && recordInvited(paths.invited, String(viewer))) log(paths, `mailbox: a new invited viewer, ${viewer}`);
+    // The viewer's own Access email, when the front named it (#14902): kept with their token, so its account is theirs.
+    const own = ownEmailOf(req.headers[OWN_EMAIL_HEADER], viewer);
+    if (viewer !== undefined && recordInvited(paths.invited, String(viewer), new Date(), own))
+      log(paths, `mailbox: a new invited viewer, ${viewer}`);
     const url = new URL(req.url ?? '/', 'http://mailbox.invalid');
     if (url.pathname === '/code') {
       // The tour's one code (#14350), behind every gate above: only a named viewer's own newest code, never every row.
-      const found = viewer === undefined ? null : tourCode(text, String(viewer), (url.searchParams.get('purpose') ?? '').split(','));
+      // With `own=1`, the newest code mailed to the viewer's own Access email instead, and nothing else (#14902).
+      const purposes = (url.searchParams.get('purpose') ?? '').split(',');
+      const found =
+        viewer === undefined
+          ? null
+          : url.searchParams.get('own') === '1'
+            ? ownCode(text, own, purposes)
+            : tourCode(text, String(viewer), purposes);
       const body = JSON.stringify(found ?? { code: null });
       res.writeHead(viewer === undefined ? 403 : found ? 200 : 404, {
         'content-type': 'application/json; charset=utf-8',

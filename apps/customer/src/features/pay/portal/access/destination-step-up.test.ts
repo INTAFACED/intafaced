@@ -6,7 +6,6 @@ const destination = { merchantId: 'm-1', railId: 'crypto-native', kind: 'crypto'
 
 function client(answers: Record<string, unknown>) {
   const mutate = vi.fn(async (_service: string, procedure: string, _input?: unknown) => answers[procedure]);
-  // A record call is answered by its module and path, so each assertion reads the call as the service receives it.
   const call = (record: { module: string; path: string }, input?: unknown) => mutate(record.module, record.path, input);
   return { api: { mutate, call } as unknown as ApiClient, mutate };
 }

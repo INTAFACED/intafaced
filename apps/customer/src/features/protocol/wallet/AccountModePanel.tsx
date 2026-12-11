@@ -9,12 +9,6 @@ import { useApi } from '../../session';
 import { conventionPath } from './portfolio-paths';
 import { portfolioCopy } from './portfolio-copy';
 
-/**
- * Accounts' account mode (D-portfolio-wallet-05, J-dex-protocol-06 #7): Standard is the one mode on our own book, with a
- * page saying what it means. Asking for portfolio margin asks svc-trade, which answers with the same check its futures
- * open door runs; its typed refusal is shown in plain words with its code, and the mode stays Standard. A read: nothing
- * is switched, signed or sent anywhere else.
- */
 export function AccountModePanel() {
   const { language } = usePreferences();
   const { t } = portfolioCopy.forLocale(language);

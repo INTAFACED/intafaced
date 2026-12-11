@@ -1,12 +1,3 @@
-/**
- * Which typed refusal codes mean what (UI-SPEC §4.3).
- *
- * The words customers read live in `refusals.ts`. This file only sorts service
- * codes into kinds, so it is the one place that names the raw codes (collected
- * from DATA-GAPS.md, EMPTY-AND-LOCKED-2026-10-13.md and the services' error maps:
- * svc-trade `ccxt-errors.ts`, svc-bank `router.ts`, svc-pay, svc-ledger, svc-edge).
- */
-
 export type RefusalKind =
   | 'screening'
   | 'region'
@@ -117,24 +108,18 @@ export type RefusalKind =
   | 'proofDone'
   | 'unknown';
 
-/** Exact codes first. */
 export const EXACT: Readonly<Record<string, RefusalKind>> = {
   'trade.convert_spread_unset': 'convertSpreadUnset',
   'trade.slippage_cap_unset': 'slippageCapUnset',
-  // The owner's spread limit on a venue market order is blank: market orders pause the same way.
   'trade.spread_limit_unset': 'slippageCapUnset',
-  // No published price protection for a market order: refused, never a guessed floor.
   'trade.protection_unset': 'protectionUnset',
-  // The operator's price band and open-order cap: the screen fills in the edges, the cap and the count it was given.
   'trade.price_band': 'priceBand',
   'trade.operator_throttle': 'openOrdersCap',
   'trade.limit_max_open_orders': 'openOrdersCap',
-  // A pair whose band, open-order cap or minimum order value is not published: refused, never a default rule.
   'trade.price_band_unset': 'priceBandUnset',
   'trade.open_orders_cap_unset': 'openOrdersCapUnset',
   'trade.min_notional_unset': 'minNotionalUnset',
   'trade.no_book': 'noBook',
-  // An operator halt: new orders stop, open orders stay and can be cancelled. Not the same as a closed market.
   'trade.market_halted': 'marketHalted',
   'trade.venue_halted': 'marketHalted',
   'edge.venue_halted': 'marketHalted',
@@ -173,17 +158,12 @@ export const EXACT: Readonly<Record<string, RefusalKind>> = {
   'bank.capability_required': 'verify',
   'bank.kyc_gates_unavailable': 'tryAgain',
   'bank.kyc_gates_unset': 'tryAgain',
-  // The owner's own freeze (J-wallet-13 #2): INTAFACED takes no action for them while it holds, whichever service refused.
   'identity.account_frozen_self': 'frozenByYou',
   'trade.account_frozen_self': 'frozenByYou',
   'agents.identity.owner_frozen_self': 'frozenByYou',
-  // The freeze could not be read, so the door refused and nothing changed: it clears by itself.
   'trade.freeze_unavailable': 'tryAgain',
   'agents.identity.owner_freeze_unread': 'tryAgain',
-  // The ledger's posting freeze stops money for everyone; this account is not restricted (ENGINE FRZ-1). `ledger.freeze`
-  // and `ledger.freeze_attributed` come only from freeze writes by operators, never from a customer's post.
   'ledger.frozen': 'platformPaused',
-  // A savings space the person locked for a time: not a hold on the account.
   'bank.space_locked': 'spaceLocked',
 
   'trade.rate_limited': 'rateLimited',
@@ -208,7 +188,6 @@ export const EXACT: Readonly<Record<string, RefusalKind>> = {
   'trade.convert_quote_expired': 'quoteExpired',
   'trade.convert_insufficient_depth': 'insufficientDepth',
   'trade.matching_market_missing': 'noBook',
-  // A size the screen should never send (both or neither of qty and quoteQty): an internal mistake, not the customer's.
   'trade.convert_invalid_qty': 'quoteFailed',
 
   'ledger.insufficient_funds': 'insufficient',
@@ -218,10 +197,8 @@ export const EXACT: Readonly<Record<string, RefusalKind>> = {
   'trade.insufficient_margin': 'insufficient',
   'trade.algo_insufficient_balance': 'insufficient',
   'trade.algo_balance_unreadable': 'tryAgain',
-  // No published rate for this market (the schedule, or this pair group's row, is blank): its own words, before any hold.
   'trade.fee_schedule_blank': 'feeScheduleUnset',
   'trade.fee_product_unpublished': 'notSetUp',
-  // A maker rebate or a minimum fee the ledger has no recipe to post yet: not switched on, never shown as paid.
   'trade.rebate_recipe_unavailable': 'notSetUp',
   'trade.min_fee_recipe_unavailable': 'notSetUp',
 
@@ -263,16 +240,11 @@ export const EXACT: Readonly<Record<string, RefusalKind>> = {
   'trade.invalid_tag': 'tagInvalid',
   'trade.invalid_expiry': 'expiryInvalid',
   'trade.fee_currency_unsupported': 'optionUnsupported',
-  // Paying the fee in the platform token: terms or a price not published is set-up, the stake read is a retry.
   'trade.fee_currency_ifc_unset': 'notSetUp',
   'trade.fee_ifc_index_unset': 'notSetUp',
   'trade.fee_ifc_discount_unavailable': 'tryAgain',
   'trade.orders_paused': 'ordersPaused',
-  // svc-ledger's platform posting freeze (DV-errors-02) as the trade API names it: every order is paused, not this
-  // account (svc-identity's account freeze is `account_frozen` on the wire, decision `auth.account_frozen`). The ledger's raw `ledger.frozen` keeps its copy:
-  // other rooms (bank, pay) still send it, and their refusals are not about orders.
   posting_frozen: 'ordersPaused',
-  // svc-trade's own trading restriction (identity's is trade.account_restricted): the same hold, until its own words land.
   'trade.desk_restricted': 'accountOnHold',
   'trade.below_min_notional': 'belowMinimum',
   'trade.below_min_qty': 'belowMinimum',
@@ -368,7 +340,6 @@ export const EXACT: Readonly<Record<string, RefusalKind>> = {
   'trade.candles_range_point_cap': 'chartRange',
 };
 
-/** Prefix rules, checked in order after the exact table. */
 export const PREFIXES: ReadonlyArray<readonly [prefix: string, kind: RefusalKind]> = [
   ['denied.kyc', 'verify'],
   ['denied.region', 'region'],
@@ -391,14 +362,12 @@ export const PREFIXES: ReadonlyArray<readonly [prefix: string, kind: RefusalKind
   ['trade.fx_', 'marketNotOpen'],
 ];
 
-// `*_unset` / `*_unwired` are the services' "an operator has not configured this yet" refusals.
 export const SUFFIXES: ReadonlyArray<readonly [suffix: string, kind: RefusalKind]> = [
   ['.tier_required', 'verify'],
   ['_unset', 'notSetUp'],
   ['_unwired', 'notSetUp'],
 ];
 
-/** Sort a service code into a kind; unknown and empty codes are `unknown`. */
 export function classifyRefusal(code: string | null | undefined): RefusalKind {
   if (!code) return 'unknown';
   const normal = code.trim().toLowerCase();

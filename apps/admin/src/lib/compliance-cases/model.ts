@@ -1,14 +1,7 @@
 import type { ComplianceCase, ComplianceCaseStatus, ComplianceInboxFilter, ComplianceReviewLevel } from '@intafaced/contracts';
 
-// Client components reach this file, and the contracts entry point pulls in Node-only code, so only types are imported above and
-// the two closed lists are repeated here. model.test.ts pins them to the contracts lists.
 export const REVIEW_LEVELS = ['green', 'yellow', 'red'] as const;
 export const ENTITY_TYPES = ['user', 'business', 'account', 'transfer'] as const;
-
-/**
- * Pure model of the case room (OPS-cases-01). Query parameters in, the filter svc-ops understands out. Nothing here counts rows or
- * picks a page size: totals come from the service, and a page size nobody set stays unset until the viewer types one.
- */
 
 export const REVIEW_LABEL: Readonly<Record<ComplianceReviewLevel | 'unset', string>> = {
   green: 'Green',
@@ -26,7 +19,6 @@ export const STATUS_LABEL: Readonly<Record<ComplianceCaseStatus, string>> = {
 
 export const TYPE_LABEL: Readonly<Record<ComplianceCase['type'], string>> = { alert: 'Alert', monitoring: 'Monitoring' };
 
-/** What each typed refusal means to an operator. No raw code is shown without a sentence. */
 const REFUSAL_WORDS: Readonly<Record<string, string>> = {
   'compliance.inbox_forbidden':
     'Not allowed: you are not a member of this inbox (ask its owner for access), or this session has no second factor for a change.',
@@ -95,7 +87,6 @@ export function parseRoomQuery(q: Query): RoomQuery {
   };
 }
 
-/** The room's address for an inbox, keeping the viewer's page size. */
 export function roomHref(params: Readonly<Record<string, string | null | undefined>>): string {
   const sp = new URLSearchParams();
   for (const [k, v] of Object.entries(params)) if (v) sp.set(k, v);

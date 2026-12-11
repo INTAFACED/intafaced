@@ -1,10 +1,6 @@
 import type { ButtonHTMLAttributes, ReactNode } from 'react';
 import { Button } from '@intafaced/ui/lit';
 
-/**
- * A button that states why it is off, drawn with the kit: the reason sits next to the button, not in a tooltip, and the
- * button points at it, so a screen reader hears it with the button. When the button is on, no reason is shown.
- */
 export function KitGuardedButton({
   reason,
   reasonId,

@@ -5,18 +5,12 @@ import { callAs } from '../../shared/api';
 import { signWithdrawToken } from '../../shared/step-up-device';
 import { IDENTITY_AUTH_STEP_UP } from '@intafaced/contracts/identity-auth-procedures';
 
-/** What the person answers with: a 6-digit authenticator code, a recovery code, or a passkey. */
 export type WithdrawStepUpMethod = { code: string } | { passkey: true };
 export type WithdrawToken = { accessToken: string; expiresAt: string };
 
 const CODE = /^(\d{6}|[0-9A-Fa-f]{5}-[0-9A-Fa-f]{5})$/;
 export const isStepUpCode = (value: string) => CODE.test(value.trim());
 
-/**
- * Confirms it's this person with a fresh factor and returns the short token (five minutes at most) that carries
- * `trade:withdraw`. The caller sends exactly one action with it as that call's own bearer and lets it go: it is never
- * stored, never put in the session and never reused. A wrong code or a refused passkey never ends the session.
- */
 export async function mintWithdrawToken(
   api: ApiClient,
   method: WithdrawStepUpMethod,

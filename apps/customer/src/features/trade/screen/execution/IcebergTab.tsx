@@ -1,8 +1,3 @@
-/**
- * Iceberg: a limit order that shows only its display size on the house book and refills from the hidden rest. The order goes
- * through the room writer with a confirm and one request id per intent; an unknown outcome is settled by reading the order
- * back by that id, never by sending again. Sending to a live venue is shown and switched off while no venue submit port is set.
- */
 import { useMemo, useState } from 'react';
 import { useLeadMode } from '../../lead-mode';
 import { Button, Field, Segmented, Switch } from '@intafaced/ui/lit';
@@ -59,7 +54,6 @@ export function IcebergTab({ markets }: { markets: readonly ExecMarket[] }) {
           price: price.trim(),
           displayQty: display.trim(),
           clientOrderId,
-          // A listed lead's iceberg is marked not a lead trade, so followers never copy it (J-copy-bots-otc-04 #6).
           ...(leadMode.isLead ? { lead: false as const } : {}),
         }),
     });
@@ -68,8 +62,6 @@ export function IcebergTab({ markets }: { markets: readonly ExecMarket[] }) {
     if (result.kind === 'done') refresh();
   }
 
-  /** The note holds `ice-<nonce>` and the market, so a check works after a reload. A note from another screen is never released here. */
-  /** `executionOutcome` is set while the order is not settled (its hold or its engine answer is still unknown). */
   function icebergCheckWords(status: string, unsettled: boolean): string {
     if (unsettled) return t('Iceberg check unresolved');
     if (status === 'rejected') return t('Iceberg check refused');

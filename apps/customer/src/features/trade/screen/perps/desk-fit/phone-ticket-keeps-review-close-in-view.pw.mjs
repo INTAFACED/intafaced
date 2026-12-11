@@ -4,12 +4,6 @@ import { DEMO_NOW, demoAnswer } from '../../../../../../tests/demo-world/index.m
 
 useDemoNode();
 
-// Issue 13370: on a phone the order ticket comes up from the chart's Long. From the moment it comes up until the order is
-// reviewed, Review long is whole and pressable: inside the window and the ticket's own box, the one thing drawn at its
-// centre, for Limit and Market with a size typed, with the window at its full height and with a keyboard up (508px), and
-// with the ticket scrolled to its end. Since issue 12942 a phone shows one part of the desk at a time, and Long shows the
-// Order part; on a layout with no Order panel it opens the ticket over the desk along the window's foot, and there its ×
-// is held the same way.
 const SHEET = '[data-testid="perps-floating-ticket"]';
 const PART = '.pd-phone-part:not([hidden]) [data-testid="perps-ticket"]';
 const keys = (page, where) =>
@@ -41,10 +35,6 @@ const keys = (page, where) =>
     });
   }, where);
 
-/**
- * Scrolled to the ticket's end, as a thumb drags it: in the sheet every box that scrolls, to its end; in the Order part
- * the page, until the ticket's card ends at the window's foot.
- */
 const scrollToEnd = (page, where) =>
   page.evaluate((where) => {
     const sheet = document.querySelector(where);
@@ -68,7 +58,6 @@ for (const [width, height] of [
       test(`desk at ${width}x${height}: a ${type} order ticket ${where === 'part' ? 'in the Order part keeps Review long' : 'over a desk with no Order panel keeps Review long and its ×'} whole and pressable, a size typed and scrolled to its end`, async ({
         page,
       }) => {
-        // The wallet signs each order, so Review is open without a trading session.
         await openDesk(page, width, height, () =>
           page.route(/\/api\/v1\/venue\/status(\?|$)/, (route) => {
             const r = route.request();
@@ -79,7 +68,6 @@ for (const [width, height] of [
         );
         const tabs = page.getByTestId('perps-phone-tabs');
         if (where === 'sheet') {
-          // The Order panel removed from its own menu, as a person does: Long then has no part to show and opens the sheet.
           await showPart(page, 'Order');
           await page.getByTestId('perps-ticket').getByRole('button', { name: 'Panel menu' }).click();
           await page.getByRole('menu').getByRole('menuitem', { name: 'Remove panel', exact: true }).click();
@@ -106,8 +94,6 @@ for (const [width, height] of [
         await scrollToEnd(page, selector);
         await expectWhole(page, selector, 'scrolled to its end');
 
-        // The press is answered in the ticket: the demo world gives no preview (a limit order comes back refused by the
-        // venue, a market order with no mark asks for a price), and its words come into view with the keys still whole.
         await expect(ticket.getByRole('alert')).toHaveCount(0);
         await ticket.getByRole('button', { name: 'Review long', exact: true }).click({ timeout: 5_000 });
         const refused = ticket.getByRole('alert').first();

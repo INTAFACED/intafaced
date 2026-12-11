@@ -15,7 +15,6 @@ import { CAMPAIGNS_DROPS_ROOM, CAMPAIGNS_DROPS_CLAIM } from '@intafaced/contract
 import { CAMPAIGNS_TGE_CLAIM } from '@intafaced/contracts/campaigns-tge-procedures';
 import { type ProcedureOutput } from '@intafaced/contracts/procedure';
 
-/** Refusals this room puts into its own words; any other failure goes to the shared Failure. */
 const ROOM_CODES = ['drop.sold_out', 'drop.not_open', 'drop.unknown', 'launch.schedule_unset', 'audit.external', 'chain.go'] as const;
 type RoomCode = (typeof ROOM_CODES)[number];
 const roomCode = (code: string | undefined): RoomCode | null =>
@@ -25,18 +24,11 @@ const when = (iso: string) => `${new Date(iso).toISOString().slice(0, 16).replac
 
 type Outcome = { ok: true } | { ok: false; failure: Extract<ApiResult<unknown>, { ok: false }> };
 
-/**
- * The drop room, /campaigns/drops (RC-campaigns-05, J-campaigns-20 #4-#6): my waitlist rank and wave, the season and my
- * points, each limited drop with its claim control, and the TGE panel. Every control is shown; one that cannot run
- * refuses by name. After any claim answer, or none, the room reads the stored state again: a claim is never repeated
- * under a new key (the key is the drop and the account).
- */
 export function DropRoom() {
   const api = useApi();
   const { t } = dropRoomCopy.useCopy();
   const waitlist = useResource((signal) => api.call(IDENTITY_WAITLIST_MINE, undefined, { signal }), 'drops-waitlist');
   const room = useResource((signal) => api.call(CAMPAIGNS_DROPS_ROOM, undefined, { signal }), 'drops-room');
-  // Kept here, not in the row: the room reads its state again after every claim, which remounts the rows.
   const [outcomes, setOutcomes] = useState<Readonly<Record<string, Outcome>>>({});
 
   return (
@@ -219,10 +211,8 @@ function DropRow({ drop, outcome, settle }: { drop: DropView; outcome: Outcome |
   );
 }
 
-/** States in which a claimed drop's reward will not be paid. */
 const NOT_PAID: readonly DropReward['state'][] = ['failed', 'forfeited', 'withheld', 'cancelled'];
 
-/** A claimed drop's reward: owed until its payment is booked, then the wallet and the chain transaction that paid it. */
 function RewardLine({ reward }: { reward: DropReward }) {
   const { t } = dropRoomCopy.useCopy();
   const amount = { amount: reward.amount, asset: reward.asset };
@@ -240,7 +230,6 @@ function RewardLine({ reward }: { reward: DropReward }) {
   );
 }
 
-/** A refusal stays under its row only while the stored state, read again after the claim, still agrees with it. */
 function stillTrue(code: string | undefined, drop: DropView): boolean {
   if (drop.mine) return false;
   if (code === 'drop.sold_out') return drop.state === 'sold_out';

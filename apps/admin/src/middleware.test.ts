@@ -98,14 +98,14 @@ describe('admin middleware module gate', () => {
   it('ADMIN_MODULES=crm: percent-encoded paths cannot reach a disabled page', () => {
     process.env.ADMIN_MODULES = 'crm';
     for (const path of [
-      '/%74ools', // t
-      '/%6Cedger', // l
-      '/%61ccounts', // a
+      '/%74ools',
+      '/%6Cedger',
+      '/%61ccounts',
       '/%61ccounts/x',
-      '/%2574ools', // double-encoded t
-      '/%252574ools', // triple-encoded
-      '/%2Ftools', // encoded slash
-      '/crm/%2e%2e/tools', // encoded dot-dot
+      '/%2574ools',
+      '/%252574ools',
+      '/%2Ftools',
+      '/crm/%2e%2e/tools',
       '/%6Caunch',
       '/%6Aurisdiction',
     ]) {

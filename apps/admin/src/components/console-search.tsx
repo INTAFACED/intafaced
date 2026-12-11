@@ -1,9 +1,5 @@
 import { SEARCH_MAX } from '@/lib/search/cross-search';
 
-/**
- * The cross-desk search box in the console shell (OPS-payments-desk-01). A plain GET form to `/search`, so it works before
- * the page's script has loaded and the address can be shared with another founder (who reads it again as themself).
- */
 export function ConsoleSearch() {
   return (
     <form action="/search" method="get" role="search" className="adm-console-search" data-testid="console-search">
@@ -21,7 +17,6 @@ export function ConsoleSearch() {
         spellCheck={false}
         required
       />
-      {/* "Find", not "Search": the command palette's opener is the console's Search button. */}
       <button type="submit" className="adm-btn adm-btn--compact">
         Find
       </button>

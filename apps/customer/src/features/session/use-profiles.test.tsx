@@ -26,7 +26,6 @@ function Probe({ api, userId }: { api: ApiClient; userId: string | null }) {
   latest = useProfiles(api, userId);
   return null;
 }
-/** The identity service's verification level: a tier, or a reply that is not a level (`unread`). */
 type Level = 'none' | 'basic' | 'full' | 'institutional' | 'unread';
 const levelReply = (level: Level) =>
   level === 'unread'
@@ -39,7 +38,6 @@ const fakeApi = (answer: () => unknown, level: Level = 'full'): ApiClient =>
       reads.push({ module, procedure, input });
       return answer();
     },
-    // A call by its record is the same read, named by the record's module and path.
     async call(
       this: { query: (m: string, p: string, i: unknown) => Promise<unknown> },
       record: { module: string; path: string },

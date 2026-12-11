@@ -1,8 +1,6 @@
 import { defineCopy } from '../../../../shared/i18n';
 
 // English source only (UI-SPEC §4.4); other languages fall back to English. Curly quotes on purpose.
-// The saved desk layouts in the Layouts menu (C-workspace-02, J-charts-desk-07 #3 to #5). Each refusal says the real
-// reason in one sentence; the service code is never shown.
 const messages = {
   'My layouts': 'My layouts',
   'No layouts': 'No layouts kept by this account. Save the desk to keep it on every device.',
@@ -56,7 +54,6 @@ const REFUSALS = [
 ] as const;
 type RefusalKey = (typeof REFUSALS)[number] | 'Write failed';
 
-/** The words for a refused write: its own sentence when the code is one the menu knows, else the general one. */
 export function refusalKey(code: string): RefusalKey {
   return (REFUSALS as readonly string[]).includes(code) ? (code as RefusalKey) : 'Write failed';
 }

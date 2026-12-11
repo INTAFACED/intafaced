@@ -1,9 +1,3 @@
-/**
- * The DOM (J-charts-desk-14, C-trade-dom-01): a depth-of-market ladder, time and sales and a depth chart, opened from the
- * chart and bound to the chart's symbol. It reads the book and the tape the desk already reads: the ladder and the depth
- * chart draw the SAME book snapshot (its engine sequence is on both), and nothing here holds a balance or sends an order.
- * A click on a ladder cell asks the desk's own ticket for a draft at that price; the ticket reviews it (OrderForm).
- */
 import { memo, useMemo, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
 import type { OrderBook } from '@intafaced/exchange-contract/schemas';
 import type { Order } from '../../trade-api';
@@ -52,11 +46,8 @@ interface Props {
   onSetting: (next: DomSetting) => void;
   onPick: (pick: LadderPick) => void;
   onClose: () => void;
-  /** Instant placement is on (J-charts-desk-14 #6): a ladder click and a row's cancel act at once. */
   instant?: boolean;
-  /** The one-click strip (J-charts-desk-14 #6 and #7): instant placement, size presets and one-click close. */
   oneClick?: ReactNode;
-  /** A one-click cancel finished. */
   onCancelled?: () => void;
 }
 
@@ -75,7 +66,6 @@ function Ladder<O extends WorkingOrder>({
   columns: LadderColumns;
   stepTicks: LadderStep;
   onPick: (pick: LadderPick) => void;
-  /** One-click cancel of my orders on one row (J-charts-desk-14 #7). */
   renderCancel: (orders: O[]) => ReactNode;
 }) {
   const { t } = flowCopy.useCopy();
@@ -189,7 +179,6 @@ function Ladder<O extends WorkingOrder>({
   );
 }
 
-/** One of my resting orders: its place in the native queue and, only with the owner's window set, the chance of a fill. */
 function QueueRow({ market, order }: { market: FlowMarket; order: Order }) {
   const { t } = flowCopy.useCopy();
   const read = useQueuePosition(order.id);
@@ -197,7 +186,6 @@ function QueueRow({ market, order }: { market: FlowMarket; order: Order }) {
   const size = (value: string) => fmtAmount(value, { places: amountPlaces });
   const head = t('My queue order', {
     side: order.side === 'buy' ? t('My queue side buy') : t('My queue side sell'),
-    // Once the queue read answers, its own remaining size, so the heading and the basis below never disagree.
     amount: size(read.status === 'ready' ? read.data.remaining : order.remaining),
     asset: market.base,
     price: order.price ? fmtPrice(order.price, market.tickSize) : '—',
@@ -262,7 +250,6 @@ function QueueRow({ market, order }: { market: FlowMarket; order: Order }) {
   );
 }
 
-/** My resting limit orders in this market and where each stands in the queue. */
 function MyQueue({ market, mine }: { market: FlowMarket; mine: readonly Order[] }) {
   const { t } = flowCopy.useCopy();
   const resting = mine.filter((order) => order.type === 'limit' && order.price !== null);
@@ -293,7 +280,6 @@ function TimeAndSales({
   zone: Preferences['timeZone'];
   setting: DomSetting;
   onSetting: (next: DomSetting) => void;
-  /** The prints the tape shows: today's public trades, or the venue's own prints. */
   tape: Loadable<readonly TapePrint[]>;
 }) {
   const { t } = flowCopy.useCopy();
@@ -403,7 +389,6 @@ function TimeAndSales({
   );
 }
 
-/** Kit classes for a print's side: buys in the gain colour, sells in the loss colour, unknown plain. */
 const PRINT_TONE = { buy: 'lt-num lt-up', sell: 'lt-num lt-down', none: 'lt-num' } as const;
 const LADDER_ROW = { plain: 'lt-row lt-row-nowrap', marked: 'lt-row lt-row-nowrap lt-strong' } as const;
 const ladderRow = (marked: boolean) => LADDER_ROW[marked ? 'marked' : 'plain'];
@@ -496,15 +481,11 @@ function DepthChart({ market, data }: { market: FlowMarket; data: OrderBook }) {
 
 const noop = () => {};
 
-/** What the DOM draws, from whichever book, tape and orders it is given (today's engine, or a venue: VenueOrderFlow.tsx). */
 export interface OrderFlowViewProps<O extends WorkingOrder> {
   market: FlowMarket;
-  /** One book snapshot: the ladder and the depth chart both draw it. */
   book: Loadable<OrderBook>;
-  /** My working orders on this market. */
   mine: readonly O[];
   tape: Loadable<readonly TapePrint[]>;
-  /** My place in the queue for my resting orders. */
   queue: ReactNode;
   renderCancel: (orders: O[]) => ReactNode;
   zone: Preferences['timeZone'];
@@ -514,11 +495,9 @@ export interface OrderFlowViewProps<O extends WorkingOrder> {
   onClose: () => void;
   instant?: boolean;
   oneClick?: ReactNode;
-  /** The source of the figures, named under the title (the venue's TEST mark), when not today's engine. */
   badge?: ReactNode;
 }
 
-/** The DOM widget: the ladder, time and sales and the depth chart for the chart's market. */
 export function OrderFlowView<O extends WorkingOrder>({
   market,
   book,
@@ -621,7 +600,6 @@ export function OrderFlowView<O extends WorkingOrder>({
   );
 }
 
-/** The DOM on today's desk: our engine's book and tape, my orders there and their place in the native queue. */
 export const OrderFlow = memo(function OrderFlow({
   market,
   book,

@@ -18,11 +18,6 @@ import {
   type ChartFeedPrepared,
 } from './chart-feed-model';
 
-/**
- * The chart feed control through svc-edge: svc-trade `admin.chartFeedControls.*` and the identity approval each change
- * needs (J-charts-desk-19). Server only; the operator's token never reaches the browser. Nothing here is retried.
- */
-
 export interface ChartFeedChange {
   readonly symbol: string;
   readonly action: ChartFeedAction;
@@ -34,12 +29,10 @@ export function readChartFeedControls(ctx: TradeCtx): Promise<Outcome<ChartFeedC
   return edgeCall(ctx, trpcSpec('trade', 'admin.chartFeedControls.list', 'query', {}, parseChartFeedControlsView));
 }
 
-/** svc-trade checks the change (the owner's list, the version) and answers the hash; nothing is written. */
 export function prepareChartFeedChange(ctx: TradeCtx, change: ChartFeedChange): Promise<Outcome<ChartFeedPrepared>> {
   return edgeCall(ctx, trpcSpec('trade', 'admin.chartFeedControls.prepare', 'query', change, parseChartFeedPrepared));
 }
 
-/** identity actionApproval.propose, bound to the market, the version and the hash svc-trade answered. */
 export function proposeChartFeedChange(ctx: TradeCtx, prepared: ChartFeedPrepared): Promise<Outcome<ActionApproval>> {
   return edgeCall(
     ctx,
@@ -60,7 +53,6 @@ export function proposeChartFeedChange(ctx: TradeCtx, prepared: ChartFeedPrepare
   );
 }
 
-/** svc-trade applies an APPROVED change under the approval's own operation id. */
 export function runChartFeedChange(
   ctx: TradeCtx,
   change: ChartFeedChange & { approvalId: string; operationId: string },

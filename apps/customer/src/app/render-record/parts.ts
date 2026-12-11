@@ -1,13 +1,7 @@
 import type { Part } from './harness';
 
-/**
- * States the TEST account alone never shows, each named after the room it is drawn in. A change that only shows in one
- * of these is still a change in what a person sees.
- */
 export const STATES: Part[] = [
   {
-    // A standing order the bank answers with revision 0: the app refuses the list (a revision is a positive number)
-    // instead of showing a row it cannot change safely.
     name: '/bank/transfers#standing-order-revision-0',
     route: '/bank/transfers',
     answer: ({ module, procedure }) =>
@@ -36,20 +30,16 @@ export const STATES: Part[] = [
         : null,
   },
   {
-    // Every bank read meets a network that is down: what each panel of the bank room says when it cannot reach us.
     name: '/bank#network-down',
     route: '/bank',
     answer: ({ module }) => (module === 'bank' ? 'network-down' : null),
   },
   {
-    // The account overview (issue 14390, the redesign's S23) with the venue door on: the TEST account's trading account
-    // as a TEST venue reports it (its value, free and used as margin, withdrawable, holdings and one open position).
     name: '/account/investing#venue-on',
     route: '/account/investing',
     answer: ({ procedure }) => {
       const asOf = '2026-11-28T12:00:00.000Z';
       const read = (value: unknown) => ({ status: 200, json: { venueId: 'test-venue', asOf, value } });
-      // The person's own made TEST wallet: the trading wallet the page reads (useTradingAddress).
       if (procedure === 'embeddedWallet.status')
         return {
           status: 200,
@@ -124,7 +114,6 @@ export const STATES: Part[] = [
   },
 ];
 
-/** A part's recording file: its route with `/` as `__`, then `--<state>` (`bank__transfers--standing-order-revision-0`). */
 export function fileOf(name: string) {
   const [route, state] = name.split('#') as [string, string | undefined];
   const base = route === '/' ? 'root' : route.slice(1).replaceAll('/', '__');

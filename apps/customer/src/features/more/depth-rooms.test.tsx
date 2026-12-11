@@ -18,13 +18,11 @@ const health: MiningHealth = {
   jobs: [],
 };
 
-// Server rendering has no browser store; read the stored preferences once.
 vi.mock('../../shared/preferences', async (original) => {
   const real = await original<typeof import('../../shared/preferences')>();
   return { ...real, usePreferences: () => real.currentPreferences() };
 });
 
-// The signed-out overview inside Campaigns reads the session.
 vi.mock('../session', async (original) => {
   const real = await original<typeof import('../session')>();
   const api = { query: () => new Promise(() => undefined), canWrite: () => true };
@@ -100,7 +98,6 @@ describe('rooms with no backing service', () => {
     expect(html).toContain('No accepted shares in this window');
     expect(html).not.toMatch(/H\/s|hashes per second\b(?!,)/);
     expect(html).not.toContain('no_shares_in_window');
-    // Opens /mining/workers and sets a minimum difficulty: the set minimum, "Automatic" where none, and a blank default says so.
     expect(html).toMatch(/<td class="lt-num">512<\/td>/);
     expect(html).toMatch(/<td class="lt-num">Automatic<\/td>/);
     expect(html).toContain('The pool has no published default difficulty.');
@@ -109,7 +106,6 @@ describe('rooms with no backing service', () => {
     expect(html).not.toContain('First page');
     expect(html).toContain('Minimum difficulty');
     expect(html).toContain('does not apply it to the jobs it sends');
-    // Each rig shows its mode, and the room offers Pooled or Solo by rig name.
     expect(html).toMatch(/<td lang="und">rig-a<\/td><td>Pooled<\/td>/);
     expect(html).toMatch(/<td lang="und">rig-b<\/td><td>Solo<\/td>/);
     expect(html).toContain('Pooled or solo');

@@ -7,11 +7,6 @@ import type { PostOfferInput } from '../schemas';
 import { AdvertiserTermsSheet, LevelLimits, OfferSummary, PostingChecklist, postInput } from './p2p-post';
 import { emptyOffer } from './p2p-model';
 
-/**
- * J-p2p-03 #1, #2, #4, #6 (P-ads-merchant-01, -02, -12): the posting checklist, the summary, the advertiser terms, the
- * level's per-order limits and the receipt of a posted ad.
- */
-
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 let host: HTMLDivElement;
 let root: Root | null = null;
@@ -271,7 +266,6 @@ describe('postInput', () => {
       methods: ['test-bank-transfer'],
       acceptsNonInstant: true,
     });
-    // A buy ad carries no non-instant consent: it is the seller's to give.
     expect(postInput({ ...values, side: 'buy' })).not.toHaveProperty('acceptsNonInstant');
   });
 });

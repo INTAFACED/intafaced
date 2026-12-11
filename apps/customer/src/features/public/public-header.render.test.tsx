@@ -1,7 +1,6 @@
 import { renderToString } from 'react-dom/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-// Server rendering has no browser store to subscribe to, so the preferences hook answers with the stored defaults.
 vi.mock('../../shared/preferences', async (original) => {
   const real = await original<typeof import('../../shared/preferences')>();
   return { ...real, usePreferences: () => real.currentPreferences() };
@@ -24,8 +23,6 @@ beforeEach(() => {
   state.restoreFailed = false;
 });
 
-// Every public page in the 2026-10-17 run (/help, /helplist, /helpdetail, /notice, /announcement, /about-us, /invite, /app,
-// /partner, /lab, /bzb) shared this header and offered "Sign in" to someone who was signed in.
 const PUBLIC_PATHS = ['/help', '/helpdetail', '/notice', '/about-us', '/invite', '/app', '/partner', '/lab'];
 
 describe('public header follows the session', () => {

@@ -1,9 +1,4 @@
 // @vitest-environment happy-dom
-// A price box the person has stepped into stops following the book. An untouched price follows the book: a limit's the
-// best price it meets, a Market worst price that price plus the slippage cap. Once the person is in the box it holds
-// what it showed, so the book moving never redraws the text under their caret, where the next keys would join on to
-// the new price and send a price nobody typed (a limit long typed as 90 going as 100.390, crossing the ask and filling
-// at once). A browser types into a box as Playwright's fill does: it selects the text, then types in a second step.
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import type { DeskOrderDefaults } from '@intafaced/contracts/desk-settings-preferences';
@@ -19,7 +14,6 @@ const { ASOF, mockState, preview, bestPrices, run, held } = vi.hoisted(() => ({
   mockState: { markets: [], best: { bid: '89990', ask: '90000' }, unpolled: [] } as {
     markets: VenueMarket[];
     best: { bid: string | null; ask: string | null };
-    /** Contracts whose best-price poll has not answered yet: only the fresh read at review knows their price. */
     unpolled: string[];
   },
   preview: vi.fn(),
@@ -28,15 +22,12 @@ const { ASOF, mockState, preview, bestPrices, run, held } = vi.hoisted(() => ({
   held: { positions: [] as unknown[] },
 }));
 
-// ETH-PERP's book sits far from BTC-PERP's, so a worst price carried over from the other contract shows.
 const bestOf = (symbol: string) => (symbol === 'ETH-PERP' ? { bid: '2999', ask: '3000' } : mockState.best);
 
-// The daily loss limit's read (J-derivatives-35) needs a session, which this desk has none of: the limit reads as off.
 vi.mock('../../risk/daily-loss-source', async (original) => ({
   ...(await original<typeof import('../../risk/daily-loss-source')>()),
   useDailyLoss: () => ({ status: 'empty' }),
 }));
-// The module's own useFreshAsOf and useFreshStep stay: the desk's panels read their clocks through them.
 vi.mock('../../venue/shared-read', async (original) => ({
   ...(await original<typeof import('../../venue/shared-read')>()),
   useVenueRead: (_fn: unknown, key: string) => {
@@ -146,7 +137,6 @@ beforeEach(() => {
   held.positions = [];
   preview.mockReset();
   run.mockReset();
-  // The review reads the best price fresh: here it answers as the poll does.
   bestPrices.mockReset();
   bestPrices.mockImplementation(async (symbol: string) => ({
     ok: true,
@@ -186,7 +176,6 @@ afterEach(() => {
 function render(orders: DeskOrderDefaults = {}) {
   const mounted = (root ??= createRoot(host));
   const frame = (p: DeskParts) => p.ticket;
-  // As /trade/perps draws it (perps/index.tsx): the desk's one ticket.
   act(() =>
     mounted.render(
       <DeskViewProvider value={{ hideBalances: false, orders }}>
@@ -217,7 +206,6 @@ async function press(scope: ParentNode, text: string) {
 }
 
 const priceBox = (label: 'Price' | 'Worst price (slippage limit)') => field(label);
-/** The book moves: the ticket's poll answers with it on the next draw, and the review's fresh read too. */
 function bookAt(bid: string, ask: string) {
   mockState.best = { bid, ask };
   render();
@@ -232,14 +220,12 @@ async function pickType(kind: 'limit' | 'market') {
   expect(types.dataset.value).toBe(kind);
 }
 
-/** The person steps into the box and its text is selected, as a browser's fill does first. */
 async function stepInto(input: HTMLInputElement) {
   await act(async () => {
     input.focus();
     input.select();
   });
 }
-/** Keys typed over the box's selection (or at its caret), as a browser's fill does second. */
 async function typeOver(input: HTMLInputElement, text: string) {
   await act(async () => {
     const at = input.selectionStart ?? input.value.length;
@@ -256,11 +242,9 @@ describe('a price box the person is in holds what it showed while the book moves
     await type('Size (BTC)', '1');
     await pickType('limit');
     const box = priceBox('Price');
-    // Untouched, it follows the book: the best ask a buy meets.
     expect(box.value).toBe('90000');
     await stepInto(box);
     bookAt('90990', '91000');
-    // The person is in the box: it keeps what it showed, with its selection, and does not follow the ask to 91000.
     expect(box.value).toBe('90000');
     await typeOver(box, '89000');
     expect(box.value).toBe('89000');
@@ -273,7 +257,6 @@ describe('a price box the person is in holds what it showed while the book moves
     await type('Size (BTC)', '1');
     await pickType('market');
     const box = priceBox('Worst price (slippage limit)');
-    // 90000 × 1.005 = 90450.
     expect(box.value).toBe('90450');
     await stepInto(box);
     bookAt('90990', '91000');
@@ -284,8 +267,6 @@ describe('a price box the person is in holds what it showed while the book moves
   });
 
   it('a Market worst price stepped into before the book is read: the first read lands outside the box, and the order goes at the worst price typed', async () => {
-    // Stepped into empty, the box must not take the book's first read under the caret, or the keys typed next join on
-    // to it (60100 typed after 60310 landed goes as 6031060100).
     mockState.unpolled = ['BTC-PERP'];
     render();
     await type('Size (BTC)', '1');

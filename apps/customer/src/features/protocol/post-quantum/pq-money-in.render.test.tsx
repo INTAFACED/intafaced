@@ -8,8 +8,6 @@ import { PqMoneyIn } from './PqMoneyIn';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-// A send into the post-quantum account whose outcome the venue left unknown keeps its key across the room
-// unmounting (a reload, or leaving and coming back), so pressing again is the same send under the same key.
 const OWNER = `0x${'a'.repeat(40)}`;
 const PQ = `0x${'b'.repeat(40)}`;
 const venue = vi.hoisted(() => ({

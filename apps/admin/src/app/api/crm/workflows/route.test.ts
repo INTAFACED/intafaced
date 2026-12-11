@@ -545,7 +545,6 @@ describe('protected founder CRM workflows', () => {
     const url = `/api/crm/workflows?view=listMessages&opportunityId=${opportunityId}&limit=1`;
     const page = await GET(request(url));
     expect(page.status).toBe(200);
-    // The founder's own text reaches the console; a message saved before the field existed reads as null, not as a fault.
     expect((await page.json()).items[0].staffText).toBe('Are you free on Friday?');
     const { staffText: _omitted, ...withoutText } = message;
     upstream({ listMessages: { items: [withoutText], nextCursor: null } });

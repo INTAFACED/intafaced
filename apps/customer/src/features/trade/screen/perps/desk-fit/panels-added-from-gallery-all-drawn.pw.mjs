@@ -4,8 +4,6 @@ import { LOADING, prepareDemoPage } from '../../../../../../tests/demo-world/pag
 
 useDemoNode();
 
-// The panel gallery: every panel it adds is drawn inside the window with none on another, and a panel dragged by its name
-// onto another's side docks there.
 test('desk at 1440x900: panels added from the gallery are all drawn, and one dragged by its row docks where it is dropped', async ({
   page,
 }) => {
@@ -20,7 +18,6 @@ test('desk at 1440x900: panels added from the gallery are all drawn, and one dra
   await page.waitForFunction((loading) => !document.querySelector(loading), LOADING, { timeout: 10_000 }).catch(() => {});
   const shot = (name) =>
     process.env.PERPS_FIT_SHOTS ? page.screenshot({ path: `${process.env.PERPS_FIT_SHOTS}/${name}-1440.png` }) : undefined;
-  /** Every panel's box, each inside the window (the order ticket may wait below it) and none on another. */
   const boxes = async () => {
     const all = await page
       .getByTestId('perps-frame')
@@ -53,7 +50,6 @@ test('desk at 1440x900: panels added from the gallery are all drawn, and one dra
   await shot('trade-ladder');
   await boxes();
 
-  // The ladder, dragged by its row to the start side of the chart.
   const name = await page.getByTestId('perps-depth').locator('.pd-panel-head .color-chip').boundingBox();
   const chart = await page.getByTestId('perps-chart').boundingBox();
   await page.mouse.move(name.x + name.width / 2, name.y + name.height / 2);
@@ -67,12 +63,10 @@ test('desk at 1440x900: panels added from the gallery are all drawn, and one dra
   expect(at('perps-depth').x + at('perps-depth').width).toBeLessThanOrEqual(at('perps-chart').x + 1);
   expect(Math.abs(at('perps-depth').y - at('perps-chart').y)).toBeLessThanOrEqual(1);
 
-  // Its menu removes it with a real click: the press on the menu is not a drag of the row it opened from (issue 12872).
   await page.getByTestId('perps-depth').getByRole('button', { name: 'Panel menu' }).click();
   await page.getByTestId('perps-depth-remove').click();
   await expect(page.getByTestId('perps-depth')).toHaveCount(0);
 
-  // From scratch: the gallery opens by itself, and each panel picked closes it, so it opens again for the next.
   await page.getByTestId('perps-layout-add').click();
   await page.getByTestId('perps-preset-scratch').click();
   for (const type of ['chart', 'watchlist', 'orders', 'tape', 'account']) {

@@ -20,18 +20,12 @@ import { homeCountry } from './home-country';
 import { wayInCopy } from './way-in-copy';
 
 type Refusal = Extract<ApiResult<unknown>, { ok: false }>;
-/** The service's own sentence saying why a region is blocked ("Ontario, Canada is not served at launch."), or none. */
 const GENERAL_BLOCK = 'We cannot open accounts for this country right now.';
 function blockReason(refusal: Refusal | null): string | undefined {
   const reason = refusal?.message.trim();
   return reason && reason !== GENERAL_BLOCK ? reason : undefined;
 }
 
-/**
- * "About you" (J-identity-01 #1, #2 and #9): the one card between a new address's code and its account. The service judges
- * age, country, nationality and the US-person answer, then the password, and only then makes the account and runs the
- * trading checks, so the first session already trades. The password is read from the form when it is sent and never kept.
- */
 export function AboutYou({
   signUp,
   invite,
@@ -39,7 +33,6 @@ export function AboutYou({
 }: {
   signUp: SignUpTicket;
   invite: string | undefined;
-  /** `cleared`: the trading checks passed, so the wallet comes next. */
   onOpened: (cleared: boolean) => void;
 }) {
   const { t } = wayInCopy.useCopy();
@@ -57,7 +50,6 @@ export function AboutYou({
   const problemId = useId();
   const provinces = useMemo(() => subdivisionOptions(country), [country]);
   useFocusStep([], () => form.current?.querySelector('input'));
-  // Whether the owner's breached-password list is set: when it is not, the card says so beside the password rule.
   const screening = useResource(
     (signal) => api.call(IDENTITY_AUTH_SIGN_UP_PASSWORD_SCREENING, undefined, { signal }),
     `sign-up-screening:${keyOf(api)}`,
@@ -67,7 +59,6 @@ export function AboutYou({
     event.preventDefault();
     const data = new FormData(event.currentTarget);
     const field = (name: string) => String(data.get(name) ?? '').trim();
-    // Left unanswered, the question is sent as no answer at all, and the service refuses it: never read as no.
     const usPerson = field('usPerson');
     await flight.run(async () => {
       setBusy(true);
@@ -82,7 +73,6 @@ export function AboutYou({
         ...(usPerson ? { usPerson: usPerson === 'yes' } : {}),
         dateOfBirth: field('dateOfBirth'),
         accountType: 'individual',
-        // Signing up from an invitation link names its referrer when the account is made (CM-referral-01, RF-1).
         ...(invite ? { inviteToken: invite } : {}),
       });
       if (!mounted.current) return;

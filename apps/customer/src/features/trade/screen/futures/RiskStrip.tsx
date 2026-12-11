@@ -4,11 +4,6 @@ import type { VenueOrder, VenuePosition } from '../../venue-api';
 import { futuresVenueCopy } from './venue-copy';
 import { riskOf, type NetAt, type Unknown, type WhyUnknown } from './risk-strip';
 
-/**
- * Desk A's strip at the top: open P&L netted at the mark, and what the positions would make or lose if every stop, or every target,
- * filled at its trigger, after the venue's fee and ours in and out (J-derivatives-32 #1). A position with no stop is
- * named in place of a loss total, so a total never looks safer than it is.
- */
 export function RiskStrip({
   positions,
   orders,
@@ -20,7 +15,6 @@ export function RiskStrip({
   orders: readonly VenueOrder[];
   quote: string;
   netAt: NetAt;
-  /** Why a position's after-fee figures are not known, so the strip names the right cause. */
   whyUnknown?: WhyUnknown;
 }) {
   const { t } = futuresVenueCopy.useCopy();

@@ -37,7 +37,6 @@ import {
 } from '@intafaced/contracts/pay-settlement-procedures';
 import { PAY_RAIL_HEALTH } from '@intafaced/contracts/pay-rail-health-procedures';
 
-/** Legacy room lookup. The shared portal frame owns navigation for every merchant route. */
 const businessRooms = [
   ['/pay/merchant', 'overview'],
   ['/pay/money', 'balance'],
@@ -111,7 +110,6 @@ export function BusinessPay({ path, authority }: { path: string; authority: PayB
     </LayoutFrame>
   );
 }
-/** A change by the call's written record: the input is checked here first, the answer by the record. */
 export async function validatedRecordMutation<R extends PayRecord>(
   pay: BusinessPayApi,
   record: R,
@@ -264,7 +262,6 @@ function MerchantLinks({ pay }: { pay: BusinessPayApi }) {
           />
           {created && (
             <PayNotice title={payCopy.t('newPaymentLink')}>
-              {/* The same page every merchant screen hands a payer: the service's own address, else the one built from the token. */}
               <a className="text-link pay-secret" href={addressOf(created) ?? undefined}>
                 {addressOf(created)}
               </a>
@@ -534,7 +531,6 @@ function MerchantSettlements({ pay, payouts, feeBps }: { pay: BusinessPayApi; pa
                         validatedRecordMutation(
                           pay,
                           PAY_SETTLEMENT_PAYOUT,
-                          // The payout goes to the destination saved on the account; the service refuses one named here.
                           { settlementId: record.id, railId: rail },
                           settlementPayoutInputSchema,
                           'pay:payout',

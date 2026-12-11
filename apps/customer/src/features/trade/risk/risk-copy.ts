@@ -1,6 +1,5 @@
 import { defineCopy } from '../../../shared/i18n';
 
-// The mobile risk control room. Counts, symbols and sizes enter through parameters; nothing here is a number or a sample.
 const en = {
   explain:
     'Cancel all orders reaches every market in one request and releases the funds held for those orders; positions stay open until you close them. Counts are read from your account each time you refresh.',

@@ -19,7 +19,6 @@ import { RfqBoard } from './RfqBoard';
 
 type Tab = 'quotes' | 'export' | 'allocation' | 'rules';
 
-/** `/otc/:quoteId` or `?quoteId=` opens that quote; either way it is re-read before anything is shown. */
 function linkedQuoteId({ params, search }: ScreenProps): string | null {
   const id = params.quoteId ?? new URLSearchParams(search).get('quoteId');
   return id?.trim() ? id.trim() : null;
@@ -36,10 +35,8 @@ function Room({ linkedId }: { linkedId: string | null }) {
   const makers = useOtcMakers(api);
   const board = useRfqBoard(api);
   const [providers, setProviders] = useState<string[]>([]);
-  // The providers each quote asked, so a re-price asks the same ones whatever the form shows now.
   const [askedBy, setAskedBy] = useState<Readonly<Record<string, string[]>>>({});
   const listed = makers.status === 'ready' ? makers.data.makers.map((m) => m.id).join('\n') : null;
-  // A provider the owner took off the list leaves the pick: it has no box left to untick.
   const [listedSeen, setListedSeen] = useState(listed);
   if (listedSeen !== listed) {
     setListedSeen(listed);
@@ -55,15 +52,10 @@ function Room({ linkedId }: { linkedId: string | null }) {
   const [kept, setKept] = useState(true);
   const book = useQuoteBook(api, userId, linkedId, selected);
 
-  /**
-   * Re-read one quote from the service. If a device note names this quote, the note is released only when the
-   * reading proves what happened to the original request; otherwise the request stays locked.
-   */
   async function check(id: string) {
     setCheckNote(null);
     const note = writer.note.state === 'pending' ? writer.note.pending : null;
     const mine = note?.id === id ? note : null;
-    // A price request has no quote id until the desk answers, so it cannot be looked up. It holds nothing.
     if (mine && operationOf(mine.symbol) === 'request') {
       writer.resolve(id);
       setCheckNote(t('Check request released'));

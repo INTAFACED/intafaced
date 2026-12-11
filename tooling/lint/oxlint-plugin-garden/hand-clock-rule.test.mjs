@@ -1,7 +1,3 @@
-// garden/no-hand-clock on planted files, each a past mistake as it was written: it fires on J-portfolio-04 #3 before its
-// fix (#7871: a candle read at two clock reads while their minute may be open) and on minute and day edges worked by hand
-// (J-portfolio-05 #1's wait, #7907; J-ops-console-07's day left, #7895), and names the fix; it stays quiet on the fixed
-// code, on an assertion that a value sits on an edge, on a local datetime-local value, in clock.mjs and outside the journeys.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
@@ -16,7 +12,6 @@ const skip = !existsSync(OXLINT) && 'no node_modules';
 const RULE = 'garden(no-hand-clock)';
 const DIR = 'apps/customer/tests/real-app';
 
-/** Each planted file's findings of this rule, as unix-format lines. */
 function findings(files) {
   const config = JSON.parse(readFileSync(join(ROOT, '.oxlintrc.json'), 'utf8'));
   const dir = mkdtempSync(join(tmpdir(), 'garden-clock-'));
@@ -39,7 +34,6 @@ function findings(files) {
 }
 const at = (out, file, line) => out.find((l) => l.startsWith(`${file}:${line}:`));
 
-// J-portfolio-04.pw.mjs #3 before #7874 (#7871), the lines that read the deposit's candle.
 const PORTFOLIO_04_BEFORE = [
   "test('J-portfolio-04 #3 reads a deposit', async ({ page }) => {",
   '  const who = account();',
@@ -51,7 +45,6 @@ const PORTFOLIO_04_BEFORE = [
   '  expect(depositValues).toContain(await shown(page));',
   '});',
 ].join('\n');
-// The same lines once the deposit's minute is waited out through clock.mjs.
 const PORTFOLIO_04_AFTER = PORTFOLIO_04_BEFORE.replace(
   '  await signIn(page, who);',
   '  await closedMinute(page, after);\n  await signIn(page, who);',
@@ -82,8 +75,6 @@ test('a closedMinute of another clock read, or after the candle read, does not c
   assert.ok(at(out, `${DIR}/J-b.pw.mjs`, 7), out.join('\n'));
 });
 
-// Minute, hour and day edges worked by hand, as journeys wrote them: J-portfolio-05 #1's wait before #7911's helper, the
-// ops console's "day left" (J-ops-console-07), a date input's day, and midnight set by hand.
 const BY_HAND = [
   'export async function steps(page, left, from) {',
   '  const minuteOver = Math.floor(left[1] / 60_000) * 60_000 + 60_000;',

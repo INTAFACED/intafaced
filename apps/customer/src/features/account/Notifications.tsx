@@ -42,7 +42,6 @@ function Read<T>({ resource, retry, children }: { resource: Resource<T>; retry: 
   );
 }
 
-/** Account keys remount local selection/actions before another owner's data can appear. */
 export function Notifications() {
   const { userId } = useSession();
   return userId ? <NotificationRoom key={userId} userId={userId} /> : null;

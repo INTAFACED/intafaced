@@ -2,10 +2,6 @@ import { useId, useRef, useState, type ReactNode } from 'react';
 import { Button } from '@intafaced/ui/lit';
 import { accountScreenCopy } from '../../account';
 
-/**
- * A titled panel of the Bank's account pages, drawn from the kit. `framed` draws it as a kit card, for a page whose
- * other panels are cards (Add money); inside a room's own section it stays bare, so no card sits inside a card.
- */
 export function Panel({
   title,
   lead,
@@ -38,7 +34,6 @@ export function Panel({
   );
 }
 
-/** A control that is on the screen but cannot be used, with the reason next to it in plain words. */
 export function DisabledAction({
   label,
   reason,
@@ -63,7 +58,6 @@ export function DisabledAction({
   );
 }
 
-/** Copies `value` to the clipboard and says so for two seconds (the account screen's copy control, drawn from the kit). */
 export function CopyValue({ value, label }: { value: string; label?: string }) {
   const { t } = accountScreenCopy.useCopy();
   const [state, setState] = useState<'idle' | 'done' | 'failed'>('idle');

@@ -1,8 +1,3 @@
-// garden/no-action-in-retry: a test acts once, on a page that has settled; it never presses inside a retried check.
-// `expect(async () => { if (await address.isVisible()) return; await connect.click({ timeout: 2_000 }); ... }).toPass()`
-// clicked Connect while a remembered wallet was still restoring and retried over the race (#8642: ten journey files, each
-// copying the one before it). The cure was the room's own `restoring` state; this keeps the retry from coming back.
-// Judged by the lint ratchet: a new copy fails, the copies on main are the baseline (tooling/ci/lint-ratchet.mjs).
 const PLAYWRIGHT = /\.pw\.[cm]?[jt]s$/u;
 const ACTIONS = new Set([
   'check',
@@ -23,7 +18,6 @@ const isFn = (n) => n?.type === 'ArrowFunctionExpression' || n?.type === 'Functi
 const isExpect = (n) => n?.type === 'Identifier' && n.name === 'expect';
 const member = (n, name) => n?.type === 'MemberExpression' && !n.computed && n.property?.name === name;
 
-/** 'toPass' or 'expect.poll' when `fn` is the callback that check retries, else null. */
 function retriedBy(fn) {
   const call = fn.parent;
   if (call?.type !== 'CallExpression' || call.arguments[0] !== fn) return null;

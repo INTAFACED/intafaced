@@ -1,6 +1,5 @@
 import { defineCopy } from '../../shared/i18n';
 
-// The strategy lifecycle and its promotion gate (AL-lifecycle-01; J-algo-dev-06 #1 #2). Figures enter through parameters.
 const en = {
   title: 'Lifecycle and promotion',
   intro:

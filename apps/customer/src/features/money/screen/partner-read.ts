@@ -3,19 +3,12 @@ import { isVerifyFirst, needsVerification, type ApiResult } from '../../../share
 import { formatAmount, parseAmount } from '../../../shared/money';
 import type { PartRead } from './standing';
 
-/** What the partner holds for the person: every space it holds, by asset, with the partner's oldest time among them. */
 export type PartnerRead =
   | { state: 'reading' }
-  /** `verify`: the bank refused the read until the person is fully verified, so nobody failed to answer. */
   | { state: 'unread'; verify?: true }
   | { state: 'none' }
   | (Extract<PartRead, { state: 'read' }> & { label: string });
 
-/**
- * The partner read from the bank's last answer (`data`) and its last refusal (`failure`). As Assets shows every source:
- * the last answer stays until a newer one, and with none a failed read is unread; a refusal for want of verification
- * says so, never that the partner did not answer.
- */
 export function partnerReadOf(data: readonly BankSpace[] | null, failure: Extract<ApiResult<unknown>, { ok: false }> | null): PartnerRead {
   if (!data) {
     if (!failure) return { state: 'reading' };

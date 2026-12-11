@@ -1,11 +1,6 @@
 import type { Member, MemberRole, MerchantRecord, TeamRole } from '../schemas';
 import { type StepState, type Steps, nameProblem } from '../model';
 
-/**
- * Progress comes from the service, never from the browser: a merchant record means step 1 is done, a KYB
- * status past `none` means step 2 has been submitted. A payout destination cannot be read back (the service
- * publishes no read), so step 3 is only "done" for what this visit just saved.
- */
 export function onboardingSteps(merchant: MerchantRecord | null, kybStatus: string | null, destinationSaved: boolean): Steps {
   const business: StepState = merchant ? 'done' : 'current';
   const kyb = kybStatus ?? merchant?.kybStatus ?? 'none';
@@ -24,7 +19,6 @@ export function onboardingSteps(merchant: MerchantRecord | null, kybStatus: stri
 
 export type BusinessForm = {
   legalName: string;
-  /** Optional trading name. Left blank, the service shows the legal name. */
   displayName: string;
   country: string;
   businessType: string;
@@ -61,7 +55,6 @@ export function validateBusiness(form: BusinessForm): BusinessErrors {
     }
   }
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.contactEmail.trim())) errors.contactEmail = 'email';
-  // Declared volume is free text for a person to read ("about 40 payments a month"); a number is not required.
   if (form.expectedVolume.length > 200) errors.expectedVolume = 'volume';
   return errors;
 }
@@ -77,7 +70,6 @@ export function businessDetails(form: BusinessForm): Record<string, string> {
   };
 }
 
-/** The two names the service stores on the merchant. The display name is sent only when the person typed one. */
 export function merchantNames(form: BusinessForm): { legalName: string; displayName?: string } {
   return {
     legalName: form.legalName.trim(),
@@ -85,7 +77,6 @@ export function merchantNames(form: BusinessForm): { legalName: string; displayN
   };
 }
 
-/** Shape checks the service repeats: a crypto destination is an EVM address; a bank one is an IBAN or IFSC. */
 export function destinationShapeOk(kind: 'crypto' | 'bank', ref: string): boolean {
   const value = ref.trim();
   if (kind === 'crypto') return /^0x[0-9a-fA-F]{40}$/.test(value);
@@ -110,9 +101,7 @@ export const memberActions = (me: MemberRole | null, member: Member) => {
   return { canChange, canRemove: canChange, reason: !manage ? 'role' : self ? 'owner' : adminTarget ? 'admin' : null } as const;
 };
 
-/** Roles this person may hand out: only the owner may grant admin. */
 export const grantableRoles = (me: MemberRole | null): readonly TeamRole[] =>
   me === 'owner' ? ['admin', 'finance', 'developer', 'viewer'] : me === 'admin' ? ['finance', 'developer', 'viewer'] : [];
 
-/** Digits only, at most 18 places, no sign: what the service accepts as a threshold. */
 export const isDecimalThreshold = (value: string) => /^\d+(\.\d{1,18})?$/.test(value.trim());

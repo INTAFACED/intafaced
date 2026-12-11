@@ -7,8 +7,6 @@ import { QUANT_RISK_GET, QUANT_RISK_TRADING } from '@intafaced/contracts/quant-s
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-// J-algo-dev-05 #7: the trading switch is off by default; with a cap blank the service refuses it, the screen names the
-// cap, and the switch stays off.
 const BLANK: QuantRiskScreen = {
   strategyId: 's-test',
   caps: { depositPercent: null, maxPositionNotional: '10', maxDailyLoss: '10', equityFloor: '10' },

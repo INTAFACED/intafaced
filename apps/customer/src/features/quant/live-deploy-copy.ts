@@ -1,6 +1,5 @@
 import { defineCopy } from '../../shared/i18n';
 
-// The deploy wizard (AL-live-02, RC-algo-dev-01; J-algo-dev-06 #3 #6 #7). Figures enter through parameters; every amount here is TEST.
 const en = {
   title: 'Deploy a strategy live',
   intro:

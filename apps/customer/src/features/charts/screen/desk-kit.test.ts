@@ -1,12 +1,9 @@
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
-// The chart workbench (/charts) on the desk's kit: what the look gate's kit check reads off the kit there (old token
-// names, raw controls and type off the desk's scale), in the workbench and the watchlist and news panels it draws.
 const read = (file: string) => readFileSync(new URL(file, import.meta.url), 'utf8');
 const css = (file: string) => read(file).replace(/\/\*[\s\S]*?\*\//g, '');
 
-// The kit check's own list of old names (tooling/ci/look-gate/kit-set.mjs OLD_NAMES), read from it: no second list.
 const kitSet = read('../../../../../../tooling/ci/look-gate/kit-set.mjs');
 const OLD_NAMES = new RegExp(/const OLD_NAMES =\s*'([^']+)'/.exec(kitSet)![1]!, 'g');
 

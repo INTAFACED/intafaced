@@ -6,18 +6,12 @@ import { manyMarkets, markets, tickers } from './markets.fixtures.mjs';
 
 const shots = process.env.MARKETS_SHOTS ?? join(tmpdir(), 'intafaced-markets-shots');
 mkdirSync(shots, { recursive: true });
-const reference = process.env.MARKETS_REFERENCE; // optional absolute path to the OKX markets capture (never committed)
+const reference = process.env.MARKETS_REFERENCE;
 
 const forbidden = /unavailable|not connected|restricted|fixture|lifecycle|simulated/i;
 const moneyShape = /^[−+]?[$]?[\d,]+(\.\d+)?[%A-Z ]*$|^—$|^••••$/;
 const FAVORITES_KEY = 'trade-favorites:00000000-0000-4000-8000-000000000001';
 
-/**
- * Answer the exchange REST calls the data layer makes (/api/v1/markets, /tickers, /ohlcv/<symbol>).
- * An override is a wire JSON body or a function returning one, `null` to hold the request until `release()`,
- * 'error' for a 500, or { status, json } for any other answer. No service is contacted.
- */
-// The venue door is off here, as on a deployment with no venue: its market-states read refuses, and the list reads ours.
 const VENUE_OFF = { status: 404, json: { code: 'NotFound', message: 'the user-venue door is off', intafacedCode: 'trade.user_venue_off' } };
 const defaults = { markets: () => markets, tickers: () => tickers(), ohlcv: () => [], 'venue/market-states': VENUE_OFF };
 async function mock(page, overrides = {}) {
@@ -56,7 +50,6 @@ const rowSymbols = (page) => page.locator('[role="row"][data-symbol]').evaluateA
 const ready = (page) => expect(page.locator('[role="row"][data-symbol]').first()).toBeVisible();
 const box = async (page, selector) => await page.locator(selector).first().boundingBox();
 
-// Volume order of the fixtures: BTC, ETH, SOL, XRP, DOGE, IFC (USDT), then the two USDC markets.
 const DEFAULT_ORDER = ['BTC/USDT', 'ETH/USDT', 'SOL/USDT', 'XRP/USDT', 'DOGE/USDT', 'IFC/USDT', 'BTC/USDC', 'ETH/USDC'];
 
 test('ready state at 1440x900: layout, words, numbers, keyboard path', async ({ page }) => {
@@ -68,11 +61,9 @@ test('ready state at 1440x900: layout, words, numbers, keyboard path', async ({ 
   await ready(page);
   const root = page.getByTestId('if-markets');
 
-  // Only open, real, orderable markets: the simulated, halted and locked ones are not listed.
   expect(await rowSymbols(page)).toEqual(DEFAULT_ORDER);
   expect(await root.innerText()).not.toMatch(forbidden);
 
-  // Order on the page: cards -> tabs -> chips -> table.
   const ys = await page.evaluate(() =>
     ['[data-testid="mkt-cards"]', '[data-testid="mkt-tabs"]', '[data-testid="mkt-chips"]', '[data-testid="mkt-header"]'].map(
       (selector) => document.querySelector(selector).getBoundingClientRect().top,
@@ -80,7 +71,6 @@ test('ready state at 1440x900: layout, words, numbers, keyboard path', async ({ 
   );
   expect([...ys].sort((a, b) => a - b)).toEqual(ys);
 
-  // Cards: Popular, New listings, Top gainers; one row per coin; 224 high; three across.
   expect(await texts(page.getByTestId('mkt-card__head').locator('h2'))).toEqual(['Popular', 'New listings', 'Top gainers']);
   expect(await texts(page.locator('[data-card="popular"] [data-testid="mkt-card__name"]'))).toEqual(['BTC/USDT', 'ETH/USDT', 'SOL/USDT']);
   expect(await texts(page.locator('[data-card="new"] [data-testid="mkt-card__name"]'))).toEqual(['IFC/USDT', 'SOL/USDT']);
@@ -92,7 +82,6 @@ test('ready state at 1440x900: layout, words, numbers, keyboard path', async ({ 
   expect(Math.round(card.width)).toBe(Math.round((1392 - 48) / 3));
   expect(Math.round((await box(page, '[data-testid="mkt-card__row"]')).height)).toBe(52);
 
-  // Tabs and chips.
   expect(await texts(page.locator('[data-slot="tabs-tab"]'))).toEqual(['Favorites', 'Spot']);
   await expect(page.locator('[data-slot="tabs-tab"][data-active]')).toHaveText('Spot');
   expect(await texts(page.getByTestId('mkt-chips').locator('[data-slot="toggle-group-item"]'))).toEqual([
@@ -104,7 +93,6 @@ test('ready state at 1440x900: layout, words, numbers, keyboard path', async ({ 
     'USDC',
   ]);
 
-  // Header: 40 px, names in the OKX order (minus market cap); rows are 60 px.
   expect(await texts(page.getByTestId('mkt-header').locator('[role="columnheader"]'))).toEqual([
     'Name',
     'Price',
@@ -119,12 +107,11 @@ test('ready state at 1440x900: layout, words, numbers, keyboard path', async ({ 
   expect(Math.round(row.height)).toBe(60);
   expect(Math.round(row.width)).toBe(1392);
 
-  // First row figures, from the wire numbers (no floats): open 66000.00, last 67812.40.
   const btc = page.locator('[data-symbol="BTC/USDT"]');
   await expect(btc.getByTestId('mkt-name__ticker')).toHaveText('BTC/USDT');
   await expect(btc.getByTestId('mkt-name__full')).toHaveText('Bitcoin');
   await expect(btc.locator('[data-slot="price"]')).toHaveText('$67,812.40');
-  await expect(btc.locator('[data-slot="pct"]')).toHaveText('▲+2.75%'); // the arrow is a second cue beside the sign
+  await expect(btc.locator('[data-slot="pct"]')).toHaveText('▲+2.75%');
   await expect(page.locator('[data-symbol="IFC/USDT"] [data-slot="pct"]')).toHaveText('▼−2.14%');
   await expect(page.locator('[data-symbol="IFC/USDT"] [data-slot="price"]')).toHaveText('$0.4120');
   await expect(btc.locator('[data-slot="volume"]')).toHaveText('$91.2M');
@@ -132,32 +119,27 @@ test('ready state at 1440x900: layout, words, numbers, keyboard path', async ({ 
   await expect(btc.getByTestId('mkt-range__marker')).toHaveAttribute('style', /left: 8\d\.\d+%/);
   expect(await page.getByTestId('mkt-row').locator('[data-slot="sparkline"] polyline').count()).toBe(8);
 
-  // Simple mode (default), signed in: the row and the Buy button open the coin page (it needs a session).
   await expect(btc.locator('[data-row-link]')).toHaveAttribute('href', '/coin/BTC');
   await expect(btc.locator('[data-col="action"] a')).toHaveCount(2);
   await expect(btc.locator('[data-col="action"] a').nth(0)).toHaveText('Buy');
   await expect(btc.locator('[data-col="action"] a').nth(0)).toHaveAttribute('href', '/coin/BTC');
   await expect(btc.locator('[data-col="action"] a').nth(1)).toHaveText('Details');
-  // Critic H1/H2: the Buy label is readable and kit sizes are true px.
   expect(Math.round((await box(page, '[data-symbol="BTC/USDT"] [data-col="action"] a'))?.height)).toBe(32);
 
-  // Plain words, money shapes.
   for (const value of await texts(page.locator('[data-slot="price"], [data-money], [data-slot="volume"]')))
     expect(value, `money shape: ${value}`).toMatch(moneyShape);
 
-  // Numbers are right-aligned in the header and the cells.
   const align = await page.evaluate(() => [
     getComputedStyle(document.querySelector('[data-testid="mkt-head--num"]')).textAlign,
     getComputedStyle(document.querySelector('[data-testid="mkt-cell--num"]')).justifyContent,
   ]);
   expect(align).toEqual(['right', 'flex-end']);
 
-  // Keyboard: Tab reaches the tabs, search, chips, sort buttons, then the first row (link, star, Buy).
   await page.getByTestId('harness-bar').locator('a').last().focus();
   const path = [];
   for (let step = 0; step < 40; step++) {
     await page.keyboard.press('Tab');
-    await page.waitForTimeout(180); // the kit's controls fade their outline colour in (120 ms)
+    await page.waitForTimeout(180);
     const stop = await page.evaluate(() => {
       const node = document.activeElement;
       const style = getComputedStyle(node);
@@ -174,18 +156,16 @@ test('ready state at 1440x900: layout, words, numbers, keyboard path', async ({ 
     if (stop.name === 'Buy BTC') break;
   }
   const names = path.map((stop) => stop.name);
-  expect(names[0]).toBe('See all Popular'); // then the three rows of that card
+  expect(names[0]).toBe('See all Popular');
   expect(names).toEqual(expect.arrayContaining(['See all New listings', 'See all Top gainers']));
   expect(names).toContain('Search markets');
   expect(names).toContain('Sort by Name');
   const rowStops = path.slice(path.findIndex((stop) => stop.href === '/coin/BTC' && stop.name.startsWith('BTC')));
   expect(rowStops.map((stop) => stop.name)).toEqual(expect.arrayContaining(['Add BTC to favorites', 'Buy BTC']));
-  // Focus ring: 2 px lime on controls; the stretched row link draws it on its ::after.
   for (const stop of path.filter((s) => !(s.href?.startsWith('/trade/') || s.href?.startsWith('/coin/')) || s.name.startsWith('Buy'))) {
     expect(stop.outline, `focus ring on ${stop.name}`).toBe('solid 2px rgb(200, 246, 74)');
   }
 
-  // Arrow keys move between rows; Enter on the focused row link opens its action.
   await page.locator('[data-symbol="BTC/USDT"] [data-row-link]').focus();
   await page.keyboard.press('ArrowDown');
   expect(await page.evaluate(() => document.activeElement.closest('[role="row"]').dataset.symbol)).toBe('ETH/USDT');
@@ -264,7 +244,7 @@ test('chips filter by change, newness and currency; pressing the chosen currency
   await chip('Losers').click();
   expect(await rowSymbols(page)).toEqual(['DOGE/USDT', 'IFC/USDT']);
   await chip('New').click();
-  expect(await rowSymbols(page)).toEqual(['IFC/USDT', 'SOL/USDT']); // newest first
+  expect(await rowSymbols(page)).toEqual(['IFC/USDT', 'SOL/USDT']);
   await chip('All').click();
   await chip('USDC').click();
   expect(await rowSymbols(page)).toEqual(['BTC/USDC', 'ETH/USDC']);
@@ -309,7 +289,7 @@ test('favourites: an empty tab shows a way forward; a star saves to the device s
   await ready(page);
   await page.getByRole('tab', { name: 'Favorites' }).click();
   await expect(page.getByTestId('mkt-empty')).toContainText('Star a market to keep it here.');
-  await page.waitForTimeout(300); // the tab underline slides for 150 ms
+  await page.waitForTimeout(300);
   await page.screenshot({ path: join(shots, 'markets-state-favorites-empty.png') });
   await page.getByRole('button', { name: 'Browse markets' }).click();
   await expect(page.locator('[data-slot="tabs-tab"][data-active]')).toHaveText('Spot');
@@ -320,7 +300,7 @@ test('favourites: an empty tab shows a way forward; a star saves to the device s
   await expect(page.getByRole('button', { name: 'Remove BTC from favorites' }).first()).toHaveAttribute('aria-pressed', 'true');
   expect(await page.evaluate((key) => localStorage.getItem(key), FAVORITES_KEY)).toBe('["ETH/USDT","BTC/USDT"]');
   await page.getByRole('tab', { name: 'Favorites' }).click();
-  expect(await rowSymbols(page)).toEqual(['ETH/USDT', 'BTC/USDT']); // the order they were starred in
+  expect(await rowSymbols(page)).toEqual(['ETH/USDT', 'BTC/USDT']);
   await page.getByRole('button', { name: 'Remove ETH from favorites' }).click();
   expect(await rowSymbols(page)).toEqual(['BTC/USDT']);
 });
@@ -340,7 +320,6 @@ test('signed out: the star leads to sign-in and comes back; Favorites says to lo
   await ready(page);
   const star = page.getByRole('link', { name: 'Log in to star BTC' }).first();
   await expect(star).toHaveAttribute('href', '/login?redirect=%2Ftrade%3Fsignedout%3D1');
-  // The coin page needs a session, so a signed-out visitor's rows open the public Buy card instead of a sign-in wall.
   await expect(page.locator('[data-symbol="BTC/USDT"] [data-row-link]')).toHaveAttribute('href', '/trade/buy?asset=BTC');
   expect(await page.getByTestId('if-markets').locator('a[href^="/coin/"]').count()).toBe(0);
   await page.getByRole('tab', { name: 'Favorites' }).click();
@@ -357,7 +336,6 @@ test('loading shows final-size skeleton rows and cards, and nothing moves when d
   expect(Math.round((await box(page, '[data-testid="mkt-row"]')).height)).toBe(60);
   expect(await page.getByTestId('mkt-card').locator('[data-slot="skeleton"]').count()).toBeGreaterThan(0);
   expect(await page.getByTestId('mkt-card').count()).toBe(3);
-  // Skeletons inside a card are the field colour; the kit's own is the panel colour and would vanish there (critic M4).
   expect(
     await page
       .getByTestId('mkt-card')
@@ -427,7 +405,7 @@ test('failed prices: the list stays, prices show a dash, and a notice offers "Tr
   await open(page);
   await ready(page);
   await expect(page.getByTestId('mkt-notice')).toContainText('Couldn’t load prices.');
-  await expect(page.getByTestId('mkt-cards')).toHaveCount(0); // cards are only prices, so they wait for them
+  await expect(page.getByTestId('mkt-cards')).toHaveCount(0);
   await expect(page.locator('[data-symbol="BTC/USDT"] [data-slot="price"]')).toHaveText('—');
   await expect(page.locator('[data-symbol="BTC/USDT"] [data-slot="pct"]')).toHaveText('—');
   await page.screenshot({ path: join(shots, 'markets-state-prices-failed.png') });
@@ -455,7 +433,6 @@ test('past 50 rows only the visible rows are drawn, and scrolling reaches the la
   expect(drawn).toBeGreaterThan(8);
   expect(drawn).toBeLessThan(40);
   await expect(page.locator('[role="table"]')).toHaveAttribute('aria-rowcount', '89');
-  // Rows keep their 60 px pitch.
   const rows = await page
     .locator('[role="row"][data-symbol]')
     .evaluateAll((nodes) => nodes.slice(0, 3).map((n) => n.getBoundingClientRect().top));
@@ -466,7 +443,6 @@ test('past 50 rows only the visible rows are drawn, and scrolling reaches the la
   await expect(page.locator('[role="row"][data-symbol]').last()).toBeVisible();
   const last = await page.locator('[role="row"][data-symbol]').evaluateAll((nodes) => nodes.at(-1).dataset.symbol);
   expect(await rowSymbols(page)).toContain(last);
-  // Keyboard: End on a focused link reaches the true last row even though it is not drawn.
   await page.evaluate(() => window.scrollTo(0, 0));
   await page.locator('[role="row"][data-symbol] [data-row-link]').first().focus();
   await page.keyboard.press('End');
@@ -494,7 +470,6 @@ test('responsive: no horizontal page scroll at 1280x800 and below', async ({ pag
     );
     expect(overflow, `${size.width}px, too wide: ${wide.join(' | ')}`).toBeLessThanOrEqual(0);
     if (size.width === 390) {
-      // Phone is not designed; it must not break: name, price and change stay, and the row is still a link.
       await expect(page.locator('[data-symbol="BTC/USDT"] [data-row-link]')).toBeVisible();
       await expect(page.locator('[data-symbol="BTC/USDT"] [data-slot="pct"]')).toBeVisible();
     }
@@ -527,7 +502,6 @@ test('with two top cards, the two share the row (no empty third) (critic M8)', a
   const count = await cards.count();
   const widths = await cards.evaluateAll((nodes) => nodes.map((node) => Math.round(node.getBoundingClientRect().width)));
   const row = await page.getByTestId('mkt-cards').evaluate((node) => Math.round(node.getBoundingClientRect().width));
-  // However many cards are drawn (one to three), together with their gaps they fill the row.
   expect(widths.reduce((a, b) => a + b, 0) + (count - 1) * 24).toBeGreaterThanOrEqual(row - 2);
 });
 

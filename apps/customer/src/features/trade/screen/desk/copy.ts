@@ -1,9 +1,7 @@
 import { defineCopy } from '../../../../shared/i18n';
 
 // English source only (UI-SPEC §4.4); other languages fall back to English. Curly apostrophes on purpose.
-// Money words only: no internal terms, no raw service codes (refusals come from data/refusals.ts).
 const messages = {
-  // Page and states
   'Spot desk': 'Spot desk',
   'Couldn’t load this market': 'Couldn’t load this market.',
   'Try again': 'Try again',
@@ -13,7 +11,6 @@ const messages = {
   'Market closed title': 'This market isn’t open',
   'Market closed body': 'You can’t trade it right now. You can still look at its price and chart.',
 
-  // Ticker strip
   'Pair favourite add': 'Add {pair} to favorites',
   'Pair favourite remove': 'Remove {pair} from favorites',
   'Choose a market': 'Choose a market',
@@ -31,7 +28,6 @@ const messages = {
   'Price up': 'Price went up',
   'Price down': 'Price went down',
 
-  // Markets panel
   Markets: 'Markets',
   'Search markets': 'Search markets',
   Favorites: 'Favorites',
@@ -73,7 +69,6 @@ const messages = {
   'Smallest order value': 'Smallest order value',
   'Fee rule': 'The fee for an order is shown with the order check and again before you confirm.',
 
-  // Order book
   'Order book': 'Order book',
   'Last trades': 'Last trades',
   'Book view both': 'Show bids and asks',
@@ -93,7 +88,6 @@ const messages = {
   'Sell share': '{value}% S',
   'Buy and sell share': 'Share of buy and sell volume shown: {buy}% buy, {sell}% sell',
 
-  // Order form
   'Order form': 'Order form',
   Limit: 'Limit',
   Market: 'Market',
@@ -287,7 +281,6 @@ const messages = {
   'Still checking': 'We haven’t found it. It may still arrive: check again in a moment.',
   'Settled filled': 'Checked: your order is {status}. Filled {filled} of {amount} {asset}.',
 
-  // Order types the market does not take, and time in force
   'More order types': 'More',
   'More order types label': 'Other order types (not available)',
   'Move to band edge': 'Move my price to the band edge, {price} {asset}',
@@ -363,7 +356,6 @@ const messages = {
   'Not placed title': 'Order not placed',
   'Not placed body': 'The market refused this order. Nothing was traded.',
 
-  // Fees, per order and as listed
   'Fee maker': 'Fee {rate} · maker',
   'Rebate maker': 'Rebate up to {rate} · maker',
   'Fee taker': 'Fee {rate} · taker',
@@ -371,7 +363,6 @@ const messages = {
   'Fee yours title':
     'Your maker and taker rates on this market, at your fee tier and after any rank discount. The rate on the left is what this order pays.',
 
-  // Changing and cancelling open orders
   'Average price': 'Average price',
   Cost: 'Cost',
   'Tag post only': 'Post only',
@@ -420,7 +411,6 @@ const messages = {
   'Edit refused finished': 'That order has already finished, so it can’t be changed.',
   'Edit refused funds': 'Not enough funds for the larger amount.',
   'Edit refused replace': 'That change needs a new order. Change the price to replace it.',
-  // Ledger history and statement export
   'Ledger tab': 'Ledger',
   'Ledger history': 'Ledger history',
   'Ledger loading': 'Reading your ledger…',
@@ -472,7 +462,6 @@ const messages = {
   'Statement saved': 'Saved {name}.',
   'Statement save failed': 'We couldn’t download the file. Try again.',
   'Statement save mismatch': 'The file didn’t match its fingerprint, so it wasn’t saved. Try again.',
-  // Dead-man switch (cancel-all-after)
   'Dead man off': 'Auto-cancel: off',
   'Dead man on': 'Auto-cancel at {time}',
   'Dead man checking': 'Auto-cancel: checking…',
@@ -539,7 +528,6 @@ const messages = {
 
   Dismiss: 'Dismiss',
 
-  // Data status
   'Status chip ok': 'Data OK',
   'Status chip delayed': 'Data delayed',
   'Status chip problem': 'Data problem',
@@ -565,7 +553,6 @@ const messages = {
   'Status off': 'Sign in to see',
   'Status note': 'Prices and balances refresh every few seconds; this is not a live stream.',
 
-  // Review dialog
   'Review buy': 'Review your buy',
   'Review sell': 'Review your sell',
   'Review intro': 'Check these numbers. Nothing is sent until you confirm.',
@@ -596,7 +583,6 @@ const messages = {
   Placing: 'Placing…',
   'Not sent': 'Nothing was sent.',
 
-  // Bottom strip
   'Open orders': 'Open orders',
   'Order history': 'Order history',
   'Trade history': 'Trade history',
@@ -710,10 +696,6 @@ const messages = {
   'Market price word': 'Market',
 } as const;
 
-/**
- * The chart's own words in the languages the app writes (packages/i18n: en, es and fr). Every other desk string falls
- * back to English (C-embed-feed-ops-03, J-charts-desk-07 #7).
- */
 export const deskCopy = defineCopy('trade.desk', messages, {
   fr: {
     Chart: 'Graphique',

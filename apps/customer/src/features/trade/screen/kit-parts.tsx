@@ -4,19 +4,12 @@ import { Skeleton } from '@intafaced/ui/lit/templates';
 import { useModalDialog } from '../../../shared/modal-dialog';
 import { uiCopy } from '../../../shared/ui-copy';
 
-/**
- * The trade screens' shared parts drawn only from the Volt kit (intafaced issue 9564): the buy card, the order and trade
- * tables and the recurring buy use them, wherever they are shown. Each keeps the words, roles and ids of the old kit's
- * part it replaces (`StateBlock`, `Dialog`, `AlertDialog`), so a person or a test reads the same thing.
- */
-
 export interface KitAction {
   label: string;
   onClick?: () => void;
   href?: string;
 }
 
-/** A link that looks like a kit button: the kit's Button draws a `<button>`, and a link must stay a link. */
 export function LinkButton({
   href,
   tone = 'secondary',
@@ -54,7 +47,6 @@ export type KitStateProps = { testId?: string } & (
   | { kind: 'refused'; title: string; body: ReactNode; code?: string | null; action?: KitAction }
 );
 
-/** Loading, nothing yet, a failed read with Try again, or a refusal in words: the four states a shared part shows. */
 export function KitState(props: KitStateProps) {
   if (props.kind === 'loading')
     return (
@@ -89,11 +81,6 @@ export function KitState(props: KitStateProps) {
   );
 }
 
-/**
- * A modal dialog on the native element, open while it is drawn: focus stays inside and returns after, Escape closes it.
- * `alert` makes it an alert dialog (a review or a confirmation): no close mark and no closing by the backdrop, as the old
- * kit's AlertDialog. `description` names what the dialog is about to assistive tech, as the old DialogDescription did.
- */
 export function KitDialog({
   title,
   description,
@@ -152,11 +139,6 @@ export function KitDialog({
   );
 }
 
-/**
- * What a person typed in an amount box, as a decimal string with a "." mark, or null to refuse the keystroke: a second
- * decimal mark, or more decimals than `places`. Letters and spaces are dropped. "," counts as the decimal mark. The rule
- * the old kit's amount box kept, so the box still refuses what it refused.
- */
 export function typedDecimal(raw: string, places: number): string | null {
   const kept = raw.replace(/[^0-9.,]/g, '');
   const marks = kept.match(/[.,]/g)?.length ?? 0;

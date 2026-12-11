@@ -55,7 +55,6 @@ describe('follow-ups queue', () => {
   });
 
   it('words due dates plainly, in local calendar days (never hours) and in the same words as the list and the open enquiry', () => {
-    // NOW is 08:00 UTC. Pin the clock zone so "yesterday" means the same day everywhere this runs.
     const zone = process.env.TZ;
     process.env.TZ = 'UTC';
     try {
@@ -317,7 +316,6 @@ describe('plain wording', () => {
     );
     expect(withText).toContain('Could you join a call on Friday?');
     expect(withText).toContain('adm-message-text');
-    // Text is shown as text, never as markup.
     const hostile = renderToStaticMarkup(<MessageItem message={{ ...base, staffText: '<img src=x onerror=alert(1)>' }} owners={owners} />);
     expect(hostile).not.toContain('<img');
     expect(hostile).toContain('&lt;img src=x onerror=alert(1)&gt;');

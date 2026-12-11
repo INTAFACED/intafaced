@@ -22,36 +22,29 @@ import { createOutreachFixture, seedTestEnquiries, FixtureError } from './fixtur
 
 const repo = resolve(import.meta.dirname, '../../..');
 const rebuild = process.argv.includes('--rebuild');
-// Opt-in: also serve the questionnaire to phones on the same Wi-Fi. The founder console stays
-// on localhost because it refuses plain-HTTP origins other than localhost by design.
 const lan = process.argv.includes('--lan');
 const PUBLIC_PORT = Number(process.env.PREVIEW_PUBLIC_PORT ?? 4400);
 const ADMIN_PORT = Number(process.env.PREVIEW_ADMIN_PORT ?? 4401);
 const invitationDist = join(repo, 'apps/invitation/dist');
 const adminDir = join(repo, 'apps/admin');
 
-// The privacy contact and retention notice Nitro approved on 2026-10-11; the real join build sets the same values.
 const PUBLIC_NOTICE = {
   OUTREACH_CONTACT_URL: 'mailto:privacy@intafaced.com',
   OUTREACH_RETENTION_NOTICE:
     'Inactive enquiries become due for deletion six calendar months after our last meaningful contact. We review ongoing discussions separately. Outreach backups expire within 30 days, and deletion records are applied before restored contacts become available.',
 };
 
-// The questionnaire has its sticky action at the bottom; the console has its header at the top.
-// The label is added a second after load so it never races React hydration of the console.
 const LABEL = (edge) =>
   `<script>(()=>{const show=()=>{if(document.getElementById('intafaced-preview-label'))return;const l=document.createElement('div');l.id='intafaced-preview-label';l.setAttribute('role','note');l.textContent='Local preview · test data · not live';l.style.cssText='position:fixed;${edge}:8px;left:50%;transform:translateX(-50%);z-index:2147483647;pointer-events:none;font:600 10px/1 system-ui,sans-serif;letter-spacing:.08em;text-transform:uppercase;color:#C8F64A;background:rgba(12,14,13,.82);border:1px solid rgba(200,246,74,.35);padding:5px 10px;border-radius:999px;white-space:nowrap';document.body.appendChild(l);if('${edge}'==='bottom')document.body.style.paddingBottom='40px';};const later=()=>setTimeout(show,1000);document.readyState==='complete'?later():addEventListener('load',later);})();</script>`;
 const label = (html, edge) => (html.includes('</body>') ? html.replace('</body>', `${LABEL(edge)}</body>`) : html + LABEL(edge));
 
 function pnpm(args, env = {}) {
-  // Reuse the pnpm that launched us: a JS entry runs under this node, a standalone binary runs directly.
   const viaPnpm = process.env.npm_execpath;
   const [command, prefix] = !viaPnpm ? ['pnpm', []] : /\.[cm]?js$/.test(viaPnpm) ? [process.execPath, [viaPnpm]] : [viaPnpm, []];
   const result = spawnSync(command, [...prefix, ...args], { cwd: repo, stdio: 'inherit', env: { ...process.env, ...env } });
   return result.status === 0;
 }
 
-/** The last commit that touched anything the three builds read, so tooling-only commits skip a rebuild. */
 function head() {
   try {
     const inputs = ['apps/invitation', 'apps/admin', 'packages', 'pnpm-lock.yaml'];
@@ -83,7 +76,7 @@ function ensureBuilt() {
   }
   if (!fresh(stamps.admin)) {
     console.log('Building the founder console…');
-    // next/font fetches Inter from Google Fonts at build time and that fetch is occasionally flaky.
+    // External: next/font fetches Inter from Google Fonts at build time and that fetch is occasionally flaky.
     let built = false;
     for (let attempt = 1; attempt <= 3 && !built; attempt += 1)
       built = pnpm(['--filter', '@intafaced/admin', 'run', 'build'], { NEXT_TELEMETRY_DISABLED: '1' });
@@ -163,7 +156,6 @@ function questionnaireServer(fixture) {
         return reply(response, 200, { result: { data: fixture.publicApi[call[1]](await readJson(request)) } });
       } catch (error) {
         const { status, code } = failure(error);
-        // The public client reads the bare error message, as served by the edge.
         return reply(response, status === 500 ? 503 : 400, { error: { message: code } });
       }
     }
@@ -199,7 +191,6 @@ function edgeServer(fixture) {
   };
 }
 
-/** Forwards the founder console unchanged except for the preview label on HTML pages. */
 function consoleProxy(nextPort) {
   return (request, response) => {
     const headers = { ...request.headers };
@@ -249,7 +240,6 @@ async function main() {
   servers.push(edge);
 
   const nextPort = await freePort();
-  // Claim the console port before starting Next, so a busy port never leaves Next running alone.
   servers.push(...(await listenLocal(consoleProxy(nextPort), ADMIN_PORT)));
   const adminOrigin = `http://localhost:${ADMIN_PORT}`;
   const next = spawn(
@@ -261,10 +251,8 @@ async function main() {
         ...process.env,
         ADMIN_ORIGIN: adminOrigin,
         EDGE_URL: `http://127.0.0.1:${edgePort}`,
-        // Local-only session key, regenerated each run; never a deployment secret.
         ADMIN_SESSION_SECRET: (await import('node:crypto')).randomBytes(32).toString('base64url'),
         APP_ENV: 'dev',
-        // Launch scope: the founder CRM only; the exchange modules answer 404.
         ADMIN_MODULES: 'crm',
         NEXT_TELEMETRY_DISABLED: '1',
       },
@@ -286,7 +274,6 @@ async function main() {
   });
 
   let ready = false;
-  // Up to two minutes: Next starts slowly when the Mac is busy with other builds.
   for (let i = 0; i < 400 && !ready; i += 1) {
     ready = await fetch(`http://127.0.0.1:${nextPort}/login`, { headers: { host: `localhost:${ADMIN_PORT}` } }).then(
       (r) => r.ok,

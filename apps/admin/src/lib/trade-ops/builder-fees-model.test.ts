@@ -68,7 +68,6 @@ describe('builder-fee versions in the Fees room', () => {
       [VENUE]: { defaultGroup: 'spot', marketGroups: { 'BTC-PERP': 'perpetuals' }, groups: { spot: '100', perpetuals: '1' } },
     });
     expect(base.schedule.builderFees).toEqual(row('2', '', '2').schedule.builderFees);
-    // The route reads the same draft back from the browser's body.
     expect(parseDraft(JSON.parse(JSON.stringify(edited)))).toEqual(edited);
   });
 
