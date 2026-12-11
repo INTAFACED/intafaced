@@ -59,6 +59,12 @@ export function mailFields(message: LocalMailMessage): ReadonlyArray<readonly [s
     });
 }
 
+const MAIL_PURPOSE_UNKNOWN = 'auth.mail_purpose_unknown';
+
+function unknownPurpose(purpose: never): never {
+  throw new Error(`${MAIL_PURPOSE_UNKNOWN}: no mail is made for purpose ${JSON.stringify(String(purpose)).slice(0, 80)}`);
+}
+
 function mailFieldText(message: LocalMailMessage): string {
   const purpose = message.purpose ?? 'password-reset';
   if (purpose === 'password-changed') {
@@ -119,7 +125,9 @@ function mailFieldText(message: LocalMailMessage): string {
       ? `confirm-email?token=${encodeURIComponent(message.code)}`
       : purpose === 'email-change'
         ? `changeEmail?code=${encodeURIComponent(message.code)}`
-        : `completePasswordReset?code=${encodeURIComponent(message.code)}`;
+        : purpose === 'password-reset'
+          ? `completePasswordReset?code=${encodeURIComponent(message.code)}`
+          : unknownPurpose(purpose);
   const pin = purpose === 'email-confirm' && message.pin ? ` code=${message.pin.replace(/\D/g, '')}` : '';
   return `expires=${message.expiresAt.toISOString()}${pin} link=${link}`;
 }
