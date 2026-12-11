@@ -1482,6 +1482,8 @@ test("#14902: a viewer's own Access email signs up with its code filled for them
   }
 });
 
+// Catches: the page's beacon filing the browser's ResizeObserver loop notice as an app crash again (#14917); it is an
+// ordinary error event from the page's own address, so the origin filter, types and the #12399 test all let it through.
 test("#14917: the browser's ResizeObserver loop notice is no crash of the app's code, so the page's script sends no beacon for it", async () => {
   const vm = await import('node:vm');
   const { WATCH_SCRIPT, BEACON_PATH } = await import('./beta-front.mjs');
