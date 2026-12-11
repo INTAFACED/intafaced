@@ -1387,7 +1387,9 @@ export function withTextDiffs(diff, textOf) {
       const m = /^diff --git a\/\S+ b\/(\S+)\n/u.exec(part);
       if (!m || !SOURCE_TEXT.test(m[1]) || !/^Binary files .* differ$/mu.test(part)) return part;
       const text = String(textOf(m[1]) ?? '');
-      return text.startsWith('diff --git ') ? text.replaceAll('\0', '\u2400').replace(/\n?$/u, '\n') : part;
+      const heads = text.match(/^diff --git .*$/gmu) ?? [];
+      const own = heads.length === 1 && heads[0] === `diff --git a/${m[1]} b/${m[1]}` && text.startsWith(heads[0]);
+      return own ? text.replaceAll('\0', '\u2400').replace(/\n?$/u, '\n') : part;
     })
     .join('');
 }
@@ -1401,10 +1403,14 @@ async function sourcesAsText(diff, pull, repo) {
     if (!SHA40.test(mergeBase)) throw new Error(`no merge base (HTTP ${c.status})`);
     execFileSync('git', ['-C', ws, 'fetch', '--no-tags', '--quiet', '--depth=1', 'origin', mergeBase, pull.head], { stdio: 'ignore' });
     const text = withTextDiffs(diff, (p) =>
-      execFileSync('git', ['-C', ws, 'diff', '--text', '--no-color', '--no-ext-diff', mergeBase, pull.head, '--', p], {
-        encoding: 'utf8',
-        maxBuffer: 64 << 20,
-      }),
+      execFileSync(
+        'git',
+        ['--literal-pathspecs', '-C', ws, 'diff', '--text', '--no-color', '--no-ext-diff', mergeBase, pull.head, '--', p],
+        {
+          encoding: 'utf8',
+          maxBuffer: 64 << 20,
+        },
+      ),
     );
     console.log(`text diffs: ${binarySources(diff).length} source file(s) GitHub showed as binary, read as text`);
     return text;

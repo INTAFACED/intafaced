@@ -393,4 +393,16 @@ test('a source GitHub shows as binary is replaced by its text diff; real binarie
     diff,
     'no text diff read keeps the binary line',
   );
+  const magic = binPart(':(exclude)*.ts');
+  const other = file('services/svc-b/src/other.js', ['x']);
+  assert.equal(
+    withTextDiffs(magic, () => other),
+    magic,
+    "another path's diff never stands in for the binary file",
+  );
+  assert.equal(
+    withTextDiffs(binPart('a.ts'), () => file('a.ts', ['x']) + other),
+    binPart('a.ts'),
+    'more than its own section keeps the binary line',
+  );
 });
