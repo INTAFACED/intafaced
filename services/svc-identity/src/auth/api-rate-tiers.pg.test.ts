@@ -90,6 +90,7 @@ const migrations = readdirSync(drizzleDir)
   };
 
   describe('the tiers in force', () => {
+    // Catches: the tiers in force inventing a default when the owner value is blank (floor 8: a blank owner value refuses), so the edge would meter on a guess; types allow any policy and no other test reads the tier table with a blank owner value.
     it('are the owner value until a founder saves a tier, and blank while the owner value is blank', async () => {
       expect(await ratePolicyInForce(db.sql, OWNER)).toEqual(OWNER);
       expect(await ratePolicyInForce(db.sql, null)).toBeNull();
@@ -100,6 +101,7 @@ const migrations = readdirSync(drizzleDir)
   });
 
   describe('a founder sets a tier', () => {
+    // Catches: a save that changes the tier without its audit row, or an audit row whose "before" is not the value it replaced; the row is written in SQL that types and schemas do not check, and the journey reads only one save.
     it('saves the tier with exactly one audit entry naming the founder, the value before, the value after and why', async () => {
       const desk = await setRateTier(db.sql, OWNER, {
         actorId: FOUNDER,
@@ -134,6 +136,7 @@ const migrations = readdirSync(drizzleDir)
       expect(again.audit[0]).toMatchObject({ burstBefore: 70, refillPerMinuteBefore: 1100, refillPerMinute: 1000 });
     });
 
+    // Catches: the key exchange still handing the edge the owner value after a founder's save, so the saved tier is shown but never enforced; the exchange and the desk read the tiers through different calls, which types cannot tie together.
     it('is what a key exchange hands the edge', async () => {
       const session = await auth.register({
         handle: unique(),
@@ -152,6 +155,7 @@ const migrations = readdirSync(drizzleDir)
       expect((await auth.exchangeApiKey(secret)).rateLimit).toMatchObject({ tier: 'base', burst: 50, refillPerMinute: 900 });
     });
 
+    // Catches: a founder saving a tier the owner never set (or any tier while the owner value is blank), which would switch on metering the owner left off; the refusal is a runtime check against the owner value, beyond what the input schema knows.
     it('is refused, writing nothing, while the owner value is blank or for a tier it does not name', async () => {
       expect(
         await codeOf(setRateTier(db.sql, null, { actorId: FOUNDER, input: { tierId: 'base', burst: 1, refillPerMinute: 1, reason } })),
@@ -164,6 +168,7 @@ const migrations = readdirSync(drizzleDir)
       expect(await changes()).toBe(0);
     });
 
+    // Catches: a save that leaves sandbox above base, the per-user budget below a key's tier or a refill above the grant ceiling, which lets one key outspend its account; the cross-tier rule runs on the merged tiers, which no schema sees.
     it('is refused, writing nothing, when the tiers would not hold together', async () => {
       for (const input of [
         { tierId: 'sandbox' as const, burst: 61, refillPerMinute: 600 },
@@ -179,11 +184,13 @@ const migrations = readdirSync(drizzleDir)
       expect(await ratePolicyInForce(db.sql, OWNER)).toEqual(OWNER);
     });
 
+    // Catches: a saved row bringing back tiers the owner has since blanked, so the edge meters calls the owner switched off; only a read after a save with a blank owner value shows it, and the cases above read one or the other.
     it('keeps a blank owner value blank whatever was saved', async () => {
       await setRateTier(db.sql, OWNER, { actorId: FOUNDER, input: { tierId: 'base', burst: 50, refillPerMinute: 900, reason } });
       expect(await ratePolicyInForce(db.sql, null)).toBeNull();
     });
 
+    // Catches: two founders saving at once losing one audit entry or recording a stale "before" (it failed first while rows were ordered by the caller's clock); only a concurrent run against Postgres shows the lock missing.
     it('takes saves one at a time: two at once each write one entry, and the second’s "before" is the first', async () => {
       await Promise.all([
         setRateTier(db.sql, OWNER, { actorId: FOUNDER, input: { tierId: 'base', burst: 55, refillPerMinute: 1000, reason } }),

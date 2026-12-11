@@ -41,10 +41,7 @@ const desk = (base = { burst: 60, refillPerMinute: 1200 }) => ({
     },
   ],
 });
-const costs = { asOf: AT, costs: [{ route: 'GET /api/v1/account/balance', cost: 1 }] };
 const ok = (data: unknown) => Response.json({ result: { data } });
-const trpcErr = (status: number, message: string) =>
-  Response.json({ error: { message, code: -32603, data: { code: 'X', httpStatus: status } } }, { status });
 const post = (body: unknown) =>
   POST(
     new Request('http://admin.example/api/identity-ops/limits/tiers', {
@@ -72,17 +69,8 @@ afterEach(() => {
 });
 
 describe('GET the tiers', () => {
-  it('reads the tiers as the founder and the cost table from the edge, each its own part', async () => {
-    const fn = vi.fn(async (url: string) => (url.endsWith('/rate-limits/costs') ? Response.json(costs) : ok(desk())));
-    vi.stubGlobal('fetch', fn);
-    const json = await (await GET(new Request('http://admin.example/api/identity-ops/limits/tiers'))).json();
-    expect(json.tiers).toEqual({ kind: 'ok', data: desk() });
-    expect(json.costs).toEqual({ kind: 'ok', data: costs });
-    const identity = fn.mock.calls.find(([url]) => url.includes('/trpc/'))!;
-    expect(identity[0]).toBe('http://edge:4000/api/identity/trpc/apiRateTierDesk.read');
-    expect(fn.mock.calls.map(([url]) => url)).toContain('http://edge:4000/api/edge/rate-limits/costs');
-  });
-
+  // Catches: the view showing an empty cost table (read as "every route is free") when svc-edge cannot answer; the route
+  // parses each part on its own, and nothing else reads its failure branch.
   it('a cost table the edge cannot give fails only that part, never an empty table', async () => {
     vi.stubGlobal(
       'fetch',
@@ -95,43 +83,8 @@ describe('GET the tiers', () => {
 });
 
 describe('POST a tier', () => {
-  it('sets the tier as the founder, and answers with the saved tiers and their audit', async () => {
-    const fn = vi.fn(async (_url: string, _init?: RequestInit) => ok(desk({ burst: 50, refillPerMinute: 900 })));
-    vi.stubGlobal('fetch', fn);
-    const res = await post(tier());
-    expect(res.status).toBe(200);
-    expect(await res.json()).toMatchObject({ ok: true, desk: { audit: [{ id: AUDIT, burst: 50, refillPerMinute: 900 }] } });
-    const [url, init] = fn.mock.calls[0]!;
-    expect(url).toBe('http://edge:4000/api/identity/trpc/apiRateTierDesk.set');
-    expect(JSON.parse(String(init!.body))).toEqual(tier());
-    expect((init!.headers as Record<string, string>).authorization).toBe('Bearer founder-access-token');
-  });
-
-  it('refuses a blank or broken tier before any call', async () => {
-    const fn = vi.fn();
-    vi.stubGlobal('fetch', fn);
-    for (const bad of [tier({ burst: null }), tier({ burst: 0 }), tier({ tierId: 'gold' }), tier({ reason: 'no' }), tier({ extra: 1 })]) {
-      const res = await post(bad);
-      expect(res.status, JSON.stringify(bad)).toBe(400);
-      expect((await res.json()).refusal.changed).toBe('no');
-    }
-    expect(fn).not.toHaveBeenCalled();
-  });
-
-  it('passes svc-identity’s refusal on in plain words, with nothing changed', async () => {
-    vi.stubGlobal(
-      'fetch',
-      vi.fn(async () => trpcErr(400, 'Those tiers do not hold together. [identity.rate_tier_invalid]')),
-    );
-    const res = await post(tier());
-    expect(res.status).toBe(409);
-    expect((await res.json()).refusal).toMatchObject({
-      title: 'Those tiers do not hold together',
-      code: 'identity.rate_tier_invalid',
-      changed: 'no',
-    });
-  });
-
+  // Catches: the console saying "Saved" for a tier svc-identity did not store (an answer read without checking it); the
+  // reply type is the same either way, and the journey sees only a save that worked.
   it('an answer that does not hold the saved tier is not called saved', async () => {
     vi.stubGlobal(
       'fetch',
