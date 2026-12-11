@@ -184,6 +184,7 @@
         "apps/customer/tests/real-app/J-derivatives-03-hl-venue.pw.mjs",
         "apps/customer/tests/real-app/J-derivatives-03.pw.mjs",
         "apps/customer/tests/real-app/J-derivatives-04-venue.pw.mjs",
+        "apps/customer/tests/real-app/J-derivatives-35.pw.mjs",
         "project-state:tooling/beta/tester.mjs"
       ]
     },
@@ -1029,6 +1030,7 @@
         "apps/customer/tests/real-app/J-derivatives-02-custodial.pw.mjs",
         "apps/customer/tests/real-app/J-derivatives-04-custodial.pw.mjs",
         "apps/customer/tests/real-app/J-derivatives-34.pw.mjs",
+        "apps/customer/tests/real-app/J-derivatives-35.pw.mjs",
         "apps/customer/tests/real-app/futures-desk.mjs"
       ]
     },
@@ -1047,6 +1049,12 @@
       "role": "checkbox",
       "name": "I accept tier 2",
       "from": ["apps/customer/tests/real-app/J-derivatives-02-venue.pw.mjs"]
+    },
+    {
+      "kind": "role",
+      "role": "checkbox",
+      "name": "Open it anyway, inside my cool-down after a loss",
+      "from": ["apps/customer/tests/real-app/J-derivatives-35.pw.mjs"]
     },
     {
       "kind": "role",
@@ -1196,6 +1204,7 @@
       "from": ["apps/customer/tests/real-app/J-derivatives-06-custodial.pw.mjs"]
     },
     { "kind": "role", "role": "gridcell", "from": ["apps/customer/tests/real-app/J-derivatives-06-custodial.pw.mjs"] },
+    { "kind": "role", "role": "group", "name": "After a losing close", "from": ["apps/customer/tests/real-app/J-derivatives-35.pw.mjs"] },
     {
       "kind": "role",
       "role": "group",
@@ -1739,6 +1748,7 @@
       "name": "Margin ratio level for a margin call (%)",
       "from": ["apps/customer/tests/real-app/J-derivatives-06-venue.pw.mjs"]
     },
+    { "kind": "role", "role": "textbox", "name": "Minutes", "from": ["apps/customer/tests/real-app/J-derivatives-35.pw.mjs"] },
     { "kind": "role", "role": "textbox", "name": "New leverage (x)", "from": ["apps/customer/tests/real-app/J-derivatives-05.pw.mjs"] },
     {
       "kind": "role",
@@ -2026,6 +2036,13 @@
     { "kind": "testid", "name": "journal-trades", "from": ["apps/customer/tests/real-app/J-portfolio-18.pw.mjs"] },
     { "kind": "testid", "name": "liquidation-alerts", "from": ["apps/customer/tests/real-app/J-derivatives-07.pw.mjs"] },
     { "kind": "testid", "name": "liquidation-line", "from": ["apps/customer/tests/real-app/J-derivatives-25.pw.mjs"] },
+    { "kind": "testid", "name": "loss-cooldown", "from": ["apps/customer/tests/real-app/J-derivatives-35.pw.mjs"] },
+    { "kind": "testid", "name": "loss-cooldown-confirm", "from": ["apps/customer/tests/real-app/J-derivatives-35.pw.mjs"] },
+    { "kind": "testid", "name": "loss-cooldown-cooling", "from": ["apps/customer/tests/real-app/J-derivatives-35.pw.mjs"] },
+    { "kind": "testid", "name": "loss-cooldown-form", "from": ["apps/customer/tests/real-app/J-derivatives-35.pw.mjs"] },
+    { "kind": "testid", "name": "loss-cooldown-refused", "from": ["apps/customer/tests/real-app/J-derivatives-35.pw.mjs"] },
+    { "kind": "testid", "name": "loss-cooldown-saved", "from": ["apps/customer/tests/real-app/J-derivatives-35.pw.mjs"] },
+    { "kind": "testid", "name": "loss-cooldown-state", "from": ["apps/customer/tests/real-app/J-derivatives-35.pw.mjs"] },
     { "kind": "testid", "name": "margin-call", "from": ["apps/customer/tests/real-app/J-derivatives-26.pw.mjs"] },
     { "kind": "testid", "name": "margin-calls", "from": ["apps/customer/tests/real-app/J-derivatives-06-venue.pw.mjs"] },
     { "kind": "testid", "name": "margin-calls-room", "from": ["apps/customer/tests/real-app/J-derivatives-06-venue.pw.mjs"] },
