@@ -107,12 +107,7 @@ export function sumBinanceFillCommission(fills: unknown): { feePaid: Amount | nu
 }
 
 /**
- * External: Taker-sell commission as a fraction of quote notional.
- *
- * Binance applies a non-zero special rate in place of the standard rate, then
- * adds tax. A BNB discount means the fee may not be taken in the quote asset,
- * which this book cannot subtract from USDT, so that answer is unknown.
- * A reported zero is a rate. A missing field is not.
+ * External: Binance applies a non-zero special commission rate in place of the standard one, then adds tax; a BNB discount means the fee may not be in the quote asset.
  */
 export function binanceTakerSellCommissionRate(body: unknown): Amount | null {
   if (!body || typeof body !== 'object') return null;

@@ -225,6 +225,9 @@ function PointDetail({ point, onClose }: { point: EquityPoint; onClose: () => vo
     loss: r.dailyLoss ? money(r.dailyLoss.loss, r.dailyLoss.asset) : t('none_'),
     limit: r.dailyLoss ? money(r.dailyLoss.limit, r.dailyLoss.asset) : t('none_'),
     warned: r.dailyLoss ? when(r.dailyLoss.warnedAt) : t('none_'),
+    minutes: r.coolDown ? String(r.coolDown.minutes) : t('none_'),
+    lossAt: r.coolDown ? when(r.coolDown.lossAt) : t('none_'),
+    cooledWarned: r.coolDown ? when(r.coolDown.warnedAt) : t('none_'),
   };
   const figures: [string, string, string][] = [
     ['entry', t('fEntry'), displayAmount(tradePrice(trade.entryPrice, trade))],
@@ -240,6 +243,12 @@ function PointDetail({ point, onClose }: { point: EquityPoint; onClose: () => vo
       ? ([
           ['limit', t('fLimit'), args.limit],
           ['loss', t('fLoss'), args.loss],
+        ] as [string, string, string][])
+      : []),
+    ...(r.coolDown
+      ? ([
+          ['cool-down', t('fCoolDown'), t('fCoolDownMinutes', { minutes: r.coolDown.minutes })],
+          ['loss-at', t('fLossAt'), args.lossAt],
         ] as [string, string, string][])
       : []),
   ];

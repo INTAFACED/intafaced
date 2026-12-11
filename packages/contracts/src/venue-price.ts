@@ -1,15 +1,4 @@
-/**
- * External: A price we compute (a market order's worst price, a close's, a protection's) put on the venue's price rule, so the
- * venue never refuses an order for a price nobody typed. One rounding, used by the customer app and svc-trade.
- *
- * Hyperliquid's rule (`packages/venue-hyperliquid/src/wire.ts`, which refuses a price that breaks it): any whole
- * number, or at most 5 significant figures and no finer than the market's tick (`10^-(6 - szDecimals)` on perps,
- * `10^-(8 - szDecimals)` on spot, the tick svc-trade publishes). A price a person typed is never rounded here: one
- * that breaks the rule is refused with the venue's words.
- *
- * `toward` is the way the price moves: `down` for a buy's cap and `up` for a sell's floor, toward the market, so the
- * rounded price is never past the protection the review showed. Decimal strings in and out; never a float.
- */
+/** External: Hyperliquid accepts a price that is a whole number, or has at most 5 significant figures and is no finer than the market's tick. */
 export const VENUE_PRICE_SIG_FIGS = 5;
 
 const DECIMAL = /^\d+(\.\d+)?$/;

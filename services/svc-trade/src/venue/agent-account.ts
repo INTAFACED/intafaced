@@ -37,11 +37,7 @@ import type { UserVenueDoor } from './user-venue-door.js';
 import type { AccountFreezeRead } from '../quant/live-run/ports.js';
 import { assertNotSelfFrozen } from './self-freeze.js';
 
-/**
- * External: The name the assistant's key is approved under on its own sub-account. The sub-account keeps `assistant-<tail>`
- * (unique per owner); the key needs no tail, being the sub-account's only agent, and Hyperliquid takes an agent name of
- * at most 16 characters, which `assistant-<12 hex>` is not.
- */
+/** External: Hyperliquid takes an agent name of at most 16 characters. */
 const ASSISTANT_AGENT_NAME = 'assistant';
 
 export type AgentAccountCode =

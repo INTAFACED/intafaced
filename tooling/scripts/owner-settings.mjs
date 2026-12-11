@@ -1,32 +1,4 @@
 #!/usr/bin/env node
-/**
- * OWNER SETTINGS. One list of every value that is blank on purpose until the owner publishes it.
- *
- *   node tooling/scripts/owner-settings.mjs            write docs/OWNER-SETTINGS.md (local only, not committed)
- *   node tooling/scripts/owner-settings.mjs --json     print the same list as JSON
- *   node tooling/scripts/owner-settings.mjs --profile  print the TEST profile as shell exports (dev/test rigs only)
- *
- * Why: a blank price, limit, fee, timeout or provider setting refuses with a typed `<area>.<name>_unset`
- * code (AGENTS.md, product law). That is right, but the codes were spread over the code and no list showed
- * which setting makes a slice or journey refuse. This reads the code and builds the list.
- *
- * The list is built on demand and never committed (owner decision 2026-10-23). Almost every slice adds an
- * owner setting or a TEST value, so a committed copy changed in nearly every PR and made open PRs conflict with each
- * other on every merge. The code and the per-service TEST files are the truth; this file is a view of them.
- *
- * Sources (a text scan, nothing is run):
- *   1. `services/<name>/src/env.ts`: a setting is an owner setting when its own comment says "NO DEFAULT",
- *      "Never invent" or names an `*_unset` code. Its env name, comment and codes come from that block.
- *   2. Every other `'<area>.<name>_unset'` string in services, packages and apps: listed as a code with no env
- *      setting of its own. A code with `limit`, `window` or `page` in it is a page size the caller sends, not an
- *      owner value; the rest are owner values read from somewhere other than env.ts.
- *   3. `tooling/profiles/test-owner-values/<service>.json`: the labelled TEST values a test rig may load, one file per
- *      service, so slices in different services never edit the same file.
- *
- * The TEST profile is for the CX-8 rig and the local test stack only. Every value in it is labelled TEST in the
- * profile file, never a product default, and the loader refuses unless APP_ENV is dev or test. Real values are
- * set once by the owners before launch.
- */
 import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';

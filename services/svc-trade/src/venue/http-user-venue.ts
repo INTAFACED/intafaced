@@ -3,8 +3,11 @@ import {
   VenueRefusalError,
   decodeVenueWire,
   encodeVenueWire,
+  readFillPages,
   userVenueReads,
   type PreparedVenueAction,
+  type UserVenueAccount,
+  type UserVenueFillsPage,
   type UserVenue,
   type UserVenueDepositRoute,
   type UserVenueDescriptor,
@@ -131,10 +134,11 @@ export class HttpUserVenue implements Pick<UserVenue, 'venue' | 'submit' | 'watc
   static async connect(opts: HttpUserVenueOptions): Promise<ConnectedHttpUserVenue> {
     const info = await HttpUserVenue.info(opts);
     const client = new HttpUserVenue(info.venue, info.chainId, opts, info.depositRoute, info.walletReads);
-    return Object.assign(
-      client,
-      userVenueReads((path, body) => client.read(path, body)),
-    );
+    const reads = userVenueReads((path, body) => client.read(path, body));
+    return Object.assign(client, reads, {
+      fills: (account: UserVenueAccount, since: Date) =>
+        readFillPages(info.venue.id, (from) => client.read<UserVenueFillsPage>('/fills', { account, since: from }), since),
+    });
   }
 
   static async info(opts: HttpUserVenueOptions): Promise<HttpVenueInfo> {

@@ -186,7 +186,7 @@ function base32Decode(input) {
   return Buffer.from(out);
 }
 
-/** External: RFC 6238 TOTP (SHA-1, 30 s, 6 digits) — what any authenticator app computes. */
+/** External: RFC 6238 TOTP (SHA-1, 30 s, 6 digits). */
 function totpCode(secretBase32, atMs) {
   const counter = Buffer.alloc(8);
   counter.writeBigUInt64BE(BigInt(Math.floor(atMs / 1000 / 30)));

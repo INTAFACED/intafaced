@@ -1,14 +1,5 @@
 import { isProductionPosture } from '@intafaced/config';
 
-/**
- * A real server must not run WebAuthn against the development relying party.
- *
- * `WEBAUTHN_RP_ID` defaults to `localhost` and `WEBAUTHN_ORIGIN` to `http://localhost:3000` so a laptop works with
- * no setup. A production host that forgot to set them would (a) register passkeys bound to `localhost`, which can
- * never sign in at the real domain, and (b) accept `clientDataJSON.origin` values from a local page. The production-posture
- * scan in `loadEnv` only sees variables that are SET, so it cannot see a default; this checks the parsed values.
- * Messages name the variable, never the value.
- */
 export const WEBAUTHN_RP_UNPUBLISHED_CODE = 'identity.webauthn_rp_unpublished' as const;
 
 const LOCAL = /^(?:localhost|127(?:\.\d{1,3}){3}|\[?::1\]?|0\.0\.0\.0|[^.]+\.localhost)\.?$/i;

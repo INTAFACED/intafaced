@@ -20,7 +20,6 @@ export const PROFILES = Object.freeze({
     'quant',
     'academy',
     'customer',
-    // The join host, https://join.intafaced.com, is the beta's invitation site (beta-front.mjs frontJoin; project-state decision PR #4539).
     'invitation',
   ]),
 });
