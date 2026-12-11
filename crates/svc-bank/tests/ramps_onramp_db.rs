@@ -203,7 +203,8 @@ impl QuoteSource for TestQuotes {
             fee: if card { "0.50" } else { "0" }.to_owned(),
             rate: "1".to_owned(),
             pay_currency: Some("EUR".to_owned()),
-            expires_at: Some(Instant(now.0 + 10 * 60_000)),
+            // AT: the source publishes no expiry at all.
+            expires_at: (ask.country != "AT").then_some(Instant(now.0 + 10 * 60_000)),
             delivery_estimate: (!card).then(|| "TEST 1 business day".to_owned()),
         }))
     }
@@ -940,6 +941,18 @@ fn with_a_rate_source_each_way_has_its_own_quote_a_blank_estimate_stays_blank_an
             ("standIn", Json::Null),
             ("payStandIn", Json::Null),
         ])
+    );
+    // Catches: an on-ramp quote kept with an expiry nobody published (e.g. a 60 s one invented) when the rate source gives none (#15153); expires_at is an Option the code may fill, and every other source here publishes one.
+    let before = b.count("SELECT count(*) FROM bank.ramp_onramp_quotes");
+    let at = methods(&door, ADA, "20", "at");
+    assert_eq!(s(method(&at, "bank_transfer"), "quote"), "null");
+    assert_eq!(
+        s(method(&at, "bank_transfer"), "blocker"),
+        "bank.onramp_rate_unset"
+    );
+    assert_eq!(
+        b.count("SELECT count(*) FROM bank.ramp_onramp_quotes"),
+        before
     );
 }
 
