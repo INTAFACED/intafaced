@@ -15,7 +15,6 @@ import { HL_TESTNET_API_URL, assertTestnetUrl } from './signing.js';
 
 export const HL_TESTNET_VENUE_ID = 'hyperliquid-testnet';
 export const HL_TESTNET_BRIDGE_CHAIN_ID = 421_614;
-/** External: The most orders one `cancel_orders` names on this venue: ours, as Hyperliquid publishes none (see the descriptor). */
 export const HL_CANCELS_PER_ACTION = 20;
 /** External: Hyperliquid's own rules on `scheduleCancel` (exchange endpoint, "Schedule cancel (dead man's switch)"). */
 export const HL_SCHEDULED_CANCEL = {
@@ -23,12 +22,6 @@ export const HL_SCHEDULED_CANCEL = {
   firesPerDay: 10,
 } as const;
 
-/**
- * External: The most orders one `place_orders` signs together on this venue, declared as the descriptor's `ordersPerAction`.
- * Hyperliquid's `order` action takes a list of orders, signed once and each answered on its own, with grouping `na`,
- * which links none of them (so a stop or target is never sent beside its entry). It publishes no cap on orders in one
- * action, only their weight (1, plus 1 per 40); this cap is ours: up to 10, which weighs 1.
- */
 export const HL_ORDERS_PER_ACTION = 10;
 
 export const PERP_COLLATERAL_ASSET = 'USDC-PERP';
@@ -135,11 +128,7 @@ export interface HyperliquidTestnetOptions {
   readonly clock?: () => Date;
   readonly timeoutMs?: number;
   readonly nonceSource?: HyperliquidNonceSource;
-  /**
-   * External: The chain the person's wallet is on when it signs a user-signed action (approve agent, withdraw, a transfer): the
-   * EIP-712 domain's chain id and the action's `signatureChainId`. A wallet refuses a domain on any other chain, and the
-   * venue takes whichever chain the action names. Defaults to the app's chain, `WALLET_CHAIN_ID`.
-   */
+  /** External: A wallet refuses an EIP-712 domain on any chain other than the one it is on when it signs a user-signed action. */
   readonly walletChainId?: number;
   readonly shareReads?: boolean;
   readonly ownRead?: () => boolean;
@@ -156,11 +145,6 @@ export interface HyperliquidTestnetOptions {
   readonly budget?: VenueWeightBudget;
   readonly keepMs?: Readonly<Record<string, number>>;
   readonly lane?: () => VenueLane;
-  /**
-   * External: The HIP-3 perp DEXs whose markets are listed beside the main one: Hyperliquid lists its stock, index and
-   * gold perpetuals on DEXs a deployer runs (`xyz`), each read apart (`metaAndAssetCtxs` with `dex`). Named, not every
-   * DEX: the test network lists hundreds, most of them empty, and each read weighs 20. Defaults to none.
-   */
   readonly perpDexs?: readonly string[];
   readonly warn?: (message: string) => void;
   readonly readBackGapMs?: number;
@@ -193,12 +177,6 @@ export interface HlMarket {
   readonly dex: HlDex | null;
 }
 
-/**
- * External: A HIP-3 DEX as the venue lists it: its name, its own name for itself, and the collateral its deployer set for its
- * markets (`meta` with `dex`: `collateralToken`, a `spotMeta` token index), or null where the listing names no token
- * `spotMeta` lists. Each DEX keeps its own margin, apart from the main account ("each perp dex features independent
- * margining", Hyperliquid's HIP-3 page, read 7 Dec 2026).
- */
 export interface HlDex {
   readonly name: string;
   readonly fullName: string;
@@ -308,16 +286,10 @@ export abstract class HyperliquidCore {
       sequencedDepth: false,
       proofLevel: 'partner-sandbox',
       figureStaleAfterMs: 60_000,
-      // External: An order, cancel or leverage change is an L1 action whose EIP-712 domain names chain 1337 (signing.ts L1_DOMAIN),
-      // which no wallet signs on: it is signed by the trading session's agent key, approved once by the owner's wallet.
+      // External: An order, cancel or leverage change is an L1 action whose EIP-712 domain names chain 1337, which no wallet signs on.
       tradesSignedBy: 'session_key',
-      // External: Hyperliquid's "Nonces and API wallets": a master account keeps one unnamed agent and up to three named ones; a fourth
-      // name is refused. The trading session's key, the protections, grid and auto top-up keys are each named.
+      // External: Hyperliquid's "Nonces and API wallets": a master account keeps one unnamed agent and up to three named ones; a fourth name is refused.
       namedAgentsOnMain: 3,
-      // External: `cancel_orders`: Hyperliquid's `cancelByCloid` names any resting order by its client id, so an order this page
-      // or this stack did not place (another browser's, or a run's that was cut short) is still cancelled from the desk.
-      // Hyperliquid publishes no cap on cancels in one action, only their weight (1, plus 1 per 40); this adapter declares
-      // ours: up to 20, which weighs 1.
       cancelsPerAction: HL_CANCELS_PER_ACTION,
       scheduledCancel: { minLeadMs: HL_SCHEDULED_CANCEL.minLeadMs, firesPerDay: HL_SCHEDULED_CANCEL.firesPerDay },
       ordersPerAction: HL_ORDERS_PER_ACTION,
@@ -715,14 +687,7 @@ export abstract class HyperliquidCore {
     return { bySymbol, byCoin };
   }
 
-  /**
-   * External: The live markets of each named HIP-3 DEX. `perpDexs` lists the main DEX first (as null), then each HIP-3 DEX
-   * by its index; a market's asset number is 100000 + that index × 10000 + its index in the DEX's own listing
-   * (Hyperliquid's asset-ids docs). Its coin already carries the DEX (`xyz:TSLA`), and so does its symbol
-   * (`xyz:TSLA-PERP`). A market the venue flags delisted, or with no open interest, is not listed: on the venue, a DEX
-   * keeps delisted tickers with frozen prices far from the live one. A named DEX the venue doesn't list, or whose read
-   * fails, is left out with a warning naming it, so the main listing and every other DEX stay up.
-   */
+  /** External: A HIP-3 market's asset number is 100000 + the DEX's index × 10000 + its index in the DEX's own listing (Hyperliquid's asset-ids docs). */
   private async readDexMarkets(tokens: ReadonlyMap<number, DexTokenRow>): Promise<(HlMarket & { canonical: boolean })[]> {
     if (this.perpDexs.length === 0) return [];
     let dexs: Json[];

@@ -282,11 +282,7 @@ function fix(target, construct) {
     if (!(start?.type === 'CallExpression' && text(q, start.callee) === 'z.unknown' && start.arguments.length === 0))
       return { why: 'its z.unknown() is not written here as z.unknown()' };
     if (methods.some((m) => !WRAPPERS.includes(m))) return { why: `its z.unknown() carries ${methods.join(', ')}` };
-    // External: zod 4: a key `z.unknown()` is required (absent is refused), so `jsonValueSchema` with the same chain accepts the
-    // same values. An absent key's refusal is in zod's own words, which a 400 sends: `z.unknown()` accepts undefined and
-    // the object then refuses it as `expected nonoptional`, where `z.json()` refuses it as a union of six kinds. Unless
-    // its chain lets the key be absent, it becomes `jsonValueSchema.optional().nonoptional()`, which refuses it in the
-    // same words (and the export writes as `jsonValueSchema`, required), so the service's wire replay reads no difference.
+    // External: zod 4 requires a key `z.unknown()` (absent is refused as `expected nonoptional`), unlike `z.json()`.
     const absent = methods.includes('optional') || methods.includes('nullish');
     const json = absent ? 'jsonValueSchema' : 'jsonValueSchema.optional().nonoptional()';
     return { q, edit: { start: start.start, end: start.end, text: json }, needs: 'jsonValueSchema' };

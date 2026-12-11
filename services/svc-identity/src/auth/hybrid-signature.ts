@@ -1,8 +1,5 @@
 /**
- * External: The one verifier of hybrid signatures: ML-DSA-65 (FIPS 204) and ECDSA P-256 over the same text. It answers
- * true only when the algorithm is one it knows, the key and the signature name that same algorithm, and both halves
- * verify; a missing, malformed or tampered half is false, never an exception. Node 22 has no ML-DSA, so that half is
- * `@noble/post-quantum`; the P-256 half is Node's own crypto.
+ * External: Node 22 has no ML-DSA, so that half is `@noble/post-quantum`.
  */
 import { createPublicKey, verify } from 'node:crypto';
 import { ml_dsa65 } from '@noble/post-quantum/ml-dsa.js';

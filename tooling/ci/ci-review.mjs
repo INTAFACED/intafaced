@@ -1067,8 +1067,7 @@ export async function indexHead(dir) {
   };
   const tree = await readTree(repo, pull.head, process.env.GH_TOKEN, json);
   const name = reviewIndexName(tree);
-  // External: A re-run attempt finds its run's index already there: it never deletes it (an upload that failed after a delete
-  // would leave an earlier attempt's FAIL unindexed) and never uploads a second of the same name (GitHub refuses that).
+  // External: GitHub refuses a second artifact of the same name in one run.
   const runId = process.env.GITHUB_RUN_ID;
   const earlier = ((await json(`/repos/${repo}/actions/runs/${runId}/artifacts?name=${name}&per_page=100`))?.artifacts ?? []).filter(
     (a) => a?.name === name,

@@ -98,7 +98,7 @@ if (files.length === 0) {
   process.exit(1);
 }
 
-/** @type {Map<string, string>} rel → stripped content for skipping files */
+/** @type {Map<string, string>} */
 const skipping = new Map();
 for (const file of files) {
   let raw;

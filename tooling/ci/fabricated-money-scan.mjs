@@ -12,10 +12,6 @@ const METADATA_JSON = new Set(['apps/customer/src/app/beta-screens.json', 'apps/
 export const DEDICATED_DEMO_SURFACES = new Set(['apps/customer/src/app/kit/VoltKit.tsx', 'apps/customer/src/app/kit/KitParts.tsx']);
 
 /**
- * Confirmed empty-holdings zero displays, ratcheted by exact file and exact text (multiset).
- * Both render `$0.00` ONLY inside `if (empty)` after the balance service confirmed zero holdings.
- * Never add unverified defaults here.
- *
  * @type {Record<string, string[]>}
  */
 export const EMPTY_STATE_ZEROS = {
@@ -24,9 +20,6 @@ export const EMPTY_STATE_ZEROS = {
 };
 
 /**
- * The three money-shaped literal patterns, carried over from the retired scan, refined to exclude
- * dotted versions/IPs (`203.0.113.10`), ISO timestamps (`T00:00:00.000Z`), and CSS/time units (`0.12 ms`, `1.25rem`).
- *
  * @type {{ name: string, pattern: RegExp }[]}
  */
 export const MONEY_SHAPES = [
@@ -530,10 +523,8 @@ function stripNestedJsxTagsAndI18n(expr) {
 }
 
 /**
- * Scan one production source file and return all findings.
- *
  * @param {string} source
- * @param {string} relPath - repo-relative POSIX path
+ * @param {string} relPath
  * @returns {{ file: string, line: number, rule: string, text: string }[]}
  */
 export function scanSource(source, relPath) {
@@ -752,8 +743,6 @@ function* walk(dir) {
 }
 
 /**
- * Scan every surface under `rootDir` and compare against the ratcheted `allowlist`.
- *
  * @param {string} rootDir
  * @param {{ surfaces?: string[], allowlist?: Record<string, string[]> }} [options]
  */

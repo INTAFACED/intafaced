@@ -147,6 +147,8 @@ import { SqlRiskAlertStore } from './venue/risk-alerts-store.js';
 import { busProfitLockNotices, VenueProfitLocks } from './venue/profit-lock.js';
 import { ageProfitLock, SqlProfitLockStore } from './venue/profit-lock-store.js';
 import { VenueDailyLossLimits } from './venue/daily-loss-limit.js';
+import { VenueCoolDowns } from './venue/cool-down.js';
+import { ageCoolDown } from './venue/cool-down-store.js';
 import { ageDailyLossLimit } from './venue/daily-loss-limit-store.js';
 import { VenueSpotConditionals } from './venue/spot-conditionals.js';
 import { SqlSpotConditionalStore } from './venue/spot-conditional-store.js';
@@ -574,6 +576,7 @@ const {
   venueSellQuotes,
   venueConverts,
   dailyLossStore,
+  coolDownStore,
 } = userVenueWiring;
 registerSupportBalanceRead(app, {
   balances:
@@ -711,6 +714,7 @@ const marginUseWatch = new MarginUseWatch({
   ),
 });
 const venueDailyLoss = userVenue ? new VenueDailyLossLimits({ door: userVenue, store: dailyLossStore, now: () => new Date() }) : null;
+const venueCoolDowns = userVenue ? new VenueCoolDowns({ door: userVenue, store: coolDownStore, now: () => new Date() }) : null;
 const venueRiskAlerts = userVenue
   ? new VenueRiskAlerts({ door: userVenue, store: new SqlRiskAlertStore(sql), notices: busRiskAlertNotices(bus), now: () => new Date() })
   : null;
@@ -1151,6 +1155,7 @@ export const appRouter = createTradeRouter(
         store: new SqlTradeJournalStore(sql),
         now: () => new Date(),
         warned: (key) => dailyLossStore.warned(key),
+        cooledDown: (key) => coolDownStore.warned(key),
         doorActions: userVenueStore,
       }
     : null,
@@ -1164,6 +1169,7 @@ export const appRouter = createTradeRouter(
     headlines: headlinesReader(env.TRADE_HEADLINES_SOURCE),
     optionsVolume: optionsVolumeReader(env.TRADE_OPTIONS_QUOTE_SOURCE),
   },
+  venueCoolDowns,
 );
 export type AppRouter = typeof appRouter;
 const edgeContext = createEdgeContext({
@@ -1971,6 +1977,7 @@ registerTestAgeDoor(app, {
     'otc-quote': ageOtcQuote(sql),
     'recurring-buy': ageRecurringBuy(sql),
     'daily-loss-limit': ageDailyLossLimit(sql),
+    'cool-down': ageCoolDown(sql),
     'profit-lock': ageProfitLock(sql),
   },
   installRawBody: false,

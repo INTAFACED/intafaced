@@ -67,10 +67,7 @@ const TEN = parseAmount('10');
 const HUNDRED = parseAmount('100');
 const TEN_THOUSAND = parseAmount('10000');
 
-/**
- * External: Basis points (scaled) to Hyperliquid's builder `f`: an integer in tenths of a
- * basis point. `null` when the fee is finer than a tenth of a basis point.
- */
+/** External: Hyperliquid's builder fee `f` is an integer in tenths of a basis point. */
 export function bpsToTenths(bps: Amount): number | null {
   const tenths = mul(bps, TEN);
   if (tenths % SCALE !== 0n) return null;

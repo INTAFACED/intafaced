@@ -26,24 +26,6 @@ registerProcessHooks(
   }),
 );
 
-/**
- * svc-indexer — chain → Postgres read models for `apps/web` (§17.5).
- *
- * The Protocol Plane keeps its state on chain, not in our ledger. A UI cannot
- * query a chain fast enough to render an order book, so this service follows
- * chain state and projects it into tables the app can query. It is the read
- * path, and only the read path.
- *
- * Three things this boot deliberately does not do:
- *
- *   · it loads no private key. A read model originates no transaction
- *   · it opens no ledger connection. This plane posts nothing — `custody-scan`
- *     asserts it and `sovereignty.test.ts` asserts it again
- *   · it does not invent a chain. Blank `INDEXER_RPC_URL` / `INDEXER_VENUE_ADDRESS`
- *     refuse at env load rather than inventing `http://evm:8545` or the fixture
- *     CLOB. `NullChainSource` remains for tests; boot uses the operator-named RPC.
- */
-
 const db = createDb({ url: env.DATABASE_URL, schema: 'indexer', max: env.DATABASE_POOL_MAX, ssl: env.DATABASE_SSL }, {});
 
 const [table] = await db.sql<Array<{ exists: boolean }>>`
@@ -60,22 +42,6 @@ const store = new PostgresProjectionStore(db.sql, env.INDEXER_CHAIN_ID);
 
 const searchNetworks = parseSearchNetworks(env.INDEXER_SEARCH_NETWORKS, env.INDEXER_CHAIN_ID);
 
-/**
- * THE CHAIN THE OPERATOR NAMED.
- *
- * `INDEXER_RPC_URL` and `INDEXER_VENUE_ADDRESS` are required at env load.
- * Boot constructs `EvmChainSource`. SOCKET §13 `socket.evm-rpc` is closed:
- * real blocks, real hashes, real logs pulled by block hash, real reorg
- * detection. What remains open is `socket.clob-contracts` — no audited venue
- * emits the ABI in `chain/evm/abi.ts` yet, and `contracts/dev/DevVenue.sol` is
- * a test fixture that says so.
- *
- * Inventing `http://evm:8545` or the Anvil fixture address would mean a
- * machine follows a chain / CLOB nobody chose. `EvmChainSource` still refuses
- * an operator-set zero venue: `eth_getLogs` against `0x0` returns `[]` rather
- * than failing, which is an empty book nobody would ever question.
- * `NullChainSource` is the test stand-in when a suite does not mount an RPC.
- */
 const evmSource = env.INDEXER_RPC_URL
   ? new EvmChainSource({
       chainId: env.INDEXER_CHAIN_ID,
