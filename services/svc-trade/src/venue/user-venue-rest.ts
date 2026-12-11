@@ -1,81 +1,3 @@
-/**
- * The user-venue door's REST routes (B1; src/venue/user-venue-door.ts), for the signed-in customer:
- *
- *   GET  /api/v1/venue/status                          `{ enabled: false }` when the door is off; else the venue, TEST label, chain id
- *   GET  /api/v1/venue/demo                            J-cex-spot-15 #8: the demo environment (a TEST venue) or trade.demo_unavailable; prepare and submit answer `environment`
- *   GET  /api/v1/venue/markets                         the markets we list, each with `listing` (ours) beside the venue's own status
- *   GET  /api/v1/venue/gated-list                      each perpetual open or blocked for this account, every reason (J-derivatives-01 #2)
- *   GET  /api/v1/venue/eligible-instruments            the perpetuals this account is eligible for, each with its settle
- *                                                      asset, or none with the reason (J-derivatives-12 #5)
- *   GET  /api/v1/venue/builder-fees?owner=&since=<ISO>  our builder fee on each fill of the caller's own orders on the
- *                                                      account, with the ledger transaction it posted (J-derivatives-12 #4)
- *   GET  /api/v1/venue/best-prices?symbol=BTC-USDC         the venue's best bid and ask (a market order's worst price)
- *   GET  /api/v1/venue/margin-rules?base=BTC              public: the venue's maximum leverage and one maintenance rate
- *                                                        on our listed perpetual on that asset (null: not published)
- *   GET  /api/v1/venue/funding-history?base=BTC&since=<ISO>  public: the funding the venue published on our listed
- *                                                      perpetual on that asset (a chart's funding study, J-charts-desk-04 #6)
- *   GET  /api/v1/venue/price-history?symbol=BTC-PERP&kind=mark|index&since=<ISO>  public: the venue's mark or index
- *                                                      series on a perpetual we list; an unpublished index is `series:
- *                                                      null` with its reason (J-derivatives-08 #6)
- *   GET  /api/v1/venue/funding-payments?owner=&since=<ISO>  the funding the venue charged or paid on the account's
- *                                                      positions, one per position per period (J-derivatives-08 #3 #4 #5)
- *   GET  /api/v1/venue/book?symbol=BTC-USDC&depth=20    the venue's own book on a market we list (J-cex-spot-01 #5)
- *   GET  /api/v1/venue/trades?symbol=BTC-USDC&limit=50  the venue's newest prints there, newest first
- *   GET  /api/v1/venue/candles?symbol=BTC-USDC&interval=15m&limit=240   candles of the venue's prints, oldest first
- *   GET  /api/v1/venue/balances?owner=0x…              (and orders/open, positions, agents, builder-fee-approval)
- *   GET  /api/v1/venue/orders/by-client-id?owner=&clientOrderId=|clientOrderKey=   the venue's order, by its venue client id or
- *                                                      by the caller's own client id (the key it placed it under)
- *   GET  /api/v1/venue/fills?owner=&since=<ISO>
- *   GET  /api/v1/venue/withdrawals?owner=              the withdrawals signed through this door, each as the venue reports it (J-wallet-08 #2)
- *   GET  /api/v1/venue/withdrawals/:nonce?owner=
- *   GET  /api/v1/venue/withdrawal-terms?owner=&asset=   the venue's published withdrawal fee, network fee and arrival time (J-bank-31 #3)
- *   GET  /api/v1/venue/deposits?owner=                 the on-chain deposits the venue has seen: confirming, credited or not (J-dex-protocol-05 #2)
- *   GET  /api/v1/venue/arrivals?owner=                 the credits into the account from outside it: deposits and transfers in (J-portfolio-06 #3),
- *                                                      each transfer in that opened the account with the venue's one-time fee (J-wallet-27 #3)
- *   GET  /api/v1/venue/deposit-routes                  how the venue takes each asset as a deposit, as it publishes it (J-wallet-24 #5 #6)
- *   GET  /api/v1/venue/leverage?owner=&symbol=
- *   POST /api/v1/venue/preview   { owner, intent }
- *   POST /api/v1/venue/convert/sell-quote   { owner, symbol, amount, quoteKey }   the venue's price for a sell (J-cex-spot-17 #8)
- *   GET  /api/v1/venue/convert/pairs                   what Convert may use now, each pair's limit, the restricted coins, paused
- *   GET  /api/v1/venue/convert/route?from=&to=         the market joining two assets, or why none does (J-cex-spot-11 #11)
- *   POST /api/v1/venue/convert/quote  { owner, from, to, amount, quoteKey }   a price that holds nothing (#3, #12)
- *   POST /api/v1/venue/convert/accept { owner, quoteId }   the quote's one venue order, prepared for the wallet (#5, #13)
- *   POST /api/v1/venue/convert/limit  { owner, from, to, amount, price, limitKey }   a resting venue order (#8)
- *   POST /api/v1/venue/convert/submit { actionKey, signature }   sent, never on a price past its window (#4)
- *   GET  /api/v1/venue/convert/history?owner=          accepted conversions as the venue records them (#10)
- *   POST /api/v1/venue/prepare   { owner, signer, intent, actionKey?, stepUpApprovalId?, retryRefused? }
- *   POST /api/v1/venue/submit    { actionKey, signature }    sent on the venue the action was prepared for
- *   GET  /api/v1/venue/markets/:symbol/venues?owner=&side=   every configured venue for the market (J-derivatives-28 #1)
- *   POST /api/v1/venue/route-preview { owner, intent }       the venue chosen for the order, and why (#2, #4)
- *   GET  /api/v1/venue/orders?owner=&cursor=&limit=      this person's orders on the account, oldest first, a page at a time
- *   GET  /api/v1/venue/orders/by-key?idempotencyKey=|actionKey=   one order by its key: accepted, unknown, refused, not_sent
- *   GET  /api/v1/venue/orders/history?owner=&side=&status=&symbol=&from=&to=&limit=&before=   the account's orders as the
- *                                                      venue keeps them, newest first, a page at a time (J-cex-spot-06 #1)
- *   GET  /api/v1/venue/orders/record?owner=&clientOrderId=   our record of one order: the amendments the venue accepted
- *                                                      (#10) and our builder fee on it with any discount (#5)
- *   GET  /api/v1/venue/session?owner=0x…               this sign-in's trading session, read against the venue's agents
- *   POST /api/v1/venue/session/start { owner, agentAddress }   the owner's one approval for a fresh session key (prepared)
- *   POST /api/v1/venue/session/end   { owner }                 the owner's revoke of this sign-in's session key (prepared)
- *
- * The session approval and its revoke are signed by the owner wallet and sent with `/submit`, as any action
- * (src/venue/session-key.ts, J-wallet-22 #8). Orders in the session are prepared with `signer.role: 'agent'`. Sessions
- * are on the primary venue.
- *
- * With several venues configured (TRADE_USER_VENUE_URLS), every read, preview and prepare takes an optional `venueId`
- * (query or body); none named is the primary venue (TRADE_USER_VENUE_URL), as before.
- *
- * IDEMPOTENCY-KEY (J-developer-05; DV-auth-03): an order's prepare and submit may carry an `Idempotency-Key` header instead
- * of a `clientOrderKey` / `actionKey`. The order is stored and placed under that key, sent to the venue as its client
- * order id: a retry of the same key and body gets the stored answer (`idempotent-replayed: true`) and never a second
- * venue order; the same key with a changed order is `idempotency.conflict` (409); a second request while the first is
- * still sending is `idempotency.in_progress` (409, `retry-after`). A send with no definite answer stays `unknown` until
- * the venue answers a read by key.
- *
- * Reads need trade:read, writes trade:write, and every route but `status` the trade jurisdiction (as the grid's
- * routes do). An unverified person's desk reads the `denied.kyc_required` refusal and shows its form with Verify
- * (J-cex-spot-01 #2), never the venue's figures. Every Amount travels as a decimal string (`encodeVenueWire`). A venue refusal answers 422 with
- * `intafacedCode: trade.venue.<code>` and the venue's `refusal` (503 for `venue_down`); a step-up refusal 403.
- */
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import type { VenueMarginSamples } from './venue-margin-samples.js';
 import { requireScope, type Principal, type Scope } from '@intafaced/auth';
@@ -116,18 +38,13 @@ import type { UserVenueAccount, VenueRefusal } from '@intafaced/venue-contracts'
 import type { LoggedBuilderFee } from '../builder-fee/builder-fee-store.js';
 import { tradeTier } from '@intafaced/auth';
 
-/** How often an open book stream sends a keepalive while its book does not move. */
 const BOOK_STREAM_KEEPALIVE_MS = 15_000;
 
-/** Socket-protection bound, not a commercial limit: open `/api/v1/venue/public-book/stream` connections per client IP. */
 const PUBLIC_BOOK_STREAM_MAX_PER_CLIENT = 64;
 
-/** Refusal code when one client already holds the maximum open public-book streams. */
 const PUBLIC_BOOK_STREAM_LIMIT_CODE = 'trade.public_book_stream_limit' as const;
-/** The same for public-trades streams, counted on their own: svc-ws holds one book and one trades stream per watched market. */
 const PUBLIC_TRADES_STREAM_LIMIT_CODE = 'trade.public_trades_stream_limit' as const;
 
-/** Tracks open public SSE connections of one kind per client key and drops idle entries when their last stream closes. */
 class PublicBookStreamCap {
   readonly maxPerClient: number;
   readonly #open = new Map<string, number>();
@@ -140,7 +57,6 @@ class PublicBookStreamCap {
     this.maxPerClient = maxPerClient;
   }
 
-  /** Reserve one open-stream slot for `clientKey`, or return null when the client is already at its cap. */
   acquire(clientKey: string): (() => void) | null {
     const current = this.#open.get(clientKey) ?? 0;
     if (current >= this.maxPerClient) return null;
@@ -156,7 +72,6 @@ class PublicBookStreamCap {
   }
 }
 
-/** TCP peer address of a stream reader, normalized so IPv4-mapped IPv6 shares the IPv4 bucket; untrusted headers are ignored. */
 function streamClientKey(req: FastifyRequest): string {
   const raw = req.raw.socket?.remoteAddress ?? req.ip;
   const trimmed = raw ? raw.trim() : '';
@@ -167,52 +82,27 @@ function streamClientKey(req: FastifyRequest): string {
 export interface UserVenueRestDeps {
   requirePrincipal: (req: FastifyRequest, reply: FastifyReply) => Principal | null;
   requireTradeJurisdiction: (req: FastifyRequest, reply: FastifyReply, principal: Principal) => boolean;
-  /** The region and level gate's reason for this caller, or null when it may trade (the gated list reads it as a reason). */
   tradeAccessBlocker?: (req: FastifyRequest, principal: Principal) => { code: string; message: string } | null;
-  /**
-   * The owner's market price protection in basis points (TRADE_MARKET_SLIPPAGE_CAP_BPS), or null when blank, as
-   * `best-prices` answers it. The desk bounds a venue spot market order's worst price by it, and the door enforces the same
-   * bound on preview and prepare (UserVenueDoorDeps.slippageCapBps); blank, a spot market order refuses
-   * (`trade.slippage_cap_unset`). Never a default.
-   */
   slippageCapBps?: number | null;
-  /** The owner's spread limit for a spot market order (TRADE_MARKET_SPREAD_LIMIT_BPS), or null when blank, as `best-prices` answers it. */
   spreadLimitBps?: number | null;
-  /** Convert's sell quotes priced by the venue (J-cex-spot-17 #8); absent, the route answers the door's own refusal. */
   sellQuotes?: VenueSellQuotes | null;
-  /** Convert on the customer's own venue account (J-cex-spot-11); absent, its routes refuse `trade.venue_convert_unwired`. */
   converts?: VenueConverts | null;
-  /** The people on the venue desk now: each admitted call marks its person, so the balance watch reads their accounts each tick. */
   deskUsers?: { touch(userId: string): void } | null;
-  /** The statement export on the venue's own records (J-cex-spot-07 #5); absent, its routes answer 503 `trade.statements_unmounted`. */
   venueStatements?: VenueStatements | null;
-  /** Keeps each margin summary the venue reports, for a founder's ratio history (J-derivatives-26 #8); null: none kept. `keep` never fails the read. */
   marginSamples?: VenueMarginSamples | null;
-  /**
-   * Each person's acknowledged version of a venue's auto-deleveraging rules (J-derivatives-07 #5); absent, the
-   * acknowledgement routes answer 503 `trade.venue_adl_acks_unmounted`.
-   */
   venueAdlAcks?: VenueAdlAcks | null;
-  /** The clock an acknowledgement is stamped with; absent, the system clock. */
   now?: () => Date;
-  /**
-   * One person's builder fees on one venue account since a time, each with its ledger transaction (J-derivatives-12 #4;
-   * src/builder-fee/builder-fee-store.ts `ofUser`). Absent: `builder-fees` answers 503 `trade.venue_builder_fees_unmounted`.
-   */
   builderFeesOf?: ((userId: string, account: UserVenueAccount, since: Date) => Promise<readonly LoggedBuilderFee[]>) | null;
 }
 
-/** An acknowledgement of a version the venue no longer publishes (J-derivatives-07 #5): it is not stored. */
 export const VENUE_ADL_VERSION_STALE = 'trade.venue_adl_version_stale' as const;
 
 type Query = {
   owner?: string;
   subAccount?: string;
-  /** J-derivatives-05 #4: a leverage change's leverage (basis points of 1x) and margin mode. */
   leverageBps?: string;
   marginMode?: string;
   clientOrderId?: string;
-  /** J-cex-spot-15 #5: the caller's own client id, the business key its order was placed under. */
   clientOrderKey?: string;
   since?: string;
   symbol?: string;
@@ -223,11 +113,9 @@ type Query = {
   venueId?: string;
   side?: string;
   asset?: string;
-  /** The range an account history is read over: day, week, month or all. */
   range?: string;
 };
 
-/** The request's Idempotency-Key header, or undefined when it has none. */
 function idempotencyHeader(req: FastifyRequest): string | undefined {
   const v = req.headers['idempotency-key'];
   return Array.isArray(v) ? v.join(',') : v;
@@ -283,13 +171,6 @@ export function venueRefusalReply(reply: FastifyReply, err: unknown) {
   throw err;
 }
 
-/**
- * `GET /api/v1/venue/public-book/stream`: the public book pushed as it moves, as server-sent events. Each `data:` is
- * what public-book answers, and an `event: refusal` names the venue's refusal while watching; svc-ws reads it, so no
- * reader polls the book on a timer. A refusal before the stream opens (the door off, an unlisted market, a venue with no
- * push) answers as public-book does. Open connections per client IP are capped by `cap` (`429 trade.public_book_stream_limit`).
- * Events heard before the headers go are sent first, in order.
- */
 async function streamPublicBook(
   reply: FastifyReply,
   cap: PublicBookStreamCap,
@@ -384,16 +265,11 @@ export function attachUserVenueRoutes(app: FastifyInstance, router: UserVenueRou
     return principal;
   }
 
-  /**
-   * J-cex-spot-15 #8: a prepare or submit answer names the environment it was made in, by its venue's own proof level:
-   * `demo` on a TEST venue (TEST assets only; our ledger posts nothing), `live` otherwise.
-   */
   async function labelled<T extends object>(d: UserVenueDoor, value: T) {
     const test = isTestVenue((await d.venue()).venue);
     return { ...value, environment: test ? ('demo' as const) : ('live' as const), test };
   }
 
-  /** Run `run` on the door of `venueId` (the primary venue when none is named); `replayed` marks a stored answer. */
   async function answer(
     reply: FastifyReply,
     run: (d: UserVenueDoor, r: UserVenueRouter) => Promise<unknown>,
@@ -430,12 +306,10 @@ export function attachUserVenueRoutes(app: FastifyInstance, router: UserVenueRou
       return venueRefusalReply(reply, error);
     }
     if (!router) return reply.code(200).send({ enabled: false });
-    // The primary venue's status as before, and every configured venue with its health (J-derivatives-28).
     const primary = await router.primary.status();
     return reply.code(200).send(encodeVenueWire({ ...primary, routes: router.routes, venues: await router.venues() }));
   });
 
-  // J-cex-spot-15 #8: the demo environment a bot trades in (TRADE_VENUE_DEMO): a configured TEST venue, or a typed refusal.
   app.get('/api/v1/venue/demo', privateRead, async (req, reply) => {
     if (!(await admit(req, reply, 'trade:read'))) return;
     return answer(reply, async (_d, r) => TRADE_VENUE_DEMO.output.parse(await r.demo()));
@@ -443,12 +317,9 @@ export function attachUserVenueRoutes(app: FastifyInstance, router: UserVenueRou
 
   app.get('/api/v1/venue/markets', privateRead, async (req, reply) => {
     if (!(await admit(req, reply, 'trade:read'))) return;
-    // Only the markets two operators listed, each with our listing beside the venue's own state (J-cex-spot-16).
     return answer(reply, async (d) => d.markets(), (req.query as Query).venueId);
   });
 
-  // J-derivatives-01 #2: each perpetual open or blocked for this account, with every reason. The region and level gate is
-  // a reason here, not a refusal, so a person it blocks still sees why.
   app.get<{ Querystring: Query }>('/api/v1/venue/gated-list', privateRead, async (req, reply) => {
     const principal = deps.requirePrincipal(req, reply);
     if (!principal) return;
@@ -461,17 +332,12 @@ export function attachUserVenueRoutes(app: FastifyInstance, router: UserVenueRou
     return answer(reply, async (d) => d.gatedList(account, tradeTier(principal)), req.query.venueId);
   });
 
-  // J-derivatives-12 #5: the perpetuals this account is eligible for, each with its settle asset; none, with the reason,
-  // when the owner's eligibility level is blank or the account is below it. A read: nothing is prepared or sent.
   app.get<{ Querystring: Query }>('/api/v1/venue/eligible-instruments', privateRead, async (req, reply) => {
     const principal = await admit(req, reply, 'trade:read');
     if (!principal) return;
     return answer(reply, async (d) => d.eligibleInstruments(tradeTier(principal)), req.query.venueId);
   });
 
-  // J-derivatives-12 #4: our builder fee on each fill of the caller's own orders on this venue account, as the poster
-  // recorded it, with the ledger transaction it posted (null until it is posted, with the ledger's refusal if it refused).
-  // Only the caller's own: rows are read by their user id, so another person's fees on the same wallet are never shown.
   app.get<{ Querystring: Query }>('/api/v1/venue/builder-fees', privateRead, async (req, reply) => {
     const principal = await admit(req, reply, 'trade:read');
     if (!principal) return;
@@ -502,15 +368,12 @@ export function attachUserVenueRoutes(app: FastifyInstance, router: UserVenueRou
     );
   });
 
-  // J-derivatives-28 #1: every configured venue for one market, with its own price, depth and fees, our builder fee,
-  // whether the person can sign there, and its health. A down venue is a row with since when and why.
   app.get<{ Params: { symbol: string }; Querystring: Query }>('/api/v1/venue/markets/:symbol/venues', privateRead, async (req, reply) => {
     if (!(await admit(req, reply, 'trade:read'))) return;
     const side = req.query.side === 'sell' ? 'sell' : 'buy';
     return answer(reply, async (_d, r) => r.marketVenues(req.query.owner ?? null, req.params.symbol, side));
   });
 
-  // J-derivatives-28 #2 and #4: which venue this order goes to, its expected fill and fees, and why.
   app.post('/api/v1/venue/route-preview', privateWrite, async (req, reply) => {
     const principal = await admit(req, reply, 'trade:write');
     if (!principal) return;
@@ -538,8 +401,6 @@ export function attachUserVenueRoutes(app: FastifyInstance, router: UserVenueRou
     });
   });
 
-  // J-algo-dev-02 #5: the venue's published margin rules for the perpetual on an asset, public market data as the
-  // funding history is; no account and no sign-in. A margin backtest reads them.
   app.get<{ Querystring: Query & { base?: string } }>('/api/v1/venue/margin-rules', publicRead, async (req, reply) => {
     return answer(
       reply,
@@ -559,8 +420,6 @@ export function attachUserVenueRoutes(app: FastifyInstance, router: UserVenueRou
     return at;
   };
   const isCandleInterval = (raw: string): raw is VenueCandleInterval => Object.hasOwn(VENUE_CANDLE_INTERVALS, raw);
-  // J-algo-dev-04 #2: the venue's candles on the spot market we list on an asset, public market data as the margin rules
-  // are; no account and no sign-in. A paper run prices from them.
   app.get<{ Querystring: Query & { base?: string; interval?: string; limit?: string } }>(
     '/api/v1/venue/spot-candles',
     publicRead,
@@ -579,8 +438,6 @@ export function attachUserVenueRoutes(app: FastifyInstance, router: UserVenueRou
     },
   );
 
-  // J-charts-desk-01: public venue markets and candles for the chart workbench, signed in or signed out.
-  // Door off refuses 404 trade.user_venue_off so the workbench falls back only when the venue door is switched off.
   app.get<{ Querystring: Query }>('/api/v1/venue/chart-markets', publicRead, async (req, reply) => {
     return answer(reply, async (d) => d.chartMarkets(), req.query.venueId);
   });
@@ -606,7 +463,6 @@ export function attachUserVenueRoutes(app: FastifyInstance, router: UserVenueRou
     },
   );
 
-  // J-charts-desk-04 #6: public market data, as the candle and trade routes are; no account and no sign-in.
   app.get<{ Querystring: Query & { base?: string; since?: string } }>('/api/v1/venue/funding-history', publicRead, async (req, reply) => {
     return answer(reply, async (d) => {
       const base = req.query.base ?? '';
@@ -617,7 +473,6 @@ export function attachUserVenueRoutes(app: FastifyInstance, router: UserVenueRou
     });
   });
 
-  // J-derivatives-08 #6: public market data, as the funding history is; no account and no sign-in.
   app.get<{ Querystring: Query & { symbol?: string; kind?: string; since?: string } }>(
     '/api/v1/venue/price-history',
     publicRead,
@@ -635,8 +490,6 @@ export function attachUserVenueRoutes(app: FastifyInstance, router: UserVenueRou
     },
   );
 
-  // J-derivatives-14 #4: a perpetual's open interest and the venue's long and short count, and its risk-limit tiers (or
-  // `ladder_unset`): public market data, as the price history is; no account and no sign-in.
   app.get<{ Querystring: MarketQuery }>('/api/v1/venue/open-interest', publicRead, async (req, reply) => {
     return answer(reply, async (d) => d.openInterestStats(symbolOf(req.query.symbol)), req.query.venueId);
   });
@@ -644,18 +497,14 @@ export function attachUserVenueRoutes(app: FastifyInstance, router: UserVenueRou
     return answer(reply, async (d) => d.riskLimits(symbolOf(req.query.symbol)), req.query.venueId);
   });
 
-  // J-cex-spot-10 #2: the public fee page, signed in or not: the venue's tiers and rates, its builder-fee cap and ours.
   app.get<{ Querystring: Query }>('/api/v1/venue/fees', publicRead, async (req, reply) => {
     return answer(reply, async (d) => d.publicFees(), req.query.venueId);
   });
 
-  // J-cex-spot-14 #1 #2 #5 #6 #7: each market we show with the venue's own trading state, session, opening window, zone,
-  // our listing and upcoming maintenance beside them, signed in or not.
   app.get<{ Querystring: Query }>('/api/v1/venue/market-states', publicRead, async (req, reply) => {
     return answer(reply, async (d) => d.marketStates(), req.query.venueId);
   });
 
-  // J-cex-spot-14 #8: public venue depth book, tickers and spreads, signed in or not.
   app.get<{ Querystring: MarketQuery & { depth?: string } }>('/api/v1/venue/public-book', publicRead, async (req, reply) => {
     return answer(reply, async (d) => d.publicBook(symbolOf(req.query.symbol), whole(req.query.depth, 'depth', 50, 20)), req.query.venueId);
   });
@@ -693,13 +542,10 @@ export function attachUserVenueRoutes(app: FastifyInstance, router: UserVenueRou
     return answer(reply, async (d) => d.publicSpreads(), req.query.venueId);
   });
 
-  // J-cex-spot-14 #9: public market analytics from the venue's own trade tape; blank window refuses trade.analytics_window_unset.
   app.get<{ Querystring: Query & { window?: string } }>('/api/v1/venue/analytics', publicRead, async (req, reply) => {
     return answer(reply, async (d) => d.publicAnalytics(symbolOf(req.query.symbol), req.query.window), req.query.venueId);
   });
 
-  // J-derivatives-31 #1: the vaults the venue lists, signed in or not, each with its lock-up, leader profit share, value and
-  // past return as the venue publishes them (null: not published). A venue that lists none refuses not_offered.
   app.get<{ Querystring: Query }>('/api/v1/venue/vaults', publicRead, async (req, reply) => {
     return answer(
       reply,
@@ -717,8 +563,6 @@ export function attachUserVenueRoutes(app: FastifyInstance, router: UserVenueRou
     );
   });
 
-  // J-cex-spot-21 #1: the venue's staking terms, signed in or not: its validators with their commission, stake and status,
-  // its reward rate, discount tiers, lock-up, queue and limit as it publishes them (null: not published).
   app.get<{ Querystring: Query }>('/api/v1/venue/staking', publicRead, async (req, reply) => {
     return answer(
       reply,
@@ -736,16 +580,12 @@ export function attachUserVenueRoutes(app: FastifyInstance, router: UserVenueRou
     );
   });
 
-  // J-derivatives-07 #4: the venue's own insurance fund or vault and where to read it, signed in or not. A venue that
-  // publishes none answers `known: false`, read as "not published by this venue", never a zero. INTAFACED runs no fund.
   app.get<{ Querystring: Query }>('/api/v1/venue/insurance-fund', publicRead, async (req, reply) => {
     return answer(
       reply,
       async (d) => {
         const venue = await d.venue();
         const none = () => ({ venueId: venue.venue.id, value: { known: false } as const, asOf: new Date() });
-        // An adapter reached over HTTP has every read on it; one whose venue publishes no fund refuses `not_offered`,
-        // which is the same "not published" answer, never a failed read.
         const read = venue.insuranceFund
           ? await venue.insuranceFund().catch((err: unknown) => {
               if (err instanceof VenueRefusalError && err.refusal.code === 'not_offered') return none();
@@ -758,8 +598,6 @@ export function attachUserVenueRoutes(app: FastifyInstance, router: UserVenueRou
     );
   });
 
-  // J-derivatives-07 #7: the venue's public liquidation and auto-deleveraging alerts on the markets we list, newest first:
-  // the market, side, size and price, and no account identity. Signed in or not.
   app.get<{ Querystring: MarketQuery }>('/api/v1/venue/liquidation-alerts', publicRead, async (req, reply) => {
     return answer(
       reply,
@@ -777,7 +615,6 @@ export function attachUserVenueRoutes(app: FastifyInstance, router: UserVenueRou
         if (symbol !== null && !listed.has(symbol))
           throw new VenueRefusalError({ venueId: venue.venue.id, code: 'not_offered', detail: `${symbol} is not a market listed here` });
         const read = await venue.liquidationAlerts(symbol, limit);
-        // Only what a public alert carries, so nothing a venue adds to one can name an account.
         return {
           ...read,
           value: read.value
@@ -789,8 +626,6 @@ export function attachUserVenueRoutes(app: FastifyInstance, router: UserVenueRou
     );
   });
 
-  // J-derivatives-07 #5: the venue's auto-deleveraging rules with their version, and whether this person has read that
-  // version. "I have read this" stores the version read; a version the venue has since replaced does not count.
   const adlDisclosure = async (d: UserVenueDoor, userId: string) => {
     const acks = deps.venueAdlAcks;
     if (!acks)
@@ -854,8 +689,6 @@ export function attachUserVenueRoutes(app: FastifyInstance, router: UserVenueRou
     );
   });
 
-  // J-cex-spot-01 #5: the venue's public book, prints and candles on a market we list, as the spot desk draws them. Gated
-  // as `markets` and `best-prices` are: venue market data is for a person the trade jurisdiction admits.
   const whole = (raw: string | undefined, name: string, most: number, fallback: number) => {
     if (raw === undefined) return fallback;
     const n = /^\d{1,3}$/.test(raw) ? Number(raw) : NaN;
@@ -894,10 +727,7 @@ export function attachUserVenueRoutes(app: FastifyInstance, router: UserVenueRou
 
   type Account = Awaited<ReturnType<UserVenueDoor['account']>>;
   type AccountRead = { account: Account; principal: Principal };
-  // The venue's account reads, by path. Registered in one literal loop so the published route list can see every one
-  // (apps/customer developers-reference.test.ts reads `for (const path of [...])`).
   const accountReads: Record<string, (d: UserVenueDoor, q: Query, ctx: AccountRead) => Promise<unknown>> = {
-    // b2 change 6: every figure the person sees of their venue money is the venue's, with its own time and a state.
     '/api/v1/venue/balances': async (d, _q, { account: a }) => {
       const venue = await d.venue();
       const read = await venue.balances(a);
@@ -910,7 +740,6 @@ export function attachUserVenueRoutes(app: FastifyInstance, router: UserVenueRou
       return { ...read, figures: venuePositionFigures(venue.venue, read, new Date()) };
     },
     '/api/v1/venue/agents': async (d, _q, { account: a }) => (await d.venue()).agents(a),
-    // The owner's sub-accounts, read on the main account (J-agents-08 #2: the accounts a person may give their agent).
     '/api/v1/venue/sub-accounts': async (d, _q, { account: a }) => {
       const venue = await d.venue();
       if (a.subAccount !== null) throw new VenueWireError('sub-accounts are read on the main account: send no subAccount');
@@ -922,8 +751,6 @@ export function attachUserVenueRoutes(app: FastifyInstance, router: UserVenueRou
         });
       return venue.subAccounts(a);
     },
-    // J-cex-spot-15 #5: a bot looks its order up by its own client id (`clientOrderKey`, the business key it placed the
-    // order under), or by the venue's client order id; the venue answers with the order's own state.
     '/api/v1/venue/orders/by-client-id': async (d, q, { account: a, principal: p }) => {
       if (q.clientOrderId && q.clientOrderKey) throw new VenueWireError('send clientOrderId or clientOrderKey, not both');
       const id = q.clientOrderKey ? venueClientOrderId(a.venueId, q.clientOrderKey) : q.clientOrderId;
@@ -935,7 +762,6 @@ export function attachUserVenueRoutes(app: FastifyInstance, router: UserVenueRou
       if (Number.isNaN(since.getTime())) throw new VenueWireError('since is required (an ISO time)');
       return (await d.venue()).fills(a, since);
     },
-    // J-dex-protocol-05 #2: the venue's own list of the deposits it has seen; a venue that publishes none refuses not_offered.
     '/api/v1/venue/deposits': async (d, _q, { account: a }) => {
       const venue = await d.venue();
       if (!venue.deposits)
@@ -943,15 +769,18 @@ export function attachUserVenueRoutes(app: FastifyInstance, router: UserVenueRou
       return venue.deposits(a);
     },
     '/api/v1/venue/withdrawals': async (d, _q, { account: a, principal }) => signedWithdrawalsAsVenueReports(d, principal, a),
-    // J-portfolio-06 #3: the credits into the account from outside it (deposits, transfers in); a venue that publishes none refuses not_offered.
     '/api/v1/venue/arrivals': async (d, _q, { account: a }) => {
       const venue = await d.venue();
       if (!venue.arrivals)
         throw new VenueRefusalError({ venueId: venue.venue.id, code: 'not_offered', detail: 'this venue publishes no credit list' });
       return venue.arrivals(a);
     },
-    // J-bank-31 #3: the venue's published withdrawal terms for an asset, read before anything is signed; a venue that
-    // publishes none refuses not_offered, and the review shows every term as not known.
+    '/api/v1/venue/departures': async (d, _q, { account: a }) => {
+      const venue = await d.venue();
+      if (!venue.departures)
+        throw new VenueRefusalError({ venueId: venue.venue.id, code: 'not_offered', detail: 'this venue publishes no list of sends out' });
+      return venue.departures(a);
+    },
     '/api/v1/venue/withdrawal-terms': async (d, q) => {
       if (!q.asset || !/^[A-Z0-9]{2,12}$/.test(q.asset)) throw new VenueWireError('asset is required');
       const venue = await d.venue();
@@ -959,8 +788,6 @@ export function attachUserVenueRoutes(app: FastifyInstance, router: UserVenueRou
         throw new VenueRefusalError({ venueId: venue.venue.id, code: 'not_offered', detail: 'this venue publishes no withdrawal terms' });
       return venue.withdrawalTerms(q.asset);
     },
-    // J-wallet-24 #5 #6: how the venue takes each of its assets as a deposit, as it publishes it; a venue that publishes
-    // none refuses not_offered.
     '/api/v1/venue/deposit-routes': async (d) => {
       const venue = await d.venue();
       if (!venue.depositRoutes)
@@ -971,8 +798,6 @@ export function attachUserVenueRoutes(app: FastifyInstance, router: UserVenueRou
       if (!q.symbol) throw new VenueWireError('symbol is required');
       return (await d.venue()).leverage(a, q.symbol);
     },
-    // J-derivatives-05 #4: what a leverage change would do to the open position's margin, by the venue's own rule, read
-    // before anything is signed; a venue that reads none refuses not_offered, and the app says it states no difference.
     '/api/v1/venue/leverage-change': async (d, q, { account: a }) => {
       if (!q.symbol) throw new VenueWireError('symbol is required');
       const bps = Number(q.leverageBps);
@@ -987,8 +812,6 @@ export function attachUserVenueRoutes(app: FastifyInstance, router: UserVenueRou
         });
       return venue.leverageChange(a, q.symbol, bps, q.marginMode);
     },
-    // J-derivatives-06 #2 #3: an open isolated position's margin and the venue's own limit for removing it, read before
-    // anything is signed; a venue that reads none refuses not_offered.
     '/api/v1/venue/isolated-margin': async (d, q, { account: a }) => {
       if (!q.symbol) throw new VenueWireError('symbol is required');
       const venue = await d.venue();
@@ -1000,7 +823,6 @@ export function attachUserVenueRoutes(app: FastifyInstance, router: UserVenueRou
         });
       return venue.isolatedMargin(a, q.symbol);
     },
-    // J-derivatives-06 #1: the account's equity, free, used margin, maintenance and margin ratio as the venue reports them.
     '/api/v1/venue/account-summary': async (d, _q, { account: a }) => {
       const venue = await d.venue();
       if (!venue.accountSummary)
@@ -1010,8 +832,6 @@ export function attachUserVenueRoutes(app: FastifyInstance, router: UserVenueRou
           detail: `${venue.venue.displayName} reports no account margin summary`,
         });
       const read = await venue.accountSummary(a);
-      // The venue keeps no history of the margin: our door keeps this reading for a founder's ratio history (J-derivatives-26
-      // #8). A reading that cannot be kept never fails the person's own read; it is logged.
       await deps.marginSamples?.keep(a, read);
       return read;
     },
@@ -1028,8 +848,6 @@ export function attachUserVenueRoutes(app: FastifyInstance, router: UserVenueRou
         });
       return venue.accountHistory(a, range);
     },
-    // J-derivatives-29 #1 #9 #11: the account's mode, its spot and perps balances in standard mode, and the day's action
-    // count, as the venue reports them; a venue that reads none refuses not_offered, and the app says "not known".
     '/api/v1/venue/account-mode': async (d, _q, { account: a }) => {
       const venue = await d.venue();
       if (!venue.accountMode)
@@ -1040,8 +858,6 @@ export function attachUserVenueRoutes(app: FastifyInstance, router: UserVenueRou
         });
       return venue.accountMode(a);
     },
-    // J-derivatives-05 #3: the position mode the account holds one perpetual in, as the venue reports it; a venue with one
-    // mode that reads none refuses not_offered, and the room shows that one mode.
     '/api/v1/venue/position-mode': async (d, q, { account: a }) => {
       if (!q.symbol) throw new VenueWireError('symbol is required');
       const venue = await d.venue();
@@ -1053,8 +869,6 @@ export function attachUserVenueRoutes(app: FastifyInstance, router: UserVenueRou
         });
       return venue.positionMode(a, q.symbol);
     },
-    // J-derivatives-31 #2 #3 #5: the account's vault positions with their lock-up ends, its account value as the venue
-    // counts it, and its vault transfers; a venue that reads none refuses not_offered.
     '/api/v1/venue/vault-holdings': async (d, _q, { account: a }) => {
       const venue = await d.venue();
       if (!venue.vaultHoldings)
@@ -1065,8 +879,6 @@ export function attachUserVenueRoutes(app: FastifyInstance, router: UserVenueRou
         });
       return venue.vaultHoldings(a);
     },
-    // J-cex-spot-21 #2 #3 #6 #7 #8: the account's staking balance, delegations with their lock-up ends, queued and arrived
-    // withdrawals and rewards; a venue that reads none refuses not_offered.
     '/api/v1/venue/staking-account': async (d, _q, { account: a }) => {
       const venue = await d.venue();
       if (!venue.stakingAccount)
@@ -1077,8 +889,6 @@ export function attachUserVenueRoutes(app: FastifyInstance, router: UserVenueRou
         });
       return venue.stakingAccount(a);
     },
-    // J-derivatives-07 #1 #3: the position's liquidation state on one market and the venue's price and fee rules, in its
-    // own words; a venue that reads none refuses not_offered.
     '/api/v1/venue/liquidation': async (d, q, { account: a }) => {
       if (!q.symbol) throw new VenueWireError('symbol is required');
       const venue = await d.venue();
@@ -1090,8 +900,6 @@ export function attachUserVenueRoutes(app: FastifyInstance, router: UserVenueRou
         });
       return venue.liquidationStatus(a, q.symbol);
     },
-    // J-derivatives-07 #2 #3: each liquidation the venue reports for the account, with every part's price, size, fee and
-    // the venue's ids; since an ISO time, or every one the venue keeps.
     '/api/v1/venue/liquidations': async (d, q, { account: a }) => {
       const since = new Date(q.since ?? 0);
       if (Number.isNaN(since.getTime())) throw new VenueWireError('since is an ISO time');
@@ -1104,7 +912,6 @@ export function attachUserVenueRoutes(app: FastifyInstance, router: UserVenueRou
         });
       return venue.liquidations(a, since);
     },
-    // J-derivatives-07 #6: each auto-deleveraging of the account's positions, with the venue's notice.
     '/api/v1/venue/deleverages': async (d, q, { account: a }) => {
       const since = new Date(q.since ?? 0);
       if (Number.isNaN(since.getTime())) throw new VenueWireError('since is an ISO time');
@@ -1117,8 +924,6 @@ export function attachUserVenueRoutes(app: FastifyInstance, router: UserVenueRou
         });
       return venue.deleverages(a, since);
     },
-    // J-derivatives-27 #7: the person's balance in the margin account a market's deployer keeps for it, on the main
-    // account; a venue that reads none refuses not_offered.
     '/api/v1/venue/market-margin': async (d, q, { account: a }) => {
       if (!q.symbol) throw new VenueWireError('symbol is required');
       const venue = await d.venue();
@@ -1130,7 +935,6 @@ export function attachUserVenueRoutes(app: FastifyInstance, router: UserVenueRou
         });
       return venue.marketMargin(a, q.symbol);
     },
-    // J-derivatives-27 #9 #10: the person's settlements in a market deployer's halt or a split, as the venue records them.
     '/api/v1/venue/settlements': async (d, q, { account: a }) => {
       const since = new Date(q.since ?? '');
       if (Number.isNaN(since.getTime())) throw new VenueWireError('since is required (an ISO time)');
@@ -1143,7 +947,6 @@ export function attachUserVenueRoutes(app: FastifyInstance, router: UserVenueRou
         });
       return venue.settlements(a, since);
     },
-    // J-derivatives-08 #3 #4 #5: the funding the venue charged or paid on the person's positions, as it booked it.
     '/api/v1/venue/funding-payments': async (d, q, { account: a }) => {
       const since = new Date(q.since ?? '');
       if (Number.isNaN(since.getTime())) throw new VenueWireError('since is required (an ISO time)');
@@ -1156,7 +959,6 @@ export function attachUserVenueRoutes(app: FastifyInstance, router: UserVenueRou
         });
       return venue.fundingPayments(a, since);
     },
-    // J-cex-spot-07: the venue's own scheduled cancel for this account; a venue that offers none refuses not_offered.
     '/api/v1/venue/scheduled-cancel': async (d, _q, { account: a, principal: p }) => {
       const venue = await d.venue();
       if (!venue.venue.scheduledCancel || !venue.scheduledCancel)
@@ -1167,9 +969,7 @@ export function attachUserVenueRoutes(app: FastifyInstance, router: UserVenueRou
         });
       return venue.scheduledCancel(a, await d.signedScheduledCancels(p, a));
     },
-    // J-cex-spot-10 #6: the account's own fee tier, volume and rates as the venue reports them.
     '/api/v1/venue/fee-tier': async (d, _q, { account: a }) => d.accountFees(a),
-    // Read against our builder address alone, so an approval stays readable while the fee is blank (J-derivatives-30 #1).
     '/api/v1/venue/builder-fee-approval': async (d, _q, { account: a }) => {
       const builder = d.publishedBuilderAddress();
       if (!builder)
@@ -1192,6 +992,7 @@ export function attachUserVenueRoutes(app: FastifyInstance, router: UserVenueRou
     '/api/v1/venue/deposits',
     '/api/v1/venue/withdrawals',
     '/api/v1/venue/arrivals',
+    '/api/v1/venue/departures',
     '/api/v1/venue/withdrawal-terms',
     '/api/v1/venue/deposit-routes',
     '/api/v1/venue/leverage',
@@ -1226,8 +1027,6 @@ export function attachUserVenueRoutes(app: FastifyInstance, router: UserVenueRou
     });
   }
 
-  // J-cex-spot-07 #5: a statement of the venue account's orders, trades and money movements for a range, from the venue's
-  // own records. `POST` creates the job for its request key once and builds it once; the file is read by the job's id.
   const statementRefused = (reply: FastifyReply, err: unknown) => {
     if (err instanceof StatementError) {
       const code =
@@ -1272,7 +1071,6 @@ export function attachUserVenueRoutes(app: FastifyInstance, router: UserVenueRou
     if (!statements) return statementsUnmounted(reply);
     try {
       const file = await statements.file(principal, req.params.id);
-      // JSON, for a browser client that reads JSON only and saves the bytes itself. A statement is personal: no cache.
       return reply.code(200).header('cache-control', 'private, no-store').send(file);
     } catch (err) {
       return statementRefused(reply, err);
@@ -1288,7 +1086,6 @@ export function attachUserVenueRoutes(app: FastifyInstance, router: UserVenueRou
     );
   });
 
-  /** The body, or the typed 400 already sent (`null`). */
   function bodyOr<T>(req: FastifyRequest, reply: FastifyReply): T | null {
     try {
       return body<T>(req);
@@ -1298,7 +1095,6 @@ export function attachUserVenueRoutes(app: FastifyInstance, router: UserVenueRou
     }
   }
 
-  /** Refuse the retail price improvement flag on any venue preview or prepare (J-cex-spot-14 #11). */
   function checkNoRpi(req: FastifyRequest, reply: FastifyReply): boolean {
     try {
       refuseRetailPriceImprovement(req.body);
@@ -1328,8 +1124,6 @@ export function attachUserVenueRoutes(app: FastifyInstance, router: UserVenueRou
     );
   });
 
-  // A Convert sell priced by the venue's own preview on the customer's account, stored under its business key. Sends
-  // nothing to the venue and moves no money; a trade:write scope, as the preview it is made from.
   app.post('/api/v1/venue/convert/sell-quote', privateWrite, async (req, reply) => {
     const principal = await admit(req, reply, 'trade:write');
     if (!principal) return;
@@ -1347,8 +1141,6 @@ export function attachUserVenueRoutes(app: FastifyInstance, router: UserVenueRou
     });
   });
 
-  // Convert on the customer's own venue account (src/venue/venue-convert.ts, J-cex-spot-11), on the primary venue.
-  /** The edge-signed principal of this request, byte for byte, for svc-bank to answer the person's own cash leg (#11). */
   const forwardedOf = (req: FastifyRequest): Record<string, string> => {
     const h = (name: string) => {
       const v = req.headers[name];
@@ -1492,8 +1284,6 @@ export function attachUserVenueRoutes(app: FastifyInstance, router: UserVenueRou
     );
   });
 
-  // `answer` refuses `trade.user_venue_off` before `run` when the door is off, so `sessions` is set whenever it runs.
-  // Trading sessions (J-wallet-22) are on the primary venue.
   const door = router?.primary ?? null;
   const sessions = door ? new SessionKeys({ door, ...door.sessionDeps }) : null;
   const session = (run: (s: SessionKeys) => Promise<unknown>) => () => run(sessions!);
@@ -1528,7 +1318,6 @@ export function attachUserVenueRoutes(app: FastifyInstance, router: UserVenueRou
     );
   });
 
-  // Sent on the venue the stored action was prepared for, whatever venue the request names (venue-router.ts submit).
   app.post('/api/v1/venue/submit', privateWrite, async (req, reply) => {
     const principal = await admit(req, reply, 'trade:write');
     if (!principal) return;
@@ -1544,8 +1333,6 @@ export function attachUserVenueRoutes(app: FastifyInstance, router: UserVenueRou
           if (key !== '' && key !== fromHeader) throw new VenueWireError('with an Idempotency-Key, leave actionKey out');
           key = fromHeader;
         }
-        // The venue the action is on, read before anything is sent: once the send went out, its answer is never lost to
-        // a failed label read, and goes back unlabelled instead.
         const onVenue = await r.doorOfAction(principal, key);
         const sent = await r.submitRequest(principal, {
           actionKey: key,
@@ -1565,7 +1352,6 @@ export function attachUserVenueRoutes(app: FastifyInstance, router: UserVenueRou
     return answer(reply, async (d) => d.orders(principal, req.query.owner ?? '', req.query.cursor, req.query.limit), req.query.venueId);
   });
 
-  // J-cex-spot-06 #1 #7; J-derivatives-04 #1 #2: the account's order history as the venue keeps it, filtered and paged; #10: our record of one order.
   app.get<{ Querystring: Query & Record<string, string | undefined> }>('/api/v1/venue/orders/history', privateRead, async (req, reply) => {
     const principal = await admit(req, reply, 'trade:read');
     if (!principal) return;
@@ -1586,7 +1372,6 @@ export function attachUserVenueRoutes(app: FastifyInstance, router: UserVenueRou
     );
   });
 
-  // Read on the venue the order was prepared for (venue-router.ts doorOfAction).
   app.get<{ Querystring: Query }>('/api/v1/venue/orders/by-key', privateRead, async (req, reply) => {
     const principal = await admit(req, reply, 'trade:read');
     if (!principal) return;
@@ -1601,13 +1386,6 @@ export function attachUserVenueRoutes(app: FastifyInstance, router: UserVenueRou
   });
 }
 
-/**
- * J-wallet-08 #1 #2: the person's withdrawals from the account, each as the venue reports it now (status, hash, the venue's
- * fee and the network fee, or "not known"), newest first. The venue keeps no list of them: the withdrawals signed through
- * the door are our record of which exist, and one the venue never took is left out. `askedAt` is when the person asked
- * for it, for a venue that reports no time of its own. A venue read that fails fails the whole list, never a list with one
- * missing; the list is as fresh as its oldest read.
- */
 async function signedWithdrawalsAsVenueReports(d: UserVenueDoor, principal: Principal, account: UserVenueAccount) {
   const venue = await d.venue();
   const signed = await d.signedWithdrawals(principal, account);

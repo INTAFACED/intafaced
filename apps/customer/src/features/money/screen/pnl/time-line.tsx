@@ -10,7 +10,6 @@ import { Amount, Pressed } from './parts';
 
 type Copy = ReturnType<typeof moneyCopy.useCopy>;
 
-/** The old chart's plot size: the low and the high are read from the same points it placed. */
 const LINE_W = 1000;
 const LINE_H = 240;
 
@@ -37,7 +36,6 @@ export function go(search: string) {
   navigate(`/money/pnl${search === '' ? '' : `?${search}`}`, true);
 }
 
-/** The preset switch and the two dates of a custom range. Both live in the link, like the result view. */
 export function RangePicker({ search, offset, copy }: { search: string; offset: number; copy: Copy }) {
   const { t } = copy;
   const ask = rangeFromQuery(search);
@@ -72,11 +70,6 @@ export function RangePicker({ search, offset, copy }: { search: string; offset: 
   );
 }
 
-/**
- * A line over time (J-portfolio-05 #4 and #7), on the kit's TimeLine. Time runs along the bottom, so a missing stretch is
- * a gap of its real width, never a drop to zero. Pointing at it, or the arrow keys, names one point; the table under each
- * line carries every point for anyone who cannot see it. `chart` marks the drawing (`data-chart`) for the journey's read.
- */
 export function TimeLine({
   points,
   from,
@@ -92,7 +85,6 @@ export function TimeLine({
   to: string;
   label: string;
   chart: string;
-  /** A result shows its sign (+/−); a value does not. */
   signed: boolean;
   hidden: boolean;
   copy: Copy;

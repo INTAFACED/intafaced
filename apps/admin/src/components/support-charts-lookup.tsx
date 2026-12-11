@@ -22,12 +22,6 @@ function Words({ words, testId }: { words: PartWords; testId: string }) {
   );
 }
 
-/**
- * CHARTS: ALERTS AND LAYOUTS (J-charts-desk-19 #1). The ticket owner's price alerts with their firing history and saved
- * desk layouts, read through svc-support on the agent's click. Read-only: nothing here changes an alert or a layout.
- * svc-support takes the customer from the request and writes one row in its history (agent, customer, time) before it
- * reads; that row is shown with the result, and a lookup whose row did not land is refused and shows nothing.
- */
 export function ChartsLookupPanel({ ticketId }: { ticketId: string }) {
   const [state, setState] = useState<State>({ kind: 'idle' });
   const seq = useRef(0);

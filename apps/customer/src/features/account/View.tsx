@@ -6,7 +6,6 @@ import { SettingsTemplate } from '@intafaced/ui/lit/templates';
 import { UI_DISPLAY_CURRENCIES, type UiDisplayCurrency } from '@intafaced/contracts/ui-view-preferences';
 import {
   usePreferences,
-  useResolvedTheme,
   savePreferences,
   type Preferences,
   type PreferencePersistence,
@@ -18,25 +17,9 @@ import { useVenueMode } from '../trade';
 import { TradingSettings } from './TradingSettings';
 import { tradingSettingsCopy } from './trading-settings-copy';
 import { useAccountViewStatus } from './ViewSync';
-import { customerCopyCoverage, renderedUiLanguage, useCopyRevision } from '../../shared/i18n';
+import { customerCopyCoverage, useCopyRevision } from '../../shared/i18n';
 import { canonicalUiLocale, uiLocales, uiLocaleDescriptor, uiDirection } from '../../shared/locale';
-import { useRootView } from '../../shared/root-view';
 
-export function ApplyView() {
-  const preferences = usePreferences();
-  const theme = useResolvedTheme(preferences.theme);
-  useCopyRevision();
-  const rendered = renderedUiLanguage(preferences.language);
-  useRootView({
-    theme,
-    upColor: preferences.upColor,
-    phoneChart: preferences.phoneChart,
-    lang: rendered,
-    dir: uiDirection(rendered),
-  });
-  return null;
-}
-/** The futures desk keeps its own settings (its display, order and chart pages): the way there, where the desk is on. */
 function DeskSettingsLink() {
   const { t } = tradingSettingsCopy.useCopy();
   const venue = useVenueMode();
@@ -60,7 +43,6 @@ export function View() {
   const currentSave = saved?.snapshot === preferences && saved.observation === observation ? saved : null;
   const current = copy.forLocale(preferences.language);
   const descriptor = uiLocaleDescriptor(preferences.language);
-  // Only languages with written copy are a real choice; the rest would show English under a foreign name.
   const offeredLocales = useMemo(
     () =>
       uiLocales.filter(

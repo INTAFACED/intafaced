@@ -1,22 +1,11 @@
 import { isRecord } from '@intafaced/contracts/guards';
 import { METADATA_KEY } from '@/lib/approval-fields';
-/**
- * An account's operator metadata on the ledger desk (J-ops-console-03 #6, #7, OPS-ledger-desk-01): the shapes the console
- * reads from svc-ledger through svc-edge, and the checks it makes before sending a write. svc-ledger checks everything
- * again; these only keep a request the ledger would refuse from leaving the console.
- *
- * A founder sets or overwrites a key on one founder's word, from the revision they read. A delete is a two-founder
- * request (`ledger.account_metadata.delete`), bound to the account, the key, the reason and that revision. Both writes
- * refuse `ledger.frozen` while the posting freeze is on; the read still answers.
- *
- * Pure: no Node-only imports, so the browser and the server use the same parser.
- */
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 export const METADATA_VALUE_MAX = 500;
 const REVISION_MAX = 2_147_483_646;
 
-export interface MetadataEntry {
+interface MetadataEntry {
   readonly key: string;
   readonly value: string;
   readonly revision: number;
@@ -71,7 +60,6 @@ function parseMetadataChange(raw: unknown): MetadataChange | null {
   return { seq, key, action, before, after, revision, requesterId, approverId, reason, recordedAt };
 }
 
-/** svc-ledger's answer for one account, or null when it is not that shape for the account asked for. */
 export function parseAccountMetadata(raw: unknown, accountId: string): AccountMetadata | null {
   if (!isRecord(raw) || raw.accountId !== accountId || !isText(raw.address) || typeof raw.frozen !== 'boolean') return null;
   if (!Array.isArray(raw.entries) || !Array.isArray(raw.deleted) || !Array.isArray(raw.changes)) return null;
@@ -91,7 +79,6 @@ export function parseAccountMetadata(raw: unknown, accountId: string): AccountMe
   };
 }
 
-/** svc-ledger's answer to a write: the change it recorded on this account. */
 export function parseMetadataWrite(raw: unknown, accountId: string): MetadataChange | null {
   if (!isRecord(raw) || raw.accountId !== accountId) return null;
   return parseMetadataChange(raw.change);
@@ -104,7 +91,6 @@ export interface MetadataSetBody {
   readonly revision: number;
 }
 
-/** The set body exactly as svc-ledger takes it, or null for one it would refuse. */
 export function metadataSetBody(raw: unknown): MetadataSetBody | null {
   if (!isRecord(raw) || Object.keys(raw).sort().join(',') !== 'key,reason,revision,value') return null;
   const { key, value, reason, revision } = raw;
@@ -114,7 +100,6 @@ export function metadataSetBody(raw: unknown): MetadataSetBody | null {
   return { key, value, reason, revision };
 }
 
-/** The revision a set of this key starts from: the value's, a deleted key's, or 0 for a key never set. */
 export function revisionOf(metadata: AccountMetadata, key: string): number {
   return metadata.entries.find((e) => e.key === key)?.revision ?? metadata.deleted.find((d) => d.key === key)?.revision ?? 0;
 }

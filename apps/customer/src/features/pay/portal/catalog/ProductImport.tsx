@@ -21,17 +21,11 @@ import { localeNumber } from '@intafaced/i18n/display';
 
 const productHref = (id: string) => `/pay/products/${encodeURIComponent(id)}`;
 
-/** `/pay/products/import` on the flow template (J-merchant-03 step 5): every role reads; the page gates adding. */
 export function ProductImportRoom({ portal }: { portal: PortalApi }) {
   return <FlowRoom need="products.read">{() => <ProductImport portal={portal} />}</FlowRoom>;
 }
 
-/**
- * `/pay/products/import` (J-merchant-03 step 5): pick a CSV file, check it (a dry run that writes nothing), then import
- * it. Import is offered only for a file whose check found no problem, and the service checks again and writes all of it
- * or none. The file is its own key: the same file again says when it was imported and lists what it made.
- */
-export function ProductImport({ portal }: { portal: PortalApi }) {
+function ProductImport({ portal }: { portal: PortalApi }) {
   const { t } = c.useCopy();
   const may = useMayAddProducts();
   const [mode] = useCatalogMode();
@@ -66,7 +60,6 @@ export function ProductImport({ portal }: { portal: PortalApi }) {
       if (result.ok) setAnswer(result.data);
       else {
         setRefused(result.message);
-        // A refused import leaves nothing to import: the file is checked again from the start.
         setAnswer(null);
       }
     } finally {
@@ -115,7 +108,6 @@ export function ProductImport({ portal }: { portal: PortalApi }) {
   );
 }
 
-/** The columns a file may have, so a merchant can write one without guessing. */
 function ImportFormat() {
   const { t } = c.useCopy();
   return (

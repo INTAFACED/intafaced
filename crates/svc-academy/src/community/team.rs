@@ -1,13 +1,3 @@
-//! AC-roles-01 (J-academy-18): course team roles, custom roles and the one server-side permission check per course
-//! (`team/course-team.ts`).
-//!
-//! The founder scopes stay the outer gate; inside it, a founder who holds no role on a course (and none academy-wide)
-//! keeps the founder's full reach there, and one who holds roles may do only what those roles permit. A switched-off
-//! custom role keeps its holders' rows and permits nothing. Every role change is proposed by one founder and takes
-//! effect only when a different founder confirms it; both check that the role permits nothing they do not hold
-//! themselves (`academy.role_escalation`). The number of custom roles is an owner value with no default
-//! (`ACADEMY_CUSTOM_ROLE_LIMIT`). No money moves: `refund.request` is a name in a list.
-
 use postgres::GenericClient;
 use service_kit::json::Json;
 use service_kit::time::Instant;
@@ -20,10 +10,8 @@ use super::{
 use crate::db::with_client;
 use crate::errors::Refusal;
 
-/// The scope of an academy-wide role. A course's scope is its id.
 pub const ACADEMY_SCOPE: &str = "academy";
 
-/// `ACADEMY_PERMISSIONS`, in order.
 pub const PERMISSIONS: [&str; 15] = [
     "content.edit",
     "content.publish",
@@ -42,7 +30,6 @@ pub const PERMISSIONS: [&str; 15] = [
     "roles.assign",
 ];
 
-/// `ACADEMY_BUILTIN_ROLES`, in order.
 pub const BUILTIN_ROLES: [&str; 9] = [
     "admin",
     "instructor",
@@ -55,10 +42,8 @@ pub const BUILTIN_ROLES: [&str; 9] = [
     "community_ta",
 ];
 
-/// `ACADEMY_DISCUSSION_ROLES`.
 const DISCUSSION_ROLES: [&str; 3] = ["discussion_admin", "moderator", "community_ta"];
 
-/// `ACADEMY_BUILTIN_ROLE_PERMISSIONS`.
 pub fn builtin_permissions(role: &str) -> Option<&'static [&'static str]> {
     Some(match role {
         "admin" => &PERMISSIONS,
@@ -114,7 +99,6 @@ fn scope_of(course_id: Option<&str>) -> &str {
     course_id.unwrap_or(ACADEMY_SCOPE)
 }
 
-/// Who is asking: their account and whether their session may change anything (`admin:write`).
 #[derive(Debug, Clone, Copy)]
 pub struct Caller<'a> {
     pub user_id: &'a str,
@@ -132,7 +116,6 @@ fn require_reason(reason: &str) -> Result<String, Refusal> {
     Ok(trimmed.to_owned())
 }
 
-/// A role's permissions now.
 struct RolePermissions {
     name: String,
     permissions: Vec<String>,
@@ -143,7 +126,6 @@ fn own(list: &[&str]) -> Vec<String> {
     list.iter().map(|s| (*s).to_owned()).collect()
 }
 
-/// A built-in role's fixed list, a custom role's list while it is on (its stored list and switch), else not found.
 fn role_permissions<C: GenericClient>(db: &mut C, role: &str) -> Result<RolePermissions, Refusal> {
     if let Some(p) = builtin_permissions(role) {
         return Ok(RolePermissions {
@@ -173,15 +155,12 @@ fn role_permissions<C: GenericClient>(db: &mut C, role: &str) -> Result<RolePerm
     })
 }
 
-/// What an account may do on a course.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Permissions {
     pub narrowed: bool,
     pub permissions: Vec<String>,
 }
 
-/// Every permission while they hold no role on the course or academy-wide (the founder's reach), otherwise the union
-/// of what their roles permit now, in `ACADEMY_PERMISSIONS` order.
 pub fn permissions_of<C: GenericClient>(
     db: &mut C,
     account_id: &str,
@@ -218,7 +197,6 @@ pub fn permissions_of<C: GenericClient>(
     })
 }
 
-/// Refuses `academy.permission_denied` unless the caller's roles on the course permit `permission`.
 pub fn require<C: GenericClient>(
     db: &mut C,
     account_id: &str,
@@ -237,7 +215,6 @@ pub fn require<C: GenericClient>(
     Ok(())
 }
 
-/// Refuses unless `giver` may give or take `role` on the course: the right to assign, and nothing above their own.
 fn assert_may_give<C: GenericClient>(
     db: &mut C,
     giver: &str,
@@ -328,7 +305,6 @@ fn change_row(r: &postgres::Row) -> Result<ChangeRow, Refusal> {
     })
 }
 
-/// `changeView`: a role that no longer reads (`.catch`) shows its reference as its name.
 fn change_view<C: GenericClient>(db: &mut C, row: &ChangeRow) -> Json {
     let name = role_permissions(db, &row.role).map_or_else(|_| row.role.clone(), |r| r.name);
     Json::obj([
@@ -353,7 +329,6 @@ fn change_view<C: GenericClient>(db: &mut C, row: &ChangeRow) -> Json {
     ])
 }
 
-/// A proposed role change.
 pub struct Propose<'a> {
     pub course_id: Option<&'a str>,
     pub account_id: &'a str,
@@ -365,7 +340,6 @@ pub struct Propose<'a> {
     pub now: Instant,
 }
 
-/// One founder proposes giving or taking a role. It waits for a second founder. A retry answers with the same change.
 pub fn propose(pool: &Db<'_>, input: &Propose<'_>) -> Result<Json, Refusal> {
     let reason = require_reason(input.reason)?;
     serializable(pool.get()?, |tx| {
@@ -420,7 +394,6 @@ fn undefined() -> Refusal {
     }
 }
 
-/// A different founder confirms a waiting change; it takes effect now. Confirming a confirmed change changes nothing.
 pub fn confirm(
     pool: &Db<'_>,
     change_id: &str,
@@ -484,7 +457,6 @@ pub fn confirm(
     })
 }
 
-/// A course's team (or the academy-wide team): holders, every change newest first, and what the caller may do here.
 pub fn team(pool: &Db<'_>, course_id: Option<&str>, caller: Caller<'_>) -> Result<Json, Refusal> {
     with_client(pool.get()?, |db| {
         assert_course(db, course_id)?;
@@ -558,7 +530,6 @@ fn role_json(
     ])
 }
 
-/// Every role with its permissions and how many hold it, the permission list, and the owner's custom role limit.
 pub fn roles(pool: &Db<'_>, custom_role_limit: Option<i64>) -> Result<Json, Refusal> {
     with_client(pool.get()?, |db| {
         let counts = rows(
@@ -637,7 +608,6 @@ fn custom_view<C: GenericClient>(db: &mut C, row: &postgres::Row) -> Result<Json
     ))
 }
 
-/// A new custom role.
 pub struct SaveCustomRole<'a> {
     pub name: &'a str,
     pub permissions: Vec<String>,
@@ -647,8 +617,6 @@ pub struct SaveCustomRole<'a> {
     pub now: Instant,
 }
 
-/// A new custom role, inside the owner's limit, made only by a founder who holds `roles.assign` academy-wide and
-/// permitting nothing they do not hold there.
 pub fn save_custom_role(
     pool: &Db<'_>,
     limit: Option<i64>,
@@ -748,7 +716,6 @@ pub fn save_custom_role(
     })
 }
 
-/// Switch a custom role off (holders keep the row, the permissions stop) or on again. A repeat changes nothing.
 pub fn set_custom_role_active(
     pool: &Db<'_>,
     role_id: &str,

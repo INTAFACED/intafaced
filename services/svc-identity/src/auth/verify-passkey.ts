@@ -1,10 +1,3 @@
-/**
- * Verify a passkey via @simplewebauthn/server so a later place can require it.
- * Refuse if no enrolled credential. No invented challenge — the library mints it.
- * RP id/origin come from the caller, never a localhost default. Every place that reads the stamp is a security change
- * (API keys, recovery codes, sessions), so only the passkeys that answer for `security_change` are offered and accepted
- * (passkey-purposes.ts, I-signin-sessions-10).
- */
 import {
   generateAuthenticationOptions,
   verifyAuthenticationResponse,
@@ -14,10 +7,15 @@ import {
 import { transaction } from '@intafaced/db';
 import type { Sql } from 'postgres';
 import { credentialsFor } from './passkey-purposes.js';
-import { b64urlDecode, type ChallengeStorePort } from './webauthn.js';
+import {
+  ML_DSA_65,
+  b64urlDecode,
+  coseKeyAlgorithm,
+  verifyAuthenticationResponse as verifyAssertionHere,
+  type ChallengeStorePort,
+} from './webauthn.js';
 import { requireOrigin, requireRpId, sqlPasskeyChallenges, type PasskeyRp, type StoredPasskey } from './enroll-passkey.js';
 
-/** Zod wire → library JSON. Missing extensions stay empty. */
 export function toAuthenticationResponseJSON(input: {
   id: string;
   rawId: string;
@@ -156,10 +154,6 @@ export async function verifyPasskey(
     throw new VerifyPasskeyError('WebAuthn challenge expired or already used', 'auth.webauthn_invalid');
   }
 
-  // Verify and advance the counter in one transaction under a row lock, so two
-  // concurrent assertions cannot both pass on the same counter, and a racing
-  // enrol or unenrol is never overwritten (a removed passkey stays removed).
-  // The ceremony is pure crypto; the challenge was already taken above.
   return transaction(sql, async (tx) => {
     const locked = await tx<Array<{ webauthn_creds: unknown }>>`
       SELECT webauthn_creds FROM users WHERE id = ${userId} FOR UPDATE
@@ -169,29 +163,10 @@ export async function verifyPasskey(
     const current = credentialsFor(creds, 'security_change').find((c) => c.credentialId === response.id);
     if (!current) throw new VerifyPasskeyError('No enrolled passkey matches this authenticator', 'auth.passkey_missing');
 
-    let verified: Awaited<ReturnType<typeof verifyAuthenticationResponse>>;
-    try {
-      verified = await ceremony.verify({
-        response,
-        expectedChallenge: held.challenge,
-        expectedOrigin: origins,
-        expectedRPID: rpId,
-        requireUserVerification: true,
-        credential: {
-          id: current.credentialId,
-          publicKey: new Uint8Array(b64urlDecode(current.publicKey)),
-          counter: current.counter,
-          transports: current.transports as 'internal'[] | undefined,
-        },
-      });
-    } catch {
-      throw new VerifyPasskeyError('Invalid WebAuthn response', 'auth.webauthn_invalid');
-    }
-    if (!verified.verified) {
-      throw new VerifyPasskeyError('Invalid WebAuthn response', 'auth.webauthn_invalid');
-    }
-
-    const nextCounter = verified.authenticationInfo?.newCounter ?? current.counter;
+    const nextCounter =
+      current.alg === ML_DSA_65 || coseKeyAlgorithm(b64urlDecode(current.publicKey)) === ML_DSA_65
+        ? await mlDsaAssertion({ rpId, origins, challenge: held.challenge, current, response })
+        : await libraryAssertion(ceremony, { rpId, origins, challenge: held.challenge, current, response });
     const next = creds.map((c) =>
       c.credentialId === current.credentialId ? { ...c, counter: nextCounter, lastVerifiedAt: new Date().toISOString() } : c,
     );
@@ -202,4 +177,60 @@ export async function verifyPasskey(
     `;
     return { credentialId: current.credentialId, verified: true as const };
   });
+}
+
+type Assertion = {
+  rpId: string;
+  origins: string[];
+  challenge: string;
+  current: StoredPasskey;
+  response: AuthenticationResponseJSON;
+};
+
+/** External: the library verifies ML-DSA only through WebCrypto, which Node 22 lacks. */
+async function mlDsaAssertion({ rpId, origins, challenge, current, response }: Assertion): Promise<number> {
+  try {
+    const { newCounter } = await verifyAssertionHere({ rpID: rpId, rpName: rpId, origin: origins }, challenge, current, {
+      id: response.id,
+      rawId: response.rawId,
+      type: response.type,
+      response: {
+        clientDataJSON: response.response.clientDataJSON,
+        authenticatorData: response.response.authenticatorData,
+        signature: response.response.signature,
+        ...(response.response.userHandle ? { userHandle: response.response.userHandle } : {}),
+      },
+    });
+    return newCounter;
+  } catch {
+    throw new VerifyPasskeyError('Invalid WebAuthn response', 'auth.webauthn_invalid');
+  }
+}
+
+async function libraryAssertion(
+  ceremony: VerifyPasskeyCeremony,
+  { rpId, origins, challenge, current, response }: Assertion,
+): Promise<number> {
+  let verified: Awaited<ReturnType<typeof verifyAuthenticationResponse>>;
+  try {
+    verified = await ceremony.verify({
+      response,
+      expectedChallenge: challenge,
+      expectedOrigin: origins,
+      expectedRPID: rpId,
+      requireUserVerification: true,
+      credential: {
+        id: current.credentialId,
+        publicKey: new Uint8Array(b64urlDecode(current.publicKey)),
+        counter: current.counter,
+        transports: current.transports as 'internal'[] | undefined,
+      },
+    });
+  } catch {
+    throw new VerifyPasskeyError('Invalid WebAuthn response', 'auth.webauthn_invalid');
+  }
+  if (!verified.verified) {
+    throw new VerifyPasskeyError('Invalid WebAuthn response', 'auth.webauthn_invalid');
+  }
+  return verified.authenticationInfo?.newCounter ?? current.counter;
 }

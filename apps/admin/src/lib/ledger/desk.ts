@@ -1,17 +1,6 @@
-/**
- * The ledger desk's browsing reads on the console (J-ops-console-03 #1, #4, #5, OPS-ledger-desk-01): the transaction list
- * by asset and time with svc-ledger's own total and a cursor, the account address search with volumes and the balance
- * derived from them, and the book's counts. Plain data and parsers, safe in server and browser code.
- *
- * svc-ledger answers as the signed-in founder (`admin:read` with a second factor) and records each page of the list and of
- * the search under the founder before it reads. Every number here is the ledger's: counts and amounts stay strings end to
- * end, nothing is summed or counted in the browser, and an answer that is not the shape asked for is refused, not shown.
- */
-
 export type LedgerDeskRead = 'transactions' | 'accounts' | 'stats';
 export const LEDGER_DESK_READS: readonly LedgerDeskRead[] = ['transactions', 'accounts', 'stats'];
 
-/** The query keys each read takes, as svc-edge forwards them. */
 const DESK_KEYS: Record<LedgerDeskRead, readonly string[]> = {
   transactions: ['assetId', 'from', 'to', 'before'],
   accounts: ['prefix', 'after'],
@@ -21,14 +10,12 @@ const DESK_KEYS: Record<LedgerDeskRead, readonly string[]> = {
 const DECIMAL = /^-?\d+(\.\d{1,18})?$/;
 const COUNT = /^\d+$/;
 const SEQ_CURSOR = /^[1-9]\d{0,18}$/;
-/** The largest log sequence the ledger can hold (Postgres `bigint`). */
 const INT8_MAX = 9223372036854775807n;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const OWNER_TYPES = ['user', 'subaccount', 'module', 'house', 'treasury'] as const;
-/** `<owner type>:<first 1 to 128 characters of the owner id>`, as svc-ledger checks it. */
 export const ADDRESS_PREFIX = new RegExp(`^(${OWNER_TYPES.join('|')}):(.{1,128})$`);
 
-export interface DeskTransactionRow {
+interface DeskTransactionRow {
   readonly txId: string;
   readonly seq: string;
   readonly businessKey: string;
@@ -40,13 +27,12 @@ export interface DeskTransactionRow {
 }
 
 export interface DeskTransactionPage {
-  /** The ledger's count of every match, on the first page only; a later page answers null and the first page's total stands. */
   readonly total: string | null;
   readonly rows: readonly DeskTransactionRow[];
   readonly nextCursor: string | null;
 }
 
-export interface DeskAccountRow {
+interface DeskAccountRow {
   readonly accountId: string;
   readonly address: string;
   readonly ownerType: string;
@@ -83,7 +69,6 @@ export type LedgerDeskAnswer =
 
 const str = (value: unknown): value is string => typeof value === 'string';
 const time = (value: unknown): value is string => str(value) && !Number.isNaN(Date.parse(value));
-/** An ISO 8601 instant with its offset, as svc-ledger takes a filter time. */
 const ISO_INSTANT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d{1,9})?)?(Z|[+-]\d{2}:\d{2})$/;
 const obj = (value: unknown): Record<string, unknown> | null =>
   value && typeof value === 'object' && !Array.isArray(value) ? (value as Record<string, unknown>) : null;
@@ -147,7 +132,6 @@ function parseStats(raw: unknown): DeskStats | null {
   };
 }
 
-/** svc-ledger's answer to one desk read, or null when the body is not that shape. */
 export function parseDeskAnswer(read: LedgerDeskRead, query: Readonly<Record<string, string>>, raw: unknown): LedgerDeskAnswer | null {
   if (read === 'stats') {
     const stats = parseStats(raw);
@@ -156,7 +140,6 @@ export function parseDeskAnswer(read: LedgerDeskRead, query: Readonly<Record<str
   const r = obj(raw);
   if (!r) return null;
   if (read === 'transactions') {
-    // The ledger counts on the first page only.
     const first = query.before === undefined;
     if (first ? !str(r.total) || !COUNT.test(r.total) : r.total !== null) return null;
     if (!Array.isArray(r.rows)) return null;
@@ -173,10 +156,6 @@ export function parseDeskAnswer(read: LedgerDeskRead, query: Readonly<Record<str
   return { read, page: { prefix, accounts: accounts as DeskAccountRow[], nextCursor: r.nextCursor } };
 }
 
-/**
- * The query a founder asked for, checked the way svc-ledger checks it, or null with nothing sent. Empty values are
- * dropped (no filter); a key the read does not take refuses.
- */
 export function deskQuery(read: LedgerDeskRead, given: Readonly<Record<string, string | undefined>>): Record<string, string> | null {
   const query: Record<string, string> = {};
   for (const [key, raw] of Object.entries(given)) {
@@ -198,14 +177,12 @@ export function deskQuery(read: LedgerDeskRead, given: Readonly<Record<string, s
   return query;
 }
 
-/** The query as a search string, keys in the read's own order. */
 export function deskSearch(read: LedgerDeskRead, query: Readonly<Record<string, string>>): string {
   const params = new URLSearchParams();
   for (const key of DESK_KEYS[read]) if (query[key] !== undefined) params.set(key, query[key]);
   return params.toString();
 }
 
-/** A browser's `datetime-local` value as the ISO instant it names in this browser's time zone, or '' when blank or not a time. */
 export function localToIso(value: string): string {
   if (value.trim() === '') return '';
   const ms = Date.parse(value);

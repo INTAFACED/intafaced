@@ -33,14 +33,12 @@ use support::TestDb;
 use support::operator::{Shared, call as operator_call, code, door_config, stub, treasury};
 use svc_ledger::door::{DoorConfig, LedgerDoor, Outcome};
 use svc_ledger::freeze::MemoryBus;
-use svc_ledger::migrate::FILES;
 use svc_ledger::posting::Posting;
 use svc_ledger::posting::engine::{Conflict, EngineOptions};
 
 static FIXTURE: LazyLock<Json> =
     LazyLock::new(|| json::parse(include_str!("fixtures/engine-posts.golden.json")).unwrap());
 
-/// `door_config`'s shared secret: the one the services sign with here.
 const SECRET: &str = "placeholder-operator-test-internal-secret";
 const APPROVER: &str = "dddddddd-dddd-4ddd-8ddd-dddddddddddd";
 
@@ -52,7 +50,6 @@ fn recorded(group: &str, name: &str) -> String {
         .compact()
 }
 
-/// The door as `index.ts` mounts it, posting with custody on, on a migrated book of its own.
 struct Doors {
     _db: TestDb,
     door: LedgerDoor,
@@ -60,8 +57,7 @@ struct Doors {
 }
 
 fn doors(caller: &'static str) -> Option<Doors> {
-    let db = TestDb::new()?;
-    db.migrate(&FILES, false).unwrap();
+    let db = TestDb::new_migrated()?;
     let bus = Arc::new(MemoryBus::default());
     let posting = Posting::new(
         bus.clone(),
@@ -88,7 +84,6 @@ fn doors(caller: &'static str) -> Option<Doors> {
 }
 
 impl Doors {
-    /// One service call, signed over its body as `serviceAuthHeadersForBody` signs it (none: unsigned).
     fn send(&self, path: &str, body: &str, signer: Option<&str>) -> (u16, Json) {
         let mut headers = match signer {
             Some(svc) => legacy_headers(svc, SECRET, body, system_seconds()).unwrap(),
@@ -106,7 +101,6 @@ impl Doors {
         }
     }
 
-    /// `servicePost(recipes.…)`.
     fn post(&self, name: &str) -> (u16, Json) {
         self.send("/trpc/post", &recorded("posts", name), Some(self.caller))
     }
@@ -117,7 +111,6 @@ impl Doors {
         body
     }
 
-    /// `serviceBalance(ref).json()`.
     fn balance(&self, account: &str) -> Json {
         let (status, body) = self.send(
             "/trpc/balance",
@@ -139,8 +132,6 @@ fn field(j: &Json, k: &str) -> String {
         other => panic!("{k}: {other:?} in {}", j.compact()),
     }
 }
-
-// ── money-spine-tip-reprove.test.ts ──────────────────────────────────────────────────────────────────────────────────
 
 fn fund_spine_holds(d: &Doors) {
     for name in [
@@ -217,11 +208,8 @@ fn an_anonymous_post_never_reaches_the_book() {
     assert_eq!(d.amount("spine.taker.usdt"), "0");
 }
 
-// ── promise-falsify-public-doors.test.ts: the flows on a book ────────────────────────────────────────────────────────
-
 const PF_USER: &str = "11111111-1111-4111-8111-111111111111";
 
-/// One holding of `/trpc/balances`' answer: its kind, purpose and amount.
 fn holding(list: &Json, kind: &str, purpose: &str) -> Option<String> {
     let Json::Array(items) = list else {
         panic!("not a list: {}", list.compact())

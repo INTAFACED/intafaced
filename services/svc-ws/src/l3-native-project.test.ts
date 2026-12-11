@@ -1,6 +1,3 @@
-/**
- * H2 WS: project matching native L3. Never copy L2 size tuples.
- */
 import type { IncomingMessage } from 'node:http';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import Fastify, { type FastifyInstance } from 'fastify';
@@ -96,7 +93,6 @@ class Client {
   }
 }
 
-/** Holds the first native L3 read so a test can close around the in-flight probe. */
 function holdFirstL3Read(source: Source): { entered: Promise<void>; release: () => void } {
   let releaseHeld!: (queue: NativeL3Queue) => void;
   const held = new Promise<NativeL3Queue>((resolve) => {
@@ -119,7 +115,6 @@ function holdFirstL3Read(source: Source): { entered: Promise<void>; release: () 
   return { entered, release: () => releaseHeld(native) };
 }
 
-/** Holds every native L3 read so concurrent probes stay in flight together. */
 function holdEveryL3Read(source: Source): { entered: Promise<void>; release: () => void } {
   const pending: Array<(queue: NativeL3Queue) => void> = [];
   let markEntered!: () => void;
@@ -147,7 +142,6 @@ function holdEveryL3Read(source: Source): { entered: Promise<void>; release: () 
   };
 }
 
-/** Records whether the upgrade became a socket, then settles on open, refuse, or error. */
 function trackUpgrade(url: string): { socket: WebSocket; opened: () => boolean; done: Promise<void> } {
   const socket = new WebSocket(url);
   let opened = false;

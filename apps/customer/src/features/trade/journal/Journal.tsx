@@ -11,6 +11,8 @@ import { ScrollTable, Waiting } from '../../more';
 import { useApi } from '../../session';
 import { TabList, usePolled } from '../../protocol';
 import { displayAmount } from '../../../shared/money';
+import { isVerifyFirst } from '../../../shared/api';
+import { VerifyFirstNote } from '../../../shared/verify-first';
 import { JOURNAL_POLL_MS } from '../venue/poll';
 import { TestMark } from '../venue/volt/VoltVenue';
 import { useAsOfText } from '../venue/VenueKit';
@@ -21,18 +23,8 @@ import { TradeReplay } from './TradeReplay';
 
 type View = 'trades' | 'equity';
 const DAY_MS = 86_400_000;
-/** The record reads at most 90 days back; a day short of it, so a clock a little ahead of the service's still reads. */
 const READ_DAYS = TRADE_JOURNAL_MAX_DAYS - 1;
 
-/**
- * The trade journal, drawn in the desk's Closed trades panel wherever the address is `/trade/journal` (`?view=equity`
- * opens Equity): the person's closed perpetual trades on their own venue account, read from the
- * venue by svc-trade (record `@intafaced/contracts/trade-journal-procedures`), and on Equity two lines over the same
- * trades, what they made and what they would have made keeping their own stops and daily loss limit (the rules line),
- * with the gap at the end; any point opens how it was worked out (J-portfolio-19). `?replay=<trade>` replays one closed
- * trade in bar replay (J-charts-desk-20, TradeReplay.tsx). Read only: nothing is sent to the venue and the ledger posts
- * nothing. `owner`: the wallet the desk is connected with.
- */
 export function JournalView({ owner, path }: { owner: string; path: string }) {
   const params = new URL(path, 'http://journal.invalid').searchParams;
   const first: View = params.get('view') === 'equity' ? 'equity' : 'trades';
@@ -69,7 +61,9 @@ function Journal({ owner, first, picked }: { owner: string; first: View; picked:
       value={view}
       onChange={choose}
     >
-      {read.failure ? (
+      {read.failure && isVerifyFirst(read.failure) ? (
+        <VerifyFirstNote code={read.failure.code ?? undefined} />
+      ) : read.failure ? (
         <p className="lt-hint" role="alert" data-testid="journal-refused">
           {t('refused', { detail: read.failure.message })}
         </p>
@@ -231,6 +225,9 @@ function PointDetail({ point, onClose }: { point: EquityPoint; onClose: () => vo
     loss: r.dailyLoss ? money(r.dailyLoss.loss, r.dailyLoss.asset) : t('none_'),
     limit: r.dailyLoss ? money(r.dailyLoss.limit, r.dailyLoss.asset) : t('none_'),
     warned: r.dailyLoss ? when(r.dailyLoss.warnedAt) : t('none_'),
+    minutes: r.coolDown ? String(r.coolDown.minutes) : t('none_'),
+    lossAt: r.coolDown ? when(r.coolDown.lossAt) : t('none_'),
+    cooledWarned: r.coolDown ? when(r.coolDown.warnedAt) : t('none_'),
   };
   const figures: [string, string, string][] = [
     ['entry', t('fEntry'), displayAmount(tradePrice(trade.entryPrice, trade))],
@@ -246,6 +243,12 @@ function PointDetail({ point, onClose }: { point: EquityPoint; onClose: () => vo
       ? ([
           ['limit', t('fLimit'), args.limit],
           ['loss', t('fLoss'), args.loss],
+        ] as [string, string, string][])
+      : []),
+    ...(r.coolDown
+      ? ([
+          ['cool-down', t('fCoolDown'), t('fCoolDownMinutes', { minutes: r.coolDown.minutes })],
+          ['loss-at', t('fLossAt'), args.lossAt],
         ] as [string, string, string][])
       : []),
   ];

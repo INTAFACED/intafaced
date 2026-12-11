@@ -3,19 +3,6 @@ import type { Sql } from 'postgres';
 import { z } from 'zod';
 import type { GridLevelPlan } from './plan.js';
 
-/**
- * The venue grid's own rows (venue-grid.ts; drizzle/20261120090000_venue_grid_bots.sql). Nothing here is a balance: the
- * person's coins, their locks and every fill are the venue's record, read from it. A bot row says what the bot is and
- * which venue account it trades; an order row names one venue order by its business key, and keeps what the bot read
- * of it from the venue (its state, what it filled, the fees the venue charged), so the pair it closes can be shown.
- */
-
-/**
- * signing: made, waiting for the person's wallet to sign the grid agent permission; nothing placed.
- * initializing: the permission is on the venue and the first buys are being placed.
- * running / paused_range: as the grid on our book (types.ts); paused_range places no new buy.
- * stopped: the person stopped it, or the platform halted it; `statusReason` says which. Nothing new is placed.
- */
 export type VenueGridStatus = 'signing' | 'initializing' | 'running' | 'paused_range' | 'stopped';
 
 export interface VenueGridBot {
@@ -24,9 +11,7 @@ export interface VenueGridBot {
   readonly clientRequestId: string;
   readonly requestHash: string;
   readonly venueId: string;
-  /** The person's own venue account (their wallet): the only account the bot's orders rest on. */
   readonly owner: string;
-  /** The grid agent key's address, which the person's wallet approves on that account. */
   readonly agentAddress: string;
   readonly region: string;
   readonly symbol: string;
@@ -35,7 +20,6 @@ export interface VenueGridBot {
   readonly lowerPrice: Amount;
   readonly upperPrice: Amount;
   readonly gridCount: number;
-  /** The bot's cap: the most of the quote its open buys may hold together. Checked before the agent key signs a level. */
   readonly investment: Amount;
   readonly levels: readonly GridLevelPlan[];
   readonly status: VenueGridStatus;
@@ -47,7 +31,6 @@ export interface VenueGridBot {
 export type VenueGridOrderStatus = 'open' | 'filled' | 'partial' | 'cancelled' | 'refused';
 
 export interface VenueGridOrder {
-  /** `grid:<botId>:<level>:b<cycle>` or `:s<cycle>`: the door's business key, so the venue's client order id derives from it. */
   readonly orderKey: string;
   readonly botId: string;
   readonly levelIndex: number;
@@ -56,19 +39,15 @@ export interface VenueGridOrder {
   readonly price: Amount;
   readonly qty: Amount;
   readonly status: VenueGridOrderStatus;
-  /** What the venue reports filled, net of nothing. */
   readonly filled: Amount;
-  /** The fees the venue charged on this order's fills, each in its fee asset: its own and our builder fee. */
   readonly venueFee: Amount;
   readonly builderFee: Amount;
   readonly feeAsset: string | null;
-  /** On a filled sell: its quote less fees, less the cost of the base it sold from the buy below it (fees included). */
   readonly pairProfit: Amount | null;
   readonly placedAt: Date;
   readonly closedAt: Date | null;
 }
 
-/** One status move: to `status` (with its reason) at `at`, only from one of `from`. */
 export interface StatusMove {
   readonly botId: string;
   readonly status: VenueGridStatus;
@@ -78,16 +57,12 @@ export interface StatusMove {
 }
 
 export interface VenueGridStore {
-  /** Saves `bot` unless its id exists; answers the stored one. */
   insertOnce(bot: VenueGridBot): Promise<{ bot: VenueGridBot; created: boolean }>;
   find(botId: string): Promise<VenueGridBot | null>;
   listForUser(userId: string): Promise<readonly VenueGridBot[]>;
-  /** Every bot that may still have something to do: signing excluded (it waits for the person), stopped excluded. */
   live(): Promise<readonly VenueGridBot[]>;
-  /** Moves the status only from one of `from`; false when the bot was in another. */
   setStatus(move: StatusMove): Promise<boolean>;
   orders(botId: string): Promise<readonly VenueGridOrder[]>;
-  /** Writes the order row unless its key exists; answers the stored one. */
   insertOrder(order: VenueGridOrder): Promise<VenueGridOrder>;
   updateOrder(order: VenueGridOrder): Promise<void>;
 }
@@ -136,7 +111,6 @@ const ORDER_STATUS = z.enum(['open', 'filled', 'partial', 'cancelled', 'refused'
 const LEVEL = z.object({ index: z.number().int(), price: z.string(), qty: z.string(), hold: z.string() });
 const when = z.union([z.date(), z.string()]).transform((d) => (d instanceof Date ? d : new Date(d)));
 
-/** A `trade.venue_grid_bots` row as it is read, checked here so a column that changed fails at the read. */
 const BotRow = z.object({
   bot_id: z.string(),
   user_id: z.string(),
@@ -153,7 +127,6 @@ const BotRow = z.object({
   upper_price: z.string(),
   grid_count: z.number().int(),
   investment: z.string(),
-  // jsonb comes back parsed, or as its text when the driver is not told it is json.
   levels: z.union([z.array(LEVEL), z.string().transform((text) => z.array(LEVEL).parse(JSON.parse(text)))]),
   status: STATUS,
   status_reason: z.string().nullable(),
@@ -162,7 +135,6 @@ const BotRow = z.object({
 });
 type BotRow = z.infer<typeof BotRow>;
 
-/** A `trade.venue_grid_orders` row as it is read. */
 const OrderRow = z.object({
   order_key: z.string(),
   bot_id: z.string(),
@@ -234,7 +206,6 @@ function orderOf(r: OrderRow): VenueGridOrder {
   };
 }
 
-/** `trade.venue_grid_bots` and `trade.venue_grid_orders`. */
 export class SqlVenueGridStore implements VenueGridStore {
   constructor(private readonly sql: Sql) {}
 
@@ -245,7 +216,6 @@ export class SqlVenueGridStore implements VenueGridStore {
       qty: formatAmount(l.qty),
       hold: formatAmount(l.hold),
     }));
-    // bot_id is derived from (user_id, client_request_id) (gridBotIdFor), so both keys name the same row: no target.
     const inserted = await this.sql`
       INSERT INTO trade.venue_grid_bots (bot_id, user_id, client_request_id, request_hash, venue_id, owner, agent_address, region,
         symbol, base_asset, quote_asset, lower_price, upper_price, grid_count, investment, levels, status, status_reason,
@@ -299,7 +269,6 @@ export class SqlVenueGridStore implements VenueGridStore {
   }
 
   async insertOrder(o: VenueGridOrder) {
-    // order_key is derived from (bot_id, level_index, side, cycle) (gridClientOrderId), so both keys name the same row.
     await this.sql`
       INSERT INTO trade.venue_grid_orders (order_key, bot_id, level_index, side, cycle, price, qty, status, filled, venue_fee,
         builder_fee, fee_asset, pair_profit, placed_at, closed_at)

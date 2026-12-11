@@ -2,19 +2,10 @@ import type { Hex, PublicClient } from 'viem';
 import { ChainUnavailableError, classifyChainError } from './availability.js';
 import { isCallFailedInEvm, TOKEN_CALL_GAS } from './token-meta.js';
 
-/**
- * D-explorer-03. What an address holds, read from the node at one block: its native balance, whether code lives there,
- * and each token's own `balanceOf`. These are live reads, pinned to a height the indexer has stored, so the summary,
- * the holdings and the transactions list all speak of the same block.
- */
-
-/** `balanceOf(address)`. */
 const BALANCE_OF = '0x70a08231';
 
-/** Token balances read at once, so one page never fires an unbounded burst of calls at the node. */
 const BALANCE_READ_CONCURRENCY = 8;
 
-/** The node no longer holds the state at that block (a pruned, non-archive node). Asking again gets the same answer. */
 export const STATE_UNAVAILABLE = 'indexer.state_unavailable';
 
 /**
@@ -55,7 +46,6 @@ function quantity(answer: unknown, what: string, rpcUrl: string): bigint {
   return BigInt(answer);
 }
 
-/** The address's native balance in wei and whether contract code lives there, at `height`. */
 export async function readAccount(
   client: PublicClient,
   address: string,
@@ -77,7 +67,6 @@ export async function readAccount(
   }
 }
 
-/** The address's native balance in wei at `height`. */
 export async function readBalance(client: PublicClient, address: string, height: number, rpcUrl: string): Promise<bigint> {
   try {
     return quantity(
@@ -91,10 +80,6 @@ export async function readBalance(client: PublicClient, address: string, height:
   }
 }
 
-/**
- * Each token's `balanceOf(address)` at `height`, in the order given. Null where the contract did not answer as a token
- * (a revert, no such function, out of gas, an answer that is not one word): the contract's answer, never a guessed zero.
- */
 export async function readTokenBalances(
   client: PublicClient,
   tokens: readonly string[],

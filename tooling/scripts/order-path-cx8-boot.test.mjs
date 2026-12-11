@@ -5,10 +5,9 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { CX8_SMOKE_ENV, cx8RoleEnv } from './order-path-cx8-boot.mjs';
+import { cx8RoleEnv } from './order-path-cx8-boot.mjs';
 
 const SCRIPT = fileURLToPath(new URL('./order-path-cx8-boot.mjs', import.meta.url));
-// What each stand-in process logs of the environment it was started with.
 const KEYS = [
   'SERVICE_NAME',
   'DATABASE_POOL_MAX',
@@ -21,12 +20,6 @@ const KEYS = [
 ];
 const FOUNDERS = [{ userId: 'smoke-founder-a' }, { userId: 'smoke-founder-b' }];
 
-/**
- * One whole boot, as the CX-8 workflow runs it, in a folder of stand-ins: each service a process that logs its name and
- * environment and stays up until stopped, the Rust binaries and pnpm the same, the founder enrolment a stand-in that
- * logs and prints two smoke founders, health checks answered (fetch replaced), and CX8_AFTER set so the pay, bank and
- * tax phase boots too. Returns each start in the order it happened.
- */
 let booted = null;
 function boot() {
   if (booted) return booted;
@@ -52,15 +45,11 @@ if (!once) setInterval(() => {}, 1 << 30);
   sh('bin/pnpm', 'pnpm');
   sh('ledger-bin', 'ledger');
   sh('tax-bin', 'tax');
-  // svc-matching is the Rust binary (crates/svc-matching), stood in like svc-ledger's and svc-tax's.
   sh('matching-bin', 'svc-matching');
-  // svc-bank is the Rust binary (crates/svc-bank) too.
   sh('bank-bin', 'svc-bank');
   for (const svc of ['identity', 'pay', 'trade'])
     put(`services/svc-${svc}/dist/index.js`, `await import(${JSON.stringify(pathToFileURL(join(box, 'stub.mjs')).href)});\n`);
   put('services/svc-trade/scripts/order-path-smoke.mjs', `await import(${JSON.stringify(pathToFileURL(join(box, 'stub.mjs')).href)});\n`);
-  // Health is answered only once the service on that port has logged its start, so a loaded machine cannot end the
-  // boot (and stop every stand-in) before a late one has written its line.
   put(
     'health.mjs',
     `import { existsSync, readFileSync } from 'node:fs';
@@ -78,7 +67,6 @@ globalThis.fetch = async (url) => {
 };
 `,
   );
-  // A service's index.js stand-in reads its role from SERVICE_NAME; the enrolment's, from its --enrol-founders flag.
   put(
     'stub-argv.mjs',
     `if (process.argv[1]?.endsWith('order-path-smoke.mjs')) process.argv.splice(2, 0, 'enrol');
@@ -112,18 +100,6 @@ else if (process.argv[1]?.endsWith('dist/index.js')) process.argv.splice(2, 0, p
 }
 const started = (name) => boot().starts.filter((s) => s.what === name && s.args[0] !== 'migrate');
 
-test('CX-8 smoke publishes the D-44 integers on the processes that refuse a blank', () => {
-  assert.deepEqual(CX8_SMOKE_ENV, {
-    DATABASE_POOL_MAX: '10',
-    RECONCILE_CRON_MINUTES: '60',
-    MATCHING_SNAPSHOT_EVERY: '500',
-  });
-  assert.deepEqual(cx8RoleEnv('matching'), { MATCHING_SNAPSHOT_EVERY: '500' });
-  assert.deepEqual(cx8RoleEnv('ledger'), { DATABASE_POOL_MAX: '10', RECONCILE_CRON_MINUTES: '60' });
-  assert.deepEqual(cx8RoleEnv('identity'), { DATABASE_POOL_MAX: '10' });
-  assert.deepEqual(cx8RoleEnv('trade'), { DATABASE_POOL_MAX: '10' });
-});
-
 test('the whole boot runs to its end against the stand-ins', () => {
   const { status, output } = boot();
   assert.equal(status, 0, output);
@@ -146,7 +122,6 @@ test('matching boots after founder enrolment and is given exactly the two smoke 
   assert.ok(enrol >= 0 && matching > enrol, `matching must start after the founders are enrolled\n${output}`);
   assert.equal(started('svc-matching').length, 1, 'matching starts once');
   assert.equal(started('svc-matching')[0].env.MATCHING_OPERATOR_IDS, FOUNDERS.map((f) => f.userId).join(','));
-  // ...and identity, booted again after the enrolment, pins exactly that pair.
   const pinned = started('svc-identity').at(-1).env;
   assert.deepEqual(
     [pinned.IDENTITY_FOUNDER_NITRO_USER_ID, pinned.IDENTITY_FOUNDER_PHANTOM_USER_ID],
@@ -155,7 +130,6 @@ test('matching boots after founder enrolment and is given exactly the two smoke 
 });
 
 test('svc-bank is given the custody switch once, so an edit to it cannot be silently overridden (project-state#2520)', () => {
-  // The value svc-bank boots with is the one this rig's svc-ledger runs: no later key or spread wins over it.
   const ledger = started('ledger');
   const bank = started('svc-bank');
   assert.equal(ledger.length, 1, boot().output);

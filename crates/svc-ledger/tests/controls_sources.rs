@@ -1,5 +1,3 @@
-//! A control's outside side (`ledger/reconciliation-sources.test.ts`, case for case): one rail's statement, the whole
-//! book, and the open items svc-pay lists for a rail, each read through a fake `fetch`.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -68,7 +66,6 @@ fn ms(s: &str) -> i64 {
     js_date(s).unwrap().0
 }
 
-/// `statement(over)`: each override replaces its key's raw JSON; `extra` adds a key.
 fn statement(over: &[(&str, &str)]) -> String {
     let mut fields = vec![
         ("source", "\"rail\"".to_owned()),
@@ -227,13 +224,10 @@ fn keeps_the_whole_book_snapshot_read_unchanged_when_no_rail_is_named() {
     );
 }
 
-// Per-rail open items (lead ruling 2026-10-30).
-
 fn item(id: &str, signed: &str) -> String {
     item_with(id, signed, &[])
 }
 
-/// `item(id, signedAmount)` with raw-JSON overrides.
 fn item_with(id: &str, signed: &str, over: &[(&str, &str)]) -> String {
     let negative = signed.starts_with('-');
     let mut fields: Vec<(&str, String)> = vec![
@@ -309,7 +303,6 @@ fn open(urls: &[(&str, &str)]) -> Option<OpenItemsSource> {
 
 const ITEMS_URL: (&str, &str) = ("test", "http://127.0.0.1:9/items");
 
-/// The page asked for: its offset and limit.
 fn asked(req: &HttpRequest) -> (i64, i64) {
     let body = json::parse(req.body.as_deref().unwrap()).unwrap();
     let n = |k: &str| match body.get(k) {
@@ -369,7 +362,6 @@ fn pages_through_every_item_signs_each_exact_body_and_names_each_by_id_with_its_
         .map(|c| header(c, "x-signed").unwrap())
         .collect();
     assert_eq!(signed, bodies);
-    // One deadline for the whole read, never one per page: each page has what is left of it, never a fresh one.
     let first = calls[0].timeout_ms.unwrap();
     let second = calls[1].timeout_ms.unwrap();
     assert!(first <= 1000 && second <= first, "{first} then {second}");
@@ -411,16 +403,13 @@ fn is_unavailable_never_a_partial_list_on_a_refusal_a_bad_body_a_total_or_sums_t
             )
         }),
         Box::new(thrown),
-        // The items add up to 3, the sums claim 4: the list is not the whole of them.
         Box::new(move || json_answer(&page(&two(), 2, &sums("6", "2", "4", 1, 1)), 200)),
-        // The total says 3 but only two items ever come.
         Box::new(move || {
             let mut n = short.lock().unwrap();
             let items = if *n == 0 { two() } else { Vec::new() };
             *n += 1;
             json_answer(&page(&items, 3, &sums("5", "2", "3", 1, 1)), 200)
         }),
-        // A duplicate id across pages.
         Box::new(|| {
             json_answer(
                 &page(
@@ -431,14 +420,12 @@ fn is_unavailable_never_a_partial_list_on_a_refusal_a_bad_body_a_total_or_sums_t
                 200,
             )
         }),
-        // More than the cap: refused, not truncated.
         Box::new(|| json_answer(&page(&[], 2001, "[]"), 200)),
     ];
     for (n, answer) in answers.into_iter().enumerate() {
         let fetch = Fake::new(move |_| answer());
         assert_eq!(open_read(&fetch), OpenItemsRead::Unavailable, "answer {n}");
     }
-    // The total moves between page one and page two.
     let moving = Fake::new(|req| {
         let (offset, _) = asked(req);
         if offset == 0 {
@@ -474,7 +461,6 @@ fn one_page(
 #[test]
 fn is_unavailable_when_an_item_carries_the_wrong_sign_for_its_kind_or_a_non_positive_amount_and_keeps_when_each_was_seen()
  {
-    // A held item whose signed amount is negative: the sums still add up, the sign does not.
     assert_eq!(
         one_page(
             vec![item_with("h", "5", &[("signedAmount", "\"-5\"")])],
@@ -486,7 +472,6 @@ fn is_unavailable_when_an_item_carries_the_wrong_sign_for_its_kind_or_a_non_posi
         ),
         OpenItemsRead::Unavailable
     );
-    // An uncovered reversal listed as positive.
     assert_eq!(
         one_page(
             vec![item_with("r", "-2", &[("signedAmount", "\"2\"")])],
@@ -498,7 +483,6 @@ fn is_unavailable_when_an_item_carries_the_wrong_sign_for_its_kind_or_a_non_posi
         ),
         OpenItemsRead::Unavailable
     );
-    // A zero amount names nothing.
     assert_eq!(
         one_page(
             vec![item_with("z", "0", &[("kind", "\"held\"")])],
@@ -510,8 +494,6 @@ fn is_unavailable_when_an_item_carries_the_wrong_sign_for_its_kind_or_a_non_posi
         ),
         OpenItemsRead::Unavailable
     );
-    // Each item keeps when svc-pay saw it, to the millisecond: the run, not the read, leaves out what its statement
-    // can't hold.
     let OpenItemsRead::Items(items) = one_page(
         vec![item_with(
             "late",
@@ -536,13 +518,11 @@ fn is_unavailable_when_an_item_carries_the_wrong_sign_for_its_kind_or_a_non_posi
 
 #[test]
 fn is_unavailable_when_two_kinds_swap_behind_a_net_and_a_total_that_still_add_up() {
-    // Listed: held 5 and held 1 (net 6). Claimed: held 7 and an uncovered reversal of 1 (net 6, two items).
     let items = || vec![item("a", "5"), item("b", "1")];
     assert_eq!(
         one_page(items(), "7", 1, "1", 1, "6"),
         OpenItemsRead::Unavailable
     );
-    // The same items with counts that miss: amounts agree, the count says three held.
     assert_eq!(
         one_page(items(), "6", 3, "0", 0, "6"),
         OpenItemsRead::Unavailable

@@ -1,6 +1,5 @@
 import { defineCopy, type CopyCatalog } from '../../shared/i18n';
 
-// Authored UI messages only. API values, identifiers, units and user content stay outside this catalog.
 const messages = {
   'view.language.partial': '{language} is selected. Some interface labels use English.',
   'view.language.fallback': '{language} is selected. English is shown where {language} interface translations are not available.',

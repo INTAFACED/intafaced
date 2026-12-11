@@ -2,15 +2,10 @@ import type { AcademyCourseGradebook } from '@intafaced/contracts/academy-course
 import type { AcademyGradeReport, AcademyGradeReports } from '@intafaced/contracts/academy-grade-reports';
 import type { Part } from '@/lib/part';
 
-/**
- * A course's grading policy and gradebook on the founder console (AC-assignments-04). Pure, so the
- * server loader, the route and the browser component share it.
- */
 export type { AcademyCourseGradebook, AcademyGradeReport };
 
 export interface GradebookView {
   readonly gradebook: Part<AcademyCourseGradebook>;
-  /** The stored grade reports, newest first (AC-assignments-04, report part). */
   readonly reports: Part<AcademyGradeReports>;
   readonly asOf: string;
 }

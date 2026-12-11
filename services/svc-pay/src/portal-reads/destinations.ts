@@ -4,39 +4,7 @@ import type { PayFail } from './common.js';
 import { lifecycleOfColumns, promoteDueHeldDestinations, type DestinationLifecycle } from '../merchant-payout-destination.js';
 import { assertPortalPageLimit, portalFilters, pageCursor } from './common.js';
 
-/**
- * DESTINATION INVENTORY.
- *
- * `merchant.payoutDestinations.add` saves the one row for a rail unverified
- * (no step-up; not payable). `merchant.setPayoutDestination` and
- * `merchant.payoutDestinations.change` verify it with step-up: it is then
- * held until `activatesAt` and active after. Changing a verified one needs
- * step-up and the hold. Each item carries `state` and `activatesAt`. A payout cannot name
- * a destination. Remove applies only to unverified rows. A verified
- * destination changes only through step-up plus the hold. Set-default is an
- * owner write: it does not change the paid ref, and it needs no second
- * approval.
- * A payout approval is voided when the stored destination that payout would
- * use changes afterwards. That voids the payout request. It is not an
- * approval to change the saved destination.
- *
- * `defaultFlag` is `default` only after the owner marks that row. Existing
- * rows stay `unset`. Removing the marked row does not promote another one.
- * `screeningState` stays `not_recorded`. `lastUsedAt` is the latest paid-out
- * send on that rail, or null.
- *
- * Remove of an unverified row refuses while a payout that still names this
- * rail, kind and ref is in flight: a live approval (pending or approved, not
- * yet expired) or a payout admission that has not reached a terminal outcome.
- * A verified row is refused before that check, and nothing is deleted.
- *
- * An admission with no outcome stays in flight however old it is: recovery
- * pays to the destination copied onto the admission, so removing it early
- * would not stop that payout. Re-running `payoutSettlement` is what writes
- * the terminal outcome (settled, reversed, rail_refused, or identity_cancelled).
- */
 export const DESTINATION_CHANGE_FLOW = 'step_up_hold' as const;
-/** Remove and set-default. They do not consume the step-up change door. */
 export const DESTINATION_DEFAULT_REMOVE_FLOW = 'owner_write' as const;
 
 export interface PayoutDestinationItem {
@@ -49,9 +17,7 @@ export interface PayoutDestinationItem {
   defaultFlag: 'unset' | 'default';
   createdAt: string;
   lastUsedAt: string | null;
-  /** J-merchant-02 #5: `unverified` (saved, not payable), `held` until `activatesAt`, or `active`. */
   state: DestinationLifecycle;
-  /** When a held destination becomes active. Null unless `state` is `held`. */
   activatesAt: string | null;
 }
 
@@ -72,7 +38,6 @@ export async function listMerchantPayoutDestinations(
   const filters = portalFilters({ cursor: input.cursor }, fail);
   const cursorAt = filters.cursor?.createdAtCursor ?? null;
   const cursorId = filters.cursor?.id ?? null;
-  // A held row whose hold has passed is stored active before it is listed.
   await promoteDueHeldDestinations(sql, input.merchantId, now);
   const rows = await sql<
     Array<{
@@ -153,10 +118,6 @@ function notFound(fail: PayFail): never {
   return fail('payout destination not found', 'pay.payout_destination_not_found');
 }
 
-/**
- * Mark one saved destination as the merchant's default. Clears any previous
- * mark in the same transaction. Does not change the ref a payout reads.
- */
 export async function setDefaultMerchantPayoutDestination(
   sql: Sql,
   input: { merchantId: string; destinationId: string },
@@ -198,14 +159,6 @@ export async function setDefaultMerchantPayoutDestination(
   return toItem(input.merchantId, updated, updated.last_used_at ? new Date(updated.last_used_at).toISOString() : null, now);
 }
 
-/**
- * Delete one unverified destination. A verified row (held or active),
- * including one with a pending change, is refused (`pay.payout_destination_verified_locked`) and
- * nothing is deleted. A verified destination changes only through step-up
- * plus the hold. An unverified row is still refused while a payout that
- * names this rail, kind and ref has not finished, then deleted. Does not
- * promote another default.
- */
 export async function removeMerchantPayoutDestination(
   sql: Sql,
   input: { merchantId: string; destinationId: string },
@@ -220,8 +173,6 @@ export async function removeMerchantPayoutDestination(
     `;
     const row = locked[0];
     if (!row) return 'missing' as const;
-    // Held (verified, waiting out the hold; stored `verified = false` with `activates_at`) is locked like active: a
-    // verified destination changes only through step-up plus the hold, never through remove.
     if (row.verified || row.activates_at !== null) return 'verified_locked' as const;
     const live = await tx<Array<{ live: boolean }>>`
       SELECT EXISTS (

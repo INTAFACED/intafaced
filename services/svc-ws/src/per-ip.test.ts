@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { IP_BANNED, PER_IP_CAP, PER_IP_CAP_UNSET, PerIpGuard } from './per-ip.js';
 
-/** DV-limits-03, J-developer-09 #6: the per-IP cap and the storm ban. */
 function guard(policy: Partial<{ maxConnections: number; stormsBeforeBan: number; banSeconds: number }>) {
   const clock = { now: 1_000_000 };
   const g = new PerIpGuard(

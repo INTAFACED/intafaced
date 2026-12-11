@@ -1,14 +1,6 @@
-/**
- * Abandon one staged TWAP/VWAP/POV parent so it never goes live.
- *
- * Marks an already-staged parent `abandoned`. This door never invents
- * an operator, never invents a fill, never places a child, and does
- * not touch matching. Live / released parents refuse — use
- * undeployDrain for live.
- */
 import type { AlgoKind, ApprovedAlgoParent, ApprovedAlgoParentStore } from './oms-start.js';
 
-export type OmsAbandonOk = {
+type OmsAbandonOk = {
   readonly ok: true;
   readonly abandoned: true;
   readonly parent: { readonly parentClientOrderId: string; readonly kind: AlgoKind };
@@ -17,7 +9,7 @@ export type OmsAbandonOk = {
   readonly children: readonly [];
 };
 
-export type OmsAbandonRefuse =
+type OmsAbandonRefuse =
   | { readonly ok: false; readonly reason: 'missing_parent'; readonly detail: string }
   | { readonly ok: false; readonly reason: 'parent_store_unwired'; readonly detail: string }
   | { readonly ok: false; readonly reason: 'not_found'; readonly detail: string }

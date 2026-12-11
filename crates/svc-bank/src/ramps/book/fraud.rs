@@ -1,14 +1,3 @@
-//! The owner's destination fraud list (`ramps/fraud-list.ts`, W-withdraw-03): an address listed as fraud on one network
-//! or on every network (`*`) is never saved to an address book, the add form's check says so, and a saved entry listed
-//! later reads `blocked`. An empty list refuses nothing; a list that cannot be read refuses
-//! `bank.destination_fraud_list_unreadable`, never "not listed". An EVM address is matched in lower case, any other
-//! exactly as written.
-//!
-//! Every change names the revision it was made against and consumes a second person's approval bound to the network,
-//! the address, the listed state, the new revision and the reason, after the checks and before the write. The history
-//! row carries the business key `ops-fraud-list:<network>:<address>:<revision>`, so a retry replays and a different
-//! change on the same revision refuses `bank.ops_revision_conflict`.
-
 use postgres::{GenericClient, Row};
 use service_kit::json::Json;
 use service_kit::time::Instant;
@@ -21,10 +10,8 @@ use crate::spaces::space::{in_tx, pg, with};
 
 use super::store::js_len;
 
-/// `SET_FRAUD_LISTING_ACTION`.
 pub const SET_ACTION: &str = "bank.ops.setDestinationFraudListing";
 
-/// `refuseFraudListed`: the address-book and send refusal for a listed address.
 pub fn refuse_listed() -> Refusal {
     refuse(
         "bank.destination_fraud_listed",
@@ -39,8 +26,6 @@ fn unreadable() -> Refusal {
     )
 }
 
-/// `DestinationFraudList.isListed`: whether `r` is listed on `network` or on every network. No network (an entry stored
-/// without one) matches a listing on any network. Unreadable refuses `bank.destination_fraud_list_unreadable`.
 pub fn is_listed(
     c: &mut impl GenericClient,
     network: Option<&str>,
@@ -58,7 +43,6 @@ pub fn is_listed(
     .map_err(|_| unreadable())
 }
 
-/// [`is_listed`] on a connection of its own; an unreachable database is unreadable too.
 pub fn is_listed_in(store: &Store, network: Option<&str>, r: &str) -> Result<bool, Refusal> {
     with(store, |c| is_listed(c, network, r)).map_err(|e| match e {
         Refusal::Bank(_) => e,
@@ -66,7 +50,6 @@ pub fn is_listed_in(store: &Store, network: Option<&str>, r: &str) -> Result<boo
     })
 }
 
-/// `FraudListing`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Listing {
     pub network: String,
@@ -121,7 +104,6 @@ fn listing(r: &Row) -> Result<Listing, Refusal> {
     })
 }
 
-/// `list`: addresses that have ever been listed (one address's rows when `address` is given), listed first.
 pub fn list(
     c: &mut impl GenericClient,
     limit: i64,
@@ -165,12 +147,10 @@ fn state(c: &mut impl GenericClient, network: &str, address: &str) -> Result<Lis
     }
 }
 
-/// `fraudChangeKey`.
 pub fn change_key(network: &str, address: &str, revision: i64) -> String {
     format!("ops-fraud-list:{network}:{address}:{revision}")
 }
 
-/// One history row (`HistoryRow`).
 struct History {
     network: String,
     address: String,
@@ -236,7 +216,6 @@ fn replay(prior: &History, listed: bool, reason: &str) -> Result<Listing, Refusa
     })
 }
 
-/// `FraudListingChange`.
 pub struct Change<'a> {
     pub network: &'a str,
     pub address: &'a str,
@@ -245,7 +224,6 @@ pub struct Change<'a> {
     pub reason: &'a str,
 }
 
-/// `fraudListingFields`: the fields the approval is bound to, normalised. `None` when the network is no network id.
 pub fn fields(change: &Change<'_>) -> Result<Vec<(String, String)>, Refusal> {
     Ok(vec![
         ("network".to_owned(), network_key(change.network)?),
@@ -261,8 +239,6 @@ pub fn fields(change: &Change<'_>) -> Result<Vec<(String, String)>, Refusal> {
 
 const MAX_SAFE: i64 = 9_007_199_254_740_991;
 
-/// `DestinationFraudList.set`: list or delist one address. `consume` spends the second person's approval and names who
-/// proposed and who approved; it is called after the checks and the revision read, before the write.
 pub fn set(
     store: &Store,
     change: &Change<'_>,
@@ -355,7 +331,6 @@ pub fn set(
             )
             .map_err(|e| pg(&e))?;
         if inserted.is_empty() {
-            // A first-revision race: no row to lock, and the other change won the key.
             if let Some(raced) = history(tx, &network, &address, revision)? {
                 return replay(&raced, change.listed, reason).map(|l| (l, true));
             }
@@ -387,7 +362,6 @@ pub fn set(
     })
 }
 
-/// `historyOf`: one address's changes, newest first, in the desk's schema's key order.
 pub fn history_of(
     c: &mut impl GenericClient,
     network: &str,

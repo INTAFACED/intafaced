@@ -1,9 +1,3 @@
-/**
- * The published trading rulebook (RC-cex-spot-08) as the founder console reads and drafts it. Plain data, safe in server
- * and browser code. svc-matching owns the versions; svc-trade's public `GET /api/v1/rulebook(/versions)` passes them on.
- */
-
-/** The fixed sections, in reading order. A draft missing any one is refused by svc-matching (`matching.rulebook_section_unset`). */
 export const RULEBOOK_SECTIONS = [
   { id: 'participation', title: 'participation' },
   { id: 'matching', title: 'matching' },
@@ -14,22 +8,19 @@ export const RULEBOOK_SECTIONS = [
   { id: 'market_data', title: 'market data' },
 ] as const;
 
-export type RulebookSectionId = (typeof RULEBOOK_SECTIONS)[number]['id'];
-
 export interface RulebookDraft {
   readonly version: string;
-  /** ISO time, or '' for "when published". */
   readonly effectiveAt: string;
   readonly sections: Readonly<Record<string, string>>;
 }
 
-export interface RulebookSection {
+interface RulebookSection {
   readonly id: string;
   readonly title: string;
   readonly body: string;
 }
 
-export interface RulebookVersionRow {
+interface RulebookVersionRow {
   readonly version: string;
   readonly status: 'current' | 'upcoming' | 'superseded';
   readonly effectiveAt: string;
@@ -46,7 +37,6 @@ export interface RulebookHistory {
 
 const str = (v: unknown): string => (typeof v === 'string' ? v : '');
 
-/** A draft from the page's body, or null. Text is kept as typed; svc-matching trims and checks it. */
 export function parseRulebookDraft(raw: unknown): RulebookDraft | null {
   if (!raw || typeof raw !== 'object') return null;
   const r = raw as Record<string, unknown>;
@@ -97,7 +87,6 @@ export function parseRulebookHistory(raw: unknown): RulebookHistory | null {
   return { current: r.current, versions };
 }
 
-/** What svc-matching answers for a draft it accepts: the exact approval it will check at publish. */
 export interface RulebookCheck {
   readonly version: string;
   readonly digest: string;
@@ -106,7 +95,6 @@ export interface RulebookCheck {
   readonly payloadHash: string;
 }
 
-/** svc-matching answers 200 with `accepted: false` and its own code for a draft it refuses. */
 export type MatchingAnswer<T> =
   { readonly accepted: true; readonly data: T } | { readonly accepted: false; readonly code: string; readonly message: string };
 
@@ -148,7 +136,6 @@ function refusedAnswer(r: Record<string, unknown>): MatchingAnswer<never> | null
   return { accepted: false, code: rej.code, message: typeof rej.message === 'string' ? rej.message : rej.code };
 }
 
-/** "6 Nov 2026, 12:00 UTC": every founder reads the same moment. */
 export function rulebookTime(iso: string): string {
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return iso;

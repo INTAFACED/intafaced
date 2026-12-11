@@ -400,3 +400,45 @@ test(`${J} #6 with an anti-phishing code set, the "your password was changed" ma
   );
   await expect(row).toHaveAttribute('href', '/uc/safe');
 });
+
+test(`${J} #7 a mailed link opens only on INTAFACED's own address, never the host a request named; a foreign sign-in target is refused and nothing is reset`, async ({
+  page,
+  browser,
+  stepPicture,
+}) => {
+  const { who, device } = await account(browser);
+  await device.close();
+  const seen = resetLinks(who.email).length;
+  const asked = await fetch(`${EDGE}/api/identity/trpc/auth.requestPasswordReset`, {
+    method: 'POST',
+    headers: {
+      origin: ORIGIN,
+      'content-type': 'application/json',
+      'x-forwarded-host': 'preview.example.net',
+      forwarded: 'host=preview.example.net;proto=https',
+    },
+    body: JSON.stringify({ email: who.email }),
+  });
+  expect(asked.status).toBe(200);
+  await expect.poll(() => resetLinks(who.email).length, { timeout: 20_000 }).toBeGreaterThan(seen);
+  const link = resetLinks(who.email).at(-1);
+  expect(link).toMatch(/^completePasswordReset\?code=/);
+  expect(link).not.toContain('preview.example.net');
+  expect(link).not.toContain('//');
+
+  await page.goto('/login?redirect=' + encodeURIComponent('https://preview.example.net/money'));
+  await page.fill('input[name=identifier]', who.email);
+  await page.fill('input[name=password]', who.password);
+  await page.getByRole('button', { name: /^sign in$/i }).click();
+  await expect(page).toHaveURL(new RegExp(`^${new URL('/home', ORIGIN).href.replace(/[.?+*^$()[\]{}|\\]/g, '\\$&')}(?:[?#]|$)`));
+  expect(page.url()).not.toContain('preview.example.net');
+
+  const tab = await (await browser.newContext()).newPage();
+  await tab.goto('/' + link);
+  await expect(tab).toHaveURL(new URL('/' + link, ORIGIN).href);
+  await expect(tab.getByLabel('New password', { exact: true })).toBeVisible();
+  const field = tab.getByLabel('Code from the email', { exact: true });
+  if (await field.count()) await expect(field).toHaveValue(decodeURIComponent(link.split('code=')[1]));
+  await stepPicture(tab);
+  await tab.context().close();
+});

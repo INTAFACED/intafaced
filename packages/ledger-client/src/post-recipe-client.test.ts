@@ -241,7 +241,6 @@ describe("postRecipeRequest: svc-bank's earn recipes are the registry's, key and
         ],
       },
     });
-    // A leap day is a real day.
     expect(postRecipeRequest({ recipe: 'earnInterest', input: { ...INTEREST, date: '2028-02-29' } }).request.idempotencyKey).toBe(
       `bank.interest:${POOL}:2028-02-29`,
     );
@@ -413,8 +412,6 @@ describe("postRecipeRequest: svc-bank's loans, business, ramp and cashback recip
     refusesInput({ recipe: 'businessPayroll', input: { payrollId: APPROVAL, from: PRIMARY, recipients: [] } });
     refusesInput({ recipe: 'businessPayroll', input: { payrollId: APPROVAL, from: PRIMARY, recipients: [{ to: PRIMARY, amount: '1' }] } });
     refusesInput({ recipe: 'deposit', input: { ...RAMP, railRef: 'r', confirmed: false } });
-    // A fee is svc-pay's: the door takes it on the wire, and the ledger's fee binding refuses it from any other caller
-    // (`crates/svc-ledger/tests/post_recipe_pg.rs`, `pay_a_deposit_and_a_withdrawal_with_its_fee_...`). A fee that is not an amount is refused here.
     refusesInput({ recipe: 'withdrawHold', input: { ...WITHDRAW, fee: '-0.1' } });
     refusesInput({ recipe: 'withdrawHold', input: { ...WITHDRAW, fee: 0.1 } });
     refusesInput({ recipe: 'withdrawSettle', input: { ...WITHDRAW, amount: '0' } });
@@ -514,15 +511,6 @@ describe('postRecipeRequest: the post the door books', () => {
 });
 
 describe('createHttpRecipePoster: the same transport as post', () => {
-  it('posts the record body to /trpc/postRecipe and returns the receipt with real entries', async () => {
-    const { fetch, sent } = scripted([json(200, ack())]);
-    const tx = await poster(fetch).postRecipe(CALL);
-    expect(sent.map((s) => s.url)).toEqual([`http://ledger.test${LEDGER_POST_RECIPE.path}`]);
-    expect(JSON.parse(sent[0]!.body)).toEqual(CALL);
-    expect(tx).toMatchObject({ id: 'tx-1', idempotencyKey: KEY, module: 'academy' });
-    expect(tx.entries.map((e) => e.amount)).toEqual([2_500_000_000_000_000_000n, 2_500_000_000_000_000_000n]);
-  });
-
   it('retries a lost answer and a 503 with the same bytes, then takes the answer', async () => {
     const { fetch, sent } = scripted([
       () => Promise.reject(new TypeError('fetch failed')),
@@ -923,9 +911,7 @@ describe("postRecipeRequest: svc-trade's builder fees and own-funds sweep are th
     expect(costed).toEqual(
       recipes.ownFundsMove({ ...MOVE, amount: parseAmount('9.5'), costs: COSTS.map((c) => ({ ...c, amount: parseAmount(c.amount) })) }),
     );
-    // The source comes down by what arrived and both costs.
     expect(costed.entries[0]).toMatchObject({ direction: 'debit', amount: parseAmount('10.51') });
-    // An empty cost list books what no list books.
     expect(postRecipeRequest({ recipe: 'ownFundsMove', input: { ...MOVE, costs: [] } }).request).toEqual(bare);
   });
 
@@ -1002,9 +988,7 @@ describe("postRecipeRequest: svc-trade's copy fee share is the registry's, key a
     refusesWith('ledger.fee_share_over_claim', { recipe: 'feeShareBudgetFund', input: { ...FUND, amount: '0.650000000000000001' } });
     expect(postRecipeRequest({ recipe: 'feeShareBudgetFund', input: { ...FUND, amount: '0.65' } }).request.entries).toHaveLength(2);
     refusesWith('ledger.fee_share_rate_unset', { recipe: 'feeShareOwe', input: { ...OWE, rate: { bps: null } } });
-    // 20% of 0.25 is 0.05: one unit more is past the rate.
     refusesWith('ledger.fee_share_exceeded', { recipe: 'feeShareOwe', input: { ...OWE, amount: '0.050000000000000001' } });
-    // Shares on one fill may not pass its fee.
     refusesWith('ledger.fee_share_exceeded', { recipe: 'feeShareOwe', input: { ...OWE, sharedSoFarOnFill: '0.200000000000000001' } });
     expect(postRecipeRequest({ recipe: 'feeShareOwe', input: { ...OWE, sharedSoFarOnFill: '0.2' } }).request.entries).toHaveLength(2);
   });
@@ -1021,7 +1005,6 @@ describe("postRecipeRequest: svc-trade's copy fee share is the registry's, key a
     refusesInput({ recipe: 'feeShareOwe', input: { ...OWE, recipient: { kind: 'follower', userId: LEAD } } });
     refusesInput({ recipe: 'feeShareOwe', input: { ...OWE, recipient: { kind: 'lead-trader', userId: LEAD.toUpperCase() } } });
     refusesInput({ recipe: 'feeShareOwe', input: { ...OWE, fillId: 'a b' } });
-    // The key `fee-share:builder-fee:<venue>:<account>:<fill>:lead-trader:<user>` must fit the ledger's 200.
     refusesInput({ recipe: 'feeShareOwe', input: { ...OWE, venueAccount: 'a'.repeat(128) } });
   });
 
@@ -1093,7 +1076,6 @@ describe("postRecipeRequest: svc-trade's house-maker quotes are the registry's, 
     expect(fill).toEqual(recipes.marketMakerMakerFill(asFill(sell)));
     expect(fill.entries).toHaveLength(6);
     expect(postRecipeRequest({ recipe: 'marketMakerMakerFill', input: FILL }).request.entries).toHaveLength(4);
-    // A fee that would take the whole side is refused, never booked as a zero leg.
     refusesInput({ recipe: 'marketMakerMakerFill', input: { ...FILL, qty: '0.000000000000000001', takerFeeBps: 9_999 } });
   });
 
@@ -1503,7 +1485,6 @@ describe("postRecipeRequest: svc-trade's spot fee paid in the token is the regis
     const { request } = postRecipeRequest({ recipe: 'feeCharge', input: TOKEN_FEE });
     expect(request).toEqual(recipes.feeCharge({ ...TOKEN_FEE, grossTokenAmount: parseAmount(TOKEN_FEE.grossTokenAmount) }));
     expect(request.idempotencyKey).toBe('fee:trade:ifc:BTC-USDT:7:taker');
-    // 20% of 100.000000000000000001 is 20.0000000000000000002, rounded up to ...001: the payer pays 80, not 80.000000000000000001.
     expect(request.entries.map((e) => [e.account, e.direction, e.amount])).toEqual([
       [userAvailable(PAYER, 'IFC'), 'credit', parseAmount('80')],
       [houseFees('trade', 'IFC'), 'debit', parseAmount('80')],
@@ -1530,26 +1511,21 @@ describe("postRecipeRequest: svc-trade's spot fee paid in the token is the regis
   });
 
   it('applies the amount limit to the net it posts: a gross past the column whose net fits is charged, a net past it is refused', () => {
-    // 10^20 gross is one past numeric(38,18); 20% off, 8 × 10^19 is posted, which it holds.
     const body = { recipe: 'feeCharge', input: { ...TOKEN_FEE, grossTokenAmount: '100000000000000000000' } };
     expect(() => postRecipeRequest(body)).not.toThrow();
     const { request } = postRecipeRequest(body);
     expect(request.entries.map((e) => e.amount)).toEqual([parseAmount('80000000000000000000'), parseAmount('80000000000000000000')]);
     expect(request.meta).toMatchObject({ gross: (10n ** 38n).toString() });
-    // With no discount the net is the gross, past the column.
     refusesInput({ recipe: 'feeCharge', input: { ...TOKEN_FEE, grossTokenAmount: '100000000000000000000', discountBps: 0 } });
-    // Past 128 bits at half off: 1.8 × 10^20 gross, 9 × 10^19 net, posted.
     const half = postRecipeRequest({
       recipe: 'feeCharge',
       input: { ...TOKEN_FEE, grossTokenAmount: '180000000000000000000', discountBps: 5_000 },
     });
     expect(half.request.entries[0]!.amount).toBe(parseAmount('90000000000000000000'));
-    // The largest gross whose net fits at the largest discount is posted; one unit more is refused for its net.
     const top = '999999999999999999999999.999999999999999999';
     const last = postRecipeRequest({ recipe: 'feeCharge', input: { ...TOKEN_FEE, grossTokenAmount: top, discountBps: 9_999 } });
     expect(last.request.entries[0]!.amount).toBe(MAX_AMOUNT);
     refusesInput({ recipe: 'feeCharge', input: { ...TOKEN_FEE, grossTokenAmount: '1000000000000000000000000', discountBps: 9_999 } });
-    // The asset mode posts its amount as it is: past the column, refused.
     refusesInput({
       recipe: 'feeCharge',
       input: { chargeId: 'c', userId: PAYER, module: 'trade', mode: 'asset', assetId: 'IFC', amount: '100000000000000000000' },

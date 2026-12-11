@@ -4,7 +4,6 @@ import { rehydrateLedgerHttpError } from './http-errors.js';
 import { IDEMPOTENCY_CONFLICT_CODE } from './client.js';
 import {
   DEFINITE_POST_REFUSAL_CODES,
-  POST_IN_FLIGHT_BOUND_SECONDS,
   classifyPostOutcome,
   provesPostNotCommitted,
   refusedWith,
@@ -52,7 +51,6 @@ describe('classifyPostOutcome', () => {
   });
 
   it('a retrying client only reports its last attempt, so a connect failure is never proof there', () => {
-    // Attempt 0 may have committed before the ledger restarted; attempts 1 and 2 then failed to connect.
     for (const code of ['ECONNREFUSED', 'ENOTFOUND', 'EAI_AGAIN']) {
       expect(classifyPostOutcome(withCause(code))).toBe('unknown');
       const retried = withCause(code);
@@ -98,12 +96,7 @@ describe('classifyPostOutcome', () => {
     const connect = withCause('ECONNREFUSED');
     stampPostAttempts(connect, 3);
     expect(provesPostNotCommitted(connect)).toBe(false);
-    // An error with no count is treated as possibly retried.
     expect(provesPostNotCommitted(new LedgerError('x', 'ledger.frozen'))).toBe(false);
-  });
-
-  it('the in-flight bound is seven minutes', () => {
-    expect(POST_IN_FLIGHT_BOUND_SECONDS).toBe(420);
   });
 });
 

@@ -53,11 +53,9 @@ import type { AccessTier } from './economics/staking.js';
 export interface StakeAccess {
   readonly staked: Amount;
   readonly tier: AccessTier;
-  /** Null while the fee-decay ladder is unpublished: the stake is still read, the discount is not invented. */
   readonly feeDiscountBps: number | null;
 }
 
-/** Wire shape. Every money field is a decimal string — an `Amount` here is a typecheck failure. */
 export interface StakeAccessBody {
   readonly staked: AmountString;
   readonly tier: Omit<AccessTier, 'minStake'> & { readonly minStake: AmountString };
@@ -66,20 +64,13 @@ export interface StakeAccessBody {
 
 export interface InternalStakeDeps {
   readonly internalSecret: string;
-  /** Per-service keys (S2S v3). Unset: the shared secret alone, as before. */
   readonly s2s?: { readonly verifier: ServiceVerifier; readonly mode: ServiceAuthMode };
   readonly accessOf: (userId: string) => Promise<StakeAccess>;
-  /** Defaults to `accept-both` — do not flip compose from here. */
   readonly bodyBind?: ServiceBodyBindMode;
-  /**
-   * Isolated tests need this. Production `index.ts` already called
-   * `retainRawBody` — a second install throws and the process never listens.
-   */
   readonly installRawBody?: boolean;
 }
 
-/** The wire projection, separate from the route so the test can assert it directly. */
-export function toStakeAccessBody(access: StakeAccess): StakeAccessBody {
+function toStakeAccessBody(access: StakeAccess): StakeAccessBody {
   return {
     staked: formatAmount(access.staked),
     tier: { ...access.tier, minStake: formatAmount(access.tier.minStake) },

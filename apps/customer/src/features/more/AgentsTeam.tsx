@@ -20,7 +20,7 @@ import { type ProcedureOutput } from '@intafaced/contracts/procedure';
 import { isVerifyFirst, type ApiResult, type RefusalReason } from '../../shared/api';
 import { uiCopy } from '../../shared/ui-copy';
 import { verifyFirstRefusal } from '../../shared/verify-first';
-import { Button, Checkbox, EmptyState, Field, Select } from '@intafaced/ui/lit';
+import { Button, Checkbox, EmptyState, Field, Select, Text } from '@intafaced/ui/lit';
 import { KeyValue, SettingsTemplate, Skeleton, type RoomState } from '@intafaced/ui/lit/templates';
 import { useResource } from '../../shared/resource';
 import { useApi, useSession } from '../session';
@@ -31,12 +31,9 @@ type Role = AgentsTeamRole;
 type Team = AgentsTeamView;
 
 type Refusal = Extract<ApiResult<unknown>, { ok: false }>;
-/** A grant change sent and not yet seen in a team read. */
 type PendingGrant = { memberUserId: string; role: Role; allow: boolean; deny: boolean; version: number };
-/** The stored version of one member's grant for one role in a team read; 0 when the read holds none. */
 const grantVersion = (team: Team, memberUserId: string, role: Role) =>
   team.members.find((m) => m.userId === memberUserId)?.grants.find((g) => g.role === role)?.version ?? 0;
-/** Each refusal the room words itself, by its code (`agents.<key>`, a run's hold refusals as `agents.team.<key>`). */
 const ERR_KEYS = {
   'agents.role_not_member': 'err_role_not_member',
   'agents.role_admin_only': 'err_role_admin_only',
@@ -72,16 +69,9 @@ const ERR_KEYS = {
   'agents.capability_unavailable': 'err_capability_unavailable',
 } as const;
 
-/**
- * The service's refusal code: its message when that is an `agents.` code (a run's guardrail and hold refusals arrive
- * that way, under the generic `agents.refused` cause), else the code the answer carried.
- */
 const refusalCodeOf = (failed: Refusal): string =>
   /^agents\.[a-z_.]+$/.test(failed.message) ? failed.message : (failed.code ?? 'unknown');
 
-/** A refusal said in the room's own words, never the service's text, with its code beside them. */
-
-/** A refusal that may hide an answer the service already gave: the next press resends the same run. */
 const ANSWER_UNKNOWN = new Set<RefusalReason>(['unreachable', 'aborted', 'uncertain', 'invalid_response']);
 function RefusalText({ failed }: { failed: Refusal }) {
   const { t } = agentsTeamCopy.useCopy();
@@ -119,7 +109,6 @@ const NoteLine = ({ note }: { note: Note | null }) =>
     </p>
   );
 
-/** A table in the kit's look, named as a region so a reader (and a test) finds it by its name. */
 function Grid({ headers, children, label }: { headers: readonly string[]; children: ReactNode; label: string }) {
   return (
     <div tabIndex={0} role="region" aria-label={label}>
@@ -141,10 +130,6 @@ function Grid({ headers, children, label }: { headers: readonly string[]; childr
 
 type Cell = ReactElement<{ children?: ReactNode; 'data-label'?: string }>;
 
-/**
- * A phone stacks each row and names each value by its column (the kit's lt-table reads `data-label`), so each cell of
- * a row takes its column's words; a row header (`th`) keeps its own.
- */
 function labelled(row: ReactNode, headers: readonly string[]): ReactNode {
   if (!isValidElement<{ children?: ReactNode }>(row)) return row;
   const cells = Children.toArray(row.props.children).map((cell, i) =>
@@ -153,7 +138,6 @@ function labelled(row: ReactNode, headers: readonly string[]): ReactNode {
   return cloneElement(row, undefined, ...cells);
 }
 
-/** The room's sections, each a link to its part of the page. */
 const SECTIONS = [
   ['members', 'membersTitle'],
   ['pool', 'poolTitle'],
@@ -164,12 +148,10 @@ const SECTIONS = [
   ['usage', 'usageTitle'],
 ] as const;
 
-/** The agents Team room (/agents/team): one business's agent roles, pool, project limits, runs, approvals and usage. */
 export function AgentsTeam() {
   const api = useApi();
   const { userId } = useSession();
   const { t } = agentsTeamCopy.useCopy();
-  // The businesses are the bank's own: the ones this person is a member of, closed ones included.
   const businesses = useResource((signal) => api.call(BANK_BUSINESS_LIST, { limit: 50 }, { signal }), `agents-team-businesses:${userId}`);
   const [chosen, setChosen] = useState('');
   const list = businesses.resource.status === 'ready' ? businesses.resource.data : [];
@@ -178,7 +160,9 @@ export function AgentsTeam() {
   if (businesses.resource.status === 'ready' && businessId) {
     const picker = (
       <section>
-        <h2>{t('businessTitle')}</h2>
+        <Text as="h2" variant="heading">
+          {t('businessTitle')}
+        </Text>
         <Select
           label={t('businessPick')}
           value={businessId}
@@ -198,11 +182,9 @@ export function AgentsTeam() {
 
 type T = ReturnType<typeof agentsTeamCopy.useCopy>['t'];
 
-/** A read the room could not make: its title, the room's own words for the code, and the code. */
 function refusedState(t: T, failed: Refusal, title: string, action?: { label: string; href: string }): RoomState {
   const code = refusalCodeOf(failed);
   const key = Object.hasOwn(ERR_KEYS, code) ? ERR_KEYS[code as keyof typeof ERR_KEYS] : null;
-  // A person not yet verified reads the app's one ask to verify and its link, never the gate's code.
   if (isVerifyFirst(failed)) return { kind: 'refused', refusal: verifyFirstRefusal(title) };
   return {
     kind: 'refused',
@@ -216,7 +198,6 @@ function refusedState(t: T, failed: Refusal, title: string, action?: { label: st
   };
 }
 
-/** The room on its template. A read that failed offers to read again (`retry`), in place. */
 function TeamShell({ state, sections, retry }: { state: RoomState; sections?: ReactNode; retry?: () => void }) {
   const { t } = agentsTeamCopy.useCopy();
   return (
@@ -255,7 +236,6 @@ function TeamOf({ businessId, picker }: { businessId: string; picker: ReactNode 
   const { userId } = useSession();
   const { t } = agentsTeamCopy.useCopy();
   const team = useResource((signal) => api.call(AGENTS_TEAM_VIEW, { businessId }, { signal }), `agents-team:${userId}:${businessId}`);
-  // The last team read stays on screen while it is read again, so a form keeps what was typed.
   const [shown, setShown] = useState<Team | null>(null);
   const answer = team.resource.status === 'ready' ? team.resource.data : null;
   if (answer && answer !== shown) setShown(answer);
@@ -286,7 +266,6 @@ function TeamRoom({ team, reload }: { team: Team; reload: () => void }) {
   const api = useApi();
   const { Copy, t } = agentsTeamCopy.useCopy();
   const businessId = team.businessId;
-  // A member reads as their business role; the account ID beside it tells two apart.
   const memberName = (m: Team['members'][number]) => t(`business_${m.businessRole}`);
   const name = (userId: string) => {
     const m = team.members.find((x) => x.userId === userId);
@@ -297,21 +276,16 @@ function TeamRoom({ team, reload }: { team: Team; reload: () => void }) {
   const [busy, setBusy] = useState(false);
   const [rolesNote, setRolesNote] = useState<Note | null>(null);
   const [pending, setPending] = useState<PendingGrant | null>(null);
-  // A changed grant stays shown, and the boxes stay locked, until a team read that holds the change (the grant's newer
-  // version) lands: a read sent before the save never flips the box back, and the next change is sent on the grant's
-  // new version, never the one just used.
   const unseen = pending && grantVersion(team, pending.memberUserId, pending.role) <= pending.version ? pending : null;
   const shownGrant = (memberUserId: string, g: Team['members'][number]['grants'][number]) =>
     unseen && unseen.memberUserId === memberUserId && unseen.role === g.role ? unseen : g;
 
-  /** Saves one member's allow and deny for one role as that grant's next change. */
   async function saveGrant(memberUserId: string, role: Role, allow: boolean, deny: boolean, version: number) {
     setBusy(true);
     setPending({ memberUserId, role, allow, deny, version });
     const result = await api.call(AGENTS_TEAM_GRANTS_SET, { businessId, memberUserId, role, allow, deny, revision: version + 1 });
     setBusy(false);
     setRolesNote(result.ok ? { ok: true, text: t('saved') } : { ok: false, failed: result as Refusal });
-    // A refused change shows the stored value again at once; a saved one keeps its tick until a read holding it lands.
     if (!result.ok) setPending(null);
     reload();
     return result.ok;
@@ -378,7 +352,9 @@ function TeamRoom({ team, reload }: { team: Team; reload: () => void }) {
   return (
     <>
       <section id="agents-team-members">
-        <h2>{t('membersTitle')}</h2>
+        <Text as="h2" variant="heading">
+          {t('membersTitle')}
+        </Text>
         <p className="lt-hint">
           <Copy k="membersNote" /> <a href="/bank/business">{t('manageMembers')}</a>
         </p>
@@ -432,9 +408,9 @@ function TeamRoom({ team, reload }: { team: Team; reload: () => void }) {
         </Grid>
         <NoteLine note={rolesNote} />
         <form aria-label={t('grantTitle')} onSubmit={grantToAccount}>
-          <h3>
+          <Text as="h3" variant="label">
             <Copy k="grantTitle" />
-          </h3>
+          </Text>
           <div className="lt-toolbar">
             <Field label={t('grantAccount')} value={grantTo} disabled={locked} onChange={(e) => setGrantTo(e.target.value)} />
             <Select
@@ -451,7 +427,9 @@ function TeamRoom({ team, reload }: { team: Team; reload: () => void }) {
       </section>
 
       <section id="agents-team-pool">
-        <h2>{t('poolTitle')}</h2>
+        <Text as="h2" variant="heading">
+          {t('poolTitle')}
+        </Text>
         <p className="lt-hint">
           <Copy k="poolNote" />
         </p>
@@ -492,7 +470,9 @@ function TeamRoom({ team, reload }: { team: Team; reload: () => void }) {
       </section>
 
       <section id="agents-team-projects">
-        <h2>{t('projectsTitle')}</h2>
+        <Text as="h2" variant="heading">
+          {t('projectsTitle')}
+        </Text>
         {team.projects.length ? (
           <Grid label={t('projectsTitle')} headers={[t('colProject'), t('colLimit'), t('colMembers')]}>
             {team.projects.map((p) => (
@@ -507,9 +487,9 @@ function TeamRoom({ team, reload }: { team: Team; reload: () => void }) {
           <EmptyState title={t('projectsEmpty')} />
         )}
         <form aria-label={t('newProject')} onSubmit={createProject}>
-          <h3>
+          <Text as="h3" variant="label">
             <Copy k="newProject" />
-          </h3>
+          </Text>
           <Field label={t('projectName')} value={projectName} disabled={locked} onChange={(e) => setProjectName(e.target.value)} />
           <Field
             label={t('projectLimit')}
@@ -541,7 +521,9 @@ function TeamRoom({ team, reload }: { team: Team; reload: () => void }) {
       </section>
 
       <section id="agents-team-limits">
-        <h2>{t('limitsTitle')}</h2>
+        <Text as="h2" variant="heading">
+          {t('limitsTitle')}
+        </Text>
         <Grid label={t('limitsTitle')} headers={[t('colMember'), t('colAccount'), t('colAllocation'), t('colUsed'), t('colProjectLimits')]}>
           {team.members.map((m) => {
             const projects = team.projects.filter((p) => p.memberUserIds.includes(m.userId));
@@ -567,7 +549,6 @@ function TeamRoom({ team, reload }: { team: Team; reload: () => void }) {
   );
 }
 
-/** Runs of the person's own agent on the business pool: each checked against their allocation, projects and the pool. */
 function TeamRuns({ businessId, onRun }: { businessId: string; onRun: () => void }) {
   const api = useApi();
   const { Copy, t } = agentsTeamCopy.useCopy();
@@ -580,9 +561,6 @@ function TeamRuns({ businessId, onRun }: { businessId: string; onRun: () => void
   const [reply, setReply] = useState<ProcedureOutput<typeof AGENTS_TEAM_RUNS_RUN> | null>(null);
   const [note, setNote] = useState<Note | null>(null);
   const [busy, setBusy] = useState(false);
-  // Each run of a session is keyed by the session and its number there, a business key. A press after a lost or
-  // unread answer sends the same key, so the service answers it as that run (a replay), never as a second charge; the
-  // number moves on only once the service gave its answer or its typed refusal.
   const runCount = useRef(0);
 
   async function open() {
@@ -627,7 +605,9 @@ function TeamRuns({ businessId, onRun }: { businessId: string; onRun: () => void
 
   return (
     <section id="agents-team-runs" aria-label={t('runsTitle')}>
-      <h2>{t('runsTitle')}</h2>
+      <Text as="h2" variant="heading">
+        {t('runsTitle')}
+      </Text>
       <p className="lt-hint">
         <Copy k="runsNote" />
       </p>
@@ -683,7 +663,6 @@ function TeamRuns({ businessId, onRun }: { businessId: string; onRun: () => void
   );
 }
 
-/** Tool actions of members' agents that wait for an approver who is not the agent's creator (four eyes). */
 function HeldActions({ team, name }: { team: Team; name: (userId: string) => string }) {
   const api = useApi();
   const { Copy, t } = agentsTeamCopy.useCopy();
@@ -701,7 +680,6 @@ function HeldActions({ team, name }: { team: Team; name: (userId: string) => str
   const [note, setNote] = useState<Note | null>(null);
   const [busy, setBusy] = useState(false);
   const rows = held.resource.status === 'ready' ? held.resource.data : [];
-  // The list is newest first; the next proposal is the latest number plus one, whatever the list's length.
   const nextSeq = (rows[0]?.seq ?? 0) + 1;
 
   async function propose(event: FormEvent) {
@@ -723,7 +701,9 @@ function HeldActions({ team, name }: { team: Team; name: (userId: string) => str
 
   return (
     <section id="agents-team-approvals" aria-label={t('approvalsTitle')}>
-      <h2>{t('approvalsTitle')}</h2>
+      <Text as="h2" variant="heading">
+        {t('approvalsTitle')}
+      </Text>
       <p className="lt-hint">
         <Copy k="approvalsNote" />
       </p>
@@ -760,9 +740,9 @@ function HeldActions({ team, name }: { team: Team; name: (userId: string) => str
       )}
       {agent ? (
         <form aria-label={t('proposeTitle')} onSubmit={propose}>
-          <h3>
+          <Text as="h3" variant="label">
             <Copy k="proposeTitle" />
-          </h3>
+          </Text>
           <div className="lt-toolbar">
             <Select
               label={t('runsAgent')}
@@ -782,7 +762,6 @@ function HeldActions({ team, name }: { team: Team; name: (userId: string) => str
   );
 }
 
-/** Usage by member and task, from sealed windows of the business's team runs, for current members only. */
 function TeamUsage({ team, name }: { team: Team; name: (userId: string) => string }) {
   const api = useApi();
   const { Copy, t } = agentsTeamCopy.useCopy();
@@ -792,7 +771,9 @@ function TeamUsage({ team, name }: { team: Team; name: (userId: string) => strin
   );
   return (
     <section id="agents-team-usage" aria-label={t('usageTitle')}>
-      <h2>{t('usageTitle')}</h2>
+      <Text as="h2" variant="heading">
+        {t('usageTitle')}
+      </Text>
       <p className="lt-hint">
         <Copy k="usageNote" />
       </p>
@@ -831,7 +812,9 @@ function UsageTable({ data, name }: { data: ProcedureOutput<typeof AGENTS_TEAM_U
       <p>
         <Copy k="usageTotal" /> <span data-testid="usage-total">{`${data.sealedTotal} ${data.assetId}`}</span>
       </p>
-      <h3>{t('windowsTitle')}</h3>
+      <Text as="h3" variant="label">
+        {t('windowsTitle')}
+      </Text>
       <p className="lt-hint">
         <Copy k="windowsNote" />
       </p>

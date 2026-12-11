@@ -56,11 +56,11 @@ import { TokenBlockedError } from '../address-risk/trust-desk.js';
  */
 
 /** The most hops one path may have: a read bound of this service (each extra hop multiplies the paths read), not a limit. */
-export const MAX_PATH_HOPS = 4;
+const MAX_PATH_HOPS = 4;
 /** The most candidate paths one request quotes: a read bound, so one request cannot flood the node. */
-export const MAX_PATH_CANDIDATES = 64;
+const MAX_PATH_CANDIDATES = 64;
 
-export const ROUTER_V2_ABI = parseAbi([
+const ROUTER_V2_ABI = parseAbi([
   'struct Swap { address[] path; address[] pools; uint256 amount; uint256 limit; uint256[] minOutPerHop; address to; uint256 deadline; uint8 pull; bool unwrapOut; }',
   'function exactIn(Swap p) payable returns (uint256)',
   'function exactOut(Swap p) payable returns (uint256)',
@@ -90,7 +90,7 @@ export const ROUTER_V2_ABI = parseAbi([
   'error ExpirationInPast()',
   'error BadNonce()',
 ]);
-export const SOVEREIGN_PERMIT_ABI = parseAbi([
+const SOVEREIGN_PERMIT_ABI = parseAbi([
   'function allowance(address owner, address token, address spender) view returns (uint160 amount, uint48 expiration, uint48 nonce)',
 ]);
 const TOKEN_ABI = parseAbi([
@@ -182,7 +182,7 @@ async function nativePermitDomain(client: PublicClient, token: Address, chainId:
 }
 
 /** How `owner` may let router v2 move `token` now, with both allowances and the standing allowance, read at one block. */
-export async function readApprovalRoute(deps: SwapV2Deps, owner: Address, token: Address): Promise<ProtocolApprovalRouteOutput> {
+async function readApprovalRoute(deps: SwapV2Deps, owner: Address, token: Address): Promise<ProtocolApprovalRouteOutput> {
   const setting = requireSetting(deps);
   const client = deps.client();
   const { blockNumber, blockTime } = await head(client);
@@ -218,7 +218,7 @@ export async function readApprovalRoute(deps: SwapV2Deps, owner: Address, token:
  * token-level approval of SovereignPermit for the same amount when it is short (the token's permit, or an approve
  * transaction for a token with none). Never unlimited. The owner's lifetime cap bounds both; blank refuses.
  */
-export async function buildPermit(deps: SwapV2Deps, input: ProtocolBuildPermitInput): Promise<ProtocolBuildPermitOutput> {
+async function buildPermit(deps: SwapV2Deps, input: ProtocolBuildPermitInput): Promise<ProtocolBuildPermitOutput> {
   const setting = requireSetting(deps);
   const cap = deps.permitLifetimeCapSeconds();
   if (cap === null)
@@ -311,7 +311,7 @@ export async function buildPermit(deps: SwapV2Deps, input: ProtocolBuildPermitIn
 }
 
 /** Every simple path of exactly `hops` pools from `tokenIn` to `tokenOut` (no token twice), at most MAX_PATH_CANDIDATES. */
-export function candidatePaths(
+function candidatePaths(
   pairs: ProtocolSwapPairs,
   tokenIn: Address,
   tokenOut: Address,
@@ -481,7 +481,7 @@ function refusalFor(name: string, args: readonly unknown[] | undefined): TRPCErr
  * the swap in one multicall. A deadline of zero or at or before the chain's time refuses; slippage above the owner's
  * ceiling refuses. With `simulate`, the call is run from the owner first and a revert refuses by name.
  */
-export async function buildSwapV2(deps: SwapV2Deps, input: ProtocolBuildSwapV2Input): Promise<ProtocolBuildSwapV2Output> {
+async function buildSwapV2(deps: SwapV2Deps, input: ProtocolBuildSwapV2Input): Promise<ProtocolBuildSwapV2Output> {
   const setting = requireSetting(deps);
   await deps.routable(input.path);
   const client = deps.client();

@@ -148,7 +148,7 @@ describe('Guest notification durable boundary (isolated PostgreSQL)', () => {
         get(target, property, receiver) {
           if (property === 'begin')
             return async (...args: Parameters<typeof db.sql.begin>) => {
-              const result = await target.begin(...args); // Actual PostgreSQL COMMIT, not a fabricated claim.
+              const result = await target.begin(...args);
               committed();
               await delayedReturn;
               return result;
@@ -293,10 +293,6 @@ describe('Guest notification durable boundary (isolated PostgreSQL)', () => {
       CREATE TRIGGER inject_guest_crash BEFORE UPDATE ON notify.guest_notifications FOR EACH ROW EXECUTE FUNCTION notify.inject_guest_crash();`);
     try {
       const input = request();
-      // Deadline stays 100ms. The old 120ms lease left 20ms after the claim, so a
-      // slow commit stored acceptance_unknown and never called the gateway. The
-      // lease is longer than a claim. The gateway answers in this turn, so the
-      // deadline is not a race against a socket. Lease expiry is moved in SQL.
       const options = { timeoutMs: 100, leaseMs: 30_000 };
       await expect(new GuestNotificationService(db.sql, email, options).send(input)).rejects.toMatchObject({
         code: 'guest.storage_unavailable',
@@ -331,8 +327,6 @@ describe('Guest notification durable boundary (isolated PostgreSQL)', () => {
     expect(accepted.status).toBe(outcome);
     await service.eraseSubmission({ requestId: randomUUID(), submissionId: input.submissionId });
     expect(await service.get({ businessKey: input.businessKey })).toEqual({ ...accepted, reference: null });
-    // Privacy verification inspects owned durable storage: a receipt alone
-    // cannot prove the confidential original was actually purged.
     const [stored] =
       await db.sql`SELECT payload, fingerprint, reference, erased_at FROM notify.guest_notifications WHERE id = ${accepted.notificationId}`;
     expect(stored!.payload).toBeNull();

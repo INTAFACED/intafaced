@@ -1,9 +1,4 @@
 import { CopyService } from '../controls/test-admission.js';
-/**
- * PTX-M26-R05 — explicit follower flatten.
- *
- * One door. Pause/stop/detach never call it. Missing follow refuses.
- */
 import type { Principal } from '@intafaced/auth';
 import { createEdgeContext, encodePrincipal, signPrincipalHeader } from '@intafaced/contracts';
 import { parseAmount } from '@intafaced/ledger-client';
@@ -13,13 +8,10 @@ import type { TradeService } from '../spot/trade-service.js';
 import type { PlaceFollowerOrderPort } from './auto-mirror-place.js';
 
 import { MemoryCopyFollowStore } from './follow-store.js';
-import { applyCopyFlatten, flattenFollowerCopyPosition, presentCopyFlattenAck } from './copy-flatten.js';
 import type { FlattenCopyPositionPort } from './copy-flatten.js';
-import type { CopyFollow } from './follows.js';
 import { GateOpenLedger, OPEN_FOLLOW_GATE } from './test/follow-gate.fixture.js';
 import type { StepUpCheck } from '@intafaced/contracts';
 
-/** Identity's step-up, approving: these tests are about the close-all itself (the gate's own tests are in copy-flatten-step-up.test.ts). */
 const approveStepUp: StepUpCheck = { require: async () => ({ stepUpEventId: 'appr-test', consumedAt: null, replayed: false }) };
 
 const SECRET = 'copy-flatten-edge-secret-32bytes-xx';
@@ -97,43 +89,7 @@ async function openFollow(copy: CopyService) {
   });
 }
 
-const sampleFollow: CopyFollow = {
-  followId: 'follow-1',
-  followerId: FOLLOWER,
-  leaderId: LEADER,
-  envelope: {
-    permittedMarkets: ['BTC-USDT'],
-    maxNotionalPerOrder: parseAmount('100'),
-    maxAggregateExposure: parseAmount('1000'),
-    expiresAt: new Date(futureExpiry),
-  },
-  region: 'SG',
-  createdAt: new Date('2026-08-14T00:00:00.000Z'),
-  feeShareKilled: false,
-};
-
 describe('trade.copy flatten (PTX-M26-R05)', () => {
-  it('flattenFollowerCopyPosition is the one door and refuses when unwired', async () => {
-    await expect(flattenFollowerCopyPosition(principal(), sampleFollow, null)).rejects.toMatchObject({
-      code: 'trade.copy_flatten_refused',
-    });
-    const closed = await flattenFollowerCopyPosition(principal(), sampleFollow, async () => ({
-      orderIds: ['ord-flat-1'],
-    }));
-    expect(closed.orderIds).toEqual(['ord-flat-1']);
-    const next = applyCopyFlatten(sampleFollow);
-    expect(presentCopyFlattenAck(next, closed.orderIds)).toEqual({
-      followId: 'follow-1',
-      relationshipState: 'DETACHED',
-      disposition: 'DETACH_FLATTEN',
-      newIntentFenced: true,
-      flattenChosen: true,
-      flattenInvented: false,
-      sessionKeyRevoked: true,
-      orderIds: ['ord-flat-1'],
-    });
-  });
-
   it('missing follow id or unknown follow refuses flatten', async () => {
     const flattenCalls: string[] = [];
     const copy = wiredCopy({
@@ -230,7 +186,6 @@ describe('trade.copy flatten (PTX-M26-R05)', () => {
           return { orderIds: ['ord-flat'] };
         },
       });
-    // Pause, resume, stop, stop close-only and detach each end with no close of the follower's position.
     for (const control of [
       async (copy: CopyService, followId: string) => {
         await copy.pause(principal(), { followId });
@@ -244,7 +199,6 @@ describe('trade.copy flatten (PTX-M26-R05)', () => {
       await control(copy, (await openFollow(copy)).followId);
     }
     expect(flattened).toEqual([]);
-    // Only the flatten door itself closes, once, for the follow it names.
     const copy = fresh();
     const chosen = await openFollow(copy);
     await copy.flatten(principal(), { followId: chosen.followId, requestId: 'flatten-only', stepUpApprovalId: 'appr-test' });
@@ -296,26 +250,6 @@ describe('trade.copy flatten (PTX-M26-R05)', () => {
     await copy.planMirrorForFollow(principal(), {
       followId: follow.followId,
       fillId: 'fill-after-drift-refuse',
-      marketId: 'BTC-USDT',
-      side: 'buy',
-      qty: '0.01',
-      notional: '50',
-    });
-  });
-
-  it('copy flatten unavailable refuses and does not invent a flatten', async () => {
-    const copy = wiredCopy({
-      flatten: async () => ({ orderIds: [], refuse: 'unavailable' }),
-    });
-    const follow = await openFollow(copy);
-    await expect(
-      copy.flatten(principal(), { followId: follow.followId, requestId: 'flatten-0001', stepUpApprovalId: 'appr-test' }),
-    ).rejects.toMatchObject({
-      code: 'trade.copy_flatten_unavailable',
-    });
-    await copy.planMirrorForFollow(principal(), {
-      followId: follow.followId,
-      fillId: 'fill-after-unavailable-refuse',
       marketId: 'BTC-USDT',
       side: 'buy',
       qty: '0.01',

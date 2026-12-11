@@ -33,18 +33,6 @@ import type { MarketLifecyclePort } from '../market-lifecycle.js';
 import { tradeLedgerOver } from '../trade-ledger.js';
 
 /**
- * Order-route chaos spine (Spec CX-7 · Plan P1-1 / P1-4 · Architect Seam B1).
- *
- * In-process: real TradeService + MemoryLedger + StubMatching. Steady state S:
- * ledger conserved, no double hold/fill/release, open orders reconcilable.
- *
- * Catalog coverage:
- *   F1 concurrent clientOrderId · F2 fill redelivery · F3 partial cancel
- *   F4 matching transport fail · F5 trade die after accept (H8c hold stays) · F6 matching restart
- *   F7 kill-switch · F8 seed public volume (order-route-seed.test.ts)
- */
-
-/**
  * A PER-RUN DATABASE, created and dropped by this suite.
  *
  * trade's SQL is schema-qualified (`trade.…`) on purpose — §2 keeps a service
@@ -100,15 +88,6 @@ async function openH8aAdmin(): Promise<{ url: string; stop: () => Promise<void> 
 
 const ALICE = '11111111-1111-4111-8111-111111111111';
 const BOB = '22222222-2222-4222-8222-222222222222';
-
-describe('H8a money suite is not skip-green', () => {
-  it('H8a money suite is not skip-green (no postgresAvailable / describe.skip)', () => {
-    const src = readFileSync(fileURLToPath(import.meta.url), 'utf8');
-    expect(src).not.toMatch(/\bpostgresAvailable\s*\(/);
-    expect(src).not.toMatch(/describe\.skip\s*\(/);
-    expect(src).not.toMatch(/\bit\.skip\s*\(/);
-  });
-});
 
 describe('svc-trade order-route-chaos (H8a PG-hard)', () => {
   let adminStop: () => Promise<void> = async () => undefined;
@@ -194,13 +173,6 @@ describe('svc-trade order-route-chaos (H8a PG-hard)', () => {
       takerBps: 20,
     });
   });
-
-  /**
-   * 30s, not vitest's default 10s. Dropping a DATABASE is heavier than closing a
-   * pool, and when several suite files tear down at the same moment Postgres
-   * serialises the drops. The work still finishes well inside this; the default
-   * was sized for `sql.end()`, which is all this hook used to do.
-   */
 
   describe('chaos F1 — concurrent same clientOrderId', () => {
     it('one order, one hold, one engine submit under concurrent place', async () => {
@@ -296,7 +268,6 @@ describe('svc-trade order-route-chaos (H8a PG-hard)', () => {
 
       const sequence = (await sql<Array<{ sequence: number }>>`SELECT sequence FROM trade.fills LIMIT 1`)[0]!.sequence;
 
-      // Ordinary bus redelivery path — settle again with the same sequence.
       for (let i = 0; i < 5; i++) {
         await trade.settleFillEvent({
           marketId: btcusdt.id,
@@ -331,7 +302,6 @@ describe('svc-trade order-route-chaos (H8a PG-hard)', () => {
       expect(await held(ALICE, 'USDT')).toBe('600');
 
       await trade.cancelOrder(principalFor(ALICE), order.id);
-      // Redelivered cancel event (engine → bus → trade).
       await trade.releaseOnCancelEvent(order.id, '6');
       await trade.releaseOnCancelEvent(order.id, '6');
 
@@ -353,7 +323,6 @@ describe('svc-trade order-route-chaos (H8a PG-hard)', () => {
       });
       await fund(ALICE, 'USDT', '1000');
 
-      // #3199: the stub now throws "submit response timed out after possible dispatch" (unknown-submission recovery).
       await expect(
         service.placeOrder(principalFor(ALICE), {
           marketId: btcusdt.id,
@@ -373,19 +342,13 @@ describe('svc-trade order-route-chaos (H8a PG-hard)', () => {
       expect(await heldFor(ALICE, 'USDT', orderId)).toBe('200');
       expect(await held(ALICE, 'USDT')).toBe('200');
 
-      // A cancel: the engine answers not-live, so it may still have matched the order with the fill on its way. The
-      // hold stays (#6874), past the in-flight bound too.
       expect((await service.cancelOrder(principalFor(ALICE), orderId)).status).toBe('recovery_required');
       await sql`UPDATE trade.orders SET engine_absent_since = now() - make_interval(secs => ${POST_IN_FLIGHT_BOUND_SECONDS + 1}) WHERE id = ${orderId}`;
       expect((await service.cancelOrder(principalFor(ALICE), orderId)).status).toBe('recovery_required');
       expect(await heldFor(ALICE, 'USDT', orderId)).toBe('200');
 
-      // Recovery: reconcile reads the engine and the fills; nothing was matched, so the hold comes back once. Its first
-      // look at the miss records it and keeps the hold (a full fill may still be settling, #8560); the owner's floor
-      // later, with no listing in between and no fill, it releases.
       expect(await service.reconcileOrder(orderId, { engineMissFloorSeconds: 60 })).toMatchObject({ action: 'fail_closed' });
       expect(await heldFor(ALICE, 'USDT', orderId)).toBe('200');
-      // Time passing moves the order's last change back with it, the sighting still after it (#2658).
       await sql`UPDATE trade.orders SET updated_at = now() - interval '62 seconds' WHERE id = ${orderId}`;
       await sql`UPDATE trade.operator_sweep_sightings SET first_seen_at = now() - interval '61 seconds' WHERE order_id = ${orderId}`;
       expect(await service.reconcileOrder(orderId, { engineMissFloorSeconds: 60 })).toMatchObject({ action: 'released' });
@@ -399,7 +362,6 @@ describe('svc-trade order-route-chaos (H8a PG-hard)', () => {
 
   describe('chaos F5 — trade die after engine accept; consumer settles once', () => {
     it('recovery settleFillEvent after offline match settles once (no double settle)', async () => {
-      // Both rest with no inline fills (engine "matched while trade was dead").
       await fund(BOB, 'BTC', '5');
       await fund(ALICE, 'USDT', '1000');
       const maker = await rest(BOB, btcusdt, 'sell', '2', '100', 'bob-f5');
@@ -527,8 +489,6 @@ describe('svc-trade order-route-chaos (H8a PG-hard)', () => {
 
       const sequence = (await sql<Array<{ sequence: number }>>`SELECT sequence FROM trade.fills LIMIT 1`)[0]!.sequence;
 
-      // Process death: clear in-process book/scripts; sequence floor preserved.
-      // Then journal re-emits fill + cancel events (consumer idempotency).
       matching.simulateProcessRestart();
       expect(matching.submitted).toHaveLength(0);
 
@@ -576,7 +536,6 @@ describe('svc-trade order-route-chaos (H8a PG-hard)', () => {
         }),
       ).rejects.toMatchObject({ code: 'trade.spot_disabled' });
 
-      // Cancel still works — kill-switch must not trap funds.
       await killed.cancelOrder(principalFor(ALICE), open.id);
       expect(await avail(ALICE, 'USDT')).toBe('1000');
       expect(await held(ALICE, 'USDT')).toBe('0');

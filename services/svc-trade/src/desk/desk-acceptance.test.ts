@@ -47,7 +47,6 @@ import { withBracketPlace } from '../spot/bracket-place.js';
 import { withOcoPlace } from '../spot/oco-place.js';
 import { tradeLedgerOver } from '../trade-ledger.js';
 
-// The layers this file used to get installed on import, applied here in the same order (garden/no-runtime-swap).
 const LayeredTradeService = layeredTradeService(withIcebergPlace, withBracketPlace, withOcoPlace);
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -405,7 +404,6 @@ describe('desk acceptance (shared test postgres)', () => {
         onChange: (parent, plan) => store.save({ parent, plan }),
       },
     );
-    // Created as svc-trade creates a parent (createTwap): planned, saved, and only then given to the engine.
     const { parent: created, plan } = engine.prepare(
       ALICE,
       {
@@ -423,7 +421,6 @@ describe('desk acceptance (shared test postgres)', () => {
     );
     await store.save({ parent: created, plan });
     engine.hydrate(created, plan);
-    // Each tick's saves reach onChange a microtask later, in order: wait on the engine's own queue (#7219).
     await engine.tick(created.id);
     await engine.whenSaved(created.id);
     t += 2_000;
@@ -771,7 +768,6 @@ describe('desk acceptance (shared test postgres)', () => {
     });
     const rest = await listOptionsCatalogue(sql, read, { limit: 1, cursor: page.nextCursor ?? '' }, 'USDT');
     expect(rest.rows.map((row) => row.symbol)).toEqual(['BTC-P-90']);
-    // TEST figures reach paper contracts only, and say TEST; with the values off the same contract is blank.
     await sql`UPDATE trade.markets SET paper = true WHERE symbol = 'BTC-C-100'`;
     const figures = {
       bid: '4',
@@ -1079,25 +1075,20 @@ describe('desk acceptance (shared test postgres)', () => {
     const second = await app.inject({ method: 'POST', url: '/api/v1/orders', headers, payload: iceberg('ice-cap-2') });
     expect(second.statusCode).toBe(409);
     expect(second.json().intafacedCode).toBe(TRADE_ICEBERG_SYMBOL_CAP);
-    // Nothing changed: no second order row, no second hold, no second peak.
     expect((await aliceOrders()).map((o) => o.client_order_id)).toEqual(['ice-cap-1']);
     expect((await ledger.balance(userAvailable(ALICE, 'USDT'))).amount).toBe(heldAfterFirst);
     const peaks = await sql<Array<{ n: number }>>`SELECT count(*)::int AS n FROM trade.order_iceberg_display`;
     expect(peaks[0]?.n).toBe(1);
 
-    // A replay of the first iceberg is not a second one: it answers the same order.
     const replay = await app.inject({ method: 'POST', url: '/api/v1/orders', headers, payload: iceberg('ice-cap-1') });
     expect(replay.statusCode).toBe(201);
     expect(replay.json()).toMatchObject({ id: firstId, displayQty: '1' });
-    // An iceberg on another market is not capped.
     expect(
       (await app.inject({ method: 'POST', url: '/api/v1/orders', headers, payload: iceberg('ice-cap-other', 'SCALE/USDT') })).statusCode,
     ).toBe(201);
-    // A plain limit on the same market is not capped.
     const plain = { symbol: 'BTC/USDT', type: 'limit', side: 'buy', amount: '1', price: '100', clientOrderId: 'plain-cap' };
     expect((await app.inject({ method: 'POST', url: '/api/v1/orders', headers, payload: plain })).statusCode).toBe(201);
 
-    // Once the first is cancelled the slot is free.
     await trade.cancelOrder(principalFor(ALICE, [...BOTH]), firstId);
     const third = await app.inject({ method: 'POST', url: '/api/v1/orders', headers, payload: iceberg('ice-cap-3') });
     expect(third.statusCode).toBe(201);

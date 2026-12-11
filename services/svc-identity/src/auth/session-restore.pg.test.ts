@@ -26,14 +26,6 @@ import {
   type RegistrationResponseJSON,
 } from './webauthn.js';
 
-/**
- * Signing back in after a typed URL.
- *
- * The browser keeps `ifc_rt`. A second tab that presents the same cookie
- * inside the grace window gets the already-rotated pair. Outside that window
- * the family burns.
- */
-
 const URL = process.env.TEST_DATABASE_URL ?? 'postgres://intafaced_ops:intafaced_ops@localhost:5433/intafaced_test';
 const PASSWORD = 'correct horse battery staple';
 const tokenConfig = {
@@ -112,7 +104,6 @@ function softAuthenticator() {
 function cookieLines(res: { headers: object }): string[] {
   const raw = (res.headers as { 'set-cookie'?: unknown })['set-cookie'];
   const all = Array.isArray(raw) ? raw.map(String) : typeof raw === 'string' ? [raw] : [];
-  // A sign-in also sets the browser's device key (I-signin-sessions-07); it is its own cookie, on its own path.
   const device = all.filter((line) => line.startsWith(`${DEVICE_COOKIE_NAME}=`));
   expect(device.length).toBeLessThanOrEqual(1);
   for (const line of device) expect(line).toContain(`Path=${DEVICE_COOKIE_PATH}`);

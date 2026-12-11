@@ -25,7 +25,6 @@ type Product = ProcedureOutput<typeof BANK_LOANS_PRODUCTS>[number];
 type LoanAction = 'repay' | 'addCollateral' | 'releaseExcess' | 'close';
 const statuses = ['pending', 'active', 'margin_call', 'liquidating', 'repaid', 'liquidated'];
 
-/** Status admission is per method. Marks, funds and other service guards still apply. */
 export function loanActionAllowed(loan: Loan, action: LoanAction): boolean {
   if (!statuses.includes(loan.status)) return false;
   if (action === 'close') return parseAmount(loan.outstandingPrincipal) === 0n && parseAmount(loan.outstandingInterest) === 0n;
@@ -60,10 +59,6 @@ function currentLoanPreflight(api: ApiClient, loan: Loan, action: LoanAction, li
   };
 }
 
-/**
- * The release review's terms (BK-loan-05): the bank's own answer to how much collateral it would release now. The amount
- * asked for above that, or any amount when it would release none, holds Confirm with the reason; nothing is worked out here.
- */
 async function readReleasable(
   api: ApiClient,
   loanId: string,
@@ -87,10 +82,6 @@ async function readReleasable(
   return { rows, blocked: null };
 }
 
-/**
- * What the Loans room (`/bank/loans`, loans/LoansRoom.tsx) reads and the reviews it opens: the products, the person's loans
- * and their health, and each borrowing, repayment and collateral review with the checks it runs again before it is sent.
- */
 export function useLoansRoom() {
   const { api } = useSession();
   const [limit, setLimit] = usePageLimit();
@@ -153,7 +144,6 @@ export function useLoansRoom() {
         ],
         notes: [loanCopy.t('repaymentOffer'), copyText('rooms.your.request.reference.remains.stable.an.uncertain')],
         input: (values, requestId) => ({ loanId: loan.id, eventId: requestId, amount: values.amount }),
-        // svc-bank `loans.repay` answers a repeated eventId with the first repayment, never a second one.
         resendSame: true,
       }),
       addCollateral: (loan: Loan): ActionSpec => ({
@@ -194,7 +184,6 @@ export function useLoansRoom() {
           checking: loanCopy.t('releasableChecking'),
           read: (input, signal) => readReleasable(api, loan.id, loan.collateralAssetId, input.amount, signal),
         },
-        // svc-bank `loans.releaseExcess` keys the release by this eventId, so a retry never releases twice.
         input: (values, requestId) => ({ loanId: loan.id, eventId: requestId, amount: values.amount }),
       }),
       close: (loan: Loan): ActionSpec => ({

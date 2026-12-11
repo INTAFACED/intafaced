@@ -7,19 +7,11 @@ import { useApi } from '../session';
 import { partnerEnquiryHref } from './public-pages';
 
 export type PartnerSettings = {
-  /** `loading` until the outreach desk has answered; `unread` when it could not be asked (only the build address remains). */
   readonly status: 'loading' | 'ready' | 'unread';
-  /** The partner enquiry form on the invitation site, or `null` when no join address is set. */
   readonly formHref: string | null;
-  /** The programme terms as plain text, or `null` when none are published. */
   readonly terms: string | null;
 };
 
-/**
- * What the partner page shows (SP-pages-02). Once the founders have set anything on the outreach desk (revision above 0)
- * its join address decides, and a cleared one means no form link. The build-time `VITE_JOIN_URL` stands in only before
- * that, or when the desk could not be read. Terms come only from the desk.
- */
 export function mergePartnerSettings(
   read: { ok: true; joinUrl: string | null; partnerTerms: string | null; revision: number } | { ok: false },
   build: string | undefined,
@@ -32,11 +24,9 @@ export function mergePartnerSettings(
 
 const LOADING: PartnerSettings = { status: 'loading', formHref: null, terms: null };
 
-/** Reads `outreach.publicSettings` (public: a signed-out visitor reads it too) and merges it with the build address. */
 export function usePartnerSettings(): PartnerSettings {
   const api = useApi();
   const build = import.meta.env.VITE_JOIN_URL as string | undefined;
-  // Nothing is linked until the desk answers: the build address may be one the founders have since withdrawn.
   const { resource } = useResource(
     (signal) => api.call(OPS_OUTREACH_PUBLIC_SETTINGS, undefined, { signal }),
     `partner-settings:${keyOf(api, build)}`,

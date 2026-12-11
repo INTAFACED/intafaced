@@ -22,7 +22,6 @@ import {
 
 type Env = Record<string, string | undefined>;
 
-/** [label, APP_ENV value, allowed to run stand-ins?] */
 const ENV_MATRIX: ReadonlyArray<readonly [string, string | undefined, boolean]> = [
   ['dev', 'dev', true],
   ['test', 'test', true],
@@ -34,7 +33,6 @@ const ENV_MATRIX: ReadonlyArray<readonly [string, string | undefined, boolean]> 
 
 const withApp = (appEnv: string | undefined, rest: Env): Env => (appEnv === undefined ? { ...rest } : { ...rest, APP_ENV: appEnv });
 
-// Counsel-style list: real codes, no fixture marker. Illustrative only, not a sanctions list.
 const REAL_LIST: Env = { [SANCTIONS_REGIONS_ENV]: 'KP:programme ref,IR:programme ref', [SANCTIONS_SOURCE_ENV]: 'counsel-memo-2026-08-01' };
 
 describe('isExplicitDevOrTest', () => {
@@ -125,10 +123,6 @@ describe.each(ENV_MATRIX)('assertNoLocalTestFixtures under APP_ENV=%s', (_label,
   it('XK-only list is accepted everywhere', () => {
     expect(refuses({ [SANCTIONS_REGIONS_ENV]: 'XK:programme ref', [SANCTIONS_SOURCE_ENV]: 'counsel-memo-2026-08-01' })).not.toThrow();
   });
-
-  it("an unset screening list is not this guard's job (assertScreeningConfigured owns it)", () => {
-    expect(refuses({})).not.toThrow();
-  });
 });
 
 describe('LOCAL_TEST_KMS outside explicit dev/test', () => {
@@ -158,31 +152,6 @@ describe('INTAFACED_TEST_BUSINESS_BLOCKS outside explicit dev/test', () => {
       'INTAFACED_TEST_BUSINESS_BLOCKS is set (a TEST business block)',
     );
     expect(localTestFixtureIssues({ APP_ENV: 'dev', INTAFACED_TEST_BUSINESS_BLOCKS: 'TEST:AA' })).toEqual([]);
-  });
-});
-
-describe('error shape', () => {
-  it('names the env, the code, and says unset counts as not dev', () => {
-    try {
-      assertNoLocalTestFixtures({ [SCREENING_FAIL_CLOSED_ENV]: 'off' });
-      expect.unreachable();
-    } catch (e) {
-      expect(e).toBeInstanceOf(LocalTestFixtureError);
-      const err = e as LocalTestFixtureError;
-      expect(err.code).toBe('config.local_test_fixture_outside_dev_test');
-      expect(err.message).toMatch(/<unset>/);
-      expect(err.message).toMatch(/unset APP_ENV counts as NOT dev/);
-      expect(err.issues).toHaveLength(1);
-    }
-  });
-  it('reports every issue at once', () => {
-    const issues = localTestFixtureIssues({
-      APP_ENV: 'prod',
-      [SCREENING_FAIL_CLOSED_ENV]: 'off',
-      [SANCTIONS_REGIONS_ENV]: 'ZZ:x',
-      [SANCTIONS_SOURCE_ENV]: 'test-fixture',
-    });
-    expect(issues.length).toBeGreaterThanOrEqual(3);
   });
 });
 

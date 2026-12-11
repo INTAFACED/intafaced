@@ -1,15 +1,4 @@
 #!/usr/bin/env node
-/**
- * Assembled order-path smoke (Spec CX-8 · B-layer · prod-claim agent-max path C).
- *
- * L1 Health — trade + matching + ledger /health
- * L2 Edge place+cancel — EDGE_PRINCIPAL_SECRET (always when EDGE set)
- * L3 Two-user fill — TRADE_SMOKE_L3=1 (maker sell + taker buy, poll fill + ledger delta)
- * L4 Stress — TRADE_SMOKE_STRESS_N sequential place+cancel + clientOrderId idempotent
- *
- * Never invent fills or balances. STRICT=1 fails closed on missing proof.
- * REQs: PC-L2-1 · PC-L3-1..5 · PC-L4-1..2 — docs/ORDER-ROUTE-PROD-CLAIM-AGENT-MAX-2026-08-02.md
- */
 import { createHash, createHmac, randomBytes, randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { RISK_SET_ACTION, TEST_RISK_LIMITS, riskSetPayloadHash } from '../../../tooling/scripts/local-test-gates.mjs';
@@ -22,12 +11,8 @@ const IDENTITY = process.env.IDENTITY_HTTP_URL ?? 'http://127.0.0.1:4002';
 const STRICT = process.env.ORDER_PATH_SMOKE_STRICT === '1';
 const EDGE = process.env.EDGE_PRINCIPAL_SECRET?.trim() || '';
 const INTERNAL = process.env.INTERNAL_SERVICE_SECRET?.trim() || '';
-// With TRADE_SMOKE_SEED_SQL=1 these two are replaced by real, freshly registered `local-test`
-// identity users (see registerLocalTestTraders): identity's order admission refuses a user
-// or session it has never issued (auth.account_frozen / auth.credential_denied).
 let USER = process.env.TRADE_SMOKE_USER_ID ?? '11111111-1111-4111-8111-111111111111';
 let MAKER = process.env.TRADE_SMOKE_MAKER_ID ?? '22222222-2222-4222-8222-222222222222';
-/** userId -> the real identity session id its orders are signed with. */
 const SESSION_IDS = new Map();
 const SYMBOL = process.env.TRADE_SMOKE_SYMBOL ?? 'BTC/USDT';
 const QTY = process.env.TRADE_SMOKE_QTY ?? '0.1';
@@ -48,7 +33,6 @@ function dec(s) {
 
 function isFilledOrder(json, expectedQty) {
   const status = json.status ?? json.state ?? '';
-  // Full terminal fill only — partial filled>0 is not L3 success under STRICT.
   if (status === 'closed' || status === 'filled') return true;
   if (expectedQty != null && json.filled != null && String(json.filled) === String(expectedQty) && dec(json.filled) > 0) {
     return true;
@@ -96,7 +80,6 @@ async function deposit(contracts, userId, assetId, amountStr, railRef) {
   log(`SEED deposit ${amountStr} ${assetId} for ${userId}`);
 }
 
-/** Available balance via S2S — never invent. */
 async function ledgerAvailable(contracts, userId, assetId) {
   const body = { ownerType: 'user', ownerId: userId, assetId, kind: 'available' };
   const raw = JSON.stringify(body);
@@ -120,23 +103,12 @@ async function ledgerAvailable(contracts, userId, assetId) {
   return String(json.amount ?? '0');
 }
 
-/**
- * SMOKE DATA, not an authority decision. Place is refused with
- * trade.lifecycle_authority_unavailable until the market has an AUTHORIZED
- * lifecycle publication (PX-S01), and nothing else in this rig publishes one.
- * So the smoke publishes one through the app's own route
- * (POST /internal/market-lifecycle, service-signed), shaped like the fixtures in
- * services/svc-trade/src/market-lifecycle.test.ts. Every actor, grant and dossier
- * id starts with `local-test:`: svc-trade accepts that marker only while APP_ENV
- * is dev/test and treats such a record as no authority anywhere else.
- */
 async function publishSmokeLifecycleAuthority(contracts, marketId) {
   const base = `${TRADE.replace(/\/$/, '')}/internal/market-lifecycle`;
   const signed = (body) => ({
     'content-type': 'application/json',
     ...contracts.serviceAuthHeadersForBody('svc-trade', INTERNAL, body),
   });
-  // A rerun against the same database must chain onto the current head.
   const head = await fetch(`${base}/${marketId}`, { headers: signed('') });
   let predecessor = null;
   if (head.status === 200) predecessor = (await head.json()).evidenceId ?? null;
@@ -198,20 +170,6 @@ async function publishSmokeLifecycleAuthority(contracts, marketId) {
   log(`SEED lifecycle authority (local-test: smoke data) for ${SYMBOL}`);
 }
 
-// svc-trade refuses PLACE with trade.matching_market_missing until svc-matching
-// lists the market, and matching lists it only after `POST /markets/:id/open`
-// consumes an identity action approval: one person proposes, a DIFFERENT person
-// approves with MFA, and matching consumes that approval at identity. Opening a
-// market is founder-only, so both people must be live founders. This reproduces
-// that path with two throwaway `local-test` founders (enrolled with identity's
-// own founder invites and pinned as its founder pair by the CX-8 boot helper)
-// and a real TOTP enrolment each, and forges nothing:
-//   · each founder's MFA flag comes from a real `auth.login` with a TOTP code,
-//     read back from the verified access token (the way the edge would);
-//   · the approval is proposed, approved and consumed through identity's own
-//     tRPC doors and matching's own route.
-// SMOKE DATA: users, handles and ids carry `local-test` and are created per run.
-
 function base32Decode(input) {
   const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
   let bits = 0;
@@ -228,7 +186,7 @@ function base32Decode(input) {
   return Buffer.from(out);
 }
 
-/** RFC 6238 TOTP (SHA-1, 30 s, 6 digits) — what any authenticator app computes. */
+/** External: RFC 6238 TOTP (SHA-1, 30 s, 6 digits). */
 function totpCode(secretBase32, atMs) {
   const counter = Buffer.alloc(8);
   counter.writeBigUInt64BE(BigInt(Math.floor(atMs / 1000 / 30)));
@@ -238,10 +196,6 @@ function totpCode(secretBase32, atMs) {
   return String(binary % 1_000_000).padStart(6, '0');
 }
 
-/**
- * One tRPC call to a service as the edge would forward it. `principal` is what the edge would forward for a verified
- * session; null for public doors.
- */
 async function serviceCall(contracts, base, service, kind, procedure, input, principal) {
   const headers = { 'content-type': 'application/json', accept: 'application/json' };
   if (principal) {
@@ -261,15 +215,12 @@ async function serviceCall(contracts, base, service, kind, procedure, input, pri
   return JSON.parse(text).result.data;
 }
 
-/** One identity tRPC mutation. */
 const identityCall = (contracts, procedure, input, principal) =>
   serviceCall(contracts, IDENTITY, 'identity', 'mutation', procedure, input, principal);
 
-/** One svc-trade tRPC call. */
 const tradeCall = (contracts, kind, procedure, input, principal) =>
   serviceCall(contracts, TRADE, 'trade', kind, procedure, input, principal);
 
-/** Requester proposes and a different founder approves at identity; returns the approval the target service consumes. */
 async function twoPersonApproval(contracts, action, payloadHash, requesterMfa, approverMfa) {
   const proposed = await identityCall(
     contracts,
@@ -285,7 +236,6 @@ async function twoPersonApproval(contracts, action, payloadHash, requesterMfa, a
   );
 }
 
-/** Read the principal out of a real access token, verifying it as the edge does. */
 async function principalOf(accessToken) {
   const auth = await import('@intafaced/auth');
   return auth.verifyAccessToken(accessToken, {
@@ -305,10 +255,6 @@ async function registerLocalTestOperator(contracts, role) {
   return { handle, email, password, userId: session.userId, accessToken: session.accessToken };
 }
 
-/**
- * Enrol one smoke founder: a single-use founder invite (`auth.registerFounder`, public sign-up stays closed),
- * then a real TOTP enrolment so identity can pin the account into the founder pair at its next boot.
- */
 async function registerLocalTestFounder(contracts, role, invite) {
   const suffix = `${Date.now().toString(36)}${randomBytes(2).toString('hex')}`;
   const password = randomBytes(18).toString('base64url');
@@ -328,12 +274,6 @@ async function registerLocalTestFounder(contracts, role, invite) {
   return { handle, email, password, userId: session.userId, totpSecret: enrol.secret };
 }
 
-/**
- * Phase 1, run by the CX-8 boot helper (`--enrol-founders`) while identity is up with founder invites and no
- * founder pair: enrol the two smoke founders and print them as one machine-read line. The boot helper then
- * restarts identity with the pair pinned to these two ids and passes the line back as CX8_FOUNDERS_JSON.
- * SMOKE RIG ONLY: throwaway `localtest_cx8_*` accounts, created per run; they are not the real founders.
- */
 async function enrolFounders() {
   const invites = (process.env.CX8_FOUNDER_INVITES ?? '').split(',').filter(Boolean);
   if (invites.length !== 2) throw new Error('--enrol-founders needs CX8_FOUNDER_INVITES (two founder invite codes)');
@@ -343,9 +283,7 @@ async function enrolFounders() {
   console.log(`CX8_FOUNDERS_JSON=${JSON.stringify(founders)}`);
 }
 
-/** Phase 2: a real password + TOTP login for a smoke founder; the principal is read back from the verified token. */
 async function founderMfaPrincipal(contracts, founder) {
-  // The enrolment code's step is spent (replay-protected); the next step's code is inside identity's +/-1 step drift window.
   const session = await identityCall(
     contracts,
     'auth.login',
@@ -357,9 +295,6 @@ async function founderMfaPrincipal(contracts, founder) {
   return principal;
 }
 
-// Opening a market (`matching.open`) is a founder-only action: identity needs a live founder to propose and a
-// different live founder to approve, each on an MFA session. The CX-8 boot helper enrols the two smoke founders
-// through identity's own founder invites and pins them as the founder pair before this runs.
 async function openMarketInMatching(contracts, marketId) {
   if (!EDGE) throw new Error('opening the market needs EDGE_PRINCIPAL_SECRET (the smoke acts as the edge)');
   const founders = JSON.parse(process.env.CX8_FOUNDERS_JSON ?? '[]');
@@ -369,7 +304,6 @@ async function openMarketInMatching(contracts, marketId) {
   const requesterMfa = await founderMfaPrincipal(contracts, requester);
   const approverMfa = await founderMfaPrincipal(contracts, approver);
 
-  // Requester proposes; approver approves; matching consumes.
   const action = { actionType: 'matching.open', targetService: 'svc-matching', targetId: `open:${marketId}`, expectedVersion: '1' };
   const payloadHash = `sha256:${createHash('sha256')
     .update(JSON.stringify({ actionType: action.actionType, marketId }))
@@ -401,20 +335,9 @@ async function openMarketInMatching(contracts, marketId) {
   return { requesterMfa, approverMfa };
 }
 
-/**
- * SMOKE RIG ONLY, not owner values: a priced order needs the pair's price band and minimum order value, and a resting
- * order its open-order cap (J-cex-spot-04; blank refuses trade.price_band_unset / trade.min_notional_unset /
- * trade.open_orders_cap_unset). The two smoke founders publish
- * them through svc-trade's own door (admin.risk.set), one proposing and the other approving at identity, with the
- * payload hash `tooling/scripts/local-test-gates.mjs` uses for the local stack. The band is wider than the stack's 10%
- * (half the middle price either side): the trade journeys that run after the smoke on its own database price orders
- * far from the smoke's fills, and a 10% band refuses them trade.price_band.
- */
 const SMOKE_PAIR_LIMITS = { ...TEST_RISK_LIMITS, collar: '0.5' };
 
 async function publishSmokePairLimits(contracts, marketId, { requesterMfa, approverMfa }) {
-  // The smoke stands in for the edge: as local-test-gates mints its operator token, it grants the founders' session
-  // svc-trade's operator scopes, which the operator desk checks itself.
   const operator = { ...requesterMfa, scopes: [...new Set([...(requesterMfa.scopes ?? []), 'admin:read', 'admin:write'])] };
   const current = await tradeCall(contracts, 'query', 'admin.risk.get', { market: marketId }, operator);
   const fields = ['collar', 'fatFinger', 'slippageCap', 'throttle', 'circuitBreaker', 'minNotional'];
@@ -440,11 +363,6 @@ async function publishSmokePairLimits(contracts, marketId, { requesterMfa, appro
   );
 }
 
-/**
- * New custodial orders need a proved email (RC-identity-01). Proves it the way a person does: ask identity for a
- * confirmation, read the LOCAL-TEST link the rig's identity wrote to CX8_MAIL_OUTBOX, and open it. Nothing writes
- * `email_verified_at` itself.
- */
 async function proveEmail(contracts, trader, waitMs = 15_000) {
   const outbox = process.env.CX8_MAIL_OUTBOX?.trim();
   if (!outbox) throw new Error('CX8_MAIL_OUTBOX is not set: run through order-path-cx8-boot.mjs, which starts identity with it');
@@ -464,7 +382,6 @@ async function proveEmail(contracts, trader, waitMs = 15_000) {
   await identityCall(contracts, 'auth.confirmEmail', { token }, null);
 }
 
-/** SMOKE DATA: the buyer and seller are real identity users (handles `localtest_cx8_*`), created per run, emails proved. */
 async function registerLocalTestTraders(contracts) {
   if (process.env.TRADE_SMOKE_USER_ID || process.env.TRADE_SMOKE_MAKER_ID) return;
   const buyer = await registerLocalTestOperator(contracts, 'buy');
@@ -507,7 +424,6 @@ async function seedMarketAndFunds(contracts) {
     await sql.end({ timeout: 2 });
   }
 
-  // Buyer (USER): USDT to buy. Maker (MAKER): BTC to sell.
   await deposit(contracts, USER, 'USDT', '10000', `cx8-usdt-${USER}-${Date.now()}`);
   if (L3) {
     await deposit(contracts, MAKER, 'BTC', '10', `cx8-btc-${MAKER}-${Date.now()}`);
@@ -602,7 +518,6 @@ async function edgePlaceCancel(contracts) {
     return 'skip';
   }
 
-  // Below book price so we do not cross a residual ask from prior L3.
   const restPrice = String(Math.max(1, Number(PRICE) - 20));
   const clientOrderId = `cx8-l2-${Date.now()}-${randomUUID().slice(0, 8)}`;
   const { res, json, text, headers } = await placeOrder(contracts, USER, {
@@ -666,7 +581,6 @@ async function twoUserFill(contracts) {
     return 'fail';
   }
 
-  // Maker rests sell; taker buys at same price → match + settle via NATS.
   const makerClientId = `cx8-l3-maker-${Date.now()}`;
   const makerPlace = await placeOrder(contracts, MAKER, {
     symbol: SYMBOL,
@@ -715,7 +629,6 @@ async function twoUserFill(contracts) {
     return 'fail';
   }
 
-  // Ledger conservation signal: buyer received base; seller received quote (fees may shrink amounts).
   try {
     const buyerBtcAfter = await ledgerAvailable(contracts, USER, 'BTC');
     const sellerUsdtAfter = await ledgerAvailable(contracts, MAKER, 'USDT');
@@ -752,7 +665,7 @@ async function stressPlaceCancel(contracts) {
       side: 'buy',
       type: 'limit',
       amount: QTY,
-      price: String(Number(PRICE) - 10), // below book — rest only, no cross
+      price: String(Number(PRICE) - 10),
       timeInForce: 'GTC',
       clientOrderId,
     });
@@ -774,7 +687,6 @@ async function stressPlaceCancel(contracts) {
   return 'ok';
 }
 
-/** Same clientOrderId twice → one order (CX-11 under assembled stack). */
 async function stressIdempotentPlace(contracts) {
   if (STRESS_N <= 0) {
     log('IDEMPOTENT skip (STRESS_N=0)');
@@ -811,7 +723,6 @@ async function stressIdempotentPlace(contracts) {
 
   if (!id1 || id1 !== id2) {
     log(`IDEMPOTENT_FAIL id1=${id1} id2=${id2} — expected same order for clientOrderId`);
-    // Best-effort cancel both if distinct
     if (id1) await cancelOrder(first.headers, id1);
     if (id2 && id2 !== id1) await cancelOrder(second.headers, id2);
     if (STRICT) process.exit(1);
@@ -865,7 +776,6 @@ async function main() {
     if (STRICT && EDGE) process.exit(1);
   }
 
-  // L2 first (rest+cancel below book) — always when EDGE set.
   await edgePlaceCancel(contracts);
 
   if (L3) {

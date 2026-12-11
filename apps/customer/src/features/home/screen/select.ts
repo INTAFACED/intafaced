@@ -4,7 +4,6 @@ import { compareDecimal } from '../../../data/decimal';
 const absDecimal = (value: string | null): string | null => (value === null ? null : value.replace(/^-/, ''));
 const order = (a: string | null, b: string | null): number => compareDecimal(a, b) ?? 0;
 
-/** One orderable market per asset, so BTC does not show twice for BTC/USDT and BTC/USDC. */
 export interface Listing {
   base: string;
   symbol: string;
@@ -23,7 +22,6 @@ export function listings(markets: MarketRow[]): Listing[] {
     if (!market.orderable) continue;
     const current = byBase.get(market.base);
     const rank = quoteRank[market.quote] ?? 9;
-    // A better quote replaces the entry; Map keeps the asset's first position in the list.
     if (!current || rank < (quoteRank[current.market.quote] ?? 9))
       byBase.set(market.base, { base: market.base, symbol: market.symbol, market });
   }
@@ -40,7 +38,6 @@ function fallbackIndex(list: Listing[], item: Listing): number {
   return named >= 0 ? named : fallbackOrder.length + list.indexOf(item);
 }
 
-/** Top cards: most 24h activity first; without activity numbers, BTC, ETH, IFC, then listing order. */
 export function topCards(list: Listing[], tickers: Record<string, TickerRow> | undefined, count: number): Listing[] {
   const activity = (item: Listing) => tickers?.[item.symbol]?.quoteVolume24h ?? null;
   const active = (item: Listing) => order(activity(item), '0') > 0;
@@ -56,7 +53,6 @@ export function topCards(list: Listing[], tickers: Record<string, TickerRow> | u
     .slice(0, count);
 }
 
-/** Biggest absolute 24h moves, gainers and losers together, one per asset. */
 export function topMovers(
   rows: TickerRow[],
   baseOf: (symbol: string) => string | null,

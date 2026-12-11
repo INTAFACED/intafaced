@@ -90,7 +90,6 @@ const APPROVER: &str = "88888888-8888-4888-8888-888888888888";
 const IBAN: &str = "GB82WEST12345698765432";
 const CUSTOMER: &[&str] = &["bank:read", "bank:write"];
 const DESK: &[&str] = &["admin:read", "admin:treasury"];
-/// Well-known public development keys (the first two accounts of common local EVM chains). They hold nothing; TEST only.
 const KEY: &str = "ac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80";
 const WALLET: &str = "0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266";
 const STRANGER_KEY: &str = "59c6995e998f97a5a0044966f0945389dc9e86dae88c7a8412f4603b6b78690d";
@@ -108,17 +107,11 @@ fn amt(s: &str) -> Amount {
     parse_amount(s).unwrap()
 }
 
-// ---------------------------------------------------------------------------------------------------------------
-// Stand-ins
-
 #[derive(Default)]
 struct BookState {
-    /// Every post booked, by business key, in order.
     booked: Vec<(String, String, Json)>,
     available: BTreeMap<(String, String), Amount>,
-    /// svc-ledger refuses every post with this code.
     refuse: Option<String>,
-    /// The next post books and then its answer is lost.
     lose_next: bool,
     asked: usize,
 }
@@ -198,7 +191,6 @@ impl Ledger for Book {
     }
 }
 
-/// TEST rate source: a fee and an estimate for bank transfer, no estimate for card, nothing at all for wallet.
 struct TestQuotes;
 
 impl QuoteSource for TestQuotes {
@@ -218,7 +210,6 @@ impl QuoteSource for TestQuotes {
     }
 }
 
-/// TEST partner: bank details for a bank transfer, a hosted page for everything else; can be down or broken.
 #[derive(Clone, Default)]
 struct TestPay {
     opened: Arc<Mutex<Vec<String>>>,
@@ -267,7 +258,6 @@ impl PaymentPort for TestPay {
     }
 }
 
-/// The pay-in stand-in's port, told the wallet (`spy`).
 struct Spy {
     inner: PayinSim,
     told: Arc<Mutex<Vec<Option<String>>>>,
@@ -283,10 +273,8 @@ impl PaymentPort for Spy {
     }
 }
 
-/// Approvals issued (id to action and payload hash), and how many were consumed.
 type Issued = (BTreeMap<String, (String, String)>, usize);
 
-/// `deskApprovals()`: an approval is bound to one action and one set of fields, and is consumed once.
 #[derive(Clone, Default)]
 struct Desk(Arc<Mutex<Issued>>);
 
@@ -366,10 +354,6 @@ impl Freeze for Open {
     }
 }
 
-// ---------------------------------------------------------------------------------------------------------------
-// The door
-
-/// What one door is wired with.
 #[derive(Default)]
 struct Opts {
     crypto: bool,
@@ -389,7 +373,6 @@ struct Bank {
     desk: Desk,
 }
 
-/// `onrampSim` over its catalogue.
 fn rates(seconds: i64, lines: &[(&str, &str)]) -> sim::OnrampSim {
     let quotes: Vec<String> = lines
         .iter()
@@ -409,7 +392,6 @@ fn rates(seconds: i64, lines: &[(&str, &str)]) -> sim::OnrampSim {
     }
 }
 
-/// `payinSim` with its loopback page and the app's return address.
 fn pay_in(bank_transfer: bool) -> PayinSim {
     let raw = if bank_transfer {
         r#"{"label":"TEST pay-in stand-in","methods":["pay_by_bank"],"bankTransfer":{"accountName":"TEST pay-in stand-in account","accountRef":"NL91 ABNA 0417 1643 00"}}"#
@@ -424,7 +406,6 @@ fn pay_in(bank_transfer: bool) -> PayinSim {
     )
 }
 
-/// The add-money suite's local stack: the TEST rates for NL and the pay-in stand-in.
 fn stack() -> Opts {
     Opts {
         stand_in: Some(rates(
@@ -436,7 +417,6 @@ fn stack() -> Opts {
     }
 }
 
-/// The rate source, a live pay rail and the crypto programme, with this partner.
 fn priced(pay: TestPay) -> Opts {
     Opts {
         crypto: true,
@@ -540,8 +520,7 @@ impl Bank {
 }
 
 fn bank() -> Option<Bank> {
-    let db = TestDb::new()?;
-    db.migrated();
+    let db = TestDb::new_migrated()?;
     Some(Bank {
         db,
         ledger: Book::default(),
@@ -608,7 +587,6 @@ impl Answer {
             _ => format!("ok: {}", self.1.compact()),
         }
     }
-    /// `codeOf(err)`: the tRPC answer's cause, or a REST door's own `code`.
     fn cause(&self) -> String {
         if let Some(Json::String(c)) = self.data("cause").and_then(|c| c.get("code").cloned()) {
             return c;
@@ -618,7 +596,6 @@ impl Answer {
             _ => format!("no cause: {} {}", self.0, self.1.compact()),
         }
     }
-    /// A job door's answer.
     fn body(&self) -> Json {
         assert_eq!(self.0, 200, "{}", self.1.compact());
         self.1.clone()
@@ -662,7 +639,6 @@ fn call(door: &BankDoor, user: &str, scopes: &[&str], path: &str, input: &Json) 
     Answer(status, json::parse(&body).unwrap())
 }
 
-/// The pay-in partner's signed job door.
 fn job(door: &BankDoor, path: &str, input: &Json) -> Answer {
     let body = input.compact();
     let mut headers = s2s::legacy_headers("svc-bank", INTERNAL, &body, system_seconds()).unwrap();
@@ -695,7 +671,6 @@ fn arr(j: &Json) -> Vec<Json> {
     }
 }
 
-/// `toMatchObject`: every field of `want` is in `got` with the same value (objects compared the same way).
 fn matches(got: &Json, want: &Json) {
     match want {
         Json::Object(fields) => {
@@ -710,7 +685,6 @@ fn matches(got: &Json, want: &Json) {
     }
 }
 
-/// `{ ...ask, onramp: _ }`: the view without its instruction.
 fn without_onramp(j: &Json) -> Json {
     match j {
         Json::Object(f) => Json::Object(f.iter().filter(|(k, _)| k != "onramp").cloned().collect()),
@@ -801,8 +775,6 @@ fn returned(door: &BankDoor, id: &str) -> Answer {
     )
 }
 
-/// The payer approves on the TEST page.
-/// One request as the server answers it: with the content type and headers beside the body.
 fn reply(door: &BankDoor, method: &str, url: &str, headers: &[(String, String)]) -> Reply {
     door.reply_from(
         &Request {
@@ -830,7 +802,6 @@ fn approve(door: &BankDoor, id: &str) -> (u16, String) {
     )
 }
 
-/// The partner's own read of a payment it opened (`addMoney.opened`).
 fn opened_view(door: &BankDoor, id: &str) -> Result<add_money::PageAnswer, Refusal> {
     door.ramps_deps(door.now(), |d| {
         let o = svc_bank::ramps::onramp::Onramp { w: &d.w.onramp };
@@ -838,7 +809,6 @@ fn opened_view(door: &BankDoor, id: &str) -> Result<add_money::PageAnswer, Refus
     })
 }
 
-/// An opened pay-by-bank request on the local stack: the quote and the request.
 fn opened(door: &BankDoor, user: &str) -> (Json, Json) {
     let nl = ask("12.345678", "NL");
     let ms = methods(door, user, "12.345678", "NL");
@@ -859,7 +829,6 @@ fn opened(door: &BankDoor, user: &str) -> (Json, Json) {
     (quote, request)
 }
 
-/// What a wallet's `personal_sign` returns: the EIP-191 digest signed, as `r || s || v` with v 27/28.
 fn personal_sign(message: &str, key_hex: &str) -> String {
     let key: Vec<u8> = (0..key_hex.len())
         .step_by(2)
@@ -900,7 +869,6 @@ fn wallet_start(
     start(door, user, &with(ask("12.345678", "NL"), &f))
 }
 
-/// `toWallet`: an opened pay-by-bank request delivered to ADA's wallet.
 fn to_wallet(door: &BankDoor, user: &str) -> (Json, Json) {
     let ms = methods(door, user, "12.345678", "NL");
     let quote = method(&ms, "pay_by_bank").get("quote").cloned().unwrap();
@@ -911,9 +879,6 @@ fn to_wallet(door: &BankDoor, user: &str) -> (Json, Json) {
 }
 
 const TX: &str = "0xabababababababababababababababababababababababababababababababab";
-
-// ---------------------------------------------------------------------------------------------------------------
-// ramps/add-money.db: the ways to pay
 
 #[test]
 fn with_no_partner_every_way_names_the_rail_it_needs_and_the_reason_and_writes_no_quote() {
@@ -994,8 +959,6 @@ fn a_bad_amount_or_country_refuses_the_whole_read_rather_than_reading_as_a_rail_
         assert_ne!(a.0, 200, "{}", a.1.compact());
     }
 }
-
-// the TEST rate stand-in of the local stack (J-bank-02 #4)
 
 fn sim30() -> Opts {
     Opts {
@@ -1090,8 +1053,6 @@ fn a_quote_accepted_in_time_still_ends_with_no_partner_to_pay_refused_with_the_r
     );
     assert!(b.ledger.journal().is_empty());
 }
-
-// a request
 
 #[test]
 fn with_no_partner_is_refused_with_the_rail_and_kept_once_and_posts_nothing() {
@@ -1504,8 +1465,6 @@ fn a_programme_with_no_ramp_keeps_the_refusal_even_when_a_rate_source_exists() {
     );
 }
 
-// paid through the TEST pay-in stand-in of the local stack (J-bank-02 #3, #5)
-
 #[test]
 fn labels_the_way_it_opens_and_opens_it_with_the_page_the_partner_answered_posting_nothing() {
     let Some(b) = bank() else { return };
@@ -1590,12 +1549,10 @@ fn approved_on_the_page_is_pending_and_sends_the_payer_back_approving_again_chan
     let door = b.door(stack());
     let (_quote, request) = opened(&door, ADA);
     let id = s(&request, "requestId");
-    // The return address the page sends the payer back to.
     assert_eq!(
         opened_view(&door, &id).unwrap().return_url,
         format!("http://127.0.0.1:3210/bank/ramps/new?request={id}")
     );
-    // The page is served as a page, never as text a browser shows raw, with its policy; nothing else is a form target.
     let page = reply(&door, "GET", &format!("/test/payin-sim/pay/{id}"), &[]);
     assert_eq!(page.response.status, 200);
     assert_eq!(page.content_type, Some("text/html; charset=utf-8"));
@@ -1609,7 +1566,6 @@ fn approved_on_the_page_is_pending_and_sends_the_payer_back_approving_again_chan
             ),
         ]
     );
-    // The approve sends the payer back to the app.
     let form = vec![(
         "content-type".to_owned(),
         "application/x-www-form-urlencoded".to_owned(),
@@ -1636,7 +1592,6 @@ fn approved_on_the_page_is_pending_and_sends_the_payer_back_approving_again_chan
     assert_ne!(s(&first, "pendingAt"), "null");
     assert_eq!(approve(&door, &id).0, 303);
     assert_eq!(request_of(&door, ADA, &id).ok(), first);
-    // The page shows the approved state instead of the button.
     let (status, page) = send(&door, "GET", &format!("/test/payin-sim/pay/{id}"), "", &[]);
     assert_eq!(status, 200);
     assert!(page.contains("This payment is already approved."), "{page}");
@@ -1675,12 +1630,9 @@ fn paid_credits_the_quote_receive_amount_exactly_once_through_the_deposit_recipe
         journal[0].1,
         format!("deposit:{}:add-money:{id}", payin::PAYIN_SIM_RAIL)
     );
-    // Invariant: the person gained the quote's receive amount to the last unit.
     assert_eq!(b.ledger.available(ADA), amt(&s(&quote, "amount")));
     matches(&request_of(&door, ADA, &id).ok(), &without_onramp(&first));
 }
-
-// to the person's own wallet (J-dex-protocol-05 #4)
 
 #[test]
 fn the_message_names_the_request_and_the_wallet_in_lower_case_and_says_nothing_moves() {
@@ -1826,7 +1778,6 @@ fn paid_without_the_transfer_or_with_no_hash_is_refused_and_changes_nothing() {
     let id = s(&request, "requestId");
     for tx in [None, Some("0x1234")] {
         let a = paid(&door, &id, &s(&quote, "payAmount"), "EUR", tx);
-        // `0x1234` is not in the job body's shape: the door refuses it before the work.
         let want = if tx.is_some() {
             "bank.validation_failed"
         } else {
@@ -2100,7 +2051,6 @@ fn with_no_pay_in_partner_wired_approving_and_paid_refuse_by_name_and_nothing_mo
         stand_in: Some(rates(600, &[("NL", "pay_by_bank")])),
         ..Opts::default()
     });
-    // With no partner its page is not mounted at all; the job door refuses by name.
     assert_eq!(approve(&plain, &id).0, 404);
     assert_eq!(
         paid(&plain, &id, &s(&quote, "payAmount"), "EUR", None).cause(),
@@ -2113,8 +2063,6 @@ fn with_no_pay_in_partner_wired_approving_and_paid_refuse_by_name_and_nothing_mo
     assert!(matches!(page, Err(Refusal::Bank(e)) if e.row.code == "bank.fiat_ramp_socket"));
     assert!(b.ledger.journal().is_empty());
 }
-
-// for a person whose money the partner holds (J-wallet-01 #3; OWNER 226)
 
 fn held_at_partner() -> TestPartner {
     let tp = TestPartner::new().unwrap();
@@ -2195,7 +2143,6 @@ fn paid_is_credited_by_the_partner_once_held_back_until_its_release_time_and_the
     assert_eq!(second, first);
     assert_eq!(third, first);
     assert!(b.ledger.journal().is_empty());
-    // Invariant: the partner's balance gained the receive amount exactly, once, and it holds all of it back.
     assert_eq!(
         partner_balance(&door),
         amt("50") + amt(&s(&quote, "amount"))
@@ -2441,7 +2388,6 @@ fn is_idempotent_on_rail_rail_ref_and_refuses_a_conflicting_amount() {
     assert_eq!(b.ledger.journal().len(), 1);
 }
 
-/// The crash between claim and post: the pending row is the marker, and the re-drive books the same key once.
 #[test]
 fn a_credit_whose_ledger_answer_was_lost_after_booking_is_finished_by_the_re_drive_once() {
     let Some(b) = bank() else { return };
@@ -2562,7 +2508,6 @@ fn refuses_a_blank_or_whitespace_asset_before_any_row_or_ledger_post() {
         credit(&b, &door, "   ", "10", "crypto", "blank-asset-1").cause(),
         "bank.ramp_invalid_asset"
     );
-    // A blank asset never reaches the credit: the door's schema refuses it.
     assert_eq!(
         credit(&b, &door, "", "10", "crypto", "blank-asset-2").trpc(),
         "BAD_REQUEST"
@@ -2672,8 +2617,6 @@ fn operator_credits_on_ramp_the_customer_lists_it_simulated_never_flips() {
     );
 }
 
-// the programme and its probes (ramps-fiat-product, ramps.reachable)
-
 #[test]
 fn programme_is_none_when_ramps_option_is_omitted_and_names_fiat_via_without_inventing_a_bank_psp()
 {
@@ -2718,9 +2661,7 @@ fn ramps_fiat_settle_public_door_refuses_when_no_pay_adapter_can_settle_fiat() {
     let Some(b) = bank() else { return };
     let settle = |o: Opts| call(&b.door(o), ADA, CUSTOMER, "ramps.fiatSettle", &Json::Null).cause();
     assert_eq!(settle(crypto()), "bank.fiat_ramp_no_pay_adapter");
-    // A live on-ramp rail with no off-ramp one still cannot settle.
     assert_eq!(settle(live_fiat()), "bank.no_fiat_rail");
-    // Both live is still no outside cash company while the programme is simulated, which it always is.
     let both = b.door(crypto()).with_ramps(RampsWiring {
         settings: RampSettings::default(),
         book: svc_bank::ramps::book::Wiring::none(),
@@ -2771,8 +2712,6 @@ fn ramps_fiat_settle_refuses_in_repo_sandbox_absent_pay_adapters() {
         ("PRECONDITION_FAILED", "bank.no_fiat_rail")
     );
 }
-
-// customer-ramps-deposits: quotes and on-ramps through `ramps.*`
 
 fn quote_ask(asset: &str, method: &str) -> Json {
     obj(&[
@@ -2867,7 +2806,6 @@ fn onramp_create_is_idempotent_by_onramp_id_stores_the_partner_instruction_and_c
     );
     assert_eq!(create(ADA, &s(&quote, "quoteId")).ok(), first);
     assert_eq!(pay.opened(), vec![id.clone()]);
-    // Someone else's quote is not found; the same id under another person is a conflict.
     assert_eq!(
         create(BOB, &s(&quote, "quoteId")).cause(),
         "bank.onramp_quote_missing"
@@ -2944,8 +2882,6 @@ fn offramp_quote_refuses_fiat_and_an_unpublished_crypto_fee() {
     assert_eq!(q("crypto", evm), "bank.offramp_fee_unset");
 }
 
-// test-ramp-switches: the TEST ramp's switches
-
 fn with_switch(partner: &TestPartner, f: impl FnOnce(&mut svc_bank::partner::switches::Switches)) {
     let mut st = partner.lock();
     let mut sw = st.board.get(ADA);
@@ -3020,8 +2956,6 @@ fn a_live_quote_reads_as_run_out_and_accepting_it_refuses_bank_onramp_quote_expi
     assert!(pay.opened().is_empty());
     assert_eq!(b.count("SELECT count(*) FROM bank.customer_onramps"), 0);
 }
-
-// ops/onramp-quotes.db: the desk's fiat buy reads
 
 fn quote_row(b: &Bank, user: &str, created: &str, fee: &str) -> String {
     let id = uuid();
@@ -3229,8 +3163,6 @@ fn labels_the_list_test_when_the_local_stacks_test_partner_ramp_is_the_one_that_
     assert_eq!(arr(read.get("rows").unwrap()).len(), 1);
 }
 
-// ops/ramp-health and ramp-metrics, payin-sim's book and its loopback record (test-ramp-partner-record)
-
 #[test]
 fn ramp_health_needs_its_window_and_reads_the_crypto_rails_attempts_with_no_heartbeat() {
     let Some(b) = bank() else { return };
@@ -3364,14 +3296,12 @@ fn the_test_ramp_partners_record_answers_on_loopback_only_and_matches_the_desk()
     .ok();
     let mut value = json::parse(&body).unwrap().get("value").cloned().unwrap();
     let mut seen = desk.get("partner").cloned().unwrap();
-    // Each read stamps its own `asOf`.
     for j in [&mut value, &mut seen] {
         if let Json::Object(f) = j {
             f.retain(|(k, _)| k != "asOf");
         }
     }
     assert_eq!(value, seen);
-    // With no pay-in partner the record doors are not mounted.
     let (status, _) = send(
         &b.door(Opts::default()),
         "GET",

@@ -38,6 +38,8 @@ trace() {
 # the engine has already matched part of.
 run() {
   local name="$1" paths="$2" expect="$3" breaks="${4:-}" drop="${5:-0}" d="$work/$1"
+  # ONLY="<name> ..." runs just those runs (tooling/ci/model-runs.test.mjs).
+  if [ -n "${ONLY:-}" ]; then case " $ONLY " in *" $name "*) ;; *) return ;; esac; fi
   local hold=2
   [ "$drop" -gt 0 ] && hold=3
   mkdir -p "$d"
@@ -47,7 +49,7 @@ run() {
   else
     cp "$here/OneHold.tla" "$d/OneHold.tla"
   fi
-  printf 'CONSTANTS H = %s  Q = 1  R = 2  Paths = {%s}  D = %s\nSPECIFICATION Spec\nINVARIANTS Conservation PaysOnce NoReleaseOfOwed HoldCoversBook EveryFillPaid\nCHECK_DEADLOCK FALSE\n' "$hold" "$paths" "$drop" > "$d/OneHold.cfg"
+  printf 'CONSTANTS H = %s  Q = 1  R = 2  Paths = {%s}  D = %s\nSPECIFICATION Spec\nINVARIANTS Conservation PaysOnce NoReleaseOfOwed HoldCoversBook EveryFillPaid HeldCloseFinished\nCHECK_DEADLOCK FALSE\n' "$hold" "$paths" "$drop" > "$d/OneHold.cfg"
   local status=0
   ( cd "$d" && "$java" -XX:+UseSerialGC -Xmx512m -cp "$jar" tlc2.TLC -workers 1 -config OneHold.cfg OneHold.tla > out.txt 2>&1 ) || status=$?
   # TLC's exit: 0 no error, 11 to 13 a broken rule (deadlock, invariant, temporal property); anything else (a parse
@@ -63,17 +65,20 @@ run() {
   fi
 }
 
-# The code as it is: every closer hands finalize the engine's remainder, and finalize refuses under the row lock.
+# The code as it is: every closer hands finalize the engine's remainder, and finalize refuses under the row lock. The
+# sweep (fill-booking.ts) is in every run.
 run code-cancel-mass-stp '"user", "mass", "stp"' pass
 run code-expiry-sweep    '"user", "expiry", "sweep"' pass
-# A native amend lowering the order by 1 while it rests, alongside a person's cancel and an expiry (#13650).
-run code-amend           '"user", "expiry"' pass '' 1
+# A native amend lowering the order by 1 while it rests, with its one retry (#13650), alongside a person's cancel, then
+# alongside an expiry. Both closers in one amend run is 5.5M states and 10 minutes: confirmed once by hand (COVERS.md).
+run code-amend           '"user"' pass '' 1
+run code-amend-expiry    '"expiry"' pass '' 1
 
 # Broken on purpose, each a real past mistake or the one its rule exists for.
 # 1. #8560 itself: "cancel all" finalizes without the engine's remainder (svc-trade before this check moved into finalize).
-run broken-mass-skips-guard '"user", "mass"' NoReleaseOfOwed 's/^Evidenced == Closers \\cup \{"CC"\}/Evidenced == (Closers \\ {"mass"}) \\cup {"CC"}/'
+run broken-mass-skips-guard '"user", "mass"' NoReleaseOfOwed 's/^Evidenced == Closers \\cup \{"CC", "SW"\}/Evidenced == (Closers \\ {"mass"}) \\cup {"CC", "SW"}/'
 # 2. The fill posts without its trade.fill:<id> key, so a redelivered fill pays twice.
-run broken-no-fill-key '"user"' PaysOnce 's/IF fillPosts > 0 THEN/IF FALSE THEN/'
+run broken-no-fill-key '"user"' PaysOnce 's/\/\\ fillPosts > 0 \/\\ Go/\/\\ FALSE \/\\ Go/; s/fillPosts = 0 \/\\ pot >= Q/pot >= Q/'
 # 3. The release ignores the fill rows already written (hold - 0 instead of hold - sum of fills), in finalize as it was
 #    before #12402: with assertFillsPaid in place it refuses first, so the variant takes that out too.
 run broken-sum-ignores-rows '"user"' NoReleaseOfOwed 's/sumRead EXCEPT !\[p\] = IF rows THEN Q ELSE 0\]/sumRead EXCEPT ![p] = 0]/; s/^Unpaid == rows \/\\ fillPosts = 0/Unpaid == FALSE/'
@@ -84,6 +89,13 @@ run broken-amend-skips-ahead-check '"user"' HoldCoversBook 's/IF AheadOfFill\(aC
 # 5. finalize without assertFillsPaid (#12402), after an amend whose release landed but whose amend_released write
 #    rolled back: the close's hold - fills - amend_released is too big, and only a paid fill's draw on the pot caps it.
 run broken-fin-skips-paid-guard '"user"' NoReleaseOfOwed 's/^Unpaid == rows \/\\ fillPosts = 0/Unpaid == FALSE/' 1
+# 6. #12402's sweep does not pay a fill the bus gave up on (sweepUnbookedFills skipped): the fill stays unpaid.
+run broken-sweep-skips-unpaid '"user"' EveryFillPaid 's/^SwPay == \/\\ pc\["SW"\]/SwPay == FALSE \/\\ pc["SW"]/'
+# 7. #12402's sweep does not retry a close its paid check held up (retryHeldCloses skipped): the hold is left behind.
+run broken-sweep-skips-held-closes '"user"' HeldCloseFinished 's/^SwClose == \/\\ pc\["SW"\]/SwClose == FALSE \/\\ pc["SW"]/'
+# 8. The amend's retry posts its release again instead of reading back the one booked under order.release:<id>:<v>:
+#    the second release takes hold the book still needs.
+run broken-amend-retry-reposts '"user"' HoldCoversBook 's/ELSE IF aPosted > 0 THEN/ELSE IF FALSE THEN/; s/aPosted. = amt\["A"\] \/\\ Go/aPosted\x27 = aPosted + amt["A"] \/\\ Go/' 1
 
 # A broken rule fails (1); a run that could not check, with no rule broken, exits 3: the workflow reads it as judge down.
 if [ "$failed" -eq 0 ] && [ "$couldnt" -eq 1 ]; then exit 3; fi

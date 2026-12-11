@@ -1,14 +1,10 @@
-// CI runs a bug fix's test on the code before the fix (#11267): the job's wiring in ci.yml, read as text. Kept apart from
-// bug-test-base.test.mjs, which imports the script, so this file loads on any base and fails there by its own assertion.
-// Run by tooling/scripts/tooling-tests.mjs.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
+import * as bugScript from './bug-test-base.mjs';
 import { mainRuleSteps, otherRedJobs } from './ci-jobs-seal.mjs';
 
 const ci = readFileSync(new URL('../../.github/workflows/ci.yml', import.meta.url), 'utf8');
-// Read without throwing, so this file loads on the code before it, where the replay does not exist yet, and fails there
-// by its own assertion (#4322: CI's Bug test on the base runs it there).
 const readOr = (path) => {
   try {
     return readFileSync(new URL(path, import.meta.url), 'utf8');
@@ -36,11 +32,62 @@ test('a pull request that closes a bug runs its tests on the code before the fix
   assert.match(bug, /run: node "\$SCRIPT" --issue "\$ISSUE" --base HEAD\^1/);
 });
 
-/**
- * Whether the merged-fix replay (bug-test-merged.yml) runs main's rules alone: started by hand, on the default branch
- * only, its tie and its judging from main's copy, nothing of the fix run as a step of its own (the test databases come
- * before the checkout moves, the install inside the judge), the judge the last step, and no write.
- */
+export function judgingSteps(text) {
+  const at = text.indexOf('\n  bug-test:\n');
+  const rest = text.slice(at + 1);
+  const end = rest.slice(1).search(/\n {2}[a-z][\w-]*:\n/);
+  const job = end === -1 ? rest : rest.slice(0, end + 1);
+  return job
+    .split(/\n {6}- /)
+    .slice(1)
+    .filter((s) => s.startsWith('name: The test for issue '))
+    .map((s) => {
+      const out = /^name: The test for issue \$\{\{ steps\.bug\.outputs\.(issue(?:_\d+)?) \}\} on the code before the fix\n/.exec(s)?.[1];
+      const esc = String(out).replace(/\./g, '\\.');
+      return {
+        out,
+        judges:
+          new RegExp(`\\n\\s+ISSUE: \\$\\{\\{ steps\\.bug\\.outputs\\.${esc} \\}\\}\\n`).test(s) &&
+          new RegExp(`\\n\\s+if: [^\\n]*steps\\.bug\\.outputs\\.${esc} != ''`).test(s) &&
+          /\n\s+SCRIPT: \$\{\{ steps\.bug\.outputs\.script \}\}\n\s+run: node "\$SCRIPT" --issue "\$ISSUE" --base HEAD\^1(?:\n|$)/.test(s),
+        afterRed: /\n\s+if: \$\{\{ !cancelled\(\) && steps\.judge\.outcome != 'skipped' && /.test(s),
+      };
+    });
+}
+
+test('one judging step per bug slot, each named after its bug and judging it, the later ones run after a red one', () => {
+  assert.equal(typeof bugScript.BUG_SLOTS, 'number', 'bug-test-base.mjs has no BUG_SLOTS');
+  const steps = judgingSteps(ci);
+  assert.deepEqual(
+    steps.map((s) => s.out),
+    Array.from({ length: bugScript.BUG_SLOTS }, (_, i) => (i === 0 ? 'issue' : `issue_${i + 1}`)),
+  );
+  assert.ok(steps.every((s) => s.judges));
+  assert.ok(steps.slice(1).every((s) => s.afterRed));
+  assert.match(
+    job('bug-test'),
+    /- name: The test for issue \$\{\{ steps\.bug\.outputs\.issue \}\} on the code before the fix\n\s+id: judge\n/,
+  );
+});
+
+test('fails (planted): a slot dropped, one judging the wrong bug, or one skipped after a red', () => {
+  const slot = (k) => ci.indexOf(`      - name: The test for issue \${{ steps.bug.outputs.issue_${k} }}`);
+  const dropped = ci.slice(0, slot(5)) + ci.slice(ci.indexOf('\n\n', slot(5)) + 1);
+  const planted = [
+    dropped,
+    ci.replace('ISSUE: ${{ steps.bug.outputs.issue_3 }}', 'ISSUE: ${{ steps.bug.outputs.issue }}'),
+    ci.replace(
+      "if: ${{ !cancelled() && steps.judge.outcome != 'skipped' && steps.bug.outputs.issue_2 != '' }}",
+      "if: steps.bug.outputs.issue_2 != ''",
+    ),
+  ];
+  for (const text of planted) {
+    assert.notEqual(text, ci);
+    const steps = judgingSteps(text);
+    assert.equal(steps.length === bugScript.BUG_SLOTS && steps.every((s) => s.judges) && steps.slice(1).every((s) => s.afterRed), false);
+  }
+});
+
 export function replayFromMain(text) {
   const on = /\non:\n([\s\S]*?)\n\S/.exec(text)?.[1] ?? '';
   const steps = text
@@ -67,14 +114,12 @@ export function replayFromMain(text) {
       steps[judge],
     ) &&
     !/pnpm install/.test(text) &&
-    // No database, bus or chain: they would hold today's schemas under the code before the fix.
     !/test-infra/.test(text) &&
     !/\n {4}services:\n/.test(text) &&
     !/\n\s+cache: pnpm\n/.test(text) &&
     !/node tooling\/ci\/bug-test-base\.mjs/.test(text) &&
     !/run:[^\n]*\$\{\{ inputs\./.test(text) &&
     !/: write\b/.test(text) &&
-    // The merged code reads .git/config: the checkout keeps no token there (CI review note on #13088).
     /uses: actions\/checkout@[0-9a-f]{40}[^\n]*\n\s+with:\n(?:\s+#[^\n]*\n)*\s+persist-credentials: false\n/.test(text) &&
     (text.match(/uses: actions\/checkout@/g) ?? []).length === 1
   );
@@ -93,15 +138,12 @@ test("fails (planted): a replay that runs the branch's copy, runs on a pull requ
     merged.replace('      contents: read\n', '      contents: write\n'),
     merged.replace(/\nrun-name: .*\n/, '\nrun-name: replay\n'),
     merged.replace('node "$script" --merged "$PR" --issue "$ISSUE"', 'echo "sha=$PR" >> "$GITHUB_OUTPUT"'),
-    // The fix's install as a step of its own, before the judge (as this workflow's first draft had it).
     merged.replace('      - name: Restore turbo', '      - run: pnpm install --frozen-lockfile\n      - name: Restore turbo'),
     merged.replace(' --base HEAD^1 --install', ' --base HEAD^1'),
-    // GPT's third read on project-state#4324: test databases set up from today's schemas, under the code before the fix.
     merged.replace('      - name: Restore turbo', '      - uses: ./.github/actions/test-infra\n      - name: Restore turbo'),
     merged.replace('    steps:\n', '    services:\n      postgres:\n        image: postgres:16-alpine\n    steps:\n'),
     merged.replace('          node-version-file: .node-version\n', '          node-version-file: .node-version\n          cache: pnpm\n'),
     `${merged}      - run: echo done\n`,
-    // A checkout that leaves the job's token in .git/config, where the merged code under test can read it.
     merged.replace('          persist-credentials: false\n', ''),
     merged.replace('persist-credentials: false', 'persist-credentials: true'),
   ];
@@ -111,7 +153,6 @@ test("fails (planted): a replay that runs the branch's copy, runs on a pull requ
   }
 });
 
-/** Whether ci.yml's text runs main's copy of the bug test for both of its decisions: which bug, and the test. */
 export function mainDecides(text) {
   const at = text.indexOf('\n  bug-test:\n');
   if (at < 0) return false;
@@ -119,7 +160,6 @@ export function mainDecides(text) {
   const end = rest.slice(1).search(/\n {2}[a-z][\w-]*:\n/);
   const bug = end === -1 ? rest : rest.slice(0, end + 1);
   const which = /- name: Which bug this fixes \(rules from main\)\n\s+id: bug\n[\s\S]*?\n {6}- /.exec(bug)?.[0] ?? '';
-  // Anywhere in the workflow, a `--which` run that is not the one step reading main's copy is the pull request's own.
   const runs = [...text.matchAll(/node [^\n]*bug-test-base\.mjs[^\n]*--which|node "\$script" --which/g)];
   return (
     /git cat-file -e FETCH_HEAD:tooling\/ci\/bug-test-base\.mjs/.test(which) &&
@@ -130,7 +170,6 @@ export function mainDecides(text) {
     /SCRIPT: \$\{\{ steps\.bug\.outputs\.script \}\}/.test(bug) &&
     !/node tooling\/ci\/bug-test-base\.mjs --issue/.test(bug) &&
     !/needs\.changes\.outputs\.bug/.test(text) &&
-    // The seal reads the step as the one that takes main's copy, so main changing it re-runs this job (#12467).
     mainRuleSteps(text).some((s) => s.path === 'tooling/ci/bug-test-base.mjs' && s.job === 'Bug test on the base')
   );
 }
@@ -140,8 +179,6 @@ test("main's copy decides which bug a pull request fixes, so a pull request can'
 });
 
 test("fails (planted): the wiring before, where the Affected tests job ran the pull request's own copy for --which", () => {
-  // As it stood until this change: the pull request's own copy of bug-test-base.mjs decided whether there was a bug, so
-  // a pull request that made its `which()` answer nothing got no bug test, and the skipped job was never re-judged.
   const before = ci
     .replace(
       "  bug-test:\n    name: Bug test on the base\n    if: github.event_name == 'pull_request'\n",
@@ -153,10 +190,8 @@ test("fails (planted): the wiring before, where the Affected tests job ran the p
     );
   assert.notEqual(before, ci);
   assert.equal(mainDecides(before), false);
-  // The test step running the pull request's own copy, or the which step without main's worktree.
   assert.equal(mainDecides(ci.replace('run: node "$SCRIPT" --issue', 'run: node tooling/ci/bug-test-base.mjs --issue')), false);
   assert.equal(mainDecides(ci.replace('git worktree add --detach "$RUNNER_TEMP/rules" FETCH_HEAD', 'true')), false);
-  // A step the seal can't read as main's (its id before its name, as this change's first draft had it).
   assert.equal(
     mainDecides(
       ci.replace(
@@ -176,11 +211,6 @@ test('a red bug test holds the merge: the seal fails on a red job it does not ot
   assert.deepEqual(otherRedJobs([{ id: 1, name, status: 'completed', conclusion: 'skipped' }]), []);
 });
 
-/**
- * Whether the found-code replay (bug-test-found.yml, project-state#4434) runs main's rules alone: started by hand, on the
- * default branch only, its tie and its judging from main's copy, both commits' installs and tests only inside the judge,
- * the judge the last step, and no write. Its run and job names are what project-state's board reads.
- */
 export function foundFromMain(text) {
   const on = /\non:\n([\s\S]*?)\n\S/.exec(text)?.[1] ?? '';
   const steps = text
@@ -230,7 +260,6 @@ test("fails (planted): a found-code replay that runs the branch's copy, skips th
     foundYml.replace('on:\n  workflow_dispatch:\n', 'on:\n  pull_request:\n  workflow_dispatch:\n'),
     foundYml.replace('      contents: read\n', '      contents: write\n'),
     foundYml.replace(/\nrun-name: .*\n/, '\nrun-name: replay\n'),
-    // The found commit taken from the input, not from main's tie.
     foundYml.replace('node "$script" --found-fix "$PR" --issue "$ISSUE" --found "$FOUND"', 'echo "sha=$FOUND" >> "$GITHUB_OUTPUT"'),
     foundYml.replace('      - name: The code the bug', '      - run: pnpm install --frozen-lockfile\n      - name: The code the bug'),
     foundYml.replace('    steps:\n', '    services:\n      postgres:\n        image: postgres:16-alpine\n    steps:\n'),

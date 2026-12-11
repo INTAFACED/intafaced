@@ -1,11 +1,3 @@
-//! The run webhooks against a real Postgres (`TEST_DATABASE_URL_AGENTS` or `TEST_DATABASE_URL`, a server whose admin
-//! database name ends in `_test`), each test in its own throwaway database migrated by the crate's own runner. Without a
-//! URL it skips; with `REQUIRE_POSTGRES=1` it fails.
-//!
-//! Ported case for case from `services/svc-agents/src/webhooks/run-webhooks.db.test.ts`, through the `AgentsDoor` (J-agents-12
-//! #5): a key with `agents:read` registers an endpoint; each run the person then ends in their own session (a room run
-//! completed or refused, a background run) is delivered once, signed; nothing else is. The transport is a recorder, so
-//! what was posted is read exactly; the ledger is a fake and the engine the crate's deterministic mock.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -44,12 +36,8 @@ use svc_agents::self_freeze::{Reading, SelfFreezeRead, Unavailable};
 use svc_agents::webhooks::RunWebhooks;
 use svc_agents::webhooks::pinned_post::{PinnedPost, Transport};
 
-// ── The fakes ───────────────────────────────────────────────────────────────
-
-/// The booked keys and the people's balances.
 type Book = (BTreeMap<String, String>, BTreeMap<String, Amount>);
 
-/// `MemoryLedger` as far as these tests read it: each recipe booked once under its key, and the people's balances.
 #[derive(Default, Clone)]
 struct FakeLedger(Arc<Mutex<Book>>);
 
@@ -87,7 +75,6 @@ impl Bus for NoBus {
     }
 }
 
-/// The ledger's own charge (`ledgerOnlyPayment`).
 struct LedgerPays;
 
 impl UsagePayment for LedgerPays {
@@ -106,7 +93,6 @@ impl UsagePayment for LedgerPays {
     }
 }
 
-/// `MemorySelfFreezeRead`: nobody frozen.
 struct Open;
 
 impl SelfFreezeRead for Open {
@@ -115,7 +101,6 @@ impl SelfFreezeRead for Open {
     }
 }
 
-/// The recording transport: every post kept, each answered with `answer`.
 #[derive(Clone)]
 struct Recorder {
     posts: Arc<Mutex<Vec<PinnedPost>>>,
@@ -128,8 +113,6 @@ impl Transport for Recorder {
         Ok(*self.answer.lock().unwrap())
     }
 }
-
-// ── The world a test runs in ────────────────────────────────────────────────
 
 const USER: &str = "51515151-5151-4151-8151-515151515151";
 const OTHER: &str = "52525252-5252-4252-8252-525252525252";
@@ -158,7 +141,6 @@ struct World {
 }
 
 impl World {
-    /// `beforeEach`: the probe agent, 1000 IFC for USER and OTHER, and the recorder answering 200.
     fn new() -> Option<World> {
         let db = TestDb::new()?;
         let mut sink = Vec::new();
@@ -194,8 +176,6 @@ impl World {
         })
     }
 
-    /// `createAgentsRouter(deps(overrides))`: the real runtime and meter (metering on, the ledger's own charge), the
-    /// deterministic engine on `table`, and the run webhooks on the recorder (none: unwired).
     fn door_of(
         db_: &TestDb,
         ledger: &FakeLedger,
@@ -252,7 +232,6 @@ impl World {
         })
         .unwrap();
         match hooks {
-            // `new RunWebhooks(sql, { allowLocalHttp: true, transport })`.
             Some(r) => door.with_webhooks(RunWebhooks::with(
                 true,
                 Box::new(r.clone()),
@@ -266,7 +245,6 @@ impl World {
         self.db.count(sql)
     }
 
-    /// `hooks.drain()`.
     fn drain(&self) -> i64 {
         self.door
             .webhooks()
@@ -279,7 +257,6 @@ impl World {
         self.recorder.posts.lock().unwrap().clone()
     }
 
-    /// `posted()`: each post's body, parsed.
     fn posted(&self) -> Vec<Json> {
         self.posts()
             .iter()
@@ -287,7 +264,6 @@ impl World {
             .collect()
     }
 
-    /// `advanceSessionRuns(sql, runtime, 0, 50, 'IFC')`.
     fn tick(&self) {
         let x = Rt {
             rt: self.door.runtime(),
@@ -312,9 +288,6 @@ macro_rules! world_or_skip {
     };
 }
 
-// ── The door ────────────────────────────────────────────────────────────────
-
-/// A signed-in person, or with `kid` an API key holding only `scopes`.
 fn signed(user: &str, scopes: &[&str], kid: Option<&str>) -> Vec<(String, String)> {
     let mut fields = vec![
         ("sub", Json::str(user)),
@@ -403,7 +376,6 @@ fn ok(answer: (u16, Json)) -> Json {
         .unwrap()
 }
 
-/// `rejects.toMatchObject({ code, message })`.
 fn refused(answer: (u16, Json)) -> (String, String) {
     assert_ne!(answer.0, 200, "not refused: {}", answer.1.compact());
     let e = answer.1.get("error").unwrap();
@@ -458,7 +430,6 @@ fn open_session(door: &AgentsDoor, user: &str) -> String {
     )
 }
 
-/// `roomRun`: a session opened and one `run.complete` on it.
 fn room_run(door: &AgentsDoor, user: &str, request_id: &str) -> (String, (u16, Json)) {
     let session = open_session(door, user);
     let ran = call(
@@ -482,7 +453,6 @@ fn room_run(door: &AgentsDoor, user: &str, request_id: &str) -> (String, (u16, J
     (session, ran)
 }
 
-/// The fields of a delivery the TypeScript's `read.map(...)` keeps.
 fn summary(d: &Json) -> (String, String, String, String, f64, Json) {
     let n = match d.get("attempts") {
         Some(Json::Number(x)) => *x,
@@ -504,8 +474,6 @@ fn arr(v: &Json) -> Vec<Json> {
         other => panic!("not an array: {}", other.compact()),
     }
 }
-
-// ── The cases ───────────────────────────────────────────────────────────────
 
 #[test]
 fn a_key_with_agents_read_registers_once_and_the_secret_is_shown_on_the_register_that_made_it() {
@@ -530,10 +498,8 @@ fn a_key_with_agents_read_registers_once_and_the_secret_is_shown_on_the_register
         ("createdAt", made.get("createdAt").cloned().unwrap()),
         ("secret", Json::Null),
     ]);
-    // The same register again is the same endpoint, and the secret is never shown again.
     assert_eq!(ok(register(d, &reader(USER), ENDPOINT, HOOK)), without);
     assert_eq!(ok(list(d, &reader(USER))), Json::Array(vec![without]));
-    // The same id for another address, or from someone else, is refused and tells nothing about the endpoint.
     assert_eq!(
         refused(register(
             d,
@@ -551,7 +517,6 @@ fn a_key_with_agents_read_registers_once_and_the_secret_is_shown_on_the_register
         "agents.webhook_endpoint_conflict"
     );
     assert_eq!(ok(list(d, &reader(OTHER))), Json::Array(Vec::new()));
-    // A private or plain-http outside address is refused before anything is stored.
     for url in [
         "http://hooks.example.com/x",
         "https://10.0.0.5/x",
@@ -636,7 +601,6 @@ fn each_run_the_person_ends_after_registering_is_delivered_once_signed_with_no_p
     let (session, ran) = room_run(d, USER, "webhooks:db:after");
     let ran = ok(ran);
     let _ = ok(room_run(d, OTHER, "webhooks:db:other").1);
-    // A refused run (the route has no rate) ends too, and is delivered with its code.
     let unpriced_door = World::door_of(&w.db, &w.ledger, unpriced(&table()), None);
     assert_eq!(
         refused(room_run(&unpriced_door, USER, "webhooks:db:refused").1).1,
@@ -741,7 +705,6 @@ fn each_run_the_person_ends_after_registering_is_delivered_once_signed_with_no_p
     assert_eq!(deliveries(d, &reader(OTHER), None), Json::Array(Vec::new()));
 }
 
-/// An object with its keys in byte order, all the way down (`toEqual` reads no key order).
 fn sorted(v: &Json) -> Json {
     match v {
         Json::Object(f) => {
@@ -816,7 +779,6 @@ fn a_background_run_is_delivered_once_when_it_completes_with_its_last_reply_and_
     );
     assert_eq!(parse_amount(&cost).unwrap(), sum);
     assert!(!w.posts()[0].body.contains(ASK));
-    // More ticks end nothing again.
     w.tick();
     assert_eq!(w.drain(), 0);
 }

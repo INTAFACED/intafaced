@@ -8,14 +8,12 @@ import { usePreferences } from '../../../shared/preferences';
 import { allServices, sectionId, visibleSections, web3TileBlockers, type ServiceGroupId } from './tiles';
 import { useRoomStates, type RoomState } from './room-state';
 
-/** More (UI-SPEC 5.11): the pages that don't have a tab of their own, as tiles. Only a hidden route is left out. */
 export default function MoreScreen(_props: ScreenProps) {
   return <MoreHub states={useRoomStates()} />;
 }
 
 const DEFAULT_SPOT_HREF = `/trade/spot/${defaultDeskPair}`;
 
-/** The hub itself, given each More room tile's state (`useRoomStates`), on the overview template. */
 export function MoreHub({ states }: { states: Record<string, RoomState> }) {
   const { t } = moreCopy.useCopy();
   const { language } = usePreferences();
@@ -96,7 +94,6 @@ export function MoreHub({ states }: { states: Record<string, RoomState> }) {
   );
 }
 
-/** A More room tile's state: live for an open room, or parked with what it waits on (J-more-catalogue-01 #1). */
 function RoomStateLine({ state }: { state: RoomState }) {
   const { t } = moreCopy.useCopy();
   return state.kind === 'live' ? (

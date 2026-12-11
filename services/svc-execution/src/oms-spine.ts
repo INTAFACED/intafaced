@@ -1,19 +1,12 @@
-/**
- * §28 execution spine — OMS / SOR / arb / MM door catalog (D26-P1-X3–X5).
- *
- * Static mount honesty only — does not invent routes or submit trades.
- */
-export type ExecutionSpineDoor = {
+type ExecutionSpineDoor = {
   readonly id: string;
   readonly module: 'execution.sor' | 'execution.arbitrage' | 'execution.market-making' | 'execution.house-tenant';
   readonly kind: 'plan' | 'execute' | 'observe' | 'scan' | 'quote' | 'hedge' | 'admin';
-  /** Spine doors never invent quotes, spreads, or mids. */
   readonly inventsQuotes: false;
-  /** Catalog entry only — execute uses caller-injected venue submit maps. */
   readonly callerSubmit: boolean;
 };
 
-export const EXECUTION_SPINE_DOORS: readonly ExecutionSpineDoor[] = [
+const EXECUTION_SPINE_DOORS: readonly ExecutionSpineDoor[] = [
   { id: 'execution.oms.plan', module: 'execution.sor', kind: 'plan', inventsQuotes: false, callerSubmit: false },
   { id: 'execution.oms.execute', module: 'execution.sor', kind: 'execute', inventsQuotes: false, callerSubmit: true },
   { id: 'execution.oms.tca.run', module: 'execution.sor', kind: 'observe', inventsQuotes: false, callerSubmit: false },
@@ -32,7 +25,6 @@ export type ExecutionSpineSummary = {
   readonly houseInternalRefuse: true;
 };
 
-/** Catalog of wired tRPC doors on svc-execution. */
 export function describeExecutionSpine(): ExecutionSpineSummary {
   return {
     doors: EXECUTION_SPINE_DOORS,

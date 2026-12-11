@@ -1,7 +1,3 @@
-// Every CI job that starts a Postgres service runs it without crash durability (tooling/ci/postgres-skip-durability.sh):
-// with durability on, svc-pay's per-test TRUNCATE resets waited on a slow Tests runner's disk past their 30 s hook budget
-// and turned an unrelated PR red (#10680, run 45328806557), while only the Rust job had turned it off (#9361). The
-// workflows are read as text. Run by tooling/scripts/tooling-tests.mjs.
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
 import { test } from 'node:test';
@@ -11,7 +7,6 @@ const read = (path) => readFileSync(new URL(path, root), 'utf8');
 const SCRIPT = 'tooling/ci/postgres-skip-durability.sh';
 const INFRA = 'uses: ./.github/actions/test-infra';
 
-/** Each job of a workflow, by id, as its text: from `  <id>:` under `jobs:` to the next job. */
 export function jobsOf(workflow) {
   const at = workflow.search(/^jobs:\n/m);
   if (at === -1) return {};
@@ -24,7 +19,6 @@ export function jobsOf(workflow) {
   return jobs;
 }
 
-/** The jobs that start a Postgres service and never turn its crash durability off. */
 export function durableJobs(workflow) {
   return Object.entries(jobsOf(workflow))
     .filter(([, text]) => /^ {4}services:\n(?: {6,}.*\n|\n)*? {6}postgres:\n/m.test(text))
@@ -40,7 +34,6 @@ test('every workflow job with a Postgres service skips crash durability, itself 
     services += (workflow.match(/^ {6}postgres:\n/gm) ?? []).length;
     assert.deepEqual(durableJobs(workflow), [], `${file}: these jobs start Postgres with crash durability on`);
   }
-  // Not zero over nothing: ci.yml's Tests, Rust and bug-test jobs, the bisect and CX-8 each start one.
   assert.ok(services >= 5, `found only ${services} Postgres services`);
 });
 

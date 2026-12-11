@@ -1,20 +1,3 @@
-//! The four binding checks of the posting door on a real Postgres, through the Rust door, each case in its own
-//! throwaway database (`support`). Without a URL it skips; with `REQUIRE_POSTGRES=1` it fails.
-//!
-//! Case for case, the TypeScript's own database tests, which ran on the Rust binary only through `tests/conformance`
-//! (project `binding-pg`) and die with the service:
-//! - `campaign-lock-binding.pg.test.ts`: its 7 cases (`campaign_*`);
-//! - `maker-rebate-binding.pg.test.ts`: its 8 cases (`rebate_*`);
-//! - `withdraw-fee-binding.pg.test.ts`: its 10 cases (`fee_*`);
-//! - `withdraw-return-binding.pg.test.ts`: its 7 cases (`return_*`).
-//!
-//! Each body is the TypeScript recipe's own with the test's own edits, recorded by `scripts/record-door-books.mjs`
-//! (`fixtures/door-books.golden.json`). Where the TypeScript posts through `engine.post` (its setup), this posts
-//! through the engine (`posting::book`); where it calls `handleS2sPost`, this signs the call and sends it to the door:
-//! with no caller, under the shared secret to a door with no keys (`support::door::DIRECT`, as the conformance run sent
-//! it); as a bound `svc-pay` or `svc-bank`, with that service's own key to a door in `dual` mode. The TypeScript file
-//! shares one book across its cases, in order; here each case starts from the file's `beforeAll` and books what an
-//! earlier case left that it names (`f1`'s rebate, `w1`'s return).
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -46,13 +29,11 @@ fn s(v: &Json, k: &str) -> String {
     }
 }
 
-/// The call booked: its receipt.
 fn booked((status, body): (u16, Json)) -> Json {
     assert_eq!(status, 200, "{}", body.compact());
     body
 }
 
-/// `rejects.toEqual(expect.objectContaining({ code }))`.
 fn refused((status, body): (u16, Json), code: &str) {
     assert_ne!(status, 200, "booked, expected {code}: {}", body.compact());
     assert_eq!(
@@ -63,7 +44,6 @@ fn refused((status, body): (u16, Json), code: &str) {
     );
 }
 
-/// `rejects.toThrow()`.
 fn thrown((status, body): (u16, Json)) {
     assert_ne!(
         status,
@@ -73,7 +53,6 @@ fn thrown((status, body): (u16, Json)) {
     );
 }
 
-/// A door with no keys, custody on (every post here moves a customer's money).
 fn plain(db: &TestDb) -> Kit {
     Kit::new(
         db,
@@ -85,13 +64,10 @@ fn plain(db: &TestDb) -> Kit {
     )
 }
 
-// ── campaign-lock-binding.pg.test.ts ─────────────────────────────────────────────────────────────────────────────
-
 fn cl(name: &str) -> Json {
     fx(&["campaignLock", name])
 }
 
-/// `beforeAll`: a rewards engine funded as production funds it, then another reward's pot locked with 500.
 fn campaign_book() -> Option<(TestDb, Kit)> {
     let db = migrated()?;
     let k = plain(&db);
@@ -194,8 +170,6 @@ fn campaign_refuses_to_lock_a_reward_reward_pay_already_paid() {
     assert!(k.tx(&s(&fx(&["campaignLock", "keys"]), "lock9")).is_none());
 }
 
-// ── maker-rebate-binding.pg.test.ts ──────────────────────────────────────────────────────────────────────────────
-
 fn mr(name: &str) -> Json {
     fx(&["makerRebate", name])
 }
@@ -204,7 +178,6 @@ fn mr_account(name: &str) -> Json {
     fx(&["makerRebate", "accounts", name])
 }
 
-/// `beforeAll`: other fills' fees already in house trade fees, 1 BTC.
 fn rebate_book() -> Option<(TestDb, Kit)> {
     let db = migrated()?;
     let k = plain(&db);
@@ -214,7 +187,6 @@ fn rebate_book() -> Option<(TestDb, Kit)> {
     Some((db, k))
 }
 
-/// `postFill(input)`.
 fn post_fill(k: &Kit, name: &str) {
     for p in fx_list(&["makerRebate", name]) {
         k.engine(&p);
@@ -293,7 +265,6 @@ fn rebate_refuses_a_key_that_names_another_fill_or_another_maker_order() {
     let Some((_db, k)) = rebate_book() else {
         return;
     };
-    // What the TypeScript's first case left on its book: f1 filled and its rebate paid.
     post_fill(&k, "fillF1");
     booked(k.direct(&mr("rebateF1")));
     post_fill(&k, "fillF6");
@@ -315,8 +286,6 @@ fn rebate_a_taker_selling_the_rebate_is_in_the_usdt_the_maker_paid() {
     );
 }
 
-// ── withdraw-fee-binding.pg.test.ts ──────────────────────────────────────────────────────────────────────────────
-
 fn wf(name: &str) -> Json {
     fx(&["withdrawFee", name])
 }
@@ -325,8 +294,6 @@ fn hold_of(k: &Kit, withdrawal: &str) -> String {
     k.bal(&fx(&["withdrawFee", "accounts", withdrawal]))
 }
 
-/// The TypeScript's `pay` (`{ kind: 'bound', service: 'svc-pay' }`) and its `svc-bank`: each signs with its own key, to
-/// a door in `dual` mode (the conformance run's keyed door).
 fn fee_book() -> Option<(TestDb, Kit)> {
     let db = migrated()?;
     let k = Kit::new(
@@ -340,7 +307,6 @@ fn fee_book() -> Option<(TestDb, Kit)> {
     Some((db, k))
 }
 
-/// `funded(withdrawalId)`: 100 USDT deposited by the engine.
 fn funded(k: &Kit, withdrawal: &str) {
     k.engine(&fx(&["withdrawFee", "funded", withdrawal]));
 }
@@ -380,7 +346,6 @@ fn fee_refuses_a_settle_or_reverse_without_the_fee_its_hold_carried_or_with_anot
     assert!(k.tx("withdraw.settle:f2:0").is_none());
     assert!(k.tx("withdraw.reverse:f2:0").is_none());
     assert_eq!(hold_of(&k, "f2:0"), "26.5");
-    // The right fee reverses it whole: everything goes back.
     booked(pay(&k, &wf("reverseF2")));
     assert_eq!(hold_of(&k, "f2:0"), "0");
 }
@@ -427,7 +392,6 @@ fn fee_refuses_a_fee_carrying_post_whose_key_or_hold_is_another_withdrawal_than_
     funded(&k, "f9:0");
     booked(pay(&k, &wf("holdF8")));
     booked(pay(&k, &wf("holdF9")));
-    // Names f8 (and its fee) but draws f9's hold.
     refused(pay(&k, &wf("settleF8DrawsF9")), WITHDRAW_FEE_UNBOUND);
     refused(pay(&k, &wf("settleF8KeyF9")), WITHDRAW_FEE_UNBOUND);
     assert_eq!(hold_of(&k, "f8:0"), "26.5");
@@ -439,7 +403,6 @@ fn fee_refuses_a_post_whose_meta_names_another_withdrawal_than_its_key_and_hold_
     let Some((_db, k)) = fee_book() else { return };
     funded(&k, "f10:0");
     booked(pay(&k, &wf("holdF10")));
-    // A fee-less settle of f10 pointing its meta at another withdrawal would skip f10's fee and strand it in the hold.
     refused(pay(&k, &wf("settleF10MetaF11")), WITHDRAW_FEE_UNBOUND);
     assert_eq!(hold_of(&k, "f10:0"), "26.5");
 }
@@ -466,8 +429,6 @@ fn fee_refuses_a_hold_retried_with_another_fee_or_rail_than_the_posted_one_at_on
     let (_, meta) = k.tx("withdraw.hold:f13:0").unwrap();
     assert!(meta.get("fee").is_none(), "{}", meta.compact());
 
-    // Two first holds at the same moment, the same total either way: one books, the other is refused, never a silent
-    // replay.
     funded(&k, "f14:0");
     let (fee, plain) = (wf("holdF14Fee"), wf("holdF14Plain"));
     let results = std::thread::scope(|scope| {
@@ -484,7 +445,6 @@ fn fee_refuses_a_hold_retried_with_another_fee_or_rail_than_the_posted_one_at_on
     refused(rejected, IDEMPOTENCY_CONFLICT);
     assert_eq!(hold_of(&k, "f14:0"), "26.5");
     let (_, kept) = k.tx("withdraw.hold:f14:0").unwrap();
-    // The same hold as the one that booked replays.
     booked(pay(
         &k,
         if kept.get("fee").is_some() {
@@ -508,8 +468,6 @@ fn fee_leaves_a_fee_less_withdrawal_exactly_as_before_part_settle_and_reverse_in
     assert_eq!(hold_of(&k, "f7:0"), "0");
 }
 
-// ── withdraw-return-binding.pg.test.ts ───────────────────────────────────────────────────────────────────────────
-
 fn wr(name: &str) -> Json {
     fx(&["withdrawReturn", name])
 }
@@ -518,7 +476,6 @@ fn wr_account(name: &str) -> Json {
     fx(&["withdrawReturn", "accounts", name])
 }
 
-/// `beforeAll`: someone else's 1000 USDT already came in on the same rail.
 fn return_book() -> Option<(TestDb, Kit)> {
     let db = migrated()?;
     let k = plain(&db);
@@ -528,7 +485,6 @@ fn return_book() -> Option<(TestDb, Kit)> {
     Some((db, k))
 }
 
-/// `settled(w)`: deposited, held and settled by the engine.
 fn settled(k: &Kit, name: &str) {
     for p in fx_list(&["withdrawReturn", name]) {
         k.engine(&p);
@@ -607,7 +563,6 @@ fn return_refuses_another_asset_or_another_rail_than_the_settle() {
     k.engine(&wr("otherUsdc"));
     refused(k.direct(&wr("returnW5Usdc")), WITHDRAW_RETURN_UNBOUND);
     refused(k.direct(&wr("returnW5Card")), WITHDRAW_RETURN_UNBOUND);
-    // The meta names the settle's rail while the boundary leg is another rail's.
     refused(k.direct(&wr("returnW5Boundary")), WITHDRAW_RETURN_UNBOUND);
 }
 
@@ -616,7 +571,6 @@ fn return_refuses_a_key_that_names_another_withdrawal_than_its_meta() {
     let Some((_db, k)) = return_book() else {
         return;
     };
-    // What the TypeScript's first case left on its book: w1 settled and returned.
     settled(&k, "settledW1");
     booked(k.direct(&wr("returnW1")));
     settled(&k, "settledW6");

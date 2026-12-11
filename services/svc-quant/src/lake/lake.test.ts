@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { capturePass, coverageOf, createMemoryLakeStore, type LakePass } from './lake.js';
 
-// RC-algo-dev-02 (J-algo-dev-16 #2): capture from the exchange's public routes, coverage and gaps from the passes.
 const pass = (at: string, ok = true): LakePass => ({ symbol: 'BTC/USDT', kind: 'tick', at, ok, reason: ok ? null : 'down' });
 
 describe('coverageOf', () => {
@@ -65,7 +64,6 @@ describe('capturePass', () => {
     expect((await store.latest('BTC/USDT', 'fill', 1))[0]!.payload).toMatchObject({ price: '100', quantity: '0.5', side: 'buy' });
     expect(await store.extent('ETH/USDT', 'tick')).toEqual({ count: 0, first: null, last: null });
     expect((await store.passes('ETH/USDT', 'tick', '2026-01-01T00:00:00.000Z'))[0]).toMatchObject({ ok: false });
-    // The same print again is one row.
     await capturePass({ tradeUrl: 'http://trade', settings, store, now: () => at + 5_000, fetch });
     expect((await store.extent('BTC/USDT', 'fill')).count).toBe(1);
   });

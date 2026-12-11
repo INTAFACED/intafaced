@@ -1,9 +1,3 @@
-/**
- * OMS external MM door (D26-P1-X5) — wraps `@intafaced/execution-mm`.
- *
- * Caller supplies mids, book depth, owner spread/skew/bands, and §28 cost terms.
- * Internal venues and missing books refuse — never invented quotes or hedges.
- */
 import { formatAmount, parseAmount } from '@intafaced/ledger-client';
 import {
   planExternalMmHedge,
@@ -16,12 +10,12 @@ import {
 } from '@intafaced/execution-mm';
 import type { SorCostTerms, VenueKind } from '@intafaced/venue-adapter';
 
-export type OmsMmBookDepthInput = {
+type OmsMmBookDepthInput = {
   readonly bidSize: string;
   readonly askSize: string;
 };
 
-export type OmsMmKillInput = {
+type OmsMmKillInput = {
   readonly adminKill: boolean;
   readonly inventory: {
     readonly position: string;
@@ -48,7 +42,7 @@ export type OmsMmQuoteInput = {
   readonly kill: OmsMmKillInput;
 };
 
-export type OmsMmHedgeVenueInput = {
+type OmsMmHedgeVenueInput = {
   readonly venueId: string;
   readonly kind: VenueKind;
   readonly midKind?: VenueKind;

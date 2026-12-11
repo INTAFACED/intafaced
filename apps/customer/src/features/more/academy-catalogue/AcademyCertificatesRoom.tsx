@@ -25,19 +25,14 @@ import {
 } from '@intafaced/contracts/academy-learner-procedures';
 import { definitionsHold, progressFits, lessonHref, selectedCertificate, rememberCertificate } from '../academy-learning-state';
 import { academyLearningCopy } from '../academy-learning-copy';
+import { Stamp } from '../../../shared/Stamp';
 
-/**
- * /academy/certificates on the catalogue template, like the other four tabs (intafaced issue 10317): the certificate
- * shelf, grant records, path enrolment and the chosen path's progress. Signed out it says certificates need sign-in and
- * keeps the public certificate check.
- */
 export function AcademyCertificatesRoom({ signedIn }: { signedIn: boolean }) {
   if (!signedIn) return <VisitorCertificates />;
   return <SignedInCertificates />;
 }
 
 function VisitorCertificates() {
-  // Checking a certificate's code needs no account: the verify box is the same one signed-in learners use.
   const [reference, setReference] = useState(new URLSearchParams(location.search).get('verify') ?? '');
   return (
     <AcademyVisitor signedIn={false}>
@@ -87,7 +82,6 @@ function SignedInCertificates() {
   );
 }
 
-/** The grant this screen asked for: this account's, for the certificate chosen, under its one grant key. */
 const grantIsMine = (userId: string | null | undefined, certId: string) => (r: AcademyCertGrant) =>
   r.grant.userId === userId && r.grant.certId === certId && r.grant.idempotencyKey === `cert:${userId}:${certId}`;
 function Certificates({
@@ -323,7 +317,7 @@ function Certificates({
                   [
                     copyText('academy.granted'),
                     <time lang="zxx" dateTime={receipt.data.grant.grantedAt}>
-                      {receipt.data.grant.grantedAt}
+                      <Stamp at={receipt.data.grant.grantedAt} />
                     </time>,
                   ],
                   [copyText('academy.already.granted'), copyText(receipt.data.alreadyGranted ? 'common.yes' : 'common.no')],

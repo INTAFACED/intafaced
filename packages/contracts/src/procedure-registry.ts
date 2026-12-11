@@ -1442,6 +1442,8 @@ import { IDENTITY_SET_PASSKEY_SECOND_STEP } from './identity-set-passkey-second-
 
 import { IDENTITY_SIGNIN_METHODS } from './identity-signin-methods-procedures.js';
 
+import { IDENTITY_SOCIAL_FEED, IDENTITY_SOCIAL_POST } from './identity-social-procedures.js';
+
 import {
   IDENTITY_STAFF_ACCEPT_INVITE,
   IDENTITY_STAFF_INVITATION,
@@ -1637,6 +1639,8 @@ import {
 } from './notify-procedures.js';
 
 import { NOTIFY_RECONCILIATION_ALERT_FEED_LIST } from './notify-reconciliation-alert-feed-procedures.js';
+
+import { NOTIFY_SECURITY_PAGE_READ, NOTIFY_SECURITY_PAGE_RECORD } from './notify-security-page-procedures.js';
 
 import {
   NOTIFY_STATUS_PAGE_POSTMORTEMS_FOR_INCIDENTS,
@@ -2323,6 +2327,12 @@ import {
   PROTOCOL_PQ_WITHDRAWAL_ADDRESSES,
   PROTOCOL_PQ_WITHDRAWAL_ADDRESS_PREPARE,
   PROTOCOL_PQ_WITHDRAWAL_ADDRESS_SEND,
+  PROTOCOL_PQ_WITHDRAW_PREPARE,
+  PROTOCOL_PQ_WITHDRAW_SEND,
+  PROTOCOL_PQ_PASSKEY_REMOVE_PREPARE,
+  PROTOCOL_PQ_PASSKEY_REMOVE_SEND,
+  PROTOCOL_PQ_EVM_MOVE_PREPARE,
+  PROTOCOL_PQ_EVM_MOVE_SEND,
 } from './protocol-pq-account-procedures.js';
 
 import {
@@ -2769,7 +2779,12 @@ import {
   TRADE_BOTS_GRID_LIST,
 } from './trade-bots-procedures.js';
 
-import { TRADE_BUILDER_ACCOUNT_MODE } from './trade-builder-mode-procedures.js';
+import {
+  TRADE_BUILDER_ACCOUNT_MODE,
+  TRADE_BUILDER_RECOVERY,
+  TRADE_BUILDER_RECOVERY_RECORD,
+  TRADE_BUILDER_RECOVERY_WITHDRAW,
+} from './trade-builder-mode-procedures.js';
 
 import { TRADE_COIN_FACTS } from './trade-coin-facts-procedures.js';
 
@@ -2783,6 +2798,8 @@ import {
   TRADE_CONVERT_QUOTE,
   TRADE_CONVERT_ACCEPT,
 } from './trade-convert-procedures.js';
+
+import { COOL_DOWN_GET, COOL_DOWN_SET, COOL_DOWN_OFF } from './trade-cool-down-procedures.js';
 
 import { COPY_MY_COPY_FEES } from './trade-copy-procedures.js';
 
@@ -4403,6 +4420,8 @@ const part_identity_set_passkey_second_step_procedures: readonly ProcedureRecord
 
 const part_identity_signin_methods_procedures: readonly ProcedureRecord[] = [IDENTITY_SIGNIN_METHODS];
 
+const part_identity_social_procedures: readonly ProcedureRecord[] = [IDENTITY_SOCIAL_FEED, IDENTITY_SOCIAL_POST];
+
 const part_identity_staff_procedures: readonly ProcedureRecord[] = [
   IDENTITY_STAFF_ACCEPT_INVITE,
   IDENTITY_STAFF_INVITATION,
@@ -4602,6 +4621,8 @@ const part_notify_procedures: readonly ProcedureRecord[] = [
 ];
 
 const part_notify_reconciliation_alert_feed_procedures: readonly ProcedureRecord[] = [NOTIFY_RECONCILIATION_ALERT_FEED_LIST];
+
+const part_notify_security_page_procedures: readonly ProcedureRecord[] = [NOTIFY_SECURITY_PAGE_READ, NOTIFY_SECURITY_PAGE_RECORD];
 
 const part_notify_status_page_procedures: readonly ProcedureRecord[] = [
   NOTIFY_STATUS_PAGE_POSTMORTEMS_FOR_INCIDENTS,
@@ -5319,6 +5340,12 @@ const part_protocol_pq_account_procedures: readonly ProcedureRecord[] = [
   PROTOCOL_PQ_WITHDRAWAL_ADDRESSES,
   PROTOCOL_PQ_WITHDRAWAL_ADDRESS_PREPARE,
   PROTOCOL_PQ_WITHDRAWAL_ADDRESS_SEND,
+  PROTOCOL_PQ_WITHDRAW_PREPARE,
+  PROTOCOL_PQ_WITHDRAW_SEND,
+  PROTOCOL_PQ_PASSKEY_REMOVE_PREPARE,
+  PROTOCOL_PQ_PASSKEY_REMOVE_SEND,
+  PROTOCOL_PQ_EVM_MOVE_PREPARE,
+  PROTOCOL_PQ_EVM_MOVE_SEND,
 ];
 
 const part_protocol_procedures: readonly ProcedureRecord[] = [
@@ -5770,7 +5797,12 @@ const part_trade_bots_procedures: readonly ProcedureRecord[] = [
   TRADE_BOTS_GRID_LIST,
 ];
 
-const part_trade_builder_mode_procedures: readonly ProcedureRecord[] = [TRADE_BUILDER_ACCOUNT_MODE];
+const part_trade_builder_mode_procedures: readonly ProcedureRecord[] = [
+  TRADE_BUILDER_ACCOUNT_MODE,
+  TRADE_BUILDER_RECOVERY,
+  TRADE_BUILDER_RECOVERY_RECORD,
+  TRADE_BUILDER_RECOVERY_WITHDRAW,
+];
 
 const part_trade_coin_facts_procedures: readonly ProcedureRecord[] = [TRADE_COIN_FACTS];
 
@@ -5784,6 +5816,8 @@ const part_trade_convert_procedures: readonly ProcedureRecord[] = [
   TRADE_CONVERT_QUOTE,
   TRADE_CONVERT_ACCEPT,
 ];
+
+const part_trade_cool_down_procedures: readonly ProcedureRecord[] = [COOL_DOWN_GET, COOL_DOWN_SET, COOL_DOWN_OFF];
 
 const part_trade_copy_procedures: readonly ProcedureRecord[] = [COPY_MY_COPY_FEES];
 
@@ -6127,6 +6161,7 @@ export const CONTRACT_PROCEDURES: readonly ProcedureRecord[] = [
   ...part_identity_set_passkey_purposes_procedures,
   ...part_identity_set_passkey_second_step_procedures,
   ...part_identity_signin_methods_procedures,
+  ...part_identity_social_procedures,
   ...part_identity_staff_procedures,
   ...part_identity_staff_test_status_procedures,
   ...part_identity_step_up_procedures,
@@ -6150,6 +6185,7 @@ export const CONTRACT_PROCEDURES: readonly ProcedureRecord[] = [
   ...part_notify_notify_procedures,
   ...part_notify_procedures,
   ...part_notify_reconciliation_alert_feed_procedures,
+  ...part_notify_security_page_procedures,
   ...part_notify_status_page_procedures,
   ...part_notify_telegram_procedures,
   ...part_ops_alert_rules_procedures,
@@ -6268,6 +6304,7 @@ export const CONTRACT_PROCEDURES: readonly ProcedureRecord[] = [
   ...part_trade_builder_mode_procedures,
   ...part_trade_coin_facts_procedures,
   ...part_trade_convert_procedures,
+  ...part_trade_cool_down_procedures,
   ...part_trade_copy_procedures,
   ...part_trade_copy_records,
   ...part_trade_daily_loss_procedures,

@@ -30,24 +30,12 @@ import {
 } from '@intafaced/contracts/bank-credit-preview-procedures';
 import { creditPreviewCopy, creditPreviewWords } from './credit-preview-copy';
 
-/**
- * The credit previews (J-bank-12), each at its own route on the flow template:
- *   /bank/loans/overdraft and its credit bureau panel, /bank/loans/personal, /bank/business/loan (BK-loan-08),
- *   /bank/loans/schedule (BK-loan-09), /bank/cards/credit-card (BK-loan-10), /bank/cards/credit (BK-cops-09).
- * The kit's notice says "Preview · sample data" on every one. Every figure is a TEST fixture the bank serves
- * (`bank.creditPreviews.*`, `bank.creditCard.preview`), shown as marked sample data with a text alternative, never a constant here.
- * Local choices (a term, a name, a date) stay on the page; every engine action is sent to the bank, which refuses it
- * with the typed Preview refusal (`preview.engine_not_built`, HTTP 412). Nothing is stored and no money moves.
- */
-
 type Copy = ReturnType<typeof creditPreviewCopy.useCopy>;
 type Failed = Extract<ApiResult<unknown>, { ok: false }>;
 const PREVIEW_CODE = 'preview.engine_not_built';
 
-/** Dynamic keys (an engine, an action, a section) read through one door. */
 const tk = (c: Copy, key: string, vars?: Record<string, string | number>) => (c.t as (k: string, v?: unknown) => string)(key, vars);
 
-/** One preview read, by its record. */
 function useBankRecord<R extends AppProcedure>(record: R) {
   const { api, userId } = useSession();
   return useResource(async (signal) => {
@@ -62,18 +50,15 @@ interface Refused {
   readonly failed: Failed;
 }
 
-/** Sends one engine action; the bank always refuses it. */
 function useEngineAction() {
   const { api } = useSession();
   const [refused, setRefused] = useState<Refused | null>(null);
   const [busy, setBusy] = useState(false);
-  /** `send` makes the one call, by its record. */
   async function act(action: string, send: (client: ApiClient) => Promise<ApiResult<unknown>>) {
     setBusy(true);
     const res = await send(api);
     setBusy(false);
     if (res.ok) return;
-    // The refusal's message is `preview.engine_not_built — <engine>:<action>`; the engine names what is missing.
     const engine = /preview\.engine_not_built — ([a-z_.]+):/.exec(res.message ?? '')?.[1] ?? null;
     setRefused({ action, engine, failed: res });
   }
@@ -109,10 +94,6 @@ function PreviewRefusal({ refused }: { refused: Refused | null }) {
   );
 }
 
-/**
- * A panel that would show an engine's output: TEST sample figures, named as sample data for a screen reader too. The kit
- * draws no blur on the content layer, so the panel is marked as sample data, never drawn as a real figure.
- */
 function EnginePanel({ name, children }: { name: string; children: ReactNode }) {
   const c = creditPreviewCopy.useCopy();
   return (
@@ -139,7 +120,6 @@ function usePreviewNotice(c: Copy): Notice[] {
   return [{ id: 'preview', refusal: { variant: 'parked', title: c.t('label'), body: c.t('noticeBody') } }];
 }
 
-/** The room's state from its read: signed out and a failed read are said in words; never an empty page. */
 function roomState(c: Copy, resource: { status: string; failure?: Failed }, path: string): RoomState {
   if (resource.status === 'loading') return { kind: 'loading' };
   if (resource.status === 'failed') {
@@ -442,7 +422,6 @@ export function CreditCardPreviewRoom() {
   const [variant, setVariant] = useState<'credit_card' | 'charge_card'>('credit_card');
   const [income, setIncome] = useState('');
   const view = dataOf<CreditCardPreviewView>(resource);
-  // A rule the bank serves is said in words; an item this page has no words for yet reads as the bank's key, spaced.
   const item = (raw: string) => {
     const key = `rule_${raw}`;
     return Object.hasOwn(creditPreviewWords, key) ? tk(c, key) : raw.replace(/^(variant|fee|restricted):/, '').replaceAll('_', ' ');

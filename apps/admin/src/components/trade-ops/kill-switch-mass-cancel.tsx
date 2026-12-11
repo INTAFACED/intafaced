@@ -6,10 +6,6 @@ import { tradeOpsAction } from '@/lib/trade-ops/client';
 import { checkMassCancel } from '@/lib/trade-ops/kill-switch-model';
 import { ConfirmAction } from './confirm-action';
 
-/**
- * Mass cancel of resting orders by market or by account. Fully built and checked; today the console answers with the
- * typed blocker mass_cancel_operator_missing, because the service has no operator-scoped cancel. Nothing is cancelled.
- */
 export function KillSwitchMassCancel({ signedInUserId }: { signedInUserId: string }) {
   const [scope, setScope] = useState<'market' | 'account'>('market');
   const [target, setTarget] = useState('');

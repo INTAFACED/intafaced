@@ -17,7 +17,7 @@ import {
  * `bridge.routes_unset`. A route whose end is a mainnet or INTACHAIN is refused at load: no mainnet leg exists before the
  * external audit, and a label is never unlocked by editing a data file. The bridge is non-custodial and holds no key.
  */
-export const bridgeRoutesPath = join(dirname(fileURLToPath(import.meta.url)), '../../deployments/bridge-routes.json');
+const bridgeRoutesPath = join(dirname(fileURLToPath(import.meta.url)), '../../deployments/bridge-routes.json');
 
 export class BridgeRoutesError extends Error {
   constructor(
@@ -29,7 +29,7 @@ export class BridgeRoutesError extends Error {
   }
 }
 
-export function parseBridgeRoutes(json: unknown): BridgeRoute[] {
+function parseBridgeRoutes(json: unknown): BridgeRoute[] {
   if (!Array.isArray(json)) throw new BridgeRoutesError(BRIDGE_ROUTES_INVALID, 'the route table must be a list');
   for (const row of json) {
     for (const end of ['from', 'to'] as const) {

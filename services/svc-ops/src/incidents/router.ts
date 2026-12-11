@@ -27,7 +27,6 @@ import { opsRefusal } from '../refusal.js';
 
 export interface IncidentsDeps {
   readonly store: IncidentStore | undefined;
-  /** The owner's severity list (`OPS_INCIDENT_SEVERITIES`), or null while it is blank. */
   readonly severities: readonly string[] | null;
   readonly now: () => string;
 }
@@ -62,11 +61,6 @@ function storeOf(deps: IncidentsDeps): IncidentStore {
   return deps.store;
 }
 
-/**
- * Staff incidents (OPS-oncall-02, J-ops-console-19 #10). Reads need `admin:read`, changes `admin:write`; the actor and viewer
- * is the signed-in person in the token, never a field of the request. A private incident is only its participants': to anyone
- * else it is `ops.incident_not_found`. No money moves.
- */
 export function createIncidentsRouter(deps: IncidentsDeps) {
   const change = (viewerId: string, incidentId: string, requestKey: string, what: IncidentChange) =>
     refused(() => storeOf(deps).change(viewerId, incidentId, requestKey, what, deps.now()));

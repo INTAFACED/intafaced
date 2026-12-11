@@ -7,12 +7,6 @@ import postgres from 'postgres';
 import { describe, expect, it, vi } from 'vitest';
 import { runMigrations } from './migrate.js';
 
-/**
- * --down must read indexer.__migrations and undo that set in one transaction.
- * The scratch database is created from TEST_DATABASE_URL on an owned fixture. It is never the
- * fleet database and never intafaced_test.
- */
-
 function testDatabaseUrl(): string {
   const url = process.env.TEST_DATABASE_URL?.trim();
   if (!url) throw new Error('Indexer migration tests require an isolated TEST_DATABASE_URL; no Docker or shared default database.');

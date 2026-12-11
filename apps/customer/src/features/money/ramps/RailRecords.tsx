@@ -126,13 +126,10 @@ function RecordFacts({ row }: { row: RailRecord }) {
   );
 }
 
-/** Current owner windows, not a receipt lookup or a complete history. Selection
- * retains only a reference in RAM; every fact comes from the current response. */
 function RailWindow({ direction }: { direction: Direction }) {
   const { Copy, t, languageFor, directionFor } = railCopy.useCopy();
   const current = useBankView();
   const [limit, setLimit] = usePageLimit();
-  // Each direction reads its own call; only the one shown asks svc-bank.
   const onramps = useBankRecord(BANK_RAMPS_ONRAMPS, { limit }, direction === 'in');
   const offramps = useBankRecord(BANK_RAMPS_OFFRAMPS, { limit }, direction === 'out');
   const query: { resource: Resource<RailRecord[]>; reload: () => void } = direction === 'in' ? onramps : offramps;

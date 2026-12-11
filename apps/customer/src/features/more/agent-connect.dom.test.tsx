@@ -5,14 +5,14 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-/** Every call the room sent. */
 const calls: Array<{ kind: string; target: string; body?: unknown }> = [];
 let doorOff = false;
+let ceiling: string | null = '1000.00';
 let connected = false;
-/** The wallet: connected or not, and whether the venue's abandon answers. */
+let revokeWaiting = false;
 let walletOn = false;
 let abandonAnswers = true;
-/** The terms' agent permission reach, as svc-trade read it from the venue. */
+let subAccountOpened = false;
 let permission: unknown = { venue: 'TEST venue simulator', reach: 'own_account_only' };
 const OPENING_NEXT = {
   actionKey: 'agent:account:x:create',
@@ -54,21 +54,65 @@ const RECORD = {
   kind: 'agent',
 };
 
+const ACTIVITY = [
+  {
+    at: '2026-12-07T13:18:00.000Z',
+    tool: 'place_order',
+    outcome: 'refused',
+    status: 422,
+    code: 'trade.venue.insufficient_balance',
+    order: { clientOrderId: 'agent-2e204150-ab06-4ac2-bd05-226ee10b1b7e', venueOrderId: '0x00000000000000000000000000000000000000cc' },
+    requestId: 'req-1',
+  },
+  {
+    at: '2026-12-07T13:17:00.000Z',
+    tool: 'GET /api/v1/venue/balances',
+    outcome: 'refused',
+    status: 403,
+    code: null,
+    order: null,
+    requestId: 'req-2',
+  },
+];
+
 vi.mock('../session/session', () => {
   const api = {
     rest: async (path: string, _schema: unknown, opts: { method?: string; body?: unknown } = {}) => {
       calls.push({ kind: opts.method ?? 'GET', target: path, body: opts.body });
       if (doorOff) return { ok: false, reason: 'not_mounted', message: 'off', code: 'trade.user_venue_off' };
-      if (path === '/venue/agent-accounts/terms')
-        return { ok: true, data: { ceiling: '1000.00', asset: 'USDC', agentPermission: permission } };
+      if (path === '/venue/agent-accounts/terms') return { ok: true, data: { ceiling, asset: 'USDC', agentPermission: permission } };
       if (path === '/venue/agent-accounts' && opts.method !== 'POST') return { ok: true, data: { accounts: [ACCOUNT] } };
       if (path === '/venue/agent-accounts/connections')
         return {
           ok: true,
-          data: { connections: connected ? [{ keyId: KEY_ID, accountId: ACCOUNT.accountId, subAccount: ACCOUNT.subAccount }] : [] },
+          data: {
+            connections: connected ? [{ keyId: KEY_ID, accountId: ACCOUNT.accountId, subAccount: ACCOUNT.subAccount }] : [],
+            revokesWaiting: revokeWaiting ? [{ keyId: KEY_ID, accountId: ACCOUNT.accountId }] : [],
+          },
         };
       if (path === '/venue/agent-accounts' && opts.method === 'POST') {
-        const ask = opts.body as { accountId: string; owner: string };
+        const ask = opts.body as { accountId: string; owner: string; cap: string; stepUpApprovalId: string | null };
+        if (ceiling === null)
+          return {
+            ok: false,
+            reason: 'error',
+            message: 'the owner has published no ceiling for agent accounts, so none can be made',
+            code: 'agents.account_ceiling_unset',
+          };
+        if (Number(ask.cap) > Number(ceiling))
+          return {
+            ok: false,
+            reason: 'error',
+            message: `a cap of ${ask.cap}.00 USDC is above the ceiling of ${ceiling} USDC`,
+            code: 'agents.account_cap_above_ceiling',
+          };
+        if (!ask.stepUpApprovalId)
+          return {
+            ok: false,
+            reason: 'error',
+            message: 'Confirm this with your passkey or authenticator code first: no confirmation was sent',
+            code: 'identity.step_up_required',
+          };
         return {
           ok: true,
           data: {
@@ -84,8 +128,28 @@ vi.mock('../session/session', () => {
       }
       if (path.endsWith('/abandon'))
         return abandonAnswers
-          ? { ok: true, data: { ...ACCOUNT, status: 'abandoned', subAccount: null, balances: null } }
+          ? {
+              ok: true,
+              data: { ...ACCOUNT, status: 'abandoned', subAccount: subAccountOpened ? ACCOUNT.subAccount : null, balances: null },
+            }
           : { ok: false, reason: 'unreachable', message: 'Gateway error', code: 'trade.venue_unreachable' };
+      if (path === `/venue/agent-accounts/connections/${KEY_ID}/revoke`)
+        return {
+          ok: true,
+          data: {
+            keyId: KEY_ID,
+            accountId: ACCOUNT.accountId,
+            subAccount: ACCOUNT.subAccount,
+            endedAt: '2026-12-10T00:00:00.000Z',
+            cancels: [],
+            agentKeyDropped: true,
+            agent: { address: '0x00000000000000000000000000000000000000dd', onVenue: true },
+            next: { ...OPENING_NEXT, actionKey: `agent:account:${ACCOUNT.accountId}:revoke`, step: 'revoke_agent' },
+            test: true,
+          },
+        };
+      if (path === `/venue/agent-accounts/connections/${KEY_ID}/activity`)
+        return { ok: true, data: { keyId: KEY_ID, accountId: ACCOUNT.accountId, asOf: '2026-12-07T13:18:00.000Z', rows: ACTIVITY } };
       if (path === `/venue/agent-accounts/${ACCOUNT.accountId}/connections`) {
         connected = true;
         return { ok: true, data: { keyId: KEY_ID, accountId: ACCOUNT.accountId, subAccount: ACCOUNT.subAccount } };
@@ -106,7 +170,6 @@ vi.mock('../session/session', () => {
       }
       return { ok: false, reason: 'error', message: 'unexpected' };
     },
-    /** A record call, answered as the query or mutation it is, by its path. */
     call: async (record: { path: string; kind: 'query' | 'mutation' }, input: { scopes: string[]; kind: string }) =>
       record.kind === 'query' ? api.query('identity', record.path) : api.mutate('identity', record.path, input),
   };
@@ -115,7 +178,6 @@ vi.mock('../session/session', () => {
 vi.mock('../session/webauthn', () => ({
   requestPasskeyAssertion: async () => ({ ok: true, data: { id: 'TEST' } }),
 }));
-// Step-up is its own tested component (StepUpConfirm); here it answers at once with one approval.
 vi.mock('../money/StepUpConfirm', () => ({
   StepUpConfirm: ({ onApproved, request }: { onApproved: (id: string) => void; request: () => { scope: string } }) => (
     <button type="button" data-scope={request().scope} onClick={() => onApproved('approval-1')}>
@@ -123,7 +185,6 @@ vi.mock('../money/StepUpConfirm', () => ({
     </button>
   ),
 }));
-/** The signing network each wallet frame the room mounted was given. */
 const frames: Array<number | undefined> = [];
 vi.mock('../protocol/wallet/WalletProvider', () => ({
   WalletProvider: ({ chainId, children }: { chainId?: number; children: unknown }) => {
@@ -151,7 +212,6 @@ vi.mock('../trade/use-venue-mode', () => ({
 
 const { AgentConnect } = await import('./AgentConnect');
 
-/** Lets every answer the mocked services already gave reach the page: they resolve as microtasks, never on a clock. */
 const settle = () =>
   act(async () => {
     for (let i = 0; i < 20; i += 1) await Promise.resolve();
@@ -176,9 +236,12 @@ describe('Connect your assistant (J-agents-21 #2, #6)', () => {
   beforeEach(() => {
     calls.length = 0;
     doorOff = false;
+    ceiling = '1000.00';
     connected = false;
+    revokeWaiting = false;
     walletOn = false;
     abandonAnswers = true;
+    subAccountOpened = false;
     permission = { venue: 'TEST venue simulator', reach: 'own_account_only' };
   });
 
@@ -224,9 +287,11 @@ describe('Connect your assistant (J-agents-21 #2, #6)', () => {
     (form.querySelector('input[name=fund]') as HTMLInputElement).value = '150';
     await act(async () => form.requestSubmit());
     await settle();
-    // Still said with the step-up, before the create is sent and before any signature.
     expect(host.querySelector('[data-testid="agent-connect__reach"]')?.textContent).toContain(words);
-    expect(calls.some((c) => c.kind === 'POST' && c.target === '/venue/agent-accounts')).toBe(false);
+    expect(button(host, 'TEST confirm')).toBeDefined();
+    const creates = calls.filter((c) => c.kind === 'POST' && c.target === '/venue/agent-accounts');
+    expect(creates.map((c) => (c.body as { stepUpApprovalId: unknown }).stepUpApprovalId)).toEqual([null]);
+    expect(calls.some((c) => c.target.endsWith('/submit'))).toBe(false);
   });
 
   it("sits in the venue's wallet frame, on the venue's signing network, so the person's wallet can be connected and sign here", async () => {
@@ -249,13 +314,40 @@ describe('Connect your assistant (J-agents-21 #2, #6)', () => {
   });
 
   it.each([
-    [true, 'Nothing moved and no account was made.'],
-    [false, 'could not be ended just now'],
+    [null, '0', 'no agent account can be made (agents.account_ceiling_unset)'],
+    ['500.00', '600', 'a cap of 600.00 USDC is above the ceiling of 500.00 USDC (agents.account_cap_above_ceiling)'],
   ])(
-    'a rejected signature while the account opens ends it (abandon answers: %s), and never says more than it knows',
-    async (answers, words) => {
+    'J-agents-21 #1 #5: with the ceiling %s, a cap of %s is refused in words before step-up is asked for (#13309)',
+    async (owners, cap, words) => {
+      walletOn = true;
+      ceiling = owners;
+      const host = await render();
+      await click(button(host, 'Create agent account'));
+      const form = host.querySelector('[data-testid="agent-connect__create"] form') as HTMLFormElement;
+      (form.querySelector('input[name=cap]') as HTMLInputElement).value = cap === '0' ? '200' : cap;
+      (form.querySelector('input[name=fund]') as HTMLInputElement).value = '150';
+      await act(async () => form.requestSubmit());
+      await settle();
+      const said = host.querySelector('[data-testid="agent-connect__create"] [role=alert]')?.textContent ?? '';
+      expect(said).toContain(words);
+      expect(said).not.toMatch(/^Refused: agents\./);
+      expect(button(host, 'TEST confirm')).toBeUndefined();
+      const posts = calls.filter((c) => c.kind === 'POST' && c.target === '/venue/agent-accounts');
+      expect(posts.map((c) => (c.body as { stepUpApprovalId: unknown }).stepUpApprovalId)).toEqual([null]);
+      expect(calls.some((c) => c.target.endsWith('/submit'))).toBe(false);
+    },
+  );
+
+  it.each([
+    [true, false, 'Nothing moved and no account was made.'],
+    [false, false, 'could not be ended just now'],
+    [true, true, 'The venue had already opened its empty sub-account assistant-111111111111 under your earlier signature, and keeps it'],
+  ])(
+    'a rejected signature while the account opens ends it (abandon answers: %s, sub-account opened: %s), and never says more than it knows',
+    async (answers, opened, words) => {
       walletOn = true;
       abandonAnswers = answers;
+      subAccountOpened = opened;
       const host = await render();
       await click(button(host, 'Create agent account'));
       const form = host.querySelector('[data-testid="agent-connect__create"] form') as HTMLFormElement;
@@ -266,7 +358,7 @@ describe('Connect your assistant (J-agents-21 #2, #6)', () => {
       const confirm = button(host, 'TEST confirm');
       expect(confirm.dataset.scope).toBe('trade.step_up.venue.agentAccount');
       await click(confirm);
-      const create = calls.find((c) => c.kind === 'POST' && c.target === '/venue/agent-accounts')?.body as Record<string, unknown>;
+      const create = calls.filter((c) => c.kind === 'POST' && c.target === '/venue/agent-accounts').at(-1)?.body as Record<string, unknown>;
       expect(create).toMatchObject({
         owner: '0x00000000000000000000000000000000000000aa',
         asset: 'USDC',
@@ -316,10 +408,47 @@ describe('Connect your assistant (J-agents-21 #2, #6)', () => {
       INTAFACED_AGENT_SIGNING_SECRET: 'TEST_signing_secret',
     });
 
-    // Shown once: after Done the key is gone from the page; the connection is listed without it.
     await click(secret.querySelector('input[type=checkbox]') as HTMLInputElement);
     await click(button(host, 'Done'));
     expect(host.textContent).not.toContain('ifc_agent_TEST_key');
     expect(host.querySelector('[data-testid="agent-connect__connections"]')?.textContent).toContain(ACCOUNT.name);
+  });
+
+  // Catches: the Sign the venue's revoke control living only in page memory, so a reload removes it while the venue still lists the agent; no type or schema sees page state.
+  it("after a reload, a revoke the wallet has not signed still offers Sign the venue's revoke, and asks the wallet again (#14870)", async () => {
+    revokeWaiting = true;
+    walletOn = true;
+    const host = await render();
+    expect(host.querySelector('[data-testid="agent-connect__connections"]')?.textContent).toContain('No assistant is connected.');
+    const waiting = host.querySelector(`[data-testid="agent-connect__revoke-waiting"][data-key="${KEY_ID}"]`) as HTMLElement;
+    expect(waiting?.textContent).toContain('the venue still lists its agent permission');
+    await click(button(waiting, 'Sign the venue’s revoke'));
+    expect(calls.filter((c) => c.target === `/venue/agent-accounts/connections/${KEY_ID}/revoke`).map((c) => c.body)).toEqual([{}]);
+    expect(host.querySelector('[data-testid="agent-connect__said"]')?.textContent).toContain('you rejected the signature');
+    expect(button(host, 'Sign the venue’s revoke')).toBeTruthy();
+  });
+
+  it('stacks each Activity row as labelled fields, so a long code and both order ids stay inside the panel (#14581)', async () => {
+    connected = true;
+    const host = await render();
+    const row = host.querySelector(`tr[data-key="${KEY_ID}"]`) as HTMLElement;
+    await click([...row.querySelectorAll('button')].find((b) => b.textContent?.trim() === 'Activity') as HTMLButtonElement);
+    const activity = host.querySelector('[data-testid="agent-connect__activity"]') as HTMLElement;
+    const table = activity.querySelector('table') as HTMLTableElement;
+    expect(table.getAttribute('data-stack')).toBe('always');
+    const heads = [...table.querySelectorAll('thead th')].map((th) => th.textContent);
+    expect(heads).toEqual(['Time', 'Tool', 'Outcome', 'Status', 'Code', 'Order id', 'Venue order id']);
+    const first = [...(table.querySelector('tr[data-request="req-1"]') as HTMLElement).querySelectorAll('td')];
+    expect(first.map((td) => td.getAttribute('data-label'))).toEqual(heads);
+    expect(first.map((td) => td.textContent)).toEqual([
+      '2026-12-07 13:18 UTC',
+      'place_order',
+      'Refused',
+      '422',
+      'trade.venue.insufficient_balance',
+      ACTIVITY[0]!.order!.clientOrderId,
+      ACTIVITY[0]!.order!.venueOrderId,
+    ]);
+    for (const td of table.querySelectorAll('tbody td')) expect(td.children).toHaveLength(1);
   });
 });

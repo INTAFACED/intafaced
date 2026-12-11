@@ -1,15 +1,10 @@
 import { buildCsv } from '@/lib/csv';
 
-/**
- * The shape of svc-trade's builder-fee recon (services/svc-trade/src/builder-fee/builder-fee-recon.ts), read strictly: a field
- * of the wrong type makes the whole answer invalid, never a guessed zero. Amounts stay decimal strings.
- */
 export type BuilderFeeLineStatus =
   'matched' | 'not_in_ledger' | 'not_reported_by_venue' | 'amounts_differ' | 'ledger_refused' | 'ledger_missing' | 'not_our_order';
 
-export interface BuilderFeeReconLine {
+interface BuilderFeeReconLine {
   readonly fillId: string;
-  /** The venue account of the fill, as the ledger key names it: one fill id can be two of our accounts' sides. */
   readonly venueAccount: string;
   readonly userId: string | null;
   readonly assetId: string;
@@ -21,15 +16,14 @@ export interface BuilderFeeReconLine {
   readonly refusalCode: string | null;
 }
 
-export interface BuilderFeeReconTotal {
+interface BuilderFeeReconTotal {
   readonly assetId: string;
   readonly venueTotal: string;
   readonly ledgerTotal: string;
   readonly matched: boolean;
 }
 
-/** The venue's own totals for our builder address against the ledger's, per fee asset (OWNER 288 change 1e). */
-export interface BuilderFeeVenueTotalRow {
+interface BuilderFeeVenueTotalRow {
   readonly assetId: string;
   readonly ledgerEarned: string;
   readonly venueEarned: string;
@@ -47,20 +41,20 @@ const TOTALS_UNKNOWN: readonly BuilderFeeVenueTotalsUnknown[] = [
   'venue_refused',
 ];
 
-export type BuilderFeeVenueTotals =
+type BuilderFeeVenueTotals =
   | { readonly state: 'known'; readonly builder: string; readonly asOf: string; readonly rows: readonly BuilderFeeVenueTotalRow[] }
   | { readonly state: 'unknown'; readonly reason: BuilderFeeVenueTotalsUnknown; readonly message: string };
 
 export type BuilderFeeReconVerdict = 'matched' | 'break' | 'nothing_to_compare' | 'totals_unknown';
 const VERDICTS: readonly BuilderFeeReconVerdict[] = ['matched', 'break', 'nothing_to_compare', 'totals_unknown'];
 
-export interface BuilderFeeOwed {
+interface BuilderFeeOwed {
   readonly assetId: string;
   readonly amount: string;
   readonly state: 'owed' | 'overpaid';
 }
 
-export interface BuilderFeeVolumeRow {
+interface BuilderFeeVolumeRow {
   readonly assetId: string;
   readonly quoteAsset: string;
   readonly fills: number;
@@ -74,7 +68,7 @@ export interface BuilderFeeVolumeRow {
 export type BuilderFeeVolumeGapReason = 'fee_differs' | 'not_a_routed_order' | 'fee_asset_unknown' | 'market_unknown';
 const GAP_REASONS: readonly BuilderFeeVolumeGapReason[] = ['fee_differs', 'not_a_routed_order', 'fee_asset_unknown', 'market_unknown'];
 
-export interface BuilderFeeVolumeGap {
+interface BuilderFeeVolumeGap {
   readonly fillId: string;
   readonly symbol: string;
   readonly assetId: string;
@@ -97,8 +91,7 @@ export interface BuilderFeeLedgerRecord {
   readonly postedAt: string;
 }
 
-/** Where the builder-fee poster stopped: the venue, and the account and fill when it had reached one. */
-export interface BuilderFeePosterStop {
+interface BuilderFeePosterStop {
   readonly venueId: string;
   readonly venueAccount: string | null;
   readonly fillId: string | null;
@@ -106,7 +99,6 @@ export interface BuilderFeePosterStop {
   readonly message: string;
 }
 
-/** The builder-fee poster's runs on the venue (OWNER 288 change 1c). */
 export interface BuilderFeePosterState {
   readonly lastCompleteAt: string | null;
   readonly lastStopAt: string | null;
@@ -282,7 +274,6 @@ function venueTotals(raw: unknown): BuilderFeeVenueTotals | null {
   return rows ? { state: 'known', builder: raw.builder, asOf: raw.asOf, rows } : null;
 }
 
-/** Every item parsed, or null when any one is invalid. */
 function all<T>(raw: unknown, parse: (v: unknown) => T | null): T[] | null {
   if (!Array.isArray(raw)) return null;
   const out = raw.map(parse);
@@ -337,7 +328,6 @@ export function parseBuilderFeeRecon(raw: unknown): BuilderFeeRecon | null {
   return { from: raw.from, to: raw.to, periodOpen: raw.periodOpen, venues: venues as BuilderFeeReconVenue[] };
 }
 
-/** The words a finance operator reads for each line. */
 export const LINE_WORDS: Readonly<Record<BuilderFeeLineStatus, string>> = {
   matched: 'Matched',
   not_in_ledger: 'Break: the venue reports this fee, the ledger has none',
@@ -348,7 +338,6 @@ export const LINE_WORDS: Readonly<Record<BuilderFeeLineStatus, string>> = {
   not_our_order: 'Not ours: the fill is of an order we did not send, so its builder fee is not posted',
 };
 
-/** The verdict a finance operator reads for a venue (J-derivatives-17 #1; OWNER 288 change 1e). */
 export const VERDICT_WORDS: Readonly<Record<BuilderFeeReconVerdict, string>> = {
   matched: "Green: every builder fee the venue reports matches the ledger. So do the venue's own totals for our builder address.",
   break: 'Break: the venue and the ledger do not agree. Each break is listed below.',
@@ -357,7 +346,6 @@ export const VERDICT_WORDS: Readonly<Record<BuilderFeeReconVerdict, string>> = {
     "Not known: the fills match, but the venue's own totals for our builder address are not known, so the venue is not green.",
 };
 
-/** Why the venue's own totals are not known, in the operator's words. */
 export const TOTALS_UNKNOWN_WORDS: Readonly<Record<BuilderFeeVenueTotalsUnknown, string>> = {
   no_builder_address: 'our builder address on the venue is blank (an owner value)',
   venue_reads_none: "this venue's adapter does not read its builder totals yet",
@@ -365,18 +353,13 @@ export const TOTALS_UNKNOWN_WORDS: Readonly<Record<BuilderFeeVenueTotalsUnknown,
   venue_refused: 'the venue refused the read',
 };
 
-/** How long ago `iso` was, from `now`, in whole minutes, hours or days: "4 minutes", "2 hours", "3 days". */
-export function agoText(iso: string, now: Date): string {
+function agoText(iso: string, now: Date): string {
   const minutes = Math.max(0, Math.floor((now.getTime() - Date.parse(iso)) / 60_000));
   const [n, unit] =
     minutes < 120 ? [minutes, 'minute'] : minutes < 48 * 60 ? [Math.floor(minutes / 60), 'hour'] : [Math.floor(minutes / 1440), 'day'];
   return `${n} ${unit}${n === 1 ? '' : 's'}`;
 }
 
-/**
- * The operations desk's line on the builder-fee poster (OWNER 288 change 1c): the time since its last complete run, and
- * a stop newer than that run with the venue, the account and the fill it stopped at.
- */
 export function posterWords(poster: BuilderFeePosterState, now: Date): { readonly complete: string; readonly stop: string | null } {
   const complete =
     poster.lastCompleteAt === null
@@ -397,14 +380,12 @@ export function posterWords(poster: BuilderFeePosterState, now: Date): { readonl
   return { complete, stop };
 }
 
-/** The period a page opens on: `from` and `to` as given when both are ISO times, else the last 7 days up to now. */
 export function reconPeriod(from: unknown, to: unknown, now: Date): { from: string; to: string } {
   const ok = (v: unknown): v is string => typeof v === 'string' && !Number.isNaN(Date.parse(v)) && /T/.test(v);
   if (ok(from) && ok(to)) return { from: new Date(from).toISOString(), to: new Date(to).toISOString() };
   return { from: new Date(now.getTime() - 7 * 86_400_000).toISOString(), to: now.toISOString() };
 }
 
-/** The words a finance operator reads for each routed-volume gap. */
 export const GAP_WORDS: Readonly<Record<BuilderFeeVolumeGapReason, string>> = {
   fee_differs: 'Gap: the venue charged a builder fee other than the order rate on this volume',
   not_a_routed_order: 'Gap: the venue charged our builder fee on a fill of no order we routed',
@@ -414,10 +395,6 @@ export const GAP_WORDS: Readonly<Record<BuilderFeeVolumeGapReason, string>> = {
 
 const CSV_HEADER = ['ledger_tx_id', 'idempotency_key', 'venue_id', 'fill_id', 'user_id', 'asset', 'amount', 'posted_at'];
 
-/**
- * The export for one venue and period (J-derivatives-17 #5): one row per ledger builder-fee transaction, as the ledger
- * holds it, with the generated-at and as-of lines every console export carries, and no cell a spreadsheet would run.
- */
 export function builderFeeCsv(
   venueId: string,
   records: readonly BuilderFeeLedgerRecord[],

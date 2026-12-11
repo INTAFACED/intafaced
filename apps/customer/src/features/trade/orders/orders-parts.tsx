@@ -1,16 +1,10 @@
 import type { ReactNode } from 'react';
 import { EmptyState } from '@intafaced/ui/lit';
 import { RecordListTemplate, SelectField, Skeleton, type RoomState } from '@intafaced/ui/lit/templates';
-import { LinkButton } from '../../../screens/trade/kit-parts';
+import { LinkButton } from '../screen/kit-parts';
 
-/**
- * The orders room's parts on the record-list template (intafaced issue 9565): the room itself, the signed-out answer, a
- * filter choice and the waiting rows. Drawn only from the kit, so the spot, futures and venue halves and each order's page
- * read as one room.
- */
 const READY: RoomState = { kind: 'ready' };
 
-/** The orders room: its filters above, its records below, Refresh as the room's one action. */
 export function OrdersRoomFrame({
   title,
   description,
@@ -37,7 +31,6 @@ export function OrdersRoomFrame({
   );
 }
 
-/** One order's own page. */
 export function OrderPageFrame({
   title,
   description,
@@ -63,7 +56,6 @@ export function OrderPageFrame({
   );
 }
 
-/** A visitor who is not signed in: what the room holds, and the way to sign in and come back. */
 export function SignedOut({ title, body, signIn, back }: { title: string; body: string; signIn: string; back: string }) {
   return (
     <EmptyState
@@ -78,7 +70,6 @@ export function SignedOut({ title, body, signIn, back }: { title: string; body: 
   );
 }
 
-/** Rows on their way; `label` says what. */
 export function WaitingRows({ label }: { label: string }) {
   return (
     <div role="status" aria-busy="true" aria-label={label}>
@@ -87,7 +78,6 @@ export function WaitingRows({ label }: { label: string }) {
   );
 }
 
-/** A choice among a filter's values, with "All" first. A value the address holds that is not a choice stays visible. */
 export function Pick({
   label,
   value,

@@ -16,12 +16,6 @@ import { VENUE_ADL_VERSION_STALE, attachUserVenueRoutes } from './user-venue-res
 import { UserVenueRouter } from './venue-router.js';
 import { memoryVenueAdlAcks, type VenueAdlAcks } from './venue-adl-acks.js';
 
-/**
- * J-derivatives-07 through svc-trade's venue door: a liquidation's state, parts and fee, the venue's insurance fund, its
- * auto-deleveraging rules with the person's acknowledged version, the person's deleveragings, and the public alerts, each
- * the TEST venue's own figure passed through, never computed here. Every figure is TEST.
- */
-
 const USER = { userId: '11111111-1111-4111-8111-1111111111d7', sid: 's-7', scopes: ['trade:read', 'trade:write'] } as Principal;
 const key = privateKeyToAccount(keccak256(toHex('intafaced TEST wallet svc-trade venue liquidation rest')));
 const owner = key.address.toLowerCase();
@@ -113,7 +107,6 @@ describe('J-derivatives-07 through the venue door', () => {
     sim.setMark('XLIQ-PERP', parseAmount('92'));
     const live = (await get(`/api/v1/venue/liquidation?owner=${owner}&symbol=XLIQ-PERP`)).json().value;
     expect(live).toMatchObject({ state: 'in_progress' });
-    // A change the venue refuses meanwhile answers its reason, as the venue wrote it.
     const refused = await app.inject({
       method: 'POST',
       url: '/api/v1/venue/prepare',
@@ -130,7 +123,6 @@ describe('J-derivatives-07 through the venue door', () => {
     const list = (await get(`/api/v1/venue/liquidations?owner=${owner}`)).json().value;
     const mine = list.find((l: { liquidationId: string }) => l.liquidationId === live.liquidationId);
     expect(mine).toMatchObject({ symbol: 'XLIQ-PERP', side: 'long', state: 'done' });
-    // Every figure a decimal string, every part the venue's own id.
     expect(mine.parts.map((p: Record<string, string>) => [p.partId, p.size, p.price, p.fee, p.feeAsset])).toEqual([
       [`${live.liquidationId}-1`, '0.5', '92', '0.46', 'USDC'],
       [`${live.liquidationId}-2`, '0.5', '91', '0.455', 'USDC'],
@@ -178,7 +170,6 @@ describe('J-derivatives-07 through the venue door', () => {
     expect(ack.json()).toMatchObject({ acknowledged: true, acknowledgedVersion: 'TEST-adl-1' });
     sim.setAdlRules({ version: 'TEST-adl-2', text: 'TEST rule: new words.' });
     try {
-      // The venue's new version: the stored one no longer satisfies, and acknowledging the old one is refused.
       expect((await get('/api/v1/venue/adl-disclosure')).json()).toMatchObject({
         acknowledged: false,
         acknowledgedVersion: 'TEST-adl-1',

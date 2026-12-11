@@ -35,14 +35,6 @@ import type { Cell, DeskSection, DeskSpec, DeskView, ReadData, ReadOutcome, Read
 import './desk.css';
 import { formatAsOf } from '@/lib/as-of';
 
-/**
- * A MODULE OPS DESK: lists, then detail, then figures with the time they were read, then actions.
- *
- * Everything on the page is a field a service returned, stamped with when this console read it. A figure a service does
- * not give is printed as "Not available" with the reason and the number of the back-end need that would fix it, never
- * as a zero. A read that was refused or is down says so in words and does not hide the reads beside it.
- */
-
 function Failed({
   title,
   part,
@@ -89,7 +81,7 @@ function RecordFacts({ cells }: { cells: readonly Cell[] }) {
   );
 }
 
-export interface RowActionContext {
+interface RowActionContext {
   readonly userId: string;
   readonly onChanged: () => void;
 }
@@ -124,18 +116,15 @@ function DetailPanel({ spec, row, ctx }: { spec: ReadSpec; row: Row; ctx: RowAct
   );
 }
 
-export interface ListViewProps {
+interface ListViewProps {
   readonly spec: ReadSpec;
   readonly data: Extract<ReadData, { shape: 'list' }>;
   readonly ctx: RowActionContext;
-  /** The row open across the whole desk, as `${readId}:${rowId}`, so only one detail (and one form) is open at a time. */
   readonly openKey: string | null;
   readonly onOpen: (key: string | null) => void;
-  /** When the console read this list. It goes into the CSV filename and the note beside the button. */
   readonly asOf?: string;
 }
 
-/** "Export CSV": the rows on screen, nothing more. The note beside it says so, and says when the page was full. */
 function ExportCsv({ spec, data, asOf }: { spec: ReadSpec; data: Extract<ReadData, { shape: 'list' }>; asOf: string }) {
   const [failed, setFailed] = useState(false);
   return (
@@ -233,11 +222,6 @@ function RowFragment({ children, open, detail, columns }: { children: ReactNode;
   );
 }
 
-/**
- * A list whose service gives a page marker: the rows read so far, and a button that reads the next page when the service says one
- * exists. The next page is read on request through the console's own server; rows already shown are never repeated, and a refused
- * or failed page keeps what is already on screen and says why.
- */
 function PagedList({ spec, data, ctx, openKey, onOpen, asOf }: ListViewProps) {
   const [extra, setExtra] = useState<readonly Row[]>([]);
   const [cursor, setCursor] = useState<string | null | undefined>(data.nextCursor);
@@ -299,7 +283,6 @@ export interface ReadBlockProps {
   readonly ctx: RowActionContext;
   readonly openKey: string | null;
   readonly onOpen: (key: string | null) => void;
-  /** The desk read that names this list's rows (`spec.namesFrom`), when it has one. */
   readonly names?: ReadOutcome | undefined;
 }
 
@@ -429,13 +412,11 @@ export interface OpsDeskViewProps {
   readonly openKey: string | null;
   readonly onOpen: (key: string | null) => void;
   readonly onRefresh: () => void;
-  /** The last refresh did not reach the server, so what is shown is the earlier read. */
   readonly stale?: boolean;
 }
 
 export function OpsDeskView({ spec, view, loading, userId, openKey, onOpen, onRefresh, stale = false }: OpsDeskViewProps) {
   const ctx: RowActionContext = { userId, onChanged: onRefresh };
-  // Only this desk's own reads: the mining desk shares the More modules read, which also answers for agents, market and the rest.
   const counts = view ? spec.sections.flatMap((s) => s.reads.map((r) => view.reads[r.id])).filter((o) => o !== undefined) : [];
   const failed = counts.filter((o) => o.part.kind === 'failed').length;
   return (
@@ -500,10 +481,8 @@ export function OpsDesk({ spec, initial, userId }: { spec: DeskSpec; initial: De
   const reload = useCallback(async () => {
     const mine = ++sequence.current;
     setLoading(true);
-    // A desk page that shows part of a desk (mining) refreshes only that part.
     const next = await fetchDesk(spec.id, undefined, spec === DESKS[spec.id] ? undefined : spec.sections.map((s) => s.id), spec.filter);
     if (mine === sequence.current) {
-      // A failed refresh keeps the last good read on screen with its own time, rather than blanking the page.
       if (next) setView(next);
       setStale(next === null);
       setLoading(false);

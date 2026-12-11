@@ -1,9 +1,3 @@
-/**
- * Origin allowlist on API keys for `/private/stream` and drop-copy.
- *
- * Empty list = unrestricted. Non-empty = upgrade Origin host must match.
- * Missing Origin with a non-empty list fails closed. Never invent localhost.
- */
 import type { IncomingMessage } from 'node:http';
 
 export function apiKeyOriginAllowed(whitelist: readonly string[], requestOrigin: string | null | undefined): boolean {
@@ -18,7 +12,7 @@ export function apiKeyOriginAllowed(whitelist: readonly string[], requestOrigin:
   return false;
 }
 
-export function normalizeOriginHost(value: string | null | undefined): string | null {
+function normalizeOriginHost(value: string | null | undefined): string | null {
   if (value === null || value === undefined) return null;
   const trimmed = value.trim().toLowerCase();
   if (!trimmed) return null;
@@ -34,7 +28,6 @@ export function normalizeOriginHost(value: string | null | undefined): string | 
   }
 }
 
-/** Upgrade Origin header only. Never x-forwarded-origin. */
 export function requestOriginFromUpgrade(req: IncomingMessage): string | null {
   const raw = req.headers.origin;
   const value = Array.isArray(raw) ? raw[0] : raw;

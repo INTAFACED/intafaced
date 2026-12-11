@@ -1,12 +1,3 @@
-/**
- * Retry one listed failed EMS hedge child on a live TWAP/VWAP/POV parent.
- *
- * Reuses the failed-hedge list and the repair fill. Residual remaining is
- * the parent's retained leftover. Venue comes from the stored EMS child —
- * this door never invents a venue or fill, never submits a replacement
- * hedge, never posts ledger, and does not touch matching. Paper and
- * non-live parents refuse.
- */
 import { formatAmount, MoneyError, parseAmount } from '@intafaced/ledger-client';
 import { listFailedHedgeChildren, type OmsFailedHedgesRefuse } from './oms-failed-hedges.js';
 import { repairFailedHedgeChild, type OmsRepairHedgeResidual } from './oms-repair-hedge.js';
@@ -21,7 +12,7 @@ export type OmsRetryHedgeInput = {
   readonly emsStore?: EmsOrderStore;
 };
 
-export type OmsRetryHedgeOk = {
+type OmsRetryHedgeOk = {
   readonly ok: true;
   readonly retried: true;
   readonly parent: {
@@ -38,7 +29,7 @@ export type OmsRetryHedgeOk = {
   readonly residual: OmsRepairHedgeResidual;
 };
 
-export type OmsRetryHedgeRefuse =
+type OmsRetryHedgeRefuse =
   | OmsFailedHedgesRefuse
   | { readonly ok: false; readonly reason: 'missing_child'; readonly detail: string }
   | { readonly ok: false; readonly reason: 'parent_only'; readonly detail: string }
@@ -53,7 +44,6 @@ function refuse(reason: 'missing_child' | 'parent_only' | 'not_listed', detail: 
   return { ok: false, reason, detail };
 }
 
-/** Blank, missing, or unparsable leftover stays null. Never invent "0". */
 function retainedRemaining(raw: string | null | undefined): string | null {
   if (raw == null) return null;
   const text = raw.trim();

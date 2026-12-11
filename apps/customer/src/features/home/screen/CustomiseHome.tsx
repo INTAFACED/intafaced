@@ -25,11 +25,6 @@ const OUTCOME = {
   'not-saved': 'Layout not saved',
 } as const satisfies Record<SaveOutcome, string>;
 
-/**
- * "Customise Home" (HM-widgets-01): show, hide and order Home's tiles, or Reset to the shipped order. Each change is stored
- * on the account at once (compare-and-set), so another device shows the same Home; a change refused because another device
- * changed the layout first keeps that newer layout and says so.
- */
 export function CustomiseHome({ home, mode }: { home: HomeLayout; mode: 'simple' | 'pro' }) {
   const { t } = homeCopy.useCopy();
   const [open, setOpen] = useState(false);

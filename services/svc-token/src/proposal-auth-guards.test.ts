@@ -5,12 +5,6 @@ import { createTokenRouter } from './router.js';
 import type { TokenService } from './token-service.js';
 import { partial } from '@intafaced/service-kit/testing';
 
-/**
- * createProposal, editProposal and governanceHome grant operator rights only through the same guard every other
- * call uses (`requireScope`): an API key never exercises `admin:write`, `admin:treasury` needs a two-factor session, and
- * the token module's jurisdiction check runs for every writer.
- */
-
 const SECRET = 'e'.repeat(32);
 const USER_ID = '11111111-1111-4111-8111-111111111111';
 const PROPOSAL_ID = 'gov:proposal:intafaced:1:1';

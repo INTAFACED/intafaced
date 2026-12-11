@@ -17,24 +17,10 @@ import type { MarkSource } from './liquidation-tick.js';
 import { bootTrade } from '../__tests__/entry.js';
 import { tradeEnvWith } from './testing/doors.js';
 
-/** One wei. The smallest order the ledger's 18-decimal scale can express. */
 const DUST = '0.000000000000000001';
 
-/** `[price, quantity]` decimal strings → the scaled-bigint pair the fabric hands over. */
 const lvl = (p: string, q: string) => [parseAmount(p), parseAmount(q)] as const;
 
-/**
- * A book the adapter JUST READ — which is what every case in this file means by
- * "a venue book". They are all about size, mapping and transport, not age.
- *
- * `observedAt` used to be a hard-coded `1_700_000_000_000` (November 2023), and
- * it did not matter, because `markSourceFromVenuePublicBook` discarded the field
- * and stamped the CALLER's clock instead. Now that a venue mark carries the
- * book's real observation time, a fixed past stamp is a three-year-old book, and
- * five assertions below correctly stopped believing it. Defaulting to "now" is
- * what these tests always meant. Age is varied deliberately, and only, in
- * `mark-observed-at.test.ts`.
- */
 function snap(partial: {
   bids?: [string, string][];
   asks?: [string, string][];
@@ -68,14 +54,6 @@ describe('midFromVenueBook', () => {
     expect(midFromVenueBook({ bids: [lvl('100', '10')], asks: [] }, depthRequirement(null))).toBeNull();
   });
 
-  /**
-   * THE DEFECT, AT THE LEVEL IT LIVED AT.
-   *
-   * This function read index 0 of each level — the price — and discarded index
-   * 1, the quantity, so one wei resting at 1000 and one wei resting at 3000 on
-   * an EXTERNAL venue read as a perfectly ordinary two-sided book and minted a
-   * payout-grade mid of 2000.
-   */
   it('a best level carrying dust is not a level (it used to answer 2000)', () => {
     expect(midFromVenueBook({ bids: [lvl('1000', DUST)], asks: [lvl('3000', DUST)] }, depthRequirement(null))).toBeNull();
   });
@@ -105,18 +83,10 @@ describe('bestFromVenueBook', () => {
     });
   });
 
-  /**
-   * THE SAME NUMBER AS THE MATCHING-BOOK PATH, ON PURPOSE.
-   *
-   * A second default here would be a second unruled risk parameter, not a
-   * second decision. This asserts the two paths cannot drift apart silently.
-   */
   it('applies the SHARED threshold by default — omitting the policy does not disable it', () => {
     expect(DEFAULT_MIN_BEST_LEVEL_NOTIONAL).toBe('100');
-    // 99.999… quote units a side: one wei under the floor, and refused.
     const justUnder = { bids: [lvl('99.999999999999999999', '1')], asks: [lvl('101', '0.99')] };
     expect(bestFromVenueBook(justUnder, depthRequirement(null))).toEqual({ bestBid: null, bestAsk: null });
-    // Exactly the floor is enough — the level is worth the minimum.
     expect(bestFromVenueBook({ bids: [lvl('100', '1')], asks: [lvl('100', '1')] }, depthRequirement(null))).toEqual({
       bestBid: '100',
       bestAsk: '100',
@@ -125,7 +95,6 @@ describe('bestFromVenueBook', () => {
 
   it('honours a configured threshold in both directions', () => {
     const book = { bids: [lvl('100', '0.5')], asks: [lvl('102', '0.5')] };
-    // 50 / 51 quote units a side: under the default 100, over a configured 10.
     expect(bestFromVenueBook(book, depthRequirement(null))).toEqual({ bestBid: null, bestAsk: null });
     expect(bestFromVenueBook(book, depthRequirement(null, { minBestLevelNotional: '10' }))).toEqual({ bestBid: '100', bestAsk: '102' });
     expect(bestFromVenueBook(book, depthRequirement(null, { minBestLevelNotional: '1000' }))).toEqual({ bestBid: null, bestAsk: null });
@@ -185,21 +154,11 @@ describe('createVenueMarketDataAdapter', () => {
     expect(a!.venue.id).toBe('binance-spot');
   });
 
-  /**
-   * THE REGISTRATION, REACHED BY ITS ID.
-   *
-   * An adapter that exists in `packages/venue-adapter` and is not registered in
-   * the fabric factory is a file, not a venue: nothing in production can name it, so no grade, no
-   * cross-check and no mark can ever come from it. This assertion is the one that
-   * goes red if the `bybit-spot` branch is deleted.
-   */
   it('bybit-spot → real public MarketDataAdapter, reached by its id', () => {
     const a = createVenueMarketDataAdapter('bybit-spot');
     expect(a).not.toBeNull();
     expect(a!.venue.id).toBe('bybit-spot');
     expect(a!.venue.kind).toBe('external-cex');
-    // Sequenced on BOTH its REST book and its stream — which is why the existing
-    // tracker drives it unchanged rather than needing a second book path.
     expect(a!.venue.sequencedDepth).toBe(true);
   });
 
@@ -211,8 +170,6 @@ describe('createVenueMarketDataAdapter', () => {
 
   it('case and whitespace are tolerated; a near-miss id is still refused', () => {
     expect(createVenueMarketDataAdapter('  BYBIT-SPOT  ')!.venue.id).toBe('bybit-spot');
-    // Not a prefix match, not a fuzzy match. A typo must not silently resolve to
-    // a venue the operator did not name.
     expect(createVenueMarketDataAdapter('bybit')).toBeNull();
     expect(createVenueMarketDataAdapter('bybit-futures')).toBeNull();
     expect(createVenueMarketDataAdapter('okx')).toBeNull();
@@ -236,17 +193,6 @@ describe('createVenueMarketDataAdapter', () => {
   });
 });
 
-// ════════════════════════════════════════════════════════════════════════════
-// THE SECOND VENUE, ON THE MONEY PATH
-//
-// Not a double: the REAL `BybitSpotMarketData`, built by the REAL ops factory
-// from its id, with only the HTTP transport faked — there is no live-network CI
-// (§27 residual 4) and adding one is a separate decision. Every case below
-// asserts the money path answers `null`, because a refusal that is correct inside
-// the adapter and unreachable from here would prove nothing.
-// ════════════════════════════════════════════════════════════════════════════
-
-/** A one-shot HTTP port. `null` body / non-200 are DATA to this seam, never throws. */
 function fixedHttp(body: unknown, status = 200): HttpPort {
   return {
     async get() {
@@ -262,7 +208,6 @@ const bybitBook = (over: { b?: [string, string][]; a?: [string, string][] }): un
   time: 1,
 });
 
-/** The production path: venue id → factory → adapter → mark source. Transport faked only. */
 function bybitMarkSource(http: HttpPort) {
   const configured = createConfiguredVenueMarkSource({
     venueId: 'bybit-spot',
@@ -274,11 +219,6 @@ function bybitMarkSource(http: HttpPort) {
 }
 
 describe('bybit-spot reaches the mark path, and refuses on it', () => {
-  /**
-   * No `adapter` key at all — the ops factory has to build it from the id alone,
-   * which is exactly what `svc-trade`'s startup does with
-   * `TRADE_VENUE_MARK_VENUE`. Construction opens no socket and sends no request.
-   */
   it('the ops factory builds the venue from its id with nothing injected', () => {
     const configured = createConfiguredVenueMarkSource({ venueId: 'bybit-spot', symbols: 'm1:BTC/USDT' });
     expect(configured).not.toBeNull();
@@ -309,7 +249,6 @@ describe('bybit-spot reaches the mark path, and refuses on it', () => {
   it('UNMAPPED symbol → null, and the venue is never called', async () => {
     const configured = createConfiguredVenueMarkSource({
       venueId: 'bybit-spot',
-      // `m1` is mapped; `m-other` is not.
       symbols: 'm1:BTC/USDT',
       adapter: createVenueMarketDataAdapter('bybit-spot', {
         http: {
@@ -340,14 +279,6 @@ describe('bybit-spot reaches the mark path, and refuses on it', () => {
     expect(await src.markPrice({ marketId: 'm1', at: new Date() })).toBeNull();
   });
 
-  /**
-   * THE SHARED THRESHOLD, ON THE NEW VENUE, WITHOUT ONE LINE OF NEW POLICY.
-   *
-   * `DEFAULT_MIN_BEST_LEVEL_NOTIONAL` exists because a size-blind mid let two
-   * dust orders mint a payout-grade mark. The second venue inherits it because
-   * the gate lives in `bestFromVenueBook`, not in any adapter — and this asserts
-   * that, so nobody "fixes" the new venue by giving it a threshold of its own.
-   */
   it('two dust orders on the NEW venue mint nothing either — same threshold, no second policy', async () => {
     const src = bybitMarkSource(fixedHttp(bybitBook({ b: [['1000', DUST]], a: [['3000', DUST]] })));
     expect(await src.markPrice({ marketId: 'm1', at: new Date() })).toBeNull();
@@ -471,15 +402,6 @@ describe('markSourceFromVenuePublicBook', () => {
     expect(await src.markPrice({ marketId: 'm1', at: new Date() })).toBeNull();
   });
 
-  /**
-   * THE DEFECT ON THE MONEY PATH, IN ONE ASSERTION.
-   *
-   * Before the fix this returned '2000' — a payout-grade `mid`, quality and
-   * all, minted from two orders on an EXTERNAL venue worth about four
-   * femto-cents between them. `readBook` here had its own copy of the
-   * size-blind read, so fixing `midFromVenueBook` alone would have left the
-   * money path untouched.
-   */
   it('refuses to mint a mid from two dust orders on the venue book', async () => {
     const src = markSourceFromVenuePublicBook({
       adapter: fakeAdapter(async () => snap({ bids: [['1000', DUST]], asks: [['3000', DUST]] })),
@@ -488,12 +410,6 @@ describe('markSourceFromVenuePublicBook', () => {
     expect(await src.markPrice({ marketId: 'm1', at: new Date() })).toBeNull();
   });
 
-  /**
-   * REFUSES, rather than downgrading to `last`. A downgraded quote still clears
-   * `acceptableForMarking`, so it would still reach margin-call arithmetic and
-   * a trader's screen as though the venue had quoted it. There is no quote here
-   * at all.
-   */
   it('a thin venue book yields no quote of any quality — not a downgraded one', async () => {
     const src = markSourceFromVenuePublicBook({
       adapter: fakeAdapter(async () => snap({ bids: [['1000', DUST]], asks: [['3000', DUST]] })),
@@ -510,14 +426,6 @@ describe('markSourceFromVenuePublicBook', () => {
     expect(await src.markPrice({ marketId: 'm1', at: new Date() })).toBe('2000');
   });
 
-  /**
-   * THE RELATIVE REQUIREMENT REACHES SOMEBODY ELSE'S BOOK TOO.
-   *
-   * Same venue, same snapshot, same instant — only the position the mark would
-   * price differs. A venue mid is not exempt from the rule that a mark must be
-   * backed by depth proportional to what it pays out on; if anything the case is
-   * stronger, because nothing here is under this platform's control.
-   */
   it('refuses a venue mid that is real but thin for the position it would price', async () => {
     const src = markSourceFromVenuePublicBook({
       adapter: fakeAdapter(async () => snap({ bids: [['1000', '1']], asks: [['3000', '1']] })),
@@ -579,7 +487,6 @@ describe('createConfiguredVenueMarkSource', () => {
     const cfg = createConfiguredVenueMarkSource({
       venueId: 'binance-spot',
       symbols: 'm1:BTC/USDT',
-      // 100 / 120 quote units a side — a real book, not two orders.
       adapter: fakeAdapter(async () => snap({ bids: [['10', '10']], asks: [['12', '10']] })),
     });
     expect(cfg).not.toBeNull();
@@ -588,7 +495,6 @@ describe('createConfiguredVenueMarkSource', () => {
     expect(await cfg!.source.markPrice({ marketId: 'unmapped', at: new Date() })).toBeNull();
   });
 
-  /** The production factory is gated too — not just the function under it. */
   it('configured + a DUST venue book → null, through the real ops factory', async () => {
     const cfg = createConfiguredVenueMarkSource({
       venueId: 'binance-spot',
@@ -714,7 +620,6 @@ describe('the boot warning and the env name the venues the factory knows, okx-sp
     expect(warned).toHaveLength(1);
     const named = /Supported: (.*)$/.exec(warned[0]!)?.[1]?.split(', ') ?? [];
     expect(named).toEqual(['binance-spot', 'bybit-spot', 'okx-spot']);
-    // Each id the warning names is one the factory builds, and the env carries it to the boot unchanged.
     for (const id of named) {
       expect(createVenueMarketDataAdapter(id)?.venue.id, id).toBe(id);
       expect(tradeEnvWith({ TRADE_VENUE_MARK_VENUE: id }).TRADE_VENUE_MARK_VENUE, id).toBe(id);

@@ -1,6 +1,5 @@
 import { defineCopy } from '../../../shared/i18n';
 
-// English source with Spanish and French beside it; a key without a translation falls back to English.
 const messages = {
   Home: 'Home',
   'Est. total value': 'Est. total value',
@@ -567,7 +566,6 @@ export const homeCopy: ReturnType<typeof defineCopy<typeof messages>> = defineCo
   },
 });
 
-/** Plain names for the few assets we can name without guessing; anything else shows only its ticker. */
 const assetNameKey = {
   BTC: 'Bitcoin',
   ETH: 'Ethereum',
@@ -575,7 +573,6 @@ const assetNameKey = {
   USDC: 'USD Coin',
 } as const satisfies Record<string, keyof typeof messages>;
 
-/** The plain name for an asset we can name, else null (the ticker then stands alone). */
 export function assetName(base: string, copy: Pick<ReturnType<typeof homeCopy.useCopy>, 't'>): string | null {
   return base in assetNameKey ? copy.t(assetNameKey[base as keyof typeof assetNameKey]) : null;
 }

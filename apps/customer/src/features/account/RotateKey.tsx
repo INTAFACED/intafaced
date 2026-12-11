@@ -37,10 +37,6 @@ const copy = defineCopy('api-key-rotate', {
 type Refused = (typeof API_KEY_ROTATE_REFUSALS)[number];
 const REFUSED = new Set<string>(API_KEY_ROTATE_REFUSALS);
 
-/**
- * Rotate on the key detail (DV-keys-04, J-developer-07 #1 #2). The new key and its signing secret are shown once, with the
- * instant the old key stops. A lost reply leaves the dialog open: sending again answers with the replacement already made.
- */
 export function RotateKey({ keyId, onRotated }: { keyId: string; onRotated: () => void }) {
   const { t, requestedLocale } = copy.useCopy();
   const { api } = useSession();

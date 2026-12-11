@@ -18,7 +18,7 @@ export type RoutingMountedDoor = (typeof ROUTING_MOUNTED_DOORS)[number];
 
 export const ROUTING_PRODUCT_SYMBOLS = ['selectSmartCheckoutRail', 'describeRoutingPolicy', 'assertRoutingInputsPresent'] as const;
 
-export const ROUTING_HONEST_GAPS = ['gap.class_x_live_acquiring', 'gap.class_x_approval_rates'] as const;
+const ROUTING_HONEST_GAPS = ['gap.class_x_live_acquiring', 'gap.class_x_approval_rates'] as const;
 
 export function routingDoorsInRouterSource(): readonly RoutingMountedDoor[] {
   const here = dirname(fileURLToPath(import.meta.url));
@@ -51,12 +51,12 @@ export function routingDoneBarTestsPresent(): boolean {
   );
 }
 
-export function routingPolicyHonest(): boolean {
+function routingPolicyHonest(): boolean {
   const p = describeRoutingPolicy();
   return p.inventsApprovalRates === false && p.inventsCostWeights === false && p.payerMayNameRail === false && p.movesValue === false;
 }
 
-export function payRoutingMountMatrixComplete(): boolean {
+function payRoutingMountMatrixComplete(): boolean {
   return routingDoorsInRouterSource().length === ROUTING_MOUNTED_DOORS.length;
 }
 

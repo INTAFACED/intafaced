@@ -1,11 +1,3 @@
-/**
- * Q/R — best-ex / “we found the best price” / smart-route claim refuse.
- *
- * Ranking on observed quotes is not a legal best-execution claim. Blank owner
- * law refuses. Never invent owner law, never stamp a route as best-ex.
- * router.ts ranking and cost-model.ts are not recut.
- */
-
 export const BEST_EX_CLAIM_UNSET = 'venue.best_ex_claim_unset' as const;
 
 export type BestExClaimRefuseReason = 'best_ex_unset';
@@ -61,7 +53,6 @@ function isHonestNegation(copy: string): boolean {
   return false;
 }
 
-/** Affirmative user-facing best-ex / smart-route / best-price copy. */
 export function copyClaimsBestEx(copy: string): boolean {
   if (isHonestNegation(copy)) return false;
   const l = copy.toLowerCase();
@@ -83,10 +74,6 @@ function refuseUnset(): BestExClaimRefusal {
   };
 }
 
-/**
- * Best-ex / smart-route / “we found the best price” needs owner law.
- * Ranking a quote is not a claim. Unset law refuses the claim.
- */
 export function refuseBestExClaim(
   input: {
     readonly ownerBestExLaw?: string | boolean | null;
@@ -108,7 +95,6 @@ export function refuseBestExClaim(
   return { ok: true, claimed: true, ownerBestExLaw: law };
 }
 
-/** Public honesty board — ranking ≠ best-ex. */
 export function describeBestExClaimRefuse() {
   return {
     rankingIsNotBestExClaim: true as const,

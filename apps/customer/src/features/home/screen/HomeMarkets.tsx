@@ -9,10 +9,6 @@ import { StateBlock } from './volt-parts';
 
 type View = 'watch' | 'movers';
 
-/**
- * Home's markets panel: the watchlist or the biggest movers, as one table of the kit's market rows, each opening its
- * coin, with Trade at the end, and the door to every market. Prices are the venue's TEST prices.
- */
 export function HomeMarkets({
   watch,
   popular,
@@ -27,7 +23,6 @@ export function HomeMarkets({
   watch: Listing[];
   popular: boolean;
   movers: Listing[];
-  /** How many markets there are to trade. */
   count: number;
   tickers: Tickers;
   sparklines: Loadable<Record<string, Decimal[]>>;

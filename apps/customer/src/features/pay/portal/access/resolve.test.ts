@@ -5,7 +5,6 @@ import { allows, canOwnerWrite, resolveAccess, type AccessInputs } from './resol
 import type { MerchantRecord } from '../schemas';
 import type { Membership, MyAccess } from './schemas';
 
-// TEST DATA: none of these people, businesses or ids is real.
 const ME = '22222222-2222-4222-8222-222222222222';
 const MERCHANT = '11111111-1111-4111-8111-111111111111';
 const record = (patch: Partial<MerchantRecord> = {}): MerchantRecord => ({
@@ -50,7 +49,6 @@ describe('business access: the service answers', () => {
     const access = resolveAccess(inputs({ myAccess: ready({ memberships: [membership(), membership({ merchantId: 'other' })] }) }));
     expect(access).toMatchObject({ status: 'ready', source: 'my-access', merchantId: MERCHANT, role: 'owner', displayName: 'TEST Coffee' });
     expect(allows(access, 'payments.read')).toBe(true);
-    // A key the service did not send, or sent false, is false. An unknown key is ignored.
     expect(allows(access, 'disputes.read')).toBe(false);
   });
   it('says there is no business when the list is empty', () => {
@@ -70,7 +68,6 @@ describe('business access: the service answers', () => {
 });
 
 describe('business access: a person who may only start a business (pay:onboard, no pay:read)', () => {
-  // merchant.myAccess answers 403, merchant.me answers null, the team read is refused or says "not a member".
   const onboardOnly = (patch: Partial<AccessInputs> = {}) =>
     inputs({ myAccess: failure('forbidden') as Resource<MyAccess>, merchant: ready<MerchantRecord | null>(null), ...patch });
   it('has no business account, not a refusal', () => {
@@ -189,13 +186,11 @@ describe('what an unreadable session is allowed to do', () => {
 describe('the authority the older tools need', () => {
   it('is made only for the account owner, with write scopes only when the session can write', () => {
     const owner = resolveAccess(inputs({ merchant: ready(record()) }));
-    // Identity gives an owner session pay:read, pay:write and pay:onboard only: no refund and no payout.
     expect(authorityFromAccess(owner, ME, new Set(['pay:read', 'pay:write', 'pay:onboard']))).toMatchObject({
       merchantId: MERCHANT,
       userId: ME,
       scopes: ['pay:read', 'pay:write'],
     });
-    // The same owner, in a session that does carry them, holds them. The role alone never does.
     expect(authorityFromAccess(owner, ME, new Set(['pay:read', 'pay:write', 'pay:refund', 'pay:payout']))?.scopes).toEqual([
       'pay:read',
       'pay:write',

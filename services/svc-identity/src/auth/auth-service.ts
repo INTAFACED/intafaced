@@ -160,8 +160,6 @@ import {
   type PasswordResetMail,
 } from './password-reset.js';
 import type { MerchantEmailInviteClaimer } from './merchant-email-invite-claim.js';
-
-export { isEmailConfirmed };
 import { generateRecoveryCodes, generateSecret, matchTotpStep, totpUri } from './totp.js';
 import { encryptTotpSecret, materializeTotpSecret, parseTotpSecretKey } from './totp-crypto.js';
 import { apiKeyOriginAllowed } from './api-key-origin.js';
@@ -202,18 +200,6 @@ import { credentialsFor, type PasskeyPurpose } from './passkey-purposes.js';
 import type { RankService } from '../rank/rank-service.js';
 import { effectiveIdleSeconds, endOldestBeyondLimit, type SessionLimits } from './session-limits.js';
 import { SELF_FREEZE_REASONS, SUB_ACCOUNT_KINDS } from '@intafaced/contracts/identity-call-schemas';
-
-/**
- * AUTH (§4.1, §9).
- *
- * Sovereignty means owning this. No third-party auth dependency, which also
- * means no third party to blame — every decision here is ours to get right.
- *
- * Schema: SQL is search_path-relative (not hard-coded `identity.*`). Production
- * connects with `search_path = identity,public` (see `src/index.ts`). Tests use
- * `createTestDb`, which allocates a unique schema per suite so parallel
- * worktrees cannot TRUNCATE each other into a poisoned KYC queue.
- */
 
 export class AuthError extends Error {
   constructor(
@@ -298,14 +284,9 @@ export class AuthError extends Error {
       | 'auth.step_up_required'
       | 'auth.step_up_expired'
       | 'pay.role_not_allowed',
-    /**
-     * Optional machine-readable extras. `retryAfterSeconds`: set by `auth.too_many_attempts` and `auth.email_confirm_rate_limited`.
-     * `accountState`: set by sign-in's `auth.account_frozen`, only after the password (or a provider) verified who it is.
-     */
     readonly details?: {
       readonly retryAfterSeconds?: number;
       readonly accountState?: 'frozen' | 'closed';
-      /** Set by sign-in's `auth.mfa_required` (I-signin-sessions-10): the second steps that answer it. */
       readonly secondStep?: { readonly totp: boolean; readonly passkey: AuthenticationOptionsJSON | null };
     },
   ) {
@@ -314,15 +295,13 @@ export class AuthError extends Error {
   }
 }
 
-/** Sign-in's `details` for a non-active account, once the person proved who they are. Only `closed` is final. */
 const accountStateOf = (status: string) => ({ accountState: status === 'closed' ? ('closed' as const) : ('frozen' as const) });
 
 export type SelfFreezeReason = (typeof SELF_FREEZE_REASONS)[number];
 export type SubAccountKind = (typeof SUB_ACCOUNT_KINDS)[number];
-/** 5 to 20 letters or digits. */
-export const SUB_ACCOUNT_NICKNAME = /^[A-Za-z0-9]{5,20}$/;
+const SUB_ACCOUNT_NICKNAME = /^[A-Za-z0-9]{5,20}$/;
 export const IDENTITY_KYC_PENDING_LIMIT_UNSET = 'identity.kyc_pending_limit_unset' as const;
-export const KYC_PENDING_LIMIT_MAX = 200;
+const KYC_PENDING_LIMIT_MAX = 200;
 
 export class KycPendingLimitUnsetError extends Error {
   constructor(
@@ -334,15 +313,13 @@ export class KycPendingLimitUnsetError extends Error {
   }
 }
 
-/** Owner-published KYC queue window. Missing / null / non-int / out of 1..max refuses. Never invent 50. */
-export function publishedKycPendingLimit(value: number | undefined | null): number {
+function publishedKycPendingLimit(value: number | undefined | null): number {
   if (value === undefined || value === null || !Number.isInteger(value) || value < 1 || value > KYC_PENDING_LIMIT_MAX) {
     throw new KycPendingLimitUnsetError('KYC pending limit is unset — refuse to invent 50', IDENTITY_KYC_PENDING_LIMIT_UNSET);
   }
   return value;
 }
 
-/** Blank / non-integer / out of 1..200 API-key list window. Never invent 50. */
 export const IDENTITY_API_KEYS_LIST_LIMIT_UNSET = 'identity.api_keys_list_limit_unset' as const;
 export const API_KEYS_LIST_LIMIT_MAX = 200;
 
@@ -356,7 +333,6 @@ export class ApiKeysListLimitUnsetError extends Error {
   }
 }
 
-/** Owner-published API-key list window. Missing / null / non-int / out of 1..max refuses. Never invent 50. */
 export function publishedApiKeysListLimit(value: number | undefined | null): number {
   if (value === undefined || value === null || !Number.isInteger(value) || value < 1 || value > API_KEYS_LIST_LIMIT_MAX) {
     throw new ApiKeysListLimitUnsetError('API keys list limit is unset — refuse to invent 50', IDENTITY_API_KEYS_LIST_LIMIT_UNSET);
@@ -364,9 +340,8 @@ export function publishedApiKeysListLimit(value: number | undefined | null): num
   return value;
 }
 
-/** Blank / non-integer / out of 1..200 sub-account list window. Never invent 50. */
 export const IDENTITY_SUB_ACCOUNTS_LIST_LIMIT_UNSET = 'identity.sub_accounts_list_limit_unset' as const;
-export const SUB_ACCOUNTS_LIST_LIMIT_MAX = 200;
+const SUB_ACCOUNTS_LIST_LIMIT_MAX = 200;
 
 export class SubAccountsListLimitUnsetError extends Error {
   constructor(
@@ -378,7 +353,6 @@ export class SubAccountsListLimitUnsetError extends Error {
   }
 }
 
-/** Owner-published sub-account list window. Missing / null / non-int / out of 1..max refuses. Never invent 50. */
 export function publishedSubAccountsListLimit(value: number | undefined | null): number {
   if (value === undefined || value === null || !Number.isInteger(value) || value < 1 || value > SUB_ACCOUNTS_LIST_LIMIT_MAX) {
     throw new SubAccountsListLimitUnsetError(
@@ -389,9 +363,8 @@ export function publishedSubAccountsListLimit(value: number | undefined | null):
   return value;
 }
 
-/** Blank / non-integer / out of 1..200 KYC status-records window. Never invent 50. */
 export const IDENTITY_KYC_RECORDS_LIST_LIMIT_UNSET = 'identity.kyc_records_list_limit_unset' as const;
-export const KYC_RECORDS_LIST_LIMIT_MAX = 200;
+const KYC_RECORDS_LIST_LIMIT_MAX = 200;
 
 export class KycRecordsListLimitUnsetError extends Error {
   constructor(
@@ -403,17 +376,15 @@ export class KycRecordsListLimitUnsetError extends Error {
   }
 }
 
-/** Owner-published KYC status-records window. Missing / null / non-int / out of 1..max refuses. Never invent 50. */
-export function publishedKycRecordsListLimit(value: number | undefined | null): number {
+function publishedKycRecordsListLimit(value: number | undefined | null): number {
   if (value === undefined || value === null || !Number.isInteger(value) || value < 1 || value > KYC_RECORDS_LIST_LIMIT_MAX) {
     throw new KycRecordsListLimitUnsetError('KYC records list limit is unset — refuse to invent 50', IDENTITY_KYC_RECORDS_LIST_LIMIT_UNSET);
   }
   return value;
 }
 
-/** Blank / non-integer / out of 1..200 WebAuthn credential list window. Never invent 50. */
 export const IDENTITY_WEBAUTHN_LIST_LIMIT_UNSET = 'identity.webauthn_list_limit_unset' as const;
-export const WEBAUTHN_LIST_LIMIT_MAX = 200;
+const WEBAUTHN_LIST_LIMIT_MAX = 200;
 
 export class WebauthnListLimitUnsetError extends Error {
   constructor(
@@ -425,8 +396,7 @@ export class WebauthnListLimitUnsetError extends Error {
   }
 }
 
-/** Owner-published WebAuthn list window. Missing / null / non-int / out of 1..max refuses. Never invent 50. */
-export function publishedWebauthnListLimit(value: number | undefined | null): number {
+function publishedWebauthnListLimit(value: number | undefined | null): number {
   if (value === undefined || value === null || !Number.isInteger(value) || value < 1 || value > WEBAUTHN_LIST_LIMIT_MAX) {
     throw new WebauthnListLimitUnsetError('WebAuthn list limit is unset — refuse to invent 50', IDENTITY_WEBAUTHN_LIST_LIMIT_UNSET);
   }
@@ -441,7 +411,6 @@ export function assertOperatorKycReview(input: { service?: string | null; kid?: 
   }
 }
 
-/** A KYC decision names a non-blank reviewing operator; never write a blank reviewed_by. */
 export function requireKycReviewer(reviewerId: string | null | undefined): string {
   const trimmed = typeof reviewerId === 'string' ? reviewerId.trim() : '';
   if (trimmed === '') {
@@ -450,20 +419,13 @@ export function requireKycReviewer(reviewerId: string | null | undefined): strin
   return trimmed;
 }
 
-/**
- * Nobody decides their own verification: not the operator who records the decision, not the second operator named on
- * the wire, and neither the proposer nor the approver of the four-eyes approval it consumes. Otherwise two people can
- * approve each other's KYC, or one of them their own, and the four-eyes check grants what it exists to withhold.
- */
 export function assertNotOwnKyc(subjectId: string, reviewers: readonly (string | null | undefined)[]): void {
-  // Ids arrive typed in as well as from rows: compare them the way a uuid compares, not byte for byte.
   const subject = subjectId.trim().toLowerCase();
   if (reviewers.some((id) => typeof id === 'string' && id.trim().toLowerCase() === subject)) {
     throw new AuthError('Nobody may review their own verification', 'auth.kyc_self_review');
   }
 }
 
-/** An API key is a delegate. Intersection-only: it cannot mint or bind a further grant. */
 export function assertDelegateCannotGrant(kid?: string | null): void {
   if (kid) {
     throw new AuthError('A delegate cannot grant further', 'auth.delegate_cannot_grant');
@@ -486,18 +448,11 @@ export interface KycRecordView {
   createdAt: Date;
 }
 
-/** Staff queue row (`kyc.pending`): the pending record plus whether the account is held on a sanctions match. */
 export interface KycPendingRecordView extends KycRecordView {
   screeningHeld: boolean;
 }
 
-// The rows this service reads, as the database returns them (postgres.js default types: int4 and bool as numbers and
-// booleans, int8 and count(*) as strings, timestamptz as Date, citext and enums as text, jsonb already parsed). Parsed
-// where they are read, so a renamed or retyped column fails at the read instead of flowing on with the wrong value.
-
-/** users.status (enum user_status). */
 const UserStatus = z.enum(['active', 'frozen', 'closed']);
-/** kyc_records.tier (enum kyc_tier). */
 const KycTierValue = z.enum(['none', 'basic', 'full', 'institutional']);
 
 const KycRow = z.object({
@@ -556,13 +511,11 @@ const WebauthnEnrolUserRow = z.object({
 const WebauthnCredsRow = z.object({ webauthn_creds: z.unknown() });
 const PasskeyUserRow = z.object({ id: z.string(), status: UserStatus, webauthn_creds: z.unknown() });
 const RecoveryHashesRow = z.object({ recovery_code_hashes: z.unknown() });
-/** users.totp_last_step is int8, so it arrives as a string. */
 const TotpLastStepRow = z.object({ totp_last_step: z.string().nullable() });
 const EmailVerifiedRow = z.object({ email: z.string(), email_verified_at: z.date().nullable() });
 const EmailProofRow = z.object({ id: z.string(), email_verified_at: z.date().nullable() });
 const SelfViewRow = z.object({ handle: z.string(), email_verified_at: z.date().nullable() });
 const AccountStateRow = z.object({ id: z.string(), status: UserStatus, archived: z.boolean() });
-/** profiles is LEFT JOINed, so its columns may be null. */
 const CampaignParticipantRow = z.object({
   id: z.string(),
   status: UserStatus,
@@ -639,7 +592,6 @@ const ApiKeyAuthRow = z.object({
   domain_whitelist: z.array(z.string()),
   account_id: z.string().nullable(),
 });
-/** users is LEFT JOINed, so its status may be null. */
 const DeadApiKeyRow = z.object({ revoked: z.boolean(), expires_at: z.date().nullable(), status: UserStatus.nullable() });
 const ApiKeyListRow = z.object({
   id: z.string(),
@@ -661,7 +613,6 @@ const PayStepUpProofRow = z.object({
 });
 const ProofIdRow = z.object({ proof_id: z.string() });
 const ExpiresAtRow = z.object({ expires_at: z.date() });
-/** sub_accounts.frozen is int4. */
 const SubAccountListRow = z.object({
   id: z.string(),
   label: z.string(),
@@ -699,20 +650,16 @@ function toKycRecord(row: KycRow): KycRecordView {
 
 const TIER_ORDER: Readonly<Record<KycTier, number>> = { none: 0, basic: 1, full: 2, institutional: 3 };
 const STEP_UP_TTL_SECONDS = 300;
-/** How a person proves the account is theirs: its password, or the answer of one of its passkeys. */
 export type OwnerProof = { readonly password: string } | { readonly passkey: AuthenticationResponseJSON };
 
-/** The passkey challenge of a sign-in second step: 120 seconds after the password verified, single use (I-signin-sessions-10). */
 const SECOND_STEP_CHALLENGE_TTL_MS = 120_000;
 const STEP_UP_SCOPES: readonly Scope[] = ['trade:withdraw'];
 
-/** What svc-pay says this person may do on one merchant. Both false refuses the mint. */
 export type PayStepUpGrant = {
   readonly refundsCreate: boolean;
   readonly payoutSend: boolean;
 };
 
-/** What a guarded API-key action runs on: one open transaction, shared with its audit row. */
 export type ApiKeyActionScope = {
   readonly tx: Queryable;
   createApiKey: (input: Parameters<AuthService['createApiKey']>[0]) => ReturnType<AuthService['createApiKey']>;
@@ -729,7 +676,6 @@ export interface RegisterInput {
   region?: string;
   device?: string;
   ip?: string;
-  /** The device key this browser already holds (`ifc_dk`), kept as the new account's first trusted device. */
   deviceKey?: string | null;
 }
 
@@ -740,9 +686,7 @@ export interface SessionTokens {
   sessionId: string;
   userId: string;
   mfaRequired: boolean;
-  /** A device key just trusted for this browser (`ifc_dk`): set on sign-up and on a completed new-device approval. */
   deviceKey?: string;
-  /** Set only when this sign-in's second step spent a recovery code: how many of the account's codes are left. */
   recoveryCodesLeft?: number;
 }
 
@@ -761,7 +705,6 @@ function uniqueConstraintName(err: unknown): string {
   return typeof name === 'string' ? name : '';
 }
 
-/** A session as a sign-in answers it: plus a device key just trusted, and the recovery codes left when one was spent. */
 function withSecondStep(session: SessionTokens, deviceKey: string | undefined, recoveryCodesLeft: number | undefined): SessionTokens {
   return {
     ...session,
@@ -770,22 +713,12 @@ function withSecondStep(session: SessionTokens, deviceKey: string | undefined, r
   };
 }
 
-/**
- * Milliseconds of the lost-reply window. Undefined, 0, a non-integer, or a
- * value above the ceiling is off. Never invents 120.
- */
 function recoveryWindowMs(seconds: number | undefined): number {
   if (typeof seconds !== 'number' || !Number.isSafeInteger(seconds)) return 0;
   if (seconds <= 0 || seconds > REFRESH_RECOVERY_SECONDS_CEILING) return 0;
   return seconds * 1000;
 }
 
-/**
- * Drop the sealed copy of `sessionId` held by its predecessor.
- * The predecessor is the same user and already revoked, so the predicate
- * stays on `sessions_user_idx` (`user_id`, `revoked`) instead of scanning
- * every session row. `clearPredecessorSeal` and the plan test share this text.
- */
 export function predecessorSealCleanup(userId: string, sessionId: string): { text: string; values: string[] } {
   return {
     text: 'UPDATE sessions SET successor_refresh = NULL WHERE user_id = $1 AND revoked = true AND successor_id = $2 AND successor_refresh IS NOT NULL',
@@ -793,15 +726,11 @@ export function predecessorSealCleanup(userId: string, sessionId: string): { tex
   };
 }
 
-export async function clearPredecessorSeal(tx: Queryable, userId: string, sessionId: string): Promise<void> {
+async function clearPredecessorSeal(tx: Queryable, userId: string, sessionId: string): Promise<void> {
   const query = predecessorSealCleanup(userId, sessionId);
   await tx.unsafe(query.text, query.values);
 }
 
-/**
- * A password refusal at registration or founder enrolment answers the typed code, as change and reset do, before any
- * hashing: `auth.password_policy` for the shape or the account's own name, `auth.password_breached` for the owner's list.
- */
 function policyRefusal(check: () => void): void {
   try {
     check();
@@ -816,21 +745,12 @@ export class AuthService {
   private readonly challenges: ChallengeStorePort;
   private readonly webauthn: WebAuthnConfig;
   private readonly totpSecretKey: Buffer | null;
-  /** Owner-published live cap. Undefined = unpublished — create refuses, never invents 25. */
   private readonly maxSubAccounts: number | undefined;
   private readonly subAccountKinds: ReadonlySet<SubAccountKind>;
-  /** How long a just-rotated refresh token may be presented again by a second tab. */
   private readonly reuseGraceMs: number;
-  /**
-   * Owner-published lost-reply window past the grace, in milliseconds.
-   * 0 is off: a presentation outside the grace window is reuse, as before.
-   */
   private readonly recoveryMs: number;
-  /** Owner-published reset lifetime. Undefined = unpublished — reset refuses, never invents 900. */
   private passwordResetTtlSeconds: number | undefined;
-  /** The owner's level-to-capability mapping (I-kyc-compliance-07). Empty until index.ts installs it: grants nothing. */
   private kycCapabilities: KycCapabilityMap = new Map();
-  /** The owner's limit on rejected requests (I-kyc-compliance-10). Null until index.ts installs one: no limit. */
   private kycAttemptLimit: KycAttemptLimit | null = null;
   private passwordResetMail: PasswordResetMail | undefined;
   private passwordResetMaxAttempts: number | undefined;
@@ -839,23 +759,11 @@ export class AuthService {
   private passwordResetSourceRequestMax: number | undefined;
   private flowSubjectKey: string | undefined;
   private resetNotifyUnknown = false;
-  /** Starts the mail relay after a recovery request commits. Off the response path; unset in tests that drain by hand. */
   private mailRelayTrigger: (() => void | Promise<void>) | undefined;
   private passwordResetNow: () => Date = () => new Date();
-  /** Unset: confirmation does not call pay. Email invites stay pending. */
   private merchantEmailInviteClaimer: MerchantEmailInviteClaimer | undefined;
-  /**
-   * Optional lookup of the published owner pay grant. Unset means sessions
-   * stay on SESSION_SCOPES. A throw omits pay scopes and still issues the
-   * ordinary session.
-   */
   private ownerPayScopeSource: ((userId: string) => Promise<readonly string[]>) | null = null;
-  /**
-   * svc-pay read: may this user refund or pay out for this merchant.
-   * Unset refuses the mint. A throw refuses the mint.
-   */
   private payStepUpRoleSource: ((input: { userId: string; merchantId: string }) => Promise<PayStepUpGrant>) | null = null;
-  /** Same mail port as password reset. Unset refuses confirmation (`auth.email_confirm_unwired`). */
   private emailConfirmMail: PasswordResetMail | undefined;
   private emailConfirmTtlSeconds: number | undefined;
   private emailConfirmRateMax: number | undefined;
@@ -865,34 +773,22 @@ export class AuthService {
   private emailConfirmCodeMaxAttempts: number | undefined;
   private emailConfirmSubjectKey: string | undefined;
   private emailConfirmNow: () => Date = () => new Date();
-  /** Live founder directory. Unset means no founder desk scopes (fail closed). */
   private founderDirectory: { isFounder(userId: string, query?: Queryable): Promise<boolean> } | undefined;
-  /** Lead-published founder grant. Blank grants nothing. */
   private founderSessionScopes: readonly Scope[] = [];
-  /** The config string whose sha256 is written on each founder issuance. */
   private founderSessionConfigValue = '';
-  /** The labelled TEST staff roster; undefined (production, or none set) grants no staff scope. */
   private staffTestRoster: StaffTestRoster | undefined;
-  /** The owner's idle sign-out and device limit (I-signin-sessions-06); both unset until index.ts sets them. */
   private sessionLimits: SessionLimits = { idleSeconds: null, maxConcurrent: null };
 
-  /** Sets the owner's idle sign-out and device limit, parsed at start by `parseSessionLimits`. */
   setSessionLimits(limits: SessionLimits): void {
     this.sessionLimits = limits;
   }
 
-  /**
-   * True while the owner's blocked-countries list is not set (J-identity-22 #1). index.ts sets it to `countryListUnset`;
-   * a service built without it (a unit test) asks nothing.
-   */
   private countryListUnset: (() => boolean) | undefined;
 
-  /** Sets the blocked-countries read: while it answers true, no sign-in door opens a session. */
   setCountryListGate(unset: () => boolean): void {
     this.countryListUnset = unset;
   }
 
-  /** Refuses every sign-in while the blocked-countries list is not set; before any account is read, so it names none. */
   private assertCountryListSet(): void {
     if (this.countryListUnset?.())
       throw new AuthError(
@@ -929,12 +825,10 @@ export class AuthService {
     this.recoveryMs = recoveryWindowMs(recoverySeconds);
   }
 
-  /** Cookie Max-Age. Same number as the refresh-token row lifetime. */
   refreshLifetimeSeconds(): number {
     return this.tokens.refreshTtlSeconds;
   }
 
-  /** Structured warn sink. Defaults to one JSON line on stderr; index.ts swaps in the Fastify logger. */
   private log: { warn(obj: Record<string, unknown>, msg: string): void } = {
     warn: (obj, msg) => process.stderr.write(`${JSON.stringify({ level: 'warn', ...obj, msg })}\n`),
   };
@@ -943,48 +837,34 @@ export class AuthService {
     this.log = log;
   }
 
-  /** Install the owner's level-to-capability mapping. Empty means none is published: an approval grants no capability. */
   useKycCapabilities(map: KycCapabilityMap): void {
     this.kycCapabilities = map;
   }
 
-  /** Install the owner's limit on rejected verification requests. Null means none is set, and the page says so. */
   useKycAttemptLimit(limit: KycAttemptLimit | null): void {
     this.kycAttemptLimit = limit;
   }
 
-  /** Install the mail handoff. Unset refuses every reset request the same way. */
   usePasswordResetMail(mail: PasswordResetMail | undefined): void {
     this.passwordResetMail = mail;
   }
 
-  /** Install the pay claim. Unset leaves email invites pending and does not call pay. */
   useMerchantEmailInviteClaimer(claimer: MerchantEmailInviteClaimer | undefined): void {
     this.merchantEmailInviteClaimer = claimer;
   }
 
-  /** Owner-published lifetime in seconds. Unset, 0, or out of range stays unpublished. */
   usePasswordResetTtl(seconds: number | undefined): void {
     this.passwordResetTtlSeconds = publishedPasswordResetTtlSeconds(seconds);
   }
 
-  /**
-   * Install the svc-pay owner-grant lookup. Identity does not decide the law;
-   * it only attaches `pay:read`, `pay:write`, and `pay:onboard` when pay returns them.
-   */
   useOwnerPayScopeSource(source: ((userId: string) => Promise<readonly string[]>) | null): void {
     this.ownerPayScopeSource = source;
   }
 
-  /** Install the svc-pay role read used by `stepUpPay`. Unset refuses every mint. */
   usePayStepUpRoleSource(source: ((input: { userId: string; merchantId: string }) => Promise<PayStepUpGrant>) | null): void {
     this.payStepUpRoleSource = source;
   }
 
-  /**
-   * Install the owner-published recovery numbers and the identifier key. Anything unset keeps reset and
-   * username recovery refusing `auth.reset_unwired`; nothing here is a default.
-   */
   usePasswordResetPolicy(policy: {
     readonly maxAttempts?: number | undefined;
     readonly requestMax?: number | undefined;
@@ -1001,12 +881,10 @@ export class AuthService {
     this.resetNotifyUnknown = policy.notifyUnknown === true;
   }
 
-  /** Run the mail relay after a recovery request commits. A returned promise is awaited (tests); production returns nothing. Unset: rows wait for `drainMailOutbox`. */
   useMailRelayTrigger(trigger: (() => void | Promise<void>) | undefined): void {
     this.mailRelayTrigger = trigger;
   }
 
-  /** A mail another service asked for (`POST /internal/mail`, service-mail.ts), on the recovery flows' clock and relay. */
   async queueServiceMail(input: ServiceMailRequest): Promise<ServiceMailAccepted> {
     return queueServiceMail(
       { sql: this.sql, now: this.passwordResetNow, mailWired: this.passwordResetMail !== undefined, afterCommit: this.mailRelayTrigger },
@@ -1014,37 +892,26 @@ export class AuthService {
     );
   }
 
-  /** Send the pending recovery mail, once each. Safe to call from a timer and from a trigger at the same time. */
   async drainMailOutbox(): Promise<{ sent: number; undeliverable: number; unknown: number }> {
     return relayMailOutbox(this.resetDeps());
   }
 
-  /** Whether recovery mail can leave this process. A server-wide fact, not per address. */
   passwordResetChannel(): { emailDelivery: 'on' | 'off' } {
     return { emailDelivery: this.passwordResetMail ? 'on' : 'off' };
   }
 
-  /** Test clock. Production uses the real clock. */
   usePasswordResetClock(now: () => Date): void {
     this.passwordResetNow = now;
   }
 
-  /**
-   * Install the shared mail port plus the owner-published confirmation lifetime
-   * and rate budget. Any missing piece refuses every request the same way.
-   */
   useEmailConfirmation(input: {
     mail: PasswordResetMail | undefined;
     ttlSeconds: number | undefined;
     rateMax: number | undefined;
     rateWindowSeconds: number | undefined;
-    /** Confirmation mails per caller IP inside the rate window; blank refuses. */
     sourceRateMax: number | undefined;
-    /** Seconds before another confirmation mail; blank refuses. */
     resendSeconds: number | undefined;
-    /** Wrong codes allowed per account inside the rate window; blank refuses. */
     codeMaxAttempts: number | undefined;
-    /** The flow key the six-digit code is keyed with; blank refuses. */
     subjectKey: string | undefined;
   }): void {
     this.emailConfirmMail = input.mail;
@@ -1057,12 +924,10 @@ export class AuthService {
     this.emailConfirmSubjectKey = input.subjectKey;
   }
 
-  /** Test clock for confirmation expiry. Production uses the real clock. */
   useEmailConfirmationClock(now: () => Date): void {
     this.emailConfirmNow = now;
   }
 
-  /** Owner rules for sign-up (sign-up.ts). The flow key and the clock are the recovery flows' own. */
   useSignUpPolicy(policy: SignUpPolicy): void {
     this.signUpPolicy = policy;
   }
@@ -1073,10 +938,6 @@ export class AuthService {
     return { ...this.signUpPolicy, sql: this.sql, subjectKey: this.flowSubjectKey, now: this.passwordResetNow, log: this.log };
   }
 
-  /**
-   * Sign-up's last step: a proved new address gives its details, the account is made with its email proved, and `check`
-   * (the trading checks) runs before the first session is issued, so that session already carries what they cleared.
-   */
   async signUpFinish<T>(input: {
     ticket: SignUpTicket;
     details: SignUpDetails;
@@ -1102,21 +963,18 @@ export class AuthService {
     return { session, checked };
   }
 
-  /** Owner numbers for sign-in by a mailed code (login-code.ts). The mail port, the flow key and the clock are the recovery flows' own. */
   useLoginCodePolicy(policy: LoginCodePolicy): void {
     this.loginCodePolicy = policy;
   }
 
   private loginCodePolicy: LoginCodePolicy = {};
 
-  /** The owner's wait for a locked-out second-factor reset (mfa-reset.ts). Unset refuses every reset. */
   useMfaResetWait(seconds: number | undefined): void {
     this.mfaResetWaitSeconds = seconds;
   }
 
   private mfaResetWaitSeconds: number | undefined;
 
-  /** The reset's code uses the owner's numbers for mailed sign-in codes, the flow key and the recovery mail relay. */
   private mfaResetDeps(): MfaResetDeps {
     return {
       sql: this.sql,
@@ -1131,14 +989,12 @@ export class AuthService {
     };
   }
 
-  /** The owner's lifetime of a Support recovery link (support-recovery.ts). Unset refuses every send. */
   useSupportRecoveryLinkTtl(seconds: number | undefined): void {
     this.supportRecoveryLinkTtlSeconds = seconds;
   }
 
   private supportRecoveryLinkTtlSeconds: number | undefined;
 
-  /** Support-assisted recovery (support-recovery.ts): the link uses the flow key and rides the recovery mail relay. */
   supportRecoveryDeps(): SupportRecoveryDeps {
     return {
       sql: this.sql,
@@ -1150,10 +1006,6 @@ export class AuthService {
     };
   }
 
-  /**
-   * Locked-out reset, step 1 (I-signin-sessions-12): the password or a passkey again, checked exactly as sign-in checks
-   * it, then a code to the proved address. The wait is checked first, so a blank one refuses before any guess counts.
-   */
   async mfaResetStart(input: { identifier: string } & OwnerProof): Promise<MfaResetView> {
     const deps = this.mfaResetDeps();
     if (!mfaResetConfigured(deps)) throw new MfaResetError('identity.mfa_reset_unconfigured');
@@ -1161,34 +1013,28 @@ export class AuthService {
     return startMfaReset(deps, user.id);
   }
 
-  /** Locked-out reset, step 2: the mailed code starts the wait and tells every contact. */
   async mfaResetConfirm(input: { resetId: string; code: string }): Promise<MfaResetView> {
     return confirmMfaReset(this.mfaResetDeps(), input);
   }
 
-  /** The account's waiting reset, for its own sessions. */
   async mfaResetStatus(userId: string): Promise<{ resetId: string; waitingSince: string; completesAt: string } | null> {
     return mfaResetStatus(this.sql, userId);
   }
 
-  /** Stop the account's open reset from one of its own sessions. */
   async mfaResetCancel(input: { userId: string; sessionId: string }): Promise<{ cancelled: boolean }> {
     return cancelMfaReset(this.mfaResetDeps(), input);
   }
 
-  /** Owner settings for the new-device check (trusted-devices.ts). Unset: the check is off. */
   useNewDevicePolicy(policy: NewDevicePolicy): void {
     this.newDevicePolicy = policy;
   }
 
   private newDevicePolicy: NewDevicePolicy = { check: false };
 
-  /** Whether the owner turned the new-device check on. */
   newDeviceCheckOn(): boolean {
     return this.newDevicePolicy.check;
   }
 
-  /** What another service may rely on about one trusted device now (`GET /internal/trusted-devices/:userId/:deviceId`). */
   trustedDeviceState(userId: string, deviceId: string): Promise<TrustedDeviceState> {
     return trustedDeviceState(this.sql, this.newDevicePolicy, { userId, deviceId, now: this.passwordResetNow() });
   }
@@ -1204,11 +1050,6 @@ export class AuthService {
     };
   }
 
-  /** After every factor passed: the live trusted device, or (check on) a new-device authorisation refusal. */
-  /**
-   * The device gate after a sign-in's second step. When that step spent a recovery code and this browser still needs
-   * approval, the refusal carries the count too: the code is already gone, so the person is told once the device is in.
-   */
   private async gateDeviceAfterSecondStep(
     userId: string,
     step: { mfa: boolean; recoveryCodesLeft?: number },
@@ -1234,7 +1075,6 @@ export class AuthService {
     return gateDevice(this.deviceDeps(), { userId, mfa, deviceKey, label: deviceLabel(currentUserAgent()) });
   }
 
-  /** New device, approved with the mailed code by the waiting browser, which then signs in at once. */
   async deviceApprove(input: {
     flowId: string;
     secret: string;
@@ -1246,7 +1086,6 @@ export class AuthService {
     return this.deviceComplete(input);
   }
 
-  /** The waiting browser finishes an approved new-device sign-in, once. */
   async deviceComplete(input: { flowId: string; secret: string; ip?: string; deviceKey?: string | null }): Promise<SessionTokens> {
     const done = await completeAuthorisation(this.deviceDeps(), {
       flowId: input.flowId,
@@ -1257,7 +1096,6 @@ export class AuthService {
     return { ...session, deviceKey: done.deviceKey };
   }
 
-  /** A session on a trusted device approves a waiting sign-in of the same account (after its step-up). */
   async deviceApproveFromSession(input: { flowId: string; userId: string; sessionId: string }): Promise<void> {
     await approveFromSession(this.deviceDeps(), input);
   }
@@ -1290,7 +1128,6 @@ export class AuthService {
     };
   }
 
-  /** Code sign-in step 1: the same answer for every name; an active account or a new address is mailed a code. */
   async loginCodeRequest(input: {
     identifier: string;
     sourceIp?: string | undefined;
@@ -1300,16 +1137,10 @@ export class AuthService {
     return requestLoginCode(this.loginCodeDeps(), input);
   }
 
-  /** Code sign-in step 1b: a new code once the resend interval has passed; the old one stops working. */
   async loginCodeResend(input: { flowId: string; sourceIp?: string | undefined; mayJoin: NewAddressMayJoin }): Promise<LoginCodeAccepted> {
     return resendLoginCode(this.loginCodeDeps(), input);
   }
 
-  /**
-   * Code sign-in step 2. The right code proves the mailbox; an account with an authenticator still needs its code,
-   * counted and checked as on password sign-in, and the mailed code stays unspent until that passes. The code is then
-   * spent with a compare-and-swap, so it opens one session at most. A new address's code opens a sign-up instead.
-   */
   async loginWithCode(input: {
     flowId: string;
     code: string;
@@ -1325,9 +1156,7 @@ export class AuthService {
       await this.sql`SELECT id, status, totp_secret, passkey_second_step, webauthn_creds FROM users WHERE id = ${userId}`,
     );
     if (!user) throw new AuthError('Invalid credentials', 'auth.invalid_credentials');
-    // The code proved the mailbox, so the state is named as on password sign-in.
     if (user.status !== 'active') throw new AuthError(`Account is ${user.status}`, 'auth.account_frozen', accountStateOf(user.status));
-    // A passkey asked for after the password is asked for after a mailed code too; the code then stays unspent until it expires.
     const { mfa, recoveryCodesLeft } = await this.passSecondStep(user, input.totpCode);
     await consumeLoginCode(deps, { flowId: input.flowId, codeHash });
     const device = await this.gateDeviceAfterSecondStep(user.id, { mfa, recoveryCodesLeft }, input.deviceKey);
@@ -1353,20 +1182,14 @@ export class AuthService {
 
   private passkeyLimit: number | undefined;
 
-  /** Owner setting PASSKEY_MAX_PER_ACCOUNT; unset states no limit and refuses nothing. */
   usePasskeyLimit(maxPerAccount: number | undefined): void {
     this.passkeyLimit = maxPerAccount;
   }
 
-  /** Founder desk scopes are added only when this directory says the user is a live founder. */
   useFounderDirectory(directory: { isFounder(userId: string, query?: Sql): Promise<boolean> } | undefined): void {
     this.founderDirectory = directory;
   }
 
-  /**
-   * The lead's founder-session grant. Blank grants nothing. A scope outside
-   * the allowlist is refused here as well as at env parse.
-   */
   useFounderSessionScopes(input: { readonly scopes: readonly Scope[]; readonly configValue: string } | undefined): void {
     const scopes = input?.scopes ?? [];
     for (const scope of scopes) {
@@ -1392,7 +1215,6 @@ export class AuthService {
     scopes: Scope[];
     founder: boolean;
     granted: Scope[];
-    /** A TEST staff member's `staffPermissions` claim (local and test stacks only); absent for everyone else. */
     staff?: { readonly staffPermissions: readonly string[]; readonly staffEnv: string };
   }> {
     let founder = false;
@@ -1412,8 +1234,6 @@ export class AuthService {
       (scope) => (FOUNDER_SESSION_SCOPE_ALLOWLIST as readonly string[]).includes(scope) && !base.includes(scope),
     );
     if (founder || this.staffTestRoster === undefined) return { scopes, founder, granted };
-    // Local and test stacks only (the roster refused boot anywhere else): a TEST staff member's session gets the role's
-    // TEST scopes, on the same gates a founder's has. A founder never takes a staff path.
     const role = await this.staffTestRole(userId, query);
     const staffScopes = scopesForStaffTestSession(scopes, {
       roster: this.staffTestRoster,
@@ -1423,10 +1243,7 @@ export class AuthService {
       subAccount: gates.subAccount === true,
     });
     if (staffScopes.length === scopes.length) return { scopes, founder, granted };
-    // Only a session that took the role's scopes (second factor, not a key, not a sub-account) carries its permissions.
     const staff = staffTestClaim(this.staffTestRoster, role);
-    // The trail of who held which TEST desk scope: one warn line in identity's log (the only sink AuthService has), never a
-    // secret. Founders keep their own audit table. A warn, too, because staff scopes on a session are TEST-only.
     this.log.warn(
       { userId, role, scopes: staffScopes.filter((scope) => !scopes.includes(scope)), staffEnv: staff?.staffEnv ?? null },
       'TEST staff session scopes granted (local or test stack only)',
@@ -1434,18 +1251,10 @@ export class AuthService {
     return { scopes: staffScopes, founder, granted, ...(staff ? { staff } : {}) };
   }
 
-  /**
-   * The labelled TEST staff roster (`IDENTITY_STAFF_TEST_ROSTER`, parsed by `parseStaffTestRoster` with the raw APP_ENV,
-   * so it is undefined everywhere but a local or test stack). Undefined grants no staff session anything.
-   */
   useStaffTestRoster(roster: StaffTestRoster | undefined): void {
     this.staffTestRoster = roster;
   }
 
-  /**
-   * The caller's TEST staff role: their confirmed email's entry in the TEST roster, or null. With no roster (production)
-   * it is always null and reads nothing. An unconfirmed email never counts, so a sign-up alone cannot take a role.
-   */
   async staffTestRole(userId: string, query?: Queryable): Promise<StaffTestRoleName | null> {
     if (this.staffTestRoster === undefined) return null;
     const rows = EmailVerifiedRow.array().parse(
@@ -1458,7 +1267,6 @@ export class AuthService {
     return staffTestRoleFor(this.staffTestRoster, row.email);
   }
 
-  /** One audit row for a live founder issuance. A non-founder writes nothing. */
   private async recordFounderScopeGrant(
     query: Queryable,
     userId: string,
@@ -1473,16 +1281,10 @@ export class AuthService {
     `;
   }
 
-  /**
-   * Session scopes, the owner pay grant, then the configured founder grant.
-   * The pay lookup is a network call. Do not call this inside a session transaction.
-   * Step-up does not call this: a step-up token never receives founder scopes.
-   */
   private async scopesFor(userId: string, mfa: boolean, sessionId: string, extra: readonly Scope[] = [], query?: Sql): Promise<Scope[]> {
     return (await this.sessionGrant(userId, mfa, sessionId, extra, query)).scopes;
   }
 
-  /** `scopesFor`, with a TEST staff member's `staffPermissions` claim beside the scopes (local and test stacks only). */
   private async sessionGrant(
     userId: string,
     mfa: boolean,
@@ -1513,19 +1315,11 @@ export class AuthService {
     };
   }
 
-  /** Count a sign-in attempt (see attempt-lockout.ts); log once when this attempt is the one that sets a lock. */
   private async reserve(userId: string, kind: AttemptKind): Promise<void> {
     const { lockedForSeconds } = await reserveAttempt(this.sql, userId, kind);
     if (lockedForSeconds !== null) this.log.warn({ userId, kind, lockedForSeconds }, 'identity.account_locked');
   }
 
-  /**
-   * The user's TOTP secret in the clear, or null when the stored value cannot be
-   * opened (key lost / rotated, corrupt ciphertext). Null makes the caller fall
-   * through to recovery codes, so a lost key does not make the account
-   * unrecoverable. The caller still answers `auth.mfa_invalid` on failure, so
-   * nothing about the stored value reaches the client. One warn line, id only.
-   */
   private tryOpenTotpSecret(userId: string, stored: string): string | null {
     try {
       return materializeTotpSecret(this.totpSecretKey, stored);
@@ -1535,12 +1329,6 @@ export class AuthService {
     }
   }
 
-  /**
-   * Check a TOTP or recovery code for a user whose `mfa` attempt is already
-   * reserved. Throws `auth.mfa_invalid` when neither matches. Answers null for
-   * an authenticator code, and the count of codes left when a recovery code was
-   * spent, so the person can be told (I-signin-sessions-12).
-   */
   private async verifyMfaCode(userId: string, storedSecret: string, code: string): Promise<{ recoveryCodesLeft: number } | null> {
     const secret = this.tryOpenTotpSecret(userId, storedSecret);
     if (secret !== null && matchTotpStep(secret, code) !== null) {
@@ -1553,7 +1341,6 @@ export class AuthService {
   }
 
   async register(input: RegisterInput): Promise<SessionTokens> {
-    // No account is made while the blocked-countries list is not set (J-identity-22 #1).
     this.assertCountryListSet();
     policyRefusal(() => {
       assertPasswordShape(input.password);
@@ -1565,7 +1352,6 @@ export class AuthService {
     return this.finishRegistration(userId, input);
   }
 
-  /** The user, profile and rank rows of a new account, inside the caller's transaction. */
   private async insertNewUser(tx: Queryable, input: RegisterInput, passwordHash: string): Promise<string> {
     const handleLower = input.handle.toLowerCase();
     const emailLower = input.email.toLowerCase();
@@ -1600,14 +1386,6 @@ export class AuthService {
     return id;
   }
 
-  /**
-   * STAFF FIRST CONNECTION (J-ops-console-09 #2). An invited staff member sets their own password: this makes their
-   * identity account with the invited email, already confirmed (the one-time token reached that mailbox), and runs
-   * `claim` in the same transaction so the token is spent and the staff record bound to the account, or neither.
-   * The password passes the same rules as every sign-up. No session is opened: they sign in to the console after. As at
-   * sign-up, the browser it happened on (`deviceKey`, when it holds one) is trusted, so that first sign-in is not asked
-   * to approve itself.
-   */
   async registerInvitedStaff(
     input: { email: string; password: string; deviceKey?: string | null },
     claim: (tx: Queryable, userId: string) => Promise<void>,
@@ -1645,7 +1423,6 @@ export class AuthService {
     return userId;
   }
 
-  /** After the account is committed: announce it, award the first XP, open a (non-MFA) session. */
   private async finishRegistration(userId: string, input: RegisterInput): Promise<SessionTokens> {
     await this.bus.publish(
       'userCreated',
@@ -1659,7 +1436,6 @@ export class AuthService {
       xpDelta: 50,
       idempotencyKey: `identity.registered:${userId}`,
     });
-    // Sign-up trusts the device it happened on, so the first sign-in is never asked to approve itself.
     const device = await trustDevice(this.sql, this.newDevicePolicy, {
       userId,
       label: deviceLabel(currentUserAgent()),
@@ -1671,27 +1447,6 @@ export class AuthService {
     return { ...session, deviceKey: device.key };
   }
 
-  /**
-   * FOUNDER ENROLMENT (`auth.registerFounder`, src/auth/founder-enrolment.ts).
-   *
-   * Creates an ordinary account, exactly like `register`, but gated by a
-   * single-use invite instead of REGISTRATION_OPEN. The new account is NOT
-   * privileged until the founder pair is pinned to its id, so the session may
-   * enrol its first factor the normal way (factor-gate.ts is untouched).
-   *
-   * Order matters. The cheap refusals come first, before the argon2 hash that an
-   * attacker could otherwise make us pay for with a bad code:
-   *   closed (not configured, or the pair is pinned) → invalid → expired → used.
-   * The invite is then consumed in the SAME transaction as the user insert,
-   * behind a per-invite advisory lock, with the primary key as the backstop: one
-   * invite makes one account and a race has exactly one winner. The losing
-   * transaction rolls back its user row.
-   *
-   * Logging: one audit line, `founder.enrolled {userId}`. The invite, its hash
-   * and the password are never logged, and the hash is never put next to an
-   * email. The durable record is the `founder_invites_used` row (hash → user,
-   * time), which is immutable.
-   */
   async registerFounder(
     input: RegisterInput & { invite: string },
     config: FounderEnrolmentConfig | undefined,
@@ -1717,10 +1472,7 @@ export class AuthService {
       userId = await transaction(
         this.sql,
         async (tx) => {
-          // Serialise every attempt on this invite, so the loser of a race gets
-          // `invite_used` (not a unique-violation 500) and never half-creates a user.
           await tx`SELECT pg_advisory_xact_lock(hashtextextended(${`founder-invite:${hash}`}, 0))`;
-          // Re-read under the lock: the pair may have been pinned, the invite spent, while we hashed.
           if (await this.founderPairPinned(tx)) throw closed();
           if (await this.founderInviteSpent(tx, hash)) throw usedError();
           const id = await this.insertNewUser(tx, input, passwordHash);
@@ -1733,7 +1485,6 @@ export class AuthService {
         { isolation: 'read committed' },
       );
     } catch (err) {
-      // Two founders racing different invites for the same handle/email: the unique index decides.
       if (isUniqueViolation(err)) {
         if (/founder_invites_used/.test(uniqueConstraintName(err))) throw usedError();
         throw new AuthError(
@@ -1747,11 +1498,6 @@ export class AuthService {
     return this.finishRegistration(userId, input);
   }
 
-  /**
-   * Is founder enrolment open right now? True only while ALL hold: the invites
-   * are configured (hashes and expiry), the founder pair is not pinned, the
-   * expiry has not passed, and at least one invite is unspent. Reveals nothing else.
-   */
   async founderEnrolmentOpen(config: FounderEnrolmentConfig | undefined, now: Date = new Date()): Promise<boolean> {
     if (!config) return false;
     if (now.getTime() >= config.expiresAt.getTime()) return false;
@@ -1762,7 +1508,6 @@ export class AuthService {
     return (spent[0]?.n ?? 0) < config.hashes.length;
   }
 
-  /** The founder pair is pinned permanently by the first verified boot (founder-controls.ts). */
   private async founderPairPinned(q: Queryable): Promise<boolean> {
     const rows = PinnedRow.array().parse(await q`SELECT true AS pinned FROM founder_control_configuration LIMIT 1`);
     return rows.length > 0;
@@ -1783,8 +1528,6 @@ export class AuthService {
   }): Promise<SessionTokens> {
     this.assertCountryListSet();
     const user = await this.passFirstFactor(input);
-    // A locked-out reset whose wait has passed completes at a sign-in by password alone: the authenticator app goes, with
-    // every session. A sign-in that brings a code is the person who still has the app or a recovery code.
     const reset = user.totp_secret !== null && !input.totpCode && (await completeDueMfaReset(this.mfaResetDeps(), user.id));
     if (reset) await syncNavigatorSessionsClosedForUser(this.sql, user.id);
     const { mfa, recoveryCodesLeft } = await this.passSecondStep(reset ? { ...user, totp_secret: null } : user, input.totpCode);
@@ -1793,20 +1536,11 @@ export class AuthService {
     return withSecondStep(session, device.deviceKey, recoveryCodesLeft);
   }
 
-  /**
-   * The password or a passkey alone, for a signed-out appeal (I-account-lifecycle-12, J-identity-11 #5): the same lockout
-   * and the same answer for an unknown name and a wrong proof as sign-in, and the account's state only once the proof
-   * verified. It opens no session and spends no second factor: an appeal only asks staff to look again.
-   */
   async proveAppellant(input: { identifier: string } & OwnerProof): Promise<{ userId: string; status: 'active' | 'frozen' | 'closed' }> {
     const user = 'passkey' in input ? await this.verifyPasskey(input.identifier, input.passkey) : await this.verifyFirstFactor(input);
     return { userId: user.id, status: user.status === 'active' ? 'active' : accountStateOf(user.status).accountState };
   }
 
-  /**
-   * The password as the first factor, for sign-in and for the locked-out reset: counted on the password lockout before it
-   * is checked, the same answer for an unknown name and a wrong password, the account state named only after it verified.
-   */
   private async passFirstFactor(input: { identifier: string; password: string }): Promise<{
     id: string;
     password_hash: string;
@@ -1816,23 +1550,14 @@ export class AuthService {
     webauthn_creds: unknown;
   }> {
     const user = await this.verifyFirstFactor(input);
-    // Named only to someone who just proved the password, so the state is never a probe. A closed
-    // account cannot be restored (founder-controls.ts `restore.not_permitted`); a frozen one can.
-    // After recordSuccess, so the owner of a frozen account is never locked out of reading why.
     if (user.status !== 'active') throw new AuthError(`Account is ${user.status}`, 'auth.account_frozen', accountStateOf(user.status));
-    // The password verified, so its hash is upgraded now, whichever second step follows (a passkey one never comes back here).
     if (await needsRehash(user.password_hash)) {
       const upgraded = await hashPassword(input.password);
-      // The same password in a stronger hash, not a change to the record: updated_at stays (the restore watermark reads it).
       await this.sql`UPDATE users SET password_hash = ${upgraded} WHERE id = ${user.id}`;
     }
     return user;
   }
 
-  /**
-   * The password checked, whatever the account's state (named by its handle, its email or the phone it signs in with): counted on the lockout first, the same answer for an unknown name
-   * and a wrong password, and the counter cleared once it verified. The caller decides what the state allows.
-   */
   private async verifyFirstFactor(input: { identifier: string; password: string }): Promise<{
     id: string;
     password_hash: string;
@@ -1847,10 +1572,6 @@ export class AuthService {
          OR id = (SELECT user_id FROM signin_phones WHERE phone = ${signinPhone(input.identifier)})`,
     );
     const user = rows.length === 1 ? rows[0] : undefined;
-    // Reserve the password guess BEFORE verifying it (see attempt-lockout.ts). Unknown
-    // identifiers have no row and keep answering `invalid_credentials`. A locked
-    // account still pays the password-hash cost (against the dummy hash) so timing
-    // does not separate locked from wrong from unknown.
     let locked: AuthError | undefined;
     if (user) {
       try {
@@ -1864,20 +1585,10 @@ export class AuthService {
     const passwordOk = await verifyPassword(storedHash, input.password);
     if (locked) throw locked;
     if (!user || !passwordOk) throw new AuthError('Invalid credentials', 'auth.invalid_credentials');
-    // The password verified: it is no longer a guess. Clear its counter NOW, before the
-    // two-step TOTP flow (password first, code second), so a correct password is never
-    // left counting against the owner. The mfa counter is separate and stays.
     await recordSuccess(this.sql, user.id, 'password');
     return user;
   }
 
-  /**
-   * The second step after a first factor (the password, a mailed code or a linked provider). An account with an
-   * authenticator needs its code; a passkey that answers for sign-in is offered beside it, and is the second step on its
-   * own when the account asked for a passkey after its password (I-signin-sessions-10). With no code sent, the refusal
-   * names the steps that answer and carries a passkey challenge for `loginSecondStepPasskey`. Returns whether a second
-   * factor passed here, and how many recovery codes are left when the code given was one of them.
-   */
   private async passSecondStep(
     user: { id: string; totp_secret: string | null; passkey_second_step: boolean; webauthn_creds: unknown },
     totpCode: string | undefined,
@@ -1893,35 +1604,25 @@ export class AuthService {
       });
     }
     if (user.totp_secret) {
-      // Counted before the code is looked at; a locked account is refused here without consuming a step or a recovery code.
       await this.reserve(user.id, 'mfa');
       const recovery = await this.verifyMfaCode(user.id, user.totp_secret, totpCode!);
       await recordSuccess(this.sql, user.id, 'mfa');
-      // The app or a recovery code still works for this person: a locked-out reset of it stops, with its notice.
       await stopMfaResetByProof(this.mfaResetDeps(), user.id);
       return { mfa: true, ...recovery };
     }
     if (passkeyStep) {
-      // A code sent to an account that asked for a passkey and has no authenticator is a wrong second step.
       await this.reserve(user.id, 'mfa');
       throw new AuthError('Invalid two-factor code', 'auth.mfa_invalid');
     }
     return { mfa: false };
   }
 
-  /** A single-use passkey challenge for the second step, bound to the account whose password just verified. */
   private async secondStepChallenge(userId: string, credentials: readonly StoredWebAuthnCredential[]): Promise<AuthenticationOptionsJSON> {
     const challenge = generateChallenge();
     await this.challenges.put('second-step', challenge, userId, SECOND_STEP_CHALLENGE_TTL_MS);
     return createAuthenticationOptions(this.webauthn, credentials, challenge);
   }
 
-  /**
-   * The second step by passkey (I-signin-sessions-10), after `login` answered `auth.mfa_required` with a passkey
-   * challenge. The challenge names the account; only a passkey of that account that answers for sign-in is accepted, so
-   * another person's passkey, or this person's passkey bound to other actions, is refused. Each try counts on the same
-   * MFA lockout as a code. The session it opens has passed two factors.
-   */
   async loginSecondStepPasskey(input: {
     credential: AuthenticationResponseJSON;
     device?: string;
@@ -1934,7 +1635,6 @@ export class AuthService {
     const clientChallenge = readClientChallenge(input.credential.response.clientDataJSON);
     if (!clientChallenge) return refuse();
     const held = await this.challenges.take(clientChallenge, 'second-step');
-    // An expired or spent challenge (or one this service never issued) asks for the password again.
     if (!held?.userId) throw new AuthError('This sign-in step timed out', 'auth.second_step_expired');
     const userId = held.userId;
     const [user] = StatusRow.array().parse(await this.sql`SELECT status FROM users WHERE id = ${userId}`);
@@ -1953,11 +1653,6 @@ export class AuthService {
     return device.deviceKey ? { ...session, deviceKey: device.deviceKey } : session;
   }
 
-  /**
-   * Open a session for an account whose identity a trusted outside party has just confirmed (a linked
-   * provider identity). The second factor is still required: an account with TOTP needs its code,
-   * counted and checked the same way as `login`, and a session without one is not marked `mfa`.
-   */
   async signInVerifiedIdentity(
     userId: string,
     input: { totpCode?: string; device?: string; ip?: string; deviceKey?: string | null },
@@ -1966,7 +1661,6 @@ export class AuthService {
       await this.sql`SELECT id, status, totp_secret, passkey_second_step, webauthn_creds FROM users WHERE id = ${userId}`,
     );
     if (!user) throw new AuthError('Invalid credentials', 'auth.invalid_credentials');
-    // The provider proved the identity, so the state is named as on password sign-in.
     if (user.status !== 'active') throw new AuthError(`Account is ${user.status}`, 'auth.account_frozen', accountStateOf(user.status));
     const { mfa, recoveryCodesLeft } = await this.passSecondStep(user, input.totpCode);
     const device = await this.gateDeviceAfterSecondStep(user.id, { mfa, recoveryCodesLeft }, input.deviceKey);
@@ -1974,23 +1668,14 @@ export class AuthService {
     return withSecondStep(session, device.deviceKey, recoveryCodesLeft);
   }
 
-  /** Wallet messages are written for the same origins passkeys answer on (WEBAUTHN_ORIGIN). */
   walletConfig(): WalletConfig {
     return { origins: [this.webauthn.origin].flat() };
   }
 
-  /**
-   * Wallet sign-in, step 1 (I-account-lifecycle-07): the message the wallet signs. The same answer for a wallet that is
-   * linked and one that is not, so it tells a caller nothing.
-   */
   async walletSigninChallenge(input: { address: string; chainId: number; origin?: string }) {
     return startWalletChallenge(this.sql, this.walletConfig(), { purpose: 'signin', ...input });
   }
 
-  /**
-   * Wallet sign-in, step 2: a signature from a wallet the account linked proves the person, as a linked provider does,
-   * and the second step still follows. An unlinked wallet is refused as a wrong password is.
-   */
   async loginWithWallet(input: {
     flowId: string;
     message: string;
@@ -2010,10 +1695,6 @@ export class AuthService {
     });
   }
 
-  /**
-   * The sign-in (`fam`) and trusted device (`dev`) of the user's own live session, for a token minted from it outside
-   * sign-in and refresh (step-up). A session that is not the user's, was revoked or has expired mints nothing.
-   */
   private async sessionClaimsOf(userId: string, sessionId: string): Promise<{ familyId: string; trustedDeviceId: string | null }> {
     const rows = SessionClaimsRow.array().parse(
       await this.sql`
@@ -2030,7 +1711,6 @@ export class AuthService {
     userId: string,
     options: { device?: string | undefined; ip?: string | undefined; mfa: boolean; trustedDeviceId?: string | null },
   ): Promise<SessionTokens> {
-    // Every door that opens a session (password, code, passkey, wallet, provider, device approval, sign-up) ends here.
     this.assertCountryListSet();
     const refreshToken = generateToken(48);
     const expiresAt = new Date(Date.now() + this.tokens.refreshTtlSeconds * 1000);
@@ -2039,7 +1719,6 @@ export class AuthService {
       async (tx) => {
         const [user] = StatusRow.array().parse(await tx`SELECT status FROM users WHERE id = ${userId} FOR UPDATE`);
         if (!user || user.status !== 'active') throw new AuthError('Account is unavailable', 'auth.account_frozen');
-        // The owner's device limit (I-signin-sessions-06): a sign-in beyond it ends the oldest device, under the users lock.
         const endedIds = await endOldestBeyondLimit(tx, userId, this.sessionLimits.maxConcurrent);
         const rows = NewSessionRow.array().parse(
           await tx`INSERT INTO sessions (user_id, refresh_hash, device, ip, user_agent, mfa, expires_at, trusted_device_id) VALUES (${userId}, ${hashToken(refreshToken)}, ${options.device ?? null}, ${options.ip ?? currentRequestIp()}, ${currentUserAgent()}, ${options.mfa}, ${expiresAt}, ${options.trustedDeviceId ?? null}) RETURNING id, family_id`,
@@ -2049,8 +1728,6 @@ export class AuthService {
       { isolation: 'read committed' },
     );
     if (inserted.endedIds.length > 0) {
-      // One at a time: each close takes the founder-controls lock, so a first sign-in under a new limit that ends many
-      // devices never holds many connections waiting on it.
       for (const id of inserted.endedIds) await syncNavigatorSessionClosed(this.sql, id);
       this.log.warn(
         { userId, endedSessions: inserted.endedIds.length, maxDevices: this.sessionLimits.maxConcurrent },
@@ -2060,9 +1737,7 @@ export class AuthService {
     const sessionId = inserted.rows[0]!.id;
     const familyId = inserted.rows[0]!.family_id;
     void syncNavigatorSessionOpen(this.sql, sessionId, userId);
-    // The location signal (BK-safe-01): kept only under the person's consent, and never fails the sign-in.
     await recordSignInSignal(this.sql, { userId, sessionId, region: currentRequestRegion() }, (detail, msg) => this.log.warn(detail, msg));
-    // Pay is not on the sign-in path. A slow or refused claim must not delay or fail the session.
     void this.claimConfirmedEmailInvites(userId).catch((err: unknown) => {
       this.log.warn({ userId, reason: err instanceof Error ? err.name : 'error' }, 'merchant email invite claim failed');
     });
@@ -2087,12 +1762,9 @@ export class AuthService {
 
   async refresh(
     refreshToken: string,
-    /** `idle`: the app saw no use since its last refresh (its timer in an unused tab), so the idle time keeps running. */
     options: { device?: string; ip?: string; idle?: boolean } = {},
   ): Promise<SessionTokens> {
     const hash = hashToken(refreshToken);
-    // Resolve the owner grant before the row lock. A pay round trip must not
-    // sit inside the session transaction.
     const peek = this.ownerPayScopeSource
       ? UserIdRow.array().parse(await this.sql`SELECT user_id FROM sessions WHERE refresh_hash = ${hash} LIMIT 1`)
       : [];
@@ -2125,9 +1797,6 @@ export class AuthService {
         const session = rows[0];
         if (!session) throw new AuthError('Session not found', 'auth.session_invalid');
         if (session.revoked) {
-          // disable-user freezes the account and leaves sessions live, so the
-          // successor of a rotation inside the grace window is still usable.
-          // Refuse before any token is minted, and revoke that successor here.
           if (session.user_status !== 'active') {
             if (session.successor_id) {
               await tx`UPDATE sessions SET revoked = true WHERE id = ${session.successor_id}`;
@@ -2137,7 +1806,6 @@ export class AuthService {
           const grace = await this.graceTokens(tx, session, session.user_id === peekedUserId ? peekedScopes : null);
           if (grace) return { kind: 'grace', tokens: grace };
           const recovered = await this.recoverTokens(tx, session, session.user_id === peekedUserId ? peekedScopes : null, options.device);
-          // A lost reply recovered after the device sat idle past its limit: that sign-in ends, as a refresh would.
           if (recovered === 'idle') return { kind: 'idle', sessionId: session.successor_id ?? session.id };
           if (recovered) {
             return {
@@ -2149,11 +1817,6 @@ export class AuthService {
               ageSeconds: recovered.ageSeconds,
             };
           }
-          // A rotation stamps the predecessor. Presenting that token again,
-          // outside the grace window and outside a published recovery window,
-          // is reuse and burns every live session. Logout and other explicit
-          // revokes leave no stamp: the token is dead, and saying so must not
-          // sign the person out elsewhere.
           if (!session.rotated_at && !session.successor_id) {
             throw new AuthError('Session not found', 'auth.session_invalid');
           }
@@ -2167,8 +1830,6 @@ export class AuthService {
           await tx`UPDATE sessions SET revoked = true WHERE id = ${session.id}`;
           return { kind: 'frozen', userId: session.user_id, sessionId: session.id, status: session.user_status };
         }
-        // Idle sign-out (I-signin-sessions-06): the shorter of the owner's and the person's own, measured by the database
-        // clock from this sign-in's last refresh. Past it, this sign-in ends and the person signs in again.
         const idleLimit = this.idleLimitFor(session.idle_signout_seconds);
         if (idleLimit !== null && session.idle_for > idleLimit) {
           await tx`UPDATE sessions SET revoked = true WHERE id = ${session.id}`;
@@ -2176,23 +1837,15 @@ export class AuthService {
         }
         const rotatedAt = new Date();
         await tx`UPDATE sessions SET revoked = true, last_used_at = now(), rotated_at = ${rotatedAt} WHERE id = ${session.id}`;
-        // The row that still holds a sealed copy of THIS session's refresh token
-        // is no longer pointing at the tip. Drop that copy in the same transaction,
-        // scoped to the user so it uses sessions_user_idx.
         await clearPredecessorSeal(tx, session.user_id, session.id);
         const nextToken = generateToken(48);
-        // Absolute lifetime of the family (I-signin-sessions-06, ENGINE X-8): a rotation never extends the expiry the
-        // family's first login was given, so refreshing cannot keep a family alive forever. The owner's own absolute
-        // lifetime setting is not published, so the refresh TTL measured from the first login is the bound.
         const expiresAt = new Date(Math.min(Date.now() + this.tokens.refreshTtlSeconds * 1000, session.expires_at.getTime()));
-        // The successor stays on the predecessor's trusted device (I-signin-sessions-07).
         const nextSession = IdRow.array().parse(
           await tx`INSERT INTO sessions (user_id, family_id, refresh_hash, device, ip, user_agent, mfa, expires_at, trusted_device_id, active_at) VALUES (${session.user_id}, ${session.family_id}, ${hashToken(nextToken)}, ${options.device ?? session.device}, ${options.ip ?? currentRequestIp() ?? session.ip}, ${currentUserAgent() ?? session.user_agent}, ${session.mfa}, ${expiresAt}, ${session.trusted_device_id}, ${options.idle === true ? session.active_since : null}) RETURNING id`,
         );
         const sessionId = nextSession[0]!.id;
         await tx`UPDATE sessions SET successor_id = ${sessionId}, successor_refresh = ${sealRefreshToken(this.tokens.secret, nextToken)} WHERE id = ${session.id}`;
         const { tier, tradingCleared } = await this.sessionTier(session.user_id, tx);
-        // Pay was resolved before the row lock. Do not call svc-pay again inside this transaction.
         const payScopes = session.user_id === peekedUserId && peekedScopes ? peekedScopes : this.defaultScopes();
         const decided = await this.founderScopesOn(payScopes, session.user_id, session.mfa, tx, {});
         await this.recordFounderScopeGrant(tx, session.user_id, sessionId, decided.founder, decided.granted);
@@ -2263,18 +1916,6 @@ export class AuthService {
     return result.tokens;
   }
 
-  /**
-   * Second tab, same cookie, inside the grace window. The row lock on the
-   * predecessor serialises two refreshes: the loser sees the successor the
-   * winner committed and returns that refresh token plus a new access token
-   * for the same successor session. Outside the window the caller either
-   * recovers a lost reply or burns the family.
-   */
-  /**
-   * The idle sign-out that applies to one account: the shorter of the owner's and the person's own. A stored own value
-   * shorter than one access token's life (the access lifetime was raised after it was saved) counts as that life, so a
-   * person using the app is never signed out between two refreshes.
-   */
   private idleLimitFor(ownSeconds: number | null): number | null {
     const own = ownSeconds === null ? null : Math.max(ownSeconds, this.tokens.accessTtlSeconds);
     return effectiveIdleSeconds(this.sessionLimits.idleSeconds, own);
@@ -2326,13 +1967,6 @@ export class AuthService {
     };
   }
 
-  /**
-   * Lost reply, past the grace window, inside the owner-published recovery
-   * window. Same row locks as `refresh`: the predecessor is already locked,
-   * and the successor is locked here, so a concurrent rotation of that
-   * successor cannot commit beside this read. Any doubt returns null and the
-   * caller burns the family. Does not rotate, revoke, or insert.
-   */
   private async recoverTokens(
     tx: Queryable,
     session: {
@@ -2401,11 +2035,6 @@ export class AuthService {
     };
   }
 
-  /**
-   * Open a sealed successor token only while it is still inside the longer of
-   * the grace and recovery windows. Older ciphertext is ignored even if the
-   * column still holds it. A bad seal returns null (fail closed).
-   */
   private openSealedSuccessor(rotatedAt: Date, sealed: string): string | null {
     const age = Date.now() - rotatedAt.getTime();
     if (!Number.isFinite(age)) return null;
@@ -2414,11 +2043,6 @@ export class AuthService {
     return openRefreshToken(this.tokens.secret, sealed);
   }
 
-  /**
-   * The device check applies only when the predecessor stored a label and the
-   * request carries one. A mismatch, or a request device that is not a string,
-   * refuses recovery.
-   */
   private deviceAllowsRecovery(stored: string | null, presented: string | undefined): boolean {
     if (presented !== undefined && typeof presented !== 'string') return false;
     const storedLabel = typeof stored === 'string' && stored.length > 0 ? stored : null;
@@ -2477,33 +2101,6 @@ export class AuthService {
     return result.count;
   }
 
-  /**
-   * CHANGE PASSWORD (signed-in user).
-   *
-   * Failures this prevents:
-   *  - a stolen session (or a leaked API key) taking the account over by setting a
-   *    new password: it needs the CURRENT password, and an API key / sub-account
-   *    principal is refused outright (it is not a person at a keyboard);
-   *  - a stolen password plus a non-MFA session doing the same on an account that
-   *    has a second factor: any TOTP / passkey on the account requires the `mfa`
-   *    claim (TOTP or passkey login, or a fresh `auth.stepUp` token). An account
-   *    with NO second factor may change the password with the current one alone;
-   *  - the current password being brute-forced through this door: the guess is
-   *    reserved on the same per-account `password` counter as login BEFORE it is
-   *    verified, so the two doors share one budget;
-   *  - the old password living on in other devices: every OTHER session is revoked
-   *    in the same transaction as the hash update. The calling session stays.
-   *
-   * Order: gate (delegated / MFA) → reserve → verify current → policy → not-the-same
-   * → one transaction (re-check the hash we verified, write, revoke others, clear
-   * the counter). A wrong current password answers `auth.invalid_credentials`,
-   * identical to login. Entitlements (`operatorStatus`) are not touched: this writes
-   * only `users.password_hash` and `sessions`.
-   *
-   * AUDIT: no durable auth-audit table or password-changed bus event exists yet, so
-   * the record is the service's structured log line `auth.password_changed`
-   * (same sink as `identity.account_locked`). User id and counts only, never a secret.
-   */
   async changePassword(input: {
     userId: string;
     sessionId: string;
@@ -2512,7 +2109,6 @@ export class AuthService {
     newPassword: string;
   }): Promise<void> {
     const { userId, sessionId, actor } = input;
-    // Delegated principals first: refused before any lookup, so it cannot probe ids.
     if (actor.delegated) {
       throw new AuthError('Sign in yourself to change your password; an API key or sub-account cannot', 'auth.mfa_required');
     }
@@ -2522,22 +2118,14 @@ export class AuthService {
     const user = rows[0];
     if (!user) throw new AuthError('User not found', 'auth.not_found');
     if (user.status !== 'active') throw new AuthError(`Account is ${user.status}`, 'auth.account_frozen');
-    // Second factor on the account, or a privileged identity (founder pair / `admin:*`
-    // scope, which never gets the no-factor exception): the session must have passed it. Checked before the
-    // reservation so a missing step-up never spends the password budget.
     if ((accountHasSecondFactor(user) || actor.privileged) && !actor.mfa) {
       throw new AuthError('Verify with your second factor before changing your password', 'auth.mfa_required');
     }
-    // The owner's security lock (W-withdraw-09) stops password changes. Checked before the reservation so a locked
-    // account spends no guess; re-checked under the row lock below, which is the authority.
     await assertNotSecurityLocked(this.sql, userId);
-    // Count the guess BEFORE verifying it (see attempt-lockout.ts); a locked account is refused here.
     await this.reserve(userId, 'password');
     if (!(await verifyPassword(user.password_hash, input.currentPassword))) {
       throw new AuthError('Invalid credentials', 'auth.invalid_credentials');
     }
-    // The current password verified, so it is no longer a guess: a policy or same-password
-    // refusal below must not count toward the lock.
     await recordSuccess(this.sql, userId, 'password');
     try {
       assertPasswordShape(input.newPassword);
@@ -2553,7 +2141,6 @@ export class AuthService {
     const nextHash = await hashPassword(input.newPassword);
     const { revokedIds, noticed } = await transaction(this.sql, async (tx) => {
       const locked = PasswordStatusRow.array().parse(await tx`SELECT password_hash, status FROM users WHERE id = ${userId} FOR UPDATE`);
-      // A parallel change already moved the hash: the password we verified is no longer the current one.
       if (!locked[0] || locked[0].password_hash !== user.password_hash) {
         throw new AuthError('Invalid credentials', 'auth.invalid_credentials');
       }
@@ -2571,55 +2158,40 @@ export class AuthService {
       const noticed = await queuePasswordChangedNotice(tx, { userId, now: this.passwordResetNow() });
       return { revokedIds: revoked.map((r) => r.id), noticed };
     });
-    // The change has committed: a relay that fails to start now must not make it look refused. The timer relay sends it.
     if (noticed) await Promise.resolve(this.mailRelayTrigger?.()).catch(() => undefined);
     for (const id of revokedIds) await syncNavigatorSessionClosed(this.sql, id);
     this.log.warn({ userId, sessionId, otherSessionsRevoked: revokedIds.length }, 'auth.password_changed');
   }
 
-  /**
-   * Signed-out reset, step 1. Same answer for every address. No session, no hash change.
-   * The one-time code goes to the mail port only.
-   */
   async requestPasswordReset(input: { email: string; sourceIp?: string | undefined }): Promise<{ accepted: true }> {
     return requestPasswordReset(this.resetDeps(), input);
   }
 
-  /** The owner's reset request cap and window, or null while the reset is unwired. The same for every visitor. */
   passwordResetLimits(): PasswordResetLimits | null {
     return passwordResetLimits(this.resetDeps());
   }
 
-  /** Same shape as `requestPasswordReset`: the username goes to a known address, a notice (if on) to any other. */
   async requestHandleRecovery(input: { email: string; sourceIp?: string | undefined }): Promise<{ accepted: true }> {
     return requestHandleRecovery(this.resetDeps(), input);
   }
 
-  /** Signed-in. Mails a one-time link to this account's own address. Never returns the token. */
   async requestEmailConfirmation(input: { userId: string; sourceIp?: string | undefined }): Promise<{ accepted: true }> {
     return requestEmailConfirmation(this.emailConfirmDeps(), input);
   }
 
-  /** Public link. Sets `email_verified_at` once for the account the token was issued to. */
   async confirmEmail(input: { token: string }): Promise<{ userId: string }> {
     const confirmed = await confirmEmail(this.emailConfirmDeps(), input);
     await this.claimConfirmedEmailInvites(confirmed.userId);
     return confirmed;
   }
 
-  /** Signed-in. The six-digit code from the newest confirmation mail sets `email_verified_at`, as the link does. */
   async confirmEmailCode(input: { userId: string; code: string }): Promise<{ userId: string }> {
     const confirmed = await confirmEmailCode(this.emailConfirmDeps(), input);
     await this.claimConfirmedEmailInvites(confirmed.userId);
     return confirmed;
   }
 
-  /**
-   * Signed-out reset, step 2. A correct proof replaces the hash and ends every
-   * session. This call does not sign the person in.
-   */
   async completePasswordReset(input: { email?: string | undefined; code: string; newPassword: string }): Promise<void> {
-    // From the mailed link the code comes alone (J-identity-03 #2); typed on the page, with the address.
     const result =
       input.email === undefined
         ? await completePasswordResetByCode(this.resetDeps(), { code: input.code, newPassword: input.newPassword })
@@ -2628,12 +2200,6 @@ export class AuthService {
     this.log.warn({ userId: result.userId, sessionsRevoked: result.sessionsRevoked }, 'auth.password_reset');
   }
 
-  /**
-   * Owner's own freeze. Needs the current password (counted like any password guess) or a passkey, and a signed-in person,
-   * never an API key or sub-account. Revokes every session and API key and records one open freeze in one
-   * transaction. A repeat while one is open changes nothing. A staff-frozen account may still self-freeze; this
-   * adds a state and never lifts the staff one. Moves no money and does not touch the ledger.
-   */
   async selfFreeze(
     input: { userId: string; actor: FactorActor; reason: SelfFreezeReason } & OwnerProof,
   ): Promise<{ frozen: true; reason: SelfFreezeReason; since: Date; changed: boolean }> {
@@ -2647,12 +2213,6 @@ export class AuthService {
     return { frozen: true, reason: result.reason, since: result.since, changed: result.changed };
   }
 
-  /**
-   * "My account is compromised" (I-signin-sessions-28, J-identity-13 #3). The same bar as the owner's own freeze: a
-   * signed-in person (never an API key or sub-account) and the current password, counted as a guess, or a passkey. Then, in one
-   * transaction, every session and API key ends, the owner's freeze (reason `compromise`) is set and one case opens
-   * (`account/compromise.ts`). While a case is open this returns it, after ending anything made since. Moves no money.
-   */
   async startCompromise(input: { userId: string; actor: FactorActor } & OwnerProof): Promise<OpenedCase> {
     if (input.actor.delegated) {
       throw new AuthError('Sign in yourself to secure your account; an API key or sub-account cannot', 'auth.mfa_required');
@@ -2664,19 +2224,11 @@ export class AuthService {
     return opened;
   }
 
-  /**
-   * The person's own password or passkey, for a change to their step-up extras (BK-safe-01). A password counts on the
-   * lockout like a sign-in. An API key or sub-account is refused: the person signs in themselves.
-   */
   async confirmOwner(input: { userId: string; actor: FactorActor } & OwnerProof): Promise<void> {
     if (input.actor.delegated) throw new AuthError('Sign in yourself; an API key or sub-account cannot', 'auth.mfa_required');
     await this.proveOwner(input.userId, input);
   }
 
-  /**
-   * The passkey challenge a signed-in person answers instead of typing their password (`proveOwner`). Its own challenge
-   * kind, so the answer never signs in and never confirms money out. As with the password, only a closed account is refused.
-   */
   async startOwnerProof(userId: string): Promise<AuthenticationOptionsJSON> {
     const [user] = PasskeyUserRow.array().parse(await this.sql`SELECT id, status, webauthn_creds FROM users WHERE id = ${userId}`);
     if (!user) throw new AuthError('User not found', 'auth.not_found');
@@ -2688,7 +2240,6 @@ export class AuthService {
     return createAuthenticationOptions(this.webauthn, credentialsFor(creds, 'security_change'), challenge);
   }
 
-  /** The signed-in person's password, counted on its lockout, or a passkey of theirs that answers for security changes. */
   private async proveOwner(userId: string, proof: OwnerProof): Promise<void> {
     const rows = PasswordStatusRow.array().parse(
       await this.sql`
@@ -2713,33 +2264,25 @@ export class AuthService {
     await recordSuccess(this.sql, userId, 'password');
   }
 
-  /** The database the account's own safety settings live in (account/safety.ts). */
   get safetySql(): Sql {
     return this.sql;
   }
 
-  /** The person's open compromised-account case, or null (J-identity-13 #3 to #5). */
   async compromiseCase(userId: string, actor: FactorActor): Promise<CompromiseCase | null> {
     if (actor.delegated) throw new AuthError('Sign in yourself; an API key or sub-account cannot', 'auth.mfa_required');
     return readCompromiseCase(this.sql, userId);
   }
 
-  /** A stolen-funds report as a note on the open case (J-identity-13 #5). Moves no money. */
   async reportStolenFunds(input: { userId: string; actor: FactorActor; body: string; clientRequestId: string }) {
     if (input.actor.delegated) throw new AuthError('Sign in yourself; an API key or sub-account cannot', 'auth.mfa_required');
     return reportStolenFunds(this.sql, input);
   }
 
-  /** The person reviewed their devices or addresses while the case is open (J-identity-13 #4). */
   async markCompromiseReviewed(input: { userId: string; actor: FactorActor; item: CompromiseReviewItem }) {
     if (input.actor.delegated) throw new AuthError('Sign in yourself; an API key or sub-account cannot', 'auth.mfa_required');
     return markCompromiseReviewed(this.sql, input);
   }
 
-  /**
-   * The freeze link a security notice carried (I-account-lifecycle-08, J-identity-11 #2). No sign-in: the token is the
-   * proof. The first use runs the same freeze as `selfFreeze`; a later use returns the stored result.
-   */
   async redeemFreezeLink(input: { token: string }): Promise<FreezeLinkResult> {
     const result = await redeemFreezeLink(this.sql, input);
     if (result.changed) await syncNavigatorSessionsClosedForUser(this.sql, result.userId);
@@ -2747,10 +2290,6 @@ export class AuthService {
     return result;
   }
 
-  /**
-   * The owner's freeze as another service reads it (`selfFreezeStateSchema`, `GET /internal/self-freeze/:userId`), or
-   * null for an unknown user, which the caller refuses on. It reads the same open freeze as `selfFreezeStatus`.
-   */
   async selfFreezeState(userId: string): Promise<SelfFreezeState | null> {
     const users = await this.sql`SELECT 1 FROM users WHERE id = ${userId}`;
     if (users.length === 0) return null;
@@ -2800,7 +2339,6 @@ export class AuthService {
     return { id: row.id, userId: row.user_id };
   }
 
-  /** Spend one recovery code under the row lock. Answers how many are left after it, or null when the code is not one. */
   private async tryRedeemRecoveryCode(userId: string, code: string): Promise<number | null> {
     const trimmed = code.trim();
     if (!trimmed) return null;
@@ -2828,24 +2366,20 @@ export class AuthService {
       if (!rows[0]) throw new AuthError('User not found', 'auth.not_found');
       const lastRaw = rows[0].totp_last_step;
       const lastStep = lastRaw === null || lastRaw === undefined ? null : BigInt(lastRaw);
-      // Only an unspent step matches: a fresh code equal to a spent step's code is still this step's code.
       const matched = matchTotpStep(secret, code, { ...(at ? { at } : {}), after: lastStep });
       if (matched === null) {
         throw new AuthError('Invalid two-factor code', 'auth.mfa_invalid');
       }
-      // A replay guard, not a change to the record: updated_at stays (the restore watermark reads it as a write).
       await tx`UPDATE users SET totp_last_step = ${matched.toString()} WHERE id = ${userId}`;
     });
   }
 
-  /** Whether `userId` already has TOTP or at least one passkey enrolled. */
   async hasSecondFactor(userId: string): Promise<boolean> {
     const rows = FactorGateRow.array().parse(await this.sql`SELECT totp_secret, webauthn_creds FROM users WHERE id = ${userId}`);
     if (!rows[0]) throw new AuthError('User not found', 'auth.not_found');
     return accountHasSecondFactor(rows[0]);
   }
 
-  /** Refuses `identity.security_locked` while the account's security lock holds (unlocked pre-check). */
   async assertNotSecurityLocked(userId: string): Promise<void> {
     await assertNotSecurityLocked(this.sql, userId);
   }
@@ -2864,8 +2398,6 @@ export class AuthService {
     const rows = TotpEnrolUserRow.array().parse(await this.sql`SELECT email, totp_secret, webauthn_creds FROM users WHERE id = ${userId}`);
     const user = rows[0];
     if (!user) throw new AuthError('User not found', 'auth.not_found');
-    // Gate first (a refused caller learns nothing about TOTP state), then the
-    // already-enrolled conflict. Unlocked: nothing is written here.
     await assertNotSecurityLocked(this.sql, userId);
     checkMayAddFactor({ totp_secret: user.totp_secret, webauthn_creds: user.webauthn_creds }, actor);
     if (user.totp_secret) throw new AuthError('Two-factor is already enrolled', 'auth.mfa_already_enrolled');
@@ -2885,8 +2417,6 @@ export class AuthService {
         'auth.totp_key_missing',
       );
     }
-    // Same transaction, same row lock as the write: "has no factor" cannot change
-    // between the check and the UPDATE (a parallel first-factor enrolment waits).
     const sealed = encryptTotpSecret(this.totpSecretKey, secret);
     const revokedIds = await transaction(
       this.sql,
@@ -2902,11 +2432,6 @@ export class AuthService {
           throw new AuthError('Two-factor is already enrolled', 'auth.mfa_already_enrolled');
         }
         await queueFactorChangedNotice(tx, { userId, change: 'totp_added', now: this.passwordResetNow() });
-        // Sessions opened before the second factor existed carry `mfa: false` and
-        // refresh copies that onto every rotation, so one stolen before enrolment
-        // would outlive it. The enrolling door names its own session; every other
-        // open session of the account is revoked. A caller with no session context
-        // (internal tooling, fixtures) names none and revokes nothing.
         if (actor.sessionId) {
           const revoked = IdRow.array().parse(
             await tx`UPDATE sessions SET revoked = true WHERE user_id = ${userId} AND revoked = false AND id <> ${actor.sessionId} RETURNING id`,
@@ -2961,12 +2486,7 @@ export class AuthService {
     } catch (err) {
       throw mapWebAuthnError(err);
     }
-    // Re-read under a row lock so this enrolment and a login's counter write in
-    // this service cannot overwrite each other's credential list. The writers in
-    // enroll-passkey.ts, verify-passkey.ts and unenroll-passkey.ts take the same
-    // lock, so the guarantee holds between all of them.
     const { existingCount, revokedIds } = await transaction(this.sql, async (tx) => {
-      // Locks the user row and applies the factor rule in the same transaction as the write.
       await assertMayAddFactor(tx, userId, actor, true);
       const locked = FactorGateRow.array().parse(await tx`SELECT totp_secret, webauthn_creds FROM users WHERE id = ${userId}`);
       if (!locked[0]) throw new AuthError('User not found', 'auth.not_found');
@@ -3002,31 +2522,22 @@ export class AuthService {
     return { credentialId: stored.credentialId };
   }
 
-  /**
-   * The sign-in page's passkey challenge, also for a signed-out appeal or authenticator reset. A frozen or closed account
-   * gets its own passkeys too: one of them proves the person, who is only then told the state.
-   */
   async startWebauthnAuthentication(identifier: string): Promise<AuthenticationOptionsJSON> {
-    // The decoy ids come from the server secret; without it the answer would be an empty list that gives accounts away.
     if (!this.tokens.secret) throw new AuthError('The sign-in secret is not set', 'auth.webauthn_unconfigured');
     const rows = PasskeyUserRow.array().parse(
       await this.sql`SELECT id, status, webauthn_creds FROM users WHERE handle = ${identifier} OR email = ${identifier}`,
     );
     const user = rows.length === 1 ? rows[0] : undefined;
     const challenge = generateChallenge();
-    // Passkeys bound to sign-in are the only ones offered when any is (passkey-purposes.ts).
     const creds = user ? credentialsFor(asCredentialList(user.webauthn_creds), 'signin') : [];
-    // Every identifier with no passkey gets decoys and a challenge with no user.
     const real = user !== undefined && creds.length > 0;
     await this.challenges.put('authentication', challenge, real ? user.id : null);
-    // Transport hints are left out of every answer so a real list and a decoy list have the same shape.
     const listed = real
       ? creds.map((c) => ({ credentialId: c.credentialId }) as StoredWebAuthnCredential)
       : decoyCredentialIds(this.tokens.secret, identifier).map((credentialId) => ({ credentialId }) as StoredWebAuthnCredential);
     return createAuthenticationOptions(this.webauthn, listed, challenge);
   }
 
-  /** Sign in with a passkey. A locked-out authenticator reset whose wait has passed completes here, as at a password sign-in. */
   async confirmWebauthnAuthentication(
     identifier: string,
     response: AuthenticationResponseJSON,
@@ -3044,17 +2555,12 @@ export class AuthService {
     return device.deviceKey ? { ...session, deviceKey: device.deviceKey } : session;
   }
 
-  /** A passkey as the first factor of an active account; the state of any other is named only after the passkey verified. */
   private async passPasskey(identifier: string, response: AuthenticationResponseJSON): Promise<{ id: string }> {
     const user = await this.verifyPasskey(identifier, response);
     if (user.status !== 'active') throw new AuthError(`Account is ${user.status}`, 'auth.account_frozen', accountStateOf(user.status));
     return user;
   }
 
-  /**
-   * The answer to `startWebauthnAuthentication`, whatever the account's state: the caller decides what the state allows.
-   * An unknown name and an account with no passkey were offered decoy ids, so they fail exactly like a wrong signature.
-   */
   private async verifyPasskey(identifier: string, response: AuthenticationResponseJSON): Promise<z.infer<typeof PasskeyUserRow>> {
     const rows = PasskeyUserRow.array().parse(
       await this.sql`SELECT id, status, webauthn_creds FROM users WHERE handle = ${identifier} OR email = ${identifier}`,
@@ -3072,17 +2578,6 @@ export class AuthService {
     return user;
   }
 
-  /**
-   * Verify a passkey assertion and advance that credential's signature counter.
-   *
-   * Runs in one transaction under `SELECT … FOR UPDATE` on the user row, so two
-   * concurrent assertions (or a locked enrolment racing a login) cannot read the
-   * same counter and both succeed, and cannot overwrite each other's credential
-   * list. The writers in enroll-passkey.ts, verify-passkey.ts and
-   * unenroll-passkey.ts take the same lock. `refuse` throws the caller's own AuthError for any refusal. With a
-   * `purpose`, only the passkeys that answer for it (bound to it, or all when none is) are accepted, read under the
-   * same lock as the counter.
-   */
   private async verifyAssertionAndAdvanceCounter(
     userId: string,
     challenge: string,
@@ -3105,10 +2600,8 @@ export class AuthService {
         if (err instanceof WebAuthnError) return refuse();
         throw err;
       }
-      // A passkey that just passed an assertion is a verified passkey (`requireVerifiedPasskey` reads this stamp).
       const lastVerifiedAt = new Date().toISOString();
       const next = creds.map((c) => (c.credentialId === credential.credentialId ? { ...c, counter: newCounter, lastVerifiedAt } : c));
-      // The sign count and the verified stamp advance on every assertion; updated_at stays, as for the authenticator step.
       await tx`UPDATE users SET webauthn_creds = ${tx.json(next as never)} WHERE id = ${userId}`;
     });
   }
@@ -3140,7 +2633,6 @@ export class AuthService {
       const creds = asCredentialList(rows[0].webauthn_creds);
       const next = creds.filter((c) => c.credentialId !== target);
       if (next.length === creds.length) return false;
-      // The last way in stays (I-account-lifecycle-07): a passkey is removed only while another method remains.
       assertLeavesAWayIn(await lockedSigninMethods(tx, userId));
       await tx`UPDATE users SET webauthn_creds = ${tx.json(next as never)}, updated_at = now() WHERE id = ${userId}`;
       await queueFactorChangedNotice(tx, { userId, change: 'passkey_removed', now: this.passwordResetNow() });
@@ -3159,7 +2651,6 @@ export class AuthService {
     }
     const challenge = generateChallenge();
     await this.challenges.put('step-up', challenge, userId);
-    // This door confirms money out (withdrawals, pay refunds and payouts, and API keys, which can carry them).
     return createAuthenticationOptions(this.webauthn, credentialsFor(creds, 'money_out'), challenge);
   }
 
@@ -3172,16 +2663,12 @@ export class AuthService {
     domainWhitelist?: string[];
     expiresAt?: Date;
     mode?: 'live' | 'sandbox';
-    /** True only when this create asked for pay:refund / pay:payout under a step-up token. */
     payStepUp?: boolean;
-    /** Run on this open transaction instead of starting one (used by `withApiKeyAction`). */
     executor?: Queryable;
   }): Promise<{ id: string; key: string; prefix: string; mode: 'live' | 'sandbox'; scopes: string[] }> {
     assertDelegateCannotGrant(input.grantorKid);
     assertDelegatableScopes(input.scopes, input.grantorScopes, { payStepUp: input.payStepUp === true });
     const mode = input.mode === 'sandbox' ? 'sandbox' : 'live';
-    // Only svc-pay honours sandbox mode; every other door treats a sandbox key as an ordinary key,
-    // so a sandbox key may hold pay scopes and nothing else.
     if (mode === 'sandbox' && input.scopes.some((scope) => !scope.startsWith('pay:'))) {
       throw new AuthError('A sandbox key can only hold pay scopes', 'auth.sandbox_scope_not_pay');
     }
@@ -3205,7 +2692,6 @@ export class AuthService {
     keyId: string;
     mode: 'live' | 'sandbox';
     domainWhitelist: string[];
-    /** The sub-account a portfolio-scoped key is bound to (DV-sub-accounts-01); null on the account's own keys. */
     accountId: string | null;
   } | null> {
     const rows = ApiKeyAuthRow.array().parse(
@@ -3227,12 +2713,6 @@ export class AuthService {
     };
   }
 
-  /**
-   * Why a presented key that opens nothing is refused (DV-errors-02, J-developer-04 #5 and #6). Only a caller holding
-   * the key's full secret reaches a named answer, and the key is dead either way, so naming it tells a guesser
-   * nothing: a key matching no row stays `auth.invalid_credentials`. A frozen account comes first, because a freeze
-   * also revokes the account's keys and the holder needs to know the account, not the key, is the cause.
-   */
   private async deadApiKeyRefusal(key: string): Promise<AuthError> {
     const rows = DeadApiKeyRow.array().parse(
       await this.sql`
@@ -3262,9 +2742,7 @@ export class AuthService {
     requireSignature?: boolean;
     requireNonEmptyIpAllowlist?: boolean;
     ipAllowlist?: string[];
-    /** The key's rate limit for the edge (`installApiKeyRateExchange`); null while no tier is set. */
     rateLimit?: KeyRateLimit | null;
-    /** The account's default API version, applied by the edge to a call with no version header; null while not set. */
     apiVersionDefault: ApiVersion | null;
   }> {
     const verified = await this.verifyApiKey(key);
@@ -3277,7 +2755,6 @@ export class AuthService {
     if (!user) throw new AuthError('Account not found', 'auth.not_found');
     if (user.status !== 'active') throw new AuthError(`Account is ${user.status}`, 'auth.account_frozen');
     if (verified.accountId) {
-      // A portfolio-scoped key lives only as long as its owned sub-account: a revoked, missing or foreign sub-account's key is dead.
       const bound = SubAccountOwnershipRow.array().parse(
         await this.sql`SELECT id, parent_user_id, revoked FROM sub_accounts WHERE id = ${verified.accountId}`,
       );
@@ -3296,7 +2773,6 @@ export class AuthService {
         mfa: false,
         apiKeyId: verified.keyId,
         keyEnv: verified.mode,
-        // The token carries the bound sub-account, so every service reads that account and no other (DV-sub-accounts-01).
         ...(verified.accountId ? { subAccountId: verified.accountId } : {}),
       },
       this.tokens,
@@ -3313,10 +2789,6 @@ export class AuthService {
     };
   }
 
-  /**
-   * Revoke one key, recording why: `owner` (the person, also a rotation's old key) unless the caller says otherwise,
-   * `system` when a create or rotation undoes a key it made but never handed over.
-   */
   async revokeApiKey(userId: string, keyId: string, cause: ApiKeyRevokedBy = 'owner', executor?: Queryable): Promise<boolean> {
     const result = await (executor ??
       this
@@ -3369,15 +2841,6 @@ export class AuthService {
     );
   }
 
-  /**
-   * Bind pending merchant email invites to this account.
-   *
-   * Sign-in alone does not qualify. The stored mailbox must already be
-   * confirmed (`email_verified_at` is a real instant). The address sent to
-   * pay is that stored mailbox, not the identifier the person typed.
-   * A pay failure is logged and does not undo the session or the confirmation.
-   * Sign-in does not wait for the pay call. Confirmation and an email change still do.
-   */
   async claimConfirmedEmailInvites(userId: string): Promise<void> {
     const claimer = this.merchantEmailInviteClaimer;
     if (!claimer) return;
@@ -3395,11 +2858,6 @@ export class AuthService {
     }
   }
 
-  /**
-   * What a token carries: the highest level an operator approved (a trading-checks clear is never one), and whether the
-   * trading checks cleared the person for trading (`trd`, read only by trading gates through `tradeTier`). So a trading
-   * clear opens trading and never the custody, transfer or withdrawal gates that read `tier` (OWNER 258 (4)).
-   */
   async sessionTier(
     userId: string,
     sql: Queryable = this.sql,
@@ -3419,10 +2877,6 @@ export class AuthService {
     return { tier, tradingCleared };
   }
 
-  /**
-   * The highest level an operator approved, unlapsed. A trading-checks clear is never one: it opens trading alone, read
-   * through the token's `trd` (`sessionTier`), so every gate and lookup that reads the level sees none (OWNER 258 (4)).
-   */
   async kycTier(userId: string, sql: Queryable = this.sql): Promise<'none' | 'basic' | 'full' | 'institutional'> {
     return (await this.sessionTier(userId, sql)).tier;
   }
@@ -3436,10 +2890,6 @@ export class AuthService {
     return { userId: user.id, status: user.status, kycTier: await this.kycTier(user.id), archived: user.archived };
   }
 
-  /**
-   * Who the account is for a campaign's participation rules (CM-eligibility-rules-01): account type, region, status and
-   * KYC tier. Null for an unknown or malformed user, which the caller must refuse on, never read as eligible.
-   */
   async campaignParticipant(userId: string): Promise<CampaignParticipant | null> {
     if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(userId)) return null;
     const rows = CampaignParticipantRow.array().parse(
@@ -3454,7 +2904,6 @@ export class AuthService {
     const region = row.region?.trim().toUpperCase() ?? '';
     return {
       userId: row.id,
-      // Accounts made before the sign-up choice existed are personal (migration 0066).
       accountType: row.account_type === 'business' ? 'business' : 'individual',
       region: /^[A-Z]{2}$/.test(region) ? region : null,
       status: row.status,
@@ -3462,10 +2911,6 @@ export class AuthService {
     };
   }
 
-  /**
-   * Whether the account's current email is proved (RC-identity-01), for svc-trade's order gate. Null for an unknown
-   * user, which the caller must refuse on, never read as proved.
-   */
   async emailProof(userId: string): Promise<EmailProof | null> {
     if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(userId)) return null;
     const rows = EmailProofRow.array().parse(
@@ -3478,19 +2923,11 @@ export class AuthService {
     return { userId: row.id, emailProof: isEmailConfirmed(row) ? 'accepted' : 'missing' };
   }
 
-  /**
-   * The caller's own handle, for `identity.me`. Null only when the account row
-   * is gone, which a live session should not be able to reach.
-   */
   async handleOf(userId: string): Promise<string | null> {
     const view = await this.selfView(userId);
     return view?.handle ?? null;
   }
 
-  /**
-   * The caller's own handle and whether the current email is confirmed, for
-   * `identity.me`. Null only when the account row is gone.
-   */
   async selfView(userId: string): Promise<{ handle: string; emailVerified: boolean } | null> {
     const rows = SelfViewRow.array().parse(
       await this.sql`
@@ -3502,10 +2939,6 @@ export class AuthService {
     return { handle: row.handle, emailVerified: isEmailConfirmed(row) };
   }
 
-  /**
-   * The caller's own email, and whether it is confirmed (the drop room's waitlist read, `waitlist.mine`). Self-only: the
-   * user id comes from the session. Null when the account is gone.
-   */
   async selfEmail(userId: string): Promise<{ email: string; emailVerified: boolean } | null> {
     const rows = EmailVerifiedRow.array().parse(
       await this.sql`
@@ -3517,16 +2950,6 @@ export class AuthService {
     return { email: row.email, emailVerified: isEmailConfirmed(row) };
   }
 
-  /**
-   * Exact handle match for pay-by-@handle. `handle` is citext, so `=` is
-   * case-insensitive and there is no LIKE, prefix or list path here.
-   *
-   * Only `active` accounts come back. Frozen, closed and missing rows are the
-   * same null: the caller must not learn which handles belong to restricted
-   * accounts. Returns the stored handle and whether its owner lets people find
-   * them by it (PP-send-request-03); the caller hides an undiscoverable one
-   * from everyone but its owner.
-   */
   async findActiveByHandle(handle: string): Promise<{ userId: string; handle: string; discoverable: boolean } | null> {
     const rows = HandleLookupRow.array().parse(
       await this.sql`
@@ -3536,11 +2959,6 @@ export class AuthService {
     return row ? { userId: row.id, handle: row.handle, discoverable: row.handle_discoverable } : null;
   }
 
-  /**
-   * The payee card Send shows once a handle or pay code has named an account (J-pay-01 #2): the name the person chose
-   * for their profile (null when none) and the month they joined (`YYYY-MM`, UTC). Only `active` accounts; frozen,
-   * closed and missing are the same null. Never an email, phone or legal name.
-   */
   async payeeCardOf(userId: string): Promise<{ name: string | null; memberSince: string; discoverable: boolean } | null> {
     const rows = PayeeCardRow.array().parse(
       await this.sql`
@@ -3552,14 +2970,6 @@ export class AuthService {
     return row ? { name: row.display_name, memberSince: row.member_since, discoverable: row.handle_discoverable } : null;
   }
 
-  /**
-   * Exact email or phone, and only when that person opted in and the address
-   * is verified, or when they added it as a way to receive and proved it with
-   * its code (PP-send-request-03; adding it is the consent). Frozen, closed,
-   * unknown, unverified, "did not consent" and an address that names two
-   * accounts are the same null. The row's
-   * email and phone are not returned.
-   */
   async searchPayee(query: { email: string } | { phone: string }): Promise<{ userId: string; handle: string } | null> {
     const rows =
       'email' in query
@@ -3591,18 +3001,12 @@ export class AuthService {
                AND u.status = 'active'
              LIMIT 3`,
           );
-    // One address that names two accounts (a sign-in address taken after another account proved it to receive by)
-    // pays no one: a payment never goes to whichever row the database happened to return first.
     const ids = new Set(rows.map((row) => row.id));
     if (ids.size !== 1) return null;
     const row = rows[0]!;
     return { userId: row.id, handle: row.handle };
   }
 
-  /**
-   * The signed-in user turns email or phone discovery on or off, and may set
-   * their own phone. The phone number is stored and never written to the audit.
-   */
   async setPayeeSearchConsent(
     userId: string,
     input: { emailConsent?: boolean; phoneConsent?: boolean; phone?: string | null },
@@ -3673,27 +3077,21 @@ export class AuthService {
       const existing = KycRow.array().parse(
         await tx`SELECT id, user_id, tier, jurisdiction, provider_ref, status, reviewed_by, reviewed_at, expires_at, created_at FROM kyc_records WHERE user_id = ${input.userId} AND ((status = 'approved' AND (expires_at IS NULL OR expires_at > now())) OR (status = 'pending' AND tier = ${input.tier})) ORDER BY created_at DESC`,
       );
-      // A trading-checks clear is never an approved level (OWNER 258 (4)): it never answers a request for the bank's own
-      // verification, and never counts as the level held.
       const levels = existing.filter((r) => r.status !== 'approved' || r.reviewed_by !== TRADING_CHECKS_REVIEWER);
       const approved = levels.find((r) => r.status === 'approved' && TIER_ORDER[r.tier] >= TIER_ORDER[input.tier]);
       if (approved) return toKycRecord(approved);
       const pending = levels.find((r) => r.status === 'pending');
       if (pending) return toKycRecord(pending);
-      // Inactive is a compliance decision: a request whose level would grant it again is refused (I-kyc-compliance-07).
       await assertRequestable(tx, this.kycCapabilities, input.userId, input.tier);
-      // Too many rejected requests in the owner's window: refused with the seconds left (I-kyc-compliance-10).
       await assertAttemptsLeft(tx, this.kycAttemptLimit, input.userId);
       const inserted = KycRow.array().parse(
         await tx`INSERT INTO kyc_records (user_id, tier, jurisdiction, provider_ref, status) VALUES (${input.userId}, ${input.tier}, ${input.jurisdiction}, ${input.providerRef ?? null}, 'pending') RETURNING id, user_id, tier, jurisdiction, provider_ref, status, reviewed_by, reviewed_at, expires_at, created_at`,
       );
       const record = toKycRecord(inserted[0]!);
-      // The case opens with the record, in this transaction (I-kyc-compliance-01).
       const caseId = await openKycCase(tx, record);
       const heldTier = levels
         .filter((r) => r.status === 'approved')
         .reduce<KycTier>((best, r) => (TIER_ORDER[r.tier] > TIER_ORDER[best] ? r.tier : best), 'none');
-      // A live trading clear keeps its trading capabilities active while the bank's request is reviewed.
       const tradingCleared = existing.some((r) => r.status === 'approved' && r.reviewed_by === TRADING_CHECKS_REVIEWER);
       const alsoHeld = tradingCleared ? TRADING_CAPABILITIES : [];
       await markRequested(tx, this.kycCapabilities, {
@@ -3717,7 +3115,6 @@ export class AuthService {
     return rows.map(toKycRecord);
   }
 
-  /** A person's KYC cases, newest first, with their history and the owner's reason text (I-kyc-compliance-01). */
   async listKycCases(userId: string, limit: number, reasons: KycRejectReasons): Promise<KycCase[]> {
     const published = publishedKycRecordsListLimit(limit);
     const users = IdRow.array().parse(await this.sql`SELECT id FROM users WHERE id = ${userId}`);
@@ -3725,7 +3122,6 @@ export class AuthService {
     return listKycCases(this.sql, userId, published, reasons);
   }
 
-  /** Staff view of a person's KYC cases (`kyc.historyFor`): includes staff-only `screeningHeld`. */
   async listKycCasesForStaff(userId: string, limit: number, reasons: KycRejectReasons): Promise<KycStaffCase[]> {
     const published = publishedKycRecordsListLimit(limit);
     const users = IdRow.array().parse(await this.sql`SELECT id FROM users WHERE id = ${userId}`);
@@ -3733,30 +3129,22 @@ export class AuthService {
     return listKycCasesForStaff(this.sql, { userId, limit: published, reasons });
   }
 
-  /** Where the person stands against the owner's limit on rejected requests (I-kyc-compliance-10). */
   async kycAttempts(userId: string): Promise<KycAttempts> {
     const { now: _now, ...standing } = await readKycAttempts(this.sql, this.kycAttemptLimit, userId);
     return standing;
   }
 
-  /** A person's capabilities, every one with its state (I-kyc-compliance-07). An unknown person is `auth.not_found`. */
   async listKycCapabilities(userId: string, reasons: KycRejectReasons): Promise<KycCapabilitiesOutput> {
     const users = IdRow.array().parse(await this.sql`SELECT id FROM users WHERE id = ${userId}`);
     if (!users[0]) throw new AuthError('User not found', 'auth.not_found');
-    // A trading-checks clear holds trading alone, never the custody or transfer the level `basic` maps to.
     const { tier, tradingCleared } = await this.sessionTier(userId);
     return listCapabilities(this.sql, this.kycCapabilities, userId, tier, reasons, tradingCleared ? TRADING_CAPABILITIES : []);
   }
 
-  /** Refuses (`kyc.capability_state`) what the decision would refuse, before the four-eyes approval is spent. */
   async assertKycCapabilityDeactivatable(userId: string, capability: KycCapability, reasonCode: string): Promise<void> {
     await assertDeactivatable(this.sql, userId, capability, reasonCode);
   }
 
-  /**
-   * Compliance switches one capability off for good (terminal `inactive`), with a listed reason code. Nobody decides
-   * their own; the router has spent the four-eyes approval and checked the code is listed.
-   */
   async deactivateKycCapability(input: {
     userId: string;
     capability: KycCapability;
@@ -3774,11 +3162,6 @@ export class AuthService {
     return this.listKycCapabilities(input.userId, input.reasons);
   }
 
-  /**
-   * Before an approval spends its four-eyes approval: refuses (`kyc.screening_held`) when the subject is held on an
-   * undecided sanctions match (`trading_checks.outcome = 'held'`). The approval transaction checks again under its
-   * user lock.
-   */
   async assertKycApprovable(recordId: string): Promise<void> {
     const [row] = KycApprovableRow.array().parse(
       await this.sql`
@@ -3795,10 +3178,6 @@ export class AuthService {
     }
   }
 
-  /**
-   * Refuses (`kyc.case_state`) a reject the decision would refuse anyway (a record no longer pending, unless it is the
-   * same reject again), so the router checks it before the four-eyes approval is spent.
-   */
   async assertKycRejectable(recordId: string, decision: KycRejectDecision): Promise<void> {
     await assertRejectable(this.sql, recordId, decision);
   }
@@ -3826,11 +3205,9 @@ export class AuthService {
     expiresAt?: Date | null;
     service?: string | null;
     kid?: string | null;
-    /** Threaded from the wire mill field so boot dual-control wrap can see the second actor. */
     confirmActorId?: string | null;
     approvalId?: string | null;
     operationId?: string | null;
-    /** The proposer and the approver of the consumed four-eyes approval for this decision. Required: [] says none. */
     approvalParties: readonly string[];
   }): Promise<KycRecordView> {
     assertOperatorKycReview({ service: input.service, kid: input.kid });
@@ -3862,7 +3239,6 @@ export class AuthService {
       const record = toKycRecord(updated[0]!);
       const at = record.reviewedAt ?? new Date();
       const caseId = await approveKycCase(tx, toKycRecord(row), { by: reviewerId, at });
-      // The capabilities the owner maps to this level become active with the approval, never after it.
       await grantOnApproval(tx, this.kycCapabilities, { userId: record.userId, tier: record.tier, caseId, by: reviewerId, at });
       return { record, granted: true };
     });
@@ -3873,18 +3249,14 @@ export class AuthService {
   async rejectKycRecord(input: {
     recordId: string;
     reviewerId: string;
-    /** A code from the owner's reject reason list; the router checks it is listed before anything is spent. */
     reasonCode: string;
-    /** The reviewer's note to the customer, shown only when `noteVisible`. */
     customerNote?: string | null;
     noteVisible?: boolean;
     service?: string | null;
     kid?: string | null;
-    /** Threaded from the wire mill field so boot dual-control wrap can see the second actor. */
     confirmActorId?: string | null;
     approvalId?: string | null;
     operationId?: string | null;
-    /** The proposer and the approver of the consumed four-eyes approval for this decision. Required: [] says none. */
     approvalParties: readonly string[];
   }): Promise<KycRecordView> {
     assertOperatorKycReview({ service: input.service, kid: input.kid });
@@ -3903,7 +3275,6 @@ export class AuthService {
         noteVisible: input.noteVisible ?? false,
       };
       if (row.status === 'rejected') {
-        // The same reject is the same decision; anything else is refused, so what the customer read stays.
         const record = toKycRecord(row);
         await rejectKycCase(tx, record, { ...decision, at: record.reviewedAt ?? record.createdAt });
         return record;
@@ -3922,7 +3293,6 @@ export class AuthService {
     });
   }
 
-  /** True when the level held was cleared by the trading checks alone (J-cex-spot-01 #3): it reads "for trading". */
   async kycTradingOnly(userId: string): Promise<boolean> {
     return tradingOnly(this.sql, userId);
   }
@@ -3943,11 +3313,6 @@ export class AuthService {
     });
   }
 
-  /**
-   * What the customer step-up sheet can ask for. A passkey challenge issued here
-   * is not stored as kind `step-up`, so it cannot be spent on `auth.stepUp`
-   * (that door mints a trade:withdraw bearer). Neither factor enrolled refuses.
-   */
   async customerStepUpMaterial(
     userId: string,
     purpose: PasskeyPurpose,
@@ -3968,22 +3333,13 @@ export class AuthService {
     return createAuthenticationOptions(this.webauthn, credentials, challenge);
   }
 
-  /**
-   * Prove a fresh factor for a customer step-up. Does not mint a token.
-   * A recovery code is spent when given; only customer-step-up.ts decides the
-   * scopes it may confirm (replacing or turning off the authenticator app), and
-   * every other caller passes none. The passkey challenge must be the one
-   * `stepUp.begin` stored; a login or bearer step-up challenge is not accepted.
-   */
   async proveFreshFactor(input: {
     userId: string;
     sessionId: string;
     totpCode?: string;
-    /** A recovery code, spent once. The caller decides where one may stand in for the app (customer-step-up.ts). */
     recoveryCode?: string;
     webauthn?: AuthenticationResponseJSON;
     webauthnChallenge?: string;
-    /** The action the passkey confirms; only the passkeys that answer for it are accepted. */
     purpose: PasskeyPurpose;
   }): Promise<void> {
     const hasTotp = typeof input.totpCode === 'string' && input.totpCode.length > 0;
@@ -4004,7 +3360,6 @@ export class AuthService {
     );
     if (!sessions[0]) throw new AuthError('Session is no longer valid', 'auth.session_invalid');
     if (hasRecovery) {
-      // Recovery codes belong to the authenticator app: none without it. Counted before the code is looked at.
       if (!user.totp_secret) throw new AuthError('Invalid two-factor code', 'auth.mfa_invalid');
       await this.reserve(input.userId, 'mfa');
       if ((await this.tryRedeemRecoveryCode(input.userId, input.recoveryCode!)) === null) {
@@ -4053,7 +3408,6 @@ export class AuthService {
     totpCode?: string;
     webauthn?: AuthenticationResponseJSON;
     deviceApproval?: WithdrawTokenApproval;
-    /** What the device's signature binds; the withdrawal token's own binding unless the caller approves one payload. */
     deviceBinding?: DeviceApprovalBinding;
   }): Promise<{ accessToken: string; expiresAt: Date; scopes: Scope[] }> {
     const hasTotp = typeof input.totpCode === 'string' && input.totpCode.length > 0;
@@ -4077,7 +3431,6 @@ export class AuthService {
       if (!user.totp_secret) {
         throw new AuthError('Enrol two-factor authentication before withdrawing', 'auth.mfa_not_enrolled');
       }
-      // Same reserve-then-verify as login; the counter is shared with login's MFA step.
       await this.reserve(input.userId, 'mfa');
       await this.verifyMfaCode(input.userId, user.totp_secret, input.totpCode!);
       await recordSuccess(this.sql, input.userId, 'mfa');
@@ -4102,8 +3455,6 @@ export class AuthService {
         'money_out',
       );
     }
-    // A step-up token carries the withdraw scope only. Founder desk scopes stay
-    // on the interactive session and are re-read at the next refresh.
     const pay = await this.scopesForNewAccessToken(input.userId);
     const scopes = [...pay];
     for (const scope of STEP_UP_SCOPES) if (!scopes.includes(scope)) scopes.push(scope);
@@ -4116,10 +3467,6 @@ export class AuthService {
     return { accessToken: token, expiresAt, scopes };
   }
 
-  /**
-   * A session on a trusted device that holds a signing key takes the withdrawal token only with that key's signature, both
-   * halves, over a single-use challenge. Decided before the second factor, so a refusal spends no code.
-   */
   private async requireDeviceSignature(input: {
     userId: string;
     sessionId: string;
@@ -4145,11 +3492,6 @@ export class AuthService {
     }
   }
 
-  /**
-   * Mint a short-lived access token that carries the requested pay:refund
-   * and/or pay:payout scopes plus the caller's ordinary session scopes.
-   * No refresh token is issued. A later refresh rebuilds scopes without these.
-   */
   async stepUpPay(input: {
     userId: string;
     sessionId: string;
@@ -4166,7 +3508,6 @@ export class AuthService {
     const base = await this.scopesForNewAccessToken(input.userId);
     const scopes = [...base];
     for (const scope of requested) if (!scopes.includes(scope)) scopes.push(scope);
-    // Read before the audit row, so a session that cannot mint leaves no record of a mint.
     const claims = await this.sessionClaimsOf(input.userId, input.sessionId);
     await this.sql`
       INSERT INTO pay_step_up_mints (audit_id, user_id, session_id, merchant_id, scopes, factor)
@@ -4201,7 +3542,6 @@ export class AuthService {
       `,
       );
       const row = rows[0];
-      // A proof issued for an API-key action is never a pay proof.
       if (!row || row.bound_action !== null || row.user_id !== userId || row.session_id !== sessionId) {
         throw new AuthError('A fresh confirmation is required. Confirm again.', 'auth.step_up_required');
       }
@@ -4222,7 +3562,6 @@ export class AuthService {
     return method;
   }
 
-  /** Verify a TOTP code or passkey assertion now. Records nothing: the factor is spent by this one call. */
   private async verifyFreshFactorOnly(
     userId: string,
     sessionId: string,
@@ -4232,8 +3571,6 @@ export class AuthService {
       await this.proveFreshFactor({ userId, sessionId, totpCode: proof.totpCode, purpose: 'money_out' });
       return 'totp';
     }
-    // The challenge is the one `startWebauthnStepUp` (`auth.stepUpOptions`) stored.
-    // A body-supplied challenge is not accepted: a captured assertion would mint again.
     const clientChallenge = readClientChallenge(proof.webauthn.response.clientDataJSON);
     if (!clientChallenge) throw new AuthError('Invalid two-factor assertion', 'auth.webauthn_invalid');
     const held = await this.challenges.take(clientChallenge, 'step-up');
@@ -4250,17 +3587,6 @@ export class AuthService {
     return 'passkey';
   }
 
-  /**
-   * Run one API-key action behind a fresh second factor, atomically.
-   *
-   * - A TOTP code or passkey assertion is verified for THIS action only (the code or challenge is
-   *   spent; no reusable proof row is left behind).
-   * - A `proofId` must be a proof issued for this exact action (and key, when it names one), unexpired
-   *   and unused. It is consumed here, in the same transaction as the action.
-   * - The action (`run`) and the audit row share one transaction: a failed action leaves no audit row and
-   *   does not consume the proof; one factor yields exactly one audit row.
-   * Missing proof refuses `auth.step_up_required`; a stale proof `auth.step_up_expired`.
-   */
   async withApiKeyAction<T>(
     input: {
       userId: string;
@@ -4370,7 +3696,6 @@ export class AuthService {
     const result = await transaction(this.sql, async (tx) => {
       const users = IdStatusRow.array().parse(await tx`SELECT id, status FROM users WHERE id = ${userId} LIMIT 1 FOR UPDATE`);
       if (!users[0]) throw new AuthError('User not found', 'auth.not_found');
-      // A closed account stays closed: freezing it would let a later unfreeze reopen it.
       if (users[0].status === 'closed') throw new AuthError('Closed accounts cannot be frozen', 'auth.account_frozen');
       await tx`UPDATE users SET status = 'frozen', updated_at = now() WHERE id = ${userId}`;
       await tx`UPDATE sessions SET revoked = true WHERE user_id = ${userId} AND revoked = false`;
@@ -4407,8 +3732,6 @@ export class AuthService {
     if (nickname !== undefined && !SUB_ACCOUNT_NICKNAME.test(nickname)) {
       throw new AuthError('Nickname must be 5 to 20 letters or digits', 'auth.sub_account_nickname_invalid');
     }
-    // Standard is always offered. Another kind is offered only when the owner lists it; derivatives also needs
-    // the main account's derivatives eligibility, which has no source yet, so it stays refused.
     if (kind !== 'standard' && (kind === 'derivatives' || !this.subAccountKinds.has(kind))) {
       throw new AuthError(`Sub-account kind ${kind} is not offered`, 'auth.sub_account_kind_unavailable');
     }
@@ -4486,13 +3809,6 @@ export class AuthService {
     return result.count > 0;
   }
 
-  /**
-   * Act as one of your own sub-accounts (I-account-lifecycle-04): an access token on the caller's own session that also
-   * names the sub-account (`sub_account`). Only a live, unfrozen sub-account of this user, on a live session of an
-   * active account. The token keeps the session, so ending the session ends it too, and the edge re-checks the
-   * sub-account on every request. No refresh token: the browser's refresh cookie stays the main account's, so a refresh
-   * returns to the main account. Ordinary session scopes only: no pay, founder or step-up scope rides on it.
-   */
   async subAccountSession(input: {
     userId: string;
     sessionId: string;
@@ -4587,12 +3903,6 @@ export class AuthService {
     return [...SESSION_SCOPES];
   }
 
-  /**
-   * Scopes for a newly issued access token. Ordinary session scopes, plus
-   * `pay:read`, `pay:write`, and `pay:onboard` when the published grant says so.
-   * Refund, payout, and anything else pay might return are dropped.
-   * A lookup failure leaves the ordinary session in place.
-   */
   async scopesForNewAccessToken(userId: string): Promise<Scope[]> {
     const base = this.defaultScopes();
     if (!this.ownerPayScopeSource) return base;
@@ -4673,11 +3983,7 @@ function mapWebAuthnError(err: unknown): AuthError {
   return new AuthError('Invalid WebAuthn response', 'auth.webauthn_invalid');
 }
 
-/**
- * A typed phone number in the form sign-in phones are stored in (`+` and digits), so "+49 151 2345-678" finds the number
- * linked as "+491512345678"; anything that is not a phone number gives a value no row holds.
- */
-export function signinPhone(identifier: string): string {
+function signinPhone(identifier: string): string {
   const trimmed = identifier.trim();
   if (!/^\+[0-9 ()-]+$/.test(trimmed)) return '';
   return `+${trimmed.replace(/\D/g, '')}`;

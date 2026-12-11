@@ -1,6 +1,3 @@
-//! The slice's calls (`router/business.router.ts` and `ops.businessApprovals` of `ops/business-approvals.ts`), each
-//! answered through the router's guard, with the money-out step-up where the TypeScript asks it.
-
 use service_kit::edge::Principal;
 use service_kit::json::Json;
 use service_kit::money::{Amount, parse_amount};
@@ -28,7 +25,6 @@ fn binding(action_type: &'static str, operation_key: String, fields: &[(&str, &s
     }
 }
 
-/// `payrollLines`: the lines sorted by `(toSpaceId, amount)` as JSON, so the client's order cannot split the hash.
 pub fn payroll_lines(lines: &[(String, String)]) -> String {
     let mut sorted: Vec<&(String, String)> = lines.iter().collect();
     sorted.sort();
@@ -41,7 +37,6 @@ pub fn payroll_lines(lines: &[(String, String)]) -> String {
     .compact()
 }
 
-/// `assetOfSpace`: the space's asset, blank for none.
 fn asset_of_space(d: &Deps<'_>, space_id: &str) -> Result<String, Refusal> {
     Ok(with(d.store, |c| space::find(c, space_id))?
         .map(|s| s.asset_id)
@@ -52,7 +47,6 @@ fn amount_of(v: &Value) -> Result<Amount, Refusal> {
     parse_amount(v.as_str().unwrap_or_default()).map_err(Refusal::Other)
 }
 
-/// The answer of one of the slice's calls, by its path; `None` for a path outside it.
 pub fn answer(d: &Deps<'_>, ctx: &Ctx<'_>) -> Option<Result<Option<Json>, TrpcError>> {
     let out = handle(d, ctx)?;
     Some(out.map(Some).map_err(|r| {

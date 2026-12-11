@@ -1,6 +1,5 @@
 import { defineCopy } from '../../../shared/i18n';
 
-// Apply to lead (CB-copy-12). English source; other languages fall back to English. No service sentence is shown.
 const en = {
   title: 'Apply to lead',
   description: 'Ask to be listed as a leader that others can copy. Founders review applications oldest first.',
@@ -60,5 +59,4 @@ const en = {
   termsVenueUnreadable: 'Could not be read',
   termsFailed: 'What leading needs could not be read. Try again in a moment.',
 } as const;
-export type LeadApplyCopyKey = keyof typeof en;
 export const leadApplyCopy = defineCopy('trade.leadApply', en);

@@ -28,15 +28,13 @@ use svc_ledger::clock::{self, SKEW_BOUND_UNSET, WRITES_BLOCKED_CLOCK_SKEW, syste
 use svc_ledger::db::{Store, with_client};
 use svc_ledger::door::{DoorConfig, LedgerDoor};
 use svc_ledger::freeze::{self, Command, FreezeRelay, MemoryBus, SUBJECT};
-use svc_ledger::migrate::FILES;
 use svc_ledger::status::{self, FreezeState, read_freeze};
 
 const CHECKER: &str = "22222222-2222-4222-8222-222222222222";
 const APPROVER: &str = "dddddddd-dddd-4ddd-8ddd-dddddddddddd";
 
 fn migrated() -> Option<TestDb> {
-    let db = TestDb::new()?;
-    db.migrate(&FILES, false).unwrap();
+    let db = TestDb::new_migrated()?;
     Some(db)
 }
 
@@ -88,20 +86,16 @@ fn outbox(db: &TestDb) -> Vec<(String, String, bool)> {
         .collect()
 }
 
-// ── service.freeze.test.ts ──────────────────────────────────────────────────────────────────────────────────────────
-
 #[test]
 fn a_freeze_is_a_fact_about_the_ledger_and_a_thaw_on_another_pool_releases_it() {
     let Some(db) = migrated() else { return };
     let (a, b) = (db.store(), db.store());
     let (bus_a, bus_b) = (MemoryBus::default(), MemoryBus::default());
     freeze::switch(&a, &relay(&bus_a), halt("drift", OPERATOR)).unwrap();
-    // A pool that never heard the call reads the freeze, with its reason, from the book.
     let seen = status::status(&b).unwrap();
     assert!(!seen.posting_enabled);
     assert_eq!(seen.frozen_reason.as_deref(), Some("drift"));
     assert_eq!(seen.frozen_by.as_deref(), Some(OPERATOR));
-    // A fresh pool (a restart) still reads it.
     assert!(state(&db.store()).frozen);
 
     freeze::switch(&b, &relay(&bus_b), thaw(OPERATOR, CHECKER)).unwrap();
@@ -313,7 +307,6 @@ fn a_failed_thaw_publish_retries_once_and_does_not_thaw_again() {
     bus.failing.store(false, Ordering::SeqCst);
     let again = freeze::switch(&store, &relay(&bus), thaw(OPERATOR, CHECKER)).unwrap();
     assert_eq!(again, thawed);
-    // Both committed intents went out, oldest first: the freeze, then the thaw.
     let sent = emitted(&bus);
     assert_eq!(sent.len(), 2);
     assert_eq!(
@@ -425,8 +418,6 @@ fn the_database_refuses_an_unattributed_freeze() {
         "{err:?}"
     );
 }
-
-// ── clock-skew.test.ts, "clock skew against postgres" ────────────────────────────────────────────────────────────
 
 fn a_minute_ahead() -> i64 {
     system_ms() + 60_000
@@ -554,7 +545,6 @@ fn a_freeze_needs_a_usable_reason_and_spends_an_approval_bound_to_it() {
         body.get("version"),
         Some(&Json::str(now.changed_at_precise.clone()))
     );
-    // The approval was bound to the trimmed reason, the target and the version the door read first.
     assert_eq!(
         approvals.seen.lock().unwrap()[0],
         (
@@ -659,7 +649,6 @@ fn a_freeze_or_thaw_without_approval_ids_refuses_and_writes_nothing() {
             (400, Some("ledger.operator_request_failed"))
         );
     }
-    // Blank ids after the trim are not an approval either.
     let (status, b) = call(
         &d,
         "POST",
@@ -683,8 +672,6 @@ fn a_freeze_or_thaw_without_approval_ids_refuses_and_writes_nothing() {
     assert_eq!(b.get("frozen"), Some(&Json::Bool(false)));
     assert_eq!(b.get("reason"), Some(&Json::Null));
     assert_eq!(b.get("confirmOperatorId"), Some(&Json::str(APPROVER)));
-    // The thaw is bound to the empty payload, its target and the version the door read first, as the stack's
-    // proposal binds it (tooling/scripts/local-test-gates.test.mjs).
     assert_eq!(
         approvals.seen.lock().unwrap()[0],
         (
@@ -701,7 +688,6 @@ fn a_freeze_or_thaw_without_approval_ids_refuses_and_writes_nothing() {
 fn a_thaw_needs_a_founder_pair_and_never_the_freezer_as_the_second_person() {
     let Some(db) = migrated() else { return };
     let body = r#"{"approvalId":"appr-1","operationId":"op-1"}"#;
-    // No attestation: the founder-audience thaw is refused and the book stays frozen.
     let d = door(
         &db,
         Arc::default(),
@@ -717,7 +703,6 @@ fn a_thaw_needs_a_founder_pair_and_never_the_freezer_as_the_second_person() {
     );
     assert!(state(d.store()).frozen);
 
-    // Founders, but the approver is the one who froze the book.
     let d = door(
         &db,
         Arc::default(),

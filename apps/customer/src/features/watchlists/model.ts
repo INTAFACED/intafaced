@@ -1,8 +1,3 @@
-/**
- * Watchlists, as pure functions: the account's named lists with their sections, the rows a section shows, and the quote each
- * row reads. Money stays decimal strings; nothing here turns a price into a JS number except through the scaled-bigint compare
- * in the data layer. A change returns a new list; the caller saves it through the store.
- */
 import type { WatchlistsValue, WatchlistValue } from '@intafaced/contracts/watchlists-preferences';
 import { type MarketRow, type TickerRow } from '../../data';
 import { compareDecimal } from '../../data/decimal';
@@ -12,16 +7,14 @@ export type WatchlistFlag = NonNullable<WatchlistValue['flag']>;
 
 export const WATCHLIST_FLAG_IDS: readonly WatchlistFlag[] = ['red', 'amber', 'green', 'blue'];
 
-/** Columns a row shows, in order. `symbol` is always first. */
 export const WATCHLIST_COLUMNS = ['symbol', 'last', 'change', 'high', 'low', 'volume'] as const;
 export type WatchlistColumn = (typeof WATCHLIST_COLUMNS)[number];
-export type SortDirection = 'asc' | 'desc';
+type SortDirection = 'asc' | 'desc';
 export interface SortState {
   column: WatchlistColumn;
   direction: SortDirection;
 }
 
-/** A stable id from a name: lowercase words joined by dashes, made unique among `taken`. Never random. */
 export function slugId(name: string, taken: ReadonlySet<string>): string {
   const base =
     name
@@ -59,7 +52,6 @@ function mapList(lists: WatchlistsValue, listId: string, change: (list: Watchlis
   return lists.map((list) => (list.id === listId ? change(list) : list));
 }
 
-/** Adds a symbol to a section of a list. A symbol already on the list is not added twice (the caller says so first). */
 export function addSymbol(lists: WatchlistsValue, listId: string, sectionId: string, symbol: string): WatchlistsValue {
   return mapList(lists, listId, (list) => {
     if (hasSymbol(list, symbol)) return list;
@@ -72,7 +64,6 @@ export function addSymbol(lists: WatchlistsValue, listId: string, sectionId: str
   });
 }
 
-/** Names a list anew; its id, and so every link to it, stays. */
 export function renameList(lists: WatchlistsValue, listId: string, name: string): WatchlistsValue {
   return mapList(lists, listId, (list) => ({ ...list, name: name.trim() }));
 }
@@ -84,10 +75,6 @@ export function removeSymbol(lists: WatchlistsValue, listId: string, symbol: str
   }));
 }
 
-/**
- * Moves a symbol one place up or down the list as `symbolsOf` shows it: it trades places with its neighbour, across a
- * section's edge too, so every section keeps its size. At the list's end nothing moves.
- */
 export function moveSymbol(lists: WatchlistsValue, listId: string, symbol: string, by: 1 | -1): WatchlistsValue {
   return mapList(lists, listId, (list) => {
     const all = symbolsOf(list);
@@ -117,12 +104,10 @@ export function setFlag(lists: WatchlistsValue, listId: string, flag: WatchlistF
   return mapList(lists, listId, (list) => ({ ...list, flag }));
 }
 
-/** The first section a symbol can be added to (every list has at least one). */
 export function defaultSectionOf(list: WatchlistValue): WatchlistSection {
   return list.sections[0]!;
 }
 
-/** One row a section shows: the symbol, its listing and its quote (both null when the read has not arrived or names none). */
 export interface WatchRow {
   symbol: string;
   market: MarketRow | undefined;
@@ -146,10 +131,6 @@ const numericField: Record<Exclude<WatchlistColumn, 'symbol'>, (row: WatchRow) =
   volume: (row) => row.ticker?.baseVolume24h ?? null,
 };
 
-/**
- * Rows in the sort order. Sorting compares decimal strings exactly; a row with no value sorts last whichever way the sort
- * runs, so a missing quote never reads as the top of a list.
- */
 export function sortRows(rows: readonly WatchRow[], sort: SortState | null): WatchRow[] {
   if (!sort) return [...rows];
   const sign = sort.direction === 'asc' ? 1 : -1;
@@ -164,7 +145,6 @@ export function sortRows(rows: readonly WatchRow[], sort: SortState | null): Wat
   });
 }
 
-/** Next sort for a column: ascending, then descending, then off. */
 export function nextSort(current: SortState | null, column: WatchlistColumn): SortState | null {
   if (!current || current.column !== column) return { column, direction: 'asc' };
   if (current.direction === 'asc') return { column, direction: 'desc' };
@@ -172,12 +152,10 @@ export function nextSort(current: SortState | null, column: WatchlistColumn): So
 }
 
 export type QuoteState = 'live' | 'no-data';
-/** A quote cell: the value as the feed sent it, or 'no-data' when there is no ticker (never a stale price shown as live). */
 export function quoteState(ticker: TickerRow | undefined): QuoteState {
   return ticker && ticker.last !== null ? 'live' : 'no-data';
 }
 
-/** Symbols the listing offers that match a search, by base or quote or the pair itself; blank search matches nothing. */
 export function searchMarkets(markets: readonly MarketRow[], query: string, limit = 8): MarketRow[] {
   const needle = query.trim().toUpperCase().replace('-', '/');
   if (!needle) return [];
@@ -191,11 +169,6 @@ export function searchMarkets(markets: readonly MarketRow[], query: string, limi
   return [...starts, ...contains].slice(0, limit);
 }
 
-/**
- * The market a typed symbol names, if the listing has it: a listed symbol exactly as listed (`BTC-PERP`, `xyz:TSLA-PERP`),
- * then in any case (`btc-perp`, `XYZ:tsla-perp`), else our own market however it is typed (`btc-usdt`, `BTC/USDT` and
- * `BTC-USDT` all name BTC/USDT).
- */
 export function listedSymbol(markets: readonly MarketRow[], typed: string): MarketRow | undefined {
   const exact = typed.trim();
   const upper = exact.toUpperCase();

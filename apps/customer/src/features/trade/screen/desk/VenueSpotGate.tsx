@@ -1,0 +1,160 @@
+import { useState } from 'react';
+import { consumeMenuSpotNavigation, defaultDeskPair } from '../../../../app/navigation';
+import { useResource } from '../../../../shared/resource';
+import { useWhenSet } from '../../../../shared/outside';
+import { navigate } from '../../../../app/location';
+import type { VenueMode } from '../../use-venue-mode';
+import type { VenueMarket, VenueUp } from '../../venue-api';
+import { DeskTemplate } from '@intafaced/ui/lit/templates';
+import { VenueFrame, useOwner, useVenueApi } from '../../venue/VenueKit';
+import { DeskSessionProvider } from '../../venue/VenueSession';
+import { venueCopy } from '../../venue/venue-copy';
+import { deskCopy } from './copy';
+import { venueMarketNamed } from './market';
+import { KYC_REQUIRED } from './venue-access';
+import { VenueSpotDesk } from './VenueSpotDesk';
+import { VenueVerifyDesk } from './VenueVerifyDesk';
+import { PerpsFrame } from '../perps/PerpsFrame';
+import { DeskShell } from '../perps/DeskShell';
+
+const venueSymbolOf = (pair: string) => pair.replace(/[/_]/g, '-').toUpperCase();
+
+function venueSpotOpen(market: Pick<VenueMarket, 'status' | 'listing'>): boolean {
+  if (market.listing?.delisted || (market.listing && market.listing.routing !== 'show')) return false;
+  return market.status == null || market.status === 'trading' || market.status === 'limit_only';
+}
+
+export function pickVenueSpotMarket<M extends Pick<VenueMarket, 'kind' | 'symbol' | 'baseAsset' | 'status' | 'listing'>>(
+  markets: readonly M[],
+  symbol: string,
+  fromMenu = false,
+): M | undefined {
+  const spot = markets.filter((m) => m.kind === 'spot');
+  const exact = venueMarketNamed(spot, symbol);
+  if (!fromMenu || symbol !== defaultDeskPair) return exact;
+  const open = spot.filter(venueSpotOpen);
+  const base = defaultDeskPair.split('-')[0];
+  const pick = (from: readonly M[]) => from.find((m) => m.symbol === symbol) ?? from.find((m) => m.baseAsset === base) ?? from[0];
+  return pick(open) ?? pick(spot);
+}
+
+export function settledAddress(
+  market: Pick<VenueMarket, 'symbol'> | undefined,
+  symbol: string,
+  search: string,
+  bare = false,
+): string | null {
+  return market && (bare || market.symbol.toUpperCase() !== symbol.toUpperCase()) ? `/trade/spot/${market.symbol}${search}` : null;
+}
+
+export function spotGateChoice(
+  available: boolean,
+  markets: { status: 'loading' } | { status: 'failed'; code?: string } | { status: 'ready'; listed: boolean },
+): 'loading' | 'today' | 'down' | 'verify' | 'venue' {
+  if (!available) return 'down';
+  if (markets.status === 'loading') return 'loading';
+  if (markets.status === 'failed') return markets.code === KYC_REQUIRED ? 'verify' : 'down';
+  return markets.listed ? 'venue' : 'today';
+}
+
+function SpotDeskSession({ status, children }: { status: VenueUp; children: React.ReactNode }) {
+  const owner = useOwner();
+  return (
+    <DeskSessionProvider owner={owner} status={status}>
+      {children}
+    </DeskSessionProvider>
+  );
+}
+
+export function VenueSpotGate({
+  mode,
+  pair,
+  bare = false,
+  search = '',
+  fallback,
+}: {
+  mode: Extract<VenueMode, { mode: 'on' }>;
+  pair: string;
+  bare?: boolean;
+  search?: string;
+  fallback: React.ReactNode;
+}) {
+  const v = venueCopy.useCopy().t;
+  const d = deskCopy.useCopy().t;
+  const venue = useVenueApi();
+  const markets = useResource((signal) => venue.markets(signal), 'venue-markets');
+  const symbol = venueSymbolOf(pair);
+  const [fromMenu] = useState(() => consumeMenuSpotNavigation() || bare);
+  const r = markets.resource;
+  const market = r.status === 'ready' ? pickVenueSpotMarket(r.data.value, symbol, fromMenu) : undefined;
+  useWhenSet(settledAddress(market, symbol, search, bare), (to) => navigate(to, true));
+  const choice = spotGateChoice(
+    mode.status.available,
+    r.status === 'ready'
+      ? { status: 'ready', listed: market !== undefined }
+      : r.status === 'failed'
+        ? { status: 'failed', code: r.failure.code }
+        : { status: 'loading' },
+  );
+  if (choice === 'today') return <>{fallback}</>;
+  if (choice === 'verify' && mode.status.available)
+    return (
+      <VenueFrame mode={mode}>
+        <VenueVerifyDesk status={mode.status} symbol={market?.symbol ?? symbol} />
+      </VenueFrame>
+    );
+  if (choice === 'loading') {
+    return (
+      <div data-testid="if-desk" data-venue="on">
+        <DeskTemplate
+          title={d('Spot desk')}
+          description={v('Reading markets')}
+          mode="pro"
+          state={{ kind: 'loading' }}
+          instrument={null}
+          chart={null}
+          ticket={null}
+        />
+      </div>
+    );
+  }
+  if (choice === 'down' || !market || !mode.status.available) {
+    const failure = r.status === 'failed' ? r.failure : null;
+    const body = !mode.status.available
+      ? v('Venue unavailable', { detail: mode.status.refusal.detail })
+      : failure
+        ? failure.code === 'trade.venue.venue_down'
+          ? v('Venue down', { venue: mode.status.venue.displayName, detail: failure.message })
+          : v('Read failed', { detail: failure.message })
+        : '';
+    return (
+      <div data-testid="if-desk" data-venue="on">
+        <DeskTemplate
+          title={d('Spot desk')}
+          mode="pro"
+          state={{
+            kind: 'refused',
+            refusal: {
+              variant: 'unreachable',
+              title: d('Couldn’t load this market'),
+              body,
+            },
+          }}
+          instrument={null}
+          chart={null}
+          ticket={null}
+        />
+      </div>
+    );
+  }
+  const up = mode.status;
+  return (
+    <VenueFrame mode={mode}>
+      <SpotDeskSession status={up}>
+        <DeskShell list="spot">
+          {() => <VenueSpotDesk status={up} market={market} markets={r.status === 'ready' ? r.data.value : [market]} frame={PerpsFrame} />}
+        </DeskShell>
+      </SpotDeskSession>
+    </VenueFrame>
+  );
+}

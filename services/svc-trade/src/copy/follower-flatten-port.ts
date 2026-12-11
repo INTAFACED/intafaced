@@ -1,26 +1,3 @@
-/**
- * Follower flatten port (TRD-0723).
- *
- * Closes the follow's own mirrored spot longs. Quantity is the filled quantity
- * net of base-asset buy fees on this follow's mirror orders
- * (`copy_placed_mirrors` joined to that follower's fills), never the plan
- * quantity on `copy_mirrored_fills`. Spot is long only: a net at or below
- * zero is nothing to close.
- *
- * The sell is an ordinary limit at the DESKAPI floor `sellProtectionPriceFor`
- * (best bid minus `TRADE_MARKET_SLIPPAGE_CAP_BPS`). A missing floor, bid, or
- * closed market refuses. The sell never exceeds the mirrored net, and a
- * balance below that net places nothing (`trade.copy_flatten_drift`).
- *
- * Order of effects inside this port: fence new intent (STOPPING, session key
- * still live), then place. Detach and session-key revoke stay with
- * `CopyService.flatten`, and only after every market has an order. A later
- * market refusing returns `partial` with the ids already placed; the follow
- * stays fenced. Replay uses a client id derived from the follow and market.
- *
- * `TRADE_COPY_PLACE_MIRROR` is not read here and is not turned on. The door
- * refuses that flag (and a missing place port) before it calls this.
- */
 import { createHash } from 'node:crypto';
 import type { Principal } from '@intafaced/auth';
 import { parseAmount, userAvailable, type Amount, type LedgerClient } from '@intafaced/ledger-client';
@@ -44,10 +21,8 @@ export type FollowerFlattenPortDeps = {
   readonly ledger: LedgerClient;
   readonly store: CopyFollowStore;
   readonly placeFollowerOrder: PlaceFollowerOrderPort;
-  /** Owner cap. Blank is `trade.protection_unset` inside `sellProtectionPriceFor`, mapped to unavailable. */
   readonly slippageCapBps: number | null;
   readonly loadMarket: (symbol: string) => Promise<Market | null>;
-  /** Same bid the market-sell path reads: top of book, or null when the book has none. */
   readonly bestBid: (marketId: string) => Promise<Amount | null>;
   readonly now?: () => Date;
 };
@@ -149,12 +124,6 @@ class Refuse {
   constructor(readonly refuse: 'unavailable') {}
 }
 
-/**
- * Net filled quantity per market for this follow's own mirror orders, net of
- * base-asset buy fees. A buy adds the coin received. A sell subtracts gross
- * qty (its fee is in quote). The follower's closes of one copied position
- * (`copy_close_orders`) are sells of this follow too. Plan rows are not read.
- */
 async function netMirroredLongs(sql: Sql, followId: string, followerId: string): Promise<Leg[] | Refuse> {
   const rows = await sql<MirrorFillRow[]>`
     SELECT m.symbol, m.base_asset, m.quote_asset, f.side, f.qty::text AS qty,
@@ -202,11 +171,6 @@ async function netMirroredLongs(sql: Sql, followId: string, followerId: string):
   return legs;
 }
 
-/**
- * Coin a buy fill actually left the follower. A zero fee leaves qty. A fee in
- * the base asset comes out of qty. A fee in the quote asset does not change
- * the coin. Any other nonzero fee is not guessed.
- */
 function buyCoinReceived(row: MirrorFillRow, qty: Amount): Amount | Refuse {
   const fee = parseAmount(row.fee_amount);
   if (fee === 0n) return qty;
@@ -229,7 +193,6 @@ async function findFlattenOrder(sql: Sql, followerId: string, symbol: string, cl
   return rows[0]?.id ?? null;
 }
 
-/** Available below the mirrored net refuses the whole call. Never sell the lesser amount. */
 async function mirroredQtyExceedsAvailable(ledger: LedgerClient, followerId: string, pending: readonly Leg[]): Promise<boolean> {
   const need = new Map<string, Amount>();
   for (const leg of pending) {
@@ -242,7 +205,6 @@ async function mirroredQtyExceedsAvailable(ledger: LedgerClient, followerId: str
   return false;
 }
 
-/** The sell's price: the protection floor below the best bid, after the market's own checks on the quantity. */
 export async function protectionFloor(
   deps: Pick<FollowerFlattenPortDeps, 'loadMarket' | 'bestBid' | 'slippageCapBps'>,
   leg: Leg,
@@ -262,7 +224,6 @@ export async function protectionFloor(
   return { symbol: market.symbol, marketId: market.id, price };
 }
 
-/** STOP_NEW fence without revoking the session key. Detach revokes, and only after every market places. */
 export async function fenceNewIntent(store: CopyFollowStore, followId: string): Promise<void> {
   const follow = await store.getFollow(followId);
   if (!follow) {

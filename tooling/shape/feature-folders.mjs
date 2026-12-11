@@ -11,16 +11,19 @@
  * feature, so the screen's `index.tsx` and its files never collide with the feature's entry (`index.ts`) or its own
  * files of the same name (`copy.ts`, `money.css`). The screen registry (src/app/screens.ts) loads it from there.
  *
- * What it rewrites, in every tracked file but the journey tests and the recorded CI fixtures (both record the past):
+ * What it rewrites, in every tracked file but the journey tests and the recorded CI fixtures (both record the past) and
+ * this script and its test (their examples name folders on purpose):
  *   - a relative path in a string (an import, `vi.mock`, `import()`, `resolve(here, '../..')`, a CSS `@import`), in a
  *     file that moved or naming a file that moved, read from where the file stood and written from where it stands now;
- *   - a repository path that names a moved folder (`apps/customer/src/features/money/screen/…`, `src/features/money/screen/…`), in code,
- *     config, docs and the CI baselines keyed by path.
+ *   - a path that names a moved folder from the app's `src/` or above (`apps/customer/src/screens/<id>/…`,
+ *     `src/screens/<id>/…`, `screens/<id>/…`, a glob `../../screens/<id>/*.ts`), and the same written in a regular
+ *     expression (`screens\/<id>\/`), in code, config, docs and the CI baselines keyed by path, so a lint rule, a test's
+ *     glob or a check scoped to the old folder keeps reaching the files it reached.
  * Then it runs tooling/shape/feature-entry.mjs, which sends each import that now reaches inside another feature to that
  * feature's entry. A second run finds nothing to move and nothing to rewrite.
  *
- * WAITING (tooling/shape/waiting-screens.json): the screens that stay in `src/screens/` for now, each with what it waits for. The trading desk's wait for
- * the desk's own rebuild, which moves them. A screen that moves reads other features through their entries; the build
+ * WAITING (tooling/shape/waiting-screens.json): the screens that stay in `src/screens/` for now, each with what it waits
+ * for; empty once every screen has moved. A screen that moves reads other features through their entries; the build
  * treats an entry as free of side effects (apps/customer/vite.config.ts, FEATURE_ENTRY), so that costs the page no script.
  */
 import { execFileSync, spawnSync } from 'node:child_process';
@@ -29,62 +32,72 @@ import { dirname, join, posix } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
-const SCREENS = 'apps/customer/src/screens';
-const FEATURES = 'apps/customer/src/features';
+const SRC = 'apps/customer/src/';
+const SCREENS = `${SRC}screens`;
+const FEATURES = `${SRC}features`;
 /** The screens that stay in `src/screens/` for now, each with what it waits for (one list: the app's folder test reads it too). */
-export const WAITING = JSON.parse(readFileSync(join(ROOT, 'tooling/shape/waiting-screens.json'), 'utf8'));
+const WAITING = JSON.parse(readFileSync(join(ROOT, 'tooling/shape/waiting-screens.json'), 'utf8'));
 const CODE = /\.(?:[cm]?[jt]sx?|css|html)$/u;
-const TEXT = /\.(?:[cm]?[jt]sx?|css|html|json|md|ya?ml|sh)$/u;
+const TEXT = /\.(?:[cm]?[jt]sx?|css|html|jsonc?|md|ya?ml|sh)$/u;
 const EXT = ['.ts', '.tsx', '.mts', '.js', '.jsx', '.mjs', '.cjs', '.css', '.json'];
-// Files that record the past: a changed journey test voids its proof, a CI fixture is a recorded diff, and the reach map is
-// built from main's own runs (journey-reach-map.mjs checks it against them).
 const KEEP = [
   /^apps\/customer\/tests\/real-app\/J-[^/]+\.pw\.mjs$/u,
   /^tooling\/ci\/fixtures\//u,
   /^tooling\/ci\/journey-reach-map\.json$/u,
+  /^tooling\/ci\/test-catches\.json$/u,
+  /^tooling\/shape\/feature-folders(?:\.test)?\.mjs$/u,
 ];
 
-/** The moves: [from, to] folder pairs, one per screen folder outside the desk. */
-export function movesOf(files) {
+export function movesOf(files, waiting = WAITING) {
   const ids = [...new Set(files.map((f) => f.startsWith(`${SCREENS}/`) && f.slice(SCREENS.length + 1).split('/')))]
     .filter((p) => p && p.length > 1)
     .map((p) => p[0]);
   return [...new Set(ids)]
-    .filter((id) => !Object.hasOwn(WAITING, id))
+    .filter((id) => !Object.hasOwn(waiting, id))
     .sort()
     .map((id) => [`${SCREENS}/${id}`, `${FEATURES}/${id}/screen`]);
 }
 
-/** Where a repository path stands after the moves. */
 export function moved(moves, p) {
   for (const [from, to] of moves) if (p === from || p.startsWith(`${from}/`)) return to + p.slice(from.length);
   return p;
 }
 
-/** Rewrites the relative paths in one file's text: `file` is where it stood, `files` the tracked files before. */
 export function rewriteRelative(text, file, moves, known) {
   const now = moved(moves, file);
-  return text.replace(/(['"`])(\.{1,2}\/[^'"`\n$?#]*)([?#][^'"`\n]*)?\1/gu, (whole, q, spec, query = '') => {
+  const respec = (spec) => {
     const target = posix.normalize(posix.join(posix.dirname(file), spec)).replace(/\/$/u, '');
-    if (!known(target)) return whole;
+    if (!known(target)) return undefined;
     const there = moved(moves, target);
-    if (there === target && now === file) return whole;
+    if (there === target && now === file) return undefined;
     let rel = posix.relative(posix.dirname(now), there) || '.';
     if (!rel.startsWith('.')) rel = `./${rel}`;
     if (spec.endsWith('/') && !rel.endsWith('/')) rel += '/';
-    return `${q}${rel}${query}${q}`;
-  });
+    return rel;
+  };
+  return text
+    .replace(/(['"`])(\.{1,2}\/[^'"`\n$?#]*)([?#][^'"`\n]*)?\1/gu, (whole, q, spec, query = '') => {
+      const rel = respec(spec);
+      return rel === undefined ? whole : `${q}${rel}${query}${q}`;
+    })
+    .replace(/`(\.{1,2}\/[^`\n$?#]*\/)\$\{/gu, (whole, spec) => {
+      const rel = respec(spec);
+      return rel === undefined ? whole : `\`${rel}\${`;
+    });
 }
 
-/** Rewrites the repository paths that name a moved folder (`apps/customer/src/screens/<id>` or `src/screens/<id>`). */
 export function rewriteRepoPaths(text, moves) {
   let out = text;
   for (const [from, to] of moves) {
-    const tail = from.slice('apps/customer/'.length);
-    out = out.replace(
-      new RegExp(`(^|[^\\w/-])((?:apps/customer/)?)${tail.replace(/[/.]/gu, '\\$&')}(?![\\w-])`, 'gu'),
-      (_, pre, app) => `${pre}${app}${to.slice('apps/customer/'.length)}`,
-    );
+    const old = from.slice(SRC.length);
+    const now = to.slice(SRC.length);
+    for (const sep of ['/', '\\/']) {
+      const at = old
+        .split('/')
+        .map((p) => p.replace(/[.]/gu, '\\$&'))
+        .join(sep.replace(/[\\/]/gu, '\\$&'));
+      out = out.replace(new RegExp(`(^|[^\\w-])${at}(?![\\w-])`, 'gu'), (_, pre) => `${pre}${now.split('/').join(sep)}`);
+    }
   }
   return out;
 }

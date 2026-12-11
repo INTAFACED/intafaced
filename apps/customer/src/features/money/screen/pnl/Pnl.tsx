@@ -92,7 +92,6 @@ const METHOD_SOURCE_COPY: Record<
   default: 'Method from default',
 };
 
-/** One plain sentence for each reason the book can name. Codes never reach the screen. */
 const RESIDUAL_COPY: Record<
   string,
   | 'Residual underflow'
@@ -127,7 +126,6 @@ const VIEW_RULE: Record<PnlViewName, 'View all rule' | 'View realised rule' | 'V
     day: 'View day rule',
   };
 
-/** Why a view has no number, in the screen's words. */
 const FIGURE_COPY: Record<
   Exclude<PnlFigure, { kind: 'value' }>['reason'],
   'Figure cost unknown' | 'Figure no price' | 'Figure no trades' | 'Figure no open lots'
@@ -138,17 +136,14 @@ const FIGURE_COPY: Record<
   no_open_lots: 'Figure no open lots',
 };
 
-/** True when the choice was saved. */
 type Save = (choice: LotChoice) => Promise<boolean>;
 
-/** The service's refusals for a choice, in the screen's words; anything else goes through the shared refusal copy. */
 const CHOICE_REFUSAL: Record<string, 'Pick refused' | 'Choices not saved here' | 'Method not offered'> = {
   'tax.lot_pick_invalid': 'Pick refused',
   'tax.basis_store_unwired': 'Choices not saved here',
   'tax.lot_method_required': 'Method not offered',
 };
 
-/** Saves a choice and says how it went in one status line. The book reads itself again after a save. */
 function useChoiceSaver(copy: Copy): { save: Save; busy: boolean; message: string } {
   const send = useSaveLotChoice();
   const [busy, setBusy] = useState(false);
@@ -173,7 +168,6 @@ function useChoiceSaver(copy: Copy): { save: Save; busy: boolean; message: strin
   return { save, busy, message };
 }
 
-/** Today as a UTC calendar day, the form the day choice is saved in. */
 const utcToday = () => new Date().toISOString().slice(0, 10);
 
 function usd(value: string | null, copy: Copy, signed = false): string {
@@ -201,10 +195,6 @@ function FigureText({ figure, hidden, copy }: { figure: PnlFigure; hidden: boole
   );
 }
 
-/**
- * The five ways to read the result (J-portfolio-05 #1): the switch is in the link (`?view=`), so a copied or reloaded
- * link shows the same view. Every view counts what the book counts, so the transfers setting below applies to all of them.
- */
 function ViewCard({
   figures,
   view,
@@ -269,10 +259,6 @@ function ViewCard({
   );
 }
 
-/**
- * Whether deposits and withdrawals count (J-portfolio-05 #2). A saved setting, like the matching choices: nothing moves.
- * Off, a deposit's lot and a withdrawal stay listed but leave every figure.
- */
 function TransfersCard({
   book,
   save,
@@ -512,7 +498,6 @@ function SaleRows({
                   <span data-testid="money-note" className="lt-hint">
                     {t(METHOD_SOURCE_COPY[sale.methodSource])}
                   </span>
-                  {/* At the average cost no one lot sets the cost, so no pick is offered; a saved one can still be cleared. */}
                   {save !== null && (sale.method !== 'AVERAGE' || savedPick(book, sale)) ? (
                     <LotPick book={book} sale={sale} save={save} busy={busy} copy={copy} />
                   ) : null}
@@ -532,10 +517,6 @@ function SaleRows({
   );
 }
 
-/**
- * What the fill that made a sale took as its fee, in the coin it was taken in, and in dollars when known (J-portfolio-05
- * #3). The fee came off what the sale received, so it is already inside the result beside it. A withdrawal is not a fill.
- */
 function SaleFee({ sale, hidden, copy }: { sale: LotBookSale; hidden: boolean; copy: Copy }) {
   const { t } = copy;
   const fee = sale.fee;
@@ -554,20 +535,17 @@ function SaleFee({ sale, hidden, copy }: { sale: LotBookSale; hidden: boolean; c
   );
 }
 
-/** The lot the customer saved for this sale, if any. */
 function savedPick(book: LotBook, sale: LotBookSale) {
   return book.choices.status === 'saved'
     ? book.choices.picks.find((p) => p.saleTxId === sale.txId && p.assetId === sale.assetId)
     : undefined;
 }
 
-/** Which lot one sale draws on first. "By method" clears the pick. */
 function LotPick({ book, sale, save, busy, copy }: { book: LotBook; sale: LotBookSale; save: Save; busy: boolean; copy: Copy }) {
   const { t } = copy;
   const { timeZone } = usePreferences();
   const saved = savedPick(book, sale);
   const lots = pickableLots(book, sale);
-  // A saved pick that can no longer be used stays listed, so the control shows what is saved and can clear it.
   const stale = saved && !lots.some((lot) => lot.id === saved.lotId) ? book.lots.find((lot) => lot.id === saved.lotId) : undefined;
   const options = [
     { value: '', label: t('By method') },
@@ -575,7 +553,6 @@ function LotPick({ book, sale, save, busy, copy }: { book: LotBook; sale: LotBoo
       value: lot.id,
       label: t('Lot option', { time: stamp(lot.acquiredAt, timeZone), qty: fmtAmount(lot.qty), source: t(SOURCE_COPY[lot.source]) }),
     })),
-    // A saved lot that is no longer in the book at all still shows, so it can be cleared.
     ...(saved && !stale && !lots.some((lot) => lot.id === saved.lotId) ? [{ value: saved.lotId, label: t('Lot gone') }] : []),
   ];
   return (
@@ -596,7 +573,6 @@ function LotPick({ book, sale, save, busy, copy }: { book: LotBook; sale: LotBoo
   );
 }
 
-/** The customer's saved choices: the method for every coin, and a method for one day. A coin's method is on its lots. */
 function ChoicesCard({ book, save, busy, message, copy }: { book: LotBook; save: Save; busy: boolean; message: string; copy: Copy }) {
   const { t } = copy;
   const [day, setDay] = useState(utcToday);
@@ -682,7 +658,6 @@ function ChoicesCard({ book, save, busy, message, copy }: { book: LotBook; save:
   );
 }
 
-/** Where the value on arrival came from, in words: the market, the candle size and when that candle started. */
 function priceSource(lot: LotBookLot, copy: Copy, timeZone: Parameters<typeof stamp>[1]): string {
   const v = lot.valuedAt;
   if (v === null) return '';
@@ -895,10 +870,6 @@ function LotRows({
   );
 }
 
-/**
- * The person's own venue accounts (J-cex-spot-01 #11): the venue's figures with its as-of time, TEST on a TEST venue, or
- * that the venue could not be read just now. Nothing shows when the book holds no venue account.
- */
 function VenueNotes({ book, copy }: { book: LotBook; copy: Copy }) {
   const { t } = copy;
   const { timeZone } = usePreferences();
@@ -924,11 +895,9 @@ function VenueNotes({ book, copy }: { book: LotBook; copy: Copy }) {
   );
 }
 
-/** A lot whose cost is a price the customer entered: labelled so, with our own record beside it, and a way to take it back. */
 function CustomerEntered({ lotId, copy, onRemove }: { lotId: string; copy: Copy; onRemove: (lotId: string) => Promise<BasisOutcome> }) {
   const { t } = copy;
   const [busy, setBusy] = useState(false);
-  // A removal takes this label away, and the page says so above; only a refusal is said here.
   const [message, setMessage] = useState<string | null>(null);
   return (
     <span data-testid="money-note" className="lt-hint" data-label="customer-entered">
@@ -956,7 +925,6 @@ export default function Pnl({ search = '' }: { search?: string }) {
   const copy = moneyCopy.useCopy();
   const { t } = copy;
   const { hideBalances } = usePreferences();
-  // The link is the one source of the method, so a copied or reloaded link shows what was on screen.
   const asked = useMemo(() => methodFromQuery(search), [search]);
   const ask = typeof asked === 'string' ? asked : null;
   const pick = (next: LotMethod) => navigate(`/money/pnl?method=${next}`, true);
@@ -964,7 +932,6 @@ export default function Pnl({ search = '' }: { search?: string }) {
   const missing = useMissingBasis(ask);
   const basis = useBasisOverride();
   const missingData = missing.status === 'ready' ? missing.data : null;
-  // What a price write did, said once at page level: the form or label that sent it leaves the page when it works.
   const [notice, setNotice] = useState<string | null>(null);
   const setPrice = async (input: Parameters<typeof basis.set>[0]) => {
     const result = await basis.set(input);
@@ -979,16 +946,13 @@ export default function Pnl({ search = '' }: { search?: string }) {
   const saver = useChoiceSaver(copy);
   const transfers = useChoiceSaver(copy);
   const viewName = useMemo(() => viewFromQuery(search), [search]);
-  // The switch shows the method on screen: the previewed one, else the account's saved (or default) method.
   const method = ask !== 'saved' ? ask : book.status === 'ready' ? book.data.method : null;
   const portfolio = useMoneyPortfolio();
   const tickers = useTickers();
-  // Open coins count at what selling them now would get (their best bid), so Unrealised is what a sale would make.
   const rows = useMemo(
     () => atSellPrice(portfolio.status === 'ready' ? portfolio.data.rows : null, tickers.status === 'ready' ? tickers.data : null),
     [portfolio, tickers],
   );
-  // A venue account's coins count the same way, at the venue's own best bid.
   const venuePrices = useVenuePrices(
     book.status === 'ready' ? book.data.assets.filter((a) => a.venueAccount !== undefined).map((a) => a.assetId) : [],
   );
@@ -999,10 +963,8 @@ export default function Pnl({ search = '' }: { search?: string }) {
   );
 
   let body;
-  // What follows the value cards; they keep one place on the page, so a book that loads never re-mounts them.
   let after: ReactNode = null;
   let pnlShown = false;
-  // The realised and unrealised results, as the room's key figures, once the book has trades to measure.
   let keyFigures: ReactNode[] = [];
   if (book.status === 'loading') {
     body = <Skeleton shape="figure" />;
@@ -1015,8 +977,6 @@ export default function Pnl({ search = '' }: { search?: string }) {
   } else if (
     book.status === 'empty' ||
     !view ||
-    // Coins held only in lots left out still show, with the switch that puts them back. A venue account that could not be
-    // read is not "no trades": the figures show as not known.
     (book.data.assets.every((a) => a.openQty === '0' && a.uncountedQty === '0') &&
       book.data.sales.length === 0 &&
       book.data.venue?.status !== 'unavailable')
@@ -1032,7 +992,6 @@ export default function Pnl({ search = '' }: { search?: string }) {
     pnlShown = true;
     const reasons = book.data.residuals.flatMap((code) => (RESIDUAL_COPY[code] ? [RESIDUAL_COPY[code]!] : []));
     const data = book.data;
-    // Choices are made on the saved book, never on a preview, and only where they can be saved.
     const canChoose = !data.preview && data.choices.status === 'saved';
     const save = canChoose ? saver.save : null;
     keyFigures = [
@@ -1161,8 +1120,6 @@ export default function Pnl({ search = '' }: { search?: string }) {
               {t('Pnl method rule')}
             </p>
             {body}
-            {/* What the money was worth comes from the bank alone, so it shows without trades or when the lot book cannot be
-                read; it carries the range switch itself when the profit and loss cards are not shown. */}
             <ValueOverTimeCards
               search={search}
               first={book.status === 'ready' ? firstActivity(book.data) : null}

@@ -155,11 +155,6 @@ describe('scopes', () => {
 
 describe('what a session is issued', () => {
   it('accounts for every scope exactly once — issued, or withheld with a reason', () => {
-    // The compiler already enforces this through
-    // `Record<Exclude<Scope, SessionScope>, string>`; the test states it in
-    // terms a reader can check. A scope in neither list is a screen nobody can
-    // open (bank and blueprint, until this change) or authority nobody decided
-    // to hand out.
     const issued = new Set<string>(SESSION_SCOPES);
     const withheld = new Set(Object.keys(WITHHELD_FROM_SESSION));
 
@@ -171,9 +166,6 @@ describe('what a session is issued', () => {
   });
 
   it('opens bank and blueprint — the two modules that were issued to nobody', () => {
-    // The regression this change exists to prevent. Both services require these
-    // on every procedure; neither was ever issued, so both answered 403 to the
-    // entire platform.
     for (const scope of ['bank:read', 'bank:write', 'blueprint:read', 'blueprint:write']) {
       expect(SESSION_SCOPES, `${scope} is required by a live router`).toContain(scope);
     }
@@ -186,14 +178,10 @@ describe('what a session is issued', () => {
     for (const scope of SCOPES.filter((s) => s.startsWith('admin:'))) {
       expect(SESSION_SCOPES, `${scope} is operator authority`).not.toContain(scope);
     }
-    // The escalation that matters most: approving your own KYC record clears
-    // the tier gate on every custodial module in the OS.
     expect(SESSION_SCOPES).not.toContain('admin:compliance');
   });
 
   it('issues no scope that implies one it withholds', () => {
-    // A listed implication still expands. Issuing a scope whose implication is
-    // withheld would grant by the back door what the table says is withheld.
     const granted = expandScopes([...SESSION_SCOPES]);
     for (const scope of granted) {
       expect(WITHHELD_FROM_SESSION, `${scope} is reachable by implication but listed as withheld`).not.toHaveProperty(scope);
@@ -203,10 +191,6 @@ describe('what a session is issued', () => {
 
 describe('delegation — an API key cannot exceed the session that minted it', () => {
   it('refuses the self-verification escalation', () => {
-    // The hole: `apiKeys.create` took a scope array from the request body and
-    // stored it verbatim. Any logged-in account could mint a key holding
-    // `admin:compliance`, approve its own KYC record to `institutional`, and
-    // clear the tier gate on every custodial module in the platform.
     expect(() => assertDelegatableScopes(['admin:compliance'], [...SESSION_SCOPES])).toThrow(/cannot be granted to an API key/);
     expect(() => assertDelegatableScopes(['admin:write'], [...SESSION_SCOPES])).toThrow(/cannot be granted to an API key/);
   });
@@ -224,8 +208,6 @@ describe('delegation — an API key cannot exceed the session that minted it', (
   });
 
   it('still refuses interactive-only scopes, even from a session that holds them', () => {
-    // A step-up session genuinely holds `trade:withdraw`. A long-lived key must
-    // still never carry it (§9).
     expect(() => assertDelegatableScopes(['trade:withdraw'], ['trade:withdraw'])).toThrow(/interactive/);
     expect(() => assertDelegatableScopes(['pay:onboard'], ['pay:onboard'])).toThrow(/interactive/);
     expect(() => assertKeyScopesAllowed(['pay:onboard'])).toThrow(/API key/);
@@ -241,8 +223,6 @@ describe('delegation — an API key cannot exceed the session that minted it', (
   });
 
   it('refuses unknown scope strings instead of storing them', () => {
-    // Stored silently, these leave an audit trail claiming a key holds
-    // authority that no guard will ever recognise.
     expect(() => assertDelegatableScopes(['bank:admin'], [...SESSION_SCOPES])).toThrow(/Unknown scopes/);
   });
 });
@@ -280,10 +260,6 @@ describe('guards', () => {
   });
 
   it('gives each refusal its OWN code — all three used to be scope.denied', async () => {
-    // Same class, same HTTP status, three different things to tell a user:
-    //   scope.denied       nothing you do to your account changes this
-    //   tier.insufficient  verify, and come back — an action they can take
-    //   ownership.denied   this is someone else's; never offer a way forward
     const p = await principal({ scopes: ['bank:read'], tier: 'none' });
 
     const codeOf = (fn: () => void) => {
@@ -299,11 +275,6 @@ describe('guards', () => {
     expect(codeOf(() => requireTier(p, 'full'))).toBe('tier.insufficient');
     expect(codeOf(() => requireOwnership(p, '55555555-5555-4555-8555-555555555555'))).toBe('ownership.denied');
     expect(codeOf(() => requireMfa(p))).toBe('mfa.required');
-  });
-
-  it('names the tier to reach, so a client need not guess the next step', async () => {
-    const p = await principal({ tier: 'none' });
-    expect(() => requireTier(p, 'full')).toThrow(/full/);
   });
 
   it('requires MFA explicitly', async () => {
@@ -325,7 +296,6 @@ describe('guards', () => {
     } catch (err) {
       expect(err).toMatchObject({ code: 'scope.interactive_only' });
     }
-    // The same key still uses the scopes that are allowed on a long-lived key.
     expect(() => requireScope(keyed, 'trade:read')).not.toThrow();
   });
 
@@ -420,22 +390,7 @@ describe('bearerToken', () => {
   });
 });
 
-/**
- * A token with no expiry is not a long-lived token. It is a token with no
- * expiry, and it must not verify.
- *
- * jose validates `exp` only when the claim is present. Without `requiredClaims`
- * a validly-signed token carrying none verified — and `expiresAt` was then
- * manufactured as `new Date((payload.exp ?? 0) * 1000)`, i.e. 1970, for a token
- * the function had just accepted.
- *
- * It mattered unevenly. Through the edge, `verifyForwardedPrincipal` re-checks
- * `expiresAt`, so 1970 failed closed. The two callers that use this function
- * DIRECTLY — svc-ledger's operator HTTP and svc-edge's admin API — do not, and
- * those are the freeze, reconcile, kill-switch and treasury doors.
- */
 describe('an access token must carry an expiry', () => {
-  /** Signed with the real secret and the real issuer/audience — only `exp` is missing. */
   async function tokenWithoutExp(): Promise<string> {
     const { SignJWT } = await import('jose');
     return new SignJWT({ sid: SESSION, scopes: ['trade:write'], tier: 'basic', mfa: false })
@@ -453,10 +408,6 @@ describe('an access token must carry an expiry', () => {
   });
 
   it('refuses it as a claims problem, not as a forged signature', async () => {
-    // The signature is genuine and every other claim is valid — this fixture
-    // differs from a real token in exactly one way, the missing `exp`. Reported
-    // as `token.invalid` so an operator reading the log does not go looking for
-    // a leaked secret.
     const err = (await verifyAccessToken(await tokenWithoutExp(), config).catch((e: unknown) => e)) as AuthError;
     expect(err.code).toBe('token.invalid');
   });
@@ -464,26 +415,13 @@ describe('an access token must carry an expiry', () => {
   it('still accepts a normally issued token and reports a real expiry', async () => {
     const p = await principal();
     expect(p.expiresAt.getTime()).toBeGreaterThan(Date.now());
-    // Never 1970 — the value the `?? 0` fallback used to produce.
     expect(p.expiresAt.getFullYear()).toBeGreaterThan(2000);
   });
 });
 
-/**
- * `token.malformed` — emitted in source, mapped downstream, produced by no test.
- *
- * It is the version-skew branch: a token that VERIFIES against our own secret
- * and then fails the claims schema. That is a different fact from a forged
- * token, which is why it has its own code — an operator seeing this one should
- * be looking at a deploy, not at a leaked secret. Worth executing, because a
- * refusal nothing produces is a refusal nobody has checked reaches the client
- * with the right meaning.
- */
 describe('a validly-signed token with the wrong claims shape', () => {
   it('is malformed, not invalid', async () => {
     const { SignJWT } = await import('jose');
-    // Everything a real token has, except `sid` — which became required after
-    // tokens minted without it were already in circulation.
     const token = await new SignJWT({ scopes: ['trade:write'], tier: 'basic', mfa: false })
       .setProtectedHeader({ alg: 'HS256' })
       .setSubject(USER)

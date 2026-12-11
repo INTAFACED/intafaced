@@ -65,7 +65,6 @@ export type ApiKeyRefusalCode =
 export interface ApiKeyRefusal {
   readonly status: 401 | 403 | 503;
   readonly code: ApiKeyRefusalCode;
-  /** The `auth.*` code the decision came from. */
   readonly intafacedCode: string;
 }
 
@@ -74,11 +73,11 @@ export const API_KEY_REVOKED: ApiKeyRefusal = { status: 401, code: 'edge.api_key
 export const API_KEY_EXPIRED: ApiKeyRefusal = { status: 401, code: 'edge.api_key_expired', intafacedCode: 'auth.api_key_expired' };
 export const ACCOUNT_FROZEN: ApiKeyRefusal = { status: 403, code: 'account_frozen', intafacedCode: 'auth.account_frozen' };
 export const REQUEST_UNSIGNED: ApiKeyRefusal = { status: 401, code: 'edge.request_unsigned', intafacedCode: 'auth.request_unsigned' };
-export const REQUEST_STALE: ApiKeyRefusal = { status: 401, code: 'edge.request_stale', intafacedCode: 'auth.request_stale' };
-export const REQUEST_FUTURE: ApiKeyRefusal = { status: 401, code: 'edge.request_future', intafacedCode: 'auth.request_future' };
-export const REQUEST_TAMPERED: ApiKeyRefusal = { status: 401, code: 'edge.request_tampered', intafacedCode: 'auth.request_tampered' };
-export const REQUEST_REPLAY: ApiKeyRefusal = { status: 401, code: 'edge.request_replay', intafacedCode: 'auth.request_replay' };
-export const REQUEST_WINDOW_UNSET: ApiKeyRefusal = {
+const REQUEST_STALE: ApiKeyRefusal = { status: 401, code: 'edge.request_stale', intafacedCode: 'auth.request_stale' };
+const REQUEST_FUTURE: ApiKeyRefusal = { status: 401, code: 'edge.request_future', intafacedCode: 'auth.request_future' };
+const REQUEST_TAMPERED: ApiKeyRefusal = { status: 401, code: 'edge.request_tampered', intafacedCode: 'auth.request_tampered' };
+const REQUEST_REPLAY: ApiKeyRefusal = { status: 401, code: 'edge.request_replay', intafacedCode: 'auth.request_replay' };
+const REQUEST_WINDOW_UNSET: ApiKeyRefusal = {
   status: 503,
   code: 'edge.request_window_unset',
   intafacedCode: 'auth.request_window_unset',
@@ -124,11 +123,6 @@ export function isIdentityKeyVerdict(code: string): boolean {
   return IDENTITY_KEY_VERDICTS.has(code);
 }
 
-/**
- * Identity's own code for a refused exchange → the refusal. The dead key, the frozen account and the caller's
- * request signature are told apart; every other code, and anything unrecognised, is the one denied answer.
- * Never echoes an upstream string.
- */
 export function apiKeyRefusalFromIdentityCode(code: string | undefined): ApiKeyRefusal {
   switch (code) {
     case 'auth.api_key_revoked':
@@ -154,11 +148,6 @@ export function apiKeyRefusalFromIdentityCode(code: string | undefined): ApiKeyR
   }
 }
 
-/**
- * The current-authority read's refusal → the refusal, for a key identity had already opened. A frozen or closed
- * account is `account_frozen`; a revoked credential is `edge.api_key_revoked`; an expired one
- * `edge.api_key_expired`; anything else (or no code: a refusal of the edge's own) is the one denied answer.
- */
 export function apiKeyRefusalFromAuthorityCode(code: AuthorityRefusalCode | undefined): ApiKeyRefusal {
   switch (code) {
     case 'auth.account_frozen':
@@ -173,7 +162,6 @@ export function apiKeyRefusalFromAuthorityCode(code: AuthorityRefusalCode | unde
   }
 }
 
-/** The identity code inside a refused tRPC answer, plain or `{ json }`-wrapped. Undefined when there is none. */
 export function identityErrorCode(body: unknown): string | undefined {
   if (!body || typeof body !== 'object') return undefined;
   const error = (body as { error?: unknown }).error;
@@ -188,7 +176,6 @@ export function identityErrorCode(body: unknown): string | undefined {
   return typeof nested === 'string' ? nested : undefined;
 }
 
-/** The body for a refused key. `requestId` is added on the way out (`reply-envelope.ts`). */
 export function apiKeyRefusalBody(refusal: ApiKeyRefusal): Record<string, unknown> {
   const copy = userCopy(refusal.code);
   return {
@@ -200,17 +187,6 @@ export function apiKeyRefusalBody(refusal: ApiKeyRefusal): Record<string, unknow
   };
 }
 
-/**
- * The exchange input identity's schema accepts, mirrored exactly (svc-identity `router.ts` `apiKeys.exchange`
- * and the account/product doors: `key` 8 to 200 characters; `requestSignWireSchema` in
- * `auth/api-key-request-sign.ts`). Identity answers anything else with a 400 that carries no code, which the edge
- * must read as its own setup failing (503), so a caller could have forced a 503 "identity unavailable" at will
- * with `Bearer ifc_x`. Checked here instead, before identity is called: a bad shape is a key that cannot open,
- * `edge.api_key_denied`, and identity is never asked.
- *
- * The key charset is what identity mints (`ifc_` or `ifc_test_` + base64url, `passwords.ts` `generateApiKey`);
- * a key outside it matches no stored hash, so refusing it here answers exactly what identity would.
- */
 const API_KEY_SHAPE = /^ifc_[A-Za-z0-9_-]+$/;
 const HEX_64 = /^[0-9a-f]{64}$/i;
 
@@ -218,20 +194,14 @@ export function apiKeyShapeOk(key: string): boolean {
   return key.length >= 8 && key.length <= 200 && API_KEY_SHAPE.test(key);
 }
 
-/** zod's `guid()` pattern, as identity's `exchangeApiKeyForAccount` checks `accountId` with it. */
 const GUID = /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/;
 
-/**
- * The account id and product a caller presents, as identity's account and product doors accept them
- * (`accountId: z.string().guid()`, `product: z.string().min(1).max(64)`). Absent is fine: no door is asked for it.
- */
 export function presentedScopeShapeOk(accountId: string | undefined, product: string | undefined): boolean {
   if (accountId !== undefined && !GUID.test(accountId)) return false;
   if (product !== undefined && (product.length < 1 || product.length > 64)) return false;
   return true;
 }
 
-/** `requestSignWireSchema`, field for field. Checked only when the edge will send the signed request. */
 export function requestSignShapeOk(material: {
   readonly method: string;
   readonly path: string;

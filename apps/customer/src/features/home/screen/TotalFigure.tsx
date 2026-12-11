@@ -3,25 +3,18 @@ import type { UiDisplayCurrency } from '@intafaced/contracts/ui-view-preferences
 import { dec, roundScaled, toFixedString, refusalCopy, useDisplayRate, type HomePortfolio } from './deps';
 import { HeroFigure } from './volt-parts';
 
-/** A decimal rounded half-up to `places`, as the string the hero figure draws. Unknown stays null. */
 function rounded(value: string | null, places: number): string | null {
   const parsed = dec(value);
   return parsed === null ? null : toFixedString(roundScaled(parsed, places), places);
 }
 
-/** The dollar total for a sentence: a dash, never "$null", when it is unknown or unreadable. */
 function dollars(value: string | null): string {
   const cents = rounded(value, 2);
   return cents === null ? '—' : `$${cents}`;
 }
 
-/**
- * Home's total in the display unit the person chose (USD or BTC; any other currency has no rate and stays in USD). The BTC figure is the bank's own (`btc.total`), never
- * the dollar total divided here; with no BTC price the dollar total stays and a note says why. Same rule as Money's headline.
- */
 function totalUnit(data: HomePortfolio, displayCurrency: UiDisplayCurrency) {
   const inBtc = displayCurrency === 'BTC' && data.btc != null && data.btc.total !== null;
-  // No BTC total for any reason (no BTC price, or the bank did not answer and the total was built on this device): dollars, said so.
   const btcMissing = displayCurrency === 'BTC' && !inBtc;
   return { inBtc, btcMissing };
 }
@@ -45,8 +38,6 @@ export function TotalFigure({
   );
 }
 
-/** The line under the total when it is shown in BTC, when BTC was chosen and has no price, or when the bank has no rate for the
- * chosen currency (it refuses by name and the total stays in USD). */
 export function TotalUnitNote({
   data,
   displayCurrency,
@@ -62,13 +53,11 @@ export function TotalUnitNote({
 }) {
   const { t } = homeCopy.useCopy();
   const { inBtc, btcMissing } = totalUnit(data, displayCurrency);
-  // Only a currency other than USD or BTC asks the bank for a rate.
   if (displayCurrency !== 'USD' && displayCurrency !== 'BTC')
     return <RateNote currency={displayCurrency} className={className} testId={testId} />;
   if (inBtc)
     return (
       <p className={className} data-testid={testId} data-total-unit="BTC">
-        {/* The dollar figure is a balance too: it stays out of the note while balances are hidden. */}
         {hidden ? t('Shown in BTC hidden') : t('Shown in BTC', { usd: dollars(data.totalUsd) })}
       </p>
     );
@@ -81,7 +70,6 @@ export function TotalUnitNote({
   return null;
 }
 
-/** The total stays in USD for a currency the bank was asked about: no rate (refused by name), or it could not be asked. */
 function RateNote({ currency, className, testId }: { currency: UiDisplayCurrency; className: string; testId?: string }) {
   const { t } = homeCopy.useCopy();
   const rate = useDisplayRate(currency);

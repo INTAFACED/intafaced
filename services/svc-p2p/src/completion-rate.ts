@@ -1,13 +1,3 @@
-/**
- * P2P COMPLETION RATE, 30-DAY AND TOTAL (P-trade-orders-21).
- *
- * Recomputed from `p2p.p2p_trades` on every read. The definition is data
- * (`COMPLETION_DEFINITION`), so the popover text and the SQL cannot disagree
- * silently: both live here.
- *
- * Rates go on the wire as decimal-string percents with two places ("95.24").
- * No counted order is null (no rate), never "0.00" or "100.00".
- */
 import type { Sql } from 'postgres';
 
 export const COMPLETION_DEFINITION = {
@@ -19,13 +9,8 @@ export const COMPLETION_DEFINITION = {
   noHistory: 'No order has reached an outcome in this window, so there is no rate (shown as a dash, not 0%).',
 } as const;
 
-/**
- * part/whole as a percent string with two decimals, computed in integers (no
- * float). Null when nothing is counted: no finished order is not 0% completed.
- */
-export function percentString(part: number, whole: number): string | null {
+function percentString(part: number, whole: number): string | null {
   if (whole <= 0) return null;
-  // basis points of a percent, rounded half up: part * 10000 / whole
   const bp = Math.floor((part * 10_000 * 2 + whole) / (whole * 2));
   const s = String(bp).padStart(3, '0');
   return `${s.slice(0, -2)}.${s.slice(-2)}`;

@@ -1,28 +1,4 @@
 #!/usr/bin/env node
-/**
- * JOURNEYS REVERT PROBE: which of the candidate commits broke the failing journey steps (main-bisect.yml, the
- * `Journeys revert: probe` job; journeys-revert.mjs `find` names the candidates). A binary search over the candidates
- * (oldest first; the commit before the first is the last green one): at each probe it checks the commit out, starts the
- * local test stack on it the way a Real-app journeys shard does (journeys-revert-probe.sh) and runs only the failing
- * journey files, with no retry. A probe is bad when any of the failing steps fails outright. The commit it settles on
- * is probed too when the search never ran it, and a culprit that passes there is not blamed (nothing reproduces).
- *
- * In parallel (13 Nov 2026: a 7-candidate search took 3 probes of about 20 minutes each, plus one on the culprit, against a
- * 120-minute time to restore): with at most MAX_LEGS candidates, main-bisect.yml probes each one on its own runner at
- * once (`plan`, then one `leg` per candidate), and `decide` names the culprit from all the results: the oldest commit of
- * the unbroken run of failing commits that ends at the red one, whose commit before passes (or is the last green one).
- * The newest candidate passing means nothing reproduces; a probe that couldn't run inside or next to that run blames
- * no one. More candidates than MAX_LEGS: one leg runs the binary search above, as before.
- *
- * It runs from a copy outside the checkout, with no imports, because it checks out older commits; old commits run as
- * code here, so the job gives it no GitHub token.
- *
- *   (CI) CANDIDATES FILES STEPS PROBE_SH JOURNEY_REPORT node journeys-revert-probe.mjs   (writes GITHUB_OUTPUT culprit)
- *   (CI) CANDIDATES node journeys-revert-probe.mjs plan                                  (writes GITHUB_OUTPUT points)
- *   (CI) POINT CANDIDATES FILES STEPS PROBE_SH JOURNEY_REPORT RESULT_FILE node journeys-revert-probe.mjs leg
- *   (CI) CANDIDATES RESULTS_DIR node journeys-revert-probe.mjs decide                    (writes GITHUB_OUTPUT culprit)
- *   (probe.sh) node journeys-revert-probe.mjs merge <out> <part>...                     (the custody groups' one report)
- */
 import { spawnSync } from 'node:child_process';
 import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -33,17 +9,8 @@ const FILE = /^J-[a-z0-9-]+\.pw\.mjs$/;
 const STEP = /^J-[a-z0-9-]+-\d+#\d+$/;
 const STEP_TITLE = /^(J-[a-z0-9-]+-\d+)\s+#(\d+)\b/;
 
-/**
- * Whether a commit's own Real-app journeys run leaves tests out (`workflowText`: its .github/workflows/real-app-journeys.yml):
- * it runs the leave-out planner. A probe of such a commit leaves out what the red run left out (JOURNEY_LEAVE_OUT_FILE,
- * main-bisect.yml's step "The red run's leave-out list"), as that run did: on 13 Nov 2026 run 4788 left out
- * J-copy-bots-otc-06 #1 and #3, its #2, #4, #5 and #6 failed for want of them, and the probes, which ran the file whole,
- * found that 233e1c4 "passes: nothing reproduces", so #8225 was never reverted. A commit before the planner runs every
- * test, as its push runs did. Pure.
- */
 export const leavesOut = (workflowText) => /\bnode tooling\/scripts\/journey-leave-out\.mjs\b/.test(String(workflowText ?? ''));
 
-/** The leave-out list file for a probe of `sha`, or '' (no list, an empty one, or a commit whose run left nothing out). */
 function leaveOutFor(sha) {
   const file = process.env.JOURNEY_LEAVE_OUT_FILE;
   if (!file || !existsSync(file) || !readFileSync(file, 'utf8').trim()) return '';
@@ -58,7 +25,6 @@ function leaveOutFor(sha) {
   return on ? file : '';
 }
 
-/** First bad index (oldest first) with commits[last] assumed bad; returns the culprit and whether it was probed. */
 export function firstBad(commits, isBad) {
   let lo = -1;
   let hi = commits.length - 1;
@@ -73,7 +39,6 @@ export function firstBad(commits, isBad) {
   return { culprit: commits[hi], probed };
 }
 
-/** Whether any of `steps` failed outright (a test "unexpected") in a Playwright report. */
 export function stepsFail(report, steps) {
   const want = new Set(steps);
   let failed = false;
@@ -88,7 +53,6 @@ export function stepsFail(report, steps) {
   return failed;
 }
 
-/** Whether `steps` ran at all in the report (a probe whose stack never started says nothing). */
 export function stepsRan(report, steps) {
   const want = new Set(steps);
   let ran = false;
@@ -103,7 +67,6 @@ export function stepsRan(report, steps) {
   return ran;
 }
 
-/** Whether a spec titled for each step is in the report at all, step by step. Pure. */
 export function stepsPresent(report, steps) {
   const seen = new Set();
   const walk = (suite) => {
@@ -117,7 +80,6 @@ export function stepsPresent(report, steps) {
   return steps.filter((s) => seen.has(s));
 }
 
-/** Whether the probe's journey files loaded: the report lists at least one test and no load error. Pure. */
 export function filesLoaded(report) {
   if (report?.errors?.length) return false;
   let any = false;
@@ -129,12 +91,6 @@ export function filesLoaded(report) {
   return any;
 }
 
-/**
- * One probe's verdict from its report: 'bad' (a failing step fails outright), 'good', or 'error' (it says nothing). A
- * step that is not in the commit yet (its files loaded and listed tests, but none titled for it) does not reproduce
- * there, so the merge that brought a new step that breaks on main is named (14 Nov 2026: J-algo-dev-04 #3, new in
- * #8371). Pure.
- */
 export function probeVerdict(report, steps) {
   if (!report) return 'error';
   const present = stepsPresent(report, steps);
@@ -143,11 +99,6 @@ export function probeVerdict(report, steps) {
   return stepsFail(report, present) ? 'bad' : 'good';
 }
 
-/**
- * One report from a probe's custody groups (journeys-revert-probe.sh runs each switch on its own stack), or null, which
- * gives no verdict. One group is its report as it is. With several, every group must have written a report with no
- * run-level error: otherwise a step passing in one group could stand for a group that never ran. Pure.
- */
 export function mergeReports(parts) {
   if (!parts.length || parts.some((r) => !r)) return null;
   if (parts.length === 1) return parts[0];
@@ -155,21 +106,13 @@ export function mergeReports(parts) {
   return { suites: parts.flatMap((r) => r.suites ?? []), errors: [] };
 }
 
-/** One or more full commit shas: a lone candidate is run too, so a red that was the stack's blames no one. */
 export const validCandidates = (commits) => commits.length > 0 && commits.every((c) => SHA.test(c));
 
-/** At most this many candidates are probed at once, one runner each; more run the binary search on one runner. */
 export const MAX_LEGS = 16;
 export const SEARCH = 'search';
 
-/** The matrix of probe legs: each candidate, or the one `search` leg when there are more than MAX_LEGS. Pure. */
 export const planPoints = (commits) => (commits.length <= MAX_LEGS ? [...commits] : [SEARCH]);
 
-/**
- * The culprit from every candidate's result (oldest first; `results` maps a sha to { bad } or { error }), or a reason
- * no one is blamed. The newest candidate must fail; the culprit is the oldest of the unbroken failing run that ends at
- * it, and the commit before it must pass (the first candidate's commit before is the last green one). Pure.
- */
 export function decideCulprit(commits, results) {
   const at = (i) => results.get(commits[i]);
   const last = commits.length - 1;
@@ -227,7 +170,6 @@ function decide() {
   writeOutput(`culprit=${culprit ?? ''}`);
 }
 
-/** `merge <out> <part>...`: the parts' one report at <out>, or none when mergeReports gives none. */
 function merge(out, files) {
   if (!out) throw new Error('merge: an output file and the parts');
   const read = (f) => (existsSync(f) ? JSON.parse(readFileSync(f, 'utf8')) : null);
@@ -252,7 +194,6 @@ function main(mode = null) {
   if (!PROBE_SH || !JOURNEY_REPORT) throw new Error('PROBE_SH and JOURNEY_REPORT are required');
   const isBad = (sha) => {
     rmSync(JOURNEY_REPORT, { force: true });
-    // A journey file the commit doesn't hold yet is not run there: its steps don't exist, so they don't reproduce.
     const there = files.filter(
       (f) => spawnSync('git', ['cat-file', '-e', `${sha}:apps/customer/tests/real-app/${f}`], { stdio: 'ignore' }).status === 0,
     );
@@ -273,8 +214,6 @@ function main(mode = null) {
     console.log(`probe ${sha.slice(0, 10)}: ${bad ? 'fails' : 'passes'}${absent.length ? ` (${absent.join(', ')} not there yet)` : ''}`);
     return bad;
   };
-  // Confirm (main-bisect.yml, after the automatic revert merged): the failing journeys alone on main's head. Back when
-  // the steps pass.
   if (process.env.CONFIRM === 'true') {
     if (commits.length !== 1) throw new Error("CONFIRM: exactly one commit, main's head");
     const back = !isBad(commits[0]);
@@ -284,8 +223,6 @@ function main(mode = null) {
     if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, `back=${back}\n`);
     return;
   }
-  // One leg of the parallel probe: this candidate alone, or the whole search on one runner. Its result goes to
-  // RESULT_FILE for `decide`; a probe that can't run is written as an error, never as a pass or a fail.
   if (mode === 'leg') {
     const point = process.env.POINT;
     const out = process.env.RESULT_FILE;

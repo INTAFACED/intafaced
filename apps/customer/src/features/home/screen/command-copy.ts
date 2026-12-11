@@ -1,6 +1,5 @@
 import { defineCopy } from '../../../shared/i18n';
 
-/** Home's command centre (the owner's pick, Home A, 25 Nov 2026): the words its new parts add. */
 const messages = {
   'Value range': 'Range',
   '1D': '1D',

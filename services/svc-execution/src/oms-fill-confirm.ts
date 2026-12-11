@@ -1,11 +1,3 @@
-/**
- * Confirm one child fill on a live TWAP/VWAP/POV parent.
- *
- * Operator door with an append-only confirmer trail. EMS fill evidence
- * must already exist — this door never invents a fill from residual,
- * duration, or slicesPlanned, never posts ledger value, and does not
- * touch matching. An unconfirmed child fill is never client-accepted.
- */
 import { formatAmount, isNegative, isZero } from '@intafaced/ledger-client';
 import type { EmsOrderEvidence, EmsOrderStore } from './oms-ems-store.js';
 import type { AlgoKind, ApprovedAlgoParent, ApprovedAlgoParentStore } from './oms-start.js';
@@ -19,7 +11,6 @@ export type ChildFillConfirmation = {
 
 export interface FillConfirmStore {
   get(clientOrderId: string): ChildFillConfirmation | null;
-  /** Append-only. Returns null when that child fill is already confirmed. */
   confirm(row: ChildFillConfirmation): ChildFillConfirmation | null;
 }
 
@@ -59,7 +50,7 @@ export type ChildFillFacts = {
   readonly status: 'filled' | 'partial';
 };
 
-export type OmsFillConfirmOk = {
+type OmsFillConfirmOk = {
   readonly ok: true;
   readonly confirmed: true;
   readonly clientAccepted: true;
@@ -70,7 +61,7 @@ export type OmsFillConfirmOk = {
   readonly confirmedAt: string;
 };
 
-export type OmsFillViewOk = {
+type OmsFillViewOk = {
   readonly ok: true;
   readonly confirmed: boolean;
   readonly clientAccepted: boolean;
@@ -81,7 +72,7 @@ export type OmsFillViewOk = {
   readonly confirmedAt: string | null;
 };
 
-export type OmsFillConfirmRefuse =
+type OmsFillConfirmRefuse =
   | { readonly ok: false; readonly reason: 'missing_parent'; readonly detail: string }
   | { readonly ok: false; readonly reason: 'parent_store_unwired'; readonly detail: string }
   | { readonly ok: false; readonly reason: 'not_found'; readonly detail: string }
@@ -115,7 +106,6 @@ function confirmerOf(confirmerId?: string): string {
   return confirmerId?.trim() ?? '';
 }
 
-/** Venue filled|partial evidence only. A zero or negative amount or price is not a fill. */
 export function fillFacts(row: EmsOrderEvidence): ChildFillFacts | null {
   const execution = row.execution;
   if (!execution) return null;

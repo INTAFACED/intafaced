@@ -34,19 +34,10 @@ export interface ControlChangeFormProps {
   merchantId: string;
   profile: MerchantControlProfile;
   tiers: readonly TierView[];
-  /** False when the tier list could not be read: the tier change is then off rather than a free-text guess. */
   tiersReadable: boolean;
   merchantRules: readonly PricingRuleView[];
 }
 
-/**
- * Change one merchant's tier, caps, pricing or reserve.
- *
- * Two founders, always. Step 1 (this screen): you fill the form, read the change in words and submit it; it is
- * only RECORDED, nothing takes effect. Step 2 (another founder, in their own sign-in): they confirm it from
- * the pending-changes panel. The submit carries the version the form was loaded at, so a change made on stale
- * numbers comes back as a conflict, and it carries one request reference, so pressing it twice is safe.
- */
 export function ControlChangeForm({ merchantId, profile, tiers, tiersReadable, merchantRules }: ControlChangeFormProps) {
   const [values, setValues] = useState<ChangeFormValues>(() => formFromProfile(profile, merchantRules));
   const [errors, setErrors] = useState<ChangeErrors>({});
@@ -83,8 +74,6 @@ export function ControlChangeForm({ merchantId, profile, tiers, tiersReadable, m
     }
     setErrors({});
     setRefusal(null);
-    // One reference per distinct change: going Back and Review again with the SAME change keeps it (so a submit that was
-    // already sent is recognised, not duplicated); any edit gets a new one, because the service refuses a reference reused for another change.
     const unchanged = isSameChange(built, attempt);
     setBuilt({ change: attempt.change, reason: attempt.reason, requestId: unchanged && built ? built.requestId : newRequestId() });
     setStage('review');
@@ -548,8 +537,7 @@ export function ControlChangeForm({ merchantId, profile, tiers, tiersReadable, m
   );
 }
 
-/** Step 1 of 2: the change in words, next to what is in force now. Nothing is sent until the founder presses submit. */
-export function ReviewStage({
+function ReviewStage({
   change,
   reason,
   profile,
@@ -638,8 +626,7 @@ function Lines({ rows }: { rows: readonly SummaryLine[] }) {
   );
 }
 
-/** The current value of the section a change touches, as a change, so both sides read in the same words. Null = unconfigured. */
-export function currentAsChange(kind: ChangeKindId, profile: MerchantControlProfile): ControlChange | null {
+function currentAsChange(kind: ChangeKindId, profile: MerchantControlProfile): ControlChange | null {
   if (kind === 'set_tier') return profile.tierId === null ? null : { kind, tierId: profile.tierId, archetypeId: profile.archetypeId };
   if (kind === 'set_caps') return profile.caps === null ? null : { kind, caps: profile.caps };
   if (kind === 'set_reserve') return profile.reserve === null ? null : { kind, reserve: profile.reserve };
@@ -647,8 +634,7 @@ export function currentAsChange(kind: ChangeKindId, profile: MerchantControlProf
   return own && own.length > 0 ? { kind, pricing: own } : null;
 }
 
-/** What the service answered to the submit, in plain English. `pending_second_approval` is the normal, successful answer. */
-export function SubmittedStage({
+function SubmittedStage({
   outcome,
   merchantId,
   requestId,

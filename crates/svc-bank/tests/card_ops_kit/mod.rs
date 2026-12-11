@@ -75,19 +75,11 @@ pub fn now() -> Instant {
     door::system_now()
 }
 
-// ---------------------------------------------------------------------------------------------------------------
-// The stand-in ledger
-
-/// How the next matching post fails.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Fail {
-    /// svc-ledger unreachable: nothing books, the outcome is unknown to the caller.
     Unknown,
-    /// A typed refusal before anything books (`ledger.invalid_entry`, `ledger.frozen`, ...).
     Coded(String),
-    /// The post books, then its reply is lost, once.
     LoseReplyOnce,
-    /// The post books, then svc-ledger answers this code, once.
     LandThenRefuse(String),
 }
 
@@ -106,17 +98,12 @@ fn key_of(a: &LedgerAccount) -> Account {
 #[derive(Default)]
 pub struct BookState {
     pub balances: BTreeMap<Account, Amount>,
-    /// `(recipe, key, input, tx id)`, once per key.
     pub booked: Vec<(String, String, Json, String)>,
-    /// A key prefix and how a post under it fails.
     pub fail: Option<(String, Fail)>,
-    /// Every key a post was asked under, in order.
     pub asked: Vec<String>,
-    /// Balance reads fail while set.
     pub reads_down: bool,
 }
 
-/// svc-ledger's stand-in (`MemoryLedger`).
 #[derive(Clone, Default)]
 pub struct Book(pub Arc<Mutex<BookState>>);
 
@@ -191,7 +178,6 @@ impl Book {
     pub fn pot(&self, asset: &str) -> String {
         format_amount(self.bal(&house("rewards-engine", asset)))
     }
-    /// Every account in one asset summed: what was credited in, never more or less.
     pub fn total(&self, asset: &str) -> String {
         format_amount(
             self.0
@@ -204,7 +190,6 @@ impl Book {
                 .sum(),
         )
     }
-    /// Every hold account in one asset summed.
     pub fn all_holds(&self, asset: &str) -> String {
         format_amount(
             self.0
@@ -267,7 +252,6 @@ impl Book {
         self.0.lock().unwrap().reads_down = down;
     }
 
-    /// One recipe's legs: the source and the destination.
     fn legs(recipe: &str, input: &Json) -> (Account, Account) {
         let asset = s(input, "assetId");
         match recipe {
@@ -300,7 +284,6 @@ impl Book {
                 user(&s(input, "userId"), &asset, "available", None),
             ),
             "sweepFeesToRewards" => (house("fees:bank", &asset), house("rewards-engine", &asset)),
-            // A capture's round-up into a space (`roundUpIntoSpace`), from the account to the space's own account.
             "bankTransfer" => {
                 let side = |k: &str| {
                     let j = input.get(k).unwrap();
@@ -408,12 +391,8 @@ impl Ledger for Book {
     }
 }
 
-// ---------------------------------------------------------------------------------------------------------------
-// The approval desk, the bus, the freeze, the rates and the rank
-
 type Issued = (BTreeMap<String, (String, String)>, usize);
 
-/// `deskApprovals()`: an approval bound to one action and its fields, consumed once.
 #[derive(Clone, Default)]
 pub struct Desk(pub Arc<Mutex<Issued>>);
 
@@ -472,7 +451,6 @@ pub struct BusState {
     pub down: bool,
 }
 
-/// The bus, recording what it took; down while `down`.
 #[derive(Clone, Default)]
 pub struct Recorder(pub Arc<Mutex<BusState>>);
 
@@ -497,7 +475,6 @@ impl Recorder {
     }
 }
 
-/// svc-ledger's posting freeze, switchable.
 #[derive(Clone, Default)]
 pub struct Posting(pub Arc<AtomicBool>);
 
@@ -519,12 +496,10 @@ impl Freeze for Posting {
 
 #[derive(Default)]
 pub struct RateState {
-    /// The funding asset's price in the settlement asset, its age in ms, and its quality; none quotes nothing.
     pub mark: Option<(Amount, i64, MarkQuality)>,
     pub asked: usize,
 }
 
-/// The conversion rate source: one funding asset's mark, settable, counting each ask.
 #[derive(Clone, Default)]
 pub struct Rates(pub Arc<Mutex<RateState>>);
 
@@ -585,14 +560,8 @@ impl Directory for NoPeople {
     }
 }
 
-// ---------------------------------------------------------------------------------------------------------------
-// The door
-
-/// What one door is wired with.
 pub struct Opts {
-    /// The TEST partner (its switches, and the TEST partner card's holds).
     pub partner: bool,
-    /// `LEDGER_CUSTODY_LAYER`.
     pub custody_on: bool,
     pub issuer: Issuer,
     pub settings: Settings,
@@ -611,7 +580,6 @@ impl Default for Opts {
     }
 }
 
-/// The TEST partner card: holds the crypto, 100 USDT, 500 USDC and 1 BTC reported, spends from all three.
 pub fn partner_terms() -> PartnerTerms {
     PartnerTerms {
         custody_mode: Some("partner_holds".to_owned()),
@@ -625,7 +593,6 @@ pub fn partner_terms() -> PartnerTerms {
     }
 }
 
-/// Cashback by rank tier: standard 100 bps, metal 200, in `asset`.
 pub fn tier_rates(asset: &str) -> CashbackRates {
     svc_bank::cards::terms::parse_cashback_rates(Some(&format!(
         r#"{{"assetId":"{asset}","rates":{{"standard":100,"metal":200}}}}"#
@@ -645,8 +612,7 @@ pub struct Kit {
 }
 
 pub fn kit(o: Opts) -> Option<Kit> {
-    let db = TestDb::new()?;
-    db.migrated();
+    let db = TestDb::new_migrated()?;
     let ledger = Book::default();
     let desk = Desk::default();
     let bus = Recorder::default();
@@ -723,9 +689,6 @@ pub fn kit(o: Opts) -> Option<Kit> {
     })
 }
 
-// ---------------------------------------------------------------------------------------------------------------
-// Calls
-
 pub fn principal(user: &str, scopes: &[&str]) -> Vec<(String, String)> {
     let raw = Json::obj([
         ("sub", Json::str(user)),
@@ -772,7 +735,6 @@ impl Answer {
             .cloned()
             .unwrap_or(Json::Null)
     }
-    /// The refusal's own code (`cause.code`), tRPC's code where there is none, or `ok`.
     pub fn code(&self) -> String {
         let data = self.1.get("error").and_then(|e| e.get("data"));
         match (
@@ -821,7 +783,6 @@ pub fn call(k: &Kit, user: &str, scopes: &[&str], path: &str, input: &Json) -> A
     Answer(res.status, json::parse(&res.body).unwrap())
 }
 
-/// The approval's action and the fields it binds, per call.
 fn binding(path: &str) -> (&'static str, &'static [&'static str]) {
     match path {
         "ops.cardAuthorize" => (
@@ -854,7 +815,6 @@ fn binding(path: &str) -> (&'static str, &'static [&'static str]) {
     }
 }
 
-/// One `ops.*` card move, with a fresh founders' approval bound to it.
 pub fn op(k: &Kit, path: &str, fields: &[(&str, Json)]) -> Answer {
     let (action, keys) = binding(path);
     let bound: Vec<(String, String)> = keys
@@ -938,7 +898,6 @@ pub fn resume(k: &Kit, card: &str, reference: &str) -> Answer {
     )
 }
 
-/// `fundCashbackPot`: real bank revenue first, then the sweep into the pot.
 pub fn fund_pot(k: &Kit, asset: &str, amount: &str) -> Answer {
     k.ledger.fees(asset, amount);
     op(
@@ -952,7 +911,6 @@ pub fn fund_pot(k: &Kit, asset: &str, amount: &str) -> Answer {
     )
 }
 
-/// `testPartner.set` for one person.
 pub fn partner_set(k: &Kit, user: &str, fields: &[(&str, &str)]) {
     let input = Json::Object(
         fields
@@ -964,7 +922,6 @@ pub fn partner_set(k: &Kit, user: &str, fields: &[(&str, &str)]) {
     assert_eq!(a.0, 200, "{}", a.1.compact());
 }
 
-/// What a card is issued with.
 #[derive(Default)]
 pub struct CardAsk {
     pub user: Option<&'static str>,
@@ -1007,7 +964,6 @@ pub fn text(j: &Json, key: &str) -> String {
     s(j, key)
 }
 
-/// One row's text columns, by SQL.
 pub fn row(k: &Kit, sql: &str) -> Vec<Option<String>> {
     let r = k.db.client().query(sql, &[]).unwrap();
     let Some(r) = r.first() else {
@@ -1026,8 +982,6 @@ pub fn amount_text(v: Option<String>) -> String {
     v.map_or_else(|| "null".to_owned(), |s| format_amount(amt(&s)))
 }
 
-/// A round-up rule (`createRoundUp`) for `user` in USDT, to the nearest `granularity`, into a new named space; the
-/// space's id. The capture's hook (`apply_round_up`) moves the spare change there.
 pub fn round_up_into_space(k: &Kit, user: &str, granularity: &str) -> String {
     let space = uuid();
     k.db.client()
@@ -1054,7 +1008,6 @@ pub fn round_up_into_space(k: &Kit, user: &str, granularity: &str) -> String {
     space
 }
 
-/// What the space `space` holds on the stand-in ledger.
 pub fn in_space(k: &Kit, space: &str) -> String {
     format_amount(k.ledger.bal(&key_of(&LedgerAccount::sub_account_available(
         space, "USDT",

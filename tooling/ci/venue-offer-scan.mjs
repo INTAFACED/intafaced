@@ -1,46 +1,11 @@
 #!/usr/bin/env node
-/**
- * VENUE OFFER SCAN: no customer screen offers an action a real venue adapter refuses, unless the screen checks first (#13125).
- *
- * The journeys run on the TEST simulator (packages/venue-sim), which builds every intent kind. A real adapter refuses some
- * kinds `not_offered` before anything is signed: its `NOT_OFFERED` record (packages/venue-hyperliquid/src/not-offered.ts).
- * A screen that sends such a kind without asking the venue first passes every journey and refuses a tester on the beta
- * partway through (a split order, isolated margin, the account mode, the dead-man timer, a dragged stop or target).
- *
- * For every intent kind a real adapter refuses, this finds each customer screen file (apps/customer/src, tests left out)
- * that sends it: an intent literal `kind: '<kind>'`, or the door call that sends it (`OFFER_GATES[kind].sentBy`). Each
- * such file must check the venue before it offers the control, by one of the two gates `OFFER_GATES` names for the kind:
- *
- *   - `field`: the venue descriptor's field that says whether the venue offers the kind (the door's `/venue/status`,
- *     packages/contracts/src/trade-venue-door.ts). The file reads it, or takes a prop its caller sets from it on one line
- *     (`together={ordersPerAction >= 2}`, the prop declared in the file). Holds only while the adapter declares no such
- *     field: an adapter that declares it while refusing the kind would make the screen offer it.
- *   - `read`: the venue's own read for the feature, which the screen shows when refused. A venue without the feature has
- *     no such read, so the door refuses it `not_offered` and the screen says so. Holds only while the adapter has no such
- *     read: an adapter that answers it lets the screen offer a control the adapter then refuses.
- *
- * A file whose gate doesn't hold fails, naming the screen, the kind, the adapter's reason and the fix: build the kind in
- * the adapter (move it into `BuiltIntentKind`), or check the descriptor before offering the control and say "not offered".
- * A kind a real adapter refuses that `OFFER_GATES` doesn't name fails too: name its gate before any screen sends it.
- *
- * `IN_FLIGHT` holds the screens whose kind an open issue is building in the adapter right now, each naming its issue; a
- * line stops mattering the day its kind leaves `NOT_OFFERED`, and the run prints it for removal then.
- *
- *   node tooling/ci/venue-offer-scan.mjs     (exit 0: every screen checks; exit 1: the failures, one per screen and kind)
- */
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-/**
- * Each kind a real adapter may refuse, with how a screen asks the venue before offering it. A kind the contract adds
- * that an adapter refuses fails the scan until it is named here.
- */
 export const OFFER_GATES = {
   schedule_cancel: { field: 'scheduledCancel' },
   place_orders: { field: 'ordersPerAction' },
-  // A screen's `moveTrigger` door call sends no `move_trigger` of its own: svc-trade's protections.ts `move` reads the
-  // venue's movesTriggersInPlace and, where the venue moves none in place, places the new order and cancels the old.
   move_trigger: { field: 'movesTriggersInPlace' },
   set_position_mode: { field: 'positionModes' },
   move_position: { field: 'positionMoves' },
@@ -54,12 +19,7 @@ export const OFFER_GATES = {
   staking_delegate: { read: 'staking' },
 };
 
-/**
- * Screens that send a kind an open issue is building in the real adapter now, so main stays green while it lands. Only
- * these issues; each line names its own. A line whose kind no adapter refuses any more is printed for removal.
- */
 export const IN_FLIGHT = [
-  // #13104: Venue adapter: change the trading account's margin mode on the beta (`set_account_mode`).
   { file: 'apps/customer/src/features/trade/account/AccountMode.tsx', kind: 'set_account_mode', issue: 13104 },
 ];
 export const IN_FLIGHT_ISSUES = [13102, 13103, 13104, 13105];
@@ -68,12 +28,10 @@ const SCREEN_ROOT = 'apps/customer/src';
 const NOT_SCREEN = /\.(test|spec|testkit|fixtures|mock|stories)\.[cm]?[jt]sx?$|\/(harness|__tests__)\//;
 const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
-/** A source's text with its comments removed, so a name in a comment checks nothing. */
 export function codeOf(text) {
   return text.replace(/\/\*[\s\S]*?\*\//g, (c) => c.replace(/[^\n]/g, ' ')).replace(/(^|[^:'"`\\])\/\/.*$/gm, '$1');
 }
 
-/** The kinds and reasons of one adapter's `export const NOT_OFFERED = { ... }`, or null when the file has none. */
 export function notOfferedOf(text) {
   const start = text.search(/export const NOT_OFFERED\b/);
   if (start < 0) return null;
@@ -85,15 +43,12 @@ export function notOfferedOf(text) {
   return kinds;
 }
 
-/** True when an adapter's code declares a descriptor field (`name:` or `name?:` outside a comment). */
 const declaresField = (code, field) => new RegExp(`(?<![\\w.])${esc(field)}\\??\\s*:`).test(code);
-/** True when an adapter's code defines a read method `name(` (a class method, or an object's `name:` function). */
 const definesRead = (code, read) =>
   new RegExp(`^\\s*(?:public\\s+|async\\s+)*${esc(read)}\\s*\\(|(?<![\\w.])${esc(read)}\\s*:\\s*(?:async\\s*)?(?:\\(|function)`, 'm').test(
     code,
   );
 
-/** The kinds `code` (one screen file) sends: intent literals (a type member ends `;`, so it isn't one) and door calls. */
 export function sentKinds(code, kinds) {
   const sent = new Set();
   for (const m of code.matchAll(/\bkind\s*:\s*(['"])([a-z_]+)\1(?!\s*;)/g)) if (kinds.has(m[2])) sent.add(m[2]);
@@ -104,7 +59,6 @@ export function sentKinds(code, kinds) {
   return sent;
 }
 
-/** The props a caller sets from `field` on one line (`together={ordersPerAction >= 2}`). */
 function propsFrom(screens, field) {
   const props = new Set();
   const re = new RegExp(`\\b([A-Za-z_]\\w*)=\\{[^\\n]*\\b${esc(field)}\\b`, 'g');
@@ -112,7 +66,6 @@ function propsFrom(screens, field) {
   return props;
 }
 
-/** How `code` checks `gate`, or null when it doesn't. */
 function checkedBy(code, gate, screens) {
   if (gate.field) {
     if (new RegExp(`\\b${esc(gate.field)}\\b`).test(code)) return `reads ${gate.field}`;
@@ -123,10 +76,6 @@ function checkedBy(code, gate, screens) {
   return new RegExp(`\\.${esc(gate.read)}\\s*\\(`).test(code) ? `reads the venue's ${gate.read}` : null;
 }
 
-/**
- * The scan. `adapters`: [{ name, notOffered: { kind: reason }, code }] (code: the adapter's sources, comments removed);
- * `screens`: [{ file, code }]. Returns { failures, notes, checked }.
- */
 export function scanOffers({ adapters, screens, inFlight = IN_FLIGHT, inFlightIssues = IN_FLIGHT_ISSUES }) {
   const failures = [];
   const notes = [];
@@ -193,7 +142,6 @@ function walk(dir, keep, found = []) {
   return found;
 }
 
-/** The real adapters (every package with a `src/not-offered.ts`) and the customer screens, read from `root`. */
 export function loadRepo(root) {
   const adapters = [];
   const packages = join(root, 'packages');

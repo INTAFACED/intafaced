@@ -91,14 +91,14 @@ const EVM = /^0x[0-9a-fA-F]{40}$/;
 const GENERIC = /^[A-Za-z0-9:_.-]{14,128}$/;
 
 /** EVM addresses compare case-insensitively; every other form compares as written. Null when the text is not an address. */
-export function normalizeAddress(address: string): string | null {
+function normalizeAddress(address: string): string | null {
   const trimmed = address.trim();
   if (EVM.test(trimmed)) return trimmed.toLowerCase();
   return GENERIC.test(trimmed) ? trimmed : null;
 }
 
 /** A digest of exactly what a change does, for one user. A changed address is a different hash and so a new request. */
-export function requestHashOf(userId: string, op: ChangeOp, entryId: string | null, subject: Record<string, unknown>): string {
+function requestHashOf(userId: string, op: ChangeOp, entryId: string | null, subject: Record<string, unknown>): string {
   const sorted = Object.fromEntries(Object.entries(subject).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)));
   return createHash('sha256')
     .update(JSON.stringify([userId, op, entryId, sorted]))
@@ -116,13 +116,13 @@ interface OneTimeRow {
   set_at: Date;
 }
 
-export async function latestModeRow(q: Queryable, userId: string): Promise<ModeRow | null> {
+async function latestModeRow(q: Queryable, userId: string): Promise<ModeRow | null> {
   const [row] = await q<ModeRow[]>`
     SELECT enabled, set_at FROM pay.allowlist_mode_events WHERE user_id = ${userId} ORDER BY seq DESC LIMIT 1`;
   return row ?? null;
 }
 
-export async function latestOneTimeRow(q: Sql, userId: string): Promise<OneTimeRow | null> {
+async function latestOneTimeRow(q: Sql, userId: string): Promise<OneTimeRow | null> {
   const [row] = await q<OneTimeRow[]>`
     SELECT enabled, asset_id, max_amount::text AS max_amount, set_at
       FROM pay.allowlist_onetime_policy_events WHERE user_id = ${userId} ORDER BY seq DESC LIMIT 1`;

@@ -1,14 +1,3 @@
-/**
- * A key's call log (DV-keys-06, J-developer-08): what the key did, as the edge answered it.
- *
- * The edge reports each call it answered for an API key (`developerKeys.recordCall`). The key is found by its hash,
- * whether or not it is still live, so a revoked key's refused calls are on its log too. An unknown hash records
- * nothing. A row keeps the method, the path without its query, the status the edge answered and whether the caller's
- * address was outside the key's IP list at that moment, and the typed error code an error reply carried (DV-errors-02);
- * the address itself is never stored, and neither is any body, message or header value. The edge's request id is the business key: a report sent twice writes one row.
- *
- * Only the key's owner reads its log (`developerKeys.calls`); anyone else's key is not found.
- */
 import type { Sql } from 'postgres';
 import type { ApiKeyCallRecordInput, ApiKeyCallRecordOutput, ApiKeyCallsInput, ApiKeyCallsOutput } from '@intafaced/contracts/api-keys';
 import { apiKeyIpAllowed } from './api-key-ip.js';
@@ -50,7 +39,6 @@ type CallRow = {
   called_at: Date;
 };
 
-/** One UTC day as `[start, end)`; `to` is inclusive, so its end is the next day's start. */
 function dayStart(day: string): Date {
   return new Date(`${day}T00:00:00.000Z`);
 }

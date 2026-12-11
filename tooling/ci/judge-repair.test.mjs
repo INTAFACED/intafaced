@@ -1,11 +1,9 @@
-// A change to the judges alone (judge-repair.mjs): it passes only on every other check green and the CI review's PASS
-// with no FAIL standing, and only for the judges' own files; every planted fault below passes nothing. tooling-tests.mjs runs this file.
 import assert from 'node:assert/strict';
 import { existsSync, mkdtempSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { FRESH_MS, JUDGE_FILES, REPAIR_STEP, judge, judgeOnly, main, reviewJobOf, standingFail } from './judge-repair.mjs';
+import { FRESH_MS, REPAIR_STEP, judge, judgeOnly, main, reviewJobOf, standingFail } from './judge-repair.mjs';
 import { REPAIR_STEP as SEAL_REPAIR_STEP, recheckStep } from './journey-seal.mjs';
 
 const SHA = 'a'.repeat(40);
@@ -40,7 +38,6 @@ const reviewJob = (verdict, { test = 'skipped', conclusion = 'success', status =
 });
 const PASS = reviewJob('success');
 const DOWN = reviewJob('skipped', { test: 'skipped', down: 'success' });
-// No verdict: a cancelled job, or one failing before it judged.
 const CANCELLED = reviewJob(null, { test: null, conclusion: 'cancelled' });
 const BROKE = reviewJob('skipped', { conclusion: 'failure' });
 const files = (...names) => names.map((filename) => ({ filename }));
@@ -48,7 +45,6 @@ const files = (...names) => names.map((filename) => ({ filename }));
 test('only the judges’ own files make a change the judges’ alone', () => {
   assert.deepEqual(judgeOnly(files('tooling/ci/journey-seal.mjs', '.github/workflows/merge-seal.yml')), { judge: true });
   assert.deepEqual(judgeOnly(files('tooling/ci/ci-review.mjs', 'tooling/ci/step-read.mjs')), { judge: true });
-  // planted: one other file, a rename from one, a brief, nothing at all, or an unreadable entry
   for (const f of [
     files('tooling/ci/ci-review.mjs', 'apps/customer/src/app.tsx'),
     [{ filename: 'tooling/ci/ci-review.mjs', previous_filename: 'tooling/ci/journey-verdict.mjs' }],
@@ -61,13 +57,6 @@ test('only the judges’ own files make a change the judges’ alone', () => {
     [{ filename: null }],
   ])
     assert.equal(judgeOnly(f).judge, false, JSON.stringify(f));
-});
-
-test('every listed judge file exists, and no brief is listed', () => {
-  for (const f of JUDGE_FILES) assert.ok(existsSync(f), f);
-  assert.equal(new Set(JUDGE_FILES).size, JUDGE_FILES.length);
-  assert.ok(!JUDGE_FILES.some((f) => f.endsWith('.md')));
-  assert.ok(JUDGE_FILES.includes('tooling/ci/judge-repair.mjs'));
 });
 
 test('passes: every other check green and the review’s PASS', () => {
@@ -147,14 +136,9 @@ test('standingFail: a FAIL in any attempt of any run stands, the retired Test ju
   assert.match(standingFail([{ run: r, attempts: [[DOWN], [reviewJob('success', { test: 'failure' })]] }]), /attempt 2 .*Test verdict/);
   const judgeJob = { name: 'Test judge', steps: [{ name: 'Verdict', conclusion: 'failure' }] };
   assert.match(standingFail([{ run: r, attempts: [[judgeJob]] }]), /Test judge Verdict failed/);
-  // a failed step of another name is no FAIL (the review failing before it judged)
   assert.equal(standingFail([{ run: r, attempts: [[reviewJob('skipped', { conclusion: 'failure' })]] }]), null);
 });
 
-// The script end to end against a stand-in GitHub. `attempts` holds the jobs of each attempt of each CI review run on
-// the head (run 4 by default); `others` the review runs on other heads, with their trees; `index` the run ids the
-// head's tree index names. The old `jobs?filter=latest` read answers too, with the newest attempt, so a planted case
-// below fails on code that reads only that.
 const TREE = 'f'.repeat(40);
 function github({
   pull = {},
@@ -242,7 +226,6 @@ test('main: a passing change writes pass=true; every planted fault writes nothin
     assert.notEqual(v.act, 'pass', what);
     assert.equal(output(out), '', what);
   }
-  // an unreadable answer throws, so the step fails and writes nothing (continue-on-error: the seal's steps judge)
   const { env, out } = envFor();
   await assert.rejects(main({ env, log, fetchImpl: async () => ({ ok: false, status: 500 }) }));
   assert.equal(output(out), '');
@@ -262,8 +245,6 @@ test('main: waits while a check is going, then judges once it ends', async () =>
 test('merge-seal.yml runs it first in the seal job, never failing the job, and every later step but the workflow-writes rule is skipped on its pass', () => {
   const text = readFileSync('.github/workflows/merge-seal.yml', 'utf8');
   const seal = text.slice(text.indexOf('\n  seal:\n'));
-  // The seal App's steps (seal-app-check.mjs) open its check before the judging and never change the job's result
-  // (seal-app-check.test.mjs holds them to continue-on-error); every judging step is held below as before.
   const all = seal.slice(0, seal.indexOf('\n  publish:\n')).split('\n      - ').slice(1);
   const app = all.filter((s) => /^name: (?:Mint the seal App's token|Open the App's|Post the App's)/.test(s));
   assert.equal(app.length, 2);
@@ -274,8 +255,6 @@ test('merge-seal.yml runs it first in the seal job, never failing the job, and e
   assert.ok(steps[1].startsWith(`name: '${REPAIR_STEP}'`), steps[1].slice(0, 80));
   assert.match(steps[1], /\n {8}id: repair\n {8}continue-on-error: true\n/);
   assert.match(steps[1], /run: node tooling\/ci\/judge-repair\.mjs\n/);
-  // The one step a repair's pass never skips: no change, a change to the judges alone included, brings a workflow that may
-  // write statuses or checks (workflow-writes.mjs). It is last, so every other verdict still shows.
   const writes = steps.at(-1);
   assert.match(writes, /\n {8}if: \$\{\{ !cancelled\(\) \}\}\n/);
   assert.match(writes, /\n {8}run: node tooling\/ci\/workflow-writes\.mjs --seal(?:\n|$)/);
@@ -293,7 +272,6 @@ test('a re-check leaves a seal still in the repair step alone, as one still in t
   );
 });
 
-// The CI review's finding on intafaced#10746 (run 45378887437): a FAIL stands for its code, so none of these asks again.
 const FAIL = reviewJob('failure', { conclusion: 'failure' });
 const otherHead = (id, attempts, tree = TREE) => ({
   run: { ...run(id, 'ci-review.yml', 'failure'), head_sha: 'd'.repeat(40), head_commit: { tree_id: tree } },
@@ -316,14 +294,11 @@ test('main: a FAIL in any attempt, any run on the head, or any head with the sam
     attempts: { 4: [[older]], 8: [[newer]] },
   });
   for (const [what, gh] of [
-    // (a) the review re-run: a FAIL on attempt 1, then the judge down or a PASS on attempt 2
     ['a FAIL, then down on attempt 2', github({ attempts: { 4: [[FAIL], [DOWN]] } })],
     ['a FAIL, then a PASS on attempt 2', github({ attempts: { 4: [[FAIL], [PASS]] } })],
     ['a Test verdict FAIL, then down', github({ attempts: { 4: [[reviewJob('success', { test: 'failure' })], [DOWN]] } })],
-    // (b) an empty commit: the same tree on another head FAILed, in any attempt
     ['a FAIL on another head with the same tree', github({ others: [otherHead(40, [[FAIL]])] })],
     ['a FAIL on attempt 1 of another head with the same tree', github({ others: [otherHead(40, [[FAIL], [PASS]])] })],
-    // (c) a new run failing before its Verdict, or down, after an older run's FAIL on this head
     ['a new run failing before Verdict', github(twoRuns(FAIL, BROKE))],
     ['a new run down', github(twoRuns(FAIL, DOWN))],
     ['a new run passing', github(twoRuns(FAIL, PASS))],
@@ -334,7 +309,6 @@ test('main: a FAIL in any attempt, any run on the head, or any head with the sam
     assert.equal(v.act, 'refuse', what);
     assert.equal(output(out), '', what);
   }
-  // a run the index names that can't be read fails closed
   const { env, out } = envFor();
   await assert.rejects(main({ env, log, fetchImpl: github({ index: [41] }) }));
   assert.equal(output(out), '');

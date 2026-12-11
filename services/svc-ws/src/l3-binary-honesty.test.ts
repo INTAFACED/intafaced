@@ -1,9 +1,4 @@
 import { TEST_AUTHORITY } from './test-support/authority.js';
-/**
- * M05/M06 honesty: L3/queue must not be faked. Public L2 SBE publishes via
- * sbe-codec (C4). JSON L2 is never served as SBE. Queue-probability from L2
- * alone refuses. Private binary stays unavailable.
- */
 import type { IncomingMessage } from 'node:http';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import Fastify, { type FastifyInstance } from 'fastify';

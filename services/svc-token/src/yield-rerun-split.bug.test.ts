@@ -83,7 +83,6 @@ describe('distributeRevenue re-run with changed module split', () => {
     expect((await ledger.balance(houseFees('pay', 'IFC'))).amount).toBe(amt('100'));
     expect((await ledger.balance(rewardsEngine('IFC'))).amount).toBe(0n);
 
-    // The same window, the same split, resumes: nothing is swept or paid twice.
     const again = await token.distributeRevenue({ windowId: 'w-split', sources: [{ module: 'trade', amount: amt('100') }] });
     expect(again.distributed).toBe(0n);
     expect(again.alreadyPaid).toBe(1);

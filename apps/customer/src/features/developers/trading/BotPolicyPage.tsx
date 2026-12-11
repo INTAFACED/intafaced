@@ -5,10 +5,6 @@ import { botPolicyView, readBotPolicy } from '../developers-values';
 import { useRead } from '../use-read';
 import { tradingApiCopy } from './trading-api-copy';
 
-/**
- * /developers/bot-policy (J-cex-spot-15 #3): the owner's bot policy, read from svc-trade. Until it is published the page
- * says so in one line and claims no permission; an outage shows as an outage, never as a policy.
- */
 export function BotPolicyPage({ title }: { title: string }) {
   const { t } = tradingApiCopy.useCopy();
   const { api } = useSession();

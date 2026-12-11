@@ -102,7 +102,7 @@ async function reviewLimitBuy(page, price, amount = AMOUNT) {
   await page.getByRole('button', { name: 'Buy BTC' }).click();
   const review = reviewSheet(page);
   await expect(review).toBeVisible();
-  const id = (await review.getByTestId('client-order-id').innerText()).trim();
+  const id = await review.getByTestId('client-order-id').getAttribute('data-order-key');
   expect(id).toMatch(/^\S+$/);
   return { form, review, id };
 }
@@ -385,7 +385,7 @@ test(`${J} #5 sends the same client id with a different price: refused with a ty
     await page.getByRole('button', { name: `Buy ${market.base}`, exact: true }).click();
     const sheet = reviewSheet(page);
     await expect(sheet).toBeVisible();
-    return (await sheet.getByTestId('client-order-id').innerText()).trim();
+    return await sheet.getByTestId('client-order-id').getAttribute('data-order-key');
   };
   // The person names the order themselves, in the ticket's client order id field (cex-spot-order-entry-023).
   const ownId = `js2-${randomBytes(4).toString('hex')}`;
@@ -506,7 +506,7 @@ test(`${J} #7 the numbers change between Review and Confirm: the new numbers sho
   await page.getByRole('button', { name: `Buy ${market.base}` }).click();
   const review = reviewSheet(page);
   await expect(review).toBeVisible();
-  await expect.poll(async () => (await review.getByTestId('client-order-id').innerText()).trim()).toMatch(/^\S+$/);
+  await expect.poll(async () => await review.getByTestId('client-order-id').getAttribute('data-order-key')).toMatch(/^\S+$/);
   await expect(review.locator('dt', { hasText: 'Fee role' }).locator('xpath=..')).toContainText('Maker');
   // After the review opened, another TEST trader offers at that price on the venue, so this buy would now take it.
   const seller = `${J}-7-${market.symbol}-${owner.slice(2, 10)}`;

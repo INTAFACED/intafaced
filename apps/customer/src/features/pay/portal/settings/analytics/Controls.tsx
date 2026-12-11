@@ -5,7 +5,6 @@ import { analyticsCopy as c } from './copy';
 import { windowFor, type Preset } from './model';
 
 export type AnalyticsState = ReturnType<typeof useAnalyticsState>;
-/** Every choice lives in the address, so a view can be shared and survives a reload. */
 export function useAnalyticsState(now: number) {
   const [range, setRange] = useUrlParam('range', '30d');
   const [from, setFrom] = useUrlParam('from');

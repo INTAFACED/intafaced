@@ -6,14 +6,6 @@ import { resolveMerchantCaller } from '../merchant-ops/roles.js';
 import { RECEIPT_KINDS, ReceiptNotConnected, ReceiptService } from './receipt.js';
 import { CustomerEmailSettingsService } from './settings.js';
 
-/**
- * `merchant.customerEmails.*` stores the switches.
- * `payments.receipt.*` reads a payment's real amounts and refuses send while
- * email delivery is not connected (`vendor.email`). No address is stored.
- *
- * `createPayRouter` already owns `merchant`. The switches mount through
- * `merchantPortalExtensions`. Only `payments` is merged from the namespace router.
- */
 function customerEmailParts(deps: { readonly sql?: Sql }) {
   const read = scopedProcedure('pay:read', { module: 'pay' });
   const write = scopedProcedure('pay:write', { module: 'pay' });
@@ -88,18 +80,15 @@ function customerEmailParts(deps: { readonly sql?: Sql }) {
   return { customerEmails, payments };
 }
 
-/** Both doors, for a caller that mounts this router by itself. */
-export function createCustomerEmailRouter(deps: { readonly sql?: Sql }) {
+function createCustomerEmailRouter(deps: { readonly sql?: Sql }) {
   const { customerEmails, payments } = customerEmailParts(deps);
   return router({ merchant: router({ customerEmails }), payments });
 }
 
-/** What `mergeRouters` sees. No `merchant` key. */
 export function createCustomerEmailNamespaceRouter(deps: { readonly sql?: Sql }) {
   return router({ payments: customerEmailParts(deps).payments });
 }
 
-/** `merchant.customerEmails`, spread into the portal merchant router. */
 export function createMerchantCustomerEmails(deps: { readonly sql?: Sql }) {
   return customerEmailParts(deps).customerEmails;
 }

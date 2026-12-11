@@ -1,15 +1,3 @@
-//! J-academy-07 (AC-commerce-01, AC-access-grants-01), ported from `purchases/course-purchases.db.test.ts`: buying a
-//! course's certificate track from the buyer's own wallet, and the staff refund, against the real tables, with a fake
-//! chain, ledger and refund signer the test drives.
-//!
-//! The TypeScript's fake ledger sat under `recipePosterOver`, so it saw the entries the recipe built. The Rust sends
-//! svc-ledger the recipe's name and inputs (`postRecipe`) and never builds entries, so the fake here books the recipe
-//! request, and the entry assertions become assertions on the recipe and its inputs (the entries are the ledger's
-//! `academyPurchase` / `academyPurchaseRefund` recipes, tested in `packages/ledger-client`).
-//!
-//! Beyond the TypeScript file, one test per crash point of the money path: after the post key is claimed and before the
-//! post; after the ledger booked and before the answer is saved; after the refund signer sent and before its hash is
-//! stored.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -54,11 +42,9 @@ fn settings() -> PaymentSettings {
     }
 }
 
-/// The clock: the TypeScript calls Buy, Submit, Abandon, Refund and the reads with their default `new Date()`.
 fn now() -> i64 {
     svc_academy::door::system_now().0
 }
-/// `NOW`, which the TypeScript passes to enrolling.
 fn enrol_at() -> i64 {
     service_kit::time::js_date("2026-11-12T10:00:00.000Z")
         .unwrap()
@@ -83,8 +69,6 @@ fn refund_key() -> String {
     format!("academy:refund:perps-101:{L}:1")
 }
 
-// ── Fakes ────────────────────────────────────────────────────────────────────────────────────────────────────────────
-
 struct MinedTx {
     block: u64,
     reverted: bool,
@@ -99,7 +83,6 @@ struct ChainState {
     txs: BTreeMap<String, MinedTx>,
 }
 
-/// A chain the test writes: mined transactions with their transfers, the head, and reads that can fail.
 struct FakeChain(Mutex<ChainState>);
 
 impl FakeChain {
@@ -230,7 +213,6 @@ struct LedgerState {
     next: Next,
 }
 
-/// A ledger that books each key once, as svc-ledger does, and can lose its answer or refuse.
 struct FakeLedger(Mutex<LedgerState>);
 
 impl FakeLedger {
@@ -255,8 +237,6 @@ impl FakeLedger {
         let b = s.booked.get(key).unwrap();
         (b.recipe.clone(), b.input.clone())
     }
-    /// Books `key` as the ledger would, without a call from the service: the post reached svc-ledger, and its answer
-    /// never came back.
     fn book_behind(&self, key: &str, recipe: &str) {
         let mut s = self.0.lock().unwrap();
         let id = format!("tx-{}", s.booked.len() + 1);
@@ -347,8 +327,6 @@ impl Refunds for FakeRefunds {
     fn send(&self, input: &RefundSend) -> Result<Option<String>, Refusal> {
         let mut s = self.state.lock().unwrap();
         s.sends.push(input.clone());
-        // Only the first send is held in flight: a second sender (a broken claim) answers at once, so the test fails
-        // on the count instead of hanging.
         while s.hold && s.sends.len() == 1 {
             s = self.released.wait(s).unwrap();
         }
@@ -356,7 +334,6 @@ impl Refunds for FakeRefunds {
     }
 }
 
-/// Identity's linked wallets as the test sets them: the learner L links WALLET; None is identity unread.
 struct FakeWallets(Mutex<Option<BTreeMap<String, Vec<String>>>>);
 
 impl FakeWallets {
@@ -393,8 +370,6 @@ impl LinkedWallets for FakeWallets {
         ]))
     }
 }
-
-// ── The world ────────────────────────────────────────────────────────────────────────────────────────────────────────
 
 struct World {
     db: TestDb,
@@ -447,7 +422,6 @@ impl World {
         self.db.client().batch_execute(statement).unwrap();
     }
 
-    /// A published paid course (`paidCourse`), created as `CourseRecords.create` does, then published.
     fn paid_course(&self, price: Option<&str>, asset: &str, slug: &str) {
         let title = if slug == "perps-101" {
             "Perps 101".to_owned()
@@ -477,7 +451,6 @@ impl World {
             &[&asset, &id],
         )
         .unwrap();
-        // Staff withdrew the price after publishing: the only way a published paid course has none.
         if price.is_none() {
             c.execute(
                 "UPDATE academy.courses SET price = NULL, price_asset = NULL, price_withdrawn_at = $1::text::timestamptz \
@@ -567,7 +540,6 @@ fn code<T: std::fmt::Debug>(r: Result<T, Refusal>) -> String {
     }
 }
 
-/// The value at a dotted path, or Null.
 fn at<'a>(j: &'a Json, path: &str) -> &'a Json {
     path.split('.')
         .try_fold(j, |j, k| j.get(k))
@@ -598,8 +570,6 @@ macro_rules! world {
     };
 }
 
-// ── The TypeScript file's tests ──────────────────────────────────────────────────────────────────────────────────────
-
 #[test]
 fn tracks_no_price_closes_no_price_payments_off_closes_payments_off_priced_and_set_up_opens_it() {
     let w = world!();
@@ -623,7 +593,6 @@ fn tracks_no_price_closes_no_price_payments_off_closes_payments_off_priced_and_s
     );
     w.sql("UPDATE academy.courses SET price = '2.5', price_asset = 'USDC'");
     assert_eq!(track_closed(&w.terms(&p)), Json::Null);
-    // Priced in an asset the payment token is not: not sold.
     w.sql("UPDATE academy.courses SET price_asset = 'USDT'");
     assert_eq!(track_closed(&w.terms(&p)), Json::str("payments_off"));
     let off = w.purchases_with(false, true);
@@ -641,13 +610,11 @@ fn a_payer_must_be_the_buyers_own_linked_wallet() {
     let w = world!();
     w.course();
     let p = w.purchases();
-    // B names L's wallet: refused, so no intent of B's can ever match L's transfer.
     assert_eq!(
         code(p.buy(B, "perps-101", WALLET, now())),
         "academy.wallet_not_linked"
     );
     assert!(w.rows().is_empty());
-    // L pays; the reconciler counts it for L only, and B has nothing to claim it with.
     p.buy(L, "perps-101", WALLET, now()).unwrap();
     w.pay_default();
     w.chain.advance(1);
@@ -657,7 +624,6 @@ fn a_payer_must_be_the_buyers_own_linked_wallet() {
         code(p.submit_payment(B, &key(), &pay_hash(), now())),
         "academy.purchase_not_found"
     );
-    // A wallet linked to nobody, and identity unread, refuse and open nothing.
     assert_eq!(
         code(p.buy(B, "perps-101", &other_hash()[..42], now())),
         "academy.wallet_not_linked"
@@ -733,7 +699,6 @@ fn buy_stores_the_intent_and_asks_for_one_signature_a_second_buy_answers_the_sam
     assert_eq!(w.rows().len(), 1);
 }
 
-/// Ten rounds of six: one round of three let the purchase_key race through on main once (#8378).
 #[test]
 fn two_first_presses_at_once_open_one_intent_and_only_one_answer_carries_the_request() {
     let w = world!();
@@ -768,7 +733,6 @@ fn a_rejected_signature_leaves_no_purchase_buy_again_reopens_the_same_key_and_as
     assert_ne!(*at(&again, "request"), Json::Null);
     assert_eq!(s(&again, "purchase.key"), Some(key()));
     assert_eq!(w.rows(), vec![row(&key(), "awaiting_signature", None)]);
-    // Another learner cannot touch it.
     assert_eq!(
         code(p.abandon(STAFF, &key(), now())),
         "academy.purchase_not_found"
@@ -794,7 +758,6 @@ fn a_payment_sent_but_not_yet_mined_when_set_aside_is_found_by_the_reconciler_on
     w.course();
     let p = w.purchases();
     p.buy(L, "perps-101", WALLET, now()).unwrap();
-    // The wallet sent it, its answer was lost, and the learner set the intent aside before it was mined.
     assert_eq!(
         *at(&p.abandon(L, &key(), now()).unwrap(), "purchase"),
         Json::Null
@@ -823,14 +786,12 @@ fn a_reopened_intent_keeps_its_first_block_so_a_payment_sent_before_it_was_set_a
     let first =
         w.db.texts("SELECT from_block::text FROM academy.course_purchases")[0].clone();
     p.abandon(L, &key(), now()).unwrap();
-    // Blocks pass, then Buy again: one intent, the same key and the same first block.
     w.chain.advance(5);
     let again = p.buy(L, "perps-101", WALLET, now()).unwrap();
     assert_ne!(*at(&again, "request"), Json::Null);
     let reopened =
         w.db.texts("SELECT from_block::text FROM academy.course_purchases")[0].clone();
     assert_eq!(reopened, first);
-    // The first send is mined at a block before the reopen would have started: it is found and counted once.
     let block: u64 = first.parse::<u64>().unwrap() + 1;
     w.chain
         .set_tx(&pay_hash(), block, &[(WALLET, RECEIVER, 2_500_000)]);
@@ -846,12 +807,10 @@ fn the_grant_appears_only_after_the_payment_confirmed_and_posted_once_under_the_
     w.course();
     let p = w.purchases();
     p.buy(L, "perps-101", WALLET, now()).unwrap();
-    // Sent, not yet mined: waits.
     let sent = p.submit_payment(L, &key(), &pay_hash(), now()).unwrap();
     assert_eq!(s(&sent, "purchase.state").as_deref(), Some("submitted"));
     assert_eq!(*at(&sent, "purchase.grant"), Json::Null);
     w.pay_default();
-    // One confirmation of the owner's two: still waiting, nothing posted, no grant.
     let waiting = p.view(L, "perps-101").unwrap();
     assert_eq!(s(&waiting, "purchase.state").as_deref(), Some("submitted"));
     assert_eq!(*at(&waiting, "purchase.grant"), Json::Null);
@@ -863,8 +822,6 @@ fn the_grant_appears_only_after_the_payment_confirmed_and_posted_once_under_the_
     assert_eq!(s(&posted, "purchase.grant").as_deref(), Some("granted"));
     assert_eq!(s(&posted, "purchase.txHash"), Some(pay_hash()));
     assert_eq!(w.ledger.calls(), vec![key()]);
-    // The TypeScript asserted the entries `academyPurchase` built (2.5 at 18 places, debit then credit); the Rust
-    // names the recipe and its inputs, and the ledger's recipe builds the entries.
     let (recipe, input) = w.ledger.booked_as(&key());
     assert_eq!(recipe, "academyPurchase");
     assert_eq!(s(&input, "amount").as_deref(), Some("2.5"));
@@ -892,7 +849,6 @@ fn the_grant_appears_only_after_the_payment_confirmed_and_posted_once_under_the_
         s(&w.enrol(&p, "certificate").unwrap(), "enrolment.track").as_deref(),
         Some("certificate")
     );
-    // Read again and reconciled again: no second post.
     w.reconcile(&p);
     p.view(L, "perps-101").unwrap();
     assert_eq!(w.ledger.calls(), vec![key()]);
@@ -913,7 +869,6 @@ fn a_lost_report_of_the_sent_payment_is_settled_from_the_chain_one_purchase_one_
     assert_eq!(w.reconcile(&p), 1);
     assert_eq!(w.rows(), vec![row(&key(), "posted", Some(&pay_hash()))]);
     assert_eq!(w.ledger.calls(), vec![key()]);
-    // The hash reported late changes nothing.
     let late = p.submit_payment(L, &key(), &pay_hash(), now()).unwrap();
     assert_eq!(s(&late, "purchase.state").as_deref(), Some("posted"));
     assert_eq!(w.ledger.calls(), vec![key()]);
@@ -1020,7 +975,6 @@ fn a_lost_ledger_answer_is_posted_again_on_the_same_key_and_booked_once_a_refusa
     assert_eq!(w.ledger.booked(), 1);
     assert_eq!(w.rows()[0].1, "posted");
 
-    // A fresh world for the refusal half (the TypeScript truncates and makes a new ledger).
     let w = world!();
     w.course();
     let p = w.purchases();
@@ -1035,7 +989,6 @@ fn a_lost_ledger_answer_is_posted_again_on_the_same_key_and_booked_once_a_refusa
         Some("ledger.frozen")
     );
     assert_eq!(*at(&refused, "purchase.grant"), Json::Null);
-    // Within the post deadline it is not posted again; after it (the freeze lifted), it is, once, on the same key.
     w.reconcile(&p);
     assert_eq!(w.ledger.calls(), vec![key()]);
     w.sql("UPDATE academy.course_purchases SET updated_at = now() - interval '5 minutes'");
@@ -1095,7 +1048,6 @@ fn a_staff_refund_stored_with_its_reason_and_who_sent_once_under_its_key_posted_
         s(&refunding, "refund.reason").as_deref(),
         Some("asked within the window")
     );
-    // The signer's answer was lost: asked again under the same key, which answers the same transaction.
     w.refunds.answer_hash(true);
     w.reconcile(&p);
     let send = RefundSend {
@@ -1106,7 +1058,6 @@ fn a_staff_refund_stored_with_its_reason_and_who_sent_once_under_its_key_posted_
         amount: 2_500_000,
     };
     assert_eq!(w.refunds.sends(), vec![send.clone(), send]);
-    // Sent, not yet confirmed twice: no reverse post, the grant stands.
     assert_eq!(
         s(&p.staff_read(&key()).unwrap(), "state").as_deref(),
         Some("refunding")
@@ -1125,8 +1076,6 @@ fn a_staff_refund_stored_with_its_reason_and_who_sent_once_under_its_key_posted_
     );
     assert_eq!(s(&refunded, "refundLedgerTxId").as_deref(), Some("tx-2"));
     assert_eq!(w.ledger.calls(), vec![key(), refund_key()]);
-    // The TypeScript asserted the reverse entries (credit, debit); the Rust names the refund recipe, paid from the
-    // treasury wallet.
     let (recipe, input) = w.ledger.booked_as(&refund_key());
     assert_eq!(recipe, "academyPurchaseRefund");
     assert_eq!(s(&input, "amount").as_deref(), Some("2.5"));
@@ -1147,7 +1096,6 @@ fn a_staff_refund_stored_with_its_reason_and_who_sent_once_under_its_key_posted_
     );
     assert_eq!(*at(&w.terms(&p), "enrolment"), Json::Null);
     assert_eq!(code(w.enrol(&p, "certificate")), "academy.payment_required");
-    // A repeat answers the same refund; nothing is sent or posted again.
     assert_eq!(
         s(&p.refund(&key(), "again", STAFF, now()).unwrap(), "state").as_deref(),
         Some("refunded")
@@ -1155,7 +1103,6 @@ fn a_staff_refund_stored_with_its_reason_and_who_sent_once_under_its_key_posted_
     w.reconcile(&p);
     assert_eq!(w.refunds.sends().len(), 2);
     assert_eq!(w.ledger.calls(), vec![key(), refund_key()]);
-    // Bought again after the refund: a new purchase, n = 2.
     let next = p.buy(L, "perps-101", WALLET, now()).unwrap();
     assert_eq!(
         s(&next, "purchase.key"),
@@ -1187,13 +1134,11 @@ fn a_refund_is_sent_by_one_caller_at_a_time_a_staff_read_a_view_and_the_reconcil
             );
             std::thread::sleep(std::time::Duration::from_millis(10));
         }
-        // While the first send is in flight, every other way in reaches the refund and sends nothing.
         std::thread::scope(|inner| {
             inner.spawn(|| w.reconcile(&p));
             inner.spawn(|| p.staff_read(&key()).unwrap());
             inner.spawn(|| p.view(L, "perps-101").unwrap());
         });
-        // Counted before the hold is released, and asserted after: a failure never leaves the first send held.
         let mid_send = w.refunds.sends().len();
         w.refunds.hold(false);
         assert_eq!(mid_send, 1, "a caller arriving mid-send sent again");
@@ -1220,7 +1165,6 @@ fn a_transfer_two_open_intents_of_the_same_wallet_could_both_have_paid_is_taken_
     let states: Vec<String> = w.rows().into_iter().map(|r| r.1).collect();
     assert_eq!(states, vec!["awaiting_signature", "awaiting_signature"]);
     assert!(w.ledger.calls().is_empty());
-    // The wallet's reported hash says which course it paid: that one only.
     let key_102 = format!("academy:purchase:perps-102:{L}:1");
     p.submit_payment(L, &key_102, &pay_hash(), now()).unwrap();
     w.reconcile(&p);
@@ -1276,10 +1220,6 @@ fn with_no_refund_signer_a_refund_refuses_by_name_and_nothing_changes() {
     );
 }
 
-// ── Crash points of the money path (beyond the TypeScript file) ──────────────────────────────────────────────────────
-
-/// Crash after the post key is claimed (`post_state = 'posting'`) and before the ledger was asked: nothing booked, and
-/// the reconciler posts it once, on the same key, after the deadline (never twice within it).
 #[test]
 fn crash_after_the_key_is_claimed_before_the_post_posts_once_on_the_same_key_after_the_deadline() {
     let w = world!();
@@ -1293,7 +1233,6 @@ fn crash_after_the_key_is_claimed_before_the_post_posts_once_on_the_same_key_aft
          updated_at = now() - interval '29 seconds'",
         pay_hash()
     ));
-    // Within the 30 s deadline the claim stands: a view, a submit and the reconciler post nothing.
     p.view(L, "perps-101").unwrap();
     p.submit_payment(L, &key(), &pay_hash(), now()).unwrap();
     assert!(w.ledger.calls().is_empty());
@@ -1309,9 +1248,6 @@ fn crash_after_the_key_is_claimed_before_the_post_posts_once_on_the_same_key_aft
     );
 }
 
-/// Crash after svc-ledger booked the post and before its answer was saved: the row still says `posting`; after the
-/// deadline the same key is posted again, the ledger answers the transaction it already booked, and the money is
-/// booked once with one grant.
 #[test]
 fn crash_after_the_post_before_the_answer_is_saved_books_once() {
     let w = world!();
@@ -1342,9 +1278,6 @@ fn crash_after_the_post_before_the_answer_is_saved_books_once() {
     assert_eq!(w.ledger.calls(), vec![key()]);
 }
 
-/// Crash after the refund signer sent and before its hash was stored: the claim (`refund_send_at`) stands, so within
-/// the deadline nobody sends again; after it the signer is asked again under the same key (which answers the same
-/// transaction), the hash is stored, and the reverse is posted once.
 #[test]
 fn crash_after_the_refund_signer_sent_before_the_hash_is_stored_asks_again_on_the_same_key_after_the_deadline()
  {
@@ -1355,13 +1288,11 @@ fn crash_after_the_refund_signer_sent_before_the_hash_is_stored_asks_again_on_th
     w.pay_default();
     w.chain.advance(1);
     p.submit_payment(L, &key(), &pay_hash(), now()).unwrap();
-    // The refund is stored with no signer, as if the process died before asking.
     let none = w.purchases_with(true, false);
     assert_eq!(
         code(none.refund(&key(), "r", STAFF, now())),
         "academy.refund_sender_unset"
     );
-    // Store the refund, then claim the send as a process that died mid-send would have left it.
     w.refunds.answer_hash(false);
     p.refund(&key(), "r", STAFF, now()).unwrap();
     assert_eq!(w.refunds.sends().len(), 1);
@@ -1399,8 +1330,6 @@ fn crash_after_the_refund_signer_sent_before_the_hash_is_stored_asks_again_on_th
     );
 }
 
-/// A refused reverse post (a frozen ledger) keeps the grant and the refund open; after the deadline it is posted once on
-/// the same refund key.
 #[test]
 fn a_refused_reverse_post_is_posted_again_on_the_same_key_after_the_deadline() {
     let w = world!();
@@ -1461,7 +1390,6 @@ fn reopening_a_failed_purchase_clears_the_previous_failure() {
     assert_eq!(*at(&posted, "purchase.failure"), Json::Null);
 }
 
-/// A poster whose ledger call outlives the deadline writes no failure onto a purchase a second poster has since posted.
 #[test]
 fn a_late_failed_post_does_not_overwrite_an_already_posted_purchase() {
     struct StallingLedger {
@@ -1531,21 +1459,17 @@ fn a_late_failed_post_does_not_overwrite_an_already_posted_purchase() {
     assert_eq!(*at(&view, "purchase.failure"), Json::Null);
 }
 
-/// An older, unrecorded transfer mined before the purchase opened (`row.from_block`) is refused and leaves the
-/// purchase unpaid; after reopening (keeping the same `from_block`), a payment mined at `from_block` still counts.
 #[test]
 fn a_transfer_mined_before_the_purchase_opened_is_refused_and_leaves_the_purchase_unpaid() {
     let w = world!();
     w.course();
     let p = w.purchases();
-    // Chain head starts at 100, so `from_block` is 100.
     p.buy(L, "perps-101", WALLET, now()).unwrap();
     assert_eq!(
         w.db.texts("SELECT from_block::text FROM academy.course_purchases"),
         vec!["100"]
     );
 
-    // A matching transfer from block 50 (before `from_block`) must fail with a typed refusal and grant nothing.
     w.chain
         .set_tx(&pay_hash(), 50, &[(WALLET, RECEIVER, 2_500_000)]);
     let older = p.submit_payment(L, &key(), &pay_hash(), now()).unwrap();
@@ -1558,7 +1482,6 @@ fn a_transfer_mined_before_the_purchase_opened_is_refused_and_leaves_the_purchas
     assert!(w.ledger.calls().is_empty());
     assert!(w.grants().is_empty());
 
-    // Reopening keeps `from_block = 100`; block 99 (`from_block - 1`) is still refused.
     p.buy(L, "perps-101", WALLET, now()).unwrap();
     w.chain
         .set_tx(&other_hash(), 99, &[(WALLET, RECEIVER, 2_500_000)]);
@@ -1572,7 +1495,6 @@ fn a_transfer_mined_before_the_purchase_opened_is_refused_and_leaves_the_purchas
     assert!(w.ledger.calls().is_empty());
     assert!(w.grants().is_empty());
 
-    // Reopening again and submitting a transfer mined at `from_block` (100) confirms and posts once.
     p.buy(L, "perps-101", WALLET, now()).unwrap();
     let at_open_hash = hash('d');
     w.chain

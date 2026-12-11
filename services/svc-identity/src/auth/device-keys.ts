@@ -1,14 +1,3 @@
-/**
- * A trusted device's hybrid signing key. The browser makes an ML-DSA-65 key and a P-256 key together and adds
- * their public halves here, bound to the trusted device the session is signed in on. From then on, every step-up of a
- * sensitive action that session (or any later session on that device) confirms must also be signed by that key, and
- * identity mints the approval only when both halves verify (`CustomerStepUpService.complete`).
- *
- * Adding a key spends the security step-up `device_key_add` for that key's fingerprint, and the key proves itself by
- * signing `deviceKeyProofMessage` with both halves, so only a browser holding both private halves can add it. A device
- * holds one live key: the same key again answers the view unchanged, a different one is refused, and removing the device
- * ends its key with it. A device that holds no key approves as it always did.
- */
 import { randomUUID } from 'node:crypto';
 import type { Sql } from 'postgres';
 import { z } from 'zod';
@@ -69,7 +58,6 @@ export class DeviceKeys {
     private readonly now: () => Date = () => new Date(),
   ) {}
 
-  /** This session's device: whether it is trusted, and its live key. */
   async view(principal: SecurityStepUpPrincipal, q: Queryable = this.sql): Promise<DeviceKeyView> {
     refuseDelegated(principal);
     const now = this.now();
@@ -86,7 +74,6 @@ export class DeviceKeys {
     };
   }
 
-  /** A single-use challenge this device's key signs for `auth.stepUp`; none when the device holds no key. */
   async challenge(
     principal: SecurityStepUpPrincipal,
   ): Promise<{ required: true; keyId: string; challengeId: string } | { required: false }> {
@@ -98,10 +85,6 @@ export class DeviceKeys {
     return { required: true, keyId: key.id, challengeId };
   }
 
-  /**
-   * Add this device's key. Everything that would refuse is checked before the step-up, so a refusal spends no
-   * confirmation, and again under the account's row lock after it.
-   */
   async add(
     principal: SecurityStepUpPrincipal,
     input: { publicKey: unknown; proof: unknown; clientRequestId: string; stepUpApprovalId?: string | null },

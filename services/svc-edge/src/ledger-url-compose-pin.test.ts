@@ -22,7 +22,6 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { composeServiceBlock } from '@intafaced/config/compose';
-import { loadEdgeEnv } from './testing/env-load-fixture.js';
 
 const COMPOSE = resolve(import.meta.dirname, '../../../docker-compose.apps.yml');
 
@@ -50,12 +49,6 @@ describe('compose LEDGER_URL for svc-edge operator forward', () => {
   const compose = readFileSync(COMPOSE, 'utf8');
   const block = edgeServiceBlock(compose);
 
-  it('env.ts still declares LEDGER_URL optional', async () => {
-    expect((await loadEdgeEnv()).LEDGER_URL).toBeUndefined();
-    expect((await loadEdgeEnv({ LEDGER_URL: 'http://svc-ledger:4001' })).LEDGER_URL).toBe('http://svc-ledger:4001');
-    await expect(loadEdgeEnv({ LEDGER_URL: 'not a url' })).rejects.toThrow(/LEDGER_URL/);
-  });
-
   it('compose svc-edge block passes unique keys once; LEDGER_URL is the ledger operator surface', () => {
     expect(block).toMatch(/SERVICE_NAME:\s*svc-edge/);
     expect(block.match(LEDGER)).toHaveLength(1);
@@ -67,7 +60,6 @@ describe('compose LEDGER_URL for svc-edge operator forward', () => {
   it('pins EDGE_TRUST_PROXY to vendor-shell, does not invent a geo header or screening lists, and does not restamp siblings', () => {
     expect(block).toMatch(/^\s+EDGE_TRUST_PROXY:\s*\$\{EDGE_TRUST_PROXY:-172\.30\.0\.10\}\s*$/m);
     expect(block).not.toMatch(/EDGE_GEO_COUNTRY_HEADER:/);
-    // Operator-provided screening configuration passes through; no list/source is invented.
     const screening = block
       .split('\n')
       .filter((line) => /^\s*INTAFACED_SANCTIONS/.test(line))

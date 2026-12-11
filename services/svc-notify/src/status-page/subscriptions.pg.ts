@@ -1,4 +1,3 @@
-/** Postgres store for status subscriptions (SP-status-04), on the tables of 0028_notify_status_subscriptions.sql. */
 import { randomUUID } from 'node:crypto';
 import type { Sql } from 'postgres';
 import type { StatusSubscriberState } from '@intafaced/contracts';
@@ -107,20 +106,17 @@ export class SqlSubscriptionStore implements SubscriptionStore {
 
   async countAndRecordRequest(email: string, since: Date, at: Date): Promise<number> {
     return this.sql.begin(async (tx) => {
-      // One address at a time, so two requests at once cannot both read the count below the limit.
       await tx`SELECT pg_advisory_xact_lock(hashtext(${`status-subscribe:${email}`}))`;
       const [counted] = await tx<{ n: number }[]>`
         SELECT count(*)::int AS n FROM notify.status_subscribe_requests WHERE email = ${email} AND requested_at >= ${since}
       `;
       await tx`INSERT INTO notify.status_subscribe_requests (email, requested_at) VALUES (${email}, ${at})`;
-      // Rows older than the window count for nothing.
       await tx`DELETE FROM notify.status_subscribe_requests WHERE email = ${email} AND requested_at < ${since}`;
       return counted!.n;
     }) as Promise<number>;
   }
 
   async useChallenge(tokenHash: string, at: Date, expiredBefore: Date): Promise<boolean> {
-    // A challenge older than the link lifetime already fails its signature check, so its spent row can go.
     await this.sql`DELETE FROM notify.status_challenges_used WHERE used_at < ${expiredBefore}`;
     const rows = await this.sql`
       INSERT INTO notify.status_challenges_used (token_hash, used_at) VALUES (${tokenHash}, ${at}) ON CONFLICT DO NOTHING RETURNING token_hash

@@ -1,14 +1,7 @@
-//! `svc-tax migrate [--down]` (was the TypeScript service's `scripts/migrate.ts`): applies every `*.sql` in
-//! `crates/svc-tax/migrations` in name order, tracked in `tax.__migrations`, each file once; `--down` reverses them.
-//! The `tax` schema comes from the database bootstrap. The files are built into the binary, so the runner needs nothing
-//! beside it. Its lines are the TypeScript runner's (`↑`, `·`, `↓`, `✓`); the runner is the kit's
-//! (`service_kit::migrate`).
-
 use std::io::Write;
 
 use service_kit::migrate::Migrations;
 
-/// Every migration file, by name, as built into the binary.
 pub const FILES: [(&str, &str); 8] = [
     (
         "0000_basis_override.down.sql",
@@ -47,14 +40,12 @@ pub const FILES: [(&str, &str); 8] = [
 /// The runner's default target when `DATABASE_URL` is unset, as the TypeScript runner's.
 pub const DEFAULT_URL: &str = "postgres://svc_tax:svc_tax@localhost:5433/intafaced";
 
-/// svc-tax's migrations, for the kit's runner.
 pub const MIGRATIONS: Migrations = Migrations {
     schema: "tax",
     files: &FILES,
     default_url: DEFAULT_URL,
 };
 
-/// Runs the migrations against `url`, writing the runner's lines to `out`.
 pub fn run(url: &str, down: bool, out: &mut impl Write) -> Result<(), String> {
     MIGRATIONS.run(url, down, out)
 }

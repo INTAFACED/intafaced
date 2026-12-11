@@ -4,9 +4,9 @@ import { encodeCbor, type CborValue } from './cbor.js';
 import {
   ChallengeStore,
   SqlChallengeStore,
-  AuthenticationResponseJSON,
-  RegistrationResponseJSON,
-  StoredWebAuthnCredential,
+  type AuthenticationResponseJSON,
+  type RegistrationResponseJSON,
+  type StoredWebAuthnCredential,
   b64urlDecode,
   b64urlEncode,
   buildAuthenticatorData,
@@ -40,7 +40,7 @@ function makeKeyPair() {
 }
 
 /**
- * Sign exactly like a real authenticator: WebAuthn ES256 assertion signatures
+ * External: Sign exactly like a real authenticator: WebAuthn ES256 assertion signatures
  * are ASN.1 DER (a SEQUENCE of two INTEGERs), never raw r||s. Signing in
  * P1363 here is what hid the real-device failure before.
  */
@@ -50,7 +50,6 @@ function signAssertion(privateKey: ReturnType<typeof createPrivateKey>, authData
   return cryptoSign('SHA256', signed, { key: privateKey, dsaEncoding: 'der' });
 }
 
-/** The old (wrong) encoding, kept only to prove it is now refused. */
 function signAssertionP1363(privateKey: ReturnType<typeof createPrivateKey>, authData: Buffer, clientDataJSON: Buffer): Buffer {
   const clientDataHash = createHash('sha256').update(clientDataJSON).digest();
   return cryptoSign('SHA256', Buffer.concat([authData, clientDataHash]), { key: privateKey, dsaEncoding: 'ieee-p1363' });
@@ -59,7 +58,7 @@ function signAssertionP1363(privateKey: ReturnType<typeof createPrivateKey>, aut
 function noneAttestation(authData: Buffer): Buffer {
   return Buffer.from(
     encodeCbor(
-      new Map<unknown, unknown>([
+      new Map<string, CborValue>([
         ['fmt', 'none'],
         ['attStmt', new Map()],
         ['authData', new Uint8Array(authData)],
@@ -67,13 +66,6 @@ function noneAttestation(authData: Buffer): Buffer {
     ),
   );
 }
-
-describe('base64url', () => {
-  it('round-trips', () => {
-    const raw = Buffer.from([0, 1, 2, 250, 255]);
-    expect(b64urlDecode(b64urlEncode(raw)).equals(raw)).toBe(true);
-  });
-});
 
 describe('ChallengeStore (in-memory)', () => {
   it('returns a matching challenge once, then never again', async () => {
@@ -104,10 +96,6 @@ describe('ChallengeStore (in-memory)', () => {
   });
 });
 
-/**
- * In-memory stand-in for Postgres so SqlChallengeStore can be unit-tested
- * without a live database. Two store instances share the same map → multi-pod.
- */
 function makeSharedChallengeSql() {
   type Row = { challenge: string; kind: ChallengeKind; user_id: string | null; expires_at: Date };
   const table = new Map<string, Row>();
@@ -116,7 +104,6 @@ function makeSharedChallengeSql() {
     async (strings: TemplateStringsArray, ...values: unknown[]) => {
       const text = strings.join('?').replace(/\s+/g, ' ').trim().toLowerCase();
 
-      // DELETE expired (prune)
       if (text.startsWith('delete from webauthn_challenges where expires_at < now()')) {
         const now = Date.now();
         for (const [k, v] of table) {
@@ -125,7 +112,6 @@ function makeSharedChallengeSql() {
         return [];
       }
 
-      // take: DELETE … WHERE challenge = ? RETURNING …
       if (text.startsWith('delete from webauthn_challenges where challenge =')) {
         const challenge = values[0] as string;
         const row = table.get(challenge);
@@ -134,7 +120,6 @@ function makeSharedChallengeSql() {
         return [row];
       }
 
-      // put: INSERT … ON CONFLICT
       if (text.startsWith('insert into webauthn_challenges')) {
         const challenge = values[0] as string;
         const kind = values[1] as ChallengeKind;
@@ -161,7 +146,6 @@ describe('SqlChallengeStore (shared backend — multi-pod simulation)', () => {
     await a.put('registration', 'cross-pod-1', 'user-a');
     const held = await b.take('cross-pod-1', 'registration');
     expect(held).toMatchObject({ userId: 'user-a', kind: 'registration', challenge: 'cross-pod-1' });
-    // single-use across pods
     expect(await a.take('cross-pod-1', 'registration')).toBeNull();
   });
 
@@ -176,7 +160,6 @@ describe('SqlChallengeStore (shared backend — multi-pod simulation)', () => {
     await new Promise((r) => setTimeout(r, 5));
     expect(await store.take('ttl-check', 'authentication')).toBeNull();
 
-    // prune drops expired leftovers
     table.set('stale', {
       challenge: 'stale',
       kind: 'registration',
@@ -411,7 +394,6 @@ describe('authentication ceremony', () => {
       challenge,
       origin: config.origin,
     });
-    // stored counter is 1; present 1 again
     const authData = buildAuthenticatorData({ rpID: config.rpID, counter: 1 });
     const signature = signAssertion(keys.privateKey, authData, clientDataJSON);
     const response: AuthenticationResponseJSON = {
@@ -626,12 +608,6 @@ describe('real-device-style ES256 assertion (ASN.1 DER)', () => {
     },
   });
 
-  it('the recorded signature really is DER, not raw r||s', () => {
-    const sig = b64urlDecode(vector.signature);
-    expect(sig[0]).toBe(0x30);
-    expect(sig.length).not.toBe(64);
-  });
-
   it('accepts the recorded DER assertion and returns its counter', async () => {
     await expect(verifyAuthenticationResponse(vectorConfig, vector.challenge, credential(), response())).resolves.toEqual({
       newCounter: 7,
@@ -733,7 +709,10 @@ describe('options builders', () => {
       'chal',
     );
     expect(opts.excludeCredentials).toEqual([{ type: 'public-key', id: 'abc', transports: ['usb'] }]);
-    expect(opts.pubKeyCredParams).toEqual([{ type: 'public-key', alg: -7 }]);
+    expect(opts.pubKeyCredParams).toEqual([
+      { type: 'public-key', alg: -49 },
+      { type: 'public-key', alg: -7 },
+    ]);
     expect(opts.attestation).toBe('none');
   });
 

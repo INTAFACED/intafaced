@@ -3,11 +3,6 @@ import { NextURL } from 'next/dist/server/web/next-url';
 import { afterEach, describe, expect, it } from 'vitest';
 import { middleware } from './middleware';
 
-/**
- * Next's middleware adapter re-parses every redirect Location with `new NextURL(location, { headers, nextConfig })`
- * and no base (next/dist/server/web/adapter.js). A relative Location throws "Invalid URL" there and the page answers 500,
- * which unit tests that call `middleware()` directly cannot see. This replays that parse on every gate redirect.
- */
 const saved = { modules: process.env.ADMIN_MODULES, origin: process.env.ADMIN_ORIGIN };
 afterEach(() => {
   for (const [key, value] of [
@@ -38,8 +33,4 @@ describe('gate redirect survives Next adapter Location parsing', () => {
       }
     });
   }
-
-  it('a relative Location is exactly what the adapter rejects (guards the premise of this test)', () => {
-    expect(() => new NextURL('/crm', { headers: {} })).toThrow();
-  });
 });

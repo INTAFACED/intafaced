@@ -1,13 +1,5 @@
 import type { Amount } from '@intafaced/ledger-client';
 
-/**
- * Attached take-profit and stop-loss on one position (TRD-0339, TRD-0340, CRITPT-0013).
- *
- * stop-limit-place.ts stashes a single stop price for a stop-limit order. It does
- * not own the pair of exits on an entry. Cancelling an unfilled entry drops both.
- * A filled entry leaves them. A price the market has not traded through does not fill.
- */
-
 export type AttachedExit = {
   readonly id: string;
   readonly kind: 'take_profit' | 'stop_loss';
@@ -37,11 +29,6 @@ export function cancelAttachedToEntry(input: {
   };
 }
 
-/**
- * A stop the market has not traded through stays open and the position size
- * stays put. A print through the trigger may fill at the print, which can be
- * worse than the trigger. The trigger itself is not booked as the fill.
- */
 export function stopAfterMarket(input: {
   readonly trigger: Amount;
   readonly last: Amount;

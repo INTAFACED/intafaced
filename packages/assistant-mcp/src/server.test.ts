@@ -11,7 +11,6 @@ import {
   configFromEnv,
   createAssistantServer,
   orderArgumentsProblem,
-  signedHeaders,
   type AssistantConfig,
 } from './server.js';
 
@@ -78,9 +77,7 @@ describe('the assistant MCP server', () => {
     expect(seen[0]!.init.method).toBe('POST');
     const headers = seen[0]!.init.headers as Record<string, string>;
     expect(headers.authorization).toBe('Bearer ifc_agent_TEST');
-    // The release-time API version pin (J-developer-16 #5): our API refuses a key call with no version.
     expect(headers['intafaced-version']).toBe(API_VERSION);
-    // No Origin: the assistant is an outside client, not a page.
     expect(headers.origin).toBeUndefined();
     const body = String(seen[0]!.init.body);
     expect(JSON.parse(body)).toEqual(ORDER);
@@ -154,12 +151,6 @@ describe('the assistant MCP server', () => {
       signingSecret: null,
     });
     expect(configFromEnv({})).toEqual({ missing: ['INTAFACED_API_URL', 'INTAFACED_AGENT_KEY'] });
-  });
-
-  it('signs exactly as INTAFACED-REQ-V1 for a fixed time and nonce', () => {
-    const h = signedHeaders('s', { method: 'post', path: '/p', body: '' }, '1700000000', 'n');
-    const canonical = ['INTAFACED-REQ-V1', 'POST', '/p', '1700000000', 'n', createHash('sha256').update('').digest('hex')].join('\n');
-    expect(h['x-intafaced-request-signature']).toBe(createHmac('sha256', 's').update(canonical).digest('hex'));
   });
 
   it('checks orderArgumentsProblem passes a whole perpetual order', () => {

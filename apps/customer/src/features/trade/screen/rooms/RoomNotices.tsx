@@ -1,0 +1,72 @@
+import type { ReactNode } from 'react';
+import { Button, StateBlock } from '@intafaced/ui/lit';
+import { FreshnessChip } from '@intafaced/ui/lit/templates';
+import type { Words } from './refusals';
+import { VerifyFirstNote } from '../../../../shared/verify-first';
+import { BLOCK_WORDS, type RoomWriter } from './write';
+import { STALE_AFTER_MS } from './read';
+
+export function Refusal({ words, onRetry }: { words: Words; onRetry?: () => void; size?: 'inline' | 'panel' }) {
+  if (words.verify) return <VerifyFirstNote />;
+  return (
+    <div role="status">
+      <StateBlock
+        kind="refused"
+        title={words.title}
+        body={words.body}
+        code={words.code ?? undefined}
+        action={onRetry ? { label: 'Try again', onClick: onRetry } : undefined}
+      />
+    </div>
+  );
+}
+
+export function Freshness({ asOf, refused = false, now }: { asOf: number | null; refused?: boolean; now?: number }) {
+  return <FreshnessChip asOf={asOf} refused={refused} staleAfterMs={STALE_AFTER_MS} now={now} showAsOf={asOf !== null} />;
+}
+
+export function WriteNotice({
+  writer,
+  onCheck,
+  done,
+}: {
+  writer: RoomWriter;
+  onCheck?: (id: string) => void;
+  done?: ReactNode;
+}) {
+  const { outcome, note } = writer;
+  const pendingId = note.state === 'pending' ? note.pending.id : outcome.kind === 'uncertain' ? outcome.id : null;
+  return (
+    <div className="lt-stack" aria-live="polite">
+      {outcome.kind === 'done' && done ? <p className="lt-text lt-small">{done}</p> : null}
+      {outcome.kind === 'refused' ? <Refusal words={outcome.words} size="inline" /> : null}
+      {outcome.kind === 'blocked' ? (
+        <p role="alert" className="lt-note lt-note-warn">
+          {BLOCK_WORDS[outcome.reason]}
+        </p>
+      ) : null}
+      {outcome.kind === 'uncertain' ? (
+        <p role="alert" className="lt-note lt-note-warn">
+          {outcome.words.title}. {outcome.words.body}
+        </p>
+      ) : null}
+      {note.state === 'unreadable' ? (
+        <p role="alert" className="lt-note lt-note-warn">
+          {BLOCK_WORDS.unreadable}
+        </p>
+      ) : null}
+      {pendingId ? (
+        <div className="lt-note flex flex-wrap items-center gap-3">
+          <span>
+            Unconfirmed request <span className="lt-mono">{pendingId}</span>. New requests stay locked until it is checked.
+          </span>
+          {onCheck ? (
+            <Button size="sm" onClick={() => onCheck(pendingId)}>
+              Check status
+            </Button>
+          ) : null}
+        </div>
+      ) : null}
+    </div>
+  );
+}

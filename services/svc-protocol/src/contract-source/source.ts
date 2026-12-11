@@ -45,7 +45,7 @@ function prepare(artifact: ContractArtifact): Source {
 }
 
 /** Every committed build with runtime code, in name order. */
-export function loadSources(dir: URL = outDir): Source[] {
+function loadSources(dir: URL = outDir): Source[] {
   return readdirSync(dir)
     .filter((file) => file.endsWith('.json'))
     .sort()
@@ -62,7 +62,7 @@ export const SOURCES: readonly Source[] = loadSources();
  * with a CBOR map (first byte 0xa1 to 0xa5) followed by its length in two bytes; the map holds the metadata hash, which
  * changes with any change to the source text, comments and names included.
  */
-export function withoutMetadata(code: Buffer): Buffer | null {
+function withoutMetadata(code: Buffer): Buffer | null {
   if (code.length < 4) return null;
   const length = code.readUInt16BE(code.length - 2);
   const start = code.length - 2 - length;
@@ -82,7 +82,7 @@ function applyMasks(masks: Source['masks'], code: Buffer): Buffer {
  * Exact: the build byte for byte once the immutables (and a library's own address) are masked on both sides; a different
  * length is a different contract (`deployedCodeMatches` in `chain/artifacts.ts` is the same check without the library mask).
  */
-export function exactTo(source: Source, code: Buffer): boolean {
+function exactTo(source: Source, code: Buffer): boolean {
   return code.length === source.runtime.length && applyMasks(source.masks, code).equals(source.runtime);
 }
 
@@ -90,7 +90,7 @@ export function exactTo(source: Source, code: Buffer): boolean {
  * Similar: the same once the metadata tails are cut from both, with a tail on both sides. That is the same compiled
  * program from a source whose text differs.
  */
-export function similarTo(source: Source, code: Buffer): boolean {
+function similarTo(source: Source, code: Buffer): boolean {
   if (!source.body || source.body.length === 0) return false;
   const body = withoutMetadata(applyMasks(source.masks, code));
   return body !== null && body.equals(source.body);
@@ -142,7 +142,7 @@ const canonicalType = (param: AbiParameter): string =>
     ? `(${((param as { components?: readonly AbiParameter[] }).components ?? []).map(canonicalType).join(',')})${param.type.slice(5)}`
     : param.type;
 
-export const functionSignature = (fn: AbiFunction): string => `${fn.name}(${fn.inputs.map(canonicalType).join(',')})`;
+const functionSignature = (fn: AbiFunction): string => `${fn.name}(${fn.inputs.map(canonicalType).join(',')})`;
 
 const wireParam = (param: AbiParameter): AbiParam => {
   const components = (param as { components?: readonly AbiParameter[] }).components;

@@ -1,11 +1,3 @@
-/**
- * Trading restrictions in plain words: the pure half of the Freezes room. No network here, so the browser and the
- * tests can use it. It checks what the operator typed, reads the service's answers with the real contract schemas,
- * and says each outcome and refusal code in a sentence.
- *
- * Three different freezes exist (see FREEZE_KINDS): this file is only about the first, the per-account TRADING
- * restriction that svc-identity keeps and svc-trade enforces on new orders.
- */
 import type { AccountControlResult, AccountControlState } from '@intafaced/contracts';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -17,7 +9,6 @@ export type Validated<T> =
   { readonly ok: true; readonly value: T } | { readonly ok: false; readonly code: string; readonly message: string };
 const bad = (code: string, message: string): { ok: false; code: string; message: string } => ({ ok: false, code, message });
 
-/** What the three kinds of freeze are, for the explainer. Source of truth for the wording. */
 export const FREEZE_KINDS = [
   {
     id: 'trading',
@@ -59,7 +50,6 @@ export function validateLimit(raw: unknown): Validated<number> {
   return { ok: true, value: n };
 }
 
-/** The state version the service gave: digits, no leading zero (except 0 itself), at most 40 long. */
 export const isVersion = (v: unknown): v is string => typeof v === 'string' && v.length <= 40 && /^(?:0|[1-9]\d*)$/.test(v);
 
 export interface RestrictionChange {
@@ -103,8 +93,7 @@ export const wordsForRefusal = (code: string): string => REFUSAL_WORDS[code] ?? 
 export const stateWords = (s: Pick<AccountControlState, 'restricted'>): string =>
   s.restricted ? 'Restricted: new orders are blocked, cancels still work' : 'Not restricted: trading normally';
 
-/** One sentence per history row. */
-export function describeResult(r: AccountControlResult): string {
+function describeResult(r: AccountControlResult): string {
   const verb = r.action === 'restrict' ? 'restrict trading' : 'lift the restriction';
   switch (r.outcome) {
     case 'changed':

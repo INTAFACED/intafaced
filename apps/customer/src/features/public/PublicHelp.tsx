@@ -21,6 +21,7 @@ import { ActionRequired, RequestEntry } from './HelpFrontDoor';
 import { helpCentreSwitchedOff, useHelpCentre } from './help-centre';
 import { HelpLibraryNav } from './HelpLibrary';
 import { kbArticleText } from './kb-text';
+import { MONEY_ARTICLE_ID, MoneyTerms } from './help/MoneyTerms';
 import { canonicalUiLocale, uiLocaleDescriptor } from '../../shared/locale';
 import { supportKbParagraphs } from '@intafaced/contracts/support-kb-library';
 import { FailureNote, Waiting } from '../more';
@@ -51,12 +52,9 @@ export function PublicHelp() {
   const [query, setQuery] = useState({ actor, text: '' }),
     [submitted, setSubmitted] = useState({ actor, text: '' });
   const [window, setWindow] = useState({ actor, limit: 100 });
-  // A reader's pick holds for the answer it was made on; another answer opens in the reader's own language again.
   const [picked, setPicked] = useState<{ id: string; code: string } | null>(null);
   const helpCentre = useHelpCentre();
   const settings = helpCentre.status === 'ready' ? helpCentre.data : null;
-  // The owner's offered languages, compared by canonical code (an owner's `pt-br` is the catalogue's `pt-BR`). None offered
-  // (blank) draws no picker: the reader reads in the site language.
   const offered = settings?.languages?.length ? settings.languages.map((tag) => ({ tag, code: canonicalLanguage(tag) })) : null;
   const pickedHere = picked && selection.kind === 'article' && picked.id === selection.id ? picked.code : null;
   const offers = (code: string | null | undefined) => Boolean(code && offered?.some((row) => row.code === code));
@@ -107,12 +105,10 @@ export function PublicHelp() {
   );
   const visible = location.href === context.url ? read : null;
   const switchedOff = helpCentreSwitchedOff(helpCentre, visible?.status === 'failed' ? visible.failure : null);
-  // The switch is read before any answer is drawn, so a switched-off help centre never flashes its answers first.
   const settingsLoading = helpCentre.status === 'loading';
   useFocusStep([context, read], () => (visible && (selection.kind !== 'browse' || visible.status === 'failed') ? heading.current : null));
 
   const rendered = (article: HelpArticle) => kbArticleText(article, readingLocale);
-  /** Paragraphs as the reader sees them: a stored body by its blank lines, a catalogue body by its sentences. */
   const paragraphs = (article: HelpArticle) => {
     const text = rendered(article);
     if (!text.body) return [];
@@ -123,7 +119,6 @@ export function PublicHelp() {
     if (text.stored) return false;
     return Boolean((text.title && text.titleLanguage !== requestedLocale) || (text.body && text.bodyLanguage !== requestedLocale));
   };
-  /** The language the reader actually sees, when it is not the one they asked for: the body's, or else the title's. */
   const shownInstead = (article: HelpArticle) => {
     if (!reading) return null;
     const text = rendered(article);
@@ -132,8 +127,6 @@ export function PublicHelp() {
   };
   const loaded = visible?.status === 'ready' && visible.value.kind === 'browse' ? visible.value : null;
   const typed = filterText.trim();
-  // The service ranks a search: a labelled answer comes before one that only mentions the words. Answers on this page whose
-  // translated text matches follow, so a catalogue answer found by its words in the reader's language is never lost.
   const ranked = useResource(
     (signal): Promise<ApiResult<HelpArticle[]>> =>
       typed && loaded && !switchedOff
@@ -149,7 +142,6 @@ export function PublicHelp() {
       .includes(typed.toLocaleLowerCase(requestedLocale));
   };
   const rankedRows = ranked.resource.status === 'ready' ? ranked.resource.data : [];
-  // Until the ranking answers, no count or "no matches" is said: the labelled answer may only be found by the service.
   const ranking = Boolean(typed) && ranked.resource.status === 'loading';
   const rankedIds = new Set(rankedRows.map((row) => row.id));
   const articles = !loaded
@@ -200,7 +192,6 @@ export function PublicHelp() {
   const support = (articleRecovery = false) => (
     <div className="lt-stack">
       <ContactSupport />
-      {/* The deployment's host check sits under the Help room itself, never under each answer. */}
       {!articleRecovery && <HostDispatch />}
       {articleRecovery && (
         <a href="/findPwd" className="lt-link lt-link-alone" data-testid="help-link">
@@ -214,8 +205,6 @@ export function PublicHelp() {
       {t('retry')}
     </Button>
   );
-  // The room's state: the switch is read first (nothing drawn until it answers), and a switched-off help centre is the
-  // template's refusal, with the way to a person still under it.
   const state: RoomState = settingsLoading
     ? { kind: 'loading' }
     : switchedOff
@@ -357,15 +346,17 @@ export function PublicHelp() {
         <RequestEntry query={typed} found={!typed || !loaded || ranking || articles.length > 0} />
       </div>
       <HelpLibraryNav />
-      <p className="lt-hint" role="status">
-        {loaded ? (
-          <>
-            <span lang="zxx">{loaded.articles.length}</span> {t('loaded')} · {t('window')} <span lang="zxx">{loaded.limit}</span>
-          </>
-        ) : (
-          t('loadingCatalogue')
-        )}
-      </p>
+      {visible?.status !== 'failed' && (
+        <p className="lt-hint" role="status">
+          {loaded ? (
+            <>
+              <span lang="zxx">{loaded.articles.length}</span> {t('loaded')} · {t('window')} <span lang="zxx">{loaded.limit}</span>
+            </>
+          ) : (
+            t('loadingCatalogue')
+          )}
+        </p>
+      )}
       {(!visible || visible.status === 'loading') && <Waiting label={t('loadingCatalogue')} />}
       {visible?.status === 'failed' && (
         <div className="lt-stack">
@@ -391,6 +382,7 @@ export function PublicHelp() {
               <p>{t('bodyUnavailable')}</p>
             )}
           </article>
+          {article.id === MONEY_ARTICLE_ID && <MoneyTerms />}
           {selection.version !== undefined && (
             <div className="lt-stack">
               <a href={helpHref(selection.id)} className="lt-link lt-link-alone" data-testid="help-link">
@@ -454,8 +446,6 @@ export function PublicHelp() {
       )}
     </div>
   );
-  // Where a person is reached from: under every answer and refusal, the contact card and the hosts' check; under a
-  // switched-off help centre the request entry first; none while the switch or the answer is still on its way.
   const contact = settingsLoading ? undefined : switchedOff ? (
     <div className="lt-stack">
       <div className="lt-stack" data-testid="help-request">
@@ -490,12 +480,10 @@ export function PublicHelp() {
   );
 }
 
-/** A tag in the catalogue's canonical spelling where the catalogue knows it (`pt-br` → `pt-BR`), else as the owner wrote it. */
 function canonicalLanguage(tag: string): string {
   return canonicalUiLocale(tag) ?? tag;
 }
 
-/** A language by its name, written in the given language; the app's own name for a catalogue language, else the tag. */
 function languageName(code: string, inLanguage: string): string {
   const known = canonicalUiLocale(code);
   if (known && known === inLanguage) return uiLocaleDescriptor(known).nativeName;

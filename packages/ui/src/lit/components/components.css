@@ -634,10 +634,9 @@
   height: 12px;
   border-radius: 50%;
   background: var(--lit-text-1);
-  /* The knob slides as the redesign's does: 200ms on the medium curve, 0ms under reduced motion. */
-  transition:
-    transform var(--if-dur-200) var(--if-ease-medium),
-    background-color var(--if-dur-200) var(--if-ease-medium);
+  /* The knob slides as the redesign's toggle-knob does: only its transform moves, 200ms on the medium curve (0ms under
+     reduced motion); its colour changes at once. */
+  transition: transform var(--if-dur-200) var(--if-ease-medium);
 }
 .lit-switch[aria-checked='true']::before {
   background: var(--lit-text-1);
@@ -857,7 +856,8 @@
 }
 .lit-switch.lt-menu-switch[data-on='true']::after {
   transform: translateX(0.75rem);
-  background: var(--lit-accent);
+  /* On, the track is text 1 (the switch's own aria-checked look) and its knob the page, never lime. */
+  background: var(--lit-page);
   box-shadow: none;
 }
 .lit-switch.lt-menu-switch[data-on='true']:dir(rtl)::after {
@@ -1651,6 +1651,26 @@ button.lt-menu-item:focus-visible {
   padding-inline: 1rem;
   pointer-events: none;
 }
+/* While a modal sheet or dialog is open the region is a popover inside it (toast.tsx), drawn over it: it keeps the place
+   and the clear box above, not the browser's centred, bordered popover box. */
+.lit-toasts[popover] {
+  inset-block-end: auto;
+  inline-size: auto;
+  block-size: auto;
+  margin: 0;
+  padding-block: 0;
+  border: none;
+  background: none;
+  color: inherit;
+  overflow: visible;
+}
+/* Drawn over a sheet, a toast lets presses through to the sheet's own keys beneath it; only its close key takes them. */
+.lit-toasts[popover] .lit-toast {
+  pointer-events: none;
+}
+.lit-toasts[popover] .lit-toast [data-part='close'] {
+  pointer-events: auto;
+}
 .lit-toast {
   display: flex;
   align-items: flex-start;
@@ -1965,6 +1985,7 @@ button.lt-menu-item:focus-visible {
 :root {
   --lt-page-max: 150rem;
   --lt-page-gutter: clamp(1rem, 2vw, 2.5rem);
+  --lt-tiles-gutter: clamp(1rem, 1.6667vw, 1.5rem);
 }
 .lt-page {
   /* Also the kit's `room` container, so tables and templates inside take their phone form by the page's width. */
@@ -1983,7 +2004,7 @@ button.lt-menu-item:focus-visible {
 }
 /* A board of tiles (the desks, the markets board) keeps the owner's desk frame: a 1.5rem edge, the tiles 1rem apart. */
 .lt-page[data-panels='tiles'] {
-  padding-inline: clamp(1rem, 1.6667vw, 1.5rem);
+  padding-inline: var(--lt-tiles-gutter);
 }
 .lt-page-grid {
   display: grid;
@@ -2208,7 +2229,20 @@ a.lt-mover:hover {
 }
 @container room (max-width: 599px) {
   .lt-market-table .lt-table thead {
+    /* Hidden from sight, kept for screen readers: display: none would drop the column headers and the header row group. */
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  /* A sort key no one can see takes no keyboard stop or press: the hidden header keeps only its words, for a screen reader. */
+  .lt-market-table .lt-table thead .lt-sort {
     display: none;
+  }
+  .lt-market-table .lt-table thead th[data-said]::before {
+    content: attr(data-said);
   }
   .lt-market-sorts {
     display: flex;
@@ -3220,7 +3254,20 @@ button.lt-book-last-price {
     margin-inline-start: 0;
   }
   .lt-table[data-phone='line'] thead {
+    /* Hidden from sight, kept for screen readers: display: none would drop the column headers and the header row group. */
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  /* A sort key no one can see takes no keyboard stop or press: the hidden header keeps only its words, for a screen reader. */
+  .lt-table[data-phone='line'] thead .lt-sort {
     display: none;
+  }
+  .lt-table[data-phone='line'] thead th[data-said]::before {
+    content: attr(data-said);
   }
   .lt-table[data-phone='line'] tr[data-row] {
     display: grid;
@@ -3230,8 +3277,14 @@ button.lt-book-last-price {
     column-gap: 0.75rem;
     padding-block: 0.75rem;
   }
-  .lt-table[data-phone='line'] tr[data-row] :is(td, th)::before {
+  .lt-table[data-phone='line'] tr[data-row] :is(td, th)[data-phone]::before {
     content: none;
+  }
+  /* A figure with no place on the line (a perpetual's funding, its open interest) reads under it across the row with its
+     column's name beside it: the headers are hidden here, so a bare figure would say nothing of what it is. */
+  .lt-table[data-phone='line'] tr[data-row] td:not([data-phone]) {
+    grid-column: 1 / -1;
+    justify-content: space-between;
   }
   .lt-table[data-phone='line'] tr[data-row] :is(td, th) {
     min-block-size: 0;
@@ -3556,8 +3609,9 @@ button.lt-book-last-price {
   font-variant-numeric: tabular-nums;
   text-align: center;
 }
-/* Two keys joined into one strip (a ladder's zoom): 34px boxes with 1px edges, the second sharing the first's, and no
-   fade (the redesign's code, issue 13770). */
+/* Two keys joined into one strip (a ladder's zoom): 34px boxes with 1px edges and no fade (the redesign's code, issue
+   13770); the second draws no edge at its start, standing on the first's, so it is 33 wide as the reference's (issue
+   14333). */
 [data-lit-keys='joined'] {
   display: inline-flex;
   gap: 0;
@@ -3575,7 +3629,9 @@ button.lt-book-last-price {
   color: var(--lit-text-1);
 }
 [data-lit-keys='joined'] > .lit-button + .lit-button {
-  margin-inline-start: -1px;
+  inline-size: 33px;
+  min-inline-size: 33px;
+  border-inline-start-width: 0;
 }
 [data-lit-keys='joined'] > .lit-button:first-child {
   border-start-start-radius: 4px;
@@ -3649,7 +3705,8 @@ button.lt-book-last-price {
 }
 /* A panel's own row of choices drawn as flat tabs (the perps desk's positions, orders and history): words on one line,
    the chosen one in the first text colour over the accent's underline. Only the row that is the panel's own child. */
-[data-lit-segmented='tabs'] > .lit-segmented {
+[data-lit-segmented='tabs'] > .lit-segmented,
+[data-lit-segmented='tabs-line'] > .lit-segmented {
   gap: 0;
   padding: 0;
   border: 0;
@@ -3657,7 +3714,8 @@ button.lt-book-last-price {
   border-radius: 0;
   background: transparent;
 }
-[data-lit-segmented='tabs'] > .lit-segmented > button {
+[data-lit-segmented='tabs'] > .lit-segmented > button,
+[data-lit-segmented='tabs-line'] > .lit-segmented > button {
   flex: 0 0 auto;
   padding-block: 0.4rem;
   padding-inline: 0.75rem;
@@ -3671,10 +3729,12 @@ button.lt-book-last-price {
   box-shadow: none;
 }
 /* Hovering a tab keeps its colour: only the chosen one reads in the first text colour. */
-[data-lit-segmented='tabs'] > .lit-segmented > button:hover:not(:disabled) {
+[data-lit-segmented='tabs'] > .lit-segmented > button:hover:not(:disabled),
+[data-lit-segmented='tabs-line'] > .lit-segmented > button:hover:not(:disabled) {
   color: var(--lit-text-3);
 }
-[data-lit-segmented='tabs'] > .lit-segmented > button[aria-pressed='true'] {
+[data-lit-segmented='tabs'] > .lit-segmented > button[aria-pressed='true'],
+[data-lit-segmented='tabs-line'] > .lit-segmented > button[aria-pressed='true'] {
   background: transparent;
   box-shadow: none;
   border-block-end-color: var(--lit-accent-fill);
@@ -3887,4 +3947,25 @@ button.lt-book-last-price {
 }
 [data-lit-react='layer'] [data-lit-segmented='ranges'] > .lit-segmented > button:not([aria-pressed='true']):hover {
   color: var(--lit-text-2);
+}
+/* Filled secondary keys (the perps desk, as the redesign's S01 draws its Deposit and Trade keys; issue 14361): the
+   raised fill with no edge, the kit's lift on hover. A key that is off keeps the kit's off look. */
+[data-lit-secondary='filled'] .lit-button[data-tone='secondary']:not(:disabled, [aria-disabled='true']) {
+  background: color-mix(in srgb, var(--lit-solid-bg-raised) 93%, var(--lit-solid-bg));
+  box-shadow: none;
+}
+[data-lit-secondary='filled'] .lit-button[data-tone='secondary']:hover:not(:disabled, [aria-disabled='true']) {
+  background: color-mix(in srgb, var(--lit-text-1) 8%, color-mix(in srgb, var(--lit-solid-bg-raised) 93%, var(--lit-solid-bg)));
+  box-shadow: none;
+}
+/* Tabs on one line (the perps desk's positions under their title; issue 14361): the tabs' look, closer together, never
+   folding onto a second line in a folding room; a row wider than its panel scrolls sideways with no bar. */
+[data-lit-segmented='tabs-line'] > .lit-segmented {
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+[data-lit-segmented='tabs-line'] > .lit-segmented > button {
+  padding-inline: 0.375rem;
+  white-space: nowrap;
 }

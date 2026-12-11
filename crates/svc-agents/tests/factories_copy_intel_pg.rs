@@ -1,17 +1,3 @@
-//! Copy-Intel's metered stats run (`copyIntel.runSession`) on the real runtime against a real Postgres
-//! (`TEST_DATABASE_URL_AGENTS` or `TEST_DATABASE_URL`, a server whose admin database name ends in `_test`), each test in
-//! its own throwaway database migrated by the crate's own runner, the factories' guardrails upserted as the boot does.
-//! Without a URL it skips; with `REQUIRE_POSTGRES=1` it fails.
-//!
-//! The cases of `services/svc-agents/src/copy-intel/session-run.test.ts` and `run-session-route.test.ts`, each test
-//! naming its source. The TypeScript runs them on a fake runtime; here they run on `svc_agents::runtime` (sessions,
-//! `act` under the guardrail bound at open, the action log, the meter's settle and the close), so "no session opened"
-//! is read from `agents.agent_sessions` and "the tools called" from `agents.agent_actions`. The TypeScript's injected
-//! settlements are a real window here: a trigger gives each Copy-Intel session one usage record costing 1.25, which
-//! the meter settles through a ledger double; its injected close failure is a trigger refusing the close. The owner's
-//! live plane is handed in as the TypeScript's `process.env` holds it in each case. Past the TypeScript's cases, the
-//! open plane's own paths run end to end: the ok board, the guardrail refusing reads and writes, and the build's
-//! refusals inside a session.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -57,10 +43,8 @@ use svc_agents::runtime::{Rt, RunError, Runtime};
 
 const USER: &str = "11111111-1111-4111-8111-111111111111";
 const FEE: &str = "IFC";
-/// `NOW`.
 const NOW: Instant = Instant(1_786_104_000_000);
 
-/// `fixture(leaderId, overrides)`.
 fn fixture(leader: &str, over: &str) -> Json {
     let base = format!(
         r#"{{"leaderId":"{leader}","realisedPnl":"12.5","closedTrades":10,"winningTrades":6,
@@ -88,7 +72,6 @@ fn ids(list: &[&str]) -> Vec<String> {
     list.iter().map(|s| (*s).to_owned()).collect()
 }
 
-/// `process.env` as each case sets it: closed, or open on `leader-a` (and any others named).
 fn closed() -> LivePlane {
     LivePlane::default()
 }
@@ -99,7 +82,6 @@ fn open(list: &[&str]) -> LivePlane {
     }
 }
 
-/// `{ sample: async () => rows }`, or a port that throws.
 struct Rows(Result<Vec<Json>, String>);
 impl LeaderFixtures for Rows {
     fn sample(&self) -> Result<Vec<Json>, String> {
@@ -107,7 +89,6 @@ impl LeaderFixtures for Rows {
     }
 }
 
-/// A ledger that books each key once and keeps what it booked (`chargedAmounts`).
 #[derive(Default, Clone)]
 struct Book(Arc<Mutex<Vec<Recipe>>>);
 impl Ledger for Book {
@@ -175,7 +156,6 @@ impl World {
         }
     }
 
-    /// The run as the router hands it in, counting whether the runtime was asked for (`openCalls`).
     fn run(
         &self,
         input: &RunInput<'_>,
@@ -210,7 +190,6 @@ impl World {
         audit::for_session(self.store.pool().unwrap(), session, 500).unwrap()
     }
 
-    /// The copy-intel guardrail with its action budget changed, upserted as `registerAgent` does.
     fn register_copy_intel(&self, edit: impl FnOnce(&mut Json)) {
         let mut spec = boot_agents()
             .unwrap()
@@ -232,7 +211,6 @@ impl World {
         .unwrap();
     }
 
-    /// `fake.settlements = [1.25]`: each Copy-Intel session opens with one usage record that costs 1.25.
     fn charge_each_session(&self) {
         self.db
             .client()
@@ -253,7 +231,6 @@ impl World {
             .unwrap();
     }
 
-    /// `fake.closeThrows = new Error('close failed after charge')`.
     fn close_throws(&self) {
         self.db
             .client()
@@ -297,9 +274,6 @@ fn pair(tool: &str, status: &str) -> (String, String) {
     (tool.to_owned(), status.to_owned())
 }
 
-// ── session-run.test.ts ─────────────────────────────────────────────────────
-
-/// "refuses live leader plane before opening a session — no invent stats"
 #[test]
 fn refuses_the_live_plane_before_opening_a_session() {
     let Some(w) = World::new() else { return };
@@ -332,8 +306,6 @@ fn refuses_the_live_plane_before_opening_a_session() {
     assert_eq!(s(&out, "metering"), unmetered());
 }
 
-/// "bills zero when live plane is refused — no invent fee share charge" and "does not settle invented windows while
-/// the live plane is closed"
 #[test]
 fn bills_and_settles_nothing_while_the_live_plane_is_closed() {
     let Some(w) = World::new() else { return };
@@ -355,7 +327,6 @@ fn bills_and_settles_nothing_while_the_live_plane_is_closed() {
     assert!(w.book.0.lock().unwrap().is_empty());
 }
 
-/// "refuses a dark copy plane before opening a metered session"
 #[test]
 fn refuses_a_dark_plane_before_opening_a_session() {
     let Some(w) = World::new() else { return };
@@ -383,7 +354,6 @@ fn refuses_a_dark_plane_before_opening_a_session() {
     assert_eq!(w.sessions(), 0);
 }
 
-/// "D26-P1-A5: refuses returns-ranked board before opening a session"
 #[test]
 fn refuses_a_returns_ranked_board_before_opening_a_session() {
     let Some(w) = World::new() else { return };
@@ -403,12 +373,10 @@ fn refuses_a_returns_ranked_board_before_opening_a_session() {
     );
     assert_eq!(opened.get(), 0);
     assert_eq!(w.sessions(), 0);
-    // A sort that ranks nothing is no refusal.
     run.rank_by = Some("leaderId");
     assert!(w.run(&run, None, &closed(), &opened).is_ok());
 }
 
-/// "refuses live plane when port is unset and no fixtures are supplied"
 #[test]
 fn refuses_the_live_plane_with_no_port_and_no_fixtures() {
     let Some(w) = World::new() else { return };
@@ -421,9 +389,6 @@ fn refuses_the_live_plane_with_no_port_and_no_fixtures() {
     assert_eq!(w.sessions(), 0);
 }
 
-/// "does not open a session to discover a missing live allowlist — even with a write budget", "does not call tools
-/// when live leaders are not allowlisted" and "never reaches trade.order or fee-share invent paths while live plane
-/// is closed": the live rows are there, the plane is open, but the caller's allowlist is missing or not sealed.
 #[test]
 fn does_not_open_a_session_or_call_a_tool_without_a_sealed_allowlist() {
     let Some(w) = World::new() else { return };
@@ -474,9 +439,6 @@ fn does_not_open_a_session_or_call_a_tool_without_a_sealed_allowlist() {
     assert!(w.book.0.lock().unwrap().is_empty());
 }
 
-/// "does not settle again when close throws after the charge": the window is charged once, the known original
-/// result and confirmed settlement are preserved with `sessionClosed: false`, and nothing settles or closes it a
-/// second time (issue #4550).
 #[test]
 fn does_not_settle_again_when_close_throws_after_the_charge() {
     let Some(w) = World::new() else { return };
@@ -517,10 +479,6 @@ fn does_not_settle_again_when_close_throws_after_the_charge() {
     assert_eq!(status, "open", "the close failed and was not retried");
 }
 
-// ── run-session-route.test.ts (the run as the router shapes it) ──────────────
-
-/// "refuses a dark copy plane without touching the runtime, and says it billed nothing", "is empty when no fixtures
-/// were supplied" and "refuses live plane with fixtures until leaders are allowlisted — no invent board"
 #[test]
 fn the_route_refuses_without_touching_the_runtime() {
     let Some(w) = World::new() else { return };
@@ -552,10 +510,6 @@ fn the_route_refuses_without_touching_the_runtime() {
     assert_eq!(w.sessions(), 0);
 }
 
-// ── The open plane, end to end ───────────────────────────────────────────────
-
-/// The sealed plane open and the caller inside it: each live row read through `trade.copy.leaders.read`, each stat
-/// written through `trade.copy.stats.write`, a directory in `leaderId` order, settled and closed.
 #[test]
 fn an_open_plane_reads_writes_and_settles_the_board() {
     let Some(w) = World::new() else { return };
@@ -636,8 +590,6 @@ fn an_open_plane_reads_writes_and_settles_the_board() {
     assert_eq!(w.book.0.lock().unwrap().len(), 1);
 }
 
-/// The guardrail's action budget: two reads pass, the third read and every write past the budget are refused, and the
-/// answer holds only the stats that were written.
 #[test]
 fn the_guardrail_refuses_reads_and_writes_past_the_budget() {
     let Some(w) = World::new() else { return };
@@ -668,7 +620,6 @@ fn the_guardrail_refuses_reads_and_writes_past_the_budget() {
             &opened,
         )
         .unwrap();
-    // Three reads exhaust the budget of three: both writes refused.
     assert_eq!(s(&out, "status"), Json::str("refuse"));
     assert_eq!(s(&out, "reason"), Json::str("writes_refused"));
     assert_eq!(s(&out, "fixturesRefusedByGuardrail"), Json::int(0));
@@ -684,7 +635,6 @@ fn the_guardrail_refuses_reads_and_writes_past_the_budget() {
             &opened,
         )
         .unwrap();
-    // Two reads, one write; the second write is refused and its leader left out.
     assert_eq!(s(&out, "status"), Json::str("ok"));
     assert_eq!(s(&out, "fixturesAccepted"), Json::int(2));
     assert_eq!(s(&out, "writesRefusedByGuardrail"), Json::int(1));
@@ -709,7 +659,6 @@ fn the_guardrail_refuses_reads_and_writes_past_the_budget() {
             &opened,
         )
         .unwrap();
-    // The fourth read is past the budget; every write is too.
     assert_eq!(s(&out, "reason"), Json::str("writes_refused"));
     assert_eq!(s(&out, "fixturesRefusedByGuardrail"), Json::int(1));
     assert_eq!(s(&out, "writesRefusedByGuardrail"), Json::int(3));
@@ -729,7 +678,6 @@ fn the_guardrail_refuses_reads_and_writes_past_the_budget() {
     );
 }
 
-/// A guardrail that does not declare the read: every row is refused, the run says so and still settles and closes.
 #[test]
 fn every_read_refused_is_no_live_leaders_settled_and_closed() {
     let Some(w) = World::new() else { return };
@@ -760,8 +708,6 @@ fn every_read_refused_is_no_live_leaders_settled_and_closed() {
     assert_eq!(s(&metering, "sessionClosed"), Json::Bool(true));
 }
 
-/// The build's own refusals inside the session: a bad window, nothing complete, nothing allowlisted; each settled and
-/// closed with its metering. A port that throws or answers nothing refuses before any session.
 #[test]
 fn the_builds_refusals_inside_the_session_are_metered() {
     let Some(w) = World::new() else { return };
@@ -836,8 +782,6 @@ fn the_builds_refusals_inside_the_session_are_metered() {
     assert_eq!(w.sessions(), before);
 }
 
-/// A live row of other types (svc-trade's answer is not checked, as in the TypeScript): a number for a window passes
-/// the build as `Date.parse(String(n))` and fails the output check after the session settled and closed.
 #[test]
 fn a_live_row_of_other_types_fails_the_output_check_after_settling() {
     let Some(w) = World::new() else { return };
@@ -861,8 +805,6 @@ fn a_live_row_of_other_types_fails_the_output_check_after_settling() {
         1
     );
 }
-
-// ── Issue #4550: truthful copy reads, close-failure & lost-ACK settlement recovery, guardrail refusal code ──
 
 struct ScriptedFetch(Result<HttpResponse, FetchError>);
 impl Fetch for ScriptedFetch {
@@ -971,7 +913,6 @@ fn actual_http_200_empty_is_unbilled_empty_while_transport_non_200_and_malformed
     let body =
         json::parse(r#"{"plane":"live","fixtures":[],"leaderAllowlist":["leader-a"]}"#).unwrap();
 
-    // Actual HTTP 200 `{ ok: true, fixtures: [] }` with open allowlisted plane -> unbilled empty before session open.
     let door = mounted_door(
         &w,
         Some(Box::new(http_port(Ok(HttpResponse {
@@ -990,7 +931,6 @@ fn actual_http_200_empty_is_unbilled_empty_while_transport_non_200_and_malformed
     );
     assert_eq!(s(data, "metering"), unmetered());
 
-    // Allowlist remains required even when HTTP 200 empty is returned.
     for (plane_cfg, req_body) in [
         (
             closed(),
@@ -1022,7 +962,6 @@ fn actual_http_200_empty_is_unbilled_empty_while_transport_non_200_and_malformed
         assert_eq!(s(data, "metering"), unmetered(), "{req_body}");
     }
 
-    // Thrown, non-200, and malformed responses are named unbilled refusals (`no_live_leaders`), never empty.
     let failures: Vec<(&str, Result<HttpResponse, FetchError>)> = vec![
         (
             "transport throw",
@@ -1083,7 +1022,6 @@ fn actual_http_200_empty_is_unbilled_empty_while_transport_non_200_and_malformed
         assert_eq!(s(data, "metering"), unmetered(), "{label}");
     }
 
-    // Dark plane with HTTP 200 empty still refuses `copy_plane_dark` unbilled.
     let door = mounted_door(
         &w,
         Some(Box::new(http_port(Ok(HttpResponse {
@@ -1114,8 +1052,6 @@ fn actual_http_200_empty_is_unbilled_empty_while_transport_non_200_and_malformed
 fn confirmed_settle_followed_by_close_failure_preserves_original_result_without_settling_again() {
     let Some(w) = World::new() else { return };
     w.charge_each_session();
-    // One-shot close failure: fails only once using a non-transactional sequence so the attempt count survives
-    // transaction rollback and a hidden retry would succeed and close the session.
     w.db.client()
         .batch_execute(
             "CREATE SEQUENCE agents.test_close_attempts;
@@ -1170,7 +1106,6 @@ fn confirmed_settle_followed_by_close_failure_preserves_original_result_without_
             .get(0);
     assert_eq!(status, "open", "session stays open after close failure");
 
-    // Re-settling the already-settled window returns the original immutable receipt without posting again.
     let retry = settle::settle_window(&w.m, w.store.pool().unwrap(), &session, "w1", NOW).unwrap();
     assert!(!retry.settled);
     assert_eq!(retry.amount, parse_amount("1.25").unwrap());
@@ -1225,7 +1160,6 @@ fn ambiguous_settlement_lost_ack_preserves_unknown_outcome_and_recovers_original
         format!("{err:?}").contains("connection reset after post"),
         "{err:?}"
     );
-    // Unknown outcome preserved: no blind retry inside metered_run, window stays sealed & unpaid, session stays open.
     assert_eq!(ledger.calls.load(Ordering::SeqCst), 1);
     assert_eq!(w.book.0.lock().unwrap().len(), 1);
     let row = w
@@ -1252,8 +1186,6 @@ fn ambiguous_settlement_lost_ack_preserves_unknown_outcome_and_recovers_original
             .get(0);
     assert_eq!(status, "open");
 
-    // Even if the configured fee asset changes before recovery, retry uses the original durable key and asset
-    // and recovers the original immutable receipt `tx-1`.
     w.m.fee_asset_id = "USDC".to_owned();
     let recovered = settle::settle_session(&w.m, w.store.pool().unwrap(), &session, NOW).unwrap();
     assert_eq!(recovered.len(), 1);
@@ -1264,7 +1196,6 @@ fn ambiguous_settlement_lost_ack_preserves_unknown_outcome_and_recovers_original
     assert_eq!(recovered[0].charge_tx_id.as_deref(), Some("tx-1"));
     assert_eq!(w.book.0.lock().unwrap().len(), 1, "booked once in ledger");
 
-    // A further retry retains the original immutable receipt without touching the ledger again.
     let calls_before = ledger.calls.load(Ordering::SeqCst);
     let replay = settle::settle_window(&w.m, w.store.pool().unwrap(), &session, "w1", NOW).unwrap();
     assert!(!replay.settled);
@@ -1361,7 +1292,6 @@ fn guardrail_refusal_code_survives_public_http_output() {
     let body =
         json::parse(r#"{"plane":"live","fixtures":[],"leaderAllowlist":["leader-a"]}"#).unwrap();
 
-    // 1. Guardrail missing `trade.copy.leaders.read` -> `refusalCode: "agents.tool_not_declared"` survives public output.
     w.register_copy_intel(|g| {
         let Json::Object(f) = g else { unreachable!() };
         let Json::Array(tools) = &mut f.iter_mut().find(|(k, _)| k == "tools").unwrap().1 else {
@@ -1387,7 +1317,6 @@ fn guardrail_refusal_code_survives_public_http_output() {
         data.compact()
     );
 
-    // 2. Guardrail action budget exhausted before writes -> `refusalCode: "agents.action_limit"` survives public output.
     w.register_copy_intel(|g| {
         let Json::Object(f) = g else { unreachable!() };
         let limits = &mut f.iter_mut().find(|(k, _)| k == "limits").unwrap().1;

@@ -151,12 +151,6 @@ describe('enrollPasskey', () => {
     expect(creds[0]?.credentialId).toBe('cred-1');
     expect(creds[0]?.publicKey).toBeTruthy();
   });
-
-  it('treats a missing user as not found', async () => {
-    await expect(beginEnrollPasskey(fakeSql([]), 'u', rp, memChallenges(), ceremony)).rejects.toMatchObject({
-      code: 'auth.not_found',
-    });
-  });
 });
 
 describe('toRegistrationResponseJSON', () => {

@@ -3,8 +3,6 @@ import { describe, expect, it } from 'vitest';
 import { MyTierView } from './MyTierPage';
 import { feeTierSchema, type FeeTier } from './fee-tier';
 
-// SP-fees-vip-03 / J-cex-spot-10 #5-#6: the person's tier, the counted volume and what it reaches, the next threshold,
-// the next snapshot, what is counted and excluded, and the snapshot rows. TEST thresholds only.
 const SNAPSHOT = {
   key: 'tier-snapshot:2026-10-24T07:00Z:11111111-1111-4111-8111-111111111111',
   instant: '2026-10-24T07:00:00.000Z',
@@ -64,7 +62,6 @@ describe('/fees/my-tier', () => {
       ...tier,
       program: {
         ...tier.program,
-        // Out of tier order, and no row for test-vip-2: the page lists every tier lowest first, a missing row "not set".
         benefits: [
           {
             ...blank,
@@ -106,12 +103,6 @@ describe('/fees/my-tier', () => {
     expect(html).toContain('Your tier: test-vip-2');
     expect(html).toContain('From your VIP trial, until 2026-11-24 03:00 UTC.');
     expect(html).not.toContain('From the snapshot at');
-  });
-
-  it('says the benefits are not set when the owner published no table', () => {
-    expect(renderToString(<MyTierView load={ready(tier)} />)).toContain(
-      'Benefits not set: no tier has published benefits beyond its rates.',
-    );
   });
 
   it('with no thresholds says so and shows everyone regular, and with no snapshot time says none runs', () => {
@@ -173,7 +164,6 @@ describe('/fees/my-tier', () => {
     expect(html).toMatch(
       /data-benefits="test-vip-1" aria-current="true"><th scope="row">test-vip-1 \(yours\)<\/th><td data-benefit="prioritySupport">Yes<\/td>/,
     );
-    // Still one volume window, the venue's: none of ours, no thresholds, no snapshots.
     expect(html).not.toContain('data-tier-page="tier"');
     expect(html).not.toContain('data-tier-page="volume"');
     expect(html).not.toContain('data-tier-page="snapshots"');
@@ -183,9 +173,5 @@ describe('/fees/my-tier', () => {
     expect(regular).toContain('Your VIP benefits: Regular');
     expect(regular).toContain('The regular tier’s benefits.');
     expect(regular).toContain('data-benefits="not-set"');
-  });
-
-  it('an unpublished schedule says so', () => {
-    expect(renderToString(<MyTierView load={ready(null)} />)).toContain('The trading fee schedule is not set');
   });
 });

@@ -1,15 +1,6 @@
-/**
- * Header searches that found nothing (HM-navigation-04; svc-notify `navMetrics.searchMisses`, admin:read): one count per
- * UTC day. svc-notify keeps no account, no words and no per-search row (its `nav_metric_counts` table holds only kind, day
- * and count), so this desk can say how often a search missed, never who searched or for what. The counts are approximate:
- * the app sends each one once with no retry, and anyone can add to it.
- *
- * The service names no default window and refuses a blank one, so the desk names its own: the last `SEARCH_MISS_DAYS` days.
- */
-
 export const SEARCH_MISS_DAYS = 14;
 
-export interface SearchMissDay {
+interface SearchMissDay {
   readonly day: string;
   readonly count: number;
 }
@@ -23,7 +14,6 @@ export interface SearchMisses {
 
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 
-/** svc-notify's answer, read strictly: anything else is no answer, never zero. */
 export function readSearchMisses(raw: unknown): SearchMisses | null {
   if (!raw || typeof raw !== 'object') return null;
   const r = raw as Record<string, unknown>;

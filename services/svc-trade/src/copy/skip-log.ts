@@ -1,11 +1,3 @@
-/**
- * The skip log (CB-copy-11): one row per leader fill a follow did not copy, with the reason as a stable id.
- *
- * A row is a `skipped` step on the append-only mirror trail, so the trail's unique step index keeps it to one row per
- * follow and leader fill: a second attempt at the same fill (a re-run sweep, a redelivery) writes nothing. The row is
- * written before anything else is told about the skip, so a crash after it loses no reason. The reason is an id, never
- * the service's sentence and never a raw refusal code; the screen turns it into words.
- */
 import { LedgerError, refusedWith } from '@intafaced/ledger-client';
 import { VenueRefusalError } from '@intafaced/venue-contracts';
 import { TradingControlError } from '../controls/trading-controls.js';
@@ -18,32 +10,19 @@ import { CopyCloseError } from './copy-close-errors.js';
 import { CopyError } from './errors.js';
 import type { MirrorEventLog } from './mirror-events.js';
 
-export const COPY_SKIP_REASONS = [
-  /** The follower had paused the follow. */
+const COPY_SKIP_REASONS = [
   'paused',
-  /** The follower had stopped the follow (or left, or withdrew the permission): no new opens. */
   'stopped',
-  /** The leader was suspended or delisted by the operator. */
   'lead_stopped',
-  /** The platform paused copying this lead, or halted the market (the copy and bots kill switch, CB-ops-03). */
   'platform_paused',
-  /** A follower risk control held it back: loss or drawdown stop, open-copy limit, a limit that could not be read, or an account control. */
   'risk_control',
-  /** The follower's balance did not cover the copy. */
   'insufficient_funds',
-  /** The copy would have gone past the follower's per-order or total limit. */
   'max_copy_total',
-  /** The copy would have gone past the follower's most per contract. */
   'per_contract_cap',
-  /** The copy would have gone past the follower's most per owner day; copying resumes the next owner day. */
   'daily_cap',
-  /** The copy's price was further from the leader's than the follower's slippage limit. */
   'copy_slippage_exceeded',
-  /** A leader close found nothing copied left open to close. */
   'position_closed',
-  /** The lead marked the order as not a lead trade: the lead switch was off, or it was an iceberg (CB-copy-14). */
   'not_lead_order',
-  /** Any other refusal. */
   'refused',
 ] as const;
 export type CopySkipReason = (typeof COPY_SKIP_REASONS)[number];
@@ -71,7 +50,6 @@ const BY_COPY_CODE: Partial<Record<string, CopySkipReason>> = {
   'trade.copy_not_lead_order': 'not_lead_order',
 };
 
-/** A copy on the venue refused by the follower's copy account or the venue door; any other code is `refused`. */
 const BY_ACCOUNT_CODE: Partial<Record<string, CopySkipReason>> = {
   'agents.order_size_cap_exceeded': 'max_copy_total',
   'agents.order_cap_exceeded': 'max_copy_total',
@@ -80,16 +58,16 @@ const BY_ACCOUNT_CODE: Partial<Record<string, CopySkipReason>> = {
   'agents.daily_loss_uncounted': 'risk_control',
   'trade.daily_loss_limit_reached': 'risk_control',
   'trade.daily_loss_unreadable': 'risk_control',
+  'trade.cool_down_active': 'risk_control',
+  'trade.cool_down_unreadable': 'risk_control',
   'trade.account_restricted': 'risk_control',
   'trade.account_frozen_self': 'risk_control',
 };
 
-/** A ledger refusal by its code; any other code is `refused`. */
 const BY_LEDGER_CODE: Partial<Record<string, CopySkipReason>> = {
   'ledger.insufficient_funds': 'insufficient_funds',
 };
 
-/** The reason id for a refusal that kept a leader fill from being copied. */
 export function copySkipReasonFor(err: unknown): CopySkipReason {
   if (err instanceof LedgerError) return BY_LEDGER_CODE[err.code] ?? 'refused';
   if (err instanceof TradingControlError) return 'risk_control';
@@ -103,25 +81,17 @@ export function copySkipReasonFor(err: unknown): CopySkipReason {
   return 'refused';
 }
 
-/**
- * Whether a refusal is a typed one the copy driver treats as final for that fill (the fill is skipped, not retried). A
- * copy on the venue is refused by the venue, the follower's copy account or the door; only a final one of those is a
- * skip (`refusal-finality.ts`), and a passing one is tried again next sweep.
- */
 export function isCopySkipRefusal(err: unknown): boolean {
   return (
     err instanceof CopyError ||
     err instanceof CopyCloseError ||
     err instanceof TradingControlError ||
     err instanceof TradeError ||
-    // A ledger refusal skips the fill only when it proves the post booked nothing: a retried post's earlier attempt may
-    // have booked the hold, so its refusal is an unknown outcome, and the fill is tried again next sweep.
     refusedWith(err, ['ledger.insufficient_funds']) ||
     isFinalRefusal(err)
   );
 }
 
-/** Writes the skip row. 'replay' means this fill already has one, and nothing was written. */
 export function recordCopySkip(
   events: MirrorEventLog,
   input: { followId: string; leaderFillId: string; reason: CopySkipReason; at: Date },
@@ -131,7 +101,6 @@ export function recordCopySkip(
 
 export type CopySkipRow = { readonly leaderFillId: string; readonly reason: CopySkipReason; readonly at: Date };
 
-/** Newest first, at most this many: the screen's log reads one page. */
 export const COPY_SKIP_LOG_LIMIT = 100;
 
 export function asCopySkipReason(code: string | null): CopySkipReason {

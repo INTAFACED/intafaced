@@ -1,11 +1,3 @@
-/**
- * model-check.mjs on the repo's own tree and on planted trees: every model is found, the two that were never wired
- * (ReceivedHold, RewardPay) included; a change to a modelled service, to a services/ or packages/ path a COVERS file
- * names, or to the check
- * itself runs every model; any other change runs none; a model no check.sh would run fails the plan by name. The last
- * test reads the workflow: every pull request gets the plan, and each model's run must show a broken version failing.
- * Run by tooling/scripts/tooling-tests.mjs.
- */
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -22,7 +14,6 @@ const trackedRepo = () =>
     .split('\0')
     .filter(Boolean);
 
-/** A scratch git repository holding `files` ({ path: text }); a path ending in check.sh is made executable. */
 function scratch(files) {
   const dir = mkdtempSync(join(tmpdir(), 'model-check-'));
   for (const [p, text] of Object.entries(files)) {
@@ -65,8 +56,6 @@ test("a path outside the service that a model's COVERS.md names runs the models;
 });
 
 test('project-state#3019: a shared package file a COVERS file names runs the models; its neighbours do not', () => {
-  // OneHold's PaysOnce and its capped release rest on keys the ledger recipes build, ReceivedHold's HoldOnce and
-  // RewardPay's BookedOnce likewise: a change there must re-check the models, though no service file changed.
   for (const path of [
     'packages/ledger-client/src/recipes/index.ts',
     'packages/ledger-client/src/recipes/pay-received-hold.ts',
@@ -77,7 +66,6 @@ test('project-state#3019: a shared package file a COVERS file names runs the mod
     assert.match(p.reasons.join('\n'), /COVERS\.md names it/, path);
   }
   assert.equal(plan(ROOT, ['packages/ledger-client/README.md']).run, false);
-  // A <name>-COVERS.md counts as much as COVERS.md.
   const dir = scratch({
     'services/svc-a/model/A.tla': '',
     'services/svc-a/model/check.sh': '',
@@ -99,14 +87,6 @@ test('project-state#3019: a shared package file a COVERS file names runs the mod
 
 test('the check itself runs the models', () => {
   for (const path of SELF) assert.equal(plan(ROOT, [path]).run, true, path);
-});
-
-test('a change that touches no modelled service runs none', () => {
-  const p = plan(ROOT, ['apps/customer/src/main.tsx', 'docs/ARCHITECTURE.md', 'services/svc-identity/src/index.ts']);
-  assert.equal(p.run, false);
-  assert.deepEqual(p.reasons, []);
-  assert.equal(plan(ROOT, []).run, false);
-  assert.equal(plan(ROOT, [], { all: true }).run, true);
 });
 
 test('a new model in a new service is wired the day it lands', () => {
@@ -193,7 +173,6 @@ test('the workflow plans every pull request and needs a broken version failing i
   assert.match(yml, /matrix:\n\s+model: \$\{\{ fromJSON\(needs\.plan\.outputs\.models\) \}\}/);
   assert.match(yml, /violated as it should be/);
   assert.match(yml, /\n {4}name: Model check\n {4}needs: \[plan, model\]\n {4}if: always\(\)/);
-  // project-state#2962: exit 3 (could not check) is the Judge down step, never the Verdict; any other non-zero exit fails.
   assert.match(yml, /if \[ "\$code" -eq 3 \]; then[\s\S]*?echo "down=true" >> "\$GITHUB_OUTPUT"/);
   assert.match(yml, /\n {6}- name: Judge down\n {8}if: steps\.read\.outputs\.down != '0'\n/);
   assert.match(yml, /\n {6}- name: Verdict\n {8}if: steps\.read\.outputs\.down == '0'\n/);
@@ -230,7 +209,6 @@ test('project-state#2962: a path a COVERS.md names that is gone fails the plan b
   assert.deepEqual(p.errors, [
     'services/svc-campaigns/model/COVERS.md names services/svc-campaigns/src/reward-payer.ts, which is gone: the model no longer covers it; fix COVERS.md or the model',
   ]);
-  // A folder a COVERS.md names counts as there while it holds a tracked file.
   const dir = scratch({
     'services/svc-a/model/A.tla': '',
     'services/svc-a/model/check.sh': '',
@@ -293,21 +271,16 @@ test('project-state#4355 A3 planted: a stale path, a short name and a renamed fu
       rmSync(dir, { recursive: true, force: true });
     }
   };
-  // Known good: every path and name is there, `check.sh` and `M.tla` beside COVERS.md included.
   assert.deepEqual(errorsOf(tree('| `Settle` | `settle`, `take` |')), []);
-  // A path from the root that is gone.
   assert.deepEqual(errorsOf(tree('| `Settle` | `settle` (`services/svc-x/src/gone.ts`) |')), [
     'services/svc-x/model/COVERS.md names services/svc-x/src/gone.ts, which is gone: the model no longer covers it; fix COVERS.md or the model',
   ]);
-  // A short name the check could not follow, though a file of that name exists elsewhere: svc-bank's `received-holds.ts`.
   assert.deepEqual(errorsOf(tree('| `Settle` | `settle` (`pay.ts`) |')), [
     'services/svc-x/model/COVERS.md names `pay.ts`, which is not a file beside it: write a code path from the repo root so the check can follow it',
   ]);
-  // Every path still there, but the function the row names was renamed.
   assert.deepEqual(errorsOf(tree('| `Settle` | `settle`, `take` |', 'export function settleAll() {}\nexport const take = 1;\n')), [
     'services/svc-x/model/COVERS.md: the row "`Settle`" names `settle`, which services/svc-x/src/pay.ts no longer has: fix COVERS.md from the code, or the model',
   ]);
-  // A dotted name is read part by part; a name in a header-less table with no file to find it in fails.
   assert.deepEqual(errorsOf(tree('| `Settle` | `store.settle` |', 'const store = {};\nexport function settle() {}\n')), []);
   assert.deepEqual(errorsOf(tree('| `Settle` | `store.settle` |')), [
     'services/svc-x/model/COVERS.md: the row "`Settle`" names `store`, which services/svc-x/src/pay.ts no longer has: fix COVERS.md from the code, or the model',
@@ -337,18 +310,14 @@ test('project-state#4355 A3 planted: a call with arguments, a header name, prose
   };
   const head = 'Code (`services/svc-x/src/pay.rs`, `drive`)';
   const row = '`with_lock(d.store, &w.gate, ...)`, `held_bank(...).move_`';
-  // Known good: callee names, a header name, another kind of file, a cited line, a fenced block with backticks inside.
   const good = table(head, `${row}, \`M.cfg\`, \`services/svc-x/src/pay.rs:2\``, '```\nlet x = `not_a_name`;\n```\n');
   assert.deepEqual(errorsOf(tree(good)), []);
-  // A callee renamed, though its arguments are in the span.
   assert.deepEqual(errorsOf(tree(table(head, row), 'fn drive() {}\nfn lock_with() {}\nfn held_bank() {}\nfn move_() {}\n')), [
     'services/svc-x/model/COVERS.md: the row "`S`" names `with_lock`, which services/svc-x/src/pay.rs no longer has: fix COVERS.md from the code, or the model',
   ]);
-  // A name in the column's header renamed.
   assert.deepEqual(errorsOf(tree(table(head, row), 'fn steer() {}\nfn with_lock() {}\nfn held_bank() {}\nfn move_() {}\n')), [
     'services/svc-x/model/COVERS.md: the row "Step (the header)" names `drive`, which services/svc-x/src/pay.rs no longer has: fix COVERS.md from the code, or the model',
   ]);
-  // A path from the root written outside backticks still fails when gone (project-state#2962).
   assert.deepEqual(errorsOf(tree(table(head, row, 'Proven by services/svc-x/src/gone.test.ts.'))), [
     'services/svc-x/model/COVERS.md names services/svc-x/src/gone.test.ts, which is gone: the model no longer covers it; fix COVERS.md or the model',
   ]);

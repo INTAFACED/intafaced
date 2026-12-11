@@ -149,7 +149,7 @@ test('J-charts-desk-03 #2 adds a moving average with period 50 on High and sets 
     color: 'ma-2',
   });
   // Drawn with that style: the library's line for sma-1 is a line on the price pane in the ma-2 token's colour.
-  const ma2 = await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--if-ma-2').trim());
+  const ma2 = await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--lit-study-2').trim());
   expect(ma2).not.toBe('');
   await expect
     .poll(async () => JSON.parse((await host(page).getAttribute('data-study-series')) ?? '[]').find((x) => x.key === 'sma-1'))

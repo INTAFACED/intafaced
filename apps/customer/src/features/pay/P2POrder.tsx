@@ -22,18 +22,12 @@ import { percentOf } from './portal/payments/payment-model';
 import { ContactActions } from './personal/ContactActions';
 import { CounterpartyName } from './p2p-counterparty/CounterpartyRoom';
 
-/** The other side of the order by their handle (J-p2p-02 #2), never their account id. */
 function OrderCounterparty({ pay, userId }: { pay: PersonalPayApi; userId: string }) {
   const reputation = useResource((signal) => pay.reputation(userId, signal), `pay:reputation:${userId}`);
   return <CounterpartyName resource={reputation.resource} />;
 }
 
-/**
- * What a released order came to, from the order record alone. "Released" is the recorded decision; the ledger pays out
- * after it, so nothing is called received until the record carries the settlement time. The order read carries the fee
- * frozen at take and, once released, the buyer's share after it; a record without them says the fee is not on it.
- */
-export function OrderResult({ trade, seller }: { trade: Trade; seller: boolean }) {
+function OrderResult({ trade, seller }: { trade: Trade; seller: boolean }) {
   const { t } = orderCopy.useCopy();
   const fiat = `${displayAmount(trade.fiatAmount)} ${trade.fiatCurrency}`;
   const quantity = { amount: displayAmount(trade.amount), asset: trade.asset };
@@ -51,7 +45,6 @@ export function OrderResult({ trade, seller }: { trade: Trade; seller: boolean }
               ? [
                   [t('youSent'), t('sentValue', quantity)],
                   [t('youReceivedExternal'), fiat],
-                  // J-p2p-02 #6: the fee this release took, at the rate frozen at take, off the released amount.
                   ...(trade.fee && trade.feeBps !== undefined
                     ? ([
                         [
@@ -123,7 +116,6 @@ export function P2POrder({
     setActionResult(result);
     notify((value) => value + 1);
     if (pay.guard.status(key)) setArrival((value) => value + 1);
-    // A readback can retire stale facts, but cannot settle the original.
     query.reload();
   };
   async function checkOriginal() {

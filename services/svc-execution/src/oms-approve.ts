@@ -1,16 +1,7 @@
-/**
- * Approve one TWAP/VWAP/POV parent so it can start.
- *
- * Records an approved parent from a retained schedule, or re-approves an
- * undeployed parent using the schedule already on the row. This door never
- * plans slices, never starts the parent, never places children, and does
- * not touch matching. Matching halt-all (`venueHalted`) refuses — missing
- * halt source refuses; never invent live.
- */
 import { matchingVenueHaltRefuse, type MatchingVenueHalt } from './oms-matching-venue-halt.js';
 import type { AlgoJobsGate, AlgoKind, ApprovedAlgoParent, ApprovedAlgoParentStore, RetainedAlgoSchedule } from './oms-start.js';
 
-export type OmsApproveOk = {
+type OmsApproveOk = {
   readonly ok: true;
   readonly approved: true;
   readonly parent: { readonly parentClientOrderId: string; readonly kind: AlgoKind };
@@ -18,7 +9,7 @@ export type OmsApproveOk = {
   readonly schedule: RetainedAlgoSchedule;
 };
 
-export type OmsApproveRefuse =
+type OmsApproveRefuse =
   | { readonly ok: false; readonly reason: 'parent_only'; readonly detail: string }
   | { readonly ok: false; readonly reason: 'missing_parent'; readonly detail: string }
   | { readonly ok: false; readonly reason: 'parent_store_unwired'; readonly detail: string }
@@ -66,7 +57,6 @@ function ownerOf(parent: ApprovedAlgoParent): string | null {
 function scheduleMissing(kind: AlgoKind, schedule: RetainedAlgoSchedule | undefined): boolean {
   if (!schedule) return true;
   const { durationMs, sliceIntervalMs, slicesPlanned, participationBps } = schedule;
-  // Comparisons alone treat NaN, Infinity, and 1.5 as present, and Infinity > 0.
   if (
     !Number.isFinite(durationMs) ||
     !(durationMs > 0) ||

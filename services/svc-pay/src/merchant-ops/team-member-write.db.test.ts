@@ -32,7 +32,6 @@ async function openAdmin(): Promise<{ url: string; stop: () => Promise<void> }> 
 }
 
 const id = () => randomUUID();
-const LIMIT = { maxPerWindow: 2, windowMs: 60_000, ttlMs: 86_400_000 };
 const identity = { identityUrl: 'https://identity.invalid', serviceSecret: 's'.repeat(32) };
 
 const principalOf = (userId: string, over: Partial<Principal> = {}): Principal => ({
@@ -86,7 +85,6 @@ describe('a team member writes on pay:onboard; an owner still needs pay:write (J
     )[0]!.id;
     return { userId, memberId };
   }
-  /** The context production builds (index.ts): the live owner-and-team recheck installed. */
   const live = (userId: string, over: Partial<Principal> = {}) => {
     const lookup = async (u: string) =>
       (
@@ -120,7 +118,6 @@ describe('a team member writes on pay:onboard; an owner still needs pay:write (J
     const { merchantId } = await business('approved');
     const finance = await member(merchantId, 'finance');
     await expect(as(finance.userId, onboard()).merchantOps.notifications.markAllRead({})).resolves.toBeDefined();
-    // finance holds no team.manage: the role table refuses, not the scope.
     expect(await refusal(() => as(finance.userId, onboard()).merchantOps.team.invite({ userId: id(), role: 'viewer' }))).toBe(
       'pay.team_role_forbidden',
     );
@@ -128,7 +125,6 @@ describe('a team member writes on pay:onboard; an owner still needs pay:write (J
     await expect(as(admin.userId, onboard()).merchantOps.team.invite({ userId: id(), role: 'viewer' })).resolves.toMatchObject({
       status: 'invited',
     });
-    // The owner-only security rule stays owner-only.
     expect(
       await refusal(() => as(admin.userId, onboard()).merchantOps.security.setRequireMfa({ requireMfa: true, expectedRevision: 0 })),
     ).toBe('pay.team_role_forbidden');
@@ -175,7 +171,6 @@ describe('a team member writes on pay:onboard; an owner still needs pay:write (J
     await expect(as(other.userId, onboard()).merchantOps.team.declineInvite({ memberId: other.memberId })).resolves.toEqual({
       declined: true,
     });
-    // Someone else's invitation stays someone else's.
     const third = await member(merchantId, 'viewer', 'invited');
     expect(await refusal(() => as(id(), onboard()).merchantOps.team.acceptInvite({ memberId: third.memberId }))).toBe(
       'pay.team_invitation_not_found',
@@ -193,7 +188,6 @@ describe('a team member writes on pay:onboard; an owner still needs pay:write (J
     const shut = await business('approved', 'closed');
     const stuck = await member(shut.merchantId, 'viewer');
     const invited = await member(shut.merchantId, 'viewer', 'invited');
-    // Joining a shut business would withdraw the person's own onboarding grant, so accepting is refused by name.
     expect(await refusal(() => as(invited.userId, onboard()).merchantOps.team.acceptInvite({ memberId: invited.memberId }))).toBe(
       'pay.team_business_shut',
     );
@@ -201,7 +195,6 @@ describe('a team member writes on pay:onboard; an owner still needs pay:write (J
       declined: true,
     });
     await expect(live(stuck.userId).merchantOps.team.leave({})).resolves.toEqual({ left: true });
-    // Leaving still needs the scope and its second factor.
     await expect(live(stuck.userId, { scopes: [] }).merchantOps.team.leave({})).rejects.toThrow();
     await expect(live(stuck.userId, { mfa: false }).merchantOps.team.leave({})).rejects.toThrow();
   });

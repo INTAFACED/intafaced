@@ -1,12 +1,3 @@
-/**
- * Attribute child fills to one parent — the parent residual updates.
- *
- * Sums confirmed EMS child fills onto that parent. No parent quantity
- * is loaded, so remaining stays unknown: a full child set is not a
- * finished parent, and a rejected child with no execution is not a
- * zero leftover. Partial and unknown children stay unknown too.
- * This door never invents a fill and does not touch matching.
- */
 import { add, formatAmount, ZERO, type Amount } from '@intafaced/ledger-client';
 import type { EmsOrderEvidence, EmsOrderStore } from './oms-ems-store.js';
 
@@ -16,9 +7,9 @@ export type OmsAttributeInput = {
   readonly emsStore?: EmsOrderStore;
 };
 
-export type OmsAttributeChildOutcome = 'attributed' | 'unknown' | 'already_stopped';
+type OmsAttributeChildOutcome = 'attributed' | 'unknown' | 'already_stopped';
 
-export type OmsAttributeChild = {
+type OmsAttributeChild = {
   readonly clientOrderId: string;
   readonly venueId: string;
   readonly outcome: OmsAttributeChildOutcome;
@@ -27,19 +18,19 @@ export type OmsAttributeChild = {
   readonly reason?: string;
 };
 
-export type OmsAttributeResidual = {
+type OmsAttributeResidual = {
   readonly filled: string;
   readonly remaining: string | null;
 };
 
-export type OmsAttributeOk = {
+type OmsAttributeOk = {
   readonly ok: true;
   readonly parent: { readonly parentClientOrderId: string };
   readonly children: readonly OmsAttributeChild[];
   readonly residual: OmsAttributeResidual;
 };
 
-export type OmsAttributeRefuse =
+type OmsAttributeRefuse =
   | { readonly ok: false; readonly reason: 'missing_parent'; readonly detail: string }
   | { readonly ok: false; readonly reason: 'parent_only'; readonly detail: string }
   | { readonly ok: false; readonly reason: 'ems_store_unwired'; readonly detail: string }
@@ -132,7 +123,6 @@ export function attributeChildFillsToParent(input: OmsAttributeInput): OmsAttrib
       residual: { filled: filledText, remaining: null },
     };
   }
-  // No parent quantity was loaded. Do not invent a zero leftover.
   return {
     ok: true,
     parent: { parentClientOrderId },

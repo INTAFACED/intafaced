@@ -26,12 +26,6 @@ type Worded = (typeof WORDED)[number];
 const worded = (code: string | undefined): Worded | undefined =>
   (WORDED as readonly string[]).includes(code ?? '') ? (code as Worded) : undefined;
 
-/**
- * This device's hybrid signing key in Security. Says whether this session is on a trusted device, whether that
- * device holds a key and whether this browser is the one holding it, and makes one: the key is made here, kept in this
- * browser, proved with both halves, and added after a step-up. Once added, the step-ups of the sensitive actions are
- * signed by it (`shared/step-up-device.ts`).
- */
 export function DeviceSigningKey() {
   const { t, languageFor } = copy.useCopy();
   const { api, userId } = useSession();

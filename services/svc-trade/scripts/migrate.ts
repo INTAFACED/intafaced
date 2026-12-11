@@ -3,31 +3,14 @@ import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import postgres from 'postgres';
 
-/**
- * Migration runner.
- *
- * Applies every `NNNN_*.sql` in order, tracked in `trade.__migrations` so a
- * re-run is a no-op. Pass `--down` to apply reversals in reverse order — which
- * exists so CI can prove the migrations are reversible, not because anyone
- * should run it against a book with open orders in it (see the header of
- * `0000_trade_init.down.sql`).
- */
-
 const here = dirname(fileURLToPath(import.meta.url));
 const migrationsDir = join(here, '..', 'drizzle');
 const down = process.argv.includes('--down');
 
-/**
- * Migrations run as the schema's OWNER, not as an admin role. The dev database
- * grants each service its own schema and nothing else, so a migration that
- * strays outside `trade` fails here rather than in production.
- */
 const url = process.env.DATABASE_URL ?? 'postgres://svc_trade:svc_trade@localhost:5433/intafaced';
 const sql = postgres(url, { max: 1, onnotice: () => undefined });
 
 async function main() {
-  // The schema comes from the database bootstrap, not from here — this role has
-  // no database-level CREATE, by design.
   await sql`
     CREATE TABLE IF NOT EXISTS trade.__migrations (
       name       text PRIMARY KEY,

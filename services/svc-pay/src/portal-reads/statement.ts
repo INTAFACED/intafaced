@@ -23,8 +23,8 @@ type Reader = Pick<LedgerClient, 'balance' | 'getTxByKey'>;
  * a fee, or a tier. Documented on `listMerchantStatement` and in
  * `services/svc-pay/README.md`.
  */
-export const STATEMENT_MAX_SPAN_MS = 92 * 24 * 60 * 60 * 1000;
-export const STATEMENT_MAX_CANDIDATE_KEYS = 2000;
+const STATEMENT_MAX_SPAN_MS = 92 * 24 * 60 * 60 * 1000;
+const STATEMENT_MAX_CANDIDATE_KEYS = 2000;
 /** After this, a crashed scan's row can be replaced. Not a fee or a quota. */
 export const STATEMENT_LEASE_SECONDS = 60;
 /** Statement scans this process runs at once. Not a fee or a quota. */

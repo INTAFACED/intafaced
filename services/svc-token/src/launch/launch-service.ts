@@ -11,8 +11,7 @@ export type IssuerState = (typeof ISSUER_STATES)[number];
 export type AllocationMethod = (typeof ALLOCATION_METHODS)[number];
 export type LaunchState = (typeof LAUNCH_STATES)[number];
 
-/** The catalogue's three states. A draft is in none of them: it is not published. */
-export function stateOf(status: LaunchStatus): LaunchState | null {
+function stateOf(status: LaunchStatus): LaunchState | null {
   switch (status) {
     case 'draft':
       return null;
@@ -32,7 +31,6 @@ const STATUSES_OF: Record<LaunchState, LaunchStatus[]> = {
   past: ['closed', 'allocated', 'distributing', 'complete', 'cancelled'],
 };
 
-/** The one forward step from each status. `cancelled` is reached from any status that is not finished. */
 const NEXT: Partial<Record<LaunchStatus, LaunchStatus>> = {
   draft: 'announced',
   announced: 'snapshot',
@@ -43,7 +41,6 @@ const NEXT: Partial<Record<LaunchStatus, LaunchStatus>> = {
   distributing: 'complete',
 };
 
-/** Issuer review. `suspended` goes back through review before it can be onboarded again. */
 const ISSUER_MOVES: Record<IssuerState, IssuerState[]> = {
   applied: ['reviewing'],
   reviewing: ['onboarded', 'applied'],
@@ -58,7 +55,6 @@ function issuerName(input: { id: string; name: string }): string {
   return name;
 }
 
-/** True when a stored launch carries exactly the details of `e`, so creating `e` again is a retry. */
 function sameEvent(stored: LaunchEvent, e: ReturnType<typeof canonicalEvent>): boolean {
   return (
     stored.issuer.id === e.issuerId &&
@@ -81,7 +77,6 @@ function sameEvent(stored: LaunchEvent, e: ReturnType<typeof canonicalEvent>): b
   );
 }
 
-/** Every refusal of an issuer change, given the stored issuer and the move row at the next ordinal, if any. */
 function refuseIssuerSet(
   current: { name: string; state: IssuerState; revision: number } | undefined,
   input: { id: string; name: string; state: IssuerState; expectedRevision: number },
@@ -106,7 +101,6 @@ function refuseIssuerSet(
   return 'set';
 }
 
-/** Every refusal of an event move, given the stored event and the move row at the next ordinal, if any. */
 function refuseMove(
   event: LaunchEvent,
   input: { id: string; to: LaunchStatus; expectedRevision: number; now: Date },
@@ -170,7 +164,6 @@ export interface LaunchIssuer {
   revision: number;
 }
 
-/** One audited move of an issuer or a launch: who made it, who approved it, and why when the system made it. */
 export interface LaunchMove {
   ordinal: number;
   from: string | null;
@@ -203,19 +196,16 @@ export interface Basis {
   perUserCap: Amount | null;
   ticketSize: Amount | null;
   tierWeights: TierWeight[] | null;
-  /** The stored snapshot row for this account, or null with the reason. */
   basis: Amount | null;
   reason: 'snapshot_not_taken' | 'no_holdings_at_snapshot' | null;
   takenAt: Date | null;
-  /** Whole tickets (a count, not an amount), derived from the basis and the stored rule; null when either is missing. */
   tickets: bigint | null;
   tierWeight: number | null;
 }
 
-/** Rows per snapshot INSERT: 4 bind parameters each, far below Postgres's 65535 per statement. */
-export const LAUNCH_SNAPSHOT_CHUNK = 5000;
+/** External: Postgres allows 65535 bind parameters per statement. */
+const LAUNCH_SNAPSHOT_CHUNK = 5000;
 
-/** sha256 over `user:basis` lines in user order: the seal a stored snapshot is checked against. */
 export function launchSnapshotHash(rows: ReadonlyArray<{ userId: string; basis: Amount }>): string {
   const lines = [...rows]
     .sort((a, b) => (a.userId < b.userId ? -1 : a.userId > b.userId ? 1 : 0))
@@ -224,12 +214,10 @@ export function launchSnapshotHash(rows: ReadonlyArray<{ userId: string; basis: 
   return createHash('sha256').update(lines).digest('hex');
 }
 
-/** Whole tickets an account's basis buys under a ticket rule, as a count. Floor: a part ticket is no ticket. */
 export function ticketsFor(basis: Amount, ticketSize: Amount): bigint {
   return basis / ticketSize;
 }
 
-/** The weight of the highest tier whose minimum the basis reaches, or 0 below every tier. */
 export function tierWeightFor(basis: Amount, tiers: readonly TierWeight[]): number {
   let weight = 0;
   for (const tier of tiers) if (basis >= tier.minBasis) weight = tier.weight;
@@ -252,7 +240,6 @@ function positiveAmount(raw: string | null, field: string): Amount | null {
   return value;
 }
 
-/** Checks a new event and returns its canonical stored fields. Refuses `launch.event_invalid` with the field named. */
 export function canonicalEvent(input: CreateEventInput) {
   if (!ID_RE.test(input.id)) throw new LaunchError('Launch id must be 3 to 63 lowercase letters, digits or dashes', 'launch.event_invalid');
   if (!ID_RE.test(input.issuerId)) throw new LaunchError('Issuer id is not valid', 'launch.event_invalid');
@@ -415,7 +402,6 @@ export class LaunchService {
     `;
   }
 
-  /** The published catalogue: every event that is not a draft, newest opening first. A missing page size refuses. */
   async listEvents(input: { type?: LaunchType; state?: LaunchState; limit?: number }): Promise<LaunchEvent[]> {
     if (input.limit === undefined) throw new LaunchError('A page size is required', 'launch.events_list_limit_unset');
     const statuses = input.state === undefined ? LAUNCH_STATUSES.filter((s) => s !== 'draft') : STATUSES_OF[input.state];
@@ -423,33 +409,28 @@ export class LaunchService {
     return rows.map(eventFromRow);
   }
 
-  /** One published event. A draft reads as not found: it is not published. */
   async getEvent(id: string): Promise<LaunchEvent> {
     const row = (await this.selectEvents(this.sql, { id }))[0];
     if (!row || row.status === 'draft') throw new LaunchError(`Launch ${id} not found`, 'launch.event_not_found');
     return eventFromRow(row);
   }
 
-  /** The operator lens: every launch, drafts included, newest opening first. A missing page size refuses. */
   async listAllEvents(input: { limit?: number }): Promise<LaunchEvent[]> {
     if (input.limit === undefined) throw new LaunchError('A page size is required', 'launch.events_list_limit_unset');
     return (await this.selectEvents(this.sql, { limit: input.limit })).map(eventFromRow);
   }
 
-  /** The operator lens: one launch whatever its status, a draft included. */
   async getAnyEvent(id: string): Promise<LaunchEvent> {
     const row = (await this.selectEvents(this.sql, { id }))[0];
     if (!row) throw new LaunchError(`Launch ${id} not found`, 'launch.event_not_found');
     return eventFromRow(row);
   }
 
-  /** The operator lens: issuers by name, one page. A missing page size refuses. */
   async listIssuers(input: { limit?: number }): Promise<LaunchIssuer[]> {
     if (input.limit === undefined) throw new LaunchError('A page size is required', 'launch.events_list_limit_unset');
     return this.sql<LaunchIssuer[]>`SELECT id, name, state, revision FROM token.launch_issuers ORDER BY name, id LIMIT ${input.limit}`;
   }
 
-  /** The audit trails of some issuers or some launches, oldest first, keyed by id. An id with no move has an empty trail. */
   async moves(kind: 'issuer' | 'event', ids: readonly string[]): Promise<Map<string, LaunchMove[]>> {
     type Row = {
       id: string;
@@ -489,10 +470,6 @@ export class LaunchService {
     return rows[0] ?? null;
   }
 
-  /**
-   * Refuses an issuer change that setIssuer would refuse, without writing or locking, so a refused change never spends
-   * the founders' approval. setIssuer checks again under its lock: this only moves the refusal ahead of the approval.
-   */
   async checkIssuerSet(input: { id: string; name: string; state: IssuerState; expectedRevision: number }): Promise<void> {
     const name = issuerName(input);
     const rows = await this.sql<Array<{ id: string; name: string; state: IssuerState; revision: number }>>`
@@ -504,7 +481,6 @@ export class LaunchService {
     refuseIssuerSet(rows[0], { ...input, name }, replay[0]?.to_state);
   }
 
-  /** As checkIssuerSet, for createEvent: an unknown issuer or another launch under the same id, read-only. */
   async checkCreate(input: CreateEventInput): Promise<void> {
     const e = canonicalEvent(input);
     const issuer = await this.sql<Array<{ id: string }>>`SELECT id FROM token.launch_issuers WHERE id = ${e.issuerId}`;
@@ -515,7 +491,6 @@ export class LaunchService {
     }
   }
 
-  /** As checkIssuerSet, for moveEvent: the same refusals, read-only, before the approval is spent. */
   async checkMove(input: { id: string; to: LaunchStatus; expectedRevision: number; now: Date }): Promise<void> {
     const row = (await this.selectEvents(this.sql, { id: input.id }))[0];
     if (!row) throw new LaunchError(`Launch ${input.id} not found`, 'launch.event_not_found');
@@ -526,10 +501,6 @@ export class LaunchService {
     refuseMove(eventFromRow(row), input, replay[0]?.to_status);
   }
 
-  /**
-   * Adds an issuer (`expectedRevision` 0, state `applied`) or moves it one review step. The move row's ordinal is the
-   * revision after the move, so a retried move with the same expected revision and target replays instead of failing.
-   */
   async setIssuer(input: {
     id: string;
     name: string;
@@ -540,8 +511,6 @@ export class LaunchService {
   }): Promise<LaunchIssuer> {
     const name = issuerName(input);
     return transaction(this.sql, async (tx) => {
-      // A suspension closes the issuer's open launches. Their rows are locked before the issuer's, the order moveEvent
-      // takes them in, and every launch that is not finished is locked, so one that a concurrent move opens is closed too.
       const live =
         input.state === 'suspended'
           ? await tx<Array<{ id: string; status: LaunchStatus; revision: number }>>`
@@ -590,11 +559,6 @@ export class LaunchService {
     });
   }
 
-  /**
-   * Creates a draft. The launch id is the business key: the same id with the same fields returns the stored draft
-   * (a retry), and the same id with any other field refuses `launch.event_conflict`.
-   */
-  /** Creates a draft, recording who created it and who approved it. A replay with the same details answers the stored draft. */
   async createEvent(
     input: CreateEventInput,
     by: { actorId: string; approverId: string },
@@ -628,12 +592,6 @@ export class LaunchService {
     });
   }
 
-  /**
-   * Moves an event one step forward, or to `cancelled`. Each step waits for its own period, and the steps that
-   * publish or take part (announced, snapshot, open) need an onboarded issuer. The move to `snapshot` seals the
-   * holdings in the same transaction, so a crash leaves neither the status nor a half snapshot.
-   * Past `closed`, allocation and distribution would move tokens and refuse `launch.allocation_unwired`.
-   */
   async moveEvent(input: {
     id: string;
     to: LaunchStatus;
@@ -643,8 +601,6 @@ export class LaunchService {
     now: Date;
   }): Promise<LaunchEvent> {
     return transaction(this.sql, async (tx) => {
-      // The event row is locked for the move and its issuer row shared, so an issuer review cannot change the state
-      // this move checks until it commits.
       const row = (await this.selectEvents(tx, { id: input.id, forUpdate: true }))[0];
       if (!row) throw new LaunchError(`Launch ${input.id} not found`, 'launch.event_not_found');
       const event = eventFromRow(row);
@@ -666,7 +622,6 @@ export class LaunchService {
     });
   }
 
-  /** One row per account with active stake at `takenAt`, then the seal: count, total and hash. */
   private async sealSnapshot(tx: Queryable, eventId: string, takenAt: Date): Promise<void> {
     const holdings = await tx<Array<{ user_id: string; basis: string }>>`
       SELECT user_id, sum(amount)::text AS basis
@@ -696,10 +651,6 @@ export class LaunchService {
     `;
   }
 
-  /**
-   * The signed account's basis for an allocation by holdings: its stored snapshot row, with the event's rule. Before
-   * the snapshot, or with no row for this account, the basis is null with its reason; never today's stake.
-   */
   async readBasis(eventId: string, userId: string): Promise<Basis> {
     const event = await this.getEvent(eventId);
     const a = event.allocation;

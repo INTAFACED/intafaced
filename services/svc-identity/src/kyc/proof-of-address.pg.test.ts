@@ -1,8 +1,3 @@
-/**
- * Proof of address against Postgres (I-kyc-compliance-11, J-identity-08 #5). Asked for only after an approved level;
- * an unset rule refuses; a document older than the rule, a refused kind or an unlisted country refuses and stores
- * nothing; a document from another country than the residence is stored flagged for the reviewer.
- */
 import { randomBytes } from 'node:crypto';
 import { readFileSync, readdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -157,13 +152,10 @@ if (!available) {
       });
       expect(ok.label).toBe('TEST: Utility bill');
       expect((await desk.read(userId)).latest).toEqual(ok);
-      // The same document sent again returns its pending submission and stores nothing more.
       expect(await send(userId)).toEqual(ok);
       expect(await docs(userId)).toBe(1);
-      // Another document while this one waits for a reviewer refuses and stores nothing.
       await expect(send(userId, { country: 'FR' })).rejects.toMatchObject({ code: 'kyc.poa_pending' });
       expect(await docs(userId)).toBe(1);
-      // Once a reviewer decides it, the next one is taken and both stay on the record; another country is flagged.
       await db.sql`UPDATE kyc_poa_submissions SET status = 'rejected' WHERE user_id = ${userId}`;
       const flagged = await send(userId, { country: 'FR' });
       expect(flagged.countryMismatch).toBe(true);
@@ -197,7 +189,6 @@ if (!available) {
     it('an identical send that lands between the first two reads is still the answer, never a pending refusal (#6848)', async () => {
       const userId = await person();
       const first = await send(userId, { issuedOn: '2026-09-03' });
-      // The first read for an identical document misses it, as when that send commits just after the read.
       const real = (desk as unknown as { waiting: (...args: unknown[]) => Promise<unknown> }).waiting.bind(desk);
       const spy = vi
         .spyOn(desk as unknown as { waiting: (...args: unknown[]) => Promise<unknown> }, 'waiting')
@@ -210,13 +201,11 @@ if (!available) {
       }
       expect(await docs(userId)).toBe(1);
       expect(await desk.listFor(userId, 10)).toHaveLength(1);
-      // A different document while that one waits still refuses by name.
       await expect(send(userId, { issuedOn: '2026-09-04' })).rejects.toMatchObject({ code: 'kyc.poa_pending' });
     });
 
     it('a document exactly at the rule is accepted all day on a calendar west of UTC', async () => {
       const userId = await person();
-      // 20:00 in UTC-10 on 27 Oct is 06:00 UTC on 28 Oct; 90 days before 27 Oct is 29 Jul.
       const evening = new Date('2026-10-28T06:00:00Z');
       const at = (issuedOn: string) =>
         desk.submit(userId, { type: 'utility_bill', country: 'DE', issuedOn, contentType: 'application/pdf', bytes: PDF }, evening);

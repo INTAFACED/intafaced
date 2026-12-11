@@ -6,10 +6,6 @@ import { createTestDatabase, type TestDatabase } from '@intafaced/db';
 import type { JournalTradeFigures } from '@intafaced/contracts/trade-journal-procedures';
 import { SqlTradeJournalStore } from './trade-journal-store.js';
 
-// trade.user_venue_journal_trades (trade-journal.ts, J-portfolio-18 #7): a kept trade round-trips exactly, is written
-// once per account and first fill, is completed once when it was kept with its candles missing, and is listed newest
-// closed first within one account only.
-
 const here = dirname(fileURLToPath(import.meta.url));
 const drizzle = join(here, '..', '..', 'drizzle');
 const migrations = readdirSync(drizzle)
@@ -107,7 +103,6 @@ describe('SqlTradeJournalStore on Postgres (trade.user_venue_journal_trades)', (
       { trade: a, storedAt: t0 },
     ]);
 
-    // A second read: the complete one never changes; the incomplete one is completed once, then stays.
     const b2 = trade('fill-b', '2026-11-28T10:06:00.000Z', true);
     await store.keep(BOOK, [{ ...a, netPnl: '1' }, b2], t1);
     await store.keep(BOOK, [{ ...b2, netPnl: '2' }], t2);
@@ -127,7 +122,6 @@ describe('SqlTradeJournalStore on Postgres (trade.user_venue_journal_trades)', (
     const t2 = new Date('2026-11-28T11:30:00Z');
     const known = trade('fill-f', '2026-11-28T11:05:00.000Z', true);
     const unknown = { ...known, funding: null, fundingPayments: null, netPnl: null, rMultiple: null };
-    // What the store lists, or the words it refused to read its own row with: a refusal fails the check, never passes it.
     const listed = () =>
       store.list(BOOK, new Date('2026-11-28T11:00:00Z'), 10).then(
         (rows) => rows,
@@ -140,8 +134,6 @@ describe('SqlTradeJournalStore on Postgres (trade.user_venue_journal_trades)', (
     expect(await listed()).toEqual([{ trade: known, storedAt: t1 }]);
   });
 
-  // trade.user_venue_journal_replays (J-charts-desk-20 #3): a kept replay round-trips exactly, once per account and
-  // trade, and one kept with its candles missing is replaced once by a complete one.
   it("keeps each trade's replay once, completes one kept incomplete, and reads it for its own account only", async () => {
     const store = new SqlTradeJournalStore(db!.sql);
     const t0 = new Date('2026-11-28T10:10:00Z');
@@ -166,7 +158,6 @@ describe('SqlTradeJournalStore on Postgres (trade.user_venue_journal_trades)', (
     expect(await store.replayOf(OTHER, 'fill-r')).toBeNull();
     expect(await store.replayOf(BOOK, 'fill-none')).toBeNull();
 
-    // A second read: the complete one never changes; the incomplete one is completed once, then stays.
     const done = { ...part, complete: true, bars: [bar('10:00')] };
     await store.keepReplays(BOOK, [{ ...full, bars: [] }, done], t1);
     await store.keepReplays(BOOK, [{ ...done, bars: [] }], new Date('2026-11-28T10:30:00Z'));
@@ -178,8 +169,6 @@ describe('SqlTradeJournalStore on Postgres (trade.user_venue_journal_trades)', (
     const t0 = new Date('2026-11-28T12:10:00Z');
     const t1 = new Date('2026-11-28T12:20:00Z');
     const since = new Date('2026-11-28T12:00:00Z');
-    // Kept paired wrongly: a phantom on fills p1 and p2, and a trade keyed p3 holding a fill it does not own. Kept rightly: a trade
-    // closed by the flipping fill x, which the read below starts after its opening fill a1.
     const phantom = { ...trade('p1', '2026-11-28T12:01:00.000Z', true), fillIds: ['p1', 'p2'] };
     const wrong = { ...trade('p3', '2026-11-28T12:03:00.000Z', true), fillIds: ['p3', 'p4'] };
     const other = trade('keep-me', '2026-11-28T12:04:00.000Z', true);
@@ -187,7 +176,6 @@ describe('SqlTradeJournalStore on Postgres (trade.user_venue_journal_trades)', (
     await store.keep(BOOK, [phantom, wrong, other, closedByFlip], t0);
     await store.keep(OTHER, [phantom], t0);
     await store.keepReplays(BOOK, [{ tradeId: 'p1', complete: true, interval: '1m', bars: [], stops: [] }], t0);
-    // The right pairing: one trade on p0 to p2, p3 with p5, and the trade the flip x opened.
     const right = { ...trade('p0', '2026-11-28T12:02:00.000Z', true), fillIds: ['p0', 'p1', 'p2'] };
     const fixed = { ...wrong, fillIds: ['p3', 'p5'] };
     const openedByFlip = { ...trade('x', '2026-11-28T12:06:00.000Z', true), fillIds: ['x', 'b2'] };
@@ -200,9 +188,7 @@ describe('SqlTradeJournalStore on Postgres (trade.user_venue_journal_trades)', (
       { trade: right, storedAt: t1 },
     ]);
     expect(await store.replayOf(BOOK, 'p1')).toBeNull();
-    // Another account's record is its own.
     expect((await store.list(OTHER, since, 10)).map((r) => r.trade.tradeId)).toEqual(['p1']);
-    // The same pairing again changes nothing.
     await store.keep(BOOK, [{ ...right, netPnl: '1' }, fixed, openedByFlip], new Date('2026-11-28T12:30:00Z'));
     expect((await store.list(BOOK, since, 10)).map((r) => [r.trade.tradeId, r.storedAt])).toEqual([
       ['x', t1],

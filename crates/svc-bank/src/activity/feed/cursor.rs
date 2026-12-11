@@ -1,21 +1,12 @@
-//! The composite cursor of `activity.list` (`activity-cursor.ts`), byte for byte: `<payload>.<mac>`, the payload the
-//! base64url of `JSON.stringify({v:1,u,a,o,f?,s?})`, the mac an HMAC-SHA256 of the payload's text under a key derived
-//! from the service secret by HKDF-SHA256 (empty salt, info `bank.activity.cursor.v1`), both base64url without padding.
-//!
-//! The cursor binds the user, the asset filter and, for a filtered page, the filter; it never decides which owners are
-//! read (the owner list is rebuilt from the session on every call).
-
 use base64::Engine as _;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use hmac::{Hmac, Mac};
 use service_kit::json::{self, Json};
 use sha2::Sha256;
 
-/// HKDF `info`.
 pub const CURSOR_KEY_INFO: &str = "bank.activity.cursor.v1";
 const MAX_CURSOR_LENGTH: usize = 16_384;
 
-/// Where one owner stopped: a ledger cursor (resume after it), not started (`null`), or nothing older (`false`).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Pos {
     Ledger(String),
@@ -23,32 +14,25 @@ pub enum Pos {
     Done,
 }
 
-/// `CursorBody`. The owners keep the order they were written in.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Body {
     pub user_id: String,
     pub asset_id: Option<String>,
     pub owners: Vec<(String, Pos)>,
-    /// Set only for a filtered page.
     pub filter_key: Option<String>,
-    /// Matching rows already returned from this position; 0 is "omitted".
     pub skip: u32,
 }
 
 impl Body {
-    /// An owner's position, `None` when the cursor does not name it.
     pub fn owner(&self, key: &str) -> Option<&Pos> {
         self.owners.iter().find(|(k, _)| k == key).map(|(_, p)| p)
     }
 }
 
-/// `ActivityCursorInvalidError`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Invalid;
 
-/// HKDF-SHA256 (RFC 5869) of the secret's UTF-8 bytes, empty salt, 32 bytes (one block).
 pub fn derive_key(secret: &str) -> [u8; 32] {
-    // An empty salt is HashLen zero bytes; HMAC pads its key with zeros, so the empty key is the same key.
     let mut extract = Hmac::<Sha256>::new_from_slice(&[]).unwrap_or_else(|_| unreachable!());
     extract.update(secret.as_bytes());
     let prk = extract.finalize().into_bytes();
@@ -73,7 +57,6 @@ fn pos_json(p: &Pos) -> Json {
     }
 }
 
-/// `encodeCursor`.
 pub fn encode(secret: &str, body: &Body) -> String {
     let mut fields = vec![
         ("v".to_owned(), Json::int(1)),
@@ -103,8 +86,6 @@ pub fn encode(secret: &str, body: &Body) -> String {
     format!("{payload}.{mac}")
 }
 
-/// `Buffer.from(text, 'base64url')`: characters outside the alphabet are skipped, a lone last character is dropped,
-/// and trailing bits are ignored.
 pub fn b64url_lenient(text: &str) -> Vec<u8> {
     let value = |c: u8| -> Option<u32> {
         match c {
@@ -145,8 +126,6 @@ fn alphabet(s: &str) -> bool {
             .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-')
 }
 
-/// `decodeCursor`: the body, unless the cursor is not ours, not intact, or not issued to this user for this asset
-/// filter and this filter (`None`: an unfiltered page).
 pub fn decode(
     secret: &str,
     cursor: &str,
@@ -244,8 +223,6 @@ mod tests {
 
     #[test]
     fn hkdf_matches_rfc_5869_test_case_3() {
-        // RFC 5869 A.3: IKM 22 x 0x0b, empty salt, empty info. Our derivation fixes the info, so check the extract
-        // and expand steps against the RFC's PRK and OKM directly.
         let ikm = [0x0bu8; 22];
         let mut extract = Hmac::<Sha256>::new_from_slice(&[]).unwrap();
         extract.update(&ikm);

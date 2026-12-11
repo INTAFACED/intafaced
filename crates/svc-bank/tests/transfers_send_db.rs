@@ -82,11 +82,8 @@ type Acct = (String, String, String, String);
 struct BookState {
     balances: BTreeMap<Acct, Amount>,
     journal: Vec<(String, LedgerTx)>,
-    /// Keys starting with this refuse `ledger.frozen` after this many attempts (1 proves nothing was booked).
     poison: Option<(String, u32)>,
-    /// A key starting with this is booked, and its answer lost once (a timeout after the commit).
     lose_reply: Option<String>,
-    /// A lookup of a key starting with this finds nothing, while set.
     hide: Option<String>,
 }
 
@@ -115,7 +112,6 @@ fn acct_of(j: &Json) -> Acct {
 }
 
 impl Book {
-    /// `recipes.deposit`.
     fn fund(&self, user: &str, amount: &str) {
         let key = (
             "user".to_owned(),
@@ -142,11 +138,9 @@ impl Book {
                 .unwrap_or(Amount::ZERO),
         )
     }
-    /// `userAvailable(user, 'USDT')`.
     fn available(&self, user: &str) -> String {
         self.of("user", user)
     }
-    /// `subAccountAvailable(space, 'USDT')`.
     fn pot(&self, space: &str) -> String {
         self.of("subaccount", space)
     }
@@ -159,7 +153,6 @@ impl Book {
             .map(|(k, _)| k.clone())
             .collect()
     }
-    /// The person-to-person posts (`reason === 'bank.transfer.manual'` on the memory ledger).
     fn p2p(&self) -> Vec<String> {
         self.keys()
             .into_iter()
@@ -184,11 +177,9 @@ impl Book {
     fn hide(&self, prefix: Option<&str>) {
         self.0.lock().unwrap().hide = prefix.map(str::to_owned);
     }
-    /// The books close: what was deposited is all there is.
     fn total(&self) -> String {
         format_amount(self.0.lock().unwrap().balances.values().sum())
     }
-    /// Something else booked under a key, as the test's own `ledger.post(recipes.bankTransfer(...))`.
     fn book(&self, key: &str, from: &LedgerAccount, to: &LedgerAccount, amount: &str) -> LedgerTx {
         let input = Json::obj([
             ("from", from.json()),
@@ -279,7 +270,6 @@ impl Ledger for Book {
         };
         let held = st.balances.get(&from).copied().unwrap_or(Amount::ZERO);
         if held < amount {
-            // The memory ledger's refusal carries no single-attempt stamp: it proves nothing on its own.
             return Err(PostFailure::Coded {
                 code: "ledger.insufficient_funds".to_owned(),
                 message: format!(
@@ -344,11 +334,9 @@ impl ExtraControls for Identity {
     }
 }
 
-/// The bus: every publish, in order (the tests' `postedNotices` and `created`), and down while `failing`.
 #[derive(Clone, Default)]
 struct Recorder(Arc<Mutex<Published>>);
 
-/// Every publish (subject, payload), and whether the bus is down.
 type Published = (Vec<(String, Json)>, bool);
 
 impl Bus for Recorder {
@@ -376,11 +364,9 @@ impl Recorder {
             .map(|(_, p)| p.clone())
             .collect()
     }
-    /// `postedNotices`.
     fn posted(&self) -> Vec<Json> {
         self.of("intafaced.bank.personal_transfer.posted")
     }
-    /// `created`.
     fn created(&self) -> Vec<Json> {
         self.of("intafaced.bank.personal_request.created")
     }
@@ -408,25 +394,16 @@ impl Freeze for Open {
     }
 }
 
-// ---------------------------------------------------------------------------------------------------------------
-// The door, its wiring, and the service-level calls
-
-/// The owner values and wiring one suite runs under.
 #[derive(Clone)]
 struct Owner {
-    /// `BANK_PERSONAL_SEND_REVIEW_JSON`.
     review: Option<&'static str>,
-    /// `BANK_REQUEST_REMIND_POLICY_JSON`.
     remind: Option<&'static str>,
-    /// Notices wired to the recorder; none is `NoBus`.
     bus: bool,
-    /// The TEST partner's stated send fee; none is its own `SEND_FEE`.
     partner_send_fee: Option<&'static str>,
     /// `LEDGER_CUSTODY_LAYER`: `on` (the custodial layer this suite proves) unless a test is about it switched off.
     custody_layer: &'static str,
 }
 
-/// `personal-pay.db.test.ts`'s bank: the TEST reminder rule, two in any 24 hours.
 fn pay_owner() -> Owner {
     Owner {
         review: None,
@@ -437,7 +414,6 @@ fn pay_owner() -> Owner {
     }
 }
 
-/// `send-review.db.test.ts`'s bank: the LOCAL TEST review line, a USDT send above 50 waits.
 fn review_owner() -> Owner {
     Owner {
         review: Some(r#"{"USDT":"50"}"#),
@@ -538,14 +514,12 @@ fn door_for(db: &TestDb, b: &Book, identity: &Identity, bus: &Recorder, o: &Owne
 }
 
 fn bank_with(o: Owner) -> Option<Bank> {
-    let db = TestDb::new()?;
-    db.migrated();
+    let db = TestDb::new_migrated()?;
     let ledger = Book::default();
     let identity = Identity::default();
     identity
         .0
         .set_status(NO_SUCH_USER, RecipientStatus::NotFound);
-    // `memoryPartyHandles({ [ADA]: 'ada', [BOB]: 'bob' })`.
     identity.0.set_handle(ADA, "ada");
     identity.0.set_handle(BOB, "bob");
     let bus = Recorder::default();
@@ -583,7 +557,6 @@ impl Bank {
             })
             .collect()
     }
-    /// The slice's dependencies, as the door builds them, under `o` and at `now` (the system clock when none).
     fn with<T>(
         &self,
         o: &Owner,
@@ -605,11 +578,9 @@ impl Bank {
             now: now.unwrap_or_else(door::system_now),
         })
     }
-    /// `bank.personalPay` / `bank.transfers`: the suite's own wiring.
     fn svc<T>(&self, f: impl FnOnce(&transfers::Deps<'_>) -> T) -> T {
         self.with(&self.owner.clone(), None, f)
     }
-    /// `ready()`: both main spaces, Ada funded 100, and TEST limits for USDT unless a test is about blank terms.
     fn ready(&self, terms: bool) -> String {
         let from = primary(self, ADA);
         primary(self, BOB);
@@ -622,7 +593,6 @@ impl Bank {
         }
         from
     }
-    /// `owed()`: posted sends the bus has not taken a notice for yet.
     fn owed(&self) -> Vec<String> {
         self.rows(
             "SELECT transfer_id FROM bank.personal_transfers WHERE status = 'posted' AND announced_at IS NULL \
@@ -697,7 +667,6 @@ impl Answer {
             _ => String::new(),
         }
     }
-    /// `rejects.toMatchObject({ code, message: stringContaining(words) })`.
     fn refused(&self, code: &str, words: &str) {
         assert_eq!(self.trpc(), code, "{}", self.1.compact());
         assert!(
@@ -733,7 +702,6 @@ fn call(b: &Bank, user: &str, scopes: &[&str], path: &str, input: &str) -> Answe
     Answer(res.status, json::parse(&res.body).unwrap())
 }
 
-/// `transfers.toUser` as `user`.
 fn to_user(b: &Bank, user: &str, input: &Json) -> Answer {
     call(b, user, RW, "transfers.toUser", &input.compact())
 }
@@ -774,7 +742,6 @@ fn space_of(b: &Bank, id: &str) -> space::Space {
     space::with(&b.store(), |c| space::get(c, id)).unwrap()
 }
 
-/// `spaces.create`.
 fn pot(b: &Bank, user: &str, name: &str) -> String {
     s(
         &call(
@@ -789,7 +756,6 @@ fn pot(b: &Bank, user: &str, name: &str) -> String {
     )
 }
 
-/// `bank.transfers.transfer`: a move between two of the person's own spaces.
 fn own_move(b: &Bank, user: &str, id: &str, from: &str, to: &str, amount: &str) -> Json {
     call(
         b,
@@ -801,7 +767,6 @@ fn own_move(b: &Bank, user: &str, id: &str, from: &str, to: &str, amount: &str) 
     .ok()
 }
 
-/// `personalRequest.create` as the payee.
 fn ask(b: &Bank, payee: &str, payer: &str, amount: &str, note: Option<&str>, key: &str) -> Answer {
     let mut f = vec![
         ("payerUserId", Json::str(payer)),
@@ -828,7 +793,6 @@ fn request_get(b: &Bank, user: &str, id: &str) -> Json {
     .ok()
 }
 
-/// A service-level send (`personal.send(...)`).
 fn service_send(
     d: &transfers::Deps<'_>,
     actor: &str,
@@ -872,9 +836,6 @@ fn code_of(r: &Refusal) -> String {
 fn req_id(j: &Json) -> String {
     s(j, "requestId")
 }
-
-// ===============================================================================================================
-// personal-pay.db.test.ts
 
 #[test]
 fn records_a_note_both_handles_and_one_ledger_posting() {
@@ -929,7 +890,6 @@ fn records_a_note_both_handles_and_one_ledger_posting() {
     ] {
         assert_eq!(s(&receipt, k), v, "{k}");
     }
-    // The TypeScript then reads Bob's activity feed (`activity.list`): slice `activity`'s, not ported here.
 
     to_user(&b, ADA, &with_field(&send, "note", Json::str("different")))
         .refused("CONFLICT", "bank.personal_transfer_conflict");
@@ -969,14 +929,12 @@ fn tells_both_people_a_send_posted_with_the_facts_of_the_posting_and_a_lost_publ
     }
     assert!(js_date(&s(n, "postedAt")).is_some());
 
-    // A refused send announces nothing.
     assert_ne!(
         to_user(&b, ADA, &send_of("send-notice-2", &from, BOB, "1000")).0,
         200
     );
     assert_eq!(b.bus.posted().len(), 1);
 
-    // The bus is down: the money still moves and the send still answers.
     b.bus.fail(true);
     let quiet = to_user(&b, ADA, &send_of("send-notice-3", &from, BOB, "1")).ok();
     assert!(matches!(quiet.get("ledgerTxId"), Some(Json::String(_))));
@@ -1044,7 +1002,6 @@ fn the_recovery_pass_announces_owed_sends_older_than_the_grace_keeps_failures_ow
             .collect::<Vec<_>>()
     };
 
-    // Still down: the pass says so and the row stays owed.
     assert_eq!(pass(&b), [Err("bank.transfer_notice_failed".to_owned())]);
     assert_eq!(b.owed(), ["send-owed-old", "send-owed-young"]);
 
@@ -1058,7 +1015,6 @@ fn the_recovery_pass_announces_owed_sends_older_than_the_grace_keeps_failures_ow
             .collect::<Vec<_>>(),
         ["send-owed-old"]
     );
-    // The notice carries when the money moved, not when the pass ran.
     assert_eq!(s(&notices[0], "postedAt"), posted_at);
     assert_eq!(b.owed(), ["send-owed-young"]);
     assert!(pass(&b).is_empty());
@@ -1073,8 +1029,6 @@ fn a_posted_send_records_its_own_fee_and_the_network_fee_its_book_stated() {
     let from = b.ready(true);
     b.svc(|d| service_send(d, ADA, "send-fees-own-book", &from, BOB, "4", None))
         .unwrap();
-    // Our published fee (free here) and, on our own book, which crosses no network, a network fee of "0": recorded with
-    // the send, so the activity row shows what this payment cost, not today's terms.
     assert_eq!(
         b.rows(
             "SELECT fee::text, network_fee::text FROM bank.personal_transfers \
@@ -1156,7 +1110,6 @@ fn refuses_a_send_when_no_limits_are_published_nothing_reserved_nothing_posted()
 #[test]
 fn a_quote_names_the_network_fee_the_partner_holding_the_money_reports_and_null_when_it_says_none()
 {
-    // A TEST partner that states a send fee our own book never gives, so the quote shows whose figure it answered.
     let Some(b) = bank_with(Owner {
         partner_send_fee: Some("0.5"),
         custody_layer: "on",
@@ -1181,8 +1134,6 @@ fn a_quote_names_the_network_fee_the_partner_holding_the_money_reports_and_null_
     let set = |input: &str| call(&b, ADA, RW, "testPartner.set", input).ok();
     set(r#"{"custody":"off"}"#);
     let held = quote(&b);
-    // The partner's own stated send fee, as its figure: not our own book's "0", and not the null of a fee it does not
-    // give.
     assert_eq!(
         held.get("networkFee"),
         Some(&Json::str("0.5")),
@@ -1233,7 +1184,6 @@ fn quotes_only_a_published_zero_fee_and_refuses_an_unpublished_or_unwired_fee() 
             ("remainingToday", Json::str("100")),
             ("fee", Json::str("0")),
             ("feeBlocker", Json::Null),
-            // On our own book a send crosses no network.
             ("networkFee", Json::str("0")),
             ("withinPerTransfer", Json::Bool(true)),
             ("withinDaily", Json::Bool(true)),
@@ -1256,7 +1206,6 @@ fn quotes_only_a_published_zero_fee_and_refuses_an_unpublished_or_unwired_fee() 
         ("20".to_owned(), "80".to_owned(), "true".to_owned())
     );
 
-    // A reservation still in flight counts; one old enough for the next send to release it does not.
     b.sql(&format!(
         "INSERT INTO bank.personal_transfers (transfer_id, from_user_id, from_space_id, to_user_id, asset_id, amount, status, created_at) \
          VALUES ('send-in-flight', '{ADA}', '{from}', '{BOB}', 'USDT', 5, 'reserved', now()), \
@@ -1479,7 +1428,6 @@ fn an_own_space_transfer_that_reuses_the_id_of_a_request_payment_books_separatel
     let keys = b.ledger.keys();
     assert!(keys.contains(&"bank.transfer.own:own-space-key:0".to_owned()));
     assert!(keys.contains(&"bank.transfer.p2p:own-space-key:0".to_owned()));
-    // `ledger.reconcile()`: nothing made or lost.
     assert_eq!(b.ledger.total(), "140");
 }
 
@@ -1493,7 +1441,6 @@ fn refuses_to_mark_a_request_paid_when_its_key_already_holds_a_different_movemen
     b.ledger.fund(BOB, "40");
     let main = primary(&b, BOB);
     let named = pot(&b, BOB, "Spending");
-    // Something else is booked under the very key this payment will use: an own-space move, in the p2p key space.
     let foreign = b.ledger.book(
         "bank.transfer.p2p:foreign-key-01:0",
         &space_of(&b, &main).ledger_account(),
@@ -1527,7 +1474,6 @@ fn refuses_to_mark_a_request_paid_when_its_key_already_holds_a_different_movemen
         b.count("SELECT count(*) FROM bank.personal_transfers WHERE transfer_id = 'foreign-key-01' AND status = 'posted'"),
         0
     );
-    // The key holds a movement that is not this send, so this send's outcome is unknown: the reservation stays.
     assert_eq!(
         b.count("SELECT count(*) FROM bank.personal_transfers WHERE transfer_id = 'foreign-key-01' AND status = 'reserved'"),
         1
@@ -1553,7 +1499,6 @@ fn keeps_the_request_claim_when_the_ledger_reply_is_lost_and_resumes_the_same_tr
     b.ledger.fund(BOB, "40");
     let main = primary(&b, BOB);
     let id = "lost-reply-send";
-    // The post books and its answer is lost; the first lookup finds nothing yet.
     b.ledger.lose_reply(&format!("bank.transfer.p2p:{id}:"));
     b.ledger.hide(Some(&format!("bank.transfer.p2p:{id}:")));
 
@@ -1611,7 +1556,6 @@ fn j_identity_14_2_the_posting_freeze_proved_not_posted_refuses_as_ledger_frozen
     };
     let main = b.ready(true);
     let id = "frozen-send";
-    // What the ledger answers under the freeze: one attempt, refused before anything is booked.
     b.ledger.poison(Some(("bank.transfer.p2p:frozen-", 1)));
     let before = b.ledger.available(ADA);
 
@@ -1620,7 +1564,6 @@ fn j_identity_14_2_the_posting_freeze_proved_not_posted_refuses_as_ledger_frozen
         .unwrap_err();
     assert!(refused.definite);
     assert_eq!(refused.code.as_deref(), Some("ledger.frozen"));
-    // On the wire: a definite 412 with the ledger's code, never an unknown outcome or the book's internals.
     let wire = to_trpc(refused.refusal, String::new);
     assert_eq!(
         (wire.code, wire.message.as_str()),
@@ -1635,7 +1578,6 @@ fn j_identity_14_2_the_posting_freeze_proved_not_posted_refuses_as_ledger_frozen
     assert_eq!(b.ledger.available(ADA), before);
     assert!(b.ledger.p2p().is_empty());
 
-    // A freeze refusal that proves nothing (no single attempt) stays an unknown: the reservation is kept.
     b.ledger.poison(Some(("bank.transfer.p2p:frozen-", 2)));
     let unknown = b
         .svc(|d| service_send(d, ADA, "frozen-unproved", &main, BOB, "5", None))
@@ -1650,7 +1592,6 @@ fn j_identity_14_2_the_posting_freeze_proved_not_posted_refuses_as_ledger_frozen
         [[Some("reserved".to_owned())]]
     );
 
-    // The freeze lifts: the same send posts once.
     b.ledger.poison(None);
     let sent = b
         .svc(|d| service_send(d, ADA, id, &main, BOB, "5", None))
@@ -1731,7 +1672,6 @@ fn reminders_stop_at_the_owner_cap_in_the_window_name_the_next_allowed_time_and_
         first.get("reminder").unwrap().compact(),
         r#"{"sentInWindow":1,"cap":2,"windowSeconds":86400,"nextAllowedAt":null}"#
     );
-    // The same reminder asked again (a lost reply): the same one, not a second.
     let again = remind("remind-cap-1", t1).unwrap();
     assert_eq!(s(again.get("reminder").unwrap(), "sentInWindow"), "1");
     let second = remind("remind-cap-2", t1).unwrap();
@@ -1750,10 +1690,8 @@ fn reminders_stop_at_the_owner_cap_in_the_window_name_the_next_allowed_time_and_
         .map(|n| s(n, "sequence"))
         .collect();
     assert_eq!(seqs, ["1", "2", "3"]);
-    // Once the first reminder leaves the window, one more may go.
     let later = remind("remind-cap-3", "2026-11-07T10:00:01.000Z").unwrap();
     assert_eq!(s(later.get("reminder").unwrap(), "sentInWindow"), "2");
-    // Only the asker reads the count.
     let a = call(
         &b,
         BOB,
@@ -1820,7 +1758,6 @@ fn report_and_block_declined_one_case_the_block_active_the_asker_sees_only_decli
     for (k, v) in [("reason", "scam"), ("state", "open"), ("blocked", "true")] {
         assert_eq!(s(safety, k), v, "{k}");
     }
-    // A retried report is the same case.
     let again = report();
     assert_eq!(
         s(again.get("safety").unwrap(), "caseId"),
@@ -1849,7 +1786,6 @@ fn report_and_block_declined_one_case_the_block_active_the_asker_sees_only_decli
     };
     assert_eq!(safety_of(BOB).ok().compact(), safety.compact());
 
-    // The asker: Declined, and no word of a report or block.
     let seen = request_get(&b, ADA, &rid);
     assert_eq!(s(&seen, "status"), "declined");
     let Json::Object(fields) = &seen else {
@@ -1916,7 +1852,6 @@ fn a_report_without_a_block_declines_and_files_the_case_the_asker_may_still_ask(
     assert_eq!(s(reported.get("safety").unwrap(), "blocked"), "false");
     let next = ask(&b, ADA, BOB, "1", None, "request-report-noblock-2").ok();
     assert_eq!(s(&next, "status"), "open");
-    // The asker cannot report their own request.
     let a = call(
         &b,
         ADA,
@@ -1999,7 +1934,6 @@ fn a_blocked_asker_cannot_remind_about_another_open_request_and_an_expired_reque
     };
     let other = create("2", EXPIRES, "request-block-other");
     let short = create("3", "2026-11-06T11:00:00.000Z", "request-block-short");
-    // Expired: reported as it stands, not declined, with the case and the block written.
     let reported = b
         .with(&pay_owner(), Some(noon), |d| {
             requests::report(d, BOB, &req_id(&short), "harassment", true)
@@ -2036,7 +1970,6 @@ fn a_reminder_whose_notice_could_not_go_out_does_not_use_up_the_window() {
     let opened = ask(&b, ADA, BOB, "3", None, "request-remind-lost").ok();
     let rid = req_id(&opened);
     let when = at("2026-11-06T10:00:00.000Z");
-    // A bank whose request notices fail, under a cap of one.
     let failing = Owner {
         remind: Some(r#"{"cap":1,"windowSeconds":86400}"#),
         ..pay_owner()
@@ -2059,10 +1992,6 @@ fn a_reminder_whose_notice_could_not_go_out_does_not_use_up_the_window() {
     assert_eq!(s(sent.get("reminder").unwrap(), "sentInWindow"), "1");
 }
 
-// ===============================================================================================================
-// send-review.db.test.ts
-
-/// `held(id)`: the typed refusal that names the review.
 fn held(a: &Answer, id: &str) {
     a.refused("PRECONDITION_FAILED", &format!("Payment {id} is in review"));
 }
@@ -2102,22 +2031,17 @@ fn holds_a_send_above_the_line_in_review_with_its_reason_class_nothing_taken_and
     ] {
         assert_eq!(s(&view, k), v, "{k}");
     }
-    // Invariant: a held send is an instruction, not money.
     assert!(b.ledger.p2p().is_empty());
     assert_eq!(b.ledger.available(ADA), "100");
     assert_eq!(b.ledger.available(BOB), "0");
     assert_eq!(b.count("SELECT count(*) FROM bank.personal_transfers"), 0);
-    // The same id on different terms is a conflict, never a second held send.
     to_user(&b, ADA, &with_field(&send, "amount", Json::str("61")))
         .refused("CONFLICT", "bank.personal_transfer_conflict");
-    // At or under the line goes now.
     to_user(&b, ADA, &send_of("small-send-1", &from, BOB, "50")).ok();
     assert_eq!(b.ledger.p2p().len(), 1);
     assert_eq!(b.ledger.available(BOB), "50");
 }
 
-/// J-pay-01 #6: a send whose partner answer was lost reads Confirming while the partner does not answer, and Completed
-/// under the partner's one move once it does; the read never moves money, and the send's own retry answers that move.
 #[test]
 fn a_send_whose_partner_answer_was_lost_reads_confirming_until_the_partner_answers_then_completed_under_its_one_move()
  {
@@ -2146,7 +2070,6 @@ fn a_send_whose_partner_answer_was_lost_reads_confirming_until_the_partner_answe
         "note",
         Json::str("Coffee, TEST"),
     );
-    // The partner makes the move and its answer is lost: the bank keeps the send reserved.
     set(ADA, r#"{"nextReply":"lost"}"#);
     to_user(&b, ADA, &send).refused("SERVICE_UNAVAILABLE", "did not answer");
     let key = "bank.transfer.p2p:confirming-send-1:0";
@@ -2161,7 +2084,6 @@ fn a_send_whose_partner_answer_was_lost_reads_confirming_until_the_partner_answe
             r#"{"transferId":"confirming-send-1"}"#,
         )
     };
-    // While the partner does not answer, the bank cannot know: Confirming, with no reference and nothing posted.
     set(ADA, r#"{"down":true}"#);
     let confirming = read(ADA).ok();
     for (k, v) in [
@@ -2181,11 +2103,9 @@ fn a_send_whose_partner_answer_was_lost_reads_confirming_until_the_partner_answe
         b.count("SELECT count(*) FROM bank.personal_transfers WHERE status = 'reserved'"),
         1
     );
-    // Only the sender reads it: the recipient and a stranger get the same not-found as a missing id.
     for who in [BOB, CY] {
         read(who).refused("NOT_FOUND", "bank.personal_transfer_not_found");
     }
-    // The partner answers: the read adopts its one move under the send's key, and the send reads Completed.
     set(ADA, r#"{"down":false}"#);
     let completed = read(ADA).ok();
     assert_eq!(s(&completed, "status"), "completed");
@@ -2195,7 +2115,6 @@ fn a_send_whose_partner_answer_was_lost_reads_confirming_until_the_partner_answe
     );
     assert_ne!(s(&completed, "postedAt"), "null");
     assert_eq!(read(ADA).ok(), completed);
-    // The send's own retry answers that move; the partner made exactly one, and the ledger posted nothing.
     let retried = to_user(&b, ADA, &send).ok();
     assert_eq!(
         retried.get("partnerMove").map(|m| s(m, "id")),
@@ -2294,7 +2213,6 @@ fn an_operator_release_posts_it_once_under_its_own_id_a_repeat_changes_nothing_t
     assert_eq!(b.ledger.p2p().len(), 1);
     assert_eq!(b.ledger.available(ADA), "40");
     assert_eq!(b.ledger.available(BOB), "60");
-    // The sender's retry now answers the posted send, not a hold.
     assert_eq!(s(&to_user(&b, ADA, &send).ok(), "ledgerTxId"), tx);
     let refused = b
         .svc(|d| personal::reject_held(d, "held-send-4", "operator-1"))
@@ -2302,8 +2220,6 @@ fn an_operator_release_posts_it_once_under_its_own_id_a_repeat_changes_nothing_t
     assert_eq!(code_of(&refused), "bank.held_send_decided");
 }
 
-/// J-bank-18 #3 (#10065): svc-support's `safety.transferSent` reads a send held for review, or being released, as sent
-/// by its sender, and by nobody else; a rejected one, which never moved, reads not sent; a released one reads sent.
 #[test]
 fn a_send_held_for_review_reads_sent_by_its_sender_until_rejected_and_a_released_one_reads_sent() {
     let Some(b) = bank_with(review_owner()) else {
@@ -2326,11 +2242,9 @@ fn a_send_held_for_review_reads_sent_by_its_sender_until_rejected_and_a_released
     b.sql("UPDATE bank.personal_send_reviews SET status = 'releasing', decided_by = 'operator-1' WHERE transfer_id = 'held-sent-2'");
     assert!(sent(ADA, "held-sent-2"));
     b.sql("UPDATE bank.personal_send_reviews SET status = 'in_review', decided_by = NULL WHERE transfer_id = 'held-sent-2'");
-    // Rejected: nothing ever moved, so it was never sent.
     b.svc(|d| personal::reject_held(d, "held-sent-1", "operator-1"))
         .unwrap();
     assert!(!sent(ADA, "held-sent-1"));
-    // Released: it posted under its own id.
     b.svc(|d| personal::release_held(d, "held-sent-2", "operator-1"))
         .unwrap();
     assert!(sent(ADA, "held-sent-2"));
@@ -2346,8 +2260,6 @@ fn a_release_the_bank_refuses_goes_back_to_review_and_a_rejection_then_moves_not
     let from = b.ready(true);
     let send = send_of("held-send-5", &from, BOB, "60");
     held(&to_user(&b, ADA, &send), "held-send-5");
-    // Meanwhile the owner lowers the per-payment limit below it: the release is refused by the bank's own terms, a
-    // refusal that proves nothing posted, so the held send goes back to review.
     b.sql(
         "UPDATE bank.personal_transfer_terms SET per_transfer_limit = 55 WHERE asset_id = 'USDT'",
     );
@@ -2406,8 +2318,6 @@ fn a_release_whose_outcome_is_not_proven_stays_releasing_and_a_reject_never_land
         &to_user(&b, ADA, &send_of("held-send-6", &from, BOB, "60")),
         "held-send-6",
     );
-    // Ada spends most of it on a send under the line. The test ledger's refusal carries no proof that the post did not
-    // commit, so the release's outcome is unknown: it stays releasing.
     to_user(&b, ADA, &send_of("small-send-6", &from, CY, "45")).ok();
     assert!(
         b.svc(|d| personal::release_held(d, "held-send-6", "operator-1"))
@@ -2475,17 +2385,12 @@ fn no_other_door_pays_another_person_above_the_line_a_transfer_to_their_space_an
     create("door-create-1", &bobs).refused("PRECONDITION_FAILED", door_refusal);
     schedule("55555555-5555-4555-8555-555555555555", "60")
         .refused("PRECONDITION_FAILED", door_refusal);
-    // An unknown destination counts as another person's.
     create("door-create-2", "66666666-6666-4666-8666-666666666666")
         .refused("PRECONDITION_FAILED", door_refusal);
     assert_eq!(b.ledger.available(ADA), "100");
     assert_eq!(b.ledger.available(BOB), "0");
-    // At the line, the same doors are open as before.
     schedule("77777777-7777-4777-8777-777777777777", "50").ok();
 }
-
-// ===============================================================================================================
-// bank-service.test.ts: transferToUser
 
 #[test]
 fn refuses_user_to_user_transfer_when_dest_user_is_missing_nothing_posted() {

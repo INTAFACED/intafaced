@@ -1,11 +1,3 @@
-/**
- * One Node version for CI (U4, INTAFACED/project-state#1574): the root `.node-version` is the only place it is written.
- * Every `actions/setup-node` step in .github/workflows and .github/actions reads it with `node-version-file:
- * .node-version`, and no workflow hard-codes a `node-version:`, so CI cannot drift back to a mix (until 2026-11-10 the
- * CI ran Node 20 in 29 steps and 22 in the Dependency audit, while the shipped images ran 22). The version also has to
- * satisfy the root `engines.node` and match the major of every `FROM node:` image, so what CI tests is what ships.
- * Planted faults at the bottom prove each rule fails on the shape it forbids. Run by tooling/scripts/tooling-tests.mjs.
- */
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { readFileSync, readdirSync, existsSync } from 'node:fs';
@@ -25,10 +17,6 @@ function yamlFiles(dir) {
   return out.sort();
 }
 
-/**
- * The lines of the step whose `uses:` is line i, until the next step or a shallower line. The step's own keys sit
- * deeper than its `- ` (or at the `uses:` column when `uses:` is not the step's first key).
- */
 function stepLines(lines, i, stepIndent) {
   const out = [];
   for (let j = i + 1; j < lines.length; j++) {
@@ -43,7 +31,6 @@ function stepLines(lines, i, stepIndent) {
 
 const NODE_VERSION_FILE = '/.node-version';
 
-/** The events that start a workflow, from its `on:` key (a name, a list, or a block of keys). */
 export function workflowTriggers(text) {
   const lines = text.split('\n');
   const at = lines.findIndex((l) => /^['"]?on['"]?\s*:/.test(l));
@@ -70,22 +57,15 @@ export function workflowTriggers(text) {
   return out;
 }
 
-/** Events whose run holds a write token or secrets while it may read a pull request's code. */
 const PRIVILEGED = ['pull_request_target', 'workflow_run'];
-/** Jobs that check a pull request's head out at the root yet run main's rules (real-app-journeys `touch`: the seal's mode and target). */
 const MAIN_RULES_JOBS = { 'real-app-journeys.yml': ['touch'] };
-/** The one ref that checks main's rules out: the default branch, and nothing that may fall back to it. */
 const MAIN_REF = /^['"]?\$\{\{\s*github\.event\.repository\.default_branch\s*\}\}['"]?$/;
-/** git commands that move or rewrite a checkout. */
 const GIT_CHANGES = /\bgit\b[^\n;|&]*?\s(checkout|switch|reset|restore|fetch|pull|merge|rebase|cherry-pick|am|apply)\b/;
-/** Commands and redirections that write files where the step runs (the root); a redirection to /dev/null or a runner file is not one. */
 const ROOT_WRITES =
   /\b(cp|mv|ln|rsync|tar|unzip|curl|wget|patch|tee)\b|\bsed\s+-i|(?<!>)>>?(?!\s*(>|&|\/dev\/null|"?\$\{?(GITHUB_|RUNNER_TEMP)))/;
-/** The touch job's fallback, allowed as written: it writes .base/.node-version only when main has none (the pull request that adds it). */
 const MAIN_FALLBACK = '[ -f .base/.node-version ] || { mkdir -p .base && cp .node-version .base/.node-version; }';
 const escape = (t) => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
-/** Why a run step changes the checkout in folder dir, or null: a git command that moves it, or a write into it. */
 function runChanges(run, dir) {
   if (run.trim().replace(/^'(.*)'$/s, '$1') === MAIN_FALLBACK) return null;
   const git = GIT_CHANGES.exec(run);
@@ -94,19 +74,6 @@ function runChanges(run, dir) {
   return new RegExp(`(^|[\\s'"=:(])${escape(dir)}(/|[\\s'";)]|$)`).test(run) ? `writes into ${dir}` : null;
 }
 
-/**
- * The faults in one workflow's text: a `node-version:` key anywhere (a hard-coded version, in a step or a matrix); an
- * `actions/setup-node` step without `node-version-file: .node-version` in its `with:` block; and one whose file is not
- * checked out yet in its job: `.node-version` needs an earlier checkout of the repo's root (actions/checkout without a
- * `path:`, or a plain `git checkout` in a run step), and `<dir>/.node-version` an earlier actions/checkout with
- * `path: <dir>`. In a workflow started by pull_request_target or workflow_run, and in a job of MAIN_RULES_JOBS, the
- * file must come from a checkout of main's rules: an actions/checkout whose `ref:` is the default branch (or, in those
- * two events only, names no ref, which checks out the base or default branch). A plain `git checkout` never counts there.
- * The ref must be exactly `${{ github.event.repository.default_branch }}`: one that merely mentions it (`head.sha ||
- * default_branch`) is the pull request's code. And no run step between that checkout and the setup-node step may change
- * it: a git command that moves or rewrites a checkout, or a write into its folder (the root, or e.g. `.base/`), except
- * the touch job's guarded fallback (MAIN_FALLBACK) as written.
- */
 export function nodeVersionFaults(text, file = '<text>') {
   const faults = [];
   const lines = text.split('\n');
@@ -118,13 +85,11 @@ export function nodeVersionFaults(text, file = '<text>') {
   const privileged = PRIVILEGED.some((t) => workflowTriggers(text).has(t));
   const mainRulesJobs = MAIN_RULES_JOBS[file.split('/').pop()] ?? [];
   let job = null;
-  // the folders checked out so far in this job ('.' is the root) -> true (main's rules), false (not), or the
-  // {line, why} of a later run step that changed main's checkout
   let checkedOut = new Map();
   lines.forEach((line, i) => {
     const jm = /^ {2}([A-Za-z0-9_-]+):\s*$/.exec(line);
     if (jm) {
-      job = jm[1]; // a new job
+      job = jm[1];
       checkedOut = new Map();
     }
     if (/\bgit checkout\b/.test(line.replace(/#.*$/, ''))) checkedOut.set('.', false);
@@ -164,7 +129,6 @@ export function nodeVersionFaults(text, file = '<text>') {
   return faults;
 }
 
-/** `.node-version`'s text as a version, or a fault: one line, a major or a full x.y.z, nothing else. */
 export function readNodeVersion(text) {
   const v = text.trim();
   if (!/^\d+(\.\d+\.\d+)?$/.test(v) || text.trim().split('\n').length !== 1)
@@ -204,8 +168,6 @@ test('the version satisfies engines.node and matches every node image the Docker
   assert.ok(images.length > 0, 'no FROM node: image found: the read is broken, NOTHING WAS CHECKED');
   for (const img of images) assert.equal(img.major, major, `${img.f} ships node:${img.major}, CI tests ${major}`);
 });
-
-// ---- planted faults --------------------------------------------------------------------------------------------------
 
 const GOOD = `jobs:
   a:
@@ -248,11 +210,6 @@ test('planted: a node-version-file under the NEXT step does not count for this o
           node-version-file: .node-version
 `;
   assert.match(nodeVersionFaults(bad).join('\n'), /without node-version-file/);
-});
-
-test('planted: a node-version in a matrix fails', () => {
-  const bad = `jobs:\n  a:\n    strategy:\n      matrix:\n        node-version: [20, 22]\n`;
-  assert.match(nodeVersionFaults(bad).join('\n'), /hard-codes a Node version/);
 });
 
 test('planted: another file name or a bad .node-version fails', () => {

@@ -5,7 +5,7 @@ import { navigate } from '../../app/location';
 import { useResource, type Resource } from '../../shared/resource';
 import type { ApiResult } from '../../shared/api';
 import { usePreferences } from '../../shared/preferences';
-import { Button, Select, Tag } from '@intafaced/ui/lit';
+import { Button, Select, Tag, Text } from '@intafaced/ui/lit';
 import { CatalogueTemplate, FirstState } from '@intafaced/ui/lit/templates';
 import { Rocket } from 'lucide-react';
 import { Details, Limit } from './catalogue-parts';
@@ -24,12 +24,10 @@ import { type ProcedureOutput } from '@intafaced/contracts/procedure';
 
 type Refusal = Extract<ApiResult<unknown>, { ok: false }>;
 type T = ReturnType<typeof launchCatalogueCopy.forLocale>['t'];
-/** A key built from a service enum (`s_open`, `req_region`); every such key is in the copy and takes no parameters. */
 const word = (t: T, key: string) => (t as unknown as (k: string) => string)(key);
 
 const TYPES = ['token_sale', 'whitelist_drop', 'primary_subscription'] as const;
 const STATES = ['upcoming', 'open', 'past'] as const;
-/** The first page of launches, and the most a reader may widen it to. The service refuses a blank page size. */
 const PAGE = 50;
 const PAGE_CAP = 200;
 
@@ -41,12 +39,10 @@ function useT(): T {
   return launchCatalogueCopy.forLocale(language).t;
 }
 
-/** A UTC minute for a service timestamp; the `datetime` attribute keeps the exact value. */
 function When({ at }: { at: string }) {
   return <time dateTime={at}>{`${new Date(at).toISOString().slice(0, 16).replace('T', ' ')} UTC`}</time>;
 }
 
-/** Plain words for a refused read. The service's typed code picks the sentence; prose is a fallback. */
 function refusalWords(failure: Refusal, t: T): string {
   if (failure.reason === 'uncertain') return t('uncertain');
   switch (failure.code) {
@@ -63,17 +59,14 @@ function refusalWords(failure: Refusal, t: T): string {
   }
 }
 
-/** Upcoming, open or past for the card badge; a past launch reads "Ended". */
 const stateWord = (e: LaunchEvent, t: T) => (e.state === 'past' ? t('ended') : e.state ? t(e.state) : word(t, `s_${e.status}`));
 
-/** The published launches (J-more-catalogue-11 #1, #2): type and state filters, one card per event with its issuer state. */
 export function LaunchCatalogue() {
   const api = useApi();
   const t = useT();
   const [type, setType] = useState('');
   const [state, setState] = useState('');
   const [limit, setLimit] = useState(PAGE);
-  // The filters hold what the select sent; only a type or state the service names goes on the call.
   const typeOf = TYPES.find((v) => v === type);
   const stateOf = STATES.find((v) => v === state);
   const list = useResource(
@@ -117,7 +110,6 @@ export function LaunchCatalogue() {
                   body={t('emptyAllBody')}
                   points={[t('firstPointTypes'), t('firstPointCheck'), t('firstPointBasis')]}
                 >
-                  {/* A button, as the room's own section row opens its sections: the catalogue's links are its events. */}
                   <Button tone="secondary" onClick={() => navigate('/launch/requirements')}>
                     {t('firstAction')}
                   </Button>
@@ -157,7 +149,6 @@ export function LaunchCatalogue() {
   );
 }
 
-/** One launch at /launch/<id> (J-more-catalogue-11 #3 to #5): periods, issuer state, allocation, terms, eligibility, basis. */
 export function LaunchDetail({ eventId }: { eventId: string }) {
   const api = useApi();
   const t = useT();
@@ -243,12 +234,13 @@ function LaunchBody({ resource, retry }: { resource: Resource<LaunchEvent>; retr
   );
 }
 
-/** A titled section, so a reader (and assistive tech) finds it as a named region. */
 function Region({ id, title, children }: { id: string; title: string; children: ReactNode }) {
   const heading = `launch-${id}-title`;
   return (
     <section aria-labelledby={heading}>
-      <h3 id={heading}>{title}</h3>
+      <Text as="h3" variant="label" id={heading}>
+        {title}
+      </Text>
       {children}
     </section>
   );
@@ -265,7 +257,6 @@ function Weights({ weights, t }: { weights: LaunchEvent['allocation']['tierWeigh
   );
 }
 
-/** The requirements list for this account, each item met or not; a blank rule or an unread account refuses. */
 function EligibilityCheck({ event }: { event: LaunchEvent }) {
   const api = useApi();
   const t = useT();
@@ -298,7 +289,6 @@ function EligibilityCheck({ event }: { event: LaunchEvent }) {
             {result.data.requirements.map((r) => (
               <li key={r.id} data-met={r.met}>
                 <strong>{word(t, `req_${r.id}`)}</strong>
-                {/* The hook J-more-catalogue-11 #4 and its end find the badge by; the kit's Tag draws it. */}
                 <Tag tone={r.met ? 'up' : 'down'} data-testid="launch-requirement-badge">
                   {r.met ? t('met') : t('unmet')}
                 </Tag>
@@ -312,10 +302,6 @@ function EligibilityCheck({ event }: { event: LaunchEvent }) {
   );
 }
 
-/**
- * A part of a public launch that needs an account, seen signed out: the sign-in panel the other More rooms use, returning
- * to this launch (J-more-catalogue-01 #6). If the boot refresh could not answer, Retry.
- */
 function SignedOut({ event }: { event: LaunchEvent }) {
   const t = useT();
   const { restoreFailed, retryRestore } = useSession();
@@ -323,7 +309,6 @@ function SignedOut({ event }: { event: LaunchEvent }) {
   return <SignInNote returnTo={`/launch/${event.id}`}>{t('signIn')}</SignInNote>;
 }
 
-/** This account's stored snapshot row and what the rule makes of it. Nothing here is computed in the browser. */
 function YourBasis({ event }: { event: LaunchEvent }) {
   const t = useT();
   const { userId } = useSession();

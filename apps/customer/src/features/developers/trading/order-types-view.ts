@@ -1,6 +1,6 @@
 import type { AnySpotRefusedOrderType, SpotOrderTypes } from '@intafaced/contracts/spot-order-types';
-import { deskCopy } from '../../../screens/trade/desk/copy';
-import { REFUSED_NAME_KEY, TYPE_TAB_KEY } from '../../../screens/trade/desk/tif';
+import { deskCopy } from '../../trade';
+import { REFUSED_NAME_KEY, TYPE_TAB_KEY } from '../../trade';
 import { venueCopy } from '../../trade';
 import { tradingApiCopy } from './trading-api-copy';
 
@@ -17,11 +17,6 @@ const VENUE_REFUSED_KEY: Record<AnySpotRefusedOrderType, 'type_stop_limit' | 'ty
   trailing_stop: 'type_trailing_stop',
 };
 
-/**
- * The cells of one accepted type, shared by /developers/order-types and its markdown variant so the two never drift:
- * the ticket's own name for the type, the body types, the fields that make it this kind, its times in force and its
- * note. Body types are joined with "or", never a pipe, so a markdown table keeps its columns.
- */
 export function acceptedCells(row: Accepted, t: TradingT, desk: DeskT, source: SpotOrderTypes['source'] = 'book') {
   const note =
     row.id === 'market' ? (source === 'venue' ? t('note_venue_market') : t('note_market')) : row.id === 'bracket' ? t('note_bracket') : '';
@@ -35,7 +30,6 @@ export function acceptedCells(row: Accepted, t: TradingT, desk: DeskT, source: S
   };
 }
 
-/** A refused kind, named exactly as the ticket names it (the venue's copy when the venue door is on). */
 export function refusedName(row: Refused, desk: DeskT, source: SpotOrderTypes['source'] = 'book', venue?: VenueT): string {
   if (source !== 'venue' && row.id === 'trailing_stop') {
     return desk(REFUSED_NAME_KEY[row.id]);

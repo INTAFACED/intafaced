@@ -1,6 +1,5 @@
 import { defineCopy } from '../../../shared/i18n';
 
-// English source only (UI-SPEC 4.4). Plain words: no internal terms, none of the banned words.
 export const moreCopy = defineCopy('more', {
   More: 'More',
   Account: 'Account',
@@ -29,8 +28,6 @@ export const moreCopy = defineCopy('more', {
   'Journal line': 'Your closed futures trades',
   'Risk tile': 'Risk rules',
   'Risk line': 'A daily loss limit on your venue account',
-  'Downloads tile': 'Data downloads',
-  'Downloads line': 'Historical tick, book and trade files',
   Help: 'Help',
   'Learn and build': 'Learn and build',
   'Markets and assets': 'Markets and assets',
@@ -40,6 +37,8 @@ export const moreCopy = defineCopy('more', {
   Information: 'Information',
   'All services': 'All services',
   'Every page in the app, by area': 'Every page in the app, by area',
+  'Overview tile': 'Account overview',
+  'Overview line': 'Your account’s value, positions and what is free to trade',
   'Account tile': 'Account',
   'Account line': 'Your account ID and details',
   'Security tile': 'Security',
@@ -58,6 +57,8 @@ export const moreCopy = defineCopy('more', {
   'Spaces line': 'Organise funds for your goals',
   'Merchant tile': 'Merchant',
   'Merchant line': 'Accept payments and run your business',
+  'Learn tile': 'Learn',
+  'Learn line': 'Courses and lessons on markets and money',
   'Academy tile': 'Academy',
   'Academy line': 'Learning paths and certificates',
   'Agents tile': 'Agents',
@@ -83,7 +84,6 @@ export const moreCopy = defineCopy('more', {
   'Chain tile': 'Chain',
   'DEX tile': 'DEX',
   'Protocol tile': 'Protocol',
-  // A Web3 tile's line: "Blocked:" and the room's standing blockers in short words (J-home-ia-02 #2). The room says each in full.
   'Blocked by': 'Blocked: {blockers}',
   'Blocker no_execution_path': 'nothing submits trades',
   'Blocker no_chain_service': 'no chain service',

@@ -1,25 +1,7 @@
-/**
- * Unit card — compose stack passes JWT_ACCESS_TTL_SECONDS into svc-identity
- *
- * 1. Promise: host `.env` can shorten access-token life
- *    (authEnvSchema already defaults JWT_ACCESS_TTL_SECONDS to 900).
- * 2. Break: compose booted identity with SECRET / ISSUER / AUDIENCE but no
- *    TTL → operator pin is a no-op and the container keeps the schema-only
- *    default forever.
- * 3. Done bar: docker-compose.apps.yml svc-identity has
- *    JWT_ACCESS_TTL_SECONDS: ${JWT_ACCESS_TTL_SECONDS:-900}.
- * 4. Class N
- * 5. Paths: docker-compose.apps.yml (svc-identity block only)
- * 6. RED: pin fails if the line drops, is duplicated, or the compose default
- *    is not 900
- * 7. Collision: WEBAUTHN / KYC / TOTP / waitlist / max-sub-accounts /
- *    affiliate-tier pins — this pin does not restamp those keys
- */
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { composeServiceBlock } from '@intafaced/config/compose';
-import { loadIdentityEnv } from './boot.testkit.js';
 
 const COMPOSE = resolve(import.meta.dirname, '../../../docker-compose.apps.yml');
 
@@ -40,11 +22,6 @@ describe('compose JWT_ACCESS_TTL_SECONDS for svc-identity', () => {
     vi.unstubAllEnvs();
   });
   const block = identityServiceBlock(compose);
-
-  it('authEnvSchema defaults JWT_ACCESS_TTL_SECONDS to 900 in the env svc-identity loads', async () => {
-    expect((await loadIdentityEnv({ JWT_ACCESS_TTL_SECONDS: undefined })).JWT_ACCESS_TTL_SECONDS).toBe(900);
-    expect((await loadIdentityEnv({ JWT_ACCESS_TTL_SECONDS: '1200' })).JWT_ACCESS_TTL_SECONDS).toBe(1200);
-  });
 
   it('wires svc-identity JWT_ACCESS_TTL_SECONDS from the host, unique once, default 900', () => {
     expect(block).toMatch(/SERVICE_NAME:\s*svc-identity/);

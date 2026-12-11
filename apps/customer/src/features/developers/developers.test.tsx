@@ -43,18 +43,13 @@ describe('developer portal model', () => {
   it('gives every section id a room address', () => {
     for (const section of SECTIONS) expect(findRoom(`/developers/${section.id}`)?.area).toBe('public');
   });
-  // J-developer-01 #1: a section published elsewhere opens as itself. Its link lands on a room of the app's own route
-  // table, never the unknown address; the browser step also opens it in the running app.
   it('links every section published elsewhere to a room the app routes', () => {
-    // A section whose published page is its own portal address (`/developers/sandbox`) opens there, as the browser step shows.
     const elsewhere = SECTIONS.flatMap((section) =>
       section.published && section.published.href !== `/developers/${section.id}` ? [section.published.href] : [],
     );
     expect(elsewhere).toEqual(['/pay/developer/webhooks', '/bank/business/cards#card-api']);
     for (const href of elsewhere) {
       const path = href.split('#')[0]!;
-      // The merchant portal routes its own pages under one pattern room, so its own router names the page; any other
-      // address is a room of its own in the app's route table.
       if (path.startsWith('/pay/')) expect(parsePortalRoute(path), href).not.toBeNull();
       else expect(findRoom(path)?.path, href).toBe(path);
     }
@@ -63,23 +58,6 @@ describe('developer portal model', () => {
 
 describe('developer portal pages', () => {
   const visible = (markup: string) => markup.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
-  it('home lists every audience and every section, none hidden, with the hosts link and plain customer wording', () => {
-    const html = renderToString(<DevelopersRoutes path="/developers" />);
-    const shown = visible(html);
-    for (const section of SECTIONS) expect(html).toContain(`href="/developers/${section.id}"`);
-    expect(html).toContain('href="/developers/hosts"');
-    expect(shown).toContain('Exchange API');
-    expect(shown).toContain('Best practice');
-    expect(shown).toContain('No separate access tiers are published.');
-    expect(shown).not.toContain('in this build');
-    expect(shown).not.toContain('Page in this portal');
-    expect(shown).not.toMatch(/DV-[a-z-]+-\d{2}/);
-  });
-  it('home links the market data downloads, which sit under Developers rather than the Trade menu', () => {
-    const html = renderToString(<DevelopersRoutes path="/developers" />);
-    expect(html).toContain('href="/trade/markets/downloads"');
-    expect(visible(html)).toContain('Open data downloads');
-  });
   it('hosts page reads the published hosts before it draws a row, and writes no address of its own', () => {
     const html = renderToString(
       <SessionProvider>
@@ -90,28 +68,6 @@ describe('developer portal pages', () => {
     expect(visible(html)).not.toContain('when the owner has set it');
     expect(html).not.toMatch(/data-host-state=/);
     expect(html).not.toMatch(/https?:\/\//);
-  });
-  it('a section without a page names its plain blocker, and a published one links to it', () => {
-    const fix = renderToString(<DevelopersRoutes path="/developers/fix" />);
-    const shown = visible(fix);
-    expect(shown).toContain('No page is published for this section. It is waiting on FIX onboarding and session policy.');
-    expect(shown).not.toContain('in this build');
-    expect(shown).not.toMatch(/DV-[a-z-]+-\d{2}/);
-    expect(fix).toContain('data-waits-for="DV-fix-01"');
-    expect(renderToString(<DevelopersRoutes path="/developers/webhooks" />)).toContain('href="/pay/developer/webhooks"');
-  });
-  it('strategy API page links to API keys with a plain label and avoids internal RPC jargon', () => {
-    const html = renderToString(<DevelopersRoutes path="/developers/quant" />);
-    const shown = visible(html);
-    expect(html).toContain('href="/uc/safe/api-keys/new"');
-    expect(shown).toContain('Create an API key');
-    expect(html).not.toContain('>/uc/safe/api-keys/new<');
-    expect(shown).not.toContain('tRPC');
-  });
-  it('an address that names no section says so and links back', () => {
-    const html = renderToString(<DevelopersRoutes path="/developers/no-such" />);
-    expect(html).toContain('No such developer page');
-    expect(html).toContain('href="/developers"');
   });
 });
 

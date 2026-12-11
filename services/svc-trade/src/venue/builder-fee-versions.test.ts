@@ -72,7 +72,6 @@ describe('builder-fee versions by venue and market group', () => {
       group: 'perpetuals',
       feeBps: a('0.0005'),
     });
-    // A market the version does not name takes the default group; another venue has no fee in this version.
     expect(builderFeeOf(b, { venueId: VENUE, symbol: 'ETH-USDC', kind: 'spot' })?.group).toBe('all-markets');
     expect(builderFeeOf(b, { venueId: 'another-venue', symbol: 'BTC-USDC', kind: 'spot' })).toBeNull();
   });
@@ -92,7 +91,6 @@ describe('builder-fee versions by venue and market group', () => {
 
   it("is never above the venue's own cap on any market it applies to; at the cap is allowed", () => {
     expect(() => assertWithinVenueCaps(book({ 'all-markets': '10' }), venue)).not.toThrow();
-    // 10.5 is within spot's 100 but above the perpetual's 10, and the default group covers the perpetual too.
     expect(codeOf(() => assertWithinVenueCaps(book({ 'all-markets': '10.5' }), venue))).toBe('trade.builder_fee_above_venue_cap');
     expect(() =>
       assertWithinVenueCaps(book({ 'all-markets': '100', perpetuals: '10' }, { 'BTC-PERP': 'perpetuals' }), venue),
@@ -115,7 +113,6 @@ describe('builder-fee versions by venue and market group', () => {
       if (!parsed) throw new Error('a non-empty builder fee book parsed to null');
       return parsed;
     };
-    // Each market takes its kind's rate: a perp order and a spot sell carry their own fee.
     expect(builderFeeOf(kinds('10', '100'), { venueId: VENUE, symbol: 'BTC-PERP', kind: 'perpetual' })).toEqual({
       group: 'perps',
       feeBps: a('10'),
@@ -124,15 +121,12 @@ describe('builder-fee versions by venue and market group', () => {
       group: 'spot',
       feeBps: a('100'),
     });
-    // A market named by symbol wins over its kind.
     expect(builderFeeOf(kinds('10', '100', { 'BTC-PERP': 'one' }), { venueId: VENUE, symbol: 'BTC-PERP', kind: 'perpetual' })?.group).toBe(
       'one',
     );
-    // At both caps is allowed; either rate above its own cap refuses.
     expect(() => assertWithinVenueCaps(kinds('10', '100'), venue)).not.toThrow();
     expect(codeOf(() => assertWithinVenueCaps(kinds('10.0001', '100'), venue))).toBe('trade.builder_fee_above_venue_cap');
     expect(codeOf(() => assertWithinVenueCaps(kinds('10', '100.0001'), venue))).toBe('trade.builder_fee_above_venue_cap');
-    // A kind that is not spot or perpetual, or a kind group that does not exist, refuses.
     expect(codeOf(() => parseBuilderFees({ [VENUE]: { defaultGroup: 'g', kindGroups: { option: 'g' }, groups: { g: '1' } } }))).toBe(
       'trade.builder_fee_blank',
     );
@@ -144,7 +138,6 @@ describe('builder-fee versions by venue and market group', () => {
   it('a cap the venue does not publish, a venue the door does not reach, the door off, or an unlisted market refuse', () => {
     const uncapped = { venueId: VENUE, markets: [market('BTC-USDC', null)] };
     expect(codeOf(() => assertWithinVenueCaps(book({ 'all-markets': '0' }), uncapped))).toBe('trade.builder_fee_cap_unknown');
-    // A venue that sends no cap field at all publishes none.
     const { builderFeeCapBps: _gone, ...bare } = market('BTC-USDC', '100');
     const silent = { venueId: VENUE, markets: [bare as UserVenueMarket] };
     expect(codeOf(() => assertWithinVenueCaps(book({ 'all-markets': '0' }), silent))).toBe('trade.builder_fee_cap_unknown');

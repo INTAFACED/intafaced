@@ -1,9 +1,3 @@
-/**
- * svc-trade's user-venue door (`/api/v1/venue/*`, services/svc-trade/src/venue/user-venue-rest.ts) as the customer's
- * venue-account room reads it (J-wallet-09 #3, #5): status with its deposit route, balances, deposits, withdrawals and
- * their terms, and the prepare and submit answers of a withdrawal. Browser-safe (zod only). Every figure is the venue's,
- * with the venue's as-of time, as decimal strings (never a number).
- */
 import { z } from 'zod';
 
 const decimal = z.string().regex(/^-?[0-9]+(\.[0-9]+)?$/);
@@ -16,11 +10,9 @@ export const venueDepositRouteSchema = z.object({
   tokenDecimals: z.number().int().min(0).max(18),
   address,
   asset: z.string().min(1),
-  // The venue's published terms (J-dex-protocol-05 #1); null or absent when it publishes none.
   minimum: decimal.nullable().optional(),
   confirmations: z.number().int().positive().nullable().optional(),
   network: z.string().min(1).nullable().optional(),
-  // The venue's own warning for a transfer on any other chain (J-wallet-24 #1); null or absent when it publishes none.
   warning: z.string().min(1).nullable().optional(),
 });
 export type VenueDepositRoute = z.infer<typeof venueDepositRouteSchema>;
@@ -59,13 +51,10 @@ export const venueWithdrawalSchema = z.object({
   status: z.enum(['pending', 'done', 'failed']),
   fee: maybeKnown,
   networkFee: maybeKnown,
-  // The chain transaction that paid a done withdrawal, where the venue reports it (J-bank-31 #4).
   txHash: z.string().optional(),
-  // When the venue took the signed withdrawal, where it reports it.
   requestedAt: z.string().optional(),
 });
 export type VenueWithdrawal = z.infer<typeof venueWithdrawalSchema>;
-/** The venue's published withdrawal terms for an asset (J-bank-31 #3): its fee, the network fee and the arrival time. */
 export const venueWithdrawalTermsSchema = z.object({
   venueId: z.string(),
   asOf: z.string(),
@@ -77,10 +66,6 @@ export const venueWithdrawalTermsSchema = z.object({
   }),
 });
 export type VenueWithdrawalTerms = z.infer<typeof venueWithdrawalTermsSchema>['value'];
-/**
- * How the venue takes each asset it lists as a deposit, as it publishes it (J-wallet-24 #5 #6): the network and the
- * venue's own words for its route, or both null where it publishes no route (not offered).
- */
 export const venueDepositRoutesSchema = z.object({
   venueId: z.string(),
   asOf: z.string(),
@@ -88,11 +73,6 @@ export const venueDepositRoutesSchema = z.object({
 });
 export type VenueAssetRoute = z.infer<typeof venueDepositRoutesSchema>['value'][number];
 export const venueWithdrawalReadSchema = z.object({ venueId: z.string(), asOf: z.string(), value: venueWithdrawalSchema.nullable() });
-/**
- * The person's withdrawals from their venue account (J-wallet-08 #2, INTAFACED/intafaced#13167): each one they signed through
- * the door, as the venue reports it now, newest first, with `askedAt`, when they asked for it (the time a line falls back to
- * where the venue reports none of its own).
- */
 export const venueWithdrawalsSchema = z.object({
   venueId: z.string(),
   asOf: z.string(),
@@ -100,7 +80,6 @@ export const venueWithdrawalsSchema = z.object({
 });
 export type VenueListedWithdrawal = z.infer<typeof venueWithdrawalsSchema>['value'][number];
 
-/** One on-chain deposit as the venue reports it (J-dex-protocol-05 #2): confirming, credited, or not credited and why. */
 export const venueDepositSchema = z.object({
   depositRef: z.string(),
   txHash: z.string().regex(/^0x[0-9a-fA-F]{64}$/),
@@ -111,7 +90,6 @@ export const venueDepositSchema = z.object({
   required: z.number().int().positive(),
   reason: z.enum(['below_minimum']).nullable(),
   seenAt: z.string(),
-  // The venue's link to the transfer on its network's explorer: https, or a path on this app; null when it has none.
   explorerUrl: z
     .string()
     .regex(/^(https:\/\/|\/(?:[^/]|$))/)
@@ -143,10 +121,6 @@ export const venuePreparedSchema = z.object({
 export type VenuePrepared = z.infer<typeof venuePreparedSchema>;
 
 const refusalSchema = z.object({ code: z.string(), detail: z.string() }).passthrough();
-/**
- * The credits into a venue account from outside it, as the venue records them (J-wallet-27 #3): each transfer in that
- * opened the account carries the one-time fee the venue took out of it.
- */
 export const venueArrivalsSchema = z.object({
   venueId: z.string(),
   asOf: z.string(),
@@ -163,6 +137,23 @@ export const venueArrivalsSchema = z.object({
 });
 export type VenueArrivals = z.infer<typeof venueArrivalsSchema>;
 
+export const venueDeparturesSchema = z.object({
+  venueId: z.string(),
+  asOf: z.string(),
+  value: z.array(
+    z.object({
+      departureId: z.string(),
+      kind: z.literal('transfer_out'),
+      asset: z.string(),
+      amount: decimal,
+      destination: z.string(),
+      leftAt: z.string(),
+      accountFee: decimal.optional(),
+    }),
+  ),
+});
+export type VenueDepartures = z.infer<typeof venueDeparturesSchema>;
+
 export const venueSubmittedSchema = z.object({
   actionKey: z.string(),
   outcome: z.union([
@@ -174,10 +165,6 @@ export const venueSubmittedSchema = z.object({
 });
 export type VenueSubmitted = z.infer<typeof venueSubmittedSchema>;
 
-/**
- * `GET /venue/agents?owner=`: the keys the venue lists as approved to trade for the account, with when each ends, as the
- * venue reports them (J-wallet-27 #4: the post-quantum account's trading key).
- */
 export const venueAgentsSchema = z.object({
   venueId: z.string(),
   asOf: z.string(),

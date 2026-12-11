@@ -13,11 +13,6 @@ import { ANY_COUNTRY } from './instruments.js';
 import { createP2pRouter } from './router.js';
 import { p2pLedgerOver } from './ledger-client.js';
 
-/**
- * P-trade-orders-13: order list paging, filters, tab counts and displayStatus.
- * Postgres is the shared test server (TEST_DATABASE_URL). No balances are invented.
- */
-
 const here = dirname(fileURLToPath(import.meta.url));
 const migrations = readdirSync(join(here, '..', 'drizzle'))
   .filter((f) => f.endsWith('.sql') && !f.endsWith('.down.sql'))
@@ -27,7 +22,6 @@ const migrations = readdirSync(join(here, '..', 'drizzle'))
 const MAKER = '11111111-1111-4111-8111-111111111111';
 const TAKER = '22222222-2222-4222-8222-222222222222';
 const OTHER = '33333333-3333-4333-8333-333333333333';
-const MODERATOR = '44444444-4444-4444-8444-444444444444';
 const ASSET = 'USDT';
 
 describe('svc-p2p order list (P-trade-orders-13)', () => {
@@ -190,7 +184,6 @@ describe('svc-p2p order list (P-trade-orders-13)', () => {
     const disputes = await caller.trades.page({ limit: 200, tab: 'in_dispute' });
     expect(disputes.trades).toHaveLength(n('disputed'));
     expect(disputes.trades.every((t) => t.status === 'disputed' && t.tab === 'in_dispute' && t.displayStatus === 'appealing')).toBe(true);
-    // Counts are per tab over the filter, not the loaded window or the selected tab.
     expect(disputes.counts).toEqual(first.counts);
     const cancelled = await caller.trades.page({ limit: 200, tab: 'cancelled' });
     expect(cancelled.trades.every((t) => t.displayStatus === 'cancelled')).toBe(true);
@@ -225,7 +218,6 @@ describe('svc-p2p order list (P-trade-orders-13)', () => {
     const future = new Date(Date.now() + 3600_000).toISOString();
     expect((await caller.trades.page({ limit: 10, from: future })).trades).toHaveLength(0);
     expect((await caller.trades.page({ limit: 10, to: future })).trades.map((t) => t.id).sort()).toEqual([a.id, b.id].sort());
-    // A stranger sees none of TAKER's orders.
     const stranger = await createP2pRouter(p2p, instruments)
       .createCaller(sign(['p2p:read'], OTHER))
       .trades.page({ limit: 10 });

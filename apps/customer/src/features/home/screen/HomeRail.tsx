@@ -13,13 +13,6 @@ import { dec, fmtAmount, fmtUsd, isHiddenPath, str } from './deps';
 import { Amount, Ghost, StatusTag } from './volt-parts';
 import { localeNumber } from '@intafaced/i18n/display';
 
-/**
- * Home's rail under Your next step (the family picture, 25 Nov 2026): open positions and orders, the person's agents and
- * their levels, each a plain section under a hairline, each from its owner's own read. A read that fails says so; an
- * empty one says what fills it. No figure is made up.
- */
-
-/** One rail section: its name, the door to its room, then its body. */
 function Section({
   id,
   title,
@@ -50,7 +43,6 @@ const loading = <T,>(resource: Resource<T>) => resource.status === 'loading';
 
 type Open = { positions: VenuePosition[]; orders: VenueOrder[]; wallets: number };
 
-/** Open positions and orders on each of the person's trading accounts (`tradingAccounts`); one account the venue doesn't answer fails the read. */
 function useOpen(): Resource<Open> {
   const { api, userId } = useSession();
   return useResource(async (signal): Promise<ApiResult<Open>> => {
@@ -58,7 +50,6 @@ function useOpen(): Resource<Open> {
     const accounts = await tradingAccounts(api, signal);
     if (!accounts.ok) return accounts;
     const { owners, ownUnread } = accounts.data;
-    // With no connected wallet and the INTAFACED wallet's record unread, there may be an account: not "connect a wallet".
     if (owners.length === 0 && ownUnread) return authoredRefusal('error', { key: 'loadFailed' });
     const venue = venueApi(api);
     const reads = await Promise.all(
@@ -79,14 +70,12 @@ function useOpen(): Resource<Open> {
   }, `home-open:${userId}`).resource;
 }
 
-/** The position's value at the venue's mark: size times mark price. */
 const valueOf = (position: VenuePosition) => {
   const size = dec(position.size);
   const mark = dec(position.markPrice);
   return size === null || mark === null ? null : str((size * mark) / 10n ** 18n);
 };
 const times = (bps: number) => `${localeNumber(bps / 10_000, { maximumFractionDigits: 2 }, 'en-US')}x`;
-/** Basis points as a percent, in decimals: 4.5 bps reads 0.045. */
 const percentOfBps = (bps: string) => {
   const value = dec(bps);
   return value === null ? '' : str(value / 100n);
@@ -135,7 +124,6 @@ export function OpenPositions({ hidden }: { hidden: boolean }) {
                 <span>{order.symbol}</span>
                 <span className="lt-hint">
                   {t(order.side === 'buy' ? 'Order buy {amount} at {price}' : 'Order sell {amount} at {price}', {
-                    // The eye masks every amount on Home (J-home-ia-01 #2): the order's size as well as its price.
                     amount: hidden ? HIDDEN_MASK : fmtAmount(order.remaining),
                     price: hidden ? HIDDEN_MASK : fmtUsd(order.price),
                   })}
@@ -150,7 +138,6 @@ export function OpenPositions({ hidden }: { hidden: boolean }) {
   );
 }
 
-/** The person's own agents (svc-agents): how many, and how many are published and can run. */
 export function AgentSection() {
   const { t } = commandCopy.useCopy();
   const { api, userId } = useSession();
@@ -164,8 +151,6 @@ export function AgentSection() {
       {loading(agents) ? (
         <Ghost shape="rows" count={1} />
       ) : agents.status === 'failed' ? (
-        // The gateway says the agents service is not connected on this deployment (the beta runs without it): say that,
-        // not that a read failed and could work later.
         isServiceNotConnected(agents.failure.code) ? (
           <p className="lt-hint" data-state="off">
             {t('Agent off')}
@@ -201,7 +186,6 @@ export function AgentSection() {
 
 const TIER = { none: 'Tier none', basic: 'Tier basic', full: 'Tier full', institutional: 'Tier institutional' } as const;
 
-/** Verification from svc-identity, the fee tier and rates from the venue for the person's first venue account. */
 export function LevelsSection({ hidden }: { hidden: boolean }) {
   const { t } = commandCopy.useCopy();
   const { api, userId } = useSession();

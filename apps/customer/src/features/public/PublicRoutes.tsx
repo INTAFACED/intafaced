@@ -28,12 +28,12 @@ import { MulePolicyRoom } from './help/MulePolicyRoom';
 import { FeesPage } from './FeesPage';
 import { MyTierPage } from './MyTierPage';
 import { RulebookRoom } from './rulebook/RulebookRoom';
+import { SecurityRoom } from './security/SecurityRoom';
 import { StatusRoom } from './status-room/StatusRoom';
 import { StatusSubscriptionPage } from './StatusSubscription';
 import { GuestChat, GuestNewRequest, GuestRequest, GuestVerify } from '../more';
 import { isHiddenPath } from '../../app/feature-registry';
 
-/** The public footer's links; the beta's build drops each one its menus leave out (app/beta-volt.ts). */
 const FOOTER = [
   ['/help', 'Help'],
   ['/status', 'Status'],
@@ -43,7 +43,6 @@ const FOOTER = [
   ['/about-us', 'About'],
 ] as const;
 
-/** The public header carries the horizontal lockup (mark 24 pixels, as the app bar, small drawing); the footer line the wordmark alone. */
 function Brand({ footer }: { footer?: boolean }) {
   return (
     <a href="/" className="brand" aria-label="INTAFACED">
@@ -51,14 +50,12 @@ function Brand({ footer }: { footer?: boolean }) {
     </a>
   );
 }
-/** The public header follows the session: a signed-in visitor gets a way back into the app, a signed-out one gets Sign in. */
 export function PublicHeader({ path }: { path: string }) {
   const { t } = publicCopy.useCopy();
   const { session, restoreFailed } = useSession();
   const alternateAuth = path.startsWith('/login') ? '/register' : '/login';
   const context = publicAuthContext(path, location.search);
   const authHref = publicAuthHref(context, alternateAuth);
-  // The invitation card carries its own Create account, with the invite token; a second one here would drop the token.
   const showSignup = !path.startsWith('/login') && path !== '/register' && path !== '/invite';
   return (
     <header className="public-header" data-layer="nav">
@@ -68,7 +65,6 @@ export function PublicHeader({ path }: { path: string }) {
         <a href="/fees">{t('Fees')}</a>
         <a href="/help">{t('Help')}</a>
       </nav>
-      {/* On a phone the links above are hidden; the same three sit behind Menu. */}
       <details className="public-menu">
         <summary>{t('Menu')}</summary>
         <nav aria-label={t('Public navigation')}>
@@ -78,7 +74,6 @@ export function PublicHeader({ path }: { path: string }) {
         </nav>
       </details>
       {session || restoreFailed ? (
-        // When the service did not answer, /home is where the Retry screen lives; Sign in would wrongly say the person is signed out.
         <a href="/home" className="public-signin" data-session="signed-in">
           {t('Open your account')} <span aria-hidden="true">↗</span>
         </a>
@@ -97,10 +92,6 @@ export function PublicHeader({ path }: { path: string }) {
     </header>
   );
 }
-/**
- * `SharedResult` is the quant room a backtest result shared by link opens (AL-report-03). The app passes it in, lazily
- * loaded, so the public rooms neither reach inside quant nor load its entry.
- */
 export function PublicRoutes({
   path,
   SharedResult,
@@ -108,7 +99,6 @@ export function PublicRoutes({
 }: {
   path: string;
   SharedResult: ComponentType<{ path: string }>;
-  /** Drawn inside the app frame for a signed-in person: the app header and its `main` stand, so neither is drawn here. */
   framed?: boolean;
 }) {
   const { t } = publicCopy.useCopy();
@@ -144,7 +134,6 @@ export function PublicRoutes({
         ) : path === '/findPwd' ? (
           <PasswordRecovery />
         ) : path === '/completePasswordReset' ? (
-          // The mailed reset link (J-identity-03 #2): its code opens the code step.
           <PasswordRecovery linkCode={new URLSearchParams(window.location.search).get('code') ?? undefined} />
         ) : path === '/about-us' ? (
           <AboutPage />
@@ -178,6 +167,8 @@ export function PublicRoutes({
           <MyTierPage />
         ) : path === '/rulebook' ? (
           <RulebookRoom />
+        ) : path === '/security' ? (
+          <SecurityRoom />
         ) : path === '/app' ? (
           <AppPage />
         ) : path === '/lab' ? (
@@ -202,7 +193,6 @@ export function PublicRoutes({
     </div>
   );
 }
-/** Any public address that has no page of its own. */
 function PublicInformation({ path }: { path: string }) {
   const { t, requestedLocale } = publicCopy.useCopy();
   const room = findRoom(path);

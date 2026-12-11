@@ -4,11 +4,6 @@ import type { Context, SupportBulkInput } from '@intafaced/contracts';
 import { createSupportRouter } from './router.js';
 import { SupportService } from './support-service.js';
 
-/**
- * SP-tickets-07 — one change for several requests: each request is changed on its own and answers its own outcome, a
- * replayed batch changes nothing twice, and a blank or exceeded cap touches nothing.
- */
-
 const authConfig = {
   secret: 'a-support-bulk-update-test-secret-long-enough',
   issuer: 'intafaced',
@@ -113,7 +108,6 @@ describe('bulk status', () => {
       ['refused', 'support.transition_illegal'],
     ]);
     expect((await lead.bulkUpdate(input)).results).toEqual(first.results);
-    // The unchanged request is reopened, then the batch is replayed: it must not be resolved a second time.
     await support.setStatus({ operatorId: LEAD, ticketId: b, status: 'open' });
     expect((await lead.bulkUpdate(input)).results[1]).toMatchObject({ ticketId: b, outcome: 'unchanged' });
     const events = await support.listTicketEvents({ userId: LEAD, ticketId: b, asOperator: true, limit: 50 });
@@ -182,7 +176,6 @@ describe('bulk priority', () => {
       { ticketId: b, outcome: 'refused', code: 'support.ticket_closed' },
     ]);
     expect((await support.getTicketProperties({ operatorId: LEAD, ticketId: a })).priority).toBe('high');
-    // A value the single change would refuse never reaches the service: the contract refuses the whole request.
     await expect(
       lead.bulkUpdate({ batchKey: 'batch-prio-2', ticketIds: [a], change: { kind: 'priority', priority: 'whenever' as never } }),
     ).rejects.toMatchObject({ code: 'BAD_REQUEST' });
@@ -208,7 +201,6 @@ describe('a refused request in a replayed batch (#10357)', () => {
     const { support, make } = await desk();
     const a = await make(1);
     const NEWCOMER = '77777777-7777-4777-8777-777777777777';
-    // The assignee is not staff yet: refused, and the key is left free.
     await expect(
       support.assignTo({ operatorId: LEAD, assigneeId: NEWCOMER, ticketId: a, idempotencyKey: 'assign-retry-1' }),
     ).rejects.toMatchObject({ code: 'support.not_staff' });

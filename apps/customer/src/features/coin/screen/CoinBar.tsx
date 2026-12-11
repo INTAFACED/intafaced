@@ -5,15 +5,9 @@ import { AssetIcon, Button } from '@intafaced/ui/lit';
 import { RoomBar, SectionTabs } from '@intafaced/ui/lit/templates';
 import { coinCopy } from './copy';
 
-/** Smooth scrolling, unless the person asked their system for less motion. */
 const behavior = (): ScrollBehavior =>
   typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth';
 
-/**
- * The coin bar (UI-SPEC 5.5): the room's own bar (the kit's `RoomBar`), sticky under the top bar. Coin icon, name over
- * ticker, the star, and on the right the page's own sections. Sections are buttons that scroll, never `#` links; "About" is there only when the page has
- * an About section.
- */
 export function CoinBar({
   asset,
   name,
@@ -23,7 +17,6 @@ export function CoinBar({
   asset: string;
   name: string | null;
   hasAbout: boolean;
-  /** Absent for a coin with no market: there is nothing to put on a watchlist. */
   star: { on: boolean; toggle: () => void } | null;
 }) {
   const { t } = coinCopy.useCopy();

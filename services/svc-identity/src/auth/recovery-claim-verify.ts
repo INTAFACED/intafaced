@@ -1,10 +1,3 @@
-/**
- * The recovery claim check for svc-bank (`POST /internal/recovery-claims/verify`, `recoveryClaimVerdictSchema`). Before
- * it sweeps a dead owner's trading balances to the heir (RC-identity-08), svc-bank asks here whether the account has a
- * confirmed death notice and whether enough of the owner's live recovery keys signed this claim. Only svc-bank may ask;
- * a refusal is answered as a verdict, so the caller refuses the claim with its code. The estates read answers which
- * accounts a person may claim as heir, for the claim room.
- */
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import type { ServiceBodyBindMode } from '@intafaced/contracts';
@@ -18,8 +11,7 @@ import {
 } from '@intafaced/contracts/identity-recovery';
 import { serviceOfRequest, type IdentityS2s } from '../s2s-door.js';
 
-/** The services allowed to ask. */
-export const RECOVERY_CLAIM_VERIFIERS: ReadonlySet<string> = new Set(['svc-bank']);
+const RECOVERY_CLAIM_VERIFIERS: ReadonlySet<string> = new Set(['svc-bank']);
 
 export function registerRecoveryClaimVerifyRoute(
   app: FastifyInstance,

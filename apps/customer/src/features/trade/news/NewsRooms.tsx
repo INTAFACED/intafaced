@@ -1,10 +1,11 @@
 // volt-room: /trade/news
 // volt-room: /trade/calendar
-import { TradeSubNav } from '../../../screens/trade/TradeSubNav';
+import { TradeSubNav } from '../screen/TradeSubNav';
 import { useMemo, useState, type ReactNode } from 'react';
 import { Button, EmptyState } from '@intafaced/ui/lit';
 import { CheckField, ReadingTemplate, SelectField, TextField } from '@intafaced/ui/lit/templates';
 import { newsCopy } from './news-copy';
+import { FeedNotice } from './FeedNotice';
 import {
   allEvents,
   allNews,
@@ -20,27 +21,10 @@ import {
   type NewsItem,
   type Priority,
 } from './news-model';
+import { Stamp } from '../../../shared/Stamp';
 
-/**
- * What the store holds. No vendor feed is connected and no content service is mounted, so nothing is read and both
- * lists are empty; the rooms, filters and notice are real. Items come from the store once it exists, never from a sample.
- */
 const STORED_NEWS: readonly NewsItem[] = [];
 const STORED_EVENTS: readonly CalendarEvent[] = [];
-
-/** The feed.news notice the rooms open with: its sentence and its allowlist code, in one status. */
-function FeedNotice({ text }: { text: string }) {
-  const { t } = newsCopy.useCopy();
-  return (
-    <div className="lt-refusal" data-refusal="parked" role="status">
-      <p className="lt-refusal-title">{t('noticeTitle')}</p>
-      <p className="lt-refusal-body">{text}</p>
-      <p className="lt-ref">
-        {t('code')}: <code>{t('feedCode')}</code>
-      </p>
-    </div>
-  );
-}
 
 function Choice({
   label,
@@ -68,10 +52,6 @@ function Choice({
 const distinct = (values: readonly string[]): ReadonlyArray<readonly [string, string]> =>
   [...new Set(values)].sort().map((value) => [value, value] as const);
 
-/**
- * The categories and languages a person can filter by. They are the filter's own choices, not read from the store, so the
- * filters work on an empty store and read empty; a stored item with another value adds its own choice.
- */
 const CATEGORIES = [
   ['markets', 'categoryMarkets'],
   ['crypto', 'categoryCrypto'],
@@ -171,7 +151,7 @@ export function NewsRoom({ items = STORED_NEWS }: { items?: readonly NewsItem[] 
                   <strong>{item.title}</strong>
                   <span className="lt-hint">
                     {' '}
-                    · {t('source')}: {item.source} · {t('published')}: {item.publishedAt}
+                    · {t('source')}: {item.source} · {t('published')}: <Stamp at={item.publishedAt} />
                   </span>
                 </li>
               ))}
@@ -189,7 +169,6 @@ export function NewsRoom({ items = STORED_NEWS }: { items?: readonly NewsItem[] 
 }
 
 const PRIORITIES: readonly Priority[] = ['low', 'medium', 'high'];
-/** A published actual above its forecast reads up, below reads down (the kit colours `data-dir` inside a room). */
 const DIRECTION: Record<ReturnType<typeof surprise>, 'up' | 'down' | undefined> = {
   above: 'up',
   below: 'down',
@@ -259,7 +238,9 @@ export function CalendarRoom({ events = STORED_EVENTS }: { events?: readonly Cal
               <tbody>
                 {timeline.map((event) => (
                   <tr key={event.id}>
-                    <td data-label={t('time')}>{event.releaseAt}</td>
+                    <td data-label={t('time')}>
+                      <Stamp at={event.releaseAt} />
+                    </td>
                     <td data-label={t('event')}>{event.title}</td>
                     <td data-label={t('priority')}>{t(event.priority)}</td>
                     <td

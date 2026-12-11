@@ -1,10 +1,3 @@
-/**
- * The Fees and convert room's fee versions (J-cex-spot-17 #1-#5): svc-trade's stored owner fee schedule versions
- * (`admin.fees.get`), shown by pair group with their effective times and exact rates, and the proposal a founder edits
- * from the latest version. Bps are integer strings and stay strings; a percent is built with integer string maths, never a
- * float. A proposal is checked here before anything is sent: a blank rate refuses with svc-trade's own typed code
- * (`trade.fee_schedule_blank`) and no request leaves the page. No network and no clock of its own: safe in tests.
- */
 import { applyBuilderDraft, builderDraftFrom, parseBuilderDraft, type BuilderCaps, type BuilderDraftLine } from './builder-fees-model';
 
 export interface FeeVersionRow {
@@ -18,9 +11,7 @@ export interface FeeVersionRow {
 }
 
 export interface FeeHistory {
-  /** The latest stored version number ("0" when none is stored). */
   readonly version: string;
-  /** Every stored version, oldest first. */
   readonly history: readonly FeeVersionRow[];
 }
 
@@ -43,7 +34,6 @@ function parseRow(v: unknown): FeeVersionRow | null {
   };
 }
 
-/** Parse `admin.fees.get`. A body that is not the expected shape returns null: the room refuses it, never half-shows it. */
 export function parseFeeHistory(raw: unknown): FeeHistory | null {
   if (!rec(raw) || !str(raw.version) || !VERSION.test(raw.version) || !Array.isArray(raw.history)) return null;
   const history = raw.history.map(parseRow);
@@ -53,10 +43,6 @@ export function parseFeeHistory(raw: unknown): FeeHistory | null {
 export type VersionState = 'scheduled' | 'current' | 'previous';
 export const STATE_LABEL: Readonly<Record<VersionState, string>> = { scheduled: 'Scheduled', current: 'Current', previous: 'Previous' };
 
-/**
- * Each version's state at `now`, as svc-trade's own lookup picks the one in force: the latest effective time at or before
- * `now` (the higher version on a tie) is current; one that starts after `now` is scheduled; the rest are previous.
- */
 export function versionStates(history: readonly FeeVersionRow[], now: Date): ReadonlyMap<string, VersionState> {
   const at = now.getTime();
   const inForce = [...history]
@@ -67,29 +53,25 @@ export function versionStates(history: readonly FeeVersionRow[], now: Date): Rea
   );
 }
 
-/** The version in force at `now`, or null when none stored has started (the boot schedule applies). */
 export function versionInForce(history: readonly FeeVersionRow[], now: Date): FeeVersionRow | null {
   const states = versionStates(history, now);
   return history.find((r) => states.get(r.version) === 'current') ?? null;
 }
 
-/** The pseudo pair group of a flat schedule: one rate for every market. */
 const EVERY_MARKET = 'every market';
 
-export interface RateRow {
+interface RateRow {
   readonly pairGroup: string;
   readonly tierId: string;
   readonly zeroFee: boolean;
   readonly makerBps: string | null;
   readonly takerBps: string | null;
   readonly makerRebateBps: string | null;
-  /** Null: no minimum, by the owner's explicit choice. */
   readonly minFee: string | null;
 }
 
 const bpsOrNull = (v: unknown): string | null => (str(v) && /^\d{1,4}$/.test(v) ? v : null);
 
-/** The rate rows of one stored schedule: its `rows`, or one row for a flat schedule. */
 function rowsOf(schedule: Readonly<Record<string, unknown>>): RateRow[] {
   if (Array.isArray(schedule.rows)) {
     return schedule.rows.filter(rec).map((row) => ({
@@ -115,19 +97,17 @@ function rowsOf(schedule: Readonly<Record<string, unknown>>): RateRow[] {
   ];
 }
 
-/** Integer bps as an exact percent with its bps: "8" → "0.08% (8 bps)". Null is "not set". */
 export function rateText(bps: string | null): string {
   if (bps === null) return 'not set';
   const n = BigInt(bps);
   return `${n / 100n}.${String(n % 100n).padStart(2, '0')}% (${bps} bps)`;
 }
 
-/** A time as the room writes it: "2026-11-06 10:31:05 UTC". */
 export function shownTime(iso: string): string {
   return `${new Date(iso).toISOString().slice(0, 19).replace('T', ' ')} UTC`;
 }
 
-export interface GroupRateLine {
+interface GroupRateLine {
   readonly version: string;
   readonly state: VersionState;
   readonly effectiveAt: string;
@@ -140,15 +120,12 @@ export interface GroupRateLine {
 
 export interface PairGroupView {
   readonly group: string;
-  /** The markets the latest version shown names for this group; null for the default group (every other market). */
   readonly markets: readonly string[] | null;
   readonly lines: readonly GroupRateLine[];
 }
 
-/** How many versions before the current one the room shows. */
 const PREVIOUS_SHOWN = 5;
 
-/** The versions the room shows, newest first: every scheduled one, the current one, and up to `PREVIOUS_SHOWN` before. */
 export function shownVersions(history: readonly FeeVersionRow[], now: Date): Array<{ row: FeeVersionRow; state: VersionState }> {
   const states = versionStates(history, now);
   const newestFirst = [...history].sort(
@@ -169,7 +146,6 @@ function cell(row: RateRow, which: 'maker' | 'taker'): string {
   return rateText(which === 'maker' ? row.makerBps : row.takerBps);
 }
 
-/** The shown versions regrouped by pair group: one table per group, one line per version and tier. */
 export function pairGroupViews(history: readonly FeeVersionRow[], now: Date): PairGroupView[] {
   const shown = shownVersions(history, now);
   const groups = new Map<string, GroupRateLine[]>();
@@ -207,7 +183,6 @@ export function pairGroupViews(history: readonly FeeVersionRow[], now: Date): Pa
     }));
 }
 
-/** The maker rebate tiers of the version in force (#5): every row, with its rebate or "not set". */
 export function rebateTiers(row: FeeVersionRow | null): Array<{ pairGroup: string; tierId: string; maker: string; rebate: string }> {
   if (!row) return [];
   return rowsOf(row.schedule).map((r) => ({
@@ -223,7 +198,6 @@ export interface TierProgramView {
   readonly snapshotTimeUtc: string | null;
 }
 
-/** The VIP tier programme a schedule carries, or null when it has none ("Thresholds not set"). */
 export function tierProgramOf(schedule: Readonly<Record<string, unknown>>): TierProgramView | null {
   const p = schedule.tierProgram;
   if (!rec(p) || !Array.isArray(p.thresholds)) return null;
@@ -235,32 +209,24 @@ export function tierProgramOf(schedule: Readonly<Record<string, unknown>>): Tier
   };
 }
 
-/** One line for a programme: "test-vip-1 from 500 · snapshot 10:42 UTC". */
 export function tierProgramText(p: TierProgramView): string {
   const tiers = p.thresholds.map((t) => `${t.tierId} from ${t.minVolume30d}`).join(', ');
   return `${tiers} · snapshot ${p.snapshotTimeUtc === null ? 'not set' : `${p.snapshotTimeUtc} UTC`}`;
 }
 
-// ── The proposal ──
-
 export interface ProposalDraft {
-  /** One editable line per (pair group, tier) of the base version that is not a zero-fee row. */
   readonly rates: ReadonlyArray<{
     readonly pairGroup: string;
     readonly tierId: string;
     readonly makerBps: string;
     readonly takerBps: string;
   }>;
-  /** The programme's thresholds, or null when the base version has no programme. */
   readonly thresholds: ReadonlyArray<{ readonly tierId: string; readonly minVolume30d: string }> | null;
   readonly snapshotTimeUtc: string | null;
-  /** "2026-11-06T10:30:00Z" as typed. */
   readonly effectiveAt: string;
-  /** One editable builder fee per (venue, market group) the base version sets (builder-fees-model.ts); absent is none. */
   readonly builderFees?: readonly BuilderDraftLine[];
 }
 
-/** The form a founder starts from: the latest stored version's rates and programme, and no time. */
 export function draftFrom(base: FeeVersionRow): ProposalDraft {
   const program = tierProgramOf(base.schedule);
   return {
@@ -287,24 +253,16 @@ const REASON_MAX = 500;
 
 const refuse = (code: string, message: string): ProposalCheck => ({ ok: false, code, message });
 
-/** A decimal string as an 18-place scaled bigint, for comparing thresholds exactly. */
 function scaled(value: string): bigint {
   const [whole = '0', frac = ''] = value.split('.');
   return BigInt(whole) * 10n ** 18n + BigInt(frac.padEnd(18, '0').slice(0, 18) || '0');
 }
 
-/**
- * The schedule a draft proposes: the base version's schedule with the draft's rates, thresholds and snapshot time put in,
- * everything else kept exactly. Refuses, naming the field, before anything is sent: a blank or malformed rate or threshold
- * with svc-trade's own code (`trade.fee_schedule_blank`), a time that is not a UTC time or is not after `now`, and a
- * short reason. The same draft and base always give the same schedule, so the approval's hash can be worked out again.
- */
 export function buildProposal(
   base: FeeVersionRow,
   draft: ProposalDraft,
   reason: string,
   now: Date,
-  /** The venue's own builder-fee caps, read through svc-trade (`admin.fees.builderCaps`); null when they could not be read. */
   caps: BuilderCaps | null = null,
 ): ProposalCheck {
   const schedule = JSON.parse(JSON.stringify(base.schedule)) as Record<string, unknown>;
@@ -333,7 +291,6 @@ export function buildProposal(
     const program = schedule.tierProgram;
     if (!rec(program) || !Array.isArray(program.thresholds))
       return refuse('trade_ops.fee_row_unknown', 'The base version has no VIP programme. Read the versions again.');
-    // svc-trade's own rule (spot/fee-tiers.ts): each threshold above zero and above the one before it.
     let below = 0n;
     for (const t of draft.thresholds) {
       const value = t.minVolume30d.trim();
@@ -349,13 +306,11 @@ export function buildProposal(
       if (!rec(row)) return refuse('trade_ops.fee_row_unknown', `The base version has no tier ${t.tierId}. Read the versions again.`);
       row.minVolume30d = value;
     }
-    // Blank is a choice svc-trade takes (null: no daily snapshot runs), never filled in for the founder.
     const at = (draft.snapshotTimeUtc ?? '').trim();
     if (at !== '' && !HHMM.test(at))
       return refuse('trade.fee_schedule_blank', 'The snapshot time must be HH:MM in UTC, such as 00:00 or 16:30, or blank for none.');
     program.snapshotTimeUtc = at === '' ? null : at;
   }
-  // Builder fees (J-cex-spot-17 #3): complete, and never above the venue's own cap, as svc-trade checks when it writes.
   const builder = applyBuilderDraft(schedule, draft.builderFees ?? [], caps, base.schedule.builderFees);
   if (!builder.ok) return refuse(builder.code, builder.message);
   const typed = draft.effectiveAt.trim();
@@ -375,7 +330,6 @@ export function buildProposal(
   return { ok: true, schedule, effectiveAt };
 }
 
-/** The proposal as the browser sends it and the console's route reads it back. Null when the body is not that shape. */
 export function parseDraft(raw: unknown): ProposalDraft | null {
   if (!rec(raw) || !Array.isArray(raw.rates) || !str(raw.effectiveAt)) return null;
   const rates = raw.rates.map((r) =>

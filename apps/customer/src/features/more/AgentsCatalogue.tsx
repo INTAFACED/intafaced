@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useApi } from '../session';
 import { useResource, type Resource } from '../../shared/resource';
 import { displayAmount } from '../../shared/money';
-import { Button, Checkbox, Field, Select, Tag } from '@intafaced/ui/lit';
+import { Button, Checkbox, Field, Select, Tag, Text } from '@intafaced/ui/lit';
 import { Details } from './catalogue-parts';
 import { EmptyNote, KitRead as Read, ScrollTable, Section, Waiting } from './volt-parts';
 import {
@@ -26,6 +26,7 @@ import { MadeAgents } from './agent-room/own-agent';
 import { NavigatorOnChain } from './NavigatorOnChain';
 import { downloadCsv, toCsv } from './depth-csv';
 import { usePreferences } from '../../shared/preferences';
+import { RAW_CODE } from '../../shared/failure-words';
 import type { UiLocale } from '../../shared/i18n';
 import { AGENTS_ROUTES_LIST } from '@intafaced/contracts/agents-routes-procedures';
 import { AGENTS_AGENT_GET, AGENTS_AGENT_CATALOGUE } from '@intafaced/contracts/agents-agent-procedures';
@@ -35,7 +36,6 @@ import { dateTimeFormatter } from '@intafaced/i18n/display';
 const KINDS: readonly (AgentKind | 'all')[] = ['all', 'session', 'room', 'staff', 'unwired'];
 const SORTS: readonly CatalogueSort[] = ['catalogue', 'name'];
 
-/** The fee asset an agent's spend cap is counted in: that of the completion routes its tasks run on, as the session panel reads it, when they agree. */
 function capAsset(guardrail: Guardrail, routes: readonly ProcedureOutput<typeof AGENTS_ROUTES_LIST>[number][]): string | null {
   const assets = new Set(
     routes
@@ -65,8 +65,6 @@ export function AgentsCatalogue({
   const [compared, setCompared] = useState<string[] | null>(null);
   const api = useApi();
   const stored = useResource((signal) => api.call(AGENTS_AGENT_CATALOGUE, undefined, { signal }), 'agent-catalogue');
-  // The catalogue is the stored list and nothing else: until it is read there are no cards, and with none stored the
-  // empty state says so (catalogueFromStored).
   const rows = stored.resource.status === 'ready' ? stored.resource.data : [];
   const catalogue = catalogueFromStored(rows);
   const known = (id: string) => AGENT_CATALOGUE.some((agent) => agent.id === id);
@@ -105,7 +103,9 @@ export function AgentsCatalogue({
             const parked = agent.kind === 'unwired' || agent.kind === 'staff';
             return (
               <article key={agent.id} className="lt-region" aria-current={selected === agent.id}>
-                <h3>{label(agent.id)}</h3>
+                <Text as="h3" variant="label">
+                  {label(agent.id)}
+                </Text>
                 <Tag tone={agent.kind === 'session' ? 'accent' : 'neutral'}>{t(`kind_${agent.kind}`)}</Tag>
                 <Tag tone={usable ? 'accent' : 'neutral'}>
                   <span data-testid="agent-status">{usable ? t('enabled') : t('disabled')}</span>
@@ -139,8 +139,6 @@ export function AgentsCatalogue({
                       <Copy k="openRoom" />
                     </a>
                   ) : parked ? (
-                    // An agent no customer can open yet stays in the catalogue with its open button off, and the card
-                    // names its blocker beside it.
                     <Button tone="primary" disabled aria-describedby={`agent-blocker-${agent.id}`}>
                       <Copy k="openSession" />
                     </Button>
@@ -200,7 +198,9 @@ function AgentDetail({
   );
   return (
     <>
-      <h3>{name}</h3>
+      <Text as="h3" variant="label">
+        {name}
+      </Text>
       {about ? <p>{about}</p> : null}
       {agent.kind === 'unwired' || agent.kind === 'staff' ? (
         <p className="lt-muted" role="note">
@@ -264,7 +264,6 @@ function AgentDetail({
   );
 }
 
-/** A tool's declared fields as the service stores them: each name with its type in words, in the stored order. */
 function ShapeFields({ fields }: { fields: Readonly<Record<string, string>> }) {
   return (
     <ul>
@@ -303,10 +302,6 @@ const REFUSALS = [
   'funds_unread',
   'copy_intel.returns_board_refused',
 ] as const;
-/**
- * A guardrail refusal's copy key (`agents.refused.<name>`) as words in `locale`, for a refusal this screen knows; any
- * other message is left to the shared failure copy (null). The typed code itself is read back from the session's log.
- */
 export function refusalKeyWords(message: string, locale: UiLocale): { message: string; language: UiLocale } | null {
   const name = message.startsWith('agents.refused.') ? message.slice('agents.refused.'.length) : null;
   if (name === null || !(REFUSALS as readonly string[]).includes(name)) return null;
@@ -314,13 +309,36 @@ export function refusalKeyWords(message: string, locale: UiLocale): { message: s
   const key = `refusal_${name as (typeof REFUSALS)[number]}` as const;
   return { message: copy.t(key), language: copy.languageFor(key) };
 }
-/** A refusal code as words; a code this screen does not know is shown as the code itself. */
+const RUN_REFUSALS = [
+  'session_run_unset',
+  'session_run_steps_over',
+  'run.ended',
+  'run.paused',
+  'run_not_found',
+  'request_id_replay',
+  'window_unpaid',
+  'provider_failed',
+] as const;
+function knownRefusalWords(code: string): string | null {
+  const name = code.replace(/^agents\.(refused\.)?/, '');
+  if ((REFUSALS as readonly string[]).includes(name)) return agentsCatalogueCopy.t(`refusal_${name as (typeof REFUSALS)[number]}`);
+  if ((RUN_REFUSALS as readonly string[]).includes(name)) return agentsCatalogueCopy.t(`refusal_${name as (typeof RUN_REFUSALS)[number]}`);
+  return null;
+}
 export function refusalWords(code: string): string {
-  const name = code.replace(/^agents\./, '');
-  return (REFUSALS as readonly string[]).includes(name) ? agentsCatalogueCopy.t(`refusal_${name as (typeof REFUSALS)[number]}`) : code;
+  return knownRefusalWords(code) ?? code;
+}
+export function agentRefusal(message: string): { words: string; code: string | null } {
+  if (!RAW_CODE.test(message.trim())) return { words: message, code: null };
+  const code = message.trim();
+  return { words: knownRefusalWords(code) ?? agentsCatalogueCopy.t('refusal_other'), code };
+}
+export function coachReasonWords(
+  reason: 'curriculum_empty' | 'library_import_pending' | 'invented_library' | 'positions_not_decided' | 'advice_forbidden',
+): string {
+  return agentsCatalogueCopy.t(`coach_${reason}`);
 }
 
-/** Two or more metered agents side by side, each column from that agent's own published guardrail. */
 function CompareAgents({ ids, label }: { ids: readonly string[]; label: (id: string) => string }) {
   const api = useApi();
   const { t } = agentsCatalogueCopy.useCopy();
@@ -379,7 +397,6 @@ function CompareAgents({ ids, label }: { ids: readonly string[]; label: (id: str
   );
 }
 
-/** Whether this person may use the agent, and when not, the rule that leaves them out, from its published law. */
 function eligibilityWords(eligibility: Eligibility | undefined): string {
   const { t } = agentsCatalogueCopy;
   if (!eligibility) return t('eligibilityUnstated');

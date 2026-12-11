@@ -895,11 +895,16 @@ test(`${J} #8 either person opens the balance page: the partner's balance with i
     expect(toUnits(await usdt(side.who))).toBe(toUnits(held));
     // Money: the partner account, by the partner's name, with the partner's own time for its figures, and the USDT
     // balance as the partner reports it (the screen groups thousands; none here to undo).
+    const reportedAt = Date.parse((await mainUsdt(side.who)).heldAt.asOf);
     await page.goto('/money');
     await expect(page.getByRole('heading', { name: `In your account at ${PARTNER_BANK}`, exact: true })).toBeVisible();
     const partner = page.getByTestId('source-partner');
     await expect(partner).toContainText('The partner’s own figures.');
     await expect(partner.getByTestId('source-as-of')).toHaveAttribute('datetime', /^\d{4}-\d{2}-\d{2}T/);
+    // The partner's own time: no older than its figure read just before the page, never one it did not give.
+    const shownAt = Date.parse(await partner.getByTestId('source-as-of').getAttribute('datetime'));
+    expect(shownAt, 'the as-of time is the partner’s, read after the figure above').toBeGreaterThanOrEqual(reportedAt - 5_000);
+    expect(shownAt).toBeLessThanOrEqual(Date.now() + 5_000);
     const usdtRow = partner.locator('tr[data-asset="USDT"]');
     await expect(usdtRow.locator('[data-cell="amount"]')).toHaveText(held);
     // The partner account's own lines for USDT, in the bank's activity list: the payment's row, by the partner's

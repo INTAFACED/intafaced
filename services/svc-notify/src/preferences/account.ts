@@ -1,9 +1,3 @@
-/**
- * Account-scoped notification choices: one row per topic and out-of-app
- * channel, plus digest mode and an optional quiet window. Reads are the
- * caller's own rows. A replay of a client request returns the first result.
- */
-
 import { randomUUID } from 'node:crypto';
 import type { ChannelStatus } from '../channels/registry.js';
 import { CHANNEL_IDS, type ChannelId } from '../channels/channel.js';
@@ -58,7 +52,6 @@ type HoldRow = {
 
 export interface CommandLog {
   find(userId: string, procedure: string, clientRequestId: string): Promise<unknown | null>;
-  /** Insert the first result. A conflicting key leaves the first result in place. */
   put(userId: string, procedure: string, clientRequestId: string, result: unknown): Promise<void>;
 }
 
@@ -83,12 +76,7 @@ export type DueHold = {
 export interface HoldStore {
   has(notificationId: string, channel: MuteableChannel): Promise<boolean>;
   hold(input: { userId: string; notificationId: string; channel: MuteableChannel; holdUntil: Date }): Promise<'inserted' | 'exists'>;
-  /** Open holds whose window has ended. Does not mark them released. */
   listDue(now: Date): Promise<readonly DueHold[]>;
-  /**
-   * One summary for this user, covering exactly these still-open hold ids.
-   * The id list is the one the caller locked; the predicate is not applied again.
-   */
   markReleased(userId: string, now: Date, holdIds: readonly string[]): Promise<DigestSummary | null>;
 }
 
@@ -252,7 +240,6 @@ export class AccountPrefs {
     return view;
   }
 
-  /** Used by dispatch. Critical never holds. */
   async holdUntil(userId: string, severity: 'info' | 'action' | 'critical', now: Date): Promise<Date | null> {
     const view = await this.digests.get(userId);
     return holdUntilFor({ mode: view.mode, quiet: view.quietHours, severity, now });

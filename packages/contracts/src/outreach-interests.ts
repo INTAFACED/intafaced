@@ -1,7 +1,6 @@
 import { z } from 'zod';
 import { outreachAudienceSchema, outreachContinuationInputSchema, type OutreachDraft } from './outreach-crm.js';
 
-/** Additions only; omission never removes a selected audience. */
 export const outreachAddInterestsInputSchema = outreachContinuationInputSchema
   .extend({
     requestId: z.string().guid(),

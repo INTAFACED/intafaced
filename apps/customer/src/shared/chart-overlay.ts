@@ -1,13 +1,3 @@
-/**
- * Keeping what is drawn over a Lightweight Charts chart in step with it (J-charts-desk-15: orders on the venue desk's
- * chart). The chart is the library's own object, typed here by the few calls these hooks make, so they know no screen.
- *
- * - `useChartOverlay`: the pointer over the chart and its context menu reach the screen's handlers, and the screen draws
- *   again on a pan, a zoom, a resize and when the price scale or the price pane has moved (new bars rescale it; a study
- *   pane moved above or below it shifts it), read once a second: a chart that doesn't move draws nothing again. Everything is unsubscribed when the chart goes.
- * - `useChartPriceLines`: price lines on the chart's own canvas, drawn again only when their key changes, with the price
- *   scale taking every line in (`useChartPricesInView`), so a line far from the bars stays on the chart to read and to drag.
- */
 import { useEffect, useRef, useState } from 'react';
 import type { ChartValue } from './chart-value';
 import { boxColours } from './box-colours';
@@ -22,10 +12,6 @@ export interface PricePaneHost {
   main: { getPane(): { paneIndex(): number } };
 }
 
-/**
- * Where the price pane sits in the chart, from the host's top: the panes above it (a study moved up) and their separators.
- * The library measures a pane's coordinates from that pane's own top, and the overlay is laid over the whole host.
- */
 export function pricePane(host: PricePaneHost): { index: number; top: number; height: number } {
   const index = host.main.getPane().paneIndex();
   const panes = host.chart.panes();
@@ -35,7 +21,6 @@ export function pricePane(host: PricePaneHost): { index: number; top: number; he
   return { index, top, height };
 }
 
-/** The library draws one pixel between panes. */
 const PANE_SEPARATOR_PX = 1;
 
 export interface OverlayHost {
@@ -51,35 +36,21 @@ export interface OverlayHost {
     createPriceLine(options: Record<string, unknown>): unknown;
     removePriceLine(line: unknown): void;
     applyOptions(options: Record<string, unknown>): void;
-    /** The price at a height in the price pane, null while the series has no bars. */
     coordinateToPrice(y: number): number | null;
-    /** The series' options now: the scale answer the chart set (clearingTop) is kept under the lines' own. */
     options?(): Record<string, unknown>;
   };
   element: HTMLElement;
 }
 
-/** How often the price scale is read for a move with no event of its own: it moves as new bars arrive. */
 const SCALE_READ_MS = 1000;
 
-/** Two heights in the price pane: the prices at both stay the same exactly while the price scale hasn't moved. */
 const SCALE_PROBE_PX = [0, 100] as const;
 
-/**
- * Where the price scale and the price pane sit now, as one value to compare with the last read. The pane's top and height
- * count too: a study pane moved above or below the price pane shifts it with the scale and the host's size unchanged,
- * and every overlay places itself at the pane's top.
- */
 function scaleAt(host: PricePaneHost & { main: Pick<OverlayHost['main'], 'coordinateToPrice'> }): string {
   const pane = pricePane(host);
   return [...SCALE_PROBE_PX.map((y) => String(host.main.coordinateToPrice(y))), pane.top, pane.height].join(',');
 }
 
-/**
- * Subscribes the screen's handlers to the chart's pointer and context menu while `host` is there, and returns a number
- * that changes whenever the overlay should be drawn again. A handler not given when the chart arrives is not subscribed:
- * without `onContextMenu` the chart's own menu stays, and without `onCrosshair` a pointer move draws nothing again.
- */
 export function useChartOverlay(
   host: OverlayHost | null,
   handlers: { onCrosshair?: (param: CrosshairPoint) => void; onContextMenu?: (event: MouseEvent) => void },
@@ -131,20 +102,14 @@ export function useChartOverlay(
   return frame;
 }
 
-/** One line on the chart's canvas. `token` names the colour role (`--if-up`), read from the app's theme when drawn. */
 export interface PriceLineSpec {
   price: ChartValue;
   token: string;
   lineWidth: number;
-  /** The library's line style: 0 solid, 2 dashed. */
   lineStyle: number;
   title: string;
 }
 
-/**
- * Draws `lines` on the chart's main series, again only when `key` changes (it must carry every value the lines draw).
- * `onDrawn`, when given, is handed the library's own lines just drawn, so what it holds can be read back from them.
- */
 export function useChartPriceLines(
   host: OverlayHost | null,
   lines: readonly PriceLineSpec[],
@@ -181,11 +146,6 @@ export function useChartPriceLines(
   );
 }
 
-/**
- * The price scale takes in every one of `prices` as well as the bars, so a line far from them (a stop, a target, an
- * order) stays on the chart to read and to drag; set again only when `key` changes (it must carry every price). An answer
- * the chart already gives (a band kept clear at the top, clearingTop) is kept under it, and given back after.
- */
 export function useChartPricesInView(host: OverlayHost | null, prices: readonly ChartValue[], key: string): void {
   const latest = useRef(prices);
   latest.current = prices;
@@ -201,15 +161,10 @@ export function useChartPricesInView(host: OverlayHost | null, prices: readonly 
 
 interface Autoscale {
   priceRange: { minValue: number; maxValue: number } | null;
-  /** Pixels the scale leaves free above the highest and below the lowest price, beside its own margins. */
   margins?: { above: number; below: number };
 }
 type Provider = (original: () => Autoscale | null) => Autoscale | null;
 
-/**
- * The price scale's range with every one of `prices` in it as well as the bars'. The library answers a null range (not
- * only a null answer) while the series has no bars yet; reading through it would throw inside the chart's paint.
- */
 export function takingIn(prices: readonly number[], under?: Provider): (original: () => Autoscale | null) => Autoscale {
   return (original) => {
     const base = under ? under(original) : original();
@@ -219,10 +174,6 @@ export function takingIn(prices: readonly number[], under?: Provider): (original
   };
 }
 
-/**
- * The scale's own answer, with a band `above()` pixels tall kept free at the plot's top: no bar and no line taken into
- * view is drawn in it, so a strip laid over the plot there (the perp desk's order strip) covers nothing drawn.
- */
 export function clearingTop(above: () => number): Provider {
   return (original) => {
     const base = original();

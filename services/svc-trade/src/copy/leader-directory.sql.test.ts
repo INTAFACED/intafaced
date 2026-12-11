@@ -1,6 +1,3 @@
-/**
- * COPYLEADERS acceptance. Postgres via TEST_DATABASE_URL. Does not start Docker.
- */
 import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -69,7 +66,6 @@ describe('copy leader directory and events', () => {
   }, 30_000);
 
   beforeEach(async () => {
-    // order_events refuses TRUNCATE. Same reset as the other copy SQL suites.
     await truncateTradeExceptOrderEvents(db!.sql);
   });
 

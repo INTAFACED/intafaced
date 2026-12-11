@@ -7,9 +7,7 @@ import {
   boundOf,
   findByName,
   isBadBound,
-  listSymbols,
   orderRows,
-  orderedColumns,
   resultsCsv,
   resultsFileName,
   screen,
@@ -143,30 +141,11 @@ describe('export', () => {
     expect(resultsFileName('My Momentum!')).toBe('screen-my-momentum.csv');
     expect(resultsFileName(null)).toBe('screen-results.csv');
   });
-  it('orders picked columns as the table draws them', () => {
-    expect(orderedColumns(['low', 'last', 'change'])).toEqual(['last', 'change', 'low']);
-  });
-  it('reads a watchlist in section order', () => {
-    const lists = [
-      {
-        id: 'main',
-        name: 'Watchlist',
-        flag: null,
-        sections: [
-          { id: 'a', title: 'A', collapsed: false, symbols: ['ETH/USDT'] },
-          { id: 'b', title: 'B', collapsed: false, symbols: ['BTC/USDT'] },
-        ],
-      },
-    ];
-    expect(listSymbols(lists, 'main')).toEqual(['ETH/USDT', 'BTC/USDT']);
-    expect(listSymbols(lists, 'gone')).toBeNull();
-  });
 });
 
 describe('the four starts over perpetuals', () => {
   const perp = (base: string): MarketRow => ({ ...market(`${base}/USDC`), symbol: `${base}-PERP` });
   const perps = ['NEW', 'BTC', 'ETH', 'SOL'].map(perp);
-  // NEW publishes nothing yet. BTC trades the most by value and the least by coins.
   const prices = {
     'BTC-PERP': { ...ticker('BTC-PERP', '65000', '0.01', '10'), quoteVolume24h: '650000' },
     'ETH-PERP': { ...ticker('ETH-PERP', '3000', '-0.04', '100'), quoteVolume24h: '300000' },

@@ -35,7 +35,6 @@ const ADA: &str = "11111111-1111-4111-8111-111111111111";
 const BOB: &str = "22222222-2222-4222-8222-222222222222";
 const INVITE: &str = "cccccccc-cccc-4ccc-8ccc-cccccccccccc";
 
-/// svc-ledger's freeze as a test sets it.
 #[derive(Clone)]
 enum Reading {
     Read(bool, Option<&'static str>),
@@ -148,7 +147,6 @@ fn mutate(b: &Bank, user: &str, path: &str, input: &str) -> (u16, Json) {
     send(b, "POST", &format!("/trpc/{path}"), input, person(user))
 }
 
-/// The refusal's own code (`cause.code`), or `ok`.
 fn code(answer: &(u16, Json)) -> String {
     let cause = answer
         .1
@@ -163,7 +161,6 @@ fn code(answer: &(u16, Json)) -> String {
     }
 }
 
-/// A person held at the TEST partner with TEST 100 EUR in their main balance.
 fn partner_held(b: &Bank, user: &str) {
     assert_eq!(
         mutate(b, user, "testPartner.set", r#"{"custody":"off"}"#).0,
@@ -179,7 +176,6 @@ fn spend(b: &Bank, user: &str, id: &str, amount: &str) -> String {
     code(&mutate(b, user, "testPartner.spend", &input))
 }
 
-/// The partner's own book on loopback: the person's moves and their EUR balance.
 fn book(b: &Bank, user: &str) -> (usize, String) {
     let account = format!(r#"{{"account":{{"venueId":"test-partner-bank","owner":"{user}"}}}}"#);
     let (status, moves) = send(b, "POST", "/test-partner/moves", &account, Vec::new());
@@ -212,8 +208,7 @@ fn stop(db: &TestDb, partner: &str, kinds: &[&str]) {
 }
 
 fn db() -> Option<TestDb> {
-    let db = TestDb::new()?;
-    db.migrated();
+    let db = TestDb::new_migrated()?;
     Some(db)
 }
 
@@ -234,7 +229,6 @@ fn test_partner_spend_obeys_the_posting_freeze_and_refuses_a_person_with_no_mone
         );
     }
     b.freeze.to(Reading::Read(true, None));
-    // The partner moved nothing while frozen; the fund is its only move.
     assert_eq!(book(&b, ADA), (1, "\"100\"".to_owned()));
     assert_eq!(spend(&b, ADA, "spend-frozen-1", "30"), "ok");
     assert_eq!(book(&b, ADA), (2, "\"70\"".to_owned()));
@@ -250,20 +244,17 @@ fn the_operators_partner_stop_refuses_a_partner_move_while_posting_is_enabled_mo
     stop(&db, "test-partner", &["card_capture", "bank_move"]);
     assert_eq!(spend(&b, ADA, "move-stopped", "20"), "bank.partner_stopped");
     assert_eq!(book(&b, ADA), (1, "\"100\"".to_owned()));
-    // Another partner's row stops nothing here; another kind stopped alone leaves bank moves open.
     stop(&db, "test-partner", &[]);
     stop(&db, "other-partner", &["bank_move"]);
     stop(&db, "test-partner", &["card_hold"]);
     assert_eq!(spend(&b, ADA, "move-stopped", "20"), "ok");
     assert_eq!(spend(&b, ADA, "move-stopped", "20"), "ok");
     assert_eq!(book(&b, ADA), (2, "\"80\"".to_owned()));
-    // Lifting the stop never lifts the freeze.
     b.freeze.to(Reading::Read(false, Some("person")));
     assert_eq!(
         spend(&b, ADA, "move-stopped-frozen", "5"),
         "bank.posting_frozen"
     );
-    // A stop that cannot be read refuses by name, before the freeze is asked.
     db.client()
         .batch_execute("ALTER TABLE bank.partner_stops RENAME TO partner_stops_moved")
         .unwrap();
@@ -368,7 +359,6 @@ fn a_refusal_the_desk_cannot_count_is_still_refused_and_nothing_moves() {
     assert_eq!(book(&b, ADA), (1, "\"100\"".to_owned()));
 }
 
-/// The open business invite the age door may age, made at a known time.
 fn invite(db: &TestDb) {
     let mut c = db.client();
     c.batch_execute(
@@ -467,7 +457,6 @@ fn open_ages_the_named_invite_once_unsigned_a_v1_signature_edited_after_signing_
             "2026-11-29T09:57:55.000Z".to_owned()
         )
     );
-    // An invite this door may not age under that subject, and a subject it does not age, age nothing.
     let pot = body.replace("business-invite", "shared-pot-invite");
     assert_eq!(age(&b, &pot, signed("local-test-stack", &pot)).0, 404);
     let loan = body.replace("business-invite", "loan");
@@ -562,7 +551,6 @@ fn open_ages_no_scheduled_transfer_that_is_not_active() {
 
 const REQUEST: &str = "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee";
 
-/// A personal request from Ada to Bob, at a known time, in `status` and with `claim` as its claim in flight.
 fn personal_request(db: &TestDb, status: &str, claim: Option<&str>) {
     let tx: Option<&str> = (status == "paid").then_some("ledger-tx-age-door");
     db.client()
@@ -638,7 +626,6 @@ fn open_ages_no_personal_request_that_is_settled_or_claimed_by_a_pay() {
     }
 }
 
-/// #10063: a usage payment already made is answered as made while the posting freeze is on, and nothing moves again.
 #[test]
 fn a_usage_payment_already_made_is_answered_as_made_while_the_posting_freeze_is_on() {
     let Some(db) = db() else { return };
@@ -672,7 +659,6 @@ fn a_usage_payment_already_made_is_answered_as_made_while_the_posting_freeze_is_
     assert_eq!(replay, first, "{}", replay.compact());
     assert_eq!(book(&b, ADA), (2, "\"90\"".to_owned()));
 
-    // A new charge under the freeze is still refused, and nothing moves.
     let other = body.replace("frozen-replay-1", "frozen-replay-2");
     let (status, refused) = pay(&other);
     assert_eq!(status, 200, "{}", refused.compact());
@@ -684,7 +670,6 @@ fn a_usage_payment_already_made_is_answered_as_made_while_the_posting_freeze_is_
     );
     assert_eq!(book(&b, ADA), (2, "\"90\"".to_owned()));
 
-    // The same key on other terms is no payment made: it is not answered as one.
     let changed = body.replace(r#""amount":"10""#, r#""amount":"11""#);
     let (status, _) = pay(&changed);
     assert_eq!(status, 503);

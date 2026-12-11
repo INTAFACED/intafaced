@@ -58,7 +58,7 @@ type StaffRow = {
 const STAFF_COLUMNS = `id, email::text AS email, display_name, user_id, status, role_ids, invited_by, invited_at, activated_at,
   disabled_at, last_sign_in_at, version`;
 
-export function staffEntryOf(row: StaffRow): StaffEntry {
+function staffEntryOf(row: StaffRow): StaffEntry {
   return {
     staffId: row.id,
     userId: row.user_id,
@@ -75,15 +75,14 @@ export function staffEntryOf(row: StaffRow): StaffEntry {
   };
 }
 
-export const tokenHashOf = (token: string): string => createHash('sha256').update(token).digest('hex');
-export const staffPayloadHash = (text: string): string => `sha256:${createHash('sha256').update(text).digest('hex')}`;
+const tokenHashOf = (token: string): string => createHash('sha256').update(token).digest('hex');
+const staffPayloadHash = (text: string): string => `sha256:${createHash('sha256').update(text).digest('hex')}`;
 
 export interface StaffDirectoryDeps {
   readonly sql: Sql;
   readonly approvals: Pick<ActionApprovalService, 'consume'>;
   readonly mail: PasswordResetMail | undefined;
   readonly inviteTtlSeconds: number | undefined;
-  /** Makes the invited person's account and runs `claim` in the same transaction (`AuthService.registerInvitedStaff`). */
   readonly registerAccount: (
     input: { email: string; password: string; deviceKey?: string | null },
     claim: (tx: Queryable, userId: string) => Promise<void>,
@@ -103,10 +102,6 @@ export class StaffDirectory {
     return { staff: rows.map(staffEntryOf), nextCursor: null, asOf: this.now().toISOString() };
   }
 
-  /**
-   * Invite one named person, spending the approval a second person gave for exactly this invite. The mail with the
-   * one-time link is sent after the invite commits; a failed send leaves the invite and says so.
-   */
   async invite(actorId: string, raw: unknown): Promise<{ staff: StaffEntry; mailed: boolean; approverId: string; auditId: string }> {
     const read = readStaffInvite(raw);
     if (!read.ok) {
@@ -117,7 +112,6 @@ export class StaffDirectory {
     const ttl = this.deps.inviteTtlSeconds;
     if (ttl === undefined) throw new StaffDirectoryError('the owner has not set how long an invite lasts', IDENTITY_STAFF_INVITE_TTL_UNSET);
     if (input.roleIds.length > 0) {
-      // Roles are granted with their own change (`identity.roles.assign`) once roles exist; an invite names none yet.
       throw new StaffDirectoryError('roles are given after the person joins', 'identity.staff_permission_invalid');
     }
     const subject = staffChangeApprovalSubject('identity.staff.invite', input);
@@ -199,14 +193,12 @@ export class StaffDirectory {
     return { staff, expiresAt: t.expires_at };
   }
 
-  /** Who a first-connection link is for. Unknown, used and expired links answer the same. */
   async invitation(token: string): Promise<StaffInvitation> {
     const open = await this.openToken(this.deps.sql, token, false);
     if (!open) return { state: 'invalid', code: IDENTITY_STAFF_INVITE_INVALID };
     return { state: 'open', email: open.staff.email, displayName: open.staff.display_name, expiresAt: open.expiresAt.toISOString() };
   }
 
-  /** The invited person sets their own password: their account is made, the token spent and the record active, at once. */
   async accept(token: string, password: string, deviceKey?: string | null): Promise<StaffEntry> {
     const peek = await this.openToken(this.deps.sql, token, false);
     if (!peek) throw new StaffDirectoryError('This invite link is not valid any more', IDENTITY_STAFF_INVITE_INVALID);

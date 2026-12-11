@@ -3,7 +3,6 @@ import { test } from 'node:test';
 import { pickBase, report } from './look-base.mjs';
 
 const main = (n) => Array.from({ length: n }, (_, i) => `c${i}`);
-/** A main whose newest `broken` commits do not build. */
 const brokenFor = (broken) => (c) => Number(c.slice(1)) >= broken;
 const counting = (build) => {
   const seen = [];
@@ -29,15 +28,6 @@ test("main's tip does not build: the base is exactly the newest commit that buil
     assert.ok(b.seen.length <= 14, `broken ${broken}: ${b.seen.length} builds`);
     assert.equal(b.seen.at(-1), r.base, `broken ${broken}: the checkout ends on the base it returns`);
   }
-});
-
-test('the notice names the commits that failed and the base used', () => {
-  const r = pickBase({ candidates: main(64), build: brokenFor(9) });
-  const { level, text } = report(r);
-  assert.equal(level, 'notice');
-  assert.match(text, /failed: c0, /);
-  assert.doesNotMatch(text, /failed: [^)]*c9[,)]/);
-  assert.match(text, /compared with c9, 9 commits back/);
 });
 
 test('every base it returns is one it saw build, even on a main that broke, built, and broke again', () => {

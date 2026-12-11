@@ -1,5 +1,4 @@
 import {
-  useEffect,
   useMemo,
   useRef,
   useState,
@@ -15,6 +14,7 @@ import { everyMarket, fmtAmount, fmtPct, fmtPrice, refusalCopy, useMarketCatalog
 import { compareDecimal } from '../../data/decimal';
 import { navigate } from '../../app/location';
 import { useSession } from '../session';
+import { useTimeout, useWhenSet } from '../../shared/outside';
 import { watchlistsCopy } from './copy';
 import { chartHrefFor, WATCHLIST_DRAG_TYPE } from './links';
 import {
@@ -53,7 +53,6 @@ const COLUMN_LABEL: Record<WatchlistColumn, 'Market' | 'Last' | 'Change 24h' | '
   volume: 'Volume 24h',
 };
 
-/** The reason a refused write carries, as the words a person reads. */
 type RefusalKey = 'Cap unset symbols' | 'Cap unset lists' | 'Cap exceeded' | 'Version conflict' | 'Not saved';
 function refusalWords(code: string): RefusalKey {
   if (code === 'identity.watchlist_symbol_cap_unset') return 'Cap unset symbols';
@@ -79,42 +78,52 @@ interface Notice {
   text: string;
 }
 
-/** Quote cells read the live ticker; a tick that moved is coloured for a moment (up or down). */
-function useTicks(tickers: Readonly<Record<string, TickerRow>> | undefined): Record<string, 'up' | 'down'> {
-  const [ticks, setTicks] = useState<Record<string, 'up' | 'down'>>({});
-  const seen = useRef<Record<string, string>>({});
-  const timers = useRef<number[]>([]);
-  useEffect(() => {
-    if (!tickers) return;
-    const moved: Record<string, 'up' | 'down'> = {};
-    for (const [symbol, ticker] of Object.entries(tickers)) {
+type Tick = 'up' | 'down';
+type TickEnd = { moved: Record<string, Tick>; at: number; wait: number };
+const TICK_MS = 1500;
+
+function useTicks(tickers: Readonly<Record<string, TickerRow>> | undefined): Record<string, Tick> {
+  const [memory, setMemory] = useState<{
+    tickers: typeof tickers;
+    seen: Record<string, string>;
+    ticks: Record<string, Tick>;
+    ends: TickEnd[];
+  }>(() => ({ tickers: undefined, seen: {}, ticks: {}, ends: [] }));
+  if (tickers !== memory.tickers) {
+    const seen = { ...memory.seen };
+    const moved: Record<string, Tick> = {};
+    for (const [symbol, ticker] of Object.entries(tickers ?? {})) {
       const last = ticker.last;
       if (last === null) continue;
-      const before = seen.current[symbol];
+      const before = seen[symbol];
       if (before !== undefined) {
         const order = compareDecimal(last, before);
         if (order !== null && order !== 0) moved[symbol] = order > 0 ? 'up' : 'down';
       }
-      seen.current[symbol] = last;
+      seen[symbol] = last;
     }
-    if (Object.keys(moved).length === 0) return;
-    setTicks((now) => ({ ...now, ...moved }));
-    const timer = window.setTimeout(() => {
-      setTicks((now) => {
-        const next = { ...now };
-        for (const symbol of Object.keys(moved)) if (next[symbol] === moved[symbol]) delete next[symbol];
-        return next;
-      });
-    }, 1500);
-    timers.current.push(timer);
-  }, [tickers]);
-  useEffect(() => {
-    const pending = timers.current;
-    return () => {
-      for (const timer of pending) window.clearTimeout(timer);
-    };
-  }, []);
-  return ticks;
+    if (Object.keys(moved).length === 0) setMemory({ ...memory, tickers, seen });
+    else {
+      const at = Date.now() + TICK_MS;
+      const previous = memory.ends[memory.ends.length - 1];
+      const end = { moved, at, wait: previous ? Math.max(0, at - previous.at) : TICK_MS };
+      setMemory({ tickers, seen, ticks: { ...memory.ticks, ...moved }, ends: [...memory.ends, end] });
+    }
+  }
+  const next = memory.ends[0] ?? null;
+  useTimeout(
+    () =>
+      setMemory((now) => {
+        const [ended, ...ends] = now.ends;
+        if (!ended) return now;
+        const ticks = { ...now.ticks };
+        for (const symbol of Object.keys(ended.moved)) if (ticks[symbol] === ended.moved[symbol]) delete ticks[symbol];
+        return { ...now, ticks, ends };
+      }),
+    next ? next.wait : null,
+    next,
+  );
+  return memory.ticks;
 }
 
 function Quote({ row, column, tickSize }: { row: WatchRow; column: Exclude<WatchlistColumn, 'symbol'>; tickSize: string | null }) {
@@ -136,7 +145,6 @@ function DetailRow({ label, value }: { label: string; value: string }) {
   );
 }
 
-/** The symbol's statistics and market rules. A stat the service does not serve reads 'not served', never zero. */
 function Details({ row, onClose }: { row: WatchRow; onClose: () => void }) {
   const { t } = watchlistsCopy.useCopy();
   const { ticker, market } = row;
@@ -171,14 +179,9 @@ function Details({ row, onClose }: { row: WatchRow; onClose: () => void }) {
 }
 
 export interface WatchlistPanelProps {
-  /** The chart workbench the rows open into (`?w=`), so a row click keeps that workbench's interval. */
   workbench: string;
 }
 
-/**
- * Watchlists beside the chart: named lists kept on the account (every device sees them), with sections, a sort and column
- * widths kept on this device, live quotes, and CSV in and out. A click or a drag of a row opens its chart.
- */
 export function WatchlistPanel({ workbench }: WatchlistPanelProps) {
   const { t } = watchlistsCopy.useCopy();
   const { userId } = useSession();
@@ -199,7 +202,6 @@ export function WatchlistPanel({ workbench }: WatchlistPanelProps) {
   const [newTitle, setNewTitle] = useState('');
   const [details, setDetails] = useState<string | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
-  // A new object per pick, so the same file picked twice is read twice.
   const [pendingImport, setPendingImport] = useState<{ text: string } | null>(null);
 
   const list = store.value.find((item) => item.id === selectedId) ?? store.value[0] ?? null;
@@ -212,10 +214,6 @@ export function WatchlistPanel({ workbench }: WatchlistPanelProps) {
     if (persist) writeWatchlistView(userId, next);
   };
 
-  /**
-   * Commits one change. The change is computed from the record as it stands when the write is sent (`update`), so a write queued
-   * behind another never restores a stale copy. A refusal says why nothing changed.
-   */
   const save = async (update: RecordUpdate<WatchlistsValue>): Promise<boolean> => {
     const result = await store.commit(update);
     if (result.ok) return true;
@@ -223,10 +221,6 @@ export function WatchlistPanel({ workbench }: WatchlistPanelProps) {
     return false;
   };
 
-  /**
-   * The list an add goes to, on the record being written: the selected one, or a new "Watchlist" when there is none. The section
-   * is the one chosen, when it is still there, else the list's first.
-   */
   const listsWithTarget = (base: WatchlistsValue): { lists: WatchlistsValue; listId: string; sectionId: string } | null => {
     const current = base.find((item) => item.id === selectedId) ?? base[0];
     if (current) {
@@ -244,7 +238,6 @@ export function WatchlistPanel({ workbench }: WatchlistPanelProps) {
       setNotice({ tone: 'warn', text: t('Already listed', { symbol: market.symbol }) });
       return;
     }
-    // Set inside the updater, which runs when the write is sent (not here): the cast keeps the type after the await.
     let target = null as { listId: string; name: string } | null;
     const saved = await save((latest) => {
       const picked = listsWithTarget(latest);
@@ -338,8 +331,6 @@ export function WatchlistPanel({ workbench }: WatchlistPanelProps) {
       setNotice({ tone: 'warn', text: t('Import too large') });
       return;
     }
-    // Rows are checked against the listing, so the file is read on the render that has it (the effect below): a file picked
-    // before the listing arrives waits for it rather than refusing every row as unknown.
     setPendingImport({ text: await file.text() });
   };
 
@@ -382,20 +373,17 @@ export function WatchlistPanel({ workbench }: WatchlistPanelProps) {
     }
   };
 
-  // A picked file is read once the listing has settled: checked against it when it arrives, refused when it cannot be read.
-  useEffect(() => {
-    if (pendingImport === null) return;
-    if (markets.status === 'loading') {
-      setNotice({ tone: 'ok', text: t('Import waits for markets') });
-      return;
-    }
+  const waiting = pendingImport !== null && markets.status === 'loading' ? pendingImport : null;
+  const [toldWaiting, setToldWaiting] = useState<{ text: string } | null>(null);
+  if (waiting !== toldWaiting) {
+    setToldWaiting(waiting);
+    if (waiting) setNotice({ tone: 'ok', text: t('Import waits for markets') });
+  }
+  useWhenSet(pendingImport !== null && markets.status !== 'loading' ? pendingImport : null, (picked) => {
     setPendingImport(null);
-    void runImport(pendingImport.text);
-    // runImport reads the render it is called from; only a new file or the listing settling starts it.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [pendingImport, markets.status]);
+    void runImport(picked.text);
+  });
 
-  // The separator also takes the arrow keys: 8 pixels a press, kept on this device.
   const nudgeResize = (event: ReactKeyboardEvent<HTMLSpanElement>, column: WatchlistColumn) => {
     if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
     event.preventDefault();
@@ -408,7 +396,6 @@ export function WatchlistPanel({ workbench }: WatchlistPanelProps) {
     writeWatchlistView(userId, next);
   };
 
-  // Column widths follow the pointer while a separator is dragged, and are kept on this device when it lets go.
   const startResize = (event: ReactPointerEvent<HTMLSpanElement>, column: WatchlistColumn) => {
     event.preventDefault();
     const th = event.currentTarget.parentElement as HTMLElement;
@@ -446,7 +433,6 @@ export function WatchlistPanel({ workbench }: WatchlistPanelProps) {
 
   const detailRow = details && list ? findRow(list, details, listing, tickerMap) : null;
   const signedOut = store.status === 'signed-out';
-  // Nothing that changes the lists is offered while a save is on its way, or before the lists have been read.
   const locked = store.busy || store.status !== 'ready';
 
   return (

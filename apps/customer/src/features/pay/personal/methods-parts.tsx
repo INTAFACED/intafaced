@@ -7,15 +7,8 @@ import type { Resource } from '../../../shared/resource';
 import { uiCopy, uiMessage } from '../../../shared/ui-copy';
 import { payAuthoredMessage, payCopy } from '../copy';
 
-/**
- * The Payment methods room's parts, drawn from the kit: a section, a read's loading, refusal and empty states, a notice,
- * the record window, a status word and a change the person reviews before it is sent. They say what the old shared Pay
- * parts said, word for word.
- */
-
 type Failed = Extract<ApiResult<unknown>, { ok: false }>;
 
-/** A read or a change that was refused, in the service's words, with sign in or try again where either helps. */
 export function MethodsFailure({ result, retry }: { result: Failed; retry?: () => void }) {
   const { t, languageFor, requestedLocale } = uiCopy.useCopy();
   const pay = payCopy.useCopy();
@@ -47,7 +40,6 @@ export function MethodsFailure({ result, retry }: { result: Failed; retry?: () =
   );
 }
 
-/** One read: its skeleton while it loads, its refusal, its empty line, or its rows. */
 export function MethodsLoad<T>({
   resource,
   retry,
@@ -71,7 +63,6 @@ export function MethodsLoad<T>({
   return <>{children(resource.data)}</>;
 }
 
-/** A section of the room: its heading, which the index links to, a line under it, and its rows. */
 export function MethodsSection({
   id,
   title,
@@ -92,7 +83,6 @@ export function MethodsSection({
   );
 }
 
-/** Something the person should know before they change anything, named by its title. */
 export function MethodsNotice({ title, children }: { title: string; children: string }) {
   return (
     <section aria-label={title}>
@@ -101,7 +91,6 @@ export function MethodsNotice({ title, children }: { title: string; children: st
   );
 }
 
-/** How many records the read returned; a full read says more may exist and offers to read up to `max`. */
 export function MethodsPages({
   count,
   limit,
@@ -131,7 +120,6 @@ export function MethodsPages({
   );
 }
 
-/** A record's state as the service names it ("enabled", "active"), its underscores as spaces. */
 export function MethodStatus({ value }: { value: string }) {
   const status = ['failed', 'rejected', 'cancelled', 'disabled'].includes(value)
     ? 'failed'
@@ -148,7 +136,6 @@ export function MethodStatus({ value }: { value: string }) {
   );
 }
 
-/** What the service said about a change: confirmed (the room shows the new state itself), or its refusal. */
 function ChangeResult({ result, title }: { result: ApiResult<unknown> | null; title: string }) {
   if (!result) return null;
   return result.ok ? (
@@ -160,11 +147,6 @@ function ChangeResult({ result, title }: { result: ApiResult<unknown> | null; ti
   );
 }
 
-/**
- * A change the person opens, reads and then confirms: the button opens a sheet with the review; the sheet's own button,
- * named the same, sends it. An answer for a review that was closed or replaced is dropped (`current` says whether the
- * review that asked is still the open one).
- */
 export function ReviewedChange<T>({
   title,
   description,
@@ -203,7 +185,6 @@ export function ReviewedChange<T>({
       const outcome = await perform(current);
       if (!current()) return;
       setResult(outcome);
-      // Done, or an answer that is unknown: close the review so the outcome under the button is not covered.
       if (outcome.ok || outcome.reason === 'uncertain') {
         reviewId.current += 1;
         setOpened(false);

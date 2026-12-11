@@ -1,4 +1,3 @@
-// The look gate's TEST account, written in plain JavaScript for the gate (tooling/ci/look-gate): the parts the recording uses.
 declare module '*/look-gate/fixture-answer.mjs' {
   export function fixtureAnswer(
     href: string,
@@ -8,4 +7,8 @@ declare module '*/look-gate/fixture-answer.mjs' {
   ): { status: number; json: unknown } | null;
   export const SIGNED_OUT: string[];
   export const VIEW: Record<string, unknown>;
+}
+
+declare module '*/look-gate/kit-set.mjs' {
+  export const KIT_CONFIG: { oldNames: string; deskSet: Record<string, string>; controlWrapper: string };
 }

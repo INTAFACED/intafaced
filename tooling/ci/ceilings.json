@@ -1,0 +1,29 @@
+{
+  "about": "Each won number's ceiling (max) and room (how far above its count `node tooling/ci/ceilings.mjs --tighten` sets it). tooling/ci/ceilings.mjs counts each number and CI's Rules from main job (and, for wire bytes, measured on the built Customer app, its Typecheck & build job) fails a change over a ceiling, or one raising or dropping a ceiling here (project-state#4696). Ceilings only fall.",
+  "numbers": {
+    "comment lines": {
+      "max": 24262,
+      "room": 1500
+    },
+    "suppressions": {
+      "max": 311,
+      "room": 5
+    },
+    "product lines": {
+      "max": 1759902,
+      "room": 60000
+    },
+    "test cases": {
+      "max": 28104,
+      "room": 300
+    },
+    "wire bytes": {
+      "max": 437010,
+      "room": 10000
+    },
+    "markdown lines": {
+      "max": 4044,
+      "room": 100
+    }
+  }
+}

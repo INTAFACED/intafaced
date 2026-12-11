@@ -1,10 +1,4 @@
-/**
- * Operator kill-switch mutate dual-control. Missing/same confirm refuses.
- * Matching halt and ledger freeze already require two distinct operators;
- * one-operator kill at this door is the same lie as one-operator halt.
- * Confirmer is a named identity on the body — the edge does not invent a second caller.
- */
-export const MISSING_OPERATOR = 'missing_operator' as const;
+const MISSING_OPERATOR = 'missing_operator' as const;
 
 export class DualControlError extends Error {
   readonly code = MISSING_OPERATOR;
@@ -21,7 +15,7 @@ export function readConfirmOperatorId(cmd: { readonly confirmOperatorId?: string
   return trimmed.length === 0 ? null : trimmed;
 }
 
-export function dualControlRefuse(
+function dualControlRefuse(
   operatorId: string | null,
   confirmOperatorId: string | null,
 ): { readonly code: typeof MISSING_OPERATOR; readonly message: string } | null {

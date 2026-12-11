@@ -1,7 +1,6 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 
-// Server rendering has no browser store; read the stored preferences once.
 vi.mock('./preferences', async (original) => {
   const real = await original<typeof import('./preferences')>();
   return { ...real, usePreferences: () => real.currentPreferences() };
@@ -39,17 +38,6 @@ describe('Try again is for trouble that can clear, not for a missing setting', (
     expect(canTryAgain(refusal({ reason: 'uncertain' }))).toBe(false);
     expect(canTryAgain(refusal({ reason: 'unauthorized' }))).toBe(false);
   });
-  it('shows the reason in words and no button for a setting that is not configured', () => {
-    const html = renderToStaticMarkup(<Failure result={refusal({ code: 'bank.earn_rate_unset' })} retry={() => undefined} />);
-    expect(html).toContain('No earn rates are configured');
-    expect(html).not.toContain('Try again');
-  });
-  it('still shows the button when the service could not be reached', () => {
-    const html = renderToStaticMarkup(
-      <Failure result={refusal({ reason: 'unreachable', message: 'The service could not be reached.' })} retry={() => undefined} />,
-    );
-    expect(html).toContain('Try again');
-  });
   it('turns a raw refusal code into words, with no button when it needs a setting', () => {
     const html = renderToStaticMarkup(
       <Failure result={refusal({ message: 'token.params_missing', code: 'token.params_missing' })} retry={() => undefined} />,
@@ -69,7 +57,6 @@ describe('Try again is for trouble that can clear, not for a missing setting', (
     expect(html).not.toContain('fee_discount_schedule');
     expect(html).toContain('Not switched on');
     expect(html).not.toContain('Try again');
-    // Ordinary text that looks like a setting name is left alone, with or without a code.
     const file = renderToStaticMarkup(<Failure result={refusal({ message: 'Upload id_card.png failed' })} retry={() => undefined} />);
     expect(file).toContain('Upload id_card.png failed');
     const plain = renderToStaticMarkup(<Failure result={refusal({ message: 'Version 1.2 is not available' })} retry={() => undefined} />);

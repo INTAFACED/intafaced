@@ -1,9 +1,3 @@
-/**
- * Public HTTP doors hitch G-data refuses onto the live tape.
- * svc-ws holds no EDGE_PRINCIPAL_SECRET. C4 L2 SBE and TradeHub stay the
- * sold product. Never withdrawHold. sbe-l2-tape / trade/hub / routes.ts
- * are not recut.
- */
 import type { FastifyInstance } from 'fastify';
 import { refuseLiveTapeData, type TapeLabelRefusal } from './tape-label-refuse.js';
 
@@ -27,7 +21,7 @@ export type TapeLabelDoorBody = {
   readonly channel?: string | null;
 };
 
-export function handleTapeLabelDoor(body: TapeLabelDoorBody): TapeLabelRefusal | { readonly ok: true } {
+function handleTapeLabelDoor(body: TapeLabelDoorBody): TapeLabelRefusal | { readonly ok: true } {
   const extra = refuseLiveTapeData(body);
   if (extra) return extra;
   return { ok: true };

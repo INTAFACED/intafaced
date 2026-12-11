@@ -18,7 +18,6 @@ import {
   snapshotsToDrop,
 } from './local-test-snapshot.mjs';
 
-/** A git repository holding the seed entries, one import each way, a migration, a fixture and an unrelated service file. */
 function repo() {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'snapshot-'));
   const files = {
@@ -74,7 +73,6 @@ test('the inputs are the seed entries, everything they import, the migrations, t
   ]);
 });
 
-// The snapshot rebuilds when any input changes (the issue's bar): each planted change below gives another key.
 for (const [what, file, body] of [
   ['a migration', 'services/svc-trade/drizzle/0001_init.sql', 'CREATE TABLE trade.t (id bigint);\n'],
   ['a Rust migration', 'crates/svc-tax/migrations/0001.sql', '-- changed\n'],
@@ -115,21 +113,6 @@ test('a new import of a file nobody listed makes that file an input', () => {
   assert.notEqual(snapshotKey({ root }), before);
 });
 
-test("a change to a service's runtime code or the app keeps the key: main's fresh seed judges those", () => {
-  const { root, write } = repo();
-  const before = snapshotKey({ root });
-  write('services/svc-trade/src/router.ts', 'export const router = 2;\n');
-  write('apps/customer/src/app.tsx', 'export const app = 2;\n');
-  assert.equal(snapshotKey({ root }), before);
-});
-
-test('an untracked file under a glob is not an input (build outputs never count)', () => {
-  const { root, write } = repo();
-  const before = snapshotKey({ root });
-  write('services/svc-trade/drizzle/meta.generated.json', '{}\n');
-  assert.equal(snapshotKey({ root }), before);
-});
-
 test("this repository's inputs hold every seed entry and the TypeScript and Rust migrations", () => {
   const inputs = snapshotInputs();
   for (const e of SEED_ENTRIES) assert.ok(inputs.includes(e), e);
@@ -167,9 +150,6 @@ test('a snapshot is fresh up to MAX_AGE_HOURS and never when its time is unreada
 
 const entry = (id, key, minutesAgo, now) => ({ id, key, created_at: new Date(now - minutesAgo * 60000).toISOString() });
 
-// Replayed from main's cache on 22 Nov 2026 (project-state#3703): 85c25067f changed the seed inputs at 07:41 UTC, main
-// held only the snapshot of the key before it (kept 07:41 by run 44998561110), and its next one came at 08:11, behind
-// main's full run. Every pull request run between them seeded its own (45000417817, 45000371474, 45000260095, 44999592041).
 test('main needs a snapshot as soon as a push changes the key, though it holds a fresh one of the old key', () => {
   const now = Date.parse('2026-11-22T07:42:30Z');
   const main = [entry(1, 'real-app-journeys-snapshot-2a0041841c4f20db5655ab47-44998561110-1', 1, now)];

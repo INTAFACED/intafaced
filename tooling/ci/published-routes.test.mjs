@@ -1,6 +1,3 @@
-// The published-routes gate, replayed on the route changes that lost their push while the route list was kept by hand
-// in three places. Each test copies svc-trade's sources and the customer app's two files into a scratch checkout and
-// runs the gate there, as .githooks/pre-push does.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync, mkdirSync } from 'node:fs';
@@ -16,7 +13,6 @@ const TRADE = 'services/svc-trade/src';
 const GENERATED = 'apps/customer/src/features/developers/served-routes.generated.ts';
 const REFERENCE = 'apps/customer/src/features/developers/developers-reference.ts';
 
-/** A scratch checkout holding svc-trade's route sources and the customer app's generated file and route words. */
 function scratch() {
   const dir = mkdtempSync(join(tmpdir(), 'published-routes-'));
   cpSync(join(ROOT, TRADE), join(dir, TRADE), {
@@ -28,7 +24,6 @@ function scratch() {
     mkdirSync(dirname(join(dir, file)), { recursive: true });
     cpSync(join(ROOT, file), join(dir, file));
   }
-  /** A file of the scratch checkout, as the gate left it. */
   const read = (file) => readFileSync(join(dir, file), 'utf8');
   const edit = (file, from, to) => {
     const text = read(file);
@@ -39,7 +34,6 @@ function scratch() {
     const r = spawnSync(process.execPath, [GATE, ...args], { cwd: dir, encoding: 'utf8' });
     return { code: r.status, out: `${r.stdout}${r.stderr}` };
   };
-  /** Every file the scratch checkout holds that differs from this checkout's copy. */
   const changed = () =>
     [GENERATED, REFERENCE, 'services/svc-trade/src/venue/user-venue-rest.ts', 'services/svc-trade/src/private-rest.ts'].filter(
       (file) => readFileSync(join(dir, file), 'utf8') !== readFileSync(join(ROOT, file), 'utf8'),
@@ -50,7 +44,6 @@ function scratch() {
 const HISTORY = "app.get<{ Querystring: Query & Record<string, string | undefined> }>('/api/v1/venue/orders/history', privateRead,";
 const RECORD = "app.get<{ Querystring: Query }>('/api/v1/venue/orders/record', privateRead,";
 
-/** This checkout's text with #8571's two routes taken out: the registrations unmounted, their lines and words gone. */
 function before8571(s) {
   s.edit('services/svc-trade/src/venue/user-venue-rest.ts', HISTORY, HISTORY.replace('app.get', 'void').replace(', privateRead,', ','));
   s.edit('services/svc-trade/src/venue/user-venue-rest.ts', RECORD, RECORD.replace('app.get', 'void').replace(', privateRead,', ','));
@@ -72,7 +65,6 @@ test('replay #8571: its registrations fail before the push, naming the command a
   try {
     const rows = before8571(s);
     assert.equal(s.gate().code, 0, 'the checkout before #8571 passes');
-    // #8571's first commit (a0112ab493): the two registrations alone.
     s.edit('services/svc-trade/src/venue/user-venue-rest.ts', HISTORY.replace('app.get', 'void').replace(', privateRead,', ','), HISTORY);
     s.edit('services/svc-trade/src/venue/user-venue-rest.ts', RECORD.replace('app.get', 'void').replace(', privateRead,', ','), RECORD);
     const first = s.gate();
@@ -80,19 +72,16 @@ test('replay #8571: its registrations fail before the push, naming the command a
     assert.match(first.out, /served-routes\.generated\.ts is stale: run `node tooling\/ci\/published-routes\.mjs --write` and commit it/);
     assert.match(first.out, /registered, not in the file: GET \/api\/v1\/venue\/orders\/history private trade:read/);
     assert.match(first.out, /served with no words: GET \/api\/v1\/venue\/orders\/record/);
-    // The command writes the access and scopes; only the routes' words are left, the prose the change itself writes.
     assert.equal(s.gate('--write').code, 1);
     const words = s.gate();
     assert.doesNotMatch(words.out, /is stale/);
     assert.match(words.out, /served with no words: GET \/api\/v1\/venue\/orders\/history/);
-    // #8571's words for its routes, with no access line: no list is edited by hand.
     const reference = s.read(REFERENCE);
     const anchor = "    name: 'venueFills',";
     const at = reference.lastIndexOf('\n  {', reference.indexOf(anchor));
     writeFileSync(join(s.dir, REFERENCE), reference.slice(0, at) + rows + reference.slice(at));
     const after = s.gate();
     assert.equal(after.code, 0, after.out);
-    // The result is this checkout's own files: the generated file and the words as main holds them.
     assert.deepEqual(s.changed(), []);
   } finally {
     s.done();
@@ -102,12 +91,10 @@ test('replay #8571: its registrations fail before the push, naming the command a
 test('replay #8146: a route that comes to need a second scope passes once the command is run, with no hand edit of a second file', () => {
   const s = scratch();
   try {
-    // Before #8146 the lead route asked only trade:write.
     const lead = "app.post('/api/v1/copy/lead/orders', privateWith('trade:write', 'copy:lead'),";
     s.edit('services/svc-trade/src/private-rest.ts', lead, "app.post('/api/v1/copy/lead/orders', privateWrite,");
     assert.equal(s.gate('--write').code, 0);
     assert.match(s.read(GENERATED), /'POST \/api\/v1\/copy\/lead\/orders private trade:write',/);
-    // #8146's change to the registration.
     s.edit('services/svc-trade/src/private-rest.ts', "app.post('/api/v1/copy/lead/orders', privateWrite,", lead);
     const stale = s.gate();
     assert.equal(stale.code, 1);

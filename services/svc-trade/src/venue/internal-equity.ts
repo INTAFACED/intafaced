@@ -1,18 +1,3 @@
-/**
- * ONE PERSON'S VENUE EQUITY IN ONE ASSET, FOR svc-campaigns (J-campaigns-13 #2 #4):
- * `GET /internal/venue/equity?userId=<id>&asset=<asset>`.
- *
- * An airdrop's snapshot and a reward pool's minimum balance read the person's equity on the venue, never a copy we keep.
- * This read takes the venue accounts whose owner wallet signed an action this person prepared through the door
- * (`ownerSignedAccounts`), reads each account's balances from the venue, and adds up the total the venue reports in the
- * asset (margin and an unrealised result included where the venue counts them in it, so it may be negative). A person
- * with no such account holds 0 there. Each account is listed with its own total and the venue's as-of time; the answer's
- * as-of time is the oldest of them. Read only: it prepares, sends and posts nothing.
- *
- * Only svc-campaigns may call it (service credentials). The door off answers 503 `trade.venue.door_off`; the venue down
- * or refusing answers 503 with its typed code, never 0, so a read that failed is never "no equity". Amounts are decimal
- * strings.
- */
 import type { FastifyInstance } from 'fastify';
 import { add, formatAmount, ZERO, type Amount } from '@intafaced/ledger-client/money';
 import type { ServiceAuthMode, ServiceVerifier } from '@intafaced/contracts';
@@ -21,7 +6,7 @@ import { VenueRefusalError, type UserVenueAccount, type UserVenueBalance } from 
 import { builderFeeVenueAccount } from '../builder-fee/builder-fee-store.js';
 import type { PreparedActionStore } from './prepared-action-store.js';
 
-export const INTERNAL_EQUITY_CALLERS: ReadonlySet<string> = new Set(['svc-campaigns']);
+const INTERNAL_EQUITY_CALLERS: ReadonlySet<string> = new Set(['svc-campaigns']);
 const USER_ID = /^[A-Za-z0-9_:.@-]{1,128}$/;
 const ASSET = /^[A-Z0-9]{2,12}$/;
 
@@ -33,7 +18,6 @@ export interface EquityRead {
   readonly accounts: readonly { readonly venueAccount: string; readonly equity: string; readonly asOf: string }[];
 }
 
-/** The venue reads this needs: its id and an account's balances. A `UserVenue` is one. */
 export interface EquityVenue {
   readonly venue: { readonly id: string };
   balances(account: UserVenueAccount): Promise<{ readonly value: readonly UserVenueBalance[]; readonly asOf: Date }>;
@@ -45,7 +29,6 @@ export interface EquityDeps {
   readonly now: () => Date;
 }
 
-/** The person's equity in `asset` across their venue accounts. */
 export async function readEquity(deps: EquityDeps, userId: string, asset: string): Promise<EquityRead> {
   const venue = await deps.venue();
   const venueId = venue.venue.id;

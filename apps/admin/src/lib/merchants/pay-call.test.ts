@@ -102,7 +102,6 @@ describe('payCall', () => {
     expect((await payCall(ctx, 'x', 'GET', {}, identity)).kind).toBe('unavailable');
   });
 
-  // A connection that fails while the body is still arriving is a transport failure, not an unknown shape.
   const interrupted = () =>
     new Response(
       new ReadableStream({

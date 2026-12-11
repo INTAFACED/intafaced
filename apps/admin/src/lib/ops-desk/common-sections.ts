@@ -1,15 +1,6 @@
 import type { DeskSpec } from './types';
 
-/**
- * The same eight sections on every module desk (OPS-founder-01, founder-001), shaped on the trade-ops pages: overview, items,
- * failures, limits, halt, approvals, audit and exports.
- *
- * A desk keeps its own sections (pools, loans, cards…), because that is where its reads live. This set sits on top and says,
- * for each of the eight, which of those sections fill it, which other console page does, or exactly why nothing can yet.
- * A common section with no source is never hidden: it shows its blocker under the typed code `ops.desk_section_unwired`.
- */
-
-export const COMMON_SECTION_IDS = ['overview', 'items', 'failures', 'limits', 'halt', 'approvals', 'audit', 'exports'] as const;
+const COMMON_SECTION_IDS = ['overview', 'items', 'failures', 'limits', 'halt', 'approvals', 'audit', 'exports'] as const;
 export type CommonSectionId = (typeof COMMON_SECTION_IDS)[number];
 
 const COMMON_SECTION_TITLES: Readonly<Record<CommonSectionId, string>> = {
@@ -23,7 +14,6 @@ const COMMON_SECTION_TITLES: Readonly<Record<CommonSectionId, string>> = {
   exports: 'Exports',
 };
 
-/** The desks that carry the common set. Predict has no service yet, so its desk is the set alone, every section unwired. */
 export type CommonDeskId = 'bank' | 'pay' | 'academy' | 'mining' | 'predict';
 
 export const DESK_SECTION_UNWIRED = 'ops.desk_section_unwired';
@@ -33,20 +23,17 @@ export interface CommonLink {
   readonly label: string;
 }
 
-/** Desk sections on the same page (by section id) and other console pages that fill it. */
 export interface WiredFill {
   readonly kind: 'wired';
   readonly note: string;
   readonly sections: readonly string[];
   readonly links?: readonly CommonLink[];
 }
-/** No source yet. `blocker` names what is missing; `links` point to the nearest thing that does exist, if any. */
 export interface UnwiredFill {
   readonly kind: 'unwired';
   readonly blocker: string;
   readonly links?: readonly CommonLink[];
 }
-/** What fills one common section on one desk. `exports`: every list on the desk downloads as CSV, worked out from the desk itself, so a new list is never left out. */
 export type CommonFill = WiredFill | UnwiredFill | { readonly kind: 'exports' };
 
 export type CommonSectionSet = Readonly<Record<CommonSectionId, CommonFill>>;
@@ -66,7 +53,7 @@ const EXPORTS: CommonFill = { kind: 'exports' };
 
 const killLink = (module: string, label: string): CommonLink => ({ href: `/#module=${module}`, label });
 
-export const COMMON_SECTION_SETS: Readonly<Record<CommonDeskId, CommonSectionSet>> = {
+const COMMON_SECTION_SETS: Readonly<Record<CommonDeskId, CommonSectionSet>> = {
   bank: {
     overview: wired('Whether svc-bank answers, and the bank ops jobs that run on Operator tools.', ['service']),
     items: wired('Earn pools, the loan book, cards, ramps, business transfers and one customer’s balances, each from svc-bank.', [
@@ -161,15 +148,10 @@ export interface ResolvedCommonSection {
   readonly fill: WiredFill | UnwiredFill;
 }
 
-/** Desk sections holding at least one list, which is what carries an "Export CSV". */
-export function exportableSections(desk: DeskSpec | null): string[] {
+function exportableSections(desk: DeskSpec | null): string[] {
   return desk ? desk.sections.filter((s) => s.reads.some((r) => r.shape === 'list')).map((s) => s.id) : [];
 }
 
-/**
- * The eight sections for one desk, in order, with `exports` worked out from the desk and every section id checked against it.
- * A section id the desk does not have is a bug in this file, so it throws rather than draw a link to nothing.
- */
 export function resolveCommonSections(setId: CommonDeskId, desk: DeskSpec | null): ResolvedCommonSection[] {
   const known = new Set(desk?.sections.map((s) => s.id) ?? []);
   return COMMON_SECTION_IDS.map((id) => {

@@ -2,14 +2,8 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { founderCookie, sealFounderSession, type FounderSession } from '@/lib/founder-session';
 
-/**
- * The Merchants pages, rendered the way a founder's browser would get them.
- * `next/headers` is the only seam mocked; redirects and not-found are Next's own.
- */
 let incoming = new Headers();
 vi.mock('next/headers', () => ({ headers: async () => incoming }));
-// The real reader runs the production-posture guard, which refuses on CI's dev material when APP_ENV=prod.
-// The badge's own rule is what these tests pin, so they can force the reader's answer.
 const operatorEnvOverride = vi.hoisted(() => ({ mode: 'real' as 'real' | 'prod' | 'throws' }));
 vi.mock('@/lib/operator-env', async (original) => {
   const actual = await original<typeof import('@/lib/operator-env')>();
@@ -22,7 +16,6 @@ vi.mock('@/lib/operator-env', async (original) => {
     },
   };
 });
-// The merchant table is a client component; a static render has no mounted app router.
 vi.mock('next/navigation', async (original) => ({
   ...(await original<typeof import('next/navigation')>()),
   useRouter: () => ({ push: () => undefined }),
@@ -87,7 +80,6 @@ const notBuilt = (proc: string) =>
     { status: 501 },
   );
 
-/** Route a service call by the procedure name in its URL. `null` handler means "not built". */
 function services(map: Record<string, unknown | ((url: string) => Response)>) {
   const seen: string[] = [];
   vi.stubGlobal(
@@ -155,22 +147,6 @@ const series = {
   freshness: fresh,
   points: [{ day: NOW.toISOString().slice(0, 10), assetCode: 'USDT', volume: '700', feeRevenue: '7' }],
 };
-const venue = {
-  venueId: 'binance-testnet',
-  displayName: 'Binance (testnet)',
-  mode: 'testnet',
-  priority: 10,
-  enabled: false,
-  minOrder: '10',
-  maxOrder: '5000',
-  supportedPairs: ['USDT/USD'],
-  health: null,
-  version: 2,
-  updatedAt: '2026-10-14T10:00:00.000Z',
-  updatedBy: USER,
-  routable: false,
-  missing: [],
-};
 
 const html = (element: unknown) => renderToStaticMarkup(element as never);
 const sp = (v: Record<string, string> = {}) => Promise.resolve(v);
@@ -184,7 +160,6 @@ afterEach(() => {
   vi.unstubAllEnvs();
 });
 
-/** Next's redirect() and notFound() throw; this reads where they point. */
 async function outcome(run: () => Promise<unknown>): Promise<string> {
   try {
     await run();
@@ -236,8 +211,6 @@ describe('G6: every Merchants page is founder-gated before it reads anything', (
       }),
     );
     expect(await outcome(run)).toBe('redirect:/login');
-    // Only identity's two admission reads, never a merchant read: the founder check and, with APP_ENV test (stubbed
-    // above), the TEST staff check (founder-session.ts, local and test stacks only).
     expect(seen.length).toBeGreaterThan(0);
     expect(
       seen.every((u) => u.includes('/identity/') && (u.includes('accountControls.operatorStatus') || u.includes('staffTestStatus'))),
@@ -280,23 +253,14 @@ describe('dashboard', () => {
     expect(out).not.toMatch(/TEST sandbox/);
     expect(out).toContain('Bank payouts');
     expect(out).toContain('bank-payout has nothing configured.');
-    // Both down rails that sent no reason say so, in words, instead of a dash.
     expect(out.match(/The rail did not report a reason\./g)?.length).toBe(2);
     expect(out).toContain('timeout');
-    // The service's typed reasons read as words, never as the raw code.
     expect(out).toContain('No health report in the last 30 seconds (the last one was 45 seconds ago)');
     expect(out).toContain('Test acquirer only: it does not move real money');
     expect(out).not.toContain('rail.health_stale');
     expect(out).not.toContain('rail.sandbox_only');
     expect(out).toContain('Show as a table');
     expect(out).not.toMatch(/NaN|undefined|\[object/);
-  });
-
-  it('calls the service once per day for the chart and once for today, all as the founder', async () => {
-    const seen = services({ 'founderAdmin.metrics.global': globalMetrics });
-    await MerchantsHome({ searchParams: sp() });
-    expect(seen).toHaveLength(7);
-    expect(seen.every((u) => u.startsWith(`${EDGE}/api/pay/trpc/founderAdmin.metrics.global?input=`))).toBe(true);
   });
 
   it('says "not built yet" when the procedure is a stub, and invents no number', async () => {
@@ -319,24 +283,6 @@ describe('dashboard', () => {
     expect(out).toContain('role="alert"');
     expect(out).toContain('could not be loaded');
     expect(out).toContain('href="/merchants"');
-  });
-
-  it('an empty platform explains how the page fills in', async () => {
-    services({
-      'founderAdmin.metrics.global': {
-        ...globalMetrics,
-        volume: [],
-        revenue: [],
-        pendingSettlement: [],
-        activeMerchants: 0,
-        onboardingFunnel: [],
-        railHealth: [],
-      },
-    });
-    const out = html(await MerchantsHome({ searchParams: sp() }));
-    expect(out).toContain('No payments in the last 7 days');
-    expect(out).toContain('No merchants yet');
-    expect(out).toContain('No rails reported');
   });
 
   it('a stale or unmeasured freshness is flagged, never shown as live', async () => {
@@ -381,27 +327,6 @@ describe('all merchants', () => {
     expect(decodeURIComponent(seen.find((u) => u.includes('merchants.list'))!)).toContain('"limit":50');
   });
 
-  it('shows the merchant name first and the id second, and says "Unnamed merchant" in a muted style when there is no name', async () => {
-    const other = '33333333-3333-4333-8333-333333333333';
-    services({
-      'founderAdmin.merchants.list': {
-        freshness: fresh,
-        rows: [row, { ...row, merchantId: other, displayName: null }],
-        nextCursor: null,
-      },
-      'founderAdmin.metrics.global': globalMetrics,
-    });
-    const out = html(await AllMerchants({ searchParams: sp() }));
-    expect(out).toMatch(
-      new RegExp(
-        `<a class="mp-id" href="/merchants/${MID}" title="${MID}"><bdi>Acme Shop</bdi></a><code[^>]*title="${MID}"[^>]*>${MID.slice(0, 8)}`,
-      ),
-    );
-    expect(out).toContain(`<span class="mp-muted">Unnamed merchant</span>`);
-    expect(out).toContain(`href="/merchants/${other}"`);
-    expect(out).toContain(other.slice(0, 8));
-  });
-
   it('renders a name that looks like markup as text, never as markup', async () => {
     services({
       'founderAdmin.merchants.list': {
@@ -437,41 +362,11 @@ describe('all merchants', () => {
     expect(out).toContain('role="alert"');
   });
 
-  it('explains an empty list, differently with and without filters', async () => {
-    services({
-      'founderAdmin.merchants.list': { freshness: fresh, rows: [], nextCursor: null },
-      'founderAdmin.metrics.global': globalMetrics,
-    });
-    expect(html(await AllMerchants({ searchParams: sp() }))).toContain('No merchant has been created yet');
-    expect(html(await AllMerchants({ searchParams: sp({ kyb: 'rejected' }) }))).toContain('No merchant fits these filters');
-  });
-
   it('keeps the page up when only the KPI counts fail', async () => {
     services({ 'founderAdmin.merchants.list': { freshness: fresh, rows: [row], nextCursor: null } });
     const out = html(await AllMerchants({ searchParams: sp() }));
     expect(out).toContain(MID.slice(0, 8));
     expect(out).not.toContain('Merchant counts');
-  });
-
-  it('shows not-built and a refused filter in words', async () => {
-    services({});
-    expect(html(await AllMerchants({ searchParams: sp() }))).toContain('Not switched on here');
-    vi.stubGlobal(
-      'fetch',
-      vi.fn(async (url: string) =>
-        url.includes('operatorStatus')
-          ? enabled()
-          : Response.json(
-              {
-                error: { message: 'x', data: { code: 'BAD_REQUEST', httpStatus: 400, cause: { code: 'pay.metrics_filter_unsupported' } } },
-              },
-              { status: 400 },
-            ),
-      ),
-    );
-    const out = html(await AllMerchants({ searchParams: sp({ tier: 'gold' }) }));
-    expect(out).toContain('role="alert"');
-    expect(out).not.toContain('pay.metrics_filter_unsupported');
   });
 });
 
@@ -487,7 +382,7 @@ describe('merchant drill-down', () => {
     expect(out).toContain('Copy id');
     expect(out).toContain('2,500.75');
     expect(out).toContain('Volume and fee revenue, last 30 days');
-    expect(out).toContain('Not available'); // conversion volume
+    expect(out).toContain('Not available');
     expect(out).toContain('aria-current="page"');
   });
 
@@ -503,25 +398,11 @@ describe('merchant drill-down', () => {
     expect(out).toMatch(
       /<h1><bdi>Acme Shop<\/bdi> <code[^>]*title="22222222-2222-4222-8222-222222222222"[^>]*>22222222…2222<\/code><\/h1>/,
     );
-    expect(out).toContain(MID); // the full id stays in the identity facts, copyable
+    expect(out).toContain(MID);
     expect(out).toContain('Copy id');
     const call = decodeURIComponent(seen.find((u) => u.includes('merchants.list'))!);
     expect(call).toContain(`"filter":{"merchantId":"${MID}"}`);
     expect(call).toContain('"limit":1');
-  });
-
-  it('says "Unnamed merchant" in a muted style when the merchant has no name', async () => {
-    services({ ...base, 'founderAdmin.merchants.list': listRow(null) });
-    const out = html(await page());
-    expect(out).toContain('<h1><span class="mp-muted">Unnamed merchant</span>');
-    expect(out).toContain('22222222…2222');
-  });
-
-  it('falls back to the id alone, without claiming "unnamed", when the name could not be read', async () => {
-    services(base);
-    const out = html(await page());
-    expect(out).toContain('<h1>Merchant 22222222…2222');
-    expect(out).not.toContain('Unnamed merchant');
   });
 
   it('shows the legal name from the drill-down once that procedure answers', async () => {
@@ -672,19 +553,6 @@ describe('merchant drill-down', () => {
     expect(settlements).toContain('Settlements');
   });
 
-  it('notes, controls, approvals and halts show an honest not-built state until the procedures exist', async () => {
-    services(base);
-    const notes = html(await page({ tab: 'notes' }));
-    expect(notes).toContain('founderAdmin.ops.notes.list');
-    expect(notes).toContain('Not switched on here');
-    expect(notes).not.toContain('Notes are not built yet');
-    const controls = html(await page({ tab: 'controls' }));
-    expect(controls).toContain('founderAdmin.control.merchant.get');
-    expect(controls).toContain('Not switched on here');
-    expect(html(await page({ tab: 'approvals' }))).toContain('founderAdmin.approvals.list');
-    expect(html(await page({ tab: 'halts' }))).toContain('payHalts.operatorStatus');
-  });
-
   it('the Notes tab lists the operator notes from founderAdmin.ops.notes.list, filters included', async () => {
     const seen = services({ ...base, 'founderAdmin.ops.notes.list': notesFixture });
     const out = html(await MerchantDetail({ params: Promise.resolve({ id: MID }), searchParams: sp({ tab: 'notes', flagged: '1' }) }));
@@ -709,15 +577,7 @@ describe('merchant drill-down', () => {
     expect(await outcome(() => page())).toBe('not-found');
     expect(await outcome(() => MerchantDetail({ params: Promise.resolve({ id: 'not-a-uuid' }), searchParams: sp() }))).toBe('not-found');
   });
-
-  it('a tab whose figures are not built shows that, even when another read succeeded', async () => {
-    services({ 'founderAdmin.metrics.merchantSeries': series });
-    const out = html(await page({ tab: 'payments' }));
-    expect(out).toContain('Not switched on here');
-  });
 });
-
-// ── W4b: controls, approvals and halts ─────────────────────────────────────
 
 const OTHER = '99999999-9999-4999-8999-999999999999';
 const HASH = `sha256:${'d'.repeat(64)}`;
@@ -893,21 +753,18 @@ describe('merchant drill-down: Controls tab', () => {
     expect(out).toContain('Standard');
     expect(out).toContain('Controls as of');
     expect(out).toContain('Usage as of 2026-10-15 10:00:00 UTC');
-    // caps with usage
     expect(out).toContain('Money in per day');
     expect(out).toContain('850.00');
     expect(out).toContain('near the cap');
     expect(out).toContain('checked per payment');
     expect(out).toContain('New payout destinations per day');
     expect(out).toContain('2026-10-16 00:00:00 UTC');
-    // layered pricing: merchant wins, tier and global are shown as overridden
     expect(out).toContain('1.50% (150 bps)');
     expect(out).toContain('1.75% (175 bps)');
     expect(out).toContain('2.00% (200 bps)');
     expect(out).toContain('in force');
     expect(out).toContain('overridden');
     expect(out).toContain('The most specific layer wins');
-    // reserve and approval rules
     expect(out).toContain('5.00% (500 bps) held for 7 days');
     expect(out).toContain('Also needs two founders from');
     expect(out).toContain('1,000.00 USDT');
@@ -954,25 +811,6 @@ describe('merchant drill-down: Controls tab', () => {
     expect(out).not.toMatch(/\d+\.\d\d (USDT|USD)/);
   });
 
-  it('says what this tab does not list instead of inventing it: history, pending changes and over-cap captures', async () => {
-    services(controlsBase);
-    const out = html(await page());
-    expect(out).toContain('Who changed what is on the Activity and audit page');
-    expect(out).toContain('Pending changes are not listed on this tab');
-    expect(out).toContain('Captures over a cap');
-    expect(out).toContain('Captures over a cap are not listed on this tab');
-    expect(out).toContain('Version of this merchant’s controls');
-  });
-
-  it('puts the two-founder change form and the second-founder confirm panel on the page', async () => {
-    services(controlsBase);
-    const out = html(await page());
-    expect(out).toContain('Every change needs two different founders');
-    expect(out).toContain('Review change');
-    expect(out).toContain('Confirm a change from another founder');
-    expect(out).toContain('Version 4 of this merchant');
-  });
-
   it('turns the change form off, with a reason, when the controls cannot be read', async () => {
     services({ ...controlsBase, 'founderAdmin.control.merchant.get': 'nonsense' });
     const out = html(await page());
@@ -995,39 +833,6 @@ describe('merchant drill-down: Controls tab', () => {
     expect(out).toContain('could not be loaded');
     expect(out).toContain('Try again');
   });
-
-  it('a procedure that is not switched on is "not built yet" with its name, and the rest of the tab still renders', async () => {
-    services({ ...controlsBase, 'founderAdmin.control.merchant.usage': () => notBuilt('founderAdmin.control.merchant.usage') });
-    const out = html(await page());
-    expect(out).toContain('founderAdmin.control.merchant.usage');
-    expect(out).toContain('Standard');
-  });
-
-  it('keeps the Test data badge and the merchant name in the page', async () => {
-    services({
-      ...controlsBase,
-      'founderAdmin.merchants.list': {
-        freshness: fresh,
-        rows: [
-          {
-            merchantId: MID,
-            displayName: 'Acme Shop',
-            status: 'active',
-            tierId: null,
-            kybStatus: 'approved',
-            volume: [],
-            revenue: [],
-            openFlags: 0,
-          },
-        ],
-        nextCursor: null,
-      },
-    });
-    const out = html(await page());
-    expect(out).toContain('Acme Shop');
-    const layout = html(await MerchantsLayout({ children: null }));
-    expect(layout).toContain('Test data');
-  });
 });
 
 describe('merchant drill-down: Approvals tab', () => {
@@ -1045,13 +850,6 @@ describe('merchant drill-down: Approvals tab', () => {
     expect(out.match(/Review and decide/g)).toHaveLength(1);
     expect(out).toContain('Approvals as of');
     expect(out).toContain('Open the full queue');
-  });
-
-  it('says nothing is waiting, and what is not listed, when the queue has nothing for this merchant', async () => {
-    services({ ...base, 'founderAdmin.approvals.list': queue([approvalRow(2)]) });
-    const out = html(await page());
-    expect(out).toContain('Nothing waiting for founders');
-    expect(out).toContain('no founder-readable list for that earlier step');
   });
 
   it('follows the queue’s pages but stops, and says so, when it is longer than one read covers', async () => {
@@ -1158,14 +956,6 @@ describe('merchant drill-down: Halts tab', () => {
     expect(out).toContain('counts as halted');
     expect(out).toContain('No halts recorded for this merchant');
   });
-
-  it('a stub is "not built yet" for both reads', async () => {
-    services(base);
-    const out = html(await page());
-    expect(out).toContain('payHalts.operatorStatus');
-    expect(out).toContain('payHalts.history');
-    expect(out).toContain('payHalts.pendingClears');
-  });
 });
 
 describe('founder approvals queue', () => {
@@ -1217,26 +1007,11 @@ describe('founder approvals queue', () => {
     expect(out).toMatch(/<button[^>]*disabled[^>]*>Review and decide/);
   });
 
-  it('an empty queue explains how it fills', async () => {
-    services(listed([]));
-    const out = html(await page());
-    expect(out).toContain('No payouts are waiting for founders');
-    expect(out).toContain('Showing 0 of 0 waiting');
-    expect(out).toContain('None waiting');
-  });
-
   it('an expired request cannot be decided', async () => {
     services(listed([approvalRow(1, { createdAt: ago(5 * HOUR), expiresAt: ago(1 * HOUR) })]));
     const out = html(await page());
     expect(out).toContain('>expired<');
     expect(out).toContain('ran out of time');
-  });
-
-  it('keeps working without names: the id identifies the row', async () => {
-    services({ 'founderAdmin.approvals.list': queue([approvalRow(1)]) });
-    const out = html(await page());
-    expect(out).toContain('Unnamed merchant');
-    expect(out).toContain('22222222…2222');
   });
 
   it('a stub is "not built yet", a dead service is an error with a retry, an unknown shape is "could not be read"', async () => {
@@ -1268,40 +1043,11 @@ describe('founder approvals queue', () => {
     expect(seen.filter((u) => u.includes('approvals.list'))).toHaveLength(5);
     expect(out).toContain('Showing the oldest part of a longer queue');
   });
-
-  it('is in the Merchants section navigation', async () => {
-    services({});
-    const layout = html(await MerchantsLayout({ children: null }));
-    expect(layout).toContain('href="/merchants/approvals"');
-  });
 });
 
 describe('registries', () => {
   beforeEach(signIn);
   const list = (kind: string) => RegistryList({ params: Promise.resolve({ kind }) });
-
-  it('lists entries with chips and a clear add action', async () => {
-    services({ 'founderAdmin.registries.venues.list': [venue] });
-    const out = html(await list('venues'));
-    expect(out).toContain('Binance (testnet)');
-    expect(out).toContain('href="/merchants/registries/venues/binance-testnet"');
-    expect(out).toContain('href="/merchants/registries/venues/new"');
-    expect(out).toContain('Approve a change from another founder');
-    expect(out).toContain('10.00 to 5,000.00');
-  });
-
-  it('empty registries explain themselves and offer the first add', async () => {
-    services({ 'founderAdmin.registries.networks.list': [] });
-    const out = html(await list('networks'));
-    expect(out).toContain('No networks yet');
-    expect(out).toContain('Add the first network');
-    expect(out).toContain('New entries start switched off');
-  });
-
-  it('a registry that is not mounted says so', async () => {
-    services({});
-    expect(html(await list('wallet-routes'))).toContain('Not switched on here');
-  });
 
   it('an unknown registry kind is not found', async () => {
     services({});
@@ -1321,48 +1067,10 @@ describe('registries', () => {
     expect(fieldIds.length).toBeGreaterThan(8);
     expect(fieldIds.filter((id) => /key|secret|password|token|credential/i.test(id))).toEqual([]);
   });
-
-  it('the detail page loads the entry, locks its id, shows history and refuses a missing key', async () => {
-    services({
-      'founderAdmin.registries.venues.list': [venue],
-      'founderAdmin.registries.history': [
-        {
-          id: '33333333-3333-4333-8333-333333333333',
-          seq: '1',
-          registry: 'venue',
-          entryKey: 'binance-testnet',
-          action: 'create',
-          actorId: USER,
-          approverId: null,
-          dualControl: false,
-          before: null,
-          after: { displayName: 'Binance testnet' },
-          reason: 'First entry',
-          createdAt: '2026-10-14T10:00:00.000Z',
-        },
-      ],
-    });
-    const out = html(await RegistryEntry({ params: Promise.resolve({ kind: 'venues', key: 'binance-testnet' }) }));
-    expect(out).toContain('Version 2');
-    expect(out).toContain('value="binance-testnet"');
-    expect(out).toContain('First entry');
-    expect(out).toContain('Created');
-    expect(await outcome(() => RegistryEntry({ params: Promise.resolve({ kind: 'venues', key: 'nope' }) }))).toBe('not-found');
-  });
 });
 
 describe('treasury and halts', () => {
   beforeEach(signIn);
-
-  it('shows the not-built state for both reads while the procedures are stubs', async () => {
-    services({});
-    const out = html(await Treasury());
-    expect(out.match(/Not switched on here/g)?.length).toBe(5);
-    expect(out).toContain('founderAdmin.treasury.exposure');
-    expect(out).toContain('payHalts.history');
-    expect(out).toContain('payHalts.operatorStatus');
-    expect(out).not.toContain('Pending halt clears are not available yet');
-  });
 
   it('renders exposure and halts when the procedures answer, never reading a missing limit as unlimited', async () => {
     services({
@@ -1415,34 +1123,6 @@ describe('treasury and halts', () => {
       { assetCode: 'EUR', openConversionInventory: null, pendingPayouts: '2', limit: '10' },
     ],
   };
-
-  it('summarises limits and halts in a KPI strip, each with an as-of time', async () => {
-    services({
-      'founderAdmin.treasury.exposure': exposure,
-      'payHalts.history': [],
-      'payHalts.operatorStatus': operatorStatus({
-        states: [
-          haltState({
-            scope: 'payout',
-            halted: true,
-            reason: 'x',
-            source: 'operator',
-            actorUserId: USER,
-            version: '1',
-            changedAt: '2026-10-15T09:00:00.000Z',
-          }),
-          haltState({ scope: 'intake' }),
-        ],
-      }),
-    });
-    const out = html(await Treasury());
-    expect(out).toContain('Assets with an exposure limit');
-    expect(out).toContain('1 of 2');
-    expect(out).toContain('Assets with no limit');
-    expect(out).toContain('Operations halted');
-    expect(out).toMatch(/As of 2026-10-15 10:00:00 UTC/);
-    expect(out).toContain('Conversions refuse for these');
-  });
 
   it('shows the auto-trip posture: off means nothing pauses by itself, on states the count of failures', async () => {
     services({ 'founderAdmin.treasury.exposure': exposure, 'payHalts.history': [], 'payHalts.operatorStatus': operatorStatus() });

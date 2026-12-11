@@ -316,7 +316,6 @@ describe('alert desk idempotency (review fixes)', () => {
     );
     expect(reused).toMatchObject({ error: { code: OPS_IDEMPOTENCY_CONFLICT } });
     expect(await store.groupingSend(input)).toEqual(first);
-    // The same labels in another key order are the same change and replay.
     const reordered = await store.groupingSend({ ...input, labels: { env: 'test', team: 'ops' } }).then(
       (receipt) => ({ receipt }),
       (error: unknown) => ({ error }),
@@ -362,7 +361,6 @@ describe('alert channel secrets (security review)', () => {
         key: 'contact-key-10',
         ...who,
       });
-      // Same origin, blank secrets: kept.
       await store.saveContact({
         id: 'pager',
         name: 'Pager',
@@ -371,7 +369,6 @@ describe('alert channel secrets (security review)', () => {
         key: 'contact-key-11',
         ...who,
       });
-      // Another host, blank secrets: refused.
       await expect(
         store.saveContact({
           id: 'pager',

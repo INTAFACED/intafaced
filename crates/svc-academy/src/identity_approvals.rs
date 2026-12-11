@@ -1,10 +1,3 @@
-//! The real [`Approvals`] port: svc-identity's `actionApproval.consume`, as `createIdentityApprovalClient` in
-//! `packages/contracts/src/action-approval-client.ts` calls it for svc-academy (`action-approval-consume.ts`, wired in
-//! `index.ts` whenever `IDENTITY_URL` is set). The client is the kit's (`service_kit::approvals`): one POST signed
-//! with the shared secret (svc-academy passes no S2S signer), bounded by a 5 s timeout, counted only when the reply is
-//! the request's approval `CONSUMED`. Its refusal is `action_approval.consume_failed`; a call that got no reply fails
-//! as `fetch` threw, which the guard answers as a 500.
-
 use std::sync::Arc;
 
 use service_kit::approvals::{
@@ -18,7 +11,6 @@ use crate::ports::{ApprovalConsume, Approvals, ConsumedApproval};
 pub struct IdentityApprovals(IdentityClient);
 
 impl IdentityApprovals {
-    /// `createIdentityApprovalClient(IDENTITY_URL, INTERNAL_SERVICE_SECRET)` for svc-academy.
     pub fn new(
         base_url: &str,
         secret: &str,

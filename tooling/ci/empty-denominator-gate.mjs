@@ -1,109 +1,4 @@
 #!/usr/bin/env node
-/**
- * THE EMPTY-DENOMINATOR LAW — a gate about gates.
- *
- * WHAT IT ENFORCES
- * ────────────────
- * A scan that walks nothing must REFUSE, not report clean. `✓ 0 problems` over
- * an empty file list is not evidence of health; it is the absence of evidence
- * wearing a tick.
- *
- * This is the repo's single most repeated defect. It has landed as a scan
- * walking zero files and printing clean; a dashboard querying a metric nobody
- * emitted; a gate registered and never run (`i18n-scan.mjs`, weeks, which is
- * why `gates.mjs` grew its manifest check); a test double omitting the field
- * production omits; and a latency grader returning a confident `'F'` for an
- * adapter no caller had ever invoked — a measured verdict on an unmeasured
- * thing, with the test asserting the verdict as intended.
- *
- * Seven gates had each learned it separately and independently hand-rolled a
- * guard: `brand-scan` (`scanned === 0`), `i18n-scan`, `i18n-bypass-scan`
- * ("walked zero un-allowlisted files and printed"), `wallet-rpc-mainnet-scan`
- * ("every denominator non-zero"), `event-wiring`, `shell-brand-scan`,
- * `vendor-java-money-scan`. Seven implementations of one rule, and NOTHING
- * enforcing it — so the eighth gate anyone wrote would not have it, because
- * nothing would ask.
- *
- * HOW IT PROVES IT — executed, not inspected
- * ──────────────────────────────────────────
- * Grepping for `scanned === 0` proves a string exists in a file. It does not
- * prove a gate refuses. So this gate RUNS every other gate against a tree
- * where its denominator is genuinely zero, and asserts what it actually did:
- *
- *   · a fixture tree is built containing ONLY a copy of `tooling/` — enough for
- *     a gate script and its sibling imports to load — plus an empty directory.
- *   · every gate is spawned from that copy with `cwd` set to the EMPTY dir.
- *     That zeroes both rooting styles at once, and they need different things:
- *     ~21 gates root at `process.cwd()`, so an empty cwd empties their subject;
- *     the rest root at `import.meta.url`, so only running the copy does.
- *     (Measured: run with `cwd` at the fixture root instead, `brand-scan`
- *     reports "clean — 76 files" because `tooling/` is itself in its scope. The
- *     empty cwd is what makes its denominator actually zero. `shell-brand` is
- *     the one gate that needs the other cwd — it reads `brand-scan.mjs`
- *     relative to ROOT to avoid restating the forbidden names, so under a bare
- *     cwd it dies on that read instead of reaching its own guard. Its row says
- *     `tree: 'tooling-only'` for exactly that reason.)
- *   · ENFORCED gates must exit non-zero AND match a pinned refusal, so a gate
- *     that loses its guard but still throws for some other reason is red too.
- *   · EXEMPT gates must exit ZERO in that same empty tree. That is the executed
- *     proof of the exemption itself: a gate whose subject travels with it in
- *     fixtures does not care that the repo is gone, and one that secretly
- *     depended on the repo would fail here and be exposed as misclassified.
- *   · BLIND gates are frozen debt — measured, named, printing clean over
- *     nothing today. Each row pins the exact clean line it emits, so FIXING one
- *     turns this gate red until its row is deleted. The list can only shrink.
- *
- * WHY THE CLASSIFICATION IS THE MECHANISM
- * ───────────────────────────────────────
- * Every entry in `GATES` must appear in exactly one of the four tables below.
- * An unclassified gate is a hard failure with no default — the same ratchet
- * shape `fabricated-money-scan` (deleted 2026-10-13), `vendor-java-money-scan`,
- * `wallet-rpc-mainnet-scan` and `test-typecheck` already use here. A new gate
- * cannot be silently skipped: it must be classified, and classifying it means
- * running it against nothing and looking at what it did. That is the whole
- * point. A meta-gate that quietly ignored gates it did not recognise would be
- * the very defect it polices.
- *
- * WHICH BRINGS US TO THE IRONY PROBLEM
- * ────────────────────────────────────
- * A gate about empty denominators is the most obvious candidate in this repo to
- * BE one. A version of this file that discovered zero gates and printed
- * `✓ all classified` would be perfect irony and worse than nothing, because it
- * would read as coverage. Three things stop that, all of them checks rather
- * than intentions:
- *
- *   1. the classified census is asserted against `GATES.length` from the real
- *      array — imported, not parsed out of source text — and against zero. A
- *      discovery bug cannot pass as an empty run.
- *   2. `selfProof()` runs on EVERY invocation, never behind a flag nobody
- *      types. It re-spawns this file against a substitute gate list — one with
- *      `GATES = []`, one with a single unclassified gate — and requires both to
- *      be refused. This is the `RULE_PROBES` precedent in
- *      `wallet-rpc-mainnet-scan`, and the `worktree-gc --self-test` precedent
- *      that became gate 28 because nothing ran it.
- *   3. this gate classifies ITSELF, as `SELF`. It cannot run in its own
- *      fixture — it would recurse — so `selfProof` is the executed stand-in,
- *      and that substitution is stated rather than hidden.
- *
- * HONEST LIMIT, stated because the alternative is implying coverage
- * ────────────────────────────────────────────────────────────────
- * Four ENFORCED gates refuse by UNCAUGHT throw, not by a guard: `secrets`,
- * `dual-book-door-paths`, `compose-secret-parity`,
- * `money-property-mutation`. A stack trace is a refusal — nobody reads
- * `ENOENT` as a clean bill of health — so they satisfy the law. But it is
- * WEAKER, and in a specific way worth naming: it proves the gate refuses when
- * its subject is MISSING, not when its subject exists and is EMPTY. Those rows
- * are marked `kind: 'uncaught'` and counted separately in the summary, so the
- * number is visible instead of blended into the strong ones.
- *
- * This gate polices GATES ONLY. Product code — where the latency grader lived —
- * is a much larger surface and needs a different mechanism. Not attempted here;
- * recorded as a residual.
- *
- * Usage:
- *   node tooling/ci/empty-denominator-gate.mjs           run it
- *   node tooling/ci/empty-denominator-gate.mjs --verbose print every verdict
- */
 import { cpSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { tmpdir } from 'node:os';
@@ -111,35 +6,12 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { execFileSync } from 'node:child_process';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
-// Rooted at this file, NOT at cwd: this gate is spawned by gates.mjs from the
-// repo root, but it also spawns ITSELF during selfProof, and a cwd-derived root
-// would quietly follow the fixture.
 const REPO = join(HERE, '..', '..');
 
-/**
- * The substitute gate list seam, used ONLY by selfProof to hand this file a
- * census it must refuse. When set, the child skips its own selfProof — without
- * that, proof would recurse forever.
- */
 const GATES_MODULE = process.env.EMPTY_DENOM_GATES_MODULE ?? join(REPO, 'tooling', 'ci', 'gates.mjs');
 const IS_SELF_PROOF_CHILD = process.env.EMPTY_DENOM_GATES_MODULE !== undefined;
 const VERBOSE = process.argv.includes('--verbose');
 
-// ───────────────────────────────────────────────────────────────────────────
-// 1. ENFORCED — proved to refuse when its denominator is zero.
-//
-// `must` is the refusal this gate is pinned to. It is asserted IN ADDITION to a
-// non-zero exit, deliberately: exit code alone would let a gate lose its
-// empty-scan guard and stay green here because it happened to throw somewhere
-// else instead. Pinning the text means the guard itself is the thing under
-// test.
-//
-// `kind: 'guard'`    — the gate names its own empty/absent subject and refuses.
-// `kind: 'uncaught'` — the gate refuses by throwing. Counts, but see the header
-//                      note on why it is weaker. Improving one of these to a
-//                      real guard will break its row — that break is CORRECT
-//                      and the fix is to update the row, which is a visible act.
-// ───────────────────────────────────────────────────────────────────────────
 export const ENFORCED = {
   'truth-check': {
     kind: 'guard',
@@ -260,6 +132,11 @@ export const ENFORCED = {
     must: /scope is EMPTY/,
     note: 'walks every workspace test file; with no test file anywhere it refuses by name instead of printing clean.',
   },
+  'suites-wired': {
+    kind: 'guard',
+    must: /suites-wired: 0 Playwright suites, 0 workflow runs of one: nothing was checked, refused\./,
+    note: 'with no suite or no workflow run to read it refuses by name instead of reporting every suite wired.',
+  },
   'lint-ratchet': {
     kind: 'guard',
     must: /✖ lint-ratchet: (?:no merge base|cannot fetch main)/,
@@ -272,17 +149,6 @@ export const ENFORCED = {
   },
 };
 
-// ───────────────────────────────────────────────────────────────────────────
-// 2. EXEMPT — legitimately has no repo denominator, with a written reason.
-//
-// These carry their subject WITH them as fixtures, so there is no tree to be
-// empty. The exemption is not taken on trust: each must still exit ZERO in the
-// empty fixture tree, which is what proves the subject is internal. A gate that
-// claimed exemption while actually reading the repo would fail here.
-//
-// MAY ONLY SHRINK. EXEMPT_MAX exists so that growing this list is an edit to a
-// number with a reason beside it, not an append nobody reviews.
-// ───────────────────────────────────────────────────────────────────────────
 export const EXEMPT = {
   'secret-scan-mutation': {
     proof: /(\d+)\/(\d+) planted defects caught/,
@@ -292,43 +158,18 @@ export const EXEMPT = {
       'over them. The repo is not its subject — it passes 13/13 with the repo absent, which is this row proving itself.',
   },
 };
-// Raised 5 → 6 (2026-10-13) for gate-tools-tests, whose subject is its own fixtures; every earlier raise had the same reason.
-// Lowered 6 → 2 (2026-10-19) with the retirement of the four tooling self-test gates (#5088).
-// Lowered 2 → 1 (2026-10-31): gate-tools-tests became tooling-tests, which refuses an empty tree (ENFORCED).
 export const EXEMPT_MAX = 1;
 
-// ───────────────────────────────────────────────────────────────────────────
-// 3. BLIND — measured, printing clean over nothing, frozen as debt.
-//
-// These are NOT exempt. Each has a real denominator and each reaches zero and
-// still exits 0. They are recorded rather than fixed because fixing another
-// gate's behaviour is out of scope for the change that added this file, and
-// because a skip that turns into a refusal changes what happens in every
-// checkout that legitimately lacks that tree — a decision per gate, not a
-// sweep.
-//
-// `observed` pins the exact clean line each one emits today. So a gate that
-// gets FIXED breaks its row and this gate goes red until the row is DELETED.
-// The list can only shrink; that is the ratchet.
-// ───────────────────────────────────────────────────────────────────────────
 export const BLIND = {
   'test-db': {
     observed: /0 Postgres-capable test file\(s\) of 0 scanned/,
     reason: 'prints its zero denominator inside a ✓ line: "0 … of 0 scanned, all on *_test databases". All of nothing.',
   },
 };
-// Lowered 4 → 2 (2026-10-19) with the vendor removal: wallet-rpc-auth and vendor-shell went with their subject.
-// Lowered 2 → 1 (2026-11-19): migrations refuses a tree with no migration folder (ENFORCED).
 export const BLIND_MAX = 1;
 
-// ───────────────────────────────────────────────────────────────────────────
-// 4. SELF — this gate, which cannot run inside its own fixture without
-//    recursing. selfProof() below is the executed substitute.
-// ───────────────────────────────────────────────────────────────────────────
 export const SELF = 'empty-denominator';
 
-// ── Census ─────────────────────────────────────────────────────────────────
-/** Every gate classified exactly once, no stale rows, and the count non-zero. */
 function census(gates) {
   const problems = [];
   const tables = [
@@ -386,7 +227,6 @@ function census(gates) {
       problems.push(`BLIND["${id}"] needs a written reason recording what it prints over nothing.`);
   }
 
-  // The anti-irony assertion. A discovery bug must not read as a clean run.
   if (gates.length === 0)
     problems.push(
       'GATES is EMPTY — this gate classified nothing and would have printed clean over zero gates. That is the defect this file exists to police, in this file.',
@@ -400,12 +240,8 @@ function census(gates) {
   return problems;
 }
 
-// ── Fixture: a tree whose subject is genuinely empty ───────────────────────
 function buildFixture() {
   const fix = mkdtempSync(join(tmpdir(), 'intafaced-empty-denominator-'));
-  // `tooling/` only: enough for a gate script and its sibling imports to LOAD.
-  // No services/, packages/, apps/, vendor/, docs/, no manifests — those are
-  // the subjects, and their absence is the point.
   cpSync(join(REPO, 'tooling'), join(fix, 'tooling'), { recursive: true });
   mkdirSync(join(fix, 'empty'));
   return fix;
@@ -413,15 +249,8 @@ function buildFixture() {
 
 function runInEmptyTree(fix, gate, tree) {
   const cwd = tree === 'tooling-only' ? fix : join(fix, 'empty');
-  // Stripped, not set to undefined: Node stringifies env values, so passing
-  // `undefined` would hand the child the literal string "undefined".
   const env = { ...process.env };
   delete env.EMPTY_DENOM_GATES_MODULE;
-  // realpath: on macOS tmpdir is often /var/folders → /private/var/folders.
-  // Several self-test entries gate on `import.meta.url === pathToFileURL(argv[1])`
-  // (claim-check isDirectRun). Passing the unresolved path makes that equality
-  // false, the self-test never runs, and an EXEMPT row is mis-measured as a
-  // refusal. Linux CI has no alias; realpath is a no-op there. Measured.
   const script = realpathSync(join(fix, gate.script));
   try {
     const out = execFileSync(process.execPath, [script, ...(gate.args ?? [])], {
@@ -437,13 +266,6 @@ function runInEmptyTree(fix, gate, tree) {
   }
 }
 
-// ── selfProof: this gate, refusing its own empty denominator ───────────────
-/**
- * Runs on EVERY invocation, not behind a flag. `worktree-gc --self-test` had to
- * become a GATES entry because nothing ran it, and #1151 shipped 15 fixtures
- * wired to nothing at all. The lesson taken here is that proof which needs
- * remembering is proof that does not exist.
- */
 function selfProof(fix) {
   const cases = [
     {
@@ -483,16 +305,12 @@ function selfProof(fix) {
   return results;
 }
 
-// ── Run ────────────────────────────────────────────────────────────────────
 const { GATES } = await import(pathToFileURL(GATES_MODULE).href);
 
 const problems = [];
 const censusProblems = census(GATES);
 problems.push(...censusProblems);
 
-// Census first, and only then the expensive part: a substitute-list child
-// (selfProof) fails here and returns in milliseconds instead of building a
-// fixture and running 32 gates for a verdict already decided.
 let enforced = { guard: 0, uncaught: 0 };
 let exemptOk = 0;
 let blindOk = 0;

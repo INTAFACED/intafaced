@@ -294,7 +294,6 @@ describe('restore desk', () => {
   });
 
   it('writes no finalize row when the freeze is lifted while the approval is spent', async () => {
-    // Every read answers halted until `afterApproval` is set, which the approval stand-in does as it is spent.
     let afterApproval = false;
     const {
       desk: d,

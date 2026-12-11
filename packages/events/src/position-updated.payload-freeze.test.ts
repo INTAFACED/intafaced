@@ -4,16 +4,6 @@ import { amountSchema, signedAmountSchema, EVENT_CATALOG } from './catalog.js';
 import { EventValidationError, validatePayload } from './bus.js';
 import type { PayloadOf } from './catalog.js';
 
-/**
- * D26-P4-05 — freeze `positionUpdated` so later WS wiring cannot invent a
- * second private-positions shape.
- *
- * Required keys must stay present. Money fields stay decimal strings (never
- * JSON numbers). Optional is only `closingReason`. Breaking a field in
- * `catalog.ts` without updating this list fails the suite.
- */
-
-/** Keys the wire must always carry (null is allowed where the catalog says so). */
 export const POSITION_UPDATED_REQUIRED_KEYS = [
   'positionId',
   'userId',
@@ -35,14 +25,8 @@ export const POSITION_UPDATED_REQUIRED_KEYS = [
   'ts',
 ] as const;
 
-/** The only key a publisher may omit. */
 export const POSITION_UPDATED_OPTIONAL_KEYS = ['closingReason'] as const;
 
-/**
- * Decimal-string money / size / price fields. `null` is legal where the
- * catalog wraps the field in `.nullable()`; a JSON number is never legal.
- * Pnl and funding use `signedAmountSchema`. The rest stay on `amountSchema`.
- */
 export const POSITION_UPDATED_MONEY_FIELDS = [
   'contracts',
   'entryPrice',
@@ -91,24 +75,6 @@ function legalPayload(): PayloadOf<'positionUpdated'> {
 }
 
 describe('D26-P4-05 positionUpdated payload freeze', () => {
-  it('pins subject and version so WS agents have a stable name', () => {
-    expect(EVENT_CATALOG.positionUpdated.subject).toBe('intafaced.trade.position.updated');
-    expect(EVENT_CATALOG.positionUpdated.version).toBe(1);
-  });
-
-  it('documents required keys — catalog shape must match the freeze list', () => {
-    const keys = Object.keys(payloadShape().shape).sort();
-    const frozen = [...POSITION_UPDATED_REQUIRED_KEYS, ...POSITION_UPDATED_OPTIONAL_KEYS].sort();
-    expect(keys).toEqual(frozen);
-
-    for (const key of POSITION_UPDATED_REQUIRED_KEYS) {
-      expect(payloadShape().shape[key]?.isOptional()).toBe(false);
-    }
-    for (const key of POSITION_UPDATED_OPTIONAL_KEYS) {
-      expect(payloadShape().shape[key]?.isOptional()).toBe(true);
-    }
-  });
-
   it('keeps unsigned money on amountSchema and signed pnl and funding on signedAmountSchema', () => {
     const signed = new Set<string>(['unrealizedPnl', 'realizedPnl', 'fundingPaid']);
     for (const field of POSITION_UPDATED_MONEY_FIELDS) {

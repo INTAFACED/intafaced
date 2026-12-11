@@ -112,12 +112,10 @@ describe('CustomiseHome and useHomeLayout (J-home-ia-03 #1)', () => {
     const markets = getCheckbox(dialog, 'Show Markets');
     const reset = [...dialog.querySelectorAll('button')].find((b) => b.textContent === 'Reset')!;
 
-    // While the initial account read is in flight, controls stay disabled so no click races the load.
     expect(list.getAttribute('aria-busy')).toBe('true');
     expect(markets.disabled).toBe(true);
     expect(reset.disabled).toBe(true);
 
-    // Once the initial read settles, controls enable.
     await act(async () => {
       sessionState.calls[0]!.reply.resolve(okPref(0, null));
     });
@@ -125,7 +123,6 @@ describe('CustomiseHome and useHomeLayout (J-home-ia-03 #1)', () => {
     expect(markets.disabled).toBe(false);
     expect(reset.disabled).toBe(false);
 
-    // Clicking the checkbox updates its checked state immediately, before preferences.set answers.
     await act(async () => {
       markets.click();
     });
@@ -154,7 +151,6 @@ describe('CustomiseHome and useHomeLayout (J-home-ia-03 #1)', () => {
     });
     expect(dialog.querySelector('[role="status"]')?.textContent).toBe('Saved to your account.');
 
-    // Start moving Recent activity up: status must clear until this write itself settles.
     await act(async () => {
       getButton(dialog, 'Move Recent activity up').click();
     });
@@ -175,13 +171,11 @@ describe('CustomiseHome and useHomeLayout (J-home-ia-03 #1)', () => {
     const markets = getCheckbox(dialog, 'Show Markets');
     expect(markets.disabled).toBe(true);
 
-    // Initial read fails: controls unlock so the person can retry by acting.
     await act(async () => {
       sessionState.calls[0]!.reply.resolve(down);
     });
     expect(markets.disabled).toBe(false);
 
-    // Clicking flips the checkbox immediately even though save() must reread the version first.
     await act(async () => {
       markets.click();
     });
@@ -208,7 +202,6 @@ describe('CustomiseHome and useHomeLayout (J-home-ia-03 #1)', () => {
     expect(sessionState.calls).toHaveLength(1);
     const initialGet = sessionState.calls[0]!;
 
-    // Trigger a save while the initial useResource read is still pending.
     let outcomePromise!: Promise<string>;
     await act(async () => {
       outcomePromise = latestHome!.save({ order: [], hidden: ['markets'] });
@@ -228,13 +221,11 @@ describe('CustomiseHome and useHomeLayout (J-home-ia-03 #1)', () => {
     });
     expect(await outcomePromise).toBe('saved');
 
-    // Now the stale initial read arrives with version 0 / value null: it must not overwrite version 1.
     await act(async () => {
       initialGet.reply.resolve(okPref(0, null));
     });
     expect(latestHome!.layout).toEqual({ order: [], hidden: ['markets'] });
 
-    // A follow-up save must send ifVersion: 1, not 0.
     await act(async () => {
       void latestHome!.save({ order: [], hidden: [] });
     });

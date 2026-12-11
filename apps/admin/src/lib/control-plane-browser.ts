@@ -1,4 +1,3 @@
-/** Browser talks only to the same-origin BFF; deployment credentials stay server-side. */
 import { founderMutationHeaders } from './founder-browser';
 import {
   decodeRead,
@@ -9,7 +8,7 @@ import {
   type ToggleInput,
   type ToggleResult,
 } from './control-plane-contract';
-export type { AuditEntry, ControlPlaneState, ControlPlaneStatus, KillSwitchSnapshot, ToggleResult } from './control-plane-contract';
+export type { ControlPlaneState, KillSwitchSnapshot, ToggleResult } from './control-plane-contract';
 
 export async function fetchKillSwitches(options: { signal?: AbortSignal } = {}): Promise<ControlPlaneState> {
   try {
@@ -23,7 +22,6 @@ export async function fetchKillSwitches(options: { signal?: AbortSignal } = {}):
     );
   }
 }
-/** Retained transport helper. The new inspector never calls this mutation. */
 export async function postKillSwitch(input: ToggleInput): Promise<ToggleResult> {
   const intent = Object.freeze({ module: input.module, disabled: input.disabled, reason: input.reason });
   let headers: Record<string, string>;

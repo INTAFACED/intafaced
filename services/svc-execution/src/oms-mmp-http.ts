@@ -1,9 +1,3 @@
-/**
- * Live HTTP doors hitch UNIT_ONLY MMP mill helpers (post / hedge / mqq).
- * Real MMP is Wave E in svc-matching — do not dual-implement. Do not invent
- * quantity, delta, or vega. Mill files are not recut. router.ts is not recut.
- * Never submit to matching. Never withdrawHold.
- */
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { refuseLiveOmsMmp, type OmsMmpUnsupportedRefuse } from './oms-mmp-refuse.js';
 import { postBothSidesMmpQuote, type OmsMmpPostInput, type OmsMmpPostResult } from './oms-mmp-post.js';
@@ -64,12 +58,10 @@ function refuseInventedGreeks(body: OmsMmpDoorGreeks): OmsMmpUnsupportedRefuse |
   });
 }
 
-/** Ledger amounts stay decimal strings. A number or object is not coerced into a size. */
 function isLedgerText(raw: unknown): raw is string | null | undefined {
   return raw === null || raw === undefined || typeof raw === 'string';
 }
 
-/** Pure door — tests call this. Delta/vega refuses before mill post. Never matching. */
 export function handleOmsMmpPostDoor(body: OmsMmpPostDoorBody): OmsMmpPostResult | OmsMmpUnsupportedRefuse {
   const refused = refuseInventedGreeks(body);
   if (refused) return refused;
@@ -107,7 +99,6 @@ export function handleOmsMmpPostDoor(body: OmsMmpPostDoorBody): OmsMmpPostResult
   return postBothSidesMmpQuote(mill);
 }
 
-/** Pure door — never compute hedgeSize from fill/delta/vega. E6: do not start hedging. */
 export function handleOmsMmpHedgeDoor(body: OmsMmpHedgeDoorBody): OmsMmpHedgeResult | OmsMmpUnsupportedRefuse {
   const refused = refuseInventedGreeks(body);
   if (refused) return refused;
@@ -124,8 +115,7 @@ export function handleOmsMmpHedgeDoor(body: OmsMmpHedgeDoorBody): OmsMmpHedgeRes
   });
 }
 
-/** Pure door — mill cancel-both-sides on MQQ breach. Never matching/flatten. */
-export function handleOmsMmpMqqDoor(body: OmsMmpMqqDoorBody): OmsMmpMqqResult | OmsMmpUnsupportedRefuse {
+function handleOmsMmpMqqDoor(body: OmsMmpMqqDoorBody): OmsMmpMqqResult | OmsMmpUnsupportedRefuse {
   const refused = refuseInventedGreeks(body);
   if (refused) return refused;
   if (!isLedgerText(body.mqq)) {

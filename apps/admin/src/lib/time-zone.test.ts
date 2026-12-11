@@ -24,13 +24,11 @@ describe('times in a founder’s own time zone', () => {
     expect(zonedInputToIso('2026-02-30T12:00', 'UTC')).toBeNull();
     expect(zonedInputToIso('2026-10-24T24:00', 'UTC')).toBeNull();
     expect(zonedInputToIso('2026-10-24T12:60', 'UTC')).toBeNull();
-    // 02:30 on 29 March 2026 does not happen in Berlin: the clocks go from 02:00 to 03:00.
     expect(zonedInputToIso('2026-03-29T02:30', 'Europe/Berlin')).toBeNull();
   });
 });
 
 describe('a window typed across the autumn clock change (#9836)', () => {
-  // 01:30 on 25 October 2026 happens twice in London: 00:30Z (summer time) and 01:30Z (winter time).
   const zone = 'Europe/London';
 
   it('reads a repeated wall clock as its second occurrence when asked', () => {
@@ -51,12 +49,10 @@ describe('a window typed across the autumn clock change (#9836)', () => {
       startsAt: '2026-10-25T00:10:00.000Z',
       endsAt: '2026-10-25T00:50:00.000Z',
     });
-    // An end that only comes after the start on the second pass is read on the second pass.
     expect(zonedWindowToIso('2026-10-25T01:50', '2026-10-25T01:10', zone)).toEqual({
       startsAt: '2026-10-25T00:50:00.000Z',
       endsAt: '2026-10-25T01:10:00.000Z',
     });
-    // An end before the start on both passes stays before it: the form's own check names it.
     expect(zonedWindowToIso('2026-10-25T03:00', '2026-10-25T01:10', zone)).toEqual({
       startsAt: '2026-10-25T03:00:00.000Z',
       endsAt: '2026-10-25T00:10:00.000Z',

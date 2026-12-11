@@ -28,7 +28,6 @@ use crate::db::Store;
 use crate::door::{Ctx, Slice};
 use crate::errors::to_trpc;
 
-/// What the slice holds, built once at start-up from the environment.
 pub struct Wiring {
     pub account_details: account_details::Wiring,
     pub salary: salary::Wiring,
@@ -41,7 +40,6 @@ pub struct Wiring {
 }
 
 impl Wiring {
-    /// Each part from the process environment, refusing to start as the TypeScript does.
     pub fn from_env(env: &BTreeMap<String, String>) -> Result<Wiring, String> {
         Ok(Wiring {
             account_details: account_details::Wiring::from_env(env)?,
@@ -56,7 +54,6 @@ impl Wiring {
     }
 }
 
-/// What every part reads: the store, slice `partner`'s TEST partner and freeze, this slice's own wiring, the clock.
 pub struct Deps<'a> {
     pub store: &'a Store,
     pub partner: &'a crate::partner::router::Wiring,
@@ -68,7 +65,6 @@ fn fresh_reference() -> String {
     service_kit::approvals::random_uuid().unwrap_or_default()
 }
 
-/// The answer of one of the slice's calls; `None` for a call outside it.
 pub fn answer(d: &Deps<'_>, ctx: &Ctx<'_>) -> Option<Result<Option<Json>, TrpcError>> {
     if ctx.call.slice != Slice::PartnerAccount {
         return None;
@@ -83,18 +79,15 @@ pub fn answer(d: &Deps<'_>, ctx: &Ctx<'_>) -> Option<Result<Option<Json>, TrpcEr
     Some(out.map(Some).map_err(|r| to_trpc(r, fresh_reference)))
 }
 
-/// A job door of the slice past its signature; "not ported" for one no part answers yet.
 pub fn job(d: &Deps<'_>, path: &str, body: &Value) -> Response {
     salary::job(d, path, body)
         .or_else(|| cash_out::job(d, path, body))
         .unwrap_or_else(|| crate::door::jobs::not_ported(Slice::PartnerAccount))
 }
 
-/// `POST /internal/closure-check` past its door checks, with its body already held to `parseClosureCheckBody`.
 pub fn closure_check(d: &Deps<'_>, body: &Value) -> Response {
     closure::job(d, "/internal/closure-check", body)
         .unwrap_or_else(|| crate::door::jobs::not_ported(Slice::PartnerAccount))
 }
 
-/// A refusal the TypeScript throws as `BankError`, by its declared code.
 pub use crate::partner::refuse;

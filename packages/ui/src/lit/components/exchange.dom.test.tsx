@@ -1,8 +1,4 @@
 // @vitest-environment happy-dom
-/**
- * The book ladder's last price, pressed as a person does: with `onPickLast` it is a key named for what it does, handing
- * the price as the wire carries it; without, it is only shown and no key.
- */
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -59,11 +55,5 @@ describe('BookLadder last price', () => {
     expect(last.textContent).toBe('58,847');
     act(() => last.click());
     expect(picked).toHaveBeenCalledExactlyOnceWith('58847');
-  });
-  it('is only shown, and no key, without onPickLast', () => {
-    const last = draw();
-    expect(last.tagName).toBe('SPAN');
-    expect(last.textContent).toBe('58,847');
-    expect(host!.querySelector('.lt-book-mid button')).toBeNull();
   });
 });

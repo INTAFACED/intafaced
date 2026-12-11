@@ -1,4 +1,3 @@
-/** Browser hop for the support desk's bulk bar. Same-origin BFF only; no credential is held here. */
 import { founderMutationHeaders } from '@/lib/founder-browser';
 import type { RefusalView } from '@/lib/refusal-copy';
 import { readBulkResults, type BulkChange, type BulkExpected, type BulkRow } from './bulk';
@@ -32,8 +31,7 @@ const UNKNOWN: Extract<BulkReply, { ok: false }> = {
   },
 };
 
-/** Strict reader: only a known answer with every request in it is a success; anything else is "outcome not known". */
-export function readBulkReply(raw: unknown, sent: BulkExpected): BulkReply {
+function readBulkReply(raw: unknown, sent: BulkExpected): BulkReply {
   if (isRecord(raw) && raw.ok === true && raw.action === 'bulk' && typeof raw.summary === 'string') {
     const rows = readBulkResults({ batchKey: sent.batchKey, results: raw.results }, sent);
     return rows ? { ok: true, summary: raw.summary, rows } : UNKNOWN;
@@ -49,7 +47,6 @@ export interface BulkSend {
   readonly reason?: string;
 }
 
-/** Send one bulk change through the console's own server. Never throws: every outcome is a reply the page can show. */
 export async function postBulk(send: BulkSend): Promise<BulkReply> {
   let headers: Record<string, string>;
   try {

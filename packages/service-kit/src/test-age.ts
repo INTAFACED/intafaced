@@ -1,19 +1,6 @@
-/**
- * The TEST age door: on a TEST stack it makes one of a service's own records older, as if it had been made `ms`
- * earlier, so a journey sees that record's expiry or window pass without waiting the time out.
- *
- * It moves no clock. Every service keeps reading the real time; only the one record's own times move back, all by the
- * same amount, so their order and the gaps between them stay as they were. With the door closed (the default) nothing
- * in the service changes: the route still answers, with the typed refusal `test_age.door_closed`.
- *
- * A service opens it with `TEST_AGE_DOOR=on`, and refuses to start with that anywhere but `APP_ENV` exactly `dev` or
- * `test`, or under `NODE_ENV=production`. Each service names the records it may age (its `subjects`) and mounts
- * `answerTestAgeDoor` behind its signed service auth.
- */
 import { z } from 'zod';
 
 export const TEST_AGE_DOOR_ENV = 'TEST_AGE_DOOR';
-/** One call ages a record by at most a day: past every TEST expiry and window a journey waits on today. */
 export const TEST_AGE_MAX_MS = 86_400_000;
 
 export type TestAgeRefusalCode = 'test_age.door_closed' | 'test_age.invalid' | 'test_age.not_found';
@@ -24,7 +11,6 @@ const STATUS: Record<TestAgeRefusalCode, number> = {
   'test_age.not_found': 404,
 };
 
-/** `TEST_AGE_DOOR` set to something the service must not start with. */
 export class TestAgeDoorBootError extends Error {
   constructor(message: string) {
     super(message);
@@ -32,10 +18,6 @@ export class TestAgeDoorBootError extends Error {
   }
 }
 
-/**
- * Whether this process opens the door. Unset, blank or `off`: closed. `on`: open, only with `APP_ENV` exactly `dev` or
- * `test` and `NODE_ENV` not `production`; otherwise the service refuses to start. Any other value refuses to start.
- */
 export function testAgeDoorOpen(env: Readonly<Record<string, string | undefined>>): boolean {
   const raw = env[TEST_AGE_DOOR_ENV]?.trim().toLowerCase() ?? '';
   if (raw === '' || raw === 'off') return false;
@@ -48,7 +30,6 @@ export function testAgeDoorOpen(env: Readonly<Record<string, string | undefined>
   return true;
 }
 
-/** One record kind a service may age: moves that record's own times back `ms`, and returns them, or null when there is none. */
 export type TestAgeSubject = (id: string, ms: number) => Promise<Readonly<Record<string, string | null>> | null>;
 
 export interface TestAgeAnswer {
@@ -58,10 +39,6 @@ export interface TestAgeAnswer {
 
 const refusal = (code: TestAgeRefusalCode, message: string): TestAgeAnswer => ({ status: STATUS[code], body: { error: code, message } });
 
-/**
- * The door's answer to one authenticated call. Closed: `test_age.door_closed`, whatever the body. Open: the body names a
- * subject this service ages, a record id and whole milliseconds from 1 to a day; that record's times move back once.
- */
 export async function answerTestAgeDoor(
   open: boolean,
   subjects: Readonly<Record<string, TestAgeSubject>>,

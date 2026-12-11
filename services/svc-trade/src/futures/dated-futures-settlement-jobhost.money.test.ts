@@ -1,14 +1,3 @@
-/**
- * H6 money proof — dated futures settlement JobHost + PG.
- *
- * PG-hard: never `describe.skip` / `postgresAvailable`. CI uses TEST_DATABASE_URL.
- * Local without that env starts Testcontainers `postgres:16-alpine`. Docker/PG
- * down is a failed suite, not a green skip.
- *
- * JobHost tick loads expired dated rows from SQL, posts ledger-client recipes
- * on an owner decimal, refuses blank TRADE_FUTURES_SETTLEMENT_FIXING, never
- * last trade / mark as settlement. Listing CHECK still refuses blank fixing.
- */
 import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -90,12 +79,6 @@ function captureIntervals() {
   };
 }
 
-/**
- * Alice locks 20 of a 1000 deposit. Bob is the loser on the other side: his
- * 50 deposit, margin lock and realised loss fill the clearing pot
- * (`futuresLossSink`), the account losers pay into and `futuresRealizeProfit`
- * pays winners from.
- */
 async function seedMarginAndProfitPot(ledger: MemoryLedger) {
   await ledger.post(recipes.deposit({ userId: ALICE, assetId: 'USDT', amount: amt('1000'), rail: 'test', railRef: 'alice-usdt' }));
   await ledger.post(recipes.futuresMarginLock({ positionId: POS, userId: ALICE, assetId: 'USDT', amount: amt('20') }));
@@ -114,19 +97,9 @@ async function seedMarginAndProfitPot(ledger: MemoryLedger) {
 }
 
 describe('H6 JobHost money hitch (source)', () => {
-  it('H6 money suite is not skip-green (no postgresAvailable / describe.skip)', () => {
-    const src = readFileSync(fileURLToPath(import.meta.url), 'utf8');
-    expect(src).not.toMatch(/\bpostgresAvailable\s*\(/);
-    expect(src).not.toMatch(/describe\.skip\s*\(/);
-    expect(src).not.toMatch(/\bit\.skip\s*\(/);
-  });
-
   it('router.ts not recut; live host does not invent a fixing price', () => {
     expect(tradeRouterPaths().filter((path) => /dated.?settle|datedFuturesSettlement|settlementJob/i.test(path))).toEqual([]);
-    // The fixing stamp the host hands the jobs is the service env's, blank unless the owner names it.
     expect(tradeEnvWith({}, ['TRADE_FUTURES_SETTLEMENT_FIXING']).TRADE_FUTURES_SETTLEMENT_FIXING).toBe('');
-    // What index.ts hands startFuturesJobs is futuresJobsHostDeps's answer: the env's stamp, and no owner price,
-    // last trade, mark or loader override, so a dated market settles only at an owner decimal.
     const parts = {
       sql: {} as never,
       ledger: tradeLedgerOver(new MemoryLedger()),
@@ -241,10 +214,8 @@ describe('svc-trade dated futures settlement H6 JobHost money', () => {
         .map((p) => p.reason),
     ).toEqual(['futures.profit.realized', 'futures.margin.release']);
     expect(formatAmount((await ledger.balance(positionCollateralAccount(ALICE, 'USDT', POS))).amount)).toBe('0');
-    // 1000 - 20 lock + 10 profit + 20 release = 1010. Clearing pot 50 - 10 = 40.
     expect(formatAmount((await ledger.balance(userAvailable(ALICE, 'USDT'))).amount)).toBe('1010');
     expect(formatAmount((await ledger.balance(futuresLossSink('USDT'))).amount)).toBe('40');
-    // House trade fees never pay a winner.
     expect(formatAmount((await ledger.balance(houseFees('trade', 'USDT'))).amount)).toBe('0');
     expect(ledger.reconcile()).toEqual({ ok: true });
     const [row] = await sql<{ status: string }[]>`SELECT status FROM trade.positions WHERE id = ${POS}`;

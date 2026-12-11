@@ -1,13 +1,3 @@
-/**
- * Public REST routes for historical tick, book and trade data downloads (RC-cex-spot-05; J-cex-spot-15 #10):
- *
- *   GET /api/v1/history/schemas                 — documented NDJSON schemas, compression, checksum algorithm, provenance
- *   GET /api/v1/history/datasets                — published dataset manifests with completeness, gaps, checksum & corrections
- *   GET /api/v1/history/datasets/:id/download   — gzipped NDJSON bytes + X-Content-SHA256 header
- *
- * The schemas name where the files come from: our own book, or with it off the outside venue's public prints and book.
- * Public, read-only, rate-limited at svc-edge. No account identifier or order id is ever exposed.
- */
 import type { FastifyInstance } from 'fastify';
 import {
   HISTORY_KINDS,

@@ -1,6 +1,5 @@
 import { defineCopy, type CopyCatalog } from '../../shared/i18n';
 
-// Authored UI messages only. API values, identifiers, units and user content stay outside this catalog.
 const messages = {
   'common.yes': 'Yes',
   'common.no': 'No',
@@ -816,12 +815,6 @@ const messages = {
   'workbook.realised.p.l': 'Realised P&L',
   'workbook.unrealised.p.l': 'Unrealised P&L',
   'workbook.total.p.l': 'Total P&L',
-  'common.showing': 'Showing ',
-  'common.requested.limit': ' · up to ',
-  'common.this.service.publishes.no.continuation.cursor': ' at a time.',
-  'common.load.a.larger.window': 'Show more',
-  'common.the.published.limit.is': 'The most that can be shown is ',
-  'common.older.rows.cannot.be.requested.here': '; older entries can’t be loaded here.',
   'common.earlier.request.with.unreadable.recovery.metadata': 'earlier request with unreadable recovery metadata',
   'common.the.account.or.pending.request.changed.review': 'The account or pending request changed. Review again.',
   'common.recovery.storage.is.unavailable.no.action.was': 'Recovery storage is unavailable. No action was sent.',
@@ -1793,12 +1786,6 @@ const es = {
   'workbook.realised.p.l': 'Pérdidas y ganancias realizadas',
   'workbook.unrealised.p.l': 'Pérdidas y ganancias no realizadas',
   'workbook.total.p.l': 'Pérdidas y ganancias totales',
-  'common.showing': 'Mostrando ',
-  'common.requested.limit': ' · hasta ',
-  'common.this.service.publishes.no.continuation.cursor': ' a la vez.',
-  'common.load.a.larger.window': 'Mostrar más',
-  'common.the.published.limit.is': 'Lo máximo que se puede mostrar es ',
-  'common.older.rows.cannot.be.requested.here': '; aquí no se pueden cargar entradas anteriores.',
   'common.earlier.request.with.unreadable.recovery.metadata': 'solicitud anterior con metadatos de recuperación ilegibles',
   'common.the.account.or.pending.request.changed.review': 'La cuenta o la solicitud pendiente han cambiado. Revisa de nuevo.',
   'common.recovery.storage.is.unavailable.no.action.was':
@@ -2776,12 +2763,6 @@ const fr = {
   'workbook.realised.p.l': 'Pertes et profits réalisés',
   'workbook.unrealised.p.l': 'Pertes et profits latents',
   'workbook.total.p.l': 'Pertes et profits totaux',
-  'common.showing': 'Affichage de ',
-  'common.requested.limit': ' · jusqu’à ',
-  'common.this.service.publishes.no.continuation.cursor': ' à la fois.',
-  'common.load.a.larger.window': 'Afficher plus',
-  'common.the.published.limit.is': 'Le maximum affichable est de ',
-  'common.older.rows.cannot.be.requested.here': ' ; les entrées plus anciennes ne peuvent pas être chargées ici.',
   'common.earlier.request.with.unreadable.recovery.metadata': 'demande antérieure avec des métadonnées de récupération illisibles',
   'common.the.account.or.pending.request.changed.review': 'Le compte ou la demande en attente a changé. Vérifie à nouveau.',
   'common.recovery.storage.is.unavailable.no.action.was': 'Le stockage de récupération est indisponible. Aucune action n’a été envoyée.',

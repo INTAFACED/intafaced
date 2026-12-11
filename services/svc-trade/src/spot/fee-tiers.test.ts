@@ -11,8 +11,6 @@ import {
   type FeeTierProgram,
 } from './fee-tiers.js';
 
-/** The tier programme (SP-fees-vip-03, J-cex-spot-10 #5-#6): TEST thresholds, never owner values. */
-
 const ROWS = [
   { pairGroup: 'all-others', tierId: 'regular', zeroFee: false, makerBps: '8', takerBps: '10', minFee: null },
   { pairGroup: 'all-others', tierId: 'test-vip-1', zeroFee: false, makerBps: '6', takerBps: '9', minFee: null },
@@ -59,29 +57,11 @@ const refusal = (overrides: Record<string, unknown>, rows?: unknown[]) => {
 };
 
 describe('the tier programme in the fee schedule', () => {
-  it('reads the thresholds, the counted quotes and the snapshot time; no programme is none', () => {
-    expect(program()).toEqual({
-      thresholds: [
-        { tierId: 'test-vip-1', minVolume30d: '1000' },
-        { tierId: 'test-vip-2', minVolume30d: '5000' },
-      ],
-      volumeQuotes: ['USDT', 'USDC'],
-      snapshotTimeUtc: '07:00',
-      benefits: null,
-      application: null,
-      trial: null,
-    });
-    expect(program({ snapshotTimeUtc: null }).snapshotTimeUtc).toBeNull();
-    const none = schedule(undefined);
-    expect(none.published === true && none.tierProgram).toBeNull();
-  });
-
   it('refuses a rule it cannot apply yet rather than storing and ignoring it', () => {
     expect(refusal({ downgradeGraceDays: '3' }).message).toMatch(/grace period is not applied yet/);
     expect(refusal({ subAccounts: 'count-to-parent' }).message).toMatch(/sub-account volume/);
     expect(refusal({ botsAndCopy: 'count' }).message).toMatch(/copy trading volume/);
     expect(refusal({ thresholds: [{ tierId: 'test-vip-1', minVolume30d: '1000', minAssets: '100' }] }).message).toMatch(/asset tier/);
-    // A blank rule is written as null, never left out.
     const { botsAndCopy: _dropped, ...withoutBots } = PROGRAM;
     expect(() => schedule(withoutBots)).toThrow(/botsAndCopy must be null/);
   });

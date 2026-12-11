@@ -8,7 +8,6 @@ import { failed, noop, plain, ready } from '../account/testing';
 import { BusinessCategoryView } from './Category';
 import type { CategoryView } from './category-api';
 
-// TEST DATA ONLY: the categories stand in for the table INTAFACED publishes; no live reserve magnitude.
 const MERCHANT = '11111111-1111-4111-8111-111111111111';
 const shop = { key: 'test-shop', label: 'TEST online shop', class: 'permissionless' as const, reserve: null, extraDocuments: [] };
 const gaming = {

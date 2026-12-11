@@ -1,9 +1,5 @@
 import { useSyncExternalStore } from 'react';
 
-/**
- * A room that brings its own top bar (the perp desk) gives the app's bar places in it: the app's links, its notifications
- * and the account are drawn there, and the app's own bar is not. With any place missing the app's bar stays.
- */
 export interface BarSlots {
   links: HTMLElement;
   notices: HTMLElement;
@@ -30,7 +26,6 @@ const placeFor = (name: keyof BarSlots) => (el: HTMLElement | null) => {
   };
 };
 
-/** The `ref` of each place in a room's own bar. */
 export const barSlot = { links: placeFor('links'), notices: placeFor('notices'), account: placeFor('account') };
 
 const watch = (changed: () => void) => {
@@ -40,7 +35,6 @@ const watch = (changed: () => void) => {
   };
 };
 
-/** The places a room's own bar gives the app's, or null while the app draws its own. */
 export const useBarSlots = () =>
   useSyncExternalStore(
     watch,

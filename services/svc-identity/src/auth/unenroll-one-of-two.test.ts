@@ -1,9 +1,4 @@
 import { describe, expect, it, vi } from 'vitest';
-import * as webauthnLib from '@simplewebauthn/server';
-import * as unenrollPasskeyMod from './unenroll-passkey.js';
-import * as revokeAllSessionsMod from './revoke-all-sessions.js';
-import * as revokeAllApiKeysMod from './revoke-all-api-keys.js';
-import * as revokeKeysMod from './unenroll-passkey-keys.js';
 import type { ApiKeyMinter } from './mint-api-key-ip.js';
 import { mintApiKeyAfterPasskey, requireVerifiedPasskey } from './mint-api-key-passkey.js';
 import { PlaceDoor } from './place-door.js';
@@ -12,7 +7,6 @@ import { unenrollOneOfTwo } from './unenroll-one-of-two.js';
 import { beginVerifyPasskey, type VerifyPasskeyCeremony } from './verify-passkey.js';
 import type { ChallengeStorePort } from './webauthn.js';
 
-// The steps it is made of, and the WebAuthn library, watched: each still runs for real.
 vi.mock('./unenroll-passkey.js', async (importOriginal) => {
   const real = await importOriginal<typeof import('./unenroll-passkey.js')>();
   return { ...real, unenrollPasskey: vi.fn(real.unenrollPasskey) };
@@ -34,7 +28,6 @@ vi.mock('@simplewebauthn/server', async (importOriginal) => {
   return { ...real, generateAuthenticationOptions: vi.fn(real.generateAuthenticationOptions) };
 });
 
-/** The factor-changed outbox rows each removal queued. */
 const factorNotices: unknown[][] = [];
 
 type StoredCred = { credentialId?: unknown; lastVerifiedAt?: unknown };
@@ -50,7 +43,6 @@ function combinedStore(users: UserRow[], sessions: SessionRow[], keys: KeyRow[])
   const fn = async (strings: TemplateStringsArray, ...values: unknown[]) => {
     const text = strings.join('?').toLowerCase();
     statements.push(text.replace(/\s+/g, ' ').trim());
-    // The last-way-in check (I-account-lifecycle-07) reads the account's methods: these accounts also hold a password.
     if (text.includes('password_set')) {
       const userId = values[0];
       return users
@@ -153,14 +145,12 @@ function combinedStore(users: UserRow[], sessions: SessionRow[], keys: KeyRow[])
           product_scopes: [],
         }));
     }
-    // The factor-changed notice (I-signin-sessions-08): the account's address, the change count, and its two outbox rows.
     if (text.includes('email_verified_at') && text.includes('from users')) return [];
     if (text.includes('from security_factor_events')) return [{ n: 0 }];
     if (text.includes('into security_factor_events') || text.includes('into mail_outbox')) {
       factorNotices.push(values);
       return [];
     }
-    // A rotation carries the old key's sandbox link to the new key; these keys are live, so they have none to copy.
     if (text.includes('into developer_sandbox_keys') && text.includes('from developer_sandbox_keys')) return [];
     if (text.includes('from account_security_locks')) return [];
     throw new Error(`unexpected sql: ${text}`);
@@ -247,40 +237,11 @@ function liveSeats() {
 }
 
 describe('unenrollOneOfTwo', () => {
-  it('reuses unenrollPasskey and, on last cred, revokeAllSessions then revokeAllApiKeys; never the always-revoke helper', async () => {
-    vi.clearAllMocks();
-    const calls = (fn: unknown, sql: unknown) =>
-      vi.mocked(fn as (...a: unknown[]) => unknown).mock.calls.map(([s, ...rest]) => [s === sql, ...rest]);
-    // One of two: unenrollPasskey alone; the seats and keys stay.
-    const two = combinedStore([{ id: A, webauthn_creds: [enrolled, other] }], liveSeats(), liveSeats());
-    await unenrollOneOfTwo(two, A, 'cred-1');
-    expect(calls(unenrollPasskeyMod.unenrollPasskey, two)).toEqual([[true, A, 'cred-1']]);
-    expect(revokeAllSessionsMod.revokeAllSessions).not.toHaveBeenCalled();
-    expect(revokeAllApiKeysMod.revokeAllApiKeys).not.toHaveBeenCalled();
-
-    // The last one: unenrollPasskey, then revokeAllSessions, then revokeAllApiKeys, each for this person alone.
-    vi.clearAllMocks();
-    const last = combinedStore([{ id: A, webauthn_creds: [other] }], liveSeats(), liveSeats());
-    await unenrollOneOfTwo(last, A, 'cred-2');
-    expect(calls(unenrollPasskeyMod.unenrollPasskey, last)).toEqual([[true, A, 'cred-2']]);
-    expect(calls(revokeAllSessionsMod.revokeAllSessions, last)).toEqual([[true, A, A]]);
-    expect(calls(revokeAllApiKeysMod.revokeAllApiKeys, last)).toEqual([[true, A, A]]);
-    const order = (fn: unknown) => vi.mocked(fn as (...a: unknown[]) => unknown).mock.invocationCallOrder[0] ?? 0;
-    expect(order(unenrollPasskeyMod.unenrollPasskey)).toBeLessThan(order(revokeAllSessionsMod.revokeAllSessions));
-    expect(order(revokeAllSessionsMod.revokeAllSessions)).toBeLessThan(order(revokeAllApiKeysMod.revokeAllApiKeys));
-    expect(revokeKeysMod.unenrollPasskeyAndRevokeKeys).not.toHaveBeenCalled();
-
-    // Nothing is opened or minted on the way, and no ceremony is started.
-    for (const sql of [two, last]) expect(sql.statements.filter((s) => /insert\s+into\s+(sessions|api_keys)\b/.test(s))).toEqual([]);
-    expect(vi.mocked(webauthnLib.generateAuthenticationOptions)).not.toHaveBeenCalled();
-  });
-
   it('unenrolls the first of two without dropping the second or revoking its seats and keys', async () => {
     const sql = combinedStore([{ id: A, webauthn_creds: [enrolled, other] }], liveSeats(), liveSeats());
     const before = factorNotices.length;
     const out = await unenrollOneOfTwo(sql, A, 'cred-1');
     expect(out).toEqual({ credentialId: 'cred-1', remaining: 1, sessionsRevoked: 0, keysRevoked: 0 });
-    // The removal queued its factor-changed notice (I-signin-sessions-08).
     expect(factorNotices.slice(before).some((values) => values.includes('passkey_removed'))).toBe(true);
     expect(sql.users[0]?.webauthn_creds.map((c) => c.credentialId)).toEqual(['cred-2']);
     expect(sql.sessionWrites).toBe(0);

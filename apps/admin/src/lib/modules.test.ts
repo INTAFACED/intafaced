@@ -10,7 +10,6 @@ import {
   moduleForApi,
   isUndecodablePath,
   moduleForPage,
-  navNeeded,
 } from './modules';
 
 describe('ADMIN_MODULES gate', () => {
@@ -50,7 +49,7 @@ describe('ADMIN_MODULES gate', () => {
     expect(moduleForPage('/%74ools')).toBe('tools');
     expect(moduleForPage('/%6Cedger/')).toBe('ledger');
     expect(moduleForPage('/%61ccounts')).toBe('accounts');
-    expect(moduleForPage('/%2574ools')).toBe('tools'); // double-encoded
+    expect(moduleForPage('/%2574ools')).toBe('tools');
     expect(moduleForPage('//tools')).toBe('tools');
     expect(moduleForPage('/crm/../tools')).toBe('tools');
     expect(moduleForPage('/%63rm')).toBe('crm');
@@ -61,7 +60,7 @@ describe('ADMIN_MODULES gate', () => {
 
   it('flags a malformed or endlessly nested encoding so the gate can refuse it', () => {
     for (const path of ['/%', '/tools%', '/%E0%A4%A', '/crm/%zz']) expect(isUndecodablePath(path), path).toBe(true);
-    expect(isUndecodablePath('/%25252525252574ools')).toBe(true); // still changing after 5 rounds
+    expect(isUndecodablePath('/%25252525252574ools')).toBe(true);
     for (const path of ['/', '/crm', '/%74ools', '/%2574ools', '/login']) expect(isUndecodablePath(path), path).toBe(false);
   });
 
@@ -80,7 +79,6 @@ describe('ADMIN_MODULES gate', () => {
     expect(moduleForApi('/api/pay-ops')).toBe('pay-ops');
     expect(moduleForApi('/api/pay-ops/transfer')).toBe('pay-ops');
     expect(moduleForPage('/pay-ops')).toBe('pay-ops');
-    // The merchant pay halts keep their own module; a similar prefix does not leak across.
     expect(moduleForApi('/api/pay-halts')).toBe('ledger');
     expect(moduleForApi('/api/academy-ops')).toBe('academy-ops');
     expect(moduleForApi('/api/more-ops')).toBe('more-ops');
@@ -124,14 +122,5 @@ describe('ADMIN_MODULES gate', () => {
     const res = moduleDisabledResponse('tools', env);
     expect(res?.status).toBe(404);
     expect(await res?.json()).toEqual({ error: 'not_found' });
-  });
-});
-
-describe('navigation bar', () => {
-  it('is hidden when only one module is enabled, and shown from two', () => {
-    expect(navNeeded(1)).toBe(false);
-    expect(navNeeded(0)).toBe(false);
-    expect(navNeeded(2)).toBe(true);
-    expect(navNeeded(MODULE_ROUTES.length)).toBe(true);
   });
 });

@@ -60,7 +60,6 @@ impl Tolerance {
     }
 }
 
-/// One asset's evidence (`AssetEvidence`): `None` is the word `unset`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Evidence {
     pub asset_id: String,
@@ -70,7 +69,6 @@ pub struct Evidence {
     pub tolerance: Option<Amount>,
     pub reconciling_items: Option<Amount>,
     pub residual: Option<Amount>,
-    /// The side that holds no record for this asset.
     pub missing: Option<&'static str>,
 }
 
@@ -79,7 +77,6 @@ fn word(v: Option<Amount>) -> Json {
 }
 
 impl Evidence {
-    /// As the run stores it.
     pub fn json(&self) -> Json {
         let mut o = vec![
             ("assetId".to_owned(), Json::str(self.asset_id.clone())),
@@ -101,7 +98,6 @@ impl Evidence {
     }
 }
 
-/// A run's word (`RunStatus`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Status {
     Pass,
@@ -139,10 +135,8 @@ fn abs(a: Amount) -> Result<Amount, String> {
     a.checked_abs().ok_or_else(overflow)
 }
 
-/// Totals per asset, in the order each asset is first seen (a JavaScript `Map`).
 pub type Totals = Vec<(String, Amount)>;
 
-/// `sumByAsset(accounts, amounts)`.
 pub fn sum_by_asset(
     accounts: &[(String, String)],
     amounts: &dyn Fn(&str) -> Amount,
@@ -187,7 +181,6 @@ pub fn asset_row(
     }
 }
 
-/// `comparedOf(assets)`: the figures a run compared, both sides known and judged.
 pub fn compared_of(assets: &[Evidence]) -> usize {
     assets
         .iter()
@@ -195,7 +188,6 @@ pub fn compared_of(assets: &[Evidence]) -> usize {
         .count()
 }
 
-/// `withinStored(asset)`.
 fn within(a: &Evidence) -> Result<bool, String> {
     match (a.difference, a.tolerance) {
         (Some(d), Some(t)) => Ok(abs(d)? <= t),
@@ -252,7 +244,6 @@ pub fn fold_residuals(assets: &[Evidence], unset_source: bool) -> Status {
     Status::Pass
 }
 
-/// `[...ids].sort()`: UTF-16 code-unit order, which for asset ids is byte order.
 fn sorted_ids(a: &Totals, b: &Totals) -> Vec<String> {
     let mut ids: Vec<String> = a.iter().chain(b).map(|(k, _)| k.clone()).collect();
     ids.sort();
@@ -305,7 +296,6 @@ pub fn equal_assets(
     Ok(out)
 }
 
-/// The stored threshold (`ReconciliationThreshold`, parsed).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Threshold {
     pub min: bool,
@@ -325,7 +315,6 @@ pub fn threshold_assets(
         let bound = parse_amount(raw)?;
         let tol = Tolerance::for_asset(tolerance, id)?;
         let Some(amount) = get(observed, id) else {
-            // No account of the set holds this asset: the ledger side is missing, a break by name.
             out.push(Evidence {
                 asset_id: id.clone(),
                 observed: None,
@@ -393,13 +382,11 @@ pub fn fold_threshold(assets: &[Evidence]) -> Result<Status, String> {
     Ok(Status::Pass)
 }
 
-/// Each account's drift at the current instant (`Book.drift`): the cached column against every entry the snapshot shows.
 pub struct Drift {
     pub cached: Vec<(String, Amount)>,
     pub replayed: Vec<(String, Amount)>,
 }
 
-/// One per-account balance comparison: each account's stored figure against its replayed entry sum.
 #[derive(Clone, Copy)]
 pub struct DriftPair<'a> {
     pub observed: &'a [(String, Amount)],
@@ -515,14 +502,11 @@ pub fn with_items(
         .collect()
 }
 
-/// `a.localeCompare(b)` for asset ids (ASCII letters and digits), as ICU's root collation orders them: digits before
-/// letters, letters by their case-folded spelling, and on a tie lower case first.
 pub fn locale_compare(a: &str, b: &str) -> Ordering {
     let primary = |s: &str| s.to_ascii_lowercase();
     primary(a).cmp(&primary(b)).then_with(|| {
         for (x, y) in a.bytes().zip(b.bytes()) {
             if x != y {
-                // Lower case sorts ahead of upper case at the tertiary level.
                 return y.is_ascii_lowercase().cmp(&x.is_ascii_lowercase());
             }
         }
@@ -608,7 +592,6 @@ mod tests {
         .unwrap();
         assert_eq!(fold_assets(&rows, false).unwrap(), Status::Fail);
 
-        // Even beside a genuinely unset row (`missing: None`, `expected: None`), a proven break still folds to FAIL.
         let mixed = vec![
             Evidence {
                 asset_id: "BTC".to_owned(),
@@ -636,7 +619,6 @@ mod tests {
     #[test]
     fn an_asset_omitted_from_a_reported_side_is_a_named_missing_break_not_unset() {
         let t = tol("0");
-        // Ledger holds 100 USDT and 1 BTC; reported outside side matches USDT and omits BTC.
         let rows = equal_assets(
             &vec![
                 ("USDT".to_owned(), Amount::whole(100)),
@@ -656,7 +638,6 @@ mod tests {
         assert_eq!(compared_of(&rows), 1);
         assert_eq!(fold_assets(&rows, false).unwrap(), Status::Fail);
 
-        // Symmetric: reported outside side holds 2 ETH that the ledger does not record.
         let rows = equal_assets(
             &vec![("USDT".to_owned(), Amount::whole(100))],
             &vec![
@@ -899,7 +880,6 @@ mod tests {
         .unwrap();
         assert_eq!(fold_assets(&separate, false).unwrap(), Status::Pass);
 
-        // When both comparisons fail, the asset reports the larger comparison's summed drift (10, not 6).
         let big = vec![
             ("a".to_owned(), parse_amount("105").unwrap()),
             ("b".to_owned(), parse_amount("95").unwrap()),

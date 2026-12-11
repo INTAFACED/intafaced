@@ -10,11 +10,6 @@ import { refusalCode } from './StrategyTeam';
 type Failed = Extract<ApiResult<unknown>, { ok: false }>;
 const PERCENTILES = ['p5', 'p25', 'p50', 'p75', 'p95'] as const;
 
-/**
- * Monte Carlo on one finished backtest (RC-algo-dev-04; J-algo-dev-16 #3): the run's closed round trips resampled by the
- * service under the person's seed, with drawdown and final-equity percentiles and a ruin probability, labelled
- * simulated. A read: nothing is stored, and the same seed reads back the same figures.
- */
 export function MonteCarloPanel({ runId }: { runId: string }) {
   const api = useApi();
   const { t } = researchCopy.useCopy();

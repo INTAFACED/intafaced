@@ -1,8 +1,3 @@
-//! Ambassadors and residencies, stage 1 (`services/svc-academy/src/ambassadors`, their part of `academy-service.ts`
-//! and `router.ts`): the badge, appoint, freeze and unfreeze under an identity-issued approval; residency apply,
-//! withdraw, the operator queue and decision; the published cohorts. IFC pay and revenue share are Class M: every pay
-//! door quotes from the owner's published law or refuses, and none of them reaches the ledger or the database.
-
 pub mod ifc_pay;
 pub mod limits;
 #[cfg(test)]
@@ -26,12 +21,9 @@ use crate::programme::method;
 use crate::settings::Settings;
 use crate::slices::{Answer, not_ported};
 
-/// The settings key of the owner's IFC pay law.
 pub const IFC_PAY_LAW_KEY: &str = "ACADEMY_AMBASSADOR_IFC_PAY_LAW_JSON";
-/// The settings key of the owner's revenue-share law.
 pub const REVENUE_SHARE_LAW_KEY: &str = "ACADEMY_AMBASSADOR_REVENUE_SHARE_LAW_JSON";
 
-/// The two pay laws the router is built with (`index.ts`: `parseAmbassador…LawJson(env.…)`).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PayLaws {
     pub ifc: IfcPayLaw,
@@ -45,8 +37,6 @@ fn law_text<'a>(settings: &'a Settings, key: &str) -> Option<&'a str> {
     }
 }
 
-/// Both laws from the settings; a malformed one refuses as the TypeScript's boot fails. The parent can call this at
-/// start-up so a bad law stops the service, as `index.ts` does.
 pub fn check_laws(settings: &Settings) -> Result<PayLaws, RateAuthorityRefuse> {
     Ok(PayLaws {
         ifc: rate_law::parse_ifc_pay_law_json(law_text(settings, IFC_PAY_LAW_KEY))?,
@@ -86,13 +76,10 @@ fn opt_bool(ctx: &Ctx<'_>, key: &str) -> Option<bool> {
     }
 }
 
-/// `input?.status ? { status } : {}`: only a non-empty value filters.
 fn truthy_text<'a>(ctx: &'a Ctx<'_>, key: &str) -> Option<&'a str> {
     opt_text(ctx, key).filter(|s| !s.is_empty())
 }
 
-/// `consumeOperatorApproval`: the identity-issued approval for this action and these fields, consumed once, before
-/// anything is stored. Answers the approver, or the requester when the approval names none.
 fn confirm_operator(
     ctx: &Ctx<'_>,
     action_type: &str,
@@ -113,7 +100,6 @@ fn confirm_operator(
     Ok(consumed.approver_id.unwrap_or(consumed.requester_id))
 }
 
-/// `{ ...record, confirmOperatorId }`.
 fn with_confirm(mut fields: Vec<(String, Json)>, confirm: String) -> Json {
     fields.push(("confirmOperatorId".to_owned(), Json::str(confirm)));
     Json::Object(fields)
@@ -123,7 +109,6 @@ fn list<T>(items: &[T], to_json: impl Fn(&T) -> Json) -> Json {
     Json::Array(items.iter().map(to_json).collect())
 }
 
-/// Routes the area's calls.
 pub fn handle(ctx: &Ctx<'_>) -> Answer {
     match ctx.call.path {
         "ambassadorPayPlane" => {

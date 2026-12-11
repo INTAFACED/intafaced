@@ -1,0 +1,139 @@
+import { Suspense, useRef } from 'react';
+import { Button, ButtonLink, PortalContainer } from '@intafaced/ui/lit';
+import { lazyPart } from '../../../../shared/lazy-room';
+import { useSession } from '../../../session';
+import type { VenueMarket } from '../../venue-api';
+import type { PriceAlert } from '../../../notifications';
+import { deskAlertsCopy } from './alerts-copy';
+import './markets.css';
+import { OverlayIcon } from './overlay-parts';
+import { useLeaving, type Leaving } from './leaving';
+import { usePopover } from './popover';
+import './alerts.css';
+
+const SignedIn = lazyPart(() => import('./DeskAlertsHub'));
+
+export const preloadAlertsPanel = () => SignedIn.preload();
+
+export type AlertDialogState = { mode: 'create'; symbol?: string; price?: string } | { mode: 'edit'; alert: PriceAlert };
+
+export function DeskAlerts({
+  market,
+  perps,
+  listing,
+  venue,
+  panel,
+  closePanel,
+  dialog,
+  setDialog,
+  bell,
+}: {
+  market: VenueMarket;
+  perps: readonly VenueMarket[];
+  listing: readonly VenueMarket[];
+  venue: string;
+  panel: boolean;
+  closePanel: () => void;
+  dialog: AlertDialogState | null;
+  setDialog: (next: AlertDialogState | null) => void;
+  bell?: React.RefObject<HTMLButtonElement | null>;
+}) {
+  const { api, userId } = useSession();
+  const hub = useRef<HTMLElement | null>(null);
+  const closeDialog = () => {
+    setDialog(null);
+    hub.current?.focus({ preventScroll: true });
+  };
+  const { id, key } = usePopover(panel || dialog !== null, dialog ? closeDialog : closePanel, '[data-testid="perps-alerts-bell"]');
+  const leave = useLeaving(panel || null);
+  const layer = useRef<HTMLDivElement | null>(null);
+  if (!leave.shown && !dialog) return null;
+  return (
+    <div
+      id={id}
+      className="pda"
+      data-testid="perps-alerts-layer"
+      ref={(el) => {
+        layer.current = el;
+        key.current = bell?.current ?? null;
+        hangFrom(el, key.current);
+      }}
+    >
+      {userId ? (
+        <PortalContainer container={layer}>
+          <Suspense fallback={null}>
+            <SignedIn
+              api={api}
+              userId={userId}
+              market={market}
+              perps={perps}
+              listing={listing}
+              venue={venue}
+              panel={leave.shown !== null}
+              leave={leave}
+              dialog={dialog}
+              setDialog={setDialog}
+              closeDialog={closeDialog}
+              hub={hub}
+            />
+          </Suspense>
+        </PortalContainer>
+      ) : (
+        <SignedOut leave={leave} />
+      )}
+    </div>
+  );
+}
+
+function SignedOut({ leave }: { leave: Leaving }) {
+  const { t } = deskAlertsCopy.useCopy();
+  const here = typeof location === 'undefined' ? '/trade/perps' : location.pathname + location.search;
+  return (
+    <section
+      className="lo-panel lo-menu lo-alerts"
+      role="dialog"
+      aria-label={t('Alerts')}
+      data-testid="perps-alerts"
+      ref={leave.leaving ? leave.ref : focusOnOpen}
+      {...leave.marks}
+      tabIndex={-1}
+    >
+      <HubHead />
+      <div className="lo-alerts-empty">
+        <OverlayIcon name="bell" className="lo-alert-bell" />
+        <p>{t('Signed out')}</p>
+        <ButtonLink size="sm" href={`/login?redirect=${encodeURIComponent(here)}`}>
+          {t('Sign in')}
+        </ButtonLink>
+      </div>
+    </section>
+  );
+}
+
+export function HubHead({ add }: { add?: () => void }) {
+  const { t } = deskAlertsCopy.useCopy();
+  return (
+    <header className="lo-alerts-head">
+      <h2 className="lo-alerts-title">{t('Alerts')}</h2>
+      {add ? (
+        <Button tone="bare" className="lo-alerts-new" onClick={add} data-testid="perps-alerts-new">
+          <OverlayIcon name="plus" className="lo-plus-tiny" />
+          {t('Add new')}
+        </Button>
+      ) : null}
+    </header>
+  );
+}
+
+export function focusOnOpen(el: HTMLElement | null) {
+  el?.focus({ preventScroll: true });
+}
+
+function hangFrom(layer: HTMLElement | null, key: HTMLElement | null) {
+  const room = layer?.offsetParent?.getBoundingClientRect();
+  const at = key?.getBoundingClientRect();
+  if (!layer || !room || !at) return;
+  const end = getComputedStyle(layer).direction === 'rtl' ? at.left - room.left : room.right - at.right;
+  layer.style.setProperty('--pda-end', `${Math.max(8, end - 4)}px`);
+  layer.style.setProperty('--pda-top', `${at.bottom - room.top + 6}px`);
+}

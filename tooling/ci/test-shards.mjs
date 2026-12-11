@@ -1,38 +1,27 @@
 #!/usr/bin/env node
-/**
- * TEST SHARDS — splits the whole test suite across N parallel jobs on main (and on run-everything PRs).
- *
- * Every workspace with a `test` script belongs to exactly one shard, except the few in SPLIT: each of those runs in
- * pieces, one shard per piece, through vitest's own `--shard=<k>/<m>`, which splits the package's test files so the
- * pieces together run every file once. The other packages are weighed by their number of test files (a proxy for run
- * time) and packed largest first into the lightest of the remaining shards, so the split is deterministic and a new
- * package lands in a shard without anyone editing a list. Nothing is skipped: the shards together are the same set
- * `pnpm test` runs.
- *
- *   node tooling/ci/test-shards.mjs --shard 2/16          the turbo filters for shard 2 of 16, one per line
- *   node tooling/ci/test-shards.mjs --vitest-shard 2/16   the piece (`k/m`) shard 2 runs of its one package, or nothing
- *   node tooling/ci/test-shards.mjs --plan 16             every shard with its weight (for reading, not for CI)
- */
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const GROUPS = ['apps', 'services', 'packages', 'tooling'];
+const ROOT = fileURLToPath(new URL('../../', import.meta.url));
 
-/**
- * Packages too slow for one shard, and how many pieces each runs in. (Failure it prevents: one package was a whole
- * shard's run time, so the slowest shard set every run-everything CI run. Measured 6 Nov 2026 on main's CI runs
- * 42166557829 and 42167647396: vitest's own Duration for svc-pay 737 s, svc-identity 652 s, svc-p2p 487 s, svc-trade
- * 447 s, svc-bank 337 s; the next, customer, 242 s. Shard 3 of 8 (svc-pay) took 12.6 to 13.0 minutes of tests and
- * shard 4 of 8 (svc-identity, svc-p2p) 7.5 to 11.0, against 1.8 to 7.5 for the rest.) Each piece aims at about 250 s,
- * the slowest whole package's time. A package listed here that no longer has a test script fails test-shards.test.mjs.
- */
-export const SPLIT = {
-  '@intafaced/svc-pay': 3,
-  '@intafaced/svc-identity': 3,
-  '@intafaced/svc-p2p': 2,
-  '@intafaced/svc-trade': 2,
-};
+export function readSeconds(root = ROOT) {
+  const file = join(root, 'tooling/ci/test-seconds.json');
+  return existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')).seconds : {};
+}
+
+export const PIECE_SECONDS = 150;
+
+export const WHOLE_SHARD_SECONDS = Math.round(PIECE_SECONDS * 1.5);
+
+export function splitOf(seconds, limit = PIECE_SECONDS) {
+  const out = {};
+  for (const [name, s] of Object.entries(seconds)) if (s > limit) out[name] = Math.ceil(s / limit);
+  return out;
+}
+
+export const SPLIT = splitOf(readSeconds());
 const TEST_FILE = /\.(test|spec)\.[cm]?[jt]sx?$/;
 const SKIP_DIRS = new Set(['node_modules', 'dist', '.next', '.turbo', 'coverage']);
 
@@ -46,9 +35,8 @@ function countTestFiles(dir) {
   return n;
 }
 
-/** Every workspace that has a `test` script: { name, weight }. */
-export function testPackages(root = process.cwd()) {
-  const out = [];
+export function testPackages(root = process.cwd(), seconds = readSeconds(root)) {
+  const found = [];
   for (const g of GROUPS) {
     if (!existsSync(join(root, g))) continue;
     for (const d of readdirSync(join(root, g)).sort()) {
@@ -56,13 +44,23 @@ export function testPackages(root = process.cwd()) {
       if (!existsSync(file)) continue;
       const pkg = JSON.parse(readFileSync(file, 'utf8'));
       if (!pkg.scripts?.test) continue;
-      out.push({ name: pkg.name, weight: 1 + countTestFiles(join(root, g, d)) });
+      found.push({ name: pkg.name, files: 1 + countTestFiles(join(root, g, d)) });
     }
   }
-  return out;
+  const measured = found.filter((p) => seconds[p.name] !== undefined);
+  const perFile =
+    measured.reduce((n, p) => n + seconds[p.name], 0) /
+      Math.max(
+        1,
+        measured.reduce((n, p) => n + p.files, 0),
+      ) || 1;
+  return found.map((p) => ({ name: p.name, weight: seconds[p.name] ?? Math.round(p.files * perFile) }));
 }
 
-/** Longest-processing-time packing: heaviest package first into the lightest shard. Deterministic. */
+export const NO_SERVICES = new Set(['@intafaced/customer']);
+
+export const needsServices = (shard, free = NO_SERVICES) => shard.names.some((name) => !free.has(name));
+
 export function plan(packages, count) {
   const shards = Array.from({ length: count }, () => ({ weight: 0, names: [] }));
   const order = [...packages].sort((a, b) => b.weight - a.weight || a.name.localeCompare(b.name));
@@ -75,10 +73,6 @@ export function plan(packages, count) {
   return shards;
 }
 
-/**
- * Every shard of a run-everything run, in order: the whole packages packed into the first shards, then one shard per
- * piece of each SPLIT package. A shard is { names, piece }: its packages (turbo filters) and, for a piece, `k/m`.
- */
 export function shardList(packages, count, split = SPLIT) {
   const pieces = packages
     .filter((p) => split[p.name])
@@ -93,12 +87,16 @@ export function shardList(packages, count, split = SPLIT) {
   return [...packed, ...pieces];
 }
 
-/**
- * Problems with a set of shards against the packages `pnpm test` runs: a package in no shard, a whole package in two
- * shards, a split package whose pieces are not exactly 1/m to m/m each once, a piece shard holding more than its one
- * package, or a shard with no package (an empty filter list would run everything). Empty means the shards run every
- * package's tests exactly once.
- */
+export function shardCount(packages, split = SPLIT, limit = WHOLE_SHARD_SECONDS) {
+  const pieces = Object.entries(split)
+    .filter(([name]) => packages.some((p) => p.name === name))
+    .reduce((n, [, m]) => n + m, 0);
+  const whole = packages.filter((p) => !split[p.name]);
+  let n = Math.max(1, Math.ceil(whole.reduce((t, p) => t + p.weight, 0) / limit));
+  while (n < whole.length && Math.max(...plan(whole, n).map((s) => s.weight)) > limit) n += 1;
+  return pieces + n;
+}
+
 export function coverage(list, packages) {
   const problems = [];
   const known = new Map(packages.map((p) => [p.name, p]));
@@ -145,7 +143,6 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     const all = testPackages();
     const list = shardList(all, Number(m[2]));
     const problems = coverage(list, all);
-    // A SPLIT name that matches no package would quietly turn its pieces into whole-package shards.
     for (const name of Object.keys(SPLIT))
       if (!all.some((p) => p.name === name)) problems.push(`${name} is in SPLIT but has no test script`);
     if (problems.length) {

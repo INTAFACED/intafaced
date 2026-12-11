@@ -1,18 +1,3 @@
-/**
- * The look gate's pictures for the CI review (#9325): the rooms a pull request reaches, before (at the base) and after
- * (at the head), so a model that never saw the builder's notes judges what customers will see (REVIEW.md item 6).
- * Failure it prevents: #9183's room drawn as unstyled raw text passed every check, because fonts and contrast stay
- * correct when only the layout is missing; only someone looking at the picture sees it.
- *
- * CI's `look` job (ci.yml, look-pr.yml) shoots every room on both sides and keeps each reached room's before, after and
- * diff pictures in the `look-pr-<k>` artifacts, named in `pictures-<k>-of-3.json`. The CI review's diff step waits here
- * for those jobs on the pull request's exact head (`lookState`), unpacks the artifacts (`fetchLook`) and gives the
- * reviewer one band of each picture, cut where the two sides first differ (`changedBand`, `lookImages`): a whole room is
- * up to 12,000 pixels tall, and the API both refuses an image over 8,000 on a side and shrinks a tall one past reading.
- *
- * The artifacts come from a run of the pull request's own code: every path is checked (`PICTURE`, `inside`) and every
- * picture decoded before it is used, and each is labelled untrusted data like the diff.
- */
 import { runJobs } from './run-jobs.mjs';
 import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
@@ -22,28 +7,17 @@ import { inside } from './step-pictures.mjs';
 import { githubFetch } from './github-fetch.mjs';
 
 export const CI_WORKFLOW = 'ci.yml';
-/** The look gate's shard jobs in CI, as the jobs API names a reusable workflow's job (`<caller> / <job>`). */
 export const SHARD_JOB = /^Look \/ Look gate on the rooms it changes \((\d+)\/(\d+)\)$/;
-/** CI's caller job for look-pr.yml when the change reaches no room: skipped, under its own name alone. */
 export const CALLER_JOB = 'Look';
 export const ARTIFACT = /^look-pr-\d+$/;
 export const MANIFEST = /^pictures-\d+-of-\d+\.json$/;
-/** A picture path the manifest may name: one folder per room, one file per viewport and side. */
 export const PICTURE = /^pictures\/[a-z0-9-]+\/(phone|computer)\.(before|after)\.png$/;
-/** The look gate's viewports (look-gate.mjs VIEWPORTS): one band is one screen's height. */
 export const VIEWPORTS = { computer: { width: 1440, height: 900 }, phone: { width: 390, height: 844 } };
-/** The most room views one review is shown (two images each). */
 export const MAX_VIEWS = 8;
-/** The largest picture file read, in bytes, before it is decoded. */
 export const MAX_FILE_BYTES = 8_000_000;
-/** Each band starts this share of a screen above the first changed row, so the change is seen in its place. */
 const LEAD = 0.15;
-const TOLERANCE = 2; // policy.mjs pixelDiff's: a few levels of antialiasing are not a change
+const TOLERANCE = 2;
 
-/**
- * Where CI's look gate stands on a head (pure): `runs` are ci.yml's pull_request runs on the head, `jobsOf(run)` that
- * run's latest jobs. { state: 'wait' | 'none' | 'ready', why, run? }.
- */
 export function lookState({ runs, jobsOf }) {
   const run = [...runs].sort((a, b) => b.id - a.id)[0];
   if (!run) return { state: 'wait', why: 'no CI run on this head yet' };
@@ -61,10 +35,6 @@ export function lookState({ runs, jobsOf }) {
   return { state: 'ready', why: `CI run ${run.id}: every look gate shard finished`, run };
 }
 
-/**
- * The first and last rows where two decoded pictures differ, over the rows both have (a height change counts below),
- * and how many rows differ in all: `count` is what ranks the views (`pickViews`). Null when they don't differ.
- */
 export function changedSpan(a, b) {
   const w = Math.min(a.width, b.width);
   const h = Math.min(a.height, b.height);
@@ -73,7 +43,6 @@ export function changedSpan(a, b) {
     if (a.width !== b.width) return true;
     const ra = row(a, y);
     const rb = row(b, y);
-    // Byte-equal rows, most of a page, are passed over at memcmp speed: every reached view is measured.
     if (ra.equals(rb)) return false;
     for (let i = 0; i < w * 4; i++) if (Math.abs(ra[i] - rb[i]) > TOLERANCE) return true;
     return false;
@@ -95,16 +64,11 @@ export function changedSpan(a, b) {
   return first < 0 ? null : { first, last, count };
 }
 
-/** The first and last rows where two decoded pictures differ (`changedSpan` without its count). */
 export function changedRows(a, b) {
   const span = changedSpan(a, b);
   return span && { first: span.first, last: span.last };
 }
 
-/**
- * One screen-high band of both pictures, the same rows of each, starting a little above the first changed row (pure).
- * { box, before, after } with the two bands as PNG buffers, or null when the pictures don't differ.
- */
 export function changedBand(beforePng, afterPng, viewport) {
   const a = decodePng(beforePng);
   const b = decodePng(afterPng);
@@ -116,8 +80,6 @@ export function changedBand(beforePng, afterPng, viewport) {
   const band = (img) => {
     const width = img.width;
     const h = Math.max(0, Math.min(height, img.height - y));
-    // A side shorter than the band (the room grew or shrank) is shown as far as it goes, the rest in the page's own
-    // background (its last row), opaque: zeroed bytes are transparent, which is drawn as a white band (#11334).
     const data = new Uint8Array(width * height * 4);
     if (h > 0) data.set(crop(img, { x: 0, y, width, height: h }));
     const lastRow = crop(img, { x: 0, y: img.height - 1, width, height: 1 });
@@ -131,7 +93,6 @@ export function changedBand(beforePng, afterPng, viewport) {
   };
 }
 
-/** The reached rooms' views in every manifest unpacked under `dir`, each path checked (pure but for reading `dir`). */
 export function reachedViews(dir) {
   const views = [];
   const walk = (d) => {
@@ -170,11 +131,6 @@ export function reachedViews(dir) {
   return views.sort((x, y) => x.route.localeCompare(y.route) || x.viewport.localeCompare(y.viewport));
 }
 
-/**
- * Which views are shown, within `maxViews` (pure): the most changed first, by `changed`, the rows of the page that differ
- * (`changedSpan` count), so the rooms a change is about come before rooms it moves by a row or two (#13072). Between
- * views that changed alike, each room's computer view comes before any room's phone view, then by route.
- */
 export function pickViews(views, maxViews = MAX_VIEWS) {
   const order = (v) => (v.viewport === 'computer' ? 0 : 1);
   return [...views]
@@ -182,11 +138,6 @@ export function pickViews(views, maxViews = MAX_VIEWS) {
     .slice(0, Math.max(0, maxViews));
 }
 
-/**
- * The review's look images (`ci-review.mjs streamInput` entries) from the views under `dir`: a leading note naming every
- * reached room and what is and isn't shown, then a before and an after band per shown view. `maxImages` and `maxBytes`
- * are the call's image caps. { images, why }.
- */
 export function lookImages(dir, { head, base, maxImages, maxBytes }) {
   const views = reachedViews(dir);
   if (!views.length) return { images: [], why: 'the look gate reached no room' };
@@ -197,8 +148,6 @@ export function lookImages(dir, { head, base, maxImages, maxBytes }) {
   let bytes = 0;
   const slots = Math.floor(maxImages / 2);
   const unreadable = (name, e) => `${name}: its picture is not a PNG this can read (${String(e.message).split('\n')[0]})`;
-  // Every reached view is measured before any is picked (#13072): one that can't be shown, or whose two pictures no
-  // longer differ, takes no slot, and the rest are ranked by how many of their rows changed.
   const measured = [];
   for (const v of views) {
     const name = `${v.route} (${v.viewport})`;
@@ -277,7 +226,6 @@ const api = async (path, token, accept = 'application/vnd.github+json') => {
   return res;
 };
 
-/** The look artifacts of one CI run, unpacked under `dir/<artifact>/`, every link deleted. Returns how many. */
 export async function fetchLook(repo, runId, dir, token) {
   const list = await (await api(`/repos/${repo}/actions/runs/${runId}/artifacts?per_page=100`, token)).json();
   const arts = (list?.artifacts ?? []).filter((a) => ARTIFACT.test(a?.name ?? '') && !a.expired);
@@ -286,7 +234,6 @@ export async function fetchLook(repo, runId, dir, token) {
     const into = join(dir, a.name);
     rmSync(into, { recursive: true, force: true });
     mkdirSync(into, { recursive: true });
-    // The zip API answers with a redirect to storage; fetch drops the token on that other origin.
     const zip = Buffer.from(await (await api(`/repos/${repo}/actions/artifacts/${a.id}/zip`, token)).arrayBuffer());
     writeFileSync(join(dir, `${a.name}.zip`), zip);
     execFileSync('unzip', ['-qo', join(dir, `${a.name}.zip`), '-d', into], { stdio: ['ignore', 'ignore', 'pipe'] });
@@ -296,10 +243,6 @@ export async function fetchLook(repo, runId, dir, token) {
   return arts.length;
 }
 
-/**
- * Wait for CI's look gate on `head` and unpack its pictures into `dir` (GH_TOKEN with actions: read). Never throws: a
- * failure costs the pictures, and the reason goes in the review's input. { ready, why }.
- */
 export async function waitForLook({ repo, head, dir, token, minutes = 25, poll = 60_000, log = console.log }) {
   const until = Date.now() + minutes * 60_000;
   for (;;) {
@@ -312,7 +255,6 @@ export async function waitForLook({ repo, head, dir, token, minutes = 25, poll =
           ).json()
         )?.workflow_runs ?? []
       ).filter((r) => r.head_sha === head);
-      // Only the newest run counts (lookState), so only its jobs are read.
       const newest = [...runs].sort((a, b) => b.id - a.id)[0];
       const jobs = newest
         ? ((await runJobs(`/repos/${repo}/actions/runs/${newest.id}/jobs?filter=latest`, async (p) => (await api(p, token)).json())) ?? [])

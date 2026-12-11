@@ -2,8 +2,6 @@ import { describe, expect, it } from 'vitest';
 import { lockSplits } from './portfolio-source';
 import { setAsideLines, setAsideRef, setAsideSum, setAsideWhat, shortId } from './set-aside';
 
-/** W-balances-01 (J-wallet-01 #2): each lock on a coin, named as the bank names it, and the sum back to the balance. */
-
 const answer = {
   assets: [
     {
@@ -36,7 +34,6 @@ describe('what a lock is for', () => {
     expect(setAsideWhat('stake', 'earn:pool-1')).toEqual({ kind: 'stake', purpose: 'earn:pool-1' });
     expect(setAsideWhat('collateral', 'loan:l1')).toEqual({ kind: 'collateral', purpose: 'loan:l1' });
     expect(setAsideWhat('frozen', 'case:9')).toEqual({ kind: 'other', lock: 'frozen', purpose: 'case:9' });
-    // An order purpose on a lock that is not a hold is not an open order.
     expect(setAsideWhat('escrow', 'order:abc')).toEqual({ kind: 'escrow', purpose: 'order:abc' });
   });
 

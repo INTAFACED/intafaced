@@ -121,14 +121,12 @@ impl Answer {
     fn data(&self, key: &str) -> Option<&Json> {
         self.1.get("error").and_then(|e| e.get("data"))?.get(key)
     }
-    /// The refusal's own code (`cause.code`).
     fn code(&self) -> String {
         match self.data("cause").and_then(|c| c.get("code")) {
             Some(Json::String(c)) => c.clone(),
             _ => panic!("no refusal code: {} {}", self.0, self.1.compact()),
         }
     }
-    /// tRPC's code (`FORBIDDEN`, `BAD_REQUEST`, ...).
     fn trpc(&self) -> String {
         match self.data("code") {
             Some(Json::String(c)) => c.clone(),
@@ -194,12 +192,10 @@ fn code_of(r: Refusal) -> String {
 }
 
 fn tdb() -> Option<TestDb> {
-    let db = TestDb::new()?;
-    db.migrated();
+    let db = TestDb::new_migrated()?;
     Some(db)
 }
 
-/// TEST terms only; not owner values.
 fn publish_usdt(db: &TestDb) {
     db.client()
         .batch_execute(
@@ -233,9 +229,6 @@ fn increase(
         ),
     )
 }
-
-// ---------------------------------------------------------------------------------------------------------------
-// fees.schedule.get (PP-money-balance-04)
 
 #[test]
 fn blank_no_terms_published_published_false_and_no_entries() {
@@ -274,9 +267,6 @@ fn fees_schedule_requires_bank_read() {
     let a = call(&d, ADA, &["bank:write"], "fees.schedule.get", None);
     assert_eq!(a.trpc(), "FORBIDDEN");
 }
-
-// ---------------------------------------------------------------------------------------------------------------
-// ops.publishTransferTerms (PP-send-request-07): the store side the desk's call uses, and the send path's checks
 
 fn stored(db: &TestDb) -> Vec<(String, String, String, String)> {
     db.client()
@@ -343,9 +333,6 @@ fn refuses_zero_or_inverted_limits_before_spending_the_approval() {
     }
 }
 
-// ---------------------------------------------------------------------------------------------------------------
-// The send path's terms (personal-pay.ts `quote` and `assertWithinTerms`)
-
 #[test]
 fn a_send_refuses_while_nothing_is_published_and_while_a_fee_is_published() {
     let Some(db) = tdb() else { return };
@@ -383,7 +370,6 @@ fn the_daily_limit_counts_what_was_posted_today_and_a_fresh_reservation_and_a_qu
         .unwrap();
     };
     let today = at.0 - terms::utc_day_start(at).0;
-    // Keep every row inside today, whatever time the test runs.
     let fresh = today.min(60_000) / 2;
     let stale = if today > terms::STALE_RESERVATION_MS + 1_000 {
         Some(terms::STALE_RESERVATION_MS + 500)
@@ -411,9 +397,6 @@ fn the_daily_limit_counts_what_was_posted_today_and_a_fresh_reservation_and_a_qu
         over.unwrap();
     }
 }
-
-// ---------------------------------------------------------------------------------------------------------------
-// limit-increase requests (BK-acct-04)
 
 fn decide(
     db: &TestDb,
@@ -578,7 +561,6 @@ fn one_open_request_per_asset_and_kind_a_retry_replays_a_reused_id_with_other_te
         "{}",
         open.message()
     );
-    // A different kind is its own request.
     increase(&d, ADA, &uuid(), "per_transfer", "500", REASON).ok();
 }
 

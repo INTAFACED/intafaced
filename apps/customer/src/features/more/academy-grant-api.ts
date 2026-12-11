@@ -11,7 +11,7 @@ export type AcademySnapshot =
   | { status: 'unreadable'; problem: string; known: AcademyKnown | null }
   | { status: 'grant' | 'other'; raw: string; marker: AcademyPending; certId: string | null; known: AcademyKnown | null };
 export type GrantOperation = { certId: string; dispatched: () => boolean };
-export const academyPendingKey = (owner: string) => `intafaced:more:pending:${owner}:academy`;
+const academyPendingKey = (owner: string) => `intafaced:more:pending:${owner}:academy`;
 function grantCertificate(marker: AcademyPending, owner: string): string | null {
   if (marker.kind !== undefined && marker.kind !== 'grant') return null;
   const prefix = `cert:${owner}:`;
@@ -19,7 +19,7 @@ function grantCertificate(marker: AcademyPending, owner: string): string | null 
   const certId = marker.reference.slice(prefix.length);
   return certId.length > 0 && certId.length <= 64 && !/[\r\n]/.test(certId) ? certId : null;
 }
-export function recordsFor(owner: string, limit: number) {
+function recordsFor(owner: string, limit: number) {
   return z
     .array(grantRecord)
     .max(limit)
@@ -33,10 +33,7 @@ export function recordsFor(owner: string, limit: number) {
 function refuse(code: string): Extract<ApiResult<never>, { ok: false }> {
   return { ok: false, reason: 'aborted', code: `academy.original_${code}`, message: 'The original Academy request remains unresolved.' };
 }
-/** The original journal delegates to the existing Academy lock, including older
- * common.useAction callers. No global lock patch, alternate lease or second key.
- */
-export function academyJournalPorts(owner: string): JournalPorts {
+function academyJournalPorts(owner: string): JournalPorts {
   const key = academyPendingKey(owner);
   return {
     durable: () => globalThis.localStorage,
@@ -59,9 +56,6 @@ function immutable<T>(value: T): T {
   }
   return value;
 }
-/** Public original metadata is durable; staged bodies and canonical proofs stay
- * in RAM. Grant GET recovery proves a business record, never XP/Identity delivery.
- */
 export function createAcademyGrantApi(api: ApiClient, owner: string, ports = academyJournalPorts(owner)) {
   const journal = createMinimalOriginalJournal(academyPendingKey(owner), (raw) => pendingSchema.parse(JSON.parse(raw)), ports);
   let retained: { known: AcademyKnown; current: () => boolean } | null = null;
@@ -78,8 +72,6 @@ export function createAcademyGrantApi(api: ApiClient, owner: string, ports = aca
   async function readRecords(limit: number, guard: () => boolean, signal?: AbortSignal): Promise<ApiResult<GrantRecord[]>> {
     if (!current(guard)) return refuse('changed');
     if (!Number.isInteger(limit) || limit < 1 || limit > 200) return refuse('limit');
-    // The record's answer, held to this owner's own checks (`recordsFor`), and read back to the grant fields alone, as
-    // recordsFor's parse gave them.
     const checks = recordsFor(owner, limit);
     const result = await api.call(ACADEMY_MY_CERTS, { limit }, { signal, accept: (rows) => checks.safeParse(rows).success });
     if (!current(guard)) return refuse('changed');
@@ -177,4 +169,3 @@ export function createAcademyGrantApi(api: ApiClient, owner: string, ports = aca
   }
   return { inspect, readRecords, execute, checkOriginal, cleanupKnown };
 }
-export type AcademyGrantApi = ReturnType<typeof createAcademyGrantApi>;

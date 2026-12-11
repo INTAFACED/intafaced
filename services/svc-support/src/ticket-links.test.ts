@@ -4,12 +4,6 @@ import { MemoryLinkBook, TicketLinks, type PayOwnership } from './ticket-links.j
 import { rankOperatorQueue, RECOVERY_LINK_WEIGHT, CATEGORY_WEIGHT } from './operator-queue.js';
 import type { TicketOrderReadResult, TicketOrderSource } from './ticket-order.js';
 
-/**
- * A request's links to the customer's own records (J-support-public-20 #1): only a record its owning service says is the
- * ticket's customer's is linked; another customer's and a missing one refuse the same way; an owner with no answer links
- * nothing; a request linked to a recovery-required order ranks above a withdrawal request of the same age.
- */
-
 const CUSTOMER = '11111111-1111-4111-8111-111111111111';
 const OTHER = '22222222-2222-4222-8222-222222222222';
 const OPERATOR = 'op-1';
@@ -152,9 +146,9 @@ describe('the queue reads each linked order from svc-trade as it ranks', () => {
 
   it('a hold resolved since the link stops ranking first, one now unresolved starts, and a silent read keeps the link-time status', async () => {
     const book = new MemoryLinkBook();
-    await book.put(link(T1, O1, true)); // recovery_required at link time, filled now
-    await book.put(link(T2, O2, false)); // open at link time, hold_unknown now
-    await book.put(link(T3, O3, true)); // recovery_required at link time, svc-trade silent now
+    await book.put(link(T1, O1, true));
+    await book.put(link(T2, O2, false));
+    await book.put(link(T3, O3, true));
     const now: TicketOrderSource = {
       async read(id) {
         if (id === O1) return snap(O1, 'filled');

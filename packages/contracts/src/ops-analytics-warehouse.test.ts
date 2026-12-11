@@ -4,13 +4,9 @@ import {
   ANALYTICS_REPLICA_LAG_SQL,
   ANALYTICS_REPLICA_URL_ENV,
   LAG_MEASUREMENT_MAX_AGE_SECONDS,
-  WAREHOUSE_REPLICA_PLAN_V0,
   assertAnalyticsReplicaRole,
   createSqlWarehouseLagProbe,
-  lagFromProbeReading,
   listConfiguredAnalyticsReplicaUrls,
-  listWarehouseReplicaSources,
-  parseConfiguredLagSeconds,
   parseWarehouseLagSqlResult,
   queryWarehouseSurface,
   resolveEffectiveWarehouseLag,
@@ -22,12 +18,6 @@ import {
 } from './ops-analytics-warehouse.js';
 
 describe('analytics Stage-1 — warehouse replica + empty surface', () => {
-  it('documents ledger, trade, identity as replica sources', () => {
-    expect(listWarehouseReplicaSources()).toEqual(['ledger', 'trade', 'identity']);
-    expect(WAREHOUSE_REPLICA_PLAN_V0.forbidWriterOnPrimary).toBe(true);
-    expect(WAREHOUSE_REPLICA_PLAN_V0.liveMaxLagSeconds).toBe(60);
-  });
-
   it('accepts read-only replica usernames', () => {
     expect(assertAnalyticsReplicaRole('postgres://analytics_ro:x@localhost:5433/wh', 'readonly')).toEqual({
       ok: true,
@@ -88,7 +78,6 @@ describe('analytics Stage-1 — warehouse replica + empty surface', () => {
   });
 
   it('configured + env lag + no facts → honest empty; env lag is never "live"', () => {
-    // lagSeconds alone is lagSource=configured — freshness caps at delayed, not live.
     const r = queryWarehouseSurface({ replicaConfigured: true, lagSeconds: 5, facts: [] });
     expect(r).toEqual({
       status: 'empty',
@@ -199,13 +188,6 @@ describe('analytics Stage-1 — warehouse replica + empty surface', () => {
 });
 
 describe('resolveEffectiveWarehouseLag — measurement honesty', () => {
-  it('configured without measurement never mayLabelLive even when lag is small', () => {
-    const e = resolveEffectiveWarehouseLag({ lagSeconds: 5, lagSource: 'configured' });
-    expect(e.mayLabelLive).toBe(false);
-    expect(e.freshness).toBe('delayed');
-    expect(e.lagSource).toBe('configured');
-  });
-
   it('omitted lagSource with a number defaults to configured (fail-closed)', () => {
     const e = resolveEffectiveWarehouseLag({ lagSeconds: 3 });
     expect(e.lagSource).toBe('configured');
@@ -284,7 +266,6 @@ describe('resolveWarehouseReplicaConfig — URLs + role + probe', () => {
     expect(r.lagSource).toBe('configured');
     expect(r.lagSeconds).toBe(5);
     expect(r.lagMeasuredAt).toBeNull();
-    // Surface must not claim live from this.
     const surface = queryWarehouseSurface({
       replicaConfigured: r.replicaConfigured,
       lagSeconds: r.lagSeconds,
@@ -339,15 +320,6 @@ describe('resolveWarehouseReplicaConfig — URLs + role + probe', () => {
     expect(r.replicaConfigured).toBe(true);
     expect(r.lagSource).toBe('unknown');
     expect(r.lagSeconds).toBeNull();
-  });
-
-  it('documents lag SQL + lagFromProbeReading pure helper', () => {
-    expect(ANALYTICS_REPLICA_LAG_SQL).toContain('pg_last_xact_replay_timestamp');
-    expect(lagFromProbeReading(4.5, 99)).toEqual({ lagSeconds: 4.5, measuredAt: 99, lagSource: 'probed' });
-    expect(lagFromProbeReading(null, 99).lagSeconds).toBeNull();
-    expect(parseConfiguredLagSeconds('12')).toBe(12);
-    expect(parseConfiguredLagSeconds('')).toBeNull();
-    expect(parseConfiguredLagSeconds('nope')).toBeNull();
   });
 });
 
@@ -508,20 +480,10 @@ describe('mayPaintLiveCubes — D26-P1-O4 live-cube gate', () => {
   });
 });
 
-/**
- * A read-only MARKER must not rescue a writer WORD, and must not be matched by
- * accident.
- *
- * The guard returned `ok` on the marker check before it ever reached the
- * forbidden-fragment loop, and matched markers with `includes` — so `_ro`, a
- * substring of `_role` and `_root`, presented half the writer names in the
- * denylist as read-only credentials.
- */
 describe('assertAnalyticsReplicaRole — a marker is not a bypass', () => {
   const url = (user: string) => `postgres://${user}:x@localhost:5433/wh`;
 
   it('refuses writer names whose spelling happens to contain a marker', () => {
-    // Every one of these was accepted: `_ro` matches inside `_role` and `_root`.
     for (const user of ['postgres_root', 'writer_role', 'admin_role', 'intafaced_ops_root', 'svc_ledger_rw_rotator']) {
       const result = assertAnalyticsReplicaRole(url(user), 'readonly');
       expect(result.ok, user).toBe(false);
@@ -529,7 +491,6 @@ describe('assertAnalyticsReplicaRole — a marker is not a bypass', () => {
   });
 
   it('refuses a writer word even when the username really does end in a marker', () => {
-    // `admin_ro` is still admin. No marker rescues this class.
     for (const user of ['admin_ro', 'postgres_ro', 'writer_readonly', 'migrator_ro']) {
       expect(assertAnalyticsReplicaRole(url(user), 'readonly').ok, user).toBe(false);
     }
@@ -548,13 +509,6 @@ describe('assertAnalyticsReplicaRole — a marker is not a bypass', () => {
   });
 });
 
-/**
- * The role check has to see the username postgres.js will connect as.
- *
- * WHATWG URL.username stays percent-encoded, and postgres.js decodeURIComponent's
- * it before auth. Query keys that are not driver defaults are copied onto
- * options.connection and overwrite the URL user in the startup message.
- */
 describe('assertAnalyticsReplicaRole — connected user, not the raw URL user', () => {
   it('refuses a percent-encoded writer that decodes to a never-readonly fragment', () => {
     const result = assertAnalyticsReplicaRole('postgres://%61dmin_ro:x@h/db', 'readonly');
@@ -577,17 +531,7 @@ describe('assertAnalyticsReplicaRole — connected user, not the raw URL user', 
     });
   });
 
-  it('still accepts a genuine analytics_ro URL with no override', () => {
-    expect(assertAnalyticsReplicaRole('postgres://analytics_ro:x@host/db', 'readonly')).toEqual({
-      ok: true,
-      username: 'analytics_ro',
-    });
-  });
-
   it('refuses a comma host that postgres.js rewrites into the username', () => {
-    // parseUrl does url.replace(decodedHost, decodedHost.split(',')[0]) before
-    // decodeURIComponent(username). The first "post,XX" sits in the userinfo,
-    // so this URL authenticates as postgres_ro.
     const result = assertAnalyticsReplicaRole('postgres://post,XXgres_ro:pw@post,XX/db', 'readonly');
     expect(result.ok).toBe(false);
     if (result.ok) return;

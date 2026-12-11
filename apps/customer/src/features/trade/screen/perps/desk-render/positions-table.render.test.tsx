@@ -1,0 +1,60 @@
+// @vitest-environment happy-dom
+import { mockState, render, perps, blotter, rowOrder, ETH_SHORT } from '../testing/desk-render.test-util';
+import { describe, expect, it } from 'vitest';
+
+describe('/trade/perps, the positions table', () => {
+  it('shows each position in the redesign’s columns, its figures grouped, opening sorted by market', () => {
+    mockState.positions = [ETH_SHORT, ...mockState.positions];
+    render(perps());
+    const positions = blotter().querySelector('[data-testid="venue-positions"]')!;
+    const heads = [...positions.querySelectorAll('thead th')].map((th) => th.textContent?.replace(/[▲▼]/g, '').trim());
+    expect(heads.slice(0, 12)).toEqual([
+      'Market',
+      'Side',
+      'Qty',
+      'Mkt val',
+      'Mark',
+      'Avg price',
+      'Last',
+      'Open P&L',
+      'Open P&L %',
+      'Margin',
+      'Leverage',
+      'Liquidation price',
+    ]);
+    const market = [...positions.querySelectorAll('th')].find((th) => th.textContent?.startsWith('Market'))!;
+    expect(market.getAttribute('aria-sort')).toBe('ascending');
+    expect(rowOrder(positions)).toEqual(['BTC-PERP', 'ETH-PERP']);
+    const cell = (symbol: string, name: string) => positions.querySelector(`tr[data-symbol="${symbol}"] td[data-cell="${name}"]`)!;
+    expect(cell('BTC-PERP', 'value').textContent).toBe('30,000.00');
+    expect(cell('BTC-PERP', 'entry').textContent).toBe('59,000.0');
+    expect(cell('BTC-PERP', 'entry').querySelector('span')?.getAttribute('title')).toBe('59000');
+    expect(cell('BTC-PERP', 'mark').textContent).toBe('60,000.0');
+    expect(cell('BTC-PERP', 'liquidation').textContent).toBe('54,000.0');
+    expect(cell('BTC-PERP', 'unrealised').textContent).toBe('500');
+    expect(cell('BTC-PERP', 'unrealised-pct').textContent).toBe('+1.69%');
+    expect(cell('BTC-PERP', 'unrealised-pct').getAttribute('data-sign')).toBe('up');
+    expect(cell('ETH-PERP', 'unrealised-pct').textContent).toBe('−0.33%');
+    expect(cell('ETH-PERP', 'unrealised').getAttribute('data-sign')).toBe('down');
+    expect(cell('BTC-PERP', 'last').textContent).toBe('—');
+    expect(heads.join(' ')).not.toMatch(/today|1D/i);
+  });
+
+  it('shows each price at its market’s own digits, the venue’s exact figure on hover', () => {
+    mockState.positions = mockState.positions.map((p) =>
+      p.symbol === 'BTC-PERP'
+        ? { ...p, entryPrice: '59000.04', markPrice: '60000.123456', liquidationPrice: { known: true, value: '42428.2818565401' } }
+        : p,
+    );
+    render(perps());
+    const positions = blotter().querySelector('[data-testid="venue-positions"]')!;
+    const cell = (name: string) => positions.querySelector(`tr[data-symbol="BTC-PERP"] td[data-cell="${name}"]`)!;
+    const hover = (name: string) => cell(name).querySelector('[title]')?.getAttribute('title');
+    expect(cell('liquidation').textContent).toBe('42,428.3');
+    expect(hover('liquidation')).toBe('42428.2818565401');
+    expect(cell('entry').textContent).toBe('59,000.0');
+    expect(hover('entry')).toBe('59000.04');
+    expect(cell('mark').textContent).toBe('60,000.1');
+    expect(hover('mark')).toBe('60000.123456');
+  });
+});
