@@ -61,6 +61,7 @@ describe('RiskStrip', () => {
     expect(text('venue-risk-targets')).toBe('None set');
   });
 
+  // Catches: the risk strip and account Open P&L printing the raw after-fee sum instead of cents (#14972); the existing cases use whole-cent inputs, so they never saw it.
   it('#14972: open P&L and the stop total read in cents, never the raw decimals of the sum', () => {
     act(() =>
       root.render(

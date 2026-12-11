@@ -146,6 +146,7 @@ describe('a held position’s protections', () => {
 });
 
 describe('the position’s lines', () => {
+  // Catches: a chart stop or target label printing the raw sum (-193.04160512) instead of cents (#14972); the label is a free string, so no type or lint holds its digits.
   it('#14972: labels a stop or target with its result in cents', () => {
     expect(chartLineOf({ kind: 'stop', price: '46239', result: '-193.04160512' }, t, position()).title).toBe(
       'Line stop:{"result":"-193.04"}',

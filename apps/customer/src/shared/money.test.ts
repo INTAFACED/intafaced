@@ -58,6 +58,7 @@ describe('the wire amount schemas are parseAmount', () => {
 });
 
 describe('displayMoney (#14972)', () => {
+  // Catches: displayMoney truncating, rounding the wrong way, dropping the grouping or printing -0.00 (#14972); it returns a plain string, so no type checks its digits.
   it('rounds an amount half-up to cents and groups it', () => {
     expect(displayMoney('-193.04160512')).toBe('-193.04');
     expect(displayMoney('19.7098')).toBe('19.71');

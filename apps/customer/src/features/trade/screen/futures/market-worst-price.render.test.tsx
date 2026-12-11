@@ -351,6 +351,7 @@ describe('a corrected stop clears the refusal for the old one', () => {
     expect(preview).not.toHaveBeenCalled();
   });
 
+  // Catches: the below-one-step refusal naming its loss with raw decimals, or rounding it down under the true loss (#14972); copy params are strings, so no type holds them.
   it('#14972: a risk too small for one step names the loss of that step in cents, never its raw decimals', async () => {
     render({ ...STATUS, builder: { address: '0x7e57000000000000000000000000000000000b1d', feeBps: '0.5' } });
     await chooseType('Market');
