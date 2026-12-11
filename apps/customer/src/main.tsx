@@ -10,6 +10,8 @@ import { App } from './app/App';
 import { LitLookRoot, applyLookSurfaces } from './app/LitLookRoot';
 import { currentPreferences } from './shared/preferences';
 import { loadCopyLanguage } from './shared/i18n';
+import { PLANT_PS_4696 } from './plant-ps-4696';
+Object.assign(globalThis, { PLANT_PS_4696 });
 
 applyLookSurfaces();
 answerSessionKeyAsks();
