@@ -72,7 +72,6 @@ export type Steps = {
   liveWaiting: boolean;
 };
 
-/** The service refuses a name over 120 characters or holding a control or invisible formatting character (not U+200D); say so before sending. Same class as the service and database. */
 const BAD_NAME = /[\p{Cc}\u061c\u200b\u200e\u200f\u2028\u2029\u202a-\u202e\u2060\u2066-\u2069\ufeff]/u;
 
 export const nameProblem = (value: string) => [...value.trim()].length > 120 || BAD_NAME.test(value.trim());

@@ -1417,7 +1417,6 @@ test('every reviewer call reads only the default branch checkout, with Read, Gre
 test('the reviewer-call check fails on each planted fault', async () => {
   const { readFileSync } = await import('node:fs');
   const wf = readFileSync(new URL('../../.github/workflows/ci-review.yml', import.meta.url), 'utf8');
-  // Each fault lands in a reviewer call: the first match from the first call on (the credit caller before it is api-review.test.mjs's).
   const once = (from, to) => {
     const at = wf.indexOf(from, wf.indexOf('node_modules/.bin/'));
     assert.ok(at >= 0, from);

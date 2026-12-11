@@ -7,15 +7,11 @@ import { fileURLToPath } from 'node:url';
 import { test } from 'node:test';
 import fc from 'fast-check';
 
-// GitHub starts no run whose concurrency group passes 400 characters (main-bisect.yml's group holds the steps),
-// so the settle start must split a long step list into dispatches that each fit, every step in exactly one of them.
 const SCRIPT = fileURLToPath(new URL('./journeys-revert.mjs', import.meta.url));
 const HEAD = 'a'.repeat(40);
 const GROUP_MAX = 400;
-// main-bisect.yml: format('main-bisect-journeys{0}-{1}-{2}-{3}', '-settle', inputs.base, inputs.bad, inputs.journeys)
 const group = (i) => `main-bisect-journeys${i.confirm === 'settle' ? '-settle' : ''}-${i.base}-${i.bad}-${i.journeys}`;
 
-// A fetch that answers GitHub as a settle needs: main's head, no earlier runs, and every dispatch started (204).
 const STUB = `
 import { appendFileSync } from 'node:fs';
 globalThis.fetch = async (url, init = {}) => {

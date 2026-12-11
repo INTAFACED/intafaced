@@ -1,7 +1,3 @@
-/**
- * A chip group: ranges, filters and sorts. The chosen chip is the one lit; each chip is
- * drawn 28 high inside a 44 hit band.
- */
 export function ChipGroup<Id extends string>({
   options,
   chosen,

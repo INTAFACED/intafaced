@@ -6,18 +6,9 @@ import { TradeService, type PlaceOrderInput } from '../spot/trade-service.js';
 import { StubPerks, principalFor } from '../spot/testing.js';
 import { SYSTEM_OVERLOAD } from './overload.js';
 
-/*
- * The order-door overload switch, as a property (the defect class daily-limit-bypass): whatever door an order comes
- * through (a direct place, a copy mirror, a grid level), whatever its market, side, type, size and price, while
- * TRADE_ORDER_OVERLOAD is exactly "true" an order that adds risk is refused with trade.system_overload before the
- * service touches its database, ledger or matching engine; a reduce-only or close-position order, or any order with
- * the switch off, is never refused for the overload.
- */
-
 const USER = '11111111-1111-4111-8111-111111111111';
 const PAST_DOOR = 'past the overload door: a dependency was touched';
 
-/** A dependency that records any touch and stops the place there. */
 function recording(touched: string[], name: string): never {
   const fail = (path: string) => {
     touched.push(path);

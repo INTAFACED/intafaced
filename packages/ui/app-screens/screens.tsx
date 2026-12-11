@@ -58,7 +58,6 @@ const KINDS = (Object.keys(MOVES) as Move[]).map((id) => ({ id, label: MOVES[id]
 const witaTime = () =>
   new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Makassar' }).format(Date.now());
 
-/** Move money over a screen: the form, then its receipt. The TEST screens move nothing; the receipt shows the form's move. */
 function MoveFlow({ start, back, onClose }: { start: Move; back: string; onClose: () => void }) {
   const [kind, setKind] = useState<Move>(start);
   const [typed, setTyped] = useState('0');
@@ -279,7 +278,6 @@ function Money({ onMove }: { onMove: (m: Move) => void }) {
   );
 }
 
-/** The APP system's built TEST screens: Home and Money, each opening Move money, which ends on a receipt. */
 export function Screens() {
   const screen = useSyncExternalStore(subscribe, screenOf);
   const [move, setMove] = useState<Move | null>(null);

@@ -7,7 +7,6 @@ import { NO_RECOVERY_WARNING, type BuilderRecoveryView } from '@/lib/trade-ops/b
 import type { Outcome } from '@/lib/trade-ops/outcome';
 import { OutcomeNotice } from './outcome-notice';
 
-/** The founder's record of how our builder address is recovered if the passkey is lost (J-ops-console-28 #4). */
 export function BuilderRecovery({ initial }: { initial: BuilderRecoveryView }) {
   const [view, setView] = useState(initial);
   const [method, setMethod] = useState('');

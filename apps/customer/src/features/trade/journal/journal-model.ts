@@ -70,10 +70,6 @@ export function tradePrice(value: string, trade: Pick<JournalTrade, 'fills'>): s
   return formatAmount(isNegative(a) ? neg(out) : out);
 }
 
-/**
- * The person's own figures to decide with, from their journal (J-portfolio-19 #8): their latest trade with a stop set
- * before entry (its stop, entry and 1R), and their latest trade's size and value at entry. Nothing here is set by us.
- */
 export interface OwnFigures {
   readonly read: number;
   readonly withStop: number;

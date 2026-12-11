@@ -2,14 +2,9 @@ import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import { WeightBudget, type VenueWeightBudget } from './budget.js';
 
-// One person alone on the box: a desk's own reads (review, close, stops) are refused only when the whole box has no room
-// for them, never because that account spent a per-account share nobody else is asking for. A share refused while the
-// box has room reaches the person as "venue down" on Review and Close.
-
 const WINDOW_MS = 60_000;
 const T0 = Date.parse('2026-12-05T00:00:00.000Z');
 
-/** A budget that holds: 0 <= floor <= background <= limit, 0 < perAccount <= limit - floor, and no waiting. */
 const budgets: fc.Arbitrary<VenueWeightBudget> = fc
   .record({ limit: fc.integer({ min: 40, max: 1_200 }), floorPart: fc.double({ min: 0, max: 0.5, noNaN: true }) })
   .chain(({ limit, floorPart }) => {
@@ -23,7 +18,6 @@ const budgets: fc.Arbitrary<VenueWeightBudget> = fc
     });
   });
 
-/** One read: the desk's own (its address in any letter case) or a background job's, after some seconds. */
 const reads = fc.array(
   fc.record({
     lane: fc.constantFrom('person' as const, 'person' as const, 'background' as const),
@@ -51,7 +45,6 @@ describe('the box venue weight budget, one person alone on the box', () => {
             slept = true;
           },
         );
-        // What the box spent in the window, kept here apart from the budget's own books.
         let spent: { atMs: number; weight: number; lane: 'person' | 'background' }[] = [];
         for (const step of steps) {
           nowMs += step.afterMs;
