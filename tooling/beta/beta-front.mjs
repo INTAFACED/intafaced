@@ -138,7 +138,7 @@ export function viewerFromAccess(headers) {
  * no token. Access mailed that inbox a code and checked it before the tunnel let the request through, so on the beta it
  * is the viewer's own, beside their TEST addresses.
  */
-export function viewerEmailFromAccess(headers) {
+function viewerEmailFromAccess(headers) {
   const email = accessClaims(headers)?.email;
   return typeof email === 'string' && viewerToken(email) ? email.trim().toLowerCase() : null;
 }
