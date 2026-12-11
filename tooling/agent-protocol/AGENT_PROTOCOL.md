@@ -1,6 +1,6 @@
 # Agent protocol
 
-The rules every agent follows are in [`AGENTS.md`](../../AGENTS.md). This file keeps the detail that other files cite by section number (`AGENT_PROTOCOL §0`, `§1`, `§2`, `§3`, `§5`, `§8`). What is where: [`docs/ARCHITECTURE.md`](../../docs/ARCHITECTURE.md).
+The rules every agent follows are in [`AGENTS.md`](../../AGENTS.md). This file keeps the detail that other files cite by section number (`AGENT_PROTOCOL §0`, `§1`, `§2`, `§3`, `§5`, `§8`).
 
 ---
 
@@ -8,7 +8,6 @@ The rules every agent follows are in [`AGENTS.md`](../../AGENTS.md). This file k
 
 1. Read `AGENTS.md`.
 2. Read the target service's `README.md`.
-3. Read this file.
 
 If the task is ambiguous, ship refuse-closed: an unset price, limit, provider or list refuses with a typed error. Never guess on money, custody or sanctions.
 
@@ -47,23 +46,13 @@ A PR that does any of these is rejected.
 
 Run checks that exercise the changed behavior: affected tests, relevant typecheck and build, money invariants where they apply, and `pnpm exec prettier --check` on changed files. Fix failures your change introduced. Report unrelated baseline failures and checks that could not run. Do not claim unverified behavior works.
 
-```bash
-pnpm gates     # every entry in tooling/ci/gates.mjs (the list is live; do not hardcode a count)
-pnpm verify    # gates, format, build, typecheck, test: a broad local check
-pnpm gate      # the per-service Definition of Done (section 8)
-```
+`pnpm gates`, `pnpm verify` and `pnpm gate` (the per-service Definition of Done, section 8) run the list in `tooling/ci/gates.mjs`.
 
-CI and `pnpm verify` read the same gate list, `tooling/ci/gates.mjs`. A red gate is not a discussion: fix the cause, never weaken the gate. Merging follows `AGENTS.md`.
+A red gate is not a discussion: fix the cause, never weaken the gate. Merging follows `AGENTS.md`.
 
 A 403 or 429 from GitHub means stop GitHub requests and report the response. Do not retry in a loop, switch accounts or create a token. Resume a rate-limited request only after `Retry-After` or the `X-RateLimit-Reset` time; if neither is given, wait at least 60 seconds. Resolve an account or permission restriction before resuming. Independent local work continues.
 
 Actions run only this repo's build, test and publish; operational polling such as live market data runs on our own machines. Pace GitHub API calls and avoid repeated status polling.
-
----
-
-## 4 · Writing a service
-
-Follow [`docs/agents/shape.md`](../../docs/agents/shape.md). The shape is not optional: uniformity lets an agent move between services without re-learning anything. Every service has a `README.md` with its API contract, events and ledger recipes.
 
 ---
 

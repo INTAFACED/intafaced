@@ -1,5 +1,5 @@
 /**
- * Every port a compose file publishes binds the host's loopback, 127.0.0.1 (#9168). Docker writes its own iptables
+ * External: Every port a compose file publishes binds the host's loopback, 127.0.0.1 (#9168). Docker writes its own iptables
  * rules, which skip a host firewall, so a port published with no host IP is open to the network on any hosted server:
  * Postgres, Redis, NATS, the observability stack and the operator console all were. The one exception is the customer
  * site's web entry point (vendor-shell), which serves the site and proxies its API and stream same-origin.
@@ -12,10 +12,8 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 const ROOT = join(import.meta.dirname, '..', '..');
-/** Services allowed to publish beyond loopback: the web entry point alone. */
 const WEB_ENTRY = new Set(['vendor-shell']);
 
-/** `[{ service, mapping }]` for every published port in a compose file's text. */
 export function publishedPorts(text) {
   const out = [];
   let service = null;
@@ -60,7 +58,6 @@ export function publishedPorts(text) {
 
 const unquote = (s) => s.trim().replace(/^['"]|['"]$/g, '');
 
-/** A mapping that names 127.0.0.1 as its host IP (short syntax `127.0.0.1:host:container`). */
 export const bindsLoopback = (mapping) => mapping.startsWith('127.0.0.1:');
 
 const composeFiles = readdirSync(ROOT).filter((f) => /^docker-compose.*\.ya?ml$/.test(f));

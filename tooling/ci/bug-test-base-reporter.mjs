@@ -1,13 +1,5 @@
-/**
- * A node:test reporter for tooling/ci/bug-test-base.mjs: one JSON line per finished test, with its file, name and, when
- * it failed, the name and code of the error the test itself threw (node wraps it as `cause`). A file that could not load
- * (a missing module or export) is reported as one failure named after the file, its error node's own "test failed".
- *
- *   node --test --test-reporter=./tooling/ci/bug-test-base-reporter.mjs --test-reporter-destination=<out> <file>
- */
 import { inspect } from 'node:util';
 
-/** Any value as text, never throwing: an object with no prototype has no toString for String() to call. */
 function text(value) {
   try {
     return String(value);
@@ -16,11 +8,6 @@ function text(value) {
   }
 }
 
-/**
- * The name, code and first message line of the error a test threw. node carries it across from the test's process,
- * and one it cannot copy (an assertion whose actual holds functions, #11944) arrives as a bare object holding only its
- * printed form, `AssertionError [ERR_ASSERTION]: Expected ...`: those are read from that form.
- */
 function errorOf(cause) {
   const printed = /^(\w+)(?: \[(\w+)\])?: (.*)$/.exec(inspect(cause).split('\n')[0]);
   const name = typeof cause.name === 'string' ? cause.name : (printed?.[1] ?? 'Error');

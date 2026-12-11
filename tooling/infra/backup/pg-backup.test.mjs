@@ -1,15 +1,3 @@
-/**
- * The hosted beta's backup is proven by restoring it, and its alert rules by promtool (#10211).
- *
- * In Docker, with the images docker-compose.yml runs (postgres:16-alpine for the `pg-backup` service, the pinned
- * prom/prometheus for promtool), so what passes here is what runs on the host:
- *  - a backup of a seeded server restores into a second, fresh server with every row, role and database intact;
- *  - restore refuses a backup whose checksums fail, an unfinished `.partial`, and a server that already holds the
- *    database; a backup with the database down fails and records the failure for `BackupFailed`;
- *  - only the newest KEEP backups are kept;
- *  - promtool loads prometheus.yaml with its rule file, the rules' own unit tests pass, and a planted fault in a rule
- *    makes them fail.
- */
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
@@ -58,8 +46,6 @@ function startPostgres(name, db) {
 }
 
 function ready(id) {
-  // The wait runs in the container, so the test holds no timer. TCP, not the socket: the image's init server listens
-  // on the socket only, then restarts.
   const r = run([
     'exec',
     id,
@@ -75,7 +61,6 @@ const script = (id, args, env = []) => run(['exec', ...ENV, ...env, id, 'sh', '/
 const psql = (id, db, sql) => docker(['exec', ...ENV, id, 'psql', '-XAtq', '-v', 'ON_ERROR_STOP=1', '-d', db, '-c', sql]).trim();
 const backups = (id) => docker(['exec', id, 'sh', '-c', 'ls -1 /backups']).split('\n').filter(Boolean).sort();
 
-/** What a restore must give back: every row (as text, so a numeric's scale counts), the roles and the databases. */
 const snapshot = (id) => ({
   ledger: psql(id, 'intafaced', "SELECT md5(string_agg(t::text, ',' ORDER BY id)) || ':' || count(*) FROM svc_book.entries t"),
   sum: psql(id, 'intafaced', 'SELECT sum(amount)::text FROM svc_book.entries'),
@@ -92,7 +77,6 @@ let fresh;
 before(() => {
   docker(['volume', 'create', VOLUME]);
   source = startPostgres('pg-backup-source', 'intafaced');
-  // A fresh server holds no database of ours: POSTGRES_DB would otherwise default to the user's name, `intafaced`.
   fresh = startPostgres('pg-backup-fresh', 'postgres');
   ready(source);
   ready(fresh);
@@ -131,7 +115,6 @@ test('a backup restores into a fresh server with every row, role and database', 
   const restored = script(fresh, ['restore', `/backups/${stamp}`]);
   assert.equal(restored.status, 0, restored.stderr);
   assert.deepEqual(snapshot(fresh), want);
-  // The restored role signs in with its own password, as the service would.
   const login = run([
     'exec',
     '-e',
@@ -180,12 +163,10 @@ test('a backup that cannot reach the database fails, keeps no backup and records
   );
   const metrics = docker(['exec', source, 'cat', '/backups/metrics/intafaced_backup.prom']);
   assert.match(metrics, /^intafaced_backup_last_attempt_success 0$/m);
-  // The last good backup's time stays, so `BackupStale` still counts from it.
   assert.match(metrics, /^intafaced_backup_last_success_timestamp_seconds \d+$/m);
 });
 
 test('only the newest KEEP backups are kept, and a leftover .partial is cleared', () => {
-  // Two older backups, by their stamps, beside the ones already made and the .partial the test above left.
   const [stamp] = backups(source).filter((f) => f.endsWith('Z'));
   docker([
     'exec',
@@ -218,7 +199,7 @@ test('promtool loads prometheus.yaml with its alert rules, and the rules pass th
 
 test('the rule tests fail on a planted fault: a down service waiting 10 minutes instead of 2', () => {
   const dir = mkdtempSync(join(tmpdir(), 'alerts-planted-'));
-  chmodSync(dir, 0o755); // promtool runs as `nobody` in its image
+  chmodSync(dir, 0o755);
   try {
     copyFileSync(join(INFRA, 'prometheus-alerts.test.yaml'), join(dir, 'prometheus-alerts.test.yaml'));
     const rules = readFileSync(join(INFRA, 'prometheus-alerts.yaml'), 'utf8');

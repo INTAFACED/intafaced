@@ -1,10 +1,6 @@
-/**
- * Just enough PNG to read Chromium's screenshots and write diff images, with no dependency: 8-bit RGB or RGBA,
- * not interlaced (what Chromium writes). Anything else is refused by name, never misread.
- */
 import { deflateSync, inflateSync } from 'node:zlib';
 
-// zlib.crc32 needs Node 22.2; the workflows run Node 20.
+// External: zlib.crc32 needs Node 22.2; the workflows run Node 20.
 const CRC_TABLE = Array.from({ length: 256 }, (_, n) => {
   let c = n;
   for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
@@ -18,7 +14,6 @@ function crc32(bytes) {
 
 const SIGNATURE = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]);
 
-/** @returns {{ width: number, height: number, data: Uint8Array }} RGBA, 4 bytes a pixel. */
 export function decodePng(buffer) {
   if (!buffer.subarray(0, 8).equals(SIGNATURE)) throw new Error('not a PNG');
   let at = 8;
@@ -85,7 +80,6 @@ function chunk(type, body) {
   return Buffer.concat([head, body, crc]);
 }
 
-/** An 8-bit RGBA PNG of `data` (filter 0 on every row). */
 export function encodePng({ width, height, data }) {
   const ihdr = Buffer.alloc(13);
   ihdr.writeUInt32BE(width, 0);
@@ -97,7 +91,6 @@ export function encodePng({ width, height, data }) {
   return Buffer.concat([SIGNATURE, chunk('IHDR', ihdr), chunk('IDAT', deflateSync(raw)), chunk('IEND', Buffer.alloc(0))]);
 }
 
-/** The pixels of `image` inside a box (clamped to the image), as a flat RGBA array. */
 export function crop(image, { x, y, width, height }) {
   const x0 = Math.max(0, Math.floor(x));
   const y0 = Math.max(0, Math.floor(y));
