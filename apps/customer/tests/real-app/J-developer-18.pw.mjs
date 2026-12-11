@@ -264,7 +264,7 @@ test(`${J} #3 grants part of a customer's limit request: the owner value changes
 });
 
 // #4: one breaking entry, written and published on the founders' changelog desk. "Until the date": a second breaking entry
-// whose release date has already passed, published the same way, is under its area with the flag but off the upcoming page.
+// whose release date has already passed, published by the founders, is under its area with the flag but off the upcoming page.
 const releaseOn = utcDay(Date.now() + 30 * 86_400_000);
 const ENTRY = {
   title: `TEST ${RUN}: order replies change shape`,
@@ -272,6 +272,7 @@ const ENTRY = {
   migration: `TEST ${RUN}: read fills from the list.`,
 };
 const passedOn = utcDay(Date.now() - 86_400_000);
+const addedBefore = utcDay(Date.now() - 2 * 86_400_000);
 const PASSED = {
   title: `TEST ${RUN}: cancel replies change shape`,
   body: `TEST ${RUN}: the cancel reply names the order it cancelled.`,
@@ -353,9 +354,19 @@ test(`${J} #4 publishes a breaking changelog entry with a release date: it shows
 
     // With the role: A asks, B approves, A publishes.
     await publishEntry(ENTRY);
-    // The second entry, its release date already passed, published the same way.
-    await draftEntry(PASSED, passedOn);
-    await publishEntry(PASSED);
+    // The second entry, its release date already passed. The desk stamps a draft added today and svc-notify refuses a
+    // release date before it (notify.changelog_date_invalid), so this one is drafted added the day before and goes
+    // through svc-notify's same two-founder publish.
+    const key = `${J}-passed-${RUN}`;
+    const passedDraft = await draftNotice({
+      kind: 'changelog',
+      title: PASSED.title,
+      body: PASSED.body,
+      minutes: 10,
+      key,
+      changelog: { area: 'trading', breaking: true, addedOn: addedBefore, releaseOn: passedOn, migrationNote: PASSED.migration },
+    });
+    expect((await publishNotice(passedDraft, key)).status).toBe('published');
   } finally {
     await staff?.context().close();
   }
