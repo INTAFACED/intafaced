@@ -41,15 +41,15 @@ export function tradeJournalRouter(deps: TradeJournalDeps | null | undefined) {
     ),
     afterLoss: mountRecord(
       TRADE_JOURNAL_AFTER_LOSS,
-      ({ input }) => {
+      ({ ctx, input }) => {
         if (!deps)
           throw new TradeJournalError(
             'The trade journal reads your own venue account, and no venue is connected',
             'trade.journal_unavailable',
           );
-        return readAfterLoss(deps, input);
+        return readAfterLoss(deps, { userId: ctx.principal.userId, owner: input.owner });
       },
-      { refusalOf },
+      { refusalOf, checks: venueChecks },
     ),
     replay: mountRecord(
       TRADE_JOURNAL_REPLAY,

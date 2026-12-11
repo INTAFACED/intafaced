@@ -21,7 +21,10 @@ for (const [width, height] of [
     await scan.getByRole('button', { name: 'Add filter', exact: true }).click();
     const form = page.getByRole('form', { name: 'Screen filters' });
     await form.getByRole('combobox', { name: 'Market kind' }).selectOption({ label: 'Spot' });
-    await form.getByRole('button', { name: 'Apply', exact: true }).click();
+    // The form opens above the Scan title on a phone and re-places itself, side and all, when the page scrolls; a click's own
+    // scroll to reach Apply could move Apply between its press and release. A key acts on the focused key wherever
+    // it sits.
+    await form.getByRole('button', { name: 'Apply', exact: true }).press('Enter');
     await expect(scan).toHaveAttribute('data-kind', 'spot');
     const table = scan.getByRole('grid', { name: 'Screener results' });
     const rows = table.locator('tbody tr[data-symbol]');
@@ -35,8 +38,10 @@ for (const [width, height] of [
 
     await scan.getByTestId('perps-scan-columns').click();
     const columns = page.getByRole('group', { name: 'Columns', exact: true });
-    await columns.getByRole('checkbox', { name: 'Volume 24h' }).uncheck();
-    await columns.getByRole('checkbox', { name: 'High 24h' }).check();
+    await columns.getByRole('checkbox', { name: 'Volume 24h' }).press('Space');
+    await expect(columns.getByRole('checkbox', { name: 'Volume 24h' })).not.toBeChecked();
+    await columns.getByRole('checkbox', { name: 'High 24h' }).press('Space');
+    await expect(columns.getByRole('checkbox', { name: 'High 24h' })).toBeChecked();
     await page.getByRole('combobox', { name: 'Change timeframe' }).selectOption({ label: '1 hour' });
     await page.keyboard.press('Escape');
     const headers = () => table.locator('thead th').allInnerTexts();

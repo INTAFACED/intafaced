@@ -758,7 +758,8 @@
                   "agents.request_id_replay",
                   "agents.run_in_progress",
                   "agents.coach_journal_unavailable",
-                  "agents.coach_journal_not_own"
+                  "agents.coach_journal_not_own",
+                  "agents.coach_journal_forbidden"
                 ]
               }
             },
