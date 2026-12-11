@@ -36,7 +36,7 @@ export async function openOptionChain(page, width, height) {
   await page.route(/\/options\.catalogue(\?|$)/, (route) => route.fulfill({ json: { result: { data: OPTIONS_CATALOGUE } } }));
   await page.route(/\/api\/v1\/ohlcv\/TEST-BTC-/, (route) => route.fulfill({ json: [] }));
   await page.route(/\/orders\/preview(\?|$)/, (route) => route.fulfill({ json: PAPER_CALL_PREVIEW }));
-  await page.goto('/trade/futures');
+  await page.goto('/trade/perps');
   await connectDeskWallet(page);
   await page.waitForFunction((loading) => !document.querySelector(loading), LOADING, { timeout: 10_000 }).catch(() => {});
   await page.getByTestId('perps-layouts').getByRole('button', { name: 'Options', exact: true }).click();
