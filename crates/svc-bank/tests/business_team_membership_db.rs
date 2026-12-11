@@ -1,38 +1,3 @@
-//! svc-agents' read of a business team (\`agents/team-membership.ts\`, now \`business::team\`) and svc-identity's business
-//! directory client (\`business/business-directory.ts\`, now \`spaces::ports::DirectoryHttp\`) against the Rust code on a real
-//! Postgres. Ports \`services/svc-bank/src/agents/team-membership.pg.test.ts\` whole, and the tests of
-//! \`business/business-directory.test.ts\` and \`business/business-directory-keys.test.ts\` that no Rust test covered yet
-//! (none in \`spaces/\` or \`tests/\` exercised \`DirectoryHttp\`; \`spaces::shared\`'s unit test of the query shapes checks
-//! other values than the TypeScript's), each test named after the TypeScript test's words.
-//!
-//! \`teamMembershipFor(db.sql, ...)\` is \`team::read\` over the door's store; a call through Fastify's \`app.inject\` is the
-//! REST door (\`POST /internal/agents/team-membership\`) signed as the TypeScript signs it. Each test has its own database,
-//! seeded as the TypeScript's \`beforeEach\` seeds it. A directory call the TypeScript makes on the client is made on
-//! \`DirectoryHttp\` (or \`NoDirectory\`) here; where the TypeScript checks the error's message, the message is the one
-//! the business slice refuses with (\`directoryError\` in the TypeScript passes the client's message on as the
-//! \`BankError\`'s), read from \`business::service\` given a door wired with that client. Without \`TEST_DATABASE_URL\` a
-//! test that needs the database skips; with \`REQUIRE_POSTGRES=1\` it fails.
-//!
-//! Not ported as written:
-//! - "lists the same roles as svc-bank": the Rust port has one role list (\`policy::ROLES\`), which the contract check
-//!   (\`team::checked\`) also reads, so the two lists cannot differ. It is checked against the database's own enum
-//!   (\`bank.business_member_role\`) instead, and every role is shown to pass the contract check.
-//! - The HTTP tests' injected \`read\`: the Rust door reads the database itself (\`team::answer\`), with no seam for a stand-in
-//!   read. So "without reading" is shown by breaking the table first (a read would answer 503); "the read throws
-//!   \`TeamMembershipIncomplete\`" is a team over the cap in the database; "the read fails" is the members table renamed
-//!   away; "the read breaks the contract" is a member whose id the contract refuses (a blank id), and the TypeScript's
-//!   own broken answer (\`members: []\`) is given to \`team::checked\`.
-//! - "a memory directory is exact and hides frozen accounts on lookup": it tests the TypeScript's test double
-//!   (\`memoryBusinessDirectory\`), not the client the slice ships; its Rust counterpart is the suites' stand-in
-//!   (\`business_kit::People\`), test code too.
-//! - "treats a badly shaped handle or email as no query": \`normaliseHandleQuery\` and \`normaliseEmailQuery\` are
-//!   \`pub(crate)\` in Rust (\`spaces::shared::handle_query\`, \`email_query\`), so each value is put through
-//!   \`business.resolveRecipientSpace\`: a badly shaped one is a miss the directory is never asked, a good one reaches the
-//!   directory as exactly the TypeScript's normalised query.
-//! - The keys suite's Ed25519 key is RFC 8032's first test vector, not one generated per run: svc-bank's tests have no
-//!   Ed25519 crate to derive a public key. \`x-intafaced-signature\` (a header neither signer sends) is checked absent as
-//!   written, and the shared secret's real signature header (\`x-intafaced-service-sig\`) beside it.
-//! - "reads identity ..." pins the clock on the signer (\`CallSigner::clock\`) instead of faking \`Date\`.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -686,7 +651,6 @@ fn unhex(s: &str) -> Vec<u8> {
 const RFC8032_SEED: &str = "9d61b19deffd5a60ba844af492ec2cc44449c5697b326919703bac031cae7f60";
 const RFC8032_PUBLIC: &str = "d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a";
 
-/// \`keys()\`: svc-bank's signer, its keyring, and svc-identity's verifier.
 struct Keys {
     signer: Arc<ServiceSigner>,
     keyring: Vec<KeyringEntry>,
@@ -721,7 +685,6 @@ impl Keys {
     fn s2s(&self, mode: Mode) -> Option<(Arc<ServiceSigner>, Mode)> {
         Some((self.signer.clone(), mode))
     }
-    /// \`createServiceVerifier({ self: 'svc-identity', keyring, bootSecond: 0 })\`.
     fn verifier(&self) -> ServiceVerifier {
         ServiceVerifier::new("svc-identity", &self.keyring, system_seconds)
             .unwrap()

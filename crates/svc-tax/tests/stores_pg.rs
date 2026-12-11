@@ -1,8 +1,3 @@
-//! The Postgres stores and the migration runner against a real Postgres, ported from `basis-store.pg.test.ts` and
-//! `choices.pg.test.ts`. Each test makes its own database (`itf_run_tax_<pid>_<n>_<rand>_test`) from the admin URL in
-//! `TEST_DATABASE_URL_TAX` or `TEST_DATABASE_URL`, refuses unless both that admin database and its own end in `_test`,
-//! creates schema `tax` (the database bootstrap's job in production), applies the production migrations verbatim, and
-//! drops it after. Without a URL the tests skip; with `REQUIRE_POSTGRES=1` a missing URL fails them.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,

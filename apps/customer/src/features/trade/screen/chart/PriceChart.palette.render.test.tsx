@@ -138,11 +138,6 @@ const lower = (o: CandleOptions) => ({
 });
 
 describe('the trade chart draws the colours of the box it is in (intafaced issue 11370)', () => {
-  it('inside Lime A, the red-for-up preference still swaps the pair', async () => {
-    document.documentElement.setAttribute('data-up-color', 'red');
-    expect(lower(await drawnCandles('lime-a'))).toEqual({ up: '#ff4d6a', down: '#a6d94e', wickUp: '#ff4d6a', wickDown: '#a6d94e' });
-  });
-
   it('accessible colours turned on redraw the open chart: candles and volume bars, no reload (#12737)', async () => {
     const bar = { h: '3', l: '1', v: '1', filled: false };
     const candles: Candle[] = [

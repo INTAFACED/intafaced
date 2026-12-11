@@ -143,17 +143,6 @@ export interface LiquidationTickDeps {
   liquidationIdFor?: (row: LiquidationPositionRow, at: Date) => string;
   markPolicy?: MarkPolicy;
   publishedLiquidationLimits?: PublishedLiquidationLimits | null;
-  /**
-   * Where the deviation breaker gets its basis, and where an accepted mark goes.
-   *
-   * REQUIRED, and required on purpose. This used to be
-   * `previousMarkFor?: (row) => …` — optional, supplied by no production caller,
-   * and therefore `null` on every tick, which is precisely the branch that skips
-   * the breaker. An optional safety port is a disabled safety port. Making it
-   * mandatory means a future call site that forgets it does not compile;
-   * `memoryAcceptedMarkStore()` is the honest answer for a unit test, and
-   * `sqlAcceptedMarkStore(sql)` for production.
-   */
   acceptedMarks: AcceptedMarkStore;
   ladder?: LiquidationLadderDeps;
   notifyMarginCall?: MarginCallNotifier;

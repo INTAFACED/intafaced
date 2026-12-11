@@ -9,11 +9,6 @@ import { CryptoNativeAdapter } from '../rails/crypto-native.js';
 import { RailRegistry } from '../rails/registry.js';
 import { UserMoneyService } from '../user-money-service.js';
 
-/**
- * A withdrawal whose destination kind is padded (" crypto") is refused before a row is claimed or anything is held. The
- * rail's kind gate used to read the kind trimmed and so accept it as a chain send, while the allowlist and the
- * platform-address check compare it as sent and waved it through as "not crypto". TEST figures only.
- */
 const USER = '11111111-1111-4111-8111-111111111111';
 const ADDRESS = '0x1111111111111111111111111111111111111111';
 const PADDED = [' crypto', 'crypto ', '\tcrypto', 'crypto\n'];

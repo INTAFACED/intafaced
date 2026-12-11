@@ -260,11 +260,7 @@ pub fn window(
     ask: &Ask<'_>,
     log: &mut dyn FnMut(&str, &str),
 ) -> Result<View, Refusal> {
-    #[allow(
-        clippy::float_cmp,
-        reason = "an exact integer test of the input, as Number.isInteger"
-    )]
-    let whole = ask.days.is_finite() && ask.days.trunc() == ask.days;
+    let whole = ask.days.is_finite() && ask.days.fract() == 0.0;
     let days_ok = whole && ask.days >= 1.0 && ask.days <= 62.0;
     let Some(from) = ask.from.filter(|_| days_ok) else {
         return Err(refuse(
@@ -534,12 +530,8 @@ fn earn(
     Ok(Answer::ok(items, full(&positions, limit)))
 }
 
-#[allow(
-    clippy::cast_precision_loss,
-    reason = "a page size of at most 200, as the router checked"
-)]
 fn as_page(limit: i64) -> f64 {
-    limit as f64
+    f64::from(i32::try_from(limit).unwrap_or(i32::MAX))
 }
 
 pub struct DoorSources<'a> {

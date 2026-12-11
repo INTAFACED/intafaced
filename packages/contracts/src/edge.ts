@@ -228,19 +228,6 @@ export interface EdgeContextOptions {
   principalLimits?: EdgePrincipalLimits;
   serviceName: string;
   internalSecret?: string;
-  /**
-   * How strictly S2S HMAC binds the request body on this tRPC door. Defaults to
-   * `require`.
-   *
-   * The tRPC door has no v1 callers (every outbound client signs v2 with
-   * `serviceAuthHeadersForBody`), and `accept-both` here would let an unbound v1
-   * signature — or an empty-body one replayed — authenticate any body for the
-   * skew window. Pass `accept-both` only as a deliberate, temporary downgrade.
-   * `require` needs the context factory to be handed the whole request (so
-   * `req.body` / the retained bytes are visible); `{ headers, id }` alone has no
-   * body and refuses every service call as `body-unavailable`. Does not change
-   * the package-wide `DEFAULT_SERVICE_BODY_BIND_MODE`.
-   */
   bodyBindMode?: ServiceBodyBindMode;
   serviceVerifier?: ServiceVerifier;
   s2sMode?: ServiceAuthMode;

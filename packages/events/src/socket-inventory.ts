@@ -175,10 +175,6 @@ export function buildBusCompletenessInventory(): BusCompletenessInventory {
     disposition: catalogDispositionOf(event),
   }));
 
-  // Prefer `!== 'B'` over `=== 'A' || === 'C'`: when the live catalog has no Class C
-  // rows, TypeScript narrows the const array's class union to 'A' | 'B' and rejects
-  // a `'C'` comparison as intentional-unreachability — which would break the
-  // day a Class C socket is added.
   const sockets = WIRING_SOCKETS.filter((s) => s.class !== 'B');
   const brokenPromises = WIRING_SOCKETS.filter((s) => s.class === 'B');
   const live = events.filter((event) => catalogDispositionOf(event).kind === 'live');

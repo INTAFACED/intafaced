@@ -23,19 +23,6 @@ import { MemoryChain } from '../rails/chain-port.js';
 import { REFERENCE_RAIL_ROUTING_PROFILES } from '../routing/decide.js';
 import { composeGuards, PayGuardRefusal, type GuardReplay, type PartialPayGuards } from './guards.js';
 
-/**
- * The two W0b properties, proved against the real money paths:
- *
- *   1. LOCK ORDER. On every payment-admission path (no identity, identity,
- *      public checkout with and without identity) `beforePaymentAdmit` runs with
- *      the merchant row already locked and the payment row not yet locked or
- *      inserted. Measured from a SECOND connection with `FOR UPDATE NOWAIT`: it
- *      fails exactly when the guard's own transaction holds the merchant's
- *      `FOR SHARE` lock.
- *   2. REPLAY FLAG. Each replay and recovery path hands the guard the right
- *      `replay`, and the two new seams run before any write and leave nothing
- *      behind when they refuse.
- */
 const here = dirname(fileURLToPath(import.meta.url));
 const drizzle = join(here, '..', '..', 'drizzle');
 const migrations = readdirSync(drizzle)
@@ -135,7 +122,6 @@ describe('guard seams: lock order, replay flag, refund and user-money withdrawal
       maxOpenSessionsPerLink: 25,
     });
 
-  /** True while ANOTHER connection cannot take `FOR UPDATE NOWAIT` on the row, i.e. this row is locked by someone else. */
   const rowLocked = async (table: 'merchants' | 'payments', id: string): Promise<boolean> => {
     try {
       if (table === 'merchants') await probe`SELECT id FROM pay.merchants WHERE id = ${id} FOR UPDATE NOWAIT`;
@@ -202,11 +188,9 @@ describe('guard seams: lock order, replay flag, refund and user-money withdrawal
 
         const kinds = new Set(seen.map((s) => s.kind));
         expect(kinds).toEqual(new Set(['payment.create', 'payment.authorize', 'payment.capture']));
-        // Two creates are fresh (direct and checkout): neither has a payment row yet.
         const freshCreates = seen.filter((s) => s.kind === 'payment.create' && s.replay === 'fresh');
         expect(freshCreates).toHaveLength(2);
         for (const s of freshCreates) expect(s.inserted).toBe(false);
-        // EVERY call: merchant row already locked by the admission, payment row not.
         for (const s of seen) expect(s, JSON.stringify(s)).toMatchObject({ merchantLocked: true, paymentLocked: false });
       });
     }
@@ -256,7 +240,6 @@ describe('guard seams: lock order, replay flag, refund and user-money withdrawal
 
       const crashed = await cryptoPayment(pay, m.id, '7', 'authorized');
       const [row] = await sql`SELECT rail_ref, amount::text AS amount FROM pay.payments WHERE id = ${crashed.id}`;
-      // The post landed, then the process died before the payment moved to captured.
       await ledger.post(
         recipes.paymentCapture({
           paymentId: crashed.id,
@@ -332,12 +315,10 @@ describe('guard seams: lock order, replay flag, refund and user-money withdrawal
       const settlement = await settle(pay, m.id, 'replay-payout');
       const request = { settlementId: settlement.id, railId: 'crypto-native', destination: DEST };
 
-      // Admitted, but a halt stops it before anything moves: the retry is still fresh, so a halt keeps stopping it.
       await expect(pay.payoutSettlement(request)).rejects.toMatchObject({ code: 'pay.guard_test_halt' });
       await expect(pay.payoutSettlement(request)).rejects.toMatchObject({ code: 'pay.guard_test_halt' });
       expect(seen).toEqual(['admit|fresh', 'execute|fresh', 'execute|fresh']);
 
-      // Lift the halt; the rail drops after the hold is posted. Next run resumes the held payout.
       refuseExecute = false;
       seen.length = 0;
       await expect(pay.payoutSettlement(request)).rejects.toThrow('rail connection dropped');
@@ -380,9 +361,7 @@ describe('guard seams: lock order, replay flag, refund and user-money withdrawal
       await pay.refund(p.id, amt('4'), { refundId: 'r-1' });
 
       expect(seen.map((s) => s.replay)).toEqual(['fresh', 'replay:refund_already_completed']);
-      // First call: nothing refund-related existed yet when the guard ran.
       expect(seen[0]).toMatchObject({ journal: journalBefore, events: eventsBefore, refundId: 'r-1', merchantId: m.id, amount: amt('4') });
-      // Replay: the first refund's writes are all there, and the replay wrote nothing more.
       expect(seen[1]!.journal).toBe(ledger.journal().length);
     });
 
@@ -416,7 +395,6 @@ describe('guard seams: lock order, replay flag, refund and user-money withdrawal
       expect((await sql`SELECT status FROM pay.payments WHERE id = ${p.id}`)[0]!.status).toBe('captured');
       expect(chain.outboundTransfers()).toHaveLength(outbound);
 
-      // Nothing was lost: with the refusal lifted the same refund id goes through.
       const refunded = await open.refund(p.id, amt('4'), { refundId: 'r-x' });
       expect(refunded.refundedAmount).toBe(amt('4'));
     });
@@ -534,7 +512,6 @@ describe('guard seams: lock order, replay flag, refund and user-money withdrawal
       expect(row!.failure_code).toBe('rail.not_sent');
     });
 
-    // A requested attempt the chain mined and reverted moved nothing, so it never settles.
     it('requested attempt the chain reverted: the hold stays until the revert is final, then reverses once, never a settle', async () => {
       const rail = new CardSandboxAdapter({ secret: SECRET, toleranceSeconds: 300 });
       const realPayout = rail.payout.bind(rail);
@@ -579,7 +556,6 @@ describe('guard seams: lock order, replay flag, refund and user-money withdrawal
         const money = moneyService({}, registry);
         await credit(money);
         await expect(money.withdraw(request('cw-sent'))).rejects.toThrow('dropped after the send');
-        // Crash window: hold booked, attempt `requested`, no settle yet.
         expect(count('withdraw.held')).toBe(1);
         expect(count('withdraw.settled') + count('withdraw.reversed')).toBe(0);
         for (let i = 0; i < 3; i += 1) expect((await money.withdraw(request('cw-sent'))).status).toBe('sent');
@@ -599,8 +575,6 @@ describe('guard seams: lock order, replay flag, refund and user-money withdrawal
         await credit(money);
         await expect(money.withdraw(request('cw-lost'))).rejects.toThrow('dropped before the send');
         expect(count('withdraw.held')).toBe(1);
-        // The repeat resolves the requested attempt by status query: reverse once.
-        // (A later call on the now-failed row is a NEW attempt by design, so it is not repeated here.)
         await expect(money.withdraw(request('cw-lost'))).rejects.toMatchObject({ code: 'pay.rail_failed' });
         expect(state.calls).toBe(1);
         expect(count('withdraw.reversed')).toBe(1);

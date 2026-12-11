@@ -1,8 +1,3 @@
-//! svc-bank's `spaces.ownedAccounts` (`packages/contracts/src/bank-own-spaces-client.ts`): which named spaces are the
-//! customer's. One bounded request signed over its body with the shared secret. A missing or malformed URL, a short
-//! secret, a non-2xx reply, a reply its schema refuses, a timeout and a failed request all answer unavailable (`None`):
-//! no answer is never "no spaces".
-
 use std::sync::Arc;
 
 use crate::http::{Fetch, HttpRequest};

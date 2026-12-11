@@ -171,13 +171,9 @@ pub fn parse_revenue_share_law_json(
     let Some(obj) = parse_object(trimmed, key, share_refuse, &mut doc)? else {
         return Ok(RevenueShareLaw::Unpublished);
     };
-    #[allow(
-        clippy::float_cmp,
-        reason = "Number.isInteger: a whole number equals its truncation"
-    )]
     let bps = match obj.get("shareOfFeeBps") {
         Some(Json::Number(n))
-            if n.is_finite() && n.trunc() == *n && *n >= 0.0 && *n <= 10_000.0 =>
+            if n.is_finite() && n.fract() == 0.0 && *n >= 0.0 && *n <= 10_000.0 =>
         {
             #[allow(
                 clippy::cast_possible_truncation,

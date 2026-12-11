@@ -5,25 +5,6 @@ import { fileURLToPath } from 'node:url';
 import { transaction } from '@intafaced/db';
 import { MAX_FEE_BPS } from './fee-bps-bound.js';
 
-/**
- * PSP MODE — OWN THE MERCHANT, WITHOUT A THIRD-PARTY MONEY LIBRARY.
- *
- * D-S-10 ADR (`docs/adr/2026-08-04-pay-rails-and-psp-socket.md`): we do **not**
- * adopt Hyperswitch (or peer orchestrators) in the money path. Doctrine 5 —
- * no third-party connectivity library in the money path. `socket.psp-partners`
- * remains a commercial relationship (sponsor bank / acquiring BIN), not a
- * package install.
- *
- * This module seals two product-complete residuals under `pay.psp` that are
- * path-disjoint from settlement (#1694) and fraud (#1657):
- *
- *   1. Custom pricing durability — feeBps changes with who / when / why.
- *   2. A static refuse that svc-pay never depends on named third-party money
- *      connectivity libraries.
- *
- * It does **not** invent fee schedules, grants, or partner BINs.
- */
-
 export class PspModeError extends Error {
   constructor(
     message: string,
@@ -35,7 +16,6 @@ export class PspModeError extends Error {
   }
 }
 
-/** psp.pricingHistory page size unpublished. Blank / non-finite / <1 refuses. Never invent 50. */
 export function assertPricingHistoryLimit(limit: number | undefined): number {
   if (limit === undefined || typeof limit !== 'number' || !Number.isFinite(limit)) {
     throw new PspModeError(
@@ -53,12 +33,6 @@ export function assertPricingHistoryLimit(limit: number | undefined): number {
   return Math.min(200, n);
 }
 
-/**
- * Package names (npm) that would put a third-party money / PSP orchestrator on
- * the connectivity path. Kept as a sealed list so the refuse is reviewable —
- * adding a name here is how we keep Doctrine 5 honest when a future PR tries
- * to "just wire Stripe".
- */
 export const FORBIDDEN_THIRD_PARTY_MONEY_LIBS = [
   'hyperswitch',
   '@juspay/hyperswitch',
@@ -124,11 +98,6 @@ function assertFeeBps(feeBps: number): void {
   }
 }
 
-/**
- * Reads svc-pay's own package.json and refuses if any forbidden money-lib
- * dependency is present. Pure — no I/O beyond the package file next to this
- * service. Called from the seal test and available at boot if desired.
- */
 export function assertNoThirdPartyMoneyLibrary(packageJsonPath?: string): void {
   const here = dirname(fileURLToPath(import.meta.url));
   const path = packageJsonPath ?? join(here, '..', 'package.json');
@@ -150,10 +119,6 @@ export function assertNoThirdPartyMoneyLibrary(packageJsonPath?: string): void {
 export class PspModeService {
   constructor(private readonly sql: Sql) {}
 
-  /**
-   * Change a merchant's feeBps with an attributable reason. Does not invent a
-   * schedule — only the integer the merchant row already carries.
-   */
   async setPricing(input: {
     merchantId: string;
     feeBps: number;
@@ -231,13 +196,6 @@ export class PspModeService {
     return rows.map(toPricingEvent);
   }
 
-  /**
-   * Flip `merchants.mode` to `psp` when feeBps is already explicit.
-   * Does not invent pricing — refuses if feeBps is missing.
-   * Reason + actor are required so the operator call is attributable even
-   * without a separate mode-events table (KYB + pricing histories cover the
-   * tracker durability title; mode is a product flag, not a rate).
-   */
   async enablePspMode(input: {
     merchantId: string;
     reason: string;

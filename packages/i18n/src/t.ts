@@ -21,12 +21,7 @@ export type TranslateArgs<K extends MessageKey> = [ParamsFor<K>] extends [never]
 
 export type I18nMode = 'dev' | 'prod';
 
-export type MissingKind =
-  | 'missing-key'
-  | 'untranslated'
-  | 'missing-param'
-  | 'missing-plural-form'
-  | 'no-catalog';
+export type MissingKind = 'missing-key' | 'untranslated' | 'missing-param' | 'missing-plural-form' | 'no-catalog';
 
 export interface MissingReport {
   readonly kind: MissingKind;
@@ -164,8 +159,6 @@ export function createTranslator(
       if (value === undefined) {
         if (mode === 'dev') throw new MissingParamError(key, name);
         report('missing-param', key, { param: name });
-        // Leave the placeholder visible. It is ugly on purpose — an obviously
-        // broken string gets reported; a silent `undefined` gets shipped.
         return match;
       }
       return typeof value === 'string' ? value : formatNumber(value, localeCode);

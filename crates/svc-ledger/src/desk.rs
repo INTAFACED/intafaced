@@ -1,20 +1,3 @@
-//! The `desk` slice: the ledger desk's operator reads and its account metadata writes (`ledger/operator-desk.ts`,
-//! `operator-tx-get.ts`, `operator-trace.ts`, `operator-lookup.ts`, `operator-account-metadata.ts`).
-//!
-//! Every read that names a customer's movement or account writes one `operator_access_log` row first, and is refused
-//! with nothing read when it cannot ([`record_lookup`]): the transaction list, the address search, one transaction,
-//! a business key's trace and an account's metadata. The book's counts name no one and write no row. The reads answer
-//! while the posting freeze is on.
-//!
-//! Metadata is not a posting: a set and a delete write `account_metadata` and its append-only change record, never an
-//! entry, a balance or a transaction. Both refuse `ledger.frozen` under the freeze, read under a share lock in the
-//! write's own transaction. A delete spends a second founder's identity approval, bound to the account, the key, the
-//! reason and the key's revision; it checks the freeze and the key before identity spends anything, and a refusal
-//! after the spend says the approval is gone (`ledger.account_metadata_approval_spent`).
-//!
-//! A refusal the TypeScript throws as a `LedgerError` is a [`StoreError`] whose code starts `ledger.`; a database
-//! error keeps its SQLSTATE there. Amounts are decimal strings on the wire and scaled integers inside.
-
 use postgres::{GenericClient, IsolationLevel, Row};
 use service_kit::json::Json;
 use service_kit::money::{Amount, format_amount, parse_amount};
@@ -76,7 +59,6 @@ fn revision_of(input: &Value) -> i32 {
         .unwrap_or(0)
 }
 
-/// `LookupActor`: the operator's verified id and the request it came on.
 #[derive(Debug, Clone, Copy)]
 pub struct Actor<'a> {
     pub actor_id: &'a str,
@@ -132,7 +114,6 @@ pub fn tx_list_target(input: &Value) -> String {
     )
 }
 
-/// `operatorTxList`: recorded under the operator, then `listOperatorTransactions`.
 pub fn operator_tx_list(store: &Store, actor: Actor<'_>, input: &Value) -> Result<Json, ReadError> {
     record_lookup(
         store,
@@ -321,8 +302,6 @@ fn booking_of(c: &mut impl GenericClient, tx: &Tx) -> Result<Json, StoreError> {
     })
 }
 
-/// An operator reversal's two links (`crate::reversal`): the transaction that reversed this one, and the one this one
-/// reverses, each none when there is none.
 fn reversal_links(
     c: &mut impl GenericClient,
     tx: &Tx,
@@ -340,8 +319,6 @@ fn reversal_links(
     Ok((reversed_by, reverses))
 }
 
-/// `operatorTxGet`: recorded, then one booked transaction by id, with its reversal links; an unknown id is
-/// `ledger.tx_not_found`.
 pub fn operator_tx_get(store: &Store, actor: Actor<'_>, tx_id: &str) -> Result<Json, ReadError> {
     record_lookup(store, actor, "transaction", tx_id, "transaction.read")?;
     let pool = store.pool()?;
@@ -403,7 +380,6 @@ fn like_prefix(text: &str) -> String {
     out
 }
 
-/// `operatorAccountSearch`: recorded under the operator, then `searchOperatorAccounts`.
 pub fn operator_account_search(
     store: &Store,
     actor: Actor<'_>,
@@ -566,7 +542,6 @@ fn changed(account_id: &str, c: &Change) -> Json {
     ])
 }
 
-/// `operatorAccountMetadataRead`: recorded under the operator, then `readAccountMetadata`.
 pub fn operator_metadata_read(
     store: &Store,
     actor: Actor<'_>,
@@ -875,10 +850,6 @@ fn spent_if_refused<T>(r: Result<T, StoreError>) -> Result<T, StoreError> {
     })
 }
 
-/// `deleteAccountMetadata(sql, approvals, operatorId, input)`: refuse while frozen and check the key still holds a
-/// value at the approved revision (nothing spent yet), ask identity to spend the approval, then write in one
-/// transaction that checks both again. A retry with the same approval after a lost reply answers the change that
-/// approval wrote, without asking identity a second time.
 pub fn delete_account_metadata(
     store: &Store,
     approvals: &dyn Approvals,

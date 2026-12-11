@@ -8,7 +8,6 @@ import { createTestDatabase, type TestDatabase } from '@intafaced/db';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { registerWithdrawalAddressRoute, withdrawalAddresses } from './withdrawal-addresses.js';
 
-/** J-portfolio-03 #2: where one person's own crypto withdrawals went, against a real Postgres and through the signed route. */
 const here = dirname(fileURLToPath(import.meta.url));
 const drizzleDir = join(here, '..', 'drizzle');
 const migrations = readdirSync(drizzleDir)

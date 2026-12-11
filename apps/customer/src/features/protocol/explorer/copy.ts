@@ -1,9 +1,5 @@
 import { defineCopy } from '../../../shared/i18n';
 
-/**
- * Authored copy for the chain explorer on Chain home. English only for now; other languages fall back to it. Nothing
- * here calls a test network INTACHAIN or mainnet, and nothing claims a result the indexer did not give.
- */
 const en = {
   homeTitle: 'Explorer',
   searchLabel: 'Search by address, transaction or block',

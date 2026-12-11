@@ -4,23 +4,6 @@ import { fileURLToPath } from 'node:url';
 import postgres from 'postgres';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
-/**
- * subscription_mandates.customer_id and asset_id are text NOT NULL.
- * subscriptions.path already refuses a blank with length(btrim(path)) > 0.
- * These two columns do not. NOT NULL still admits '' and a string of spaces.
- * status defaults to active and amount must be positive, so a mandate can
- * authorize a charge with a blank customer or a blank asset. 0029 adds
- * CHECK (length(btrim(column)) > 0) on each column. The columns stay text.
- * The migration does not invent a customer id, an asset id, or an amount,
- * and it does not create an enum.
- *
- * Prior forward files are applied first. Pay SQL is schema-qualified and
- * rewritten onto a schema in the database TEST_DATABASE_URL names. This file
- * does not start Postgres and does not create a database.
- *
- * The fixture customer and the fixture asset live only in this test.
- */
-
 const here = dirname(fileURLToPath(import.meta.url));
 const drizzleDir = join(here, '..', 'drizzle');
 const CLOSING = '0029_pay_subscription_mandate_customer_asset_not_blank.sql';
@@ -32,17 +15,14 @@ const AMOUNT_CK = 'subscription_mandates_amount_positive';
 const CEILING_CK = 'subscription_mandates_ceiling_ok';
 const ENDS_CK = 'subscription_mandates_ends_after_starts';
 
-/** Checks 0010 already installs. 0029 must leave every one of them in place. */
 const BASE_CHECKS = [AMOUNT_CK, CEILING_CK, ENDS_CK];
 
 const WITH_BLANK_CHECKS = [AMOUNT_CK, ASSET_CK, CEILING_CK, CUSTOMER_CK, ENDS_CK];
 
-/** Space-only. btrim removes spaces, so this is blank for the check. */
 const SPACES = '   ';
 
 const FIXTURE_CUSTOMER = 'l874-fixture-customer';
 const FIXTURE_ASSET = 'l874-fixture-asset';
-/** Positive amount string already used by charge-cycle.db.test.ts. */
 const AMOUNT = '10';
 const STARTS_AT = new Date('2026-01-15T00:00:00.000Z');
 

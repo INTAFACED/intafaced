@@ -18,9 +18,6 @@ import { MemoryChain } from './rails/chain-port.js';
 import { REFERENCE_RAIL_ROUTING_PROFILES } from './routing/decide.js';
 import { payLedgerOver } from './ledger-client.js';
 
-/**
- * A payout whose frozen net a refund has drawn below is refused before it is admitted.
- */
 const here = dirname(fileURLToPath(import.meta.url));
 const drizzle = join(here, '..', 'drizzle');
 const migrations = readdirSync(drizzle)
@@ -165,7 +162,7 @@ describe('refund of a settled payment before its payout', { timeout: 30_000 }, (
       await expect(payoutOf(settlement.id)).rejects.toMatchObject({ code: 'pay.settlement_exceeds_proceeds' });
     }
     expect(await payoutHoldsAndAdmissions()).toBe(0);
-    expect(chain.outboundTransfers()).toHaveLength(1); // only the refund
+    expect(chain.outboundTransfers()).toHaveLength(1);
     expect((await pay.getSettlement(settlement.id)).status).toBe('posted');
     expect(ledger.reconcile()).toEqual({ ok: true });
   });
@@ -220,8 +217,6 @@ describe('refund of a settled payment before its payout', { timeout: 30_000 }, (
     expect(formatAmount(paid.net)).toBe('6');
   });
 
-  // A dispute that lands while the rail is paying a full refund (between phase 1 and phase 3) must not be
-  // overwritten with `refunded`, and a won dispute afterwards still restores it, then finishes it as refunded.
   it('a full refund that completes after a dispute arrives keeps the payment disputed, and a won dispute finishes it', async () => {
     const { merchant, payment } = await capturedPayment();
     const store = new PostgresDisputeCaseStore(sql);

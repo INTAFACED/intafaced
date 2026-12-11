@@ -4,11 +4,6 @@ import { parseAmount } from '@intafaced/ledger-client';
 import { PayError } from '../payment-service.js';
 import { SubscriptionService, assertMandateTermsUnchanged, normaliseSubscriptionPath } from './subscription-service.js';
 
-/**
- * Re-consent refuse is pure — no Postgres. Full create/cancel DB suite lands
- * when CI has TEST_DATABASE_URL (schema 0010); the SPEC load-bearing refuse is
- * this code path.
- */
 describe('normaliseSubscriptionPath (no silent crypto invent)', () => {
   it('defaults to crypto_invoice', () => {
     expect(normaliseSubscriptionPath(undefined)).toBe('crypto_invoice');
@@ -81,11 +76,6 @@ describe('assertMandateTermsUnchanged (SPEC §4 re-consent)', () => {
   });
 });
 
-/**
- * Due-pass and resume behavior for a fee-resolver blip, without Postgres.
- * The stand-in only answers the reads and the pause/resume writes those two
- * methods issue. A charge insert is a failure: these cases must not bill.
- */
 describe('fee resolver blip (L728)', () => {
   const JAN = new Date('2026-01-01T00:00:00.000Z');
   const DUE = new Date('2026-02-01T00:00:00.000Z');

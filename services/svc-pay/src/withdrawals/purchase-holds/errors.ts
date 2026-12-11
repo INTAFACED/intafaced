@@ -7,7 +7,6 @@ const KIND: Record<PurchaseHoldErrorCode, TRPCError['code']> = {
   'purchase_hold.ref_differs': 'CONFLICT',
 };
 
-/** One typed refusal per rule. `code` reaches the client as `error.data.cause.code`. */
 export class PurchaseHoldError extends Error {
   constructor(
     readonly code: PurchaseHoldErrorCode,

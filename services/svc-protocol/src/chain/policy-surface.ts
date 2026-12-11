@@ -1,7 +1,3 @@
-/**
- * Live wiring for S-A10 / S-A11 / S-A12 policy modules — keeps them reachable
- * from boot (reachability gate) rather than test-only islands.
- */
 import { resolveBundler, type BundlerMode } from './bundler-policy.js';
 import { decideSponsorship, type SponsorshipPolicy } from './paymaster-policy.js';
 import { parseKek } from '../venue-vault/wrap.js';
@@ -9,7 +5,6 @@ import { MemoryVenueVaultStore, VenueVault } from '../venue-vault/vault.js';
 
 export type ProtocolGasPosture = {
   bundler: ReturnType<typeof resolveBundler>;
-  /** Default refuse until Nitro configures funding + allowlist. */
   sponsorshipSample: ReturnType<typeof decideSponsorship>;
 };
 
@@ -41,10 +36,6 @@ export function protocolGasPosture(input: {
   };
 }
 
-/**
- * S-L6 boot posture — wrap key empty until Nitro/HSM configures it.
- * Withdrawal-capable material is refused here, not later at trade.
- */
 export function venueVaultFromKek(kekHex: string | undefined): VenueVault | null {
   try {
     return new VenueVault(new MemoryVenueVaultStore(), parseKek(kekHex));

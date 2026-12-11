@@ -652,9 +652,10 @@ test('check 8: a renamed listed file is judged by the cases its former name hold
   );
 });
 
-// Catches: the case cut taking a money test's other cases, though a money protection that caught a bug stays whole
-// (Nino's yes on project-state#4615); a path test alone would miss a .money.test file outside the money code.
-test('check 8: a money protection that caught a bug stays whole, even cut to its listed cases', async () => {
+// Catches: check 8 holding a money test file whole when it is cut to its listed cases (project-state decision PR #4770,
+// Nino's yes on #4706), or letting such a file lose a case the list names; a path test alone would miss a .money.test file
+// outside the money code.
+test('check 8: a money protection that caught a bug may be cut to its listed cases, never below them', async () => {
   const { stillCatching, isMoneyTest } = await import('./test-diff-guard.mjs');
   const now = Date.parse('2026-12-09T00:00:00Z');
   const list = JSON.stringify({
@@ -664,13 +665,14 @@ test('check 8: a money protection that caught a bug stays whole, even cut to its
   });
   const base = "it('keeps the first', () => { expect(y).toBe(2); });\nit('keeps the second', () => {});\n";
   const kept = () => ({ head: "it('keeps the first', () => { expect(y).toBe(2); });\n", base });
+  const lost = () => ({ head: "it('keeps the second', () => {});\n", base });
   const dirs = new Set(['services/svc-pay']);
   const money = (p) => isMoneyTest(p, dirs);
+  assert.deepEqual(stillCatching(['services/svc-pay/src/x.test.ts'], list, list, now, [], kept, money), []);
   assert.match(
-    stillCatching(['services/svc-pay/src/x.test.ts'], list, list, now, [], kept, money)[0].why,
-    /a money protection that caught a bug .* stays whole/,
+    stillCatching(['services/svc-pay/src/x.test.ts'], list, list, now, [], lost, money)[0].why,
+    /in cases "keeps the first", and not all of them are still there exactly as on main/,
   );
-  assert.deepEqual(stillCatching(['services/svc-pay/src/x.test.ts'], list, list, now, [], kept), []);
   assert.equal(isMoneyTest('apps/customer/src/pay.money.test.ts', dirs), true);
   assert.equal(isMoneyTest('apps/customer/src/pay.test.ts', dirs), false);
 });
@@ -730,7 +732,7 @@ test('check 8: a listed case naming a bug a property test is shown catching may 
   assert.equal(runWhole([2]).length, 1, "the fix's number is not the bug");
   assert.equal(runWhole([]).length, 1, 'with no proof it stays whole');
   const money = stillCatching(['a.test.ts'], list, list, now, [], texts(cutOne), () => true, new Set([1]));
-  assert.equal(money.length, 1, 'a money protection stays whole');
+  assert.equal(money.length, 1, 'a money protection keeps a case a property is shown catching');
 });
 
 // Catches: the property proof read from the wrong run, job or close (a red or other run, a replay before the bug's last close, a close by no commit), or a failed read counted as proof

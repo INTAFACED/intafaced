@@ -3,30 +3,6 @@ import { isExplicitDevOrTest } from '@intafaced/config';
 import { getAddress as toChecksum, verifyMessage, type Address, type Hex } from 'viem';
 import { createSiweMessage, generateSiweNonce } from 'viem/siwe';
 
-/**
- * THE WALLET SESSION (D-portfolio-wallet-03): how a signed-out visitor proves they own the wallet whose address book
- * they read or change.
- *
- * The same proof the first-signing representation uses (`representation.ts`: the address itself signed a message this
- * service wrote, recovered with viem), made reusable for a few minutes so a person is not asked to sign every row:
- *
- *   1. `challenge` writes an EIP-4361 (sign-in with Ethereum) message for one address, one chain and one origin the owner
- *      lists, with a random nonce and a five-minute expiry, and seals those fields with an HMAC of the server secret. The
- *      service stores nothing: an unauthenticated caller cannot fill a table by asking for challenges.
- *   2. `open` checks the seal and the expiry, rebuilds the exact message from the sealed fields and checks the signature
- *      recovers to the sealed address. Only then does it issue a session token: the address, the chain and an expiry,
- *      sealed with a second key derived from the same secret.
- *   3. Every address book call verifies that token and takes the owning address from it, never from an address the caller
- *      names.
- *
- * EIP-4361 rather than free text so the wallet itself can warn when the page asking is not the domain in the message.
- * Externally owned wallets only: a smart-contract wallet's signature does not recover and is refused here, as it is for
- * the representation. This is not an on-chain session key (`session/spec.ts`) and grants nothing on any chain.
- *
- * The secret, the session lifetime and the origins are owner settings with no default. Any of them blank refuses
- * `protocol.wallet_session_unset`. A secret labelled TEST (the local test stack's) refuses to boot outside dev or test.
- */
-
 export const WALLET_SESSION_UNSET = 'protocol.wallet_session_unset' as const;
 export const WALLET_SESSION_ORIGIN_UNLISTED = 'protocol.wallet_session_origin_unlisted' as const;
 export const WALLET_CHALLENGE_INVALID = 'protocol.wallet_challenge_invalid' as const;
@@ -50,9 +26,7 @@ export class WalletSessionRefusedError extends Error {
   }
 }
 
-/** How long a challenge waits for its signature: an engineering bound, the same as svc-identity's wallet challenge. */
 const WALLET_CHALLENGE_TTL_MS = 5 * 60 * 1000;
-/** The shortest secret accepted: 32 characters, as every other HMAC secret on the platform. */
 const WALLET_SESSION_SECRET_MIN = 32;
 
 const STATEMENT = 'Open your INTAFACED wallet address book. This proves you own this address. It grants no permission and moves no funds.';
@@ -60,14 +34,9 @@ const STATEMENT = 'Open your INTAFACED wallet address book. This proves you own 
 export interface WalletSessionSetting {
   readonly secret: string;
   readonly ttlSeconds: number;
-  /** The page origins messages are written for, as `URL.origin` strings. */
   readonly origins: readonly string[];
 }
 
-/**
- * Read once at boot. Null while any of the three is blank. A malformed origin, a short secret or a TEST secret outside
- * the raw APP_ENV `dev` / `test` refuses to boot, so a misconfiguration never reaches a person as a working page.
- */
 export function walletSessionFromSetting(
   secret: string | undefined,
   ttlSeconds: number | undefined,
@@ -111,10 +80,8 @@ function requireSetting(setting: WalletSessionSetting | null): WalletSessionSett
   return setting;
 }
 
-/** `venue-challenge` is the venue wallet connection's challenge (src/venue-wallet/connection.ts), sealed with the same secret. */
 export type SealPurpose = 'challenge' | 'session' | 'venue-challenge';
 type Purpose = SealPurpose;
-/** One key per purpose, derived from the secret, so a challenge can never be presented as a session or the reverse. */
 function key(secret: string, purpose: Purpose): Buffer {
   return createHmac('sha256', secret).update(`intafaced.protocol.wallet-${purpose}.v1`).digest();
 }
@@ -123,7 +90,6 @@ export function seal(secret: string, purpose: Purpose, payload: object): string 
   const mac = createHmac('sha256', key(secret, purpose)).update(body).digest('base64url');
   return `v1.${body}.${mac}`;
 }
-/** The payload when the seal checks out, else null. Never throws on caller input. */
 export function unseal(secret: string, purpose: Purpose, token: string): Record<string, unknown> | null {
   const parts = token.split('.');
   if (parts.length !== 3 || parts[0] !== 'v1') return null;
@@ -148,7 +114,6 @@ interface ChallengeFields {
   readonly expiresAt: number;
 }
 
-/** The exact message the wallet signs, rebuilt the same way from the same sealed fields. */
 function walletSessionMessage(fields: ChallengeFields): string {
   const origin = new URL(fields.origin);
   return createSiweMessage({
@@ -219,7 +184,6 @@ export interface WalletSession {
   readonly expiresAt: Date;
 }
 
-/** Exchanges a signed challenge for a session token. Refuses anything but the sealed address's own signature. */
 export async function openWalletSession(
   setting: WalletSessionSetting | null,
   chainId: number,
@@ -228,7 +192,6 @@ export async function openWalletSession(
 ): Promise<WalletSession> {
   const current = requireSetting(setting);
   const fields = readChallenge(current.secret, input.challenge);
-  // The origin is checked again: an origin the owner has since removed no longer opens sessions.
   if (!fields || fields.chainId !== chainId || now.getTime() >= fields.expiresAt || !current.origins.includes(fields.origin))
     throw new WalletSessionRefusedError(WALLET_CHALLENGE_INVALID, 'This sign-in message is not valid any more. Ask for a new one.');
   let verified = false;
@@ -247,7 +210,6 @@ export async function openWalletSession(
   return { session, address: fields.address, expiresAt: new Date(expiresAt) };
 }
 
-/** The address a session token proves. Refuses a token that is altered, for another chain or expired. */
 export function walletSessionOwner(setting: WalletSessionSetting | null, chainId: number, token: string, now: Date = new Date()): Address {
   const current = requireSetting(setting);
   const p = unseal(current.secret, 'session', token);

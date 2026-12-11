@@ -1,12 +1,3 @@
-//! A service calling under the shared secret (`S2S_AUTH_MODE` unset or `off`) in production posture: the name it claims
-//! is held to that service's door callers and recipe grants, as a key-signed service is. On a real Postgres, through
-//! the Rust door, each case in its own throwaway database (`support`). Without a URL it skips; with
-//! `REQUIRE_POSTGRES=1` it fails.
-//!
-//! The cases: a service posting a recipe it holds no grant for is refused and nothing is booked; a service other than
-//! svc-ops calling `operatorReverse` is refused and nothing is reversed; svc-ops' own reversal and a granted post still
-//! go through; outside production posture (local and test stacks) the same shared-secret post is still served, only
-//! counted. TEST amounts only.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,

@@ -288,7 +288,6 @@ pub fn prize_pool_start_refuse_export_header() -> &'static str {
 }
 
 #[cfg(test)]
-#[allow(clippy::unwrap_used, clippy::indexing_slicing, reason = "tests")]
 pub(crate) mod tests {
     use super::*;
 

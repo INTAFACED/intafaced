@@ -7,14 +7,6 @@ import { MemoryBroadcastStore } from './broadcast-store.js';
 import { ERC20_TRANSFER_TOPIC, parseEvmAssets } from './evm-assets.js';
 import { EvmLiveChain } from './evm-chain.js';
 
-/**
- * L320. No chain node: the public client is a stub.
- *
- * An empty first refresh must leave the 2000-block lookback in place. An
- * address registered during an awaited getBlock must be visible on a later
- * block of that same scan.
- */
-
 const MNEMONIC = 'test test test test test test test test test test test junk';
 const HOT_KEY = '0x59c6995e998f97a5a0044966f0945389dc9e86dae88c7a8412f4603b6b78690d' as const;
 const PAYER = '0x0000000000000000000000000000000000000001';
@@ -498,7 +490,6 @@ function listObserved(chain: EvmLiveChain): Array<{ txHash: string; amount: bigi
   return [...observed.values()];
 }
 
-/** Reads `description` only. No JSON-RPC method is called. */
 function described(rpcUrl: string): string {
   return new EvmLiveChain({
     rpcUrl,

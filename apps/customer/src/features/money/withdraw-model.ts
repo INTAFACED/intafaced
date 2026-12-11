@@ -36,8 +36,7 @@ export function coolingOf(row: { coolingOffEndsAt: string | null }, now: number)
 
 export type EntryCheck = 'ok' | 'empty' | 'invalid';
 const EVM_ADDRESS = /^0x[0-9a-fA-F]{40}$/;
-// eslint-disable-next-line no-control-regex
-const CONTROL = /[\u0000-\u001f]/;
+const hasControl = (value: string) => [...value].some((ch) => ch.charCodeAt(0) <= 0x1f);
 export function checkAddress(input: string): EntryCheck {
   const value = input.trim();
   if (!value) return 'empty';
@@ -45,11 +44,11 @@ export function checkAddress(input: string): EntryCheck {
 }
 export function checkLabel(input: string): EntryCheck {
   if (!input.trim()) return 'empty';
-  return input.trim() === input && input.length <= 64 && !CONTROL.test(input) ? 'ok' : 'invalid';
+  return input.trim() === input && input.length <= 64 && !hasControl(input) ? 'ok' : 'invalid';
 }
 export function checkTag(input: string): EntryCheck {
   if (input === '') return 'ok';
-  return input.trim() === input && input.length <= 64 && !CONTROL.test(input) ? 'ok' : 'invalid';
+  return input.trim() === input && input.length <= 64 && !hasControl(input) ? 'ok' : 'invalid';
 }
 
 export type SavedAddressState = 'pending' | 'cooling' | 'active' | 'blocked' | 'archived';

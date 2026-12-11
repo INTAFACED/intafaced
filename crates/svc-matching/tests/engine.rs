@@ -519,7 +519,6 @@ fn leaves_the_book_untouched_when_the_journal_write_fails() {
         )
         .unwrap_err();
     assert!(err.to_string().contains("disk full"), "{err}");
-    // `engine.book(MARKET).currentSequence`: the TypeScript opens an empty book to read it.
     assert_eq!(
         engine
             .existing_book(MARKET)

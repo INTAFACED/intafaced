@@ -1,7 +1,3 @@
-//! The spaces slice (`PORT.md`): a person's own spaces and pots (`space`), pots shared with other people (`shared`), the
-//! account home and the owner's tables (`home`), the reads they make of svc-ledger and svc-identity (`ports`), and the
-//! calls (`router`).
-
 pub mod home;
 pub mod ports;
 pub mod router;

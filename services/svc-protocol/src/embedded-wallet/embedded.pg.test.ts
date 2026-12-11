@@ -9,8 +9,6 @@ import { embeddedWalletKey } from '@intafaced/contracts/protocol-embedded-wallet
 import { PostgresEmbeddedWalletStore } from './embedded.pg.js';
 import type { EmbeddedWalletRow } from './embedded.js';
 
-/** `protocol.embedded_wallets` (20261109084145) on a real test database. Deletes only this file's rows. */
-// CI provides the database; this test runs unconditionally and fails where none answers.
 const URL = process.env.TEST_DATABASE_URL ?? 'postgres://intafaced:intafaced@127.0.0.1:5432/intafaced_test';
 const here = dirname(fileURLToPath(import.meta.url));
 const migration = join(here, '..', '..', 'drizzle', '20261109084145_protocol_embedded_wallets.sql');
@@ -19,7 +17,6 @@ const db = createDb({ url: URL, schema: 'protocol', max: 8 }, {});
 const sql: Sql = db.sql;
 const PERSON = '77777777-7777-4777-8777-777777777777';
 const OTHER = '88888888-8888-4888-8888-888888888888';
-// Each race round is a person of its own: 99999999-9999-4999-8999-0000000000<nn>.
 const RACER = (n: number) => `99999999-9999-4999-8999-${String(n).padStart(12, '0')}`;
 const ROUNDS = 40;
 const T0 = new Date('2026-11-09T09:00:00.000Z');
@@ -85,7 +82,6 @@ describe('embedded wallet store (Postgres)', () => {
   });
 
   it('two first presses at once: every call gets the row that won, one is created, none raises (#8906)', async () => {
-    // The idempotent provider gives both presses the same wallet, so the rows clash on every unique key at once.
     const store = new PostgresEmbeddedWalletStore(sql);
     for (let n = 0; n < ROUNDS; n++) {
       const person = RACER(n);

@@ -1,11 +1,3 @@
-//! How a control judges the book it read (`judge` in `ledger/reconciliation-controls.ts`): each asset's evidence, folded
-//! into the run's word. A side that holds no record is a break by name, never a zero (OWNER 288); a run that compared
-//! nothing is `NOTHING_TO_COMPARE`, never green; named open items come out of a rail's difference and leave a residual
-//! that only exactly 0 passes.
-//!
-//! The TypeScript's bigint has no width. A sum here that does not fit an `i128` (far past `numeric(38,18)`) is a failed
-//! evaluation, which the run stores as ERROR, never a wrapped figure.
-
 use std::cmp::Ordering;
 use std::collections::HashMap;
 
@@ -14,7 +6,6 @@ use service_kit::money::{Amount, format_amount, parse_amount};
 
 use super::sources::OpenItem;
 
-/// The stored tolerance (`ToleranceStored`): its default and per-asset figures, as text.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Tolerance {
     pub default: Option<String>,
@@ -22,7 +13,6 @@ pub struct Tolerance {
 }
 
 impl Tolerance {
-    /// A stored tolerance read back from its jsonb, as the TypeScript reads `row.tolerance` (`null` is none).
     pub fn from_json(j: &Json) -> Option<Tolerance> {
         let Json::Object(_) = j else { return None };
         let default = match j.get("default") {
@@ -42,8 +32,6 @@ impl Tolerance {
         Some(Tolerance { default, by_asset })
     }
 
-    /// `toleranceFor(tolerance, assetId)`: the asset's own figure, else the default; none when blank. A stored figure
-    /// that does not read fails the evaluation, as `parseAmount` throws.
     pub fn for_asset(this: Option<&Tolerance>, asset_id: &str) -> Result<Option<Amount>, String> {
         let Some(t) = this else { return Ok(None) };
         let raw = t
@@ -156,8 +144,6 @@ fn get(t: &Totals, asset: &str) -> Option<Amount> {
     t.iter().find(|(a, _)| a == asset).map(|(_, v)| *v)
 }
 
-/// `assetRow(assetId, observed, expected, tolerance, pass)`: a row with no expected side or no tolerance keeps neither
-/// figure nor difference.
 pub fn asset_row(
     asset_id: &str,
     observed: Amount,
@@ -195,8 +181,6 @@ fn within(a: &Evidence) -> Result<bool, String> {
     }
 }
 
-/// `foldAssets(assets, unsetSource)`: a missing side or a proven break outside tolerance fails ahead of an unset row
-/// or an unset tolerance; a run where the whole source is unset still folds to UNSET.
 pub fn fold_assets(assets: &[Evidence], unset_source: bool) -> Result<Status, String> {
     if assets.iter().any(|a| a.missing.is_some()) {
         return Ok(Status::Fail);
@@ -218,8 +202,6 @@ pub fn fold_assets(assets: &[Evidence], unset_source: bool) -> Result<Status, St
     Ok(Status::Pass)
 }
 
-/// `foldResiduals(assets, unsetSource)`: with named items no tolerance applies, and a missing side or known residual
-/// fails ahead of everything else.
 pub fn fold_residuals(assets: &[Evidence], unset_source: bool) -> Status {
     if assets.iter().any(|a| a.missing.is_some())
         || assets
@@ -251,9 +233,6 @@ fn sorted_ids(a: &Totals, b: &Totals) -> Vec<String> {
     ids
 }
 
-/// `equalAssets(observed, expected, tolerance, missingIsZero, missingLedgerIsZero)`: when a reported side omits an
-/// asset and missing-is-zero is false, that row is a named `missing` break (`outside` or `ledger`), never a zero or
-/// an unset row.
 pub fn equal_assets(
     observed: &Totals,
     expected: &Totals,
@@ -302,7 +281,6 @@ pub struct Threshold {
     pub by_asset: Vec<(String, String)>,
 }
 
-/// `thresholdAssets(observed, threshold, tolerance)`.
 pub fn threshold_assets(
     observed: &Totals,
     threshold: &Threshold,
@@ -363,7 +341,6 @@ pub fn threshold_assets(
     Ok(out)
 }
 
-/// The threshold run's word: a missing side fails, an unset tolerance errs, a difference past its tolerance fails.
 pub fn fold_threshold(assets: &[Evidence]) -> Result<Status, String> {
     if assets.iter().any(|a| a.missing.is_some()) {
         return Ok(Status::Fail);
@@ -401,10 +378,6 @@ fn index_amounts(list: &[(String, Amount)]) -> HashMap<&str, Amount> {
     map
 }
 
-/// `withDrift(rows, accounts, pairs, tolerance)`: sums absolute per-account drifts by asset within each comparison
-/// (so opposite errors never cancel and drifts individually under tolerance are summed before the tolerance check),
-/// and fails an asset if any comparison's summed drift exceeds its tolerance, observing the worst comparison's sum
-/// against 0.
 pub fn with_drift(
     rows: Vec<Evidence>,
     accounts: &[(String, String)],
@@ -466,8 +439,6 @@ pub fn with_drift(
     Ok(out)
 }
 
-/// `withItems(assets, items, tolerance)`: the named items come out of each asset's difference; an asset only the items
-/// name gets a row of its own, so an item can never go unaccounted.
 pub fn with_items(
     assets: Vec<Evidence>,
     items: &[&OpenItem],
@@ -578,7 +549,6 @@ mod tests {
     #[test]
     fn a_proven_break_fails_even_when_another_asset_is_omitted_or_unset() {
         let t = tol("0");
-        // Ledger holds 100 USDT and 1 BTC; outside report says 90 USDT and omits BTC; tolerance 0.
         let rows = equal_assets(
             &vec![
                 ("USDT".to_owned(), Amount::whole(100)),
@@ -740,8 +710,6 @@ mod tests {
 
     #[test]
     fn with_drift_sums_drifts_under_tolerance_across_accounts_before_judging() {
-        // #12413: tolerance 0.01, 2,000 accounts each 0.009 off (half +0.009, half -0.009 so
-        // signed drifts cancel, yet 18 USDT of balance is unexplained).
         let t = tol("0.01");
         let base = parse_amount("100").unwrap();
         let small = parse_amount("0.009").unwrap();
@@ -784,7 +752,6 @@ mod tests {
         assert_eq!(judged[0].expected, Some(Amount::ZERO));
         assert_eq!(judged[0].difference, Some(parse_amount("18").unwrap()));
 
-        // Summed drift at tolerance passes; single account drift above tolerance still fails.
         let pair_accounts = vec![
             ("a".to_owned(), "USDT".to_owned()),
             ("b".to_owned(), "USDT".to_owned()),
@@ -852,8 +819,6 @@ mod tests {
         .unwrap();
         let replayed = vec![("a".to_owned(), base), ("b".to_owned(), base)];
 
-        // Account A off by 0.006 at cutoff and Account B off by 0.006 in snapshot: each comparison is
-        // individually within 0.01, so the run never invents a 0.012 break neither comparison observed.
         let a_only = vec![
             ("a".to_owned(), parse_amount("100.006").unwrap()),
             ("b".to_owned(), base),

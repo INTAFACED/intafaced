@@ -12,7 +12,6 @@ const SRC = join(HERE, '..');
 const ROOT = join(SRC, '..', '..', '..');
 const read = (p: string): string => readFileSync(p, 'utf8');
 
-// Test-only fixture key (public anvil dev account). Never a real value.
 const FIXTURE_KEY = '0xac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80';
 
 const LIVE_ENV = {
@@ -56,7 +55,6 @@ describe('the plaintext hot-wallet key path is gone', () => {
     await expect(
       chain.send({ idempotencyKey: 'payout:watch-only:1', to: '0x00000000000000000000000000000000000000aa', assetId: 'ETH', amount: 1n }),
     ).rejects.toThrow(/pay\.signer_unset/);
-    // The refusal closes the key, so no replica that does hold a signer can send under it afterwards.
     expect(await broadcasts.claim('payout:watch-only:1')).toEqual({ kind: 'closed' });
     await expect(broadcasts.putSigned('payout:watch-only:1', '0x02f8')).rejects.toBeInstanceOf(BroadcastClosedError);
   });

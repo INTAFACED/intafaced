@@ -44,7 +44,7 @@ function scaleDecimal(value: string): bigint | null {
   return BigInt(m[1]!) * 10n ** 18n + BigInt((m[2] ?? '').padEnd(18, '0'));
 }
 
-export function decimalAtLeast(a: string, b: string): boolean {
+function decimalAtLeast(a: string, b: string): boolean {
   const x = scaleDecimal(a.trim());
   const y = scaleDecimal(b.trim());
   return x !== null && y !== null && x >= y;

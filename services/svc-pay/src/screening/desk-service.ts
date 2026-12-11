@@ -14,11 +14,9 @@ import type { ScreeningSubjectKind } from './store.js';
 export interface ScreeningDeskDeps {
   readonly sql: Sql;
   readonly approvals: ActionApprovalConsumer;
-  /** Omitted in production: no supplier is connected, so a rescreen answers `unavailable`. */
   readonly screener?: ScreeningScreener;
   readonly providerLabel?: string;
   readonly timeoutMs?: number;
-  /** Owner-set life of a release. Unset: a release is refused, never given a default life. */
   readonly releaseTtlSeconds?: number | null;
   readonly listPosture?: 'blank' | 'named';
   readonly env?: Record<string, string | undefined>;
@@ -26,14 +24,6 @@ export interface ScreeningDeskDeps {
 
 const noSupplier: ScreeningScreener = async () => null;
 
-/**
- * The compliance desk over screening cases (W-compliance-notices-02): read a case, uphold it, release it, rescreen it.
- *
- * A RELEASE NEVER REWRITES THE REJECTED SEND. It records that a person decided, and the guard spends it ONCE on a new
- * withdrawal key (store.spendRelease). The original case keeps its status. A `refuse` case can only be upheld. A blank
- * sanctions list refuses a release: the list is the one thing a person cannot argue past. A release needs a second person
- * (identity approval bound to this case and reason) and an owner-set time-to-live.
- */
 export class ScreeningDeskService {
   private readonly screener: ScreeningScreener;
 
@@ -63,7 +53,6 @@ export class ScreeningDeskService {
     return { case: store.caseView(row), events: (await store.listEvents(this.deps.sql, kind, key)).map(eventView) };
   }
 
-  /** What the list and the supplier look like to the guard right now. Never returns list contents. */
   listStatus(): ListStatus {
     const list = envScreeningList(this.deps.env ?? process.env);
     return {
@@ -134,10 +123,6 @@ export class ScreeningDeskService {
     });
   }
 
-  /**
-   * Ask the supplier again and write the answer on the case. It changes what the desk SEES, never what is allowed: a clear
-   * answer releases nothing. A decided case is final.
-   */
   async rescreen(actorId: string, input: { subjectKind: ScreeningSubjectKind; caseId: string; reason: string }): Promise<CaseView> {
     const head = await this.readUndecided(input.subjectKind, input.caseId);
     if (head.party_ref === null || head.amount === null || head.asset_id === null) {

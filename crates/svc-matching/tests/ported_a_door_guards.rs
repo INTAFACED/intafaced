@@ -1,10 +1,3 @@
-//! Every money-affecting matching guard reached through the public door, ported test for test from the TypeScript
-//! service's `unreachable-guard-public-doors.test.ts` (`services/svc-matching/src/`, D26-P2-03): self-trade
-//! prevention, the maker's price, the IOC remainder, post-only, a duplicate order id, the kill switch, a reconcile
-//! quantity disagreement, and depth written as decimal strings. Each test is named after the `it` it ports, prefixed
-//! with its `describe`'s topic (`stp_`, `tif_`, `honesty_`), and drives the real door (`MatchingDoor::decide`), signed
-//! as svc-trade with the body bound, over a real engine on a `MemoryJournal` with the TypeScript's fixed clock.
-//! Nothing in the file is left unported.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
