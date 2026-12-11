@@ -13,11 +13,22 @@ import { SURPRISE, classify, commentsOf, familyOf, langOf } from './comments.mjs
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const WS = /^[ \t]*$/u;
 
+// A Rust test that reads a source file and asserts `.contains("…")` on it reads its comments too: those words stay.
+let asserted = null;
+function assertedWords() {
+  if (asserted) return asserted;
+  const out = execFileSync('git', ['grep', '-hoE', '\\.contains\\("[^"]{8,}"\\)', '--', '*.rs'], { cwd: ROOT, encoding: 'utf8', maxBuffer: 1 << 28 });
+  asserted = [...new Set(out.split('\n').filter(Boolean).map((l) => l.slice(11, -2)))];
+  return asserted;
+}
+
 /** The comments a file loses: outside the keep-list, not a surprise, not a suppression's reason. */
 function doomed(path, text) {
   const cs = classify(path, text);
+  const words = path.endsWith('.rs') ? assertedWords() : [];
   return cs.filter((c, i) => {
     if (c.keep) return false;
+    if (words.length && words.some((w) => text.slice(c.start, c.end).includes(w))) return false;
     if (SURPRISE.test(text.slice(c.start, c.end))) return false;
     const next = cs[i + 1];
     if (next && next.keep === 'suppression' && /^\s*$/u.test(text.slice(c.end, next.start))) return false;

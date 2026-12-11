@@ -25,9 +25,7 @@ use crate::balances::{Entry, Tx, tx_by_id, tx_by_key};
 use crate::db::{Store, StoreError, with_client};
 use crate::errors::Failure;
 
-/// `DESK_PAGE_SIZE`: one page of the desk. A page size, not a money magnitude.
 pub const DESK_PAGE_SIZE: usize = 50;
-/// `ACCOUNT_METADATA_HISTORY`: how many recent changes a metadata read answers.
 pub const ACCOUNT_METADATA_HISTORY: i64 = 50;
 
 pub const LOOKUP_UNRECORDED: &str = "ledger.lookup_unrecorded";
@@ -42,12 +40,10 @@ pub const ACCOUNT_METADATA_APPROVAL_SPENT: &str = "ledger.account_metadata_appro
 pub const FROZEN: &str = "ledger.frozen";
 pub const UNINITIALISED: &str = "ledger.uninitialised";
 pub const ACCOUNT_METADATA_DELETE_ACTION: &str = "ledger.account_metadata.delete";
-/// The target identity consumes a metadata delete against, in the ledger's `posting_<verb>` form.
 pub const ACCOUNT_METADATA_DELETE_TARGET: &str = "posting_account_metadata.delete";
 
 const ACCOUNT_NOT_FOUND_MESSAGE: &str = "No ledger account has that id.";
 
-/// `toISOString()` of a `timestamptz` column: the instant at millisecond precision, UTC.
 fn iso(column: &str) -> String {
     format!("to_char({column} AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS.MS\"Z\"')")
 }
@@ -56,7 +52,6 @@ fn ledger(code: &str, message: impl Into<String>) -> StoreError {
     StoreError::new(message, Some(code))
 }
 
-/// A stored amount (`parseStoredAmount`): a malformed one fails the read.
 fn stored(text: &str) -> Result<Amount, StoreError> {
     parse_amount(text).map_err(|m| ledger("ledger.invalid_entry", m))
 }
@@ -69,12 +64,10 @@ fn obj(fields: Vec<(&str, Json)>) -> Json {
     Json::Object(fields.into_iter().map(|(k, v)| (k.to_owned(), v)).collect())
 }
 
-/// A string field of an input its schema has already parsed.
 fn text<'a>(input: &'a Value, key: &str) -> Option<&'a str> {
     input.get(key).as_str()
 }
 
-/// The revision an input names: its schema has made it an integer in `[0, 2147483646]`.
 fn revision_of(input: &Value) -> i32 {
     input
         .get("revision")
@@ -83,8 +76,6 @@ fn revision_of(input: &Value) -> i32 {
         .unwrap_or(0)
 }
 
-// ── who is looking ──────────────────────────────────────────────────────────────────────────────────────────────────
-
 /// `LookupActor`: the operator's verified id and the request it came on.
 #[derive(Debug, Clone, Copy)]
 pub struct Actor<'a> {
@@ -92,12 +83,9 @@ pub struct Actor<'a> {
     pub request_id: Option<&'a str>,
 }
 
-/// Why a recorded read did not answer.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ReadError {
-    /// `LookupUnrecordedError`: the access row could not be written, so nothing was read.
     Unrecorded(StoreError),
-    /// Anything after the row: a `LedgerError` keeps its code, a driver error its SQLSTATE.
     Read(StoreError),
 }
 
@@ -107,7 +95,6 @@ impl From<StoreError> for ReadError {
     }
 }
 
-/// `recordLookup(recorder, actor, target)`: one access row, written before the read; a refusal stops the read.
 pub fn record_lookup(
     store: &Store,
     actor: Actor<'_>,
@@ -127,7 +114,6 @@ pub fn record_lookup(
     .map_err(ReadError::Unrecorded)
 }
 
-/// A repeatable-read, read-only snapshot, so every part of one answer is the same book.
 fn snapshot<T>(
     store: &Store,
     f: impl FnOnce(&mut postgres::Transaction<'_>) -> Result<T, StoreError>,
@@ -135,9 +121,6 @@ fn snapshot<T>(
     store.begin(IsolationLevel::RepeatableRead, true, f)
 }
 
-// ── #1 the transaction list ─────────────────────────────────────────────────────────────────────────────────────────
-
-/// `txListTarget(input)`: the filters in a fixed order, as the access row names them.
 pub fn tx_list_target(input: &Value) -> String {
     let part = |k: &str| text(input, k).unwrap_or("*").to_owned();
     format!(
@@ -161,11 +144,8 @@ pub fn operator_tx_list(store: &Store, actor: Actor<'_>, input: &Value) -> Resul
     Ok(list_transactions(store, input)?)
 }
 
-/// `listOperatorTransactions(sql, input)`: newest first, a page past `before`, and the ledger's own total on the
-/// first page only (a later page answers null). Times are half-open `[from, to)` on the ledger's `posted_at`.
 pub fn list_transactions(store: &Store, input: &Value) -> Result<Json, StoreError> {
     let asset = text(input, "assetId");
-    // `new Date(q.from)`, sent as its `toISOString()`.
     let instant = |k: &str| {
         text(input, k)
             .map(|t| service_kit::time::js_date(t).map(service_kit::time::Instant::iso))
@@ -209,7 +189,6 @@ pub fn list_transactions(store: &Store, input: &Value) -> Result<Json, StoreErro
         let mut out = Vec::with_capacity(page.len());
         for r in page {
             let postings: String = r.try_get(7)?;
-            // The answer's own schema: a booked transaction has at least one posting.
             if postings == "0" {
                 return Err(ledger(
                     "ledger.invalid_entry",
@@ -253,9 +232,6 @@ pub fn list_transactions(store: &Store, input: &Value) -> Result<Json, StoreErro
     })
 }
 
-// ── #2 / #3 one transaction, and the booking record beside it ────────────────────────────────────────────────────────
-
-/// `getTx` and `getTxByKey` are the `balances` slice's reads (`crate::balances`); their refusal as the desk's.
 fn book(r: Result<Option<Tx>, Failure>) -> Result<Option<Tx>, StoreError> {
     r.map_err(|f| match f {
         Failure::Ledger { code, message } => StoreError::new(message, Some(&code)),
@@ -263,8 +239,6 @@ fn book(r: Result<Option<Tx>, Failure>) -> Result<Option<Tx>, StoreError> {
     })
 }
 
-/// `readBookingRecord(sql, txId)`: the transaction's place in the log, the database's time for the booking, the
-/// reference the request carried, and the `tx.posted` record written in the same commit; `None` for no transaction.
 pub fn read_booking_record(
     c: &mut impl GenericClient,
     tx_id: &str,
@@ -302,8 +276,6 @@ pub fn read_booking_record(
     ])))
 }
 
-/// `deskPosting(e)`: a debit raises a balance in this book and a credit lowers it, so a credited account is where the
-/// value came from (`source`) and a debited one where it went (`destination`).
 fn desk_posting(e: &Entry) -> Json {
     let debit = e.direction == "debit";
     let delta = if debit { e.amount } else { -e.amount };
@@ -325,7 +297,6 @@ fn desk_posting(e: &Entry) -> Json {
     ])
 }
 
-/// The fields one transaction and its trace share, after their leading ones.
 fn tx_body(tx: &Tx, booking: Json) -> Vec<(&'static str, Json)> {
     vec![
         ("module", Json::str(tx.module.clone())),
@@ -390,8 +361,6 @@ pub fn operator_tx_get(store: &Store, actor: Actor<'_>, tx_id: &str) -> Result<J
     })?)
 }
 
-/// `traceBusinessKey`: recorded, then the transaction a business key booked; a key that never booked is an honest
-/// `found: false`.
 pub fn operator_trace(store: &Store, actor: Actor<'_>, key: &str) -> Result<Json, ReadError> {
     record_lookup(store, actor, "business_key", key, "trace.read")?;
     let pool = store.pool()?;
@@ -422,9 +391,6 @@ pub fn operator_trace(store: &Store, actor: Actor<'_>, key: &str) -> Result<Json
     })?)
 }
 
-// ── #4 the account address search ───────────────────────────────────────────────────────────────────────────────────
-
-/// Postgres LIKE with the prefix taken literally.
 fn like_prefix(text: &str) -> String {
     let mut out = String::with_capacity(text.len() + 1);
     for c in text.chars() {
@@ -448,12 +414,9 @@ pub fn operator_account_search(
     Ok(search_accounts(store, input)?)
 }
 
-/// `searchOperatorAccounts(sql, input)`: a whole owner type and the start of an owner id, ordered by owner id then
-/// account id so a cursor names one place; each account with its debit and credit volumes and the balance they make.
 pub fn search_accounts(store: &Store, input: &Value) -> Result<Json, StoreError> {
     let prefix = text(input, "prefix").unwrap_or_default();
     let after = text(input, "after");
-    // The schema matched `^(<owner type>):(.{1,128})$`; no owner type holds a colon.
     let (owner_type, owner_id) = prefix.split_once(':').unwrap_or((prefix, ""));
     let limit = i64::try_from(DESK_PAGE_SIZE + 1).unwrap_or(i64::MAX);
     let pool = store.pool()?;
@@ -515,9 +478,6 @@ pub fn search_accounts(store: &Store, input: &Value) -> Result<Json, StoreError>
     ]))
 }
 
-// ── #5 the book's counts ────────────────────────────────────────────────────────────────────────────────────────────
-
-/// `readOperatorStats(sql)`: the book's counts in one snapshot, and the database time they were read at.
 pub fn read_stats(store: &Store) -> Result<Json, StoreError> {
     snapshot(store, |tx| {
         let r = tx.query_one(
@@ -546,9 +506,6 @@ pub fn read_stats(store: &Store) -> Result<Json, StoreError> {
     })
 }
 
-// ── #6 / #7 account metadata ────────────────────────────────────────────────────────────────────────────────────────
-
-/// One row of `account_metadata_changes` (`ChangeRow`).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Change {
     pub seq: String,
@@ -587,7 +544,6 @@ fn change_row(r: &Row) -> Result<Change, StoreError> {
     })
 }
 
-/// `changeOf(row)`.
 pub fn change_json(c: &Change) -> Json {
     obj(vec![
         ("seq", Json::str(c.seq.clone())),
@@ -620,8 +576,6 @@ pub fn operator_metadata_read(
     Ok(read_account_metadata(store, account_id)?)
 }
 
-/// `readAccountMetadata(sql, input)`: the keys that hold a value, the deleted keys' revisions, the newest changes
-/// first, and whether the book is frozen, in one snapshot.
 pub fn read_account_metadata(store: &Store, account_id: &str) -> Result<Json, StoreError> {
     snapshot(store, |tx| {
         let account = tx.query(
@@ -689,7 +643,6 @@ pub fn read_account_metadata(store: &Store, account_id: &str) -> Result<Json, St
     })
 }
 
-/// Inside a write's transaction: refuse while frozen, holding a share lock so a freeze waits for this write.
 fn refuse_while_frozen(tx: &mut impl GenericClient) -> Result<(), StoreError> {
     let rows = tx.query(
         "SELECT frozen, reason FROM posting_freeze WHERE id = true FOR SHARE",
@@ -702,7 +655,6 @@ fn refuse_while_frozen(tx: &mut impl GenericClient) -> Result<(), StoreError> {
         ));
     };
     if row.try_get::<_, bool>(0)? {
-        // `frozenMessage(reason)`.
         let reason: Option<String> = row.try_get(1)?;
         let message = match reason.as_deref() {
             Some(r) if !r.is_empty() => format!("Ledger posting is frozen: {r}"),
@@ -744,7 +696,6 @@ fn change_at(
     .transpose()
 }
 
-/// A change outside a transaction (`changeAt(sql, ...)`).
 fn change_at_now(
     store: &Store,
     account_id: &str,
@@ -758,8 +709,6 @@ fn unique_violation(e: &StoreError) -> bool {
     e.code.as_deref() == Some("23505")
 }
 
-/// What a metadata write's input is: the body's own fields (an array's by index, anything else none), then the path's
-/// account id (`bodyFor(req, body)`).
 pub fn body_for(body: Option<&Json>, account_id: &str) -> Value {
     let mut fields: Vec<(String, Json)> = match body {
         Some(Json::Object(o)) => o.clone(),
@@ -777,7 +726,6 @@ pub fn body_for(body: Option<&Json>, account_id: &str) -> Value {
     Value::from_json(&Json::Object(fields))
 }
 
-/// `parseOrRefuse(schema, input)`: the parsed input, or `ledger.account_metadata_invalid` naming each issue.
 fn parse_or_refuse(schema: &str, input: Value) -> Result<Value, StoreError> {
     match crate::door::parse(schema, input) {
         Ok(service_kit::schema::Outcome::Ok(v)) => Ok(v),
@@ -793,9 +741,6 @@ fn parse_or_refuse(schema: &str, input: Value) -> Result<Value, StoreError> {
     }
 }
 
-/// `setAccountMetadata(sql, actorId, input)`: set or overwrite one key from the revision the founder read (0 for a
-/// new key); the write takes the next. A retry of the same set after a lost reply answers its own change again; any
-/// other change at that revision means someone wrote first, and nothing changes (`ledger.account_metadata_stale`).
 pub fn set_account_metadata(
     store: &Store,
     actor_id: &str,
@@ -858,7 +803,6 @@ pub fn set_account_metadata(
     });
     match wrote {
         Ok(c) => Ok(changed(account_id, &c)),
-        // Two first writes of a new key race on the primary key: the loser wrote nothing.
         Err(e) if unique_violation(&e) => {
             match same_set(&change_at_now(store, account_id, key, next)?) {
                 Some(prior) => Ok(changed(account_id, &prior)),
@@ -872,11 +816,9 @@ pub fn set_account_metadata(
     }
 }
 
-/// Why a metadata delete did not change anything.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum DeleteError {
     Store(StoreError),
-    /// The approval was not spent: identity refused it, or its attestation does not hold.
     Approval(Refused),
 }
 
@@ -886,7 +828,6 @@ impl From<StoreError> for DeleteError {
     }
 }
 
-/// The key's value at the approved revision, or the refusal that says why not.
 fn holds_value_at(
     tx: &mut impl GenericClient,
     account_id: &str,
@@ -924,7 +865,6 @@ fn holds_value_at(
     })
 }
 
-/// A refusal after identity spent the approval: the same answer, under a code that says the approval is gone.
 fn spent_if_refused<T>(r: Result<T, StoreError>) -> Result<T, StoreError> {
     r.map_err(|e| match e.code.as_deref() {
         Some(FROZEN | ACCOUNT_METADATA_STALE | ACCOUNT_METADATA_KEY_ABSENT) => ledger(
@@ -965,7 +905,6 @@ pub fn delete_account_metadata(
         return Ok(changed(account_id, &prior));
     }
 
-    // Before identity spends anything: a frozen book, a missing account or a key that moved keeps the approval.
     store.begin(IsolationLevel::ReadCommitted, false, |tx| {
         refuse_while_frozen(tx)?;
         lock_account(tx, account_id)?;
@@ -983,15 +922,11 @@ pub fn delete_account_metadata(
         Some((operation_id, operator_id)),
     )
     .map_err(DeleteError::Approval)?;
-    // The attestation has required a distinct founder pair, so the approver is set.
     let approver = consumed.approver_id.unwrap_or_default();
 
     let wrote = store.begin(IsolationLevel::ReadCommitted, false, |tx| {
-        // The approval is spent now: a freeze or a write that landed since the check refuses with its own code.
         spent_if_refused(refuse_while_frozen(tx))?;
         lock_account(tx, account_id)?;
-        // An overlapping retry with this approval, whose first attempt committed while identity answered us, finds
-        // that change under the account lock and answers it instead of refusing on the revision it moved.
         if let Some(prior) = change_at(tx, account_id, key, next)?.filter(same_delete) {
             return Ok(prior);
         }

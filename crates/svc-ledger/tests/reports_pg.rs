@@ -1,9 +1,3 @@
-//! The `reports` slice against a real Postgres, in a throwaway database (`support`). Without a URL it skips; with
-//! `REQUIRE_POSTGRES=1` it fails.
-//!
-//! It ports `statement-pnl-postgres.test.ts` ("refuses missing lots/marks/NAV after a real deposit — never 0, never
-//! cash as NAV"). The TypeScript books its deposit with `PostgresLedger.post`, which is the `posting` slice's; here the
-//! two accounts the deposit leaves are written as rows, so the statement reads the same balances.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -27,7 +21,6 @@ fn migrated() -> Option<TestDb> {
     Some(db)
 }
 
-/// The statement door's answer on this book, as the wire carries it.
 fn statement(db: &TestDb, body: &str) -> (u16, String) {
     let store = db.store();
     let Ok(Outcome::Ok(input)) = door::parse(
@@ -72,7 +65,6 @@ fn refuses_missing_lots_marks_and_nav_after_a_real_deposit_never_0_never_cash_as
     assert!(!body.contains("40.25"), "never cash as NAV: {body}");
 }
 
-/// The book is read, not skipped: when the read fails, the call fails as the TypeScript's does.
 #[test]
 fn a_failed_balance_read_fails_the_statement() {
     let Some(db) = migrated() else { return };
