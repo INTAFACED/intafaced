@@ -64,6 +64,8 @@ const FLATTEN_BEFORE = [
 const FLATTEN_AFTER = FLATTEN_BEFORE.replace('>{verdict.readAt}</time>', '>{stamp(verdict.readAt, timeZone)}</time>');
 const REFERRAL = ['export function Share({ invite }) {', '  return <p>{invite.code}</p>;', '}'].join('\n');
 
+// Catches: the rule going quiet on the shapes of #13187 and #13366 (a change to its failure-owner names or to how it walks a
+// `&&`, `??` or <time> child), which no type or other test would see: the rule is the only reader of these lines.
 test('fires on the two past mistakes as they were written, and names the fix', { skip }, () => {
   const out = findings({ [`${DIR}/AuthForm.tsx`]: AUTH_BEFORE, [`${DIR}/VenueFlatten.tsx`]: FLATTEN_BEFORE });
   assert.match(at(out, `${DIR}/AuthForm.tsx`, 4) ?? '', /`code` is printed as it is: .*RefusalReference/, out.join('\n'));
@@ -71,6 +73,8 @@ test('fires on the two past mistakes as they were written, and names the fix', {
   assert.equal(out.length, 2, out.join('\n'));
 });
 
+// Catches: the rule firing on the fixed forms or on a referral code, which would teach builders to suppress it on sight
+// and let the class back in; no other check runs the rule on these shapes.
 test('stays quiet on the fixed forms, on a code made to be shared, and in a test file', { skip }, () => {
   const out = findings({
     [`${DIR}/AuthForm.tsx`]: AUTH_AFTER,
