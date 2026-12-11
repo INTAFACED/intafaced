@@ -1,19 +1,55 @@
-import { readdirSync, statSync } from 'node:fs';
+import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { createApiClient } from '../../../../shared/api';
 import { settingsBApi, settingsBTools } from './b-client';
 import { analyticsApi } from './analytics/client';
 import { developersApi } from './developers/client';
 import { reportsApi } from './reports/client';
+import { analyticsMessages } from './analytics/copy';
+import { developersMessages } from './developers/copy';
+import { reportsMessages } from './reports/copy';
 
+const catalogs = { developers: developersMessages, reports: reportsMessages, analytics: analyticsMessages };
+const banned: Array<[string, RegExp]> = [
+  ['a work-package code', /\bW\d+[a-z]?\d?\b/],
+  ['"backend"', /\bback-?end\b/i],
+  ['"stub"', /\bstubs?\b/i],
+  ['"cursor"', /\bcursors?\b/i],
+  ['"server"', /\bservers?\b/i],
+  ['"contract"', /\bcontracts?\b/i],
+  ['"loaded"', /\bloaded\b/i],
+  ['"procedure"', /\bprocedures?\b/i],
+  ['"projection"', /\bprojections?\b/i],
+  ['"fixture"', /\bfixtures?\b/i],
+  ['"arrives"', /\barrives?\b/i],
+  ['"coming soon"', /coming soon/i],
+  ['a snake_case word', /\b[a-z]+(?:_[a-z0-9]+)+\b/],
+  ['a service code', /\bpay\.[a-z_]+/],
+];
+const root = fileURLToPath(new URL('.', import.meta.url));
 const files = (dir: string): string[] =>
   readdirSync(dir).flatMap((name) => {
     const full = join(dir, name);
     if (statSync(full).isDirectory()) return files(full);
     return /\.(ts|tsx)$/.test(name) ? [full] : [];
   });
+const own = ['developers', 'reports', 'analytics'].flatMap((d) => files(join(root, d))).filter((f) => !/\.test\./.test(f));
 
+describe('copy for the developers, reports and analytics pages', () => {
+  const entries = Object.entries(catalogs).flatMap(([ns, messages]) =>
+    Object.entries(messages).map(([key, text]) => [`${ns}.${key}`, text] as const),
+  );
+  it('uses no engineer words', () => {
+    const offenders: string[] = [];
+    for (const [id, text] of entries) {
+      const words = text.replace(/\{[A-Za-z]+\}/g, '');
+      for (const [name, pattern] of banned) if (pattern.test(words)) offenders.push(`${id} has ${name}: ${text}`);
+    }
+    expect(offenders).toEqual([]);
+  });
+});
 
 async function everyCall() {
   const calls: { module: string; procedure: string; body: string }[] = [];
@@ -75,3 +111,9 @@ describe('what these pages may call', () => {
   });
 });
 
+describe('secrets', () => {
+  it('are never written to storage, the address or the console', () => {
+    const text = own.map((f) => readFileSync(f, 'utf8')).join('\n');
+    expect(text).not.toMatch(/localStorage|sessionStorage|indexedDB|console\.(log|info|debug)/);
+  });
+});
