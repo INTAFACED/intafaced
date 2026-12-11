@@ -329,6 +329,7 @@ export function stillCatching(
     }));
   const dropped = Object.entries(base)
     .filter(([f, c]) => Date.parse(String(c).split(' ')[0]) >= since && !caught[f] && !caught[nameNow(f)])
+    .filter(([f]) => texts(f).base !== null || texts(nameNow(f)).base !== null)
     .map(([f]) => f);
   if (dropped.length)
     return cut.map((path) => ({
