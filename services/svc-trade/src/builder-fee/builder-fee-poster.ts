@@ -79,8 +79,7 @@ export async function postBuilderFees(deps: BuilderFeePosterDeps): Promise<Build
     if (at.venueId !== null) {
       try {
         await deps.store.markStopped(stop, deps.now());
-      } catch {
-      }
+      } catch {}
     }
     deps.onStop?.(stop);
     throw new BuilderFeePosterStopped(stop, { cause: error });

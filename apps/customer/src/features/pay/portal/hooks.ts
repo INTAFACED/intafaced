@@ -23,8 +23,7 @@ export function useUrlParam(name: string, fallback = ''): [string, (value: strin
         if (next && next !== fallback) url.searchParams.set(name, next);
         else url.searchParams.delete(name);
         history.replaceState(history.state, '', url.pathname + url.search + url.hash);
-      } catch {
-      }
+      } catch {}
     },
     [name, fallback],
   );

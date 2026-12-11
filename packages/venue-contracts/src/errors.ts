@@ -1,13 +1,5 @@
 export type VenueUnavailableReason =
-  | 'unreachable'
-  | 'malformed'
-  | 'not_ready'
-  | 'stale'
-  | 'clock_skew'
-  | 'rate_limited'
-  | 'desynced'
-  | 'no_depth'
-  | 'diverged';
+  'unreachable' | 'malformed' | 'not_ready' | 'stale' | 'clock_skew' | 'rate_limited' | 'desynced' | 'no_depth' | 'diverged';
 
 export class VenueUnavailableError extends Error {
   constructor(

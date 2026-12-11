@@ -482,11 +482,7 @@ describe('trade journal: every figure of a closed trade, against the hand-worked
       trigger('BTC-PERP', 'buy', 'take_profit', '90', at('10:00:34'), null),
     ];
     const atOnce = ['10:00:30', '10:00:30', '10:00:30'];
-    for (const trip of [
-      short('c-entry', atOnce),
-      short(null, atOnce),
-      short('c-entry', ['10:00:30', '10:00:31', '10:02:00']),
-    ]) {
+    for (const trip of [short('c-entry', atOnce), short(null, atOnce), short('c-entry', ['10:00:30', '10:00:31', '10:02:00'])]) {
       const levels = plannedLevels(trip, orders);
       expect(levels).toEqual({ stop: a('104'), target: a('90'), laterStops: [] });
       const t = journalTrade(trip, levels, { candles: [], funding: [] });

@@ -26,6 +26,5 @@ export function holdPqSendKey(owner: string, account: string, now: number, stora
 export function forgetPqSendKey(owner: string, account: string, key: string, storage: Store = localStorage): void {
   try {
     if (storage.getItem(slot(owner, account)) === key) storage.removeItem(slot(owner, account));
-  } catch {
-  }
+  } catch {}
 }

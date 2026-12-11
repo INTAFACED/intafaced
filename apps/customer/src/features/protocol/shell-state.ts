@@ -15,8 +15,7 @@ function shellOf(path: string): ShellName {
 export function rememberShellRoute(path: string, store: Pick<Storage, 'setItem'> | undefined = safeStore()): void {
   try {
     store?.setItem(keys[shellOf(path)], path);
-  } catch {
-  }
+  } catch {}
 }
 
 export function lastShellRoute(shell: ShellName, store: Pick<Storage, 'getItem'> | undefined = safeStore()): string {

@@ -362,10 +362,7 @@ describe('planRoute — unscored adapter receives ZERO routed amount (D26-P1-X2)
 
     const plan = await planRoute(
       { symbol: 'BTC/USDT', side: 'buy', amount: parseAmount('1') },
-      [
-        source('unscored', unscoredHealth, '29000'),
-        source('scored', scoredHealth, '30000'),
-      ],
+      [source('unscored', unscoredHealth, '29000'), source('scored', scoredHealth, '30000')],
       { now: at(100) },
     );
 

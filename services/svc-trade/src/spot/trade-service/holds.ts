@@ -600,8 +600,7 @@ export async function repostAbsentHold(svc: TradeServiceInternal, order: OrderRe
 export function noteHoldUnknown(svc: TradeServiceInternal, alert: HoldUnknownAlert): void {
   try {
     svc.onHoldUnknownAlert?.(alert);
-  } catch {
-  }
+  } catch {}
 }
 
 export async function readHoldByKey(svc: TradeServiceInternal, order: { readonly id: string; readonly userId: string }): Promise<HoldRead> {

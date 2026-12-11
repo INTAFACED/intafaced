@@ -34,8 +34,7 @@ export function normalizePair(value: string): string {
   let decoded = value;
   try {
     decoded = decodeURIComponent(value);
-  } catch {
-  }
+  } catch {}
   return decoded.replace(/[_/]/g, '-').toUpperCase();
 }
 const aliasParameter = /:([A-Za-z][A-Za-z0-9]*)/g;
@@ -149,8 +148,7 @@ const MENU_SPOT_KEY = 'if.menuSpot';
 export function markMenuSpotNavigation(): void {
   try {
     sessionStorage.setItem(MENU_SPOT_KEY, '1');
-  } catch {
-  }
+  } catch {}
 }
 
 export function consumeMenuSpotNavigation(): boolean {

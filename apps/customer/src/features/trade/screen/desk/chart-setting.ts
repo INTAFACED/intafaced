@@ -32,6 +32,5 @@ export function storeChartInterval(interval: ChartInterval): void {
     const stored: unknown = JSON.parse(localStorage.getItem(CHART_SETTING_KEY) ?? 'null');
     const current = isChartSetting(stored) ? stored : CHART_SETTING_DEFAULT;
     localStorage.setItem(CHART_SETTING_KEY, JSON.stringify({ ...current, interval }));
-  } catch {
-  }
+  } catch {}
 }

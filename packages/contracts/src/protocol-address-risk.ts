@@ -248,9 +248,7 @@ export const protocolNameTagApproveInputSchema = z.object({ requestId: z.string(
 export type ProtocolNameTagRequest = z.infer<typeof protocolNameTagRequestSchema>;
 export type ProtocolNameTagsOutput = z.infer<typeof protocolNameTagsOutputSchema>;
 
-export const PROTOCOL_BLOCKLIST_REFUSALS = [
-  'protocol.blocklist.already_blocked',
-] as const;
+export const PROTOCOL_BLOCKLIST_REFUSALS = ['protocol.blocklist.already_blocked'] as const;
 export type ProtocolBlocklistRefusal = (typeof PROTOCOL_BLOCKLIST_REFUSALS)[number];
 export const TOKEN_BLOCKED = 'protocol.token_blocked' as const;
 
