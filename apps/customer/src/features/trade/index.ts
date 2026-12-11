@@ -84,3 +84,5 @@ export { useDeskSettings } from './screen/perps/desk-settings';
 export { useDeviceSetting } from './hooks';
 export { useNow } from './screen/desk/hooks';
 export { zoneName } from './screen/desk/time';
+export { useVenueTape } from './venue/live-reads';
+export { TAPE_ROWS } from './screen/desk/VenueMarketData';

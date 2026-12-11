@@ -3,18 +3,6 @@ import { createPublicClient, getAddress, http, isHex, type Address, type Hex, ty
 import { z } from 'zod';
 import { BRIDGE_TOKEN_ABI, BURNED_EVENT, lowerHex, type Attestation, type BridgeChain, type BridgeProvider } from './transfers.js';
 
-/**
- * The bridge provider the transfers run on (D-bridge-chain-03). Which provider carries a route is the owner's decision,
- * and none is chosen, so in production this is null and every transfer refuses `bridge.provider_unset`.
- *
- * The one provider today is the labelled TEST stand-in on the local and test stacks: the TEST burn-and-mint token on the
- * stack's two TEST chains and the stack's TEST attester (tooling/scripts/local-test-chain.mjs). It is read only with
- * `PROTOCOL_BRIDGE_ROUTES=TEST` on a stack whose raw APP_ENV is `dev` or `test`, and every URL it names must be loopback.
- *
- *   PROTOCOL_BRIDGE_TOKEN_ADDRESS   the TEST bridge token, at the same address on every route chain
- *   PROTOCOL_BRIDGE_RPC_URLS        JSON {"<chainId>": "<rpc url>"} for every route chain
- *   PROTOCOL_BRIDGE_ATTESTER_URL    the TEST attester: GET ?chainId=<source>&tx=<burn hash>
- */
 const LOOPBACK = new Set(['127.0.0.1', 'localhost', '[::1]']);
 const ATTESTER_TIMEOUT_MS = 5_000;
 const ATTESTER_ANSWER = z.object({ status: z.string(), attestation: z.string().optional() });
@@ -73,7 +61,6 @@ function loopback(name: string, value: string): string {
   return value;
 }
 
-/** The TEST provider from the environment, or null when the bridge runs on the owner's (blank) table. Bad values refuse to boot. */
 export function bridgeProviderFromEnv(env: Record<string, string | undefined> = process.env): BridgeProvider | null {
   if (env.PROTOCOL_BRIDGE_ROUTES?.trim() !== 'TEST' || !isExplicitDevOrTest(env.APP_ENV)) return null;
   const tokenAddress = env.PROTOCOL_BRIDGE_TOKEN_ADDRESS?.trim() ?? '';
@@ -97,7 +84,6 @@ export function bridgeProviderFromEnv(env: Record<string, string | undefined> = 
   const attester = loopback('PROTOCOL_BRIDGE_ATTESTER_URL', attesterUrl);
   const address: Address = getAddress(tokenAddress);
   return {
-    // The TEST token's symbol, as the TEST route table names it (routes.ts TEST_BRIDGE_ROUTES), and its 6 decimals.
     tokens: { TUSDC: { address, decimals: 6 } },
     chain: (chainId) => chains.get(chainId) ?? null,
     attestation: (sourceChainId, burnTx) => fetchAttestation(attester, sourceChainId, burnTx),

@@ -38,16 +38,9 @@ import {
 } from './trust-desk.js';
 import { AddressReportRefusedError, readAddressRisk, REPORT_DUPLICATE, submitReport, type AddressRiskStore } from './risk.js';
 
-/**
- * `addressRisk.read` and `addressReports.submit` (D-developer-compliance-01). The read is public like the rest of this
- * plane and carries a count of open reports, never who filed them. Filing a report needs a signed-in person, whose id is
- * the reporter and part of the business key; it is never taken from the input.
- */
 export interface AddressRiskDeps {
-  /** Read per call: the chain the service is configured for. */
   chainId: () => number;
   store: AddressRiskStore;
-  /** Whether an AML screening list source is connected (`vendor.aml`). None is today, so this is false. */
   screeningLoaded: () => boolean;
 }
 
@@ -89,15 +82,9 @@ export function createAddressReportsRouter(deps: AddressRiskDeps) {
   });
 }
 
-/**
- * `compliance.*` (D-developer-compliance-01, J-dex-protocol-30 #1 #2): the operator queue. Reading is `admin:read`;
- * asking for and approving a label is `admin:write`, and the person is always the session's, never the input's. The
- * second reviewer must be a different person (`protocol.compliance.same_reviewer`).
- */
 export interface ComplianceDeps {
   chainId: () => number;
   store: ComplianceStore;
-  /** Token tiers, the blocklist, name tags and permissioned pool onboarding (J-dex-protocol-30 #4 #6 #7 #9). */
   trustDesk: TrustDeskStore;
   now: () => Date;
 }

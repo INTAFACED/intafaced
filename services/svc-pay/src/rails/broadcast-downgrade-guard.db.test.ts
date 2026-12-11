@@ -1,15 +1,3 @@
-/**
- * Locked downgrade protection for outbound crypto broadcast history.
- *
- * Proves against real Postgres:
- * - Populated `pay.crypto_broadcasts` (including `signed_raw` bytes) refuses both
- *   `0012_pay_crypto_broadcast_signed_raw.down.sql` and `0004_pay_crypto_broadcasts.down.sql`.
- * - Refusal through the actual `scripts/migrate.ts --down` runner leaves signed bytes,
- *   rows, and `pay.__migrations` tracking completely unchanged.
- * - Downgrade holds `ACCESS EXCLUSIVE` lock on `pay.crypto_broadcasts` through DDL and
- *   migration tracking (`pg_blocking_pids` blocks a concurrent writer until commit/rollback).
- * - Empty `pay.crypto_broadcasts` still reverses cleanly for CI reversibility proof.
- */
 import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -96,7 +84,6 @@ describe('outbound broadcast history downgrade protection', () => {
     expect(down.code).not.toBe(0);
     expect(down.output).toContain('pay.crypto_broadcasts signed_raw history prevents downgrade');
 
-    // Tracking and signed bytes remain completely unchanged.
     const afterTracking = await sql<Array<{ name: string }>>`SELECT name FROM pay.__migrations ORDER BY name`;
     expect(afterTracking).toEqual(beforeTracking);
 
@@ -105,7 +92,6 @@ describe('outbound broadcast history downgrade protection', () => {
     `;
     expect(rows).toEqual([{ idempotency_key: 'payout:down-guard:1', tx_hash: '__pending__', signed_raw: rawSigned }]);
 
-    // Direct 0004 down also refuses while populated and leaves rows intact.
     await expect(sql.unsafe(down0004Sql)).rejects.toThrow(/pay\.crypto_broadcasts history prevents downgrade/);
     const stillPresent = await sql<Array<{ idempotency_key: string; signed_raw: string | null }>>`
       SELECT idempotency_key, signed_raw FROM pay.crypto_broadcasts
@@ -122,7 +108,6 @@ describe('outbound broadcast history downgrade protection', () => {
     try {
       const [backend] = await two<Array<{ pid: number }>>`SELECT pg_backend_pid() AS pid`;
       await one`BEGIN`;
-      // Execute 0012 down DDL + tracking delete inside one transaction; lock must stay held until COMMIT.
       await one.unsafe(down0012Sql);
       await one`DELETE FROM pay.__migrations WHERE name = '0012_pay_crypto_broadcast_signed_raw.sql'`;
 
@@ -145,7 +130,6 @@ describe('outbound broadcast history downgrade protection', () => {
       }
       expect(blocked).toBe(true);
 
-      // Roll back so the table/column remains clean and verify the competing write unblocks afterwards.
       await one`ROLLBACK`;
       const result = await competing;
       expect(result.ok).toBe(true);
@@ -154,7 +138,6 @@ describe('outbound broadcast history downgrade protection', () => {
       await two.end({ timeout: 0 }).catch(() => undefined);
     }
 
-    // Empty table reverses both 0012 and 0004 cleanly.
     await sql`TRUNCATE pay.crypto_broadcasts`;
     await sql.begin(async (tx) => {
       await tx.unsafe(down0012Sql);

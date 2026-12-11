@@ -1,11 +1,5 @@
 import { defineCopy } from '../../../shared/i18n';
 
-/**
- * Authored copy for the liquidity rooms (D-liquidity-01..04, J-dex-protocol-12): the new-pool form, the add form, the
- * positions list and one position. English only for now; other languages fall back to it. Every figure is read from the
- * chain by the protocol service; fees earned are labelled an estimate, and nothing is priced in a currency the pool
- * does not trade.
- */
 const en = {
   blockedBy: 'Blocked by',
   noWallet: 'This page has no wallet to sign with yet. Connect one in the wallet room.',

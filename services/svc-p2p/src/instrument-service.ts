@@ -433,15 +433,6 @@ export class InstrumentService {
     return toHeader(rows[0]);
   }
 
-  /**
-   * The owner's own list. **Headers only — no field values, ever.**
-   *
-   * There is no "masked last four" here on purpose. A mask is still the data,
-   * it is served on a path that is not access-logged, and it is one refactor
-   * away from being the whole value. The owner tells two destinations apart by
-   * the label they chose; seeing the numbers is `reveal`, and `reveal` is
-   * logged like every other read.
-   */
   async listInstruments(ownerId: string, includeRemoved = false, limit?: number): Promise<InstrumentHeader[]> {
     const lim = assertInstrumentListLimit(limit);
     const rows = await this.sql<InstrumentRow[]>`
@@ -847,7 +838,6 @@ export class InstrumentService {
         )
       `;
     } catch (err) {
-      // Swallowed on purpose, recorded on purpose — see the doc comment.
       recordSwallowed('p2p.instrument.log_denied', err);
     }
   }

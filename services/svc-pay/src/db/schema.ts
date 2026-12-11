@@ -68,19 +68,6 @@ export const merchants = pay.table(
   ],
 );
 
-/**
- * WHO MAY ACT ON WHOSE BEHALF INSIDE ONE PAYFAC TREE (§6.1).
- *
- * An APPEND-ONLY JOURNAL, not a mutable grant table: the effective permission is
- * the latest row for a `(grantee, subject, area)` triple, and a revoke is a new
- * row. The same rule `payment_events` and `merchant_status_events` follow, and
- * for the same reason — "who could refund this sub-merchant's payments on the
- * 3rd" is argued from in a dispute, and an editable answer is not evidence.
- *
- * `area` is text rather than a pg enum on purpose. The tracker title claims
- * "14 permission areas" and nobody ever wrote them down (see `submerchants.ts`);
- * an enum would freeze an unsettled list into a migration against a live table.
- */
 export const merchantPermissionEvents = pay.table(
   'merchant_permission_events',
   {
@@ -173,17 +160,6 @@ export const paymentEvents = pay.table(
   ],
 );
 
-/**
- * A settlement window (§6.1).
- *
- * `asset_id` is not in §6.1's sketch, and it must be: `gross`, `fees` and `net`
- * are meaningless without saying what they are denominated in, and a merchant
- * taking USDT and BTC on the same day has two settlements, not one.
- *
- * There is no `ledger_tx_id` column on purpose — the link to the ledger is the
- * business key `settlement:<merchant>:<window>:<asset>`, derivable from this
- * row, so the two can never drift apart by one being updated and not the other.
- */
 export const settlements = pay.table(
   'settlements',
   {
@@ -284,14 +260,6 @@ export const paymentLinks = pay.table(
     currency: text('currency'),
     active: boolean('active').notNull().default(true),
     maxUses: integer('max_uses'),
-    /**
-     * Completed payments against this link.
-     *
-     * Advisory under concurrency, on purpose. It is checked at session open,
-     * where nothing has moved yet; it is NEVER allowed to refuse the booking of
-     * money that has already arrived, which is the same rule that stops a
-     * deposit being refused at the boundary.
-     */
     uses: integer('uses').notNull().default(0),
     expiresAt: tstz('expires_at'),
     inactiveMessage: text('inactive_message'),

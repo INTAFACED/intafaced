@@ -22,13 +22,6 @@ export interface ReceivingWalletMountDeps {
   readonly clock?: (() => Date) | undefined;
 }
 
-/**
- * `merchantReceivingWallet.*` (J-merchant-04, launch money model): the business's own receiving wallet, whose addresses a
- * payer's crypto goes straight to. The business is the caller's own, resolved from the signed principal and never taken
- * from the request. Reads take the merchant read scope; a save or pending-change cancel takes `pay:write` (or
- * `pay:onboard` for an active member of a verified business), then role and interactive-session checks, and a save
- * consumes a fresh confirmation bound to the new key. Without a database every procedure refuses `pay.merchant_ops_unavailable`.
- */
 export function createReceivingWalletRouter(deps: ReceivingWalletMountDeps | undefined) {
   const wallets = deps
     ? new ReceivingWallets(deps.sql, { approvals: deps.approvals, holdSeconds: deps.holdSeconds, clock: deps.clock })
@@ -58,7 +51,6 @@ export function createReceivingWalletRouter(deps: ReceivingWalletMountDeps | und
         ({ ctx }) => wrapOps(async () => need().wallets.cancelPending(await callerOf(ctx))),
         { refusalOf: payRefusal, checks: { teamMember } },
       ),
-      /** The business's money in its own wallet or with the partner, as the chain or the partner last reported it. */
       outsideFunds: mountRecord(
         PAY_MERCHANT_RECEIVING_WALLET_OUTSIDE_FUNDS,
         ({ ctx }) => wrapOps(async () => outsideFundsOf(need().sql, await callerOf(ctx))),

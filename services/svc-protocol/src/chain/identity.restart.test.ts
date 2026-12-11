@@ -6,20 +6,12 @@ import { AccountRegistry, MemoryAccountStore } from '../accounts/registry.js';
 import { ProtocolChain } from './client.js';
 import { chainIdentityReader } from './identity.js';
 
-/**
- * A TEST chain started again, end to end over HTTP: this file serves a node on a port, stops it, and serves a new chain
- * on the same port and chain id with a new block 0, as anvil does on every start (its genesis carries its start time).
- * The real `ProtocolChain` reads the new genesis through viem, and a deployment recorded on the second chain is labelled
- * with the second chain's genesis, never the first's. It never touches a shared chain: a restart there would break every
- * other test on it.
- */
 const CHAIN_ID = 31337;
 const ZERO = '0x0000000000000000000000000000000000000000' as Address;
 const ACCOUNT = '33333333-3333-4333-8333-333333333333';
 const ADDRESS = '0x4444444444444444444444444444444444444444' as Address;
 const Z32 = `0x${'0'.repeat(64)}`;
 
-/** Block 0 of a chain whose genesis hash is `hash`: the fields viem's block formatter reads. */
 const genesisBlock = (hash: Hex) => ({
   number: '0x0',
   hash,
@@ -45,7 +37,6 @@ const genesisBlock = (hash: Hex) => ({
 });
 
 let running: Server | null = null;
-/** Serves a chain with this genesis on `port` (0 picks one); returns the port. */
 async function startChain(genesis: Hex, port = 0): Promise<number> {
   const server = createServer((req, res) => {
     let raw = '';
@@ -89,7 +80,6 @@ describe('a TEST chain started again (over HTTP)', () => {
       factory: ZERO,
       implementation: ZERO,
     });
-    // No reuse window: each call reads block 0, so the restart is seen at once.
     const identity = chainIdentityReader(chain, 0);
 
     const store = new MemoryAccountStore();
@@ -111,7 +101,6 @@ describe('a TEST chain started again (over HTTP)', () => {
     expect(await accounts.ownerOfRecord(ADDRESS)).toMatchObject({ deployed: true, deployedGenesisHash: first.genesisHash });
 
     await stopChain();
-    // While the chain is down the identity refuses rather than answer with the old genesis.
     await expect(identity()).rejects.toThrow();
     await startChain(`0x${'b2'.repeat(32)}`, port);
     const second = await identity();

@@ -8,18 +8,7 @@ import { RailRegistry, UnknownRailError, RailCapabilityError } from './registry.
 import { signPayload, verifySignature } from './webhook-signature.js';
 import { supports, type PaymentIntent, type RailWebhookRequest } from './rail-adapter.js';
 
-/**
- * BOTH v1 ADAPTERS THROUGH THE CONFORMANCE KIT (§6.3).
- *
- * This is the file that makes §6.1's "drop in later with zero core changes" a
- * testable claim. A third adapter is added by writing a harness here and running
- * the same suite — and if it does not pass, the core would have had to change to
- * accommodate it, which is precisely what the kit exists to prevent.
- */
-
 const SECRET = 'conformance-secret-at-least-32-chars-long';
-
-// ── card-sandbox ─────────────────────────────────────────────────────────────
 
 const cardAdapter = new CardSandboxAdapter({ secret: SECRET, toleranceSeconds: 300 });
 
@@ -35,8 +24,6 @@ runRailAdapterConformance('card-sandbox', async (): Promise<RailHarness> => {
   return {
     adapter: cardAdapter,
     reset: async () => cardAdapter.reset(),
-    // A mock acquirer needs nothing to be able to authorize — which is exactly
-    // what makes it useful for driving the core's full flow in CI.
     primeAuthorization: async () => undefined,
     signWebhook: (event) =>
       signRaw(
@@ -53,8 +40,6 @@ runRailAdapterConformance('card-sandbox', async (): Promise<RailHarness> => {
     payoutDestination: () => ({ kind: 'bank', ref: 'GB82WEST12345698765432' }),
   };
 });
-
-// ── crypto-native ────────────────────────────────────────────────────────────
 
 const chain = new MemoryChain();
 const cryptoAdapter = new CryptoNativeAdapter({ chain, secret: SECRET, minConfirmations: 6, toleranceSeconds: 300 });
@@ -74,7 +59,6 @@ runRailAdapterConformance('crypto-native', async (): Promise<RailHarness> => {
       chain.reset();
       cryptoAdapter.reset();
     },
-    /** On a chain, "primed" means the payer has actually sent the funds. */
     primeAuthorization: async (intent: PaymentIntent) => {
       const address = await chain.acceptanceAddress(intent.paymentId, intent.assetId);
       if (intent.amount > 0n) {
@@ -96,8 +80,6 @@ runRailAdapterConformance('crypto-native', async (): Promise<RailHarness> => {
     payoutDestination: () => ({ kind: 'crypto', ref: '0x000000000000000000000000000000000000dEaD' }),
   };
 });
-
-// ── Behaviour the kit cannot express, because it is rail-specific ────────────
 
 describe('crypto-native — finality is the whole rail', () => {
   let localChain: MemoryChain;
@@ -121,7 +103,6 @@ describe('crypto-native — finality is the whole rail', () => {
     const result = await adapter.authorize(intent());
     expect(result.ok).toBe(true);
     expect(result.status).toBe('pending');
-    // The address is handed out anyway — that is what the payer pays into.
     expect(result.railRef).toContain('addr_usdt_');
   });
 
@@ -148,9 +129,6 @@ describe('crypto-native — finality is the whole rail', () => {
     localChain.credit({ address, assetId: 'USDT', amount: amt('100'), confirmations: 12 });
     const auth = await adapter.authorize(intent());
 
-    // A reorg between authorize and capture. Capture re-reads the chain rather
-    // than trusting a decision made minutes ago, which is the only reason this
-    // is catchable at all.
     localChain.setConfirmations(address, 1);
 
     const result = await adapter.capture(auth.railRef);
@@ -163,11 +141,9 @@ describe('crypto-native — finality is the whole rail', () => {
     localChain.credit({ address, assetId: 'USDT', amount: amt('60'), from: '0xbuyer', confirmations: 12 });
 
     const result = await adapter.authorize(intent());
-    // Not failed: the payer may send the rest, and failing the payment would leave that second transfer pointing at nothing.
     expect(result.ok).toBe(true);
     expect(result.status).toBe('pending');
     expect(formatAmount(result.amount)).toBe('60');
-    // Where the money is, and who to send it back to — in the result, not in a log.
     expect(result.raw).toMatchObject({ address, received: '60', missing: '40', transfers: [{ from: '0xbuyer', amount: '60' }] });
   });
 
@@ -176,11 +152,9 @@ describe('crypto-native — finality is the whole rail', () => {
     localChain.creditAnother({ address, assetId: 'USDT', amount: amt('60'), from: '0xbuyer', confirmations: 12, txHash: '0x60' });
     expect((await adapter.authorize(intent())).status).toBe('pending');
 
-    // The rest arrives, but shallow: it counts for nothing yet.
     localChain.creditAnother({ address, assetId: 'USDT', amount: amt('40'), from: '0xbuyer', confirmations: 2, txHash: '0x40' });
     const shallow = await adapter.authorize(intent());
     expect(shallow.status).toBe('pending');
-    // On its way, so the page does not ask for it again.
     expect(shallow.raw).toMatchObject({ received: '60', missing: '40', confirming: '40', confirmations: 2, required: 6 });
 
     localChain.setConfirmations(address, 6, '0x40');
@@ -193,19 +167,14 @@ describe('crypto-native — finality is the whole rail', () => {
     expect(captured).toMatchObject({ ok: true, status: 'captured', assetId: 'USDT' });
     expect(formatAmount(captured.amount)).toBe('100');
 
-    // A later transfer that is still shallow, or was reorganised away, is not counted.
     localChain.creditAnother({ address, assetId: 'USDT', amount: amt('5'), from: '0xbuyer', confirmations: 0, txHash: '0x05' });
     expect(formatAmount((await adapter.capture(auth.railRef)).amount)).toBe('100');
 
-    // Nor is one that lands, final, after authorize (anyone can send dust to a public address): the core names the
-    // authorization and the rail books exactly that.
     localChain.creditAnother({ address, assetId: 'USDT', amount: amt('0.000001'), from: '0xanyone', confirmations: 12, txHash: '0xdust' });
     const named = await adapter.capture(auth.railRef, { authorized: auth.amount });
     expect(formatAmount(named.amount)).toBe('100');
     expect(named.raw).toMatchObject({ txHashes: ['0x60', '0x40'] });
 
-    // One part reorganised away between authorize and capture: the total comes back short of the 100 authorized, which
-    // the core refuses to book (pay.rail_amount_mismatch).
     localChain.setConfirmations(address, 1, '0x60');
     expect(formatAmount((await adapter.capture(auth.railRef, { authorized: auth.amount })).amount)).toBe('40.000001');
     localChain.setConfirmations(address, 1);
@@ -229,7 +198,6 @@ describe('crypto-native — finality is the whole rail', () => {
     const auth = await adapter.authorize(intent());
     await adapter.capture(auth.railRef);
 
-    // A shallow transfer after capture is not refundable value.
     localChain.creditAnother({ address, assetId: 'USDT', amount: amt('20'), from: '0xbuyer', confirmations: 0, txHash: '0x20' });
     expect((await adapter.refund(auth.railRef, amt('100'))).ok).toBe(true);
     expect(localChain.outboundTransfers()[0]).toMatchObject({ to: '0xbuyer', assetId: 'USDT' });
@@ -308,7 +276,6 @@ describe('crypto-native — finality is the whole rail', () => {
 
     const result = await adapter.authorize(intent());
     expect(result.status).toBe('authorized');
-    // Booking 100 would strand 50 at an address nothing points at.
     expect(formatAmount(result.amount)).toBe('150');
   });
 
@@ -333,8 +300,6 @@ describe('crypto-native — finality is the whole rail', () => {
     await adapter.capture(auth.railRef);
 
     localChain.failNextBroadcast();
-    // A broadcast that throws is uncertainty, never a refusal: the caller must
-    // not treat the refund as not sent.
     const outcome = await adapter.refund(auth.railRef, amt('100')).then(
       () => undefined,
       (err: unknown) => err,
@@ -342,8 +307,6 @@ describe('crypto-native — finality is the whole rail', () => {
     expect(outcome).toBeInstanceOf(RailOutcomeUnknownError);
     expect(outcome).toMatchObject({ code: 'pay.rail_outcome_unknown' });
 
-    // Here nothing left the chain, so the whole 100 is still refundable. If the
-    // total had advanced, the buyer's money would be unreachable.
     const retry = await adapter.refund(auth.railRef, amt('100'));
     expect(retry.ok).toBe(true);
     expect(localChain.totalSent('USDT')).toBe('100');
@@ -360,16 +323,12 @@ describe('crypto-native — finality is the whole rail', () => {
     expect(first.raw).toMatchObject({ idempotencyKey: `pay.refund:${auth.railRef}:pay-1:1` });
     expect(localChain.outboundTransfers()).toHaveLength(1);
 
-    // Process-local sequence would mint a new key after restart; durable id must not.
     adapter.reset();
-    // reset clears in-adapter refunded totals — re-seed capture path via new adapter state
-    // but the chain still holds the first send under the business key.
     const second = await adapter.refund(auth.railRef, amt('40'), { refundId: 'pay-1:1' });
     expect(second.ok).toBe(true);
     expect(localChain.outboundTransfers()).toHaveLength(1);
     expect(localChain.totalSent('USDT')).toBe('40');
 
-    // A different refundId is a different partial refund (second real send).
     const third = await adapter.refund(auth.railRef, amt('30'), { refundId: 'pay-1:2' });
     expect(third.ok).toBe(true);
     expect(localChain.outboundTransfers()).toHaveLength(2);
@@ -385,9 +344,6 @@ describe('crypto-native — finality is the whole rail', () => {
     const first = await adapter.refund(auth.railRef, amt('100'), { refundId: 'pay-1:1' });
     expect(first.ok).toBe(true);
 
-    // A lost reply makes the core retry the same refund id. The refunded total
-    // is already 100, so the refundable check must not run before the replay
-    // lookup: the rail would report a failure for a refund it already sent.
     const replay = await adapter.refund(auth.railRef, amt('100'), { refundId: 'pay-1:1' });
     expect(replay.ok).toBe(true);
     expect(replay.raw).toMatchObject({ idempotencyKey: `pay.refund:${auth.railRef}:pay-1:1` });
@@ -458,8 +414,6 @@ describe('card-sandbox — a mock acquirer with real decline behaviour', () => {
   });
 });
 
-// ── The signature primitive itself ───────────────────────────────────────────
-
 describe('webhook signature verification', () => {
   const now = new Date('2026-07-27T12:00:00.000Z');
   const timestamp = Math.floor(now.getTime() / 1000).toString();
@@ -477,8 +431,6 @@ describe('webhook signature verification', () => {
   });
 
   it('rejects a signature that does not cover the timestamp', () => {
-    // Signing the body alone makes a signature valid forever, so anyone who
-    // ever observes one delivery can replay it indefinitely.
     const bodyOnly = signPayload(SECRET, '', body);
     expect(verifySignature({ ...base, signature: bodyOnly, timestamp })).toBe(false);
   });
@@ -494,8 +446,6 @@ describe('webhook signature verification', () => {
   });
 
   it('rejects a non-hex signature rather than truncating it to nothing', () => {
-    // Buffer.from('zz', 'hex') is empty, and two empty buffers compare equal —
-    // a signature of nothing verifying nothing.
     expect(verifySignature({ ...base, signature: 'zz', timestamp })).toBe(false);
     expect(verifySignature({ ...base, signature: '', timestamp })).toBe(false);
   });
@@ -519,8 +469,6 @@ describe('webhook signature verification', () => {
     }
   });
 });
-
-// ── The registry ─────────────────────────────────────────────────────────────
 
 describe('rail registry', () => {
   const registry = new RailRegistry([cardAdapter, cryptoAdapter]);
@@ -549,7 +497,6 @@ describe('rail registry', () => {
     const small = new RailRegistry([readOnly]);
 
     expect(small.require('read-only', 'authorize').id).toBe('read-only');
-    // Checked at the call site, not discovered halfway through a money path.
     expect(() => small.require('read-only', 'refund')).toThrow(RailCapabilityError);
     expect(supports(readOnly, 'payout')).toBe(false);
   });

@@ -8,10 +8,6 @@ import {
   signerFor,
 } from './signer-posture.js';
 
-/**
- * The custody signer per network (J-wallet-05 #6 and #7, issue #6517). No live signer exists; a TEST one may be named per
- * network in dev and test only, and staging and prod can neither boot with one nor find one at a send.
- */
 const ENV = PAY_TEST_WITHDRAW_SIGNER_NETWORKS_ENV;
 
 describe('the TEST withdrawal signer: boot gate', () => {
@@ -100,7 +96,6 @@ describe('the door before the claim', () => {
     expect(() => sendOut.assertSigner({ ...ask, quoteRef: undefined })).toThrow(
       expect.objectContaining({ code: 'pay.withdraw_confirmations_unset' }),
     );
-    // No signer still refuses as no signer: the first thing a send needs is named first.
     expect(() => sendOut.assertSigner({ ...ask, networkId: 'base' })).toThrow(
       expect.objectContaining({ code: 'pay.wallet_withdraw_unavailable' }),
     );

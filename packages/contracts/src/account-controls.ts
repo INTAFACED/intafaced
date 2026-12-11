@@ -518,16 +518,6 @@ export const accountTierResultSchema = z
   });
 export type AccountTierResult = z.infer<typeof accountTierResultSchema>;
 
-/**
- * Account limit overrides (J-ops-console-04 #12, OPS-accounts-desk-03). The base limits stay with the service that
- * enforces them (svc-pay's withdrawal limits by KYC tier, D-148). Identity keeps a temporary per-customer override of one
- * rail's figures for one asset, which ends at a stored time; after it the base limit is back. A null figure keeps the base
- * figure. Figures are decimal strings in the asset's own units, never numbers, and never zero (a freeze stops an account).
- *
- * The owner policy (`IDENTITY_LIMIT_OVERRIDE_POLICY`) ships blank: the longest an override may last and, per rail and
- * asset, the ceiling above which an override needs the other founder. Blank, invalid, or no ceiling for the asset refuses
- * `identity.limit_ceiling_unset`; nothing is assumed.
- */
 export const ACCOUNT_LIMIT_RAILS = ['withdrawal'] as const;
 export const accountLimitRailSchema = z.enum(ACCOUNT_LIMIT_RAILS);
 export type AccountLimitRail = z.infer<typeof accountLimitRailSchema>;

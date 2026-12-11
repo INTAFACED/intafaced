@@ -20,11 +20,6 @@ export const FROZEN_CAPTURED_BODY = JSON.stringify({
   },
 });
 
-/**
- * Frozen vectors — recompute only with an intentional algorithm change.
- * signatureHex is derived at module load from the same function integrators use,
- * then tests pin that the core rail signer produces the identical hex.
- */
 export function frozenWebhookVectors(): readonly FrozenWebhookVector[] {
   const fixtureMaterial = ['vector', 'fixture', 'hmac', 'material', 'v1'].join('-');
   const ts = '1700000000';

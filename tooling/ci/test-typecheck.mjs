@@ -91,12 +91,6 @@ function keyFor(dir) {
     .join('/');
 }
 
-/**
- * One tsc diagnostic as `file | code | message`.
- *
- * The line and column are dropped on purpose (see the header), and an absolute
- * path inside the message becomes `<repo>` so the pin is portable.
- */
 function normalise(line) {
   const m = /^(.+?)\((\d+),(\d+)\): error (TS\d+): (.*)$/.exec(line.trim());
   if (!m) return null;

@@ -177,20 +177,6 @@ export type SessionScope = (typeof SESSION_SCOPE_LIST)[number];
 
 export const SESSION_SCOPES: readonly SessionScope[] = SESSION_SCOPE_LIST;
 
-/**
- * Operator scopes a live founder session may receive, and only these.
- *
- * The lead publishes the subset in `IDENTITY_FOUNDER_SESSION_SCOPES`. Blank
- * grants nothing. `admin:treasury`, `trade:withdraw`, `bank:card` and every
- * `pay:` scope are absent on purpose: they move money or spend a card, and a
- * founder session must not grow them from this list. `academy:read`,
- * `agents:read`, `bank:read` and `token:read` are already in `SESSION_SCOPES`.
- *
- * Granted only to a live founder on an interactive MFA session that is not an
- * API key and not a sub-account. Re-read the config on every refresh.
- * `assertDelegatableScopes` refuses every name here, so a founder cannot copy
- * one onto a key.
- */
 export const FOUNDER_SESSION_SCOPE_ALLOWLIST = [
   'admin:read',
   'admin:write',

@@ -3,7 +3,6 @@ import { merchantTierListSchema, type MerchantTierList } from '@intafaced/contra
 import { pricingVisibilityFor, TEAM_ROLES, type MerchantRole } from './merchant-ops/roles.js';
 import { projectTierList } from './team-read-projection.js';
 
-/** TEST VALUE ladder: one tier with a spread, one fee with no spread configured. */
 const ladder: MerchantTierList = {
   status: 'configured',
   ownTierId: 'test-tier',
