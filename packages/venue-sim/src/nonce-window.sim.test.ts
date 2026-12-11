@@ -6,8 +6,6 @@ import type { PlaceUserOrderIntent, PreparedVenueAction, UserVenueAccount } from
 import { TEST_VENUE_NONCE_WINDOW_MS, TestVenueSimulator, type SimMarketConfig } from './simulator.js';
 import type { TestVenueTypedData } from './signing.js';
 
-// Signed bytes past the venue's nonce window are never applied, so a signed order with no answer that
-// the venue has no record of once `expiresAtMs` has passed can never land. The TEST venue keeps the window it declares.
 const a = parseAmount;
 const SPOT: SimMarketConfig = {
   symbol: 'BTC-USDC',
@@ -73,7 +71,6 @@ describe('the TEST venue keeps the nonce window it declares (#14007)', () => {
     now = late.expiresAtMs!;
     expect(await sim.submit(late, lateSig)).toMatchObject({ definite: true, accepted: false, refusal: { code: 'nonce_rejected' } });
     expect((await sim.orderByClientId(account, late.venueClientOrderId!)).value).toBeNull();
-    // Bytes applied inside the window are still answered as applied when sent again later.
     expect(await sim.submit(inside, insideSig)).toMatchObject({ definite: true, accepted: true });
   });
 });

@@ -3,13 +3,6 @@ import { P2pError, P2pService, assertTradeListLimit } from './p2p-service.js';
 import { limitsOf, recordingSql } from './testing/sql-recorder-fixture.js';
 import { P2P_COPY, resolveP2pCopy } from './user-copy.js';
 
-/**
- * trades.list page size is refuse-closed when unset.
- *
- * listTrades used `limit = 50`, so omit invented a 50-row trade page.
- * Blank must refuse. Owner/client may pass 50 explicitly.
- */
-
 const USER = '11111111-1111-4111-8111-111111111111';
 
 describe('trades.list limit unset refuse', () => {

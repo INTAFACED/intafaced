@@ -39,7 +39,6 @@ describe('brand', () => {
     expect(html(<BrandMark size={8} />)).toContain('width="16"');
     expect(html(<BrandLockup size={12} />)).toContain('height="24"');
     expect(html(<BrandWordmark width={60} />)).toContain('width="150"');
-    // the stacked lockup's wordmark stays at least 150 pixels wide
     const stacked = html(<BrandLockup layout="stacked" size={16} />);
     const width = Number(/width="([\d.]+)"/.exec(stacked)![1]);
     expect(

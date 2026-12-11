@@ -1,10 +1,3 @@
-/**
- * S2S merchant approval-rate samples for svc-agents merchant watch.
- *
- * Empty store = honest `no_live_metrics`. Operator publishes real samples via
- * POST publish — never seeded with fabricated approval rates.
- */
-
 import type { FastifyInstance } from 'fastify';
 import type { ServiceAuthMode, ServiceVerifier, ServiceBodyBindMode } from '@intafaced/contracts';
 import { retainRawBody } from '@intafaced/contracts/raw-body';
@@ -55,19 +48,12 @@ export type MerchantWatchMetricsBody = MerchantWatchMetricsRefuse | MerchantWatc
 
 export type MerchantWatchMetricsRouteDeps = {
   readonly internalSecret: string;
-  /** Per-service keys (S2S v3). Unset: the shared secret alone, as before. */
   readonly s2s?: { readonly verifier: ServiceVerifier; readonly mode: ServiceAuthMode };
   readonly store?: MerchantWatchMetricsStore;
-  /** `INTERNAL_SERVICE_BODY_BIND`. Isolated tests default to accept-both. */
   readonly bodyBind?: ServiceBodyBindMode;
-  /**
-   * Isolated tests install retention. Production index already called
-   * `retainRawBody` on the same Fastify instance.
-   */
   readonly installRawBody?: boolean;
 };
 
-/** Digits with an optional fraction. Same shape as a non-negative decimal string. */
 const NON_NEGATIVE_DECIMAL = /^\d+(\.\d+)?$/;
 
 function parsePublishBody(raw: unknown): MerchantWatchMetricsOk['points'][number] | null {

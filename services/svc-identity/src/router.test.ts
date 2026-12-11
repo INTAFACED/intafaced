@@ -30,21 +30,6 @@ import type { ProcedureSample } from '@intafaced/contracts/procedure';
 import { KycPoaError, type KycPoaDesk } from './kyc/proof-of-address.js';
 import { KycSelfieError, type KycSelfieDesk } from './kyc/selfie.js';
 
-/**
- * The tRPC boundary for KYC and step-up.
- *
- * No database: the service is a stub, because what this file is about is
- * AUTHORITY, not the KYC state machine (`identity.test.ts` owns that against
- * real Postgres). The question here is the one the audit answered wrongly for
- * every account on the platform:
- *
- *   · `approveKyc` was reachable from nowhere, so nobody could ever be verified.
- *   · Now that it IS reachable, who is allowed to reach it?
- *
- * Approving a record grants access to every custodial module in the OS. A test
- * that only proves the happy path proves the more dangerous half is unguarded.
- */
-
 const authConfig = {
   secret: 'an-identity-router-test-secret-long-enough',
   issuer: 'intafaced',
@@ -98,8 +83,6 @@ async function ctx(
     requestId: 'req-1',
   };
 }
-
-// ── The stub ─────────────────────────────────────────────────────────────────
 
 function kycRecord(overrides: Partial<KycRecordView> = {}): KycRecordView {
   return {
@@ -265,7 +248,6 @@ function stubServices(): Stub {
   };
 }
 
-/** TEST reject reasons: the owner's list is NO DEFAULT, so the router is given one. */
 const KYC_REASONS = parseKycRejectReasons(
   JSON.stringify([{ code: 'document_unreadable', reason: 'TEST reason', guidance: 'TEST guidance' }]),
 );
@@ -284,8 +266,6 @@ beforeEach(() => {
 
 const caller = async (scopes: string[], opts?: Parameters<typeof ctx>[1]) => router.createCaller(await ctx(scopes, opts));
 const codeOf = (err: unknown) => (err as { code?: string }).code;
-
-// ── rank.awardXp is service-only (full audit L2-2) ───────────────────────────
 
 describe('rank.awardXp refuses user sessions, including defaultScopes()', () => {
   const award = {
@@ -323,8 +303,6 @@ describe('rank.awardXp refuses user sessions, including defaultScopes()', () => 
   });
 });
 
-// ── Who may grant trading access ─────────────────────────────────────────────
-
 describe('kyc.approve is the operator action that grants custodial access', () => {
   it('serves an operator holding admin:compliance with a second factor', async () => {
     const api = await caller(['admin:compliance'], { userId: OPERATOR });
@@ -332,10 +310,6 @@ describe('kyc.approve is the operator action that grants custodial access', () =
   });
 
   it('REFUSES A NORMAL USER SESSION — every scope a session actually carries', async () => {
-    // Read from SESSION_SCOPES rather than copied from it. A hand-kept copy
-    // tests the list as it was on the day someone typed it out; this tests the
-    // list as it is. If approving ever becomes reachable from one of these, a
-    // user can verify themselves — including from a scope added next year.
     const sessionScopes = [...SESSION_SCOPES];
 
     const api = await caller(sessionScopes);
@@ -361,12 +335,6 @@ describe('kyc.approve is the operator action that grants custodial access', () =
   });
 
   it('REQUIRES A SECOND FACTOR, even with the right scope', async () => {
-    // `admin:compliance` is interactive-only (no API key) but not in
-    // `SESSION_MFA_SCOPES`, so `requireScope` does not demand mfa for a
-    // session — this endpoint demands it itself. Approving a record is a
-    // privilege-escalation primitive: a leaked operator credential that can
-    // self-approve an account to `institutional` unlocks every custodial
-    // module in the OS.
     const api = await caller(['admin:compliance'], { userId: OPERATOR, mfa: false });
     const err = await api.kyc.approve({ recordId: RECORD }).catch((e: unknown) => e);
 
@@ -385,8 +353,6 @@ describe('kyc.approve is the operator action that grants custodial access', () =
   });
 
   it('REFUSES THE PERSON WHOSE KYC IT IS, before the approval is spent', async () => {
-    // The record belongs to USER. An operator who is that user cannot decide it, approve or reject,
-    // and neither can a second operator named as that user.
     const self = await caller(['admin:compliance'], { userId: USER });
     for (const run of [
       () => self.kyc.approve({ recordId: RECORD, ...kycDual }),
@@ -563,7 +529,6 @@ describe('kyc.approve is the operator action that grants custodial access', () =
     });
     const err = await api.kyc.approve({ recordId: RECORD }).catch((e: unknown) => e);
     expect(codeOf(err)).toBe('FORBIDDEN');
-    // requireScope refuses the key before the handler's reviewed_by check.
     expect((err as Error).message).toMatch(/cannot be used from an API key/);
     expect((err as { cause?: { code?: string } }).cause?.code).toBe('scope.interactive_only');
     expect(stub.calls.filter((c) => c.method === 'approveKycRecord')).toHaveLength(0);
@@ -586,8 +551,6 @@ describe('kyc.approve is the operator action that grants custodial access', () =
   });
 });
 
-// ── Submitting is the user's own act, and only their own ─────────────────────
-
 describe('kyc.submit', () => {
   it('takes the user id from the token, so there is no id to tamper with', async () => {
     const api = await caller(['identity:write']);
@@ -595,8 +558,6 @@ describe('kyc.submit', () => {
 
     const call = stub.calls.find((c) => c.method === 'submitKyc')!;
     expect((call.args[0] as { userId: string }).userId).toBe(USER);
-    // Stronger than an ownership check: an input the caller cannot supply
-    // cannot be forged. `submit({ userId })` would need a guard; this needs none.
     expect(Object.keys(call.args[0] as object)).not.toContain('targetUserId');
   });
 
@@ -616,7 +577,6 @@ describe('kyc.submit', () => {
 
   it('strips a client-supplied providerRef — free text must not enter the pointer column', async () => {
     const api = await caller(['identity:write']);
-    // Zod object schema strips unknown keys; body DOB/name fragments never reach submitKyc.
     await api.kyc.submit({ tier: 'basic', jurisdiction: 'DE', providerRef: 'DOB:1990-01-01' } as never);
     const call = stub.calls.find((c) => c.method === 'submitKyc')!;
     expect(call.args[0]).toEqual({ userId: USER, tier: 'basic', jurisdiction: 'DE' });
@@ -917,7 +877,6 @@ describe('kyc.profile and kyc.documentTypes (I-kyc-compliance-08)', () => {
       },
     });
     const api = createIdentityRouter(stub.auth, stub.rank, { kycProfile: desk }).createCaller(await ctx(['identity:write']));
-    // There is no id to tamper with: an extra `userId` is refused as input, before the desk.
     expect(codeOf(await api.kyc.profile.start({ tier: 'basic', userId: OPERATOR } as never).catch((e: unknown) => e))).toBe('BAD_REQUEST');
     expect(codeOf(await api.kyc.profile.start({ tier: 'basic' }).catch((e: unknown) => e))).toBe('CONFLICT');
     expect(
@@ -1305,7 +1264,6 @@ describe('kyc.capabilities (I-kyc-compliance-07)', () => {
     });
     const conflict = await (await make({}, recorded)).kyc.capabilities.set(input).catch((e: unknown) => e);
     expect(codeOf(conflict)).toBe('CONFLICT');
-    // The reject reasons are not switch-off reasons: with only those published, a switch-off refuses as unset.
     const rejectOnly = createIdentityRouter(stub.auth, stub.rank, {
       actionApprovals: approvals,
       kycRejectReasons: KYC_REASONS,
@@ -1348,7 +1306,6 @@ describe('kyc.history and kyc.historyFor', () => {
     const call = stub.calls.find((c) => c.method === 'listKycCases')!;
     expect(call.args.slice(0, 2)).toEqual([USER, 20]);
     expect(call.args[2]).toBe(KYC_REASONS);
-    // There is no userId input: another person's id is not read, it is refused as input.
     const other = await api.kyc.history({ limit: 20, userId: OPERATOR } as never).catch((e: unknown) => e);
     expect(other).toEqual({ cases: [] });
     expect(stub.calls.filter((c) => c.method === 'listKycCases').every((c) => c.args[0] === USER)).toBe(true);
@@ -1384,8 +1341,6 @@ describe('kyc.status', () => {
     const api = await caller(['identity:read']);
     const status = await api.kyc.status({ limit: 200 });
 
-    // The provider ref points into a document store; the reviewer is a
-    // compliance officer the subject of the review has no business naming.
     expect(JSON.stringify(status)).not.toContain('provider-pointer-that-must-not-leak');
     expect(status.records[0]).not.toHaveProperty('providerRef');
     expect(status.records[0]).not.toHaveProperty('reviewedBy');
@@ -1395,8 +1350,6 @@ describe('kyc.status', () => {
     expect(JSON.stringify(status)).not.toMatch(/"bytes"|"ciphertext"|"provider_ref"/);
   });
 });
-
-// ── Step-up ──────────────────────────────────────────────────────────────────
 
 describe('auth.stepUp is what makes a withdrawal reachable at all', () => {
   it('elevates a live session and returns a token carrying trade:withdraw', async () => {
@@ -1417,15 +1370,12 @@ describe('auth.stepUp is what makes a withdrawal reachable at all', () => {
 
   it('does not take a scope list from the caller', async () => {
     const api = await caller(['identity:read']);
-    // An elevation endpoint that accepts a scope list is a scope-granting
-    // endpoint. zod strips it; the assertion is that it never reaches the service.
     await api.auth.stepUp({ totpCode: '123456', scopes: ['admin:treasury'] } as never);
 
     const call = stub.calls.find((c) => c.method === 'stepUp')!;
     const args = call.args[0] as Record<string, unknown>;
     expect(args).toMatchObject({ userId: USER, sessionId: SESSION, totpCode: '123456' });
     expect(args).not.toHaveProperty('scopes');
-    // webauthn may be present as undefined — never a client-chosen scope list.
     expect(
       Object.keys(args)
         .filter((k) => k !== 'webauthn')
@@ -1481,8 +1431,6 @@ describe('auth.stepUp is what makes a withdrawal reachable at all', () => {
 
     stub.fail(new AuthError('Enrol two-factor authentication before withdrawing', 'auth.mfa_not_enrolled'));
     const notEnrolled = await caller(['identity:read']);
-    // FORBIDDEN, because retrying with another code cannot help — the client has
-    // to send the user through enrolment, which is different UI.
     expect(codeOf(await notEnrolled.auth.stepUp({ totpCode: '123456' }).catch((e: unknown) => e))).toBe('FORBIDDEN');
   });
 
@@ -1534,8 +1482,6 @@ describe('auth.stepUpPay is the confirm-it-is-you door for pay:refund and pay:pa
     expect((role as Error).message).toMatch(/refunds\.create/);
   });
 });
-
-// ── WebAuthn ─────────────────────────────────────────────────────────────────
 
 describe('webauthn registration requires a live session; auth is public', () => {
   const registrationBody = {
@@ -1605,18 +1551,11 @@ describe('webauthn registration requires a live session; auth is public', () => 
   });
 });
 
-// ── API keys are a delegation, not a wish list ───────────────────────────────
-
 describe('apiKeys.create passes the GRANTING session as the ceiling', () => {
   const factorProof = { proofId: '77777777-7777-4777-8777-777777777777' };
   const argsOf = (method: string) => stub.calls.filter((c) => c.method === method).map((c) => c.args[0] as Record<string, unknown>);
 
   it('reads the ceiling from the token, never from the request body', async () => {
-    // The enforcement lives in `assertDelegatableScopes` and is tested in
-    // packages/auth. What this asserts is the wiring, which is the half that
-    // can silently regress: if `grantorScopes` ever comes from `input` — or
-    // stops being passed at all — the check downstream has nothing to compare
-    // against and any account can mint any scope again.
     const api = await caller(['identity:write', 'trade:read']);
     await api.apiKeys.create({ name: 'bot', scopes: ['trade:read'], factorProof });
 
@@ -1626,8 +1565,6 @@ describe('apiKeys.create passes the GRANTING session as the ceiling', () => {
   });
 
   it('cannot be widened by anything in the input', async () => {
-    // A body naming its own grantor must not reach the service. `grantorScopes`
-    // is spread AFTER `...input` in the router for exactly this reason.
     const api = await caller(['identity:write']);
     await api.apiKeys.create({ name: 'bot', scopes: ['identity:read'], grantorScopes: ['admin:compliance'], factorProof } as never);
 
@@ -1733,8 +1670,6 @@ describe('apiKeys.exchange turns a key into an edge-usable access token', () => 
   });
 });
 
-// ── Register gate: unset vs explicit closed ──────────────────────────────────
-
 describe('auth.register REGISTRATION_OPEN refuse-closed', () => {
   const signup = {
     handle: 'newbie',
@@ -1763,8 +1698,6 @@ describe('auth.register REGISTRATION_OPEN refuse-closed', () => {
     expect(stub.calls.filter((c) => c.method === 'register')).toHaveLength(0);
   });
 });
-
-// ── Register + optional referrer ─────────────────────────────────────────────
 
 describe('auth.register optional referrerId', () => {
   const REFERRER = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
@@ -1854,12 +1787,9 @@ describe('auth.register optional referrerId', () => {
         referrerId: USER,
       })
       .catch((e: unknown) => e);
-    // referral.self maps to CONFLICT (same family as cycle / already_set).
     expect(codeOf(err)).toBe('CONFLICT');
   });
 });
-
-// ── Affiliates Stage: admin tree read + payout refuse-closed ─────────────────
 
 describe('affiliates admin tree read (Stage spine, non-pay)', () => {
   const NODE = '55555555-5555-4555-8555-555555555555';
@@ -1962,7 +1892,6 @@ describe('affiliates admin tree read (Stage spine, non-pay)', () => {
     expect(board.frozenCount).toBe(1);
     expect(board.statusLine).toContain('edges=2');
     expect(board.statusLine).toContain('frozen=1');
-    // D26-P1-O2 deepen: tip Stage tree + rate authority honesty (no invent %)
     expect(board.rateAuthorityPublished).toBe(false);
     expect(board.rateAuthorityStatusLine).toBe('authority=0 published=0 tiers=0');
   });
@@ -2115,8 +2044,6 @@ describe('affiliates admin tree read (Stage spine, non-pay)', () => {
   });
 });
 
-// ── Affiliates residual: myAccruals self-only (durable rows, no invent) ───────
-
 describe('affiliates.myAccruals (self-only durable accruals)', () => {
   const OTHER = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
   const PAYER = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
@@ -2161,7 +2088,6 @@ describe('affiliates.myAccruals (self-only durable accruals)', () => {
     expect(out.rows).toHaveLength(1);
     expect(out.rows[0]!.beneficiaryId).toBe(USER);
     expect(out.rows[0]!.commissionAmount).toBe('13');
-    // Procedure has no beneficiaryId input — foreign list refused by design (self-only).
   });
 
   it('empty when no durable rows (does not invent rates or commissions)', async () => {
@@ -2190,18 +2116,6 @@ describe('affiliates.myAccruals (self-only durable accruals)', () => {
   });
 });
 
-// ── Slice C payout on the mount — the route, not a constructed helper ────────
-//
-// The engine's own suite (affiliates/payout-engine.test.ts) proves the law.
-// THIS file proves an operator can actually reach it: `createIdentityRouter` is
-// the same call `src/index.ts:113` makes before registering the router under
-// `/trpc`, so a procedure missing here is a 404 in production. That failure has
-// bitten this repo three times, which is why the surface is enumerated as well
-// as called.
-//
-// Every assertion about value is a BALANCE READ. A tRPC code proves the request
-// was rejected; only the ledger proves no money moved.
-
 describe('affiliates.payout on the mount', () => {
   const PAYER_U = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc';
   const BENE0 = 'dddddddd-dddd-4ddd-8ddd-dddddddddddd';
@@ -2210,7 +2124,6 @@ describe('affiliates.payout on the mount', () => {
   const ASSET_U = 'USDT';
   const CONFIRM = '55555555-5555-4555-8555-555555555555';
 
-  /** TEST FIXTURE rates — never a source default. */
   const publishedLaw = {
     published: true as const,
     tiers: [
@@ -2235,7 +2148,6 @@ describe('affiliates.payout on the mount', () => {
     };
   }
 
-  /** Fee pool funded the way production funds it. */
   async function fundedLedger(): Promise<MemoryLedger> {
     const ledger = new MemoryLedger();
     await ledger.post(
@@ -2259,7 +2171,6 @@ describe('affiliates.payout on the mount', () => {
       law?: typeof publishedLaw | undefined;
       ledger?: MemoryLedger;
       depth?: number | undefined;
-      /** Account status of one beneficiary; everyone else is active. */
       account?: { userId: string; status: 'frozen' | 'closed' };
     } = {},
   ) {
@@ -2314,22 +2225,16 @@ describe('affiliates.payout on the mount', () => {
     const api = r.createCaller(await ctx(['admin:write'], { userId: OPERATOR }));
 
     const err = await api.affiliates.payout({ feeEventId: FEE_EVT }).catch((e: unknown) => e);
-    // The refusal names the owner law rather than a validation complaint.
     expect(codeOf(err)).toBe('PRECONDITION_FAILED');
     expect(String((err as { message?: string }).message)).toContain('DIRECTION §8');
     expect(String((err as { message?: string }).message)).toContain('owner-only');
-    // The SPECIFIC code, read off the cause — the residual alone cannot tell
-    // `rates_unset` from its neighbours, so asserting the message would let the
-    // unpublished-law branch be deleted while this test stayed green.
     expect((err as { cause?: { code?: string } }).cause?.code).toBe('affiliate.payout.rates_unset');
-    // THE ASSERTION THAT MATTERS: the book is untouched.
     expect(await bal(ledger, houseFees('identity', ASSET_U))).toBe('100');
     expect(await bal(ledger, userAvailable(BENE0, ASSET_U))).toBe('0');
     expect(await bal(ledger, userAvailable(BENE1, ASSET_U))).toBe('0');
     expect(await bal(ledger, rewardsEngine(ASSET_U))).toBe('0');
   });
 
-  // #4689: the account itself, not only the programme's freeze. One frozen or closed node stops the whole tree.
   for (const status of ['frozen', 'closed'] as const) {
     it(`a ${status} beneficiary account refuses the payout, dry run included, and moves nothing`, async () => {
       const ledger = await fundedLedger();
@@ -2373,13 +2278,11 @@ describe('affiliates.payout on the mount', () => {
     const first = await api.affiliates.payout({ feeEventId: FEE_EVT, approvalId: 'appr-1', operationId: 'op-1' });
     const second = await api.affiliates.payout({ feeEventId: FEE_EVT, approvalId: 'appr-1', operationId: 'op-1' });
 
-    // Distinct keys within a run, identical keys ACROSS runs — that is what makes
-    // the retry a no-op. Call counts would prove neither.
     expect(new Set(first.idempotencyKeys).size).toBe(first.idempotencyKeys.length);
     expect(second.idempotencyKeys).toEqual(first.idempotencyKeys);
     for (const key of first.idempotencyKeys) expect(key).toContain(FEE_EVT);
 
-    expect(await bal(ledger, userAvailable(BENE0, ASSET_U))).toBe('13'); // not 26
+    expect(await bal(ledger, userAvailable(BENE0, ASSET_U))).toBe('13');
     expect(await bal(ledger, userAvailable(BENE1, ASSET_U))).toBe('7');
     expect(await bal(ledger, houseFees('identity', ASSET_U))).toBe('80');
   });
@@ -2392,14 +2295,14 @@ describe('affiliates.payout on the mount', () => {
     const plan = await api.affiliates.payout({ feeEventId: FEE_EVT, dryRun: true });
     expect(plan.posted).toBe(false);
     expect(plan.totalCommission).toBe('20');
-    expect(plan.idempotencyKeys.length).toBe(4); // sweep + payout per leg
+    expect(plan.idempotencyKeys.length).toBe(4);
 
     expect(await bal(ledger, userAvailable(BENE0, ASSET_U))).toBe('0');
     expect(await bal(ledger, houseFees('identity', ASSET_U))).toBe('100');
   });
 
   it('a published rate with no ledger wired refuses rather than reporting a payment', async () => {
-    const { router: r } = await mounted({ law: publishedLaw }); // no ledger
+    const { router: r } = await mounted({ law: publishedLaw });
     const api = r.createCaller(await ctx(['admin:write'], { userId: OPERATOR }));
     const err = await api.affiliates.payout({ feeEventId: FEE_EVT }).catch((e: unknown) => e);
     expect(codeOf(err)).toBe('PRECONDITION_FAILED');
@@ -2464,8 +2367,6 @@ describe('affiliates.payout on the mount', () => {
     expect(await bal(ledger, userAvailable(BENE0, ASSET_U))).toBe('0');
   });
 });
-
-// ── D26-P1-O2 accrual tree under rate authority on the mount ─────────────────
 
 describe('affiliates.accrue / accrueDryRun under rate authority (D26-P1-O2)', () => {
   const PAYER = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
@@ -2606,12 +2507,9 @@ describe('affiliates.accrue / accrueDryRun under rate authority (D26-P1-O2)', ()
     const lit = await published.affiliates.treeStatus();
     expect(lit.rateAuthorityPublished).toBe(true);
     expect(lit.rateAuthorityStatusLine).toBe('authority=1 published=1 tiers=1');
-    // Never leak the owner rate string into the ops board.
     expect(lit.rateAuthorityStatusLine).not.toContain('0.130');
   });
 });
-
-// ── §10 KYC document vault on the tRPC boundary ──────────────────────────────
 
 describe('kyc document procedures — meta only, no free cross-user bytes', () => {
   const DOC_USER = USER;
@@ -2843,14 +2741,11 @@ describe('kyc document procedures — meta only, no free cross-user bytes', () =
 
 describe('kyc.getDocument is compliance-only bytes, never a public/user read', () => {
   it('getDocument is mounted behind admin:compliance', async () => {
-    // Mounted from its record, whose access is the compliance scope alone (mountRecord enforces the record's access).
     expect(IDENTITY_KYC_GET_DOCUMENT.access).toEqual({ caller: 'scope', scope: 'admin:compliance' });
-    // The vault doors are store, list, bind and get; no read or download door beside them.
     const documentDoors = Object.keys(router._def.procedures).filter(
       (p) => p.startsWith('kyc.') && /Documents?$/.test(p.split('.').pop() ?? ''),
     );
     expect(documentDoors.sort()).toEqual(['kyc.bindDocument', 'kyc.getDocument', 'kyc.listDocuments', 'kyc.storeDocument']);
-    // An operator without the compliance scope is refused before any store is asked.
     const store = new MemoryKycDocumentStore(randomBytes(32).toString('base64'));
     const meta = await store.put({ userId: USER, contentType: 'image/png', bytes: Buffer.from('secret-scan') });
     const r = createIdentityRouter(stub.auth, stub.rank, {
@@ -2863,7 +2758,6 @@ describe('kyc.getDocument is compliance-only bytes, never a public/user read', (
       const err = await op.kyc.getDocument({ documentId: meta.id, ...kycDual }).catch((e: unknown) => e);
       expect(codeOf(err), scopes.join()).toBe('FORBIDDEN');
     }
-    // The compliance operator opens it through the owner-bound read (getFor): the bytes of that user's document.
     const compliance = r.createCaller(await ctx(['admin:compliance'], { userId: OPERATOR, mfa: true }));
     expect((await compliance.kyc.getDocument({ documentId: meta.id, ...kycDual })).bytesBase64).toBe(
       Buffer.from('secret-scan').toString('base64'),
@@ -2921,14 +2815,12 @@ describe('kyc.getDocument is compliance-only bytes, never a public/user read', (
         partiesOf: async () => ({ requesterId: CONFIRM_KYC, approverId: OPERATOR }),
       },
     });
-    // The approver (OPERATOR) holds the ids and runs the read: refused, and the approval is not spent.
     const approver = withParties.createCaller(await ctx(['admin:compliance'], { userId: OPERATOR, mfa: true }));
     const before = await approver.kyc.getDocument({ documentId: meta.id, ...kycDual }).catch((e: unknown) => e);
     expect(codeOf(before)).toBe('FORBIDDEN');
     expect(String((before as Error).message)).toMatch(/kyc_doc\.reader_not_requester/);
     expect(spent).toEqual([]);
 
-    // Without the parties read, the consumed approval still names the requester, and nobody else gets the bytes.
     const noParties = createIdentityRouter(stub.auth, stub.rank, {
       registrationOpen: true,
       kycDocs: store,
@@ -2957,8 +2849,6 @@ describe('kyc.getDocument is compliance-only bytes, never a public/user read', (
     expect(spent).toEqual([]);
   });
 });
-
-// ── Drop 0 waitlist + referral queue ─────────────────────────────────────────
 
 function waitlistRouter(overrides: Record<string, boolean> = {}) {
   const store = new MemoryWaitlistStore();
@@ -3073,8 +2963,6 @@ describe('waitlist door — unbuilt / flag / operator', () => {
   });
 });
 
-// ── Referral-ranked waves (RC-campaigns-03) ─────────────────────────────────
-
 describe('waitlist waves — rank on the public read, second-person release', () => {
   function wavesRouter(waveSize: number | undefined, approvals?: Parameters<typeof createIdentityRouter>[2]['actionApprovals']) {
     const store = new MemoryWaitlistStore();
@@ -3174,8 +3062,6 @@ describe('waitlist waves — rank on the public read, second-person release', ()
     expect((await pub.waitlist.position({ referralCode: c.referralCode })).release).toBeNull();
   });
 });
-
-// ── Affiliates share tokens (ops.social-promotion) ───────────────────────────
 
 describe('affiliates createShare / revokeShare / shareHits', () => {
   const VISITOR = '99999999-9999-4999-8999-999999999999';

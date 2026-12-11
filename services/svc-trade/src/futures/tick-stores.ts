@@ -1,8 +1,3 @@
-/**
- * Durable stores for funding/liq ticks (trade.futures residual).
- *
- * Period / attempt IDENTITY only — never invents rates, marks, or balances.
- */
 import type { Sql } from 'postgres';
 import { z } from 'zod';
 import {
@@ -30,24 +25,6 @@ import {
 import type { EventBus } from '@intafaced/events';
 import { formatAmount, parseAmount } from '@intafaced/ledger-client';
 
-/**
- * Move margin_current / funding_paid with the ledger after funding posts.
- *
- * ONCE PER (POSITION, PERIOD), and that is the whole design.
- *
- * `runFundingTick` posts to the ledger, calls this, and only then marks the
- * period settled. A restart in the gap leaves the period unsettled, so the next
- * tick re-runs it: the ledger dedupes on its own key and moves nothing twice,
- * and before 0014 this decremented `margin_current` a second time anyway. The
- * trader's residual margin then read lower than the ledger said they had paid
- * for — liquidating early, releasing short, and clamped at zero by GREATEST so
- * nothing raised.
- *
- * The claim and the update are ONE statement. Two statements would only move
- * the crash window rather than close it.
- *
- * paid > 0: position paid (margin_current down). paid < 0: received to available only.
- */
 const StatusRow = z.object({ status: z.string() });
 const PaidRow = z.object({ paid: z.string() });
 const FundingMemberSnapshotSchema = z.object({
@@ -299,8 +276,6 @@ export function sqlFundingPeriodStore(sql: Sql): FundingPeriodStore {
       );
     },
     async freezeRate(periodId, rate) {
-      // First writer freezes the rate; every later run (replay, concurrent tick,
-      // oracle republish at a new rate) reads the same one back.
       await sql`
         INSERT INTO trade.funding_period_rates (period_id, rate)
         VALUES (${periodId}, ${rate})
@@ -311,7 +286,6 @@ export function sqlFundingPeriodStore(sql: Sql): FundingPeriodStore {
       `;
       const row = rows[0];
       if (!row) {
-        // Never fall back to the oracle rate — that is the defect this table closes.
         throw new Error(`funding rate freeze for ${periodId} produced no row — refusing oracle-rate fallback`);
       }
       return row.rate;
@@ -435,10 +409,6 @@ export function sqlLiquidationAttemptStore(sql: Sql): LiquidationAttemptStore {
       `;
       return rows.length > 0;
     },
-    /**
-     * INSERT … ON CONFLICT DO NOTHING RETURNING — true only for the worker that
-     * created the row. That is the claim that must precede any loss post.
-     */
     async tryClaim(liquidationId) {
       const rows = await sql<{ liquidation_id: string }[]>`
         INSERT INTO trade.liquidation_attempts (liquidation_id)
@@ -458,32 +428,6 @@ export function sqlLiquidationAttemptStore(sql: Sql): LiquidationAttemptStore {
   };
 }
 
-/**
- * Shrink a position after a PARTIAL liquidation rung.
- *
- * ONE STATEMENT, AND THE GUARDS ARE IN THE `WHERE`.
- *
- * `size > sizeClosed` is the important one. A partial rung must never take a
- * position to zero through this path: `positions_size_positive_ck` would reject
- * it, and the exception would arrive AFTER the tranche's realised loss had
- * already posted to the ledger. Filtering in the predicate turns that into a
- * no-op the tick can see instead of a half-applied liquidation. A rung that
- * genuinely exhausts the position is `closesPosition` and goes through
- * `sqlPositionCloser` — this function is not the path for it.
- *
- * `status = 'open'` covers the concurrent voluntary close: a trader who closes
- * the whole position between the plan and this write leaves nothing to shrink,
- * and the row must not be resurrected to a smaller size.
- *
- * NO EVENT IS PUBLISHED HERE. `positionUpdated` carries `status`, and there is no
- * honest status for "still open, smaller than it was" on that schema today.
- * Publishing `open` with the new size would be truthful about the size and silent
- * about the fact that a liquidation just took part of it, which is the kind of
- * half-disclosure `DIRECTION` §1 rules out for ADL. The tick's
- * `partially_liquidated` item is the observable record until the contract carries
- * a partial-liquidation event; adding one is a `packages/contracts` PR and a
- * different service's file.
- */
 export function sqlPositionReducer(sql: Sql): PositionReducer {
   return {
     async reduce(positionId, input) {
@@ -500,23 +444,14 @@ export function sqlPositionReducer(sql: Sql): PositionReducer {
            AND size > ${sizeClosed}::numeric
         RETURNING id
       `;
-      // input.liquidationId / input.reason are for logs — the ledger already
-      // carries the idempotency key that makes this rung identifiable.
       void input.liquidationId;
       void input.reason;
-      // A row that did not match the predicate is a no-op the caller must see:
-      // the tranche's loss is booked and the position did not shrink.
       return moved.length > 0;
     },
   };
 }
 
-/**
- * Mark position row liquidated after recipes post.
- * Optional bus fan-out — honest status only.
- */
 export function sqlPositionCloser(sql: Sql, bus: EventBus | null = null): PositionCloser {
-  /** The bus fan-out only — the row is already `liquidated`. */
   async function announceLiquidated(positionId: string, meta: { liquidationId: string; reason: string }): Promise<void> {
     if (!bus) return;
     const rows = await sql<
@@ -574,7 +509,6 @@ export function sqlPositionCloser(sql: Sql, bus: EventBus | null = null): Positi
       },
       { idempotencyKey: `trade.position.liquidated:${row.id}:${meta.liquidationId}` },
     );
-    // meta.reason is for logs only — not on positionUpdated schema
     void meta.reason;
   }
   return {
@@ -601,7 +535,6 @@ interface RungRow {
   state: RungState;
   plan_version: number;
   margin_drift: string;
-  /** The position's owner: names the user of a stored body that has no user-owned entry (a loss drawn wholly from insurance). */
   owner_id: string | null;
 }
 
@@ -620,19 +553,6 @@ function rungFromRow(row: RungRow): RungRecord {
   };
 }
 
-/**
- * The rung state machine on Postgres — see `liquidation-rungs.ts`.
- *
- * EVERY ROW-STATE CHECK IS UNDER `SELECT … FOR UPDATE` ON THE POSITION ROW. A
- * rung is created and applied only while holding that lock, so for one position
- * "is there a live rung?", "is the row still what the decision read?" and "move
- * the row, set the rung applied" are each a single indivisible step. READ
- * COMMITTED is correct here for the reason `transaction` documents: the lock
- * establishes the total order, so transactions queue instead of aborting.
- *
- * The partial unique index `liquidation_rungs_one_live_idx` is the backstop
- * (a second live rung for one position cannot exist whatever the code does).
- */
 export function sqlLiquidationRungStore(sql: Sql): LiquidationRungStore {
   async function liveIn(tx: Queryable, positionId: string): Promise<RungRecord | null> {
     const rows = await tx<RungRow[]>`
@@ -667,8 +587,6 @@ export function sqlLiquidationRungStore(sql: Sql): LiquidationRungStore {
            WHERE id = ${input.positionId}
              FOR UPDATE
         `;
-        // A live rung wins whatever the row looks like now: it is the one that
-        // may already have booked a loss, and it is what must be finished.
         const existing = await liveIn(tx, input.positionId);
         if (existing) return { status: 'live' as const, rung: existing };
 
@@ -676,7 +594,6 @@ export function sqlLiquidationRungStore(sql: Sql): LiquidationRungStore {
         if (!row || row.status !== 'open' || !row.size_ok || !row.margin_ok) return { status: 'changed' as const };
         if (input.kind !== 'matched' && row.margin_adjust_request !== null) return { status: 'changed' as const };
         if (row.dated_settlement_closing_it) return { status: 'changed' as const };
-        // A planned ADL pair is about to move this row (adl-pairing.ts); the next tick drives it first.
         const [adl] = await tx<{ planned: boolean }[]>`
           SELECT EXISTS (
             SELECT 1 FROM trade.futures_adl_pairs q
@@ -684,8 +601,6 @@ export function sqlLiquidationRungStore(sql: Sql): LiquidationRungStore {
           ) AS planned
         `;
         if (adl?.planned) return { status: 'changed' as const };
-        // A matched fill still being recorded has posted into the pot ahead of the row (matched-orders.ts). A rung
-        // sized from the row would leave that margin behind and the fill with no open row to land on.
         const [fill] = await tx<{ pending: boolean }[]>`
           SELECT EXISTS (
             SELECT 1 FROM trade.futures_order_fills f WHERE f.position_id::text = ${input.positionId} AND f.state = 'pending'
@@ -718,9 +633,6 @@ export function sqlLiquidationRungStore(sql: Sql): LiquidationRungStore {
       try {
         return await beginLocked(input);
       } catch (err) {
-        // The row lock makes this unreachable through this code path; the unique
-        // index is the backstop, and a writer that raced past the lock (a manual
-        // insert, a future second writer) still converges on the winner's rung.
         if ((err as { code?: string } | null)?.code !== '23505') throw err;
         const winner = await liveIn(sql, input.positionId);
         if (!winner) throw err;
@@ -729,8 +641,6 @@ export function sqlLiquidationRungStore(sql: Sql): LiquidationRungStore {
     },
 
     async amendPlan(rungId, plan, expectedVersion) {
-      // Compare-and-set on plan_version: the amendment applies only to the plan its
-      // author read. A second worker amending from the same read matches no row.
       const rows = await sql<{ plan_version: number }[]>`
         UPDATE trade.liquidation_rungs
            SET plan = ${sql.json(encodeRungPlan(plan) as never)}, plan_version = plan_version + 1, updated_at = now()
@@ -752,11 +662,9 @@ export function sqlLiquidationRungStore(sql: Sql): LiquidationRungStore {
       return transaction(
         sql,
         async (tx): Promise<ApplyRungResult> => {
-          // The position row first: that is the order every writer takes.
           const locked = await tx<{ status: string; size: string; margin_current: string }[]>`
             SELECT status, size, margin_current FROM trade.positions WHERE id = ${positionId} FOR UPDATE
           `;
-          // Read AFTER the lock, so a concurrent apply's 'applied' is visible here.
           const found = await tx<RungRow[]>`
             SELECT rung_id, position_id, liquidation_id, kind, from_size, from_margin, plan, state, plan_version, margin_drift,
                    (SELECT p.user_id::text FROM trade.positions p WHERE p.id::text = liquidation_rungs.position_id::text) AS owner_id
@@ -789,11 +697,6 @@ export function sqlLiquidationRungStore(sql: Sql): LiquidationRungStore {
           if (rung.kind === 'partial') {
             const sizeClosed = formatAmount(rung.plan.sizeClosed);
             const marginTaken = formatAmount(rung.plan.marginTaken);
-            // THE LOSS IS BOOKED, SO THE ROW MOVES BY A DELTA. Funding, the trader
-            // adding or taking margin, a partial close — any of them may have moved
-            // the row since the decision, and none of them un-books the loss. The
-            // only guard is the one `positions_size_positive_ck` needs: the tranche
-            // must be strictly smaller than what is left.
             const moved = await tx`
               UPDATE trade.positions
                  SET size = size - ${sizeClosed}::numeric,
@@ -805,21 +708,12 @@ export function sqlLiquidationRungStore(sql: Sql): LiquidationRungStore {
                RETURNING id
             `;
             if (moved.length === 0) return abandon('reduction_no_op');
-            // THE FLOOR AT ZERO MUST NOT HIDE A SHORTFALL. If the row held less margin
-            // than the loss took (funding took it first), the rung still applies — the
-            // loss is booked and the size must shrink — but the shortfall is recorded
-            // and raised, not swallowed by GREATEST.
             const shortfall = parseAmount(row.margin_current) - rung.plan.marginTaken;
             if (shortfall < 0n) {
               drift = shortfall;
               alert = { code: 'trade.liquidation_margin_clipped', amount: shortfall };
             }
           } else {
-            // THE LOSS AND THE STORED RELEASE ARE BOOKED, so the row closes if it is
-            // still the SIZE they were computed for — whatever its margin did since.
-            // Abandoning on a margin change (the first version) left a position the
-            // ledger had fully liquidated open and tradable. The margin difference is
-            // recorded and raised for an operator instead.
             const closed = await tx<{ margin_current: string }[]>`
               UPDATE trade.positions
                  SET status = 'liquidated', closed_at = now(), updated_at = now()
@@ -848,7 +742,6 @@ export function sqlLiquidationRungStore(sql: Sql): LiquidationRungStore {
       return transaction(
         sql,
         async (tx): Promise<'applied' | 'already_applied' | 'not_live'> => {
-          // The position row first, the order every writer takes; the row itself is not moved.
           await tx`SELECT id FROM trade.positions WHERE id = ${positionId} FOR UPDATE`;
           const [found] = await tx<{ kind: string; state: string }[]>`
             SELECT kind, state FROM trade.liquidation_rungs WHERE rung_id = ${rungId} AND position_id = ${positionId}

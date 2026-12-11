@@ -4,7 +4,6 @@ import { retainRawBody, serviceAuthHeadersForBody } from '@intafaced/contracts';
 import { VenueRefusalError, type UserVenueDeposit } from '@intafaced/venue-contracts';
 import { registerInternalVenueDeposits, type InternalDepositsDoor } from './internal-deposits.js';
 
-// J-campaigns-04 #2 #3: svc-campaigns reads the venue's own deposits for one wallet, through the door, and nothing else.
 const SECRET = 'test-internal-service-secret-at-least-32-characters';
 const OWNER = '0x00000000000000000000000000000000000000a1';
 const DEPOSIT: UserVenueDeposit = {

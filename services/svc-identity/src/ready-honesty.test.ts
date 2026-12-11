@@ -1,7 +1,3 @@
-/**
- * GET /ready must not hide KYC vault / ledger payout unwired behind argon2.
- * Key/URL set is config. This door does not fetch.
- */
 import Fastify, { type FastifyInstance } from 'fastify';
 import { afterEach, describe, expect, it } from 'vitest';
 import { serviceAuthHeadersForBody } from '@intafaced/contracts';
@@ -26,7 +22,6 @@ import {
 const USER = '11111111-1111-4111-8111-111111111111';
 const PAYOUT_SECRET = 'p'.repeat(32);
 
-/** KYC tests hold flags still so /ready never silently drops them. */
 const flagsNamed = {
   registrationOpen: true,
   waitlistEnabled: undefined as string | undefined,
@@ -92,13 +87,11 @@ describe('identity /ready honesty — key-set is not a live vault or ledger', ()
   it('unwired codes match the refuse strings already on the procedures', async () => {
     expect(KYC_VAULT_UNWIRED).toBe('kyc_doc.unwired');
     expect(LEDGER_PAYOUT_UNWIRED).toBe('affiliate.payout.ledger_unwired');
-    // A router with no vault refuses the vault doors with the code /ready names.
     const router = createIdentityRouter(partial<AuthService>({}), partial<RankService>({}), {});
     const op = router.createCaller(await contextWith(['admin:compliance'], { mfa: true }));
     const listed = await op.kyc.listDocuments({ userId: USER, limit: 10 }).catch((e: unknown) => e);
     expect(listed).toMatchObject({ code: 'PRECONDITION_FAILED' });
     expect(String((listed as Error).message)).toContain(KYC_VAULT_UNWIRED);
-    // The payout door with no ledger answers the code /ready names.
     const app = Fastify({ logger: false });
     registerAffiliateProducerPayout(app, {
       internalSecret: PAYOUT_SECRET,
@@ -137,7 +130,6 @@ describe('identity /ready honesty — key-set is not a live vault or ledger', ()
         ledgerPayout: { status: 'absent', code: LEDGER_PAYOUT_UNWIRED },
       });
       expect(typeof blank.argon2).toBe('boolean');
-      // Set is configured and unprobed: /ready does not call the ledger (nothing listens at this address) or open the vault.
       const set = await ready({ IDENTITY_KYC_DOC_KEY: Buffer.alloc(32, 7).toString('base64'), LEDGER_URL: 'http://127.0.0.1:1' });
       expect(set).toMatchObject({
         ready: true,
@@ -248,7 +240,6 @@ describe('identity /ready honesty — registration / waitlist env pins', () => {
       expect(res.statusCode).toBe(200);
       const body = res.json() as Record<string, unknown>;
       expect(body).toMatchObject({ ready: true, registrationOpen: false, waitlistEnabled: true, referralQueue: false, launchDrop: 'I' });
-      // The pins are the env as set, not the drop clock: unset, they are null.
       const unset = (
         await (
           await bootIdentity({
@@ -259,7 +250,6 @@ describe('identity /ready honesty — registration / waitlist env pins', () => {
         ).app.inject({ method: 'GET', url: '/ready' })
       ).json() as Record<string, unknown>;
       expect(unset).toMatchObject({ registrationOpen: null, waitlistEnabled: null, referralQueue: null });
-      // Token lifetimes, TOTP, WebAuthn and the sub-account cap are not readiness.
       expect(JSON.stringify(body)).not.toMatch(/jwt|totp|webauthn|maxSub|max_sub/i);
     },
     BOOT_TIMEOUT_MS,

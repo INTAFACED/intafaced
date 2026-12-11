@@ -4,16 +4,8 @@ import { amountString } from './bank-earn-procedures.js';
 import { assetIdSchema } from './asset-id.js';
 import { stepUpApprovalField } from './bank-cards-procedures.js';
 
-// Written by tooling/codemod/call-records from the router; edit freely, the codemod only appends.
-/** svc-bank `business.*`, one record per call, written from its router while its Rust port is in flight: every app caller calls it by its record, and the router keeps its own schemas until the port's switch. */
-
 const base = { service: 'svc-bank', module: 'bank', transport: 'trpc' } as const;
 
-/**
- * bank.business product policy — maker/checker dual control honesty.
- *
- * Threshold is per-account owner law; this door never invents a default amount.
- */
 export const BUSINESS_ROLES = ['admin', 'maker', 'checker', 'signer', 'editor', 'viewer', 'security_auditor', 'non_signing_admin'] as const;
 
 export const businessAccountOutput = z.object({
@@ -34,10 +26,6 @@ export const BANK_BUSINESS_PENDING = defineProcedure({
   refusals: {},
   input: z.object({
     accountId: z.string().guid(),
-    /**
-     * Page size. Optional so omit reaches `bank.business_pending_list_limit_unset`
-     * instead of a Zod "Required". Blank is not 50; pass 50 explicitly.
-     */
     limit: z.number().int().min(1).max(200).optional(),
   }),
   output: z.array(
@@ -68,10 +56,6 @@ export const BANK_BUSINESS_PENDING = defineProcedure({
   ],
 });
 
-/**
- * Atomic multi-recipient payroll. One ledger post. Cross-asset lines
- * refuse `bank.business_payroll_rate_unset` — rates are owner law, never invented.
- */
 export const BANK_BUSINESS_MY_ROLE = defineProcedure({
   ...base,
   name: 'bank.business.myRole',
@@ -96,10 +80,6 @@ export const BANK_BUSINESS_LIST = defineProcedure({
   refusals: {},
   input: z
     .object({
-      /**
-       * Page size. Optional so omit reaches `bank.business_list_limit_unset`
-       * instead of a Zod "Required". Blank is not 50; pass 50 explicitly.
-       */
       limit: z.number().int().min(1).max(200).optional(),
     })
     .optional(),
@@ -288,11 +268,6 @@ export const BANK_BUSINESS_CANCEL = defineProcedure({
   ],
 });
 
-/**
- * The business bank's standing rules (`describeBusinessPolicy`), as the door answers them (crates/svc-bank/src/business/
- * policy.rs `describe`): who may approve, what posts at once, and what is never invented. Written by hand: the router
- * had no `.output()`.
- */
 export const BANK_BUSINESS_POLICY = defineProcedure({
   ...base,
   name: 'bank.business.policy',

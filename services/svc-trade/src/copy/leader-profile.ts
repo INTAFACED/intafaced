@@ -1,31 +1,18 @@
-/**
- * A listed leader's public page (CB-copy-02, J-copy-bots-otc-01 #4): the operator-published listing, the metric
- * definitions the owner publishes, and the leader's own spot trades.
- *
- * Nothing here is computed into a score or a rank. A metric is shown only with the definition the owner published
- * for it; a metric with no definition, or one the service does not hold, is null with a named reason. The trade
- * table is the leader's real fills on live spot books, paired first-in first-out per market, so a row's entry,
- * close price and ROI come from fills and never from the listing. No order id, fill id or user id leaves this file.
- */
-
 import { createHash } from 'node:crypto';
 import { div, formatAmount, mul, parseAmount, sub, type Amount } from '@intafaced/ledger-client';
 import type { Sql } from 'postgres';
 import { CopyError } from './errors.js';
 import { publishedCopyPageLimit, type CopyLeaderCustomerStatus, type LeaderDirectoryRow } from './leader-listing.js';
 
-/** The metrics a lead page lists, in this order. */
 const COPY_LEADER_METRICS = ['publishedReturn', 'maximumDrawdown', 'winRate', 'sharpeRatio'] as const;
 export type CopyLeaderMetric = (typeof COPY_LEADER_METRICS)[number];
 
-/** Owner-published wording that says what each metric means. Unpublished: every metric reads "not set". */
 export type CopyMetricDefinitions =
   | { readonly published: false }
   | { readonly published: true; readonly version: string; readonly definitions: Partial<Record<CopyLeaderMetric, string>> };
 
 export const UNPUBLISHED_COPY_METRIC_DEFINITIONS: CopyMetricDefinitions = { published: false };
 
-/** `TRADE_COPY_METRIC_DEFINITIONS`. Empty is unpublished. Invalid JSON fails boot rather than show a made-up meaning. */
 export function parseCopyMetricDefinitionsJson(raw: string | null | undefined): CopyMetricDefinitions {
   const trimmed = (raw ?? '').trim();
   if (!trimmed) return UNPUBLISHED_COPY_METRIC_DEFINITIONS;
@@ -57,9 +44,7 @@ export function parseCopyMetricDefinitionsJson(raw: string | null | undefined): 
 
 export type LeaderMetric = {
   readonly key: CopyLeaderMetric;
-  /** The published figure, or null. */
   readonly value: string | null;
-  /** Why value is null: the owner has not defined the metric, the listing publishes no figure, or the service holds none. */
   readonly reason: 'definition_unpublished' | 'no_published_record' | 'not_held' | null;
   readonly definition: string | null;
 };
@@ -71,7 +56,6 @@ export type LeaderProfile = {
   readonly metrics: readonly LeaderMetric[];
 };
 
-/** The listing holds return and drawdown. Win rate and Sharpe ratio are held by no one yet, so they are never shown. */
 function heldFigure(leader: LeaderDirectoryRow, key: CopyLeaderMetric): string | null | undefined {
   if (key === 'publishedReturn') return leader.publishedReturn.value;
   if (key === 'maximumDrawdown') return leader.maximumDrawdown.value;
@@ -99,7 +83,6 @@ export function presentLeaderProfile(
   };
 }
 
-/** One of the leader's orders with its fills summed. */
 export type LeaderOrderFills = {
   readonly orderId: string;
   readonly symbol: string;
@@ -113,23 +96,18 @@ export type LeaderOrderFills = {
 };
 
 export type LeaderTrade = {
-  /** Unique per row, from the order that opened it (the sell, for a sell with no recorded buy); names no order. */
   readonly tradeId: string;
   readonly symbol: string;
   readonly state: 'open' | 'closed';
   readonly openedAt: string | null;
   readonly closedAt: string | null;
-  /** Average buy price. Null when the base was bought before the leader's record starts. */
   readonly entryPrice: string | null;
   readonly qty: string;
-  /** Quote paid at entry. Spot has no leverage, so the margin is the whole cost. */
   readonly margin: string | null;
   readonly takeProfit: string | null;
   readonly stopLoss: string | null;
-  /** Average sell price of the part already closed. */
   readonly closePrice: string | null;
   readonly closedQty: string;
-  /** (close - entry) / entry x 100 on the closed part. Null while nothing is closed or the entry is unknown. */
   readonly roiPercent: string | null;
 };
 
@@ -149,10 +127,6 @@ type OpenLot = {
 
 const HUNDRED = parseAmount('100');
 
-/**
- * Pairs buys and sells first-in first-out per market. Input oldest first. A sell that finds no open buy (base bought
- * before the record) becomes its own closed row with no entry. Output newest first, by when the row opened.
- */
 export function pairLeaderTrades(orders: readonly LeaderOrderFills[]): LeaderTrade[] {
   const lots: OpenLot[] = [];
   const orphans: { row: LeaderTrade; at: Date }[] = [];
@@ -180,7 +154,6 @@ export function pairLeaderTrades(orders: readonly LeaderOrderFills[]): LeaderTra
       if (remaining <= 0n) break;
       if (lot.symbol !== order.symbol || lot.left <= 0n) continue;
       const take = lot.left < remaining ? lot.left : remaining;
-      // The last slice of a sell takes what is left of its quote, so the slices add up to the sell exactly.
       const quotePart =
         take === remaining ? sub(order.quote, mul(sellPrice, order.qty - remaining, 'floor')) : mul(sellPrice, take, 'floor');
       lot.left -= take;
@@ -236,7 +209,6 @@ export function pairLeaderTrades(orders: readonly LeaderOrderFills[]): LeaderTra
   return [...rows, ...orphans].sort((a, b) => compareNewestFirst(a.at, a.row.tradeId, b.at, b.row.tradeId)).map((item) => item.row);
 }
 
-/** A row id that is stable across reads but is not the order id, which stays inside the service. */
 function tradeIdOf(orderId: string): string {
   return createHash('sha256').update(`copy-leader-trade:${orderId}`).digest('hex').slice(0, 24);
 }
@@ -245,12 +217,10 @@ function compareNewestFirst(aAt: Date, aId: string, bAt: Date, bId: string): num
   return bAt.getTime() - aAt.getTime() || (aId < bId ? 1 : aId > bId ? -1 : 0);
 }
 
-/** How many of the leader's most recent orders the table pairs. Older orders are outside the record shown. */
 const LEADER_TRADE_ORDERS_MAX = 2000;
 
 export type LeaderTradesPage = { readonly trades: readonly LeaderTrade[]; readonly nextCursor: string | null };
 
-/** Where the next page starts: just after this row in newest-first order. */
 export type LeaderTradesCursor = { readonly at: Date; readonly tradeId: string } | null;
 
 const CURSOR = /^(\d{1,15})\.([0-9a-f]{24})$/;
@@ -259,10 +229,6 @@ function rowAt(trade: LeaderTrade): Date {
   return new Date((trade.openedAt ?? trade.closedAt)!);
 }
 
-/**
- * The cursor names the last row a page showed (its time and order), not a position, so a trade the leader opens
- * between two pages lands on the first page and never shifts a row onto the next one twice.
- */
 export function decodeLeaderTradesCursor(cursor: string | null | undefined): LeaderTradesCursor {
   if (cursor === undefined || cursor === null || cursor === '') return null;
   const match = CURSOR.exec(cursor);
@@ -283,7 +249,6 @@ export function pageLeaderTrades(trades: readonly LeaderTrade[], after: LeaderTr
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-/** The leader's most recent orders on live spot books, oldest first, each with its fills summed and its bracket. */
 export async function readLeaderOrderFills(sql: Sql, leaderUserId: string): Promise<LeaderOrderFills[]> {
   if (!UUID.test(leaderUserId)) return [];
   const rows = await sql<

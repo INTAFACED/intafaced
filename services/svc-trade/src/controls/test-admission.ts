@@ -1,4 +1,3 @@
-/** Explicit legacy test adapters. Never imported by production boot. */
 import { randomUUID } from 'node:crypto';
 import type { Principal } from '@intafaced/auth';
 import type { CommittedOperationAdmission } from '@intafaced/contracts';
@@ -53,7 +52,6 @@ function readyForSql(sql: object): TradingAdmissionPort {
   }
   return port;
 }
-/** The legacy test defaults over TradeService with `layers` applied (layered.ts), as a test's own imports once installed them. */
 export function layeredTradeService(
   ...layers: ReadonlyArray<(c: typeof ProductionTradeService) => typeof ProductionTradeService>
 ): typeof ProductionTradeService {
@@ -63,9 +61,7 @@ export function layeredTradeService(
       super(sql, ledger, matching, perks, bus, {
         ...options,
         accountAdmission: options.accountAdmission ?? readyForSql(sql),
-        // Legacy tests predate the email-proof gate (RC-identity-01): every test user is proved.
         emailProof: options.emailProof ?? new StubEmailProof(),
-        // Legacy tests predate published pair rules (J-cex-spot-04 step 6): their markets publish no band or cap.
         allowUnpublishedPairRules: options.allowUnpublishedPairRules ?? true,
       });
     }
@@ -74,7 +70,6 @@ export function layeredTradeService(
 export const TradeService = layeredTradeService();
 export type TradeService = ProductionTradeService;
 
-/** The legacy test defaults over PositionService with `layers` applied (layered.ts). */
 export function layeredPositionService(
   ...layers: ReadonlyArray<(c: typeof ProductionPositionService) => typeof ProductionPositionService>
 ): typeof ProductionPositionService {

@@ -1,8 +1,3 @@
-/**
- * Polled reads for the rooms, through the tab's one scheduler (`data/poll.ts`): identical requests are shared, polling
- * pauses while the tab is hidden, and a failure keeps the last good answer for a while. Private reads are keyed by the
- * signed-in user so one person's rows can never show for another.
- */
 import { useMemo } from 'react';
 import { constantSource, type Source } from '../../../../data/source';
 import type { Fetcher } from '../../../../data/poll';
@@ -18,7 +13,6 @@ export const ROOM_INTERVALS = {
   quote: 5_000,
 } as const;
 
-/** After this long without a good answer a polled region is called stale (three missed polls at the slowest room cadence). */
 export const STALE_AFTER_MS = 45_000;
 
 const SIGNED_OUT: Loadable<never> = { status: 'refused', code: 'auth.required' };
@@ -29,7 +23,6 @@ export function useRoomApi(): RoomApi {
   return useMemo(() => createRoomApi(api), [api]);
 }
 
-/** A public read (no sign-in needed). `enabled` false stops all polling. */
 export function usePublicRead<T>(
   key: string,
   load: (signal: AbortSignal) => ReturnType<Fetcher<T>>,
@@ -46,7 +39,6 @@ export function usePublicRead<T>(
   return useSource(source);
 }
 
-/** A read that needs a signed-in user. Signed out is a typed refusal, never an empty list. */
 export function usePrivateRead<T>(
   key: string,
   load: (signal: AbortSignal) => ReturnType<Fetcher<T>>,
@@ -62,10 +54,8 @@ export function usePrivateRead<T>(
   return useSource(source);
 }
 
-/** Re-render on a timer, for things that age (a countdown, a staleness chip). */
 export { useNow } from '../../../../shared/outside';
 
-/** The time of the newest good answer, for the freshness chip. */
 export function asOfOf(value: Loadable<unknown>): number | null {
   return value.status === 'ready' ? value.asOf : null;
 }

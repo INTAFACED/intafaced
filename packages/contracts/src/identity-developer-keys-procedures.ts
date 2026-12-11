@@ -26,7 +26,7 @@ import {
 import { defineProcedure, NO_INPUT, type RefusalStatus } from './procedure.js';
 
 /**
- * svc-identity's developer key doors (`developerKeys.*`), one record per call; the service mounts its whole router from
+ * External: svc-identity's developer key doors (`developerKeys.*`), one record per call; the service mounts its whole router from
  * here (`services/svc-identity/src/developer-keys-router.ts`). Every person door refuses an API key or a sub-account
  * before anything is read (`identity.delegated_refused`, sent without a cause code); two doors are the edge's own.
  *
@@ -35,7 +35,6 @@ import { defineProcedure, NO_INPUT, type RefusalStatus } from './procedure.js';
  * say. They stay mounted by hand in the router until that shape has a record.
  */
 
-/** How svc-identity sends each developer key refusal. */
 export const DEVELOPER_KEY_REFUSALS = {
   'auth.scope_empty': 'BAD_REQUEST',
   'auth.scope_unknown': 'BAD_REQUEST',
@@ -68,7 +67,6 @@ export const DEVELOPER_KEY_REFUSALS = {
   'identity.rate_limits_unset': 'PRECONDITION_FAILED',
 } as const satisfies Record<string, RefusalStatus>;
 
-/** How svc-identity sends each developer team refusal. */
 export const DEVELOPER_TEAM_REFUSAL_STATUS = {
   'identity.developer_roles_unset': 'PRECONDITION_FAILED',
   'identity.developer_role_read_only': 'FORBIDDEN',
@@ -80,7 +78,6 @@ export const DEVELOPER_TEAM_REFUSAL_STATUS = {
   'identity.developer_request_conflict': 'CONFLICT',
 } as const satisfies Record<string, RefusalStatus>;
 
-/** The leaked-key desk: an operator with a second factor only. */
 const LEAK_REFUSALS = { 'operator.denied': 'FORBIDDEN', 'mfa.required': 'FORBIDDEN' } as const satisfies Record<string, RefusalStatus>;
 
 const base = { service: 'svc-identity', module: 'identity', transport: 'trpc' } as const;
@@ -93,14 +90,12 @@ const KEY = '22222222-2222-4222-8222-222222222222';
 const ORG = '33333333-3333-4333-8333-333333333333';
 const USER = '11111111-1111-4111-8111-111111111111';
 
-/** A reply rule over the reply as `schema` reads it; a reply it can't read fails the rule. */
 const replyHolds =
   <T>(schema: z.ZodType<T>, rule: (reply: T) => boolean) =>
   (reply: unknown): boolean => {
     const read = schema.safeParse(reply);
     return read.success && rule(read.data);
   };
-/** Every key record in a reply is exact (real instants, a reason within its limit). */
 const recordsExact = (records: readonly ApiKeyRecord[]): boolean => records.every(apiKeyRecordExact);
 const EXACT_SAYS = 'each key record has real instants and a revoke reason of at most 200 code points';
 const exactRecord = { says: EXACT_SAYS, holds: replyHolds(apiKeyRevokeOutputSchema, (reply) => recordsExact([reply.record])) };

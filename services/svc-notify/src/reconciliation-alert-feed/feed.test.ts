@@ -1,7 +1,3 @@
-/**
- * J-ops-console-07 #10 (OPS-reconciliation-04): svc-ops' reconciliation alert transitions reach svc-notify, which keeps one
- * feed row per business key, so a transition received twice applies once. Nothing reaches a customer's inbox.
- */
 import { describe, expect, it } from 'vitest';
 import { MemoryEventBus } from '@intafaced/events';
 import { MemoryNotifyStore } from '../store.js';
@@ -68,7 +64,6 @@ describe('reconciliation alert feed', () => {
       resolvedAt: '2026-11-18T10:10:00.000Z',
     };
     await bus.publish('coreOpsReconciliationAlertResolved', fixed, { idempotencyKey: key(3) });
-    // The same transition republished under a fresh key (a relay that lost its key) is still one row: (alert, sequence).
     await bus.publish('coreOpsReconciliationAlertResolved', fixed, { idempotencyKey: `${key(3)}:again` });
     const reopen = {
       alertId: ALERT,

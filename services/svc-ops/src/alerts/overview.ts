@@ -1,7 +1,3 @@
-/**
- * OPS-alerts-03 reads and writes: the active-alert overview, a heartbeat, templates and the quality policy.
- * `alerts.list` stays the unprobed external source. This file does not send a notification and does not invent a count.
- */
 import { TRPCError } from '@trpc/server';
 import { z } from 'zod';
 import { router, scopedProcedure } from '@intafaced/contracts/trpc';
@@ -73,7 +69,6 @@ export interface AlertDeskDeps {
   readonly alertState?: AlertStateStore;
   readonly alertRules?: AlertRules;
   readonly alertDesk?: AlertDeskStore;
-  /** Blank owner window. Null means overdue is not computed. */
   readonly alertHeartbeatMaxAgeSeconds?: number | null;
 }
 
@@ -168,7 +163,6 @@ export function createAlertDeskRoutes(deps: AlertDeskDeps) {
       (async () => {
         try {
           const who = staff(ctx, input.reason, input.idempotencyKey);
-          // A pressed beat is a test. It is not the pipeline beat heartbeatStatus reads.
           return await needDesk().recordTestBeat({
             key: who.key,
             fingerprint: fingerprintOf({ reason: input.reason }),

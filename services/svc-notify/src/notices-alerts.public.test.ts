@@ -1,8 +1,3 @@
-/**
- * Public notify actions for notices and alerts.
- * A blank price refuses the alert. The alerts list requires its limit.
- * A public announcement stays empty until real content exists.
- */
 import { describe, expect, it } from 'vitest';
 import type { Principal } from '@intafaced/auth';
 import { createEdgeContext, encodePrincipal, signPrincipalHeader } from '@intafaced/contracts';
@@ -246,7 +241,6 @@ describe('alert price source and condition limit on the wire', () => {
     expect(batch.alerts.map((a) => a.source)).toEqual(['last', 'last']);
     const edited = await caller.notify.updateAlert({ id: onAsk.alert.id, source: 'bid' });
     expect(edited.alert.source).toBe('bid');
-    // An edit that does not name the source keeps it.
     expect((await caller.notify.updateAlert({ id: onAsk.alert.id, targetPrice: '120' })).alert.source).toBe('bid');
     const listed = await caller.notify.alerts({ limit: 10 });
     expect(listed.items.find((a) => a.id === onAsk.alert.id)?.source).toBe('bid');

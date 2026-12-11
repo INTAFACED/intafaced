@@ -1,7 +1,6 @@
 import type { QuantBacktestResult, QuantMetric, QuantPublicResult, QuantReport, QuantSeriesSummary } from '@intafaced/contracts';
 import { parseAmount } from '@intafaced/ledger-client/money';
 
-/** One equity series reduced to the figures a chart and a public page need. */
 function seriesSummary(equity: QuantBacktestResult['equity']): QuantSeriesSummary {
   if (equity.length === 0) return { points: 0, first: null, last: null, low: null, high: null };
   let low = equity[0]!;
@@ -34,7 +33,6 @@ function row(name: string, value: string): { name: string; value: string } {
   return { name, value: value.trim() ? value : 'none' };
 }
 
-/** Assumption name, gap ends, and margin kind and level. A line with no values keeps a non-empty fallback. */
 function warnValue(line: { readonly ts: string | null; readonly values: Readonly<Record<string, string>> }): string {
   const parts = Object.entries(line.values).flatMap(([key, value]) => {
     const text = value.trim();
@@ -47,10 +45,6 @@ function metricLine(metric: QuantMetric): string {
   return metric.value ?? `not defined (${metric.reason ?? 'unset'})`;
 }
 
-/**
- * The print document for one presented run. Sections are always the six named ones, each with at least one row, so a
- * layout has no empty section. Derived; nothing is stored.
- */
 export function reportOf(result: QuantBacktestResult): QuantReport {
   const charts = seriesSummary(result.equity);
   const warningRows = [
@@ -135,7 +129,6 @@ export function reportOf(result: QuantBacktestResult): QuantReport {
   };
 }
 
-/** The public page. Account, source and the run key are not fields of this object. */
 export function publicResultOf(result: QuantBacktestResult): QuantPublicResult {
   return {
     claimLabel: result.claimLabel,

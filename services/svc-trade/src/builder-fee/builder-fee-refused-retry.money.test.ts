@@ -119,7 +119,6 @@ describe('postBuilderFees: a refused fill is tried again on the next run (#10046
     const ledger = tradeLedgerOver(new MemoryLedger({ idempotencyConflict: 'refuse' }));
     const store = new InMemoryBuilderFeeStore(() => [{ userId: USER, account, since: t0 }]);
     let lostReply = true;
-    // The first attempt books and its reply is lost; the client's retry is refused.
     const retrying = {
       post: async (req: Parameters<MemoryLedger['post']>[0]) => {
         const tx = await ledger.post(req);

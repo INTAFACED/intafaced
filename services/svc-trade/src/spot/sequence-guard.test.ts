@@ -20,24 +20,6 @@ import { TradeService } from '../controls/test-admission.js';
 import type { Market } from './types.js';
 import { tradeLedgerOver } from '../trade-ledger.js';
 
-/**
- * THE ENGINE FORGOT, AND THE PROBE SAYS SO.
- *
- * `insertFillLeg` (#899) already refuses a reused sequence at settlement, so
- * nothing is mis-settled either way. What this guard changes is WHO FINDS OUT:
- * a load balancer reading `/ready`, or the first user whose order is refused.
- *
- * The assertions are about the answers that are easy to get wrong: behind,
- * ahead, a missing book after fills already exist, and a market that has
- * never traded. A missing book on a market that already has fills is a
- * regression. It is not an unjudged skip, and the next submit must not start
- * the counter again.
- */
-
-/**
- * Depth reports either a live counter or no book. Submit, if reached, starts
- * a fresh counter at 1 and can hand that sequence to a new match.
- */
 class RestartProbe implements MatchingClient {
   submits = 0;
 
@@ -200,7 +182,6 @@ describe('svc-trade sequence-guard (H8a PG-hard)', () => {
     await ledger.post(recipes.deposit({ userId: BOB, assetId: 'BTC', amount: amt('10'), rail: 'test', railRef: `b-${Math.random()}` }));
   });
 
-  /** Record a settled fill at a chosen sequence, without going through the engine. */
   async function recordFillAt(sequence: number): Promise<void> {
     const orderId = `00000000-0000-4000-8000-${String(sequence).padStart(12, '0')}`;
     await sql`
@@ -228,7 +209,6 @@ describe('svc-trade sequence-guard (H8a PG-hard)', () => {
   it('REPORTS a counter that is behind what we already settled', async () => {
     await recordFillAt(500);
 
-    // The engine came back with an empty journal and restarted at 3.
     const result = await guard(async () => 3);
 
     expect(result.regressions).toHaveLength(1);
@@ -241,8 +221,6 @@ describe('svc-trade sequence-guard (H8a PG-hard)', () => {
   it('is quiet when the engine is ahead, which is the healthy shape', async () => {
     await recordFillAt(500);
 
-    // Always ahead in a healthy system: the engine spends a sequence on every
-    // accept and cancel too, not only on fills.
     const result = await guard(async () => 812);
 
     expect(result.regressions).toHaveLength(0);
@@ -256,8 +234,6 @@ describe('svc-trade sequence-guard (H8a PG-hard)', () => {
   });
 
   it('does not judge a market that has never traded', async () => {
-    // No fills: there is nothing to be behind of, and a fresh engine at 0 is
-    // correct rather than corrupt.
     const result = await guard(async () => 0);
 
     expect(result.regressions).toHaveLength(0);
@@ -268,8 +244,6 @@ describe('svc-trade sequence-guard (H8a PG-hard)', () => {
   it('REPORTS a missing book when fills are already recorded', async () => {
     await recordFillAt(500);
 
-    // The book is gone. That is not an idle market: fills already name sequences.
-    // Counting it unjudged leaves /ready up, and the next submit starts the counter again.
     const result = await guard(async () => null);
 
     expect(result.regressions).toHaveLength(1);
@@ -384,7 +358,6 @@ describe('svc-trade sequence-guard (H8a PG-hard)', () => {
   it('judges the reply against a fill that settled while the depth probe was in flight', async () => {
     await recordFillAt(50);
     const probe = new RestartProbe(100, 'rest');
-    // The previous engine's delayed fill settles at 200 while the restarted engine answers 100.
     probe.depth = async () => {
       await recordFillAt(200);
       return { bids: [], asks: [], sequence: 100 };
@@ -421,7 +394,6 @@ describe('svc-trade sequence-guard (H8a PG-hard)', () => {
     const message = describeUnavailable(result.unavailable);
     expect(message).toContain('BTC/USDT');
     expect(message).not.toMatch(/journal|replay/i);
-    // /ready is unauthenticated through the edge: upstream response text stays in the log.
     expect(message).not.toContain('down');
     expect(message).not.toContain('/depth');
   });

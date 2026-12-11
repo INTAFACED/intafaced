@@ -25,16 +25,7 @@ registerProcessHooks(
   }),
 );
 
-/**
- * svc-campaigns: campaigns and joining them, task campaigns and their rewards, seasons, limited drops and the TGE claim.
- * This file is the process only: HTTP, the bus connection and shutdown. What the service is made of (its services,
- * recurring passes, bus subscriptions, readiness and boot warnings) is `wiring.ts`; a new feature changes that and its
- * own module, never this file (project-state#2730).
- */
-// The TEST age door (packages/service-kit test-age.ts): off unless TEST_AGE_DOOR=on, which refuses to start outside a
-// TEST stack, so it is read before anything opens.
 const testAgeDoor = testAgeDoorOpen(process.env);
-// TEST pay faults (test-pay-fault.ts): set only through the door below, which opens only where the age door does.
 const payFaults = new PayFaults();
 const sql = postgres(env.DATABASE_URL, {
   max: env.DATABASE_POOL_MAX,
@@ -47,8 +38,6 @@ const app = Fastify({ logger: { level: env.LOG_LEVEL }, maxParamLength: 5_000 })
 const wiring = wireCampaigns({ sql, log: app.log, s2sKey, payFaults });
 
 const appRouter = createCampaignsRouter(wiring.services);
-// svc-trade's fee-saver ask (`service.feeSaver`, J-campaigns-09) is a service call: the caller is named by its own key,
-// or by the shared secret where keys are not wired.
 const edgeContext = createEdgeContext({
   secret: env.EDGE_PRINCIPAL_SECRET,
   ...edgeTrustFromEnv(env),
@@ -75,8 +64,6 @@ app.get('/ready', async (_req, reply) => {
   }
 });
 
-// Its own plugin scope: the raw body its signature check needs is kept for this one route, and every other route reads
-// JSON as before.
 await app.register(async (scope) => {
   registerTestAgeDoor(scope, {
     open: testAgeDoor,
@@ -84,8 +71,6 @@ await app.register(async (scope) => {
     s2s: s2s.serviceVerifier && s2s.s2sMode ? { verifier: s2s.serviceVerifier, mode: s2s.s2sMode } : undefined,
     subjects: { reward: ageReward(sql), distribution: ageDistributionRun(sql) },
   });
-  // The TEST pay-fault door (J-campaigns-19 #1 #2): the next payment of one reward meets one fault on the TEST chain.
-  // Open only where the age door is, behind the same signed service call (svc-edge's own key refused).
   scope.post(TEST_PAY_FAULT_PATH, async (req, reply) => {
     const auth = verifyServiceRequest(req, {
       verifier: s2s.serviceVerifier,
@@ -115,7 +100,6 @@ await app.register(fastifyTRPCPlugin, {
   prefix: '/trpc',
   trpcOptions: {
     router: appRouter,
-    // The voucher attempt limit counts per source address: the one svc-edge resolved and forwarded as x-real-ip.
     createContext: ({ req }) => {
       const forwarded = req.headers['x-real-ip'];
       return { ...edgeContext(req), sourceAddress: (Array.isArray(forwarded) ? forwarded[0] : forwarded)?.trim() || null };
@@ -123,11 +107,6 @@ await app.register(fastifyTRPCPlugin, {
   } satisfies FastifyTRPCPluginOptions<CampaignsRouter>['trpcOptions'],
 });
 
-/**
- * The bus. A failed connect, or a failed attach of the first subscription group, closes the connection and is tried
- * again: the durable consumers pick the events up from their streams once they attach. Every later group attaches on its
- * own and, if its stream is missing, is tried again on its own while the rest keep running.
- */
 const BUS_RETRY_MS = 15_000;
 const retries = new Set<NodeJS.Timeout>();
 let stopping = false;

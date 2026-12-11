@@ -48,7 +48,6 @@ const BOB: &str = "22222222-2222-4222-8222-222222222222";
 const OPERATOR: &str = "88888888-8888-4888-8888-888888888888";
 const PATH: &str = "ops.customerPartnerBalances";
 
-/// svc-ledger, counting every read: the desk's partner-held read must never ask it.
 #[derive(Clone, Default)]
 struct Book(Arc<Mutex<usize>>);
 
@@ -193,7 +192,6 @@ fn encode(s: &str) -> String {
         .collect()
 }
 
-/// One call through the door: the status and the body.
 fn call(b: &Bank, user: &str, scopes: &[&str], path: &str, input: &str) -> (u16, Json) {
     let (method, url, body) = match door::call(path).map(|c| c.kind) {
         Some(Kind::Query) => (
@@ -270,8 +268,6 @@ fn who(user: &str) -> String {
     format!(r#"{{"userId":"{user}"}}"#)
 }
 
-/// A person held at the TEST partner with TEST 100 USDT in their main balance and a named space "Trip TEST"; their own
-/// `spaces.list` has been read once, as the owner's app does.
 fn partner_held(b: &Bank, user: &str) -> Vec<Json> {
     ok(call(
         b,
@@ -331,13 +327,11 @@ fn answers_each_partner_held_space_with_the_customers_own_figure_its_source_and_
         assert_eq!(s(row, "source"), s(figure, "source"));
         assert_eq!(s(row, "state"), "known");
         assert_eq!(row.get("staleAfterMs"), figure.get("staleAfterMs"));
-        // The TEST partner stamps each report with the time it was read: the desk's as-of is its own read's, never earlier.
         assert!(s(row, "asOf") >= s(held, "asOf"), "{}", row.compact());
         assert!(s(row, "asOf").ends_with('Z'));
     }
     let main = desk.iter().find(|r| s(r, "kind") == "primary").unwrap();
     assert_eq!(s(main, "balance"), "100");
-    // Read-only: no ledger read, no row written.
     assert_eq!(b.ledger.reads(), reads);
     assert_eq!(spaces_rows(&b), rows);
 }
@@ -361,7 +355,6 @@ fn says_stale_when_the_partners_figure_is_stale_and_refuses_by_name_when_it_is_n
     for r in &rows {
         assert_eq!(s(r, "state"), "stale", "{}", r.compact());
     }
-    // The same rule as the customer's own list.
     for mine in own_list(&b, ADA) {
         assert_eq!(
             s(mine.get("heldAt").unwrap().get("figure").unwrap(), "state"),

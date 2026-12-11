@@ -1,8 +1,3 @@
-/**
- * svc-trade's market analytics read (`GET /analytics/:symbol`, `services/svc-trade/src/spot/market-analytics.ts`) as the
- * customer's market analytics room reads it: one market's trades over a named window, the aggressor differential (taker
- * buys minus taker sells) and the range. Browser-safe (zod only). Amounts stay strings.
- */
 import { z } from 'zod';
 
 export const marketAnalyticsSchema = z.object({

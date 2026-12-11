@@ -31,12 +31,8 @@ import { snapshotOf, type ReputationCounters } from './reputation.js';
 import { BlockRfqService } from './block-rfq.js';
 import { MemoryBlockQuoteStore } from './block-rfq-store.js';
 
-// This file proves the blank-list refusal. Since OWNER 258 (1) a dev or test process with no env list screens with
-// the owner's unsigned rows (packages/config screening.ts), so the file keeps them out to stay on the blank list.
 process.env.INTAFACED_UNSIGNED_SANCTIONS_ROWS = 'off';
 
-// Attributed local screening fixture: exercise downstream authorization and storage.
-// Explicit dev mode accepts this fixture; it is never a production sanctions list.
 beforeEach(() => {
   vi.stubEnv('INTAFACED_SANCTIONS_REGIONS', 'none');
   vi.stubEnv('INTAFACED_SANCTIONS_LIST_SOURCE', 'test-fixture:p2p-recovery');
@@ -44,34 +40,11 @@ beforeEach(() => {
 });
 afterEach(() => vi.unstubAllEnvs());
 
-/**
- * THE MOUNT BOUNDARY, for svc-p2p.
- *
- * Not a test of P2P behaviour — `p2p-service.test.ts` owns that. What this file
- * protects is the one property mounting `/trpc` depends on:
- *
- *   **reaching the port is not sufficient to become someone.**
- *
- * So it builds its context the way `index.ts` does — through `createEdgeContext`
- * over real request headers — rather than by handing the router a `Context`
- * object a test author wrote. A context literal would pass no matter how the
- * service derived its principal in production, which is precisely the bug the
- * decision exists to catch: it would still be green if `index.ts` went back to
- * `JSON.parse(req.headers['x-intafaced-principal'])`.
- *
- * `p2p` is `OPEN_BASIC` in the jurisdiction matrix, so `basic` is the tier floor
- * and neither `p2p:read` nor `p2p:write` is in `INTERACTIVE_ONLY_SCOPES`.
- */
-
 const SECRET = 'a-p2p-mount-test-edge-secret-long-enough';
 const USER = '11111111-1111-4111-8111-111111111111';
 /** Consumed-row requester. Distinct from the session principal on purpose. */
 const REQUESTER = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 
-/**
- * A consumed identity row. `approverId` null is legal on the wire contract.
- * The requester is never substituted in as the confirming operator.
- */
 function consumedApproval(approverId: string | null, requesterId = REQUESTER) {
   return {
     async consume() {
@@ -94,12 +67,6 @@ function consumedApproval(approverId: string | null, requesterId = REQUESTER) {
   };
 }
 
-/**
- * Copy of `apps/customer/src/features/pay/schemas.ts` `offerSchema` (and its
- * `amount` string). The live board parses `offers.list` with `z.array` of
- * this object. Extra service fields are stripped; a `{ offers, nextCursor }`
- * envelope is not an array and fails the parse.
- */
 const customerAmount = z
   .string()
   .refine((value) => {
@@ -145,10 +112,8 @@ function principal(overrides: Partial<Principal> = {}): Principal {
   } as Principal;
 }
 
-/** No credentials of any kind — a caller who simply found the port. */
 const anonymous = () => edgeContext({ headers: { 'x-intafaced-region': 'DE' }, id: 'req-anon' });
 
-/** A principal the edge really vouched for. */
 function signed(p: Principal = principal()) {
   const raw = encodePrincipal(p);
   return edgeContext({
@@ -161,10 +126,6 @@ function signed(p: Principal = principal()) {
   });
 }
 
-/**
- * The forgery. A principal asserted by the caller, with no signature — exactly
- * what a hand-rolled `JSON.parse` context would have believed.
- */
 function forged(p: Principal = principal()) {
   return edgeContext({
     headers: { 'x-intafaced-principal': encodePrincipal(p), 'x-intafaced-region': 'DE' },
@@ -188,7 +149,6 @@ function stubP2p(overrides: Partial<Record<string, unknown>> = {}) {
     }),
     assertNotBlocked: async () => undefined,
     payTimingOf: async () => ({ avgPaySecs: null, paySamples: 0 }),
-    // P-trade-orders-15: no reminders on a stubbed order, and the owner's figures unset.
     reminderState: async () => ({ count: 0, lastAt: null, nextAt: null, max: null }),
     mismatchReport: async () => null,
     paymentValidationBlocker: () => 'rail.bank',
@@ -197,15 +157,6 @@ function stubP2p(overrides: Partial<Record<string, unknown>> = {}) {
   } as unknown as P2pService;
 }
 
-/**
- * The instrument half of the router.
- *
- * Every method throws, deliberately: this file is about whether a caller gets
- * PAST the mount at all, and a stub that quietly returned `[]` would let a test
- * pass while the router happily disclosed payment details to an anonymous
- * caller. If anything here is ever reached by an unauthorised request, the test
- * that reached it fails loudly rather than assertively passing.
- */
 function stubInstruments(overrides: Partial<Record<string, unknown>> = {}) {
   const refuse = async () => {
     throw new Error('the mount let an unauthorised caller reach a payment instrument');
@@ -216,7 +167,6 @@ function stubInstruments(overrides: Partial<Record<string, unknown>> = {}) {
     revealOwn: refuse,
     revealForTrade: refuse,
     accessLogFor: refuse,
-    // The board's settlement profiles are about methods, not anyone's instrument: every method reads instant here.
     boardSettlements: async () => new Map(),
     ...overrides,
   } as unknown as InstrumentService;
@@ -242,8 +192,6 @@ function merchantStub(status: MerchantStatus | null) {
 
 describe('svc-p2p mount — authorisation', () => {
   it('refuses an anonymous caller on a scoped procedure, and reads nothing', async () => {
-    // Shaped like the ledger's: it does not assert on a message, it asserts the
-    // service was never asked to do the work.
     let read = false;
     const p2p = stubP2p({
       listOffers: async () => {
@@ -258,13 +206,6 @@ describe('svc-p2p mount — authorisation', () => {
     expect(read).toBe(false);
   });
 
-  /**
-   * THE ONE THAT MATTERS.
-   *
-   * A caller who writes their own principal header gets nothing. If this fails,
-   * the mount is trusting caller-supplied claims and every scope check in the
-   * service — including the ones guarding escrow release — is decorative.
-   */
   it('refuses a self-asserted principal, however privileged it claims to be', async () => {
     const ctx = forged(principal({ scopes: ['p2p:read', 'p2p:write', 'admin:treasury'], tier: 'full', mfa: true }));
     expect(ctx.principal).toBeNull();
@@ -275,8 +216,6 @@ describe('svc-p2p mount — authorisation', () => {
   });
 
   it('accepts a principal the edge signed', async () => {
-    // Without this the UNAUTHORIZED assertions above would also pass on a
-    // router that refuses everyone.
     await expect(routerFor(stubP2p()).createCaller(signed()).offers.list({ limit: 50 })).resolves.toEqual([]);
   });
 
@@ -441,15 +380,6 @@ describe('svc-p2p mount — authorisation', () => {
     await expect(caller.instruments.accessLog({ limit: 100 })).resolves.toEqual([]);
   });
 
-  /**
-   * The payment-instrument surface, at the mount.
-   *
-   * `instrument-service.test.ts` proves that a non-counterparty is refused.
-   * This proves the layer in front of it: a caller with no credentials at all
-   * never reaches the code that would make that decision. The stub throws on
-   * every method, so "the service was never asked" is asserted by the absence
-   * of that error rather than by a flag.
-   */
   it('refuses an anonymous caller on every payment-instrument path', async () => {
     const caller = routerFor(stubP2p()).createCaller(anonymous());
 
@@ -460,13 +390,6 @@ describe('svc-p2p mount — authorisation', () => {
     await expect(caller.trades.paymentInstrument({ tradeId: USER })).rejects.toMatchObject({ code: 'UNAUTHORIZED' });
   });
 
-  /**
-   * A session may not register what a market's payment rails require.
-   *
-   * `admin:compliance` guards the registry because a wrong field list produces
-   * instruments that look complete and cannot be paid — the same class of
-   * content as a sanctions list, and equally not a user's to write.
-   */
   it('refuses a normal session on the operator method registry', async () => {
     const caller = routerFor(stubP2p()).createCaller(signed(principal({ scopes: ['p2p:read', 'p2p:write'] })));
 
@@ -711,10 +634,6 @@ describe('svc-p2p mount — instruments.methods schema dual-control', () => {
     expect(calls).toEqual([]);
   });
 
-  /**
-   * Identity stores one payload hash. Consume accepts that hash and refuses
-   * any other, the same rule as action_approval.payload_mismatch.
-   */
   function hashBoundApproval(payloadHash: string): ActionApprovalConsumer {
     return {
       async consume(input) {
@@ -839,8 +758,6 @@ describe('svc-p2p mount — instruments.methods schema dual-control', () => {
   });
 
   it('binds the cash and payment-note rules to the approval: the approved rules register, other rules refuse', async () => {
-    // P-ads-merchant-19: rules make a method cash in person (a locked price, its own release window), so a second
-    // person approves them with the fields; a register that sends none hashes as before.
     const fields = [{ key: 'iban', label: 'IBAN' }];
     const noteRules = { guidance: 'Write only the order number.', forbidden: ['USDT'] };
     const cashRules = { meetingGuidance: 'Meet in public.', proof: 'Count together.', releaseWindowSeconds: 600 };
@@ -874,11 +791,6 @@ describe('svc-p2p mount — instruments.methods schema dual-control', () => {
     expect([...swapped.calls, ...dropped.calls]).toEqual([]);
   });
 
-  /**
-   * `registerMethodSchema` stores `parseFieldSpecs`, not the request array.
-   * Key case, label whitespace, and a non-boolean `required` all change on
-   * the way in. An approval of the raw list did not bind the row that lands.
-   */
   const rawIbanFields = [{ key: 'IBAN', label: ' IBAN ', required: 'no' }];
   const storedIbanFields = [{ key: 'iban', label: 'IBAN', required: true }];
 
@@ -1032,7 +944,6 @@ describe('svc-p2p mount — merchant API access', () => {
     for (const [name, call] of doors) {
       await expect(call(), name).rejects.toMatchObject({ code: 'FORBIDDEN', message: expect.stringMatching(/approved merchant/i) });
     }
-    // The one door a refused key may still read: why it was refused.
     await expect(caller.merchants.apiAccess()).resolves.toMatchObject({
       eligible: false,
       credential: 'api_key',
@@ -1167,14 +1078,6 @@ describe('svc-p2p mount — merchant API access', () => {
   });
 });
 
-/**
- * THE MODERATOR SURFACE.
- *
- * Two separate promises, both asserted here because they fail in opposite
- * directions: the queue must not be readable by a user session (it contains
- * other people's disputes), and the evidence a PARTY gets back must be their
- * own (it is filed by, and about, the person they are in dispute with).
- */
 describe('svc-p2p mount — the moderator queue', () => {
   const SELLER = USER;
   const BUYER = '33333333-3333-4333-8333-333333333333';
@@ -1222,9 +1125,6 @@ describe('svc-p2p mount — the moderator queue', () => {
   }
 
   it('honest-refuses the queue when no moderator auth is configured', async () => {
-    // Empty allowlist + no admin:compliance = moderation unreachable. FORBIDDEN
-    // would lie that the caller is missing a scope; the deployment is what is
-    // missing a human (D-S-08).
     const seen = { asModerator: 0 };
     const ctx = signed(principal({ scopes: ['p2p:read', 'p2p:write'] }));
 
@@ -1268,9 +1168,6 @@ describe('svc-p2p mount — the moderator queue', () => {
     const page = await createP2pRouter(disputesStub(), stubInstruments()).createCaller(ctx).disputes.list({ limit: 50 });
 
     expect(page.disputes).toHaveLength(1);
-    // Evidence rides the QUEUE, not only `.get`. A triage list that cannot show
-    // what is alleged costs a round trip per row, which is how a queue stops
-    // being used at all.
     expect(page.disputes[0]!.evidence.map((e) => e.submittedBy)).toEqual([BUYER, SELLER]);
     expect(page.disputes[0]!.overdue).toBe(true);
   });
@@ -1291,11 +1188,7 @@ describe('svc-p2p mount — the moderator queue', () => {
   });
 
   it('gives a PARTY only the evidence they filed themselves', async () => {
-    // Their counterparty's submissions are free-form text about them, filed by
-    // someone they are in dispute with, with no redaction and no erase path.
-    // Handing that back is a product decision with a legal shadow; it is not
-    // made here by accident.
-    const ctx = signed(principal({ scopes: ['p2p:read'] })); // SELLER
+    const ctx = signed(principal({ scopes: ['p2p:read'] }));
     const got = await createP2pRouter(disputesStub(), stubInstruments()).createCaller(ctx).disputes.get({ tradeId: dispute.tradeId });
 
     expect(got.evidence).toHaveLength(1);
@@ -1308,8 +1201,6 @@ describe('svc-p2p mount — the moderator queue', () => {
     const got = await createP2pRouter(disputesStub(seen), stubInstruments()).createCaller(ctx).disputes.get({ tradeId: dispute.tradeId });
 
     expect(got.evidence).toHaveLength(2);
-    // The stamped read, not the plain one: "a human reached this dispute" is
-    // only a fact if reaching it writes something down.
     expect(seen.asModerator).toBe(1);
   });
 
@@ -1342,7 +1233,6 @@ describe('svc-p2p mount — the moderator queue', () => {
   });
 
   it('never lets a normal session resolve a dispute when moderation is unconfigured', async () => {
-    // Money path: resolve moves escrow. Empty allowlist must refuse before the service runs.
     let resolved = 0;
     const p2p = stubP2p({
       resolveDispute: async () => {
@@ -1589,8 +1479,6 @@ describe('svc-p2p mount — trade/dispute read IDOR', () => {
   };
 
   it("hides another pair's trade as the same NOT_FOUND as a missing trade", async () => {
-    // FORBIDDEN, or a different sentence, would confirm the trade id exists.
-    // ADR 2026-08-04: absent and not-yours are byte-identical.
     const ctx = signed(principal({ userId: STRANGER, sub: STRANGER, scopes: ['p2p:read'] }));
     const shape = async (p2p: P2pService) => {
       try {
@@ -1639,7 +1527,6 @@ describe('svc-p2p mount — trade/dispute read IDOR', () => {
         .createCaller(ctx)
         .trades.get({ tradeId });
     const fifty = parseAmount('50');
-    // Open: nothing has been paid out, so there is no split to show.
     expect(await read({ amount: fifty })).toMatchObject({
       displayStatus: 'waiting_for_buyer_to_pay',
       feeBps: 100,
@@ -1648,13 +1535,10 @@ describe('svc-p2p mount — trade/dispute read IDOR', () => {
     });
     const done = await read({ amount: fifty, status: 'released', resolution: 'released', resolutionReason: 'confirmed' });
     expect(done).toMatchObject({ displayStatus: 'completed', fee: '0.5', netAmount: '49.5' });
-    // A refund returns the whole escrow to the seller: no fee was taken.
     const refunded = await read({ amount: fifty, status: 'cancelled', resolution: 'refunded', resolutionReason: 'timeout.escrowed' });
     expect(refunded).toMatchObject({ displayStatus: 'cancelled_by_timeout', fee: null, netAmount: null });
-    // The ledger ceils the fee, so the buyer's share is never rounded up.
     const odd = await read({ amount: parseAmount('0.000000000000000003'), feeBps: 1, status: 'released', resolution: 'released' });
     expect(odd).toMatchObject({ fee: '0.000000000000000001', netAmount: '0.000000000000000002' });
-    // A split that leaves the buyer nothing is one the release refuses; the read names none rather than a zero payout.
     const nothing = await read({ amount: 1n, feeBps: 1, status: 'released', resolution: 'released' });
     expect(nothing).toMatchObject({ fee: null, netAmount: null });
     expect(await read({ amount: fifty, feeBps: 0, status: 'released', resolution: 'released' })).toMatchObject({
@@ -1728,8 +1612,6 @@ describe('svc-p2p mount — the public surface', () => {
   });
 
   it('discloses moderationConfigured on health when an allowlist is set — never reachable', async () => {
-    // Clients must not imply a watcher when none is staffed. Named ids are
-    // config, not a live probe — health must not sell them as reachable.
     const caller = createP2pRouter(stubP2p(), stubInstruments(), undefined, {
       moderatorUserIds: [USER],
     }).createCaller(anonymous());
@@ -1746,9 +1628,6 @@ describe('svc-p2p mount — the public surface', () => {
   });
 
   it('discloses offerLimitsConfigured on health when ceilings are armed', async () => {
-    // Same honesty pattern as moderationConfigured: a badge must not imply a
-    // higher limit while env ceilings are unset. Health is public so probes
-    // never need a scoped read to learn the posture.
     const { parseAmount } = await import('@intafaced/ledger-client');
     const caller = createP2pRouter(stubP2p(), stubInstruments(), undefined, {
       offerLimits: {
@@ -1771,8 +1650,6 @@ describe('svc-p2p mount — the public surface', () => {
 
 describe('svc-p2p mount — late settlements ops', () => {
   it('refuses the late-settlements list without admin:compliance', async () => {
-    // Operator surface for committed-but-unsettled decisions. Not either party's
-    // p2p:write — that would let a party inventory the whole house's backlog.
     let listed = 0;
     const p2p = stubP2p({
       listLateSettlements: async () => {
@@ -1824,8 +1701,6 @@ describe('svc-p2p mount — late settlements ops', () => {
 
 describe('svc-p2p mount — offer methods shape', () => {
   it('refuses an offer whose methods are not matchable ids', async () => {
-    // methodAllowed only matches strings or {id}. Boarding junk would create
-    // an active offer that can never be taken — a free stall of inventory.
     let created = 0;
     const p2p = stubP2p({
       createOffer: async () => {
@@ -1845,7 +1720,6 @@ describe('svc-p2p mount — offer methods shape', () => {
           price: '1',
           minAmount: '10',
           maxAmount: '100',
-          // TS wire type forbids bare `{}`; cast so we still prove runtime zod refuses it.
           methods: [{} as { id: string }],
         }),
     ).rejects.toMatchObject({ code: 'BAD_REQUEST' });

@@ -14,27 +14,8 @@ import { recipePosterOver, type PostRecipeCall, type RecipePoster } from '@intaf
 import type { ServiceAuthMode, ServiceSigner } from '@intafaced/contracts';
 import { serviceCallSigner } from '@intafaced/contracts/service-auth-http';
 
-/**
- * Budget for svc-ledger's `postRecipe` door and original-key receipt verification reads.
- *
- * The affiliate payout (`postAffiliatePayout`) posts a sweep then a payout for each leg of the plan, one after another.
- * The plan is at most `MAX_PAYOUT_TIER_DEPTH` (5) legs, so at most 10 posts. NO database transaction is open around any
- * of them: the plan is read first, the single-use approval is consumed, then the posts run. So the budget protects the
- * caller (an operator's `affiliates.payout` call, or a producer service's best-effort `/internal/affiliates/payout`
- * waiting on identity) and the connection pool, not an idle-in-transaction timer (the shared `createDb` default is 60s;
- * svc-identity's own pool in `index.ts` sets none, so there is no tighter config to anchor to).
- *
- *   - postRecipe: 10s per attempt, 2 retries, 25s for the whole call including backoffs. Retrying is safe because the
- *     same body is the same recipe key, which the ledger answers with the original transaction (every key is derived from
- *     the fee event and the beneficiary row, never from a clock), or refuses a different body (`ledger.idempotency_conflict`).
- *
- * Worst case for a full plan is 10 x 25s, which only a ledger that is down for the whole fan-out reaches; the first post
- * that exhausts its budget throws and stops the fan-out, so a dead ledger costs one 25s budget, not ten. A crash or throw
- * mid-fan-out leaves the tree partially paid, and re-running the same plan completes it paying nobody twice (the keys).
- */
 const POST_BUDGET = { timeoutMs: 10_000, retries: 2, deadlineMs: 25_000 } as const;
 
-/** One booked entry from a ledger receipt — real fields only, never invented entry id or zero balanceAfter. */
 export type VerifiedReceiptEntry = {
   readonly accountId: string;
   readonly assetId: string;
@@ -42,7 +23,6 @@ export type VerifiedReceiptEntry = {
   readonly amount: Amount;
 };
 
-/** Original-key transaction receipt returned by receipt lookup — real fields only, never invented id or balanceAfter. */
 export type VerifiedTxReceipt = {
   readonly id: string;
   readonly idempotencyKey: string;
@@ -53,15 +33,6 @@ export type VerifiedTxReceipt = {
   readonly entries: readonly VerifiedReceiptEntry[];
 };
 
-/**
- * Narrow ledger capability for svc-identity's affiliate payouts:
- *   - `postRecipe`: post named recipes (`sweepFeesToRewards`, `rewardPay`) with strict entry validation;
- *   - `getTxReceiptByKey`: read-only original-key receipt lookup to reconcile lost acknowledgements;
- *   - `resolveAccountId`: read-only account-id resolution for receipt account matching (discards balance amounts).
- *
- * Deliberately exposes NO raw `post`, NO `balance`, NO `balances`, and NO arbitrary `getTx`: svc-identity
- * stores no balances and never reads balance amounts.
- */
 export interface AffiliatePayoutLedger extends RecipePoster {
   getTxReceiptByKey(idempotencyKey: string): Promise<VerifiedTxReceipt | null>;
   resolveAccountId(ref: AccountRef): Promise<string | null>;
@@ -141,20 +112,6 @@ function lookupError(path: string, detail: string): Error {
   return new Error(`${LOOKUP_INVALID_MESSAGE} (${path}: ${detail})`);
 }
 
-/**
- * svc-identity's client for svc-ledger: the shared signed transport for `postRecipe`,
- * original-key receipt reconciliation (`txByKey` -> `txById`), and account-id resolution.
- *
- * §0.6 / §2: svc-identity stores no balances and owns none of the balance graph. The one money path it has is the
- * affiliate / IB fan-out: it names a recipe (`sweepFeesToRewards`, `rewardPay`) and its inputs, and the ledger builds the
- * post. svc-identity never assembles entries, holds no raw `post`, and never exposes balance amounts.
- *
- * Service credentials (§2, L2-6): the shared transport signs the exact bytes it sends, once per attempt, so a captured
- * header stops working after the skew window and a service-only signature cannot be replayed against another body.
- *
- * Both post acknowledgements and receipt lookups require real booked entries with non-blank accountId and assetId, and
- * never invent entry IDs, blank fields, or zero `balanceAfter`.
- */
 export function createLedgerClient(
   baseUrl: string,
   internalSecret: string,
@@ -163,8 +120,6 @@ export function createLedgerClient(
   const callTransport = createLedgerTransport({
     baseUrl,
     sign: serviceCallSigner({ service: 'svc-identity', audience: 'svc-ledger', legacySecret: internalSecret, s2s }),
-    // Resolved per call, not captured at construction: whatever instruments or replaces the global `fetch` after this
-    // client is built (telemetry, a test door) still sees every ledger call.
     fetch: (input, init) => globalThis.fetch(input, init),
     ...POST_BUDGET,
   });
@@ -244,10 +199,6 @@ export function createLedgerClient(
   };
 }
 
-/**
- * In-process `AffiliatePayoutLedger` over `MemoryLedger` for unit tests: posts with the same `postRecipeRequest`
- * builder as svc-ledger's door, reads receipts by original key with real fields only, and resolves account IDs.
- */
 export function affiliatePayoutLedgerOver(ledger: MemoryLedgerBook): AffiliatePayoutLedger {
   const poster = recipePosterOver(ledger);
   return {

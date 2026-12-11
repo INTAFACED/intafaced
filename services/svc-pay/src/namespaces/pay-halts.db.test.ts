@@ -60,7 +60,6 @@ const ctxOf = (principal: Principal | null, service: string | null = null): Cont
   requestId: id(),
   forwardedPrincipal: principal ? { raw: 'test-principal', signature: 'test-signature', region: 'DE' } : undefined,
 });
-/** Identity answers "enabled" only for the founders listed. */
 const fetcherFor = (founders: string[]) =>
   vi.fn<typeof fetch>(async (_url, init) => {
     const body = JSON.parse(String((init as RequestInit).body)) as { userId: string };
@@ -313,7 +312,6 @@ describe('payHalts.* with a real halt store', () => {
       ]) {
         expect(wire).not.toContain(leak);
       }
-      // Without a merchant id: the global switches only.
       const global = await merchantCaller.payHalts.status({});
       expect(global.states.every((s) => s.target.level === 'global')).toBe(true);
     });

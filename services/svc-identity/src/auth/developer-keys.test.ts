@@ -73,7 +73,6 @@ describe('agent keys (J-developer-15 #5): tagged and restricted at create', () =
     expect(agent.kind).toBe('agent');
     expect(personal.kind).toBe('personal');
     expect(agent.fingerprint).not.toBe(personal.fingerprint);
-    // A personal key keeps the settings permission the agent key may not hold.
     expect(checkCreate({ name: 'mine', scopes: ['identity:write'] }, session, now).scopes).toEqual(['identity:write']);
   });
 });

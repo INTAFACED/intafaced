@@ -8,31 +8,22 @@ import { FEE_REVENUE_PATHS, RECIPES_TOUCHING_HOUSE_FEES, type FeeRevenueClosure 
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 
-/** Recipe source files (not tests) under this directory. */
 function recipeSourceFiles(): string[] {
   return readdirSync(HERE)
     .filter((name) => name.endsWith('.ts') && !name.endsWith('.test.ts') && name !== 'fee-revenue-map.ts')
     .map((name) => join(HERE, name));
 }
 
-/**
- * Re-derive which exported recipe functions mention `houseFees(` in source.
- * A new fee-touching recipe that is not on the matrix fails the suite —
- * that is the closed-matrix gate (D26-P0-09).
- */
 function recipesTouchingHouseFeesFromSource(): RecipeName[] {
   const registry = new Set(Object.keys(recipes) as RecipeName[]);
   const found = new Set<RecipeName>();
 
   for (const file of recipeSourceFiles()) {
     const src = readFileSync(file, 'utf8');
-    // Strip block comments so chargeback's "why not houseFees" prose does not count.
     const code = src.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '');
     const fnNames = [...code.matchAll(/export function ([a-zA-Z][a-zA-Z0-9]*)\s*\(/g)].map((m) => m[1]!);
     for (const name of fnNames) {
       if (!registry.has(name as RecipeName)) continue;
-      // Function body: from this export to the next export function/const, or EOF.
-      // Match the whole name: `feeGiveBackOwe` must not find `feeGiveBackOwedAccount` first.
       const start = code.search(new RegExp(`export function ${name}\\s*\\(`));
       if (start < 0) continue;
       const rest = code.slice(start);
@@ -91,7 +82,6 @@ describe('D26-P0-09 fee + revenue recipe map', () => {
   });
 
   it('no matrix recipe row invents a name outside the registry export', () => {
-    // Belt: RECIPES_TOUCHING_HOUSE_FEES itself must be a subset of registry.
     for (const name of RECIPES_TOUCHING_HOUSE_FEES) {
       expect(typeof recipes[name]).toBe('function');
     }

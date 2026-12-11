@@ -3,19 +3,7 @@ import { VenueRefusalError, isTestVenue } from '@intafaced/venue-contracts';
 import type { PreparedActionStore } from './prepared-action-store.js';
 import type { UserVenueDoor } from './user-venue-door.js';
 
-/**
- * THE OPERATOR'S ROUTING VIEW (J-derivatives-28 #6; spec D-venue-05): our users' routed volume and builder fees by venue,
- * and house exposure "none: routed".
- *
- * What we routed is our own record (the door's signed order actions). Every figure of what came of it is the venue's:
- * the fills the venue reports for those orders' client ids in the period, their notional at the fill price and the
- * builder fee the venue charged on each. We hold no position, so house exposure is the literal `none: routed`, never a
- * figure computed from a book of our own. A venue that can't be read is a down row with its reason, and the totals say
- * they leave it out. Nothing here posts or moves money.
- */
-
 export const HOUSE_EXPOSURE_ROUTED = 'none: routed' as const;
-/** The most routed orders one report reads (newest first); a report that reached it says so. */
 const ROUTED_ORDERS_LIMIT = 5_000;
 
 export interface AssetTotal {
@@ -29,12 +17,9 @@ export interface VenueRoutingRow {
   readonly test: boolean;
   readonly state: 'up' | 'down';
   readonly reason: string | null;
-  /** Orders we routed to this venue that filled in the period (by the venue's fills). */
   readonly orders: number;
   readonly fills: number;
-  /** Fill notional by quote asset (price × amount, as the venue reports each fill). */
   readonly volume: readonly AssetTotal[];
-  /** Our builder fee the venue charged on those fills, by fee asset. */
   readonly builderFees: readonly AssetTotal[];
   readonly houseExposure: typeof HOUSE_EXPOSURE_ROUTED;
   readonly asOf: Date | null;
@@ -44,12 +29,10 @@ export interface VenueRoutingReport {
   readonly from: Date;
   readonly to: Date;
   readonly venues: readonly VenueRoutingRow[];
-  /** Venue ids left out of the totals because they could not be read. */
   readonly totalsExclude: readonly string[];
   readonly volume: readonly AssetTotal[];
   readonly builderFees: readonly AssetTotal[];
   readonly houseExposure: typeof HOUSE_EXPOSURE_ROUTED;
-  /** True when the routed-order read reached its limit, so older orders' fills may be missing. */
   readonly truncated: boolean;
 }
 
@@ -172,7 +155,6 @@ function down(venueId: string, displayName: string | null, err: unknown, test = 
   };
 }
 
-/** An amount by asset as it travels: a decimal string, never a number or a bigint (floor rule 2). */
 export interface AssetTotalWire {
   readonly asset: string;
   readonly amount: string;
@@ -194,7 +176,6 @@ export type VenueRoutingReportWire = Omit<VenueRoutingReport, 'from' | 'to' | 'v
 
 const wireTotals = (list: readonly AssetTotal[]): AssetTotalWire[] => list.map((t) => ({ asset: t.asset, amount: formatAmount(t.amount) }));
 
-/** The report as the operator console reads it over tRPC: amounts as decimal strings, times as ISO strings. */
 export function routingReportWire(r: VenueRoutingReport): VenueRoutingReportWire {
   return {
     ...r,

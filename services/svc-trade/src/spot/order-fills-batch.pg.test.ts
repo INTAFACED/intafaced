@@ -1,7 +1,3 @@
-/**
- * #4677: the order reads take every fill of several orders in one read (`everyFillOfOrders`), so an order's cost,
- * average and fee are what its fills paid. Only the caller's own fills come back, grouped by order, oldest first.
- */
 import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -85,7 +81,6 @@ describe('everyFillOfOrders (PG-hard)', () => {
     await insert('f0000000-0000-4000-8000-000000000002', a.id, ALICE, 2, '0.4', '20', '2026-01-01T00:00:02Z');
     await insert('f0000000-0000-4000-8000-000000000001', a.id, ALICE, 1, '0.6', '30', '2026-01-01T00:00:01Z');
     await insert('f0000000-0000-4000-8000-000000000003', b.id, ALICE, 3, '1', '50', '2026-01-01T00:00:03Z');
-    // Someone else's row on a's id is never the caller's fill.
     await insert('f0000000-0000-4000-8000-000000000004', a.id, BOB, 4, '9', '450', '2026-01-01T00:00:04Z');
 
     const got = await trade.everyFillOfOrders(alice, [a.id, b.id, c.id]);

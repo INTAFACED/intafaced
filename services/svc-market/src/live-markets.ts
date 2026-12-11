@@ -1,8 +1,3 @@
-/**
- * Q-market leftover: listing which assets is owner SOCKET (P0-06).
- * A door that lists live markets without an owner pin is a lie.
- * Presence-only pin — never parsed as a coin/market list. Do not invent the set.
- */
 import { MarketError } from './vendor-service.js';
 
 export const MARKET_LISTING_PIN_ENV = 'MARKET_LISTING_PIN' as const;
@@ -25,10 +20,6 @@ function readOwnerListingPin(env: NodeJS.ProcessEnv = process.env): unknown {
   return env[MARKET_LISTING_PIN_ENV];
 }
 
-/**
- * Public live-market catalogue. Never returns a market id.
- * Unpinned / IEEE refuse by name. Pin present still refuses the set (SOCKET).
- */
 export function listLiveMarkets(env: NodeJS.ProcessEnv = process.env): never {
   const pin = readOwnerListingPin(env);
   if (typeof pin === 'number') {

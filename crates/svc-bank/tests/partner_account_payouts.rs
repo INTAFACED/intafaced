@@ -49,7 +49,6 @@ impl Suite {
         Some(s)
     }
 
-    /// `services(partner)`'s door, on the ledger path.
     fn door(&self, partner: Option<Partner>) -> BankDoor {
         door(
             &self.db,
@@ -66,7 +65,6 @@ impl Suite {
         self.door(Some(sim(None)))
     }
 
-    /// A door whose TEST partner bank holds Ada's money: 50 USDT in her main balance.
     fn held_at_partner(&self) -> BankDoor {
         let d = door(
             &self.db,
@@ -83,7 +81,6 @@ impl Suite {
         d
     }
 
-    /// A linked account the partner verified, linked `hours_ago` hours ago (past the 24-hour cooling-off by default).
     fn usable(&self, d: &BankDoor) -> String {
         let input = r#"{"label":"TEST salary account","holderName":"TEST Holder","iban":"GB82WEST12345698765432"}"#;
         let a = mutate(d, ADA, STEPPED, "linkedAccounts.link", input).ok();
@@ -103,8 +100,6 @@ impl Suite {
             .unwrap();
     }
 
-    /// A request written `processing` five minutes ago, as if the process stopped right after; `booked` posts its
-    /// hold too.
     fn left(&self, account: &str, booked: bool) -> String {
         let request = uuid();
         self.db
@@ -246,8 +241,6 @@ fn sha256_hex(text: &str) -> String {
         .collect()
 }
 
-// The TEST partner bank, as the partner-held cases drive it.
-
 fn custody(d: &BankDoor, on: &str) {
     mutate(
         d,
@@ -315,7 +308,6 @@ fn partner_move(d: &BankDoor, key: &str, from: AccountRef, to: AccountRef, value
         .unwrap();
 }
 
-/// Forty-five of the fifty go to a space, so a twenty asked before it can no longer be taken.
 fn drain(d: &BankDoor) {
     let space = AccountRef {
         space_id: Some("TEST-space".to_owned()),
@@ -335,7 +327,6 @@ fn move_by_key(d: &BankDoor, key: &str) -> Option<String> {
         .map(|m| m.id.clone())
 }
 
-/// A partner-held request as a quote read before the drain left it: priced, held at the partner, nothing taken.
 fn priced(s: &Suite, account: &str) -> String {
     let request = uuid();
     s.db.client()
@@ -349,8 +340,6 @@ fn priced(s: &Suite, account: &str) -> String {
     request
 }
 
-/// [`priced`], driven on by asking again with the same request: the drive is refused for funds. Its refusal and
-/// creation are `ago` old.
 fn drive_refused(s: &Suite, d: &BankDoor, account: &str, ago: &str) -> String {
     let request = priced(s, account);
     let kept = start(d, account, "20", &request);
@@ -372,7 +361,6 @@ fn drive_refused(s: &Suite, d: &BankDoor, account: &str, ago: &str) -> String {
     request
 }
 
-/// A driver that lost its lock makes the order move anyway, then crashes before giving it back.
 fn stray_move(d: &BankDoor, request: &str, fund_id: &str) {
     partner_fund(d, fund_id, "20");
     partner_move(
@@ -393,8 +381,6 @@ fn stray_checked(s: &Suite, id: &str) -> Option<i64> {
         .unwrap()
         .get(0)
 }
-
-// The partner verifies the account.
 
 #[test]
 fn only_through_the_partner_with_none_it_refuses_rail_bank_and_the_account_stays_unverified() {
@@ -419,7 +405,6 @@ fn only_through_the_partner_with_none_it_refuses_rail_bank_and_the_account_stays
             ("blocker", "bank.offramp_cooling_active"),
         ],
     );
-    // Again is the same answer; an account that is not linked (removed, or none) is not found.
     assert_eq!(f(&job_ok(verify(&d, &id)), "state"), "verified");
     assert_eq!(
         job_refused(verify(&d, &uuid())),
@@ -438,8 +423,6 @@ fn only_through_the_partner_with_none_it_refuses_rail_bank_and_the_account_stays
         "bank.linked_account_not_found"
     );
 }
-
-// The quote.
 
 #[test]
 fn a_usable_account_shows_the_partners_fee_and_what_arrives_with_its_test_label_an_unverified_one_shows_neither()
@@ -468,7 +451,6 @@ fn a_usable_account_shows_the_partners_fee_and_what_arrives_with_its_test_label_
             ("standIn", "null"),
         ],
     );
-    // An amount the fee eats is not priced, so the partner is what stands in the way.
     s.created_ago(&id, "25 hours");
     assert_eq!(
         f(&quote(&d, "1", &id).ok(), "blocker"),
@@ -476,8 +458,6 @@ fn a_usable_account_shows_the_partners_fee_and_what_arrives_with_its_test_label_
     );
     assert_eq!(s.ledger.posts(), 1);
 }
-
-// Confirming.
 
 #[test]
 fn holds_the_amount_once_under_the_request_hands_it_to_the_partner_and_the_same_id_posts_nothing_twice()
@@ -576,8 +556,6 @@ fn a_request_left_before_its_hold_or_the_partner_is_driven_on_by_the_re_drive_jo
     );
 }
 
-// If it crashes partway.
-
 #[test]
 fn a_hold_the_ledger_booked_but_the_request_never_recorded_is_stamped_never_posted_twice() {
     let Some(s) = Suite::new() else { return };
@@ -665,15 +643,12 @@ fn with_nothing_held_and_no_partner_here_nothing_is_held_and_it_stays_processing
     );
     assert_eq!(s.ledger.held(ADA, &request), Amount::ZERO);
     assert_eq!(s.ledger.available(ADA), amount("50"));
-    // The hold lands late: the next drive with the partner back finds it and posts none again.
     s.ledger.post_ok(&hold(&request));
     let posts = s.ledger.posts();
     assert_eq!(redrive(&d, 10), vec![done(&request)]);
     assert_eq!(s.ledger.posts(), posts);
     assert_eq!(s.ledger.held(ADA, &request), amount("20"));
 }
-
-// The partner's answers.
 
 #[test]
 fn paid_the_hold_settles_to_the_payout_rail_once_and_the_receipt_is_signed_and_names_the_ledger_transaction()
@@ -695,7 +670,6 @@ fn paid_the_hold_settles_to_the_payout_rail_once_and_the_receipt_is_signed_and_n
     assert_eq!(s.ledger.held(ADA, &request), Amount::ZERO);
     assert_eq!(s.ledger.available(ADA), amount("30"));
     assert_ne!(s.ledger.rail(), Amount::ZERO);
-    // Nothing else can close it now.
     assert_eq!(
         job_refused(failed(&d, &request, "bank.payout_rejected")),
         "bank.ramp_conflict"
@@ -884,7 +858,6 @@ fn with_its_records_folder_the_stand_ins_own_word_on_its_rail_matches_the_payout
             ]
         })
         .collect();
-    // The payout carries the stand-in's own reference for it; the return has none of its own.
     let w = cash_out::withdrawal_id(&paid_out);
     let row = |k: String, dir: &str, a: &str, r: String| {
         [
@@ -908,7 +881,6 @@ fn with_its_records_folder_the_stand_ins_own_word_on_its_rail_matches_the_payout
             row(format!("{w}:returned"), "in", "5", "null".to_owned()),
         ]
     );
-    // The rail's own total, in the ledger's signed form for its boundary (out positive, in negative), against the ledger.
     let said: Amount = lines
         .iter()
         .map(|r| {
@@ -931,7 +903,6 @@ fn a_record_the_stand_in_cannot_write_stops_the_answer_before_anything_is_posted
     let id = s.usable(&d);
     let request = uuid();
     start(&d, &id, "10", &request);
-    // The rail already says otherwise about this payout: it would contradict itself, so nothing settles.
     std::fs::create_dir_all(&dir).unwrap();
     let line = Json::obj([
         ("label", Json::str("TEST")),
@@ -996,8 +967,6 @@ fn an_answer_for_no_cash_out_is_not_found() {
     );
 }
 
-// Partner-held: the partner bank holds the money and the ledger posts nothing.
-
 #[test]
 fn quotes_against_the_partner_balance_named_and_refuses_more_than_it_holds() {
     let Some(s) = Suite::new() else { return };
@@ -1055,7 +1024,6 @@ fn confirming_is_one_partner_move_under_the_order_key_the_same_client_reference_
         move_by_key(&d, &cash_out::move_key(&request)),
         Some(f(&first, "partnerMoveId"))
     );
-    // The ledger posts nothing for it, and the customer's ledger balance is untouched.
     assert_eq!(s.ledger.posts(), posts);
     assert_eq!(s.ledger.available(ADA), amount("50"));
 }
@@ -1070,8 +1038,6 @@ fn a_partner_balance_that_moved_after_the_quote_keeps_the_request_refused_nothin
     assert_eq!(at_partner(&d), "5");
 }
 
-/// The owner's lock, open; the n-th read (the n-th driver's, just before its partner move) says it arrived, then waits
-/// until the test lets that driver on.
 struct Gated {
     calls: std::sync::atomic::AtomicUsize,
     reached: Mutex<mpsc::Sender<usize>>,
@@ -1087,10 +1053,6 @@ impl SecurityLock for Gated {
     }
 }
 
-// The request's session lock lives on one connection. If that connection drops while the body runs (a failover, a reset
-// socket), Postgres frees the lock at once and the body carries on, on the pool's other connections. A replay of the
-// same request then drives it at the same time. A partner refusal keeps nothing under its key, so the replay's move
-// under that same key can be made after the first driver was refused.
 #[test]
 fn a_request_refused_while_its_lock_was_lost_never_leaves_the_money_taken_a_refused_request_took_nothing()
  {
@@ -1103,7 +1065,6 @@ fn a_request_refused_while_its_lock_was_lost_never_leaves_the_money_taken_a_refu
         reached: Mutex::new(reached_tx),
         open: vec![Mutex::new(wait_a), Mutex::new(wait_b)],
     };
-    // Room in the pool and the lock gate for two drivers at once, as two instances would have.
     let d = door(
         &s.db,
         &s.ledger,
@@ -1123,20 +1084,15 @@ fn a_request_refused_while_its_lock_was_lost_never_leaves_the_money_taken_a_refu
     let request = priced(&s, &id);
     let drive = || mutate(&d, ADA, STEPPED, "cashOut.start", &ask(&request, "20", &id));
     std::thread::scope(|t| {
-        // Driver A holds the request's lock and is about to ask the partner.
         let a = t.spawn(drive);
         assert_eq!(reached.recv(), Ok(0));
-        // A's lock connection drops: Postgres frees the lock, and A's body carries on.
         let dropped = s.db.count(
             "SELECT count(pg_terminate_backend(pid)) FROM pg_locks WHERE locktype = 'advisory' AND granted \
                AND database = (SELECT oid FROM pg_database WHERE datname = current_database())",
         );
         assert_eq!(dropped, 1);
-        // A replay of the same request takes the freed lock and finds it still processing.
         let b = t.spawn(drive);
         assert_eq!(reached.recv(), Ok(1));
-        // A's move is refused for funds and recorded so; then the money arrives and the replay makes its move under
-        // the same key.
         go_a.send(()).unwrap();
         drop(a.join().unwrap());
         partner_fund(&d, "cash-out-partner-fund-ada-3", "20");
@@ -1154,7 +1110,6 @@ fn a_request_refused_while_its_lock_was_lost_never_leaves_the_money_taken_a_refu
     let (status, recorded): (String, Option<String>) = (row.get(0), row.get(1));
     let moved = move_by_key(&d, &cash_out::move_key(&request));
     let found = (status, moved.is_some() && recorded == moved, at_partner(&d));
-    // Either the request took the money and says so, or it was refused and the money is still the customer's.
     assert!(
         [
             ("processing".to_owned(), true, "5".to_owned()),
@@ -1176,11 +1131,8 @@ fn a_refused_request_whose_move_a_crashed_driver_made_anyway_the_re_drive_job_gi
         "UPDATE bank.cash_out_requests SET drive_refused_at = now() WHERE id = $1::text::uuid",
         &request,
     );
-    // The money arrives, and a driver that lost its lock makes its move under the order key, then crashes before
-    // giving it back.
     stray_move(&d, &request, "cash-out-partner-fund-ada-4");
     assert_eq!(at_partner(&d), "5");
-    // Not yet a minute old: the job leaves it for a later pass.
     assert_eq!(redrive(&d, 10), Vec::<Outcome>::new());
     s.sql(
         "UPDATE bank.cash_out_requests SET drive_refused_at = now() - interval '2 minutes' WHERE id = $1::text::uuid",
@@ -1201,7 +1153,6 @@ fn a_refused_request_whose_move_a_crashed_driver_made_anyway_the_re_drive_job_gi
         (row.get::<_, String>(0), row.get::<_, Option<String>>(1)),
         ("refused".to_owned(), back)
     );
-    // Once: the next pass finds nothing, and the balance stays.
     assert_eq!(redrive(&d, 10), Vec::<Outcome>::new());
     assert_eq!(at_partner(&d), "25");
 }
@@ -1233,17 +1184,14 @@ fn more_refusals_than_the_limit_do_not_crowd_a_stray_move_out_and_an_unmoved_one
     let stray = drive_refused(&s, &d, &id, "40 minutes");
     stray_move(&d, &stray, "cash-out-partner-fund-ada-8697-1");
     assert_eq!(at_partner(&d), "5");
-    // Oldest first: the stray one, then the oldest unmoved.
     assert_eq!(redrive(&d, 2), vec![done(&stray)]);
     assert_eq!(at_partner(&d), "25");
-    // The next pass reads the two not yet checked; the one checked a moment ago is not asked again.
     let first_check = stray_checked(&s, &unmoved[0]);
     assert!(first_check.is_some());
     assert_eq!(redrive(&d, 2), Vec::<Outcome>::new());
     assert_eq!(redrive(&d, 2), Vec::<Outcome>::new());
     assert!(unmoved.iter().all(|u| stray_checked(&s, u).is_some()));
     assert_eq!(stray_checked(&s, &unmoved[0]), first_check);
-    // An hour on, a refusal still under a day old is asked again: a stray move may yet land.
     s.sql(
         "UPDATE bank.cash_out_requests SET stray_checked_at = now() - interval '61 minutes' WHERE id = $1::text::uuid",
         &unmoved[0],
@@ -1260,7 +1208,6 @@ fn a_request_refused_more_than_a_day_ago_is_still_read_until_a_check_a_day_after
     let d = s.held_at_partner();
     let id = s.usable(&d);
     drain(&d);
-    // Created and refused three days ago (a re-drive job down that long, or an old request re-driven), never checked.
     let old = drive_refused(&s, &d, &id, "3 days");
     let settled = drive_refused(&s, &d, &id, "3 days");
     s.sql(
@@ -1271,7 +1218,6 @@ fn a_request_refused_more_than_a_day_ago_is_still_read_until_a_check_a_day_after
     assert_eq!(redrive(&d, 10), vec![done(&old)]);
     assert_eq!(at_partner(&d), "25");
     assert!(move_by_key(&d, &cash_out::back_key(&old)).is_some());
-    // Settled: one checked a day after its refusal with no move is never read again.
     let checked = stray_checked(&s, &settled);
     assert_eq!(redrive(&d, 10), Vec::<Outcome>::new());
     assert_eq!(stray_checked(&s, &settled), checked);
@@ -1313,7 +1259,6 @@ fn paid_closes_it_with_no_ledger_post_the_receipt_names_the_partner_payout_and_i
         .map(|b| format!("{b:02x}"))
         .collect();
     assert_eq!(f(&r, "signature"), want);
-    // Once paid there is nothing to cancel or fail.
     assert_eq!(
         job_refused(cancelled(&d, &request, "bank.payout_cancelled_by_bank")),
         "bank.ramp_conflict"
@@ -1410,8 +1355,6 @@ fn with_the_partner_gone_an_answer_for_a_partner_held_cash_out_refuses_and_nothi
     assert_eq!(at_partner(&d), "30");
 }
 
-// The job doors themselves (`jobDoor` in `index.ts`).
-
 #[test]
 fn a_job_body_out_of_shape_is_400_before_any_work_and_the_re_drive_door_answers_its_counts() {
     let Some(s) = Suite::new() else { return };
@@ -1450,7 +1393,6 @@ fn a_job_body_out_of_shape_is_400_before_any_work_and_the_re_drive_door_answers_
         )
     );
     assert_eq!(s.ledger.held(ADA, &request), amount("20"));
-    // No body is an empty one: every key is missing.
     let (status, _) = job(&d, "/internal/jobs/payout-sim/paid", "");
     assert_eq!(status, 400);
 }

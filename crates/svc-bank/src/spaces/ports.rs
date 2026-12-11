@@ -17,19 +17,16 @@ use service_kit::json::{self, Json};
 use service_kit::money::{Amount, parse_amount};
 use service_kit::s2s::CallSigner;
 
-/// One ledger account (`AccountRef`), as the JSON body names it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct LedgerAccount {
     pub owner_type: &'static str,
     pub owner_id: String,
     pub asset_id: String,
     pub kind: &'static str,
-    /// The sub-identity within (owner, asset, kind): a stake pot's `bank:earn:<positionId>`; none for most accounts.
     pub purpose: Option<String>,
 }
 
 impl LedgerAccount {
-    /// `userAvailable`.
     pub fn user_available(user_id: &str, asset_id: &str) -> LedgerAccount {
         LedgerAccount {
             owner_type: "user",
@@ -40,7 +37,6 @@ impl LedgerAccount {
         }
     }
 
-    /// `subAccountAvailable`.
     pub fn sub_account_available(space_id: &str, asset_id: &str) -> LedgerAccount {
         LedgerAccount {
             owner_type: "subaccount",
@@ -51,7 +47,6 @@ impl LedgerAccount {
         }
     }
 
-    /// `earnStakeAccount`: `userStake(userId, assetId, 'bank:earn:<positionId>')`, one saving's stake pot.
     pub fn earn_stake(user_id: &str, asset_id: &str, position_id: &str) -> LedgerAccount {
         LedgerAccount {
             owner_type: "user",
@@ -62,7 +57,6 @@ impl LedgerAccount {
         }
     }
 
-    /// `earnPoolReserve`: `moduleAccount('bank', 'earn:<poolId>', assetId)`, what a pool can still pay.
     pub fn earn_pool_reserve(pool_id: &str, asset_id: &str) -> LedgerAccount {
         LedgerAccount {
             owner_type: "module",
@@ -73,7 +67,6 @@ impl LedgerAccount {
         }
     }
 
-    /// The account as JSON, in `AccountRef`'s key order; `purpose` only when it has one.
     pub fn json(&self) -> Json {
         let mut fields = vec![
             ("ownerType".to_owned(), Json::str(self.owner_type)),
@@ -88,7 +81,6 @@ impl LedgerAccount {
     }
 }
 
-/// One of an owner's balances (`balancesWire`): `purpose` is blank for none.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct LedgerBalance {
     pub asset_id: String,
@@ -107,45 +99,34 @@ pub struct HistoryRequest<'a> {
     pub cursor: Option<&'a str>,
 }
 
-/// One entry of a history page (`LedgerPageEntry`), as `createLedgerHistoryPages` keeps it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct HistoryEntry {
     pub tx_id: String,
     pub module: String,
     pub reason: String,
-    /// `debit` or `credit`.
     pub direction: String,
     pub amount: Amount,
     pub posted_at: String,
     pub asset_id: String,
-    /// The ledger's entry id when it sends one in shape (`^\d{1,19}$`); none otherwise.
     pub entry_id: Option<String>,
 }
 
-/// One page and the cursor of the next, none at the end.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct HistoryPage {
     pub entries: Vec<HistoryEntry>,
     pub next_cursor: Option<String>,
 }
 
-/// svc-ledger's reads. An `Err` is a read that failed; its words are for the log only.
 pub trait Ledger: Send + Sync {
-    /// `balance(ref)`.
     fn balance(&self, account: &LedgerAccount) -> Result<Amount, String>;
-    /// `balances(ownerType, ownerId)`.
     fn balances(&self, owner_type: &str, owner_id: &str) -> Result<Vec<LedgerBalance>, String>;
-    /// `listed()`: the registry's `assets`, every published row in any state.
     fn assets(&self) -> Result<Vec<Json>, String>;
-    /// `balance(ref).accountId`: the ledger's id for the account, `""` when it has none yet.
     fn account_id(&self, _account: &LedgerAccount) -> Result<String, String> {
         Err(UNWIRED.to_owned())
     }
-    /// `getTx`: a booked transaction by id, with its legs; none when not booked.
     fn tx_by_id(&self, _tx_id: &str) -> Result<Option<LedgerTx>, String> {
         Err(UNWIRED.to_owned())
     }
-    /// `getTxByKey`: the transaction booked under a business key, with its legs; none when the key is empty.
     fn tx_by_key(&self, _key: &str) -> Result<Option<LedgerTx>, String> {
         Err(UNWIRED.to_owned())
     }
@@ -153,9 +134,6 @@ pub trait Ledger: Send + Sync {
     fn history_page(&self, _request: &HistoryRequest<'_>) -> Result<HistoryPage, String> {
         Err(UNWIRED.to_owned())
     }
-    /// `postRecipe`: svc-ledger builds the post from a `packages/ledger-client` recipe and these business inputs, and
-    /// books it. svc-bank never assembles ledger entries itself. `key` is the business key the recipe builds from these
-    /// inputs: a receipt that names another is an unknown outcome, never a success.
     fn post_recipe(
         &self,
         _recipe: &str,
@@ -166,10 +144,8 @@ pub trait Ledger: Send + Sync {
     }
 }
 
-/// What a ledger nobody wired answers.
 pub const UNWIRED: &str = "svc-bank in Rust: no ledger is wired";
 
-/// A ledger nobody wired (the replay's stub): every read fails.
 pub struct NoLedger;
 
 impl Ledger for NoLedger {
@@ -184,13 +160,11 @@ impl Ledger for NoLedger {
     }
 }
 
-/// `READ_BUDGET`: 3 s an attempt, one retry, 5 s in all, the retry after 200 ms.
 const ATTEMPT_MS: u64 = 3_000;
 const RETRIES: u32 = 1;
 const DEADLINE_MS: u64 = 5_000;
 const RETRY_BASE_MS: u64 = 200;
 
-/// svc-ledger over HTTP, signed as svc-bank for audience svc-ledger.
 pub struct LedgerHttp {
     base: String,
     signer: CallSigner,
@@ -206,12 +180,10 @@ impl LedgerHttp {
         }
     }
 
-    /// `createLedgerTransport`'s `call` with the read budget.
     fn call(&self, path: &str, body: &Json) -> Result<Json, String> {
         self.call_with(path, body, READ).map_err(|f| f.message)
     }
 
-    /// `createLedgerTransport`'s `call`: the body serialised once, signed and sent per attempt, within `budget`.
     pub fn call_with(&self, path: &str, body: &Json, budget: Budget) -> Result<Json, CallFailure> {
         let payload = body.compact();
         let started = Clock::now();
@@ -280,7 +252,6 @@ impl LedgerHttp {
     }
 }
 
-/// A call's time budget (`POST_BUDGET`, `READ_BUDGET`).
 #[derive(Debug, Clone, Copy)]
 pub struct Budget {
     pub attempt_ms: u64,
@@ -288,28 +259,24 @@ pub struct Budget {
     pub deadline_ms: u64,
 }
 
-/// `READ_BUDGET`.
 pub const READ: Budget = Budget {
     attempt_ms: ATTEMPT_MS,
     retries: RETRIES,
     deadline_ms: DEADLINE_MS,
 };
 
-/// `HISTORY_BUDGET`: 8 s an attempt, one retry, 12 s in all.
 pub const HISTORY: Budget = Budget {
     attempt_ms: 8_000,
     retries: 1,
     deadline_ms: 12_000,
 };
 
-/// `POST_BUDGET`: 10 s an attempt, two retries, 25 s in all. A retried post is the same body under the same key.
 pub const POST: Budget = Budget {
     attempt_ms: 10_000,
     retries: 2,
     deadline_ms: 25_000,
 };
 
-/// Why a call gave up: the last answer's status and body when there was one, and how many attempts had started.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CallFailure {
     pub status: Option<u16>,
@@ -318,27 +285,22 @@ pub struct CallFailure {
     pub attempts: u32,
 }
 
-/// One leg of a booked transaction (`LedgerEntry` as `txById` and a post's receipt name it).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TxEntry {
     pub account_id: String,
     pub asset_id: String,
-    /// `debit` or `credit`.
     pub direction: String,
     pub amount: Amount,
 }
 
-/// A booked transaction (`LedgerTx`).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct LedgerTx {
     pub id: String,
-    /// The business key it was booked under (`idempotencyKey`).
     pub key: String,
     pub posted_at: service_kit::time::Instant,
     pub entries: Vec<TxEntry>,
 }
 
-/// Why a post did not answer with a transaction (`rehydrateLedgerHttpError`, `classifyPostOutcome`).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum PostFailure {
     /// svc-ledger named a code (`LedgerError`): `ledger.insufficient_funds`, `ledger.frozen`, ... `attempts` is how many
@@ -348,7 +310,6 @@ pub enum PostFailure {
         message: String,
         attempts: u32,
     },
-    /// Anything else: a timeout, a network failure, a 5xx with no code, an unreadable receipt. The post may have landed.
     Unknown(String),
 }
 
@@ -364,7 +325,6 @@ pub const DEFINITE_POST_REFUSALS: [&str; 6] = [
 ];
 
 impl PostFailure {
-    /// The code svc-ledger named, if any.
     pub fn code(&self) -> Option<&str> {
         match self {
             PostFailure::Coded { code, .. } => Some(code),
@@ -372,7 +332,6 @@ impl PostFailure {
         }
     }
 
-    /// `provesPostNotCommitted`: a definite refusal on the only attempt.
     pub fn proves_not_committed(&self) -> bool {
         matches!(self, PostFailure::Coded { code, attempts: 1, .. } if DEFINITE_POST_REFUSALS.contains(&code.as_str()))
     }
@@ -429,7 +388,6 @@ fn post_failure(f: CallFailure) -> PostFailure {
     }
 }
 
-/// A booked transaction from `txById`'s or a receipt's JSON.
 fn ledger_tx(id: &str, key: &str, posted_at: &str, entries: &Json) -> Result<LedgerTx, String> {
     let at = service_kit::time::js_date(posted_at)
         .filter(|t| t.iso() == posted_at)
@@ -562,7 +520,6 @@ impl Ledger for LedgerHttp {
     }
 
     fn history_page(&self, request: &HistoryRequest<'_>) -> Result<HistoryPage, String> {
-        // The ledger's schema is strict: exactly these keys, never `purpose` or `before`.
         let mut body = vec![
             ("ownerType".to_owned(), Json::str(request.owner_type)),
             ("ownerId".to_owned(), Json::str(request.owner_id)),
@@ -589,7 +546,6 @@ impl Ledger for LedgerHttp {
                     module: text(e, "module")?,
                     reason: text(e, "reason")?,
                     direction: text(e, "direction")?,
-                    // Round-tripped through the scaled amount, so a malformed one is refused here, not shown.
                     amount: parse_amount(&text(e, "amount")?)?,
                     posted_at: text(e, "postedAt")?,
                     asset_id: text(e, "assetId")?,
@@ -639,7 +595,6 @@ impl Ledger for LedgerHttp {
     }
 }
 
-/// Why the directory could not answer (`BusinessDirectoryError`): its reason (`unset`) and its sentence.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum DirError {
     /// No `IDENTITY_URL`.
@@ -655,12 +610,10 @@ pub enum DirError {
 }
 
 impl DirError {
-    /// The reason is `unset`: the directory is not connected, rather than failing.
     pub fn unset(self) -> bool {
         matches!(self, DirError::Unset | DirError::Missing)
     }
 
-    /// `BusinessDirectoryError`'s message.
     pub fn sentence(self) -> String {
         match self {
             DirError::Unset => "IDENTITY_URL is unset, so svc-bank cannot read public handles from svc-identity. Team list, approval history and recipient lookup stay closed until that directory is connected (bank.business_directory_unset)".to_owned(),
@@ -672,7 +625,6 @@ impl DirError {
     }
 }
 
-/// One exact lookup: a handle or an email, already in shape.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Lookup {
     Handle(String),
@@ -681,12 +633,8 @@ pub enum Lookup {
 
 /// svc-identity's business directory (`BusinessDirectoryPort`).
 pub trait Directory: Send + Sync {
-    /// Public handles for these user ids; unknown ids are omitted.
     fn handles_of(&self, ids: &[String]) -> Result<BTreeMap<String, String>, DirError>;
-    /// An active account, exact match: its id and handle, or none for unknown, frozen and closed.
     fn find_active(&self, query: &Lookup) -> Result<Option<(String, String)>, DirError>;
-    /// `publishedNames`: display names the owner chose to show; an id with no published choice is omitted. Identity
-    /// does not publish that choice, so the live client answers none.
     fn published_names(&self, _ids: &[String]) -> Result<BTreeMap<String, String>, DirError> {
         Ok(BTreeMap::new())
     }
@@ -756,7 +704,6 @@ impl DirectoryHttp {
     }
 }
 
-/// `z.string().min(1).max(n)` in UTF-16 units.
 fn bounded(j: Option<&Json>, max: usize) -> Option<String> {
     match j {
         Some(Json::String(s)) if (1..=max).contains(&s.encode_utf16().count()) => Some(s.clone()),
@@ -790,7 +737,6 @@ impl Directory for DirectoryHttp {
             else {
                 return Err(DirError::Unreadable);
             };
-            // Only the ids asked for: identity's answer names no one else.
             if unique.contains(&id) {
                 out.insert(id, handle);
             }
@@ -838,7 +784,6 @@ impl Default for Lookups {
 }
 
 impl Lookups {
-    /// `tryTake` at `now` (ms).
     pub fn try_take(&self, caller: &str, now: i64) -> bool {
         let mut hits = self
             .hits

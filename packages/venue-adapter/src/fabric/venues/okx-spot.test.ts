@@ -333,7 +333,6 @@ describe('okx-spot — public market data (third venue)', () => {
     const sub = await md.streamBook('BTC/USDT');
     const consume = (async () => {
       for await (const _ of sub.deltas) {
-        /* drain */
       }
     })();
     stream.push({ event: 'error', code: '60012', msg: 'Invalid request' });

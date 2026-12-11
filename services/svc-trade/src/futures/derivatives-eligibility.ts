@@ -1,20 +1,3 @@
-/**
- * The identity level a futures open needs (D-account-07).
- *
- * The operator's published eligibility rule version names the minimum verification tier for derivatives. That tier
- * is the whole gate: the suitability quiz no longer gates an open (owner decision 2026-10-27, until launch prep), so
- * its questions and pass mark are kept only as the operator's published content.
- *
- *   - no published rule version → every open refuses `trade.identity_level_unset` (a blank setting stays blank);
- *   - a published version whose tier is `none` → no derivatives-specific tier; the jurisdiction matrix still reads the
- *     caller's tier on every order;
- *   - the verification tier is read from the caller's principal, the same claim the jurisdiction matrix already
- *     reads. Where a rule needs a tier and the caller's tier is not known to this check, the open refuses
- *     `trade.identity_level_unavailable`; a tier that is known and too low refuses `trade.identity_level_insufficient`.
- *     No identity vendor is called from this service.
- *
- * A rules read that fails throws, so the open refuses rather than skip the tier.
- */
 import type { Sql } from 'postgres';
 
 export const ELIGIBILITY_TIERS = ['none', 'basic', 'full', 'institutional'] as const;
@@ -23,7 +6,6 @@ const TIER_RANK: Record<EligibilityTier, number> = { none: 0, basic: 1, full: 2,
 
 const IDENTITY_LEVEL_INSUFFICIENT = 'trade.identity_level_insufficient' as const;
 const IDENTITY_LEVEL_UNAVAILABLE = 'trade.identity_level_unavailable' as const;
-/** No derivatives verification level is published: a blank setting refuses, it never means "no requirement". */
 const IDENTITY_LEVEL_UNSET = 'trade.identity_level_unset' as const;
 
 export type EligibilityRefusalCode = typeof IDENTITY_LEVEL_INSUFFICIENT | typeof IDENTITY_LEVEL_UNAVAILABLE | typeof IDENTITY_LEVEL_UNSET;
@@ -32,21 +14,18 @@ export interface EligibilityQuestion {
   readonly id: string;
   readonly prompt: string;
   readonly options: readonly { readonly id: string; readonly text: string }[];
-  /** The option that scores. Never sent to the customer. */
   readonly correctOptionId: string;
 }
 
 export interface EligibilityRules {
   readonly version: number;
   readonly questions: readonly EligibilityQuestion[];
-  /** Whole number of correct answers needed, 1..questions.length. */
   readonly passMark: number;
   readonly minKycTier: EligibilityTier;
   readonly createdAt: Date;
 }
 
 export interface EligibilityStore {
-  /** The newest published rule version, or null when none is published. */
   currentRules(): Promise<EligibilityRules | null>;
 }
 
@@ -65,7 +44,6 @@ export class EligibilityError extends Error {
   }
 }
 
-/** Why rules cannot be published: every part of the content must be the owner's, so a blank part is refused. */
 export function validateEligibilityRules(input: {
   questions: readonly EligibilityQuestion[];
   passMark: number;
@@ -101,11 +79,6 @@ function tierMeets(tier: string, required: EligibilityTier): boolean {
   return TIER_RANK[tier as EligibilityTier] >= TIER_RANK[required];
 }
 
-/**
- * Gate for a futures open. `tier` is the caller's verification tier from the principal, or null where the caller
- * did not hand one in. The required tier is the published rules' `minKycTier`; with none published every open refuses
- * `trade.identity_level_unset` (a blank setting stays blank).
- */
 export async function assertIdentityLevel(store: EligibilityStore, input: { userId: string; tier: string | null }): Promise<void> {
   const rules = await store.currentRules();
   if (!rules) {
@@ -140,7 +113,6 @@ interface RulesRow {
   created_at: Date;
 }
 
-/** Durable read of `trade.derivatives_eligibility_rules` (migration 0082). */
 export function sqlEligibilityStore(sql: Sql): EligibilityStore {
   return {
     async currentRules() {

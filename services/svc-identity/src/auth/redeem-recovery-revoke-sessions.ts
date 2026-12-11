@@ -1,11 +1,3 @@
-/**
- * Redeem a one-time recovery code to revoke all other live sessions.
- * The recovered session stays and must be live and owned by `userId`. Refuse if the code is spent
- * or missing. Reuses revokeSession. No invented session.
- * Spends the code through `redeemRecoveryCode` (recovery-redeem.ts): the `mfa` attempt is
- * reserved first, the code is claimed under `SELECT ... FOR UPDATE`, so it can never be
- * used twice, and a success clears the counter.
- */
 import type { Sql } from 'postgres';
 import { revokeSession } from './revoke-session.js';
 import { assertOwnLiveSession, assertOwnLiveSessionLocked, redeemRecoveryCode, type RecoveryRedeemCode } from './recovery-redeem.js';

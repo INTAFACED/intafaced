@@ -10,7 +10,6 @@ export interface AlgoResultFill {
   readonly price: Amount;
   readonly qty: Amount;
   readonly quoteAsset: string;
-  /** Absent or blank → the quote bucket's fees are not recorded. */
   readonly feeAsset?: string | null;
   readonly feeAmount?: Amount | null;
 }
@@ -49,20 +48,13 @@ export interface DeriveAlgoResultInput {
   readonly arrivalPrice: Amount | null;
 }
 
-/**
- * Totals for one quote asset. The production read aggregates these in SQL
- * over every child fill (no row cap), so a large schedule is not truncated.
- */
 export interface AlgoResultTotals {
   readonly quoteAsset: string;
   readonly filledQty: Amount;
-  /** Σ price×qty at scale 10^36, unrounded. */
   readonly notional36: bigint;
-  /** Per fee asset. Null when any fill has no recorded fee. */
   readonly fees: ReadonlyMap<string, Amount> | null;
 }
 
-/** Divide by 10^18 once, half-up (away from zero). */
 function reduceScale36(product: bigint): Amount {
   return divHalfUp(product, SCALE);
 }
@@ -79,7 +71,6 @@ function divHalfUp(numerator: bigint, denominator: bigint): bigint {
 const SCALE_36_DECIMALS = 36;
 const DECIMAL_RE = /^(-?)(\d+)(?:\.(\d+))?$/;
 
-/** Parse a Postgres numeric text at scale 10^36. More than 36 decimals refuses. */
 function parseScale36(text: string): bigint {
   const m = DECIMAL_RE.exec(text.trim());
   if (!m) throw new Error(`algo result: malformed numeric "${text}"`);
@@ -154,7 +145,6 @@ function quoteResult(side: OrderSide, totals: AlgoResultTotals, arrivalPrice: Am
   };
 }
 
-/** Result from per-quote totals (the SQL path). Empty totals → one zero row for `quoteAsset`. */
 export function deriveAlgoResultFromTotals(input: {
   readonly side: OrderSide;
   readonly quoteAsset: string;
@@ -171,7 +161,6 @@ export function deriveAlgoResultFromTotals(input: {
   return { quotes };
 }
 
-/** Pure result. `quoteAsset` is the parent's market quote, used when there are no fills. */
 export function deriveAlgoResult(input: DeriveAlgoResultInput): AlgoResult {
   const byQuote = new Map<string, AlgoResultFill[]>();
   for (const fill of input.fills) {
@@ -187,12 +176,6 @@ export function deriveAlgoResult(input: DeriveAlgoResultInput): AlgoResult {
   });
 }
 
-/**
- * Aggregate the caller's own fills on these child orders in SQL. Every fill
- * counts (no page cap). A child whose order row is gone simply has no fills
- * here, so one missing row does not fail the whole read. Scoped by user_id.
- * Returns null totals when there are no fills.
- */
 export async function loadAlgoChildFillTotals(
   sql: Sql,
   userId: string,

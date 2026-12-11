@@ -1,7 +1,3 @@
-//! `procedure-samples.test.ts`: the mounted side of each svc-tax record's samples. Sent through
-//! the door by a caller the record admits, a refused sample is answered 400 and an accepted one never is. The samples
-//! are read from the contracts' published schema (`packages/contracts/procedures/svc-tax.schema.json`), so a sample added to a
-//! record reaches this test without an edit here.
 #![allow(
     clippy::unwrap_used,
     clippy::indexing_slicing,

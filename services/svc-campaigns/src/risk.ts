@@ -18,39 +18,13 @@ import { CampaignsError } from './codes.js';
 import type { ParticipantSource } from './participants.js';
 import { ledgerRewardId, type GateVerdict, type PayoutSaga, type RewardGate } from './payouts.js';
 
-/**
- * The risk review of campaign rewards (J-campaigns-18, CM-abuse-fraud-01 and -02). It moves value only through one
- * ledger-client recipe, `rewardReclaim`, and only for an owed reward a person revoked.
- *
- * - Signals (`risk_signals`) are stored once by (kind, subject, account): the same signal sent twice is one row. Each
- *   account is judged on its own distinct signals only.
- * - The gate (`judge`, run by the reward saga before anything is owed or posted): an account that is not active (frozen
- *   or closed, svc-identity's) has its reward withheld with that cause; one whose signals reached the owner's threshold
- *   (`CAMPAIGNS_RISK_SIGNAL_THRESHOLD`) has it held for review (`review`, reason `risk.review`), keeping its budget place;
- *   one with any signal while the threshold is blank waits (`campaigns.risk_threshold_unset`), never paid as if the control
- *   were off. An account whose appeal was overturned passes. An account svc-identity did not answer for waits.
- * - Withholding a reward held for review keeps it `review` with reason `risk.withheld` and its budget place: no ledger call.
- * - Revoking (a disqualification) refuses while the owner's appeal window (`CAMPAIGNS_RISK_APPEAL_WINDOW_SECONDS`) is
- *   blank. It flags the account, and for each owed USDC reward whose payment has not started it moves the reward to
- *   `reclaiming` under a lock on the reward row (the payer takes the same lock before it records a payment, so of the two
- *   only one ever wins), writes the reclaim row, then posts `rewardReclaim` for the reward's amount, which is what is
- *   still owed: only the ledger's answer makes it `cancelled`. A lost answer leaves it `reclaiming`, and the next revoke
- *   posts the same key. A reward already paid to the customer's own wallet is never pulled back: the case records its
- *   amount, once per reward.
- * - An appeal is the customer's, filed once inside the window after the revocation; it is decided by an operator other
- *   than the one who revoked. Overturned, the account is unflagged and its rewards held for review are released to the
- *   saga; a reward already cancelled stays cancelled.
- */
-
 type Sql = postgres.Sql;
 
 export interface RiskOptions {
   sql: Sql;
   ledger: CampaignsLedger | null;
   participants: ParticipantSource | null;
-  /** Owner value: how many distinct signals hold an account's rewards for review. Null: blank, which refuses. */
   threshold: number | null;
-  /** Owner value: seconds after a revocation in which the customer may appeal. Null: blank, which refuses revoking. */
   appealWindowSeconds: number | null;
   now?: () => Date;
 }
@@ -107,7 +81,6 @@ export class RiskService implements RewardGate {
     this.now = options.now ?? (() => new Date());
   }
 
-  /** The saga releases a reward an overturned appeal frees (the saga is built with this service as its gate). */
   useSaga(saga: PayoutSaga): void {
     this.saga = saga;
   }
@@ -144,7 +117,6 @@ export class RiskService implements RewardGate {
     return { recorded };
   }
 
-  /** Every account with a signal, or with a reward withheld because it is not active, newest first. */
   async queue(): Promise<RiskQueue> {
     const rows = await this.sql<
       { account_id: string; kinds: RiskSignalKind[] | null; n: number; causes: string[] | null; flagged: boolean | null; last_at: Date }[]
@@ -274,7 +246,6 @@ export class RiskService implements RewardGate {
       FROM campaigns.reward_intents WHERE account_id = ${accountId} ORDER BY created_at, reward_key LIMIT 500`;
   }
 
-  /** Withholds a reward held for review: it stays held with its budget place, and nothing is posted. */
   async withhold(input: { rewardKey: string; reason: string; actor: string }): Promise<RiskCase> {
     const accountId = await transaction(this.sql, async (tx) => {
       const [row] = await tx<RewardRow[]>`
@@ -298,10 +269,6 @@ export class RiskService implements RewardGate {
     return this.caseOf(accountId);
   }
 
-  /**
-   * Revokes an account's rewards. Run again, it changes nothing already decided and finishes any reclaim whose answer was
-   * lost (the same key).
-   */
   async revoke(input: { accountId: string; reason: string; actor: string }): Promise<RiskCase> {
     if (this.appealWindowSeconds === null) {
       throw new CampaignsError('campaigns.appeal_window_unset', 'Rewards cannot be revoked while the appeal window is blank');
@@ -321,7 +288,6 @@ export class RiskService implements RewardGate {
           INSERT INTO campaigns.risk_actions (account_id, action, actor, reason)
           VALUES (${input.accountId}, 'revoke', ${input.actor}, ${input.reason})`;
       }
-      // A reward already paid to the customer's own wallet is never pulled back: its amount is on the case, once.
       await tx`
         INSERT INTO campaigns.risk_actions (account_id, action, reward_key, amount, actor, reason)
         SELECT account_id, 'record_paid', reward_key, amount, ${input.actor}, 'Paid to the customer''s own wallet; not pulled back'
@@ -336,7 +302,6 @@ export class RiskService implements RewardGate {
     return this.caseOf(input.accountId);
   }
 
-  /** One owed reward: claimed for reclaiming under its row lock if no payment started, then reclaimed once under the same lock order. */
   private async cancelOwed(rewardKey: string, accountId: string, actor: string): Promise<void> {
     const ledger = this.ledger;
     if (!ledger) return;
@@ -414,7 +379,6 @@ export class RiskService implements RewardGate {
     });
   }
 
-  /** The customer's own appeal, once per case, inside the window after their rewards were revoked. */
   async appeal(input: { accountId: string; text: string }): Promise<MyRiskCase> {
     await transaction(this.sql, async (tx) => {
       const [c] = await tx<CaseRow[]>`SELECT * FROM campaigns.risk_cases WHERE account_id = ${input.accountId} FOR UPDATE`;
@@ -436,7 +400,6 @@ export class RiskService implements RewardGate {
     return this.mine(input.accountId);
   }
 
-  /** A second person decides the appeal: never the operator who revoked. */
   async decideAppeal(input: { accountId: string; outcome: 'upheld' | 'overturned'; reason: string; actor: string }): Promise<RiskCase> {
     const released = await transaction(this.sql, async (tx) => {
       const [c] = await tx<CaseRow[]>`SELECT * FROM campaigns.risk_cases WHERE account_id = ${input.accountId} FOR UPDATE`;

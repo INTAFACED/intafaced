@@ -1,9 +1,3 @@
-/**
- * Applying what the engine said: submit results, OCO legs, fills and their settlement, and the notices a fill sends.
- *
- * Moved out of `trade-service.ts` as it was (owner decision 2026-10-23): `TradeService` keeps one method per
- * function here, which passes itself as `svc`.
- */
 import { z } from 'zod';
 import type { EventBus } from '@intafaced/events';
 import { formatAmount, makerRebateFor, mul, mulBps, parseAmount, type Amount } from '@intafaced/ledger-client';
@@ -32,7 +26,6 @@ import { BUYBACK_HOUSE_MAKER, BUYBACK_INVALID, buybackAttribution, isBuybackUser
 import type { TradeServiceInternal } from '../trade-service.js';
 import { isCloseWait, keepEngineLeft, stampBooked } from './fill-booking.js';
 
-/** `TradeService` as the functions here that publish see it: they publish on its `@intafaced/events` bus. */
 type PublishingService = TradeServiceInternal & { readonly bus: EventBus };
 
 export async function applySubmitResult(
@@ -42,19 +35,9 @@ export async function applySubmitResult(
   result: EngineSubmitResult,
 ): Promise<void> {
   if (!result.accepted) {
-    // H8c: matching already accepted this orderId (200 then trade death).
-    // Retry is duplicate_order_id with empty fills — not a reject. Releasing
-    // would unfund a live rest. Hold stays; fills arrive on the bus.
     if (result.rejected?.code === 'duplicate_order_id') {
       return;
     }
-    // A rejection is a valid answer, not a fault: post-only refusing to cross
-    // is the feature working. The order never touched the book, so the whole
-    // hold comes straight back.
-    //
-    // The reject code is recorded first because it carries no money; the
-    // release and the terminal status are done together by `finalize`, in
-    // that order, for the reason spelled out there.
     await svc.sql`
       UPDATE trade.orders SET reject_code = ${result.rejected?.code ?? 'rejected'}, updated_at = now() WHERE id = ${orderId}
     `;
@@ -79,10 +62,6 @@ export async function applySubmitResult(
     `;
   }
 
-  // A triggered stop cannot occur while this service refuses stop orders, but
-  // the outcome is flattened rather than ignored: if the engine ever reports
-  // one, the fills and cancellations inside it settle exactly like any other,
-  // instead of being silently dropped along with somebody's money.
   const fills: EngineFill[] = [...result.fills];
   const cancellations: EngineCancellation[] = [...result.cancellations];
   for (const triggered of result.triggered) {
@@ -92,21 +71,11 @@ export async function applySubmitResult(
 
   await svc.settleOutcome(market, fills, cancellations);
 
-  // The submitted order rested with a remainder → it stays open, holding the
-  // rest of its funds. It did not rest → it is done, and whatever is left of
-  // the hold goes back now rather than at some future sweep.
   if (result.resting === null || result.resting.orderId !== orderId) {
     await svc.finalizeIfComplete(orderId);
   }
 }
 
-/**
- * Settle one submission's fills and cancellations, in that order.
- *
- * Fills first, always. A cancellation releases `hold - consumed`, and
- * `consumed` is derived from the fills table — so releasing before the fills
- * are recorded would hand back money a fill is about to spend.
- */
 export async function settleOutcome(
   svc: TradeServiceInternal,
   market: Market,
@@ -121,15 +90,8 @@ export async function settleOutcome(
     touched.add(settlementOrderId(fill.takerOrderId));
   }
 
-  // An IOC remainder, a market remainder, or a resting order pulled by
-  // self-trade prevention. §5.1 unifies them because this service does the
-  // same thing with all three: the order is done, release what is left.
   for (const cancellation of cancellations) {
     await svc.recordOcoLegEnd(cancellation.orderId, cancellation.remainingQty, cancellation.reason);
-    // A resting order pulled by self-trade prevention may have been partly matched by ANOTHER submission whose
-    // settlement is still on its way (#8560): this submission's own fills are written above, that one's may not be.
-    // `finalize` then refuses and the order keeps its hold; the engine's cancel event for the pull closes it once
-    // that fill lands. The remainder is kept on the row for a later cancel to read.
     if (ocoLegParent(cancellation.orderId) === null) {
       await keepEngineLeft(svc.sql, cancellation);
     }
@@ -141,26 +103,12 @@ export async function settleOutcome(
       if (!isCloseWait(err)) throw err;
       continue;
     }
-    // A leg cancellation may leave the parent open (fail closed), so only an ordinary order leaves `touched`.
     if (ocoLegParent(cancellation.orderId) === null) touched.delete(cancellation.orderId);
   }
 
-  // A maker that filled completely leaves the book without a cancellation —
-  // it simply is not there any more. It still has a hold to close out: a buy
-  // was funded at `ceil(price x qty)` and consumed `sum(floor(price x qty_i))`,
-  // so a wei of rounding can be left behind. Left behind is exactly what it
-  // must not be.
   for (const id of touched) await svc.finalizeIfComplete(id);
 }
 
-/**
- * One OCO leg left the book. The parent's single hold funds BOTH legs, so it may be released only when no leg
- * is left resting. The engine cancels the sibling on ANY first fill, so a partly filled take-profit keeps
- * resting on the rest of the hold while its stop-loss sibling is cancelled: releasing here would leave that
- * leg on the book without funds. Fails closed: if the engine cannot say the other leg is gone, the hold stays
- * and a later leg event (or the fill that completes the order) closes it.
- * Returns true when the parent was closed.
- */
 export async function finalizeOcoWhenNoLegLive(
   svc: TradeServiceInternal,
   marketId: string,
@@ -178,10 +126,6 @@ export async function finalizeOcoWhenNoLegLive(
   }
   const live = new Set(listed.orders.map((row) => row.orderId));
   if (live.has(`${parentId}:tp`) || live.has(`${parentId}:sl`)) return false;
-  // A leg that left the book without a cancellation FILLED completely, and a fill the engine has printed may
-  // not be settled here yet (a second taker can take the last of a leg before the first taker's settlement runs).
-  // Release only when the settled fills cover everything the legs executed; otherwise the hold stays and the
-  // late fill's own settlement closes the order (filled, or through the next leg event).
   if (!(await svc.ocoExecutionSettled(parentId))) return false;
   const parent = await svc.findOrder(parentId);
   if (parent && parent.filledQty >= parent.qty) {
@@ -192,7 +136,6 @@ export async function finalizeOcoWhenNoLegLive(
   return true;
 }
 
-/** Remember how much of an OCO leg the engine had NOT executed when it cancelled the leg. Idempotent. */
 export async function recordOcoLegEnd(
   svc: TradeServiceInternal,
   legId: string,
@@ -209,13 +152,6 @@ export async function recordOcoLegEnd(
   `;
 }
 
-/**
- * True when the parent's committed fills cover what its legs executed. By default every leg is accounted for:
- * a leg with a recorded end executed `qty - remaining_qty`, and a leg with no recorded end left the book by
- * filling completely (`qty`) or its cancellation has not landed yet, so its full size counts as executed.
- * Fails closed. A caller that has itself just pulled a live resting leg passes `requireBothLegs: false`:
- * an unrecorded sibling is then the one the engine cancelled unfilled on that leg's first fill.
- */
 const FillQtyRow = z.object({ qty: z.string() });
 
 export async function ocoExecutionSettled(
@@ -243,70 +179,6 @@ export async function ocoExecutionSettled(
   return recorded >= executed && parent.filledQty >= executed;
 }
 
-/**
- * Turn one match into one `tradeFill` ledger transaction (§5.2 step 3).
- *
- * ORDERING — the rows are committed BEFORE the ledger post, which is the
- * opposite of the order svc-token uses for a stake, and deliberately so. The
- * amount still owed back to a user is derived as `hold - Σ fills`, so:
- *
- *   · rows first  → the fills table can only ever be AHEAD of the ledger, so
- *                   `consumed` is never understated, so a release is never
- *                   overstated. Worst case a fill is recorded but unsettled:
- *                   the funds stay in `hold`, nothing is lost, and re-running
- *                   this method re-posts the same idempotency key and heals it.
- *   · ledger first→ a crash before the row is written understates `consumed`,
- *                   and the next release hands back money this fill already
- *                   spent — drawn out of whatever else that user has in
- *                   `hold`. That is one order silently paying for another.
- *
- * Idempotent at both layers: the ledger key is `trade.fill:<fillId>` where
- * `fillId` derives from (market, engine sequence), and the unique index on
- * (market, sequence, liquidity) makes a second row impossible.
- */
-/**
- * Write one leg of a fill, and decide what a collision MEANS before absorbing it.
- *
- * ── The gap this closes
- *
- * `trade.fills` carries TWO unique keys: `fills_pkey` on `id`, and
- * `fills_market_sequence_role_idx` on `(market_id, sequence, liquidity)`. The
- * insert arbitrated on `id` only. Postgres applies `ON CONFLICT` to the named
- * arbiter and to nothing else, so a row that cleared the primary key and then
- * collided on the sequence index raised a bare 23505 — surfacing to the
- * caller as a 500 with a Postgres string in it, and to CI as an intermittent
- * CX-8 failure that a re-run makes disappear.
- *
- * ── Why this is not just a wider ON CONFLICT
- *
- * Widening to `ON CONFLICT DO NOTHING` would make the symptom vanish, and
- * that is exactly why it is wrong. The two ways to reach this collision want
- * OPPOSITE handling:
- *
- *   · REDELIVERY — the same match settled twice (JetStream redelivery, a
- *     retried submission, an operator replaying a day). `fillLegIdFor` is
- *     derived from `(market, sequence, role)`, so the same match always
- *     computes the same id and the same row. Nothing to do: the row is
- *     already correct and the ledger post below is idempotent on
- *     `trade.fill:<fillId>`. Absorb it silently.
- *
- *   · SEQUENCE REUSE — a DIFFERENT match claimed a `(market, sequence)` that
- *     is already spoken for. `OrderBook.sequence` is an in-memory counter
- *     that starts at 0 and is rebuilt by journal replay, so a book restored
- *     without its journal while `trade.fills` still holds the old rows hands
- *     the same sequence to a new trade. That is not a duplicate — it is the
- *     ledger's `trade.fill:<fillId>` key aliasing two different trades onto
- *     one transaction, and the second one silently never settling.
- *
- * Swallowing the second case is worse than the 500 it replaces: a 500 is at
- * least visible. So the row is read back and compared, and only a byte-equal
- * match is treated as a redelivery.
- *
- * The comparison is on the money-bearing columns — price, qty, quote amount,
- * fee — plus both order ids and the owner. `ts`/`created_at` are excluded:
- * they differ between the original write and a replay by construction, and
- * comparing them would turn every legitimate redelivery into an incident.
- */
 export async function insertFillLeg(
   svc: Pick<TradeServiceInternal, 'sql'>,
   leg: {
@@ -324,9 +196,7 @@ export async function insertFillLeg(
     feeAsset: string;
     feeAmount: bigint;
     feeBps: number;
-    /** A maker leg's rebate, or null. */
     rebate?: { readonly bps: number; readonly amount: bigint; readonly asset: string } | null;
-    /** Why a leg whose order chose the token paid in the asset it received (fee-ifc.ts), or null. */
     feeFallback?: string | null;
     sequence: number;
     attribution: AuthAttribution;
@@ -355,7 +225,7 @@ export async function insertFillLeg(
     `;
   } catch (err) {
     /**
-     * `ON CONFLICT (id)` names ONE arbiter, and Postgres applies the DO
+     * External: `ON CONFLICT (id)` names ONE arbiter, and Postgres applies the DO
      * NOTHING to that index alone. A row that clears `fills_pkey` and then
      * collides on `fills_market_sequence_role_idx` therefore RAISES rather
      * than returning zero rows — which is the whole bug: it left the caller
@@ -370,19 +240,8 @@ export async function insertFillLeg(
     inserted = [];
   }
 
-  // Inserted, or the id already held this exact row. Either way we are done —
-  // the id IS the business key, so an id collision cannot be a different fill.
   if (inserted.length > 0) return;
 
-  /**
-   * Nothing inserted. Two sub-cases, and only one of them is benign.
-   *
-   * The id conflict path is the ordinary redelivery and needs no read: the id
-   * is derived from the same three columns the sequence index covers, so a
-   * row holding this id necessarily holds this `(market, sequence, role)`.
-   * Read it back anyway — cheaply, once, off the happy path — because the
-   * whole point of this method is to stop assuming which conflict fired.
-   */
   const [existing] = await svc.sql<Array<FillRow>>`
     SELECT * FROM trade.fills
     WHERE market_id = ${leg.marketId} AND sequence = ${leg.sequence} AND liquidity = ${leg.role}
@@ -390,9 +249,6 @@ export async function insertFillLeg(
   `;
 
   if (!existing) {
-    // The insert did nothing and no row is there. A concurrent transaction
-    // holds it uncommitted, or something outside this service deleted it.
-    // Either way this settle has not happened and must not report success.
     throw new TradeError(
       `fill ${leg.sequence} on ${leg.symbol} (${leg.role}) neither inserted nor found — a concurrent writer holds it uncommitted`,
       'trade.fill_sequence_conflict',
@@ -417,12 +273,7 @@ export async function insertFillLeg(
     (existing.rebate_amount ? parseAmount(existing.rebate_amount) : null) === (rebate?.amount ?? null) &&
     (existing.rebate_asset ?? null) === (rebate?.asset ?? null);
 
-  // The ordinary case: this match already settled. The ledger post that
-  // follows is keyed on `trade.fill:<fillId>` and returns the original
-  // transaction, so continuing is a no-op rather than a second movement.
   if (same && sameRebate) return;
-  // The same match, but the rebate the placement versions give now is not the one stored: a fee schedule version
-  // under a placed order changed. The stored rebate stands; settling with another would be refused by the ledger.
   if (same) {
     throw new TradeError(
       `fill sequence ${leg.sequence} on ${leg.symbol} (${leg.role}) is stored with another maker rebate than its ` +
@@ -432,15 +283,6 @@ export async function insertFillLeg(
     );
   }
 
-  /**
-   * A DIFFERENT trade already owns this sequence.
-   *
-   * Refusing is the only safe answer. Writing under a new id would leave the
-   * ledger key `trade.fill:<market>:<sequence>` pointing at whichever trade
-   * settled first, and the second trade's money would never move while its
-   * fill row claimed it had. The order fails, the hold stays intact, and the
-   * name says what to investigate.
-   */
   throw new TradeError(
     `fill sequence ${leg.sequence} on ${leg.symbol} (${leg.role}) is already held by a DIFFERENT match ` +
       `(stored fill ${existing.id} for order ${existing.order_id}; this match is ${leg.id} for order ${leg.orderId}). ` +
@@ -451,9 +293,6 @@ export async function insertFillLeg(
 }
 
 export async function settleFill(svc: PublishingService, market: Market, fill: EngineFill): Promise<void> {
-  // Before trade.fills and before any ledger post. The paper hold is zero
-  // and unfunded; a recorded match makes a later finalize throw
-  // trade.hold_uncovered. Do not fund the hold to make the post succeed.
   if (market.paper) {
     throw new TradeError(
       `${market.symbol} is paper — refusing the fill before trade.fills and before any ledger post`,
@@ -464,42 +303,26 @@ export async function settleFill(svc: PublishingService, market: Market, fill: E
   const qty = parseAmount(fill.qty);
   const price = parseAmount(fill.price);
 
-  /**
-   * FLOORED, and it has to be. The buy side was funded at `ceil(price x qty)`
-   * for the whole order; a sum of floored parts can never exceed the ceiling
-   * of the whole, so a partially filled order can never consume more hold
-   * than it was given. Ceiling the parts could, by one wei per fill, and one
-   * wei short at settlement is a fill the ledger refuses to post.
-   */
   const quoteAmount = mul(price, qty, 'floor');
   if (quoteAmount <= 0n) {
-    // The market's tick x lot grid is supposed to make this unreachable, and
-    // the database has a CHECK saying so. If it happens anyway the listing is
-    // wrong, and settling it is impossible — the ledger will not post a
-    // movement of nothing.
     throw new TradeError(
       `fill ${fill.sequence} on ${market.symbol} has a zero quote amount — check the market's tick and lot sizes`,
       'trade.dust_fill',
     );
   }
 
-  // An OCO leg (`<id>:tp` / `<id>:sl`) draws on its parent's one hold: settle against the parent row.
   fill = { ...fill, makerOrderId: settlementOrderId(fill.makerOrderId), takerOrderId: settlementOrderId(fill.takerOrderId) };
 
   const maker = await svc.findOrder(fill.makerOrderId);
   const taker = await svc.findOrder(fill.takerOrderId);
   const makerIsHouseMm = isHouseMmAccount(fill.makerAccountId);
 
-  // House MM seed orders are not in trade.orders (seedMarket holds + matching
-  // only). User taker must still exist. MM-as-taker is residual.
   if (!taker) {
     throw new TradeError(
       `fill ${fill.sequence} references an order this service does not know (${fill.makerOrderId} / ${fill.takerOrderId})`,
       'trade.order_not_found',
     );
   }
-  // Routed by the order row's identity, before the house MM path: a buyback that crossed a house MM ask must be
-  // refused, never settled as a customer taker against the MM pots.
   if (isBuybackUser(taker.userId) || (maker != null && isBuybackUser(maker.userId))) {
     await settleBuybackFill(svc, market, fill, { qty, price, quoteAmount, taker, maker, makerIsHouseMm });
     return;
@@ -511,12 +334,8 @@ export async function settleFill(svc: PublishingService, market: Market, fill: E
     );
   }
 
-  // Route by identity, not "order row missing". A prior partial fill inserts a
-  // stub trade.orders row; the next match must still use marketMakerMakerFill
-  // (MM pot holds), never user tradeFill against HOUSE_MM_USER_UUID.
   const makerIsHouseMmRow = maker != null && maker.userId === HOUSE_MM_USER_UUID;
   if (makerIsHouseMm || makerIsHouseMmRow) {
-    // The house maker has no tier of its own: it is charged the regular row; the taker its own placement tier.
     const rates = await svc.ratesForFill(
       0,
       taker.feeDiscountBps,
@@ -526,19 +345,12 @@ export async function settleFill(svc: PublishingService, market: Market, fill: E
       { maker: REGULAR_FEE_TIER, taker: taker.feeTier },
     );
     const takerBuys = fill.takerSide === 'buy';
-    // BEFORE any fill row: fee-equal-to-receivable is permanently unpostable
-    // (recipe throws; re-run throws). Inserting first left remainingHold
-    // overstated forever — README recovery claim was false for this class.
     svc.assertFillFeesPostable(fill.sequence, market.symbol, fill.takerSide, qty, quoteAmount, rates);
     const takerFeeInReceived = mulBps(takerBuys ? qty : quoteAmount, rates.takerFeeBps);
     const makerFee = mulBps(takerBuys ? quoteAmount : qty, rates.makerFeeBps);
     const makerSide = takerBuys ? ('sell' as const) : ('buy' as const);
     const makerFeeAsset = takerBuys ? market.quoteAsset : market.baseAsset;
     const takerReceives = takerBuys ? market.baseAsset : market.quoteAsset;
-    // fills.order_id FK → trade.orders. Seed path never wrote a row; insert a
-    // bookkeeping stub. Hold value lives on MM ledger pots; row hold_amount
-    // is the fill notional (orders_hold_positive_ck) for this match only.
-    // seeded=true so public tape / candles exclude house MM prints (SD-3).
     const makerHoldAsset = takerBuys ? market.baseAsset : market.quoteAsset;
     const makerHoldAmount = takerBuys ? qty : quoteAmount;
     const mmAttribution = houseMmAttribution();
@@ -556,9 +368,6 @@ export async function settleFill(svc: PublishingService, market: Market, fill: E
       ON CONFLICT (id) DO NOTHING
     `;
 
-    // Same guard as the classic path below: a sequence already owned by a
-    // different match must refuse, not silently no-op. The MM pot is still
-    // real money.
     await svc.insertFillLeg({
       id: fillLegIdFor(market.id, fill.sequence, 'maker'),
       orderId: fill.makerOrderId,
@@ -596,7 +405,6 @@ export async function settleFill(svc: PublishingService, market: Market, fill: E
       sequence: fill.sequence,
       attribution: takerAttribution,
     });
-    // A taker paying in the token is charged it before its row; the fill then takes no fee from what it receives.
     let takerWritten = false;
     const takerIfc = await settleIfcLeg(
       ifcDeps(svc, takerAttribution),
@@ -699,7 +507,6 @@ export async function settleFill(svc: PublishingService, market: Market, fill: E
     return;
   }
 
-  // Both user orders — classic path.
   if (!maker) {
     throw new TradeError(
       `fill ${fill.sequence} references an order this service does not know (${fill.makerOrderId} / ${fill.takerOrderId})`,
@@ -707,9 +514,6 @@ export async function settleFill(svc: PublishingService, market: Market, fill: E
     );
   }
 
-  // Both rates in one place: `tradeFill` posts them in one six-entry
-  // transaction, and resolving them apart would let one side's rounding drift
-  // from the other's without anything failing.
   const rates = await svc.ratesForFill(
     maker.feeDiscountBps,
     taker.feeDiscountBps,
@@ -720,23 +524,14 @@ export async function settleFill(svc: PublishingService, market: Market, fill: E
   );
 
   const takerBuys = fill.takerSide === 'buy';
-  // BEFORE fill rows: same fee-exhaust guard as the MM path above. Recipe
-  // layer already refuses; without this the fills table permanently outruns
-  // the ledger and release understates remainder.
   svc.assertFillFeesPostable(fill.sequence, market.symbol, fill.takerSide, qty, quoteAmount, rates);
-  // Each side's fee comes out of what that side RECEIVES (see `tradeFill`), unless its order pays in the token.
   const takerFee = mulBps(takerBuys ? qty : quoteAmount, rates.takerFeeBps);
   const makerFee = mulBps(takerBuys ? quoteAmount : qty, rates.makerFeeBps);
 
-  // The one input both ledger posts take, so the rebate cannot drift from the fill it rebates. These are the rates in
-  // the received assets; a side charged in the token posts 0 below.
   const ratedFillInput = {
     fillId: fillIdFor(market.id, fill.sequence),
     makerId: maker.userId,
     takerId: taker.userId,
-    // P0-3: name whose reservation each side is spending. These come from
-    // the order store — this service's source of truth for a fill (see the
-    // P0-2 ADR) — not from the engine event, which carries neither.
     makerOrderId: maker.id,
     takerOrderId: taker.id,
     baseAsset: market.baseAsset,
@@ -747,8 +542,6 @@ export async function settleFill(svc: PublishingService, market: Market, fill: E
     makerFeeBps: rates.makerFeeBps,
     takerFeeBps: rates.takerFeeBps,
   };
-  // A maker rebate (SP-fees-vip-01) is paid in what the maker paid, out of this fill's taker fee, and never as a
-  // negative fee. Deterministic from the two placement versions, so a redelivery computes the same one.
   const rebate =
     rates.makerRebateBps > 0
       ? { bps: rates.makerRebateBps, ...makerRebateFor({ ...ratedFillInput, makerRebateBps: rates.makerRebateBps }) }
@@ -778,8 +571,6 @@ export async function settleFill(svc: PublishingService, market: Market, fill: E
     },
   ];
 
-  // Conflict on deterministic fill id (market+seq+role). Concurrent inline
-  // settle + NATS redelivery must not 500 on fills_pkey — that broke CX-8 L3.
   const makerAttribution = attributionFromOrder(maker);
   const takerAttribution = attributionFromOrder(taker);
   const rowOf = (leg: (typeof legs)[number], ifc: IfcLegDecision) => ({
@@ -803,8 +594,6 @@ export async function settleFill(svc: PublishingService, market: Market, fill: E
     attribution: leg.role === 'maker' ? makerAttribution : takerAttribution,
   });
 
-  // Before the fill rows and `tradeFill` (fee-ifc.ts): a leg whose order chose the token is charged it and written, or
-  // written with why it stays in the received asset. A taker whose fee pays this fill's maker rebate keeps it there.
   const decided: IfcLegDecision[] = [];
   const written = new Set<'maker' | 'taker'>();
   for (const leg of legs) {
@@ -834,8 +623,6 @@ export async function settleFill(svc: PublishingService, market: Market, fill: E
     makerFeeBps: makerIfc.charged ? 0 : ratedFillInput.makerFeeBps,
     takerFeeBps: takerIfc.charged ? 0 : ratedFillInput.takerFeeBps,
   };
-  // A rebate is paid out of the taker fee in the received asset, so a rebate fill never charges its taker the token
-  // (and its maker owes no fee to charge). Settling one that did would post a rebate the fill never funded.
   if (paidRebate && (makerIfc.charged || takerIfc.charged)) {
     throw new TradeError(
       `fill ${fill.sequence} on ${market.symbol} pays a maker rebate and a fee in the token; refusing before the fill post`,
@@ -843,37 +630,25 @@ export async function settleFill(svc: PublishingService, market: Market, fill: E
     );
   }
 
-  // A leg decided and written under its lock above is not written again.
   for (const [i, leg] of legs.entries()) {
     if (!written.has(leg.role)) await svc.insertFillLeg(rowOf(leg, decided[i]!));
   }
 
-  // Recomputed from the fills rather than incremented, so it is idempotent by
-  // construction and `filled_qty = Σ fills.qty` is true by definition rather
-  // than by hope. A test asserts it anyway.
   for (const leg of legs) {
     await svc.refreshFilledQty(leg.order.id);
     await svc.notePartialIfOpen(leg.order.id, formatAmount(qty), formatAmount(price), `fill:${fill.sequence}:${leg.role}`);
   }
 
-  // The six-entry atomic fill. Both sides' holds are drawn down and both
-  // sides' fees land in `houseFees('trade', …)` in one transaction, so there
-  // is no interleaving in which one side has paid and the other has not.
   const fillCall = { ...fillInput, qty: formatAmount(fillInput.qty), quoteAmount: formatAmount(fillInput.quoteAmount) };
   await svc.ledger.postRecipe(withFillCallAttribution({ recipe: 'tradeFill', input: fillCall }, makerAttribution, takerAttribution));
   await stampBooked(svc.sql, market.id, fill.sequence);
 
-  // Its own post, right after the fill whose taker fee pays it; the ledger checks it against that posted fill. A crash
-  // between the two leaves the rebate unpaid and nothing held: a redelivery re-runs this method, the fill key returns
-  // the first post and this key pays the rebate once.
   if (paidRebate) {
     await svc.ledger.postRecipe(
       withCallAttribution({ recipe: 'tradeFillMakerRebate', input: { ...fillCall, makerRebateBps: paidRebate.bps } }, makerAttribution),
     );
   }
 
-  // Affiliates share what the house kept: a rebate is paid out of the taker's fee, in that fee's own asset.
-  // A fee paid in the token is shared in the token, as it landed in the house fees.
   const affiliateFees = {
     fillId: fillIdFor(market.id, fill.sequence),
     makerUserId: maker.userId,
@@ -886,7 +661,6 @@ export async function settleFill(svc: PublishingService, market: Market, fill: E
   await svc.notifyAffiliateAccrue(affiliateFees);
   await svc.notifyAffiliatePayout(affiliateFees);
 
-  // User-visible fill + order snapshots for private WS (not money — ledger already moved).
   for (const [i, leg] of legs.entries()) {
     const paid = rowOf(leg, decided[i]!);
     const settledAt = new Date().toISOString();
@@ -922,7 +696,6 @@ export async function settleFill(svc: PublishingService, market: Market, fill: E
   }
 }
 
-/** What a token fee charge runs on: the ledger's door stamped as the leg's own order, and the order's schedule version. */
 function ifcDeps(svc: TradeServiceInternal, attribution: AuthAttribution) {
   return {
     sql: svc.sql,
@@ -937,10 +710,6 @@ function ifcDeps(svc: TradeServiceInternal, attribution: AuthAttribution) {
   };
 }
 
-/**
- * After house fees posted. Identity accrue is best-effort (412 / down / timeout
- * must not unwind the fill). Never invents commission rates.
- */
 export async function notifyAffiliateAccrue(
   svc: TradeServiceInternal,
   input: {
@@ -977,7 +746,6 @@ export async function notifyCopyMirrorFill(
   }
 }
 
-/** Best-effort payout after accrue; never throws. Fill already committed. */
 export async function notifyAffiliatePayout(
   svc: TradeServiceInternal,
   input: {
@@ -993,16 +761,6 @@ export async function notifyAffiliatePayout(
   await fireAffiliatePayout(svc.affiliatePayout, affiliateLegsAfterFill({ ...input, houseMmUserId: HOUSE_MM_USER_UUID }));
 }
 
-/**
- * One fill of the token buyback's IOC buy against a resting customer ask (`buyback-order.ts`).
- *
- * Refused before any row or post: a house market-maker maker (house against house is wash volume), a buyback order on
- * the maker side (an IOC never rests), and a buyback that sells. The customer maker is charged its own maker rate at
- * its own tier, in what it receives or in the token as it chose; the house takes no taker fee from itself and the
- * fill carries no maker rebate (a rebate is paid out of a taker fee, and this taker pays none).
- *
- * Same ordering as the classic path: both fill rows, then `buybackTakerFill`, keyed on the engine's (market, sequence).
- */
 async function settleBuybackFill(
   svc: PublishingService,
   market: Market,
@@ -1068,7 +826,6 @@ async function settleBuybackFill(
     attribution: makerAttribution,
   });
 
-  // A maker paying its fee in the token is charged it before its row (fee-ifc.ts); the fill then takes no maker fee.
   let makerWritten = false;
   const makerIfc = await settleIfcLeg(
     ifcDeps(svc, makerAttribution),
@@ -1158,7 +915,6 @@ async function settleBuybackFill(
     qty,
   });
 
-  // Only the customer's leg is a user-visible fill; the house leg has no customer to tell.
   const settledAt = new Date().toISOString();
   await svc.bus.publish(
     'fillSettled',

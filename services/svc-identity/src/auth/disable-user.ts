@@ -1,8 +1,3 @@
-/**
- * Disable one named user. Safety door: that user cannot mint or exchange keys.
- * Reuses users.status (frozen) — no second column. Revokes their live keys.
- * Does not freeze any other user. Does not invent keys on a later unfreeze.
- */
 import { transaction, type Queryable } from '@intafaced/db';
 import type { Sql } from 'postgres';
 import { z } from 'zod';
@@ -39,7 +34,6 @@ export async function disableUser(
   approvals: Pick<ActionApprovalService, 'consume'>,
 ): Promise<{ userId: string; status: 'frozen'; keysRevoked: number }> {
   const named = requireDisableUserId(namedUserId);
-  // An archived record stays closed for good: refuse before the approval is spent.
   const [archived] = await sql<Array<{ id: string }>>`SELECT id FROM users WHERE id = ${named} AND archived_at IS NOT NULL LIMIT 1`;
   if (archived) throw new DisableUserError('The customer record is archived and stays read-only', 'identity.account_archived');
   try {
@@ -78,7 +72,6 @@ export async function disableUser(
   return executeFreeze(sql, false);
 }
 
-/** Mint refuses a frozen/closed/missing user under the same row lock and executor (no max:1 self-deadlock). */
 export function installDisabledMintRefuse(auth: AuthService, sql: Sql): void {
   const orig = auth.createApiKey.bind(auth);
   auth.createApiKey = async (input) => {

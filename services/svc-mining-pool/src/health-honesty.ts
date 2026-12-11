@@ -1,11 +1,3 @@
-/**
- * Health never probes ledger or Postgres. submitShare / epoch jobs do.
- *
- * `ledger: 'wired'` / `pg: 'wired'` sold a constructed client (env URL + secret)
- * as a live book. Configured is not wired. Process liveness stays `ok: true`.
- *
- * `mining.pg_unavailable` matches window-store — same refuse, this door does not import it.
- */
 const MINING_LEDGER_UNAVAILABLE = 'mining.ledger_unavailable' as const;
 const MINING_LEDGER_UNPROBED = 'mining.ledger_unprobed' as const;
 const MINING_PG_UNAVAILABLE = 'mining.pg_unavailable' as const;

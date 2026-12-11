@@ -8,31 +8,6 @@ import { POW_INVALID, POW_SPEC_UNSET, powHeader, publishedPowSpec } from './pow.
 import { ingestRigShare } from './submit-share.js';
 import { DEFAULT_WORKER, WORKER_NAME, WORKER_NAME_INVALID } from './window-store.js';
 
-/**
- * The pool's miner-facing door: a stratum-style line protocol on TCP, the address the mining room tells a rig to use.
- *
- * One JSON object per line, in and out (at most `LINE_MAX` bytes a line).
- * - `{"id":1,"method":"mining.subscribe","params":[]}` answers `{"id":1,"result":[["mining.notify","<session>"]],"error":null}`.
- * - `{"id":2,"method":"mining.authorize","params":["<account id>.<worker name>","<miner secret>"]}` names the account
- *   (the signed-in account's own id, which the room copies), the rig (the worker name the room copies, built from the
- *   published pattern; no worker name is the default worker) and the account's miner secret (issued in the room and
- *   shown once). A missing, unissued or wrong secret is refused `mining.stratum_secret_invalid` before any account
- *   state is touched: the connection writes no share or rejection row and takes no worker lock. It answers `true`,
- *   then the pool sends the job:
- *   `{"id":null,"method":"mining.notify","params":["<job id>","<header hex>",<dimension>,<target bits>,<testnet>]}`.
- *   The header is the pool's own for this window, account and rig; the rig never chooses it.
- * - `{"id":3,"method":"mining.submit","params":["<account id>.<worker name>","<job id>","<nonce>"]}` hands one share to
- *   the same checked ingest the service door uses: the pool checks the work itself and weighs it 1. It answers `true`,
- *   or `"error":{"code":"<typed code>","message":"…"}` (`mining.pow_invalid`, `mining.share_duplicate`,
- *   `mining.job_stale`, …), and a refused share keeps nothing. After `INVALID_SHARES_MAX` shares on one connection fail
- *   the proof-of-work check, the door sends `mining.stratum_invalid_limit` and closes the connection.
- *
- * The door only takes work the pool can check: with no published proof-of-work parameters it refuses `mining.authorize`
- * with `mining.pow_spec_unset`. Only the miner secret's SHA-256 is stored (`miner-credential.ts`). Shares earn no
- * credit while the parameters are testnet (`mining.testnet_no_credit` at payout). The door opens only when its listen
- * port, window length and asset are all published; otherwise it stays closed and says so by `mining.stratum_unset`.
- */
-
 const STRATUM_UNSET = 'mining.stratum_unset';
 const STRATUM_MALFORMED = 'mining.stratum_malformed';
 const STRATUM_UNAUTHORIZED = 'mining.stratum_unauthorized';
@@ -41,15 +16,8 @@ const ACCOUNT_INVALID = 'mining.account_invalid';
 const JOB_STALE = 'mining.job_stale';
 const STRATUM_INVALID_LIMIT = 'mining.stratum_invalid_limit';
 
-/** One line of the protocol, in bytes. A longer line closes the connection. */
 const LINE_MAX = 4_096;
-/** Lines one connection may have waiting; past this the door stops reading it until they are handled. */
 const PENDING_MAX = 16;
-/**
- * Shares one connection may send that fail the proof-of-work check, each one rejection row; at this count the door
- * refuses `mining.stratum_invalid_limit` and closes the connection. A protocol bound like `LINE_MAX`, not an account
- * limit.
- */
 const INVALID_SHARES_MAX = 32;
 const WINDOW_SECONDS_MIN = 60;
 const WINDOW_SECONDS_MAX = 2_678_400;
@@ -57,7 +25,6 @@ const ACCOUNT = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-
 
 export type StratumTerms = { readonly port: number; readonly windowSeconds: number; readonly assetId: string };
 
-/** The door's published terms, or `mining.stratum_unset` when any is blank or unusable. Never a default. */
 export function readStratumTerms(env: NodeJS.ProcessEnv): StratumTerms {
   const port = publishedPort(env.MINING_STRATUM_LISTEN_PORT);
   const windowSeconds = publishedInt(env.MINING_STRATUM_WINDOW_SECONDS, WINDOW_SECONDS_MIN, WINDOW_SECONDS_MAX);
@@ -70,14 +37,12 @@ export function readStratumTerms(env: NodeJS.ProcessEnv): StratumTerms {
   return { port: Number(port), windowSeconds, assetId };
 }
 
-/** The window a share made at `nowMs` belongs to: fixed-length windows counted from the Unix epoch, named with their length. */
 function stratumWindowId(windowSeconds: number, nowMs: number): string {
   return `stratum:${windowSeconds}:${Math.floor(nowMs / 1000 / windowSeconds)}`;
 }
 
 const DOOR_WINDOW = /^stratum:([1-9]\d{0,7}):(\d{1,12})$/;
 
-/** When a miner-door window ends (ms since the epoch), or null for a window the door did not name. */
 export function stratumWindowEndsAt(windowId: string): number | null {
   const match = DOOR_WINDOW.exec(windowId);
   if (!match) return null;
@@ -88,11 +53,6 @@ function escapeRegExp(text: string): string {
   return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
-/**
- * The account and rig a stratum user name names: `<account id>` or `<account id>.<worker name>`. The worker name is the
- * one the room copies: with a published pattern (for example `TEST.{worker}`) it must fit the pattern and the rig is the
- * `{worker}` part; with none it is the rig name itself. No worker name is the default worker.
- */
 function parseRigUser(raw: unknown, env: NodeJS.ProcessEnv): { minerId: string; workerName: string } {
   if (typeof raw !== 'string' || raw.length > 300) throw new MiningError('The account id is not an account', ACCOUNT_INVALID);
   const dot = raw.indexOf('.');
@@ -103,7 +63,6 @@ function parseRigUser(raw: unknown, env: NodeJS.ProcessEnv): { minerId: string; 
   const pattern = publishedText(env.MINING_WORKER_NAME_PATTERN, WORKER_PATTERN_MAX, false);
   let name = worker;
   if (typeof pattern === 'string' && pattern.includes('{worker}')) {
-    // Every `{worker}` holds the same rig name, as the room fills them all.
     const match = new RegExp(`^${pattern.split('{worker}').map(escapeRegExp).join('(.+)')}$`).exec(worker);
     if (!match || match.slice(2).some((part) => part !== match[1])) {
       throw new MiningError('The worker name does not fit the published pattern', WORKER_NAME_INVALID);
@@ -121,7 +80,6 @@ export type StratumDoorDeps = {
   readonly sql: Sql;
   readonly env: NodeJS.ProcessEnv;
   readonly terms: StratumTerms;
-  /** The clock. Tests pass their own. */
   readonly now?: () => number;
 };
 
@@ -131,7 +89,6 @@ function refusal(error: unknown): { code: string; message: string } {
   return { code, message: 'The share was not kept' };
 }
 
-/** One rig connection: its own authorized users and their current jobs. `close` ends the connection. */
 function stratumSession(deps: StratumDoorDeps, send: (line: string) => void, close: () => void = () => {}) {
   const now = deps.now ?? Date.now;
   let invalid = 0;
@@ -149,7 +106,6 @@ function stratumSession(deps: StratumDoorDeps, send: (line: string) => void, clo
     send(JSON.stringify({ id: null, method: 'mining.notify', params: [jobId, header, spec.dimension, spec.targetBits, spec.testnet] }));
   };
 
-  /** A new job for every rig whose job is no longer the current window's (the pool's answer to a window ending). */
   const renew = () => {
     if (closed) return;
     const current = stratumWindowId(deps.terms.windowSeconds, now());
@@ -222,10 +178,6 @@ function stratumSession(deps: StratumDoorDeps, send: (line: string) => void, clo
   return Object.assign(handle, { renew });
 }
 
-/**
- * The TCP listener. Lines are handled one at a time per connection, in order, and the door stops reading a connection
- * while `PENDING_MAX` of its lines wait. When a window ends, every rig on the connection gets the new window's job.
- */
 export function startStratumDoor(deps: StratumDoorDeps, host: string): Server {
   const now = deps.now ?? Date.now;
   const server = createServer((socket: Socket) => {
@@ -235,7 +187,6 @@ export function startStratumDoor(deps: StratumDoorDeps, host: string): Server {
       (line) => {
         if (!socket.destroyed && !socket.writableEnded) socket.write(`${line}\n`);
       },
-      // Closed for good once the last line is flushed, whether or not the miner ends its side.
       () => socket.end(() => socket.destroy()),
     );
     let buffered = '';
@@ -250,12 +201,10 @@ export function startStratumDoor(deps: StratumDoorDeps, host: string): Server {
             try {
               handle.renew();
             } catch {
-              // Parameters withdrawn mid-window: the next submit refuses by its own code.
             }
           });
           atNextWindow();
         },
-        // A timer holds at most 2^31 - 1 ms; a longer window wakes early, and renew sends nothing until it ends.
         Math.min(windowMs - (now() % windowMs), 2_147_483_647),
       );
       boundary.unref();

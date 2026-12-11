@@ -1,7 +1,3 @@
-/**
- * The recurring buy's top-up on real PostgreSQL (J-copy-bots-otc-19 #6): the row and the raise of the most to invest are
- * written together, once per key; a top-up whose starting maximum moved writes neither. Rows are TEST.
- */
 import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -72,7 +68,6 @@ describe('SqlRecurringStore top-ups (shared test postgres)', () => {
     const t = { ruleId: RULE, clientId: 'topup-1', amount: A('20'), maxBefore: A('30'), maxAfter: A('50'), at: AT };
     expect(await store.topUp(t)).toEqual({ topUp: t, created: true });
     expect((await store.find(RULE))?.maxInvestment).toBe(A('50'));
-    // The same key again answers the stored row and raises nothing more, even read against the new maximum.
     expect(await store.topUp({ ...t, maxBefore: A('50'), maxAfter: A('70') })).toEqual({ topUp: t, created: false });
     expect((await store.find(RULE))?.maxInvestment).toBe(A('50'));
     expect(await store.findTopUp(RULE, 'topup-1')).toEqual(t);

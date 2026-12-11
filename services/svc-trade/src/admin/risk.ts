@@ -1,13 +1,3 @@
-/**
- * Per-market operator limits. A null field is unset: the order path keeps the
- * refusal it already had for a blank limit and does not invent a number.
- *
- * The two open-interest limits (D-margin-05) are read by the futures order path only
- * (`futures/open-interest-limits.ts`), where a blank one refuses every open on that market.
- *
- * The three dynamic price range values (D-instruments-08) are read by the futures price band job and order path only
- * (`futures/dynamic-price-band.ts`). Any of them blank keeps the owner's static band in force.
- */
 import type { Sql } from 'postgres';
 import { formatAmount, mul, parseAmount, type Amount } from '@intafaced/ledger-client';
 import { TradeError } from '../spot/types.js';
@@ -19,21 +9,14 @@ export interface RiskLimits {
   readonly slippageCap: string | null;
   readonly throttle: string | null;
   readonly circuitBreaker: string | null;
-  /** Published minimum order value in the quote asset (J-cex-spot-04 #6); blank refuses trade.min_notional_unset. */
   readonly minNotional: string | null;
-  /** A futures market's largest open interest, in its base asset (the sum of open position sizes). */
   readonly oiLimit: string | null;
-  /** The largest share of `oiLimit` one account may hold, in basis points (1 to 10000). */
   readonly oiShareBps: string | null;
-  /** The widest a futures market's dynamic price band may go, as a fraction of the mark (above 0, below 1). */
   readonly priceRangeMax: string | null;
-  /** The premium of the futures book over the mark, as a fraction, past which the band widens (0 up to below 1). */
   readonly priceRangeTrigger: string | null;
-  /** How often the band is worked out again, in whole seconds (1 to 86400). */
   readonly priceRangeCadenceSeconds: string | null;
 }
 
-/** The fields a write may leave out, keeping the current values. Added after the first five, so older callers omit them. */
 const CARRIED_RISK_FIELDS = [
   'minNotional',
   'oiLimit',
@@ -44,10 +27,6 @@ const CARRIED_RISK_FIELDS = [
 ] as const satisfies readonly (keyof RiskLimits)[];
 type CarriedRiskField = (typeof CARRIED_RISK_FIELDS)[number];
 
-/**
- * A write's limits. A carried field may be left out, and then the new version keeps the current value: a caller that
- * does not know it yet (an older desk) never clears it by writing the others. Null clears one.
- */
 export type RiskLimitsInput = Omit<RiskLimits, CarriedRiskField> & { readonly [K in CarriedRiskField]?: string | null };
 
 export interface RiskVersion extends RiskLimits {
@@ -124,8 +103,6 @@ export function validateLimits(input: RiskLimitsInput): RiskLimitsInput {
   const slippageCap = input.slippageCap == null ? null : exactInteger(input.slippageCap, 'slippageCap');
   const throttle = input.throttle == null ? null : exactInteger(input.throttle, 'throttle');
   const circuitBreaker = input.circuitBreaker == null ? null : exactInteger(input.circuitBreaker, 'circuitBreaker');
-  // A band is a fraction of the price on each side: 0 would refuse every price, 1 or more would take a buy at any
-  // price and a sell at zero.
   if (collar != null && (parseAmount(collar) <= 0n || parseAmount(collar) >= parseAmount('1'))) {
     throw new TradeOpsError('risk_limit_not_exact', 'collar must be a fraction above 0 and below 1 (0.1 is 10%)');
   }
@@ -150,7 +127,6 @@ export function validateLimits(input: RiskLimitsInput): RiskLimitsInput {
   const oiLimit = input.oiLimit == null ? input.oiLimit : exactDecimal(input.oiLimit, 'oiLimit');
   const oiShareBps = input.oiShareBps == null ? input.oiShareBps : exactInteger(input.oiShareBps, 'oiShareBps');
   if (oiLimit != null) {
-    // Read as the order path reads it, so a stored limit is never one the order path cannot read (and takes for blank).
     try {
       parseAmount(oiLimit);
     } catch {
@@ -170,7 +146,6 @@ export function validateLimits(input: RiskLimitsInput): RiskLimitsInput {
     input.priceRangeCadenceSeconds == null
       ? input.priceRangeCadenceSeconds
       : exactInteger(input.priceRangeCadenceSeconds, 'priceRangeCadenceSeconds');
-  // The widest band is a fraction of the mark on each side, as the static band is: 0 is no band, 1 or more takes any price.
   if (priceRangeMax != null && !fractionBelowOne(priceRangeMax, false)) {
     throw new TradeOpsError('risk_limit_not_exact', 'priceRangeMax must be a fraction above 0 and below 1 (0.1 is 10%)');
   }
@@ -183,7 +158,6 @@ export function validateLimits(input: RiskLimitsInput): RiskLimitsInput {
       throw new TradeOpsError('risk_limit_not_exact', 'priceRangeCadenceSeconds must be a whole number of seconds from 1 to 86400');
     }
   }
-  // Left out stays left out, so the approval's hash covers exactly what the caller sent.
   return {
     collar,
     fatFinger,
@@ -209,10 +183,6 @@ function fractionBelowOne(text: string, zeroAllowed: boolean): boolean {
   return (zeroAllowed ? value >= 0n : value > 0n) && value < parseAmount('1');
 }
 
-/**
- * The dynamic price range is three values that only work together: a version with one or two of them would be
- * approved and then never widen anything. All three set, or none, is the only shape a version may hold.
- */
 export function assertPriceRangeWhole(limits: Pick<RiskLimits, 'priceRangeMax' | 'priceRangeTrigger' | 'priceRangeCadenceSeconds'>): void {
   const set = [limits.priceRangeMax, limits.priceRangeTrigger, limits.priceRangeCadenceSeconds].filter((v) => v != null).length;
   if (set !== 0 && set !== 3) {
@@ -223,15 +193,12 @@ export function assertPriceRangeWhole(limits: Pick<RiskLimits, 'priceRangeMax' |
   }
 }
 
-/** The new version's carried fields: what the write sent, else the current version's value, else unset. */
 export function carriedLimits(limits: RiskLimitsInput, current: RiskLimits | null): Pick<RiskLimits, CarriedRiskField> {
   const out = {} as Record<CarriedRiskField, string | null>;
   for (const field of CARRIED_RISK_FIELDS) out[field] = limits[field] !== undefined ? limits[field]! : (current?.[field] ?? null);
   return out;
 }
 
-// Every ORDER BY names the table's bigint column: a bare `version` sorts by the `version::text` output column, where
-// "9" comes after "10", so from version 10 on the latest row read as an older one.
 export async function currentRisk(sql: Sql, marketId: string): Promise<RiskVersion | null> {
   const [row] = await sql<RiskRow[]>`
     SELECT market_id, version::text, collar, fat_finger, slippage_cap, throttle, circuit_breaker, min_notional, oi_limit, oi_share_bps,
@@ -244,11 +211,6 @@ export async function currentRisk(sql: Sql, marketId: string): Promise<RiskVersi
   return row ? present(row) : null;
 }
 
-/**
- * SP-order-entry-03: the latest approved version for many markets in ONE
- * query (DISTINCT ON market_id, newest version first). A market with no row
- * is absent from the map, never given a default.
- */
 export async function currentRiskForMarkets(sql: Sql, marketIds: readonly string[]): Promise<Map<string, RiskVersion>> {
   const out = new Map<string, RiskVersion>();
   if (marketIds.length === 0) return out;
@@ -279,19 +241,11 @@ export function riskView(marketId: string, row: RiskVersion | null): RiskLimits 
   return { marketId, version: row?.version ?? '0', ...(row ?? EMPTY) };
 }
 
-/** The best bid and ask matching shows now; either side may be empty. */
 export interface Touch {
   readonly bid: Amount | null;
   readonly ask: Amount | null;
 }
 
-/**
- * The price band a priced order must stay inside: the collar is a fraction of the reference price (0.1 is 10%), and
- * the reference is the middle of the best bid and ask, or the one side that has an order. The edges are kept on the
- * tick and inside the band (the low edge rounds up, the high edge down). An empty book has no band (null): no price is
- * invented, and an order on an empty book cannot trade against anything, so the band has nothing to guard. This is how
- * a market's first quotes can rest.
- */
 function priceBandFor(collar: string, touch: Touch, tickSize: Amount): { readonly low: Amount; readonly high: Amount } | null {
   const reference = touch.bid != null && touch.ask != null ? (touch.bid + touch.ask) / 2n : (touch.bid ?? touch.ask);
   if (reference == null) return null;
@@ -304,17 +258,6 @@ function priceBandFor(collar: string, touch: Touch, tickSize: Amount): { readonl
   return { low, high };
 }
 
-/**
- * Order-path gate, the same for place and for the order check before Confirm. With `requirePublished`, the price band
- * and the open-order cap are owner values the pair must publish: a priced order on a pair with no band refuses
- * `trade.price_band_unset`, and an order that can rest on a pair with no cap refuses `trade.open_orders_cap_unset`.
- * Nothing defaults (J-cex-spot-04 step 6). The other fields do nothing while unset. A set
- * fat-finger, price band (collar) or open-order cap (throttle) is enforced here. A buy priced above the band or a sell
- * priced below it refuses `trade.price_band` with the band's edges; an order that can rest, when the account already
- * has the cap's number open on this market, refuses `trade.operator_throttle` with the cap and how many are open. A set circuit breaker has no reference mark in this path, so the order
- * refuses rather than inventing a price. A set slippage cap is applied by `operatorSlippageCapBps` at the existing
- * cap site.
- */
 export async function assertOperatorRiskOnPlace(
   sql: Sql,
   market: { readonly id: string; readonly tickSize: Amount },
@@ -323,9 +266,7 @@ export async function assertOperatorRiskOnPlace(
     readonly side: 'buy' | 'sell';
     readonly price: Amount | null;
     readonly qty: Amount;
-    /** The order can rest (not market, IOC or FOK, not a replacement): only such an order counts against the cap. */
     readonly rests: boolean;
-    /** A bracket's exit for a filled entry: the band never refuses it, or the position would be left without its stop. */
     readonly protective?: boolean;
   },
   touch: () => Promise<Touch>,
@@ -398,7 +339,6 @@ export async function assertOperatorRiskOnPlace(
   }
 }
 
-/** Integer bps from the latest operator row, or null when that field is blank. */
 export async function operatorSlippageCapBps(sql: Sql, marketId: string): Promise<number | null> {
   const limits = await currentRisk(sql, marketId);
   if (limits?.slippageCap == null) return null;

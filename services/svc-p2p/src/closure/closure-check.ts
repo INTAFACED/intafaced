@@ -1,9 +1,3 @@
-/**
- * Read-only account-closure check. P2P answers for offers, trades, and disputes.
- * This route does not erase anything. A failed read is 503, never an empty list.
- *
- * Terminal trades are `released` and `cancelled` (state.ts). Anything else is open.
- */
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import type { ServiceAuthMode, ServiceVerifier } from '@intafaced/contracts';
 import { verifyServiceRequest } from '@intafaced/contracts/service-auth-http';
@@ -15,7 +9,6 @@ const MAX_SUB_ACCOUNTS = 100;
 export type ClosureBlocker = { code: string; count: number };
 export type ClosureCheckBody = { userId: string; subAccountIds: string[] };
 
-/** The verified calling service, or null when the credentials are missing or bad. */
 function callerOf(req: FastifyRequest, secret: string, s2s?: { verifier: ServiceVerifier; mode: ServiceAuthMode }): string | null {
   if (typeof secret !== 'string' || secret.length === 0) return null;
   try {
@@ -88,7 +81,6 @@ export function registerClosureCheck(
     if (caller === null) {
       return reply.code(401).send({ error: 'service credentials required', code: 'p2p.unauthenticated' });
     }
-    // Only the identity service asks this question; any other signed service is refused.
     if (caller !== 'svc-identity') {
       return reply.code(403).send({ error: 'closure check is for the identity service only', code: 'p2p.closure_check_forbidden' });
     }

@@ -9,21 +9,8 @@ import { requireMuxIdleMs } from './idle.js';
 import { MUX_MAX_PAYLOAD_BYTES } from './protocol.js';
 import { MuxSession, type MuxSessionDeps, type MuxSocket } from './session.js';
 
-/**
- * THE MULTIPLEXED UPGRADE (`GET /stream` with no `market`).
- *
- * Mounted by `ws/gateway.ts`, which keeps owning the path: a request that names
- * a market is the original single-market socket and never reaches this file.
- * Everything that makes the legacy door safe on an anonymous port carries over
- * — no credential in the process, no Origin allow-list to pretend at security,
- * compression off — and the one thing that is new, an inbound parser, is the
- * smallest that can do the job (`protocol.ts`): 8 KiB frames, a closed
- * vocabulary, an operation budget.
- */
-
 export interface MuxGatewayOptions {
   readonly session: MuxSessionDeps;
-  /** Owner-published ceiling on multiplexed connections. Unset refuses the connection. */
   readonly maxConnections: number | undefined;
   readonly heartbeatMs: number;
   readonly log: HubLogger;
@@ -34,7 +21,6 @@ export interface MuxGateway {
   readonly maxConnections: number | undefined;
   readonly subscriptions: number;
   upgrade(request: IncomingMessage, socket: Duplex, head: Buffer, url: URL): void;
-  /** Close mux sockets that have held no subscription for `idleMs`. */
   sweepIdle(now: number): void;
   close(reason: string): Promise<void>;
 }
@@ -68,8 +54,6 @@ export function createMuxGateway(options: MuxGatewayOptions): MuxGateway {
 
   const wss = new WebSocketServer({
     noServer: true,
-    // The cap on what one client can make this process buffer. Above it `ws`
-    // closes the socket with 1009 before the frame is assembled.
     maxPayload: MUX_MAX_PAYLOAD_BYTES,
     perMessageDeflate: false,
   });
@@ -94,8 +78,6 @@ export function createMuxGateway(options: MuxGatewayOptions): MuxGateway {
   }, heartbeatMs);
   heartbeat.unref?.();
 
-  // A connection that holds no subscription still costs a heartbeat and a seat.
-  // The sweep closes it after `idleMs` (1008 `ws.close.mux_idle`).
   const sweepIdle = (now: number): void => {
     for (const session of [...sessions]) if (session.idleExpired(now)) session.closeIdle();
   };
@@ -122,7 +104,6 @@ export function createMuxGateway(options: MuxGatewayOptions): MuxGateway {
         socket.destroy();
         return;
       }
-      // The mux door has no L3 / SBE / entitlement variants; say so, the same way the legacy door does.
       const feedRefuse = marketDataFeedRefuse(url.searchParams, { allowPublicSbeL2: false, allowNativeL3: false });
       if (feedRefuse) return writeMarketDataFeedRefuse(socket, feedRefuse);
 
@@ -150,7 +131,6 @@ export function createMuxGateway(options: MuxGatewayOptions): MuxGateway {
 
         const session = new MuxSession(adapt(ws), sessionDeps);
         if (!session.start()) {
-          // start() already closed the socket with the unset-ceiling name.
           return;
         }
         sessions.add(session);

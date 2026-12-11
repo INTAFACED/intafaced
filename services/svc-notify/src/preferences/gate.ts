@@ -1,8 +1,3 @@
-/**
- * Decide whether one out-of-app channel sends, records a topic mute, or waits
- * for the next summary. Critical never reaches this function.
- */
-
 import type { MuteableChannel, NotifySeverity } from './mute.js';
 import { topicFromKind } from './combined.js';
 import type { AccountPrefs, HoldStore } from './account.js';

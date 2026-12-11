@@ -5,20 +5,6 @@ import { fileURLToPath } from 'node:url';
 import postgres from 'postgres';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
-/**
- * merchants_parent_not_self only rejects a merchant whose parent_merchant_id
- * equals its own id. A cycle of length two or more stayed a valid update.
- * 0027 walks parent_merchant_id from the new parent and refuses when that
- * walk reaches the row being written, repeats an id, or passes a finite cap
- * without a null parent.
- *
- * Prior forward files are applied first. Pay SQL is schema-qualified and
- * rewritten onto a schema in the database TEST_DATABASE_URL names. This file
- * does not start Postgres and does not create a database.
- *
- * The migration moves no value and writes no merchant rows.
- */
-
 const here = dirname(fileURLToPath(import.meta.url));
 const drizzleDir = join(here, '..', 'drizzle');
 const CLOSING = '0027_pay_merchant_parent_no_cycle.sql';
@@ -84,10 +70,6 @@ describe('a merchant parent cycle of any length is refused', () => {
       await sql.unsafe(rewritePaySchema(migration, schema));
     }
 
-    // 0009 adds merchants_parent_not_self only when that conname is absent
-    // anywhere in the database. A shared database that already owns the name
-    // on pay.merchants skips the ADD, so this rewritten schema must add the
-    // same check itself.
     const selfCheck = await sql<Array<{ conname: string }>>`
       SELECT con.conname
         FROM pg_constraint con

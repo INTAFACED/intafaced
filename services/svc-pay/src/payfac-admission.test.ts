@@ -28,7 +28,6 @@ const migrations = readdirSync(dir)
   .filter((f) => f.endsWith('.sql') && !f.endsWith('.down.sql'))
   .sort()
   .map((f) => readFileSync(new URL(f, dir), 'utf8'));
-// Real-PostgreSQL admission races can exceed the 5 s default under CI load.
 describe('PayFac original credential admission real PostgreSQL', { timeout: 30_000 }, () => {
   let db: TestDatabase, trees: SubMerchantService, pay: PayService;
   let ledger: MemoryLedger;
@@ -159,7 +158,6 @@ describe('PayFac original credential admission real PostgreSQL', { timeout: 30_0
       settlementId: settlement.id,
       railId: 'card-sandbox',
     };
-    // A key that was created with pay:payout explicitly may pay out (D-145). It still cannot name a destination.
     expect((await api.settlement.payout(payout)).status).toBe('paid_out');
     expect(kinds).toEqual(['payment.create', 'payment.authorize', 'payment.capture', 'payout']);
     expect(ledger.reconcile()).toEqual({ ok: true });
@@ -243,8 +241,6 @@ describe('PayFac original credential admission real PostgreSQL', { timeout: 30_0
           payload: {},
         });
         if (action === 'capture') {
-          // The delegated key is sandbox, so capture is admitted and then refused
-          // before the ledger. The credential still reaches the capture grant.
           expect(result.statusCode, result.body).toBe(403);
           expect(result.json().error.code).toBe('pay.sandbox_live_account_refused');
         } else {
@@ -556,7 +552,6 @@ describe('PayFac original credential admission real PostgreSQL', { timeout: 30_0
       await api.payment.authorize({ paymentId: payment.id });
       await api.payment.capture({ paymentId: payment.id });
 
-      // Without payment.refund grant, an explicit-grant ancestor is refused before admission or ledger effects.
       if (proof === 'event') {
         await expect(api.payment.refund({ paymentId: payment.id, amount: '8', refundId: 'rf-payfac-1' })).rejects.toMatchObject({
           code: 'FORBIDDEN',
@@ -573,7 +568,6 @@ describe('PayFac original credential admission real PostgreSQL', { timeout: 30_0
         });
       }
 
-      // Admitted refund requires an explicit refundId business key.
       await expect(pay.refund(payment.id, parseAmount('8'))).rejects.toMatchObject({ code: 'pay.refund_id_required' });
       await expect(pay.refund(payment.id, parseAmount('8'), { refundId: '   ' })).rejects.toMatchObject({ code: 'pay.invalid_refund_id' });
 
@@ -581,13 +575,11 @@ describe('PayFac original credential admission real PostgreSQL', { timeout: 30_0
       expect(refunded.status).toBe('refunded');
       expect(kinds).toEqual(['payment.create', 'payment.authorize', 'payment.capture', 'payment.refund']);
 
-      // Same-key full-refund replay recovers without a second ledger movement or second identity decision.
       const replay = await api.payment.refund({ paymentId: payment.id, amount: '8', refundId: 'rf-payfac-1' });
       expect(replay.status).toBe('refunded');
       expect(kinds).toEqual(['payment.create', 'payment.authorize', 'payment.capture', 'payment.refund']);
       expect(ledger.journal().filter((tx) => tx.reason === 'payment.refunded')).toHaveLength(1);
 
-      // Same-key retry with changed amount conflicts before any effect.
       await expect(api.payment.refund({ paymentId: payment.id, amount: '4', refundId: 'rf-payfac-1' })).rejects.toMatchObject({
         code: 'CONFLICT',
       });
@@ -652,7 +644,6 @@ describe('PayFac original credential admission real PostgreSQL', { timeout: 30_0
       };
     };
     try {
-      // Unsigned request refuses before effects.
       const unsigned = await app.inject({
         method: 'POST',
         url: `/v1/payments/${payment.id}/refund`,
@@ -661,7 +652,6 @@ describe('PayFac original credential admission real PostgreSQL', { timeout: 30_0
       });
       expect(unsigned.statusCode).toBe(401);
 
-      // Foreign owner refuses before effects.
       const stranger = await node();
       const foreign = await app.inject({
         method: 'POST',
@@ -672,7 +662,6 @@ describe('PayFac original credential admission real PostgreSQL', { timeout: 30_0
       expect(foreign.statusCode).toBe(404);
       expect(ledger.journal().filter((tx) => tx.reason === 'payment.refunded')).toHaveLength(0);
 
-      // Delegated API key with payment.refund grant succeeds and records exact grant proof.
       const delegatedHeaders = { ...signedHeadersFor(d.middle.userId, keyId), 'idempotency-key': 'rest-rf-1' };
       const ok = await app.inject({
         method: 'POST',
@@ -736,13 +725,11 @@ describe('PayFac original credential admission real PostgreSQL', { timeout: 30_0
       await expect(api.payment.refund({ paymentId: payment.id, amount: '8', refundId: 'rf-drain-1' })).rejects.toMatchObject({
         code: 'PRECONDITION_FAILED',
       });
-      // Revocation without drain refuses while a pending payment.refund admission exists.
       await expect(trees.revokePermission({ ...refundPermission, reason: 'Cut off child refunds' })).rejects.toMatchObject({
         code: 'pay.identity_admission_unavailable',
       });
       const writer = new SubMerchantService(db.sql, (tx, current) => drainPayfacPermissionIntents(tx, current, identity));
       await writer.revokePermission({ ...refundPermission, reason: 'Cut off child refunds' });
-      // Caller door now refuses because permission was revoked.
       await expect(api.payment.refund({ paymentId: payment.id, amount: '8', refundId: 'rf-drain-1' })).rejects.toMatchObject({
         code: 'FORBIDDEN',
       });
@@ -753,11 +740,9 @@ describe('PayFac original credential admission real PostgreSQL', { timeout: 30_0
         });
         expect(ledger.journal().filter((tx) => tx.reason === 'payment.refunded')).toHaveLength(0);
       } else {
-        // Changed amount on the granted admission conflicts before any effect.
         await expect(pay.refund(payment.id, parseAmount('4'), { refundId: 'rf-drain-1' })).rejects.toMatchObject({
           code: 'pay.identity_admission_conflict',
         });
-        // Original admitted payload recovers and completes once.
         const recovered = await pay.refund(payment.id, parseAmount('8'), { refundId: 'rf-drain-1' });
         expect(recovered.status).toBe('refunded');
         expect((await pay.refund(payment.id, parseAmount('8'), { refundId: 'rf-drain-1' })).status).toBe('refunded');

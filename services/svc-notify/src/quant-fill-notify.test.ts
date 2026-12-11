@@ -8,7 +8,6 @@ import { ChannelRegistry } from './channels/registry.js';
 import { InAppChannel, UnconfiguredChannel } from './channels/gateway.js';
 import { QUANT_FILL_KIND, subscribeNotificationEvents } from './events.js';
 
-// AL-live-06 / AL-alerts-01 (J-algo-dev-04 #5, #6, #7): a paper strategy fill under a fill alert becomes one inbox notice.
 const OWNER = '11111111-1111-4111-8111-111111111111';
 const OTHER = '22222222-2222-4222-8222-222222222222';
 const FILL = {

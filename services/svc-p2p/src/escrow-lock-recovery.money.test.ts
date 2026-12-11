@@ -1,25 +1,3 @@
-/**
- * Money invariant tests for recovering a `created` trade after an
- * unanswered `escrowLock` attempt once the seller's funds are short.
- *
- * Covers:
- *   1. Unanswered first attempt + later funds refusals -> once
- *      `POST_IN_FLIGHT_BOUND_SECONDS` passes and `p2p.escrow.lock:<tradeId>`
- *      reads absent, the trade is voided, ad inventory returns, and the sweep
- *      clears it on the first pass after the bound.
- *   2. Key reads present past the bound -> `ensureEscrowed` advances the trade
- *      to `escrowed` (emitting `p2pEscrowLocked` and setting `escrowedAt`)
- *      instead of voiding, and `unwind` refunds the locked escrow pot so seller
- *      funds are never stranded.
- *   3. Repeated definitive funds refusals inside the bound do not push the
- *      in-flight timestamp forward forever (30s sweep cadence still converges).
- *   4. Inside `POST_IN_FLIGHT_BOUND_SECONDS`, an absent key never voids (both
- *      application check and database trigger refuse).
- *   5. A `getTxByKey` outage/error past the bound never voids; recovery after
- *      the outage voids cleanly.
- *   6. A later unknown/timeout failure DOES extend the in-flight bound from
- *      that newer attempt.
- */
 import { randomUUID } from 'node:crypto';
 import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -206,7 +184,6 @@ describe('P2P escrow lock recovery past POST_IN_FLIGHT_BOUND_SECONDS (#12415)', 
     const offer = await createSellOffer(service, '500');
     const tradeId = randomUUID();
 
-    // Attempt 1: goes unanswered and never books on the ledger.
     await expect(service.takeOffer({ offerId: offer.id, takerId: BUYER, amount: amt('500'), method: 'sepa', tradeId })).rejects.toThrow(
       /simulated timeout/,
     );
@@ -214,15 +191,12 @@ describe('P2P escrow lock recovery past POST_IN_FLIGHT_BOUND_SECONDS (#12415)', 
     expect((await service.getTrade(tradeId)).status).toBe('created');
     expect(formatAmount((await service.getOffer(offer.id)).remainingAmt)).toBe('0');
 
-    // Seller's balance drops below 500 USDT.
     await drainSeller('400');
 
-    // Attempt 2 (inside the in-flight bound): refused for funds -> stays created & uncertain.
     await expect(service.cancelTrade(tradeId, BUYER)).rejects.toMatchObject({ code: 'p2p.escrow_lock_uncertain' });
     expect((await service.getTrade(tradeId)).status).toBe('created');
     expect(formatAmount((await service.getOffer(offer.id)).remainingAmt)).toBe('0');
 
-    // Sweep while still inside the bound keeps failing (does not prematurely void).
     await ageTradeAttempt(tradeId, POST_IN_FLIGHT_BOUND_SECONDS - 30);
     const insideBound = await service.sweepDeadlines(undefined, 100);
     expect(insideBound.failed).toBe(1);
@@ -230,8 +204,6 @@ describe('P2P escrow lock recovery past POST_IN_FLIGHT_BOUND_SECONDS (#12415)', 
     expect((await service.getTrade(tradeId)).status).toBe('created');
     expect(formatAmount((await service.getOffer(offer.id)).remainingAmt)).toBe('0');
 
-    // Once POST_IN_FLIGHT_BOUND_SECONDS has elapsed since the last uncertain attempt,
-    // the lock key reads absent -> trade is voided and ad inventory returns.
     await ageTradeAttempt(tradeId, POST_IN_FLIGHT_BOUND_SECONDS + 5);
     const afterBound = await service.sweepDeadlines(undefined, 100);
     expect(afterBound.failed).toBe(0);
@@ -247,11 +219,9 @@ describe('P2P escrow lock recovery past POST_IN_FLIGHT_BOUND_SECONDS (#12415)', 
     expect(bus.emitted('p2pEscrowLocked')).toHaveLength(0);
     expect(calls.some((c) => c.path === '/trpc/txByKey' && c.body.idempotencyKey === `p2p.escrow.lock:${tradeId}`)).toBe(true);
 
-    // Subsequent sweeps no longer see or fail on this trade.
     const nextPass = await service.sweepDeadlines(undefined, 100);
     expect(nextPass).toEqual({ swept: 0, failed: 0, escalated: 0, failures: [] });
 
-    // Books stay exact: nothing locked, seller retains the remaining 100 USDT.
     expect(formatAmount((await ledger.balance(tradeEscrowAccount(SELLER, 'USDT', tradeId))).amount)).toBe('0');
     expect(formatAmount((await ledger.balance(userAvailable(SELLER, 'USDT'))).amount)).toBe('100');
     expect(ledger.reconcile()).toEqual({ ok: true });
@@ -276,16 +246,13 @@ describe('P2P escrow lock recovery past POST_IN_FLIGHT_BOUND_SECONDS (#12415)', 
     const offer = await createSellOffer(service, '500');
     const tradeId = randomUUID();
 
-    // Attempt 1 times out at the caller.
     await expect(service.takeOffer({ offerId: offer.id, takerId: BUYER, amount: amt('500'), method: 'sepa', tradeId })).rejects.toThrow(
       /simulated timeout/,
     );
 
-    // Seller drains balance, attempt 2 fails insufficient funds -> uncertain.
     await drainSeller('400');
     await expect(service.cancelTrade(tradeId, SELLER)).rejects.toMatchObject({ code: 'p2p.escrow_lock_uncertain' });
 
-    // Meanwhile the seller gets funded and the delayed attempt 1 actually books on the ledger.
     await fundSeller('400');
     await ledger.post(
       recipes.escrowLock({
@@ -299,7 +266,6 @@ describe('P2P escrow lock recovery past POST_IN_FLIGHT_BOUND_SECONDS (#12415)', 
     expect(formatAmount((await ledger.balance(tradeEscrowAccount(SELLER, 'USDT', tradeId))).amount)).toBe('500');
     expect(formatAmount((await ledger.balance(userAvailable(SELLER, 'USDT'))).amount)).toBe('0');
 
-    // Past POST_IN_FLIGHT_BOUND_SECONDS: key reads present -> advances to escrowed, then unwind refunds it.
     await ageTradeAttempt(tradeId, POST_IN_FLIGHT_BOUND_SECONDS + 5);
     const lockPostsBefore = calls.filter((c) => c.path === '/trpc/postRecipe' && c.body.recipe === 'escrowLock').length;
 
@@ -317,12 +283,10 @@ describe('P2P escrow lock recovery past POST_IN_FLIGHT_BOUND_SECONDS (#12415)', 
     expect(bus.emitted('p2pEscrowRefunded')).toHaveLength(1);
     expect(formatAmount((await service.getOffer(offer.id)).remainingAmt)).toBe('500');
 
-    // Resolved via txByKey + txById without posting another escrowLock.
     expect(calls.some((c) => c.path === '/trpc/txByKey' && c.body.idempotencyKey === `p2p.escrow.lock:${tradeId}`)).toBe(true);
     expect(calls.some((c) => c.path === '/trpc/txById')).toBe(true);
     expect(calls.filter((c) => c.path === '/trpc/postRecipe' && c.body.recipe === 'escrowLock').length).toBe(lockPostsBefore);
 
-    // Locked funds were refunded to the seller, never stranded.
     expect(formatAmount((await ledger.balance(tradeEscrowAccount(SELLER, 'USDT', tradeId))).amount)).toBe('0');
     expect(formatAmount((await ledger.balance(userAvailable(SELLER, 'USDT'))).amount)).toBe('500');
     expect(ledger.reconcile()).toEqual({ ok: true });
@@ -351,20 +315,17 @@ describe('P2P escrow lock recovery past POST_IN_FLIGHT_BOUND_SECONDS (#12415)', 
 
     await drainSeller('400');
 
-    // Place attempt 1 at 360s ago (inside the 420s bound).
     await ageTradeAttempt(tradeId, POST_IN_FLIGHT_BOUND_SECONDS - 60);
     const beforeAttemptedAt = hasAttemptedAtColumn
       ? (await db.sql`SELECT escrow_lock_attempted_at AS at FROM p2p.p2p_trades WHERE id = ${tradeId}`)[0]?.at
       : null;
 
-    // Periodic sweep inside the bound gets a definitive funds refusal.
     const pass1 = await service.sweepDeadlines(undefined, 100);
     expect(pass1.failed).toBe(1);
     expect((await service.getTrade(tradeId)).status).toBe('created');
 
     if (hasAttemptedAtColumn) {
       const afterAttemptedAt = (await db.sql`SELECT escrow_lock_attempted_at AS at FROM p2p.p2p_trades WHERE id = ${tradeId}`)[0]?.at;
-      // The definitive funds refusal is not in flight, so the clock stays at attempt 1's time.
       expect(afterAttemptedAt?.getTime()).toBe(beforeAttemptedAt?.getTime());
     }
   });
@@ -397,14 +358,12 @@ describe('P2P escrow lock recovery past POST_IN_FLIGHT_BOUND_SECONDS (#12415)', 
     await drainSeller('400');
     await ageTradeAttempt(tradeId, POST_IN_FLIGHT_BOUND_SECONDS + 10);
 
-    // Outage on getTxByKey -> must NOT void.
     const duringOutage = await service.sweepDeadlines(undefined, 100);
     expect(duringOutage.failed).toBe(1);
     expect((await service.getTrade(tradeId)).status).toBe('created');
     expect((await service.getTrade(tradeId)).resolution).toBeNull();
     expect(formatAmount((await service.getOffer(offer.id)).remainingAmt)).toBe('0');
 
-    // Once getTxByKey recovers and reads absent, the next sweep voids cleanly.
     failTxByKey = false;
     const recovered = await service.sweepDeadlines(undefined, 100);
     expect(recovered.failed).toBe(0);
@@ -431,12 +390,10 @@ describe('P2P escrow lock recovery past POST_IN_FLIGHT_BOUND_SECONDS (#12415)', 
     const offer = await createSellOffer(service, '500');
     const tradeId = randomUUID();
 
-    // Attempt 1 times out.
     await expect(service.takeOffer({ offerId: offer.id, takerId: BUYER, amount: amt('500'), method: 'sepa', tradeId })).rejects.toThrow(
       /simulated network timeout/,
     );
 
-    // Attempt 2 runs while inside the bound and ALSO times out -> must push the in-flight clock forward.
     await ageTradeAttempt(tradeId, POST_IN_FLIGHT_BOUND_SECONDS - 30);
     const before = hasAttemptedAtColumn
       ? (await db.sql`SELECT escrow_lock_attempted_at AS at FROM p2p.p2p_trades WHERE id = ${tradeId}`)[0]?.at
@@ -453,7 +410,6 @@ describe('P2P escrow lock recovery past POST_IN_FLIGHT_BOUND_SECONDS (#12415)', 
       expect((after as Date).getTime()).toBeGreaterThan((before as Date).getTime());
     }
 
-    // Even after draining funds, a fresh attempt cannot void yet because attempt 2's bound just started.
     await drainSeller('400');
     await expect(service.cancelTrade(tradeId, SELLER)).rejects.toMatchObject({ code: 'p2p.escrow_lock_uncertain' });
     expect((await service.getTrade(tradeId)).status).toBe('created');
@@ -482,7 +438,6 @@ describe('P2P escrow lock recovery past POST_IN_FLIGHT_BOUND_SECONDS (#12415)', 
     await drainSeller('400');
     await expect(service.cancelTrade(tradeId, BUYER)).rejects.toMatchObject({ code: 'p2p.escrow_lock_uncertain' });
 
-    // Inside the bound, even direct SQL voiding is rejected by the database trigger.
     await ageTradeAttempt(tradeId, POST_IN_FLIGHT_BOUND_SECONDS - 15);
     await expect(
       db.sql`
@@ -492,7 +447,6 @@ describe('P2P escrow lock recovery past POST_IN_FLIGHT_BOUND_SECONDS (#12415)', 
       `,
     ).rejects.toThrow(/unresolved escrow lock attempts/);
 
-    // Past the bound, cancelTrade voids cleanly and returns ad inventory without penalizing the buyer.
     await ageTradeAttempt(tradeId, POST_IN_FLIGHT_BOUND_SECONDS + 5);
     const cancelled = await service.cancelTrade(tradeId, BUYER);
     expect(cancelled.status).toBe('cancelled');

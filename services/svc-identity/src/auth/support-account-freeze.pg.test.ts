@@ -1,11 +1,3 @@
-/**
- * Support account freeze (J-support-public-20 #7) against Postgres, through the signed doors.
- *
- * Promise: only svc-support can ask; svc-identity records the freeze as the account's trading restriction and one
- * append-only row naming the request, the agent and the reason, in one transaction; asking again from the same request
- * while it holds answers the first record; a restriction that already holds keeps its reason code; staff see it in the
- * restricted-account list; the relay announces each freeze once; nothing here lifts it.
- */
 import { randomUUID } from 'node:crypto';
 import { readFileSync, readdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';

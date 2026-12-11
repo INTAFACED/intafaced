@@ -4,6 +4,7 @@ import { ServiceOffNotice } from '../../shared/service-off';
 import { Read } from './common';
 import { predictionCatalogueCopy } from './prediction-catalogue-copy';
 import type { PublishedOutcome } from './prediction-catalogue';
+import { Stamp } from '../../shared/Stamp';
 
 export function PredictionCatalogue({
   resource,
@@ -47,7 +48,7 @@ export function PredictionCatalogue({
                   <p className="lt-muted">
                     <Copy k="closes" />{' '}
                     <time lang="und" dir="ltr" dateTime={m.closeAt}>
-                      {m.closeAt}
+                      <Stamp at={m.closeAt} />
                     </time>
                   </p>
                   <p className="lt-muted">

@@ -1,8 +1,3 @@
-/**
- * The copy lead doors' answer schemas (`trade.copy.*` for a lead's own desk, and the public pauses). Each names every
- * key its handler answers with (`answerKeys`) and checks no more than the handler's own type, so a reply leaves
- * exactly as it did before the schema was added.
- */
 import { answerKeys } from '../answer-keys.js';
 import type { LeadEligibility, MyLeadAccount, MyLeadApplication, LeadMissionsView } from './lead-applications.js';
 import type { LeadEarnings, LeadLevel } from './lead-desk.js';

@@ -13,10 +13,6 @@ import { Check, ChevronDown, ChevronUp } from 'lucide-react';
 import { cn, controlRadius, focusRing, itemRow, popupMotion, popupSurface } from './cn.js';
 import { usePortalContainer } from './portal-container.js';
 
-/**
- * Pass `items` (value to label) on the Root so the closed trigger shows the label:
- * `<Select items={{ all: 'All assets', BTC: 'BTC' }} value={v} onValueChange={...}>`.
- */
 export const Select = SelectPrimitive.Root;
 
 export function SelectGroup(props: SelectPrimitive.Group.Props) {

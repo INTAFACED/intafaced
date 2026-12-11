@@ -67,7 +67,6 @@ if (!available) {
     reason: 'Incident review',
     expectedVersion,
   });
-  /** A restore by `by`, carrying an unfreeze approval `approver` signed for this account, version and reason. */
   const approvedRestore = async (by: Context, approver: string, expectedVersion: string): Promise<IdentityAccountControlInput> => ({
     ...command('restore', expectedVersion),
     approvalId: await approvedUnfreeze(db.sql, {
@@ -354,7 +353,6 @@ if (!available) {
       target = second.principal!.userId;
       expect(await controls.change(first, command())).toMatchObject({ outcome: 'changed' });
       expect(await controls.change(second, command('restore', '1'))).toMatchObject({ code: 'operator.denied', current: null });
-      // The approver is a third operator: neither the founder restoring nor the frozen founder.
       expect(await controls.change(first, await approvedRestore(first, randomUUID(), '1'))).toMatchObject({ outcome: 'changed' });
       expect((await db.sql<Array<{ revoked: boolean }>>`SELECT revoked FROM sessions WHERE user_id = ${target}`)[0]!.revoked).toBe(true);
     });
@@ -362,7 +360,6 @@ if (!available) {
     it('refuses an unspent unfreeze approval given at an earlier control version', async () => {
       await controls.change(first, command());
       const early = await approvedRestore(first, second.principal!.userId, '1');
-      // The account moved on (refrozen after a later restore) before the old approval was used.
       await db.sql`UPDATE users SET identity_control_version = 3 WHERE id = ${target}`;
       expect(await controls.change(first, { ...early, requestId: randomUUID(), expectedVersion: '3' })).toMatchObject({
         outcome: 'refused',
@@ -377,7 +374,6 @@ if (!available) {
       const approvalRow = async (approvalId: string) =>
         (await db.sql<Array<{ status: string }>>`SELECT status FROM action_approvals WHERE approval_id = ${approvalId}`)[0];
 
-      // No approval: refused, nothing changes.
       expect(await controls.change(first, command('restore', '1'))).toMatchObject({
         outcome: 'refused',
         code: 'restriction_no_four_eyes',
@@ -385,7 +381,6 @@ if (!available) {
       });
       expect(await state()).toEqual({ status: 'frozen', version: '1' });
 
-      // An approval over another reason, or proposed by someone other than the founder restoring, does not bind and stays unspent.
       const otherReason = await approvedUnfreeze(db.sql, {
         requesterId: first.principal!.userId,
         approverId: second.principal!.userId,
@@ -400,13 +395,11 @@ if (!available) {
       const proposedBySecond = await approvedRestore(second, first.principal!.userId, '1');
       expect(await controls.change(first, proposedBySecond)).toMatchObject({ code: 'restriction_approval_mismatch' });
 
-      // The account being restored can never be the approver.
       expect(await controls.change(first, await approvedRestore(first, target, '1'))).toMatchObject({
         code: 'restriction_approval_mismatch',
       });
       expect(await state()).toEqual({ status: 'frozen', version: '1' });
 
-      // A bound approval restores once and records the approver; the same approval cannot restore again.
       const bound = await approvedRestore(first, second.principal!.userId, '1');
       const restored = await controls.change(first, bound);
       expect(restored).toMatchObject({
@@ -440,7 +433,6 @@ if (!available) {
       const frozen = await controls.change(first, command());
       expect(frozen).toMatchObject({ outcome: 'changed' });
       expect(await freezes()).toEqual([{ id: frozen.auditId, user_id: target, published: false }]);
-      // Freezing an account already frozen changes nothing and records no second freeze.
       expect(await controls.change(second, command('restrict', '1'))).toMatchObject({ outcome: 'noop' });
       expect(await freezes()).toHaveLength(1);
       const bus = new MemoryEventBus('svc-identity');
@@ -454,12 +446,10 @@ if (!available) {
         { idempotencyKey: `identity.staff_account_freeze.frozen:${frozen.auditId}` },
       );
       expect(await freezes()).toEqual([{ id: frozen.auditId, user_id: target, published: true }]);
-      // The row is append-only: the relay's stamp was its one change.
       await expect(db.sql`UPDATE staff_account_freezes SET published_at = now() WHERE id = ${frozen.auditId}`).rejects.toThrow(
         /append-only/,
       );
       await expect(db.sql`DELETE FROM staff_account_freezes WHERE id = ${frozen.auditId}`).rejects.toThrow(/append-only/);
-      // Lifting the freeze records no freeze.
       await controls.change(second, await approvedRestore(second, first.principal!.userId, '1'));
       expect(await freezes()).toHaveLength(1);
     });
@@ -576,7 +566,6 @@ if (!available) {
       expect(await controls.isLiveFounder(ordinary.principal!.userId)).toBe(false);
       expect(await controls.isLiveFounder('not-a-uuid')).toBe(false);
       expect(await controls.isLiveFounder(randomUUID())).toBe(false);
-      // revoking the entitlement takes effect on the next call
       await controls.changeEntitlement(first, {
         requestId: randomUUID(),
         userId: secondId,
@@ -586,13 +575,10 @@ if (!available) {
       });
       expect(await controls.isLiveFounder(secondId)).toBe(false);
       expect(await controls.isLiveFounder(firstId)).toBe(true);
-      // a frozen account is not a live founder either
       await db.sql`UPDATE users SET status = 'frozen' WHERE id = ${firstId}`;
       expect(await controls.isLiveFounder(firstId)).toBe(false);
-      // unconfigured controls (no pair) answer false for everyone
       const unconfigured = new FounderControls(db.sql, null);
       expect(await unconfigured.isLiveFounder(firstId)).toBe(false);
-      // a pair that was never bootstrapped is not configured
       const neverBooted = new FounderControls(db.sql, parseFounderPair(firstId, secondId));
       expect(await neverBooted.isLiveFounder(secondId)).toBe(false);
     });
@@ -603,8 +589,6 @@ if (!available) {
       const released = new Promise<void>((resolve) => (release = resolve));
       let held!: () => void;
       const holding = new Promise<void>((resolve) => (held = resolve));
-      // What a founder command or a sign-in holds while it works: the shared lock and the founder's session, user and
-      // entitlement rows.
       const holder = db.sql.begin(async (tx) => {
         await lockFounderControls(tx as unknown as typeof db.sql);
         await tx`SELECT id FROM sessions WHERE user_id = ${founder} FOR UPDATE`;
@@ -624,7 +608,6 @@ if (!available) {
         release();
         await holder;
       }
-      // Commands still take the lock: a revoke is seen by the next read.
       await db.sql`UPDATE founder_operator_entitlements SET enabled = false WHERE user_id = ${founder}`;
       expect(await controls.operatorStatus(first)).toMatchObject({ status: 'revoked' });
     });
@@ -653,16 +636,13 @@ if (!available) {
       const read = (ctx: Context, userId: string, sessionId: string) => controls.serviceOperatorEntitlement(ctx, { userId, sessionId });
       expect(await read(service, firstId, first.principal!.sid)).toMatchObject({ status: 'enabled', userId: firstId });
       expect(await read(service, firstId.toUpperCase(), first.principal!.sid.toUpperCase())).toMatchObject({ status: 'enabled' });
-      // Not a founder, or another user's session, or no such session: never enabled.
       expect(await read(service, ordinary.principal!.userId, ordinary.principal!.sid)).toMatchObject({ status: 'not_operator' });
       expect(await read(service, firstId, second.principal!.sid)).toMatchObject({ status: 'not_operator' });
       expect(await read(service, firstId, randomUUID())).toMatchObject({ status: 'not_operator' });
-      // Only the reviewed readers, and only a verified service at all.
       await expect(read({ ...service, service: 'svc-notify' }, firstId, first.principal!.sid)).rejects.toMatchObject({
         code: 'operator.denied',
       });
       await expect(read({ ...service, service: null }, firstId, first.principal!.sid)).rejects.toMatchObject({ code: 'operator.denied' });
-      // A session that lost its second factor, expired or was revoked is not enough.
       await db.sql`UPDATE sessions SET mfa = false WHERE id = ${first.principal!.sid}`;
       expect(await read(service, firstId, first.principal!.sid)).toMatchObject({ status: 'not_operator' });
       await db.sql`UPDATE sessions SET mfa = true, revoked = true WHERE id = ${first.principal!.sid}`;
@@ -671,11 +651,9 @@ if (!available) {
       expect(await read(service, firstId, first.principal!.sid)).toMatchObject({ status: 'not_operator' });
       await db.sql`UPDATE sessions SET expires_at = now() + interval '1 hour' WHERE id = ${first.principal!.sid}`;
       expect(await read(service, firstId, first.principal!.sid)).toMatchObject({ status: 'enabled' });
-      // A frozen account is not an operator even with a live session.
       await db.sql`UPDATE users SET status = 'frozen' WHERE id = ${firstId}`;
       expect(await read(service, firstId, first.principal!.sid)).toMatchObject({ status: 'not_operator' });
       await db.sql`UPDATE users SET status = 'active' WHERE id = ${firstId}`;
-      // Revoking the entitlement shows as revoked on the next read.
       await controls.changeEntitlement(second, {
         requestId: randomUUID(),
         userId: firstId,
@@ -684,7 +662,6 @@ if (!available) {
         reason: 'Lost operator device',
       });
       expect(await read(service, firstId, first.principal!.sid)).toMatchObject({ status: 'revoked' });
-      // Unconfigured controls answer unconfigured, never enabled.
       const unconfigured = new FounderControls(db.sql, null);
       expect(await unconfigured.serviceOperatorEntitlement(service, { userId: firstId, sessionId: first.principal!.sid })).toEqual({
         userId: firstId,

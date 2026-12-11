@@ -35,7 +35,6 @@ const UNRESERVED = /^[A-Za-z0-9\-._~]$/;
 const ESCAPE = /%([0-9A-Fa-f]{2})/g;
 const HEX_PAIR = /^[0-9A-Fa-f]{2}/;
 
-/** Why `pathname` is not in normal form, or null when it is. `pathname` is the URL parser's output, query removed. */
 export function notNormalReason(pathname: string): NotNormal | null {
   if (pathname.includes('//')) return 'empty-segment';
   for (const match of pathname.matchAll(ESCAPE)) {

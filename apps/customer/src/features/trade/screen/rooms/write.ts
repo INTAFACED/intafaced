@@ -1,8 +1,3 @@
-/**
- * The one way these rooms send a request that changes money or state.
- * It wraps `runGuarded` (device note + browser lock, shared with the spot desk and Convert): one request at a time,
- * a note that survives a reload, and an unknown outcome stays locked until the person checks it. Nothing re-sends.
- */
 import { useCallback, useRef, useState } from 'react';
 import type { ApiResult } from '../../../../shared/api';
 import { usePendingNote } from '../buy/order-flow';
@@ -12,7 +7,6 @@ import { roomWords, type Words } from './refusals';
 
 export interface Intent<T> {
   kind: Pending['kind'];
-  /** Stable identity of this one request; a re-send of the same intent must reuse it. */
   id: string;
   symbol: string;
   call: () => Promise<ApiResult<T>>;
@@ -23,7 +17,6 @@ export type WriteOutcome<T> =
   | { kind: 'blocked'; reason: BlockReason; pending?: Pending }
   | { kind: 'done'; data: T }
   | { kind: 'refused'; words: Words }
-  /** No verified answer. The note stays; the person checks the original before anything else is sent. */
   | { kind: 'uncertain'; id: string; words: Words };
 
 export const BLOCK_WORDS: Readonly<Record<BlockReason, string>> = {
@@ -70,7 +63,6 @@ export function useRoomWriter() {
     [userId],
   );
 
-  /** After a status check proves what happened to the original request, drop its note. */
   const resolve = useCallback(
     (id: string) => {
       if (userId) clearPending(userId, id);

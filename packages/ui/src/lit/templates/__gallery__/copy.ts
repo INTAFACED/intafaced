@@ -1,8 +1,3 @@
-/**
- * Gallery copy switches: 130% copy length (every room must survive longer translations) and sample Arabic for the
- * right-to-left shots. Dev tool only.
- */
-
 const ARABIC: Readonly<Record<string, string>> = {
   Home: 'الرئيسية',
   Activity: 'النشاط',
@@ -29,7 +24,6 @@ export function setCopyOptions(o: CopyOptions): void {
 
 const FILL = ' and a little more text so it runs longer';
 
-/** A copy string as the gallery shows it: as written, 30% longer, or (for titles and sentences) in Arabic. */
 export function t(s: string): string {
   let out = s;
   if (options.rtl) {

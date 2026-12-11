@@ -1,28 +1,6 @@
-/**
- * Set-Cookie and Cookie for the refresh cookie.
- *
- * Set-Cookie is copied on identity auth procedures and on passkey verify
- * (`webauthn.authVerify`). Each Path is rewritten from the identity path
- * (`/trpc/auth.refresh` or `/trpc/auth.logout`) to the public path
- * (`/api/identity/trpc/auth.refresh` or `/api/identity/trpc/auth.logout`).
- * The Cookie request header is forwarded only on the auth procedures and
- * on passkey verify, which are the ones that read it: passkey verify reads
- * the browser's trusted-device cookie (`ifc_dk`) for the new-device check
- * (I-signin-sessions-07), as every other sign-in door does.
- *
- * A state-changing auth request that presents `ifc_rt` must show either an
- * Origin on the customer allowlist or `x-session-request: 1`. Missing both
- * is `auth.csrf_origin_required` and the edge returns 403 before the
- * upstream runs, so the refresh token is not rotated and the session is
- * not revoked. An Origin that is not on the allowlist is
- * `edge.origin_not_allowed`. An empty allowlist matches no Origin
- * (fail closed). SameSite=Strict already blocks cross-site browsers.
- */
-
 const REFRESH_COOKIE_NAME = 'ifc_rt';
 const REFRESH_COOKIE_PATHS = ['/trpc/auth.refresh', '/trpc/auth.logout'] as const;
 const PUBLIC_REFRESH_COOKIE_PATHS = ['/api/identity/trpc/auth.refresh', '/api/identity/trpc/auth.logout'] as const;
-/** Only svc-identity's routes carry the cookie; another upstream's own `auth.*` procedures never do. */
 const IDENTITY_AUTH_PREFIX = '/api/identity/trpc/auth.';
 const IDENTITY_PASSKEY_VERIFY_PATH = '/api/identity/trpc/webauthn.authVerify';
 
@@ -38,7 +16,6 @@ export function isRefreshCookieRoute(pathname: string): boolean {
   return path.startsWith(IDENTITY_AUTH_PREFIX);
 }
 
-/** Login, register, refresh, logout, and passkey verify all set the cookie and read the browser's cookies. */
 function carriesIdentityCookies(pathname: string): boolean {
   const path = pathname.split('?')[0] ?? '';
   return isRefreshCookieRoute(path) || path === IDENTITY_PASSKEY_VERIFY_PATH;

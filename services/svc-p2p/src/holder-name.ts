@@ -1,19 +1,9 @@
-/**
- * P-ads-merchant-18, the own-name rule: a payment destination is in the person's own name.
- *
- * svc-p2p sends the holder name typed for a destination to identity's `POST /internal/holder-name-check` and gets back
- * only whether it is the account's verified legal name (`holderNameCheckSchema`). The legal name never comes here, and
- * the typed name is not logged. Anything but a clear match refuses before the destination is stored: a mismatch, no
- * verified name, and identity not answering, refusing or answering out of shape alike. There is no "rule off": a looser
- * tolerance or switching the rule off is a recorded compliance decision this service does not have.
- */
 import type { ServiceAuthMode, ServiceSigner } from '@intafaced/contracts';
 import { IDENTITY_HOLDER_NAME_CHECK_PATH, holderNameCheckSchema } from '@intafaced/contracts/identity';
 import { serviceCallSigner } from '@intafaced/contracts/service-auth-http';
 import { InstrumentError } from './instruments.js';
 
 export interface HolderNameRule {
-  /** Resolves when `name` is `userId`'s verified legal name; otherwise throws an InstrumentError naming why. */
   assertOwnName(userId: string, name: string): Promise<void>;
 }
 
@@ -37,7 +27,6 @@ export function createIdentityHolderNameRule(
       try {
         response = await fetchFn(url, {
           method: 'POST',
-          // A redirect would carry the signed body, and the name in it, somewhere else.
           redirect: 'error',
           headers: {
             'content-type': 'application/json',
@@ -75,7 +64,6 @@ export function createIdentityHolderNameRule(
   };
 }
 
-/** No identity to ask: every destination with a holder-name field refuses, so a missing wire never reads as "any name". */
 export function unwiredHolderNameRule(): HolderNameRule {
   return {
     async assertOwnName() {

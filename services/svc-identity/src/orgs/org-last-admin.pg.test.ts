@@ -59,7 +59,6 @@ if (!available) {
     await db.drop();
   });
 
-  /** Waits until `waiting` sessions queue behind the lock `holder` holds, directly or behind another waiter. */
   const untilQueuedBehind = (holder: number, waiting: number): Promise<void> =>
     vi.waitFor(
       async () => {
@@ -95,7 +94,6 @@ if (!available) {
       const second = await register();
       const org = await createOrg(db.sql, owner.userId, 'Two admin desk');
       await seatTrader(owner.userId, org.id, second.userId);
-      // A second admin seat set up directly: granting admin itself needs a second admin approver.
       await db.sql`UPDATE organization_members SET role = 'admin' WHERE org_id = ${org.id} AND user_id = ${second.userId}`;
 
       await expect(grantOrgRole(db.sql, owner.userId, org.id, second.userId, 'auditor')).resolves.toEqual({
@@ -152,7 +150,6 @@ if (!available) {
       const gate = new Promise<void>((r) => (release = r));
       let locked!: (pid: number) => void;
       const lockHolder = new Promise<number>((r) => (locked = r));
-      // Hold the admin lock so both calls queue on it: A's demotion of B first, then B's demotion of C.
       const holder = db.sql.begin(async (tx) => {
         await tx`SELECT user_id FROM organization_members WHERE org_id = ${org.id} AND role = 'admin' FOR UPDATE`;
         locked((await tx<Array<{ pid: number }>>`SELECT pg_backend_pid() AS pid`)[0]!.pid);
@@ -212,7 +209,6 @@ if (!available) {
       const gate = new Promise<void>((r) => (release = r));
       let locked!: (pid: number) => void;
       const lockHolder = new Promise<number>((r) => (locked = r));
-      // Another session locks the admin seats and demotes B, but has not committed yet.
       const other = db.sql.begin(async (tx) => {
         await tx`SELECT user_id FROM organization_members WHERE org_id = ${org.id} AND role = 'admin' FOR UPDATE`;
         await tx`UPDATE organization_members SET role = 'trader' WHERE org_id = ${org.id} AND user_id = ${b.userId}`;
@@ -220,7 +216,6 @@ if (!available) {
         await gate;
       });
       const holderPid = await lockHolder;
-      // B still reads as admin outside the lock, then waits on it.
       const stale = grantOrgRole(db.sql, b.userId, org.id, c.userId, 'trader');
       await untilQueuedBehind(holderPid, 1);
       release();

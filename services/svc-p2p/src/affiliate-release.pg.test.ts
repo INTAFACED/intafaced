@@ -1,8 +1,3 @@
-/**
- * The affiliate legs of a P2P release, in order, against Postgres: the seller confirms the fiat, `settle` posts
- * `escrowRelease` to the ledger, and only then is the fee accrued and paid out, each once, keyed by the trade. A
- * refund pays no affiliate. The HTTP clients the entrypoint hands the service are proved in `index-boot.test.ts`.
- */
 import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -146,7 +141,6 @@ describe('a P2P release pays the affiliate legs after the ledger post', () => {
     expect(order).toEqual([`ledger:p2p.escrow.release:${TRADE_ID}`, `accrue:${feeEventId}`, `payout:${feeEventId}`]);
     expect(accrued).toEqual([{ userId: SELLER, feeAmount: amt('1'), feeAsset: 'USDT', feeEventId }]);
     expect(paid).toEqual([feeEventId]);
-    // A settled trade is not settled again, so nothing is accrued or paid twice.
     await p2p.settle(TRADE_ID);
     expect(paid).toEqual([feeEventId]);
   });
@@ -171,7 +165,6 @@ describe('a P2P release pays the affiliate legs after the ledger post', () => {
     expect(accrued).toEqual([]);
     expect(paid).toEqual([]);
 
-    // Identity is back up: recovery sweeps deliver the owed accrual, once, then payout.
     await p2p.sweepSettlements(100);
     const sweepAccruals = Reflect.get(p2p, 'sweepAffiliateAccruals') as
       ((limit?: number) => Promise<{ accrued: number; handed: string[]; failures: unknown[] }>) | undefined;
@@ -233,7 +226,6 @@ describe('a P2P release pays the affiliate legs after the ledger post', () => {
     expect(accrued).toEqual([{ userId: SELLER, feeAmount: amt('1'), feeAsset: 'USDT', feeEventId }]);
     expect(paid).toEqual([feeEventId]);
 
-    // Subsequent sweeps are no-ops.
     expect(await sweepAccruals!.call(p2p, 100)).toEqual({ accrued: 0, handed: [], failures: [] });
     expect(accrued).toHaveLength(1);
     expect(paid).toHaveLength(1);

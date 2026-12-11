@@ -256,7 +256,6 @@ fn lists_each_funding_instruction_it_took_once_under_its_key_and_none_it_refused
     );
 }
 
-/// The TypeScript test's stand-in holds: 5 held of every asset, 20 captured for Ada alone.
 struct Stub;
 
 impl RecordHolds for Stub {
@@ -351,7 +350,6 @@ fn is_only_on_the_simulator_no_issuer_and_the_simulator_in_a_live_posture_keep_n
     }
 }
 
-/// The door: mounted on the simulator only, loopback only, and reading the TEST partner card's own book of holds.
 #[test]
 fn the_record_is_mounted_on_loopback_alone_and_reads_the_partner_card_s_own_holds() {
     let terms = PartnerTerms {
@@ -376,7 +374,6 @@ fn the_record_is_mounted_on_loopback_alone_and_reads_the_partner_card_s_own_hold
         "127.0.0.1",
     );
     assert_eq!((st, s(&venue, "label")), (200, "TEST".into()));
-    // Off loopback, refused; a method a route is not mounted for is not this door's.
     let (st, out) = rest(
         &b.door,
         "GET",

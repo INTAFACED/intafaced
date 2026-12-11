@@ -1,8 +1,3 @@
-/**
- * Mint a one-time recovery code only after a verified passkey.
- * Refuse if none enrolled. Reuses requireVerifiedPasskey and generateRecoveryCodes.
- * Hash stored; plaintext returned once. No invented challenge.
- */
 import { transaction, type Queryable } from '@intafaced/db';
 import type { Sql } from 'postgres';
 import { z } from 'zod';

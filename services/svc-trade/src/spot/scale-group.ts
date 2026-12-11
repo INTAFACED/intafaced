@@ -7,13 +7,8 @@ import { TradeError, type Market, type OrderRecord, type OrderSide } from './typ
 import { assertNotional, assertPrice, assertQty, holdFor } from './risk.js';
 import type { PlaceOrderInput } from './trade-service.js';
 
-/**
- * Remainder of totalQty after equal lot-sized slices is added to the LAST level.
- * Prices that do not land on the tick are refused; they are not rounded.
- */
 export const SCALE_REMAINDER_LEVEL = 'last' as const;
 
-/** Database-protection bound on how many child orders one group may place. Not a product ladder size. */
 const SCALE_LEVELS_MAX = 50;
 
 const TRADE_SCALE_LEVELS_UNSET = 'trade.scale_levels_unset' as const;
@@ -306,11 +301,6 @@ function isLiveScaleStatus(status: string): boolean {
   return status === 'open' || status === 'pending' || status === 'recovery_required' || status === 'hold_unknown';
 }
 
-/**
- * placeOrder can throw after the row and its hold exist. A live row is cancelled
- * with the children that returned. A filled row is included and then left filled.
- * A lookup that itself throws names the client id as unconfirmed.
- */
 async function thrownScaleChild(
   ports: ScaleGroupPorts,
   principal: Principal,
@@ -340,11 +330,6 @@ function childRefusalCode(err: unknown): string {
   return 'unknown';
 }
 
-/**
- * Cancel every child this call placed. A cancel that finds the order already
- * terminal is finished. Any other failure leaves the id in the typed refusal
- * so the caller never sees an error while a child is still open.
- */
 async function rollbackScaleChildren(
   ports: ScaleGroupPorts,
   principal: Principal,

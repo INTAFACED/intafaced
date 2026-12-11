@@ -5,7 +5,6 @@ import { codedRefusal } from './record-refusal.js';
 import { SocialFeedError, type SocialFeedService } from './social/social-feed.js';
 import { toTrpcError } from './router.js';
 
-/** A person who has not joined, or an API key or sub-account, is 403; a post out of bounds 400; a reused key with other words 409. */
 function mapError(err: unknown): never {
   if (err instanceof SocialFeedError) {
     const code =
@@ -15,7 +14,6 @@ function mapError(err: unknown): never {
   throw toTrpcError(err);
 }
 
-/** Top-level `social`: the desk's Social feed (intafaced issue 14557). `feed` reads the newest posts; `post` writes one. */
 export function createSocialFeedRouter(social: SocialFeedService) {
   return router({
     social: router({

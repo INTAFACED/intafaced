@@ -8,23 +8,14 @@ import type { VenueIntent } from '@intafaced/venue-contracts';
 import { z } from 'zod';
 import { UserVenueDoorError, type UserVenueDoorCode } from './user-venue-door.js';
 
-/**
- * Venue-wallet connection and wallet sanctions gate: before the user-venue door prepares or first-submits a signed
- * action on `owner`, it asks svc-protocol's service-only `venueWallet.check`, signed as `svc-trade`. For a withdrawal
- * whose destination differs from `owner`, it also asks `venueWallet.screen` so a listed destination is refused without
- * requiring it to be connected to the caller. Before a send, it asks `pqAccount.of` for the owner's own post-quantum
- * account (J-wallet-27 #3), the one place the door sends money to.
- */
 export interface VenueWalletConnectionGate {
   assertLive(userId: string, owner: string): Promise<void>;
   screenAddress(address: string): Promise<void>;
-  /** The post-quantum account `owner` owns, as the chain reports it; null when it has none. */
   ownPqAccount(owner: string): Promise<string | null>;
 }
 
 const TIMEOUT_MS = 5_000;
 
-/** Protective actions (cancels, agent revocations, and engine-sent reduce-only stops) pass so positions and keys are never stranded. */
 export function requiresLiveWalletConnection(intent: VenueIntent, opts?: { readonly protectionEngine?: boolean }): boolean {
   if (intent.kind === 'cancel_order' || intent.kind === 'cancel_orders' || intent.kind === 'revoke_agent') return false;
   if (opts?.protectionEngine && intent.kind === 'place_order' && intent.reduceOnly === true) return false;
@@ -60,7 +51,6 @@ const REFUSAL_MAP: ReadonlyArray<{ readonly prefix: string; readonly code: UserV
   { prefix: 'protocol.venue_connection_expired: ', code: 'trade.wallet_connection_expired', status: 412 },
 ];
 
-/** The gate over svc-protocol at `protocolUrl`, authenticated as `svc-trade`. */
 export function createVenueWalletConnectionGate(
   protocolUrl: string,
   internalSecret: string,

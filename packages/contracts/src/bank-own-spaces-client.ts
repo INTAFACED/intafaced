@@ -3,11 +3,6 @@ import { bankOwnSpacesInputSchema, bankOwnSpacesSchema, type BankOwnSpacesPort, 
 
 const UNAVAILABLE: BankOwnSpacesResult = { state: 'unavailable', code: 'bank.own_spaces_unavailable' };
 
-/**
- * svc-tax's client for svc-bank's `spaces.ownedAccounts`. One bounded request, signed over its body with the shared service
- * secret. A missing or malformed URL, a secret under 32 characters, a non-2xx reply, a reply that does not parse, a timeout
- * and a thrown fetch all answer `unavailable`: no answer is never read as "no spaces".
- */
 export function createBankOwnSpacesClient(options: {
   bankUrl?: string;
   secret?: string;
@@ -20,7 +15,6 @@ export function createBankOwnSpacesClient(options: {
     if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password || url.search || url.hash) throw new Error();
     endpoint = `${url.href.replace(/\/$/, '')}/trpc/spaces.ownedAccounts`;
   } catch {
-    /* Missing or invalid transport lists nothing. */
   }
   return {
     async list(raw) {

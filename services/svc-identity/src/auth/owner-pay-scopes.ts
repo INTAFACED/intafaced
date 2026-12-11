@@ -1,11 +1,3 @@
-/**
- * Ask svc-pay which owner pay scopes this user may hold.
- *
- * The pay service runs `issueMerchantPayScopes`. This client does not decide
- * the law. A transport failure throws so the session issuer can omit pay
- * scopes and still sign the ordinary session.
- */
-
 import type { ServiceAuthMode, ServiceSigner } from '@intafaced/contracts';
 import { serviceCallSigner } from '@intafaced/contracts/service-auth-http';
 

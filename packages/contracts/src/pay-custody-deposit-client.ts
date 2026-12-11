@@ -14,11 +14,6 @@ import {
 
 const UNAVAILABLE = { state: 'unavailable', code: 'pay.custody_deposit_unavailable' } as const;
 
-/**
- * svc-bank's client for svc-pay's custody deposit paths. One bounded request per call, signed over its body with the shared
- * service secret. A missing or malformed URL, a secret under 32 characters, a non-2xx reply, a reply that does not parse, a
- * timeout and a thrown fetch all answer `unavailable`: no address or catalogue entry is ever assumed.
- */
 export function createPayCustodyDepositClient(options: {
   payUrl?: string;
   secret?: string;
@@ -31,7 +26,6 @@ export function createPayCustodyDepositClient(options: {
     if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password || url.search || url.hash) throw new Error();
     base = url.href.replace(/\/$/, '');
   } catch {
-    /* Missing or invalid transport cannot issue anything. */
   }
 
   async function post<T>(path: string, payload: unknown, schema: z.ZodType<T>): Promise<T | null> {

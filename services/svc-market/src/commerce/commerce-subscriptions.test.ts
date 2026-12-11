@@ -24,22 +24,6 @@ import { CommerceService } from './commerce-service.js';
 import { sleep as delay } from '@intafaced/contracts/sleep';
 import { marketLedgerOver } from '../ledger-client.js';
 
-/**
- * market.commerce Stage C3 — listing subscriptions.
- *
- * Period from the listing (no default month). One period posts existing
- * marketPurchase. Cancel stops new access without a reverse recipe. Past-due
- * is a named refuse, not a fake paid state. Catalogue is honest.
- *
- * Recurring subscribe stays Q-market refuse — this file does not invent an
- * automatic charge product.
- *
- * H8a PG-hard: this file never `describe.skip` / `postgresAvailable`. CI uses
- * TEST_DATABASE_URL (per-run database via `createTestDatabase` so schema-qualified
- * `market.*` SQL stays on `market`). Local without that env starts Testcontainers
- * `postgres:16-alpine`. Docker/PG down is a failed suite, not a green skip.
- */
-
 const here = dirname(fileURLToPath(import.meta.url));
 const drizzle = join(here, '..', '..', 'drizzle');
 const migrations = readdirSync(drizzle)
@@ -52,15 +36,10 @@ const BUYER = '22222222-2222-4222-8222-222222222222';
 const OPERATOR = '33333333-3333-4333-8333-333333333333';
 const PERIOD = 3_600;
 
-/**
- * The excluding `max(access_until)` read. Pausing after this query, before the
- * caller writes, is the window where two renewals otherwise store one end.
- */
 function isExcludedAccessMax(text: string): boolean {
   return /max\s*\(\s*access_until\s*\)/i.test(text) && /<>/.test(text);
 }
 
-/** Forward postgres.js, and hold the connection across a pause after the excluded max read. */
 function pauseAfterExcludedAccessMax(inner: Sql, afterRead: () => Promise<void>): Sql {
   const wrap = (source: Sql): Sql => {
     const proxy = new Proxy(source as object, {
@@ -95,10 +74,6 @@ function pauseAfterExcludedAccessMax(inner: Sql, afterRead: () => Promise<void>)
   return wrap(inner);
 }
 
-/**
- * A session blocked on the two-int advisory lock whose keys are hashtext(listing)
- * and hashtext(buyer). objsubid 2 is that pair, not a single bigint key.
- */
 async function listingBuyerLockWaiting(db: Sql, listingId: string, buyerId: string): Promise<boolean> {
   const [row] = await db<Array<{ waiters: number }>>`
     SELECT count(*)::int AS waiters
@@ -258,7 +233,6 @@ describe('Stage C3 listing subscriptions', () => {
     let committed: LedgerTx | undefined;
     let mode: 'lost' | 'funds' | 'ok' = 'lost';
     const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (_url, init) => {
-      // The door builds the post from the named recipe, as svc-ledger does.
       const request: PostRequest = postRecipeRequest(JSON.parse(String(init?.body))).request;
       requests.push(request);
       if (mode === 'funds')
@@ -284,8 +258,6 @@ describe('Stage C3 listing subscriptions', () => {
       const active = new CommerceService(sql, vendors, http, { commissionBps: 500, now: () => clock });
       await expect(active.purchase({ buyerId: BUYER, listingId: listing.id, purchaseId })).rejects.toThrow('ACK lost');
       expect(committed?.idempotencyKey).toBe(`market.purchase:${purchaseId}`);
-      // The shared client retries a lost response (a network error) twice before it gives up: three identical posts of
-      // the one key, which the ledger answers with the one booking.
       expect(requests).toHaveLength(3);
       const closed = new CommerceService(sql, vendors, http, { commissionBps: null, now: () => clock });
       await expect(closed.purchase({ buyerId: BUYER, listingId: listing.id, purchaseId })).rejects.toMatchObject({
@@ -296,7 +268,6 @@ describe('Stage C3 listing subscriptions', () => {
       await expect(active.purchase({ buyerId: BUYER, listingId: listing.id, purchaseId })).rejects.toMatchObject({
         code: 'market.insufficient_funds',
       });
-      // A ledger refusal is an answer, not a flake: sent once.
       expect(requests).toHaveLength(4);
       const [pending] =
         await sql`SELECT status, ledger_tx_id, rejection_code, access_until, price::text, commission_bps, period_seconds FROM market.purchases WHERE id = ${purchaseId}`;
@@ -484,7 +455,6 @@ describe('Stage C3 listing subscriptions', () => {
 
     const cancelled = await commerce.cancelSubscription({ buyerId: BUYER, listingId: listing.id });
     expect(cancelled.cancelledAt).toBeTruthy();
-    // Paid window still grants access — cancel is not a silent refund.
     await expect(commerce.subscriptionAccess({ buyerId: BUYER, listingId: listing.id })).resolves.toMatchObject({
       granted: true,
     });
@@ -514,7 +484,6 @@ describe('Stage C3 listing subscriptions', () => {
       }),
     );
 
-    // Same factory index.ts passes into CommerceService. With /trpc/txByKey returning 404 below, getTxByKey throws.
     const http = createLedgerClient('http://ledger.test', 'internal-secret-internal-secret-32');
 
     const posts: string[] = [];
@@ -523,7 +492,6 @@ describe('Stage C3 listing subscriptions', () => {
       if (!url.endsWith('/trpc/postRecipe')) {
         return new Response('no door', { status: 404 });
       }
-      // The door builds the post from the named recipe, as svc-ledger does.
       const request = postRecipeRequest(JSON.parse(String(init?.body ?? '{}'))).request;
       posts.push(request.idempotencyKey);
       const tx = await book.post(request);
@@ -685,10 +653,6 @@ describe('Stage C3 listing subscriptions', () => {
       periodSeconds: PERIOD,
     });
 
-    // Both purchases stay in flight. After each excluded max read, the first
-    // one waits until the other has either read the same window or blocked on
-    // the (listing, buyer) lock. Two sequential purchases cannot reach that
-    // wait, and a missing lock lets both reads finish before either write.
     let active = 0;
     let purchasesOverlapped = false;
     let firstWaiting = false;

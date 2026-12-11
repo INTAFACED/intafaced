@@ -31,12 +31,6 @@ import {
 } from './take-step-up.js';
 import { p2pLedgerOver } from './ledger-client.js';
 
-/**
- * P-trade-orders-07: a take is confirmed with a fresh passkey or authenticator code. Identity's single-use
- * same-person approval for exactly this take opens a ten-minute window for that one session. Without it, with an API
- * key, in another session, after the window, or with a spent or foreign approval, nothing is reserved or locked.
- */
-
 const here = dirname(fileURLToPath(import.meta.url));
 const migrations = readdirSync(join(here, '..', 'drizzle'))
   .filter((f) => f.endsWith('.sql') && !f.endsWith('.down.sql'))
@@ -50,7 +44,6 @@ const OTHER_SESSION = '66666666-6666-4666-8666-666666666666';
 const ASSET = 'USDT';
 const SECRET = 'p2p-step-up-edge-secret-long-enough';
 
-/** What identity's consume does for a same-person row: hash, target, user and session must all match the mint. */
 function identity() {
   const minted = new Map<string, { userId: string; sessionId: string; payloadHash: string }>();
   const consumed = new Map<string, string>();
@@ -59,7 +52,6 @@ function identity() {
   const consumer: ActionApprovalConsumer = {
     async consume(input) {
       calls.push(input);
-      // What fetch throws when identity does not answer: not identity's refusal.
       if (down) throw new TypeError('fetch failed');
       const row = minted.get(input.approvalId);
       if (!row) throw new ActionApprovalConsumeError('approval not found', 'action_approval.consume_failed');
@@ -98,7 +90,6 @@ function identity() {
   return {
     consumer,
     calls,
-    /** Identity's `stepUp.complete` for `take`, as `userId` in `sessionId`. */
     mint(take: TakeStepUpFields, userId = TAKER, sessionId = SESSION): string {
       const approvalId = crypto.randomUUID();
       minted.set(approvalId, { userId, sessionId, payloadHash: takeStepUpPayloadHash(userId, take) });
@@ -213,7 +204,6 @@ describe('svc-p2p take confirmation (P-trade-orders-07)', () => {
   async function nothingReserved(offerId: string) {
     expect((await p2p.getOffer(offerId)).remainingAmt).toBe(parseAmount('100'));
     expect(await sql`SELECT id FROM p2p.p2p_trades`).toHaveLength(0);
-    // The ledger saw only the TEST funding: no escrow lock was posted.
     expect(ledger.journal()).toHaveLength(1);
     expect(ledger.reconcile()).toEqual({ ok: true });
   }
@@ -265,7 +255,6 @@ describe('svc-p2p take confirmation (P-trade-orders-07)', () => {
     expect(until).toBeGreaterThan(before + (TAKE_STEP_UP_WINDOW_SECONDS - 5) * 1000);
     expect(until).toBeLessThanOrEqual(Date.now() + TAKE_STEP_UP_WINDOW_SECONDS * 1000 + 1000);
 
-    // Inside the window: the next take needs no confirmation and identity is not asked.
     const second = await c.trades.take({ ...takeOf(offer.id, '5') });
     expect(second.status).toBe('escrowed');
     expect(id.calls).toHaveLength(1);
@@ -279,7 +268,6 @@ describe('svc-p2p take confirmation (P-trade-orders-07)', () => {
     const take = takeOf(offer.id);
     const approvalId = id.mint(take);
     await c.trades.take({ ...take, stepUpApprovalId: approvalId });
-    // The confirmation holds for its own take; the order id is then the service's own duplicate refusal.
     await expect(c.trades.take({ ...take, stepUpApprovalId: approvalId })).rejects.toMatchObject({
       cause: { code: 'p2p.trade_exists' },
     });
@@ -294,7 +282,6 @@ describe('svc-p2p take confirmation (P-trade-orders-07)', () => {
     const stepUp = createTakeStepUp({ sql, approvals: id.consumer });
     const take = takeOf(offer.id);
     const approvalId = id.mint(take);
-    // Identity consumed, but the reply never reached svc-p2p: no row was written.
     await id.consumer.consume({
       approvalId,
       operationId: approvalId,
@@ -315,13 +302,11 @@ describe('svc-p2p take confirmation (P-trade-orders-07)', () => {
     const c = caller(createTakeStepUp({ sql, approvals: id.consumer }));
     const reviewed = takeOf(offer.id);
     const approvalId = id.mint(reviewed);
-    // Another amount under the same confirmation: identity refuses the hash.
     await expect(c.trades.take({ ...reviewed, amount: '50', stepUpApprovalId: approvalId })).rejects.toMatchObject({
       cause: { code: 'auth.step_up_failed' },
     });
     await nothingReserved(offer.id);
     await c.trades.take({ ...reviewed, stepUpApprovalId: approvalId });
-    // The spent confirmation with another order id: refused from svc-p2p's own record.
     await expect(c.trades.take({ ...takeOf(offer.id), stepUpApprovalId: approvalId })).rejects.toMatchObject({
       cause: { code: 'auth.step_up_failed' },
     });
@@ -338,18 +323,15 @@ describe('svc-p2p take confirmation (P-trade-orders-07)', () => {
     await expect(caller(stepUp, { sid: OTHER_SESSION }).trades.take({ ...takeOf(offer.id) })).rejects.toMatchObject({
       cause: { code: 'auth.step_up_required' },
     });
-    // A confirmation proved in this session cannot be spent from another one.
     const elsewhere = takeOf(offer.id);
     await expect(
       caller(stepUp, { sid: OTHER_SESSION }).trades.take({ ...elsewhere, stepUpApprovalId: id.mint(elsewhere) }),
     ).rejects.toMatchObject({ cause: { code: 'auth.step_up_failed' } });
-    // An API key never confirms a take, with or without an approval, even in the session that confirmed one.
     const keyed = takeOf(offer.id);
     const key: TakeStepUpCaller = { userId: TAKER, sessionId: SESSION, viaApiKey: true };
     await expect(stepUp.assertConfirmed(key, keyed, id.mint(keyed))).rejects.toMatchObject({ code: 'auth.step_up_required' });
     await expect(stepUp.assertConfirmed(key, keyed, undefined)).rejects.toMatchObject({ code: 'auth.step_up_required' });
     await expect(stepUp.window(key)).rejects.toMatchObject({ code: 'auth.step_up_required' });
-    // A token with no session is refused by the edge context first; the confirmation refuses it on its own too.
     await expect(stepUp.assertConfirmed({ userId: TAKER, sessionId: undefined, viaApiKey: false }, keyed, undefined)).rejects.toMatchObject(
       {
         code: 'auth.step_up_required',
@@ -388,7 +370,6 @@ describe('svc-p2p take confirmation (P-trade-orders-07)', () => {
     const take = takeOf(offer.id);
     const approvalId = id.mint(take);
     id.goDown();
-    // A new passkey would fail the same way, so the person is not asked for one.
     await expect(c.trades.take({ ...take, stepUpApprovalId: approvalId })).rejects.toMatchObject({
       code: 'PRECONDITION_FAILED',
       cause: { code: 'p2p.step_up_unverifiable' },
@@ -410,14 +391,12 @@ describe('svc-p2p take confirmation (P-trade-orders-07)', () => {
     const offer = await sellOffer();
     const id = identity();
     const c = caller(createTakeStepUp({ sql, approvals: id.consumer }));
-    // Confirmed, then refused by the take's own checks: more than the ad's per-order maximum.
     const tooMuch = { ...takeOf(offer.id), amount: '60' };
     const approvalId = id.mint(tooMuch);
     await expect(c.trades.take({ ...tooMuch, stepUpApprovalId: approvalId })).rejects.toMatchObject({
       cause: { code: 'p2p.amount_above_max' },
     });
     await nothingReserved(offer.id);
-    // The same order id and the same approval with other terms: not a retry of what was confirmed.
     await expect(c.trades.take({ ...tooMuch, amount: '10', stepUpApprovalId: approvalId })).rejects.toMatchObject({
       cause: { code: 'auth.step_up_failed' },
     });

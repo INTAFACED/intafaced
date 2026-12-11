@@ -1,17 +1,7 @@
-//! `GET /ready` (`services/svc-bank/src/ready.ts`, `bankHttpReady`, fed by `index.ts`): the job switches, the
-//! product kills, whether auto-invest's convert port is wired, and what the card and ramp programmes are, each read
-//! once at boot from the environment. Job flags are not module kills: `loanAccrual: true` with `loans: false` is a real
-//! deploy.
-//!
-//! The two programmes are the adapters' own constants: `cardIssuerFor(BANK_CARD_ISSUER)` (`cards/issuer.ts`: `none`
-//! is no programme; `card-sim`, live posture or not, is the simulator by name) and `rampProgrammeFor(BANK_RAMP_MODE)`
-//! (`ramps/rails.ts`). Both say `simulated: true`: no arrangement of these fields reads as a live programme.
-
 use service_kit::json::Json;
 
 use crate::env::BankEnv;
 
-/// `CardProgramme` of the issuer `BANK_CARD_ISSUER` chooses.
 pub fn card_programme(setting: &str) -> Json {
     let (id, display) = match setting {
         "card-sim" => ("card-sim", "Simulated card (no card programme)"),
@@ -24,7 +14,6 @@ pub fn card_programme(setting: &str) -> Json {
     ])
 }
 
-/// `RampProgramme` of `BANK_RAMP_MODE` (`NO_RAMP_PROGRAMME`, `CRYPTO_LEDGER_PROGRAMME`).
 pub fn ramp_programme(setting: &str) -> Json {
     let (id, display, rail) = match setting {
         "crypto-ledger" => (
@@ -44,7 +33,6 @@ pub fn ramp_programme(setting: &str) -> Json {
     ])
 }
 
-/// `usableTradeConvertUrl(TRADE_URL)`: an `http:` or `https:` URL with a host.
 pub fn usable_trade_convert_url(url: Option<&str>) -> bool {
     let Some(url) = url.filter(|u| !u.is_empty()) else {
         return false;
@@ -54,7 +42,6 @@ pub fn usable_trade_convert_url(url: Option<&str>) -> bool {
     })
 }
 
-/// The `/ready` body, in `bankHttpReady`'s key order.
 pub fn body(env: &BankEnv) -> Json {
     let flag = |k: &str| Json::Bool(env.flag(k).unwrap_or(false));
     Json::obj([

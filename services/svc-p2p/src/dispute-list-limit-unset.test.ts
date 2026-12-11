@@ -3,13 +3,6 @@ import { P2pError, P2pService, assertDisputeListLimit } from './p2p-service.js';
 import { limitsOf, recordingSql } from './testing/sql-recorder-fixture.js';
 import { P2P_COPY, resolveP2pCopy } from './user-copy.js';
 
-/**
- * disputes.list page size is refuse-closed when unset.
- *
- * listDisputes used `input.limit ?? 50`, so omit invented a 50-row moderator queue.
- * Blank must refuse. Owner/client may pass 50 explicitly.
- */
-
 const MODERATOR = '44444444-4444-4444-8444-444444444444';
 
 describe('disputes.list limit unset refuse', () => {

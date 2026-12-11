@@ -3,11 +3,6 @@ import type { ProtocolClaimLink, ProtocolClaimLinkConfig } from '@intafaced/cont
 import { CLAIM_ESCROW_UNSET, CLAIM_LINK_NOT_FOUND } from '@intafaced/contracts/protocol-wallet-tx';
 import { isZeroAddress } from '../chain/availability.js';
 
-/**
- * Claim links (D-swap-12), read from the ClaimLinkEscrow contract. This service only reads: the sender's wallet locks
- * and claws back, the claimer's wallet claims. The link key is made and used in the browser and never reaches here; the
- * only thing about a link this service ever sees is its id, the key's address, which is public on chain anyway.
- */
 export class WalletTxRefusal extends Error {
   constructor(
     readonly code: string,
@@ -38,12 +33,10 @@ const TOKEN_ABI = parseAbi([
   'function decimals() view returns (uint8)',
 ]);
 
-/** The escrow's on-chain states (ClaimLinkEscrow: 1 open, 2 claimed, 3 clawed back). */
 const STATES = { 1: 'open', 2: 'claimed', 3: 'clawed_back' } as const;
 
 export type ClaimChain = Pick<PublicClient, 'readContract' | 'getBlock' | 'getLogs' | 'getChainId'>;
 
-/** `PROTOCOL_CLAIM_ESCROW_ADDRESS`; zero refuses `protocol.claim_escrow_unset` before any chain read. */
 export function requireEscrow(escrow: Address | null): Address {
   if (escrow === null || isZeroAddress(escrow))
     throw new WalletTxRefusal(
@@ -53,7 +46,6 @@ export function requireEscrow(escrow: Address | null): Address {
   return escrow;
 }
 
-/** The escrow and its expiry bounds, read from the contract (immutable there, so nobody can change them later). */
 export async function claimLinkConfig(chain: ClaimChain, escrow: Address): Promise<ProtocolClaimLinkConfig> {
   const [min, max, chainId] = await Promise.all([
     chain.readContract({ address: escrow, abi: CLAIM_ESCROW_ABI, functionName: 'minExpirySeconds' }),
@@ -78,7 +70,6 @@ async function tokenFacts(chain: ClaimChain, token: Address, blockNumber: bigint
   };
 }
 
-/** The state a person sees: an open link whose expiry the chain's clock has reached is `expired`. */
 function linkState(onChain: number, expiresAt: number, chainTime: number): ProtocolClaimLink['state'] | null {
   const state = STATES[onChain as keyof typeof STATES];
   if (!state) return null;
@@ -111,7 +102,6 @@ async function readLink(chain: ClaimChain, escrow: Address, id: Address, block: 
   } satisfies ProtocolClaimLink;
 }
 
-/** One link at the latest block; an id the escrow never saw refuses `protocol.claim_link_not_found`. */
 export async function getClaimLink(chain: ClaimChain, escrow: Address, id: Address) {
   const block = await chain.getBlock({ blockTag: 'latest' });
   const link = await readLink(chain, escrow, id, { number: block.number, timestamp: block.timestamp });
@@ -119,7 +109,6 @@ export async function getClaimLink(chain: ClaimChain, escrow: Address, id: Addre
   return { link, chainTime: Number(block.timestamp) };
 }
 
-/** Every link `sender` created, newest first, each read at one block. */
 export async function listClaimLinks(chain: ClaimChain, escrow: Address, sender: Address) {
   const block = await chain.getBlock({ blockTag: 'latest' });
   const logs = await chain.getLogs({ address: escrow, event: CREATED, args: { sender }, fromBlock: 0n, toBlock: block.number });

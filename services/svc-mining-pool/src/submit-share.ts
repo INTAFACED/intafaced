@@ -46,12 +46,6 @@ function unauthenticated(rejected: string): MiningShareAuthRefuse {
   };
 }
 
-/**
- * POST /submitShare persists shares the epoch job later pays.
- * Edge mounts `/api/mining` — unsigned was a public payout ingest.
- * Same HMAC helper as ledger/token/matching. Blank secret is a typed refuse.
- */
-/** Per-service keys (S2S v3): the request line is signed too, so it travels with the keys. Unset keeps the shared secret alone. */
 export type SubmitShareS2s = {
   readonly verifier: ServiceVerifier;
   readonly mode: ServiceAuthMode;
@@ -68,7 +62,6 @@ export function authorizeSubmitShare(
   const trimmed = secret?.trim() ?? '';
   if (trimmed.length < 32) return unauthenticated('unset');
   try {
-    // A failed key-signed call is refused and never retried on the shared secret.
     const { service, rejected } = s2s
       ? verifyServiceRequest(
           { method: s2s.method, url: s2s.url, headers, body: rawBody },
@@ -89,9 +82,7 @@ export async function handleSubmitSharePost(input: {
   readonly secret: string | undefined;
   readonly s2s?: SubmitShareS2s;
   readonly sql: Sql | null;
-  /** Test adapter only. Production leaves this unset. */
   readonly jobSource?: JobSource | null;
-  /** The owner's proof-of-work parameters. Unset reads `process.env`. */
   readonly env?: NodeJS.ProcessEnv;
 }): Promise<{ readonly status: number; readonly body: unknown }> {
   const auth = authorizeSubmitShare(input.headers, input.secret, input.rawBody, input.s2s);
@@ -116,16 +107,6 @@ export async function handleSubmitSharePost(input: {
   }
 }
 
-/**
- * The proof-of-work check, before any share is stored. With no parameters published at all, a share that carries no
- * work goes on as before (the pool then checks no work, as it did before this check existed) and a share that carries
- * work refuses `mining.pow_spec_unset`: the pool cannot check it. Once parameters are published every share must carry
- * a nonce (`mining.pow_missing`), each is checked against a header the pool derives itself, and the first share that
- * fails is one rejection row and refuses the whole batch with `mining.pow_invalid`: nothing from it is stored, and the
- * shares after it are not checked. A checked share weighs 1 (one share at the published target); a weight sent beside
- * the work is refused, never trusted. Every nonce the pool accepts today was checked under a testnet set (a mainnet set
- * refuses `audit.external` here), so the stored share is stamped testnet and its window earns no credit.
- */
 async function checkedWork(sql: Sql, body: Record<string, unknown>, env: NodeJS.ProcessEnv): Promise<Record<string, unknown>> {
   if (!Array.isArray(body.shares)) return body;
   const shares = body.shares.map(objectBody);
@@ -157,7 +138,6 @@ async function checkedWork(sql: Sql, body: Record<string, unknown>, env: NodeJS.
   return { ...body, shares: checked };
 }
 
-/** One share from a rig through the miner door (`stratum-door.ts`): the account and rig it authorized, its nonce. */
 export type RigShare = {
   readonly windowId: string;
   readonly assetId: string;
@@ -166,15 +146,7 @@ export type RigShare = {
   readonly powNonce: unknown;
 };
 
-/**
- * A rig's share, through the same checks and store as a signed batch: the pool checks the work against its own header
- * and weighs it 1, a failed check is one rejection row and `mining.pow_invalid`, and the same work again is
- * `mining.share_duplicate`. The share id is the work itself (window, account, rig and nonce, length-prefixed and
- * hashed), so the rig never chooses it. With no published proof-of-work parameters it refuses `mining.pow_spec_unset`:
- * the miner door never takes work it cannot check.
- */
 export async function ingestRigShare(sql: Sql, env: NodeJS.ProcessEnv, share: RigShare): Promise<void> {
-  // Checked here, not only in checkedWork: with no published parameters a share without a nonce would be kept unchecked.
   if (publishedPowSpec(env) === null) throw new MiningError('Proof-of-work parameters are not published', POW_SPEC_UNSET);
   const nonce = typeof share.powNonce === 'string' ? share.powNonce : '';
   const shareId = `stratum:${prefixedHash([share.windowId, share.minerId, share.workerName, nonce])}`;
@@ -194,22 +166,12 @@ function prefixedHash(parts: readonly string[]): string {
   return hashLengthPrefixed(createHash('sha256'), parts).digest('hex');
 }
 
-/**
- * The business key of one refused piece of work: the window, the account, the rig and the share, length-prefixed and
- * hashed so any id fits the key column. The same share refused again is the same row.
- */
 function powInvalidKey(windowId: string, minerId: string, workerName: string, shareId: string): string {
   return `pow-invalid:${prefixedHash([windowId, minerId, workerName, shareId])}`;
 }
 
 type JobRefusal = { idempotencyKey: string; minerId: string; reasonCode: 'mining.job_source_unconfigured' | 'job_not_found' };
 
-/**
- * Shares that name a job are accepted only when the job source knows the id.
- * A refusal with an identified miner is one rejection row, written after HMAC.
- * Accepted shares then follow the same persist path as a batch that never named a job.
- * Neither branch posts a ledger credit.
- */
 async function persistJobChecked(
   sql: Sql,
   body: Record<string, unknown>,
@@ -303,14 +265,9 @@ function requiredId(value: unknown, code: string): string {
   if (typeof value !== 'string' || !value.trim()) throw new Error(code);
   return value;
 }
-/** A sent rig name, checked here; no name stays absent and the store files it under the default worker. */
 function namedWorker(value: unknown): { workerName?: string } {
   return value === undefined || value === null ? {} : { workerName: workerNameOf(value) };
 }
-/**
- * A nonce that already passed `checkedWork`; stored so the same work is not counted twice. A nonce reaches here only
- * under a published testnet set (blank refuses work, mainnet refuses `audit.external`), so it is stamped testnet.
- */
 function checkedNonce(value: unknown): { powNonce?: string; testnet?: true } {
   return typeof value === 'string' ? { powNonce: value, testnet: true } : {};
 }
@@ -346,7 +303,6 @@ export function parsePplnsBody(raw: unknown): PplnsInput {
   return { windowId, epoch, assetId, reward: v.reward, feeBps: v.feeBps, shares };
 }
 
-/** Persist the share. Mint/rewardPay happens on the JobHost tick, not this door. */
 export async function submitShare(sql: Sql, input: PplnsInput): Promise<PplnsPlan> {
   if (!sql) throw new Error(PG_UNAVAILABLE);
   const plan = planPplns(input);

@@ -63,12 +63,10 @@ pub fn at(iso: &str) -> Instant {
     js_date(iso).unwrap()
 }
 
-/// The TEST partner card answering `terms` (`cardSim({ partner })`).
 pub fn sim(terms: PartnerTerms) -> Issuer {
     Issuer::sim(terms)
 }
 
-/// svc-ledger's posting freeze, open.
 struct Open;
 
 impl Freeze for Open {
@@ -93,7 +91,6 @@ pub struct DeskState {
 }
 
 impl Desk {
-    /// The approval's ids, as the console sends them with the change.
     pub fn issue(&self, action: &str, fields: &[(&str, &str)]) -> Vec<(&'static str, Json)> {
         let id = uuid();
         let fields: Vec<(String, String)> = fields
@@ -156,10 +153,8 @@ impl Approvals for Desk {
     }
 }
 
-/// What a test's door is built with.
 pub struct Setup {
     pub issuer: Issuer,
-    /// The TEST partner bank on the stack (its switches, and so the TEST partner card's holds).
     pub test_partner: bool,
     /// `BANK_CARD_DISPUTE_CAP_JSON`.
     pub cap: Option<Vec<(String, String)>>,
@@ -185,7 +180,6 @@ pub struct Bank {
     pub desk: Desk,
 }
 
-/// A door over `db` built from `s`.
 pub fn door_on(db: &TestDb, s: Setup) -> (BankDoor, Desk) {
     let env: BTreeMap<String, String> = [("APP_ENV", "test"), ("NODE_ENV", "test")]
         .iter()
@@ -238,7 +232,6 @@ pub fn bank() -> Option<Bank> {
 }
 
 impl Bank {
-    /// Another door on the same database (another cap, another issuer), sharing the desk.
     pub fn rewired(&self, mut s: Setup) -> BankDoor {
         s.desk = self.desk.clone();
         door_on(&self.db, s).0
@@ -252,7 +245,6 @@ impl Bank {
         self.db.count(sql)
     }
 
-    /// `bank.cards.issue`: an active virtual card on `asset`, settling in `settlement` (its own asset when `None`).
     pub fn card(&self, user: &str, asset: &str, settlement: Option<&str>, per: &str) -> String {
         let id = uuid();
         self.deps(|d| {
@@ -273,10 +265,6 @@ impl Bank {
     }
 }
 
-// ---------------------------------------------------------------------------------------------------------------
-// Callers.
-
-/// A signed-in person holding `scopes`, with a second factor, in DE.
 pub fn person(user: &str, scopes: &[&str]) -> Vec<(String, String)> {
     let raw = Json::obj([
         ("sub", Json::str(user)),
@@ -323,7 +311,6 @@ impl Answer {
             .cloned()
             .unwrap_or(Json::Null)
     }
-    /// The refusal's own code (`cause.code`), tRPC's code where there is none, or `ok`.
     pub fn code(&self) -> String {
         let data = self.1.get("error").and_then(|e| e.get("data"));
         match (
@@ -337,7 +324,6 @@ impl Answer {
             (status, _, _) => panic!("no refusal code: {status} {}", self.1.compact()),
         }
     }
-    /// tRPC's own code (`FORBIDDEN`, `NOT_FOUND`, `BAD_REQUEST`, ...).
     pub fn trpc(&self) -> String {
         match self
             .1
@@ -357,7 +343,6 @@ impl Answer {
     }
 }
 
-/// One tRPC call through the door, as `user` holding `scopes`.
 pub fn call_on(door: &BankDoor, user: &str, scopes: &[&str], path: &str, input: &Json) -> Answer {
     let input = input.compact();
     let mut headers = person(user, scopes);
@@ -389,7 +374,6 @@ pub fn call(b: &Bank, user: &str, scopes: &[&str], path: &str, input: &Json) -> 
     call_on(&b.door, user, scopes, path, input)
 }
 
-/// A REST request to the door: `(status, body)`. `service` signs it; `peer` is the TCP peer.
 pub fn rest(
     door: &BankDoor,
     method: &str,
@@ -431,7 +415,6 @@ pub fn obj(fields: &[(&str, Json)]) -> Json {
     )
 }
 
-/// A field as text: a string's own value, `null` for null or absent, else its JSON.
 pub fn s(j: &Json, key: &str) -> String {
     match j.get(key) {
         Some(Json::String(v)) => v.clone(),
@@ -454,18 +437,12 @@ pub fn code_of<T: std::fmt::Debug>(r: Result<T, Refusal>) -> String {
     }
 }
 
-// ---------------------------------------------------------------------------------------------------------------
-// The rows a card move leaves: one helper per row kind.
-
-/// One authorisation as `ops.cardAuthorize` leaves it.
 pub struct Auth<'a> {
     pub card: &'a str,
     pub reference: &'a str,
-    /// In the asset held (the card's own, or the pay-from asset the partner held).
     pub amount: &'a str,
     pub decision: &'a str,
     pub decline: Option<&'a str>,
-    /// `ledger` or `partner`.
     pub book: &'a str,
     pub status: &'a str,
     pub merchant_category: Option<&'a str>,
@@ -490,8 +467,6 @@ impl Default for Auth<'_> {
     }
 }
 
-/// SEED (row kind: authorisation): one `bank.card_authorizations` row, its id. An approved one on the ledger carries
-/// its hold transaction; on the partner, its hold reference and mode (`authorize`'s record).
 pub fn authorize(db: &TestDb, a: &Auth<'_>) -> String {
     let id = uuid();
     let approved = a.decision == "approved";
@@ -528,8 +503,6 @@ pub fn authorize(db: &TestDb, a: &Auth<'_>) -> String {
     id
 }
 
-/// SEED (row kind: settlement): one settled `bank.card_settlements` row, `capture` or `reversal`, on `book`; a capture
-/// on the ledger book also marks the authorisation settled, as `capture` does.
 pub fn settle(
     db: &TestDb,
     authorization: &str,
@@ -560,7 +533,6 @@ pub fn settle(
     }
 }
 
-/// SEED (row kind: conversion): the authorisation's frozen rate, as `authorize` records it.
 #[allow(
     clippy::too_many_arguments,
     reason = "one argument per column of the row"
@@ -584,7 +556,6 @@ pub fn convert(
         .unwrap();
 }
 
-/// SEED (row kind: partner refund): the partner's refund of part of a capture, settled.
 pub fn refund(db: &TestDb, authorization: &str, amount: &str) {
     db.client()
         .execute(
@@ -595,7 +566,6 @@ pub fn refund(db: &TestDb, authorization: &str, amount: &str) {
         .unwrap();
 }
 
-/// What the TEST partner card did with one hold: taken, then captured, released and refunded.
 pub struct HoldMove<'a> {
     pub authorization: &'a str,
     pub user: &'a str,
@@ -606,8 +576,6 @@ pub struct HoldMove<'a> {
     pub refunded: &'a str,
 }
 
-/// SEED (row kind: the partner card's hold): one hold in the TEST partner card's book, as its hold, capture, release
-/// and refund instructions leave it.
 pub fn hold(book: &Mutex<CardHoldBook>, terms: &PartnerTerms, h: &HoldMove<'_>, now: Instant) {
     let amount = parse_amount(h.amount).unwrap();
     let captured = parse_amount(h.captured).unwrap();

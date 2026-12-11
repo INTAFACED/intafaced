@@ -1,10 +1,5 @@
 import { TradeError } from './types.js';
 
-/**
- * Create-body options the typed schema carries but spot does not act on yet are refused, never dropped: a caller who
- * sends a self-trade mode the engine lacks must be told it was not applied. A request whose own deadline has passed is
- * refused before any hold, whatever else is wrong with it.
- */
 export interface PlacementOptions {
   readonly stpMode?: string;
   readonly tag?: string;
@@ -15,19 +10,12 @@ export interface PlacementOptions {
   readonly expireAt?: string;
 }
 
-/** The engine's one self-trade mode: the resting order is cancelled and the incoming order continues. */
 const ENGINE_STP_MODE = 'cancel_maker';
 
-/** True for the one self-trade mode the engine applies, whether or not the caller says it. */
 export function isEngineStpMode(value: unknown): boolean {
   return value === ENGINE_STP_MODE;
 }
 
-/**
- * `replay` is true when the caller's clientOrderId already names an order. A deadline means "do not create this after
- * T"; a replay creates nothing and returns the order that exists, so it is never refused as expired (the booked key
- * is always replayed).
- */
 export function refuseUnsupportedPlacementOptions(options: PlacementOptions, now: Date, replay = false): void {
   if (!replay && hasSpentExpiry(options, now)) {
     throw new TradeError('the order expiry is not in the future; nothing was placed', 'trade.invalid_expiry');
@@ -44,7 +32,6 @@ export function refuseUnsupportedPlacementOptions(options: PlacementOptions, now
   refuseUnsetTriggerSource(options);
 }
 
-/** A GTD or GTT order whose own expiry is already past or exactly now could never rest. */
 export function hasSpentExpiry(options: Pick<PlacementOptions, 'timeInForce' | 'expireAt'>, now: Date): boolean {
   return (
     (options.timeInForce === 'GTD' || options.timeInForce === 'GTT') &&
@@ -53,7 +40,6 @@ export function hasSpentExpiry(options: Pick<PlacementOptions, 'timeInForce' | '
   );
 }
 
-/** A stop is released by the last trade only. The mark and index prices have no owner-published source yet. */
 function refuseUnsetTriggerSource(options: Pick<PlacementOptions, 'triggerBy'>): void {
   if (options.triggerBy !== undefined && options.triggerBy !== 'last') {
     throw new TradeError(
@@ -63,10 +49,6 @@ function refuseUnsetTriggerSource(options: Pick<PlacementOptions, 'triggerBy'>):
   }
 }
 
-/**
- * A replacement cancels the original first, so an option that could be refused or ignored after that point is refused
- * before it: the replace door takes none of these.
- */
 export function refuseOptionsOnReplacement(options: PlacementOptions): void {
   if (
     options.requestDeadline !== undefined ||

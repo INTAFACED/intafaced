@@ -7,7 +7,6 @@ import { LOCAL_MAIL_TRANSPORT, MAIL_TRANSPORT_REFUSED, localMailLine, openIdenti
 describe('openIdentityMail', () => {
   const file = path.join(tmpdir(), 'email-outbox.log');
 
-  // Staging and prod refuse to boot with no transport: gateway-mail.test.ts, 'mail transport at boot'.
   it('stays unwired in dev and test when no transport is selected', () => {
     expect(openIdentityMail({ appEnv: 'test', transport: undefined, outboxPath: file })).toBeUndefined();
     expect(openIdentityMail({ appEnv: 'dev', transport: '  ', outboxPath: file })).toBeUndefined();
@@ -67,7 +66,6 @@ describe('openIdentityMail', () => {
       throw new Error('the local outbox made a request');
     }) as typeof fetch;
     try {
-      // The fetch handed in is the one a gateway would use: the local outbox never calls it either.
       const mail = openIdentityMail({ appEnv: 'test', transport: LOCAL_MAIL_TRANSPORT, outboxPath: outbox }, globalThis.fetch);
       const message = {
         email: 'a@example.com',
@@ -81,7 +79,6 @@ describe('openIdentityMail', () => {
       globalThis.fetch = savedFetch;
     }
     expect(requests).toEqual([]);
-    // No vendor SDK or network module is loaded with it: a fresh load of the module with each watched loads none.
     const loaded: string[] = [];
     const watched = ['node:http', 'node:https', 'node:net', 'node:tls', 'nodemailer', 'resend', '@sendgrid/mail', 'mailgun.js', 'postmark'];
     for (const name of watched)

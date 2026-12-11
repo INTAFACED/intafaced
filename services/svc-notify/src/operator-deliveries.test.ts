@@ -11,16 +11,6 @@ import { MemoryMuteStore } from './preferences/mute.js';
 import { createNotifyRouter } from './router.js';
 import { providerHealth } from './provider-health.js';
 
-/**
- * Operator delivery outcomes — product path (not a mocked NotifyService).
- *
- * Done-bar: in-app accepted is readable; email without a gateway is
- * `channel.not_configured` (never fake sent / never `delivered`); callers
- * without `admin:read` are refused. Scope stays `admin:read` (existing operator
- * scope) — `notify:ops` would require packages/auth, which this slice does not
- * touch. Digest helpers stay unwired.
- */
-
 const SECRET = 'a-notify-operator-deliveries-test-secret-long';
 const USER = '11111111-1111-4111-8111-111111111111';
 const edgeContext = createEdgeContext({ secret: SECRET, serviceName: 'svc-notify' });

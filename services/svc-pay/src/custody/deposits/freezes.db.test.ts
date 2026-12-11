@@ -19,10 +19,6 @@ import { createPayNamespaces } from '../../namespaces/index.js';
 import { CustodyDepositBook } from './book.js';
 import { DEPOSIT_ADDRESS_UNFREEZE_ACTION, unfreezeApprovalFields } from './freezes.js';
 
-/**
- * Compliance freezes on deposit addresses (W-compliance-notices-03, J-wallet-03 #4) against a real Postgres: every forward
- * migration, the real founder router, the real deposit record and the memory ledger. TEST figures only.
- */
 const here = dirname(fileURLToPath(import.meta.url));
 const drizzleDir = join(here, '..', '..', '..', 'drizzle');
 const migrations = readdirSync(drizzleDir)
@@ -46,7 +42,6 @@ const SECOND = 'founder-b';
 const ALICE = '11111111-1111-4111-8111-111111111111';
 const BOB = '22222222-2222-4222-8222-222222222222';
 const ADDRESS = '0x00000000000000000000000000000000000000a1';
-/** How a founder may paste it: the freeze matches whatever the case. */
 const PASTED = '0x00000000000000000000000000000000000000A1';
 const TX = '0xabc0000000000000000000000000000000000000000000000000000000000001';
 const KEY = `deposit:crypto-native:ethereum:${TX}:0`;
@@ -235,7 +230,6 @@ describe('deposit address freezes (real Postgres)', () => {
     expect(posts().map((t) => t.idempotencyKey)).toEqual([KEY]);
     expect(await balance()).toBe(parseAmount('25'));
     expect(await row()).toMatchObject({ status: 'credited', reason: null });
-    // Unfreezing again is refused; redeliveries and passes credit nothing more.
     expect((await refused(unfreezeIt(freeze.id))).message).toContain('deposit_freeze.not_frozen');
     await book().receive(seen({ confirmations: 50 }));
     await book().settleOpen();
@@ -352,7 +346,6 @@ describe('deposit address freezes (real Postgres)', () => {
     internal.frozen = async (r: unknown) => {
       if (!first) return original(r);
       first = false;
-      // The judgement saw no freeze; compliance places one before the credit starts.
       await db.sql`
         INSERT INTO pay.custody_deposit_address_freezes (user_id, network_id, address, reason, frozen_by)
         VALUES (${ALICE}, 'ethereum', ${ADDRESS.toLowerCase()}, 'placed during the judgement', ${FOUNDER})`;

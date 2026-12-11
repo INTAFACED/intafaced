@@ -47,8 +47,6 @@ test('native View changes reach another open tab and malformed device settings p
   await other.close();
 });
 
-// Isolated identity/network examples exercise the real App and sign-in form.
-// No production sample mode, financial browser dataset, or fixture screenshots.
 const userId = '11111111-1111-4111-8111-111111111111';
 const foreignId = '22222222-2222-4222-8222-222222222222';
 const invitationId = '33333333-3333-4333-8333-333333333333';
@@ -476,7 +474,6 @@ test('customer campaigns represent participation and its unavailable service wit
   await expect(page.getByLabel('Campaign headline', { exact: true })).toHaveCount(0);
   await expect(page.getByText(/Prepare a grounded proposal/)).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Review campaign proposal', exact: true })).toHaveCount(0);
-  // The public /lab page is the Lab (SP-pages-01), not a campaign list, so the room no longer points there.
   await expect(page.getByRole('link', { name: 'Open public campaigns', exact: true })).toHaveCount(0);
   expect(proposals).toEqual([]);
 });
@@ -501,7 +498,6 @@ test('search is keyboard reachable, lists the parked Chain room, and excludes Bu
   await dialog.getByLabel('Find a room or action').fill('ledger');
   await expect(dialog.getByRole('link', { name: /Operator|Ledger ops|Business bank|Merchant/ })).toHaveCount(0);
   await dialog.getByLabel('Find a room or action').fill('chain');
-  // Parked rooms are searchable (founder order 2026-10-17); they still never become a sign-in return target.
   await expect(dialog.getByRole('link')).toHaveCount(1);
   await expect(dialog.getByRole('link').first()).toHaveAttribute('href', '/chain');
   await page.keyboard.press('Escape');

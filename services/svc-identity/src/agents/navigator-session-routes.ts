@@ -1,10 +1,3 @@
-/**
- * S2S navigator session read for svc-agents identity.session.read live plane.
- *
- * Missing projection = honest `no_live_session_store`. Operator publishes rows
- * via POST publish — never seeded with invented open sessions.
- */
-
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import type { ServiceBodyBindMode } from '@intafaced/contracts';
 import { retainRawBody } from '@intafaced/contracts/raw-body';
@@ -52,11 +45,9 @@ export type NavigatorSessionBody = NavigatorSessionRefuse | NavigatorSessionOk;
 
 export type NavigatorSessionRouteDeps = {
   readonly internalSecret: string;
-  /** Per-service keys (S2S v3). Unset keeps the shared secret alone. */
   readonly s2s?: IdentityS2s;
   readonly store?: NavigatorSessionStore;
   readonly bodyBind?: ServiceBodyBindMode;
-  /** Isolated tests need this. Production `index.ts` already installed via accrue. */
   readonly installRawBody?: boolean;
 };
 

@@ -1,10 +1,6 @@
 import type { PrivatePositionUpdate } from './hub.js';
 import { isLiveZeroBlotterPayload } from './hub.js';
 
-/**
- * Frozen private positions wire shape — no invented blotter keys.
- * Matches svc-trade `GET /api/v1/positions` parse + hub fan-out only.
- */
 export const PRIVATE_POSITION_WIRE_KEYS = [
   'positionId',
   'userId',
@@ -29,7 +25,6 @@ export const PRIVATE_POSITION_WIRE_KEYS = [
 
 const PRIVATE_POSITION_WIRE_KEY_SET = new Set<string>(PRIVATE_POSITION_WIRE_KEYS);
 
-/** Snapshot envelope only. Row keys stay on `PRIVATE_POSITION_WIRE_KEYS`. */
 const PRIVATE_POSITION_SNAPSHOT_ENVELOPE_KEYS = new Set<string>(['channel', 'type', 'userId', 'positions']);
 
 export type PrivatePositionWirePayload = PrivatePositionUpdate & { readonly channel: 'positions' };
@@ -75,7 +70,6 @@ export function encodePrivatePositionsSnapshotFrame(userId: string, positions: r
   });
 }
 
-/** Reject live-zero blotters and keys outside the frozen catalog. */
 export function assertPrivatePositionWireHonest(value: unknown): void {
   if (isLiveZeroBlotterPayload(value)) {
     throw new Error('ws-private: refused invented positions blotter on wire');

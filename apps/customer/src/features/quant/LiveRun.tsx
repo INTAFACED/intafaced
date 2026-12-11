@@ -8,6 +8,7 @@ import { Read, Select } from '../more';
 import { useApi } from '../session';
 import { liveRunCopy } from './live-run-copy';
 import { runSchema, detailSchema, manualSchema, liquidateSchema } from '@intafaced/contracts/customer-quant-liverun';
+import { RefusalReference } from '../../shared/refusal-reference';
 export { listSchema } from '@intafaced/contracts/customer-quant-liverun';
 
 type Detail = z.infer<typeof detailSchema>;
@@ -41,7 +42,7 @@ function Refused({ refusal }: { refusal: Refusal }) {
       {refusal.code && KNOWN.has(refusal.code)
         ? t(`code_${refusal.code.replaceAll('.', '_')}` as 'code_other')
         : refusal.message || t('code_other')}{' '}
-      {refusal.code ? <code lang="zxx">{refusal.code}</code> : null}
+      {refusal.code ? <RefusalReference code={refusal.code} /> : null}
     </p>
   );
 }

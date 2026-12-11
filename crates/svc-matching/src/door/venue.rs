@@ -1,6 +1,3 @@
-//! The `venue` slice's doors, past the caller and input checks (`router.ts`): the market and venue mode switches, each
-//! spending one identity approval (`consumeVenueKill`), a dead session, and the surveillance reads and refusals.
-
 use service_kit::json::Json;
 use service_kit::schema::Value;
 use service_kit::server::{Request, Response};
@@ -24,7 +21,6 @@ fn failed(e: &EngineError) -> Outcome {
     Outcome::Answer(errors::thrown(&e.to_string()))
 }
 
-/// A door's switch, its approval's action type and its target's verb.
 fn switch_of(route: &Route) -> Option<(Switch, &'static str, &'static str)> {
     Some(match route.path {
         "/markets/:marketId/halt" => (Switch::Halt, "matching.halt", "halt"),
@@ -80,7 +76,6 @@ pub(super) fn switch_body(
     Json::Object(o)
 }
 
-/// One of the slice's doors, its caller and input already let in.
 pub fn serve(
     cfg: &DoorConfig,
     route: &Route,
@@ -171,7 +166,6 @@ pub fn serve(
     }
 }
 
-/// `detectorGap(reason)`: no owner threshold is published, so the detector is off; never a threshold of 0.
 fn detector_gap(reason: &str) -> Json {
     Json::obj([
         ("enabled", Json::Bool(false)),
@@ -255,7 +249,6 @@ fn switch_door(
             r.accepted,
             r.state,
             r.operator_id,
-            // `result.confirmOperatorId ?? authz.confirmOperatorId`.
             r.confirm_operator_id
                 .flatten()
                 .or(Some(spent.confirm_operator_id)),

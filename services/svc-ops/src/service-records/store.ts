@@ -5,13 +5,8 @@ import { isModuleId, type ModuleId } from '@intafaced/config';
 import { OpsError } from '../codes.js';
 
 export interface ServiceRecordStore {
-  /** Every module that has a record. A module with none is absent, never a seeded row. */
   list(): Promise<ServiceRecord[]>;
   get(module: ModuleId): Promise<ServiceRecord>;
-  /**
-   * Replace one module's record from the revision the founder read, and log before and after; returns the record as
-   * stored. Another revision refuses `ops.service_record_stale` and changes nothing.
-   */
   set(module: ModuleId, expectedRevision: number, values: ServiceRecordValues, actorId: string, at: string): Promise<ServiceRecord>;
 }
 
@@ -30,9 +25,7 @@ type Row = {
   updated_at: Date | string;
 };
 
-/** A dependency the module registry no longer names is dropped on read, so one renamed module never breaks the page. */
 const fromRow = (r: Row): ServiceRecord => ({
-  // Every caller has checked the module: get and set by their argument, list by the filter above it.
   module: r.module as ModuleId,
   ownerTeam: r.owner_team,
   dependencies: r.dependencies.filter(isModuleId),
@@ -49,7 +42,6 @@ export class SqlServiceRecordStore implements ServiceRecordStore {
     const rows = await this.sql<Row[]>`
       SELECT module, owner_team, dependencies, runbook, revision, updated_by, updated_at FROM ops.service_records ORDER BY module
     `;
-    // A module the registry no longer names has no page; its row stays in the table and its log.
     return rows.filter((r) => isModuleId(r.module)).map(fromRow);
   }
 
@@ -62,7 +54,6 @@ export class SqlServiceRecordStore implements ServiceRecordStore {
 
   async set(module: ModuleId, expectedRevision: number, values: ServiceRecordValues, actorId: string, at: string): Promise<ServiceRecord> {
     return this.sql.begin(async (tx) => {
-      // One save per module at a time, the first one too (before the row exists, a row lock would hold nothing).
       await tx`SELECT pg_advisory_xact_lock(hashtext(${`ops.service_records:${module}`}))`;
       const found = await tx<Row[]>`
         SELECT module, owner_team, dependencies, runbook, revision, updated_by, updated_at FROM ops.service_records WHERE module = ${module}

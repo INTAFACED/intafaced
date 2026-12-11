@@ -19,10 +19,8 @@ export function registerMarketLifecycleRoutes(
   app: FastifyInstance,
   deps: {
     readonly internalSecret: string;
-    /** Per-service keys (S2S v3). Unset: the shared secret alone, as before. */
     readonly s2s?: { readonly verifier: ServiceVerifier; readonly mode: ServiceAuthMode };
     readonly store: SqlMarketLifecycleEvidenceStore;
-    /** Isolated tests install retention. Production index already called `retainRawBody`. */
     readonly installRawBody?: boolean;
   },
 ): void {

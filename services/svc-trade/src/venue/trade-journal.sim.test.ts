@@ -8,11 +8,6 @@ import { seedTestVenue, TEST_VENUE_MARKETS, TestVenueSimulator, type TestVenueTy
 import { readTradeJournal } from './trade-journal.js';
 import { InMemoryTradeJournalStore } from './trade-journal-store.js';
 
-/**
- * A ROUND TRIP ON THE TEST VENUE, JOURNALLED: open a long on the TEST perpetual ETH-PERP, set a stop loss and a
- * take profit, close it, and read the journal over the venue's own fills, order history and candles. Every figure is
- * TEST, and each is checked against the venue's own records, not against the journal's code.
- */
 const a = parseAmount;
 const ETH = 'ETH-PERP';
 
@@ -83,7 +78,6 @@ describe('trade journal on the TEST venue', { timeout: 60_000 }, () => {
     const t = journal.trades[0]!;
     console.info(JSON.stringify(t));
 
-    // The venue's own fills for the trade.
     const fills = (await sim.fills(account, since)).value.filter((f) => f.symbol === ETH);
     const buys = fills.filter((f) => f.side === 'buy');
     const sells = fills.filter((f) => f.side === 'sell');
@@ -110,7 +104,6 @@ describe('trade journal on the TEST venue', { timeout: 60_000 }, () => {
     expect(t.fills.map((f) => f.fillId)).toEqual(fills.map((f) => f.fillId));
     expect(t.rMultiple).not.toBeNull();
 
-    // MAE and MFE: the venue's 1m candles from the minute the trade opened to the minute it closed.
     const candles = (await sim.candles!(ETH, '1m', { limit: 720, since: new Date(Math.floor(since.getTime() / 60_000) * 60_000) })).value;
     const opened = Math.floor(new Date(t.openedAt).getTime() / 60_000) * 60_000;
     const closed = new Date(t.closedAt).getTime();

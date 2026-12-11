@@ -3,16 +3,6 @@ import { assertProductionPosture } from './production-posture.js';
 import { assertBetaPosture } from './beta-posture.js';
 import { assertNoLocalTestFixtures } from './local-test-guard.js';
 
-/**
- * Typed environment loader.
- *
- * Rules:
- *  - Nothing reads `process.env` directly outside this file.
- *  - Every service declares the slice it needs; unknown/missing vars fail loud
- *    at boot, never at 3am inside a ledger post.
- *  - Secrets are never logged, never serialised (see `redactEnv`).
- */
-
 const bool = z
   .union([z.boolean(), z.string()])
   .transform((v) => (typeof v === 'boolean' ? v : ['1', 'true', 'yes', 'on'].includes(v.toLowerCase())));
@@ -22,7 +12,6 @@ const port = z.coerce.number().int().min(1).max(65535);
 export const APP_ENVS = ['dev', 'test', 'staging', 'prod'] as const;
 export type AppEnv = (typeof APP_ENVS)[number];
 
-/** Shared by every process in the monorepo. */
 export const baseEnvSchema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
   APP_ENV: z.enum(APP_ENVS).default('dev'),
@@ -64,14 +53,6 @@ export const httpEnvSchema = z.object({
   HTTP_PORT: port.default(3000),
 });
 
-/**
- * Required by any service that self-mounts `/trpc`.
- *
- * There is deliberately NO default. A service that mounts without this must
- * fail to boot: the alternative is a service that starts fine, serves traffic,
- * and accepts whatever principal the caller claims — which looks healthy right
- * up until the first forged withdrawal.
- */
 export const edgeEnvSchema = z.object({
   EDGE_PRINCIPAL_SECRET: z.string().min(32),
   /**
@@ -89,11 +70,6 @@ export const edgeEnvSchema = z.object({
   EDGE_PRINCIPAL_CLOCK_SKEW_SECONDS: z.coerce.number().int().min(1).max(60).optional(),
 });
 
-/**
- * What a receiver passes to `createEdgeContext` so it also verifies the edge's public-key signatures.
- * Empty when `EDGE_PRINCIPAL_PUBLIC_KEY` is unset. With a key and a missing limit, the limit is left out so
- * `createEdgeContext` refuses the boot with its typed error instead of this helper inventing a value.
- */
 export function edgeTrustFromEnv(env: {
   EDGE_PRINCIPAL_PUBLIC_KEY?: string | undefined;
   EDGE_PRINCIPAL_MAX_LIFETIME_SECONDS?: number | undefined;
@@ -109,11 +85,6 @@ export function edgeTrustFromEnv(env: {
   };
 }
 
-/**
- * Service-to-service key pairs (S2S v3). All optional, and `off` changes nothing: the shared secret stays the only form.
- * `s2sFromEnv` in `@intafaced/contracts` turns these into a verifier and a signer and refuses a half-set configuration.
- * The private key is a secret: it comes from the deploy environment, never from the repo.
- */
 export const s2sEnvSchema = z.object({
   S2S_AUTH_MODE: z.enum(['off', 'dual', 'keypair']).default('off'),
   /** Public keyring JSON, the same in every service. Public keys only. */
@@ -124,14 +95,6 @@ export const s2sEnvSchema = z.object({
   S2S_SIGNING_KEY: z.string().min(40).optional(),
 });
 
-/**
- * Shared secret for service-to-service calls (§2).
- *
- * Required by BOTH sides: a service exposing a `serviceProcedure` (svc-ledger)
- * and every service that calls one. No default — an unauthenticated
- * `ledger.post` accepts anyone who can reach the port, and the only safe
- * failure for that is refusing to start.
- */
 export const internalServiceEnvSchema = z.object({
   INTERNAL_SERVICE_SECRET: z.string().min(32),
 
@@ -175,7 +138,6 @@ export const authEnvSchema = z.object({
   JWT_AUDIENCE: z.string().default('intafaced.api'),
 });
 
-/** Keys whose values must never appear in logs, traces, or error payloads. */
 const SECRET_KEY_PATTERN = /(SECRET|PASSWORD|TOKEN|PRIVATE|_KEY|CREDENTIAL|DSN|DATABASE_URL)/i;
 
 export class EnvError extends Error {
@@ -188,15 +150,8 @@ export class EnvError extends Error {
   }
 }
 
-/**
- * Parse a schema against a source (defaults to `process.env`).
- * Throws `EnvError` listing every problem at once — agents and operators get
- * the whole picture in one run, not one variable per restart.
- */
 export function loadEnv<T extends z.ZodTypeAny>(schema: T, source: Record<string, unknown> = process.env): z.infer<T> {
-  // Before the schema: a server on dev keys must refuse with that reason, not a schema error.
   assertProductionPosture(source);
-  // The beta posture (staging on TEST networks) refuses with any mainnet, real bank or real card route configured.
   assertBetaPosture(source);
   assertNoLocalTestFixtures(source);
   const result = schema.safeParse(source);
@@ -209,12 +164,10 @@ export function loadEnv<T extends z.ZodTypeAny>(schema: T, source: Record<string
   throw new EnvError(`Invalid environment for ${String(source.SERVICE_NAME ?? 'process')}:\n  - ${issues.join('\n  - ')}`, issues);
 }
 
-/** Compose several env slices into one schema. */
 export function composeEnv<A extends z.ZodObject, B extends z.ZodObject>(a: A, b: B) {
   return a.merge(b);
 }
 
-/** Safe-to-log view of an env object. */
 export function redactEnv(env: Record<string, unknown>): Record<string, unknown> {
   const out: Record<string, unknown> = {};
   for (const [k, v] of Object.entries(env)) {
@@ -223,13 +176,6 @@ export function redactEnv(env: Record<string, unknown>): Record<string, unknown>
   return out;
 }
 
-/**
- * Safe-to-log view of a URL from the environment: scheme and host only.
- *
- * Userinfo (`user:password@`), path (RPC providers put API keys there) and
- * query (`?apikey=`, `?password=`) are dropped, never masked in place, so no
- * part of a credential reaches a log. An unparseable value is not echoed.
- */
 export function urlForLog(raw: string | undefined): string | null {
   if (raw === undefined || raw.trim() === '') return null;
   return raw
@@ -251,10 +197,6 @@ export type RedisEnv = z.infer<typeof redisEnvSchema>;
 export type NatsEnv = z.infer<typeof natsEnvSchema>;
 export type AuthEnv = z.infer<typeof authEnvSchema>;
 
-/**
- * The standard service env: base + postgres + redis + nats + otel + http.
- * Services needing more merge their own slice on top.
- */
 export const serviceEnvSchema = baseEnvSchema
   .merge(postgresEnvSchema)
   .merge(redisEnvSchema)

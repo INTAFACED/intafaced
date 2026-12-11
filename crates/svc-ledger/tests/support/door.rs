@@ -1,7 +1,3 @@
-//! The posting doors' Postgres test kit: a fresh migrated book, the Rust door over it (with or without per-service keys,
-//! the custody switch either way), callers signing as the services sign, the engine's own post for a test's setup, and
-//! the reads the TypeScript tests make through `PostgresLedger` (`balance`, `getTxByKey`). The bodies are the
-//! TypeScript recipes' own, recorded by `scripts/record-door-books.mjs` into `fixtures/door-books.golden.json`.
 #![allow(
     dead_code,
     clippy::unwrap_used,
@@ -33,18 +29,13 @@ use svc_ledger::posting::{self, Posting, rules};
 
 use super::TestDb;
 
-/// The shared secret every door of the kit accepts.
 pub const SECRET: &str = "placeholder-door-books-internal-secret-long";
 
-/// Who a TypeScript test's direct `handleS2sPost(door, body)` call (no caller) is, here: a name on no allowlist, under
-/// the shared secret, to a door with no keys, where the caller binding only counts (as `tests/conformance` sent it).
 pub const DIRECT: &str = "svc-conformance";
 
-/// The bodies, recorded from the TypeScript recipes.
 pub static BOOKS: LazyLock<Json> =
     LazyLock::new(|| json::parse(include_str!("../fixtures/door-books.golden.json")).unwrap());
 
-/// The recorded value at this path (object keys, or array indexes as numbers).
 pub fn fx(path: &[&str]) -> Json {
     let mut at: &Json = &BOOKS;
     for p in path {
@@ -58,7 +49,6 @@ pub fn fx(path: &[&str]) -> Json {
     at.clone()
 }
 
-/// The recorded list at this path.
 pub fn fx_list(path: &[&str]) -> Vec<Json> {
     match fx(path) {
         Json::Array(items) => items,
@@ -66,13 +56,11 @@ pub fn fx_list(path: &[&str]) -> Vec<Json> {
     }
 }
 
-/// A fresh database with every migration applied.
 pub fn migrated() -> Option<TestDb> {
     let db = TestDb::new_migrated()?;
     Some(db)
 }
 
-/// Every line the door's posting slice logged.
 #[derive(Clone, Default)]
 pub struct Captured(Arc<Mutex<Vec<u8>>>);
 
@@ -93,15 +81,12 @@ impl Write for Captured {
     }
 }
 
-/// How the door is set up: `S2S_AUTH_MODE` with these services' keys (none: the shared secret alone), and
-/// `LEDGER_CUSTODY_LAYER`.
 pub struct Setup<'a> {
     pub mode: Option<Mode>,
     pub services: &'a [&'a str],
     pub custody_on: bool,
 }
 
-/// The door over one book, and its callers' keys.
 pub struct Kit {
     pub door: LedgerDoor,
     url: String,
@@ -119,7 +104,6 @@ fn pkcs8(seed: &[u8; 32]) -> String {
     URL_SAFE_NO_PAD.encode(der)
 }
 
-/// The fixed engine clock: the unbound warning's once-a-minute window is then deterministic.
 fn fixed_ms() -> i64 {
     1_795_000_000_000
 }
@@ -129,13 +113,10 @@ impl Kit {
         Kit::with_clock(db, setup, system_seconds)
     }
 
-    /// The kit whose door judges signatures by `clock` (seconds) while the book keeps the database's own time: a clock
-    /// behind the database's is a call that passed the door that long ago and has waited in the queue since.
     pub fn with_clock(db: &TestDb, setup: &Setup<'_>, clock: fn() -> i64) -> Kit {
         Kit::build(db, setup, clock, false)
     }
 
-    /// The kit as production posture starts it: a name claimed under the shared secret binds like a key.
     pub fn production(db: &TestDb, setup: &Setup<'_>) -> Kit {
         Kit::build(db, setup, system_seconds, true)
     }
@@ -243,7 +224,6 @@ impl Kit {
             .clone()
     }
 
-    /// The headers `service`'s own key signs this call with: a fresh nonce each time, as the client signs each attempt.
     pub fn keyed_headers(
         &self,
         service: &str,
@@ -273,7 +253,6 @@ impl Kit {
         headers
     }
 
-    /// The call with exactly these headers: its status and parsed body.
     pub fn send_with(&self, path: &str, text: &str, headers: &[(String, String)]) -> (u16, Json) {
         match self.door.decide(&Request {
             method: "POST",
@@ -286,7 +265,6 @@ impl Kit {
         }
     }
 
-    /// `POST <path>` signed by `service`'s own key for svc-ledger.
     pub fn keyed(&self, service: &str, path: &str, body: &Json) -> (u16, Json) {
         let text = body.compact();
         self.send_with(
@@ -296,12 +274,10 @@ impl Kit {
         )
     }
 
-    /// `POST <path>` under the shared secret, claiming `service`.
     pub fn shared(&self, service: &str, path: &str, body: &Json) -> (u16, Json) {
         self.shared_at(service, path, body, system_seconds())
     }
 
-    /// `POST <path>` under the shared secret, claiming `service`, signed at `seconds`.
     pub fn shared_at(&self, service: &str, path: &str, body: &Json, seconds: i64) -> (u16, Json) {
         let text = body.compact();
         let mut headers = legacy_headers(service, SECRET, &text, seconds).unwrap();
@@ -309,20 +285,16 @@ impl Kit {
         self.send_with(path, &text, &headers)
     }
 
-    /// `handleS2sPost(door, body)` with no caller (`DIRECT`, see above).
     pub fn direct(&self, body: &Json) -> (u16, Json) {
         self.shared(DIRECT, "/trpc/post", body)
     }
 
-    /// `engine.post(request)`: the engine itself, as the TypeScript tests' setup posts (no caller, no gate): the custody
-    /// switch, then `PostgresLedger.post`.
     pub fn engine(&self, body: &Json) {
         let r = rules::read_post(body).unwrap();
         posting::book(&self.store, self.door.posting(), &r)
             .unwrap_or_else(|f| panic!("the engine refused {}: {f:?}", body.compact()));
     }
 
-    /// `formatAmount((await engine.balance(ref)).amount)` for a recorded account.
     pub fn bal(&self, account: &Json) -> String {
         let t = |k: &str| match account.get(k) {
             Some(Json::String(s)) => s.clone(),
@@ -344,7 +316,6 @@ impl Kit {
         format_amount(amount)
     }
 
-    /// `engine.getTxByKey(key)`: its id and meta, or none.
     pub fn tx(&self, key: &str) -> Option<(String, Json)> {
         let mut c = postgres::Client::connect(&self.url(), postgres::NoTls).unwrap();
         c.query_opt(
@@ -355,7 +326,6 @@ impl Kit {
         .map(|row| (row.get(0), json::parse(&row.get::<_, String>(1)).unwrap()))
     }
 
-    /// How many transactions carry this key.
     pub fn rows(&self, key: &str) -> i64 {
         let mut c = postgres::Client::connect(&self.url(), postgres::NoTls).unwrap();
         c.query_one(
@@ -366,7 +336,6 @@ impl Kit {
         .get(0)
     }
 
-    /// The book's database.
     pub fn url(&self) -> String {
         self.url.clone()
     }

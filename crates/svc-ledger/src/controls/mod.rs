@@ -41,23 +41,17 @@ pub const ITEMS_MOVED: &str = "ledger.reconcile_items_moved";
 pub const NOT_REPORTED: &str = "ledger.reconcile_not_reported";
 pub const IDEMPOTENCY_CONFLICT: &str = "ledger.idempotency_conflict";
 
-/// `RECONCILIATION_RUN_LIST_DEFAULT`: how many runs a list returns when it names no limit.
 const RUN_LIST_DEFAULT: i64 = 100;
 /// Scheduled runs own this operation-id prefix; an operator run may not use it.
 pub const SCHEDULE_OPERATION_PREFIX: &str = "schedule:";
 const SCHEDULED_ACTOR: &str = "reconciliation";
 const SCHEDULED_REASON: &str = "scheduled reconciliation control";
 
-/// Why a control call did not answer.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ControlError {
-    /// `ReconciliationControlError`: the door answers its code (`controlHttpStatus`).
     Code(String),
-    /// The approval was refused: `ActionApprovalConsumeError`, or what the client threw.
     Approval(Refused),
-    /// The database refused or failed.
     Store(StoreError),
-    /// Anything else thrown, by its message: a stored row its contract no longer reads.
     Thrown(String),
 }
 
@@ -79,7 +73,6 @@ impl From<postgres::Error> for ControlError {
     }
 }
 
-/// `controlHttpStatus(code)`.
 pub fn http_status(code: &str) -> u16 {
     match code {
         IDEMPOTENCY_CONFLICT => 409,
@@ -90,7 +83,6 @@ pub fn http_status(code: &str) -> u16 {
     }
 }
 
-/// `ControlActor`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Actor {
     pub actor_id: String,
@@ -114,7 +106,6 @@ fn reason_of(reason: &str) -> Result<String, ControlError> {
     Ok(t.to_owned())
 }
 
-/// A recorded schema on a value: its output, or the `ZodError` `parse` throws, by its message.
 fn contract(name: &str, value: &Json) -> Result<Json, ControlError> {
     match door::parse(name, Value::from_json(value)) {
         Ok(Parsed::Ok(out)) => out
@@ -154,7 +145,6 @@ fn sha256_hex(text: &str) -> String {
         .collect()
 }
 
-/// `fingerprint(parts)`: the SHA-256 of the parts as `JSON.stringify` writes them.
 fn fingerprint(control_id: &str, as_of: &str, margin: &str, reason: &str) -> String {
     sha256_hex(
         &Json::obj([
@@ -167,7 +157,6 @@ fn fingerprint(control_id: &str, as_of: &str, margin: &str, reason: &str) -> Str
     )
 }
 
-/// `sql.begin(...)` for a control call: `f` in one transaction; the replay's stubbed store refuses it by its name.
 fn begin<T>(
     store: &Store,
     isolation: IsolationLevel,
@@ -192,7 +181,6 @@ fn begin<T>(
     Ok(out)
 }
 
-/// One statement outside a transaction, on a pool the TypeScript reaches with `sql.unsafe(...)`.
 fn unsafe_client<T>(
     store: &Store,
     f: impl FnOnce(&mut postgres::Client) -> Result<T, ControlError>,
@@ -213,9 +201,6 @@ fn client<T>(
     f(client)
 }
 
-// ── The control row ───────────────────────────────────────────────────────────────────────────────────────────────
-
-/// `ControlRow`: a stored control, its jsonb columns as the driver parses them.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ControlRow {
     pub id: String,
@@ -234,11 +219,9 @@ pub struct ControlRow {
     pub account_set: Json,
     pub threshold: Option<Json>,
     pub version: i32,
-    /// The last resume, in milliseconds: a period that fell due before it was paused time and is not caught up.
     pub resumed_at_ms: Option<i64>,
 }
 
-/// `CONTROL_COLUMNS`, each as the row reads it.
 pub const CONTROL_COLUMNS: &str = "id::text, builtin, builtin_key, template, check_kind, state, explanation, labels::text,
   schedule::text, severity, period, tolerance::text, margin, account_set::text, threshold::text, version,
   floor(extract(epoch FROM resumed_at) * 1000)::bigint";
@@ -323,7 +306,6 @@ fn schedule_of(j: &Json) -> Result<(Json, Schedule), ControlError> {
     Ok((parsed, s))
 }
 
-/// `toView(row)`: the control as the contract shows it.
 pub fn view(row: &ControlRow) -> Result<Json, ControlError> {
     let schedule = row.schedule.as_ref().map(schedule_of).transpose()?;
     let period = row.period.clone().or_else(|| {
@@ -464,10 +446,6 @@ fn period_of_schedule(schedule: Option<&Json>) -> Result<Option<&'static str>, C
         .transpose()
 }
 
-// ── define, update and the lifecycle ──────────────────────────────────────────────────────────────────────────────
-
-/// `defineReconciliationControl(sql, actor, input)` on an input its schema has parsed. A define with `activate` and an
-/// incomplete policy is refused before anything is stored, so a retry leaves no draft behind.
 pub fn define(store: &Store, actor: &Actor, input: &Json) -> Result<Json, ControlError> {
     let who = actor_of(&actor.actor_id)?;
     let reason = reason_of(&text(input, "reason").unwrap_or_default())?;
@@ -560,9 +538,6 @@ pub fn define(store: &Store, actor: &Actor, input: &Json) -> Result<Json, Contro
     })
 }
 
-/// `updateReconciliationControl(sql, actor, input, approvals)` on an input its schema has parsed: a lifecycle move, or
-/// an edit under the row lock. A built-in control is never changed; a retired one is final; a paused one takes edits and
-/// stays paused.
 pub fn update(
     store: &Store,
     actor: &Actor,
@@ -687,7 +662,6 @@ pub fn update(
     })
 }
 
-/// `RECONCILIATION_LIFECYCLE_MOVES`: the states each move leaves from, and where it lands.
 fn lifecycle_move(name: &str) -> Option<(&'static [&'static str], &'static str)> {
     Some(match name {
         "pause" => (&["active"], "paused"),
@@ -697,9 +671,6 @@ fn lifecycle_move(name: &str) -> Option<(&'static [&'static str], &'static str)>
     })
 }
 
-/// `moveLifecycle`: the state is checked before the approval is consumed, so an illegal move spends none. One two-founder
-/// approval bound to the control, the move and the reason at the version read under the row lock, one version, one audit
-/// row. One-shot (no replay key): a lost reply needs a fresh approval.
 #[expect(
     clippy::too_many_arguments,
     reason = "the TypeScript's own arguments, one each"
@@ -769,8 +740,6 @@ fn move_lifecycle(
     view(&row)
 }
 
-// ── the lists ─────────────────────────────────────────────────────────────────────────────────────────────────────
-
 /// `listReconciliationControls(sql)`: built-ins first, by key, then the operators' by id.
 pub fn list(store: &Store) -> Result<Json, ControlError> {
     let rows = unsafe_client(store, |c| {
@@ -789,7 +758,6 @@ pub fn list(store: &Store) -> Result<Json, ControlError> {
     Ok(Json::obj([("controls", Json::Array(controls))]))
 }
 
-/// A run's columns, each as `toRun` reads it; `prefix` is a join's alias (`r.`). Instants are milliseconds, UTC.
 pub fn run_columns(prefix: &str) -> String {
     let at = |c: &str| {
         format!("to_char({prefix}{c} AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS.MS\"Z\"')")
@@ -804,10 +772,8 @@ pub fn run_columns(prefix: &str) -> String {
     )
 }
 
-/// The thirteen columns [`run_columns`] names.
 pub const RUN_COLUMN_COUNT: usize = 13;
 
-/// `RunRow`: a stored run.
 #[derive(Debug, Clone, PartialEq)]
 pub struct RunRow {
     pub id: String,
@@ -858,7 +824,6 @@ fn compared_json(assets: &[Json]) -> usize {
         .count()
 }
 
-/// `toRun(row)` before its contract check: the run with its account list.
 pub fn run_fields(row: &RunRow) -> Json {
     let list = |k| match row.evidence.get(k) {
         Some(Json::Null) | None => Json::Array(Vec::new()),
@@ -914,13 +879,10 @@ pub fn run_fields(row: &RunRow) -> Json {
     Json::Object(run)
 }
 
-/// `toRun(row)`: the run as the contract shows it.
 pub fn to_run(row: &RunRow) -> Result<Json, ControlError> {
     contract("controlRun", &run_fields(row))
 }
 
-/// `listReconciliationControlRuns(sql, input)` on an input its schema has parsed: a control's evaluations, newest
-/// first by when each started, with the count of all of them, from one snapshot. Any state, retired included.
 pub fn list_runs(store: &Store, input: &Json) -> Result<Json, ControlError> {
     let control_id = text(input, "controlId").unwrap_or_default();
     let control = unsafe_client(store, |c| load_control(c, &control_id, false))?;
@@ -965,13 +927,6 @@ pub fn list_runs(store: &Store, input: &Json) -> Result<Json, ControlError> {
     )
 }
 
-// ── the book a run reads ──────────────────────────────────────────────────────────────────────────────────────────
-
-/// `committedBy(readAt)`: the transaction `t` is in the sequence prefix committed by the instant bound as `$<param>`
-/// (ISO text): every `seq` before the first one posted after it. `posted_at` is the posting process's clock, which may
-/// run backwards between two posts; `seq` is the commit order, so a snapshot is a prefix, never a set of rows picked by
-/// their own clocks (#11657; the chain walk in `reconcile.rs` and the restore watermark in `ops_reads.rs` take the same
-/// cut). The cut is uncorrelated, so Postgres reads it once per statement.
 pub fn committed_by(param: usize) -> String {
     format!(
         "t.seq < COALESCE((SELECT MIN(seq) FROM ledger_tx WHERE posted_at > ${param}::text::timestamptz),
@@ -979,9 +934,6 @@ pub fn committed_by(param: usize) -> String {
     )
 }
 
-/// `existedAt(sql, readAt)`: in the set at the instant bound as `$<param>` (ISO text): created by then on the database
-/// clock, or holding an entry in the sequence prefix committed by then ([`committed_by`]). The posted side is one
-/// uncorrelated `IN`, which Postgres hashes once, never a per-account `EXISTS` (issue #8044).
 pub fn existed_at(param: usize) -> String {
     format!(
         "(created_at <= ${param}::text::timestamptz OR id IN (
@@ -992,7 +944,6 @@ pub fn existed_at(param: usize) -> String {
     )
 }
 
-/// `likePrefix(prefix)`: a `LIKE` pattern matching the prefix literally.
 fn like_prefix(prefix: &str) -> String {
     let mut out = String::new();
     for c in prefix.chars() {
@@ -1005,7 +956,6 @@ fn like_prefix(prefix: &str) -> String {
     out
 }
 
-/// `RECONCILIATION_REPORT_ACCOUNTS`: the owner id prefixes of the ledger's own records each reporter answers for.
 pub fn report_prefixes(reporter: &str) -> &'static [&'static str] {
     match reporter {
         "venue" => &["venue-builder-fee:", "venue-builder-account:"],
@@ -1014,7 +964,6 @@ pub fn report_prefixes(reporter: &str) -> &'static [&'static str] {
     }
 }
 
-/// Each account's owner id, for a run over `reports` that splits its book by reporter.
 fn owners_of(c: &mut impl GenericClient, ids: &[String]) -> Result<Vec<(String, String)>, String> {
     if ids.is_empty() {
         return Ok(Vec::new());
@@ -1034,7 +983,6 @@ fn owners_of(c: &mut impl GenericClient, ids: &[String]) -> Result<Vec<(String, 
     .collect()
 }
 
-/// `accountsInSet(sql, accountSet, readAt)`: each account's id and asset.
 fn accounts_in_set(
     c: &mut impl GenericClient,
     set: &Json,
@@ -1144,7 +1092,6 @@ fn amounts(rows: &[postgres::Row], ids: &[String]) -> Result<Amounts, String> {
     Ok(out)
 }
 
-/// `balancesAt`: each account's last `balance_after` at the instant.
 fn balances_at(
     c: &mut impl GenericClient,
     ids: &[String],
@@ -1169,7 +1116,6 @@ fn balances_at(
     amounts(&rows, ids)
 }
 
-/// `cachedBalances`: the cached column, read for a run at the current instant only (it has no history).
 fn cached_balances(c: &mut impl GenericClient, ids: &[String]) -> Result<Amounts, String> {
     if ids.is_empty() {
         return Ok(Vec::new());
@@ -1183,7 +1129,6 @@ fn cached_balances(c: &mut impl GenericClient, ids: &[String]) -> Result<Amounts
     amounts(&rows, ids)
 }
 
-/// `replayedAt`: each account's entries summed up to the instant, or every entry the snapshot shows with none.
 fn replayed_at(
     c: &mut impl GenericClient,
     ids: &[String],
@@ -1210,10 +1155,8 @@ fn replayed_at(
     amounts(&rows, ids)
 }
 
-/// What a run read (`Book`).
 struct Book {
     accounts: Vec<(String, String)>,
-    /// Each account's owner id: read only for a set over `reports`.
     owners: Vec<(String, String)>,
     account_ids: Vec<String>,
     balances: Amounts,
@@ -1221,7 +1164,6 @@ struct Book {
     drift: Option<Drift>,
 }
 
-/// `BookReadError`: where the read failed, and the accounts it had found by then.
 struct BookReadError {
     phase: &'static str,
     account_ids: Vec<String>,
@@ -1284,9 +1226,6 @@ fn read_book_on(
     })
 }
 
-/// `readBook`: the account set, the ledger side and the replay side at the instant, from one repeatable-read snapshot,
-/// so an account created and funded after it is in no side and never one leg without the other. A chain check reads
-/// the set only, outside a transaction.
 fn read_book(
     store: &Store,
     set: &Json,
@@ -1328,13 +1267,9 @@ fn read_book(
     Ok(book)
 }
 
-// ── judging a run ─────────────────────────────────────────────────────────────────────────────────────────────────
-
-/// `Verdict`.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Verdict {
     pub status: Status,
-    /// Records compared; none counts them from the asset rows. A chain check counts transactions.
     pub compared: Option<i64>,
     pub phase: String,
     pub error_code: String,
@@ -1342,7 +1277,6 @@ pub struct Verdict {
     pub outside_side: &'static str,
     pub sources: Json,
     pub reconciling_items: Option<Vec<Json>>,
-    /// A run over `reports`: each reporter's side (`reconciliationReportSideSchema`).
     pub reports: Option<Vec<Json>>,
 }
 
@@ -1388,7 +1322,6 @@ fn unavailable(phase: &str, read_at: &str) -> Verdict {
     )
 }
 
-/// `itemsRailOf`: the rail of an outside-balance control over one rail with an open-items source.
 fn items_rail_of(row: &ControlRow, set: &Json, sources: &dyn Sources) -> Option<String> {
     if row.template != "outside_balance" || text(set, "mode").as_deref() != Some("query") {
         return None;
@@ -1396,7 +1329,6 @@ fn items_rail_of(row: &ControlRow, set: &Json, sources: &dyn Sources) -> Option<
     text(set, "rail").filter(|r| sources.has_open_items(r))
 }
 
-/// `heldBy(read, statementAt)`: the items a statement as of that instant can hold.
 fn held_by(items: &[OpenItem], statement_at: Option<i64>) -> Vec<&OpenItem> {
     items
         .iter()
@@ -1404,7 +1336,6 @@ fn held_by(items: &[OpenItem], statement_at: Option<i64>) -> Vec<&OpenItem> {
         .collect()
 }
 
-/// `itemsKey(items)`: the items as one comparable key.
 fn items_key(items: &[&OpenItem]) -> Vec<String> {
     let mut keys: Vec<String> = items
         .iter()
@@ -1418,7 +1349,6 @@ fn items_key(items: &[&OpenItem]) -> Vec<String> {
             .compact()
         })
         .collect();
-    // `Array#sort()` on arrays compares their `toString()`: the fields joined by commas.
     let joined = |k: &String| match json::parse(k) {
         Ok(Json::Array(a)) => a
             .iter()
@@ -1434,7 +1364,6 @@ fn items_key(items: &[&OpenItem]) -> Vec<String> {
     keys
 }
 
-/// `evaluate(sql, row, readAt, sources, past)`: read the book once and judge it; the accounts are the evidence.
 fn evaluate(
     store: &Store,
     row: &ControlRow,
@@ -1523,7 +1452,6 @@ fn judge(
                 .map_err(|e| e.message())
         });
         return Ok(match chain {
-            // An empty chain verified nothing: NOTHING_TO_COMPARE, never PASS.
             Ok(chain) => Verdict {
                 compared: Some(chain.length()),
                 ..verdict(
@@ -1553,9 +1481,6 @@ fn judge(
     let ledger_totals = judge::sum_by_asset(&book.accounts, &amount_of(&book.balances))?;
 
     if row.replays() {
-        // Each account's last balance_after against its entries at the instant, account by account (so opposite errors
-        // never cancel at a past instant either); at the current instant the cached column is also checked against the
-        // snapshot's entries account by account.
         let mut pairs = vec![judge::DriftPair {
             observed: &book.balances,
             replayed: &book.replayed,
@@ -1702,7 +1627,6 @@ fn judge(
     if outside_template && set.get("reports").is_some() {
         return judge_reports(set, book, &ledger_totals, read_at_ms, sources, tolerance);
     }
-    // A control over one rail's boundary reads that rail's statement only.
     let rail = if text(set, "mode").as_deref() == Some("query") {
         text(set, "rail")
     } else {
@@ -1772,7 +1696,6 @@ fn judge(
         }
         SnapshotRead::Snapshot { as_of, balances } => (as_of, balances),
     };
-    // A control scoped to one asset judges that asset alone.
     let only_asset = if text(set, "mode").as_deref() == Some("query") {
         text(set, "assetId")
     } else {
@@ -1798,7 +1721,6 @@ fn judge(
             expected.push((asset.clone(), parse_amount(amount)?));
         }
     }
-    // A snapshot that names no as-of stays unset: its age is unknown, and the ledger's time is not its time.
     let source_as_of = as_of.clone().unwrap_or_else(|| "unset".to_owned());
     let next_sources = if outside_template {
         sources_json(&read_at, &source_as_of, "unset")
@@ -1806,7 +1728,6 @@ fn judge(
         sources_json(&read_at, "unset", &source_as_of)
     };
     if items_rail.is_some() && past {
-        // svc-pay lists what is open now, never what was open at a past instant: a past run cannot take items out.
         return Ok(verdict(
             Status::Unset,
             "items",
@@ -1823,7 +1744,6 @@ fn judge(
         after = sources.open_items(r);
         match (before, &after) {
             (Some(OpenItemsRead::Items(was)), OpenItemsRead::Items(now)) => {
-                // An item svc-pay saw after the statement's as-of is in neither read: left out, not netted.
                 let statement_at = match &as_of {
                     Some(a) => v8_date_parse(a),
                     None => Some(read_at_ms),
@@ -1843,8 +1763,6 @@ fn judge(
             _ => items_fault = Some(SOURCE_UNAVAILABLE),
         }
     }
-    // With the items read, a rail asset the ledger holds no account for is a ledger side of 0 (a held first deposit
-    // posts nothing), so it is judged, not left UNSET where it could hide another asset's FAIL.
     let compared = judge::equal_assets(
         &ledger_totals,
         &expected,
@@ -1896,7 +1814,6 @@ fn judge(
     })
 }
 
-/// Each asset the ledger holds, with no outside figure to judge it against: an unset side, never a zero.
 fn unset_rows(totals: &Totals, tolerance: Option<&Tolerance>) -> Result<Vec<Evidence>, String> {
     let mut sorted: Vec<&(String, Amount)> = totals.iter().collect();
     sorted.sort_by(|a, b| judge::locale_compare(&a.0, &b.0));
@@ -1917,11 +1834,6 @@ fn unset_rows(totals: &Totals, tolerance: Option<&Tolerance>) -> Result<Vec<Evid
         .collect()
 }
 
-/// A control over `reports`: the ledger's own records at each named place against that reporter's own report for the
-/// same instant, each with its as-of. A reporter with no report published by then is `not_reported` and one with no
-/// address `unset`: either leaves the run UNSET when no reporting side failed, never a match. A report that cannot be
-/// read is ERROR. Each reporter is judged on its own accounts, and the per-asset rows on the sums, so a break at one
-/// place never cancels another's.
 fn judge_reports(
     set: &Json,
     book: &Book,
@@ -2023,7 +1935,6 @@ fn judge_reports(
     }
     let sources_seen = sources_json(&read_at, "unset", "unset");
     if unset || not_reported {
-        // A proven break on any reporting side fails ahead of an unset or not-reported sibling.
         if judge::fold_assets(&each, true)? == Status::Fail {
             return Ok(Verdict {
                 reports: Some(sides),
@@ -2051,7 +1962,6 @@ fn judge_reports(
     }
     let assets = judge::equal_assets(ledger_totals, &expected, tolerance, false, false)?;
     let judged: Vec<Evidence> = assets.iter().chain(each.iter()).cloned().collect();
-    // A reporter's rows only split the run's own: a break in either fails the run.
     let status = judge::fold_assets(&judged, false)?;
     Ok(Verdict {
         reports: Some(sides),
@@ -2074,9 +1984,6 @@ fn judge_reports(
     })
 }
 
-// ── a run's row ───────────────────────────────────────────────────────────────────────────────────────────────────
-
-/// `finishRun`: a started row is the only one a later pass may finish; a terminal row is returned as stored.
 fn finish_run(
     store: &Store,
     run_id: &str,
@@ -2139,8 +2046,6 @@ fn finish_run(
     })
 }
 
-/// `resumeRun`: finish a started row. A failed read or evaluation is stored as ERROR with its phase, so the same
-/// operation id never stays `started`.
 fn resume_run(
     store: &Store,
     row: &ControlRow,
@@ -2167,7 +2072,6 @@ fn resume_run(
     to_run(&finished)
 }
 
-/// What opens a run's row.
 struct Opening<'a> {
     actor: &'a Actor,
     reason: &'a str,
@@ -2179,8 +2083,6 @@ struct Opening<'a> {
     period: Bounds,
 }
 
-/// `openRun`: a pause or retire that committed after the caller read the control wins, and `FOR SHARE` holds off a
-/// lifecycle move until this row is in.
 fn open_run(store: &Store, row: &ControlRow, o: &Opening<'_>) -> Result<RunRow, ControlError> {
     let who = actor_of(&o.actor.actor_id)?;
     begin(store, IsolationLevel::ReadCommitted, false, |tx| {
@@ -2239,7 +2141,6 @@ fn open_run(store: &Store, row: &ControlRow, o: &Opening<'_>) -> Result<RunRow, 
     })
 }
 
-/// A stored run and its fingerprint, by operation id.
 fn existing_run(
     store: &Store,
     operation_id: &str,
@@ -2258,7 +2159,6 @@ fn existing_run(
     })
 }
 
-/// The database's clock, in milliseconds as the driver hands a `Date`.
 fn db_now(store: &Store) -> Result<i64, ControlError> {
     client(store, |c| {
         Ok(c.query_one(
@@ -2269,9 +2169,6 @@ fn db_now(store: &Store) -> Result<i64, ControlError> {
     })
 }
 
-/// `runReconciliationControl(sql, approvals, actor, input, sources, now)` on an input its schema has parsed. A stored
-/// run for the operation is answered (or finished) as it is, after a pause too; a new run needs an active control and
-/// spends one approval, the operation id its replay key.
 pub fn run(
     store: &Store,
     approvals: &dyn Approvals,
@@ -2392,9 +2289,6 @@ pub fn run(
     }
 }
 
-// ── the schedule ──────────────────────────────────────────────────────────────────────────────────────────────────
-
-/// One scheduled control that failed this tick: its period stays unrun and the next tick retries it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ScheduleFailed {
     pub control_id: String,
@@ -2402,7 +2296,6 @@ pub struct ScheduleFailed {
 }
 
 impl ScheduleFailed {
-    /// The line `runDueControls` writes to standard error.
     pub fn line(&self) -> String {
         Json::obj([
             ("level", Json::str("error")),
@@ -2418,7 +2311,6 @@ impl ScheduleFailed {
     }
 }
 
-/// An error's message as `err.message` gives it.
 pub fn message_of(e: &ControlError) -> String {
     match e {
         ControlError::Code(c) => c.clone(),
@@ -2496,7 +2388,6 @@ fn run_scheduled_period(
     if at < due {
         return Ok(());
     }
-    // A period that fell due while the control was paused is not caught up on resume.
     if row.resumed_at_ms.is_some_and(|r| due < r) {
         return Ok(());
     }
@@ -2534,7 +2425,6 @@ fn run_scheduled_period(
         finish_run(store, &opened.id, &margin_error(&iso(due)), &[])?;
         return Ok(());
     };
-    // A rail that takes out open items is read at this tick's instant: svc-pay lists items as they are now only.
     let items_rail = contract("controlAccountSet", &row.account_set)
         .ok()
         .and_then(|set| items_rail_of(row, &set, sources));
@@ -2581,8 +2471,6 @@ fn open_scheduled(
     }
 }
 
-/// A period's stored row: a terminal row is done; a started one is a crash between open and finish, or a peer
-/// replica's run in flight: finishing it is guarded on `started`, so whichever finish lands first stands.
 fn adopt_scheduled(
     store: &Store,
     row: &ControlRow,
@@ -2712,7 +2600,6 @@ mod tests {
         let at_ms = 1_767_225_600_000;
         let as_of = "2026-01-01T00:00:00.000Z".to_owned();
 
-        // Venue shows a proven 800 USDC break (-1000 vs -200); partner is Unset or NotReported.
         for (label, partner_read, expected_as_of) in [
             ("unset", ReportRead::Unset, "unset"),
             ("not_reported", ReportRead::NotReported, "not_reported"),
@@ -2743,7 +2630,6 @@ mod tests {
             assert_eq!(text(&sides[1], "asOf").as_deref(), Some(expected_as_of));
         }
 
-        // Symmetry: partner has a proven break while venue is Unset or NotReported.
         for (label, venue_read) in [
             ("unset", ReportRead::Unset),
             ("not_reported", ReportRead::NotReported),
@@ -2766,7 +2652,6 @@ mod tests {
             assert_eq!(v.assets[0].difference, Some(parse_amount("-400").unwrap()));
         }
 
-        // When the reporting side matches and no side failed, an unset or not-reported sibling still yields UNSET.
         for (partner_read, expected_code) in [
             (ReportRead::Unset, ""),
             (ReportRead::NotReported, NOT_REPORTED),
@@ -2835,7 +2720,6 @@ mod tests {
             drift: None,
         };
 
-        // Venue matches USDC and omits BTC; partner is Unset or NotReported -> FAIL with missing: outside on BTC.
         for partner_read in [ReportRead::Unset, ReportRead::NotReported] {
             let sources = report_sources(
                 ReportRead::Reported {
@@ -2855,7 +2739,6 @@ mod tests {
             assert_eq!(btc.expected, None);
         }
 
-        // Venue reports ETH (-2) that venue's ledger does not hold (even though unset partner holds ETH -5) -> FAIL with missing: ledger.
         let sources = report_sources(
             ReportRead::Reported {
                 as_of,
@@ -2966,7 +2849,6 @@ mod tests {
             drift: None,
         };
 
-        // Per-rail statement
         let rail_set = Json::obj([
             ("mode", Json::str("query")),
             ("rail", Json::str("crypto-native")),
@@ -2996,7 +2878,6 @@ mod tests {
         assert_eq!(v.error_code, SOURCE_UNAVAILABLE);
         assert_eq!(v.outside_side, "unavailable");
 
-        // Asset-scoped control still refuses a duplicate on an out-of-scope asset
         let scoped_set = Json::obj([
             ("mode", Json::str("query")),
             ("rail", Json::str("crypto-native")),
@@ -3032,7 +2913,6 @@ mod tests {
         assert_eq!(v.status, Status::Error);
         assert_eq!(v.error_code, SOURCE_UNAVAILABLE);
 
-        // source_parity
         let parity_set = Json::obj([
             ("mode", Json::str("query")),
             ("ownerType", Json::str("treasury")),
@@ -3080,7 +2960,6 @@ mod tests {
             by_asset: Vec::new(),
         };
 
-        // Single reporter with repeated USDC must fail closed as ERROR, never disagreeing between per-reporter and aggregate.
         let dup_book = Book {
             accounts: vec![("acc-v".to_owned(), "USDC".to_owned())],
             owners: vec![("acc-v".to_owned(), "venue-builder-fee:hl-main".to_owned())],
@@ -3122,7 +3001,6 @@ mod tests {
         assert_eq!(v.error_code, SOURCE_UNAVAILABLE);
         assert_eq!(v.outside_side, "unavailable");
 
-        // Two distinct reporters each reporting USDC once still sum cleanly into the aggregate and PASS.
         let both_book = Book {
             accounts: vec![
                 ("acc-v".to_owned(), "USDC".to_owned()),

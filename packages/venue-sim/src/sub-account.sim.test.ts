@@ -13,14 +13,6 @@ import {
 import { MAX_AGENT_VALIDITY_MS, TestVenueSimulator, type SimMarketConfig } from './simulator.js';
 import { buildTypedData, digestOf, type TestVenueTypedData } from './signing.js';
 
-/**
- * J-agents-21 at the venue: the person's own sub-account for their assistant.
- * The owner's wallet opens it and moves free USDC in and out, both signed on
- * the main account; an agent approved on the sub-account trades it and
- * nothing else; a loss there never reaches the main account. Every figure is
- * the simulator's own record (TEST).
- */
-
 const a = parseAmount;
 
 function testWallet(name: string, role: 'owner' | 'agent' = 'owner') {
@@ -166,7 +158,6 @@ describe('TEST venue simulator: J-agents-21 sub-accounts', () => {
     const signature = await w.wallet.sign(prepared);
     w.sim.switches.loseAnswers = 1;
     expect((await w.sim.submit(prepared, signature)).definite).toBe(false);
-    // Read back by nonce: it landed.
     expect((await w.sim.transfer(w.main, prepared.nonce)).value).toEqual({
       nonce: prepared.nonce,
       subAccount: sub.subAccount,
@@ -176,7 +167,6 @@ describe('TEST venue simulator: J-agents-21 sub-accounts', () => {
       status: 'done',
       settledAt: expect.any(Date),
     });
-    // The same stored bytes re-sent: the venue's first answer, no second move.
     expect(accepted(await w.sim.submit(prepared, signature)).venueRef).toBe(prepared.nonce);
     expect(await w.usdc(sub)).toMatchObject({ free: a('150'), total: a('150') });
     expect(total(await w.usdc(w.main))).toBe(a('850'));
@@ -225,7 +215,6 @@ describe('TEST venue simulator: J-agents-21 sub-accounts', () => {
         })
       ).outcome,
     );
-    // The assistant's agent key opens a perp on the sub-account: margin 60 at 10x, taken there.
     accepted(
       (await w.run(w.agent, sub, { kind: 'update_leverage', symbol: 'BTC-PERP', leverageBps: 100_000, marginMode: 'isolated' })).outcome,
     );
@@ -421,7 +410,7 @@ describe('TEST venue simulator: agent keys as the venue keeps them', () => {
     expect((await w.sim.agents(sub)).value.map((x) => x.name).sort()).toEqual(['three', 'two']);
   });
 
-  // Hyperliquid refuses `trading-session-2` (17 characters): "Extra agent name must be between 1 and 16 characters
+  // External: Hyperliquid refuses `trading-session-2` (17 characters): "Extra agent name must be between 1 and 16 characters
   // long". The TEST venue refuses it the same way, before any wallet signs.
   it('an agent name longer than 16 characters is refused before it is signed; 16 is taken', async () => {
     const w = world();

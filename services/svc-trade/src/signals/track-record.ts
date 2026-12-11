@@ -1,8 +1,3 @@
-/**
- * A signal provider's own trading record (CB-bots-api-signal-05, J-copy-bots-otc-22): how many fills of their own
- * orders this service settled, and when the first one was. svc-market reads it when a provider publishes a signal and
- * checks it against the owner's provider criteria. Nothing here moves money; it counts rows of `trade.fills`.
- */
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import type { ServiceAuthMode, ServiceVerifier } from '@intafaced/contracts';
 import { verifyServiceRequest } from '@intafaced/contracts/service-auth-http';
@@ -37,7 +32,6 @@ function callerOf(req: FastifyRequest, secret: string, s2s?: { verifier: Service
   }
 }
 
-/** `GET /internal/track-record/:userId`, for svc-market only. An unreadable count is 503, never zero. */
 export function registerTrackRecord(
   app: FastifyInstance,
   deps: { sql: Sql; secret: string; s2s?: { verifier: ServiceVerifier; mode: ServiceAuthMode }; now?: () => Date },

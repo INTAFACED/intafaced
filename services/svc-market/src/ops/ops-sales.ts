@@ -2,17 +2,12 @@ import { formatAmount, mulBps, parseAmount, type Amount } from '@intafaced/ledge
 import type { Sql } from 'postgres';
 import { MARKET_OPS_SCOPE, MarketError } from '../vendor-service.js';
 
-/**
- * Operator sales window. Blank is not "all time" and not 30 days.
- * The span is the instants the caller named. Longer than 366 days refuses.
- */
 const MARKET_OPS_SALES_WINDOW_UNSET = 'market.ops_sales_window_unset' as const;
 const MARKET_OPS_SALES_WINDOW_TOO_WIDE = 'market.ops_sales_window_too_wide' as const;
 const MARKET_OPS_SALES_LIST_LIMIT_UNSET = 'market.ops_sales_list_limit_unset' as const;
 const MARKET_OPS_SALES_CURSOR_INVALID = 'market.ops_sales_cursor_invalid' as const;
 const MARKET_OPS_REQUIRED = 'market.ops_required' as const;
 
-/** Inclusive window. 366 calendar days of 86400000 ms, not a default range. */
 const OPS_SALES_MAX_SPAN_MS = 366 * 24 * 60 * 60 * 1000;
 
 export interface OpsSalesQuery {
@@ -27,22 +22,14 @@ export interface OpsSalesQuery {
 export interface OpsSalesRow {
   vendorId: string;
   assetId: string;
-  /** Sum of settled prices. Exact decimal. */
   settledVolume: string;
-  /** Count of settled purchases. Integer decimal, never a float. */
   settledCount: string;
-  /**
-   * Sum of per-row house commission. Each row is `mulBps(price, commissionBps, 'floor')`,
-   * the same floor `marketPurchase` uses. Today's house rate is not read.
-   */
   commission: string;
 }
 
 export interface OpsSalesPage {
   rows: OpsSalesRow[];
-  /** Rejected purchases in the window. Not part of settled volume. */
   refusedCount: string;
-  /** Pending purchases in the window. Not part of settled volume. */
   pendingCount: string;
   nextCursor: string | null;
 }
@@ -68,7 +55,6 @@ interface Group {
   commission: Amount;
 }
 
-/** House cut of one settled price at the bps stored on that purchase. */
 export function commissionOfSnapshot(price: string, commissionBps: number): Amount {
   return mulBps(parseAmount(price), commissionBps, 'floor');
 }
@@ -129,12 +115,6 @@ function afterCursor(group: Group, cursor: SalesCursor): boolean {
   return group.assetId > cursor.assetId;
 }
 
-/**
- * Settled volume, count, and commission per vendor and asset.
- * Commission is each row's own `commission_bps`, floored the way `marketPurchase` floors.
- * Released held purchases count as settled at their release. Rejected, pending and held rows are counts only; a
- * refunded purchase is neither.
- */
 export async function queryOpsSales(sql: Sql, input: OpsSalesQuery): Promise<OpsSalesPage> {
   if (input.actorScope !== MARKET_OPS_SCOPE) {
     throw new MarketError(MARKET_OPS_REQUIRED, MARKET_OPS_REQUIRED);
@@ -165,7 +145,6 @@ export async function queryOpsSales(sql: Sql, input: OpsSalesQuery): Promise<Ops
       refused += 1;
       continue;
     }
-    // A held purchase has not reached the seller yet: it counts with pending until its release settles it.
     if (fact.status === 'pending' || fact.status === 'held') {
       pending += 1;
       continue;

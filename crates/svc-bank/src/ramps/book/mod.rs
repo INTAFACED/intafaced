@@ -33,7 +33,6 @@ use crate::spaces::space::with;
 use super::Deps;
 use store::SavedOn;
 
-/// What the door holds for the address book, built once at start-up: identity's mail door and trusted devices.
 pub struct Wiring {
     pub mail: Box<dyn ports::ApprovalMail>,
     pub devices: Box<dyn ports::TrustedDevices>,
@@ -53,7 +52,6 @@ fn text<'v>(v: &'v Value, key: &str) -> &'v str {
     v.get(key).as_str().unwrap_or_default()
 }
 
-/// A whole number the schema let through, saturating.
 fn int_of(v: &Value, key: &str) -> Option<i64> {
     #[allow(
         clippy::cast_possible_truncation,
@@ -146,7 +144,6 @@ fn set_fraud_listing(d: &Deps<'_>, input: &Value) -> Result<Json, Refusal> {
     Ok(listing.json_replayed(replayed))
 }
 
-/// The answer of one of the address book's calls, by its path; `None` for a path outside it.
 fn call(d: &Deps<'_>, ctx: &Ctx<'_>) -> Option<Result<Json, Refusal>> {
     let user = ctx
         .principal
@@ -253,7 +250,6 @@ fn call(d: &Deps<'_>, ctx: &Ctx<'_>) -> Option<Result<Json, Refusal>> {
     })
 }
 
-/// The address book's calls; `None` for any other path.
 pub fn answer(d: &Deps<'_>, ctx: &Ctx<'_>) -> Option<Result<Option<Json>, TrpcError>> {
     let out = call(d, ctx)?;
     Some(out.map(Some).map_err(|r| {

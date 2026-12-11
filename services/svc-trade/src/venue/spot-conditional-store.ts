@@ -2,19 +2,6 @@ import type { Sql } from 'postgres';
 import { z } from 'zod';
 import { formatAmount, parseAmount, type Amount } from '@intafaced/ledger-client/money';
 
-/**
- * A conditional spot order on the person's own venue account (J-cex-spot-08; src/venue/spot-conditionals.ts), held in
- * `trade.user_venue_spot_conditionals` (drizzle/20261117142938_user_venue_spot_conditionals.sql). No balance, no post.
- *
- * States: a bracket or a linked close waits on its `entry`; once the entry is final with something received, its exits
- * are `placing` and then `open`. An OCO is `open` (its take profit rests on the venue, its stop loss on our engine); a
- * lone stop is `armed`. A crossed stop is claimed `firing` by one worker; a cancel is claimed `cancelling` until the
- * venue has cancelled what rests there. A cancel asked while the exits are `placing` is only recorded (`cancelReason`):
- * the row stays `placing` until the pass placing them hears the venue's answer, so it never ends while an exit may
- * still land. It ends `fired`, `filled`, `failed` or `cancelled`, once. A good-till-date order
- * (J-cex-spot-03 #7; drizzle/20261120120000_spot_conditional_gtd.sql) waits on its `entry` too, the person's own limit on
- * the venue, and ends `expired` once our engine has cancelled it there at its `expireAt`.
- */
 export type SpotConditionalKind = 'stop_limit' | 'stop_market' | 'oco' | 'bracket' | 'oto' | 'gtd';
 export type SpotConditionalStatus =
   'entry' | 'placing' | 'open' | 'armed' | 'firing' | 'cancelling' | 'fired' | 'filled' | 'failed' | 'cancelled' | 'expired';
@@ -38,7 +25,6 @@ export interface SpotConditional {
   readonly entryTif: 'GTC' | 'IOC' | null;
   readonly closePrice: Amount | null;
   readonly exitQuantity: Amount | null;
-  /** A good-till-date order's expiry: our engine cancels it on the venue then. Null for every other kind. */
   readonly expireAt: Date | null;
   readonly agentAddress: string;
   readonly region: string;
@@ -53,31 +39,18 @@ export interface MoveExtra {
   readonly failure?: string;
   readonly cancelReason?: string;
   readonly firedAt?: Date;
-  /** Set once, with the move out of `entry`. */
   readonly exitQuantity?: Amount;
-  /**
-   * Moves only while the stop still has this trigger and limit: a claim made on prices the person has since changed
-   * (`reprice`) does not win, so a stop is never fired on a trigger or limit it no longer has.
-   */
   readonly whilePriced?: { readonly trigger: Amount | null; readonly limit: Amount | null };
-  /** Moves only while no cancel has been recorded on it: an exit placed after a cancel was asked is never left resting. */
   readonly unlessCancelAsked?: boolean;
 }
 
 export interface SpotConditionalStore {
-  /** Inserts the order, or returns the one already stored under its `(userId, owner, clientKey)`. */
   createOnce(row: SpotConditional): Promise<SpotConditional>;
   get(userId: string, id: string): Promise<SpotConditional | null>;
   listForOwner(userId: string, owner: string): Promise<readonly SpotConditional[]>;
   listForUser(userId: string): Promise<readonly SpotConditional[]>;
-  /** Every order still live, oldest first (the engine's work). */
   live(): Promise<readonly SpotConditional[]>;
-  /**
-   * Moves the order from `from` to `to` and answers true, or false when it is no longer in `from`: of two workers (or a
-   * worker and the person's cancel) that act on the same order, one wins and the other does nothing.
-   */
   move(id: string, from: SpotConditionalStatus, to: SpotConditionalStatus, at: Date, extra?: MoveExtra): Promise<boolean>;
-  /** A live stop's new trigger and limit, while it is still in `status`; false when it has moved on. */
   reprice(id: string, status: SpotConditionalStatus, trigger: Amount, limit: Amount | null, at: Date): Promise<boolean>;
 }
 

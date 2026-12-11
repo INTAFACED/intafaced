@@ -46,7 +46,6 @@ use svc_bank::cards::{NoRankTier, Settings, Wiring, disputes, safety};
 use svc_bank::door::{self, BankDoor, DoorConfig, Kind, ServiceAuth};
 use svc_bank::errors::Refusal;
 
-/// The card-ops kit's, so one signed caller reaches both doors.
 const SECRET: &str = crate::card_ops_kit::SECRET;
 const INTERNAL: &str = "a-bank-cards-safety-internal-secret-long-ok";
 const HOLDER: &str = "11111111-1111-4111-8111-111111111111";
@@ -57,7 +56,6 @@ fn uuid() -> String {
     random_uuid().unwrap()
 }
 
-/// `SILENT`: the TEST partner reports a balance of 30 USDT and nothing else.
 fn silent() -> PartnerTerms {
     PartnerTerms {
         balances: Some(vec![("USDT".to_owned(), "30".to_owned())]),
@@ -65,7 +63,6 @@ fn silent() -> PartnerTerms {
     }
 }
 
-/// `RULES`: the partner's dispute rules, 120 days and no evidence after the representment.
 fn rules(after: bool) -> PartnerTerms {
     PartnerTerms {
         dispute_rules: Some(DisputeRules {
@@ -76,7 +73,6 @@ fn rules(after: bool) -> PartnerTerms {
     }
 }
 
-/// The TEST partner with `secrets: "test"` (`testSecretsSim`).
 fn secrets() -> PartnerTerms {
     PartnerTerms {
         test_secrets: true,
@@ -119,8 +115,6 @@ fn bank(db: &TestDb, terms: PartnerTerms, three_ds_try_limit: Option<i64>) -> Ba
     Bank { door }
 }
 
-/// A door that holds money (slice `card-ops`' stand-in ledger, the holder funded with 100 USDT), for a 3D Secure answer
-/// that goes on to authorise the purchase.
 fn paying_bank(
     terms: PartnerTerms,
     three_ds_try_limit: Option<i64>,
@@ -193,7 +187,6 @@ impl Answer {
             .cloned()
             .unwrap_or(Json::Null)
     }
-    /// The refusal's own code (`cause.code`), tRPC's code where there is none, or `ok`.
     fn code(&self) -> String {
         let data = self.1.get("error").and_then(|e| e.get("data"));
         match (
@@ -269,7 +262,6 @@ fn now() -> Instant {
     door::system_now()
 }
 
-/// `bank.cards.issue`: an active virtual USDT card with a per-purchase cap of 100 (or `per`).
 fn issue(b: &Bank, user: &str, per: &str) -> String {
     let card_id = uuid();
     b.door
@@ -289,7 +281,6 @@ fn issue(b: &Bank, user: &str, per: &str) -> String {
     card_id
 }
 
-/// What `ops.cardAuthorize` writes: one authorisation, approved (with its hold) or declined with `decline`.
 fn authorize(
     db: &TestDb,
     card_id: &str,
@@ -313,7 +304,6 @@ fn authorize(
         .get(0)
 }
 
-/// What `ops.cardCapture` writes: the capture of the whole authorisation, settled.
 fn capture(db: &TestDb, authorization_id: &str, amount: &str) {
     let mut c = db.client();
     c.execute(
@@ -329,7 +319,6 @@ fn capture(db: &TestDb, authorization_id: &str, amount: &str) {
     .unwrap();
 }
 
-/// `captured(amount)`: a cardholder with one captured payment of `amount` USDT.
 fn captured(b: &Bank, db: &TestDb, amount: &str) -> (String, String, String) {
     let user = uuid();
     let card = issue(b, &user, "500");
@@ -339,7 +328,6 @@ fn captured(b: &Bank, db: &TestDb, amount: &str) -> (String, String, String) {
     (user, card, reference)
 }
 
-/// `ops.cardThreeDSChallenge`: the issuer opens a challenge (`CardSafety.open`).
 fn challenge(
     b: &Bank,
     card_id: &str,
@@ -394,9 +382,6 @@ fn other_code(code: &str) -> &'static str {
     if code == "000000" { "111111" } else { "000000" }
 }
 
-// ---------------------------------------------------------------------------------------------------------------
-// 3D Secure and fraud reports (cards-procedures.test.ts)
-
 #[test]
 fn completes_a_3d_secure_purchase_once_on_the_right_code_and_locks_a_challenge_at_the_owner_count_of_wrong_codes()
  {
@@ -408,7 +393,6 @@ fn completes_a_3d_secure_purchase_once_on_the_right_code_and_locks_a_challenge_a
     let opened_id = uuid();
     let opened = challenge(&b, &card, &opened_id, "3ds-ok", "7").unwrap();
     assert_eq!(s(&opened, "state"), "open");
-    // The same reference again is the same challenge; with a different amount it refuses and changes nothing.
     assert_eq!(
         s(&challenge(&b, &card, &uuid(), "3ds-ok", "7").unwrap(), "id"),
         opened_id
@@ -417,7 +401,6 @@ fn completes_a_3d_secure_purchase_once_on_the_right_code_and_locks_a_challenge_a
         code_of(challenge(&b, &card, &uuid(), "3ds-ok", "8")),
         "bank.card_3ds_conflict"
     );
-    // A challenge id already used for another purchase refuses by name, and opens nothing.
     assert_eq!(
         code_of(challenge(&b, &card, &opened_id, "3ds-other", "7")),
         "bank.card_3ds_conflict"
@@ -449,7 +432,6 @@ fn completes_a_3d_secure_purchase_once_on_the_right_code_and_locks_a_challenge_a
         ),
         ("open".to_owned(), "2".to_owned(), "null".to_owned())
     );
-    // The right code approves it and authorises the purchase once, under the challenge's business key: the hold is made.
     let approved = answer(&b, &card, &opened_id, Some(&right)).ok();
     assert_eq!(s(&approved, "state"), "approved");
     assert_eq!(s(&approved, "decision"), "approved");
@@ -473,7 +455,6 @@ fn completes_a_3d_secure_purchase_once_on_the_right_code_and_locks_a_challenge_a
     assert_eq!(ledger.held(&auth, HOLDER, "USDT"), "7");
     assert_eq!(ledger.available(HOLDER, "USDT"), "93");
 
-    // Every answer after returns that one authorisation, whatever code is typed, with its decision and no TEST code.
     let done = answer(&b, &card, &opened_id, Some(&right)).ok();
     assert_eq!(s(&done, "state"), "approved");
     assert_eq!(s(&done, "decision"), "approved");
@@ -490,7 +471,6 @@ fn completes_a_3d_secure_purchase_once_on_the_right_code_and_locks_a_challenge_a
     assert_eq!(ledger.booked("withdraw.hold:"), 1);
     assert_eq!(ledger.available(HOLDER, "USDT"), "93");
 
-    // Three wrong codes lock the next challenge: no authorisation, and the right code no longer helps.
     let locked_id = uuid();
     challenge(&b, &card, &locked_id, "3ds-locked", "7").unwrap();
     let code = s(&listed(&b, &card, &locked_id), "testCode");
@@ -510,7 +490,6 @@ fn completes_a_3d_secure_purchase_once_on_the_right_code_and_locks_a_challenge_a
         db.count("SELECT count(*)::int8 FROM bank.card_authorizations"),
         1
     );
-    // The code is never kept.
     let kept: String = db
         .client()
         .query_one(
@@ -532,8 +511,6 @@ fn finishes_an_approved_3d_secure_challenge_whose_authorisation_was_never_writte
     let card = issue(&b, HOLDER, "100");
     let crash = uuid();
     challenge(&b, &card, &crash, "3ds-crash", "5").unwrap();
-    // A crash between the approval and the authorisation: the row says approved and holds no authorisation. Answered
-    // with no code it is finished through `authorize`, once.
     db.client()
         .execute(
             "UPDATE bank.card_3ds_challenges SET state = 'approved' WHERE id = $1::text::uuid",
@@ -554,7 +531,6 @@ fn finishes_an_approved_3d_secure_challenge_whose_authorisation_was_never_writte
         1
     );
 
-    // A right code on a purchase the card then declines shows the decline, not success, and holds nothing.
     let big = uuid();
     challenge(&b, &card, &big, "3ds-over-cap", "150").unwrap();
     let code = s(&listed(&b, &card, &big), "testCode");
@@ -564,7 +540,6 @@ fn finishes_an_approved_3d_secure_challenge_whose_authorisation_was_never_writte
     assert_eq!(s(&shown, "declineCode"), "bank.card_limit_exceeded");
     assert_eq!(ledger.available(HOLDER, "USDT"), "95");
 
-    // An open challenge answered with no code refuses by name and counts nothing.
     let blank = uuid();
     challenge(&b, &card, &blank, "3ds-blank", "1").unwrap();
     assert_eq!(
@@ -572,7 +547,6 @@ fn finishes_an_approved_3d_secure_challenge_whose_authorisation_was_never_writte
         "bank.card_3ds_code_missing"
     );
     assert_eq!(s(&listed(&b, &card, &blank), "triesLeft"), "3");
-    // A frozen card is not asked to confirm a purchase.
     assert_eq!(
         call(
             &b,
@@ -591,7 +565,6 @@ fn finishes_an_approved_3d_secure_challenge_whose_authorisation_was_never_writte
         "bank.card_not_active"
     );
 
-    // The owner has not set the count: answering refuses by name, and nothing is counted.
     let unset = bank(&db, secrets(), None);
     let card2 = issue(&unset, HOLDER, "100");
     let open2 = uuid();
@@ -666,22 +639,18 @@ fn reports_fraud_on_a_card_payment_the_card_freezes_one_case_opens_per_payment_a
             .unwrap()
     };
     assert_eq!(status(&card), "frozen/owner");
-    // The same payment again is the same case.
     assert_eq!(s(&report(&card, &paid).ok(), "id"), s(&first, "id"));
     assert_eq!(reports(&card).len(), 1);
-    // Nothing moved: no settlement, no other authorisation.
     assert_eq!(
         db.count("SELECT count(*)::int8 FROM bank.card_settlements"),
         0
     );
-    // A frozen card declines the next purchase, and a declined payment is not reported.
     let declined = authorize(&db, &card, "fraud-2", "1", Some("bank.card_not_active"));
     assert_eq!(
         report(&card, &declined).code(),
         "bank.card_authorization_declined"
     );
     assert_eq!(reports(&card).len(), 1);
-    // Unfrozen and reported again: the same case, and the card frozen again.
     assert_eq!(
         call(
             &b,
@@ -698,13 +667,11 @@ fn reports_fraud_on_a_card_payment_the_card_freezes_one_case_opens_per_payment_a
     assert_eq!(s(&report(&card, &paid).ok(), "id"), s(&first, "id"));
     assert_eq!(status(&card), "frozen/owner");
 
-    // A payment on another card is not this card's to report.
     let other = issue(&b, HOLDER, "100");
     assert_eq!(
         report(&other, &paid).code(),
         "bank.card_authorization_not_found"
     );
-    // Another person's card is not found.
     let stranger = issue(&b, STRANGER, "100");
     assert_eq!(report(&stranger, &paid).code(), "bank.card_not_found");
     assert_eq!(
@@ -712,9 +679,6 @@ fn reports_fraud_on_a_card_payment_the_card_freezes_one_case_opens_per_payment_a
         "bank.card_not_found"
     );
 }
-
-// ---------------------------------------------------------------------------------------------------------------
-// The cardholder disputes their own charge (card-disputes.money.test.ts, J-bank-15)
 
 fn form(b: &Bank, user: &str, card: &str, reference: &str) -> Answer {
     call(
@@ -764,7 +728,6 @@ fn withdraw(b: &Bank, user: &str, id: &str, reason: &str) -> Answer {
 }
 
 fn ledger_untouched(db: &TestDb) {
-    // svc-bank holds no balance: a dispute writes no hold, capture or transfer of its own.
     assert_eq!(
         db.count(
             "SELECT count(*)::int8 FROM bank.card_settlements WHERE ledger_tx_id <> 'TEST-capture'"
@@ -810,7 +773,6 @@ fn names_where_a_charge_stands_under_the_partner_rules_and_refuses_by_name_when_
     let deadline = service_kit::time::js_date(&s(&f, "deadline")).unwrap();
     assert_eq!(deadline.0 - settled.0, 120 * 86_400_000);
 
-    // Past the window: named, and filing refuses.
     let late = Instant(deadline.0 + 1000);
     b.door.cards_deps(late, |d| {
         assert_eq!(
@@ -825,7 +787,6 @@ fn names_where_a_charge_stands_under_the_partner_rules_and_refuses_by_name_when_
         );
     });
 
-    // A declined payment, and one authorised but not captured, are named and refused.
     let declined = format!("auth-{}", uuid());
     authorize(
         &db,
@@ -850,7 +811,6 @@ fn names_where_a_charge_stands_under_the_partner_rules_and_refuses_by_name_when_
         form(&b, &user, &card, &format!("auth-{}", uuid())).code(),
         "bank.card_dispute_not_found"
     );
-    // Another person's card is the guard's refusal, before anything is read.
     assert_eq!(form(&b, STRANGER, &card, &reference).code(), "FORBIDDEN");
     assert_eq!(
         file(&b, STRANGER, &card, &reference, "10", "TEST").code(),
@@ -975,7 +935,6 @@ fn takes_evidence_while_open_after_the_representment_only_where_the_partner_rule
     let (user, card, reference) = captured(&b, &db, "25");
     let id = s(&file(&b, &user, &card, &reference, "10", "TEST").ok(), "id");
     let one = evidence(&b, &user, &id, "TEST: my bank statement").ok();
-    // The same words are the same step.
     let twice = evidence(&b, &user, &id, "TEST: my bank statement").ok();
     assert_eq!(
         arr(&twice, "events")
@@ -992,7 +951,6 @@ fn takes_evidence_while_open_after_the_representment_only_where_the_partner_rule
         evidence(&b, &uuid(), &id, "TEST: my bank statement").code(),
         "bank.card_dispute_not_found"
     );
-    // Support submits the representment (`ops.cardDisputeRepresent`, slice `card-ops`): the case's state and its line.
     db.client()
         .batch_execute(&format!(
             "UPDATE bank.card_disputes SET state = 'representment' WHERE id = '{id}'; \
@@ -1009,7 +967,6 @@ fn takes_evidence_while_open_after_the_representment_only_where_the_partner_rule
     let last = arr(&later, "events").last().unwrap().clone();
     assert_eq!(s(&last, "kind"), "evidence");
     assert_eq!(s(&last, "afterSubmission"), "true");
-    // Support's line reads as support's, its words kept from the cardholder.
     let rep = arr(&later, "events")
         .into_iter()
         .find(|e| s(e, "kind") == "representment")
@@ -1029,8 +986,6 @@ fn a_decision_carries_its_reason_withdrawing_reverses_the_partner_credit_once_as
     let balances = |u: &str| b.door.cards().issuer.cardholder_balances(u).unwrap();
     let before = balances(&user);
     let id = s(&file(&b, &user, &card, &reference, "10", "TEST").ok(), "id");
-    // Support grants the partner's provisional credit (`ops.cardDisputeCredit`, slice `card-ops`): the TEST partner
-    // credits its cardholder under the case's credit key, and the case records its answer.
     let credit_key = format!("card-dispute-credit:{id}");
     let (partner_ref, credited) = b
         .door
@@ -1081,7 +1036,6 @@ fn a_decision_carries_its_reason_withdrawing_reverses_the_partner_credit_once_as
         )
     );
     assert_eq!(balances(&user), before);
-    // Withdrawn again: the case as it is, its first reason kept.
     let again = withdraw(&b, &user, &id, "TEST: again").ok();
     assert_eq!(
         s(again.get("decision").unwrap(), "reason"),
@@ -1093,7 +1047,6 @@ fn a_decision_carries_its_reason_withdrawing_reverses_the_partner_credit_once_as
     );
     ledger_untouched(&db);
 
-    // Support decides for the merchant (`ops.cardDisputeDecide`, slice `card-ops`, through the shared `close`).
     let (user2, card2, reference2) = captured(&b, &db, "25");
     let id2 = s(
         &file(&b, &user2, &card2, &reference2, "25", "TEST").ok(),
@@ -1128,8 +1081,6 @@ fn a_decision_carries_its_reason_withdrawing_reverses_the_partner_credit_once_as
     ledger_untouched(&db);
 }
 
-/// #10064: a purchase whose challenge the cardholder just passed is authorised under a `challenge_all` 3DS policy; the
-/// answer drives the authorisation as authenticated, never as "none was passed" (`bank.card_3ds_required`).
 #[test]
 fn a_passed_3d_secure_challenge_authorises_the_purchase_under_a_challenge_all_policy() {
     let Some((db, b, ledger)) = paying_bank(secrets(), Some(3)) else {
