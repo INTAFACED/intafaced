@@ -12,23 +12,10 @@ import {
   type BridgeTransferStore,
 } from './transfers.js';
 
-/*
- * The waiting cap under concurrent starts, as a property (the defect class order-lifecycle-race): a wallet's tabs start
- * bridge transfers at the same moment, each store read and write landing in an order fast-check's scheduler picks. The
- * store is a model of the contract the Postgres store keeps (one row per wallet and key; a new row counted against the
- * cap and inserted as one step), so every interleaving the database can produce is one the scheduler can try. Whatever
- * the order:
- *   - the wallet never holds more than MAX_WAITING_PER_WALLET transfers waiting for their burn;
- *   - every new key is stored while there is room, so the wallet fills exactly to the cap and no further;
- *   - a start is answered its row exactly when its key is stored, and is otherwise refused as too many waiting;
- *   - one key is one row, however many tabs sent it.
- */
-
 const WALLET = getAddress('0x00000000000000000000000000000000000a11ce');
 const TOKEN = getAddress('0x000000000000000000000000000000000000b41d');
 const START = { wallet: WALLET, fromChainId: 84532, toChainId: 31337, asset: 'TUSDC', amount: '1.5' };
 
-/** The store, each read and write taking effect only when the scheduler lets it. */
 function scheduledStore(s: fc.Scheduler, prefilled: number): BridgeTransferStore & { rows: BridgeTransferRecord[] } {
   const rows: BridgeTransferRecord[] = [];
   let n = 0;
@@ -81,7 +68,6 @@ describe('bridge transfers: concurrent starts against the waiting cap', () => {
       fc.asyncProperty(
         fc.scheduler(),
         fc.integer({ min: 0, max: MAX_WAITING_PER_WALLET }),
-        // Keys: new ones, and some already held, several tabs at once sending the same key.
         fc.array(
           fc.oneof(
             fc.integer({ min: 0, max: 7 }).map((i) => `tab-${i}`),

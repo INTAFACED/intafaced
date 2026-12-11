@@ -86,7 +86,6 @@ export function useVenueChartMarkets(): VenueMarketsRead {
   }, [snap, env]);
 }
 
-/** When the newest print on the market's tape traded, or null with no tape read yet. */
 export function newestPrintMs(prints: readonly { readonly tradedAt: string }[] | null | undefined): number | null {
   let newest: number | null = null;
   for (const print of prints ?? []) {
@@ -116,7 +115,6 @@ export function venueStatusInputs(
     status: 'ready',
     data: {
       state,
-      // The venue names no time a halt or other stop began, so the state is told as of the venue's read of it.
       effectiveAt: state !== 'OPEN' && venue.asOf > 0 ? venue.asOf : null,
       evidenceRefs: venue.test ? [`${TEST_EVIDENCE_PREFIX}venue:${venue.venueId}`] : [],
     },

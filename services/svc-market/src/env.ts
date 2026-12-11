@@ -24,10 +24,7 @@ const schema = serviceEnvSchema
        */
       IDENTITY_URL: z.string().url().optional(),
 
-      /**
-       * House commission in basis points (0..9999). Optional on purpose:
-       * missing / whitespace → refuse every purchase. Do not invent 0.
-       */
+      /** House commission in basis points (0..9999). NO DEFAULT: blank refuses every purchase. */
       MARKET_HOUSE_COMMISSION_BPS: marketHouseCommissionBpsSchema,
 
       /**

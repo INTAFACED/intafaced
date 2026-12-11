@@ -1,19 +1,4 @@
 #!/usr/bin/env node
-// The APP system's value check: the everyday screens take every colour, size, radius, shadow and duration from the
-// APP tokens (packages/ui/src/app/app.css, --app-*) or a lit role (--lit-*), and lime only where the system puts it.
-//
-// Judged, whole files (no ratchet): the APP system itself (packages/ui/src/app), its built screens
-// (packages/ui/app-screens), and every Customer app file built in it: a file that imports @intafaced/ui/app, and the
-// stylesheets such a file imports. A file is "marked app" by building on the APP system; the tokens' own source
-// (tokens.ts), the generated app.css and tests are not judged.
-//
-// It fails on:
-//   - a colour literal: hex, rgb(), hsl(), hwb(), lab(), lch(), oklab(), oklch(), color(), or a named colour;
-//   - a font-size, height, radius, shadow or duration that is not a var(--app-*) or a lit role;
-//   - lime (--app-key, --app-gain, a lit lime role, or a token mixed from one) on anything but the lime key
-//     (Key variant="lime", .app-key--lime, the lime quick action .app-act--lime), the chosen tab or chip
-//     ([aria-current], [aria-pressed='true']), or a gain (a selector naming gain). The page's top glow is the one
-//     named exception, on .app-shell alone.
 import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join, normalize } from 'node:path';
@@ -30,7 +15,6 @@ const COLOUR_FN = /\b(?:rgba?|hsla?|hwb|lab|lch|oklab|oklch|color)\(/i;
 const HEX = /(?<![\w&-])#[0-9a-fA-F]{3,8}\b/;
 const NAMED_RE = new RegExp(`(?<![\\w-])(?:${NAMED})(?![\\w-])`, 'i');
 
-/** The lit roles that hold lime (packages/ui/src/lit/lit.css): the key, up, and the fills drawn from them. */
 export const LIT_LIME = [
   '--lit-primary-bg',
   '--lit-up',
@@ -48,7 +32,6 @@ const LIME_CLASS_HOME = {
   'app-act--lime': 'packages/ui/src/app/components/quick-actions.tsx',
 };
 
-/** Every --app- token whose value reads a lime role, directly or through another token. */
 export function limeTokens(appCss) {
   const defs = new Map([...appCss.matchAll(/(--app-[\w-]+)\s*:\s*([^;]+);/g)].map((m) => [m[1], m[2]]));
   const lime = new Set(LIT_LIME);
@@ -93,7 +76,6 @@ function colourFinding(value) {
   return null;
 }
 
-/** Declarations with the selector they sit under and their line, comments blanked so lines keep their numbers. */
 export function cssDeclarations(text) {
   const src = text.replace(/\/\*[\s\S]*?\*\//g, (c) => c.replace(/[^\n]/g, ' '));
   const out = [];
@@ -180,7 +162,6 @@ export function judge(path, text, lime) {
   return path.endsWith('.css') ? judgeCss(path, text, lime) : judgeScript(path, text, lime);
 }
 
-/** The files built in the APP system, from git's list of tracked and new files under root. */
 export function appFiles(root, listed) {
   const files = new Set();
   const read = (f) => readFileSync(join(root, f), 'utf8');

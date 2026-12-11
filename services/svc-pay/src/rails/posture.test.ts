@@ -90,8 +90,6 @@ describe('every rail says whether it is real', () => {
     expect(absent.health().healthy).toBe(false);
     expect(isUsable(absent, new Date())).toBe(false);
 
-    // A sandbox chain stays healthy on purpose: it genuinely works, which is
-    // what CI needs. `mode` is what stops it moving real money, not health.
     expect(cryptoOn(new MemoryChain()).health().healthy).toBe(true);
   });
 });

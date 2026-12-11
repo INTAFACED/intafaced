@@ -25,11 +25,7 @@ export type WebhookResolver = (hostname: string) => Promise<readonly LookupAnswe
 
 export const systemResolver: WebhookResolver = async (hostname) => lookup(hostname, { all: true, verbatim: true });
 
-/**
- * Production resolver: c-ares with its own 2 s x 2 tries limit, so one slow merchant
- * nameserver cannot hold a worker for the system default of tens of seconds. Returns
- * every A then every AAAA answer. It ignores /etc/hosts on purpose.
- */
+/** External: c-ares ignores /etc/hosts and takes its own timeout and tries, unlike the system resolver. */
 const publicDns = new Resolver({ timeout: 2000, tries: 2 });
 export const publicDnsResolver: WebhookResolver = async (hostname) => {
   const [v4, v6] = await Promise.allSettled([publicDns.resolve4(hostname), publicDns.resolve6(hostname)]);

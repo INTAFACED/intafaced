@@ -2,10 +2,6 @@ import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import type { MarketData } from './deps';
 
-/**
- * Where a Markets row (or its Buy/Trade button) goes, read from wherever the room keeps its selection logic (it moved from
- * screens/trade to features/trade/screen).
- */
 const modules = import.meta.glob<{ marketTarget: typeof import('./select').marketTarget }>(
   ['./select.ts', '../../../../screens/trade/markets/select.ts'],
   { eager: true },
@@ -14,7 +10,6 @@ const [{ marketTarget }] = Object.values(modules) as [(typeof modules)[string]];
 
 const pairPart = fc.stringMatching(/^[A-Z][A-Z0-9]{1,5}$/);
 const quote = fc.constantFrom('USDC', 'USDT', 'USD', 'USDH');
-/** The rooms a row may point at; any of them may be hidden by the build. */
 const room = fc.constantFrom('desk', '/coin/:asset', '/trade/buy');
 
 describe('marketTarget on a venue market, as a property', () => {

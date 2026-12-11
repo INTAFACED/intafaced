@@ -233,8 +233,6 @@ describe('svc-market listing eligibility', () => {
 
       const profile = await service.publicProfile(vendorId);
       expect(profile).not.toBeNull();
-      // EXACTLY these keys. An added field on a public response is a disclosure
-      // decision, and this assertion is what makes somebody make it on purpose.
       expect(Object.keys(profile!).sort()).toEqual(['createdAt', 'description', 'displayName', 'id']);
 
       const serialised = JSON.stringify(profile);

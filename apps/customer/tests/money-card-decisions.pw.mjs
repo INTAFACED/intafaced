@@ -262,7 +262,6 @@ async function cardsNetwork(context) {
       read.refusal = readRefusals.unavailable();
       return send(read.refusal);
     } catch (error) {
-      // Preserve aborted intentionally held transport outcomes; do not filter pageerrors.
       state.transportErrors.push({ path: url.pathname, input, intentionallyHeld: read.intentionallyHeld === true, message: error.message });
     }
   });

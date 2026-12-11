@@ -312,9 +312,6 @@ test('node:test: an assertion counts; a file that fails to load, a thrown error 
   assert.deepEqual(judgeNode(f, [thrown, suite]), { state: 'other-error', why: 't: TypeError: no' });
   assert.equal(judgeNode(f, [{ passed: true, name: 's', file: f, skipped: true, error: null }]).state, 'no-tests');
   assert.equal(judgeNode(f, [{ passed: true, name: 'p', file: f, skipped: false, error: null }]).state, 'passes');
-  // A node:test fast-check property is caught only by its assertion: never judged other-error though its assertion
-  // failed (every root-tooling class, project-state#4693), or counted though it failed by a TypeError, an import error
-  // or a false return; no type sees the reporter's JSON.
   const property = (cause) => ({
     passed: false,
     name: 'p',
@@ -370,9 +367,6 @@ test("node:test, through the reporter: a failed assert.equal whose actual holds 
       cause: null,
     });
     assert.equal(judgeNode(file, lines).state, 'caught');
-    // Through the reporter: catches the reporter dropping fast-check's cause or its "Got" line, in either of
-    // fast-check's two report forms, and the notice losing the words project-state's tooling/board/property.mjs counts;
-    // only a real node --test run shows them.
     {
       const fc = JSON.stringify(import.meta.resolve('fast-check'));
       const header = ["import test from 'node:test';", "import assert from 'node:assert/strict';", `import fc from ${fc};`];
@@ -1293,7 +1287,6 @@ test('a later check replayed on the found commit: shown when it fails there and 
     const both = replay(found);
     assert.equal(both.status, 1, both.stdout);
     assert.match(both.stdout, /::error::.*does not pass on main/);
-    // A found commit older than the job itself: the job reads its reporter before going back to it.
     const job = [
       'ci/bug-test-base.mjs',
       'ci/bug-test-base-reporter.mjs',

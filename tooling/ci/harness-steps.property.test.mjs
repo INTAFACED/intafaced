@@ -8,7 +8,6 @@ import fc from 'fast-check';
 const ROOT = resolve(import.meta.dirname, '../..');
 const WORKFLOWS = join(ROOT, '.github/workflows');
 
-// Playwright's options that take a value; every other word after `playwright test` that is not an option is a file filter.
 const VALUED = new Set([
   '-c',
   '--config',
@@ -31,7 +30,6 @@ const VALUED = new Set([
   '--tsconfig',
 ]);
 
-// Every `playwright test --config <file>` a workflow runs, with the file filters it passes after the config.
 function harnessSteps() {
   const steps = [];
   for (const name of readdirSync(WORKFLOWS).filter((f) => /\.ya?ml$/.test(f))) {
@@ -60,7 +58,6 @@ function harnessSteps() {
   return steps;
 }
 
-// The suites a config holds, as Playwright finds them: each file under testDir that testMatch matches.
 async function suitesOf(config) {
   const file = resolve(ROOT, config);
   const c = (await import(pathToFileURL(file).href)).default;
@@ -80,7 +77,6 @@ async function suitesOf(config) {
   return found;
 }
 
-// Playwright reads each file filter as a case-blind pattern over the suite's whole path (a trailing :line is a place in it).
 const runsSuite = (filters, abs) => filters.length === 0 || filters.some((f) => new RegExp(f.replace(/:\d+(?::\d+)?$/, ''), 'i').test(abs));
 
 // Catches: a workflow step that runs a harness config but names only some of its suites (`--config trade... buy/buy.pw.mjs`),

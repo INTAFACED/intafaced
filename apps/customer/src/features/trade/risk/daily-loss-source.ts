@@ -77,8 +77,6 @@ export function advisoryReached(view: CountedDailyLoss | null): DailyLossTerms |
   return view.today.reached || view.today.loss === null ? view.active : null;
 }
 
-// "Cool down after a loss" (J-derivatives-35 #7), svc-trade's `trade.coolDown` record on the person's venue account.
-
 export type CoolDownView = z.output<typeof coolDownViewSchema>;
 export type CoolDownMode = (typeof COOL_DOWN_MODES)[number];
 export type CoolDownTerms = NonNullable<CoolDownView['active']>;
@@ -112,7 +110,6 @@ export function useSaveCoolDown(owner: string) {
   };
 }
 
-/** A "Warn me" cool-down running now: an opening order asks a confirm naming it. */
 export function coolDownWarns(view: CoolDownView | null): CoolDownView | null {
   return view?.active?.mode === 'advisory' && view.cooling !== null ? view : null;
 }
@@ -120,8 +117,6 @@ export function coolDownWarns(view: CoolDownView | null): CoolDownView | null {
 export function coolDownRefusal(code: string | undefined): boolean {
   return code === 'trade.cool_down_active' || code === 'trade.cool_down_unreadable';
 }
-
-// "Trade limit" (J-derivatives-35 #8), svc-trade's `trade.tradeLimit` record on the person's venue account.
 
 export type TradeLimitView = z.output<typeof tradeLimitViewSchema>;
 export type TradeLimitMode = (typeof TRADE_LIMIT_MODES)[number];
@@ -158,7 +153,6 @@ export function useSaveTradeLimit(owner: string) {
   };
 }
 
-/** A "Warn me" trade limit one more opening order would pass: the order asks a confirm naming it. */
 export function tradeLimitWarns(view: TradeLimitView | null): TradeLimitView | null {
   return view?.active?.mode === 'advisory' && view.counted?.reached ? view : null;
 }

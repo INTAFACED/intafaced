@@ -2,7 +2,6 @@ import type { ReactNode } from 'react';
 
 export type ArrivalStage = { label: string; state: 'done' | 'now' | 'next' };
 
-/** Money on its way, in three named stages. */
 export function ArrivalCard({
   label,
   title,
