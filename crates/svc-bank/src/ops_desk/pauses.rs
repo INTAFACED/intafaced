@@ -1,13 +1,3 @@
-//! The desk's per-asset pause of new borrow and new supply (`ops/asset-pause.ts`, BK-loan-07): the read and the
-//! approved change. `loans.open` and `earn.deposit` read the pause before anything else happens (`earn`'s
-//! `assert_supply_open`); repay, top-up, release and withdraw never read it.
-//!
-//! It is svc-bank's own product pause: it sets neither svc-ledger's posting freeze nor svc-identity's account freeze,
-//! and the desk read names all three owners. No row means never paused. A change names the revision it was made against;
-//! its history row carries the business key `ops-pause:<asset>:<revision>`, so a retry of the same change replays and a
-//! different change on the same revision refuses `bank.ops_revision_conflict`. The second person's approval is consumed
-//! after the checks and before the write.
-
 use postgres::{GenericClient, Row};
 use service_kit::json::Json;
 use service_kit::money::js_trim;
@@ -186,7 +176,6 @@ pub struct Change<'a> {
     pub asset_id: &'a str,
     pub borrow_paused: bool,
     pub supply_paused: bool,
-    /// The revision the operator saw. The change becomes revision + 1.
     pub expected_revision: i64,
     pub reason: &'a str,
 }

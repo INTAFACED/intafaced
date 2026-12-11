@@ -1,17 +1,3 @@
-//! `cashOut.quote/start/requests/receipt`, the banking partner's job doors `/internal/jobs/payout-sim/*` and
-//! `/internal/jobs/redrive-cash-outs`, and the recovery job `bank.recovery.redrive_cash_outs` (`cash-out/`).
-//!
-//! The customer enters an amount and picks a linked account. The entry checks come first: an amount above zero, no
-//! more than the available balance (the ledger's, or the partner's when it holds the person's money), and an account
-//! of theirs still linked. The quote then says what stands in the way, first reason first: the account unverified, its
-//! cooling-off blank or running, or no partner that pays out this asset (`bank.fiat_ramp_socket`). Asking is kept
-//! whatever the answer: refused with its reason (nothing held or posted), or `processing`, the amount taken into this
-//! request's own hold (`withdraw.hold:cash-out:<id>`, or for a partner-held request one partner move under
-//! `bank.cash-out:<id>`) and the partner asked to pay. The partner answers once, by its signed job door: paid (the hold
-//! settled once), failed or cancelled (given back once), or returned (what came back credited once). Every step is keyed
-//! by the request, so a retry or the re-drive job posts nothing twice. One request is driven at a time under its session
-//! lock (`bank.cash-out`).
-
 pub mod ledger;
 pub mod payout_sim;
 pub mod receipt;
@@ -47,11 +33,9 @@ use session_lock::{Gate, with_lock};
 pub struct Wiring {
     pub partner: Option<Partner>,
     pub receipt_secret: Option<String>,
-    /// The owner's security lock, asked of svc-identity; with no `IDENTITY_URL` every ask refuses.
     pub security_lock: Box<dyn SecurityLock>,
     pub kyc_gates: Option<Box<dyn crate::kyc_gates::KycGates>>,
     pub ledger: Box<dyn Ledger>,
-    /// The session lock's slots (`DATABASE_POOL_MAX`).
     pub gate: Gate,
 }
 
@@ -488,7 +472,6 @@ fn give_back_refused(d: &Deps<'_>, custody: &Custody<'_>, row: Req) -> Result<Re
     .ok_or_else(|| conflict("The cash-out changed while it was being given back"))
 }
 
-/// The amount above zero and the asset as a ledger symbol (`entry`).
 fn entry(asset_id: &str, amount: &str) -> Result<(String, Amount), Refusal> {
     let asset = js_trim(asset_id).to_uppercase();
     let b = asset.as_bytes();
@@ -856,7 +839,6 @@ pub fn complete(d: &Deps<'_>, id: &str) -> Result<Req, Refusal> {
     })
 }
 
-/// An `InsufficientFundsError` the TypeScript does not catch here: thrown on, as the guard would see it.
 fn post_failure(e: PostError) -> Refusal {
     match e {
         PostError::InsufficientFunds => Refusal::Other("insufficient funds".to_owned()),

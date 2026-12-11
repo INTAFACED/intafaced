@@ -1,12 +1,3 @@
-//! The `store` slice against a real Postgres (`TEST_DATABASE_URL_LEDGER` or `TEST_DATABASE_URL`, a server whose admin
-//! database name ends in `_test`), each test in its own throwaway database. Without a URL it skips; with
-//! `REQUIRE_POSTGRES=1` it fails.
-//!
-//! The migration runner's proofs are `services/svc-ledger/scripts/migrate.test.ts`, case for case; then the binary's
-//! `migrate`, the pool's session settings, the boot checks (`chain_tip`, the custody guard, the startup freeze) and
-//! `/health` and `/ready` through the kit's server routing. Last, the down migrations' own guards:
-//! `src/db/durable-freeze-down.test.ts`, `src/db/outbox-down.test.ts` and `src/db/purpose-keyed-holds-down.test.ts`,
-//! case for case (`down_0002_*`, `down_0013_*`, `down_0001_*`).
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -645,9 +636,6 @@ fn metrics_gauges_follow_the_latest_ok_run_and_a_failed_read_leaves_them_out() {
     app.wire.end();
 }
 
-// ── the down migrations' guards: services/svc-ledger/src/db/{durable-freeze,outbox,purpose-keyed-holds}-down.test.ts,
-// case for case ──────────────────────────────────────────────────────────────────────────────────────────────────────
-
 fn down_file(name: &str) -> &'static str {
     FILES
         .iter()
@@ -842,7 +830,6 @@ fn down_0013_drops_the_table_once_every_outbox_row_is_published() {
 fn down_0001_zero_balance_duplicate_holds_refuse_before_the_identity_index_and_both_rows_stay() {
     const HOLDER: &str = "0007e7f3-2e25-4dc9-88b4-146db6d491f0";
     let Some(db) = outbox_db() else { return };
-    // Balance is the column default: the state the reversal's comment tells an operator to reach.
     db.client()
         .execute(
             "INSERT INTO ledger.accounts (owner_type, owner_id, asset_id, kind, purpose) VALUES

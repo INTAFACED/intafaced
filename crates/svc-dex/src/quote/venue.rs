@@ -65,7 +65,6 @@ pub struct Book {
     pub chain_finality: Option<&'static str>,
 }
 
-/// `VenueUnavailableError`: why a venue could not be read.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Unavailable {
     pub reason: &'static str,
@@ -188,7 +187,6 @@ pub fn parse_levels(
     Ok(levels)
 }
 
-/// `getJson`: a GET with `accept: application/json`, bounded by `timeout_ms`, the body as JSON.
 pub fn get_json(
     fetch: &dyn Fetch,
     venue: &str,
@@ -424,7 +422,6 @@ pub struct ExternalConfig {
     pub pool: Option<Pool>,
 }
 
-/// An operator-configured venue's public depth (`ExternalQuoteVenue`).
 pub struct External {
     pub fetch: Arc<dyn Fetch>,
     pub config: ExternalConfig,

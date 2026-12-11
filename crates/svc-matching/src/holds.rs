@@ -116,8 +116,6 @@ impl HoldGate {
     }
 }
 
-/// `requiredHoldAmount`: quote for a buy (`ceil(price × remaining)`, as svc-trade's `holdFor`), base quantity for a
-/// sell. None when a buy has no limit to size the hold against: that order is not confirmed.
 pub fn required_hold_amount(order: &RestingHoldSubject) -> Option<Amount> {
     match order.side {
         Side::Sell => Some(order.remaining),

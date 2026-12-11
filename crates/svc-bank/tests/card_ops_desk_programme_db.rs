@@ -1,23 +1,3 @@
-//! The card programme as the operator's desk sees it, through the door where the TypeScript drives the router. Ports,
-//! each test named after the TypeScript's:
-//! - `cards/partner-terms.test.ts`: the tests of `partnerTermsView` (what `ops.cardPartnerTerms` answers) and of the
-//!   partner terms' refusals by name, read through `ops.cardPartnerTerms`. Left: the switches' parsing, Pay from and the
-//!   secrets switch are the `cards` slice's (`cards::terms`' own tests and `cards_reads_db.rs`).
-//! - `cards/pay-from-holds.money.test.ts`: the two #8 reconciliation tests (`ops.cardPayFromReconciliation`). Left: #3 to
-//!   #7 drive the card moves (the slice's other half) and `cards_reads_db.rs` holds their reads.
-//! - `ops/bank-ops.db.test.ts`: the `ops.setCardStatus` half of `counts the card programme and freezes only with a
-//!   matching approval`. Left: its `ops.cardProgramme` half is slice `card-programme`'s.
-//! - `partner/reserves.test.ts` (whole), through `card_ops_desk::reserves::read` as the TypeScript calls
-//!   `partnerReservesRead`, and `the_partner_reserves_door_answers_svc_ops_alone` through the door.
-//!
-//! Seeded, not driven: both #8 tests need pay-from payments the TEST partner card held, captured and refunded, which are
-//! `ops.cardAuthorize`, `ops.cardCapture` and `testPartner.cardRefund`: they are written through the kit's `authorize`,
-//! `convert`, `settle`, `refund` (the app's rows) and `hold` (the partner card's own book), in the figures the
-//! TypeScript's moves leave (25 USDC held, 22 captured, 3 returned, 10 refunded; then 40 as 0.0008 BTC at 50000).
-//! `ops.setCardStatus` is driven; its cards are issued through `cards::core::issue` and set frozen or closed in SQL.
-//!
-//! Where the Rust differs: the reconciliation's lines are ordered by asset byte by byte, where the TypeScript sorts with
-//! `localeCompare`; an asset id is `[A-Z0-9]`, for which the two agree.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -91,7 +71,6 @@ fn terms_call(issuer: Issuer) -> Option<kit::Answer> {
 fn reports_each_mode_as_the_partner_set_it_and_not_known_when_it_has_not() {
     let holds = switches(&[("custodyMode", Json::str("partner_holds"))]);
     let pulls = switches(&[("custodyMode", Json::str("wallet_pull"))]);
-    // The operator's words are in the third person: the cardholder's crypto, never "your" wallet.
     assert_eq!(
         s(&view(&holds), "custodyMode"),
         "The partner holds the cardholder\u{2019}s crypto and spends it"
@@ -577,7 +556,6 @@ fn counts_the_card_programme_and_freezes_only_with_a_matching_approval() {
         1
     );
 
-    // The owner cannot lift the operator's freeze.
     let owner = call(
         &b,
         OWNER,

@@ -1309,7 +1309,6 @@ mod expiry_sweep {
         assert!(rested.accepted);
     }
 
-    /// `engine.book(MARKET).toState().bids`: `book()` opens an empty book where none is left.
     fn bids_state(engine: &MatchingEngine) -> Vec<Json> {
         engine
             .existing_book(MARKET)
@@ -1416,8 +1415,6 @@ mod slice_s20 {
         book.submit(&limit(TAKER, "warm", Side::Sell, "1", "90"), None)
     }
 
-    // TRD-0329 take-profit arms only on the profit side
-
     #[test]
     fn trd_0329_rejects_a_take_profit_sell_below_the_market_and_stores_a_valid_one_as_take_profit()
     {
@@ -1451,8 +1448,6 @@ mod slice_s20 {
             &[("orderId", RO), ("triggerRole", "take_profit")],
         );
     }
-
-    // TRD-0332 a rising print fires a take-profit sell and not a stop-loss sell
 
     #[test]
     fn trd_0332_activates_the_take_profit_at_110_and_leaves_the_stop_loss_armed() {
@@ -1623,7 +1618,6 @@ mod slice_s20 {
             .map(|c| (c.order_id.clone(), c.reason.as_str()))
             .collect();
         assert_eq!(cancelled, vec![(GTD.to_owned(), "expired")]);
-        // `engine.book(MARKET)` opens an empty book where none is left.
         let asks = engine
             .existing_book(MARKET)
             .map(|b| arr(b.to_state().get("asks")).to_vec())

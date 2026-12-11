@@ -1,10 +1,3 @@
-//! The ramp programme and the fiat leg's pay adapters (`ramps/rails.ts`, `ramps/pay-fiat-adapter.ts`).
-//!
-//! The setting chooses the CRYPTO ledger half only (`BANK_RAMP_MODE`: `none` or `crypto-ledger`); no value turns on a
-//! fiat rail or claims a live chain send, so `simulated` is always true. Fiat is `socket.psp-partners`: kind fiat
-//! refuses `bank.fiat_ramp_socket` before any row or ledger post. A pay adapter's live rail is named, never stored as a
-//! fiat ramp and never posted.
-
 use service_kit::json::Json;
 
 use crate::errors::Refusal;

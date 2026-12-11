@@ -1,8 +1,3 @@
-//! Sends to another person (`transfers/personal-pay.ts`'s send half, `transfers.toUser`, `get`, `held`, `quote`,
-//! `settleWithdrawal`): a send is reserved in `bank.personal_transfers` under the caller's key, checked against the owner's
-//! terms inside that reservation, then posted (svc-ledger's `bankTransfer` recipe, or the partner bank's one move when it
-//! holds the money) and marked posted; its notice goes out on the bus and stays owed until the bus takes it.
-
 use postgres::{GenericClient, Row, Transaction};
 use service_kit::json::Json;
 use service_kit::money::{Amount, format_amount, parse_amount};
@@ -1167,9 +1162,6 @@ fn review_rows(rows: &[Row]) -> Result<Option<ReviewRow>, Refusal> {
     rows.first().map(ReviewRow::from_row).transpose()
 }
 
-/// `releaseHeld`: an operator's release sends the held send now through the normal path under its own id, so the
-/// terms, the balance and the recipient are checked as of now and it posts once. A refusal that proves nothing posted
-/// puts it back in review; anything else leaves it releasing, and a repeat finds out.
 pub fn release_held(
     d: &Deps<'_>,
     transfer_id: &str,
@@ -1197,8 +1189,6 @@ pub fn release_held(
         return Err(held_decided(&row.status));
     }
     let sent = if d.custody.bank_for(&row.from_user_id).is_some() {
-        // A held send of money the partner bank holds is not released through the partner yet: it stays in review, where
-        // an operator can reject it, and nothing moves.
         Err(Box::<SendFailed>::from(moves::partner_path_not_built()))
     } else {
         send(

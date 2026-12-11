@@ -1,9 +1,3 @@
-//! The order rules of the book slice, ported test for test from the TypeScript engine tests under
-//! `services/svc-matching/src/engine/`: `fok.test.ts`, `ioc.test.ts`, `min-qty.test.ts`, `min-notional.test.ts`,
-//! `self-trade.test.ts`, `maker-or-cancel.test.ts`, `collar.test.ts`, `post-only.test.ts` and `reduce-only.test.ts`.
-//! Each test is named after its TypeScript `it`, prefixed with the file's topic. The TypeScript `replay(records)` is
-//! the engine's cold start here (`MatchingEngine::recover` over the same journal), which rebuilds each book the same
-//! way and drops a book that never printed and holds nothing.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,

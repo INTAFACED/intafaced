@@ -1,30 +1,3 @@
-//! Slice `cards`' reads (`cards.authorizations`, `cards.recurring`, `cards.cashback`, `cards.payFrom`,
-//! `cards.setPayFromOrder`, `cards.partnerHeld`) against the Rust door on a real Postgres. Ports the checks of the
-//! TypeScript's suites that fall on these calls, each test named after the TypeScript test's words:
-//! `cards/pay-from.money.test.ts` (whole), `pay-from-holds.money.test.ts` (Pay from's quotes, and the read parts of #3
-//! and #6), `card-partner-held.money.test.ts` (the partner-held view, the view while frozen, and the doors a journey
-//! uses), `card-cashback-tier.money.test.ts` (the summary's parts), `partner-terms.test.ts` ("Pay from names the real
-//! blocker first"; the pure `payFromAssets` and owner-list checks are unit tests in `src/cards/reads.rs`) and
-//! `cards.test.ts` ("never returns one user's authorisations under another user's card id"). A TypeScript call through
-//! the router is a door call here; a call on `CardService` is the slice's own function (`svc_bank::cards::reads`),
-//! given the dependencies the door gives it (`BankDoor::cards_deps`).
-//!
-//! The authorisations, settlements, conversions, refunds and cashback records the TypeScript makes through
-//! `authorize`, `capture`, `refund` and the cashback pay (slice `card-ops`, not ported) are written straight into
-//! `bank.card_authorizations`, `card_settlements`, `card_conversions`, `card_partner_refunds` and `card_cashback`
-//! here, as those moves leave them; a hold the TEST partner card took is put into its book (`CardHoldBook`) as its
-//! hold instruction leaves it. The door reads a book no instruction has written to until `card-ops` keeps one in the
-//! slice's wiring, so a hold's report is read through the slice's function with the book that holds it.
-//!
-//! Not ported, with the reason: the instruction halves of these suites (authorise, capture, release, refund, expiry,
-//! the freeze and the stop on each, the cashback pay, the reconciliation) are `card-ops`'; `partner-card-holds.test.ts`
-//! tests those instructions, and its read side (`figures`, `holdState`, the run-out at the hold time) is the unit test
-//! in `src/cards/reads.rs`; the issuer that answers a balance read with odd figures or throws is a unit test of
-//! `reported_balances` there (the Rust issuer's TEST figures are held to plain decimals at boot, `terms.rs`); the
-//! ledger-journal assertions ("the ledger posts nothing") have nothing to hold, as no ledger call is in these reads;
-//! `owner-list-limit-unset.test.ts` reads TypeScript source (its runtime refusal is the door test below);
-//! `cards.reachable`, `cards-procedures` and `sovereign-card-product` list authorisations made by `authorize`.
-//! Without `TEST_DATABASE_URL` each test skips; with `REQUIRE_POSTGRES=1` it fails.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -123,9 +96,6 @@ fn holds_partner() -> PartnerTerms {
         ..partner()
     }
 }
-
-// ---------------------------------------------------------------------------------------------------------------
-// Stand-ins: svc-ledger's posting freeze, svc-identity's rank perks.
 
 struct Posting(Mutex<bool>);
 
@@ -1454,9 +1424,6 @@ fn an_omitted_page_size_refuses_bank_card_authorizations_list_limit_unset_never_
     }
 }
 
-// ===============================================================================================================
-// card-cashback-tier.money.test.ts: cashback on card spend by rank card tier (J-bank-13 #7), the summary.
-
 fn rates() -> CashbackRates {
     CashbackRates {
         asset_id: "IFC".to_owned(),
@@ -1474,7 +1441,6 @@ fn cashback_bank(rank: Box<dyn RankTier>, cashback_rates: Option<CashbackRates>)
     })
 }
 
-/// A captured spend of `amount` on a new IFC card, and its cashback record as the pay left it.
 fn spend_with_cashback(b: &Bank, cashback: &str, status: &str, paid_by: &str) -> String {
     let card = b.card(ADA, "IFC", None);
     let auth = authorize(

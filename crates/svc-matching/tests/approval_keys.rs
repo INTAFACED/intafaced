@@ -1,15 +1,3 @@
-//! svc-matching's approval consume under its own key, ported test for test from the TypeScript service's
-//! `action-approval-keys.test.ts` (the four `keyCases` of `s2s-keys-fixture.ts`): the real client
-//! (`approval::Identity`, the one `main.rs` builds) sends one request, recorded as it went on the wire, and the
-//! request is judged by the S2S verifier svc-identity runs (`verify_request`, audience `svc-identity`). Keys are made
-//! per run; none is stored. The recorder's empty reply is not a consumed approval, so the call is refused after the
-//! request went out; only the request is judged.
-//!
-//! Beyond the TypeScript's four: the signed body is bound (another body is refused), the audience is svc-identity's
-//! alone, and the binary itself, under `S2S_AUTH_MODE=keypair`, sends its halt-all consume signed by its own key
-//! (the TypeScript tested the client only, not `index.ts`'s wiring). The TypeScript's `x-intafaced-signature` check
-//! names no header either signer sends; here the shared secret's real signature header (`x-intafaced-service-sig`)
-//! is checked instead.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -114,7 +102,6 @@ impl Keys {
         Some((self.signer.clone(), mode))
     }
 
-    /// `createServiceVerifier({ self: 'svc-identity', keyring, bootSecond: 0 })`.
     fn verifier(&self) -> ServiceVerifier {
         ServiceVerifier::new("svc-identity", &self.keyring, system_seconds)
             .unwrap()
@@ -325,7 +312,6 @@ fn a_key_signed_for_identity_is_not_accepted_by_another_service() {
     );
 }
 
-/// A stand-in NATS: `INFO`, a `PONG` for every `PING`, and a JetStream answer for every request with a reply subject.
 fn fake_nats() -> u16 {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let port = listener.local_addr().unwrap().port();
@@ -368,7 +354,6 @@ fn fake_nats() -> u16 {
     port
 }
 
-/// A stand-in svc-identity: each request it receives (method, target, headers, body) is sent on, and answered 503.
 fn fake_identity() -> (u16, mpsc::Receiver<HttpRequest>) {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let port = listener.local_addr().unwrap().port();

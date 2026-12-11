@@ -1,13 +1,3 @@
-//! Operator reconciliation controls (`ledger/reconciliation-controls.ts`), beside the three built-in proofs. An operator
-//! defines a control over a set of accounts, moves it through its lifecycle with a two-founder approval, and runs it on
-//! demand (spending an approval) or on its schedule. Nothing here posts or freezes. A run's row is committed `started`
-//! before any balance is read, and finished once with its word and evidence; an outside side with no source is the word
-//! `unset`, never a zero.
-//!
-//! - `schedule`: the periods, due instants and margins (`reconciliation-schedule.ts`).
-//! - `sources`: the outside statement, the whole outside book and svc-pay's open items (`reconciliation-sources.ts`).
-//! - `judge`: each asset's evidence and the run's word.
-
 pub mod judge;
 pub mod schedule;
 pub mod sources;
@@ -42,7 +32,6 @@ pub const NOT_REPORTED: &str = "ledger.reconcile_not_reported";
 pub const IDEMPOTENCY_CONFLICT: &str = "ledger.idempotency_conflict";
 
 const RUN_LIST_DEFAULT: i64 = 100;
-/// Scheduled runs own this operation-id prefix; an operator run may not use it.
 pub const SCHEDULE_OPERATION_PREFIX: &str = "schedule:";
 const SCHEDULED_ACTOR: &str = "reconciliation";
 const SCHEDULED_REASON: &str = "scheduled reconciliation control";
@@ -272,7 +261,6 @@ fn tolerance_ready(tolerance: Option<&Json>) -> bool {
     matches!(tolerance.and_then(|t| t.get("default")), Some(Json::String(d)) if !schema::js_trim(d).is_empty())
 }
 
-/// `policyReady(row)`: a tolerance with a default, a schedule and a severity; a threshold also names an asset bound.
 fn policy_ready(
     template: &str,
     schedule: Option<&Json>,
@@ -427,8 +415,6 @@ fn one_row(rows: &[postgres::Row]) -> Result<ControlRow, ControlError> {
     }
 }
 
-/// An operator ledger invariant is a replay check: its account set is never the whole book, and netting to zero holds
-/// only over the whole book.
 fn check_kind_for(template: &str) -> Option<&'static str> {
     (template == "ledger_invariant").then_some("replay")
 }
@@ -740,7 +726,6 @@ fn move_lifecycle(
     view(&row)
 }
 
-/// `listReconciliationControls(sql)`: built-ins first, by key, then the operators' by id.
 pub fn list(store: &Store) -> Result<Json, ControlError> {
     let rows = unsafe_client(store, |c| {
         Ok(c.query(
@@ -1310,7 +1295,6 @@ fn verdict(
     }
 }
 
-/// `unavailableVerdict(phase, readAt)`.
 fn unavailable(phase: &str, read_at: &str) -> Verdict {
     verdict(
         Status::Error,
@@ -2215,7 +2199,6 @@ pub fn run(
         if prior.status != "started" {
             return to_run(&prior);
         }
-        // A run that already opened finishes even if the control was paused or retired since.
         return resume_run(store, &row, &prior, sources, past);
     }
     if row.state != "active" {
@@ -2320,9 +2303,6 @@ pub fn message_of(e: &ControlError) -> String {
     }
 }
 
-/// `runDueReconciliationControls(sql, sources)`: every active operator control whose period has fallen due, this period
-/// and the one before it (so a due instant no tick landed after is caught up). One control that fails does not stop the
-/// others; each failure is returned. An error is a tick that could not start: the clock or the control list.
 pub fn run_due(store: &Store, sources: &dyn Sources) -> Result<Vec<ScheduleFailed>, ControlError> {
     let at = db_now(store)?;
     let rows = unsafe_client(store, |c| {
@@ -2451,8 +2431,6 @@ fn run_scheduled_period(
     Ok(())
 }
 
-/// A scheduled period's row, opened by this tick; `None` when another replica's tick opened it first (the unique
-/// operation id refused this insert) and its row was adopted, as the operator path `run` adopts a raced run.
 fn open_scheduled(
     store: &Store,
     row: &ControlRow,

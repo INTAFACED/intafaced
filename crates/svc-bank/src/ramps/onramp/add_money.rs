@@ -443,7 +443,6 @@ fn accepted(d: &Deps<'_>, user_id: &str, quote_id: &str, a: &Asked) -> Result<St
     Ok(q.id)
 }
 
-/// `keep`: the request written once.
 fn keep(
     d: &Deps<'_>,
     user_id: &str,

@@ -252,8 +252,6 @@ impl Body {
     }
 }
 
-/// `engine.book(MARKET).toState()`: `engine.book` opens an empty book where none is held, so a market the engine never
-/// opened (or dropped) reads as one with no orders.
 pub fn state(door: &MatchingDoor) -> Json {
     door.engine().existing_book(MARKET).map_or_else(
         || {
