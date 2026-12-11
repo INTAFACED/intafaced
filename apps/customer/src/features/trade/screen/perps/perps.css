@@ -588,16 +588,9 @@
   }
   /* The Chart part has the screen to itself: the room reaches down to the bars over the window's foot (the app's dock,
      as the page measures it), and the chart takes what its part's other panels leave, so no empty band lies between the
-     chart and the dock (issue 13514). */
-  .pd-room:has(> .pd-phone > .pd-phone-part[data-tab='chart']:not([hidden])) {
-    min-block-size: calc(100dvh - var(--pd-top, 0rem) - var(--a11y-obscured-bottom, env(safe-area-inset-bottom, 0rem)));
-  }
-  .pd-room > .pd-phone:has(> .pd-phone-part[data-tab='chart']:not([hidden])) {
-    padding-block-end: 0;
-  }
+     chart and the dock (issue 13514). When its other panels need more, the part scrolls in its own box (below). */
   .pd-phone-part[data-tab='chart']:not([hidden]) {
     display: flex;
-    flex: 1 0 auto;
     flex-direction: column;
   }
   .pd-phone-part[data-tab='chart'] > .pd-slot:has(> .pd-box > .chart-panel) {
@@ -612,18 +605,19 @@
     flex: 1 0 auto;
     flex-direction: column;
   }
-  /* Every other part but Order (whose ticket foot rests over the dock) scrolls in its own box, which ends where the bars
-     over the window's foot begin (the app's dock, as the page measures it, and Long and Short): nothing in the part is
-     ever drawn, or pressed, under them: the Scanner layout's Markets part keeps its headlines clear of the dock's keys
-     (issue 14753). The measure counts Long and Short, so the room keeps no foot of its own for them. */
-  .pd-room:has(> .pd-phone > .pd-phone-part:not([data-tab='chart'], [data-tab='order'], [hidden])) {
+  /* Every part but Order (whose ticket foot rests over the dock) scrolls in its own box, which ends where the bars over
+     the window's foot begin (the app's dock, as the page measures it, and Long and Short): nothing in the part is ever
+     drawn, or pressed, under them: the Scanner layout's Markets part keeps its headlines clear of the dock's keys (issue
+     14753), the spot desk's Chart part its Order on chart and the new tester's Make a wallet to trade (issue 14955). The
+     measure counts Long and Short, so the room keeps no foot of its own for them. */
+  .pd-room:has(> .pd-phone > .pd-phone-part:not([data-tab='order'], [hidden])) {
     block-size: calc(100dvh - var(--pd-top, 0rem) - var(--a11y-obscured-bottom, env(safe-area-inset-bottom, 0rem)));
     padding-block-end: 0;
   }
-  .pd-room > .pd-phone:has(> .pd-phone-part:not([data-tab='chart'], [data-tab='order'], [hidden])) {
+  .pd-room > .pd-phone:has(> .pd-phone-part:not([data-tab='order'], [hidden])) {
     padding-block-end: 0;
   }
-  .pd-phone-part:not([data-tab='chart'], [data-tab='order'], [hidden]) {
+  .pd-phone-part:not([data-tab='order'], [hidden]) {
     flex: 1 1 0;
     min-block-size: 0;
     overflow-y: auto;
