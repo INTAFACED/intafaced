@@ -115,6 +115,7 @@ function main(argv) {
   for (const [k, c] of Object.entries(ceilings.numbers))
     console.log(`${k}: ${counts[k]?.toLocaleString('en') ?? 'not counted'} of ceiling ${c.max.toLocaleString('en')}`);
   const found = judge(counts, ceilings, at >= 0 && ownText ? JSON.parse(ownText) : null);
+  if (at >= 0 && ownText === null) found.push(`this change deletes ${FILE}; a ceiling only falls`);
   for (const f of found) console.log(`::error title=Ceilings::${f}`);
   if (found.length) process.exitCode = 1;
 }
