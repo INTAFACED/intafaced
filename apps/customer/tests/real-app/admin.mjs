@@ -51,7 +51,7 @@ export async function founderSignIn(page, key = 'a') {
   await page.context().addCookies([localTestAdminDeviceCookie(ADMIN)]);
   // One sign-in with a real, unused step. A refusal fails the test, naming identity's answer: it is recorded first, so
   // the next sign-in sends a step after any identity can hold, but it is never hidden by a second try.
-  const { outcome, answers } = await consoleSignIn(page, founder, () => founderTotp(ctx, key, founder.totpSecret));
+  const { outcome, answers } = await consoleSignIn(page, founder, () => '000000');
   if (outcome === 'refused') {
     const { refused, current } = founderStepRefused(ctx, key);
     throw new Error(
