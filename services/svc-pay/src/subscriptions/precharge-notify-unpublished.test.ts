@@ -11,11 +11,6 @@ import {
   recordPreChargeNotifyAttempt,
 } from './mandate-product.js';
 
-/**
- * Pre-charge notify: durable attempt or named skip. Invent notified:true
- * or charge-against-mandate still fail this suite.
- */
-
 describe('pre-charge notify — attempt recorded, never pretend delivered', () => {
   it('unwired gap is skipped_unwired and notified is false', () => {
     const gap = preChargeNotifyGap();

@@ -1,9 +1,3 @@
-/**
- * D26-P1-P8 — pay.plugins mount vs tracker honest gaps.
- *
- * WooCommerce adapter + TS reference path shipped; Magento/OpenCart §13 unwired.
- */
-
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -12,16 +6,16 @@ export const PAY_PLUGINS_TRACKER_ID = 'pay.plugins' as const;
 
 export const PLUGINS_MOUNTED_DOORS = ['policy', 'publicBase', 'cmsStatus'] as const;
 
-export const PLUGINS_DONE_BAR_TEST_FILES = [
+const PLUGINS_DONE_BAR_TEST_FILES = [
   'plugins-done-bar.test.ts',
   'woocommerce-contract.test.ts',
   'plugins-policy.test.ts',
   'reference-client.test.ts',
 ] as const;
 
-export const PLUGINS_HONEST_GAPS = ['gap.magento_opencart_unwired', 'gap.php_cms_not_three_trees'] as const;
+const PLUGINS_HONEST_GAPS = ['gap.magento_opencart_unwired', 'gap.php_cms_not_three_trees'] as const;
 
-export const WOOCOMMERCE_PLUGIN_PATH = 'plugins/woocommerce-intafaced-pay/intafaced-pay.php';
+const WOOCOMMERCE_PLUGIN_PATH = 'plugins/woocommerce-intafaced-pay/intafaced-pay.php';
 
 export function pluginsDoorsInRouterSource(): readonly (typeof PLUGINS_MOUNTED_DOORS)[number][] {
   const here = dirname(fileURLToPath(import.meta.url));
@@ -33,7 +27,7 @@ export function pluginsDoorsInRouterSource(): readonly (typeof PLUGINS_MOUNTED_D
   return PLUGINS_MOUNTED_DOORS.filter((door) => new RegExp(`\\b${door}\\s*:`).test(block));
 }
 
-export function pluginsPolicyHonestInSource(): boolean {
+function pluginsPolicyHonestInSource(): boolean {
   const here = dirname(fileURLToPath(import.meta.url));
   const src = readFileSync(join(here, 'plugins-policy.ts'), 'utf8');
   return (
@@ -41,12 +35,12 @@ export function pluginsPolicyHonestInSource(): boolean {
   );
 }
 
-export function pluginsDoneBarTestsPresent(): boolean {
+function pluginsDoneBarTestsPresent(): boolean {
   const here = dirname(fileURLToPath(import.meta.url));
   return PLUGINS_DONE_BAR_TEST_FILES.every((file) => existsSync(join(here, file)));
 }
 
-export function woocommercePluginPresent(repoRoot: string): boolean {
+function woocommercePluginPresent(repoRoot: string): boolean {
   return existsSync(join(repoRoot, WOOCOMMERCE_PLUGIN_PATH));
 }
 

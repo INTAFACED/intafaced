@@ -3,13 +3,11 @@ import { Button, EmptyState, Panel } from '../../shared/ui';
 import { StrategyTable } from './StrategyTable';
 import { studioCopy } from './studio-copy';
 
-/** The account's saved strategies in Studio; Open loads one into the form. */
 export function StudioLibrary({
   revision,
   activeId,
   onOpen,
 }: {
-  /** Bumped after each save so the list reads again. */
   revision: number;
   activeId: string | null;
   onOpen: (head: QuantStrategyHead) => void;

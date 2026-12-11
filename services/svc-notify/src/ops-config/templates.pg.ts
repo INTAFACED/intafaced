@@ -1,5 +1,3 @@
-/** Postgres template store. Versions are appended in one transaction; the trigger in 0014 refuses an edit or delete. */
-
 import type { Sql } from 'postgres';
 import { transaction } from '@intafaced/db';
 import { TEMPLATE_KEYS, type TemplateKey, type TemplateRow, type TemplateStore } from './templates.js';

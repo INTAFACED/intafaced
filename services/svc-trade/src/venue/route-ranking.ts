@@ -1,21 +1,6 @@
 import { add, compare, mul, sub, ZERO, type Amount } from '@intafaced/ledger-client/money';
 import type { MaybeKnown, VenueAssetAmount, VenueOrderPreview } from '@intafaced/venue-contracts';
 
-/**
- * WHICH VENUE AN ORDER GOES TO (J-derivatives-28 #2; spec D-venue-02). Pure: no venue is read here.
- *
- * Over the venues the person can sign for that are up and that previewed the order, the rule is, in order:
- *   1. a venue whose book fills the whole order now beats one that fills only part of it;
- *   2. between whole fills, the lowest expected total cost of a buy (fill notional + the venue's fee + our builder fee),
- *      or the highest expected proceeds of a sell (fill notional − both fees); between part fills, the larger fill now,
- *      then the same cost rule on what fills;
- *   3. equal on both, the venue id, so a re-preview of the same books names the same venue.
- * A fee the venue does not publish is left out of the cost and named (`unknownFees`): the preview says the cost is on
- * known fees only, never that the fee is zero. A fee in the base asset is valued at the fill's average price; one in any
- * other asset is left out the same way.
- * One order goes to one venue: an order is never split.
- */
-
 export interface RankedCandidate {
   readonly venueId: string;
   readonly preview: VenueOrderPreview;
@@ -23,31 +8,16 @@ export interface RankedCandidate {
 
 export interface CandidateCost {
   readonly venueId: string;
-  /** The base amount that fills now; zero when nothing crosses. `null` when the venue does not say. */
   readonly fillsNow: Amount | null;
   readonly averagePrice: Amount | null;
   readonly fillsWhole: boolean;
-  /** Fill notional at the average price, in the quote asset (zero when nothing fills now). */
   readonly notional: Amount;
-  /** Known fees in the quote asset: the venue's plus ours. */
   readonly knownFees: Amount;
-  /** A buy: notional + known fees. A sell: notional − known fees. */
   readonly total: Amount;
-  /** Which fees are not part of `knownFees`: not published, or not in the quote asset. */
   readonly unknownFees: readonly ('venue_fee' | 'builder_fee')[];
 }
 
-export type RouteReasonCode =
-  /** The only venue left to choose from. */
-  | 'only_venue'
-  /** The chosen venue fills the whole order now and every other fills only part. */
-  | 'fills_whole'
-  /** Every venue fills the whole order (or every one only part): the chosen one costs least (a sell: pays most). */
-  | 'lowest_cost'
-  /** Every venue fills only part: the chosen one fills the most now. */
-  | 'fills_most'
-  /** Cost and fill equal: the venue id decides, so the choice is stable. */
-  | 'tie_by_id';
+export type RouteReasonCode = 'only_venue' | 'fills_whole' | 'lowest_cost' | 'fills_most' | 'tie_by_id';
 
 export interface RankedRoute {
   readonly chosen: CandidateCost;
@@ -55,10 +25,6 @@ export interface RankedRoute {
   readonly reason: RouteReasonCode;
 }
 
-/**
- * A fee in the quote asset: as reported when in the quote, at the fill's average price when in the base (a venue that
- * takes a spot buy's fee from the coin bought), zero when it is a known zero; else `null` (not counted, and named).
- */
 function inQuote(fee: MaybeKnown<VenueAssetAmount>, assets: MarketAssets, averagePrice: Amount | null): Amount | null {
   if (!fee.known) return null;
   if (fee.value.amount === ZERO) return ZERO;
@@ -72,8 +38,7 @@ export interface MarketAssets {
   readonly quote: string;
 }
 
-/** One venue's expected cost of the order from its own preview. */
-export function costOf(c: RankedCandidate, side: 'buy' | 'sell', size: Amount, assets: MarketAssets): CandidateCost {
+function costOf(c: RankedCandidate, side: 'buy' | 'sell', size: Amount, assets: MarketAssets): CandidateCost {
   const p = c.preview;
   const fillsNow = p.fill.known ? p.fill.value.amount : null;
   const averagePrice = p.fill.known ? p.fill.value.averagePrice : null;
@@ -98,14 +63,12 @@ export function costOf(c: RankedCandidate, side: 'buy' | 'sell', size: Amount, a
   };
 }
 
-/** Cost per unit filled, compared without dividing: a.total/a.fill vs b.total/b.fill as a.total·b.fill vs b.total·a.fill. */
 function perUnit(a: CandidateCost, b: CandidateCost): -1 | 0 | 1 {
   const af = a.fillsNow ?? ZERO;
   const bf = b.fillsNow ?? ZERO;
   return compare(mul(a.total, bf), mul(b.total, af));
 }
 
-/** Rank the candidates; `null` when there are none. */
 export function rankRoute(
   candidates: readonly RankedCandidate[],
   order: { readonly side: 'buy' | 'sell'; readonly amount: Amount },
@@ -113,7 +76,6 @@ export function rankRoute(
 ): RankedRoute | null {
   if (candidates.length === 0) return null;
   const costs = candidates.map((c) => costOf(c, order.side, order.amount, assets));
-  // Lower is better for a buy's cost, higher for a sell's proceeds.
   const better = order.side === 'buy' ? 1 : -1;
   const cmp = (a: CandidateCost, b: CandidateCost): number => {
     if (a.fillsWhole !== b.fillsWhole) return a.fillsWhole ? -1 : 1;

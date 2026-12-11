@@ -1,8 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-// External fixture-only draft. No test case, future Cards selector or execution.
-// Inline into the eventual two root-assigned native files after fixed renderer review.
 import { createHash } from 'node:crypto';
 
 const fixedFixtureSource = 'ea4fbd9599e09a31f8e4534ffeb4e8b2f9790cce';
@@ -125,7 +123,6 @@ function trpcRefusal(status, message, { protocolCode, authCode, domainCode } = {
   };
 }
 
-// BankError lives in data.cause.code. Auth scope denial also has intafacedCode.
 const readRefusals = {
   missing: () => trpcRefusal(400, 'Card not found', { domainCode: 'bank.card_not_found' }),
   scope: () => trpcRefusal(403, 'Required scope is missing', { authCode: 'scope.denied' }),
@@ -265,7 +262,6 @@ async function cardsNetwork(context) {
       read.refusal = readRefusals.unavailable();
       return send(read.refusal);
     } catch (error) {
-      // Preserve aborted intentionally held transport outcomes; do not filter pageerrors.
       state.transportErrors.push({ path: url.pathname, input, intentionallyHeld: read.intentionallyHeld === true, message: error.message });
     }
   });

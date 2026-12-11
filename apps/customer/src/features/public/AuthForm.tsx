@@ -1,5 +1,3 @@
-// volt-room: /login
-// volt-room: /login/returnUrl/:returnUrl
 import { useMemo, useRef, useState, type FormEvent } from 'react';
 import { useEventListener, useMounted, useWhenSet } from '../../shared/outside';
 import { useLeave } from '../../shared/leave';
@@ -93,7 +91,6 @@ export function AuthForm({ register }: { register: boolean }) {
   const freshSignInHref = publicAuthHref(authContext, '/login', true);
   const [pending, setPending] = useState(false),
     [result, setResult] = useState<ApiResult<Session> | null>(null);
-  // Tries so far while this browser solves a sign-in challenge (I-signin-sessions-30); null when none is running.
   const [challengeTries, setChallengeTries] = useState<number | null>(null);
   const [identifier, setIdentifier] = useState(''),
     [password, setPassword] = useState(''),
@@ -101,19 +98,12 @@ export function AuthForm({ register }: { register: boolean }) {
     [totp, setTotp] = useState(''),
     [region, setRegion] = useState('');
   const [missingPasskeyIdentifier, setMissingPasskeyIdentifier] = useState(false);
-  // The passkey asked for after the password did not answer (cancelled or unavailable); the challenge stays usable.
   const [passkeyStopped, setPasskeyStopped] = useState(false);
-  // The second step's code field takes a recovery code (I-signin-sessions-12); after a sign-in that spent one, how many are left.
   const [recoveryCode, setRecoveryCode] = useState(false);
-  // "I lost my authenticator": the locked-out reset replaces the form (I-signin-sessions-12, J-identity-05 #2).
   const [lostAuthenticator, setLostAuthenticator] = useState(false);
-  // Kept with the address it was shown on, so moving to another address never carries it, or its destination, along.
   const [recoveryUsed, setRecoveryUsed] = useState<{ left: number; next: string; url: string } | null>(null);
-  // After a password sign-in: where it was headed, until account status says whether the owner froze the account
-  // (J-identity-11 #3); then their own freeze, shown on the address it was read on.
   const [landing, setLanding] = useState<{ next: string; url: string } | null>(null);
   const [frozenByYou, setFrozenByYou] = useState<{ freeze: AccountRestriction; next: string; url: string } | null>(null);
-  // The browser wallet did not sign (none answered, declined, or failed); nothing was sent that signs in.
   const [walletStopped, setWalletStopped] = useState<'none' | 'rejected' | 'failed' | null>(null);
   const [firstFactor, setFirstFactor] = useState<'password' | 'wallet'>('password');
   const [problem, setProblem] = useState<Problem | null>(null),
@@ -123,8 +113,6 @@ export function AuthForm({ register }: { register: boolean }) {
   const mounted = useMounted();
   const running = useRef<Original | null>(null),
     abort = useRef<AbortController | null>(null),
-    // The details of a password sign-in identity answered "closed", kept only until the person asks to appeal the
-    // closure (J-identity-14 #3) or anything else happens: a new attempt, leaving, or the form being cleared.
     closedProof = useRef<ClosedSignIn | null>(null);
   const form = useRef<HTMLFormElement | null>(null);
   const [, invalidateNavigation] = useState(0);
@@ -193,7 +181,6 @@ export function AuthForm({ register }: { register: boolean }) {
   function departed() {
     const previous = current.current;
     if (previous.url === location.href) return;
-    // Observe each departure before React can batch an A→B→A route into A.
     current.current = {
       ...previous,
       url: location.href,
@@ -215,10 +202,6 @@ export function AuthForm({ register }: { register: boolean }) {
   if (discardedFor !== renderedContext) {
     const previous = discardedFor;
     setDiscardedFor(renderedContext);
-    // The boot refresh answering (its session, and so `api`, land in the same update) is not a change of person: nothing
-    // could run while it was out (run() waits for it), and what was typed meanwhile is the person's own. Wiping it left
-    // Sign in to submit an empty form (J-more-catalogue-09 #7, Real-app journeys run 1138, #7113). Any other change still
-    // drops everything private.
     const restoreAnswered =
       previous !== renderedContext &&
       previous.restoring &&
@@ -231,9 +214,6 @@ export function AuthForm({ register }: { register: boolean }) {
   useEventListener<StorageEvent>(window, 'storage', (event) => {
     if (event.key === publicAuthKey || event.key === null) sync();
   });
-  // Once the new session is in place: an account its owner froze lands on that freeze, named with its lift path; any
-  // other answer, a failed read included, goes where the sign-in was headed (identity still refuses what the freeze stops).
-  // A sign-in whose session has gone, or a person who has moved on while it was read, drops the landing instead.
   if (landing && !userId) setLanding(null);
   const landingAsk = landing && userId ? landing : null;
   const landingRead = useResource(
@@ -256,24 +236,17 @@ export function AuthForm({ register }: { register: boolean }) {
     if (freeze) setFrozenByYou({ freeze, next: landed.next, url: landed.url });
     else navigate(landed.next, true);
   });
-  /**
-   * `secondStep` is the passkey after the password (I-signin-sessions-10): the service answered the password with a
-   * single-use challenge for this account's sign-in passkeys, the browser signs it, and the answer opens the session.
-   */
   async function run(
     kind: 'register' | 'password' | 'options' | 'secondStep' | 'wallet',
     secondStepOptions?: SecondStepOptions,
     wallet?: Eip1193Provider,
   ) {
-    // Until the boot refresh answers, a cookie sign-in may still land and change the account under this form.
     if (!sameRender() || (running.current && same(running.current)) || pending || restoring) return;
     let identifierForRequest = identifier.trim();
     if (kind === 'secondStep' && !secondStepOptions) return;
     closedProof.current = null;
     if (kind === 'options' && !identifierForRequest) {
       const input = form.current?.elements.namedItem('identifier');
-      // Some autofill tools change the DOM without an input event. Capture it now:
-      // setState alone would leave this invocation using the previous blank value.
       if (input instanceof HTMLInputElement && input.value.trim()) {
         identifierForRequest = input.value.trim();
         setIdentifier(input.value);
@@ -286,7 +259,6 @@ export function AuthForm({ register }: { register: boolean }) {
     }
     if (kind !== 'secondStep' && kind !== 'wallet' && !identifierForRequest) return;
     if ((kind === 'register' || kind === 'password') && !password) return;
-    // The service refuses a password it cannot hash (too long, one character repeated). Say so here instead of sending it and showing an uncertain answer.
     if (kind === 'register') {
       const issue = passwordIssue(password, password);
       if (issue === 'tooLong' || issue === 'repeated') {
@@ -305,7 +277,6 @@ export function AuthForm({ register }: { register: boolean }) {
       invite: inviteToken,
       target: inviteToken ? 'invite' : findRoom(destination.split(/[?#]/)[0] ?? '/money')!.path,
     };
-    // Private inputs are captured in this invocation only. No request body enters the browser journal.
     const registerInput = {
       handle: handle.trim(),
       email: identifierForRequest,
@@ -366,7 +337,6 @@ export function AuthForm({ register }: { register: boolean }) {
         if (kind !== 'options' && kind !== 'secondStep' && kind !== 'wallet' && !save(kind)) return;
         let answer: ApiResult<SignInAnswer>;
         if (kind === 'secondStep') {
-          // The passkey answers first; a cancelled or unavailable passkey sends nothing and keeps the challenge usable.
           const assertion = await signAssertion(secondStepOptions!, controller.signal);
           if (!same(original)) return;
           if (!assertion.ok) {
@@ -379,7 +349,6 @@ export function AuthForm({ register }: { register: boolean }) {
             signal: controller.signal,
           });
         } else if (kind === 'wallet') {
-          // The wallet signs the service's message first; a declined or failed signature sends nothing that signs in.
           const signed = await signWithBrowserWallet(
             (address, chainId) =>
               callAs(original.api, IDENTITY_AUTH_WALLET_CHALLENGE, { address, chainId, origin: location.origin }, walletChallengeSchema, {
@@ -424,7 +393,6 @@ export function AuthForm({ register }: { register: boolean }) {
             kind === 'register'
               ? await original.api.call(IDENTITY_AUTH_REGISTER, registerInput, { signal: controller.signal })
               : await original.api.call(IDENTITY_AUTH_LOGIN, loginInput, { signal: controller.signal });
-          // Too many failed sign-ins came from this address: solve the service's challenge here, then send once more.
           if (kind !== 'register' && !answer.ok && answer.code === 'auth.challenge_required') {
             setChallengeTries(0);
             try {
@@ -466,16 +434,12 @@ export function AuthForm({ register }: { register: boolean }) {
           const { recoveryCodesLeft, ...session } = answer.data;
           const next = original.invite ? `/invite?token=${encodeURIComponent(original.invite)}` : original.destination;
           if (recoveryCodesLeft === undefined) {
-            // A new account has no freeze; a sign-in first asks account status whether its owner froze it. That read
-            // happens after this attempt is over, so the session landing is not read as an interruption.
             running.current = null;
             abort.current = null;
             commit(session);
             if (kind === 'register') navigate(next, true);
             else setLanding({ next, url: original.url });
           } else {
-            // A spent recovery code is said before the person moves on: the code is gone and this many are left. This
-            // attempt is over before the session lands, so the sign-in that follows it is not read as an interruption.
             running.current = null;
             abort.current = null;
             commit(session);
@@ -502,7 +466,6 @@ export function AuthForm({ register }: { register: boolean }) {
       }
     }
   }
-  /** A wallet in this browser signs in by its signature; with none, the button keeps its provider notice. */
   async function walletSignIn(): Promise<boolean> {
     const wallet = await findBrowserWallet();
     if (!wallet) return false;
@@ -515,12 +478,10 @@ export function AuthForm({ register }: { register: boolean }) {
     void run(register ? 'register' : 'password');
   }
   const selected = journal.records.find((record) => record.localRef === selectedRef);
-  // Every factor passed on a browser this account has not trusted yet (I-signin-sessions-07): the approval step.
   const waitingDevice =
     result && !result.ok && result.reason !== 'uncertain' && result.code === 'auth.device_authorisation_required'
       ? result.deviceAuthorisation
       : undefined;
-  // The second step's own words, only for a definite answer on this page.
   const definite = result && !result.ok && result.reason !== 'uncertain' ? result : null;
   const passkeyOptions = definite?.code === 'auth.mfa_required' ? (definite.secondStep?.passkey ?? null) : null;
   const passwordStep = definite
@@ -538,7 +499,6 @@ export function AuthForm({ register }: { register: boolean }) {
             ? ('secondStepExpired' as const)
             : null
     : null;
-  // After a wallet signature the same steps name the wallet, not a password (I-account-lifecycle-07).
   const walletWords = {
     needCode: 'walletNeedCode',
     needPasskey: 'walletNeedPasskey',
@@ -552,7 +512,6 @@ export function AuthForm({ register }: { register: boolean }) {
   const stoppedWords = firstFactor === 'wallet' ? 'walletPasskeyStepStopped' : 'passkeyStepStopped';
   const spentCode = recoveryUsed && recoveryUsed.url === location.href ? recoveryUsed : null;
   const ownFreeze = frozenByYou && frozenByYou.url === location.href ? frozenByYou : null;
-  // A second step a code answers: the authenticator app's, or one of the recovery codes saved with it.
   const codeStep = passwordStep === 'needCode' || passwordStep === 'needCodeOrPasskey' || passwordStep === 'codeMismatch';
   const roomTitleText = ownFreeze
     ? freezeCopy.t('frozenTitle')
@@ -693,7 +652,6 @@ export function AuthForm({ register }: { register: boolean }) {
               heading="none"
               left={spentCode.left}
               onContinue={() => {
-                // Past the spent code, a sign-in still asks whether its owner froze the account.
                 setRecoveryUsed(null);
                 if (register) navigate(spentCode.next, true);
                 else setLanding({ next: spentCode.next, url: location.href });
@@ -713,7 +671,6 @@ export function AuthForm({ register }: { register: boolean }) {
               waiting={waitingDevice}
               onSignedIn={() => {
                 const next = inviteToken ? `/invite?token=${encodeURIComponent(inviteToken)}` : destination;
-                // The second step spent a recovery code before this browser was approved: say so now.
                 if (waitingDevice.recoveryCodesLeft !== undefined)
                   setRecoveryUsed({ left: waitingDevice.recoveryCodesLeft, next, url: location.href });
                 else if (register) navigate(next, true);
@@ -817,14 +774,12 @@ export function AuthForm({ register }: { register: boolean }) {
                 {result && !result.ok && (
                   <div lang="und">
                     {result.code === 'auth.too_many_attempts' && result.reason !== 'uncertain' ? (
-                      // The per-account pause: say how long, from the service's own Retry-After.
                       <p data-testid="failure" className="lt-refusal" role="alert" lang={languageFor('locked')}>
                         {result.retryAfterSeconds
                           ? t('locked', { minutes: Math.max(1, Math.ceil(result.retryAfterSeconds / 60)) })
                           : t('lockedPlain')}
                       </p>
                     ) : secondStep ? (
-                      // The second step, on the page that asks for it. A wrong code and a used one read the same.
                       <div data-testid="failure" className="lt-refusal" role="alert">
                         <p className="lt-refusal-body" lang={languageFor(secondStep)}>
                           {t(secondStep)}
@@ -860,7 +815,6 @@ export function AuthForm({ register }: { register: boolean }) {
                         {passkeyOptions && passkeyStopped && <p lang={languageFor(stoppedWords)}>{t(stoppedWords)}</p>}
                       </div>
                     ) : result.code === 'auth.account_frozen' && result.reason !== 'uncertain' && result.accountState ? (
-                      // Sent only after the password verified: name the state and the one way forward.
                       <div data-testid="failure" className="lt-refusal" role="alert">
                         <p className="lt-refusal-body" lang={languageFor(result.accountState)}>
                           {t(result.accountState)}

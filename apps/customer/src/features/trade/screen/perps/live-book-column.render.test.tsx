@@ -3,14 +3,6 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-/**
- * Unit card — the perp desk's book is live
- *
- * 1. Promise: the desk's book comes from svc-ws's live stream: a move the stream sends is on screen at once, and while the
- *    stream is live the desk stops reading the book every 2 s; when the stream drops it reads again.
- * 2. Break: the book was read every 2 s and nothing was live, so prices jumped where they should flow.
- * 3. Done bar: the cases below, on the desk's own book column with only the socket and the door stood in for.
- */
 const rest = vi.hoisted(() => ({ calls: [] as string[], ask: '60010' }));
 vi.mock('../../../session', () => {
   const api = {
@@ -127,7 +119,6 @@ describe("the perp desk's book", () => {
     const socket = FakeWebSocket.instances[0]!;
     expect(socket.url).toMatch(/\/ws\/stream$/);
     act(() => socket.onopen?.({}));
-    // The column's tape rides the same socket: one subscribe carries both.
     expect(socket.sent[0]).toMatchObject({ op: 'subscribe', channels: expect.arrayContaining([{ ch: 'book', market: 'BTC-PERP' }]) });
     act(() => streamSnapshot('60070'));
     expect(asks()).toEqual(['60070']);

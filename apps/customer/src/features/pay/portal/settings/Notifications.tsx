@@ -1,7 +1,3 @@
-// volt-room: /pay/notifications
-// volt-room: /pay/settings/notifications
-// volt-room: portal:notifications
-// volt-room: portal:settings-notifications
 import { extensionCopy as c, portalCopy } from './copy';
 import { useUnsavedForm } from '../useUnsavedForm';
 import { useCallback, useRef, useState } from 'react';
@@ -24,12 +20,10 @@ import { Button, Checkbox, Field, Segmented } from '@intafaced/ui/lit';
 
 type View = 'feed' | 'preferences';
 
-/** `/pay/notifications` on the record-list template: the feed and its filters, once the business is known. */
 export function NotificationsRoom({ portal }: { portal: PortalApi }) {
   return <RecordListRoom>{() => ({ list: <Notifications portal={portal} /> })}</RecordListRoom>;
 }
 
-/** `/pay/notifications`: what needs your attention, and which kinds you want to see. In-app only: nothing is emailed or texted. */
 function Notifications({ portal, preferencesOnly = false }: { portal: PortalApi; preferencesOnly?: boolean }) {
   const [view, setView] = useUrlParam('view', 'feed');
   const [kind, setKind] = useUrlParam('kind', '');
@@ -48,8 +42,6 @@ function Notifications({ portal, preferencesOnly = false }: { portal: PortalApi;
   const names = useMemberNames(portal);
   const { userId } = useSession();
   const access = useOptionalMerchantAccess();
-  // Saving a preference needs notifications.manage (svc-pay merchant-ops/roles.ts). Outside the portal's access
-  // provider (a preview) nothing is known, so the service's own refusal is the only answer.
   const lockedReason = !access
     ? null
     : access.access.status !== 'ready'
@@ -121,7 +113,6 @@ export function NotificationsView({
   reloadHistory: () => void;
   names: ReadonlyMap<string, string>;
   myUserId: string | null;
-  /** Why this person may not change a preference, in words, or null when they may. */
   lockedReason?: string | null;
 }) {
   const { t } = portalCopy.useCopy();
@@ -441,7 +432,6 @@ function PreferenceRows({
   );
 }
 
-/** `/pay/settings/notifications` on the settings template: which kinds of message to hear about, and who changed that. */
 export function NotificationPreferencesRoom({ portal }: { portal: PortalApi }) {
   const { t } = accountCopy.useCopy();
   return <SettingsRoom explain={<p>{t('notifPrefsExplain')}</p>}>{() => <Notifications portal={portal} preferencesOnly />}</SettingsRoom>;

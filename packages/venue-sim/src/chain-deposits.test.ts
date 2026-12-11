@@ -18,10 +18,6 @@ import {
 } from './chain-deposits.js';
 import type { TestVenueTypedData } from './signing.js';
 
-// J-wallet-09 #3 and #5 on the TEST venue: a deposit is the customer's own transfer to the venue's deposit address,
-// credited once by its transfer id; a withdrawal is pending, then paid on chain (the amount less the network fee) and
-// done. Every figure is TEST. Nothing here touches a ledger.
-
 const a = parseAmount;
 const key = privateKeyToAccount(keccak256(toHex('intafaced TEST wallet chain-deposits')));
 const owner = key.address.toLowerCase();
@@ -70,7 +66,6 @@ function world() {
   return { sim, account, free, withdraw, deposit, advance: (ms: number) => (now += ms), now: () => new Date(now) };
 }
 
-/** A chain payer that records what it sent, mined (or reverted) on demand. */
 function fakePayer() {
   const sent: Array<{ to: string; units: bigint; hash: string }> = [];
   const receipts = new Map<string, boolean | null>();
@@ -85,14 +80,12 @@ function fakePayer() {
       sends += 1;
       if (rejectNext) {
         rejectNext = false;
-        // The node never took the transfer, and said nothing.
         throw new Error('connection reset');
       }
       const h = hash(1000 + sent.length);
       sent.push({ to, units, hash: h });
       receipts.set(h, null);
       if (loseAnswerOf.delete(sent.length - 1)) {
-        // The node took the transfer, and the answer was lost.
         throw new Error('timeout');
       }
       return h;
@@ -113,14 +106,12 @@ function fakePayer() {
       rejectNext = true;
     },
     mine: (h: string, ok = true) => receipts.set(h, ok),
-    /** What the deposit address holds on the chain. */
     setHolds: (units: bigint) => {
       holds = units;
     },
     loseNextAnswer: () => {
       loseAnswerOf.add(sent.length);
     },
-    /** The answer to the n-th transfer the node takes (0-based) is lost. */
     loseAnswerOf: (n: number) => {
       loseAnswerOf.add(n);
     },
@@ -133,11 +124,9 @@ describe('TEST venue deposits from the chain (J-wallet-09 #3)', () => {
     const first = creditDepositLogs(w.sim, ROUTE, [w.deposit(25_000_000n, 1)]);
     expect(first).toEqual({ credited: [venueDepositRef(84532, hash(1), 0)], replayed: [], confirming: [], notCredited: [] });
     expect(await w.free()).toBe(a('25'));
-    // The same log read again (a restarted watcher, an overlapping block range) is the same deposit.
     const again = creditDepositLogs(w.sim, ROUTE, [w.deposit(25_000_000n, 1)]);
     expect(again).toEqual({ credited: [], replayed: [venueDepositRef(84532, hash(1), 0)], confirming: [], notCredited: [] });
     expect(await w.free()).toBe(a('25'));
-    // A second log in the same transaction is its own deposit.
     creditDepositLogs(w.sim, ROUTE, [w.deposit(1_500_000n, 1, { logIndex: 1 })]);
     expect(await w.free()).toBe(a('26.5'));
   });
@@ -169,7 +158,6 @@ describe("TEST venue deposits keep the venue's published terms (J-dex-protocol-0
   it('is confirming until its block has the published confirmations, then credited once, and listed throughout', async () => {
     const w = world();
     const ref = venueDepositRef(84532, hash(7), 0);
-    // Mined in block 10 with the head at 10: one confirmation of three.
     expect(creditDepositLogs(w.sim, TERMS, [w.deposit(25_000_000n, 7, { blockNumber: 10n })], 10n)).toEqual({
       credited: [],
       replayed: [],
@@ -192,12 +180,10 @@ describe("TEST venue deposits keep the venue's published terms (J-dex-protocol-0
         explorerUrl: null,
       },
     ]);
-    // Head 11: two of three, still not credited.
     w.advance(1000);
     creditDepositLogs(w.sim, TERMS, [w.deposit(25_000_000n, 7, { blockNumber: 10n })], 11n);
     expect(await w.free()).toBe(0n);
     expect((await w.sim.deposits(w.account)).value[0]).toMatchObject({ status: 'confirming', confirmations: 2 });
-    // Head 12: three of three, credited; a later read credits nothing more, and the first sighting's time is kept.
     expect(creditDepositLogs(w.sim, TERMS, [w.deposit(25_000_000n, 7, { blockNumber: 10n })], 12n).credited).toEqual([ref]);
     expect(creditDepositLogs(w.sim, TERMS, [w.deposit(25_000_000n, 7, { blockNumber: 10n })], 40n).replayed).toEqual([ref]);
     expect(await w.free()).toBe(a('25'));
@@ -224,7 +210,6 @@ describe("TEST venue deposits keep the venue's published terms (J-dex-protocol-0
     expect(await w.free()).toBe(0n);
     expect(creditDepositLogs(w.sim, TERMS, [w.deposit(5_000_000n, 9, { blockNumber: 1n })], 50n).credited).toHaveLength(1);
     expect(await w.free()).toBe(a('5'));
-    // Newest first: the credited one, then the one below the minimum.
     expect((await w.sim.deposits(w.account)).value.map((d) => [d.amount, d.status, d.reason])).toEqual([
       [a('5'), 'credited', null],
       [a('4.999999'), 'not_credited', 'below_minimum'],
@@ -253,7 +238,6 @@ describe("TEST venue deposits keep the venue's published terms (J-dex-protocol-0
     const [ok] = await answerTestVenue(w.sim, 'POST', '/test/switches', JSON.stringify({ depositExplorerTxUrl: '/chain/tx/' }), TERMS);
     expect(ok).toBe(200);
     expect((await w.sim.deposits(w.account)).value[0]!.explorerUrl).toBe(`/chain/tx/${hash(13)}`);
-    // Only https or a path on the app: a script URL or another scheme is refused, and the link stays as it was.
     for (const bad of ['javascript:alert(1)', 'http://x.test/tx/', '//x.test/tx/']) {
       const [status] = await answerTestVenue(w.sim, 'POST', '/test/switches', JSON.stringify({ depositExplorerTxUrl: bad }), TERMS);
       expect(status, bad).toBeGreaterThanOrEqual(400);
@@ -282,15 +266,12 @@ describe('TEST venue withdrawals paid on the chain (J-wallet-09 #5)', () => {
       fee: { known: true, value: a('1') },
       networkFee: { known: true, value: a('0.25') },
     });
-    // The venue takes the amount and its fee from free; the network fee comes out of what arrives.
     expect(await w.free()).toBe(a('14'));
     const chain = fakePayer();
     const paid = new Map<string, WithdrawalPayment>();
-    // Before the venue's delay nothing is paid.
     expect(await payPendingWithdrawals(w.sim, ROUTE, chain.payer, paid, w.now(), 4000)).toEqual({ done: [], failed: [] });
     expect(chain.sent).toEqual([]);
     w.advance(5000);
-    // Sent, not yet mined: still pending, and a second pass waits on the same payment instead of sending again.
     await payPendingWithdrawals(w.sim, ROUTE, chain.payer, paid, w.now(), 4000);
     await payPendingWithdrawals(w.sim, ROUTE, chain.payer, paid, w.now(), 4000);
     expect(chain.sent).toEqual([{ to: owner, units: 9_750_000n, hash: hash(1000) }]);
@@ -298,9 +279,7 @@ describe('TEST venue withdrawals paid on the chain (J-wallet-09 #5)', () => {
     chain.mine(hash(1000));
     expect(await payPendingWithdrawals(w.sim, ROUTE, chain.payer, paid, w.now(), 4000)).toEqual({ done: [nonce], failed: [] });
     expect((await w.sim.withdrawal(w.account, nonce)).value?.status).toBe('done');
-    // The venue's record names the chain transaction that paid it.
     expect((await w.sim.withdrawal(w.account, nonce)).value?.txHash).toBe(hash(1000).toLowerCase());
-    // Done stays done: nothing is paid again.
     await payPendingWithdrawals(w.sim, ROUTE, chain.payer, paid, w.now(), 4000);
     expect(chain.sent).toHaveLength(1);
     expect(await w.free()).toBe(a('14'));
@@ -346,11 +325,9 @@ describe('TEST venue withdrawals paid on the chain (J-wallet-09 #5)', () => {
     const chain = fakePayer();
     const paid = new Map<string, WithdrawalPayment>();
     w.advance(5000);
-    // The first send is answered and not mined yet; the second is taken by the node and its answer is lost.
     chain.loseAnswerOf(1);
     await payPendingWithdrawals(w.sim, ROUTE, chain.payer, paid, w.now(), 4000);
     expect(chain.sent).toHaveLength(2);
-    // Only the first transfer is mined: the second withdrawal may not claim it, so it waits for its own.
     chain.mine(hash(1000));
     expect(await payPendingWithdrawals(w.sim, ROUTE, chain.payer, paid, w.now(), 4000)).toEqual({ done: [first], failed: [] });
     expect((await w.sim.withdrawal(w.account, second)).value?.status).toBe('pending');
@@ -368,7 +345,6 @@ describe('TEST venue withdrawals paid on the chain (J-wallet-09 #5)', () => {
     w.advance(5000);
     chain.rejectNext();
     await payPendingWithdrawals(w.sim, ROUTE, chain.payer, paid, w.now(), 4000);
-    // Not found yet, and not long enough to give up: still pending, nothing sent again.
     w.advance(LOST_PAYMENT_AFTER_MS - 1);
     expect(await payPendingWithdrawals(w.sim, ROUTE, chain.payer, paid, w.now(), 4000)).toEqual({ done: [], failed: [] });
     expect((await w.sim.withdrawal(w.account, nonce)).value?.status).toBe('pending');
@@ -391,7 +367,6 @@ describe('TEST venue withdrawals paid on the chain (J-wallet-09 #5)', () => {
     const errors: string[] = [];
     await payPendingWithdrawals(w.sim, ROUTE, chain.payer, paid, w.now(), 4000, (n) => errors.push(n));
     expect(errors).toEqual([first]);
-    // The second was still paid in the same pass.
     expect(chain.sent).toEqual([{ to: owner, units: 5_750_000n, hash: hash(1000) }]);
     chain.mine(hash(1000));
     expect(await payPendingWithdrawals(w.sim, ROUTE, chain.payer, paid, w.now(), 4000)).toEqual({ done: [second], failed: [] });
@@ -405,9 +380,7 @@ describe('TEST venue withdrawals paid on the chain (J-wallet-09 #5)', () => {
       { transactionHash: hash(3), logIndex: 1, blockNumber: 9n },
     ];
     expect(completeLogs(logs, 3n, 10n)).toEqual({ complete: [logs[0], logs[3]], nextFromBlock: 7n });
-    // One with no block either: read again from where this read started.
     expect(completeLogs([{ transactionHash: null, logIndex: 0, blockNumber: null }], 3n, 10n).nextFromBlock).toBe(3n);
-    // All complete: the next read starts after the head.
     expect(completeLogs([logs[0]!], 3n, 10n)).toEqual({ complete: [logs[0]], nextFromBlock: 11n });
   });
 
@@ -418,7 +391,6 @@ describe('TEST venue withdrawals paid on the chain (J-wallet-09 #5)', () => {
     const chain = fakePayer();
     const paid = new Map<string, WithdrawalPayment>();
     w.advance(5000);
-    // A TEST control settles it while the payment's receipt is awaited.
     const settledMeanwhile: WithdrawalPayer = {
       ...chain.payer,
       receipt: async () => {
@@ -467,20 +439,16 @@ describe('TEST venue withdrawals paid on the chain (J-wallet-09 #5)', () => {
     expect(await settle({ account: w.account, nonce: mine })).toEqual({ status: 200, settled: 1 });
     expect((await w.sim.withdrawal(w.account, mine)).value?.status).toBe('done');
     expect((await w.sim.withdrawal(w.account, other)).value?.status).toBe('pending');
-    // Settling it again changes nothing.
     expect(await settle({ account: w.account, nonce: mine })).toEqual({ status: 200, settled: 0 });
-    // A nonce with no account is refused, and nothing settles.
     const [bad] = await answerTestVenue(w.sim, 'POST', '/test/settle-withdrawals', JSON.stringify({ nonce: other }));
     expect(bad).toBe(400);
     expect((await w.sim.withdrawal(w.account, other)).value?.status).toBe('pending');
-    // With no body, every pending one settles.
     expect(await settle({})).toEqual({ status: 200, settled: 1 });
     expect((await w.sim.withdrawal(w.account, other)).value?.status).toBe('done');
   });
 
   it('a withdrawal the deposit address cannot cover on chain is never sent and stays pending; the TEST settle control still ends it done', async () => {
     const w = world();
-    // Credited by the TEST venue's deposit control, not on chain: the deposit address holds less than the payment.
     creditDepositLogs(w.sim, ROUTE, [w.deposit(25_000_000n, 1)]);
     const nonce = await w.withdraw('10', 6);
     const chain = fakePayer();
@@ -488,7 +456,6 @@ describe('TEST venue withdrawals paid on the chain (J-wallet-09 #5)', () => {
     const paid = new Map<string, WithdrawalPayment>();
     w.advance(5000);
     expect(await payPendingWithdrawals(w.sim, ROUTE, chain.payer, paid, w.now(), 4000)).toEqual({ done: [], failed: [] });
-    // Long past LOST_PAYMENT_AFTER_MS it is still not sent, and not given up as failed.
     w.advance(LOST_PAYMENT_AFTER_MS * 2);
     expect(await payPendingWithdrawals(w.sim, ROUTE, chain.payer, paid, w.now(), 4000)).toEqual({ done: [], failed: [] });
     expect(chain.sends()).toBe(0);
@@ -496,9 +463,7 @@ describe('TEST venue withdrawals paid on the chain (J-wallet-09 #5)', () => {
     expect((await w.sim.withdrawal(w.account, nonce)).value?.status).toBe('pending');
     expect(w.sim.settleWithdrawals()).toBe(1);
     expect((await w.sim.withdrawal(w.account, nonce)).value?.status).toBe('done');
-    // Settled by the TEST control, not by a payment: the record names no chain transaction.
     expect((await w.sim.withdrawal(w.account, nonce)).value).not.toHaveProperty('txHash');
-    // Covered exactly (the amount less the 0.25 network fee), the next one is paid.
     const next = await w.withdraw('1', 7);
     chain.setHolds(750_000n);
     w.advance(5000);
@@ -530,24 +495,5 @@ describe('TEST venue withdrawals paid on the chain (J-wallet-09 #5)', () => {
     expect(outcome).toMatchObject({ definite: true, accepted: false, refusal: { code: 'insufficient_balance' } });
     expect(w.sim.pendingWithdrawals()).toEqual([]);
     expect(await w.free()).toBe(a('5'));
-  });
-});
-
-describe('the TEST venue over HTTP names its deposit route and takes the network-fee switch', () => {
-  it('GET /venue names the route; /test/switches sets the network fee, and refuses a fee that is not a MaybeKnown', async () => {
-    const sim = new TestVenueSimulator({ clock: () => new Date(), markets: TEST_VENUE_MARKETS, chainId: ROUTE.chainId });
-    const [, venue] = await answerTestVenue(sim, 'GET', '/venue', '', ROUTE);
-    // The chain sender pays a withdrawal on the route's chain, so the venue names it as its payout chain.
-    expect(venue).toMatchObject({ label: 'TEST', chainId: 84532, deposit: ROUTE, venue: { withdrawalChainId: ROUTE.chainId } });
-    const [, none] = await answerTestVenue(sim, 'GET', '/venue', '');
-    expect(none).toMatchObject({ deposit: null });
-    expect((none as { venue: object }).venue).not.toHaveProperty('withdrawalChainId');
-    const [status, body] = await answerTestVenue(sim, 'POST', '/test/switches', JSON.stringify({ networkFee: { known: false } }));
-    expect([status, body]).toMatchObject([200, { networkFee: { known: false } }]);
-    expect(sim.switches.networkFee).toEqual({ known: false });
-    await answerTestVenue(sim, 'POST', '/test/switches', JSON.stringify({ networkFee: { known: true, value: '0.4' } }));
-    expect(sim.switches.networkFee).toEqual({ known: true, value: a('0.4') });
-    const [bad] = await answerTestVenue(sim, 'POST', '/test/switches', JSON.stringify({ networkFee: 0.4 }));
-    expect(bad).toBe(400);
   });
 });

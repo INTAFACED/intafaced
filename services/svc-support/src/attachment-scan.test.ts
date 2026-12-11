@@ -8,11 +8,6 @@ import { createSupportRouter } from './router.js';
 import { MemorySupportStore } from './store.js';
 import { SupportError, SupportService } from './support-service.js';
 
-/**
- * SP-tickets-02 — scan state and download. A file is on record as `scanning` first, becomes `clean` or `blocked` on the
- * scanner's answer, is served only when clean, and a file the scanner could not judge is held and scanned again.
- */
-
 const authConfig = {
   secret: 'a-support-attachment-scan-test-secret-long-enough',
   issuer: 'intafaced',
@@ -146,7 +141,6 @@ describe('an infected file', () => {
     const [row] = await support['store'].listScanningAttachments(10);
     expect(row).toBeUndefined();
     scanner.verdict = 'clean';
-    // The owner's retry under the same request id does not turn a blocked file clean.
     expect((await refusal(attach(support, ticketId, 1))).code).toBe('support.attachment_scan_refused');
     expect(files.puts).toBe(0);
     const id = await blockedId(support, ticketId);
@@ -199,7 +193,6 @@ describe('a file the scanner could not judge', () => {
 
   it('a held file whose bytes never reached the store stays held, and the owner’s retry completes it', async () => {
     const { support, files, scanner, store, ticketId } = await desk('clean');
-    // The crash came after the row was written and before the bytes were: only the row exists.
     await store.recordAttachment({
       id: '88888888-8888-4888-8888-888888888888',
       userId: CUSTOMER,

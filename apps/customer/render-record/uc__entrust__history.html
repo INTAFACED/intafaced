@@ -89,38 +89,38 @@
 </div>
 </header>
 <main id="main" tabindex="-1" data-panels="tiles">
+<div data-system="app" class="app-shell app-scope">
 <div data-testid="if-money">
-<div class="lt-room" data-template="record-list" data-state="ready" data-mode="simple">
-<header class="lt-title-row">
+<div class="app-grid">
+<div class="app-c12 app-pagehead app-only-l">
+<h1 class="app-title">Activity</h1>
+<span class="app-label app-t2">Every move and trade, in one list.</span>
+</div>
+<p class="app-lede app-only-p">Every move and trade, in one list.</p>
+<p role="status" class="app-c12 app-pline" data-testid="dormancy-notice" data-state="unread" data-code="No services run in the look gate.">Dormancy fee notices could not be read from the bank just now.</p>
+<section data-testid="money-card" class="app-c12" aria-label="Activity">
+<div class="app-grid">
+<div class="app-c8">
+<section class="app-panel">
+<div class="app-panel__head">
+<h2 class="app-head">Orders</h2>
+</div>
+<div class="app-acthead">
+<div class="app-actchips" data-testid="money-tabs">
 <div>
-<h1 class="lt-title">Activity</h1>
-</div>
-</header>
-<div class="lt-room-section">
-<div class="lt-stack">
-<div data-testid="money-tabs">
-<div class="lt-tabs" role="tablist" aria-label="Filter your activity">
-<button type="button" role="tab" class="lt-tab" aria-selected="false" tabindex="-1">All</button>
-<button type="button" role="tab" class="lt-tab" aria-selected="false" tabindex="-1">Trades</button>
-<button type="button" role="tab" class="lt-tab" aria-selected="true" tabindex="0">Orders</button>
-<button type="button" role="tab" class="lt-tab" aria-selected="false" tabindex="-1">Deposits</button>
-<button type="button" role="tab" class="lt-tab" aria-selected="false" tabindex="-1">Transfers</button>
-<button type="button" role="tab" class="lt-tab" aria-selected="false" tabindex="-1">Fees</button>
-<button type="button" role="tab" class="lt-tab" aria-selected="false" tabindex="-1">Entries</button>
+<div class="app-seg app-seg--inpage" role="tablist" aria-label="Filter your activity">
+<button type="button" role="tab" aria-selected="false">All</button>
+<button type="button" role="tab" aria-selected="false">Trades</button>
+<button type="button" role="tab" aria-selected="true">Orders</button>
+<button type="button" role="tab" aria-selected="false">Deposits</button>
+<button type="button" role="tab" aria-selected="false">Transfers</button>
+<button type="button" role="tab" aria-selected="false">Fees</button>
+<button type="button" role="tab" aria-selected="false">Entries</button>
 </div>
 </div>
 </div>
 </div>
-<div class="lt-body">
-<div class="lt-toolbar">
-</div>
-<section class="lt-region" data-region="summary" aria-label="Summary">
-<p role="status" class="lt-muted" data-testid="dormancy-notice" data-state="unread" data-code="No services run in the look gate.">Dormancy fee notices could not be read from the bank just now.</p>
-</section>
-<div class="lt-grid">
-<section class="lt-region" data-region="list" aria-label="Records">
-<section data-testid="money-card" class="lt-stack" aria-label="Activity">
-<div data-testid="money-trade-tab" class="lt-stack">
+<div data-testid="money-trade-tab" class="lt-stack app-tradetab">
 <h2 data-testid="money-trade-tab__head" class="lt-heading">Open orders</h2>
 <table data-testid="dk-table" class="lt-table">
 <thead>
@@ -224,8 +224,11 @@
 </table>
 </div>
 </section>
-</section>
 </div>
+<div class="app-c4 app-stack app-stack--col app-actside">
+</div>
+</div>
+</section>
 </div>
 </div>
 </div>

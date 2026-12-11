@@ -7,17 +7,12 @@ import { IDENTITY_ACCOUNT_STATUS_MINE } from '@intafaced/contracts/identity-acco
 import { mountRecord } from '@intafaced/contracts/procedure-mount';
 import { codedRefusal } from '../record-refusal.js';
 
-/**
- * Staff reads are for a person at the console, as `listRestricted` is: never a service (the procedure's `person` guard),
- * an API key or a sub-account.
- */
 function refuseNonOperator(ctx: Context): void {
   const p = ctx.principal;
   if (!p || p.kid || p.sub_account)
     throw new TRPCError({ code: 'FORBIDDEN', message: 'Staff reads need a person signed in', cause: { code: 'operator.denied' } });
 }
 
-/** A sub-account's own state lives with the sub-account, not here: its session is refused rather than shown the owner's. */
 function refuseSubAccount(ctx: Context): void {
   if (ctx.principal?.sub_account)
     throw new TRPCError({
@@ -27,11 +22,6 @@ function refuseSubAccount(ctx: Context): void {
     });
 }
 
-/**
- * `account.status` (I-signin-sessions-22). `mine` answers the caller's own account and takes no user id; `of` is the
- * same shape for any account, for support and compliance (`admin:read`, a person signed in). Reads only. Mounted on its
- * own (`accountStatus`) so it shares no file with the `account.*` change doors.
- */
 export function createAccountStatusRouter(desk: AccountStatusDesk) {
   const read = async (userId: string, view: 'owner' | 'staff') => {
     const status = await desk.read(userId, view);

@@ -12,10 +12,6 @@ import { UserVenueDoor, UserVenueDoorError, type BuilderFeeValue } from './user-
 import { listedTestStore } from './venue-listing-store.js';
 import { StoreVenueRoutingGate } from './venue-listing.js';
 
-// J-wallet-22 #8 / D-venue-09 against the TEST venue simulator, in process: one owner approval per session for a fresh
-// session key that trades and never withdraws. The owner is a plain TEST key here, as the person's own wallet is
-// (J-wallet-09); the embedded wallet (J-wallet-22) signs the same typed data at its provider, after the passkey.
-
 const a = parseAmount;
 const USER = '11111111-1111-4111-8111-1111111111a1';
 const SIGN_IN_A = '44444444-4444-4444-8444-4444444444a1';
@@ -43,14 +39,12 @@ async function signWith(key: PrivateKeyAccount, prepared: PreparedVenueAction) {
   return { digest: prepared.digest, signature, signedBy: key.address.toLowerCase() };
 }
 
-/** The venue's words when it still holds an ended key's removal. */
 const PENDING_REMOVAL = 'User has pending agent removal';
 
 function world(opts: { store?: PreparedActionStore; pendingRemovalSends?: number } = {}) {
   let now = new Date('2026-11-09T10:00:00.000Z');
   const clock = () => now;
   const sim = new TestVenueSimulator({ clock, markets: TEST_VENUE_MARKETS });
-  // After an End, the venue refuses the next `pendingRemovalSends` approvals while it holds the old key's removal.
   let pendingLeft = 0;
   const venueSends: string[] = [];
   const venue = new Proxy(sim, {
@@ -91,7 +85,6 @@ function world(opts: { store?: PreparedActionStore; pendingRemovalSends?: number
     store,
     stepUp,
     builder: BUILDER,
-    // Blank: these orders are limits, which the owner's market price protection never bounds.
     slippageCapBps: null,
     closeSlippageBps: 1000,
     now: clock,
@@ -105,7 +98,6 @@ function world(opts: { store?: PreparedActionStore; pendingRemovalSends?: number
   const account = { venueId: sim.venue.id, owner, subAccount: null };
   sim.deposit(account, 'USDC', a('100000'), 'test:session-key:usdc');
   let ownerPrompts = 0;
-  /** The owner wallet's signature: one passkey prompt each. */
   const ownerSign = async (prepared: PreparedVenueAction) => {
     ownerPrompts += 1;
     return signWith(ownerKey, prepared);
@@ -131,7 +123,6 @@ function world(opts: { store?: PreparedActionStore; pendingRemovalSends?: number
 }
 type World = ReturnType<typeof world>;
 
-/** Start a trading session on `fam` with a fresh key and sign its one approval with the owner wallet. */
 async function startSession(w: World, fam = SIGN_IN_A, privateKey = generatePrivateKey()) {
   const key = privateKeyToAccount(privateKey);
   const p = person(fam);
@@ -154,7 +145,6 @@ const order = (side: 'buy' | 'sell' = 'buy'): PlaceUserOrderIntent => ({
   builderFee: null,
 });
 
-/** An order signed on the device by the session key: prepared with the agent signer, no owner prompt. */
 async function placeWithSessionKey(w: World, p: Principal, key: PrivateKeyAccount) {
   const intent = order();
   const prepared = await w.door.prepare(p, { owner, signer: { role: 'agent', address: key.address.toLowerCase() }, intent });
@@ -172,7 +162,6 @@ async function approveBuilderFee(w: World) {
   await w.door.submit(p, prepared.actionKey, await signWith(ownerKey, prepared.prepared));
 }
 
-/** Two named agents of the person's own (not session keys) take two of the account's three named places. */
 async function takeTwoPlaces(w: World) {
   for (const name of ['assistant', 'grid']) {
     const agent = privateKeyToAccount(generatePrivateKey());
@@ -217,7 +206,6 @@ describe('J-wallet-22 #8: one approval per trading session for a fresh key that 
     const second = await placeWithSessionKey(w, p, key);
     for (const placed of [first, second]) expect(placed.outcome).toMatchObject({ definite: true, accepted: true });
     expect(w.ownerPrompts() - before).toBe(1);
-    // The venue's own record: both orders are open on the person's account, and the key is listed with its expiry.
     expect((await w.sim.openOrders(w.account)).value).toHaveLength(2);
     expect((await w.sim.agents(w.account)).value).toEqual([
       {
@@ -228,7 +216,6 @@ describe('J-wallet-22 #8: one approval per trading session for a fresh key that 
     ]);
     const status = await w.sessions.status(p, owner);
     expect(status.current).toMatchObject({ state: 'live', agentAddress: key.address.toLowerCase(), sessionId: `${SIGN_IN_A}.1` });
-    // We store the address, its expiry and the venue's answer; never a key.
     const stored = JSON.stringify(await w.store.listByPrefix(USER, 'session-key:'));
     expect(stored).toContain(key.address.toLowerCase());
     expect(stored.toLowerCase()).not.toContain(privateKey.slice(2).toLowerCase());
@@ -253,9 +240,7 @@ describe('J-wallet-22 #8: one approval per trading session for a fresh key that 
     const sent = await w.door.submit(p, started.actionKey, await w.ownerSign(started.prepared));
     expect(sent.outcome).toEqual({ definite: false, reason: 'timeout' });
     expect(sent.readBack).toEqual({ nonce: started.prepared.nonce });
-    // The venue applied it: the read-back finds the key live, from the venue's agents() list.
     expect((await w.sessions.status(p, owner)).current).toMatchObject({ state: 'live', onVenue: { address: key.address.toLowerCase() } });
-    // Pressing Start again with the same key is the same signed approval, not a new prompt.
     const again = await w.sessions.start(p, owner, key.address);
     expect(again).toMatchObject({ actionKey: started.actionKey, reused: true, signed: true });
     expect(w.ownerPrompts()).toBe(1);
@@ -274,7 +259,6 @@ describe('J-wallet-22 #8: one approval per trading session for a fresh key that 
     expect(await refusal(w.sessions.start(p, owner, privateKeyToAccount(generatePrivateKey()).address))).toBe(
       'trade.venue_session_pending',
     );
-    // Same key: the same stored, signed approval; re-sent, it lands.
     const again = await w.sessions.start(p, owner, key.address);
     expect(again).toMatchObject({ actionKey: started.actionKey, reused: true, signed: true });
     const resent = await w.door.submit(p, started.actionKey, signature);
@@ -304,7 +288,6 @@ describe('J-wallet-22 #8: one approval per trading session for a fresh key that 
     expect(w.stepUps).toEqual([]);
     expect(await w.store.find(USER, `withdraw:${USER}:session-key-test`)).toBeNull();
     expect((await w.sim.balances(w.account)).value.find((b) => b.asset === 'USDC')?.free).toBe(a('100000'));
-    // Nor may it approve another key or revoke itself.
     for (const intent of [
       {
         kind: 'approve_agent' as const,
@@ -335,7 +318,6 @@ describe('J-wallet-22 #8: one approval per trading session for a fresh key that 
     w.advance(SESSION_KEY_TTL_MS + 1);
     expect(await refusal(placeWithSessionKey(w, p, key))).toBe('signer_not_authorised');
     expect((await w.sessions.status(p, owner)).current?.state).toBe('expired');
-    // The next session approves a new key.
     const next = await startSession(w);
     expect(next.started.sessionId).toBe(`${SIGN_IN_A}.2`);
     expect(next.key.address).not.toBe(key.address);
@@ -355,7 +337,6 @@ describe('J-wallet-22 #8: one approval per trading session for a fresh key that 
     expect(await refusal(placeWithSessionKey(w, p, key))).toBe('signer_not_authorised');
     expect(await refusal(w.sessions.end(p, owner))).toBe('trade.venue_session_none');
 
-    // A new session with the old key: refused here, and on a new sign-in, and through the plain door.
     expect(await refusal(w.sessions.start(p, owner, key.address))).toBe('trade.venue_session_key_reused');
     expect(await refusal(w.sessions.start(person(SIGN_IN_B), owner, key.address))).toBe('trade.venue_session_key_reused');
     expect(
@@ -368,7 +349,6 @@ describe('J-wallet-22 #8: one approval per trading session for a fresh key that 
         }),
       ),
     ).toBe('trade.venue_session_key_reused');
-    // The session's own keys cannot be written through the plain door at all.
     expect(
       await refusal(
         w.door.prepare(p, {
@@ -393,10 +373,8 @@ describe('J-wallet-22 #8: one approval per trading session for a fresh key that 
     const w = world();
     await approveBuilderFee(w);
     const { key, p } = await startSession(w, SIGN_IN_A);
-    // Prepared in the sign-in, signed after it ended: refused at the send too.
     const intent = order();
     const before = await w.door.prepare(p, { owner, signer: { role: 'agent', address: key.address.toLowerCase() }, intent });
-    // Sign out: the next sign-in (SIGN_IN_B) has started no session, and the venue still lists the old key.
     const next = person(SIGN_IN_B);
     expect((await w.sim.agents(w.account)).value.map((x) => x.address)).toEqual([key.address.toLowerCase()]);
     const ordersBefore = (await w.store.listByPrefix(USER, '')).length;
@@ -406,9 +384,7 @@ describe('J-wallet-22 #8: one approval per trading session for a fresh key that 
     );
     expect((await w.store.listByPrefix(USER, '')).length).toBe(ordersBefore);
     expect(await w.store.find(USER, before.actionKey)).toMatchObject({ signature: null });
-    // A token with no sign-in (an API key) cannot use a session key either.
     expect(await refusal(placeWithSessionKey(w, person(undefined), key))).toBe('trade.venue_session_signed_out');
-    // A named agent approved by the owner is not a session key: it signs from any sign-in.
     const assistant = privateKeyToAccount(generatePrivateKey());
     const named = await w.door.prepare(p, {
       owner,
@@ -418,7 +394,6 @@ describe('J-wallet-22 #8: one approval per trading session for a fresh key that 
     });
     await w.door.submit(p, named.actionKey, await signWith(ownerKey, named.prepared));
     expect((await placeWithSessionKey(w, next, assistant)).outcome).toMatchObject({ accepted: true });
-    // The next session's key trades in the new sign-in.
     const fresh = await startSession(w, SIGN_IN_B);
     expect((await placeWithSessionKey(w, fresh.p, fresh.key)).outcome).toMatchObject({ accepted: true });
   });
@@ -426,7 +401,6 @@ describe('J-wallet-22 #8: one approval per trading session for a fresh key that 
   it('#13371: a second device’s session runs beside the first: both keys trade, each under its own name; a named agent is never replaced', async () => {
     const w = world();
     await approveBuilderFee(w);
-    // A named agent on the main account (the J-agents-21 assistant has its own, on its sub-account): approved by the owner.
     const assistant = privateKeyToAccount(generatePrivateKey());
     const named = await w.door.prepare(person(SIGN_IN_A), {
       owner,
@@ -437,13 +411,11 @@ describe('J-wallet-22 #8: one approval per trading session for a fresh key that 
     await w.door.submit(person(SIGN_IN_A), named.actionKey, await signWith(ownerKey, named.prepared));
 
     const first = await startSession(w, SIGN_IN_A);
-    // Before the second device signs anything, its status says its start ends no other session.
     expect((await w.sessions.status(person(SIGN_IN_B), owner)).next).toEqual({ replaces: null });
     const second = await startSession(w, SIGN_IN_B);
     expect(second.started.prepared.intent).toMatchObject({ kind: 'approve_agent', agentName: SESSION_KEY_NAMES[1] });
     expect((await w.sessions.status(first.p, owner)).current).toMatchObject({ state: 'live', agentName: SESSION_KEY_NAME });
     expect((await w.sessions.status(second.p, owner)).current).toMatchObject({ state: 'live', agentName: SESSION_KEY_NAMES[1] });
-    // Each device trades with its own key, one after the other and back again, with no new session on either.
     for (const s of [first, second, first, second]) {
       expect((await placeWithSessionKey(w, s.p, s.key)).outcome).toMatchObject({ accepted: true });
     }
@@ -456,13 +428,11 @@ describe('J-wallet-22 #8: one approval per trading session for a fresh key that 
       ]),
     );
     expect(listed).toHaveLength(3);
-    // A new session on the first device replaces only its own key, under its own name: the second device trades on.
     const firstAgain = await startSession(w, SIGN_IN_A);
     expect(firstAgain.started.prepared.intent).toMatchObject({ agentName: SESSION_KEY_NAME });
     expect((await w.sessions.status(second.p, owner)).current).toMatchObject({ state: 'live' });
     expect((await placeWithSessionKey(w, second.p, second.key)).outcome).toMatchObject({ accepted: true });
     expect(await refusal(placeWithSessionKey(w, first.p, first.key))).toBe('signer_not_authorised');
-    // The replaced key is never approved again, even by the device that held it.
     expect(await refusal(w.sessions.start(first.p, owner, first.key.address))).toBe('trade.venue_session_key_reused');
   });
 
@@ -473,9 +443,7 @@ describe('J-wallet-22 #8: one approval per trading session for a fresh key that 
     expect((await w.sessions.status(person(SIGN_IN_A), owner)).next).toEqual({ replaces: null });
     const first = await startSession(w, SIGN_IN_A);
     const startedAt = new Date('2026-11-09T10:00:00.000Z');
-    // The second device is told, before its approval is even prepared, which session its start ends.
     const toldStatus = await w.sessions.status(person(SIGN_IN_B), owner);
-    // Every place is held, but one by a session key a start may replace: Start is not refused for want of a place.
     expect(toldStatus.places.full).toBe(false);
     const told = toldStatus.next;
     expect(told).toEqual({
@@ -486,7 +454,6 @@ describe('J-wallet-22 #8: one approval per trading session for a fresh key that 
         startedIn: 'another_sign_in',
       },
     });
-    // The first device's own status says nothing of the kind: its next start replaces only its own key.
     expect((await w.sessions.status(first.p, owner)).next).toEqual({ replaces: null });
     const second = await startSession(w, SIGN_IN_B);
     expect(second.sent.outcome).toMatchObject({ accepted: true });
@@ -510,7 +477,6 @@ describe('J-wallet-22 #8: one approval per trading session for a fresh key that 
       const sent = await w.door.submit(person(SIGN_IN_A), prepared.actionKey, await signWith(ownerKey, prepared.prepared));
       expect(sent.outcome).toMatchObject({ definite: true, accepted: true });
     };
-    // Two named server agents: a place is still free, and a session starts and goes live in it.
     await approveNamed('protections');
     await approveNamed('grid-bots');
     expect((await w.sessions.status(person(SIGN_IN_A), owner)).places).toEqual({
@@ -520,13 +486,11 @@ describe('J-wallet-22 #8: one approval per trading session for a fresh key that 
     });
     const live = await startSession(w, SIGN_IN_A);
     expect((await w.sessions.status(live.p, owner)).current).toMatchObject({ state: 'live' });
-    // The session's own key holds the third place; a new session replaces it under its name, so Start is never refused.
     expect((await w.sessions.status(live.p, owner)).places).toEqual({ limit: 3, heldBy: [], full: false });
     const ending = await w.sessions.end(live.p, owner);
     await w.door.submit(live.p, ending.actionKey, await w.ownerSign(ending.prepared));
     w.advance(60 * 60 * 1000);
 
-    // The third place goes to auto top-up: every place is held by server agents and no session key is live.
     await approveNamed('auto-top-up');
     const p = person(SIGN_IN_B);
     const status = await w.sessions.status(p, owner);
@@ -538,11 +502,9 @@ describe('J-wallet-22 #8: one approval per trading session for a fresh key that 
     const refused = w.sessions.start(p, owner, key.address);
     await expect(refused).rejects.toThrow(/auto-top-up, grid-bots, protections/);
     expect(await refusal(w.sessions.start(p, owner, key.address))).toBe('trade.venue_session_places_full');
-    // Nothing was prepared, signed or sent: no approval is stored for the session, and the wallet was never asked.
     expect(w.ownerPrompts()).toBe(prompts);
     expect(w.venueSends.length).toBe(sends);
     expect((await w.sessions.status(p, owner)).current).toBeNull();
-    // The venue itself refuses that approval (the refusal Start now names first, with the agents that hold the places).
     const direct = w.door.prepare(p, {
       owner,
       signer: { role: 'owner', address: owner },
@@ -571,11 +533,9 @@ describe('J-wallet-22 #8: one approval per trading session for a fresh key that 
     const { key, p } = await startSession(w);
     const end = await w.sessions.end(p, owner);
     await w.door.submit(p, end.actionKey, await w.ownerSign(end.prepared));
-    // The same key on another of the person's venue accounts (another wallet they own).
     const otherOwner = privateKeyToAccount(keccak256(toHex('intafaced TEST wallet svc-trade session key, second wallet')));
     expect(await refusal(w.sessions.start(p, otherOwner.address, key.address))).toBe('trade.venue_session_key_reused');
 
-    // A key approved through the plain door, then revoked, never becomes a session key.
     const plain = privateKeyToAccount(generatePrivateKey());
     const approve = await w.door.prepare(p, {
       owner,
@@ -663,7 +623,6 @@ describe('J-wallet-22 #8: one approval per trading session for a fresh key that 
 
   it('a session whose answer was lost, read back live, then replaced by another device, reads replaced, and its approval is never re-sent', async () => {
     const w = world();
-    // Only one named place left on the account, so the other device's session has to take this one's.
     await takeTwoPlaces(w);
     const key = privateKeyToAccount(generatePrivateKey());
     const p = person(SIGN_IN_A);
@@ -673,13 +632,10 @@ describe('J-wallet-22 #8: one approval per trading session for a fresh key that 
       definite: false,
       reason: 'timeout',
     });
-    // The room reads it back: the venue lists the key, so it is live, and that it landed is now on record.
     expect((await w.sessions.status(p, owner)).current).toMatchObject({ state: 'live' });
     const other = await startSession(w, SIGN_IN_B);
     expect(other.sent.outcome).toMatchObject({ accepted: true });
-    // Gone from the venue now, and replaced: never `approving`, which would re-send its approval over the newer key.
     expect((await w.sessions.status(p, owner)).current).toMatchObject({ state: 'replaced', replacedBy: 'another_sign_in' });
-    // The venue lists one session key under any session name, the other device's, beside the two other agents untouched.
     const listed = (await w.sim.agents(w.account)).value;
     expect(listed.filter((x) => SESSION_KEY_NAMES.includes(x.name)).map((x) => [x.name, x.address])).toEqual([
       [SESSION_KEY_NAME, other.key.address.toLowerCase()],
@@ -697,8 +653,6 @@ describe('J-wallet-22 #8: one approval per trading session for a fresh key that 
     await expect(w.door.submit(p, started.actionKey, await w.ownerSign(started.prepared))).rejects.toThrow(/venue_down|down/);
     w.sim.switches.venueDown = false;
     expect((await w.sessions.status(p, owner)).current?.state).toBe('approving');
-    // Another device's session lands meanwhile. This one never landed: re-sending it now could put its key back over
-    // the newer one, so it ends instead of staying out.
     const other = await startSession(w, SIGN_IN_B);
     expect(other.sent.outcome).toMatchObject({ accepted: true });
     expect((await w.sessions.status(p, owner)).current).toMatchObject({ state: 'ended' });
@@ -706,7 +660,6 @@ describe('J-wallet-22 #8: one approval per trading session for a fresh key that 
   });
 
   it('planted fault: blind the door’s one never-again check and the old key reaches the venue, whose retired-agent rule is all that stops it', async () => {
-    // The planted fault: a store whose agent-approval history is empty, so the door's check sees no earlier approval.
     class Blind extends InMemoryPreparedActionStore {
       override async agentApprovals() {
         return [];
@@ -716,12 +669,9 @@ describe('J-wallet-22 #8: one approval per trading session for a fresh key that 
     const { key, p } = await startSession(blind);
     const end = await blind.sessions.end(p, owner);
     await blind.door.submit(p, end.actionKey, await blind.ownerSign(end.prepared));
-    // The old key gets past our check; only the venue's own rule (a revoked agent is never approved again) refuses it,
-    // at prepare, with nothing signed.
     expect(await refusal(blind.sessions.start(person(SIGN_IN_B), owner, key.address))).toBe('venue_rejected');
     expect(blind.ownerPrompts()).toBe(2);
 
-    // Without the fault, our check refuses first, before the venue or the owner is asked anything.
     const w = world();
     const real = await startSession(w);
     const realEnd = await w.sessions.end(real.p, owner);
@@ -740,7 +690,6 @@ describe('J-wallet-22 #8: one approval per trading session for a fresh key that 
     const next = await startSession(w);
     expect(next.sent.outcome).toMatchObject({ definite: true, accepted: true });
     expect(w.ownerPrompts()).toBe(promptsBefore + 1);
-    // Refused twice while the venue held the removal, then taken: the same bytes, three sends, two waits.
     expect(w.venueSends.slice(sendsBefore)).toEqual(['approve_agent', 'approve_agent', 'approve_agent']);
     expect(w.waits.length).toBe(2);
     expect((await w.sessions.status(next.p, owner)).current).toMatchObject({ state: 'live', agentAddress: next.key.address.toLowerCase() });
@@ -757,15 +706,12 @@ describe('J-wallet-22 #8: one approval per trading session for a fresh key that 
     expect(next.sent.outcome).toMatchObject({ definite: true, accepted: false, refusal: { code: 'agent_removal_pending' } });
     const said = next.sent.outcome.definite && !next.sent.outcome.accepted ? next.sent.outcome.refusal.detail : '';
     expect(said).toMatch(/try again in a few seconds/);
-    // The wait is bounded well inside the app's 15-second request timeout.
     expect(w.waits.reduce((x, y) => x + y, 0)).toBeLessThanOrEqual(10_000);
     const status = await w.sessions.status(next.p, owner);
     expect(status.current).toMatchObject({ state: 'refused', refusal: { code: 'agent_removal_pending' } });
-    // A definite refusal is the stored answer: pressing send again re-sends nothing.
     const sends = w.venueSends.length;
     expect((await w.door.submit(next.p, next.started.actionKey, await signWith(ownerKey, next.started.prepared))).replayed).toBe(true);
     expect(w.venueSends.length).toBe(sends);
-    // The refused key is never offered again: the next Start needs a fresh key, which goes live once the venue clears.
     expect(await refusal(w.sessions.start(next.p, owner, next.key.address))).toBe('trade.venue_session_key_reused');
     w.clearRemoval();
     const third = await startSession(w);

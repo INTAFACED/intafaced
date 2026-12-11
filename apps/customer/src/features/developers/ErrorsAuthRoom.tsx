@@ -1,9 +1,7 @@
-// volt-room: /developers/errors/auth
 import { ReadingTemplate } from '@intafaced/ui/lit/templates';
 import { developersCopy } from './developers-copy';
 import { AuthErrorsCatalogue } from './errors/AuthErrorsCatalogue';
 
-/** /developers/errors/auth on the reading template: every authentication and permission refusal, with its cause and fix. */
 export function ErrorsAuthRoom() {
   const { t } = developersCopy.useCopy();
   return (

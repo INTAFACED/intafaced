@@ -236,10 +236,8 @@ describe('DataDownloadsRoom (RC-cex-spot-05; J-cex-spot-15 #10)', () => {
     expect(folded?.tagName).toBe('DETAILS');
     expect(folded?.hasAttribute('open')).toBe(false);
     expect(folded?.querySelector('summary')?.textContent).toBe('40 gaps');
-    // Every range is still there once opened: folded, not dropped.
     expect(folded?.textContent).toContain('10..11');
     expect(folded?.textContent).toContain('127..128');
-    // The checksum may break inside its cell, so the table's columns fit the card.
     expect(host.querySelector(`[data-testid="checksum-${id}"]`)?.classList.contains('lt-wrap')).toBe(true);
   });
 });

@@ -1,6 +1,3 @@
-// Each reviewer call ci-review.yml makes leaves one usage line, uploaded as `<prefix>-<job>-<attempt>` (the names in the
-// workflow's two upload steps): a runner keeps no transcript, so project-state's cost read had none of these calls
-// (24 Nov 2026). The workflow's own usage() and ask() run here under bash -e, as Actions runs them, with a stand-in CLI.
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -17,16 +14,13 @@ function job(name) {
   const n = m.exec(wf);
   return wf.slice(at, n ? n.index : wf.length);
 }
-/** Each `ask() {` function in a text, through its closing brace at the same indentation. */
 const asks = (text) => [...text.matchAll(/^( *)ask\(\) \{\n[\s\S]*?\n\1\}\n/gm)].map((m) => m[0]);
 const USAGE = /^ *usage\(\) \{.*\}$/m;
-/** The pinned reviewer CLI's name and the usage file, as the workflow names them. */
 const CLI = /node_modules\/\.bin\/([\w-]+)" -p/.exec(wf)[1];
 const FILE = /"\$RUNNER_TEMP\/([\w.-]+\.jsonl)"/.exec(USAGE.exec(wf)[0])[1];
 const call = new RegExp(`node_modules/\\.bin/${CLI}" -p`, 'g');
 
 test('every reviewer call in both jobs appends its usage line and keeps its exit code; both jobs upload them by the name the cost read lists', () => {
-  // One prefix for both jobs' artifacts, the usage file's own name: project-state's cost read lists exactly these.
   const prefix = /\n\s+name: ([\w-]+)-review-\$\{\{ github\.run_attempt \}\}\n/.exec(wf)?.[1];
   assert.equal(prefix, FILE.replace(/\.jsonl$/, ''));
   for (const [name, artifact] of [

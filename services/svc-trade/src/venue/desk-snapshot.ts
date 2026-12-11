@@ -1,13 +1,3 @@
-/**
- * `venue.deskSnapshot` (packages/contracts trade-desk-snapshot.ts): the launch desk's read of a person's own venue accounts,
- * for svc-notify's read-only Telegram alerts. Read-only and service-only (svc-notify).
- *
- * Which accounts: those whose owner wallet signed an action this person prepared through the door
- * (`PreparedActionStore.ownerSignedAccounts`). What: each account's perpetual positions, its margin use from the venue's
- * own margin summary, the perpetual fills since the asked time and the week's realised profit, as the venue reports them
- * at the moment of the call, with today's and the week's realised result. The venue refusing a read answers `unreadable`
- * with its name. Nothing is stored and the ledger posts nothing.
- */
 import { add, compare, div, formatAmount, mul, parseAmount, sub, ZERO, type Amount } from '@intafaced/ledger-client/money';
 import { isTestVenue, VenueRefusalError, type UserVenue, type UserVenueAccount, type UserVenueFill } from '@intafaced/venue-contracts';
 import type { tradeDeskSnapshotSchema, TradeDeskSnapshotInput } from '@intafaced/contracts/trade-desk-snapshot';
@@ -19,19 +9,16 @@ type DeskSnapshot = z.input<typeof tradeDeskSnapshotSchema>;
 const HUNDRED = parseAmount('100');
 const DAY_MS = 86_400_000;
 
-/** Monday 00:00 UTC of the week holding `at`. */
 export function weekStartOf(at: Date): Date {
   const midnight = Date.UTC(at.getUTCFullYear(), at.getUTCMonth(), at.getUTCDate());
   const sinceMonday = (at.getUTCDay() + 6) % 7;
   return new Date(midnight - sinceMonday * DAY_MS);
 }
 
-/** 00:00 UTC of the day holding `at`. */
 function dayStartOf(at: Date): Date {
   return new Date(Date.UTC(at.getUTCFullYear(), at.getUTCMonth(), at.getUTCDate()));
 }
 
-/** `used` over `value` in percent, floored to two places; null with no value above zero to divide by. */
 export function marginUseOf(used: Amount, value: Amount): string | null {
   if (compare(value, ZERO) <= 0) return null;
   const pct = formatAmount(div(mul(used, HUNDRED), value, 'floor'));
@@ -44,7 +31,6 @@ export function marginUseOf(used: Amount, value: Amount): string | null {
 const later = (a: Date, b: Date) => (a.getTime() >= b.getTime() ? a : b);
 
 export async function readDeskSnapshot(deps: {
-  /** The connected venue; null when the door is off. Throws `VenueRefusalError` when the venue is down. */
   venue: (() => Promise<UserVenue>) | null;
   store: PreparedActionStore;
   input: TradeDeskSnapshotInput;
@@ -55,7 +41,6 @@ export async function readDeskSnapshot(deps: {
   try {
     return await readOpen(venue, deps);
   } catch (err) {
-    // The venue is known but did not answer: name it, so the person is never shown no positions.
     if (err instanceof VenueRefusalError) return { state: 'unreadable', venue: venue.venue.displayName, test: isTestVenue(venue.venue) };
     throw err;
   }

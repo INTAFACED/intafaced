@@ -22,7 +22,6 @@ import { archivedNote } from '@/lib/accounts/archive-copy';
 const ARCHIVE_UNREAD =
   'Identity has not said yet whether this record is archived, so changes wait until it does (see Archive the customer below).';
 
-/** What an identity freeze never touches (J-ops-console-04 #1): the customer's own funds, which INTAFACED does not hold. */
 const CUSTOMER_FUNDS_STAY =
   "The customer's own wallet and venue funds stay theirs: a freeze never moves them, and only their wallet controls them.";
 
@@ -52,24 +51,19 @@ export function AccountControls({ csrf, founderId }: { csrf: string; founderId: 
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [readAt, setReadAt] = useState<string | null>(null);
-  // Closed, open, or not known yet (identity's closure read has not answered): the freeze desk waits until it is known.
   const [closed, setClosed] = useState<boolean | null>(null);
   const onClosureState = useCallback(
     (current: AccountClosureState | null | undefined) => setClosed(current === undefined ? null : current?.status === 'closed'),
     [],
   );
-  // Why every edit control is off (an archived record, J-ops-console-04 #10), or null once identity said it is not
-  // archived. Until identity answers, or when it cannot, the controls stay off too: an archived record never looks editable.
   const [readOnly, setReadOnly] = useState<string | null>(ARCHIVE_UNREAD);
   const onArchiveState = useCallback(
     (current: AccountArchiveState | null | undefined) => setReadOnly(current === undefined ? ARCHIVE_UNREAD : archivedNote(current)),
     [],
   );
-  // Bumped after a close or reopen, so the archive panel reads the new status and version again.
   const [closureRevision, setClosureRevision] = useState(0);
   const pending = useRef<{ key: string; requestId: string } | null>(null);
   const target: AccountControlTarget = area === 'merchant' ? { area, merchantId: id } : { area, userId: id };
-  // Archived for real (identity said so), as opposed to not read yet.
   const archived = readOnly !== null && readOnly !== ARCHIVE_UNREAD;
   const controlAction = state?.restricted ? 'Restore access' : 'Restrict access';
   async function read(path: string) {
@@ -92,7 +86,6 @@ export function AccountControls({ csrf, founderId }: { csrf: string; founderId: 
     const events = (await read(`/api/accounts?${params}&history=true&limit=50`)) as AccountControlResult[];
     setHistory(events);
   }
-  // The unfreeze desk on a restricted identity record: one spot, always drawn, blocked by the real reason when there is one.
   const unfreezeDesk = (blocked: string | null) =>
     state ? (
       <ControlDesk

@@ -15,7 +15,6 @@ vi.mock('../../session/session', async (original) => {
 import { SessionProvider } from '../../session';
 import AlertsPage from './AlertsPage';
 
-// The listing as the service sends it: one market that trades, and ones that do not.
 const listed = (id: string, base: string, patch: Record<string, unknown> = {}) => ({
   id,
   symbol: `${base}/USDT`,

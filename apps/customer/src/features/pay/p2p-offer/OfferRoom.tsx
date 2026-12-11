@@ -1,5 +1,3 @@
-// volt-room: /uc/ad/create
-// volt-room: /uc/ad/update
 import { FlowTemplate } from '@intafaced/ui/lit/templates';
 import { usePreferences } from '../../../shared/preferences';
 import { useResource } from '../../../shared/resource';
@@ -11,11 +9,6 @@ import { p2pDepth } from '../personal/p2p-depth-copy';
 import { id } from '../schemas';
 import { PayDetails, PaySection, PayState, Status } from '../volt/parts';
 
-/**
- * `/uc/ad/create` and `/uc/ad/update` (also `/p2p/offers/new`), creating or editing a person-to-person offer on the flow
- * template: the P2P rooms above, then the offer form and, when creating or editing a valid offer, service readiness and
- * registered payment methods.
- */
 export function OfferRoom({
   pay,
   userId,

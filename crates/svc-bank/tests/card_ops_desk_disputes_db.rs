@@ -1,21 +1,3 @@
-//! Card disputes as support works them, over real rows: ports the support half of `cards/card-disputes.money.test.ts`
-//! (J-bank-27, BK-cdisp-02, BK-cdisp-03), every test named after the TypeScript's. The TypeScript drives
-//! `CardDisputeService` itself, so these drive `card_ops_desk::disputes` itself; `support_works_a_case_through_the_door`
-//! adds one walk through the door's `ops.cardDispute*` calls with their scopes.
-//!
-//! Left out, and why: the cardholder half (`describe('the cardholder disputes their own charge (J-bank-15)')`) is
-//! `cards_safety_db.rs`', which already ports it.
-//!
-//! Seeded, not driven: every test here needs a settled card payment to dispute, which `ops.cardAuthorize` and
-//! `ops.cardCapture` leave; those moves are the slice's other half, so each test writes the authorisation and its capture
-//! through the kit's `authorize` and `settle`. The TypeScript's MemoryLedger has no counterpart: svc-bank holds no
-//! balance, so "nothing posts" is read as no settlement or transfer row of the dispute's own.
-//!
-//! Where the Rust differs: the TypeScript hands `CardDisputeService` the partner's terms apart from its issuer and swaps
-//! them mid-test; here who bears the loss is read from the issuer's own terms, so the reported case is worked on a door
-//! whose TEST partner reports them; and the TypeScript closes a case through `noCardIssuer` with its stand-in terms,
-//! which the service as wired (`compose.ts`: `partnerTerms: () => cards.partnerTerms()`) would refuse, so that close
-//! runs on the TEST partner here and the issuer-less close is shown refusing by name.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -75,7 +57,6 @@ fn on<T>(door: &BankDoor, f: impl FnOnce(&Deps<'_>) -> T) -> T {
     door.cards_deps(door.now(), f)
 }
 
-/// `captured(amount)`: a cardholder with one captured payment of `amount` USDT: `(user, card, reference)`.
 fn captured(b: &Bank, amount: &str) -> (String, String, String) {
     let user = uuid();
     let card = b.card(&user, "USDT", None, "500");
@@ -182,7 +163,6 @@ fn decision_of(case: &Json) -> Json {
     case.get("decision").cloned().unwrap()
 }
 
-/// What a dispute never writes: a settlement of its own, or a transfer.
 fn posted(db: &TestDb) -> (i64, i64) {
     (
         db.count("SELECT count(*)::int8 FROM bank.card_settlements"),
@@ -190,11 +170,9 @@ fn posted(db: &TestDb) -> (i64, i64) {
     )
 }
 
-/// How a stand-in partner answers a credit: the TEST partner card, the request id, the cardholder, the asset, the amount.
 type Answering<'a> =
     Box<dyn Fn(&Issuer, &str, &str, &str, &str) -> Result<(String, String), Refusal> + 'a>;
 
-/// The TEST partner card, answering the credit as `answer` says.
 struct Wrapped<'a> {
     inner: &'a Issuer,
     answer: Answering<'a>,
@@ -258,7 +236,6 @@ fn opens_a_case_on_a_settled_capture_only_once_per_key_and_per_payment_the_queue
             SUPPORT.into()
         )
     );
-    // The same key and figures is the same case; other figures, or a second case on the payment, refuse.
     let again = on(&b.door, |d| {
         desk::open(d, &ask(&o.key, &o.card, &o.reference, "50"))
     })
@@ -282,7 +259,6 @@ fn opens_a_case_on_a_settled_capture_only_once_per_key_and_per_payment_the_queue
         ))),
         "bank.card_dispute_invalid"
     );
-    // More than was captured, or a payment with no capture, is not disputable.
     let (_, card, reference) = captured(&b, "20");
     let k = format!("k-{}", uuid());
     assert_eq!(
@@ -349,7 +325,6 @@ fn keeps_evidence_after_submission_with_its_time_makes_arbitration_an_explicit_s
     assert_eq!(code_of(arbitration(&b.door, &c)), "bank.card_dispute_state");
     let ev = format!("ev-{}", uuid());
     evidence(&b.door, &c, &ev, "TEST receipt").unwrap();
-    // A retried step is the same step.
     evidence(&b.door, &c, &ev, "TEST receipt").unwrap();
     representment(
         &b.door,
@@ -440,12 +415,10 @@ fn asks_the_partner_s_provisional_credit_once_the_cardholder_s_available_rises_o
                 .all(|c| c.is_ascii_hexdigit() && !c.is_ascii_uppercase()),
         "{r}"
     );
-    // A second ask is the same credit.
     let again = credit(&b.door, &id(&o), None).unwrap();
     assert_eq!(s(&credit_of(&again), "partnerRef"), r);
     assert_eq!(before, usdt("30"));
     assert_eq!(balances(issuer, &o.user), usdt("80"));
-    // Another cardholder's figure is untouched.
     assert_eq!(balances(issuer, &uuid()), usdt("30"));
     assert_eq!(
         arr(&credited, "events")
@@ -512,7 +485,6 @@ fn records_who_bears_the_fraud_loss_from_the_partner_or_not_known_never_the_part
         ]
         .map(str::to_owned)
     );
-    // A closed case takes no further step, and the same decision again returns it.
     assert_eq!(
         s(&decide(&door, &id(&rep), "cardholder").unwrap(), "id"),
         id(&rep)
@@ -525,7 +497,6 @@ fn records_who_bears_the_fraud_loss_from_the_partner_or_not_known_never_the_part
         code_of(evidence(&door, &id(&rep), &format!("ev-{}", uuid()), "x")),
         "bank.card_dispute_state"
     );
-    // The database refuses a reported loss with no bearer.
     let err =
         b.db.client()
             .execute(
@@ -567,7 +538,6 @@ fn enforces_the_dispute_cap_above_it_refuses_blank_refuses_by_name_and_a_merchan
         "bank.card_dispute_cap_exceeded"
     );
     assert_eq!(s(&get(&b.door, &id(&big)), "state"), "opened");
-    // Exactly at the cap is within it.
     let at_cap = open(&b, "100");
     credit(&b.door, &id(&at_cap), None).unwrap();
     assert_eq!(
@@ -592,7 +562,6 @@ fn enforces_the_dispute_cap_above_it_refuses_blank_refuses_by_name_and_a_merchan
         code_of(decide(&blank_door, &id(&blank), "cardholder")),
         "bank.card_dispute_cap_unset"
     );
-    // An asset the cap leaves out is not published either.
     let usdc_door = b.rewired(Setup {
         issuer: sim(silent()),
         cap: cap(r#"{"USDC":"100"}"#),
@@ -669,7 +638,6 @@ fn with_no_card_partner_or_the_simulator_not_live_a_credit_refuses_by_name_nothi
         (s(&pc, "state"), s(&pc, "amount"), s(&pc, "partnerRef")),
         ("none".into(), "null".into(), "null".into())
     );
-    // A partner that refuses by name after the ask is written takes nothing: the ask is taken back.
     let refusing = Wrapped {
         inner: issuer,
         answer: Box::new(|_, _, _, _, _| {
@@ -689,9 +657,6 @@ fn with_no_card_partner_or_the_simulator_not_live_a_credit_refuses_by_name_nothi
         cap: cap(r#"{"USDT":"100"}"#),
         ..Setup::default()
     });
-    // The TypeScript test closes this case through `noCardIssuer` with its own stand-in terms (SILENT); wired as the
-    // service runs it, an issuer-less deployment reads its terms from the issuer, which refuses by name, so the case
-    // stays open there and closes on the TEST partner's terms.
     assert_eq!(
         code_of(decide(&none, &id(&o), "merchant")),
         "bank.no_card_issuer"
@@ -713,7 +678,6 @@ fn a_decision_for_the_cardholder_needs_the_partner_s_credit_first_once_a_decisio
         "bank.card_dispute_state"
     );
     assert_eq!(s(&get(&b.door, &id(&o)), "state"), "opened");
-    // A decision pinned and then interrupted (the partner call or the write failed) holds its outcome.
     b.db.client()
         .execute(
             "UPDATE bank.card_disputes SET decision_requested_outcome = 'merchant' WHERE id = $1::text::uuid",
@@ -776,7 +740,6 @@ fn a_step_key_is_one_step_the_same_key_for_another_step_refuses_and_a_typed_key_
         ))),
         "bank.card_dispute_invalid"
     );
-    // A support key that spells the decision's own key lives under `step:`, so the decision still closes the case.
     evidence(
         &b.door,
         &id(&o),
@@ -847,8 +810,6 @@ fn parses_the_cap_blank_is_unpublished_and_malformed_refuses_to_start() {
     );
 }
 
-/// The door's `ops.cardDispute*` calls: reads take `admin:read`, steps `support:ops`, and each step's actor is the
-/// signed-in operator. (No TypeScript test drives these through the router; this one shows the wiring.)
 #[test]
 fn support_works_a_case_through_the_door() {
     let Some(b) = bank() else { return };

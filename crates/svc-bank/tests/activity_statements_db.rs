@@ -1,18 +1,3 @@
-//! Part `statements` of slice `activity` against a real Postgres: the checks of `statements/statement-jobs.db.test.ts`
-//! (PF-statements-02, J-portfolio-11 #4, #5), each test named after the TypeScript test's words. A request is checked
-//! when asked, the same request is the same job, a worker that dies mid-render leaves a claim that lapses and is taken
-//! again on the same key, and the second file is byte for byte the file a direct download makes as of the same moment.
-//!
-//! The TypeScript reads its lines through a real `ActivityService` over stand-in ledger pages; here the feed is a stand-in
-//! `Collect` that answers the two lines that feed makes of those pages for every person (a manual transfer's debit of
-//! 2.25 USDT, money in, and its credit of 12.50 USDT, money out), within the range, asset and kinds asked, and that can
-//! be down (the feed's history unavailable) or hold its read for one person until the test opens it.
-//!
-//! Ported elsewhere or in part, with the reason: "background export settings" (both tests) are pure parsing, ported as
-//! unit tests in `src/activity/statements/jobs.rs`. "the worker makes queued jobs on its interval and stops": the
-//! interval, the stop and the "background exports are off" warning are the binary's timer (`timers.rs`, `main.rs`), not
-//! this part; here one pass of the worker (`run_statement_jobs`) makes the queued job, and a pass with background
-//! exports off makes nothing. Without `TEST_DATABASE_URL` each test skips; with `REQUIRE_POSTGRES=1` it fails.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -52,14 +37,12 @@ fn fresh() -> String {
     )
 }
 
-/// One person's read held until the test opens it: `entered` says the read began.
 struct Gate {
     who: String,
     entered: Mutex<Sender<()>>,
     open: Mutex<Receiver<()>>,
 }
 
-/// The feed: two posted lines for every person; `down` makes the read fail as an outage would.
 #[derive(Clone, Default)]
 struct Feed {
     down: Arc<AtomicBool>,
@@ -72,7 +55,6 @@ impl Collect for Feed {
         if let Some(g) = held {
             if g.who == user {
                 g.entered.lock().unwrap().send(()).unwrap();
-                // Opened, or the test gave up on it.
                 let _ = g.open.lock().unwrap().recv();
             } else {
                 *self.gate.lock().unwrap() = Some(g);
@@ -150,7 +132,6 @@ fn at(s: &str) -> Instant {
     js_date(s).unwrap()
 }
 
-/// `LONG`: a ledger export of a year that has ended.
 fn long() -> Request {
     Request {
         from: "2025-11-07T00:00:00.000Z".to_owned(),
@@ -190,7 +171,6 @@ fn claim(b: &BankDoor) -> Option<Job> {
     b.activity_deps(now(), jobs::claim).unwrap()
 }
 
-/// `renderNext` until it makes `id` or finds nothing.
 fn render_until(b: &BankDoor, id: &str) -> Option<Job> {
     let mut made = render_next(b);
     while made.as_ref().is_some_and(|j| j.id != id) {
@@ -341,7 +321,6 @@ fn makes_a_queued_job_and_hands_back_the_same_file_a_direct_download_makes_as_of
             direct.sha256.as_str()
         )
     );
-    // A stored file is handed back without its totals, as `download` builds it.
     assert!(file.to_json().get("totals").is_none());
 }
 
@@ -352,7 +331,6 @@ fn re_queues_a_job_whose_worker_died_mid_render_on_the_same_key_and_the_second_f
     let b = door(&db, Some(50), &Feed::default());
     let who = fresh();
     let job = create(&b, &who, &long(), now()).unwrap();
-    // A worker claims it and dies: nothing it would have written is written.
     let dead = claim_until(&b, &job.id).unwrap();
     assert_eq!(
         (dead.id.as_str(), dead.state.as_str(), dead.attempts),
@@ -364,7 +342,6 @@ fn re_queues_a_job_whose_worker_died_mid_render_on_the_same_key_and_the_second_f
         (made.id.as_str(), made.state.as_str(), made.attempts),
         (job.id.as_str(), "ready", 2)
     );
-    // Still one job for the request.
     assert_eq!(create(&b, &who, &long(), now()).unwrap().id, job.id);
     assert_eq!(list(&b, &who).len(), 1);
     let direct = export(&b, &who, &long(), job.created_at);
@@ -389,7 +366,6 @@ fn a_stale_worker_cannot_overwrite_the_claim_another_worker_took_after_its_lease
     std::thread::sleep(Duration::from_millis(120));
     let second = claim_until(&b, &job.id).unwrap();
     assert_eq!((second.id.as_str(), second.attempts), (job.id.as_str(), 2));
-    // The first worker comes back and tries to fail the job on its old claim: nothing changes.
     let touched = db
         .client()
         .query(
@@ -422,7 +398,6 @@ fn re_queues_on_an_activity_outage_after_a_wait_and_only_another_person_reads_as
         (job.id.as_str(), "queued", 1)
     );
     feed.down.store(false, Ordering::SeqCst);
-    // Not claimed again in the same breath: a brief outage cannot use every attempt at once.
     assert_ne!(render_next(&b).map(|j| j.id), Some(job.id.clone()));
     std::thread::sleep(Duration::from_millis(250));
     let made = render_until(&b, &job.id).unwrap();
@@ -537,14 +512,11 @@ fn a_background_pdf_is_the_direct_download_of_the_same_request_byte_for_byte_as_
 
 #[test]
 fn renews_its_claim_while_a_render_runs_so_a_long_render_is_not_taken_by_a_second_worker() {
-    // No race on wall time: the render is held by a gate the test opens, the claim's first lease is made to run out on
-    // purpose, and the second worker tries only once the renewal has put a whole fresh lease back.
     let Some(db) = setup() else { return };
     let lease_ms = 2_000;
     let held = Feed::default();
     let slow = door(&db, Some(lease_ms), &held);
     let other = door(&db, Some(lease_ms), &Feed::default());
-    // Make everything older first, so the slow worker claims this job.
     while render_next(&other).is_some() {}
     let who = fresh();
     let r = with(long(), |r| {
@@ -560,13 +532,11 @@ fn renews_its_claim_while_a_render_runs_so_a_long_render_is_not_taken_by_a_secon
         open: Mutex::new(open_rx),
     });
     let made = std::thread::scope(|s| {
-        // Owned here, so a failed check below drops it and the held read goes on rather than hang the test.
         let open_tx = open_tx;
         let making = s.spawn(|| render_until(&slow, &job.id));
         entered_rx
             .recv_timeout(Duration::from_secs(10))
             .expect("the render began");
-        // The first lease runs out: without a renewal, the next claim would take this job.
         let mut c = db.client();
         c.execute(
             "UPDATE bank.statement_jobs SET lease_until = now() - interval '1 second' WHERE id = $1::text::uuid",
@@ -583,8 +553,7 @@ fn renews_its_claim_while_a_render_runs_so_a_long_render_is_not_taken_by_a_secon
                 )
                 .unwrap()
                 .get(0);
-            #[allow(clippy::cast_precision_loss, reason = "a small lease")]
-            if left > (lease_ms / 2) as f64 {
+            if left > f64::from(i32::try_from(lease_ms / 2).unwrap()) {
                 break;
             }
             assert!(
@@ -615,7 +584,6 @@ fn the_worker_makes_queued_jobs_on_its_interval_and_stops() {
         r.to = "2026-11-05T00:00:00.000Z".to_owned();
     });
     let job = create(&b, &who, &r, now()).unwrap();
-    // Off, a pass makes nothing.
     let off = door(&db, None, &Feed::default());
     run_statement_jobs(&off, now()).unwrap();
     assert_eq!(list(&b, &who)[0].state, "queued");

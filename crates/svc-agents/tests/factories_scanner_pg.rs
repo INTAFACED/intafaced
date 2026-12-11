@@ -1,14 +1,3 @@
-//! The scanner's metered run (\`scanner.runSession\`) against a real Postgres (\`TEST_DATABASE_URL_AGENTS\` or
-//! \`TEST_DATABASE_URL\`, a server whose admin database name ends in \`_test\`), through the \`AgentsDoor\` with a signed
-//! principal, on the real runtime: each test in its own throwaway database migrated by the crate's own runner, the
-//! scanner's guardrail registered as boot registers it. Without a URL it skips; with \`REQUIRE_POSTGRES=1\` it fails.
-//!
-//! Ported from \`services/svc-agents/src/scanner/session-run.test.ts\` and \`run-session-route.test.ts\`, whose runtime is
-//! a double enforcing the real guardrail; here the runtime is the real one, so what the double counted (opens, tool
-//! calls, settles, closes) is read from the session and its action log. Two cases cannot be the real runtime's: "reports
-//! what the meter settled as decimal strings" hands the double two settlements, and a scanner run, which calls no engine,
-//! has no window to settle (the sum is \`settle_and_close\`'s, shared with every factory); "settles and closes even when
-//! the run throws" replaces the double's \`act\` with one that throws, which the real runtime has no seam for.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -43,7 +32,6 @@ use svc_agents::runtime::guardrails::{parse_guardrail, serialise_guardrail};
 const SECRET: &str = "placeholder-agents-factories-scanner-edge-secret";
 const USER: &str = "11111111-1111-4111-8111-111111111111";
 
-/// 2026-08-07T12:00:00Z, the TypeScript's \`NOW\`.
 fn now() -> Instant {
     Instant(1_786_104_000_000)
 }
@@ -58,7 +46,6 @@ fn law(max_signals: u32, tools: &str) -> String {
 
 const SEALED: &str = r#"{"published":true,"p0_11":"sealed","allowedInputs":["last","volume24h","change24hBps"],"rankingRecipeId":"abs_change_x_log_volume"}"#;
 
-/// \`ticker(marketId, overrides)\`.
 fn ticker(market: &str) -> Ticker {
     Ticker {
         market_id: market.to_owned(),
@@ -75,7 +62,6 @@ fn with(mut t: Ticker, f: impl FnOnce(&mut Ticker)) -> Ticker {
     t
 }
 
-/// \`SpotTickersPort\`: \`sample\` answers the rows, a failure, or an \`AgentError\`'s code; it counts its calls.
 struct Port {
     rows: Result<Vec<Ticker>, Option<String>>,
 }
@@ -97,7 +83,6 @@ fn ports(rows: Result<Vec<Ticker>, Option<String>>) -> Factories {
     }
 }
 
-/// \`MemoryEventBus\`: what was published, in order.
 #[derive(Default, Clone)]
 struct FakeBus(Arc<Mutex<Vec<String>>>);
 
@@ -121,7 +106,6 @@ impl World {
         Some(World { db })
     }
 
-    /// The scanner's guardrail with another action budget (\`fake.guardrail.limits.maxActionsPerSession = n\`).
     fn budget(&self, actions: i64) {
         let raw = svc_agents::factories::scanner::guardrail().unwrap();
         let mut g = parse_guardrail(&serialise_guardrail(&raw)).unwrap();
@@ -178,7 +162,6 @@ impl World {
         self.db.client().query(sql, &[]).unwrap()
     }
 
-    /// Sessions opened, and how many are closed.
     fn sessions(&self) -> (i64, i64) {
         let r = &self.rows(
             "SELECT count(*)::bigint, count(*) FILTER (WHERE status = 'closed')::bigint FROM agents.agent_sessions",
@@ -186,7 +169,6 @@ impl World {
         (r.get(0), r.get(1))
     }
 
-    /// Every action row's \`kind:status:tool\`, in order.
     fn log(&self) -> Vec<String> {
         self.rows("SELECT kind::text, status::text, coalesce(tool, '') FROM agents.agent_actions ORDER BY occurred_at, sequence")
             .iter()
@@ -252,7 +234,6 @@ fn ticker_json(t: &Ticker) -> Json {
     ])
 }
 
-/// \`scanner.runSession\` as a person who may execute: the answer's data, or its HTTP status and error message.
 fn run_as(
     door: &AgentsDoor,
     scopes: &[&str],
@@ -264,7 +245,6 @@ fn run_as(
         r#"{{"plane":"live","signalInputsLaw":{SEALED},"tickers":{tickers},"now":"2026-08-07T12:00:00.000Z"}}"#
     ))
     .unwrap();
-    // The extra fields replace the base's or are added, in place.
     let over = json::parse(&format!("{{{}}}", extra.trim_start_matches(','))).unwrap();
     let (Json::Object(mut fields), Json::Object(extra)) = (base, over) else {
         panic!("objects")
@@ -325,7 +305,6 @@ fn markets(v: &Json) -> Vec<String> {
     signals.iter().map(|s| text(s, "marketId")).collect()
 }
 
-/// The free refusal: nothing opened, nothing billed.
 fn unmetered(w: &World, v: &Json) {
     let m = field(v, "metering");
     assert_eq!(field(m, "sessionId"), &Json::Null);
@@ -335,9 +314,6 @@ fn unmetered(w: &World, v: &Json) {
 
 const TICK: &str = "tool_call:executed:trade.ticker";
 
-// ── session-run.test.ts ─────────────────────────────────────────────────────
-
-/// "ranks through the runtime, then settles and closes the session".
 #[test]
 fn ranks_through_the_runtime_then_settles_and_closes_the_session() {
     let w = world_or_skip!();
@@ -360,7 +336,6 @@ fn ranks_through_the_runtime_then_settles_and_closes_the_session() {
     assert!((num(&r, "tickersAccepted") - 2.0).abs() < f64::EPSILON);
     assert!(num(&r, "tickersRefusedByTool").abs() < f64::EPSILON);
     assert!(num(&r, "tickersRefusedByGuardrail").abs() < f64::EPSILON);
-    // One audited tool call per ticker, inside one session opened and closed.
     assert_eq!(
         w.log(),
         [
@@ -377,7 +352,6 @@ fn ranks_through_the_runtime_then_settles_and_closes_the_session() {
     assert_eq!(field(m, "sessionClosed"), &Json::Bool(true));
 }
 
-/// "bills zero for a run that never called the engine, and does not invent a charge".
 #[test]
 fn bills_zero_for_a_run_that_never_called_the_engine() {
     let w = world_or_skip!();
@@ -391,7 +365,6 @@ fn bills_zero_for_a_run_that_never_called_the_engine() {
     assert_eq!(windows, 0, "no usage window was opened");
 }
 
-/// "refuses a dark plane before opening a metered session" (and the route's "says it billed nothing").
 #[test]
 fn refuses_a_dark_plane_before_opening_a_metered_session() {
     let w = world_or_skip!();
@@ -402,7 +375,6 @@ fn refuses_a_dark_plane_before_opening_a_metered_session() {
     unmetered(&w, &r);
 }
 
-/// "D26-P1-A3: refuses blank P0-11 signal-inputs law before opening a session".
 #[test]
 fn refuses_blank_p0_11_before_opening_a_session() {
     let w = world_or_skip!();
@@ -416,8 +388,6 @@ fn refuses_blank_p0_11_before_opening_a_session() {
     unmetered(&w, &r);
 }
 
-/// "refuses an unpublished tier law before opening a metered session", and "when the tier does not grant the ticker
-/// tool".
 #[test]
 fn refuses_a_closed_tier_before_opening_a_metered_session() {
     let w = world_or_skip!();
@@ -438,8 +408,6 @@ fn refuses_a_closed_tier_before_opening_a_metered_session() {
     unmetered(&w, &r);
 }
 
-/// "live HTTP tickers without published limit refuses tickers_limit_unset", "live without a tickers port", "live
-/// empty port" and "live throwing port": each refuses before a session.
 #[test]
 fn a_live_read_that_fails_refuses_before_a_session() {
     let w = world_or_skip!();
@@ -460,13 +428,11 @@ fn a_live_read_that_fails_refuses_before_a_session() {
         let r = run(&door, std::slice::from_ref(&invented));
         assert_eq!(text(&r, "reason"), reason);
         unmetered(&w, &r);
-        // Body tickers are not live truth: with no port they are not ranked either.
         let r = run(&door, &[]);
         assert_eq!(text(&r, "reason"), reason);
     }
 }
 
-/// "live rank uses port samples and ignores invented request-body tickers".
 #[test]
 fn live_rank_uses_port_samples_and_ignores_invented_body_tickers() {
     let w = world_or_skip!();
@@ -481,7 +447,6 @@ fn live_rank_uses_port_samples_and_ignores_invented_body_tickers() {
     assert_eq!(markets(&r), ["eth-usdt"]);
 }
 
-/// "drops a ticker the data tool refuses instead of filling it in".
 #[test]
 fn drops_a_ticker_the_data_tool_refuses_instead_of_filling_it_in() {
     let w = world_or_skip!();
@@ -498,13 +463,11 @@ fn drops_a_ticker_the_data_tool_refuses_instead_of_filling_it_in() {
     let r = run(&door, &[]);
     assert_eq!(text(&r, "status"), "ok");
     assert!((num(&r, "tickersAccepted") - 1.0).abs() < f64::EPSILON);
-    // The stale row is the only one the tool saw and refused; the null last never reached it.
     assert!((num(&r, "tickersRefusedByTool") - 1.0).abs() < f64::EPSILON);
     assert_eq!(markets(&r), ["btc-usdt"]);
     assert_eq!(w.log().iter().filter(|l| *l == TICK).count(), 2);
 }
 
-/// "refuses the whole run when every ticker was refused — no invented list".
 #[test]
 fn refuses_the_whole_run_when_every_ticker_was_refused() {
     let w = world_or_skip!();
@@ -519,11 +482,9 @@ fn refuses_the_whole_run_when_every_ticker_was_refused() {
     assert_eq!(text(&r, "status"), "refuse");
     assert_eq!(text(&r, "reason"), "no_live_tickers");
     assert!((num(&r, "tickersRefusedByTool") - 1.0).abs() < f64::EPSILON);
-    // The session it opened is still settled and closed.
     assert_eq!(w.sessions(), (1, 1));
 }
 
-/// "counts a guardrail refusal instead of ranking around it".
 #[test]
 fn counts_a_guardrail_refusal_instead_of_ranking_around_it() {
     let w = world_or_skip!();
@@ -550,7 +511,6 @@ fn counts_a_guardrail_refusal_instead_of_ranking_around_it() {
     assert_eq!(w.sessions(), (1, 1));
 }
 
-/// "honours the tier depth cap rather than the caller".
 #[test]
 fn honours_the_tier_depth_cap_rather_than_the_caller() {
     let w = world_or_skip!();
@@ -572,7 +532,6 @@ fn honours_the_tier_depth_cap_rather_than_the_caller() {
     assert_eq!(markets(&r).len(), 1);
 }
 
-/// "only ever asks for the declared read tool — never a money-write one".
 #[test]
 fn only_ever_asks_for_the_declared_read_tool() {
     let w = world_or_skip!();
@@ -589,10 +548,6 @@ fn only_ever_asks_for_the_declared_read_tool() {
     assert_eq!(tools, ["trade.ticker"]);
 }
 
-// ── run-session-route.test.ts ───────────────────────────────────────────────
-
-/// "requires agents:execute — a read-only principal cannot run a metered scan", and "AG-sessions-01: a body naming
-/// its own tier or law is rejected before the gate".
 #[test]
 fn a_read_only_principal_or_a_body_naming_its_tier_is_refused() {
     let w = world_or_skip!();

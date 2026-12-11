@@ -70,9 +70,7 @@ export function VenueSpotDesk({
 }: {
   status: VenueUp;
   market: VenueMarket;
-  /** The venue's listed markets: an order's own market rules when it is changed, and which orders are spot. */
   markets?: readonly VenueMarket[];
-  /** A layout of the desk's parts (the new desk's frame, `PerpsFrame`); absent, today's DeskTemplate arrangement. */
   frame?: DeskFrame;
 }) {
   const { t } = spotVenueCopy.useCopy();
@@ -85,35 +83,27 @@ export function VenueSpotDesk({
   const [type, setType] = useState<VenueOrderType>('limit');
   const [ticketSide, setTicketSide] = useState<VenueSide>('buy');
   const { tif, setTif, sizeUnit } = useSpotDefaults(market);
-  // Good till date (J-cex-spot-03 #7): the expiry the person picks, as the field holds it; a past time places nothing.
   const [expiry, setExpiry] = useState('');
   const expireAt = tif === 'GTD' && expiryIsFuture(expiry, Date.now()) ? expiryOf(expiry) : null;
   const [tab, setTab] = useState<'open' | 'history' | 'positions'>('open');
   const [lastResult, setLastResult] = useState<ActionResult | null>(null);
   const [cancelledKeys, setCancelledKeys] = useState<Array<{ key: string; clientOrderId: string }>>([]);
-  // Orders placed elsewhere that this page cancelled by their client id: listed as the venue reads them, Cancelled, as
-  // the ones it placed are (J-cex-spot-06 #7: the same state words on the desk as in the history).
   const [cancelledElsewhere, setCancelledElsewhere] = useState<string[]>([]);
   const [dialog, setDialog] = useState<'deposit' | 'withdraw' | null>(null);
   const [withdrawalNonce, setWithdrawalNonce] = useState<string | null>(null);
   const [editing, setEditing] = useState<VenueOrder | null>(null);
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
-  // Flatten (J-cex-spot-05 #8): the sell ticket is filled with all the free base as a market sell and its review opened.
-  // A ladder click, a chart Buy or Sell and one-click close (J-charts-desk-14) fill a ticket the same way.
   const buyHandle = useRef<TicketHandle>(null);
   const sellHandle = useRef<TicketHandle>(null);
   const flattenHandle = sellHandle;
   const openTicket = useRef<(() => void) | null>(null);
   const placedKeys = useMemo(() => (owner ? heldKeys(owner) : null), [owner]);
-  // Orders with no definite answer yet (J-cex-spot-02 #3, #4): kept across a reload; while one is listed, no new order goes.
   const pendingStore = useMemo(() => (owner ? pendingOrders(owner) : null), [owner]);
-  // Read from this tab's store when the owner's store changes (during render, so a reload shows them at once).
   const [pendingOf, setPendingOf] = useState(() => ({ store: pendingStore, list: pendingStore?.list() ?? [] }));
   if (pendingOf.store !== pendingStore) setPendingOf({ store: pendingStore, list: pendingStore?.list() ?? [] });
   const pending = pendingOf.store === pendingStore ? pendingOf.list : (pendingStore?.list() ?? []);
   const setPending = (list: PendingOrder[]) => setPendingOf({ store: pendingStore, list });
   const [found, setFound] = useState<string | null>(null);
-  // The keys of orders the venue has since named: each side's ticket lets go of a key it still holds for one.
   const [settledKeys, setSettledKeys] = useState<string[]>([]);
   const tags = useMemo(() => (owner ? heldTags(owner) : null), [owner]);
   const tagOf = (clientOrderId: string) => tags?.get(clientOrderId);
@@ -122,8 +112,6 @@ export function VenueSpotDesk({
     ...cancelledKeys,
     ...cancelledElsewhere.map((clientOrderId) => ({ key: '', clientOrderId })),
   ]);
-  // The orders behind the venue's own fills on this market (newest last), and any this page placed: the filled ones
-  // are listed under Trade history, Filled, read from the venue by client id.
   const filledIds = [
     ...new Set([
       ...(account.fills.data?.value ?? [])
@@ -135,9 +123,7 @@ export function VenueSpotDesk({
   ];
   const filled = useFilledOrders(owner, filledIds, account.openOrders.data?.value ?? null, cancelledKeys);
   const finished = finishedSpotOrders([...cancelled, ...filled], markets);
-  // The owner's market price protection, as svc-trade answers it with the venue's best prices; blank refuses a market order.
   const cap = best.data?.slippageCapBps ?? null;
-  // A market order needs both owner values: the price protection and the spread limit. Either blank: "protection not set".
   const spreadSet = best.data?.spreadLimitBps?.known === true;
   const capSet = cap?.known === true && spreadSet;
   const openingWindowEndsMs = market.openingWindowEndsAt ? Date.parse(market.openingWindowEndsAt) : Number.NaN;
@@ -161,8 +147,6 @@ export function VenueSpotDesk({
     if (!order.venueClientOrderId) return 'refused';
     const key = placedKeys?.get(order.venueClientOrderId) ?? cancelledKeys.find((c) => c.clientOrderId === order.venueClientOrderId)?.key;
     if (!key) {
-      // An order this page did not place (another tab or device): named by the venue's client id, where the venue
-      // cancels by it in a signed action.
       if (!owner || (status.cancelsPerAction ?? 0) < 1) return 'refused';
       const id = order.venueClientOrderId;
       const batch = await run(
@@ -181,25 +165,19 @@ export function VenueSpotDesk({
     account.reload();
     return cancelOutcome(answer);
   }
-  // The DOM (J-charts-desk-14), bound to this desk's market: open or not and its ladder and tape settings are kept per
-  // device, as on today's desk; the symbol is never kept, so another market re-binds it with the same settings.
   const { timeZone, quickSizes } = usePreferences();
   const [dom, setDom] = useDeviceSetting<DomSetting>('trade-desk-dom', DEFAULT_DOM, isDomSetting);
   const toggleDom = () => setDom((now) => ({ ...now, open: !now.open }));
   const closeDom = () => setDom((now) => ({ ...now, open: false }));
-  // Instant placement: the account's own `trade.instant`, as on today's desk. Off, every click opens the venue review.
   const instant = useInstantPlacement();
-  // The amount a ladder click or a chart Buy or Sell puts on the ticket.
   const [clickAmount, setClickAmount] = useState('');
   const bestBid = best.data?.value.bid ?? null;
   const bestAsk = best.data?.value.ask ?? null;
-  // Prices on the chart, its Buy and Sell keys and the DOM at the step the venue takes at today's price.
   const shownStep = shownMarketAt(market, bestBid ?? bestAsk).tickSize;
   const shown = useMemo(() => ({ ...market, tickSize: shownStep }), [market, shownStep]);
   const flowMarket = useMemo(() => flowMarketOf(shown), [shown]);
-  const reference = useMemo(() => (best.data ? { bestBid, bestAsk } : null), [best.data !== null, bestBid, bestAsk]); // eslint-disable-line react-hooks/exhaustive-deps -- a new read with the same prices keeps the same reference, so the chart group does not redraw
-  /** A draft from the DOM or the chart on one side's ticket: a limit at its price or a market order at the protection's
-   * worst price. It opens the venue review unless it is a limit, instant placement is on and `instantOk`. */
+  const hasBest = best.data !== null;
+  const reference = useMemo(() => (hasBest ? { bestBid, bestAsk } : null), [hasBest, bestBid, bestAsk]);
   const pick = (side: VenueSide, kind: VenueOrderType, price: string, amount: string, instantOk = true) => {
     if (!offeredTypes.includes(kind)) return;
     setType(kind);
@@ -216,16 +194,13 @@ export function VenueSpotDesk({
   const onLadderPick = (p: LadderPick) =>
     pick(p.side, 'limit', p.price, clickAmountOk(clickAmount, market.lotSize) ? clickAmount.trim() : '');
   const onChartTrade = (p: ChartPick) => pick(p.side, p.type, p.price, p.amount);
-  // A book level or a print clicked: its price on both limit tickets, the sizes kept, nothing sent.
   const onPickPrice = (at: string) =>
     offeredTypes.includes('limit') && (setType('limit'), buyHandle.current?.price(at), sellHandle.current?.price(at));
-  // An order placed on the chart itself (J-charts-desk-15): its key kept as the ticket's are, so the desk's Cancel names it.
   const chartPlaced = (intent: OrderIntent, answer: ActionResult) => {
     if ((answer.kind === 'outcome' || answer.kind === 'unknown') && answer.clientOrderId)
       placedKeys?.set(answer.clientOrderId, intent.clientOrderKey);
     account.reload();
   };
-  // One-click close: every free lot of the base sold as a limit at the venue's best bid, the price the button shows.
   const freeBase = account.balances.data?.value.find((b) => b.asset === market.baseAsset)?.free ?? null;
   const closable = freeBase === null ? null : (flattenable(freeBase, market.lotSize) ?? '');
   const notOffered: RefusedChartType[] = OTHER_ORDER_TYPES.filter((x) => !market.orderTypes.includes(x)).map((x) => ({
@@ -241,7 +216,6 @@ export function VenueSpotDesk({
       if (tag) tags?.set(answer.clientOrderId, tag);
     }
     if (answer.kind === 'unknown' && answer.clientOrderId && pendingStore) {
-      // No definite answer: the order is looked up on the venue by its client id, and nothing new is sent meanwhile.
       const signature = keptSignature(intent.clientOrderKey) ?? pendingStore.list().find((p) => p.key === intent.clientOrderKey)?.signature;
       pendingStore.add({ clientOrderId: answer.clientOrderId, key: intent.clientOrderKey, intent, ...(signature ? { signature } : {}) });
       setPending(pendingStore.list());
@@ -250,7 +224,6 @@ export function VenueSpotDesk({
       const answeredId = answer.kind === 'outcome' ? answer.clientOrderId : null;
       const wasPending = answeredId ? pendingStore?.list().find((p) => p.clientOrderId === answeredId) : undefined;
       if (answer.kind === 'outcome' && wasPending && pendingStore) {
-        // The same order sent again was answered definitely: it is named as the look-up names it, and the draft let go.
         pendingStore.remove(wasPending.clientOrderId);
         setPending(pendingStore.list());
         setSettledKeys((now) => [...now, wasPending.key]);
@@ -269,7 +242,6 @@ export function VenueSpotDesk({
     setFound(t('Pending found', { id: entry.clientOrderId, status: word(v, 'status', order.status) }));
     account.reload();
   };
-  // The same order again under the same key: the same signed bytes when this tab kept them, so the wallet is not asked.
   const sendAgain = async (entry: PendingOrder) =>
     placed(
       entry.intent,
@@ -567,7 +539,6 @@ export function VenueSpotDesk({
         dialogs={dialogs}
       />
     );
-  // No market list or book column: the market panel holds ticker, chart, book and tape; the ticket and account beside it.
   return (
     <div className="xd" data-testid="if-desk" data-market={market.symbol} data-venue="on">
       <DeskTemplate

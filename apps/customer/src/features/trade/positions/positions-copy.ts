@@ -1,7 +1,5 @@
 import { defineCopy } from '../../../shared/i18n';
 
-// The desk's Positions panel, its All venues tab (J-derivatives-05). English source; curly apostrophes on purpose. No venue brand is written here: a
-// venue's name is the one its own status names. Every figure on the page is the venue's own, with its time.
 export const positionsCopy = defineCopy('trade.positions', {
   lead: 'Your futures positions on every connected venue, as each venue reports them, each figure with the time the venue gave it. The venue holds the margin and liquidates under its own rules; INTAFACED holds none of it.',
   connectFirst: 'Connect the wallet that owns your venue accounts to see their positions.',

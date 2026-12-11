@@ -1,4 +1,3 @@
-// volt-room: /view
 import { copy, t as copyText, Text } from './copy';
 import { useMemo, useState } from 'react';
 import { Button, Checkbox, Segmented, Select } from '@intafaced/ui/lit';
@@ -20,7 +19,6 @@ import { useAccountViewStatus } from './ViewSync';
 import { customerCopyCoverage, useCopyRevision } from '../../shared/i18n';
 import { canonicalUiLocale, uiLocales, uiLocaleDescriptor, uiDirection } from '../../shared/locale';
 
-/** The futures desk keeps its own settings (its display, order and chart pages): the way there, where the desk is on. */
 function DeskSettingsLink() {
   const { t } = tradingSettingsCopy.useCopy();
   const venue = useVenueMode();
@@ -44,7 +42,6 @@ export function View() {
   const currentSave = saved?.snapshot === preferences && saved.observation === observation ? saved : null;
   const current = copy.forLocale(preferences.language);
   const descriptor = uiLocaleDescriptor(preferences.language);
-  // Only languages with written copy are a real choice; the rest would show English under a foreign name.
   const offeredLocales = useMemo(
     () =>
       uiLocales.filter(

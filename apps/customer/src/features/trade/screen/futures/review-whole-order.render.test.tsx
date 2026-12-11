@@ -1,7 +1,4 @@
 // @vitest-environment happy-dom
-// The futures review says the whole order and holds it as a single order is held: a split never drops the stop
-// loss or take profit typed, a split waits for the daily loss limit's "open it anyway" like a single order, and the review
-// names the side, a limit's price and the stop and target it attaches, from the order it sends.
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -17,7 +14,6 @@ const { ASOF, mockState, preview, bestPrices, routePreview, run, createProtectio
   mockState: { markets: [], best: { bid: '89990', ask: '90000' }, unpolled: [] } as {
     markets: VenueMarket[];
     best: { bid: string | null; ask: string | null };
-    /** Contracts whose best-price poll has not answered yet: only the fresh read at review knows their price. */
     unpolled: string[];
   },
   preview: vi.fn(),
@@ -25,19 +21,17 @@ const { ASOF, mockState, preview, bestPrices, routePreview, run, createProtectio
   routePreview: vi.fn(),
   run: vi.fn(),
   createProtection: vi.fn(),
-  /** The person's daily loss limit as the desk reads it; null: never set. */
   loss: { view: null as unknown },
 }));
 
-// ETH-PERP's book sits far from BTC-PERP's, so a worst price carried over from the other contract shows.
 const bestOf = (symbol: string) => (symbol === 'ETH-PERP' ? { bid: '2999', ask: '3000' } : mockState.best);
 
-// The daily loss limit's read (J-derivatives-35), as the test sets it.
 vi.mock('../../risk/daily-loss-source', async (original) => ({
   ...(await original<typeof import('../../risk/daily-loss-source')>()),
   useDailyLoss: () => (loss.view === null ? { status: 'empty' } : { status: 'ready', data: loss.view }),
+  useCoolDown: () => ({ status: 'empty' }),
+  useTradeLimit: () => ({ status: 'empty' }),
 }));
-// The module's own useFreshAsOf and useFreshStep stay: the desk's panels read their clocks through them.
 vi.mock('../../venue/shared-read', async (original) => ({
   ...(await original<typeof import('../../venue/shared-read')>()),
   useVenueRead: (_fn: unknown, key: string) => {
@@ -156,7 +150,6 @@ let root: Root | null = null;
 beforeEach(() => {
   host = document.createElement('div');
   document.body.append(host);
-  // The cap of 0.005 BTC an order splits a 0.01 order in two; the venue judges triggers on its mark.
   mockState.markets = [{ ...BTC, triggerSources: ['mark'] }];
   mockState.best = { bid: '89990', ask: '90000' };
   mockState.unpolled = [];
@@ -208,7 +201,6 @@ async function press(b: HTMLButtonElement) {
   });
 }
 
-/** Limit, 58000, 0.01 under a mark of 90000: one order on BTC-PERP, or two on a market capped at 0.005 an order. */
 async function limitLong(size = '0.01') {
   await chooseType('Limit');
   type(ticketField('Price'), '58000');
@@ -216,7 +208,6 @@ async function limitLong(size = '0.01') {
 }
 const capped = () => (mockState.markets = [{ ...BTC, triggerSources: ['mark'], maxOrderQty: '0.005' }]);
 
-/** An advisory limit of 100 USDC, already reached today. */
 const REACHED = {
   venue: { id: 'hyperliquid', name: 'TEST Venue', test: true },
   owner: '0x1111111111111111111111111111111111111111',

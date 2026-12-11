@@ -1,30 +1,3 @@
-//! Slice `cards`' reads (`cards.authorizations`, `cards.recurring`, `cards.cashback`, `cards.payFrom`,
-//! `cards.setPayFromOrder`, `cards.partnerHeld`) against the Rust door on a real Postgres. Ports the checks of the
-//! TypeScript's suites that fall on these calls, each test named after the TypeScript test's words:
-//! `cards/pay-from.money.test.ts` (whole), `pay-from-holds.money.test.ts` (Pay from's quotes, and the read parts of #3
-//! and #6), `card-partner-held.money.test.ts` (the partner-held view, the view while frozen, and the doors a journey
-//! uses), `card-cashback-tier.money.test.ts` (the summary's parts), `partner-terms.test.ts` ("Pay from names the real
-//! blocker first"; the pure `payFromAssets` and owner-list checks are unit tests in `src/cards/reads.rs`) and
-//! `cards.test.ts` ("never returns one user's authorisations under another user's card id"). A TypeScript call through
-//! the router is a door call here; a call on `CardService` is the slice's own function (`svc_bank::cards::reads`),
-//! given the dependencies the door gives it (`BankDoor::cards_deps`).
-//!
-//! The authorisations, settlements, conversions, refunds and cashback records the TypeScript makes through
-//! `authorize`, `capture`, `refund` and the cashback pay (slice `card-ops`, not ported) are written straight into
-//! `bank.card_authorizations`, `card_settlements`, `card_conversions`, `card_partner_refunds` and `card_cashback`
-//! here, as those moves leave them; a hold the TEST partner card took is put into its book (`CardHoldBook`) as its
-//! hold instruction leaves it. The door reads a book no instruction has written to until `card-ops` keeps one in the
-//! slice's wiring, so a hold's report is read through the slice's function with the book that holds it.
-//!
-//! Not ported, with the reason: the instruction halves of these suites (authorise, capture, release, refund, expiry,
-//! the freeze and the stop on each, the cashback pay, the reconciliation) are `card-ops`'; `partner-card-holds.test.ts`
-//! tests those instructions, and its read side (`figures`, `holdState`, the run-out at the hold time) is the unit test
-//! in `src/cards/reads.rs`; the issuer that answers a balance read with odd figures or throws is a unit test of
-//! `reported_balances` there (the Rust issuer's TEST figures are held to plain decimals at boot, `terms.rs`); the
-//! ledger-journal assertions ("the ledger posts nothing") have nothing to hold, as no ledger call is in these reads;
-//! `owner-list-limit-unset.test.ts` reads TypeScript source (its runtime refusal is the door test below);
-//! `cards.reachable`, `cards-procedures` and `sovereign-card-product` list authorisations made by `authorize`.
-//! Without `TEST_DATABASE_URL` each test skips; with `REQUIRE_POSTGRES=1` it fails.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -71,9 +44,7 @@ const INTERNAL: &str = "a-bank-cards-reads-db-internal-secret-ok";
 const ADA: &str = "11111111-1111-4111-8111-111111111111";
 const OTHER: &str = "22222222-2222-4222-8222-222222222222";
 const RW: &[&str] = &["bank:read", "bank:write"];
-/// pay-from.money.test.ts's `AT`, the door's clock.
 const AT: &str = "2026-11-08T12:00:00.000Z";
-/// pay-from-holds.money.test.ts's `AT`.
 const AT_HOLDS: &str = "2026-11-17T08:00:00.000Z";
 
 fn at(iso: &str) -> Instant {
@@ -92,7 +63,6 @@ fn strings(l: &[&str]) -> Vec<String> {
     l.iter().map(|s| (*s).to_owned()).collect()
 }
 
-/// pay-from.money.test.ts's `PARTNER`: partner_holds, spends USDC, BTC and USD, reports 30, 0.01 and 50.
 fn partner() -> PartnerTerms {
     sim_partner_for(
         Some(
@@ -104,7 +74,6 @@ fn partner() -> PartnerTerms {
     .unwrap()
 }
 
-/// `QUOTING`: the TEST partner card quoting its own TEST rates, 1 BTC in 65000.5 USDC, nothing for USD.
 fn quoting() -> PartnerTerms {
     PartnerTerms {
         rates: Some(PartnerRates {
@@ -115,7 +84,6 @@ fn quoting() -> PartnerTerms {
     }
 }
 
-/// pay-from-holds.money.test.ts's `PARTNER`: as above, 1 BTC quoted at 50000 USDC and 1 USD at 1.
 fn holds_partner() -> PartnerTerms {
     PartnerTerms {
         rates: Some(PartnerRates {
@@ -129,9 +97,6 @@ fn holds_partner() -> PartnerTerms {
     }
 }
 
-// ---------------------------------------------------------------------------------------------------------------
-// Stand-ins: svc-ledger's posting freeze, svc-identity's rank perks.
-
 struct Posting(Mutex<bool>);
 
 impl Freeze for Posting {
@@ -143,7 +108,6 @@ impl Freeze for Posting {
     }
 }
 
-/// `memoryRankTier`: a fixed tier per person, `none` for anyone else.
 struct Ranks(BTreeMap<String, String>);
 
 impl RankTier for Ranks {
@@ -164,12 +128,8 @@ impl RankTier for RankDown {
     }
 }
 
-// ---------------------------------------------------------------------------------------------------------------
-// The door and its wiring.
-
 struct Setup {
     issuer: Issuer,
-    /// The TEST partner on the stack (its switches, and so its partner card).
     test_partner: bool,
     custody_layer: &'static str,
     posting: bool,
@@ -254,7 +214,6 @@ impl Bank {
         self.door.cards_deps(at(now), f)
     }
 
-    /// `cards.issue` as the slice does it: a card on `asset`, settling in `settlement` (its own asset when `None`).
     fn card(&self, user: &str, asset: &str, settlement: Option<&str>) -> String {
         let id = uuid();
         self.deps(AT, |d| {
@@ -275,14 +234,12 @@ impl Bank {
     }
 }
 
-/// An authorisation as `authorize` leaves it (slice `card-ops`): its id.
 struct Auth<'a> {
     card: &'a str,
     reference: &'a str,
     amount: &'a str,
     decision: &'a str,
     decline: Option<&'a str>,
-    /// `ledger` or `partner`.
     book: &'a str,
     merchant: Option<&'a str>,
     recurring: bool,
@@ -344,7 +301,6 @@ fn authorize(b: &Bank, a: &Auth<'_>) -> String {
     id
 }
 
-/// A hold the TEST partner card took for an authorisation, as its hold instruction leaves the book.
 #[allow(
     clippy::too_many_arguments,
     reason = "a test helper: each argument is one field of the hold"
@@ -384,7 +340,6 @@ fn take_hold(
     );
 }
 
-/// The partner's capture of a hold, as its capture instruction leaves the book.
 fn capture_hold(book: &Mutex<CardHoldBook>, authorization: &str, amount: &str) {
     let take = parse_amount(amount).unwrap();
     let mut b = book.lock().unwrap();
@@ -409,9 +364,6 @@ fn code(r: &Refusal) -> String {
         other => panic!("not a bank refusal: {other:?}"),
     }
 }
-
-// ---------------------------------------------------------------------------------------------------------------
-// The wire.
 
 fn person(user: &str, scopes: &[&str]) -> Vec<(String, String)> {
     let raw = Json::obj([
@@ -471,7 +423,6 @@ impl Answer {
             _ => "ok".to_owned(),
         }
     }
-    /// `rejects.toMatchObject({ cause: { code } })`.
     fn cause(&self) -> String {
         match self.data("cause").and_then(|c| c.get("code").cloned()) {
             Some(Json::String(c)) => c,
@@ -538,7 +489,6 @@ fn arr(j: &Json) -> Vec<Json> {
     }
 }
 
-/// Each Pay from row as `(assetId, state, partnerBalance, rate, rateAsOf)`.
 fn rows(view: &Json) -> Vec<[String; 5]> {
     arr(view.get("assets").unwrap())
         .iter()
@@ -562,10 +512,8 @@ fn r5(a: &str, b: &str, c: &str, d: &str, e: &str) -> [String; 5] {
     [a, b, c, d, e].map(str::to_owned)
 }
 
-/// A replaced `quote` read.
 type QuoteFn = Box<dyn Fn(&str) -> Option<Result<Option<Quote>, Refusal>>>;
 
-/// The TEST partner card with one read replaced: `quote` or `figures`.
 struct Swapped<'a> {
     base: reads::TestCardHolds<'a>,
     quote: Option<QuoteFn>,
@@ -586,7 +534,6 @@ impl HoldReads for Swapped<'_> {
     }
 }
 
-/// `payFrom` through the slice, at `now`, with the TEST partner card's book `book` (or a replaced read).
 fn pay_from_with(b: &Bank, now: &str, book: &Mutex<CardHoldBook>, quote: Option<QuoteFn>) -> Json {
     b.deps(now, |d| {
         let base = reads::test_card_holds(d, book).unwrap();
@@ -595,10 +542,6 @@ fn pay_from_with(b: &Bank, now: &str, book: &Mutex<CardHoldBook>, quote: Option<
     })
 }
 
-// ===============================================================================================================
-// pay-from.money.test.ts: Pay from (J-bank-29 #1 #2).
-
-/// The journey's card: it draws on USDT, which the partner cannot spend from, and settles in USDC.
 fn pay_from_bank(issuer_terms: PartnerTerms, test_partner: bool) -> Option<(Bank, String)> {
     let b = bank_with(Setup {
         issuer: Issuer::sim(issuer_terms),
@@ -622,9 +565,7 @@ fn each_offered_asset_carries_the_partner_balance_and_the_partners_quoted_rate_w
         vec![
             r5("USDC", "offered", "30", "1", AT),
             r5("BTC", "offered", "0.01", "65000.5", AT),
-            // The partner quotes nothing for USD: the rate is null ("not known"), not 0 and not 1.
             r5("USD", "offered", "50", "null", "null"),
-            // The person's USDT card: the partner cannot spend from it, so no balance or rate is shown for it.
             r5("USDT", "not_offered", "null", "null", "null"),
         ]
     );
@@ -655,7 +596,6 @@ fn a_partner_that_reports_no_balances_and_quotes_no_rates_reads_each_not_known()
 #[test]
 fn the_markets_price_never_stands_in_for_the_partners_quote_and_a_quote_that_is_not_a_positive_decimal_reads_not_known()
  {
-    // No partner card (no TEST partner on the stack): every rate is "not known".
     let Some((b, _)) = pay_from_bank(quoting(), false) else {
         return;
     };
@@ -733,7 +673,6 @@ fn a_partner_whose_quote_throws_reads_each_rate_not_known_and_pay_from_still_ope
 
 #[test]
 fn an_asset_the_partner_map_leaves_out_reads_not_known_not_0() {
-    // No partner card: the issuer's reported list.
     let Some((b, _)) = pay_from_bank(
         PartnerTerms {
             balances: Some(vec![("USDC".to_owned(), "30".to_owned())]),
@@ -861,7 +800,6 @@ fn refuses_an_order_naming_an_asset_the_partner_cannot_spend_from_twice_or_none_
         code(&set(&b, unlisted, &strings(&["USDC"])).unwrap_err()),
         "bank.card_pay_from_not_offered"
     );
-    // The door holds an order to 1 to 50 assets; the slice refuses none or twice by name.
     assert_eq!(
         code(&set(&b, partner(), &strings(&["USDC", "USDC"])).unwrap_err()),
         "bank.card_pay_from_order_invalid"
@@ -892,10 +830,6 @@ fn with_the_owner_list_unset_no_order_can_be_saved_j_bank_29_1_bank_card_spend_a
     );
     assert_eq!(saved_rows(&b), 0);
 }
-
-// ===============================================================================================================
-// partner-terms.test.ts: Pay from names the real blocker first. The database has no tables: a read before the
-// blocker would answer the opaque failure, not the code.
 
 fn unmigrated(issuer: Issuer) -> Option<Bank> {
     bank_with(Setup {
@@ -939,9 +873,6 @@ fn card_sim_on_a_test_posture_and_no_owner_list_bank_card_spend_assets_unset() {
     );
 }
 
-// ===============================================================================================================
-// pay-from-holds.money.test.ts: a card payment by the pay-from order (J-bank-29 #3 to #8), read parts.
-
 fn holds_bank() -> Option<(Bank, String)> {
     let b = bank_with(Setup {
         issuer: Issuer::sim(holds_partner()),
@@ -977,7 +908,6 @@ fn pay_from_shows_the_partners_own_quote_and_its_time_and_none_without_a_partner
             r5("USD", "offered", "50", "1", AT_HOLDS),
         ]
     );
-    // The market's price never stands in for the partner's: no partner, no rate.
     let none = b.deps(AT_HOLDS, |d| reads::pay_from(d, None, ADA).unwrap());
     for r in rows(&none) {
         assert_eq!(r[3], "null");
@@ -1046,7 +976,6 @@ fn _3_a_charge_of_25_is_held_from_usdc_the_first_asset_at_the_partners_rate_and_
         row(&pay_from_with(&b, AT_HOLDS, &book, None), "USDC")[2],
         "5"
     );
-    // The feed: the order the partner walked and the asset it held from.
     let feed = arr(&call(
         &b,
         ADA,
@@ -1099,12 +1028,8 @@ fn _6_7_capture_22_of_25_settles_22_usdc_and_returns_3() {
         (s(pay_from, "captured"), s(pay_from, "returned")),
         ("22".to_owned(), "3".to_owned())
     );
-    // Not taken by a pay-from order: no conversion, so no asset it held from.
     assert_eq!(s(pay_from, "assetId"), "null");
 }
-
-// ===============================================================================================================
-// card-partner-held.money.test.ts: partner-held card authorisations, the read parts.
 
 fn partner_held_bank(posting: bool) -> Option<(Bank, String)> {
     let b = bank_with(Setup {
@@ -1113,7 +1038,6 @@ fn partner_held_bank(posting: bool) -> Option<(Bank, String)> {
         ..Setup::default()
     })?;
     let card = b.card(ADA, "USDC", None);
-    // `testPartner.set({ custody: 'off' })`: the partner holds Ada's money.
     assert_eq!(
         s(
             &call(
@@ -1205,7 +1129,6 @@ fn frozen_reads_stay_open_figures_and_the_partner_held_view() {
         .cloned()
         .unwrap();
     assert_eq!(s(&report, "status"), "held");
-    // Through the door too, frozen: the view answers.
     let door = call(&b, ADA, "cards.partnerHeld", &card_input(&card, Some(10))).ok();
     assert_eq!(s(&door, "heldBy"), "partner");
 }
@@ -1265,8 +1188,6 @@ fn testpartner_set_takes_custody_and_cardhold_partnerheld_reads_only_at_the_part
         (s(report, "status"), s(report, "captured")),
         ("captured".to_owned(), "40".to_owned())
     );
-    // The door, which reads a book no instruction has written to: the partner has no record, so the report is null,
-    // never a guess, and the figures are the TEST figure.
     let door = call(&b, ADA, "cards.partnerHeld", &card_input(&card, Some(10))).ok();
     assert_eq!(s(&door, "heldBy"), "partner");
     assert_eq!(s(door.get("figures").unwrap(), "available"), "30");
@@ -1383,7 +1304,6 @@ fn j_bank_14_6_the_feed_lists_the_refund_on_its_payment_recurring_payments_group
         (s(&sub, "recurring"), s(&sub, "refund")),
         ("true".to_owned(), "null".to_owned())
     );
-    // Newest first.
     assert_eq!(s(&feed[0], "authorizationRef"), "six-shop");
 
     authorize(
@@ -1417,15 +1337,11 @@ fn j_bank_14_6_the_feed_lists_the_refund_on_its_payment_recurring_payments_group
             "rejected".to_owned()
         )
     );
-    // A recurring decline is never a recurring payment.
     assert_eq!(
         arr(&call(&b, ADA, "cards.recurring", &card_input(&card, Some(10))).ok()).len(),
         2
     );
 }
-
-// ===============================================================================================================
-// cards.test.ts, and the router's owner check and page size.
 
 #[test]
 fn never_returns_one_users_authorisations_under_another_users_card_id() {
@@ -1451,7 +1367,6 @@ fn never_returns_one_users_authorisations_under_another_users_card_id() {
     };
     assert_eq!(arr(&listed(&theirs)).len(), 0);
     assert_eq!(arr(&listed(&mine)).len(), 1);
-    // The router's half: another person's card is the guard's 403, on every card read here.
     for path in [
         "cards.authorizations",
         "cards.recurring",
@@ -1467,7 +1382,6 @@ fn never_returns_one_users_authorisations_under_another_users_card_id() {
         &card_input(&uuid(), Some(10)),
     );
     assert_eq!(missing.cause(), "bank.card_not_found");
-    // A ledger-held authorisation: held by the ledger, no pay-from, no conversion.
     let feed = arr(&call(
         &b,
         ADA,
@@ -1510,9 +1424,6 @@ fn an_omitted_page_size_refuses_bank_card_authorizations_list_limit_unset_never_
     }
 }
 
-// ===============================================================================================================
-// card-cashback-tier.money.test.ts: cashback on card spend by rank card tier (J-bank-13 #7), the summary.
-
 fn rates() -> CashbackRates {
     CashbackRates {
         asset_id: "IFC".to_owned(),
@@ -1530,7 +1441,6 @@ fn cashback_bank(rank: Box<dyn RankTier>, cashback_rates: Option<CashbackRates>)
     })
 }
 
-/// A captured spend of `amount` on a new IFC card, and its cashback record as the pay left it.
 fn spend_with_cashback(b: &Bank, cashback: &str, status: &str, paid_by: &str) -> String {
     let card = b.card(ADA, "IFC", None);
     let auth = authorize(
@@ -1598,7 +1508,6 @@ fn pays_the_tier_rate_in_ifc_once_from_the_reward_pot_the_summary() {
         ],
         [auth.as_str(), "0.04", "settled", "ledger", "false"].map(str::to_owned)
     );
-    // Without its TEST stand-in, the simulator does not pay.
     let Some(off) = bank_with(Setup {
         issuer: Issuer::sim(PartnerTerms::nothing_reported()),
         cashback_rates: Some(rates()),
@@ -1652,7 +1561,6 @@ fn refuses_by_name_for_a_tier_with_no_published_rate_and_with_no_rates_and_no_ti
     let Some(b) = cashback_bank(Box::new(Ranks(tiers)), Some(rates())) else {
         return;
     };
-    // A tier with no rate reads null, not 0.
     assert_eq!(
         s(
             &call(&b, ADA, "cards.cashback", &Json::Null).ok(),
@@ -1696,7 +1604,6 @@ fn planted_cashback_on_partner_held_spend_is_owed_to_the_wallet_never_in_paid() 
         (s(p, "paidBy"), s(p, "ledgerTxId")),
         ("wallet".to_owned(), "null".to_owned())
     );
-    // Another person's summary holds none of Ada's records.
     assert_eq!(
         s(
             &call(&b, OTHER, "cards.cashback", &Json::Null).ok(),

@@ -16,7 +16,6 @@ import {
 
 const SOURCE_KEY = 'vip-applications';
 
-/** The VIP application on My tier (SP-fees-vip-04, J-cex-spot-10 #7), for the signed-in person. */
 export function VipApply() {
   const env = useDataEnv();
   const source = useMemo(
@@ -34,7 +33,6 @@ export function VipApply() {
           note,
           after,
         );
-        // Every answer re-reads the list: an answer that never came may still have kept the application.
         env.poller.refresh(SOURCE_KEY);
         return result;
       }}
@@ -46,7 +44,6 @@ type Sent = ApiResult<{ application: VipApplication }>;
 type Send = (file: File, note: string, after: string) => Promise<Sent>;
 type Copy = ReturnType<typeof feeTierCopy.useCopy>;
 
-/** The words for a send that did not keep an application, naming the accepted files where that is the fix. */
 function refusedLine(copy: Copy, result: Extract<Sent, { ok: false }>, file: File, rules: NonNullable<VipApplications['rules']>): string {
   const types = rules.proofTypes.map(typeName).join(', ');
   switch (result.code) {
@@ -71,14 +68,13 @@ function refusedLine(copy: Copy, result: Extract<Sent, { ok: false }>, file: Fil
     case 'vip.request_reused':
       return copy.t('vipRefused_request_reused');
     default:
-      // The edge refuses a body over its own limit before the service sees it.
       if (result.status === 413) return copy.t('vipRefused_upload_too_large');
       if (result.reason === 'uncertain' || result.reason === 'unreachable') return copy.t('vipUncertain');
       return copy.t('vipRefused_other', { message: result.message });
   }
 }
 
-export function VipApplyView({ load, send }: { load: Loadable<VipApplications>; send: Send }) {
+function VipApplyView({ load, send }: { load: Loadable<VipApplications>; send: Send }) {
   const copy = feeTierCopy.useCopy();
   const [file, setFile] = useState<File | null>(null);
   const [note, setNote] = useState('');
@@ -87,12 +83,10 @@ export function VipApplyView({ load, send }: { load: Loadable<VipApplications>; 
   const data = load.status === 'ready' ? load.data : null;
   const rules = data?.rules ?? null;
   const waiting = data?.applications.some((application) => application.status === 'pending') ?? false;
-  // The newest application before this send, so applying again after a decision is a new request.
   const after = data?.applications[0]?.id ?? 'none';
 
   const submit = async () => {
     if (!file || !rules || busy) return;
-    // Over the size the owner published is refused here, before a large file is read and sent; the service checks again.
     if (file.size > rules.maxBytes) {
       setLine({ ok: false, text: copy.t('vipRefused_file_too_large', { size: sizeName(rules.maxBytes) }) });
       return;

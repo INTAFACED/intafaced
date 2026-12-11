@@ -1,6 +1,5 @@
 import { useRef, useState } from 'react';
-import { AssetIcon, Button } from '@intafaced/ui/lit';
-import { DecimalInput } from '@intafaced/ui/lit/templates';
+import { Icon, Key, TextField } from '@intafaced/ui/app';
 import { fmtAmount, refusalCopy, type MarketRow } from '../../../../data';
 import type { LimitConvert as LimitRow, createToolApi } from '../../tool-api';
 import { shownCode } from '../../../../shared/reference';
@@ -9,19 +8,15 @@ import { useInterval } from '../../../../shared/outside';
 import { useResource } from '../../../../shared/resource';
 import { keyOf } from '../../../../shared/resource-key';
 import { dec } from '../buy/trade-math';
+import { typedDecimal } from '../kit-parts';
+import { AmountEntry, CoinMark, PickRow, SheetLine, SheetNotice } from '../sheet-parts';
 import { convertCopy } from './copy';
 
 type Tools = ReturnType<typeof createToolApi>;
 
-/** "99512.340" -> "99512.34": the exact decimal, no grouping, so the rate reads as the customer typed it. */
 const plain = (value: string) => (value.includes('.') ? value.replace(/0+$/, '').replace(/\.$/, '') : value);
 const LIVE = new Set(['placing', 'waiting', 'triggered', 'cancelling']);
 
-/**
- * Limit convert (J-cex-spot-11 #8): the amount is set aside on the ledger until a firm price, our spread included,
- * reaches the target, then it converts once and anything unused is free again. The service does the holding and the
- * watching; this form only asks for it and lists what is waiting.
- */
 export function LimitConvert({
   tools,
   market,
@@ -48,13 +43,10 @@ export function LimitConvert({
   const [message, setMessage] = useState<string | null>(null);
   const requestId = useRef<string | null>(null);
 
-  // The limits, read on arrival and again after each place or cancel; the last list stays on screen while the next loads,
-  // and a failed read keeps it, marked unread.
   const limits = useResource((signal) => tools.convertLimits(signal), keyOf(tools));
   const refresh = limits.reload;
   const rows: LimitRow[] | null = useKept(limits.resource.status === 'ready' ? limits.resource.data : null);
   const unread = useKept(limits.resource.status === 'loading' ? null : limits.resource)?.status === 'failed';
-  // Read again only while something is live and the page is in view: a waiting limit can fill at any tick.
   const live = (rows ?? []).some((r) => LIVE.has(r.status));
   useInterval(
     () => {
@@ -70,7 +62,6 @@ export function LimitConvert({
 
   async function place() {
     if (!ready) return;
-    // One request id per attempt: a retry of the same click places the same limit, never a second hold.
     requestId.current ??= `limit:${crypto.randomUUID()}`;
     setPlacing(true);
     setMessage(null);
@@ -88,7 +79,6 @@ export function LimitConvert({
       setMessage(t('Limit held', { amount: plain(result.data.amount), asset: result.data.fromAsset }));
       refresh();
     } else if (result.reason === 'uncertain') {
-      // The same request id is kept: pressing again answers the limit it may have placed, never a second hold.
       setMessage(t('Limit uncertain'));
     } else {
       requestId.current = null;
@@ -103,7 +93,6 @@ export function LimitConvert({
     refresh();
   }
 
-  // Every pair's limits: money set aside on another pair stays visible and cancellable here.
   const mine = rows ?? [];
   const waiting = mine.filter((r) => LIVE.has(r.status));
   const recent = mine.filter((r) => !LIVE.has(r.status)).slice(0, 5);
@@ -117,107 +106,130 @@ export function LimitConvert({
     });
 
   return (
-    <div className="lt-stack" data-testid="cvt-limit">
-      <div className="lt-stack">
-        <div className="lt-stack" data-testid="limit-from-field">
-          <span className="lt-hint">{t('From')}</span>
-          <div className="lt-toolbar">
-            <span className="lt-toolbar">
-              <AssetIcon asset={from} size="md" />
-              <span>{from}</span>
-            </span>
-            <div className="lt-field">
-              <DecimalInput
-                aria-label={t('Amount to convert')}
-                value={amount}
-                onValueChange={setAmount}
-                precision={side === 'buy' ? 6 : 8}
-                placeholder="0"
+    <div className="app-stack" data-testid="cvt-limit">
+      <div className="app-stack" data-testid="limit-from-field">
+        <div className="app-box">
+          <ul className="app-rows app-route">
+            <li>
+              <PickRow
+                lead={<CoinMark asset={from} />}
+                sub={t('From')}
+                name={from}
+                end={
+                  <span className="app-row__note app-num">
+                    {available === null
+                      ? t('Available loading')
+                      : t('Available {value}', { value: `${fmtAmount(available, { places: 8, round: 'down' })} ${from}` })}
+                  </span>
+                }
               />
-            </div>
-          </div>
-          <div className="lt-toolbar">
-            <span className="lt-hint">
-              {available === null
-                ? t('Available loading')
-                : t('Available {value}', { value: `${fmtAmount(available, { places: 8, round: 'down' })} ${from}` })}
-            </span>
-          </div>
+            </li>
+          </ul>
         </div>
-        <div className="lt-stack" data-testid="limit-target-field">
-          <span className="lt-hint">{t('Target rate')}</span>
-          <div className="lt-toolbar">
-            <span className="lt-toolbar">
-              <AssetIcon asset={market.quote} size="md" />
-              <span>{market.quote}</span>
-            </span>
-            <div className="lt-field">
-              <DecimalInput aria-label={t('Target rate')} value={target} onValueChange={setTarget} precision={18} placeholder="0" />
-            </div>
-          </div>
-          <div className="lt-toolbar">
-            <span className="lt-hint">{t('Target rate hint', { base: market.base, quote: market.quote })}</span>
-            {price ? <span className="lt-hint">{t('Now about', { price: plain(price), quote: market.quote })}</span> : null}
-          </div>
-        </div>
+        <AmountEntry
+          label={t('Amount to convert')}
+          unit={from}
+          value={amount}
+          onChange={(raw) => {
+            const next = typedDecimal(raw, side === 'buy' ? 6 : 8);
+            if (next !== null) setAmount(next);
+          }}
+        />
+      </div>
+      <div data-testid="limit-target-field">
+        <TextField
+          label={t('Target rate')}
+          inputMode="decimal"
+          autoComplete="off"
+          placeholder="0"
+          value={target}
+          onChange={(event) => {
+            const next = typedDecimal(event.target.value, 18);
+            if (next !== null) setTarget(next);
+          }}
+          hint={
+            <>
+              {t('Target rate hint', { base: market.base, quote: market.quote })}
+              {price ? <> {t('Now about', { price: plain(price), quote: market.quote })}</> : null}
+            </>
+          }
+        />
       </div>
 
       {short ? (
-        <div className="lt-refusal" data-refusal="refused" role="alert">
-          <p className="lt-refusal-body">{refusalCopy('ledger.insufficient_funds', { asset: from, available: available ?? '' }).title}.</p>
-          <a className="lt-link" href={`/uc/recharge?asset=${encodeURIComponent(from)}`}>
-            {t('Deposit {asset}', { asset: from })}
-          </a>
-        </div>
+        <SheetNotice
+          role="alert"
+          marks={{ 'data-refusal': 'refused' }}
+          keys={
+            <Key variant="line" href={`/uc/recharge?asset=${encodeURIComponent(from)}`}>
+              {t('Deposit {asset}', { asset: from })}
+            </Key>
+          }
+        >
+          {refusalCopy('ledger.insufficient_funds', { asset: from, available: available ?? '' }).title}.
+        </SheetNotice>
       ) : null}
       {message ? (
-        <p className="lt-callout" role="status" data-testid="limit-message">
+        <SheetNotice role="status" testId="limit-message">
           {message}
-        </p>
+        </SheetNotice>
       ) : null}
 
-      <Button tone="primary" size="lg" block disabled={!ready} aria-busy={placing || undefined} onClick={() => void place()}>
+      <Key variant="lime" disabled={!ready} aria-busy={placing || undefined} onClick={() => void place()}>
         {placing ? t('Placing') : (dec(target) ?? 0n) > 0n ? t('Place limit convert') : t('Enter a target')}
-      </Button>
+      </Key>
 
-      <section className="lt-stack" aria-label={t('Waiting limit converts')} data-testid="limit-waiting">
-        <h3>{t('Waiting limit converts')}</h3>
-        {unread ? (
-          <p className="lt-refusal" role="alert">
-            {t('Limit unread')}
-          </p>
+      <section className="app-stack" aria-label={t('Waiting limit converts')} data-testid="limit-waiting">
+        <h3 className="app-label app-t2">{t('Waiting limit converts')}</h3>
+        {unread ? <SheetNotice role="alert">{t('Limit unread')}</SheetNotice> : null}
+        {rows !== null && waiting.length === 0 ? <SheetLine>{t('Limit none')}</SheetLine> : null}
+        {waiting.length > 0 ? (
+          <div className="app-box">
+            <ul className="app-rows">
+              {waiting.map((r) => (
+                <li key={r.id} data-testid="limit-row">
+                  <div className="app-row app-row--plain">
+                    <span className="app-row__lead">
+                      <Icon name="clock" />
+                    </span>
+                    <span className="app-row__main">
+                      <span className="app-row__name">{rule(r)}</span>
+                    </span>
+                    {r.status === 'waiting' ? (
+                      <Key variant="quiet" onClick={() => void cancel(r.id)}>
+                        {t('Cancel limit')}
+                      </Key>
+                    ) : null}
+                  </div>
+                </li>
+              ))}
+            </ul>
+          </div>
         ) : null}
-        {rows !== null && waiting.length === 0 ? <p className="lt-hint">{t('Limit none')}</p> : null}
-        <ul className="lt-list">
-          {waiting.map((r) => (
-            <li key={r.id} className="lt-toolbar" data-testid="limit-row">
-              <span>{rule(r)}</span>
-              {r.status === 'waiting' ? (
-                <Button tone="quiet" size="sm" onClick={() => void cancel(r.id)}>
-                  {t('Cancel limit')}
-                </Button>
-              ) : null}
-            </li>
-          ))}
-        </ul>
       </section>
       {recent.length > 0 ? (
-        <section className="lt-stack" aria-label={t('Recent limit converts')}>
-          <h3>{t('Recent limit converts')}</h3>
-          <ul className="lt-list">
-            {recent.map((r) => (
-              <li key={r.id}>
-                <span>{rule(r)}</span>{' '}
-                <span className="lt-hint">
-                  {r.status === 'filled' && r.paid && r.received
-                    ? t('Limit filled', { paid: plain(r.paid), from: r.fromAsset, received: plain(r.received), to: r.toAsset })
-                    : r.status === 'cancelled'
-                      ? t('Limit cancelled', { asset: r.fromAsset })
-                      : t('Limit ended', { asset: r.fromAsset })}
-                </span>
-              </li>
-            ))}
-          </ul>
+        <section className="app-stack" aria-label={t('Recent limit converts')}>
+          <h3 className="app-label app-t2">{t('Recent limit converts')}</h3>
+          <div className="app-box">
+            <ul className="app-rows">
+              {recent.map((r) => (
+                <li key={r.id}>
+                  <div className="app-row app-row--plain">
+                    <span className="app-row__main">
+                      <span className="app-row__name">{rule(r)}</span>
+                      <span className="app-row__sub">
+                        {r.status === 'filled' && r.paid && r.received
+                          ? t('Limit filled', { paid: plain(r.paid), from: r.fromAsset, received: plain(r.received), to: r.toAsset })
+                          : r.status === 'cancelled'
+                            ? t('Limit cancelled', { asset: r.fromAsset })
+                            : t('Limit ended', { asset: r.fromAsset })}
+                      </span>
+                    </span>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          </div>
         </section>
       ) : null}
     </div>

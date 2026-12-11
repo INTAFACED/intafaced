@@ -1,6 +1,3 @@
-//! The operator-approval payload hash the founder console computes (`apps/admin/src/lib/desk/approval-hash.ts`) must be
-//! the one svc-ledger consumes. `apps/admin/src/lib/desk/approval-hash.test.ts` holds the console to this table; this
-//! test holds `approval::payload_hash` to the same table, so a change on either side fails one of the two.
 #![allow(clippy::indexing_slicing, reason = "a test")]
 
 use svc_ledger::approval::payload_hash;
@@ -13,7 +10,6 @@ type Vector = (
 );
 
 const TABLE: [Vector; 9] = [
-    // The stack's platform posting freeze (`POSTING_FREEZE_REASON`, tooling/scripts/local-test-gates.mjs), pinned there too.
     (
         "ledger.freeze",
         &[(

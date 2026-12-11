@@ -1,9 +1,3 @@
-//! BK-loan-06 (`loans/loan-reads.ts`, and the service's `projection`, `payoffQuote` and `statement`). Reads only.
-//!
-//! A crypto-backed loan has no instalment schedule: a projection replays the accrual job's `dailyLoanInterest` and is
-//! never an obligation. A payoff quote adds only a fee the owner published, and only a published zero for now (repay
-//! has no fee entry). A blank fee or validity window refuses; nothing here stores a quote or posts.
-
 use base64::Engine as _;
 use hmac::{Hmac, Mac};
 use postgres::{GenericClient, IsolationLevel};
@@ -21,7 +15,6 @@ use crate::partner::refuse;
 use crate::spaces::space::{pg, with};
 
 const WINDOW_MAX_MINUTES: i64 = 10_080;
-/// The most lines in one loan statement; a wider range is refused, never cut.
 const MAX_STATEMENT_LINES: usize = 5_000;
 const DAY_MS: i64 = 86_400_000;
 
@@ -29,7 +22,6 @@ fn amount_text(s: &str) -> Result<Amount, Refusal> {
     parse_amount(s).map_err(Refusal::Other)
 }
 
-/// `parsePayoffFee`: a published decimal, and only zero.
 pub fn parse_payoff_fee(raw: Option<&str>) -> Result<Amount, Refusal> {
     let text = raw.map_or("", str::trim);
     let (whole, frac) = text.split_once('.').unwrap_or((text, ""));
@@ -51,7 +43,6 @@ pub fn parse_payoff_fee(raw: Option<&str>) -> Result<Amount, Refusal> {
     Ok(fee)
 }
 
-/// `parsePayoffWindowMinutes`: whole minutes, 1 to a week.
 pub fn parse_payoff_window(raw: Option<&str>) -> Result<i64, Refusal> {
     let text = raw.map_or("", str::trim);
     let unset = || {
@@ -80,7 +71,6 @@ fn assert_apr(apr_bps: i64) -> Result<(), Refusal> {
     }
 }
 
-/// `applyInterestFirst`: interest first, then principal, never more than is owed.
 pub fn apply_interest_first(
     principal: Amount,
     interest: Amount,
@@ -105,7 +95,6 @@ fn add_days(day: &str, n: i64) -> Result<String, Refusal> {
     Ok(accrual_day(Instant(ms + n * DAY_MS)))
 }
 
-/// `projectLoanDays`: the next `days` accrual days after `charged_through`, compounding as `accrue` does.
 #[allow(clippy::too_many_arguments, reason = "the TypeScript's own input")]
 pub fn project_days(
     loan_id: &str,
@@ -118,17 +107,12 @@ pub fn project_days(
     extra: Option<Amount>,
 ) -> Result<Json, Refusal> {
     assert_apr(apr_bps)?;
-    if days.fract() != 0.0 || !(1.0..=366.0).contains(&days) {
+    let Some(days) = service_kit::json::whole(days).filter(|d| (1..=366).contains(d)) else {
         return Err(refuse(
             "bank.statement_range",
             "A loan projection covers 1 to 366 days",
         ));
-    }
-    #[allow(
-        clippy::cast_possible_truncation,
-        reason = "a whole number from 1 to 366"
-    )]
-    let days = days as i64;
+    };
     let applied = extra
         .filter(|e| *e > Amount::ZERO)
         .map(|e| apply_interest_first(principal, interest, e));
@@ -165,7 +149,6 @@ pub fn project_days(
     ]))
 }
 
-/// What `quotePayoff` reads.
 pub struct PayoffAsk<'a> {
     pub loan_id: &'a str,
     pub principal: Amount,
@@ -179,7 +162,6 @@ pub struct PayoffAsk<'a> {
     pub now: Instant,
 }
 
-/// `quotePayoff`: what clears the loan today, valid until the owner's window or the UTC day ends.
 pub fn quote_payoff(a: &PayoffAsk<'_>) -> Result<Json, Refusal> {
     if a.principal + a.interest <= Amount::ZERO {
         return Err(refuse(
@@ -214,7 +196,6 @@ pub fn quote_payoff(a: &PayoffAsk<'_>) -> Result<Json, Refusal> {
     ]))
 }
 
-/// `assertProjectable`.
 pub fn assert_projectable(l: &Loan) -> Result<(), Refusal> {
     match l.status.as_str() {
         "pending" => Err(refuse(
@@ -233,12 +214,10 @@ pub fn assert_projectable(l: &Loan) -> Result<(), Refusal> {
     }
 }
 
-/// `chargedThrough`: the last day `accrue` charged, or the open day.
 pub fn charged_through(c: &mut impl GenericClient, l: &Loan) -> Result<String, Refusal> {
     Ok(super::service::last_accrued(c, &l.id)?.unwrap_or_else(|| accrual_day(l.opened_at)))
 }
 
-/// `projection`.
 pub fn projection(
     d: &Deps<'_>,
     loan_id: &str,
@@ -262,7 +241,6 @@ pub fn projection(
     )
 }
 
-/// `payoffQuote`: refused, as repay would refuse, while a repayment or sale is pending or a shortfall is uncovered.
 pub fn payoff_quote(d: &Deps<'_>, loan_id: &str, now: Instant) -> Result<Json, Refusal> {
     let l = with(d.store, |c| loan(c, loan_id))?;
     assert_projectable(&l)?;
@@ -315,9 +293,6 @@ pub fn payoff_quote(d: &Deps<'_>, loan_id: &str, now: Instant) -> Result<Json, R
     })
 }
 
-// ── The statement ────────────────────────────────────────────────────────────────────────────────────────────────────
-
-/// `csvCell`: a free-text cell a spreadsheet would run as a formula is prefixed with `'`.
 pub fn csv_cell(value: &str, text: bool) -> String {
     let risky = text && value.starts_with(['=', '+', '-', '@', '\t', '\r']);
     let safe = if risky {
@@ -349,16 +324,13 @@ fn hex(bytes: &[u8]) -> String {
     })
 }
 
-/// `statementKey`: HKDF-SHA256(secret, empty salt, `bank.statement.file.v1`, 32 bytes), RFC 5869.
 pub fn statement_key(secret: &str) -> Vec<u8> {
-    // An empty salt is HashLen zeros; 32 bytes is one block of the expansion.
     let prk = hmac(&[0_u8; 32], secret.as_bytes());
     let mut info = b"bank.statement.file.v1".to_vec();
     info.push(1);
     hmac(&prk, &info)
 }
 
-/// `signStatement`: the file's sha256 and its HMAC under the statement key, both hex.
 pub fn sign_statement(secret: &str, bytes: &[u8]) -> (String, String) {
     (
         hex(&Sha256::digest(bytes)),
@@ -376,7 +348,6 @@ struct Line {
     ledger_tx_id: String,
 }
 
-/// `debtBefore`: principal and interest owed just before `cutoff`.
 fn debt_before(
     c: &mut impl GenericClient,
     loan_id: &str,
@@ -423,7 +394,6 @@ fn debt_before(
     };
     let (accrued, adjusted, repaid_p, repaid_i, seized_p, seized_i, seized_s) =
         (v(0)?, v(1)?, v(2)?, v(3)?, v(4)?, v(5)?, v(6)?);
-    // Insured shortfall is principal the books wrote off, counted once its bad-debt tx is set, as `outstanding` does.
     let principal = drawn - repaid_p - seized_p - seized_s;
     let interest = accrued + adjusted - repaid_i - seized_i;
     Ok((principal.max(Amount::ZERO), interest.max(Amount::ZERO)))
@@ -451,7 +421,6 @@ fn assert_range(from: &str, to: &str) -> Result<(i64, i64), Refusal> {
     Ok((f, t))
 }
 
-/// `buildLoanStatement` (`statement`): a signed CSV of one loan's range, every read in one snapshot.
 #[allow(
     clippy::too_many_lines,
     reason = "one file, read in the TypeScript's order"
@@ -533,7 +502,6 @@ pub fn statement(
                 ledger_tx_id: String::new(),
             });
         }
-        // An approved correction (LOAN-05), signed. It moves no value.
         for r in tx
             .query(
                 &format!(
@@ -600,7 +568,6 @@ pub fn statement(
         {
             let direction: String = r.try_get(1).map_err(|e| pg(&e))?;
             let sequence: i64 = r.try_get(2).map_err(|e| pg(&e))?;
-            // Sequence 0 is the pledge made at open; later locks are top-ups.
             let kind = if direction == "release" {
                 "collateral_release"
             } else if sequence == 0 {
@@ -672,7 +639,6 @@ pub fn statement(
             ),
         ));
     }
-    // Time order; stable, so lines at the same instant keep the order above (the TypeScript compares ISO text).
     lines.sort_by_key(|line| line.at);
     let provisional = to_ms > now.0;
     let row = |kind: &str,
@@ -765,7 +731,6 @@ mod tests {
 
     #[test]
     fn statement_key_matches_node_hkdf() {
-        // node -e "const c=require('crypto');console.log(Buffer.from(c.hkdfSync('sha256','s',Buffer.alloc(0),'bank.statement.file.v1',32)).toString('hex'))"
         assert_eq!(
             hex(&statement_key("s")),
             "27955493f38bd2b757c2cf1c37e7b11b56f847ac0123fccd7e1a804352ce5b61"

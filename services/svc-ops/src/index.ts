@@ -76,19 +76,10 @@ registerProcessHooks(
   }),
 );
 
-/**
- * svc-ops — CRM / team / warehouse revenue / projects / fundraising records.
- * No balances of its own. That is not a certified non-custodial plane.
- * Unwired warehouse refuses ops.warehouse_unwired.
- * Payroll is never invented. Fundraising fund/escrow refuses ops.fundraising_chain_unwired.
- * Custody wrap blank refuses ops.custody_wrap_unset. Keys stay empty — never invented.
- * Freeze policy blank/unknown refuses ops.custody_freeze_unset; frozen refuses ops.custody_frozen.
- */
 const ops = new OpsService({
   warehouseEnv: process.env,
   custodyWrap: env.OPS_CUSTODY_WRAP,
   custodyFreezePolicy: env.OPS_CUSTODY_FREEZE_POLICY,
-  // Hardcoded absent — IDENTITY_URL / SUPPORT_URL are not clients. Do not fetch.
   identitySource: async () => ({ status: 'absent', code: OPS_IDENTITY_UNWIRED, rows: [] }),
   supportSource: async () => ({ status: 'absent', code: OPS_SUPPORT_UNWIRED, rows: [] }),
   identityTeamSource: async () => ({ status: 'absent', code: OPS_IDENTITY_UNWIRED, rows: [] }),
@@ -122,10 +113,7 @@ const alertDesk = crmSql ? createPgAlertDesk(crmSql) : undefined;
 let outreachConfiguration: unknown = null;
 try {
   outreachConfiguration = JSON.parse(process.env.OPS_OUTREACH_CONFIG ?? 'null');
-} catch {
-  /* Invalid configuration refuses intake. */
-}
-// Per-service keys (S2S v3): with no S2S_AUTH_MODE every call stays on its shared secret.
+} catch {}
 const s2s = s2sFromEnv(env, 'svc-ops');
 const s2sKey = s2s.signer && s2s.s2sMode ? { signer: s2s.signer, mode: s2s.s2sMode } : undefined;
 const evaluationFeed = createEvaluationFeedClient({
@@ -145,8 +133,6 @@ const approvalConsumer =
   env.IDENTITY_URL && env.INTERNAL_SERVICE_SECRET
     ? createOpsApprovalClient(env.IDENTITY_URL, env.INTERNAL_SERVICE_SECRET, s2sKey)
     : undefined;
-// Reconciliation alerts (OPS-reconciliation-03, -04): the store, the ledger's settled evaluations it reads, the ledger door
-// a fix's corrective transactions are checked against, and identity's approvals an acceptance spends.
 const reconciliationAlerts = crmSql
   ? new ReconciliationAlertStore(crmSql, {
       repeatSeconds: env.OPS_RECON_ALERT_REPEAT_SECONDS ?? null,
@@ -168,20 +154,16 @@ const staffHolds = new StaffHoldDesk({
     expiryMaxHours: env.OPS_STAFF_HOLD_EXPIRY_MAX_HOURS ?? null,
   },
   now: () => new Date(),
-  // Runs only from the hold timer below, after the server exists.
   onWorkerError: (holdNo, error) => {
     const code = error instanceof OpsError ? error.code : 'ops.hold_worker_unavailable';
     app.log.warn({ code, holdNo }, 'Staff hold worker skipped one hold; it retries on the next tick');
   },
 });
-// Operator reversals of posted ledger transactions (OPS-ledger-desk-02): the intent rows, the ledger's operatorReverse door
-// on the same URL and credential as the staff holds, and identity's approvals each run spends.
 const ledgerReversals = new LedgerReversalDesk({
   store: crmSql ? new SqlReversalStore(crmSql) : undefined,
   ledger: createReversalLedger({ ledgerUrl: env.LEDGER_URL, secret: env.INTERNAL_SERVICE_SECRET, ...(s2sKey ? { s2s: s2sKey } : {}) }),
   approvals: approvalConsumer,
   now: () => new Date(),
-  // Runs only from the reversal timer below, after the server exists.
   onWorkerError: (requestNo, error) => {
     const code = error instanceof OpsError ? error.code : 'ops.reversal_worker_unavailable';
     app.log.warn({ code, requestNo }, 'Ledger reversal worker skipped one request; it retries on the next tick');
@@ -199,12 +181,9 @@ const capitalSources = createCapitalSources({
   secret: env.INTERNAL_SERVICE_SECRET,
   ...(s2sKey ? { s2s: s2sKey } : {}),
 });
-// The builder account at each venue. Only TEST venues exist yet; chosen outside dev/test, or with no builder account set,
-// this throws and svc-ops does not start. None chosen: the monitor says ops.capital.venue_not_connected.
 const capitalVenues = createVenueReader(
   testVenuesFor(env.OPS_TEST_VENUE, env.OPS_TEST_VENUE_BUILDER_ACCOUNT, { APP_ENV: process.env.APP_ENV, NODE_ENV: process.env.NODE_ENV }),
 );
-// One live read of the operator entitlement, for outreach and for every `operatorProcedure`.
 const founderAuthority = createFounderAuthority({
   identityUrl: env.IDENTITY_URL,
   serviceSecret: process.env.INTERNAL_SERVICE_SECRET,
@@ -262,7 +241,6 @@ const appRouter = createOpsRouter(
     staffHolds,
     ledgerReversals,
     homeConfig: homeConfigFromEnv(env),
-    // A TEST price list only on a test stack (refuses to start elsewhere); blank, nothing is valued.
     valuationPrices: valuationPricesFromEnv(env.OPS_VALUATION_TEST_PRICES, {
       APP_ENV: process.env.APP_ENV,
       NODE_ENV: process.env.NODE_ENV,
@@ -293,7 +271,6 @@ const app = Fastify({ logger: { level: env.LOG_LEVEL }, maxParamLength: 5_000, t
 app.get('/health', async () => ({ ok: true, service: env.SERVICE_NAME }));
 app.get('/ready', async () => ({
   ready: true,
-  // Env URL is configured, not a live probe. Sources stay hardcoded-absent. This process does not fetch.
   ...opsReadyUrlHonesty(env),
   outreach: {
     storage: crmSql ? 'configured' : 'unavailable',
@@ -304,7 +281,6 @@ app.get('/ready', async () => ({
     storage: crmSql ? 'configured' : 'unavailable',
     evaluator: crmSql ? 'running' : 'unavailable',
     reconciliationFeed: reconciliationAlerts ? (evaluationFeed.configured ? 'configured' : 'unconfigured') : 'unavailable',
-    // Rule-alert events stay in their outbox; reconciliation alert events are published from theirs while the bus is attached.
     events: 'outbox_only',
     reconciliationEvents: !reconciliationAlerts
       ? 'unavailable'
@@ -348,8 +324,6 @@ const notificationTimer = setInterval(() => {
 }, 1000);
 notificationTimer.unref();
 
-// Alert evaluation. Each rule runs on its own stored interval; this tick only asks which rules are due. Events wait in the durable
-// outbox: no bus is wired from this process yet, so nothing is published and /ready says so.
 const alertEvaluator =
   alertRuleStore && alertState
     ? new AlertEvaluator({
@@ -374,8 +348,6 @@ const alertTimer = setInterval(() => {
 }, 5000);
 alertTimer.unref();
 
-// The capital monitor evaluates on every open of the console room and on this tick, so a buffer below its minimum opens its
-// breach alert (one per asset and UTC day, by key) even when nobody has the room open. A source it cannot read opens none.
 const capitalDesk = capitalStore
   ? new CapitalDesk({ store: capitalStore, sources: capitalSources, approvals: undefined, now: () => new Date() })
   : null;
@@ -394,8 +366,6 @@ const capitalTimer = setInterval(() => {
 }, CAPITAL_EVALUATE_MS);
 capitalTimer.unref();
 
-// Reconciliation alerts: read the ledger's settled evaluations from the stored cursor. A failed read is kept as the source
-// being unavailable, which every alert answer shows; the next tick reads the same rows again.
 let reconciliationRun: Promise<void> | null = null;
 const reconciliationTimer = setInterval(() => {
   if (!reconciliationAlerts || reconciliationRun) return;
@@ -406,17 +376,11 @@ const reconciliationTimer = setInterval(() => {
     })
     .finally(() => {
       reconciliationRun = null;
-      // Not wired: the first tick recorded why, and nothing changes until a restart with the ledger set.
       if (!evaluationFeed.configured) clearInterval(reconciliationTimer);
     });
 }, 5000);
 reconciliationTimer.unref();
 
-/**
- * The event bus for reconciliation alerts: svc-ops owns the `core-ops` stream, publishes each queued transition from its
- * outbox and stores each `ledger.reconciliation_run.failed` as one platform incident. A failed connect or attach is
- * logged, not fatal, and tried again; the outbox keeps every event and JetStream keeps the ledger's for the durable consumer.
- */
 const BUS_RETRY_MS = 15_000;
 async function attachReconciliationBus(): Promise<void> {
   if (!crmSql || !reconciliationAlerts || !env.NATS_URL) return;
@@ -453,7 +417,6 @@ const relayTimer = setInterval(() => {
 }, 3000);
 relayTimer.unref();
 
-// Explicit approved config enables this owned bounded scheduler; absent config does no work.
 let retentionRun: Promise<void> | null = null;
 const retentionTimer = setInterval(() => {
   if (!crmSql || retentionRun) return;
@@ -470,10 +433,6 @@ const retentionTimer = setInterval(() => {
 }, 60000);
 retentionTimer.unref();
 
-// Staff holds (LC-9): release what is left of each hold whose stored expiry has passed, then settle any post whose answer
-// was lost or that the posting freeze turned back, then read again the keys of posts declared lost in the last day. None
-// ever sends anything but a stored request under its stored key. Each runs on its own, so a failing pass never stops the
-// next.
 const holdWarn = (step: string) => (error: unknown) => {
   const code = error instanceof OpsError ? error.code : 'ops.hold_worker_unavailable';
   app.log.warn({ code, step }, 'Staff hold worker will retry on the next tick');
@@ -491,8 +450,6 @@ const holdTimer = setInterval(() => {
 }, 5000);
 holdTimer.unref();
 
-// A reversal whose reply was lost, or which met the posting freeze, is sent again under its stored key and body, at most every
-// 30 seconds; nothing else is ever sent.
 let reversalRun: Promise<void> | null = null;
 const reversalTimer = setInterval(() => {
   if (!ledgerReversals.active || reversalRun) return;

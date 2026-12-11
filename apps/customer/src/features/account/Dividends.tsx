@@ -1,4 +1,3 @@
-// volt-room: /uc/paydividends
 import { useMemo, useState } from 'react';
 import { type DistributionKind, type DistributionRecord } from '@intafaced/contracts/campaigns-catalogue';
 import { useApi } from '../session';
@@ -11,13 +10,6 @@ import { FailureBox, LoadingLine } from '../../shared/record/record-parts';
 import { CAMPAIGNS_DISTRIBUTION_MINE } from '@intafaced/contracts/campaigns-distribution-procedures';
 import { dateTimeFormatter } from '@intafaced/i18n/display';
 
-/**
- * The dividend records room, /uc/paydividends (CM-airdrop-campaigns-01, J-campaigns-13 #1 #2 #3). Airdrops: each one the
- * account joined, read from svc-campaigns: the snapshot time, how the account stood at it, its share, and the chain
- * transaction that paid it once paid. Dividends: refused while the owner decision is open, so the room names the
- * question and lists none. Nothing shown is a figure that was not read from the service; no records is an honest empty
- * table. `?kind=dividend` opens the dividends.
- */
 export function Dividends() {
   const api = useApi();
   const [kind, setKind] = useState<DistributionKind>(() =>
@@ -132,7 +124,6 @@ export function DividendsView({
                       <tr data-testid="dividends-empty" data-kind={kind} data-empty="">
                         <td colSpan={headers.length}>
                           {kind === 'airdrop' && records.status === 'ready' ? (
-                            // A new account's first state: what this list holds and where airdrops come from.
                             <FirstState
                               icon={<Coins size={24} />}
                               title={t('emptyTitle')}

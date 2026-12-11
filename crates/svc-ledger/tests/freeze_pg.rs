@@ -1,11 +1,3 @@
-//! The `freeze` slice against a real Postgres, each test in its own throwaway database (`support`). Without a URL it
-//! skips; with `REQUIRE_POSTGRES=1` it fails.
-//!
-//! The TypeScript proofs it ports, case for case, on the parts this slice owns (a `post()` refused by the freeze is
-//! the `posting` slice's): `service.freeze.test.ts` (the switch is the database's, attribution sticks, every move is
-//! told once, the database refuses an unattributed freeze), `clock-skew.test.ts` ("clock skew against postgres" and
-//! the clock door), `operator-http.test.ts` ("freeze surface still gates correctly") and `four-eyes-unfreeze.test.ts`
-//! at the door. Two pools over one database stand for two replicas.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -86,20 +78,16 @@ fn outbox(db: &TestDb) -> Vec<(String, String, bool)> {
         .collect()
 }
 
-// ── service.freeze.test.ts ──────────────────────────────────────────────────────────────────────────────────────────
-
 #[test]
 fn a_freeze_is_a_fact_about_the_ledger_and_a_thaw_on_another_pool_releases_it() {
     let Some(db) = migrated() else { return };
     let (a, b) = (db.store(), db.store());
     let (bus_a, bus_b) = (MemoryBus::default(), MemoryBus::default());
     freeze::switch(&a, &relay(&bus_a), halt("drift", OPERATOR)).unwrap();
-    // A pool that never heard the call reads the freeze, with its reason, from the book.
     let seen = status::status(&b).unwrap();
     assert!(!seen.posting_enabled);
     assert_eq!(seen.frozen_reason.as_deref(), Some("drift"));
     assert_eq!(seen.frozen_by.as_deref(), Some(OPERATOR));
-    // A fresh pool (a restart) still reads it.
     assert!(state(&db.store()).frozen);
 
     freeze::switch(&b, &relay(&bus_b), thaw(OPERATOR, CHECKER)).unwrap();
@@ -311,7 +299,6 @@ fn a_failed_thaw_publish_retries_once_and_does_not_thaw_again() {
     bus.failing.store(false, Ordering::SeqCst);
     let again = freeze::switch(&store, &relay(&bus), thaw(OPERATOR, CHECKER)).unwrap();
     assert_eq!(again, thawed);
-    // Both committed intents went out, oldest first: the freeze, then the thaw.
     let sent = emitted(&bus);
     assert_eq!(sent.len(), 2);
     assert_eq!(
@@ -424,8 +411,6 @@ fn the_database_refuses_an_unattributed_freeze() {
     );
 }
 
-// ── clock-skew.test.ts, "clock skew against postgres" ────────────────────────────────────────────────────────────
-
 fn a_minute_ahead() -> i64 {
     system_ms() + 60_000
 }
@@ -450,8 +435,6 @@ fn a_blank_bound_refuses_and_an_explicit_zero_blocks_a_shifted_app_clock() {
     assert!(blocked.skew_ms >= 59_000, "{}", blocked.skew_ms);
     store.end();
 }
-
-// ── The doors: operator-http.test.ts, four-eyes-unfreeze.test.ts ──────────────────────────────────────────────────
 
 fn door(
     db: &TestDb,
@@ -552,7 +535,6 @@ fn a_freeze_needs_a_usable_reason_and_spends_an_approval_bound_to_it() {
         body.get("version"),
         Some(&Json::str(now.changed_at_precise.clone()))
     );
-    // The approval was bound to the trimmed reason, the target and the version the door read first.
     assert_eq!(
         approvals.seen.lock().unwrap()[0],
         (
@@ -657,7 +639,6 @@ fn a_freeze_or_thaw_without_approval_ids_refuses_and_writes_nothing() {
             (400, Some("ledger.operator_request_failed"))
         );
     }
-    // Blank ids after the trim are not an approval either.
     let (status, b) = call(
         &d,
         "POST",
@@ -681,8 +662,6 @@ fn a_freeze_or_thaw_without_approval_ids_refuses_and_writes_nothing() {
     assert_eq!(b.get("frozen"), Some(&Json::Bool(false)));
     assert_eq!(b.get("reason"), Some(&Json::Null));
     assert_eq!(b.get("confirmOperatorId"), Some(&Json::str(APPROVER)));
-    // The thaw is bound to the empty payload, its target and the version the door read first, as the stack's
-    // proposal binds it (tooling/scripts/local-test-gates.test.mjs).
     assert_eq!(
         approvals.seen.lock().unwrap()[0],
         (
@@ -699,7 +678,6 @@ fn a_freeze_or_thaw_without_approval_ids_refuses_and_writes_nothing() {
 fn a_thaw_needs_a_founder_pair_and_never_the_freezer_as_the_second_person() {
     let Some(db) = migrated() else { return };
     let body = r#"{"approvalId":"appr-1","operationId":"op-1"}"#;
-    // No attestation: the founder-audience thaw is refused and the book stays frozen.
     let d = door(
         &db,
         Arc::default(),
@@ -715,7 +693,6 @@ fn a_thaw_needs_a_founder_pair_and_never_the_freezer_as_the_second_person() {
     );
     assert!(state(d.store()).frozen);
 
-    // Founders, but the approver is the one who froze the book.
     let d = door(
         &db,
         Arc::default(),
@@ -838,8 +815,6 @@ fn the_clock_door_answers_412_unset_503_past_the_bound_and_200_within_it() {
     assert_eq!(b.get("code"), Some(&Json::Null));
 }
 
-// The approving founder may submit the action the other founder proposed: the confirming operator is then the
-// proposer, never the caller a second time (#10113).
 const PROPOSER: &str = "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee";
 
 #[test]

@@ -1,11 +1,9 @@
-// volt-room: /about-us
 import { ReadingTemplate } from '@intafaced/ui/lit/templates';
 import { ContactCard } from './ContactCard';
 import { RoomDirectory } from './RoomDirectory';
 import { pagesCopy } from './public-pages-copy';
 import { publicCopy } from './public-copy';
 
-/** About on the reading template: the existing statement, then what is actually inside, then how to reach a person. */
 export function AboutPage() {
   const { t } = publicCopy.useCopy();
   const copy = pagesCopy.useCopy();

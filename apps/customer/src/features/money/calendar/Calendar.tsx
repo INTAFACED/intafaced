@@ -1,4 +1,3 @@
-// volt-room: /bank/calendar
 import { useState, type ReactNode } from 'react';
 import { Button, EmptyState, Segmented } from '@intafaced/ui/lit';
 import { MonitorTemplate } from '@intafaced/ui/lit/templates';
@@ -11,7 +10,6 @@ import { Failure, Loading, Panel } from '../bank-settings/parts';
 import { calendarCopy } from '../calendar-copy';
 import { dateTimeFormatter } from '@intafaced/i18n/display';
 
-/** `/bank/calendar`: everything dated, inside the Transfers room (J-bank-06 #5), on the monitor template. */
 export function CalendarRoom() {
   const { t } = calendarCopy.useCopy();
   return (
@@ -26,16 +24,8 @@ export function CalendarRoom() {
   );
 }
 
-/**
- * The calendar (J-bank-06 #5, BK-acct-10): one calendar of what is dated in a month, from standing orders, bills,
- * direct debits, loans and fixed-term earn, in a month grid or a list, filtered by kind. Each item opens its own room. A
- * source that could not be read says so and the others still show; loans publish no repayment dates, and the page says
- * that rather than showing an empty kind as if nothing were due. Read only.
- */
-
 type Copy = ReturnType<typeof calendarCopy.useCopy>['t'];
 
-/** Where each kind of item is changed. Loans have no dated items, so they never link from a day. */
 const ROOM: Record<Exclude<CalendarSource, 'loans'>, string> = {
   standing_orders: '/bank/transfers',
   bills: '/pay/bills',
@@ -47,13 +37,11 @@ const PAGE = 50;
 
 type Zone = ReturnType<typeof currentPreferences>['timeZone'];
 
-/** The day an instant falls on in the person's chosen zone, `YYYY-MM-DD`: the grid, the list and the month all use it. */
 function dayIn(iso: string | Date, zone: Zone): string {
   const timeZone = zone === 'UTC' ? 'UTC' : zone === 'UTC+8' ? 'Etc/GMT-8' : undefined;
   return dateTimeFormatter({ timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }, 'en-CA').format(new Date(iso));
 }
 
-/** The UTC dates to ask for so every instant of `month` in any zone is inside: a day either side. */
 function windowFor(month: string): { from: string; days: number } {
   const [y, m] = month.split('-').map(Number) as [number, number];
   return { from: new Date(Date.UTC(y, m - 1, 0)).toISOString().slice(0, 10), days: daysIn(month) + 2 };
@@ -118,7 +106,6 @@ function roomOf(item: CalendarItem): string | null {
 function Status({ item }: { item: CalendarItem }) {
   const { t } = calendarCopy.useCopy();
   return (
-    // The reason's code is the item's attribute, never words a customer reads.
     <span data-status={item.status} data-code={item.reasonCode ?? undefined}>
       {t(`status_${item.status}`)}
       {item.reasonCode && (
@@ -142,10 +129,9 @@ function ItemLink({ item, children }: { item: CalendarItem; children: ReactNode 
   );
 }
 
-export function MonthGrid({ month, items, zone }: { month: string; items: readonly CalendarItem[]; zone: Zone }) {
+function MonthGrid({ month, items, zone }: { month: string; items: readonly CalendarItem[]; zone: Zone }) {
   const { t } = calendarCopy.useCopy();
   const [y, m] = month.split('-').map(Number) as [number, number];
-  // Monday first: getUTCDay is 0 for Sunday.
   const lead = (new Date(Date.UTC(y, m - 1, 1)).getUTCDay() + 6) % 7;
   const days = daysIn(month);
   const byDay = new Map<number, CalendarItem[]>();
@@ -197,7 +183,7 @@ export function MonthGrid({ month, items, zone }: { month: string; items: readon
   );
 }
 
-export function ItemList({ items }: { items: readonly CalendarItem[] }) {
+function ItemList({ items }: { items: readonly CalendarItem[] }) {
   const { t } = calendarCopy.useCopy();
   return (
     <div role="region" aria-label={t('listView')} tabIndex={0}>
@@ -235,8 +221,7 @@ export function ItemList({ items }: { items: readonly CalendarItem[] }) {
   );
 }
 
-/** How each source answered. `items` are the ones in the month shown, so an `ok` count is this month's. */
-export function Sources({ view, items = view.items }: { view: CalendarView; items?: readonly CalendarItem[] }) {
+function Sources({ view, items = view.items }: { view: CalendarView; items?: readonly CalendarItem[] }) {
   const { t } = calendarCopy.useCopy();
   return (
     <ul className="lt-rows" data-testid="cal-sources">
@@ -252,7 +237,6 @@ export function Sources({ view, items = view.items }: { view: CalendarView; item
         if (!s.complete && s.state !== 'refused' && s.state !== 'unavailable')
           words = `${words} ${t('sourcePartial', { limit: String(PAGE) })}`;
         return (
-          // The source's code is the row's attribute, never words a customer reads.
           <li
             key={s.source}
             data-testid={`cal-source-${s.source}`}
@@ -285,8 +269,6 @@ function MoneyCalendar({ now = new Date() }: { now?: Date }) {
   return (
     <div className="lt-stack">
       <p role="note">{t('readOnly')}</p>
-      {/* The month's name, then its two buttons, then the view switch: each on its own line, so a phone never scatters
-          them into a grid. */}
       <strong data-testid="cal-month-name" data-month={month}>
         {monthName(month)}
       </strong>
@@ -328,8 +310,6 @@ function MoneyCalendar({ now = new Date() }: { now?: Date }) {
             const inMonth = data.items.filter((i) => dayIn(i.date, zone).startsWith(month));
             const items = inMonth.filter((i) => !hidden.has(i.source));
             if (items.length === 0) {
-              // Never claim an empty month the page cannot know is empty: a kind that was hidden, could not be read or
-              // was read only in part may hold something.
               const unread = data.sources.some((s) => s.state === 'refused' || s.state === 'unavailable' || !s.complete);
               const body = inMonth.length > 0 ? t('emptyFiltered') : unread ? t('emptyPartial') : t('emptyBody');
               return (

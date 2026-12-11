@@ -1,4 +1,3 @@
-// volt-room: /support/guest/verify
 import { useState } from 'react';
 import { SUPPORT_GUEST_VERIFY } from '@intafaced/contracts/support-guest-verify-procedures';
 import { SUPPORT_GUEST_REQUEST_PATH } from '@intafaced/contracts/support-guest';
@@ -31,15 +30,9 @@ function GuestVerifyRefusal({ refusal, t }: { refusal: Refusal; t: GuestT }) {
   );
 }
 
-/**
- * /support/guest/verify#token=… (SP-tickets-01): the page the emailed link opens, on the flow template. Opening it
- * changes nothing, so a mail scanner that fetches the link opens no request; the person presses Open. The token leaves
- * the address bar once read.
- */
 export function GuestVerify() {
   const { t } = guestCopy.useCopy();
   const { api } = useDataEnv();
-  // Kept for this tab only, so a reload before Open still has it while the address bar holds no token.
   const [token] = useState(() => keptToken('token', 'support-guest-verify'));
   const [busy, setBusy] = useState(false);
   const [refusal, setRefusal] = useState<Refusal | null>(null);

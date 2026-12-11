@@ -1,28 +1,12 @@
-//! The one way a service publishes an event (INTAFACED/project-state#3867): the event is written to the service's own
-//! `<schema>.event_outbox` in the same transaction as the change it announces ([`Outbox::write`]), and a relay
-//! publishes it after the commit ([`Outbox::relay`]), with the envelope's idempotency key as its `Nats-Msg-Id`, until
-//! the server acks it. A publish that fails stays in the table with its error and is tried again with a backoff, by
-//! the next relay: the one the service runs after its own commit, or its timer's. A crash anywhere loses nothing: before
-//! the commit there is no change and no event; after it, both are on disk.
-//!
-//! A relay holds a row's lock while it publishes it (`FOR UPDATE SKIP LOCKED`), so two relays at once never send the
-//! same row twice; a crash between the server's ack and the row's mark sends it again under the same key, which the
-//! server deduplicates inside its window and every consumer ignores, as consumers are idempotent.
-//!
-//! Only the relay calls [`Bus::publish`]: `tests/one_outbox.rs` refuses any other call in a service's code.
-
 use postgres::GenericClient;
 
 use crate::json::{self, Json};
 use crate::pg::{DbError, Pool, db_message};
 
-/// The event bus's publish side (`JetStreamEventBus.publish`): one envelope, deduplicated by `msg_id` (the event's
-/// idempotency key). Only [`Outbox::relay`] calls it.
 pub trait Bus: Send + Sync {
     fn publish(&self, subject: &str, msg_id: &str, envelope: &Json) -> Result<(), String>;
 }
 
-/// No bus wired: every publish fails, as `JetStreamEventBus` would with no connection, so each event stays owed.
 pub struct NoBus;
 
 impl Bus for NoBus {
@@ -31,7 +15,6 @@ impl Bus for NoBus {
     }
 }
 
-/// The bus over NATS JetStream.
 pub struct JetStreamBus(pub std::sync::Arc<crate::nats::JetStream>);
 
 impl Bus for JetStreamBus {
@@ -43,9 +26,6 @@ impl Bus for JetStreamBus {
     }
 }
 
-/// The table every service's outbox migration creates in its own schema, byte for byte (`tests/one_outbox.rs` reads
-/// each service's migration for it). `envelope` is the compact JSON text exactly as it is published: `jsonb` would
-/// reorder its keys.
 pub fn ddl(schema: &str) -> String {
     format!(
         r#"CREATE TABLE IF NOT EXISTS "{schema}"."event_outbox" (
@@ -71,16 +51,12 @@ CREATE INDEX IF NOT EXISTS "event_outbox_ready_idx" ON "{schema}"."event_outbox"
     )
 }
 
-/// What one relay pass did.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct Relayed {
-    /// Rows the bus took.
     pub published: usize,
-    /// Rows the bus refused: each waits its backoff, then goes again.
     pub failed: usize,
 }
 
-/// How long a row waits after its `attempts`-th failure: 1 s, doubling, at most five minutes.
 pub fn backoff_secs(attempts: i32) -> i32 {
     1_i32
         .checked_shl(u32::try_from(attempts.clamp(1, 30) - 1).unwrap_or(0))
@@ -88,7 +64,6 @@ pub fn backoff_secs(attempts: i32) -> i32 {
         .min(300)
 }
 
-/// One service's outbox: `<schema>.event_outbox`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Outbox {
     schema: &'static str,
@@ -99,15 +74,10 @@ impl Outbox {
         Outbox { schema }
     }
 
-    /// The schema whose `event_outbox` it is.
     pub const fn schema(&self) -> &'static str {
         self.schema
     }
 
-    /// The event, inside the caller's transaction: it commits or rolls back with the change it announces. The
-    /// envelope's own `subject` and `idempotencyKey` are the ones it is published under (the table refuses an envelope
-    /// missing either). The same key written again
-    /// keeps the first row (the event already owed), and the answer says whether this call wrote it.
     pub fn write(
         &self,
         tx: &mut impl GenericClient,
@@ -128,9 +98,6 @@ impl Outbox {
         Ok(written == 1)
     }
 
-    /// Publishes up to `limit` owed rows whose wait is over, oldest first, each in its own transaction under its lock:
-    /// marked published once the bus took it, else its failure recorded and its next attempt pushed back. A bus
-    /// failure never stops the pass; a database failure does. The service's timer runs it.
     pub fn relay(&self, pool: &Pool, bus: &dyn Bus, limit: usize) -> Result<Relayed, DbError> {
         let mut done = Relayed::default();
         let mut conn = pool.get()?;
@@ -145,19 +112,12 @@ impl Outbox {
         Ok(done)
     }
 
-    /// The one event under `key`, now, if it is still owed, whatever its wait: what a call does right after the commit
-    /// that wrote it, and what a retry of that call does for an event an earlier try could not send. True when the bus
-    /// has it (taken now, or before); false when it is still owed: the bus refused it, another relay holds it, or no
-    /// such event was written. A bus failure is never the caller's error: the event is on disk, and a row whose own
-    /// state says "announced" is marked only once this answers true.
     pub fn send(&self, pool: &Pool, bus: &dyn Bus, key: &str) -> Result<bool, DbError> {
         let mut conn = pool.get()?;
         let client = conn.client()?;
         Ok(self.send_one(client, bus, Some(key))? == Some(true))
     }
 
-    /// [`Outbox::send`] inside the caller's transaction, for an event written in it: a caller that holds its own row's
-    /// lock while it announces it, and rolls both back when the bus refused.
     pub fn send_in(
         &self,
         tx: &mut impl GenericClient,
@@ -167,7 +127,6 @@ impl Outbox {
         Ok(self.send_one(tx, bus, Some(key))? == Some(true))
     }
 
-    /// One row under its lock: the oldest ready one, or the one under `key`. None when there is none.
     fn send_one(
         &self,
         client: &mut impl GenericClient,

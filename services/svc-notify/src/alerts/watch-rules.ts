@@ -1,22 +1,9 @@
-/**
- * Watchlist alerts (J-charts-desk-09 #7, C-alerts-scan-03): one price rule on every market of one of the person's watchlists.
- *
- * - Creating one reads the list from identity (`preferences.watchlistsFor`), stores one price alert per market the list holds
- *   and the rule itself, in one transaction, held to the person's price-alert quota: all of it or none.
- * - Each sweep reads every active rule's list again and adds an alert for each market added since, before the sweep evaluates,
- *   so a later addition is watched from the next sweep on. Additions are held to the quota the same way, all or none.
- * - A sweep that cannot read the list (identity gave no answer, the list was deleted) or the market list, or that the quota
- *   refuses, adds nothing and records the reason on the rule, so the page can say it. Nothing is ever taken away by a sweep:
- *   a market taken off the list keeps its alert, managed on its own, and a market the rule once covered (even one whose alert
- *   the person since deleted) is never added again.
- * - Each alert is an ordinary price alert: it triggers, is edited, paused and deleted on its own.
- */
 import { randomUUID } from 'node:crypto';
 import type { Sql } from 'postgres';
 import type { IdentityWatchlist, IdentityWatchlistsPort } from '@intafaced/contracts';
 import { canonicalDecimalString } from './decimal.js';
 import { AlertLimitError, quotaLimitError, type AlertService } from './service.js';
-import { AlertQuotaReachedError, AlertValidationError, insertPriceAlerts, type MemoryAlertStore } from './store.js';
+import { AlertQuotaReachedError, AlertValidationError, insertPriceAlerts } from './store.js';
 import { directionOfCondition, type AlertCondition, type AlertDirection, type CreatePriceAlertInput, type PriceAlert } from './types.js';
 
 export type WatchRuleSyncCode =
@@ -36,7 +23,6 @@ export type WatchRule = {
   readonly direction: AlertDirection;
   readonly targetPrice: string;
   readonly status: 'active' | 'stopped';
-  /** Every market the rule has covered, in the order it covered them. */
   readonly markets: readonly string[];
   readonly createdAt: Date;
   readonly updatedAt: Date;
@@ -46,7 +32,6 @@ export type WatchRule = {
 
 export type NewWatchRule = Pick<WatchRule, 'userId' | 'listId' | 'listName' | 'condition' | 'direction' | 'targetPrice' | 'markets'>;
 
-/** A create refused because the list could not be read or holds nothing an alert can watch. Nothing was stored. */
 export class WatchRuleError extends Error {
   constructor(
     readonly code:
@@ -58,26 +43,19 @@ export class WatchRuleError extends Error {
 }
 
 export interface WatchRuleStore {
-  /** Store the rule and its first alerts together. Refuses with `AlertQuotaReachedError` when they would pass `maxOpen`. */
   create(
     rule: NewWatchRule,
     alerts: readonly CreatePriceAlertInput[],
     maxOpen: number,
     at: Date,
   ): Promise<{ rule: WatchRule; alerts: readonly PriceAlert[] }>;
-  /**
-   * Add alerts for markets the rule does not cover yet and count them as covered, together. Applies only while the rule is
-   * still active and covers exactly `rule.markets` (a sweep racing another adds once); `null` when it did not apply.
-   */
   addMarkets(rule: WatchRule, alerts: readonly CreatePriceAlertInput[], maxOpen: number, at: Date): Promise<readonly PriceAlert[] | null>;
   recordSync(id: string, at: Date, code: WatchRuleSyncCode | null): Promise<void>;
   list(userId: string): Promise<readonly WatchRule[]>;
   active(): Promise<readonly WatchRule[]>;
-  /** Stop following the list. The alerts it made stay. `null` when the rule is not the person's. */
   stop(userId: string, id: string, at: Date): Promise<WatchRule | null>;
 }
 
-/** The listed markets by symbol, or `null` when they cannot be read. */
 export type MarketDirectory = () => Promise<ReadonlyMap<string, string> | null>;
 
 export type WatchRuleSweepReport = { readonly rules: number; readonly added: number; readonly refusals: Readonly<Record<string, number>> };
@@ -116,7 +94,6 @@ export class WatchRuleService {
       now,
     );
     const targetPrice = inputs[0]!.targetPrice.trim();
-    // The same list with the same rule twice would put two identical alerts on every market, now and on each later addition.
     const followed = (await this.store.list(input.userId)).some(
       (rule) =>
         rule.status === 'active' &&
@@ -145,12 +122,6 @@ export class WatchRuleService {
     }
   }
 
-  /**
-   * The sweep's first step: every active rule picks up the markets added to its list since. One identity read per person.
-   * A rule that fails for any reason records it and the pass goes on to the next, so one rule never holds back another. The
-   * pass takes at least one rule and stops taking more after `budgetMs`, so the evaluation of alerts already held never waits long on identity; the rules
-   * left are taken first on the next pass, as they are the longest unchecked.
-   */
   async sync(at: Date = new Date(), budgetMs = WATCH_RULE_SYNC_BUDGET_MS): Promise<WatchRuleSweepReport> {
     const started = Date.now();
     const rules = [...(await this.store.active())].sort(
@@ -167,7 +138,6 @@ export class WatchRuleService {
       await this.store.recordSync(rule.id, at, code);
     };
     for (const rule of rules) {
-      // At least one rule a pass, so every rule is reached in turn however slow identity is.
       if (checked > 0 && Date.now() - started >= budgetMs) break;
       checked += 1;
       try {
@@ -192,12 +162,10 @@ export class WatchRuleService {
         }
         const fresh = marketsOf(list, directory, rule.markets);
         if (fresh.length === 0) {
-          // Checked, with nothing to add: the page's "last checked" is this pass.
           await this.store.recordSync(rule.id, at, null);
           continue;
         }
         try {
-          // Alerts past their time are retired once a pass, before the first quota count, not once a rule.
           const { inputs, maxOpen } = await this.alerts.prepareMany(
             { userId: rule.userId, marketIds: fresh, direction: rule.direction, condition: rule.condition, targetPrice: rule.targetPrice },
             at,
@@ -220,16 +188,13 @@ export class WatchRuleService {
   }
 }
 
-/** How long one pass may spend following lists before the alert evaluation runs. */
 const WATCH_RULE_SYNC_BUDGET_MS = 15_000;
 
-/** A crossing either way has no side of its own; the stored direction then says nothing and `above` is kept, as a create does. */
 function directionFor(condition: AlertCondition): AlertDirection {
   return condition === 'crossing' ? 'above' : directionOfCondition(condition);
 }
 
-/** The list's markets an alert can watch, in the list's order, each once, leaving out those already covered. */
-export function marketsOf(list: IdentityWatchlist, directory: ReadonlyMap<string, string>, covered: readonly string[]): string[] {
+function marketsOf(list: IdentityWatchlist, directory: ReadonlyMap<string, string>, covered: readonly string[]): string[] {
   const seen = new Set(covered);
   const out: string[] = [];
   for (const symbol of list.symbols) {
@@ -239,62 +204,6 @@ export function marketsOf(list: IdentityWatchlist, directory: ReadonlyMap<string
     out.push(id);
   }
   return out;
-}
-
-export class MemoryWatchRuleStore implements WatchRuleStore {
-  private readonly byId = new Map<string, WatchRule>();
-  constructor(private readonly alerts: MemoryAlertStore) {}
-
-  async create(rule: NewWatchRule, inputs: readonly CreatePriceAlertInput[], maxOpen: number, at: Date) {
-    const alerts = await this.alerts.createMany(inputs, maxOpen);
-    const row: WatchRule = {
-      ...rule,
-      id: randomUUID(),
-      status: 'active',
-      createdAt: at,
-      updatedAt: at,
-      lastSyncAt: at,
-      lastSyncCode: null,
-    };
-    this.byId.set(row.id, row);
-    return { rule: row, alerts };
-  }
-
-  async addMarkets(rule: WatchRule, inputs: readonly CreatePriceAlertInput[], maxOpen: number, at: Date) {
-    const stored = this.byId.get(rule.id);
-    if (!stored || stored.status !== 'active' || stored.markets.join('\n') !== rule.markets.join('\n')) return null;
-    const alerts = await this.alerts.createMany(inputs, maxOpen);
-    this.byId.set(rule.id, {
-      ...stored,
-      markets: [...stored.markets, ...inputs.map((row) => row.marketId)],
-      updatedAt: at,
-      lastSyncAt: at,
-      lastSyncCode: null,
-    });
-    return alerts;
-  }
-
-  async recordSync(id: string, at: Date, code: WatchRuleSyncCode | null) {
-    const stored = this.byId.get(id);
-    if (stored) this.byId.set(id, { ...stored, lastSyncAt: at, lastSyncCode: code });
-  }
-
-  async list(userId: string) {
-    return [...this.byId.values()].filter((row) => row.userId === userId).sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
-  }
-
-  async active() {
-    return [...this.byId.values()].filter((row) => row.status === 'active').sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime());
-  }
-
-  async stop(userId: string, id: string, at: Date) {
-    const stored = this.byId.get(id);
-    if (!stored || stored.userId !== userId) return null;
-    if (stored.status === 'stopped') return stored;
-    const next: WatchRule = { ...stored, status: 'stopped', updatedAt: at };
-    this.byId.set(id, next);
-    return next;
-  }
 }
 
 type RuleRow = {
@@ -334,7 +243,6 @@ function ruleOf(row: RuleRow): WatchRule {
   };
 }
 
-/** Postgres-backed rules. Migration `20261107074033_notify_watchlist_alerts.sql`. */
 export class PostgresWatchRuleStore implements WatchRuleStore {
   constructor(private readonly sql: Sql) {}
 
@@ -342,7 +250,6 @@ export class PostgresWatchRuleStore implements WatchRuleStore {
     try {
       return await this.createOnce(rule, inputs, maxOpen, at);
     } catch (err) {
-      // Two saves of the same follow racing: the second meets the one-follow index, and nothing of it is stored.
       if ((err as { code?: string }).code === '23505') throw new WatchRuleError('alert.watchlist_already_followed');
       throw err;
     }
@@ -363,7 +270,6 @@ export class PostgresWatchRuleStore implements WatchRuleStore {
 
   async addMarkets(rule: WatchRule, inputs: readonly CreatePriceAlertInput[], maxOpen: number, at: Date) {
     return this.sql.begin(async (tx) => {
-      // The rule row first, locked: a second sweep waits here and then sees the markets this one covered.
       const [current] = await tx<RuleRow[]>`SELECT ${tx.unsafe(COLUMNS)} FROM notify.watchlist_alerts WHERE id = ${rule.id} FOR UPDATE`;
       if (!current) return null;
       const stored = ruleOf(current);

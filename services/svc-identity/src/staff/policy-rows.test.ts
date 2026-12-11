@@ -76,7 +76,6 @@ describe('console policy rows over the deployment setting (J-ops-console-09 #1)'
   });
 });
 
-/** A stand-in for the one SELECT the rows read: it answers `found`, or throws while `fail` is set. */
 function fakeSql(found: Array<{ action_type: string; row: unknown; version: number }>, state: { fail: boolean }): Sql {
   return (async () => {
     if (state.fail) throw new Error('database unreachable');
@@ -136,9 +135,7 @@ describe('ConsolePolicyRows', () => {
     now += 2_000;
     expect(rows.stale()).toBe(true);
     expect(rows.source('identity.staff.invite')).toEqual({ state: 'unset' });
-    // The deployment's own staff row does not come back either: a stale instance judges every staff type unset.
     expect(rows.source('identity.staff.disable')).toEqual({ state: 'unset' });
-    // The ledger rows are the deployment's and are unaffected.
     expect(rows.source('ops.ledger.adjust').state).toBe('set');
     rows.start(5);
     await new Promise((r) => setTimeout(r, 30));

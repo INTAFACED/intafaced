@@ -1,31 +1,3 @@
-//! Slice `business`'s maker/checker dual control with ledger holds against the Rust slice on a real Postgres. Ports the
-//! TypeScript's `services/svc-bank/src/business/business.test.ts`, the describe "maker/checker dual control with ledger
-//! holds" from its `beforeEach` through "a release that dies after reject returns the hold on the next reject" (the
-//! tests from "held funds cannot be double-spent while pending" on are another file's). Each test is named after the
-//! TypeScript test's words; an `it.each` is one Rust test per case, its case in the name.
-//!
-//! The TypeScript calls `bank.business.*` directly; here each is the Rust function in `svc_bank::business::service`,
-//! given the door's own dependencies (`Bank::deps`). `bank.spaces.ensurePrimary`, `bank.spaces.create` and
-//! `bank.spaces.balanceOf` are the kit's `primary`, `pot` and `balance`; `bank.transfers.transfer` is
-//! `transfers::moves::transfer`. Each test has its own migrated database, so the `beforeEach` TRUNCATE is implied.
-//!
-//! Where the TypeScript wraps `ledger.post`, the kit's `Book` hook answers for the ledger before a post is booked (a post
-//! that throws without landing) or after (a lost acknowledgement, or a pause while the post has landed). Where it wraps
-//! `ledger.getTxByKey`, the call runs over [`Spy`], this file's ledger that answers `tx_by_key` as the test says and
-//! passes everything else to the same `Book`. Where it pauses a call on a promise and races a second call, the first
-//! call runs on its own thread and pauses on a [`Latch`]; a pause that is never released (the TypeScript would hang)
-//! gives up after [`WAIT`] and fails the test, so a deadlock is a failure, not a hung run.
-//!
-//! Not ported as written:
-//! - `rejects.toMatchObject({ code: 'ledger.unavailable' })`: the Rust slice turns a ledger failure that is not a
-//!   definite refusal into `Refusal::Other` (`transfers::moves::post_refusal`), which carries the ledger's message and
-//!   no code. The test accepts either the code (should the slice carry it) or `Refusal::Other` naming the very ledger
-//!   failure the test injected ([`unavailable`]).
-//! - `ledger.journal().filter((tx) => tx.reason === 'bank.business.approval.settled')`: the kit's journal keeps the
-//!   recipe, not its reason; the settle recipe (`businessApprovalSettle`) is the one that books that reason, and is
-//!   counted instead.
-//! - `rejects.toThrow(/.../)`: matched against the refusal's own text (its code and sentence, or the opaque failure's
-//!   message), as [`text_of`] reads it.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -54,11 +26,7 @@ use crate::business_kit::{Bank, Book, Hook, amt, bank, uuid};
 const MAKER: &str = "11111111-1111-4111-8111-111111111111";
 const CHECKER: &str = "22222222-2222-4222-8222-222222222222";
 
-/// How long a paused call waits to be released before the test calls it a deadlock.
 const WAIT: Duration = Duration::from_secs(20);
-
-// ---------------------------------------------------------------------------------------------------------------
-// Helpers
 
 fn code_of(r: &Refusal) -> String {
     match r {
@@ -68,7 +36,6 @@ fn code_of(r: &Refusal) -> String {
     }
 }
 
-/// The refusal's text: code and sentence, or the opaque failure's message.
 fn text_of(r: &Refusal) -> String {
     match r {
         Refusal::Bank(e) => format!("{} {}", e.row.code, e.message),
@@ -82,7 +49,6 @@ fn text_of(r: &Refusal) -> String {
     }
 }
 
-/// `rejects.toMatchObject({ code })`.
 #[track_caller]
 fn refused<T: std::fmt::Debug>(r: Result<T, Refusal>, code: &str) {
     match r {
@@ -91,7 +57,6 @@ fn refused<T: std::fmt::Debug>(r: Result<T, Refusal>, code: &str) {
     }
 }
 
-/// `rejects.toThrow(/text/)`.
 #[track_caller]
 fn throws<T: std::fmt::Debug>(r: Result<T, Refusal>, text: &str) {
     match r {
@@ -100,8 +65,6 @@ fn throws<T: std::fmt::Debug>(r: Result<T, Refusal>, text: &str) {
     }
 }
 
-/// `rejects.toMatchObject({ code: 'ledger.unavailable' })`: the code, or the opaque failure carrying one of the
-/// ledger failures the test injected (see the module's notes).
 #[track_caller]
 fn unavailable<T: std::fmt::Debug>(r: Result<T, Refusal>, injected: &[&str]) {
     match r {
@@ -127,7 +90,6 @@ fn hook(f: impl Fn(&str, bool) -> Result<(), PostFailure> + Send + Sync + 'stati
     ))
 }
 
-/// A one-way gate: shut until opened, then open for good.
 #[derive(Clone, Default)]
 struct Latch(Arc<(Mutex<bool>, Condvar)>);
 
@@ -136,7 +98,6 @@ impl Latch {
         *self.0.0.lock().unwrap() = true;
         self.0.1.notify_all();
     }
-    /// Whether it opened within [`WAIT`].
     fn wait(&self) -> bool {
         let (m, c) = &*self.0;
         let (g, _) = c
@@ -146,8 +107,6 @@ impl Latch {
     }
 }
 
-/// A ledger that answers `getTxByKey` as the test says (`None`: as the book does) and leaves the rest to the book.
-/// What a lookup answers in the test's place (`None`: ask the book).
 type ByKey = Box<dyn Fn(&str) -> Option<Result<Option<LedgerTx>, String>> + Send + Sync>;
 
 struct Spy {
@@ -179,7 +138,6 @@ impl Ledger for Spy {
     }
 }
 
-/// `f` given the door's dependencies over another ledger.
 fn deps_over<T>(b: &Bank, l: &dyn Ledger, f: impl FnOnce(&Deps<'_>) -> T) -> T {
     b.deps(|d| {
         let over = Deps {
@@ -260,7 +218,6 @@ fn posted(p: &Proposed) -> (String, String) {
     }
 }
 
-/// `ledger.journal().filter((tx) => tx.idempotencyKey === key)`'s length.
 fn keyed(b: &Bank, key: &str) -> usize {
     b.ledger.keys().iter().filter(|k| *k == key).count()
 }
@@ -276,7 +233,6 @@ fn own_key(client: &str) -> String {
     format!("bank.transfer.own:{client}:0")
 }
 
-/// `SELECT status, ledger_tx_id, rejection_code`.
 fn decision(b: &Bank, id: &str) -> Vec<(String, Option<String>, Option<String>)> {
     b.sql()
         .query(
@@ -299,7 +255,6 @@ fn rows_with_id(b: &Bank, id: &str) -> i64 {
         .get(0)
 }
 
-/// `approvalFixture()`.
 struct Fx {
     account: String,
     primary: String,
@@ -319,7 +274,6 @@ fn approval_fixture(b: &Bank) -> Fx {
     }
 }
 
-/// The over-threshold set-up the last three tests share: "Ops Co" at 100 with a checker, 250 proposed to "Payroll".
 fn ops_pending(b: &Bank) -> (String, biz::Approval) {
     let account = create(b, "Ops Co", "100");
     add_checker(b, &account);
@@ -330,9 +284,6 @@ fn ops_pending(b: &Bank) -> (String, biz::Approval) {
     let p = propose(b, &ask(&client, &account, &primary, &pot, "250")).unwrap();
     (pot, pending(p))
 }
-
-// ---------------------------------------------------------------------------------------------------------------
-// The tests
 
 #[test]
 fn posts_under_threshold_without_a_checker() {
@@ -366,7 +317,6 @@ fn an_under_threshold_propose_remembers_its_client_id() {
     assert_eq!(b.ledger.available(MAKER, "USDT"), "900");
     assert_eq!(b.balance(&pot), "100");
 
-    // The same instruction is now at or above the spend floor. Terms did not change.
     b.sql()
         .execute(
             "UPDATE bank.business_accounts SET spend_threshold = $1::text::numeric WHERE id = $2::text::uuid",
@@ -400,7 +350,6 @@ fn an_under_threshold_propose_remembers_its_client_id() {
     assert!(b.ledger.reconciles());
 }
 
-/// An existing row the conflicting-propose test writes before it proposes.
 struct Existing<'a> {
     to_space_id: &'a str,
     amount: &'a str,
@@ -419,8 +368,6 @@ fn a_conflicting_propose_is_not_reported_as_pending() {
     let other = b.pot(MAKER, "USDT", "Other");
     b.ledger.fund_user(MAKER, "USDT", "5000");
 
-    // Existing durable instructions control retries before any post. An
-    // approved over-threshold winner names a checker who is not the maker (0029).
     let propose_against = |client: &str, to: &str, amount: &str, e: &Existing<'_>| {
         let checker = (e.status == "approved").then_some(CHECKER);
         let decided = e.status != "pending";
@@ -563,7 +510,6 @@ fn reserves_over_threshold_on_propose_checker_settle_lands_at_destination() {
     let client = uuid();
     let proposed = propose(&b, &ask(&client, &account, &primary, &pot, "250")).unwrap();
     assert!(matches!(proposed, Proposed::Pending(_)), "{proposed:?}");
-    // LEDger hold: available drops immediately; pot not credited yet.
     assert_eq!(b.ledger.available(MAKER, "USDT"), "750");
     assert_eq!(b.balance(&pot), "0");
     let a = pending(proposed);
@@ -607,8 +553,6 @@ fn reconciles_a_committed_settle_after_its_acknowledgement_is_lost_without_relea
     assert!(b.ledger.reconciles());
 }
 
-/// The race the two "claims ... terms" tests share: the first proposal pauses once its post under `pause_key` has
-/// landed; a changed proposal under the same id is made meanwhile. Answers (first, changed, whether a pause timed out).
 fn race_changed(
     b: &Bank,
     fx: &Fx,
@@ -767,7 +711,6 @@ fn keeps_an_unknown_settlement_recoverable(committed: bool, lookup_unavailable: 
     let client = uuid();
     let a = pending(propose(&b, &ask(&client, &fx.account, &fx.primary, &fx.pot, "250")).unwrap());
     b.ledger.set_hook(hook(move |key, booked| {
-        // committed: the settle lands and its answer is lost; else it never lands.
         if key.starts_with("bank.business.settle:") && booked == committed {
             return Err(coded("ledger.unavailable", "unknown settlement outcome"));
         }
@@ -843,7 +786,6 @@ fn a_stale_definitive_rejection_cannot_release_a_settlement_another_retry_alread
                     if !resume.wait() {
                         blocked.store(true, Ordering::SeqCst);
                     }
-                    // The failed contender's receipt read began before the winning retry.
                     Ok(None)
                 })
             }),
@@ -946,7 +888,6 @@ fn cancellation_releases_a_late_hold(committed: bool) {
     {
         let (arrived, resume, blocked) = (arrived.clone(), resume.clone(), blocked.clone());
         let hold = hold_key(&client);
-        // committed: the hold lands, then its answer waits; else it waits, then lands.
         b.ledger.set_hook(hook(move |key, booked| {
             if key == hold && booked == committed {
                 arrived.open();
@@ -1088,8 +1029,6 @@ fn a_legacy_immediate_transfer_without_an_approval_row_refuses_changed_terms_and
     assert_eq!(keyed(&b, &own_key(&client)), 1);
 }
 
-/// Counts settle and release posts asked of the ledger; a settle is refused as too little money, and a release
-/// answers `release` (`None`: it books).
 fn counting(b: &Bank, release: Option<&'static str>) -> (Arc<AtomicU32>, Arc<AtomicU32>) {
     let settles = Arc::new(AtomicU32::new(0));
     let releases = Arc::new(AtomicU32::new(0));

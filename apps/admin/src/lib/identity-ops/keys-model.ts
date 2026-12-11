@@ -1,8 +1,4 @@
 import { isRecord } from '@intafaced/contracts/guards';
-/**
- * Founder signing-key state as svc-identity returns it (`authKeys.state`). Ids only: key material never leaves the identity host.
- * The reader is strict: a shape that is not exactly this makes the whole read invalid, so the desk never prints a guess.
- */
 
 export interface KeyState {
   readonly activeKeyId: string;
@@ -22,13 +18,11 @@ export function readKeyState(raw: unknown): KeyState | null {
   return { activeKeyId, previousKeyIds, activatedAt, availableKeyIds };
 }
 
-/** Ids the host holds a secret for that are neither signing nor in the overlap. The service still refuses an id used before. */
 export function rotationCandidates(state: KeyState): readonly string[] {
   const inUse = new Set([state.activeKeyId, ...state.previousKeyIds]);
   return state.availableKeyIds.filter((id) => !inUse.has(id));
 }
 
-/** The exact ids a remove-old request names: the service hashes them sorted and comma-joined, so the request must too. */
 export function removalIds(state: KeyState): string | null {
   return state.previousKeyIds.length === 0 ? null : [...state.previousKeyIds].sort().join(',');
 }

@@ -52,8 +52,6 @@ function spec(overrides: Partial<SessionSpecInput> = {}): SessionSpec {
   return createSessionSpec(input(overrides), { account: ACCOUNT, now: NOW });
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
-
 describe('THE RULE — a session key cannot be constructed with withdrawal power', () => {
   it.each([...FORBIDDEN_SIGNATURES])('refuses to build a session that can call %s', (signature) => {
     const selector = toFunctionSelector(signature);
@@ -83,9 +81,6 @@ describe('THE RULE — a session key cannot be constructed with withdrawal power
   });
 
   it('refuses the account itself as a target, closing every escalation path', () => {
-    // If a session could call its own account it could grant itself a wider
-    // session, rotate the owner, or revoke the user. This one rule closes all
-    // three at once.
     try {
       spec({ targets: [ACCOUNT] });
       throw new Error('a session was allowed to call its own account');
@@ -104,8 +99,6 @@ describe('THE RULE — a session key cannot be constructed with withdrawal power
   });
 
   it('rejects a call to a forbidden selector at execution time as well as grant time', () => {
-    // Defence in depth: even a spec that somehow reached the chain is refused
-    // per call, so the two checks would both have to fail together.
     const live = spec({ selectors: [SWAP] });
     const decision = evaluateSessionCall({
       spec: { ...live, selectors: [...live.selectors, toFunctionSelector('transfer(address,uint256)')] },
@@ -150,8 +143,6 @@ describe('expiry', () => {
   });
 
   it('measures the 30-day cap from now even when validAfter is in the future (#4562)', () => {
-    // Delayed sessions expiring more than 30 days from grant time would become active
-    // outside listSessions's 30-day grant-log window and stay hidden from the owner.
     const startSoon = NOW + 86_400;
     expect(() => spec({ validAfter: startSoon, validUntil: NOW + MAX_SESSION_DURATION_SECONDS })).not.toThrow();
     for (const window of [
@@ -169,9 +160,6 @@ describe('expiry', () => {
   });
 
   it('refuses a window that closes before it opens', () => {
-    // The contract reverts here rather than underflowing, so this side must
-    // refuse too: a spec that passes locally and reverts on chain is worse than
-    // one rejected outright.
     try {
       spec({ validAfter: NOW + 7200, validUntil: NOW + 3600 });
       throw new Error('an inverted validity window was accepted');
@@ -186,7 +174,6 @@ describe('expiry', () => {
 
     expect(evaluateSessionCall({ ...call, now: NOW }).code).toBe('session.not_yet_valid');
     expect(evaluateSessionCall({ ...call, now: NOW + 150 }).allowed).toBe(true);
-    // The boundary is exclusive on purpose: the contract uses `>=`.
     expect(evaluateSessionCall({ ...call, now: NOW + 200 }).code).toBe('session.expired');
   });
 });
@@ -300,7 +287,7 @@ describe('spend allowance', () => {
   });
 
   it('keeps wei as a bigint end to end — a float would round a user cap away', () => {
-    const wei = '9007199254740993'; // 2^53 + 1, unrepresentable as a double
+    const wei = '9007199254740993';
     const s = spec({ spendLimitWei: wei });
     expect(s.spendLimitWei).toBe(9007199254740993n);
     expect(s.spendLimitWei.toString()).toBe(wei);
@@ -348,7 +335,6 @@ describe('scope encoding', () => {
   });
 
   it('distinguishes the same selectors in a different order', () => {
-    // Order matters on chain (the allowlist is an array), so it must matter here.
     expect(hashSessionSpec(spec({ selectors: [SWAP, PLACE_ORDER] }))).not.toBe(hashSessionSpec(spec({ selectors: [PLACE_ORDER, SWAP] })));
   });
 });
@@ -390,7 +376,7 @@ describe('the Solidity library refuses the same selectors', () => {
     it('constrains exactly the selectors the TypeScript mirror lists, no more and no fewer', () => {
       const returns = [...body.matchAll(/if \(selector == (SEL_\w+)\) return (\d+);/g)];
       expect(returns).toHaveLength(RECIPIENT_SCOPED_CALLS.length);
-      expect(body.match(/return /g)).toHaveLength(RECIPIENT_SCOPED_CALLS.length + 1); // +1 for the `return 0` default
+      expect(body.match(/return /g)).toHaveLength(RECIPIENT_SCOPED_CALLS.length + 1);
     });
 
     it.each([...TARGET_ARG_CALLS])(
@@ -444,10 +430,7 @@ describe('helpers', () => {
   it('assertGrantableSession and createSessionSpec enforce identically', () => {
     const good = spec();
     expect(() => assertGrantableSession(good, { account: ACCOUNT, now: NOW })).not.toThrow();
-    // The same spec becomes invalid the moment the granting account IS the
-    // target — the rule is relational, not a property of the spec alone.
     expect(() => assertGrantableSession(good, { account: good.targets[0] as Address, now: NOW })).toThrow(SessionScopeError);
-    // ...and invalid again once the clock reaches its expiry.
     expect(() => assertGrantableSession(good, { account: ACCOUNT, now: good.validUntil })).toThrow(SessionScopeError);
   });
 });

@@ -1,8 +1,3 @@
-/**
- * `trade.dailyLoss.*`: the person's opt-in daily loss limit on their own venue account (svc-trade
- * src/venue/daily-loss-limit.ts). A setting only: nothing is sent to the venue and the ledger posts nothing. svc-trade
- * counts today's loss from the venue's own fills and judges every opening order against it in the door's prepare.
- */
 import { useMemo } from 'react';
 import type { z } from 'zod';
 import { useDataEnv, useSource, type Loadable } from '../../../data';
@@ -15,28 +10,35 @@ import {
   type dailyLossViewSchema,
   type DAILY_LOSS_MODES,
 } from '@intafaced/contracts/trade-daily-loss-procedures';
+import {
+  COOL_DOWN_GET,
+  COOL_DOWN_OFF,
+  COOL_DOWN_SET,
+  type coolDownViewSchema,
+  type COOL_DOWN_MODES,
+} from '@intafaced/contracts/trade-cool-down-procedures';
+import {
+  TRADE_LIMIT_GET,
+  TRADE_LIMIT_OFF,
+  TRADE_LIMIT_SET,
+  type tradeLimitViewSchema,
+  type TRADE_LIMIT_MODES,
+} from '@intafaced/contracts/trade-limit-procedures';
 
 export type DailyLossView = z.output<typeof dailyLossViewSchema>;
 export type DailyLossMode = (typeof DAILY_LOSS_MODES)[number];
 export type DailyLossTerms = NonNullable<DailyLossView['active']>;
-/** A view whose loss was counted: the asset and today's figures are there (every read but the desk's of a limit never set). */
 export type CountedDailyLoss = DailyLossView & { asset: string; today: NonNullable<DailyLossView['today']> };
 
-/** The view when its loss was counted; `null` for the desk's read of an account that never set a limit (it is off). */
 export function counted(view: DailyLossView | null): CountedDailyLoss | null {
   if (!view || view.asset === null || view.today === null) return null;
   return { ...view, asset: view.asset, today: view.today };
 }
 
-/** Read often: a close on the desk changes today's loss, and the desk's warning follows it. */
 const DAILY_LOSS_INTERVAL = 5_000;
 
 const viewKey = (userId: string, owner: string) => `trade-daily-loss:${userId}:${owner.toLowerCase()}`;
 
-/**
- * The account's limit, a loosening waiting out its 24 hours, and today's loss; `null` owner: no wallet is connected.
- * `terms`: the desk's read, which asks the venue nothing while the account has never set a limit.
- */
 export function useDailyLoss(owner: string | null, { terms = false }: { terms?: boolean } = {}): Loadable<DailyLossView> {
   const env = useDataEnv();
   return useSource(
@@ -54,7 +56,6 @@ export function useDailyLoss(owner: string | null, { terms = false }: { terms?: 
 
 export type DailyLossChange = { kind: 'set'; mode: DailyLossMode; limit: string } | { kind: 'off' };
 
-/** Saves one change, then reads the limit again everywhere it is shown. Stricter applies at once; looser waits 24 hours. */
 export function useSaveDailyLoss(owner: string | null) {
   const env = useDataEnv();
   return async (change: DailyLossChange): Promise<ApiResult<DailyLossView>> => {
@@ -71,11 +72,91 @@ export function useSaveDailyLoss(owner: string | null) {
   };
 }
 
-/**
- * Whether an opening order meets an advisory limit already reached: the desk asks the person to confirm it, naming the
- * limit. svc-trade judges the same at prepare (a blocking limit refuses there, before anything is signed).
- */
 export function advisoryReached(view: CountedDailyLoss | null): DailyLossTerms | null {
   if (!view || !view.active || view.active.mode !== 'advisory') return null;
   return view.today.reached || view.today.loss === null ? view.active : null;
+}
+
+export type CoolDownView = z.output<typeof coolDownViewSchema>;
+export type CoolDownMode = (typeof COOL_DOWN_MODES)[number];
+export type CoolDownTerms = NonNullable<CoolDownView['active']>;
+
+const coolKey = (userId: string, owner: string) => `trade-cool-down:${userId}:${owner.toLowerCase()}`;
+
+export function useCoolDown(owner: string | null): Loadable<CoolDownView> {
+  const env = useDataEnv();
+  return useSource(
+    useMemo(() => {
+      if (!owner) return constantSource<CoolDownView>({ status: 'empty' });
+      if (!env.userId) return constantSource<CoolDownView>({ status: 'refused', code: 'auth.required' });
+      return env.poller.source<CoolDownView>(coolKey(env.userId, owner), (signal) => env.api.call(COOL_DOWN_GET, { owner }, { signal }), {
+        intervalMs: DAILY_LOSS_INTERVAL,
+      });
+    }, [env, owner]),
+  );
+}
+
+export type CoolDownChange = { kind: 'set'; mode: CoolDownMode; minutes: number } | { kind: 'off' };
+
+export function useSaveCoolDown(owner: string) {
+  const env = useDataEnv();
+  return async (change: CoolDownChange): Promise<ApiResult<CoolDownView>> => {
+    const answer =
+      change.kind === 'off'
+        ? await env.api.call(COOL_DOWN_OFF, { owner })
+        : await env.api.call(COOL_DOWN_SET, { owner, minutes: change.minutes, mode: change.mode });
+    if (env.userId) env.poller.refresh(coolKey(env.userId, owner));
+    return answer;
+  };
+}
+
+export function coolDownWarns(view: CoolDownView | null): CoolDownView | null {
+  return view?.active?.mode === 'advisory' && view.cooling !== null ? view : null;
+}
+
+export function coolDownRefusal(code: string | undefined): boolean {
+  return code === 'trade.cool_down_active' || code === 'trade.cool_down_unreadable';
+}
+
+export type TradeLimitView = z.output<typeof tradeLimitViewSchema>;
+export type TradeLimitMode = (typeof TRADE_LIMIT_MODES)[number];
+export type TradeLimitTerms = NonNullable<TradeLimitView['active']>;
+
+const tradeLimitKey = (userId: string, owner: string) => `trade-limit:${userId}:${owner.toLowerCase()}`;
+
+export function useTradeLimit(owner: string | null): Loadable<TradeLimitView> {
+  const env = useDataEnv();
+  return useSource(
+    useMemo(() => {
+      if (!owner) return constantSource<TradeLimitView>({ status: 'empty' });
+      if (!env.userId) return constantSource<TradeLimitView>({ status: 'refused', code: 'auth.required' });
+      return env.poller.source<TradeLimitView>(
+        tradeLimitKey(env.userId, owner),
+        (signal) => env.api.call(TRADE_LIMIT_GET, { owner }, { signal }),
+        { intervalMs: DAILY_LOSS_INTERVAL },
+      );
+    }, [env, owner]),
+  );
+}
+
+export type TradeLimitChange = { kind: 'set'; mode: TradeLimitMode; perHour: number | null; perDay: number | null } | { kind: 'off' };
+
+export function useSaveTradeLimit(owner: string) {
+  const env = useDataEnv();
+  return async (change: TradeLimitChange): Promise<ApiResult<TradeLimitView>> => {
+    const answer =
+      change.kind === 'off'
+        ? await env.api.call(TRADE_LIMIT_OFF, { owner })
+        : await env.api.call(TRADE_LIMIT_SET, { owner, perHour: change.perHour, perDay: change.perDay, mode: change.mode });
+    if (env.userId) env.poller.refresh(tradeLimitKey(env.userId, owner));
+    return answer;
+  };
+}
+
+export function tradeLimitWarns(view: TradeLimitView | null): TradeLimitView | null {
+  return view?.active?.mode === 'advisory' && view.counted?.reached ? view : null;
+}
+
+export function tradeLimitRefusal(code: string | undefined): boolean {
+  return code === 'trade.trade_limit_reached' || code === 'trade.trade_limit_unreadable';
 }

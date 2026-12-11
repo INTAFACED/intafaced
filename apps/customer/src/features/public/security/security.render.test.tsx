@@ -4,9 +4,6 @@ import { SECURITY_PROTECTIONS } from '@intafaced/contracts/notify-security-page-
 import { SecurityView } from './SecurityRoom';
 import type { SecurityPage } from './security-data';
 
-// the Security page shows a protection's line only while svc-notify answers it, which is only while its live
-// check passes. Each line here is checked hidden when its check is red or missing (left out of the answer) and shown
-// when it is green (in the answer), with its exact wording.
 const LINES = {
   'tls-inbound': 'Connections to INTAFACED use hybrid post-quantum key exchange (X25519MLKEM768)',
   'tls-outbound': 'Our servers’ connections to the venue and partners use it too',

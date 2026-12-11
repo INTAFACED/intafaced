@@ -138,7 +138,6 @@ function normalizeIds<
 const sameHash = (a: string, b: string) => a.length === b.length && timingSafeEqual(Buffer.from(a), Buffer.from(b));
 type SubmissionRow = { id: string; contact_id: string; capability_hash: string; expires_at: Date; revision: number; record: unknown };
 
-/** One persistence boundary for intake and staff workflow. No public email lookup exists. */
 export class OutreachCrm {
   readonly privacy: OutreachPrivacy;
   constructor(
@@ -232,7 +231,6 @@ export class OutreachCrm {
     return this.write(async (tx, config) => {
       await this.lockRequest(tx, input.requestId, true);
       const previous = await tx`SELECT submission_id FROM ops.crm_requests WHERE request_id=${input.requestId}`;
-      // Authenticate the capability BEFORE revealing/replaying the previous result.
       if (previous[0]) {
         await this.authenticate(tx, { submissionId: String(previous[0].submission_id), continuationToken: input.continuationToken });
         const replay = await this.replay(tx, input.requestId, 'prospect', 'capture', { ...input, continuationToken: undefined });
@@ -275,7 +273,6 @@ export class OutreachCrm {
         capturedAt: at,
         completedAt: null,
       });
-      // Resolve only an operator-configured campaign mapping; recipient linkage stays unknown.
       const attribution = await this.captureAttribution(tx, input.sourceKey, at);
       await tx`INSERT INTO ops.crm_submissions(id,contact_id,capability_hash,expires_at,revision,record,original_contact,attribution)
         VALUES (${submissionId},${contactId},${hash(input.continuationToken)},${expires},1,${tx.json(submission)},${tx.json(input.contact)},${this.json(tx, attribution)})`;
@@ -359,7 +356,6 @@ export class OutreachCrm {
     await this.publicRate(abuseKey);
     return this.write(async (tx, config) => {
       await this.lockRequest(tx, input.requestId, true);
-      // Serialize canonical-link creation against founder merges, before row locks.
       await tx`SELECT pg_advisory_xact_lock(hashtext('ops.crm.contact-merges'))`;
       const row = await this.authenticate(tx, input);
       const businessInput = { ...input, continuationToken: undefined };
@@ -452,7 +448,6 @@ export class OutreachCrm {
       const contactRows = contactIds.length
         ? await tx`SELECT record FROM ops.crm_contacts WHERE id = ANY(${tx.array(contactIds)}::uuid[])`
         : [];
-      // Only when the visible (canonical) contact does not itself match: name the merged-away contact the search came through.
       const aliasRows =
         input.query && items.length
           ? await tx`SELECT DISTINCT ON (o.id) o.id AS opportunity_id,ac.record->>'name' AS name
@@ -493,7 +488,6 @@ export class OutreachCrm {
       const opportunity = crmOpportunitySchema.parse(rows[0].record);
       const deliveryRows =
         await tx`SELECT id,business_key,kind,status,attempts,acceptance_ref,error_code,created_at,updated_at FROM ops.crm_outbox WHERE submission_id=${opportunity.submissionId}`;
-      // Times go out as the ISO strings JSON already made of them; the answer schema checks each row.
       const deliveries = deliveryRows.map((r) =>
         crmDeliverySchema.parse({
           ...r,
@@ -593,11 +587,9 @@ export class OutreachCrm {
       return row;
     });
   }
-  /** Edits the pending next action only: no stage change, no reason. Same lock, revision check, replay and audit as the other writes. */
   async updateNextAction(raw: CrmNextActionInput, actorUserId: string) {
     actorUserId = uuidSchema.parse(actorUserId).toLowerCase();
     const input = normalizeIds(crmNextActionInputSchema.parse(raw));
-    // One instant has one spelling, so a retry that writes the same moment in another offset replays instead of conflicting.
     input.dueAt = new Date(input.dueAt).toISOString();
     return this.mutate(actorUserId, input, 'updateNextAction', async (tx, old) => {
       if (old.revision !== input.expectedRevision) throw new OutreachError('ops.crm.revision_conflict');
@@ -610,7 +602,6 @@ export class OutreachCrm {
         updatedAt: this.now().toISOString(),
       });
       await this.task(tx, row, { actor: actorUserId, requestId: input.requestId, reason: 'Founder edited the next action' });
-      // note = the new description, referenceId = the new due time, so the history can say what the next action became.
       await this.activity(tx, row.id, { kind: 'operator', userId: actorUserId }, 'next_action_changed', input.description, dueAt);
       return row;
     });
@@ -756,7 +747,6 @@ export class OutreachCrm {
   async upsertSourceMapping(raw: z.infer<typeof crmSourceMappingWriteInputSchema>, actor: string) {
     const input = normalizeIds(crmSourceMappingWriteInputSchema.parse(raw));
     return this.staffMutation(actor, input, 'upsertSourceMapping', async (tx) => {
-      // Serialize both the unique public hint and staff mapping identity.
       await tx`SELECT pg_advisory_xact_lock(hashtext('ops.crm.source-mapping-writes'))`;
       const campaign = await tx`SELECT id FROM ops.crm_campaigns WHERE id=${input.campaignId} FOR SHARE`;
       if (!campaign[0]) throw new OutreachError('ops.crm.campaign_not_found');
@@ -948,8 +938,6 @@ export class OutreachCrm {
   async mergeContacts(raw: z.infer<typeof crmMergeInputSchema>, actor: string) {
     const input = normalizeIds(crmMergeInputSchema.parse(raw));
     return this.staffMutation(actor, input, 'mergeContacts', async (tx) => {
-      // CRM merges are rare founder operations. This serializes graph changes,
-      // including opposing merges, without locking public submissions.
       await tx`SELECT pg_advisory_xact_lock(hashtext('ops.crm.contact-merges'))`;
       const contacts =
         await tx`SELECT id,revision,record FROM ops.crm_contacts WHERE id=ANY(${tx.array([input.sourceContactId, input.targetContactId].sort())}::uuid[]) ORDER BY id FOR UPDATE`;
@@ -974,8 +962,6 @@ export class OutreachCrm {
         await tx`SELECT record FROM ops.crm_opportunities WHERE contact_id=${input.sourceContactId} ORDER BY id LIMIT 201 FOR UPDATE`;
       if (opportunities.length > 200) throw new OutreachError('ops.crm.merge_too_large');
       const at = this.now().toISOString();
-      // Original contacts, verification, organisation links and submission
-      // contact_id/answers never move. Only CRM opportunity linkage is canonical.
       await tx`UPDATE ops.crm_contact_aliases SET canonical_contact_id=${input.targetContactId},updated_at=${at} WHERE canonical_contact_id=${input.sourceContactId}`;
       await tx`INSERT INTO ops.crm_contact_aliases(contact_id,canonical_contact_id,created_at,updated_at) VALUES (${input.sourceContactId},${input.targetContactId},${at},${at})`;
       await tx`UPDATE ops.crm_contacts SET revision=revision+1 WHERE id=ANY(${tx.array([input.sourceContactId, input.targetContactId])}::uuid[])`;
@@ -1223,7 +1209,6 @@ export class OutreachCrm {
           opportunityId: row.opportunity_id,
           submissionId: row.submission_id,
           kind: row.kind,
-          // Founder-only: the text lives in the stored wire payload; null when it is gone. Reached only through staffRead.
           staffText: staffTextOf(row.dispatch_payload),
           actorUserId: row.actor_user_id,
           status: row.status,

@@ -2,17 +2,8 @@ import { z } from 'zod';
 import { defineProcedure, type Refusals, type RefusalStatus } from './procedure.js';
 import { quantLifecycleSchema, quantNotifySettingsSchema, quantPromoteOutputSchema, quantRiskScreenSchema } from './quant-algo.js';
 
-/**
- * svc-quant's per-strategy settings, one record per call: a strategy's risk screen (`risk.*`, AL-risk-01), its
- * notification channels (`notify.*`, AL-live-06) and its stage and promotion gate (`lifecycle.*`, AL-lifecycle-01).
- * Each is the account's own and simulated: none moves value. svc-quant mounts each from here (`routes/risk.ts`,
- * `routes/notify.ts`, `routes/lifecycle.ts`) and the customer app calls each by its record.
- */
-
-/** Served wherever quant's fiat plane is, with or without a principal; the handler resolves the account itself. */
 const ACCESS = { caller: 'jurisdiction', module: 'quant', plane: 'fiat' } as const;
 
-/** The status each refusal leaves with: svc-quant's `toTrpc` (`routes/core.ts`). */
 const STATUS = {
   'quant.studio_not_found': 'NOT_FOUND',
   'quant.database_url_unset': 'PRECONDITION_FAILED',
@@ -25,7 +16,6 @@ const STATUS = {
   'quant.params_invalid': 'BAD_REQUEST',
 } as const satisfies Refusals;
 type QuantRefusalCode = keyof typeof STATUS;
-/** Every call reads the account's strategy first: missing, binned, or no database wired. */
 const refuse = (...more: QuantRefusalCode[]): Refusals =>
   Object.freeze(
     Object.fromEntries(
@@ -38,7 +28,6 @@ const refuse = (...more: QuantRefusalCode[]): Refusals =>
 const base = { service: 'svc-quant', module: 'quant', transport: 'trpc', access: ACCESS } as const;
 
 const strategyId = z.string().min(1).max(128);
-/** An operator or teammate may name the account; otherwise it is the caller's own (`resolveStudioAccount`). */
 const accountField = { accountId: z.string().guid().optional() };
 const ACCOUNT = '11111111-1111-4111-8111-111111111111';
 
@@ -133,7 +122,6 @@ export const QUANT_NOTIFY_SET = defineProcedure({
   name: 'quant.notify.set',
   kind: 'mutation',
   path: 'notify.set',
-  // A listed channel with no sender (`webhook`, `chat`) refuses as unavailable; a word that is no channel at all as invalid.
   refusals: refuse('quant.notify_channel_unavailable', 'quant.params_invalid'),
   input: z.object({ strategyId, channels: z.array(z.string().max(20)).max(8), ...accountField }),
   output: quantNotifySettingsSchema,
@@ -167,7 +155,6 @@ export const QUANT_LIFECYCLE_PROMOTE = defineProcedure({
   name: 'quant.lifecycle.promote',
   kind: 'mutation',
   path: 'lifecycle.promote',
-  // A blank owner criterion refuses naming it and writes nothing; a version already past paper cannot be promoted again.
   refusals: refuse('quant.gate_criteria_unset', 'quant.stage_transition_invalid'),
   input: z.object({ strategyId, strategyVersion: version, seq: z.number().int().nonnegative(), ...accountField }),
   output: quantPromoteOutputSchema,

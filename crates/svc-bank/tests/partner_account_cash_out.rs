@@ -1,6 +1,3 @@
-//! Cash out to a linked bank account against the Rust door on a real Postgres, with no payout partner: the checks of the
-//! TypeScript's `cash-out/cash-out.db.test.ts`, each test named after its words. Funds are a TEST deposit on a ledger held
-//! in memory. Without `TEST_DATABASE_URL` each test skips; with `REQUIRE_POSTGRES=1` it fails.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -158,7 +155,6 @@ fn refuses_a_zero_or_malformed_amount_and_more_than_the_available_balance_before
             "bank.cash_out_over_available".to_owned()
         )
     );
-    // Exactly the balance is allowed.
     assert_eq!(f(&quote(&d, ADA, "USDT", "50", &id).ok(), "amount"), "50");
 }
 

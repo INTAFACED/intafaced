@@ -1,33 +1,44 @@
 import { useState } from 'react';
 import { leverageTimes } from '../../venue-api';
 import { DailyLossConfirm } from '../../risk/DailyLossParts';
-import { advisoryReached, type CountedDailyLoss } from '../../risk/daily-loss-source';
+import {
+  advisoryReached,
+  coolDownWarns,
+  tradeLimitWarns,
+  type CoolDownView,
+  type CountedDailyLoss,
+  type TradeLimitView,
+} from '../../risk/daily-loss-source';
+import { CooldownConfirm } from '../../risk/CooldownParts';
+import { TradeLimitConfirm } from '../../risk/TradeLimitParts';
 import type { ProjectedVenueTier } from './venue-risk-logic';
 import { VenueTierConfirm } from './VenueTierConfirm';
 
-/**
- * The ticks an opening order waits for at Confirm on the split and routed reviews, the same the single review asks: the
- * margin tier it moves into (J-derivatives-02 #6), and "open it anyway" past an advisory daily loss limit
- * (J-derivatives-35). A reduce-only order is never held by the daily loss limit. Each review starts unticked.
- */
 export function useOpeningHolds({
   symbol,
   reduceOnly,
   tier,
   leverageBps,
   dailyLoss,
+  coolDown = null,
+  tradeLimit = null,
 }: {
   symbol: string;
   reduceOnly: boolean;
   tier: ProjectedVenueTier | null;
-  /** The account's leverage on the market, as the review's preview reads it; null when the preview has none. */
   leverageBps: number | null;
   dailyLoss: CountedDailyLoss | null;
+  coolDown?: CoolDownView | null;
+  tradeLimit?: TradeLimitView | null;
 }) {
   const [tierAccepted, setTierAccepted] = useState(false);
   const [lossAccepted, setLossAccepted] = useState(false);
+  const [coolAccepted, setCoolAccepted] = useState(false);
+  const [tradesAccepted, setTradesAccepted] = useState(false);
   const needsTier = tier?.confirmRequired === true;
   const needsLoss = !reduceOnly && advisoryReached(dailyLoss) !== null;
+  const coolWarn = reduceOnly ? null : coolDownWarns(coolDown);
+  const tradesWarn = reduceOnly ? null : tradeLimitWarns(tradeLimit);
   const ticks = (
     <>
       {needsTier && tier ? (
@@ -40,7 +51,16 @@ export function useOpeningHolds({
         />
       ) : null}
       {needsLoss && dailyLoss ? <DailyLossConfirm view={dailyLoss} accepted={lossAccepted} onAccept={setLossAccepted} /> : null}
+      {coolWarn ? <CooldownConfirm view={coolWarn} accepted={coolAccepted} onAccept={setCoolAccepted} /> : null}
+      {tradesWarn ? <TradeLimitConfirm view={tradesWarn} accepted={tradesAccepted} onAccept={setTradesAccepted} /> : null}
     </>
   );
-  return { ticks, waits: (needsTier && !tierAccepted) || (needsLoss && !lossAccepted) };
+  return {
+    ticks,
+    waits:
+      (needsTier && !tierAccepted) ||
+      (needsLoss && !lossAccepted) ||
+      (coolWarn !== null && !coolAccepted) ||
+      (tradesWarn !== null && !tradesAccepted),
+  };
 }

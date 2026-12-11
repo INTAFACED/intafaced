@@ -1,7 +1,3 @@
-//! An assignment's brief and the work an enrolled learner hands in, against a real Postgres: the port of
-//! `curriculum/assignments.db.test.ts` (AC-assignments-01), assertion for assertion. The course, its outline and the
-//! enrolment are another slice's calls; they are written here as the rows those calls leave. The object store is the
-//! TypeScript test's `put`, in memory (`support::MemoryObjects`).
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -74,7 +70,6 @@ struct Open {
 }
 
 impl Open {
-    /// `assignments(limits)`: the owner's limits, the test store and its bytes.
     fn files(&self, max_bytes: Option<i64>, types: Option<&[&str]>) -> Files<'_> {
         Files {
             storage: Some(test_storage()),
@@ -121,7 +116,6 @@ impl Open {
     }
 }
 
-/// A free course with one assignment item, its brief saved, published, and learner L enrolled.
 fn open_assignment(brief: Brief<'_>) -> Option<Open> {
     let db = TestDb::migrated()?;
     let mut c = db.client();
@@ -163,8 +157,6 @@ macro_rules! need {
         }
     };
 }
-
-// ── an assignment brief on the founder console ──────────────────────────────────────────────────────────────────────
 
 #[test]
 fn a_brief_saves_over_the_revision_read_and_refuses_a_stale_one() {
@@ -235,8 +227,6 @@ fn an_item_with_no_brief_is_not_an_assignment_a_learner_can_open() {
     );
 }
 
-// ── handing in work ─────────────────────────────────────────────────────────────────────────────────────────────────
-
 #[test]
 fn text_without_the_required_file_is_refused_as_incomplete_and_nothing_is_recorded() {
     let o = need!(open_assignment(BRIEF));
@@ -281,7 +271,6 @@ fn text_and_a_file_hand_in_once_and_the_same_version_again_returns_the_stored_ha
         "{}",
         stored[0].0
     );
-    // The same file again is the same row, and is not stored a second time.
     assert_eq!(at(&upload().unwrap(), "id"), at(&file, "id"));
     assert_eq!(o.objects.stored().len(), 1);
     let file_id = match at(&file, "id") {
@@ -304,7 +293,6 @@ fn text_and_a_file_hand_in_once_and_the_same_version_again_returns_the_stored_ha
     );
     assert_eq!(at(&first, "nextVersion"), Json::int(2));
     assert_eq!(o.counts(), (1, 1));
-    // A version that skips ahead is stale, never a second hand-in.
     assert_eq!(
         code_of(o.submit(3, Some("x"), Some(&file_id), L, now())),
         "academy.submission_version_stale"
@@ -457,7 +445,6 @@ fn withdrawn_nothing_more_is_handed_in_and_what_was_handed_in_stays_readable() {
         code_of(o.submit(2, Some("More"), None, L, now())),
         "academy.assignment_closed"
     );
-    // A retry of the stored version still answers with it.
     let retry = o.submit(1, Some("Kept"), None, L, now()).unwrap();
     assert_eq!(at(&retry, "submissions.0.text"), s("Kept"));
     assert_eq!(at(&retry, "submissions.1"), Json::Null);

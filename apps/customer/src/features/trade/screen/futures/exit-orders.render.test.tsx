@@ -1,8 +1,4 @@
 // @vitest-environment happy-dom
-// The ticket's take profit and stop loss are trigger orders that rest on the venue (J-derivatives-34 #3, J-derivatives-03 #4).
-// An opening order never goes out carrying a stop or target the venue cannot rest on its market: the review refuses it
-// before anything is sent, naming why. And once an entry fills, its stop is placed before its target, so a target the
-// venue refuses never leaves the position without its stop.
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -18,7 +14,6 @@ const { ASOF, mockState, preview, bestPrices, run, createProtection } = vi.hoist
   mockState: { markets: [], best: { bid: '89990', ask: '90000' }, unpolled: [] } as {
     markets: VenueMarket[];
     best: { bid: string | null; ask: string | null };
-    /** Contracts whose best-price poll has not answered yet: only the fresh read at review knows their price. */
     unpolled: string[];
   },
   preview: vi.fn(),
@@ -27,13 +22,13 @@ const { ASOF, mockState, preview, bestPrices, run, createProtection } = vi.hoist
   createProtection: vi.fn(),
 }));
 
-// ETH-PERP's book sits far from BTC-PERP's, so a worst price carried over from the other contract shows.
 const bestOf = (symbol: string) => (symbol === 'ETH-PERP' ? { bid: '2999', ask: '3000' } : mockState.best);
 
-// The daily loss limit's read (J-derivatives-35) needs a session, which this desk has none of: the limit reads as off.
 vi.mock('../../risk/daily-loss-source', async (original) => ({
   ...(await original<typeof import('../../risk/daily-loss-source')>()),
   useDailyLoss: () => ({ status: 'empty' }),
+  useCoolDown: () => ({ status: 'empty' }),
+  useTradeLimit: () => ({ status: 'empty' }),
 }));
 vi.mock('../../venue/shared-read', async (original) => ({
   ...(await original<typeof import('../../venue/shared-read')>()),
@@ -86,7 +81,6 @@ vi.mock('../../../../shared/resource', () => ({ useResource: () => ({ resource: 
 vi.mock('./VenueAccount', () => ({ VenueAccount: () => null }));
 vi.mock('./VenueFunding', () => ({ VenueFunding: () => null }));
 vi.mock('./VenueRisk', () => ({ VenueCollateral: () => null, VenueTiers: () => null }));
-// The exit orders are signed by the desk's session key; here each is prepared to rest on the engine, so nothing is signed.
 vi.mock('./VenueProtect', async (original) => ({
   ...(await original<typeof import('./VenueProtect')>()),
   useExitSigner: () => () => ({ signer: { kind: 'wallet' } }),

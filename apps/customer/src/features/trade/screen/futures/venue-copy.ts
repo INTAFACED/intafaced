@@ -1,9 +1,5 @@
 import { defineCopy } from '../../../../shared/i18n';
 
-/**
- * The words around a market's own published rules and feed state (J-derivatives-21). The rules themselves are the
- * venue's text, shown as it publishes it; these words only label them and claim no protection of ours.
- */
 export const MARKET_RULE_WORDS = {
   'Market rules': 'Rules the venue publishes for {symbol}',
   'Listed by': 'Listed by',
@@ -19,8 +15,6 @@ export const MARKET_RULE_WORDS = {
   'Stale rule': 'The venue’s rule while its feed is stale',
   'Feed stale notice': '{venue} reports the {symbol} price feed stale. The venue’s own rule: {rule}',
   'Not published': 'not published by this venue',
-  // The order-flow protections on this market (J-derivatives-04 #7): the venue's self-trade rule, and the order rate
-  // that applies where the venue publishes none (the INTAFACED edge's own limit, as it is in force).
   'Self trade rule': 'When your order meets your own resting order',
   'Order rate': 'Order rate limit',
   rate_edge: {
@@ -32,7 +26,6 @@ export const MARKET_RULE_WORDS = {
   rate_loading: 'Reading the INTAFACED edge limit',
   window_seconds: { one: '{count} second', other: '{count} seconds' },
   window_ms: { one: '{count} millisecond', other: '{count} milliseconds' },
-  // A stock perpetual's home market and the venue's off-hours mode (J-derivatives-27): the venue's words, labelled.
   'Home market': 'Home market',
   session_open: '{home}: open, as the venue reports it',
   session_off_hours: '{home}: closed, as the venue reports it',
@@ -46,14 +39,12 @@ export const MARKET_RULE_WORDS = {
   'Session unknown notice':
     '{venue} publishes no home-market hours or session for {symbol}, a market a HIP-3 deployer lists: it may trade while its home market is closed, priced under the deployer’s own rules.',
   'Off-hours notice': '{venue} reports {home} closed: {symbol} is in the venue’s off-hours mode. The venue’s own rule: {rule}',
-  // A market's open interest and its deployer's cap (J-derivatives-27 #8): the venue's figures.
   'Open interest': 'Open interest',
   'Open interest value': '{size} {base} open, as the venue reports it',
   'Open interest cap': 'Open-interest cap',
   'Open interest cap value': 'At most {cap} {base} open, set by its deployer',
   'Open interest venue cap value': 'At most {cap} {base} open, set by the venue',
   'Open interest no cap': 'No cap set by its deployer',
-  // A deployer's halt or a split that settled the market's positions (J-derivatives-27 #9 #10): the venue's report.
   event_deployer_halt:
     '{venue} reports {symbol} halted by its deployer at {at}: every order on it was cancelled and every position settled at the mark price {price}.',
   event_halt_open: 'No new open on {symbol} until the venue resumes it.',
@@ -62,8 +53,6 @@ export const MARKET_RULE_WORDS = {
     '{venue} reports a TEST {ratio} for 1 split on {symbol} at {at}: every order on it was cancelled and every position settled at the mark price {price}. The venue reopened it at {reopened}.',
 } as const;
 
-// The futures desk's words in venue mode (B1). English source only; the shared venue words are in
-// features/trade/venue/venue-copy.ts.
 export const futuresVenueCopy = defineCopy('trade.futures.venue', {
   ...MARKET_RULE_WORDS,
   'Futures on venue': 'Futures',
@@ -200,7 +189,6 @@ export const futuresVenueCopy = defineCopy('trade.futures.venue', {
   'Markets try again': 'Try again',
   'Ticket waits for markets': 'New orders wait for the list of markets. Try again above.',
   'No contract reason': '{venue} lists no perpetual contract for this account.',
-  // J-derivatives-01 #2: each contract open or blocked for this account, with every reason (svc-trade's gated list).
   'Gated list': 'Which contracts you may open',
   'Gated open': 'Open for your account',
   'Gated blocked': 'Blocked for your account',
@@ -251,7 +239,6 @@ export const futuresVenueCopy = defineCopy('trade.futures.venue', {
   'Leverage margin released': 'Released to your free balance when you sign: {amount}',
   'Leverage margin same': 'No margin moves.',
   'Leverage no difference': 'The venue states no margin difference for a leverage change on {symbol}.',
-  // The margin account a market's deployer keeps for it, apart from the main account (J-derivatives-27 #7).
   'Market margin': 'This market’s own margin account',
   'Market margin note':
     '{name} is kept by the deployer of {symbol}, apart from your main account. Orders on {symbol} take their margin from it alone. Only you move collateral in or out, with your own signature.',
@@ -352,6 +339,7 @@ export const futuresVenueCopy = defineCopy('trade.futures.venue', {
   'Close review note': 'Nothing is sent until you confirm. The venue fills what it can no worse than this price and cancels the rest.',
   'Close confirm': 'Confirm close',
   'Close refused': 'The close was not sent: {detail}',
+  'Close reading': 'Reading the venue’s prices for the close review. Nothing is sent until you confirm.',
   'Close waiting': {
     one: 'Waiting {count} second for the venue’s request limit. The review opens by itself; nothing is sent until you confirm.',
     other: 'Waiting {count} seconds for the venue’s request limit. The review opens by itself; nothing is sent until you confirm.',

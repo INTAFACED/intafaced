@@ -1,12 +1,3 @@
-//! Cancel integrity, phantom-market refusals, determinism and the unsigned doors, ported test for test from the
-//! TypeScript service's `promise-falsify-public-doors.test.ts` (`services/svc-matching/src/`, D26-P2-01d and
-//! D26-P2-12). Each test is named after the `it` it ports, prefixed with its `describe`'s topic (`cancel_`,
-//! `phantom_`, `determinism_`, `unauth_`), and drives the real door (`MatchingDoor::decide`) over a real engine on a
-//! `MemoryJournal`, with the TypeScript's fixed clock (one second a read from 2026-01-01).
-//!
-//! Where the TypeScript reads `engine.hasMarket`, `engine.markets` and `engine.serialize()`, these read the same calls
-//! on the door's engine. A TypeScript recovery hands the same `MemoryJournal` to a second engine; here the second
-//! engine gets a record-for-record copy of it. Nothing in the file is left unported.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -33,17 +24,12 @@ use svc_matching::journal::replay::MemorySnapshotSink;
 
 const MARKET: &str = "BTC-USDT";
 
-// ── engines and doors ───────────────────────────────────────────────────
-
 thread_local! {
     static TICK: Cell<i64> = const { Cell::new(0) };
 }
 
-/// 2026-01-01T00:00:00.000Z.
 const CLOCK_BASE: i64 = 1_767_225_600_000;
 
-/// `fixedClock()`: one second later on every read. Each test runs on its own thread, so each has its own clock;
-/// `reset_clock` starts it again, as a second `fixedClock()` would.
 fn fixed_clock() -> i64 {
     TICK.with(|t| {
         t.set(t.get() + 1);
@@ -55,12 +41,10 @@ fn reset_clock() {
     TICK.with(|t| t.set(0));
 }
 
-/// The door's own clock is the real one, so the signed headers (signed now) are fresh.
 fn now_ms() -> i64 {
     system_seconds() * 1000
 }
 
-/// `new MatchingEngine({ journal, bus, clock: fixedClock(), snapshotEvery: 0 })`.
 fn engine_on(journal: MemoryJournal) -> MatchingEngine {
     MatchingEngine::new(EngineParts {
         journal: Box::new(journal),
@@ -74,7 +58,6 @@ fn engine_on(journal: MemoryJournal) -> MatchingEngine {
     })
 }
 
-/// `registerRoutes(app, engine, SECRET, { bodyBind: 'require' })`.
 fn mount(engine: MatchingEngine) -> MatchingDoor {
     MatchingDoor::new(
         DoorConfig {
@@ -95,13 +78,11 @@ fn mount(engine: MatchingEngine) -> MatchingDoor {
     .unwrap()
 }
 
-/// `mount(buildEngine())`.
 fn fresh() -> MatchingDoor {
     reset_clock();
     mount(engine_on(MemoryJournal::new()))
 }
 
-/// The door's journal, copied record for record: the same `MemoryJournal` handed to a second engine.
 fn copy_journal(door: &MatchingDoor) -> MemoryJournal {
     let mut journal = MemoryJournal::new();
     for r in door.engine().journal().read().unwrap() {
@@ -110,15 +91,12 @@ fn copy_journal(door: &MatchingDoor) -> MemoryJournal {
     journal
 }
 
-/// `new MatchingEngine({ journal, ... }).recover()`, mounted.
 fn recovered(journal: MemoryJournal) -> MatchingDoor {
     reset_clock();
     let mut engine = engine_on(journal);
     engine.recover().unwrap();
     mount(engine)
 }
-
-// ── requests ────────────────────────────────────────────────────────────
 
 struct Answer {
     status: u16,
@@ -170,7 +148,6 @@ fn send(
     payload: &str,
     headers: &[(String, String)],
 ) -> Answer {
-    // A bodyless call sends no content type, as `app.inject` sends none without a payload.
     let mut all: Headers = if payload.is_empty() {
         Vec::new()
     } else {
@@ -192,7 +169,6 @@ fn send(
     }
 }
 
-/// `serviceAuthHeadersForBody('svc-trade', SECRET, body)`.
 fn signed(body: &str) -> Headers {
     legacy_headers("svc-trade", SECRET, body, system_seconds()).unwrap()
 }
@@ -201,7 +177,6 @@ fn strs(items: &[&str]) -> Json {
     Json::Array(items.iter().map(|s| Json::str(*s)).collect())
 }
 
-/// `createMarketLifecycleAdmissionProof(snapshot, action)` for an open market.
 fn proof(market: &str, action: &str) -> Json {
     let at = "2026-08-24T16:00:00.000Z";
     let snapshot = Json::obj([
@@ -237,7 +212,6 @@ fn proof(market: &str, action: &str) -> Json {
     ])
 }
 
-/// `limitBody(...)` with its lifecycle proof for `market`: a limit order, `PLACE_POST_ONLY` for a post-only one.
 fn limit_body(
     market: &str,
     order: &str,
@@ -295,7 +269,6 @@ fn depth(door: &MatchingDoor, market: &str) -> Answer {
     )
 }
 
-/// `GET /markets`'s list.
 fn listed(door: &MatchingDoor) -> Json {
     let a = send(door, "GET", "/markets", "", &[]);
     assert_eq!(a.status, 200, "{}", a.payload);
@@ -325,7 +298,6 @@ fn submit(
     )
 }
 
-/// `GET /markets/:marketId/orders?limit=500`, signed.
 fn orders(door: &MatchingDoor, market: &str) -> Answer {
     send(
         door,
@@ -336,7 +308,6 @@ fn orders(door: &MatchingDoor, market: &str) -> Answer {
     )
 }
 
-/// The live order ids `GET /orders` lists, in its order.
 fn live_ids(door: &MatchingDoor, market: &str) -> Vec<String> {
     let a = orders(door, market);
     ok(&a);
@@ -367,7 +338,6 @@ fn jlen(door: &MatchingDoor) -> usize {
     door.engine().journal().len()
 }
 
-/// `res.json().sequence` is a number and the cancellation carries the same one.
 fn same_sequence(a: &Answer) {
     let seq = a.at("sequence");
     assert!(matches!(seq, Json::Number(_)), "{}", a.payload);
@@ -378,8 +348,6 @@ fn same_sequence(a: &Answer) {
         a.payload
     );
 }
-
-// ── D26-P2-01d public doors: cancel integrity ───────────────────────────
 
 #[test]
 fn cancel_cancels_only_the_named_live_order_and_returns_remaining_qty_and_sequence() {
@@ -436,7 +404,6 @@ fn cancel_aimed_at_the_wrong_market_is_404_and_does_not_invent_that_market() {
     assert!(!has(&door, OTHER));
     assert_eq!(markets(&door), before);
 
-    // Still live on the real book: a wrong-market cancel must not steal it.
     assert_eq!(live_ids(&door, MARKET), vec![order]);
 }
 
@@ -556,8 +523,6 @@ fn cancel_unauthenticated_cancel_never_reaches_the_engine() {
     assert_eq!(live_ids(&door, MARKET), vec![order]);
 }
 
-// ── D26-P2-01d public doors: phantom market refuse ──────────────────────
-
 #[test]
 fn phantom_get_depth_on_a_never_traded_market_is_404_and_allocates_nothing() {
     let door = fresh();
@@ -575,7 +540,6 @@ fn phantom_delete_cancel_on_a_never_traded_market_is_404_and_journals_nothing() 
     assert_eq!(res.status, 404, "{}", res.payload);
     assert!(!has(&door, ghost));
     assert!(markets(&door).is_empty());
-    // No journal side effect: a recovered engine would still have no market, and serialize stays the empty form.
     assert_eq!(serialized(&door), "[]");
     assert_eq!(jlen(&door), 0);
 }
@@ -699,9 +663,6 @@ fn phantom_a_market_that_traded_then_emptied_still_answers_depth_a_never_traded_
     assert_eq!(listed(&door), strs(&[MARKET]));
 }
 
-// ── D26-P2-01d public doors: determinism edges ──────────────────────────
-
-/// What one door-fed engine answered and holds after the stream.
 #[derive(Debug, PartialEq)]
 struct Drive {
     serialize: String,
@@ -759,7 +720,6 @@ fn drive() -> Drive {
         "98",
     ));
     let cancelled = cancel(&door, MARKET, cancel_me);
-    // Cross-market noise that must still be deterministic.
     submits.push(submit(
         &door,
         OTHER,
@@ -804,7 +764,6 @@ fn determinism_two_door_fed_engines_produce_byte_identical_serialize_and_matchin
     assert_eq!(a.orders_payload, b.orders_payload);
     assert_eq!(a, b);
 
-    // Guard: the stream really filled and left resting depth; empty books comparing equal would prove nothing.
     let second = &a.submit_bodies[1];
     assert_eq!(field(second, "accepted"), &Json::Bool(true));
     let fills = list(field(second, "fills"));
@@ -843,7 +802,6 @@ fn determinism_replay_of_the_journal_recorded_through_the_http_door_reconstructs
     let back = recovered(copy_journal(&door));
     assert_eq!(serialized(&back), live);
 
-    // The public depth door on the recovered engine answers as the live one does.
     let live_depth = depth(&door, MARKET);
     let back_depth = depth(&back, MARKET);
     ok(&live_depth);
@@ -889,8 +847,6 @@ fn determinism_boot_recover_of_a_cancel_only_journal_does_not_list_a_phantom_on_
     assert_eq!(depth(&back, "LEGACY-CANCEL-PUBLIC-DOOR").status, 404);
 }
 
-// ── promise-falsify public doors: D26-P2-12 spine reprove (phantom / unauth) ──
-
 const GHOST: &str = "NEVER-TRADED-SPINE-REPROVE-PF";
 const GHOST_ORDER: &str = "12121212-1212-4121-8121-121212121212";
 
@@ -898,7 +854,6 @@ fn ghost_limit_body() -> String {
     limit_body(GHOST, GHOST_ORDER, "acct-spine", "buy", "1", "100", "GTC")
 }
 
-/// A submit with a content type and no credentials.
 fn unauth_submit(door: &MatchingDoor, market: &str, payload: &str) -> Answer {
     send(
         door,
@@ -923,7 +878,6 @@ fn unauth_reconcile(door: &MatchingDoor, orders: Json) -> Answer {
     )
 }
 
-/// `{ orderId, marketId, state: 'open', remaining: '1', funded: true }`.
 fn funded_open(order: &str, market: &str, detail: Option<&str>) -> Json {
     let mut row = Json::obj([
         ("orderId", Json::str(order)),

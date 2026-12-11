@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
-import { Button, Checkbox, Field } from '@intafaced/ui/lit';
-import { DecimalInput, Dialog } from '@intafaced/ui/lit/templates';
-import { KeyValue } from './kit';
+import { Button, Field } from '@intafaced/ui/lit';
+import { DecimalInput } from '@intafaced/ui/lit/templates';
+import { KeyValue, useSteps } from './kit';
 import { dec } from '../../../../data/decimal';
 import { displayAmount } from '../../../../shared/money';
 import { useResource } from '../../../../shared/resource';
@@ -19,37 +19,18 @@ import {
 } from '../../../more';
 import { useVenueApi, useWhenConnected, WalletBar } from '../../venue/VenueKit';
 import { draftId, keys, walletTypedData, type PreparedAnswer, type VenueUp } from '../../venue-api';
-import type { Failure } from './guard';
+import { failed, type Failure } from './guard';
 import type { CopyDesk, FollowRequest, LeaderRow, RoomApi } from './api';
-import { bpsText, deskState } from './desk';
+import { bpsText } from './desk';
+import { CostBox, FollowFrame, LeaderStep, MarketsStep, followProblems, instantOf } from './FollowWizard';
 import { roomCopy } from './copy';
 import { InfoNote, RefusalNote } from './parts';
 import { localeDateTime } from '@intafaced/i18n/display';
 
-type Step = 1 | 2 | 3 | 4;
-
-/** The datetime-local box gives "2026-10-20T12:00" in the person's own zone; the service wants an instant. */
-function instantOf(local: string): string | null {
-  if (!local) return null;
-  const when = new Date(local);
-  return Number.isNaN(when.getTime()) ? null : when.toISOString();
-}
-
 const asOfText = (iso: string) => localeDateTime(new Date(iso));
 
 type Typed = PreparedAnswer['prepared']['typedData'];
-const failed = (code: string): Failure => ({ ok: false, reason: 'error', message: '', code });
 
-/**
- * Start copying on the person's own venue account (J-copy-bots-otc-01 #5 #7; svc-trade copy/venue-copy.ts). INTAFACED
- * holds and moves nothing. Start copying first has svc-trade check every gate and term with nothing written
- * (copy.checkVenueFollow). Then, after the person confirms it's them, their wallet opens the follow's own agent account
- * (J-agents-21: a venue sub-account under their wallet, its agent permission, which can place and cancel orders there
- * and never withdraw, and the move of the most in total into it from their main venue account) and approves our builder
- * fee on it. Only then is the follow made, bound to that account: every copy is a venue order there, placed by the agent
- * permission. A rejected signature while the account opens ends it: no account and no follow. The request key and the
- * account id are kept for the request, so a second press after a lost answer is the same account and the same follow.
- */
 export function VenueFollowWizard({
   open,
   onOpenChange,
@@ -67,9 +48,7 @@ export function VenueFollowWizard({
   desk: CopyDesk | null;
   initialLeader: string;
   listed?: LeaderRow | null;
-  /** The venue's own name, as its status names it. */
   venueName: string;
-  /** Our builder fee as the venue status names it; null when the owner set none. */
   builder: VenueUp['builder'];
   onFollowed: () => void;
 }) {
@@ -78,8 +57,7 @@ export function VenueFollowWizard({
   const wallet = useWallet();
   const { api: transport } = useSession();
   const owner = wallet.status === 'connected' && wallet.address ? wallet.address.toLowerCase() : null;
-  const [step, setStep] = useState<Step>(1);
-  // The draft this wizard's builder approval is asked under (keys.builderApproval).
+  const { step, show, back, next, restart } = useSteps();
   const [approvalDraft] = useState(() => draftId());
   const [leader, setLeader] = useState(initialLeader);
   const [region, setRegion] = useState('');
@@ -88,20 +66,14 @@ export function VenueFollowWizard({
   const [aggregate, setAggregate] = useState('');
   const [fixed, setFixed] = useState('');
   const [expiry, setExpiry] = useState('');
-  // Mounted when the wizard opens (CopyRoom), so each opening is a new request with its own key.
   const [requestKey, setRequestKey] = useState(() => `copy-start:${Date.now().toString(36)}`);
-  // The follow's own agent account: its id is made once per request, so a retry is the same account, never a second.
   const [accountId, setAccountId] = useState(() => crypto.randomUUID());
   const [made, setMade] = useState<AgentAccount | null>(null);
   const [asking, setAsking] = useState(false);
   const [failure, setFailure] = useState<Failure | null>(null);
   const [busy, setBusy] = useState(false);
-  // While the wallet asks, its own "Check before you sign" sheet is the only thing on screen: this modal would hide it from
-  // the accessibility tree and block pointer input to it. The wizard keeps its state and comes back once the wallet answers.
   const [signing, setSigning] = useState(false);
   const connected = useWhenConnected(owner ?? '', setSigning);
-  const [touched, setTouched] = useState(false);
-  const state = deskState(desk);
 
   const markets = useResource((signal) => venue.markets(signal), 'copy-venue-markets');
   const terms = useResource((signal) => readAgentTerms(transport, signal), 'copy-agent-terms');
@@ -127,14 +99,7 @@ export function VenueFollowWizard({
   const asset = quote ?? '';
 
   const problems = {
-    leader: listed || leader.trim() ? '' : t('Enter the leader’s ID'),
-    region: /^[A-Za-z]{2}$/.test(region.trim()) ? '' : t('Enter your country as two letters, for example ID'),
-    markets: picked.length ? '' : t('Choose at least one market'),
-    perOrder: (dec(perOrder) ?? 0n) > 0n ? '' : t('Enter an amount above zero'),
-    aggregate:
-      (dec(aggregate) ?? 0n) > 0n && (dec(aggregate) ?? 0n) >= (dec(perOrder) ?? 0n)
-        ? ''
-        : t('The total can’t be below the amount per order'),
+    ...followProblems(t, { listed, leader, region, picked, perOrder, aggregate, expiry }, quote),
     fixed:
       (dec(fixed) ?? 0n) <= 0n
         ? t('Enter an amount above zero')
@@ -153,29 +118,19 @@ export function VenueFollowWizard({
               time: asOfText(read.asOf),
             })
           : '',
-    expiry: instantOf(expiry) && new Date(expiry).getTime() > Date.now() ? '' : t('Choose a time in the future'),
-    mixedQuote: picked.length > 0 && quote === null ? t('Choose markets that settle in the same asset') : '',
   };
-  const valid1 = !problems.leader && !problems.region;
-  const valid2 = !problems.markets && !problems.mixedQuote;
-  const valid3 = !problems.perOrder && !problems.aggregate && !problems.fixed && !problems.wallet && !problems.balance && !problems.expiry;
-  const show = (message: string) => (touched ? message : '');
+  const valid = [
+    !problems.leader && !problems.region,
+    !problems.markets && !problems.mixedQuote,
+    !problems.perOrder && !problems.aggregate && !problems.fixed && !problems.wallet && !problems.balance && !problems.expiry,
+  ];
 
   const reset = () => {
-    setStep(1);
-    setTouched(false);
+    restart();
     setFailure(null);
     setAsking(false);
   };
-  const next = () => {
-    setTouched(true);
-    if ((step === 1 && valid1) || (step === 2 && valid2) || (step === 3 && valid3)) {
-      setTouched(false);
-      setStep((step + 1) as Step);
-    }
-  };
 
-  /** A new Start copying request: its own key, its own agent account id, and nothing made for it yet. */
   function newRequest() {
     setRequestKey(`copy-start:${Date.now().toString(36)}`);
     setAccountId(crypto.randomUUID());
@@ -205,13 +160,11 @@ export function VenueFollowWizard({
     fund: canonical(aggregate) ?? aggregate,
   });
 
-  /** The wallet signs one prepared payload; while it asks, its own sheet is the only thing on screen. */
   async function walletSigns(typed: Typed) {
     setSigning(true);
     return wallet.sign({ kind: 'typedData', typedData: walletTypedData(typed) }).finally(() => setSigning(false));
   }
 
-  /** The wallet signs each step the agent account asks (open, agent permission, move in), each sent once. */
   async function openAccount(start: AgentAccount): Promise<AgentAccount | null> {
     let view = start;
     for (let i = 0; view.next && i < 6 && owner; i += 1) {
@@ -219,7 +172,6 @@ export function VenueFollowWizard({
       const signed = await walletSigns(next.prepared.typedData as Typed);
       if (signed.status !== 'signed') {
         if (view.status === 'opening') {
-          // Nothing signed, so nothing moved; the account is ended and this request with it. A new press is a new one.
           const ended = await abandonAgentAccount(transport, view.accountId);
           if (!ended.ok) return (setFailure(ended), null);
           newRequest();
@@ -237,7 +189,6 @@ export function VenueFollowWizard({
     return view;
   }
 
-  /** Our builder fee rides on every copy: the wallet approves it once on the follow's sub-account, sent once. */
   async function approveBuilder(account: AgentAccount): Promise<boolean> {
     if (!builder || !owner || !account.subAccount) return true;
     const prepared = await connected(() =>
@@ -262,7 +213,6 @@ export function VenueFollowWizard({
     return true;
   }
 
-  /** The follow onto the open account, then automatic copying on: Start copying is also the grant to place each copy. */
   async function follow(account: AgentAccount) {
     const body = request();
     if (!body) return;
@@ -276,14 +226,12 @@ export function VenueFollowWizard({
     reset();
   }
 
-  /** Start copying: svc-trade checks every gate and term with nothing written; then the person confirms it's them. */
   const confirm = async () => {
     const body = request();
     if (!body || busy || !owner) return;
     setBusy(true);
     setFailure(null);
     try {
-      // The account this request already opened: its answer was lost, so carry on from it, never open a second.
       if (made) return await follow(made);
       const checked = await api.checkVenueFollow(body);
       if (!checked.ok) return setFailure(checked);
@@ -300,7 +248,6 @@ export function VenueFollowWizard({
     }
   };
 
-  /** Confirmed: the wallet opens the follow's agent account, and the follow is made on it. */
   const approved = async (stepUpApprovalId: string | null) => {
     if (busy) return;
     setAsking(false);
@@ -310,7 +257,6 @@ export function VenueFollowWizard({
       if (!created.ok) {
         setFailure(created);
         if (created.reason === 'aborted') await abandonAgentAccount(transport, accountId);
-        // A definite refusal ends this request; one whose answer was lost keeps its id, so the retry is the same account.
         if (created.reason !== 'uncertain') newRequest();
         return;
       }
@@ -325,83 +271,43 @@ export function VenueFollowWizard({
 
   const share = bpsText(desk?.leaderShareBps ?? null);
   return open && !signing ? (
-    <Dialog
-      title={t('Follow a leader')}
-      closeLabel={t('Close')}
+    <FollowFrame
+      step={step}
+      desk={desk}
+      busy={busy}
       onClose={() => {
         onOpenChange(false);
         reset();
       }}
+      onBack={back}
+      onNext={() => next(valid)}
+      finish={
+        <Button tone="primary" onClick={() => void confirm()} busy={busy} disabled={!owner || asking}>
+          {t('Start copying')}
+        </Button>
+      }
     >
-      <p className="lt-hint">{t('Step {step} of 4. You set every limit. A leader’s order is only a suggestion.', { step })}</p>
-
-      {state && !state.open ? (
-        <InfoNote tone="warn">
-          {t('Copy trading is closed right now, so the final step will be refused. Nothing is followed and no money moves.')}
-        </InfoNote>
-      ) : null}
-
       {step === 1 ? (
-        <div className="lt-stack">
-          {listed ? (
-            <KeyValue items={[{ label: t('Leader'), value: listed.displayName }]} />
-          ) : (
-            <Field
-              label={t('Leader’s code')}
-              hint={t('The code the leader gave you')}
-              error={show(problems.leader)}
-              required
-              value={leader}
-              onChange={(e) => setLeader(e.target.value)}
-              maxLength={120}
-              autoComplete="off"
-            />
-          )}
-          <Field
-            label={t('Your country')}
-            hint={t('Two letters. Copy trading is only offered in some countries.')}
-            error={show(problems.region)}
-            required
-            value={region}
-            onChange={(e) => setRegion(e.target.value.toUpperCase())}
-            maxLength={2}
-            autoComplete="country"
-          />
-        </div>
+        <LeaderStep
+          listed={listed}
+          leader={leader}
+          onLeader={setLeader}
+          region={region}
+          onRegion={setRegion}
+          problems={{ leader: show(problems.leader), region: show(problems.region) }}
+        />
       ) : null}
 
       {step === 2 ? (
-        <div className="lt-stack">
-          <fieldset className="cb-fieldset">
-            <legend className="cb-label">{t('Markets you allow')}</legend>
-            {markets.resource.status === 'failed' ? (
-              <RefusalNote failure={markets.resource.failure} retry={markets.reload} />
-            ) : spot.length === 0 ? (
-              <InfoNote>{t('No markets are open for copying right now.')}</InfoNote>
-            ) : (
-              <ul className="cb-checklist">
-                {spot.map((market) => (
-                  <li key={market.symbol}>
-                    <Checkbox
-                      checked={picked.includes(market.symbol)}
-                      onCheckedChange={(checked) =>
-                        setPicked((p) => (checked ? [...p, market.symbol] : p.filter((s) => s !== market.symbol)))
-                      }
-                    >
-                      {market.symbol}
-                    </Checkbox>
-                  </li>
-                ))}
-              </ul>
-            )}
-            {show(problems.markets || problems.mixedQuote) ? (
-              <p className="cb-error" role="alert">
-                {problems.markets || problems.mixedQuote}
-              </p>
-            ) : null}
-          </fieldset>
-          <InfoNote>{t('Only the leader’s trades in these markets can be copied. Nothing else.')}</InfoNote>
-        </div>
+        <MarketsStep
+          symbols={spot.map((m) => m.symbol)}
+          picked={picked}
+          onPicked={setPicked}
+          error={show(problems.markets || problems.mixedQuote)}
+          refused={
+            markets.resource.status === 'failed' ? <RefusalNote failure={markets.resource.failure} retry={markets.reload} /> : undefined
+          }
+        />
       ) : null}
 
       {step === 3 ? (
@@ -483,19 +389,10 @@ export function VenueFollowWizard({
               { label: t('Permission ends'), value: localeDateTime(new Date(expiry)) },
             ]}
           />
-          <section aria-label={t('What it costs')} className="cb-cost">
-            <h3>{t('What it costs')}</h3>
-            <KeyValue
-              items={[
-                { label: t('Fee on each copied order'), value: t('The venue’s own fee and our builder fee, as the venue reports them') },
-                {
-                  label: t('Leader’s share'),
-                  value: share ? t('{share} of our fee, paid by the platform from that fee', { share }) : t('Not approved'),
-                },
-                { label: t('Extra charge on your profit'), value: t('None. Leaders are never paid from your profit') },
-              ]}
-            />
-          </section>
+          <CostBox
+            fee={t('The venue’s own fee and our builder fee, as the venue reports them')}
+            share={share ? t('{share} of our fee, paid by the platform from that fee', { share }) : t('Not approved')}
+          />
           <section aria-label={t('Copy permission')} className="cb-cost">
             <h3>{t('Copy permission')}</h3>
             <InfoNote>
@@ -539,23 +436,6 @@ export function VenueFollowWizard({
           </InfoNote>
         </div>
       ) : null}
-
-      <div className="lt-toolbar">
-        {step > 1 ? (
-          <Button onClick={() => setStep((step - 1) as Step)} disabled={busy}>
-            {t('Back')}
-          </Button>
-        ) : null}
-        {step < 4 ? (
-          <Button tone="primary" onClick={next}>
-            {t('Next')}
-          </Button>
-        ) : (
-          <Button tone="primary" onClick={() => void confirm()} busy={busy} disabled={!owner || asking}>
-            {t('Start copying')}
-          </Button>
-        )}
-      </div>
-    </Dialog>
+    </FollowFrame>
   ) : null;
 }

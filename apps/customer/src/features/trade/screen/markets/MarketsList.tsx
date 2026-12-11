@@ -8,6 +8,7 @@ import { Pct } from './parts';
 import {
   displayName,
   entryTarget,
+  fundingPlaces,
   interestText,
   isAnnounced,
   isPaused,
@@ -28,10 +29,8 @@ import type { Density } from './view-state';
 import type { FavoriteControl } from './MarketRow';
 import { dateTimeFormatter } from '@intafaced/i18n/display';
 
-/** Rows drawn at first, and added by each "Show more"; sparklines are read for the rows drawn only. */
 const PAGE_SIZE = 50;
 
-/** A click on the star must not open the row; the grid ignores clicks that start on a button or link. */
 function FavoriteStar({ asset, favorite }: { asset: string; favorite: FavoriteControl }) {
   const { t } = marketsCopy.useCopy();
   if ('signInHref' in favorite) return <StarToggle href={favorite.signInHref} label={t('Log in to star {asset}', { asset })} />;
@@ -44,18 +43,15 @@ function FavoriteStar({ asset, favorite }: { asset: string; favorite: FavoriteCo
   );
 }
 
-/** Hourly closes by symbol, read once for the rows drawn and handed to the chart cells. */
 const EMPTY: Record<string, Decimal[]> = {};
 const SparkContext = createContext<Record<string, Decimal[]>>(EMPTY);
 
 type Tone = 'up' | 'down' | 'neutral';
 
-/** A row's state word (Open, Paused, Closed, Upcoming, Delisting) as the kit's tag. */
 function StateTag({ tone, children }: { tone: Tone; children: ReactNode }) {
   return <Tag tone={tone}>{children}</Tag>;
 }
 
-/** The upcoming-maintenance flag on a market's row (J-cex-spot-14 #5). */
 function MaintenanceFlag({ window }: { window: MaintenanceWindowSoon }) {
   const { t } = marketsCopy.useCopy();
   const when = maintenanceWhen(window, Date.now());
@@ -74,12 +70,10 @@ function MaintenanceFlag({ window }: { window: MaintenanceWindowSoon }) {
   );
 }
 
-/** "16 Nov 2026" in the person's zone: the day a delisting market leaves the board. */
 function delistingDate(iso: string, zone: Parameters<typeof ianaZone>[0]): string {
   return dateTimeFormatter({ day: 'numeric', month: 'short', year: 'numeric', timeZone: ianaZone(zone) }, 'en-GB').format(Date.parse(iso));
 }
 
-/** An upcoming or delisting listing's state on its row, with the delisting's date (J-cex-spot-14 #1). */
 function ListingState({ market }: { market: MarketData }) {
   const { t } = marketsCopy.useCopy();
   const { timeZone } = usePreferences();
@@ -104,7 +98,6 @@ function ListingState({ market }: { market: MarketData }) {
         ) : null}
       </span>
     );
-  // Past its delisting date: still listed, so open orders can be cancelled, but it takes no new order (as /status says).
   if (market.listing === 'delisted')
     return (
       <span data-testid="mkt-listing" data-listing="delisted" className="lt-lines">
@@ -117,7 +110,6 @@ function ListingState({ market }: { market: MarketData }) {
   return null;
 }
 
-/** The row's day as a line; with no history, an empty cell the column keeps its width for, named for a screen reader. */
 function SparkCell({ symbol, label, trend }: { symbol: string; label: string; trend: Tone }) {
   const { t } = marketsCopy.useCopy();
   const values = useContext(SparkContext)[symbol] ?? [];
@@ -126,28 +118,21 @@ function SparkCell({ symbol, label, trend }: { symbol: string; label: string; tr
 }
 
 export interface MarketsListProps {
-  /** Rows after the filters, in the default order; the list sorts them by `sort`. */
   entries: readonly Entry[];
-  /** Simple opens the coin page (Buy card) and says "Buy"; Pro opens the desk and says "Trade". */
   mode: Mode;
   density: Density;
   sort: SortState | null;
   onSortChange: (sort: SortState | null) => void;
-  /** Star for a market. */
   favorite: (market: MarketData) => FavoriteControl;
   signedIn: boolean;
-  /** Session and group facts from the listing; null when that read is not available. */
   statuses?: ListingStatusMap | null;
   loading: boolean;
-  /** Drawn in place of the rows when there are none. */
   empty: ReactNode;
   label: string;
 }
 
-/** Click order: largest first for figures and A-Z for Name, then the other way, then the service's order. */
 const firstDirection = (columnId: string) => (columnId === 'name' ? 'asc' : 'desc');
 
-/** A sortable column's reading, for `sortRows`: figures compare as decimals, the name as text. */
 interface SortSpec {
   id: string;
   sortType: 'text' | 'decimal';
@@ -173,10 +158,8 @@ export function MarketsList({
   const pausedNote = useId();
   const [limit, setLimit] = useState(PAGE_SIZE);
   const pro = mode === 'pro';
-  // Funding and open interest are a perpetual's figures: their columns show where a perpetual is listed.
   const withPerps = useMemo(() => entries.some(isPerp), [entries]);
   const dense = density === 'compact';
-  // A perpetual opens the futures desk and is traded, never bought; a spot market opens its desk or coin page.
   const targetOf = (entry: Entry) => entryTarget(entry, mode, isHiddenPath, signedIn);
 
   const { columns, sorting } = useMemo(() => {
@@ -207,8 +190,6 @@ export function MarketsList({
       cellMarks: () => ({ 'data-col': key, 'data-cell': key }),
       cell,
     });
-    // Two figures of one kind in one column, one over the other (bid over ask, high over low), so Pro's columns fit a
-    // laptop's width without scrolling. The column sorts by its upper figure.
     const pricePair = (
       key: string,
       header: string,
@@ -232,7 +213,6 @@ export function MarketsList({
           </span>
         ),
       );
-    // A market younger than a day: its "24h" figures start later. Said on its own row, so the headers stay true for the rest.
     const sinceOf = (entry: Entry) => {
       const start = partialWindowStart(entry.ticker, Date.now());
       return start === null ? null : t('since {time}', { time: sinceLabel(start, timeZone) });
@@ -266,7 +246,6 @@ export function MarketsList({
                   {perp ? '-PERP' : `/${market.quote}`}
                 </span>
               </span>
-              {/* Spot or the contract's leverage, as the pick; a perpetual whose maximum is not published says Perp. */}
               <Tag tone="neutral" data-testid="mkt-kind">
                 {perp ? (leverageText(entry.perp) ?? t('Perp')) : t('Spot')}
               </Tag>
@@ -288,8 +267,6 @@ export function MarketsList({
             <FavoriteStar asset={market.base} favorite={favorite(market)} />
             <AssetIcon asset={market.base} size={dense ? 'sm' : 'md'} />
             <span className="lt-lines">
-              {/* An announced listing never trades, and a row with nowhere shown to go (the beta's build without the desk) opens
-                  nothing, so its name is plain words; every other row's name is its link. */}
               {isAnnounced(market) || target === null ? (
                 <span className="lt-lines">{pair}</span>
               ) : (
@@ -298,7 +275,6 @@ export function MarketsList({
                 </a>
               )}
               <ListingState market={market} />
-              {/* The simple list has no status column, so a shut session is named by the name, with when it opens (J-cex-spot-14 #6). */}
               {!pro && isSessionShut(statuses, market.symbol) ? (
                 <span data-testid="mkt-session" className="lt-lines">
                   <StateTag tone="down">{t('Closed')}</StateTag>
@@ -307,7 +283,6 @@ export function MarketsList({
                   ) : null}
                 </span>
               ) : null}
-              {/* The simple list has no status column, so a maintenance window is flagged by the name (J-cex-spot-14 #5). */}
               {!pro && statuses?.[market.symbol]?.maintenance ? <MaintenanceFlag window={statuses[market.symbol]!.maintenance!} /> : null}
             </span>
           </span>
@@ -358,12 +333,11 @@ export function MarketsList({
         </span>
       ),
     );
-    // A perpetual's funding and open interest; a spot row has neither and reads "—".
     const funding = figure(
       'funding',
       t('Funding 1h'),
       ({ perp }) => perp?.funding1h ?? null,
-      ({ perp }) => <Pct value={perp?.funding1h} places={4} />,
+      ({ perp }) => <Pct value={perp?.funding1h} places={fundingPlaces(perp?.funding1h)} />,
     );
     const interest = figure(
       'interest',
@@ -425,7 +399,6 @@ export function MarketsList({
             ? t('Trade {pair}', { pair: `${market.base}/${market.quote}` })
             : t('Buy {asset}', { asset: market.base });
         const wrap = (button: ReactNode) => <span className="lt-actions">{button}</span>;
-        // Not a tradeable row: the button says why (its title for the pointer), stays reachable by keyboard, and links nowhere.
         const refused = (title: string, describedBy?: string) =>
           wrap(
             <Button aria-disabled="true" aria-label={aria} aria-describedby={describedBy} title={title}>
@@ -433,7 +406,6 @@ export function MarketsList({
             </Button>,
           );
         if (isAnnounced(market))
-          // An upcoming or delisting listing is never a tradeable row, and nothing links to a desk.
           return refused(
             market.assetClass === 'equity'
               ? t('Not available: licence not named')
@@ -441,10 +413,7 @@ export function MarketsList({
                 ? t('This market has not opened for trading')
                 : t('This market is being delisted'),
           );
-        if (isSessionShut(statuses, market.symbol))
-          // A shut session is never a tradeable row: an order now is refused and not queued (J-cex-spot-14 #6).
-          return refused(t('This market is closed. Orders are not queued while it is closed'));
-        // Past its delisting date: its desk stays open for cancels, but no new order is taken (J-cex-spot-14 #1).
+        if (isSessionShut(statuses, market.symbol)) return refused(t('This market is closed. Orders are not queued while it is closed'));
         if (market.listing === 'delisted') return refused(t('This market is being delisted'));
         if (isPaused(entry)) return refused(t('Orders are paused on this market'), pausedNote);
         const target = targetOf(entry);
@@ -472,8 +441,6 @@ export function MarketsList({
           action,
         ]
       : [name, last, change, chart, volume, ...perpColumns, action];
-    // On a phone a market is one tappable line: its name, then its price over its 24h move; the row itself opens it.
-    // On a computer the row's action shows on the row pointed at, as landing's markets panel.
     const PHONE: Record<string, GridColumn<Entry>['phone']> = {
       name: 'name',
       last: 'top',
@@ -484,7 +451,6 @@ export function MarketsList({
     };
     const placed = columns.map((column) => ({ ...column, phone: PHONE[column.key], reveal: column.key === 'action' || undefined }));
     return { columns: placed, sorting };
-    // `copy` changes only with the language.
   }, [pro, withPerps, dense, mode, signedIn, favorite, timeZone, pausedNote, statuses, copy.renderedLocale]);
 
   const sorted = useMemo(() => sortRows(entries, sorting, sort), [entries, sorting, sort]);

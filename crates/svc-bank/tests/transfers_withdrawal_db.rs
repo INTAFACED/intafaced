@@ -1,14 +1,3 @@
-//! svc-pay's withdrawal to another person's platform address, settled by svc-bank as one person-to-person send
-//! (W-withdraw-14), against the Rust code on a real Postgres. Ports every check of the TypeScript's
-//! `transfers/internal-withdrawal.db.test.ts`, and the one test of `transfers/transfer-message.db.test.ts` the moves
-//! suite does not (`transfers.toUser` with a note), each test named after the TypeScript test's words. The TypeScript
-//! drives `settleWithdrawal` on the service, and the door through the router; here the service is
-//! `personal::settle_withdrawal` and the door is the Rust door, signed as the calling service.
-//!
-//! The ledger is the moves suite's stand-in (`bankTransfer` booked once per key, `ledger.insufficient_funds` when the
-//! payer holds too little), with two knobs the TypeScript gets by wrapping its memory ledger: a post whose answer is
-//! lost, and a booked key a lookup does not see yet. Without `TEST_DATABASE_URL` each test skips; with
-//! `REQUIRE_POSTGRES=1` it fails.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -65,9 +54,6 @@ const NO_SUCH_USER: &str = "99999999-0000-4000-8000-000000000000";
 const W1: &str = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
 const W2: &str = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
 
-// ---------------------------------------------------------------------------------------------------------------
-// The clock: the door's `now` is a plain function, so each test thread sets its own time.
-
 thread_local! {
     static CLOCK: Cell<i64> = const { Cell::new(0) };
 }
@@ -89,22 +75,14 @@ fn set_now(ms: i64) {
     CLOCK.with(|n| n.set(ms));
 }
 
-// ---------------------------------------------------------------------------------------------------------------
-// Stand-ins: svc-ledger's book, svc-identity's reads, the directory, the freeze.
-
-/// One account's key: owner type, owner id, asset, kind.
 type Acct = (String, String, String, String);
 
 #[derive(Default)]
 struct BookState {
     balances: BTreeMap<Acct, Amount>,
-    /// Every post, in order: its key and the transaction it booked.
     journal: Vec<(String, LedgerTx)>,
-    /// Keys starting with this refuse `ledger.frozen`, as a frozen ledger would.
     poison: Option<String>,
-    /// The next post books, and its answer is lost (a timeout): the post landed and nobody heard.
     lose_next_answer: bool,
-    /// A booked key is not seen yet by a lookup (the post is still landing).
     hidden: bool,
 }
 
@@ -133,7 +111,6 @@ fn acct_of(j: &Json) -> Acct {
 }
 
 impl Book {
-    /// `recipes.deposit`: money in to the person's main balance.
     fn fund(&self, user: &str, asset: &str, amount: &str) {
         let key = (
             "user".to_owned(),
@@ -160,11 +137,9 @@ impl Book {
                 .unwrap_or(Amount::ZERO),
         )
     }
-    /// A person's main balance.
     fn available(&self, user: &str) -> String {
         self.of("user", user, "USDT")
     }
-    /// A named space's balance.
     fn pot(&self, space: &str) -> String {
         self.of("subaccount", space, "USDT")
     }
@@ -183,7 +158,6 @@ impl Book {
     fn poison(&self, prefix: &str) {
         self.0.lock().unwrap().poison = Some(prefix.to_owned());
     }
-    /// The books close: every asset's balances sum to what was deposited, as no transfer makes or destroys money.
     fn total(&self) -> String {
         format_amount(self.0.lock().unwrap().balances.values().sum())
     }
@@ -314,7 +288,6 @@ impl Ledger for Book {
     }
 }
 
-/// svc-identity's reads, shared between the test and the door.
 #[derive(Clone, Default)]
 struct Identity(Arc<MemoryIdentity>);
 
@@ -365,10 +338,6 @@ fn amt(s: &str) -> Amount {
     parse_amount(s).unwrap()
 }
 
-// ---------------------------------------------------------------------------------------------------------------
-// The door and its calls
-
-/// The owner values one test runs under.
 #[derive(Clone)]
 struct Owner {
     cutoff: Option<&'static str>,
@@ -398,7 +367,6 @@ fn partner_wiring() -> PartnerWiring {
     PartnerWiring {
         partner: Some(TestPartner::new().unwrap()),
         freeze: Box::new(Open),
-        // The custodial layer, kept and switched on: this suite proves its posts (AGENTS.md floor 1).
         custody_layer: "on".to_owned(),
         cash_legs: None,
         pay_in: None,
@@ -488,7 +456,6 @@ fn bank() -> Option<Bank> {
 }
 
 impl Bank {
-    /// The same bank under other owner values: one database, one book.
     fn reopened(&self, o: Owner) -> BankDoor {
         door_for(&self.db, &self.ledger, &self.identity, &o)
     }
@@ -551,7 +518,6 @@ fn encode(s: &str) -> String {
         .collect()
 }
 
-/// One answer: the status, and the data or the error.
 #[derive(Debug, Clone)]
 struct Answer(u16, Json);
 
@@ -564,7 +530,6 @@ impl Answer {
             .cloned()
             .unwrap_or(Json::Null)
     }
-    /// The refusal's own code (`cause.code`), or `ok`.
     fn code(&self) -> String {
         let cause = self
             .1
@@ -578,7 +543,6 @@ impl Answer {
             (status, _) => panic!("no refusal code: {status} {}", self.1.compact()),
         }
     }
-    /// tRPC's code (`FORBIDDEN`, `BAD_REQUEST`, ...).
     fn trpc(&self) -> String {
         match self
             .1
@@ -596,7 +560,6 @@ impl Answer {
             _ => String::new(),
         }
     }
-    /// Everything a client can see of a refusal but the request's own reference: the status, the codes, the words.
     fn wire_shape(&self) -> String {
         format!(
             "{} {} {} {}",
@@ -650,7 +613,6 @@ fn send(
     Answer(res.status, json::parse(&res.body).unwrap())
 }
 
-/// A call as the person.
 fn call(b: &Bank, user: &str, path: &str, input: &str) -> Answer {
     call_on(&b.door, user, path, input)
 }
@@ -676,18 +638,12 @@ fn text(j: &Json, key: &str) -> String {
     }
 }
 
-/// `spaces.ensurePrimary`.
 fn primary(b: &Bank, user: &str, asset: &str) -> String {
     space::with(&b.store(), |c| space::ensure_primary(c, user, asset))
         .unwrap()
         .id
 }
 
-// ---------------------------------------------------------------------------------------------------------------
-// The withdrawal
-
-/// The bank as `beforeEach` sets it up: Ada holds 100 USDT, both handles are known, the USDT terms are 50 a send and
-/// 1000 a day with no fee, and the security lock reads open.
 fn withdrawals() -> Option<Bank> {
     let b = bank()?;
     b.ledger.fund(ADA, "USDT", "100");
@@ -705,7 +661,6 @@ fn key_of(withdrawal: &str) -> String {
     format!("withdraw:{withdrawal}")
 }
 
-/// `settleWithdrawal` on the service, under the given wiring.
 fn settle_on(
     b: &Bank,
     w: &TransfersWiring,
@@ -738,7 +693,6 @@ fn settle_on(
     )
 }
 
-/// `settleWithdrawal` on the bank's own wiring.
 fn settle(b: &Bank, withdrawal: &str, amount: &str) -> Result<Json, Refusal> {
     settle_on(
         b,
@@ -748,7 +702,6 @@ fn settle(b: &Bank, withdrawal: &str, amount: &str) -> Result<Json, Refusal> {
     )
 }
 
-/// A thrown refusal's code.
 fn code(r: &Refusal) -> String {
     match r {
         Refusal::Bank(e) => e.row.code.to_owned(),
@@ -761,7 +714,6 @@ fn refused(code: &str) -> Json {
     Json::obj([("state", Json::str("refused")), ("code", Json::str(code))])
 }
 
-/// The withdrawals' sends on the book.
 fn sends(b: &Bank) -> Vec<String> {
     b.ledger
         .keys()
@@ -777,7 +729,6 @@ fn tx_of(b: &Bank, key: &str) -> String {
 #[test]
 fn moves_the_amount_from_the_main_account_to_the_receiver_once_and_the_receiver_sees_who_sent_it() {
     let Some(b) = withdrawals() else { return };
-    // Ada has a balance and no main-account row yet: the row is made, the money comes from her own ledger account.
     let first = settle(&b, W1, "20").unwrap();
     assert_eq!(text(&first, "state"), "posted");
     assert_eq!(text(&first, "transferId"), key_of(W1));
@@ -838,7 +789,6 @@ fn a_refusal_while_an_earlier_ask_under_the_key_may_still_post_is_not_a_refusal_
     let Some(b) = withdrawals() else { return };
     let start = at("2026-10-24T12:00:00.000Z");
     let from = primary(&b, ADA, "USDT");
-    // An earlier ask reserved the send and its post never answered.
     let earlier = format!(
         "INSERT INTO bank.personal_transfers (transfer_id, from_user_id, from_space_id, to_user_id, asset_id, amount, \
          status, created_at) VALUES ('{}', '{ADA}', '{from}', '{BOB}', 'USDT', 20, 'reserved', \
@@ -851,7 +801,6 @@ fn a_refusal_while_an_earlier_ask_under_the_key_may_still_post_is_not_a_refusal_
     let thrown = settle(&b, W1, "20").unwrap_err();
     assert_eq!(code(&thrown), "bank.recipient_cannot_receive");
     assert!(sends(&b).is_empty());
-    // The send's refusal path dropped the reservation, so recreate it as the earlier ask left it, past the bound.
     b.sql(&earlier).unwrap();
     set_now(start + 8 * 60_000);
     assert_eq!(
@@ -931,7 +880,6 @@ fn refuses_more_than_the_sender_holds_and_posts_nothing() {
     );
     assert!(sends(&b).is_empty());
     assert_eq!(b.ledger.available(ADA), "100");
-    // Nothing was kept, so the same key can still post once the money is there.
     assert_eq!(text(&settle(&b, W1, "50").unwrap(), "state"), "posted");
 }
 
@@ -941,8 +889,6 @@ fn a_lost_answer_throws_never_a_refusal_and_the_retry_with_the_same_key_posts_on
     {
         let mut st = b.ledger.0.lock().unwrap();
         st.lose_next_answer = true;
-        // Before the send, and in the first read-back after the lost answer, the post is not seen yet (it is still
-        // landing).
         st.hidden = true;
     }
     let thrown = settle(&b, W2, "30").unwrap_err();
@@ -968,7 +914,6 @@ fn a_refusal_whose_key_already_holds_this_very_send_answers_that_send_never_refu
     let Some(b) = withdrawals() else { return };
     let first = settle(&b, W1, "20").unwrap();
     b.sql("DELETE FROM bank.personal_transfers").unwrap();
-    // The move is now refused, and the refusal proves nothing was booked by it (a frozen ledger on the only attempt).
     b.ledger.poison("bank.transfer.p2p:withdraw:");
     assert_eq!(settle(&b, W1, "20").unwrap(), first);
     assert_eq!(sends(&b).len(), 1);
@@ -1025,11 +970,6 @@ fn invariant_every_posted_send_is_one_ledger_transaction_under_its_key_and_the_b
     );
 }
 
-// ---------------------------------------------------------------------------------------------------------------
-// transfer-message.db.test.ts
-
-/// `transfers.toUser with a note writes no bank.transfer_messages row`. Its last two checks read the note back from each
-/// party's `activity.list`, slice `activity`'s call, which the Rust door does not serve yet: they move with that slice.
 #[test]
 fn transfers_to_user_with_a_note_writes_no_bank_transfer_messages_row() {
     let Some(b) = bank() else { return };

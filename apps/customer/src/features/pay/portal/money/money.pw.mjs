@@ -2,10 +2,8 @@ import { mkdirSync } from 'node:fs';
 import { expect, test } from '@playwright/test';
 import { OWNER_SCOPES, accessTokenFor, createPortalMock, TEST_TOTP_CODE, USER_ID } from '../portal.mock.mjs';
 
-// The real App, the real sign-in form, and the mocked pay service (portal.mock.mjs). Every figure and name is TEST data.
 const shots = process.env.PORTAL_SHOTS_DIR;
 if (shots) mkdirSync(shots, { recursive: true });
-// The owner session is the one identity mints: it never carries refund or payout. Those come from "Confirm it's you".
 const sessionFor = (scopes = OWNER_SCOPES) => ({
   userId: USER_ID,
   accessToken: accessTokenFor(scopes),
@@ -35,7 +33,6 @@ async function signIn(page, destination) {
   await page.getByRole('button', { name: 'Sign in', exact: true }).click();
   await expect(page).toHaveURL(new RegExp(destination.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '$'));
 }
-/** In-app navigation keeps the in-memory sign-in; a reload would drop it. */
 async function go(page, path) {
   await page.evaluate((path) => {
     history.pushState(null, '', path);
@@ -52,7 +49,6 @@ const confirm = (page, title) =>
     .last()
     .click();
 
-/** The "Confirm it's you" question: the TEST authenticator code, then Confirm. */
 async function confirmItsYou(page, code = TEST_TOTP_CODE) {
   const dialog = page.getByRole('dialog', { name: "Confirm it's you" });
   await expect(dialog).toBeVisible();
@@ -83,13 +79,11 @@ test('destinations: choose the default, see a refusal in plain words, remove one
     'Default',
   );
   await snap(page, 'm1-destinations-default');
-  // two payouts are waiting on the wallet: it cannot be removed yet, and the words say why
   await wallet.getByRole('button', { name: 'Remove' }).click();
   await confirm(page, 'Remove');
   await expect(page.getByRole('dialog')).toContainText('waiting for approval or still on its way');
   await expect(page.locator('body')).not.toContainText(/pay\.[a-z_]+/);
   await page.keyboard.press('Escape');
-  // the bank account is free: removing the default leaves no default and does not promote the wallet
   await bank.getByRole('button', { name: 'Remove' }).click();
   await confirm(page, 'Remove');
   await expect(page.getByText('Destination removed.')).toBeVisible();
@@ -101,7 +95,6 @@ test('destinations: choose the default, see a refusal in plain words, remove one
 
 test('an approved payout can be sent: the page says so, the form is filled in, and sending uses the approval', async ({ page }) => {
   const { mock } = await setup(page);
-  // The stand-in's waiting payout is bigger than today's payout limit on purpose; this test is about sending one that fits.
   const waiting = mock.world.settlementById(STL_WAITING);
   Object.assign(waiting, { gross: '1120.00', fees: '20.00', net: '1100.00' });
   mock.state.approvals.find((a) => a.settlementId === STL_WAITING).amount = '1100.00';
@@ -114,7 +107,6 @@ test('an approved payout can be sent: the page says so, the form is filled in, a
   await snap(page, 'm3-payout-approved');
   await page.getByRole('link', { name: 'Send this payout' }).click();
   await expect(page).toHaveURL(/payouts\/new\?settlement=bb000003/);
-  // the destination it was approved for is already chosen
   await expect(page.getByLabel('Destination')).toHaveValue(/.+/);
   await expect(page.getByText('Already approved to go to this destination.').first()).toBeVisible();
   await snap(page, 'm4-send-approved');
@@ -122,7 +114,6 @@ test('an approved payout can be sent: the page says so, the form is filled in, a
   await confirmItsYou(page);
   await confirm(page, 'Send this payout');
   await expect(page.getByText('The payout has been sent.')).toBeVisible();
-  // it was sent on the approval, not asked for a second time
   expect(mock.calls.filter((c) => c.procedure === 'merchantControl.approvals.request')).toHaveLength(0);
   expect(mock.calls.filter((c) => c.procedure === 'settlement.payout')).toHaveLength(1);
   await go(page, `/pay/payouts/${STL_WAITING}`);
@@ -133,7 +124,6 @@ test('destinations: a new one is saved Unverified, then verified with a code and
   page,
 }) => {
   const { mock } = await setup(page);
-  // This run only: the TEST card rails also pay out, so the bank network can be freed and a new account saved on it.
   await page.route('**/api/pay/trpc/railHealth*', (route) =>
     reply(route, [
       { id: 'crypto-native', capabilities: ['authorize', 'payout'], mode: 'sandbox', usable: true, healthy: true, latencyMs: 14 },
@@ -143,7 +133,6 @@ test('destinations: a new one is saved Unverified, then verified with a code and
   await signIn(page, '/pay/payouts/destinations');
   const manage = page.getByRole('list', { name: 'Manage saved destinations' });
   const table = page.getByRole('region', { name: 'Saved destinations' });
-  // Free the bank network, then save a new bank account on it: no code is asked for, and it reads Unverified.
   await manage.getByRole('listitem').filter({ hasText: '••••8821' }).getByRole('button', { name: 'Remove' }).click();
   await confirm(page, 'Remove');
   await expect(page.getByText('Destination removed.')).toBeVisible();
@@ -160,7 +149,6 @@ test('destinations: a new one is saved Unverified, then verified with a code and
   await expect(row).toContainText('Unverified');
   expect(mock.calls.filter((c) => c.procedure === 'merchant.payoutDestinations.add')).toHaveLength(1);
   expect(mock.calls.filter((c) => c.procedure === 'merchant.setPayoutDestination')).toHaveLength(0);
-  // Verify: the address typed again (a different one is refused here), then the authenticator code.
   const item = manage.getByRole('listitem').filter({ hasText: '••••3000' });
   await item.getByRole('button', { name: 'Verify' }).click();
   const verify = page.getByRole('dialog', { name: 'Review: Verify' });
@@ -174,11 +162,9 @@ test('destinations: a new one is saved Unverified, then verified with a code and
   await expect(row).not.toContainText('Unverified');
   await expect(item.getByRole('button', { name: 'Verify' })).toHaveCount(0);
   expect(mock.calls.filter((c) => c.procedure === 'merchant.setPayoutDestination')).toHaveLength(1);
-  // The payout form lists the same destination, marked as not active yet.
   await go(page, '/pay/payouts/new');
   await expect(page.getByLabel('Destination').locator('option').filter({ hasText: '••••3000' })).toHaveText(/Not active yet/);
   await snap(page, 'm2b-destinations-held');
-  // The owner cancels the verification: no code, and it reads Unverified again with Verify offered back.
   await go(page, '/pay/payouts/destinations');
   await item.getByRole('button', { name: 'Cancel verification' }).click();
   await expect(
@@ -191,7 +177,6 @@ test('destinations: a new one is saved Unverified, then verified with a code and
   await expect(item.getByRole('button', { name: 'Verify' })).toBeVisible();
   await expect(item.getByRole('button', { name: 'Cancel verification' })).toHaveCount(0);
   expect(mock.calls.filter((c) => c.procedure === 'merchant.payoutDestinations.cancelHold')).toHaveLength(1);
-  // An active destination offers no cancel.
   await expect(
     manage.getByRole('listitem').filter({ hasText: '0x7a3f…4421' }).getByRole('button', { name: 'Cancel verification' }),
   ).toHaveCount(0);
@@ -226,7 +211,6 @@ test('Settlements, Payouts and Balances count the same: one ready, two waiting',
   await expect(balances).toContainText(/Ready to pay out\s*Now\s*1(?!\d)/);
   await expect(balances).toContainText(/Waiting for approval\s*Now\s*2(?!\d)/);
   await snap(page, 'm6-balances');
-  // paying the ready one out leaves nothing ready and still two waiting: nothing is counted twice
   await go(page, `/pay/payouts/new?settlement=${STL_READY}`);
   await page.getByLabel('Destination').selectOption({ index: 1 });
   await page.getByRole('button', { name: 'Pay out' }).click();
@@ -292,19 +276,15 @@ test('approvals and payouts name the same payout the same way', async ({ page })
   await expect.poll(async () => (await names()).filter((n) => / · [A-Z][a-z]{2} \d/.test(n)).length).toBeGreaterThan(3);
   const payoutNames = await names();
   await go(page, '/pay/approvals');
-  // the names settle once each payout's day is known
   await expect.poll(async () => (await names()).length).toBeGreaterThan(0);
   await expect.poll(async () => (await names()).every((n) => payoutNames.includes(n))).toBe(true);
 });
-
-// ---- refunds and payouts: "Confirm it's you" -------------------------------------------------------------------------------
 
 const REFUND_OWNER_ONLY = 'Only the account owner can refund payments.';
 const PAYOUT_OWNER_ONLY = 'Only the account owner can send payouts.';
 const PAYMENT = 'aa000001-0000-4000-8000-000000000001';
 
 test('an owner whose session carries no refund or payout scope sees every money-out control on', async ({ page }) => {
-  // Identity grants an owner pay:read, pay:write and pay:onboard only. Refund and payout come from confirming it's them.
   const { mock } = await setup(page);
   await signIn(page, '/pay/merchant');
   const overview = page.getByTestId('plo-actions');
@@ -320,7 +300,6 @@ test('an owner whose session carries no refund or payout scope sees every money-
     await go(page, path);
     await expect(page.getByRole('link', { name }).first(), path).toBeVisible();
   }
-  // Nothing is asked until an action that moves money is opened.
   await expect(askedDialog(page)).toHaveCount(0);
   expect(mock.calls.filter((c) => c.procedure === 'auth.stepUpPay')).toHaveLength(0);
 });
@@ -332,19 +311,16 @@ test('a finance teammate sees refunds off with who can, and the payout request o
   await expect(page.getByText(REFUND_OWNER_ONLY).first()).toBeVisible();
   await snap(page, 'su2-refunds-owner-only');
   await go(page, '/pay/payouts');
-  // asking for a payout follows the role's permission, which finance holds; sending one stays the owner's
   await expect(page.getByRole('link', { name: 'Pay out' }).first()).toBeVisible();
   await expect(page.locator('main')).not.toContainText(/confirmed sign-in step|does not offer/);
 });
 
 test('a finance teammate asks for a payout approval after confirming it’s them, and still cannot send or refund', async ({ page }) => {
   const { mock } = await setup(page, 'active', { role: 'finance', myAccess: 'finance' });
-  // A payout over the approval limit that fits today's payout limit, so asking for approval is the path.
   const ready = mock.world.settlementById(STL_READY);
   Object.assign(ready, { gross: '1120.00', fees: '20.00', net: '1100.00' });
   await signIn(page, `/pay/payouts/new?settlement=${STL_READY}`);
   await page.getByLabel('Destination').selectOption({ index: 1 });
-  // asking is theirs to do: the control is on, and it asks to confirm it's them first
   await expect(page.getByText(PAYOUT_OWNER_ONLY)).toHaveCount(0);
   await page.getByRole('button', { name: 'Pay out' }).click();
   await confirmItsYou(page);
@@ -355,7 +331,6 @@ test('a finance teammate asks for a payout approval after confirming it’s them
   expect(asked[0].bearer).toMatch(STEP_UP_TOKEN);
   expect(mock.calls.filter((c) => c.procedure === 'settlement.payout')).toHaveLength(0);
   expect(mock.calls.find((c) => c.procedure === 'auth.stepUpPay').input.scopes).toEqual(['pay:payout']);
-  // refunds stay the owner's
   await go(page, '/pay/refunds');
   await expect(page.getByRole('button', { name: 'Issue a refund' }).first()).toBeDisabled();
   await expect(page.getByText(REFUND_OWNER_ONLY).first()).toBeVisible();
@@ -368,7 +343,6 @@ test('a refund asks to confirm it’s you before the review, then sends with the
   await signIn(page, `/pay/refunds/new?payment=${PAYMENT}`);
   await page.getByLabel(/Refund amount/).fill('5');
   await page.getByRole('button', { name: 'Review refund' }).click();
-  // asked first: no review yet, and nothing sent
   await expect(askedDialog(page)).toBeVisible();
   await expect(page.getByRole('dialog', { name: 'Review refund' })).toHaveCount(0);
   await expect(askedDialog(page)).toContainText("so we check it's you first");
@@ -383,17 +357,14 @@ test('a refund asks to confirm it’s you before the review, then sends with the
   const sent = mock.calls.filter((c) => c.procedure === 'payment.refund');
   expect(sent).toHaveLength(1);
   expect(sent[0].bearer).toMatch(STEP_UP_TOKEN);
-  // the confirmation went to identity under the ordinary session, naming the business and one scope
   const minted = mock.calls.filter((c) => c.procedure === 'auth.stepUpPay');
   expect(minted).toHaveLength(1);
   expect(minted[0].bearer).not.toMatch(STEP_UP_TOKEN);
   expect(minted[0].input).toMatchObject({ scopes: ['pay:refund'], factorProof: { totpCode: TEST_TOTP_CODE } });
   expect(minted[0].input.merchantId).toMatch(/^[0-9a-f-]{36}$/);
-  // no other call carried the token
   expect(mock.calls.filter((c) => c.procedure !== 'payment.refund' && STEP_UP_TOKEN.test(c.bearer ?? '')).map((c) => c.procedure)).toEqual(
     [],
   );
-  // held in memory only, and never on the page
   const kept = await page.evaluate(() => JSON.stringify({ ...localStorage }) + JSON.stringify({ ...sessionStorage }) + document.cookie);
   expect(kept).not.toContain('TEST-stepup');
   await expect(page.locator('body')).not.toContainText('TEST-stepup');
@@ -409,10 +380,8 @@ test('a payout sends after the confirmation, and a second payout action does not
   await confirmItsYou(page);
   const review = page.getByRole('dialog', { name: 'Review: Pay out' });
   await expect(review).toBeVisible();
-  // it says how long the confirmation lasts, in minutes, and nothing technical
   await expect(review).toContainText(/Confirmed for the next \d+ minutes?\./);
   await expect(review).not.toContainText(/TEST-stepup|expires|T\d\d:\d\d/);
-  // close the review and open it again: the confirmation still holds, so it is not asked a second time
   await page.keyboard.press('Escape');
   await expect(review).toHaveCount(0);
   await page.getByRole('button', { name: 'Pay out' }).click();
@@ -439,7 +408,6 @@ test('a confirmation that runs out between the review and the send is asked for 
   await page.getByRole('button', { name: 'Pay out' }).click();
   await confirmItsYou(page);
   await expect(page.getByRole('dialog', { name: 'Review: Pay out' })).toBeVisible();
-  // ten minutes pass while the review is open
   mock.stepUp.expireAll();
   await page.getByRole('dialog', { name: 'Review: Pay out' }).locator('[data-testid="form-stack"] > button').last().click();
   await expect(askedDialog(page)).toBeVisible();
@@ -449,7 +417,6 @@ test('a confirmation that runs out between the review and the send is asked for 
   await expect(page.getByText('The payout has been sent.')).toBeVisible();
   const asks = mock.calls.filter((c) => c.procedure === 'merchantControl.approvals.request');
   expect(asks).toHaveLength(2);
-  // the very same request, under a new confirmation
   expect(asks[1].input).toEqual(asks[0].input);
   expect(asks[0].bearer).not.toBe(asks[1].bearer);
   expect(mock.calls.filter((c) => c.procedure === 'auth.stepUpPay')).toHaveLength(2);
@@ -487,7 +454,6 @@ test('a wrong code is a plain retry message and keeps the person signed in', asy
   await expect(askedDialog(page)).not.toContainText(/auth\.|mfa_invalid/);
   await expect(page).not.toHaveURL(/login/);
   expect(mock.calls.filter((c) => /^(settlement\.payout|merchantControl\.approvals\.request)$/.test(c.procedure))).toHaveLength(0);
-  // the right code then works, in the same question
   await askedDialog(page).getByLabel('6-digit code from your authenticator app').fill(TEST_TOTP_CODE);
   await askedDialog(page).getByRole('button', { name: 'Confirm', exact: true }).click();
   await expect(page.getByRole('dialog', { name: 'Review: Pay out' })).toBeVisible();
@@ -531,7 +497,6 @@ test('an API key or sub-account cannot confirm a payment, and the words say so',
 });
 
 test('a passkey confirms it too, signing the challenge the service issued', async ({ page }) => {
-  // A stand-in for the browser's passkey prompt: it answers with an assertion over the challenge it is given.
   await page.addInitScript(() => {
     const toBase64Url = (buffer) =>
       btoa(String.fromCharCode(...new Uint8Array(buffer)))
@@ -578,13 +543,11 @@ test('the confirmation survives moving about inside the portal and is forgotten 
   await page.getByRole('button', { name: 'Pay out' }).click();
   await confirmItsYou(page);
   await page.keyboard.press('Escape');
-  // moving about inside the portal keeps it...
   await go(page, `/pay/payouts/new?settlement=${STL_READY}`);
   await page.getByLabel('Destination').selectOption({ index: 1 });
   await page.getByRole('button', { name: 'Pay out' }).click();
   await expect(askedDialog(page)).toHaveCount(0);
   await page.keyboard.press('Escape');
-  // ...leaving it for good does not
   await go(page, '/pay/not-a-page');
   await expect(page.getByRole('heading', { name: 'Page not found' })).toBeVisible();
   await go(page, `/pay/payouts/new?settlement=${STL_READY}`);
@@ -597,7 +560,6 @@ test('the confirmation survives moving about inside the portal and is forgotten 
 
 test('Pricing shows the account’s rate or says there is none, and a failed read can be tried again', async ({ page }) => {
   await setup(page);
-  // the account read fails at first
   let fail = true;
   await page.route('**/api/pay/trpc/merchant.me**', (route) =>
     fail

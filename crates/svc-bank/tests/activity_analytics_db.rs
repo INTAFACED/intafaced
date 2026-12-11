@@ -1,21 +1,3 @@
-//! Part `analytics` of slice `activity` against the Rust door on a real Postgres. Ports the checks of the TypeScript's
-//! `analytics/budgets.db.test.ts`, `analytics/spend-archived-pot.test.ts`, `analytics/spend-partner.test.ts` ("spend for
-//! a person the partner holds money for") and `bank-service.test.ts` ("spend analytics are computed, not accumulated"),
-//! each test named after the TypeScript test's words. Every call enters through the door, as the TypeScript's enter
-//! through the router, except a refusal the call's input schema already stops at the door: that one is asked of the
-//! part's own function, as the TypeScript asks `BudgetService` directly.
-//!
-//! svc-ledger's book is a stand-in journal (`MemoryLedger` and `memoryLedgerHistory`): each test books the entries the
-//! recipe would book (`deposit.credited`, `bank.transfer.manual`, `fee.charged`). `budgets.db.test.ts` folds a stand-in
-//! spend; here the real fold runs over that journal, so each case books the month's outflow it reads.
-//!
-//! Not ported, and why:
-//! - `spend-categorise.test.ts` and `ledger-history.socket.test.ts`: pure, ported as unit tests in
-//!   `src/activity/analytics.rs`, with `ledger-client.test.ts`'s `entriesFor` case.
-//! - `spend-partner.test.ts`, "the TEST partner record" (two tests): they check the TEST partner's own `moves` and
-//!   `limits`, not an analytics call; they belong to the partner slice.
-//!
-//! Without `TEST_DATABASE_URL` each test skips; with `REQUIRE_POSTGRES=1` it fails.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -57,7 +39,6 @@ fn at(iso: &str) -> Instant {
     js_date(iso).unwrap()
 }
 
-/// The budgets suite's clock: `2026-11-20T12:00:00Z`.
 fn november() -> Instant {
     at("2026-11-20T12:00:00.000Z")
 }
@@ -70,18 +51,12 @@ fn amt(s: &str) -> Amount {
     parse_amount(s).unwrap()
 }
 
-// ---------------------------------------------------------------------------------------------------------------
-// The stand-in book: svc-ledger's journal, its balances and its history.
-
-/// One leg: the account's key, whether it is a credit, and the amount.
 type Leg = (String, bool, Amount);
-/// One posting: when, its reason, its legs.
 type Tx = (i64, String, Vec<Leg>);
 
 #[derive(Clone, Default)]
 struct Journal {
     txs: Arc<Mutex<Vec<Tx>>>,
-    /// Every history read fails (`a partner-held person is never read from the ledger`).
     down: Arc<AtomicBool>,
 }
 
@@ -105,7 +80,6 @@ impl Journal {
             legs.iter().map(|(a, c, x)| (key(a), *c, amt(x))).collect(),
         ));
     }
-    /// `recipes.deposit`: the rail boundary credited, the person's main balance debited.
     fn deposit(&self, at: i64, user: &str, amount: &str) {
         let rail = LedgerAccount::user_available("rail:test", "USDT");
         self.post(
@@ -114,7 +88,6 @@ impl Journal {
             &[(&rail, true, amount), (&main_of(user), false, amount)],
         );
     }
-    /// `recipes.bankTransfer` (manual): out of one account, into another.
     fn transfer(&self, at: i64, from: &LedgerAccount, to: &LedgerAccount, amount: &str) {
         self.post(
             at,
@@ -122,7 +95,6 @@ impl Journal {
             &[(from, true, amount), (to, false, amount)],
         );
     }
-    /// `recipes.feeCharge` (asset mode): out of the person's main balance into the fee revenue.
     fn fee(&self, at: i64, user: &str, amount: &str) {
         let revenue = LedgerAccount::user_available("platform:fees", "USDT");
         self.post(
@@ -192,9 +164,6 @@ impl Freeze for Open {
         })
     }
 }
-
-// ---------------------------------------------------------------------------------------------------------------
-// The door and its calls.
 
 fn bank(db: &TestDb, journal: &Journal, now: fn() -> Instant) -> BankDoor {
     let env: BTreeMap<String, String> = [("APP_ENV", "test"), ("NODE_ENV", "test")]
@@ -266,7 +235,6 @@ fn encode(s: &str) -> String {
         .collect()
 }
 
-/// One answer: the status, and the data or the error.
 #[derive(Debug, Clone)]
 struct Answer(u16, Json);
 
@@ -279,7 +247,6 @@ impl Answer {
             .cloned()
             .unwrap_or(Json::Null)
     }
-    /// The refusal's own code (`cause.code`), or `ok`.
     fn code(&self) -> String {
         let cause = self
             .1
@@ -344,7 +311,6 @@ fn db() -> Option<TestDb> {
     Some(db)
 }
 
-/// A space row as `ensurePrimary` or `spaces.create` writes it; its id.
 fn space(db: &TestDb, user: &str, kind: &str, name: &str) -> String {
     db.client()
         .query_one(
@@ -393,14 +359,12 @@ fn code_of(r: Result<impl Sized, Refusal>) -> String {
     }
 }
 
-/// A person with a primary space, as the budgets suite's people have.
 fn budget_person(db: &TestDb) -> String {
     let user = uuid();
     space(db, &user, "primary", "Main");
     user
 }
 
-/// One line of the month's outflow out of the person's main balance, under `reason`.
 fn out(j: &Journal, at_iso: &str, user: &str, reason: &str, amount: &str) {
     let stranger = LedgerAccount::user_available("someone-else", "USDT");
     j.post(
@@ -409,9 +373,6 @@ fn out(j: &Journal, at_iso: &str, user: &str, reason: &str, amount: &str) {
         &[(&main_of(user), true, amount), (&stranger, false, amount)],
     );
 }
-
-// ---------------------------------------------------------------------------------------------------------------
-// budgets.db.test.ts: budgets by category (J-bank-16 #4 #5, PG-hard).
 
 #[test]
 fn reads_80_percent_for_a_spend_of_80_on_a_budget_of_100_and_the_alert_is_new_once_then_seen_for_the_rest_of_the_month()
@@ -458,7 +419,6 @@ fn reads_80_percent_for_a_spend_of_80_on_a_budget_of_100_and_the_alert_is_new_on
     };
     assert_eq!(text(&listed[0], "alert"), "seen");
 
-    // A new month is a new period: the alert is new again once the share is reached.
     out(
         &j,
         "2026-12-01T00:00:00.000Z",
@@ -511,7 +471,6 @@ fn refuses_a_budget_on_deposits_a_zero_target_or_an_alert_share_out_of_range() {
         assert_eq!(set("transfers", "0", 8_000.0), "bank.budget_invalid");
         assert_eq!(set("transfers", "100", 0.0), "bank.budget_invalid");
     });
-    // At the door each is refused before anything is written.
     for (category, target, alert) in [
         ("deposits", "100", 8_000),
         ("transfers", "0", 8_000),
@@ -615,9 +574,6 @@ fn compares_months_side_by_side_a_month_with_no_movement_is_zero_and_refuses_a_f
     );
 }
 
-// ---------------------------------------------------------------------------------------------------------------
-// spend-archived-pot.test.ts
-
 #[test]
 fn keeps_the_historical_spend_totals_when_an_empty_pot_is_archived() {
     let Some(db) = db() else { return };
@@ -657,14 +613,10 @@ fn keeps_the_historical_spend_totals_when_an_empty_pot_is_archived() {
     );
 }
 
-// ---------------------------------------------------------------------------------------------------------------
-// spend-partner.test.ts: spend for a person the partner holds money for (J-bank-16 #4 #5).
-
 fn usdt(user: &str) -> AccountRef {
     AccountRef::main(user, "USDT")
 }
 
-/// `held()`: the partner holds the person's money, TEST 200 USDT paid in.
 fn held(b: &BankDoor, user: &str) {
     assert_eq!(
         call(b, user, "testPartner.set", r#"{"custody":"off"}"#).0,
@@ -693,7 +645,6 @@ fn partner_move(b: &BankDoor, key: &str, from: AccountRef, to: AccountRef, amoun
         .unwrap();
 }
 
-/// A journal every read of which fails: a partner-held person is never read from the ledger.
 fn no_ledger() -> Journal {
     let j = Journal::default();
     j.down.store(true, Ordering::SeqCst);
@@ -801,10 +752,6 @@ fn a_person_on_the_custodial_layer_still_reads_the_ledger() {
     );
 }
 
-// ---------------------------------------------------------------------------------------------------------------
-// bank-service.test.ts: spend analytics are computed, not accumulated.
-
-/// A person with a primary space and a `Rent` pot, 1000 USDT funded, and `moved` sent from the primary into the pot.
 fn funded_with_rent(db: &TestDb, j: &Journal, moved: &str) -> String {
     let user = uuid();
     space(db, &user, "primary", "Main");
@@ -824,10 +771,7 @@ fn buckets_outflows_by_ledger_reason_code() {
     let b = bank(&db, &j, november);
     let s = spend(&b, &user, november().0 - DAY, november().0 + DAY);
     assert_eq!(bucket(&s, "fees"), "5");
-    // The transfer left the primary space AND arrived in the named one, so it shows as an outflow of 200 with a
-    // matching inflow: moving your own money between your own pots is not spending it.
     assert_eq!(bucket(&s, "transfers"), "200");
-    // The funding posts deposit.credited for 1000. That arrival is a deposit, not a reward.
     assert_eq!(bucket(&s, "deposits"), "1000");
     assert_eq!(bucket(&s, "rewards"), "0");
     assert_eq!(text(&s, "totalOutflow"), "205");

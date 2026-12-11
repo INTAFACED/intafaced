@@ -13,15 +13,8 @@ import { whereCopy } from './where-it-sits-copy';
 
 type T = ReturnType<typeof whereCopy.useCopy>['t'];
 
-/** The venue's deposits as Assets reads them once (the Moving tile and Moving now share the one read). */
 export type DepositsRead = Resource<{ value: readonly VenueDeposit[] }>;
 
-/**
- * Assets' side column (the owner's Money target, 25 Nov): what is on its way into the venue account, step by step; where
- * a withdrawal goes; the wallet the person connected; the emergency freeze, kept in the Security room; and, at the foot,
- * the person's verification level. Each reads its own source and says so when it can't; nothing here is an address book
- * or a control the app does not have.
- */
 export function WhereSide({ owner, deposits, t }: { owner: string; deposits: DepositsRead; t: T }) {
   return (
     <>
@@ -34,7 +27,6 @@ export function WhereSide({ owner, deposits, t }: { owner: string; deposits: Dep
   );
 }
 
-/** The steps of a deposit as the venue reports it: signed in the wallet, seen on chain while confirming, then credited. */
 function depositStep(deposit: VenueDeposit): number {
   return deposit.status === 'credited' ? 3 : 1;
 }
@@ -79,11 +71,6 @@ function MovingNow({ deposits, t }: { deposits: DepositsRead; t: T }) {
   );
 }
 
-/**
- * Where a withdrawal from the venue account goes: the connected wallet, unless the person changes it at the withdrawal.
- * The launch model keeps no address book of its own, so there is no Add here. The supported assets and networks are linked
- * here, beside where money goes out (J-wallet-01 #5).
- */
 function WithdrawTo({ owner, t }: { owner: string; t: T }) {
   return (
     <section className="lt-stack" aria-labelledby="where-withdraw-title" data-testid="assets-withdraw-to">
@@ -107,10 +94,6 @@ function WithdrawTo({ owner, t }: { owner: string; t: T }) {
   );
 }
 
-/**
- * The wallet the person connected: its name as it announces itself, its whole address (the venue rooms name it
- * venue-wallet-address, and the journeys that open /money connect through it and match it exactly), and the one control.
- */
 function OwnWallet({ owner, t }: { owner: string; t: T }) {
   const wallet = useWallet();
   const onVenueNetwork = !wallet.guard || wallet.guard.ok;
@@ -122,8 +105,6 @@ function OwnWallet({ owner, t }: { owner: string; t: T }) {
         <span className="lt-stack lt-stack-tight money-where__address">
           <span>{wallet.connected?.info.name ?? t('Own wallet unnamed')}</span>
           <span className="lt-hint">{shortAddress(owner)}</span>
-          {/* The whole address once, small (the venue rooms name it venue-wallet-address; the journeys that open /money
-              connect through it and match it exactly). */}
           <small className="lt-hint lt-wrap" data-testid="venue-wallet-address" data-address={owner}>
             {owner}
           </small>
@@ -146,10 +127,6 @@ function OwnWallet({ owner, t }: { owner: string; t: T }) {
   );
 }
 
-/**
- * The emergency freeze, as the Security room holds it: freezing needs the person's password and a reason, so the key here
- * opens that room rather than freezing from Assets. With the room not in this build, the words say where it is not.
- */
 function Emergency({ t }: { t: T }) {
   const room = isHiddenPath('/uc/safe') ? null : '/uc/safe';
   return (
@@ -175,7 +152,6 @@ const LEVEL_SENTENCE = {
   institutional: 'Level institutional sentence',
 } as const;
 
-/** The person's level as a chip beside the title, one sentence under it, and the way to Verification; at the rail's foot. */
 function YourLevel({ t }: { t: T }) {
   const { api, userId } = useSession();
   const { resource } = useResource((signal) => api.call(IDENTITY_KYC_STATUS, { limit: 1 }, { signal }), `where-level:${userId ?? ''}`);

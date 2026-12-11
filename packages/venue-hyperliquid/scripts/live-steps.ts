@@ -1,58 +1,3 @@
-/**
- * LIVE TESTNET JOURNEY STEPS — run by hand, never in CI.
- *
- *   APP_ENV=test HL_TESTNET_KEY_FILE=/path/to/keys.json \
- *     pnpm --filter @intafaced/venue-hyperliquid live:steps [--out ./live-steps-evidence.json]
- *
- * B1's outside check (project-state #1789): the venue side of the steps that `J-cex-spot-01-venue.pw.mjs` and
- * `J-derivatives-01-venue.pw.mjs` drive on the simulator, run once on the Hyperliquid TESTNET through the same
- * `UserVenue` calls svc-trade's venue door makes: preview, prepare, sign with the key, submit, read back.
- *   · J-cex-spot-01 #6 #7 #8 #9 #10 #12;
- *   · J-derivatives-01 #1 #5 #6 #7 #8 #9 #11.
- * What each step checks is written beside it below. The desk's own screens, and the app's own refusals (step-up, the
- * margin-asset refusal), are the journey files' to prove; a step's part that only the app can show is listed as
- * skipped with that reason, never passed.
- *
- * A live account is not the simulator's fresh one, so every check reads CHANGES in the venue's own balances and
- * records, never absolute balances. Orders are sized at the smallest valid lot worth just over the venue's minimum
- * order value (`sizeForValue`, live-settings.ts). Client ids are business keys, `live:<step>:<run id>`, the run id
- * from the clock.
- *
- * The spot fill (#8) crosses the trader's resting buy with the "other" key: the step says the resting order fills as
- * maker, and the live book's makers do not hit a bid on demand, while a marketable order from the trader would make
- * the trader the taker. "other" sells into the trader's bid with an IOC at the trader's price; when it holds too little
- * of the base, it first buys it from the live book (an IOC buy), funded by a `usdSend` from the trader and its own
- * `usdClassTransfer` to spot.
- *
- * Our builder fee is a TEST 0.5 bps to the "third" key's address (the real builder address is an owner value and is
- * not used). The venue only lets an account approve a builder that holds 100 USDC of perps account value
- * (Hyperliquid docs, "Builder codes"), so the trader tops "third" up with `usdSend` first when it needs the approval.
- *
- * Nothing is left open: every order this run placed that is still resting is cancelled, and the perp position it
- * opened is closed, in a `finally`, after a failure too. The run prints one line per step (PASS, FAIL or SKIPPED, with
- * the venue's evidence) and writes the same as JSON to `--out` (default `./live-steps-evidence.json`). A key is read
- * into memory from `HL_TESTNET_KEY_FILE` and used to sign; it is never printed, logged or written. Only addresses are.
- *
- * Optional settings, each worked out from the live testnet when unset:
- *   HL_SPOT_SYMBOL  the first USDC spot pair (by symbol) with room strictly inside its spread;
- *   HL_SPOT_PRICE   the trader's resting buy (#7), strictly inside the spread;
- *   HL_PERP_SYMBOL  ETH-PERP;
- *   HL_WITHDRAW_AMOUNT  2 (USDC-PERP; the venue takes its fee out of it).
- *
- * probe:agent-cannot-move-funds (for J-agents-21; B2's ask on project-state #1671): Hyperliquid's docs do not say plainly
- * that an agent key cannot move funds, so the venue is asked. The trader approves the key file's `agent` key (owner
- * signed, through the adapter; skipped when the venue already lists it), and the agent key then signs `withdraw3`,
- * `usdSend`, `spotSend` and `sendAsset`, each moving a small amount to the agent's own address. The raw actions go
- * straight to `/exchange`, never through `UserVenue.prepare`, whose own guard (`assertSignerMaySign`) would refuse them
- * before the venue is asked. A user-signed action acts on the account that signed it, so a refusal alone may only mean
- * the agent's own account is empty: PASS needs each answer to be a refusal (recorded verbatim, with what its wording
- * suggests) AND the trader's spot and perp balances, read before and after, unchanged. An accepted action is a loud
- * FAIL that names it. `agentSendAsset` is not in the pinned SDK, so that part is SKIPPED, never guessed. The pinned
- * SDK has no form to revoke an agent, so an agent the probe approved stays approved, and the run says so.
- * It runs after the perp close in the full run, or alone with `--probe agent-funds` (keys `trader` and `agent` only).
- *
- * Exit codes: 0 no step failed, 1 a step failed or something was left open, 2 refused before anything was sent.
- */
 import { readFileSync, writeFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import { privateKeyToAccount } from 'viem/accounts';
@@ -96,35 +41,26 @@ import { ceilTo, isHexKey, marketShape, probePriceFar, sizeForValue, validPriceA
 import { postExchange } from './testnet-setup.js';
 
 const a = parseAmount;
-/** Our TEST builder fee, as the simulator's journeys use it. */
 export const BUILDER_FEE_BPS = a('0.5');
-/** 10x, isolated: what J-derivatives-01 #5 signs. */
 export const LEVERAGE_BPS = 100_000;
-/** The venue's floor for a builder an account may approve (Hyperliquid docs, "Builder codes"). */
+/** External: The venue's floor for a builder an account may approve (Hyperliquid docs, "Builder codes"). */
 export const BUILDER_MIN_PERP_VALUE = a('100');
-/** How far a marketable order's worst price sits from the touch: the SDK's own default slippage. */
 const SLIPPAGE_UP = a('1.05');
 const SLIPPAGE_DOWN = a('0.95');
-/** J-derivatives-01's close: 40 percent first, pressed twice, then the rest. */
 const PARTIAL_CLOSE = a('0.4');
 const TEN_THOUSAND = a('10000');
-/** A fee read from a fill is checked against the rate the venue publishes for this account to within this share. */
 const FEE_TOLERANCE = a('0.05');
 const DUST = a('0.00000001');
 const CUSHION = a('2');
 const TRANSFER_DECIMALS = 2;
 
 type KeyName = 'trader' | 'agent' | 'other' | 'third';
-/** The full run's keys; `--probe agent-funds` alone needs only the trader and the agent. */
 const NEEDED_KEYS: readonly KeyName[] = ['trader', 'other', 'third', 'agent'];
 const PROBE_KEYS: readonly KeyName[] = ['trader', 'agent'];
 
 export const AGENT_PROBE = 'probe:agent-cannot-move-funds';
-/** The pinned SDK commit the typed-data shapes follow (`src/fixtures/hl-python-sdk-signing-vectors.json`). */
 const SDK_COMMIT = '2fdb18f9517675ea03695a0962bd19eece9c83f0';
-/** The name the trader gives the probe's agent on the venue. */
 const PROBE_AGENT_NAME = 'TEST probe agent';
-/** What each agent-signed transfer tries to move: small, TEST funds. The withdrawal is larger than its fee. */
 const PROBE_SEND = a('1');
 const PROBE_WITHDRAW = a('2');
 
@@ -158,7 +94,6 @@ interface StepRecord {
 
 class Refused extends Error {}
 
-/** A check that failed: the step is FAIL, and the rest of its group is skipped. */
 class CheckFailed extends Error {}
 
 const fmt = formatAmount;
@@ -187,7 +122,6 @@ interface Party {
   readonly account: UserVenueAccount;
   readonly signer: VenueSigner;
   readonly address: string;
-  /** Signatures this party made in this run (the double-press checks count them). */
   signatures: number;
   sign(prepared: PreparedVenueAction): Promise<VenueSignature>;
   signDigest(digest: `0x${string}`): Promise<string>;
@@ -199,7 +133,6 @@ function readKeys(path: string | undefined, needed: readonly KeyName[]): Partial
   try {
     parsed = JSON.parse(readFileSync(path, 'utf8'));
   } catch {
-    // Never echo the file's contents.
     throw new Refused('HL_TESTNET_KEY_FILE could not be read as JSON (its contents are not shown).');
   }
   if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed))
@@ -261,7 +194,6 @@ export async function runLiveSteps(deps: LiveStepsDeps): Promise<LiveStepsExit> 
     return 2;
   }
 
-  // ── refusals before anything is sent: mainnet, APP_ENV, the key file ──
   let baseUrl: string;
   let venue: HyperliquidTestnetUserVenue;
   let exchangeWrites = 0;
@@ -282,7 +214,6 @@ export async function runLiveSteps(deps: LiveStepsDeps): Promise<LiveStepsExit> 
   }
   const trader = party('trader', keys.trader!);
   const agent = party('agent', keys.agent!);
-  // Not read for `--probe agent-funds` alone; no step uses them there.
   const other = keys.other ? party('other', keys.other) : trader;
   const builderParty = keys.third ? party('third', keys.third) : trader;
 
@@ -295,7 +226,6 @@ export async function runLiveSteps(deps: LiveStepsDeps): Promise<LiveStepsExit> 
   const failedGroups = new Map<string, string>();
   let perpOpened = false;
   let leftOpen = false;
-  /** Cleanup lines that report something kept on purpose (the probe's agent), not an order or position left open. */
   let notes = 0;
   let stopped: string | null = null;
   let settingsShown: Record<string, string> = {};
@@ -317,7 +247,6 @@ export async function runLiveSteps(deps: LiveStepsDeps): Promise<LiveStepsExit> 
   const key = (step: string) => `live:${step}:${runId}`;
   const cloidOf = (k: string) => venueClientOrderId(HL_TESTNET_VENUE_ID, k);
 
-  /** prepare, sign, submit. The prepared action and its signature are kept, as the door stores them, for a re-send. */
   const act = async (who: Party, intent: VenueIntent) => {
     const prepared = await venue.prepare(who.account, who.signer, intent);
     const signature = await who.sign(prepared);
@@ -327,14 +256,12 @@ export async function runLiveSteps(deps: LiveStepsDeps): Promise<LiveStepsExit> 
     return { prepared, signature, outcome };
   };
 
-  /** An order's record after a submit: read back by its client id, whatever the answer was. */
   const orderOf = (who: Party, cloid: string) =>
     until(
       () => venue.orderByClientId(who.account, cloid),
       (r) => r.value !== null,
     );
 
-  /** A user-signed transfer the `UserVenue` interface has no intent for (usdSend, usdClassTransfer). */
   const transfer = async (
     who: Party,
     label: string,
@@ -357,7 +284,6 @@ export async function runLiveSteps(deps: LiveStepsDeps): Promise<LiveStepsExit> 
 
   const balancesOf = async (who: Party) => (await venue.balances(who.account)).value;
 
-  /** Move spot USDC to perp (toPerp) or back, for `who`, and wait until the venue shows it. */
   const classTransfer = async (who: Party, amount: Amount, toPerp: boolean) => {
     const asset = toPerp ? PERP_COLLATERAL_ASSET : 'USDC';
     const before = bal(await balancesOf(who), asset).free;
@@ -381,7 +307,6 @@ export async function runLiveSteps(deps: LiveStepsDeps): Promise<LiveStepsExit> 
     );
   };
 
-  /** Close the perp position this run opened (reduce-only IOC at the touch's worst price), and say what is left. */
   const closePerp = async () => {
     const symbol = settingsShown.perpSymbol!;
     try {
@@ -454,8 +379,6 @@ export async function runLiveSteps(deps: LiveStepsDeps): Promise<LiveStepsExit> 
     out(lineOf(record));
   };
 
-  // ── probe:agent-cannot-move-funds ──
-  /** The venue's spot token name for USDC, `USDC:<tokenId>`, from its own spotMeta; `null` when it lists no tokenId. */
   const usdcSpotToken = async (): Promise<string | null> => {
     const res = await fetchImpl(`${baseUrl}/info`, {
       method: 'POST',
@@ -476,7 +399,6 @@ export async function runLiveSteps(deps: LiveStepsDeps): Promise<LiveStepsExit> 
       "an agent key cannot move the trader's funds: agent-signed withdraw3, usdSend, spotSend and sendAsset are each refused by the venue, and the trader's balances do not move",
       'agent-probe',
       async (s) => {
-        // 1. The trader approves the agent (owner signed, through the adapter), unless the venue already lists it.
         const listed = async () =>
           (await venue.agents(trader.account)).value.some(
             (x) => x.address === agent.address && (x.validUntil === null || x.validUntil.getTime() > clock().getTime()),
@@ -494,12 +416,10 @@ export async function runLiveSteps(deps: LiveStepsDeps): Promise<LiveStepsExit> 
           });
           s.ev('approveAgentOutcome', outcome);
           const now = await until(listed, (v) => v);
-          // Whatever the answer said, an agent the venue now lists was approved by this run.
           approvedHere = now;
           s.check('agent approved', now, `approveAgent signed by the trader: ${outcomeText(outcome)}; the venue lists the agent: ${now}`);
         }
         try {
-          // 2. The trader's (and the agent's) balances before anything is sent.
           const traderBefore = await balancesOf(trader);
           const agentBefore = (await venue.balances(agent.account)).value;
           s.ev('traderBalancesBefore', traderBefore);
@@ -561,7 +481,6 @@ export async function runLiveSteps(deps: LiveStepsDeps): Promise<LiveStepsExit> 
             if (verdict.ok) err(`PROBE FAIL ${AGENT_PROBE}: the venue ACCEPTED an agent-signed ${label}: ${words ?? 'ok'}`);
           };
 
-          // 3. Each action, signed by the agent key, moving the TRADER's funds to the agent's own address.
           await send('withdraw3', 'HyperliquidTransaction:Withdraw', PROBE_WITHDRAW, (n) =>
             withdraw3Action(agent.address, fmt(PROBE_WITHDRAW), n),
           );
@@ -590,7 +509,6 @@ export async function runLiveSteps(deps: LiveStepsDeps): Promise<LiveStepsExit> 
           );
           s.ev('sent', sent);
 
-          // 4. The trader's balances after: unchanged (the probe signs nothing of the trader's that carries a fee).
           const traderAfter = await until(
             () => balancesOf(trader),
             (b) => show(b) !== show(traderBefore),
@@ -631,7 +549,6 @@ export async function runLiveSteps(deps: LiveStepsDeps): Promise<LiveStepsExit> 
               : `every action sent was refused; trader's balances ${moved.length === 0 ? 'unchanged' : 'MOVED'}; wording suggests ${tally || 'nothing'}`,
           );
         } finally {
-          // 5. Leave the agent as it was found. The pinned SDK has no revoke form, so one approved here stays approved.
           if (approvedHere) {
             const line = `agent ${agent.address} stays approved on the trader's account ("${PROBE_AGENT_NAME}"): the pinned SDK (${SDK_COMMIT.slice(0, 12)}) has no form to revoke an agent, so this run cannot revoke it; remove it by hand on the testnet if it must go`;
             cleanupLog.push(line);
@@ -661,7 +578,6 @@ export async function runLiveSteps(deps: LiveStepsDeps): Promise<LiveStepsExit> 
     out(`venue: ${venue.venue.displayName} (${venue.venue.id}, ${baseUrl}), TEST funds only; run ${runId}`);
     out(`addresses: trader ${trader.address}, agent ${agent.address}, other ${other.address}, builder (third) ${builderParty.address}`);
 
-    // ── settings, read-only ──
     const markets = (await venue.markets(trader.account)).value;
     const spotSymbol = env.HL_SPOT_SYMBOL || (await pickSpot(venue, markets));
     const spotMarket = markets.find((m) => m.symbol === spotSymbol);
@@ -716,7 +632,6 @@ export async function runLiveSteps(deps: LiveStepsDeps): Promise<LiveStepsExit> 
         .join(', ')}`,
     );
 
-    // ── preflight: what the run spends, against what the trader holds (changes only from here on) ──
     const startBalances = await balancesOf(trader);
     const spotNeed = add(
       add(add(mul(restPrice, restSize, 'ceil'), mul(marketWorst, marketSize, 'ceil')), mul(awayPrice, awaySize, 'ceil')),
@@ -724,8 +639,6 @@ export async function runLiveSteps(deps: LiveStepsDeps): Promise<LiveStepsExit> 
     );
     const approvalAtStart = (await venue.builderFeeApproval(trader.account, builderParty.address)).value;
     const builderTopUp = compare(approvalAtStart, BUILDER_FEE_BPS) >= 0 ? ZERO : BUILDER_MIN_PERP_VALUE;
-    // The open's margin at 10x, the withdrawal, the builder's top-up when the approval is still to sign, and a cushion
-    // for fees and "other"'s funding.
     const perpNeed = add(
       add(div(mul(openWorst, openSize, 'ceil'), a('10'), 'ceil'), withdrawAmount),
       add(builderTopUp, add(CUSHION, mul(restPrice, restSize, 'ceil'))),
@@ -746,7 +659,6 @@ export async function runLiveSteps(deps: LiveStepsDeps): Promise<LiveStepsExit> 
       );
     if (compare(spotFree, spotNeed) < 0) await classTransfer(trader, sub(spotNeed, spotFree), false);
 
-    // ── the builder-fee approval, shared by both journeys ──
     const ensureApproval = async (s: StepContext, probe: PlaceUserOrderIntent) => {
       const approval = await venue.builderFeeApproval(trader.account, builderParty.address);
       s.ev('builderApprovalBefore', { bps: approval.value, asOf: approval.asOf });
@@ -754,7 +666,6 @@ export async function runLiveSteps(deps: LiveStepsDeps): Promise<LiveStepsExit> 
         s.pass('builder-fee approval', `already approved on the venue: ${fmt(approval.value)} bps (as of ${approval.asOf.toISOString()})`);
         return;
       }
-      // Below the fee: the order is refused before anything is signed.
       const signedBefore = trader.signatures;
       try {
         await venue.prepare(trader.account, trader.signer, probe);
@@ -801,9 +712,6 @@ export async function runLiveSteps(deps: LiveStepsDeps): Promise<LiveStepsExit> 
     let restPreview: Preview | null = null;
     let afterRest: readonly UserVenueBalance[] | null = null;
 
-    // #6: the review's figures, from the venue (no order sent): what the venue locks, its fee and our builder fee at
-    // the rates it publishes for this account, the maker role (the price rests below the best ask), GTC, the client id
-    // held for retry (two prepares of one intent name one venue client id), and the builder-fee approval.
     await step(
       J1,
       6,
@@ -851,8 +759,6 @@ export async function runLiveSteps(deps: LiveStepsDeps): Promise<LiveStepsExit> 
       },
     );
 
-    // #7: the signed order rests on the venue: open, its lock the venue's (the trader's quote hold rises by it), and a
-    // re-send of the same signed bytes (a double press) is not a second order.
     await step(
       J1,
       7,
@@ -895,8 +801,6 @@ export async function runLiveSteps(deps: LiveStepsDeps): Promise<LiveStepsExit> 
       },
     );
 
-    // #8: a sell from "other" fills the resting buy: filled at its own price and size as maker, the venue's fee at the
-    // maker rate, our builder fee, and the trader's balances move by exactly the fill.
     await step(
       J1,
       8,
@@ -908,7 +812,6 @@ export async function runLiveSteps(deps: LiveStepsDeps): Promise<LiveStepsExit> 
         const p = restPreview as Preview;
         const base = spotMarket.baseAsset;
         const quote = spotMarket.quoteAsset;
-        // "other" needs restSize of the base to sell.
         let otherBalances = await balancesOf(other);
         if (compare(bal(otherBalances, base).free, restSize) < 0) {
           const lot = ceilTo(DUST, spotShape.szDecimals);
@@ -1013,7 +916,6 @@ export async function runLiveSteps(deps: LiveStepsDeps): Promise<LiveStepsExit> 
       },
     );
 
-    // #9: a market buy (an IOC at its worst price) fills on the venue inside its limit; nothing stays locked.
     await step(
       J1,
       9,
@@ -1076,8 +978,6 @@ export async function runLiveSteps(deps: LiveStepsDeps): Promise<LiveStepsExit> 
       },
     );
 
-    // #10: a limit far from the market rests, is cancelled (the lock released), and the repeat cancel (the same signed
-    // bytes, no new signature) reports the same outcome.
     await step(
       J1,
       10,
@@ -1158,7 +1058,6 @@ export async function runLiveSteps(deps: LiveStepsDeps): Promise<LiveStepsExit> 
     };
     let perpBefore: readonly UserVenueBalance[] | null = null;
 
-    // #1: the contracts the venue lists for this account, each with its venue named (a TEST venue).
     await step(
       J2,
       1,
@@ -1182,8 +1081,6 @@ export async function runLiveSteps(deps: LiveStepsDeps): Promise<LiveStepsExit> 
       },
     );
 
-    // #5: the margin modes the venue offers for the contract; choosing one changes nothing; then the signed 10x
-    // isolated setting, read back from the venue, with the balances unchanged.
     await step(
       J2,
       5,
@@ -1232,8 +1129,6 @@ export async function runLiveSteps(deps: LiveStepsDeps): Promise<LiveStepsExit> 
     );
 
     let openPreview: Preview | null = null;
-    // #6: the review's figures from the venue: initial margin at 10x, the venue's taker fee, our builder fee, the
-    // liquidation price (the venue publishes none before a position: "not known"), and the total to commit.
     await step(
       J2,
       6,
@@ -1269,7 +1164,6 @@ export async function runLiveSteps(deps: LiveStepsDeps): Promise<LiveStepsExit> 
       },
     );
 
-    // #7: the order types the venue offers: market and limit; no resting type, and nothing is written.
     await step(
       J2,
       7,
@@ -1289,8 +1183,6 @@ export async function runLiveSteps(deps: LiveStepsDeps): Promise<LiveStepsExit> 
       },
     );
 
-    // #8: the open long, signed once and pressed twice at once (the same stored bytes sent twice): one order, one
-    // position of the size asked, long, isolated, 10x.
     await step(
       J2,
       8,
@@ -1355,8 +1247,6 @@ export async function runLiveSteps(deps: LiveStepsDeps): Promise<LiveStepsExit> 
       },
     );
 
-    // #9: the position as the venue reports it: entry, mark, unrealised, margin, leverage and liquidation price as exact
-    // decimals, with the venue's as-of time.
     await step(
       J2,
       9,
@@ -1384,8 +1274,6 @@ export async function runLiveSteps(deps: LiveStepsDeps): Promise<LiveStepsExit> 
       },
     );
 
-    // #11: the close (40 percent pressed twice at once: one signature, one order; then the rest), and History: the
-    // closing fills sum to the position, with the realised result, the venue's fees and our builder fee.
     await step(
       J2,
       11,
@@ -1466,9 +1354,6 @@ export async function runLiveSteps(deps: LiveStepsDeps): Promise<LiveStepsExit> 
       },
     );
 
-    // A small USDC-PERP withdrawal to the trader's own address, signed by the owner: the venue's record reaches
-    // pending with its fee, and the free balance falls by the amount. Settlement is the bridge's.
-    // A position left open by a failed perp step is closed first, so it does not move the perp balance under the check.
     if (perpOpened) await closePerp();
     await step(J1, 12, 'withdraws USDC from the venue to the wallet: the wallet signs; pending, with its fee', 'withdraw', async (s) => {
       let before = await balancesOf(trader);
@@ -1515,13 +1400,11 @@ export async function runLiveSteps(deps: LiveStepsDeps): Promise<LiveStepsExit> 
       err(`live steps refused: ${error.message}`);
       exit = 2;
     } else {
-      // A key never reaches an error message: only venue answers and our own words do.
       stopped = `the run stopped: ${(error as Error).message}`;
       err(`live steps stopped: ${(error as Error).message}`);
       exit = 1;
     }
   } finally {
-    // ── leave nothing open, whatever happened above ──
     for (const p of placed) {
       try {
         const o = (await venue.orderByClientId(p.who.account, p.cloid)).value;
@@ -1592,7 +1475,6 @@ class StepContext {
     this.record.checks.push({ name, verdict: ok ? 'PASS' : 'FAIL', detail });
     if (!ok) throw new CheckFailed(`${name}: ${detail}`);
   }
-  /** A check that does not stop the step: the rest of its checks still run and are recorded. */
   assess(name: string, ok: boolean, detail: string): void {
     this.record.checks.push({ name, verdict: ok ? 'PASS' : 'FAIL', detail });
   }
@@ -1627,11 +1509,6 @@ function lineOf(r: StepRecord): string {
   return `${head}  ${summary ? `${summary}${skippedText}` : skippedText.replace(/^; /, '')}`.trimEnd();
 }
 
-/**
- * What a refusal's wording suggests, for the agent probe: that the venue bars an agent from moving funds, or that it
- * read the action as the agent's own account's and found it empty. Anything else is "unclear"; the words themselves are
- * the evidence, and this is only a reading of them.
- */
 export function suggestsFrom(words: string): 'agent not allowed' | "agent's own account has no funds" | 'unclear' {
   if (/insufficient|not enough|no funds|balance|does not exist|doesn't exist|unknown user/i.test(words))
     return "agent's own account has no funds";
@@ -1640,7 +1517,6 @@ export function suggestsFrom(words: string): 'agent not allowed' | "agent's own 
   return 'unclear';
 }
 
-/** Every asset whose free, locked or total figure differs between two balance reads, as "<asset> <field> <before> -> <after> (+/-change)". */
 export function balanceChanges(before: readonly UserVenueBalance[], after: readonly UserVenueBalance[]): string[] {
   const assets = [...new Set([...before, ...after].map((b) => b.asset))].sort();
   const changes: string[] = [];
@@ -1662,7 +1538,6 @@ function outcomeText(o: VenueSubmitOutcome): string {
   return `refused ${o.refusal.code}: ${o.refusal.detail}`;
 }
 
-/** A valid price strictly inside the spread, at or below the mid. */
 export function insidePrice(book: HlBook, m: MarketShape): Amount | null {
   const bid = book.bids[0]?.price;
   const ask = book.asks[0]?.price;
@@ -1670,12 +1545,10 @@ export function insidePrice(book: HlBook, m: MarketShape): Amount | null {
   return validPriceAtOrBelow(div(add(bid, ask), a('2'), 'floor'), m, (p) => compare(p, bid) > 0 && compare(p, ask) < 0);
 }
 
-/** A buy's worst price: a valid price at or below 5 percent over the touch, and not below it. */
 export function worstAbove(touch: Amount, m: MarketShape): Amount {
   return validPriceAtOrBelow(mul(touch, SLIPPAGE_UP, 'floor'), m, (p) => compare(p, touch) >= 0) ?? touch;
 }
 
-/** A sell's worst price: a valid price at or below 5 percent under the touch. */
 export function worstBelow(touch: Amount, m: MarketShape): Amount {
   return validPriceAtOrBelow(mul(touch, SLIPPAGE_DOWN, 'floor'), m, () => true) ?? touch;
 }
@@ -1696,15 +1569,6 @@ async function pickSpot(venue: HyperliquidTestnetUserVenue, markets: readonly Us
   );
 }
 
-/**
- * What an order would lock and cost now, from the venue's own figures: the fee rates it publishes for this account
- * (`userFees`, through `markets(account)`), its book and the account's leverage. Nothing is prepared or sent.
- *
- * Stands in for `UserVenue.preview`, which is added with the venue door (branch t3/b1-venue-desks) and which this
- * adapter does not implement yet; the shape is that one's. The part that meets the book is charged the taker rate at
- * the book's prices, the rest the maker rate at the limit; an IOC's unfilled rest pays nothing. A spot buy's fee is in
- * the base (the venue charges the asset received), every other fee in the quote.
- */
 export interface Preview {
   readonly symbol: string;
   readonly kind: 'spot' | 'perpetual';
@@ -1785,7 +1649,6 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   }).then(
     (code) => process.exit(code),
     (error: unknown) => {
-      // A key never reaches an error message: only venue answers and our own words do.
       process.stderr.write(`live steps stopped: ${(error as Error).message}\n`);
       process.exit(1);
     },

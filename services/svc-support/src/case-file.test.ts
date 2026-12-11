@@ -50,8 +50,6 @@ describe('case file — an escalation that can say what it read', () => {
       citations: [],
       grounding: { status: 'unread', reason: 'not_attempted' },
     });
-    // The refusal is by CODE. This is the load-bearing assertion of the module:
-    // a case file with no citations looks like context while carrying none.
     expect(built).toEqual({ status: 'refuse', reason: 'ungrounded' });
   });
 
@@ -70,8 +68,6 @@ describe('case file — an escalation that can say what it read', () => {
   });
 
   it('a dark identity plane is NOT a refusal when something else was read', () => {
-    // Refusing here would mean svc-identity being down blocks every escalation
-    // on the desk, stranding users who already have a problem.
     const built = buildCaseFile({
       ticketId: TICKET,
       escalatedBy: OP,
@@ -85,8 +81,6 @@ describe('case file — an escalation that can say what it read', () => {
   });
 
   it('"we never looked" and "identity was down" are different facts', () => {
-    // Both would have been `null` under a nullable field. They are not the same
-    // and an escalation review has to be able to tell them apart.
     expect(groundingFor(null, AT)).toEqual({ status: 'unread', reason: 'plane_dark' });
     expect(groundingFor(state, AT)).toEqual({ status: 'read', state, readAt: AT });
   });
@@ -96,7 +90,6 @@ describe('citations are proof, not copies', () => {
   it('a comment citation does not carry the comment body anywhere', () => {
     const citation = citeComment(comment, AT);
     const serialised = JSON.stringify(citation);
-    // The body is the single most likely place for an account detail to appear.
     expect(serialised).not.toContain('4321');
     expect(serialised).not.toContain(comment.body);
     expect(citation.digest).toBe(digestOf(comment.body));
@@ -109,9 +102,6 @@ describe('citations are proof, not copies', () => {
     });
     const serialised = JSON.stringify(caseFile);
     expect(serialised).not.toContain('4321');
-    // The account projection IS carried, deliberately — status and tier are the
-    // facts the desk acted on and neither is PII. What must not appear is the
-    // comment text and the rendered article copy.
     expect(serialised).not.toContain(comment.body);
     expect(caseFile.citations).toHaveLength(3);
   });
@@ -136,8 +126,6 @@ describe('no money, and nowhere to put any', () => {
   it('the schema itself refuses a zero-citation case file', () => {
     const caseFile = ok();
     const empty = { ...caseFile, citations: [] };
-    // Belt and braces with buildCaseFile: the wire shape refuses it too, so an
-    // ungrounded file cannot arrive from a caller that skipped the builder.
     expect(supportCaseFileSchema.safeParse(empty).success).toBe(false);
   });
 });

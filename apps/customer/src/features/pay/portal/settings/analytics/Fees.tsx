@@ -1,5 +1,3 @@
-// volt-room: /pay/analytics/fees
-// volt-room: portal:analytics-fees
 import type { ReactNode } from 'react';
 import { KeyValue } from '@intafaced/ui/lit/templates';
 import { reason } from '../../chrome/copy';
@@ -25,17 +23,14 @@ type Loaded = {
   complete: boolean;
   freshness: { asOf: string | null; lagSeconds: number | null };
   effectiveRate: unknown;
-  /** The service's own rate per asset over the whole window; undefined on an older service. */
   rates?: EffectiveRate[];
   conversionCost: unknown;
 };
 
-/** `/pay/analytics/fees` on the monitor template: what the business's payments cost, for the account the access resolved. */
 export function FeesRoom({ api, test }: { api: SettingsBApi; test: boolean }) {
   return <MonitorRoom>{({ merchantId }) => ({ panels: <Fees api={api} merchantId={merchantId} test={test} /> })}</MonitorRoom>;
 }
 
-/** What your payments cost: gross, fees taken, net and refunds, by day or week. The rate is shown only when INTAFACED has stored it. */
 function Fees({
   api,
   merchantId,
@@ -200,7 +195,6 @@ function FeesBody({ data, state, test }: { data: Loaded; state: AnalyticsState; 
   );
 }
 
-/** The rates the service sent, one line per asset (`EffectiveRatesList` in `../../money/fee-rate`, drawn with the kit). */
 function EffectiveRatesList({ rates, children }: { rates: readonly EffectiveRate[]; children?: ReactNode }) {
   const { t } = moneyCopy.useCopy();
   if (rates.length === 0) return <p className="lt-hint">{t('rateNone')}</p>;
@@ -212,10 +206,6 @@ function EffectiveRatesList({ rates, children }: { rates: readonly EffectiveRate
   );
 }
 
-/**
- * The effective fee rate per asset: fees taken ÷ gross, exact decimal math, never a mix of assets (`EffectiveFeeRates` in
- * the portal's old fee-rate part, drawn with the kit). Both lists come from reads the page already made.
- */
 function EffectiveFeeRates({
   gross,
   fees,

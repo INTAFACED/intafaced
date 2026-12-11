@@ -4,13 +4,6 @@ import { MerchantService, assertMerchantHistoryLimit } from './merchant-service.
 import { limitsOf, recordingSql } from './testing/sql-recorder-fixture.js';
 import { P2P_COPY, resolveP2pCopy } from './user-copy.js';
 
-/**
- * merchants.history page size is refuse-closed when unset.
- *
- * history() selected every p2p_merchant_events row for the user, so omit dumped
- * the entire standing log. Blank must refuse. Owner/client may pass 50 explicitly.
- */
-
 const USER = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 
 describe('merchants.history limit unset refuse', () => {

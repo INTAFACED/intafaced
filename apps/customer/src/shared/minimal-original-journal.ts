@@ -28,10 +28,6 @@ export type JournalPorts = {
   locks(): JournalLocks | undefined;
 };
 
-/** Stores original operation metadata, with no knowledge of money or settlement.
- * The feature supplies its strict codec and the proof for any exact cleanup.
- * Native Web Locks serialize cooperating tabs; verified bytes remain the admission gate.
- */
 export function createMinimalOriginalJournal<T>(key: string, decode: (raw: string) => T, ports: JournalPorts) {
   function storage() {
     try {
@@ -62,9 +58,7 @@ export function createMinimalOriginalJournal<T>(key: string, decode: (raw: strin
         ] as const) {
           try {
             originals.push({ raw, value: decode(raw), origin });
-          } catch {
-            /* Keep bytes; expose only decoded references. */
-          }
+          } catch {}
         }
         return { status: 'unreadable', reason: 'conflict', originals };
       }
@@ -80,9 +74,7 @@ export function createMinimalOriginalJournal<T>(key: string, decode: (raw: strin
     let locks: JournalLocks | undefined;
     try {
       locks = ports.locks();
-    } catch {
-      /* Unavailable coordination refuses admission. */
-    }
+    } catch {}
     if (!locks) return { ok: false, reason: 'locks-unavailable' };
     try {
       return await locks.request(`intafaced.original:${key}`, { mode: 'exclusive', ifAvailable: true }, async (lock) => {
@@ -106,7 +98,6 @@ export function createMinimalOriginalJournal<T>(key: string, decode: (raw: strin
           if (saved.status !== 'present' || saved.raw !== original.raw || saved.origin !== 'both')
             return { ok: false, reason: saved.status === 'unreadable' ? saved.reason : 'readback' };
           try {
-            // Recheck both stores before deleting the surviving legacy original.
             if (stores.durable.getItem(key) !== original.raw || stores.legacy.getItem(key) !== original.raw)
               return { ok: false, reason: 'mismatch' };
             stores.legacy.removeItem(key);

@@ -14,9 +14,6 @@ import {
 import { unsignedAmountSchema as decimalSchema } from './wire-amount.js';
 import { jsonValueSchema } from './procedure-strict-schema.js';
 
-// Written by tooling/codemod/call-records from the router; edit freely, the codemod only appends.
-/** svc-pay `merchantOps.*`, one record per call: svc-pay mounts each (`mountRecord`) and every app caller calls it by its record. */
-
 const base = { service: 'svc-pay', module: 'pay', transport: 'trpc' } as const;
 
 export const PAY_MERCHANT_OPS_CUSTOMERS_SERIES = defineProcedure({
@@ -69,11 +66,9 @@ export const evidenceSchema = z.object({
   note: z.string().nullable(),
   addedBy: z.string(),
   createdAt: timestamp,
-  /** Whether the file's bytes are stored (an upload with a clean scan), not only its description. */
   hasContent: z.boolean().optional(),
 });
 
-/** `merchantOps.disputes.getEvidence` on main: the evidence row plus its bytes, for a signed-in session only. */
 export const evidenceFileSchema = evidenceSchema.extend({ contentBase64: z.string() });
 
 export const iso = z.string().datetime({ offset: true });
@@ -130,17 +125,6 @@ export const preferenceSchema = z.object({
   updatedAt: timestamp.nullable(),
 });
 
-/**
- * IN-APP NOTIFICATIONS ONLY. A row here is something a merchant sees when they
- * open the portal. Nothing in this file sends email or SMS, and there is no
- * address or phone column anywhere to send to.
- *
- * The feed is the business's (one feed per merchant) and so is its read state.
- * Preferences are each person's own (J-merchant-01 #6, "saved per person"): a
- * person's view of the feed and their unread count leave out the kinds they
- * turned off; a kind with no row for the person is ON. A `threshold` is
- * whatever the person typed (decimal string); there is no default number.
- */
 export const NOTIFICATION_KINDS = [
   'payout_awaiting_approval',
   'settlement_failed',
@@ -191,7 +175,6 @@ export const attemptsSchema = z.object({
   ),
 });
 
-/** The owner's webhook values; each null is not set. */
 export const policySchema = z.object({
   endpointCap: z.number().int().nullable(),
   overlapMaxSeconds: z.number().int().nullable(),
@@ -200,7 +183,6 @@ export const policySchema = z.object({
   resendRate: z.object({ maxPerWindow: z.number().int(), windowMs: z.number().int() }).nullable(),
 });
 
-/** The public webhook events (J-developer-10 #4): each type, its summary and its body's JSON Schema document. */
 export const webhookCatalogueSchema = z
   .object({
     events: z.array(z.object({ type: z.string(), summary: z.string(), payloadSchema: z.record(z.string(), jsonValueSchema) }).strict()),
@@ -217,7 +199,6 @@ export const guideSchema = z.object({
   vector: z.object({ secret: z.string(), timestamp: z.string(), body: z.string(), signature: z.string() }),
 });
 
-/** Which role the caller holds, so the portal can hide what they cannot do. */
 export const PAY_MERCHANT_OPS_TEAM_ME = defineProcedure({
   ...base,
   name: 'pay.merchantOps.team.me',
@@ -420,21 +401,6 @@ export const PAY_MERCHANT_OPS_WEBHOOKS_GUIDE = defineProcedure({
   ],
 });
 
-/**
- * Merchant activity (portal /pay/activity).
- *
- * A read of rows the merchant already owns: payment events, team changes, KYB
- * transitions, dispute evidence and responses, export jobs, payout approvals,
- * webhook endpoints and deliveries, and each payer detail a teammate unmasked
- * (who, which field; the reason stays in `payment.unmaskReads`). `pay.control_audit` is not a source. That
- * table is the founder control room (captured-over-cap, destination reads,
- * tier and pricing edits).
- *
- * Destinations are masked with the same function the approval view uses. Free
- * text (KYB reasons, dispute notes, webhook payloads, signing secrets) is not
- * selected. Detail keys are an allowlist applied again in process, so a new
- * column cannot leak by being named in SQL alone.
- */
 export const ACTIVITY_OBJECT_TYPES = ['payment', 'team', 'kyb', 'dispute', 'export', 'approval', 'webhook'] as const;
 
 export const kybEventSchema = z.object({
@@ -470,7 +436,6 @@ export const notificationSchema = z.object({
   readAt: timestamp.nullable(),
 });
 
-/** One change to a notification preference (`merchantOps.notifications.preferences.history`): what it was set to, by whom. */
 export const preferenceChangeSchema = z.object({
   seq: z.string(),
   kind: z.enum(notificationKinds),
@@ -655,7 +620,6 @@ export const PAY_MERCHANT_OPS_EXPORTS_CREATE = defineProcedure({
       .array(z.string().regex(/^[a-z_]{1,64}$/))
       .max(32)
       .optional(),
-    /** M-rep-01: local days in a time zone; the server computes the UTC boundaries. Not combined with filters.from/to. */
     period: z
       .object({
         fromDay: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
@@ -731,9 +695,7 @@ export const endpointSchema = z.object({
   status: z.enum(['active', 'disabled']),
   disabledReason: z.string().nullish(),
   consecutiveFailures: z.number().int().min(0),
-  /** The event types it subscribed to. An older service that does not send them is read as every type. */
   eventTypes: z.array(z.string()).optional(),
-  /** While a rolled secret still signs beside the new one: when it stops. */
   previousSecretUntil: stamp.nullish(),
   createdAt: stamp,
   updatedAt: stamp,
@@ -942,11 +904,9 @@ export const disputeSchema = z.object({
   contestedAt: timestamp.nullable(),
   closedAt: timestamp.nullable(),
   responseDueAt: timestamp.nullable(),
-  /** `rail_event` when responseDueAt is set; null when the network sent no deadline. */
   responseDueSource: z.literal('rail_event').nullable(),
   ledgerWire: z.enum(['posted', 'refused']),
   ledgerRefuseCode: z.string().nullable(),
-  /** The opening the case recorded. */
   openingLedger: z.object({
     wire: z.enum(['posted', 'refused']),
     txId: z.string().nullable(),
@@ -988,11 +948,6 @@ export const customerDetailSchema = customerSchema.extend({
   recentPayments: z.array(z.object({ paymentId: z.string(), status: z.string(), assetId: asset, amount, createdAt: timestamp })),
 });
 
-/**
- * svc-pay `merchantOps.disputes.funds` (M-disp-01): where a dispute's money is, from the chargeback posts svc-pay booked
- * under the dispute's keys as the acquiring partner reported each step. Read only. Money stays a decimal string, and a
- * shortfall with no opening to measure against is `null` ("not recorded"), never a zero.
- */
 export const disputeFundsSchema = z.object({
   disputeId: z.string(),
   assetId: asset,
@@ -1004,7 +959,6 @@ export const disputeFundsSchema = z.object({
   returned: amount,
   shortfall: amount.nullable(),
   shortfallRecovered: amount,
-  /** No dispute fee is configured on pay pricing: shown as not set, never a number. */
   fee: z.object({ state: z.literal('not_set'), note: z.string() }),
   ledgerTxIds: z.object({
     open: z.string().nullable(),
@@ -1148,7 +1102,6 @@ export const PAY_MERCHANT_OPS_CUSTOMERS_GET = defineProcedure({
   ],
 });
 
-/** M-disp-01: where the money is. Reads the chargeback posts by their dispute keys; posts nothing. */
 export const PAY_MERCHANT_OPS_DISPUTES_FUNDS = defineProcedure({
   ...base,
   name: 'pay.merchantOps.disputes.funds',
@@ -1177,20 +1130,12 @@ export const PAY_MERCHANT_OPS_DISPUTES_FUNDS = defineProcedure({
   ],
 });
 
-/**
- * Standalone invoices. A subscription execution is a different row and is not
- * written here. Sending mints a hosted payment link through the existing link
- * port and marks the invoice sent. It does not post to the ledger. Paying the
- * link is the existing payment flow; mark-paid only records that a captured or
- * settled payment of the same asset and amount already belongs to this merchant.
- */
 export const INVOICE_STATUSES = ['draft', 'sent', 'void', 'paid'] as const;
 
 export const invoiceStatuses = ['draft', 'sent', 'paid', 'void'] as const;
 
 export const signedDecimal = z.string().regex(/^-?\d+(\.\d{1,18})?$/);
 
-/** One line of an invoice. A credit is stored with a negative `amount`; quantity and unit price are positive. */
 export const invoiceLineSchema = z.object({
   kind: z.enum(['charge', 'credit']),
   description: z.string(),
@@ -1199,10 +1144,6 @@ export const invoiceLineSchema = z.object({
   amount: signedDecimal,
 });
 
-/**
- * `merchantOps.invoices.*` on main (services/svc-pay/src/merchant-ops/invoices.ts, #4828; due date, customer email and
- * line items #4919). The customer email arrives masked unless the signed-in person is the owner.
- */
 export const invoiceSchema = z.object({
   id,
   status: z.enum(invoiceStatuses),
@@ -1222,7 +1163,6 @@ export const invoiceSchema = z.object({
   updatedAt: timestamp,
 });
 
-/** What the payment link looks like after a send or a re-issue. The token is shown once, on the call that minted it. */
 export const invoiceLinkSchema = z.object({
   id: z.string(),
   prefix: z.string(),
@@ -1234,10 +1174,6 @@ export const invoiceLinkSchema = z.object({
 
 export const invoiceSentSchema = z.object({ invoice: invoiceSchema, paymentLink: invoiceLinkSchema.nullable() });
 
-/**
- * `merchantOps.permissions.catalogue`: the built-in roles and every permission, read from the service's role table. An
- * area is any string, so one the service adds later still shows (under its key) instead of failing the whole page.
- */
 export const permissionCatalogueSchema = z.object({
   roles: z.array(
     z.object({
@@ -1265,7 +1201,6 @@ export const permissionCatalogueSchema = z.object({
   ),
 });
 
-/** Every public event type, in the catalogue's order (merchant-ops/webhook-catalogue.ts publishes each one's payload). */
 export const MERCHANT_WEBHOOK_EVENT_TYPES = ['payment.authorized', 'payment.captured', 'payment.refunded', 'payment.failed'] as const;
 
 export const createdEndpointSchema = z.object({ endpoint: endpointSchema, secret: z.string() });

@@ -1,9 +1,3 @@
-/**
- * Public venue chart markets for `/charts/:symbol` (J-charts-desk-01): reads `GET /api/v1/venue/chart-markets` through
- * the tab's shared poller, signed in or signed out. When the user-venue door is off (`404 trade.user_venue_off`),
- * answers `{ status: 'off' }` so the workbench keeps today's engine read; any other failure stays an error and never
- * silently falls back to our own book.
- */
 import { useMemo } from 'react';
 import { venueChartMarketsReadSchema, type VenueChartMarket, type VenueChartMarketsRead } from '@intafaced/contracts/trade-venue-door';
 import { useDataEnv, useSource } from '../../../data/hooks';
@@ -26,7 +20,6 @@ export type VenueMarketsRead =
 
 type ProbeResult = { readonly kind: 'off' } | { readonly kind: 'venue'; readonly read: VenueChartMarketsRead };
 
-/** The chart lifecycle state word for one venue market, combining our listing routing and the venue's own status. */
 function venueLifecycleState(market: VenueChartMarket | undefined): string | null {
   if (!market) return null;
   if (market.listing?.delisted || market.status === 'delisted') return 'DELISTED';
@@ -93,28 +86,36 @@ export function useVenueChartMarkets(): VenueMarketsRead {
   }, [snap, env]);
 }
 
-/**
- * Status inputs for a venue market on the chart workbench, built purely from the venue's own market status and candles
- * without calling our own engine's lifecycle, matching-halt or tape routes.
- */
+export function newestPrintMs(prints: readonly { readonly tradedAt: string }[] | null | undefined): number | null {
+  let newest: number | null = null;
+  for (const print of prints ?? []) {
+    const at = Date.parse(print.tradedAt);
+    if (Number.isFinite(at) && (newest === null || at > newest)) newest = at;
+  }
+  return newest;
+}
+
 export function venueStatusInputs(
   venue: Extract<ChartSource, { kind: 'venue' }>,
   symbol: string,
   candles: Loadable<Candle[]>,
   nowMs: number,
+  newestPrintMs: number | null = null,
 ): {
   lifecycle: Loadable<LifecycleView>;
   bookHalt: Loadable<BookHaltView>;
   lastTrade: Loadable<number | null>;
+  feedStoppedAtMs: number | null;
 } {
   const market = venue.markets.find((m) => m.symbol === symbol);
   const state = venueLifecycleState(market) ?? 'OPEN';
+  const stoppedAt = market?.feed?.state === 'stale' ? Date.parse(market.feed.lastUpdateAt) : Number.NaN;
   const freshAsOf = candles.status === 'ready' ? candles.asOf : nowMs;
   const lifecycle: Loadable<LifecycleView> = {
     status: 'ready',
     data: {
       state,
-      effectiveAt: null,
+      effectiveAt: state !== 'OPEN' && venue.asOf > 0 ? venue.asOf : null,
       evidenceRefs: venue.test ? [`${TEST_EVIDENCE_PREFIX}venue:${venue.venueId}`] : [],
     },
     asOf: freshAsOf,
@@ -138,11 +139,12 @@ export function venueStatusInputs(
         break;
       }
     }
+    if (newestPrintMs !== null && (newest === null || newestPrintMs > newest)) newest = newestPrintMs;
     lastTrade = { status: 'ready', data: newest, asOf: candles.asOf };
   } else if (candles.status === 'empty') {
-    lastTrade = { status: 'ready', data: null, asOf: nowMs };
+    lastTrade = { status: 'ready', data: newestPrintMs, asOf: nowMs };
   } else {
     lastTrade = candles as Loadable<never>;
   }
-  return { lifecycle, bookHalt, lastTrade };
+  return { lifecycle, bookHalt, lastTrade, feedStoppedAtMs: Number.isFinite(stoppedAt) ? stoppedAt : null };
 }

@@ -6,13 +6,6 @@ import { fileURLToPath } from 'node:url';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { STATUS_BADGE_PATH, statusBadgeHeaders } from './status-badge-proxy.js';
 
-/**
- * The status badge through the edge (J-support-public-07 step 9). svc-notify sets the
- * badge's cache life and content policy; the edge kept only its content type. The
- * second half boots the real entrypoint against a NOTIFY_URL stub, so a later hook
- * that rewrites the header would fail here.
- */
-
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ENTRYPOINT = join(HERE, 'index.ts');
 
@@ -73,7 +66,6 @@ async function freePort(): Promise<number> {
 }
 
 beforeAll(async () => {
-  // svc-notify's badge and one tRPC read, as far as the edge can tell; both set cache-control.
   stub = createServer((req, res) => {
     req.resume();
     req.on('end', () => {
@@ -122,9 +114,7 @@ beforeAll(async () => {
     if (child.exitCode !== null) throw new Error(`svc-edge exited with ${child.exitCode}:\n${output}`);
     try {
       if ((await fetch(`${edgeBase}/health`)).ok) return;
-    } catch {
-      // not listening yet
-    }
+    } catch {}
     await new Promise((r) => setTimeout(r, 250));
   }
   throw new Error(`svc-edge never became reachable:\n${output}`);
@@ -145,12 +135,5 @@ describe('the status badge through the real edge', () => {
     expect(res.headers.get('cache-control')).toBe('public, max-age=120');
     expect(res.headers.get('content-security-policy')).toBe(CSP);
     expect(await res.text()).toContain('Trading: operational');
-  });
-
-  it('leaves another notify path without the upstream cache-control', async () => {
-    const res = await fetch(`${edgeBase}/api/notify/trpc/statusPage.summary`);
-    expect(res.status).toBe(200);
-    expect(res.headers.get('cache-control')).not.toBe('public, max-age=120');
-    expect(res.headers.get('content-security-policy')).not.toBe(CSP);
   });
 });

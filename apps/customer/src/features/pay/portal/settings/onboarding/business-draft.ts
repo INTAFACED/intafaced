@@ -5,15 +5,8 @@ import { useEventListener } from '../../../../../shared/outside';
 import type { PortalApi } from '../../api';
 import { emptyBusiness, type BusinessForm } from '../model';
 
-/** How long the step waits after the last change before it saves; leaving the page saves at once. */
 const DRAFT_SAVE_DELAY_MS = 400;
 
-/**
- * The business step's form, kept as a saved draft by svc-pay (J-merchant-02 #1): what was typed comes back after a
- * reload, leaving, signing out or another browser, until the account is opened. The browser stores nothing; the draft
- * is the service's. `unsaved` is true while a change has not been confirmed stored, so the leave warning stays on
- * exactly until it is. A draft that cannot be read leaves the form empty and working, as before drafts existed.
- */
 export function useBusinessDraft(portal: PortalApi, enabled: boolean) {
   const draft = useResource(
     (s) => (enabled ? portal.onboardingDraft(s) : Promise.resolve({ ok: true as const, data: null })),
@@ -25,10 +18,8 @@ export function useBusinessDraft(portal: PortalApi, enabled: boolean) {
   const latest = useRef<{ fields: BusinessForm; seq: number } | null>(null);
   const sentSeq = useRef(0);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  // Rises with every change and across reloads (time-based), so the service always keeps the newest save.
   const seq = useRef(Date.now());
 
-  // The stored draft fills the form once, unless the person has already started typing.
   const stored = draft.resource.status === 'ready' ? draft.resource.data : null;
   const [filledFrom, setFilledFrom] = useState<typeof stored>(null);
   if (stored && stored !== filledFrom) {

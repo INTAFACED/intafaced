@@ -1,5 +1,3 @@
-// volt-room: /pay/refunds/new
-// volt-room: portal:refund-new
 import { useMemo, useState } from 'react';
 import { Button, Field } from '@intafaced/ui/lit';
 import { useSession } from '../../../session';
@@ -26,14 +24,12 @@ import { leaveTo } from '../../../../app/location';
 
 type Payment = z.infer<typeof paymentSchema>;
 
-/** `/pay/refunds/new` on the flow template: the owner alone issues refunds. */
 export function RefundNewRoom({ portal, authority }: { portal: PortalApi; authority: PayBusinessAuthority | null }) {
   return (
     <FlowRoom need="owner">{({ merchantId }) => <RefundNew portal={portal} merchantId={merchantId} authority={authority} />}</FlowRoom>
   );
 }
 
-/** `/pay/refunds/new`: choose the payment, see what can still go back, then refund it. `?payment=` starts at step two. */
 function RefundNew({ portal, merchantId, authority }: { portal: PortalApi; merchantId: string; authority: PayBusinessAuthority | null }) {
   const { t } = mc.useCopy();
   const [paymentId, setPaymentId] = useUrlParam('payment', '');

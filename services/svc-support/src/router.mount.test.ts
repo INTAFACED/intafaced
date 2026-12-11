@@ -560,15 +560,6 @@ describe('svc-support mount', () => {
     await expect(caller.listQueue({ limit: 100 })).resolves.toEqual({ status: 'empty' });
   });
 
-  /* ----------------------------------------------------------------- *
-   * Stage-4 — audit trail, grounding, case file
-   *
-   * These hit the ROUTE through the real edge context and the real scope
-   * middleware. A test that constructed the router and called the service
-   * directly would pass on a procedure nothing had mounted, which is how seven
-   * guards in this repo were correct in isolation and unreachable in place.
-   * ----------------------------------------------------------------- */
-
   const TICKET = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 
   it('events requires authentication', async () => {
@@ -580,8 +571,6 @@ describe('svc-support mount', () => {
   });
 
   it('events is reachable for the ticket OWNER on support:read alone', async () => {
-    // The owner seeing what happened to their own complaint is the point of
-    // keeping the trail, so this must NOT be an ops-only route.
     const support = stubSupport({
       listTicketEvents: vi.fn(async () => [
         {
@@ -680,8 +669,6 @@ describe('svc-support mount', () => {
     const support = stubSupport();
     const op = principal({ userId: OP, sub: OP, scopes: ['support:read', 'support:write', 'support:ops'] });
     const caller = createSupportRouter(support).createCaller(signed(op));
-    // The input schema is strict about this on purpose: `support:ops` plus a
-    // free-text user id would be an authority no scope grants.
     await expect(caller.accountState({ ticketId: TICKET, userId: USER } as { ticketId: string })).rejects.toMatchObject({
       code: 'BAD_REQUEST',
     });
@@ -689,8 +676,6 @@ describe('svc-support mount', () => {
   });
 
   it('a case file with zero citations cannot pass the route contract', async () => {
-    // The refusal is at the WIRE, so an ungrounded file cannot reach a client
-    // even if a future service implementation stopped refusing it.
     const support = stubSupport({
       escalate: vi.fn(async () => ({
         ticketId: TICKET,

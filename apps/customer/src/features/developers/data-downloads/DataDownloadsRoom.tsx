@@ -1,4 +1,3 @@
-// volt-room: /developers/downloads
 import { useMemo, useState } from 'react';
 import {
   HISTORY_DATASETS_PATH,
@@ -27,19 +26,12 @@ function formatGaps(gaps: HistoryDatasetManifest['gaps']): string {
   return gaps.map((g) => (g.fromSequence === g.toSequence ? String(g.fromSequence) : `${g.fromSequence}..${g.toSequence}`)).join(', ');
 }
 
-/** At most this many gap ranges are listed in the row itself; a longer list folds behind its count. */
 const GAPS_SHOWN = 3;
 
 function downloadHref(downloadPath: string): string {
   return downloadPath.startsWith('/') ? downloadPath : `${HISTORY_DATASETS_PATH}/${downloadPath}`;
 }
 
-/**
- * Historical tick, book and trade data downloads, /developers/downloads (RC-cex-spot-05; J-cex-spot-15 #10); the old address /trade/markets/downloads forwards here (issue 14349).
- * Reads `GET /api/v1/history/datasets` and `GET /api/v1/history/schemas` through the public REST client and lists
- * each published window with its row count, completeness %, sequence gaps, SHA-256 checksum, append-only corrections
- * and direct gzipped NDJSON download link.
- */
 export function DataDownloadsRoom() {
   const { t } = dataDownloadsCopy.useCopy();
   const { api } = useSession();
@@ -208,7 +200,6 @@ export function DataDownloadsRoom() {
                             ) : row.gaps.length <= GAPS_SHOWN ? (
                               <small className="lt-hint">{t('gapsLabel', { gaps: formatGaps(row.gaps) })}</small>
                             ) : (
-                              // A long gap list folds behind its count, so one row never runs down the page.
                               <details data-testid={`gaps-${row.id}`}>
                                 <summary className="lt-hint">{t('gapsCount', { count: String(row.gaps.length) })}</summary>
                                 <small className="lt-hint lt-wrap">{formatGaps(row.gaps)}</small>
@@ -216,7 +207,6 @@ export function DataDownloadsRoom() {
                             )}
                           </td>
                           <td>
-                            {/* The 64-character checksum breaks inside its cell, so every column, the file link too, stays inside the card. */}
                             <code className="lt-wrap" data-testid={`checksum-${row.id}`}>
                               {row.sha256}
                             </code>

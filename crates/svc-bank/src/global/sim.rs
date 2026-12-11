@@ -1,13 +1,3 @@
-//! THE GLOBAL-SEND STAND-IN, AND IT IS A TEST FIXTURE (`personal-pay/global-sim.ts`).
-//!
-//! `BANK_GLOBAL_PARTNER` picks who answers a global send. `none` (the default) leaves every port unset, so each send
-//! refuses by name and nothing posts. `global-sim` answers from a catalogue someone typed (`BANK_GLOBAL_SIM_JSON`,
-//! labelled TEST), calls no network, holds no credentials and pays nobody; it runs only in a process whose raw `APP_ENV`
-//! is exactly `dev` or `test` and whose `NODE_ENV` is not `production`, and over a readable catalogue, or the service
-//! refuses to start. Its numbers come only from the catalogue; a pair's TEST fee is taken from what arrives, never from
-//! the sender's balance. A send of an asset at or over its TEST `reviewFrom` amount is screened (put on hold before
-//! anything posts).
-
 use service_kit::money::Amount;
 use std::collections::BTreeMap;
 use std::sync::Mutex;
@@ -20,20 +10,16 @@ use super::ports::{
     BicHit, Corridor, FxQuote, GlobalPorts, Live, Payout, PayoutAnswer, PayoutLookup,
     SWIFT_CHARGES, StandInPayout, TravelRuleDecision,
 };
-use super::rules::{compact_upper, is_decimal};
+use super::rules::{compact_upper, is_decimal, trimmed};
 
-/// `GLOBAL_SIM_RAIL`: the ledger rail boundary the stand-in's postings land on. Never a partner's name.
 pub const GLOBAL_SIM_RAIL: &str = "global-sim";
 
-/// One corridor of the catalogue, with its TEST payout switch.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SimCorridor {
     pub corridor: Corridor,
-    /// `payout: false` lists and quotes the corridor but gives it no payout.
     pub payout: Option<bool>,
 }
 
-/// One rate line.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SimRate {
     pub asset: String,
@@ -43,13 +29,11 @@ pub struct SimRate {
     pub fee: Option<String>,
 }
 
-/// `GlobalSimCatalogue`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Catalogue {
     pub label: String,
     pub corridors: Vec<SimCorridor>,
     pub rates: Vec<SimRate>,
-    /// `(asset, amount)`.
     pub review_from: Option<Vec<(String, String)>>,
     pub quote_valid_seconds: i64,
     pub eta_hours: i64,
@@ -75,29 +59,18 @@ fn string(v: &Json) -> Option<&str> {
     }
 }
 
-fn units(s: &str) -> usize {
-    s.encode_utf16().count()
-}
-
-/// `^[A-Z]{lo,hi}$` (`digits` also allows 0-9).
 fn caps(s: &str, lo: usize, hi: usize, digits: bool) -> bool {
     (lo..=hi).contains(&s.len())
         && s.bytes()
             .all(|b| b.is_ascii_uppercase() || (digits && b.is_ascii_digit()))
 }
 
-/// `/^TEST\b/`.
 fn test_label(s: &str) -> bool {
     s.strip_prefix("TEST").is_some_and(|rest| {
         rest.bytes()
             .next()
             .is_none_or(|b| !(b.is_ascii_alphanumeric() || b == b'_'))
     })
-}
-
-fn trimmed(v: &Json, min: usize, max: usize) -> Option<String> {
-    let t = js_trim(string(v)?);
-    (units(t) >= min && units(t) <= max).then(|| t.to_owned())
 }
 
 fn int(v: &Json, min: f64, max: f64) -> Option<i64> {
@@ -259,8 +232,6 @@ fn shape(v: &Json) -> Option<Catalogue> {
     })
 }
 
-/// `parseGlobalSim`: the typed catalogue, or none when it is blank, not JSON, not labelled TEST or not in shape. A
-/// rate of zero, a screening amount or corridor bound of zero, or two screening lines for one asset is unreadable.
 pub fn parse(raw: Option<&str>) -> Option<Catalogue> {
     let raw = raw.filter(|r| !js_trim(r).is_empty())?;
     let c = shape(&json::parse(raw).ok()?)?;
@@ -291,7 +262,6 @@ pub fn parse(raw: Option<&str>) -> Option<Catalogue> {
     Some(c)
 }
 
-/// `globalSimPorts`: the stand-in's ports over one catalogue. What it paid out is kept in this process only.
 pub struct SimPorts {
     catalogue: Catalogue,
     now: fn() -> Instant,
@@ -368,7 +338,6 @@ impl GlobalPorts for SimPorts {
             .find(|r| r.asset == asset && r.to_currency == to_currency)
             .ok_or_else(|| format!("no TEST rate for {asset} to {to_currency}"))?;
         let at = (self.now)().0;
-        // Floor, as a provider pays no more than it quotes; past what the ledger can hold, the quote is unusable.
         let gross = mul_rounded(
             parse_amount(amount)?,
             parse_amount(&row.rate)?,
@@ -425,7 +394,6 @@ impl GlobalPorts for SimPorts {
         Ok(GLOBAL_SIM_RAIL.to_owned())
     }
 
-    /// The stand-in pays nobody: it acknowledges the send so the tracker has a reference, keyed by the send itself.
     fn payout_submit(&self, p: &Payout) -> Result<PayoutAnswer, String> {
         let mut paid = self.paid.lock().map_err(|e| e.to_string())?;
         paid.entry(p.send_id.clone())
@@ -463,8 +431,6 @@ impl GlobalPorts for SimPorts {
     }
 }
 
-/// `globalPortsFor`: `none` gives the unset ports; `global-sim` gives the stand-in only in an explicit dev or test
-/// process (the RAW `APP_ENV`, never a defaulted one) with a readable catalogue, and refuses to start otherwise.
 pub fn ports_for(
     setting: &str,
     catalogue: Option<&str>,
@@ -490,13 +456,11 @@ pub fn ports_for(
 
 #[cfg(test)]
 mod tests {
-    //! `personal-pay/global-sim.test.ts`, each test named after its words.
     #![allow(clippy::unwrap_used, clippy::panic, reason = "a test")]
     use super::*;
 
     const CATALOGUE: &str = r#"{"label":"TEST stand-in","corridors":[{"country":"DE","currency":"EUR","deliveryMethods":["sepa"],"minAmount":"1","maxAmount":"1000","cutOffTime":null}],"rates":[{"asset":"USDT","toCurrency":"EUR","rate":"2"}],"quoteValidSeconds":300,"etaHours":24,"banks":[{"bic":"TESTDEFF","bankName":"TEST Bank"}],"travelRule":{"decidedBy":"TEST local stack","requiredFields":[]}}"#;
 
-    /// The catalogue with `key` replaced (or added) by `value`.
     fn with(key: &str, value: &str) -> String {
         let Json::Object(mut f) = json::parse(CATALOGUE).unwrap() else {
             panic!()

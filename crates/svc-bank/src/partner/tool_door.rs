@@ -1,14 +1,3 @@
-//! The stack's own tools' door to the TEST partner (intafaced#12422): `POST /test-partner/fund` pays TEST money into one
-//! person's partner balance once per `fundId`, and `POST /test-partner/set` changes one person's TEST partner switches.
-//! Each takes `owner` (the person's id) beside the body `testPartner.fund` or `testPartner.set` takes, checked by the
-//! same schema, and answers what that call answers.
-//!
-//! On a stack people reach on a public name (`BANK_TEST_PARTNER_WRITES=tools`) this is the only way to fund or switch,
-//! so the beta's grant (`tooling/beta/beta-invited.mjs`) lands and a person's own session cannot add to it. Mounted only
-//! with the TEST partner, which refuses to start outside dev or test. A caller off loopback is refused (403), then a call
-//! no service signed, or svc-edge signed, is refused (401): the edge never forwards a `/test-...` path, and a person
-//! holds no service key.
-
 use service_kit::json::{self, Json};
 use service_kit::server::{Request, Response};
 use service_kit::time::Instant;
@@ -19,7 +8,6 @@ use super::router::{fund_own, set_switches};
 use crate::door::inputs;
 use crate::errors::Refusal;
 
-/// The tool door's routes below [`BASE`], each with the call whose input and answer it shares.
 const ROUTES: [(&str, &str); 2] = [("/fund", "testPartner.fund"), ("/set", "testPartner.set")];
 
 fn refusal(status: u16, code: &str, message: &str) -> Response {
@@ -38,7 +26,6 @@ fn is_uuid(id: &str) -> bool {
         })
 }
 
-/// The door's answer, or `None` for a request that is not one of its routes (or a stack with no TEST partner).
 pub fn answer(
     partner: Option<&TestPartner>,
     req: &Request<'_>,

@@ -1,19 +1,3 @@
-//! `split-brain.test.ts` (`services/svc-matching/src/engine/`), ported onto the Rust engine. Each test is named after
-//! the TypeScript `it` it ports.
-//!
-//! The fence is `cod-fence.ts`'s: while split-brain is declared, submit and amend refuse `split_brain` before anything is
-//! journalled, and cancels stay. The Rust engine holds the fence and reads `split_brain` and `clear_split_brain` back
-//! from the journal on a cold start (last record wins, as `replaySplitBrain` does). What it does not have is
-//! `declareSplitBrain` and `clearSplitBrain`: no door, no other module and no binary path calls them in the TypeScript,
-//! and the port has no such call. So here a declaration is the journal record the TypeScript's `declareSplitBrain`
-//! appends (`{ kind: 'split_brain', at, operatorId, confirmOperatorId }`), read by a cold start.
-//!
-//! Not ported, because the call does not exist in the Rust: "refuses declare when operator or confirm is unset — no
-//! journal", "refuses declare when both ids are the same caller — no journal", and the first half of "clear needs two
-//! distinct operators; then submits resume" (a same-operator clear refused). The two-person rule they test is
-//! `dualControlRefuse`, which the Rust holds as `approval::dual_control_refuse` for every switch that exists
-//! (`tests/venue_engine.rs`, the `*_dual_control_*` tests). The second half (after a clear, submits resume) is ported as
-//! the replay of a declare then a clear.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -58,7 +42,6 @@ fn build() -> MatchingEngine {
     engine_on(MemoryJournal::new())
 }
 
-/// The record `declareSplitBrain` / `clearSplitBrain` appends once both operators are distinct.
 fn fence(kind: &str, operator: &str, confirm: &str) -> JournalCommand {
     JournalCommand(Json::obj([
         ("kind", Json::str(kind)),
@@ -68,7 +51,6 @@ fn fence(kind: &str, operator: &str, confirm: &str) -> JournalCommand {
     ]))
 }
 
-/// A cold start on `engine`'s journal with `more` appended after it.
 fn reboot_with(engine: &MatchingEngine, more: &[JournalCommand]) -> MatchingEngine {
     let mut journal = MemoryJournal::new();
     for r in engine.journal().read().unwrap() {
@@ -132,7 +114,6 @@ fn declared_split_brain_refuses_submit_and_amend_journals_nothing_for_those_canc
     assert!(!amended.accepted);
     assert_eq!(amended.rejected.as_ref().unwrap().code, SPLIT_BRAIN);
     assert_eq!(engine.journal().len(), before);
-    // The rest is untouched: the refused amend changed nothing.
     let live = engine.resting_orders(Some(MARKET));
     assert_eq!(live.len(), 1);
     assert_eq!(live[0].remaining, parse_amount("1").unwrap());
@@ -157,7 +138,6 @@ fn replays_split_brain_so_a_recovered_engine_still_refuses_order_entry() {
     assert_eq!(blocked.rejected.as_ref().unwrap().code, SPLIT_BRAIN);
 }
 
-/// Also the second half of "clear needs two distinct operators; then submits resume" (header).
 #[test]
 fn replay_of_declare_then_clear_leaves_order_entry_open() {
     let mut recovered = reboot_with(
@@ -175,7 +155,6 @@ fn replay_of_declare_then_clear_leaves_order_entry_open() {
     assert!(result.accepted, "{:?}", result.rejected);
 }
 
-/// `replaySplitBrain`'s last-write-wins, the other way round: a clear followed by a later declare is declared.
 #[test]
 fn replay_last_split_brain_record_wins() {
     let recovered = reboot_with(

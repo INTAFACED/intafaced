@@ -1,4 +1,3 @@
-// volt-room: /quant/limits
 import { RecordListTemplate } from '@intafaced/ui/lit/templates';
 import { useResource } from '../../shared/resource';
 import { ReadView } from '../../shared/record/record-parts';
@@ -9,10 +8,6 @@ import { UsagePanel } from './UsagePanel';
 import { limitText, readTime, type LimitUnit, type LimitWords } from './limit-words';
 import { QUANT_LIMITS_GET } from '@intafaced/contracts/quant-limits-procedures';
 
-/**
- * The developer limits page (J-algo-dev-12 #4, AL-limits-02): every limit a run of this account meets, with its value
- * as the sandbox applies it, or "not set" (and then no run starts). The plan's quotas are the usage view beside it.
- */
 export function LimitsRoom({ paper }: { paper: boolean }) {
   const { t } = limitsCopy.useCopy();
   return (
@@ -37,7 +32,6 @@ const UNIT: Record<'wall_clock_ms' | 'memory_bytes' | 'output_bytes', LimitUnit>
   output_bytes: 'bytes',
 };
 
-/** The limit words from the limits copy, for `limitText`. */
 export function limitWords(t: ReturnType<typeof limitsCopy.useCopy>['t']): LimitWords {
   return {
     seconds: (n) => t('seconds', { n }),

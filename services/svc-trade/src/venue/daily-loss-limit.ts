@@ -14,28 +14,6 @@ import { dailyLossOf, nextUtcDay, startOfUtcDay } from './daily-loss.js';
 import type { DailyLossLimitStore, DailyLossRecord, DailyLossTerms } from './daily-loss-limit-store.js';
 import { UserVenueDoorError, type UserVenueDoor } from './user-venue-door.js';
 
-/**
- * THE PERSON'S OPT-IN DAILY LOSS LIMIT ON THEIR OWN VENUE ACCOUNT.
- *
- * Nothing moves: no venue action is prepared for it and the ledger posts nothing. The person sets a limit, counted in the
- * venue's perpetuals collateral asset. Today's loss is the account's realised result since 00:00 UTC on the venue's own
- * fills, less every fee (`dailyLossOf`, the same count as an agent account's daily-loss cap); unrealised results are not
- * counted. Once today's loss reaches the limit, each new OPENING order (not reduce-only, and not a spot sell, which can
- * only lessen a holding) is, as the person chose:
- *   - `advisory` (the default): prepared as usual, with a warning on the answer naming the loss and the limit;
- *   - `blocking`: refused `trade.daily_loss_limit_reached`, before anything is prepared or signed.
- * A reduce-only exit is never warned about or refused here, whatever the mode.
- *
- * Changing it: a stricter change (turning it on, a lower limit, advisory to blocking) applies at once and drops any
- * loosening still waiting. A looser change (a higher limit, blocking to advisory, turning it off; a change that is
- * partly looser counts as looser) waits 24 hours from when it was asked, then applies; until then the terms in force
- * stay. Asking again for the terms in force cancels a waiting loosening.
- *
- * Fail closed: with a blocking limit in force and the venue's fills unreadable, or a fill today whose fee can't be valued
- * (`dailyLossOf` is null), an opening order is refused `trade.daily_loss_unreadable`; an advisory one is prepared with a
- * warning that today's loss can't be checked.
- */
-
 export const LOOSENING_WAIT_MS = 24 * 60 * 60 * 1000;
 const DECIMAL_RE = /^[0-9]+(\.[0-9]+)?$/;
 
@@ -53,38 +31,43 @@ export class DailyLossError extends Error {
 
 export type DailyLossView = z.input<typeof dailyLossViewSchema>;
 
-/** A warning an advisory limit puts on a prepared order's answer. */
 export interface DailyLossWarning {
   readonly code: 'trade.daily_loss_limit_reached' | 'trade.daily_loss_unreadable';
   readonly message: string;
   readonly asset: string;
   readonly limit: string;
-  /** Today's loss; null when the venue's fills could not be read. */
   readonly loss: string | null;
   readonly since: string;
 }
 
-/** Whether going from `from` to `to` loosens the limit: any part looser makes the whole change wait. */
 export function loosens(from: DailyLossTerms | null, to: DailyLossTerms | null): boolean {
   if (from === null) return false;
   if (to === null) return true;
   return compare(to.limit, from.limit) > 0 || (from.mode === 'blocking' && to.mode === 'advisory');
 }
 
-/** The record as it stands at `now`: a loosening whose 24 hours are up is the terms in force. */
-export function inForce(rec: DailyLossRecord, now: Date): DailyLossRecord {
+export interface RuleRecord<T> {
+  readonly active: T | null;
+  readonly pending: { readonly terms: T | null; readonly effectiveAt: Date } | null;
+  readonly updatedAt: Date;
+}
+
+export function inForce<R extends RuleRecord<unknown>>(rec: R, now: Date): R {
   if (!rec.pending || rec.pending.effectiveAt.getTime() > now.getTime()) return rec;
   return { ...rec, active: rec.pending.terms, pending: null };
 }
 
-/** The record after the person asks for `to` at `now`: stricter or equal applies now, looser waits 24 hours. */
-export function changed(rec: DailyLossRecord, to: DailyLossTerms | null, now: Date): DailyLossRecord {
-  const current = inForce(rec, now);
-  if (loosens(current.active, to)) {
-    return { ...current, pending: { terms: to, effectiveAt: new Date(now.getTime() + LOOSENING_WAIT_MS) }, updatedAt: now };
-  }
-  return { ...current, active: to, pending: null, updatedAt: now };
+export function changedBy<T>(loosen: (from: T | null, to: T | null) => boolean) {
+  return <R extends RuleRecord<T>>(rec: R, to: T | null, now: Date): R => {
+    const current = inForce(rec, now);
+    if (loosen(current.active, to)) {
+      return { ...current, pending: { terms: to, effectiveAt: new Date(now.getTime() + LOOSENING_WAIT_MS) }, updatedAt: now };
+    }
+    return { ...current, active: to, pending: null, updatedAt: now };
+  };
 }
+
+export const changed = changedBy<DailyLossTerms>(loosens);
 
 function limitField(raw: string): Amount {
   const v = (raw ?? '').trim();
@@ -102,7 +85,6 @@ export interface DailyLossDeps {
   readonly now: () => Date;
 }
 
-/** The orders an intent opens with: not reduce-only, and not a spot sell. Any other intent opens nothing. */
 function ordersOf(intent: VenueIntent): readonly PlaceUserOrderIntent[] {
   if (intent.kind === 'place_order') return [intent];
   if (intent.kind === 'replace_order') return [intent.order];
@@ -113,7 +95,6 @@ function ordersOf(intent: VenueIntent): readonly PlaceUserOrderIntent[] {
 export class VenueDailyLossLimits {
   constructor(private readonly deps: DailyLossDeps) {}
 
-  /** The venue's perpetuals collateral: the one asset the limit is counted in. */
   private async assetOf(venue: UserVenue, account: UserVenueAccount): Promise<string> {
     const assets = new Set(
       (await venue.markets(account)).value
@@ -147,7 +128,6 @@ export class VenueDailyLossLimits {
   async get(principal: Principal, owner: string, opts: { terms?: boolean } = {}): Promise<DailyLossView> {
     const { account, venue } = await this.read(owner);
     const rec = await this.deps.store.get({ userId: principal.userId, venueId: venue.venue.id, owner: account.owner });
-    // The desk's read of an account that never set a limit: our record says it is off, and the venue is not asked.
     if (!rec && opts.terms)
       return {
         venue: { id: venue.venue.id, name: venue.venue.displayName, test: isTestVenue(venue.venue) },
@@ -221,17 +201,9 @@ export class VenueDailyLossLimits {
   }
 }
 
-/**
- * The door's check on the person's opening orders, built from the store alone so the door takes it at start-up
- * (user-venue-door.ts `UserVenueDoorDeps.dailyLoss`).
- */
 export class DailyLossGuard {
   constructor(private readonly deps: { readonly store: DailyLossLimitStore; readonly now: () => Date }) {}
 
-  /**
-   * The door's check on a fresh order (user-venue-door.ts `prepare`): nothing for an intent that opens nothing or a limit
-   * that is off; at or past the limit, a warning (advisory) or the refusal (blocking).
-   */
   async admit({
     principal,
     venue,
@@ -243,7 +215,6 @@ export class DailyLossGuard {
     readonly venue: UserVenue;
     readonly account: UserVenueAccount;
     readonly intent: VenueIntent;
-    /** The market's kind: a spot sell only lessens a holding, so it opens nothing. */
     readonly kindOf: (symbol: string) => Promise<'spot' | 'perpetual'>;
   }): Promise<readonly DailyLossWarning[]> {
     const orders = ordersOf(intent).filter((o) => !o.reduceOnly);
@@ -287,8 +258,6 @@ export class DailyLossGuard {
         422,
       );
     }
-    // Each warned opening order is kept before the venue prepares it, so a trade it opens is known to have been opened past
-    // the limit (J-portfolio-19 #4). Kept first: a crash after this and before the venue prepares leaves a row with no fill.
     await this.deps.store.noteWarned(
       { userId: principal.userId, venueId: venue.venue.id, owner: account.owner },
       orders.map((o) => ({

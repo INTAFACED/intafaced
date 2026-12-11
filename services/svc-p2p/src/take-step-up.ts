@@ -1,18 +1,3 @@
-/**
- * P-trade-orders-07: a take is confirmed with a fresh passkey or authenticator code.
- *
- * The person proves a factor at identity (`stepUp.begin` / `stepUp.complete`) for the exact take under review: scope
- * `p2p.step_up.trades.take`, fields offerId, amount, method and the held quote when there is one. Identity
- * mints a single-use same-person approval bound to the user and the session that proved it. svc-p2p recomputes the
- * hash from the take's own input, consumes the approval once and records it here. The same session may then take
- * again for ten minutes (the D-145 window) without another confirmation; any other session, and any API key, cannot.
- * Identity starts a new session id at every token refresh, so the window also ends at the session's next refresh.
- *
- * Fails closed: identity unwired or unreachable (`p2p.step_up_unverifiable`), a spent, foreign, expired or mismatched
- * approval, a window that has ended, or no confirmation at all each refuse before anything is reserved or locked.
- * The confirmation is spent before the take's own checks run, so a take refused after it still opens the window:
- * the window says the person proved a factor here, not that an order was placed.
- */
 import type { ActionApproval } from '@intafaced/contracts';
 import { ACTION_APPROVAL_CONSUME_FAILED } from '@intafaced/contracts/action-approval-client';
 import { customerStepUpPayloadHash } from '@intafaced/contracts/customer-step-up';
@@ -20,15 +5,9 @@ import type { Sql } from 'postgres';
 import { ActionApprovalConsumeError, type ActionApprovalConsumer } from './action-approval-consume.js';
 
 export const TAKE_STEP_UP_SCOPE = 'p2p.step_up.trades.take' as const;
-/** How long one confirmation covers further takes in the same session. Fixed, like identity's own step-up lifetimes. */
 export const TAKE_STEP_UP_WINDOW_SECONDS = 600;
 
-export type TakeStepUpCode =
-  | 'auth.step_up_required'
-  | 'auth.step_up_expired'
-  | 'auth.step_up_failed'
-  /** Identity is unwired or could not answer: nothing about the confirmation was decided, so do not ask for a new one. */
-  | 'p2p.step_up_unverifiable';
+export type TakeStepUpCode = 'auth.step_up_required' | 'auth.step_up_expired' | 'auth.step_up_failed' | 'p2p.step_up_unverifiable';
 
 export class TakeStepUpError extends Error {
   constructor(
@@ -40,7 +19,6 @@ export class TakeStepUpError extends Error {
   }
 }
 
-/** The take as `trades.take` received it: the strings the customer's confirmation was hashed over. */
 export type TakeStepUpFields = {
   readonly tradeId: string;
   readonly offerId: string;
@@ -51,23 +29,15 @@ export type TakeStepUpFields = {
 
 export type TakeStepUpCaller = {
   readonly userId: string;
-  /** The signed-in session (`sid`). Absent means no session to confirm in. */
   readonly sessionId: string | undefined;
-  /** True when an API key minted the token: a key never confirms a take. */
   readonly viaApiKey: boolean;
 };
 
 export interface TakeStepUp {
-  /** Refuses unless this take carries a valid confirmation, or this session confirmed one in the last ten minutes. */
   assertConfirmed(caller: TakeStepUpCaller, take: TakeStepUpFields, approvalId: string | undefined): Promise<void>;
-  /** Until when this session's takes need no new confirmation, or null when the next one does. */
   window(caller: TakeStepUpCaller): Promise<{ readonly confirmedUntil: Date | null }>;
 }
 
-/**
- * The hash identity minted the approval over: actor plus the reviewed ad, amount and method, the held quote only when
- * sent. The order id is the take's idempotency key, not part of the review: it binds through the use row instead.
- */
 export function takeStepUpPayloadHash(userId: string, take: TakeStepUpFields): string {
   return customerStepUpPayloadHash(TAKE_STEP_UP_SCOPE, {
     actor: userId,
@@ -97,7 +67,6 @@ export function createTakeStepUp(deps: { readonly sql: Sql; readonly approvals: 
     return sessionId;
   }
 
-  /** This session's latest confirmation: none, or its end and whether that is still ahead (the database clock decides). */
   async function latest(userId: string, sessionId: string): Promise<{ readonly until: Date; readonly live: boolean } | null> {
     const [row] = await sql<{ until: Date | null; live: boolean | null }[]>`
       SELECT max(expires_at) AS until, max(expires_at) > now() AS live
@@ -110,8 +79,6 @@ export function createTakeStepUp(deps: { readonly sql: Sql; readonly approvals: 
 
   async function consume(caller: TakeStepUpCaller, sessionId: string, take: TakeStepUpFields, approvalId: string) {
     const payloadHash = takeStepUpPayloadHash(caller.userId, take);
-    // A retry of this exact take with this approval, inside its window: its row says so, and identity is not asked
-    // again. The same order id with other terms, or after the window, is not a retry.
     const [used] = await sql<UseRow[]>`
       SELECT user_id, session_id, trade_id, payload_hash, expires_at > now() AS live
         FROM p2p.take_step_ups WHERE approval_id = ${approvalId}
@@ -139,16 +106,13 @@ export function createTakeStepUp(deps: { readonly sql: Sql; readonly approvals: 
         expectedVersion: '1',
         principalUserId: caller.userId,
         principalSessionId: sessionId,
-        // A lost reply between identity's consume and the row below: the same take asks again and identity replays.
         requestId: `p2p:take-step-up:${take.tradeId}`,
         consumerPrincipalId: caller.userId,
       });
     } catch (err) {
-      // Identity answered and refused (spent, expired, foreign or mismatched): the person confirms again.
       if (err instanceof ActionApprovalConsumeError && err.code === ACTION_APPROVAL_CONSUME_FAILED) {
         return refuseFailed('the confirmation could not be used for this order; confirm it again');
       }
-      // Unwired or no answer: a new confirmation would fail the same way.
       throw new TakeStepUpError(
         'p2p.step_up_unverifiable: the confirmation could not be checked; nothing was placed',
         'p2p.step_up_unverifiable',
@@ -194,7 +158,6 @@ export function createTakeStepUp(deps: { readonly sql: Sql; readonly approvals: 
   };
 }
 
-/** No approval consumer and no database: every take refuses, so a missing wire never reads as "no confirmation needed". */
 export function unwiredTakeStepUp(): TakeStepUp {
   return {
     async assertConfirmed() {

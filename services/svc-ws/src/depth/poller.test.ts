@@ -21,9 +21,7 @@ class RecordingSink implements DepthSink {
   send(frame: string): void {
     this.frames.push(frame);
   }
-  close(): void {
-    /* no-op */
-  }
+  close(): void {}
 }
 
 class CountingSource implements DepthSource {
@@ -84,8 +82,6 @@ describe('DepthPoller', () => {
 
     await poller.tick();
 
-    // ETH has no subscriber. A gateway that polled every listed market would be
-    // a recorder, and would cost svc-matching a request per market forever.
     expect(source.calls).toEqual([MARKET]);
   });
 
@@ -138,8 +134,6 @@ describe('DepthPoller', () => {
     const beforeFail = sink.frames.length;
     await poller.tick();
 
-    // Socket stays up. Engine-down is named once. That frame is not a book,
-    // and the failed read does not replace the proven ladder with an empty one.
     expect(hub.connections).toBe(1);
     expect(hub.matchingAvailable).toBe(false);
     expect(log.warn).toHaveBeenCalled();
@@ -153,8 +147,6 @@ describe('DepthPoller', () => {
     const beforeRecovery = sink.frames.length;
     await poller.tick();
 
-    // A longer list from depth.engine_unavailable alone does not prove the
-    // recovery tick served the last good book.
     const served = sink.frames
       .slice(beforeRecovery)
       .map((frame) => JSON.parse(frame) as DepthSnapshot | DepthDelta)
@@ -195,7 +187,7 @@ describe('DepthPoller', () => {
     };
 
     const first = poller.tick();
-    await poller.tick(); // returns immediately — a sweep is already running
+    await poller.tick();
     release();
     await first;
 

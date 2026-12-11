@@ -1,5 +1,3 @@
-// volt-room: /pay/developer/webhooks/:endpointId
-// volt-room: portal:developer-endpoint
 import { useState } from 'react';
 import { Field } from '@intafaced/ui/lit';
 import { DateTime } from '../../ui/DateTime';
@@ -17,7 +15,6 @@ import { canManageWebhooks, shownEndpointUrl, webhookUrlProblem } from './model'
 import { SecretReveal, type Revealed } from './SecretReveal';
 import type { Endpoint as EndpointRow, Health } from './schemas';
 
-/** `/pay/developer/webhooks/:endpointId` on the record-list template: one endpoint's own page, under the developer pages' row. */
 export function EndpointRoom({ endpointId }: { endpointId: string }) {
   return (
     <RecordListRoom>
@@ -37,12 +34,10 @@ function LiveEndpoint({ endpointId, canManage }: { endpointId: string; canManage
   return <EndpointPage api={useSettingsBApi()} endpointId={endpointId} canManage={canManage} />;
 }
 
-/** One webhook endpoint: its state, its recent deliveries and the three things you can do with it. */
 function EndpointPage({ api, endpointId, canManage }: { api: SettingsBApi; endpointId: string; canManage: boolean }) {
   const { t } = c.useCopy();
   const found = useResource((signal) => api.endpointsList(undefined, '', endpointId, signal), `dev:endpoint:${endpointId}`);
   const health = useResource((signal) => api.webhookHealth(signal), 'dev:endpoint:health');
-  // Held here, above the reload: a new secret is shown once, and reloading the endpoint after a roll must not lose it.
   const [revealed, setRevealed] = useState<Revealed>(null);
   return (
     <Gate resource={found.resource} retry={found.reload}>
@@ -219,7 +214,6 @@ function ChangeAddress({
   onDone: () => void;
 }) {
   const { t } = c.useCopy();
-  // Starts empty on purpose: the saved address may hold a private token in its query string, which is never printed.
   const [url, setUrl] = useState('');
   const problem = url.trim() ? webhookUrlProblem(url) : null;
   const same = url.trim() === endpoint.url;
@@ -269,14 +263,12 @@ function RotateEndpointSecret({
   onSecret: (secret: string) => void;
 }) {
   const { t } = c.useCopy();
-  // One id per review: if the reply is lost and the request is sent again, the secret is not rotated twice.
   const [requestId, setRequestId] = useState(newRequestId);
   const [note, setNote] = useState<string | null>(null);
   const [overlap, setOverlap] = useState('0');
   const policy = useResource((signal) => api.webhookPolicy(signal), 'dev:policy');
   const max = policy.resource.status === 'ready' ? policy.resource.data.overlapMaxSeconds : undefined;
   const seconds = /^\d+$/.test(overlap.trim()) ? Number(overlap.trim()) : null;
-  // The service is the judge (a blank maximum refuses any overlap); this only keeps an obvious typo off the wire.
   const overlapError =
     seconds === null ? t('overlapInvalid') : typeof max === 'number' && seconds > max ? t('overlapTooLong', { max }) : undefined;
   return (

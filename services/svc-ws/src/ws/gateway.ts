@@ -24,75 +24,8 @@ import { encodeL2JsonFrame } from '../sbe-l2-tape.js';
 import type { SbeConsumerHandle, SbeConsumers } from '../sbe-consumers.js';
 import type { TradeHub } from '../trade/hub.js';
 
-/**
- * THE SOCKET.
- *
- * ── No authentication, and no way to become one
- *
- * A price is not a secret and a public market's depth is the point of it being
- * public (§9). So this port takes no token, reads no cookie, and verifies no
- * principal. The hazard with an unauthenticated public port is not that
- * somebody reads a price — it is that it becomes a path to something else, so:
- *
- *   · **On this door inbound frames are never interpreted.** There is no
- *     subscribe verb, no command vocabulary, no JSON parser on the read side.
- *     The market is a query parameter on the upgrade and it is the only thing a
- *     client ever says. `maxPayload` is 1 KiB so a client cannot make us buffer
- *     one either. One market per socket. A terminal that wants many markets or
- *     tickers or candles on one socket uses the multiplexed door (`GET /stream`
- *     with NO `market`, `mux/gateway.ts`), which has the one inbound parser in
- *     this service, bounded and budgeted (`mux/protocol.ts`).
- *   · **The market id is checked against the engine's own list** before any
- *     depth call is made for it. `svc-matching`'s `engine.depth()` creates the
- *     book if it is missing, so an unvalidated id is a memory-growth primitive
- *     against the engine, driven from a browser. `DepthHub.ensureKnownMarket`
- *     is that check and `depth/source.ts` explains it at length.
- *   · **The process holds no credential.** Not `INTERNAL_SERVICE_SECRET`, not
- *     `EDGE_PRINCIPAL_SECRET`, no database URL. Compromising this service gets
- *     an attacker the ability to read public depth and public trade prints,
- *     which they already had. Connecting to NATS for `orderFilled` does not
- *     change that — the bus is not a money path and the public wire strips
- *     order ids before fan-out.
- *
- * There is deliberately no Origin check. An origin allow-list is an
- * authorisation control, and there is nothing here to authorise — it would
- * inconvenience a bot without protecting anything, since the same data is a
- * `curl` away. Cross-site WebSocket hijacking is a risk to endpoints that
- * carry ambient credentials; this one carries none. The private and drop-copy
- * upgrades do check Origin (`customer-origin.ts`) because a session cookie
- * can be attached to those sockets.
- *
- * ── Channels
- *
- * `?market=<id>` alone is JSON L2 depth (snapshot + deltas), unchanged. Pass
- * `channel=trades` for the public trade tape. Pass `format=sbe` (or
- * `encoding=binary`) for the public L2 SBE tape encoded with Real Logic
- * SBE 1.39.0 via `@intafaced/sbe-codec` (`DepthLevel`). That tape is L2 —
- * never L3. JSON `channel=l3` (order-by-order / queue-position) projects
- * matching `GET /markets/:id/depth/l3` — never synthesized from L2, and still
- * a poll (`transport=poll` on the frame). A client asking for engine push on
- * depth/L3 is `depth.push_unavailable`. Missing matching hitch is
- * `depth.l3_unavailable`. Queue-probability stays refused.
- * L3+SBE is `depth.binary_unavailable` (no L3 SBE). L4 / public maker identity
- * on the SBE door is `depth.entitlement_unauthorized`. Unlinked codec is
- * `depth.sbe_unavailable` — JSON is never served as SBE. Private binary stays
- * refused on `/private/stream`. Orders and positions are per-principal on
- * `/private/stream?channel=orders|positions` (see `private/gateway.ts`) —
- * deliberately not on this public port.
- *
- * ── Why not through svc-edge
- *
- * The edge proxy buffers with `response.text()` — its README lists streaming
- * under "Not built yet" — so it cannot carry a socket. Routing this through it
- * would mean teaching the edge to upgrade connections, which grows the one
- * component whose whole design goal is the smallest blast radius in the fleet.
- * A second public port on a process that holds nothing is the cheaper trade.
- */
-
-/** Bounded before anything else touches it. The hub does the authoritative check. */
 const MARKET_ID = /^[A-Za-z0-9._:-]{1,64}$/;
 
-/** The probe did not settle inside the bound. The caller releases the raw socket and does not attach. */
 const NATIVE_L3_PROBE_EXPIRED = Symbol('native-l3-probe-expired');
 
 function nativeL3ProbeBoundMs(configured: number | undefined, heartbeatMs: number): number {
@@ -109,14 +42,12 @@ function probeWithinBound(probe: Promise<NativeL3Probe>, boundMs: number): Promi
   const finished = probe.finally(() => {
     if (timer !== undefined) clearTimeout(timer);
   });
-  // A probe that settles after the bound must not surface as an unhandled rejection.
   void finished.catch(() => undefined);
   return Promise.race([finished, expired]);
 }
 
 export const STREAM_PATH = '/stream';
 
-/** The channels `/stream?market=<id>&channel=` serves; `parseChannel` accepts exactly these. */
 export const STREAM_CHANNELS = ['depth', 'trades'] as const;
 export type StreamChannel = (typeof STREAM_CHANNELS)[number];
 
@@ -126,33 +57,14 @@ export interface WebSocketGatewayOptions {
   readonly tradeHub: TradeHub;
   readonly heartbeatMs: number;
   readonly log: HubLogger;
-  /** Reads the kill-switch at connection time, so flipping it needs no restart. */
   readonly enabled: () => boolean;
-  /** Real Logic SBE 1.39.0 adapter. Tests inject; production uses the package singleton. */
   readonly sbe?: SbeCodec;
-  /** Native matching L3. Omit = L3 asks stay `depth.l3_unavailable`. */
   readonly l3Hub?: NativeL3Hub;
-  /** How long a native L3 probe may hold the raw upgrade socket. Omitted uses `heartbeatMs`. */
   readonly l3ProbeBoundMs?: number;
-  /**
-   * The multiplexed door. Omit = `GET /stream` with no `market` stays the 400 it
-   * has always been. Present = that exact request (and only that request)
-   * upgrades to a multiplexed session; every `?market=` request is untouched.
-   */
   readonly mux?: MuxGateway;
-  /**
-   * Owner-published new-connection window. Omitted or a true result admits.
-   * False refuses this upgrade and leaves sockets already open alone.
-   */
   readonly admitNewConnection?: () => boolean;
-  /**
-   * The per-IP cap and storm ban (`per-ip.ts`), asked once per public upgrade with the TCP peer. Omitted admits. A
-   * refusal answers the upgrade with its typed code; an admission's seat is released when the socket closes.
-   */
   readonly admitAddress?: (address: string | null) => PerIpAdmission;
-  /** The reverse proxy's exact addresses (`WS_TRUST_PROXY`): its `x-forwarded-for` names the caller. Omitted: the peer. */
   readonly trustedProxies?: readonly string[];
-  /** The SBE tape's consumers, listed by the adapter status door (J-cex-spot-20 #3). Omit = not recorded. */
   readonly sbeConsumers?: SbeConsumers;
 }
 
@@ -161,7 +73,7 @@ export interface WebSocketGateway {
   close(reason: string): Promise<void>;
 }
 
-/** RFC 6455 caps a close reason at 123 bytes; a longer one throws. Catalog keys resolve first. */
+/** External: RFC 6455 caps a close reason at 123 bytes; a longer one throws. Catalog keys resolve first. */
 function closeReason(reason: string): string {
   const copy = resolveWsCopy(reason);
   return copy.length <= 120 ? copy : `${copy.slice(0, 117)}...`;
@@ -170,8 +82,6 @@ function closeReason(reason: string): string {
 function sinkFor(socket: WebSocket): DepthSink {
   return {
     get bufferedBytes() {
-      // The socket's OWN buffer. This service keeps no queue of its own, so
-      // this is the only place a slow client can accumulate anything.
       return socket.bufferedAmount;
     },
     send(frame: string) {
@@ -210,7 +120,6 @@ function sbeSink(socket: WebSocket, codec: SbeCodec, consumer?: SbeConsumerHandl
   };
 }
 
-/** A typed refusal before the upgrade: the code is in the JSON body, so a client reads why without a socket. */
 function refuseTyped(socket: Duplex, status: number, message: string, code: string): void {
   const body = JSON.stringify({ code, message: resolveWsCopy(code) });
   socket.end(
@@ -223,7 +132,6 @@ function reject(socket: Duplex, status: number, message: string): void {
   socket.destroy();
 }
 
-/** `null` = unknown (caller 400s). Omitted or empty = `depth`. */
 export function parseChannel(raw: string | null): StreamChannel | null {
   if (raw === null || raw === '') return 'depth';
   return (STREAM_CHANNELS as readonly string[]).includes(raw) ? (raw as StreamChannel) : null;
@@ -249,29 +157,18 @@ export function createWebSocketGateway(options: WebSocketGatewayOptions): WebSoc
 
   const wss = new WebSocketServer({
     noServer: true,
-    // Nothing inbound is read, so nothing inbound needs room. This is the cap
-    // on what one client can make this process allocate.
     maxPayload: 1024,
-    // Compression is off: per-message deflate holds a zlib context per socket
-    // (~300 KiB with default windows), which turns "many idle subscribers" —
-    // the normal state of a market-data server — into a memory problem. Depth
-    // frames are small and already mostly digits.
     perMessageDeflate: false,
   });
 
-  /** Sockets that have not answered the last ping. */
   const alive = new WeakSet<WebSocket>();
-  /** Set at the start of close(). An in-flight L3 probe must not attach after this. */
   let closed = false;
-  /** Native L3 handshakes awaiting probe. Counted with attached sockets against maxConnections. */
   let l3ProbesInFlight = 0;
 
   const dropRaw = (socket: Duplex): void => {
     try {
       socket.destroy();
-    } catch {
-      /* already gone */
-    }
+    } catch {}
   };
 
   const refuseNativeL3AtCapacity = (request: IncomingMessage, socket: Duplex, head: Buffer): void => {
@@ -283,9 +180,7 @@ export function createWebSocketGateway(options: WebSocketGatewayOptions): WebSoc
       if (closed) {
         try {
           ws.terminate();
-        } catch {
-          /* ignore */
-        }
+        } catch {}
         return;
       }
       try {
@@ -293,17 +188,12 @@ export function createWebSocketGateway(options: WebSocketGatewayOptions): WebSoc
       } catch {
         try {
           ws.terminate();
-        } catch {
-          /* ignore */
-        }
+        } catch {}
       }
     });
   };
 
   const onUpgrade = (request: IncomingMessage, socket: Duplex, head: Buffer): void => {
-    // Fixed base — never Host. Same reason as private: a Host-derived base can
-    // throw before the path check and, on co-mount, abort later upgrade listeners
-    // with an uncaught exception so the socket never gets a 4xx and hangs.
     let url: URL;
     try {
       url = new URL(request.url ?? '/', 'http://gateway.invalid');
@@ -311,15 +201,12 @@ export function createWebSocketGateway(options: WebSocketGatewayOptions): WebSoc
       log.warn({ err: String(err) }, 'ws: unreadable upgrade URL');
       return reject(socket, 400, 'Bad Request');
     }
-    // Co-mounted with private + drop-copy: Node fires every upgrade listener.
-    // Ignore those paths so their auth can run; other paths still 404.
     if (url.pathname === PRIVATE_STREAM_PATH) return;
     if (url.pathname === DROP_COPY_STREAM_PATH) return;
     if (url.pathname !== STREAM_PATH) return reject(socket, 404, 'Not Found');
 
     if (!enabled()) return reject(socket, 503, 'Service Unavailable');
 
-    // The per-IP cap and the storm ban hold on every public door, multiplexed or single-market (DV-limits-03).
     if (admitAddress) {
       const admission = admitAddress(publicCallerIp(request, trustedProxies));
       if (!admission.ok) {
@@ -330,9 +217,6 @@ export function createWebSocketGateway(options: WebSocketGatewayOptions): WebSoc
       socket.once('close', admission.release);
     }
 
-    // No `market` parameter at all: the multiplexed door, when one is mounted.
-    // `?market=` with any value (even empty) is the single-market socket and is
-    // validated exactly as before.
     if (mux && !url.searchParams.has('market')) {
       if (admitNewConnection && !admitNewConnection()) return reject(socket, 429, 'Too Many Requests');
       return mux.upgrade(request, socket, head, url);
@@ -362,8 +246,6 @@ export function createWebSocketGateway(options: WebSocketGatewayOptions): WebSoc
             counted = true;
           }
           const probe = await probeWithinBound(nativeL3.probe(marketId), nativeL3ProbeBoundMs(l3ProbeBoundMs, heartbeatMs));
-          // close() already cleared the heartbeat. A probe that outlives the
-          // bound is the same: upgrading now would pin a socket nothing reaps.
           if (closed || probe === NATIVE_L3_PROBE_EXPIRED) {
             dropRaw(socket);
             return;
@@ -373,18 +255,14 @@ export function createWebSocketGateway(options: WebSocketGatewayOptions): WebSoc
             if (closed) {
               try {
                 ws.terminate();
-              } catch {
-                /* ignore */
-              }
+              } catch {}
               return;
             }
             const detach = nativeL3.attach(marketId, sinkFor(ws));
             if (!detach) {
               try {
                 ws.terminate();
-              } catch {
-                /* ignore */
-              }
+              } catch {}
               return;
             }
             alive.add(ws);
@@ -419,9 +297,7 @@ export function createWebSocketGateway(options: WebSocketGatewayOptions): WebSoc
           consumer?.remove();
           try {
             ws.terminate();
-          } catch {
-            /* ignore */
-          }
+          } catch {}
           return;
         }
         alive.add(ws);
@@ -438,28 +314,21 @@ export function createWebSocketGateway(options: WebSocketGatewayOptions): WebSoc
 
     const channel = parseChannel(url.searchParams.get('channel'));
     if (channel === null) return reject(socket, 400, 'Bad Request');
-    // `since`: the depth sequence a reconnecting client already holds (J-cex-spot-14 #8). Only the book has a sequence
-    // to resume from; anything but a whole number, or on another channel, is refused rather than ignored.
     const sinceRaw = url.searchParams.get('since');
     const since = sinceRaw === null ? null : /^(0|[1-9][0-9]{0,15})$/.test(sinceRaw) ? Number(sinceRaw) : NaN;
     if (since !== null && (!Number.isSafeInteger(since) || channel !== 'depth')) return reject(socket, 400, 'Bad Request');
 
     wss.handleUpgrade(request, socket, head, (ws) => {
       const detach = channel === 'trades' ? tradeHub.attach(marketId, sinkFor(ws)) : hub.attach(marketId, sinkFor(ws), { since });
-      // Capacity refuse closes the sink inside attach — terminate so the client
-      // never sits half-open with zero frames (mirrors private gateway).
       if (!detach) {
         try {
           ws.terminate();
-        } catch {
-          /* ignore */
-        }
+        } catch {}
         return;
       }
 
       alive.add(ws);
       ws.on('pong', () => alive.add(ws));
-      // Inbound frames are dropped without being parsed. See the header.
       ws.on('message', () => undefined);
       ws.on('error', () => ws.terminate());
       ws.on('close', detach);
@@ -468,10 +337,6 @@ export function createWebSocketGateway(options: WebSocketGatewayOptions): WebSoc
 
   server.on('upgrade', onUpgrade);
 
-  /**
-   * A socket that stopped answering is not a subscriber, it is a book snapshot
-   * being computed for nobody every tick. TCP will not tell us for minutes.
-   */
   const heartbeat = setInterval(() => {
     for (const ws of wss.clients) {
       if (!alive.has(ws)) {
@@ -496,8 +361,6 @@ export function createWebSocketGateway(options: WebSocketGatewayOptions): WebSoc
       closed = true;
       clearInterval(heartbeat);
       server.off('upgrade', onUpgrade);
-      // Say why, rather than dropping the TCP connection: a client that is told
-      // reconnects with backoff, and one that is not reconnects immediately.
       const copy = resolveWsCopy(reason);
       hub.closeAll(CLOSE_GOING_AWAY, copy);
       tradeHub.closeAll(CLOSE_GOING_AWAY, copy);
@@ -509,5 +372,3 @@ export function createWebSocketGateway(options: WebSocketGatewayOptions): WebSoc
     },
   };
 }
-
-export { CLOSE_POLICY };

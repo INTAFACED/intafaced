@@ -109,7 +109,7 @@ describe('rank concurrency and lifecycle announcements (#4546)', () => {
   });
 
   it('distinct actual rank transitions retain distinct event keys even when revisiting the same rank and XP', async () => {
-    const user = await register(); // starts at 50 XP, rank 0
+    const user = await register();
     bus.reset();
 
     const received: Array<{ rank: number; previousRank: number; xp: string; key: string }> = [];
@@ -159,7 +159,6 @@ describe('rank concurrency and lifecycle announcements (#4546)', () => {
       const keys = emitted.map((e) => e.idempotencyKey);
       expect(new Set(keys).size).toBe(3);
 
-      // Idempotent consumer must receive all three distinct transitions, including the second 0 -> 1 at 550 XP.
       expect(received.map((r) => ({ rank: r.rank, previousRank: r.previousRank, xp: r.xp }))).toEqual([
         { rank: 1, previousRank: 0, xp: '550' },
         { rank: 0, previousRank: 1, xp: '50' },
@@ -171,7 +170,7 @@ describe('rank concurrency and lifecycle announcements (#4546)', () => {
   });
 
   it('does not announce rankUpdated when the award transaction fails at commit', async () => {
-    const user = await register(); // starts at 50 XP, rank 0
+    const user = await register();
     bus.reset();
 
     await db.sql.unsafe(`
@@ -214,7 +213,7 @@ describe('rank concurrency and lifecycle announcements (#4546)', () => {
   });
 
   it('publishes rankUpdated only after commit so subscribers read committed rank state', async () => {
-    const user = await register(); // starts at 50 XP, rank 0
+    const user = await register();
     bus.reset();
 
     let observedInSubscriber: { rank: number; xp: bigint } | null = null;

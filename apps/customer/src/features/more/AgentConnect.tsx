@@ -1,4 +1,3 @@
-// volt-room: /agents/connect
 import { useRef, useState, type FormEvent } from 'react';
 import type { ApiKeyCreateOutput, ApiKeyList } from '@intafaced/contracts/api-keys';
 import { Button, Checkbox, Field, Select, Tag } from '@intafaced/ui/lit';
@@ -34,14 +33,22 @@ import {
   type AgentConnection,
   type AgentPermission,
   type AgentTerms,
+  type RevokeWaiting,
 } from './agent-connect-api';
 import { agentConnectCopy as copy } from './agent-connect-copy';
 import { STEP_KEY, refusalText, type Words } from './agent-connect-shared';
 import { AccountControls, Connections } from './AgentAccountControls';
 
-/** `off`: svc-trade's user-venue door is off here, so there are no agent accounts to read or make. */
 type Ready =
-  { off: true } | { off: false; terms: AgentTerms; accounts: AgentAccount[]; connections: AgentConnection[]; keys: ApiKeyList['keys'] };
+  | { off: true }
+  | {
+      off: false;
+      terms: AgentTerms;
+      accounts: AgentAccount[];
+      connections: AgentConnection[];
+      revokesWaiting: RevokeWaiting[];
+      keys: ApiKeyList['keys'];
+    };
 
 async function readRoom(api: ReturnType<typeof useSession>['api'], signal: AbortSignal): Promise<ApiResult<Ready>> {
   const terms = await readAgentTerms(api, signal);
@@ -61,6 +68,7 @@ async function readRoom(api: ReturnType<typeof useSession>['api'], signal: Abort
       terms: terms.data,
       accounts: accounts.data.accounts,
       connections: connections.data.connections,
+      revokesWaiting: connections.data.revokesWaiting,
       keys: keys.data.keys,
     },
   };
@@ -87,16 +95,7 @@ const stepUpWords = (t: Words, why: 'stepUpWhy' | 'connectStepUpWhy') => ({
   sendWithout: t('stepUpSendWithout'),
 });
 
-/**
- * Connect your assistant (`/agents/connect`, J-agents-21; AG-outside-01, AG-outside-02, AG-outside-04): what the
- * person's own outside assistant can and cannot do, their agent accounts with Create agent account and each open
- * account's own controls (AgentAccountControls.tsx), and the connection: an API key tagged Agent with trade scopes, bound
- * to one agent account after step-up, its secret and MCP setup shown once, then its Activity and Revoke.
- * Every refusal is the service's own; nothing is checked only in the browser. INTAFACED holds and moves nothing.
- */
 export function AgentConnect() {
-  // The person's wallet signs every venue action here, so the room sits in the venue's wallet frame (its signing
-  // network); with the door off or still being read there is no venue to sign for, and the room says so as before.
   const mode = useVenueMode();
   return mode.mode === 'on' ? (
     <VenueFrame mode={mode}>
@@ -111,7 +110,6 @@ function AgentConnectRoom() {
   const { t } = copy.useCopy();
   const { api, userId } = useSession();
   const { resource, reload } = useResource((signal) => readRoom(api, signal), `agent-connect:${userId}`);
-  // A read again after a create or a connect keeps the last read on screen, so the room's own messages stay.
   const last = useRef<Ready | null>(null);
   if (resource.status === 'ready') last.current = resource.data;
   const data = resource.status === 'ready' ? resource.data : resource.status === 'loading' ? last.current : null;
@@ -210,12 +208,11 @@ function Room({ data, reload }: { data: Extract<Ready, { off: false }>; reload: 
         <CreateAccount terms={data.terms} reload={reload} />
       </Section>
       <ConnectAssistant open={open} keys={data.keys} reload={reload} />
-      <Connections connections={data.connections} keys={data.keys} accounts={data.accounts} reload={reload} />
+      <Connections connections={data.connections} waiting={data.revokesWaiting} keys={data.keys} accounts={data.accounts} reload={reload} />
     </>
   );
 }
 
-/** The person's own three caps on the assistant's orders, beside the funding cap (J-agents-21 #16); one not set says so. */
 function AccountLimits({ account }: { account: AgentAccount }) {
   const { t } = copy.useCopy();
   const limits = account.limits;
@@ -229,17 +226,10 @@ function AccountLimits({ account }: { account: AgentAccount }) {
   );
 }
 
-/** Identity's answer to a call sent without a confirmation that needs one (`@intafaced/contracts/step-up-check`). */
 const STEP_UP_REQUIRED = 'identity.step_up_required';
 
 type CreateAsk = { accountId: string; owner: string; asset: string; cap: string; fund: string };
 
-/**
- * Create agent account: a cap and a first move, step-up for exactly those, then the person's wallet signs each venue
- * action svc-trade prepares (open the sub-account, the agent permission, the move in), each sent once under its key.
- * A rejected signature while it opens ends it: nothing moved and no account made. The account's id is made once per
- * ask and kept for its retries, so a retry is the same account and never a second one.
- */
 function CreateAccount({ terms, reload }: { terms: AgentTerms; reload: () => void }) {
   const { t } = copy.useCopy();
   const { api } = useSession();
@@ -252,11 +242,6 @@ function CreateAccount({ terms, reload }: { terms: AgentTerms; reload: () => voi
   const asset = terms.asset ?? '';
   const owner = wallet.status === 'connected' && wallet.address ? wallet.address.toLowerCase() : null;
 
-  /**
-   * svc-trade refuses the owner's terms (a blank ceiling, a cap above it, a first move past the cap, a venue with no
-   * sub-accounts) before it asks for step-up and before it stores anything. So the ask goes to it first with no
-   * confirmation: a refusal is said at once, and step-up is asked for only when svc-trade asks for it.
-   */
   async function start(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (busy) return;
@@ -277,7 +262,6 @@ function CreateAccount({ terms, reload }: { terms: AgentTerms; reload: () => voi
     if (!alive.current) return;
     if (!made.ok && made.code === STEP_UP_REQUIRED) return setAsk(next);
     if (!made.ok) return setMessage({ text: refusalText(t, made), failed: true });
-    // svc-trade needed no step-up here, so the account is made: the wallet signs its actions.
     setFormOpen(false);
     try {
       await signAll(made.data);
@@ -297,8 +281,9 @@ function CreateAccount({ terms, reload }: { terms: AgentTerms; reload: () => voi
       if (signed.status !== 'signed') {
         if (signed.status === 'rejected' && view.status === 'opening') {
           const ended = await abandonAgentAccount(api, view.accountId);
-          // Nothing was signed, so nothing moved either way; only an ended account is "no account made".
           if (!ended.ok) return setMessage({ text: t('rejectedNotEnded', { message: refusalText(t, ended) }), failed: true });
+          if (ended.data.subAccount !== null)
+            return setMessage({ text: t('rejectedSubAccountKept', { name: ended.data.name }), failed: true });
           return setMessage({ text: t('rejected'), failed: true });
         }
         const reason = signed.status === 'failed' ? signed.message : signed.status;
@@ -312,7 +297,6 @@ function CreateAccount({ terms, reload }: { terms: AgentTerms; reload: () => voi
       if (!sent.ok) return setMessage({ text: refusalText(t, sent), failed: true });
       view = sent.data;
     }
-    // Created means open with nothing left to sign: anything else says what the venue still waits on.
     if (view.next || view.status !== 'open') return setMessage({ text: t('notFinished'), failed: true });
     const total = venueTotal(view) ?? '0';
     setMessage({ text: t('created', { balance: total, cap: view.cap, asset: view.asset }), failed: false });
@@ -326,7 +310,6 @@ function CreateAccount({ terms, reload }: { terms: AgentTerms; reload: () => voi
       const made = await createAgentAccount(api, ask, stepUpApprovalId);
       if (!made.ok) {
         setMessage({ text: refusalText(t, made), failed: true });
-        // A definite refusal ends this ask; one whose answer was lost keeps its id, so the retry is the same account.
         if (made.reason !== 'uncertain') setAsk(null);
         return;
       }
@@ -407,11 +390,6 @@ function CreateAccount({ terms, reload }: { terms: AgentTerms; reload: () => voi
   );
 }
 
-/**
- * How far the agent permission the wallet is about to sign reaches (J-agents-21 #3): shown with the create form and
- * again with its step-up, before the wallet is asked to sign anything. The venue's own declaration, read by svc-trade;
- * not read is said as reaching the person's other accounts, never as a limit nobody declared.
- */
 function PermissionReach({ permission }: { permission: AgentPermission | null }) {
   const { t } = copy.useCopy();
   const reachClass = permission?.reach !== 'own_account_only' ? 'lt-refusal' : 'lt-muted';
@@ -426,10 +404,6 @@ function PermissionReach({ permission }: { permission: AgentPermission | null })
   );
 }
 
-/**
- * The key's end (J-agents-21 #19): none without a day; the end of that day (UTC) without a time; else that minute of
- * that day (UTC). `false` when what was typed is not one, so a mistyped end never makes a key that never ends.
- */
 function endsAt(day: string, time: string): string | undefined | false {
   if (day === '') return time === '' ? undefined : false;
   if (time === '') return endOfDayUtc(day) ?? false;
@@ -440,11 +414,6 @@ function endsAt(day: string, time: string): string | undefined | false {
 
 type Made = { made: ApiKeyCreateOutput & { key: string }; account: AgentAccount };
 
-/**
- * Connect your assistant: an API key tagged Agent, made with a passkey answer (identity refuses a withdraw scope on an
- * agent key at create, `auth.agent_scope_forbidden`), then bound to the chosen agent account after step-up. The key and
- * the MCP setup are held in memory for the shown-once panel and dropped when it closes or the page is left.
- */
 function ConnectAssistant({ open, keys, reload }: { open: AgentAccount[]; keys: ApiKeyList['keys']; reload: () => void }) {
   const { t } = copy.useCopy();
   const { api, userId } = useSession();
@@ -564,7 +533,6 @@ function ConnectAssistant({ open, keys, reload }: { open: AgentAccount[]; keys: 
   );
 }
 
-/** The key, its signing secret and the MCP setup, once; a box to tick before the panel can close. */
 function ShownOnce({ shown, onDone }: { shown: Made; onDone: () => void }) {
   const { t } = copy.useCopy();
   const [stored, setStored] = useState(false);

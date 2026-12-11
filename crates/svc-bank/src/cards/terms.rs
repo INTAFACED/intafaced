@@ -1,30 +1,18 @@
-//! The owner's and the TEST partner's card values, read once at boot (`index.ts`): the card programme terms
-//! (`card-programme.ts`), the cashback rates by rank card tier, the TEST partner card adapter's switches
-//! (`partner-terms.ts`), the assets a card may pay from and the two try counts. Every one is an owner value with no
-//! default: blank stays `None` and refuses where it is read.
-
 use service_kit::json::{self, Json};
 use service_kit::time::{Instant, js_date};
 
-/// `CARD_CUSTODY_MODES`.
 pub const CUSTODY_MODES: [&str; 2] = ["partner_holds", "wallet_pull"];
-/// `LOSS_BEARERS`.
 pub const LOSS_BEARERS: [&str; 3] = ["partner", "programme", "cardholder"];
-/// `DELIVERY_SPEEDS`.
 pub const DELIVERY_SPEEDS: [&str; 3] = ["standard", "express", "signed"];
-/// `CARD_TIERS`.
 pub const CARD_TIERS: [&str; 4] = ["none", "standard", "metal", "obsidian"];
-/// `CARD_SIM_FIGURES_STALE_AFTER_MS`.
 pub const SIM_FIGURES_STALE_AFTER_MS: i64 = 60_000;
 
-/// `reserve`: none required, or required with an amount in an asset.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Reserve {
     NotRequired,
     Required { amount: String, asset_id: String },
 }
 
-/// `fundingOffers`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct FundingOffers {
     pub fund: bool,
@@ -32,53 +20,44 @@ pub struct FundingOffers {
     pub auto_reload: bool,
 }
 
-/// `disputeRules`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct DisputeRules {
     pub window_days: i64,
     pub evidence_after_submission: bool,
 }
 
-/// `rates`: one unit of each asset in `in_asset`, as decimal strings above zero.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PartnerRates {
     pub in_asset: String,
     pub per_unit: Vec<(String, String)>,
 }
 
-/// `figuresAsOf`: the partner's own clock at each read, a fixed time, or none sent.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum FiguresAsOf {
     Now,
     At(String),
 }
 
-/// `CardPartnerTerms`: what the card partner reports about its unknowns. Every `None` is "not known".
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PartnerTerms {
     pub test: bool,
     pub custody_mode: Option<String>,
     pub spend_from: Option<Vec<String>>,
-    /// `(bearer, terms)`.
     pub loss_liability: Option<(String, String)>,
     pub reserve: Option<Reserve>,
     pub funder: Option<String>,
-    /// Per asset, in the order the switches gave them.
     pub balances: Option<Vec<(String, String)>>,
-    /// Per asset: `(held, captured)`.
     pub programme_figures: Option<Vec<(String, (String, String))>>,
     pub figures_as_of: Option<FiguresAsOf>,
     pub figures_stale_after_ms: i64,
     pub funding_asset_id: Option<String>,
     pub funding_offers: Option<FundingOffers>,
-    /// `secrets: "test"`.
     pub test_secrets: bool,
     pub dispute_rules: Option<DisputeRules>,
     pub rates: Option<PartnerRates>,
 }
 
 impl PartnerTerms {
-    /// `NOTHING_REPORTED`.
     pub fn nothing_reported() -> PartnerTerms {
         PartnerTerms {
             test: true,
@@ -99,7 +78,6 @@ impl PartnerTerms {
         }
     }
 
-    /// `partnerFiguresAsOf`: the partner's own time for its figures, read at `now`, or none.
     pub fn figures_as_of_at(&self, now: Instant) -> Option<Instant> {
         match &self.figures_as_of {
             None => None,
@@ -108,7 +86,6 @@ impl PartnerTerms {
         }
     }
 
-    /// The partner's reported balance for one asset, if it reports one.
     pub fn balance(&self, asset_id: &str) -> Option<&str> {
         self.balances
             .as_ref()?
@@ -118,14 +95,12 @@ impl PartnerTerms {
     }
 }
 
-/// `assetId`: `^[A-Z0-9]{2,16}$`.
 pub fn is_asset_id(s: &str) -> bool {
     (2..=16).contains(&s.len())
         && s.bytes()
             .all(|b| b.is_ascii_uppercase() || b.is_ascii_digit())
 }
 
-/// `^\d+(\.\d{1,18})?$`.
 pub fn is_decimal(s: &str) -> bool {
     let (whole, frac) = s.split_once('.').map_or((s, None), |(w, f)| (w, Some(f)));
     !whole.is_empty()
@@ -137,7 +112,6 @@ fn above_zero(s: &str) -> bool {
     s.bytes().any(|b| (b'1'..=b'9').contains(&b))
 }
 
-/// `isExplicitDevOrTest(APP_ENV)` and not `NODE_ENV=production`.
 pub fn dev_or_test(app_env: Option<&str>, node_env: Option<&str>) -> bool {
     matches!(app_env, Some("dev" | "test")) && node_env != Some("production")
 }
@@ -156,7 +130,6 @@ fn strict(fields: &[(String, Json)], known: &[&str]) -> Result<(), String> {
     }
 }
 
-/// A required key, present as a value or as null: `Ok(None)` for null.
 fn nullable<'a>(v: &'a Json, key: &str) -> Result<Option<&'a Json>, String> {
     match v.get(key) {
         None => Err(format!("{key}: Required")),
@@ -165,7 +138,6 @@ fn nullable<'a>(v: &'a Json, key: &str) -> Result<Option<&'a Json>, String> {
     }
 }
 
-/// An optional key: absent or null is `None`.
 fn optional<'a>(v: &'a Json, key: &str) -> Option<&'a Json> {
     match v.get(key) {
         None | Some(Json::Null) => None,
@@ -206,14 +178,9 @@ fn bool_at(v: &Json, key: &str) -> Result<bool, String> {
 
 fn int_in(v: &Json, key: &str, lo: i64, hi: i64) -> Result<i64, String> {
     match v {
-        Json::Number(n) if n.fract() == 0.0 && *n >= lo as f64 && *n <= hi as f64 =>
-        {
-            #[allow(
-                clippy::cast_possible_truncation,
-                reason = "checked whole and in range"
-            )]
-            Ok(*n as i64)
-        }
+        Json::Number(n) => service_kit::json::whole(*n)
+            .filter(|w| (lo..=hi).contains(w))
+            .ok_or_else(|| format!("{key}: Invalid")),
         _ => Err(format!("{key}: Invalid")),
     }
 }
@@ -240,8 +207,6 @@ fn decimal_record(v: &Json, key: &str, positive: bool) -> Result<Vec<(String, St
 
 const SIM_PARTNER_ENV: &str = "BANK_CARD_SIM_PARTNER_JSON";
 
-/// `cardSimPartnerFor`: the TEST partner card adapter's switches. Blank is nothing reported; set outside dev or test,
-/// or malformed, refuses to start naming the variable.
 pub fn sim_partner_for(
     raw: Option<&str>,
     app_env: Option<&str>,
@@ -454,31 +419,26 @@ fn sim_partner(v: &Json) -> Result<PartnerTerms, String> {
     })
 }
 
-/// One design (`designs[]`).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Design {
     pub id: String,
     pub name: String,
 }
 
-/// `CardProgrammeTerms` (`BANK_CARD_PROGRAMME_JSON`): eligibility, count limits, terms, designs, speeds.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ProgrammeTerms {
     pub network: String,
-    /// Upper-cased, as zod's transform returns them.
     pub countries: Vec<String>,
     pub limit_virtual: i64,
     pub limit_physical: i64,
     pub terms_version: String,
     pub terms_text: String,
     pub designs: Vec<Design>,
-    /// `(speed, days)`.
     pub speeds: Vec<(String, i64)>,
     pub delivery_countries: Vec<String>,
 }
 
 impl ProgrammeTerms {
-    /// `limits[cardType]`.
     pub fn limit(&self, card_type: &str) -> i64 {
         if card_type == "physical" {
             self.limit_physical
@@ -507,7 +467,6 @@ fn countries(v: Option<&Json>, key: &str) -> Option<Vec<String>> {
         .filter(|_| !key.is_empty())
 }
 
-/// `parseCardProgramme`: the published terms, or `None` for blank, unreadable or out of shape.
 pub fn parse_programme(raw: Option<&str>) -> Option<ProgrammeTerms> {
     let raw = raw.filter(|r| !service_kit::money::js_trim(r).is_empty())?;
     let v = json::parse(raw).ok()?;
@@ -598,11 +557,9 @@ pub fn parse_programme(raw: Option<&str>) -> Option<ProgrammeTerms> {
     })
 }
 
-/// `CashbackRates`: the asset cashback is paid in and the rate per tier that has one.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CashbackRates {
     pub asset_id: String,
-    /// `(tier, bps)`, in the order published.
     pub rates: Vec<(String, i64)>,
 }
 
@@ -612,7 +569,6 @@ impl CashbackRates {
     }
 }
 
-/// `parseCashbackRates`.
 pub fn parse_cashback_rates(raw: Option<&str>) -> Option<CashbackRates> {
     let raw = raw.filter(|r| !service_kit::money::js_trim(r).is_empty())?;
     let v = json::parse(raw).ok()?;
@@ -632,7 +588,6 @@ pub fn parse_cashback_rates(raw: Option<&str>) -> Option<CashbackRates> {
     Some(CashbackRates { asset_id, rates })
 }
 
-/// `cardSimCashbackFor`: `test` lets the simulator pay cashback, on a dev or test stack only.
 pub fn sim_cashback_for(
     setting: Option<&str>,
     app_env: Option<&str>,
@@ -647,8 +602,6 @@ pub fn sim_cashback_for(
     Ok(true)
 }
 
-/// `parseSpendAssets`: a comma list of asset ids, each trimmed, none twice; blank or malformed is `None`. JavaScript's
-/// `trim` is `js_trim`.
 pub fn parse_spend_assets(raw: Option<&str>) -> Option<Vec<String>> {
     let raw = raw?;
     if service_kit::money::js_trim(raw).is_empty() {
@@ -667,7 +620,6 @@ pub fn parse_spend_assets(raw: Option<&str>) -> Option<Vec<String>> {
     Some(ids)
 }
 
-/// `parsePinTryLimit` (and `parseThreeDSTryLimit`): `^\s*\d{1,2}\s*$`, a whole count from 1 to 10, else `None`.
 pub fn parse_try_limit(raw: Option<&str>) -> Option<i64> {
     let t = service_kit::money::js_trim(raw?);
     if t.is_empty() || t.len() > 2 || !t.bytes().all(|b| b.is_ascii_digit()) {
@@ -677,8 +629,6 @@ pub fn parse_try_limit(raw: Option<&str>) -> Option<i64> {
     (1..=10).contains(&n).then_some(n)
 }
 
-/// `parseDisputeCap`: `{"USDC":"100.00"}`, one to fifty assets, each a decimal above zero. Blank is `None` (not
-/// published); malformed refuses to start, naming the variable.
 pub fn parse_dispute_cap(raw: Option<&str>) -> Result<Option<Vec<(String, String)>>, String> {
     const ENV: &str = "BANK_CARD_DISPUTE_CAP_JSON";
     let Some(raw) = raw.filter(|r| !service_kit::money::js_trim(r).is_empty()) else {
@@ -687,7 +637,6 @@ pub fn parse_dispute_cap(raw: Option<&str>) -> Result<Option<Vec<(String, String
     let v = json::parse(raw).map_err(|_| format!("{ENV} is not JSON"))?;
     let shape = |why: &str| format!("{ENV} is not in shape: {why}");
     let fields = obj(&v).ok_or_else(|| shape("not an object"))?;
-    // JSON.parse keeps the last of a repeated key.
     let mut cap: Vec<(String, String)> = Vec::new();
     for (k, x) in fields {
         let Json::String(amount) = x else {
@@ -721,7 +670,6 @@ mod tests {
         );
         assert!(sim_partner_for(Some("{}"), Some("staging"), None).is_err());
         assert!(sim_partner_for(Some("{}"), Some("test"), Some("production")).is_err());
-        // Every key must be present, as a value or null.
         assert!(sim_partner_for(Some("{}"), Some("test"), None).is_err());
     }
 

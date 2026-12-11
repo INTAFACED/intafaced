@@ -1,4 +1,3 @@
-// volt-room: /chain/watchlist
 import { useState } from 'react';
 import { Button } from '@intafaced/ui/lit';
 import { RecordListTemplate } from '@intafaced/ui/lit/templates';
@@ -8,10 +7,6 @@ import { useAccountAddressWatches } from './account-lists';
 import { Banner } from '../volt/frame';
 import { watchCopy } from './copy';
 
-/**
- * The signed-in account's watched addresses (/chain/watchlist, D-explorer-04): tag and private note per address, read from
- * the account's own record only, on the record-list template. An empty list is an empty table and a sentence beside it, never a placeholder row.
- */
 export function WatchlistPage() {
   const { language } = usePreferences();
   const { t } = watchCopy.forLocale(language);

@@ -1,9 +1,4 @@
 // @vitest-environment happy-dom
-/**
- * A stacked toast that is closed plays its way out, and the provider removes it after WAY_OUT_BOUND_MS in case the
- * animation never ends. When the provider leaves the page first, that removal timer goes with it. close() with no id
- * sends out the toasts shown at that moment, and only those: a toast raised while they play their way out stays.
- */
 import * as React from 'react';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';

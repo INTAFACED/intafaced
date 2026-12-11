@@ -8,12 +8,6 @@ import { SupportService } from './support-service.js';
 import { SqlLinkBook, TicketLinks } from './ticket-links.js';
 import type { TicketOrderReadResult, TicketOrderSource } from './ticket-order.js';
 
-/**
- * J-support-public-20 #1 on Postgres, through the wiring index.ts uses: links kept in support.ticket_links (SqlLinkBook),
- * the queue reading them through `useRecoveryLinks`, and each linked order's hold read live. A request linked to an
- * unresolved order ranks above a withdrawal request of the same age; a resolved one, and a closed request, do not.
- */
-
 const ADMIN_URL = process.env.TEST_DATABASE_URL_SUPPORT_ADMIN ?? 'postgres://127.0.0.1:5432/postgres';
 const here = dirname(fileURLToPath(import.meta.url));
 const migrationsDir = join(here, '..', 'drizzle');
@@ -81,7 +75,6 @@ describe('ticket links and the queue on Postgres', () => {
       body: 'TEST missing',
     });
     const stuck = await service.createTicket({ userId: OWNER, category: 'trading', subject: 'TEST order stuck', body: 'TEST hold' });
-    // Same age, so only the link can change their order.
     await sql`UPDATE support.tickets SET created_at = '2026-11-09T09:00:00Z' WHERE id IN (${withdrawal.id}, ${stuck.id})`;
     const order = async () => {
       const queue = await service.listOperatorQueue({ limit: 50 });
@@ -95,13 +88,11 @@ describe('ticket links and the queue on Postgres', () => {
     expect(await sql`SELECT 1 FROM support.ticket_links WHERE ticket_id = ${stuck.id}`).toHaveLength(1);
     expect(await order()).toEqual([stuck.id, withdrawal.id]);
 
-    // The hold resolves: the request drops back, though the link row still says recovery_required.
     status = 'filled';
     expect(await order()).toEqual([withdrawal.id, stuck.id]);
     status = 'hold_unknown';
     expect(await order()).toEqual([stuck.id, withdrawal.id]);
 
-    // A closed request's links are not read, and the link row refuses an edit.
     await sql`UPDATE support.tickets SET status = 'closed' WHERE id = ${stuck.id}`;
     expect(await links.recoveryTickets()).toEqual(new Set());
     await expect(sql`UPDATE support.ticket_links SET recovery_required = false WHERE ticket_id = ${stuck.id}`).rejects.toThrow(

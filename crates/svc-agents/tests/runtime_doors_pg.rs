@@ -1,14 +1,3 @@
-//! The runtime slice's doors against a real Postgres (\`TEST_DATABASE_URL_AGENTS\` or \`TEST_DATABASE_URL\`, a server whose
-//! admin database name ends in \`_test\`), each test in its own throwaway database migrated by the crate's own runner.
-//! Without a URL it skips; with \`REQUIRE_POSTGRES=1\` it fails.
-//!
-//! Ported case for case from \`services/svc-agents/src/runtime.test.ts\`: "D26-P2-01h public doors — real AgentRuntime
-//! metering-off", "OWNER 107 — a run starts only when it can be paid for, priced and run by the person", and "operator
-//! agent log (opsLog) and kept transcripts" (its kept transcript case, and the ops slice's log reads, exports,
-//! transcript opens and purge). A case that calls the runtime directly calls
-//! \`svc_agents::runtime\`; a case that goes through the router goes through the \`AgentsDoor\` with a signed principal.
-//! The ledger and the bus are fakes; the engine is the crate's deterministic mock under the id \`primary\`, and its call
-//! count is the TypeScript's \`counting(gateway)\`.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -52,10 +41,6 @@ use svc_agents::runtime::guardrails::{parse_guardrail, serialise_guardrail};
 use svc_agents::runtime::holds::{self, HoldError, ReserveInput};
 use svc_agents::runtime::{self, Rt, RunError, Runtime, ThinkInput, ThinkResult};
 
-// ── The fakes ───────────────────────────────────────────────────────────────
-
-/// \`MemoryLedger\` as far as these tests read it: each recipe booked once under its key, the person's available
-/// balance and \`houseFees('agents', 'IFC')\`.
 #[derive(Default)]
 struct Book {
     by_key: BTreeMap<String, String>,
@@ -76,7 +61,6 @@ impl FakeLedger {
             .entry(user.to_owned())
             .or_default() += amount;
     }
-    /// \`balanceOf(userId)\`.
     fn balance(&self, user: &str) -> String {
         format_amount(
             self.0
@@ -88,7 +72,6 @@ impl FakeLedger {
                 .unwrap_or(Amount::ZERO),
         )
     }
-    /// \`houseOf()\`.
     fn house(&self) -> String {
         format_amount(self.0.lock().unwrap().house)
     }
@@ -136,8 +119,6 @@ impl Bus for FakeBus {
     }
 }
 
-/// The TypeScript's \`funds: { available: async () => ... }\`: a ledger reading of what it holds, or a read that throws
-/// (\`None\`).
 #[derive(Clone)]
 struct Balance(Arc<Mutex<Option<Amount>>>);
 
@@ -168,8 +149,6 @@ impl Funds for Balance {
     }
 }
 
-// ── The world a test runs in ────────────────────────────────────────────────
-
 const USER_A: &str = "11111111-1111-4111-8111-111111111111";
 const USER_B: &str = "22222222-2222-4222-8222-222222222222";
 const ASSET: &str = "IFC";
@@ -183,7 +162,6 @@ fn now() -> Instant {
     svc_agents::door::system_now()
 }
 
-/// The test routing table (\`TABLE\`).
 fn table() -> RoutingTable {
     parse_routing_table(
         r#"{"routes":[
@@ -196,7 +174,6 @@ fn table() -> RoutingTable {
     .unwrap()
 }
 
-/// \`MESSAGES\`.
 fn messages() -> Vec<ChatMessage> {
     vec![user_says("Where do I stake?")]
 }
@@ -208,7 +185,6 @@ fn user_says(text: &str) -> ChatMessage {
     }
 }
 
-/// The worst case of a \`plan\` run over \`MESSAGES\`: \`usageCost({ estimateInputTokens, route.maxOutputTokens }, price)\`.
 fn worst() -> Amount {
     let t = table();
     let route = t.routes.iter().find(|r| r.task == "plan").unwrap();
@@ -220,7 +196,6 @@ fn worst() -> Amount {
     .unwrap()
 }
 
-/// \`runtime.registerAgent({ ...PROBE, agentId, tools?, limits: { maxSpendPerSession } })\`.
 fn register(pool: &Pool, agent_id: &str, tools: bool, max_spend: Option<&str>) {
     let tools = if tools {
         r#"[{"name":"trade.quote","module":"trade","mode":"read"},{"name":"trade.order","module":"trade","mode":"write","maxCallsPerSession":1,"requiresApproval":true}]"#
@@ -245,7 +220,6 @@ fn register(pool: &Pool, agent_id: &str, tools: bool, max_spend: Option<&str>) {
         .unwrap();
 }
 
-/// A runtime as \`new AgentRuntime(sql, gateway, meter, bus, { spend?, funds?, transcriptRetentionDays? })\` builds it.
 fn runtime_with(spend: bool, funds: Option<Balance>, retention: i64) -> Runtime {
     let mut r = Runtime::unwired();
     r.spend = spend;
@@ -254,7 +228,6 @@ fn runtime_with(spend: bool, funds: Option<Balance>, retention: i64) -> Runtime 
     r
 }
 
-/// The suite's \`runtime\`: metering on, no spend gate, no funds.
 fn plain() -> Runtime {
     runtime_with(false, None, 0)
 }
@@ -269,7 +242,6 @@ struct World {
 }
 
 impl World {
-    /// \`beforeEach\`: the mock engine, the probe and thrifty agents, and 1000 IFC for each person.
     fn new() -> Option<World> {
         let db = TestDb::new()?;
         let mut sink = Vec::new();
@@ -301,7 +273,6 @@ impl World {
         self.store.pool().unwrap()
     }
 
-    /// \`new UsageMeter(sql, ledger, { assetId: 'IFC', windowMinutes: 60 })\` with metering on or off.
     fn metering(&self, enabled: bool) -> Metering {
         let mut m = Metering::unwired(ASSET, 60);
         m.enabled = enabled;
@@ -346,12 +317,10 @@ impl World {
         self.provider.call_count()
     }
 
-    /// A door over this world's database and ledger, with this runtime, metering on or off and this gateway.
     fn door(&self, rt: Runtime, enabled: bool, gateway: Arc<Gateway>, secret: &str) -> AgentsDoor {
         self.door_with(rt, enabled, gateway, secret, Ops::unwired())
     }
 
-    /// The same door with the operator desks' owner values.
     fn door_with(
         &self,
         rt: Runtime,
@@ -430,7 +399,6 @@ fn think(
     )
 }
 
-/// \`refusalCode(err)\`: a \`RefusedError\`'s refusal code.
 fn refusal_code(r: &Result<ThinkResult, RunError>) -> String {
     match r {
         Err(RunError::Refused { refusal, .. }) => refusal.code.clone(),
@@ -445,7 +413,6 @@ fn refusal_key(r: &Result<ThinkResult, RunError>) -> String {
     }
 }
 
-/// \`log.at(-1)\` of \`rt.sessionLog(session, 50)\`: its status and refusal code.
 fn last_log(pool: &Pool, session: &str) -> (String, Option<String>) {
     let log = svc_agents::audit::for_session(pool, session, 50).unwrap();
     let last = log.last().unwrap();
@@ -459,9 +426,6 @@ fn hold_code(r: Result<holds::Reservation, HoldError>) -> &'static str {
     }
 }
 
-// ── The door ────────────────────────────────────────────────────────────────
-
-/// A signed principal: \`kid\` and \`sub_account\` make it a delegated token.
 fn principal(
     secret: &str,
     user: &str,
@@ -497,7 +461,6 @@ fn principal(
     ]
 }
 
-/// The person's request with a service's signature on it too (\`{ ...signed(), service }\`).
 fn with_service(
     mut headers: Vec<(String, String)>,
     service: &str,
@@ -568,7 +531,6 @@ fn data(answer: &(u16, Json)) -> Json {
         .unwrap()
 }
 
-/// The tRPC code of a refused call (\`rejects.toMatchObject({ code })\`).
 fn trpc_code(answer: &(u16, Json)) -> String {
     assert_ne!(answer.0, 200, "not refused: {}", answer.1.compact());
     match answer
@@ -621,8 +583,6 @@ fn selected(session: &str, agent: &str) -> String {
     .compact()
 }
 
-// ── D26-P2-01h public doors — real AgentRuntime metering-off ────────────────
-
 const DOORS_SECRET: &str = "an-agents-runtime-metering-doors-secret";
 const DOORS_SID: &str = "22222222-2222-4222-8222-222222222222";
 
@@ -637,8 +597,6 @@ fn doors_principal() -> Vec<(String, String)> {
     )
 }
 
-/// runtime.test.ts, "D26-P2-01h public doors — real AgentRuntime metering-off": "run.complete through createCaller never
-/// bills / never feeCharges".
 #[test]
 fn d26_run_complete_through_the_door_never_bills_never_fee_charges() {
     let w = world_or_skip!();
@@ -659,8 +617,6 @@ fn d26_run_complete_through_the_door_never_bills_never_fee_charges() {
     assert_eq!(w.usage_of(&session.id), 0);
 }
 
-/// runtime.test.ts, "D26-P2-01h public doors — real AgentRuntime metering-off": "run.complete same requestId twice
-/// through createCaller never invents a charge or request_id_replay".
 #[test]
 fn d26_the_same_request_id_twice_through_the_door_never_invents_a_charge_or_a_replay() {
     let w = world_or_skip!();
@@ -680,8 +636,6 @@ fn d26_the_same_request_id_twice_through_the_door_never_invents_a_charge_or_a_re
     assert_eq!(w.usage_of(&session.id), 0);
 }
 
-/// runtime.test.ts, "D26-P2-01h public doors — real AgentRuntime metering-off": "usage.settle / settleSession /
-/// session.close refuse leftover windows without feeCharge".
 #[test]
 fn d26_settle_settle_session_and_close_leave_leftover_windows_without_a_fee_charge() {
     let w = world_or_skip!();
@@ -741,9 +695,6 @@ fn d26_settle_settle_session_and_close_leave_leftover_windows_without_a_fee_char
     );
 }
 
-// ── OWNER 107 — a run starts only when it can be paid for, priced and run by the person ──
-
-/// runtime.test.ts, "OWNER 107 …": "refuses a task with no published rate before the engine, and logs the refusal".
 #[test]
 fn owner107_a_task_with_no_published_rate_is_refused_before_the_engine_and_logged() {
     let w = world_or_skip!();
@@ -762,8 +713,6 @@ fn owner107_a_task_with_no_published_rate_is_refused_before_the_engine_and_logge
     assert_eq!(w.ledger.balance(USER_A), "1000");
 }
 
-/// runtime.test.ts, "OWNER 107 …": "refuses a Copy-Intel request for a returns ranking before the price, the hold and
-/// the engine, and logs it".
 #[test]
 fn owner107_copy_intel_refuses_a_returns_ranking_before_the_price_the_hold_and_the_engine() {
     let w = world_or_skip!();
@@ -793,7 +742,6 @@ fn owner107_copy_intel_refuses_a_returns_ranking_before_the_price_the_hold_and_t
     );
     assert_eq!(w.ledger.balance(USER_A), "1000");
 
-    // A disclosed-stats question ranks nothing and runs; the same words on another agent are not this refusal.
     think(
         &x,
         &session.id,
@@ -808,8 +756,6 @@ fn owner107_copy_intel_refuses_a_returns_ranking_before_the_price_the_hold_and_t
     assert_eq!(w.calls(), 2);
 }
 
-/// runtime.test.ts, "OWNER 107 …": "refuses a run whose worst case the available balance cannot cover, before the hold
-/// and the engine".
 #[test]
 fn owner107_a_worst_case_the_balance_cannot_cover_is_refused_before_the_hold_and_the_engine() {
     let w = world_or_skip!();
@@ -825,7 +771,6 @@ fn owner107_a_worst_case_the_balance_cannot_cover_is_refused_before_the_hold_and
     assert_eq!(w.holds_of(&session.id), 0);
     assert_eq!(w.usage_of(&session.id), 0);
 
-    // Exactly the worst case is enough.
     let enough = runtime_with(true, Some(Balance::of(worst)), 0);
     let ok = think(
         &w.x(&enough, &m),
@@ -839,8 +784,6 @@ fn owner107_a_worst_case_the_balance_cannot_cover_is_refused_before_the_hold_and
     assert_eq!(w.calls(), 1);
 }
 
-/// runtime.test.ts, "OWNER 107 …": "with a spend gate, a balance that cannot be read refuses as unread before the hold
-/// and the engine, and bills 0".
 #[test]
 fn owner107_with_a_spend_gate_an_unread_balance_refuses_as_unread_and_bills_nothing() {
     let w = world_or_skip!();
@@ -862,7 +805,6 @@ fn owner107_with_a_spend_gate_an_unread_balance_refuses_as_unread_and_bills_noth
     assert_eq!(w.ledger.balance(USER_A), "1000");
 }
 
-/// runtime.test.ts, "OWNER 107 …": "refuses when the balance cannot be read: an unknown balance is not a covered one".
 #[test]
 fn owner107_without_a_spend_gate_an_unread_balance_is_not_a_covered_one() {
     let w = world_or_skip!();
@@ -901,13 +843,10 @@ fn reserve(
     )
 }
 
-/// runtime.test.ts, "OWNER 107 …": "a person with no limits of their own runs under the agent’s cap, held across runs at
-/// once".
 #[test]
 fn owner107_a_person_with_no_limits_runs_under_the_agents_cap_held_across_runs() {
     let w = world_or_skip!();
     let worst = worst();
-    // A cap that one worst case fits under and two do not.
     let cap = worst + worst / 2;
     register(w.pool(), "pair", true, Some(&format_amount(cap)));
     let m = w.metering(true);
@@ -919,7 +858,6 @@ fn owner107_a_person_with_no_limits_runs_under_the_agents_cap_held_across_runs()
         hold_code(reserve(&w, USER_A, &session.id, "pair-2", worst, Some(cap))),
         "agents.spend_limit"
     );
-    // Without the agent's cap, a person with no limits is refused as before.
     assert_eq!(
         hold_code(reserve(
             &w,
@@ -939,8 +877,6 @@ fn owner107_a_person_with_no_limits_runs_under_the_agents_cap_held_across_runs()
     assert!(ran.metered);
 }
 
-/// runtime.test.ts, "OWNER 107 …": "counts usage not yet charged against the balance: a run the balance covers only
-/// before that debt does not start".
 #[test]
 fn owner107_usage_not_yet_charged_counts_against_the_balance() {
     let w = world_or_skip!();
@@ -956,7 +892,6 @@ fn owner107_usage_not_yet_charged_counts_against_the_balance() {
     let owed = spent();
     assert!(owed > Amount::ZERO);
 
-    // The ledger still shows the whole balance: the window is open, nothing is charged yet.
     available.set(worst + owed - Amount::from_scaled(1));
     let err = think(&x, &session.id, "owed-2", "plan", &messages());
     assert_eq!(refusal_code(&err), "agents.funds_insufficient");
@@ -975,8 +910,6 @@ fn owner107_usage_not_yet_charged_counts_against_the_balance() {
     assert_eq!(w.calls(), 2);
 }
 
-/// runtime.test.ts, "OWNER 107 …": "two runs at once whose worst cases together exceed the balance: exactly one starts,
-/// the other bills 0 and holds nothing".
 #[test]
 fn owner107_two_runs_at_once_over_the_balance_exactly_one_starts() {
     let w = world_or_skip!();
@@ -984,7 +917,6 @@ fn owner107_two_runs_at_once_over_the_balance_exactly_one_starts() {
     let m = w.metering(true);
     let rt = runtime_with(true, Some(Balance::of(worst + worst / 2)), 0);
     register(w.pool(), "twin", true, Some("1000"));
-    // Two sessions, so the agent's per-session cap is not what decides.
     let one = runtime::open_session(&w.x(&rt, &m), USER_A, "twin").unwrap();
     let two = runtime::open_session(&w.x(&rt, &m), USER_A, "twin").unwrap();
     let (r1, r2) = std::thread::scope(|s| {
@@ -1013,8 +945,6 @@ fn owner107_two_runs_at_once_over_the_balance_exactly_one_starts() {
     assert_eq!(w.ledger.balance(USER_A), "1000");
 }
 
-/// runtime.test.ts, "OWNER 107 …": "the agent’s cap applies even when the person’s own limit is higher: the lower of the
-/// two wins".
 #[test]
 fn owner107_the_agents_cap_applies_under_a_higher_own_limit_the_lower_wins() {
     let w = world_or_skip!();
@@ -1069,8 +999,6 @@ fn owner107_the_agents_cap_applies_under_a_higher_own_limit_the_lower_wins() {
     assert_eq!(keys, ["lower-1"]);
 }
 
-/// runtime.test.ts, "OWNER 107 …": "a replayed request id reads as a replay even when the balance is now short, and the
-/// engine is not called again".
 #[test]
 fn owner107_a_replayed_request_id_reads_as_a_replay_even_when_the_balance_is_short() {
     let w = world_or_skip!();
@@ -1091,8 +1019,6 @@ fn owner107_a_replayed_request_id_reads_as_a_replay_even_when_the_balance_is_sho
     assert_eq!(w.calls(), 1);
 }
 
-/// runtime.test.ts, "OWNER 107 …": "session.detail shows each usage window: open while running, settled once with its
-/// charge after close; never another person’s".
 #[test]
 fn owner107_session_detail_shows_each_window_open_then_settled_and_never_another_persons() {
     let w = world_or_skip!();
@@ -1154,8 +1080,6 @@ fn owner107_session_detail_shows_each_window_open_then_settled_and_never_another
     );
 }
 
-/// runtime.test.ts, "OWNER 107 …": "session.detail lists a run as running while the engine has not answered, then
-/// completed; a replay is still one run".
 #[test]
 fn owner107_session_detail_lists_a_run_running_then_completed_and_a_replay_is_one_run() {
     let w = world_or_skip!();
@@ -1206,7 +1130,6 @@ fn owner107_session_detail_lists_a_run_running_then_completed_and_a_replay_is_on
             assert!(std::time::Instant::now() < until, "the engine never parked");
             std::thread::sleep(std::time::Duration::from_millis(10));
         }
-        // The engine is parked at its door and has not answered: the run is already on record, and nothing is used yet.
         assert_eq!(held.call_count(), 1);
         let during = data(&query(&door, "session.detail", &session_input(&id), &me));
         assert!(!meter::has_request(w.pool(), &id, "detail-runs-1").unwrap());
@@ -1253,8 +1176,6 @@ fn owner107_session_detail_lists_a_run_running_then_completed_and_a_replay_is_on
     assert_eq!(held.call_count(), 1);
 }
 
-/// runtime.test.ts, "OWNER 107 …": "session.select keeps the selected session for the person on any device; another
-/// person’s session is not found and changes nothing".
 #[test]
 fn owner107_session_select_keeps_the_selection_on_any_device_and_another_persons_is_not_found() {
     let w = world_or_skip!();
@@ -1270,7 +1191,6 @@ fn owner107_session_select_keeps_the_selection_on_any_device_and_another_persons
         )
     };
     let door = w.door(plain(), true, w.gateway.clone(), SECRET);
-    // Two sign-ins of the same person: two devices.
     let phone = as_(USER_A, "55555555-5555-4555-8555-555555555555");
     let laptop = as_(USER_A, "66666666-6666-4666-8666-666666666666");
     assert_eq!(
@@ -1323,7 +1243,6 @@ fn owner107_session_select_keeps_the_selection_on_any_device_and_another_persons
 
 const PERSON_SID: &str = "33333333-3333-4333-8333-333333333333";
 
-/// The three requests a run door refuses: a key, a sub-account and a service on the person's request.
 fn delegated(secret: &str, path: &str, input: &Json) -> [Vec<(String, String)>; 3] {
     let scopes = &["agents:read", "agents:execute"];
     [
@@ -1352,8 +1271,6 @@ fn delegated(secret: &str, path: &str, input: &Json) -> [Vec<(String, String)>; 
     ]
 }
 
-/// runtime.test.ts, "OWNER 107 …": "the run doors take only the person: a delegated token or a service on the request
-/// is refused".
 #[test]
 fn owner107_the_run_doors_take_only_the_person() {
     let w = world_or_skip!();
@@ -1382,8 +1299,6 @@ fn owner107_the_run_doors_take_only_the_person() {
     }
 }
 
-/// runtime.test.ts, "OWNER 107 …": "only the person selects which session their history shows: a key, a sub-account or
-/// a service is refused and changes nothing".
 #[test]
 fn owner107_only_the_person_selects_which_session_their_history_shows() {
     let w = world_or_skip!();
@@ -1432,15 +1347,10 @@ fn owner107_only_the_person_selects_which_session_their_history_shows() {
     );
 }
 
-// ── operator agent log (opsLog) and kept transcripts ────────────────────────
-
-/// runtime.test.ts, "operator agent log (opsLog) and kept transcripts": "keeps an engine call’s prompt text while
-/// retention is on, its sha256 the row’s input digest; with retention 0 keeps none".
 #[test]
 fn a_kept_transcript_holds_the_prompt_while_retention_is_on_and_none_at_zero() {
     let w = world_or_skip!();
     let m = w.metering(true);
-    // \`history()\`: one executed engine call and one refused task, run with retention on.
     let kept = runtime_with(false, None, 1);
     let x = w.x(&kept, &m);
     let session = runtime::open_session(&x, USER_A, "probe").unwrap();
@@ -1474,7 +1384,6 @@ fn a_kept_transcript_holds_the_prompt_while_retention_is_on_and_none_at_zero() {
         .map(|b| format!("{b:02x}"))
         .collect();
     assert_eq!(sha, digest);
-    // The refused call ran nothing and keeps nothing.
     let all: i64 = c
         .query_one("SELECT count(*) FROM agents.agent_transcripts", &[])
         .unwrap()
@@ -1499,7 +1408,6 @@ const OPERATOR: &str = "44444444-4444-4444-8444-444444444444";
 const OPS_SID: &str = "55555555-5555-4555-8555-555555555555";
 const REASONS: [&str; 2] = ["TEST customer complaint", "TEST incident review"];
 
-/// \`SETTINGS\`: the owner's reasons, a limit of 50 and a retention of one day.
 fn ops_settings() -> Ops {
     Ops {
         reasons: Some(REASONS.iter().map(|r| (*r).to_owned()).collect()),
@@ -1509,7 +1417,6 @@ fn ops_settings() -> Ops {
     }
 }
 
-/// \`operatorCtx(scopes, extra)\`.
 fn operator_principal(
     scopes: &[&str],
     kid: Option<&str>,
@@ -1518,7 +1425,6 @@ fn operator_principal(
     principal(OPS_SECRET, OPERATOR, OPS_SID, scopes, kid, sub)
 }
 
-/// \`opsLog(settings)\`: the router with \`{ ...SETTINGS, ...settings }\`.
 fn ops_door(w: &World, edit: impl FnOnce(&mut Ops)) -> AgentsDoor {
     let mut ops = ops_settings();
     edit(&mut ops);
@@ -1544,7 +1450,6 @@ fn ops_call(door: &AgentsDoor, call: &str, input: &Json) -> (u16, Json) {
     }
 }
 
-/// A refusal's message and tRPC code.
 fn refused(answer: &(u16, Json)) -> (String, String) {
     let code = trpc_code(answer);
     match answer.1.get("error").and_then(|e| e.get("message")) {
@@ -1573,8 +1478,6 @@ fn sha256(text: &str) -> String {
         .collect()
 }
 
-/// \`history()\`: one executed engine call and one refused task for USER_A, run with retention on; the ran action's id,
-/// and the refused one's id and refusal code.
 fn history(w: &World) -> (String, String, String) {
     let m = w.metering(true);
     let rt = runtime_with(false, None, 1);
@@ -1603,14 +1506,13 @@ fn ids(page: &Json) -> Vec<String> {
 
 fn int(v: &Json, key: &str) -> i64 {
     match v.get(key) {
-        #[allow(clippy::cast_possible_truncation, reason = "a count")]
-        Some(Json::Number(n)) => *n as i64,
+        Some(Json::Number(n)) => {
+            service_kit::json::whole(*n).unwrap_or_else(|| panic!("{key} is not whole"))
+        }
         other => panic!("{key} is not a number: {other:?}"),
     }
 }
 
-/// runtime.test.ts, opsLog: "refuses every read by its code while the owner’s reasons are blank, a missing or unlisted
-/// reason, or a blank limit, and writes no audit row".
 #[test]
 fn ops_log_refuses_every_read_by_its_code_and_writes_no_audit_row() {
     let w = world_or_skip!();
@@ -1670,8 +1572,6 @@ fn ops_log_refuses_every_read_by_its_code_and_writes_no_audit_row() {
     assert_eq!(reads(&w), 0);
 }
 
-/// runtime.test.ts, opsLog: "lists one customer’s actions with tool and refusal code and no prompt text, writing one
-/// audit row per read, once per request id".
 #[test]
 fn ops_log_lists_one_customers_actions_with_one_audit_row_per_read_once_per_request_id() {
     let w = world_or_skip!();
@@ -1730,7 +1630,6 @@ fn ops_log_lists_one_customers_actions_with_one_audit_row_per_read_once_per_requ
         "{tools}"
     );
     assert!(!page.compact().contains("Where do I stake?"));
-    // The retried request writes no second row; a new request writes its own.
     assert_eq!(
         int(&data(&ops_call(&door, "actions", &read)), "auditRows"),
         1
@@ -1779,7 +1678,6 @@ fn ops_log_lists_one_customers_actions_with_one_audit_row_per_read_once_per_requ
         (1, 2)
     );
     assert_eq!(reads(&w), 2);
-    // Another customer's rows are not in this one's read, and their reads are counted apart.
     let other = data(&ops_call(
         &door,
         "actions",
@@ -1792,8 +1690,6 @@ fn ops_log_lists_one_customers_actions_with_one_audit_row_per_read_once_per_requ
     assert_eq!((ids(&other).len(), int(&other, "subjectReads")), (0, 1));
 }
 
-/// runtime.test.ts, opsLog: "answers reads of one customer’s log in flight at once, each with its own audit row, and
-/// refuses none".
 #[test]
 fn ops_log_answers_reads_in_flight_at_once_each_with_its_own_audit_row() {
     let w = world_or_skip!();
@@ -1834,7 +1730,6 @@ fn ops_log_answers_reads_in_flight_at_once_each_with_its_own_audit_row() {
         assert!((1..=40).contains(&n), "{n}");
     }
     assert_eq!(reads(&w), 40);
-    // The refused-and-tool read answered its own filter, not another read's.
     assert_eq!(ids(&data(&answers[6])), vec![refused_id]);
     let after = data(&ops_call(
         &door,
@@ -1849,7 +1744,6 @@ fn ops_log_answers_reads_in_flight_at_once_each_with_its_own_audit_row() {
         (int(&after, "auditRows"), int(&after, "subjectReads")),
         (1, 41)
     );
-    // One request sent twice at once still writes one audit row, and both answers carry it.
     let twice = read_input(&[
         ("userId", USER_A),
         ("reason", REASONS[0]),
@@ -1867,8 +1761,6 @@ fn ops_log_answers_reads_in_flight_at_once_each_with_its_own_audit_row() {
     assert_eq!(reads(&w), 42);
 }
 
-/// runtime.test.ts, opsLog: "filters by outcome and tool, flags a page past the owner’s limit, and exports the same
-/// rows as CSV".
 #[test]
 fn ops_log_filters_by_outcome_and_tool_flags_a_capped_page_and_exports_the_same_rows() {
     let w = world_or_skip!();
@@ -1938,8 +1830,6 @@ fn ops_log_filters_by_outcome_and_tool_flags_a_capped_page_and_exports_the_same_
     );
 }
 
-/// runtime.test.ts, opsLog: "opens a kept transcript for a reason, with the digest computed from its text; refuses blank
-/// or zero retention, an unknown action and an unkept call".
 #[test]
 fn ops_log_opens_a_kept_transcript_for_a_reason_and_refuses_what_is_not_kept() {
     let w = world_or_skip!();
@@ -2028,7 +1918,6 @@ fn ops_log_opens_a_kept_transcript_for_a_reason_and_refuses_what_is_not_kept() {
         ("transcript".to_owned(), ran.clone(), USER_A.to_owned(), 1)
     );
 
-    // Kept under a longer retention than today's, the text is not read past today's retention.
     let mut c = w.db.client();
     c.execute(
         "UPDATE agents.agent_transcripts SET stored_at = now() - interval '2 days', expires_at = now() + interval '1 day' WHERE action_id = $1::text::uuid",
@@ -2046,7 +1935,6 @@ fn ops_log_opens_a_kept_transcript_for_a_reason_and_refuses_what_is_not_kept() {
         ),
         digest
     );
-    // Past its expiry the text is never read.
     c.execute(
         "UPDATE agents.agent_transcripts SET stored_at = now() - interval '2 days', expires_at = now() - interval '1 day' WHERE action_id = $1::text::uuid",
         &[&ran],
@@ -2058,8 +1946,6 @@ fn ops_log_opens_a_kept_transcript_for_a_reason_and_refuses_what_is_not_kept() {
     );
 }
 
-/// runtime.test.ts, opsLog: "refuses a request id reused for another customer, reason or filter, and returns nothing for
-/// it".
 #[test]
 fn ops_log_refuses_a_request_id_reused_for_another_customer_reason_or_filter() {
     let w = world_or_skip!();
@@ -2102,7 +1988,6 @@ fn ops_log_refuses_a_request_id_reused_for_another_customer_reason_or_filter() {
             .collect();
     assert_eq!(rows, vec![(USER_A.to_owned(), REASONS[0].to_owned())]);
 
-    // Past the retry window the same request id is refused: a fresh read needs its own row.
     let key = log_read_key("actions", OPERATOR, "ops-log:reuse:stale");
     w.db.client()
         .execute(
@@ -2126,8 +2011,6 @@ fn ops_log_refuses_a_request_id_reused_for_another_customer_reason_or_filter() {
     assert_eq!(reads(&w), 2);
 }
 
-/// runtime.test.ts, opsLog: "purges every kept transcript past its expiry or older than today’s retention, on its own; 0
-/// keeps none and blank deletes nothing".
 #[test]
 fn ops_log_purge_deletes_what_is_past_expiry_or_retention_zero_keeps_none_blank_deletes_nothing() {
     let w = world_or_skip!();
@@ -2146,7 +2029,6 @@ fn ops_log_purge_deletes_what_is_past_expiry_or_retention_zero_keeps_none_blank_
     let (ran, _, _) = history(&w);
     assert_eq!(purge_expired_transcripts(pool, Some(1)).unwrap(), 0);
     age(&ran, "2 days", "- interval '1 day'");
-    // An engine call with retention 0 keeps nothing and leaves the purge to the timer.
     let m = w.metering(true);
     let rt = plain();
     let x = w.x(&rt, &m);
@@ -2156,18 +2038,15 @@ fn ops_log_purge_deletes_what_is_past_expiry_or_retention_zero_keeps_none_blank_
     assert_eq!(purge_expired_transcripts(pool, Some(1)).unwrap(), 1);
     assert_eq!(kept(&w), 0);
 
-    // Kept under a longer retention, a row older than today's goes before its own expiry.
     let longer = history(&w).0;
     age(&longer, "2 days", "+ interval '1 day'");
     assert_eq!(purge_expired_transcripts(pool, Some(3)).unwrap(), 0);
     assert_eq!(purge_expired_transcripts(pool, Some(1)).unwrap(), 1);
 
-    // Retention 0 keeps none: every kept row goes, however fresh.
     history(&w);
     assert_eq!(purge_expired_transcripts(pool, Some(1)).unwrap(), 0);
     assert_eq!(purge_expired_transcripts(pool, Some(0)).unwrap(), 1);
 
-    // A blank retention is not a value: it deletes nothing, a fresh row or one past its own expiry.
     let fresh = history(&w).0;
     let old = history(&w).0;
     age(&old, "9 days", "- interval '1 day'");
@@ -2185,7 +2064,6 @@ fn ops_log_purge_deletes_what_is_past_expiry_or_retention_zero_keeps_none_blank_
     assert_eq!(left, want);
 }
 
-/// runtime.test.ts, opsLog: "needs admin:read, and an audit row is never rewritten".
 #[test]
 fn ops_log_needs_admin_read_from_an_operators_own_session_and_an_audit_row_is_never_rewritten() {
     let w = world_or_skip!();
@@ -2200,7 +2078,6 @@ fn ops_log_needs_admin_read_from_an_operators_own_session_and_an_audit_row_is_ne
         trpc_code(&mutate(&door, "opsLog.actions", &read, &customer)),
         "FORBIDDEN"
     );
-    // Only an operator's own session reads: never a sub-account or an API key.
     for (kid, sub) in [
         (None, Some("66666666-6666-4666-8666-666666666666")),
         (Some("key-ops-log"), None),

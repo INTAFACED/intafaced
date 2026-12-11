@@ -1,29 +1,12 @@
-/**
- * D26-P2-05 / ADR D-S-13 — broken-promise vs socket inventory.
- *
- * `WIRING_SOCKETS` already classifies every unwired end. This module is the
- * **closed catalog matrix** a test can execute: every catalog key is listed as
- * live (both ends mounted), socket (Class A|C), or broken_promise (Class B).
- *
- * Absence from `WIRING_SOCKETS` is not enough. A new event that nobody lists
- * would otherwise go silent-live. `EVENT_BUS_MATRIX` is the pin — adding a
- * catalog key without a row here is a type error and a red test.
- *
- * Do not invent consumers here. Classify from `WIRING_SOCKETS`. Closing Class B
- * is owner scope (crewMemberCreated).
- */
-
 import { EVENT_CATALOG, WIRING_SOCKETS, type EventName, type SocketClass, type WiringSocket } from './catalog.js';
 
 export type WiringEnd = 'publisher' | 'subscriber';
 
-/** How an event end is accounted for in the completeness inventory. */
 export type EndDisposition =
   | { readonly kind: 'live' }
   | { readonly kind: 'socket'; readonly socketClass: 'A' | 'C'; readonly socket: WiringSocket }
   | { readonly kind: 'broken_promise'; readonly socketClass: 'B'; readonly socket: WiringSocket };
 
-/** How a catalog key (not an end) is accounted for. */
 export type CatalogDisposition =
   | { readonly kind: 'live' }
   | { readonly kind: 'socket'; readonly socketClass: 'A' | 'C' }
@@ -41,34 +24,19 @@ export interface CatalogKindRow {
 }
 
 export interface BusCompletenessInventory {
-  /** Every catalog event name, stable Object.keys order. */
   readonly events: readonly EventName[];
-  /** 2 × events.length rows — publisher and subscriber for each. */
   readonly ends: readonly EventEndRow[];
-  /** One row per catalog key — live | socket | broken_promise. */
   readonly catalog: readonly CatalogKindRow[];
-  /** Catalog keys classified live (neither end on WIRING_SOCKETS). */
   readonly live: readonly EventName[];
-  /** Class A or C — true sockets (record ahead / disclosed gap). */
   readonly sockets: readonly WiringSocket[];
-  /** Catalog keys whose missing end is a true socket. */
   readonly socketEvents: readonly EventName[];
-  /** Class B — promise with no delivery. Not a socket. */
   readonly brokenPromises: readonly WiringSocket[];
-  /** Catalog keys whose missing end is Class B. */
   readonly brokenPromiseEvents: readonly EventName[];
-  /** @deprecated Use `live`. Kept so older pins still compile. */
   readonly presumedFullyWired: readonly EventName[];
 }
 
 const ENDS: readonly WiringEnd[] = ['publisher', 'subscriber'];
 
-/**
- * Closed matrix: every `EventName` appears exactly once.
- *
- * Live means both ends are mounted in the code — not "a consumer we wish
- * existed". Socket / broken_promise rows must match `WIRING_SOCKETS`.
- */
 export const EVENT_BUS_MATRIX = {
   xpEarned: { kind: 'live' },
   rankUpdated: { kind: 'live' },
@@ -172,10 +140,6 @@ export const EVENT_BUS_MATRIX = {
   quantOrderFilled: { kind: 'live' },
 } as const satisfies Record<EventName, CatalogDisposition>;
 
-/**
- * ADR D-S-13: Class B is a broken promise; A and C are sockets.
- * An unclassified entry is a type error upstream (`WiringSocket.class`).
- */
 export function dispositionOf(socket: WiringSocket): EndDisposition {
   if (socket.class === 'B') {
     return { kind: 'broken_promise', socketClass: 'B', socket };
@@ -191,10 +155,6 @@ export function catalogDispositionOf(event: EventName): CatalogDisposition {
   return EVENT_BUS_MATRIX[event] as CatalogDisposition;
 }
 
-/**
- * Build the full broken-promise vs socket inventory from the catalog.
- * Pure data — no filesystem, no NATS. Safe to call from unit tests.
- */
 export function buildBusCompletenessInventory(): BusCompletenessInventory {
   const events = Object.keys(EVENT_CATALOG) as EventName[];
   const ends: EventEndRow[] = [];
@@ -215,10 +175,6 @@ export function buildBusCompletenessInventory(): BusCompletenessInventory {
     disposition: catalogDispositionOf(event),
   }));
 
-  // Prefer `!== 'B'` over `=== 'A' || === 'C'`: when the live catalog has no Class C
-  // rows, TypeScript narrows the const array's class union to 'A' | 'B' and rejects
-  // a `'C'` comparison as intentional-unreachability — which would break the
-  // day a Class C socket is added.
   const sockets = WIRING_SOCKETS.filter((s) => s.class !== 'B');
   const brokenPromises = WIRING_SOCKETS.filter((s) => s.class === 'B');
   const live = events.filter((event) => catalogDispositionOf(event).kind === 'live');
@@ -238,7 +194,6 @@ export function buildBusCompletenessInventory(): BusCompletenessInventory {
   };
 }
 
-/** Compact keys for pin assertions — same shape as event-wiring's Class B list. */
 export function brokenPromiseKeys(inventory = buildBusCompletenessInventory()): readonly string[] {
   return inventory.brokenPromises.map((s) => `${s.event}::${s.missing}`);
 }

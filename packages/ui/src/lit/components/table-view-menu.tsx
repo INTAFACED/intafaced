@@ -1,20 +1,11 @@
-/**
- * Owner: lane B2 (templates). A table's own settings key and its popover: which columns show, their order and
- * width, the sort keys after the first, and a filter per column. A dialog (Base UI's popover), not a menu: a desk turns its
- * one-key trading shortcuts off while focus is inside a dialog, so typing in a filter never places an order. Every word
- * arrives as a prop; the person's choices go out whole through `onChange`, as the table keeps them (`TableView`).
- */
 import * as React from 'react';
 import { ArrowDown, ArrowUp, Minus, Plus, SlidersHorizontal, X } from 'lucide-react';
 import { encodeSort, moveColumn, type ColumnFilter, type SortState, type SortType, type TableView } from '../../components/table-logic.js';
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from './b2-controls.js';
 import { Checkbox, Field, Select } from './index.js';
 
-/** The words of a table the person arranges. Each names its column, so every key says what it does on its own. */
 export interface TableViewWords {
-  /** The settings key's name, the same on every table ("Customise view"): no table's own words, which a key named by them would share. */
   key: string;
-  /** The settings' title and the key's description, given the table's caption ("Arrange Positions"). */
   open: (table: string) => string;
   columns: string;
   earlier: (column: string) => string;
@@ -23,32 +14,24 @@ export interface TableViewWords {
   narrower: (column: string) => string;
   resetWidths: string;
   sort: string;
-  /** A sort key in force, the way it runs: text A to Z or Z to A, a figure highest or lowest first. */
   sortSaid: (column: string, direction: 'asc' | 'desc', type: SortType) => string;
   reverseSort: (column: string) => string;
   removeSort: (column: string) => string;
-  /** The choice that adds the next sort key, and its empty option. */
   thenBy: string;
   noSort: string;
   filter: string;
   contains: (column: string) => string;
   from: (column: string) => string;
   to: (column: string) => string;
-  /** A filter in force, said on its chip ("Side: long", "Mark 90 to 100"). */
   filterSaid: (column: string, filter: ColumnFilter) => string;
-  /** The chip's key: takes that filter off. */
   removeFilter: (said: string) => string;
-  /** How many rows the filters leave ("2 of 5 shown"). */
   shown: (count: number, total: number) => string;
   clearFilters: string;
-  /** The body when the filters leave no row. */
   noMatch: string;
 }
 
-/** What a column can be filtered by: its text, or its figure between two bounds. */
 export type ColumnFilterKind = 'text' | 'range';
 
-/** A column as the menu lists it. */
 interface ViewColumn {
   key: string;
   label: string;
@@ -56,29 +39,23 @@ interface ViewColumn {
   sortType?: SortType;
 }
 
-/** A column's width steps and limits, in CSS pixels. */
 const WIDTH_STEP = 16;
 const WIDTH_MIN = 48;
 const WIDTH_MAX = 640;
 export const clampWidth = (px: number) => Math.min(WIDTH_MAX, Math.max(WIDTH_MIN, Math.round(px)));
 
 export interface TableViewMenuProps {
-  /** The table's caption, which names its key. */
   caption: string;
-  /** Every column the table has, in its own order (the hidden ones too). */
   columns: readonly ViewColumn[];
-  /** The free columns in the order shown (fixed ones never move). */
   freeOrder: readonly string[];
   value: TableView;
   sorts: readonly SortState[];
   filters: Readonly<Record<string, ColumnFilterKind>>;
   words: TableViewWords;
   onChange: (next: TableView) => void;
-  /** The shown columns' widths as drawn now, for a first Wider or Narrower. */
   measure: () => Record<string, number>;
 }
 
-/** The view without the field named, when it is left empty (a kept view holds no empty field). */
 function without<K extends keyof TableView>(view: TableView, key: K, value: TableView[K] | undefined): TableView {
   const next = { ...view };
   if (value === undefined) delete next[key];
@@ -86,14 +63,12 @@ function without<K extends keyof TableView>(view: TableView, key: K, value: Tabl
   return next;
 }
 
-/** Whether a filter holds anything typed, asked or not yet ("1." while a bound is typed is kept, and asks nothing). */
 function typed(filter: ColumnFilter): boolean {
   if ('has' in filter) return filter.has !== '';
   if ('in' in filter) return filter.in.length > 0;
   return Boolean(filter.min) || Boolean(filter.max);
 }
 
-/** The view with one column's filter set, or taken off when `filter` is null or holds nothing typed. */
 export function withFilter(view: TableView, key: string, filter: ColumnFilter | null): TableView {
   const all: Record<string, ColumnFilter> = { ...view.filter };
   if (filter && typed(filter)) all[key] = filter;
@@ -157,7 +132,7 @@ export function TableViewMenu({ caption, columns, freeOrder, value, sorts, filte
                     <button
                       type="button"
                       aria-label={words.narrower(label)}
-                      disabled={hidden.has(key)}
+                      disabled={hidden.has(key) || (value.w?.[key] ?? Infinity) <= WIDTH_MIN}
                       onClick={() => resize(key, -WIDTH_STEP)}
                     >
                       <Minus aria-hidden="true" />
@@ -165,7 +140,7 @@ export function TableViewMenu({ caption, columns, freeOrder, value, sorts, filte
                     <button
                       type="button"
                       aria-label={words.wider(label)}
-                      disabled={hidden.has(key)}
+                      disabled={hidden.has(key) || (value.w?.[key] ?? 0) >= WIDTH_MAX}
                       onClick={() => resize(key, WIDTH_STEP)}
                     >
                       <Plus aria-hidden="true" />

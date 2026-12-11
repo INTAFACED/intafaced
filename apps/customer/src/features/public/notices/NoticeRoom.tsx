@@ -1,16 +1,9 @@
-// volt-room: /notice
-// volt-room: /notice/:id
-// volt-room: /announcement/:id
 import { ReadingTemplate } from '@intafaced/ui/lit/templates';
 import { BreakingChangesNotice } from '../../developers';
 import { useSession } from '../../session';
 import { pagesCopy } from '../public-pages-copy';
 import { NoticeDetail, NoticeFeed } from './NoticeFeed';
 
-/**
- * /notice, /announcement and their detail pages, on the reading template: the published notice feed, read live. The feed
- * and each notice say their own loading, empty and failed lines, so the room itself is always ready.
- */
 export function NoticeRoom({ detail = false, id = null }: { detail?: boolean; id?: string | null }) {
   const copy = pagesCopy.useCopy();
   const { session } = useSession();

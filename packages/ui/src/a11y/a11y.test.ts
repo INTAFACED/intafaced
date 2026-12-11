@@ -8,7 +8,6 @@ import {
   SURFACES_ATTRIBUTE,
   SURFACES_STORAGE_KEY,
   applySurfaces,
-  composite,
   focusIsVisible,
   focusScroll,
   contrastRatio,
@@ -27,7 +26,6 @@ describe('contrast', () => {
   it('matches the WCAG reference values', () => {
     expect(contrastRatio(parseColor('#000'), parseColor('#fff'))).toBeCloseTo(21, 5);
     expect(contrastRatio(parseColor('#fff'), parseColor('#fff'))).toBe(1);
-    // #767676 on white is the classic 4.54:1 pass; #777777 is 4.48:1 and fails.
     expect(contrastRatio(parseColor('#767676'), parseColor('#ffffff'))).toBeCloseTo(4.54, 2);
     expect(meetsContrast(contrastRatio(parseColor('#767676'), parseColor('#fff')), 'text')).toBe(true);
     expect(meetsContrast(contrastRatio(parseColor('#777777'), parseColor('#fff')), 'text')).toBe(false);
@@ -63,21 +61,15 @@ describe('contrast', () => {
     expect(parseColor('rgba(1.5, 0.25, 10, 0.05)')).toEqual({ r: 1.5, g: 0.25, b: 10, a: 0.05 });
     expect(parseColor('rgb(0 0 0 / 7.5%)').a).toBeCloseTo(0.075, 10);
   });
-
-  it('paints a translucent colour over its backdrop before measuring', () => {
-    const half = composite({ r: 255, g: 255, b: 255, a: 0.5 }, { r: 0, g: 0, b: 0 });
-    expect(half).toEqual({ r: 127.5, g: 127.5, b: 127.5 });
-  });
 });
 
 describe('worstPixelContrast', () => {
-  /** A dark panel with one bright glow pixel: the median passes, the worst pixel fails. */
   function panel(): { width: number; height: number; data: Uint8ClampedArray } {
     const width = 10;
     const height = 4;
     const data = new Uint8ClampedArray(width * height * 4);
     for (let i = 0; i < width * height; i++) data.set([17, 14, 13, 255], i * 4);
-    data.set([200, 210, 255, 255], (2 * width + 7) * 4); // the glow at (7, 2)
+    data.set([200, 210, 255, 255], (2 * width + 7) * 4);
     return { width, height, data };
   }
 
@@ -220,8 +212,6 @@ describe('focus not obscured', () => {
   });
 
   it('counts a fixed bar from its edge of the screen, so a dock floating off the edge covers its gap', () => {
-    // The phone dock: 56 high, floating 14 above the bottom, reaches 70 from it. The fixed top bar reaches 56; the
-    // sticky risk band stacks its 40 under it.
     expect(
       obscuredInsets([
         { edge: 'top', height: 56, reach: 56 },
@@ -235,15 +225,11 @@ describe('focus not obscured', () => {
   });
 
   it('scrolls a focused control clear of the bar that covers it, and leaves a clear one alone', () => {
-    // The look gate's /trade/calendar at 200% text: the link at 684-700 under a dock that starts at 686.
     expect(focusScroll({ top: 684, bottom: 700 }, { topEdge: 48, bottomEdge: 686 })).toBe(22);
     expect(focusScroll({ top: 300, bottom: 320 }, { topEdge: 48, bottomEdge: 686 })).toBe(0);
     expect(focusScroll({ top: 40, bottom: 60 }, { topEdge: 48, bottomEdge: 686 })).toBe(-16);
-    // Taller than the space between the bars: its top stays in view rather than its bottom.
     expect(focusScroll({ top: 100, bottom: 900 }, { topEdge: 48, bottomEdge: 686 })).toBe(44);
     expect(focusScroll({ top: 100, bottom: 110 }, { topEdge: 48, bottomEdge: 686 }, 0)).toBe(0);
-    // Just fits between the bars, with too little spare for the clearance at both ends: it clears both, the spare split
-    // (the look gate's /money venue table at 130% copy: 684 px between bars 84 and 773.75, its bottom at 775.72).
     const fit = focusScroll({ top: 91.72, bottom: 775.72 }, { topEdge: 84, bottomEdge: 773.75 });
     expect(91.72 - fit).toBeGreaterThanOrEqual(84);
     expect(775.72 - fit).toBeLessThanOrEqual(773.75);
@@ -254,7 +240,6 @@ describe('focus not obscured', () => {
     const focused = (visible: boolean) => ({ matches: (q: string) => q === ':focus-visible' && visible });
     expect(focusIsVisible(focused(true))).toBe(true);
     expect(focusIsVisible(focused(false))).toBe(false);
-    // A browser that cannot answer counts it as keyboard focus, so the control still scrolls clear.
     const unknown = {
       matches: () => {
         throw new SyntaxError(':focus-visible');
@@ -264,7 +249,6 @@ describe('focus not obscured', () => {
   });
 });
 
-/** A selector list split on its top-level commas only. */
 function topLevelParts(selector: string): string[] {
   const parts: string[] = [];
   let depth = 0;

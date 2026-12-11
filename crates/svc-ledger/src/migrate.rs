@@ -1,22 +1,9 @@
-//! `svc-ledger migrate [--down]` (`services/svc-ledger/scripts/migrate.ts`): applies every `*.sql` in
-//! `crates/svc-ledger/migrations` (the TypeScript service's `drizzle` files, byte for byte, by the same names) in name
-//! order, tracked in `ledger.__migrations`, each file once; `--down` reverses every applied one. The `ledger` schema
-//! comes from the database bootstrap. The files are built into the binary.
-//!
-//! The ledger's runner is its own, not the kit's, because it guards the book:
-//! - each file and its record commit together under one advisory lock (`ledger.migrate`), so a crash or a second
-//!   runner cannot replay a half-applied file;
-//! - `0007_purposed_lock_kinds.sql` refuses to invent a purpose for an unnamed lock account;
-//! - `--down` runs in one transaction, refuses before reversing anything when an applied file has no `.down.sql`, and
-//!   refuses while `ledger.ledger_tx` holds any row.
-
 use std::io::Write;
 
 use postgres::{Client, NoTls, Transaction};
 
 use service_kit::pg::db_message;
 
-/// Every migration file, by name, as built into the binary.
 pub const FILES: [(&str, &str); 68] = [
     (
         "0000_ledger_init.down.sql",
@@ -292,14 +279,12 @@ pub const FILES: [(&str, &str); 68] = [
     ),
 ];
 
-/// The runner's default target when `DATABASE_URL` is unset, as the TypeScript runner's.
 pub const DEFAULT_URL: &str = "postgres://svc_ledger:svc_ledger@localhost:5433/intafaced";
 
 fn db(e: &postgres::Error) -> String {
     db_message(e)
 }
 
-/// The same key for up and down, so two runners cannot apply one file.
 fn lock(tx: &mut Transaction<'_>) -> Result<(), String> {
     tx.execute(
         "SELECT pg_advisory_xact_lock(hashtext('ledger.migrate')::bigint)",
@@ -309,7 +294,6 @@ fn lock(tx: &mut Transaction<'_>) -> Result<(), String> {
     .map_err(|e| db(&e))
 }
 
-/// Runs the built-in migrations against `url`, writing the runner's lines to `out`.
 pub fn run(url: &str, down: bool, out: &mut impl Write) -> Result<(), String> {
     let mut sql = Client::connect(url, NoTls).map_err(|e| db(&e))?;
     let result = apply(&mut sql, &FILES, down, out);
@@ -317,7 +301,6 @@ pub fn run(url: &str, down: bool, out: &mut impl Write) -> Result<(), String> {
     result
 }
 
-/// `runMigrations(sql, { migrationsDir, down })` over `files` (name, body), as the TypeScript runner reads a folder.
 pub fn apply(
     sql: &mut Client,
     files: &[(&str, &str)],
@@ -331,7 +314,6 @@ pub fn apply(
             .find(|(n, _)| *n == name)
             .map(|(_, body)| *body)
     };
-    // The bootstrap schema is owned by this service. Serialize tracking DDL too.
     let mut tx = sql.transaction().map_err(|e| db(&e))?;
     lock(&mut tx)?;
     tx.batch_execute(
@@ -351,7 +333,6 @@ pub fn apply(
     ups.sort_unstable();
 
     if down {
-        // One transaction owns the book check, every reversal, and its tracking row.
         let mut tx = sql.transaction().map_err(|e| db(&e))?;
         lock(&mut tx)?;
         let applied: Vec<String> = tx

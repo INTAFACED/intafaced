@@ -49,18 +49,10 @@ import { isZeroAddress } from '../chain/availability.js';
 import { feeRefusal } from './fee-relay.js';
 import { TokenBlockedError } from '../address-risk/trust-desk.js';
 
-/**
- * Router v2 swaps (D-swap-03, D-swap-intents-01, -02): how a token may be approved, the permits a person signs, the best
- * path with a chosen number of hops, and the one call the person's wallet sends. Every amount is read from the chain at
- * one block; nothing is invented and nothing posts to the ledger. A blank owner setting refuses by name.
- */
+const MAX_PATH_HOPS = 4;
+const MAX_PATH_CANDIDATES = 64;
 
-/** The most hops one path may have: a read bound of this service (each extra hop multiplies the paths read), not a limit. */
-export const MAX_PATH_HOPS = 4;
-/** The most candidate paths one request quotes: a read bound, so one request cannot flood the node. */
-export const MAX_PATH_CANDIDATES = 64;
-
-export const ROUTER_V2_ABI = parseAbi([
+const ROUTER_V2_ABI = parseAbi([
   'struct Swap { address[] path; address[] pools; uint256 amount; uint256 limit; uint256[] minOutPerHop; address to; uint256 deadline; uint8 pull; bool unwrapOut; }',
   'function exactIn(Swap p) payable returns (uint256)',
   'function exactOut(Swap p) payable returns (uint256)',
@@ -80,7 +72,6 @@ export const ROUTER_V2_ABI = parseAbi([
   'error NativeMismatch()',
   'error Reentrant()',
   'error ZeroAddress()',
-  // SovereignPermit's own errors pass through the router unchanged.
   'error SignatureExpired()',
   'error AmountOverPermit()',
   'error NonceUsed()',
@@ -90,7 +81,7 @@ export const ROUTER_V2_ABI = parseAbi([
   'error ExpirationInPast()',
   'error BadNonce()',
 ]);
-export const SOVEREIGN_PERMIT_ABI = parseAbi([
+const SOVEREIGN_PERMIT_ABI = parseAbi([
   'function allowance(address owner, address token, address spender) view returns (uint160 amount, uint48 expiration, uint48 nonce)',
 ]);
 const TOKEN_ABI = parseAbi([
@@ -136,15 +127,10 @@ export interface SwapV2Setting {
 export interface SwapV2Deps {
   client: () => PublicClient;
   chainId: () => number;
-  /** Router v2, SovereignPermit and the wrapped native token; null when any is unset (`protocol.router_v2_unset`). */
   setting: () => SwapV2Setting | null;
-  /** `PROTOCOL_PERMIT_LIFETIME_CAP_SECONDS`; null when blank (`protocol.permit.lifetime_unset`). */
   permitLifetimeCapSeconds: () => number | null;
-  /** The owner's slippage ceiling in bps; throws its own refusal when blank. */
   slippageCeilingBps: () => number;
-  /** The factory's pools, read from the chain; refuses by name when the factory is unset. */
   pairs: () => Promise<ProtocolSwapPairs>;
-  /** Refuses `protocol.token_blocked` when any token is on the blocklist (D-launch-listing-02). */
   routable: (tokens: readonly string[]) => Promise<void>;
   toTrpcError: (err: unknown) => TRPCError;
 }
@@ -167,7 +153,6 @@ async function head(client: PublicClient) {
   return { blockNumber: block.number, blockTime: block.timestamp };
 }
 
-/** The token's EIP-712 permit domain from EIP-5267, only when it names this chain and this token; else null. */
 async function nativePermitDomain(client: PublicClient, token: Address, chainId: number, owner: Address, blockNumber: bigint) {
   try {
     const [[, name, version, domainChain, verifying], nonce] = await Promise.all([
@@ -181,7 +166,6 @@ async function nativePermitDomain(client: PublicClient, token: Address, chainId:
   }
 }
 
-/** How `owner` may let router v2 move `token` now, with both allowances and the standing allowance, read at one block. */
 async function readApprovalRoute(deps: SwapV2Deps, owner: Address, token: Address): Promise<ProtocolApprovalRouteOutput> {
   const setting = requireSetting(deps);
   const client = deps.client();
@@ -212,12 +196,6 @@ async function readApprovalRoute(deps: SwapV2Deps, owner: Address, token: Addres
   };
 }
 
-/**
- * What the person signs for an approval. Exact: the token's own EIP-2612 permit for exactly `amount` to router v2,
- * usable until `expiresAt`. Standing: SovereignPermit's allowance for router v2 of `amount` until `expiresAt`, plus the
- * token-level approval of SovereignPermit for the same amount when it is short (the token's permit, or an approve
- * transaction for a token with none). Never unlimited. The owner's lifetime cap bounds both; blank refuses.
- */
 async function buildPermit(deps: SwapV2Deps, input: ProtocolBuildPermitInput): Promise<ProtocolBuildPermitOutput> {
   const setting = requireSetting(deps);
   const cap = deps.permitLifetimeCapSeconds();
@@ -310,8 +288,7 @@ async function buildPermit(deps: SwapV2Deps, input: ProtocolBuildPermitInput): P
   };
 }
 
-/** Every simple path of exactly `hops` pools from `tokenIn` to `tokenOut` (no token twice), at most MAX_PATH_CANDIDATES. */
-export function candidatePaths(
+function candidatePaths(
   pairs: ProtocolSwapPairs,
   tokenIn: Address,
   tokenOut: Address,
@@ -351,10 +328,6 @@ export function candidatePaths(
   return found;
 }
 
-/**
- * The blocklisted tokens among the pools' tokens other than the two ends, lowercased: the blocklist gate covers every token
- * a path names, so no path is walked through one. A store that cannot answer refuses, never routes unchecked.
- */
 async function blockedMiddles(deps: SwapV2Deps, pairs: ProtocolSwapPairs, input: ProtocolPathsInput): Promise<Set<string>> {
   if (input.hops < 2) return new Set();
   const ends = new Set([input.tokenIn.toLowerCase(), input.tokenOut.toLowerCase()]);
@@ -371,11 +344,6 @@ async function blockedMiddles(deps: SwapV2Deps, pairs: ProtocolSwapPairs, input:
   }
 }
 
-/**
- * The best path with exactly `hops` pools, quoted by router v2 at one block: the most out for exact input, the least in
- * for exact output. A multi-hop request with no hop limit refuses `dex.route.max_hops_unset`; more hops than the limit
- * refuses `dex.route.over_max_hops`.
- */
 export async function bestPath(deps: SwapV2Deps, input: ProtocolPathsInput): Promise<ProtocolPathOutput> {
   if (input.hops > 1 && input.maxHops === null)
     throw refuse('BAD_REQUEST', ROUTE_MAX_HOPS_UNSET, `A ${input.hops}-hop route needs a hop limit; none is set.`);
@@ -425,7 +393,6 @@ export async function bestPath(deps: SwapV2Deps, input: ProtocolPathsInput): Pro
     throw refuse('NOT_FOUND', ROUTE_NO_PATH, `No path of ${input.hops} hop(s) joins these tokens through pools that can quote the amount.`);
   const { index, amounts } = best as { index: number; amounts: readonly bigint[] };
   const { path, pools } = candidates[index]!;
-  // Exact in: amounts[i] is what hop i pays. Exact out: amounts[i] is what hop i is paid in, amounts[n] the output.
   const hopsOut = pools.map((pool, hop) => {
     const amountIn = input.kind === 'exact_in' ? (hop === 0 ? amount : amounts[hop - 1]!) : amounts[hop]!;
     const amountOut = input.kind === 'exact_in' ? amounts[hop]! : amounts[hop + 1]!;
@@ -444,7 +411,6 @@ export async function bestPath(deps: SwapV2Deps, input: ProtocolPathsInput): Pro
   };
 }
 
-/** The named refusal for a router v2 revert the simulation saw. */
 function simulationRefusal(err: unknown): TRPCError | null {
   let data: Hex | undefined;
   if (err instanceof BaseError) {
@@ -475,12 +441,6 @@ function refusalFor(name: string, args: readonly unknown[] | undefined): TRPCErr
   return refuse('CONFLICT', 'protocol.swap.simulation_reverted', `The swap would revert on chain (${name}).`);
 }
 
-/**
- * The router v2 call for one swap, its limits taken from a fresh read at the person's slippage: exact input sets a
- * minimum for every hop and for the total; exact output sets the most that may be paid. A signed permit goes in front of
- * the swap in one multicall. A deadline of zero or at or before the chain's time refuses; slippage above the owner's
- * ceiling refuses. With `simulate`, the call is run from the owner first and a revert refuses by name.
- */
 async function buildSwapV2(deps: SwapV2Deps, input: ProtocolBuildSwapV2Input): Promise<ProtocolBuildSwapV2Output> {
   const setting = requireSetting(deps);
   await deps.routable(input.path);
@@ -533,8 +493,6 @@ async function buildSwapV2(deps: SwapV2Deps, input: ProtocolBuildSwapV2Input): P
   let amountIn: bigint;
   let amountOut: bigint;
   if (input.kind === 'exact_in') {
-    // Each hop's minimum is the one the person saw, checked against this fresh read: never looser than the owner's
-    // ceiling allows, never above what the hop pays now. Absent, it is the fresh output less the slippage.
     if (input.minOutPerHop) {
       if (input.minOutPerHop.length !== quoted.length) throw refuse('BAD_REQUEST', 'protocol.swap.bad_path', 'One minimum per hop.');
       input.minOutPerHop.forEach((text, hop) => {
@@ -561,8 +519,6 @@ async function buildSwapV2(deps: SwapV2Deps, input: ProtocolBuildSwapV2Input): P
     amountIn = amount;
     amountOut = limit;
   } else {
-    // The most paid is the one the person saw, checked against this fresh read; absent, the fresh input plus the
-    // slippage, rounded up.
     const fresh = quoted[0]!;
     if (input.maxIn) {
       const maxIn = BigInt(input.maxIn);
@@ -633,8 +589,6 @@ async function buildSwapV2(deps: SwapV2Deps, input: ProtocolBuildSwapV2Input): P
   if (input.simulate) {
     try {
       await client.call({ account: getAddress(input.owner), to: setting.router, data, value });
-      // The gas limit the wallet sends with: what the call used now plus a fifth, so a price that moves before it is
-      // mined makes the swap revert on chain (nothing moves) instead of the wallet refusing to send it.
       gas = ((await client.estimateGas({ account: getAddress(input.owner), to: setting.router, data, value })) * 6n) / 5n;
     } catch (err) {
       const named = simulationRefusal(err);
@@ -663,7 +617,6 @@ async function buildSwapV2(deps: SwapV2Deps, input: ProtocolBuildSwapV2Input): P
   };
 }
 
-/** The procedures, spread into `amm`. Each refusal keeps its code; a chain failure is shaped by the router's own mapper. */
 export function createSwapV2Procedures(deps: SwapV2Deps) {
   const run = async <T>(work: () => Promise<T>): Promise<T> => {
     try {
@@ -673,7 +626,6 @@ export function createSwapV2Procedures(deps: SwapV2Deps) {
     }
   };
   return {
-    /** Router v2's deployment on this network and the owner's permit lifetime cap. */
     v2Settings: mountProtocolRecord(PROTOCOL_AMM_V2_SETTINGS, () =>
       run(async () => {
         const setting = requireSetting(deps);
@@ -693,7 +645,6 @@ export function createSwapV2Procedures(deps: SwapV2Deps) {
         };
       }),
     ),
-    /** Whether the token has its own permit, works through SovereignPermit, or needs an approve transaction. */
     approvalRoute: mountProtocolRecord(PROTOCOL_AMM_APPROVAL_ROUTE, ({ input }) =>
       run(() => readApprovalRoute(deps, getAddress(input.owner), getAddress(input.token))),
     ),

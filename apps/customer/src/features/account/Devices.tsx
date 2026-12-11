@@ -16,11 +16,6 @@ import { useMounted } from '../../shared/outside';
 
 const LIMIT = 100;
 
-/**
- * Devices in Security (slice I-signin-sessions-05): one row per sign-in with browser, country and last activity, sign out one
- * device, or all the others at once. Signing out is not a security-weakening change, so there is no confirmation code; "all
- * others" asks once. The device you are on is never signed out here.
- */
 export function Devices({ onChanged }: { onChanged?: () => void }) {
   const { t, languageFor } = copy.useCopy();
   const { api, userId } = useSession();
@@ -61,7 +56,6 @@ export function Devices({ onChanged }: { onChanged?: () => void }) {
   const devices = byFamily(resource.data.sessions);
   const others = devices.filter((device) => !device.isCurrent).length;
   const now = Date.now();
-  // A device not used for a day folds behind "Show more" (journey J-identity-06 #1); this device never folds.
   const idle = (device: (typeof devices)[number]) => !device.isCurrent && idleSince(device.lastUsedAt, now);
   const folded = devices.filter(idle).length;
   const shown = showIdle ? devices : devices.filter((device) => !idle(device));

@@ -35,7 +35,6 @@ export function useResource<T>(
   return { resource: state.key === effectiveKey ? state.resource : { status: 'loading' }, reload };
 }
 
-/** A load that never answers: the resource stays loading until its key changes (the effect aborts and loads again). */
 export function held<T>(): Promise<ApiResult<T>> {
   return new Promise<ApiResult<T>>(() => {});
 }

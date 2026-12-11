@@ -1,10 +1,3 @@
-/**
- * Account closure. Request, cooling-off, cancel, then a job finalises.
- *
- * Closing is not erasure. This service does not call p2p data.erase and does
- * not remove users, profiles, ledger rows, trade rows, or p2p rows.
- * Reopening is an operator decision outside this job.
- */
 import type { ActionApprovalConsumeInput } from '@intafaced/contracts';
 import { customerStepUpPayloadHash } from '@intafaced/contracts/customer-step-up';
 import type { Sql } from 'postgres';
@@ -12,8 +5,8 @@ import { ActionApprovalError } from '../auth/action-approval-service.js';
 import { userCopy } from '../user-copy.js';
 import type { ClosureBalance, ClosureBlocker, ClosureCheckResult } from './closure-client.js';
 
-export const CLOSE_SCOPE = 'identity.step_up.close_account';
-export const CLOSE_LIMIT_MAX = 200;
+const CLOSE_SCOPE = 'identity.step_up.close_account';
+const CLOSE_LIMIT_MAX = 200;
 const DAY_MS = 86_400_000;
 
 export type ClosureStatus = 'requested' | 'cancelled' | 'blocked' | 'closed';
@@ -96,7 +89,7 @@ function postgresCode(err: unknown): string | undefined {
   return typeof code === 'string' ? code : undefined;
 }
 
-export function publishedCoolingOffDays(value: number | undefined): number | undefined {
+function publishedCoolingOffDays(value: number | undefined): number | undefined {
   if (value === undefined) return undefined;
   if (!Number.isInteger(value) || value < 1 || value > 90) return undefined;
   return value;
@@ -204,10 +197,6 @@ export class AccountClosureService {
     throw new ClosureError('identity.close_nothing_open');
   }
 
-  /**
-   * What still stands in the way, read now: the same checks `request` runs, without spending a step-up or writing anything.
-   * An unreadable money service refuses (`close_check_unavailable`), never an empty list.
-   */
   async check(input: {
     userId: string;
     apiKey: boolean;
@@ -230,8 +219,6 @@ export class AccountClosureService {
     `;
     const row = rows[0];
     if (!row) return null;
-    // Staff can reopen a customer-closed account (J-ops-console-04 #7). The finished closure stays as history, but it is
-    // not the account's state once the account is open again.
     if (row.status === 'closed') {
       const users = await this.deps.sql<Array<{ status: string }>>`SELECT status FROM users WHERE id = ${userId}`;
       if (users[0]?.status !== 'closed') return null;

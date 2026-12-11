@@ -3,35 +3,26 @@ import { Button } from '@intafaced/ui/lit';
 import { DecimalInput, Dialog } from '@intafaced/ui/lit/templates';
 import { StepUpConfirm } from '../../../money';
 import { displayAmount } from '../../../../shared/money';
-import type { createRoomApi, GridBot, GridWithdrawal } from './api';
+import type { GridBot, GridWithdrawal, RoomApi } from './api';
 import { roomCopy } from './copy';
-import type { Failure } from './guard';
+import { type Failure, newRequestKey } from './guard';
 import { KeyValue } from './kit';
 import { AccountBadge, RefusalNote } from './parts';
 
-// One key per withdrawal intent: kept while a reply is lost, so a resend is the same withdrawal; renewed after any answer.
-const newRequestKey = () => `withdraw-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
-
-/**
- * Withdraw grid profit (CB-bots-05; J-copy-bots-otc-14 #7). The person names an amount, confirms it with a passkey or
- * authenticator code for exactly that amount (identity's step-up), and the service checks the owner's daily cap and the
- * profit the bot holds. Every refusal is the service's own code in words; the receipt is the stored withdrawal row.
- */
-export function GridWithdraw({ bot, api, onDone }: { bot: GridBot; api: ReturnType<typeof createRoomApi>; onDone: () => void }) {
+export function GridWithdraw({ bot, api, onDone }: { bot: GridBot; api: RoomApi; onDone: () => void }) {
   const { t } = roomCopy.useCopy();
   const [open, setOpen] = useState(false);
   const [amount, setAmount] = useState('');
-  const [requestId, setRequestId] = useState(newRequestKey);
+  const [requestId, setRequestId] = useState(() => newRequestKey('withdraw'));
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<Failure | null>(null);
   const [receipt, setReceipt] = useState<GridWithdrawal | null>(null);
-  // The confirmation is for one amount: a changed amount needs a new one.
   const [confirmFor, setConfirmFor] = useState<string | null>(null);
   const asset = bot.quoteAsset;
 
   const reset = () => {
     setAmount('');
-    setRequestId(newRequestKey());
+    setRequestId(newRequestKey('withdraw'));
     setFailure(null);
     setReceipt(null);
     setConfirmFor(null);
@@ -50,8 +41,7 @@ export function GridWithdraw({ bot, api, onDone }: { bot: GridBot; api: ReturnTy
     }
     setFailure(result);
     setConfirmFor(null);
-    // A lost reply keeps the key, so the resend reads the same withdrawal; any definite answer starts a new one.
-    if (result.reason !== 'uncertain') setRequestId(newRequestKey());
+    if (result.reason !== 'uncertain') setRequestId(newRequestKey('withdraw'));
   }
 
   return (

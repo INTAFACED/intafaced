@@ -1,26 +1,3 @@
-/**
- * Pre-liquidation stop (D-margin-04, `derivatives-margin-risk-021`; J-derivatives-06 #5).
- *
- * The trader sets a maintenance level (a margin ratio: maintenance over equity, as a percent below 100) on one isolated
- * position. Setting it places the close order at once: one reduce-only stop-market order for the whole position,
- * resting in the trader's conditional orders, triggered on the mark at which the ratio reaches the level (the same
- * ladder and depth as the liquidation price). Each tick moves that trigger and size with the position (margin added
- * or taken, funding), and fires that same order when the ratio reaches the level, which is the mark reaching the
- * trigger on fresh figures. The conditional tick never fires it, so a trigger left over from before a margin change
- * cannot close the position early. Cancelling the close order clears the stop.
- * Blank means no stop: it is a convenience, and the platform's own liquidation still runs.
- *
- * Refusals: a level at or above 100% would act only after the liquidation (`trade.risk_stop_invalid`); a level the
- * ratio has already reached would close the position at once (`trade.risk_stop_reached`); a ratio the service cannot
- * work out now is not guessed (`trade.risk_stop_ratio_unknown`); with the trigger job off nothing would ever act on it
- * (`trade.conditional_trigger_off`).
- *
- * Crash safety: the close order's client id is `risk-stop:<position>:<generation>`, named on the stop row when it is
- * set; a crash before the order is written leaves the id named, and the next tick writes it. The tick claims a row
- * (armed -> fired) on its generation before it fires, and firing claims the resting order (armed -> triggered) once,
- * so the order the trader saw is the one that closes and two claims never both place. A crash after the claim replays
- * on the next tick. A new level is a new generation: the earlier close order comes off, and its id is never reused.
- */
 import { SCALE, formatAmount, parseAmount, type Amount } from '@intafaced/ledger-client';
 import type { Sql } from 'postgres';
 import { FuturesError, type RiskStopFigures } from './position-service.js';
@@ -28,35 +5,27 @@ import type { ConditionalOrderView } from './conditional-orders/service.js';
 import { CONDITIONAL_FINAL, RISK_STOP_CLIENT_PREFIX } from './conditional-orders/validate.js';
 
 const ONE = SCALE;
-/** A close order in one of these states will not change again. */
 const HUNDRED = 100n;
 
-export const RISK_STOP_INVALID = 'trade.risk_stop_invalid';
-export const RISK_STOP_REACHED = 'trade.risk_stop_reached';
-export const RISK_STOP_RATIO_UNKNOWN = 'trade.risk_stop_ratio_unknown';
-export const RISK_STOP_CLOSING = 'trade.risk_stop_closing';
-export const RISK_STOP_ISOLATED_ONLY = 'trade.risk_stop_isolated_only';
-export const RISK_STOP_TRIGGER_OFF = 'trade.conditional_trigger_off';
-export const RISK_STOP_PRICE_UNKNOWN = 'trade.risk_stop_price_unknown';
+const RISK_STOP_INVALID = 'trade.risk_stop_invalid';
+const RISK_STOP_REACHED = 'trade.risk_stop_reached';
+const RISK_STOP_RATIO_UNKNOWN = 'trade.risk_stop_ratio_unknown';
+const RISK_STOP_CLOSING = 'trade.risk_stop_closing';
+const RISK_STOP_ISOLATED_ONLY = 'trade.risk_stop_isolated_only';
+const RISK_STOP_TRIGGER_OFF = 'trade.conditional_trigger_off';
+const RISK_STOP_PRICE_UNKNOWN = 'trade.risk_stop_price_unknown';
 
 export type RiskStopStatus = 'none' | 'armed' | 'fired' | 'ended';
 
 export interface RiskStopView {
   readonly positionId: string;
   readonly status: RiskStopStatus;
-  /** The level as a percent of margin ratio ("50" = close when maintenance is half of equity); null with no stop. */
   readonly level: string | null;
-  /** The position's margin ratio now, as a percent, from the same figures as the positions list. */
   readonly marginRatio: string | null;
   readonly marginRatioReason: string | null;
-  /** The mark at which the ratio reaches the level: where the close order is placed. */
   readonly triggerPrice: string | null;
   readonly triggerPriceReason: string | null;
   readonly liquidationPrice: string | null;
-  /**
-   * The stop's close order: one reduce-only stop-market order for the whole position, resting (`armed`) from the
-   * moment the stop is set, triggered on the mark at `triggerPrice`; once fired, its book order.
-   */
   readonly closeOrder: {
     readonly clientOrderId: string;
     readonly status: string;
@@ -72,7 +41,6 @@ interface StopRow {
   position_id: string;
   user_id: string;
   level: string | null;
-  /** `done`: the close order a fired stop placed has ended; shown as fired, no longer read by the tick. */
   status: 'armed' | 'fired' | 'done' | 'cleared' | 'ended';
   generation: number;
   client_request_id: string;
@@ -84,7 +52,6 @@ interface StopRow {
 
 export interface RiskStopDeps {
   readonly sql: Sql;
-  /** True only while the conditional-order tick is scheduled and closes go through the book. */
   readonly triggerScheduled: boolean;
   figures(userId: string, positionId: string, level: Amount | null): Promise<RiskStopFigures>;
   fire(input: {
@@ -96,12 +63,7 @@ export interface RiskStopDeps {
     mark: Amount | null;
     clientOrderId: string;
   }): Promise<ConditionalOrderView>;
-  /** The stop's close order, by its client id; null when it was not written yet. */
   closeOrder(userId: string, clientOrderId: string): Promise<ConditionalOrderView | null>;
-  /**
-   * Keeps the stop's close order resting as the stop stands: other armed close orders of earlier stops on the position
-   * come off, and the current one (when named) is written if missing and, while armed, follows the trigger and size.
-   */
   sync(input: {
     userId: string;
     marketId: string;
@@ -114,7 +76,6 @@ export interface RiskStopDeps {
   }): Promise<ConditionalOrderView | null>;
 }
 
-/** A percent as a ratio, exact to 18 places, or a typed refusal. Strictly between 0 and 100. */
 function levelFromPercent(raw: unknown): Amount {
   if (typeof raw !== 'string' || !/^\d+(\.\d+)?$/.test(raw.trim())) {
     throw new FuturesError('level must be a percent as a decimal string, for example "50"', RISK_STOP_INVALID, 400);
@@ -142,7 +103,6 @@ function percentOf(ratio: Amount): string {
   return formatAmount(ratio * HUNDRED);
 }
 
-/** The ratio reached the level, or equity is gone (the position is past its liquidation level). */
 function riskStopReached(figures: Pick<RiskStopFigures, 'marginRatio' | 'ratioReason'>, level: Amount): boolean {
   if (figures.marginRatio === null) return figures.ratioReason === 'equity_not_positive';
   return figures.marginRatio >= level;
@@ -210,7 +170,6 @@ export function createRiskStopService(deps: RiskStopDeps) {
     const id = positionId.trim();
     if (!id) throw new FuturesError('position id is required', 'trade.bad_request', 400);
     const row = await rowOf(userId, id);
-    // The position read refuses a position that is not this user's (404), with or without a stop.
     return view(userId, id, row, await deps.figures(userId, id, levelOf(row)));
   }
 
@@ -221,7 +180,6 @@ export function createRiskStopService(deps: RiskStopDeps) {
     const clearing = input.level === null;
     const level = clearing ? null : levelFromPercent(input.level);
     const existing = await rowOf(userId, id);
-    // The same request again answers with the stop as it stands, and arms nothing twice.
     if (existing && existing.client_request_id === clientRequestId) return view(userId, id, existing);
     if (!clearing && !deps.triggerScheduled) {
       throw new FuturesError(
@@ -238,7 +196,6 @@ export function createRiskStopService(deps: RiskStopDeps) {
         throw new FuturesError('the stop is closing this position now', RISK_STOP_CLOSING, 409);
       }
     }
-    // Every write below is on the row exactly as read here: a tick that claimed it meanwhile wins, and this set refuses.
     const seenGeneration = existing?.generation ?? 0;
     const seenStatus = existing?.status ?? null;
     const raced = () =>
@@ -288,7 +245,6 @@ export function createRiskStopService(deps: RiskStopDeps) {
         409,
       );
     }
-    // The close order's client id names the stop's generation, so a stop set again never reuses an earlier close.
     const [row] = await sql<StopRow[]>`
       INSERT INTO trade.futures_risk_stops (position_id, user_id, level, status, generation, client_request_id, close_client_order_id)
       VALUES (${id}, ${userId}, ${formatAmount(level!)}, 'armed', 1, ${clientRequestId}, ${closeId(id, 1)})
@@ -307,8 +263,6 @@ export function createRiskStopService(deps: RiskStopDeps) {
       RETURNING *
     `;
     if (!row) throw raced();
-    // The close order rests from now on. A crash before it is written leaves the stop armed with its id named, and the
-    // next tick writes it; the earlier stop's close order comes off in the same call.
     await deps.sync({
       userId,
       marketId: figures.marketId,
@@ -322,11 +276,6 @@ export function createRiskStopService(deps: RiskStopDeps) {
     return view(userId, id, row, figures);
   }
 
-  /**
-   * One tick: every armed stop whose ratio reached its level is claimed and closes its position; a stop claimed before
-   * a crash places its close again under the same client id. One row's error never stops the others; the first is
-   * thrown at the end for the job to report.
-   */
   async function evaluate(input: { enabled: boolean }): Promise<{ fired: number }> {
     if (input.enabled !== true) return { fired: 0 };
     let failure: unknown = null;
@@ -341,8 +290,6 @@ export function createRiskStopService(deps: RiskStopDeps) {
     for (const row of rows) {
       try {
         if (row.position_status !== 'open' && row.status === 'armed') {
-          // The position closed or was liquidated some other way (only this tick fires the stop's close order, and a
-          // fired stop is no longer armed): the stop has ended, and its resting close order comes off with it.
           await sql`
             UPDATE trade.futures_risk_stops SET status = 'ended', updated_at = now()
             WHERE position_id = ${row.position_id} AND status = 'armed' AND generation = ${row.generation}
@@ -360,12 +307,8 @@ export function createRiskStopService(deps: RiskStopDeps) {
           continue;
         }
         if (row.status === 'fired') {
-          // Claimed on an earlier tick. A crash may have come before its close order was fired: fire it now. Once it has
-          // ended, the stop is done and no later tick reads it.
           const close = row.close_client_order_id ? await deps.closeOrder(row.user_id, row.close_client_order_id) : null;
           if (close && close.status === 'cancelled' && close.closeOrderId == null) {
-            // The trader took the close order off after the claim and before it reached the book: nothing closed, so
-            // the stop is cleared with it rather than read as fired.
             await sql`
               UPDATE trade.futures_risk_stops SET status = 'cleared', level = NULL, updated_at = now()
               WHERE position_id = ${row.position_id} AND status = 'fired' AND generation = ${row.generation}
@@ -376,7 +319,6 @@ export function createRiskStopService(deps: RiskStopDeps) {
               WHERE position_id = ${row.position_id} AND status = 'fired' AND generation = ${row.generation}
             `;
           } else if ((!close || close.status === 'armed') && row.close_client_order_id) {
-            // Claimed, and its close order not fired yet (missing, or still resting): fire it now, once.
             const figures = await deps.figures(row.user_id, row.position_id, null);
             await deps.fire({
               userId: row.user_id,
@@ -394,7 +336,6 @@ export function createRiskStopService(deps: RiskStopDeps) {
         const figures = await deps.figures(row.user_id, row.position_id, level);
         const clientOrderId = row.close_client_order_id ?? closeId(row.position_id, row.generation);
         if (row.close_client_order_id == null) {
-          // A stop armed before close orders rested: its close order's id is named on it now, then written below.
           await sql`
             UPDATE trade.futures_risk_stops SET close_client_order_id = ${clientOrderId}
             WHERE position_id = ${row.position_id} AND status = 'armed' AND generation = ${row.generation}
@@ -403,8 +344,6 @@ export function createRiskStopService(deps: RiskStopDeps) {
         }
         const close = await deps.closeOrder(row.user_id, clientOrderId);
         if (close && close.status === 'cancelled') {
-          // The close order came off without the stop: the position went (the stop has ended), or the trader cancelled
-          // it (the stop is cleared with it, so no stop is shown that would not act).
           const next = close.cancelReason === 'position_gone' ? 'ended' : 'cleared';
           await sql`
             UPDATE trade.futures_risk_stops
@@ -414,8 +353,6 @@ export function createRiskStopService(deps: RiskStopDeps) {
           continue;
         }
         if (!riskStopReached(figures, level)) {
-          // Still resting: its trigger follows the mark at which the ratio reaches the level now (margin added or
-          // taken, funding), and its size the position's; a missing order is written.
           await deps.sync({
             userId: row.user_id,
             marketId: figures.marketId,
@@ -428,8 +365,6 @@ export function createRiskStopService(deps: RiskStopDeps) {
           });
           continue;
         }
-        // The ratio reached the level on fresh figures: the stop is claimed as fired, and its own close order closes the
-        // position.
         const claimed = await sql<{ position_id: string }[]>`
           UPDATE trade.futures_risk_stops
           SET status = 'fired',

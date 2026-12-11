@@ -1,5 +1,3 @@
-// volt-room: /pay/network
-// volt-room: portal:network
 import { useState } from 'react';
 import { Field } from '@intafaced/ui/lit';
 import { useResource, type Resource } from '../../../../../shared/resource';
@@ -17,12 +15,10 @@ import { bpsPercent, isPlatformAccount, nodeName, parsePercentToBps } from '../a
 import type { SubMerchant } from '../account/schemas';
 import { NotPlatform } from './NotPlatform';
 
-/** `/pay/network` on the record-list template, for the account the access resolved. */
 export function NetworkRoom({ portal, mode }: { portal: PortalApi; mode: string | null }) {
   return <RecordListRoom>{({ merchantId }) => ({ list: <Network portal={portal} merchantId={merchantId} mode={mode} /> })}</RecordListRoom>;
 }
 
-/** `/pay/network`: the businesses under this platform account, and a way to add one. */
 function Network({ portal, merchantId, mode }: { portal: PortalApi; merchantId: string; mode: string | null }) {
   const { canOwnerWrite } = useMerchantAccess();
   const subs = useResource((s) => portal.subList(merchantId, s), `portal:subs:${merchantId}`);

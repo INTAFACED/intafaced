@@ -13,7 +13,6 @@ export interface KycQueueRow {
   readonly reviewedAt: null;
   readonly expiresAt: string | null;
   readonly createdAt: string;
-  /** True when the account has an undecided sanctions screening match (`trading_checks.outcome = 'held'`). */
   readonly screeningHeld: boolean;
 }
 
@@ -49,7 +48,7 @@ function iso(value: unknown): value is string {
   return typeof value === 'string' && Number.isFinite(Date.parse(value));
 }
 
-export function parseKycQueueRow(value: unknown): KycQueueRow | null {
+function parseKycQueueRow(value: unknown): KycQueueRow | null {
   if (value == null || typeof value !== 'object' || Array.isArray(value)) return null;
   const row = value as Record<string, unknown>;
   if (typeof row.id !== 'string' || !UUID.test(row.id)) return null;

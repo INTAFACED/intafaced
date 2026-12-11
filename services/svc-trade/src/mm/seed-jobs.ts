@@ -1,17 +1,3 @@
-/**
- * Market-maker seed job assembly (trade.mm-bot residual).
- *
- * Default OFF. Never invents mid, markets, or inventory.
- * Seeds only when book depth is empty (honest reseed guard).
- * Mid comes from injected midSource (env map / oracle) — null → skip.
- *
- * Cancel/reseed lifecycle (A-TRADE-MM-2):
- * - Tracks last seed run per market.
- * - On empty book: cancel the prior run, then seed with a NEW runId (hold keys
- *   are per-order and idempotent). A true engine cancel releases the remaining
- *   hold. A not-cancelled answer leaves a positive hold for the fill.
- * - Prior cancel indeterminate → skip reseed this tick (no free book risk).
- */
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 import type { LedgerClient } from '@intafaced/ledger-client';
@@ -31,14 +17,8 @@ import {
   type SeedTradableMarket,
 } from './seed-market.js';
 
-/**
- * A market's last seed run. `version` is the operator row it was placed from (absent for an environment run), so a newly
- * approved version cancels the run before it places; the assets let a run be cancelled after its market leaves the
- * configuration.
- */
 export type MmSeedLastRun = { runId: string; levels: number; version?: string; baseAsset?: string; quoteAsset?: string };
 
-/** Load durable last-run map. Corrupt/missing → empty (never invent runs). */
 export function loadMmSeedLastRun(path: string | undefined): Map<string, MmSeedLastRun> {
   const out = new Map<string, MmSeedLastRun>();
   if (path == null || path.trim() === '') return out;
@@ -61,9 +41,7 @@ export function loadMmSeedLastRun(path: string | undefined): Map<string, MmSeedL
           : {}),
       });
     }
-  } catch {
-    /* missing or corrupt — start empty */
-  }
+  } catch {}
   return out;
 }
 
@@ -74,9 +52,7 @@ export function saveMmSeedLastRun(path: string | undefined, map: Map<string, MmS
     const obj: Record<string, MmSeedLastRun> = {};
     for (const [k, v] of map) obj[k] = v;
     writeFileSync(path, `${JSON.stringify(obj, null, 2)}\n`, 'utf8');
-  } catch {
-    /* best-effort — in-memory still works this process */
-  }
+  } catch {}
 }
 
 export interface MmSeedTarget {
@@ -86,84 +62,38 @@ export interface MmSeedTarget {
 }
 
 export interface MmSeedJobsConfig {
-  /** Master kill — false = host created, no intervals. */
   enabled: boolean;
-  /** Tick interval when enabled. Unset/invalid = refuse to schedule. */
   intervalMs?: number | null;
-  /** Null/unset → jobs stay unscheduled (`trade.mm_seed_bps_unset`). Never invent 10. */
   halfSpreadBps: number | null;
-  /** Null/unset → jobs stay unscheduled (`trade.mm_seed_bps_unset`). Never invent 10. */
   stepBps: number | null;
   levels: number;
   qtyPerLevel: string;
-  /**
-   * Explicit markets to seed. Empty = job not scheduled even when enabled
-   * (never invent a market list).
-   */
   targets: readonly MmSeedTarget[];
 }
 
 export interface MmSeedJobsDeps {
   ledger: Pick<LedgerClient, 'balance'> & RecipePoster;
   matching: Pick<MatchingClient, 'submit' | 'depth' | 'cancel'>;
-  /**
-   * Accepted configured/venue mid for a market. Null or unsealed → skip.
-   */
   midSource: (marketId: string) => AcceptedMmMid | null | Promise<AcceptedMmMid | null>;
-  /**
-   * Catalog row for assertTradable (same gate as placeOrder). Null → skip
-   * that market — never invent active/spot to bypass the gate (handoff §7).
-   */
   marketFor: (marketId: string) => (SeedTradableMarket | Market) | null | Promise<(SeedTradableMarket | Market) | null>;
   marketLifecycle?: MarketLifecyclePort;
   now?: () => Date;
-  /**
-   * Mirrors TRADE_FUTURES_ENABLED. Passed through to seedMarket / assertTradable.
-   * Default false when omitted.
-   */
   futuresEnabled?: boolean;
   config: MmSeedJobsConfig;
-  /**
-   * Run id per seed cycle. Must be unique per cycle so holds re-draw after
-   * cancel (default: ops-seed:{marketId}:{generation}).
-   */
   runIdFor?: (marketId: string) => string;
   onError?: (name: string, err: unknown) => void;
-  /** Optional observer for tests / ops logs. */
   onResult?: (marketId: string, result: SeedMarketResult | { skipped: string }) => void;
-  /** Optional observer for prior-run cancel before reseed. */
   onCancelResult?: (marketId: string, result: CancelSeedResult) => void;
-  /**
-   * Durable last-run map path (TRADE_MM_SEED_STATE_PATH). Empty/undefined →
-   * memory only (pre-persist behavior).
-   */
   statePath?: string;
-  /** SD-2 recorder — persist resting seed orders as seeded (optional). */
   recordSeededOrder?: (row: SeededOrderRecord) => Promise<void>;
-  /**
-   * Operator seed switch. Absent: the env arm is the only gate (previous behaviour).
-   * Present and false: this market stays unseeded. Default in the table is off.
-   */
   operatorSeedAllows?: (marketId: string) => Promise<boolean>;
-  /**
-   * The operator-written seeding configuration, one row per market that has one (J-cex-spot-20 #5, RC-cex-spot-17). When it
-   * returns any row, those rows are the whole configuration and the environment's markets and values are not used; when it
-   * returns none, the environment is the bootstrap, as before. Absent: the environment only.
-   */
   operatorConfigs?: () => Promise<readonly OperatorSeedTarget[]>;
-  /**
-   * The outside venue's mid alone, for an operator row whose mid source is `venue`; never the environment's configured
-   * mids. Null or absent: no outside feed is wired, so such a row places nothing (`feed.market_not_connected`).
-   */
   venueMidSource?: ((marketId: string) => AcceptedMmMid | null | Promise<AcceptedMmMid | null>) | null;
 }
 
-/** One market's operator-written seed row, as the job reads it. */
 export interface OperatorSeedTarget extends MmSeedTarget {
   readonly enabled: boolean;
-  /** The row's version; a run placed from an older one is cancelled before this one places. */
   readonly version: string;
-  /** The values to place from, or the first blank one (`mm.seed_unset`, nothing placed). */
   readonly config:
     | {
         readonly ok: true;
@@ -177,7 +107,6 @@ export interface OperatorSeedTarget extends MmSeedTarget {
     | { readonly ok: false; readonly unset: string };
 }
 
-/** The values one market is seeded with this tick. */
 interface SeedParams {
   halfSpreadBps: number;
   stepBps: number;
@@ -190,14 +119,9 @@ export interface MmSeedJobsHandle {
   stop(): void;
 }
 
-/**
- * Assemble MM seed jobs. Disabled or empty targets → stopped host.
- */
 export function startMmSeedJobs(deps: MmSeedJobsDeps): MmSeedJobsHandle {
   const host = createJobHost({ onError: deps.onError });
 
-  // SD-4/H2: disabled, unnamed targets, unset/invalid interval, or unset seed
-  // bps → stopped host. Never invent 10 half-spread/step.
   const namedTargets =
     deps.config.targets.length > 0 &&
     deps.config.targets.every(
@@ -210,12 +134,10 @@ export function startMmSeedJobs(deps: MmSeedJobsDeps): MmSeedJobsHandle {
     Number.isInteger(deps.config.stepBps);
   const envArmed = mmSeedJobsArmed(deps.config.enabled, deps.config.targets.length) && namedTargets && seedBpsNamed;
   const intervalOk = deps.config.intervalMs != null && Number.isFinite(deps.config.intervalMs) && deps.config.intervalMs > 0;
-  // The operator path needs only a tick interval: its markets and values come from the approved rows, never the env.
   if (!intervalOk || (!envArmed && !deps.operatorConfigs)) {
     return { host, stop: () => host.stopAll() };
   }
 
-  /** Prior seed run per market — cancelled before reseed when book empty. */
   const lastRun = loadMmSeedLastRun(deps.statePath);
   let generation = 0;
   const runIdFor =
@@ -226,7 +148,6 @@ export function startMmSeedJobs(deps: MmSeedJobsDeps): MmSeedJobsHandle {
     });
   const persist = () => saveMmSeedLastRun(deps.statePath, lastRun);
 
-  /** Cancel a market's last seed run, if it left one. False when the cancel could not be confirmed. */
   const cancelPrior = async (target: MmSeedTarget): Promise<boolean> => {
     const prior = lastRun.get(target.marketId);
     if (!prior) return true;
@@ -245,7 +166,6 @@ export function startMmSeedJobs(deps: MmSeedJobsDeps): MmSeedJobsHandle {
   };
 
   const seedOne = async (target: MmSeedTarget, params: SeedParams, midOf: () => Promise<AcceptedMmMid | null>, version?: string) => {
-    // Only seed empty books — avoids re-submit/release race on live seed orders.
     const depth = await deps.matching.depth(target.marketId, 1);
     if (depth.bids.length > 0 || depth.asks.length > 0) {
       deps.onResult?.(target.marketId, { skipped: 'book_not_empty' });
@@ -258,16 +178,12 @@ export function startMmSeedJobs(deps: MmSeedJobsDeps): MmSeedJobsHandle {
       return;
     }
 
-    // Catalog row required for assertTradable — no invent-active fallback.
     const market = await deps.marketFor(target.marketId);
     if (market == null) {
       deps.onResult?.(target.marketId, { skipped: 'market_unknown' });
       return;
     }
 
-    // Cancel prior seed: engine may already be empty (fills/cancels);
-    // still release any leftover MM holds before a new runId draws again.
-    // Includes runs restored from TRADE_MM_SEED_STATE_PATH after restart.
     if (!(await cancelPrior(target))) return;
 
     const runId = runIdFor(target.marketId);
@@ -294,7 +210,6 @@ export function startMmSeedJobs(deps: MmSeedJobsDeps): MmSeedJobsHandle {
       },
     );
 
-    // Track runs that may leave live orders or stranded holds for cancel path.
     const trackable = result.placements.some(
       (p) => p.status === 'resting' || p.status === 'submit_indeterminate' || p.status === 'rejected' || p.status === 'manufactured_cross',
     );
@@ -315,9 +230,6 @@ export function startMmSeedJobs(deps: MmSeedJobsDeps): MmSeedJobsHandle {
   host.every('mm.seed', deps.config.intervalMs!, async () => {
     const operator = deps.operatorConfigs ? await deps.operatorConfigs() : [];
     if (operator.length > 0) {
-      // The approved rows are the whole configuration. Stopping the seed is never slower than starting it: a market
-      // switched off, left with a blank value, moved to a newer version, or no longer configured at all has its last
-      // run cancelled before anything else is placed.
       const configured = new Set(operator.map((r) => r.marketId));
       for (const [marketId, prior] of [...lastRun]) {
         if (configured.has(marketId)) continue;
@@ -393,10 +305,6 @@ function isFullMarket(market: SeedTradableMarket | Market): market is Market {
   return 'id' in market && 'tickSize' in market && 'schedule' in market && 'paper' in market;
 }
 
-/**
- * Parse `marketId:base:quote,...` — empty → []. Invalid segments skipped.
- * Never invents markets from thin air.
- */
 export function parseMmSeedTargets(raw: string | undefined): MmSeedTarget[] {
   if (raw == null || raw.trim() === '') return [];
   const out: MmSeedTarget[] = [];
@@ -413,9 +321,6 @@ export function parseMmSeedTargets(raw: string | undefined): MmSeedTarget[] {
   return out;
 }
 
-/**
- * Parse `marketId:mid,...` external mid map. Empty mid values omitted.
- */
 export function parseMmSeedMids(raw: string | undefined): Map<string, string> {
   const map = new Map<string, string>();
   if (raw == null || raw.trim() === '') return map;

@@ -1,7 +1,3 @@
-/**
- * Unit tests for local-test-seed. Fixtures only: no Docker, no database, no stack.
- * Run: node --test tooling/scripts/local-test-seed.test.mjs
- */
 import assert from 'node:assert/strict';
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -262,7 +258,6 @@ function recipesFixture() {
   };
 }
 
-/** Stand-in for EarnService.createPool / listPools, including the native-asset refusal. */
 function earnService() {
   const pools = [];
   return {
@@ -302,7 +297,6 @@ function earnService() {
   };
 }
 
-/** Stand-in for LoanService.createProduct. Incoherent policy is refused here, not in the seed. */
 function loanService() {
   const products = [];
   return {
@@ -355,7 +349,6 @@ function instrumentService() {
       return { ...row };
     },
     async setMethodSchemaEnabled(methodId, country, enabled, reason) {
-      // As svc-p2p: switching a method off needs a retirement reason.
       if (!enabled && !reason) {
         const err = new Error('Retiring a payment method needs a reason');
         err.code = 'p2p.delist_reason_required';
@@ -800,7 +793,6 @@ test('house inventory stocks both sides of the stack default markets', () => {
   assert.ok(Array.isArray(symbols) && symbols.length > 0, 'the market maker names its default markets');
   const stocked = new Set(TEST_HOUSE_INVENTORY.map((row) => row.assetId));
   for (const symbol of symbols) {
-    // A perpetual names its settle asset after a colon (`BTC/USDT:USDT`); every asset it names is stocked.
     const [base, rest] = symbol.split('/');
     for (const asset of [base, ...rest.split(':')]) assert.ok(stocked.has(asset), asset);
   }
@@ -888,10 +880,6 @@ test('without --state the seed reads the stack state rule: LOCAL_STACK_STATE, as
   });
 });
 
-/**
- * Run the real stack wiring (openLocal) with every module it loads from the repo and `postgres` replaced by recording
- * stand-ins, so the test sees what it builds, which connections it opens, which SQL it sends and where it posts.
- */
 async function openLocalRecorded(plan) {
   const dir = mkdtempSync(path.join(tmpdir(), 'local-test-seed-wiring-'));
   const seen = (globalThis.__seedWiring = { loaded: [], built: [], sql: [], calls: [], connections: [] });
@@ -973,8 +961,6 @@ test("the stack wiring uses the services' own code, posts only ledger-client rec
   };
   try {
     const { deps, seen, ledgerClient } = await openLocalRecorded(plan);
-    // The services' own code, built: svc-p2p's instrument service; svc-bank's earn pools and loan products go through
-    // its binary's test-seed (bankSeed, below).
     assert.deepEqual(seen.loaded.sort(), [
       'packages/contracts/dist/index.js',
       'packages/ledger-client/dist/index.js',
@@ -990,9 +976,7 @@ test("the stack wiring uses the services' own code, posts only ledger-client rec
       ['registerMethodSchema', { methodId: 'm' }],
       ['setMethodSchemaEnabled', 'm', 'XX', false, 'low_demand'],
     ]);
-    // Money moves only through packages/ledger-client recipes.
     assert.equal(deps.recipes, ledgerClient.recipes);
-    // Only the plan's loopback database and ledger: DATABASE_URL and LEDGER_URL in the environment are never used.
     assert.deepEqual(seen.connections, [plan.bankUrl, plan.p2pUrl]);
     await deps.ledger.post({ idempotencyKey: 'k' });
     await deps.ledger.balance({ account: 'a' });
@@ -1003,7 +987,6 @@ test("the stack wiring uses the services' own code, posts only ledger-client rec
         [`${plan.ledgerUrl}/trpc/balance`, 'POST'],
       ],
     );
-    // Unseed closes the TEST rows and keeps them.
     assert.equal(await deps.closePools(['TEST pool']), 1);
     assert.equal(await deps.closeProducts(['TEST product']), 1);
     await deps.readPools(['TEST pool']);
@@ -1054,8 +1037,6 @@ test('money tables are decimal strings and the seed does not touch service trees
 
   const needles = ['local-test-seed', 'TEST_HOUSE_INVENTORY', 'local_test_bank', 'LOCAL-TEST-seed-house', 'TEST_EARN'];
   const skip = new Set(['node_modules', 'dist', '.git', 'coverage', '.turbo', 'vendor']);
-  // What ships: docs may describe the seed and tests may name it as a caller or fixture; runtime code may not.
-  // Playwright journeys (`*.pw.mjs`) are tests too: J-bank-11 calls `age-loan` as its starting state.
   const notShipped = (name) => /\.(test|spec|pw)\.[cm]?[jt]sx?$/.test(name) || name.endsWith('.md');
   const hits = [];
   const walk = (dir) => {
@@ -1258,7 +1239,6 @@ test('fund-earn-pool: one TEST pool funded once per ref from a labelled TEST dep
   );
   for (const attempt of ledger.attempts) assert.equal(attempt.wire.meta.label, FUNDS_LABEL);
   assert.match(report.lines[0], /reserve funded 25 USDT/);
-  // The same ref again is the same two keys: the ledger answers them and nothing moves twice.
   await fundEarnPool(deps, journey.id, '25', 'jb08-local-1');
   assert.ok(ledger.attempts.slice(2).every((attempt) => attempt.noop));
   const before = ledger.attempts.length;
@@ -1291,7 +1271,6 @@ test('fund-loan-reserve: the debt asset of a TEST product funded once per ref fr
   );
   for (const attempt of ledger.attempts) assert.equal(attempt.wire.meta.label, FUNDS_LABEL);
   assert.deepEqual(report.lines, ['loan reserve USDC: funded 5000 (ref jb09-local-1)', FUNDS_LABEL]);
-  // The same ref again is the same two keys: the ledger answers them and nothing moves twice.
   await fundLoanReserve(deps, 'USDC', '5000', 'jb09-local-1');
   assert.ok(ledger.attempts.slice(2).every((attempt) => attempt.noop));
   const before = ledger.attempts.length;
@@ -1335,8 +1314,6 @@ test('age-loan takes exactly its two operands; every other command still takes n
   assert.throws(() => parseArgs(['age-earn-position', 'id']), /needs <positionId> <days>/);
 });
 
-// Custody off (OWNER 226, OWNER 288): a ledger that refuses every post with a leg on a person's account, as svc-ledger
-// does with LEDGER_CUSTODY_LAYER off (packages/ledger-client isCustomerBalanceAccount: ownerType user or subaccount).
 function custodyOffLedger(ledger) {
   const refused = [];
   const post = ledger.post.bind(ledger);
@@ -1402,7 +1379,6 @@ test('custody off: main reads the running ledger record, so apply skips the fund
     assert.equal(refusedCode, 2);
     assert.match(errors.join('\n'), /local_test\.custody_layer_off: fund-earn-pool/);
     assert.equal(ledger.attempts.length, before);
-    // A ledger record with no switch was started before the stack recorded it, when every stack ran custody on.
     writeFileSync(path.join(dir, 'run', 'processes.json'), JSON.stringify({ ledger: { pid: 1 } }));
     assert.equal(guardSeed({ LOCAL_TEST: '1' }, dir).custodyLayer, 'on');
   } finally {
@@ -1428,14 +1404,12 @@ test("svc-bank's binary seeds the plan's bank schema on a TEST stack, amounts as
   assert.equal(runs[0].bin, BANK_BIN);
   assert.deepEqual(runs[0].args, ['test-seed', 'create-pool']);
   assert.equal(runs[0].input, JSON.stringify({ name: 'TEST pool', minDeposit: 'fmt:0' }));
-  // Only the plan's database, and a TEST posture: the caller's DATABASE_URL never reaches it.
   assert.equal(runs[0].env.DATABASE_URL, plan.bankUrl);
   assert.equal(runs[0].env.APP_ENV, 'test');
   assert.throws(
     () => bank('list-pools', {}),
     (err) => err.code === 'bank.earn_rate_unset',
   );
-  // The pool's id is made from its name: the same name, the same pool.
   assert.equal(earnPoolId('TEST a'), earnPoolId('TEST a'));
   assert.notEqual(earnPoolId('TEST a'), earnPoolId('TEST b'));
   assert.match(earnPoolId('TEST a'), /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-8[0-9a-f]{3}-[0-9a-f]{12}$/);

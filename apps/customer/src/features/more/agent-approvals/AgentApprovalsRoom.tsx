@@ -1,4 +1,3 @@
-// volt-room: /agents/approvals
 import { useState } from 'react';
 import { Button, Field, Text } from '@intafaced/ui/lit';
 import { RecordListTemplate, Sheet } from '@intafaced/ui/lit/templates';
@@ -10,12 +9,8 @@ import { refusalWords, requestStateWords, toolWords, type Failed } from '../Agen
 import { agentGuardrailsCopy } from '../agent-guardrails-copy';
 import { agentApprovalsCopy, hasApprovalsWords } from '../agent-approvals-copy';
 import { localeDateTime } from '@intafaced/i18n/display';
+import { RefusalReference } from '../../../shared/refusal-reference';
 
-/**
- * The Approvals inbox (/agents/approvals, AG-approvals-01) on the record-list template: every call of the person's own
- * agents that a rule held for them, newest first, with Approve, Edit and Reject. The reads and decisions are
- * `useApprovalsInbox` (AgentApprovals.tsx); this file only draws them.
- */
 export function AgentApprovalsRoom() {
   const { t } = agentApprovalsCopy.useCopy();
   const tools = agentGuardrailsCopy.useCopy().t;
@@ -74,11 +69,11 @@ export function AgentApprovalsRoom() {
                             {row.refusalCode ? (
                               <>
                                 {' '}
-                                <code lang="zxx">{row.refusalCode}</code>
+                                <RefusalReference code={row.refusalCode} />
                                 {row.failureCode ? (
                                   <>
                                     {' '}
-                                    <code lang="zxx">{row.failureCode}</code>
+                                    <RefusalReference code={row.failureCode} />
                                   </>
                                 ) : null}
                               </>
@@ -123,19 +118,17 @@ export function AgentApprovalsRoom() {
   );
 }
 
-/** A refusal as words with its code beside them, or the app's own account of a failure that is not one. */
 function AnswerLine({ failed }: { failed: Failed }) {
   const { t } = agentGuardrailsCopy.useCopy();
   const refusal = refusalWords(t, failed);
   if (!refusal) return <FailureBox result={failed} />;
   return (
     <p role="alert">
-      {refusal.words} <code lang="zxx">{refusal.code}</code>
+      {refusal.words} <RefusalReference code={refusal.code} />
     </p>
   );
 }
 
-/** The request's input, one field per field it holds; saving makes a new request for it, which waits for approval. */
 function EditRequest({
   row,
   busy,

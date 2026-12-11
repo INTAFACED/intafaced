@@ -21,7 +21,6 @@ type Failure = Extract<ApiResult<never>, { ok: false }>;
 const itemHref = (slug: string) => `/academy/${encodeURIComponent(slug)}`;
 const opens = (row: AcademyCourseOutlineItem) => row.lock === null;
 
-/** Previous and Next from the open item: the nearest item each way the learner may open, and how many locked ones lie between. */
 function outlineNeighbours(items: readonly AcademyCourseOutlineItem[], current: string) {
   const at = items.findIndex((row) => row.slug === current);
   const step = (dir: -1 | 1) => {
@@ -35,12 +34,10 @@ function outlineNeighbours(items: readonly AcademyCourseOutlineItem[], current: 
   return at < 0 ? { previous: { item: null, skipped: 0 }, next: { item: null, skipped: 0 } } : { previous: step(-1), next: step(1) };
 }
 
-/** The outline beside an open item (AC-course-structure-02), signed in: typed items, locks with their reason, Previous and Next. */
 export function AcademyCourseOutline({ itemSlug, refresh, progress = 0 }: { itemSlug: string; refresh?: unknown; progress?: number }) {
   const api = useApi();
   const { userId } = useSession();
   const { t } = copy.useCopy();
-  // A completion recorded in the reader beside it can unlock items, and a finished quiz can meet a rule: read the outline again.
   const [told, setTold] = useState({ refresh, progress, reads: 0 });
   let reads = told.reads;
   if (told.refresh !== refresh || told.progress !== progress) {
@@ -68,12 +65,6 @@ export function AcademyCourseOutline({ itemSlug, refresh, progress = 0 }: { item
   );
 }
 
-/**
- * Complete and continue, and Undo, on the open item (AC-progress-01). One press sends one request; Academy records a
- * completion once however often it is asked. The next item is read from a fresh outline, since this completion may be
- * what unlocks it. A lost reply is settled by that same read: if Academy recorded the completion, the learner moves on.
- * The state lives with the outline panel, so it outlasts the outline's own reload after each press.
- */
 function useItemCompletion(current: string, reload: () => void) {
   const api = useApi();
   const [sending, setSending] = useState(false);
@@ -110,7 +101,6 @@ function useItemCompletion(current: string, reload: () => void) {
     });
   const undo = (completedAt: string) =>
     send(async () => {
-      // The key names this one completion, so a replay after a lost reply undoes it once and a later completion is new.
       const sent = await api.call(ACADEMY_UNDO_CURRICULUM_COMPLETE, {
         itemSlug: current,
         completedAt,
@@ -123,7 +113,6 @@ function useItemCompletion(current: string, reload: () => void) {
   return { sending, failure, undone, onComplete: complete, onUndo: undo };
 }
 
-/** Pure: the completion controls for the open item, as the outline says it stands. A locked item has none. */
 function ItemCompletionView({
   outline,
   current,
@@ -171,7 +160,6 @@ function ItemCompletionView({
   );
 }
 
-/** Pure: the outline as data says it. A locked item is text, never a link. */
 function CourseOutlineView({ outline, current }: { outline: AcademyCourseOutline; current: string }) {
   const { t, Copy } = copy.useCopy();
   const { language } = usePreferences();

@@ -1,20 +1,3 @@
-/**
- * TESTNET SETUP — run by hand, never in CI. Gets the owner's TESTNET key file ready for `conformance:live`.
- *
- *   APP_ENV=test HL_TESTNET_KEY_FILE=/path/to/keys.json \
- *     pnpm --filter @intafaced/venue-hyperliquid testnet:setup
- *
- * 1. Reads the key file. It must hold `trader`, a 32-byte hex key of a TESTNET wallet; anything else refuses (exit 2)
- *    without showing what the file holds.
- * 2. Adds a fresh throwaway key for each of `agent`, `other` and `third` that is missing, and writes the file back
- *    atomically (a temp file with mode 0600 in the same folder, then a rename). A key already there is never replaced
- *    and its text is kept exactly.
- * 3. Sends `other` and `third` TESTNET USDC from `trader` with the user-signed `usdSend`, only what each is short of
- *    what the conformance suite needs, plus a small cushion. Testnet chain only; mainnet is refused as the adapter
- *    refuses it.
- * 4. Prints each role's address and its testnet USDC (spot and perp) before and after, and what the suite will still
- *    find missing. A key is never printed, logged or written anywhere but the key file.
- */
 import { closeSync, fsyncSync, chmodSync, openSync, readFileSync, renameSync, unlinkSync, writeSync } from 'node:fs';
 import { randomBytes } from 'node:crypto';
 import { basename, dirname, join } from 'node:path';
@@ -38,12 +21,7 @@ import {
 } from '../src/index.js';
 import { KEY_NAMES, LIVE_PERP, SUITE_FUNDS, SettingError, ceilTo, isHexKey, resolveSpot, type KeyName } from './live-settings.js';
 
-/**
- * An address the venue has never credited does not exist there, and the venue refuses its actions; any credit
- * creates it. `other` signs orders in the suite even with the perp checks off, so each funded role gets at least this.
- */
 export const ACCOUNT_FLOOR_USDC = parseAmount('1');
-/** Sent on top of a shortfall, so a fee or rounding on the venue's side does not leave the account just short. */
 export const SEND_CUSHION_USDC = parseAmount('1');
 const SEND_DECIMALS = 2;
 
@@ -56,21 +34,15 @@ export interface SetupDeps {
   readonly err: (line: string) => void;
 }
 
-/** Exit codes: 0 done, 1 a step failed (venue answer, short of funds), 2 refused before anything was sent. */
 export type SetupExit = 0 | 1 | 2;
 
 class Refusal extends Error {}
 
-/**
- * Perp USDC that `other` and `third` each must hold for the suite as the runner runs it: the perp checks' 100000
- * when they run (the suite funds both the same), otherwise only the floor that makes the account exist.
- */
 export function usdcNeeded(perp: unknown = LIVE_PERP): Amount {
   const suite = perp === null ? ZERO : SUITE_FUNDS.perpQuote;
   return compare(suite, ACCOUNT_FLOOR_USDC) > 0 ? suite : ACCOUNT_FLOOR_USDC;
 }
 
-/** What to send an account holding `have` (perp USDC, free) so it holds `need`: nothing when it already does. */
 export function sendFor(have: Amount, need: Amount): Amount {
   if (compare(have, need) >= 0) return ZERO;
   return ceilTo(add(sub(need, have), SEND_CUSHION_USDC), SEND_DECIMALS);
@@ -87,7 +59,6 @@ function readKeyFile(path: string): { parsed: Record<string, unknown>; keys: Par
   try {
     parsed = JSON.parse(text);
   } catch {
-    // Never echo the file's contents, not even in a parse error.
     throw new Refusal('HL_TESTNET_KEY_FILE is not JSON (its contents are not shown).');
   }
   if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) {
@@ -110,7 +81,6 @@ function readKeyFile(path: string): { parsed: Record<string, unknown>; keys: Par
   return { parsed: obj, keys };
 }
 
-/** Write `text` to `path` atomically: a 0600 temp file in the same folder, flushed, then renamed over it. */
 export function writeFileAtomic600(path: string, text: string): void {
   const tmp = join(dirname(path), `.${basename(path)}.${process.pid}.${randomBytes(6).toString('hex')}.tmp`);
   const fd = openSync(tmp, 'wx', 0o600);
@@ -121,14 +91,12 @@ export function writeFileAtomic600(path: string, text: string): void {
     } finally {
       closeSync(fd);
     }
-    chmodSync(tmp, 0o600); // the umask can only remove bits; this makes 0600 exact
+    chmodSync(tmp, 0o600);
     renameSync(tmp, path);
   } catch (error) {
     try {
       unlinkSync(tmp);
-    } catch {
-      // already renamed or never made
-    }
+    } catch {}
     throw error;
   }
 }
@@ -145,7 +113,6 @@ export async function runSetup(deps: SetupDeps): Promise<SetupExit> {
   let venue: HyperliquidTestnetUserVenue;
   let baseUrl: string;
   try {
-    // The adapter's own refusals, before the file is touched: APP_ENV must be dev or test, the URL the testnet's.
     baseUrl = assertTestnetUrl(env.HL_API_URL ?? HL_TESTNET_API_URL);
     venue = new HyperliquidTestnetUserVenue({
       appEnv: env.APP_ENV,
@@ -175,7 +142,6 @@ export async function runSetup(deps: SetupDeps): Promise<SetupExit> {
     return 2;
   }
 
-  // ── 2. add the missing keys, never replacing one ──
   const keys = { ...file.keys } as Record<KeyName, `0x${string}`>;
   const added: KeyName[] = [];
   for (const name of KEY_NAMES) {
@@ -206,7 +172,6 @@ export async function runSetup(deps: SetupDeps): Promise<SetupExit> {
     `keys: ${KEY_NAMES.map((n) => `${n} ${added.includes(n) ? 'added' : 'kept'}`).join(', ')}${added.length ? '; file written, mode 600' : '; file unchanged'}`,
   );
 
-  // ── 3. fund other and third from trader ──
   let failed = false;
   const before = new Map<KeyName, readonly UserVenueBalance[]>();
   try {
@@ -247,7 +212,6 @@ export async function runSetup(deps: SetupDeps): Promise<SetupExit> {
     }
   }
 
-  // ── 4. the summary ──
   const after = new Map<KeyName, readonly UserVenueBalance[]>();
   try {
     for (const n of KEY_NAMES) after.set(n, (await venue.balances(accountOf(n))).value);
@@ -265,7 +229,6 @@ export async function runSetup(deps: SetupDeps): Promise<SetupExit> {
     );
   }
 
-  // What the suite will still find missing; this script cannot supply a spot token or spot USDC.
   const balances = after.size === KEY_NAMES.length ? after : before;
   const traderSpot = freeOf(balances.get('trader')!, 'USDC');
   if (compare(traderSpot, SUITE_FUNDS.traderSpotQuote) < 0) {
@@ -290,11 +253,6 @@ export async function runSetup(deps: SetupDeps): Promise<SetupExit> {
   return failed ? 1 : 0;
 }
 
-/**
- * Post a signed action. `ok` only on the venue's own `status: "ok"`; every other answer is shown in the venue's words.
- * `httpStatus` and `raw` (the venue's body as it came, cut at 2000 characters; `null` when nothing readable came back)
- * are for a caller that records the answer verbatim.
- */
 export async function postExchange(
   fetchImpl: FetchLike,
   baseUrl: string,
@@ -345,7 +303,6 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   runSetup({ env: process.env, out: (l) => process.stdout.write(`${l}\n`), err: (l) => process.stderr.write(`${l}\n`) }).then(
     (code) => process.exit(code),
     (error: unknown) => {
-      // A key never reaches an error message: only venue answers and our own words do.
       process.stderr.write(`testnet setup stopped: ${(error as Error).message}\n`);
       process.exit(1);
     },

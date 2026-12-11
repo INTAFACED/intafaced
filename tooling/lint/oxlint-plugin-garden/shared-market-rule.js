@@ -1,27 +1,8 @@
-// garden/no-shared-market-on-book: a journey step that prices off a book trades on a market of its own.
-// J-cex-spot-02 #7 read the TEST venue maker's bids on 'BTC-USDC' and priced a buy one tick over them; on the shared
-// stack a bid J-bank-13 had left resting above filled the second trader's sell at once, and #7 failed only when J-bank-13
-// ran first (issue #8546, 420 minutes of red full runs on #8509). The fix is a market no other file trades:
-// ownSpotMarket(J, prefix, tag), from the `own-market` module beside the journey files.
-//
-// What is judged, in journey files (apps/customer/tests/real-app/*.pw.mjs), per step (`test(...)` callback):
-// - it reads or rests on a book: a string naming a book route (`/book`, `/orderbook`, `/best-prices`), directly or
-//   through a function of the same file that does, or a call whose name says it (`venueBook`, `awayBid`, `restingBid`, `bestAsk`);
-// - it prices or places an order: a `price` field, the ticket's 'Price' box, or a call such as `placeOrder`, `restBuy`
-//   (a step that only compares the desk's book with the venue's, as J-cex-spot-01 #5 does on the market its words name,
-//   prices nothing and is not judged);
-// - and its title does not name the market: a step whose words say "opens /trade/spot/BTC-USDC" trades it on purpose;
-// - and it names a shared market: a quoted symbol such as 'BTC-USDC' (or a path ending in one), directly, through a
-//   module-level constant holding one, or through a function of the same file that does (a default parameter counts).
-// Judged by the lint ratchet: a new copy fails, the copies on main are the baseline (tooling/ci/lint-ratchet.mjs).
 const JOURNEY = /(?:^|\/)apps\/customer\/tests\/real-app\/[^/]+\.pw\.mjs$/u;
-// A quoted market symbol is one the stack seeds for every file; a market of a step's own is built at run time.
 const SHARED = /(?:^|\/)[A-Z][A-Z0-9]{1,9}-(?:USDC|USDT|USD)$/u;
 const NAMED = /\b[A-Z][A-Z0-9]{1,9}-(?:USDC|USDT|USD)\b/u;
 const BOOK_ROUTE = /\/(?:book|orderbook|best-prices)\b/u;
-// `venueBook`, `awayBid`, `restingBid`, `bestAsk`, `book`: never `ask(` (a question to an agent) or `bidding`.
 const BOOK_NAME = /^(?:book|books)$|[a-z](?:Book|Books|Bid|Bids|Ask|Asks)$/u;
-// The step prices something: a `price` field, the ticket's 'Price' box, or a call that places or rests an order.
 const ORDER_NAME = /^(?:place|rest|buy|sell)|(?:Order|Orders|Buy|Sell)$/u;
 
 const isFn = (n) => n && (n.type === 'ArrowFunctionExpression' || n.type === 'FunctionExpression' || n.type === 'FunctionDeclaration');
@@ -37,7 +18,6 @@ const calleeName = (call) => {
   return null;
 };
 
-/** What a function body touches directly: shared-market literals, book reads, module constants and local calls. */
 function scan(root, sharedConsts) {
   const out = { shared: null, book: false, order: false, calls: new Set() };
   const walk = (n, top) => {
@@ -99,7 +79,6 @@ const noSharedMarketOnBook = {
             c.object.name === 'test' &&
             ['only', 'skip', 'fixme', 'fail'].includes(c.property?.name));
         const fn = node.arguments.find(isFn);
-        // A step whose own words name the market ("opens /trade/spot/BTC-USDC", J-cex-spot-01 #5) trades it on purpose.
         const title = node.arguments[0] ? strings(node.arguments[0]).join('') : '';
         if (isTest && fn && !NAMED.test(title)) steps.push(fn);
       },

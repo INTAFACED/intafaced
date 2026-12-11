@@ -7,18 +7,6 @@ import { ADDRESS_MIN, inRange, type ActivityFilters, type LineType } from './act
 
 type Zone = Preferences['timeZone'];
 
-/**
- * ACTIVITY BY SOURCE (J-portfolio-03 #1, the launch model).
- *
- * With svc-trade's user-venue door on, INTAFACED holds none of the person's money, so their history is not a ledger
- * feed: it is what each place that holds their money reports, in one list, each line named with the place it came from.
- * - The wallet: the token transfers the chain's indexer has for the connected address (`explorer.address.txs`).
- * - The venue: the venue's own fills and the deposits it has seen for the account the wallet owns.
- * - The partner: the partner bank's own record of the moves it made (svc-bank `activity.list`, lines with `heldAt`).
- * A bank line with no `heldAt` is a line of our own ledger (the custodial layer) and is not a source here, as Assets reads
- * no ledger either (WhereItSits). Nothing is netted or invented: one line per thing a source reports.
- */
-
 export type SourceKind = 'wallet' | 'venue' | 'partner';
 export type LineKind =
   | 'trade'
@@ -54,7 +42,6 @@ const TYPE_OF: Record<LineKind, LineType> = {
 export const typeOf = (kind: LineKind): LineType => TYPE_OF[kind];
 export type LineState = 'completed' | 'confirming' | 'not_credited' | 'failed' | 'set_aside' | 'cancelled' | 'pending';
 
-/** One individual fill inside a grouped multi-fill venue trade line (J-portfolio-03 #3 #4). */
 export interface VenueFillLeg {
   fillId: string;
   amount: string;
@@ -62,10 +49,6 @@ export interface VenueFillLeg {
   fee: { asset: string; amount: string; rebate: boolean } | null;
 }
 
-/**
- * One fill as the venue reported it, kept whole for the file a trader hands an accountant: its market, side,
- * price, size, fees and realised result, every figure exactly as sent. `realisedPnl` is null when the venue sent none.
- */
 export interface VenueFillRecord {
   fillId: string;
   at: string;
@@ -80,40 +63,26 @@ export interface VenueFillRecord {
 }
 
 export interface SourceLine {
-  /** Unique across sources: the source's kind and its own reference. */
   id: string;
   source: SourceKind;
-  /** The name the source gives itself (the network, the venue, the partner). */
   sourceName: string;
   kind: LineKind;
   direction: 'in' | 'out';
   asset: string;
-  /** Unsigned decimal string. */
   amount: string;
-  /**
-   * Set when `amount` is the chain's base units, not the asset's own unit: a wallet token that did not answer
-   * `decimals()`. Such an amount is said as base units (`lineAmount`), never shown as if it were the amount.
-   */
   baseUnits?: true;
-  /** ISO time the source gives the movement. */
   at: string;
-  /** The source's own reference: a transaction hash, a fill id, an order id, a deposit reference, a partner move id. */
   ref: string;
   state: LineState;
-  /** What else the line carries, in figures: the other side of a trade, its fee, an order's terms, a deposit's confirmations. */
   detail:
     | {
         kind: 'trade';
         side: 'buy' | 'sell';
-        /** The venue's client id of the order the fill belongs to, as the venue reports it (null when it names none). */
         order: string | null;
-        /** A fill of a conversion (J-cex-spot-11): what it converted from and to, as the venue's conversion record names. */
         convert: { from: string; to: string } | null;
         quote: { asset: string; amount: string };
         fee: { asset: string; amount: string; rebate: boolean } | null;
-        /** Present when multiple fills of one order were grouped into this single row (J-portfolio-03 #3). */
         fills?: readonly VenueFillLeg[];
-        /** Every fill behind the row, newest first, as the venue reported it: the export writes one line each. */
         records: readonly VenueFillRecord[];
       }
     | {
@@ -127,8 +96,6 @@ export interface SourceLine {
         status: 'open' | 'cancelled';
       }
     | { kind: 'confirming'; confirmations: number; required: number }
-    /** A venue withdrawal (J-wallet-08 #2): where it went, the chain transaction that paid it, and the venue's fee and the
-     * network fee, each as the venue reports it or not known (never 0). */
     | {
         kind: 'withdrawal';
         destination: string | null;
@@ -137,15 +104,9 @@ export interface SourceLine {
         networkFee: { known: true; value: string } | { known: false };
       }
     | { kind: 'space'; name: string }
-    /** A partner's send out to an outside address: where it went. */
     | { kind: 'sent_to'; address: string }
     | null;
-  /**
-   * The bank's own line behind a partner line (J-portfolio-03 #6): its id, whose page keeps the person's note, and whether
-   * they have written one. Absent on a wallet or venue line, which the bank keeps no line, and so no note, for.
-   */
   entry?: { id: string; noted: boolean };
-  /** The other party's address of a wallet transfer, as the transfer names it: where it went, or where it came from. */
   counterparty?: string;
 }
 
@@ -166,13 +127,6 @@ export interface IndexedTx {
 
 const shortAddress = (address: string) => (address.length > 12 ? `${address.slice(0, 6)}…${address.slice(-4)}` : address);
 
-/**
- * The wallet's lines: one per token transfer in or out of the address. A transfer to itself moves nothing and a
- * transaction with no token transfer (a call that only spent gas) is not a movement of what the person holds; both are
- * left out, and the list says the wallet's lines are its token transfers. A token with no decimals published keeps its
- * base units, marked `baseUnits` so they are said as base units, and a token with no symbol shows its address, as the
- * indexer reports them.
- */
 export function walletLines(rows: readonly IndexedTx[], network: string): SourceLine[] {
   const out: SourceLine[] = [];
   for (const row of rows) {
@@ -193,8 +147,6 @@ export function walletLines(rows: readonly IndexedTx[], network: string): Source
         at: new Date(row.timestamp * 1000).toISOString(),
         ref: row.hash.toLowerCase(),
         state: row.status === 'success' ? 'completed' : 'failed',
-        // The other party is the transfer's own (a token transfer's transaction is sent to the token's contract, so the
-        // transaction's `to` is not it); no detail line shows it, and the address filter reads it.
         detail: null,
         counterparty: (incoming ? transfer.from : transfer.to).toLowerCase(),
       });
@@ -213,7 +165,6 @@ export interface VenueFillRead {
   venueFee: string;
   builderFee: string;
   feeAsset: string;
-  /** The venue's realised result of the fill; null or absent when it sent none. */
   realisedPnl?: string | null;
   filledAt: string;
 }
@@ -246,8 +197,7 @@ export interface VenueDepositRead {
 
 const SCALE = 10n ** 18n;
 
-/** `a × b` of two decimal strings, exact to 18 places (rounded up at the 18th, as a cost is never understated). */
-export function product(a: string, b: string): string {
+function product(a: string, b: string): string {
   const raw = parseAmount(a) * parseAmount(b);
   return formatAmount((raw + SCALE - 1n) / SCALE);
 }
@@ -256,29 +206,22 @@ function trimZeros(decimal: string): string {
   return decimal.includes('.') ? decimal.replace(/0+$/, '').replace(/\.$/, '') : decimal;
 }
 
-/** Base and quote of a venue market symbol ("BTC-USDC"); a perpetual ("BTC-PERP") is quoted in the fee asset. */
 function sides(symbol: string, feeAsset: string): { base: string; quote: string } {
   const [base, quote] = symbol.split('-');
   if (!base) return { base: symbol, quote: feeAsset };
   return { base, quote: !quote || quote === 'PERP' ? feeAsset : quote };
 }
 
-/**
- * What an order sets aside for `size`, in the asset it sets aside: the size itself when the hold is the base (a spot sell),
- * else its value at the limit price (a buy, and any perp order, whose hold is USDC collateral on either side).
- */
 function heldFor(holdIsBase: boolean, price: string, size: string): string {
   return holdIsBase ? size : product(price, size);
 }
 
-/** A conversion as the venue's convert history records it: the order it placed, and what it converted from and to. */
 export interface VenueConversionRead {
   venueClientOrderId: string | null;
   from: string;
   to: string;
 }
 
-/** One order from the venue's order history, as Activity reads it for resting and cancelled rows (J-portfolio-03 #3). */
 export interface VenueOrderHistoryRead {
   order: VenueOrderRead & {
     venueOrderId?: string | null;
@@ -290,7 +233,6 @@ export interface VenueOrderHistoryRead {
 }
 
 export interface VenueLinesOptions {
-  /** Group fills by order and include resting (Set aside) and cancelled (nothing spent) orders. */
   includeOrders?: boolean;
 }
 
@@ -332,11 +274,6 @@ function fillLeg(fill: VenueFillRead): VenueFillLeg {
   };
 }
 
-/**
- * The venue's lines: fills (one per fill, or grouped by order when `includeOrders` is true so every line of a traded
- * order shares one row), deposits, and when `includeOrders` is true each unfilled resting order ("Set aside") and
- * cancelled order ("Order cancelled · nothing spent") as one row (J-portfolio-03 #1 #3).
- */
 export function venueLines(
   fills: readonly VenueFillRead[],
   deposits: readonly VenueDepositRead[],
@@ -487,7 +424,6 @@ export function venueLines(
   return out;
 }
 
-/** A venue withdrawal as the venue reports it (svc-trade `/venue/withdrawals`), with when the person asked for it. */
 export interface VenueWithdrawalRead {
   nonce: string;
   asset: string;
@@ -506,11 +442,6 @@ const WITHDRAWAL_STATE = { pending: 'pending', done: 'completed', failed: 'faile
   LineState
 >;
 
-/**
- * The venue's withdrawals out of the account (J-wallet-08 #1 #2): one line each, at the time the venue took it, or
- * when the person asked for it where the venue reports none; its reference is the chain transaction that paid it, or the
- * signed withdrawal's nonce until the venue reports one.
- */
 export function venueWithdrawalLines(withdrawals: readonly VenueWithdrawalRead[], venue: string): SourceLine[] {
   return withdrawals.map((w) => ({
     id: `venue:withdrawal:${w.nonce}`,
@@ -537,7 +468,6 @@ const PARTNER_KIND: Partial<Record<ActivityItem['kind'], LineKind>> = {
   earn: 'earn',
 };
 
-/** The partner's lines: the bank's lines that carry the partner's own name (`heldAt`); our own ledger's lines are not. */
 export function partnerLines(items: readonly ActivityItem[]): SourceLine[] {
   return items.flatMap((item) =>
     item.heldAt
@@ -565,28 +495,14 @@ export function partnerLines(items: readonly ActivityItem[]): SourceLine[] {
   );
 }
 
-/** Every source's lines in one list, newest first (or oldest first); a tie keeps a stable order by id. */
 export function oneList(lines: readonly SourceLine[], sort: 'desc' | 'asc' = 'desc'): SourceLine[] {
   const sign = sort === 'asc' ? 1 : -1;
   return [...lines].sort((a, b) => sign * (Date.parse(a.at) - Date.parse(b.at)) || a.id.localeCompare(b.id));
 }
 
-/** An account filter value naming one source's account on the launch model: the wallet or the venue account. */
 export const WALLET_ACCOUNT = 'source:wallet';
 export const VENUE_ACCOUNT = 'source:venue';
 
-/**
- * The filters, each answered from what the line's own source reports (J-portfolio-03 #2 on the launch model):
- * - words, direction, dates (in the viewer's clock, as the bank's list reads them), the coin and a note (the person's own,
- *   which the bank keeps on its line behind a partner line);
- * - the type, one of the six #1 files every line under;
- * - the account: the wallet, the venue account, or one of the person's accounts at the partner (`main` or a named
- *   account), which the bank answers itself (SourceActivity asks it with `accountId`), so only partner lines stay;
- * - the year: the UTC calendar year the source gives the movement;
- * - a withdrawal address: part of the address a line went out to, ignoring case, from the bank's minimum length; only a
- *   wallet transfer names one.
- * `words` is the row's own text, so what is searched is what is read.
- */
 export function keepLine(line: SourceLine, f: ActivityFilters, zone: Zone, asset: string | null, words: string): boolean {
   if (
     asset &&
@@ -611,16 +527,13 @@ export function keepLine(line: SourceLine, f: ActivityFilters, zone: Zone, asset
   return needle.split(/\s+/).every((word) => hay.includes(word));
 }
 
-/** The source whose lines an account filter keeps: the wallet, the venue, or else an account at the partner. */
 function accountSource(accountId: string): SourceKind {
   return accountId === WALLET_ACCOUNT ? 'wallet' : accountId === VENUE_ACCOUNT ? 'venue' : 'partner';
 }
 
-/** The account the bank is asked for: one of the person's accounts at the partner, never the wallet or the venue's. */
 export const partnerAccount = (accountId: string): string | undefined =>
   accountId && accountSource(accountId) === 'partner' ? accountId : undefined;
 
-/** The venue's own record of one order, as its by-client-id read answers it. */
 export interface VenueOrderRead {
   side: 'buy' | 'sell';
   price: string;
@@ -637,29 +550,17 @@ export interface FillPart {
   up: boolean;
   asset: string;
   amount: string;
-  /** The venue's fill reference of a fill's leg; null on the order's hold and release. */
   fill: string | null;
-  /** A fill's leg in the held asset of an order the venue kept on its book: spent from that hold, not on top of it. */
   fromHold: boolean;
 }
 
-/** An order the venue kept on its book: it held funds for it until it filled or was cancelled. Spelled as the venue spells them. */
 const RESTED: ReadonlySet<VenueOrderStatus> = new Set<VenueOrderStatus>(['open', 'partially_filled', 'canceled']);
 const restedOnBook = (status: string): boolean => isVenueOrderStatus(status) && RESTED.has(status);
 
-/**
- * The parts of one venue order, as one group (J-portfolio-03 #4 on the launch model): each of its fills' legs and fees,
- * and, for an order the venue kept on its book, what it held for the order and what it released when the order was
- * cancelled, every figure from the venue's own fill and order records. A buy holds its quote at the limit price for the
- * whole amount and a sell its base, as the venue locks them; the fills spend that hold, so a rested order's fill leg in
- * the held asset is marked as spent from it. An order the venue never kept (filled at once, or not read) lists its fills'
- * two legs alone. `fills` are the order's own venue trade lines.
- */
 export function fillParts(fills: readonly SourceLine[], order: VenueOrderRead | null): FillPart[] {
   const rested = order !== null && restedOnBook(order.status);
   const orderBuy = order?.side === 'buy';
   const asset = order?.lockedAsset || (fills[0]?.detail?.kind === 'trade' ? (orderBuy ? fills[0].detail.quote.asset : fills[0].asset) : '');
-  // A spot sell holds its base; a buy, and any perp order (USDC collateral on either side), holds the quote.
   const holdIsBase = fills[0] ? asset === fills[0].asset : !orderBuy;
   const out: FillPart[] = [];
   for (const line of fills) {
@@ -668,8 +569,6 @@ export function fillParts(fills: readonly SourceLine[], order: VenueOrderRead | 
     const legs: readonly VenueFillLeg[] = line.detail.fills ?? [
       { fillId: line.ref, amount: line.amount, quoteAmount: line.detail.quote.amount, fee: line.detail.fee },
     ];
-    // Both legs of every fill. On a rested order the leg in the held asset (a spot sell's base, else the quote a buy pays) is
-    // spent from the hold listed below, and says so.
     for (const leg of legs) {
       out.push(
         {
@@ -722,7 +621,6 @@ export function fillParts(fills: readonly SourceLine[], order: VenueOrderRead | 
   return out;
 }
 
-/** The venue trade lines of `line`'s order (the venue's client order id), `line` included; a line of no order is alone. */
 export function orderLines(lines: readonly SourceLine[], line: SourceLine): SourceLine[] {
   const order = line.detail?.kind === 'trade' ? line.detail.order : null;
   if (line.source !== 'venue' || !order) return [line];

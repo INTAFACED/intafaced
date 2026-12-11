@@ -1,16 +1,10 @@
-import { Button } from '@intafaced/ui/lit';
+import type { ReactNode } from 'react';
+import { ChipGroup, EmptyPreview, Fail, Key, Note, PnlChart } from '@intafaced/ui/app';
 import type { RefusalCopy } from '../../../../data/types';
 import { moneyCopy } from '../copy';
 
-/**
- * The profit and loss room's small parts, drawn only from the Volt kit, with the same words, roles and test ids as the
- * old kit's parts they replace (`Amount`, `StateBlock`, the pressed switches).
- */
-
-/** The mask a hidden figure shows: the old kit's, so a hidden figure reads the same. */
 const MASK = '••••';
 
-/** A money figure, masked when balances are hidden. */
 export function Amount({ value, hidden }: { value: string; hidden: boolean }) {
   const { t } = moneyCopy.useCopy();
   return hidden ? (
@@ -22,70 +16,136 @@ export function Amount({ value, hidden }: { value: string; hidden: boolean }) {
   );
 }
 
-/** A row of pressed buttons, one per option, named as a group. */
 export function Pressed<T extends string>({
   label,
   options,
   value,
   words,
   onChoose,
+  spread = false,
+  scroll = false,
 }: {
   label: string;
   options: readonly T[];
   value: T | null;
   words: (option: T) => string;
   onChoose: (option: T) => void;
+  spread?: boolean;
+  scroll?: boolean;
 }) {
   return (
-    <div className="lt-actions" role="group" aria-label={label}>
-      {options.map((option) => (
-        <Button key={option} tone="secondary" aria-pressed={value === option} onClick={() => onChoose(option)}>
-          {words(option)}
-        </Button>
-      ))}
-    </div>
+    <ChipGroup
+      label={label}
+      options={options.map((option) => ({ id: option, label: words(option) }))}
+      chosen={value}
+      onChoose={onChoose}
+      spread={spread}
+      scroll={scroll}
+    />
   );
 }
 
-/** A read that failed, with a way to read it again. */
+export function Card({
+  label,
+  title,
+  count,
+  action,
+  id,
+  children,
+}: {
+  label: string;
+  title?: ReactNode;
+  count?: ReactNode;
+  action?: ReactNode;
+  id?: string;
+  children: ReactNode;
+}) {
+  return (
+    <section id={id} data-testid="money-card" className="app-panel" aria-label={label}>
+      <header data-testid="money-card__head" className="app-panel__head">
+        <h2 className="app-head">
+          {title ?? label}
+          {count !== undefined ? <span className="app-panel__count">{count}</span> : null}
+        </h2>
+        {action}
+      </header>
+      {children}
+    </section>
+  );
+}
+
+export function TableBox({ children }: { children: ReactNode }) {
+  return <div className="app-pnl-scroll">{children}</div>;
+}
+
 export function ErrorNote({ title, onRetry, retryLabel }: { title: string; onRetry: () => void; retryLabel: string }) {
   return (
-    <div data-testid="money-state" data-kind="error" className="lt-refusal" data-refusal="unreachable" role="alert">
-      <p className="lt-refusal-title">{title}</p>
-      <Button tone="secondary" onClick={onRetry}>
-        {retryLabel}
-      </Button>
+    <div data-testid="money-state" data-kind="error" data-refusal="unreachable">
+      <Fail
+        name={title}
+        action={
+          <Key variant="line" onClick={onRetry}>
+            {retryLabel}
+          </Key>
+        }
+      />
     </div>
   );
 }
 
-/** A refusal, in the service's or the screen's words, with its next step and reference when there are ones. */
 export function RefusedNote({ words }: { words: Pick<RefusalCopy, 'title' | 'body' | 'action' | 'reference'> }) {
   return (
-    <div data-testid="money-state" data-kind="refused" className="lt-refusal" data-refusal="refused">
-      <p className="lt-refusal-title">{words.title}</p>
-      <p className="lt-refusal-body">{words.body}</p>
-      {words.action ? (
-        <a className="lt-link" href={words.action.href}>
-          {words.action.label}
-        </a>
-      ) : null}
-      {words.reference ? <p className="lt-ref">{words.reference}</p> : null}
+    <div data-testid="money-state" data-kind="refused" data-refusal="refused">
+      <Note
+        disc="alert"
+        name={words.title}
+        sub={
+          <>
+            {words.body}
+            {words.reference ? (
+              <>
+                {' '}
+                <span className="app-mono">{words.reference}</span>
+              </>
+            ) : null}
+          </>
+        }
+        keys={
+          words.action ? (
+            <a className="app-link" href={words.action.href}>
+              {words.action.label}
+            </a>
+          ) : undefined
+        }
+      />
     </div>
   );
 }
 
-/** Nothing to show yet, said in words, with the one way on. */
 export function EmptyNote({ title, body, action }: { title: string; body?: string; action?: { label: string; href: string } }) {
   return (
-    <div data-testid="money-state" data-kind="empty" className="lt-empty">
-      <h3 className="lt-empty-title">{title}</h3>
-      {body ? <p className="lt-empty-body">{body}</p> : null}
-      {action ? (
-        <a className="lt-button lt-button-primary" href={action.href}>
-          {action.label}
-        </a>
-      ) : null}
+    <div data-testid="money-state" data-kind="empty">
+      <EmptyPreview
+        preview={<PnlChart points={[]} label="" />}
+        words={
+          <>
+            <span className="app-head">{title}</span>
+            {body ? (
+              <>
+                <br />
+                <span className="app-label app-t2">{body}</span>
+              </>
+            ) : null}
+          </>
+        }
+        action={
+          action ? (
+            <Key variant="lime" href={action.href}>
+              {action.label}
+            </Key>
+          ) : undefined
+        }
+      />
     </div>
   );
 }

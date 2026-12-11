@@ -1,37 +1,18 @@
-/**
- * The beta out of `up` reaches a builder (#12396): once status.json has read anything but `up` (down, updating, refused,
- * blocked, or no status at all) for more than 10 minutes, one `bug` + `beta` issue on this repo says so, which the pull
- * hands out first; the first pass that finds it `up` again closes it. On 2 Dec 2026 the beta read `down` from 02:27 to
- * 02:46 UTC after an unclean restart, and nobody heard of it.
- *
- * down-issue.json in the beta's folder records when the beta left `up` and the issue filed, so a restarted supervisor
- * counts from the real start; before a new issue its marker is searched for on the repo, so a pass that died after
- * creating one adopts it. beta-host.mjs serve runs it every minute, rounds included.
- *
- * What an issue names: the state, the commit served, the round's reason and since when. This repo is public: nothing
- * else from the box goes in it.
- */
 import fs from 'node:fs';
 import path from 'node:path';
 import { marker } from './beta-reports.mjs';
 
-/** How long the beta may be out of `up` before an issue opens: a move, with its 5-minute readied wait, fits in it. */
 export const DOWN_ISSUE_AFTER_MS = 10 * 60_000;
 
 export const downIssuePath = (root) => path.join(root, 'down-issue.json');
 
 const short = (sha) => String(sha ?? '').slice(0, 9);
-// This repo is public: a reason quoting git's stderr names the box's paths, so each absolute path reads <path>.
 const oneLine = (s, max) =>
   String(s ?? '')
     .replace(/[`\r\n]+/g, ' ')
     .replace(/(?:~|\/)(?:\/?[\w.@+-]+)*\/[\w.@+-]+/g, '<path>')
     .slice(0, max);
 
-/**
- * What a pass does, from status.json and the record (`{ since, issue? }` or null) at `now`. Pure. Returns the record to
- * keep (null: none) and the actions: `{ kind: 'close', issue, body }` or `{ kind: 'open', key, title, body }`.
- */
 function planDown({ status, filed, now }) {
   if (status?.state === 'up') {
     if (!filed?.issue) return { filed: null, actions: [] };
@@ -80,7 +61,6 @@ const writePrivate = (file, value) => {
   fs.renameSync(tmp, file);
 };
 
-/** One pass: plan, keep the record, then carry out each action with `deps` (beta-reports.mjs ghDeps). Returns log lines. */
 export function downPass({ status, file, deps, now = Date.now() }) {
   const plan = planDown({ status, filed: readJson(file), now });
   const lines = [];

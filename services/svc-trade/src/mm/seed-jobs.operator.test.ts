@@ -8,8 +8,6 @@ import { AcceptedMmMid } from './accepted-mid.js';
 import { MM_MATCHING_ACCOUNT_ID } from './seed-market.js';
 import { READY_MARKET_LIFECYCLE, READY_MARKET_NOW, readyMarket } from '../spot/testing.js';
 
-// J-cex-spot-20 #5 (RC-cex-spot-17): the seed job places from the operator-written configuration once any row exists.
-
 class Book implements Pick<MatchingClient, 'submit' | 'depth' | 'cancel'> {
   readonly submitted: Array<{ marketId: string; request: EngineSubmitRequest }> = [];
   readonly cancelled: string[] = [];
@@ -55,7 +53,6 @@ class Book implements Pick<MatchingClient, 'submit' | 'depth' | 'cancel'> {
   }
 }
 
-/** Ends the environment-leftover test once both the cancel and the switched-off row have been reported. */
 const results_has_not_configured = (n: number) => n >= 3;
 
 const ROW: OperatorSeedTarget = {
@@ -74,7 +71,6 @@ async function funded(): Promise<MemoryLedger & RecipePoster> {
   return ledger;
 }
 
-/** Runs ticks until `done` says stop, collecting every result. */
 function ticks(
   deps: Partial<MmSeedJobsDeps> & Pick<MmSeedJobsDeps, 'ledger' | 'matching' | 'operatorConfigs'>,
   done: (n: number) => boolean,
@@ -112,7 +108,6 @@ describe('seed job from the operator configuration (J-cex-spot-20 #5)', () => {
     const prices = matching.submitted.map((s) => Number(s.request.price));
     expect(Math.max(...prices.filter((_, i) => matching.submitted[i]!.request.side === 'buy'))).toBeLessThan(100);
     expect(Math.min(...prices.filter((_, i) => matching.submitted[i]!.request.side === 'sell'))).toBeGreaterThan(100);
-    // The book now holds the seed: the next tick leaves it alone.
     expect(results[1]).toEqual({ marketId: 'btc-usdt', result: { skipped: 'book_not_empty' } });
   });
 
@@ -189,7 +184,6 @@ describe('seed job from the operator configuration (J-cex-spot-20 #5)', () => {
     expect(withFeed.submitted.length).toBeGreaterThan(0);
     expect(withFeed.submitted.every((s) => Math.abs(Number(s.request.price) - 5000) < 500)).toBe(true);
 
-    // midSource stands for the environment chain (TRADE_MM_SEED_MIDS first): it is never asked for a venue row.
     const noFeed = new Book();
     const results = await ticks(
       {

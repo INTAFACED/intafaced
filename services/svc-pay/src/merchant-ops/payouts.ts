@@ -5,13 +5,6 @@ import { iso, money } from './money.js';
 import { decodeCursor, encodeCursor, requireLimit, toPage } from './pagination.js';
 import { assertPermission, type MerchantCaller } from './roles.js';
 
-/**
- * Payout list. A payout is a settlement row: the same table `settlement.list`
- * reads, filtered in SQL (status, asset, dates, id) before the page is cut.
- * `payout_ref` is masked when it is a 20-byte account address. A longer rail
- * transaction reference is returned as stored.
- */
-
 const STATUSES = ['pending', 'posted', 'paid_out', 'failed'] as const;
 export type PayoutListStatus = (typeof STATUSES)[number];
 
@@ -57,10 +50,6 @@ export class PayoutList {
     return this.page(caller.merchantId, input);
   }
 
-  /**
-   * Same settlement page as `list`, with no merchant fence. The founder router
-   * is the only caller. A merchant session never reaches this method.
-   */
   async listAcross(input: {
     limit?: number | undefined;
     cursor?: string;

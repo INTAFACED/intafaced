@@ -1,7 +1,3 @@
-//! Limit orders (`order/limit-order.ts`, D-limit-dca-01). Edge forwards the wallet session; this process issues no nonce,
-//! holds no key and stores nothing. A blank price, size or window refuses; a complete order is still not placed
-//! (`dex.order.not_placed`): a resolved call would look like an order this service did not place.
-
 use service_kit::money::{js_trim, parse_amount};
 use service_kit::time::{self, Instant};
 
@@ -92,7 +88,6 @@ fn window_bounds(window: Option<&Window>, now: Instant) -> Result<(), Refusal> {
     Ok(())
 }
 
-/// `placeLimitOrder`: checks the principal and the order, then refuses placement. Never `Ok`.
 pub fn place(principal: Option<&str>, input: &LimitOrder, now: Instant) -> Refusal {
     match check(principal, input, now) {
         Err(r) => r,

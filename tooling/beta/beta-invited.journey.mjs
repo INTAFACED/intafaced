@@ -1,20 +1,3 @@
-/**
- * Journey-style test of #10243 on a running TEST stack: an invited address signs up, requests Full and places a TEST
- * order within a minute with no operator step; an uninvited address gets nothing.
- *
- *   node tooling/beta/beta-host.mjs invited-test [--checkout <dir>] [--root <dir>] [--watch]
- *
- * Run it with the stack's environment (LOCAL_STACK_SLOT, LOCAL_STACK_STATE), under the user's systemd manager as
- * docs/runbooks/beta-link.md says, so the stack's tools can read its processes. `--checkout` is the stack's checkout,
- * whose tools it calls (default: this one). `--root` holds invited.json and granted.json (default: a new temporary
- * folder). The invited person stands in for one Cloudflare Access let through: the front passes their token to the
- * mailbox. `--watch` runs `beta-host.mjs serve`'s own TEST mailbox (on a free port, fetched with that token as the
- * front sends it) and its invited loop on `--root`, reading the beta's status.json; without it, a running `serve` on
- * `--root` must do both, and the test writes the record the mailbox would.
- *
- * It creates two TEST accounts on the stack and places one resting TEST order far under the market; it moves no other
- * money. Prints the timeline as one JSON line; exits 1 on any failed check.
- */
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -38,8 +21,6 @@ const tool = (rel) => import(pathToFileURL(path.join(checkout, rel)).href);
 const gates = await tool('tooling/scripts/local-test-gates.mjs');
 const { planRestingBuy } = await tool('tooling/scripts/local-test-world.mjs');
 const { localEmailOutboxPath, stackCustodyOff } = await tool('tooling/scripts/local-test-state.mjs');
-// Custody off (the beta's stack, as launch runs it, #11019): our own order book is off, so the minute ends on the grant
-// being recorded, kept at the TEST partner, not on a TEST order on our own book.
 const custodyOff = stackCustodyOff();
 const { LOCAL_TEST_DEVICE_KEY } = await tool('tooling/scripts/local-test-device.mjs');
 
@@ -54,7 +35,6 @@ const check = (ok, what) => {
 const ctx = await gates.makeContext({ log: () => {} });
 const data = (res) => res.json?.result?.data;
 
-/** A person: an Access email (made up, never mailed), the token the mailbox gives it, and their TEST address. */
 function person(tag) {
   const id = crypto.randomBytes(4).toString('hex');
   const access = `beta-${tag}-${id}@example.com`;
@@ -88,7 +68,6 @@ async function codeFor(email, purpose) {
   throw new Error(`no ${purpose} code for ${email} in the TEST outbox`);
 }
 
-/** Sign up as the app does (a code to the address, then the details), then request Full. */
 async function signUpAndRequestFull(p) {
   const start = await ctx.edge.mutate('identity', 'auth.loginCodeRequest', { identifier: p.email });
   if (!data(start)?.flowId) throw new Error(`loginCodeRequest refused: ${gates.refusalText(start)}`);
@@ -120,7 +99,6 @@ async function login(p) {
     password: p.password,
     deviceKey: LOCAL_TEST_DEVICE_KEY,
   });
-  // Signed in again, as the app asks after a verification; a refusal (a new device's code step) keeps the sign-up's session.
   return data(res)?.accessToken ?? p.token;
 }
 
@@ -129,7 +107,6 @@ const tierOf = (p) => {
   return { full: approved.get(p.userId)?.has('full') ?? false, pending: pending.some((r) => r.userId === p.userId) };
 };
 
-/** One resting TEST buy, 10% under the last price, for about 25 USDT: it rests and never fills. */
 async function placeOrder(p) {
   const token = await login(p);
   const markets = await ctx.edge.call('GET', '/api/v1/markets?limit=500', undefined, token);
@@ -164,8 +141,6 @@ async function placeOrder(p) {
   };
 }
 
-// Standing in for `beta-host.mjs serve` on `--root`: its TEST mailbox (on a free port) and its invited loop, the same
-// code, reading the stack's status.json and writing its lines to <root>/round.log.
 const paths = {
   ...betaPaths(),
   state: process.env.LOCAL_STACK_STATE ?? betaPaths().state,
@@ -177,10 +152,9 @@ const paths = {
 let mailbox = null;
 let stopLoop = null;
 if (watch) {
-  // The invited flow as it runs once invites open: on the TEST wallet provider the mailbox refuses a new invitee (#11092).
   mailbox = serveMailbox(paths, 0, { walletProvider: 'turnkey' });
   await new Promise((r) => mailbox.once('listening', r));
-  stopLoop = invitedLoop(paths, { script: path.join(HERE, 'beta-invited.mjs') }); // this branch's pass, before it is on main
+  stopLoop = invitedLoop(paths, { script: path.join(HERE, 'beta-invited.mjs') });
 }
 const passLines = () => {
   try {
@@ -193,8 +167,6 @@ const passLines = () => {
 const invited = person('inv');
 const uninvited = person('out');
 try {
-  // The invited person came through Access: they open the mailbox to read their code, and the front passes it their
-  // token (beta-front.mjs VIEWER_HEADER). With --watch that is the mailbox's own code; without, the record it writes.
   if (mailbox) {
     const res = await fetch(`http://127.0.0.1:${mailbox.address().port}/`, { headers: { 'x-beta-viewer': invited.token } });
     check(res.status === 200 && readInvited(paths.invited).has(invited.token), 'the mailbox recorded the invited viewer it served');
@@ -236,7 +208,6 @@ try {
   check(took <= 60, `invited: within a minute (${took} s)`);
   const granted = JSON.parse(fs.readFileSync(paths.granted, 'utf8'));
   check(granted[invited.userId]?.amount === GRANT.amount, `invited: ${GRANT.amount} TEST ${GRANT.asset} granted once`);
-  // The public front reads this and reloads the person's open app once, so it shows Full and the grant (#11217).
   const changedFor = (p) => {
     try {
       return JSON.parse(fs.readFileSync(paths.changed, 'utf8')).tokens?.[viewerToken(p.access)] ?? null;
@@ -245,7 +216,6 @@ try {
     }
   };
   check(Boolean(changedFor(invited)), 'invited: the approval and grant are recorded for the front, which reloads their open app');
-  // Home and Money read the person's TEST partner account (#10632): the grant is held there, as their own bank reads it.
   let held = null;
   const own = await login(invited);
   for (let i = 0; i < 20 && !held; i++) {
@@ -267,7 +237,6 @@ try {
     `valuation.prices publishes a TEST price for ${GRANT.asset} so Home and Money show a total (${valuation?.published ? valuation.source : (valuation?.code ?? 'no answer')})`,
   );
 
-  // The uninvited person waits a whole minute of passes and gets nothing: still pending, no grant, the order refused.
   while (Date.now() - uninvitedAt < 65_000) await sleep(1_000);
   mark(`uninvited: waited ${Math.round((Date.now() - uninvitedAt) / 1000)} s after its Full request`);
   const u = tierOf(uninvited);

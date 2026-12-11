@@ -1,7 +1,3 @@
-//! The slice's notices on the bus (`transfers/transfer-notices.ts`, `transfers/request-notices.ts`): each payload is
-//! checked against its catalogue schema (`packages/events/src/catalog.ts`) and sent in `buildEnvelope`'s envelope,
-//! `{ id, subject, version, occurredAt, producer, idempotencyKey, payload }`, under its business key as the message id.
-
 use service_kit::approvals::random_uuid;
 use service_kit::json::Json;
 use service_kit::time::{Instant, js_date};
@@ -9,7 +5,6 @@ use service_kit::tokens::is_guid;
 
 use super::ports::Bus;
 
-/// `TransferPostedNotice`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TransferPosted {
     pub transfer_id: String,
@@ -22,7 +17,6 @@ pub struct TransferPosted {
     pub posted_at: String,
 }
 
-/// `RequestCreatedNotice`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RequestCreated {
     pub request_id: String,
@@ -35,7 +29,6 @@ pub struct RequestCreated {
     pub sequence: i64,
 }
 
-/// `RequestPaidNotice`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RequestPaid {
     pub request_id: String,
@@ -50,7 +43,6 @@ pub(crate) fn units(s: &str) -> usize {
     s.encode_utf16().count()
 }
 
-/// `amountSchema`.
 pub(crate) fn amount_ok(s: &str) -> bool {
     let (int, frac) = s.split_once('.').map_or((s, None), |(i, f)| (i, Some(f)));
     !int.is_empty()
@@ -70,7 +62,6 @@ fn opt(s: Option<&String>) -> Json {
     s.map_or(Json::Null, |v| Json::str(v.clone()))
 }
 
-/// Who sends the notices: the bus, and the producer named in each envelope (`SERVICE_NAME`).
 pub struct Notices<'a> {
     pub bus: &'a dyn Bus,
     pub producer: &'a str,
@@ -78,8 +69,6 @@ pub struct Notices<'a> {
 }
 
 impl Notices<'_> {
-    /// One event in its envelope under its business key; `valid` is its payload's catalogue check. Also the automations
-    /// slice's standing-order notices (`automations::rules`).
     pub(crate) fn publish(
         &self,
         event: &str,
@@ -103,7 +92,6 @@ impl Notices<'_> {
         self.bus.publish(subject, key, &envelope)
     }
 
-    /// `PersonalTransferNotices.posted`.
     pub fn transfer_posted(&self, n: &TransferPosted) -> Result<(), String> {
         let valid = between(&n.transfer_id, 128)
             && is_guid(&n.sender_user_id)
@@ -131,7 +119,6 @@ impl Notices<'_> {
         )
     }
 
-    /// `PersonalRequestNotices.created`.
     pub fn request_created(&self, n: &RequestCreated) -> Result<(), String> {
         let valid = is_guid(&n.request_id)
             && is_guid(&n.payer_user_id)
@@ -159,7 +146,6 @@ impl Notices<'_> {
         )
     }
 
-    /// `PersonalRequestNotices.paid`.
     pub fn request_paid(&self, n: &RequestPaid) -> Result<(), String> {
         let valid = is_guid(&n.request_id)
             && is_guid(&n.payee_user_id)

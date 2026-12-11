@@ -1,4 +1,3 @@
-// node --test tooling/codemod/amount-newtype/rewrite.test.mjs
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { amountFor, filesMissingImport, literalSites, withImport } from './rewrite.mjs';
@@ -14,7 +13,6 @@ test('a literal becomes the money it names: zero, whole units, or a scaled integ
   assert.equal(amountFor('tokens'), null);
 });
 
-/** One cargo JSON error line whose span `text` holds `line` and highlights `[from, to)` (1-based columns). */
 function mismatch(label, line, from, to, primary = true) {
   const start = 100;
   return JSON.stringify({

@@ -1,9 +1,3 @@
-/**
- * The bank's `bank.portfolio.allocation`: the priced holdings grouped by class (cash, dollar coins, other crypto,
- * commodities, earn, and unclassified for an asset the bank's catalogue does not list) and by where they sit (spendable or
- * locked). Same prices as the total, so the groups add up to it. An older bank without
- * the call, or one that cannot answer, leaves only the by-coin view; the screen says so and never fills the groups itself.
- */
 import { useMemo } from 'react';
 import { useDataEnv, useSource, type Loadable } from '../../../data';
 import { dec } from '../../../data/decimal';
@@ -19,11 +13,8 @@ export type AllocationGrouping = 'class' | 'type';
 
 export interface GroupSlice {
   key: string;
-  /** Key into the money copy ('Dollar coins', ...), not display text. */
   labelKey: 'Cash' | 'Dollar coins' | 'Other crypto' | 'Commodities' | 'Earn' | 'Unclassified' | 'Spendable' | 'Locked';
-  /** Ratio string ("0.5912"). */
   share: string;
-  /** The coins in a class, biggest first; empty for a type. */
   assets: string[];
 }
 
@@ -37,10 +28,6 @@ const CLASS_LABEL = {
 } as const;
 const TYPE_LABEL = { available: 'Spendable', locked: 'Locked' } as const;
 
-/**
- * Slices of the counted total for one grouping, biggest first. A group of nothing is left out. One share that does not parse
- * makes the whole grouping unusable (null): an unknown figure is never shown as a zero.
- */
 export function groupSlices(answer: ServerAllocation, by: AllocationGrouping): GroupSlice[] | null {
   const rows =
     by === 'class'
@@ -63,7 +50,6 @@ function allocationFetcher(env: DataEnv): Fetcher<ServerAllocation> {
 
 const ALLOCATION_INTERVAL = 30_000;
 
-/** The grouped allocation. Not read until `enabled` (the person asked for a grouping). */
 export function useAllocation(enabled: boolean): Loadable<ServerAllocation> {
   const env = useDataEnv();
   return useSource(

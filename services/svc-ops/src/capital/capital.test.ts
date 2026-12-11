@@ -49,7 +49,6 @@ async function signed(scopes: string[]) {
   });
 }
 
-/** A stand-in for identity: an approval names one action, target and payload, is approved by a second founder, and is spent once. */
 function identity() {
   const rows = new Map<string, { approval: ActionApproval; approved: boolean; spent: boolean }>();
   let n = 0;
@@ -82,7 +81,6 @@ function identity() {
     },
     async consume(input: ActionApprovalConsumeInput): Promise<ActionApproval> {
       const row = rows.get(input.approvalId) ?? reject('action_approval.not_found');
-      // Only a second founder's approval makes it spendable: the asker alone cannot.
       if (!row!.approved) reject('action_approval.not_approved');
       if (row!.spent) reject('action_approval.consumed');
       if (input.payloadHash !== row!.approval.payloadHash) reject('action_approval.payload_mismatch');
@@ -169,7 +167,6 @@ describe('capital monitor (J-ops-console-24 #1)', () => {
     });
     expect(snap.reserves).toEqual({ status: 'read', asOf: LEDGER_AT, partners: RESERVES.partners });
     expect(snap.venues).toMatchObject({ status: 'not_connected', code: 'ops.capital.venue_not_connected' });
-    // Our reserve at the bank partner: the book's 25 beside the partner's word, which is "not known", never a zero.
     expect(snap.places).toEqual({
       status: 'read',
       asOf: LEDGER_AT,
@@ -223,7 +220,6 @@ describe('capital monitor (J-ops-console-24 #1)', () => {
           expect(v.minimum).toMatchObject({ status: 'unknown', code: 'ops.capital.source_unavailable' });
         }
       }
-      // The venues' figures are never summed into INTAFACED's own funds from the ledger.
       expect(out.ownFunds.status === 'read' && out.ownFunds.assets.map((a) => a.assetId)).toEqual(['BTC', 'USDT']);
     }
   });
@@ -267,9 +263,7 @@ describe('capital monitor (J-ops-console-24 #1)', () => {
         openedAt: NOW,
       },
     ]);
-    // The same day evaluated again: still one alert.
     expect((await c.capital.snapshot()).alerts).toHaveLength(1);
-    // The next day: a second alert, its own key.
     b.setClock('2026-10-25T08:00:00.000Z');
     expect((await c.capital.snapshot()).alerts.map((a) => a.key)).toEqual([
       'capital-breach:USDT:2026-10-25',

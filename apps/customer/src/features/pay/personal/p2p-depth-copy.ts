@@ -1,8 +1,6 @@
 import { defineCopy } from '../../../shared/i18n';
 
-// Person-to-person depth: the escrow path, chat, placing an order, the offer form, order and offer filters.
 const en = {
-  // Escrow path
   escrowTitle: 'Where this order is',
   stepCreated: 'Order opened',
   stepEscrowed: 'Asset held in escrow',
@@ -57,7 +55,6 @@ const en = {
   chatLabel: 'Message',
   chatPlaceholder: 'Write a message',
   chatSend: 'Send message',
-  // Placing an order
   takeTitle: 'Place an order',
   takeAmount: 'Quantity in {asset}',
   takeMethod: 'Payment method',
@@ -211,7 +208,6 @@ const en = {
   failGeneric: 'We couldn’t place this order. Nothing was reserved or taken. Try again in a moment.',
   failQuote: 'We couldn’t get a quote right now. Nothing has been reserved. Change the quantity or try again in a moment.',
   takeNoMethods: 'This offer lists no usable payment method.',
-  // Offer form
   formCreateTitle: 'Create an offer',
   formEditTitle: 'Edit offer',
   sideLabel: 'Offer type',
@@ -253,12 +249,12 @@ const en = {
   noChanges: 'No changes from the live offer.',
   backToOffers: 'Go to Your offers',
   editOffer: 'Edit offer',
-  // Offer and order filters
   tabAllOffers: 'All',
   tabBuy: 'I want to buy',
   tabSell: 'I want to sell',
   filterMethod: 'Payment method',
   anyMethod: 'Any method',
+  anyAsset: 'All assets',
   makerNotice: 'Showing only offers from member {maker}.',
   makerClear: 'Show all offers',
   ordersAll: 'All',
@@ -270,8 +266,11 @@ const en = {
   ordersCountsNote: 'Counts cover the orders loaded on this page.',
   ordersNone: 'No orders in this view.',
   offersNoneBoardTitle: 'No offers match',
-  offersNoneBoardBody: 'Try other filters, or check again later.',
-  // Counterparty
+  offersNoneBoardBody: 'Try other filters, or check again later. To get funds now:',
+  offersNonePost: 'Post your own offer',
+  offersNonePostWaits: 'Posting your own offer waits for {reason}.',
+  offersNoneDeposit: 'Deposit from your wallet',
+  offersNoneConvert: 'Convert what you hold',
   cpTheirOffers: 'See their offers',
   cpFollow: 'Follow',
   cpBlock: 'Block',
@@ -280,7 +279,6 @@ const en = {
     'A counterparty is the other person in a trade. Open someone from an offer or an order to see their completion rate, release speed, disputes and badges.',
   cpPickOffers: 'Browse offers',
   cpPickOrders: 'Go to Your orders',
-  // Offer board and detail: who is on the other side
   yourOffer: 'Your offer',
   sideBuyFrom: 'Buy {asset} from this seller',
   sideSellTo: 'Sell {asset} to this buyer',
@@ -299,6 +297,13 @@ const en = {
   durSeconds: '{s} s',
   durMinutes: '{m} min',
   durHours: '{h} h {m} min',
+  howTitle: 'How an order works',
+  howPickTitle: 'Pick an offer',
+  howPickBody: 'Its price, fee and amounts are held while you place the order.',
+  howPayTitle: 'Pay the seller',
+  howPayBody: 'By their payment method, outside the app, then mark it paid. No Cancel once paid: open a dispute instead.',
+  howReleaseTitle: 'The seller releases',
+  howReleaseBody: 'The coins leave escrow to you. If they don’t, open a dispute.',
 } as const;
 
 const es = {
@@ -561,6 +566,7 @@ const es = {
   tabSell: 'Quiero vender',
   filterMethod: 'Método de pago',
   anyMethod: 'Cualquier método',
+  anyAsset: 'Todos los activos',
   makerNotice: 'Mostrando solo las ofertas del miembro {maker}.',
   makerClear: 'Mostrar todas las ofertas',
   ordersAll: 'Todos',
@@ -572,7 +578,11 @@ const es = {
   ordersCountsNote: 'Los totales cubren los pedidos cargados en esta página.',
   ordersNone: 'No hay pedidos en esta vista.',
   offersNoneBoardTitle: 'Ninguna oferta coincide',
-  offersNoneBoardBody: 'Prueba otros filtros o vuelve a comprobarlo más tarde.',
+  offersNoneBoardBody: 'Prueba otros filtros o vuelve a comprobarlo más tarde. Para tener fondos ahora:',
+  offersNonePost: 'Publica tu propia oferta',
+  offersNonePostWaits: 'Publicar tu propia oferta espera {reason}.',
+  offersNoneDeposit: 'Deposita desde tu monedero',
+  offersNoneConvert: 'Convierte lo que tienes',
   cpTheirOffers: 'Ver sus ofertas',
   cpFollow: 'Seguir',
   cpBlock: 'Bloquear',
@@ -599,6 +609,13 @@ const es = {
   durSeconds: '{s} s',
   durMinutes: '{m} min',
   durHours: '{h} h {m} min',
+  howTitle: 'Cómo funciona un pedido',
+  howPickTitle: 'Elige una oferta',
+  howPickBody: 'Su precio, su comisión y sus importes se mantienen mientras haces el pedido.',
+  howPayTitle: 'Paga al vendedor',
+  howPayBody: 'Con su método de pago, fuera de la app, y márcalo como pagado. Una vez pagado no se cancela: abre una disputa.',
+  howReleaseTitle: 'El vendedor libera',
+  howReleaseBody: 'Las monedas salen del depósito hacia ti. Si no lo hace, abre una disputa.',
 } satisfies Record<keyof typeof en, string>;
 
 const fr = {
@@ -870,6 +887,7 @@ const fr = {
   tabSell: 'Je veux vendre',
   filterMethod: 'Mode de paiement',
   anyMethod: 'Tout mode',
+  anyAsset: 'Tous les actifs',
   makerNotice: 'Seules les offres du membre {maker} sont affichées.',
   makerClear: 'Afficher toutes les offres',
   ordersAll: 'Toutes',
@@ -881,7 +899,11 @@ const fr = {
   ordersCountsNote: 'Les totaux portent sur les commandes chargées sur cette page.',
   ordersNone: 'Aucune commande dans cette vue.',
   offersNoneBoardTitle: 'Aucune offre ne correspond',
-  offersNoneBoardBody: 'Essayez d’autres filtres ou revenez plus tard.',
+  offersNoneBoardBody: 'Essayez d’autres filtres ou revenez plus tard. Pour avoir des fonds maintenant :',
+  offersNonePost: 'Publiez votre propre offre',
+  offersNonePostWaits: 'Publier votre propre offre attend {reason}.',
+  offersNoneDeposit: 'Déposez depuis votre portefeuille',
+  offersNoneConvert: 'Convertissez ce que vous détenez',
   cpTheirOffers: 'Voir ses offres',
   cpFollow: 'Suivre',
   cpBlock: 'Bloquer',
@@ -908,6 +930,13 @@ const fr = {
   durSeconds: '{s} s',
   durMinutes: '{m} min',
   durHours: '{h} h {m} min',
+  howTitle: 'Comment fonctionne un ordre',
+  howPickTitle: 'Choisissez une offre',
+  howPickBody: 'Son prix, ses frais et ses montants sont tenus pendant que vous passez l’ordre.',
+  howPayTitle: 'Payez le vendeur',
+  howPayBody: 'Par son moyen de paiement, hors de l’app, puis marquez-le payé. Plus d’annulation une fois payé : ouvrez un litige.',
+  howReleaseTitle: 'Le vendeur libère',
+  howReleaseBody: 'Les cryptos quittent le séquestre vers vous. Sinon, ouvrez un litige.',
 } satisfies Record<keyof typeof en, string>;
 
 export const p2pDepth = defineCopy('pay.p2p.depth', en, { es, fr });

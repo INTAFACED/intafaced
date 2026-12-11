@@ -1,17 +1,3 @@
-/**
- * The convert API (J-cex-spot-11 #12, SP-convert-buy-03): the same `TradeService` convert calls the Convert room's
- * `convert.*` doors make, so a key gets the room's rules, codes and idempotency.
- *
- *   POST /api/v1/convert/quote   scope: trade:write (every POST door is a write)   body { from, to, amount }: a firm
- *                                price for `amount` of `from`
- *   POST /api/v1/convert/accept  scope: trade:write + jurisdiction(module=trade)   body { quoteId, clientConvertId? }
- *
- * A quote holds nothing: no ledger entry is posted until the accept. The accept settles the quote once: the settle's
- * ledger keys are the quote's own, so the same quote id sent again (in a row or at once) answers the one conversion it
- * made and moves nothing more. Two calls for one quote on this instance also wait on each other, so the second reads
- * the first's settled conversion rather than racing its admission. Refusals use the shared CCXT mapping, with the
- * service's code in `intafacedCode`.
- */
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import { requireScope, type Principal, type Scope } from '@intafaced/auth';
@@ -56,7 +42,6 @@ function malformed(reply: FastifyReply, issues: z.ZodIssue[]) {
 }
 
 export function attachConvertRestRoutes(app: FastifyInstance, convert: ConvertRestPort | undefined, deps: ConvertRestDeps): void {
-  /** One accept per user and quote at a time on this instance; the second waits, then replays the settled conversion. */
   const inFlight = new Map<string, Promise<unknown>>();
 
   function admit(req: FastifyRequest, reply: FastifyReply, scope: Scope): Principal | null {
@@ -87,7 +72,6 @@ export function attachConvertRestRoutes(app: FastifyInstance, convert: ConvertRe
     try {
       const { from, to, amount } = parsed.data;
       const route = await convert.convertRoute(principal, { from, to });
-      // Paying with the quote asset is a buy sized to the spend; paying with the coin is a sell of that amount.
       const quote = await convert.convertQuote(principal, {
         symbol: route.symbol,
         side: route.side,

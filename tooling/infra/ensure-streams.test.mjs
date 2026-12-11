@@ -1,14 +1,9 @@
-/**
- * ensure-streams (#10660): a JetStream call that times out on a busy machine is tried again from a new connection
- * and the streams are made; an error the server gave on purpose, or a timeout past the deadline, stops at once.
- */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { ensureAll } from './ensure-streams.mjs';
 
 const natsError = (code, message) => Object.assign(new Error(message), { name: 'NatsError', code });
 
-/** A fake bus: `fail(call)` returns the error the n-th ensure call throws, or nothing. */
 function bus(fail) {
   const made = [];
   let calls = 0;

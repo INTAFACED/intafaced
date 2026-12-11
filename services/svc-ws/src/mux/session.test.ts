@@ -35,7 +35,6 @@ class FakeSocket implements MuxSocket {
   close(code: number, reason: string): void {
     this.closed = { code, reason };
   }
-  /** Data frames for one channel/market, in order. */
   data(ch: string, market?: string): any[] {
     return this.frames.filter((f) => f.ch === ch && (market === undefined || f.market === market)).map((f) => f.data);
   }
@@ -148,7 +147,6 @@ function rig(overrides: Partial<MuxSessionDeps> = {}, hubMax = 50, source: Depth
   };
 }
 
-/** The book a browser holds, from the enveloped frames of one market alone. */
 function clientBook(socket: FakeSocket, market: string): DepthBook | null {
   let book: DepthBook | null = null;
   for (const message of socket.data('book', market) as DepthMessage[]) {
@@ -196,19 +194,15 @@ describe('multiplexing — one connection, many channels', () => {
     ]);
     expect(r.session.subscriptions).toBe(4);
 
-    // book: the original snapshot, inside the envelope
     expect(r.socket.data('book', BTC)[0]).toMatchObject({ type: 'snapshot', marketId: BTC, sequence: 10 });
 
-    // trades
     r.trades.ingest(fill(1));
     expect(r.socket.data('trades', BTC)).toEqual([expect.objectContaining({ type: 'trade', marketId: BTC, sequence: 1, price: '100' })]);
 
-    // ticker
     r.tickers.ingest([tickerRow(BTC, '100'), tickerRow(ETH, '200')], r.clock.now);
     expect(r.socket.frames.find((f) => f.ch === 'ticker').data.tickers).toHaveLength(2);
     expect(r.socket.frames.find((f) => f.ch === 'ticker')).not.toHaveProperty('market');
 
-    // candles
     r.candles.ingest(BTC, '1m', [{ t: 960_000, o: '1', h: '2', l: '1', c: '2', v: '3' }], r.clock.now);
     expect(r.socket.frames.find((f) => f.ch === 'candles')).toMatchObject({ ch: 'candles', market: BTC, interval: '1m' });
   });
@@ -299,7 +293,7 @@ describe('multiplexing — one connection, many channels', () => {
     expect(results[3]).toMatchObject({ i: 3, ok: false, code: 'bad_interval' });
     expect(r.socket.closed).toBeNull();
     expect(r.session.subscriptions).toBe(1);
-    expect(listingCalls).toHaveBeenCalledTimes(2); // junk never reached the resolver
+    expect(listingCalls).toHaveBeenCalledTimes(2);
   });
 
   it('answers malformed frames with a typed error and keeps the connection', async () => {
@@ -344,16 +338,15 @@ describe('sequence numbers and resync', () => {
     r.depth.ingest(snapshot(11, BTC));
     r.depth.ingest(snapshot(12, BTC, [['100', '2']]));
 
-    // The client "loses" the sequence-12 delta: a browser's applyDelta refuses 13 on top of 11.
     const frames = r.socket.data('book', BTC) as DepthMessage[];
     let book = bookFromSnapshot(frames[0] as DepthSnapshot);
-    const lost = frames.pop()!; // sequence 12
+    const lost = frames.pop()!;
     book = (applyDelta(book, frames[1] as never) as { ok: true; book: DepthBook }).book;
     expect(book.sequence).toBe(11);
     r.depth.ingest(snapshot(13, BTC, [['100', '3']]));
     const delta13 = r.socket.data('book', BTC).at(-1) as { fromSequence: number };
     expect(delta13.fromSequence).toBe(12);
-    expect(applyDelta(book, delta13 as never)).toMatchObject({ ok: false }); // the gap, detected by the client
+    expect(applyDelta(book, delta13 as never)).toMatchObject({ ok: false });
     expect(lost.sequence).toBe(12);
 
     await r.send({ op: 'resync', id: 'fix', channels: [{ ch: 'book', market: BTC }] });
@@ -362,7 +355,6 @@ describe('sequence numbers and resync', () => {
     const repair = r.socket.data('book', BTC).at(-1) as DepthSnapshot;
     expect(repair).toMatchObject({ type: 'snapshot', sequence: 13 });
 
-    // From the repair on, deltas apply again.
     book = bookFromSnapshot(repair);
     r.depth.ingest(
       snapshot(14, BTC, [
@@ -429,7 +421,6 @@ describe('limits', () => {
     expect(small.socket.closed).toBeNull();
     expect(small.session.subscriptions).toBe(2);
 
-    // Freeing one seat lets the next subscribe through.
     await small.send({ op: 'unsubscribe', channels: [{ ch: 'trades', market: BTC }] });
     await small.send({ op: 'subscribe', channels: [{ ch: 'ticker' }] });
     expect(small.socket.acks()[2].results[0].ok).toBe(true);
@@ -590,7 +581,6 @@ describe('backpressure — slow clients are dropped with a clear close code', ()
         { ch: 'trades', market: ETH },
       ],
     });
-    // Simulate a hub evicting only one channel (e.g. trades seed failure → 1013 "trades unavailable").
     (r.trades as { closeAll(code: number, reason: string): void }).closeAll(1013, 'trades unavailable');
     expect(r.socket.closed).toBeNull();
     expect(r.socket.errors().at(-1)).toMatchObject({ op: 'error', code: 'unavailable', ch: 'trades', market: ETH });
@@ -655,7 +645,6 @@ describe('server times on answers (DV-websocket-01, J-developer-09 #3)', () => {
     const slow = rig({
       resolver: {
         async resolve(input) {
-          // Resolving the market takes 250 ms of server time: the ack's out time must be after its in time.
           slow.clock.now += 250;
           return input === BTC ? { id: BTC, symbol: 'BTC/USDT' } : null;
         },

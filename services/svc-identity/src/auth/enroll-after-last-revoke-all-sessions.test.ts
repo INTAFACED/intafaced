@@ -5,7 +5,6 @@ import {
   revokeAllSessionsAfterNewlyEnrolledPasskey,
 } from './enroll-after-last-revoke-all-sessions.js';
 
-// The WebAuthn library, watched: revoking after a passkey must never start a ceremony of its own.
 vi.mock('@simplewebauthn/server', async (importOriginal) => {
   const real = await importOriginal<typeof import('@simplewebauthn/server')>();
   return { ...real, generateAuthenticationOptions: vi.fn(real.generateAuthenticationOptions) };

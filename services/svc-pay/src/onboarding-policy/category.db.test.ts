@@ -22,12 +22,6 @@ import { loadKybDecisionBinding } from '../kyb-decision-binding.js';
 import { writeKybDecision } from '../payment-service/merchants.js';
 import { CategoryPolicyService, categoryBlockers, checkoutCategoryRule, createCategoryGuards } from './category.js';
 
-/**
- * Business categories (RC-merchant-08, J-merchant-02 step 7): the owner's table, two founders for every edit, the
- * business's choice and what each class does to new payments. Postgres required: TEST_DATABASE_URL, or a
- * Testcontainers postgres:16-alpine. No skip. TEST DATA ONLY: every category here stands in for an owner's table.
- */
-
 const here = dirname(fileURLToPath(import.meta.url));
 const drizzleDir = join(here, '..', '..', 'drizzle');
 const migrations = readdirSync(drizzleDir)
@@ -114,9 +108,12 @@ describe('business categories', () => {
     },
   };
 
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  let api: any;
-  const policy = () => api.founderAdmin.categoryPolicy;
+  let api: ReturnType<ReturnType<typeof createPayNamespaces>['createCaller']>;
+  const policy = () => {
+    const mounted = api.founderAdmin.categoryPolicy;
+    if (!mounted) throw new Error('categoryPolicy is not mounted');
+    return mounted;
+  };
   const approval = { approvalId: 'appr-1', operationId: 'op-1' };
   const add = async (input: CategoryPolicyPreviewInput) => {
     const preview = await policy().preview(input);
@@ -225,7 +222,6 @@ describe('business categories', () => {
     expect(await refused(policy().preview({ ...SOFTWARE, key: 'test-nothing', expectedVersion: 1 }))).toMatchObject({
       code: 'NOT_FOUND',
     });
-    // Reserve terms and extra documents belong to a restricted category only.
     expect(await refused(policy().preview({ ...SOFTWARE, key: 'test-games', extraDocuments: ['TEST licence'] }))).toMatchObject({
       code: 'BAD_REQUEST',
     });
@@ -305,7 +301,6 @@ describe('business categories', () => {
     };
     const stub = () => writeKybDecision({ sql: db.sql } as never, merchantId, 'approved', actor, 'TEST reviewed');
 
-    // An empty table refuses nothing here: the go-live checklist names it.
     await pending();
     await expect(stub()).resolves.toMatchObject({ kybStatus: 'approved' });
 
@@ -314,7 +309,6 @@ describe('business categories', () => {
     await pending();
     expect(await refused(stub())).toMatchObject({ code: 'pay.category_not_chosen' });
     expect(await refused(decide())).toMatchObject({ code: 'pay.category_not_chosen' });
-    // Refused before the founder approval is consumed and before any write.
     expect(consumedApproval).toBe(0);
     expect((await merchants.getMerchant(merchantId)).kybStatus).toBe('pending');
 
@@ -340,7 +334,6 @@ describe('business categories', () => {
         replay: FRESH,
         ...extra,
       });
-    // No category chosen: the go-live checklist says so, and nothing is refused here.
     await expect(admit('card-sandbox')).resolves.toBeUndefined();
 
     await add(SOFTWARE);
@@ -349,7 +342,6 @@ describe('business categories', () => {
     await service.choose(merchants, OWNER, { merchantId, categoryKey: 'test-software', expectedTableVersion: 3 });
     await expect(admit('crypto-native')).resolves.toBeUndefined();
     expect(await refused(admit('card-sandbox'))).toMatchObject({ code: 'pay.guard_category_rail_refused', kind: 'refused' });
-    // A sandbox API key may only use sandbox rails, which move no value: its integration tests keep working.
     await expect(admit('card-sandbox', { payload: { railAdapter: 'card-sandbox', sandbox: true } })).resolves.toBeUndefined();
 
     await service.choose(merchants, OWNER, { merchantId, categoryKey: 'test-travel', expectedTableVersion: 3 });
@@ -358,11 +350,9 @@ describe('business categories', () => {
     await service.choose(merchants, OWNER, { merchantId, categoryKey: 'test-weapons', expectedTableVersion: 3 });
     expect(await refused(admit('crypto-native'))).toMatchObject({ code: 'pay.guard_category_prohibited' });
     expect(await categoryBlockers(db.sql, merchantId)).toEqual(['category_prohibited']);
-    // A payment already admitted is never refused by the category: authorize, capture, a replay and a recovery pass.
     await expect(admit('crypto-native', { kind: 'payment.capture' })).resolves.toBeUndefined();
     await expect(admit('crypto-native', { replay: { kind: 'replay', reason: 'payment_exists' } })).resolves.toBeUndefined();
 
-    // The hosted checkout reads the same rule from the link before it routes.
     const token = 'pl_test_category_token';
     await db.sql`
       INSERT INTO pay.payment_links (merchant_id, token_hash, token_prefix, label)

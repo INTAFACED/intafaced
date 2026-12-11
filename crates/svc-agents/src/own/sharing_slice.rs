@@ -1,8 +1,3 @@
-//! The own-sharing slice's calls, answered as `own/routes.ts` answers them: `own.access.*`, `own.coOwners.*`,
-//! `own.sharedWithMe`, `own.share.*` and `own.identity.*`. The door has already checked the caller, the scope, the
-//! region, the person checks (`assertPersonSetsLimits`) and the input; each handler runs inside the route's `guard`,
-//! with the call's own mapping where the route names one.
-
 use service_kit::json::Json;
 use service_kit::schema::Value;
 use service_kit::trpc::TrpcError;
@@ -26,16 +21,10 @@ fn flag(v: &Value, key: &str) -> bool {
     matches!(v.get(key), Value::Bool(true))
 }
 
-/// A whole number the input check already bounded.
-#[allow(
-    clippy::cast_possible_truncation,
-    reason = "the input check bounds it to a small whole number"
-)]
 fn whole(v: &Value, key: &str) -> i64 {
-    v.get(key).as_number().map_or(0, |n| n as i64)
+    v.get(key).as_whole().unwrap_or(0)
 }
 
-/// What the slice reads besides the call.
 pub struct Deps<'a> {
     pub store: &'a Store,
     pub rt: &'a Runtime,
@@ -43,7 +32,6 @@ pub struct Deps<'a> {
 }
 
 impl Deps<'_> {
-    /// `tooling.accounts` and `tooling.selfFreeze`.
     fn owner(&self) -> Owner<'_> {
         Owner {
             accounts: self.own.support_desk.as_deref(),
@@ -52,17 +40,14 @@ impl Deps<'_> {
     }
 }
 
-/// `share.set`'s mapping.
 fn share_refused(code: &str) -> Option<&'static str> {
     (code == "agents.privacy.confirm_required").then_some("PRECONDITION_FAILED")
 }
 
-/// `own.identity.agentCall`'s: an owner's account refusing is FORBIDDEN, any other refusal UNAUTHORIZED.
 fn token_refused(code: &str) -> Option<&'static str> {
     owner_forbidden(code).or(Some("UNAUTHORIZED"))
 }
 
-/// The mapping each call's `guard` takes.
 fn mapping(path: &str) -> fn(&str) -> Option<&'static str> {
     match path {
         "own.access.grant" | "own.identity.issue" => owner_forbidden,
@@ -72,7 +57,6 @@ fn mapping(path: &str) -> fn(&str) -> Option<&'static str> {
     }
 }
 
-/// Answers one call of the slice.
 pub fn handle(ctx: &Ctx<'_>, d: &Deps<'_>) -> Result<Option<Json>, TrpcError> {
     answer(ctx, d)
         .map(Some)
@@ -90,7 +74,6 @@ fn answer(ctx: &Ctx<'_>, d: &Deps<'_>) -> Result<Json, OwnError> {
     let input = &ctx.input;
     let user = ctx.principal.map_or("", |p| p.user_id.as_str());
     if ctx.call.path == "own.identity.agentCall" {
-        // A public call: the agent's own token says who it acts as, never a session.
         return identity::call(pool_of(d.store)?, text(input, "token"), &d.owner(), ctx.now);
     }
     if ctx.call.path == "own.sharedWithMe" {

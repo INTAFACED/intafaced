@@ -47,13 +47,11 @@ struct RestingOrder {
     remaining: Amount,
     /// Acceptance sequence: the "time" in price-time priority.
     sequence: u64,
-    /// Instruction version: bumps on amend; the queue sequence need not.
     version: u64,
     oco_sibling_id: Option<String>,
     expire_at: Option<String>,
     session_id: Option<String>,
     reduce_only: bool,
-    /// A resting post-only order: a later amend must not take.
     post_only: bool,
     display_peak: Option<Amount>,
     display_remaining: Option<Amount>,
@@ -64,7 +62,6 @@ struct RestingOrder {
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct PriceLevel {
     price: Amount,
-    /// FIFO: the first is the oldest at this price and fills first.
     orders: Vec<RestingOrder>,
 }
 
@@ -72,7 +69,6 @@ struct PriceLevel {
 struct StopOrder {
     order_id: String,
     account_id: String,
-    /// `stop` or `stop_limit`.
     order_type: OrderType,
     side: Side,
     qty: Amount,
@@ -89,13 +85,10 @@ struct StopOrder {
     trigger_role: TriggerRole,
     min_qty: Option<Amount>,
     aon: bool,
-    /// Trail distance; none when the stop does not walk.
     trail: Option<Amount>,
-    /// The extreme the trail follows; none when the stop does not walk.
     peak: Option<Amount>,
 }
 
-/// What a matched order is, whatever it arrived as.
 #[derive(Debug, Clone)]
 struct Effective {
     order_id: String,
@@ -113,7 +106,6 @@ struct Effective {
     aon: bool,
 }
 
-/// An order whose OCO link a pull may read before the book holds it (`{ orderId, ocoSiblingId, type }`).
 #[derive(Debug, Clone, Copy)]
 struct Incoming<'a> {
     order_id: &'a str,
@@ -121,8 +113,6 @@ struct Incoming<'a> {
     stop_limit: bool,
 }
 
-/// The print that just happened: cleared once the stops drained. `id` tells two prints at the same prices apart, as
-/// the TypeScript's object identity does.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 struct LastMove {
     previous: Option<Amount>,
@@ -130,7 +120,6 @@ struct LastMove {
     id: u64,
 }
 
-/// Where a resting order sits, and when it was put there.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 struct Slot {
     side: Side,
@@ -152,7 +141,6 @@ struct Executed {
     surveillance: Vec<SurveillanceCase>,
 }
 
-/// A reduce-only row on one side of one account.
 struct ReduceRow {
     order_id: String,
     qty: Amount,
@@ -161,7 +149,6 @@ struct ReduceRow {
     kind: RestKind,
 }
 
-/// What an amend would patch (`amendTarget`).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AmendTarget {
     pub kind: RestKind,
@@ -171,19 +158,16 @@ pub struct AmendTarget {
     pub inherited_tif: Tif,
 }
 
-/// One order live on the book, as the engine lists it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct LiveOrder {
     pub order_id: String,
     pub account_id: String,
     pub kind: RestKind,
     pub side: Side,
-    /// The limit for a resting order, the trigger for a stop.
     pub price: Amount,
     pub remaining: Amount,
     pub sequence: u64,
     pub version: u64,
-    /// The limit a hold was sized at: the level for a rest, the stop's limit (none for a market stop).
     pub funding_price: Option<Amount>,
 }
 
@@ -198,13 +182,10 @@ pub struct TrailingStop {
     pub version: u64,
 }
 
-/// One level of the queue: its price and each order's id, remaining and sequence, in queue order.
 pub type QueueLevel = (Amount, Vec<QueueOrder>);
 
-/// One order in a queue level: its id, remaining and sequence.
 pub type QueueOrder = (String, Amount, u64);
 
-/// L2: each level's price and visible size, best first.
 pub type Ladder = Vec<(Amount, Amount)>;
 
 fn add(a: Amount, b: Amount) -> Amount {
@@ -215,7 +196,6 @@ fn sub(a: Amount, b: Amount) -> Amount {
     a.saturating_sub(b)
 }
 
-/// `!!value` for an optional id: an empty string is no link.
 fn link(v: Option<&String>) -> Option<&str> {
     v.map(String::as_str).filter(|s| !s.is_empty())
 }
@@ -284,7 +264,6 @@ impl RestingOrder {
     }
 }
 
-/// The price a reduce-only arrival ranks at: a stop or a market has none, and outranks no row.
 fn incoming_price(order: &EngineOrder) -> Option<Amount> {
     if order.order_type.is_stop() {
         None
@@ -303,7 +282,6 @@ fn more_aggressive(side: Side, next: Option<Amount>, prior: Option<Amount>) -> b
     }
 }
 
-/// `compareLeastAggressive`, as a sort order.
 fn least_aggressive(side: Side, a: &ReduceRow, b: &ReduceRow) -> std::cmp::Ordering {
     use std::cmp::Ordering;
     let by_seq = b.sequence.cmp(&a.sequence);
@@ -362,7 +340,6 @@ fn moved_through(
     }
 }
 
-/// Both or neither: a missing or non-positive trail or mark is not a walk.
 fn trail_peak(trail: Option<Amount>, mark: Option<Amount>) -> (Option<Amount>, Option<Amount>) {
     match (
         trail.filter(|t| *t > Amount::ZERO),
@@ -380,7 +357,6 @@ fn crosses_level(side: Side, limit: Amount, level: Amount) -> bool {
     }
 }
 
-/// Binary search of a side's levels (bids descending, asks ascending): where `price` is, or where it would go.
 fn locate(levels: &[PriceLevel], price: Amount, descending: bool) -> (usize, bool) {
     let (mut lo, mut hi) = (0usize, levels.len());
     while lo < hi {
@@ -464,7 +440,6 @@ fn would_increase() -> Reject {
     )
 }
 
-/// `activationOrder`: the order a fired stop becomes, market for a stop and limit for a stop-limit.
 fn activation_order(stop: &StopOrder) -> EngineOrder {
     let limit = stop.order_type == OrderType::StopLimit;
     let mut o = EngineOrder::new(
@@ -487,7 +462,6 @@ fn activation_order(stop: &StopOrder) -> EngineOrder {
     o
 }
 
-/// `Date.parse(at) <= now`: a time that is not a date is never due.
 fn due(expire_at: Option<&String>, now: i64) -> bool {
     expire_at
         .filter(|s| !s.is_empty())
@@ -495,7 +469,6 @@ fn due(expire_at: Option<&String>, now: i64) -> bool {
         .is_some_and(|ms| ms <= now)
 }
 
-/// One market's book.
 #[derive(Debug)]
 pub struct OrderBook {
     market_id: String,
@@ -505,31 +478,20 @@ pub struct OrderBook {
     stops: Vec<StopOrder>,
     index: HashMap<String, Slot>,
     puts: u64,
-    /// Accepted ids, filled and cancelled included: a retry must not rest or fill again.
     accepted_ids: HashSet<String>,
     oco_members: HashSet<String>,
     last_trade_price: Option<Amount>,
-    /// The print before the last; none until a second print.
     previous_trade_price: Option<Amount>,
     last_move: Option<LastMove>,
     moves: u64,
     mark_price: Option<Amount>,
     index_price: Option<Amount>,
-    /// An explicit futures position replaces the fill net for reduce-only; zero is kept.
     futures_positions: HashMap<String, Amount>,
     positions: HashMap<String, Amount>,
-    /// Open self-trade cases: evidence only, never a fine and never closed here.
     surveillance_cases: Vec<SurveillanceCase>,
-    /// The option layer's rows (`option.ts`): not part of `to_state`, as in the TypeScript; the durable snapshot holds them.
     option: option::OptionState,
-    /// The combo layer's resting combos (`combo-book.ts`): not part of `to_state`; the durable snapshot holds them.
     combo: combo::ComboState,
-    /// The identity of the spread listing this book trades, once it took a spread order (`spread-book.ts`). Not part of
-    /// `to_state`: a book restored from it takes no spread order (`spread_book_outright_refused`). The durable snapshot
-    /// holds it.
     spread_mark: Option<String>,
-    /// What the trigger wrappers remember beside the book (`bracket.ts`'s and `trailing-stop.ts`'s `WeakMap`s): not part
-    /// of `to_state`, so a rehearsal book starts without it, as the TypeScript's does. The durable snapshot holds it.
     pub(super) triggers: super::triggers::TriggerState,
 }
 
@@ -577,7 +539,6 @@ impl OrderBook {
         &self.surveillance_cases
     }
 
-    /// Never printed and holds nothing: a book the engine drops.
     pub fn is_never_printed_empty(&self) -> bool {
         self.last_trade_price.is_none() && self.index.is_empty() && self.stops.is_empty()
     }
@@ -590,7 +551,6 @@ impl OrderBook {
         self.asks.first().map(|l| l.price)
     }
 
-    /// L2 to `limit` levels a side (the caller's published window), each level's visible size.
     pub fn depth(&self, limit: usize) -> (Ladder, Ladder, u64) {
         let fold = |levels: &[PriceLevel]| -> Ladder {
             levels
@@ -607,8 +567,6 @@ impl OrderBook {
         (fold(&self.bids), fold(&self.asks), self.sequence)
     }
 
-    /// The resting orders by level, best first: each level's price and its orders' ids, visible remaining and
-    /// sequences, in queue order (`nativeL3FromEngine`'s source).
     pub fn queue(&self, side: Side) -> Vec<QueueLevel> {
         self.levels(side)
             .iter()
@@ -666,7 +624,6 @@ impl OrderBook {
             .find(|o| o.order_id == order_id)
     }
 
-    /// The resting orders in the order they were put on the book (the TypeScript's `index` map order).
     fn resting_in_put_order(&self) -> Vec<&RestingOrder> {
         let mut ids: Vec<(&String, &Slot)> = self.index.iter().collect();
         ids.sort_by_key(|(_, slot)| slot.put);
@@ -696,8 +653,6 @@ impl OrderBook {
         self.sequence
     }
 
-    // ── submit ──────────────────────────────────────────────────────────
-
     /// The core book's submit (`book.ts`), under the trigger wrappers ([`OrderBook::submit`]). `now` is the engine
     /// clock in milliseconds, when it has one.
     pub(super) fn submit_core(&mut self, incoming: &EngineOrder, now: Option<i64>) -> SubmitResult {
@@ -716,7 +671,6 @@ impl OrderBook {
         let is_stop = order.order_type.is_stop();
         let view = stop_view(&order);
         let triggers_now = is_stop && (self.is_triggered(view) || self.already_at_stop(view));
-        // A stop already at or through its price goes straight to the book; say so with the last price it met.
         let arrival = match (triggers_now, self.last_trade_price) {
             (true, Some(last)) => Some(trigger_fact(view.trigger_by, view.stop_price, last)),
             _ => None,
@@ -766,11 +720,9 @@ impl OrderBook {
 
         let effective = to_effective(&order);
         if let Some(viability) = self.check_viability(&effective) {
-            // A maker-or-cancel that would take is consumed: a retry of the same id must not rest.
             if effective.tif == Tif::Moc && viability.code == "moc_would_take" {
                 self.accepted_ids.insert(order.order_id.clone());
             }
-            // Orders that expired in this step left the book: their holds are released with the refusal (#10359).
             return SubmitResult {
                 cancellations: expired,
                 ..SubmitResult::refused(viability)
@@ -804,7 +756,6 @@ impl OrderBook {
         cancellations.extend(reduce_cancels);
         cancellations.extend(oco_cancels);
         let mut triggered = Vec::with_capacity(drained.len() + 1);
-        // The arrival is reported like any other trigger, so every composer carries it to the event.
         if let Some(fact) = arrival {
             triggered.push(TriggerOutcome {
                 order_id: order.order_id.clone(),
@@ -830,14 +781,10 @@ impl OrderBook {
         }
     }
 
-    // ── cancel ──────────────────────────────────────────────────────────
-
-    /// Pull one live order, through the combo and option layers.
     pub fn cancel(&mut self, order_id: &str, reason: CancelReason) -> CancelResult {
         self.combo_cancel(order_id, reason)
     }
 
-    /// The core book's cancel.
     fn cancel_core(&mut self, order_id: &str, reason: CancelReason) -> CancelResult {
         if let Some((account, remaining)) = self
             .resting(order_id)
@@ -875,7 +822,6 @@ impl OrderBook {
         CancelResult::missing(order_id)
     }
 
-    /// Pull this account's live rests and stops, on one side when given. Other accounts stay.
     pub fn cancel_account(&mut self, account_id: &str, side: Option<Side>) -> Vec<CancelledRef> {
         self.owned_order_ids(account_id, side)
             .iter()
@@ -883,7 +829,6 @@ impl OrderBook {
             .collect()
     }
 
-    /// This account's live rests and stops (on one side when given), oldest first: what a mass cancel pulls.
     pub fn owned_order_ids(&self, account_id: &str, side: Option<Side>) -> Vec<String> {
         let resting = self.resting_in_put_order();
         let mut live: Vec<LiveOwned<'_>> = resting
@@ -904,7 +849,6 @@ impl OrderBook {
         owned_order_ids(account_id, &live, side)
     }
 
-    /// A live order's account, side and remaining quantity (`restingIdentity`): rests first, then stops.
     pub fn live_identity(&self, order_id: &str) -> Option<(String, Side, Amount)> {
         if let Some(r) = self.resting(order_id) {
             return Some((r.account_id.clone(), r.side, r.remaining));
@@ -915,7 +859,6 @@ impl OrderBook {
             .map(|s| (s.account_id.clone(), s.side, s.qty))
     }
 
-    /// Pull the live rests and stops tagged with this session. Untagged ones stay.
     pub fn cancel_session(&mut self, session_id: &str) -> Vec<CancelledRef> {
         let ids = {
             let resting = self.resting_in_put_order();
@@ -938,8 +881,6 @@ impl OrderBook {
             .filter_map(|id| self.cancel(id, CancelReason::SessionDead).cancellation)
             .collect()
     }
-
-    // ── amend ───────────────────────────────────────────────────────────
 
     /// The core book's amend, under the bracket wrapper ([`OrderBook::amend`]).
     pub(super) fn amend_core(&mut self, cmd: &EngineAmend, now: Option<i64>) -> AmendResult {
@@ -1336,8 +1277,6 @@ impl OrderBook {
         }
     }
 
-    // ── checks ──────────────────────────────────────────────────────────
-
     fn validate(&self, order: &EngineOrder, now: Option<i64>) -> Option<Reject> {
         if order.instrument.is_some() && order.order_type.is_stop() {
             return Some(Reject::new(
@@ -1387,7 +1326,6 @@ impl OrderBook {
                         format!("a {kind} order requires a price"),
                     ));
                 }
-                // A spread price is a weighted leg-price difference and may be zero or negative (`book::spread`).
                 Some(p) if p <= Amount::ZERO && order.spread.is_none() => {
                     return Some(Reject::new(
                         "invalid_price",
@@ -1618,7 +1556,6 @@ impl OrderBook {
                 {
                     return total;
                 }
-                // Self-trade prevention expires this rest and goes on: it is not fillable.
                 if is_self_trade(&order.account_id, &maker.account_id) {
                     continue;
                 }
@@ -1714,14 +1651,11 @@ impl OrderBook {
         }
     }
 
-    /// The front order of the level at `price` on `side`, as it stands now.
     fn front(&self, side: Side, price: Amount) -> Option<&RestingOrder> {
         let at = self.level_at(side, price)?;
         self.levels(side).get(at)?.orders.first()
     }
 
-    /// Drop the front order of the level at `price`; when the level is left empty, drop the level at `level_index`
-    /// (where the TypeScript's loop stands). True when a level was dropped.
     fn shift_front(&mut self, side: Side, price: Amount, level_index: usize) -> bool {
         let Some(at) = self.level_at(side, price) else {
             return false;
@@ -1745,7 +1679,6 @@ impl OrderBook {
         empty
     }
 
-    /// Whether the level the loop holds is empty: gone from the side, or holding nothing.
     fn level_empty(&self, side: Side, price: Amount) -> bool {
         self.level_at(side, price)
             .and_then(|at| self.levels(side).get(at))
@@ -1869,7 +1802,6 @@ impl OrderBook {
                 }
                 remaining = sub(remaining, qty);
 
-                // The sibling is still on the book: pull it before the sweep reaches it.
                 self.pull_oco_link(
                     &maker.order_id,
                     Some(incoming),
@@ -1891,7 +1823,6 @@ impl OrderBook {
                     continue;
                 };
                 if left == Amount::ZERO {
-                    // `level.orders.shift()`: the emptied level is dropped after the loop, as the TypeScript does.
                     if let Some(at) = self.level_at(maker_side, level_price)
                         && let Some(level) = self.levels_mut(maker_side).get_mut(at)
                         && !level.orders.is_empty()
@@ -1956,7 +1887,6 @@ impl OrderBook {
         version: u64,
     ) -> RestingRef {
         let Some(price) = order.price else {
-            // Only a priced order rests (`execute`).
             return RestingRef {
                 kind: RestKind::Book,
                 order_id: order.order_id.clone(),
@@ -2039,8 +1969,6 @@ impl OrderBook {
         });
     }
 
-    // ── stops ───────────────────────────────────────────────────────────
-
     fn is_triggered(&self, stop: StopView) -> bool {
         if stop.trigger_by != TriggerBy::Last {
             return false;
@@ -2072,7 +2000,6 @@ impl OrderBook {
         last == stop.stop_price
     }
 
-    /// Amend still uses the level test: a sell stop at or through last is already live.
     fn armed_through(&self, stop: StopView) -> bool {
         let Some(last) = self.last_trade_price else {
             return false;
@@ -2102,7 +2029,6 @@ impl OrderBook {
         })
     }
 
-    /// Legacy stops re-scan from the first after every activation, on the level test.
     fn drain_legacy_stops(&mut self, outcomes: &mut Vec<TriggerOutcome>) {
         while let Some(at) = self
             .stops
@@ -2253,8 +2179,6 @@ impl OrderBook {
         }
     }
 
-    // ── ids and OCO links ───────────────────────────────────────────────
-
     pub fn has_accepted(&self, order_id: &str) -> bool {
         self.accepted_ids.contains(order_id)
     }
@@ -2318,7 +2242,6 @@ impl OrderBook {
     ) -> Vec<CancelledRef> {
         let mut out = Vec::new();
         let mut fired: HashSet<String> = HashSet::new();
-        // A stop_limit that triggers and rests has no fill yet: the sibling is still live.
         if fills.is_empty() {
             if let Some(inc) = incoming
                 && inc.stop_limit
@@ -2394,9 +2317,6 @@ impl OrderBook {
         ))
     }
 
-    // ── positions and reduce-only ───────────────────────────────────────
-
-    /// The account's signed net fill quantity on this book: positive long, negative short, zero flat.
     pub fn net_position(&self, account_id: &str) -> Amount {
         self.positions
             .get(account_id)
@@ -2404,7 +2324,6 @@ impl OrderBook {
             .unwrap_or(Amount::ZERO)
     }
 
-    /// The net after the fills this match has already taken; the book's own net moves only once the match is done.
     fn net_after_fills(&self, account_id: &str, fills: &[Fill]) -> Amount {
         let mut net = self.net_position(account_id);
         for fill in fills {
@@ -2492,8 +2411,6 @@ impl OrderBook {
         }
     }
 
-    /// The order's own size must fit the open quantity after the reduce-only rows that stay. An untriggered stop always
-    /// blocks; a market, stop or stop-limit has no price, so every same-side row blocks it.
     fn incoming_reduce_only_refused(&self, order: &EngineOrder) -> bool {
         let open = open_qty(
             self.signed_position(&order.account_id, order.position_qty),
@@ -2585,7 +2502,6 @@ impl OrderBook {
         qty > self.reducible_qty(account_id, side, except)
     }
 
-    /// True when this quantity on this side would open a flat position or grow the net (`wouldOpenOrIncrease`).
     pub fn would_open_or_increase(
         &self,
         account_id: &str,
@@ -2596,7 +2512,6 @@ impl OrderBook {
         self.would_increase_position(account_id, side, qty, except)
     }
 
-    /// Drop a reduce-only maker that no longer reduces. True when its level is gone.
     fn pull_reduce_only_maker(
         &mut self,
         side: Side,
@@ -2699,9 +2614,6 @@ impl OrderBook {
         out
     }
 
-    // ── reads the later slices use ──────────────────────────────────────
-
-    /// The live order an amend would patch, without changing it.
     pub fn amend_target(&self, order_id: &str) -> Option<AmendTarget> {
         if let Some(r) = self.resting(order_id) {
             return Some(AmendTarget {
@@ -2722,12 +2634,10 @@ impl OrderBook {
         })
     }
 
-    /// True when a limit at this side and price would take the opposite top.
     pub fn would_cross_limit(&self, side: Side, price: Amount) -> bool {
         self.would_cross(side, price)
     }
 
-    /// True when a stop at this side and price would activate now.
     pub fn stop_would_trigger(&self, side: Side, stop_price: Amount) -> bool {
         self.last_trade_price.is_some_and(|last| match side {
             Side::Buy => last >= stop_price,
@@ -2735,7 +2645,6 @@ impl OrderBook {
         })
     }
 
-    /// A mark or index price. None, or not positive, is a feed that is down: no stop fires and last is not copied in.
     pub fn apply_trigger_reference(
         &mut self,
         source: TriggerBy,
@@ -2764,7 +2673,6 @@ impl OrderBook {
         outcomes
     }
 
-    /// The GTD and GTT orders already due, rests then stops, sorted. Does not cancel them.
     pub fn due_expiry(&self, now: i64) -> Vec<String> {
         let mut ids: Vec<String> = self
             .resting_in_put_order()
@@ -2782,7 +2690,6 @@ impl OrderBook {
         ids
     }
 
-    /// Remember the extreme a trailing stop follows. Nothing for a stop that does not trail or a peak not positive.
     pub fn note_stop_peak(&mut self, order_id: &str, peak: Amount) -> bool {
         if peak <= Amount::ZERO {
             return false;
@@ -2799,7 +2706,6 @@ impl OrderBook {
         }
     }
 
-    /// The OCO sibling a live order stores, when it stores one.
     pub fn live_sibling(&self, order_id: &str) -> Option<String> {
         self.resting(order_id)
             .and_then(|r| r.oco_sibling_id.clone())
@@ -2811,8 +2717,6 @@ impl OrderBook {
             .filter(|s| !s.is_empty())
     }
 
-    /// Each live stop that walks (a positive trail and peak), in acceptance order: its id, side, trail, peak, trigger
-    /// and version.
     pub fn trailing_stops(&self) -> Vec<TrailingStop> {
         self.stops
             .iter()
@@ -2832,7 +2736,6 @@ impl OrderBook {
             .collect()
     }
 
-    /// Every live order: resting by side and level (bids, then asks), then the stops in acceptance order.
     pub fn live_orders(&self) -> Vec<LiveOrder> {
         let mut out = Vec::new();
         for (side, levels) in [(Side::Buy, &self.bids), (Side::Sell, &self.asks)] {
@@ -2867,8 +2770,6 @@ impl OrderBook {
         }
         out
     }
-
-    // ── state ───────────────────────────────────────────────────────────
 
     fn oco_terminal_ids(&self) -> Vec<String> {
         let mut ids: Vec<String> = self
@@ -2908,8 +2809,6 @@ impl OrderBook {
             .collect()
     }
 
-    /// The durable form of the book (`toState`): every value a decimal string, and absent parts left out, so a book
-    /// that never used one serialises identically.
     pub fn to_state(&self) -> Json {
         let fold = |levels: &[PriceLevel]| -> Json {
             Json::Array(
@@ -3061,13 +2960,10 @@ impl OrderBook {
         Json::Object(out)
     }
 
-    /// `JSON.stringify(toState())`.
     pub fn serialize(&self) -> String {
         self.to_state().compact()
     }
 
-    /// An independent copy to rehearse on (`clone`): the durable form, plus the previous print and the mark and index
-    /// prices it leaves out.
     pub fn rehearsal_copy(&self) -> Result<OrderBook, StateError> {
         let mut copy = OrderBook::from_state(&self.to_state())?;
         copy.previous_trade_price = self.previous_trade_price;
@@ -3076,7 +2972,6 @@ impl OrderBook {
         Ok(copy)
     }
 
-    /// The book a snapshot holds (`fromState`).
     pub fn from_state(state: &Json) -> Result<OrderBook, StateError> {
         let r = Reader(state);
         let mut book = OrderBook::new(r.text("marketId")?);
@@ -3210,7 +3105,6 @@ impl OrderBook {
     }
 }
 
-/// `openQty`: how much of the position a fill on this side closes.
 fn open_qty(net: Amount, side: Side) -> Amount {
     match side {
         Side::Sell => net.max(Amount::ZERO),
@@ -3224,8 +3118,6 @@ fn open_qty(net: Amount, side: Side) -> Amount {
     }
 }
 
-/// A snapshot that does not read as a book: a field missing or of the wrong kind, or an amount that does not parse
-/// (where the TypeScript's `parseAmount` throws).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct StateError(pub String);
 
@@ -3251,7 +3143,6 @@ impl<'a> Reader<'a> {
         }
     }
 
-    /// `value ?? null` for text; an empty string is kept, as the TypeScript keeps it.
     fn opt_text(&self, key: &str) -> Option<String> {
         match self.get(key) {
             Some(Json::String(s)) => Some(s.clone()),
@@ -3268,7 +3159,6 @@ impl<'a> Reader<'a> {
         }
     }
 
-    /// `version && version > 0 ? version : 1`.
     fn version(&self) -> u64 {
         self.count("version").ok().filter(|v| *v > 0).unwrap_or(1)
     }
@@ -3291,7 +3181,6 @@ impl<'a> Reader<'a> {
         }
     }
 
-    /// `value == null ? null : parseAmount(value)`.
     fn opt_amount(&self, key: &str) -> Result<Option<Amount>, StateError> {
         match self.get(key) {
             None | Some(Json::Null) => Ok(None),

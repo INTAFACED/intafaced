@@ -1,4 +1,3 @@
-// volt-room: /quant/library
 import { QUANT_LIBRARY_TAGS, type QuantLibraryTag } from '@intafaced/contracts/quant-library';
 import { QUANT_LIBRARY_BROWSE } from '@intafaced/contracts/quant-library-procedures';
 import { useState } from 'react';
@@ -13,10 +12,8 @@ import { libraryCopy } from './library-copy';
 import { QuantRooms } from './QuantRooms';
 
 const utcText = (iso: string) => iso.slice(0, 19).replace('T', ' ');
-/** How many listings one page of the library reads. A page size, not a product limit. */
 const PAGE = 20;
 
-/** The strategy library (AL-library-02): open and protected listings in registration order, filtered by tag. */
 export function LibraryRoom({ paper }: { paper: boolean }) {
   const { t } = libraryCopy.useCopy();
   const [tag, setTag] = useState<QuantLibraryTag | ''>('');

@@ -1,6 +1,5 @@
 import { defineCopy } from '../../../shared/i18n';
 
-// English source only (UI-SPEC §4.4); other languages fall back to English. Curly apostrophes on purpose.
 const messages = {
   Charts: 'Charts',
   'Charts lead': 'One market and one interval, read by every chart on this page.',
@@ -129,7 +128,6 @@ const messages = {
   'Key home': 'Show the newest bars',
   'Key help': 'Show this list',
   'Keys note': 'Keys don’t work while you type in a field. Where the browser uses a key itself, the browser wins.',
-  // The data status: one chip for what the chart's data is, and a banner for the states that stop it reading as live.
   'Status label': 'Data status: {status}',
   'Status live': 'Real-time',
   'Status book unavailable': 'Book halt unavailable',
@@ -147,6 +145,7 @@ const messages = {
   'Status tick unread': 'Last trade not read',
   'Status loading': 'Loading',
   'Status age': 'Last trade {seconds} s ago',
+  'Status tick age': 'Last tick {seconds} s ago',
   'Status no age': 'No trade time',
   'Status test': 'TEST',
   'Status test title': 'TEST: this market’s prices are test prices, not a live market.',
@@ -158,6 +157,7 @@ const messages = {
   'Banner not open': 'Not open (state {state}) as of {asOf}. Order entry is off.',
   'Banner lifecycle': 'Market state unavailable. Order entry is refused until the market state can be read.',
   'Banner down': 'Market data is unavailable. Showing the last candles received. Last trade: {tick}.',
+  'Banner feed stopped': 'The venue reports this market’s price feed stopped. Its last tick: {tick}. The prices shown are not live.',
   'Banner stale': 'Chart data is out of date — last updated {seconds} s ago. Last trade: {tick}.',
   'Banner stale age': 'Chart data is out of date — last trade was {seconds} s ago (over {threshold} s old). Last trade: {tick}.',
   'Banner delayed': 'Delayed — last trade was {seconds} s ago (updates pause after {threshold} s without a trade). Last trade: {tick}.',
@@ -172,7 +172,6 @@ const messages = {
   'Refused loading': 'Checking the market state before order entry.',
   'Price line tick unset': 'The tick size is not set, so a price cannot be checked. Nothing is drawn.',
   'Source line': 'Based on executed trades on this venue. Quiet periods show flat bars at the previous close.',
-  // The chart's settings, kept on this device.
   'Chart settings': 'Chart settings',
   'Chart tools': 'Chart tools',
   'Settings sections': 'Chart settings sections',
@@ -200,7 +199,6 @@ const messages = {
   'Settings alerts text':
     'Price alerts are set and read on the notifications page. Your alerts on this market are listed under the chart, and their levels can show on it: drag one to move its price.',
   'Settings alerts link': 'Open price alerts',
-  // Price-line overlays: a labelled line at one exact price, kept on this device for this market.
   'Price line': 'Price line',
   'Price line title': 'Add a price line',
   'Price line price': 'Price',
@@ -277,5 +275,3 @@ const messages = {
 } as const;
 
 export const chartsCopy = defineCopy('charts.workbench', messages);
-/** The English source catalogue, for the copy guard in copy-yet.test.ts. */
-export const chartsMessages: Readonly<Record<string, string>> = messages;

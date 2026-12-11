@@ -11,12 +11,6 @@ import type { InboxState } from './use-notifications';
 
 const ICONS: Record<NotifyIcon, LucideIcon> = { fill: CircleCheck, ended: CircleX, verified: ShieldCheck, rank: Award, bell: Bell };
 
-/**
- * One notification in the centre's inbox, drawn with the Volt kit: type icon, title, one line of body, relative time and,
- * while unread, a dot. It is a link when the notification opens a live screen; otherwise a button that only marks it read.
- * `onOpen` is called for every click on an unread row (the caller marks it read). The bell and Home draw the same
- * notification with `NotificationRow`, on their own kit.
- */
 export function InboxRow({
   item,
   markets,
@@ -67,7 +61,6 @@ export function InboxRow({
   );
 }
 
-/** On a test build every amount is TEST money, so a notification that names one says so (inbox and delivery log). */
 export function TestFigureTag({ item }: { item: Pick<Notification, 'params'> }) {
   const copy = notifyCopy.useCopy();
   return isTestBuild() && carriesFigure(item) ? (
@@ -77,7 +70,6 @@ export function TestFigureTag({ item }: { item: Pick<Notification, 'params'> }) 
   ) : null;
 }
 
-/** The inbox's failure: refused words from the data layer, or "Couldn't load" with Try again (as the bell's InboxFailure). */
 export function InboxFailure({ state, onRetry }: { state: Extract<InboxState, { status: 'failed' }>; onRetry: () => void }) {
   const copy = notifyCopy.useCopy();
   const { failure } = state;

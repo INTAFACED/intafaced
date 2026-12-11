@@ -21,6 +21,7 @@ import {
 } from './venue.mjs';
 import { moreOrderOptions } from './ticket-more.mjs';
 import { ledgerRead } from './ledger-door.mjs';
+import { grouped } from './home-steps.mjs';
 
 // J-derivatives-01 #6 and #8 to #11 on Hyperliquid's own test network: the steps that sign and trade. The trader sets
 // an isolated leverage, reviews a small TEST long on BTC-PERP, opens it, reads it in the positions room, closes 40
@@ -420,7 +421,7 @@ test(`${J} #9 opens the positions room: entry, mark, unrealised result, margin, 
     await expectVenuePrice(row(page).locator('[data-cell="entry"]'), p.entryPrice, market.tickSize, { timeout: 2_000 });
     await expectVenuePrice(row(page).locator('[data-cell="mark"]'), p.markPrice, market.tickSize, { timeout: 2_000 });
     await expect(row(page).locator('[data-cell="unrealised"]')).toHaveText(p.unrealisedPnl, { timeout: 2_000 });
-    await expect(row(page).locator('[data-cell="margin"]')).toHaveText(p.margin, { timeout: 2_000 });
+    await expect(row(page).locator('[data-cell="margin"]')).toHaveText(grouped(p.margin), { timeout: 2_000 });
     if (p.liquidationPrice.known)
       await expectVenuePrice(row(page).locator('[data-cell="liquidation"]'), p.liquidationPrice.value, market.tickSize, { timeout: 2_000 });
     else await expect(row(page).locator('[data-cell="liquidation"]')).toHaveText('not known', { timeout: 2_000 });

@@ -170,10 +170,8 @@ describe('academy and more desks', () => {
   it('more names mining as not available, links the launch issuer lens and the campaign watch desk, and Predict as waiting on a decision', () => {
     const html = render(props('more', view('more', [])));
     expect(html).toContain('Not available: Payouts made and hashrate of the pool');
-    // svc-token keeps the issuers now (J-more-catalogue-14): the launch section links its lens instead of naming a gap.
     expect(html).not.toContain('Not available: Issuer state');
     expect(html).toContain('href="/launch"');
-    // svc-campaigns has an operator read of who joined now (J-campaigns-17): the campaigns section links its watch desk.
     expect(html).not.toContain('Not available: Campaign participation');
     expect(html).toContain('href="/more-ops/campaigns/watch"');
     expect(html).toContain('Waiting on a decision, not on code.');
@@ -270,7 +268,6 @@ describe('Export CSV on every list read', () => {
   it('every list read on every desk renders the export when it has rows', () => {
     for (const id of ['bank', 'p2p', 'academy', 'more', 'protocol'] as const) {
       for (const spec of allReads(DESKS[id]).filter((r) => r.shape === 'list')) {
-        // One row built from the declared columns, so the check does not depend on a hand-written fixture per read.
         const sample: Record<string, unknown> = {};
         for (const c of spec.columns) {
           const path = c.key.split('.');
@@ -289,8 +286,7 @@ describe('Export CSV on every list read', () => {
                       ? ['a']
                       : c.kind === 'assetAmounts'
                         ? [{ assetId: 'USDC', amount: '1' }]
-                        : // A text column with plain words takes one of its own values (any other value is invalid by design).
-                          c.words
+                        : c.words
                           ? Object.keys(c.words)[0]
                           : 'x';
         }
@@ -395,7 +391,6 @@ describe('academy decide residency and appoint ambassador', () => {
     expect(html).toContain('User id of the person to appoint');
     expect(html).toContain('Enter the person’s user id above first');
     expect(html).toContain('Ask a second operator to approve the appointment');
-    // The other founder's approve-and-run workbench is not held back by the missing id.
     expect(html).toContain('Approve, reject, withdraw or run a request');
     expect(html).not.toContain('This control is switched off');
   });
@@ -528,7 +523,6 @@ describe('operator reads wired onto the desks', () => {
     expect(html).toContain('Loan health price unset');
     expect(html).toContain('The ledger could not be read');
     expect(html).toContain('Not recorded by svc-bank');
-    // The pool whose ledger could not be read has a dash for the figure, never 0.
     expect(html).toMatch(/<td>—<\/td>/);
     expect(html).toContain('3 of 3 reads answered');
     expect(html).toContain('As of 03:00:00 UTC');
@@ -585,7 +579,6 @@ describe('operator reads wired onto the desks', () => {
     expect(html).toContain('Escalate this dispute');
     expect(html).toContain('asks for no second');
     expect(html).toContain('No money moves');
-    // The form itself offers an escalation and nothing else: no ruling button inside it.
     const form = renderToStaticMarkup(<DisputeActions row={disputeRow()} userId={ME} onChanged={() => undefined} />);
     expect(form).toContain('Escalate this dispute');
     expect(form).not.toMatch(/Release|Refund/);

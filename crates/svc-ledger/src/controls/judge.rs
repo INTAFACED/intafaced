@@ -1,11 +1,3 @@
-//! How a control judges the book it read (`judge` in `ledger/reconciliation-controls.ts`): each asset's evidence, folded
-//! into the run's word. A side that holds no record is a break by name, never a zero (OWNER 288); a run that compared
-//! nothing is `NOTHING_TO_COMPARE`, never green; named open items come out of a rail's difference and leave a residual
-//! that only exactly 0 passes.
-//!
-//! The TypeScript's bigint has no width. A sum here that does not fit an `i128` (far past `numeric(38,18)`) is a failed
-//! evaluation, which the run stores as ERROR, never a wrapped figure.
-
 use std::cmp::Ordering;
 use std::collections::HashMap;
 
@@ -14,7 +6,6 @@ use service_kit::money::{Amount, format_amount, parse_amount};
 
 use super::sources::OpenItem;
 
-/// The stored tolerance (`ToleranceStored`): its default and per-asset figures, as text.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Tolerance {
     pub default: Option<String>,
@@ -22,7 +13,6 @@ pub struct Tolerance {
 }
 
 impl Tolerance {
-    /// A stored tolerance read back from its jsonb, as the TypeScript reads `row.tolerance` (`null` is none).
     pub fn from_json(j: &Json) -> Option<Tolerance> {
         let Json::Object(_) = j else { return None };
         let default = match j.get("default") {
@@ -42,8 +32,6 @@ impl Tolerance {
         Some(Tolerance { default, by_asset })
     }
 
-    /// `toleranceFor(tolerance, assetId)`: the asset's own figure, else the default; none when blank. A stored figure
-    /// that does not read fails the evaluation, as `parseAmount` throws.
     pub fn for_asset(this: Option<&Tolerance>, asset_id: &str) -> Result<Option<Amount>, String> {
         let Some(t) = this else { return Ok(None) };
         let raw = t
@@ -60,7 +48,6 @@ impl Tolerance {
     }
 }
 
-/// One asset's evidence (`AssetEvidence`): `None` is the word `unset`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Evidence {
     pub asset_id: String,
@@ -70,7 +57,6 @@ pub struct Evidence {
     pub tolerance: Option<Amount>,
     pub reconciling_items: Option<Amount>,
     pub residual: Option<Amount>,
-    /// The side that holds no record for this asset.
     pub missing: Option<&'static str>,
 }
 
@@ -79,7 +65,6 @@ fn word(v: Option<Amount>) -> Json {
 }
 
 impl Evidence {
-    /// As the run stores it.
     pub fn json(&self) -> Json {
         let mut o = vec![
             ("assetId".to_owned(), Json::str(self.asset_id.clone())),
@@ -101,7 +86,6 @@ impl Evidence {
     }
 }
 
-/// A run's word (`RunStatus`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Status {
     Pass,
@@ -139,10 +123,8 @@ fn abs(a: Amount) -> Result<Amount, String> {
     a.checked_abs().ok_or_else(overflow)
 }
 
-/// Totals per asset, in the order each asset is first seen (a JavaScript `Map`).
 pub type Totals = Vec<(String, Amount)>;
 
-/// `sumByAsset(accounts, amounts)`.
 pub fn sum_by_asset(
     accounts: &[(String, String)],
     amounts: &dyn Fn(&str) -> Amount,
@@ -162,8 +144,6 @@ fn get(t: &Totals, asset: &str) -> Option<Amount> {
     t.iter().find(|(a, _)| a == asset).map(|(_, v)| *v)
 }
 
-/// `assetRow(assetId, observed, expected, tolerance, pass)`: a row with no expected side or no tolerance keeps neither
-/// figure nor difference.
 pub fn asset_row(
     asset_id: &str,
     observed: Amount,
@@ -187,7 +167,6 @@ pub fn asset_row(
     }
 }
 
-/// `comparedOf(assets)`: the figures a run compared, both sides known and judged.
 pub fn compared_of(assets: &[Evidence]) -> usize {
     assets
         .iter()
@@ -195,7 +174,6 @@ pub fn compared_of(assets: &[Evidence]) -> usize {
         .count()
 }
 
-/// `withinStored(asset)`.
 fn within(a: &Evidence) -> Result<bool, String> {
     match (a.difference, a.tolerance) {
         (Some(d), Some(t)) => Ok(abs(d)? <= t),
@@ -203,8 +181,6 @@ fn within(a: &Evidence) -> Result<bool, String> {
     }
 }
 
-/// `foldAssets(assets, unsetSource)`: a missing side or a proven break outside tolerance fails ahead of an unset row
-/// or an unset tolerance; a run where the whole source is unset still folds to UNSET.
 pub fn fold_assets(assets: &[Evidence], unset_source: bool) -> Result<Status, String> {
     if assets.iter().any(|a| a.missing.is_some()) {
         return Ok(Status::Fail);
@@ -226,8 +202,6 @@ pub fn fold_assets(assets: &[Evidence], unset_source: bool) -> Result<Status, St
     Ok(Status::Pass)
 }
 
-/// `foldResiduals(assets, unsetSource)`: with named items no tolerance applies, and a missing side or known residual
-/// fails ahead of everything else.
 pub fn fold_residuals(assets: &[Evidence], unset_source: bool) -> Status {
     if assets.iter().any(|a| a.missing.is_some())
         || assets
@@ -252,7 +226,6 @@ pub fn fold_residuals(assets: &[Evidence], unset_source: bool) -> Status {
     Status::Pass
 }
 
-/// `[...ids].sort()`: UTF-16 code-unit order, which for asset ids is byte order.
 fn sorted_ids(a: &Totals, b: &Totals) -> Vec<String> {
     let mut ids: Vec<String> = a.iter().chain(b).map(|(k, _)| k.clone()).collect();
     ids.sort();
@@ -260,9 +233,6 @@ fn sorted_ids(a: &Totals, b: &Totals) -> Vec<String> {
     ids
 }
 
-/// `equalAssets(observed, expected, tolerance, missingIsZero, missingLedgerIsZero)`: when a reported side omits an
-/// asset and missing-is-zero is false, that row is a named `missing` break (`outside` or `ledger`), never a zero or
-/// an unset row.
 pub fn equal_assets(
     observed: &Totals,
     expected: &Totals,
@@ -305,14 +275,12 @@ pub fn equal_assets(
     Ok(out)
 }
 
-/// The stored threshold (`ReconciliationThreshold`, parsed).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Threshold {
     pub min: bool,
     pub by_asset: Vec<(String, String)>,
 }
 
-/// `thresholdAssets(observed, threshold, tolerance)`.
 pub fn threshold_assets(
     observed: &Totals,
     threshold: &Threshold,
@@ -325,7 +293,6 @@ pub fn threshold_assets(
         let bound = parse_amount(raw)?;
         let tol = Tolerance::for_asset(tolerance, id)?;
         let Some(amount) = get(observed, id) else {
-            // No account of the set holds this asset: the ledger side is missing, a break by name.
             out.push(Evidence {
                 asset_id: id.clone(),
                 observed: None,
@@ -374,7 +341,6 @@ pub fn threshold_assets(
     Ok(out)
 }
 
-/// The threshold run's word: a missing side fails, an unset tolerance errs, a difference past its tolerance fails.
 pub fn fold_threshold(assets: &[Evidence]) -> Result<Status, String> {
     if assets.iter().any(|a| a.missing.is_some()) {
         return Ok(Status::Fail);
@@ -393,13 +359,11 @@ pub fn fold_threshold(assets: &[Evidence]) -> Result<Status, String> {
     Ok(Status::Pass)
 }
 
-/// Each account's drift at the current instant (`Book.drift`): the cached column against every entry the snapshot shows.
 pub struct Drift {
     pub cached: Vec<(String, Amount)>,
     pub replayed: Vec<(String, Amount)>,
 }
 
-/// One per-account balance comparison: each account's stored figure against its replayed entry sum.
 #[derive(Clone, Copy)]
 pub struct DriftPair<'a> {
     pub observed: &'a [(String, Amount)],
@@ -414,10 +378,6 @@ fn index_amounts(list: &[(String, Amount)]) -> HashMap<&str, Amount> {
     map
 }
 
-/// `withDrift(rows, accounts, pairs, tolerance)`: sums absolute per-account drifts by asset within each comparison
-/// (so opposite errors never cancel and drifts individually under tolerance are summed before the tolerance check),
-/// and fails an asset if any comparison's summed drift exceeds its tolerance, observing the worst comparison's sum
-/// against 0.
 pub fn with_drift(
     rows: Vec<Evidence>,
     accounts: &[(String, String)],
@@ -479,8 +439,6 @@ pub fn with_drift(
     Ok(out)
 }
 
-/// `withItems(assets, items, tolerance)`: the named items come out of each asset's difference; an asset only the items
-/// name gets a row of its own, so an item can never go unaccounted.
 pub fn with_items(
     assets: Vec<Evidence>,
     items: &[&OpenItem],
@@ -515,14 +473,11 @@ pub fn with_items(
         .collect()
 }
 
-/// `a.localeCompare(b)` for asset ids (ASCII letters and digits), as ICU's root collation orders them: digits before
-/// letters, letters by their case-folded spelling, and on a tie lower case first.
 pub fn locale_compare(a: &str, b: &str) -> Ordering {
     let primary = |s: &str| s.to_ascii_lowercase();
     primary(a).cmp(&primary(b)).then_with(|| {
         for (x, y) in a.bytes().zip(b.bytes()) {
             if x != y {
-                // Lower case sorts ahead of upper case at the tertiary level.
                 return y.is_ascii_lowercase().cmp(&x.is_ascii_lowercase());
             }
         }
@@ -594,7 +549,6 @@ mod tests {
     #[test]
     fn a_proven_break_fails_even_when_another_asset_is_omitted_or_unset() {
         let t = tol("0");
-        // Ledger holds 100 USDT and 1 BTC; outside report says 90 USDT and omits BTC; tolerance 0.
         let rows = equal_assets(
             &vec![
                 ("USDT".to_owned(), Amount::whole(100)),
@@ -608,7 +562,6 @@ mod tests {
         .unwrap();
         assert_eq!(fold_assets(&rows, false).unwrap(), Status::Fail);
 
-        // Even beside a genuinely unset row (`missing: None`, `expected: None`), a proven break still folds to FAIL.
         let mixed = vec![
             Evidence {
                 asset_id: "BTC".to_owned(),
@@ -636,7 +589,6 @@ mod tests {
     #[test]
     fn an_asset_omitted_from_a_reported_side_is_a_named_missing_break_not_unset() {
         let t = tol("0");
-        // Ledger holds 100 USDT and 1 BTC; reported outside side matches USDT and omits BTC.
         let rows = equal_assets(
             &vec![
                 ("USDT".to_owned(), Amount::whole(100)),
@@ -656,7 +608,6 @@ mod tests {
         assert_eq!(compared_of(&rows), 1);
         assert_eq!(fold_assets(&rows, false).unwrap(), Status::Fail);
 
-        // Symmetric: reported outside side holds 2 ETH that the ledger does not record.
         let rows = equal_assets(
             &vec![("USDT".to_owned(), Amount::whole(100))],
             &vec![
@@ -759,8 +710,6 @@ mod tests {
 
     #[test]
     fn with_drift_sums_drifts_under_tolerance_across_accounts_before_judging() {
-        // #12413: tolerance 0.01, 2,000 accounts each 0.009 off (half +0.009, half -0.009 so
-        // signed drifts cancel, yet 18 USDT of balance is unexplained).
         let t = tol("0.01");
         let base = parse_amount("100").unwrap();
         let small = parse_amount("0.009").unwrap();
@@ -803,7 +752,6 @@ mod tests {
         assert_eq!(judged[0].expected, Some(Amount::ZERO));
         assert_eq!(judged[0].difference, Some(parse_amount("18").unwrap()));
 
-        // Summed drift at tolerance passes; single account drift above tolerance still fails.
         let pair_accounts = vec![
             ("a".to_owned(), "USDT".to_owned()),
             ("b".to_owned(), "USDT".to_owned()),
@@ -871,8 +819,6 @@ mod tests {
         .unwrap();
         let replayed = vec![("a".to_owned(), base), ("b".to_owned(), base)];
 
-        // Account A off by 0.006 at cutoff and Account B off by 0.006 in snapshot: each comparison is
-        // individually within 0.01, so the run never invents a 0.012 break neither comparison observed.
         let a_only = vec![
             ("a".to_owned(), parse_amount("100.006").unwrap()),
             ("b".to_owned(), base),
@@ -899,7 +845,6 @@ mod tests {
         .unwrap();
         assert_eq!(fold_assets(&separate, false).unwrap(), Status::Pass);
 
-        // When both comparisons fail, the asset reports the larger comparison's summed drift (10, not 6).
         let big = vec![
             ("a".to_owned(), parse_amount("105").unwrap()),
             ("b".to_owned(), parse_amount("95").unwrap()),

@@ -1,7 +1,5 @@
 import { defineCopy } from '../../../shared/i18n';
 
-// The venue desks' shared words (B1: the customer's own account on a user-signed venue). English source only. No partner
-// or venue brand is written here: a venue's name is the one its own status names.
 export const venueCopy = defineCopy('trade.venue', {
   TEST: 'TEST',
   'Venue TEST note': 'Every figure here is a TEST figure from a TEST venue.',
@@ -17,7 +15,6 @@ export const venueCopy = defineCopy('trade.venue', {
   'Builder fee blank spot': 'not published, so no sell can be placed',
   Reconnecting: 'Reconnecting to the trading service. This opens when it answers.',
 
-  // Wallet
   'Your wallet': 'Your wallet',
   'Connect wallet': 'Connect {name}',
   'No wallet': 'No wallet found in this browser. Open a wallet that supports browser connections, then reload.',
@@ -32,7 +29,6 @@ export const venueCopy = defineCopy('trade.venue', {
   'Signer not on venue network':
     'Connect the wallet that owns this account, on this venue’s network, then try again. Nothing was signed or sent.',
 
-  // Status
   'Venue down': '{venue} is down: {detail}',
   'Venue unavailable': 'The venue is not answering: {detail}',
   'Venue refused': '{detail}',
@@ -48,7 +44,6 @@ export const venueCopy = defineCopy('trade.venue', {
   Total: 'Total',
   'No balances': 'No balance on the venue.',
 
-  // Orders and history
   'Open orders': 'Open orders',
   'Finished orders': 'Finished orders',
   Perpetual: 'Perpetual',
@@ -115,7 +110,6 @@ export const venueCopy = defineCopy('trade.venue', {
   'Not published': 'not published by this venue',
   Tag: 'Tag',
 
-  // Review and signing
   Review: 'Review',
   'Review side': 'Review your {side}',
   'Venue locks': 'The venue locks',
@@ -173,6 +167,8 @@ export const venueCopy = defineCopy('trade.venue', {
   'Not a step': '{field} must be a multiple of {step}.',
   'Enter amount': 'Enter an amount.',
   'Enter price': 'Enter a price.',
+  'Amount not above zero': 'Enter an amount above zero.',
+  'Price not above zero': 'Enter a price above zero, such as 100 or 100.5.',
 
   Withdraw: 'Withdraw to your wallet',
   'Withdraw amount': 'Amount to withdraw',
@@ -191,7 +187,6 @@ export const venueCopy = defineCopy('trade.venue', {
   withdrawal_failed: 'Failed on the venue',
   'Withdrawal fee': 'Venue withdrawal fee',
 
-  // Your own sub-accounts (J-portfolio-04 #2)
   'Sub-accounts': 'Your sub-accounts',
   'Sub-accounts why':
     'A sub-account is a second account on the venue under your same wallet. Moving coins between your accounts is not a sale: each coin keeps its acquired date and cost.',
@@ -208,7 +203,6 @@ export const venueCopy = defineCopy('trade.venue', {
   'Enter name': 'Enter a name.',
   'Choose sub-account': 'Choose a sub-account.',
 
-  // The trading session, on a venue whose orders a session key signs (session-signer.ts)
   'Session ask': 'Let the desk place your orders',
   'Session title': 'Trading session',
   'Session why':

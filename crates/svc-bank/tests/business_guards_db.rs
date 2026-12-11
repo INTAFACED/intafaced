@@ -1,22 +1,3 @@
-//! Slice `business`'s database guards and its approver read, against the Rust door on a real Postgres. Ports four
-//! TypeScript files under `services/svc-bank/src/business/`, each test named after the TypeScript test's words:
-//! `approved-checker-distinct.test.ts` (0029: an approved row needs a checker who is not the maker),
-//! `approver-eligibility.db.test.ts` (svc-pay's approver check), `approval-asset-and-space.db.test.ts` (an approval keeps
-//! the account's asset and changes space) and `business-create-race.db.test.ts` (racing creates of one account).
-//! A direct call on `bank.business.*` is the Rust function in `svc_bank::business::service` with the door's own dependencies
-//! (`Bank::deps`); the router's caller is a door call. Without `TEST_DATABASE_URL` each test skips; with
-//! `REQUIRE_POSTGRES=1` it fails.
-//!
-//! Not ported as written:
-//! - `approved-checker-distinct` migrates the shared `TEST_DATABASE_URL` database itself and then re-applies 0029 so a stale
-//!   function body is replaced. Here each test has its own freshly migrated database (`svc-bank migrate`); 0029 is still
-//!   re-applied, as written. Each test still runs in one transaction that rolls back, with a savepoint per refused write.
-//! - `approval-asset-and-space` shares one database across its tests (`beforeAll`); here each test has its own, with
-//!   the same account inserted first.
-//! - The racing creates are threads, each on its own door over the one database (its own connection pool), where the
-//!   TypeScript races promises on one pool.
-//! - The router's caller with `service: null` is a `/trpc` call signed by nobody; `svc-pay` and `svc-trade` are calls signed
-//!   as that service. The tRPC code is read from `error.data.code`.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -57,9 +38,6 @@ fn sqlstate(e: &postgres::Error) -> String {
         .map_or_else(|| format!("no sqlstate: {e}"), |c| c.code().to_owned())
 }
 
-// ---------------------------------------------------------------------------------------------------------------
-// approved-checker-distinct.test.ts: an approved business transfer needs a checker who is not the maker
-
 const THRESHOLD: &str = "100";
 const OVER: &str = "100";
 const ABOVE: &str = "101";
@@ -87,7 +65,6 @@ const MAKER_SHAPED_CHECKERS: [(&str, &str); 8] = [
     ("pads around the maker", " \tl1126-maker\u{A0}"),
 ];
 
-/// The suite's `beforeAll`: a migrated database, with 0029 re-applied as the TypeScript does.
 fn checker_bank() -> Option<Bank> {
     let b = bank()?;
     b.sql()
@@ -136,7 +113,6 @@ fn insert_approval(
     try_insert_approval(tx, account_id, amount, status, checker).unwrap()
 }
 
-/// `refused`: the write in a savepoint that rolls back; its SQLSTATE, or `stored` when it was not refused.
 fn refused(
     tx: &mut Transaction<'_>,
     write: impl FnOnce(&mut Transaction<'_>) -> Result<(), postgres::Error>,
@@ -162,7 +138,6 @@ fn refused_insert(
     })
 }
 
-/// Approves a pending row: `checker` set when given, else left as it is.
 fn refused_approve(tx: &mut Transaction<'_>, id: &str, checker: Option<&str>) -> String {
     refused(tx, |sp| {
         match checker {
@@ -407,9 +382,6 @@ fn stores_an_exact_different_checker_at_the_threshold_and_leaves_other_statuses_
     tx.rollback().unwrap();
 }
 
-// ---------------------------------------------------------------------------------------------------------------
-// approver-eligibility.db.test.ts: approver eligibility
-
 const ADMIN: &str = "11111111-1111-4111-8111-111111111111";
 
 fn uid(n: usize) -> String {
@@ -491,7 +463,6 @@ fn refuses_someone_who_is_not_on_the_team_an_unknown_account_and_a_closed_one() 
     );
 }
 
-/// A `/trpc` call signed by no service and no person.
 fn call_unsigned(b: &Bank, path: &str, input: &Json) -> Answer {
     let body = input.compact();
     let headers = vec![("content-type".to_owned(), "application/json".to_owned())];
@@ -521,9 +492,6 @@ fn serves_svc_pay_only_another_service_is_forbidden_and_no_service_is_unauthoriz
     assert_eq!(none.trpc(), "UNAUTHORIZED", "{}", none.1.compact());
 }
 
-// ---------------------------------------------------------------------------------------------------------------
-// approval-asset-and-space.db.test.ts: a business approval keeps the account asset and changes space
-
 const ASSET: &str = "USDT";
 const OTHER_ASSET: &str = "BTC";
 const L1127_THRESHOLD: &str = "1";
@@ -532,7 +500,6 @@ const FROM_SPACE: &str = "11111111-1111-4111-8111-111111111111";
 const TO_SPACE: &str = "22222222-2222-4222-8222-222222222222";
 const FK_VIOLATION: &str = "23503";
 
-/// The suite's `beforeAll`: the account the approvals name.
 fn l1127_account(b: &Bank) -> String {
     b.sql()
         .query_one(
@@ -544,7 +511,6 @@ fn l1127_account(b: &Bank) -> String {
         .get(0)
 }
 
-/// `insertApproval`: the ids returned, or the SQLSTATE.
 fn l1127_insert(
     b: &Bank,
     account_id: &str,
@@ -621,14 +587,10 @@ fn inserts_an_approval_for_the_account_asset_across_two_spaces() {
     assert!(!rows[0].is_empty());
 }
 
-// ---------------------------------------------------------------------------------------------------------------
-// business-create-race.db.test.ts: creating one business account twice at once
-
 const OWNER: &str = "11111111-1111-4111-8111-111111111111";
 const ROUNDS: usize = 40;
 const AT_ONCE: usize = 8;
 
-/// `n` doors over the bank's database and stand-ins, each with its own pool.
 fn doors(b: &Bank, n: usize) -> Vec<svc_bank::door::BankDoor> {
     (0..n)
         .map(|_| {

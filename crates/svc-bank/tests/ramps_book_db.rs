@@ -1,38 +1,3 @@
-//! Slice `ramps`, the address book, against the Rust door on a real Postgres. Ports the checks of the TypeScript's
-//! suites that fall on `ramps.destinations.*`, `ops.destinationFraudList` and `ops.setDestinationFraudListing`, each
-//! test named after the TypeScript test's words:
-//!
-//! - `ramps/address-approval.db.test.ts`: every test.
-//! - `address-book.db.test.ts`: every test, on the store.
-//! - `ramps/address-book.router.test.ts`: every test, through the door.
-//! - `ramps/send-destination.test.ts`: every test, the question asked through the door as svc-pay asks it.
-//! - `ramps/wallet-ownership.test.ts`, `ramps/wallet-ownership.db.test.ts`: every test, the flows through the door.
-//! - `ramps/fraud-list.db.test.ts`, `ramps/fraud-list.test.ts`: every test on the book and the desk's calls.
-//! - `ramps/sanctions-list.test.ts`: `saving a withdrawal address against the sanctions list`.
-//! - `security-lock.money.test.ts`: `the address book while the security lock holds` and `whether a saved address can
-//!   be used now`.
-//! - `ramps/customer-ramps-deposits.test.ts`: `lists saved destinations with label and cooling end, and remove replays
-//!   by idempotency key`.
-//! - `withdraw-destination.test.ts`: the shape checks, the checksum, the look-alike and the legacy slot.
-//!
-//! Not ported, with the reason:
-//! - The memory stores' runs of each `describe.each` (`memoryWithdrawDestinations`, `memoryApprovalLinks`,
-//!   `memoryWalletProofs`, `memoryFraudList`) and the memory store's own tests: the TypeScript's test doubles; the Rust
-//!   has only the Postgres store, which every test here runs on. Where a TypeScript test injected a clock into the memory
-//!   store (an approval 25 hours ago), the test sets the row's approval time back by SQL.
-//! - The store primitives `insert`, `markVerified` and `get` of `wallet-ownership.db.test.ts` are private in the Rust;
-//!   their checks are made through `start` and `verify` (a second mark is a conflict, another customer's or a non-uuid
-//!   proof id is not found).
-//! - What falls on the off-ramp, the slice's other half: `setWithdrawDestination` and `ramps.offramp` in
-//!   `fraud-list.db.test.ts` (a listed send, a reused send id, the legacy door), in `security-lock.money.test.ts` (its
-//!   legacy-door lines and `a crypto withdrawal while the security lock holds`), `destKindForRamp`, and
-//!   `assertOnlyWithdrawDestinations`. The legacy slot those write is `store::persist`, held here.
-//! - `sanctions-list.test.ts`' reading half and `the identity security lock port`: `ramps::sanctions`' and transfers'
-//!   own tests hold them.
-//!
-//! The ledger is a stand-in that answers the asset registry (or fails); identity is stand-ins for the security lock,
-//! the approval mail (a recorder) and trusted devices; the operator's approvals are a desk stand-in bound to one action
-//! and its fields and consumed once. Without `TEST_DATABASE_URL` each test skips; with `REQUIRE_POSTGRES=1` it fails.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -92,21 +57,16 @@ const INTERNAL: &str = "a-bank-address-book-db-internal-secret-long-ok";
 const OPERATOR: &str = "77777777-7777-4777-8777-777777777777";
 const APPROVER: &str = "88888888-8888-4888-8888-888888888888";
 const MAIL_ID: &str = "55555555-5555-4555-8555-555555555555";
-/// The device every approval test approves from, as identity answers a device approved by a mailed code.
 const PROVED_DEVICE: &str = "bbbbbbbb-1111-4111-8111-000000000002";
 const ADDRESS: &str = "0x1111111111111111111111111111111111111111";
 const ADDR_A: &str = "0x1111111111111111111111111111111111111111";
 const ADDR_B: &str = "0x2222222222222222222222222222222222222222";
 const ADDR_C: &str = "0x3333333333333333333333333333333333333333";
 const IBAN: &str = "DE89370400440532013000";
-/// A sanctions list that is set and names an address no test saves: every other address is clear.
 const SANCTIONS: &str = "*:0x00000000000000000000000000000000000dead1";
 const STEPPED: &[&str] = &["bank:read", "bank:write", "trade:withdraw"];
 const MINUTE: i64 = 60_000;
 const DAY: i64 = 86_400_000;
-
-// ---------------------------------------------------------------------------------------------------------------
-// The clock: the door's `now` is a plain function, so each test thread sets its own time.
 
 thread_local! {
     static CLOCK: Cell<i64> = const { Cell::new(0) };
@@ -125,7 +85,6 @@ fn set_now(ms: i64) {
     CLOCK.with(|n| n.set(ms));
 }
 
-/// The clock held where it reads now, so a test can move it on.
 fn hold_now() -> i64 {
     let now = door::system_now().0;
     set_now(now);
@@ -134,7 +93,6 @@ fn hold_now() -> i64 {
 
 static USERS: AtomicUsize = AtomicUsize::new(0);
 
-/// A fresh customer id per test, so no two tests see each other's rows.
 fn fresh() -> String {
     format!(
         "00000000-0000-4000-8000-{:012}",
@@ -146,10 +104,6 @@ fn uuid() -> String {
     random_uuid().unwrap()
 }
 
-// ---------------------------------------------------------------------------------------------------------------
-// Stand-ins
-
-/// svc-ledger's asset registry: rows, or a read that fails.
 #[derive(Clone)]
 struct Registry(Arc<Mutex<Option<Vec<Json>>>>);
 
@@ -187,7 +141,6 @@ fn registry_row(id: &str, networks: &[&str], actions: &[&str]) -> Json {
 }
 
 impl Default for Registry {
-    /// `REGISTRY`: USDT withdrawn on erc20 and base, BTC deposit only.
     fn default() -> Registry {
         Registry(Arc::new(Mutex::new(Some(vec![
             registry_row("USDT", &["erc20", "base"], &["deposit", "withdraw"]),
@@ -218,7 +171,6 @@ impl Ledger for Registry {
     }
 }
 
-/// Identity's mail door as a recorder: every request it was asked, and what it answers.
 #[derive(Clone, Default)]
 struct Mailbox(Arc<Mutex<MailState>>);
 
@@ -226,7 +178,6 @@ struct Mailbox(Arc<Mutex<MailState>>);
 struct MailState {
     sent: Vec<MailRequest>,
     refuse: Option<Refusal>,
-    /// The mail id it answers; `MAIL_ID` when unset.
     mail_id: Option<String>,
 }
 
@@ -256,10 +207,8 @@ impl ApprovalMail for Mailbox {
     }
 }
 
-/// Identity's answer per device, and a failure every read meets.
 type DeviceBook = (BTreeMap<String, DeviceState>, Option<Refusal>);
 
-/// `memoryTrustedDevices`: identity's answer per device, an unknown one neither live nor trusted.
 #[derive(Clone, Default)]
 struct Devices(Arc<Mutex<DeviceBook>>);
 
@@ -299,7 +248,6 @@ impl TrustedDevices for Devices {
     }
 }
 
-/// The security lock, as `memorySecurityLock`; `unwired` is a deployment that cannot read it.
 #[derive(Clone)]
 struct Lock(Arc<MemoryIdentity>, bool);
 
@@ -334,7 +282,6 @@ impl SecurityLock for Lock {
     }
 }
 
-/// `deskApprovals()`: an approval is bound to one action and one set of fields, and is consumed once.
 #[derive(Clone, Default)]
 struct Desk(Arc<Mutex<DeskState>>);
 
@@ -346,7 +293,6 @@ struct DeskState {
 }
 
 impl Desk {
-    /// The approval's ids, as the desk sends them with the change.
     fn issue(&self, action: &str, fields: &[(String, String)]) -> Vec<(String, Json)> {
         let id = uuid();
         self.0.lock().unwrap().issued.insert(
@@ -425,11 +371,6 @@ impl Freeze for Open {
     }
 }
 
-// ---------------------------------------------------------------------------------------------------------------
-// The door
-
-/// The owner's values every test starts from: a book of five, a set sanctions list, the proof window and validity,
-/// the link lifetime; the cooling-off unset unless a test sets it.
 fn owner() -> Settings {
     Settings {
         address_book_cap: Some("5".to_owned()),
@@ -467,7 +408,6 @@ fn door_for(
         .map(|(k, v)| ((*k).to_owned(), (*v).to_owned()))
         .collect();
     let mut transfers = TransfersWiring::none();
-    // A lock the test cannot see is the deployment's own: one that cannot be read.
     if lock.1 {
         transfers.lock = Box::new(lock.clone());
     }
@@ -547,7 +487,6 @@ fn bank() -> Option<Bank> {
 }
 
 impl Bank {
-    /// The same database and stand-ins with another security lock.
     fn with_lock(&self, lock: &Lock) -> BankDoor {
         door_for(
             &self.db,
@@ -559,7 +498,6 @@ impl Bank {
             owner(),
         )
     }
-    /// The same database and stand-ins under other owner values.
     fn reopened(&self, settings: Settings) -> BankDoor {
         door_for(
             &self.db,
@@ -574,11 +512,9 @@ impl Bank {
     fn client(&self) -> postgres::Client {
         self.db.client()
     }
-    /// `destinations.list(userId)` on the store.
     fn rows(&self, user: &str) -> Vec<store::Destination> {
         store::list(&mut self.client(), user).unwrap()
     }
-    /// `destinations.save` on the store, with a cap of `cap`.
     fn store_save(
         &self,
         cap: Option<&str>,
@@ -591,7 +527,6 @@ impl Bank {
     }
 }
 
-/// A saved entry's input: USDT on erc20 at `r`, labelled `label`, saved from no named sign-in.
 fn entry<'a>(user: &'a str, r: &'a str, label: &'a str) -> SaveInput<'a> {
     SaveInput {
         user_id: user,
@@ -616,7 +551,6 @@ fn code_of<T: std::fmt::Debug>(r: Result<T, Refusal>) -> String {
     }
 }
 
-/// The principal the edge signs: the person, their scopes, and the sign-in and device the token names.
 fn person_on(
     user: &str,
     scopes: &[&str],
@@ -672,7 +606,6 @@ fn encode(s: &str) -> String {
         .collect()
 }
 
-/// One answer: the status, and the data or the error.
 #[derive(Debug, Clone)]
 struct Answer(u16, Json);
 
@@ -685,7 +618,6 @@ impl Answer {
             .cloned()
             .unwrap_or(Json::Null)
     }
-    /// The refusal's own code (`cause.code`), or `ok`.
     fn code(&self) -> String {
         let cause = self
             .1
@@ -699,7 +631,6 @@ impl Answer {
             (_, _) => self.trpc(),
         }
     }
-    /// tRPC's code (`FORBIDDEN`, `BAD_REQUEST`, ...).
     fn trpc(&self) -> String {
         match self
             .1
@@ -757,7 +688,6 @@ fn send(
     Answer(res.status, json::parse(&res.body).unwrap())
 }
 
-/// A call as the person with these scopes and this sign-in.
 fn call_as(door: &BankDoor, headers: Vec<(String, String)>, path: &str, input: &Json) -> Answer {
     let body = input.compact();
     send(
@@ -768,12 +698,10 @@ fn call_as(door: &BankDoor, headers: Vec<(String, String)>, path: &str, input: &
     )
 }
 
-/// A call as the person with the step-up scope and no named sign-in.
 fn call(door: &BankDoor, user: &str, path: &str, input: &Json) -> Answer {
     call_as(door, person(user, STEPPED), path, input)
 }
 
-/// A call as a service, signed.
 fn call_service(door: &BankDoor, service: &str, path: &str, input: &Json) -> Answer {
     let body = input.compact();
     let headers =
@@ -794,7 +722,6 @@ fn s(v: &str) -> Json {
     Json::str(v)
 }
 
-/// A field of an answer, as text: a string as itself, null or missing as `null`, anything else compact.
 fn text(j: &Json, key: &str) -> String {
     match j.get(key) {
         Some(Json::String(s)) => s.clone(),
@@ -810,7 +737,6 @@ fn list_of(j: &Json) -> Vec<Json> {
     }
 }
 
-/// `ramps.destinations.save` of USDT on erc20 at `r` labelled `label`, as `user` on this sign-in.
 fn save_on(
     door: &BankDoor,
     user: &str,
@@ -832,7 +758,6 @@ fn save_on(
     )
 }
 
-/// `saved(destinations, u)`: the approval suites' entry, `Cold wallet` at `ADDRESS`, its id.
 fn saved(b: &Bank, user: &str) -> String {
     text(
         &save_on(&b.door, user, ADDRESS, "Cold wallet", None, None).ok(),
@@ -877,14 +802,10 @@ fn open_links(b: &Bank, user: &str) -> Vec<(String, String)> {
     approval::open_links(&mut b.client(), user, clock()).unwrap()
 }
 
-// ---------------------------------------------------------------------------------------------------------------
-// ramps/address-approval.db.test.ts: new-address approval (W-withdraw-09)
-
 #[test]
 fn mails_a_single_use_link_under_a_numbered_business_key_with_what_the_address_is_and_until_when_the_link_works()
  {
     let Some(b) = bank() else { return };
-    // A clock with milliseconds, so the expiry's rounding to the second shows.
     let now = hold_now().div_euclid(1000) * 1000 + 789;
     set_now(now);
     let u = fresh();
@@ -914,9 +835,7 @@ fn mails_a_single_use_link_under_a_numbered_business_key_with_what_the_address_i
             .all(|c| c.is_ascii_alphanumeric() || c == b'_' || c == b'-'),
         "{token}"
     );
-    // The book says a link is out, and until when.
     assert_eq!(open_links(&b, &u), vec![(id.clone(), expires_at)]);
-    // Asking again is the next link, with its own key and token.
     request_mail(&b.door, &u, &id).ok();
     let sent = b.mail.sent();
     assert_eq!(sent[1].key, format!("address-approval:{id}:2"));
@@ -937,7 +856,6 @@ fn refuses_a_link_with_no_owner_lifetime_while_locked_and_for_an_entry_approved_
         request_mail(&unset, &u, &id).code(),
         "bank.address_approval_link_unset"
     );
-    // More than seven days is more than identity shows a link for.
     assert_eq!(
         code_of(approval::require_link_minutes(Some("10081"))),
         "bank.address_approval_link_unset"
@@ -971,7 +889,6 @@ fn approves_by_the_newest_link_for_the_customer_it_was_sent_to_the_cooling_off_s
     let id = saved(&b, &u);
     request_mail(&b.door, &u, &id).ok();
     let token = b.mail.token(0);
-    // Someone else signed in, or a made-up token, is not told whose link it is.
     assert_eq!(
         confirm_link(&b.door, &fresh(), &token).code(),
         "bank.address_approval_link_invalid"
@@ -1108,7 +1025,6 @@ fn a_link_the_bank_failed_to_record_as_mailed_still_works_its_token_only_exists_
     let Some(b) = bank() else { return };
     let u = fresh();
     let id = saved(&b, &u);
-    // A mail id the links table cannot hold makes recording the mail fail after identity took it.
     b.mail.answer_id("not-a-uuid");
     let failed = request_mail(&b.door, &u, &id);
     assert_eq!(failed.0, 500, "{}", failed.1.compact());
@@ -1131,8 +1047,6 @@ fn a_link_to_an_address_removed_since_approves_nothing() {
         "bank.withdraw_destination_missing"
     );
 }
-
-// from another signed-in device
 
 const SIGN_IN_A: &str = "aaaaaaaa-0000-4000-8000-000000000001";
 const SIGN_IN_B: &str = "bbbbbbbb-0000-4000-8000-000000000002";
@@ -1158,7 +1072,6 @@ fn approves_from_another_trusted_device_the_cooling_off_starts_then_by_device_an
             dev: Some(DEVICE_A.to_owned()),
         })
     );
-    // A second sign-in that names no device is not a second device.
     assert_eq!(
         on_device(&b.door, &u, &id, Some(SIGN_IN_B), None).code(),
         "bank.address_approval_device_unknown"
@@ -1182,17 +1095,14 @@ fn refuses_the_device_that_saved_it_even_after_a_refresh_or_a_new_sign_in_there_
         &saved_from(&b, &u, Some(SIGN_IN_A), Some(DEVICE_A)),
         "destinationId",
     );
-    // The same sign-in (a refreshed token keeps `fam`).
     assert_eq!(
         on_device(&b.door, &u, &id, Some(SIGN_IN_A), Some(DEVICE_A)).code(),
         "bank.address_approval_same_device"
     );
-    // A new sign-in on the same trusted device is still that device.
     assert_eq!(
         on_device(&b.door, &u, &id, Some(SIGN_IN_B), Some(DEVICE_A)).code(),
         "bank.address_approval_same_device"
     );
-    // With no device on the approving side, the sign-in decides: the same one refuses.
     assert_eq!(
         on_device(&b.door, &u, &id, Some(SIGN_IN_A), None).code(),
         "bank.address_approval_same_device"
@@ -1200,7 +1110,6 @@ fn refuses_the_device_that_saved_it_even_after_a_refresh_or_a_new_sign_in_there_
     let still = &b.rows(&u)[0];
     assert_eq!(still.state, "pending");
     assert_eq!((still.approved_at, still.approved_by.clone()), (None, None));
-    // Another trusted device approves.
     let ok = on_device(&b.door, &u, &id, Some(SIGN_IN_B), Some(DEVICE_B)).ok();
     assert_eq!(
         (text(&ok, "state"), text(&ok, "approvedBy")),
@@ -1213,7 +1122,6 @@ fn refuses_when_either_side_names_no_sign_in_unknown_is_never_a_different_device
  {
     let Some(b) = bank() else { return };
     let u = fresh();
-    // Saved from a token that named neither (an older token, or an entry saved before this).
     let id = text(&saved_from(&b, &u, None, None), "destinationId");
     assert_eq!(
         on_device(&b.door, &u, &id, Some(SIGN_IN_B), Some(DEVICE_B)).code(),
@@ -1293,7 +1201,6 @@ fn asks_identity_about_the_approving_device_removed_trusted_only_by_signing_in_o
         (still.state.as_str(), still.approved_by.clone()),
         ("pending", None)
     );
-    // The device the account was made on is proved too.
     b.devices.fail_with(None);
     b.devices.set(DEVICE_B, device(true, Some("sign-up"), "on"));
     let ok = approve().ok();
@@ -1310,7 +1217,6 @@ fn an_entry_approved_by_link_answers_as_it_is_the_saving_ids_must_be_uuids() {
     let id = text(&saved_from(&b, &u, Some(SIGN_IN_A), None), "destinationId");
     request_mail(&b.door, &u, &id).ok();
     let by_link = confirm_link(&b.door, &u, &b.mail.token(0)).ok();
-    // Even the saving device gets the approved entry back: there is nothing left to approve.
     assert_eq!(
         on_device(&b.door, &u, &id, Some(SIGN_IN_A), None)
             .ok()
@@ -1326,8 +1232,6 @@ fn an_entry_approved_by_link_answers_as_it_is_the_saving_ids_must_be_uuids() {
         "bank.ramp_invalid_destination"
     );
 }
-
-// telling a different device
 
 #[test]
 fn telling_a_different_device() {
@@ -1407,8 +1311,6 @@ fn telling_a_different_device() {
     }
 }
 
-// postgres: the approval links table
-
 #[test]
 fn keeps_only_the_sha256_of_a_token_never_the_token() {
     let Some(b) = bank() else { return };
@@ -1439,9 +1341,6 @@ fn keeps_only_the_sha256_of_a_token_never_the_token() {
     assert_eq!(mail_id, MAIL_ID);
 }
 
-// identity's mail door
-
-/// identity answering one status and body, recording what it was asked.
 #[derive(Clone)]
 struct Answering(Arc<Mutex<Vec<HttpRequest>>>, Option<(u16, String)>);
 
@@ -1580,8 +1479,6 @@ fn is_unavailable_when_identity_does_not_answer() {
     );
 }
 
-// which devices may approve
-
 #[test]
 fn only_a_live_proved_device_while_the_new_device_check_is_on() {
     assert!(device_may_approve(&device(true, Some("approval"), "on")));
@@ -1592,10 +1489,6 @@ fn only_a_live_proved_device_while_the_new_device_check_is_on() {
     assert!(!device_may_approve(&device(true, None, "on")));
 }
 
-// ---------------------------------------------------------------------------------------------------------------
-// address-book.db.test.ts: the store (W-withdraw-08)
-
-/// The suite's `save`: `usdt` on `ERC20` at `ADDR_A`, `Cold wallet`, with a cap of `cap`.
 fn book_save<'a>(
     b: &Bank,
     cap: Option<&str>,
@@ -1614,7 +1507,6 @@ fn saves_an_entry_with_its_asset_network_and_tag_and_lists_it_with_its_state() {
     let Some(b) = bank() else { return };
     let u = fresh();
     let saved = book_save(&b, Some("3"), &u, |i| i.tag = Some("12345")).unwrap();
-    // A new entry waits for the customer's approval (W-withdraw-09).
     assert_eq!(saved.asset_id.as_deref(), Some("USDT"));
     assert_eq!(saved.network.as_deref(), Some("erc20"));
     assert_eq!(saved.tag.as_deref(), Some("12345"));
@@ -1644,16 +1536,13 @@ fn an_approval_makes_a_new_entry_cooling_from_that_moment_once() {
         ("cooling", Some("link"))
     );
     assert!(approved.approved_at.is_some());
-    // The cooling-off runs from the approval, not from the save.
     assert!(approved.updated_at.0 > saved.updated_at.0);
-    // Approving again changes nothing.
     let again = store::approve(&mut b.client(), &u, &saved.destination_id, "link").unwrap();
     assert_eq!(
         (again.state.as_str(), again.approved_by.as_deref()),
         ("cooling", Some("link"))
     );
     assert_eq!(again.updated_at, approved.updated_at);
-    // Someone else's entry, or none at all, is missing.
     assert_eq!(
         code_of(store::approve(
             &mut b.client(),
@@ -1679,7 +1568,6 @@ fn saves_the_same_asset_network_address_tag_once_whatever_the_address_case_witho
     assert_eq!(again.destination_id, first.destination_id);
     assert_eq!(again.label.as_deref(), Some("Cold wallet"));
     assert_eq!(again.updated_at, first.updated_at);
-    // A different memo, network or asset is a different entry.
     let other = book_save(&b, Some("3"), &u, |i| {
         i.tag = Some("99");
         i.label = "With memo";
@@ -1734,7 +1622,6 @@ fn refuses_a_blank_cap_and_a_full_book_before_and_after_the_cap_is_set() {
         })),
         "bank.address_book_full"
     );
-    // A repeat of a saved entry is not a new one, so it still answers when the book is full.
     book_save(&b, Some("2"), &u, |i| i.label = "One").unwrap();
 }
 
@@ -1882,7 +1769,6 @@ fn keeps_the_legacy_slot_working_one_per_kind_and_withdrawals_still_find_it() {
     );
     store::persist(&mut c, None, &u, "bank", IBAN, None).unwrap();
     assert_eq!(store::require(&mut c, &u, "bank").unwrap().r#ref, IBAN);
-    // A saved book entry never replaces the legacy slot.
     book_save(&b, Some("3"), &u, |i| {
         i.r#ref = ADDR_C;
         i.label = "Book";
@@ -1937,8 +1823,6 @@ fn stops_a_legacy_label_from_taking_a_saved_addresss_name() {
         "bank.destination_label_taken"
     );
 }
-
-// address book: postgres only
 
 #[test]
 fn two_first_persists_racing_with_the_same_label_both_return_the_one_legacy_row() {
@@ -2064,7 +1948,6 @@ fn the_down_migration_refuses_while_a_saved_entry_exists_and_restores_one_slot_p
         .map(|r| (r.get(0), r.get(1)))
         .collect();
     assert_eq!(rows, vec![("crypto".to_owned(), ADDR_B.to_owned())]);
-    // Two old rows of one customer with the same label: the up migration keeps both, renaming the later one.
     let twin = fresh();
     b.client()
         .execute(
@@ -2072,7 +1955,6 @@ fn the_down_migration_refuses_while_a_saved_entry_exists_and_restores_one_slot_p
             &[&twin, &ADDR_A, &IBAN],
         )
         .unwrap();
-    // Back up again, and the legacy row is still the legacy slot.
     in_tx(&up).unwrap();
     let labels: Vec<(String, String)> = b
         .client()
@@ -2105,9 +1987,6 @@ fn shows_the_start_and_end_of_an_address_and_hides_the_middle() {
     assert_eq!(customer::mask_ref(IBAN), "DE8937…3000");
     assert_eq!(customer::mask_ref("short"), "sh…");
 }
-
-// ---------------------------------------------------------------------------------------------------------------
-// withdraw-destination.test.ts: the shape checks
 
 const EVM: &str = "0x000000000000000000000000000000000000dEaD";
 
@@ -2169,7 +2048,6 @@ fn refuses_one_flipped_letter_and_assert_persistable_withdraw_destination_says_s
         code_of(store::assert_persistable("crypto", flipped)),
         "bank.address_checksum_mismatch"
     );
-    // The legacy one-per-kind slot the offramp writes goes through the same check.
     let Some(b) = bank() else { return };
     assert_eq!(
         code_of(store::persist(
@@ -2276,12 +2154,8 @@ fn same_ref_persist_still_bumps_updated_at() {
     );
 }
 
-// ---------------------------------------------------------------------------------------------------------------
-// ramps/address-book.router.test.ts: through the door (W-withdraw-08)
-
 const BOOK_ADDRESS: &str = "0xabCDeF0123456789AbcdEf0123456789aBCDEF01";
 
-/// The router suite's owner values: a book of two, no link lifetime.
 fn router_owner() -> Settings {
     Settings {
         address_book_cap: Some("2".to_owned()),
@@ -2482,7 +2356,6 @@ fn approves_from_another_trusted_device_read_from_the_access_token_the_saving_on
             "bank.address_approval_same_device".to_owned()
         )
     );
-    // A token that names no sign-in cannot be told apart, so it refuses rather than approving.
     assert_eq!(
         on_device(&b.door, &u, &id, None, None).code(),
         "bank.address_approval_device_unknown"
@@ -2497,7 +2370,6 @@ fn approves_from_another_trusted_device_read_from_the_access_token_the_saving_on
         .trpc(),
         "FORBIDDEN"
     );
-    // The device is never taken from the request.
     assert_eq!(
         call_as(
             &b.door,
@@ -2740,13 +2612,9 @@ fn refuses_to_save_while_the_registry_cannot_be_read_and_says_so_rather_than_acc
     );
 }
 
-// a changed character and a look-alike address (W-withdraw-03)
-
-/// The same start and end as `BOOK_ADDRESS` as the book shows it (0xabCD…EF01), a different middle.
 fn lookalike() -> String {
     format!("0xabcd{}ef01", "0".repeat(32))
 }
-/// `BOOK_ADDRESS` with the case of one letter flipped: its checksum no longer matches.
 const TAMPERED: &str = "0xAbCDeF0123456789AbcdEf0123456789aBCDEF01";
 
 fn check(door: &BankDoor, user: &str, r: &str) -> String {
@@ -2851,7 +2719,6 @@ fn refuses_a_look_alike_until_the_customer_confirms_they_checked_it_then_saves_i
         ),
     )
     .ok();
-    // The confirmation is recorded on the new entry, not on the one it looks like.
     assert_eq!(text(&confirmed, "label"), "Look-alike");
     assert_eq!(text(&confirmed, "refMasked"), "0xabcd…ef01");
     assert!(matches!(
@@ -2865,7 +2732,6 @@ fn refuses_a_look_alike_until_the_customer_confirms_they_checked_it_then_saves_i
         .unwrap();
     assert_eq!(text(cold, "lookalikeConfirmedAt"), "null");
     assert_eq!(rows.len(), 2);
-    // Saved once after confirming, the same entry again is that entry, not a new warning.
     let again = save_as(&b.door, &u, &scopes, &obj(&book_entry(&near, "Look-alike"))).ok();
     assert_eq!(
         text(&again, "destinationId"),
@@ -2894,7 +2760,6 @@ fn records_a_look_alike_confirmation_only_from_its_own_check_never_from_what_a_c
     input.lookalike_of = Some("33333333-3333-4333-8333-333333333333".to_owned());
     let plain = customer::save(&book, &input, false).unwrap();
     assert_eq!(text(&plain, "lookalikeConfirmedAt"), "null");
-    // Through the door the field does not exist.
     assert_eq!(
         save_as(
             &b.door,
@@ -2943,9 +2808,6 @@ fn does_not_call_the_same_address_in_another_case_or_saved_again_a_look_alike() 
     assert_eq!(text(&on_base, "network"), "base");
 }
 
-// ownership: prove a saved wallet (W-withdraw-17)
-
-/// A well-known public development key (the first account of common local EVM chains). Holds nothing; TEST only.
 const KEY: &str = "ac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80";
 const WALLET: &str = "0xf39fd6e51aad88f6f4ce6ab8827279cfffb92266";
 const STRANGER_KEY: &str = "59c6995e998f97a5a0044966f0945389dc9e86dae88c7a8412f4603b6b78690d";
@@ -2958,7 +2820,6 @@ fn unhex(h: &str) -> Vec<u8> {
         .collect()
 }
 
-/// `personal_sign` of `message` by `key`: r, s and v (27 or 28), hex.
 fn sign_with(key: &str, message: &str) -> String {
     let mut joined = format!("\x19Ethereum Signed Message:\n{}", message.len()).into_bytes();
     joined.extend_from_slice(message.as_bytes());
@@ -3050,7 +2911,6 @@ fn needs_bank_write_lists_the_entry_pending_then_verified_and_refuses_an_unknown
     assert_eq!(text(own, "state"), "verified");
     assert_eq!(text(own, "verifiedAt"), text(&done, "verifiedAt"));
     assert_eq!(text(own, "validUntil"), text(&done, "validUntil"));
-    // A rename keeps the proof on the row it answers with.
     let renamed = call_as(
         &b.door,
         writer(),
@@ -3088,14 +2948,10 @@ fn refuses_to_start_while_the_owner_proof_window_is_blank() {
     );
 }
 
-// ---------------------------------------------------------------------------------------------------------------
-// ramps/wallet-ownership.test.ts: the signed-message proof (W-withdraw-17)
-
 fn at(iso: &str) -> Instant {
     service_kit::time::js_date(iso).unwrap()
 }
 
-/// The same signature with v written 0/1, as some wallets return it.
 fn with_low_v(sig: &str) -> String {
     let v = u8::from_str_radix(&sig[130..], 16).unwrap() - 27;
     format!("{}{v:02x}", &sig[..130])
@@ -3263,7 +3119,6 @@ fn keeps_a_proof_that_still_holds_over_a_newer_offer_and_shows_the_offer_once_th
     );
 }
 
-/// The proof flows' rig: the clock at 2026-10-23T10:00:00Z, the wallet saved for `user` (its id).
 fn proof_rig(b: &Bank, user: &str, r: &str) -> String {
     set_now(at("2026-10-23T10:00:00.000Z").0);
     let label = format!("TEST {}", &r[r.len() - 4..]);
@@ -3395,7 +3250,6 @@ fn refuses_a_lapsed_offer_and_records_nothing() {
         ownership::ownership_of(latest.as_ref(), at("2026-10-23T10:30:00Z"), None).state,
         "expired"
     );
-    // A new start makes a new offer once the old one lapsed.
     let again = start_proof(&b.door, &u, &id).ok();
     assert_ne!(text(&again, "proofId"), text(&started, "proofId"));
 }
@@ -3439,7 +3293,6 @@ fn refuses_a_signature_that_arrives_after_the_offer_lapsed_even_when_the_offer_w
     let u = fresh();
     let id = proof_rig(&b, &u, WALLET);
     let started = start_proof(&b.door, &u, &id).ok();
-    // The first clock read is inside the window; the read just before the proof is recorded is past it.
     let reads = Cell::new(0);
     let late = || {
         reads.set(reads.get() + 1);
@@ -3606,8 +3459,6 @@ fn refuses_a_proof_whose_entry_was_removed() {
     );
 }
 
-// ramps/wallet-ownership.db.test.ts: the proofs table
-
 #[test]
 fn stores_the_offer_pending_verifies_it_once_and_reads_the_latest_proof_per_entry() {
     let Some(b) = bank() else { return };
@@ -3619,7 +3470,6 @@ fn stores_the_offer_pending_verifies_it_once_and_reads_the_latest_proof_per_entr
         .destination_id;
     let first = start_proof(&b.door, &u, &id).ok();
     assert!(text(&first, "message").contains(&format!("Address: {WALLET}")));
-    // While the offer is open, starting again answers the same offer.
     assert_eq!(
         start_proof(&b.door, &u, &id).ok().compact(),
         first.compact()
@@ -3651,7 +3501,6 @@ fn stores_the_offer_pending_verifies_it_once_and_reads_the_latest_proof_per_entr
         held.valid_until.unwrap().0 - held.verified_at.unwrap().0,
         180 * DAY
     );
-    // A second mark of the same proof finds nothing pending: another signature is a conflict, and the row is unchanged.
     assert_eq!(
         verify_proof(
             &b.door,
@@ -3663,7 +3512,6 @@ fn stores_the_offer_pending_verifies_it_once_and_reads_the_latest_proof_per_entr
         "bank.wallet_proof_conflict"
     );
     assert_eq!(latest_of(&b, &u, &id).unwrap().verified.unwrap(), held);
-    // Proving again opens a new offer beside the held proof.
     let again = start_proof(&b.door, &u, &id).ok();
     let both = latest_of(&b, &u, &id).unwrap();
     assert_eq!(
@@ -3686,7 +3534,6 @@ fn orders_two_offers_made_in_the_same_instant_by_when_they_were_made_and_marks_n
             )
             .unwrap();
     };
-    // The later offer has the lower id, so only the order made can pick it.
     offer("ffffffff-ffff-4fff-8fff-ffffffffffff");
     offer("00000000-0000-4000-8000-00000000000a");
     assert_eq!(
@@ -3722,7 +3569,6 @@ fn never_answers_another_customers_proof_or_an_id_that_is_not_one() {
         verify_proof(&b.door, &other, &text(&started, "proofId"), &sig).code(),
         "bank.wallet_proof_not_found"
     );
-    // The door's schema refuses an id that is not one; the store behind it finds nothing for one.
     assert_eq!(
         verify_proof(&b.door, &u, "not-a-uuid", &sig).trpc(),
         "BAD_REQUEST"
@@ -3774,9 +3620,6 @@ fn refuses_a_verified_row_without_its_signature_and_an_offer_that_ends_before_it
     );
 }
 
-// ---------------------------------------------------------------------------------------------------------------
-// ramps/fraud-list.db.test.ts and ramps/fraud-list.test.ts: the destination fraud list (W-withdraw-03)
-
 const OFFICER: &str = OPERATOR;
 const LISTED: &str = "0x7e5700000000000000000000000000000000fa1d";
 const CLEAN: &str = "0x52908400098527886E0F7030069857D2E4169EE7";
@@ -3787,7 +3630,6 @@ fn upper_hex(a: &str) -> String {
     format!("0x{}", a[2..].to_uppercase())
 }
 
-/// The fraud suites' bank: USDT withdrawn on ethereum and base.
 fn fraud_bank() -> Option<Bank> {
     let b = bank()?;
     b.registry.set(Some(vec![registry_row(
@@ -3798,7 +3640,6 @@ fn fraud_bank() -> Option<Bank> {
     Some(b)
 }
 
-/// The listing change's input, with an approval for `approved` (this change unless another is named).
 fn listing(change: &fraud::Change<'_>, approval: Option<Vec<(String, Json)>>) -> Json {
     let mut fields = vec![
         ("network".to_owned(), s(change.network)),
@@ -3823,7 +3664,6 @@ fn set_listing(b: &Bank, scopes: &[&str], input: &Json) -> Answer {
     )
 }
 
-/// `list(bank, approvals, change, reason)`: the change with its own approval, as compliance.
 fn list_change(
     b: &Bank,
     network: &str,
@@ -3934,7 +3774,6 @@ fn a_listed_address_is_refused_by_name_before_anything_is_written_however_its_ca
         0
     );
     assert!(list_as(&b.door, CUSTOMER, STEPPED).is_empty());
-    // An address that is not listed still saves.
     assert_eq!(
         text(
             &call(
@@ -4118,7 +3957,6 @@ fn a_retried_change_replays_without_a_second_approval_another_change_on_the_same
         list_change(&b, "*", LISTED, false, 0, REASON).code(),
         "bank.ops_revision_conflict"
     );
-    // Once a later change lands, the old retry is stale: it conflicts rather than reporting a state that is no longer true.
     list_change(
         &b,
         "*",
@@ -4155,7 +3993,6 @@ fn needs_compliance_and_a_matching_approval_a_short_reason_and_a_read_only_desk_
         list_change(&b, "*", LISTED, true, 0, "too short").code(),
         "bank.ops_reason_too_short"
     );
-    // An approval for another address, or for this change with another reason, is not this change's approval.
     for other in [
         fraud::Change {
             address: CLEAN,
@@ -4216,7 +4053,6 @@ fn the_history_refuses_a_truncate_as_well_as_edits() {
 
 #[test]
 fn a_list_that_cannot_be_read_refuses_the_save_rather_than_assuming_the_address_is_safe() {
-    // A database with no fraud list table: every read of the list fails.
     let Some(broken) = TestDb::new() else { return };
     assert_eq!(
         code_of(fraud::is_listed(
@@ -4283,12 +4119,8 @@ fn an_empty_list_lists_nothing_a_listing_matches_its_network_or_every_network() 
     assert!(fraud::is_listed(&mut c, Some("ethereum"), LISTED).unwrap());
     assert!(fraud::is_listed(&mut c, Some("base"), ADDR_A).unwrap());
     assert!(!fraud::is_listed(&mut c, Some("ethereum"), ADDR_A).unwrap());
-    // An entry with no network matches any listing.
     assert!(fraud::is_listed(&mut c, None, ADDR_A).unwrap());
 }
-
-// ---------------------------------------------------------------------------------------------------------------
-// ramps/sanctions-list.test.ts: saving a withdrawal address against the sanctions list (J-wallet-05 #2)
 
 fn sanctioned(raw: Option<&str>) -> Settings {
     Settings {
@@ -4390,9 +4222,6 @@ fn refuses_saving_again_an_entry_saved_before_it_was_listed_rather_than_answerin
     assert_eq!(b.rows(&u).len(), 1);
 }
 
-// ---------------------------------------------------------------------------------------------------------------
-// ramps/send-destination.test.ts: whether money may be sent to an address on a network now (J-wallet-05 #6)
-
 const SEND_ADDRESS: &str = "0x52908400098527886E0F7030069857D2E4169EE7";
 const SEND_UNLOCKS_AT: &str = "2026-10-25T08:00:00.000Z";
 const HOUR: i64 = 3_600_000;
@@ -4405,7 +4234,6 @@ fn send_owner(hours: Option<&str>, sanctions: Option<&str>) -> Settings {
     }
 }
 
-/// The send suite's bank: USDT on ethereum and base, a 24-hour cooling-off.
 fn send_bank() -> Option<Bank> {
     let b = bank_with(send_owner(Some("24"), Some(SANCTIONS)))?;
     b.registry.set(Some(vec![registry_row(
@@ -4429,8 +4257,6 @@ fn send_entry(network: &str, tag: Option<&str>) -> Json {
     obj(&fields)
 }
 
-/// Saved and approved 25 hours ago: past a 24-hour cooling-off. The approval's time is set back as the TypeScript's
-/// injected clock sets it.
 fn ready_entry(b: &Bank, user: &str, network: &str, tag: Option<&str>) -> String {
     let id = text(
         &call(
@@ -4544,7 +4370,6 @@ fn does_not_match_an_entry_saved_with_a_tag_since_a_send_carries_none() {
     let u = fresh();
     ready_entry(&b, &u, "ethereum", Some("memo-1"));
     assert_eq!(text(&ask(&b.door, &u).ok(), "state"), "not_saved");
-    // Nor does it count as saved on another network: switching networks would still find no tagless entry.
     let v = fresh();
     ready_entry(&b, &v, "base", Some("memo-1"));
     assert_eq!(text(&ask(&b.door, &v).ok(), "state"), "not_saved");
@@ -4672,8 +4497,6 @@ fn never_answers_ready_for_a_removed_entry() {
     assert_eq!(text(&ask(&b.door, &u).ok(), "state"), "not_saved");
 }
 
-// the sendable door
-
 #[test]
 fn answers_svc_pay_and_serves_svc_pay_only_another_service_is_forbidden_and_no_service_is_unauthorized()
  {
@@ -4718,9 +4541,6 @@ fn refuses_an_input_with_a_field_it_does_not_name() {
     );
 }
 
-// ---------------------------------------------------------------------------------------------------------------
-// security-lock.money.test.ts: the address book while the security lock holds, and whether a saved address can be used
-
 const LOCK_USER: &str = CUSTOMER;
 const LOCK_OTHER: &str = "44444444-4444-4444-8444-444444444444";
 const UNLOCKS_AT: &str = "2026-10-25T08:00:00.000Z";
@@ -4737,7 +4557,6 @@ fn lock_entry() -> Json {
     obj(&book_entry(BOOK_ADDRESS, "TEST cold wallet"))
 }
 
-/// A bank whose cooling-off is 24 hours, and a fresh user of its own database.
 fn lock_bank() -> Option<Bank> {
     bank_with(send_owner(Some("24"), Some(SANCTIONS)))
 }
@@ -4910,8 +4729,6 @@ fn readiness_of(id: &str, state: &str) -> String {
     .compact()
 }
 
-/// Saved, then approved by its emailed link: its cooling-off runs from the approval (W-withdraw-09); `ago` sets the
-/// approval back as the TypeScript's clock does.
 fn approved_entry(b: &Bank, ago_hours: i64) -> String {
     let id = text(
         &call(&b.door, LOCK_USER, "ramps.destinations.save", &lock_entry()).ok(),
@@ -5037,13 +4854,10 @@ fn does_not_answer_for_an_address_that_is_someone_elses_or_not_in_the_book() {
     );
 }
 
-// ramps/customer-ramps-deposits.test.ts: the saved destinations' list and remove
-
 #[test]
 fn lists_saved_destinations_with_label_and_cooling_end_and_remove_replays_by_idempotency_key() {
     let Some(b) = lock_bank() else { return };
     let (user, other) = (fresh(), fresh());
-    // The off-ramp's legacy slots, as `setWithdrawDestination` writes them.
     store::persist(
         &mut b.client(),
         None,

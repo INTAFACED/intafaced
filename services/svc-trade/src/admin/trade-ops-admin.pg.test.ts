@@ -1,7 +1,3 @@
-/**
- * TRADEOPSBE acceptance. Real Postgres via TEST_DATABASE_URL. No Docker here.
- * Identity restriction history is not in this feed; that stays in svc-identity.
- */
 import { readdirSync, readFileSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
 import { dirname, join } from 'node:path';
@@ -27,7 +23,6 @@ import { withBracketPlace } from '../spot/bracket-place.js';
 import { withOcoPlace } from '../spot/oco-place.js';
 import { tradeLedgerOver } from '../trade-ledger.js';
 
-// The layers this file used to get installed on import, applied here in the same order (garden/no-runtime-swap).
 const LayeredTradeService = layeredTradeService(withBracketPlace, withOcoPlace);
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -39,12 +34,6 @@ const migrations = readdirSync(drizzle)
 
 const rawUrl = process.env.TEST_DATABASE_URL?.trim();
 if (!rawUrl) throw new Error('TEST_DATABASE_URL is unset; this suite does not start Docker');
-/**
- * Same host and role as TEST_DATABASE_URL. assertTestDatabase refuses an admin
- * connection whose database name does not end in `_test` (the shared file names
- * the database `test`). `intafaced_test` is the documented admin database on that
- * server; createTestDatabase still creates its own per-run database from it.
- */
 const url = (() => {
   const parsed = new URL(rawUrl);
   const name = decodeURIComponent(parsed.pathname.replace(/^\//, ''));
@@ -157,7 +146,6 @@ describe('trade operator procedures', () => {
     targetId: string;
     expectedVersion: string;
     body: unknown;
-    /** Identity mints one per four-eyes proposal; its consume refuses any other. */
     operationId?: string;
   }): void {
     book.put({
@@ -250,7 +238,6 @@ describe('trade operator procedures', () => {
       price: amt('100'),
       clientOrderId: 'gone-btc',
     });
-    // The engine matched it in full a moment ago; the fill has not landed.
     matching.scriptCancelMiss(gone.id);
     const reason = 'clear the btc book';
     const scope = `market:${marketId}|account:`;
@@ -408,7 +395,6 @@ describe('trade operator procedures', () => {
       expectedVersion: '0',
       body: { actionType: 'trade.risk_set', market: marketId, limits, expectedVersion: '0', reason },
     });
-    // The approval's own operation id, never its approval id: identity mints a separate one and refuses any other.
     await expect(
       admin.riskSet(operatorWriter(), {
         market: marketId,
@@ -506,7 +492,6 @@ describe('trade operator procedures', () => {
     expect(first).toMatchObject({ version: '1', oiLimit: '1000', oiShareBps: '1000' });
     expect(readOpenInterestLimits(await currentRisk(db.sql, marketId))).toEqual({ limit: amt('1000'), shareBps: 1000 });
 
-    // An older desk that sends only the five other fields keeps the pair: its approval covers what it sent.
     const older = await write({ ...BLANK_LIMITS, fatFinger: '50' }, '1', 'oi-2');
     expect(older).toMatchObject({ version: '2', fatFinger: '50', oiLimit: '1000', oiShareBps: '1000' });
 
@@ -556,9 +541,7 @@ describe('trade operator procedures', () => {
       trigger: amt('0.001'),
       cadenceSeconds: 30,
     });
-    // A write that sends only the first five keeps the range, as it keeps the open-interest pair.
     expect(await write({ ...BLANK_LIMITS, fatFinger: '50' }, '1', 'range-2')).toMatchObject({ version: '2', ...range });
-    // One value cleared would leave a range that never widens anything: refused before the approval is used.
     await expect(write({ ...BLANK_LIMITS, priceRangeTrigger: null }, '2', 'range-3')).rejects.toMatchObject({
       code: 'risk_limit_not_exact',
     });
@@ -567,11 +550,9 @@ describe('trade operator procedures', () => {
     expect(cleared).toMatchObject({ version: '3', ...none });
     expect(readPriceRangeSettings(await currentRisk(db.sql, marketId))).toBeNull();
 
-    // The band record: the band in force is upserted on each working; a change of value is kept once.
     const store = sqlPriceBandStore(db.sql);
     const at = (s: number) => new Date(Date.UTC(2026, 9, 23, 12, 0, s));
     const working = { marketId, staticBand: amt('0.05'), premium: amt('0.01'), mark: amt('65000'), bookMid: amt('65650') };
-    // Two hosts working the market at once, with no row yet: one change is kept, not two.
     const raced = await Promise.all([
       store.record({ ...working, band: amt('0.06'), reason: 'widened', riskVersion: '3', checkedAt: at(0) }),
       store.record({ ...working, band: amt('0.06'), reason: 'widened', riskVersion: '3', checkedAt: at(0) }),
@@ -581,7 +562,6 @@ describe('trade operator procedures', () => {
       recorded: true,
       changed: false,
     });
-    // A working older than the one kept is dropped.
     expect(await store.record({ ...working, band: amt('0.09'), reason: 'widened', riskVersion: '3', checkedAt: at(20) })).toEqual({
       recorded: false,
       changed: false,
@@ -593,7 +573,6 @@ describe('trade operator procedures', () => {
       [amt('0.05'), amt('0.06'), 'within_trigger'],
       [amt('0.06'), null, 'widened'],
     ]);
-    // The operator reads the same, as decimal strings; an unworked market reads as nothing kept.
     expect(await admin.riskPriceBand(operator(), marketId)).toMatchObject({
       marketId,
       current: { band: '0.05', reason: 'within_trigger', riskVersion: '3', checkedAt: at(60).toISOString() },
@@ -891,7 +870,6 @@ describe('trade operator procedures', () => {
       configuredMid: '1',
     };
     const before = await admin.seedConfig.currentVersion(otherMarketId);
-    // A blank step refuses before any approval is looked at.
     await expect(
       admin.seedConfig.set(operatorWriter(), {
         market: otherMarketId,
@@ -901,7 +879,6 @@ describe('trade operator procedures', () => {
         clientRequestId: 'seedcfg-0',
       }),
     ).rejects.toMatchObject({ code: 'mm.seed_unset', message: expect.stringContaining('step') });
-    // No approval: refused, nothing written.
     await expect(
       admin.seedConfig.set(operatorWriter(), {
         market: otherMarketId,
@@ -912,7 +889,6 @@ describe('trade operator procedures', () => {
       }),
     ).rejects.toMatchObject({ code: 'approval_missing' });
     expect(await admin.seedConfig.currentVersion(otherMarketId)).toBe(before);
-    // An approval for other values does not write these.
     allow({
       approvalId: 'seedcfg-other',
       actionType: 'trade.mm_seed',
@@ -952,7 +928,6 @@ describe('trade operator procedures', () => {
       approvalId: 'seedcfg-ok',
       approverId: APPROVER,
     });
-    // The same request again answers the same write, and no second version appears.
     const again = await admin.seedConfig.set(operatorWriter(), {
       market: otherMarketId,
       config: full,
@@ -964,7 +939,6 @@ describe('trade operator procedures', () => {
     expect(await admin.seedConfig.currentVersion(otherMarketId)).toBe(written.version);
     const listed = (await admin.seedConfig.list(operator())).configs.find((c) => c.market === otherMarketId);
     expect(listed).toMatchObject({ ...full, version: written.version });
-    // A proposal bound to the version before is stale once this one is written.
     await expect(
       admin.seedConfig.set(operatorWriter(), {
         market: otherMarketId,
@@ -974,7 +948,6 @@ describe('trade operator procedures', () => {
         clientRequestId: 'seedcfg-4',
       }),
     ).rejects.toMatchObject({ code: 'mm.seed_stale' });
-    // The job reads it complete; a reader without write scope cannot write.
     const { operatorSeedTargets } = await import('./seed-config.js');
     const target = (await operatorSeedTargets(db.sql)).find((t) => t.marketId === otherMarketId);
     expect(target).toMatchObject({ enabled: true, config: { ok: true, levels: 3, stepBps: 50, qtyPerLevel: '10', configuredMid: '1' } });
@@ -987,7 +960,6 @@ describe('trade operator procedures', () => {
         clientRequestId: 'seedcfg-5',
       }),
     ).rejects.toBeInstanceOf(AuthError);
-    // The older on/off switch turns the seed off and keeps every value the operator wrote.
     allow({
       approvalId: 'seedcfg-switch',
       actionType: 'trade.mm_seed',
@@ -1017,8 +989,6 @@ describe('trade operator procedures', () => {
       clientOrderId: 'drift',
     });
     matching.scriptCancelMiss(order.id);
-    // With the owner's floor set, the first look at the miss records it and keeps the hold (#8560); the floor later,
-    // with no listing in between and no fill, the reconcile releases it.
     admin = new TradeOpsAdmin({
       sql: db.sql,
       approvals: book,
@@ -1033,7 +1003,6 @@ describe('trade operator procedures', () => {
     expect(first.case).toBe('open_hold_no_engine_unknown');
     expect(first.action).toBe('fail_closed');
     expect(await held(ALICE, order.id)).toBe('200');
-    // Time passing moves the order's last change back with it, the sighting still after it (#2658).
     await db.sql`UPDATE trade.orders SET updated_at = now() - interval '62 seconds' WHERE id = ${order.id}`;
     await db.sql`UPDATE trade.operator_sweep_sightings SET first_seen_at = now() - interval '61 seconds' WHERE order_id = ${order.id}`;
     const verdict = await admin.reconcile(operatorWriter(), { orderId: order.id, clientRequestId: 'recon-1' });
@@ -1042,7 +1011,6 @@ describe('trade operator procedures', () => {
     expect(await held(ALICE, order.id)).toBe('0');
     const replay = await admin.reconcile(operatorWriter(), { orderId: order.id, clientRequestId: 'recon-1' });
     expect(replay).toEqual(verdict);
-    // The sweep's switch is off by default: it refuses and looks at nothing.
     await expect(admin.startReconcileSweep(operatorWriter(), { clientRequestId: 'sweep-1', reason: 'TEST sweep' })).rejects.toMatchObject({
       code: 'reconcile_sweep_disabled',
     });
@@ -1084,7 +1052,6 @@ describe('trade operator procedures', () => {
     const restingBuy = (clientOrderId: string, price = '100') =>
       trade.placeOrder(principalFor(ALICE), { marketId, side: 'buy', type: 'limit', qty: amt('1'), price: amt(price), clientOrderId });
     const age = (orderId: string) => db.sql`UPDATE trade.orders SET updated_at = now() - interval '10 minutes' WHERE id = ${orderId}`;
-    /** The first sighting of an engine miss, moved back past the floor: the next sweep is its second look. */
     const ageSighting = (orderId: string) =>
       db.sql`UPDATE trade.operator_sweep_sightings SET first_seen_at = now() - interval '10 minutes' WHERE order_id = ${orderId}`;
     const available = async () => formatAmount((await ledger.balance(userAvailable(ALICE, 'USDT'))).amount);
@@ -1097,18 +1064,15 @@ describe('trade operator procedures', () => {
       const orphan = await restingBuy('sweep-orphan', '90');
       await age(live.id);
       await age(orphan.id);
-      // The book no longer has the orphan; the trade service still holds its funds.
       matching.scriptCancelMiss(orphan.id);
       const availableBefore = await available();
       const liveHold = await held(ALICE, live.id);
       const orphanHold = await held(ALICE, orphan.id);
       expect(amt(orphanHold) > 0n).toBe(true);
 
-      // First look: an empty book and an empty trade.fills are not proof yet. Nothing is released.
       const first = await sweep(sweeper(), 'sweep-a');
       expect(first).toMatchObject({ checked: 2, released: 0, firstSightedOrderIds: [orphan.id] });
       expect(await held(ALICE, orphan.id)).toBe(orphanHold);
-      // A look again inside the floor still waits.
       expect(await sweep(sweeper(), 'sweep-a2')).toMatchObject({ released: 0, waitingOrderIds: [orphan.id] });
 
       await ageSighting(orphan.id);
@@ -1124,7 +1088,6 @@ describe('trade operator procedures', () => {
       expect(third).toMatchObject({ released: 0, releasedOrderIds: [] });
       expect(amt(await available()) - amt(availableBefore)).toBe(amt(orphanHold));
 
-      // The same request again is the same run: its counts, and nothing runs.
       expect(await sweep(sweeper(), 'sweep-b')).toEqual(second);
       const runs = await db.sql<Array<{ n: string }>>`SELECT count(*)::text AS n FROM trade.operator_reconcile_sweeps`;
       expect(runs[0]!.n).toBe('4');
@@ -1145,12 +1108,10 @@ describe('trade operator procedures', () => {
       const filled = await restingBuy('sweep-late-fill', '95');
       await age(filled.id);
       const hold = await held(ALICE, filled.id);
-      // The engine filled it and dropped it from the book; its fill is still on the bus.
       matching.scriptCancelMiss(filled.id);
       const first = await sweep(sweeper(), 'sweep-late-1');
       expect(first).toMatchObject({ released: 0, firstSightedOrderIds: [filled.id] });
       expect(await held(ALICE, filled.id)).toBe(hold);
-      // The fill lands.
       await db.sql`INSERT INTO trade.fills (
         id, order_id, counter_order_id, market_id, user_id, side, liquidity, price, qty, quote_amount, fee_asset, fee_amount, fee_bps, sequence
       ) VALUES (
@@ -1184,7 +1145,6 @@ describe('trade operator procedures', () => {
       const rows = await db.sql`SELECT 1 FROM trade.operator_reconcile_sweeps WHERE client_request_id = 'sweep-race-1'`;
       expect(rows).toHaveLength(1);
       expect(await db.sql`SELECT 1 FROM trade.operator_audit WHERE kind = 'orders.reconcile' AND object_id = ${orphan.id}`).toHaveLength(1);
-      // Asked again after it ended: the stored answer.
       expect(await sweep(slow, 'sweep-race-1')).toMatchObject({ released: 1, releasedOrderIds: [orphan.id] });
       await expect(sweep(slow, 'sweep-race-1', 'TEST another reason')).rejects.toMatchObject({ code: 'client_request_conflict' });
     });
@@ -1236,15 +1196,12 @@ describe('trade operator procedures', () => {
       const order = await restingBuy('sweep-flicker', '90');
       await age(order.id);
       const hold = await held(ALICE, order.id);
-      // A transient miss (an engine restart, a list taken mid-replay): first sighted, and the floor passes.
       matching.scriptCancelMiss(order.id);
       expect(await sweep(sweeper(), 'sweep-flicker-1')).toMatchObject({ firstSightedOrderIds: [order.id] });
       await ageSighting(order.id);
-      // The book lists it again: the miss was not continuous, and the sighting goes.
       matching.scriptLive(order.id, marketId);
       expect(await sweep(sweeper(), 'sweep-flicker-2')).toMatchObject({ released: 0, firstSightedOrderIds: [], waitingOrderIds: [] });
       expect(await db.sql`SELECT 1 FROM trade.operator_sweep_sightings WHERE order_id = ${order.id}`).toHaveLength(0);
-      // Then it really leaves the book (its fill may still be on the bus): a first sighting again, nothing released.
       matching.scriptCancelMiss(order.id);
       expect(await sweep(sweeper(), 'sweep-flicker-3')).toMatchObject({ released: 0, firstSightedOrderIds: [order.id] });
       expect(await held(ALICE, order.id)).toBe(hold);
@@ -1369,7 +1326,6 @@ describe('trade operator procedures', () => {
       const [detail] = await db.sql<Array<{ detail: { requesterId: string; code: string } }>>`
         SELECT detail FROM trade.operator_audit WHERE kind = 'orders.bust_refused'`;
       expect(detail!.detail).toMatchObject({ requesterId: OP, code: 'trade_bust_recipe_missing' });
-      // The approval is spent: the same request again is refused as reused, and writes no second row.
       await expect(
         admin.bust(operatorWriter(), { orderId, approvalId: 'bust-1', clientRequestId: 'bust-req-1', reason }),
       ).rejects.toMatchObject({ code: 'approval_reused' });
@@ -1397,7 +1353,6 @@ describe('trade operator procedures', () => {
     });
 
     it('refuses with no approval, with an approval for another reason, for an order with no fill, and for a reader', async () => {
-      // Placed before the fill below is recorded, so the stub book's sequence stays ahead of trade.fills.
       await fund(ALICE, '1000');
       const unfilled = await trade.placeOrder(principalFor(ALICE), {
         marketId,

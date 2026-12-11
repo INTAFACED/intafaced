@@ -3,21 +3,16 @@ import { defineProcedure, NO_INPUT } from './procedure.js';
 import { assetIdSchema } from './asset-id.js';
 import { jsonValueSchema } from './procedure-strict-schema.js';
 
-// Written by tooling/codemod/call-records from the router; edit freely, the codemod only appends.
-/** svc-bank `ops.*`, one record per call, written from its router while its Rust port is in flight: every app caller calls it by its record, and the router keeps its own schemas until the port's switch. */
-
 const base = { service: 'svc-bank', module: 'bank', transport: 'trpc' } as const;
 
 export const offerState = z.enum(['offered', 'not_offered', 'not_known']);
 
 export const amountString = z.string().regex(/^\d+(\.\d{1,18})?$/);
 
-/** The app's side of a programme figure when the app holds no record for the asset. */
 export const MISSING = 'missing' as const;
 
 export const appSide = z.union([amountString, z.literal(MISSING)]);
 
-/** The words every surface shows for an unknown. One constant so no surface can print a 0 or a guess instead. */
 export const NOT_KNOWN = 'not known' as const;
 
 export const known = z.union([amountString, z.literal(NOT_KNOWN)]);
@@ -56,12 +51,10 @@ export const BANK_OPS_CARD_PROGRAMME_FUNDING = defineProcedure({
     rows: z.array(
       z.object({
         assetId: assetIdSchema,
-        // An asset the app holds no record of says "missing" in each app figure, never 0.
         appHeld: appSide,
         appCaptured: appSide,
         appFigure: appSide,
         partnerFigure: known,
-        /** The partner's own time for its figure, or "not known" when it sent none (b2 change 6). */
         partnerAsOf: z.string().min(1),
         partnerState: z.enum(['known', 'stale', 'unknown']),
         difference: signed,
@@ -227,30 +220,12 @@ export const BANK_OPS_TRANSFER_DETAIL = defineProcedure({
 
 export const id = z.object({ disputeId: z.string().guid() });
 
-/**
- * CARD DISPUTES, AS SUPPORT WORKS THEM (J-bank-27; BK-cdisp-02, BK-cdisp-03).
- *
- * A case is one cardholder's dispute of one settled card capture. Support files it, adds evidence, submits a representment,
- * escalates to arbitration (an explicit state, never implied), asks the card partner for a provisional credit, and decides
- * the case. Every step is a row in the case's timeline with who did it and when; evidence added after the representment was
- * submitted is kept with its own time and marked so.
- *
- * The money is the partner's. A provisional credit is the partner's credit to its own cardholder: the partner
- * answers with its reference and the amount it credited, and the cardholder's available, as the partner reports it, rises
- * by that amount. Who bears a fraud loss is the partner's terms at the moment of the decision, or "not known"; it is never
- * assumed to be the partner. Nothing here posts to the ledger, and no figure here is summed into a balance.
- *
- * The dispute cap is the owner's (`BANK_CARD_DISPUTE_CAP_JSON`): the most one dispute may be credited or decided for the
- * cardholder, per asset. Blank refuses `bank.card_dispute_cap_unset`; above it refuses `bank.card_dispute_cap_exceeded`.
- * A decision for the merchant needs no cap: nothing is given to the cardholder.
- */
 export const DISPUTE_STATES = ['opened', 'representment', 'arbitration', 'closed'] as const;
 
 export const state = z.enum(DISPUTE_STATES);
 
 export const DISPUTE_OUTCOMES = ['cardholder', 'merchant'] as const;
 
-/** How a case closed: decided by support for one side, or withdrawn by the cardholder who filed it (J-bank-15 #4). */
 export const DISPUTE_CLOSURES = [...DISPUTE_OUTCOMES, 'withdrawn'] as const;
 
 export const LOSS_BEARERS = ['partner', 'programme', 'cardholder'] as const;
@@ -380,19 +355,6 @@ export const BANK_OPS_CARD_DISPUTE_DECIDE = defineProcedure({
   ],
 });
 
-/**
- * RUNNING THE CARD PROGRAMME (J-bank-26; BK-cops-01 to -03 and -06 to -08), for support and finance on the founder console.
- *
- * The programme, product, BIN, fee and 3DS settings, the authorisation rules (shadow, promote, roll back), the set-up
- * checklist, cardholders behind a KYC and KYB gate with screening and a review queue, the real-time decision log and one
- * authorisation's lifecycle, capture variance and trace, a signed report export, staff roles, the audit log, bulk issue,
- * reassign and the TEST card event simulator.
- *
- * Nothing here holds a balance or posts to the ledger. Card money is the card partner's: the simulator drives
- * the same authorise and capture path a real issuer's message does, and a reassign moves a card, never money. Fees are
- * recorded settings: svc-bank has no fee recipe, so none is charged. Every change writes one audit row, which the
- * database refuses to edit. A staff member with the viewer role reads everything here and changes nothing.
- */
 export const setting = z
   .object({ value: jsonValueSchema, version: z.number().int(), updatedBy: z.string(), updatedAt: z.string() })
   .nullable();
@@ -467,7 +429,6 @@ export const report = z.object({
   totals: z.object({ approved: z.number().int(), declined: z.number().int() }),
 });
 
-/** The desk's first paint: settings, checklist, rules, staff, audit, cardholders and their queue, the log, the report. */
 export const BANK_OPS_CARD_PROGRAMME_DESK = defineProcedure({
   ...base,
   name: 'bank.ops.cardProgrammeDesk',

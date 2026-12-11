@@ -1,21 +1,4 @@
-/**
- * The contract surface this service speaks to, hand-written from
- * `contracts/*.sol`.
- *
- * Hand-written, and kept that way — though the reason has changed. It was
- * "there is no Solidity compiler in this toolchain yet", which was literally
- * true until `scripts/compile-contracts.mjs` landed. Now these stay
- * hand-written because they are the surface this service CHOSE to speak to,
- * which is deliberately a subset of what the contracts expose, and
- * `artifacts.test.ts` checks every entry below against the compiled ABI — so
- * drift is a build failure rather than something a reviewer must catch by eye.
- *
- * Note what is absent, and stays absent: there is no function on any ABI here
- * that this service could call to move a user's funds, because there is no such
- * function on any of these contracts.
- */
-
-export const SESSION_SPEC_COMPONENTS = [
+const SESSION_SPEC_COMPONENTS = [
   { name: 'key', type: 'address' },
   { name: 'validAfter', type: 'uint48' },
   { name: 'validUntil', type: 'uint48' },
@@ -153,18 +136,7 @@ export const smartAccountAbi = [
   },
 ] as const;
 
-/**
- * `TokenFactory.TokenParams` — the struct, as a tuple.
- *
- * Field ORDER is load-bearing twice over: it is the ABI encoding of a call
- * argument, and the same order appears in `SovereignToken`'s constructor, which
- * is what `launch/address.ts` encodes to build the init code. Reordering here
- * without reordering the Solidity produces a call that decodes into the wrong
- * fields and an address that is confidently wrong. `artifacts.test.ts` compares
- * the canonical tuple signature, so a swap of the two `string`s — the one case
- * that would still encode — is caught by the on-chain cross-check instead.
- */
-export const TOKEN_PARAMS_COMPONENTS = [
+const TOKEN_PARAMS_COMPONENTS = [
   { name: 'name', type: 'string' },
   { name: 'symbol', type: 'string' },
   { name: 'decimals', type: 'uint8' },
@@ -202,7 +174,6 @@ export const tokenFactoryAbi = [
     inputs: [{ name: 'params', type: 'tuple', components: TOKEN_PARAMS_COMPONENTS }],
     outputs: [{ type: 'bytes' }],
   },
-  /** Provenance for §35 deployer reputation. `0x0` means "not from this factory". */
   {
     type: 'function',
     name: 'creatorOf',
@@ -236,19 +207,6 @@ export const tokenFactoryAbi = [
   },
 ] as const;
 
-/**
- * The READ surface of a launched token. Reads only, on purpose.
- *
- * `transfer`, `approve` and `transferFrom` are absent and must stay absent.
- * Not because they would fail — this service holds no key, so it could not
- * originate any of them — but because their presence on an ABI this service
- * imports is the shape a custody bug takes on the way in. `custody-scan`
- * watches the ledger surface; this is the same instinct applied to the chain.
- *
- * `decimals` is `uint8`: decoding it as `uint256` would still work today and
- * break the moment a token returns something else in the high bytes, which is
- * exactly the class of silent corruption `artifacts.test.ts` exists to catch.
- */
 export const erc20ReadAbi = [
   { type: 'function', name: 'name', stateMutability: 'view', inputs: [], outputs: [{ type: 'string' }] },
   { type: 'function', name: 'symbol', stateMutability: 'view', inputs: [], outputs: [{ type: 'string' }] },
@@ -262,12 +220,8 @@ export const erc20ReadAbi = [
     inputs: [{ name: 'account', type: 'address' }],
     outputs: [{ type: 'uint256' }],
   },
-] as const;
+] as const satisfies readonly ({ readonly type: 'function'; readonly stateMutability: 'view' | 'pure' } & Record<string, unknown>)[];
 
-/**
- * The two ERC-20 members an approval flow touches. `approve` is encoded here and never sent by this service: the
- * owner signs it. `allowance` is read at a pinned block so the answer says which block it describes.
- */
 export const erc20ApprovalAbi = [
   {
     type: 'function',
@@ -291,7 +245,6 @@ export const erc20ApprovalAbi = [
   },
 ] as const;
 
-/** ERC-20 `Approval(owner, spender, value)`: read to find which spenders an owner has approved, never as the amount. */
 export const erc20ApprovalEvent = {
   type: 'event',
   name: 'Approval',

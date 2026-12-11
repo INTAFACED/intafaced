@@ -1,0 +1,1297 @@
+/*
+ * The APP system's parts. Every size, radius, shadow, duration and colour is an --app- token (app.css) or a lit role;
+ * a raw number here is a layout fact (a column count, a percentage, a stroke). Lime (--app-key) only on the lime key,
+ * the chosen tab or chip, and gains (--app-gain): tooling/ci/app-values.mjs refuses anything else. Load after app.css.
+ */
+
+.app-shell {
+  min-block-size: var(--app-screen);
+  background: var(--app-e0);
+  background-image: radial-gradient(
+    120% var(--app-glow-reach) at 50% 0,
+    color-mix(in srgb, var(--app-glow) 75%, var(--app-page)),
+    transparent
+  );
+  background-repeat: no-repeat;
+  color: var(--app-text-1);
+  font-family: var(--app-font-ui);
+  font-size: var(--app-t-body);
+  line-height: var(--app-lh-body);
+  font-weight: var(--app-w-label);
+  font-variant-numeric: var(--app-numerals);
+  -webkit-font-smoothing: antialiased;
+}
+.app-shell *,
+.app-shell *::before,
+.app-shell *::after {
+  box-sizing: border-box;
+}
+.app-shell :where(button, input) {
+  font: inherit;
+  color: inherit;
+}
+.app-shell :where(a) {
+  color: inherit;
+  text-decoration: none;
+}
+.app-shell :where(a, button, [tabindex]):focus-visible {
+  outline: var(--app-focus-ring);
+  outline-offset: var(--app-focus-gap);
+}
+
+.app-ic {
+  inline-size: var(--app-ic);
+  block-size: var(--app-ic);
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.app-ic--s {
+  inline-size: var(--app-ic-s);
+  block-size: var(--app-ic-s);
+}
+.app-num {
+  font-variant-numeric: tabular-nums;
+  font-weight: var(--app-w-figure);
+  white-space: nowrap;
+}
+.app-gain {
+  color: var(--app-gain);
+}
+.app-down {
+  color: var(--app-down);
+}
+.app-t2 {
+  color: var(--app-text-2);
+}
+.app-t3 {
+  color: var(--app-text-3);
+}
+
+/* type roles */
+.app-hero {
+  font-variant-numeric: proportional-nums;
+  font-size: var(--app-t-hero);
+  line-height: var(--app-lh-hero);
+  font-weight: var(--app-w-hero);
+  letter-spacing: var(--app-track-hero);
+}
+.app-hero__cents {
+  font-size: var(--app-cents);
+  color: var(--app-text-2);
+  letter-spacing: 0;
+}
+.app-hero__cur {
+  font-size: var(--app-t-head);
+  font-weight: var(--app-w-label);
+  color: var(--app-text-2);
+  letter-spacing: 0;
+  margin-inline-start: var(--app-sp-1);
+}
+.app-title {
+  font-size: var(--app-t-title);
+  line-height: var(--app-lh-title);
+  font-weight: var(--app-w-title);
+  margin: 0;
+}
+.app-head {
+  font-size: var(--app-t-head);
+  line-height: var(--app-lh-head);
+  font-weight: var(--app-w-head);
+  margin: 0;
+}
+.app-label {
+  font-size: var(--app-t-label);
+  line-height: var(--app-lh-label);
+  font-weight: var(--app-w-label);
+}
+
+/* ── shell: the TEST bar ── */
+.app-testbar {
+  block-size: var(--app-testbar-h);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--app-sp-2);
+  font-size: var(--app-t-label);
+  line-height: var(--app-lh-label);
+  color: var(--app-warn);
+  background: color-mix(in srgb, var(--app-warn) 7%, var(--app-page));
+  border-block-end: var(--app-hairline) solid color-mix(in srgb, var(--app-warn) 22%, transparent);
+}
+.app-testbar__dot {
+  inline-size: var(--app-dot);
+  block-size: var(--app-dot);
+  border-radius: var(--app-r-round);
+  background: var(--app-warn);
+}
+.app-testbar b {
+  font-weight: var(--app-w-body);
+}
+.app-testbar__words {
+  color: color-mix(in srgb, var(--app-warn) 70%, var(--app-text-2));
+}
+
+/* ── shell: top bars ── */
+.app-topbar-p {
+  block-size: var(--app-topbar-phone);
+  display: flex;
+  align-items: center;
+  gap: var(--app-sp-3);
+  padding: 0 var(--app-margin-phone);
+}
+.app-topbar-p .app-title {
+  flex: 1;
+}
+.app-topbar-l {
+  display: none;
+}
+.app-avatar {
+  inline-size: var(--app-avatar);
+  block-size: var(--app-avatar);
+  border-radius: var(--app-r-round);
+  flex: none;
+  position: relative;
+  display: grid;
+  place-items: center;
+  background: var(--app-e2);
+  font-size: var(--app-t-label);
+  font-weight: var(--app-w-strong);
+  color: var(--app-text-1);
+  box-shadow: var(--app-hair-inset-rim);
+  transition: background var(--app-m-quick) var(--app-ease);
+}
+.app-avatar:hover {
+  background: var(--app-raised-hover);
+}
+.app-iconkey {
+  inline-size: var(--app-icon-key);
+  block-size: var(--app-icon-key);
+  flex: none;
+  display: grid;
+  place-items: center;
+  position: relative;
+  border: 0;
+  border-radius: var(--app-r-round);
+  background: transparent;
+  color: var(--app-text-2);
+  cursor: pointer;
+  transition:
+    background var(--app-m-quick) var(--app-ease),
+    color var(--app-m-quick) var(--app-ease),
+    transform var(--app-m-quick) var(--app-ease);
+}
+.app-iconkey:hover {
+  background: var(--app-e2);
+  color: var(--app-text-1);
+}
+.app-iconkey:active {
+  transform: scale(var(--app-press));
+}
+.app-iconkey__news {
+  position: absolute;
+  inset-block-start: 10px;
+  inset-inline-end: 11px;
+  inline-size: var(--app-dot-news);
+  block-size: var(--app-dot-news);
+  border-radius: var(--app-r-round);
+  background: var(--app-text-1);
+  box-shadow: var(--app-ring-page);
+} /* news, not a gain: white, never lime */
+.app-search {
+  flex: 1;
+  block-size: var(--app-field-h);
+  display: flex;
+  align-items: center;
+  gap: var(--app-sp-2);
+  padding: 0 var(--app-sp-3);
+  background: var(--app-e1);
+  border: 0;
+  border-radius: var(--app-r-field);
+  color: var(--app-text-3);
+  font-size: var(--app-t-label);
+  box-shadow: var(--app-hair-inset);
+  cursor: text;
+  text-align: start;
+  transition: box-shadow var(--app-m-quick) var(--app-ease);
+}
+.app-search:hover {
+  box-shadow: var(--app-hair-inset-2);
+}
+.app-search kbd {
+  margin-inline-start: auto;
+  font: inherit;
+  font-size: var(--app-t-label);
+  color: var(--app-text-3);
+  padding: 0 var(--app-sp-2);
+  border-radius: var(--app-r-chip);
+  box-shadow: var(--app-hair-inset-2);
+}
+
+/* ── shell: the floating tab bar (phone) ── */
+.app-tabbar {
+  position: fixed;
+  inset-inline: var(--app-tabbar-inset);
+  inset-block-end: var(--app-tabbar-inset);
+  z-index: 20;
+  block-size: var(--app-tabbar-h);
+  padding: var(--app-sp-2);
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: var(--app-sp-1);
+  background: color-mix(in srgb, var(--app-e3) 88%, transparent);
+  backdrop-filter: blur(16px) saturate(120%);
+  border-radius: var(--app-r-round);
+  box-shadow: var(--app-e3-depth);
+}
+.app-tabbar a {
+  display: grid;
+  place-items: center;
+  align-content: center;
+  gap: 2px;
+  border-radius: var(--app-r-round);
+  color: var(--app-text-3);
+  font-size: var(--app-t-label);
+  line-height: var(--app-lh-label);
+  font-weight: var(--app-w-body);
+  transition:
+    color var(--app-m-tab) var(--app-ease),
+    background var(--app-m-tab) var(--app-ease),
+    transform var(--app-m-quick) var(--app-ease);
+}
+.app-tabbar a:hover {
+  color: var(--app-text-1);
+}
+.app-tabbar a:active {
+  transform: scale(var(--app-press));
+}
+.app-tabbar a[aria-current] {
+  color: var(--app-text-1);
+  background: color-mix(in srgb, var(--app-text-1) 9%, transparent);
+}
+.app-tabbar a[aria-current] .app-ic {
+  color: var(--app-key);
+}
+
+/* ── page frame ── */
+.app-main {
+  padding: 0 var(--app-margin-phone) calc(var(--app-tabbar-h) + var(--app-tabbar-inset) * 2 + var(--app-sp-4));
+  display: grid;
+  gap: var(--app-gap-panel);
+}
+
+/* ── panel ── */
+.app-panel {
+  background: var(--app-e1);
+  border-radius: var(--app-r-panel);
+  box-shadow: var(--app-e1-depth);
+  overflow: hidden;
+}
+.app-panel__head {
+  min-block-size: var(--app-row-head);
+  display: flex;
+  align-items: center;
+  gap: var(--app-sp-2);
+  padding: 0 var(--app-pad);
+}
+.app-panel__head .app-head {
+  flex: 1;
+  display: flex;
+  align-items: baseline;
+  gap: var(--app-sp-2);
+}
+.app-panel__count {
+  font-size: var(--app-t-label);
+  font-weight: var(--app-w-label);
+  color: var(--app-text-3);
+}
+.app-panel__tools {
+  padding: 0 var(--app-pad) var(--app-sp-2);
+}
+
+/* ── rows ── */
+.app-rows {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.app-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: var(--app-sp-3);
+  inline-size: 100%;
+  min-block-size: var(--app-row-2);
+  padding: 0 var(--app-pad);
+  border: 0;
+  background: transparent;
+  text-align: start;
+  cursor: pointer;
+  transition:
+    background var(--app-m-quick) var(--app-ease),
+    transform var(--app-m-quick) var(--app-ease);
+}
+.app-row--one {
+  min-block-size: var(--app-row-1);
+}
+.app-row--card {
+  min-block-size: var(--app-row-card);
+}
+.app-row--plain {
+  cursor: default;
+}
+.app-rows > li + li > .app-row::before {
+  content: '';
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline: var(--app-pad);
+  block-size: var(--app-hairline);
+  background: var(--app-line);
+}
+.app-row:not(.app-row--plain):hover {
+  background: var(--app-row-hover);
+}
+.app-row:not(.app-row--plain):active {
+  transform: scale(var(--app-press-row));
+  background: var(--app-raised);
+}
+.app-row__main {
+  flex: 1;
+  min-inline-size: 0;
+  display: grid;
+  gap: 2px;
+}
+.app-row__name {
+  font-size: var(--app-t-body);
+  line-height: var(--app-lh-body);
+  font-weight: var(--app-w-body);
+  overflow-wrap: anywhere;
+}
+.app-row__sub {
+  font-size: var(--app-t-label);
+  line-height: var(--app-lh-label);
+  color: var(--app-text-2);
+  overflow-wrap: anywhere;
+}
+.app-row__end {
+  display: grid;
+  justify-items: end;
+  gap: 2px;
+  text-align: end;
+}
+.app-row__value {
+  font-size: var(--app-t-body);
+  line-height: var(--app-lh-body);
+}
+.app-row__note {
+  font-size: var(--app-t-label);
+  line-height: var(--app-lh-label);
+}
+.app-row__lead {
+  inline-size: var(--app-mark);
+  block-size: var(--app-mark);
+  flex: none;
+  display: grid;
+  place-items: center;
+  color: var(--app-text-2);
+  border-radius: var(--app-r-round);
+  background: var(--app-e2);
+  box-shadow: var(--app-hair-inset-rim);
+}
+.app-row__chev {
+  color: var(--app-text-3);
+  transition:
+    transform var(--app-m-quick) var(--app-ease),
+    color var(--app-m-quick) var(--app-ease);
+}
+.app-row:hover .app-row__chev {
+  transform: translateX(var(--app-nudge));
+  color: var(--app-text-1);
+}
+.app-spark {
+  inline-size: 64px;
+  block-size: var(--app-sp-5);
+  flex: none;
+}
+.app-spark path {
+  fill: none;
+  stroke: var(--app-down);
+  stroke-width: 1.5;
+  vector-effect: non-scaling-stroke;
+  stroke-linejoin: round;
+}
+.app-spark--gain path {
+  stroke: var(--app-gain);
+}
+
+/* ── status word: a dot and a word; its dot is grey or white, never lime and never amber ── */
+.app-state {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--app-t-label);
+  line-height: var(--app-lh-label);
+  color: var(--app-text-2);
+}
+.app-state__dot {
+  inline-size: var(--app-dot);
+  block-size: var(--app-dot);
+  border-radius: var(--app-r-round);
+  background: var(--app-text-3);
+}
+.app-state--done,
+.app-state--waiting,
+.app-state--live {
+  color: var(--app-text-1);
+}
+.app-state--done .app-state__dot {
+  background: var(--app-text-1);
+}
+.app-state--waiting .app-state__dot {
+  background: transparent;
+  box-shadow: var(--app-ring-wait);
+}
+.app-state--live .app-state__dot {
+  background: var(--app-text-1);
+  animation: app-live var(--app-m-live) var(--app-ease) infinite;
+}
+@keyframes app-live {
+  50% {
+    opacity: 0.35;
+  }
+}
+.app-tag {
+  display: inline-flex;
+  align-items: center;
+  block-size: var(--app-tag-h);
+  padding: 0 var(--app-sp-2);
+  border-radius: var(--app-r-round);
+  font-size: var(--app-t-label);
+  font-weight: var(--app-w-body);
+  color: var(--app-text-2);
+  box-shadow: var(--app-hair-inset-2);
+}
+.app-tag--test {
+  color: var(--app-warn);
+  box-shadow: var(--app-hair-inset-warn);
+}
+
+/* ── keys: one lime per screen, 44 on a phone and 40 on a laptop ── */
+.app-key {
+  block-size: var(--app-key-h);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--app-sp-2);
+  padding: 0 var(--app-sp-4);
+  border: 0;
+  border-radius: var(--app-r-app-key);
+  cursor: pointer;
+  white-space: nowrap;
+  font-size: var(--app-t-body);
+  font-weight: var(--app-w-strong);
+  background: var(--app-e2);
+  color: var(--app-text-1);
+  transition:
+    background var(--app-m-quick) var(--app-ease),
+    transform var(--app-m-quick) var(--app-ease),
+    color var(--app-m-quick) var(--app-ease);
+}
+.app-key:hover {
+  background: var(--app-raised-hover);
+}
+.app-key:active {
+  transform: scale(var(--app-press));
+  background: color-mix(in srgb, var(--app-raised) 80%, var(--app-page));
+}
+.app-key--lime {
+  background: var(--app-key);
+  color: var(--app-on-key);
+}
+.app-key--lime:hover {
+  background: var(--app-key-hover);
+}
+.app-key--lime:active {
+  background: var(--app-key-press);
+}
+.app-key--wide {
+  inline-size: 100%;
+}
+.app-key[disabled] {
+  display: none;
+} /* a move that can't go is not shown greyed */
+.app-sheet .app-key--grey {
+  background: var(--app-e1);
+  box-shadow: var(--app-e2-depth);
+}
+.app-sheet .app-key--grey:hover {
+  background: var(--app-row-hover);
+}
+/* under a sheet, the sheet's key is the screen's one lime key */
+.app-shell--sheet-open .app-key--lime:not(.app-sheet .app-key--lime) {
+  background: var(--app-e2);
+  color: var(--app-text-1);
+}
+.app-shell--sheet-open .app-tabbar {
+  display: none;
+}
+
+/* ── a text door: where a key would be one too many ── */
+.app-door {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--app-sp-1);
+  min-block-size: var(--app-chip-h);
+  position: relative;
+  font-size: var(--app-t-label);
+  font-weight: var(--app-w-body);
+  color: var(--app-text-1);
+  white-space: nowrap;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+}
+.app-door .app-ic {
+  color: var(--app-text-2);
+  transition:
+    transform var(--app-m-quick) var(--app-ease),
+    color var(--app-m-quick) var(--app-ease);
+}
+.app-door:hover .app-ic {
+  transform: translateX(var(--app-nudge));
+  color: var(--app-text-1);
+}
+
+/* ── chips: the chosen one carries lime ── */
+.app-chips {
+  display: flex;
+  gap: var(--app-sp-1);
+  position: relative;
+}
+.app-chips--spread .app-chip {
+  flex: 1;
+}
+.app-chip {
+  block-size: var(--app-chip-h);
+  min-inline-size: 40px;
+  padding: 0 var(--app-sp-2);
+  border: 0;
+  border-radius: var(--app-r-chip);
+  background: transparent;
+  cursor: pointer;
+  position: relative;
+  z-index: 1;
+  font-size: var(--app-t-label);
+  font-weight: var(--app-w-body);
+  color: var(--app-text-2);
+  transition: color var(--app-m-tab) var(--app-ease);
+}
+.app-chip:hover {
+  color: var(--app-text-1);
+}
+.app-chip[aria-pressed='true'] {
+  color: var(--app-key);
+}
+.app-chip[aria-pressed='true'] {
+  background: var(--app-key-wash);
+  box-shadow: var(--app-chosen-rim);
+}
+
+/* ── quick actions: the lime cell is the screen's one key ── */
+.app-actions {
+  display: grid;
+  grid-template-columns: repeat(var(--app-n, 4), 1fr);
+}
+.app-act {
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: 6px;
+  padding: var(--app-sp-3) 0;
+  min-block-size: var(--app-act-h);
+  position: relative;
+  cursor: pointer;
+  border: 0;
+  background: transparent;
+  font-size: var(--app-t-label);
+  line-height: var(--app-lh-label);
+  font-weight: var(--app-w-body);
+  color: var(--app-text-1);
+  transition: background var(--app-m-quick) var(--app-ease);
+}
+.app-act + .app-act::before {
+  content: '';
+  position: absolute;
+  inset-inline-start: 0;
+  inset-block: var(--app-sp-4);
+  inline-size: var(--app-hairline);
+  background: var(--app-line);
+}
+.app-act__disc {
+  inline-size: var(--app-action-disc);
+  block-size: var(--app-action-disc);
+  border-radius: var(--app-r-round);
+  display: grid;
+  place-items: center;
+  background: var(--app-e2);
+  color: var(--app-text-1);
+  transition:
+    background var(--app-m-quick) var(--app-ease),
+    transform var(--app-m-quick) var(--app-ease);
+}
+.app-act:hover {
+  background: var(--app-row-hover);
+}
+.app-act:hover .app-act__disc {
+  background: var(--app-raised-hover);
+}
+.app-act--lime .app-act__disc {
+  background: var(--app-key);
+  color: var(--app-on-key);
+}
+.app-act--lime:hover .app-act__disc {
+  background: var(--app-key-hover);
+}
+.app-shell--sheet-open .app-act--lime .app-act__disc {
+  background: var(--app-e2);
+  color: var(--app-text-1);
+}
+
+/* ── figures strip ── */
+.app-figs {
+  display: grid;
+  grid-template-columns: repeat(var(--app-n, 3), 1fr);
+  margin: 0;
+}
+.app-figs > div {
+  padding: var(--app-sp-3) var(--app-pad);
+  display: grid;
+  gap: 2px;
+  position: relative;
+  min-inline-size: 0;
+}
+.app-figs > div + div::before {
+  content: '';
+  position: absolute;
+  inset-inline-start: 0;
+  inset-block: var(--app-sp-3);
+  inline-size: var(--app-hairline);
+  background: var(--app-line);
+}
+.app-figs dt {
+  font-size: var(--app-t-label);
+  line-height: var(--app-lh-label);
+  color: var(--app-text-2);
+  white-space: nowrap;
+}
+.app-figs dd {
+  margin: 0;
+  font-size: var(--app-t-body);
+  line-height: var(--app-lh-body);
+  white-space: nowrap;
+}
+
+/* ── the balance hero ── */
+.app-balance {
+  padding: var(--app-sp-2) 0 var(--app-sp-3);
+  display: grid;
+  gap: var(--app-sp-1);
+}
+.app-balance__label {
+  display: flex;
+  align-items: center;
+  gap: var(--app-sp-2);
+  font-size: var(--app-t-label);
+  color: var(--app-text-2);
+}
+.app-balance__label .app-iconkey {
+  inline-size: var(--app-mark-s);
+  block-size: var(--app-mark-s);
+}
+.app-balance__change {
+  font-size: var(--app-t-label);
+  line-height: var(--app-lh-label);
+  display: flex;
+  gap: var(--app-sp-2);
+}
+.app-balance__when {
+  color: var(--app-text-2);
+}
+.app-hidden .app-hero__figure,
+.app-hidden .app-mask,
+.app-hidden .app-chart {
+  filter: blur(9px);
+  opacity: 0.7;
+}
+.app-hero__figure,
+.app-mask {
+  transition:
+    filter var(--app-m-swap) var(--app-ease),
+    opacity var(--app-m-swap) var(--app-ease);
+}
+
+/* ── chart: soft fill, crosshair, value pill ── */
+.app-chart {
+  position: relative;
+  block-size: var(--app-chart-h);
+  touch-action: none;
+  cursor: crosshair;
+}
+.app-chart svg {
+  position: absolute;
+  inset: 0;
+  inline-size: 100%;
+  block-size: 100%;
+  overflow: visible;
+}
+.app-chart__line {
+  fill: none;
+  stroke: var(--app-down);
+  stroke-width: 1.75;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+  vector-effect: non-scaling-stroke;
+}
+.app-chart--gain .app-chart__line {
+  stroke: var(--app-gain);
+}
+.app-chart__fill {
+  stop-color: var(--app-down);
+}
+.app-chart--gain .app-chart__fill {
+  stop-color: var(--app-gain);
+}
+.app-chart__endpoint {
+  fill: var(--app-down);
+}
+.app-chart--gain .app-chart__endpoint {
+  fill: var(--app-gain);
+}
+.app-chart--quiet .app-chart__line {
+  stroke: var(--app-line-2);
+}
+.app-chart--quiet .app-chart__fill {
+  stop-color: var(--app-line-2);
+}
+.app-chart--quiet .app-chart__endpoint {
+  fill: var(--app-line-2);
+}
+.app-chart__base {
+  stroke: var(--app-line-2);
+  stroke-width: 1;
+  stroke-dasharray: 1 5;
+  stroke-linecap: round;
+  vector-effect: non-scaling-stroke;
+}
+.app-chart__x {
+  stroke: var(--app-text-3);
+  stroke-width: 1;
+  vector-effect: non-scaling-stroke;
+}
+.app-chart__dot {
+  fill: var(--app-text-1);
+  stroke: var(--app-page);
+  stroke-width: 2;
+}
+.app-chart__pill {
+  position: absolute;
+  inset-block-start: 0;
+  transform: translate(-50%, -100%);
+  padding: 2px var(--app-sp-2);
+  border-radius: var(--app-r-chip);
+  background: var(--app-e3);
+  box-shadow: var(--app-e3-depth);
+  font-size: var(--app-t-label);
+  line-height: var(--app-lh-label);
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+/* ── arrival: three named stages ── */
+.app-arrival {
+  padding: var(--app-pad);
+  display: grid;
+  gap: var(--app-sp-1);
+}
+.app-arrival__label {
+  font-size: var(--app-t-label);
+  color: var(--app-text-2);
+}
+.app-arrival__sub {
+  font-size: var(--app-t-label);
+  line-height: var(--app-lh-label);
+  color: var(--app-text-2);
+}
+.app-track {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+  margin: var(--app-sp-3) 0 0;
+  padding: 0;
+  list-style: none;
+}
+.app-track li {
+  display: grid;
+  gap: 6px;
+  font-size: var(--app-t-label);
+  line-height: var(--app-lh-label);
+  color: var(--app-text-2);
+}
+.app-track li::before {
+  content: '';
+  block-size: var(--app-bar-thin);
+  border-radius: var(--app-r-mark);
+  background: var(--app-line-2);
+}
+.app-track .app-track--done::before {
+  background: var(--app-text-1);
+}
+.app-track .app-track--now::before {
+  background: linear-gradient(90deg, var(--app-text-1) 0 40%, var(--app-line-2) 40%) 100% 0 / 250% 100%;
+  animation: app-fill var(--app-m-track) var(--app-ease) infinite;
+}
+.app-track .app-track--done,
+.app-track .app-track--now {
+  color: var(--app-text-1);
+}
+@keyframes app-fill {
+  to {
+    background-position: 0 0;
+  }
+}
+
+/* ── the metal wallet card: darker, blacker metal; the mark cut in; flat, no sheen ── */
+.app-metal {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  display: grid;
+  align-content: space-between;
+  gap: var(--app-sp-4);
+  min-block-size: var(--app-metal-h);
+  padding: var(--app-pad);
+  border-radius: var(--app-r-card);
+  background: var(--app-metal);
+  box-shadow: var(--app-e1-depth);
+}
+.app-metal__engrave {
+  position: absolute;
+  z-index: -1;
+  inset-block-start: 50%;
+  inset-inline-end: -4%;
+  inline-size: 72%;
+  aspect-ratio: 1;
+  transform: translateY(-50%);
+  pointer-events: none;
+}
+.app-metal__engrave svg {
+  position: absolute;
+  inset: 0;
+  inline-size: 100%;
+  block-size: 100%;
+}
+.app-metal__lip {
+  fill: var(--app-metal-lip);
+  transform: translateY(0.35%);
+}
+.app-metal__cut {
+  fill: var(--app-metal-cut);
+}
+.app-metal__top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--app-sp-2);
+  font-size: var(--app-t-label);
+  color: var(--app-text-2);
+}
+.app-metal__figure {
+  font-size: var(--app-t-title);
+  line-height: var(--app-lh-title);
+  font-weight: var(--app-w-figure);
+}
+.app-metal__cur {
+  font-size: var(--app-t-label);
+  color: var(--app-text-2);
+  margin-inline-start: var(--app-sp-1);
+}
+.app-metal__foot {
+  display: flex;
+  align-items: center;
+  gap: var(--app-sp-4);
+  font-size: var(--app-t-label);
+  color: var(--app-text-2);
+}
+
+/* ── sheets: Move money, and its receipt ── */
+.app-veil {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  background: var(--app-veil);
+  backdrop-filter: blur(2px);
+  animation: app-fade var(--app-m-sheet) var(--app-ease);
+}
+.app-sheet {
+  position: fixed;
+  z-index: 41;
+  inset-inline: 0;
+  inset-block-end: 0;
+  inset-block-start: var(--app-sp-6);
+  display: flex;
+  flex-direction: column;
+  background: var(--app-e3);
+  border-start-start-radius: var(--app-r-sheet);
+  border-start-end-radius: var(--app-r-sheet);
+  box-shadow: var(--app-e3-depth);
+  animation: app-rise var(--app-m-sheet) var(--app-ease);
+}
+@keyframes app-rise {
+  from {
+    transform: translateY(8px);
+    opacity: 0;
+  }
+}
+@keyframes app-fade {
+  from {
+    opacity: 0;
+  }
+}
+.app-sheet__grab {
+  inline-size: 36px;
+  block-size: var(--app-bar-thin);
+  border-radius: var(--app-r-mark);
+  background: var(--app-line-2);
+  margin: var(--app-sp-2) auto 0;
+  flex: none;
+}
+.app-sheet__head {
+  display: flex;
+  align-items: center;
+  gap: var(--app-sp-2);
+  min-block-size: var(--app-row-head);
+  padding: 0 var(--app-sp-2) 0 var(--app-pad);
+  flex: none;
+}
+.app-sheet__head .app-head {
+  flex: 1;
+}
+.app-sheet__body {
+  flex: 1;
+  min-block-size: 0;
+  overflow: auto;
+  padding: 0 var(--app-pad) var(--app-sp-3);
+  display: grid;
+  grid-auto-rows: max-content;
+  gap: var(--app-sp-3);
+  align-content: start;
+}
+.app-sheet__foot {
+  flex: none;
+  padding: var(--app-sp-3) var(--app-pad) calc(var(--app-sp-4) + env(safe-area-inset-bottom));
+  border-block-start: var(--app-hairline) solid var(--app-line);
+}
+.app-seg {
+  flex: none;
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 2px;
+  margin: 0 var(--app-pad) var(--app-sp-2);
+  padding: 3px;
+  border-radius: var(--app-r-field);
+  background: var(--app-e1);
+  box-shadow: var(--app-e-sunk);
+}
+.app-seg button {
+  block-size: var(--app-seg-h);
+  padding: 0 var(--app-sp-1);
+  white-space: nowrap;
+  border: 0;
+  border-radius: var(--app-r-chip);
+  position: relative;
+  background: transparent;
+  color: var(--app-text-2);
+  font-size: var(--app-t-label);
+  font-weight: var(--app-w-body);
+  cursor: pointer;
+  transition:
+    background var(--app-m-tab) var(--app-ease),
+    color var(--app-m-tab) var(--app-ease);
+}
+.app-seg button:hover {
+  color: var(--app-text-1);
+}
+.app-seg button[aria-selected='true'] {
+  background: var(--app-e2);
+  color: var(--app-text-1);
+  box-shadow: var(--app-e2-depth);
+}
+.app-entry {
+  display: grid;
+  justify-items: center;
+  gap: var(--app-sp-2);
+  padding: var(--app-sp-2) 0 0;
+  text-align: center;
+}
+.app-entry__amount {
+  display: flex;
+  align-items: baseline;
+  gap: var(--app-sp-2);
+  font-size: var(--app-t-entry);
+  line-height: var(--app-lh-entry);
+  font-weight: var(--app-w-figure);
+  letter-spacing: var(--app-track-hero);
+}
+.app-entry__cur {
+  font-size: var(--app-t-head);
+  color: var(--app-text-2);
+  letter-spacing: 0;
+}
+.app-entry__note {
+  font-size: var(--app-t-label);
+  color: var(--app-text-2);
+}
+.app-chips--quick {
+  gap: var(--app-sp-2);
+  justify-content: center;
+}
+.app-chips--quick .app-chip {
+  background: var(--app-e1);
+  box-shadow: var(--app-e2-depth);
+  color: var(--app-text-1);
+  min-inline-size: 56px;
+}
+.app-box {
+  background: var(--app-e1);
+  border-radius: var(--app-r-panel);
+  box-shadow: var(--app-e-sunk);
+  overflow: hidden;
+}
+.app-box .app-rows + .app-lines {
+  border-block-start: var(--app-hairline) solid var(--app-line);
+}
+.app-route .app-row__main {
+  gap: 0;
+}
+.app-route .app-row__sub {
+  order: -1;
+}
+.app-lines {
+  margin: 0;
+  padding: var(--app-sp-1) 0;
+}
+.app-lines > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--app-sp-3);
+  min-block-size: var(--app-row-receipt);
+  padding: 0 var(--app-pad);
+}
+.app-lines dt {
+  font-size: var(--app-t-label);
+  color: var(--app-text-2);
+}
+.app-lines dd {
+  margin: 0;
+  display: flex;
+  align-items: center;
+  gap: var(--app-sp-1);
+  font-size: var(--app-t-body);
+  text-align: end;
+}
+.app-pad {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+}
+.app-pad button {
+  block-size: var(--app-row-1);
+  border: 0;
+  border-radius: var(--app-r-tile);
+  background: transparent;
+  color: var(--app-text-1);
+  font-size: var(--app-t-title);
+  font-weight: var(--app-w-figure);
+  cursor: pointer;
+  transition:
+    background var(--app-m-quick) var(--app-ease),
+    transform var(--app-m-quick) var(--app-ease);
+}
+.app-pad button:hover {
+  background: var(--app-row-hover);
+}
+.app-pad button:active {
+  background: var(--app-e2);
+  transform: scale(var(--app-press));
+}
+.app-receipt {
+  display: grid;
+  justify-items: center;
+  gap: var(--app-sp-2);
+  padding: var(--app-sp-4) 0 var(--app-sp-2);
+  text-align: center;
+}
+.app-receipt__mark {
+  inline-size: var(--app-done-mark);
+  block-size: var(--app-done-mark);
+  border-radius: var(--app-r-round);
+  display: grid;
+  place-items: center;
+  background: var(--app-e2);
+  color: var(--app-text-1);
+  box-shadow: var(--app-e2-depth);
+}
+
+/* ── the Ctrl K palette ── */
+.app-palette-veil {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  background: var(--app-veil);
+  display: grid;
+  place-items: start center;
+  padding-block-start: 96px;
+  animation: app-fade var(--app-m-sheet) var(--app-ease);
+}
+.app-palette {
+  inline-size: min(var(--app-palette-w), calc(100% - var(--app-margin-phone) * 2));
+  background: var(--app-e3);
+  border-radius: var(--app-r-panel);
+  box-shadow: var(--app-e3-depth);
+  overflow: hidden;
+  animation: app-rise var(--app-m-sheet) var(--app-ease);
+}
+.app-palette .app-search {
+  inline-size: 100%;
+  background: transparent;
+  box-shadow: none;
+  block-size: var(--app-palette-row);
+  border-radius: 0;
+  border-block-end: var(--app-hairline) solid var(--app-line);
+  font-size: var(--app-t-body);
+  color: var(--app-text-1);
+  outline: none;
+}
+.app-palette__group {
+  padding: var(--app-sp-2) var(--app-pad) 0;
+  font-size: var(--app-t-label);
+  color: var(--app-text-3);
+}
+
+/* ══ hit areas: everything a thumb presses is at least --hit, even drawn smaller ══ */
+.app-chip::after,
+.app-door::after,
+.app-avatar::after,
+.app-iconkey::after,
+.app-seg button::after {
+  content: '';
+  position: absolute;
+  inset-inline-start: calc(50% - max(100%, var(--app-hit)) / 2);
+  inset-block-start: calc(50% - max(100%, var(--app-hit)) / 2);
+  inline-size: max(100%, var(--app-hit));
+  block-size: max(100%, var(--app-hit));
+}
+
+/* ══ laptop: one top bar with the one lime Trade key ══ */
+@media (min-width: 1024px) {
+  .app-topbar-p,
+  .app-tabbar {
+    display: none;
+  }
+  .app-topbar-l {
+    display: flex;
+    align-items: center;
+    gap: var(--app-sp-2);
+    block-size: var(--app-topbar-laptop);
+    padding: 0 var(--app-margin-laptop);
+    border-block-end: var(--app-hairline) solid var(--app-grid-line);
+  }
+  .app-topbar-l__brand {
+    display: flex;
+    align-items: center;
+    block-size: var(--app-brand-h);
+    padding-inline-end: var(--app-sp-4);
+    font-weight: var(--app-w-strong);
+    letter-spacing: 0.08em;
+  }
+  .app-topbar-l nav {
+    display: flex;
+    gap: var(--app-sp-1);
+  }
+  .app-topbar-l nav a {
+    block-size: var(--app-key-h);
+    display: inline-flex;
+    align-items: center;
+    padding: 0 var(--app-sp-3);
+    border-radius: var(--app-r-app-key);
+    font-size: var(--app-t-body);
+    font-weight: var(--app-w-strong);
+    color: var(--app-text-2);
+    transition:
+      color var(--app-m-quick) var(--app-ease),
+      background var(--app-m-tab) var(--app-ease);
+  }
+  .app-topbar-l nav a:hover {
+    color: var(--app-text-1);
+    background: color-mix(in srgb, var(--app-raised) 55%, transparent);
+  }
+  .app-topbar-l nav a[aria-current] {
+    color: var(--app-text-1);
+    background: var(--app-e2);
+  }
+  .app-topbar-l__space {
+    flex: 1;
+  }
+  .app-topbar-l .app-search {
+    flex: none;
+    inline-size: 320px;
+  }
+  .app-main {
+    padding: var(--app-sp-5) var(--app-margin-laptop) var(--app-sp-6);
+    max-inline-size: calc(var(--app-content-max) + var(--app-margin-laptop) * 2);
+    margin: 0 auto;
+  }
+  .app-chart {
+    block-size: var(--app-chart-h-l);
+  }
+  .app-metal {
+    min-block-size: var(--app-metal-h-l);
+  }
+  /* on a laptop the bar's Trade key is the screen's one lime key, so page actions go grey */
+  .app-main .app-act--lime .app-act__disc,
+  .app-main .app-key--lime {
+    background: var(--app-e2);
+    color: var(--app-text-1);
+  }
+  .app-main .app-key--lime:hover {
+    background: var(--app-raised-hover);
+  }
+  .app-sheet {
+    inset: 50% auto auto 50%;
+    inline-size: var(--app-sheet-w);
+    max-block-size: calc(100% - var(--app-sheet-gap));
+    border-radius: var(--app-r-sheet);
+    transform: translate(-50%, -50%);
+    animation: app-rise-centre var(--app-m-sheet) var(--app-ease);
+  }
+  @keyframes app-rise-centre {
+    from {
+      transform: translate(-50%, calc(-50% + 8px));
+      opacity: 0;
+    }
+  }
+  .app-sheet__grab {
+    display: none;
+  }
+  .app-pad {
+    display: none;
+  }
+}
+@media (max-width: 1023.98px) {
+  .app-only-laptop {
+    display: none;
+  }
+}

@@ -1,5 +1,3 @@
-// volt-room: /pay/analytics
-// volt-room: portal:analytics
 import { Bars as KitBars } from '@intafaced/ui/lit/templates';
 import { useDayText } from '../../ui/DateTime';
 import { Empty, EntityList, Failure, Freshness, KpiStrip, Loading, MoneyText, Section } from '../../volt/parts';
@@ -20,12 +18,10 @@ type Loaded = {
   source: 'analytics' | 'daily';
 };
 
-/** `/pay/analytics` on the monitor template: the business's captured volume and its declines, for the account the access resolved. */
 export function AnalyticsRoom({ api, test }: { api: SettingsBApi; test: boolean }) {
   return <MonitorRoom>{({ merchantId }) => ({ panels: <Analytics api={api} merchantId={merchantId} test={test} /> })}</MonitorRoom>;
 }
 
-/** Captured volume over time: today, 7 or 30 days, or your own dates; by day or week; for one asset or all of them. */
 function Analytics({
   api,
   merchantId,
@@ -49,7 +45,6 @@ function Analytics({
         ok: true,
         data: { points: read.data.items, complete: read.data.complete, freshness: read.data.freshness, source: 'analytics' },
       };
-    // Where the fuller read is not switched on, the daily capture totals the account already has still answer.
     if (!isNotLive(read)) return read;
     const daily = await api.analyticsDailySeries(merchantId, w.from, w.to, signal);
     if (!daily.ok) return daily;
@@ -187,10 +182,6 @@ function VolumeBody({ data, state, test }: { data: Loaded; state: AnalyticsState
   );
 }
 
-/**
- * One bar per period, the kit's bar chart, oldest first. The table below holds every exact amount; this is a picture of
- * it, and the chart carries the same amounts as its own text equivalent.
- */
 function Bars({ points, asset }: { points: readonly Point[]; asset: string }) {
   const { t } = c.useCopy();
   const dayText = useDayText();

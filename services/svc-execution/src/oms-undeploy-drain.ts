@@ -1,11 +1,3 @@
-/**
- * Cancel remaining children of one stopped parent, then undeploy.
- *
- * Reuses cancel-remaining then undeploy. Unknown cancel refuses — live
- * children stop or UNKNOWN, never silent success. Paper / not stopped /
- * missing parent refuse before any cancel. This door never invents a
- * canceled order and does not touch matching.
- */
 import type { VenueKind } from '@intafaced/venue-adapter';
 import { cancelRemainingParentChildren, type OmsCancelRemainingRefuse } from './oms-cancel-remaining.js';
 import type { OmsCancelFn } from './oms-cancel.js';

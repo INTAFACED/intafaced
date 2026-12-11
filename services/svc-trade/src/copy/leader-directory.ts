@@ -1,12 +1,3 @@
-/**
- * Operator-published leader directory and the follower-visible events.
- *
- * Listings are written only through the operator door. Followers see listed
- * rows, their own follow's leader status, and events since the follow began.
- * Nothing in a customer payload is the leader's user id, another follower,
- * a position, a fill, a fee, or the operator's reason.
- */
-
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import type { Principal } from '@intafaced/auth';
 import type { Sql } from 'postgres';
@@ -17,12 +8,10 @@ import type { CopyFollow } from './follows.js';
 import type { CopyFeeShareLaw } from './fee-share-law.js';
 import {
   decodeEventCursor,
-  encodeEventCursor,
-  eventKindForStateChange,
   presentLeaderEvent,
-  presentLeaderEventsPage,
-  stateEventDetail,
+  stateChangeEvent,
   type CopyLeaderEventKind,
+  type EventCursor,
   type LeaderEventDetail,
   type LeaderEventsPage,
   type StoredLeaderEvent,
@@ -34,13 +23,11 @@ import {
   listingContentKey,
   normaliseLeaderSearch,
   normaliseListingWrite,
-  presentLeaderPage,
   presentLeaderRow,
   publishedCopyPageLimit,
   refuseLeaderDirectoryRanking,
   refuseNewMirrorForStatus,
   requireClientRequestId,
-  type CopyLeaderCustomerStatus,
   type CopyLeaderListingState,
   type CopyLeaderMarketMode,
   type CopyLeaderRecordKind,
@@ -68,9 +55,7 @@ export type SetLeaderStateInput = {
 export type ListLeadersQuery = {
   readonly limit?: number;
   readonly cursor?: string | null;
-  /** One market's leaders only. Omitted lists every mode. */
   readonly marketMode?: string;
-  /** Name search, case-insensitive, matched on the server. */
   readonly q?: string;
   readonly sort?: string;
   readonly order?: string;
@@ -79,12 +64,10 @@ export type ListLeadersQuery = {
   readonly profit?: string;
   readonly copiers?: string;
   readonly rank?: string;
-  /** A ranked category or the trending row. Always refused: rankings are not offered (CB-copy-23). */
   readonly category?: string;
   readonly trending?: boolean;
 };
 
-/** Server-side directory filter: one market mode and a name fragment, both optional. */
 export type ListedFilter = { readonly marketMode: CopyLeaderMarketMode | null; readonly nameLike: string | null };
 
 type AuditInsert = {
@@ -116,14 +99,7 @@ interface LeaderBackend {
   countActive(leaderUserId: string): Promise<number>;
   insertEvent(event: StoredLeaderEvent): Promise<void>;
   insertCapacityFullOnce(listing: StoredLeaderListing, occurredAt: Date): Promise<void>;
-  listEvents(
-    leaderRef: string,
-    since: Date,
-    beforeAt: Date,
-    beforeId: string,
-    limit: number,
-    hasCursor: boolean,
-  ): Promise<StoredLeaderEvent[]>;
+  listEvents(leaderRef: string, since: Date, before: EventCursor, limit: number): Promise<StoredLeaderEvent[]>;
   insertAudit(row: AuditInsert): Promise<void>;
   loadRequest(clientRequestId: string): Promise<StoredRequest | null>;
   insertRequest(clientRequestId: string, kind: string, fingerprint: string, result: OperatorListingResult, at: Date): Promise<void>;
@@ -247,38 +223,25 @@ export class LeaderDirectory {
     return row.leaderUserId;
   }
 
-  /** One query. The listing ref and state for a leader user id, or null when no row exists. */
   async listingIdentity(leaderUserId: string): Promise<{ readonly leaderRef: string; readonly state: CopyLeaderListingState } | null> {
     const row = await this.backend.getByUser(leaderUserId, false);
-    if (!row) return null;
-    return { leaderRef: row.leaderRef, state: row.state };
+    return row ? { leaderRef: row.leaderRef, state: row.state } : null;
   }
 
-  /** The public ref and display name a leader user id is listed under, or null when no row exists. */
   async listingName(leaderUserId: string): Promise<{ readonly leaderRef: string; readonly displayName: string } | null> {
     const row = await this.backend.getByUser(leaderUserId, false);
     return row ? { leaderRef: row.leaderRef, displayName: row.displayName } : null;
   }
 
-  /** The lead API's read (`copy/lead-api.ts`): a leader's listing state and the instruments it names, or null. */
   async leadListing(leaderUserId: string): Promise<{ readonly state: CopyLeaderListingState; readonly assets: readonly string[] } | null> {
     const row = await this.backend.getByUser(leaderUserId, false);
     return row ? { state: row.state, assets: [...row.assets] } : null;
   }
 
-  async leaderStatus(leaderUserId: string): Promise<CopyLeaderCustomerStatus> {
-    return customerStatus((await this.listingIdentity(leaderUserId))?.state);
-  }
-
   async refuseNewMirror(leaderUserId: string): Promise<void> {
-    refuseNewMirrorForStatus(await this.leaderStatus(leaderUserId));
+    refuseNewMirrorForStatus(customerStatus((await this.listingIdentity(leaderUserId))?.state));
   }
 
-  /**
-   * Capacity is the published integer only. Unpublished capacity does not
-   * refuse. The listing row is locked so two new follows cannot both pass.
-   */
-  /** `beforeSave` runs inside the same transaction, on the store the follow is saved through (the reserve check). */
   async admitNewFollow(
     leaderUserId: string,
     followStore: CopyFollowStore,
@@ -295,7 +258,6 @@ export class LeaderDirectory {
         }
       }
       const store = tx.boundSql && followStore instanceof SqlCopyFollowStore ? new SqlCopyFollowStore(tx.boundSql) : followStore;
-      // Before anything is written: a second new follow of this leader waits here for the first to commit.
       await store.lockFollowerLeader(follow.followerId, follow.leaderId);
       await beforeSave?.(store, follow);
       await store.saveFollow(follow, 0n);
@@ -322,14 +284,9 @@ export class LeaderDirectory {
     }
     const last = page[page.length - 1];
     const nextCursor = rows.length > limit && last?.listedAt ? encodeListingCursor(last.listedAt, last.leaderRef) : null;
-    return presentLeaderPage(leaders, nextCursor);
+    return { leaders, nextCursor };
   }
 
-  /**
-   * One listed leader's public row by its ref, with the user id kept server-side for the trade read. Anything
-   * not listed (unknown, unlisted, suspended, delisted) is not found, so a page never shows a leader the
-   * directory does not.
-   */
   async listedLeader(leaderRef: string): Promise<{ readonly row: LeaderDirectoryRow; readonly leaderUserId: string }> {
     const ref = leaderRef.trim();
     const listing = ref ? await this.backend.getByRef(ref, false) : null;
@@ -343,20 +300,12 @@ export class LeaderDirectory {
   async followEvents(input: { leaderUserId: string; since: Date; limit?: number; cursor?: string | null }): Promise<LeaderEventsPage> {
     const limit = publishedCopyPageLimit(input.limit, 'trade.copy_follow_events_limit_unset', 'followEvents');
     const listing = await this.backend.getByUser(input.leaderUserId, false);
-    if (!listing) return presentLeaderEventsPage([], null);
-    const cursor = decodeEventCursor(input.cursor);
-    const rows = await this.backend.listEvents(
-      listing.leaderRef,
-      input.since,
-      cursor.occurredAt,
-      cursor.eventId,
-      limit + 1,
-      cursor.hasCursor,
-    );
+    if (!listing) return { events: [], nextCursor: null };
+    const rows = await this.backend.listEvents(listing.leaderRef, input.since, decodeEventCursor(input.cursor), limit + 1);
     const page = rows.slice(0, limit);
     const last = page[page.length - 1];
-    const nextCursor = rows.length > limit && last ? encodeEventCursor(last.occurredAt, last.eventId) : null;
-    return presentLeaderEventsPage(page.map(presentLeaderEvent), nextCursor);
+    const nextCursor = rows.length > limit && last ? encodeListingCursor(last.occurredAt, last.eventId) : null;
+    return { events: page.map(presentLeaderEvent), nextCursor };
   }
 
   async upsertListing(principal: Principal, input: UpsertLeaderListingInput): Promise<OperatorListingResult> {
@@ -372,21 +321,8 @@ export class LeaderDirectory {
       const listedAt = write.state === 'listed' ? (existing?.listedAt ?? now) : (existing?.listedAt ?? null);
       const row: StoredLeaderListing = {
         leaderRef: existing?.leaderRef ?? randomBytes(16).toString('hex'),
-        leaderUserId: write.leaderUserId,
-        state: write.state,
-        displayName: write.displayName,
+        ...write,
         marketMode: write.marketMode ?? existing?.marketMode ?? 'spot',
-        recordKind: write.recordKind,
-        tenureStart: write.tenureStart,
-        assets: write.assets,
-        capacity: write.capacity,
-        strategyVersion: write.strategyVersion,
-        publishedReturn: write.publishedReturn,
-        maximumDrawdown: write.maximumDrawdown,
-        windowStart: write.windowStart,
-        windowEnd: write.windowEnd,
-        netOfCosts: write.netOfCosts,
-        evidenceRef: write.evidenceRef,
         listedAt,
         stateChangedAt: !existing || stateChanged ? now : existing.stateChangedAt,
         createdAt: existing?.createdAt ?? now,
@@ -430,17 +366,9 @@ export class LeaderDirectory {
         updatedAt: now,
       };
       await tx.updateListing(row);
-      const eventKind = eventKindForStateChange(existing.state, next);
-      const detail = eventKind ? stateEventDetail(eventKind) : null;
-      if (eventKind && detail) {
-        await tx.insertEvent({
-          eventId: randomUUID(),
-          leaderRef: row.leaderRef,
-          kind: eventKind,
-          occurredAt: now,
-          detail,
-        });
-      }
+      const event = stateChangeEvent(existing.state, next);
+      if (event)
+        await tx.insertEvent({ eventId: randomUUID(), leaderRef: row.leaderRef, kind: event.kind, occurredAt: now, detail: event.detail });
       await tx.insertAudit(auditOf(principal.userId, row, now, 'set_state', clientRequestId, reason));
       return resultOf(row, clientRequestId);
     });
@@ -480,29 +408,14 @@ function replay(prior: StoredRequest, kind: string, fp: string): OperatorListing
 
 function eventsForEdit(existing: StoredLeaderListing, row: StoredLeaderListing, now: Date): StoredLeaderEvent[] {
   const events: StoredLeaderEvent[] = [];
-  if (existing.strategyVersion !== row.strategyVersion) {
-    events.push({
-      eventId: randomUUID(),
-      leaderRef: row.leaderRef,
-      kind: 'strategy_version_changed',
-      occurredAt: now,
-      detail: { strategyVersion: row.strategyVersion },
-    });
-  }
-  if (listingContentKey(existing) !== listingContentKey(row)) {
-    events.push({
-      eventId: randomUUID(),
-      leaderRef: row.leaderRef,
-      kind: 'listing_edited',
-      occurredAt: now,
-      detail: { displayName: row.displayName, recordKind: row.recordKind, strategyVersion: row.strategyVersion },
-    });
-  }
-  const kind = eventKindForStateChange(existing.state, row.state);
-  const detail = kind ? stateEventDetail(kind) : null;
-  if (kind && detail) {
+  const add = (kind: CopyLeaderEventKind, detail: LeaderEventDetail) =>
     events.push({ eventId: randomUUID(), leaderRef: row.leaderRef, kind, occurredAt: now, detail });
+  if (existing.strategyVersion !== row.strategyVersion) add('strategy_version_changed', { strategyVersion: row.strategyVersion });
+  if (listingContentKey(existing) !== listingContentKey(row)) {
+    add('listing_edited', { displayName: row.displayName, recordKind: row.recordKind, strategyVersion: row.strategyVersion });
   }
+  const state = stateChangeEvent(existing.state, row.state);
+  if (state) add(state.kind, state.detail);
   return events;
 }
 
@@ -566,8 +479,7 @@ class MemoryLeaderBackend implements LeaderBackend {
   }
 
   async updateListing(row: StoredLeaderListing): Promise<void> {
-    this.byRef.set(row.leaderRef, row);
-    this.byUser.set(row.leaderUserId, row);
+    return this.insertListing(row);
   }
 
   async listListed(afterListedAt: Date, afterRef: string, limit: number, filter?: ListedFilter): Promise<StoredLeaderListing[]> {
@@ -606,19 +518,13 @@ class MemoryLeaderBackend implements LeaderBackend {
     });
   }
 
-  async listEvents(
-    leaderRef: string,
-    since: Date,
-    beforeAt: Date,
-    beforeId: string,
-    limit: number,
-    hasCursor: boolean,
-  ): Promise<StoredLeaderEvent[]> {
+  async listEvents(leaderRef: string, since: Date, before: EventCursor, limit: number): Promise<StoredLeaderEvent[]> {
     return this.events
       .filter((event) => event.leaderRef === leaderRef && event.occurredAt > since)
       .filter((event) => {
-        if (!hasCursor) return true;
-        return event.occurredAt < beforeAt || (event.occurredAt.getTime() === beforeAt.getTime() && event.eventId < beforeId);
+        if (!before.hasCursor) return true;
+        const at = before.occurredAt;
+        return event.occurredAt < at || (event.occurredAt.getTime() === at.getTime() && event.eventId < before.eventId);
       })
       .sort((a, b) => {
         const byTime = b.occurredAt.getTime() - a.occurredAt.getTime();
@@ -732,13 +638,9 @@ class SqlLeaderBackend implements LeaderBackend {
 
   async listListed(afterListedAt: Date, afterRef: string, limit: number, filter?: ListedFilter): Promise<StoredLeaderListing[]> {
     const mode = filter?.marketMode ?? null;
-    // ILIKE wildcards in the person's text are matched literally.
     const like = filter?.nameLike ? `%${filter.nameLike.replace(/[\\%_]/g, (c) => `\\${c}`)}%` : null;
     const rows = await this.sql<ListingSqlRow[]>`
-      SELECT leader_ref, leader_user_id, state, display_name, market_mode, record_kind,
-             tenure_start, assets, capacity, strategy_version,
-             published_return, maximum_drawdown, window_start, window_end,
-             net_of_costs, evidence_ref, listed_at, state_changed_at, created_at, updated_at
+      SELECT ${this.sql.unsafe(LISTING_COLUMNS)}
         FROM trade.copy_leader_listings
        WHERE state = 'listed'
          AND listed_at IS NOT NULL
@@ -775,8 +677,7 @@ class SqlLeaderBackend implements LeaderBackend {
   }
 
   async insertCapacityFullOnce(listing: StoredLeaderListing, occurredAt: Date): Promise<void> {
-    const capacity = listing.capacity ?? 0;
-    const detail: LeaderEventDetail = { capacity };
+    const detail: LeaderEventDetail = { capacity: listing.capacity ?? 0 };
     await this.sql`
       INSERT INTO trade.copy_leader_events (event_id, leader_ref, kind, occurred_at, published_detail)
       SELECT ${randomUUID()}::uuid, ${listing.leaderRef}, 'capacity_full', ${occurredAt}, ${this.sql.json(detail as unknown as Record<string, never>)}
@@ -787,15 +688,7 @@ class SqlLeaderBackend implements LeaderBackend {
     `;
   }
 
-  async listEvents(
-    leaderRef: string,
-    since: Date,
-    beforeAt: Date,
-    beforeId: string,
-    limit: number,
-    hasCursor: boolean,
-  ): Promise<StoredLeaderEvent[]> {
-    void hasCursor;
+  async listEvents(leaderRef: string, since: Date, before: EventCursor, limit: number): Promise<StoredLeaderEvent[]> {
     const rows = await this.sql<
       Array<{
         event_id: string;
@@ -809,8 +702,8 @@ class SqlLeaderBackend implements LeaderBackend {
         FROM trade.copy_leader_events
        WHERE leader_ref = ${leaderRef}
          AND occurred_at > ${since}
-         AND occurred_at <= ${beforeAt}
-         AND NOT (occurred_at = ${beforeAt} AND event_id >= ${beforeId}::uuid)
+         AND occurred_at <= ${before.occurredAt}
+         AND NOT (occurred_at = ${before.occurredAt} AND event_id >= ${before.eventId}::uuid)
        ORDER BY occurred_at DESC, event_id DESC
        LIMIT ${limit}
     `;

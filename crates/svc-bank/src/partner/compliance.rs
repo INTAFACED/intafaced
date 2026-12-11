@@ -1,10 +1,3 @@
-//! The TEST partner's compliance record of each person's bank account (`partner/partner-compliance.ts`, J-bank-17):
-//! onboarding, information requests, periodic reviews, closure and data requests. A real partner opens requests and
-//! reviews itself; on the TEST stack the person's own `testPartner.openCompliance` stands in for it. TEST words only.
-//!
-//! A closure's payout is the raw partner's move, as the TypeScript's host hands it `bank`: it is the partner paying out
-//! an account it is closing, not an instruction of ours.
-
 use std::collections::HashMap;
 
 use service_kit::money::Amount;
@@ -14,7 +7,6 @@ use sha2::{Digest, Sha256};
 use super::{AccountRef, CLOSURE_PAYOUT_KEY, LABEL, MoveRequest, State, payouts_account, refuse};
 use crate::errors::Refusal;
 
-/// What the TEST partner asks of everyone it onboards (`TEST_PARTNER_REQUIREMENTS`).
 pub const REQUIREMENTS: [&str; 2] = [
     "TEST: be 18 or older",
     "TEST: live in a country the partner bank serves",
@@ -27,7 +19,6 @@ const REVIEW_MISSED: &str = "TEST: if this review is not answered by its due dat
 const MAX_PER_PERSON: usize = 50;
 const DAY_MS: i64 = 86_400_000;
 
-/// An uploaded answer (`UploadedFile`).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct UploadedFile {
     pub name: String,
@@ -36,7 +27,6 @@ pub struct UploadedFile {
     pub sha256: String,
 }
 
-/// An information request (`InfoRequest`).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct InfoRequest {
     pub id: String,
@@ -44,34 +34,29 @@ pub struct InfoRequest {
     pub detail: &'static str,
     pub opened_at: Instant,
     pub due_at: Instant,
-    /// `open` or `under_review`.
     pub status: &'static str,
     pub answered_at: Option<Instant>,
     pub file: Option<UploadedFile>,
     pub label: &'static str,
 }
 
-/// A periodic review (`PeriodicReview`).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Review {
     pub id: String,
     pub title: &'static str,
     pub due_at: Instant,
     pub missed_effect: &'static str,
-    /// `open` or `answered`.
     pub status: &'static str,
     pub answered_at: Option<Instant>,
     pub label: &'static str,
 }
 
-/// Where a closure pays out (`ClosureDestination`).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Destination {
     pub name: String,
     pub account_ref: String,
 }
 
-/// One balance a closure pays out (`ClosureBalance`).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ClosureBalance {
     pub asset_id: String,
@@ -79,11 +64,9 @@ pub struct ClosureBalance {
     pub amount: Amount,
 }
 
-/// One closure of the account (`PartnerClosure`).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Closure {
     pub id: String,
-    /// `pending`, `closed` or `reopened`.
     pub state: &'static str,
     pub requested_at: Instant,
     pub balances: Vec<ClosureBalance>,
@@ -95,18 +78,15 @@ pub struct Closure {
     pub label: &'static str,
 }
 
-/// A data request (`DataRequest`).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DataRequest {
     pub id: String,
-    /// `access` or `portability`.
     pub kind: String,
     pub requested_at: Instant,
     pub partner_ref: String,
     pub label: &'static str,
 }
 
-/// One onboarding step (`OnboardingStep`).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Step {
     pub id: &'static str,
@@ -115,7 +95,6 @@ pub struct Step {
     pub done_with_case: bool,
 }
 
-/// Onboarding at the partner (`PartnerOnboarding`).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Onboarding {
     pub steps: Vec<Step>,
@@ -148,7 +127,6 @@ fn days(n: i64) -> i64 {
 }
 
 impl Compliance {
-    /// `closure.state`: the last closure's, or `open`.
     pub fn state_of(&self, user_id: &str) -> &'static str {
         match self.closures.get(user_id).and_then(|l| l.last()) {
             None => "open",
@@ -157,7 +135,6 @@ impl Compliance {
         }
     }
 
-    /// Requests, newest first.
     pub fn requests(&self, user_id: &str) -> Vec<InfoRequest> {
         self.requests
             .get(user_id)
@@ -165,7 +142,6 @@ impl Compliance {
             .unwrap_or_default()
     }
 
-    /// Reviews, newest first.
     pub fn reviews(&self, user_id: &str) -> Vec<Review> {
         self.reviews
             .get(user_id)
@@ -173,7 +149,6 @@ impl Compliance {
             .unwrap_or_default()
     }
 
-    /// Closures, newest first.
     pub fn closures(&self, user_id: &str) -> Vec<Closure> {
         self.closures
             .get(user_id)
@@ -181,7 +156,6 @@ impl Compliance {
             .unwrap_or_default()
     }
 
-    /// Data requests, newest first.
     pub fn data_requests(&self, user_id: &str) -> Vec<DataRequest> {
         self.data
             .get(user_id)
@@ -189,7 +163,6 @@ impl Compliance {
             .unwrap_or_default()
     }
 
-    /// `openRequest`: once per id, due in `due_days`.
     pub fn open_request(
         &mut self,
         user_id: &str,
@@ -217,7 +190,6 @@ impl Compliance {
         Ok(row)
     }
 
-    /// `openReview`: once per id, due in `due_days`.
     pub fn open_review(
         &mut self,
         user_id: &str,
@@ -243,7 +215,6 @@ impl Compliance {
         Ok(row)
     }
 
-    /// `answerRequest`: one answer, before its deadline.
     pub fn answer_request(
         &mut self,
         user_id: &str,
@@ -285,7 +256,6 @@ impl Compliance {
         Ok(row.clone())
     }
 
-    /// `answerReview`.
     pub fn answer_review(
         &mut self,
         user_id: &str,
@@ -313,7 +283,6 @@ impl Compliance {
         Ok(row.clone())
     }
 
-    /// `reopen`: a closed account within `window_days` of closing.
     pub fn reopen_closed(
         &mut self,
         user_id: &str,
@@ -350,7 +319,6 @@ impl Compliance {
         Ok(last.clone())
     }
 
-    /// `requestData`: once per id.
     pub fn request_data(
         &mut self,
         user_id: &str,
@@ -391,7 +359,6 @@ fn hex(bytes: &[u8]) -> String {
 }
 
 impl State {
-    /// `onboarding`: identity done with our case when the partner accepts it and the person is verified.
     pub fn onboarding(&self, user_id: &str, tier: &str) -> Onboarding {
         let accepted = self.board.read(user_id, |s| s.identity_case == "accepted");
         let identity_done = accepted && tier != "none";
@@ -426,7 +393,6 @@ impl State {
         }
     }
 
-    /// `balancesOf`: every non-zero balance, refused when the partner does not say what one holds.
     fn closure_balances(
         &mut self,
         user_id: &str,
@@ -448,8 +414,6 @@ impl State {
                 });
             }
         }
-        // `localeCompare` over `<asset>|<space>`: the ids are capitals, digits and lower-case hex, which it orders as
-        // code units do, and its `|` sorts before any of them; so the asset decides first, then the space (main first).
         out.sort_by(|a, b| {
             (a.asset_id.as_str(), a.space_id.as_deref().unwrap_or(""))
                 .cmp(&(b.asset_id.as_str(), b.space_id.as_deref().unwrap_or("")))
@@ -457,7 +421,6 @@ impl State {
         Ok(out)
     }
 
-    /// `requestClosure`: once per id; with money left it pays out to `destination` when the partner reports it.
     pub fn request_closure(
         &mut self,
         user_id: &str,
@@ -535,7 +498,6 @@ impl State {
         Ok(closing)
     }
 
-    /// `reopen`: and the account takes moves again.
     pub fn reopen(
         &mut self,
         user_id: &str,
@@ -547,7 +509,6 @@ impl State {
         Ok(reopened)
     }
 
-    /// `reportPaidOut`: the pending closure's balances paid out, one move each under its own key, and it closes.
     pub fn report_paid_out(&mut self, user_id: &str, now: Instant) -> Result<Closure, Refusal> {
         let Some(last) = self
             .compliance

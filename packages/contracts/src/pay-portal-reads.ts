@@ -4,24 +4,8 @@ import { payAmountStringSchema, payAssetCodeSchema, payMerchantIdSchema, payTime
 import { payListCursorSchema, payListSearchSchema, payMerchantFailureSchema, payPageSchema } from './pay-merchant-reads.js';
 import { jsonValueSchema } from './procedure-strict-schema.js';
 
-/**
- * Merchant portal reads that main did not expose: destination inventory,
- * refund list and detail, a ledger statement, and a payout lifecycle.
- *
- * Money is a decimal string. A field that was never stored is null or a
- * fixed literal (`not_recorded`, `unset`, `not_booked`). Nothing here fills
- * a fee, a cap, or a screening verdict. `default` is set only when the owner
- * marked that destination.
- */
-
 const pageLimitSchema = z.number().int().min(1).max(200).optional();
 
-/**
- * Current hosted-checkout profile (`merchant.profile` / `payment_profiles`).
- * No row is `not_configured`. A row is the JSON and domains that write stored,
- * including an empty object or an empty domain list. This read does not fill
- * a fee, a domain, or a brand. `feeRouting` is null when hidden for this role.
- */
 const checkoutSettingsRecordSchema = z.record(z.string(), jsonValueSchema);
 
 export const payCheckoutSettingsGetInputSchema = z
@@ -37,7 +21,6 @@ export const payCheckoutSettingsSchema = z.discriminatedUnion('status', [
       status: z.literal('configured'),
       profileId: z.string().guid(),
       checkoutConfig: checkoutSettingsRecordSchema,
-      /** Null = hidden for this role (never {}). An empty object is stored data. */
       feeRouting: checkoutSettingsRecordSchema.nullable(),
       domains: z.array(z.string()),
       createdAt: payTimestampSchema,
@@ -47,10 +30,8 @@ export const payCheckoutSettingsSchema = z.discriminatedUnion('status', [
 export type PayCheckoutSettings = z.infer<typeof payCheckoutSettingsSchema>;
 
 export const payDestinationScreeningSchema = z.literal('not_recorded');
-/** `unset` until an owner marks one row. `default` is that mark, never an inferred one. */
 export const payDestinationDefaultSchema = z.enum(['unset', 'default']);
 
-/** Saved but not verified; verified and waiting out the hold; payable. */
 export const payDestinationStateSchema = z.enum(['unverified', 'held', 'active']);
 export type PayDestinationState = z.infer<typeof payDestinationStateSchema>;
 
@@ -65,22 +46,18 @@ export const payPayoutDestinationItemSchema = z
     defaultFlag: payDestinationDefaultSchema,
     createdAt: payTimestampSchema,
     lastUsedAt: payTimestampSchema.nullable(),
-    /** J-merchant-02 #5: `unverified` (saved, cannot receive a payout), `held` until `activatesAt`, then `active`. */
     state: payDestinationStateSchema,
-    /** When a held destination becomes active. Null unless `state` is `held`. */
     activatesAt: payTimestampSchema.nullable(),
   })
   .strict();
 export type PayPayoutDestinationItem = z.infer<typeof payPayoutDestinationItemSchema>;
 
-/** `merchant.payoutDestinations.cancelHold`: the owner sends a held destination back to unverified (J-merchant-02 #5). */
 export const payDestinationCancelHoldInputSchema = z
   .object({
     merchantId: payMerchantIdSchema,
     destinationId: z.string().guid(),
   })
   .strict();
-/** `changed` is false when the destination was already unverified (a repeat cancel). */
 export const payDestinationCancelHoldOutputSchema = z
   .object({
     destinationId: z.string().guid(),
@@ -89,7 +66,6 @@ export const payDestinationCancelHoldOutputSchema = z
   })
   .strict();
 
-/** `merchant.payoutDestinations.add`: the destination as saved, unverified; nothing is paid to it until it is verified. */
 export const payDestinationAddOutputSchema = z.object({
   kind: z.string(),
   ref: z.string(),
@@ -98,10 +74,8 @@ export const payDestinationAddOutputSchema = z.object({
   activatesAt: z.null(),
 });
 
-/** `merchant.payoutDestinations.remove`. */
 export const payDestinationRemoveOutputSchema = z.object({ removed: z.literal(true) });
 
-/** One settlement as `merchantOps.payouts.list` shows it: the reference is masked when it is an address. */
 export const payPayoutListItemSchema = z.object({
   id: z.string(),
   merchantId: z.string(),
@@ -117,11 +91,9 @@ export const payPayoutListItemSchema = z.object({
 });
 export type PayPayoutListItem = z.infer<typeof payPayoutListItemSchema>;
 
-/** What a merchant may export (`merchantOps.exports.*`). */
 export const PAY_EXPORT_KINDS = ['payments', 'settlements', 'payouts', 'refunds', 'ledger_statement', 'disputes', 'fees'] as const;
 export type PayExportKind = (typeof PAY_EXPORT_KINDS)[number];
 
-/** One export job, as `merchantOps.exports.create` answers it. A field not reached yet is null. */
 export const payExportJobSchema = z.object({
   jobId: z.string(),
   kind: z.enum(PAY_EXPORT_KINDS),
@@ -149,7 +121,6 @@ export const payExportJobSchema = z.object({
 });
 export type PayExportJob = z.infer<typeof payExportJobSchema>;
 
-/** The stored file of a ready export job, as `merchantOps.exports.download` answers it. */
 export const payExportDownloadSchema = z.object({
   fileName: z.string(),
   contentType: z.string(),
@@ -159,7 +130,6 @@ export const payExportDownloadSchema = z.object({
 });
 export type PayExportDownload = z.infer<typeof payExportDownloadSchema>;
 
-/** One row of the merchant's activity feed, as `merchantOps.activity.list` answers it. Details are an allowlist of short labels and amounts. */
 export const payActivityItemSchema = z.object({
   id: z.string(),
   occurredAt: payTimestampSchema,
@@ -184,11 +154,9 @@ export const payRefundPotSchema = z.enum(['clearing', 'merchantProceeds', 'userA
 
 export const payRefundLedgerEffectSchema = z
   .object({
-    /** True only when the refund's ledger transaction was read back. */
     recorded: z.boolean(),
     pot: payRefundPotSchema.nullable(),
     ledgerTxId: z.string().guid().nullable(),
-    /** Ledger direction on the pot. A posted refund credits the pot (value leaves). */
     direction: z.enum(['debit', 'credit']).nullable(),
   })
   .strict();
@@ -203,9 +171,7 @@ export const payRefundItemSchema = z
     merchantId: payMerchantIdSchema,
     amount: payAmountStringSchema,
     assetId: payAssetCodeSchema,
-    /** Not stored on the refund event. Null until a reason is recorded. */
     reason: z.string().min(1).max(200).nullable(),
-    /** Not stored on the refund event. Null until an actor id is recorded. */
     actor: z.string().guid().nullable(),
     status: payRefundStatusSchema,
     createdAt: payTimestampSchema,
@@ -246,10 +212,6 @@ export const payStatementKindSchema = z.enum(['payment_captured', 'fee', 'refund
 
 export const payStatementAccountSchema = z.enum(['clearing', 'proceeds', 'userAvailable', 'houseFees', 'payoutHold']);
 
-/**
- * A window net may be negative. It is the signed sum of movements, not a
- * balance, so the unsigned amount rule does not apply.
- */
 const paySignedAmountStringSchema = z
   .string()
   .regex(/^-?\d+(\.\d{1,18})?$/, 'window nets are signed decimal strings with at most 18 decimal places');
@@ -264,36 +226,10 @@ export const payStatementLineSchema = z
     amount: payAmountStringSchema,
     account: payStatementAccountSchema,
     direction: z.enum(['debit', 'credit']),
-    /**
-     * Clearing balance after this line, starting from the opening at `from`.
-     * Null when `runningReason` is set.
-     */
     runningClearing: payAmountStringSchema.nullable(),
-    /**
-     * Proceeds balance after this line, starting from the opening at `from`.
-     * Null when `runningReason` is set.
-     */
     runningProceeds: payAmountStringSchema.nullable(),
-    /**
-     * Signed net of this line's account inside the window, after this line.
-     * A debit is positive. Set when `runningBalances` is `within_range` and
-     * the line is ordered. Null when an opening was used, or when
-     * `runningReason` is `order_ambiguous`. Not a balance.
-     */
     windowNet: paySignedAmountStringSchema.nullable(),
-    /**
-     * `clear` when this line followed ledger order. `order_ambiguous` when
-     * same-timestamp lines from different transactions could not be ordered,
-     * or a from-opening reconstruction would have gone negative. The page
-     * still returns.
-     */
     runningOrder: z.enum(['clear', 'order_ambiguous']),
-    /**
-     * Why the running balances on this line are absent.
-     * `no_opening` when the ledger has no balance at `from`.
-     * `order_ambiguous` when order or a from-opening reconstruction failed.
-     * Null when the running balances are present.
-     */
     runningReason: z.enum(['no_opening', 'order_ambiguous']).nullable(),
     paymentId: z.string().guid().nullable(),
     settlementId: z.string().guid().nullable(),
@@ -309,7 +245,6 @@ export const payStatementTieAccountSchema = z
       .object({
         statement: payAmountStringSchema.nullable(),
         ledger: payAmountStringSchema,
-        /** Null when the opening is unknown or the reconstruction was flagged. */
         matches: z.boolean().nullable(),
       })
       .strict(),
@@ -317,7 +252,6 @@ export const payStatementTieAccountSchema = z
       .object({
         statement: payAmountStringSchema.nullable(),
         ledger: payAmountStringSchema,
-        /** Null when the opening is unknown or the reconstruction was flagged. */
         matches: z.boolean().nullable(),
       })
       .strict(),
@@ -330,11 +264,6 @@ export const payStatementListInputSchema = z
     limit: pageLimitSchema,
     cursor: payListCursorSchema.optional(),
     assetId: payAssetCodeSchema.optional(),
-    /**
-     * Both bounds are required by the procedure (`pay.statement_range_required`).
-     * They stay optional here so a missing bound is that code, not a schema miss.
-     * The span is at most 92 days. One request resolves at most 2000 ledger keys.
-     */
     from: payTimestampSchema.optional(),
     to: payTimestampSchema.optional(),
   })
@@ -349,19 +278,10 @@ export const payStatementOpeningSchema = z
   .strict();
 
 export const payStatementPageSchema = payPageSchema(payStatementLineSchema).extend({
-  /**
-   * `within_range` until the ledger exposes a balance at `from`.
-   * `from_opening` when that balance was read and the lines start from it.
-   */
   runningBalances: z.enum(['within_range', 'from_opening']),
-  /** Null when `runningBalances` is `within_range`. */
   opening: z.array(payStatementOpeningSchema).nullable(),
   tieOut: z
     .object({
-      /**
-       * No ledger recipe books a merchant rolling reserve. The statement does
-       * not invent reserve lines. `not_booked` is that fact, not a zero balance.
-       */
       reserve: z.literal('not_booked'),
       accounts: z.array(payStatementTieAccountSchema),
     })
@@ -391,7 +311,6 @@ export const payLifecycleStatusSchema = z.enum(['pending', 'posted', 'paid_out',
 export const payLifecycleEventSchema = z
   .object({
     id: z.string().guid(),
-    /** Null when `timeKnown` is false. The column recorded the fact and not the time. */
     at: payTimestampSchema.nullable(),
     timeKnown: z.boolean(),
     kind: payLifecycleKindSchema,
@@ -409,10 +328,6 @@ export const payLifecycleEventSchema = z
 export const payPayoutLifecycleSchema = z
   .object({
     settlementId: z.string().guid(),
-    /**
-     * Derived from `events` in time order. A synthetic event floors this to
-     * the settlement status column when that column has no timestamp.
-     */
     status: payLifecycleStatusSchema,
     screening: payDestinationScreeningSchema,
     fee: payAmountStringSchema.nullable(),

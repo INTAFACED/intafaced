@@ -59,7 +59,6 @@ function Plans({ markets, members }: { markets: readonly MarketPlan[]; members: 
                     <span data-maker={m.accountId} className="if-num">
                       {m.accountId}
                     </span>
-                    {/* A maker suspended or exited since the plan was approved is named, never hidden. */}
                     {memberStatus.get(m.accountId!) !== 'active' ? (
                       <span data-maker-status={m.accountId} className="text-fg-2">
                         {' '}
@@ -114,7 +113,6 @@ function ProposePlan({ markets, members }: { markets: readonly MarketPlan[]; mem
   const [exitSpreadAboveBps, setExitSpread] = useState('');
 
   const row = markets.find((m) => m.symbol === symbol);
-  // Maker 1 is always sent, so a blank one is refused by name; a later row left wholly empty is not a maker.
   const draft = (): PlanInput => ({
     makers: makers.filter((m, i) => i === 0 || Object.values(m).some((v) => v.trim() !== '')),
     maxSpreadBps,

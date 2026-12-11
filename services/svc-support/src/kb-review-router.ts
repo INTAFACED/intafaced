@@ -44,12 +44,7 @@ async function run<T>(work: () => Promise<T>): Promise<T> {
   }
 }
 
-/**
- * Writing, reviewing and publishing help articles (SP-kb-01, SP-kb-02), for the support desk only. The author is the
- * signed-in operator, never a field of the request, so the second-person rule cannot be talked around.
- */
 export function kbReviewProcedures(authoring: KbAuthoring, library: KbLibraryBook) {
-  // A clear refusal for a section that is missing or retired; the store checks it again under a lock where it writes.
   const openSection = async (sectionId: string) => {
     const section = await library.section(sectionId);
     const category = section && !section.retired ? (await library.categories()).find((c) => c.id === section.categoryId) : null;

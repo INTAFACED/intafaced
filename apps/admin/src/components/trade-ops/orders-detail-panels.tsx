@@ -7,12 +7,6 @@ import type { Outcome } from '@/lib/trade-ops/outcome';
 import { ConfirmAction } from './confirm-action';
 import { OutcomeNotice } from './outcome-notice';
 
-/**
- * The three panels of an order that need services we do not have: fills, history, and the operator controls
- * (cancel, start reconcile). All are fully built and send a real request to /api/trade-ops/orders; each answers with a
- * typed refusal naming the owner and requirement id, which is shown as it came. Nothing here ever claims success.
- */
-
 function ReadPanel({ title, action, orderId, what }: { title: string; action: 'fills' | 'history'; orderId: string; what: string }) {
   const [result, setResult] = useState<Outcome<unknown> | null>(null);
   const [busy, setBusy] = useState(false);
@@ -44,16 +38,7 @@ function ReadPanel({ title, action, orderId, what }: { title: string; action: 'f
   );
 }
 
-export function OrderDetailPanels({
-  orderId,
-  cancellable,
-  reads = true,
-}: {
-  orderId: string;
-  cancellable: boolean;
-  /** false when the page already shows this order's fills from the service's order read. */
-  reads?: boolean;
-}) {
+export function OrderDetailPanels({ orderId, cancellable, reads = true }: { orderId: string; cancellable: boolean; reads?: boolean }) {
   const [result, setResult] = useState<Outcome<unknown> | null>(null);
   return (
     <div className="grid gap-4 lg:grid-cols-2">

@@ -1,9 +1,3 @@
-/**
- * Reads: orders, amendments, open orders, history, fills, the public tape and candles.
- *
- * Moved out of `trade-service.ts` as it was (owner decision 2026-10-23): `TradeService` keeps one method per
- * function here, which passes itself as `svc`.
- */
 import type { Timeframe } from '@intafaced/exchange-contract';
 import { requireScope, type Principal } from '@intafaced/auth';
 import { formatAmount, parseAmount, type Amount } from '@intafaced/ledger-client';
@@ -38,11 +32,6 @@ export async function getOrder(svc: TradeServiceInternal, principal: Principal, 
   return order;
 }
 
-/**
- * Every amend and replace of one order, oldest first. Amends come from the append-only
- * `order_events` rows; a replace is the order this one was replaced by, or the order it replaced.
- * Nothing is derived for an order that was never changed: the list is empty, not invented.
- */
 export async function orderAmendments(svc: TradeServiceInternal, principal: Principal, orderId: string): Promise<OrderAmendment[]> {
   const order = await svc.getOrder(principal, orderId);
   const amends = await svc.sql<Array<{ id: string; quantity: string | null; price: string | null; code: string; at: Date }>>`
@@ -85,11 +74,6 @@ export async function orderAmendments(svc: TradeServiceInternal, principal: Prin
   return rows.map(({ sort: _s, tie: _t, ...rest }) => rest);
 }
 
-/**
- * The order this caller already placed under `clientOrderId` on this market,
- * or null when this request would create it. Used to tell an iceberg replay
- * from a new order without a clock.
- */
 export async function findClientOrder(
   svc: TradeServiceInternal,
   principal: Principal,
@@ -104,11 +88,6 @@ export async function findClientOrder(
   return order;
 }
 
-/**
- * Self open/pending/recovery rows. Limit is required — same inner door as
- * private REST orders/open and tRPC orders.open. Missing / non-integer / out
- * of 1..500 refuses (never invent 100). Owner/query may pass 100 explicitly.
- */
 export async function openOrders(
   svc: TradeServiceInternal,
   principal: Principal,
@@ -133,14 +112,6 @@ export async function openOrders(
   return rows.map(toOrder);
 }
 
-/**
- * Operator read of the canonical order rows. Matching remains execution
- * state; this does not reconstruct or maintain a second order book.
- *
- * Limit is required — same inner door as private REST admin/orders/open.
- * Missing / non-integer / out of 1..500 refuses (never invent 100).
- * Owner/query may pass 100 explicitly.
- */
 export async function adminOpenOrders(svc: TradeServiceInternal, principal: Principal, limit: number): Promise<OrderRecord[]> {
   requireScope(principal, 'admin:read');
   const capped = publishedAdminOpenOrdersLimit(limit);
@@ -153,15 +124,6 @@ export async function adminOpenOrders(svc: TradeServiceInternal, principal: Prin
   return rows.map(toOrder);
 }
 
-/**
- * Terminal orders for the principal (filled / cancelled / rejected / expired).
- * Optional `sinceMs` (unix ms) is applied in SQL on `orders.created_at >= since`
- * (CCXT convention). `created_at` is timestamptz — convert ms via `Date`.
- *
- * Limit is required — same inner door as private REST orders/closed. Missing /
- * non-integer / out of 1..500 refuses (never invent 100). Owner/query may pass
- * 100 explicitly.
- */
 export async function orderHistory(
   svc: TradeServiceInternal,
   principal: Principal,
@@ -178,16 +140,12 @@ export async function orderHistory(
 ): Promise<OrderRecord[]> {
   requireScope(principal, 'trade:read');
   const limit = publishedOrderHistoryLimit(input.limit);
-  // The cursor is the previous page's last order: its (created_at, id) is compared in SQL at full precision, so a
-  // page never repeats or skips an order that shares a creation instant with another. Only the caller's own order
-  // can be a cursor.
   if (input.before !== undefined) {
     const found = await svc.sql<Array<{ id: string }>>`
       SELECT id FROM trade.orders WHERE id = ${input.before} AND user_id = ${principal.userId}
     `;
     if (!found[0]) throw new TradeError('before must be the id of one of your orders', 'trade.invalid_cursor');
   }
-  // timestamptz compare: Date carries ms precision into postgres.js.
   const sinceDate = input.sinceMs !== undefined ? new Date(input.sinceMs) : undefined;
   const untilDate = input.untilMs !== undefined ? new Date(input.untilMs) : undefined;
   const closed = ['filled', 'cancelled', 'rejected', 'expired'];
@@ -209,10 +167,7 @@ export async function orderHistory(
                  : svc.sql``
        }
        ${sinceDate ? svc.sql`AND created_at >= ${sinceDate}` : svc.sql``}
-       ${
-         // `until` names a whole millisecond and includes all of it: created_at keeps microseconds.
-         untilDate ? svc.sql`AND created_at < ${untilDate}::timestamptz + interval '1 millisecond'` : svc.sql``
-       }
+       ${untilDate ? svc.sql`AND created_at < ${untilDate}::timestamptz + interval '1 millisecond'` : svc.sql``}
        ${
          input.before !== undefined
            ? svc.sql`AND (created_at, id) < (SELECT c.created_at, c.id FROM trade.orders c WHERE c.id = ${input.before})`
@@ -224,17 +179,6 @@ export async function orderHistory(
   return rows.map(toOrder);
 }
 
-/**
- * User fills, newest first. Optional `marketId` pushes the symbol filter into
- * SQL (`fills.market_id`) so a per-market limit is honest — not a post-filter
- * of a user-wide page that can under-fill the limit.
- * Optional `sinceMs` (unix ms) filters `fills.ts >= since` in SQL (CCXT).
- * `ts` is timestamptz — convert ms via `Date`, never raw int compare.
- *
- * Limit is required — same inner door as private REST account/trades. Missing /
- * non-integer / out of 1..500 refuses (never invent 100). Owner/query may pass
- * 100 explicitly.
- */
 export async function myFills(
   svc: TradeServiceInternal,
   principal: Principal,
@@ -275,12 +219,6 @@ export async function myFills(
   return rows.map(toFill);
 }
 
-/**
- * Fills for one of the caller's orders, oldest first.
- * Limit is required — same 1..500 window as fills.mine / myFills
- * (`publishedFillsMineLimit`). Missing / non-integer / out of range refuses
- * (never invent 100). Owner/query may pass 500 explicitly.
- */
 export async function fillsForOrder(
   svc: TradeServiceInternal,
   principal: Principal,
@@ -300,10 +238,6 @@ export async function fillsForOrder(
   return rows.map(toFill);
 }
 
-/**
- * Every fill of one owned order, not a page: a bot summing an order's fees and proceeds must see all of them. One
- * order's fills are bounded by its quantity over the market lot.
- */
 export async function everyFillOfOrder(svc: TradeServiceInternal, principal: Principal, orderId: string): Promise<FillRecord[]> {
   requireScope(principal, 'trade:read');
   const order = await svc.findOrder(orderId);
@@ -317,10 +251,6 @@ export async function everyFillOfOrder(svc: TradeServiceInternal, principal: Pri
   return rows.map(toFill);
 }
 
-/**
- * Every fill of several of the caller's orders, keyed by order id, in one read (the order reads' cost, average and
- * fee: #4677). Only the caller's own fills are read; an id with none is absent from the map.
- */
 export async function everyFillOfOrders(
   svc: TradeServiceInternal,
   principal: Principal,
@@ -356,17 +286,6 @@ export async function marketById(svc: TradeServiceInternal, marketId: string): P
   return row ? toMarket(row) : null;
 }
 
-/**
- * Public trade tape for a market (CCXT `fetchTrades`).
- *
- * One print per match — the taker leg only — so the tape is not doubled.
- * User ids and order ids are intentionally omitted; this is the public print,
- * not `myFills`. Empty market → empty array (honest 200, not an error).
- * Optional `sinceMs` filters `fills.ts >= since` in SQL (timestamptz via Date).
- *
- * Limit is required — same inner door as HTTP trades. Missing / non-integer /
- * out of 1..500 refuses (never invent 100). Owner/HTTP may pass 100 explicitly.
- */
 export async function publicTape(svc: TradeServiceInternal, marketId: string, limit: number, sinceMs?: number): Promise<PublicTapePrint[]> {
   const capped = publishedPublicTapeLimit(limit);
   const sinceDate = sinceMs !== undefined ? new Date(sinceMs) : undefined;
@@ -379,7 +298,6 @@ export async function publicTape(svc: TradeServiceInternal, marketId: string, li
     sequence: number;
     ts: Date;
   };
-  // SD-3: exclude prints involving any seeded order (seed volume is not "real activity").
   const rows = sinceDate
     ? await svc.sql<TapeRow[]>`
         SELECT f.id, f.side, f.price, f.qty, f.quote_amount, f.sequence, f.ts
@@ -419,13 +337,6 @@ export async function publicTape(svc: TradeServiceInternal, marketId: string, li
   );
 }
 
-/**
- * Volume that traded at or through `price` on the side a resting order on `side` waits for, since `sinceMs`: for a
- * resting buy, taker sells printed at or below its price; for a resting sell, taker buys printed at or above it. One row
- * per match (the taker leg), summed in SQL so no page cuts it short. Seeded orders are counted here, unlike on the public
- * tape: the queue this volume is set against counts every resting order, seeded ones included, so both sides of the
- * estimate measure the same book. Feeds the queue fill estimate (queue-position.ts); a read only.
- */
 export async function tradedThrough(
   svc: TradeServiceInternal,
   marketId: string,
@@ -448,20 +359,6 @@ export async function tradedThrough(
   return row?.volume ? parseAmount(row.volume) : 0n;
 }
 
-/**
- * Candles for a market (CCXT `fetchOHLCV`), aggregated from real taker fills.
- *
- * SOURCE OF TRUTH: live SQL over `trade.fills` (see `queryCandlesFromFills`).
- * Never invents empty buckets; SD-3 excludes seeded volume. Optional durable
- * materialization is a separate job (`startCandleJobs`, default OFF).
- *
- * Limit is required — same inner door as HTTP OHLCV. Missing / non-integer /
- * out of 1..1000 refuses via `queryCandlesFromFills` (never invent 500).
- * A request is answered in full for the window it asked for, or refused
- * before SQL. Refuse when since→now covers more points than `limit`, or when
- * `limit` is over 720. No shortened series.
- * The export flags the open bucket. Its 720-row slice is only a defensive guard.
- */
 export async function candles(svc: TradeServiceInternal, marketId: string, timeframe: Timeframe, limit: number, sinceMs?: number) {
   const endMs = svc.now().getTime();
   if (sinceMs !== undefined) assertCandleRangeWithinCap(timeframe, sinceMs, endMs, limit);

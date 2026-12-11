@@ -1,12 +1,3 @@
-//! The `store` slice against a real Postgres (`TEST_DATABASE_URL_LEDGER` or `TEST_DATABASE_URL`, a server whose admin
-//! database name ends in `_test`), each test in its own throwaway database. Without a URL it skips; with
-//! `REQUIRE_POSTGRES=1` it fails.
-//!
-//! The migration runner's proofs are `services/svc-ledger/scripts/migrate.test.ts`, case for case; then the binary's
-//! `migrate`, the pool's session settings, the boot checks (`chain_tip`, the custody guard, the startup freeze) and
-//! `/health` and `/ready` through the kit's server routing. Last, the down migrations' own guards:
-//! `src/db/durable-freeze-down.test.ts`, `src/db/outbox-down.test.ts` and `src/db/purpose-keyed-holds-down.test.ts`,
-//! case for case (`down_0002_*`, `down_0013_*`, `down_0001_*`).
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -33,7 +24,6 @@ use svc_ledger::door::{DoorConfig, LedgerDoor};
 use svc_ledger::freeze::{self, FreezeRelay, MemoryBus};
 use svc_ledger::migrate::FILES;
 
-/// The freeze relay over a memory bus, as the binary drives it over NATS.
 fn relay(bus: &MemoryBus) -> FreezeRelay<'_> {
     FreezeRelay {
         bus,
@@ -148,8 +138,6 @@ fn a_booked_transaction_refuses_down_and_keeps_every_tracking_row() {
     let Some(db) = TestDb::new_migrated() else {
         return;
     };
-    // A raw booked row stands in for a posting (the `posting` slice ports the poster): what the guard reads is that
-    // `ledger_tx` holds a row at all.
     db.client()
         .batch_execute(
             "INSERT INTO ledger.ledger_tx(idempotency_key, module, reason, hash) VALUES ('deposit:test:migration-history', 'test', 'migration history', 'fixture-hash')",
@@ -389,7 +377,6 @@ fn the_boot_checks_read_the_book() {
         );
     }
 
-    // The custody guard: off with a customer balance refuses, naming how many; on reads nothing; no balance passes.
     assert!(boot::assert_custody_layer_bootable(&store, false).is_ok());
     let mut c = db.client();
     for (owner_type, owner) in [
@@ -424,7 +411,6 @@ fn the_startup_policy_can_freeze_and_never_thaws() {
     let store = db.store();
     let bus = MemoryBus::default();
     let relay = relay(&bus);
-    // Enabled on an open book: nothing moves.
     assert!(
         !boot::apply_startup_policy(&store, true, &relay)
             .unwrap()
@@ -435,7 +421,6 @@ fn the_startup_policy_can_freeze_and_never_thaws() {
         0
     );
 
-    // Disabled: a durable, attributed freeze and its one intent, committed together, then published once.
     let state = boot::apply_startup_policy(&store, false, &relay).unwrap();
     assert!(state.frozen);
     assert_eq!(state.reason.as_deref(), Some(STARTUP_FREEZE_REASON));
@@ -463,13 +448,11 @@ fn the_startup_policy_can_freeze_and_never_thaws() {
     let sent = bus.emitted(freeze::SUBJECT);
     assert_eq!(sent.len(), 1);
     assert_eq!(sent[0].get("idempotencyKey"), Some(&Json::str(key)));
-    // The payload as `ledgerFreezeUpdatedPayload` rebuilds it, in the catalogue's key order (jsonb keeps its own).
     let sent_payload = sent[0].get("payload").unwrap();
     for key in ["frozen", "reason", "actor", "changedAt"] {
         assert_eq!(sent_payload.get(key), p.get(key), "{key}");
     }
 
-    // A second boot with the flag still off is a true no-op; a boot with it on never thaws.
     assert_eq!(
         boot::apply_startup_policy(&store, false, &relay).unwrap(),
         state
@@ -483,7 +466,6 @@ fn the_startup_policy_can_freeze_and_never_thaws() {
         1
     );
 
-    // Another attribution never overwrites the standing freeze.
     let refused = freeze::write(&store, halt("operator halt", "op-1")).unwrap_err();
     assert_eq!(refused.code.as_deref(), Some("ledger.freeze_attributed"));
     assert_eq!(
@@ -566,13 +548,11 @@ fn health_and_ready_say_what_the_database_says() {
         )
     );
 
-    // A proof on file: when, and through which seq.
     db.client()
         .batch_execute(
             "INSERT INTO ledger.reconcile_runs(started_at, finished_at, outcome, through_seq) VALUES ('2026-11-20T10:00:00Z', '2026-11-20T10:00:01.234567Z', 'ok', 0)",
         )
         .unwrap();
-    // Frozen by the startup setting: alive, not ready.
     boot::apply_startup_policy(app.wire.store(), false, &relay(&MemoryBus::default())).unwrap();
     assert_eq!(
         get(&app, "/ready"),
@@ -590,7 +570,6 @@ fn health_and_ready_say_what_the_database_says() {
         )
     );
 
-    // The freeze row gone: Fastify's 500 with the ledger's code, on both doors.
     db.client()
         .batch_execute("ALTER TABLE ledger.posting_freeze DISABLE TRIGGER USER; DELETE FROM ledger.posting_freeze")
         .unwrap();
@@ -603,9 +582,6 @@ fn health_and_ready_say_what_the_database_says() {
     app.wire.end();
 }
 
-/// The two gauges on `GET /metrics` follow the latest `ok` reconciliation run in the book, as
-/// `reconcile-snapshot.test.ts`' "lastVerified, /health and the metric" case reads them; a run table that cannot be read
-/// leaves the gauges out and the scrape answers.
 #[test]
 fn metrics_gauges_follow_the_latest_ok_run_and_a_failed_read_leaves_them_out() {
     let Some(db) = TestDb::new_migrated() else {
@@ -660,9 +636,6 @@ fn metrics_gauges_follow_the_latest_ok_run_and_a_failed_read_leaves_them_out() {
     app.wire.end();
 }
 
-// ── the down migrations' guards: services/svc-ledger/src/db/{durable-freeze,outbox,purpose-keyed-holds}-down.test.ts,
-// case for case ──────────────────────────────────────────────────────────────────────────────────────────────────────
-
 fn down_file(name: &str) -> &'static str {
     FILES
         .iter()
@@ -671,7 +644,6 @@ fn down_file(name: &str) -> &'static str {
         .unwrap_or_else(|| panic!("no migration {name}"))
 }
 
-/// The SQLSTATE of a refused statement.
 fn sqlstate<T: std::fmt::Debug>(r: Result<T, postgres::Error>) -> String {
     r.expect_err("the statement was refused")
         .code()
@@ -679,7 +651,6 @@ fn sqlstate<T: std::fmt::Debug>(r: Result<T, postgres::Error>) -> String {
         .unwrap_or_default()
 }
 
-/// A booked schema whose freeze row is set by `set`.
 fn freeze_db(set: &str) -> Option<TestDb> {
     let db = TestDb::new_migrated()?;
     db.client()
@@ -770,7 +741,6 @@ fn down_0002_drops_the_table_once_the_freeze_has_been_thawed() {
     assert_eq!(db.regclass("ledger.posting_freeze"), None);
 }
 
-/// The down file's `DO $$ … END $$;` block (`guardBlock`).
 fn guard_block(sql: &str) -> &str {
     let start = sql.find("DO $$").expect("down migration has no DO block");
     let end = sql.find("END $$;").expect("down migration has no DO block") + "END $$;".len();
@@ -796,8 +766,6 @@ fn probe_tx(db: &TestDb, key: &str) -> String {
 fn down_0013_holds_the_outbox_so_a_concurrent_unpublished_insert_times_out() {
     let down = down_file("0013_tx_posted_outbox.down.sql");
     let end = down.find("END $$;").unwrap();
-    // The statement itself: the file's comments name DROP TABLE too, so a bare "DROP TABLE" would match prose above the
-    // block and pass with the drop moved out of it.
     let drop = down
         .find(r#"DROP TABLE "ledger"."ledger_tx_outbox""#)
         .unwrap();
@@ -862,7 +830,6 @@ fn down_0013_drops_the_table_once_every_outbox_row_is_published() {
 fn down_0001_zero_balance_duplicate_holds_refuse_before_the_identity_index_and_both_rows_stay() {
     const HOLDER: &str = "0007e7f3-2e25-4dc9-88b4-146db6d491f0";
     let Some(db) = outbox_db() else { return };
-    // Balance is the column default: the state the reversal's comment tells an operator to reach.
     db.client()
         .execute(
             "INSERT INTO ledger.accounts (owner_type, owner_id, asset_id, kind, purpose) VALUES
@@ -879,7 +846,6 @@ fn down_0001_zero_balance_duplicate_holds_refuse_before_the_identity_index_and_b
         .client()
         .batch_execute(down_file("0001_purpose_keyed_holds.down.sql"))
         .expect_err("the reversal refuses");
-    // RAISE EXCEPTION without an errcode; a unique-index failure would be 23505.
     assert_eq!(e.code().map(|c| c.code()), Some("P0001"));
     let message = e.as_db_error().unwrap().message().to_owned();
     assert!(message.contains("Cannot reverse 0001"), "{message}");

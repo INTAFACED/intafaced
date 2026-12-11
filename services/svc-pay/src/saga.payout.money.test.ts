@@ -1,9 +1,3 @@
-/**
- * SAGATEST for svc-pay's merchant proceeds payout: `payoutSettlement` posts the hold, asks the rail, then posts the
- * settle. `describeMoneyDoor` replays it as a duplicate request, a lost acknowledgement on each post, and a crash after
- * each post, and requires the book of one clean run every time. Postgres and the rail (the chain) survive a crash, as
- * they would for real.
- */
 import { afterAll, afterEach, beforeAll, vi } from 'vitest';
 import { verifyServiceHeaders } from '@intafaced/contracts';
 import { formatAmount, MemoryLedger, parseAmount as amt } from '@intafaced/ledger-client';
@@ -14,7 +8,6 @@ import { createLedgerClient, payLedgerOver } from './ledger-client.js';
 import { installPayoutDestinationShim } from './payout-destination.testkit.js';
 import { overHarness, payServiceOver, pinPayIds, resetPay, SAGA_SECRET, sagaPayDatabase, sagaRails } from './saga-fixture-test.js';
 
-// Each replay boots a database and runs the door several times; the 5s default is too tight on a loaded CI runner.
 vi.setConfig({ testTimeout: 30_000 });
 
 const PAYMENT_ID = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc';
@@ -35,7 +28,6 @@ let rails = sagaRails();
 let settlementId = '';
 let merchantId = '';
 
-/** The hold is released, or paid out: never left behind, and the rail is never asked to send twice. */
 async function noHoldLeft(ledger: MemoryLedger): Promise<void> {
   const held = (await ledger.balances('module', `pay:proceeds:${merchantId}`))
     .filter((b) => b.account.kind === 'hold')
@@ -91,13 +83,10 @@ function payoutScenario(name: string, refused: boolean): MoneyDoorScenario {
     run: (fetchImpl) =>
       overHarness(fetchImpl, async () => {
         const pay = payServiceOver(pg.database(), createLedgerClient('http://ledger.test', SAGA_SECRET), rails.registry);
-        // A refused attempt is finished (`failed`, one reverse booked). Calling again opens the NEXT attempt on purpose,
-        // so only an unfinished payout is resumed, the way a retry after a lost reply or a crash would.
         if (refused && (await pay.getSettlement(settlementId)).status === 'failed') return undefined;
         try {
           return await pay.payoutSettlement({ settlementId, railId: 'crypto-native', destination: DEST });
         } catch (error) {
-          // A refusal is this door's typed answer, and it is what a retry of a refused payout gets too.
           if (refused && error instanceof PayError && error.code === 'pay.rail_failed') return undefined;
           throw error;
         }

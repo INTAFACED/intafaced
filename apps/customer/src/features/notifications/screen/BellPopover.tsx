@@ -9,18 +9,8 @@ import { InboxFailure, NotificationRow } from './NotificationRow';
 import { Loading } from './parts';
 import { badgeText, useInboxPolicy, useInboxView, useUnreadCount } from './use-notifications';
 
-/** How many notifications the popover lists; the rest are one click away under "See all". */
 const POPOVER_ITEMS = 8;
 
-/**
- * The bell in the top bar (UI-SPEC 5.12): the button with its unread badge, and a 400 px popover under it.
- *
- * Props: `icon` replaces the bell where a room's bar has one of its own already; `path` is the current route; when it changes the unread count is read again (otherwise the count is polled every
- * 60 s). Render it only for a signed-in person and only while the registry says Notifications is live. It brings its own
- * button (`tb-icon-button tb-bell`, `tb-badge` from the shell's CSS), so the top bar passes nothing else. Errors show inside the
- * popover; if the count can't be read the bell simply has no badge.
- */
-/** The path the bell last saw, across remounts; undefined until the first bell mounts. */
 let lastPath: string | undefined;
 
 export function BellPopover({ path, icon = <Bell size={18} aria-hidden="true" /> }: { path?: string; icon?: ReactNode }) {
@@ -29,13 +19,10 @@ export function BellPopover({ path, icon = <Bell size={18} aria-hidden="true" />
   const policy = useInboxPolicy();
   const [open, setOpen] = useState(false);
   const inner = useRef<HTMLDivElement>(null);
-  // A page change reads the count again at once. The last path is kept outside the component, since a page change that
-  // swaps the app's shell mounts a new bell, which would otherwise take the cached count as current.
   useWhenSet(path ?? null, (next) => {
     if (lastPath !== undefined && lastPath !== next) announceChange();
     lastPath = next;
   });
-  // Capped at the owner's cap (notify.inboxPolicy); with none set, the exact count.
   const shown = unread ? badgeText(unread, policy.status === 'ready' ? policy.data.unreadCap : null) : unread;
   return (
     <Popover open={open} onOpenChange={setOpen}>
@@ -56,8 +43,6 @@ export function BellPopover({ path, icon = <Bell size={18} aria-hidden="true" />
         side="bottom"
         align="end"
         sideOffset={8}
-        // The bell sits in the sticky top bar: fixed, the popover stays under it while the page scrolls, so a row never
-        // moves under a press.
         positionMethod="fixed"
         data-testid="nf-pop"
         className="nf-pop w-[400px] max-w-[calc(100vw-16px)] p-0"
@@ -75,7 +60,6 @@ function BellContent({ unread, onClose, innerRef }: { unread: number; onClose: (
   const anyUnread = state.status === 'ready' ? state.items.some((item) => !item.readAt) : unread > 0;
   const now = Date.now();
   return (
-    // Focus starts on the popover itself (not on its last link), so Tab then goes down the list in order.
     <div className="nf-pop__inner" ref={innerRef} tabIndex={-1}>
       <div className="nf-pop__head">
         <PopoverTitle data-testid="nf-pop__title" className="nf-pop__title">

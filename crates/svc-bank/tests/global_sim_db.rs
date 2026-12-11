@@ -1,30 +1,3 @@
-//! Slice `global` with the TEST global-send stand-in the local stack runs, against the Rust door on a real Postgres.
-//! Ports the describe "with the TEST global-send stand-in the local stack runs (global-sim.ts, the bank profile
-//! catalogue)" of the TypeScript's `personal-pay/personal-pay.db.test.ts`, and `personal-pay/global-procedure-samples.test.ts`
-//! (each `global.*` record's samples sent through the door), each test named after the TypeScript test's words. Every
-//! TypeScript call there goes through the router, so every call here is a door call (`global.*`).
-//!
-//! The bank is wired as the TypeScript's `ready()` wires it: the stand-in's ports over the bank profile's catalogue
-//! (`tooling/profiles/test-owner-values/bank.json`, `BANK_GLOBAL_SIM_JSON`), that profile's send-field rules and proof
-//! limits, the suite's TEST payee controls and exchange allowance, and the custodial layer on so the ledger is posted to,
-//! as the TypeScript's `MemoryLedger` is. The ledger is a stand-in that books `bankTransfer` as svc-ledger does (once per
-//! key) and refuses too little money as `MemoryLedger` does; it can lose its answer after booking the next forward entry.
-//! A blank owner value the TypeScript passes as `''` is `None` here, as `index.ts` hands it in (`global::Settings`).
-//!
-//! What is not ported as the TypeScript checks it, and why:
-//! - `cause.blocker` (the corridor and payout refusals): the wire carries only `cause.code`. The blocker is checked on
-//!   the failed send's `failureBlocker`, which is what a caller can read, and on the refusal table.
-//! - The records' samples: the TypeScript mounts the global router over stub services, so each accepted sample answers
-//!   200. The Rust router calls the slice's functions directly and has no service seam to stub, so an accepted sample
-//!   here runs against the real slice over an empty database: it must pass the input check (never the 400 of a
-//!   malformed input) and either answer 200 or refuse with a code its record lists, at the status the record gives it
-//!   (the TypeScript's `PROCEDURE_REFUSALS_STRICT` check). Four accepted samples are refused by a code their record
-//!   does not list; each is the TypeScript service's own refusal, so they are pinned by name (`RECORD_GAPS`) as gaps in
-//!   the records, not in the port. The refused samples and the named refusals are as the TypeScript checks them.
-//! - The step-up refusal of an unconfirmed `global.send`: the router reads the person's space before the step-up gate,
-//!   as the TypeScript's does; its stub owns every space, so here the sample is sent from the person's own space.
-//!
-//! Without `TEST_DATABASE_URL` each test skips; with `REQUIRE_POSTGRES=1` it fails.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -86,7 +59,6 @@ fn amt(s: &str) -> Amount {
     parse_amount(s).unwrap()
 }
 
-/// `stackValue(name)`: the bank profile's TEST value.
 fn stack_value(name: &str) -> String {
     let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../../tooling/profiles/test-owner-values/bank.json");
@@ -101,16 +73,12 @@ fn stack_value(name: &str) -> String {
     }
 }
 
-// ---------------------------------------------------------------------------------------------------------------
-// Stand-ins: svc-ledger's book, the directory, the freeze.
-
 type Acct = (String, String, String, String);
 
 #[derive(Default)]
 struct BookState {
     balances: BTreeMap<Acct, Amount>,
     journal: Vec<(String, LedgerTx)>,
-    /// The next forward entry is booked and its answer lost (a timeout after the ledger took it).
     lose_next_forward: bool,
 }
 
@@ -139,7 +107,6 @@ fn acct_of(j: &Json) -> Acct {
 }
 
 impl Book {
-    /// `ledger.post(recipes.deposit({ userId, assetId: 'USDT', amount }))`.
     fn fund(&self, user: &str, amount: &str) {
         *self
             .0
@@ -160,11 +127,9 @@ impl Book {
                 .unwrap_or(Amount::ZERO),
         )
     }
-    /// `userAvailable(USER, 'USDT')`.
     fn balance(&self) -> String {
         self.of(&LedgerAccount::user_available(USER, "USDT"))
     }
-    /// `railBoundary(GLOBAL_SIM_RAIL, 'USDT')`.
     fn rail(&self) -> String {
         self.of(&LedgerAccount {
             owner_type: "treasury",
@@ -174,7 +139,6 @@ impl Book {
             purpose: None,
         })
     }
-    /// `transfers(ledger)`: the `bank.transfer.manual` entries, as (key, tx id), in order.
     fn transfers(&self) -> Vec<(String, String)> {
         self.0
             .lock()
@@ -185,7 +149,6 @@ impl Book {
             .map(|(k, t)| (k.clone(), t.id.clone()))
             .collect()
     }
-    /// `loseNextForwardAnswer(ledger)`.
     fn lose_next_forward_answer(&self) {
         self.0.lock().unwrap().lose_next_forward = true;
     }
@@ -266,7 +229,6 @@ impl Ledger for Book {
         };
         let held = st.balances.get(&from).copied().unwrap_or(Amount::ZERO);
         if held < amount {
-            // `MemoryLedger`'s refusal: no single-attempt stamp, so it proves nothing on its own.
             return Err(PostFailure::Coded {
                 code: "ledger.insufficient_funds".to_owned(),
                 message: format!(
@@ -329,20 +291,14 @@ impl Freeze for Open {
     }
 }
 
-// ---------------------------------------------------------------------------------------------------------------
-// The door and its wiring
-
-/// The owner values one `mount` passes; `None` is blank.
 #[derive(Clone, Default)]
 struct Mount {
-    /// `globalSimPorts(catalogue)`: the catalogue's text, or none for the unset ports.
     catalogue: Option<String>,
     send_field_rules: Option<String>,
     proof_limits: Option<String>,
     hold_cancel_hours: Option<String>,
     receipt_secret: Option<String>,
     refund_fee: Option<String>,
-    /// `transfers` step-up enforced (the samples' stub gate).
     step_up: bool,
 }
 
@@ -354,7 +310,6 @@ fn partner_wiring() -> PartnerWiring {
     PartnerWiring {
         partner: Some(TestPartner::new().unwrap()),
         freeze: Box::new(Open),
-        // The custodial layer on: the send's entries reach the ledger, as `MemoryLedger` takes them in the TypeScript.
         custody_layer: "on".to_owned(),
         cash_legs: None,
         pay_in: None,
@@ -385,7 +340,6 @@ fn spaces_wiring(ledger: &Book) -> SpacesWiring {
     }
 }
 
-/// `createBankServices(sql, ledger, ..., options)` and `createBankRouter(bank)`: the door over one database and ledger.
 fn mount(db: &TestDb, ledger: &Book, m: &Mount) -> BankDoor {
     let env: BTreeMap<String, String> = [("APP_ENV", "test"), ("NODE_ENV", "test")]
         .iter()
@@ -479,7 +433,6 @@ impl Answer {
             .cloned()
             .unwrap_or(Json::Null)
     }
-    /// `cause.code`, or `ok` for an answer that is not a refusal.
     fn cause(&self) -> String {
         match self
             .1
@@ -499,14 +452,12 @@ impl Answer {
             _ => String::new(),
         }
     }
-    /// `rejects.toMatchObject({ cause: { code } })`.
     fn refused(&self, code: &str) {
         assert_ne!(self.0, 200, "{}", self.1.compact());
         assert_eq!(self.cause(), code, "{}", self.1.compact());
     }
 }
 
-/// One call through the door, as `user` with `scopes`; `None` sends no input.
 fn call_raw(
     door: &BankDoor,
     user: &str,
@@ -568,7 +519,6 @@ fn without(j: &Json, k: &str) -> Json {
     Json::Object(f)
 }
 
-/// A field as text: `null` for null or absent, a number or object as its JSON.
 fn s(j: &Json, key: &str) -> String {
     match j.get(key) {
         Some(Json::String(v)) => v.clone(),
@@ -577,14 +527,12 @@ fn s(j: &Json, key: &str) -> String {
     }
 }
 
-/// `toMatchObject` over flat fields: each `(key, want)` as [`s`] reads it.
 fn matches(j: &Json, want: &[(&str, &str)]) {
     for (k, v) in want {
         assert_eq!(s(j, k), *v, "{k} in {}", j.compact());
     }
 }
 
-/// `expect.any(String)`.
 fn is_text(j: &Json, key: &str) {
     assert!(
         matches!(j.get(key), Some(Json::String(_))),
@@ -607,11 +555,6 @@ fn uuid() -> String {
     service_kit::approvals::random_uuid().unwrap()
 }
 
-// ---------------------------------------------------------------------------------------------------------------
-// `caller`: global sends confirmed on a rate lock, as the Pay card does.
-
-/// `caller(bank, userId, scopes)`: a send that names no `quoteId` takes one quote for its amount and currency, once per
-/// idempotency key, so a replay carries the same lock; while the rate source refuses, the send goes without one.
 struct Caller<'a> {
     door: &'a BankDoor,
     store: &'a Store,
@@ -644,7 +587,6 @@ impl<'a> Caller<'a> {
     fn get(&self, path: &str, input: &Json) -> Json {
         self.call(path, input).ok()
     }
-    /// `me.global.quote(...)`.
     fn quote(&self, asset: &str, amount: &str, to: &str) -> Answer {
         self.call(
             "global.quote",
@@ -655,7 +597,6 @@ impl<'a> Caller<'a> {
             ]),
         )
     }
-    /// `me.global.send(input)`.
     fn send(&self, input: &Json) -> Answer {
         if input.get("quoteId").is_some() {
             return self.call("global.send", input);
@@ -675,19 +616,13 @@ impl<'a> Caller<'a> {
     }
 }
 
-// ---------------------------------------------------------------------------------------------------------------
-// `ready()`
-
 struct Ready {
     door: BankDoor,
     store: Store,
     ledger: Book,
-    /// The send body: 40 USDT to Ada in DE, by SEPA, under a fresh key.
     body: Json,
 }
 
-/// The owner values `ready(extra)` mounts: the stand-in over the profile's catalogue, its send-field rules and proof
-/// limits, and `extra`.
 fn stand_in(extra: Mount) -> Mount {
     Mount {
         catalogue: Some(stack_value("BANK_GLOBAL_SIM_JSON")),
@@ -697,8 +632,6 @@ fn stand_in(extra: Mount) -> Mount {
     }
 }
 
-/// `ready(extra)`: a fresh bank and ledger over the database, the person's main USDT space funded 100, Ada saved as a
-/// recipient, and the send body.
 fn ready(db: &TestDb, extra: Mount) -> Ready {
     let ledger = Book::default();
     let door = mount(db, &ledger, &stand_in(extra));
@@ -746,7 +679,6 @@ fn sql(db: &TestDb, q: &str) {
     db.client().execute(q, &[]).unwrap();
 }
 
-/// `{ ...body, idempotencyKey: 'send-<fresh>' }`.
 fn fresh(body: &Json) -> Json {
     with_field(
         body,
@@ -759,7 +691,6 @@ fn quote_id(q: &str) -> Json {
     Json::str(q)
 }
 
-/// The send's row as stored: (status, ledger_tx_id).
 fn stored(db: &TestDb, key: &str) -> (String, Option<String>) {
     let row = db
         .client()
@@ -771,7 +702,6 @@ fn stored(db: &TestDb, key: &str) -> (String, Option<String>) {
     (row.get(0), row.get(1))
 }
 
-/// `held(ledger, me, body)`: a 500 USDT send, screened and held with nothing posted.
 fn held(r: &Ready, me: &Caller<'_>) -> (Json, Json) {
     r.ledger.fund(USER, "500");
     let big = with_field(&fresh(&r.body), "amount", Json::str("500"));
@@ -796,9 +726,6 @@ fn limit(n: i64) -> Json {
     Json::obj([("limit", Json::int(n))])
 }
 
-// ---------------------------------------------------------------------------------------------------------------
-// The describe: "with the TEST global-send stand-in the local stack runs (global-sim.ts, the bank profile catalogue)"
-
 #[test]
 fn posts_the_send_once_to_the_stand_in_rail_boundary_keeps_its_test_quote_and_a_retry_posts_nothing()
  {
@@ -818,19 +745,15 @@ fn posts_the_send_once_to_the_stand_in_rail_boundary_keeps_its_test_quote_and_a_
     is_text(&sent, "ledgerTxId");
     let id = s(&sent, "id");
     assert_eq!(s(&sent, "providerRef"), format!("TEST-{id}"));
-    // One forward entry, keyed by the send.
     assert_eq!(
         r.ledger.transfers(),
         vec![(format!("bank.transfer.rail:{id}:0"), s(&sent, "ledgerTxId"))]
     );
     assert_eq!(r.ledger.balance(), "60");
-    // Exactly the amount reached the stand-in's rail boundary: one leg in, nothing else.
     assert_eq!(r.ledger.rail(), "40");
-    // The same request again is the same send: nothing more leaves the account.
     matches(&me.send(&r.body).ok(), &[("id", &id), ("status", "sent")]);
     assert_eq!(r.ledger.transfers().len(), 1);
     assert_eq!(r.ledger.balance(), "60");
-    // The stand-in's own record of what it paid out (not in this TypeScript test: the brief's check).
     let paid = call(
         &r.door,
         OP_A,
@@ -886,7 +809,6 @@ fn a_quote_is_a_rate_lock_the_send_confirmed_on_it_is_paid_at_its_figures_once_a
             ("quoteEta", &s(&lock, "eta")),
         ],
     );
-    // Confirming again (the same key) is the same send: one posting of exactly the amount, nothing more.
     matches(
         &me.send(&with_field(&r.body, "quoteId", quote_id(&q))).ok(),
         &[("id", &s(&sent, "id")), ("status", "sent")],
@@ -894,10 +816,8 @@ fn a_quote_is_a_rate_lock_the_send_confirmed_on_it_is_paid_at_its_figures_once_a
     assert_eq!(r.ledger.transfers().len(), 1);
     assert_eq!(r.ledger.balance(), "60");
     assert_eq!(r.ledger.rail(), "40");
-    // A second send on the same lock is refused and nothing is recorded or posted for it.
     me.send(&with_field(&fresh(&r.body), "quoteId", quote_id(&q)))
         .refused("bank.global_quote_used");
-    // A lock for other figures, or someone else's lock, pays nothing.
     let other = s(&me.quote("USDT", "41", "EUR").ok(), "quoteId");
     me.send(&with_field(&fresh(&r.body), "quoteId", quote_id(&other)))
         .refused("bank.global_quote_mismatch");
@@ -920,7 +840,6 @@ fn a_quote_is_a_rate_lock_the_send_confirmed_on_it_is_paid_at_its_figures_once_a
     .refused("bank.global_quote_not_found");
     assert_eq!(r.ledger.transfers().len(), 1);
     assert_eq!(items(&me.get("global.list", &limit(10))).len(), 1);
-    // Taking a quote is a write the customer's session makes: a read-only session cannot lock a rate.
     assert_ne!(
         Caller::new(&r, USER, READ).quote("USDT", "40", "EUR").0,
         200
@@ -942,11 +861,9 @@ fn a_send_confirmed_after_its_lock_ran_out_or_on_none_is_refused_with_nothing_po
     );
     me.send(&with_field(&r.body, "quoteId", quote_id(&q)))
         .refused("bank.global_quote_expired");
-    // The same confirmation again gives the same answer; a new quote is the only way on.
     me.send(&with_field(&r.body, "quoteId", quote_id(&q)))
         .refused("bank.global_quote_expired");
     let unlocked = fresh(&r.body);
-    // `rawCaller`: no lock taken for it.
     call(&r.door, USER, WRITE, "global.send", &unlocked).refused("bank.global_quote_required");
     assert_eq!(r.ledger.transfers().len(), 0);
     assert_eq!(r.ledger.balance(), "100");
@@ -995,7 +912,6 @@ fn a_send_recorded_inside_its_lock_but_never_driven_is_not_paid_at_that_lock_onc
     let r = ready(&db, Mount::default());
     let me = Caller::new(&r, USER, WRITE);
     let q = s(&me.quote("USDT", "40", "EUR").ok(), "quoteId");
-    // Stranded: the instruction was recorded while the lock lasted, and nothing drove it (a stop between the two).
     let id = uuid();
     sql(
         &db,
@@ -1018,7 +934,6 @@ fn a_send_recorded_inside_its_lock_but_never_driven_is_not_paid_at_that_lock_onc
         .refused("bank.global_quote_expired");
     assert_eq!(r.ledger.transfers().len(), 0);
     assert_eq!(r.ledger.balance(), "100");
-    // Inside a lock, capitals change nothing: the send is recorded on the lock as written and paid at it.
     let next = s(&me.quote("USDT", "40", "EUR").ok(), "quoteId");
     let again = fresh(&r.body);
     let sent = me
@@ -1060,8 +975,6 @@ fn a_forward_entry_the_ledger_accepted_but_whose_answer_was_lost_is_paid_at_the_
     assert_eq!(r.ledger.balance(), "60");
     let key = s(&r.body, "idempotencyKey");
     assert_eq!(stored(&db, &key), ("submitted".to_owned(), None));
-    // The customer retries after the lock ran out (it was confirmed inside it): the posted send is paid at its lock, not
-    // failed with the debit stranded.
     sql(
         &db,
         &format!(
@@ -1097,7 +1010,6 @@ fn a_posted_but_unrecorded_send_whose_corridor_went_away_before_the_retry_is_lef
         me.send(&with_field(&r.body, "quoteId", quote_id(&q))).0,
         200
     );
-    // The partner's catalogue drops the corridor before the retry: a refusal now would strand the posted debit.
     let Json::Object(mut catalogue) = json::parse(&stack_value("BANK_GLOBAL_SIM_JSON")).unwrap()
     else {
         panic!()
@@ -1155,7 +1067,6 @@ fn a_send_held_for_review_is_paid_at_the_lock_it_was_confirmed_on_even_when_rele
         &[("status", "held"), ("ledgerTxId", "null"), ("quoteId", &q)],
     );
     let id = s(&waiting, "id");
-    // The lock runs out while the send waits, after the customer confirmed inside it.
     sql(
         &db,
         &format!(
@@ -1191,14 +1102,12 @@ fn a_usdt_send_at_or_over_its_test_review_amount_is_put_on_hold_with_nothing_pos
     let Some(db) = db() else { return };
     let r = ready(&db, Mount::default());
     let me = Caller::new(&r, USER, WRITE);
-    // The profile's TEST review amount is 500 USDT; the TEST deposit is 100, so fund the rest.
     r.ledger.fund(USER, "500");
     let big = with_field(&fresh(&r.body), "amount", Json::str("500"));
     let waiting = me.send(&big).ok();
     matches(&waiting, &[("status", "held"), ("ledgerTxId", "null")]);
     let id = s(&waiting, "id");
     assert_eq!(r.ledger.transfers().len(), 0);
-    // It waits in the compliance queue, placed by the screening, and the customer sees the hold with nothing asked yet.
     let ops = Caller::new(&r, OP_A, COMPLIANCE);
     let queue = items(&ops.get("global.ops.holds", &limit(10)));
     let mine = queue
@@ -1213,16 +1122,13 @@ fn a_usdt_send_at_or_over_its_test_review_amount_is_put_on_hold_with_nothing_pos
         &me.get("global.hold.get", &id_of(&id)),
         &[("state", "requested"), ("infoRequest", "null")],
     );
-    // The same request again is the same held send: nothing is posted.
     matches(
         &me.send(&big).ok(),
         &[("id", &id), ("status", "held"), ("ledgerTxId", "null")],
     );
     assert_eq!(r.ledger.balance(), "600");
-    // A smaller send is not screened.
     matches(&me.send(&r.body).ok(), &[("status", "sent")]);
     assert_eq!(r.ledger.rail(), "40");
-    // Compliance asks for a document; the customer uploads once; an operator releases it and it posts, once.
     ops.get(
         "global.ops.requestInfo",
         &Json::obj([
@@ -1260,7 +1166,6 @@ fn a_usdt_send_at_or_over_its_test_review_amount_is_put_on_hold_with_nothing_pos
     ));
     assert_eq!(r.ledger.rail(), "540");
     assert_eq!(r.ledger.balance(), "60");
-    // Screened once: a replay after the release is the same sent send, never a second hold or posting.
     matches(&me.send(&big).ok(), &[("id", &id), ("status", "sent")]);
     assert_eq!(r.ledger.transfers().len(), 2);
 }
@@ -1276,7 +1181,6 @@ fn a_screened_send_whose_balance_was_spent_while_it_waited_fails_on_release_with
         .ok();
     matches(&waiting, &[("status", "held")]);
     let id = s(&waiting, "id");
-    // Nothing is reserved while it waits, as for any hold: the customer spends 200 of the 600 elsewhere.
     matches(
         &me.send(&with_field(&fresh(&r.body), "amount", Json::str("200")))
             .ok(),
@@ -1319,7 +1223,6 @@ fn the_customer_cancels_a_send_on_hold_once_nothing_posts_it_leaves_the_queue_an
     let at = js_date(&s(auto, "at")).unwrap().0;
     let created = js_date(&s(&waiting, "createdAt")).unwrap().0;
     assert!(at - created >= 72 * 3_600_000 - 60_000, "{at} - {created}");
-    // A send that left cannot be cancelled; someone else's send is not found.
     let sent = me.send(&r.body).ok();
     me.call("global.cancel", &id_of(&s(&sent, "id")))
         .refused("bank.global_send_not_cancellable");
@@ -1377,7 +1280,6 @@ fn the_owner_window_cancels_a_send_still_on_hold_that_long_on_read_or_at_release
     };
     let first = s(&held(&r, &me).1, "id");
     age(&first);
-    // Reading the sends applies the window.
     let listed = items(&me.get("global.list", &limit(10)));
     matches(
         &by_id(&listed, &first).unwrap(),
@@ -1386,7 +1288,6 @@ fn the_owner_window_cancels_a_send_still_on_hold_that_long_on_read_or_at_release
     let hold = me.get("global.hold.get", &id_of(&first));
     matches(&hold, &[("state", "cancelled")]);
     matches(hold.get("autoCancel").unwrap(), &[("at", "null")]);
-    // A release of a send past the window cancels it instead of posting.
     r.ledger.fund(USER, "500");
     let second = s(
         &me.send(&with_field(&fresh(&r.body), "amount", Json::str("500")))
@@ -1413,7 +1314,6 @@ fn the_owner_window_cancels_a_send_still_on_hold_that_long_on_read_or_at_release
     assert_eq!(r.ledger.transfers().len(), 0);
     assert_eq!(r.ledger.balance(), "1100");
 
-    // Blank window: the rule reads unset, and an old hold stays on hold.
     let blank = ready(&db, Mount::default());
     let blank_me = Caller::new(&blank, USER, WRITE);
     assert_eq!(
@@ -1459,7 +1359,6 @@ fn a_send_that_left_is_asked_back_once_the_rail_return_shows_bounced_back_anothe
     );
     let id = s(&sent, "id");
     assert_eq!(r.ledger.balance(), "60");
-    // The customer asks for it back: kept on the send, nothing moves; asking again is the same request.
     let recall = |reason: &str, who: &Caller<'_>, send: &str| {
         who.call(
             "global.recall",
@@ -1485,11 +1384,9 @@ fn a_send_that_left_is_asked_back_once_the_rail_return_shows_bounced_back_anothe
             .any(|one| s(one, "id") == id)
     );
     assert_eq!(r.ledger.transfers().len(), 1);
-    // Nothing to refund before the rail sends it back.
     ops_b
         .call("global.ops.refundReturn", &send_id_of(&id))
         .refused("bank.global_not_returned");
-    // The rail returns it: bounced back, recorded with the rail's reference; nothing posts yet.
     let reference = format!("TEST-RETURN-{}", uuid());
     let record = |who: &Caller<'_>, send: &str, rref: &str| {
         who.call(
@@ -1519,7 +1416,6 @@ fn a_send_that_left_is_asked_back_once_the_rail_return_shows_bounced_back_anothe
         &[("status", "returned")],
     );
     assert_eq!(r.ledger.balance(), "20");
-    // Four-eyes: the operator who recorded the return cannot refund it.
     ops_a
         .call("global.ops.refundReturn", &send_id_of(&id))
         .refused("bank.refund_same_operator");
@@ -1527,7 +1423,6 @@ fn a_send_that_left_is_asked_back_once_the_rail_return_shows_bounced_back_anothe
     matches(&refunded, &[("status", "refunded")]);
     is_text(&refunded, "refundedAt");
     assert_eq!(r.ledger.transfers().len(), 3);
-    // The entry back is the send's occurrence 1.
     assert!(
         r.ledger
             .transfers()
@@ -1536,7 +1431,6 @@ fn a_send_that_left_is_asked_back_once_the_rail_return_shows_bounced_back_anothe
     );
     assert_eq!(r.ledger.balance(), "60");
     assert_eq!(r.ledger.rail(), "40");
-    // Credits once: a retry, by either operator, posts nothing more.
     matches(
         &ops_b.get("global.ops.refundReturn", &send_id_of(&id)),
         &[("status", "refunded")],
@@ -1547,7 +1441,6 @@ fn a_send_that_left_is_asked_back_once_the_rail_return_shows_bounced_back_anothe
     );
     assert_eq!(r.ledger.transfers().len(), 3);
     assert_eq!(r.ledger.balance(), "60");
-    // Refunded, it leaves the recall queue; it cannot be asked back again, but the request stays on it.
     assert!(
         !items(&ops_a.get("global.ops.recalls", &limit(100)))
             .iter()
@@ -1561,7 +1454,6 @@ fn a_send_that_left_is_asked_back_once_the_rail_return_shows_bounced_back_anothe
         ],
     );
     record(&ops_a, &id, &format!("{reference}-3")).refused("bank.global_return_conflict");
-    // A send returned with no request cannot be asked back after it came back.
     record(&ops_a, &other, &format!("{reference}-other")).ok();
     recall("late", &me, &other).refused("bank.global_not_recallable");
 }
@@ -1678,7 +1570,6 @@ fn signs_the_receipt_of_a_send_that_left_with_its_ledger_id_and_hash_the_same_se
     );
     assert!(!text.contains("DE89370400440532013000"), "{text}");
     assert_eq!(s(&receipt, "sha256"), hex(&Sha256::digest(text.as_bytes())));
-    // `hkdfSync('sha256', SECRET, <empty salt>, 'bank.global.receipt.v1', 32)`, then an HMAC-SHA256 of the text.
     let prk = hmac_hex(&[], SECRET.as_bytes());
     let key = hmac_hex(&prk, b"bank.global.receipt.v1\x01");
     assert_eq!(
@@ -1695,7 +1586,6 @@ fn signs_the_receipt_of_a_send_that_left_with_its_ledger_id_and_hash_the_same_se
     let waiting = s(&held(&r, &me).1, "id");
     me.call("global.receipt", &id_of(&waiting))
         .refused("bank.receipt_not_ready");
-    // A name with line breaks stays on its one line: it cannot add a line to the signed text.
     let forged = me.get(
         "global.recipients.add",
         &Json::obj([
@@ -1747,7 +1637,6 @@ fn refuses_a_delivery_method_or_corridor_the_catalogue_does_not_hold_and_an_amou
     let wrong_method = with_field(&r.body, "deliveryMethod", Json::str("bank_account"));
     me.send(&wrong_method)
         .refused("bank.global_corridor_unknown");
-    // `cause.blocker`: the wire carries the code only; the blocker is on the refusal table and on the failed send.
     assert_eq!(
         refusals::blocker("bank.global_corridor_unknown"),
         Some("socket.psp-partners")
@@ -1764,7 +1653,6 @@ fn refuses_a_delivery_method_or_corridor_the_catalogue_does_not_hold_and_an_amou
     );
     me.send(&with_field(&fresh(&r.body), "toCurrency", Json::str("GBP")))
         .refused("bank.global_corridor_unknown");
-    // The catalogue's TEST bounds are the corridor's bounds: 1 to 1000.
     let over = me.send(&with_field(
         &fresh(&r.body),
         "amount",
@@ -1793,7 +1681,6 @@ fn a_corridor_no_partner_pays_out_to_is_quoted_and_its_send_is_refused_by_name_w
             ("country", Json::str("NL")),
         ]),
     );
-    // The catalogue read says so before anything is sent: NL has no method a partner pays out on.
     let listed0 = items(&me.get("global.corridors.list", &Json::Null));
     let row = |c: &str| {
         listed0
@@ -1807,7 +1694,6 @@ fn a_corridor_no_partner_pays_out_to_is_quoted_and_its_send_is_refused_by_name_w
         &[("deliveryMethods", r#"["sepa"]"#), ("payoutMethods", "[]")],
     );
     matches(&row("DE"), &[("payoutMethods", r#"["sepa"]"#)]);
-    // The rate is the partner's answer for the currency, so the quote still comes back.
     let lock = me.quote("USDT", "40", "EUR").ok();
     matches(&lock, &[("rate", "2"), ("receiveAmount", "80")]);
     let q = s(&lock, "quoteId");
@@ -1828,7 +1714,6 @@ fn a_corridor_no_partner_pays_out_to_is_quoted_and_its_send_is_refused_by_name_w
     assert_eq!(r.ledger.transfers().len(), 0);
     assert_eq!(r.ledger.balance(), "100");
     assert_eq!(r.ledger.rail(), "0");
-    // The intent row is kept, failed with the reason; the same request again is the same refusal, not a second row.
     let listed = items(&me.get("global.list", &limit(10)));
     assert_eq!(listed.len(), 1);
     matches(
@@ -1842,7 +1727,6 @@ fn a_corridor_no_partner_pays_out_to_is_quoted_and_its_send_is_refused_by_name_w
     );
     me.send(&nl).refused("bank.global_payout_uncovered");
     assert_eq!(items(&me.get("global.list", &limit(10))).len(), 1);
-    // The failed send gave its lock back: a covered corridor can be paid on it.
     matches(
         &me.send(&with_field(&r.body, "quoteId", quote_id(&q))).ok(),
         &[("status", "sent"), ("quoteId", &q)],
@@ -1885,12 +1769,8 @@ fn names_itself_the_customer_read_and_the_ops_summary_carry_its_test_label_and_n
     );
 }
 
-// ---------------------------------------------------------------------------------------------------------------
-// `global-procedure-samples.test.ts`: "svc-bank's global routes reach each record sample's verdict"
-
 const MISSING: &str = "44444444-4444-4444-8444-444444444444";
 
-/// The `global.*` records of `packages/contracts/procedures/svc-bank.schema.json`: (path, refusals, samples).
 type Record = (String, Vec<(String, String)>, Vec<(String, Option<Json>)>);
 
 fn records() -> Vec<Record> {
@@ -1939,10 +1819,8 @@ fn status_of(code: &str) -> u16 {
     }
 }
 
-/// The samples' caller: signed in with the bank's scopes and the operator's, so each record admits it.
 const SAMPLER: &[&str] = &["bank:read", "bank:write", "admin:read", "admin:compliance"];
 
-/// The samples' bank: the stand-in over the profile, every owner value set, and the step-up gate on when `step_up`.
 fn samples_bank(db: &TestDb, step_up: bool) -> BankDoor {
     mount(
         db,
@@ -1957,17 +1835,10 @@ fn samples_bank(db: &TestDb, step_up: bool) -> BankDoor {
     )
 }
 
-/// The accepted samples the real slice refuses by a code their record does not list. Each is the TypeScript service's
-/// own refusal, so the port matches it; the record (`@intafaced/contracts/bank-global-procedures`) misses the code, which
-/// the TypeScript test's stub services never reach. A new one fails here.
 const RECORD_GAPS: &[&str] = &[
-    // `global.ts` `opsFailed`: `input.limit === undefined` throws `bank.global_list_limit_unset`.
     "global.ops.failed #0 accept {}: bank.global_list_limit_unset 400",
-    // `holds.ts` `queue`: the same.
     "global.ops.holds #0 accept {}: bank.global_list_limit_unset 400",
-    // `holds.ts` `proofFor`: no proof on the send throws `bank.hold_not_found`.
     "global.ops.proof #0 accept {\"sendId\":\"11111111-1111-4111-8111-111111111111\"}: bank.hold_not_found 404",
-    // `global.ts` `opsRecalls`: as `opsFailed`.
     "global.ops.recalls #0 accept {}: bank.global_list_limit_unset 400",
 ];
 
@@ -1975,7 +1846,6 @@ const RECORD_GAPS: &[&str] = &[
 fn svc_banks_global_routes_reach_each_record_samples_verdict() {
     let Some(db) = db() else { return };
     let door = samples_bank(&db, false);
-    // The TypeScript's stub owns every space: the person's main space here takes the send sample's space id.
     let store = db.store();
     space::with(&store, |c| space::ensure_primary(c, USER, "USDT")).unwrap();
     sql(
@@ -1997,8 +1867,6 @@ fn svc_banks_global_routes_reach_each_record_samples_verdict() {
             if verdict == "refuse" {
                 assert_eq!(res.0, 400, "{label}: {}", res.1.compact());
             } else if res.0 != 200 {
-                // An accepted sample passed the input check; the real slice may refuse it, by a code its record lists
-                // and at the record's status (`PROCEDURE_REFUSALS_STRICT`).
                 let code = res.cause();
                 let listed = refusals.iter().find(|(c, _)| *c == code);
                 match listed {
@@ -2067,7 +1935,6 @@ fn global_send_without_its_confirmation_is_refused_with_the_step_up_code_the_rec
     let all = records();
     let (_, refusals, samples) = all.iter().find(|(p, _, _)| p == "global.send").unwrap();
     let sample = samples[0].1.clone().unwrap();
-    // The router reads the person's space before the gate: the sample is sent from the person's own space.
     let store = db.store();
     let space = space::with(&store, |c| space::ensure_primary(c, USER, "USDT"))
         .unwrap()

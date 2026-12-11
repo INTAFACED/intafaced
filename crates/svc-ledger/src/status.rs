@@ -1,44 +1,26 @@
-//! `GET /health` and `GET /ready` (`services/svc-ledger/src/status-http.ts`), and the reads under them: the posting
-//! freeze as the database holds it (`ledger/freeze.ts` `readFreeze`, every time, no cached copy) and when the book was
-//! last proved consistent (`ledger/reconcile.ts` `readLastVerified`).
-//!
-//! `/health` stays 200 while frozen (the process is alive) and names why (`frozenCause`). `/ready` answers 503 while
-//! frozen, so a frozen replica leaves the load balancer's rotation. A failed freeze read is Fastify's 500; a failed
-//! last-verified read leaves both fields null and never takes liveness down.
-
 use postgres::GenericClient;
 use service_kit::json::Json;
 use service_kit::server::Response;
 
 use crate::db::{Store, StoreError, with_client};
 
-/// `RECONCILE_ACTOR`: who the automatic freeze names.
 pub const RECONCILE_ACTOR: &str = "reconciliation";
-/// `RECONCILE_UNPROVEN_REASON`: the freeze after too many proofs in a row never reached a verdict.
 pub const RECONCILE_UNPROVEN_REASON: &str = "reconcile_unproven";
-/// `MISSING` (`freeze.ts`): the posting freeze row is not there.
 pub const FREEZE_MISSING: &str = "posting_freeze row is missing — run migrations (0002_durable_freeze) before starting svc-ledger";
 
-/// The freeze row (`FreezeState`).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FreezeState {
     pub frozen: bool,
-    /// Why it is frozen. Null exactly when `frozen` is false.
     pub reason: Option<String>,
-    /// Who last moved the switch, in either direction.
     pub actor: Option<String>,
-    /// `changedAt.toISOString()`: the instant at millisecond precision, UTC.
     pub changed_at: String,
-    /// `changed_at::text`: the column's own text, every microsecond kept.
     pub changed_at_precise: String,
 }
 
-/// The columns every freeze read selects, in [`FreezeState`]'s order.
 pub const FREEZE_COLUMNS: &str = "frozen, reason, actor, \
      to_char(changed_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS.MS\"Z\"') AS changed_at_iso, \
      changed_at::text AS changed_at_precise";
 
-/// One freeze row as [`FREEZE_COLUMNS`] selects it.
 pub fn freeze_row(row: &postgres::Row) -> Result<FreezeState, StoreError> {
     Ok(FreezeState {
         frozen: row.try_get(0)?,
@@ -49,7 +31,6 @@ pub fn freeze_row(row: &postgres::Row) -> Result<FreezeState, StoreError> {
     })
 }
 
-/// `readFreeze(sql)`.
 pub fn read_freeze(c: &mut impl GenericClient) -> Result<FreezeState, StoreError> {
     let rows = c.query(
         &format!("SELECT {FREEZE_COLUMNS} FROM ledger.posting_freeze WHERE id = true"),
@@ -64,7 +45,6 @@ pub fn read_freeze(c: &mut impl GenericClient) -> Result<FreezeState, StoreError
     }
 }
 
-/// `LedgerService.status()`: what the database says the switch is.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Status {
     pub posting_enabled: bool,
@@ -81,7 +61,6 @@ pub fn status(store: &Store) -> Result<Status, StoreError> {
     })
 }
 
-/// `freezeCause`: why the freeze is on, in the few words a reader of `/health` sorts by; none while posting runs.
 pub fn freeze_cause(s: &Status) -> Option<&'static str> {
     if s.posting_enabled {
         return None;
@@ -104,7 +83,6 @@ pub fn freeze_cause(s: &Status) -> Option<&'static str> {
     Some("person")
 }
 
-/// `readLastVerified(sql)`'s `at` and `seq`: the latest `ok` reconciliation run, or none on file.
 pub fn last_verified(store: &Store) -> Result<Option<(String, String)>, StoreError> {
     with_client(store.pool()?, |c| {
         let rows = c.query(
@@ -121,7 +99,6 @@ pub fn last_verified(store: &Store) -> Result<Option<(String, String)>, StoreErr
     })
 }
 
-/// Fastify's answer to a handler that threw: 500 with `{ statusCode, code?, error, message }`.
 pub fn internal_error(e: &StoreError) -> Response {
     let mut body = vec![("statusCode".to_owned(), Json::int(500))];
     if let Some(code) = &e.code {
@@ -139,7 +116,6 @@ fn text(v: Option<&str>) -> Json {
     v.map_or(Json::Null, Json::str)
 }
 
-/// `GET /health`.
 pub fn health(store: &Store, service_name: &str) -> Response {
     let s = match status(store) {
         Ok(s) => s,
@@ -165,7 +141,6 @@ pub fn health(store: &Store, service_name: &str) -> Response {
     }
 }
 
-/// `GET /ready`.
 pub fn ready(store: &Store) -> Response {
     match status(store) {
         Err(e) => internal_error(&e),
@@ -196,7 +171,6 @@ mod tests {
         }
     }
 
-    /// `status-http.test.ts`: each freeze svc-ledger makes sorts into its cause; none while posting is enabled.
     #[test]
     fn each_freeze_sorts_into_its_cause() {
         let open = Status {

@@ -1,10 +1,3 @@
-//! `tests/fixtures/ops-approval.golden.json`: what svc-bank binds an operator's approval to, as this crate computes it.
-//! The console (`apps/admin/src/lib/desk/approval-hash.test.ts`) and the local stack's gates
-//! (`tooling/scripts/local-test-gates.test.mjs`) propose approvals svc-bank must accept; each holds its own hash to this
-//! file, and this test holds the file to the crate (`transfers::step_up::payload_hash`, `transfers::terms::publish_fields`,
-//! `ramps::book::fraud::fields`).
-//! A change to either function fails here until the file is rewritten (`WRITE_GOLDEN=1`), and then fails there until
-//! the console and the gates follow.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -38,7 +31,6 @@ fn pairs(fields: &[(&str, &str)]) -> Vec<(String, String)> {
         .collect()
 }
 
-/// The file as the crate makes it.
 fn golden() -> Json {
     let vectors: Vec<(&str, Vec<(String, String)>)> = vec![
         ("bank.ops.x", pairs(&[("fee", "0"), ("assetId", "USDT")])),
@@ -82,8 +74,6 @@ fn golden() -> Json {
             ])
         })
         .collect();
-    // The local stack's TEST transfer terms (local-test-gates.mjs `TEST_TRANSFER_TERMS`) as `ops.publishTransferTerms`
-    // binds them.
     let terms = [("USDT", "1000", "5000", "0"), ("USDC", "1000", "5000", "0")]
         .iter()
         .map(|(asset, per, daily, fee)| {
@@ -112,8 +102,6 @@ fn golden() -> Json {
             ])
         })
         .collect();
-    // The fraud list's changes (`ops.setDestinationFraudListing`): the fields the approval is bound to, normalised, for
-    // the gates' cases and the local stack's TEST listing (local-test-gates.mjs `TEST_FRAUD_LIST`).
     let fraud_cases: [(&str, &str, bool, i64, &str); 3] = [
         (
             "*",
@@ -163,7 +151,6 @@ fn golden() -> Json {
         })
         .collect();
     Json::obj([
-        // What every bank ops approval is consumed against (`ops_approval::consume`).
         (
             "consume",
             Json::obj([

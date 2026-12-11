@@ -1,16 +1,3 @@
-//! `EarnService` (`earn/earn-service.ts`), `readPoolTotals` (`ops/pool-totals.ts`) and the supply pause the deposit
-//! reads (`ops/asset-pause.ts` `assertSupplyOpen`).
-//!
-//! A deposit is claim `pending`, then the ledger post, then activate: a pending claim earns nothing. Only a definite
-//! ledger refusal proves the money never left the main balance, so only then is the claim deleted; any other failure
-//! keeps it, with its terms, for `resume_pending` or a retry with the same id, both of which post under the same key
-//! `bank.earn.deposit:<positionId>`. If this crashes after the post and before activate, nobody's funds are stranded:
-//! the money is in the saver's own stake pot and the next pass activates the claim.
-//!
-//! A day's interest is claimed, planned and stored before anything is posted, then posted from the stored plan, then
-//! recorded: a crash between the post and the record is finished from the stored plan, under the same key
-//! `bank.interest:<poolId>:<date>`, never planned twice.
-
 use std::collections::{HashMap, HashSet};
 
 use postgres::GenericClient;
@@ -33,17 +20,12 @@ use crate::spaces::space::{at, in_tx, owner_list_limit, pg, with};
 use crate::transfers::moves::post_refusal;
 use crate::transfers::ports::RecipientStatus;
 
-/// `MAX_TERMS_PER_RUN`: a saving whose terms ended many times over renews this many per run.
 const MAX_TERMS_PER_RUN: usize = 100;
 
-// ── Owner values ─────────────────────────────────────────────────────────────────────────────────────────────────────
-
-/// `assertCatalogListLimit` (`catalog-list-limit.ts`): the same rule as the owner lists, capped at 200.
 pub fn pools_list_limit(limit: Option<f64>) -> Result<i64, Refusal> {
     owner_list_limit(limit, "bank.earn_pools_list_limit_unset", "earn.pools")
 }
 
-/// `assertEarnPositionsListLimit`.
 pub fn positions_list_limit(limit: Option<f64>) -> Result<i64, Refusal> {
     owner_list_limit(
         limit,
@@ -52,7 +34,6 @@ pub fn positions_list_limit(limit: Option<f64>) -> Result<i64, Refusal> {
     )
 }
 
-/// `assertEarnInterestListLimit`.
 pub fn interest_list_limit(limit: Option<f64>) -> Result<i64, Refusal> {
     owner_list_limit(
         limit,
@@ -61,7 +42,6 @@ pub fn interest_list_limit(limit: Option<f64>) -> Result<i64, Refusal> {
     )
 }
 
-/// `assertJobBatchLimit`: a job's batch, or its own `*_unset` refusal; never the number it used to invent.
 pub fn job_batch_limit(
     limit: Option<f64>,
     unset: &str,
@@ -77,9 +57,8 @@ pub fn job_batch_limit(
             ),
         ));
     };
-    #[allow(clippy::cast_precision_loss, reason = "a bound of at most 1000")]
-    let top = max as f64;
-    if l.fract() != 0.0 || l < 1.0 || l > top {
+    let top = i64::from(i32::try_from(max).unwrap_or(i32::MAX));
+    let Some(valid) = service_kit::json::whole(l).filter(|w| (1..=top).contains(w)) else {
         return Err(refuse(
             "bank.validation_failed",
             format!(
@@ -87,12 +66,10 @@ pub fn job_batch_limit(
                 Json::Number(l).compact()
             ),
         ));
-    }
-    #[allow(clippy::cast_possible_truncation, reason = "a whole number up to 1000")]
-    Ok(l as i64)
+    };
+    Ok(valid)
 }
 
-/// `assertEarnResumePendingLimit`.
 pub fn resume_pending_limit(limit: Option<f64>) -> Result<i64, Refusal> {
     job_batch_limit(
         limit,
@@ -103,7 +80,6 @@ pub fn resume_pending_limit(limit: Option<f64>) -> Result<i64, Refusal> {
     )
 }
 
-/// `assertEarnRenewBatchLimit`.
 pub fn renew_batch_limit(limit: Option<f64>) -> Result<i64, Refusal> {
     job_batch_limit(
         limit,
@@ -114,7 +90,6 @@ pub fn renew_batch_limit(limit: Option<f64>) -> Result<i64, Refusal> {
     )
 }
 
-/// `assertEarnReleaseBatchLimit`.
 pub fn release_batch_limit(limit: Option<f64>) -> Result<i64, Refusal> {
     job_batch_limit(
         limit,
@@ -125,8 +100,6 @@ pub fn release_batch_limit(limit: Option<f64>) -> Result<i64, Refusal> {
     )
 }
 
-/// `riskDisclosure`: the owner's wording `{ "slashing", "ownership" }`, each trimmed and not blank; anything else refuses
-/// `bank.earn_risk_wording_unset`, and nothing here says a pool carries no risk.
 pub fn risk_disclosure(raw: Option<&str>) -> Result<Json, Refusal> {
     let unset = || {
         refuse(
@@ -166,7 +139,6 @@ fn assert_earnable(d: &Deps<'_>, asset_id: &str) -> Result<(), Refusal> {
     Ok(())
 }
 
-/// `assertSupplyOpen`: a desk pause of new supply on the asset refuses before anything is written.
 fn assert_supply_open(c: &mut impl GenericClient, asset_id: &str) -> Result<(), Refusal> {
     let rows = c
         .query(
@@ -191,9 +163,6 @@ fn assert_supply_open(c: &mut impl GenericClient, asset_id: &str) -> Result<(), 
     Ok(())
 }
 
-// ── Pools ────────────────────────────────────────────────────────────────────────────────────────────────────────────
-
-/// `pool`: one pool, open or closed.
 pub fn pool(c: &mut impl GenericClient, pool_id: &str) -> Result<Pool, Refusal> {
     let rows = c
         .query(
@@ -207,7 +176,6 @@ pub fn pool(c: &mut impl GenericClient, pool_id: &str) -> Result<Pool, Refusal> 
         .ok_or_else(|| pool_not_found(pool_id))
 }
 
-/// `listPools`: the open pools, an asset's best rate first; none refuses `bank.earn_rate_unset`, never a default rate.
 pub fn list_pools(
     c: &mut impl GenericClient,
     asset_id: Option<&str>,
@@ -235,7 +203,6 @@ pub fn list_pools(
     rows.iter().map(Pool::from_row).collect()
 }
 
-/// `poolsForAccrual`: every open pool, and every closed pool that still holds savings (BK-earn-04).
 fn pools_for_accrual(c: &mut impl GenericClient) -> Result<Vec<Pool>, Refusal> {
     let rows = c
         .query(
@@ -254,7 +221,6 @@ fn pools_for_accrual(c: &mut impl GenericClient) -> Result<Vec<Pool>, Refusal> {
     rows.iter().map(Pool::from_row).collect()
 }
 
-/// What an operator's create asks for (`createPool`'s input).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct NewPool {
     pub id: String,
@@ -267,8 +233,6 @@ pub struct NewPool {
     pub unbonding_days: Option<i64>,
 }
 
-/// `createPool`: the pool and its opening rate record in one transaction. The same id with the same terms answers the
-/// pool already made; with other terms it refuses `bank.pool_conflict`.
 pub fn create_pool(d: &Deps<'_>, input: &NewPool) -> Result<Pool, Refusal> {
     assert_earnable(d, &input.asset_id)?;
     let term_days = if input.kind == "fixed" {
@@ -309,7 +273,6 @@ pub fn create_pool(d: &Deps<'_>, input: &NewPool) -> Result<Pool, Refusal> {
             .map_err(|e| pg(&e))?;
         let Some(row) = made.first() else {
             let existing = pool(tx, &input.id).ok();
-            // The rate it opened with, not today's: a later approved change is not a different create.
             let opened = tx
                 .query(
                     "SELECT rate_bps::int8 FROM bank.earn_rate_changes WHERE pool_id = $1::text::uuid ORDER BY effective_at ASC LIMIT 1",
@@ -361,8 +324,6 @@ fn post(
     Ok(d.ledger.post_recipe(recipe, input, key))
 }
 
-/// `fundPool`: yield into a pool's reserve before it can be paid out, from the bank's own fee revenue, keyed
-/// `bank.earn.fund:<poolId>:<fundingId>`.
 pub fn fund_pool(
     d: &Deps<'_>,
     pool_id: &str,
@@ -382,7 +343,6 @@ pub fn fund_pool(
         .map_err(|f| post_refusal(&f))
 }
 
-/// `reserveBalance`: what the pool can still afford to pay, a ledger read.
 pub fn reserve_balance(d: &Deps<'_>, pool_id: &str) -> Result<Amount, Refusal> {
     let p = with(d.store, |c| pool(c, pool_id))?;
     d.ledger
@@ -390,7 +350,6 @@ pub fn reserve_balance(d: &Deps<'_>, pool_id: &str) -> Result<Amount, Refusal> {
         .map_err(Refusal::Other)
 }
 
-/// `poolSize`: the stake pots of the pool's open savings, each checked against its recorded principal.
 pub fn pool_size(d: &Deps<'_>, pool_id: &str) -> Result<Amount, Refusal> {
     let rows = with(d.store, |c| {
         c.query(
@@ -416,7 +375,6 @@ pub fn pool_size(d: &Deps<'_>, pool_id: &str) -> Result<Amount, Refusal> {
     Ok(total)
 }
 
-/// `principalOf`: the person's open principal in an asset, each saving checked against its stake pot.
 pub fn principal_of(d: &Deps<'_>, user_id: &str, asset_id: &str) -> Result<Amount, Refusal> {
     let rows = with(d.store, |c| {
         c.query(
@@ -440,7 +398,6 @@ pub fn principal_of(d: &Deps<'_>, user_id: &str, asset_id: &str) -> Result<Amoun
     Ok(total)
 }
 
-/// `stakedOf`: the sum of the person's earn stake pots in an asset.
 pub fn staked_of(d: &Deps<'_>, user_id: &str, asset_id: &str) -> Result<Amount, Refusal> {
     let rows = with(d.store, |c| {
         c.query(
@@ -460,8 +417,6 @@ pub fn staked_of(d: &Deps<'_>, user_id: &str, asset_id: &str) -> Result<Amount, 
     Ok(total)
 }
 
-/// `readPoolTotals`: each pool's open stake pots summed, a failed ledger read null with `ledger_unavailable`, never
-/// zero; utilisation is not recorded, so null. Counts and totals only, never a per-person row.
 pub fn pool_totals(d: &Deps<'_>) -> Result<Json, Refusal> {
     let pools = with(d.store, |c| {
         c.query(
@@ -528,9 +483,6 @@ pub fn pool_totals(d: &Deps<'_>) -> Result<Json, Refusal> {
     ]))
 }
 
-// ── Savings ──────────────────────────────────────────────────────────────────────────────────────────────────────────
-
-/// `position`: one saving.
 pub fn position(c: &mut impl GenericClient, position_id: &str) -> Result<Position, Refusal> {
     let rows = c
         .query(
@@ -547,7 +499,6 @@ pub fn position(c: &mut impl GenericClient, position_id: &str) -> Result<Positio
         .ok_or_else(|| position_not_found(position_id))
 }
 
-/// `positionsInPool`: the person's open savings in one pool, newest first.
 pub fn positions_in_pool(
     c: &mut impl GenericClient,
     user_id: &str,
@@ -568,7 +519,6 @@ pub fn positions_in_pool(
     rows.iter().map(Position::from_row).collect()
 }
 
-/// `positionsOf`: the person's open savings, newest first.
 pub fn positions_of(
     c: &mut impl GenericClient,
     user_id: &str,
@@ -587,7 +537,6 @@ pub fn positions_of(
     rows.iter().map(Position::from_row).collect()
 }
 
-/// What a deposit asks for.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DepositAsk<'a> {
     pub pool_id: &'a str,
@@ -606,7 +555,6 @@ fn position_input(p: &Position, amount: Amount) -> Json {
     ])
 }
 
-/// `postEarnDeposit`: idempotent on `bank.earn.deposit:<positionId>`.
 fn post_deposit(d: &Deps<'_>, p: &Position) -> Result<Result<LedgerTx, PostFailure>, Refusal> {
     post(
         d,
@@ -635,8 +583,6 @@ fn delete_claim(c: &mut impl GenericClient, position_id: &str) -> Result<(), Ref
     Ok(())
 }
 
-/// `deposit`: claim `pending`, post, activate. The id is the caller's retry key: the same id with the same terms is
-/// the same deposit; with other terms it refuses `bank.position_conflict`.
 pub fn deposit(d: &Deps<'_>, ask: &DepositAsk<'_>) -> Result<Position, Refusal> {
     if ask.position_id.is_empty() {
         return Err(refuse(
@@ -647,7 +593,6 @@ pub fn deposit(d: &Deps<'_>, ask: &DepositAsk<'_>) -> Result<Position, Refusal> 
     let now = d.now;
     let p = with(d.store, |c| {
         let p = pool(c, ask.pool_id)?;
-        // A desk pause on the pool's asset refuses before anything is written.
         assert_supply_open(c, &p.asset_id)?;
         Ok(p)
     })?;
@@ -712,8 +657,6 @@ pub fn deposit(d: &Deps<'_>, ask: &DepositAsk<'_>) -> Result<Position, Refusal> 
         unbonding_started_at: None,
         unbonds_at: None,
     };
-    // Only a definite ledger refusal proves the money never left the main balance, so only then is the claim deleted.
-    // Any other failure may follow a commit whose answer was lost: the claim stays for `resume_pending` or a retry.
     if let Err(f) = post_deposit(d, &claim)? {
         if definite_refusal(&f) {
             with(d.store, |c| delete_claim(c, &claim.id))?;
@@ -726,8 +669,6 @@ pub fn deposit(d: &Deps<'_>, ask: &DepositAsk<'_>) -> Result<Position, Refusal> 
     })
 }
 
-/// `reuseOrRefuse`: an id already taken is a retry only when it is the same person, pool and amount. A retry already
-/// finished answers the saving; one still pending posts again under the same key.
 fn reuse_or_refuse(
     d: &Deps<'_>,
     ask: &DepositAsk<'_>,
@@ -767,11 +708,9 @@ fn reuse_or_refuse(
     })
 }
 
-/// One row of `resumePending`'s answer.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Resumed {
     pub position_id: String,
-    /// `completed` or `failed`.
     pub outcome: &'static str,
     pub reason: Option<String>,
 }
@@ -789,8 +728,6 @@ impl Resumed {
     }
 }
 
-/// `resumePending`: post and activate every pending claim, oldest first. An unknown failure leaves the claim pending;
-/// a definite refusal deletes it, as `deposit` does, so a refused deposit never books later with nobody's yes.
 pub fn resume_pending(d: &Deps<'_>, limit: Option<f64>) -> Result<Vec<Resumed>, Refusal> {
     let batch = resume_pending_limit(limit)?;
     let rows = with(d.store, |c| {
@@ -835,8 +772,6 @@ pub fn resume_pending(d: &Deps<'_>, limit: Option<f64>) -> Result<Vec<Resumed>, 
     Ok(out)
 }
 
-/// `ratesAtOpen`: the rate each saving's pool had recorded in force when it opened; none when it opened before the
-/// pool's first record.
 pub fn rates_at_open(
     c: &mut impl GenericClient,
     positions: &[Position],
@@ -865,20 +800,16 @@ pub fn rates_at_open(
     Ok(out)
 }
 
-/// `PositionStanding`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Standing {
     pub accrues_from: Instant,
-    /// `waiting`, `accruing`, `unbonding` or `below_unit`.
     pub accrual: &'static str,
     pub next_payout_on: Option<String>,
     pub renewals: i64,
-    /// `staked`, `unbonding` or `unbonded`, for a pool that unbonds.
     pub staking: Option<&'static str>,
     pub unbonding_days: Option<i64>,
 }
 
-/// `stakingState`: by the bank's clock; none for a pool without unbonding.
 pub fn staking_state(
     p: &Position,
     unbonding_days: Option<i64>,
@@ -892,8 +823,6 @@ pub fn staking_state(
     })
 }
 
-/// `accrualStates`: where each saving stands in the daily accrual and its payout schedule. A day pays the savings
-/// opened before it began, so a saving first earns on the UTC day after it opened.
 pub fn accrual_states(
     c: &mut impl GenericClient,
     positions: &[Position],
@@ -923,7 +852,6 @@ pub fn accrual_states(
             ),
         );
     }
-    // A day is done once it posted, or was recorded with nothing to post; a claim still holding a plan is not.
     let mut last_paid: HashMap<String, String> = HashMap::new();
     for r in &c
         .query(
@@ -954,7 +882,6 @@ pub fn accrual_states(
         );
     }
     let first = |p: &Position| Instant(accrual_boundary(p.opened_at).0 + DAY_MS);
-    // Only a saving whose first day is still ahead needs the record: the clock settles every other one.
     let ahead: Vec<String> = positions
         .iter()
         .filter(|p| first(p).0 > now.0)
@@ -1002,7 +929,6 @@ pub fn accrual_states(
         };
         let mut next_payout_on = None;
         if accrual != "below_unit" {
-            // ISO dates order as strings: the latest of the first day, today and the day after the last one paid.
             let mut days = vec![accrual_date(accrues_from), today.clone()];
             if let Some(last) = last_paid.get(&p.pool_id) {
                 let start = interest::day_start(last)
@@ -1011,7 +937,6 @@ pub fn accrual_states(
             }
             days.sort();
             let mut next = days.pop();
-            // An unbonding saving's last paid day is the one it was asked on; past that, no day pays it.
             if let (Some(n), Some(started)) = (&next, p.unbonding_started_at)
                 && *n > accrual_date(started)
             {
@@ -1034,10 +959,6 @@ pub fn accrual_states(
     Ok(out)
 }
 
-/// `withdraw`: close a saving and pay its principal back to the main balance, the row locked throughout. The money is
-/// the stake pot: a column that disagrees with a funded pot refuses before anything posts; an empty pot with a recorded
-/// principal is a take back whose post landed and whose close did not, so the same key is replayed and the row closes.
-/// In a staking-style pool the first take back only starts the unbonding (`unbond: true`), moving no money.
 pub fn withdraw(
     d: &Deps<'_>,
     position_id: &str,
@@ -1112,7 +1033,6 @@ pub fn withdraw(
             });
         }
         if let Some(u) = row.unbonds_at.filter(|u| u.0 > now.0) {
-            // The same request again is the one already made.
             if unbond {
                 return Ok(row);
             }
@@ -1129,7 +1049,6 @@ pub fn withdraw(
                 &row.id,
             ))
             .map_err(Refusal::Other)?;
-        // Empty pot, positive column: the take back already committed. Replay the same key.
         let principal = if book == Amount::ZERO && row.principal > Amount::ZERO {
             row.principal
         } else {
@@ -1155,7 +1074,6 @@ pub fn withdraw(
     })
 }
 
-/// `ReleaseReport`.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct ReleaseReport {
     pub released: Vec<(String, Amount)>,
@@ -1200,8 +1118,6 @@ fn skipped_json(skipped: &[(String, &'static str)]) -> Json {
     )
 }
 
-/// `releaseUnbonded`: every staking-style saving whose unbonding ended by the bank's own clock is paid back through the
-/// withdraw recipe, keyed per saving, so a run that fires twice releases once. One that fails is reported and left.
 pub fn release_unbonded(
     d: &Deps<'_>,
     pool_id: Option<&str>,
@@ -1237,7 +1153,6 @@ pub fn release_unbonded(
     for id in due {
         match withdraw(d, &id, now, false) {
             Ok(closed) => report.released.push((id, closed.principal)),
-            // Taken back by its saver since the list was read: nothing left to release.
             Err(Refusal::Bank(e)) if e.row.code == "bank.position_closed" => {}
             Err(r) => report
                 .skipped
@@ -1247,7 +1162,6 @@ pub fn release_unbonded(
     Ok(report)
 }
 
-/// `PoolStatusChange`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct StatusChange {
     pub pool_id: String,
@@ -1259,10 +1173,6 @@ pub struct StatusChange {
 
 pub use crate::ops_approval::Approved;
 
-/// `setPoolStatus`: an approved close or reopen of a pool (BK-earn-04), a pool-level pause only. The pool row is
-/// locked first; the same change sent again answers its recorded row and spends nothing; an unchanged status refuses
-/// `bank.pool_status_unchanged` and a revision that is not the next one `bank.pool_status_stale`, both before `approve`
-/// spends the second person.
 pub fn set_pool_status(
     d: &Deps<'_>,
     pool_id: &str,
@@ -1352,10 +1262,6 @@ pub fn set_pool_status(
     })
 }
 
-// ── Fixed-term auto-renew (BK-earn-03) ───────────────────────────────────────────────────────────────────────────────
-
-/// `setAutoRenew`: the saver's choice for a fixed-term saving whose term has not ended; on, in a pool closed to new
-/// savings, refuses `bank.pool_closed`. Off is always allowed. Moves no money.
 pub fn set_auto_renew(
     d: &Deps<'_>,
     position_id: &str,
@@ -1435,7 +1341,6 @@ pub fn set_auto_renew(
     })
 }
 
-/// `RenewalReport`.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct RenewalReport {
     pub renewed: Vec<(String, Vec<i64>, Instant)>,
@@ -1468,7 +1373,6 @@ impl RenewalReport {
     }
 }
 
-/// `accountBlock`: why identity's answer stops a renewal, or none when the account is active.
 fn account_block(d: &Deps<'_>, user_id: &str) -> Option<&'static str> {
     match d.recipients.status_of(user_id) {
         Ok(RecipientStatus::Active) => None,
@@ -1478,10 +1382,6 @@ fn account_block(d: &Deps<'_>, user_id: &str) -> Option<&'static str> {
     }
 }
 
-/// `renewDue`: every open saving with auto-renew on whose term ended by `at` starts its next term, each counted from
-/// the end of the one before. Each term is one `earn_renewals` row keyed (saving, term), so a run that fires twice
-/// renews once. Nothing posts: the principal never left the stake pot. A saver whose account is not active, or whom
-/// identity cannot answer for, is skipped with the reason; `limit` counts the savings renewed or failed.
 pub fn renew_due(
     d: &Deps<'_>,
     at_: Option<Instant>,
@@ -1569,7 +1469,6 @@ fn renew_one(d: &Deps<'_>, position_id: &str, when: Instant) -> Result<Renewed, 
             )
             .map_err(|e| pg(&e))?;
         let row = rows.first().map(Position::from_row).transpose()?;
-        // Taken back, or the choice turned off, since the list was read: nothing is due.
         let Some(row) = row else {
             return Ok(Renewed::Terms(Vec::new(), when));
         };
@@ -1597,8 +1496,6 @@ fn renew_one(d: &Deps<'_>, position_id: &str, when: Instant) -> Result<Renewed, 
         let Some(term_days) = term_days.filter(|t| kind == "fixed" && *t > 0) else {
             return Ok(Renewed::Skipped("bank.auto_renew_fixed_only"));
         };
-        // The new term holds what the pot holds; a pot that disagrees is a take back the ledger finished and this
-        // table did not, so it stays as it is.
         let book = d
             .ledger
             .balance(&LedgerAccount::earn_stake(
@@ -1649,9 +1546,6 @@ fn renew_one(d: &Deps<'_>, position_id: &str, when: Instant) -> Result<Renewed, 
     })
 }
 
-// ── Daily accrual ────────────────────────────────────────────────────────────────────────────────────────────────────
-
-/// `AccrualResult`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AccrualResult {
     pub pool_id: String,
@@ -1663,7 +1557,6 @@ pub struct AccrualResult {
 }
 
 impl AccrualResult {
-    /// `ops.accrueInterest`'s row; the REST job's leaves out `paid`.
     pub fn json(&self, with_paid: bool) -> Json {
         let mut f = vec![
             ("poolId".to_owned(), Json::str(self.pool_id.clone())),
@@ -1681,7 +1574,6 @@ impl AccrualResult {
     }
 }
 
-/// One pool's failure in `accrueAll`: the day is not consumed for that pool.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AccrualFailure {
     pub pool_id: String,
@@ -1702,7 +1594,6 @@ impl AccrualFailure {
     }
 }
 
-/// `AccrueAllReport`.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct AccrueAllReport {
     pub results: Vec<AccrualResult>,
@@ -1724,7 +1615,6 @@ impl AccrueAllReport {
     }
 }
 
-/// `encodePayouts`: decimal strings, a payout list as the claim row stores it.
 fn encode(payouts: &[Payout]) -> Json {
     Json::Array(
         payouts
@@ -1739,7 +1629,6 @@ fn encode(payouts: &[Payout]) -> Json {
     )
 }
 
-/// `decodePayouts`.
 fn decode(stored: &str) -> Result<Vec<Payout>, Refusal> {
     let bad =
         || Refusal::Other("interest_accruals.planned_payouts is not a payout list".to_owned());
@@ -1766,8 +1655,6 @@ enum Step {
     },
 }
 
-/// `accrue`: one day of interest for one pool, idempotent per (pool, day) twice over: the claim row
-/// `unique(pool_id, accrual_date)` and the ledger key `bank.interest:<poolId>:<date>`.
 pub fn accrue(
     d: &Deps<'_>,
     pool_id: &str,
@@ -1777,9 +1664,7 @@ pub fn accrue(
     let date = accrual_date(when);
     let boundary = accrual_boundary(when);
     let p = with(d.store, |c| pool(c, pool_id))?;
-    // Step 1: claim the day and store the plan, committed before any money moves.
     let step = in_tx(d.store, |tx| {
-        // The rate in force when the day began: a change recorded during the day pays from the next one.
         let rate_bps = rates::rate_for_day(tx, &p.id, boundary, p.apr_bps)?;
         let claimed = tx
             .query(
@@ -1800,7 +1685,6 @@ pub fn accrue(
             let ledger_tx_id: Option<String> = row.try_get(3).map_err(|e| pg(&e))?;
             let planned: Option<String> = row.try_get(4).map_err(|e| pg(&e))?;
             if let (None, Some(planned)) = (&ledger_tx_id, planned) {
-                // A run planned the day and stopped before recording the post: pay exactly what it planned.
                 return Ok(Step::Resume {
                     accrual_id: row.try_get(0).map_err(|e| pg(&e))?,
                     payouts: decode(&planned)?,
@@ -1818,8 +1702,6 @@ pub fn accrue(
             }));
         };
         let accrual_id: String = claimed.try_get(0).map_err(|e| pg(&e))?;
-        // The UTC day boundary is the cutoff whenever the scheduler runs: a saving opened at or after midnight earns
-        // from the next day, and one that started unbonding before the day began earns nothing more.
         let positions = tx
             .query(
                 &format!(
@@ -1855,7 +1737,6 @@ pub fn accrue(
             ))
         })?;
         if plan.payouts.is_empty() {
-            // A real outcome, recorded with no plan, so the row is final.
             return Ok(Step::Done(AccrualResult {
                 pool_id: p.id.clone(),
                 date: date.clone(),
@@ -1886,9 +1767,6 @@ pub fn accrue(
     }
 }
 
-/// `settleAccrual`: post the stored plan, then record it. When the reserve cannot cover the plan, `release` deletes the
-/// claim so the day is planned afresh once the pool is funded (today's day), and otherwise keeps the stored plan (an
-/// earlier day that only resumes).
 fn settle(
     d: &Deps<'_>,
     p: &Pool,
@@ -1914,7 +1792,6 @@ fn settle(
     )? {
         Ok(tx) => tx,
         Err(f) if f.insufficient() => {
-            // Nothing posted. The guard keeps a claim a concurrent run has already recorded.
             if release {
                 with(d.store, |c| {
                     c.execute(
@@ -1947,7 +1824,6 @@ fn settle(
             )
             .map_err(|e| pg(&e))?;
         if recorded == 0 {
-            // The claim was deleted after the post landed: the payment stands, so it gets its record back.
             c.execute(
                 "INSERT INTO bank.interest_accruals (pool_id, accrual_date, rate_bps, paid_amount, recipients, ledger_tx_id, planned_payouts) \
                  VALUES ($1::text::uuid, $2::text::date, $3::int8, $4::text::numeric, $5::int8::int4, $6, $7::text::jsonb) \
@@ -1978,8 +1854,6 @@ fn settle(
     })
 }
 
-/// `resumeEarlierAccruals`: finish earlier days that stopped between planning and recording, each from its own stored
-/// plan; no day is planned here.
 fn resume_earlier(d: &Deps<'_>, before: &str, report: &mut AccrueAllReport) -> Result<(), Refusal> {
     let pending = with(d.store, |c| {
         c.query(
@@ -2012,8 +1886,6 @@ fn resume_earlier(d: &Deps<'_>, before: &str, report: &mut AccrueAllReport) -> R
     Ok(())
 }
 
-/// `accrueAll`: earlier days left planned are finished first, then every open pool, and every closed pool that still
-/// holds savings, accrues for the day. One pool's failure is reported and does not withhold the others' yield.
 pub fn accrue_all(d: &Deps<'_>, when: Instant) -> Result<AccrueAllReport, Refusal> {
     let pools = with(d.store, pools_for_accrual)?;
     let mut report = AccrueAllReport::default();
@@ -2031,7 +1903,6 @@ pub fn accrue_all(d: &Deps<'_>, when: Instant) -> Result<AccrueAllReport, Refusa
     Ok(report)
 }
 
-/// `interestPaid`: what a pool has paid in all, summed from the day rows.
 pub fn interest_paid(d: &Deps<'_>, pool_id: &str) -> Result<Amount, Refusal> {
     with(d.store, |c| {
         let total: String = c
@@ -2046,9 +1917,6 @@ pub fn interest_paid(d: &Deps<'_>, pool_id: &str) -> Result<Amount, Refusal> {
     })
 }
 
-/// `interestHistory`: what one person earned from one pool, a row per paid day, newest first. Only posted days count;
-/// `total` sums every itemised paid day; paid days written before the stored plan are counted in `unitemisedDays`, never
-/// guessed into anyone's figures.
 pub fn interest_history(
     c: &mut impl GenericClient,
     user_id: &str,

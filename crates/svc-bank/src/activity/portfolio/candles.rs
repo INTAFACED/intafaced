@@ -1,9 +1,3 @@
-//! One coin's closes over a window (`portfolio/candles.ts`), from svc-trade's public candles (`/api/v1/ohlcv`), read on
-//! the coin's USDT market, else its USDC market. svc-trade answers a window only whole, from `since` to now in at most
-//! 720 candles, and leaves out a candle in which nothing traded; a coin that last traded before the window gets its last
-//! close before the start (the hours of the day before, else the days of the 30 days before) as a candle ended by the
-//! start. A market with no candle at all is passed over for the next quote. No candle means no price, never zero.
-
 use service_kit::http::{Fetch, HttpRequest};
 use service_kit::json::{self, Json};
 use service_kit::money::{Amount, parse_amount};
@@ -11,10 +5,8 @@ use service_kit::time::Instant;
 
 use super::valuation::PRICE_QUOTES;
 
-/// `VALUE_SERIES_INTERVALS`, finest first.
 pub const INTERVALS: [&str; 5] = ["5m", "1h", "4h", "1d", "1w"];
 
-/// `SERIES_TIMEFRAME_MS`.
 pub fn timeframe_ms(interval: &str) -> i64 {
     match interval {
         "5m" => 300_000,
@@ -25,14 +17,12 @@ pub fn timeframe_ms(interval: &str) -> i64 {
     }
 }
 
-/// One market's candles: open time (epoch ms) and close, oldest first.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CloseSeries {
     pub market: String,
     pub candles: Vec<(i64, Amount)>,
 }
 
-/// The port. `Ok(None)`: the coin has neither market. `Err`: the market data cannot be read.
 pub trait CloseSource: Send + Sync {
     fn closes(
         &self,
@@ -43,7 +33,6 @@ pub trait CloseSource: Send + Sync {
     ) -> Result<Option<CloseSeries>, String>;
 }
 
-/// Nothing wired: every read fails.
 pub struct NoCloses;
 
 impl CloseSource for NoCloses {
@@ -62,7 +51,6 @@ const READ_TIMEOUT_MS: u64 = 3_000;
 const POINTS_PER_READ: i64 = 720;
 const HOUR_MS: i64 = 3_600_000;
 const DAY_MS: i64 = 86_400_000;
-/// Where the start's last close is looked for: a day of hours, else 30 days of days.
 const START_LOOKBACK: [(&str, i64, i64); 2] = [("1h", HOUR_MS, 24), ("1d", DAY_MS, 30)];
 
 enum Rows {
@@ -71,7 +59,6 @@ enum Rows {
     TooFar,
 }
 
-/// `encodeURIComponent`.
 pub fn encode_component(s: &str) -> String {
     let mut out = String::new();
     for b in s.bytes() {
@@ -84,7 +71,6 @@ pub fn encode_component(s: &str) -> String {
     out
 }
 
-/// `httpCloseSeries`.
 pub struct HttpCloses {
     base: String,
     fetch: Box<dyn Fetch>,
@@ -149,9 +135,8 @@ impl HttpCloses {
             rows.iter()
                 .filter_map(|row| match row {
                     Json::Array(cells) => match (cells.first(), cells.get(4)) {
-                        #[allow(clippy::cast_possible_truncation, reason = "a candle's epoch ms")]
                         (Some(Json::Number(at)), Some(Json::String(close))) => {
-                            Some((*at as i64, close.clone()))
+                            service_kit::json::whole(*at).map(|at| (at, close.clone()))
                         }
                         _ => None,
                     },
@@ -161,7 +146,6 @@ impl HttpCloses {
         ))
     }
 
-    /// The last close before `from` on `market`; none within reach is `None`.
     fn start_close(&self, market: &str, from: i64) -> Result<Option<Amount>, String> {
         for (timeframe, ms, back) in START_LOOKBACK {
             let since = from.div_euclid(ms) * ms - back * ms;
@@ -226,7 +210,6 @@ impl CloseSource for HttpCloses {
     }
 }
 
-/// `closeAt`: the close of the last candle that had ended by `at`; the candle still open only at the live end.
 pub fn close_at(series: &CloseSeries, interval: &str, at: i64, live: bool) -> Option<Amount> {
     let limit = if live {
         at
@@ -249,14 +232,12 @@ mod tests {
 
     const H: i64 = 3_600_000;
     const M5: i64 = 300_000;
-    /// 2026-10-20T15:00:00Z.
     const T0: i64 = 1_792_508_400_000;
 
     fn amt(s: &str) -> Amount {
         parse_amount(s).unwrap()
     }
 
-    /// svc-trade's candles: one answer per "<market> <timeframe>", every URL asked for kept.
     struct Trade {
         answers: Vec<(&'static str, u16, String)>,
         asked: Mutex<Vec<String>>,

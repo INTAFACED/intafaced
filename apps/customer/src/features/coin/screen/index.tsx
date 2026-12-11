@@ -1,4 +1,3 @@
-// volt-room: /coin/:asset
 import { useMemo, useState } from 'react';
 import { useWhenSet } from '../../../shared/outside';
 import { MonitorTemplate, RoomBar, Skeleton } from '@intafaced/ui/lit/templates';
@@ -43,11 +42,6 @@ import './coin-room.css';
 const ASSET = /^[A-Z0-9]{2,12}$/;
 const READY: RoomState = { kind: 'ready' };
 
-/**
- * Coin page (UI-SPEC 5.5), `/coin/:asset`, on the kit's monitor template: the coin bar (the room's own bar), price and
- * chart with range pills, the Simple Buy card (Pro: a "Trade" button to the desk), key stats, what you hold, About, and
- * your recent trades in this coin.
- */
 export default function CoinScreen({ params }: ScreenProps) {
   const asset = (params.asset ?? '').trim().toUpperCase();
   const catalogue = useMarketCatalogue();
@@ -57,8 +51,6 @@ export default function CoinScreen({ params }: ScreenProps) {
   const listed = markets.status === 'ready' && markets.data.some((m) => m.base === asset || m.quote === asset);
   const held = portfolio.status === 'ready' && portfolio.data.holdings.some((h) => h.asset === asset);
   const settled = markets.status === 'ready' || markets.status === 'empty';
-  // Unknown asset in the address: back to the markets list (UI-SPEC 5.5). A coin the person holds is known even with no
-  // market, so the portfolio is waited for first.
   const unknown = !ASSET.test(asset) || (settled && !listed && portfolio.status !== 'loading' && !held);
   useWhenSet(unknown ? '/trade' : null, (to) => navigate(to, true));
 
@@ -88,7 +80,6 @@ export default function CoinScreen({ params }: ScreenProps) {
   );
 }
 
-/** The room with only its title and one part: the markets could not be read. */
 function Frame({ asset, children }: { asset: string; children: React.ReactNode }) {
   const copy = coinCopy.useCopy();
   const name = coinName(asset, copy) ?? asset;
@@ -110,7 +101,6 @@ function MarketsProblem({ markets }: { markets: Loadable<MarketRow[]> }) {
   return null;
 }
 
-/** The page's final shape while the markets load: the bar, the title, and the template's own placeholders. */
 function PageSkeleton({ asset }: { asset: string }) {
   const copy = coinCopy.useCopy();
   const name = coinName(asset, copy) ?? asset;
@@ -145,7 +135,6 @@ function CoinPage({
   asset: string;
   spot: MarketRow[];
   perpetuals: MarketRow[];
-  /** True while the venue door is on here: its prices, its candles, and its desks for a Trade button. */
   venue: boolean;
   portfolio: Loadable<PortfolioSummary>;
 }) {
@@ -156,13 +145,10 @@ function CoinPage({
   const favorites = useFavorites(userId);
   const name = coinName(asset, copy);
 
-  // The coin's markets: a coin that is a dollar itself (USDT, USDC) has none; other coins price against USDT, then USDC.
   const stable = PAR_ASSETS.has(asset);
   const coin = useMemo(() => coinMarkets(asset, stable, spot, perpetuals), [asset, stable, spot, perpetuals]);
   const quotes = coin.spot.map((m) => m.quote);
   const [chosen, setChosen] = useState<string | null>(null);
-  // Which of the coin's markets can be priced: a listed market with no open book answers "no market" on its ticker. The
-  // page prices against the first quote that can be; with none, it keeps the "no market" card and still offers the quotes.
   const symbols = [...coin.spot, ...(coin.perpetual ? [coin.perpetual] : [])].map((m) => m.symbol);
   const venueStates = useVenueTickerStates(symbols);
   const ownStates: Readonly<Record<string, Loadable<TickerRow>>> = useTickerStates(venueStates ? [] : symbols);
@@ -250,7 +236,6 @@ function CoinPage({
               {t('Trade {pair}', { pair })}
             </LinkButton>
           ) : null}
-          {/* A recurring buy of a basket, this coin first, on the person's own venue account (J-copy-bots-otc-16). */}
           {!stable ? <RecurringBuyButton asset={asset} /> : null}
           {market || !holds ? (
             <KeyStats asset={asset} symbol={market?.symbol ?? null} tickSize={market?.tickSize ?? null} portfolio={portfolio} />
@@ -261,12 +246,10 @@ function CoinPage({
   );
 }
 
-/** The price card's chart reads the venue's candles while the venue door is on, our own book's otherwise. */
 function ChartScope({ venue, children }: { venue: boolean; children: React.ReactNode }) {
   return venue ? <VenueChartScope>{children}</VenueChartScope> : <>{children}</>;
 }
 
-/** USDT and USDC: counted at one dollar, with no chart, no range pills and no buy card (UI-SPEC 5.5). */
 function DollarCard({ asset }: { asset: string }) {
   const { t } = coinCopy.useCopy();
   return (

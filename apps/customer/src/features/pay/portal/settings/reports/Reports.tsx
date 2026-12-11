@@ -1,5 +1,3 @@
-// volt-room: /pay/reports
-// volt-room: portal:reports
 import { FinePrint } from '@intafaced/ui/lit';
 import { DateTime } from '../../ui/DateTime';
 import { EntityList, Gate, Section } from '../../volt/parts';
@@ -11,7 +9,6 @@ import { Covers } from './Exports';
 import { columnsFor, hasDateRange, statusesFor } from './model';
 import { exportKinds, type ExportJob, type ExportKind } from './schemas';
 
-/** `/pay/reports` on the record-list template: the report catalog, for the account the access resolved. */
 export function ReportsRoom() {
   return <RecordListRoom>{({ role }) => ({ list: <LiveReports role={role} /> })}</RecordListRoom>;
 }
@@ -20,7 +17,6 @@ function LiveReports({ role }: { role: string }) {
   return <Reports api={useSettingsBApi()} role={role} />;
 }
 
-/** Every report INTAFACED can build for this account, what is in it, and when you last made one. */
 function Reports({ api, role }: { api: SettingsBApi; role: string | null }) {
   const jobs = useResource((signal) => api.reportJobs(undefined, {}, signal), 'reports:catalog');
   return (

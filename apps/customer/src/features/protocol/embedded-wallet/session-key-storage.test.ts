@@ -4,10 +4,6 @@ import { privateKeyToAccount } from 'viem/accounts';
 import { forgetDeviceSessionKeys } from '../../../shared/device-session-key';
 import { bindLiveKey, freshKey, heldKey, keepKey, type SessionView } from './trading-session';
 
-// The trading session's key signs orders as the person, so no page script may read it back as bytes. It is
-// kept in this tab's memory only, never in sessionStorage (or localStorage), which any script in the page can read.
-
-/** Every 64-hex run in `text`, at every offset, that is the private key for `address`: none may be found. */
 function keysFor(address: string, text: string): string[] {
   const found: string[] = [];
   for (const run of text.toLowerCase().match(/[0-9a-f]{64,}/g) ?? []) {
@@ -15,9 +11,7 @@ function keysFor(address: string, text: string): string[] {
       const candidate = `0x${run.slice(i, i + 64)}` as const;
       try {
         if (privateKeyToAccount(candidate).address.toLowerCase() === address) found.push(candidate);
-      } catch {
-        /* not a valid key */
-      }
+      } catch {}
     }
   }
   return found;
@@ -47,7 +41,6 @@ describe('the trading session key is never kept where page script can read it ba
     const bound = bindLiveKey('user-1', live(key.address), key);
     expect(bound).not.toBeNull();
     keepKey('user-1', { ...bound!, pendingOrder: { key: 'order:user-1:session:fam.1:1', intent: { kind: 'place_order' } } });
-    // The tab still signs with it.
     expect(heldKey('user-1')?.address).toBe(key.address);
     expect(privateKeyToAccount(heldKey('user-1')!.privateKey).address.toLowerCase()).toBe(key.address);
     expect(keysFor(key.address, everything(sessionStorage))).toEqual([]);

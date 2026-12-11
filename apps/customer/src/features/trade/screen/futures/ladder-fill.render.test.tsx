@@ -1,8 +1,4 @@
 // @vitest-environment happy-dom
-// The perp desk's book ladder trades through the ticket (J-charts-desk-14 #4): a price picked on the ladder fills
-// the ticket as a limit order at that price, on the side it meets (an ask buys, a bid sells), at the ladder's size, and
-// opens the ticket's own review; nothing is prepared, signed or sent before the review's confirm. Long and Short with the
-// ladder's size are its market-buy and market-short: they fill the side and size on a market ticket and open no review.
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -20,7 +16,6 @@ const { ASOF, mockState, preview, bestPrices, run, holdInView } = vi.hoisted(() 
   mockState: { markets: [], best: { bid: '89990', ask: '90000' }, unpolled: [] } as {
     markets: VenueMarket[];
     best: { bid: string | null; ask: string | null };
-    /** Contracts whose best-price poll has not answered yet: only the fresh read at review knows their price. */
     unpolled: string[];
   },
   preview: vi.fn(),
@@ -29,16 +24,15 @@ const { ASOF, mockState, preview, bestPrices, run, holdInView } = vi.hoisted(() 
   holdInView: vi.fn(() => () => {}),
 }));
 
-// Bringing the ticket into view holds it there while the desk above it loads: every path to the ticket uses it.
 vi.mock('../../../../shared/hold-in-view', () => ({ holdInView }));
 
-// ETH-PERP's book sits far from BTC-PERP's, so a worst price carried over from the other contract shows.
 const bestOf = (symbol: string) => (symbol === 'ETH-PERP' ? { bid: '2999', ask: '3000' } : mockState.best);
 
-// The daily loss limit's read (J-derivatives-35) needs a session, which this desk has none of: the limit reads as off.
 vi.mock('../../risk/daily-loss-source', async (original) => ({
   ...(await original<typeof import('../../risk/daily-loss-source')>()),
   useDailyLoss: () => ({ status: 'empty' }),
+  useCoolDown: () => ({ status: 'empty' }),
+  useTradeLimit: () => ({ status: 'empty' }),
 }));
 vi.mock('../../venue/shared-read', async (original) => ({
   ...(await original<typeof import('../../venue/shared-read')>()),
@@ -152,7 +146,6 @@ beforeEach(() => {
   preview.mockReset();
   run.mockReset();
   holdInView.mockClear();
-  // The review reads the best price fresh: here it answers as the poll does.
   bestPrices.mockReset();
   bestPrices.mockImplementation(async (symbol: string) => ({
     ok: true,
@@ -198,7 +191,6 @@ async function press(b: HTMLButtonElement) {
 function render() {
   root = createRoot(host);
   const mounted = root;
-  // The perp desk's frame hands the chart column its `toTicket`; here the frame keeps the parts and draws the ticket.
   const frame = (p: DeskParts) => {
     parts = p;
     return p.ticket;
@@ -258,8 +250,6 @@ describe('a price picked on the perp desk’s book ladder', () => {
     expect(review()).toBeNull();
     expect(run).not.toHaveBeenCalled();
   });
-  // The ladder's side keys are its market-buy and market-short: a limit price typed earlier is never carried
-  // into them. The ticket turns to Market at the worst price svc-trade bounds a market sell by; nothing is reviewed or sent.
   it('Short from a limit ticket with a typed price turns the ticket to a market short at its worst price, not the old limit price', async () => {
     render();
     await chooseType('Limit');
@@ -267,7 +257,6 @@ describe('a price picked on the perp desk’s book ladder', () => {
     await toTicket('sell', { size: '0.003' });
     expect(chosenType()).toBe('market');
     expect(ticketField('Price')).toBeNull();
-    // 89990 × (1 − 0.005) = 89540.05, up toward the market on the 1 tick: the bound on a market sell.
     expect(ticketField('Worst price (slippage limit)').value).toBe('89541');
     expect(ticketField('Size (BTC)').value).toBe('0.003');
     expect(button(ticket(), 'Review short')).toBeTruthy();
@@ -336,7 +325,6 @@ describe('the book’s starting size', () => {
     [...host.querySelectorAll('[data-testid="perps-book-price"]')].find((p) => p.textContent === text)!.querySelector('button')!;
   const bookKey = (name: string) => host.querySelector<HTMLButtonElement>(`[data-testid="venue-book-tape"] [aria-label="${name}"]`)!;
 
-  // 10 USDC takes 17 lots at the best bid, 62,499: the size shown, which an ask places too; at 58,000 it takes 18.
   it.each([
     ['62,500', 'buy', '62500', '0.00017'],
     ['62,499', 'sell', '62499', '0.00017'],
@@ -348,7 +336,6 @@ describe('the book’s starting size', () => {
       expect(bookSize().value).toBe('0.00017');
       await press(price(text));
       expect(preview.mock.calls[0]![1]).toMatchObject({ side, type: 'limit', price: at, amount });
-      // As the venue does: an order worth less than 10 USDC is refused.
       run.mockImplementation(async (order: { price: string; amount: string }) => ({
         kind: 'outcome',
         outcome: {
@@ -376,8 +363,6 @@ describe('the book’s starting size', () => {
   });
 });
 
-// A second chart in its own link group shows another market; its book's Long and Short prepare that market's
-// ticket, never the desk's ticket on the market it already had.
 describe('Long and Short on a second chart’s book, on another market', () => {
   const ETH: VenueMarket = { ...BTC, symbol: 'ETH-PERP', baseAsset: 'ETH', mark: { known: true, value: '3000' } };
   const layersOn = (market: VenueMarket) => ({ toTicket: parts!.toTicketOn(market) });

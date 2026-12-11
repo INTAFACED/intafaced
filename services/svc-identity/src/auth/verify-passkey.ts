@@ -1,10 +1,3 @@
-/**
- * Verify a passkey via @simplewebauthn/server so a later place can require it.
- * Refuse if no enrolled credential. No invented challenge — the library mints it.
- * RP id/origin come from the caller, never a localhost default. Every place that reads the stamp is a security change
- * (API keys, recovery codes, sessions), so only the passkeys that answer for `security_change` are offered and accepted
- * (passkey-purposes.ts, I-signin-sessions-10).
- */
 import {
   generateAuthenticationOptions,
   verifyAuthenticationResponse,
@@ -23,7 +16,6 @@ import {
 } from './webauthn.js';
 import { requireOrigin, requireRpId, sqlPasskeyChallenges, type PasskeyRp, type StoredPasskey } from './enroll-passkey.js';
 
-/** Zod wire → library JSON. Missing extensions stay empty. */
 export function toAuthenticationResponseJSON(input: {
   id: string;
   rawId: string;
@@ -162,10 +154,6 @@ export async function verifyPasskey(
     throw new VerifyPasskeyError('WebAuthn challenge expired or already used', 'auth.webauthn_invalid');
   }
 
-  // Verify and advance the counter in one transaction under a row lock, so two
-  // concurrent assertions cannot both pass on the same counter, and a racing
-  // enrol or unenrol is never overwritten (a removed passkey stays removed).
-  // The ceremony is pure crypto; the challenge was already taken above.
   return transaction(sql, async (tx) => {
     const locked = await tx<Array<{ webauthn_creds: unknown }>>`
       SELECT webauthn_creds FROM users WHERE id = ${userId} FOR UPDATE
@@ -191,7 +179,6 @@ export async function verifyPasskey(
   });
 }
 
-/** One assertion: who asks, from where, against which challenge, for which stored passkey, with which response. */
 type Assertion = {
   rpId: string;
   origins: string[];
@@ -200,10 +187,7 @@ type Assertion = {
   response: AuthenticationResponseJSON;
 };
 
-/**
- * An ML-DSA-65 passkey's assertion, verified by webauthn.ts: the library verifies ML-DSA only through WebCrypto, which
- * Node 22 lacks. Same origin, RP, challenge, user-verification and counter checks as the library path.
- */
+/** External: the library verifies ML-DSA only through WebCrypto, which Node 22 lacks. */
 async function mlDsaAssertion({ rpId, origins, challenge, current, response }: Assertion): Promise<number> {
   try {
     const { newCounter } = await verifyAssertionHere({ rpID: rpId, rpName: rpId, origin: origins }, challenge, current, {

@@ -1,20 +1,4 @@
 #!/usr/bin/env node
-/**
- * A pull request that changes a judge's brief shows what the change does to its score (project-state#2972). The CI
- * review's REVIEW.md and the proof reader's READ.md have real cases beside them (brief-cases.mjs); a change to either
- * brief needs, in the body at the start of a line and outside code, the totals brief-cases printed for the brief
- * before the change and after it:
- *
- *   Brief-score: review old bad 2 of 12, controls 9 of 9
- *   Brief-score: review new bad 3 of 12, controls 9 of 9
- *
- * It checks that the lines are there and well formed, and that old and new count the same cases; it cannot check that
- * the numbers came from a real run. CI runs the default branch's copy from the `gates` job of ci.yml, so a pull request
- * cannot loosen the rule it is judged by. The body is read from the API when GH_TOKEN, REPO and PR_NUMBER are set (so
- * re-running the job reads an edited body), else from PR_BODY.
- *
- *   node tooling/ci/brief-score-guard.mjs [--base-ref origin/main]
- */
 import { execFileSync } from 'node:child_process';
 import { realpathSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -25,7 +9,6 @@ import { countCall } from './api-count.mjs';
 export const BRIEF_PATHS = { review: 'tooling/ci/ci-review/REVIEW.md', read: 'tooling/ci/test-judge/READ.md' };
 export const SCORE_LINE = /^Brief-score: (review|read) (old|new) bad (\d+(?:\.\d+)?) of (\d+), controls (\d+) of (\d+)$/;
 
-/** The verdict for the files a pull request changes and its body: { ok, lines }. */
 export function judge(changed, body) {
   const touched = Object.entries(BRIEF_PATHS).filter(([, p]) => changed.includes(p));
   if (!touched.length) return { ok: true, lines: [] };
@@ -57,7 +40,6 @@ async function bodyFromEnv() {
     headers: { authorization: `Bearer ${GH_TOKEN}`, accept: 'application/vnd.github+json', 'user-agent': 'brief-score-guard' },
   });
   countCall(res);
-  // A refusal stops here; the guard fails closed rather than judge a body it could not read.
   if (!res.ok) throw new Error(`reading pull request ${PR_NUMBER}'s body: ${res.status} ${await res.text()}`);
   return (await res.json()).body ?? '';
 }

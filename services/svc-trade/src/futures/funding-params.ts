@@ -1,12 +1,3 @@
-/**
- * Owner funding parameters and index source lists, versioned per market (D-instruments-01).
- *
- * Every field is nullable and null means blank. Blank is never zero: the computer names the blank fields and
- * refuses the period with `trade.funding_rate_unset`. Nothing in this file has a default magnitude.
- *
- * Rows are append-only (0080). The current row is the highest version; no row at all is version "0" with every
- * field blank.
- */
 import type { Sql } from 'postgres';
 import { parseAmount } from '@intafaced/ledger-client';
 import { TradeOpsError } from '../admin/common.js';
@@ -15,19 +6,12 @@ import type { IndexParams, IndexSourceConfig } from './index-construction.js';
 export const FUNDING_RATE_UNSET = 'trade.funding_rate_unset';
 
 export interface FundingParams {
-  /** Interest component per period, signed decimal string. Added to the premium. */
   readonly baseComponent: string | null;
-  /** Absolute cap on the period rate, positive decimal string. */
   readonly cap: string | null;
-  /** Seconds between premium samples. */
   readonly cadenceSeconds: number | null;
-  /** Share of samples dropped from EACH tail before averaging, in bps (0 to 4999). 0 is a stated choice, not blank. */
   readonly trimRatioBps: number | null;
-  /** Fewest valid samples a period may close on. */
   readonly minSamples: number | null;
-  /** Length of a funding period in seconds. Needed by the scheduled job to place the window; not by the formula. */
   readonly periodSeconds: number | null;
-  /** An instant a period boundary falls on (ISO). Needed with periodSeconds. */
   readonly periodAnchor: string | null;
 }
 
@@ -41,7 +25,6 @@ const BLANK_FUNDING_PARAMS: FundingParams = {
   periodAnchor: null,
 };
 
-/** Fields the formula needs. The window fields are checked separately by the job that places the window. */
 export function missingFundingParams(params: FundingParams): string[] {
   const out: string[] = [];
   if (params.baseComponent == null) out.push('baseComponent');
@@ -99,7 +82,6 @@ function intIn(value: number | null | undefined, label: string, min: number, max
   return value;
 }
 
-/** Validate and normalise an operator-supplied parameter set. Blank stays blank. */
 export function validateFundingParams(input: FundingParams): FundingParams {
   let baseComponent: string | null = null;
   if (input.baseComponent != null) {
@@ -192,7 +174,7 @@ function presentParams(row: ParamsRow): FundingParamsVersion {
   };
 }
 
-export function emptyParamsVersion(marketId: string): FundingParamsVersion {
+function emptyParamsVersion(marketId: string): FundingParamsVersion {
   return {
     marketId,
     version: '0',
@@ -230,7 +212,7 @@ interface SourcesRow {
   created_at: Date;
 }
 
-export function emptySourcesVersion(marketId: string): IndexSourcesVersion {
+function emptySourcesVersion(marketId: string): IndexSourcesVersion {
   return {
     marketId,
     version: '0',

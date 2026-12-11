@@ -1,11 +1,3 @@
-/**
- * `useDrawings(host, bars, options)`: the drawing state of one chart. It places, selects, drags, erases and brushes drawings
- * on the workbench chart the host gives it, keeps the undo history, and stores the document on this device.
- *
- * Coordinates: a click or a pointer position is turned into a bar (the loaded bar nearest the time there) and a decimal
- * price at the tick size; with magnet on, the price snaps to that bar's open, high, low or close within the sensitivity.
- * The points are stored as bar times and decimal prices; the canvas only ever sees them re-planned for the current view.
- */
 import { useMemo, useReducer, useRef, useState } from 'react';
 import {
   useAttributeChanges,
@@ -57,10 +49,6 @@ import { DrawingsPrimitive } from './primitive';
 import { deviceStorage, drawingsKey, readDoc, writeDoc } from './store';
 import { isCursorTool, toolKind, type ToolId } from './tools';
 
-/**
- * What a check can read from the chart element: each drawing's pane, its painted lines, handles and texts (the font and
- * colour the canvas was given) in pixels from the chart's top left, and a price's height on the price pane.
- */
 interface DrawnReadback {
   readDrawnLines?: () => Array<{
     id: string;
@@ -70,20 +58,16 @@ interface DrawnReadback {
     texts: Array<{ text: string; x: number; y: number; font: string; colour: string }>;
   }>;
   readPriceY?: (price: number) => number | null;
-  /** Each pane's index, top and height in the chart element's pixels, as the drawings read them. */
   readPaneBoxes?: () => Array<{ index: number; top: number; height: number }>;
 }
 
-/** One pane of the chart as laid out now: its index, its top and height in the chart element's pixels, and its scale. */
 interface PaneBox {
   index: number;
   top: number;
   height: number;
-  /** The series whose scale gives the pane's values: the main series on the price pane, the pane's first study series below. */
   series: ChartSeries | null;
 }
 
-/** The panes of a host, top to bottom. Without the library's pane list (a test host), the whole element is the price pane. */
 function paneBoxes(host: ChartHost): PaneBox[] {
   const panes = typeof host.chart.panes === 'function' ? host.chart.panes() : [];
   const rects: Array<{ index: number; rect: DOMRect; series: ChartSeries | null }> = [];
@@ -94,8 +78,6 @@ function paneBoxes(host: ChartHost): PaneBox[] {
     const series = index === 0 ? host.main : ((typeof pane.getSeries === 'function' ? pane.getSeries() : [])[0] ?? null);
     rects.push({ index, rect: el.getBoundingClientRect(), series });
   }
-  // Heights are measured from the price pane's own top, which the chart element's pixels start at (the library reads the
-  // price pane in the element's own pixels); an indicator pane's top is its distance below that.
   const origin = rects.find((r) => r.index === 0)?.rect.top ?? host.element.getBoundingClientRect().top;
   const boxes: PaneBox[] = rects.map(({ index, rect, series }) => ({ index, top: rect.top - origin, height: rect.height, series }));
   if (boxes.length === 0) boxes.push({ index: 0, top: 0, height: Number.POSITIVE_INFINITY, series: host.main });
@@ -103,7 +85,7 @@ function paneBoxes(host: ChartHost): PaneBox[] {
 }
 
 /**
- * A pointer's position in an element's pixels, read the way the chart's crosshair reads it, so a drawing lands where the
+ * External: A pointer's position in an element's pixels, read the way the chart's crosshair reads it, so a drawing lands where the
  * crosshair reads. The chart reads a mouse or pen from the browser's mouse events, whose page position the browser
  * gives in whole pixels (Chromium cuts the fraction off: a pointer at 595.5 is a mouse event at 595), and a touch from touch
  * events, whose position keeps its fraction. A pointer event keeps the fraction for every kind, so a chart that starts on a
@@ -116,19 +98,14 @@ function chartPixel(e: Pick<PointerEvent, 'clientX' | 'clientY' | 'pointerType'>
   return { x: x - rect.left, y: y - rect.top };
 }
 
-/** The pane under a height in the chart element: the price pane above the first pane's top, the last one below the end. */
 function paneAt(boxes: readonly PaneBox[], y: number): PaneBox {
   for (const box of boxes) if (y >= box.top && y < box.top + box.height) return box;
   return y < (boxes[0]?.top ?? 0) ? boxes[0]! : boxes[boxes.length - 1]!;
 }
 
-/** The magnet's sensitivity in pixels: a UI default, shown in the panel. Blank (null) turns the magnet off. */
 const MAGNET_SENSITIVITY_DEFAULT = 8;
-/** Distance in pixels a brush stroke samples its next point at. */
 const BRUSH_STEP_PX = 3;
-/** A press that travels more than this many pixels is a pan or a drag, never a click. */
 const PAN_SLOP_PX = 5;
-/** The marks the studies write on the chart element when they lay out their indicator panes. */
 const STUDY_PANE_MARKS = ['data-study-panes', 'data-study-pane-layout'] as const;
 
 type Translate = (key: string, vars?: Record<string, string>) => string;
@@ -137,24 +114,15 @@ export interface DrawingsOptions {
   userId: string | null;
   workbench: string;
   symbol: string;
-  /** The market's tick size as a decimal string. */
   tickSize: string;
-  /** Owner-set limits. Blank refuses. */
   limits: DrawingLimits;
   magnetSensitivityPx?: number | null;
-  /** Defaults to this device's local storage; tests pass their own. */
   storage?: Pick<Storage, 'getItem' | 'setItem'> | null;
-  /**
-   * Kept with the account instead of on this device (the perp desk): the drawings as the account holds them, and the
-   * write of each committed change, which answers whether the account stored it. Read once, when the tools mount.
-   */
   account?: AccountDrawings;
-  /** Whether a new drawing snaps to the bars' prices, as the desk kept it (read once, when the tools mount), and its keeping. */
   snap?: KeptSnap;
   newId?: () => string;
 }
 
-/** Drawings kept with the account: what it holds, and a write that says whether it was stored. */
 export interface AccountDrawings {
   doc: DrawingDoc;
   save: (doc: DrawingDoc) => Promise<boolean>;
@@ -166,18 +134,14 @@ export interface KeptSnap {
 }
 
 export interface DrawingsApi {
-  /** The document as it is shown (a drag in progress is shown before it is committed). */
   doc: DrawingDoc;
   tool: ToolId;
   setTool(tool: ToolId): void;
   selectedId: string | null;
   select(id: string | null): void;
   selected: Drawing | null;
-  /** The hint for the tool in use (what to click next). */
   hint: string;
-  /** The last refusal, in plain words, until the next action. */
   notice: string | null;
-  /** The typed code of an owner-limit note (OWNER_VALUE_UNSET, OWNER_VALUE_UNAVAILABLE), or null. */
   noticeCode: string | null;
   clearNotice(): void;
   canUndo: boolean;
@@ -191,7 +155,6 @@ export interface DrawingsApi {
   setText(id: string, text: string): void;
   setTextValue(text: string): void;
   textValue: string;
-  /** The size and colour a new text takes, and the change of a placed text's size or colour. */
   textSize: number;
   setTextSize(size: number): void;
   textTone: Tone;
@@ -202,7 +165,6 @@ export interface DrawingsApi {
   magnet: boolean;
   setMagnet(on: boolean): void;
   magnetAvailable: boolean;
-  /** The tool stays picked after each drawing, until another is. */
   continuous: boolean;
   setContinuous(on: boolean): void;
   checked: readonly string[];
@@ -212,12 +174,9 @@ export interface DrawingsApi {
   hideAll(): void;
   hiddenAll: boolean;
   clearAll(): void;
-  /** False when the last write to this device failed: the drawings stay on screen and can be saved again. */
   saved: boolean;
   retrySave(): void;
-  /** The drawings as the tree lists them, all of them (hidden ones too). */
   drawings: readonly Drawing[];
-  /** A drawing's figures as lines: Fibonacci levels, position risk and reward, measure bars and price difference. */
   figures(drawing: Drawing): string[];
 }
 
@@ -227,7 +186,6 @@ const reduceHistory = (h: History<DrawingDoc>, action: Action): History<DrawingD
 
 const defaultId = () => `dr-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
 
-/** The copy key of each refusal, and the typed code a refusal about an owner limit carries (as the grid's notes do). */
 const REFUSAL_KEY = {
   'cap-unset': 'Refused cap-unset',
   'cap-loading': 'Refused cap-loading',
@@ -252,7 +210,6 @@ const REFUSAL_KEY = {
 
 const OWNER_VALUE_UNAVAILABLE = 'trade.chart.owner_value_unavailable' as const;
 
-/** The typed code for a refusal caused by an owner limit: unset is the owner's blank, unavailable is a failed read. */
 const REFUSAL_CODE: Partial<Record<ModelRefusal | Refusal, string>> = {
   'cap-unset': OWNER_VALUE_UNSET,
   'brush-cap-unset': OWNER_VALUE_UNSET,
@@ -265,7 +222,6 @@ const isPointRefusal = (value: unknown): value is Refused => typeof value === 'o
 
 export function useDrawings(host: ChartHost | null, bars: readonly Candle[], options: DrawingsOptions): DrawingsApi {
   const { t: copyT } = drawingsCopy.useCopy();
-  // Keys are checked where they are written (the catalogue); the canvas labels pass computed keys through this one type.
   const t = copyT as unknown as Translate;
   const storage = options.storage !== undefined ? options.storage : deviceStorage();
   const storageKey = drawingsKey(options.userId, options.workbench, options.symbol);
@@ -288,7 +244,6 @@ export function useDrawings(host: ChartHost | null, bars: readonly Candle[], opt
   const [textTone, setTextTone] = useState<Tone>('text');
   const [notice, setNoticeText] = useState<string | null>(null);
   const [noticeCode, setNoticeCode] = useState<string | null>(null);
-  /** Show a note; a note about an owner limit carries its typed code, and any other note carries none. */
   const setNotice = (text: string | null, code: string | null = null) => {
     setNoticeText(text);
     setNoticeCode(text === null ? null : code);
@@ -297,20 +252,15 @@ export function useDrawings(host: ChartHost | null, bars: readonly Candle[], opt
   const [saved, setSaved] = useState(true);
 
   const primitive = useMemo(() => new DrawingsPrimitive(), []);
-  /** One primitive per indicator pane that holds a series, attached to that series, keyed by the pane's index. */
   const panePrims = useRef(new Map<number, { primitive: DrawingsPrimitive; series: ChartSeries }>());
-  /** The pane the drawing being placed is on (its first click's pane). */
   const draftPaneRef = useRef(0);
   const barTimes = useMemo(() => bars.map((b) => Math.floor(b.t / 1000)), [bars]);
   const draftRef = useRef<Pt[]>([]);
   const cursorRef = useRef<{ x: number; y: number } | null>(null);
-  /** The pixel a brush stroke last sampled a point at (the next is taken a few pixels on). Its own: the pointer's latest
-   * position (`cursorRef`) is written on every move, before the stroke's own handler reads it. */
   const brushPxRef = useRef<{ x: number; y: number } | null>(null);
   const suppressClickRef = useRef(false);
   const magnet = magnetOn && sensitivity !== null;
 
-  // Handlers read the latest render through this ref, so the chart subscriptions never go stale.
   const latest = useRef({
     doc,
     tool,
@@ -351,7 +301,6 @@ export function useDrawings(host: ChartHost | null, bars: readonly Candle[], opt
     setNotice(key ? latest.current.t(key) : latest.current.t('Refused bad-price'), REFUSAL_CODE[reason] ?? null);
   };
 
-  /** Commit one step to the history (one placed drawing, one drag, one deletion). */
   const commitDoc = (next: DrawingDoc) => {
     liveRef.current = null;
     setLive(null);
@@ -367,22 +316,15 @@ export function useDrawings(host: ChartHost | null, bars: readonly Candle[], opt
     return true;
   };
 
-  /** The panes as laid out now (the price pane alone before the chart is ready). */
   const boxes = (): PaneBox[] => {
     const h = latest.current.host;
     return h ? paneBoxes(h) : [{ index: 0, top: 0, height: Number.POSITIVE_INFINITY, series: null }];
   };
-  /** The pane at a height in the chart element, or the given pane (a placement or a drag stays on its own pane). */
   const boxFor = (y: number, pane?: number): PaneBox | null => {
     const all = boxes();
     return pane === undefined ? paneAt(all, y) : (all.find((b) => b.index === pane) ?? null);
   };
 
-  /**
-   * The chart point under a pixel: the nearest loaded bar and the decimal value at that height on the pane's own scale (the
-   * price on the price pane, the indicator's value on an indicator pane), at the tick size. On the price pane the magnet
-   * snaps to the bar's open, high, low or close.
-   */
   const pointAt = (x: number, y: number, pane?: number): Pt | Refused => {
     const L = latest.current;
     const h = L.host;
@@ -406,17 +348,12 @@ export function useDrawings(host: ChartHost | null, bars: readonly Candle[], opt
     return { time: L.barTimes[index]!, price };
   };
 
-  /** What is under a pixel: the drawings of the pane at that height, hit in that pane's pixels. */
   const hitAt = (x: number, y: number) => {
     const box = boxFor(y);
     if (!box || box.index === 0) return primitive.hit(x, y - (box?.top ?? 0));
     return panePrims.current.get(box.index)?.primitive.hit(x, y - box.top) ?? null;
   };
 
-  /**
-   * Keep one primitive on each indicator pane that holds a series. A pane whose series changed (the studies were drawn
-   * again) gets its primitive moved to the new series; a pane that is gone loses its primitive.
-   */
   const syncPanes = () => {
     const h = latest.current.host;
     const want = new Map<number, ChartSeries>();
@@ -425,9 +362,7 @@ export function useDrawings(host: ChartHost | null, bars: readonly Candle[], opt
       if (want.get(index) === entry.series) continue;
       try {
         entry.series.detachPrimitive(entry.primitive);
-      } catch {
-        /* The series is already removed with its pane. */
-      }
+      } catch {}
       panePrims.current.delete(index);
     }
     for (const [index, series] of want) {
@@ -483,7 +418,6 @@ export function useDrawings(host: ChartHost | null, bars: readonly Candle[], opt
     setNotice(null);
   };
 
-  // Placement: one click per point; the drawing completes when it has the points it needs.
   const finishPlacement = (kind: DrawingKind, variant: PatternVariant | undefined, points: Pt[]) => {
     const L = latest.current;
     const drawing = makeDrawing(newId(), kind, points, {
@@ -531,7 +465,6 @@ export function useDrawings(host: ChartHost | null, bars: readonly Candle[], opt
     }
     const kind = toolKind(current);
     if (!kind || kind.kind === 'brush') return;
-    // The first click picks the pane; the drawing's other points are read on that same pane.
     if (draftRef.current.length === 0) {
       const pane = boxFor(y)?.index ?? 0;
       if (!allowedOnPane(kind.kind, pane)) {
@@ -548,8 +481,6 @@ export function useDrawings(host: ChartHost | null, bars: readonly Candle[], opt
     placePoint(kind.kind, kind.variant, at);
   };
 
-  // Pointer work on the chart element: dragging a handle or the whole drawing, and brush strokes. Each element and chart
-  // starts with no gesture and no press.
   type Drag =
     | {
         mode: 'handle' | 'middle';
@@ -575,7 +506,6 @@ export function useDrawings(host: ChartHost | null, bars: readonly Candle[], opt
     setDraft([]);
     g.session.drag = null;
     freeze(g, false);
-    // The cancel listener stays until the next release or cancel, as it always has.
     g.unfollow(['pointermove', 'pointerup']);
     if (stroke.length >= 2) {
       const L = latest.current;
@@ -669,8 +599,6 @@ export function useDrawings(host: ChartHost | null, bars: readonly Candle[], opt
       setLive(next.doc);
       refreshPrimitive();
     },
-    // A cancelled gesture (the browser takes a touch for scrolling) ends like a release, but commits nothing: the drag or the
-    // stroke is dropped, the chart is unfrozen, and the press is forgotten so no later release places a point.
     onCancel: (_e, g) => dropGesture(g),
     onUp: (e, g) => {
       g.unfollow();
@@ -704,7 +632,6 @@ export function useDrawings(host: ChartHost | null, bars: readonly Candle[], opt
         dropGesture(g);
         return;
       }
-      // A press starts a fresh gesture: a click that follows is only a placement if the pointer did not travel.
       suppressClickRef.current = false;
       g.session.downAt = { x: e.clientX, y: e.clientY };
       if (e.button !== 0) return;
@@ -767,8 +694,6 @@ export function useDrawings(host: ChartHost | null, bars: readonly Candle[], opt
       }
       g.follow();
     },
-    // A click is taken on release, not from the chart's click event: the chart drops a click that follows another within
-    // a moment, and a placed point must not depend on that. A pan or a drag is never a click.
     onAnyUp: (e, g) => {
       const pressed = g.session.downAt;
       g.session.downAt = null;
@@ -777,7 +702,6 @@ export function useDrawings(host: ChartHost | null, bars: readonly Candle[], opt
       const { x, y } = local(g, e);
       handleClick(x, y);
     },
-    // A cancelled press is no click: nothing is left waiting for a release.
     onAnyCancel: (_e, g) => {
       g.session.downAt = null;
       suppressClickRef.current = true;
@@ -785,11 +709,8 @@ export function useDrawings(host: ChartHost | null, bars: readonly Candle[], opt
     onStop: (g) => freeze(g, false),
   });
 
-  // While a drawing tool is active, the browser must not take a touch for scrolling: the drawing gets the gesture.
   useTouchAction(host?.element, isCursorTool(tool) ? null : 'none');
 
-  // Pointer moves over the chart update the preview of a drawing being placed. They are read in the chart element's pixels,
-  // like the clicks, so a preview on an indicator pane is read on that pane.
   useEventListener<PointerEvent>(host?.element, 'pointermove', (e) => {
     cursorRef.current = chartPixel(e, (e.currentTarget as HTMLElement).getBoundingClientRect());
     if (draftRef.current.length > 0) refreshPrimitive();
@@ -799,23 +720,16 @@ export function useDrawings(host: ChartHost | null, bars: readonly Candle[], opt
     if (draftRef.current.length > 0) refreshPrimitive();
   });
 
-  // The studies draw their indicator panes on the same host and mark the element when they do: each change gets the
-  // indicator panes' primitives attached again, so drawings on a pane come back with it. When the element goes, every
-  // pane's primitive is taken off.
   useAttributeChanges(host?.element, STUDY_PANE_MARKS, refreshPrimitive, () => {
     const prims = panePrims.current;
     for (const entry of prims.values()) {
       try {
         entry.series.detachPrimitive(entry.primitive);
-      } catch {
-        /* The series is already removed with its pane. */
-      }
+      } catch {}
     }
     prims.clear();
   });
 
-  // The primitive is attached to the main series; a new main series (a chart style change) attaches it again. It is
-  // painted whenever what is drawn changes.
   const tickSize = options.tickSize;
   const scene = useMemo(
     () => ({ doc, selectedId, tool, barTimes, tickSize, main: host?.main, magnet, textSize, textTone }),
@@ -825,11 +739,8 @@ export function useDrawings(host: ChartHost | null, bars: readonly Candle[], opt
     scene,
     paint: refreshPrimitive,
     onAttach: (el, main) => {
-      // The pane the drawings are drawn in, read from the library: the main series' pane, the price pane (0).
       const element = el as HTMLElement & DrawnReadback;
       element.dataset.drawingsPane = String(main.getPane().paneIndex());
-      // Read on demand (nothing is written per frame), so a check can measure what is drawn: each drawing's pane, its painted
-      // lines, handles and texts in pixels from the chart's top left, and the height a price is drawn at on the price pane.
       element.readDrawnLines = () => {
         const h = latest.current.host;
         const tops = new Map((h ? paneBoxes(h) : []).map((b) => [b.index, b.top]));
@@ -868,11 +779,9 @@ export function useDrawings(host: ChartHost | null, bars: readonly Candle[], opt
     },
   });
 
-  // Keyboard: Delete removes the selection, Ctrl+Z and Ctrl+Y or Ctrl+Shift+Z move through history, Escape cancels a placement.
   useEventListener<KeyboardEvent>(typeof window === 'undefined' ? null : window, 'keydown', (e) => {
     const target = e.target as HTMLElement | null;
     if (target && typeof target.closest === 'function' && target.closest('input, textarea, select, [contenteditable="true"]')) return;
-    // A dialog on top (the clear-all confirmation) owns the keys: nothing under it is deleted or undone.
     if (document.querySelector('[role="alertdialog"], [role="dialog"]')) return;
     const L = latest.current;
     const mod = e.ctrlKey || e.metaKey;
@@ -897,7 +806,6 @@ export function useDrawings(host: ChartHost | null, bars: readonly Candle[], opt
     }
   });
 
-  // Save each committed change to this device or the account. A failed write is shown, never dropped.
   const save = (key: string, value: DrawingDoc): boolean => {
     if (!account) return writeDoc(storage, key, value);
     void account.save(value).then((ok) => {

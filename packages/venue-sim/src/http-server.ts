@@ -30,121 +30,6 @@ import type { TestVenueTypedData } from './signing.js';
 import { loadTestInstruments } from './instruments.js';
 import { TEST_VENUE_FIGURE_STALE_AFTER_MS, TestVenueSimulator, type SimMarketConfig, type WeightCaller } from './simulator.js';
 
-/**
- * THE TEST VENUE SIMULATOR OVER LOOPBACK HTTP — one `TestVenueSimulator` as an outside process, so "venue down" is a
- * real outside failure and svc-trade reaches it the way it will reach a real venue (services/svc-trade
- * src/venue/http-user-venue.ts).
- *
- * JSON in and out, every Amount as a decimal string and every time as ISO (`encodeVenueWire`). Every route is a POST
- * with a JSON body except `GET /health` and `GET /venue`. A `VenueRefusalError` answers 422 `{ refusal }`; a body
- * that does not parse answers 400. Routes:
- *
- *   GET  /health, GET /venue                         descriptor, chain id, label TEST, and the deposit route (or null)
- *   POST /markets {account|null}, /preview {account,intent}, /prepare {account,signer,intent},
- *        /submit {prepared,signature}, /balances|/open-orders|/positions|/agents {account},
- *        /order-history {account}, /order-by-client-id {account,venueClientOrderId}, /fills {account,since}, /withdrawal {account,nonce}, /deposits {account}, /deposit-routes {},
- *        /builder-fee-approval {account,builder}, /builder-totals {builder}, /builder-claims {builder},
- *        /builder-account-mode {builder}   the address's account mode and the mode required to accrue builder fees
- *        /leverage {account,symbol}, /leverage-change {account,symbol,leverageBps,marginMode},
- *        /isolated-margin {account,symbol}, /margin-change {account,nonce}, /account-summary {account}, /account-history {account,range}, /account-mode {account}, /vaults, /vault-holdings {account}, /book {symbol,depth},
- *        /position-mode {account,symbol}   the position mode the account holds one perpetual in (J-derivatives-05 #3)
- *        /fee-status {account?}   the published fee tiers, and with an account its tier, counted volume and rates
- *        /sub-accounts {account}, /transfer {account,nonce}   (UserVenueSubAccountReads, on the main account)
- *        /market-margin {account,symbol}                  the owner's balance in a market deployer's own margin account
- *        /settlements {account,since}                     the account's settlements in a deployer's halt or a split
- *        /scheduled-cancel {account}                      the account's scheduled cancel (J-cex-spot-07): its time and last firing
- *        /liquidation-status {account,symbol}, /liquidations {account,since}, /deleverages {account,since}   (J-derivatives-07)
- *        /insurance-fund {}, /adl-rules {}, /liquidation-alerts {symbol|null,limit}   public, no account
- *   TEST controls (never part of UserVenue):
- *   POST /test/deposit {account,asset,amount,depositRef}   idempotent by depositRef
- *   POST /test/deposit-route {asset, route: {network,how} | null}   the venue's route for an asset its bridge does not take
- *        /test/deficit {account,asset,amount,lossRef}     a loss past margin booked as a deficit: the balance may go below zero
- *        /test/stake {account,asset,amount,stakeRef}      a TEST stake: free into locked, reported in the balance's lockedBy.staked
- *        /test/switches {venueDown?,unlistPerpetuals?,declaredAgentPermissionReach?,amendsInPlace?,movesTriggersInPlace?,cancelsPerAction?,scheduledCancelMinLeadMs?,tradesSignedBy?,withdrawalFee?,networkFee?,withdrawalArrivalSeconds?,withdrawalsHeld?,depositExplorerTxUrl?,otherFeesUnpublished?,builderModeRequirementUnpublished?,crossTiersUnpublished?}   each fee a MaybeKnown<Amount>
- *        /test/account-mode {account,mode?,actionsToday?,unreported?,refuseSwitch?}   the account's mode (J-derivatives-29),
- *                                                         the day's action count, the mode withheld from reads, a mode
- *                                                         switch the venue refuses with that reason (null: takes it)
- *        /staking, /staking-account {account}             the venue's staking terms, and one account's staking (J-cex-spot-21)
- *        /test/staking-published {rewardRate?,tiers?}     the venue withholds its staking reward rate or discount tiers, or publishes them again
- *        /test/staking {account,passLockUp?,passQueue?,reward?,fillPending?}   one account's staking, moved as the venue's
- *                                                         clock or the venue would (a lock-up passed, the queue arrived, a
- *                                                         reward paid, withdrawals queued up to the venue's limit)
- *        /test/vault-lockup {account,vault}               the venue's clock passes one account's lock-up in one vault
- *                                                         (J-derivatives-31 #5); every other position keeps its own
- *        /test/account-switches {owner,down?,loseAnswers?,dropAnswers?,failAfterSend?,failBeforeApply?,submitDelayMs?,holdAccountReads?,refuseTriggerMoves?,refuseClose?}   one owner's account only, so a journey can
- *                                                         take the venue away from its own person and no one else's:
- *                                                         `down` refuses every call on that owner's account venue_down
- *                                                         (and the read of its account mode as a builder);
- *                                                         `loseAnswers` applies the next N submits and answers each
- *                                                         `definite: false` (timeout); `dropAnswers` answers the next N
- *                                                         submits `definite: false` (timeout) and applies none of them;
- *                                                         `failAfterSend` applies the next N
- *                                                         submits and answers each HTTP 500; `failBeforeApply` answers the
- *                                                         next N submits HTTP 500 and applies nothing (a venue at its
- *                                                         request limit: the answer is lost and the order rests as it
- *                                                         was); `submitDelayMs` holds each submit
- *                                                         that long (at most 30 s) before the venue applies it;
- *                                                         `holdAccountReads` holds `/positions` and `/open-orders` reads
- *                                                         for this owner until switched back to `false`, stamping `asOf`
- *                                                         on release (and reports currently waiting counts in `heldReads`;
- *                                                         J-derivatives-33 #3);
- *                                                         `refuseTriggerMoves` (the venue's reason, or null) refuses each
- *                                                         move of a resting stop or take profit, nothing moved: in place,
- *                                                         or the new order placed for one (its client order key
- *                                                         `trigger-move:`) where the venue moves none in place;
- *                                                         `refuseClose` {symbol,reason} refuses every reduce-only order
- *                                                         on that market definitely, in the reason's words, applying
- *                                                         nothing (null: takes them again; J-derivatives-33 #4)
- *        /test/requests {owner?}                          count of non-`/test/` requests the TEST venue received (whole
- *                                                         venue, or one owner), with `writes` (`/preview`, `/prepare`,
- *                                                         `/submit`) separated from reads; counts rejected and malformed
- *                                                         sends too
- *        /test/settle-withdrawals [{account,nonce}]: every pending withdrawal (or only that one) is done
- *        /test/set-mark {symbol,price}   the mark moves; a trigger order it crosses fires
- *        /test/set-index {symbol,price}                   a perpetual's TEST index (oracle) price, as the venue publishes it
- *        /test/market-triggers {symbol,sources}           the prices a perpetual's trigger orders may be judged on ([]: none)
- *        /test/attached-exits {symbol,on}                 whether the venue links an exit to its entry on that market
- *        /test/pull-ladder {symbol,side: 'bid'|'ask'}     the TEST makers cancel that side of the market's seeded ladder
- *        /test/ladder-mid {symbol,price}               the TEST makers rest that market's seeded ladder again around price (its mid)
- *        /test/builder-claim {builder}                     the builder claims every unclaimed builder fee into its own account
- *        /test/fills {since}                              every account's fills since a time, with its account
- *        /test/history-kept {symbol,fillsFrom?,candlesFrom?}   the venue keeps that market's fills (every account's) or its
- *                                                         candles only from that time on, as a venue keeps a bounded
- *                                                         history (Hyperliquid: the newest 10,000 fills, 5,000 candles);
- *                                                         null keeps all again (J-portfolio-18 #3 #7)
- *        /test/seed                                       TEST makers rest a two-sided ladder on BTC-USDC, BTC-PERP, ETH-PERP, XAU-PERP,
- *                                                         XSTK-PERP and XSTD-PERP
- *        /test/lose-answers {account,count}               the account's next `count` submits apply, answer not definite
- *        /test/expire-agent {account,agentAddress}        the agent's expiry passes now (it stays listed, expired)
- *        /test/market-status {symbol,status}             the market's own state: trading|halted|cancel_only|delisted|null
- *        /test/market-limits {symbol,maxOrderQty?,maxOrderNotional?,minOrderNotional?,priceBandBps?,maxOpenOrders?}
- *                                                         decimal strings (the cap a whole number), or null for "not
- *                                                         reported"; a key left out keeps that rule
- *        /test/market-fees {symbol,makerFeeBps,takerFeeBps}   decimal bps, or null for "not published"; a spot maker rate
- *                                                         below zero is the venue's rebate (J-cex-spot-10 #4)
- *        /test/fee-tier-update {owner}                     the venue's next update of that owner's fee tier, from its fills
- *        /test/market-add {symbol,baseAsset,quoteAsset,maxOrderQty,maxOrderNotional,minOrderNotional?,priceBandBps?,
- *                          maxOpenOrders?,assetClass?}   one more TEST cash spot market, tick 0.1, lot 0.001, no ladder,
- *                                                         TEST_SPOT_RULES unless named (null: not published); refused
- *                                                         if already listed; `assetClass` 'crypto'|'equity' is the class
- *                                                         the venue publishes for it (unset: none)
- *        /test/feed {symbol,state: 'live'|'stale'}        an oracle market's feed goes stale (the oracle stops) or live
- *        /test/session {symbol,state: 'open'|'off_hours',published?}  a stock perpetual's home market closes (the
- *                                                         venue's off-hours mode applies) or opens again; `published:
- *                                                         false` publishes none of its off-hours words, `true` all again
- *        /test/market-leverage {symbol,maxLeverageBps}    the most leverage the venue now allows on a perpetual
- *        /test/open-interest-cap {symbol,capSize}         the deployer's cap on a market's open interest (base units, or null)
- *        /test/deployer-halt {symbol}                     the deployer halts the market: orders cancelled, positions settled
- *                                                         at the mark; /test/market-status trading resumes it
- *        /test/insurance-fund {published}                 the venue publishes its TEST insurance fund, or none (it still runs it)
- *        /test/adl-rules {version,text} | {published: false}   the auto-deleveraging rules the venue publishes now, or none
- *        /test/deleverage {account,symbol,price}          the venue's auto-deleveraging closes that account's position at price
- *        /test/split {symbol,ratio}                       a TEST split: orders cancelled, positions settled at the mark, the
- *                                                         market reopened at once with its mark divided by the ratio
- *
- * TEST ONLY: `startTestVenueServer` refuses to start unless APP_ENV is exactly `dev` or `test`, and binds loopback.
- */
-
 import { TEST_SPOT_RULES } from './instruments/shared.js';
 export { TEST_SPOT_RULES };
 
@@ -154,12 +39,6 @@ const rates = (maker: string, taker: string) =>
     takerFeeBps: { known: true, value: parseAmount(taker) },
   }) as const;
 
-/**
- * The TEST venue's published fee tiers (J-cex-spot-10 #2 #6), counted on 30 days of the account's own fills in USDC. The
- * base tier names the BTC markets' published rates; an account the venue placed in the base tier pays each market's own.
- * The venue moves an account only at its next update (`/test/fee-tier-update`), as Hyperliquid updates tiers daily. Every
- * figure is TEST.
- */
 export const TEST_VENUE_FEE_TIERS = {
   tiers: [
     { name: 'TEST base', fromVolume: parseAmount('0'), spot: rates('1', '3.5'), perpetual: rates('1.5', '4.5') },
@@ -170,31 +49,18 @@ export const TEST_VENUE_FEE_TIERS = {
   volumeDays: 30,
 };
 
-/**
- * The stack's TEST markets, one file each in `./instruments/` (instruments.ts), in file-name order: BTC-USDC cash spot,
- * the BTC-PERP perpetual, ETH-USDC cash spot with no ladder (a market the venue lists that INTAFACED has not reviewed:
- * J-cex-spot-16), and each journey's own TEST perpetual, its file naming the journey. Every figure and word is TEST.
- */
 export const TEST_INSTRUMENTS = await loadTestInstruments();
 export const TEST_VENUE_MARKETS: readonly SimMarketConfig[] = TEST_INSTRUMENTS.map((i) => i.market);
 
-/** The markets `seed` rests a ladder on, each around its own price (SEED_LADDERS): those whose file names a ladder. */
 const LADDER_SYMBOLS: ReadonlySet<string> = new Set(TEST_INSTRUMENTS.filter((i) => i.ladder).map((i) => i.market.symbol));
 const MARKET_STATUSES: ReadonlySet<string> = new Set(['trading', 'limit_only', 'halted', 'cancel_only', 'delisted']);
 
-/**
- * The ladder `seed` rests on each market, five levels a side, around the market's own price: BTC around 60000, 10 apart,
- * 1 BTC each; XAU-PERP around its oracle price 2650, 0.5 apart, 1 XAU each; XSTK-PERP around its feed price 200, 0.1
- * apart, 1 XSTK each. TEST.
- */
 const SEED_LEVELS = 5;
-/** Each level's size, in the market's base asset, unless `seedTestVenue` is given its own `levelSize`. TEST. */
 const SEED_SIZE = '1';
 const SEED_LADDERS: Readonly<Record<string, { mid: Amount; step: Amount }>> = Object.fromEntries(
   TEST_INSTRUMENTS.flatMap((i) => (i.ladder ? [[i.market.symbol, i.ladder]] : [])),
 );
 
-/** A TEST key derived from a public name. It holds nothing anywhere but the simulator's memory. */
 function testMakerKey(name: string) {
   let key = makerKeys.get(name);
   if (!key) {
@@ -203,16 +69,10 @@ function testMakerKey(name: string) {
   }
   return key;
 }
-/** Each TEST maker's key, derived once: deriving it is a curve multiplication, and every maker action asked for it. */
 const makerKeys = new Map<string, ReturnType<typeof privateKeyToAccount>>();
 
 export interface TestVenueHttpOptions {
   readonly sim: TestVenueSimulator;
-  /**
-   * Where a wallet sends a token to fund its venue account on the TEST chain (chain-deposits.ts), or null when none. Its
-   * chain sender pays a withdrawal from that address on the route's chain, so `GET /venue` names the route's chain as
-   * where the venue pays a withdrawal (`withdrawalChainId`), and none with no route.
-   */
   readonly deposit?: UserVenueDepositRoute | null;
 }
 
@@ -224,14 +84,12 @@ function account(body: Record<string, unknown>): UserVenueAccount {
   return { venueId: a.venueId, owner: a.owner.toLowerCase(), subAccount: a.subAccount ?? null };
 }
 
-/** A read's `since`: an ISO time. */
 function sinceOf(body: Record<string, unknown>): Date {
   const since = body.since;
   if (!(since instanceof Date)) throw new VenueWireError('since is required (an ISO time)');
   return since;
 }
 
-/** A market read's `limit`: a whole number from 1 to 500. */
 function readLimit(body: Record<string, unknown>): number {
   const limit = body.limit;
   if (typeof limit !== 'number' || !Number.isInteger(limit) || limit < 1 || limit > 500)
@@ -239,7 +97,6 @@ function readLimit(body: Record<string, unknown>): number {
   return limit;
 }
 
-/** A candle read's `limit` and optional times: either a plain limit (1..720) or `{ limit, since?, openBefore? }`. */
 function readCandleQuery(body: Record<string, unknown>): { readonly limit: number; readonly since?: Date; readonly openBefore?: Date } {
   const raw = 'query' in body ? body.query : body;
   if (typeof raw === 'number') {
@@ -262,7 +119,6 @@ function readCandleQuery(body: Record<string, unknown>): { readonly limit: numbe
   };
 }
 
-/** A decoded wire amount (the request's `amount` fields arrive as bigints): required. */
 function amountIn(body: Record<string, unknown>): Amount {
   const v = body.amount;
   if (typeof v !== 'bigint') throw new VenueWireError('amount is required (a decimal string)');
@@ -275,7 +131,6 @@ function str(body: Record<string, unknown>, key: string): string {
   return v;
 }
 
-/** A fee switch: `{ known: false }`, or `{ known: true, value: <decimal string> }` (decoded to an Amount). */
 function maybeKnownAmount(raw: unknown, key: string): MaybeKnown<Amount> {
   const v = raw as { known?: unknown; value?: unknown } | null;
   if (v && v.known === false) return { known: false };
@@ -283,7 +138,6 @@ function maybeKnownAmount(raw: unknown, key: string): MaybeKnown<Amount> {
   throw new VenueWireError(`${key} must be { known: false } or { known: true, value: "<decimal>" }`);
 }
 
-/** Signs and submits as a TEST maker. A refusal or a lost answer stops the seed loudly. */
 async function makerRun(sim: TestVenueSimulator, name: string, intent: VenueIntent): Promise<void> {
   const key = testMakerKey(name);
   const owner = key.address.toLowerCase();
@@ -302,7 +156,6 @@ async function makerRun(sim: TestVenueSimulator, name: string, intent: VenueInte
     throw new Error(`TEST seed: ${name} ${intent.kind} was not accepted: ${JSON.stringify(encodeVenueWire(outcome))}`);
 }
 
-/** One TEST maker action as `/test/ladder-mid` makes it: applied at once, unsigned (`testApplyUnsigned`). */
 async function makerQuick(sim: TestVenueSimulator, name: string, intent: VenueIntent): Promise<void> {
   const owner = testMakerKey(name).address.toLowerCase();
   const acct: UserVenueAccount = { venueId: sim.venue.id, owner, subAccount: null };
@@ -311,17 +164,10 @@ async function makerQuick(sim: TestVenueSimulator, name: string, intent: VenueIn
     throw new Error(`TEST ladder move: ${name} ${intent.kind} was not accepted: ${JSON.stringify(encodeVenueWire(outcome))}`);
 }
 
-/** How a TEST maker's action is sent: signed as any trader's (`makerRun`), or at once (`makerQuick`). */
 type MakerAct = typeof makerRun;
 
-/** A market's ladder mid moved by `/test/ladder-mid`, so a later `/test/seed` rests it around the same price. */
 const ladderMids = new WeakMap<TestVenueSimulator, Map<string, Amount>>();
 
-/**
- * Each seeded order's client key by its venue client order id, and the highest `again-N` each level has reached, so a
- * ladder move finds its own orders at once rather than deriving a thousand candidate ids a cancel: the desk bench times
- * a subscriber's book from the move, so the move itself is kept quick.
- */
 const seededKeys = new WeakMap<TestVenueSimulator, { byId: Map<string, string>; again: Map<string, number> }>();
 function seededKeysOf(sim: TestVenueSimulator) {
   let keys = seededKeys.get(sim);
@@ -332,7 +178,6 @@ function seededKeysOf(sim: TestVenueSimulator) {
   return keys;
 }
 
-/** A seeded key's venue client order id, hashed once per simulator and key: a ladder move asks for each a few times. */
 const cloids = new WeakMap<TestVenueSimulator, Map<string, string>>();
 function cloidOf(sim: TestVenueSimulator, clientOrderKey: string): string {
   let byKey = cloids.get(sim);
@@ -348,17 +193,8 @@ function cloidOf(sim: TestVenueSimulator, clientOrderKey: string): string {
   return id;
 }
 
-/** The ladder size each simulator was first seeded with, so `/test/seed` puts back the same ladder. */
 const seededLevelSize = new WeakMap<TestVenueSimulator, string>();
 
-/**
- * `symbols` limits it to those markets (a ladder move rests only its own); a level's search for its next client key
- * starts at the highest `again-N` it reached, since every key below that is spent.
- *
- * Fund two TEST makers and rest a two-sided ladder (`levelSize` of the base asset a level, default 1) on every market (one maker a side: the simulator offers opening
- * orders on one side of a perpetual per account). Idempotent: deposits by ref, orders by client key, so a second seed
- * adds nothing and a ladder level that was taken is not put back.
- */
 export async function seedTestVenue(
   sim: TestVenueSimulator,
   opts: { readonly levelSize?: string; readonly symbols?: ReadonlySet<string>; readonly act?: MakerAct } = {},
@@ -386,10 +222,8 @@ export async function seedTestVenue(
             kind: 'update_leverage',
             symbol: market.symbol,
             leverageBps: 100_000,
-            // Each market's own first mode: isolated, or cross where the market takes cross alone (XCRS-PERP).
             marginMode: market.marginModes[0] ?? 'isolated',
           });
-        // A market with its deployer's own margin account is margined there: the maker moves TEST collateral in, signed.
         if (market.marginAccount) {
           const margin = await sim.marketMargin(acct, market.symbol);
           if (margin.value.free < parseAmount('100000'))
@@ -409,8 +243,6 @@ export async function seedTestVenue(
       for (let level = 1; level <= SEED_LEVELS; level += 1) {
         const offset = ladder.step * BigInt(level);
         const price = side === 'bid' ? mid - offset : mid + offset;
-        // A level the maker still rests is kept. One the venue cancelled (a deployer's halt, a split) rests again under a
-        // new key, since a client order id names one order for good.
         const base = `order:test-maker-${name}:seed:${market.symbol}:${level}`;
         const from = keys.again.get(base) ?? 0;
         let clientOrderKey = from === 0 ? base : `${base}:again-${from}`;
@@ -443,12 +275,6 @@ export async function seedTestVenue(
   return { makers: [testMakerKey('bid').address.toLowerCase(), testMakerKey('ask').address.toLowerCase()], orders };
 }
 
-/**
- * TEST control: the TEST makers cancel both sides of a market's seeded ladder and rest it again around `mid`, so a book
- * follows a TEST mark that moved far (a fill no longer has to cross the old prices). The makers' cancels and orders are
- * applied at once, unsigned, and the book changes once for the whole move (`holdBookMoves`). `/test/seed` keeps the new
- * mid until it is moved again.
- */
 export async function moveTestLadder(sim: TestVenueSimulator, symbol: string, mid: Amount): Promise<number> {
   if (!LADDER_SYMBOLS.has(symbol)) throw new VenueWireError(`${symbol} has no TEST ladder`);
   if (compare(mid, ZERO) <= 0) throw new VenueWireError('price must be above zero');
@@ -462,10 +288,6 @@ export async function moveTestLadder(sim: TestVenueSimulator, symbol: string, mi
   });
 }
 
-/**
- * TEST control: the TEST makers cancel their seeded ladder on one side of a market (`bid`: every resting buy), so an
- * order that needs the other side finds no one; `/test/seed` rests it again. Signed cancels, as any trader's.
- */
 export async function pullTestLadder(sim: TestVenueSimulator, symbol: string, side: 'bid' | 'ask'): Promise<number> {
   return pullLadder(sim, { symbol, side, act: makerRun });
 }
@@ -485,7 +307,6 @@ async function pullLadder(
       seededKeysOf(sim).byId.get(order.venueClientOrderId) ??
       [...Array(SEED_LEVELS).keys()]
         .map((i) => `order:test-maker-${side}:seed:${symbol}:${i + 1}`)
-        // A level rested again after each move or pull (`seedTestVenue`), up to 200 times in one stack's life.
         .flatMap((base) => [base, ...[...Array(200).keys()].map((n) => `${base}:again-${n + 1}`)])
         .find((k) => venueClientOrderId(sim.venue.id, k) === order.venueClientOrderId);
     if (!key) continue;
@@ -495,35 +316,18 @@ async function pullLadder(
   return pulled;
 }
 
-/** One owner's TEST switches (`/test/account-switches`). Kept per simulator, never part of UserVenue. */
 export interface AccountSwitches {
   down: boolean;
-  /**
-   * The account's balance and position figures (b2 change 6): `live` (the default) sends each read with the venue's time
-   * now; `stale` sends it with a time older than the venue's declared limit (`TEST_VENUE_FIGURE_STALE_AFTER_MS`);
-   * `unknown` sends it with no time, so every figure reads "not known", never known at our read time.
-   */
   figures: 'live' | 'stale' | 'unknown';
   loseAnswers: number;
-  /** The next N submits are answered `definite: false` (timeout) and never applied: the request never reached the venue. */
   dropAnswers: number;
   failAfterSend: number;
-  /** The next N submits are answered HTTP 500 with nothing applied: the answer is lost and nothing changed. */
   failBeforeApply: number;
   submitDelayMs: number;
-  /**
-   * Holds `/positions` and `/open-orders` reads for this owner until switched back to `false` (J-derivatives-33 #3),
-   * so a journey can verify the app waits for the venue's read-back before reporting "All clear".
-   */
   holdAccountReads: boolean;
-  /**
-   * The venue's reason for refusing every move of a resting stop or take profit on this account (`move_trigger`, or the
-   * new order placed for a move under a `trigger-move:` key where none moves in place; J-derivatives-32 #4), answered as
-   * its definite refusal with nothing moved; null (the default) takes each move.
-   */
   refuseTriggerMoves: string | null;
-  /** Every reduce-only order on `symbol` is refused definitely with `reason`, applying nothing; null takes them. */
   refuseClose: { symbol: string; reason: string } | null;
+  fillsPage: number | null;
 }
 
 const ACCOUNT_SWITCHES = new WeakMap<TestVenueSimulator, Map<string, AccountSwitches>>();
@@ -533,7 +337,6 @@ interface HeldAccountRead {
   readonly path: HeldAccountReadPath;
   readonly release: () => void;
 }
-/** Safety ceiling for a held account read, so a crashed caller never leaks an open request forever. */
 const HOLD_ACCOUNT_READ_MAX_MS = 30_000;
 const HELD_ACCOUNT_READS = new WeakMap<TestVenueSimulator, Map<string, Set<HeldAccountRead>>>();
 
@@ -629,7 +432,6 @@ function switchesOf(sim: TestVenueSimulator, owner: string): AccountSwitches | n
   return ACCOUNT_SWITCHES.get(sim)?.get(owner.toLowerCase()) ?? null;
 }
 
-/** A balance or position read with the venue's time as the account's `figures` switch says (b2 change 6). */
 function figuresAsSwitched<T>(sim: TestVenueSimulator, owner: string, read: AsOf<T>): AsOf<T> {
   const mode = switchesOf(sim, owner)?.figures ?? 'live';
   if (mode === 'live') return read;
@@ -637,7 +439,6 @@ function figuresAsSwitched<T>(sim: TestVenueSimulator, owner: string, read: AsOf
   return { ...read, reportedAt: new Date(read.asOf.getTime() - 2 * TEST_VENUE_FIGURE_STALE_AFTER_MS) };
 }
 
-/** The owner a request acts on: its `account`, or the prepared action's account on a submit. */
 function ownerOf(body: Record<string, unknown>): string | null {
   const a = (body.account ?? (body.prepared as { account?: unknown } | undefined)?.account) as { owner?: unknown } | undefined;
   return a && typeof a.owner === 'string' ? a.owner.toLowerCase() : null;
@@ -662,6 +463,7 @@ function setAccountSwitches(
     holdAccountReads: false,
     refuseTriggerMoves: null,
     refuseClose: null,
+    fillsPage: null,
   };
   if (body.figures !== undefined) {
     if (body.figures !== 'live' && body.figures !== 'stale' && body.figures !== 'unknown') {
@@ -696,14 +498,18 @@ function setAccountSwitches(
     s.refuseTriggerMoves = why;
   }
   if (body.refuseClose !== undefined) s.refuseClose = refuseCloseOf(body.refuseClose);
+  if (body.fillsPage !== undefined) {
+    const n = body.fillsPage;
+    if (n !== null && !(typeof n === 'number' && Number.isInteger(n) && n >= 2 && n <= 2000))
+      throw new VenueWireError('fillsPage is a whole number 2 to 2000, or null');
+    s.fillsPage = n;
+  }
   all.set(owner, s);
   return { owner, ...s, heldReads: heldReadCounts(sim, owner) };
 }
 
-/** A field of a JSON object, or undefined. */
 const field = (value: unknown, key: string): unknown => (value !== null && typeof value === 'object' ? Reflect.get(value, key) : undefined);
 
-/** A `refuseClose` switch as sent: `{ symbol, reason }`, or null to take closes again. */
 function refuseCloseOf(raw: unknown): AccountSwitches['refuseClose'] {
   if (raw === null) return null;
   const symbol = field(raw, 'symbol');
@@ -713,7 +519,6 @@ function refuseCloseOf(raw: unknown): AccountSwitches['refuseClose'] {
   return { symbol, reason };
 }
 
-/** The venue's definite refusal of a submitted reduce-only order on the switched market (`refuseClose`); null for any other. */
 function closeRefusal(
   sim: TestVenueSimulator,
   body: Record<string, unknown>,
@@ -730,7 +535,7 @@ function closeRefusal(
   };
 }
 
-/** Light info reads that weigh 2 on Hyperliquid's rate-limit table (packages/venue-hyperliquid/src/core.ts `LIGHT_READS`). */
+/** External: Light info reads that weigh 2 on Hyperliquid's rate-limit table (packages/venue-hyperliquid/src/core.ts `LIGHT_READS`). */
 const LIGHT_WEIGHT_PATHS: ReadonlySet<string> = new Set([
   '/book',
   '/best-prices',
@@ -748,34 +553,20 @@ const LIGHT_WEIGHT_PATHS: ReadonlySet<string> = new Set([
   '/liquidation-status',
 ]);
 
-/** Request weight charged by strict real-venue mode for one HTTP path: 2 light, 20 heavy, 1 action, 0 TEST/health. */
 export function requestWeightOf(path: string): number {
   if (path === '/health' || path === '/venue' || path === '/book-stream' || path.startsWith('/test/')) return 0;
   if (path === '/prepare' || path === '/submit') return 1;
   return LIGHT_WEIGHT_PATHS.has(path) ? 2 : 20;
 }
 
-/**
- * The header a journey's own request carries (`journey`), so its weight is charged to the test runner's budget and
- * never to the app's: on Hyperliquid the test runner is another caller with its own limit.
- */
 export const WEIGHT_CALLER_HEADER = 'x-test-venue-caller';
 
-/** The weight caller a request's `WEIGHT_CALLER_HEADER` names: `journey`, or the app for anything else. */
 export function weightCallerOf(header: string | readonly string[] | undefined): WeightCaller {
   return header === 'journey' ? 'journey' : 'app';
 }
 
-/** Each read's name by its path (`USER_VENUE_READS`), as a venue's HTTP server routes it. */
 const READ_NAME_BY_PATH: ReadonlyMap<string, string> = new Map(Object.entries(USER_VENUE_READS).map(([name, spec]) => [spec.path, name]));
 
-/**
- * Strict real-venue mode: what the real venue's adapter refuses `not_offered` is refused here as its server refuses it
- * (packages/venue-hyperliquid http-server.ts, 422 `{ refusal }`): an action kind it does not build, at `/prepare`, in its
- * words; a read it has no method for, as "<venue> does not offer <read>". Refused at this door, where the app reaches
- * the venue: the venue's own TEST setup (`seedTestVenue`, the TEST makers) runs in-process, and a journey's own call
- * is the test runner checking the venue, not the app a tester uses, so neither is refused.
- */
 function notOfferedAt(
   sim: TestVenueSimulator,
   { path, body, caller }: { readonly path: string; readonly body: Record<string, unknown>; readonly caller: WeightCaller },
@@ -791,7 +582,6 @@ function notOfferedAt(
   return name && sim.notOffered.reads.some((read) => read === name) ? refused(`${sim.venue.displayName} does not offer ${name}`) : null;
 }
 
-/** One request's answer. Exported so a test can drive it without a socket. */
 export async function answerTestVenue(
   sim: TestVenueSimulator,
   method: string,
@@ -834,7 +624,6 @@ export async function answerTestVenue(
   try {
     const notOffered = notOfferedAt(sim, { path, body, caller });
     if (notOffered) throw notOffered;
-    // A builder address's own mode read names it as `builder`, so its owner's `down` switch takes that read away too.
     const owner = path.startsWith('/test/')
       ? null
       : path === '/builder-account-mode' && typeof body.builder === 'string'
@@ -856,7 +645,6 @@ export async function answerTestVenue(
     const refusedClose = path === '/submit' && mine?.refuseClose ? closeRefusal(sim, body, mine.refuseClose) : null;
     if (refusedClose) return [200, encodeVenueWire(refusedClose)];
     if (path === '/submit' && mine && mine.loseAnswers > 0) {
-      // Applied, then the answer is lost, as a timeout after the bytes reached the venue.
       await route({ sim, deposit }, path, body);
       mine.loseAnswers -= 1;
       return [200, encodeVenueWire({ definite: false, reason: 'timeout' })];
@@ -870,15 +658,12 @@ export async function answerTestVenue(
       return [500, { error: 'TEST venue error; the submit was not applied (TEST switch)' }];
     }
     if (path === '/submit' && mine && mine.failAfterSend > 0) {
-      // Applied, then the venue answers a 5xx: an error after the bytes reached the venue.
       await route({ sim, deposit }, path, body);
       mine.failAfterSend -= 1;
       return [500, { error: 'TEST venue error after the submit was applied (TEST switch)' }];
     }
     const prepared = body.prepared;
     const intent = prepared && typeof prepared === 'object' && 'intent' in prepared ? prepared.intent : null;
-    // A move in place, or, where the venue moves none in place, the new stop or target placed for it (svc-trade's
-    // protections.ts `move` keys it `trigger-move:`).
     const moving =
       !!intent &&
       typeof intent === 'object' &&
@@ -889,7 +674,6 @@ export async function answerTestVenue(
           typeof intent.clientOrderKey === 'string' &&
           intent.clientOrderKey.startsWith('trigger-move:')));
     if (path === '/submit' && mine?.refuseTriggerMoves && moving) {
-      // The venue's definite no to a move: nothing applied, the order resting as it was.
       const refusal = { venueId: sim.venue.id, code: 'venue_rejected', detail: mine.refuseTriggerMoves };
       return [200, encodeVenueWire({ definite: true, accepted: false, refusal, asOf: new Date() })];
     }
@@ -966,14 +750,17 @@ async function route(
     case '/fills': {
       const since = body.since;
       if (!(since instanceof Date)) throw new VenueWireError('since is required (an ISO time)');
-      return sim.fills(account(body), since);
+      const read = await sim.fills(account(body), since);
+      const size = switchesOf(sim, account(body).owner)?.fillsPage ?? null;
+      if (size === null || read.value.length <= size) return read;
+      const value = [...read.value].sort((a, b) => a.filledAt.getTime() - b.filledAt.getTime()).slice(0, size);
+      return { ...read, value, more: true };
     }
     case '/withdrawal':
       return sim.withdrawal(account(body), str(body, 'nonce'));
     case '/withdrawal-terms':
       return sim.withdrawalTerms(str(body, 'asset'));
     case '/deposit-routes': {
-      // The bridge's own asset takes the route the server publishes (`deposit`); the rest are the simulator's.
       const routes = await sim.depositRoutes();
       if (!deposit) return routes;
       const how = `The venue's deposit address on ${deposit.network ?? `chain ${deposit.chainId}`}`;
@@ -1043,7 +830,6 @@ async function route(
     }
     case '/scheduled-cancel':
       return sim.scheduledCancel(account(body));
-    // J-derivatives-07: a liquidation and its aftermath, as the venue reports them.
     case '/liquidation-status':
       return sim.liquidationStatus(account(body), str(body, 'symbol'));
     case '/liquidations':
@@ -1056,7 +842,6 @@ async function route(
       return sim.deleverages(account(body), sinceOf(body));
     case '/liquidation-alerts':
       return sim.liquidationAlerts(body.symbol === null || body.symbol === undefined ? null : str(body, 'symbol'), readLimit(body));
-    // ── TEST controls ──
     case '/test/deposit': {
       const amount = body.amount;
       if (typeof amount !== 'bigint') throw new VenueWireError('amount is required (a decimal string)');
@@ -1073,7 +858,6 @@ async function route(
       return { booked: sim.bookDeficit(account(body), str(body, 'asset'), amount as Amount, str(body, 'lossRef')), label: 'TEST' };
     }
     case '/test/deposit-route': {
-      // TEST: the venue's route for one asset its bridge does not take, in its own words; null withdraws it (J-wallet-24 #5).
       const given: unknown = body.route;
       if (given === null) sim.setAssetRoute(str(body, 'asset'), null);
       else if (typeof given === 'object' && !Array.isArray(given))
@@ -1191,7 +975,6 @@ async function route(
       };
     }
     case '/test/account-mode': {
-      // J-derivatives-29: the account's mode, its day's action count, a mode withheld from reads, a switch refused.
       const set: Parameters<TestVenueSimulator['testAccountMode']>[1] = {};
       if (body.mode !== undefined) {
         if (body.mode !== 'standard' && body.mode !== 'unified' && body.mode !== 'portfolio_margin')
@@ -1217,13 +1000,11 @@ async function route(
       return { label: 'TEST', ...(await sim.accountMode(account(body))) };
     }
     case '/test/vault-lockup': {
-      // J-derivatives-31 #5: the venue's clock passes the lock-up of one account's position in one vault.
       const vault = str(body, 'vault');
       const endedAt = sim.testVaultLockUpPassed(account(body), vault);
       return { label: 'TEST', lockUpEndsAt: endedAt.toISOString(), ...(await sim.vaultHoldings(account(body))) };
     }
     case '/test/staking-published': {
-      // J-cex-spot-21 #1: the venue withholds its reward rate or its discount tiers (false) or publishes them again (true).
       const set: { rewardRate?: boolean; tiers?: boolean } = {};
       for (const k of ['rewardRate', 'tiers'] as const) {
         const v: unknown = body[k];
@@ -1236,7 +1017,6 @@ async function route(
       return { label: 'TEST', ...(await sim.staking()) };
     }
     case '/test/staking': {
-      // J-cex-spot-21 #6 #7 #8 #9: one account's staking, as the venue's clock or the venue itself moves it.
       const given: unknown = body.reward;
       const reward: Record<string, unknown> | null =
         given !== null && typeof given === 'object' ? Object.fromEntries(Object.entries(given)) : null;
@@ -1270,7 +1050,6 @@ async function route(
     case '/test/builder-claim':
       return { claims: sim.claimBuilderFees(str(body, 'builder')), label: 'TEST' };
     case '/test/settle-withdrawals':
-      // With an `account` and a `nonce`, only that withdrawal settles (`done`), so one journey never settles another's.
       if (body.nonce !== undefined)
         return { settled: sim.settleWithdrawal(account(body), str(body, 'nonce'), 'done') ? 1 : 0, label: 'TEST' };
       return { settled: sim.settleWithdrawals(), label: 'TEST' };
@@ -1293,8 +1072,6 @@ async function route(
       sim.setIndex(str(body, 'symbol'), price as Amount);
       return { ok: true, label: 'TEST' };
     }
-    // J-derivatives-08: the TEST venue closes a perpetual's funding period now, publishes or withholds its funding, and
-    // publishes or withholds its index.
     case '/test/settle-funding':
       return { ...sim.settleFunding(str(body, 'symbol')), label: 'TEST' };
     case '/test/funding-published': {
@@ -1429,7 +1206,6 @@ async function route(
       const fee = (k: string): MaybeKnown<Amount> => {
         const v = body[k];
         if (v === null) return { known: false };
-        // A maker rebate is a maker rate below zero; a taker rate never is.
         if (typeof v !== 'bigint' || (v < 0n && k !== 'makerFeeBps'))
           throw new VenueWireError(`${k} is a decimal string of bps, or null for "not published"`);
         return { known: true, value: v as Amount };
@@ -1444,7 +1220,6 @@ async function route(
         if (typeof v !== 'bigint') throw new VenueWireError(`${k} is a decimal string or null`);
         return v as Amount;
       };
-      // The published rules (J-cex-spot-04): a key left out keeps the rule as it is, null takes it away.
       const rule = (k: string): Amount | null | undefined => (k in body ? limit(k) : undefined);
       sim.setMarketLimits(str(body, 'symbol'), {
         maxOrderQty: rule('maxOrderQty'),
@@ -1456,7 +1231,6 @@ async function route(
       return { ok: true, label: 'TEST' };
     }
     case '/test/price-band': {
-      // J-derivatives-02 #8: widen a market's dynamic price range with the venue's reason, or null to restore its usual band.
       const symbol = str(body, 'symbol');
       const width = body.widthBps;
       if (width === null) {
@@ -1561,9 +1335,7 @@ async function route(
         status: 'trading',
         maxOrderQty: cap('maxOrderQty'),
         maxOrderNotional: cap('maxOrderNotional'),
-        // TEST: the same spot builder-fee cap as BTC-USDC.
         builderFeeCapBps: { known: true, value: parseAmount('100') },
-        // The published rules: TEST_SPOT_RULES unless the body names its own (null: not published); strict real-venue mode leaves priceBandBps null by default.
         minOrderNotional: 'minOrderNotional' in body ? cap('minOrderNotional') : TEST_SPOT_RULES.minOrderNotional,
         priceBandBps: 'priceBandBps' in body ? cap('priceBandBps') : sim.realVenue ? null : TEST_SPOT_RULES.priceBandBps,
         maxOpenOrders: 'maxOpenOrders' in body ? openOrdersCap(body.maxOpenOrders) : TEST_SPOT_RULES.maxOpenOrders,
@@ -1596,7 +1368,6 @@ async function route(
   }
 }
 
-/** A TEST open-order cap from a body: a whole number above zero, or null for "not published". */
 function openOrdersCap(v: unknown): number | null {
   if (v === null) return null;
   if (typeof v !== 'number' || !Number.isInteger(v) || v <= 0)
@@ -1604,7 +1375,6 @@ function openOrdersCap(v: unknown): number | null {
   return v;
 }
 
-/** One open `/book-stream`: its market, depth, response, and the levels and sequence it last sent. */
 interface BookWatcher {
   readonly symbol: string;
   readonly depth: number;
@@ -1615,27 +1385,14 @@ interface BookWatcher {
 interface TradesWatcher {
   readonly symbol: string;
   readonly res: http.ServerResponse;
-  /** The newest trade id sent; undefined before the first event, null when the first event was empty. */
   newest: string | null | undefined;
-  /** The refusal last sent, until prints come again. */
   refused: string | null;
 }
 
-/** How many prints a trades stream sends first, and looks back through for new ones. */
 const TRADES_STREAM_HELD = 30;
 
-/** How often an open book stream sends a comment line when its book has not moved, so a dead link is noticed. */
 const BOOK_STREAM_KEEPALIVE_MS = 15_000;
 
-/**
- * `GET /book-stream?symbol=&depth=`: one market's book pushed as it moves, as server-sent events, so a reader
- * never polls `/book`. The first event is the book now; each later one is the book after a change, sent as the venue
- * makes it (`onBookMove`). After each call and each scheduled-cancel sweep every watched book is checked once more, so a
- * change that moved no sequence is still sent. Each `data:` line is what `/book` answers; a book the venue refuses to read
- * (down, an unknown market) is one `event: refusal` with the refusal, and the stream stays open for the book's return.
- * A change is sent as it happens, mid-call: a move that cancels and rests a ladder is pushed level by level, as a venue's
- * own feed sends it.
- */
 export class TestVenueBookStreams {
   readonly #watchers = new Set<BookWatcher>();
 
@@ -1665,7 +1422,6 @@ export class TestVenueBookStreams {
     void this.#send(w);
   }
 
-  /** Push every watched book that moved since its last event. */
   async check(): Promise<void> {
     await Promise.all([...this.#watchers].map((w) => this.#send(w)));
   }
@@ -1689,12 +1445,6 @@ export class TestVenueBookStreams {
   }
 }
 
-/**
- * `GET /trades-stream?symbol=`: one market's public prints pushed as they happen, as server-sent events. The first
- * event is the prints held now, oldest first (`[]` for none); each later one is the prints made since, oldest first,
- * sent when the venue's book moves (a match moves it) and after each call. A market the venue refuses to read is one
- * `event: refusal`, and the stream stays open.
- */
 export class TestVenueTradeStreams {
   readonly #watchers = new Set<TradesWatcher>();
 
@@ -1724,7 +1474,6 @@ export class TestVenueTradeStreams {
     void this.#send(w);
   }
 
-  /** Push every watched market's prints made since its last event. */
   async check(): Promise<void> {
     await Promise.all([...this.#watchers].map((w) => this.#send(w)));
   }
@@ -1752,7 +1501,6 @@ export class TestVenueTradeStreams {
   }
 }
 
-/** The HTTP handler for one simulator. Bodies are capped at 1 MiB. After each call, every open book stream sends the book if it moved. */
 export function testVenueHandler(
   sim: TestVenueSimulator,
   opts: {
@@ -1825,38 +1573,25 @@ export function testVenueHandler(
 export interface StartTestVenueOptions {
   readonly host: string;
   readonly port: number;
-  /** The RAW `process.env.APP_ENV`. Anything but `dev` or `test` refuses to start. */
   readonly appEnv: string | undefined;
-  /** The RAW `process.env.INTAFACED_BETA_POSTURE`: `test-networks` beside APP_ENV `staging` also lets a TEST venue run (the beta posture). */
   readonly betaPosture?: string;
   readonly chainId?: number;
   readonly clock?: () => Date;
-  /** The venue's id and name, so a stack can run two TEST venues side by side (J-derivatives-28). Defaults: the simulator's. */
   readonly id?: string;
   readonly displayName?: string;
-  /** The most orders it takes in one signed action (`place_orders`); default one per signature. */
   readonly ordersPerAction?: number;
-  /** True when it lowers a resting order in place (`amend_order`); default: changed by cancel-and-replace. */
   readonly amendsInPlace?: boolean;
-  /** The most orders it cancels in one signed action (`cancel_orders`); default: one cancel per signature. */
   readonly cancelsPerAction?: number;
-  /** The least time ahead it takes a scheduled cancel (`schedule_cancel`), in ms; default: no scheduled cancel offered. */
   readonly scheduledCancelMinLeadMs?: number;
-  /** The position modes it declares (default: one-way only), and whether it moves an open position between accounts. */
   readonly positionModes?: readonly ('one_way' | 'hedge')[];
   readonly positionMoves?: boolean;
-  /** The deposit route `GET /venue` names (the TEST chain's watcher is started by the caller, chain-deposits.ts). */
   readonly deposit?: UserVenueDepositRoute | null;
-  /** Strict real-venue mode, given what the real venue's adapter refuses (`SimOptions.realVenue`). */
   readonly realVenue?: UserVenueNotOffered;
-  /** Override the per-minute request-weight cap (null disables); defaults to `REAL_VENUE_WEIGHT_BUDGET_PER_MINUTE` when `realVenue` is true. */
   readonly weightBudgetPerMinute?: number | null;
 }
 
-/** How often the TEST venue checks its scheduled cancels between calls. */
 const SCHEDULED_CANCEL_SWEEP_MS = 250;
 
-/** Start the TEST venue on loopback. Refuses outside APP_ENV dev/test and on a non-loopback host. */
 export async function startTestVenueServer(
   opts: StartTestVenueOptions,
 ): Promise<{ server: http.Server; sim: TestVenueSimulator; url: string; books: TestVenueBookStreams; trades: TestVenueTradeStreams }> {
@@ -1868,7 +1603,6 @@ export async function startTestVenueServer(
     markets: TEST_VENUE_MARKETS,
     feeSchedule: TEST_VENUE_FEE_TIERS,
     chainId: opts.chainId,
-    // Each start names its claims apart: a restarted venue counts claims from one again, and our books key a claim by its id.
     claimIdPrefix: `sim-builder-claim-${Date.now().toString(36)}`,
     ...(opts.id ? { id: opts.id } : {}),
     ...(opts.displayName ? { displayName: opts.displayName } : {}),
@@ -1885,13 +1619,10 @@ export async function startTestVenueServer(
   const books = new TestVenueBookStreams(sim);
   const trades = new TestVenueTradeStreams(sim);
   const server = http.createServer(testVenueHandler(sim, { deposit: opts.deposit ?? null, books, trades }));
-  // A scheduled cancel fires on the venue's own clock, when nobody is talking to it (J-cex-spot-07 #3).
   const sweep = setInterval(() => {
     try {
       sim.runScheduledCancels();
-    } catch {
-      /* a TEST sweep that throws is tried again on the next tick */
-    }
+    } catch {}
     if (books.open > 0) void books.check();
     if (trades.open > 0) void trades.check();
   }, SCHEDULED_CANCEL_SWEEP_MS);

@@ -1,22 +1,7 @@
-/**
- * pay.plugins — TypeScript reference client (not Woo/Magento/OpenCart PHP).
- *
- * Harvest / LANE-CLOSEOUT: "Wrong stack; pay.plugins is residual craft on our
- * API" → one reference client whose tests fail when the public API contract
- * breaks, plus frozen webhook signature vectors.
- *
- * Merchants embed this shape in their storefront/backend. We do not ship three
- * CMS plugins; we ship the contract + vectors they all share.
- *
- * No money moves here. No second book. Amounts are always decimal strings.
- */
-
 import { createHmac } from 'node:crypto';
 
-/** Public REST base path (ADR pay.public-api / merchant quickstart). */
 export const PAY_PUBLIC_API_BASE = '/api/pay/v1';
 
-/** Scopes a merchant key may carry. */
 export type PayPluginScope = 'pay:read' | 'pay:write' | 'pay:refund';
 
 export type PayPluginKeyMode = 'live' | 'sandbox';
@@ -24,15 +9,12 @@ export type PayPluginKeyMode = 'live' | 'sandbox';
 export interface PayPluginClientOptions {
   /** Edge origin, e.g. https://pay.example.com — no trailing slash. */
   readonly baseUrl: string;
-  /** Raw API key (shown once at create). Never logged by this client. */
   readonly apiKey: string;
-  /** Optional fetch inject for tests. */
   readonly fetch?: typeof fetch;
 }
 
 export interface CreatePaymentBody {
   readonly merchantId: string;
-  /** Decimal string — never a JSON number. */
   readonly amount: string;
   readonly assetId: string;
   readonly method: string;
@@ -48,17 +30,12 @@ export interface PluginRequest {
   readonly body?: string;
 }
 
-/**
- * Build (do not send) a create-payment request with the public contract pins:
- * Authorization Bearer, Content-Type JSON, Idempotency-Key, decimal amount string.
- */
 export function buildCreatePaymentRequest(opts: PayPluginClientOptions, body: CreatePaymentBody, idempotencyKey: string): PluginRequest {
   if (!idempotencyKey.trim()) {
     throw new Error('pay.plugins: Idempotency-Key is required on money POSTs');
   }
   assertDecimalAmount(body.amount);
   const raw = JSON.stringify(body);
-  // Guard: JSON must not re-encode amount as a number.
   const parsed = JSON.parse(raw) as { amount: unknown };
   if (typeof parsed.amount !== 'string') {
     throw new Error('pay.plugins: amount must serialise as a JSON string');
@@ -149,14 +126,9 @@ export function buildCapturePaymentRequest(opts: PayPluginClientOptions, payment
 
 export interface RegisterWebhookEndpointBody {
   readonly merchantId: string;
-  /** Must be https — merchant-webhooks refuse http remotes. */
   readonly url: string;
 }
 
-/**
- * Build (do not send) webhook-endpoint registration.
- * Public REST step 3 — returns signing secret once on the wire; client does not invent secrets.
- */
 export function buildRegisterWebhookEndpointRequest(opts: PayPluginClientOptions, body: RegisterWebhookEndpointBody): PluginRequest {
   if (!body.merchantId.trim()) throw new Error('pay.plugins: merchantId required');
   assertHttpsWebhookUrl(body.url);
@@ -222,14 +194,12 @@ export function absoluteUrl(opts: PayPluginClientOptions, path: string): string 
   return `${base}${path.startsWith('/') ? path : `/${path}`}`;
 }
 
-/** Decimal string pin — money is never a JS number on the wire. */
 export function assertDecimalAmount(amount: string): void {
   if (typeof amount !== 'string' || !/^\d+(\.\d+)?$/.test(amount.trim())) {
     throw new Error(`pay.plugins: amount must be a non-negative decimal string, got ${JSON.stringify(amount)}`);
   }
 }
 
-/** Store plugins may only register https remotes (matches merchant-webhooks refuse path). */
 export function assertHttpsWebhookUrl(url: string): void {
   let parsed: URL;
   try {
@@ -242,17 +212,12 @@ export function assertHttpsWebhookUrl(url: string): void {
   }
 }
 
-/**
- * Verify an outbound merchant webhook delivery (ADR §2.4).
- * Header names match merchant-webhooks.ts: X-Intafaced-Signature + timestamp.
- */
 export function verifyMerchantWebhook(input: {
   readonly secret: string;
   readonly rawBody: string;
   readonly signatureHex: string | undefined;
   readonly timestampSeconds: string | undefined;
   readonly now?: Date;
-  /** Replay window. Owner-published — never invent 300. */
   readonly toleranceSeconds: number;
 }): boolean {
   const { secret, rawBody, signatureHex, timestampSeconds } = input;
@@ -270,7 +235,6 @@ export function verifyMerchantWebhook(input: {
   if (!/^[0-9a-f]+$/i.test(signatureHex)) return false;
   const expected = signMerchantWebhook(secret, timestampSeconds, rawBody);
   if (expected.length !== signatureHex.length) return false;
-  // Constant-time compare via hmac digest buffers.
   const a = Buffer.from(expected, 'hex');
   const b = Buffer.from(signatureHex, 'hex');
   if (a.length !== b.length) return false;
@@ -279,15 +243,10 @@ export function verifyMerchantWebhook(input: {
   return ok === 0;
 }
 
-/** Same construction as rails/webhook-signature.signPayload + merchant-webhooks. */
 export function signMerchantWebhook(secret: string, timestampSeconds: string, rawBody: string): string {
   return createHmac('sha256', secret).update(`${timestampSeconds}.${rawBody}`).digest('hex');
 }
 
-/**
- * Minimal live client: send a pre-built request. Tests inject fetch.
- * Production plugins call this after build* helpers.
- */
 export async function sendPluginRequest(opts: PayPluginClientOptions, req: PluginRequest): Promise<{ status: number; body: unknown }> {
   const fetchFn = opts.fetch ?? globalThis.fetch;
   if (!fetchFn) throw new Error('pay.plugins: fetch is not available');
@@ -300,8 +259,6 @@ export async function sendPluginRequest(opts: PayPluginClientOptions, req: Plugi
   let body: unknown = text;
   try {
     body = text ? JSON.parse(text) : null;
-  } catch {
-    // leave as text
-  }
+  } catch {}
   return { status: res.status, body };
 }

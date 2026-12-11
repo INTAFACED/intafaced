@@ -1,7 +1,5 @@
 import { defineCopy } from '../../shared/i18n';
 
-// The plan's usage view and its refusals (AL-limits-01, J-algo-dev-03 #6, #7 and #9). Counts, limits and names enter
-// through parameters.
 const en = {
   title: 'Usage and plan limits',
   intro: 'What this account holds, counted from what is stored, against the limits of its plan.',

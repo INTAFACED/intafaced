@@ -19,11 +19,6 @@ import { sweepOwnFunds, type OwnFundsSweepDeps } from './own-funds-sweep.js';
 import { tradeLedgerOver } from '../ledger-client.js';
 import type { RecipePoster } from '@intafaced/ledger-client/post-recipe';
 
-/**
- * Move own funds (OWNER 288 Q4; launch money model): our builder fees, claimed into our builder account at the TEST venue,
- * swept above the float to our TEST wallet, and posted once from the venue's own withdrawal record with its costs. TEST
- * keys and amounts only.
- */
 const a = parseAmount;
 const KEY = privateKeyToAccount(keccak256(toHex('intafaced TEST own-funds-sweep builder')));
 const BUILDER = KEY.address.toLowerCase();
@@ -54,7 +49,6 @@ const deps = (over: Partial<OwnFundsSweepDeps> = {}): OwnFundsSweepDeps => ({
   ...over,
 });
 
-/** `amount` of builder fees earned, claimed at the venue, and collected into our book. */
 async function collected(amount: string, n: number) {
   sim.deposit(builderAccount(), 'USDC', a(amount), `TEST-claim-${n}`);
   await ledger.post(
@@ -98,7 +92,6 @@ describe('sweepOwnFunds', () => {
     await collected('10', 1);
     const sent = await sweepOwnFunds(deps());
     expect(sent).toEqual({ status: 'sent', key: `own-funds-sweep:${sim.venue.id}:1` });
-    // 8 above the 2 float; the venue takes its 1 fee from what stays, and 0.25 of network fee from what arrives.
     expect(sim.pendingWithdrawals()).toHaveLength(1);
     expect(sim.pendingWithdrawals()[0]!.withdrawal).toMatchObject({ amount: a('8'), destination: WALLET.address });
     expect(await sweepOwnFunds(deps())).toMatchObject({ status: 'pending' });
@@ -110,10 +103,8 @@ describe('sweepOwnFunds', () => {
     expect(await bal(treasuryWallet(WALLET.walletId, 'USDC'))).toBe('-7.75');
     expect(await bal(ownFundsCostAccount('venue-withdrawal-fee', sim.venue.id, 'USDC'))).toBe('-1');
     expect(await bal(ownFundsCostAccount('network-fee', 'test-chain', 'USDC'))).toBe('-0.25');
-    // The book's builder account matches the venue's own figure.
     const free = (await sim.balances(builderAccount())).value.find((b) => b.asset === 'USDC')!.free;
     expect(formatAmount(free)).toBe('1');
-    // Nothing above the float now: no second sweep, no second post.
     expect(await sweepOwnFunds(deps())).toEqual({ status: 'nothing_above_float', held: a('1') });
     expect(ledger.journal().filter((t) => t.reason === 'treasury.own_funds.moved')).toHaveLength(1);
     expect(sim.pendingWithdrawals()).toEqual([]);
@@ -130,7 +121,6 @@ describe('sweepOwnFunds', () => {
     await collected('10', 1);
     sim.loseAnswersOn(builderAccount(), 1);
     expect(await sweepOwnFunds(deps())).toMatchObject({ status: 'sent' });
-    // The venue applied it (only its answer was lost): read back as pending, nothing new is prepared.
     expect(await sweepOwnFunds(deps())).toMatchObject({ status: 'pending' });
     expect(sim.pendingWithdrawals()).toHaveLength(1);
     expect(await store.count(sim.venue.id)).toBe(1);
@@ -143,7 +133,6 @@ describe('sweepOwnFunds', () => {
     sim.settleWithdrawal(pending!.account, pending!.nonce, 'done');
     expect(await sweepOwnFunds(deps())).toMatchObject({ status: 'held', reason: 'trade.own_funds_sweep_tx_unreported' });
     expect(ledger.journal().filter((t) => t.reason === 'treasury.own_funds.moved')).toHaveLength(0);
-    // Still open: no second sweep is started over it.
     expect(await sweepOwnFunds(deps())).toMatchObject({ status: 'held' });
     expect(await store.count(sim.venue.id)).toBe(1);
   });
@@ -195,6 +184,7 @@ describe('sweepOwnFunds', () => {
         if (body.type === 'userNonFundingLedgerUpdates') {
           return { ok: true, status: 200, text: async () => JSON.stringify(ledgerUpdates) };
         }
+        if (body.type === 'userAbstraction') return { ok: true, status: 200, text: async () => JSON.stringify('default') };
         return { ok: false, status: 400, text: async () => `unexpected info ${String(body.type)}` };
       }
       exchangeBodies.push(body);
@@ -260,6 +250,7 @@ describe('sweepOwnFunds', () => {
               text: async () => JSON.stringify({ balances: spotUsdc ? [{ coin: 'USDC', total: spotUsdc, hold: '0' }] : [] }),
             };
           }
+          if (body.type === 'userAbstraction') return { ok: true, status: 200, text: async () => JSON.stringify('default') };
           return { ok: false, status: 400, text: async () => `unexpected info ${String(body.type)}` };
         }
         exchangeBodies.push(body);
@@ -313,7 +304,6 @@ describe('sweepOwnFunds', () => {
     expect(sent).toEqual({ status: 'sent', key: `own-funds-sweep:${sim.venue.id}:1` });
     expect(sim.pendingWithdrawals()[0]!.withdrawal).toMatchObject({ asset: PERP_COLLATERAL_ASSET, amount: a('8') });
 
-    // If the venue reports a done withdrawal for an unexpected asset, the sweep holds and posts nothing.
     pay('0xperp1');
     const wrongAssetVenue = Object.assign(Object.create(Object.getPrototypeOf(sim)) as TestVenueSimulator, sim, {
       withdrawal: async (acct: UserVenueAccount, nonce: string) => {
@@ -328,7 +318,6 @@ describe('sweepOwnFunds', () => {
     });
     expect(ledger.journal().filter((t) => t.reason === 'treasury.own_funds.moved')).toHaveLength(0);
 
-    // With the matching venue withdrawal asset (USDC-PERP), it posts to the ledger's USDC accounts.
     expect(await sweepOwnFunds(deps())).toMatchObject({ status: 'posted', moved: '8' });
     expect(await bal(venueBuilderAccount(sim.venue.id, 'USDC'))).toBe('-1');
     expect(await bal(treasuryWallet(WALLET.walletId, 'USDC'))).toBe('-7.75');

@@ -1,33 +1,18 @@
-/**
- * Customer read of funding and spread opportunities (CB-execution-06).
- *
- * Wraps the same scan as the staff door (`oms-arbitrage.ts`, `@intafaced/execution-arb`) for two classes only:
- * `funding` and the cross-exchange `spread`. It is a READ: no order is planned, held or placed from here.
- *
- * Where the inputs come from is a port. This build wires none, so the read answers the allowlisted NotConnected
- * `feed.market` and shows no row. With a feed attached, every blank the scanner already refuses (empty book, blank
- * funding rate, missing or stale quote, blank owner freshness window) comes back as a refused row, never as an
- * invented spread, mid or rate.
- */
 import { EMPTY_BOOK_REFUSE } from '@intafaced/execution-arb';
 import type { SorCostTerms } from '@intafaced/venue-adapter';
 import { scanOmsExternalArb, type OmsArbOpportunityWire, type OmsArbQuoteInput, type OmsArbScanResultWire } from './oms-arbitrage.js';
 
-export const ARB_OPPORTUNITY_CLASSES = ['funding', 'spread'] as const;
+const ARB_OPPORTUNITY_CLASSES = ['funding', 'spread'] as const;
 export type ArbOpportunityClass = (typeof ARB_OPPORTUNITY_CLASSES)[number];
 
-/** Local for now; move to packages/contracts with the screen half (Contracts bot). */
 export const FEED_MARKET_NOT_CONNECTED = 'feed.market' as const;
 export const FEED_MARKET_NOT_CONNECTED_MESSAGE = 'Needs a market feed. It is switched off in this build.';
 
-/** What one feed read supplies for a symbol. Every number stays a decimal string or an owner value. */
 export type ArbOpportunityFeedRead = {
   readonly quotes: readonly OmsArbQuoteInput[];
   readonly costTermsByVenue: Readonly<Record<string, SorCostTerms>>;
   readonly inventory: { readonly prePositionedByVenue: Readonly<Record<string, boolean>> };
-  /** Owner freshness window. Null: every quote is stale (the scanner refuses). */
   readonly maxQuoteAgeMs: number | null;
-  /** Funding rate as a decimal string. Null or blank: the funding row refuses "not set". */
   readonly fundingRate: string | null;
 };
 
@@ -35,7 +20,6 @@ export interface ArbOpportunityFeed {
   read(symbol: string): Promise<ArbOpportunityFeedRead>;
 }
 
-/** Typed refusals of this read. Blank inputs never reach the scanner. */
 export const ARB_OPPORTUNITY_AMOUNT_UNSET = 'execution.arb.amount_unset' as const;
 export const ARB_OPPORTUNITY_SYMBOL_UNSET = 'execution.arb.symbol_unset' as const;
 export const ARB_OPPORTUNITY_FEED_UNAVAILABLE = 'execution.arb.feed_unavailable' as const;
@@ -51,11 +35,7 @@ export class ArbOpportunityError extends Error {
   }
 }
 
-/**
- * What a customer may see of a row refusal: a code and a plain label. The scanner's free-text detail, venue ids,
- * cost terms and all-in prices are staff data and never leave this module.
- */
-export const CUSTOMER_REFUSAL_LABELS = {
+const CUSTOMER_REFUSAL_LABELS = {
   funding_rate_unset: 'Funding rate not set',
   freshness_window_unset: 'Price freshness window not set',
   empty_book: 'No order book to compare',
@@ -79,7 +59,6 @@ export type CustomerRefusalCode = keyof typeof CUSTOMER_REFUSAL_LABELS;
 
 export type CustomerArbRefusal = { readonly code: CustomerRefusalCode; readonly label: string };
 
-/** Customer projection of one opportunity: the two legs by kind, the amount and the edge per unit. No venue, no cost. */
 export type CustomerArbOpportunity = {
   readonly legs: readonly [{ readonly side: 'buy'; readonly kind: string }, { readonly side: 'sell'; readonly kind: string }];
   readonly amount: string;
@@ -125,10 +104,6 @@ function customerOpportunity(o: OmsArbOpportunityWire): CustomerArbOpportunity {
   };
 }
 
-/**
- * Amount `0` is passed to the scanner as given (it is a deliberate value, not a blank); the scanner lists nothing
- * for it and the rows carry its refusal.
- */
 export async function readArbOpportunities(input: {
   readonly feed: ArbOpportunityFeed | undefined;
   readonly symbol: string;
@@ -165,8 +140,6 @@ export async function readArbOpportunities(input: {
       scanClass: scanClassFor(scanClass),
       fundingRate: scanClass === 'funding' ? read.fundingRate : undefined,
     });
-    // A blank owner window is "nobody set this", not "the feed is late": name it first so it
-    // is never masked by the scanner's stale_quote (review #5795 blocker 1).
     const windowUnset = read.maxQuoteAgeMs == null ? [refusal('freshness_window_unset')] : [];
     return {
       scanClass,

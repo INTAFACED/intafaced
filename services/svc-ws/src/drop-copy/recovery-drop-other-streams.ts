@@ -1,10 +1,3 @@
-/**
- * Drop all other drop-copy streams when a recovery code revokes the other sessions.
- * The recovered session's drop-copy stays. Refuse if the code is spent, missing,
- * or not one of the recovery hashes.
- * Not a redo of recovery-drop-other-streams (private /private/stream)
- * or recovery-mint-key-revoke-stream (drop-copy key revoke).
- */
 import { createHash } from 'node:crypto';
 
 export class RecoveryCodeDropCopyStreamError extends Error {
@@ -17,7 +10,6 @@ export class RecoveryCodeDropCopyStreamError extends Error {
   }
 }
 
-/** SHA-256 hex, same lookup key as a stored recovery code hash. Not a password hash. */
 export function hashRecoveryCode(code: string): string {
   return createHash('sha256').update(code).digest('hex');
 }

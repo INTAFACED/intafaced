@@ -94,7 +94,6 @@ function makePasskeySql(stored: StoredWebAuthnCredential): Sql {
     if (q.startsWith('select status from users where id =')) {
       return [{ status: 'active' }];
     }
-    // The new-device flow (trusted-devices.ts): no recent flows, then the waiting sign-in's row.
     if (q.includes('from auth_flows')) return [{ flows: 0, wrong: 0, oldest: null }];
     if (q.startsWith('insert into auth_flows')) return [{ id: FLOW_ID }];
     if (q.startsWith('insert into sessions')) {

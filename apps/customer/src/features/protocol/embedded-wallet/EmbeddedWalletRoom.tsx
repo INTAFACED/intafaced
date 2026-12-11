@@ -1,4 +1,3 @@
-// volt-room: /wallet/embedded
 import { useMemo, useState } from 'react';
 import { Button } from '@intafaced/ui/lit';
 import { Tag } from '@intafaced/ui/lit';
@@ -9,16 +8,6 @@ import { clientRefusal, codeOf, embeddedRefusal, providerName, useEmbeddedWallet
 import { VenueDeposit } from './VenueDeposit';
 import { TradingSession } from './TradingSession';
 import { localeDateTime } from '@intafaced/i18n/display';
-
-/**
- * /wallet/embedded (J-wallet-22, OWNER 237), on the flow template: the signed-in person gets their own self-custody
- * wallet with a passkey and no seed phrase. The room names the provider (where the key is kept), makes the passkey on
- * this device, and asks svc-protocol to have the provider make the person's one wallet; svc-protocol records only the
- * address and the provider's wallet id. Connecting to the venue reuses J-wallet-09's connection: the message is signed by
- * the wallet at the provider, after the person's passkey. Export and recovery are the provider's own, after the passkey;
- * the exported key is shown here, once (the provider refuses a second export: J-dex-protocol-08 #9), and never sent to INTAFACED. The trading session (J-wallet-22 #8, TradingSession.tsx): one
- * approval by this wallet, after the passkey, for a fresh session key on this device that trades and never withdraws.
- */
 
 export function EmbeddedWalletRoom() {
   const { t } = embeddedWalletCopy.useCopy();
@@ -77,7 +66,6 @@ export function EmbeddedWalletRoom() {
     if (status.resource.status === 'loading') return { kind: 'loading' };
     if (status.resource.status === 'failed') {
       const failure = status.resource.failure;
-      // A visitor from a blocked region: the refusal with its reason, and Create with a passkey, which is refused the same way.
       if (codeOf(failure) === 'denied.region_blocked')
         return { kind: 'ready', partial: { missing: refusal ?? embeddedRefusal(failure, null, t) } };
       return {
@@ -200,7 +188,6 @@ export function EmbeddedWalletRoom() {
             ) : null}
           </section>
           {wallet ? (
-            // Its own panel, beside the wallet's: Deposit to the venue (J-wallet-24).
             <VenueDeposit
               api={api}
               wallet={wallet}

@@ -1,19 +1,3 @@
-//! `collars.test.ts` (`services/svc-matching/src/engine/`), ported where the Rust has the behaviour. Each test is named
-//! after the TypeScript `it` it ports.
-//!
-//! `collars.ts` installs five engine calls, `applyCollar`, `collarBand`, `applyFatFinger`, `throttleCheck` and
-//! `enterSevereMarket`, each of which only refuses (`collar_unpublished`, `fat_finger_unpublished`,
-//! `throttle_unpublished`, `severe_market_unset`) while the owner's magnitudes are blank. No door, no other module and
-//! no binary path calls them, and the Rust engine has none of them: there is no collar band, fat-finger limit, throttle
-//! or severe-market mode to invent or to refuse. So the first four tests ("applyCollar refuses collar_unpublished",
-//! "collarBand / fat-finger / throttle refuse unpublished", "severe-market missing/false refuses severe_market_unset",
-//! "explicit severe-market still unpublished while magnitudes are blank") have nothing to call and are not ported.
-//! The caller's own per-order collar (`collar`, `min`, `max` on the order) is `collar.test.ts`'s, ported in
-//! `tests/order_rules.rs`.
-//!
-//! What the file also holds is ported: a normal submit still fills (no hidden halt), and the journal never holds a
-//! collar, fat-finger, throttle or severe-market record. The Rust holds the second more strongly: the journal's codec
-//! refuses to encode any of those kinds, so no file journal can grow one.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -66,7 +50,6 @@ fn order(id: &str, account: &str, side: Side) -> EngineOrder {
     )
 }
 
-/// `liveIds`: bids then asks of the market's existing book.
 fn live_ids(engine: &MatchingEngine) -> Vec<String> {
     let Some(book) = engine.existing_book(MARKET) else {
         return Vec::new();
@@ -130,7 +113,6 @@ fn journal_does_not_grow_a_fake_collar_record() {
         .collect();
     assert!(!kinds.iter().any(|k| FAKE_KINDS.contains(&k.as_str())));
 
-    // A cold start on the same journal: the one ask, nothing traded (`replay(...)` and `recovered`).
     let mut journal = MemoryJournal::new();
     for r in engine.journal().read().unwrap() {
         journal.append(&JournalCommand(r.0.clone())).unwrap();
@@ -140,7 +122,6 @@ fn journal_does_not_grow_a_fake_collar_record() {
     assert_eq!(live_ids(&recovered), vec![ASK.to_owned()]);
     assert_eq!(last_trade_price(&recovered), Some(Json::Null));
 
-    // No file journal can hold one: the codec refuses each kind.
     for kind in FAKE_KINDS {
         let record = JournalCommand(Json::obj([
             ("kind", Json::str(kind)),

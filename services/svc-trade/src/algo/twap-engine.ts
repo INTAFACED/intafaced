@@ -14,58 +14,27 @@ import type {
 } from './types.js';
 import { awaitingTrigger, POV_BASES, type PovBasis } from './types.js';
 
-/**
- * TWAP engine (D-S-04 v1) — schedule that emits child orders.
- *
- * No ledger posts. No parent holds. Children are placed only through the
- * injected `placeChild` port (TradeService.placeOrder in production).
- *
- * Cancel disposition (pinned): cancel in-flight children via `cancelChild`.
- * Status flips to cancelled only after every child cancel succeeds.
- *
- * Pause disposition (pinned): emit no further children; resume does not
- * re-run elapsed slices. Overdue slices re-space from the resume/outage
- * instant (ADR 2026-08-08): never more than one slice per sliceIntervalMs;
- * overdue work extends the schedule rather than bursting.
- */
-
-/** haltReason when cancel partially failed — resume refused until re-cancel. */
 export const CANCEL_INCOMPLETE_HALT = 'cancel_incomplete';
 
-/** haltReason when a trigger price was not reached within the engine's longest schedule life — nothing was placed. */
 export const TRIGGER_EXPIRED_HALT = 'trigger_expired';
 
-/** haltReason when the book moved past a chase's maximum distance: the child was cancelled once and nothing replaced it. */
 export const CHASE_MAX_DISTANCE_HALT = 'chase_max_distance';
 
-/** haltReason when a chase's time ran out with quantity unfilled: the resting child was cancelled. */
 export const CHASE_EXPIRED_HALT = 'chase_expired';
 
-/**
- * haltReason when a chase's time ran out while a child that left the book on a cancel the engine could not answer was
- * still short of fills: the engine may have matched it in full, so the chase placed nothing over it, and what it
- * bought is what its fills show.
- */
 export const CHASE_CHILD_UNACCOUNTED_HALT = 'chase_child_unaccounted';
 
-/** What the chase reads of its children: the summed fills of all of them and which are still resting. */
 export interface ChaseChildState {
   readonly filledQty: Amount;
   readonly openOrderIds: ReadonlySet<string>;
-  /**
-   * Children closed on a cancel the engine had no live order for, with fills short of their size: the engine may have
-   * matched them in full, and the taker's settlement not have written the fills yet. Nothing is placed over them.
-   */
   readonly unaccountedOrderIds: ReadonlySet<string>;
 }
 
-/** Whether `price` lies past `maxBps` of `start`, on the side a chase on `side` follows (up for a buy). */
 function beyondChaseDistance(side: OrderSide, start: Amount, price: Amount, maxBps: number): boolean {
   const moved = side === 'buy' ? price - start : start - price;
   return moved * 10_000n > start * BigInt(maxBps);
 }
 
-/** The furthest price a chase may rest at: `start` moved by `maxBps` in the direction it follows. */
 export function chaseFurthestPrice(side: OrderSide, start: Amount, maxBps: number): Amount {
   const span = (start * BigInt(maxBps)) / 10_000n;
   return side === 'buy' ? start + span : start - span;
@@ -89,46 +58,14 @@ export interface PlaceChildResult {
 
 export interface TwapEnginePorts {
   placeChild(req: PlaceChildRequest): Promise<PlaceChildResult>;
-  /**
-   * Whether the platform halted this parent's symbol (CB-ops-03). While halted the parent places nothing and keeps its
-   * place in the schedule; it runs again once resumed. Omit → never halted.
-   */
   platformHalted?(parent: TwapParent): Promise<boolean>;
-  /** Cancel disposition for in-flight children on parent cancel. */
   cancelChild(orderId: string): Promise<void>;
-  /**
-   * Best opposing price for band check + liquidity probe.
-   * Null / empty = no liquidity (record miss, do not invent fill).
-   */
   bestOpposingPrice(marketId: string, side: OrderSide): Promise<Amount | null>;
-  /** Mark feed. Null = halt (refuse invent). */
   markFor(marketId: string): Promise<AlgoQuotedMark | null>;
-  /**
-   * First accepted mark. The store writes it once. Called only after the
-   * mark gate accepts. Optional so a test engine that does not record an
-   * arrival still ticks.
-   */
   recordArrivalMark?(parentId: string, mark: AlgoQuotedMark): Promise<unknown>;
-  /**
-   * Non-seeded taker volume in [from, to). POV only.
-   * Omit or 0 → miss (never invent participation against an empty tape).
-   */
   intervalTakerVolume?(marketId: string, from: Date, to: Date): Promise<Amount>;
-  /**
-   * Resting quantity on the side of the book a child on `side` would take from (asks for a buy). POV with the
-   * opposite-side liquidity basis only; with a limit, only the levels the child could reach at it. Omit or 0 → miss (never
-   * invent a book).
-   */
   oppositeBookQty?(marketId: string, side: OrderSide, limitPrice: Amount | null): Promise<Amount>;
-  /**
-   * Chase only: summed fills of these child orders and which of them still rest. Omit → a chase halts rather than
-   * guess what filled.
-   */
   chaseChildState?(orderIds: readonly string[]): Promise<ChaseChildState>;
-  /**
-   * Chase only: the order this parent placed under `clientOrderId`, if one exists. Lets a chase adopt a child placed
-   * just before a crash instead of placing over it. Omit → no adoption.
-   */
   chaseChildByClientOrderId?(
     parent: TwapParent,
     clientOrderId: string,
@@ -139,14 +76,8 @@ export interface TwapEnginePorts {
 
 export interface TwapEngineOptions {
   markPolicy?: AlgoMarkPolicy;
-  /** Max duration (default 24h). */
   maxDurationMs?: number;
-  /** Min slice interval (default 1s). */
   minSliceIntervalMs?: number;
-  /**
-   * Durable schedule hook (SQL store in production). Called after every
-   * parent/plan mutation so process restart can resume. Never invents fills.
-   */
   onChange?: (parent: TwapParent, plan: readonly Amount[]) => void | Promise<void>;
 }
 
@@ -172,15 +103,12 @@ export type SliceTickResult =
     }
   | { readonly kind: 'completed' };
 
-/** What one parent's tick did in a `tickAll` pass; `failed` when its tick threw. */
 export type AlgoTickReport = { readonly id: string; readonly result: SliceTickResult | { readonly kind: 'failed' } };
 
-/** Projected end from an event instant + remaining slice count (ADR formula). */
 function projectTwapEndsAt(fromMs: number, remainingSlices: number, sliceIntervalMs: number): Date {
   return new Date(fromMs + remainingSlices * sliceIntervalMs);
 }
 
-/** Whether a mark has reached a parent's trigger, on the side the trigger lay at create. */
 export function triggerReached(parent: Pick<TwapParent, 'triggerPrice' | 'triggerAbove'>, mark: Amount): boolean {
   if (parent.triggerPrice == null) return true;
   return parent.triggerAbove ? mark >= parent.triggerPrice : mark <= parent.triggerPrice;
@@ -188,13 +116,11 @@ export function triggerReached(parent: Pick<TwapParent, 'triggerPrice' | 'trigge
 
 export class TwapEngine {
   private readonly parents = new Map<string, TwapParent>();
-  /** Slice qty plans keyed by parent id. */
   private readonly plans = new Map<string, readonly Amount[]>();
   private readonly markPolicy: AlgoMarkPolicy;
   private readonly maxDurationMs: number;
   private readonly minSliceIntervalMs: number;
   private readonly onChange: ((parent: TwapParent, plan: readonly Amount[]) => void | Promise<void>) | null;
-  /** The last save started per parent: each save waits for the one before, so the store keeps the newest state. */
   private readonly saves = new Map<string, Promise<void>>();
 
   constructor(
@@ -211,7 +137,6 @@ export class TwapEngine {
     return this.parents.get(parentId);
   }
 
-  /** Restore a parent + plan after process restart (from durable store). */
   hydrate(parent: TwapParent, plan: readonly Amount[]): void {
     this.parents.set(parent.id, parent);
     this.plans.set(parent.id, plan);
@@ -232,8 +157,6 @@ export class TwapEngine {
     return parent;
   }
 
-  /** Validate and freeze a proposal without publishing an unadmitted strategy. */
-  /** The TWAP slice sizes `prepare` would plan for these numbers, under the same schedule bounds. Stores nothing. */
   previewTwapPlan(
     input: { totalQty: Amount; durationMs: number; sliceIntervalMs: number; randomSeed?: number | null },
     lotSize: Amount,
@@ -332,7 +255,6 @@ export class TwapEngine {
       }
       chaseMaxDistanceBps = bps;
       chaseStartPrice = input.chaseStartPrice;
-      // One working order for the whole quantity: re-priced, never sliced.
       slices = [input.totalQty];
     } else {
       throw new TradeError(`algo kind "${String(kind)}" is not available`, 'trade.algo_unsupported_kind');
@@ -388,8 +310,6 @@ export class TwapEngine {
 
   pause(userId: string, parentId: string): TwapParent {
     const parent = this.requireOwner(userId, parentId);
-    // A partial cancel already parked the schedule: the person asked to stop and a child may still be live, so the only
-    // way forward is another cancel. Say that, rather than the bare state refusal.
     if (parent.haltReason === CANCEL_INCOMPLETE_HALT) {
       throw new TradeError(
         'cannot pause after a partial cancel — call cancel again until every child is cancelled',
@@ -411,30 +331,21 @@ export class TwapEngine {
     if (parent.status !== 'paused') {
       throw new TradeError(`cannot resume algo in status ${parent.status}`, 'trade.algo_bad_state');
     }
-    // W4 C1 adversarial: cancel-fail parks the parent as paused with
-    // haltReason cancel_incomplete. Resume must not re-arm placement while
-    // open children may still be live — force re-cancel first.
     if (parent.haltReason === CANCEL_INCOMPLETE_HALT) {
       throw new TradeError(
         'cannot resume after a partial cancel — call cancel again until every child is cancelled',
         'trade.algo_cancel_incomplete',
       );
     }
-    // Resume does NOT rewind nextSliceIndex — elapsed slices stay elapsed.
-    // Re-space from the resume instant (ADR 2026-08-08): overdue work extends
-    // the schedule; never catch up as a burst against startedAt.
     const plan = this.plans.get(parentId);
     if (!plan) throw new TradeError(`algo plan missing for ${parentId}`, 'trade.algo_not_found');
 
     const now = this.ports.now();
-    // A chase is one working order with a fixed life: resume lets it follow the book again until that life ends.
     if (parent.kind === 'chase') {
       return this.replace(parentId, { ...parent, status: 'active', pausedAt: null, nextDueAt: now });
     }
     const remaining = plan.length - parent.nextSliceIndex;
     const projectedEndsAt = projectTwapEndsAt(now.getTime(), remaining, parent.sliceIntervalMs);
-    // The schedule's span runs from its real start: the trigger instant when it had one. A parent still waiting for
-    // its trigger has not started, so a pause cannot have stretched it.
     const spanMs = projectedEndsAt.getTime() - (parent.triggeredAt ?? parent.startedAt).getTime();
     if (!awaitingTrigger(parent) && spanMs > 2 * parent.durationMs) {
       throw new TradeError(
@@ -453,13 +364,6 @@ export class TwapEngine {
     });
   }
 
-  /**
-   * Amend (SP-conditional-algo-04): a TWAP's quantity down, or its trigger price while it still waits for it. Nothing
-   * else changes. Slices already placed or missed stay as they were; the quantity left is planned again over the slices
-   * left, on the same interval, so the schedule's end does not move. A larger quantity refuses `trade.amend_qty_up`
-   * (the parent holds nothing that could cover it); a quantity at or under what is already scheduled refuses
-   * `trade.algo_amend_below_placed` (cancel stops it). The same values again change nothing.
-   */
   amend(
     userId: string,
     parentId: string,
@@ -539,11 +443,6 @@ export class TwapEngine {
     return this.replace(parentId, next);
   }
 
-  /**
-   * Cancel: no further children. In-flight children are cancelled (one
-   * disposition, every time). Status → cancelled ONLY after every child
-   * cancel succeeds; a throw leaves the parent non-cancelled.
-   */
   async cancel(userId: string, parentId: string): Promise<TwapParent> {
     const parent = this.requireOwner(userId, parentId);
     if (parent.status === 'cancelled') return parent;
@@ -551,20 +450,11 @@ export class TwapEngine {
       throw new TradeError('cannot cancel a completed algo', 'trade.algo_bad_state');
     }
 
-    // Collect all child cancels before any status flip. A cancel that does not
-    // cancel is worse than a refused cancel — cancelChild must throw when an
-    // open child cannot be cancelled (principal missing, venue refuse, …).
     const results = await Promise.allSettled(parent.children.map((child) => this.ports.cancelChild(child.orderId)));
     const failures = results.filter((r): r is PromiseRejectedResult => r.status === 'rejected');
     if (failures.length > 0) {
       const first = failures[0]!.reason;
       const message = first instanceof Error ? first.message : String(first);
-      // W4 C1: user asked to stop. Partial cancel must NOT leave the parent
-      // `active` — the next job tick would place more children under a stop
-      // that already failed once. Pause so tick idles; retry cancel later.
-      // (Still not `cancelled` until every child cancel succeeds — that half
-      // stays sealed from #1193.) haltReason marks cancel-incomplete so resume
-      // cannot re-arm placement while children may still be live.
       if (parent.status === 'active' || parent.status === 'paused') {
         const parked: TwapParent = {
           ...parent,
@@ -573,9 +463,6 @@ export class TwapEngine {
           haltReason: CANCEL_INCOMPLETE_HALT,
         };
         this.parents.set(parentId, parked);
-        // Await durable park. Fire-and-forget onChange would let cancel reject
-        // while listActive still shows the parent tradable — or a later save
-        // of `cancelled` must never land if children are still live.
         await this.emitChange(parked);
       }
       throw new TradeError(
@@ -593,15 +480,10 @@ export class TwapEngine {
     });
   }
 
-  /**
-   * Emit the next due slice, or record a miss / halt.
-   * Call on interval; skips when ahead of schedule or not active.
-   */
   async tick(parentId: string): Promise<SliceTickResult> {
     const parent = this.parents.get(parentId);
     if (!parent) throw new TradeError(`algo ${parentId} not found`, 'trade.algo_not_found');
 
-    // A paused chase still has a child resting: its expiry and its distance still end it.
     if (parent.status === 'paused' && parent.kind === 'chase' && parent.haltReason !== CANCEL_INCOMPLETE_HALT) {
       return this.tickChase(parent, false);
     }
@@ -623,17 +505,14 @@ export class TwapEngine {
     const now = this.ports.now();
     let working = parent;
     if (awaitingTrigger(parent)) {
-      // A trigger never reached does not keep the schedule alive past the longest life a schedule may have.
       if (now.getTime() - parent.createdAt.getTime() > this.maxDurationMs) {
         this.replace(parentId, { ...parent, status: 'halted', haltReason: TRIGGER_EXPIRED_HALT });
         return { kind: 'idle', reason: 'halted' };
       }
-      // Nothing is placed until an accepted mark reaches the trigger. A blank or stale mark never starts it.
       const mark = await this.ports.markFor(parent.marketId);
       if (!mark || !acceptableForAlgo(mark, now, this.markPolicy).ok || !triggerReached(parent, mark.price)) {
         return { kind: 'idle', reason: 'awaiting_trigger' };
       }
-      // Reached: the schedule starts now, its slices one interval apart from this instant.
       working = this.replace(parentId, {
         ...parent,
         triggeredAt: now,
@@ -642,14 +521,10 @@ export class TwapEngine {
       });
     }
 
-    // ADR 2026-08-08: due time is nextDueAt (re-spaced), never startedAt+index*interval.
     if (now.getTime() < working.nextDueAt.getTime()) {
       return { kind: 'idle', reason: 'ahead_of_schedule' };
     }
 
-    // Tick outage: active parent was overdue by more than one interval with no
-    // user pause. Record distinguishable stretch, then place at most one slice
-    // and re-space from this instant (same spacing rule as resume).
     const overdueBy = now.getTime() - working.nextDueAt.getTime();
     if (overdueBy > working.sliceIntervalMs) {
       const remaining = plan.length - working.nextSliceIndex;
@@ -657,11 +532,9 @@ export class TwapEngine {
         ...working,
         scheduleStretchReason: 'tick_outage' satisfies AlgoScheduleStretchReason,
         projectedEndsAt: projectTwapEndsAt(now.getTime(), remaining, working.sliceIntervalMs),
-        // nextDueAt stays ≤ now so this tick may place; re-spaced after event.
       });
     }
 
-    // Mark gate — blank/stale/invalid HALTS (D-S-04 refuse table).
     const mark = await this.ports.markFor(working.marketId);
     if (!mark) {
       const check = algoMarkMissing(working.marketId);
@@ -674,7 +547,6 @@ export class TwapEngine {
     }
     await this.ports.recordArrivalMark?.(working.id, mark);
 
-    // Liquidity probe — empty book = miss, not invent fill.
     const opposing = await this.ports.bestOpposingPrice(working.marketId, working.side);
     if (opposing === null || opposing <= 0n) {
       return this.recordMiss(working, {
@@ -755,14 +627,11 @@ export class TwapEngine {
         ...working,
         nextSliceIndex: next,
         children: [...working.children, child],
-        // Spacing from the actual place event — not startedAt.
         nextDueAt: new Date(now.getTime() + working.sliceIntervalMs),
         projectedEndsAt: projectTwapEndsAt(now.getTime() + working.sliceIntervalMs, remaining, working.sliceIntervalMs),
         status: next >= plan.length ? 'completed' : working.status,
       };
       this.parents.set(working.id, updated);
-      // Await the queued save, as every other tick path does: an older queued save must land before the caller's
-      // direct save of this state, never after it (the store keeps whichever lands last).
       await this.emitChange(updated);
       return { kind: 'placed', child };
     } catch (err) {
@@ -774,20 +643,10 @@ export class TwapEngine {
             ? 'trade.algo_insufficient_balance'
             : 'trade.algo_child_refused';
 
-      // Insufficient balance mid-schedule → HALT (refuse table).
       if (code === 'trade.algo_insufficient_balance' || message.toLowerCase().includes('insufficient')) {
         return this.halt(working, `insufficient balance mid-schedule: ${message}`, 'trade.algo_insufficient_balance');
       }
 
-      // No authority to act → HALT, and do NOT consume the slice.
-      //
-      // A miss means "the market would not take this slice"; the schedule
-      // advances because that slice's moment has passed. This is a different
-      // thing: the venue cannot act for the caller AT ALL, and every remaining
-      // slice will fail the same way. Recording it as a miss burned the entire
-      // remaining schedule in `sliceIntervalMs × N` and left the parent
-      // `completed` having placed nothing — an order silently destroyed by a
-      // deploy, and "completed" is the wrong word for it.
       if (err instanceof TradeError && err.code === 'trade.algo_principal_unavailable') {
         return this.halt(working, message, 'trade.algo_principal_unavailable');
       }
@@ -801,17 +660,6 @@ export class TwapEngine {
     }
   }
 
-  /**
-   * One chase step. The chase keeps one limit child at the best price on its own side (the best bid for a buy). When
-   * someone else improves that price, it cancels the child and places the unfilled rest at the new best: one re-price
-   * per book move. A move past the maximum distance from the start price stops the chase instead: the child is
-   * cancelled once and nothing replaces it. A failed cancel never leads to a second order: the parent is parked as
-   * cancel-incomplete, the same as a failed parent cancel.
-   *
-   * A paused chase (`follow` false) still ends at its expiry or its distance, cancelling its resting child, but does not
-   * re-price. Every await re-reads the live parent: a cancel, pause or second tick that landed meanwhile wins, and a
-   * child placed under it is recorded on the live parent and cancelled if that parent no longer runs.
-   */
   private async tickChase(parent: TwapParent, follow: boolean): Promise<SliceTickResult> {
     const now = this.ports.now();
     const start = parent.chaseStartPrice ?? null;
@@ -845,7 +693,6 @@ export class TwapEngine {
       return this.stopChase(parent, open, state.unaccountedOrderIds.size > 0 ? CHASE_CHILD_UNACCOUNTED_HALT : CHASE_EXPIRED_HALT);
     }
 
-    // The best price on the chase's own side is the best opposing price of the other side.
     const best = await this.ports.bestOpposingPrice(parent.marketId, parent.side === 'buy' ? 'sell' : 'buy');
     if (this.parents.get(parent.id) !== parent) return superseded();
     if (best === null || best <= 0n) return { kind: 'idle', reason: follow ? 'no_book_move' : 'paused' };
@@ -860,8 +707,6 @@ export class TwapEngine {
 
     const sliceIndex = parent.children.length;
     const clientOrderId = `algo:${parent.id}:${sliceIndex}`;
-    // A crash after the last child was placed but before it was saved left that order in the book under the next client
-    // id. Adopt it rather than place over it: the next tick re-prices it like any other child.
     const orphan = this.ports.chaseChildByClientOrderId ? await this.ports.chaseChildByClientOrderId(parent, clientOrderId) : null;
     if (this.parents.get(parent.id) !== parent) return superseded();
     if (orphan) {
@@ -885,14 +730,10 @@ export class TwapEngine {
     }
     if (open.length > 0) {
       if (this.parents.get(parent.id) !== parent) return superseded();
-      // The cancelled children's fills are final now; the new child carries only what is left.
       state = await readChildren(ids);
       if (this.parents.get(parent.id) !== parent) return superseded();
-      // Never two working orders: a child that still reads open after its cancel is waited out, not placed over.
       if (state.openOrderIds.size > 0) return { kind: 'idle', reason: 'child_open' };
     }
-    // A child the engine may have matched in full is not placed over until its fills land (or the chase's time ends).
-    // A child whose match is known stays open until then (the cancel waits for its fill), and is waited out above.
     if (state.unaccountedOrderIds.size > 0) return { kind: 'idle', reason: 'awaiting_fills' };
     const rest = parent.totalQty - state.filledQty;
     const qty = rest - (rest % lot);
@@ -925,12 +766,9 @@ export class TwapEngine {
       if (err instanceof TradeError && err.code === 'trade.algo_principal_unavailable') {
         return this.halt(parent, message, 'trade.algo_principal_unavailable');
       }
-      // The old child is already cancelled; a refused new one stops the chase rather than retrying every tick.
       return this.halt(parent, `chase child refused: ${message}`, 'trade.algo_child_refused');
     }
     const child: AlgoChildRef = { sliceIndex, orderId: placed.orderId, clientOrderId, qty, placedAt: now, price: best };
-    // The child is recorded on whatever the parent is now, so it is never untracked; the save is awaited so a crash
-    // after this line cannot lose it (and a crash before it is adopted on the next tick).
     const live = this.parents.get(parent.id) ?? parent;
     const recorded: TwapParent = {
       ...live,
@@ -941,19 +779,16 @@ export class TwapEngine {
     this.parents.set(parent.id, recorded);
     await this.emitChange(recorded);
     if (live === parent || recorded.status === 'active') return { kind: 'placed', child };
-    // A cancel or pause landed while the child was being placed: it must not keep working for a stopped chase.
     const parked = await this.cancelChaseChild(recorded, child);
     return parked ?? superseded();
   }
 
-  /** Cancel a chase's resting child. A failure parks the parent as cancel-incomplete and returns the result to report. */
   private async cancelChaseChild(parent: TwapParent, child: AlgoChildRef): Promise<SliceTickResult | null> {
     try {
       await this.ports.cancelChild(child.orderId);
       return null;
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
-      // Park whatever the parent is now: a cancel that landed meanwhile must not be overwritten by a stale copy.
       const live = this.parents.get(parent.id) ?? parent;
       const parked: TwapParent = { ...live, status: 'paused', pausedAt: this.ports.now(), haltReason: CANCEL_INCOMPLETE_HALT };
       this.parents.set(parent.id, parked);
@@ -962,24 +797,17 @@ export class TwapEngine {
     }
   }
 
-  /** End a chase on its own: cancel each resting child once, then halt with `reason`. */
   private async stopChase(parent: TwapParent, open: readonly AlgoChildRef[], reason: string): Promise<SliceTickResult> {
     for (const child of open) {
       const parked = await this.cancelChaseChild(parent, child);
       if (parked) return parked;
     }
     const live = this.parents.get(parent.id);
-    // A cancel by the person that landed meanwhile stands; the chase does not overwrite it with its own stop.
     if (live !== parent && live?.status === 'cancelled') return { kind: 'idle', reason: 'cancelled' };
     this.replace(parent.id, { ...(live ?? parent), status: 'halted', haltReason: reason });
     return { kind: 'idle', reason: 'halted' };
   }
 
-  /**
-   * Drive all active parents once (job host). Answers what each parent's tick did, in order; a parent whose tick threw
-   * answers `failed`.
-   * One parent throw must not starve the rest of the sweep (W4 C2).
-   */
   async tickAll(): Promise<AlgoTickReport[]> {
     const reports: AlgoTickReport[] = [];
     for (const [id, parent] of this.parents) {
@@ -988,8 +816,6 @@ export class TwapEngine {
       try {
         reports.push({ id, result: await this.tick(id) });
       } catch {
-        // Per-parent isolation: log is the job host's onError if the whole
-        // tickAllAlgos throws; here we keep siblings moving.
         reports.push({ id, result: { kind: 'failed' } });
       }
     }
@@ -1009,7 +835,6 @@ export class TwapEngine {
       status: 'halted',
       haltReason: reason,
       misses: [...parent.misses, miss],
-      // Do not advance nextSliceIndex on halt — slice was not completed.
     });
     return { kind: 'halted', reason, code };
   }
@@ -1023,7 +848,6 @@ export class TwapEngine {
       ...parent,
       nextSliceIndex: next,
       misses: [...parent.misses, miss],
-      // Miss still consumes the slot; re-space so overdue misses do not burst.
       nextDueAt: new Date(now.getTime() + parent.sliceIntervalMs),
       projectedEndsAt: projectTwapEndsAt(now.getTime() + parent.sliceIntervalMs, remaining, parent.sliceIntervalMs),
       status: next >= plan.length ? 'completed' : parent.status,
@@ -1046,13 +870,6 @@ export class TwapEngine {
     return parent;
   }
 
-  /**
-   * Resolves once every save of `parentId` queued so far has settled; a save started after this call is not covered.
-   * Saves of one parent run in order, each `onChange` called only after the one before it settled, so the last one queued
-   * covers them all. A failed save still settles (`emitChange` keeps it from failing the tick; the next tick saves
-   * again), so a caller reads the store to know what landed. A caller that collects the promises `onChange` returns
-   * misses a save not yet handed to `onChange` (#7219: a test read the arrival mark before a save had run).
-   */
   whenSaved(parentId: string): Promise<void> {
     return this.saves.get(parentId) ?? Promise.resolve();
   }
@@ -1061,12 +878,7 @@ export class TwapEngine {
     const onChange = this.onChange;
     if (!onChange) return Promise.resolve();
     const plan = this.plans.get(parent.id) ?? [];
-    // Saves of one parent run in order: two state changes on one tick must not land newest-first in the store.
-    const write = (this.saves.get(parent.id) ?? Promise.resolve())
-      .then(() => onChange(parent, plan))
-      .catch(() => {
-        // Persistence failures must not invent progress; next tick retries save.
-      });
+    const write = (this.saves.get(parent.id) ?? Promise.resolve()).then(() => onChange(parent, plan)).catch(() => {});
     this.saves.set(parent.id, write);
     void write.then(() => {
       if (this.saves.get(parent.id) === write) this.saves.delete(parent.id);

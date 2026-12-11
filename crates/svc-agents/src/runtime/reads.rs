@@ -1,6 +1,3 @@
-//! The runtime slice's reads (\`router.ts\` \`session.*\`, \`log.mine\`, \`agent.*\`; \`ops/ops-sessions.ts\` \`listSessions\`;
-//! \`review/store.ts\` \`runTrace\`, the log cursor and \`recordOwnExport\`). Every read is the signed person's own rows.
-
 use service_kit::json::{self, Json};
 use service_kit::money::{Amount, format_amount, parse_amount};
 use service_kit::pg::Pool;
@@ -10,7 +7,6 @@ use crate::audit::{self, Action};
 use crate::db::{self, StoreError};
 use crate::runtime::{RunError, SessionRecord, denied, ms};
 
-/// The \`assert*Limit\` family (\`errors.ts\`): blank, not finite or under 1 refuses with its code; above 500 is 500.
 pub fn page_limit(limit: Option<f64>, code: &'static str, what: &str) -> Result<i64, RunError> {
     let refused = || {
         RunError::Agent(denied(
@@ -27,11 +23,9 @@ pub fn page_limit(limit: Option<f64>, code: &'static str, what: &str) -> Result<
     if n < 1.0 {
         return Err(refused());
     }
-    #[allow(clippy::cast_possible_truncation, reason = "at most 500 after the min")]
-    Ok(n.min(500.0) as i64)
+    service_kit::json::whole(n.min(500.0)).ok_or_else(refused)
 }
 
-/// \`Buffer.from(s).toString('base64url')\`.
 pub fn b64url(bytes: &[u8]) -> String {
     const A: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
     let mut out = String::new();
@@ -50,7 +44,6 @@ pub fn b64url(bytes: &[u8]) -> String {
     out
 }
 
-/// \`Buffer.from(s, 'base64url')\`: lenient as Node is: both alphabets, characters outside them skipped, \`=\` ends it.
 pub fn b64url_decode(text: &str) -> Vec<u8> {
     let mut bits: u32 = 0;
     let mut n = 0;
@@ -88,9 +81,6 @@ fn is_uuid_any_case(s: &str) -> bool {
     crate::runtime::funds::is_uuid(s)
 }
 
-// ── session.mine (\`listSessions\`) ─────────────────────────────────────────────
-
-/// \`ListSessionsInput\`.
 #[derive(Debug, Clone, Default)]
 pub struct ListSessions<'a> {
     pub user_id: Option<&'a str>,
@@ -118,7 +108,6 @@ fn decode_session_cursor(cursor: &str) -> Result<(String, String), RunError> {
     Ok((us.to_owned(), id.to_owned()))
 }
 
-/// \`listSessions\`: newest first; spend is the sealed windows' charged amounts by their stored asset.
 pub fn list_sessions(
     pool: &Pool,
     input: &ListSessions<'_>,
@@ -274,9 +263,6 @@ pub fn list_sessions(
     ]))
 }
 
-// ── session.detail, selected, select ───────────────────────────────────────
-
-/// \`session.detail\`: the session, every usage window with what it was charged, and its runs by request id.
 pub fn session_detail(
     pool: &Pool,
     s: &SessionRecord,
@@ -385,7 +371,6 @@ pub fn session_detail(
     ]))
 }
 
-/// \`session.selected\`.
 pub fn selected(pool: &Pool, user_id: &str) -> Result<Json, RunError> {
     let rows = db::with_client(pool, |c| {
         Ok(c.query(
@@ -405,7 +390,6 @@ pub fn selected(pool: &Pool, user_id: &str) -> Result<Json, RunError> {
     })
 }
 
-/// \`session.select\`.
 pub fn select(pool: &Pool, user_id: &str, s: &SessionRecord) -> Result<Json, RunError> {
     db::with_client(pool, |c| {
         c.execute(
@@ -422,14 +406,10 @@ pub fn select(pool: &Pool, user_id: &str, s: &SessionRecord) -> Result<Json, Run
     ]))
 }
 
-/// Actions as the calls answer them (\`toActionOutput\`).
 pub fn actions(list: &[Action]) -> Json {
     Json::Array(list.iter().map(Action::to_output).collect())
 }
 
-// ── run.trace (\`runTrace\`) ─────────────────────────────────────────────────
-
-/// \`runTrace\`: one run of the session by its request id, timed from its stored rows; none when there is no such run.
 pub fn run_trace(
     pool: &Pool,
     session_id: &str,
@@ -554,9 +534,6 @@ pub fn run_trace(
     ])))
 }
 
-// ── log.export ──────────────────────────────────────────────────────────────
-
-/// \`LogCursor\`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct LogCursor {
     pub at_us: String,
@@ -565,9 +542,6 @@ pub struct LogCursor {
     pub returned: i64,
 }
 
-const MAX_SAFE: f64 = 9_007_199_254_740_991.0;
-
-/// \`encodeLogCursor\`.
 pub fn encode_log_cursor(c: &LogCursor) -> String {
     let text = Json::Array(vec![
         Json::str(c.at_us.clone()),
@@ -579,7 +553,6 @@ pub fn encode_log_cursor(c: &LogCursor) -> String {
     b64url(text.as_bytes())
 }
 
-/// \`decodeLogCursor\`: only a cursor this service issued.
 pub fn decode_log_cursor(text: &str) -> Result<LogCursor, RunError> {
     let refused = || cursor_invalid("Log cursor is not one this service issued");
     let raw = String::from_utf8_lossy(&b64url_decode(text)).into_owned();
@@ -587,7 +560,7 @@ pub fn decode_log_cursor(text: &str) -> Result<LogCursor, RunError> {
         return Err(refused());
     };
     let safe = |v: Option<&Json>| match v {
-        Some(Json::Number(n)) if n.fract() == 0.0 && n.abs() <= MAX_SAFE => Some(*n),
+        Some(Json::Number(n)) => service_kit::json::whole(*n),
         _ => None,
     };
     let at_ok = |s: &str| {
@@ -601,21 +574,19 @@ pub fn decode_log_cursor(text: &str) -> Result<LogCursor, RunError> {
         safe(items.get(3)),
     ) {
         (Some(Json::String(at)), Some(Json::String(sid)), Some(seq), Some(ret))
-            if at_ok(at) && is_uuid_any_case(sid) && seq >= 0.0 && ret > 0.0 =>
+            if at_ok(at) && is_uuid_any_case(sid) && seq >= 0 && ret > 0 =>
         {
-            #[allow(clippy::cast_possible_truncation, reason = "a safe integer")]
             Ok(LogCursor {
                 at_us: at.clone(),
                 session_id: sid.clone(),
-                sequence: seq as i64,
-                returned: ret as i64,
+                sequence: seq,
+                returned: ret,
             })
         }
         _ => Err(refused()),
     }
 }
 
-/// \`log.export\`: one page of the person's whole log, newest first; its last page records the export once.
 pub fn log_export(
     pool: &Pool,
     user_id: &str,
@@ -643,11 +614,10 @@ pub fn log_export(
     )?;
     let returned =
         after.as_ref().map_or(0, |a| a.returned) + i64::try_from(rows.len()).unwrap_or(0);
-    #[allow(
-        clippy::cast_possible_truncation,
-        reason = "a page limit the schema bounds to 500"
-    )]
-    let full = limit.is_some_and(|l| i64::try_from(rows.len()).unwrap_or(0) == (l as i64).min(500));
+    let full = limit.is_some_and(|l| {
+        i64::try_from(rows.len()).unwrap_or(0)
+            == service_kit::json::whole(l.floor().min(500.0)).unwrap_or(0)
+    });
     if !full && let Some(r) = request_id {
         record_own_export(
             pool,
@@ -670,7 +640,6 @@ pub fn log_export(
     Ok(Json::obj([("rows", actions(&rows)), ("nextCursor", next)]))
 }
 
-/// \`recordOwnExport\`: one append-only row per export, however often it is retried.
 pub fn record_own_export(
     pool: &Pool,
     user_id: &str,
@@ -697,9 +666,6 @@ pub fn record_own_export(
     Ok(())
 }
 
-// ── agent.catalogue ─────────────────────────────────────────────────────────
-
-/// \`listCatalogue\`: the stored agents by id, disabled ones included.
 pub fn catalogue(pool: &Pool) -> Result<Json, RunError> {
     let rows = db::with_client(pool, |c| {
         Ok(c.query(

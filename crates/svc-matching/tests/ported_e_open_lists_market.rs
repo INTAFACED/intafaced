@@ -1,17 +1,3 @@
-//! Ported from the TypeScript service's `engine/open-lists-market.test.ts`: an approved OPEN is what lists a market, so
-//! svc-trade (which refuses an order on a market svc-matching does not list) can send a never-traded market its first
-//! order. The listing is control state, journalled and replayed, never an invented book. Each test is named after the
-//! `it` it ports, against `MatchingEngine::switch` as `index.ts` composes it.
-//!
-//! As in `tests/venue_engine.rs`, every switch carries an evidence ref and a delisting policy (`cmd`): the composed
-//! switch asks the expiry for evidence and the delisting for a policy, which the TypeScript's bare engine did not.
-//!
-//! Not ported, and why:
-//! - "an opened market with no orders reads as an empty ladder": its line `depth(MARKET, null)` throws "refuse to
-//!   invent 50". Here the window is a required `usize` (`MatchingEngine::depth`), held by the type; the rest of the test
-//!   is ported.
-//! - `replayOpenedMarkets(journal.read().unwrap())` in "survives a restart": a TypeScript replay helper; here replay is the
-//!   engine's cold start, and the recovered engine's `markets` and `is_listed` are asserted.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -50,12 +36,10 @@ fn engine_on(journal: MemoryJournal) -> MatchingEngine {
     })
 }
 
-/// `build()`: a fresh engine on an empty journal.
 fn build() -> MatchingEngine {
     engine_on(MemoryJournal::new())
 }
 
-/// `build(journal)` then `recover()`: a cold start on a copy of the engine's journal.
 fn reboot(engine: &MatchingEngine) -> MatchingEngine {
     let mut journal = MemoryJournal::new();
     for r in engine.journal().read().unwrap() {
@@ -76,7 +60,6 @@ fn cmd(operator: Option<&str>, confirm: Option<&str>) -> SwitchCmd {
     }
 }
 
-/// `DUAL`: `{ operatorId: 'ops-1', confirmOperatorId: 'ops-2' }`.
 fn dual() -> SwitchCmd {
     cmd(Some("ops-1"), Some("ops-2"))
 }
@@ -130,7 +113,6 @@ fn the_listed_market_takes_its_first_order_and_stays_listed_when_the_empty_never
     assert!(first.accepted);
     assert!(engine.has_market(MARKET));
 
-    // An IOC that cannot fill leaves an empty never-traded book: dropped.
     let mut other = build();
     sw(&mut other, Switch::Open, MARKET, &dual());
     submit(&mut other, Side::Buy, Tif::Ioc);

@@ -1,9 +1,3 @@
-//! `research/provenance.ts`: where a Navigator answer about a market got its facts (RC-agents-09). Before the engine,
-//! [`prepare_research`] reads each market the ask names from the trade plane itself; a blank uncertainty scale or a
-//! market it cannot read refuses before the run row and the engine, so nothing runs and nothing is charged. After the
-//! engine answers, [`build_provenance`] checks each sentence of the reply against the sources the service read; the
-//! provenance is stored with the reply in the same write. An ask that names no market is not research.
-
 use service_kit::json::Json;
 use service_kit::schema::js_trim;
 
@@ -13,13 +7,10 @@ use crate::runtime::{RunError, denied};
 use super::ports::{TradeData, read_live_quote, symbol_to_market_id};
 use super::tools::date_parse;
 
-/// `RESEARCH_MAX_MARKETS`.
 pub const RESEARCH_MAX_MARKETS: usize = 5;
 
-/// `RESEARCH_ASSUMPTIONS`.
 pub const RESEARCH_ASSUMPTIONS: [&str; 2] = ["last_trade_at_observation", "named_markets_only"];
 
-/// What `run.complete` reads research with: the owner's scale (none: unset) and where the market data is.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Research {
     pub scale: Option<Vec<String>>,
@@ -27,7 +18,6 @@ pub struct Research {
 }
 
 impl Research {
-    /// No scale, TEST data.
     pub fn unwired() -> Research {
         Research {
             scale: None,
@@ -44,7 +34,6 @@ fn word_or_slash(c: Option<&char>) -> bool {
     c.is_some_and(|c| c.is_ascii_alphanumeric() || *c == '/')
 }
 
-/// `[A-Z][A-Z0-9]{1,9}` at `at`, greedy: its end, when the whole run of capitals and digits is two to ten long.
 fn ticker(c: &[char], at: usize) -> Option<usize> {
     if !c.get(at).is_some_and(char::is_ascii_uppercase) {
         return None;
@@ -56,8 +45,6 @@ fn ticker(c: &[char], at: usize) -> Option<usize> {
     (2..=10).contains(&(end - at)).then_some(end)
 }
 
-/// `namedMarkets`: the markets `text` names (`BTC/USDT`, not inside a longer word), in order, each once, at most
-/// five. `MARKET_IN_TEXT`'s look-behind and look-ahead read as here: no letter, digit or slash on either side.
 pub fn named_markets(text: &str) -> Vec<String> {
     let c: Vec<char> = text.chars().collect();
     let mut seen: Vec<String> = Vec::new();
@@ -89,7 +76,6 @@ pub fn named_markets(text: &str) -> Vec<String> {
     seen
 }
 
-/// `parseUncertaintyScale`: blank is unset; fewer than two labels, a blank one or a repeat stops the boot.
 pub fn parse_uncertainty_scale(raw: Option<&str>) -> Result<Option<Vec<String>>, String> {
     let Some(raw) = raw.filter(|r| !js_trim(r).is_empty()) else {
         return Ok(None);
@@ -107,7 +93,6 @@ pub fn parse_uncertainty_scale(raw: Option<&str>) -> Result<Option<Vec<String>>,
     Ok(Some(labels))
 }
 
-/// `researchEnvironment`.
 pub fn research_environment(app_env: &str) -> &'static str {
     match app_env {
         "prod" => "live",
@@ -116,7 +101,6 @@ pub fn research_environment(app_env: &str) -> &'static str {
     }
 }
 
-/// One source the service read.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Source {
     pub id: String,
@@ -137,13 +121,11 @@ impl Source {
     }
 }
 
-/// `ResearchPlan`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Plan {
     pub sources: Vec<Source>,
     pub scale: Vec<String>,
     pub environment: String,
-    /// The sources as the engine reads them, appended to its system text.
     pub system: String,
 }
 
@@ -153,7 +135,6 @@ fn decimal(v: &str) -> bool {
     digits(whole) && frac.is_none_or(digits)
 }
 
-/// `prepareResearch`: none when the ask names no market; else each market's last price, read by the service.
 pub fn prepare_research(
     ask: &str,
     port: Option<&dyn TradeData>,
@@ -216,7 +197,6 @@ fn js_space(c: char) -> bool {
     u16::try_from(u32::from(c)).is_ok_and(service_kit::jsregex::is_js_space)
 }
 
-/// `splitClaims`: `reply.split(/(?<=[.!?])\s+|\n+/)`, each trimmed, the blank ones dropped.
 pub fn split_claims(reply: &str) -> Vec<String> {
     let c: Vec<char> = reply.chars().collect();
     let mut parts = Vec::new();
@@ -266,7 +246,6 @@ pub fn split_claims(reply: &str) -> Vec<String> {
         .collect()
 }
 
-/// `CITATION`'s ids in `claim`: `[S1]` to `[S999]`.
 fn citations(claim: &str) -> Vec<String> {
     let c: Vec<char> = claim.chars().collect();
     let mut out = Vec::new();
@@ -288,8 +267,6 @@ fn citations(claim: &str) -> Vec<String> {
     out
 }
 
-/// `buildProvenance`: a sentence is supported only when it cites a source the service read; the level is the scale's
-/// label at the share of unsupported sentences, rounded up, and a reply with no sentence is the highest.
 pub fn build_provenance(plan: &Plan, reply: &str) -> Json {
     let claims = split_claims(reply);
     let known = |id: &String| plan.sources.iter().any(|s| &s.id == id);
@@ -355,8 +332,6 @@ mod tests {
     use crate::navigator::ports::PortError;
     use crate::navigator::tools::{Market, Quote};
 
-    // Ported case for case from `research/provenance.test.ts`.
-
     const OBSERVED: &str = "2026-11-14T08:00:00.000Z";
 
     fn scale() -> Vec<String> {
@@ -365,7 +340,6 @@ mod tests {
             .to_vec()
     }
 
-    /// A trade plane that knows the markets in `last` and reads each one's last price at `OBSERVED`.
     struct Port {
         last: Vec<(&'static str, Option<&'static str>)>,
         reads: Mutex<Vec<String>>,
@@ -429,7 +403,6 @@ mod tests {
         }
         let ask = ["A1/B1", "A2/B2", "A3/B3", "A4/B4", "A5/B5", "A6/B6"].join(" ");
         assert_eq!(named_markets(&ask).len(), RESEARCH_MAX_MARKETS);
-        // Not inside a longer word or path.
         assert!(named_markets("xBTC/USDT BTC/USDTx BTC/USDT/EUR").is_empty());
     }
 
@@ -532,11 +505,7 @@ mod tests {
     fn uncertainty(p: &Json) -> (String, i64, i64) {
         let u = p.get("uncertainty").unwrap();
         let n = |k: &str| match u.get(k) {
-            Some(Json::Number(n)) => {
-                #[allow(clippy::cast_possible_truncation, reason = "a small count")]
-                let n = *n as i64;
-                n
-            }
+            Some(Json::Number(n)) => service_kit::json::whole(*n).unwrap_or_else(|| panic!("{k}")),
             _ => panic!("{k}"),
         };
         let Some(Json::String(level)) = u.get("level") else {

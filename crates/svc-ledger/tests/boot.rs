@@ -1,8 +1,3 @@
-//! How svc-ledger is started: the fleet's compose file runs this crate's binary in its own image, after its own
-//! `migrate` one-shot, with the owner's blanks left blank. It holds the pins the TypeScript service's tests held on how
-//! it was started: `posting-compose-pin.test.ts`, `reconcile-cron-compose-pin.test.ts`, `operator-jwt-compose-pin.test.ts`
-//! and `s2s-hmac-require-pin.test.ts`. Their checks on `env.ts` are held here on `src/env.rs`'s source and, for what
-//! each field loads as, by `env_parity.rs` (every recorded environment answered as `env.ts` did).
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -15,7 +10,6 @@ const COMPOSE: &str = include_str!("../../../docker-compose.apps.yml");
 const ENV_RS: &str = include_str!("../src/env.rs");
 const MAIN_RS: &str = include_str!("../src/main.rs");
 
-/// `composeServiceBlock(compose, name)`: the service's lines, up to the next top-level service.
 fn block(name: &str) -> String {
     let lines: Vec<&str> = COMPOSE.split('\n').collect();
     let header = format!("  {name}:");
@@ -30,12 +24,10 @@ fn block(name: &str) -> String {
     lines[start..end].join("\n")
 }
 
-/// Lines that are exactly `line` (trimmed).
 fn count(haystack: &str, line: &str) -> usize {
     haystack.lines().filter(|l| l.trim() == line).count()
 }
 
-/// Lines that assign `key` (`<indent>KEY:`).
 fn assignments(haystack: &str, key: &str) -> usize {
     let lead = format!("{key}:");
     haystack
@@ -44,7 +36,6 @@ fn assignments(haystack: &str, key: &str) -> usize {
         .count()
 }
 
-/// The source with `//` comments dropped, so a commented-out line proves nothing.
 fn live(src: &str) -> String {
     src.lines()
         .filter(|l| !l.trim_start().starts_with("//"))
@@ -85,8 +76,6 @@ fn compose_runs_the_rust_binary_on_4001_after_its_own_migrations() {
     }
 }
 
-/// `posting-compose-pin.test.ts`: the posting switch reaches the container, never defaulted off; the operator secret
-/// refuses boot when unset; the shared secret comes only from the anchor.
 #[test]
 fn the_posting_switch_reaches_the_container_and_is_never_defaulted_off() {
     let b = block("svc-ledger");
@@ -115,11 +104,9 @@ fn the_posting_switch_reaches_the_container_and_is_never_defaulted_off() {
         0,
         "only *internal-secret sets it"
     );
-    // env.rs: unset is on (`.default(true)`).
     assert!(ENV_RS.contains(".get(\"LEDGER_POSTING_ENABLED\")\n        .is_none_or("));
 }
 
-/// `reconcile-cron-compose-pin.test.ts`: the owner's cadence passes through blank, and a blank refuses boot.
 #[test]
 fn the_reconcile_cadence_passes_through_blank_and_is_never_invented() {
     let b = block("svc-ledger");
@@ -134,12 +121,9 @@ fn the_reconcile_cadence_passes_through_blank_and_is_never_invented() {
         1,
         "set for svc-ledger only"
     );
-    // env.rs: blank is unset, unset refuses, at least 1 minute; no default.
     assert!(ENV_RS.contains("o.blank_int(\"RECONCILE_CRON_MINUTES\", None, 1, None);"));
 }
 
-/// `operator-jwt-compose-pin.test.ts`: the operator token's lifetime, issuer, audience and refresh reach the container
-/// with the loader's own defaults.
 #[test]
 fn the_operator_token_settings_reach_the_container_with_the_loaders_defaults() {
     let b = block("svc-ledger");
@@ -159,7 +143,6 @@ fn the_operator_token_settings_reach_the_container_with_the_loaders_defaults() {
     ] {
         assert_eq!(assignments(&b, key), 1, "{key} is set once");
     }
-    // env.rs: the same defaults as authEnvSchema.
     for decl in [
         "o.int(\"JWT_ACCESS_TTL_SECONDS\", (900, Some(60), Some(3600)));",
         "o.string(\"JWT_ISSUER\", \"intafaced\");",
@@ -170,7 +153,6 @@ fn the_operator_token_settings_reach_the_container_with_the_loaders_defaults() {
     }
 }
 
-/// `s2s-hmac-require-pin.test.ts`: the door the binary serves binds every signed body, whatever the environment says.
 #[test]
 fn the_served_door_requires_body_bound_signatures() {
     let main = live(MAIN_RS);

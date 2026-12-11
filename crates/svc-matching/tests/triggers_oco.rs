@@ -57,10 +57,6 @@ fn f(x: Amount) -> String {
     format_amount(x)
 }
 
-// ── orders ──────────────────────────────────────────────────────────────
-
-/// What a test names in the TypeScript `order(spec)`; the rest defaults the way it defaults: account `desk`, GTC,
-/// market when no price is named and limit otherwise.
 #[derive(Default, Clone)]
 struct Spec {
     id: &'static str,
@@ -161,7 +157,6 @@ fn amount_opt(v: &Opt<&'static str>) -> Opt<Amount> {
     }
 }
 
-/// `order(spec)`.
 fn order(s: &Spec) -> EngineOrder {
     let ty = s.ty.unwrap_or(if s.price.is_none() {
         OrderType::Market
@@ -199,8 +194,6 @@ fn submit(book: &mut OrderBook, s: &Spec) -> SubmitResult {
     book.submit(&order(s), None)
 }
 
-// ── reading a book ──────────────────────────────────────────────────────
-
 fn list(j: Option<&Json>) -> &[Json] {
     match j {
         Some(Json::Array(xs)) => xs,
@@ -215,7 +208,6 @@ fn text(j: &Json, key: &str) -> String {
     }
 }
 
-/// The ids resting on one side of `toState()`, level by level.
 fn side_ids(state: &Json, side: &str) -> Vec<String> {
     list(state.get(side))
         .iter()
@@ -231,7 +223,6 @@ fn stop_ids(state: &Json) -> Vec<String> {
     stops(state).iter().map(|s| text(s, "orderId")).collect()
 }
 
-/// `liveIds(book)`: bids, asks and stops from `toState()`, sorted as JavaScript's `sort()` sorts.
 fn live_ids(book: &OrderBook) -> Vec<String> {
     let state = book.to_state();
     let mut ids = side_ids(&state, "bids");
@@ -241,7 +232,6 @@ fn live_ids(book: &OrderBook) -> Vec<String> {
     ids
 }
 
-/// `[...ids].sort()`.
 fn sorted(ids: &[&str]) -> Vec<String> {
     let mut out: Vec<String> = ids.iter().map(|s| (*s).to_owned()).collect();
     out.sort_by(|x, y| js_sort_cmp(x, y));
@@ -272,8 +262,6 @@ fn code(r: &SubmitResult) -> Option<&str> {
 fn message(r: &SubmitResult) -> &str {
     &r.rejected.as_ref().unwrap().message
 }
-
-// ── replay over plain books (`replay`) ──────────────────────────────────
 
 #[derive(Default)]
 struct Books(HashMap<String, OrderBook>);
@@ -329,14 +317,12 @@ impl ReplayBooks for Books {
     }
 }
 
-/// `replay(records)`.
 fn replay(records: &[JournalRecord]) -> Books {
     let mut books = Books::default();
     replay_journal(records, &mut books).unwrap();
     books
 }
 
-/// `{ kind: 'submit', marketId, at, seq: 1, order: toWire(order) }`.
 fn submit_record(order: &EngineOrder) -> JournalRecord {
     JournalRecord(Json::obj([
         ("kind", Json::str("submit")),
@@ -347,13 +333,10 @@ fn submit_record(order: &EngineOrder) -> JournalRecord {
     ]))
 }
 
-/// `decodeAll(records.map(encode).join('\n'))`.
 fn on_disk(records: &[JournalRecord]) -> Vec<JournalRecord> {
     let lines: Vec<String> = records.iter().map(|r| encode(r).unwrap()).collect();
     decode_all(&lines.join("\n")).unwrap()
 }
-
-// ── oco.test.ts: OCO — rest a linked TP+SL ──────────────────────────────
 
 #[test]
 fn oco_rests_both_legs_on_the_existing_stop_book_without_inventing_a_trigger() {
@@ -381,7 +364,6 @@ fn oco_rests_both_legs_on_the_existing_stop_book_without_inventing_a_trigger() {
     assert_eq!(tp.fills.len(), 0);
     assert_eq!(sl.fills.len(), 0);
     assert_eq!(live_ids(&book), sorted(&[SL, TP]));
-    // No last print — existing trigger rule leaves both resting.
     assert_eq!(book.last_price(), None);
 }
 
@@ -425,10 +407,8 @@ fn oco_first_fill_of_the_sl_cancels_the_tp_sibling_before_the_tp_can_also_fire()
         &mut book,
         &spec("bid-90", Side::Buy, "5").acct("mm").price("90"),
     );
-    submit(&mut book, &spec("warmup", Side::Sell, "5").acct("warmup")); // last = 100
+    submit(&mut book, &spec("warmup", Side::Sell, "5").acct("warmup"));
 
-    // TP is a resting sell limit above last — the engine does not invent an upside-stop trigger. SL is the existing
-    // sell-stop on the way down.
     submit(
         &mut book,
         &spec(TP, Side::Sell, "1").price("110").sibling(SL),
@@ -441,7 +421,7 @@ fn oco_first_fill_of_the_sl_cancels_the_tp_sibling_before_the_tp_can_also_fire()
             .sibling(TP),
     );
 
-    let print = submit(&mut book, &spec("crash", Side::Sell, "1").acct("taker")); // prints 90
+    let print = submit(&mut book, &spec("crash", Side::Sell, "1").acct("taker"));
 
     assert_eq!(
         print
@@ -644,8 +624,6 @@ fn oco_link_a_rejected_take_profit_leaves_the_book_untouched_no_stop_fills_no_st
     );
     assert!(!rejected_tp.accepted);
     assert_eq!(code(&rejected_tp), Some("oco_sibling_terminal"));
-    // A rejected submit means the book was never touched: svc-trade releases the whole hold on it and settles no
-    // fills.
     assert_eq!(rejected_tp.fills, vec![]);
     assert_eq!(rejected_tp.triggered, vec![]);
     assert!(!live_ids(&filled).contains(&SL.to_owned()));
@@ -748,13 +726,11 @@ fn oco_link_plain_gtc_does_not_rest_an_oco() {
 /// value refuses nothing.
 #[test]
 fn oco_link_read_helpers_treat_missing_and_zero_as_not_set() {
-    // wantsOco({}) === false
     let mut book = OrderBook::new(MARKET);
     let plain = submit(&mut book, &spec(PARENT, Side::Sell, "1").price("110"));
     assert!(plain.accepted);
     assert_eq!(live_ids(&book), vec![PARENT.to_owned()]);
 
-    // wantsOco({ oco: true }) === true
     let mut book = OrderBook::new(MARKET);
     let flagged = submit(&mut book, &spec(PARENT, Side::Sell, "1").price("110").oco());
     assert!(!flagged.accepted);
@@ -782,7 +758,6 @@ fn oco_link_read_helpers_treat_missing_and_zero_as_not_set() {
         assert!(message(&r).contains("stop-loss"), "{}", message(&r));
         assert!(message(&r).contains("invent a trigger"), "{}", message(&r));
     }
-    // The null forms through the builder as well.
     let mut book = OrderBook::new(MARKET);
     let r = submit(
         &mut book,
@@ -795,7 +770,6 @@ fn oco_link_read_helpers_treat_missing_and_zero_as_not_set() {
     );
     assert_eq!(code(&r), Some("missing_stop_price"));
 
-    // readTakeProfit(110) === 110 and readStopLoss(90) === 90; neither refuse refuses: the legs rest at those prices.
     let mut book = OrderBook::new(MARKET);
     let r = submit(
         &mut book,
@@ -809,8 +783,6 @@ fn oco_link_read_helpers_treat_missing_and_zero_as_not_set() {
     assert_eq!(text(&stops(&state)[0], "stopPrice"), "90");
     assert_eq!(stop_ids(&state), vec![format!("{PARENT}:sl")]);
 }
-
-// ── oco-link.atomic-reject.test.ts: L287 linked OCO submit is atomic ────
 
 fn digit_id(n: u32) -> String {
     let d = char::from_digit(n, 10).unwrap().to_string();
@@ -840,7 +812,7 @@ fn lim(i: u32, acct: &str, side: Side, qty: &str, price: &str) -> EngineOrder {
 fn oco_atomic_a_rejected_take_profit_leg_must_not_leave_the_stop_leg_executed() {
     let mut book = OrderBook::new(MARKET);
     book.submit(&lim(1, "mm", Side::Sell, "1", "100"), None);
-    book.submit(&lim(2, "tk", Side::Buy, "1", "100"), None); // last trade 100
+    book.submit(&lim(2, "tk", Side::Buy, "1", "100"), None);
     book.submit(&lim(3, "mm", Side::Buy, "1", "99"), None);
     let mut o = EngineOrder::new(
         digit_id(4),
@@ -864,8 +836,6 @@ fn oco_atomic_a_rejected_take_profit_leg_must_not_leave_the_stop_leg_executed() 
         r.accepted
     );
 }
-
-// ── oco-cancel.test.ts: OCO — cancel both siblings ──────────────────────
 
 fn rest_pair(book: &mut OrderBook) {
     let result = submit(book, &linked("1"));
@@ -983,7 +953,6 @@ fn oco_cancel_does_not_invent_a_sibling_id_when_only_one_side_is_named() {
     submit(&mut book, &spec(SL, Side::Buy, "1").price("90"));
 
     let one_side = spec(PARENT, Side::Sell, "1").oco().cancel().sl_id(SL);
-    // `readOcoPair(book, oneSide)` is null: private in Rust, its verdict is the refusal just below.
 
     let pulled = submit(&mut book, &one_side);
     assert!(!pulled.accepted);
@@ -1010,14 +979,8 @@ fn oco_cancel_does_not_invent_a_sibling_id_when_only_one_side_is_named() {
     assert_eq!(live_ids(&book), Vec::<String>::new());
 }
 
-/// The TypeScript calls `wantsOcoCancel`, `readOcoPair` and `ocoCancelRefuse` directly; in Rust they are private, so
-/// each verdict is read at the submit it decides. `wantsOcoCancel` with `type: 'option'` has no Rust form (no option
-/// order type): not ported.
 #[test]
 fn oco_cancel_read_helpers_treat_a_missing_pair_as_not_set() {
-    // wantsOcoCancel({ cancel: true }) === false: a bare cancel flag is not a linked OCO cancel. It passes on to the
-    // option layer under the trigger wrappers (`option.ts` is installed first), whose `wantsCancel` reads it as an
-    // option cancel and refuses the missing strike; nothing rests and nothing is pulled.
     let mut book = OrderBook::new(MARKET);
     let plain = submit(
         &mut book,
@@ -1036,21 +999,18 @@ fn oco_cancel_read_helpers_treat_a_missing_pair_as_not_set() {
     assert!(!r.accepted);
     assert_eq!(code(&r), Some("order_not_found"));
 
-    // ocoCancelRefuse(2) === null: both live, both cancelled.
     let mut book = OrderBook::new(MARKET);
     rest_pair(&mut book);
     let r = submit(&mut book, &pull_named("1"));
     assert!(r.accepted);
     assert_eq!(r.rejected, None);
 
-    // ocoCancelRefuse(1).code === 'oco_sibling_terminal': one live.
     let mut book = OrderBook::new(MARKET);
     rest_pair(&mut book);
     book.cancel(SL, CancelReason::Requested);
     let r = submit(&mut book, &pull_named("1"));
     assert_eq!(code(&r), Some("oco_sibling_terminal"));
 
-    // ocoCancelRefuse(0).code === 'order_not_found': none live.
     let mut book = OrderBook::new(MARKET);
     let r = submit(&mut book, &pull_named("1"));
     assert_eq!(code(&r), Some("order_not_found"));
@@ -1092,7 +1052,6 @@ fn buy_oco(stop_loss_limit: Opt<Amount>) -> EngineOrder {
     o
 }
 
-/// Asks: 0.1 at 121 (the print that triggers the stop) and 1 at 130 (the thin liquidity behind it).
 fn seeded() -> OrderBook {
     let mut book = OrderBook::new(MARKET);
     book.submit(&limit(NEAR, Side::Sell, "0.1", "121", "mm"), None);
@@ -1139,7 +1098,6 @@ fn oco_stop_limit_a_triggered_stop_limit_buy_never_pays_above_its_limit_where_a_
             .count(),
         0
     );
-    // the far ask is untouched and the stop leg now rests as a bid at its limit
     let state = bounded.to_state();
     assert!(side_ids(&state, "asks").contains(&FAR.to_owned()));
     assert!(side_ids(&state, "bids").contains(&sl_id));
@@ -1181,11 +1139,8 @@ fn oco_stop_limit_the_stop_loss_limit_survives_the_journal_replay_and_the_on_dis
     }
 }
 
-// ── oco-replay.test.ts: OCO submits replay the way they ran live ────────
-
 const REPLAY_ID: &str = "11111111-1111-4111-8111-111111111111";
 
-/// `bare(extra)`: a limit sell 1 at 100; the OCO parts are the extra.
 fn bare(take_profit: Opt<Amount>, stop_loss: Opt<Amount>) -> EngineOrder {
     let mut o = EngineOrder::new(
         REPLAY_ID,
@@ -1202,7 +1157,6 @@ fn bare(take_profit: Opt<Amount>, stop_loss: Opt<Amount>) -> EngineOrder {
     o
 }
 
-/// `book?.toState().<side> ?? []`.
 fn or_empty(book: Option<&OrderBook>, side: &str) -> Vec<Json> {
     book.map(|b| list(b.to_state().get(side)).to_vec())
         .unwrap_or_default()

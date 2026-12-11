@@ -34,19 +34,6 @@ import { IDENTITY_LIMIT_CHANGE_ACTION_TYPE } from '../auth/action-approval-audie
 import { identityActionPayloadHash } from '../auth/privileged-dual-control.js';
 import { FounderControlError, type FounderControls, type UserRow } from './founder-controls.js';
 
-/**
- * Account limit overrides (J-ops-console-04 #12, OPS-accounts-desk-03). A live founder sets a temporary override of one
- * rail's limit figures (per transaction, rolling 24 hours) for one customer and asset, with a reason and a stored expiry.
- * It applies until that time and then the base limit is back; the base limits stay with the service that enforces them
- * (svc-pay's withdrawal limits, D-148), which reads the override in force per request (`overrideInForce`). An override
- * above the owner ceiling for its rail and asset needs a founder-level `identity.change_limit` approval from the other
- * founder, spent here once. A founder may also end an override early. Nothing here moves money.
- *
- * The owner policy (`IDENTITY_LIMIT_OVERRIDE_POLICY`) ships blank: unset, every set refuses `identity.limit_ceiling_unset`
- * and the console says "not set". Every founder attempt, refused ones included, is kept in an append-only history; a
- * caller who is not a live founder is answered and leaves no row.
- */
-
 type LimitRefusal = Extract<AccountLimitResult, { outcome: 'refused' }>['code'];
 type OverrideRow = {
   user_id: string;
@@ -73,11 +60,6 @@ const policyWire = z
 
 const UNSET_POLICY: AccountLimitPolicy = { configured: false, code: 'identity.limit_ceiling_unset' };
 
-/**
- * `IDENTITY_LIMIT_OVERRIDE_POLICY`, parsed: `{ "maxLifetimeHours": "720", "ceilings": { "withdrawal": { "USDT": "5000" } } }`.
- * Blank, not JSON, an unknown rail, a bad asset id, a ceiling that is not a positive decimal, more than 8784 hours or more
- * than 100 ceilings all mean unset. Nothing is filled in.
- */
 export function parseLimitPolicy(raw: string | undefined): AccountLimitPolicy {
   if (raw === undefined || raw.trim() === '') return UNSET_POLICY;
   let parsed: unknown;
@@ -101,21 +83,14 @@ export function parseLimitPolicy(raw: string | undefined): AccountLimitPolicy {
   return policy.success ? policy.data : UNSET_POLICY;
 }
 
-/** Whether a limit figure goes above another, compared as the ledger's scaled integers (never a float). */
 function limitAbove(figure: string, ceiling: string): boolean {
   return compare(parseAmount(figure), parseAmount(ceiling)) > 0;
 }
 
-/** Two figures (or two "keep the base figure") that mean the same amount, whatever their spelling: 3000 and 3000.00. */
 function sameFigure(a: string | null, b: string | null): boolean {
   return a === null || b === null ? a === b : compare(parseAmount(a), parseAmount(b)) === 0;
 }
 
-/**
- * Canonical payload hash for `identity.change_limit`: the account, rail, asset, both figures (blank for "keep the base"),
- * the expiry as an ISO instant and the reason. The console computes the same before it files the approval; the override's
- * version is bound on the approval row, not in the hash.
- */
 function identityLimitPayloadHash(input: {
   readonly userId: string;
   readonly rail: string;
@@ -174,7 +149,6 @@ export class AccountLimitsDesk {
     return row;
   }
 
-  /** Runs one write door: refusals, the request-id replay and the history row are the same for a set and a clear. */
   private async step(
     context: Context,
     request: { requestId: string; userId: string; action: 'set' | 'clear'; rail: AccountLimitRail; assetId: string; reason: string },
@@ -187,7 +161,6 @@ export class AccountLimitsDesk {
         now: Date;
         common: Record<string, unknown>;
         refused: (code: LimitRefusal, current?: AccountLimitOverride | null, ceiling?: string) => AccountLimitResult;
-        /** The override changed since the founder read it. */
         conflict: (current: AccountLimitOverride | null) => AccountLimitResult;
         finish: (result: AccountLimitResult) => Promise<AccountLimitResult>;
       },
@@ -226,7 +199,6 @@ export class AccountLimitsDesk {
           code: 'restriction.version_conflict',
           current,
         });
-      // A caller who is not a live founder is answered and leaves no row: the history is the founders' record.
       if (founder.refusal) return refused(founder.refusal);
       const hash = createHash('sha256')
         .update(JSON.stringify({ actorId: founder.actorId, input }))
@@ -254,10 +226,6 @@ export class AccountLimitsDesk {
     });
   }
 
-  /**
-   * Set (or replace) the override of one rail and asset. It names the version it read; it ends at `expiresAt`, which must
-   * be after now and within the owner's longest lifetime. Above the ceiling it needs the other founder's approval.
-   */
   async set(context: Context, raw: AccountLimitOverrideSetInput): Promise<AccountLimitResult> {
     const input = accountLimitOverrideSetInputSchema.parse(raw);
     input.requestId = input.requestId.toLowerCase();
@@ -332,7 +300,6 @@ export class AccountLimitsDesk {
     );
   }
 
-  /** End an active override now; the base limit is back at once. An override that already ended is refused by name. */
   async clear(context: Context, raw: AccountLimitOverrideClearInput): Promise<AccountLimitResult> {
     const input = accountLimitOverrideClearInputSchema.parse(raw);
     input.requestId = input.requestId.toLowerCase();
@@ -368,7 +335,6 @@ export class AccountLimitsDesk {
     );
   }
 
-  /** The customer's overrides as they stand, with the owner policy; null when identity has no such customer. */
   async state(context: Context, raw: { userId: string }): Promise<AccountLimitsState | null> {
     const userId = accountLimitsLookupInputSchema.parse(raw).userId.toLowerCase();
     return this.controls.founderStep(context, userId, async (tx, founder) => {
@@ -388,7 +354,6 @@ export class AccountLimitsDesk {
     });
   }
 
-  /** Every set and clear attempt, newest first. */
   async history(context: Context, raw: { userId: string; limit: number }): Promise<AccountLimitResult[]> {
     const input = accountLimitsHistoryInputSchema.parse(raw);
     const userId = input.userId.toLowerCase();
@@ -400,12 +365,6 @@ export class AccountLimitsDesk {
     });
   }
 
-  /**
-   * The override in force now for one rail and asset, for the service that enforces the limit (service credentials are
-   * checked by the route). `bad_query` for a user id, rail or asset that is not one identity knows the shape of;
-   * `not_found` when identity has no such customer; `override: null` when none is in force (never set, expired, cleared, or
-   * the account is closed), so the base limit applies. Expiry is judged on the database clock, the same clock that stored it.
-   */
   async overrideInForce(userId: string, rail: string, assetId: string): Promise<AccountLimitOverrideRead | 'not_found' | 'bad_query'> {
     const parsed = z
       .object({ userId: z.string().guid(), rail: z.enum(ACCOUNT_LIMIT_RAILS), assetId: accountLimitAssetIdSchema })

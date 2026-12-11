@@ -1,21 +1,15 @@
 import { defineCopy } from '../../../shared/i18n';
 
-// English source only (UI-SPEC §4.4); other languages fall back to English.
-// Home Pro shares the Simple catalog (copy.ts) for words both screens use; this catalog holds the new ones, plus the
-// words of the Simple / Pro switch in the top bar (so the shell does not need a new catalog for one tooltip).
 const messages = {
-  // The switch in the top bar
   'Switch name': 'Simple or Pro layout',
   'Switch tip':
     'Simple keeps things calm: big numbers and a few steps to buy. Pro is denser: tables with more columns, and markets that open the trading desk.',
 
-  // Summary strip
   'Home summary': 'Summary',
   'Open orders': 'Open orders',
   'Open orders count': '{count} open orders',
   'Quick actions': 'Quick actions',
 
-  // Your assets
   'Your assets': 'Your assets',
   Asset: 'Asset',
   Amount: 'Amount',

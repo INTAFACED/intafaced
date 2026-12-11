@@ -1,40 +1,22 @@
-//! WHO SPEAKS FOR THE DIRECT DEBIT SCHEME (`direct-debits/scheme.ts`, BK-xfer-11).
-//!
-//! Which scheme the bank joins, its failure fees and its guarantee periods are the owner's call. `BANK_DD_SCHEME=none`
-//! (the default) is the unset scheme, and every customer control refuses `rail.bank`. `dd-sim` is the stand-in for the
-//! local test stack: a TEST catalogue (`BANK_DD_SIM_JSON`) names the TEST creditors and a TEST guarantee period. It
-//! calls no network and pays nobody: a collection posts once in the real book to the stand-in's rail boundary. Chosen
-//! outside an explicit dev or test process, or over a blank or unreadable catalogue, the service refuses to start.
-//!
-//! Not in the catalogue on purpose: the failure fee table (`bank.dd_failure_fee_unset`).
-
 use service_kit::json::{self, Json};
 
-/// `DD_SIM_RAIL`: the ledger rail boundary the stand-in's collections land on.
 pub const DD_SIM_RAIL: &str = "dd-sim";
 
-/// `DirectDebitCreditor`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Creditor {
     pub id: String,
     pub name: String,
 }
 
-/// `DirectDebitScheme`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Scheme {
-    /// `unset` or `live`.
     pub status: &'static str,
-    /// The stand-in's TEST label; none for a real scheme.
     pub stand_in: Option<String>,
-    /// The ledger rail boundary a collection posts to.
     pub rail_id: String,
-    /// Days after a collection in which a refund may be requested; none is not set.
     pub guarantee_days: Option<i64>,
     creditors: Vec<Creditor>,
 }
 
-/// `DirectDebitSimCatalogue`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Catalogue {
     pub label: String,
@@ -43,7 +25,6 @@ pub struct Catalogue {
 }
 
 impl Scheme {
-    /// `unsetDirectDebitScheme`.
     pub fn unset() -> Scheme {
         Scheme {
             status: "unset",
@@ -54,7 +35,6 @@ impl Scheme {
         }
     }
 
-    /// `directDebitSimScheme`.
     pub fn sim(catalogue: Catalogue) -> Scheme {
         Scheme {
             status: "live",
@@ -69,13 +49,11 @@ impl Scheme {
         self.status == "live"
     }
 
-    /// The creditor the scheme knows by this id, or none.
     pub fn creditor(&self, id: &str) -> Option<Creditor> {
         self.creditors.iter().find(|c| c.id == id).cloned()
     }
 }
 
-/// `/^TEST\b/`: `TEST` not followed by a word character.
 fn test_labelled(s: &str) -> bool {
     s.strip_prefix("TEST").is_some_and(|rest| {
         !rest
@@ -85,7 +63,6 @@ fn test_labelled(s: &str) -> bool {
     })
 }
 
-/// `/^[A-Za-z0-9._:-]{1,64}$/`.
 fn creditor_id_ok(s: &str) -> bool {
     (1..=64).contains(&s.len())
         && s.bytes()
@@ -104,7 +81,6 @@ fn field<'a>(fields: &'a [(String, Json)], key: &str) -> Option<&'a Json> {
     fields.iter().find(|(k, _)| k == key).map(|(_, v)| v)
 }
 
-/// `parseDirectDebitSim`: the typed catalogue, or none when it is blank, not JSON, not labelled TEST or not in shape.
 pub fn parse_sim(raw: Option<&str>) -> Option<Catalogue> {
     let raw = raw?;
     if service_kit::money::js_trim(raw).is_empty() {
@@ -121,9 +97,7 @@ pub fn parse_sim(raw: Option<&str>) -> Option<Catalogue> {
     let guarantee_days = match field(&top, "guaranteeDays")? {
         Json::Null => None,
         Json::Number(n) if n.fract() == 0.0 && (1.0..=400.0).contains(n) => {
-            #[allow(clippy::cast_possible_truncation, reason = "a whole number 1 to 400")]
-            let days = *n as i64;
-            Some(days)
+            Some(service_kit::json::whole(*n)?)
         }
         _ => return None,
     };
@@ -159,9 +133,6 @@ pub fn parse_sim(raw: Option<&str>) -> Option<Catalogue> {
     })
 }
 
-/// `directDebitSchemeFor`: `none` is the unset scheme; `dd-sim` is the stand-in only in an explicit dev or test process
-/// (the RAW `APP_ENV` exactly `dev` or `test`, and not `NODE_ENV=production`) over a readable TEST catalogue, and refuses
-/// to start otherwise, naming `DirectDebitSimRefusedError`'s code.
 pub fn scheme_for(
     setting: &str,
     catalogue: Option<&str>,
@@ -185,7 +156,6 @@ pub fn scheme_for(
 
 #[cfg(test)]
 mod tests {
-    //! `scheme.test.ts`, each test named after the TypeScript test's words.
     #![allow(clippy::unwrap_used, reason = "a test")]
     use super::*;
 

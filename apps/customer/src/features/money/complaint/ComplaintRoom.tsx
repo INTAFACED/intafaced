@@ -1,4 +1,3 @@
-// volt-room: /bank/safety/complaint
 import { useState, type FormEvent } from 'react';
 import { Button } from '@intafaced/ui/lit';
 import { FlowTemplate, SelectField, TextAreaField } from '@intafaced/ui/lit/templates';
@@ -6,12 +5,6 @@ import type { SupportComplaintTopic } from '@intafaced/contracts/support-safety'
 import { useSession } from '../../session';
 import { safetyCopy, type SafetyCopyKey } from '../safety-copy';
 import { Acknowledgement, EarlierAcknowledgements, safetyState, useMyAcknowledgements, useSafetySend, sendComplaint } from '../safety-ack';
-
-/**
- * Make a complaint (BK-safe-03, J-bank-18 #5), on the flow template. `support.safety.complain` makes one complaint request
- * on the support desk and acknowledges it once, with a reference and the final-response deadline from the owner's limit,
- * or "not set" while the owner has published none. The same form sent again shows the same acknowledgement.
- */
 
 const TOPICS: readonly [SupportComplaintTopic, Extract<SafetyCopyKey, `topic${string}`>][] = [
   ['account', 'topicAccount'],

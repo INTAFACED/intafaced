@@ -229,7 +229,6 @@ describe('postDisputeOpening — ledger-client only', () => {
 });
 
 describe('chargeback posts check the ledger receipt', () => {
-  /** A ledger that answers every post with an earlier, unrelated transaction: the foreign receipt the check exists for. */
   async function foreignReceiptLedger(): Promise<MemoryLedgerBook> {
     const inner = new MemoryLedger();
     const foreign = await inner.post(

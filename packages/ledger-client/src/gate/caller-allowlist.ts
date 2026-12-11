@@ -1,41 +1,16 @@
 import type { RecipeName } from '../index.js';
 
-/**
- * Which calling service may post which recipe, and which `module` that body
- * must carry.
- *
- * Derived from production call sites on this tree (test files, scripts, and
- * comments excluded). Each `cite` is the file that calls `recipes.<name>(`.
- * A service that only builds a ledger client and never posts is not listed.
- *
- * Not granted, on purpose:
- *   · `subAccountTransfer` — a §13 socket in `RECIPE_SOCKETS`; svc-identity `router.ts`,
- *     which only mentions the recipe in a comment. Nothing posts it.
- *   · `orderHoldAmend` — svc-trade `qty-up-amend.ts` no longer calls it.
- *   · `marketMakerSeedFund`, listing fee, premium placement
- *     — tests or parked sockets.
- *
- * `feeCharge` is the exception to the recipe's own module. The registry sample
- * uses a caller-chosen module; the live meter defaults that module to `agents`
- * (`meter.ts`, `options.module ?? 'agents'`) and `svc-agents` `index.ts` does
- * not override it. The allowlist requires module `agents`. svc-trade posts it with module `trade`, for a spot fee
- * paid in the platform token (`fee-ifc.ts`).
- */
-
 export interface RecipeGrant {
   readonly module: string;
-  /** File that calls `recipes.<name>(`. */
   readonly cite: string;
 }
 
 type Grants = Partial<Record<RecipeName, RecipeGrant>>;
 
-/** File that calls `recipes.<name>(` (or, in a Rust service, names `"<name>"` to its `post_recipe(` client). */
 const g = (module: string, cite: string): RecipeGrant => ({ module, cite });
 
 export const LEDGER_POST_ALLOWLIST = {
   'svc-academy': {
-    // A paid course bought from the buyer's own wallet, and its staff refund (J-academy-07): both legs are our own.
     academyPurchase: g('academy', 'crates/svc-academy/src/learner/purchases/mod.rs'),
     academyPurchaseRefund: g('academy', 'crates/svc-academy/src/learner/purchases/mod.rs'),
   },
@@ -142,7 +117,6 @@ export const LEDGER_POST_ALLOWLIST = {
   'svc-trade': {
     builderFeeEarn: g('trade', 'services/svc-trade/src/builder-fee/builder-fee-poster.ts'),
     builderFeeReceive: g('trade', 'services/svc-trade/src/builder-fee/builder-fee-collect.ts'),
-    // The lead's share of our builder fee on a copied venue fill: set aside from a collected claim, then owed (own accounts only).
     feeShareBudgetFund: g('trade', 'services/svc-trade/src/copy/venue-fee-share.ts'),
     feeShareOwe: g('trade', 'services/svc-trade/src/copy/venue-fee-share.ts'),
     ownFundsMove: g('treasury', 'services/svc-trade/src/builder-fee/own-funds-sweep.ts'),

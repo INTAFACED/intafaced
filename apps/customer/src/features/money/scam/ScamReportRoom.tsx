@@ -1,4 +1,3 @@
-// volt-room: /bank/safety/scam
 import { useState, type FormEvent } from 'react';
 import { Button } from '@intafaced/ui/lit';
 import { FlowTemplate, SelectField, TextAreaField, TextField } from '@intafaced/ui/lit/templates';
@@ -7,13 +6,6 @@ import type { SupportScamContact, SupportScamWhen } from '@intafaced/contracts/s
 import { useSession } from '../../session';
 import { safetyCopy, type SafetyCopyKey } from '../safety-copy';
 import { Acknowledgement, EarlierAcknowledgements, safetyState, useMyAcknowledgements, useSafetySend, sendScamReport } from '../safety-ack';
-
-/**
- * Report a scam (BK-safe-02, J-bank-18 #3), on the flow template. `support.safety.reportScam` checks with the bank that
- * the person sent the transfer named (after sending money; before, there is none to name), then makes one request in the scam category with a case note for the desk, and
- * acknowledges it once. The transfer is the report's key: the same transfer reported again shows the same
- * acknowledgement. A transfer link can open the form on that transfer (`?transfer=<id>`).
- */
 
 const WHEN: readonly [SupportScamWhen, Extract<SafetyCopyKey, `scamWhen${string}`>][] = [
   ['after_sending', 'scamWhenAfter'],

@@ -1,15 +1,3 @@
-//! `/trpc/operatorReverse` on a real Postgres, through the Rust door, each case in its own throwaway database
-//! (`support`). Without a URL it skips; with `REQUIRE_POSTGRES=1` it fails.
-//!
-//! The door runs with per-service keys in `keypair` mode, the body bound, the conflict mode `refuse` and the custody
-//! layer off (as at launch). The original is booked by the engine itself over our own accounts (two rail boundaries, in
-//! two assets), so the custody switch lets it and its reversal through. TEST amounts only.
-//!
-//! The cases (OPS-ledger-desk-02, J-ops-console-05 steps 1-3): one linked reversal posts and the pair nets to zero per
-//! asset; a replay of the same key is the same transaction; a second ordinal is refused naming the first; an unknown
-//! original is refused; an original that moved a customer's balance is refused; a frozen ledger books nothing; a caller other than svc-ops is refused; the database refuses a
-//! second reversal that skipped the door's check; two keys racing book once; `/trpc/post` refuses a hand-assembled
-//! reversal; the desk's one-transaction read shows both links.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -69,13 +57,10 @@ fn rail(asset: &str) -> Json {
     account("treasury", "rail:local-test", asset)
 }
 
-/// A second rail boundary. Treasury accounts may run negative, so nothing but the one-reversal rule stops a second
-/// reversal of a transaction between two of them.
 fn fees(asset: &str) -> Json {
     account("treasury", "rail:local-test-b", asset)
 }
 
-/// The original: TEST value in USDT and BTC moved from one rail boundary to the other. Its id.
 fn seed(k: &Kit) -> String {
     k.engine(&Json::obj([
         ("idempotencyKey", Json::str(SEED_KEY)),
@@ -118,7 +103,6 @@ fn key(original: &str, ordinal: &str) -> String {
     format!("ops:reversal:{original}:{ordinal}")
 }
 
-/// How many operator reversals the book holds.
 fn reversals(k: &Kit) -> i64 {
     let mut c = postgres::Client::connect(&k.url(), postgres::NoTls).unwrap();
     c.query_one(
@@ -149,7 +133,6 @@ fn one_linked_reversal_posts_and_the_pair_nets_to_zero_per_asset() {
     assert_eq!(s(&meta, "caseRef"), "case-1");
     assert_eq!(s(&meta, "why"), "LOCAL TEST booked to the wrong pot");
 
-    // Per asset, and per account, the original and its reversal sum to zero; every balance is back where it was.
     let mut c = postgres::Client::connect(&k.url(), postgres::NoTls).unwrap();
     let nets: Vec<(String, String)> = c
         .query(
@@ -290,7 +273,6 @@ fn the_database_refuses_a_second_reversal_that_skipped_the_doors_check() {
     let original = seed(&k);
     let (status, _) = reverse(&k, "svc-ops", &original, "1");
     assert_eq!(status, 200);
-    // The recipe's post under a second key, booked straight through the engine: the one-reversal index refuses it.
     let legs = svc_ledger::db::with_client(k.store.pool().unwrap(), |c| {
         reversal::original_legs(c, &original)
     })
@@ -355,7 +337,6 @@ fn post_refuses_a_hand_assembled_reversal_from_svc_ops() {
     let (status, refused) = k.keyed("svc-ops", "/trpc/post", &body);
     assert_ne!(status, 200, "{}", refused.compact());
     assert_eq!(reversals(&k), 0);
-    // The engine's own parse of that body is the reversal's shape: it is the door, not the shape, that refuses it.
     assert!(rules::read_post(&body).is_ok());
 }
 
@@ -386,7 +367,6 @@ fn the_desks_one_transaction_read_shows_both_links() {
 #[test]
 fn an_original_that_moved_a_customers_balance_is_refused_invalid_entry_with_nothing_booked() {
     let Some(db) = migrated() else { return };
-    // The custody layer on, so the customer's deposit books and its reversal could book: only the recipe stops it.
     let k = Kit::new(
         &db,
         &Setup {

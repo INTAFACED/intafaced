@@ -1,6 +1,3 @@
-// volt-room: /pay/settings
-// volt-room: /pay/settings/profile
-// volt-room: portal:settings
 import { useState } from 'react';
 import { useResource, type Resource } from '../../../../../shared/resource';
 import { useSession } from '../../../../session';
@@ -28,7 +25,6 @@ type Who = {
   legalName: string | null;
 };
 
-/** `/pay/settings`: the business's own details, who changed them, and what is waiting for review. */
 function BusinessSettings({ portal, merchantId }: { portal: PortalApi; merchantId: string }) {
   const { access, canOwnerWrite, can } = useMerchantAccess();
   const { userId } = useSession();
@@ -77,7 +73,6 @@ function BusinessSettingsView(props: {
   me: string | null;
   names: ReadonlyMap<string, string>;
   mayEdit: boolean;
-  /** Second approval binds admins, so only the owner switches it (svc-pay refuses anyone else). */
   mayChangeRule: boolean;
   interactive: boolean | null;
   loadMoreHistory: () => void;
@@ -88,7 +83,6 @@ function BusinessSettingsView(props: {
   const waiting = history.status === 'ready' ? history.items.filter((c) => isWaiting(c.status)) : [];
   const lastApplied =
     history.status === 'ready' ? history.items.find((c) => c.status === 'applied' || c.status === 'applied_pre_kyb') : undefined;
-  // the name on this very page comes from the details shown below it, so the two can never disagree
   const read = profile.status === 'ready' ? profile.data : null;
   const shownName = read?.displayName ?? read?.legalName ?? who.displayName ?? who.legalName;
   return (
@@ -331,7 +325,6 @@ function ChangeRow({
 }) {
   const { t } = accountCopy.useCopy();
   const [reason, setReason] = useState('');
-  // svc-pay sends every field before and after a change: name only the ones it changed.
   const keys = (Object.keys(change.after) as Array<keyof ProfileFields>).filter(
     (k) => JSON.stringify(change.before[k] ?? null) !== JSON.stringify(change.after[k] ?? null),
   );
@@ -418,11 +411,6 @@ function ChangeRow({
   );
 }
 
-/**
- * Second approval: whether a legal-detail change also needs a teammate, as the business profile reports it. Security
- * state never comes from the browser: while the profile loads the section says nothing, and when the read fails the page
- * says it can't read the setting. Never both buttons: one control that moves the setting to the other state.
- */
 function SecondApproval({
   portal,
   merchantId,
@@ -471,7 +459,6 @@ function SecondApproval({
   );
 }
 
-/** `/pay/settings` on the settings template. */
 export function BusinessSettingsRoom({ portal }: { portal: PortalApi }) {
   const { t } = accountCopy.useCopy();
   return (

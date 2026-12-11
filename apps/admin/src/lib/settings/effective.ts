@@ -2,31 +2,12 @@ import { parseFlagEnv } from '@intafaced/config';
 import { AUTHORITY_REACH } from '@/lib/console-status';
 import { hstsSettings } from '@/lib/security-headers.mjs';
 
-/**
- * The effective settings viewer (OPS-admin-access-08, ops-console-admin-access-037): what this console runs with, and every
- * owner setting that is blank, with the action it stops. It reads names and presence only: no secret is ever shown, and a
- * blank value is said to be blank, never filled in with a default.
- *
- * The console can read its own environment and nothing else's: each service keeps its own owner settings and refuses with
- * its own `*_unset` code, so those are listed where the service reports them (svc-edge's screening and network posture
- * below), and never guessed from here.
- *
- * Pure: the environment is an argument, so a test drives what a half-configured console shows.
- */
-
 interface SettingDef {
   readonly name: string;
   readonly what: string;
-  /** What stops while this is blank. Null: blank is a legitimate value, it stops nothing. */
   readonly blocks: string | null;
-  /** When blank, what the console does instead (for a setting whose blank is legitimate). */
   readonly blankMeans?: string;
-  /** A secret is shown as set or blank only. A non-secret's value is shown as it is. */
   readonly secret: boolean;
-  /**
-   * For a value the console parses: why this value is not one it can use, or null when it can. A set value the reader
-   * rejects stops the same action a blank one does, so it is listed with the blanks.
-   */
   readonly check?: (raw: string) => string | null;
 }
 
@@ -34,7 +15,6 @@ const isInstant = (raw: string) => (Number.isFinite(Date.parse(raw)) ? null : 'N
 const isSeconds = (raw: string) =>
   /^\d+(\.\d+)?$/.test(raw) && Number.isFinite(Number(raw)) ? null : 'Not a number of seconds, so it is read as unset.';
 
-/** Every environment setting this console reads (each is read in this app; a test pins the list to the code). */
 const CONSOLE_SETTINGS: readonly SettingDef[] = [
   {
     name: 'EDGE_URL',
@@ -145,14 +125,10 @@ const CONSOLE_SETTINGS: readonly SettingDef[] = [
 export interface SettingRow {
   readonly name: string;
   readonly what: string;
-  /** `invalid`: set to a value the console's reader does not accept. */
   readonly state: 'set' | 'blank' | 'invalid';
-  /** The value, for a set (or invalid) non-secret only. */
   readonly value: string | null;
-  /** What this blank or unusable setting stops; null when set, or when blank stops nothing. */
   readonly blocks: string | null;
   readonly blankMeans: string | null;
-  /** Why an invalid value is not used. */
   readonly problem: string | null;
 }
 
@@ -176,21 +152,14 @@ export function settingRows(env: Env): readonly SettingRow[] {
   });
 }
 
-/** The blank (or unusable) settings that stop something, the list the page leads with. */
 export const blockingBlanks = (rows: readonly SettingRow[]): readonly SettingRow[] => rows.filter((r) => r.state !== 'set' && r.blocks);
 
 export interface FlagOverride {
   readonly name: string;
-  /** What the override resolves to, the way every service reads it (`parseFlagEnv`). */
   readonly resolved: 'on' | 'off';
-  /** The raw value, when it is not one of the recognised words (it then resolves off). */
   readonly unrecognised: string | null;
 }
 
-/**
- * The `INTAFACED_FLAG_*` pins in force, from `readOperatorEnv().flagEnv` (the one scan of this process's flags). An empty
- * value is no pin, as `parseFlagEnv` reads it, so it is left out.
- */
 export function flagOverrides(flagEnv: Readonly<Record<string, string>>): readonly FlagOverride[] {
   return Object.keys(flagEnv)
     .sort()
@@ -203,7 +172,6 @@ export function flagOverrides(flagEnv: Readonly<Record<string, string>>): readon
     });
 }
 
-/** Staff counts by role and recent activity need a staff directory read the console does not have yet. */
 export const STAFF_COUNTS_UNWIRED = {
   id: 'settings.staff-counts',
   label: 'Staff by role and recently active',

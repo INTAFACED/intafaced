@@ -1,29 +1,5 @@
 /**
- * A small, exact MessagePack encoder for Hyperliquid action hashing.
- *
- * Hyperliquid's L1 action hash is keccak256 over `msgpack.packb(action)` (the
- * official Python SDK, `msgpack-python` defaults) followed by the nonce and the
- * vault flag. One byte different is a different hash, so a signature the
- * venue rejects. This encoder writes exactly what `msgpack.packb` writes for
- * the values an action holds:
- *
- *   · `null` → nil; booleans → true / false;
- *   · integers → the smallest form (positive fixint, uint8/16/32/64, negative
- *     fixint, int8/16/32/64), as msgpack-python picks it;
- *   · strings → UTF-8 as fixstr / str8 / str16 / str32;
- *   · arrays → fixarray / array16 / array32;
- *   · plain objects → fixmap / map16 / map32, KEYS IN INSERTION ORDER. Never
- *     sorted: the SDK packs a Python dict in its insertion order, and the
- *     venue hashes what it was sent.
- *
- * Refused (throws): a non-integer `number` (prices and sizes travel as decimal
- * strings, never floats), an integer `number` outside the safe range (pass a
- * bigint), an integer-like object key (JavaScript would silently reorder it),
- * and anything else (Date, Map, undefined, functions). No float path exists.
- *
- * Why not an npm package: the hash depends on these exact bytes, the surface
- * needed is about a hundred lines, and every line here is checked against the
- * SDK's published vectors (`signing.test.ts`).
+ * External: Hyperliquid hashes actions as keccak256 over `msgpack.packb(action)` (official Python SDK); the bytes must match exactly, with map keys in insertion order.
  */
 
 export type MsgpackValue = null | boolean | number | bigint | string | readonly MsgpackValue[] | { readonly [key: string]: MsgpackValue };
@@ -45,11 +21,9 @@ class Writer {
   bytes(bs: Uint8Array): void {
     for (const b of bs) this.chunks.push(b);
   }
-  /** Big-endian unsigned integer of `width` bytes. */
   uint(value: bigint, width: number): void {
     for (let i = width - 1; i >= 0; i -= 1) this.byte(Number((value >> BigInt(i * 8)) & 0xffn));
   }
-  /** Big-endian two's complement of `width` bytes. */
   int(value: bigint, width: number): void {
     const mod = 1n << BigInt(width * 8);
     this.uint(value < 0n ? value + mod : value, width);
@@ -128,7 +102,6 @@ function writeValue(w: Writer, value: MsgpackValue, path: string): void {
       return;
     case 'string': {
       const bytes = utf8.encode(value);
-      // str8 (0xd9) exists in the msgpack spec msgpack-python writes with use_bin_type=True (its default).
       writeLength(w, bytes.length, { base: 0xa0, max: 31 }, [0xd9, 0xda, 0xdb]);
       w.bytes(bytes);
       return;
@@ -159,7 +132,6 @@ function writeValue(w: Writer, value: MsgpackValue, path: string): void {
   }
 }
 
-/** Encode `value` exactly as msgpack-python's `packb` does for the same Python value. */
 export function encodeMsgpack(value: MsgpackValue): Uint8Array {
   const w = new Writer();
   writeValue(w, value, '$');

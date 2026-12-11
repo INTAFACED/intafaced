@@ -1,4 +1,3 @@
-// volt-room: /dex/pools/:poolId
 import { useRef, useState, type ReactNode } from 'react';
 import { Button, Segmented } from '@intafaced/ui/lit';
 import { MonitorTemplate } from '@intafaced/ui/lit/templates';
@@ -29,11 +28,6 @@ import {
 import type { PoolsTranslate } from './copy';
 import type { ChainRef } from '../NetworkPanels';
 
-/**
- * One pool (D-explorer-05): its contract, tokens, fee and reserves; the last day's volume and price candles; and its
- * trades, newest first, as buys and sells of the first token. An address the published factory did not create reads
- * "not a pool" and keeps the page's layout.
- */
 export function PoolPage({ address }: { address: string }) {
   const { t, api, when } = usePools();
   const { language } = usePreferences();
@@ -47,8 +41,6 @@ export function PoolPage({ address }: { address: string }) {
   );
   const network = networkLabel(chainId).name;
   const { resource } = day;
-  // While another candle width loads, the page keeps what it last read (facts, volume, trades and their place), and only
-  // the chart says it is loading.
   const lastRead = useRef<PoolDay | null>(null);
   if (resource.status === 'ready' && resource.data) lastRead.current = resource.data;
   const shown =
@@ -197,11 +189,6 @@ function PoolFacts({ pool, t }: { pool: Pool; t: PoolsTranslate }) {
   );
 }
 
-/**
- * Who gets the pool's fees (D-fees-governance-04): the protocol service reads the pool's own fee fields from the chain and
- * lists every share of the swap fee. A protocol fee request moves nothing; with the owner's fee policy blank it is
- * refused by name. Refusals here are the protocol service's, worded as such.
- */
 function FeesPanel({ pool, indexedFeeBps, t }: { pool: string; indexedFeeBps: number; t: PoolsTranslate }) {
   const { api } = usePools();
   const fees = useResource((signal) => api.fees(pool, signal), `pools:fees:${pool}`);
@@ -273,7 +260,6 @@ const SHARE_WORDS = {
   governance: 'shareGovernance',
 } as const;
 
-/** A protocol service refusal in words: never the indexer's wording, and never the service's machine code. */
 function protocolRefusalWords(failure: { code?: string; message: string }, t: PoolsTranslate): string {
   if (isServiceNotConnected(failure.code)) return t('reasonProtocolNotConnected');
   if (failure.code === 'edge.upstream_unavailable') return t('reasonProtocolNoAnswer');

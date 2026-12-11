@@ -1,32 +1,16 @@
-//! The ledger's database: the `ledger` schema in Postgres, through one bounded pool (`service_kit::pg`) made once in
-//! the binary and passed to every slice (`docs/agents/shape.md` rule 5).
-//!
-//! Every connection is opened as `ledgerPostgresOptions` (`services/svc-ledger/src/db/connection-options.ts`) opens
-//! one: `search_path` `ledger,public`, the service's `application_name`, a 15 s `statement_timeout` and a 60 s
-//! `idle_in_transaction_session_timeout` (a stalled post must release the `chain_tip` lock, never hold it), and a
-//! 10 s connect timeout. [`transaction`] runs a closure in one transaction at an isolation level.
-
 use postgres::{Client, IsolationLevel, Transaction};
 
 use service_kit::pg::{DbError, Pool, db_message};
 
-/// `LEDGER_STATEMENT_TIMEOUT_MS`.
 pub const STATEMENT_TIMEOUT_MS: u32 = 15_000;
-/// `LEDGER_IDLE_IN_TRANSACTION_TIMEOUT_MS`.
 pub const IDLE_IN_TRANSACTION_TIMEOUT_MS: u32 = 60_000;
-/// `LEDGER_CONNECT_TIMEOUT_S`.
 pub const CONNECT_TIMEOUT_S: u32 = 10;
 
-/// A database failure: the message the TypeScript service surfaced and, when the server sent one, its SQLSTATE (the
-/// `code` Fastify puts in a 500's body).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct StoreError {
     pub message: String,
     pub code: Option<String>,
-    /// The server never answered: the connection was refused, dropped or timed out (the TypeScript driver's socket
-    /// codes, `ECONNREFUSED` and the like). A write that fails so is blocked, not faulty (`write-block.ts`).
     pub socket: bool,
-    /// The constraint the server named, for a violation (`constraint_name`).
     pub constraint: Option<String>,
 }
 
@@ -55,7 +39,6 @@ impl From<&postgres::Error> for StoreError {
     }
 }
 
-/// An error that came from the socket itself.
 fn io_error(e: &postgres::Error) -> bool {
     let mut source = std::error::Error::source(e);
     while let Some(s) = source {
@@ -75,7 +58,6 @@ impl From<postgres::Error> for StoreError {
 
 impl From<DbError> for StoreError {
     fn from(e: DbError) -> StoreError {
-        // The pool fails only to connect, or when it or its connection has ended.
         StoreError {
             message: e.0,
             code: None,
@@ -85,16 +67,12 @@ impl From<DbError> for StoreError {
     }
 }
 
-/// Where the book lives.
 pub enum Store {
-    /// The real database.
     Pool(Pool),
-    /// A database that refuses every query with this message (the replay's stubbed `sql`).
     Down(String),
 }
 
 impl Store {
-    /// The pool, or the refusal a store that cannot serve answers with.
     pub fn pool(&self) -> Result<&Pool, StoreError> {
         match self {
             Store::Pool(p) => Ok(p),
@@ -102,8 +80,6 @@ impl Store {
         }
     }
 
-    /// The pool for a query the TypeScript sends with `sql.unsafe(...)`. A store that cannot serve refuses it naming
-    /// that call, as the replay's stubbed `sql` does (`replay stub: sql.unsafe`).
     pub fn pool_unsafe(&self) -> Result<&Pool, StoreError> {
         match self {
             Store::Pool(p) => Ok(p),
@@ -111,8 +87,6 @@ impl Store {
         }
     }
 
-    /// `sql.begin(...)`: `f` in one transaction at `isolation`, read only when asked. The replay's stubbed `sql`
-    /// refuses a transaction with its own name (`<message>.begin`), as `sql.begin` does there.
     pub fn begin<T>(
         &self,
         isolation: IsolationLevel,
@@ -135,7 +109,6 @@ impl Store {
         Ok(out)
     }
 
-    /// `sql.end()`.
     pub fn end(&self) {
         if let Store::Pool(p) = self {
             p.end();
@@ -143,10 +116,8 @@ impl Store {
     }
 }
 
-/// `DATABASE_URL` with the session settings `ledgerPostgresOptions` gives every connection.
 pub fn connection_url(database_url: &str, service_name: &str) -> Result<String, String> {
     let mut url = url::Url::parse(database_url).map_err(|e| format!("DATABASE_URL: {e}"))?;
-    // The driver decodes `%XX` but not form encoding's `+`, so each value is percent-encoded in full.
     let enc = |v: &str| {
         url::form_urlencoded::byte_serialize(v.as_bytes())
             .collect::<String>()
@@ -168,9 +139,6 @@ pub fn connection_url(database_url: &str, service_name: &str) -> Result<String, 
     Ok(url.into())
 }
 
-/// The pool `index.ts` opens: `DATABASE_POOL_MAX` connections at most, each with the ledger's session settings.
-/// `DATABASE_SSL=true` (`ssl: 'require'`) is refused: the kit's pool speaks plain TCP only, and a ledger that silently
-/// dropped TLS would be worse than one that does not start.
 pub fn open(
     database_url: &str,
     service_name: &str,
@@ -189,7 +157,6 @@ pub fn open(
     )))
 }
 
-/// One transaction at `isolation`: committed when `f` succeeds, rolled back when it fails.
 pub fn transaction<T>(
     pool: &Pool,
     isolation: IsolationLevel,
@@ -206,7 +173,6 @@ pub fn transaction<T>(
     Ok(out)
 }
 
-/// One statement or query outside a transaction.
 pub fn with_client<T>(
     pool: &Pool,
     f: impl FnOnce(&mut Client) -> Result<T, StoreError>,

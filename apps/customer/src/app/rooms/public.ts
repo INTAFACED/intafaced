@@ -1,9 +1,5 @@
 import { areaCopy, areaRooms } from './room';
 
-/**
- * The public area's room labels, in English and as written in each other language: every title and description of a row
- * in `publicRooms` is a key here, or one that more than one area uses (`sharedNavigationCopy` in ../navigation-copy.ts).
- */
 export const publicCopy = areaCopy({
   en: {
     Intafaced: 'Intafaced',
@@ -263,7 +259,6 @@ export const publicCopy = areaCopy({
   },
 });
 
-/** The public area's rooms, in the order lookup and search meet them (`rooms` in ../navigation.ts). */
 export const publicRooms = areaRooms('public', publicCopy, [
   { path: '/', title: 'Home', description: 'Intafaced', area: 'public', hidden: true, publicFrame: true },
   { path: '/index', title: 'Home', description: 'Intafaced', area: 'public', alias: '/' },
@@ -300,16 +295,18 @@ export const publicRooms = areaRooms('public', publicCopy, [
     title: 'Cannot sign in',
     description: 'Ask Support to recover your account',
     area: 'public',
+    alias: '/findPwd?at=locked-out',
+    inPlace: true,
     hidden: true,
-    publicFrame: true,
   },
   {
     path: '/recover-account',
     title: 'Recover account',
     description: 'Use the recovery link Support sent',
     area: 'public',
+    alias: '/findPwd?at=recovery-link',
+    inPlace: true,
     hidden: true,
-    publicFrame: true,
   },
   {
     path: '/freeze/confirm',
@@ -335,12 +332,16 @@ export const publicRooms = areaRooms('public', publicCopy, [
     title: 'Money mule policy',
     description: 'Passing money on for someone else, and how to report it',
     area: 'public',
+    alias: '/help?at=mule-policy',
+    inPlace: true,
   },
   {
     path: '/help/official-channels',
     title: 'Official channels',
     description: 'Our real web addresses, email senders and support channels, and scam guides',
     area: 'public',
+    alias: '/help?at=official-channels',
+    inPlace: true,
   },
   {
     path: '/help/category/:id',
@@ -364,26 +365,28 @@ export const publicRooms = areaRooms('public', publicCopy, [
     title: 'Confirm status updates',
     description: 'Start status emails',
     area: 'public',
+    alias: '/status?at=confirm',
+    inPlace: true,
     hidden: true,
-    publicFrame: true,
   },
   {
     path: '/status/manage',
     title: 'Status updates',
     description: 'Choose what you are told about',
     area: 'public',
+    alias: '/status?at=manage',
+    inPlace: true,
     hidden: true,
-    publicFrame: true,
   },
   {
     path: '/status/unsubscribe',
     title: 'Stop status updates',
     description: 'Leave status emails',
     area: 'public',
+    alias: '/status?at=unsubscribe',
+    inPlace: true,
     hidden: true,
-    publicFrame: true,
   },
-  // The links in a guest's support mail (SP-tickets-01): open the request, then read and reply on it. Neither is a sign-in.
   {
     path: '/support/guest/verify',
     title: 'Open your request',
@@ -402,7 +405,6 @@ export const publicRooms = areaRooms('public', publicCopy, [
   },
   { path: '/notice', title: 'Notices', description: 'Product announcements', area: 'public' },
   { path: '/notice/:id', title: 'Notice', description: 'Product announcement', area: 'public', hidden: true },
-  // A backtest result shared by link (AL-report-03): public, as the service returns only the simulated result.
   { path: '/quant/share/:token', title: 'Shared backtest', description: 'A backtest result shared by link', area: 'public', hidden: true },
   { path: '/announcement', title: 'Notices', description: 'Product announcements', area: 'public', alias: '/notice' },
   { path: '/announcement/:id', title: 'Notice', description: 'Product announcement', area: 'public', hidden: true },
@@ -411,7 +413,14 @@ export const publicRooms = areaRooms('public', publicCopy, [
   { path: '/app', title: 'Get the app', description: 'Mobile availability', area: 'public' },
   { path: '/partner', title: 'Partners', description: 'Work with Intafaced', area: 'public' },
   { path: '/developers', title: 'Developers', description: 'Connect to Intafaced from your own code', area: 'public' },
-  { path: '/developers/hosts', title: 'Base addresses', description: 'Hosts per protocol, environment and region', area: 'public' },
+  {
+    path: '/developers/hosts',
+    title: 'Base addresses',
+    description: 'Hosts per protocol, environment and region',
+    area: 'public',
+    alias: '/developers?at=hosts',
+    inPlace: true,
+  },
   { path: '/developers/status', title: 'Service status', description: 'Components, incidents and maintenance', area: 'public' },
   { path: '/developers/changelog', title: 'Changelog', description: 'What changed in the developer interfaces', area: 'public' },
   {
@@ -439,7 +448,6 @@ export const publicRooms = areaRooms('public', publicCopy, [
     area: 'public',
   },
   {
-    // Market data files moved here from Trade (the owner's one-workspace plan of 4 Dec; issue 14349).
     path: '/developers/downloads',
     kit: true,
     title: 'Data downloads',

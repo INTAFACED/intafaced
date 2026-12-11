@@ -1,5 +1,5 @@
 /**
- * Every port a compose file publishes binds the host's loopback, 127.0.0.1 (#9168). Docker writes its own iptables
+ * External: Every port a compose file publishes binds the host's loopback, 127.0.0.1 (#9168). Docker writes its own iptables
  * rules, which skip a host firewall, so a port published with no host IP is open to the network on any hosted server:
  * Postgres, Redis, NATS, the observability stack and the operator console all were. The one exception is the customer
  * site's web entry point (vendor-shell), which serves the site and proxies its API and stream same-origin.
@@ -12,10 +12,8 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 const ROOT = join(import.meta.dirname, '..', '..');
-/** Services allowed to publish beyond loopback: the web entry point alone. */
 const WEB_ENTRY = new Set(['vendor-shell']);
 
-/** `[{ service, mapping }]` for every published port in a compose file's text. */
 export function publishedPorts(text) {
   const out = [];
   let service = null;
@@ -60,7 +58,6 @@ export function publishedPorts(text) {
 
 const unquote = (s) => s.trim().replace(/^['"]|['"]$/g, '');
 
-/** A mapping that names 127.0.0.1 as its host IP (short syntax `127.0.0.1:host:container`). */
 export const bindsLoopback = (mapping) => mapping.startsWith('127.0.0.1:');
 
 const composeFiles = readdirSync(ROOT).filter((f) => /^docker-compose.*\.ya?ml$/.test(f));
@@ -107,12 +104,7 @@ test('the parser reads both list forms and catches an unbound port', () => {
   );
 });
 
-/**
- * Every pg_isready health check, in a compose file or a workflow's service container, names a host (`-h`). Without
- * one it asks over the local socket, and on a fresh volume the postgres image runs its init on a temporary server
- * that listens on the socket alone: the check reads healthy while a service connecting over TCP is refused, so a
- * migrate that waits on `service_healthy` exits 1 with "error connecting to server" (#13003).
- */
+/** External: pg_isready without -h checks the local socket, and the postgres image's init server listens on the socket alone, so it reads healthy while TCP is refused (#13003). */
 export function socketOnlyPgChecks(text) {
   return text
     .split('\n')

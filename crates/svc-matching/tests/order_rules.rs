@@ -1,9 +1,3 @@
-//! The order rules of the book slice, ported test for test from the TypeScript engine tests under
-//! `services/svc-matching/src/engine/`: `fok.test.ts`, `ioc.test.ts`, `min-qty.test.ts`, `min-notional.test.ts`,
-//! `self-trade.test.ts`, `maker-or-cancel.test.ts`, `collar.test.ts`, `post-only.test.ts` and `reduce-only.test.ts`.
-//! Each test is named after its TypeScript `it`, prefixed with the file's topic. The TypeScript `replay(records)` is
-//! the engine's cold start here (`MatchingEngine::recover` over the same journal), which rebuilds each book the same
-//! way and drops a book that never printed and holds nothing.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -35,7 +29,6 @@ fn a(s: &str) -> Amount {
     parse_amount(s).unwrap()
 }
 
-/// The tests' `order(spec)`: a market order without a price, a limit with one; every other part absent.
 fn order(
     id: &str,
     account: &str,
@@ -79,7 +72,6 @@ fn text(j: Option<&Json>) -> String {
     }
 }
 
-/// Bids then asks, unsorted (the `liveIds` of the min-notional, collar and self-trade tests).
 fn live_ids(book: &OrderBook) -> Vec<String> {
     let state = book.to_state();
     let mut ids = ids_of(state.get("bids"));
@@ -87,7 +79,6 @@ fn live_ids(book: &OrderBook) -> Vec<String> {
     ids
 }
 
-/// Bids, asks and stops, sorted (the `liveIds` of the fok, ioc, min-qty, post-only and reduce-only tests).
 fn live_ids_sorted(book: &OrderBook) -> Vec<String> {
     let state = book.to_state();
     let mut ids = live_ids(book);
@@ -105,7 +96,6 @@ fn ids(list: &[&str]) -> Vec<String> {
     list.iter().map(|s| (*s).to_owned()).collect()
 }
 
-/// `book.toState()[side][0].orders[0]`.
 fn first_order(book: &OrderBook, side: &str) -> Json {
     let state = book.to_state();
     let Some(Json::Array(levels)) = state.get(side) else {
@@ -134,7 +124,6 @@ fn fixed_clock() -> i64 {
     1_787_000_000_000
 }
 
-/// `replay(&journal.read().unwrap())`: the engine's cold start over this journal.
 fn replay(journal: Box<dyn EngineJournal + Send>) -> MatchingEngine {
     let mut engine = MatchingEngine::new(EngineParts {
         journal,
@@ -170,8 +159,6 @@ fn case_json(account: &str) -> Json {
 fn cases_json(cases: &[SurveillanceCase]) -> Vec<Json> {
     cases.iter().map(SurveillanceCase::to_json).collect()
 }
-
-// ── fok.test.ts ─────────────────────────────────────────────────────────
 
 const FOK_ASK: &str = "11111111-1111-4111-8111-111111111111";
 const FOK_FOK: &str = "22222222-2222-4222-8222-222222222222";
@@ -289,8 +276,6 @@ fn fok_journal_replay_of_a_refused_fok_does_not_invent_a_fill() {
     assert_eq!(ask_qty(restored), "1");
 }
 
-// ── ioc.test.ts ─────────────────────────────────────────────────────────
-
 const IOC_ASK: &str = "11111111-1111-4111-8111-111111111111";
 const IOC_IOC: &str = "22222222-2222-4222-8222-222222222222";
 const IOC_MISS: &str = "33333333-3333-4333-8333-333333333333";
@@ -403,8 +388,6 @@ fn ioc_journal_replay_does_not_invent_an_ioc_leftover() {
     assert_eq!(restored.serialize(), live.serialize());
     assert!(!live_ids_sorted(restored).contains(&IOC_IOC.to_owned()));
 }
-
-// ── min-qty.test.ts ─────────────────────────────────────────────────────
 
 const MQ_ASK: &str = "11111111-1111-4111-8111-111111111111";
 const MQ_ASK2: &str = "22222222-2222-4222-8222-222222222222";
@@ -637,8 +620,6 @@ fn min_qty_read_min_qty_treats_missing_and_zero_as_not_set_min_qty_refuse_fires_
     assert!(clip_meets_min_qty(a("10"), a("0"), Some(a("5"))));
 }
 
-// ── min-notional.test.ts ────────────────────────────────────────────────
-
 const MN_ASK: &str = "11111111-1111-4111-8111-111111111111";
 const MN_TAKE: &str = "33333333-3333-4333-8333-333333333333";
 const MN_MISS: &str = "44444444-4444-4444-8444-444444444444";
@@ -775,9 +756,6 @@ fn min_notional_journal_replay_of_a_refused_below_floor_submit_does_not_invent_a
     assert!(engine.existing_book(MARKET).is_none());
 }
 
-/// The `minNotionalIntentRefuse` part of "read helpers treat missing and zero as not set; execute needs a caller
-/// notional". `readMinNotional`, `callerNotional`, `missingNotionalRefuse` and `belowMinNotionalRefuse` have no Rust
-/// counterpart (helpers not ported).
 #[test]
 fn min_notional_read_helpers_treat_missing_and_zero_as_not_set_execute_needs_a_caller_notional() {
     let intent = |qty: &str, price: Option<&str>, floor: Option<&str>| {
@@ -798,8 +776,6 @@ fn min_notional_read_helpers_treat_missing_and_zero_as_not_set_execute_needs_a_c
     assert_eq!(intent("10", Some("100"), Some("1000")), None);
     assert_eq!(intent("10", Some("100"), None), None);
 }
-
-// ── self-trade.test.ts ──────────────────────────────────────────────────
 
 const ST_OWN: &str = "11111111-1111-4111-8111-111111111111";
 const ST_STRANGER: &str = "22222222-2222-4222-8222-222222222222";
@@ -1128,8 +1104,6 @@ fn self_trade_journal_replay_expires_the_rest_and_does_not_invent_a_self_fill() 
     );
 }
 
-/// "helpers: same live account only when both ids are present", but for `selfTradeExpire`, which Rust has no
-/// counterpart of (helper not ported).
 #[test]
 fn self_trade_helpers_same_live_account_only_when_both_ids_are_present() {
     assert!(is_self_trade("a", "a"));
@@ -1147,16 +1121,12 @@ fn self_trade_helpers_same_live_account_only_when_both_ids_are_present() {
     );
 }
 
-/// `selfTradeSurveillanceCase` is `self_trade_case` in Rust: `{ ok: true, case }` is `Some(case)`, `ok: false` is
-/// `None`.
 #[test]
 fn self_trade_stp_names_an_open_self_trade_case_not_a_silent_drop_not_a_sanction() {
     let named = self_trade_case("same", MARKET);
     assert_eq!(named.map(|c| c.to_json()), Some(case_json("same")));
     assert!(self_trade_case("", MARKET).is_none());
 }
-
-// ── maker-or-cancel.test.ts ─────────────────────────────────────────────
 
 const MOC_ASK: &str = "11111111-1111-4111-8111-111111111111";
 const MOC_BUY: &str = "22222222-2222-4222-8222-222222222222";
@@ -1228,8 +1198,6 @@ fn maker_or_cancel_a_maker_or_cancel_behind_the_ask_rests_at_its_own_price() {
     assert_eq!(format_amount(book.best_ask().unwrap()), "100");
 }
 
-// ── collar.test.ts ──────────────────────────────────────────────────────
-
 const CO_ASK: &str = "11111111-1111-4111-8111-111111111111";
 const CO_TAKE: &str = "33333333-3333-4333-8333-333333333333";
 const CO_MISS: &str = "44444444-4444-4444-8444-444444444444";
@@ -1249,8 +1217,6 @@ fn collared(mut o: EngineOrder, collar: bool, min: Option<&str>, max: Option<&st
 
 /// A fresh directory under the system's temporary one (`mkdtempSync`).
 fn temp_dir(prefix: &str) -> std::path::PathBuf {
-    // The clock alone can repeat between two tests started together (macOS reads it in microseconds), and then one
-    // test's clean-up deletes the other's journal: a count makes each directory its own.
     static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
     let n = NEXT.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
     let nanos = std::time::SystemTime::now()
@@ -1545,9 +1511,6 @@ fn collar_file_journal_encode_persists_min_max_crash_replay_of_an_outside_band_s
     std::fs::remove_dir_all(&dir).ok();
 }
 
-/// The `collarIntentRefuse` part of "read helpers treat missing and false as not set; execute needs both bounds".
-/// `readCollar`, `readMin`, `readMax`, `missingCollarRefuse` and `outsideCollarRefuse` have no Rust counterpart
-/// (helpers not ported).
 #[test]
 fn collar_read_helpers_treat_missing_and_false_as_not_set_execute_needs_both_bounds() {
     let intent =
@@ -1578,8 +1541,6 @@ fn collar_read_helpers_treat_missing_and_false_as_not_set_execute_needs_both_bou
     );
     assert_eq!(intent(None, None, None, None), None);
 }
-
-// ── post-only.test.ts ───────────────────────────────────────────────────
 
 const PO_ASK: &str = "11111111-1111-4111-8111-111111111111";
 const PO_PO: &str = "22222222-2222-4222-8222-222222222222";
@@ -1703,8 +1664,6 @@ fn post_only_journal_replay_rebuilds_the_post_only_rest() {
     );
 }
 
-// ── reduce-only.test.ts ─────────────────────────────────────────────────
-
 const RO_OPEN: &str = "11111111-1111-4111-8111-111111111111";
 const RO_LIQ: &str = "22222222-2222-4222-8222-222222222222";
 const RO_RO: &str = "33333333-3333-4333-8333-333333333333";
@@ -1722,7 +1681,6 @@ fn position(account: &str, qty: &str) -> Json {
     Json::obj([("accountId", Json::str(account)), ("qty", Json::str(qty))])
 }
 
-/// Desk buys 2 from mm at 100: desk is long 2. Position is fills, not a mark.
 fn open_long(book: &mut OrderBook) {
     submit(
         book,

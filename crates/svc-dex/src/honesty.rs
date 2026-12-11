@@ -1,7 +1,3 @@
-//! What the door says about itself (`quote/door-honesty.ts`): it holds no balance, whether the custodial internal book
-//! is in the venue set, whether an AMM or an external venue is wired, and that ranking is not a best-execution claim.
-//! svc-dex never claims best execution, so `bestEx` is always `{ ok: true, claimed: false }` (`refuseBestExClaim`).
-
 use service_kit::json::Json;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -9,11 +5,9 @@ pub struct Door {
     pub internal_book_enabled: bool,
     pub amm_venue_wired: bool,
     pub external_venue_wired: bool,
-    /// Set only by a quote: whether the internal book priced this one.
     pub internal_book_priced: Option<bool>,
 }
 
-/// `dexDoorHonesty(opts)`'s fields, in order.
 pub fn fields(d: Door) -> Vec<(String, Json)> {
     let internal = if d.internal_book_enabled {
         let mut f = vec![("enabled".to_owned(), Json::Bool(true))];
@@ -43,7 +37,6 @@ pub fn fields(d: Door) -> Vec<(String, Json)> {
     ]
 }
 
-/// `dexHealthHonesty`: `{ ok: true, service: 'svc-dex', ...door }`.
 pub fn health(d: Door) -> Json {
     let mut f = vec![
         ("ok".to_owned(), Json::Bool(true)),
@@ -53,7 +46,6 @@ pub fn health(d: Door) -> Json {
     Json::Object(f)
 }
 
-/// `dexReadyHonesty`: `{ ready: true, ...door }`.
 pub fn ready(d: Door) -> Json {
     let mut f = vec![("ready".to_owned(), Json::Bool(true))];
     f.extend(fields(d));

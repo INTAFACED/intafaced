@@ -1,15 +1,3 @@
-//! What slice `transfers` asks of svc-identity and hands to the bus, each as the TypeScript does:
-//!
-//! - [`RecipientState`] (`recipient-state.ts`): whether a person may receive, `GET /internal/account/:id`.
-//! - [`SecurityLock`] (`security-lock.ts`): the owner's security lock and self-freeze, `GET /internal/security-lock/:id`
-//!   and `GET /internal/self-freeze/:id`.
-//! - [`PartyHandles`] (`transfers/party-handles.ts`): a person's handle, `GET /internal/handle/:id`.
-//! - [`ExtraControls`] (`safety/extra-controls.ts`): the person's own extra checks, `GET /internal/extra-controls/:id`.
-//! - [`Bus`]: the publish side of `JetStreamEventBus` for the slice's notices.
-//!
-//! Each identity read is signed as svc-bank for svc-identity, 3 s, with no retry. With no `IDENTITY_URL` each refuses as
-//! unset ([`NoIdentity`]). [`MemoryIdentity`] and [`MemoryBus`] are the TypeScript's memory ports, for the tests.
-
 use std::collections::BTreeMap;
 use std::sync::Mutex;
 
@@ -37,7 +25,6 @@ fn log(event: &str, user_id: &str, reason: &str, status: Option<u16>) {
     eprintln!("{}", Json::Object(f).compact());
 }
 
-/// `RecipientStatus`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RecipientStatus {
     Active,
@@ -46,25 +33,20 @@ pub enum RecipientStatus {
     NotFound,
 }
 
-/// `accountOf`'s answer: the status and KYC tier, or none for a person identity does not know.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AccountOf {
     pub status: RecipientStatus,
     pub kyc_tier: String,
 }
 
-/// `RecipientStateUnavailableError`: `unset` when no identity is wired, else `unavailable`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RecipientUnavailable {
     pub message: String,
     pub unset: bool,
 }
 
-/// `RecipientStatePort`.
 pub trait RecipientState: Send + Sync {
-    /// `accountOf`: `None` is `not_found`.
     fn account_of(&self, user_id: &str) -> Result<Option<AccountOf>, RecipientUnavailable>;
-    /// `statusOf`.
     fn status_of(&self, user_id: &str) -> Result<RecipientStatus, RecipientUnavailable> {
         Ok(self
             .account_of(user_id)?
@@ -72,7 +54,6 @@ pub trait RecipientState: Send + Sync {
     }
 }
 
-/// `SecurityLockState`.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct LockState {
     pub locked: bool,
@@ -80,7 +61,6 @@ pub struct LockState {
     pub self_frozen: bool,
 }
 
-/// `assertHoldsOpen`.
 pub fn assert_holds_open(state: &LockState, action: &str) -> Result<(), Refusal> {
     if state.self_frozen {
         return Err(refuse(
@@ -105,12 +85,10 @@ pub fn assert_holds_open(state: &LockState, action: &str) -> Result<(), Refusal>
     Ok(())
 }
 
-/// `SecurityLockPort`.
 pub trait SecurityLock: Send + Sync {
     fn read(&self, user_id: &str) -> Result<LockState, Refusal>;
 }
 
-/// `assertSecurityLockOpen`.
 pub fn assert_security_lock_open(
     port: &dyn SecurityLock,
     user_id: &str,
@@ -121,35 +99,27 @@ pub fn assert_security_lock_open(
     Ok(lock)
 }
 
-/// `PartyHandleUnavailableError`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct HandleUnavailable(pub String);
 
-/// `PartyHandlePort`.
 pub trait PartyHandles: Send + Sync {
     fn handle_of(&self, user_id: &str) -> Result<Option<String>, HandleUnavailable>;
 }
 
-/// `ExtraControlsFor` without its user id.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Extras {
     pub controls: Vec<String>,
-    /// `(amount, assetId)`.
     pub allowance: Option<(String, String)>,
 }
 
-/// `ExtraControlsPort`.
 pub trait ExtraControls: Send + Sync {
     fn read(&self, user_id: &str) -> Result<Extras, Refusal>;
 }
 
-/// The bus's publish side.
 pub trait Bus: Send + Sync {
-    /// Publishes one event envelope, deduplicated by `msg_id`; the broker's acknowledgement or why it failed.
     fn publish(&self, subject: &str, msg_id: &str, envelope: &Json) -> Result<(), String>;
 }
 
-/// No bus: every publish is reported undelivered.
 pub struct NoBus;
 
 impl Bus for NoBus {
@@ -158,7 +128,6 @@ impl Bus for NoBus {
     }
 }
 
-/// The bus over NATS JetStream, into the bank's own stream.
 pub struct JetStreamBus(pub std::sync::Arc<service_kit::nats::JetStream>);
 
 impl Bus for JetStreamBus {
@@ -170,7 +139,6 @@ impl Bus for JetStreamBus {
     }
 }
 
-/// A bus that keeps what it was given, and fails while told to (the tests' `failWith`).
 #[derive(Default)]
 pub struct MemoryBus {
     pub sent: Mutex<Vec<(String, String, Json)>>,
@@ -183,7 +151,6 @@ impl Bus for MemoryBus {
             return Err(e);
         }
         let mut sent = self.sent.lock().map_err(|e| e.to_string())?;
-        // JetStream's duplicate window: one message per id.
         if !sent.iter().any(|(_, id, _)| id == msg_id) {
             sent.push((subject.to_owned(), msg_id.to_owned(), envelope.clone()));
         }
@@ -191,7 +158,6 @@ impl Bus for MemoryBus {
     }
 }
 
-/// `IncomingCredit`: a posted payment from another person, as `bank.personal_transfers` holds it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct IncomingCredit {
     pub transfer_id: String,
@@ -203,20 +169,16 @@ pub struct IncomingCredit {
     pub posted_at: service_kit::time::Instant,
 }
 
-/// `onCreditPosted`: a posted send reached the recipient (the automations slice's income sorter). Called after every post
-/// and on a retried send, so it must be safe to repeat. Its failure is logged, never answered: the money has moved.
 pub trait CreditPosted: Send + Sync {
     fn credit_posted(&self, d: &super::Deps<'_>, credit: &IncomingCredit) -> Result<(), Refusal>;
 }
 
-/// svc-identity over HTTP, signed as svc-bank.
 pub struct IdentityHttp {
     base: String,
     signer: CallSigner,
     fetch: Box<dyn Fetch>,
 }
 
-/// Why a GET failed: no answer, or the status it answered.
 enum GetFailure {
     Request,
     Status(u16),
@@ -232,7 +194,6 @@ impl IdentityHttp {
         }
     }
 
-    /// One signed GET of `/internal/<path>/<id>`: `Ok(None)` on 404, the parsed body on a 2xx.
     fn get(&self, path: &str, id: &str) -> Result<Option<Json>, GetFailure> {
         let route = format!("/internal/{path}/{}", encode(id));
         let headers = self
@@ -262,7 +223,6 @@ impl IdentityHttp {
     }
 }
 
-/// `encodeURIComponent`.
 fn encode(s: &str) -> String {
     let mut out = String::new();
     for b in s.bytes() {
@@ -301,7 +261,6 @@ fn nullable_str(j: &Json, key: &str) -> Option<Option<String>> {
     }
 }
 
-/// `accountStateSchema`.
 fn account_state(body: &Json) -> Option<(String, AccountOf)> {
     let user = str_of(body, "userId").filter(|u| is_guid(u))?;
     let status = match str_of(body, "status")? {
@@ -381,7 +340,6 @@ fn lock_unavailable(message: impl Into<String>) -> Refusal {
 }
 
 impl IdentityHttp {
-    /// `ask`: one of the two lock reads; a 404 is a refusal like any non-2xx.
     fn lock_part(&self, id: &str, path: &str) -> Result<Json, Refusal> {
         let event = "bank.security_lock_check_failed";
         match self.get(path, id) {
@@ -546,7 +504,6 @@ impl PartyHandles for IdentityHttp {
 const EXTRAS_UNAVAILABLE: &str =
     "Your extra checks could not be read right now. Nothing was sent. Try again shortly.";
 
-/// The allowance amount `extraControlsAllowanceSchema` accepts (trimmed).
 fn allowance_amount(raw: &str) -> Option<String> {
     let v = raw.trim();
     let (int, frac) = v.split_once('.').map_or((v, None), |(i, f)| (i, Some(f)));
@@ -644,7 +601,6 @@ impl ExtraControls for IdentityHttp {
     }
 }
 
-/// No `IDENTITY_URL`: every read refuses as unset, as the TypeScript's `unconfigured*` ports do.
 pub struct NoIdentity;
 
 impl RecipientState for NoIdentity {
@@ -674,12 +630,10 @@ impl ExtraControls for NoIdentity {
     }
 }
 
-/// The memory ports (`memoryRecipientState`, `memorySecurityLock`, `memoryPartyHandles`, `memoryExtraControls`).
 #[derive(Default)]
 pub struct MemoryIdentity {
     pub statuses: Mutex<BTreeMap<String, RecipientStatus>>,
     pub tiers: Mutex<BTreeMap<String, String>>,
-    /// `strict`: a person not in the table is not found, else active.
     pub strict: bool,
     pub recipient_failure: Mutex<Option<RecipientUnavailable>>,
     pub locks: Mutex<BTreeMap<String, LockState>>,

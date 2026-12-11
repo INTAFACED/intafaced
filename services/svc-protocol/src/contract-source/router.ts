@@ -34,23 +34,16 @@ import {
   type SourceMatch,
 } from './source.js';
 
-/**
- * The most gas one Read may burn on the node. Read is public and the function is the visitor's choice, on a contract
- * anyone can write, so an unbounded view could spend the node's whole call gas cap on every request.
- */
-export const CONTRACT_READ_GAS = 1_000_000n;
+const CONTRACT_READ_GAS = 1_000_000n;
 
-/** The chain reads the contract tabs make, every one at a named block. */
 export interface ContractChain {
   chainId: number;
   head(): Promise<bigint>;
   code(address: Address, block: bigint): Promise<Hex | null>;
   storage(address: Address, slot: Hex, block: bigint): Promise<Hex | null>;
-  /** An `eth_call` capped at `CONTRACT_READ_GAS`. A revert keeps its error so its reason can be decoded. */
   call(to: Address, data: Hex, block: bigint): Promise<Hex>;
 }
 
-/** The reads over the service's own public client; an unreachable node is classified by name, never read as "no code". */
 export function contractChain(chain: ProtocolChain): ContractChain {
   const rpc = chain.config.rpcUrl;
   const read = async <T>(what: string, fn: () => Promise<T>): Promise<T> => {
@@ -62,7 +55,7 @@ export function contractChain(chain: ProtocolChain): ContractChain {
   };
   return {
     chainId: chain.config.chainId,
-    // Never viem's cached height (4 s by default): a Read right after a Write must see the block that mined it.
+    // External: Never viem's cached height (4 s by default): a Read right after a Write must see the block that mined it.
     head: () => read('contract.head', () => chain.client.getBlockNumber({ cacheTime: 0 })),
     code: (address, block) =>
       read('contract.getCode', async () => {
@@ -86,7 +79,6 @@ export function contractChain(chain: ProtocolChain): ContractChain {
 
 const READ_GAS_TEXT = `the read ran past the ${CONTRACT_READ_GAS} gas this platform allows one read.`;
 
-/** The node said the call ran out of gas (geth: "out of gas", anvil: "OutOfGas"), anywhere in the cause chain. */
 function ranOutOfGas(err: unknown): boolean {
   for (let link: unknown = err, depth = 0; link && typeof link === 'object' && depth < 10; depth += 1) {
     const text = `${String((link as { details?: unknown }).details ?? '')} ${String((link as { message?: unknown }).message ?? '')}`;
@@ -96,7 +88,6 @@ function ranOutOfGas(err: unknown): boolean {
   return false;
 }
 
-/** The revert data a node returned, from anywhere in the error's cause chain. */
 function revertData(err: unknown): Hex | null {
   for (let link: unknown = err, depth = 0; link && typeof link === 'object' && depth < 10; depth += 1) {
     const data = (link as { data?: unknown }).data;
@@ -107,7 +98,6 @@ function revertData(err: unknown): Hex | null {
   return null;
 }
 
-/** The contract's own reason for a revert: its custom error or `Error(string)`, else "No reason returned". */
 function revertReason(abi: Abi, err: unknown): string {
   const data = revertData(err);
   if (!data || data === '0x') return 'No reason returned';
@@ -122,9 +112,7 @@ function revertReason(abi: Abi, err: unknown): string {
 
 export interface ContractSourceDeps {
   chain: () => ContractChain;
-  /** The committed builds; defaults to `contracts/out/`, read once at import. */
   sources?: readonly Source[];
-  /** Shapes a chain refusal the way the rest of the router does. */
   toTrpcError: (err: unknown) => TRPCError;
 }
 
@@ -134,11 +122,6 @@ interface Inspected {
   block: bigint;
 }
 
-/**
- * `protocol.contract.*` (D-explorer-06): a contract's source status, its proxy, and the Read and Write tabs. Read is an
- * `eth_call` the service makes at one block; Write only builds the call, which the person's own wallet signs and sends.
- * Nothing here holds a key or can post.
- */
 export function createContractSourceRouter(deps: ContractSourceDeps) {
   const sources = deps.sources ?? SOURCES;
 
@@ -220,7 +203,7 @@ export function createContractSourceRouter(deps: ContractSourceDeps) {
           const data = encodeCall(fn, coerceArgs(fn, input.args));
           let answer: Hex;
           try {
-            // The checksummed form: viem refuses a mixed-case address whose checksum is wrong.
+            // External: The checksummed form: viem refuses a mixed-case address whose checksum is wrong.
             answer = await deps.chain().call(found.output.address as Address, data, found.block);
           } catch (err) {
             if (!isExecutionRevert(err)) throw err;

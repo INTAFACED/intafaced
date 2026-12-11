@@ -1,6 +1,5 @@
 import { defineCopy } from '../../../../shared/i18n';
 
-// English source only (UI-SPEC 4.4); other languages fall back to English. Plain money words: no internal terms.
 const messages = {
   Convert: 'Convert',
   '{from} to {to}': '{from} to {to}',
@@ -17,6 +16,7 @@ const messages = {
   'Amount to convert': 'Amount to convert',
   'Available {value}': 'Available {value}',
   Max: 'Max',
+  'Quick amounts': 'Amount shortcuts',
   'Available loading': 'Available —',
   'Rate: 1 {base} ≈ {price}': 'Rate: 1 {base} ≈ {price}',
   Rate: 'Rate',
@@ -37,7 +37,6 @@ const messages = {
   'Limit not set': 'Limit not set',
   'Spread value': '{bps} bps ({percent})',
   'Not enough {asset}. You have {value} available.': 'Not enough {asset}. You have {value} available.',
-  // Instant or limit (J-cex-spot-11 #8)
   'Convert mode': 'How to convert',
   Instant: 'Instant',
   Limit: 'Limit',
@@ -78,7 +77,6 @@ const messages = {
   'Price error title': 'Couldn’t get a price',
   'Price error body': 'Nothing was converted. Try again.',
   'Get a new price': 'Get a new price',
-  // Cost breakdown and quote expiry (TRMKT R3)
   'Price held bar': 'Time left on this price',
   'Price details': 'Price details',
   'House spread': 'House spread',
@@ -92,7 +90,6 @@ const messages = {
   'Valid until expired': 'Expired',
   'Missing price details': 'Missing price details',
   'Missing price body': 'This price is missing a figure, so we won’t convert it. Get a new price.',
-  // Recent conversions
   'Recent conversions': 'Recent conversions',
   Time: 'Time',
   Status: 'Status',
@@ -109,7 +106,6 @@ const messages = {
   'Recent unknown': 'Check in Activity',
   'Recent error title': 'Couldn’t load your conversions',
   'Recent error body': 'Nothing was changed. Try again.',
-  // Review
   'Review conversion': 'Review conversion',
   'Review hint': 'Check the numbers. Nothing changes until you convert.',
   'You pay': 'You pay',
@@ -121,13 +117,11 @@ const messages = {
   'Price changed': 'Price changed',
   'Price changed body': 'The price was refreshed while you looked. Check the new numbers, then convert.',
   'Waiting for price': 'Getting a new price…',
-  // Result
   'Converted {from} to {to}': 'Converted {from} to {to}',
   Done: 'Done',
   'View activity': 'View activity',
   Paid: 'Paid',
   Received: 'Received',
-  // Unknown outcome, blocks
   'Not confirmed title': 'We couldn’t confirm this conversion',
   'Not confirmed body': 'It may have gone through. Check Activity before trying again.',
   'Check again': 'Check again',
@@ -139,14 +133,11 @@ const messages = {
     'This browser can’t keep a safe record of the conversion, so we haven’t sent it. Use a current Chrome, Safari or Firefox.',
   'Sign in again': 'Your session ended. Sign in to carry on.',
   'Couldn’t check': 'We couldn’t check right now. Try again in a moment.',
-  // States
   'Couldn’t load assets': 'Couldn’t load assets.',
   Retry: 'Try again',
   'No convert title': 'Nothing to convert right now',
   'No convert body': 'Markets will show here when they open.',
   'Go to Markets': 'Go to Markets',
-  // Questions
-  // Large conversions at the quote desk's price (CB-otc-12).
   'OTC title': 'Large conversions at the desk price',
   'OTC lead': 'For a large amount, the quote desk names one firm price for the whole size. You confirm it, and it settles.',
   'OTC range': 'Desk size range:',

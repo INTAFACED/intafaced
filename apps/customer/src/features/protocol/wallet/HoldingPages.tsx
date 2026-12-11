@@ -1,4 +1,3 @@
-// volt-room: /wallet/tokens/:token
 import { RecordListTemplate } from '@intafaced/ui/lit/templates';
 import { usePreferences } from '../../../shared/preferences';
 import { EmptyState, Panel } from '../volt/parts';
@@ -7,10 +6,6 @@ import { tokenAmount, usdDisplay } from './portfolio-format';
 import { conventionPath } from './portfolio-paths';
 import { ReadState, usePortfolio } from './PortfolioPanel';
 
-/**
- * /wallet/tokens/<address> (J-dex-protocol-06 #3): one token the wallet holds, with its entry price, the price at the
- * block each amount of it arrived, saying so. One record's own page on the record-list template.
- */
 export function HoldingPage({ token }: { token: string }) {
   const { language } = usePreferences();
   const { t } = portfolioCopy.forLocale(language);

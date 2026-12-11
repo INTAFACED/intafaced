@@ -1,8 +1,3 @@
-/**
- * Mint an API key already bound to one account.
- * Empty account id refuses before create — no leftover unbound key.
- * Foreign / revoked / missing account refuses before create.
- */
 import type { Queryable } from '@intafaced/db';
 import { ApiKeyAccountError, requireAccountId } from './api-key-account.js';
 import { assertPortfolioKeyRoom, bindApiKeyAccount } from './bind-api-key-account.js';
@@ -21,7 +16,6 @@ export async function mintApiKeyBoundToAccount(
     domainWhitelist?: string[];
     expiresAt?: Date;
     mode?: 'live' | 'sandbox';
-    /** The owner's `IDENTITY_PORTFOLIO_KEYS_MAX`; blank (null) refuses before any key is made. */
     portfolioKeyCap: number | null;
   },
 ): Promise<{ id: string; key: string; prefix: string; mode: 'live' | 'sandbox'; accountId: string }> {

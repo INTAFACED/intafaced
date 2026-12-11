@@ -1,4 +1,3 @@
-// volt-room: /bank/business/cards
 import { useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { z, type ZodType } from 'zod';
 import { Button, Select } from '@intafaced/ui/lit';
@@ -35,18 +34,8 @@ import {
 } from '@intafaced/contracts/bank-business-cards-procedures';
 import { BANK_BUSINESS_TEAM_OVERVIEW, BANK_BUSINESS_TEAM_MEMBERS } from '@intafaced/contracts/bank-business-team-procedures';
 import { callAs, type AppProcedure } from '../../../shared/api';
+import { RefusalReference } from '../../../shared/refusal-reference';
 
-/**
- * A business gives its team cards and handles their expenses (J-bank-22; BK-bcard-01, BK-bexp-01, BK-bexp-02), on the
- * flow template.
- *
- * `/bank/business/cards`: in Business mode, the business picked in the account menu. An admin issues a TEST card to a
- * member with a per-purchase limit; the member sees it and spends on the TEST card network (`rail.card` is not
- * connected). Over the limit the card declines `over_limit` and asks the admin. A capture over the business's receipt
- * rule needs a receipt, with one reminder queued; every receipt downloads as one ZIP. A member claims back what they paid
- * themselves; an approver approves and pays it as one transfer at the partner bank. The money is the partner bank's:
- * INTAFACED posts nothing to its own books. Every check is the bank's; this page shows what it reports and its refusals.
- */
 const copy = defineCopy('money.business-cards', {
   title: 'Team cards and expenses',
   description: 'Give your team cards, chase receipts and pay back expenses',
@@ -136,7 +125,6 @@ function Section({ id, title, children }: { id: string; title: string; children:
   );
 }
 
-/** One read of the bank; while a reload of the same read is on its way the last answer stays on screen. */
 function useBank<S>(procedure: AppProcedure, input: unknown, schema: ZodType<S>, base: string, rev = 0) {
   const { api, userId } = useSession();
   const read = useResource<S>(
@@ -183,7 +171,6 @@ type Change = ReturnType<typeof useChange>;
 
 const ready = <S,>(r: Resource<S>): S | null => (r.status === 'ready' ? r.data : null);
 
-/** A file as base64, for a receipt. */
 async function fileBase64(file: File): Promise<string> {
   const bytes = new Uint8Array(await file.arrayBuffer());
   let bin = '';
@@ -193,7 +180,6 @@ async function fileBase64(file: File): Promise<string> {
 const receiptType = (file: File) =>
   (BUSINESS_RECEIPT_TYPES as readonly string[]).includes(file.type) ? file.type : file.name.endsWith('.txt') ? 'text/plain' : file.type;
 
-/** `/bank/business/cards`. */
 export function BusinessCardsRoom() {
   const { t } = copy.useCopy();
   const { userId, profiles } = useSession();
@@ -658,7 +644,12 @@ function ClaimRow({
     >
       <span>{t('claim', { amount: c.amount, asset: c.assetId, description: c.description })}</span>{' '}
       <span data-testid="claim-state">{c.status === 'paid' ? t('c_paid', { label }) : t(`c_${c.status}`)}</span>
-      {c.refusalCode ? <span data-testid="claim-refusal"> ({c.refusalCode})</span> : null}
+      {c.refusalCode ? (
+        <span data-testid="claim-refusal">
+          {' '}
+          <RefusalReference code={c.refusalCode} />
+        </span>
+      ) : null}
       {c.partnerMoveId ? (
         <p>
           {t('partnerRef')}: <code data-testid="claim-partner-ref">{c.partnerMoveId}</code>

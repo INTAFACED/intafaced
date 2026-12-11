@@ -62,7 +62,6 @@ async function network(context, options = {}) {
       state.allPosts.push(procedure);
       if (procedure !== 'auth.login' && procedure !== 'auth.refresh' && procedure !== 'auth.logout') state.posts.push(procedure);
     }
-    // Models the HttpOnly `ifc_rt` cookie: sign-in sets it, logout clears it, and a bare refresh without it is session_invalid.
     if (procedure === 'auth.refresh' && !state.cookie)
       return route.fulfill({
         status: 401,
@@ -97,7 +96,6 @@ async function login(page, destination = '/help') {
   await page.locator('input[name="identifier"]').fill('isolated-owner');
   await page.locator('input[autocomplete="current-password"]').fill('isolated-password');
   await page.locator('form:has(input[name="identifier"]) button[type="submit"]').click();
-  // Public rooms cannot be private safeReturnTo targets; enter Help after native authentication.
   await expect.poll(() => page.evaluate(() => location.pathname === '/money')).toBe(true);
   await page.evaluate((destination) => {
     history.pushState(null, '', destination);

@@ -1,14 +1,3 @@
-//! Slice `transfers`'s moves and standing orders against the Rust door on a real Postgres. Ports the checks of the
-//! TypeScript's `transfers/schedule-edit.db.test.ts`, `schedule-retry-id.test.ts`, `transfer-message.db.test.ts` (the
-//! note's own row), `rejected-omits-ledger-tx.db.test.ts`, and `bank-service.test.ts`'s one-off transfers, scheduled
-//! transfers, pause and resume, the ownership refusals and the stranger's-space oracle, each test named after the
-//! TypeScript test's words. Every call enters through the door, as the TypeScript's router tests do; a service-level
-//! TypeScript call is the door call that reaches it, and the runner is `ops.runDueTransfers` signed as svc-bank (or the
-//! job door). The one knob the door does not take, a pass's catch-up bound, is driven through `schedules::run_due`.
-//!
-//! The ledger is a stand-in that books `bankTransfer` as svc-ledger does: one credit leg on the payer, one debit leg on
-//! the payee, once per key, refused `ledger.insufficient_funds` when the payer holds too little. Without
-//! `TEST_DATABASE_URL` each test skips; with `REQUIRE_POSTGRES=1` it fails.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -59,9 +48,6 @@ const CARA: &str = "33333333-3333-4333-8333-333333333333";
 const NO_SUCH_USER: &str = "99999999-0000-4000-8000-000000000000";
 const DAY: i64 = 24 * 3_600_000;
 
-// ---------------------------------------------------------------------------------------------------------------
-// The clock: the door's `now` is a plain function, so each test thread sets its own time.
-
 thread_local! {
     static CLOCK: Cell<i64> = const { Cell::new(0) };
 }
@@ -83,24 +69,16 @@ fn set_now(ms: i64) {
     CLOCK.with(|n| n.set(ms));
 }
 
-// ---------------------------------------------------------------------------------------------------------------
-// Stand-ins: svc-ledger's book, svc-identity's reads, the directory, the freeze.
-
-/// One account's key: owner type, owner id, asset, kind.
 type Acct = (String, String, String, String);
 
 #[derive(Default)]
 struct BookState {
     balances: BTreeMap<Acct, Amount>,
-    /// Every post, in order: its key and the transaction it booked.
     journal: Vec<(String, LedgerTx)>,
-    /// Keys starting with this refuse `ledger.frozen`, as a frozen ledger would.
     poison: Option<String>,
-    /// The post's answer never reaches the bank.
     lose: Option<Lose>,
 }
 
-/// How a post's answer is lost: after the ledger booked it, or while it is still in flight and nothing is booked yet.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Lose {
     AfterBooking,
@@ -132,7 +110,6 @@ fn acct_of(j: &Json) -> Acct {
 }
 
 impl Book {
-    /// `recipes.deposit`: money in to the person's main balance.
     fn fund(&self, user: &str, asset: &str, amount: &str) {
         let key = (
             "user".to_owned(),
@@ -159,11 +136,9 @@ impl Book {
                 .unwrap_or(Amount::ZERO),
         )
     }
-    /// A person's main balance.
     fn available(&self, user: &str) -> String {
         self.of("user", user, "USDT")
     }
-    /// A named space's balance.
     fn pot(&self, space: &str) -> String {
         self.of("subaccount", space, "USDT")
     }
@@ -185,7 +160,6 @@ impl Book {
     fn lose(&self, how: Option<Lose>) {
         self.0.lock().unwrap().lose = how;
     }
-    /// The books close: every asset's balances sum to what was deposited, as no transfer makes or destroys money.
     fn total(&self) -> String {
         format_amount(self.0.lock().unwrap().balances.values().sum())
     }
@@ -310,7 +284,6 @@ impl Ledger for Book {
     }
 }
 
-/// svc-identity's reads, shared between the test and the door.
 #[derive(Clone, Default)]
 struct Identity(Arc<MemoryIdentity>);
 
@@ -361,10 +334,6 @@ fn amt(s: &str) -> Amount {
     parse_amount(s).unwrap()
 }
 
-// ---------------------------------------------------------------------------------------------------------------
-// The door and its calls
-
-/// The owner values one test runs under.
 #[derive(Clone)]
 struct Owner {
     cutoff: Option<&'static str>,
@@ -390,12 +359,10 @@ struct Bank {
     owner: Owner,
 }
 
-/// The custodial layer, kept and switched on: this suite proves its posts (AGENTS.md floor 1).
 fn partner_wiring() -> PartnerWiring {
     partner_wiring_at("on")
 }
 
-/// The wiring with `LEDGER_CUSTODY_LAYER` as given.
 fn partner_wiring_at(custody_layer: &str) -> PartnerWiring {
     PartnerWiring {
         partner: Some(TestPartner::new().unwrap()),
@@ -489,7 +456,6 @@ fn bank() -> Option<Bank> {
 }
 
 impl Bank {
-    /// The same bank under other owner values: one database, one book.
     fn reopened(&self, o: Owner) -> BankDoor {
         door_for(&self.db, &self.ledger, &self.identity, &o)
     }
@@ -552,7 +518,6 @@ fn encode(s: &str) -> String {
         .collect()
 }
 
-/// One answer: the status, and the data or the error.
 #[derive(Debug, Clone)]
 struct Answer(u16, Json);
 
@@ -565,7 +530,6 @@ impl Answer {
             .cloned()
             .unwrap_or(Json::Null)
     }
-    /// The refusal's own code (`cause.code`), or `ok`.
     fn code(&self) -> String {
         let cause = self
             .1
@@ -579,7 +543,6 @@ impl Answer {
             (status, _) => panic!("no refusal code: {status} {}", self.1.compact()),
         }
     }
-    /// tRPC's code (`FORBIDDEN`, `BAD_REQUEST`, ...).
     fn trpc(&self) -> String {
         match self
             .1
@@ -597,7 +560,6 @@ impl Answer {
             _ => String::new(),
         }
     }
-    /// Everything a client can see of a refusal but the request's own reference: the status, the codes, the words.
     fn wire_shape(&self) -> String {
         format!(
             "{} {} {} {}",
@@ -651,7 +613,6 @@ fn send(
     Answer(res.status, json::parse(&res.body).unwrap())
 }
 
-/// A call as the person.
 fn call(b: &Bank, user: &str, path: &str, input: &str) -> Answer {
     call_on(&b.door, user, path, input)
 }
@@ -669,7 +630,6 @@ fn signed(service: &str, body: &str) -> Vec<(String, String)> {
     s2s::legacy_headers(service, INTERNAL, body, clock().0.div_euclid(1000)).unwrap()
 }
 
-/// `runDueTransfers({ now, limit })`: one pass at `now`, as svc-bank's own job calls it.
 fn run_at(b: &Bank, now: &str, limit: i64) -> Json {
     set_now(at(now));
     let input = format!(r#"{{"limit":{limit}}}"#);
@@ -682,12 +642,10 @@ fn run_at(b: &Bank, now: &str, limit: i64) -> Json {
     .ok()
 }
 
-/// `runDueTransfers({ now, limit, maxCatchUp })`: the bound the door does not take.
 fn run_bounded(b: &Bank, now: &str, limit: f64, max_catch_up: i64) -> schedules::RunReport {
     run_bounded_at(b, now, limit, max_catch_up, "on")
 }
 
-/// [`run_bounded`] with `LEDGER_CUSTODY_LAYER` as given.
 fn run_bounded_at(
     b: &Bank,
     now: &str,
@@ -715,9 +673,7 @@ fn run_bounded_at(
 fn n(j: &Json, key: &str) -> i64 {
     match j.get(key) {
         Some(Json::Number(v)) => {
-            #[allow(clippy::cast_possible_truncation, reason = "a count")]
-            let i = *v as i64;
-            i
+            service_kit::json::whole(*v).unwrap_or_else(|| panic!("{key}: {v} is not whole"))
         }
         other => panic!("{key}: {other:?} in {}", j.compact()),
     }
@@ -742,7 +698,6 @@ fn uuid() -> String {
     service_kit::approvals::random_uuid().unwrap()
 }
 
-/// `spaces.ensurePrimary`.
 fn primary(b: &Bank, user: &str, asset: &str) -> String {
     space::with(&b.store(), |c| space::ensure_primary(c, user, asset))
         .unwrap()
@@ -755,7 +710,6 @@ fn find_primary(b: &Bank, user: &str) -> i64 {
     ))
 }
 
-/// `spaces.create`.
 fn pot(b: &Bank, user: &str, asset: &str, name: &str) -> String {
     text(
         &call(
@@ -786,7 +740,6 @@ fn archive(b: &Bank, user: &str, space: &str) {
     .ok();
 }
 
-/// `transfers.create`.
 fn transfer(b: &Bank, user: &str, id: &str, from: &str, to: &str, amount: &str) -> Answer {
     call(
         b,
@@ -798,7 +751,6 @@ fn transfer(b: &Bank, user: &str, id: &str, from: &str, to: &str, amount: &str) 
     )
 }
 
-/// A standing order between two spaces, as the person.
 struct Order<'a> {
     id: String,
     from: &'a str,
@@ -882,9 +834,7 @@ fn skipped(a: &Answer) -> Vec<i64> {
         .iter()
         .map(|v| match v {
             Json::Number(x) => {
-                #[allow(clippy::cast_possible_truncation, reason = "an occurrence")]
-                let i = *x as i64;
-                i
+                service_kit::json::whole(*x).unwrap_or_else(|| panic!("{x} is not whole"))
             }
             other => panic!("{other:?}"),
         })
@@ -916,9 +866,6 @@ fn listed(b: &Bank, user: &str, id: &str) -> Json {
         .find(|s| text(s, "id") == id)
         .expect("the order is listed")
 }
-
-// ---------------------------------------------------------------------------------------------------------------
-// `bank-service.test.ts`: one-off transfers
 
 #[test]
 fn moves_value_between_two_spaces_and_the_books_still_close() {
@@ -1006,9 +953,6 @@ fn moves_value_between_two_different_users_spaces() {
     assert_eq!(b.ledger.total(), "80");
 }
 
-// ---------------------------------------------------------------------------------------------------------------
-// `transfer-message.db.test.ts`: the note's own row
-
 #[test]
 fn keeps_one_note_for_transfers_create_and_refuses_another_note_or_a_late_one_on_the_same_transfer()
 {
@@ -1041,7 +985,6 @@ fn keeps_one_note_for_transfers_create_and_refuses_another_note_or_a_late_one_on
         ("CONFLICT", "bank.transfer_message_conflict")
     );
     assert_ne!(text(&bare, "ledgerTxId"), text(&posted, "ledgerTxId"));
-    // The custodial path: a ledger transaction, and no partner move.
     assert_eq!(text(&posted, "partnerMove"), "null");
     assert_eq!(
         b.count("SELECT count(*) FROM bank.transfer_messages WHERE note = 'for lunch'"),
@@ -1050,10 +993,6 @@ fn keeps_one_note_for_transfers_create_and_refuses_another_note_or_a_late_one_on
     assert_eq!(b.ledger.available(USER_B), "11");
 }
 
-// ---------------------------------------------------------------------------------------------------------------
-// `bank-service.test.ts`: scheduled transfers
-
-/// A standing order from USER_A's main space into a new pot.
 fn standing_order(b: &Bank, value: &str, cadence: &str, starts: &str) -> (String, String, String) {
     let main = primary(b, USER_A, "USDT");
     let rent = pot(b, USER_A, "USDT", "Rent");
@@ -1086,7 +1025,6 @@ fn refuses_standing_order_to_a_dest_user_with_no_primary_no_row_nothing_posted()
 fn schedules_to_a_member_who_has_never_held_the_asset_the_run_pays_the_account_the_schedule_opened()
 {
     let Some(b) = bank() else { return };
-    // A run to another person is a send to them, and asks the published limits as a one-off send does.
     publish_terms(&b, "1000", "10000");
     let a = primary(&b, USER_A, "USDT");
     b.ledger.fund(USER_A, "USDT", "100");
@@ -1108,7 +1046,6 @@ fn schedules_to_a_member_who_has_never_held_the_asset_the_run_pays_the_account_t
     assert_eq!(b.ledger.available(USER_A), "75");
     assert_eq!(b.ledger.available(USER_B), "25");
     assert!(b.ledger.keys().iter().any(|k| k.contains(&id)));
-    // The order pays another person: the list names no destination of the caller's own.
     assert_eq!(text(&listed(&b, USER_A, &id), "toSpaceId"), "null");
 }
 
@@ -1189,7 +1126,6 @@ fn one_schedule_that_throws_mid_drive_does_not_stop_every_other_standing_order_o
     );
     assert_eq!(n(&report, "settled"), 1);
     assert_eq!(b.ledger.pot(&rent_b), "100");
-    // A: the occurrence is not consumed; the claim rolled back.
     assert!(executions(&b, USER_A, &a).is_empty());
     assert_eq!(b.ledger.available(USER_A), "500");
 }
@@ -1285,7 +1221,6 @@ fn refuses_a_standing_debit_from_a_locked_space_same_gate_as_a_one_off_no_silent
     assert_eq!(b.ledger.pot(&rent), "0");
     let ex = executions(&b, USER_A, &id);
     assert_eq!(text(&ex[0], "rejectionCode"), "bank.space_locked");
-    // The occurrence is consumed: a later run with the lock still on does not retry it.
     run_at(&b, "2026-01-15T10:00:00Z", 200);
     assert_eq!(executions(&b, USER_A, &id).len(), 1);
 }
@@ -1305,7 +1240,6 @@ fn recovers_a_post_then_lock_crash_as_settled_never_rejected_with_money_moved() 
         .ok(),
         "id",
     );
-    // The ledger booked occurrence 0 and the process died before its claim committed.
     let account = |owner_type: &'static str, owner: &str| LedgerAccount {
         owner_type,
         owner_id: owner.to_owned(),
@@ -1434,7 +1368,6 @@ fn stops_at_the_end_of_the_schedule_window() {
     o.ends = Some("2026-01-04T00:00:00Z");
     let id = text(&schedule(&b, USER_A, &o).ok(), "id");
     run_at(&b, "2026-02-01T00:00:00Z", 200);
-    // Occurrences 0, 1 and 2 fall inside [starts, ends); occurrence 3 is at the boundary and must not fire.
     assert_eq!(occurrences(&b, USER_A, &id), [0, 1, 2]);
     assert_eq!(b.status(&id), "completed");
 }
@@ -1463,10 +1396,6 @@ fn stops_firing_once_cancelled() {
     assert_eq!(b.ledger.pot(&rent), "10");
 }
 
-// ---------------------------------------------------------------------------------------------------------------
-// `bank-service.test.ts`: a paused standing order does not fire, and resuming does not settle up
-
-/// 10 a day from 1 Jan, occurrence 0 already fired, then paused.
 fn paused_after_first_firing(b: &Bank) -> (String, String) {
     let main = primary(b, USER_A, "USDT");
     let rent = pot(b, USER_A, "USDT", "Rent");
@@ -1510,7 +1439,6 @@ fn does_not_fire_the_occurrences_that_came_due_while_it_was_paused() {
     run_at(&b, "2026-01-10T00:00:00Z", 200);
     run_at(&b, "2026-01-10T23:00:00Z", 200);
     assert_eq!(b.ledger.pot(&rent), "10");
-    // And it is resumed, not quietly dead: the next occurrence fires.
     run_at(&b, "2026-01-11T00:00:00Z", 200);
     assert_eq!(b.ledger.pot(&rent), "20");
 }
@@ -1779,10 +1707,6 @@ fn can_be_paused_before_it_has_ever_fired_and_starts_cleanly_from_the_next_occur
     assert_eq!(b.ledger.pot(&rent), "0");
 }
 
-// ---------------------------------------------------------------------------------------------------------------
-// `bank-service.test.ts`: the ownership refusals
-
-/// A standing order owned by `user`, with one occurrence already fired.
 fn fired_standing_order(b: &Bank, user: &str) -> String {
     let main = primary(b, user, "USDT");
     let rent = pot(b, user, "USDT", "Rent");
@@ -1876,9 +1800,6 @@ fn lets_the_owner_pause_and_resume_and_tells_them_what_will_never_be_made_up() {
     assert_eq!(text(&resumed.ok(), "status"), "active");
     assert_eq!(skipped(&resumed), [1, 2, 3]);
 }
-
-// ---------------------------------------------------------------------------------------------------------------
-// `bank-service.test.ts`: a failed transfer into a stranger's space describes nothing
 
 #[test]
 fn answers_an_archived_space_of_another_user_exactly_as_it_answers_a_uuid_that_does_not_exist() {
@@ -2005,9 +1926,6 @@ fn closes_the_same_oracle_on_the_standing_order_surface() {
     );
 }
 
-// ---------------------------------------------------------------------------------------------------------------
-// `schedule-edit.db.test.ts`
-
 const NOW: &str = "2026-11-02T09:00:00.000Z";
 const TOMORROW: &str = "2026-11-03T09:00:00.000Z";
 
@@ -2087,7 +2005,6 @@ fn has_a_date_and_no_end_date_an_end_is_refused_by_the_service_and_by_the_table(
     );
 }
 
-/// A monthly order of 10 from tomorrow.
 fn monthly(b: &Bank) -> (String, String, String) {
     let main = primary(b, USER_A, "USDT");
     let rent = pot(b, USER_A, "USDT", "Rent");
@@ -2129,7 +2046,6 @@ fn lands_once_per_revision_keeps_what_it_replaced_and_the_next_run_posts_the_new
         (n(&edited, "revision"), text(&edited, "amount")),
         (2, "15".to_owned())
     );
-    // A second, different edit sent at the same revision changes nothing.
     let stale = update(&b, USER_A, &id, 1, "99", None);
     assert_eq!(stale.code(), "bank.schedule_revision_conflict");
     assert_eq!(stale.0, 409);
@@ -2139,7 +2055,6 @@ fn lands_once_per_revision_keeps_what_it_replaced_and_the_next_run_posts_the_new
         (n(&row, "revision"), text(&row, "amount")),
         (2, "15".to_owned())
     );
-    // The same edit sent again (a retry of the one that landed) is answered with the revision it made.
     assert_eq!(
         n(&update(&b, USER_A, &id, 1, "15", None).ok(), "revision"),
         2
@@ -2264,7 +2179,6 @@ fn refuses_while_the_cutoff_is_unpublished_inside_the_cutoff_when_finished_and_f
             "bank.schedule_edit_cutoff_unset"
         );
     }
-    // 59 minutes before the run, with a 60-minute cutoff.
     set_now(at(TOMORROW) - 59 * 60_000);
     assert_eq!(edit(&b.door, USER_A).code(), "bank.schedule_cutoff");
     set_now(at(NOW));
@@ -2362,7 +2276,6 @@ fn lists_the_revision_edits_at_it_refuses_the_same_revision_twice_and_refuses_an
     assert_eq!(second.0, 409);
     assert!(second.message().contains("revision 2"));
     assert_eq!(update(&b, USER_B, &id, 2, "1", None).0, 403);
-    // endsAt is required, so leaving it out never clears an end by accident.
     let missing = call(
         &b,
         USER_A,
@@ -2376,9 +2289,6 @@ fn lists_the_revision_edits_at_it_refuses_the_same_revision_twice_and_refuses_an
         (2, "12.5".to_owned())
     );
 }
-
-// ---------------------------------------------------------------------------------------------------------------
-// `schedule-retry-id.test.ts`
 
 #[test]
 fn http_without_schedule_id_is_400() {
@@ -2435,7 +2345,6 @@ fn same_schedule_id_with_the_same_window_returns_the_stored_schedule_and_posts_n
     o.ends = Some("2026-06-01T09:00:00.000Z");
     let first = schedule(&b, USER_A, &o).ok();
     let posts = b.ledger.posts();
-    // The same instants written another way.
     let mut again = Order {
         id: o.id.clone(),
         ..order(&main, &rent, "10", "monthly", "2026-01-01T09:00:00Z")
@@ -2523,10 +2432,6 @@ fn two_caller_schedule_ids_still_create_two_rows() {
     assert_eq!(b.count("SELECT count(*) FROM bank.scheduled_transfers"), 2);
 }
 
-// ---------------------------------------------------------------------------------------------------------------
-// `rejected-omits-ledger-tx.db.test.ts`
-
-/// Two named spaces and an order between them, written straight to the tables.
 fn seed_schedule(b: &Bank) -> String {
     let mut c = b.db.client();
     let spaces = c
@@ -2691,9 +2596,6 @@ fn down_drops_only_the_new_constraint() {
     );
 }
 
-// ---------------------------------------------------------------------------------------------------------------
-// The doors that start a pass: `ops.runDueTransfers` and `POST /internal/jobs/run-due-transfers` (`index.ts`)
-
 fn job(door: &BankDoor, signed_as: Option<&str>) -> (u16, String) {
     let headers = signed_as.map_or_else(Vec::new, |s| signed(s, ""));
     let res = door.handle_from(
@@ -2803,15 +2705,11 @@ fn with_the_custody_layer_off_an_occurrence_is_rejected_no_partner_bank_before_s
         (text(&ex[0], "status"), text(&ex[0], "rejectionCode")),
         ("rejected".to_owned(), "bank.no_partner_bank".to_owned())
     );
-    // A rejected occurrence is final: a later pass with the layer on never makes it up.
     let again = run_bounded_at(&b, "2026-01-01T11:00:00Z", 200.0, 12, "on");
     assert_eq!((again.rejected, again.settled), (0, 0));
     assert_eq!(b.ledger.posts(), posts);
 }
 
-// ── A standing order to another person asks what a one-off send asks ─────────────────────────────────────────────
-
-/// The per-transfer and daily limits, as an owner publishes them (TEST values).
 fn publish_terms(b: &Bank, per_transfer: &str, daily: &str) {
     b.sql(&format!(
         "INSERT INTO bank.personal_transfer_terms (asset_id, per_transfer_limit, daily_limit, fee) \
@@ -2853,10 +2751,8 @@ fn a_standing_order_to_another_person_above_the_per_transfer_limit_is_rejected_a
     primary(&b, USER_B, "USDT");
     b.ledger.fund(USER_A, "USDT", "1000");
     set_now(at("2026-01-01T08:00:00Z"));
-    // The one-off send of 500 is refused by the per-transfer limit.
     let direct = to_user(&b, USER_A, &uuid(), &a, USER_B, "500");
     assert_eq!(direct.code(), "bank.personal_transfer_limit_exceeded");
-    // The same 500 as a standing order: its run is refused with the same code and consumed, never paid.
     let id = schedule_to_user(&b, &a, USER_B, "500");
     run_at(&b, "2026-01-01T10:00:00Z", 200);
     assert_eq!(b.ledger.available(USER_B), "0");
@@ -2864,7 +2760,6 @@ fn a_standing_order_to_another_person_above_the_per_transfer_limit_is_rejected_a
     let ex = executions(&b, USER_A, &id);
     assert_eq!(ex.len(), 1);
     assert_eq!(text(&ex[0], "status"), "rejected");
-    // A second pass does not try the consumed occurrence again.
     run_at(&b, "2026-01-01T10:00:00Z", 200);
     assert_eq!(executions(&b, USER_A, &id).len(), 1);
     assert_eq!(b.ledger.available(USER_B), "0");
@@ -2880,12 +2775,10 @@ fn standing_order_runs_to_another_person_count_toward_the_daily_limit() {
     schedule_to_user(&b, &a, USER_B, "6");
     run_at(&b, "2026-01-01T10:00:00Z", 200);
     assert_eq!(b.ledger.available(USER_B), "6");
-    // 6 of today's 10 is spent by the run, so a one-off send of 6 the same day passes the daily limit.
     set_now(at("2026-01-01T11:00:00Z"));
     let direct = to_user(&b, USER_A, &uuid(), &a, USER_B, "6");
     assert_eq!(direct.code(), "bank.personal_transfer_daily_limit_exceeded");
     assert_eq!(b.ledger.available(USER_B), "6");
-    // A standing order to the person's own pot is no send to someone else and spends no limit.
     let (_, rent, _) = standing_order(&b, "100", "daily", "2026-01-01T09:00:00Z");
     run_at(&b, "2026-01-01T12:00:00Z", 200);
     assert_eq!(b.ledger.pot(&rent), "100");
@@ -2924,7 +2817,6 @@ fn a_standing_order_to_another_person_stops_paying_once_compliance_switches_the_
     primary(&b, USER_B, "USDT");
     b.ledger.fund(USER_A, "USDT", "100");
     set_now(at("2026-01-01T08:00:00Z"));
-    // Made while the capability is active (the default wiring has no gate); then compliance switches it off.
     let id = schedule_to_user(&b, &a, USER_B, "25");
     let partner = partner_wiring();
     let spaces = spaces_wiring(&b.ledger);
@@ -2941,7 +2833,6 @@ fn a_standing_order_to_another_person_stops_paying_once_compliance_switches_the_
         w: &w,
         now: Instant(at("2026-01-01T10:00:00Z")),
     };
-    // The one-off send is refused by the gate ...
     let refused = transfers::personal::send(
         &d,
         &transfers::personal::SendInput {
@@ -2957,7 +2848,6 @@ fn a_standing_order_to_another_person_stops_paying_once_compliance_switches_the_
         },
     );
     assert!(refused.is_err(), "the gate refuses the one-off send");
-    // ... and so is the standing order's run, consumed as rejected.
     schedules::run_due(&d, Some(200.0), 10).unwrap();
     assert_eq!(b.ledger.available(USER_B), "0");
     assert_eq!(b.ledger.available(USER_A), "100");
@@ -2965,7 +2855,6 @@ fn a_standing_order_to_another_person_stops_paying_once_compliance_switches_the_
     assert_eq!(text(&ex[0], "status"), "rejected");
 }
 
-/// A run of USER_A's standing orders at `now`, under the wiring `tune` leaves.
 fn run_wired(b: &Bank, now: &str, tune: impl FnOnce(&mut TransfersWiring)) {
     let partner = partner_wiring();
     let spaces = spaces_wiring(&b.ledger);
@@ -2994,7 +2883,6 @@ fn a_standing_order_to_another_person_above_the_senders_extra_checks_allowance_i
     primary(&b, USER_B, "USDT");
     b.ledger.fund(USER_A, "USDT", "100");
     set_now(at("2026-01-01T08:00:00Z"));
-    // USER_A's own extra checks: a send above 5 USDT to someone else waits, as those checks cannot be done yet.
     b.identity.0.extras.lock().unwrap().insert(
         USER_A.to_owned(),
         Extras {
@@ -3004,7 +2892,6 @@ fn a_standing_order_to_another_person_above_the_senders_extra_checks_allowance_i
     );
     let direct = to_user(&b, USER_A, &uuid(), &a, USER_B, "25");
     assert_eq!(direct.code(), "bank.extra_controls_pending");
-    // The same 25 as a standing order: its run is refused with the same code and consumed, never paid.
     let id = schedule_to_user(&b, &a, USER_B, "25");
     run_at(&b, "2026-01-01T10:00:00Z", 200);
     assert_eq!(b.ledger.available(USER_B), "0");
@@ -3012,7 +2899,6 @@ fn a_standing_order_to_another_person_above_the_senders_extra_checks_allowance_i
     let ex = executions(&b, USER_A, &id);
     assert_eq!(ex.len(), 1);
     assert_eq!(text(&ex[0], "status"), "rejected");
-    // A run within the allowance is paid as a one-off send of it would be.
     schedule_to_user(&b, &a, USER_B, "5");
     run_at(&b, "2026-01-01T10:00:00Z", 200);
     assert_eq!(b.ledger.available(USER_B), "5");
@@ -3027,8 +2913,6 @@ fn a_standing_order_from_a_stranger_to_someone_who_holds_strangers_payments_pays
     b.ledger.fund(USER_A, "USDT", "100");
     set_now(at("2026-01-01T08:00:00Z"));
     let id = schedule_to_user(&b, &a, USER_B, "25");
-    // USER_B, who has never paid USER_A, chose that payments from strangers wait for their answer (release period
-    // 30 days, a TEST value). A standing order's run has no send row a hold can wait on, so it pays nothing in.
     b.sql(&format!(
         "INSERT INTO bank.receive_rules (user_id, strangers) VALUES ('{USER_B}', 'hold')"
     ))
@@ -3041,7 +2925,6 @@ fn a_standing_order_from_a_stranger_to_someone_who_holds_strangers_payments_pays
     let ex = executions(&b, USER_A, &id);
     assert_eq!(ex.len(), 1);
     assert_eq!(text(&ex[0], "status"), "rejected");
-    // With the rule back to paying strangers in, the next day's run pays.
     b.sql(&format!(
         "UPDATE bank.receive_rules SET strangers = 'pay_in' WHERE user_id = '{USER_B}'"
     ))
@@ -3052,7 +2935,6 @@ fn a_standing_order_from_a_stranger_to_someone_who_holds_strangers_payments_pays
     assert_eq!(b.ledger.available(USER_B), "25");
 }
 
-/// The ledger books occurrence 0 of `id` from USER_A's main account to USER_B's, as a post still in flight would land.
 fn lands_late(b: &Bank, id: &str, amount: &str) {
     let account = |owner: &str| LedgerAccount {
         owner_type: "user",
@@ -3093,17 +2975,14 @@ fn a_run_whose_post_landed_but_whose_answer_was_lost_still_counts_toward_the_dai
     primary(&b, USER_B, "USDT");
     b.ledger.fund(USER_A, "USDT", "1000");
     let id = schedule_to_user(&b, &a, USER_B, "6");
-    // The ledger books the run and its answer never reaches the bank, so the run's own transaction rolls back.
     b.ledger.lose(Some(Lose::AfterBooking));
     run_at(&b, "2026-01-01T10:00:00Z", 200);
     b.ledger.lose(None);
     assert_eq!(b.ledger.available(USER_B), "6");
-    // The attempt was counted before the post: a one-off send of 6 the same day would pass the daily limit of 10.
     set_now(at("2026-01-01T11:00:00Z"));
     let direct = to_user(&b, USER_A, &uuid(), &a, USER_B, "6");
     assert_eq!(direct.code(), "bank.personal_transfer_daily_limit_exceeded");
     assert_eq!(b.ledger.available(USER_B), "6");
-    // The next pass finds the post under its key and settles the run once.
     run_at(&b, "2026-01-01T12:00:00Z", 200);
     assert_eq!(status_of_first(&b, &id), "settled");
     assert_eq!(b.ledger.available(USER_B), "6");
@@ -3118,17 +2997,14 @@ fn a_refused_run_whose_earlier_post_may_still_land_stays_pending_until_its_key_d
     primary(&b, USER_B, "USDT");
     b.ledger.fund(USER_A, "USDT", "1000");
     let id = schedule_to_user(&b, &a, USER_B, "6");
-    // The post's answer is lost while nothing is booked yet: whether it lands is unknown.
     b.ledger.lose(Some(Lose::BeforeBooking));
     run_at(&b, "2026-01-01T10:00:00Z", 200);
     b.ledger.lose(None);
     assert_eq!(status_of_first(&b, &id), "pending");
-    // The run would now be refused, and nothing is under its key, but the earlier post may still land: it waits.
     b.sql("UPDATE bank.personal_transfer_terms SET per_transfer_limit = 1")
         .unwrap();
     run_at(&b, "2026-01-01T10:05:00Z", 200);
     assert_eq!(status_of_first(&b, &id), "pending");
-    // The post lands late; the next pass finds it under its key and settles the run, never rejected with money moved.
     lands_late(&b, &id, "6");
     run_at(&b, "2026-01-01T10:10:00Z", 200);
     assert_eq!(status_of_first(&b, &id), "settled");
@@ -3149,7 +3025,6 @@ fn a_refused_run_past_the_in_flight_bound_with_nothing_under_its_key_is_rejected
     b.ledger.lose(None);
     b.sql("UPDATE bank.personal_transfer_terms SET per_transfer_limit = 1")
         .unwrap();
-    // Past the bound with nothing under its key, the earlier post is dead: the run is refused as it now stands.
     b.sql(
         "UPDATE bank.transfer_executions SET post_attempted_at = post_attempted_at - interval '8 minutes'",
     )
@@ -3157,7 +3032,6 @@ fn a_refused_run_past_the_in_flight_bound_with_nothing_under_its_key_is_rejected
     run_at(&b, "2026-01-01T10:10:00Z", 200);
     assert_eq!(status_of_first(&b, &id), "rejected");
     assert_eq!(b.ledger.available(USER_B), "0");
-    // The rejected run no longer holds any of today's limit.
     b.sql("UPDATE bank.personal_transfer_terms SET per_transfer_limit = 10")
         .unwrap();
     set_now(at("2026-01-01T11:00:00Z"));
@@ -3197,7 +3071,6 @@ fn a_claim_pending_at_upgrade_counts_as_attempted_so_a_refusal_waits_out_the_bou
     c.batch_execute(down).unwrap();
     c.execute("DELETE FROM bank.__migrations WHERE name = $1", &[&name])
         .unwrap();
-    // A claim an older runner left pending, its post perhaps still in flight.
     c.batch_execute(&format!(
         "INSERT INTO bank.transfer_executions (schedule_id, occurrence, amount, status) VALUES ('{id}', 0, 6, 'pending')"
     ))
@@ -3209,7 +3082,6 @@ fn a_claim_pending_at_upgrade_counts_as_attempted_so_a_refusal_waits_out_the_bou
         b.count("SELECT count(*) FROM bank.transfer_executions WHERE status = 'pending' AND post_attempted_at IS NOT NULL"),
         1
     );
-    // The run is above today's per-transfer limit, and nothing is under its key: it waits rather than being refused.
     run_at(&b, "2026-01-01T10:00:00Z", 200);
     assert_eq!(status_of_first(&b, &id), "pending");
 }

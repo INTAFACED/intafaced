@@ -157,7 +157,6 @@ describe('Session keys (D-portfolio-wallet-02)', () => {
     expect(doc().querySelector('dialog [role="alert"]')?.textContent).toContain(
       'a session key can never call a function that moves tokens',
     );
-    // The refusal sits under the form's last field, below a short window's fold: it is scrolled into the sheet's view.
     expect(scrolled.mock.contexts).toContain(doc().querySelector('dialog [role="alert"]'));
   });
 

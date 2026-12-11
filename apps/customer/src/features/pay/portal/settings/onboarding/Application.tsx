@@ -17,7 +17,6 @@ import type { Answers, Application, ApplicationSection, Checklist, DocumentRow, 
 type T = ReturnType<typeof applicationCopy.useCopy>['t'];
 type SectionRow = Application['sections'][number];
 
-/** The most people one application holds: five answers each, inside the service's 100 answers a section. */
 const MAX_PEOPLE = 18;
 const PERSON_FIELDS = ['role', 'name', 'birth_date', 'nationality', 'ownership'] as const;
 type Person = Record<(typeof PERSON_FIELDS)[number], string>;
@@ -28,8 +27,7 @@ const COMPANY_REQUIRED = ['legal_name', 'registered_address'] as const;
 
 const text = (value: Answers[string] | undefined) => (typeof value === 'string' ? value : '');
 
-/** People are kept as `person_<n>_<field>` answers, so a section stays a flat set of named fields. */
-export function peopleFrom(data: Answers): Person[] {
+function peopleFrom(data: Answers): Person[] {
   const indexes = new Set<number>();
   for (const key of Object.keys(data)) {
     const m = /^person_(\d+)_/.exec(key);
@@ -39,7 +37,7 @@ export function peopleFrom(data: Answers): Person[] {
     .sort((a, b) => a - b)
     .map((n) => Object.fromEntries(PERSON_FIELDS.map((f) => [f, text(data[`person_${n}_${f}`])])) as Person);
 }
-export function peopleAnswers(people: Person[]): Answers {
+function peopleAnswers(people: Person[]): Answers {
   const out: Answers = {};
   people.forEach((person, i) => {
     for (const f of PERSON_FIELDS) if (person[f].trim()) out[`person_${i + 1}_${f}`] = person[f].trim();
@@ -49,18 +47,16 @@ export function peopleAnswers(people: Person[]): Answers {
 const personDone = (p: Person) =>
   Boolean(p.role && p.name.trim() && p.birth_date && /^[A-Za-z]{2}$/.test(p.nationality.trim())) &&
   (p.ownership.trim() === '' || /^(100|[0-9]{1,2})(\.[0-9]{1,2})?$/.test(p.ownership.trim()));
-/** Roles with nobody in them yet. Every published role needs a person, and every person needs a role, name, birth date and nationality. */
-export function rolesWithoutPerson(roles: readonly string[], people: Person[]): string[] {
+function rolesWithoutPerson(roles: readonly string[], people: Person[]): string[] {
   return roles.filter((role) => !people.some((p) => p.role === role && personDone(p)));
 }
-export const peopleComplete = (roles: readonly string[], people: Person[]) =>
+const peopleComplete = (roles: readonly string[], people: Person[]) =>
   people.length > 0 && people.every(personDone) && rolesWithoutPerson(roles, people).length === 0;
 
-export { base64Of, fileProblem } from './files';
+export { base64Of } from './files';
 import { base64Of, fileProblem, kindsOf } from './files';
 
-/** What the summary lists as still needed: each unfinished part, and by name each document not sent or marked invalid. */
-export function stillNeeded(application: Application, checklist: Checklist | null, t: T): string[] {
+function stillNeeded(application: Application, checklist: Checklist | null, t: T): string[] {
   const docs = checklist?.rows.filter((r) => r.state === 'missing' || r.state === 'rejected').map((r) => keyWords(r.key)) ?? [];
   return application.missing.map((section) =>
     section === 'documents' && docs.length > 0
@@ -72,22 +68,18 @@ export function stillNeeded(application: Application, checklist: Checklist | nul
 export type ApplicationViewProps = {
   portal: PortalApi;
   merchant: MerchantRecord;
-  /** The business's verification as it now stands, which can be newer than `merchant`. */
   kybStatus: MerchantRecord['kybStatus'];
   kybRef: string | null;
   types: Resource<EntityType[]>;
   application: Resource<Application | null>;
   checklist: Resource<Checklist | null>;
-  /** A write answered with the application as it now stands. `cleared` when its documents stopped counting. */
   onChanged: (application: Application, cleared?: boolean) => void;
   reloadDocuments: () => void;
   onSubmitted: () => void;
   retry: () => void;
-  /** Goes up each time the application is cleared, so every part's form starts again from what the service holds. */
   generation: number;
 };
 
-/** Step 2's business application: the legal entity, then each part the type asks for, then the review. */
 export function BusinessApplication({
   portal,
   merchant,
@@ -116,8 +108,6 @@ export function BusinessApplication({
     (s) => (current && asksDocuments ? portal.kybDocuments(current.applicationId, s) : Promise.resolve({ ok: true as const, data: null })),
     `portal:kyb-documents:${docsKey}`,
   );
-  // A reload after an upload keeps the rows on screen, so each row's "sent" note and chosen file stay put; a cleared
-  // application (another key) starts from nothing.
   const lastDocs = useRef<{ key: string; data: Checklist | null } | null>(null);
   if (checklist.resource.status === 'ready') lastDocs.current = { key: docsKey, data: checklist.resource.data };
   const docs: Resource<Checklist | null> =
@@ -150,10 +140,9 @@ export function BusinessApplication({
   );
 }
 
-/** What every part below the gates gets: the published types and the application, both read. */
 type Inner = Omit<ApplicationViewProps, 'types' | 'application'> & { types: EntityType[]; application: Application };
 
-export function ApplicationView(props: ApplicationViewProps) {
+function ApplicationView(props: ApplicationViewProps) {
   const { t } = applicationCopy.useCopy();
   return (
     <Section title={t('appTitle')} description={t('appBody')}>
@@ -179,7 +168,6 @@ export function ApplicationView(props: ApplicationViewProps) {
                     {start}
                   </div>
                 );
-              // Verified or under review another way (a verification reference): nothing to apply for here.
               if (props.kybStatus === 'pending' || props.kybStatus === 'approved')
                 return (
                   <p className="lt-callout" role="note">
@@ -195,7 +183,6 @@ export function ApplicationView(props: ApplicationViewProps) {
   );
 }
 
-/** A type and a country it is offered in. Countries follow the chosen type. */
 function TypeAndCountry({
   types,
   entityType,
@@ -233,7 +220,6 @@ function TypeAndCountry({
   );
 }
 
-/** The type and country as the selects show them: what was asked when it is offered, else the first offered. */
 function offered(types: EntityType[], entityType: EntityKind, country: string): [EntityKind, string] {
   const chosen = types.find((type) => type.entityType === entityType) ?? types[0];
   if (!chosen) return [entityType, country];
@@ -284,7 +270,6 @@ function Started(props: Inner) {
   const docs = checklist.status === 'ready' ? checklist.data : null;
   const draft = application.state === 'draft';
   const needed = stillNeeded(application, docs, t);
-  // The verification's outcome belongs to this application only when its reference names it.
   const outcome = props.kybRef === `application:${application.applicationId}` ? props.kybStatus : null;
   const status = draft
     ? application.missing.length === 0
@@ -371,7 +356,6 @@ const rolesIn = (data: Answers) => [
   ),
 ];
 
-/** One save of one section, at the version this page read. Complete when every required answer is in. */
 function useSectionSave(props: Inner & { section: SectionRow }) {
   const saver = useSaver();
   const save = (complete: boolean, data: Answers) =>
@@ -565,7 +549,6 @@ const usable = (row: DocumentRow) => row.state === 'provided' || row.state === '
 function Documents(props: Inner & { section: SectionRow }) {
   const { t } = applicationCopy.useCopy();
   const draft = props.application.state === 'draft';
-  // Sent and not yet decided: a document marked Invalid takes a new file, nothing else changes.
   const underReview = !draft && props.kybRef === `application:${props.application.applicationId}` && props.kybStatus === 'pending';
   const { saver, save } = useSectionSave(props);
   return (

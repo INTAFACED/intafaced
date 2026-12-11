@@ -1,20 +1,3 @@
-//! Part `sorter` of the automations slice (`sorter/`): the income sorter (`sorter.router.ts`, `income-sorter.ts`), its
-//! sweep job (`POST /internal/jobs/run-income-sorter`) and the hand-off from a posted send (`onCreditPosted`).
-//!
-//! A payment from another person into the account is split across the person's own named spaces by percentage, once.
-//! The sorter is an instruction; the credit is the posted row in `bank.personal_transfers`; each split is an own-space
-//! `bankTransfer` recipe from the account into one space, keyed `sorter:<sorter>:<credit ledger tx>` with the leg's
-//! position as its occurrence. Whatever is not sorted stays in the account. No balance lives here.
-//!
-//! Two paths drive a credit, and both end in the same keys: the send that posted it (right after the post) and the
-//! sweep, which picks up a credit whose send crashed before sorting and any split whose outcome was unknown. A credit
-//! has one run, ever (`income_sorter_runs.credit_transfer_id` is unique). The owner decides whether credits are sorted
-//! at all and from what size (`BANK_INCOME_SORTER_MIN_CREDIT`); blank refuses a sorter and sorts no credit.
-//!
-//! If this crashes exactly here, whose funds are stranded? No one's: a split posted and not yet recorded is found under
-//! its key by the next drive, and one never posted is posted then; the credit itself stays in the account until a split
-//! moves it.
-
 use postgres::{GenericClient, Row};
 use service_kit::json::Json;
 use service_kit::money::{Amount, format_amount, parse_amount};
@@ -38,19 +21,14 @@ use crate::transfers::moves::{
 };
 use crate::transfers::ports::{CreditPosted, IncomingCredit};
 
-/// `SORTER_MAX_LEGS`.
 pub const SORTER_MAX_LEGS: usize = 10;
 const FULL_BP: i64 = 10_000;
-/// `SWEEP_AFTER_MS`: a run younger than this is left to the send that made it.
 const SWEEP_AFTER_MS: i64 = 60_000;
 
-/// `/internal/jobs/run-income-sorter`.
 pub const RUN_INCOME_SORTER: &str = "/internal/jobs/run-income-sorter";
 
-/// What the binary hands this part.
 #[derive(Default, Clone)]
 pub struct Wiring {
-    /// `BANK_INCOME_SORTER_MIN_CREDIT`: the owner's smallest sorted payment. No default: blank refuses a sorter.
     pub min_credit: Option<String>,
 }
 
@@ -59,7 +37,6 @@ impl Wiring {
         Wiring::default()
     }
 
-    /// The hand-off the transfers slice is given (`onCreditPosted: (credit) => sorter.sortCredit(credit)`).
     pub fn hand_off(&self) -> HandOff {
         HandOff {
             min_credit: self.min_credit.clone(),
@@ -67,7 +44,6 @@ impl Wiring {
     }
 }
 
-/// The send's hand-off to the recipient's sorter, holding the owner's minimum as the sorter reads it.
 pub struct HandOff {
     pub min_credit: Option<String>,
 }
@@ -87,7 +63,6 @@ impl CreditPosted for HandOff {
     }
 }
 
-/// `parseMinCredit`: blank or not a non-negative decimal is not a decision.
 pub fn parse_min_credit(raw: Option<&str>) -> Option<Amount> {
     let v = service_kit::money::js_trim(raw?);
     let (int, frac) = v.split_once('.').map_or((v, None), |(i, f)| (i, Some(f)));
@@ -101,24 +76,20 @@ pub fn parse_min_credit(raw: Option<&str>) -> Option<Amount> {
     parse_amount(v).ok()
 }
 
-/// `legShare`: one leg's share of a credit, rounded down at the ledger's scale.
 pub fn leg_share(credit: Amount, share_bp: i64) -> Amount {
     credit * i128::from(share_bp) / i128::from(FULL_BP)
 }
 
-/// `sorterTransferId`: the ledger key's transfer id for one credit under one sorter.
 pub fn sorter_transfer_id(sorter_id: &str, credit_tx_id: &str) -> String {
     format!("sorter:{sorter_id}:{credit_tx_id}")
 }
 
-/// `SorterLeg` (with the listed space's name and whether it was archived since, when listed).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Leg {
     pub space_id: String,
     pub share_bp: i64,
 }
 
-/// `IncomeSorter`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct IncomeSorter {
     pub id: String,
@@ -131,7 +102,6 @@ pub struct IncomeSorter {
 }
 
 impl IncomeSorter {
-    /// `viewOf`, each leg given its fields (`listedView` adds the space's name and archive state).
     fn view(&self, leg: impl Fn(&Leg) -> Json) -> Json {
         Json::obj([
             ("id", Json::str(self.id.clone())),
@@ -156,7 +126,6 @@ impl IncomeSorter {
     }
 }
 
-/// `SorterRunLeg`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RunLeg {
     pub position: i64,
@@ -168,7 +137,6 @@ pub struct RunLeg {
     pub settled_at: Option<Instant>,
 }
 
-/// `SorterRun`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Run {
     pub id: String,
@@ -183,7 +151,6 @@ pub struct Run {
 }
 
 impl Run {
-    /// `runOf`.
     pub fn json(&self) -> Json {
         Json::obj([
             ("id", Json::str(self.id.clone())),
@@ -227,14 +194,12 @@ impl Run {
     }
 }
 
-/// `SortOutcome`: `Unsorted` moved and recorded nothing (`no_sorter`, `own_money`); `Recorded` is the credit's one run.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum SortOutcome {
     Unsorted(&'static str),
     Recorded(Run),
 }
 
-/// `SorterSweepReport`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct SweepReport {
     pub credits_recorded: i64,
@@ -288,7 +253,6 @@ fn amount_at(r: &Row, i: usize) -> Result<Amount, Refusal> {
     parse_amount(&g::<String>(r, i)?).map_err(Refusal::Other)
 }
 
-/// A sorter row of [`sorter_cols`], with no legs yet.
 fn sorter_row(r: &Row) -> Result<IncomeSorter, Refusal> {
     Ok(IncomeSorter {
         id: g(r, 0)?,
@@ -337,7 +301,6 @@ fn find_sorter(c: &mut impl GenericClient, id: &str) -> Result<Option<IncomeSort
     Ok(Some(s))
 }
 
-/// A run row of [`run_cols`], with no legs yet.
 fn run_row(r: &Row) -> Result<Run, Refusal> {
     Ok(Run {
         id: g(r, 0)?,
@@ -378,8 +341,6 @@ fn invalid(message: impl Into<String>) -> Refusal {
     refuse("bank.sorter_invalid", message)
 }
 
-/// `isDefiniteLedgerRefusal(err) && provesPostNotCommitted(err)`: a typed refusal the ledger makes before committing, on
-/// its one attempt. A freeze or an outage is not final.
 fn definite_refusal(f: &PostFailure) -> Option<&str> {
     const DEFINITE: [&str; 5] = [
         crate::transfers::NO_PARTNER_BANK,
@@ -402,20 +363,16 @@ fn log(event: &str, fields: Vec<(&str, Json)>) {
     eprintln!("{}", Json::Object(f).compact());
 }
 
-/// `IncomeSorterService`: the store, the ledger and the spaces as the transfers slice reads them, and the owner's
-/// minimum.
 pub struct Sorter<'a> {
     pub t: &'a transfers::Deps<'a>,
     pub min_credit: Option<&'a str>,
 }
 
 impl Sorter<'_> {
-    /// `minimumCredit`: the owner's smallest sorted credit, or none while the owner has published none.
     pub fn minimum_credit(&self) -> Option<Amount> {
         parse_min_credit(self.min_credit)
     }
 
-    /// `minCredit`: blank refuses: the owner has not said credits are sorted at all.
     fn min_credit(&self) -> Result<Amount, Refusal> {
         self.minimum_credit().ok_or_else(|| {
             refuse(
@@ -425,8 +382,6 @@ impl Sorter<'_> {
         })
     }
 
-    /// `create`: the account's sorter for one asset. The client's `sorterId` makes a retry the same sorter; one live
-    /// sorter per asset (`bank.sorter_exists`).
     pub fn create(
         &self,
         user_id: &str,
@@ -455,7 +410,6 @@ impl Sorter<'_> {
             total += leg.share_bp;
         }
         if total > FULL_BP {
-            // `total / 100` as JavaScript prints it: whole basis points are at most two decimals.
             let cents = format!("{:02}", total % 100);
             let cents = cents.trim_end_matches('0');
             let percent = if cents.is_empty() {
@@ -520,7 +474,6 @@ impl Sorter<'_> {
         })
     }
 
-    /// `cancel`: stop sorting. Credits already sorted stay where they went.
     pub fn cancel(&self, user_id: &str, sorter_id: &str) -> Result<IncomeSorter, Refusal> {
         let sorter = self.own(user_id, sorter_id)?;
         if sorter.status == "cancelled" {
@@ -540,7 +493,6 @@ impl Sorter<'_> {
         self.own(user_id, sorter_id)
     }
 
-    /// `list`: the account's live sorters, each space named, and whether it has been archived since.
     pub fn list(&self, user_id: &str) -> Result<Vec<Json>, Refusal> {
         with(self.t.store, |c| {
             let rows = c
@@ -592,7 +544,6 @@ impl Sorter<'_> {
         })
     }
 
-    /// `runs`: what each sorted credit came to, newest first. Another person's sorter reads as not found.
     pub fn runs(&self, user_id: &str, sorter_id: &str, limit: i64) -> Result<Vec<Run>, Refusal> {
         self.own(user_id, sorter_id)?;
         let rows = with(self.t.store, |c| {
@@ -611,9 +562,6 @@ impl Sorter<'_> {
         self.with_legs(rows)
     }
 
-    /// `sortCredit`: sort one posted credit. Called by the send that posted it and by the sweep; both are safe to
-    /// repeat. A credit that reaches a live sorter gets one run, ever: split into legs, or skipped with its reason. A
-    /// refused split never fails the call: it is recorded `rejected` with its code and its share stays in the account.
     pub fn sort_credit(&self, credit: &IncomingCredit) -> Result<SortOutcome, Refusal> {
         if credit.from_user_id == credit.to_user_id {
             return Ok(SortOutcome::Unsorted("own_money"));
@@ -693,7 +641,6 @@ impl Sorter<'_> {
             }
             Ok(Some(run))
         })?;
-        // Another path made this credit's run first: drive that one, never a second.
         let run = match created {
             Some(r) => r,
             None => self.run_for_credit(&credit.transfer_id)?.ok_or_else(|| {
@@ -706,9 +653,6 @@ impl Sorter<'_> {
         Ok(SortOutcome::Recorded(self.drive(&run, &credit.to_user_id)?))
     }
 
-    /// `sweep`: record posted credits that reached a live sorter but have no run (the send crashed after its post), then
-    /// drive the splits still pending in runs older than a minute, least recently tried first. A split still pending
-    /// once its run is older than the in-flight bound is logged for an operator.
     pub fn sweep(&self, limit: i64, now: Instant) -> Result<SweepReport, Refusal> {
         let mut report = SweepReport::default();
         let unsorted = with(self.t.store, |c| {
@@ -739,7 +683,6 @@ impl Sorter<'_> {
                         to_user_id: g(r, 2)?,
                         asset_id: g(r, 3)?,
                         amount: amount_at(r, 4)?,
-                        // A send the partner moved has no ledger transaction; the TypeScript's insert of its run fails on it.
                         ledger_tx_id: g::<Option<String>>(r, 5)?.ok_or_else(|| {
                             Refusal::Other("a posted credit with no ledger transaction".to_owned())
                         })?,
@@ -785,8 +728,6 @@ impl Sorter<'_> {
                 .map(|l| l.position)
                 .collect();
             report.legs_still_pending += i64::try_from(stuck.len()).unwrap_or(i64::MAX);
-            // A split waiting out the in-flight bound after a lost post is ordinary recovery. One still pending once its
-            // run is older than the bound is for an operator.
             if !stuck.is_empty()
                 && crate::door::system_now().0 - run.created_at.0
                     >= POST_IN_FLIGHT_BOUND_SECONDS * 1000
@@ -807,7 +748,6 @@ impl Sorter<'_> {
         Ok(report)
     }
 
-    /// `drive`: post every pending split of one run, in order, and answer the run as it now stands.
     fn drive(&self, run: &Run, user_id: &str) -> Result<Run, Refusal> {
         let asset = with(self.t.store, |c| find_sorter(c, &run.sorter_id))?
             .ok_or_else(|| Refusal::Other(format!("sorter {} is gone", run.sorter_id)))?
@@ -865,12 +805,6 @@ impl Sorter<'_> {
         self.mark(run, leg, "status = 'rejected', rejection_code = $3", code)
     }
 
-    /// `driveLeg`: one split, an own-space `bankTransfer` from the account into the space. The key is read first: a
-    /// split whose earlier post landed settles on that booking, whatever has happened to the spaces since. With nothing
-    /// under the key, the split claims an attempt and reads the key again before it decides; while an earlier attempt is
-    /// younger than the ledger's in-flight bound, it waits. Past the bound with nothing under the key, a refused space or
-    /// a typed refusal that proves this one attempt committed nothing rejects the split with its code. A frozen or
-    /// unreachable ledger, or a failing space read, leaves it pending.
     fn drive_leg(
         &self,
         run: &Run,
@@ -881,7 +815,6 @@ impl Sorter<'_> {
         let d = self.t;
         let transfer_id = sorter_transfer_id(&run.sorter_id, &run.credit_tx_id);
         let key = bank_transfer_key("own", &transfer_id, leg.position);
-        // The account itself and the space, as `accountForSpace` names a primary and a named space.
         let settled_on_booking = || -> Result<bool, Refusal> {
             let Some(booked) = d.ledger.tx_by_key(&key).map_err(Refusal::Other)? else {
                 return Ok(false);
@@ -901,7 +834,6 @@ impl Sorter<'_> {
             return Ok(());
         }
 
-        // Resolving the spaces posts nothing, so it comes before the claim: a failing read never stamps an attempt.
         let resolved = with(d.store, |c| {
             let primary = find_primary(c, user_id, asset_id)?.ok_or_else(|| {
                 refuse(
@@ -931,7 +863,6 @@ impl Sorter<'_> {
             Err(_) => return Ok(()),
         };
 
-        // On the database clock, in one statement, so two drivers never both post.
         let position = i16::try_from(leg.position).unwrap_or(i16::MAX);
         let claimed = with(d.store, |c| {
             c.query(
@@ -946,7 +877,6 @@ impl Sorter<'_> {
         if claimed.is_empty() {
             return Ok(());
         }
-        // An earlier post may have landed between the first read and the claim.
         if settled_on_booking()? {
             return Ok(());
         }
@@ -1017,7 +947,6 @@ impl Sorter<'_> {
         Ok(runs)
     }
 
-    /// `own`: the person's own sorter; another person's reads as not found.
     fn own(&self, user_id: &str, sorter_id: &str) -> Result<IncomeSorter, Refusal> {
         match with(self.t.store, |c| find_sorter(c, sorter_id))? {
             Some(s) if s.user_id == user_id => Ok(s),
@@ -1025,7 +954,6 @@ impl Sorter<'_> {
         }
     }
 
-    /// `ownTargetSpace`: one of the person's own live named spaces of `asset_id`.
     fn own_target_space(
         &self,
         user_id: &str,
@@ -1064,15 +992,10 @@ fn sorter_of<'a>(d: &'a Deps<'a>) -> Sorter<'a> {
     }
 }
 
-#[allow(
-    clippy::cast_possible_truncation,
-    reason = "whole numbers the schema checked"
-)]
 fn int(v: &Value) -> i64 {
-    v.as_number().map_or(0, |n| n as i64)
+    v.as_whole().unwrap_or(0)
 }
 
-/// This part's calls; `None` for any other call.
 pub fn answer(d: &Deps<'_>, ctx: &Ctx<'_>) -> Option<Result<Json, Refusal>> {
     let call = ctx.call.path.strip_prefix("sorter.")?;
     if !matches!(call, "list" | "runs" | "create" | "cancel") {
@@ -1117,7 +1040,6 @@ pub fn answer(d: &Deps<'_>, ctx: &Ctx<'_>) -> Option<Result<Json, Refusal>> {
                     share_bp: int(l.get("shareBp")),
                 })
                 .collect();
-            // The schema trims the asset.
             let asset = text("assetId");
             sorter
                 .create(user, &text("sorterId"), &asset, &legs)
@@ -1130,7 +1052,6 @@ pub fn answer(d: &Deps<'_>, ctx: &Ctx<'_>) -> Option<Result<Json, Refusal>> {
     })
 }
 
-/// This part's job door past the signature (`jobDoor`): `incomeSorterBody`, then one sweep; a `BankError` is 400.
 pub fn job(d: &Deps<'_>, path: &str, body: &Value) -> Option<Response> {
     if path != RUN_INCOME_SORTER {
         return None;

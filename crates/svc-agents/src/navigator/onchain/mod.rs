@@ -1,15 +1,3 @@
-//! `navigator/onchain-routes.ts`, `onchain.ts` and `onchain-trade.ts`: `navigator.onchain.*`, `navigator.ask`,
-//! `navigator.orders` and `navigator.trading`. The person is the signed principal, never the body; every row read or
-//! written is theirs. This service holds no key, moves no value and touches no ledger: it records what the person
-//! prepared, reads the key's state from the chain, and hands the one session call a trade needs to the Navigator's
-//! signer.
-//!
-//! - [`abi`]: the selectors, the event topic and the two calls it builds.
-//! - [`rules`]: the chain, the cap, the grant, and how an ask is read.
-//! - [`store`]: the bindings and the orders.
-//! - [`ports`]: the chain, the signer, identity's linked wallets and freeze, the market.
-//! - [`trade`]: the live key, the trading view and a trade.
-
 pub mod abi;
 pub mod ports;
 pub mod rules;
@@ -31,7 +19,6 @@ use rules::Refused;
 use store::{BindInput, RevokeError};
 use trade::{Fail, TradeInput};
 
-/// The calls this module answers.
 pub const CALLS: [&str; 7] = [
     "navigator.onchain.signer",
     "navigator.onchain.bind",
@@ -42,31 +29,22 @@ pub const CALLS: [&str; 7] = [
     "navigator.trading",
 ];
 
-/// `NavigatorOnchainDeps`, less the database (the door's store) and the session read (the runtime's).
 #[derive(Default)]
 pub struct OnchainDeps {
-    /// `AGENTS_NAVIGATOR_ONCHAIN_SIGNER`: the signer's public address. None refuses `rail.crypto`.
     pub signer: Option<String>,
-    /// `AGENTS_NAVIGATOR_ONCHAIN_SENDER_URL`'s signer. None refuses a trade `rail.crypto`.
     pub sender: Option<Box<dyn Sender>>,
-    /// `AGENTS_NAVIGATOR_ONCHAIN_MARKET`. None refuses a trade `agents.navigator_market_unset`.
     pub market: Option<Market>,
-    /// The chain reads, on `AGENTS_NAVIGATOR_ONCHAIN_RPC_URL`. None refuses a trade `agents.navigator_market_unset`.
     pub chain: Option<Box<dyn Chain>>,
-    /// Identity's linked wallets of a person. None refuses a trade `agents.navigator_account_unproven`.
     pub linked_wallets: Option<Box<dyn LinkedWallets>>,
-    /// Identity's read of the owner's own freeze. None refuses a binding and a trade as unread.
     pub self_freeze: Option<Box<dyn SelfFreeze>>,
 }
 
 impl OnchainDeps {
-    /// Nothing configured.
     pub fn unwired() -> OnchainDeps {
         OnchainDeps::default()
     }
 }
 
-/// The refusal's code is the error's message; the cause carries the code.
 fn refused(r: &Refused) -> RunError {
     RunError::Trpc(TrpcError::caused(rules::http_code(r.0), r.0, r.0))
 }
@@ -78,7 +56,6 @@ fn failed(f: Fail) -> RunError {
     }
 }
 
-/// `storeOf`: no database refuses `agents.capability_unavailable`.
 fn store_of(store: &Store) -> Result<&Pool, RunError> {
     store.pool().map_err(|_| {
         RunError::Trpc(TrpcError::plain(
@@ -91,7 +68,6 @@ fn store_of(store: &Store) -> Result<&Pool, RunError> {
 pub const OWNER_FROZEN_SELF: &str = "agents.identity.owner_frozen_self";
 pub const OWNER_FREEZE_UNREAD: &str = "agents.identity.owner_freeze_unread";
 
-/// `selfFreezeGate`: FORBIDDEN while the person's own freeze is on, and when it cannot be read.
 fn self_freeze_gate(user_id: &str, freeze: Option<&dyn SelfFreeze>) -> Result<(), RunError> {
     let forbid = |code: &str| RunError::Trpc(TrpcError::caused("FORBIDDEN", code, code));
     match freeze.map(|f| f.read(user_id)) {
@@ -101,7 +77,6 @@ fn self_freeze_gate(user_id: &str, freeze: Option<&dyn SelfFreeze>) -> Result<()
     }
 }
 
-/// The person's own Navigator session; another person's, another agent's or none read the same: not found.
 fn navigator_session(
     pool: &Pool,
     session_id: &str,
@@ -120,19 +95,8 @@ fn text<'a>(v: &'a Value, key: &str) -> &'a str {
     v.get(key).as_str().unwrap_or("")
 }
 
-/// A number the schema checked as an integer.
 fn int(v: &Value, key: &str) -> Option<i64> {
-    v.get(key)
-        .as_number()
-        .filter(|n| n.fract() == 0.0)
-        .map(|n| {
-            #[allow(
-                clippy::cast_possible_truncation,
-                reason = "an integer the schema checked"
-            )]
-            let n = n as i64;
-            n
-        })
+    v.get(key).as_whole()
 }
 
 fn texts(v: &Value, key: &str) -> Vec<String> {
@@ -144,7 +108,6 @@ fn texts(v: &Value, key: &str) -> Vec<String> {
         .collect()
 }
 
-/// Answers one of [`CALLS`].
 pub fn handle(ctx: &Ctx<'_>, store: &Store, rt: &Runtime) -> Result<Json, RunError> {
     let deps = &rt.navigator.onchain;
     let input = &ctx.input;
@@ -222,7 +185,6 @@ pub fn handle(ctx: &Ctx<'_>, store: &Store, rt: &Runtime) -> Result<Json, RunErr
             )]))
         }
         "navigator.ask" => {
-            // The store is asked for first: without one there is no session to read either.
             let pool = store_of(store)?;
             let session_id = text(input, "sessionId");
             let session = navigator_session(pool, session_id, user)?;
@@ -236,7 +198,6 @@ pub fn handle(ctx: &Ctx<'_>, store: &Store, rt: &Runtime) -> Result<Json, RunErr
             if !rules::ask_is_trade(asked) && !rules::ask_moves_money_out(asked) {
                 return Ok(Json::obj([("kind", Json::str("none"))]));
             }
-            // An order the Navigator would place for the person waits for the lift of their own freeze.
             self_freeze_gate(user, deps.self_freeze.as_deref())?;
             let order = trade::trade(
                 deps,

@@ -1,19 +1,3 @@
-/**
- * The authentication and permission errors a call to the trading REST API (`/api/v1`) can answer with, published at
- * `/developers/errors/auth` (DV-errors-02). One entry per refusal a key holder can meet: the body `code` a client
- * branches on, the HTTP status, and the `intafacedCode` that names the decision.
- *
- * svc-edge's tests hold its refusals to this list in both directions (`auth-errors-catalogue.test.ts`): every key,
- * signature, scope, environment and authority refusal it sends is here with the same status and codes, and every
- * entry the edge answers is one it sends. The one entry the edge does not answer is the missing key: the edge forwards
- * a call with no key, and the trading service answers it in its CCXT dialect.
- *
- * `anchor` is the fragment of the entry on the page. The edge's key and signature refusals link to
- * `/developers/errors/auth#<code>`, so an entry whose code is its own is anchored by it. The two `PermissionDenied`
- * entries share a code and are anchored by their `intafacedCode`; their replies link elsewhere (the scope refusal to
- * the permission table) or carry the envelope's default link, and the trading service's missing-key reply carries none.
- */
-
 import type { ErrorCategory, ErrorSeverity } from './trade-errors.js';
 
 export const AUTH_ERRORS_PATH = '/developers/errors/auth' as const;
@@ -36,23 +20,15 @@ export type AuthErrorCause =
 
 export interface AuthErrorEntry {
   readonly cause: AuthErrorCause;
-  /** The body `code`, what a client branches on. */
   readonly code: string;
   readonly status: 401 | 403 | 503;
-  /** The decision behind the code, sent beside it as `intafacedCode` (absent for the edge's own outage). */
   readonly intafacedCode: string | null;
-  /** Who answers: the edge, or the trading service the edge forwarded the call to. */
   readonly answeredBy: 'edge' | 'trade';
-  /** How a client treats it (trade-errors.ts ERROR_SEVERITIES) and what it is about (ERROR_CATEGORIES). */
   readonly severity: ErrorSeverity;
   readonly category: ErrorCategory;
   readonly anchor: string;
 }
 
-/**
- * Severity and category per cause. A stale, future or replayed signature is an `error`: the call must be signed again
- * (a fresh timestamp and nonce) before it can succeed. The edge's own outages are `temporary` and `platform`.
- */
 const CLASS: Readonly<Record<AuthErrorCause, readonly [ErrorSeverity, ErrorCategory]>> = {
   missing: ['error', 'authentication'],
   denied: ['error', 'authentication'],

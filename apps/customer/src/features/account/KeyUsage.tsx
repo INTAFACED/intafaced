@@ -31,11 +31,6 @@ const keyUsageCopy = defineCopy('api-key-usage', {
 const readKeyUsage = (api: ApiClient, keyId: string, signal: AbortSignal): Promise<ApiResult<KeyUsageOutput>> =>
   api.plain('edge', `/rate-limits/keys/${encodeURIComponent(keyId)}/usage`, keyUsageOutputSchema, { signal });
 
-/**
- * The key detail's usage panel (DV-limits-02, J-developer-06 #3): used and remaining with the time the server read them;
- * Refresh reads again and the time moves. Counts only, never a credential. The counts sit in a "Limits" region
- * (J-developer-08 #5): used and remaining as whole numbers, with the time they were read.
- */
 export function KeyUsage({ keyId }: { keyId: string }) {
   const { t, requestedLocale } = keyUsageCopy.useCopy();
   const { api, userId } = useSession();

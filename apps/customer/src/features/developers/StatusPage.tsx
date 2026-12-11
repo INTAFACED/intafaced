@@ -1,4 +1,3 @@
-// volt-room: /developers/status
 import { ReadingTemplate } from '@intafaced/ui/lit/templates';
 import { useSession } from '../session';
 import { liveCopy } from './developers-live-copy';
@@ -8,7 +7,6 @@ import { ReadFailed, ReadLoading } from './ReadState';
 
 const when = (instant: string) => `${instant.slice(0, 16).replace('T', ' ')} UTC`;
 
-/** /developers/status: the machine-readable status feed, as a page. */
 export function StatusPage() {
   const { t } = liveCopy.useCopy();
   const { api } = useSession();

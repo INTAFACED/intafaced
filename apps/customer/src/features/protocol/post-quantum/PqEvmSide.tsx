@@ -23,9 +23,7 @@ import { POST_QUANTUM_PATH } from './signing-link';
 type Failed = Extract<ApiResult<unknown>, { ok: false }>;
 type Departure = VenueDepartures['value'][number];
 
-/** HyperCore's system address for USDC: the venue's record of a move to the HyperEVM side names it as the destination. */
 const USDC_SYSTEM_ADDRESS = '0x2000000000000000000000000000000000000000';
-/** How often, and how long, the room asks the venue and the chain whether the move it was asked for went. */
 const READ_BACK_MS = 1_000;
 const READ_BACK_TRIES = 60;
 const TICK_MS = 5_000;
@@ -33,21 +31,10 @@ const TICK_MS = 5_000;
 interface Move {
   readonly amount: string;
   readonly chain: ProtocolPqEvmMoveSend;
-  /** The venue's own record of the move, once it lists it; null while it does not yet. */
   readonly venue: Departure | null;
-  /** What the HyperEVM side holds once the chain reports the move there; null until it does. */
   readonly evm: string | null;
 }
 
-/**
- * J-wallet-27 #9 in the post-quantum room: the account's HyperEVM side, which is the same address on the HyperEVM. The person
- * moves USDC there from the account's venue balance, approved by one of their passkeys on the signing page; the account sends
- * it as the venue's own spot send to the USDC system address. It shows as pending once the chain reports the account asked,
- * and as done only once the venue lists the send and the HyperEVM side, as the chain reports it, holds the money. From
- * there it leaves only to a waited withdrawal address within the same day's limit, as its own signed action, done in the
- * one transaction the chain reports. Whatever the side holds can leave that way, so nothing there is stuck. INTAFACED
- * holds, moves and signs nothing.
- */
 export function PqEvmSide(props: {
   api: ApiClient;
   userId: string;
@@ -82,7 +69,6 @@ export function PqEvmSide(props: {
   });
   const mark = (figure: string) => (ready?.test ? `TEST ${plainDecimal(figure)} USDC` : `${plainDecimal(figure)} USDC`);
 
-  /** The account's refusal, named in the room's own words; anything else as the service said it. */
   const refused = (title: string, failure: Failed) => {
     const left = list.resource.status === 'ready' ? mark(list.resource.data.leftToday) : null;
     const named: Record<string, string | null> = {
@@ -116,13 +102,11 @@ export function PqEvmSide(props: {
     return value !== null && weiOf(value) !== null && /[1-9]/.test(value) ? value : null;
   };
 
-  /** The account's prepared fields, then the signing page, where one passkey approves exactly this move. */
   const askMove = () =>
     once('move', t('evmMoveRefusedTitle'), async () => {
       const value = amountOf(moveAmount);
       if (!ready || value === null)
         return onRefusal({ variant: 'refused', title: t('withdrawAmountTitle'), body: t('withdrawAmountBody') });
-      // The sends the venue lists now, and what the HyperEVM side holds, so the move is told apart once both report it.
       const listed =
         departures.resource.status === 'ready'
           ? (departures.resource.data?.value.length ?? null)
@@ -148,7 +132,6 @@ export function PqEvmSide(props: {
       leaveTo(evmMoveApprovalLink(window.location.origin, visit, evmMoveApprovalFrom(prepared.data, ready.test, account)));
     });
 
-  /** The account's prepared fields for a send from the HyperEVM side, then the signing page. */
   const askOut = (to: string) =>
     once(`out:${to.toLowerCase()}`, t('withdrawRefusedTitle'), async () => {
       const value = amountOf(outAmount);
@@ -169,7 +152,6 @@ export function PqEvmSide(props: {
       leaveTo(withdrawApprovalLink(window.location.origin, visit, withdrawApprovalFrom(prepared.data, ready.test, account)));
     });
 
-  /** Asks the venue and the chain, a while, whether the move went: done only once the venue lists it and the side holds it. */
   async function readBack(sent: { amount: string; before: number; evmBefore: string; chain: ProtocolPqEvmMoveSend }) {
     const wei = weiOf(plainDecimal(sent.amount));
     const was = weiOf(plainDecimal(sent.evmBefore));
@@ -200,7 +182,6 @@ export function PqEvmSide(props: {
     }
   }
 
-  /** Back from the signing page: the account checks it all; a move waits for the venue and the chain, a send is done in one. */
   useWhenSet(back, ({ trip, signed }) => {
     navigate(POST_QUANTUM_PATH, true);
     if (trip.kind === 'move')
@@ -294,7 +275,6 @@ export function PqEvmSide(props: {
   );
 }
 
-/** The move just sent: pending once the chain reports the account asked, done once the venue and the HyperEVM both report it. */
 function MoveShown(props: {
   move: Move;
   mark: (figure: string) => string;

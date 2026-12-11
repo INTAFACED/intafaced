@@ -1,4 +1,4 @@
-# Money, notifications, coin room, account settings, the way in, perp desk and phone menu browser checks (Playwright, mocked API, no services), on
+# Money, notifications, coin room, account settings, the way in, perp desk, phone menu and failed-read browser checks (Playwright, mocked API, no services), on
 # each pull request and push to main that touches the customer app or what it is built from; the merge seal waits for them
 # when they run and fails on their red (#8708).
 name: Customer Money browser checks
@@ -44,7 +44,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .node-version
           cache: pnpm
@@ -94,6 +94,24 @@ jobs:
         if: ${{ !cancelled() }}
         run: pnpm exec playwright test --config apps/customer/src/app/phone-dock-fit.playwright.config.mjs
 
+      # The APP design system's built Home, Money and Move money screens, used the way a person does: the sheet types,
+      # moves and ends on a receipt, the sorts and the chart answer, and each screen has one lime key (#15046).
+      - name: APP system screens, built
+        if: ${{ !cancelled() }}
+        run: pnpm exec playwright test --config packages/ui/app-screens/app-screens.playwright.config.mjs
+
+      # Every beta room with each read failing: none may keep showing only loading without saying the read failed or that it
+      # is reconnecting.
+      - name: Beta rooms when every read fails
+        if: ${{ !cancelled() }}
+        run: pnpm exec playwright test --config apps/customer/src/app/failed-reads.playwright.config.mjs
+
+      # One figure, one value: margin held, free margin, equity, net worth, a balance and each position's value, result and
+      # mark read the same in every demo-world room that shows them.
+      - name: One figure, one value across rooms
+        if: ${{ !cancelled() }}
+        run: pnpm exec playwright test --config apps/customer/src/app/one-figure.playwright.config.mjs
+
   # A pull request in this repository ends here: it starts merge-seal.yml's seal, or re-runs its verdict, once every input
   # on the head has finished (journey-seal.mjs --recheck, START_JOB), as CI's, the CI review's and the journeys' last job
   # does. The default branch's script, never the pull request's code. Fails closed: if it fails, the seal waits.
@@ -110,7 +128,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .node-version
           cache: pnpm

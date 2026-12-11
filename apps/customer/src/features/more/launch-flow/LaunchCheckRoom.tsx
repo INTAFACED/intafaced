@@ -1,4 +1,3 @@
-// volt-room: /launch/check
 import { useState } from 'react';
 import { AGENTS_LAUNCH_ASSESS } from '@intafaced/contracts/agents-launch-procedures';
 import { Button, Field } from '@intafaced/ui/lit';
@@ -14,7 +13,6 @@ import { SessionRetryNote, SignInNote } from '../sign-in-note';
 import { preservePaperHref } from '../trade-context';
 import { Section } from '../volt-parts';
 
-/** The Launch room's sections, each at its own address (MoreRoutes' SECTION_TABS). */
 const SECTIONS = [
   { href: '/launch', key: 'catalogue' },
   { href: '/launch/new', key: 'tabJourney' },
@@ -23,10 +21,6 @@ const SECTIONS = [
   { href: '/launch/mine', key: 'tabParticipation' },
 ] as const;
 
-/**
- * `/launch/check` on the flow template: the pre-listing deployer check (`AGENTS_LAUNCH_ASSESS`). Private to a
- * signed-in account: signed out shows the shared sign-in panel returning here.
- */
 export function LaunchCheckRoom({ paper }: { paper: boolean }) {
   const api = useApi();
   const { t: scopeT } = launchCopy.useCopy();

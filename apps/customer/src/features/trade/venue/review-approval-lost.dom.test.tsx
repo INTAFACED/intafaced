@@ -54,11 +54,9 @@ const ORDER: OrderIntent = {
 };
 const accepted = { definite: true, accepted: true, venueRef: null, order: null, asOf: ASOF } as const;
 
-// The door: one stored action per key, its first signature kept, and the venue's answers queued per send.
 type Stored = { signer: unknown; nonce: string; signature: string | null; lastOutcome: unknown };
 const stored = new Map<string, Stored>();
 const answers: unknown[] = [];
-// The venue's own record of the builder approval: none until an approval send reaches it.
 let venueApproval = '0';
 const venue = {
   prepare: vi.fn(async (input: { intent: { kind: string; clientOrderKey?: string }; actionKey?: string; signer: unknown }) => {
@@ -90,7 +88,6 @@ const venue = {
     const outcome = answers.shift();
     if (!outcome) throw new Error('TEST: no venue answer queued');
     row.lastOutcome = outcome;
-    // An approval the venue accepted is on its record from then on.
     if (actionKey !== ORDER.clientOrderKey && (outcome as { definite: boolean }).definite) venueApproval = '1';
     return { ok: true, data: { actionKey, outcome, readBack: null } };
   }),
@@ -107,7 +104,6 @@ vi.mock('../../protocol', async (actual) => ({
 const { useVenueActions } = await import('./VenueKit');
 const { ReviewDialog } = await import('./VenueReview');
 
-/** One order review on the desk: its approval read is the venue's record, read again on reload. */
 function Desk() {
   const { run } = useVenueActions(OWNER, null);
   const [approval, setApproval] = useState(venueApproval);
@@ -167,7 +163,6 @@ const press = async (name: string) => {
 
 describe('the order review after a lost answer to the builder fee approval (#13526)', () => {
   it('Approve sends the same signed approval again, and the order is placed without closing the review', async () => {
-    // The first approval is signed and sent; the venue's answer to it is lost.
     answers.push({ definite: false, reason: 'timeout' });
     await press('Approve our builder fee in your wallet');
     expect(wallet.sign).toHaveBeenCalledTimes(1);
@@ -177,7 +172,6 @@ describe('the order review after a lost answer to the builder fee approval (#135
     ]);
     expect(venue.submit.mock.calls.map(([key]) => key)).not.toContain(ORDER.clientOrderKey);
 
-    // Approve again: the same key and the same signed bytes go to the venue, with no new wallet prompt.
     answers.push(accepted);
     await press('Approve our builder fee in your wallet');
     expect(wallet.sign).toHaveBeenCalledTimes(1);
@@ -187,7 +181,6 @@ describe('the order review after a lost answer to the builder fee approval (#135
     expect(second![1]).toEqual(first![1]);
     expect(outcomes()[0]).toBe('Our builder fee is approved. Your order is not sent: press Open long to send it.');
 
-    // The venue's record now shows the approval: Open long sends the order from this same review.
     answers.push(accepted);
     await press('Open long');
     expect(wallet.sign).toHaveBeenCalledTimes(2);
@@ -203,8 +196,6 @@ describe('the order review after a lost answer to the builder fee approval (#135
     expect(venue.submit).toHaveBeenCalledTimes(2);
     expect(venue.submit.mock.calls[1]![1]).toEqual(venue.submit.mock.calls[0]![1]);
 
-    // Open long, with the approval still not on the venue's record, asks for the approval first: the same bytes once
-    // more, and no order is sent while the venue gives no answer.
     answers.push({ definite: false, reason: 'already_submitted' });
     await press('Open long');
     expect(wallet.sign).toHaveBeenCalledTimes(1);

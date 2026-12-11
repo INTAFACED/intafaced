@@ -1,21 +1,3 @@
-/**
- * CONVERT ON THE PERSON'S OWN VENUE ACCOUNT (J-cex-spot-11; docs/adr/2026-11-10-launch-money-model.md). We hold no customer
- * money at launch, so a conversion is one venue order the person's wallet signs, never a fill against our own book:
- *
- *   · A QUOTE holds nothing. It reads the venue's best price on the side the conversion meets, bounds it by the owner's
- *     slippage cap (`TRADE_MARKET_SLIPPAGE_CAP_BPS`) into the order's limit price, sizes the order so it never costs more
- *     than the typed spend, and asks the venue's own preview for the venue fee and our builder fee. Nothing is sent to the
- *     venue and nothing is locked. It is stored under `(userId, quoteId)`, the caller's own key for the ask.
- *   · ACCEPTING it prepares one venue order (an IOC limit at the quote's limit price) under the business key
- *     `convert:<owner>:<quoteId>`, through the user-venue door (one prepared action per key): a double press, the same
- *     quote id accepted twice and Check again all land on that one action. Past the quote's window
- *     (`TRADE_CONVERT_ACCEPT_WINDOW_MS`, an owner value) an action not yet signed is refused at accept and at submit, so
- *     nothing is signed on a stale price. The door reserves `convert:` keys to this module.
- *   · A LIMIT CONVERT rests one venue order (GTC at the target rate) under `convert:<owner>:limit:<limitKey>`.
- *   · A conversion's state, paid and received amounts and time are read from the venue by client id, never posted. The
- *     ledger posts nothing for the swap; a sell's builder fee is posted once per fill by the builder-fee poster, as for
- *     every order the door signed (src/builder-fee/builder-fee-poster.ts). A buy carries no builder fee.
- */
 import type { Sql } from 'postgres';
 import { z } from 'zod';
 import type { Principal } from '@intafaced/auth';
@@ -49,26 +31,17 @@ import { agentSignerOf, orderSigner } from './request-signer.js';
 
 export type ConvertSide = 'buy' | 'sell';
 
-/** Our builder fee on the conversion: none on a buy (the venue charges builder fees on a spot sell only), else in the quote asset. */
 export type ConvertBuilderFee =
   | { readonly kind: 'none'; readonly reason: 'buy' }
   | { readonly kind: 'quote_asset'; readonly bps: Amount; readonly amount: MaybeKnown<Amount> };
 
-/**
- * The cash leg of a cash-through-a-coin convert (#11), as the quote priced it: the partner sells the venue's quote coin for
- * the person's cash and pays it into their own venue account, then the venue order spends `coinSpend` of it.
- */
 export interface ConvertCashLeg {
   readonly asset: string;
-  /** The venue's quote coin the partner pays in. */
   readonly coin: string;
-  /** The coins one unit of cash buys, as the partner gave it when priced. */
   readonly rate: Amount;
-  /** The coin the partner pays in and the venue order spends. */
   readonly coinSpend: Amount;
   readonly label: string;
   readonly test: boolean;
-  /** When the person accepted it (the partner was asked to carry it), or null before. */
   readonly acceptedAt: Date | null;
 }
 
@@ -76,41 +49,29 @@ export interface ConvertQuote {
   readonly quoteId: string;
   readonly userId: string;
   readonly venueId: string;
-  /** Any venue but a live one is TEST, and so is every figure from it. */
   readonly test: boolean;
   readonly owner: string;
   readonly market: string;
   readonly side: ConvertSide;
   readonly from: string;
   readonly to: string;
-  /** What is paid, in `from`: the quote asset on a buy, the coin on a sell. */
   readonly spend: Amount;
-  /** The order's size in the base asset. On a buy, the most whole lots `spend` pays for at `limitPrice`. */
   readonly size: Amount;
-  /** The venue's best ask (a buy) or bid (a sell) as read, with the venue's time. */
   readonly bestPrice: { readonly price: Amount; readonly asOf: Date };
-  /** `bestPrice` moved by the slippage cap and rounded to the tick against the person: the worst price the order fills at. */
   readonly limitPrice: Amount;
   readonly slippageBps: number;
   readonly builderFee: ConvertBuilderFee;
-  /** The venue's fee as its preview of this order reports it. */
   readonly venueFee: MaybeKnown<VenueAssetAmount>;
-  /** What the venue's preview says fills now, and its average price. */
   readonly fill: MaybeKnown<VenuePreviewFill>;
-  /** The end of the window this price may be accepted in. The venue holds no price: it is only how long ours is fresh. */
   readonly freshUntil: Date;
   readonly createdAt: Date;
-  /** The partner's cash leg before the venue order, on a convert from a cash currency; null on a one-leg convert. */
   readonly cashLeg: ConvertCashLeg | null;
 }
 
 export interface ConvertQuoteStore {
-  /** Stores `quote` unless the person already has one under its id; returns the one stored. */
   insert(quote: ConvertQuote): Promise<ConvertQuote>;
   get(userId: string, quoteId: string): Promise<ConvertQuote | null>;
-  /** Notes once that the person accepted a quote's cash leg; a second note keeps the first time. */
   markCashAccepted(userId: string, quoteId: string, at: Date): Promise<void>;
-  /** The person's accepted cash-leg quotes on one venue account. */
   cashAccepted(userId: string, owner: string): Promise<ConvertQuote[]>;
 }
 
@@ -297,14 +258,11 @@ export class SqlConvertQuoteStore implements ConvertQuoteStore {
   }
 }
 
-/** One market Convert may use now, with what the room checks before asking for a price. */
 export interface VenueConvertPair {
   readonly symbol: string;
   readonly base: string;
   readonly quote: string;
-  /** Our largest routed order's notional, else the venue's own, in the quote asset; `null` when neither is set. */
   readonly maxPerConvert: Amount | null;
-  /** The venue's smallest order value in the quote asset, or `null` when it publishes none. */
   readonly minOrderNotional: Amount | null;
   readonly lotSize: Amount;
   readonly tickSize: Amount;
@@ -314,15 +272,10 @@ export interface VenueConvertPairs {
   readonly venueId: string;
   readonly test: boolean;
   readonly pairs: readonly VenueConvertPair[];
-  /** Every coin of a pair above, sorted. */
   readonly assets: readonly string[];
-  /** Coins listed only on markets Convert may not use now (routing stopped, not open, delisted, halted): never offered. */
   readonly restricted: readonly string[];
-  /** The operator's Convert switch is off (`TRADE_CONVERT_ENABLED`): nothing is priced or sent; the way on is Spot. */
   readonly paused: boolean;
-  /** Cash currencies the partner converts through a coin for this person now (#11), each with its rate and the cash it holds. */
   readonly cash: readonly CashLegOffer[];
-  /** Why no cash currency is offered, when none is. */
   readonly cashReason: string | null;
 }
 
@@ -330,16 +283,10 @@ export interface ConvertAsk {
   readonly owner: string;
   readonly from: string;
   readonly to: string;
-  /** The typed amount of `from`. */
   readonly amount: Amount;
-  /** The caller's own id for this ask (letters, digits, `_`, `-`), reused on a retry of the same ask. */
   readonly quoteKey: string;
 }
 
-/**
- * Who signs a conversion's one venue order: the owner's wallet when absent, or the trading session's key on a venue whose
- * trades only a session key signs (request-signer.ts).
- */
 export type ConvertSigner = { readonly role: 'owner' | 'agent'; readonly address: string };
 
 export interface LimitConvertAsk {
@@ -347,7 +294,6 @@ export interface LimitConvertAsk {
   readonly from: string;
   readonly to: string;
   readonly amount: Amount;
-  /** The target rate: 1 base in the quote asset. */
   readonly price: Amount;
   readonly limitKey: string;
   readonly signer?: ConvertSigner;
@@ -355,7 +301,6 @@ export interface LimitConvertAsk {
 
 export type ConversionState = 'filled' | 'partially_filled' | 'resting' | 'not_filled' | 'rejected' | 'unknown';
 
-/** One accepted conversion, as the venue records it. */
 export interface Conversion {
   readonly actionKey: string;
   readonly kind: 'instant' | 'limit';
@@ -367,19 +312,13 @@ export interface Conversion {
   readonly venueClientOrderId: string | null;
   readonly limitPrice: Amount;
   readonly state: ConversionState;
-  /** What the venue's fills took and gave, fees included where the venue charged them in that asset. Zero before a fill. */
   readonly paid: VenueAssetAmount;
   readonly received: VenueAssetAmount;
   readonly venueFee: VenueAssetAmount | null;
   readonly builderFee: VenueAssetAmount | null;
   readonly fills: number;
-  /** The last fill's venue time, or `null` before one. */
   readonly filledAt: Date | null;
   readonly acceptedAt: Date;
-  /**
-   * A convert from a cash currency (#11) is one record of two linked legs: the partner's cash leg as svc-bank reads it
-   * (`unread` when the partner could not be asked), then the venue order (null while it is not signed).
-   */
   readonly cashLeg?: BankCashLeg | 'unread';
   readonly venueLeg?: { readonly state: ConversionState; readonly paid: VenueAssetAmount; readonly received: VenueAssetAmount } | null;
 }
@@ -387,17 +326,12 @@ export interface Conversion {
 export interface VenueConvertDeps {
   readonly store: ConvertQuoteStore;
   readonly now: () => Date;
-  /** The operator's Convert switch (TRADE_CONVERT_ENABLED). */
   readonly enabled: boolean;
-  /** TRADE_CONVERT_ACCEPT_WINDOW_MS, or null when blank: every quote refuses `trade.convert_window_unset`. */
   readonly windowMs: number | null;
-  /** TRADE_MARKET_SLIPPAGE_CAP_BPS, or null when blank: every quote refuses `trade.slippage_cap_unset`. */
   readonly slippageCapBps: number | null;
-  /** The partner's cash leg through svc-bank (#11); absent, no cash currency is offered. */
   readonly cashLeg?: CashLegPort;
 }
 
-/** The edge-signed principal of the person's own request, passed on to svc-bank for the cash leg; empty, nothing is asked. */
 export type Forwarded = Record<string, string>;
 const NONE: Forwarded = {};
 
@@ -409,15 +343,11 @@ const refuse = (message: string, code: UserVenueDoorCode, status: number): never
 };
 const bad = (message: string): never => refuse(message, 'trade.venue_request_invalid', 400);
 
-/** The business key an accepted quote's one order is stored and placed under. */
-export const convertKey = (owner: string, quoteId: string) => `${CONVERT_KEY_PREFIX}${owner}:${quoteId}`;
-/** The business key of a quote's cash leg at the partner: one leg per accepted quote. */
+const convertKey = (owner: string, quoteId: string) => `${CONVERT_KEY_PREFIX}${owner}:${quoteId}`;
 export const cashLegKey = (owner: string, quoteId: string) => `convert-cash:${owner}:${quoteId}`;
-/** The coin's smallest unit the partner pays in: 6 decimal places. */
 const COIN_STEP = 10n ** 12n;
 const limitConvertKey = (owner: string, limitKey: string) => `${CONVERT_KEY_PREFIX}${owner}:${LIMIT_PART}:${limitKey}`;
 
-/** `{ quoteId }` for an instant conversion's key, `{ limitKey }` for a limit convert's, `null` for anything else. */
 function partsOf(key: string): { owner: string; quoteId: string | null; limitKey: string | null } | null {
   if (!key.startsWith(CONVERT_KEY_PREFIX)) return null;
   const [owner = '', second = '', third, ...rest] = key.slice(CONVERT_KEY_PREFIX.length).split(':');
@@ -441,16 +371,13 @@ const onGrid = (value: Amount, step: Amount) => step > 0n && value % step === 0n
 export class VenueConverts {
   constructor(
     private readonly deps: VenueConvertDeps,
-    /** The person's own request, passed on to svc-bank for the cash leg (#11); empty, the partner is not asked. */
     private readonly forwarded: Forwarded = NONE,
   ) {}
 
-  /** The same Convert, asking the partner's cash leg as the person whose request this is (#11). */
   forPerson(forwarded: Forwarded): VenueConverts {
     return new VenueConverts(this.deps, forwarded);
   }
 
-  /** What can be converted now: the pairs, their coins, the coins never offered, and whether Convert is paused. */
   async pairs(door: UserVenueDoor): Promise<VenueConvertPairs> {
     const venue = await door.venue();
     const listed = (await door.markets()).value;
@@ -468,7 +395,6 @@ export class VenueConverts {
       .sort((a, b) => a.symbol.localeCompare(b.symbol));
     const assets = new Set(pairs.flatMap((p) => [p.base, p.quote]));
     const restricted = new Set(listed.filter((m) => m.kind === 'spot' && !convertible(m)).flatMap((m) => [m.baseAsset, m.quoteAsset]));
-    // A cash currency is offered only where the partner offers its cash leg into a coin Convert can spend.
     const read = await (this.deps.cashLeg ?? NO_CASH_LEG).offers(this.forwarded);
     const cash = read.offers.filter((o) => isCashCurrency(o.cash) && pairs.some((p) => p.quote === o.coin));
     return {
@@ -483,10 +409,6 @@ export class VenueConverts {
     };
   }
 
-  /**
-   * How `from` converts to `to` (#11): the one venue market joining them, bought or sold. A cash currency needs a partner
-   * for its cash leg, and none is set: `trade.convert_cash_not_offered`, never one leg priced alone.
-   */
   async route(
     door: UserVenueDoor,
     from: string,
@@ -500,7 +422,6 @@ export class VenueConverts {
     const sell = open.find((m) => m.baseAsset === from && m.quoteAsset === to);
     if (sell) return { market: sell, side: 'sell', cash: null };
     if (isCashCurrency(from) && !isCashCurrency(to)) {
-      // Two linked legs: the partner's cash for a coin, then that coin for `to` on the venue (#11).
       const read = await (this.deps.cashLeg ?? NO_CASH_LEG).offers(this.forwarded);
       for (const offer of read.offers.filter((o) => o.cash === from)) {
         const second = open.find((m) => m.baseAsset === to && m.quoteAsset === offer.coin);
@@ -521,7 +442,6 @@ export class VenueConverts {
     return refuse(`no market converts ${from} to ${to}; nothing was priced`, 'trade.convert_pair_unlisted', 422);
   }
 
-  /** A price for converting `amount` of `from` to `to` on the person's own venue account. Holds nothing and sends nothing. */
   async quote(door: UserVenueDoor, principal: Principal, ask: ConvertAsk): Promise<ConvertQuote> {
     this.assertOpen();
     const windowMs = this.deps.windowMs;
@@ -535,7 +455,6 @@ export class VenueConverts {
     if (had) return same(had, owner, ask);
 
     const { market, side, cash } = await this.route(door, ask.from, ask.to);
-    // On a cash convert the venue order spends the coin the partner pays for the typed cash, never more.
     const coinSpend = cash ? (mul(ask.amount, cash.rate, 'floor') / COIN_STEP) * COIN_STEP : null;
     if (cash && cash.available !== null && cash.available < ask.amount)
       refuse(
@@ -567,7 +486,6 @@ export class VenueConverts {
     let builderFee: ConvertBuilderFee = { kind: 'none', reason: 'buy' };
     if (side === 'sell') {
       const published = await door.builderFeeFor(market.symbol, 'sell', 'spot');
-      // A spot sell always carries ours; a blank one was refused by the preview above, and is refused here again by name.
       if (!published?.carries)
         throw new VenueRefusalError({
           venueId: venue.venue.id,
@@ -610,12 +528,6 @@ export class VenueConverts {
     return same(stored, owner, ask);
   }
 
-  /**
-   * Accept a quote: its one venue order, prepared for the owner's wallet to sign under `convert:<owner>:<quoteId>`. The
-   * same quote accepted again is that same action. Past the window, an action not yet signed is refused and nothing is
-   * prepared; one already signed is the conversion it was, and is answered as it stands. Past the window a cash leg
-   * already asked for is only read back under its key, never carried: the refusal says what the partner moved.
-   */
   async accept(
     door: UserVenueDoor,
     principal: Principal,
@@ -653,7 +565,6 @@ export class VenueConverts {
     );
   }
 
-  /** A limit convert: one venue order resting at the target rate, under `convert:<owner>:limit:<limitKey>`. */
   async limit(door: UserVenueDoor, principal: Principal, ask: LimitConvertAsk): Promise<PreparedAnswer> {
     this.assertOpen();
     if (typeof ask.limitKey !== 'string' || !KEY_RE.test(ask.limitKey))
@@ -694,7 +605,6 @@ export class VenueConverts {
     );
   }
 
-  /** Send a conversion's prepared order with the wallet's signature. A quote past its window is never signed here. */
   async submit(
     door: UserVenueDoor,
     principal: Principal,
@@ -712,16 +622,11 @@ export class VenueConverts {
     return door.submit(principal, key, signature, { convert: true });
   }
 
-  /**
-   * The person's accepted conversions on one venue account, newest first, as the venue records them: each order's state,
-   * what its fills took and gave, and when. Quotes never accepted are not listed: only signed actions are.
-   */
   async history(door: UserVenueDoor, principal: Principal, owner: string): Promise<{ conversions: Conversion[]; asOf: Date | null }> {
     const account = await door.account(owner);
     const rows = (await door.storedByPrefix(principal, `${CONVERT_KEY_PREFIX}${account.owner}:`)).filter(
       (r) => r.signature !== null && r.prepared.intent.kind === 'place_order' && partsOf(r.businessKey) !== null,
     );
-    // A cash convert (#11) is listed once its cash leg was accepted, signed venue order or not: one record, two legs.
     const linked = new Map((await this.deps.store.cashAccepted(principal.userId, account.owner)).map((q) => [q.quoteId, q]));
     if (rows.length === 0 && linked.size === 0) return { conversions: [], asOf: null };
     const venue = await door.venue();
@@ -760,12 +665,6 @@ export class VenueConverts {
     return { conversions, asOf: fills.asOf };
   }
 
-  /**
-   * The quote's cash leg at the partner, under `convert-cash:<owner>:<quoteId>`: asked again it is the same leg, made once.
-   * Noted as accepted before the partner is asked, so the conversion is listed even when its answer is lost. A partner
-   * refusal moved nothing and is passed on by name; no answer is `trade.convert_cash_leg_unknown`, and Check again (the
-   * same accept) asks under the same key.
-   */
   private async carryCash(
     door: UserVenueDoor,
     principal: Principal,
@@ -795,7 +694,6 @@ export class VenueConverts {
     );
   }
 
-  /** One cash convert as one record: the partner's cash leg as svc-bank reads it, then its venue order, when signed. */
   private async linkedOf(q: ConvertQuote, venueLeg: Conversion | null): Promise<Conversion> {
     const leg = q.cashLeg;
     if (!leg) return venueLeg ?? refuse('a cash conversion lost its cash leg', 'trade.convert_quote_unknown', 404);
@@ -829,12 +727,6 @@ export class VenueConverts {
       refuse('Convert is paused on this platform; nothing was priced or sent. Spot is open', 'trade.convert_disabled', 409);
   }
 
-  /**
-   * Past the window, a quote whose cash leg was asked for is refused like any other, but only after its leg is read back
-   * (read-only, under its key: the partner is never asked to carry past the window), so the refusal says what moved: the
-   * cash the partner carried and the coin left unspent in the venue account, or nothing. An unread leg is
-   * `trade.convert_cash_leg_unknown`, so Check again reads it later.
-   */
   private async assertFreshOrReadLeg(q: ConvertQuote): Promise<void> {
     if (!q.cashLeg?.acceptedAt || this.deps.now().getTime() <= q.freshUntil.getTime()) return this.assertFresh(q);
     const read = await (this.deps.cashLeg ?? NO_CASH_LEG).leg(this.forwarded, cashLegKey(q.owner, q.quoteId));
@@ -874,11 +766,6 @@ export class VenueConverts {
     return q;
   }
 
-  /**
-   * The order's size in the base asset: on a buy the most whole lots `amount` (the quote asset) pays for at `price`, so
-   * the order never costs more than typed; on a sell the typed coins, which must be whole lots. Too small for the venue's
-   * smallest order value refuses before anything is asked of the venue.
-   */
   private sizeOf({ side, amount, price, market }: { side: ConvertSide; amount: Amount; price: Amount; market: ListedVenueMarket }): Amount {
     const lot = market.lotSize;
     let size = amount;
@@ -928,7 +815,6 @@ function orderOf({
   };
 }
 
-/** The quote stored under a key answers only the ask it was made for. */
 function same(q: ConvertQuote, owner: string, ask: ConvertAsk): ConvertQuote {
   if (q.owner !== owner || q.from !== ask.from || q.to !== ask.to || q.spend !== ask.amount)
     refuse('this quoteKey already priced a different conversion: make a new key for a new ask', 'trade.convert_quote_key_reused', 409);
@@ -1012,7 +898,6 @@ function conversionOf({
 
 const assetAmount = (v: VenueAssetAmount) => ({ asset: v.asset, amount: formatAmount(v.amount) });
 
-/** A quote as the room and the API read it: every amount a decimal string, a figure the venue does not give `known: false`. */
 export function presentConvertQuote(q: ConvertQuote) {
   return {
     quoteId: q.quoteId,
@@ -1025,7 +910,6 @@ export function presentConvertQuote(q: ConvertQuote) {
     to: q.to,
     spend: formatAmount(q.spend),
     size: formatAmount(q.size),
-    /** What the order can cost at most: its size at its limit price, never more than `spend` on a buy. */
     maxCost: q.side === 'buy' ? formatAmount(mul(q.size, q.limitPrice, 'ceil')) : formatAmount(q.size),
     bestPrice: { price: formatAmount(q.bestPrice.price), asOf: q.bestPrice.asOf.toISOString() },
     limitPrice: formatAmount(q.limitPrice),
@@ -1050,11 +934,9 @@ export function presentConvertQuote(q: ConvertQuote) {
           averagePrice: q.fill.value.averagePrice === null ? null : formatAmount(q.fill.value.averagePrice),
         }
       : { known: false as const },
-    /** The venue holds no price and nothing is locked: `freshUntil` is only how long this one may be accepted. */
     held: false as const,
     freshUntil: q.freshUntil.toISOString(),
     createdAt: q.createdAt.toISOString(),
-    /** A cash convert's first leg (#11): the partner's cash for `coin`, which the venue order then spends. */
     cashLeg: q.cashLeg
       ? {
           cash: q.cashLeg.asset,

@@ -1,4 +1,3 @@
-// volt-room: /protocol/contracts/:address
 import { useMemo, useRef, useState, type FormEvent } from 'react';
 import type { ContractFunction, ContractSource, ProtocolContractInspect } from '@intafaced/contracts/protocol-contract-source';
 import { navigate } from '../../../app/location';
@@ -20,10 +19,8 @@ import { contractCopy, type ContractTranslate } from './copy';
 
 type Tab = 'read' | 'write';
 
-/** The service's refusal text without its code prefix (`protocol.contract_argument_invalid: argument 2, …`). */
 const plain = (message: string) => message.replace(/^[a-z_.]+:\s*/, '');
 
-/** The status line: "Exact match: …", "Similar match: …" or "Unverified: …" with its reason. */
 function sourceLine(source: ContractSource, t: ContractTranslate): string {
   return source.status === 'unverified'
     ? t(`status_unverified_${source.reason}`)
@@ -70,7 +67,6 @@ function SourcePanel({ data, t }: { data: ProtocolContractInspect; t: ContractTr
   );
 }
 
-/** One input per argument, each labelled with its name and type; lists and tuples are written as JSON. */
 function ArgumentFields({
   fn,
   values,
@@ -151,7 +147,6 @@ function WriteFunction({ address, fn, api, t }: { address: string; fn: ContractF
   const [gate, setGate] = useState<{ needed: Extract<SigningGate, { kind: 'needed' }>; resume: () => void } | null>(null);
   const account = wallet.status === 'connected' ? wallet.address : null;
 
-  // One Write at a time: set before the first await, so a second click cannot start a second build or wallet request.
   const inFlight = useRef(false);
   const settle = (problemText: string | null = null) => {
     inFlight.current = false;
@@ -309,7 +304,6 @@ function ContractBody({ address, t }: { address: string; t: ContractTranslate })
   );
 }
 
-/** One contract's page (D-explorer-06): its source status, its proxy and implementation, and the Read and Write tabs. */
 export function ContractPage({ address }: { address: string | undefined }) {
   const { language } = usePreferences();
   const { t, renderedLocale } = contractCopy.forLocale(language);

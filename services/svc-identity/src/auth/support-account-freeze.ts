@@ -1,20 +1,3 @@
-/**
- * SUPPORT ACCOUNT FREEZE (J-support-public-20 #7, RC-support-public-07, RC-support-public-06): svc-support asks, from a
- * customer's request, that the customer's account be frozen. This service records it in one transaction: the account's
- * trading restriction (`trading_restrictions.restricted`, the one founder controls set, so every fresh svc-trade
- * operation refuses `trade.account_restricted` in `operation-identity-decisions.ts`) and one `support_account_freezes`
- * row naming the request, the agent and the reason. The relay below then announces each row on the bus
- * (`supportAccountFrozen`), so every service that keeps a permission for an agent to act for the customer revokes it.
- *
- * It only takes power away: no balance, no ledger entry, and the customer's own wallet and venue account are not
- * touched. A restriction that already holds stays as it is, with its reason code, and is recorded with
- * `restriction_set = false`. Asking again from the same request while the same restriction holds answers the first
- * record. Support has no door that lifts it: only the founder controls' four-eyes restore does.
- *
- * The doors are the records `IDENTITY_SUPPORT_ACCOUNT_FREEZE` and `IDENTITY_SUPPORT_ACCOUNT_FREEZE_RECORDS`, signed with
- * the body bound. Only svc-support may call them: unsigned is 401, any other service 403, bad input 400, an unknown
- * customer 404, a failed write 503.
- */
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import type { Sql } from 'postgres';
@@ -57,7 +40,6 @@ export async function freezeAccountForSupport(sql: Sql, input: SupportAccountFre
   return transaction(
     sql,
     async (tx) => {
-      // The founder controls' order: their lock, then the user row, then the restriction row.
       await lockFounderControls(tx);
       const [user] = IdRow.array().parse(await tx`SELECT id FROM users WHERE id = ${userId} FOR UPDATE`);
       if (!user) throw new SupportAccountFreezeNotFound();
@@ -72,7 +54,6 @@ export async function freezeAccountForSupport(sql: Sql, input: SupportAccountFre
       );
       if (first) return result(userId, first, false);
       if (!held)
-        // A new restriction carries no reason code: the customer reads "No reason recorded", never the agent's words.
         await tx`INSERT INTO trading_restrictions (user_id, restricted, version, reason_code)
           VALUES (${userId}, true, ${version}::bigint, NULL)
           ON CONFLICT (user_id) DO UPDATE SET restricted = true, version = EXCLUDED.version, reason_code = NULL, updated_at = now()`;
@@ -100,11 +81,7 @@ function result(userId: string, row: { id: string; recorded_at: Date }, changed:
   };
 }
 
-/** The audit rows one request's freezes wrote for its customer, oldest first. A request of another customer reads none. */
-export async function supportAccountFreezeRecords(
-  sql: Sql,
-  input: { userId: string; ticketId: string },
-): Promise<SupportAccountFreezeRecords> {
+async function supportAccountFreezeRecords(sql: Sql, input: { userId: string; ticketId: string }): Promise<SupportAccountFreezeRecords> {
   const rows = AuditRow.array().parse(
     await sql`SELECT id, ticket_id, operator_id, reason, restriction_set, recorded_at FROM support_account_freezes
       WHERE user_id = ${input.userId.toLowerCase()} AND ticket_id = ${input.ticketId}
@@ -130,7 +107,6 @@ const recordsAnswer = httpRecordHandler(IDENTITY_SUPPORT_ACCOUNT_FREEZE_RECORDS,
   supportAccountFreezeRecords(deps.sql, input),
 );
 
-/** Both doors; the raw body is already retained by the app (the body is always bound: a freeze is a write). */
 export function registerSupportAccountFreezeRoutes(app: FastifyInstance, deps: Deps): void {
   const doors = [
     [IDENTITY_SUPPORT_ACCOUNT_FREEZE, freezeAnswer],
@@ -157,11 +133,6 @@ export function registerSupportAccountFreezeRoutes(app: FastifyInstance, deps: D
   }
 }
 
-/**
- * The relay: announces each support account freeze whose `published_at` is null on the bus (`supportAccountFrozen`), at
- * least once, with the business key `identity.support_account_freeze.frozen:<id>`. A row another run holds is skipped;
- * a publish that fails leaves the row for the next run. Moves no money.
- */
 export async function relaySupportAccountFreezeEvents(
   deps: { readonly sql: Sql; readonly bus: Pick<EventBus, 'publish'>; readonly now: () => Date },
   limit = 50,

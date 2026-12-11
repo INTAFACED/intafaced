@@ -1,9 +1,7 @@
-// volt-room: /wallet/session-keys
 import { RecordListTemplate } from '@intafaced/ui/lit/templates';
 import { SessionKeysPanel } from './SessionKeysPanel';
 import { useWalletFrame } from './wallet-frame';
 
-/** Session keys (/wallet/session-keys), on the record-list template inside the wallet's sections. */
 export function SessionKeysRoom() {
   const frame = useWalletFrame('sessionKeys');
   return (

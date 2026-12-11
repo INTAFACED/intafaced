@@ -13,11 +13,9 @@ const look: Record<StatusKind, { tone: string; label: string }> = {
 
 export interface StatusTagProps extends Omit<React.ComponentProps<'span'>, 'children'> {
   status: StatusKind;
-  /** Replaces the default English word (screens pass their `defineCopy` string). */
   label?: string;
 }
 
-/** Outlined status tag: Filled (lime), Working (grey), Pending (amber), Cancelled and Failed (red). The word carries the meaning, never colour alone. */
 export function StatusTag({ status, label, className, ...props }: StatusTagProps) {
   const l = look[status];
   return (

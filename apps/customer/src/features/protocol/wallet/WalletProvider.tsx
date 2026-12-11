@@ -27,9 +27,7 @@ import {
   type TypedDataDocument,
 } from './eip1193';
 
-/** How long a remembered wallet has to answer `eth_accounts` (it never prompts) before the room is shown disconnected. */
 export const RESTORE_TIMEOUT_MS = 5_000;
-/** Remembered only to restore the same wallet without a prompt. Storage may be absent or blocked; the page works without it. */
 const REMEMBER_KEY = 'if.web3.wallet';
 function remembered(store: Pick<Storage, 'getItem'> | undefined): string | null {
   try {
@@ -42,9 +40,7 @@ function remember(store: Pick<Storage, 'setItem' | 'removeItem'> | undefined, rd
   try {
     if (rdns) store?.setItem(REMEMBER_KEY, rdns);
     else store?.removeItem(REMEMBER_KEY);
-  } catch {
-    /* blocked storage */
-  }
+  } catch {}
 }
 function browserStore(): Storage | undefined {
   try {
@@ -54,8 +50,6 @@ function browserStore(): Storage | undefined {
   }
 }
 
-/** The node reads a room may make through the wallet. Nothing here can sign or send. */
-/** Read-only node calls. `eth_getBlockByNumber`, `eth_getBalance` and `eth_call` at one block let Assets read a wallet as of one block. */
 export type ReadMethod =
   'eth_getTransactionReceipt' | 'eth_blockNumber' | 'eth_getBlockByNumber' | 'eth_getBalance' | 'eth_call' | 'eth_getTransactionCount';
 const READ_METHODS: ReadonlySet<string> = new Set<ReadMethod>([
@@ -67,11 +61,6 @@ const READ_METHODS: ReadonlySet<string> = new Set<ReadMethod>([
   'eth_getTransactionCount',
 ]);
 type TransactionRequest = Extract<SignRequest, { kind: 'transaction' }>;
-/**
- * One step of a sequence: a transaction to send; typed data to sign (a permit); or a transaction that can only be built
- * once the signatures before it exist (the swap that carries the permit). A built step shows `preview` on the sheet,
- * every part of it but the signatures, which go in exactly as signed.
- */
 export type SequenceStep =
   | { label: string; request: TransactionRequest }
   | { label: string; sign: TypedDataDocument }
@@ -81,55 +70,36 @@ export type SequenceStep =
       prepare: (signatures: string[]) => Promise<{ ok: true; request: TransactionRequest } | { ok: false; message: string }>;
     };
 export interface Sequence {
-  /** The sheet's list of steps is named by this, for example "Swap steps". */
   title: string;
   steps: SequenceStep[];
-  /** Facts the person checks before every step, such as each token's contract address. */
   facts?: Array<{ label: string; value: string }>;
-  /**
-   * The network the steps are sent on, when it is not the room's own: a bridge's mint on its destination chain. The
-   * wallet is asked to switch there after the person continues, and back to the room's network once the steps end.
-   */
   chainId?: number;
 }
 export type SequenceResult =
   | { status: 'sent'; hashes: string[]; signatures?: string[] }
   | { status: 'rejected'; sent: string[] }
   | { status: 'failed'; step: number; sent: string[]; message: string; reverted?: boolean };
-/** How long a step may wait to be mined before the next one is given up (the person's wallet still holds the first). */
 const STEP_MINED_TIMEOUT_MS = 120_000;
 
-/** `restoring`: a remembered wallet is being asked, without a prompt, whether it is still authorised; nothing inside renders. */
 export type WalletStatus = 'restoring' | 'disconnected' | 'connecting' | 'connected';
 export interface WalletState {
   status: WalletStatus;
   wallets: DiscoveredWallet[];
-  /** The wallet's own announced name and icon. */
   connected: DiscoveredWallet | null;
   address: string | null;
   chainId: number | null;
   guard: ChainGuard | null;
-  /** The last connect or switch failure in plain words; cleared on the next attempt. */
   problem: string | null;
 }
 export interface WalletApi extends WalletState {
   connect(wallet: DiscoveredWallet): Promise<void>;
   disconnect(): void;
   switchNetwork(): Promise<void>;
-  /** Shows the plain-words sheet, then asks the wallet. Resolves `rejected` if the person cancels the sheet. */
   sign(request: SignRequest): Promise<SignResult>;
-  /** A read-only `eth_call` through the connected wallet's own network connection. Resolves null when it cannot answer. */
   call(to: string, data: string): Promise<string | null>;
-  /** A read-only node call through the wallet's own connection (receipts, the block height). Null when it cannot answer. */
   read(method: ReadMethod, params: unknown[]): Promise<unknown>;
-  /**
-   * Several transactions under one plain-words sheet, in order (an exact approve, then the swap). Each step is sent only
-   * after the one before it is mined and succeeded; the last step's hash comes back without waiting for it.
-   */
   sendSequence(sequence: Sequence): Promise<SequenceResult>;
-  /** The code at `address` through the wallet's own network connection: '0x' for a plain wallet, null when it cannot answer. */
   code(address: string): Promise<string | null>;
-  /** "Disconnect on idle": minutes chosen by the person; null means never. A convenience, not a security control. */
   idleMinutes: number | null;
   setIdleMinutes(minutes: number | null): void;
 }
@@ -154,10 +124,8 @@ const empty: WalletApi = {
   setIdleMinutes: () => undefined,
 };
 const Context = createContext<WalletApi>(empty);
-/** Outside a provider (a server render, a test) the wallet is simply not connected. */
 export const useWallet = (): WalletApi => useContext(Context);
 
-/** What sits behind a wallet: nothing renders until a remembered wallet has answered, so no control offers Connect first. */
 export function WalletGate({ children }: { children: ReactNode }) {
   const { status } = useWallet();
   const { language } = usePreferences();
@@ -180,13 +148,8 @@ interface PendingSequence {
   started?: boolean;
 }
 
-/** A mined transaction's outcome, with its block when it was mined. */
 export type MinedOutcome = { status: 'success' | 'reverted'; blockNumber: bigint | null } | { status: 'timeout' };
 
-/**
- * Polls a node for `hash`'s receipt until it is mined, it reverted, or `timeoutMs` passes. One read at a time: a slow node
- * never piles up overlapping reads. `stopped` lets a caller that unmounts end the wait.
- */
 export async function waitMined(
   readReceipt: (hash: string) => Promise<unknown>,
   hash: string,
@@ -202,9 +165,7 @@ export async function waitMined(
           status: receipt.status === '0x1' ? 'success' : 'reverted',
           blockNumber: receipt.blockNumber ? BigInt(receipt.blockNumber) : null,
         };
-    } catch {
-      /* not answered this time; ask again */
-    }
+    } catch {}
     await new Promise((resolve) => setTimeout(resolve, 500));
   }
   return { status: 'timeout' };
@@ -215,18 +176,10 @@ interface Pending {
   account: string;
   chainId: number;
   resolve: (result: SignResult) => void;
-  /** Asks the wallet. Called only after the person continues from the sheet. */
   run: () => Promise<SignResult>;
   started?: boolean;
 }
 
-/**
- * `scope` names the room the provider serves. The Web3 frame keeps one provider across its rooms, so the connection
- * outlasts a move between them; a sheet still open when the room changes is cancelled, as nothing in it was sent.
- * `chainId` is the network the room signs on: the app's own (APP_CHAIN_ID) unless the room names another, as a venue
- * desk does with the chain its venue's signatures name. `gate={false}` leaves the gate to the frame, which places `WalletGate`
- * around its room and keeps its own bar.
- */
 export function WalletProvider({
   children,
   discovery = true,
@@ -244,7 +197,6 @@ export function WalletProvider({
   const { t } = walletCopy.forLocale(language);
   const store = useMemo(browserStore, []);
   const [status, setStatus] = useState<WalletStatus>(() => (remembered(store) ? 'restoring' : 'disconnected'));
-  // `discovered`: every wallet this page will see has answered discovery, the request made once the page had loaded.
   const { wallets, discovered } = useDiscoveredWallets(discovery);
   const [connected, setConnected] = useState<DiscoveredWallet | null>(null);
   const [address, setAddress] = useState<string | null>(null);
@@ -299,7 +251,6 @@ export function WalletProvider({
     [adopt, store, t],
   );
 
-  // A wallet that is still authorised comes back without a prompt (eth_accounts never asks).
   const restoring = !restoreStarted && status === 'restoring';
   const rememberedRdns = restoring ? remembered(store) : null;
   const restoreFrom = rememberedRdns ? (wallets.find((entry) => entry.info.rdns === rememberedRdns) ?? null) : null;
@@ -332,7 +283,6 @@ export function WalletProvider({
     })();
   });
 
-  // A move to another room cancels a sheet that is still open: the room that asked for it is gone.
   const [scopeSeen, setScopeSeen] = useState(scope);
   if (scopeSeen !== scope) {
     setScopeSeen(scope);
@@ -348,14 +298,11 @@ export function WalletProvider({
     }
   }
 
-  // Account and chain changes made inside the wallet.
-  // A change made in the wallet while the sheet is open voids the sheet: what it showed is no longer what would be signed.
   const closeOpenRequest = (result: SignResult) => {
     setPending((current) => {
       current?.resolve(result);
       return null;
     });
-    // A sheet of several steps is void too; nothing in it was sent.
     setSequence((current) => {
       current?.resolve(
         result.status === 'failed' ? { status: 'failed', step: 0, sent: [], message: result.message } : { status: 'rejected', sent: [] },
@@ -374,7 +321,6 @@ export function WalletProvider({
   };
   useWalletEvents(connected?.provider, { accountsChanged: onAccounts, chainChanged: onChain });
 
-  // Disconnect on idle: the person sets the time; blank means never.
   useIdleTimeout(status === 'connected' && idleMinutes !== null ? idleMinutes * 60_000 : null, disconnect);
 
   const switchNetwork = useCallback(async () => {
@@ -387,7 +333,6 @@ export function WalletProvider({
       setProblem(t('switchFailed'));
     }
   }, [connected, configured, t]);
-  // The person's own INTAFACED wallet signs on any network and asks nothing to switch, so it follows the room.
   useWhenSet(connected?.info.rdns === EMBEDDED_WALLET_RDNS ? configured : null, () => void switchNetwork());
 
   const sign = useCallback(
@@ -401,7 +346,6 @@ export function WalletProvider({
       const wallet = connected;
       const account = address;
       return new Promise<SignResult>((resolve) => {
-        // The sheet comes first. The wallet is asked only after the person continues.
         setPending({
           request,
           account,
@@ -432,7 +376,6 @@ export function WalletProvider({
       if (!connected) return null;
       try {
         const result = await connected.provider.request({ method: 'eth_getCode', params: [target, 'latest'] });
-        // Some nodes answer '0x0' for an account with no code.
         return typeof result === 'string' && /^0x[0-9a-fA-F]*$/.test(result) ? result : null;
       } catch {
         return null;
@@ -488,7 +431,6 @@ export function WalletProvider({
             try {
               return await runSteps();
             } finally {
-              // Back to the room's own network, whatever the steps did; the room reads the wallet's chain again.
               await wallet.provider
                 .request({ method: 'wallet_switchEthereumChain', params: [{ chainId: toHexChainId(configured) }] })
                 .catch(() => undefined);
@@ -623,7 +565,6 @@ export function WalletProvider({
   );
 }
 
-/** The plain-words sheet that comes before every wallet prompt: what, which contract, amount, spender and expiry. */
 function SignSheet({
   request,
   account,
@@ -687,7 +628,6 @@ function SignSheet({
   );
 }
 
-/** The plain-words sheet for several transactions: every step listed in order, each with its exact data, one Continue. */
 function SequenceSheet({
   sequence,
   account,

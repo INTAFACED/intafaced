@@ -1,16 +1,3 @@
-//! The `reconcile` slice against a real Postgres, each test in its own throwaway database (`support`). Without a URL it
-//! skips; with `REQUIRE_POSTGRES=1` it fails.
-//!
-//! The TypeScript proofs it ports, case for case: `reconcile-snapshot.test.ts`, `reconcile-proof-failure.test.ts`,
-//! `reconcile-timeout-regression.test.ts`, `snapshot-anchor.test.ts`, the real-book half of
-//! `scheduled-reconcile-tick.test.ts`, the reconcile cases of `postgres-ledger.test.ts`, `tx-hash-bind.test.ts`,
-//! `service.freeze.test.ts` ("reconciliation freezes durably") and `operator-http.test.ts` ("reconcile is
-//! reachable"). The tick's cases with no book are `reconcile_tick.rs`.
-//!
-//! Posting is the `posting` slice's, so the book is written here as `PostgresLedger.post` writes a deposit: the rail
-//! leg and the user leg, their balances, the chain hash, the posted-key claim and the tip, in one transaction, and
-//! refused while posting is frozen. Where a TypeScript case swaps a driver method mid-run, the case here plants the same
-//! failure in the database instead, and says so.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -51,7 +38,6 @@ use svc_ledger::status::{self, FreezeState, read_freeze};
 const USER: &str = "55555555-5555-4555-8555-555555555555";
 const USER_B: &str = "66666666-6666-4666-8666-666666666666";
 const TEN: service_kit::money::Amount = service_kit::money::Amount::whole(10);
-/// 20 integer digits: fits `numeric(38,18)`. Twice that does not.
 const FITS: &str = "60000000000000000000";
 const FROZEN_LOG: &str =
     "LEDGER RECONCILIATION FAILED — posting frozen, operator attention required";
@@ -60,7 +46,6 @@ const STALE_LOG: &str = "LEDGER RECONCILIATION STALE — the book is NOT verifie
 
 static RAIL_REF: AtomicUsize = AtomicUsize::new(0);
 
-/// One test's book: a migrated database, the ledger's pool on it, and a bus that keeps what it is given.
 struct Book {
     db: TestDb,
     store: Store,
@@ -145,7 +130,6 @@ impl Book {
         self.reconciler(CustodyLayer::On, DEFAULT_STATEMENT_TIMEOUT_MS)
     }
 
-    /// A session as the ledger's own connections open: `search_path` on `ledger`, so the lock key is the ledger's.
     fn session(&self) -> Client {
         Client::connect(
             &db::connection_url(&self.db.url, "svc-ledger").unwrap(),
@@ -202,7 +186,6 @@ impl Book {
         status::status(&self.store).unwrap()
     }
 
-    /// `recipes.deposit` booked as `PostgresLedger.post` books it; `Err` carries the refusal's code.
     fn deposit_to(&self, user: &str, amount: service_kit::money::Amount) -> Result<String, String> {
         let rail_ref = format!("rc-{}", RAIL_REF.fetch_add(1, Ordering::SeqCst));
         let mut c = self.session();
@@ -324,7 +307,6 @@ impl Book {
         self.deposit_to(USER, TEN)
     }
 
-    /// `withJournalGuardsOff(['update', 'balance'])` and the posted-key guard: a tamper the triggers would refuse.
     fn tamper(&self, statements: &str) {
         let guards = [
             ("ledger_entries", "ledger_entries_immutable"),
@@ -346,7 +328,6 @@ impl Book {
         ));
     }
 
-    /// `rehashBook`: every row's hash recomputed from what is stored now, its claim and the tip moved with it.
     fn rehash(&self) {
         let mut c = self.session();
         let txs = c
@@ -414,7 +395,6 @@ impl Book {
         self.tamper(&updates);
     }
 
-    /// A session holding `statement` inside an open transaction until it is dropped.
     fn hold(&self, statement: &str) -> Client {
         let mut c = self.session();
         c.batch_execute(&format!("BEGIN; {statement}")).unwrap();
@@ -445,7 +425,6 @@ fn incomplete_of(run: &SnapshotRun) -> (Phase, &str) {
     }
 }
 
-/// A logger whose fatal lines can be read back.
 #[derive(Clone, Default)]
 struct Sink(Arc<Mutex<Vec<u8>>>);
 
@@ -492,15 +471,12 @@ fn tick_options(max_stale_hours: Option<i64>) -> TickOptions {
     }
 }
 
-// ── reconcile-snapshot.test.ts ─────────────────────────────────────────────────────────────────────────────────────
-
 #[test]
 fn a_post_commits_while_the_proof_runs_and_is_not_in_its_verdict() {
     let Some(b) = book() else { return };
     b.deposit().unwrap();
     let posted = AtomicBool::new(false);
     let prove = |c: &mut Client| -> Result<Report, ProofError> {
-        // The snapshot is open: a post on another connection completes (no lock on chain_tip is held).
         b.deposit().expect("a post blocked behind the proof");
         posted.store(true, Ordering::SeqCst);
         let seq: String = c
@@ -563,7 +539,6 @@ fn a_run_is_skipped_writing_nothing_while_another_holds_the_lock() {
     );
     assert_eq!(b.count("reconcile_runs"), 0);
     assert_eq!(b.count("balance_snapshots"), 0);
-    // The operator door says so instead of reporting a verdict.
     assert_eq!(
         b.ledger().reconcile().unwrap_err().code.as_deref(),
         Some(RECONCILE_IN_PROGRESS)
@@ -661,9 +636,6 @@ fn single_flight_holds_through_the_short_snapshot_write() {
     assert_eq!(b.outcomes(), ["ok"]);
 }
 
-// The TypeScript fails the advisory unlock by swapping the driver's method and checks the posting pool survives. Here
-// the proof's session is its own connection, never one of the pool's, so the case is: a pool of one stays usable
-// while the proof holds its session, and after.
 #[test]
 fn the_proof_holds_its_own_session_and_a_pool_of_one_stays_usable() {
     let Some(b) = book() else { return };
@@ -820,7 +792,6 @@ fn the_per_run_statement_timeout_is_set_inside_the_transaction_only() {
         .unwrap();
     }
     assert_eq!(*seen.lock().unwrap(), ["10min", "2s"]);
-    // SET LOCAL: the pool's own setting is untouched afterwards.
     reconcile::run_snapshot(&b.store, &on()).unwrap();
     let pooled: String = with_client(b.store.pool().unwrap(), |c| {
         Ok(c.query_one("SHOW statement_timeout", &[])?.get(0))
@@ -862,7 +833,6 @@ fn a_real_timeout_is_incomplete_recorded_rolled_back_and_not_frozen() {
 fn a_snapshot_foreign_key_timeout_is_incomplete_leaves_no_anchor_and_retries() {
     let Some(b) = book() else { return };
     b.deposit().unwrap();
-    // Snapshot reads still work; the anchor insert waits for the account FK's KEY SHARE lock.
     let blocker = b.hold("SELECT id FROM ledger.accounts FOR UPDATE");
     let run = b
         .ledger()
@@ -945,7 +915,6 @@ fn an_incomplete_run_whose_row_cannot_be_written_is_still_returned() {
     ));
 }
 
-// The gauge half of the TypeScript case is `store_pg.rs`, which reads them through `GET /metrics`.
 #[test]
 fn last_verified_and_health_follow_the_latest_ok_run() {
     let Some(b) = book() else { return };
@@ -1001,8 +970,6 @@ fn the_run_table_refuses_an_unknown_outcome_and_an_ok_row_with_no_tip() {
     )
     .unwrap();
 }
-
-// ── reconcile-proof-failure.test.ts ────────────────────────────────────────────────────────────────────────────────
 
 #[test]
 fn a_replay_sum_past_the_column_freezes_as_corruption_with_the_chain_intact() {
@@ -1116,7 +1083,6 @@ fn a_plain_proof_error_stays_incomplete_and_the_third_in_a_row_freezes_as_unprov
     tick(&fail, &ledger, &log, &mut state, &tick_options(None)).unwrap();
     assert!(b.status().posting_enabled);
     assert_eq!(b.outcomes().len(), 2);
-    // Backed off: this tick does not run.
     tick(&fail, &ledger, &log, &mut state, &tick_options(None)).unwrap();
     assert!(b.status().posting_enabled);
     assert_eq!(b.outcomes().len(), 2);
@@ -1166,7 +1132,6 @@ fn a_tls_failure_at_reserve_is_incomplete_and_does_not_freeze_below_n() {
     );
 }
 
-// The TypeScript throws a code-less error from a swapped driver method; here the database refuses the insert (P0001).
 #[test]
 fn a_green_proof_whose_snapshot_insert_fails_stays_incomplete_with_no_freeze() {
     let Some(b) = book() else { return };
@@ -1262,8 +1227,6 @@ fn two_postgres_errors_stay_incomplete_and_the_third_freezes_alerting_each() {
     );
 }
 
-// The TypeScript also refuses a missing or unknown custody switch with a TypeError; `CustodyLayer` has only `On` and
-// `Off`, so no such call compiles.
 #[test]
 fn with_custody_off_an_empty_book_has_nothing_to_compare_and_freezes_nothing() {
     let Some(b) = book() else { return };
@@ -1305,7 +1268,6 @@ fn with_custody_off_a_planted_customer_balance_freezes_and_with_it_on_the_book_m
     let report = mismatch_report(&run);
     assert!(!report.ok);
     assert_eq!(report.result, ProofWord::Mismatch);
-    // Only the customer account is named: the rail's leg is ours.
     assert_eq!(
         report.customer_balances,
         Some(CustomerCheck::Off {
@@ -1334,8 +1296,6 @@ fn with_custody_off_a_planted_customer_balance_freezes_and_with_it_on_the_book_m
     );
 }
 
-// The TypeScript watches the filter to see it asked about every account; here the query reads every account and the
-// filter alone decides, which owner types it is not today asked to name show.
 #[test]
 fn the_customer_check_puts_every_owner_type_to_the_filter() {
     let Some(b) = book() else { return };
@@ -1366,8 +1326,6 @@ fn a_customer_check_that_cannot_finish_on_a_consistent_book_is_an_error_never_ma
     assert!(on.ok);
     assert_eq!(on.result, ProofWord::Matched);
 }
-
-// ── reconcile-timeout-regression.test.ts, scheduled-reconcile-tick.test.ts (a real book) ───────────────────────────
 
 #[test]
 fn a_real_scheduled_timeout_does_not_freeze_and_the_next_tick_retries() {
@@ -1532,8 +1490,6 @@ fn a_fresh_ok_run_keeps_staleness_quiet_and_an_operator_freeze_beats_a_stale_one
     assert_eq!(s.actor.as_deref(), Some(OPERATOR));
 }
 
-// ── snapshot-anchor.test.ts ────────────────────────────────────────────────────────────────────────────────────────
-
 #[test]
 fn snapshot_rows_carry_the_tip_the_proof_read_even_when_a_post_lands_in_between() {
     let Some(b) = book() else { return };
@@ -1584,7 +1540,6 @@ fn snapshot_rows_carry_the_tip_the_proof_read_even_when_a_post_lands_in_between(
     assert!(!rows.is_empty());
     assert_eq!(rows.len(), under.len());
     for (row, (id, balance)) in rows.iter().zip(&under) {
-        // The balances the proof read, not the ones after the in-between post.
         assert_eq!(row[0].as_deref(), Some(id.as_str()));
         assert_eq!(row[1].as_deref(), Some(balance.as_str()));
         assert_eq!(row[2..5], tip[..]);
@@ -1609,7 +1564,6 @@ fn a_failed_proof_writes_no_snapshot_records_a_mismatch_and_takes_no_tip_lock() 
     let Some(b) = book() else { return };
     b.deposit().unwrap();
     let prove = |_: &mut Client| -> Result<Report, ProofError> {
-        // NOWAIT on the singleton succeeds: the proof holds no lock on it.
         b.sql(
             "BEGIN; SELECT seq FROM ledger.chain_tip WHERE id = true FOR UPDATE NOWAIT; ROLLBACK",
         );
@@ -1654,8 +1608,6 @@ fn snapshot_rows_from_before_0015_with_no_tip_are_left_untouched() {
             .all(|r| r[0].as_deref() == Some("1") && r[1].is_some())
     );
 }
-
-// ── postgres-ledger.test.ts, tx-hash-bind.test.ts: the chain and the balances ────────────────────────────────────────
 
 fn chain(b: &Book) -> Chain {
     reconcile::verify_chain(&mut b.session(), reconcile::CHAIN_BATCH, None).unwrap()
@@ -1752,8 +1704,6 @@ fn a_full_run_reports_every_asset_netting_to_zero_across_200_posts() {
     assert_eq!(report.result, ProofWord::Matched);
 }
 
-// ── service.freeze.test.ts, "reconciliation freezes durably" ─────────────────────────────────────────────────────────
-
 #[test]
 fn a_self_freeze_reaches_a_second_instance_and_pages_the_drift() {
     let Some(b) = book() else { return };
@@ -1801,8 +1751,6 @@ fn a_chain_break_with_no_drift_freezes_and_pages_no_invented_zero_drift() {
     assert_eq!(b.status().frozen_by.as_deref(), Some("reconciliation"));
     assert!(b.bus.emitted(DRIFT_SUBJECT).is_empty());
 }
-
-// ── operator-http.test.ts, "reconcile is reachable" ─────────────────────────────────────────────────────────────────
 
 fn operator_door(b: &Book) -> LedgerDoor {
     LedgerDoor::new(door_config(
@@ -1905,7 +1853,6 @@ fn a_broken_chain_answers_the_length_so_far_and_where_it_broke() {
 fn totals_that_do_not_net_to_zero_name_the_unbalanced_asset() {
     let Some(b) = book() else { return };
     b.deposit().unwrap();
-    // Every account still matches its entries and the chain is rehashed: only the asset's total is off.
     b.tamper(
         "UPDATE ledger.ledger_entries SET amount = 11, balance_after = 11 WHERE direction = 'debit';
          UPDATE ledger.accounts SET balance = 11 WHERE owner_type = 'user'",
@@ -1996,7 +1943,6 @@ fn a_reconcile_submitted_by_the_approver_names_the_proposer_as_the_confirming_op
     );
 }
 
-/// A drift between opposite-sign balances near the top of `numeric(38,18)` reports its true difference, never a clamped one.
 #[test]
 fn balance_drift_reports_exact_difference_across_opposite_sign_bounds() {
     let Some(b) = book() else { return };

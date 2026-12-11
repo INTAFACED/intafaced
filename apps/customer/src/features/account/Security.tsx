@@ -1,6 +1,6 @@
-// volt-room: /uc/safe
 import { useRef, useState, type FormEvent } from 'react';
-import { StaffAccessLink } from './StaffAccess';
+import { StaffAccessLink, StaffAccessPart } from './StaffAccess';
+import { useFocusStep } from '../../shared/focus-step';
 import { PostQuantumLink } from '../protocol';
 import { flushSync } from 'react-dom';
 import { passkeyRegisteredSchema, totpConfirmedSchema } from '@intafaced/contracts/identity-account-room';
@@ -79,7 +79,6 @@ type Original = {
   credential?: Passkey;
   limit: number;
   requestId: string;
-  /** Single-use action-bound approval from "Confirm it's you" (`stepUp.begin/complete`), in memory only. */
   stepUp?: FactorStepUpApproval;
 };
 type Setup = {
@@ -87,10 +86,8 @@ type Setup = {
   record: SecurityRecord;
   data: ProcedureOutput<typeof IDENTITY_TOTP_ENROL>;
   confirmed: boolean;
-  /** The confirmation's answer was lost: the authenticator may be on, so its recovery codes show, labelled as such. */
   outcomeUnknown?: boolean;
 };
-/** The recovery codes show once the authenticator is on, or may be on because the confirmation's answer was lost. */
 const recoveryCodesShown = (setup: Setup): boolean => setup.confirmed || setup.outcomeUnknown === true;
 type Response = {
   original: Original;
@@ -102,7 +99,15 @@ type Response = {
 };
 const emptyJournal: SecurityJournal = { records: [], failed: false };
 
-export function Security() {
+export type SecurityPart = 'staff-access';
+
+export function securityPart(search: string): SecurityPart | undefined {
+  return new URLSearchParams(search).get('at') === 'staff-access' ? 'staff-access' : undefined;
+}
+
+export function Security({ at }: { at?: SecurityPart } = {}) {
+  const part = useRef<HTMLHeadingElement | null>(null);
+  useFocusStep([at], () => part.current);
   const { api, userId, clear } = useSession();
   const { t, Copy, languageFor, requestedLocale } = copy.useCopy();
   const { timeZone } = usePreferences();
@@ -127,16 +132,13 @@ export function Security() {
   const setupHeading = useRef<HTMLHeadingElement | null>(null);
   const authenticatorHeading = useRef<HTMLHeadingElement | null>(null);
   const [codesKept, setCodesKept] = useState(false);
-  // A new or cleared setup asks again whether its codes were kept.
   const [codesSetup, setCodesSetup] = useState(setup);
   if (codesSetup !== setup) {
     setCodesSetup(setup);
     setCodesKept(false);
   }
   const [stepUp, setStepUp] = useState<Response | null>(null);
-  /** Counts passkeys added or removed here, so the passkey names below load again. */
   const [passkeyRevision, setPasskeyRevision] = useState(0);
-  /** Counts sign-in methods changed on this page, so the checklist loads again. */
   const [methodsRevision, setMethodsRevision] = useState(0);
   const methodsChanged = () => setMethodsRevision((value) => value + 1);
   const setupFocus = useRef<{
@@ -212,7 +214,6 @@ export function Security() {
     setupFocus.current = null;
     if (!waiting.moved && same(visibleSetup.original)) setupHeading.current?.focus();
   });
-  /** The call options for this change: its abort signal. */
   const sending = (_intent: Original, signal?: AbortSignal) => (signal ? { signal } : {});
   const blocked = (kind: SecurityKind) => !userId || busy || actionBlocked(journal, kind);
   function open(kind: SecurityKind, credential?: Passkey) {
@@ -267,8 +268,6 @@ export function Security() {
     return !guardRetained;
   }
   function settleOriginalRefusal(record: SecurityRecord, answer: ApiResult<unknown>) {
-    // A source-verified original401 may already have cleared its original token. Only this exact
-    // typed pre-effect refusal can remove its saved operation; generic401/other4xx cannot do so.
     if (isPreEffectRefusal(record.kind, answer)) finishSecurity(record);
   }
   async function coordinated(intent: Original, task: () => Promise<void>) {
@@ -360,7 +359,6 @@ export function Security() {
     );
     if (!same(intent)) {
       settleOriginalRefusal(registration, answer);
-      // The passkey is stored even if this page moved on; the lists and the checklist still follow it.
       if (answer.ok && mounted.current) passkeysChanged();
       return;
     }
@@ -425,8 +423,6 @@ export function Security() {
     const prepared = { ...record, state: 'prepared' as const };
     sync(intent.owner);
     if (setupFocus.current?.intent === intent) setupFocus.current.readyRequest = prepared.requestId;
-    // A setup started after "Confirm it is you" keeps that token for its own confirmation only: the factor gate checks
-    // the confirmation too. It stays in memory with this setup and expires in five minutes.
     setSetup({ original: intent, record: prepared, data: answer.data, confirmed: false });
     setResponse(null);
   }
@@ -453,14 +449,11 @@ export function Security() {
         IDENTITY_TOTP_CONFIRM,
         { secret: prepared.data.secret, code: entered, ...intent.stepUp },
         totpConfirmedSchema,
-        // A wrong code is this form's answer, not the end of the sign-in.
         { ...sending(intent), keepSessionFor: ['auth.mfa_invalid'] },
       );
       if (!same(intent)) {
         settleOriginalRefusal(record, answer);
-        // An uncertain answer may also mean it is on: the checklist re-reads either way.
         if ((answer.ok || answer.reason === 'uncertain') && mounted.current) methodsChanged();
-        // The authenticator is on; while it is still this person on this client, the recovery codes must still show.
         if (answer.ok && sameActor(intent)) setSetup({ ...prepared, confirmed: true });
         else if (!answer.ok && answer.reason === 'uncertain' && sameActor(intent)) setSetup({ ...prepared, outcomeUnknown: true });
         return;
@@ -472,7 +465,6 @@ export function Security() {
         setSetup({ ...prepared, confirmed: true });
         methodsChanged();
       } else if (answer.reason === 'uncertain') {
-        // Identity may have turned the authenticator on before the answer was lost; these codes would be its only copy.
         setSetup({ ...prepared, outcomeUnknown: true });
         methodsChanged();
       }
@@ -481,7 +473,6 @@ export function Security() {
   async function logoutAll(intent: Original) {
     const record = makeRecord(intent, 'logout');
     if (!save(intent, record)) return;
-    // The owner lock excludes a held child write. Remount also cancels any old child review before dispatch.
     flushSync(() => setSeatVersion((value) => value + 1));
     if (!same(intent)) return;
     const answer = await intent.client.call(IDENTITY_AUTH_LOGOUT_ALL, undefined);
@@ -495,12 +486,9 @@ export function Security() {
       setCode('');
       setShowKey(false);
       clear();
-      // Every session ended, this one included: the sign-in page opens (journey J-identity-06 #3).
-      // It replaces this entry, so Back does not return to a signed-out room; sign-in brings the person back here.
       navigate(`/login?redirect=${encodeURIComponent(safeReturnTo(currentReturnLocation()))}`, true);
     }
   }
-  /** The person saved the recovery codes: the codes, the setup key and the setup's journal row leave for good. */
   function codesSaved() {
     const saved = visibleSetup;
     if (!saved || !recoveryCodesShown(saved) || !codesKept) return;
@@ -521,7 +509,6 @@ export function Security() {
           ? startSetup(intent)
           : logoutAll(intent);
   }
-  /** Builds the action-bound step-up request for the change the factor gate refused. */
   function stepUpRequestFor(refused: Response, clientRequestId: string): StepUpBegin {
     const kind = stepUpKind(refused.record?.kind);
     if (kind === 'remove') {
@@ -548,11 +535,6 @@ export function Security() {
       fields: { label: '', clientRequestId },
     };
   }
-  /**
-   * Sends the change the factor gate refused once more, carrying the single-use action-bound approval. The approval is
-   * never persisted; it stays in memory with this one intent (and a setup it starts, for that setup's confirmation), and
-   * a later change asks again.
-   */
   async function afterStepUp(refused: Response, approval: FactorStepUpApproval): Promise<ApiResult<null>> {
     const kind = stepUpKind(refused.record?.kind);
     if (!kind || !userId || running.current || !sameActor(refused.original)) {
@@ -617,6 +599,7 @@ export function Security() {
         explain={<p>{t('explain')}</p>}
         sections={
           <>
+            {at === 'staff-access' ? <StaffAccessPart headingRef={part} /> : null}
             <VerifyEmail />
             <SecurityChecklist revision={methodsRevision} />
             <MfaResetWaiting />
@@ -672,7 +655,6 @@ export function Security() {
                 <Copy k={journal.failed ? 'storage' : problem!} />
               </p>
             )}
-            {/* No wrapper: each part is its own card in the settings template (issue 10307). */}
             <section data-testid="security__passkeys" id="security-passkeys" aria-label={t('passkeys')}>
               <div className="lt-toolbar">
                 <h2>
@@ -815,8 +797,6 @@ export function Security() {
                     </p>
                   )}
                   {codesShown && (
-                    // Shown once, after the authenticator works. "I saved them" drops the codes and the setup key from
-                    // this page; nothing here is ever written to storage.
                     <div data-testid="security__recovery" data-security-sensitive="true">
                       <h3>
                         <Copy k="recoveryTitle" />
@@ -868,7 +848,6 @@ export function Security() {
             <Authenticator
               onChanged={(change) => {
                 methodsChanged();
-                // A replace ended the other sessions: the sessions list below reads them again.
                 if (change?.sessionsEnded) setSeatVersion((value) => value + 1);
               }}
             />
@@ -919,7 +898,6 @@ export function Security() {
                   {(currentResponse.answer.code === 'identity.step_up_required' || currentResponse.answer.code === 'auth.mfa_required') &&
                   currentResponse.record &&
                   isPreEffectRefusal(currentResponse.record.kind, currentResponse.answer) ? (
-                    // The factor gate refused before any change: confirm it is you with a fresh action-bound step-up.
                     <div data-testid="failure" className="lt-refusal" role="status">
                       <h3 className="lt-refusal-title">{secondFactor.title}</h3>
                       {stepUpKind(currentResponse.record?.kind) ? (

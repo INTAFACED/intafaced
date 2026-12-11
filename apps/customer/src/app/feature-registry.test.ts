@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { featureById, features, hiddenFeatureFor, isFeatureLive, isHiddenPath, tabHome } from './feature-registry';
+import { blockedFeatureFor, featureById, features, hiddenFeatureFor, isFeatureLive, isHiddenPath, tabHome } from './feature-registry';
 import { findRoom, rooms } from './navigation';
 import { matchPath } from './path-match';
 import { menuItemWords, MOBILE_DOOR_ORDER, tabSpecs } from './menus';
@@ -9,7 +9,6 @@ describe('feature registry (UI-SPEC 3.4)', () => {
   it('lists only real routes: every concrete registry path is a room', () => {
     for (const feature of features)
       for (const path of feature.paths) {
-        // A pattern gated by its query (/trade/futures?open=account) still names a room by its path.
         const sample = path
           .split('?')[0]!
           .replace(/:[A-Za-z]+/g, 'x')
@@ -20,6 +19,11 @@ describe('feature registry (UI-SPEC 3.4)', () => {
   it('hides nothing: no row is hidden and every route-bearing row is live or blocked (founder order 2026-10-17)', () => {
     for (const feature of features) expect(['live', 'blocked'], feature.id).toContain(feature.status);
     for (const feature of features.filter((row) => row.paths.length > 0)) expect(feature.status === 'hidden', feature.id).toBe(false);
+  });
+  // Catches: a quant room added to public.ts without its path in the quant row, so the beta opens it while algo trading is off; the route table and the registry are separate lists and no type ties them.
+  it('keeps a shared backtest link off with the rest of algo trading (issue 15059)', () => {
+    expect(blockedFeatureFor('/quant/share/abc123')?.id).toBe('quant');
+    expect(blockedFeatureFor('/quant/backtest')?.id).toBe('quant');
   });
   it('keeps copy trading blocked with its real blocker, and bots live with evidence', () => {
     const rowFor = (path: string) => features.find((feature) => feature.paths.some((pattern) => matchPath(pattern, path)));
@@ -141,7 +145,6 @@ describe('top-bar menus link rooms that open', () => {
         expect(room, item.href).toBeDefined();
         expect(room?.alias, `${item.href} is an alias, link its target`).toBeUndefined();
         expect(isHiddenPath(item.href.split('?')[0] ?? ''), item.href).toBe(false);
-        // The "All rooms" row is named by the founder order (2026-10-17), so its title is the one place the word may appear.
         expect(`${words.title.replace('All rooms', '')} ${words.description}`).not.toMatch(
           /unavailable|not connected|restricted|fixture|lifecycle|room|door|ledger/i,
         );

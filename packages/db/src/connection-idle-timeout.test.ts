@@ -1,11 +1,3 @@
-/**
- * Unit card: createDb idle_in_transaction_session_timeout
- *
- * 1. Promise: every pooled session carries a bound on how long it may sit idle inside an open transaction.
- * 2. Break: a transaction that waits on another connection from the same pool (or on an HTTP call) pins its
- *    connection and locks forever and starves the pool.
- * 3. Done bar: default 60 s, owner-set value honoured, 0 disables; Postgres reports the value back.
- */
 import { describe, expect, it } from 'vitest';
 import { createDb } from './connection.js';
 

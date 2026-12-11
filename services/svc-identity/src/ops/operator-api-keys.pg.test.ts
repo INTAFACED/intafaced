@@ -82,7 +82,6 @@ if (!available) {
     } as Context;
   }
 
-  /** An operator with admin:write, signed in on a second-factor session. */
   async function operator() {
     const op = await person();
     await db.sql`UPDATE sessions SET mfa = true WHERE id = ${op.sessionId}`;
@@ -207,13 +206,11 @@ if (!available) {
         await expect(revokeApiKeyForUser(db.sql, context, input)).rejects.toMatchObject({ code });
       }
 
-      // The token claims a second factor but the session row does not.
       const noFactor = await person();
       await expect(
         revokeApiKeyForUser(db.sql, await ctx(noFactor.userId, noFactor.sessionId, ['admin:write'], true), input),
       ).rejects.toMatchObject({ code: 'mfa.required' });
 
-      // A revoked operator session is refused even with a valid token.
       await db.sql`UPDATE sessions SET revoked = true WHERE id = ${op.sessionId}`;
       await expect(revokeApiKeyForUser(db.sql, op.context, input)).rejects.toMatchObject({ code: 'operator.denied' });
 

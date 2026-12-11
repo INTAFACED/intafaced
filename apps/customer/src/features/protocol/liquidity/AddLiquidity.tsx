@@ -1,4 +1,3 @@
-// volt-room: /dex/pools/:poolId/add
 import { useId, useMemo, useState } from 'react';
 import type { LiquidityQuoteAdd, LiquidityQuoteSwapAdd } from '@intafaced/contracts/protocol-liquidity';
 import { Button, Checkbox, Field } from '@intafaced/ui/lit';
@@ -25,13 +24,6 @@ const SHARE_DECIMALS = 18;
 
 type Quoted = { kind: 'pair'; quote: LiquidityQuoteAdd; at: number } | { kind: 'one'; quote: LiquidityQuoteSwapAdd; at: number };
 
-/**
- * /dex/pools/:poolId/add (D-liquidity-02, -04, J-dex-protocol-12 #4, #7): what to offer of both tokens, of which only
- * the pool's ratio is taken, or one token with swap-and-add, which swaps about half first and adds both in the same
- * transaction. The quote is read from the pool now and lives for the owner's quote lifetime; after it, the form asks to
- * refresh it. The person's minimum shares bounds the call: a pool that would mint fewer reverts, and the contract's
- * reason is shown.
- */
 export function AddLiquidity({ pool }: { pool: string }) {
   const { language } = usePreferences();
   const { t } = liquidityCopy.forLocale(language);
@@ -40,8 +32,6 @@ export function AddLiquidity({ pool }: { pool: string }) {
   const signing = useLiquiditySigning(t);
   const { wallet, liquidity } = signing;
   const pairs = useResource((signal) => protocol.ammPairs(signal), `liquidity:add:pairs:${pool}`);
-  // The owner's slippage ceiling: the minimum shares a quote suggests sits that far under it, so a small price move
-  // between the quote and the block does not revert the add. Blank leaves the minimum for the person to enter.
   const settings = useResource((signal) => protocol.swapSettings(signal), 'liquidity:add:settings');
   const ceilingBps = settings.resource.status === 'ready' ? settings.resource.data.slippageCeilingBps : null;
   const [oneToken, setOneToken] = useState(false);
@@ -70,7 +60,6 @@ export function AddLiquidity({ pool }: { pool: string }) {
   const singleToken = single === '0' ? token0 : token1;
   const singleUnits = singleToken ? toUnits(singleAmount, singleToken.decimals) : null;
 
-  // The quote, read again whenever the offer changes or the person refreshes it.
   const quoteKey = oneToken ? `one:${single}:${singleUnits ?? ''}` : `pair:${units0 ?? ''}:${units1 ?? ''}`;
   const quote = useResource(
     (signal): Promise<ApiResult<Quoted | null>> => {
@@ -95,7 +84,6 @@ export function AddLiquidity({ pool }: { pool: string }) {
   useWhenSet(quote.resource.status === 'loading' ? null : quote.resource, (answer) => {
     if (answer.status === 'ready') {
       if (!answer.data) return;
-      // Each new quote suggests its own minimum: the quoted shares less the owner's slippage ceiling.
       setMinShares(
         ceilingBps === null
           ? ''
@@ -133,8 +121,6 @@ export function AddLiquidity({ pool }: { pool: string }) {
             });
             if (!built.ok) return setProblem(t('refused', { reason: plainReason(built.message) }));
             const [shown0, shown1] = [amountText(quoted.quote.amount0, token0.decimals), amountText(quoted.quote.amount1, token1.decimals)];
-            // The approvals cover what was offered, not only the quoted ratio: the router takes the pool's ratio at the
-            // block it runs in, which a small price move can shift towards either token, never past what was offered.
             const [a0, a1] = await Promise.all([
               signing.approvals(token0, built.data.router, units0, amountText(units0, token0.decimals)),
               signing.approvals(token1, built.data.router, units1, amountText(units1, token1.decimals)),
@@ -196,7 +182,6 @@ export function AddLiquidity({ pool }: { pool: string }) {
               built.data.call,
             );
             if (outcome.ok) setDone(t('added', { shares: amountText(quoted.quote.shares, SHARE_DECIMALS) }));
-            // One transaction: a failed add undid the swap with it, which the person is told in so many words.
             else setProblem(`${outcome.reason} ${t('nothingHalfDone')}`);
           }
         },

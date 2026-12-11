@@ -1,8 +1,6 @@
-/** Spaces and pots: shared pots, the income sorter, and a space's goal and lock. */
 import { z } from 'zod';
 import { decimalSchema as money } from '../../shared/money';
 
-/** Shared pots (BK-acct-09, J-bank-07 #6): who shares which pot, invites with their lifetime, from the bank. */
 const sharedPotRoleSchema = z.enum(['contributor', 'viewer']);
 const sharedPotPersonSchema = z.object({ userId: z.string(), handle: z.string().nullable() });
 const sharedPotMemberSchema = sharedPotPersonSchema.extend({ role: sharedPotRoleSchema, joinedAt: z.string() });
@@ -15,12 +13,10 @@ const sharedPotInviteSchema = z.object({
   expired: z.boolean(),
 });
 const sharedPotSchema = z.object({ id: z.string(), name: z.string(), assetId: z.string() });
-/** The owner's card linked to a pot so its holders can freeze it: four digits and its status, never a number. */
 export const sharedPotCardSchema = z.object({
   cardId: z.string(),
   panTail: z.string(),
   status: z.enum(['active', 'frozen', 'closed']),
-  /** Who froze it; `operator` is the bank, and only the bank lifts that. */
   frozenBy: z.enum(['owner', 'holder', 'operator']).nullable(),
 });
 export const sharedPotsSchema = z.object({
@@ -65,7 +61,6 @@ export const sharedPotActivitySchema = z.object({
   at: z.string(),
 });
 
-/** One income sorter (BK-pots-03): whole basis points of each payment from another person into the person's own spaces. */
 export const sorterSchema = z.object({
   id: z.string(),
   assetId: z.string(),
@@ -79,22 +74,18 @@ export const sorterListSchema = z.object({
     z.object({ state: z.literal('set'), minCredit: money }),
     z.object({ state: z.literal('not_set'), code: z.literal('bank.sorter_terms_unset') }),
   ]),
-  /** Each leg names its space and says whether it was archived since: its share then stays in the account. */
   sorters: z.array(
     sorterSchema.extend({
       legs: z.array(z.object({ spaceId: z.string(), shareBp: z.number().int(), spaceName: z.string(), archived: z.boolean() })),
     }),
   ),
 });
-/** What one sorted payment came to: each split's amount and what became of it. */
 export const sorterRunSchema = z.object({
   id: z.string(),
   creditTransferId: z.string(),
   creditTxId: z.string(),
   creditAmount: money,
-  /** When the payment posted; `createdAt` is when it was sorted. */
   creditPostedAt: z.string(),
-  /** Recorded and not split: under the bank's smallest sorted payment, or no terms stood. */
   skippedReason: z.enum(['below_minimum', 'terms_unset']).nullable(),
   createdAt: z.string(),
   legs: z.array(
@@ -109,7 +100,6 @@ export const sorterRunSchema = z.object({
   ),
 });
 
-/** A space's goal and lock after its owner changed one (BK-pots-02). `unlocksAt` is an early unlock still waiting. */
 export const spaceLockStateSchema = z.object({
   id: z.string(),
   goalTarget: money.nullable(),
@@ -117,5 +107,3 @@ export const spaceLockStateSchema = z.object({
   unlocksAt: z.string().datetime({ offset: true }).nullable(),
   unlockRequestedAt: z.string().datetime({ offset: true }).nullable(),
 });
-
-/** This area's writes to svc-bank `bank.*`, composed into `bankWrites` in contracts.ts. */

@@ -4,17 +4,11 @@ import { rawBodyOf } from '@intafaced/contracts/raw-body';
 import { verifyServiceHeaders } from '@intafaced/contracts/service-auth';
 import { verifyServiceRequest } from '@intafaced/contracts/service-auth-http';
 
-/** Per-service keys (S2S v3) for an inbound door. Absent: the door keeps the shared secret alone. */
 export interface IdentityS2s {
   readonly verifier: ServiceVerifier;
   readonly mode: ServiceAuthMode;
 }
 
-/**
- * Who is calling this internal door. With keys wired, a key-signed call is named by its own key and never falls
- * back to the shared secret if it fails; in `keypair` mode a shared-secret call is refused. Without keys this is
- * exactly the old shared-secret check.
- */
 export function serviceOfRequest(
   req: FastifyRequest,
   secret: string | undefined,

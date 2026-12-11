@@ -44,7 +44,6 @@ import { withQuantSpan } from '../tracing.js';
 import { z } from 'zod';
 import { quantRefusal, toTrpc, runDetailOutput, accountField, missingStrategy, type QuantCore } from './core.js';
 
-/** Every call but `get` is mounted from its record (`@intafaced/contracts/quant-backtest-procedures`). */
 export function backtestRoutes(core: QuantCore) {
   const {
     deps,
@@ -166,7 +165,6 @@ export function backtestRoutes(core: QuantCore) {
         }
       }),
 
-    /** The published rate a bar backtest of this symbol charges, with the schedule version. Read only. */
     fee: mountRecord(
       QUANT_BACKTEST_FEE,
       async ({ input }) => {
@@ -181,22 +179,14 @@ export function backtestRoutes(core: QuantCore) {
       quantRefusal,
     ),
 
-    /** The simulated account's published margin rules (ENGINE RK-5), read only; a blank one reads null. */
-    // The venue's rules for the market, read from it now, and our warning beside them (J-algo-dev-02 #5).
     accountRules: mountRecord(QUANT_BACKTEST_ACCOUNT_RULES, ({ input }) => accountRulesFor(judgement.account, input.symbol), quantRefusal),
 
-    /**
-     * Runs a saved signal-rules version on the exchange's own closed bars (AL-backtest-01, AL-backtest-02). The run key
-     * is derived from everything that decides the result, so the same inputs read back the same stored run and a lost
-     * reply is answered by pressing Run again. A refusal before the engine stores no row.
-     */
     start: mountRecord(
       QUANT_BACKTEST_START,
       async ({ input, ctx }) =>
         withQuantSpan('quant.backtest.start', { language: 'rules' }, async () => {
           try {
             const accountId = accountOf(ctx, input.accountId);
-            // A key sends an Idempotency-Key; the same key for a different request runs nothing (J-algo-dev-14 #4).
             await claimKeyIdempotency(ctx as QuantContext, accountId, 'backtest.start', input, keyIdempotency, new Date(now()));
             const found = await strategies.get({ accountId, id: input.strategyId });
             const version = found && !found.deletedAt ? found.versions.find((row) => row.version === input.strategyVersion) : undefined;
@@ -212,22 +202,18 @@ export function backtestRoutes(core: QuantCore) {
               },
               fees,
               now(),
-              // The owner's out-of-sample criteria as they stand now: an operator's stored value wins over the boot one.
               { ...judgement, criteria: verdictCriteriaOf(await lifecycle.criteria(), judgement.criteria) },
             );
-            // What this request sent that only the service may set is named on the answer, also when it replays a run.
             const withRun = async (result: StoredBacktest) => {
               const row = await runs.replay(accountId, prepared.key);
               return presentBacktest({ ...result, ignoredInputs: [...prepared.ignoredInputs] }, row?.id ?? '');
             };
             const prior = await runs.replay(accountId, prepared.key);
             if (prior?.finished && prior.outcome === 'ok') {
-              // A stored result is read back, never run again; one that no longer reads is refused, not replaced.
               const stored = readStoredBacktest(prior.response);
               if (!stored) throw new QuantError(QUANT_RUN_IMMUTABLE, 'run — its stored result cannot be read; it is not run again');
               return withRun(stored);
             }
-            // Bars are read before the run row, so a history read that fails stores nothing and the same key can run later.
             const bars = await readWindowBars(prepared, history);
             const result = await trackRun(
               runs,
@@ -239,7 +225,6 @@ export function backtestRoutes(core: QuantCore) {
                 strategyVersion: version.version,
               },
               async () => {
-                // This run is one more variant: the account's earlier distinct runs of the family, and this one.
                 const earlier = await runs.variantCount({
                   userId: accountId,
                   strategyId: found.id,
@@ -274,7 +259,6 @@ export function backtestRoutes(core: QuantCore) {
       quantRefusal,
     ),
 
-    /** A stored bar backtest of the caller's own. Another account's run reads as not found. */
     result: mountRecord(
       QUANT_BACKTEST_RESULT,
       async ({ input, ctx }) => {
@@ -291,11 +275,6 @@ export function backtestRoutes(core: QuantCore) {
       quantRefusal,
     ),
 
-    /**
-     * Monte Carlo resampling of one finished bar backtest of the caller's (RC-algo-dev-04; J-algo-dev-16 #3): the
-     * owner's path count and fewest round trips, the caller's seed. Deterministic, so the same run, count and seed
-     * read back the same distribution every time; nothing is stored and nothing moves.
-     */
     monteCarlo: mountRecord(
       QUANT_BACKTEST_MONTE_CARLO,
       async ({ input, ctx }) => {
@@ -338,7 +317,6 @@ export function backtestRoutes(core: QuantCore) {
       quantRefusal,
     ),
 
-    /** The caller's own bar backtests, newest first, with label, version and outcome (AL-backtest-03). */
     history: mountRecord(
       QUANT_BACKTEST_HISTORY,
       async ({ input, ctx }) => {
@@ -372,10 +350,6 @@ export function backtestRoutes(core: QuantCore) {
       quantRefusal,
     ),
 
-    /**
-     * Names one of the caller's own runs. The same label again changes nothing; the run and its stored result are
-     * never touched. Another account's run reads as not found.
-     */
     rename: mountRecord(
       QUANT_BACKTEST_RENAME,
       async ({ input, ctx }) => {
@@ -396,7 +370,6 @@ export function backtestRoutes(core: QuantCore) {
       quantRefusal,
     ),
 
-    /** The print document of one of the caller's own bar backtests (AL-report-03), mounted from its record. Derived on read. */
     report: mountRecord(
       QUANT_BACKTEST_REPORT,
       async ({ input, ctx }) => {

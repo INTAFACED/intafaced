@@ -1,8 +1,3 @@
-//! Review steps, rubrics, and peer and self review, against a real Postgres: the port of
-//! `curriculum/peer-review.db.test.ts` (AC-assignments-03), assertion for assertion. The course, its outline and the
-//! enrolments are another slice's calls; they are written here as the rows those calls leave. Publishing a course is
-//! the authoring slice's call; the check it makes on review steps (`assertPeerCountsSet`) is this slice's and is called
-//! here as publishing calls it.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -155,7 +150,6 @@ impl Open {
     }
 }
 
-/// A free course with one text-only assignment, its brief saved; published with L, M, N and X enrolled unless asked.
 fn open_assignment(publish: bool, file: &str) -> Option<Open> {
     let db = TestDb::migrated()?;
     let mut c = db.client();
@@ -191,8 +185,6 @@ fn open_assignment(publish: bool, file: &str) -> Option<Open> {
 }
 
 impl Open {
-    /// The authoring slice's `setState(published)`: its review-step check first, then the course is published and the
-    /// learners enrol.
     fn publish(&self) -> Result<(), Refusal> {
         let mut c = self.db.client();
         peer::assert_peer_counts_set(&mut c, &self.course)?;
@@ -219,8 +211,6 @@ macro_rules! need {
         }
     };
 }
-
-// ── review steps on the founder console ─────────────────────────────────────────────────────────────────────────────
 
 #[test]
 fn steps_save_over_the_revision_read_keep_an_unchanged_rubric_and_write_a_new_one_for_other_criteria()
@@ -257,7 +247,6 @@ fn steps_save_over_the_revision_read_keep_an_unchanged_rubric_and_write_a_new_on
     )
     .unwrap();
     assert_ne!(at(&o.review(), "rubric.id"), at(&first, "rubric.id"));
-    // The first rubric stays as it was, for the reviews scored against it.
     let kept: String =
         o.db.client()
             .query_one(
@@ -321,15 +310,12 @@ fn a_step_with_no_rubric_or_two_criteria_of_one_name_refuses() {
     );
 }
 
-// ── peer and self review for learners ───────────────────────────────────────────────────────────────────────────────
-
 #[test]
 fn two_peers_then_the_self_review_never_my_own_work_and_a_waiting_list_while_too_few_handed_in() {
     let o = need!(open_assignment(true, "off"));
     o.steps(STEPS).unwrap();
     assert_eq!(at(&o.state(L).unwrap(), "stage"), s("hand_in_first"));
     o.hand_in(L, "L sizes by risk.", 0);
-    // Nobody else has handed in: L waits and is never handed their own work.
     let waiting = o.state(L).unwrap();
     assert_eq!(
         (
@@ -358,7 +344,6 @@ fn two_peers_then_the_self_review_never_my_own_work_and_a_waiting_list_while_too
     ] {
         assert_eq!(at(&one, &format!("task.{k}")), v, "{k}");
     }
-    // Reading again hands out nothing new.
     assert_eq!(at(&o.task(L), "id"), at(&one, "task.id"));
     let after_one = o.submit(&at(&one, "task"), &["1", "0.5"], L).unwrap();
     assert_eq!(
@@ -426,7 +411,6 @@ fn the_least_reviewed_work_goes_out_first_then_the_earliest_hand_in() {
     o.hand_in(M, "M", 1);
     o.hand_in(N, "N", 2);
     o.hand_in(X, "X", 3);
-    // X reviews first and gets M, the earliest; L then gets N, which nobody reviews yet.
     assert_eq!(at(&o.task(X), "text"), s("M"));
     o.hand_in(L, "L", 4);
     assert_eq!(at(&o.task(L), "text"), s("N"));
@@ -530,7 +514,6 @@ fn a_classmates_file_is_read_back_under_no_name_and_a_non_reviewer_or_a_bad_stor
     )
     .unwrap();
     let task = o.task(L);
-    // The reviewer sees that a file is there, never its name.
     assert_eq!(
         at(&task, "file"),
         jp(&format!(
@@ -570,7 +553,6 @@ fn the_waiting_list_counts_only_learners_with_no_work_free_and_a_withdrawn_assig
     .unwrap();
     o.hand_in(L, "L", 0);
     o.hand_in(M, "M", 1);
-    // Each could be handed the other's work at once: nobody waits, though nobody opened the page.
     assert_eq!(
         (
             at(&o.review(), "authorsShortOfReviews"),

@@ -1,7 +1,3 @@
-/**
- * U7 wire proof: `convert.quote` takes `quoteQty` (a spend) or `qty` (a base
- * amount) over the real tRPC door and hands the service exact bigints.
- */
 import { describe, expect, it, vi } from 'vitest';
 import Fastify from 'fastify';
 import { fastifyTRPCPlugin, type FastifyTRPCPluginOptions } from '@trpc/server/adapters/fastify';

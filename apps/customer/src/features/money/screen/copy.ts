@@ -1,8 +1,6 @@
 import { defineCopy } from '../../../shared/i18n';
 
-// English source only (UI-SPEC §4.4). Plain money words: no internal terms, none of the banned words.
 const messages = {
-  // Portfolio
   Money: 'Money',
   'Est. total value': 'Est. total value',
   'Hide balances': 'Hide balances',
@@ -145,9 +143,11 @@ const messages = {
   Tether: 'Tether',
   'USD Coin': 'USD Coin',
 
-  // Profit and loss
   'Profit and loss': 'Profit and loss',
   'Pnl indicator label': 'Indicator, not tax advice. It is worked out from your own trades and is not a tax form.',
+  'Pnl page words': 'What your trades made or lost.',
+  'Pnl indicator tag': 'Indicator, not tax advice',
+  'Open on the desk': 'Open on the desk',
   'Pnl method rule':
     'Each sale is matched against the lots you bought, one lot at a time, using the method you pick. The fee on a buy is inside the cost: you paid the full price and received the coins less the fee, so the average price includes it. Coins that arrived by deposit or transfer have no cost recorded, so a sale of them has no result.',
   'Matching method': 'Matching method',
@@ -260,7 +260,6 @@ const messages = {
   'Trading fees': 'Trading fees you paid:',
   'Trading fees rule': 'Already inside the results: a buy’s fee is part of its cost, and a sale’s fee comes off what it received.',
   'Trading fees unknown': 'Not known for every trade',
-  // Profit and loss over time (J-portfolio-05 #4 and #5)
   'Pnl over time': 'Profit and loss over time',
   'Pnl over time rule':
     'Each point is what this indicator said at that moment: the result of the sales made by then, plus what the coins you held then were worth at the last closed price, less their cost. Worked out under your saved choices.',
@@ -317,7 +316,6 @@ const messages = {
   'Breakdown rule':
     'The rows add up to the change over this range: the sales made in it, plus the change in what the coins held were worth less their cost. The change is not known when any coin’s part is not.',
   'Pnl days in zone': 'Days start at midnight in your time zone ({zone}).',
-  // Value over time and the change-in-value bridge (J-portfolio-05 #6 and #7)
   'Value over time': 'What your money was worth',
   'Value over time rule':
     'Each point is what your main account and Spaces held at that moment, valued at the last closed price. Dollar coins count as 1 USD. A moment when a coin you held had no price is missing, never zero.',
@@ -421,6 +419,10 @@ const messages = {
   'Residual incomplete': 'Part of your trade history could not be read, so earlier trades may be missing.',
 
   Activity: 'Activity',
+  'Activity lede': 'Every move and trade, in one list.',
+  'All activity': 'All activity',
+  'Statements and exports': 'Statements and exports',
+  Filters: 'Filters',
   'Profit and loss hint': 'What your trades have made or lost',
   All: 'All',
   Deposits: 'Deposits',
@@ -463,7 +465,6 @@ const messages = {
   'Searching your history': 'Looking further back…',
   'Loading activity': 'Loading your activity',
 
-  // What each kind of entry is called
   Deposit: 'Deposit',
   'Welcome test funds': 'Welcome test funds',
   'Received from {handle}': 'Received from @{handle}',
@@ -497,7 +498,6 @@ const messages = {
   'Order cancelled · nothing spent': 'Order cancelled · nothing spent',
   'In account {name}': 'Account: {name}',
 
-  // Activity search, filters and statement
   'Search activity': 'Search activity',
   'Search activity hint': 'Name, @handle, coin, amount or reference',
   'Money in or out': 'Money in or out',
@@ -532,7 +532,6 @@ const messages = {
   'No matches more body': 'Nothing in what is loaded so far. Load more to search further back.',
   'Searching further back': 'Searching further back…',
 
-  // One transaction
   Transaction: 'Transaction',
   'Back to activity': 'Back to activity',
   'Back to your money': 'Back to your money',
@@ -596,7 +595,6 @@ const messages = {
   Copied: 'Copied',
   'Report a problem': 'Report a problem',
   'Report a problem note': 'Support can look into any transaction on your account. Include the reference above.',
-  // A payment between two people is final once it completes: no Cancel, and a refund is a new payment back.
   'Refund sent note': 'This payment is complete and can’t be cancelled. To get it back, ask @{handle} to send you a refund.',
   'Refund sent link': 'Make a payment request',
   'Refund received note': 'This payment is complete and can’t be cancelled. To refund it, send it back to @{handle}.',
@@ -661,7 +659,6 @@ const assetNameKey = {
   USDC: 'USD Coin',
 } as const satisfies Record<string, keyof typeof messages>;
 
-/** The plain name for an asset we can name, else null (the ticker then stands alone). */
 export function assetName(asset: string, copy: Pick<ReturnType<typeof moneyCopy.useCopy>, 't'>): string | null {
   return asset in assetNameKey ? copy.t(assetNameKey[asset as keyof typeof assetNameKey]) : null;
 }

@@ -93,110 +93,125 @@
 <div class="desk-room">
 <div lang="en" style="display: contents;">
 <div class="pay-p2p">
-<div class="lt-room" data-template="flow" data-state="ready" data-mode="simple">
-<header class="lt-title-row">
-<div>
-<h1 class="lt-title">Person-to-person</h1>
+<div data-system="app" class="app-shell app-scope">
+<div class="app-grid">
+<div class="app-c12 app-pagehead app-only-l">
+<h1 class="app-title">Person-to-person</h1>
+<span class="app-label app-t2">Buy and sell crypto directly with other people. Crypto stays in escrow until payment is confirmed.</span>
 </div>
-</header>
-<div class="lt-room-section">
-<div data-testid="p2p-rooms">
-<nav class="lt-tabs" aria-label="P2P rooms" data-region="section-tabs">
-<a href="/p2p" class="lt-tab">Offers</a>
-<a href="/uc/order" class="lt-tab">Your orders</a>
-<a href="/uc/ad" class="lt-tab" aria-current="page">Your offers</a>
-<a href="/p2p/methods" class="lt-tab">Payment methods</a>
-<a href="/p2p/access" class="lt-tab">Trading access</a>
+<p class="app-lede app-only-p">Buy and sell crypto directly with other people. Crypto stays in escrow until payment is confirmed.</p>
+<div class="app-c12">
+<nav class="app-chips app-chips--scroll" aria-label="P2P rooms" data-testid="p2p-rooms">
+<a href="/p2p" class="app-chip">Offers</a>
+<a href="/uc/order" class="app-chip">Your orders</a>
+<a href="/uc/ad" class="app-chip" aria-current="page">Your offers</a>
+<a href="/p2p/methods" class="app-chip">Payment methods</a>
+<a href="/p2p/access" class="app-chip">Trading access</a>
 </nav>
 </div>
-</div>
-<div class="lt-body">
-<div class="lt-grid lt-grid-flow">
-<div class="lt-col-main">
-<section class="lt-region" data-region="step" aria-label="This step">
+<div class="app-c12 app-stack app-stack--col">
 <div lang="en" dir="ltr">
 <div tabindex="-1" aria-label="P2P offers">
-<section data-testid="pay-section">
-<h2>Your offers</h2>
-<p class="lt-hint">Your active offers on the board. Your paused offers are listed below them.</p>
-<div class="lt-actions">
-<a class="lt-link lt-link-alone" href="/uc/ad/create">
+<section class="app-panel">
+<div class="app-panel__head">
+<h2 class="app-head">Your offers</h2>
+<span class="app-p2p-headlinks">
+<a class="app-link" href="/uc/ad/create">
 <span lang="en" dir="ltr" data-i18n="pay.surface.createOffer">Create offer</span>
-<span class="lt-arrow lt-arrow-go" aria-hidden="true">
-</span>
 </a>
+<button type="button" class="app-link">
+<span lang="en" dir="ltr" data-i18n="pay.p2p.offer.refreshMarket">Refresh offers</span>
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="m9.5 6 6 6-6 6">
+</path>
+</svg>
+</button>
+</span>
 </div>
-<details class="lit-fold">
-<summary>
-<span data-part="title">
+<p class="app-pline app-pline--top">Your active offers on the board. Your paused offers are listed below them.</p>
+<form class="app-filters app-p2p-filters" data-testid="pay-filters" aria-label="Filters">
+<span class="app-p2p-filters__name app-label app-t2">
 <span lang="en" dir="ltr" data-i18n="pay.p2p.offer.filters">Filters</span>
 </span>
-<span data-part="mark" aria-hidden="true">
-</span>
-</summary>
-<div data-part="body">
-<form class="lt-field-row p2p-toolbar" data-testid="pay-filters">
-<div class="lit-field-control">
-<label for="_r_3_">Asset</label>
-<input maxlength="16" id="_r_3_" data-slot="input" value="">
+<div class="app-field">
+<label class="app-field__k" for="_r_3_">Asset</label>
+<select id="_r_3_" class="app-field__in">
+<option value="">All assets</option>
+<option value="USDT">USDT</option>
+<option value="USDC">USDC</option>
+</select>
 </div>
-<label class="lt-field">
-<span id="_r_4_-label">
+<div class="app-field">
+<label class="app-field__k" for="_r_4_">
 <span lang="en" dir="ltr" data-i18n="pay.surface.fiatCurrency">Fiat currency</span>
-</span>
-<select aria-labelledby="_r_4_-label">
+</label>
+<select id="_r_4_" class="app-field__in">
 <option value="">All currencies</option>
 </select>
-</label>
-<label class="lt-field">
-<span id="_r_5_-label">
+</div>
+<div class="app-field">
+<label class="app-field__k" for="_r_5_">
 <span lang="en" dir="ltr" data-i18n="pay.surface.makerSide">Maker side</span>
-</span>
-<select aria-labelledby="_r_5_-label">
+</label>
+<select id="_r_5_" class="app-field__in">
 <option value="">Buy and sell</option>
 <option value="sell">Selling asset</option>
 <option value="buy">Buying asset</option>
 </select>
-</label>
-<label class="lt-field">
-<span id="_r_6_-label">Payment method</span>
-<select aria-labelledby="_r_6_-label">
+</div>
+<div class="app-field">
+<label class="app-field__k" for="_r_6_">Payment method</label>
+<select id="_r_6_" class="app-field__in">
 <option value="">Any method</option>
 </select>
-</label>
-<div class="lit-field-control">
-<label for="_r_7_">Amount in fiat</label>
-<input inputmode="decimal" maxlength="40" id="_r_7_" data-slot="input" value="">
 </div>
-<label class="lt-field">
-<span id="_r_8_-label">Sort</span>
-<select aria-labelledby="_r_8_-label">
+<div class="app-field">
+<label class="app-field__k" for="_r_7_">Amount in fiat</label>
+<input inputmode="decimal" maxlength="40" id="_r_7_" class="app-field__in" value="">
+</div>
+<div class="app-field">
+<label class="app-field__k" for="_r_8_">Sort</label>
+<select id="_r_8_" class="app-field__in">
 <option value="price_asc">Price: lowest first</option>
 <option value="price_desc">Price: highest first</option>
 </select>
-</label>
-<button type="submit" class="lit-button" data-slot="button" data-variant="secondary" data-tone="secondary" data-size="md">
+</div>
+<button type="submit" class="app-key app-key--line">
 <span lang="en" dir="ltr" data-i18n="pay.surface.applyFilters">Apply filters</span>
 </button>
 </form>
-<div lang="und">
-<div class="lt-refusal" data-refusal="refused" role="status">
-<h3 class="lt-refusal-title">Can’t connect right now</h3>
-<p class="lt-refusal-body">
+<div lang="und" data-refusal="refused">
+<div class="app-fail" role="alert">
+<span class="app-fail__lead" aria-hidden="true">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M12 3.2a8.8 8.8 0 1 1 0 17.6 8.8 8.8 0 0 1 0-17.6zM12 7.5v5.5M12 16v.5">
+</path>
+</svg>
+</span>
+<span class="app-fail__main">
+<span class="app-fail__name">Can’t connect right now</span>
+<span class="app-fail__sub">
 <span>No services run in the look gate.</span>
-</p>
-<button type="button" class="lit-button" data-slot="button" data-variant="secondary" data-tone="secondary" data-size="md">Try again</button>
+</span>
+</span>
+<button type="button" class="app-key app-key--line">Try again</button>
 </div>
 </div>
-</div>
-</details>
-<div lang="und">
-<div class="lt-refusal" data-refusal="refused" role="status">
-<h3 class="lt-refusal-title">Can’t connect right now</h3>
-<p class="lt-refusal-body">
+<div lang="und" data-refusal="refused">
+<div class="app-fail" role="alert">
+<span class="app-fail__lead" aria-hidden="true">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M12 3.2a8.8 8.8 0 1 1 0 17.6 8.8 8.8 0 0 1 0-17.6zM12 7.5v5.5M12 16v.5">
+</path>
+</svg>
+</span>
+<span class="app-fail__main">
+<span class="app-fail__name">Can’t connect right now</span>
+<span class="app-fail__sub">
 <span>No services run in the look gate.</span>
-</p>
-<button type="button" class="lit-button" data-slot="button" data-variant="secondary" data-tone="secondary" data-size="md">Try again</button>
+</span>
+</span>
+<button type="button" class="app-key app-key--line">Try again</button>
 </div>
 </div>
 <section class="lt-stack" aria-label="Paused offers" data-testid="paused-offers">
@@ -280,38 +295,16 @@
 </button>
 </div>
 </section>
-<p class="lt-hint">
+<p class="app-pline app-pline--ruled app-ruled">
 <span lang="en" dir="ltr" data-i18n="pay.p2p.offer.window">Showing open offers. Paused and older offers aren’t listed. Your own offers are marked “Your offer”; you can’t place orders on them.</span>
 </p>
-<button type="button" class="lit-button" data-slot="button" data-variant="ghost" data-tone="quiet" data-size="md">
-<span lang="en" dir="ltr" data-i18n="pay.p2p.offer.refreshMarket">Refresh offers</span>
-</button>
-<details class="lit-fold">
-<summary>
-<span data-part="title">
+<details class="app-p2p-known">
+<summary class="app-link">
 <span lang="en" dir="ltr" data-i18n="pay.p2p.offer.known">Open a specific offer</span>
-</span>
-<span data-part="mark" aria-hidden="true">
-</span>
 </summary>
-<div data-part="body">
-<form class="lt-stack">
-<div class="lit-field-control">
-<label for="_r_9_">Offer ID</label>
-<input maxlength="36" id="_r_9_" data-slot="input" value="">
-</div>
-<button type="submit" class="lit-button" data-slot="button" data-variant="secondary" data-tone="secondary" data-size="md">
-<span lang="en" dir="ltr" data-i18n="pay.p2p.offer.inspect">Inspect current offer</span>
-</button>
-</form>
-</div>
 </details>
 </section>
 </div>
-</div>
-</section>
-</div>
-<div class="lt-col-side">
 </div>
 </div>
 </div>

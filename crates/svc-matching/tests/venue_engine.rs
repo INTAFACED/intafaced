@@ -1,38 +1,3 @@
-//! The venue slice's engine switches, proven with the TypeScript's own tests ported test for test: `halt.test.ts`,
-//! `halt-since.test.ts`, `venue-kill.test.ts`, `prelaunch.test.ts`, `expire.test.ts` and the switch parts of
-//! `rulebook-refuse.test.ts` (all under `services/svc-matching/src/engine/`). Each test is named after the TypeScript
-//! `it` it ports, prefixed with its file's topic.
-//!
-//! [`MatchingEngine::switch`] is each switch as `index.ts` composes it, outermost first: `cod-fence.ts` on the four
-//! halts (two distinct operators; it installs last), `rulebook-refuse.ts` on the halts, the expiry and the delisting
-//! (the operator, then the evidence, or a delisting's policy), then the base engine (two distinct operators on every
-//! market switch). Most TypeScript files here run another composition (`halt`, `prelaunch` and `expire` the bare
-//! engine, `halt-since` and `venue-kill` cod-fence over it, `rulebook-refuse` only its own gate over it), so the port
-//! asserts what the composed switch answers, which is not a difference of the Rust:
-//!
-//! - every switch these tests make carries an evidence ref and a delisting policy ([`cmd`]), which the bare engine
-//!   ignores; a refusal the TypeScript asserts for a missing or same confirming operator is then the composed
-//!   switch's too (`missing_operator`), and not the evidence or policy gate's;
-//! - `rulebook-refuse.test.ts` names one operator where it means to reach the evidence gate of a halt; composed,
-//!   cod-fence would refuse that first, so the port adds a distinct confirming operator there. Its single-operator
-//!   `haltAll` is accepted in that file; composed it refuses `missing_operator`, so the port asserts that, then halts
-//!   the venue with a confirming operator. Its delisting keeps one operator: cod-fence does not wrap `delist`;
-//! - `null` and `undefined` entries of `evidenceRefs` are not text and count as no evidence there; `evidence_refs` here
-//!   holds only text, so they are dropped (held by the type).
-//!
-//! The TypeScript replay helpers (`replay`, `replayHaltedMarkets`, `replayHaltedSince`, `replayVenueHalted`,
-//! `replayVenueHaltedSince`, `replayPrelaunchMarkets`, `replayExpiredMarkets`, `replayDelistedMarkets`) are the
-//! engine's cold start here: a fresh engine on a copy of the journal, recovered, read through `flags`, `halted_since`,
-//! `venue_halted_since` and `has_market`. `replayHaltedSince` keeps a market whose first halt time is unreadable with a
-//! null time; here that is a halted market whose `halted_since` is none.
-//!
-//! Not ported:
-//! - `rulebook-refuse.test.ts`, "listMarket permissionless refuses; hasMarket false; no invented book": `listMarket`
-//!   is an engine call no door reaches, and this slice does not port it.
-//! - `reduce-only.test.ts` (8 tests) and `post-only.test.ts` (6 tests): they test the book's reduce-only and post-only
-//!   orders, not the market modes, and are already ported test for test in `tests/order_rules.rs` (the book slice).
-//!   The market modes' own tests (`reduce-only-market.test.ts`, `post-only-market.test.ts`) are in
-//!   `tests/engine_calls.rs`.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -79,10 +44,7 @@ fn ms(iso: &str) -> i64 {
     zod_datetime(iso, false).unwrap().0
 }
 
-// ── the clock ───────────────────────────────────────────────────────────
-
 thread_local! {
-    /// `halt-since`'s movable clock; each test runs on its own thread.
     static NOW: Cell<i64> = Cell::new(ms("2026-10-30T10:00:00.000Z"));
 }
 
@@ -90,14 +52,10 @@ fn now() -> i64 {
     NOW.with(Cell::get)
 }
 
-/// `at(iso)`: move the clock.
 fn at(iso: &str) {
     NOW.with(|c| c.set(ms(iso)));
 }
 
-// ── engines ─────────────────────────────────────────────────────────────
-
-/// `new MatchingEngine({ journal, bus, snapshotEvery: 0, clock? })`.
 fn engine_on(journal: MemoryJournal, clocked: bool) -> MatchingEngine {
     MatchingEngine::new(EngineParts {
         journal: Box::new(journal),
@@ -123,7 +81,6 @@ fn copy_journal(engine: &MatchingEngine) -> MemoryJournal {
     journal
 }
 
-/// `new MatchingEngine({ journal, bus: new MemoryEventBus(...), snapshotEvery: 0 }).recover()`.
 fn reboot(engine: &MatchingEngine) -> MatchingEngine {
     let mut next = engine_on(copy_journal(engine), false);
     next.recover().unwrap();
@@ -138,9 +95,6 @@ fn last_record(engine: &MatchingEngine) -> Json {
     engine.journal().read().unwrap().last().unwrap().0.clone()
 }
 
-// ── switches ────────────────────────────────────────────────────────────
-
-/// A switch's command as the TypeScript writes it, plus the evidence and delisting policy the composed gate asks.
 fn cmd(operator: Option<&str>, confirm: Option<&str>) -> SwitchCmd {
     SwitchCmd {
         operator_id: operator.map(str::to_owned),
@@ -151,12 +105,10 @@ fn cmd(operator: Option<&str>, confirm: Option<&str>) -> SwitchCmd {
     }
 }
 
-/// `{ operatorId: 'ops-1', confirmOperatorId: 'ops-2' }`.
 fn ops12() -> SwitchCmd {
     cmd(Some("ops-1"), Some("ops-2"))
 }
 
-/// `{ operatorId: 'ops-2', confirmOperatorId: 'ops-3' }`.
 fn ops23() -> SwitchCmd {
     cmd(Some("ops-2"), Some("ops-3"))
 }
@@ -168,8 +120,6 @@ fn sw(engine: &mut MatchingEngine, s: Switch, market: &str, c: &SwitchCmd) -> Sw
 fn code(r: &SwitchResult) -> &str {
     &r.rejected.as_ref().unwrap().code
 }
-
-// ── orders ──────────────────────────────────────────────────────────────
 
 fn order(id: &str, side: Side, qty: &str, price: &str) -> EngineOrder {
     EngineOrder::new(
@@ -195,7 +145,6 @@ fn submit(
         .unwrap()
 }
 
-/// `{ orderId, expectedVersion: 1, qty: parseAmount('2') }`.
 fn amend_qty_2(engine: &mut MatchingEngine, order_id: &str) -> AmendResult {
     engine
         .amend(
@@ -215,8 +164,6 @@ fn sub_code(r: &SubmitResult) -> &str {
     &r.rejected.as_ref().unwrap().code
 }
 
-// ── JSON reads ──────────────────────────────────────────────────────────
-
 fn arr<'a>(j: &'a Json, k: &str) -> &'a [Json] {
     match j.get(k) {
         Some(Json::Array(v)) => v,
@@ -235,15 +182,12 @@ fn state(engine: &MatchingEngine) -> Json {
     engine.existing_book(MARKET).unwrap().to_state()
 }
 
-/// `engine.book(MARKET).toState().asks[0].orders[0].orderId`.
 fn first_ask_id(engine: &MatchingEngine) -> String {
     text(
         &arr(&arr(&state(engine), "asks")[0], "orders")[0],
         "orderId",
     )
 }
-
-// ═══ halt.test.ts ═══════════════════════════════════════════════════════
 
 mod halt {
     use super::*;
@@ -452,7 +396,6 @@ mod halt {
             Some(MISSING_OPERATOR)
         );
         assert_eq!(c(Some("ops-1"), Some("ops-2")), None);
-        // `readConfirmOperatorId` is the same reader as the operator's here.
         assert_eq!(read_operator_id(None), None);
         assert_eq!(
             read_operator_id(Some("  ops-2  ")).as_deref(),
@@ -480,8 +423,6 @@ mod halt {
         assert_eq!(c(" ops-1 ", " ops-2 "), None);
     }
 }
-
-// ═══ halt-since.test.ts ═════════════════════════════════════════════════
 
 mod halt_since {
     use super::*;
@@ -590,7 +531,6 @@ mod halt_since {
         let mut recovered = engine_on(journal, false);
         recovered.recover().unwrap();
 
-        // `[[MARKET, null]]`: the market is halted and its start stays unknown.
         assert!(recovered.flags(MARKET).halted);
         assert_eq!(recovered.halted_since(MARKET), None);
         assert!(!recovered.flags(OTHER).halted);
@@ -598,7 +538,6 @@ mod halt_since {
         assert_eq!(recovered.venue_halted_since(), None);
     }
 
-    /// What `GET /markets` answers, past the caller check.
     fn markets_door(engine: &mut MatchingEngine) -> Json {
         let route = ROUTES
             .iter()
@@ -645,8 +584,6 @@ mod halt_since {
         );
     }
 }
-
-// ═══ venue-kill.test.ts ═════════════════════════════════════════════════
 
 mod venue_kill {
     use super::*;
@@ -873,8 +810,6 @@ mod venue_kill {
         assert_eq!(jlen(&engine), before);
     }
 }
-
-// ═══ prelaunch.test.ts ══════════════════════════════════════════════════
 
 mod prelaunch {
     use super::*;
@@ -1128,8 +1063,6 @@ mod prelaunch {
         assert_eq!(jlen(&engine), before);
     }
 }
-
-// ═══ expire.test.ts ═════════════════════════════════════════════════════
 
 mod expire {
     use super::*;
@@ -1435,12 +1368,9 @@ mod expire {
     }
 }
 
-// ═══ rulebook-refuse.test.ts (the switches) ═════════════════════════════
-
 mod rulebook_refuse {
     use super::*;
 
-    /// A command as the TypeScript writes it, with nothing added.
     fn bare(operator: Option<&str>, confirm: Option<&str>) -> SwitchCmd {
         SwitchCmd {
             operator_id: operator.map(str::to_owned),
@@ -1459,13 +1389,11 @@ mod rulebook_refuse {
         c
     }
 
-    /// `['', '   ', '\t', '\n', null, undefined]`, its text entries.
     const BLANK_REFS: [&str; 4] = ["", "   ", "\t", "\n"];
 
     #[test]
     fn rulebook_refuse_halt_without_evidence_refuses_market_not_halted() {
         let mut engine = build();
-        // `{ operatorId: 'ops-1' }`, with the confirming operator cod-fence asks first.
         let halt = sw(
             &mut engine,
             Switch::Halt,
@@ -1590,8 +1518,6 @@ mod rulebook_refuse {
         assert!(engine.flags(MARKET).halted);
         assert_eq!(jlen(&engine), halted_length);
 
-        // `{ operatorId: 'ops-1', evidenceRefs: ['', '  venue-ticket  ', null] }`: accepted by the TypeScript file's
-        // engine, which has no cod-fence; composed, cod-fence asks a second operator first.
         let one_operator = sw(
             &mut engine,
             Switch::HaltAll,

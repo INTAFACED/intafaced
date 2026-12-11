@@ -1,11 +1,3 @@
-//! svc-agents' own ledger client against this door: the Rust `LedgerHttp` (`crates/svc-agents/src/metering/ports.rs`)
-//! signs each window's charge as svc-agents and sends it to `/trpc/postRecipe` on a real Rust svc-ledger over a fresh
-//! Postgres book (`support`), and gets its receipt. Without a URL it skips; with `REQUIRE_POSTGRES=1` it fails.
-//!
-//! The door is mounted as at launch: per-service keys in `keypair` mode, the body bound, svc-agents' own key, and the
-//! custody layer off, where the window is earned and collected (`chargeEarn`, `chargeCollect`) and the custodial
-//! `feeCharge` is refused; then with the custody layer on, where the fee charge books. Only the HTTP transport is in
-//! process (`Fetch` hands the request to the door): the signing, the body, the door and the book are the real ones.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -33,7 +25,6 @@ const USER: &str = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
 const BUSINESS: &str = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
 const SESSION: &str = "cccccccc-cccc-4ccc-8ccc-cccccccccccc";
 
-/// The wire, in process: each request is handed to the door as the server hands it one.
 struct DoorFetch(Arc<Kit>);
 
 impl Fetch for DoorFetch {
@@ -62,7 +53,6 @@ impl Fetch for DoorFetch {
     }
 }
 
-/// The door over a fresh book, and svc-agents' client to it, signed with svc-agents' own key (`main.rs`).
 fn wired(custody_on: bool) -> Option<(TestDb, Arc<Kit>, LedgerHttp)> {
     let db = migrated()?;
     let kit = Arc::new(Kit::new(
@@ -139,12 +129,10 @@ fn a_window_earned_then_collected_gets_the_ledgers_receipt_for_each_once_under_i
     assert_eq!(k.tx(&earn().idempotency_key()).unwrap().0, earned);
     let collected = ledger.post_recipe(&collect()).unwrap();
     assert_eq!(k.tx(&collect().idempotency_key()).unwrap().0, collected);
-    // A retry (the receipt was lost on the way back) is the same transaction, booked once.
     assert_eq!(ledger.post_recipe(&earn()).unwrap(), earned);
     assert_eq!(ledger.post_recipe(&collect()).unwrap(), collected);
     assert_eq!(k.rows(&earn().idempotency_key()), 1);
     assert_eq!(k.rows(&collect().idempotency_key()), 1);
-    // Revenue up by the window; the business owes nothing after the collect; the partner's reserve holds it as ours.
     assert_eq!(k.bal(&account("house", "fees:agents", "USDC")), "0.25");
     assert_eq!(
         k.bal(&account(
@@ -158,7 +146,6 @@ fn a_window_earned_then_collected_gets_the_ledgers_receipt_for_each_once_under_i
         k.bal(&account("treasury", "partner-reserve:reserve-a", "USDC")),
         "-0.25"
     );
-    // The member whose run it was is named on the earn.
     let (_, meta) = k.tx(&earn().idempotency_key()).unwrap();
     assert_eq!(
         meta.get("memberUserId"),
@@ -201,7 +188,6 @@ fn with_the_custody_layer_on_the_fee_charge_books_from_the_persons_balance_and_g
     let Some((_db, k, ledger)) = wired(true) else {
         return;
     };
-    // 100 USDT deposited to USER by the engine, as the binding tests fund it.
     k.engine(&fx(&["callerBinding", "funded"]));
     let tx = ledger.post_recipe(&fee("USDT")).unwrap();
     assert_eq!(k.tx(&fee("USDT").idempotency_key()).unwrap().0, tx);

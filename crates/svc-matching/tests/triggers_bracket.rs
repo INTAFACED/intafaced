@@ -36,7 +36,6 @@ fn f(x: Amount) -> String {
     format_amount(x)
 }
 
-/// What `order(spec)` in bracket.test.ts takes; the rest defaults the way it defaults.
 #[derive(Default, Clone)]
 struct Spec {
     id: &'static str,
@@ -104,7 +103,6 @@ impl Spec {
         self.stop_loss_order_id = Some(v);
         self
     }
-    /// The bracket most tests name: `bracket: true`, the two exit prices, and `TP`/`SL` as the exit ids.
     fn exits(self, take_profit: &'static str, stop_loss: &'static str) -> Spec {
         self.bracket()
             .tp(take_profit)
@@ -114,7 +112,6 @@ impl Spec {
     }
 }
 
-/// `order(spec)`: the type is market when no price is named, limit otherwise; the account defaults to `desk`.
 fn order(s: &Spec) -> EngineOrder {
     let ty = s.ty.unwrap_or(if s.price.is_none() {
         OrderType::Market
@@ -153,8 +150,6 @@ fn submit(book: &mut OrderBook, s: Spec) -> SubmitResult {
     book.submit(&order(&s), None)
 }
 
-// ── toState readers ────────────────────────────────────────────────────
-
 fn arr(j: &Json) -> Vec<Json> {
     match j {
         Json::Array(v) => v.clone(),
@@ -170,7 +165,6 @@ fn st(j: &Json, key: &str) -> Option<String> {
     }
 }
 
-/// `toState()[side].flatMap((level) => level.orders)`.
 fn rests(book: &OrderBook, side: &str) -> Vec<Json> {
     arr(book.to_state().get(side).unwrap())
         .iter()
@@ -187,17 +181,14 @@ fn find(rows: Vec<Json>, order_id: &str) -> Option<Json> {
         .find(|row| st(row, "orderId").as_deref() == Some(order_id))
 }
 
-/// `toState().stops.find((row) => row.orderId === id)?.qty`.
 fn stop_qty(book: &OrderBook, order_id: &str) -> Option<String> {
     find(stops(book), order_id).and_then(|row| st(&row, "qty"))
 }
 
-/// `toState().asks.flatMap(...).find((row) => row.orderId === id)?.remaining`.
 fn ask_remaining(book: &OrderBook, order_id: &str) -> Option<String> {
     find(rests(book, "asks"), order_id).and_then(|row| st(&row, "remaining"))
 }
 
-/// `toState().positions?.find((row) => row.accountId === account)`.
 fn position(book: &OrderBook, account: &str) -> Option<Json> {
     book.to_state()
         .get("positions")
@@ -207,12 +198,10 @@ fn position(book: &OrderBook, account: &str) -> Option<Json> {
         .find(|row| st(row, "accountId").as_deref() == Some(account))
 }
 
-/// `toState().positions?.find(...)?.qty`.
 fn position_qty(book: &OrderBook, account: &str) -> Option<String> {
     position(book, account).and_then(|row| st(&row, "qty"))
 }
 
-/// `liveIds`: every resting bid, ask and stop, sorted.
 fn live_ids(book: &OrderBook) -> Vec<String> {
     let mut ids: Vec<String> = rests(book, "bids")
         .iter()
@@ -234,7 +223,6 @@ fn touches(fill: &Fill, order_id: &str) -> bool {
     fill.maker_order_id == order_id || fill.taker_order_id == order_id
 }
 
-/// `filledQty`: the summed quantity of the fills that touch the order.
 fn filled_qty(fills: &[Fill], order_id: &str) -> String {
     f(fills
         .iter()
@@ -243,7 +231,6 @@ fn filled_qty(fills: &[Fill], order_id: &str) -> String {
         .sum())
 }
 
-/// The result's fills, then each triggered stop's.
 fn every_fill(result: &SubmitResult) -> Vec<Fill> {
     let mut out = result.fills.clone();
     for t in &result.triggered {
@@ -252,12 +239,10 @@ fn every_fill(result: &SubmitResult) -> Vec<Fill> {
     out
 }
 
-/// `tradedQty`: `filledQty` over the result's fills and each triggered stop's.
 fn traded_qty(result: &SubmitResult, order_id: &str) -> String {
     filled_qty(&every_fill(result), order_id)
 }
 
-/// `cancellations.map((row) => [row.orderId, row.reason])`.
 fn cancels(result: &SubmitResult) -> Vec<(String, String)> {
     result
         .cancellations
@@ -619,7 +604,6 @@ fn a_resting_entry_that_fills_across_submits_arms_both_children_for_the_size_it_
     assert!(!has(&live_ids(&book), TP));
     assert!(!has(&live_ids(&book), SL));
 
-    // One unit never trades. The original order is 4; the book now holds 2.
     let cut = book.amend(
         &EngineAmend {
             order_id: ENTRY.to_owned(),
@@ -642,7 +626,6 @@ fn a_resting_entry_that_fills_across_submits_arms_both_children_for_the_size_it_
     assert!(rest.accepted);
     assert_eq!(filled_qty(&rest.fills, ENTRY), "2");
     assert!(!has(&live_ids(&book), ENTRY));
-    // Traded 1 then 2. Not the original 4, and not the last slice of 2.
     assert_eq!(stop_qty(&book, SL), Some("3".to_owned()));
     assert_eq!(ask_remaining(&book, TP), Some("3".to_owned()));
 }
@@ -858,11 +841,8 @@ fn plain_gtc_does_not_rest_a_bracket() {
     assert_eq!(live_ids(&book), sorted(&[ENTRY]));
 }
 
-/// The TypeScript calls the five read helpers directly; the Rust inlines them in the bracket's submit, so each answer
-/// is read from what submit does with that input (see the header).
 #[test]
 fn read_helpers_treat_missing_and_zero_as_not_set() {
-    // `wantsBracket({})` is false: an order with no bracket flag rests plainly, with no exits armed after it trades.
     let mut book = OrderBook::new("BTC/USDT");
     let plain = submit(&mut book, spec(ENTRY, Side::Buy, "1").price("100"));
     assert!(plain.accepted);
@@ -872,7 +852,6 @@ fn read_helpers_treat_missing_and_zero_as_not_set() {
     );
     assert_eq!(live_ids(&book), Vec::<String>::new());
 
-    // `wantsBracket({ bracket: true })` is true: the bracket's own refusals run.
     let mut book = OrderBook::new("BTC/USDT");
     let flagged = submit(
         &mut book,
@@ -883,8 +862,6 @@ fn read_helpers_treat_missing_and_zero_as_not_set() {
         Some("missing_stop_price")
     );
 
-    // `readEntry({})`, `readEntry({ price: null })` and `readEntry({ price: 0 })` are null, so `entryRefuse` on a
-    // limit refuses, and its message names the invented trigger.
     for price in [None, Some("0")] {
         let mut book = OrderBook::new("BTC/USDT");
         let mut s = spec(ENTRY, Side::Buy, "1")
@@ -902,7 +879,6 @@ fn read_helpers_treat_missing_and_zero_as_not_set() {
         );
     }
 
-    // `readEntry({ price: 100 })` is 100: the entry rests at 100.
     let mut book = OrderBook::new("BTC/USDT");
     let entry = submit(
         &mut book,
@@ -911,8 +887,6 @@ fn read_helpers_treat_missing_and_zero_as_not_set() {
     assert!(entry.accepted);
     assert_eq!(entry.resting.as_ref().map(|r| r.price), Some(a("100")));
 
-    // `readEntry({ type: 'market' })` is null and `entryRefuse({ type: 'market' })` is null: a market entry needs no
-    // price and is not refused for one.
     let mut book = OrderBook::new("BTC/USDT");
     submit(
         &mut book,
@@ -927,7 +901,6 @@ fn read_helpers_treat_missing_and_zero_as_not_set() {
     assert!(market.accepted);
     assert!(market.rejected.is_none());
 
-    // `takeProfitRefuse(null)` and `stopLossRefuse(null)` refuse with the invented trigger named.
     let mut book = OrderBook::new("BTC/USDT");
     let no_tp = submit(
         &mut book,
@@ -954,7 +927,6 @@ fn read_helpers_treat_missing_and_zero_as_not_set() {
             .contains("invent a trigger")
     );
 
-    // `takeProfitRefuse(110)` and `stopLossRefuse(90)` are null: both set, the bracket is accepted.
     let both = submit(
         &mut book,
         spec(ENTRY, Side::Buy, "1").price("100").exits("110", "90"),

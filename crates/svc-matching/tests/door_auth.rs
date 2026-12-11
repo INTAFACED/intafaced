@@ -1,7 +1,3 @@
-//! Who may call the doors, ported from the TypeScript service's `router.test.ts` (order writes and the reconciliation
-//! routes require service credentials), `operator-bind.router.test.ts` (every approval-gated venue door binds its
-//! approval to the venue's operators) and `service-keys.test.ts` (the doors under per-service keys). Each test drives the
-//! real door over a real engine; "the engine is never called" is read off the engine's journal and its resting orders.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -35,7 +31,6 @@ const SECRET: &str = "matching-internal-service-secret-32c";
 const MARKET: &str = "BTC-USDT";
 const ORDER: &str = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
 
-/// The door's clock is the real one, so the shared-secret and key-signed headers (signed now) are fresh.
 fn now_ms() -> i64 {
     system_seconds() * 1000
 }
@@ -82,12 +77,9 @@ fn stub() -> Box<dyn Approvals> {
     })
 }
 
-/// `registerRoutes(app, engine, SECRET, { bodyBind })`.
 fn mount(body_bind: BodyBind) -> MatchingDoor {
     door_full(body_bind, None, stub(), "ops-1, ops-confirm")
 }
-
-// ── requests ────────────────────────────────────────────────────────────
 
 struct Answer {
     status: u16,
@@ -112,7 +104,6 @@ fn send(
     payload: &str,
     headers: &[(String, String)],
 ) -> Answer {
-    // A bodyless call sends no content type, as `app.inject` sends none without a payload.
     let mut all: Vec<(String, String)> = if payload.is_empty() {
         Vec::new()
     } else {
@@ -133,12 +124,10 @@ fn send(
     }
 }
 
-/// `serviceAuthHeadersForBody(service, SECRET, body)`: v2, the body bound by its digest.
 fn v2(service: &str, body: &str) -> Headers {
     legacy_headers(service, SECRET, body, system_seconds()).unwrap()
 }
 
-/// `serviceAuthHeaders(service, SECRET)`: v1, which binds no body.
 fn v1(service: &str) -> Headers {
     let ts = system_seconds().to_string();
     let mut mac = Hmac::<Sha256>::new_from_slice(SECRET.as_bytes()).unwrap();
@@ -160,7 +149,6 @@ fn strs(items: &[&str]) -> Json {
     Json::Array(items.iter().map(|s| Json::str(*s)).collect())
 }
 
-/// `createMarketLifecycleAdmissionProof(snapshot, action)` with these allowed actions.
 fn proof(action: &str, allowed: &[&str], transition: &str) -> Json {
     let at = "2026-08-24T16:00:00.000Z";
     let snapshot = Json::obj([
@@ -196,7 +184,6 @@ fn proof(action: &str, allowed: &[&str], transition: &str) -> Json {
     ])
 }
 
-/// `validSubmit`: a GTC limit buy of 1.5 at 30000.
 fn submit_body(qty: &str, transition: &str) -> String {
     Json::obj([
         ("orderId", Json::str(ORDER)),
@@ -218,7 +205,6 @@ fn valid_submit() -> String {
     submit_body("1.5", "test.transition")
 }
 
-/// `validAmend`.
 fn amend_body() -> String {
     Json::obj([
         ("expectedVersion", Json::int(1)),
@@ -253,7 +239,6 @@ fn amend(door: &MatchingDoor, headers: &[(String, String)], payload: &str) -> An
     send(door, "PATCH", &order_url(), payload, headers)
 }
 
-/// The journal's record kinds: what the engine was asked to do.
 fn kinds(door: &MatchingDoor) -> Vec<String> {
     door.engine()
         .journal()
@@ -268,7 +253,6 @@ fn resting(door: &MatchingDoor) -> usize {
     door.engine().resting_order_count()
 }
 
-/// The engine was never asked to do anything.
 fn untouched(door: &MatchingDoor) {
     assert!(
         kinds(door).is_empty(),
@@ -277,7 +261,6 @@ fn untouched(door: &MatchingDoor) {
     );
 }
 
-/// A door with ORDER resting on the book, placed by a signed svc-trade.
 fn with_resting(body_bind: BodyBind) -> MatchingDoor {
     let door = mount(body_bind);
     let p = valid_submit();
@@ -300,8 +283,6 @@ fn unauthenticated(a: &Answer, rejected: Option<&str>) {
         assert_eq!(a.text("rejected"), why, "{}", a.body.compact());
     }
 }
-
-// ── router.test.ts: order writes require service credentials ────────────
 
 #[test]
 fn writes_refuse_an_unauthenticated_submit_and_the_engine_is_never_called() {
@@ -357,14 +338,12 @@ fn writes_accept_signed_submits_and_cancels_from_svc_execution_and_svc_trade() {
         let a = submit(&door, &v2(caller, &p), &p);
         assert_eq!(a.status, 200, "{caller}: {}", a.body.compact());
         assert_eq!(resting(&door), 1, "{caller}");
-        // A bodyless request still binds, as the digest of the empty body.
         let a = cancel(&door, &v2(caller, ""));
         assert_eq!(a.status, 200, "{caller}: {}", a.body.compact());
         assert_eq!(resting(&door), 0, "{caller}");
     }
 }
 
-/// svc-fix is not a service, so its name signs no book write and the engine is never called.
 #[test]
 fn writes_refuse_a_signed_svc_fix_submit_and_cancel_now_svc_fix_is_gone() {
     let door = mount(BodyBind::Require);
@@ -401,8 +380,6 @@ fn writes_refuse_a_forged_signature() {
     assert_eq!(resting(&door), 1);
 }
 
-/// The replay the body bind closes: credentials captured on one funded order, replayed over a different one, would match
-/// an order svc-trade holds nothing for.
 #[test]
 fn writes_refuse_captured_credentials_replayed_over_a_mutated_order_and_the_engine_is_never_called()
 {
@@ -483,8 +460,6 @@ fn writes_leave_market_data_readable_without_credentials() {
     assert_eq!(markets.body.get("markets"), Some(&strs(&[MARKET])));
 }
 
-// ── router.test.ts: the reconciliation routes ───────────────────────────
-
 #[test]
 fn reconcile_the_liveness_read_refuses_an_unauthenticated_and_a_non_trade_caller() {
     let door = with_resting(BodyBind::Require);
@@ -548,8 +523,6 @@ fn reconcile_refuses_an_unauthenticated_and_a_non_trade_caller_and_moves_nothing
     assert_eq!(resting(&door), 1, "reconcile cancels nothing");
 }
 
-// ── operator-bind.router.test.ts ────────────────────────────────────────
-
 const USER_A: &str = "aaaaaaaa-0000-4000-8000-00000000000a";
 const USER_B: &str = "bbbbbbbb-0000-4000-8000-00000000000b";
 const OP_A: &str = "cccccccc-0000-4000-8000-00000000000c";
@@ -559,9 +532,6 @@ fn operators() -> String {
     format!("{OP_A}, {}", OP_B.to_uppercase())
 }
 
-/// `identityApproval(requester, approver, over)`: what identity returns for an approved approval, honest unless `over`
-/// changes it, counting each consume. Until `ready` is set it answers the set-up's own prelaunch as the venue's two
-/// operators would, uncounted.
 #[derive(Clone, Default)]
 struct Over {
     action: Option<String>,
@@ -650,7 +620,6 @@ fn listed(door: &MatchingDoor) -> bool {
     matches!(a.body.get("markets"), Some(Json::Array(m)) if m.contains(&Json::str(MARKET)))
 }
 
-/// `prelaunched(approvals, operatorIds)`: the market prelaunched by the venue's operators, then the door under test.
 fn prelaunched(
     requester: &str,
     approver: Option<&str>,
@@ -659,8 +628,6 @@ fn prelaunched(
 ) -> (MatchingDoor, Arc<AtomicUsize>) {
     let (approvals, h) = ident(requester, approver, over);
     if operator_ids != operators() {
-        // A door with another operator list cannot prelaunch through its own doors; it is mounted fresh, and the test
-        // reads that the market is not listed.
         return (bind_door(approvals, operator_ids), h.consumed);
     }
     let door = bind_door(approvals, operator_ids);
@@ -712,7 +679,6 @@ fn bind_open_opens_for_a_real_operator_pair_and_reports_the_people_identity_reco
     let a = post(&door, &open_url(), &body);
     assert_eq!(a.status, 200, "{}", a.body.compact());
     assert_eq!(a.text("operatorId"), OP_A);
-    // A typed confirmOperatorId is ignored: the approver comes from identity.
     assert_eq!(a.text("confirmOperatorId"), OP_B);
     assert!(!door.engine().flags(MARKET).prelaunch);
 }
@@ -725,7 +691,6 @@ fn bind_open_refuses_an_operator_id_that_is_not_the_approval_requester() {
         "action_approval.operator_not_requester",
     );
     assert!(door.engine().flags(MARKET).prelaunch);
-    // Both operators and founders, the body naming the approver instead of the requester.
     let (door, _) = prelaunched(OP_B, Some(OP_A), Over::default(), &operators());
     refused(
         &post(&door, &open_url(), &ask(OP_A)),
@@ -815,7 +780,6 @@ fn bind_halt_binds_the_requester_too() {
     assert!(!door.engine().flags(MARKET).halted);
 }
 
-/// Every approval-gated door: its route and the action it consumes.
 const DOORS: [(&str, &str); 12] = [
     ("/markets/BTC-USDT/halt", "matching.halt"),
     ("/markets/BTC-USDT/resume", "matching.resume"),
@@ -923,8 +887,6 @@ fn bind_parse_operator_ids_lowercases_trims_and_drops_blanks() {
     assert!(parse_operator_ids(Some("")).is_empty());
 }
 
-// ── service-keys.test.ts ────────────────────────────────────────────────
-
 const KEYED_URL: &str = "/surveillance/cases?limit=2";
 
 fn pkcs8(seed: &[u8; 32]) -> String {
@@ -936,7 +898,6 @@ fn pkcs8(seed: &[u8; 32]) -> String {
     URL_SAFE_NO_PAD.encode(der)
 }
 
-/// svc-trade's and svc-pay's keys, generated per run, and the keyring that publishes them.
 struct Fleet {
     keyring: Vec<KeyringEntry>,
     trade: ServiceSigner,

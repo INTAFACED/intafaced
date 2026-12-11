@@ -1,4 +1,3 @@
-// volt-room: /uc/safe/api-keys/:keyId
 import { useMemo, useRef, useState, type FormEvent } from 'react';
 import type { ApiKeyDetail as Detail } from '@intafaced/contracts/api-keys';
 import type { ApiResult } from '../../shared/api';
@@ -24,13 +23,11 @@ import {
 } from './developer-keys-api';
 import { dateTimeFormatter } from '@intafaced/i18n/display';
 
-/** The key id in `/uc/safe/api-keys/:keyId`, or null when the path names none. */
 export function keyIdFromPath(path: string): string | null {
   const match = /^\/uc\/safe\/api-keys\/([0-9a-fA-F-]{36})$/.exec(path.split('?')[0] ?? '');
   return match?.[1]?.toLowerCase() ?? null;
 }
 
-/** The new end date: an earlier one saves with no factor, a later one with a passkey or a code (the service decides). */
 function ExpiryForm({ detail, onSaved }: { detail: Detail; onSaved: (next: Detail) => void }) {
   const { t } = copy.useCopy();
   const { api } = useSession();
@@ -99,11 +96,6 @@ function ExpiryForm({ detail, onSaved }: { detail: Detail; onSaved: (next: Detai
   );
 }
 
-/**
- * One API key (`/uc/safe/api-keys/:keyId`, DV-keys-03, J-developer-03 #9): its permissions, its end date, the owner's
- * idle expiry (`not set` while the owner has set none, never a default) and its IP policy, and a form to change the end
- * date while the key is live. A key can never change its own end date: the service refuses a key's own call.
- */
 export function ApiKeyDetail({ keyId }: { keyId: string }) {
   const { t, languageFor, requestedLocale } = copy.useCopy();
   const { api, userId } = useSession();
@@ -191,8 +183,6 @@ export function ApiKeyDetail({ keyId }: { keyId: string }) {
               ]}
             />
           </section>
-          {/* The key's own actions come straight after its detail, above every part that loads on its own (the rotation
-              request, usage and call log), so nothing arriving later moves them while a person reaches for them. */}
           {stateOf(detail.key, now) === 'stateActive' ? (
             <>
               <RotateKey keyId={detail.key.id} onRotated={() => undefined} />

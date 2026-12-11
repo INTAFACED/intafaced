@@ -1,6 +1,4 @@
 // @vitest-environment happy-dom
-// A position row answers its own press of Breakeven: with two positions, the second row's press is answered, refused or
-// accepted, in the second row and nowhere else on the desk. Every figure is TEST.
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -17,7 +15,6 @@ const { ASOF, mockState, breakeven } = vi.hoisted(() => ({
   mockState: { markets: [], positions: [], live: null } as {
     markets: unknown[];
     positions: unknown[];
-    /** The desk's live trading session key, when the test turns one on. */
     live: HeldKey | null;
   },
   breakeven: vi.fn(),
@@ -30,6 +27,8 @@ vi.mock('../../../protocol/venue-wallet/connect-wallet', async (original) => ({
 vi.mock('../../risk/daily-loss-source', async (original) => ({
   ...(await original<typeof import('../../risk/daily-loss-source')>()),
   useDailyLoss: () => ({ status: 'empty' }),
+  useCoolDown: () => ({ status: 'empty' }),
+  useTradeLimit: () => ({ status: 'empty' }),
 }));
 vi.mock('../../venue/shared-read', async (original) => ({
   ...(await original<typeof import('../../venue/shared-read')>()),
@@ -63,7 +62,6 @@ vi.mock('../../venue/VenueKit', async (original) => {
     useVenueApi: () => ({ breakeven }),
   };
 });
-// The desk's trading session: the real one, unless the test holds a live session key.
 vi.mock('../../venue/VenueSession', async (original) => {
   const real = await original<typeof import('../../venue/VenueSession')>();
   return {
@@ -75,7 +73,6 @@ vi.mock('../../venue/VenueSession', async (original) => {
     },
   };
 });
-// The blotter's LastPrice reads the venue's tickers through the session's data env, and this test renders no session.
 vi.mock('../../../../data/venue-market-states', async (original) => ({
   ...(await original<typeof import('../../../../data/venue-market-states')>()),
   useVenueTickers: () => ({ status: 'empty' }),

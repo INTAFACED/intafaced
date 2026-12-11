@@ -40,15 +40,10 @@ import { STRATEGY_PAGE } from './StrategyTable';
 type Failed = Extract<ApiResult<unknown>, { ok: false }>;
 const page = quantStrategyListOutputSchema.extend({ strategies: z.array(quantStrategyHeadSchema) });
 
-/** The inputs a refusal can name, by the word the service puts first in its message. */
 const NAMED = { cash: 'cash', fees: 'feeRole', slippage: 'slippage', delay: 'delay', from: 'from', to: 'to' } as const;
 type Named = (typeof NAMED)[keyof typeof NAMED] | 'fillTiming' | 'split' | 'oosFrom' | 'holdout' | 'leverage' | 'accountRule';
 type Refusal = { input: Named; detail: string; blank: boolean };
 
-/**
- * `quant.cost_unset — slippage — …`, `quant.cash_unset — cash — …`, `quant.backtest_window_invalid — from …` and
- * `quant.fill_timing_unset — …` each name one input; anything else is shown whole.
- */
 function namedRefusal(message: string): Refusal | null {
   const blank = (detail: string) => /unset|fill in|choose/i.test(detail);
   const cost = /^quant\.(?:cost_unset|cash_unset) — (cash|fees|slippage|delay) (?:— )?(.*)$/.exec(message);
@@ -73,11 +68,6 @@ function namedRefusal(message: string): Refusal | null {
   return null;
 }
 
-/**
- * The bar backtest (AL-backtest-01, AL-backtest-02): a saved signal-rules strategy, a window, starting cash and the
- * costs, run on the exchange's own closed bars. Run sends the same inputs every time, so a press after a lost reply
- * reads back the stored run rather than starting a second one. A blank cost refuses by name next to its field.
- */
 export function BacktestRoom() {
   const api = useApi();
   const { t } = backtestCopy.useCopy();
@@ -117,7 +107,6 @@ export function BacktestRoom() {
     leverage: t('leverage'),
     accountRule: t('accountRule'),
   };
-  // A refusal shows once, next to the input it names.
   const errorFor = (input: Named): ReactNode =>
     refusal?.input === input ? (
       <span role="alert" data-testid="quant-backtest-refusal">
@@ -125,7 +114,6 @@ export function BacktestRoom() {
       </span>
     ) : undefined;
   const selectError = (input: Named) => refusal?.input === input && <p className="error-text">{errorFor(input)}</p>;
-  // Any change to an input makes the shown result and refusal stale, so both go.
   const edited =
     <V,>(set: (value: V) => void) =>
     (value: V) => {
@@ -144,7 +132,6 @@ export function BacktestRoom() {
       strategyId: strategy.id,
       strategyVersion: strategy.version,
       cash,
-      // A field the browser cannot read as a UTC minute is sent as typed, and the service names it.
       from: utcInput(from) ?? from,
       to: utcInput(to) ?? to,
       fillTiming,
@@ -198,7 +185,6 @@ export function BacktestRoom() {
                       setResult(null);
                       setRefusal(null);
                       setFailure(null);
-                      // The saved starting cash is the person's own figure; they may change it for this run.
                       setCash(data.strategies.find((row) => row.id === id)?.cash ?? '');
                     }}
                     options={[
@@ -328,14 +314,11 @@ export function BacktestRoom() {
           {result && <BacktestResult key={result.runId} result={result} strategyName={nameOf(list.resource, result.strategyId)} />}
         </div>
       </Panel>
-      {/* A new result refreshes the list, so the run just stored is at the top. */}
       <RunHistory refresh={result?.runId ?? ''} onOpen={setResult} />
     </>
   );
 }
 
-/** An ISO instant as its UTC minute, "2026-10-23 03:40". */
-/** The person's own name for the strategy a run used, as the library lists it; blank while it loads or once it is gone. */
 const nameOf = (strategies: Resource<z.infer<typeof page>>, id: string) =>
   strategies.status === 'ready' ? (strategies.data.strategies.find((row) => row.id === id)?.name ?? '') : '';
 
@@ -343,7 +326,6 @@ const utcText = (iso: string) => iso.slice(0, 16).replace('T', ' ');
 
 const SPLIT_WORDS = { '1/2': 'split_half', '1/3': 'split_third', '1/4': 'split_quarter', custom: 'split_custom' } as const;
 
-/** Both parts of the split as the service will cut them, shown before Run: the same rule, on the strategy's bar size. */
 function SplitPreview(props: { from: string; to: string; preset: QuantSplitPreset; oosFrom: string; barSize: string }) {
   const { t } = backtestCopy.useCopy();
   const at = (value: string) => Date.parse(utcInput(value) ?? '');
@@ -367,11 +349,6 @@ function SplitPreview(props: { from: string; to: string; preset: QuantSplitPrese
   );
 }
 
-/**
- * The margin rules for the strategy's market, read only (J-algo-dev-02 #5): the venue's published maximum leverage and
- * maintenance level, read from the venue, and our own margin-call warning, labelled as ours. A figure the venue does not
- * publish reads "not published", our blank warning reads "not set"; a margin run refuses either by name.
- */
 function AccountRules({ symbol }: { symbol: string }) {
   const api = useApi();
   const { t } = backtestCopy.useCopy();
@@ -405,7 +382,6 @@ function AccountRules({ symbol }: { symbol: string }) {
   );
 }
 
-/** The published rates for the strategy's symbol, read before the run so the person sees what will be charged. */
 function FeeLedger({ symbol }: { symbol: string }) {
   const api = useApi();
   const { t } = backtestCopy.useCopy();
@@ -427,7 +403,6 @@ type ResultTab = (typeof RESULT_TABS)[number];
 function BacktestResult({ result, strategyName }: { result: QuantBacktestResult; strategyName: string }) {
   const { t } = backtestCopy.useCopy();
   const [tab, setTab] = useState<ResultTab>('summary');
-  // A share link's address is shown once; held here, it survives a look at another tab.
   const created: CreatedShare = useState<QuantShareCreated | null>(null);
   return (
     <section aria-label={t('resultTitle')} data-testid="quant-bar-result" data-run-id={result.runId}>
@@ -474,11 +449,6 @@ const WHY = [
   'shortfall_above_maximum',
 ] as const;
 
-/**
- * The verdict the service computed (AL-backtest-04), with its reasons in words, every criterion as it stood (a blank one
- * named "not set"), the variant count, whether the holdout was enforced, and any field the request sent that only the
- * service sets.
- */
 function VerdictCard({ result }: { result: QuantBacktestResult }) {
   const { t } = backtestCopy.useCopy();
   const { verdict, sections } = result;
@@ -631,7 +601,6 @@ function ResultSummary({ result }: { result: QuantBacktestResult }) {
   );
 }
 
-/** The run's fills with their side, and the orders that did not fill (AL-report-02), with a CSV of the fills. */
 function ResultTrades({ result, strategyName }: { result: QuantBacktestResult; strategyName: string }) {
   const { t } = backtestCopy.useCopy();
   const [saved, setSaved] = useState<boolean | null>(null);
@@ -710,7 +679,6 @@ function ResultTrades({ result, strategyName }: { result: QuantBacktestResult; s
   );
 }
 
-/** The equity curve with a marker on each fill (a triangle up for a buy, down for a sell); the table under it carries the same numbers. */
 function ResultCharts({ result }: { result: QuantBacktestResult }) {
   const { t } = backtestCopy.useCopy();
   const geometry = equityGeometry(result, CHART_W, CHART_H);
@@ -733,7 +701,6 @@ function ResultCharts({ result }: { result: QuantBacktestResult }) {
               vectorEffect="non-scaling-stroke"
             />
             {geometry.markers.map((marker, i) => {
-              // Shape carries the side, not colour alone: a triangle up for a buy, down for a sell.
               const x = Number(marker.x);
               const y = Number(marker.y);
               const points =
@@ -776,7 +743,6 @@ function ResultCharts({ result }: { result: QuantBacktestResult }) {
   );
 }
 
-/** The run's log, derived from what it stored; the filter narrows it to warnings. */
 function ResultLog({ result }: { result: QuantBacktestResult }) {
   const { t } = backtestCopy.useCopy();
   const [level, setLevel] = useState<'all' | 'warn'>('all');

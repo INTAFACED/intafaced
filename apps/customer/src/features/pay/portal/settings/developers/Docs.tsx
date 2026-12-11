@@ -13,7 +13,6 @@ import { signingSnippets, verifySnippets, type SnippetLanguage } from './model';
 
 type Failed = Extract<ApiResult<unknown>, { ok: false }>;
 
-/** One part of the guide: its heading, what it is for, and its content. */
 function Part({ id, title, description, children }: { id: string; title: string; description?: string; children: ReactNode }) {
   return (
     <section aria-labelledby={`docs-${id}`} data-testid="pay-section">
@@ -24,7 +23,6 @@ function Part({ id, title, description, children }: { id: string; title: string;
   );
 }
 
-/** A part that is not live: what it waits for, the allowlisted blocker's code, and its own words. Never a fake row. */
 function NotLive({
   reason: why,
   title,
@@ -59,7 +57,6 @@ function NotLive({
   );
 }
 
-/** A refused read in plain words, or the not-live card when the service has not switched the feature on. */
 function Refused({ result, retry }: { result: Failed; retry: () => void }) {
   const { t } = portalCopy.useCopy();
   if (isNotLive(result)) return <NotLive reason={notLiveReason(result)} />;
@@ -80,15 +77,13 @@ function Refused({ result, retry }: { result: Failed; retry: () => void }) {
         >
           {t('signIn')}
         </a>
-      ) : // Asking again never turns a "you may not" into a "yes", so a refusal for permission has no Try again.
-      result.reason !== 'uncertain' && result.reason !== 'forbidden' ? (
+      ) : result.reason !== 'uncertain' && result.reason !== 'forbidden' ? (
         <Button onClick={retry}>{t('tryAgain')}</Button>
       ) : null}
     </div>
   );
 }
 
-/** Loading and refusal for one read that is not a list. */
 function Read<T>({ resource, retry, children }: { resource: Resource<T>; retry: () => void; children: (data: T) => ReactNode }) {
   const { t } = portalCopy.useCopy();
   if (resource.status === 'loading')
@@ -101,7 +96,6 @@ function Read<T>({ resource, retry, children }: { resource: Resource<T>; retry: 
   return <>{children(resource.data)}</>;
 }
 
-/** The same sample in each language a merchant may write, one picked at a time. */
 function CodeTabs({
   lang,
   setLang,
@@ -128,7 +122,6 @@ function CodeTabs({
   );
 }
 
-/** Plain written guidance for the merchant's own integration. Nothing here is an operator or founder tool. */
 export function Docs({ api }: { api?: Pick<SettingsBApi, 'webhookCatalogue' | 'webhookGuide'> } = {}) {
   const { t } = c.useCopy();
   const [signLang, setSignLang] = useState<SnippetLanguage>('typescript');
@@ -191,7 +184,6 @@ export function Docs({ api }: { api?: Pick<SettingsBApi, 'webhookCatalogue' | 'w
   );
 }
 
-/** Every public event type, its body schema, and how to order and de-duplicate them. Read from the service. */
 function EventCatalogue({ api }: { api: Pick<SettingsBApi, 'webhookCatalogue'> }) {
   const { t } = c.useCopy();
   const catalogue = useResource((signal) => api.webhookCatalogue(signal), 'dev:catalogue');
@@ -224,7 +216,6 @@ function EventCatalogue({ api }: { api: Pick<SettingsBApi, 'webhookCatalogue'> }
   );
 }
 
-/** How a receiver checks a delivery: the headers, the tolerance, the raw body, the sender addresses and a published vector. */
 function ReceiverGuide({ api }: { api: Pick<SettingsBApi, 'webhookGuide'> }) {
   const { t } = c.useCopy();
   const guide = useResource((signal) => api.webhookGuide(signal), 'dev:guide');
@@ -283,7 +274,6 @@ function ReceiverGuide({ api }: { api: Pick<SettingsBApi, 'webhookGuide'> }) {
 
 const hex = (bytes: ArrayBuffer) => [...new Uint8Array(bytes)].map((b) => b.toString(16).padStart(2, '0')).join('');
 
-/** HMAC-SHA256 of `timestamp.body` with the secret, in the browser. Null when the browser has no Web Crypto. */
 async function signInBrowser(secret: string, timestamp: string, body: string): Promise<string | null> {
   const subtle = globalThis.crypto?.subtle;
   if (!subtle) return null;
@@ -292,7 +282,6 @@ async function signInBrowser(secret: string, timestamp: string, body: string): P
   return hex(await subtle.sign('HMAC', key, enc.encode(`${timestamp}.${body}`)));
 }
 
-/** The receiver's check, run on what the person pastes. Nothing leaves the page. */
 function SignatureChecker({ vector }: { vector: Guide['vector'] }) {
   const { t } = c.useCopy();
   const [secret, setSecret] = useState('');

@@ -1,11 +1,3 @@
-/**
- * Clicks through a running `pnpm preview:outreach` the way Nitro would: one
- * investor enquiry on the questionnaire, then the same enquiry in the founder CRM.
- *
- *   node tooling/preview/outreach/click-through.browser.mjs [screenshot-dir]
- *
- * It drives only the local preview; nothing leaves the machine.
- */
 import { chromium, expect } from '@playwright/test';
 import { mkdir } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
@@ -42,7 +34,6 @@ try {
     await control(page, 'Your name').fill(`${visitor} ${width}`);
     await control(page, 'Email', { exact: false }).fill(`click-through-${width}@example.invalid`);
     await page.screenshot({ path: join(shots, `2-contact-${width}.png`) });
-    // Contact is two screens: name and email, then the optional extras. Nothing is sent until the second.
     await page.getByRole('button', { name: 'Continue', exact: true }).click();
     await expect(page.getByRole('heading', { name: 'A little more, if you like.', exact: true })).toBeFocused();
     await page.screenshot({ path: join(shots, `2b-contact-more-${width}.png`) });
@@ -92,7 +83,6 @@ try {
 
     await page.goto(`${crm}/crm`);
     await expect(page).toHaveURL(/\/login/, { timeout: 15_000 });
-    // Wait for the sign-in form to hydrate; a click before that is a plain HTML form post.
     await page.waitForLoadState('networkidle');
     await page.getByLabel('Email or handle').fill('nitro@example.invalid');
     await page.getByLabel('Password').fill('test-password');

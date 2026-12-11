@@ -19,34 +19,17 @@ import {
   type FlattenVerdict,
 } from './flatten-logic';
 
-/** How long Flatten is held before it sends: long enough that a stray click never closes anything, and no longer. */
 const FLATTEN_HOLD_MS = 650;
 
-/**
- * A flatten's cancel is an action of its own, keyed by the flatten's draft and the try: under the desk's own cancel key, a
- * cancel that got no definite answer elsewhere (the spot room's Cancel) is only read back by the door and never reaches
- * the venue again. A cancel sent twice is harmless: the venue cancels the order once and refuses the other.
- */
 function flattenCancelKey(base: string, draft: string, tries: number): string {
   return `${base}:flat${draft}${tries > 1 ? `:${tries}` : ''}`;
 }
 
 export interface FlattenHoldHandle {
-  /** With a market (the F key over that market's chart, ladder or asset panel), its orders and position alone. */
   start(only?: string | null): void;
   stop(): void;
 }
 
-/**
- * Flatten everything (J-derivatives-33): hold the button 0.65 s and every open order on this venue account is cancelled
- * and every position closed whole, each by one reduce-only IOC market order no worse than the owner's close tolerance
- * from the mark (`closeWorst`). Letting go earlier sends nothing. No passkey and no confirm step: on a venue whose trades a
- * trading session signs, the session key signs each leg with no wallet prompt. Each leg is its own line, marked sent, then
- * done or failed in the venue's words; an answer that is not known is read back from the venue, never sent again blind.
- * "All clear" appears only once the venue's own read of the account shows no position and no open order, with the time
- * it was read. A failed leg is retried alone: a refused close goes again under the same client order id. A hold while a
- * flatten runs starts nothing.
- */
 export function FlattenHold({
   positions,
   orders,
@@ -61,23 +44,17 @@ export function FlattenHold({
   onSettled,
   handle,
 }: {
-  /** Null while the desk's positions read has no answer: the hold then sends nothing and says why. */
   positions: readonly VenuePosition[] | null;
   orders: readonly VenueOrder[];
   markets: readonly VenueMarket[];
   owner: string;
   run: RunAction;
-  /** The owner's close tolerance (status `closeSlippageBps`): null is blank, and svc-trade refuses every close. */
   closeSlippageBps: number | null;
   closeWorst: (position: VenuePosition, tick: string, closeSlippageBps: number | null) => string;
-  /** How many cancels the venue takes in one signed action (status `cancelsPerAction`); a cancel by the order's own id needs one. */
   cancelsPerAction: number | null;
-  /** The key this browser placed an order under, by its venue client id: such an order is cancelled by that key. */
   heldKey: (venueClientOrderId: string) => string | undefined;
   venueName: string;
-  /** The account's rooms read again from the venue once a flatten or a retry is settled. */
   onSettled: () => void;
-  /** The hold's start and let-go, for a key that holds it as the button does. */
   handle?: Ref<FlattenHoldHandle>;
 }) {
   const { t } = futuresVenueCopy.useCopy();
@@ -86,15 +63,12 @@ export function FlattenHold({
   const venue = useVenueApi();
   const signing = useDeskSigning();
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  // One flatten (or retry) at a time, held in a ref so a second hold in the same moment sees it at once.
   const running = useRef(false);
   const [holding, setHolding] = useState(false);
   const [busy, setBusy] = useState(false);
   const [legs, setLegs] = useState<readonly FlattenLeg[]>([]);
   const [verdict, setVerdict] = useState<FlattenVerdict | null>(null);
   const live = useRef<FlattenLeg[]>([]);
-  // A close whose answer is not known keeps its client order key for the next hold, so that hold reads it back under the
-  // same id instead of sending a new close (J-derivatives-33 Money: never resent blind).
   const unanswered = useRef(new Map<string, string>());
   const closeId = (p: VenuePosition) => `${p.symbol}:${p.side}:${p.size}`;
   const exitDoorKeys = useRef(new Map<string, string>());
@@ -114,7 +88,6 @@ export function FlattenHold({
     show(live.current.map((l) => (l.id === id ? ({ ...l, ...change } as FlattenLeg) : l)));
   const tickOf = (symbol: string) => markets.find((m) => m.symbol === symbol)?.tickSize ?? null;
 
-  /** The venue's own read of the account now: positions and open orders, each with its time. */
   async function readAccount() {
     const [p, o] = await Promise.all([venue.positions(owner), venue.openOrders(owner)]);
     if (!p.ok) return { failed: p.message };
@@ -122,7 +95,6 @@ export function FlattenHold({
     return { positions: p.data.value, orders: o.data.value, readAt: laterOf(p.data.asOf, o.data.asOf) };
   }
 
-  /** One leg sent once, and its line set from the venue's answer; an unknown answer is read back by the order's id. */
   async function send(leg: FlattenLeg, opts: { retry: boolean }) {
     update(leg.id, { state: sessionSigns ? 'sent' : 'signing', reason: null });
     const onSigned = () => update(leg.id, { state: 'sent' });
@@ -148,7 +120,6 @@ export function FlattenHold({
       if (answer === null) return update(leg.id, { state: 'failed', reason: t('Flatten cancel not offered', { venue: venueName }), tries });
       const { state, reason } = legAnswer(leg, answer, words);
       if (state !== 'unknown') return update(leg.id, { state, reason, tries });
-      // Not known: the venue's own record of the order says whether it is still open.
       const back = await venue.orderByClientId(owner, id).catch(() => null);
       const still = back?.ok ? back.data.value : undefined;
       return update(leg.id, {
@@ -213,7 +184,6 @@ export function FlattenHold({
 
   const flatten = () =>
     guarded(async () => {
-      // What to flatten, as the venue reads the account at the end of the hold; the desk's last read if that read fails.
       const [read, exits] = await Promise.all([readAccount(), venue.protections(owner).catch(() => null)]);
       if (exits?.ok) exitDoorKeys.current = exitDoorKeysOf(exits.data.protections);
       const nowOrders = 'failed' in read ? orders : read.orders;
@@ -240,7 +210,6 @@ export function FlattenHold({
   const retry = (leg: FlattenLeg) =>
     guarded(async () => {
       if (leg.kind === 'close' && !leg.refused) {
-        // The venue took the close and did not fill all of it: what is left closes under a new id of its own.
         const read = await readAccount();
         const now = 'failed' in read ? null : read.positions.find((p) => p.symbol === leg.symbol && p.side === leg.position.side);
         if (!now) return update(leg.id, { state: 'done', reason: null });

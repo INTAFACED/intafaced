@@ -26,7 +26,6 @@ export interface Quarantine {
 export interface RecipientRow {
   readonly userId: string;
   readonly channel: OutOfAppChannel;
-  /** Always masked: an operator list never carries a full address. */
   readonly address: string;
   readonly state: RecipientState;
   readonly consecutiveFailures: number;
@@ -39,12 +38,7 @@ export interface RecipientRow {
 export type ReleaseResult = { readonly released: true; readonly replayed: boolean };
 
 export interface RecipientHealthStore {
-  /** The quarantine on this exact address, or null. A different address is not quarantined. */
   quarantineOf(userId: string, channel: OutOfAppChannel, address: string): Promise<Quarantine | null>;
-  /**
-   * One terminal outcome. Success resets the count. A failure adds one and, when
-   * `threshold` is set and reached, quarantines. A null threshold never quarantines.
-   */
   record(input: {
     userId: string;
     channel: OutOfAppChannel;
@@ -55,7 +49,6 @@ export interface RecipientHealthStore {
     now: Date;
   }): Promise<{ quarantined: boolean }>;
   list(state: RecipientState, limit: number): Promise<readonly RecipientRow[]>;
-  /** Idempotent on (userId, channel, reasonId). */
   release(input: {
     userId: string;
     channel: OutOfAppChannel;
@@ -66,7 +59,6 @@ export interface RecipientHealthStore {
   }): Promise<ReleaseResult>;
 }
 
-/** `a***@example.com`, `+44*****0000`: enough to recognise, not enough to use. */
 export function maskAddress(address: string): string {
   const at = address.indexOf('@');
   if (at > 0) return `${address.slice(0, 1)}***${address.slice(at)}`;
@@ -93,7 +85,6 @@ type AuditRow = { userId: string; channel: OutOfAppChannel; reasonId: string };
 
 const k = (userId: string, channel: string): string => `${userId}\0${channel}`;
 
-/** Memory engine. `targets` lists every registered address so the operator list can show them. */
 export class MemoryRecipientHealthStore implements RecipientHealthStore {
   private readonly rows = new Map<string, HealthRow>();
   private readonly audit: AuditRow[] = [];
@@ -109,7 +100,6 @@ export class MemoryRecipientHealthStore implements RecipientHealthStore {
   async record(input: Parameters<RecipientHealthStore['record']>[0]): Promise<{ quarantined: boolean }> {
     const key = k(input.userId, input.channel);
     let row = this.rows.get(key);
-    // A success with nothing recorded changes nothing: no row is created for a healthy recipient.
     if (input.ok && (!row || row.address !== input.address)) return { quarantined: false };
     if (!row || row.address !== input.address) {
       row = {
@@ -203,7 +193,6 @@ export class PostgresRecipientHealthStore implements RecipientHealthStore {
   async record(input: Parameters<RecipientHealthStore['record']>[0]): Promise<{ quarantined: boolean }> {
     const code = input.code ?? null;
     if (input.ok) {
-      // A success with nothing recorded changes nothing: no row is created for a healthy recipient.
       const ok = await this.sql<Array<{ quarantined_at: Date | null }>>`
         UPDATE notify.recipient_health SET consecutive_failures = 0, updated_at = now()
          WHERE user_id = ${input.userId} AND channel = ${input.channel} AND address = ${input.address} AND consecutive_failures > 0
@@ -212,7 +201,6 @@ export class PostgresRecipientHealthStore implements RecipientHealthStore {
       return { quarantined: ok[0]?.quarantined_at != null };
     }
     return this.sql.begin(async (tx) => {
-      // The row is created or reset (new address) first, then changed under its own lock.
       await tx`
         INSERT INTO notify.recipient_health (user_id, channel, address)
         VALUES (${input.userId}, ${input.channel}, ${input.address})
@@ -272,8 +260,6 @@ export class PostgresRecipientHealthStore implements RecipientHealthStore {
 
   async release(input: Parameters<RecipientHealthStore['release']>[0]): Promise<ReleaseResult> {
     return this.sql.begin(async (tx) => {
-      // Lock the row first, then look for a prior release: two concurrent releases with one
-      // request id serialize here and the second sees the first one's audit row.
       const row = await tx<Array<{ quarantined_at: Date | null; quarantine_reason: string | null }>>`
         SELECT quarantined_at, quarantine_reason FROM notify.recipient_health
          WHERE user_id = ${input.userId} AND channel = ${input.channel}

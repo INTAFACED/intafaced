@@ -1,29 +1,3 @@
-/**
- * Owner pre-trade limits: TRADE_MAX_ORDER, TRADE_MAX_POSITION, TRADE_MAX_LOSS
- * (CARD F5 / PTX-M09-R10 / PX-S06, issue #4725).
- *
- * `pretrade-credit.ts` only proved the three numbers are published. This file
- * is what compares an order against them. It is deliberately free of imports of
- * `TradeService` / `PositionService`, so both services can call it without an
- * import cycle; `pretrade-credit.ts` re-exports the published-integer parts.
- *
- * UNITS (the owner publishes whole integers, no unit is written down anywhere
- * else): every limit is a number of WHOLE units of the market's QUOTE asset
- * (USDT for BTC/USDT). Compared exactly in scaled bigint, never as a float.
- *
- *   - TRADE_MAX_ORDER    notional (price x qty) of ONE order, or ONE convert.
- *   - TRADE_MAX_POSITION notional of the user's resulting futures position on
- *                        ONE market after an open, valued at the entry mark.
- *   - TRADE_MAX_LOSS     the user's current UNREALISED loss on open futures
- *                        positions in that quote asset (sum of the losing
- *                        rows, wins do not offset). Above it, no new risk.
- *
- * Boundary: EXACTLY at the limit is allowed; one unit (1e-18) over is refused.
- * A published 0 refuses every new order (0 is published, not a default).
- *
- * Exempt, on purpose: closes, liquidation, ADL, reconcile and seeded market
- * maker orders never call this file; reducing risk must never be blocked.
- */
 import { SCALE, formatAmount, mul, parseAmount, type Amount } from '@intafaced/ledger-client';
 import type { Sql } from 'postgres';
 import { parseOwnerIntegerEnv } from '../owner-int-env.js';
@@ -38,12 +12,11 @@ export type PreTradeCreditRefuseCode = typeof MAX_ORDER_UNSET | typeof MAX_POSIT
 export const LIMIT_MAX_ORDER = 'trade.limit_max_order' as const;
 export const LIMIT_MAX_POSITION = 'trade.limit_max_position' as const;
 export const LIMIT_MAX_LOSS = 'trade.limit_max_loss' as const;
-export const LIMIT_MAX_OPEN_ORDERS = 'trade.limit_max_open_orders' as const;
+const LIMIT_MAX_OPEN_ORDERS = 'trade.limit_max_open_orders' as const;
 export const MAX_OPEN_ORDERS_INVALID = 'trade.max_open_orders_invalid' as const;
 
 export type PreTradeLimitCode = typeof LIMIT_MAX_ORDER | typeof LIMIT_MAX_POSITION | typeof LIMIT_MAX_LOSS;
 
-/** HTTP status for a limit refusal on the futures door (spot maps through ccxt-errors). */
 export const PRETRADE_LIMIT_HTTP_STATUS = 422;
 
 export interface PreTradeCreditDimensions {
@@ -56,7 +29,6 @@ export type PreTradeCreditCheck =
   | { readonly ok: true; readonly maxOrder: number; readonly maxPosition: number; readonly maxLoss: number }
   | { readonly ok: false; readonly code: PreTradeCreditRefuseCode; readonly reason: string };
 
-/** Owner integer. Blank / unset / non-integer → null. 0 is published, not a default. */
 function publishedOwnerInteger(raw: unknown): number | null {
   if (raw == null) return null;
   if (typeof raw !== 'number' && typeof raw !== 'string') return null;
@@ -71,10 +43,6 @@ export function readOwnerPreTradeCredit(env: NodeJS.ProcessEnv = process.env): P
   };
 }
 
-/**
- * Unset any dimension refuses. Published owner integers admit (including 0).
- * This function does not compare an order against a cap and does not collapse dimensions.
- */
 export function checkPreTradeCreditDimensions(dims: PreTradeCreditDimensions): PreTradeCreditCheck {
   const maxOrder = publishedOwnerInteger(dims.maxOrder);
   if (maxOrder == null) {
@@ -105,7 +73,6 @@ export function checkPreTradeCreditDimensions(dims: PreTradeCreditDimensions): P
 
 const INSTALLED = Symbol.for('intafaced.trade.preTradeCreditInstalled');
 
-/** Called by `installPreTradeCredit()` (live boot via ledger-client.ts). */
 export function markPreTradeCreditInstalled(): void {
   (globalThis as Record<symbol, unknown>)[INSTALLED] = true;
 }
@@ -119,22 +86,12 @@ export interface PreTradeRefusal {
   readonly message: string;
 }
 
-/** Whole-unit limits; null = unpublished and not required (only outside production posture). */
 export interface AdmissionLimits {
   readonly maxOrder: number | null;
   readonly maxPosition: number | null;
   readonly maxLoss: number | null;
 }
 
-/**
- * Read the owner limits at the moment of admission.
- *
- * Production posture (the mill is installed, which live boot does through
- * ledger-client.ts): any unset / unparsable limit refuses with the existing
- * `trade.max_*_unset` code, so the doors that skip the place/open wrappers
- * (copy mirror, algo child, convert) fail closed too. Outside it (unit tests
- * that build a service by hand) an unpublished limit is simply not compared.
- */
 export function resolveAdmissionLimits(
   env: NodeJS.ProcessEnv = process.env,
 ): { readonly refusal: PreTradeRefusal } | { readonly limits: AdmissionLimits } {
@@ -153,12 +110,6 @@ export function resolveAdmissionLimits(
   };
 }
 
-/**
- * Owner cap on how many resting orders ONE user holds, across every market. It is a count, not a notional, so
- * it is its own dimension: it is not part of the three published-or-refuse limits above, and unset means no
- * cap is compared. A value that is set but is not a whole number refuses, so a typo never turns the cap off.
- * A published 0 refuses every new resting order.
- */
 export function resolveOpenOrdersCap(
   env: NodeJS.ProcessEnv = process.env,
 ): { readonly refusal: { readonly code: typeof MAX_OPEN_ORDERS_INVALID; readonly message: string } } | { readonly cap: number | null } {
@@ -176,7 +127,6 @@ export function resolveOpenOrdersCap(
   return { cap };
 }
 
-/** The user already holds `cap` resting orders (or more): one more is refused. */
 export function checkMaxOpenOrders(input: { readonly cap: number; readonly openCount: number }): PreTradeRefusal | null {
   if (input.openCount < input.cap) return null;
   return {
@@ -185,17 +135,14 @@ export function checkMaxOpenOrders(input: { readonly cap: number; readonly openC
   };
 }
 
-/** Whole-unit limit as a scaled Amount. */
 export function limitAmount(whole: number): Amount {
   return BigInt(whole) * SCALE;
 }
 
-/** price x qty, rounded UP so a sub-unit overshoot is never rounded away in the user's favour. */
 export function notionalCeil(price: Amount, qty: Amount): Amount {
   return mul(price, qty, 'ceil');
 }
 
-/** `price x qty > limit` decided exactly, with no rounding. */
 function exceeds(price: Amount, qty: Amount, wholeLimit: number): boolean {
   return price * qty > limitAmount(wholeLimit) * SCALE;
 }
@@ -207,7 +154,6 @@ function refuseOrder(limit: number, quoteAsset: string, price: Amount, qty: Amou
   };
 }
 
-/** TRADE_MAX_ORDER: one order's (or one convert's) notional. Null limit = nothing to compare. */
 export function checkMaxOrder(input: {
   readonly limits: AdmissionLimits;
   readonly quoteAsset: string;
@@ -221,7 +167,6 @@ export function checkMaxOrder(input: {
   return refuseOrder(maxOrder, input.quoteAsset, input.price, input.qty, input.what ?? 'order');
 }
 
-/** TRADE_MAX_ORDER for a ready-made notional (convert: the bound fill notional). */
 export function checkMaxOrderNotional(input: {
   readonly limits: AdmissionLimits;
   readonly quoteAsset: string;
@@ -237,11 +182,6 @@ export function checkMaxOrderNotional(input: {
   };
 }
 
-/**
- * TRADE_MAX_POSITION: the position after this open, as signed size (long +, short -).
- * An open that does not increase |position| is never refused; a position that is
- * already over a lowered limit can still be reduced, never grown.
- */
 export function checkMaxPosition(input: {
   readonly limits: AdmissionLimits;
   readonly quoteAsset: string;
@@ -262,7 +202,6 @@ export function checkMaxPosition(input: {
   };
 }
 
-/** TRADE_MAX_LOSS: current unrealised loss (scaled, positive = loss) must not be above the limit. */
 export function checkMaxLoss(input: {
   readonly limits: AdmissionLimits;
   readonly quoteAsset: string;
@@ -277,7 +216,6 @@ export function checkMaxLoss(input: {
   };
 }
 
-/** Signed size of a futures side. */
 export function signedSize(side: 'long' | 'short', size: Amount): Amount {
   return side === 'long' ? size : -size;
 }
@@ -298,29 +236,12 @@ export interface OpenAdmissionInput {
   readonly quoteAsset: string;
   readonly side: 'long' | 'short';
   readonly size: Amount;
-  /** The entry mark this open is about to be priced at. */
   readonly entryPrice: Amount;
-  /**
-   * The size max-order is checked on, when it is not the whole `size`: a split order's largest child, while
-   * max-position and max-loss take the children's total.
-   */
   readonly orderSize?: Amount;
-  /** `hedge`: each side is its own position. Anything else is one net position. */
   readonly positionMode?: unknown;
-  /** Mark for ANOTHER open position's market (refuses when the feed cannot value it). */
   readonly markFor: (marketId: string, symbol: string) => Promise<Amount>;
 }
 
-/**
- * Admission for `PositionService.open`, before the margin lock.
- *
- * Order: max-order, max-position, max-loss. Concurrency: there is at most one
- * open row per (user, market, side) (`positions_open_unique_idx`), so two
- * concurrent opens cannot stack a side past MAX_POSITION; the loser fails at
- * the insert and its margin is released. MAX_LOSS reads other markets' rows
- * without a lock: it is best-effort per request, bounded by one open per
- * (market, side), and it only gates NEW risk.
- */
 export async function checkOpenAdmission(input: OpenAdmissionInput): Promise<PreTradeRefusal | null> {
   const resolved = resolveAdmissionLimits();
   if ('refusal' in resolved) return resolved.refusal;

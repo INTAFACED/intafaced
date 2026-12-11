@@ -3,7 +3,6 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, expect, it, vi } from 'vitest';
 
-// The bell's reads, answered here: three unread, no owner cap, an empty inbox. No service is contacted.
 vi.mock('./use-notifications', async (original) => ({
   ...(await original<typeof import('./use-notifications')>()),
   useUnreadCount: () => 3,
@@ -30,10 +29,6 @@ afterEach(() => {
   document.body.innerHTML = '';
 });
 
-// The bell sits in the sticky top bar. Placed in the page (absolute), its popover moves with the page for a frame on
-// every scroll, so a press can begin on one row and end off it, and the click opens nothing. Placed against the window
-// (fixed), it stays under the bell. The scroll itself is shown in a real browser by the harness test
-// "bell: a page scroll under the open popover leaves every row where it was" (notifications.pw.mjs).
 it('the open bell popover is placed against the window, so a page scroll never moves it under a press', async () => {
   const host = document.createElement('div');
   document.body.append(host);

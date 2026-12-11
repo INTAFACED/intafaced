@@ -1,44 +1,31 @@
-//! Ambassador IFC pay and revenue-share rate authority (`ambassadors/ifc-pay-rate-law.ts`, D26-P1-C2).
-//!
-//! Rates are the owner's alone (DIRECTION §8). A blank or unpublished law refuses closed; nothing here invents a
-//! session credit, a fee percentage or a bps figure. The schedule only resolves: settlement still needs a Class M
-//! ledger recipe, which does not exist, so no money moves from here.
-
 use service_kit::json::{self, Json};
 use service_kit::schema::js_trim;
 
-/// `AmbassadorIfcPayLaw`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum IfcPayLaw {
     Unpublished,
     Published {
-        /// Owner-published IFC credit per paid session, a decimal string.
         session_credit: String,
         asset: String,
         period: String,
     },
 }
 
-/// `AmbassadorRevenueShareLaw`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum RevenueShareLaw {
     Unpublished,
     Published {
-        /// Share of the named fee basis in bps (0..10000).
         share_of_fee_bps: i64,
         fee_basis: String,
     },
 }
 
-/// `UNPUBLISHED_AMBASSADOR_IFC_PAY_LAW`: the production default, `{ published: false }`.
 pub const UNPUBLISHED_IFC_PAY_LAW: IfcPayLaw = IfcPayLaw::Unpublished;
-/// `UNPUBLISHED_AMBASSADOR_REVENUE_SHARE_LAW`.
 pub const UNPUBLISHED_REVENUE_SHARE_LAW: RevenueShareLaw = RevenueShareLaw::Unpublished;
 
 pub const IFC_RATE_AUTHORITY_RESIDUAL: &str = "DIRECTION §8 ambassador IFC rates are owner-only — refuse-closed (never invent session credits)";
 pub const REVENUE_SHARE_RATE_AUTHORITY_RESIDUAL: &str = "DIRECTION §8 ambassador revenue-share rates are owner-only — refuse-closed (never invent fee %)";
 
-/// `AmbassadorRateAuthorityRefuseError`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RateAuthorityRefuse {
     pub message: String,
@@ -65,7 +52,6 @@ fn share_refuse(message: impl Into<String>) -> RateAuthorityRefuse {
     }
 }
 
-/// A law of either kind, as the pay doors take one.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Law<'a> {
     Ifc(&'a IfcPayLaw),
@@ -73,7 +59,6 @@ pub enum Law<'a> {
 }
 
 impl Law<'_> {
-    /// `law.published === true`.
     pub fn published(self) -> bool {
         match self {
             Law::Ifc(l) => matches!(l, IfcPayLaw::Published { .. }),
@@ -82,12 +67,10 @@ impl Law<'_> {
     }
 }
 
-/// `isAmbassadorRateAuthorityUnset`.
 pub fn is_rate_authority_unset(law: Law<'_>) -> bool {
     !law.published()
 }
 
-/// `/^(?:0|[1-9]\d*)(?:\.\d{1,18})?$/`.
 fn is_decimal(s: &str) -> bool {
     let (int, frac) = match s.split_once('.') {
         Some((i, f)) => (i, Some(f)),
@@ -113,7 +96,6 @@ fn session_credit(raw: Option<&Json>, path: &str) -> Result<String, RateAuthorit
             "{path} must be a non-negative decimal string"
         )));
     }
-    // '0', '0.0' and /^0\.0+$/.
     let zero = trimmed == "0"
         || trimmed
             .strip_prefix("0.")
@@ -137,7 +119,6 @@ fn non_empty(
     }
 }
 
-/// `JSON.parse` then `typeof parsed === 'object' && parsed`: an object or an array, or the refusal.
 fn parse_object<'a>(
     trimmed: &str,
     key: &str,
@@ -156,7 +137,6 @@ fn parse_object<'a>(
     }
 }
 
-/// `parseAmbassadorIfcPayLawJson`: blank is unpublished; anything malformed refuses (the TypeScript fails boot).
 pub fn parse_ifc_pay_law_json(raw: Option<&str>) -> Result<IfcPayLaw, RateAuthorityRefuse> {
     let trimmed = js_trim(raw.unwrap_or_default());
     if trimmed.is_empty() {
@@ -179,7 +159,6 @@ pub fn parse_ifc_pay_law_json(raw: Option<&str>) -> Result<IfcPayLaw, RateAuthor
     })
 }
 
-/// `parseAmbassadorRevenueShareLawJson`.
 pub fn parse_revenue_share_law_json(
     raw: Option<&str>,
 ) -> Result<RevenueShareLaw, RateAuthorityRefuse> {
@@ -192,26 +171,14 @@ pub fn parse_revenue_share_law_json(
     let Some(obj) = parse_object(trimmed, key, share_refuse, &mut doc)? else {
         return Ok(RevenueShareLaw::Unpublished);
     };
-    #[allow(
-        clippy::float_cmp,
-        reason = "Number.isInteger: a whole number equals its truncation"
-    )]
     let bps = match obj.get("shareOfFeeBps") {
-        Some(Json::Number(n))
-            if n.is_finite() && n.trunc() == *n && *n >= 0.0 && *n <= 10_000.0 =>
-        {
-            #[allow(
-                clippy::cast_possible_truncation,
-                reason = "a whole number in 0..=10000"
-            )]
-            let whole = *n as i64;
-            whole
-        }
-        _ => {
-            return Err(share_refuse(format!(
-                "{key}.shareOfFeeBps must be an integer 0..10000"
-            )));
-        }
+        Some(Json::Number(n)) => service_kit::json::whole(*n).filter(|w| (0..=10_000).contains(w)),
+        _ => None,
+    };
+    let Some(bps) = bps else {
+        return Err(share_refuse(format!(
+            "{key}.shareOfFeeBps must be an integer 0..10000"
+        )));
     };
     Ok(RevenueShareLaw::Published {
         share_of_fee_bps: bps,
@@ -219,7 +186,6 @@ pub fn parse_revenue_share_law_json(
     })
 }
 
-/// The IFC law's published schedule.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct IfcSchedule {
     pub session_credit: String,
@@ -227,14 +193,12 @@ pub struct IfcSchedule {
     pub period: String,
 }
 
-/// The revenue-share law's published schedule.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ShareSchedule {
     pub share_of_fee_bps: i64,
     pub fee_basis: String,
 }
 
-/// `resolveAmbassadorIfcPayLaw`: the owner-published law only; a per-call published law is an invention.
 pub fn resolve_ifc_pay_law(
     request_law: Option<&IfcPayLaw>,
     law: &IfcPayLaw,
@@ -264,7 +228,6 @@ pub fn resolve_ifc_pay_law(
     }
 }
 
-/// `resolveAmbassadorRevenueShareLaw`.
 pub fn resolve_revenue_share_law(
     request_law: Option<&RevenueShareLaw>,
     law: &RevenueShareLaw,
@@ -290,17 +253,14 @@ pub fn resolve_revenue_share_law(
     }
 }
 
-/// `ambassadorIfcPayLawIsPublished`.
 pub fn ifc_pay_law_is_published(law: &IfcPayLaw) -> bool {
     Law::Ifc(law).published()
 }
 
-/// `ambassadorRevenueShareLawIsPublished`.
 pub fn revenue_share_law_is_published(law: &RevenueShareLaw) -> bool {
     Law::Share(law).published()
 }
 
-/// `ambassadorIfcPayLawStatusLine`: never prints a rate.
 pub fn ifc_pay_law_status_line(law: &IfcPayLaw) -> String {
     match law {
         IfcPayLaw::Unpublished => "published=0".to_owned(),
@@ -310,7 +270,6 @@ pub fn ifc_pay_law_status_line(law: &IfcPayLaw) -> String {
     }
 }
 
-/// `ambassadorRevenueShareLawStatusLine`.
 pub fn revenue_share_law_status_line(law: &RevenueShareLaw) -> String {
     match law {
         RevenueShareLaw::Unpublished => "published=0".to_owned(),
@@ -325,7 +284,6 @@ pub fn revenue_share_law_status_line(law: &RevenueShareLaw) -> String {
 
 #[cfg(test)]
 mod tests {
-    //! `ambassadors/ifc-pay-rate-law.test.ts`.
     #![allow(clippy::unwrap_used, reason = "a test")]
 
     use super::*;
@@ -446,7 +404,6 @@ mod tests {
             ))
             .is_err()
         );
-        // The other zero spellings and shapes the TypeScript refuses.
         for credit in ["0.0", "0.000", "-1", "01", "1.", "1.1234567890123456789"] {
             assert!(
                 parse_ifc_pay_law_json(Some(&ifc_json(credit))).is_err(),

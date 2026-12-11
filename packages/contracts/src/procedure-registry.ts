@@ -315,7 +315,7 @@ import { AGENTS_AGENT_GET, AGENTS_AGENT_CATALOGUE } from './agents-agent-procedu
 
 import { AGENTS_ANALYTICS_SUMMARY } from './agents-analytics-procedures.js';
 
-import { AGENTS_COACH_SESSION, AGENTS_COACH_RUN_SESSION } from './agents-coach-procedures.js';
+import { AGENTS_COACH_SESSION, AGENTS_COACH_RUN_SESSION, AGENTS_COACH_JOURNAL } from './agents-coach-procedures.js';
 
 import {
   AGENTS_FLEET_REGISTRY,
@@ -2779,7 +2779,12 @@ import {
   TRADE_BOTS_GRID_LIST,
 } from './trade-bots-procedures.js';
 
-import { TRADE_BUILDER_ACCOUNT_MODE } from './trade-builder-mode-procedures.js';
+import {
+  TRADE_BUILDER_ACCOUNT_MODE,
+  TRADE_BUILDER_RECOVERY,
+  TRADE_BUILDER_RECOVERY_RECORD,
+  TRADE_BUILDER_RECOVERY_WITHDRAW,
+} from './trade-builder-mode-procedures.js';
 
 import { TRADE_COIN_FACTS } from './trade-coin-facts-procedures.js';
 
@@ -2793,6 +2798,8 @@ import {
   TRADE_CONVERT_QUOTE,
   TRADE_CONVERT_ACCEPT,
 } from './trade-convert-procedures.js';
+
+import { COOL_DOWN_GET, COOL_DOWN_SET, COOL_DOWN_OFF } from './trade-cool-down-procedures.js';
 
 import { COPY_MY_COPY_FEES } from './trade-copy-procedures.js';
 
@@ -2840,7 +2847,9 @@ import { GRID_SUBMIT_PERMISSION, GRID_SET_EXITS, GRID_SET_IDLE_YIELD } from './t
 
 import { TRADE_HEADLINES } from './trade-headlines-procedures.js';
 
-import { TRADE_JOURNAL_CLOSED_TRADES, TRADE_JOURNAL_REPLAY } from './trade-journal-procedures.js';
+import { TRADE_JOURNAL_CLOSED_TRADES, TRADE_JOURNAL_AFTER_LOSS, TRADE_JOURNAL_REPLAY } from './trade-journal-procedures.js';
+
+import { TRADE_LIMIT_GET, TRADE_LIMIT_SET, TRADE_LIMIT_OFF } from './trade-limit-procedures.js';
 
 import {
   TRADE_OPTIONS_POLICY,
@@ -3203,7 +3212,7 @@ const part_agents_agent_procedures: readonly ProcedureRecord[] = [AGENTS_AGENT_G
 
 const part_agents_analytics_procedures: readonly ProcedureRecord[] = [AGENTS_ANALYTICS_SUMMARY];
 
-const part_agents_coach_procedures: readonly ProcedureRecord[] = [AGENTS_COACH_SESSION, AGENTS_COACH_RUN_SESSION];
+const part_agents_coach_procedures: readonly ProcedureRecord[] = [AGENTS_COACH_SESSION, AGENTS_COACH_RUN_SESSION, AGENTS_COACH_JOURNAL];
 
 const part_agents_fleet_procedures: readonly ProcedureRecord[] = [
   AGENTS_FLEET_REGISTRY,
@@ -5790,7 +5799,12 @@ const part_trade_bots_procedures: readonly ProcedureRecord[] = [
   TRADE_BOTS_GRID_LIST,
 ];
 
-const part_trade_builder_mode_procedures: readonly ProcedureRecord[] = [TRADE_BUILDER_ACCOUNT_MODE];
+const part_trade_builder_mode_procedures: readonly ProcedureRecord[] = [
+  TRADE_BUILDER_ACCOUNT_MODE,
+  TRADE_BUILDER_RECOVERY,
+  TRADE_BUILDER_RECOVERY_RECORD,
+  TRADE_BUILDER_RECOVERY_WITHDRAW,
+];
 
 const part_trade_coin_facts_procedures: readonly ProcedureRecord[] = [TRADE_COIN_FACTS];
 
@@ -5804,6 +5818,8 @@ const part_trade_convert_procedures: readonly ProcedureRecord[] = [
   TRADE_CONVERT_QUOTE,
   TRADE_CONVERT_ACCEPT,
 ];
+
+const part_trade_cool_down_procedures: readonly ProcedureRecord[] = [COOL_DOWN_GET, COOL_DOWN_SET, COOL_DOWN_OFF];
 
 const part_trade_copy_procedures: readonly ProcedureRecord[] = [COPY_MY_COPY_FEES];
 
@@ -5851,7 +5867,13 @@ const part_trade_grid_procedures: readonly ProcedureRecord[] = [GRID_SUBMIT_PERM
 
 const part_trade_headlines_procedures: readonly ProcedureRecord[] = [TRADE_HEADLINES];
 
-const part_trade_journal_procedures: readonly ProcedureRecord[] = [TRADE_JOURNAL_CLOSED_TRADES, TRADE_JOURNAL_REPLAY];
+const part_trade_journal_procedures: readonly ProcedureRecord[] = [
+  TRADE_JOURNAL_CLOSED_TRADES,
+  TRADE_JOURNAL_AFTER_LOSS,
+  TRADE_JOURNAL_REPLAY,
+];
+
+const part_trade_limit_procedures: readonly ProcedureRecord[] = [TRADE_LIMIT_GET, TRADE_LIMIT_SET, TRADE_LIMIT_OFF];
 
 const part_trade_options_procedures: readonly ProcedureRecord[] = [
   TRADE_OPTIONS_POLICY,
@@ -6290,6 +6312,7 @@ export const CONTRACT_PROCEDURES: readonly ProcedureRecord[] = [
   ...part_trade_builder_mode_procedures,
   ...part_trade_coin_facts_procedures,
   ...part_trade_convert_procedures,
+  ...part_trade_cool_down_procedures,
   ...part_trade_copy_procedures,
   ...part_trade_copy_records,
   ...part_trade_daily_loss_procedures,
@@ -6298,6 +6321,7 @@ export const CONTRACT_PROCEDURES: readonly ProcedureRecord[] = [
   ...part_trade_grid_procedures,
   ...part_trade_headlines_procedures,
   ...part_trade_journal_procedures,
+  ...part_trade_limit_procedures,
   ...part_trade_options_procedures,
   ...part_trade_options_volume_procedures,
   ...part_trade_otc_procedures,

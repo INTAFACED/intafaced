@@ -1,32 +1,10 @@
 import { formatAmount } from '@intafaced/ledger-client';
 import type { FinalizedInbound } from './evm-chain.js';
 import { signPayload } from './webhook-signature.js';
+import type { TaggedSql } from '../tagged-sql.js';
 
-/**
- * Chain watcher — the fourth owner-obtainable from the README, as code.
- *
- * Polls the live chain port, and when an inbound transfer to a watched
- * acceptance address reaches `minConfirmations`, POSTs a signed webhook to
- * svc-pay's own `/webhooks/crypto-native` endpoint. The adapter's
- * `verifyWebhook` is what authenticates it; the payment core's
- * `handleWebhook` is what books it. Nothing here moves ledger money.
- *
- * The cursor is last-seen (block, tx hash, log index) — not a deposit. A crash
- * that re-drains the same finalization must not POST it again. Webhook
- * `rail_event_id` still dedupes at the book; this store is the watcher-side
- * half so replay does not even attempt a second credit.
- */
-
-/** Production / tests share this id so a restarted process resumes the same row. */
 export const CRYPTO_NATIVE_WATCHER_ID = 'crypto-native';
 
-/**
- * Inclusive last-seen position on the inbound log.
- *
- * `blockNumber` is a decimal string (never a JSON number — block identity is
- * not money, but `number` still loses integers past 2^53). `logIndex` is the
- * EVM log index, or the transaction index for native value transfers.
- */
 export interface ChainWatcherCursor {
   readonly blockNumber: string;
   readonly txHash: string;
@@ -35,7 +13,6 @@ export interface ChainWatcherCursor {
 
 export interface ChainWatcherCursorStore {
   load(watcherId: string): Promise<ChainWatcherCursor | null>;
-  /** Monotonic: a cursor at or before the stored one is a no-op. */
   save(watcherId: string, cursor: ChainWatcherCursor): Promise<void>;
 }
 
@@ -64,7 +41,6 @@ export function cursorOf(item: FinalizedInbound): ChainWatcherCursor {
   };
 }
 
-/** In-memory cursor — tests and single-process local runners. Not crash-safe. */
 export class MemoryChainWatcherCursorStore implements ChainWatcherCursorStore {
   private readonly map = new Map<string, ChainWatcherCursor>();
 
@@ -80,14 +56,7 @@ export class MemoryChainWatcherCursorStore implements ChainWatcherCursorStore {
   }
 }
 
-/**
- * Minimal postgres.js surface used by the durable cursor (keeps tests mockable).
- * Call signature is intentionally loose so real `postgres.Sql` is assignable.
- */
-export type WatcherSql = {
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  (strings: TemplateStringsArray, ...values: any[]): Promise<readonly any[]>;
-};
+export type WatcherSql = TaggedSql;
 
 type CursorRow = {
   last_block: string;
@@ -95,13 +64,6 @@ type CursorRow = {
   last_log_index: number;
 };
 
-/**
- * Postgres-backed cursor for crash-safe inbound watching.
- *
- * A restarted replica loads the last successfully delivered position and
- * skips anything at or before it. Save is monotonic so two replicas cannot
- * rewind each other onto an already-booked deposit.
- */
 export class PostgresChainWatcherCursorStore implements ChainWatcherCursorStore {
   constructor(private readonly sql: WatcherSql) {}
 
@@ -154,10 +116,6 @@ function assertCursor(cursor: ChainWatcherCursor): void {
   }
 }
 
-/**
- * An inbound the watcher gave up delivering after the owner-published number of attempts. The record is the
- * hand-off to a person: the chain saw the transfer, the book never accepted the webhook. Not money.
- */
 export interface ChainWatcherDeadLetter {
   readonly deliveryId: string;
   readonly watcherId: string;
@@ -166,13 +124,11 @@ export interface ChainWatcherDeadLetter {
   readonly logIndex: number;
   readonly blockNumber: string;
   readonly attempts: number;
-  /** HTTP status of the last attempt, or null when it threw before a response. */
   readonly lastStatus: number | null;
   readonly lastError: string | null;
 }
 
 export interface ChainWatcherDeadLetterStore {
-  /** Idempotent on `deliveryId`. */
   record(entry: ChainWatcherDeadLetter): Promise<void>;
   list(): Promise<ChainWatcherDeadLetter[]>;
 }
@@ -234,25 +190,15 @@ export class PostgresChainWatcherDeadLetterStore implements ChainWatcherDeadLett
   }
 }
 
-/**
- * The webhook event id for one inbound. The log index is part of it: two logs of one transaction to one address
- * (a batched transfer) are two deposits, and one id would have the book drop the second as a duplicate.
- */
-export function chainDeliveryId(item: FinalizedInbound): string {
+function chainDeliveryId(item: FinalizedInbound): string {
   return `chain:${item.transfer.txHash}:${item.address}:${item.logIndex}`;
 }
 
-/** The slice of EvmLiveChain the watcher actually calls. */
 export interface ChainWatcherChain {
   refresh(): Promise<void>;
   drainFinalized(): readonly FinalizedInbound[];
   markFinalizedEmitted(address: string): void;
-  /**
-   * The position of every inbound this chain has seen and not yet marked delivered, finalized or not, in a receipt this
-   * refresh or not. The saved cursor never passes one of them: a restart skips everything at or before the cursor.
-   */
   undeliveredInbound(): readonly ChainWatcherCursor[];
-  /** Every re-read inbound with its depth, for the deposit record's progress. Optional: a chain without it has no progress. */
   observedInbound?(): readonly FinalizedInbound[];
 }
 
@@ -265,23 +211,11 @@ export interface ChainWatcherOptions {
   readonly fetchImpl?: typeof fetch;
   readonly now?: () => Date;
   readonly log?: (msg: string, extra?: Record<string, unknown>) => void;
-  /** Called after `chain.refresh()` returns. The crypto rail uses this to refresh lastContact. */
   readonly onAlive?: () => void;
-  /** Crash-safe last-seen position. Defaults to in-memory (not multi-replica). */
   readonly cursorStore?: ChainWatcherCursorStore;
-  /** Store key. Production uses `crypto-native`. */
   readonly watcherId?: string;
-  /**
-   * Owner-published: how many failed attempts at one inbound before it is dead-lettered. Unset means never
-   * dead-letter (no invented limit): the inbound is retried every tick, without blocking other addresses.
-   */
   readonly maxDeliveryAttempts?: number;
-  /** Where dead letters are recorded. Required for `maxDeliveryAttempts` to take effect. */
   readonly deadLetters?: ChainWatcherDeadLetterStore;
-  /**
-   * Called each tick, before delivery, with every re-read inbound (finalized or not). The deposit record keeps progress from
-   * it. A throw is logged and never stops delivery.
-   */
   readonly onObserved?: (items: readonly FinalizedInbound[]) => Promise<void>;
 }
 
@@ -314,7 +248,6 @@ export class CryptoChainWatcher {
     const interval = this.options.pollIntervalMs ?? 2_000;
     void this.tick();
     this.timer = setInterval(() => void this.tick(), interval);
-    // Do not keep the process alive solely for the watcher in tests.
     if (typeof this.timer === 'object' && this.timer && 'unref' in this.timer) {
       this.timer.unref();
     }
@@ -336,17 +269,12 @@ export class CryptoChainWatcher {
       await this.reportObserved();
       const cursor = await this.cursors.load(this.watcherId);
       const finalized = [...this.options.chain.drainFinalized()].sort((a, b) => compareChainWatcherCursor(cursorOf(a), cursorOf(b)));
-      // One failed delivery blocks only its own address (the chain marks per address, earliest first). The cursor never
-      // passes an inbound the chain still holds undelivered, a failed delivery or a missed receipt read alike, so a
-      // restart retries it; one delivered past it is deduped at the book by its delivery id if a restart repeats it.
       const blocked = new Set<string>();
       for (const item of finalized) {
         const addressKey = item.address.toLowerCase();
         if (blocked.has(addressKey)) continue;
         const position = cursorOf(item);
         if (cursor && compareChainWatcherCursor(position, cursor) <= 0) {
-          // Already delivered in a previous process. Mark so this process
-          // stops draining it; do not POST again.
           this.options.chain.markFinalizedEmitted(item.address);
           continue;
         }
@@ -359,7 +287,6 @@ export class CryptoChainWatcher {
           handled = await this.deadLetterIfDue(item, id, attempts, result);
         }
         if (!handled) {
-          // Not marked: it stays undelivered and holds the cursor; next tick retries this position (M226-03).
           blocked.add(addressKey);
           continue;
         }
@@ -389,7 +316,6 @@ export class CryptoChainWatcher {
     }
   }
 
-  /** Records the dead letter and releases the inbound once the published attempts are used up. */
   private async deadLetterIfDue(item: FinalizedInbound, id: string, attempts: number, result: DeliveryResult): Promise<boolean> {
     const max = this.options.maxDeliveryAttempts;
     const store = this.options.deadLetters;
@@ -459,7 +385,6 @@ export class CryptoChainWatcher {
     }
 
     if (!res.ok && res.status !== 202) {
-      // Do not mark emitted — next tick re-drains and retries (M226-03).
       this.log('chain watcher delivery rejected', { status: res.status, address, txHash: transfer.txHash });
       return { ok: false, status: res.status, error: null };
     }

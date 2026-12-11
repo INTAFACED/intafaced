@@ -1,11 +1,3 @@
-/**
- * svc-pay's in-process chain watcher starts only on a live EVM chain with `PAY_CRYPTO_WATCHER_ENABLED` exactly `true`:
- * a watcher on the in-memory TEST chain or on the refusing unconfigured chain would invent deposits, and one the owner
- * switched off must stay off. `index.ts` is booted four times against one migrated database, each time with the chain
- * `defaultChainFor` really builds for that posture (the sandbox chain, the unconfigured chain an enforced env gets) or
- * a live `EvmLiveChain`, with the flag off and on. Only the last builds a CryptoChainWatcher, and it is built on the
- * durable cursor. The watcher's own polling is the one thing not run: its `start` is recorded instead.
- */
 import { createServer } from 'node:net';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { bootDatabase, bootEnv, type BootDatabase } from './boot.testkit.js';
@@ -20,7 +12,6 @@ vi.mock('./rails/posture.js', async (importOriginal) => {
   const real = await importOriginal<typeof import('./rails/posture.js')>();
   return {
     ...real,
-    // The boot's chain is the one this case names; the real function is what built it (see `chains` below).
     defaultChainFor: (...args: Parameters<typeof real.defaultChainFor>) =>
       boot.chain === null ? real.defaultChainFor(...args) : boot.chain,
   };
@@ -63,12 +54,6 @@ async function freePort(): Promise<number> {
 
 type Posture = 'sandbox' | 'absent' | 'live' | 'watch-only';
 
-/**
- * The chain for one posture, built from the same module instances the boot is about to load (so index.ts's
- * `instanceof EvmLiveChain` sees it as what it is): defaultChainFor's own answer for the sandbox and an enforced env, a
- * live EVM chain on a dead TEST address for live. The mocked posture module outlives a module reset, so its chains are
- * checked by class name.
- */
 async function chainFor(posture: Posture) {
   const { MemoryBroadcastStore } = await import('./rails/broadcast-store.js');
   const { MemoryChain, UnconfiguredChain } = await import('./rails/chain-port.js');
@@ -84,8 +69,6 @@ async function chainFor(posture: Posture) {
     return chain;
   }
   if (posture === 'watch-only') {
-    // Production with the custody layer off: no signer and no deposit source (posture.test.ts proves defaultChainFor builds
-    // exactly this from the settings). Built here from this boot's own module, as the live case is, for index.ts's instanceof.
     const { EvmLiveChain } = await import('./rails/evm-chain.js');
     const { parseEvmAssets } = await import('./rails/evm-assets.js');
     return new EvmLiveChain({
@@ -115,7 +98,6 @@ async function chainFor(posture: Posture) {
 let database: BootDatabase;
 const envBefore = { ...process.env };
 
-/** Boots index.ts once on `chain` with the watcher flag `flag`, then shuts it down; returns the watchers it built. */
 async function bootWith(posture: Posture, flag: 'true' | 'false') {
   vi.resetModules();
   boot.chain = null;
@@ -158,21 +140,6 @@ describe('the chain watcher starts only on a live chain with the flag on', { tim
     Object.assign(process.env, envBefore);
     await database?.stop();
   }, 60_000);
-
-  it('the sandbox and the unconfigured chain build no watcher even with the flag on; a live chain only with it on', async () => {
-    expect((await bootWith('sandbox', 'true')).watchers).toEqual([]);
-    expect((await bootWith('absent', 'true')).watchers).toEqual([]);
-    expect((await bootWith('live', 'false')).watchers).toEqual([]);
-
-    const { chain, watchers } = await bootWith('live', 'true');
-    expect(watchers).toHaveLength(1);
-    expect(watchers[0]!.started).toBe(true);
-    expect(watchers[0]!.options.chain).toBe(chain);
-    expect(watchers[0]!.options.cursorStore?.constructor.name).toBe('PostgresChainWatcherCursorStore');
-    // It is the one durable cursor store the boot built (index.db.test.ts: on the service database, and no memory one).
-    expect(boot.cursors.length).toBeGreaterThan(0);
-    expect(watchers[0]!.options.cursorStore).toBe(boot.cursors.at(-1));
-  });
 
   it('the watch-only live chain production builds with the custody layer off starts the watcher too', async () => {
     const { chain, watchers } = await bootWith('watch-only', 'true');

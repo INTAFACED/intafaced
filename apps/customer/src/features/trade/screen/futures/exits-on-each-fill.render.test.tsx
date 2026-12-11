@@ -1,6 +1,4 @@
 // @vitest-environment happy-dom
-// J-derivatives-03 #4 on the desk: a resting entry's take profit and stop loss are handed to svc-trade whole, and nothing of
-// the wait lives on the page. What our engine then sets is proven in svc-trade (venue/protections.test.ts).
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -16,7 +14,6 @@ const { ASOF, mockState, held, preview, bestPrices, run, createProtection, prote
   mockState: { markets: [], best: { bid: '89990', ask: '90000' }, unpolled: [] } as {
     markets: VenueMarket[];
     best: { bid: string | null; ask: string | null };
-    /** Contracts whose best-price poll has not answered yet: only the fresh read at review knows their price. */
     unpolled: string[];
   },
   preview: vi.fn(),
@@ -25,17 +22,16 @@ const { ASOF, mockState, held, preview, bestPrices, run, createProtection, prote
   createProtection: vi.fn(),
   protectionAgent: vi.fn(),
   prepareProtectionAgent: vi.fn(),
-  /** What svc-trade holds for the person's resting entries. */
   held: { exits: [] as unknown[], approved: true },
 }));
 
-// ETH-PERP's book sits far from BTC-PERP's, so a worst price carried over from the other contract shows.
 const bestOf = (symbol: string) => (symbol === 'ETH-PERP' ? { bid: '2999', ask: '3000' } : mockState.best);
 
-// The daily loss limit's read (J-derivatives-35) needs a session, which this desk has none of: the limit reads as off.
 vi.mock('../../risk/daily-loss-source', async (original) => ({
   ...(await original<typeof import('../../risk/daily-loss-source')>()),
   useDailyLoss: () => ({ status: 'empty' }),
+  useCoolDown: () => ({ status: 'empty' }),
+  useTradeLimit: () => ({ status: 'empty' }),
 }));
 vi.mock('../../venue/shared-read', async (original) => ({
   ...(await original<typeof import('../../venue/shared-read')>()),
@@ -143,7 +139,6 @@ beforeEach(() => {
   mockState.best = { bid: '89990', ask: '90000' };
   mockState.unpolled = [];
   preview.mockReset();
-  // The review reads the best price fresh: here it answers as the poll does.
   bestPrices.mockReset();
   bestPrices.mockImplementation(async (symbol: string) => ({
     ok: true,

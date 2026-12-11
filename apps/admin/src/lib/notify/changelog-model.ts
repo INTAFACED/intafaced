@@ -1,12 +1,3 @@
-/**
- * The developer changelog desk (DV-versioning-02, J-developer-18 #4): changelog entries on svc-notify's notice board as
- * the founders see them (drafts too), each with its area, its breaking flag and the day it takes effect. Pure and
- * browser safe.
- *
- * An entry is published like any notice: the author asks identity for an approval bound to the exact draft, a different
- * founder approves it, and the founder who asked publishes it. A release date is never filled in for the author: an
- * entry with none is not on the upcoming page. svc-notify checks every field again.
- */
 import { CHANGELOG_AREAS } from '@intafaced/contracts/notify-call-schemas';
 import { isRecord } from '@intafaced/contracts/guards';
 import type { Part } from '@/lib/part';
@@ -15,7 +6,6 @@ import type { PublishApproval } from './incidents-model';
 export type ChangelogArea = (typeof CHANGELOG_AREAS)[number];
 export const AREAS: readonly ChangelogArea[] = CHANGELOG_AREAS;
 
-/** How the customer pages name each area (apps/customer developers changelog). */
 export const AREA_LABEL: Record<ChangelogArea, string> = {
   trading: 'Trading',
   market_data: 'Market data',
@@ -30,7 +20,6 @@ export const AREA_LABEL: Record<ChangelogArea, string> = {
 
 const isArea = (v: unknown): v is ChangelogArea => typeof v === 'string' && (AREAS as readonly string[]).includes(v);
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
-/** A real calendar day as YYYY-MM-DD. */
 const isDay = (v: string): boolean => DAY.test(v) && new Date(`${v}T00:00:00.000Z`).toISOString().slice(0, 10) === v;
 
 export interface ChangelogEntry {
@@ -39,7 +28,6 @@ export interface ChangelogEntry {
   readonly body: string;
   readonly status: 'draft' | 'published';
   readonly publishedAt: string | null;
-  /** Null on an entry written before changelog entries carried their fields: it has no area, flag or dates. */
   readonly area: ChangelogArea | null;
   readonly breaking: boolean;
   readonly addedOn: string | null;
@@ -59,10 +47,6 @@ export interface ChangelogDeskView {
 const strOrNull = (v: unknown): v is string | null => v === null || typeof v === 'string';
 const NO_FIELDS = { area: null, breaking: false, addedOn: null, releaseOn: null, migrationNote: null } as const;
 
-/**
- * `notify.operatorNotices` rows of kind `changelog`, read whole or not at all. svc-notify sends `changelog: null` on an
- * entry written before entries carried their fields; that entry reads with no area, not breaking and no dates.
- */
 export function readChangelogEntries(raw: unknown): ChangelogEntry[] | null {
   if (!Array.isArray(raw)) return null;
   const out: ChangelogEntry[] = [];
@@ -108,7 +92,6 @@ export function readChangelogEntries(raw: unknown): ChangelogEntry[] | null {
   return out;
 }
 
-/** The console's own reply of entries (what `readChangelogEntries` made), read again in the browser whole or not at all. */
 export function readEntryViews(raw: unknown): ChangelogEntry[] | null {
   if (!Array.isArray(raw)) return null;
   const out: ChangelogEntry[] = [];
@@ -152,14 +135,12 @@ export interface ChangelogDraftInput {
   readonly body: string;
   readonly area: string;
   readonly breaking: boolean;
-  /** Blank: no release date, so the entry is not upcoming. */
   readonly releaseOn: string | null;
   readonly migrationNote: string | null;
 }
 
 const NOTE_MAX = 4000;
 
-/** Checked before it leaves the browser and again in the console's route; svc-notify checks it a third time. */
 export function checkChangelogDraft(input: ChangelogDraftInput): { ok: true } | { ok: false; why: string } {
   if (input.title.trim() === '' || input.title.trim().length > 200) return { ok: false, why: 'The title is 1 to 200 characters.' };
   if (input.body.trim() === '' || input.body.trim().length > 8000) return { ok: false, why: 'The entry is 1 to 8000 characters.' };

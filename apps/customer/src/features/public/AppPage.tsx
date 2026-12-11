@@ -1,12 +1,7 @@
-// volt-room: /app
 import { ReadingTemplate } from '@intafaced/ui/lit/templates';
 import { useAppStoreLink } from './app-store-link';
 import { pagesCopy } from './public-pages-copy';
 
-/**
- * /app on the reading template: one store button when the founders have set an https store link (SP-pages-03); otherwise
- * the page says there is no store release. Either way it shows the real way to keep the web app one tap away.
- */
 export function AppPage() {
   const copy = pagesCopy.useCopy();
   const store = useAppStoreLink();

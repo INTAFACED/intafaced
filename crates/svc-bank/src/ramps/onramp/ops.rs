@@ -1,7 +1,3 @@
-//! The desk's ramp calls (`ops/ramp-health.ts`, `ops/ramp-metrics.ts`, `ops/onramp-quotes.ts`, and `ops.creditOnramp` in
-//! `router/ops.router.ts`). Every read is read only; the credit consumes an identity-issued approval bound to every term
-//! before it claims anything.
-
 use service_kit::json::Json;
 use service_kit::money::{format_amount, parse_amount};
 use service_kit::schema::Value;
@@ -14,21 +10,18 @@ use crate::errors::Refusal;
 use crate::partner::refuse;
 use crate::spaces::space::{pg, with};
 
-/// `ONRAMP_QUOTES_LIST_MAX`.
 pub const QUOTES_LIST_MAX: i64 = 100;
 
 fn whole(v: &Value, key: &str) -> Option<f64> {
     v.get(key).as_number()
 }
 
-/// `assertWindowHours`.
 fn window_hours(v: Option<f64>) -> Result<i64, Refusal> {
-    match v {
-        #[allow(
-            clippy::cast_possible_truncation,
-            reason = "a whole number from 1 to 720"
-        )]
-        Some(h) if h.fract() == 0.0 && (1.0..=720.0).contains(&h) => Ok(h as i64),
+    match v
+        .and_then(service_kit::json::whole)
+        .filter(|h| (1..=720).contains(h))
+    {
+        Some(h) => Ok(h),
         _ => Err(refuse(
             "bank.ramp_health_window_unset",
             "Ramp health needs windowHours from 1 to 720 (bank.ramp_health_window_unset)",
@@ -36,14 +29,12 @@ fn window_hours(v: Option<f64>) -> Result<i64, Refusal> {
     }
 }
 
-/// `assertQuotesLimit`.
 fn quotes_limit(v: Option<f64>) -> Result<i64, Refusal> {
-    match v {
-        #[allow(
-            clippy::cast_possible_truncation,
-            reason = "a whole number from 1 to 100"
-        )]
-        Some(n) if n.fract() == 0.0 && (1.0..=100.0).contains(&n) => Ok(n as i64),
+    match v
+        .and_then(service_kit::json::whole)
+        .filter(|n| (1..=100).contains(n))
+    {
+        Some(n) => Ok(n),
         _ => Err(refuse(
             "bank.onramp_quotes_limit_unset",
             format!(
@@ -53,7 +44,6 @@ fn quotes_limit(v: Option<f64>) -> Result<i64, Refusal> {
     }
 }
 
-/// `readRampHealth`.
 fn ramp_health(d: &Deps<'_>, o: &Onramp<'_>, hours: i64) -> Result<Json, Refusal> {
     let now = d.now;
     let since = Instant(now.0.saturating_sub(hours.saturating_mul(3_600_000)));
@@ -121,7 +111,6 @@ fn decimal(s: String) -> Result<Json, Refusal> {
     )))
 }
 
-/// `readOnrampQuotes`.
 fn onramp_quotes(d: &Deps<'_>, limit: i64) -> Result<Json, Refusal> {
     with(d.store, |c| {
         let rows = c
@@ -166,7 +155,6 @@ fn onramp_quotes(d: &Deps<'_>, limit: i64) -> Result<Json, Refusal> {
     })
 }
 
-/// `readOnrampFeesNotKnown`.
 fn fees_not_known(d: &Deps<'_>, limit: i64) -> Result<Json, Refusal> {
     let rows = with(d.store, |c| {
         let rows = c
@@ -215,7 +203,6 @@ fn text<'v>(v: &'v Value, key: &str) -> &'v str {
     v.get(key).as_str().unwrap_or_default()
 }
 
-/// `ops.creditOnramp`: the operator's credit, after the second person's approval bound to every term.
 fn credit_onramp(
     d: &Deps<'_>,
     o: &Onramp<'_>,
@@ -265,7 +252,6 @@ fn credit_onramp(
     ]))
 }
 
-/// The desk's ramp calls; `None` for any other path.
 pub fn answer(
     d: &Deps<'_>,
     o: &Onramp<'_>,

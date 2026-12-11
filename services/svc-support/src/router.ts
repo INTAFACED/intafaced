@@ -133,7 +133,6 @@ import { SUPPORT_TICKET_CHARTS_LOOKUP } from '@intafaced/contracts/support-ticke
 import { SUPPORT_VIEWS_SAVE } from '@intafaced/contracts/support-views-save-procedures';
 import { SUPPORT_AWAITING_MINE } from '@intafaced/contracts/support-awaiting-mine-procedures';
 
-/** The caller a scoped procedure has already checked; a missing one is refused, never assumed. */
 function principalOf<P>(principal: P | null | undefined): P {
   if (!principal) throw new TRPCError({ code: 'UNAUTHORIZED', message: userCopy('scope.denied') });
   return principal;
@@ -148,15 +147,12 @@ const responseTargetPolicySchema = z.object({
 
 export function mapError(err: unknown): never {
   if (err instanceof SupportError) throw supportTrpcError(err);
-  // A guard's refusal (a missing scope) is the 403 the scoped doors answer, with its code on `cause`.
   if (err instanceof AuthError) throw new TRPCError({ code: 'FORBIDDEN', message: err.message, cause: err });
   throw err;
 }
 
-/** Desk scope for the doors that page the whole queue. Left out, every operator sees the queue. */
 export type DeskScopeReader = Pick<SupportService, 'deskIsRestricted' | 'listAllTicketsInScope'>;
 
-/** The wire form of a stored file: the scan state is public, the store key is not. */
 function attachmentWire(meta: AttachmentMeta): SupportAttachment {
   const { id, ticketId, ownerId, contentType, byteLength, scanState, uploadedBy, createdAt } = meta;
   return { id, ticketId, ownerId, contentType, byteLength, scanState, uploadedBy, createdAt };
@@ -177,25 +173,15 @@ export function createSupportRouter(
   macros: DeskMacros = new DeskMacros(new MemoryMacroBook(), support, null),
   kbAuthoring: KbAuthoring = new KbAuthoring(new MemorySupportStore(), new MemoryKbReviewBook()),
   guests?: GuestRequests,
-  /** The owner's `SUPPORT_KB_SEGMENT_CAP`; null (blank) refuses `support.kb_segment_cap_unset`. Never defaulted. */
   kbSegmentCap: number | null = null,
-  /** The balance disclosure gate (J-support-public-20 #2). Left out, no record owner is wired and no check can be recorded. */
   checks: VerificationChecks = new VerificationChecks(new MemoryCheckBook(), support, null),
-  /** The owner's official channel list (`SUPPORT_OFFICIAL_CHANNELS`); null is unpublished. */
   officialChannels: OfficialChannelList | null = null,
-  /** Complaints and bereavement reports, each acknowledged once (BK-safe-03, J-bank-18 #5 #6). */
   safety: SafetyCases = new SafetyCases(new MemorySafetyBook(), support, null),
-  /** Live chat (SP-chat-01). Left out, every chat door refuses `support.chat_unwired`. */
   chat?: SupportChat,
-  /** Routing, capacity and skills (SP-routing-01). Left out, no routing procedure is mounted and nothing routes. */
   routing?: DeskRouting,
-  /** Withdrawal freezes asked from a request (J-support-public-20 #7). Left out, no identity is wired and each ask refuses. */
   freezes: WithdrawalFreezes = new WithdrawalFreezes(support, null),
-  /** A request's links to the customer's own records (J-support-public-20 #1). Left out, every link refuses unverifiable. */
   links: TicketLinks = new TicketLinks(new MemoryLinkBook(), support, null, null),
-  /** The customer's grants for support to read, and the reads under them (J-support-public-20 #2). Left out, no owner is wired. */
   reads: ReadGrants = new ReadGrants({ book: new MemoryReadGrantBook(), support, linkedWithdrawals: async () => [] }),
-  /** Account freezes asked from a request (J-support-public-20 #7). Left out, no identity is wired and each ask refuses. */
   accountFreezes: AccountFreezes = new AccountFreezes(support, null),
 ) {
   const helpCentreOpen = helpCentreGate(helpCentre);
@@ -224,7 +210,6 @@ export function createSupportRouter(
 
     kbPolicy: publicProcedure.query(() => describeKbPolicy()),
 
-    /** The categories a person can send, where each goes, and which cannot be sent now (SP-tickets-01). */
     categories: mountRecord(
       SUPPORT_CATEGORIES,
       async () => {
@@ -236,7 +221,6 @@ export function createSupportRouter(
     create: mountRecord(
       SUPPORT_CREATE,
       async ({ ctx, input: wire }) => {
-        // A category the service does not offer is refused by its own code, before anything else is read.
         const category = supportTicketCategorySchema.safeParse(wire.category);
         if (!category.success)
           throw new TRPCError({
@@ -244,7 +228,6 @@ export function createSupportRouter(
             message: userCopy(SUPPORT_CATEGORY_UNKNOWN),
             cause: Object.assign(new Error(SUPPORT_CATEGORY_UNKNOWN), { code: SUPPORT_CATEGORY_UNKNOWN }),
           });
-        // A complaint or a bereavement report is made only through its own form, which acknowledges it once (BK-safe-03).
         if ((SUPPORT_GUIDED_CATEGORIES as readonly string[]).includes(category.data))
           throw new TRPCError({
             code: 'BAD_REQUEST',
@@ -253,15 +236,11 @@ export function createSupportRouter(
           });
         const input = { ...wire, category: category.data };
         const userId = ctx.principal!.userId;
-        // A request sent with a form is checked against the stored form before the ticket exists (SP-tickets-03). A
-        // replay of a key whose ticket already exists is not refused for a form changed since: it returns that ticket,
-        // and keeps the answers only if they still fit and none were kept (a crash between the two writes).
         let checked: Awaited<ReturnType<RequestForms['check']>> | null = null;
         if (input.form) {
           try {
             checked = await forms.check(input.form);
           } catch (err) {
-            // Only a refusal of the answers is forgiven, and only for a key whose ticket already exists.
             if (!(err instanceof RequestFormError)) throw err;
             const prior = input.clientRequestId ? await support.createdByRequest({ userId, clientRequestId: input.clientRequestId }) : null;
             if (!prior) throw mapRequestForm(err);
@@ -269,7 +248,6 @@ export function createSupportRouter(
         }
         const { form: _form, ...ticketInput } = input;
         const ticket = await support.createTicket({ userId, ...ticketInput });
-        // The answers are kept once per request; a replay that finds them kept changes nothing.
         if (checked) await forms.record(ticket.id, checked);
         loop?.markTicketCreateSuccess();
         return ticket;
@@ -277,7 +255,6 @@ export function createSupportRouter(
       supportRefusal,
     ),
 
-    /** How many of the caller's own requests wait on their reply, and the one that has waited longest. */
     awaitingMine: mountRecord(
       SUPPORT_AWAITING_MINE,
       async ({ ctx }) => {
@@ -298,7 +275,6 @@ export function createSupportRouter(
       supportRefusal,
     ),
 
-    /** The caller's own request a `create` key made, or null (a page whose create answer was lost reads this). */
     createdByRequest: mountRecord(
       SUPPORT_CREATED_BY_REQUEST,
       async ({ ctx, input }) => {
@@ -307,7 +283,6 @@ export function createSupportRouter(
       supportRefusal,
     ),
 
-    /** Ids of the caller's own tickets that carry a rating. */
     ratedMine: mountRecord(
       SUPPORT_RATED_MINE,
       async ({ ctx }) => {
@@ -316,22 +291,13 @@ export function createSupportRouter(
       supportRefusal,
     ),
 
-    /** Operator list — Stage-1 desk spine (no UI required). */
     listAll: scopedProcedure('support:ops')
       .input(
         z
           .object({
-            /**
-             * Page size. Optional here so omit reaches the service named
-             * refuse (`support.list_all_limit_unset`) instead of a Zod
-             * "Required" that looks like a typo. Blank is not 100; pass 100
-             * explicitly when that is the page you want.
-             */
             limit: z.number().int().positive().max(500).optional(),
-            /** Loose on purpose: a bad field is `support.filter_invalid`, not a schema error. */
             filter: z.unknown().optional(),
             sort: z.unknown().nullable().optional(),
-            /** Subject, body or requester id. Blank is not a search. */
             q: z.string().max(200).optional(),
           })
           .optional(),
@@ -386,7 +352,6 @@ export function createSupportRouter(
       supportRefusal,
     ),
 
-    /** A staff-only note (SP-tickets-05): never on the customer's thread, and it moves nothing the customer reads. */
     addInternalNote: mountRecord(
       SUPPORT_DESK_INTERNAL_NOTE,
       ({ ctx, input }) => {
@@ -430,11 +395,6 @@ export function createSupportRouter(
       supportRefusal,
     ),
 
-    /**
-     * The audit trail. `support:read` — the ticket's OWNER can see what
-     * happened to their own complaint, which is the point of keeping it.
-     * Visibility is decided by the same owner-or-operator rule as `get`.
-     */
     events: mountRecord(
       SUPPORT_EVENTS,
       async ({ ctx, input }) => {
@@ -448,11 +408,6 @@ export function createSupportRouter(
       supportRefusal,
     ),
 
-    /**
-     * One order, read for this ticket. `userId` is not an input: it comes off
-     * the ticket. A mismatch is refused. Trade silence is `unknown`, not a
-     * cancel. No ledger post.
-     */
     ticketOrder: scopedProcedure('support:ops')
       .input(z.object({ ticketId: z.string().guid(), orderId: z.string().guid() }).strict())
       .output(ticketOrderReadSchema)
@@ -469,13 +424,6 @@ export function createSupportRouter(
         }
       }),
 
-    /**
-     * Account state for the ticket's owner, read from svc-identity.
-     *
-     * NO `userId` INPUT — the id comes off the ticket. `support:ops` plus a
-     * free-text user id would be a platform-wide account lookup, which is an
-     * authority the scope does not grant.
-     */
     accountState: mountRecord(
       SUPPORT_DESK_ACCOUNT_STATE,
       ({ ctx, input }) => {
@@ -485,12 +433,6 @@ export function createSupportRouter(
       supportRefusal,
     ),
 
-    /**
-     * A customer's price alerts, their trigger history and saved desk layouts, for a ticket the agent can see
-     * (C-ops-03 (a), J-charts-desk-19 #1). Read-only. The customer comes off the ticket: the input is `.strict()`, so a
-     * `userId` is refused rather than silently dropped, as on `accountState`. One `charts_lookup` trail row is written
-     * before anything is read; when it does not land the lookup is refused.
-     */
     ticketChartsLookup: mountRecord(
       SUPPORT_TICKET_CHARTS_LOOKUP,
       async ({ ctx, input }) => {
@@ -505,7 +447,6 @@ export function createSupportRouter(
       supportRefusal,
     ),
 
-    /** Escalate with a case file. Refuses when nothing was read. No money. */
     escalate: mountRecord(
       SUPPORT_DESK_ESCALATE,
       ({ ctx, input }) => {
@@ -515,7 +456,6 @@ export function createSupportRouter(
       supportRefusal,
     ),
 
-    /** The case file an escalation was made against. null = never escalated. */
     caseFile: mountRecord(
       SUPPORT_DESK_CASE_FILE,
       ({ ctx, input }) => {
@@ -534,7 +474,6 @@ export function createSupportRouter(
       supportRefusal,
     ),
 
-    /** Search platform KB spine (i18n keys). Empty q → published list, then page. */
     searchKb: mountRecord(
       SUPPORT_SEARCH_KB,
       async ({ ctx, input }) => {
@@ -546,7 +485,6 @@ export function createSupportRouter(
       supportRefusal,
     ),
 
-    /** Single KB article by id — omitted version is latest published; unknown version refuses by name. */
     getKb: mountRecord(
       SUPPORT_GET_KB,
       async ({ ctx, input }) => {
@@ -558,7 +496,6 @@ export function createSupportRouter(
       supportRefusal,
     ),
 
-    /** Operator publish. Bumps revision. Stale baseRevision → CONFLICT. */
     publishKb: mountRecord(
       SUPPORT_DESK_PUBLISH_KB,
       ({ ctx, input }) => {
@@ -568,10 +505,6 @@ export function createSupportRouter(
       supportRefusal,
     ),
 
-    /**
-     * Operator change of who may read an article (public, signed_in or staff). Stale `baseRevision` is a CONFLICT;
-     * the same audience again is a no-op that writes no audit row.
-     */
     setKbAudience: mountRecord(
       SUPPORT_DESK_SET_KB_AUDIENCE,
       ({ ctx, input }) => {
@@ -581,7 +514,6 @@ export function createSupportRouter(
       supportRefusal,
     ),
 
-    /** The audience trail of one article, oldest first: old and new audience, revisions, who and when. */
     kbAudienceChanges: scopedProcedure('support:ops')
       .input(kbAudienceChangesInputSchema)
       .output(supportKbAudienceChangeListSchema)
@@ -594,7 +526,6 @@ export function createSupportRouter(
         }
       }),
 
-    /** Operator unpublish. Hidden from public list/search/get. */
     unpublishKb: mountRecord(
       SUPPORT_DESK_UNPUBLISH_KB,
       ({ ctx, input }) => {
@@ -604,7 +535,6 @@ export function createSupportRouter(
       supportRefusal,
     ),
 
-    /** Stage-2 — prioritised operator queue (open/pending only). */
     listQueue: mountRecord(
       SUPPORT_LIST_QUEUE,
       async ({ ctx, input }) => {
@@ -638,7 +568,6 @@ export function createSupportRouter(
       supportRefusal,
     ),
 
-    /** The desk's response targets (SP-sla-01): the first-reply target in minutes, or null, and whether it is on. */
     responseTargets: scopedProcedure('support:ops')
       .output(responseTargetPolicySchema)
       .query(async ({ ctx }) => {
@@ -646,7 +575,6 @@ export function createSupportRouter(
         return support.responseTargets();
       }),
 
-    /** A lead sets the first-reply target or turns it on or off, from the revision they read, with a reason and second-person approval. */
     responseTargetsSave: scopedProcedure('support:ops')
       .input(
         z.object({
@@ -684,7 +612,6 @@ export function createSupportRouter(
         }
       }),
 
-    /** Stage-2 — peek next queue ticket without claiming. */
     next: scopedProcedure('support:ops')
       .output(queueEntrySchema.nullable())
       .query(async ({ ctx }) => {
@@ -692,10 +619,6 @@ export function createSupportRouter(
         return support.peekNext(ctx.principal!.userId);
       }),
 
-    /**
-     * Complete a withdrawal / unfreeze / move money. Always refuses.
-     * A compromised support channel must not settle through this door.
-     */
     settle: scopedProcedure('support:ops')
       .input(
         z.object({
@@ -716,7 +639,6 @@ export function createSupportRouter(
         }
       }),
 
-    /** Owner close. Lifecycle table only. Replay returns the first ticket. */
     close: mountRecord(
       SUPPORT_CLOSE,
       async ({ ctx, input }) => {
@@ -725,7 +647,6 @@ export function createSupportRouter(
       supportRefusal,
     ),
 
-    /** Owner rating. Once per ticket, only when resolved or closed. */
     rate: mountRecord(
       SUPPORT_RATE,
       async ({ ctx, input }) => {
@@ -734,7 +655,6 @@ export function createSupportRouter(
       supportRefusal,
     ),
 
-    /** The caller's own rating, or null when they have not rated. */
     rating: mountRecord(
       SUPPORT_RATING,
       async ({ ctx, input }) => {
@@ -743,7 +663,6 @@ export function createSupportRouter(
       supportRefusal,
     ),
 
-    /** Operator read of a rating. Requires support:ops. */
     ratingOps: mountRecord(
       SUPPORT_DESK_RATING,
       ({ ctx, input }) => {
@@ -753,7 +672,6 @@ export function createSupportRouter(
       supportRefusal,
     ),
 
-    /** Founder summary of ratings for requests solved in a stated window. Requires support:ops. */
     ratingSummary: mountRecord(
       SUPPORT_DESK_RATING_SUMMARY,
       ({ ctx, input }) => {
@@ -763,11 +681,6 @@ export function createSupportRouter(
       supportRefusal,
     ),
 
-    /**
-     * Owner attach. Unconfigured store, scanner, or limits refuse
-     * support.attachments_unconfigured and name the missing key. The answer carries the scan state:
-     * a file is stored only once it is clean, and a file the scanner could not judge stays held.
-     */
     attach: mountRecord(
       SUPPORT_ATTACH,
       async ({ ctx, input }) => {
@@ -776,10 +689,6 @@ export function createSupportRouter(
       supportRefusal,
     ),
 
-    /**
-     * Operator attach, for the operator the ticket is assigned to. The file is the ticket owner's and names the operator
-     * in `uploadedBy`. Limits, scanner and store are the owner attach's; another operator's ticket answers like none.
-     */
     attachOps: mountRecord(
       SUPPORT_DESK_ATTACH_OPS,
       async ({ ctx, input }) => {
@@ -789,7 +698,6 @@ export function createSupportRouter(
       supportRefusal,
     ),
 
-    /** Owner read of one attachment's metadata. */
     attachment: scopedProcedure('support:read')
       .input(supportAttachmentIdInputSchema)
       .output(supportAttachmentSchema)
@@ -803,7 +711,6 @@ export function createSupportRouter(
         }
       }),
 
-    /** Operator read. support:ops, and only an attachment on a ticket assigned to them. */
     attachmentOps: scopedProcedure('support:ops')
       .input(supportAttachmentIdInputSchema)
       .output(supportAttachmentSchema)
@@ -818,10 +725,6 @@ export function createSupportRouter(
         }
       }),
 
-    /**
-     * The files on one ticket with their scan state. The owner reads their own; an operator reads a ticket they may see.
-     * Page size is required: blank refuses `support.list_attachments_limit_unset`, never a default.
-     */
     ticketAttachments: mountRecord(
       SUPPORT_TICKET_ATTACHMENTS,
       async ({ ctx, input }) => {
@@ -837,7 +740,6 @@ export function createSupportRouter(
       supportRefusal,
     ),
 
-    /** Owner download. Served only when the scanner said clean, always as a download with a fixed content type. */
     attachmentDownload: mountRecord(
       SUPPORT_ATTACHMENT_DOWNLOAD,
       async ({ ctx, input }) => {
@@ -850,7 +752,6 @@ export function createSupportRouter(
       supportRefusal,
     ),
 
-    /** Operator download. support:ops, and only a file on a ticket assigned to them; the same rules as the owner's. */
     attachmentDownloadOps: mountRecord(
       SUPPORT_DESK_ATTACHMENT_DOWNLOAD_OPS,
       ({ ctx, input }) => {
@@ -860,7 +761,6 @@ export function createSupportRouter(
       supportRefusal,
     ),
 
-    /** One vote per account per published article version. A repeat updates nothing. */
     kbFeedback: mountRecord(
       SUPPORT_KB_FEEDBACK,
       async ({ ctx, input }) => {
@@ -870,7 +770,6 @@ export function createSupportRouter(
       supportRefusal,
     ),
 
-    /** Published articles that share a category or tag. Excludes the article itself. */
     kbRelated: mountRecord(
       SUPPORT_KB_RELATED,
       async ({ ctx, input }) => {
@@ -880,7 +779,6 @@ export function createSupportRouter(
       supportRefusal,
     ),
 
-    /** Stage-2 — exclusive claim; refuse steal. No money. */
     claim: mountRecord(
       SUPPORT_DESK_CLAIM,
       ({ ctx, input }) => {
@@ -890,7 +788,6 @@ export function createSupportRouter(
       supportRefusal,
     ),
 
-    /** Claim the queue's next request; an empty queue refuses with `support.claim.queue_empty`. No money. */
     claimNext: mountRecord(
       SUPPORT_DESK_CLAIM_NEXT,
       ({ ctx }) => {
@@ -900,7 +797,6 @@ export function createSupportRouter(
       supportRefusal,
     ),
 
-    /** Counts across the whole queue, not one page. */
     queueMetrics: scopedProcedure('support:ops')
       .output(
         z.object({
@@ -929,7 +825,6 @@ export function createSupportRouter(
       supportRefusal,
     ),
 
-    /** Says whether automatic offline is an owner value or still blank. */
     staffAvailabilityPolicy: mountRecord(
       SUPPORT_DESK_STAFF_POLICY,
       ({ ctx }) => {
@@ -939,7 +834,6 @@ export function createSupportRouter(
       supportRefusal,
     ),
 
-    /** An agent sets their own availability (omit userId); a lead may set anyone's. */
     staffSetAvailability: mountRecord(
       SUPPORT_DESK_STAFF_SET_AVAILABILITY,
       ({ ctx, input }) => {
@@ -955,7 +849,6 @@ export function createSupportRouter(
       supportRefusal,
     ),
 
-    /** Own heartbeat; refused while the owner has not set the offline window. */
     staffHeartbeat: scopedProcedure('support:ops').mutation(async ({ ctx }) => {
       try {
         requireSupportOps(ctx.principal!);
@@ -982,7 +875,6 @@ export function createSupportRouter(
         }
       }),
 
-    /** Who the ticket waits on, when the first public reply went out, and the request it follows. */
     ticketLifecycle: mountRecord(
       SUPPORT_DESK_TICKET_LIFECYCLE,
       ({ ctx, input }) => {
@@ -992,7 +884,6 @@ export function createSupportRouter(
       supportRefusal,
     ),
 
-    /** The priority and type the owner lets the caller read on their own request (SP-tickets-04). */
     myTicketProperties: mountRecord(
       SUPPORT_MY_TICKET_PROPERTIES,
       async ({ ctx, input }) => {
@@ -1001,7 +892,6 @@ export function createSupportRouter(
       supportRefusal,
     ),
 
-    /** Priority, type and labels an agent set on a ticket. Null and no labels until set. */
     ticketProperties: mountRecord(
       SUPPORT_DESK_TICKET_PROPERTIES,
       ({ ctx, input }) => {
@@ -1011,10 +901,6 @@ export function createSupportRouter(
       supportRefusal,
     ),
 
-    /**
-     * The log of priority, type and label changes on a ticket, oldest first, one entry per field changed. Staff only.
-     * `limit` counts saves, newest kept: one save that changed three fields is three entries.
-     */
     propertyChanges: mountRecord(
       SUPPORT_DESK_PROPERTY_CHANGES,
       ({ ctx, input }) => {
@@ -1024,11 +910,6 @@ export function createSupportRouter(
       supportRefusal,
     ),
 
-    /**
-     * Set priority, type and labels. Values arrive as text so a bad one reaches
-     * the service and is refused by name (`support.property_invalid`,
-     * `support.label_invalid`) instead of a schema message.
-     */
     setProperties: mountRecord(
       SUPPORT_DESK_SET_PROPERTIES,
       ({ ctx, input }) => {
@@ -1038,7 +919,6 @@ export function createSupportRouter(
       supportRefusal,
     ),
 
-    /** What the queue header says: whether scope is restricted, and the groups this caller sees. */
     deskScope: mountRecord(
       SUPPORT_DESK_SCOPE,
       ({ ctx }) => {
@@ -1057,7 +937,6 @@ export function createSupportRouter(
       supportRefusal,
     ),
 
-    /** A lead creates a group, or renames one when groupId is given. */
     groupsSave: mountRecord(
       SUPPORT_DESK_GROUPS_SAVE,
       ({ ctx, input }) => {
@@ -1085,7 +964,6 @@ export function createSupportRouter(
       supportRefusal,
     ),
 
-    /** A lead places a ticket in a group, or takes it out with groupId null. */
     ticketSetGroup: scopedProcedure('support:ops')
       .input(z.object({ ticketId: z.string().guid(), groupId: z.string().guid().nullable() }))
       .output(z.object({ ticketId: z.string(), groupId: z.string().nullable() }))
@@ -1093,9 +971,6 @@ export function createSupportRouter(
         try {
           requireSupportOps(ctx.principal!);
           const placed = await support.setTicketGroup({ actorId: ctx.principal!.userId, ...input });
-          // A request placed in a routed group goes to its next agent now (SP-routing-01); routing off or unset does nothing.
-          // The group change has committed; a routing pass that fails after it is logged and left to the next pass or
-          // sweep, never reported as a failed group change.
           if (routing && placed.groupId !== null)
             await routing
               .route(placed.ticketId)
@@ -1106,7 +981,6 @@ export function createSupportRouter(
         }
       }),
 
-    /** The current assignee returns the ticket to the queue. */
     unclaim: mountRecord(
       SUPPORT_DESK_UNCLAIM,
       ({ ctx, input }) => {
@@ -1116,7 +990,6 @@ export function createSupportRouter(
       supportRefusal,
     ),
 
-    /** The batch size the owner allows for a bulk change, or `null` while it is not set. */
     bulkPolicy: mountRecord(
       SUPPORT_DESK_BULK_POLICY,
       ({ ctx }) => {
@@ -1126,10 +999,6 @@ export function createSupportRouter(
       supportRefusal,
     ),
 
-    /**
-     * One change (an assignee, a status or a priority) for several requests under one batch key. Each request is changed
-     * on its own and answers `changed`, `unchanged` or `refused` with its typed code; a blank cap refuses the whole batch.
-     */
     bulkUpdate: mountRecord(
       SUPPORT_DESK_BULK_UPDATE,
       ({ ctx, input }) => {
@@ -1139,7 +1008,6 @@ export function createSupportRouter(
       supportRefusal,
     ),
 
-    /** What a merge would move and what stays on the source, read before the confirmation. Moves nothing. */
     previewMerge: mountRecord(
       SUPPORT_DESK_PREVIEW_MERGE,
       ({ ctx, input }) => {
@@ -1149,7 +1017,6 @@ export function createSupportRouter(
       supportRefusal,
     ),
 
-    /** Fold a duplicate request into the one that stays. Irreversible; a replay of the same pair returns the stored result. */
     mergeTickets: mountRecord(
       SUPPORT_DESK_MERGE,
       ({ ctx, input }) => {
@@ -1159,7 +1026,6 @@ export function createSupportRouter(
       supportRefusal,
     ),
 
-    /** Saved filters this operator may open, and whether the owner has set a cap. */
     viewsList: mountRecord(
       SUPPORT_VIEWS_LIST,
       async ({ ctx }) => {
@@ -1173,7 +1039,6 @@ export function createSupportRouter(
       supportRefusal,
     ),
 
-    /** Create or replace one view. Keyed by the caller's id, the name and the revision they read. */
     viewsSave: mountRecord(
       SUPPORT_VIEWS_SAVE,
       async ({ ctx, input }) => {
@@ -1199,7 +1064,6 @@ export function createSupportRouter(
         }
       }),
 
-    /** One count per visible view. It counts every match the caller may see, not the page. */
     viewsCounts: mountRecord(
       SUPPORT_DESK_VIEWS_COUNTS,
       async ({ ctx }) => {
@@ -1209,7 +1073,6 @@ export function createSupportRouter(
       supportRefusal,
     ),
 
-    /** A lead assigns or reassigns a ticket to another staff member. */
     assign: mountRecord(
       SUPPORT_DESK_ASSIGN,
       ({ ctx, input }) => {

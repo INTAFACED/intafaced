@@ -1,14 +1,3 @@
-//! svc-bank's environment (`services/svc-bank/src/env.ts`): `serviceEnvSchema` (base, postgres, redis, nats, otel,
-//! http), `edgeEnvSchema`, `internalServiceEnvSchema` and `s2sEnvSchema` from `@intafaced/config` (the kit's slices,
-//! `service_kit::env`), merged with svc-bank's own fields, loaded by `loadEnv` (which first refuses development
-//! material in production posture). Same defaults, same refusals, every problem listed at once in the schema's order.
-//!
-//! The loaded values are kept as the TypeScript's `env` object (`BankEnv::json`, in its key order), which
-//! `tests/env_parity.rs` holds to the TypeScript's own answers; the typed accessors read from it.
-//!
-//! Most owner values (`BANK_*_JSON`, caps, windows, fees) are plain optional strings here, as in `env.ts`: each is read
-//! and refused by the module that uses it, which is its slice's.
-
 use std::collections::BTreeMap;
 
 use service_kit::env::{
@@ -17,15 +6,11 @@ use service_kit::env::{
 use service_kit::json::Json;
 use service_kit::schema::js_trim;
 
-/// The service's default port (`HTTP_PORT`).
 pub const DEFAULT_PORT: i64 = 4009;
 
-/// The loaded environment.
 #[derive(Debug, Clone, PartialEq)]
 pub struct BankEnv {
-    /// The TypeScript's `env`, key for key.
     pub json: Json,
-    /// The whole process environment, for the jurisdiction guard's switches and lists.
     pub raw: BTreeMap<String, String>,
 }
 
@@ -34,7 +19,6 @@ impl BankEnv {
         self.json.get(key)
     }
 
-    /// A string value (`None` when unset).
     pub fn str(&self, key: &str) -> Option<&str> {
         match self.get(key) {
             Some(Json::String(s)) => Some(s),
@@ -42,7 +26,6 @@ impl BankEnv {
         }
     }
 
-    /// An integer value (`None` when unset, or `null`: switched off).
     pub fn int(&self, key: &str) -> Option<i64> {
         match self.get(key) {
             Some(Json::Number(n)) => format!("{n}").parse().ok(),
@@ -50,7 +33,6 @@ impl BankEnv {
         }
     }
 
-    /// A boolean value.
     pub fn flag(&self, key: &str) -> Option<bool> {
         match self.get(key) {
             Some(Json::Bool(b)) => Some(*b),
@@ -59,12 +41,9 @@ impl BankEnv {
     }
 }
 
-/// The words a `*_ENABLED` switch that defaults on reads as off, in any case and untrimmed.
 const OFF_WORDS: [&str; 4] = ["0", "false", "off", "no"];
-/// The words a switch that defaults off reads as on.
 const ON_WORDS: [&str; 4] = ["1", "true", "on", "yes"];
 
-/// The `*_SETTINGS` lists `env.ts` imports, by field, in the schema's order.
 const CARD_ISSUER: [&str; 2] = ["none", "card-sim"];
 const RAMP: [&str; 2] = ["none", "crypto-ledger"];
 const OFF_TEST: [&str; 2] = ["off", "test"];
@@ -77,9 +56,6 @@ const BILL_READER: [&str; 2] = ["off", "test-lines"];
 const GLOBAL: [&str; 2] = ["none", "global-sim"];
 const DD_SCHEME: [&str; 2] = ["none", "dd-sim"];
 
-/// `BANK_STEP_UP_MONEY_OUT`: `"off"` is allowed only in explicit `APP_ENV=dev` or `test` (where unset defaults to
-/// `"off"`). Everywhere else — including `staging`, `prod`, and an unset `APP_ENV` — `"required"` is the only value
-/// that boots, matching `PAY_MERCHANT_CONTROLS` (`services/svc-pay/src/control/mode.ts`).
 fn step_up_money_out(raw: Option<&str>, raw_app_env: Option<&str>) -> Result<String, String> {
     let dev_or_test = matches!(raw_app_env, Some("dev" | "test"));
     match raw {
@@ -101,18 +77,14 @@ fn step_up_money_out(raw: Option<&str>, raw_app_env: Option<&str>) -> Result<Str
     }
 }
 
-/// `integerInRange` (`recovery-jobs.ts`) and `optionalInteger` (`statement-jobs.ts`): trimmed ASCII digits whose number
-/// is in range.
 fn digits_in_range(raw: &str, min: u64, max: u64) -> Option<u64> {
     let t = js_trim(raw);
     if t.is_empty() || !t.bytes().all(|b| b.is_ascii_digit()) {
         return None;
     }
-    // Past u64 the number is far past every bound here.
     t.parse::<u64>().ok().filter(|v| (min..=max).contains(v))
 }
 
-/// `readStrangerHoldDays`: one to three digits, 1 to 365.
 fn stranger_hold_days(raw: &str) -> bool {
     let t = js_trim(raw);
     (1..=3).contains(&t.len())
@@ -141,21 +113,17 @@ impl Out<'_, '_> {
         }
     }
 
-    /// `z.string().default(default)`.
     fn string(&mut self, key: &str, default: &str) {
         let v = self.f.get(key).unwrap_or(default).to_owned();
         self.set(key, Json::String(v));
     }
 
-    /// `z.string().optional()`.
     fn opt_string(&mut self, key: &str) {
         if let Some(v) = self.f.get(key) {
             self.set(key, Json::str(v));
         }
     }
 
-    /// `z.string().url()`, with `default` when unset (`None`: optional). zod writes the value back trimmed, without
-    /// its tabs and newlines.
     fn url(&mut self, key: &str, default: Option<&str>) {
         match self.f.get(key) {
             None => {
@@ -171,7 +139,6 @@ impl Out<'_, '_> {
         }
     }
 
-    /// `z.enum(options).default(default)`.
     fn choice(&mut self, key: &str, options: &[&str], default: &str) {
         let v = self
             .f
@@ -181,8 +148,6 @@ impl Out<'_, '_> {
         self.checked(key, v);
     }
 
-    /// `z.union([z.boolean(), z.string()]).default(on).transform(...)`: a switch that defaults on reads off only for
-    /// an off word; one that defaults off reads on only for an on word.
     fn switch(&mut self, key: &str, on: bool) {
         let v = self.f.get(key).map_or(on, |raw| {
             let word = raw.to_lowercase();
@@ -195,8 +160,6 @@ impl Out<'_, '_> {
         self.set(key, Json::Bool(v));
     }
 
-    /// `z.preprocess(blank as undefined, z.coerce.number().int().min(min).max(max))`: required, a blank one read as
-    /// `Number(undefined)` (`NaN`) when `required`, else absent.
     fn batch(&mut self, key: &str, min: i64, max: i64, required: bool) {
         let v = match self.f.blank(key) {
             Some(raw) => coerce_int(raw, Some((min, false)), Some(max)),
@@ -207,7 +170,6 @@ impl Out<'_, '_> {
         self.checked(key, v);
     }
 
-    /// `parseRecoveryInterval` and `parseRecoveryBatchLimit`: unset is the default, blank is off (`null`).
     fn recovery(&mut self, key: &str, default: i64, min: u64, max: u64, message: &str) {
         let v = match self.f.get(key) {
             None => Ok(Json::int(default)),
@@ -220,7 +182,6 @@ impl Out<'_, '_> {
         self.checked(key, v);
     }
 
-    /// `parseStatementJobsInterval` and `parseStatementJobsLease`: unset or blank is off (`null`).
     fn statement_jobs(&mut self, key: &str, min: u64, max: u64) {
         let v = match self.f.blank(key) {
             None => Ok(Json::Null),
@@ -235,7 +196,6 @@ impl Out<'_, '_> {
     }
 }
 
-/// zod names an infinite number for what it is (`received Infinity`), where the kit's integer check calls it a number.
 fn infinity(raw: Option<&str>) -> impl FnOnce(String) -> String {
     let shown = raw.and_then(service_kit::env::js_number).and_then(|n| {
         if n == f64::INFINITY {
@@ -252,12 +212,10 @@ fn infinity(raw: Option<&str>) -> impl FnOnce(String) -> String {
     }
 }
 
-/// `loadEnv(schema, source)`.
 pub fn load(source: &BTreeMap<String, String>) -> Result<BankEnv, EnvError> {
     service_kit::posture::assert_production_posture(source)?;
     service_kit::posture::assert_no_local_test_fixtures(source)?;
     let mut f = Fields::new(source);
-    // svc-bank's own SERVICE_NAME replaces the base one in its place: any string, default svc-bank.
     let base = service_kit::env::base(&mut f, ServiceName::Own("svc-bank"));
     let pg = service_kit::env::postgres(&mut f);
     let redis = service_kit::env::redis(&mut f);
@@ -283,7 +241,6 @@ pub fn load(source: &BTreeMap<String, String>) -> Result<BankEnv, EnvError> {
         ("OTEL_ENABLED".into(), Json::Bool(otel.enabled)),
         ("HTTP_HOST".into(), Json::str(host)),
     ];
-    // svc-bank's own HTTP_PORT, in httpEnvSchema's place: any integer, default 4009.
     match f.get("HTTP_PORT") {
         None => early.push(("HTTP_PORT".into(), Json::int(DEFAULT_PORT))),
         Some(raw) => match coerce_int(raw, None, None) {
@@ -350,7 +307,6 @@ pub fn load(source: &BTreeMap<String, String>) -> Result<BankEnv, EnvError> {
     o.choice("BANK_RAMP_MODE", &RAMP, "none");
     o.choice("BANK_TEST_PARTNER", &OFF_TEST, "off");
     o.choice("BANK_TAX_EFFECTS", &OFF_TEST, "off");
-    // `parseCustodyLayer`: unset or blank is off; on or off in any case, trimmed; anything else refuses.
     let custody = match o.f.get("LEDGER_CUSTODY_LAYER") {
         None => Ok("off".to_owned()),
         Some(raw) => match js_trim(raw).to_lowercase().as_str() {
@@ -393,7 +349,6 @@ pub fn load(source: &BTreeMap<String, String>) -> Result<BankEnv, EnvError> {
     o.checked("BANK_STEP_UP_MONEY_OUT", step_up.map(Json::String));
     o.opt_string("BANK_PERSONAL_SEND_REVIEW_JSON");
     o.opt_string("BANK_REQUEST_REMIND_POLICY_JSON");
-    // `readStrangerHoldDays` only checks it: the raw value is kept, blank included.
     if let Some(raw) = o.f.get("BANK_STRANGER_HOLD_DAYS") {
         if js_trim(raw).is_empty() || stranger_hold_days(raw) {
             o.set("BANK_STRANGER_HOLD_DAYS", Json::str(raw));
@@ -404,7 +359,6 @@ pub fn load(source: &BTreeMap<String, String>) -> Result<BankEnv, EnvError> {
             );
         }
     }
-    // `readMarginWarningLevel`: blank until the custodial layer.
     if o.f.blank("BANK_MARGIN_WARNING_LTV_BPS").is_some() {
         o.issue(
             "BANK_MARGIN_WARNING_LTV_BPS",
@@ -505,10 +459,7 @@ pub fn load(source: &BTreeMap<String, String>) -> Result<BankEnv, EnvError> {
     })
 }
 
-/// A loaded environment for a unit test: the recorder's base (`scripts/record-door.mjs`, `ENV_BASE`) with `extra` over
-/// it.
 #[cfg(test)]
-#[allow(clippy::unwrap_used, reason = "a test helper: a failure is the point")]
 pub(crate) fn test_env(extra: &[(&str, &str)]) -> BankEnv {
     let mut source: BTreeMap<String, String> = [
         (
@@ -544,7 +495,6 @@ mod tests {
     use super::*;
     use service_kit::posture::LOCAL_TEST_FIXTURE_REFUSE_CODE;
 
-    /// A clean production-posture env (no dev placeholders or published DB passwords, body-bind required).
     fn prod_source(extra: &[(&str, &str)]) -> BTreeMap<String, String> {
         let mut source: BTreeMap<String, String> = [
             (
@@ -640,7 +590,6 @@ mod tests {
         for (app_env, node_env) in [
             ("dev", None),
             ("test", Some("test")),
-            // Compose sets NODE_ENV=production even for APP_ENV=dev; APP_ENV picks the policy.
             ("dev", Some("production")),
         ] {
             let mut unset_env = prod_source(&[("APP_ENV", app_env)]);

@@ -1,26 +1,3 @@
-/**
- * Identity's part of the Home work list (HM-dashboard-03): `workItems.list` answers the signed person's `verification`
- * item, derived from their newest KYC record and never stored; the trading checks' own clearance is not one. One item at
- * most:
- *
- * - no record, and the bank account or a card asked for (it opened their verification draft): `action`, verify your
- *   identity (id `verification:<user id>`). Before that nothing asks them to verify (J-home-ia-01 #4);
- * - newest record pending: `info`, waiting on review;
- * - newest record rejected: `action`, see why and submit again;
- * - newest record expired, or approved with its expiry passed: `action`, verify again (`dueAt` is the expiry);
- * - newest record approved and live: nothing.
- *
- * A person who still holds a live approval owes nothing when a newer attempt (an upgrade) was rejected or lapsed: they
- * are verified, and asking them to act would be a false alarm. A pending upgrade still shows as `info`.
- *
- * And one `new_device` item per still-trusted device with a new-device sign-in the person has not answered: "a new device signed in; if this wasn't
- * you, open Security". It is `action`, links to Security (`/uc/safe`), and its id is `new_device:<the event's notice
- * key>`, the key svc-notify files the inbox notice under, so Home shows that notice here and not twice. It exists while
- * the event is unreviewed and its device is still trusted: "This was me" in Security (`trustedDevices.confirmSignIn`,
- * from another device) or removing the device ends it. Newest first.
- *
- * The owner sends copy keys, never sentences, and links only into its own rooms (`/verification`, `/uc/`).
- */
 import type { WorkItem, WorkItemsOutput } from '@intafaced/contracts';
 import { workItemsOutputSchema } from '@intafaced/contracts/home-work-items';
 import { IDENTITY_WORK_ITEMS } from '@intafaced/contracts/home-work-items-procedures';
@@ -38,13 +15,8 @@ type NewestRecord = {
 
 const LINK = '/verification';
 const SECURITY = '/uc/safe';
-/** At most this many new-device items, newest first, inside the contract's limit on one owner's answer. */
 const NEW_DEVICE_ITEMS = 20;
 
-/**
- * The verification item for one person's newest KYC record (null: none at all), as of `now`. `liveApproval` says
- * whether any of their records is approved and not past its expiry, `asked` whether they have a verification draft open.
- */
 export function verificationItem(
   userId: string,
   newest: NewestRecord | null,
@@ -69,8 +41,7 @@ export function verificationItem(
   return null;
 }
 
-/** The `new_device` item for one unanswered new-device sign-in, keyed by its notice key. */
-export function newDeviceItem(noticeKey: string): WorkItem {
+function newDeviceItem(noticeKey: string): WorkItem {
   return {
     id: `new_device:${noticeKey}`,
     kind: 'new_device',
@@ -81,9 +52,7 @@ export function newDeviceItem(noticeKey: string): WorkItem {
   };
 }
 
-/** The person's still-trusted devices with an unanswered new-device sign-in, one item each, newest first. */
-export async function newDeviceItems(sql: Sql, userId: string, now = new Date()): Promise<WorkItem[]> {
-  // One item per device: a device approved again before it was answered asks once, by its newest sign-in.
+async function newDeviceItems(sql: Sql, userId: string, now = new Date()): Promise<WorkItem[]> {
   const rows = await sql<Array<{ notice_key: string }>>`
     SELECT notice_key FROM (
       SELECT DISTINCT ON (e.trusted_device_id) e.notice_key, e.changed_at, e.created_at, e.id
@@ -98,7 +67,7 @@ export async function newDeviceItems(sql: Sql, userId: string, now = new Date())
   return rows.map((row) => newDeviceItem(row.notice_key));
 }
 
-export async function listVerificationItems(sql: Sql, userId: string, now = new Date()): Promise<WorkItemsOutput> {
+async function listVerificationItems(sql: Sql, userId: string, now = new Date()): Promise<WorkItemsOutput> {
   const rows = await sql<Array<NewestRecord & { live: boolean }>>`
     SELECT id, status, expires_at,
            EXISTS (
@@ -121,7 +90,6 @@ export async function listVerificationItems(sql: Sql, userId: string, now = new 
 
 type Principal = { userId: string; kid?: string | null; sub_account?: string | null };
 
-/** `workItems.list` (`IDENTITY_WORK_ITEMS`) for the signed person. An API key or a sub-account has no Home of its own. */
 export function createWorkItemsRouter(sql: Sql) {
   return router({
     workItems: router({

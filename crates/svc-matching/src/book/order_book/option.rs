@@ -1,15 +1,3 @@
-//! Options through matching (`option.ts`). An option rests as a limit on the public book and is taken only by an
-//! option with the same strike and expiry. A plain, stop or market order that would print a resting option refuses
-//! before the book moves; a stop that would do so when it fires refuses at activation. A long option exercises at its
-//! strike, assigning the earliest short fill first under that fill's order id; a short assigned that way covers. A
-//! resting option leaves the book at its expiry, and one already due on arrival expires before it prints.
-//!
-//! The engine never invents a strike, an expiry or a mark: each missing one refuses with its own code.
-//!
-//! What the TypeScript keeps in a `WeakMap` beside each book is the book's own [`OptionState`] here. Like the
-//! TypeScript's, it is not part of the book's `to_state`: a copy made from that state has none. The engine's durable
-//! snapshot holds it (`OptionState::to_durable`).
-
 use service_kit::money::{Amount, format_amount};
 use service_kit::time::v8_date_parse;
 
@@ -29,7 +17,6 @@ pub const PRICE_MISSING: &str = "missing_price";
 pub const STRIKE_DISAGREES: &str = "strike_disagrees";
 pub const EXPIRY_DISAGREES: &str = "expiry_disagrees";
 
-/// One signed lot of an account's option position, under the fill's order id that opened it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct Lot {
     qty: Amount,
@@ -37,13 +24,10 @@ struct Lot {
     sequence: u64,
 }
 
-/// Each account's lots on one contract, in the order the accounts first traded it (a JavaScript `Map`).
 type Lots = Vec<(String, Vec<Lot>)>;
 
-/// Each contract (`strike|expiry`) and its accounts' lots.
 type Contracts = Vec<(String, Lots)>;
 
-/// A book's option rows: each resting option's strike and expiry, the open positions, and the assigned shorts.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct OptionState {
     rest: Vec<(String, (Amount, String))>,
@@ -73,7 +57,6 @@ impl OptionState {
     }
 }
 
-/// The durable form of the option rows (#11465): each list in the order it was kept.
 impl OptionState {
     pub(super) fn to_durable(&self) -> Json {
         let OptionState {
@@ -181,8 +164,6 @@ fn contract_key(strike: Amount, expiry: &str) -> String {
     format!("{}|{expiry}", format_amount(strike))
 }
 
-/// Apply one signed fill. A short open appends that fill's order id and does not rewrite an earlier short; a reduction
-/// consumes the earliest lot and leaves that lot's order id on any remainder.
 fn bump(
     contracts: &mut Contracts,
     key: &str,
@@ -206,7 +187,6 @@ fn bump(
         .map(|(_, l)| l.clone())
         .unwrap_or_default();
     let mut next: Vec<Lot> = Vec::new();
-    // The quantity left to place, and whether it opens long (+) or short (-).
     let opening_short = delta < Amount::ZERO;
     let mut left = delta.saturating_abs();
     for lot in prev {
@@ -274,12 +254,10 @@ fn apply_fills(contracts: &mut Contracts, fills: &[Fill], strike: Amount, expiry
     }
 }
 
-/// Caller strike: null or not positive is missing, never invented from last, mid, best or mark.
 fn read_strike(strike: &Opt<Amount>) -> Option<Amount> {
     strike.get().filter(|s| *s > Amount::ZERO)
 }
 
-/// Caller expiry: null or blank is missing, never invented.
 fn read_expiry(expiry: &Opt<String>) -> Option<String> {
     expiry
         .value()
@@ -301,7 +279,6 @@ fn expiry_refuse() -> Reject {
     )
 }
 
-/// `wantsOption`: an option names a strike or an expiry, even a null one.
 pub fn wants_option(order: &EngineOrder) -> bool {
     order.strike.present() || order.expiry.present()
 }
@@ -313,7 +290,6 @@ fn crosses_level(side: Side, limit: Amount, level: Amount) -> bool {
     }
 }
 
-/// `dueAt`: the expiry is a date at or before now.
 fn due_at(expiry: &str, now: i64) -> bool {
     v8_date_parse(expiry).is_some_and(|ms| ms <= now)
 }
@@ -326,7 +302,6 @@ fn amend_refused(order_id: &str, code: &str, message: &str) -> Box<AmendResult> 
     Box::new(AmendResult::refused(order_id, Reject::new(code, message)))
 }
 
-/// The expired rows go before the result's own cancellations.
 fn with_expired(mut result: SubmitResult, expired: Vec<CancelledRef>) -> SubmitResult {
     if expired.is_empty() {
         return result;
@@ -337,10 +312,8 @@ fn with_expired(mut result: SubmitResult, expired: Vec<CancelledRef>) -> SubmitR
     result
 }
 
-/// What a non-option would match now: none when it does not enter the book, `Some(None)` for a market.
 type CrossingLimit = Option<Option<Amount>>;
 
-/// One fill a sweep would print, as far as reduce-only needs it.
 struct SweepFill {
     taker: String,
     maker: String,
@@ -348,7 +321,6 @@ struct SweepFill {
     qty: Amount,
 }
 
-/// Qty a reduce-only maker can print: a sell reduces a long, a buy a short.
 fn open_qty(net: Amount, side: Side) -> Amount {
     match side {
         Side::Sell => net.max(Amount::ZERO),
@@ -357,7 +329,6 @@ fn open_qty(net: Amount, side: Side) -> Amount {
 }
 
 impl OrderBook {
-    /// The option layer's submit (`installOption`'s `submit`), over the core book.
     pub(crate) fn option_submit(&mut self, order: &EngineOrder, now: Option<i64>) -> SubmitResult {
         if let Some(r) = super::combo::combo_intent_refuse(order) {
             return SubmitResult::refused(r);
@@ -427,7 +398,6 @@ impl OrderBook {
         Ok((strike, expiry))
     }
 
-    /// Cover a short option after assignment: buy it back at its strike, against its own assigned lots.
     fn option_cover(&mut self, order: &EngineOrder, now: Option<i64>) -> SubmitResult {
         let (strike, expiry) = match Self::option_terms(order) {
             Ok(t) => t,
@@ -455,7 +425,6 @@ impl OrderBook {
         let sequence = self.next_sequence();
         let mut fills = Vec::new();
         for clip in clips {
-            // Each clip is its own print: its sequence keys its orderFilled (the Nats-Msg-Id), so a shared one drops it.
             let fill_sequence = self.next_sequence();
             fills.push(Fill {
                 sequence: fill_sequence,
@@ -488,7 +457,6 @@ impl OrderBook {
         )
     }
 
-    /// Exercise a long option at its strike, assigning the earliest short fills of other accounts.
     fn option_exercise(&mut self, order: &EngineOrder, now: Option<i64>) -> SubmitResult {
         let (strike, expiry) = match Self::option_terms(order) {
             Ok(t) => t,
@@ -521,7 +489,6 @@ impl OrderBook {
         let sequence = self.next_sequence();
         let mut fills = Vec::new();
         for clip in clips {
-            // Each clip is its own print: its sequence keys its orderFilled (the Nats-Msg-Id), so a shared one drops it.
             let fill_sequence = self.next_sequence();
             fills.push(Fill {
                 sequence: fill_sequence,
@@ -572,7 +539,6 @@ impl OrderBook {
         )
     }
 
-    /// Pull a resting option by its own strike and expiry.
     fn option_cancel_order(&mut self, order: &EngineOrder) -> SubmitResult {
         let (strike, expiry) = match Self::option_terms(order) {
             Ok(t) => t,
@@ -612,7 +578,6 @@ impl OrderBook {
         }
     }
 
-    /// The option layer's cancel: a pulled option forgets its strike and expiry.
     pub(super) fn option_cancel(
         &mut self,
         order_id: &str,
@@ -625,7 +590,6 @@ impl OrderBook {
         result
     }
 
-    /// The option layer's amend.
     pub(crate) fn option_amend(&mut self, cmd: &EngineAmend, now: Option<i64>) -> AmendResult {
         if let Some(rec) = self.option.rest_of(&cmd.order_id).cloned() {
             let patch = match option_amend_patch(cmd, &rec) {
@@ -656,12 +620,10 @@ impl OrderBook {
         self.amend_core(cmd, now)
     }
 
-    /// The guard a firing stop meets after its viability (`registerOptionActivationGuard`): it may not take an option.
     pub(super) fn option_activation_refuse(&self, order: &EngineOrder) -> Option<Reject> {
         self.non_option_take_refuse(order, None)
     }
 
-    /// The live rest's side and level price; none when the id is not resting.
     fn resting_quote(&self, order_id: &str) -> Option<(Side, Amount)> {
         for side in [Side::Buy, Side::Sell] {
             for level in self.levels(side) {
@@ -673,7 +635,6 @@ impl OrderBook {
         None
     }
 
-    /// A rest a take would print that is not an option with this strike and expiry.
     fn take_disagrees(
         &self,
         side: Side,
@@ -703,7 +664,6 @@ impl OrderBook {
         None
     }
 
-    /// `crossingLimit`: the limit a non-option would match at now.
     fn crossing_limit(&self, order: &EngineOrder) -> CrossingLimit {
         if order.qty <= Amount::ZERO {
             return None;
@@ -744,9 +704,6 @@ impl OrderBook {
         }
     }
 
-    /// True when this non-option would print a resting option. Only what the sweep would print counts as in front:
-    /// an OCO sibling pulled before it is reached prints nothing, a reduce-only maker prints its clip, a rest already
-    /// due on this clock prints nothing, and a self-trade of the option refuses so the option stays.
     fn would_take_resting_option(
         &self,
         order: &EngineOrder,
@@ -827,7 +784,6 @@ impl OrderBook {
         false
     }
 
-    /// The account's fill net after the fills this sweep already counted.
     fn net_after_sweep(&self, sweep: &[SweepFill], account: &str) -> Amount {
         let mut net = self.positions.get(account).copied().unwrap_or(Amount::ZERO);
         for f in sweep {
@@ -861,7 +817,6 @@ impl OrderBook {
         ))
     }
 
-    /// A plain amend that would reprice into a resting option.
     fn non_option_amend_refuse(&self, cmd: &EngineAmend, now: Option<i64>) -> Option<Reject> {
         let target = self.amend_target(&cmd.order_id)?;
         if target.kind != RestKind::Book {
@@ -896,7 +851,6 @@ impl OrderBook {
         self.non_option_take_refuse(&order, now)
     }
 
-    /// Pull the rests and stops this sweep would expire first. The option they sat in front of stays.
     fn pull_clock_due(&mut self, now: Option<i64>) -> Vec<CancelledRef> {
         let Some(n) = now else {
             return Vec::new();
@@ -921,7 +875,6 @@ impl OrderBook {
             .collect()
     }
 
-    /// Pull the resting options whose expiry has come. Their remainder leaves the book.
     fn expire_due_options(&mut self, now: Option<i64>) -> Vec<CancelledRef> {
         let Some(n) = now else {
             return Vec::new();
@@ -944,7 +897,6 @@ impl OrderBook {
         out
     }
 
-    /// An option already due on arrival: pull the other due rests, then expire it before it prints.
     fn expire_incoming_due(&mut self, order: &EngineOrder, now: i64) -> SubmitResult {
         let mut cancellations = self.expire_due_options(Some(now));
         cancellations.extend(self.pull_clock_due(Some(now)));
@@ -973,7 +925,6 @@ fn strike_disagrees_take() -> Reject {
     )
 }
 
-/// `optionAmendDecision` for an order this book holds as an option: the patch to apply, or the refusal.
 fn option_amend_patch(
     cmd: &EngineAmend,
     rec: &(Amount, String),
@@ -1034,14 +985,12 @@ fn option_amend_patch(
     })
 }
 
-/// One assignment or cover clip: whose lot, under which order id, and how much.
 struct Clip {
     account_id: String,
     order_id: String,
     qty: Amount,
 }
 
-/// Positive lots, earliest first; none when there is not enough, never an invented order id.
 fn clip_positive(account: &str, lots: Option<&[Lot]>, qty: Amount) -> Option<Vec<Clip>> {
     let lots = lots?;
     if qty <= Amount::ZERO {
@@ -1064,7 +1013,6 @@ fn clip_positive(account: &str, lots: Option<&[Lot]>, qty: Amount) -> Option<Vec
     None
 }
 
-/// Earliest short fill first, each clip under that fill's order id; none when there is not enough short.
 fn assign_shorts(lots: Option<&Lots>, holder: &str, qty: Amount) -> Option<Vec<Clip>> {
     let lots = lots?;
     if qty <= Amount::ZERO {

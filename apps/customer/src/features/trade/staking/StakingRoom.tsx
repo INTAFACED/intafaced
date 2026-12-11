@@ -1,4 +1,3 @@
-// volt-room: /trade/staking
 import { useMemo, useState, type ReactNode } from 'react';
 import { Button, Field } from '@intafaced/ui/lit';
 import { MonitorTemplate } from '@intafaced/ui/lit/templates';
@@ -13,20 +12,10 @@ import { WalletBar, useOwner, useVenueActions, useVenueApi, type ActionResult } 
 import { stakingCopy } from './staking-copy';
 import { localeDateTime } from '@intafaced/i18n/display';
 
-/**
- * Staking on the venue (`/trade/staking`, J-cex-spot-21): the venue's validators, reward rate and staking fee-discount
- * tiers as it publishes them, and the person's own staking balance, delegations with each lock-up's end, the unstaking
- * queue and the rewards. Moving between spot and staking and delegating are each one signed venue action, sent once
- * under its own key; before a lock-up ends the venue refuses an undelegation at prepare, so nothing is signed; at its
- * pending limit it refuses a move to spot when the signed move arrives, and nothing is sent again. Every figure is the
- * venue's own; one it doesn't publish reads "not published". INTAFACED holds nothing and the ledger posts nothing.
- */
-
 type T = ReturnType<typeof stakingCopy.useCopy>['t'];
 type Validator = VenueStaking['validators'][number];
 type Action = 'to_staking' | 'to_spot' | 'delegate' | 'undelegate';
 const DAY_S = 86_400;
-/** How often the room reads the venue again. */
 const POLL_MS = 5_000;
 
 export function StakingRoom() {
@@ -53,7 +42,6 @@ export function StakingRoom() {
   );
 }
 
-/** The kit's TEST label, on a TEST venue only. */
 function TestMark({ test, t }: { test: boolean; t: T }) {
   return test ? (
     <span className="lt-test" data-testid="venue-test">
@@ -67,12 +55,10 @@ function AsOf({ iso, t }: { iso: string | null | undefined; t: T }) {
   return <span data-as-of={iso}>{t('asOf', { time: localeDateTime(new Date(iso)) })}</span>;
 }
 
-/** Whole basis points as a percent with two places (`230` → `2.30`). */
 function bpsPercent(bps: number): string {
   return `${Math.floor(bps / 100)}.${String(bps % 100).padStart(2, '0')}`;
 }
 
-/** A span of seconds in words: whole days, else whole hours; `null` is not published. */
 function spanText(t: T, seconds: number | null): string {
   if (seconds === null) return t('notPublished');
   if (seconds % DAY_S === 0) return t('days', { count: String(seconds / DAY_S) });
@@ -89,8 +75,6 @@ function Room({ status }: { status: VenueUp }) {
   const venue = status.venue.displayName;
   const [revision, setRevision] = useState(0);
   const [form, setForm] = useState<{ action: Action; validator: Validator | null; amount: string } | null>(null);
-  // The venue's terms are not this person's: a move re-reads their own staking and spot, never the terms, so the open
-  // form (and its answer) stays on screen.
   const terms = usePolled((signal) => api.staking(signal), 'staking:terms', POLL_MS);
   const mine = usePolled(
     (signal) => (owner ? api.stakingAccount(owner, signal) : Promise.resolve(null)),
@@ -462,7 +446,6 @@ function MoveForm({
   const [stage, setStage] = useState<Stage>({ at: 'idle' });
   const [problem, setProblem] = useState<string | null>(null);
 
-  /** The venue's figures now: free spot and the account's staking. */
   const figures = async (): Promise<Figures | null> => {
     const [b, s] = await Promise.all([api.balances(owner), api.stakingAccount(owner)]);
     if (!b.ok || !s.ok) return null;
@@ -487,7 +470,6 @@ function MoveForm({
   };
 
   const send = async (from: { amount: string; key: string }, again: boolean) => {
-    // Only the amount and key are carried on: `from` is a stage object, and its own `at` must not override the new one.
     const s = { amount: from.amount, key: from.key };
     const prior = stage.at === 'done' ? stage : null;
     setStage({ at: 'sending', ...s });
@@ -569,9 +551,7 @@ function MoveForm({
   );
 }
 
-/** The venue's refusal in its own words; a refusal at prepare (before the wallet) also says nothing was signed. */
 function Refused({ stage, venue, t }: { stage: Extract<Stage, { at: 'refused' }>; venue: string; t: T }) {
-  // The venue names the lock-up's end as an ISO time in its refusal; it is shown again in the person's own time.
   const ends = /\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z/.exec(stage.message)?.[0] ?? null;
   return (
     <div role="alert" data-testid="staking-refused" data-before-wallet={stage.beforeWallet ? 'true' : 'false'}>
@@ -656,7 +636,6 @@ function Done({
               });
     line = <p data-testid="staking-result-line">{text}</p>;
   }
-  // A move to spot the venue refused at its pending limit: signed and sent once, never sent again.
   const atLimit = !accepted && outcome !== null && action === 'to_spot' && terms.maxPendingWithdrawals !== null;
   return (
     <div

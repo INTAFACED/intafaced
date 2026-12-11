@@ -8,12 +8,6 @@ import { AttachmentSettingsStaleError, SqlAttachmentSettingsBook } from './attac
 import { PostgresSupportStore } from './store.js';
 import { SupportError, SupportService } from './support-service.js';
 
-/**
- * SP-tickets-02 — the attachment limits book and the per-request file count against Postgres: one row, a business-keyed
- * append-only log, a revision check under a race, and a count that holds when two files race for the last place. Per-run
- * database as in kb-audience.pg.test.ts; the name ends in _test and is never intafaced_test.
- */
-
 const ADMIN_URL = process.env.TEST_DATABASE_URL_SUPPORT_ADMIN ?? 'postgres://127.0.0.1:5432/postgres';
 const here = dirname(fileURLToPath(import.meta.url));
 const migrationsDir = join(here, '..', 'drizzle');

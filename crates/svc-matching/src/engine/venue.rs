@@ -1,14 +1,3 @@
-//! The `venue` slice's engine calls: the switches of each market mode (`halt`, `resume`, `reduceOnly`, `postOnly`,
-//! `prelaunch`, `open`, `expire`, `delist` and their reverses), the venue halt (`haltAll`, `resumeAll`), a dead session
-//! (`sessionDead`), and the open surveillance evidence (`surveillance-persist.ts`).
-//!
-//! The TypeScript layers up to three modules over each switch. As `index.ts` composes them, outermost first:
-//! `cod-fence.ts` on the four halts (two distinct operators; it installs last, its import-time install deferred by its
-//! import cycle with `engine.ts`), `rulebook-refuse.ts` on the halts, the expiry and the delisting (an emergency action
-//! names its operator and its evidence; a delisting names an owner policy), and the base engine (two distinct operators
-//! on every market switch, one operator on the venue halt). [`MatchingEngine::switch`] runs the same gates in the same
-//! order and answers what the first that refuses answers.
-
 use std::collections::HashSet;
 
 use service_kit::json::Json;
@@ -23,7 +12,6 @@ use crate::rulebook::refuse;
 
 pub use crate::rulebook::refuse::{DELIST_POLICY_MISSING, MISSING_EVIDENCE};
 
-/// One switch a venue door makes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Switch {
     Halt,
@@ -41,7 +29,6 @@ pub enum Switch {
 }
 
 impl Switch {
-    /// The journal record's kind.
     pub fn kind(self) -> &'static str {
         match self {
             Switch::Halt => "halt",
@@ -59,13 +46,10 @@ impl Switch {
         }
     }
 
-    /// Whether it switches one market (`false`: the whole venue).
     pub fn per_market(self) -> bool {
         !matches!(self, Switch::HaltAll | Switch::ResumeAll)
     }
 
-    /// The answer's field for the mode it switches: `halted`, `reduceOnly`, `postOnly`, `prelaunch`, `expired`,
-    /// `delisted`.
     pub fn field(self) -> &'static str {
         match self {
             Switch::Halt | Switch::Resume | Switch::HaltAll | Switch::ResumeAll => "halted",
@@ -77,7 +61,6 @@ impl Switch {
         }
     }
 
-    /// `rulebook-refuse.ts`'s emergency gate: the operator, then the evidence.
     fn emergency(self) -> bool {
         matches!(
             self,
@@ -86,8 +69,6 @@ impl Switch {
     }
 }
 
-/// What the door hands a switch (`EmergencyCmd`, `DelistCmd`): the two operators, the evidence of the approval they
-/// spent, and a delisting's owner policy.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct SwitchCmd {
     pub operator_id: Option<String>,
@@ -98,22 +79,17 @@ pub struct SwitchCmd {
     pub policy_version: Option<String>,
 }
 
-/// What a switch answers (`MarketHaltResult` and its kin).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SwitchResult {
     pub accepted: bool,
-    /// The mode as it stands after the call.
     pub state: bool,
     pub operator_id: Option<String>,
-    /// `None` where the TypeScript result has no `confirmOperatorId` (the rulebook gate's refusal).
     pub confirm_operator_id: Option<Option<String>>,
     pub rejected: Option<Reject>,
 }
 
-/// The surveillance reasons a case may name (`SURVEILLANCE_REASONS`).
 pub const SURVEILLANCE_REASONS: [&str; 3] = ["self_trade", "spoofing", "layering"];
 
-/// `openSurveillanceCase`: the account, market and a known reason, each trimmed; else the refusal.
 pub fn open_surveillance_case(
     account_id: Option<&str>,
     market_id: Option<&str>,
@@ -155,12 +131,10 @@ pub fn open_surveillance_case(
     })
 }
 
-/// The key one case is kept under: its account, market and reason.
 fn case_key(c: &SurveillanceCase) -> (String, String, String) {
     (c.account_id.clone(), c.market_id.clone(), c.reason.clone())
 }
 
-/// The open cases kept as evidence (`surveillance-persist.ts`'s store) and those already journalled.
 #[derive(Debug, Default)]
 pub(super) struct Evidence {
     cases: Vec<SurveillanceCase>,
@@ -168,7 +142,6 @@ pub(super) struct Evidence {
 }
 
 impl Evidence {
-    /// The cases in the order kept, and the journalled keys sorted: for [`MatchingEngine::cold_view`].
     pub(super) fn view(&self) -> Json {
         let mut keys: Vec<&(String, String, String)> = self.journalled.iter().collect();
         keys.sort();
@@ -203,12 +176,10 @@ impl Evidence {
         }
     }
 
-    /// `putCase` for each, in order: what a cold start adds from the replayed books.
     pub(super) fn keep_all(&mut self, cases: &[SurveillanceCase]) {
         cases.iter().for_each(|c| self.put(c));
     }
 
-    /// `hydrateFromJournal`: every `open_surveillance` record that reads as a case.
     pub(super) fn from_journal(records: &[JournalRecord]) -> Evidence {
         let mut e = Evidence::default();
         let text = |r: &JournalRecord, k: &str| match r.field(k) {
@@ -221,7 +192,6 @@ impl Evidence {
             }
             let (account, market, reason) =
                 (text(r, "accountId"), text(r, "marketId"), text(r, "reason"));
-            // `alreadyJournalled` compares the record's own fields, untrimmed.
             if let (Some(a), Some(m), Some(why)) = (&account, &market, &reason) {
                 e.journalled.insert((a.clone(), m.clone(), why.clone()));
             }
@@ -235,7 +205,6 @@ impl Evidence {
     }
 }
 
-/// The cases ordered as `unionCases` sorts them: market, reason, then account.
 fn sorted(mut cases: Vec<SurveillanceCase>) -> Vec<SurveillanceCase> {
     cases.sort_by(|a, b| {
         a.market_id
@@ -246,7 +215,6 @@ fn sorted(mut cases: Vec<SurveillanceCase>) -> Vec<SurveillanceCase> {
     cases
 }
 
-/// What a dead session answers (`SessionDeadResult`).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SessionDeadResult {
     pub accepted: bool,
@@ -256,7 +224,6 @@ pub struct SessionDeadResult {
 }
 
 impl MatchingEngine {
-    /// Whether a switch's mode stands for `market_id` now.
     pub fn mode_state(&self, switch: Switch, market_id: &str) -> bool {
         let m = &self.modes;
         match switch {
@@ -287,7 +254,6 @@ impl MatchingEngine {
         }
     }
 
-    /// Switch one mode, journalled before it applies. `market_id` is ignored by the venue halt.
     pub fn switch(
         &mut self,
         switch: Switch,
@@ -308,7 +274,6 @@ impl MatchingEngine {
                 )
             })
         };
-        // cod-fence.ts, on the four halts: two distinct operators.
         let halts = matches!(
             switch,
             Switch::Halt | Switch::Resume | Switch::HaltAll | Switch::ResumeAll
@@ -316,7 +281,6 @@ impl MatchingEngine {
         if halts && let Some(r) = dual() {
             return Ok(r);
         }
-        // rulebook-refuse.ts: the operator, then the evidence or the delisting's policy.
         if switch.emergency() || switch == Switch::Delist {
             let gate_cmd = refuse::Cmd {
                 operator_id: cmd.operator_id.clone(),
@@ -334,12 +298,9 @@ impl MatchingEngine {
                 return Ok(self.refused_switch(switch, market_id, g.operator_id, None, g.rejected));
             }
         }
-        // The base engine: two distinct operators on every market switch (the venue halt's base asks one, but
-        // cod-fence asked two before it).
         if let Some(r) = dual() {
             return Ok(r);
         }
-        // Past the dual-control gate the operator is named.
         let Some(operator) = operator else {
             return Ok(self.refused_switch(
                 switch,
@@ -423,8 +384,6 @@ impl MatchingEngine {
         }
     }
 
-    /// Pull every live order tagged with this session in every market, and refuse its later submits (cod-fence's
-    /// `sessionDead`). The record is journalled first; one book's refusal does not stop the others.
     pub fn session_dead(
         &mut self,
         session_id: Option<&str>,
@@ -469,8 +428,6 @@ impl MatchingEngine {
         })
     }
 
-    /// Keep each case a submit opened, and each its book holds, as evidence: in memory and once on the journal
-    /// (`snapshotBook`). A journal that refuses the record leaves the accepted submit as it is.
     pub(super) fn keep_cases(&mut self, market_id: &str, opened: &[SurveillanceCase]) {
         let mut cases: Vec<SurveillanceCase> = self
             .books
@@ -498,7 +455,6 @@ impl MatchingEngine {
         }
     }
 
-    /// Every open case: those kept as evidence and those the live books hold, once each, sorted.
     pub fn open_surveillance_cases(&self) -> Vec<SurveillanceCase> {
         let mut merged = Evidence::default();
         for c in &self.evidence.cases {

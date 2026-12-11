@@ -1,7 +1,5 @@
 import { defineCopy } from '../../shared/i18n';
 
-// English source only. J-cex-spot-10 #2 #6: every rate is the venue's, read now, and our builder fee is named apart; a
-// figure the venue or the owner leaves blank reads "not set" or "not reported", never a made-up one.
 export const venueFeesCopy = defineCopy('venue-fees', {
   venueTitle: 'On the venue: what each trade pays',
   venueLead:

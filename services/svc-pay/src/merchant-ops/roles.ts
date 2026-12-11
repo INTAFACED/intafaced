@@ -3,22 +3,6 @@ import type { Sql } from 'postgres';
 import { MerchantOpsError } from './errors.js';
 import { TEAM_ROLES } from '@intafaced/contracts/pay-merchant-ops-procedures';
 
-/**
- * TEAM ROLES AND THEIR PERMISSIONS (W15, reusable by later streams).
- *
- * `owner` is not stored: it is whoever `pay.merchants.user_id` names, so a
- * merchant always has exactly one and it cannot be demoted by a role edit.
- * The four stored roles are `admin`, `finance`, `developer`, `viewer`.
- *
- * `finance` is the approver role: the one a maker-checker payout flow (W1)
- * asks for with `payout.approve`. Owner and admin hold it too, because a small
- * merchant has one person. A caller who is both maker and checker is W1's rule
- * to refuse, not this table's.
- *
- * WHAT A PERMISSION IS NOT. It is a second check on top of the session scope
- * (`pay:read` / `pay:write` ...) and the merchant scoping, never instead of
- * them: a role can only narrow what the scope already allows.
- */
 export type TeamRole = (typeof TEAM_ROLES)[number];
 export type MerchantRole = 'owner' | TeamRole;
 
@@ -90,12 +74,6 @@ export function roleHasPermission(role: MerchantRole, permission: MerchantPermis
   return ROLE_PERMISSIONS[role].has(permission);
 }
 
-/**
- * D-145 step-up door. `refunds.create` and `payout.send` are held by the same
- * money roles as the existing table's owner, admin, and finance seats.
- * Developer and viewer do not hold them. This does not change `payout.approve`
- * or the maker-checker on a payout.
- */
 const PAY_STEP_UP_ROLES = new Set<MerchantRole>(['owner', 'admin', 'finance']);
 
 export function payStepUpPermissions(role: MerchantRole | null): { 'refunds.create': boolean; 'payout.send': boolean } {
@@ -103,7 +81,6 @@ export function payStepUpPermissions(role: MerchantRole | null): { 'refunds.crea
   return { 'refunds.create': allowed, 'payout.send': allowed };
 }
 
-/** Owner, admin, and finance see a stored pricing row. Viewer and developer see the fee amount only. */
 const FULL_PRICING = new Set<MerchantRole>(['owner', 'admin', 'finance']);
 
 export function seesFullPricing(role: MerchantRole): boolean {
@@ -114,8 +91,7 @@ export function pricingVisibilityFor(role: MerchantRole): 'full' | 'fee_only' {
   return seesFullPricing(role) ? 'full' : 'fee_only';
 }
 
-/** Every permission flag for a role, taken from the role table and not from the request. */
-export function capabilityFlags(role: MerchantRole): { [K in MerchantPermission]: boolean } {
+function capabilityFlags(role: MerchantRole): { [K in MerchantPermission]: boolean } {
   return Object.fromEntries(MERCHANT_PERMISSIONS.map((permission) => [permission, roleHasPermission(role, permission)])) as {
     [K in MerchantPermission]: boolean;
   };
@@ -123,10 +99,6 @@ export function capabilityFlags(role: MerchantRole): { [K in MerchantPermission]
 
 const WRITE_PERMISSIONS = new Set<MerchantPermission>(MERCHANT_PERMISSIONS.filter((permission) => !READS.includes(permission)));
 
-/**
- * Role flags, then the session. An API key or a session without MFA keeps the
- * reads and loses every write, including profile.manage and payout.approve.
- */
 export function capabilityFlagsForSession(role: MerchantRole, sessionInteractive: boolean): { [K in MerchantPermission]: boolean } {
   const flags = capabilityFlags(role);
   if (sessionInteractive) return flags;
@@ -137,27 +109,21 @@ export function capabilityFlagsForSession(role: MerchantRole, sessionInteractive
   };
 }
 
-/** Roles that hold a permission, for docs and tests. */
 export function rolesWithPermission(permission: MerchantPermission): MerchantRole[] {
   return (Object.keys(ROLE_PERMISSIONS) as MerchantRole[]).filter((r) => ROLE_PERMISSIONS[r].has(permission));
 }
 
-/** Who is calling, for which merchant, in which role. Always derived from the principal, never from the body. */
 export interface MerchantCaller {
   readonly merchantId: string;
   readonly userId: string;
-  /** Session id from the signed principal (`sid`), required for same-person step-up checks. */
   readonly sessionId?: string | undefined;
   readonly role: MerchantRole;
-  /** True for a long-lived `ifc_` key. */
   readonly viaApiKey: boolean;
-  /** No API key, MFA passed, not a sub-account. Team changes require it. */
   readonly interactive: boolean;
 }
 
 type CallerPrincipal = Pick<Principal, 'userId' | 'kid'> & Partial<Pick<Principal, 'sid' | 'mfa' | 'sub_account'>>;
 
-/** An interactive, MFA-verified, first-party session: the only kind that may change who holds which role. */
 export function isInteractivePrincipal(principal: CallerPrincipal): boolean {
   return principal.kid === undefined && principal.mfa === true && principal.sub_account === undefined;
 }
@@ -166,11 +132,6 @@ export function assertPermission(caller: MerchantCaller, permission: MerchantPer
   if (!roleHasPermission(caller.role, permission)) throw new MerchantOpsError('pay.team_role_forbidden', 'forbidden');
 }
 
-/**
- * Resolve the calling principal to its merchant and role: the merchant it owns,
- * else the one team it is an ACTIVE member of. A principal that is neither is
- * refused as `pay.merchant_ops_not_merchant`; it learns nothing about any merchant.
- */
 export async function resolveMerchantCaller(sql: Sql, principal: CallerPrincipal): Promise<MerchantCaller> {
   const viaApiKey = principal.kid !== undefined;
   const interactive = isInteractivePrincipal(principal);
@@ -186,11 +147,6 @@ export async function resolveMerchantCaller(sql: Sql, principal: CallerPrincipal
   return { merchantId: member[0].merchant_id, userId: principal.userId, sessionId, role: member[0].role, viaApiKey, interactive };
 }
 
-/**
- * The reusable gate for later streams: resolve the caller, then require a
- * permission. W1's `merchantControl.approvals.decide` calls
- * `requireMerchantPermission(sql, ctx.principal, 'payout.approve')`.
- */
 export async function requireMerchantPermission(
   sql: Sql,
   principal: CallerPrincipal,

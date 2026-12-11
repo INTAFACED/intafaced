@@ -1,11 +1,3 @@
-//! The tournament half of `AcademyService` (`academy-service.ts`, "Tournament ladders Stage-1"): seasons, standings
-//! and the freeze snapshot, in SQL. No prize money: nothing here reaches the ledger.
-//!
-//! Every write that can race a freeze runs in one read-committed transaction that first locks the season row
-//! (`SELECT … FOR UPDATE`) and re-checks it under the lock, as the TypeScript does; the transaction is retried on a
-//! serialization failure or deadlock as `transaction()` (`packages/db/src/connection.ts`) retries it. A [`Seam`] names
-//! each point inside those transactions where a crash or a pause matters, so the tests can stop a transaction there.
-
 use std::thread;
 use std::time::Duration;
 
@@ -29,55 +21,38 @@ use service_kit::s2s::js_length;
 use service_kit::schema::{Value, js_trim};
 use service_kit::trpc::TrpcError;
 
-/// `deadlock_detected`.
 const DEADLOCK_DETECTED: &str = "40P01";
-/// `transaction()`'s `maxAttempts`.
 const MAX_ATTEMPTS: u32 = 5;
 
-/// A point inside a tournament transaction where a crash or a pause matters.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Point {
-    /// Freeze: the season row is locked and still live.
     FreezeLocked,
-    /// Freeze: the standings are read under the lock.
     FreezeStandingsRead,
-    /// Freeze: the snapshot row is written.
     FreezeSnapshotWritten,
-    /// Freeze: the status is flipped to frozen; the commit is next.
     FreezeStatusFlipped,
-    /// One standing: the season row is locked and re-checked.
     StandingLocked,
-    /// One standing: the upsert is written; the commit is next.
     StandingWritten,
-    /// Bulk: the season row is locked and the patches re-checked.
     BulkLocked,
-    /// Bulk: the patch at this index is written.
     BulkPatchWritten(usize),
 }
 
-/// What runs at each [`Point`]: nothing in the service; a test pauses or fails there.
 pub trait Seam: Sync {
     fn at(&self, _point: Point) -> Result<(), Refusal> {
         Ok(())
     }
 }
 
-/// The service's seam: every point passes.
 pub struct NoSeam;
 
 impl Seam for NoSeam {}
 
-/// The tournament service over one store.
 pub struct Tournaments<'a> {
     pub store: &'a Store,
-    /// `options.tournamentEnabled`: only an explicit `false` disables.
     pub enabled: bool,
     pub seam: &'a dyn Seam,
-    /// `new Date()`: the clock a write's calendar gate and a freeze's time read.
     pub now: Instant,
 }
 
-/// `options.tournamentEnabled`, from the settings `env.ts` parsed (`ACADEMY_TOURNAMENT_ENABLED`, default on).
 pub fn tournament_enabled(settings: &Settings) -> bool {
     !matches!(
         settings.0.get("ACADEMY_TOURNAMENT_ENABLED"),
@@ -85,12 +60,10 @@ pub fn tournament_enabled(settings: &Settings) -> bool {
     )
 }
 
-/// `mapTournamentErr`: a ladder refusal as the Academy's own.
 pub fn map_tournament_err(e: TournamentError) -> Refusal {
     Refusal::Academy(AcademyError::new(e.message, e.code))
 }
 
-/// A ladder refusal no `mapTournamentErr` catches: a plain failure (500) carrying its code.
 pub fn unmapped(e: TournamentError) -> Refusal {
     Refusal::Internal {
         message: e.message,
@@ -98,7 +71,6 @@ pub fn unmapped(e: TournamentError) -> Refusal {
     }
 }
 
-/// The durable freeze audit: `{ seasonId, frozenAt, standings }` with each row as `freezeSnapshot`'s output reads it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct StoredSnapshot {
     pub season_id: String,
@@ -106,7 +78,6 @@ pub struct StoredSnapshot {
     pub standings: Vec<SnapshotRow>,
 }
 
-/// One row of a stored snapshot: `{ rank, userId, score, updatedAt }` (`updatedAt` an ISO string).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SnapshotRow {
     pub rank: i64,
@@ -115,7 +86,6 @@ pub struct SnapshotRow {
     pub updated_at: String,
 }
 
-/// `bulkSetStandings`' outcome.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum BulkOutcome {
     Ok {
@@ -138,7 +108,6 @@ fn pg(e: &postgres::Error) -> Refusal {
     db::refusal(e)
 }
 
-/// A row the database returned in a shape the TypeScript's row schema would refuse.
 fn bad_row(what: &str) -> Refusal {
     Refusal::Internal {
         message: format!("academy: a {what} row did not parse"),
@@ -178,8 +147,6 @@ fn is_serialization_failure(r: &Refusal) -> bool {
     matches!(r, Refusal::Internal { code: Some(c), .. } if c == SERIALIZATION_FAILURE || c == DEADLOCK_DETECTED)
 }
 
-/// `Math.random() * 2 ** attempt * 5` ms: full jitter, from the clock's nanoseconds (the crate has no random source;
-/// a jitter needs none stronger).
 fn jitter(attempt: u32) -> Duration {
     let nanos = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
@@ -188,8 +155,6 @@ fn jitter(attempt: u32) -> Duration {
     Duration::from_micros(u64::from(nanos) % (cap_ms * 1000))
 }
 
-/// The snapshot's `standings` jsonb, as `freezeSnapshot`'s output schema reads each row; anything else fails output
-/// validation, as tRPC's does.
 fn snapshot_rows(text: &str) -> Result<Vec<SnapshotRow>, Refusal> {
     let invalid = || {
         Refusal::Trpc(TrpcError::plain(
@@ -229,7 +194,6 @@ fn snapshot_rows(text: &str) -> Result<Vec<SnapshotRow>, Refusal> {
 }
 
 impl Tournaments<'_> {
-    /// `assertTournamentEnabled`.
     pub fn assert_enabled(&self) -> Result<(), Refusal> {
         if !self.enabled {
             return Err(AcademyError::new(
@@ -245,7 +209,6 @@ impl Tournaments<'_> {
         self.now.0
     }
 
-    /// `transaction(sql, fn, { isolation: 'read committed' })`: retried on a serialization failure or a deadlock.
     fn transaction<T>(
         &self,
         mut f: impl FnMut(&mut Transaction<'_>) -> Result<T, Refusal>,
@@ -284,7 +247,6 @@ impl Tournaments<'_> {
         .into()
     }
 
-    /// `createSeason`.
     pub fn create_season(
         &self,
         slug: &str,
@@ -341,7 +303,6 @@ impl Tournaments<'_> {
         })
     }
 
-    /// `season`.
     pub fn season(&self, season_id: &str) -> Result<SeasonRecord, Refusal> {
         self.assert_enabled()?;
         let pool = self.store.pool()?;
@@ -349,7 +310,6 @@ impl Tournaments<'_> {
             .ok_or_else(|| Self::not_found(season_id))
     }
 
-    /// `listSeasons`: newest start first, at most the published limit.
     pub fn list_seasons(
         &self,
         status: Option<SeasonStatus>,
@@ -379,8 +339,6 @@ impl Tournaments<'_> {
         })
     }
 
-    /// `setSeasonStatus`. Live → frozen writes the snapshot and flips the status in one transaction under the season
-    /// lock; every other legal edge is one guarded `UPDATE`.
     pub fn set_season_status(
         &self,
         season_id: &str,
@@ -421,7 +379,6 @@ impl Tournaments<'_> {
         })
     }
 
-    /// The freeze transaction's body: lock, re-check, read the board, write the snapshot, flip the status.
     fn freeze(&self, tx: &mut Transaction<'_>, season_id: &str) -> Result<SeasonRecord, Refusal> {
         let locked =
             Self::select_season(tx, season_id, true)?.ok_or_else(|| Self::not_found(season_id))?;
@@ -496,7 +453,6 @@ impl Tournaments<'_> {
         Ok(frozen)
     }
 
-    /// `freezeSnapshot`: none when the season was never frozen on this path.
     pub fn freeze_snapshot(&self, season_id: &str) -> Result<Option<StoredSnapshot>, Refusal> {
         self.assert_enabled()?;
         self.season(season_id)?;
@@ -553,8 +509,6 @@ impl Tournaments<'_> {
             .ok_or_else(|| bad_row("standing"))
     }
 
-    /// `setStanding`. The read is not the gate: under the season lock the window and status are checked again, so a
-    /// freeze that holds the lock makes this wait, then refuse.
     pub fn set_standing(
         &self,
         season_id: &str,
@@ -579,8 +533,6 @@ impl Tournaments<'_> {
         })
     }
 
-    /// `bulkSetStandings`: the pure gate first (with the calendar), then every accepted patch in one transaction under
-    /// the season lock, re-gated there, so a freeze cannot interleave a partial board and a crash leaves none.
     pub fn bulk_set_standings(
         &self,
         season_id: &str,
@@ -651,7 +603,6 @@ impl Tournaments<'_> {
         })
     }
 
-    /// `standings`: score DESC, earlier update first, at most the published limit, ranked.
     pub fn standings(
         &self,
         season_id: &str,
@@ -678,7 +629,6 @@ impl Tournaments<'_> {
 }
 
 #[cfg(test)]
-#[allow(clippy::unwrap_used, reason = "tests")]
 mod tests {
     use super::*;
 

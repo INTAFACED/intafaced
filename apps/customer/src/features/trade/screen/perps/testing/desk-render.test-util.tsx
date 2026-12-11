@@ -1,7 +1,3 @@
-// The new perp desk (/trade/perps): its default preset shows every name of the futures desk's selector contract
-// (scripts/futures-selectors.json) that its own widgets draw with no frame around them, with a name inside a hidden tab
-// counted as missing; it is hidden from the beta and from the menus; and every dialog or popover opened from it keeps
-// Lime A's key colour.
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, vi, type Mock } from 'vitest';
@@ -15,7 +11,6 @@ import PerpsScreen from '..';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-/** Every signed action the desk asks for; it never settles unless a test answers it. */
 const { hoistedSigned } = vi.hoisted(() => ({ hoistedSigned: vi.fn() }));
 export const signed: Mock = hoistedSigned;
 
@@ -24,45 +19,27 @@ export const mockState: {
   gated: VenueGatedContract[];
   owner: string | null;
   mode: unknown;
-  /** How many parts of the page asked for the venue's status. */
   statusReaders: number;
   positions: VenuePosition[];
   orders: VenueOrder[];
   recent: Array<{ order: VenueOrder; placedAt: string }>;
   fills: VenueFill[];
-  /** Every venue read the desk asked for, by key (the ticket's best prices are `best:<symbol>`). */
   reads: string[];
-  /** The venue account's balances; null reads as not answered yet. */
   balances: VenueBalance[] | null;
-  /** The ticket's best prices (`best:<symbol>`); null reads as not answered yet. */
   best: { bid: string | null; ask: string | null } | null;
-  /** The venue's candles by market; none unless a test sets them, so the chart reads as loading. */
   candles: Record<string, unknown[]>;
-  /** The lines each drawn chart was handed, newest render last. */
   chartLines: Array<readonly ChartOrderLine[]>;
-  /** The leverage the account set on a market (`lev:<owner>:<symbol>`), with no position needed; null reads as none set. */
   leverage: { symbol: string; leverageBps: number; marginMode: 'isolated' | 'cross' } | null;
-  /** The markets read past its age limit: no data, its failure. */
   marketsStale: boolean;
-  /** The markets read not answered yet: no data, no failure. */
   marketsPending: boolean;
-  /** A test's own answer to a venue read, by key, before every answer here; undefined leaves it to them. */
   read?: (key: string) => unknown;
-  /** The venue's public market list (`/venue/market-states`); undefined reads as empty. */
   publicStates?: import('../../../../../data/types').Loadable<import('../../../../../data').VenueMarketStates>;
-  /** The positions read: answered; not yet (`loading`); failed with nothing kept; or failed with the last rows kept. */
   positionsRead: 'ok' | 'loading' | 'failed' | 'failed-kept';
-  /** The book (`venue-book:<symbol>`) as of this time; null reads as not answered yet. */
   bookAsOf: string | null;
-  /** The options room's contracts and their figures by symbol; null reads them as the room does. */
   options: { markets: unknown[]; quotes: Map<string, unknown> } | null;
-  /** svc-trade's candles for an option contract (`contract-candles:<symbol>:<interval>`); absent reads as loading. */
   contractCandles: Record<string, unknown[]>;
-  /** Every read the desk made through `useResource`, by key. */
   resources: string[];
-  /** The account's own perpetual rates (`acct-tier:<venue>:<owner>`), from a recorded run; null reads as not answered. */
   perpetualRates: VenueFeeRates | null;
-  /** Every call the desk made on the venue's door, by name, and every signed action it ran. */
   venueCalls: string[];
 } = {
   perpetualRates: null,
@@ -94,6 +71,8 @@ export const mockState: {
 vi.mock('../../../risk/daily-loss-source', async (original) => ({
   ...(await original<typeof import('../../../risk/daily-loss-source')>()),
   useDailyLoss: () => ({ status: 'empty' }),
+  useCoolDown: () => ({ status: 'empty' }),
+  useTradeLimit: () => ({ status: 'empty' }),
 }));
 
 vi.mock('../../../venue/shared-read', async (original) => ({
@@ -165,7 +144,6 @@ vi.mock('../../../venue/shared-read', async (original) => ({
   },
 }));
 
-// The chart as it is, with the lines it is handed kept for the test to read.
 vi.mock('../../chart/PriceChart', async (original) => {
   const real = await original<typeof import('../../chart/PriceChart')>();
   return {
@@ -205,7 +183,6 @@ vi.mock('../../../venue/VenueKit', async (original) => {
       fills: { data: { asOf: '2026-11-24T00:00:00Z', value: mockState.fills }, failure: null, reload: vi.fn() },
       reload: vi.fn(),
     }),
-    // A signed action is counted and never settles here unless a test answers it: the sweep only opens what each press opens.
     useVenueActions: () => ({
       run: (...args: Parameters<typeof hoistedSigned>) => {
         mockState.venueCalls.push('run');
@@ -213,7 +190,6 @@ vi.mock('../../../venue/VenueKit', async (original) => {
       },
       resend: vi.fn(),
     }),
-    // Every venue read and preview answers as a venue that is down: nothing is sent, and each dialog still opens.
     useVenueApi: () =>
       new Proxy(
         {},
@@ -227,8 +203,6 @@ vi.mock('../../../venue/VenueKit', async (original) => {
   };
 });
 
-// The chart workbench's own reads (the venue's chart listing, the owner's chart counts) answer nothing here: the panel's
-// menus mount with them unread, as on a slow network.
 vi.mock('../../../../charts', async (original) => ({
   ...(await original<typeof import('../../../../charts')>()),
   useVenueChartMarkets: () => ({ status: 'off' }),
@@ -240,7 +214,6 @@ vi.mock('../../../../charts', async (original) => ({
   useChartOwnerCounts: () => ({ status: 'loading' }),
 }));
 
-// The venue's bulk ticker read answers with no market: every listed contract is still scanned, its figures unknown.
 vi.mock('../../../../../data', async (original) => ({
   ...(await original<typeof import('../../../../../data')>()),
   useVenueTickers: () => ({ status: 'empty' }),
@@ -262,8 +235,6 @@ vi.mock('../../../use-venue-mode', async () => {
   };
 });
 
-// One session for every render, as the app's is: a new api object per render would re-run every store's first read.
-// A read the desk's chart parts start (a study's venue funding) is asked and never answered.
 const { session, plainApi } = vi.hoisted(() => ({
   session: { api: { rest: () => new Promise(() => undefined) }, userId: null },
   plainApi: {},
@@ -272,7 +243,6 @@ const { session, plainApi } = vi.hoisted(() => ({
 vi.mock('../../../../session', () => ({ useApi: () => plainApi, useSession: () => session }));
 vi.mock('../../../../session/session', () => ({ useSession: () => session }));
 
-// The account's desk settings as the desk reads them: ready, with what each test sets.
 export const deskState: { value: import('../desk-settings').DeskSettingsValue; changes: unknown[] } = { value: {}, changes: [] };
 
 vi.mock('../desk-settings', async (original) => ({
@@ -317,7 +287,6 @@ function makePerp(symbol: string): VenueMarket {
     kind: 'perpetual',
     baseAsset: symbol.split('-')[0]!,
     quoteAsset: 'USDC',
-    // Hyperliquid's perp account, named apart from spot USDC (packages/venue-hyperliquid PERP_COLLATERAL_ASSET).
     marginBalance: 'USDC-PERP',
     orderTypes: ['market', 'limit'],
     timeInForce: ['GTC', 'IOC'],
@@ -377,7 +346,6 @@ beforeEach(() => {
   mockState.venueCalls = [];
   mockState.fills = [];
   savePreferences({ hideBalances: false, accessibleColours: false });
-  // A held long and a resting order, so the positions and orders tabs draw their rows and row actions.
   mockState.positions = [
     {
       symbol: 'BTC-PERP',
@@ -431,17 +399,13 @@ export function render(node: React.ReactElement) {
   act(() => mounted.render(node));
 }
 
-/** The perp desk's own widgets laid out flat, with no frame around them: every name they draw is in view, none in a tab. */
 export const unframed = () => (
   <VenueFuturesDesk mode={{ mode: 'on', status: STATUS, reload: vi.fn() }} symbol="BTC-PERP" frame={flatFrame} />
 );
 export const perps = () => <PerpsScreen path="/trade/perps" search="?symbol=BTC-PERP" params={{}} />;
 
-// ---- The contract's names, found as the journeys find them (Playwright's getBy*: a name matches as a substring, any case)
-
 export type Entry = { kind: string; name?: string; role?: string };
 
-/** Drawn: not inside a hidden tab, a `hidden` element or one set to display none. */
 const drawn = (el: Element) => !el.closest('[hidden], [aria-hidden="true"], [style*="display: none"], [style*="display:none"]');
 const has = (text: string | null | undefined, name: string) => (text ?? '').replace(/\s+/g, ' ').toLowerCase().includes(name.toLowerCase());
 export const textOf = (el: Element) => el.textContent ?? '';
@@ -556,7 +520,6 @@ export const press = (el: Element | null | undefined) => {
 };
 export const key = (init: KeyboardEventInit) => act(() => window.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, ...init })));
 
-/** Opens a menu by its trigger and picks the item with this test id. */
 export function pick(trigger: Element | null | undefined, item: string) {
   press(trigger);
   press(document.querySelector(`[data-testid="${item}"]`));
@@ -569,13 +532,10 @@ export function typeInto(input: HTMLInputElement, value: string) {
   });
 }
 
-// ---- The tabs under the chart in the redesign's tables
-
 export const blotter = () => host.querySelector<HTMLElement>('[data-testid="perps-blotter"] [data-testid="venue-blotter"]')!;
 export const tabTo = (name: string) =>
   act(() => [...blotter().querySelectorAll<HTMLButtonElement>('.lit-segmented > button')].find((b) => b.textContent === name)!.click());
 
-/** The mounted root, set by a test that mounts or unmounts its own. */
 export function setRoot(next: Root | null) {
   root = next;
 }

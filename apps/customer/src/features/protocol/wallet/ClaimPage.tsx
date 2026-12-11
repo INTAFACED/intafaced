@@ -1,4 +1,3 @@
-// volt-room: /wallet/claim/:linkId
 import { useMemo, useState } from 'react';
 import { encodeAbiParameters, encodeFunctionData, keccak256, type Hex } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
@@ -22,13 +21,11 @@ import { localeDateTime } from '@intafaced/i18n/display';
 
 const KEY = /^0x[0-9a-fA-F]{64}$/;
 
-/** The link key from the fragment. Read here, in the browser; it is never put in a request. */
 function linkKeyFrom(hash: string): Hex | null {
   const value = hash.startsWith('#') ? hash.slice(1) : hash;
   return KEY.test(value) ? (value as Hex) : null;
 }
 
-/** What the link key signs to pay `to`: keccak(abi.encode(escrow, chainId, id, to)), as a personal message. */
 function claimHash(escrow: string, chainId: number, id: string, to: string): Hex {
   return keccak256(
     encodeAbiParameters(
@@ -38,7 +35,6 @@ function claimHash(escrow: string, chainId: number, id: string, to: string): Hex
   );
 }
 
-/** The address of a link key; null for a value that is not a valid key (zero, or past the curve's order). */
 function keyAddress(key: Hex): string | null {
   try {
     return privateKeyToAccount(key).address;
@@ -49,12 +45,6 @@ function keyAddress(key: Hex): string | null {
 
 type Outcome = { kind: 'idle' } | { kind: 'busy' } | { kind: 'claimed'; to: string } | { kind: 'refused'; message: string };
 
-/**
- * /wallet/claim/:id (D-swap-12): someone sent the person tokens by link. The page reads the link's amount, sender and
- * expiry from the escrow by its id (the key's address), connects the wallet the person wants the tokens in, signs the
- * claim for that wallet with the link key here in the browser, and asks the wallet to send it. A claimed, expired or
- * clawed-back link says so and offers nothing.
- */
 export function ClaimPage({ id }: { id: string }) {
   const { language } = usePreferences();
   const { t: tw } = walletCopy.forLocale(language);

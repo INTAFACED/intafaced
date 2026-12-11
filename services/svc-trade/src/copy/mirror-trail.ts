@@ -1,27 +1,16 @@
-/**
- * Read and export the mirror trail. `from` and `to` are required. A span over
- * 92 days is refused: that bound protects the database, it is not a product
- * limit. A blank limit is refused rather than filled in. Amounts stay decimal
- * strings. Cells that start with =, +, - or @ are escaped with the convert
- * history helper so a spreadsheet does not treat them as formulas.
- *
- * The row carries the follower order id and the leader fill id. It does not
- * carry a leader account id.
- */
 import type { Sql } from 'postgres';
 import { requireScope, type Principal } from '@intafaced/auth';
 import { formatAmount, parseAmount } from '@intafaced/ledger-client';
 import { csvCell } from '../convert/convert-history.js';
 import { CopyError } from './errors.js';
 
-/** Database-protection bound. Not a commercial history limit. */
 export const COPY_TRAIL_WINDOW_MAX_MS = 92 * 24 * 60 * 60 * 1000;
-export const COPY_TRAIL_LIMIT_MAX = 500;
+const COPY_TRAIL_LIMIT_MAX = 500;
 
-export const TRADE_COPY_TRAIL_WINDOW_UNSET = 'trade.copy_trail_window_unset' as const;
-export const TRADE_COPY_TRAIL_WINDOW_TOO_WIDE = 'trade.copy_trail_window_too_wide' as const;
-export const TRADE_COPY_TRAIL_LIMIT_UNSET = 'trade.copy_trail_limit_unset' as const;
-export const TRADE_COPY_TRAIL_CURSOR_INVALID = 'trade.copy_trail_cursor_invalid' as const;
+const TRADE_COPY_TRAIL_WINDOW_UNSET = 'trade.copy_trail_window_unset' as const;
+const TRADE_COPY_TRAIL_WINDOW_TOO_WIDE = 'trade.copy_trail_window_too_wide' as const;
+const TRADE_COPY_TRAIL_LIMIT_UNSET = 'trade.copy_trail_limit_unset' as const;
+const TRADE_COPY_TRAIL_CURSOR_INVALID = 'trade.copy_trail_cursor_invalid' as const;
 
 export interface MirrorTrailRow {
   readonly eventId: string;
@@ -65,7 +54,7 @@ interface StoredEvent {
   seq: string;
 }
 
-export function assertCopyTrailWindow(from: string | undefined, to: string | undefined): { from: Date; to: Date } {
+function assertCopyTrailWindow(from: string | undefined, to: string | undefined): { from: Date; to: Date } {
   if (from == null || to == null || from.trim() === '' || to.trim() === '') {
     throw new CopyError('copy trail window is unset', TRADE_COPY_TRAIL_WINDOW_UNSET);
   }
@@ -80,31 +69,23 @@ export function assertCopyTrailWindow(from: string | undefined, to: string | und
   return { from: new Date(start), to: new Date(end) };
 }
 
-export function publishedCopyTrailLimit(value: number | undefined | null): number {
+function publishedCopyTrailLimit(value: number | undefined | null): number {
   if (value === undefined || value === null || !Number.isInteger(value) || value < 1 || value > COPY_TRAIL_LIMIT_MAX) {
     throw new CopyError('copy trail limit is unset — refuse to invent 50', TRADE_COPY_TRAIL_LIMIT_UNSET);
   }
   return value;
 }
 
-export function encodeCopyTrailCursor(occurredAt: string, seq: string): string {
+function encodeCopyTrailCursor(occurredAt: string, seq: string): string {
   return Buffer.from(`${occurredAt}\n${seq}`, 'utf8').toString('base64url');
 }
 
-export function decodeCopyTrailCursor(cursor: string): { occurredAt: string; seq: string } {
-  let raw: string;
-  try {
-    raw = Buffer.from(cursor, 'base64url').toString('utf8');
-  } catch {
-    throw new CopyError('copy trail cursor is invalid', TRADE_COPY_TRAIL_CURSOR_INVALID);
-  }
+function decodeCopyTrailCursor(cursor: string): { occurredAt: string; seq: string } {
+  const raw = Buffer.from(cursor, 'base64url').toString('utf8');
   const split = raw.indexOf('\n');
-  if (split <= 0 || split === raw.length - 1) {
-    throw new CopyError('copy trail cursor is invalid', TRADE_COPY_TRAIL_CURSOR_INVALID);
-  }
   const occurredAt = raw.slice(0, split);
   const seq = raw.slice(split + 1);
-  if (!Number.isFinite(Date.parse(occurredAt)) || !/^\d+$/.test(seq)) {
+  if (split <= 0 || split === raw.length - 1 || !Number.isFinite(Date.parse(occurredAt)) || !/^\d+$/.test(seq)) {
     throw new CopyError('copy trail cursor is invalid', TRADE_COPY_TRAIL_CURSOR_INVALID);
   }
   return { occurredAt, seq };
@@ -139,34 +120,7 @@ async function selectEvents(
   cursor: { occurredAt: string; seq: string } | null,
   limit: number | null,
 ): Promise<StoredEvent[]> {
-  if (cursor && limit != null) {
-    const cursorAt = new Date(cursor.occurredAt);
-    return await sql<StoredEvent[]>`
-      SELECT event_id::text AS event_id, follow_id, leader_fill_id, kind,
-             follower_order_id, follower_fill_id, quantity::text AS quantity, price::text AS price,
-             basis_points::text AS basis_points, code, occurred_at, seq::text AS seq
-        FROM copy_mirror_events
-       WHERE follow_id = ${followId}
-         AND occurred_at >= ${window.from}
-         AND occurred_at <= ${window.to}
-         AND (occurred_at > ${cursorAt} OR (occurred_at = ${cursorAt} AND copy_mirror_events.seq > ${cursor.seq}::bigint))
-       ORDER BY occurred_at ASC, copy_mirror_events.seq ASC
-       LIMIT ${limit}
-    `;
-  }
-  if (limit != null) {
-    return await sql<StoredEvent[]>`
-      SELECT event_id::text AS event_id, follow_id, leader_fill_id, kind,
-             follower_order_id, follower_fill_id, quantity::text AS quantity, price::text AS price,
-             basis_points::text AS basis_points, code, occurred_at, seq::text AS seq
-        FROM copy_mirror_events
-       WHERE follow_id = ${followId}
-         AND occurred_at >= ${window.from}
-         AND occurred_at <= ${window.to}
-       ORDER BY occurred_at ASC, copy_mirror_events.seq ASC
-       LIMIT ${limit}
-    `;
-  }
+  const after = cursor && limit != null ? { at: new Date(cursor.occurredAt), seq: cursor.seq } : null;
   return await sql<StoredEvent[]>`
     SELECT event_id::text AS event_id, follow_id, leader_fill_id, kind,
            follower_order_id, follower_fill_id, quantity::text AS quantity, price::text AS price,
@@ -175,7 +129,9 @@ async function selectEvents(
      WHERE follow_id = ${followId}
        AND occurred_at >= ${window.from}
        AND occurred_at <= ${window.to}
+       ${after ? sql`AND (occurred_at > ${after.at} OR (occurred_at = ${after.at} AND copy_mirror_events.seq > ${after.seq}::bigint))` : sql``}
      ORDER BY occurred_at ASC, copy_mirror_events.seq ASC
+     ${limit != null ? sql`LIMIT ${limit}` : sql``}
   `;
 }
 
@@ -192,10 +148,10 @@ export async function listMirrorTrail(sql: Sql, principal: Principal, query: Mir
   return { rows: page, nextCursor };
 }
 
-export const MIRROR_TRAIL_CSV_HEADER =
+const MIRROR_TRAIL_CSV_HEADER =
   'eventId,followId,leaderFillId,kind,followerOrderId,followerFillId,quantity,price,basisPoints,code,occurredAt';
 
-export function mirrorTrailCsv(rows: readonly MirrorTrailRow[]): string {
+function mirrorTrailCsv(rows: readonly MirrorTrailRow[]): string {
   const lines = rows.map((row) =>
     [
       row.eventId,

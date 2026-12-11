@@ -1,17 +1,3 @@
-/**
- * Trusted reverse-proxy behaviour for svc-edge.
- *
- * Covers:
- *  1. Two callers behind one proxy address (vendor-shell's fixed IP) get
- *     independent rate-limit buckets, while direct untrusted peers and spoofed
- *     left-hand X-Forwarded-For headers cannot evade the throttle.
- *  2. Parsing gaps: empty/whitespace disables proxy trust everywhere; `"true"`,
- *     `"false"`, hop counts like `"1"`, and `/0` CIDRs are refused instead of
- *     throwing inside Fastify or trusting `0.0.0.1`.
- *  3. Geo-header peer trust: empty `EDGE_TRUST_PROXY` and untrusted peers under
- *     a CIDR (`EDGE_TRUST_PROXY=10.0.0.0/8`) can never claim a country via
- *     `EDGE_GEO_COUNTRY_HEADER` across `/api/*`, `/admin/*`, and matching doors.
- */
 import Fastify, { type FastifyInstance } from 'fastify';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { issueAccessToken, verifyAccessToken, type TokenConfig } from '@intafaced/auth';
@@ -133,7 +119,6 @@ describe('rate limit behind one proxy address', () => {
     expect(otherCustomer.statusCode).toBe(200);
     expect(otherCustomer.json()).toEqual({ ok: true, ip: '203.0.113.20' });
 
-    // IPv4-mapped IPv6 socket peer matches the same configured IPv4 proxy address.
     const mappedCustomer = await app.inject({
       method: 'GET',
       url: '/api/ping',
@@ -256,7 +241,6 @@ describe('geo-header peer trust across /api, /admin, and matching doors', () => 
     expect(inFlight.statusCode).toBe(200);
     expect(seenRegions).toEqual(['XX']);
 
-    // httpMatchingOperator fallback (no request headers) also stays XX with empty EDGE_TRUST_PROXY.
     let sentRegion: unknown;
     vi.stubGlobal('fetch', async (_url: string, init: RequestInit) => {
       sentRegion = (init.headers as Record<string, unknown>)['x-intafaced-region'];
@@ -283,7 +267,6 @@ describe('geo-header peer trust across /api, /admin, and matching doors', () => 
     };
     const app = await buildDoorApp(matching);
 
-    // Untrusted peer attempting to claim DE is refused.
     const untrustedApi = await app.inject({
       method: 'GET',
       url: '/api/trade/health',
@@ -313,7 +296,6 @@ describe('geo-header peer trust across /api, /admin, and matching doors', () => 
       headers: { authorization: auth, 'cf-ipcountry': 'DE' },
     });
 
-    // Trusted peer in 10.0.0.0/8 (plain IPv4 and IPv4-mapped IPv6) resolves the header.
     const trustedClear = await app.inject({
       method: 'GET',
       url: '/api/trade/health',

@@ -2,8 +2,12 @@ import { useMemo, useState, type ReactNode } from 'react';
 import type { ProtocolPortfolio } from '@intafaced/contracts/protocol-portfolio';
 import { PRICE_SETTINGS_UNSET } from '@intafaced/contracts/protocol-swap';
 import { usePreferences } from '../../../shared/preferences';
-import { Button } from '@intafaced/ui/lit';
-import { DataTable, EmptyState, Failure, Loading, Panel } from '../volt/parts';
+import { localeDateTime } from '@intafaced/i18n/display';
+import { ChipGroup, Fail, Figures, Key, Note, Panel, PLine, Row, Rows, Skel, Table, TableMark, type TableColumn } from '@intafaced/ui/app';
+import { isVerifyFirst } from '../../../shared/api';
+import { useFailureWords } from '../../../shared/failure-words';
+import { VerifyFirstNote } from '../../../shared/verify-first';
+import { Failure, Loading } from '../volt/parts';
 import { useApi } from '../../session';
 import { createProtocolApi } from '../api';
 import { portfolioCopy, type PortfolioTranslate } from './portfolio-copy';
@@ -12,14 +16,11 @@ import { usePolled } from './use-polled';
 import { conventionPath } from './portfolio-paths';
 import { useWallet } from './WalletProvider';
 
-/** How often the portfolio is read again while it is open: a new block can change any figure. */
 const READ_EVERY_MS = 3_000;
 
-/** The ones the profit and loss view links. */
 const PNL_CONVENTIONS = ['pnl', 'drawdown', 'prices', 'entry'] as const;
 const holdingPath = (token: string) => `/wallet/tokens/${token.toLowerCase()}`;
 
-/** The connected wallet's portfolio, read again every few seconds; null with no wallet on this network. */
 export function usePortfolio() {
   const wallet = useWallet();
   const transport = useApi();
@@ -43,7 +44,6 @@ export function ReadState({
   t: PortfolioTranslate;
 }): ReactNode {
   if (!failure) return <Loading />;
-  // The owner's price settings unset: no value is stated, and the page says why rather than showing a zero.
   if (failure.code === PRICE_SETTINGS_UNSET)
     return (
       <p role="note" data-blocker="price_feed" data-code={PRICE_SETTINGS_UNSET}>
@@ -58,79 +58,90 @@ export function ReadState({
   );
 }
 
-/**
- * The wallet room's Overview portfolio (D-portfolio-wallet-04, J-dex-protocol-06 #1 #2): the total of every priced
- * holding, the holdings with each token's price or why it has none, and the profit and loss view with its conventions.
- * Read from the chain through svc-protocol; nothing here is a balance INTAFACED holds, and nothing here signs.
- */
-export function PortfolioPanel({ positions }: { positions?: ReactNode }) {
+type Portfolio = ReturnType<typeof usePortfolio>;
+type PortfolioFailure = NonNullable<Portfolio['failure']>;
+
+export function PortfolioPanel({ portfolio, positions }: { portfolio: Portfolio; positions?: ReactNode }) {
   const { language } = usePreferences();
   const { t } = portfolioCopy.forLocale(language);
-  const { connected, data, failure, reload } = usePortfolio();
+  const { connected, data, failure, reload } = portfolio;
   const [view, setView] = useState<'holdings' | 'pnl' | 'positions'>('holdings');
   return (
-    <>
-      <Panel title={t('portfolioTitle')} aria-label={t('portfolioTitle')} data-portfolio>
-        <p className="lt-hint">{t('portfolioNote')}</p>
-        {!connected ? (
-          <EmptyState title={t('needsWallet')} />
-        ) : !data ? (
-          <ReadState failure={failure} retry={reload} t={t} />
-        ) : (
-          <>
-            <Totals data={data} t={t} />
-            <div className="lt-actions" role="group" aria-label={t('portfolioTitle')}>
-              <Button
-                tone={view === 'holdings' ? 'primary' : 'secondary'}
-                aria-pressed={view === 'holdings'}
-                onClick={() => setView('holdings')}
-              >
-                {t('holdingsButton')}
-              </Button>
-              <Button tone={view === 'pnl' ? 'primary' : 'secondary'} aria-pressed={view === 'pnl'} onClick={() => setView('pnl')}>
-                {t('pnlButton')}
-              </Button>
-              <Button
-                tone={view === 'positions' ? 'primary' : 'secondary'}
-                aria-pressed={view === 'positions'}
-                onClick={() => setView('positions')}
-              >
-                {t('positionsButton')}
-              </Button>
-            </div>
-            <Holdings data={data} t={t} />
-          </>
-        )}
-      </Panel>
-      {connected && data && view === 'pnl' && <ProfitAndLoss data={data} t={t} />}
-      {connected && view === 'positions' && (
-        <Panel title={t('positionsTitle')} aria-label={t('positionsTitle')}>
-          {positions}
-        </Panel>
+    <Panel title={t('portfolioTitle')} label={t('portfolioTitle')} count={data ? t('asOf', { block: data.blockNumber }) : undefined}>
+      {!connected ? (
+        <Note name={t('needsWallet')} />
+      ) : !data ? (
+        <PortfolioRead failure={failure} retry={reload} t={t} />
+      ) : (
+        <>
+          <Totals data={data} t={t} />
+          <ChipGroup
+            label={t('portfolioTitle')}
+            options={[
+              { id: 'holdings', label: t('holdingsButton') },
+              { id: 'pnl', label: t('pnlButton') },
+              { id: 'positions', label: t('positionsButton') },
+            ]}
+            chosen={view}
+            onChoose={setView}
+          />
+          {view === 'holdings' && <Holdings data={data} t={t} />}
+          {view === 'pnl' && <ProfitAndLoss data={data} t={t} />}
+          {view === 'positions' && (
+            <section aria-label={t('positionsTitle')} data-wallet-view="positions">
+              {positions}
+            </section>
+          )}
+        </>
       )}
-    </>
+      <PLine ruled>{t('portfolioNote')}</PLine>
+    </Panel>
+  );
+}
+
+function PortfolioRead({ failure, retry, t }: { failure: PortfolioFailure | null; retry: () => void; t: PortfolioTranslate }) {
+  if (!failure) return <Skel rows={2} label={t('portfolioTitle')} />;
+  if (failure.code === PRICE_SETTINGS_UNSET)
+    return (
+      <div role="note" data-blocker="price_feed" data-code={PRICE_SETTINGS_UNSET}>
+        <Note name={failure.message} />
+      </div>
+    );
+  if (isVerifyFirst(failure)) return <VerifyFirstNote code={failure.code} />;
+  return <PortfolioFailed failure={failure} retry={retry} t={t} />;
+}
+
+function PortfolioFailed({ failure, retry, t }: { failure: PortfolioFailure; retry: () => void; t: PortfolioTranslate }) {
+  const words = useFailureWords(failure, true);
+  return (
+    <Fail
+      name={t('readFailed')}
+      sub={words.body}
+      action={
+        words.retry ? (
+          <Key variant="quiet" onClick={retry}>
+            {words.retry}
+          </Key>
+        ) : undefined
+      }
+    />
   );
 }
 
 function Totals({ data, t }: { data: ProtocolPortfolio; t: PortfolioTranslate }) {
   return (
     <>
-      <dl className="lt-kv">
-        <div>
-          <dt>{t('totalLabel')}</dt>
-          <dd className="lt-mono" data-testid="portfolio-total">
-            {usdDisplay(data.totalUsd)}
-          </dd>
-        </div>
-        <div>
-          <dt>{t('asOf', { block: data.blockNumber })}</dt>
-          <dd>
-            <time dateTime={data.asOf}>{data.asOf}</time>
-          </dd>
-        </div>
-      </dl>
+      <Figures
+        items={[
+          { label: t('totalLabel'), value: <span data-testid="portfolio-total">{usdDisplay(data.totalUsd)}</span> },
+          {
+            label: t('asOf', { block: data.blockNumber }),
+            value: <time dateTime={data.asOf}>{localeDateTime(new Date(data.asOf))}</time>,
+          },
+        ]}
+      />
       {data.unpriced > 0 && (
-        <p role="note" data-unpriced={data.unpriced}>
+        <p className="app-pline" role="note" data-unpriced={data.unpriced}>
           {t(data.unpriced === 1 ? 'noPriceNote_one' : 'noPriceNote_other', { count: String(data.unpriced) })}
         </p>
       )}
@@ -138,64 +149,75 @@ function Totals({ data, t }: { data: ProtocolPortfolio; t: PortfolioTranslate })
   );
 }
 
+type HoldingColumn = 'token' | 'balance' | 'price' | 'value';
+
 function Holdings({ data, t }: { data: ProtocolPortfolio; t: PortfolioTranslate }) {
-  const headers = [t('hdr_token'), t('hdr_balance'), t('hdr_price'), t('hdr_value')];
+  const columns = [
+    { id: 'token', label: t('hdr_token'), start: true },
+    { id: 'balance', label: t('hdr_balance') },
+    { id: 'price', label: t('hdr_price') },
+    { id: 'value', label: t('hdr_value') },
+  ] as const satisfies readonly TableColumn<HoldingColumn>[];
   return (
-    <DataTable label={t('holdingsLabel')} headers={headers}>
+    <div className="app-walletholdings" role="region" aria-label={t('holdingsLabel')} tabIndex={0}>
       {data.holdings.length === 0 ? (
-        <tr>
-          <td colSpan={headers.length}>
-            <EmptyState title={t('holdingsEmpty')} />
-          </td>
-        </tr>
+        <Note name={t('holdingsEmpty')} />
       ) : (
-        data.holdings.map((row) => (
-          <tr key={row.token} data-token={row.token}>
-            <td>
-              <a href={holdingPath(row.token)}>{row.name}</a> <span className="lt-hint">{row.symbol}</span>
-            </td>
-            <td className="lt-mono">{tokenAmount(row.balance, row.decimals)}</td>
-            <td className="lt-mono">{row.usd === null ? t(`noPrice_${row.reason ?? 'no_route'}`) : usdDisplay(row.usd)}</td>
-            <td className="lt-mono">{row.valueUsd === null ? '—' : usdDisplay(row.valueUsd)}</td>
-          </tr>
-        ))
+        <Table
+          label={t('holdingsLabel')}
+          columns={columns}
+          rows={data.holdings.map((row) => ({
+            id: row.token,
+            cells: {
+              token: (
+                <TableMark>
+                  <a className="app-link" href={holdingPath(row.token)}>
+                    {row.name}
+                  </a>{' '}
+                  <span className="app-t2">{row.symbol}</span>
+                </TableMark>
+              ),
+              balance: <span className="app-num">{tokenAmount(row.balance, row.decimals)}</span>,
+              price: <span className="app-num">{row.usd === null ? t(`noPrice_${row.reason ?? 'no_route'}`) : usdDisplay(row.usd)}</span>,
+              value: <span className="app-num">{row.valueUsd === null ? '—' : usdDisplay(row.valueUsd)}</span>,
+            },
+          }))}
+        />
       )}
-    </DataTable>
+    </div>
   );
 }
 
-/** J-dex-protocol-06 #2: profit and loss with money in and out left out, the largest fall, and the conventions. */
 function ProfitAndLoss({ data, t }: { data: ProtocolPortfolio; t: PortfolioTranslate }) {
   return (
-    <Panel title={t('pnlTitle')} aria-label={t('pnlTitle')}>
+    <section aria-label={t('pnlTitle')} data-wallet-view="pnl">
       {data.pnl === null ? (
-        <EmptyState title={t('pnlNone')} />
+        <Note name={t('pnlNone')} />
       ) : (
-        <dl className="lt-kv">
-          <div>
-            <dt>{t('pnlLabel')}</dt>
-            <dd className="lt-mono" data-testid="pnl">
-              {usdDisplay(data.pnl.usd)}
-            </dd>
-          </div>
-          <div>
-            <dt>{t('drawdownLabel')}</dt>
-            <dd className="lt-mono" data-testid="max-drawdown">
-              {data.drawdown === null
-                ? t('drawdownNone')
-                : t('drawdownText', {
-                    pct: data.drawdown.pct,
-                    peak: usdDisplay(data.drawdown.peakUsd),
-                    peakBlock: data.drawdown.peakBlock,
-                    trough: usdDisplay(data.drawdown.troughUsd),
-                    troughBlock: data.drawdown.troughBlock,
-                  })}
-            </dd>
-          </div>
-        </dl>
+        <Figures
+          items={[
+            { label: t('pnlLabel'), value: <span data-testid="pnl">{usdDisplay(data.pnl.usd)}</span> },
+            {
+              label: t('drawdownLabel'),
+              value: (
+                <span data-testid="max-drawdown">
+                  {data.drawdown === null
+                    ? t('drawdownNone')
+                    : t('drawdownText', {
+                        pct: data.drawdown.pct,
+                        peak: usdDisplay(data.drawdown.peakUsd),
+                        peakBlock: data.drawdown.peakBlock,
+                        trough: usdDisplay(data.drawdown.troughUsd),
+                        troughBlock: data.drawdown.troughBlock,
+                      })}
+                </span>
+              ),
+            },
+          ]}
+        />
       )}
       {data.pnl && (
-        <p className="lt-hint" data-testid="pnl-excludes">
+        <p className="app-pline" data-testid="pnl-excludes">
           {t('pnlExcludes', {
             deposits: usdDisplay(data.pnl.depositsUsd),
             withdrawals: usdDisplay(data.pnl.withdrawalsUsd),
@@ -203,13 +225,13 @@ function ProfitAndLoss({ data, t }: { data: ProtocolPortfolio; t: PortfolioTrans
           })}
         </p>
       )}
-      <ul aria-label={t('conventionsLabel')} className="lt-actions">
+      <Rows label={t('conventionsLabel')}>
         {PNL_CONVENTIONS.map((id) => (
           <li key={id}>
-            <a href={conventionPath(id)}>{t(`conv_${id}`)}</a>
+            <Row size="one" name={t(`conv_${id}`)} href={conventionPath(id)} chevron />
           </li>
         ))}
-      </ul>
-    </Panel>
+      </Rows>
+    </section>
   );
 }

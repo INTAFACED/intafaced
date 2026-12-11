@@ -2,11 +2,6 @@ import { categoryKey, errorClassCopy, severityKey } from './error-class-copy';
 import { AUTH_ERROR_CATALOGUE } from '@intafaced/contracts/auth-errors';
 import { authErrorsCopy, causeKey, fixKey } from './auth-errors-copy';
 
-/**
- * The authentication and permission catalogue (DV-errors-02): one row per refusal, drawn from the contracts list that
- * svc-edge's tests hold to what the edge sends. Each row has its entry's anchor, which is where the edge's key and
- * signature refusals point their `docs` link.
- */
 export function AuthErrorsCatalogue() {
   const { t } = authErrorsCopy.useCopy();
   const cls = errorClassCopy.useCopy();

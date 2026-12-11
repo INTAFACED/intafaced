@@ -1,32 +1,4 @@
 #!/usr/bin/env node
-/**
- * OWNER SETTINGS. One list of every value that is blank on purpose until the owner publishes it.
- *
- *   node tooling/scripts/owner-settings.mjs            write docs/OWNER-SETTINGS.md (local only, not committed)
- *   node tooling/scripts/owner-settings.mjs --json     print the same list as JSON
- *   node tooling/scripts/owner-settings.mjs --profile  print the TEST profile as shell exports (dev/test rigs only)
- *
- * Why: a blank price, limit, fee, timeout or provider setting refuses with a typed `<area>.<name>_unset`
- * code (AGENTS.md, product law). That is right, but the codes were spread over the code and no list showed
- * which setting makes a slice or journey refuse. This reads the code and builds the list.
- *
- * The list is built on demand and never committed (owner decision 2026-10-23). Almost every slice adds an
- * owner setting or a TEST value, so a committed copy changed in nearly every PR and made open PRs conflict with each
- * other on every merge. The code and the per-service TEST files are the truth; this file is a view of them.
- *
- * Sources (a text scan, nothing is run):
- *   1. `services/<name>/src/env.ts`: a setting is an owner setting when its own comment says "NO DEFAULT",
- *      "Never invent" or names an `*_unset` code. Its env name, comment and codes come from that block.
- *   2. Every other `'<area>.<name>_unset'` string in services, packages and apps: listed as a code with no env
- *      setting of its own. A code with `limit`, `window` or `page` in it is a page size the caller sends, not an
- *      owner value; the rest are owner values read from somewhere other than env.ts.
- *   3. `tooling/profiles/test-owner-values/<service>.json`: the labelled TEST values a test rig may load, one file per
- *      service, so slices in different services never edit the same file.
- *
- * The TEST profile is for the CX-8 rig and the local test stack only. Every value in it is labelled TEST in the
- * profile file, never a product default, and the loader refuses unless APP_ENV is dev or test. Real values are
- * set once by the owners before launch.
- */
 import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -40,7 +12,6 @@ const CODE_IN_TEXT = /\b([a-z][a-z0-9_-]*\.[a-z0-9_.-]*_unset)\b/g;
 const OWNER_MARK = /NO DEFAULT|Never invent|_unset/;
 const SKIP_DIRS = new Set(['node_modules', 'dist', '.next', '.turbo', 'coverage', 'build']);
 
-/** Which customer room a code's area blocks. Areas not listed show as the area name. */
 const ROOM = {
   trade: 'Trade desk',
   matching: 'Trade desk',
@@ -67,7 +38,6 @@ const ROOM = {
   ws: 'Live data',
 };
 
-/** The journeys in `apps/customer/tests/journeys` a code area can stop. */
 const JOURNEY = {
   trade: 'trade-*',
   matching: 'trade-*',
@@ -87,7 +57,6 @@ function walk(dir, out = []) {
   return out;
 }
 
-/** Plain words for the first sentence of a comment block. */
 function firstSentence(text) {
   const lines = text
     .split('\n')
@@ -102,7 +71,6 @@ function firstSentence(text) {
   return body.join(' ').replace(/\s+/g, ' ').replace(/`/g, '').trim();
 }
 
-/** Owner settings in one env.ts: the env name, what it is, and the refusal codes its comment names. */
 export function scanEnvFile(src, service) {
   const found = [];
   const re = /\/\*\*((?:(?!\*\/)[\s\S])*)\*\/\s*\n\s*([A-Z][A-Z0-9_]*)\s*:/g;
@@ -111,13 +79,12 @@ export function scanEnvFile(src, service) {
     const [, comment, name] = m;
     if (!OWNER_MARK.test(comment)) continue;
     const codes = [...new Set([...comment.matchAll(CODE_IN_TEXT)].map((c) => c[1]))].sort();
-    if (codes.length === 0 && /(_URL|_URI|_SECRET|_KEY|_TOKEN|_DSN|_PASSWORD|_HOST|_PORT)$/.test(name)) continue; // wiring, not an owner value
+    if (codes.length === 0 && /(_URL|_URI|_SECRET|_KEY|_TOKEN|_DSN|_PASSWORD|_HOST|_PORT)$/.test(name)) continue;
     found.push({ service, env: name, what: firstSentence(comment), codes });
   }
   return found;
 }
 
-/** Every `_unset` code string in non-test source: code -> sorted files. */
 function scanCodes(files) {
   const byCode = new Map();
   for (const f of files) {
@@ -133,10 +100,6 @@ function scanCodes(files) {
 
 const isPageSize = (code) => /(^|[._])(limit|window|page|cursor)([._]|$)/.test(code.replace(/_unset$/, ''));
 
-/**
- * The TEST profile, merged from one file per service. Each file carries the same TEST label, and each value sits in
- * the file named for its `service`; a value named twice refuses rather than letting one file silently win.
- */
 export function loadProfile(dir = PROFILE_DIR) {
   const profile = { label: '', values: {} };
   if (!existsSync(dir)) return profile;
@@ -239,7 +202,6 @@ function renderRaw({ settings, loose, profile, totalCodes }) {
   return out.join('\n');
 }
 
-/** The TEST values for one service, as env entries. Refuses outside dev and test, so a real environment cannot load them. */
 export function profileEnvFor(service, appEnv = process.env.APP_ENV, profile = loadProfile()) {
   if (appEnv !== 'dev' && appEnv !== 'test') {
     throw new Error(`The TEST owner profile loads only when APP_ENV is dev or test (APP_ENV=${appEnv ?? 'unset'}).`);
@@ -251,14 +213,12 @@ export function profileEnvFor(service, appEnv = process.env.APP_ENV, profile = l
   );
 }
 
-/** The file text, in the repo's prettier format. */
 export async function render(data) {
   const prettier = await import('prettier');
   const config = (await prettier.resolveConfig(OUTPUT)) ?? {};
   return prettier.format(renderRaw(data), { ...config, parser: 'markdown' });
 }
 
-/** Shell exports for the TEST profile. Refuses outside dev and test. */
 export function profileExports(profile, appEnv = process.env.APP_ENV) {
   if (appEnv !== 'dev' && appEnv !== 'test') {
     throw new Error(`The TEST owner profile loads only when APP_ENV is dev or test (APP_ENV=${appEnv ?? 'unset'}).`);

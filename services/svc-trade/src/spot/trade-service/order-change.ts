@@ -1,9 +1,3 @@
-/**
- * Changing a live order: cancel, amend, replace, cancel all and mass cancel.
- *
- * Moved out of `trade-service.ts` as it was (owner decision 2026-10-23): `TradeService` keeps one method per
- * function here, which passes itself as `svc`.
- */
 import { transaction, type Queryable } from '@intafaced/db';
 import { z } from 'zod';
 import { requireScope, type Principal } from '@intafaced/auth';
@@ -60,15 +54,6 @@ import type { CancelEvidence } from './holds.js';
 import { publicLedgerCode } from '../../ledger-public-code.js';
 import { isCloseWait } from './fill-booking.js';
 
-/**
- * Cancel an open order and return what is left of its hold (§5.2 step 3).
- *
- * ORDERING: the engine first, this service second. Cancelling at the engine
- * is what makes "no further fills for this order" true; only once it is true
- * can the remainder be computed and released. Releasing first would race a
- * fill that is already in flight, and the release would draw down a hold that
- * a fill is about to need.
- */
 export async function cancelOrder(svc: TradeServiceInternal, principal: Principal, orderId: string): Promise<OrderRecord> {
   return withMoneySpan('trade.cancelOrder', { operation: 'cancel_order', userId: principal.userId, orderId }, async () => {
     requireScope(principal, 'trade:write');
@@ -76,8 +61,6 @@ export async function cancelOrder(svc: TradeServiceInternal, principal: Principa
     const order = await svc.findOrder(orderId);
     if (!order) throw new TradeError(`order ${orderId} not found`, 'trade.order_not_found');
     if (order.userId !== principal.userId) {
-      // Deliberately the same code a stranger's order id would produce — do
-      // not confirm the existence of another account's order.
       throw new TradeError(`order ${orderId} not found`, 'trade.order_not_found');
     }
     if (order.status === 'hold_unknown') {
@@ -124,8 +107,6 @@ export async function cancelOrder(svc: TradeServiceInternal, principal: Principa
         if (!settled) throw new TradeError(`order ${orderId} not found`, 'trade.order_not_found');
         return settled;
       }
-      // Hold is booked and the engine was never given this order. Claim it,
-      // then release the full hold. Do not ask matching to cancel.
       const claimed = await svc.sql<Array<{ id: string }>>`
         UPDATE trade.orders SET status = ${spotOrderMove('hold_booked', ['hold_unknown'])}, updated_at = now()
          WHERE id = ${orderId} AND status = 'hold_unknown'
@@ -142,8 +123,6 @@ export async function cancelOrder(svc: TradeServiceInternal, principal: Principa
       throw new TradeError(`order ${orderId} is ${order.status} and cannot be cancelled`, 'trade.order_not_open');
     }
 
-    // A paper order is recorded here alone: no engine ever held it and no fill is ever written for it, so there is
-    // nothing to ask or wait for.
     if ((await svc.marketById(order.marketId))?.paper === true) {
       await svc.finalize(orderId, 'cancelled', undefined, { noEngineFill: 'paper_market' });
       const settled = await svc.findOrder(orderId);
@@ -151,22 +130,14 @@ export async function cancelOrder(svc: TradeServiceInternal, principal: Principa
       return settled;
     }
 
-    // `cancelled: false` means the engine has no such live order: it filled,
-    // or an earlier cancel or expiry took it off. That is not an error path,
-    // but it is not a release either (below).
     let cancellation: Awaited<ReturnType<MatchingClient['cancel']>>;
     try {
       cancellation = await svc.matching.cancel(order.marketId, orderId);
     } catch (err) {
-      // A cancel timeout is itself OUTCOME_UNKNOWN. Do not release on an
-      // unproven cancel; recovery uses the stable key below.
       await svc.markRecoveryRequired(orderId, 'CANCEL_UNKNOWN');
       throw err;
     }
 
-    // A false cancel response claims absence, but verify that claim with the
-    // non-destructive list before releasing. If the lookup is ambiguous or
-    // still live, preserve the hold and surface a cancel recovery case.
     if (!cancellation.cancelled) {
       try {
         const listed = await svc.matching.listOrders(order.marketId, orderId);
@@ -181,17 +152,12 @@ export async function cancelOrder(svc: TradeServiceInternal, principal: Principa
       }
     }
 
-    // Keep the engine's own remainder, the first answer only: a retry after the engine already cancelled reads absent.
     if (cancellation.cancelled && cancellation.cancellation) {
       await svc.sql`
         UPDATE trade.orders SET engine_left_qty = ${cancellation.cancellation.remainingQty}::numeric
          WHERE id = ${orderId} AND engine_left_qty IS NULL
       `;
     }
-    // The engine matched part of this order just before the cancel, and the taker's settlement has not written that
-    // fill yet. Closing now would release the hold the fill is about to draw, and a caller that places again (a chase
-    // re-price) would count that quantity twice. `finalize` refuses then (`trade.cancel_ahead_of_fill`) and the order
-    // stays as it is; the engine's cancel event closes it once the fill lands. A retry reads the stored remainder.
     const [answer] = await svc.sql<Array<{ engine_left_qty: string | null }>>`
       SELECT engine_left_qty::text AS engine_left_qty FROM trade.orders WHERE id = ${orderId}
     `;
@@ -199,13 +165,6 @@ export async function cancelOrder(svc: TradeServiceInternal, principal: Principa
     if (answer?.engine_left_qty != null) {
       evidence = { engineLeftQty: parseAmount(answer.engine_left_qty) };
     } else if (!cancellation.cancelled) {
-      // No live order and no earlier answer (#6874). The engine took it off the book by a fill, a cancel or an expiry,
-      // and its event for that is how this service learns which: it may have matched in full with the taker's
-      // settlement still on its way, or an earlier cancel's answer may not be written yet (two cancels racing).
-      // Releasing now would hand back what that fill draws, so a miss never releases. The order keeps its hold; its
-      // fill closes it (`finalizeIfComplete`), or the engine's cancel event does (`releaseOnCancelEvent`). Said on the
-      // row, for a chase to read. Past the in-flight bound from the first miss with neither heard (a submit whose
-      // outcome was unknown may never have reached the engine), it goes to reconciliation, still with its hold.
       await svc.finalizeIfComplete(orderId);
       const [absent] = await svc.sql<Array<{ past_bound: boolean }>>`
         UPDATE trade.orders
@@ -216,13 +175,9 @@ export async function cancelOrder(svc: TradeServiceInternal, principal: Principa
       if (absent?.past_bound) await svc.markRecoveryRequired(orderId, 'RECONCILIATION_REQUIRED');
       return (await svc.findOrder(orderId)) as OrderRecord;
     } else {
-      // The engine said it cancelled but named no remainder (#8560). The real engine always names one; without it
-      // nothing says how much it executed first, so the order keeps its hold and the engine's cancel event closes it.
       return (await svc.findOrder(orderId)) as OrderRecord;
     }
 
-    // A successful cancel whose fills are all written is now safe to reconcile. Transport ambiguity above is
-    // deliberately kept separate and remains recovery-required.
     try {
       await svc.finalize(orderId, 'cancelled', undefined, evidence);
     } catch (err) {
@@ -235,14 +190,6 @@ export async function cancelOrder(svc: TradeServiceInternal, principal: Principa
   });
 }
 
-/**
- * Native amend (PX-S03 §8.2) — one matching PATCH, same order id.
- *
- * Only spot qty-down at the same price is native: that is the case that
- * retains queue priority and whose hold shrinks by a proven remainder.
- * Side, market, type, price, TIF, and qty-up stay CANCEL_REPLACE / NOT_AMENDABLE
- * and never silently cancel-plus-new. Unknown matching outcome never releases.
- */
 export async function amendOrder(
   svc: TradeServiceInternal,
   principal: Principal,
@@ -256,7 +203,6 @@ export async function amendOrder(
     if (!order || order.userId !== principal.userId) {
       throw new TradeError(`order ${orderId} not found`, 'trade.order_not_found');
     }
-    // A buyback order is IOC and its hold lives in the buyback account: refuse before the engine is asked to change it.
     if (isBuybackUser(order.userId)) {
       return svc.amendOutcome(order, 'NOT_AMENDABLE', BUYBACK_INVALID, false, false, null);
     }
@@ -307,7 +253,6 @@ export async function amendOrder(
       return svc.amendOutcome(order, 'NOT_AMENDABLE', 'trade.order_not_open', false, false, null);
     }
     if (input.qty > remainingQty) {
-      // Qty-up needs a larger hold. Native amend will not invent one.
       return svc.amendOutcome(order, 'NOT_AMENDABLE', 'trade.amend_qty_up', false, false, null);
     }
 
@@ -453,17 +398,6 @@ export async function committedFillQty(sql: Queryable, orderId: string): Promise
   return parseAmount(rows[0]?.filled ?? '0');
 }
 
-/**
- * Whether an engine-matched fill is still missing from `trade.fills` before a native amend.
- *
- * When `engineVersion === order.engineVersion`, no unapplied amend sits on the engine, so
- * `order.qty - engineRemaining` is the exact quantity the engine executed; if `trade.fills` holds
- * less, an in-flight fill has not settled yet and amending now would release its hold slice.
- *
- * When `engineVersion > order.engineVersion` on a same-remainder retry, only a ledger-booked
- * release for that version whose amount accounts for the exact drop to `inputQty` proves no
- * unsettled fill arrived after the crashed amend.
- */
 export async function isAmendAheadOfFill(
   sql: Queryable,
   ledger: Pick<LedgerClient, 'getTxByKey'>,
@@ -543,14 +477,6 @@ async function bookedAmendReleasesThrough(ledger: Pick<LedgerClient, 'getTxByKey
   return total;
 }
 
-/**
- * Apply an accepted native qty-down amend in two steps:
- * 1. Persist `qty = committedBefore + newRemaining` and `engine_version = version` before touching
- *    the ledger so a failed release remains retryable/cancellable and fills committing after PATCH
- *    are never double-counted into `qty`.
- * 2. Release excess hold over `locked.qty - committedFilled` under `order.release:<orderId>:<version>`
- *    and verify lost replies by reading that ledger key rather than comparing hold pot balances.
- */
 export async function applyNativeAmendHold(
   svc: TradeServiceInternal,
   order: OrderRecord,
@@ -685,19 +611,6 @@ export async function applyNativeAmendHold(
   if (landedThenCrashed) throw landedThenCrashed;
 }
 
-/**
- * Cancel/replace is a named CANCEL_REPLACE saga, never native amend:
- *
- *   1. prove the caller and replacement are admissible;
- *   2. cancel the original through the engine and finalize its ledger hold;
- *   3. submit the replacement through the ordinary funded place path.
- *
- * The replacement key is persisted on the replacement row. A retry therefore
- * returns the same row, while a different request using that key is refused.
- * No replacement is attempted after a partial/terminal original or any
- * unresolved cancel/reconciliation state. Side/market change belongs here,
- * not on the native PATCH door.
- */
 export async function replaceOrder(
   svc: TradeServiceInternal,
   principal: Principal,
@@ -782,10 +695,7 @@ export async function replaceOrder(
         return svc.replaceOutcome(original, null, 'ORIGINAL_NOT_REPLACEABLE', 'trade.order_not_open', false, requestAlreadyExists);
       }
 
-      // Ownership is checked before the original is cancelled. A replacement
-      // must never cancel a live order and then discover its new label is foreign.
       if (input.subAccountId != null) await assertSubAccountOwned(svc.subAccounts, principal.userId, input.subAccountId);
-      // Email proof before the cancel too: a refused replacement leaves the original live.
       if (!market.paper) await assertEmailProved(svc.emailProof, principal.userId);
       const orderType = requireSupportedType(input.type);
       assertTradable(market, {
@@ -803,8 +713,6 @@ export async function replaceOrder(
         throw new TradeError('a market order must not carry a price', 'trade.invalid_price');
       }
 
-      // Owner max-order limit (#4725) BEFORE the cancel: a refused replacement
-      // must leave the original order live, never cancel it and then refuse.
       if (input.seeded !== true && (input as { reduceOnly?: boolean }).reduceOnly !== true) {
         try {
           let reference: Amount | null = input.price ?? null;
@@ -822,7 +730,6 @@ export async function replaceOrder(
         }
       }
 
-      // A market sell with no floor must refuse before the original is cancelled.
       if (orderType === 'market' && input.side === 'sell') {
         try {
           sellProtectionPriceFor(market, await svc.bestBid(market.id), await svc.slippageCap(market.id));
@@ -834,10 +741,6 @@ export async function replaceOrder(
         }
       }
 
-      // The operator's limits for this pair (fat finger, price band, published rules) BEFORE the cancel, the same gate
-      // place runs: a replacement priced outside the band is refused with the original still live. The replacement
-      // takes the original's slot, so the open-order cap does not count it.
-      // A paper market was refused above, so this is always the funded gate.
       try {
         await assertOperatorRiskOnPlace(
           svc.sql,
@@ -854,8 +757,6 @@ export async function replaceOrder(
         throw err;
       }
 
-      // Authority is required before cancel, so an unavailable PX-S01 source
-      // cannot strand the caller by cancelling an order it cannot replace.
       try {
         await svc.assertLifecycleAction(market, input.tif === 'PO' ? 'PLACE_POST_ONLY' : 'PLACE', orderType);
       } catch (err) {
@@ -894,9 +795,6 @@ export async function replaceOrder(
             requestAlreadyExists,
           );
         }
-        // The engine may already be cancelled while finalization failed at
-        // the ledger boundary. Freeze the original rather than pretending
-        // the release completed or attempting a replacement hold.
         if (afterCancel?.status === 'open' || afterCancel?.status === 'pending') {
           await svc.markRecoveryRequired(original.id, 'RECONCILIATION_REQUIRED');
           const frozen = (await svc.findOrder(original.id)) ?? afterCancel;
@@ -910,7 +808,6 @@ export async function replaceOrder(
 
       const replacementInput: PlaceOrderInput = {
         ...input,
-        // A replacement pays its fees as the order it replaces chose to (fee-ifc.ts), unless the request says otherwise.
         ...(input.feeCurrency === undefined && original.feeCurrency ? { feeCurrency: original.feeCurrency } : {}),
         marketId: market.id,
         clientOrderId: replacementClientId,
@@ -948,15 +845,8 @@ export async function replaceOrder(
           }
           return svc.replaceOutcome(cancelled, persistedReplacement, 'IDEMPOTENT_RETRY', null, false, true);
         }
-        // The original is already cancelled. Any failure that did not persist
-        // a replacement — a refused hold, a frozen ledger, a typed trade
-        // refusal — must name REPLACEMENT_NOT_SUBMITTED and the original's
-        // final state. A bare 400 here is how a customer loses the order silently.
         const finalOriginal = (await svc.findOrder(original.id)) ?? cancelled;
         if (err instanceof TradeError || err instanceof LedgerError) {
-          // A ledger refusal is named by its own code, as the API publishes it. Only placeOrder knows whether its
-          // hold was refused before the engine with the row gone (it marks that case `posting_frozen`); an unmarked
-          // freeze stays `trade.settlement_pending`, never relabelled here.
           return svc.replaceOutcome(
             finalOriginal,
             null,
@@ -990,10 +880,6 @@ export function replaceOutcome(
   };
 }
 
-/**
- * Cancel every open/pending order for the principal (optional market filter).
- * Sequential on purpose: each cancel is its own hold-release money path.
- */
 export async function cancelAllOrders(
   svc: TradeServiceInternal,
   principal: Principal,
@@ -1001,9 +887,6 @@ export async function cancelAllOrders(
   kind?: MarketKind,
 ): Promise<OrderRecord[]> {
   requireScope(principal, 'trade:write');
-  // Mutation, not a list door: pull every rest for this principal. openOrders is a
-  // published page and must not silently leave orders past LIMIT uncancelled.
-  // `kind` narrows to one product's markets ("spot only" leaves futures and options orders alone).
   const rows = marketId
     ? await svc.sql<OrderRow[]>`
         SELECT * FROM trade.orders
@@ -1035,11 +918,6 @@ export async function cancelAllOrders(
   return out;
 }
 
-/**
- * Matching mass-cancel for this principal on one market.
- * Owner is the authenticated account. Trade never sends another account or a session.
- * Engine first, then one finalize per pulled rest — unknown outcome does not release.
- */
 export async function massCancelOrders(svc: TradeServiceInternal, principal: Principal, marketId: string): Promise<OrderRecord[]> {
   return withMoneySpan('trade.massCancelOrders', { operation: 'mass_cancel', userId: principal.userId, marketId }, async () => {
     requireScope(principal, 'trade:write');
@@ -1060,7 +938,6 @@ export async function massCancelOrders(svc: TradeServiceInternal, principal: Pri
     }
 
     const out: OrderRecord[] = [];
-    // Every leg's end is recorded before any parent closes: an OCO parent closes on its second leg.
     for (const cancellation of result.cancellations) {
       if (cancellation.accountId === accountId)
         await svc.recordOcoLegEnd(cancellation.orderId, cancellation.remainingQty, cancellation.reason);
@@ -1070,9 +947,6 @@ export async function massCancelOrders(svc: TradeServiceInternal, principal: Pri
       const order = await svc.findOrder(settlementOrderId(cancellation.orderId));
       if (!order || order.userId !== principal.userId) continue;
       if (order.status !== 'open' && order.status !== 'pending' && order.status !== 'recovery_required') continue;
-      // The engine may have matched part of this order just before the mass cancel, with that fill not written yet:
-      // `finalize` then refuses and the order keeps its hold; the engine's cancel event closes it once the fill lands.
-      // An OCO leg's remainder is the leg's, not the parent row's (`recordOcoLegEnd` above keeps it).
       if (cancellation.orderId === order.id) {
         await svc.sql`
           UPDATE trade.orders SET engine_left_qty = ${cancellation.remainingQty}::numeric

@@ -51,7 +51,6 @@ async function network(context, options = {}) {
     const procedure = decodeURIComponent(url.pathname.split('/').at(-1));
     const input = request.method() === 'GET' ? JSON.parse(url.searchParams.get('input') || 'null') : request.postDataJSON();
     const reply = (data) => route.fulfill({ status: 200, json: { result: { data } } });
-    // Models the HttpOnly `ifc_rt` cookie: sign-in sets it, logout clears it, and a bare refresh without it is session_invalid.
     if (procedure === 'auth.refresh' && !state.cookie)
       return route.fulfill({
         status: 401,
@@ -911,7 +910,6 @@ for (const target of ['replacementOriginalOwner', 'laterActor'])
     await returnLogin(page);
     const markerOwner = target === 'laterActor' ? other : owner;
     const replacement = { ...originalRecord, owner: markerOwner, requestId: 'dddddddd-dddd-4ddd-8ddd-dddddddddddd' };
-    // An isolated nonsecret valid replacement record stresses old-callback equality; no additional provider action is fabricated.
     const guardTab = await context.newPage();
     await login(guardTab);
     await guardTab.evaluate(({ key, record }) => localStorage.setItem(key, JSON.stringify([record])), {
@@ -940,7 +938,6 @@ test('actual post-write Rank port domain400 remains uncertain with consumed pend
   expect(writeCount(state, 'totp.confirm')).toBe(1);
 });
 
-// Candidate 4: readiness is nonsecret and belongs only to the original current setup.
 async function keyboardSetup(page) {
   await auth(page).getByRole('button', { name: 'Start authenticator setup', exact: true }).focus();
   await page.keyboard.press('Enter');

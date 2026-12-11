@@ -1,4 +1,3 @@
-// volt-room: /dex/tokens
 import { useMemo, useState, type FormEvent, type ReactNode } from 'react';
 import type { TokenBasics, TokenListRow, TokensBrief, TokensLeaderboard } from '@intafaced/contracts/protocol-tokens';
 import { navigate } from '../../../app/location';
@@ -21,9 +20,7 @@ import { readWindow, saveWindow, TOKEN_WINDOWS, type TokenWindow } from './stora
 
 export type TokensTab = 'trending' | 'top' | 'new' | 'brief' | 'stablecoins' | 'leaderboard' | 'stocks';
 const TABS: readonly TokensTab[] = ['trending', 'top', 'new', 'brief', 'stablecoins', 'leaderboard', 'stocks'];
-/** The owner-published stablecoin list is blank, so the screener refuses with this code (D-portfolio-wallet-06). */
 export const STABLECOINS_UNSET = 'indexer.stablecoins_unset';
-/** A tokenized stock is listed only with a recorded licence hash; with none recorded the screener names the `licence` blocker. */
 export const STOCKS_BLOCKER = 'licence';
 
 type ListTab = 'trending' | 'top' | 'new';
@@ -33,14 +30,8 @@ function useProtocol() {
   return useMemo(() => createProtocolApi(transport), [transport]);
 }
 
-/** Decimal strings compared without a `number` (the app's own decimal helper); an unreadable one sorts as equal. */
 export const compareDecimal = (a: string, b: string): number => compareDecimals(a, b) ?? 0;
 
-/**
- * The rows a tab shows, in its order. Trending ranks by growth over the window, so a token with no price (and so no
- * growth) is not ranked there; Top traded ranks by volume over the window; New listings by when the first pool was made.
- * The search narrows any of them by name, symbol or address.
- */
 export function rowsFor(tab: ListTab, rows: readonly TokenListRow[], query: string): TokenListRow[] {
   const needle = query.trim().toLowerCase();
   const found = needle
@@ -57,7 +48,6 @@ function TokenName({ row, t }: { row: TokenListRow; t: TokensTranslate }) {
     <>
       <a href={`/dex/tokens/${token.address}`}>{lookalikeOf ? shortAddress(token.address) : token.name || t('noName')}</a>{' '}
       {lookalikeOf ? (
-        // A copied name or symbol is masked, never hidden: the row stays, and says what it copies.
         <Tag data-testid="token-symbol-masked">{t('symbolMasked', { name: lookalikeOf.name })}</Tag>
       ) : (
         <>
@@ -95,7 +85,6 @@ function TokenList({
   function submit(event: FormEvent) {
     event.preventDefault();
     const value = query.trim();
-    // A pasted contract address opens that token's page, listed or not.
     if (ADDRESS_SHAPE.test(value)) navigate(`/dex/tokens/${value}`);
   }
   let rows: ReactNode;
@@ -195,7 +184,6 @@ function TokenList({
 
 type Brief = NonNullable<TokensBrief['brief']>;
 
-/** A token the brief names, linked to its page; a lookalike is masked the way the lists mask it. */
 function BriefToken({ token, lookalikeOf, t }: { token: TokenBasics; lookalikeOf: TokenListRow['lookalikeOf']; t: TokensTranslate }) {
   return (
     <a href={`/dex/tokens/${token.address}`} title={token.address}>
@@ -204,7 +192,6 @@ function BriefToken({ token, lookalikeOf, t }: { token: TokenBasics; lookalikeOf
   );
 }
 
-/** A brief line with the named token spliced in as a link where the copy's `{token}` sits. */
 function withToken(text: string, mover: { token: TokenBasics; lookalikeOf: TokenListRow['lookalikeOf'] }, t: TokensTranslate) {
   const [before = '', after = ''] = text.split(TOKEN_SLOT);
   return (
@@ -266,10 +253,6 @@ function BriefLines({ brief, quote, t }: { brief: Brief; quote: TokensBrief['quo
   );
 }
 
-/**
- * The market brief (D-portfolio-wallet-06): written by svc-protocol from the factory's pools over the 24 hours to the head
- * block, each line a figure of the 24-hour token list at that block. With no swap in those hours: "No brief today".
- */
 function MarketBrief({ t }: { t: TokensTranslate }) {
   const protocol = useProtocol();
   const { resource, reload } = useResource((signal) => protocol.tokensBrief(signal), 'tokens:brief');
@@ -372,12 +355,6 @@ function Leaderboard({ t }: { t: TokensTranslate }) {
   );
 }
 
-/**
- * The Tokens room (/dex/tokens, D-portfolio-wallet-06 and -07): Trending, Top traded and New listings over the factory's
- * pools, the market brief, the stablecoin and stocks screeners and the wallet leaderboard. Every figure is read from the
- * chain at one block; where a source is missing the tab says which, and no row, rank or price is made up. The window choice
- * is kept in the browser when it can be, and the room works the same when it cannot.
- */
 export function TokensRoom() {
   const { language } = usePreferences();
   const { t, renderedLocale } = tokensCopy.forLocale(language);
@@ -447,7 +424,6 @@ export function TokensRoom() {
   );
 }
 
-/** The link into the Tokens room from the other DEX sections. */
 export function TokensNav() {
   const { language } = usePreferences();
   const { t } = tokensCopy.forLocale(language);

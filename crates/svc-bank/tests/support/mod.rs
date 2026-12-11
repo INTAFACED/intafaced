@@ -1,6 +1,3 @@
-//! The Postgres harness the database suites share: a throwaway database per test on the server `TEST_DATABASE_URL`
-//! names (its admin database's name ends in `_test`; not `TEST_DATABASE_URL_BANK`, the service's own role, which may
-//! not create a database). Without a URL a suite skips; with `REQUIRE_POSTGRES=1` it fails.
 #![allow(
     dead_code,
     clippy::unwrap_used,
@@ -9,7 +6,6 @@
     reason = "a test harness: each suite uses part of it, and a failure is the point"
 )]
 
-/// The migrated template each test's database is copied from.
 #[path = "../../../service-kit/tests/support/pg_template.rs"]
 pub mod pg_template;
 
@@ -45,10 +41,8 @@ fn assert_test_database(c: &mut Client) {
     );
 }
 
-/// The database bootstrap's part (tooling/infra/postgres-init): the extensions and the schema.
 const BOOTSTRAP: &str = "CREATE EXTENSION IF NOT EXISTS \"pgcrypto\"; CREATE EXTENSION IF NOT EXISTS \"citext\"; CREATE SCHEMA IF NOT EXISTS \"bank\"";
 
-/// This process's migrated template (`pg_template::template`), made once.
 fn template(admin: &str) -> &'static str {
     static NAME: OnceLock<String> = OnceLock::new();
     NAME.get_or_init(|| {
@@ -71,7 +65,6 @@ pub struct TestDb {
 static COUNTER: AtomicUsize = AtomicUsize::new(0);
 
 impl TestDb {
-    /// A fresh, empty database: the bootstrap only, no migration.
     pub fn new() -> Option<TestDb> {
         let db = TestDb::named()?;
         let mut a = Client::connect(&db.admin, NoTls).expect("the admin database answers");
@@ -83,9 +76,6 @@ impl TestDb {
         Some(db)
     }
 
-    /// A fresh database as `svc-bank migrate` leaves it, copied straight from the migrated template ([`template`]). It
-    /// is [`TestDb::new`] then [`TestDb::migrated`] without the empty database those make, bootstrap and drop first:
-    /// about half of each test's Postgres work, on the slowest Rust part of CI (project-state#4566).
     pub fn new_migrated() -> Option<TestDb> {
         let db = TestDb::named()?;
         db.migrated();
@@ -93,7 +83,6 @@ impl TestDb {
         Some(db)
     }
 
-    /// This test's database name and URL on the admin database's server; nothing is made yet.
     fn named() -> Option<TestDb> {
         let admin = admin_url()?;
         let mut a = Client::connect(&admin, NoTls).expect("the admin database answers");
@@ -119,7 +108,6 @@ impl TestDb {
         Client::connect(&self.url, NoTls).unwrap()
     }
 
-    /// `svc-bank migrate [--down]`, the binary itself: its exit code and what it printed.
     pub fn binary(&self, down: bool) -> (i32, String) {
         let mut cmd = Command::new(env!("CARGO_BIN_EXE_svc-bank"));
         cmd.arg("migrate").env("DATABASE_URL", &self.url);
@@ -137,14 +125,11 @@ impl TestDb {
         )
     }
 
-    /// `svc-bank migrate` run on this database in place, for a test that holds a connection to it across the migration.
     pub fn migrated_in_place(&self) {
         let (code, out) = self.binary(false);
         assert_eq!(code, 0, "{out}");
     }
 
-    /// This database as `svc-bank migrate` leaves it: a fresh copy of the migrated template ([`template`]). Nothing may be
-    /// connected to it yet; a test that is, migrates in place.
     pub fn migrated(&self) {
         pg_template::copy(&self.admin, &self.name, template(&self.admin));
     }

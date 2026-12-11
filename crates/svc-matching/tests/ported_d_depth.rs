@@ -1,26 +1,3 @@
-//! The public depth doors' tests of the TypeScript service, ported test for test against the real door over a real
-//! engine (`MatchingDoor::decide`, as `tests/door_auth.rs` drives it):
-//!
-//! - `l3.router.test.ts`: `GET /markets/:marketId/depth/l3` reads the engine's native queue, `/depth` stays L2 tuples.
-//! - `l3-limit-unset-refuse.test.ts`: the L3 door refuses `matching.l3_depth_limit_unset` without a published window.
-//! - `sbe.router.test.ts` and `sbe-l2.test.ts`: `?format=sbe` and `/depth/sbe` never answer the JSON ladder as SBE.
-//!
-//! Not ported, because the Rust has no such path:
-//!
-//! - `l3.router`'s "missing l3Queue hitch refuses l3_unavailable": it mounts an engine stub without `l3Queue`. Here
-//!   `MatchingEngine::l3_queue` is a method of the one engine the door is built over, so no door can lack it.
-//! - The halves of `l3.router`'s and `l3-limit-unset-refuse`'s stub tests that set L2 and L3 apart (a stub's `depth`
-//!   full while its `l3Queue` is empty) and "does not call the engine" (a read the stub counted): a real engine's L2
-//!   and L3 are read from the same book, and a read leaves no record. What is ported is the answer: a traded-out book's
-//!   L3 is 200 and empty, and a refused window answers its code alone, before any level is read.
-//! - `l3-limit-unset-refuse`'s "router.ts does not invent 50": a text search of `router.ts`, which is deleted. Its
-//!   promise is the behaviour below: every unpublished window refuses.
-//! - `sbe.router`'s and `sbe-l2`'s "linked Real Logic codec" tests (they skipped themselves without the Java bridge),
-//!   `sbe-l2`'s utf8 stub and IEEE input to `encodeMatchingL2Sbe`: this port links no SBE encoder (PORT.md), so there is
-//!   no encoder to hand a stub, a float or a frame; every SBE ask refuses, which the tests below hold. An amount on
-//!   the book is a scaled integer (`service_kit::money`), so a float has no way in.
-//! - "content-type is JSON": the door answers a body, and the server writes every door answer as JSON; the tests read
-//!   that the body parses as JSON.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -44,17 +21,13 @@ use svc_matching::errors::user_copy;
 use svc_matching::journal::io::{EngineJournal, MemoryJournal};
 use svc_matching::journal::replay::MemorySnapshotSink;
 
-// ── the door, as door_auth.rs builds it ─────────────────────────────────
-
 const SECRET: &str = "matching-internal-service-secret-32c";
 const MARKET: &str = "BTC-USDT";
 
-/// The door's clock is the real one, so the signed headers (signed now) are fresh.
 fn now_ms() -> i64 {
     system_seconds() * 1000
 }
 
-/// A bus the test reads after handing it to the engine (`MemoryEventBus`'s `published`).
 #[derive(Clone, Default)]
 struct Bus(Arc<Mutex<Vec<Published>>>);
 
@@ -80,7 +53,6 @@ fn engine_on(journal: Box<dyn EngineJournal + Send>, bus: Bus) -> MatchingEngine
     })
 }
 
-/// `registerRoutes(app, engine, SECRET, { bodyBind: 'require' })`.
 fn door_over(engine: MatchingEngine) -> MatchingDoor {
     MatchingDoor::new(
         DoorConfig {
@@ -101,7 +73,6 @@ fn door_over(engine: MatchingEngine) -> MatchingDoor {
     .unwrap()
 }
 
-/// A door over a fresh engine on a memory journal, and the bus it publishes on.
 fn mount() -> (MatchingDoor, Bus) {
     let bus = Bus::default();
     let door = door_over(engine_on(Box::new(MemoryJournal::new()), bus.clone()));
@@ -161,12 +132,10 @@ fn send(
     }
 }
 
-/// `serviceAuthHeadersForBody('svc-trade', SECRET, body)`.
 fn signed(body: &str) -> Vec<(String, String)> {
     legacy_headers("svc-trade", SECRET, body, system_seconds()).unwrap()
 }
 
-/// A public read (`app.inject({ method: 'GET', url })`).
 fn get(door: &MatchingDoor, url: &str) -> Answer {
     send(door, "GET", url, "", &[])
 }
@@ -179,7 +148,6 @@ fn strs(items: &[&str]) -> Json {
     Json::Array(items.iter().map(|s| Json::str(*s)).collect())
 }
 
-/// The snapshot `createMarketLifecycleAdmissionProof` is handed: an OPEN market allowing these actions, observed at.
 fn snapshot(market: &str, allowed: &[&str], at: &str) -> Json {
     Json::obj([
         ("marketId", Json::str(market)),
@@ -198,7 +166,6 @@ fn snapshot(market: &str, allowed: &[&str], at: &str) -> Json {
     ])
 }
 
-/// `createMarketLifecycleAdmissionProof(snapshot, action)`: the snapshot's hash is its id.
 fn proof_of(snapshot: Json, action: &str) -> Json {
     let checked_at = snapshot.get("observedAt").unwrap().clone();
     let hex: String = Sha256::digest(snapshot.compact().as_bytes())
@@ -219,12 +186,10 @@ fn proof_of(snapshot: Json, action: &str) -> Json {
     ])
 }
 
-/// `proofFor(marketId, action)` of the TypeScript tests.
 fn proof_for(market: &str, action: &str) -> Json {
     proof_of(snapshot(market, ALLOWED, OBSERVED_AT), action)
 }
 
-/// `submitBody(orderId, accountId, side, qty, price)`: a GTC limit order with its PLACE proof.
 fn limit_body(order_id: &str, account: &str, side: &str, qty: &str, price: &str) -> String {
     Json::obj([
         ("orderId", Json::str(order_id)),
@@ -275,7 +240,6 @@ fn arr(v: &Json) -> &[Json] {
     }
 }
 
-/// The journal's record kinds: what the engine was asked to do.
 fn kinds(door: &MatchingDoor) -> Vec<String> {
     door.engine()
         .journal()
@@ -292,7 +256,6 @@ const FIRST: &str = "11111111-1111-4111-8111-111111111111";
 const SECOND: &str = "22222222-2222-4222-8222-222222222222";
 const THIRD: &str = "33333333-3333-4333-8333-333333333333";
 
-/// `assertNoJsonNumbers`: every amount is a decimal string; only `sequence` is a number.
 fn assert_no_json_numbers(value: &Json, path: &str) {
     match value {
         Json::Number(n) => panic!("money amount at {path} left as JSON number {n}"),
@@ -316,7 +279,6 @@ fn ladder(levels: &[(&str, &str)]) -> Json {
     Json::Array(levels.iter().map(|(p, s)| strs(&[p, s])).collect())
 }
 
-/// Two sells resting at 100, 1 then 2 (`l3.router`'s book).
 fn two_rests() -> MatchingDoor {
     let (door, _) = mount();
     place_ok(&door, FIRST, "maker-a", "sell", "1", "100");
@@ -324,7 +286,6 @@ fn two_rests() -> MatchingDoor {
     door
 }
 
-/// A market that traded and holds nothing now: the book exists, and its every level is empty.
 fn traded_out() -> MatchingDoor {
     let (door, _) = mount();
     place_ok(&door, FIRST, "maker-a", "sell", "1", "100");
@@ -335,15 +296,12 @@ fn traded_out() -> MatchingDoor {
     door
 }
 
-/// `seedBook` of `sbe.router`: a sell at 101 and a buy at 100.
 fn seeded() -> MatchingDoor {
     let (door, _) = mount();
     place_ok(&door, FIRST, "maker-a", "sell", "1", "101");
     place_ok(&door, SECOND, "maker-b", "buy", "1", "100");
     door
 }
-
-// ── l3.router.test.ts ───────────────────────────────────────────────────
 
 #[test]
 fn l3_router_depth_l3_lists_the_per_order_queue_from_the_native_queue_not_l2_size_tuples() {
@@ -434,14 +392,11 @@ fn l3_router_an_empty_native_queue_is_honest_empty_l3() {
     assert_eq!(l3.get("asks"), &Json::Array(Vec::new()));
 }
 
-// ── l3-limit-unset-refuse.test.ts ───────────────────────────────────────
-
 #[test]
 fn l3_limit_reuses_the_l2_1_to_500_window_never_a_third_cap() {
     assert_eq!(published_limit("2"), Some(2));
     assert_eq!(published_limit("50"), Some(50));
     assert_eq!(published_limit("501"), None);
-    // `parsePublicL2QueryLimit(undefined)`: no `limit` at all refuses at the door (next test).
 }
 
 #[test]
@@ -505,8 +460,6 @@ fn l3_limit_an_empty_book_with_a_published_limit_is_200_empty_arrays_not_404() {
     assert_eq!(res.get("asks"), &Json::Array(Vec::new()));
 }
 
-// ── sbe.router.test.ts ──────────────────────────────────────────────────
-
 fn refuses_sbe(res: &Answer) {
     assert_eq!(res.status, 409, "{}", res.raw);
     assert_eq!(res.text("code"), "matching.sbe_unavailable");
@@ -535,7 +488,6 @@ fn sbe_router_format_sbe_without_an_encoder_refuses_and_serves_no_json_bids() {
     );
     refuses_sbe(&res);
     let copy = user_copy("matching.sbe_unavailable");
-    // `expect(userCopy('matching.sbe_unavailable')).toBeTruthy()`: the copy the TypeScript catalog resolves to.
     assert!(!copy.is_empty());
     assert_eq!(res.text("message"), copy);
 }
@@ -562,9 +514,6 @@ fn sbe_router_a_never_traded_market_sbe_is_404_not_an_invented_binary_book() {
     assert!(!door.engine().has_market(ghost));
 }
 
-// ── sbe-l2.test.ts ──────────────────────────────────────────────────────
-
-/// `encodeMatchingL2Sbe` over an unlinked codec: here the door's whole answer, which names the code and nothing else.
 #[test]
 fn sbe_l2_an_unlinked_encoder_refuses_sbe_unavailable_rather_than_emitting_json() {
     let door = seeded();
@@ -577,7 +526,6 @@ fn sbe_l2_an_unlinked_encoder_refuses_sbe_unavailable_rather_than_emitting_json(
     assert_eq!(keys, vec!["code", "reason", "message"]);
 }
 
-/// `wantsMatchingSbe`: `format=sbe` is the SBE ask; `format=l3` and no format are not.
 #[test]
 fn sbe_l2_format_sbe_is_the_sbe_ask_other_formats_are_not() {
     let door = seeded();

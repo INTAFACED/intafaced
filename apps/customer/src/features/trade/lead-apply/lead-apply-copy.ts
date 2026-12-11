@@ -1,6 +1,5 @@
 import { defineCopy } from '../../../shared/i18n';
 
-// Apply to lead (CB-copy-12). English source; other languages fall back to English. No service sentence is shown.
 const en = {
   title: 'Apply to lead',
   description: 'Ask to be listed as a leader that others can copy. Founders review applications oldest first.',

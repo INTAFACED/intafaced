@@ -1,92 +1,34 @@
-/**
- * trade.ccxt-api — bot-ready capability matrix + refuse surface.
- *
- * Promise (D26-P1-T5 / paste-w10 L02 A1 / TRACKER `trade.ccxt-api`):
- * a bot (or integrator) can read, in one module, which CCXT REST surfaces
- * this venue serves, which are mounted only to refuse, and the exact
- * HTTP status + codes of every refuse arm — without treating a Fastify 404
- * as "wrong URL" or a silent 200 as "leverage set".
- *
- * Contract routes live in `@intafaced/exchange-contract` `REST_ROUTES`.
- * This matrix is the **implementation inventory** in svc-trade: claim ≡ wire.
- * Tests fail when a matrix row drifts from the mounted route or refuse arm.
- *
- * Extensions beyond REST_ROUTES (capabilities, position open/close, margin-call,
- * ADL disclosure doors) are inventoried here so post-MVP futures doors stay
- * discoverable — not "route exists only in private-rest comments".
- *
- * Never invents mids/rates. Live margin-mode stays refuse; isolated re-leverage
- * is supported within the sealed 10× cap.
- */
-
 import { REST_ROUTES, type RestRouteName } from '@intafaced/exchange-contract';
 
-/** How the route behaves for a correct, authorized call. */
-export type CcxtCapabilityKind =
-  /** Happy path can return 200 when deps/data allow. */
-  | 'supported'
-  /** Always answers with an explicit refuse (never silent success / bare 404). */
-  | 'refuse'
-  /**
-   * Happy path when data exists; otherwise an explicit refuse arm
-   * (e.g. funding rate only when published — never invent "0").
-   */
-  | 'conditional';
+export type CcxtCapabilityKind = 'supported' | 'refuse' | 'conditional';
 
-/**
- * Wire shape of the refuse body.
- * - `ccxt` → `{ code, message, intafacedCode }` (CCXT error taxonomy)
- * - `domain` → `{ error, message }` (trade domain refuse; used on price fields)
- */
 export type CcxtRefuseWireShape = 'ccxt' | 'domain';
 
-/**
- * One named refuse arm a bot must branch on.
- * ids are stable — do not rename without a product note.
- */
 export type CcxtRefuseArm = {
   readonly id: string;
-  /** REST_ROUTES name, or extension name (openPosition / closePosition). */
   readonly routeName: string;
   readonly method: string;
   readonly path: string;
   readonly httpStatus: 400 | 403 | 501 | 503;
-  /**
-   * CCXT `code` when wireShape is `ccxt`; for domain refuses, the stable
-   * vocabulary class bots should treat as client error (not retried as venue).
-   */
   readonly ccxtCode: string;
-  /** Intafaced / domain code on the wire. */
   readonly intafacedCode: string;
   readonly wireShape: CcxtRefuseWireShape;
-  /** When this arm fires — plain language for bots and humans. */
   readonly when: string;
 };
 
 export type CcxtCapabilityRow = {
-  /** REST_ROUTES key, or extension (`openPosition` / `closePosition`). */
   readonly name: string;
   readonly method: string;
   readonly path: string;
   readonly auth: 'public' | 'private';
   readonly scope: string | null;
   readonly kind: CcxtCapabilityKind;
-  /** Refuse-arm ids that can fire on this path (may be empty for pure supported). */
   readonly refuseArmIds: readonly string[];
   readonly notes: string;
 };
 
-/**
- * Price fields a caller may not send on position open/close.
- * Must match `PRICE_FIELDS` in private-rest.ts — pin test enforces.
- */
 const CALLER_REFUSED_PRICE_FIELDS = ['entryPrice', 'exitPrice', 'price', 'markPrice'] as const;
 
-/**
- * Explicit refuse arms (done bar: setMarginMode, funding-rate when unsupported,
- * caller price on close). setLeverage is supported; 400 arms below are the
- * live-path refuses, not a blanket 501.
- */
 export const CCXT_REFUSE_ARMS: readonly CcxtRefuseArm[] = [
   {
     id: 'setLeverageTooHigh',
@@ -315,10 +257,6 @@ function route(name: RestRouteName, kind: CcxtCapabilityKind, refuseArmIds: read
   };
 }
 
-/**
- * Full capability matrix: every REST_ROUTES entry + position/preview
- * extensions that own refuse arms or private discovery on the private surface.
- */
 export const CCXT_CAPABILITY_MATRIX: readonly CcxtCapabilityRow[] = [
   {
     name: 'fetchCapabilities',
@@ -378,7 +316,6 @@ export const CCXT_CAPABILITY_MATRIX: readonly CcxtCapabilityRow[] = [
   ),
   route('setMarginMode', 'refuse', refuseIds('setMarginMode'), 'Mounted 501 NotSupported — isolated-at-open only'),
 
-  // ── Extensions beyond REST_ROUTES (positions + ADL disclosure doors)
   {
     name: 'openPosition',
     method: 'POST',
@@ -605,14 +542,10 @@ export const CCXT_CAPABILITY_MATRIX: readonly CcxtCapabilityRow[] = [
   },
 ] as const;
 
-/** Lookup refuse arm by stable id. */
 export function refuseArmById(id: string): CcxtRefuseArm | undefined {
   return CCXT_REFUSE_ARMS.find((a) => a.id === id);
 }
 
-/**
- * Live margin-mode change — always refuse. Isolated re-leverage is supported.
- */
 const CCXT_LEVERAGE_REFUSE_IDS = ['setMarginMode'] as const;
 
 export type CcxtLeverageRefuseId = (typeof CCXT_LEVERAGE_REFUSE_IDS)[number];

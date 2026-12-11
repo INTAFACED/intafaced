@@ -1,23 +1,13 @@
 import { BLOCKERS } from './blockers';
 import { blocked, refused, type Outcome } from './outcome';
 
-/**
- * Pure rules for the Surveillance room. Reading cases is live: svc-matching's open cases come through svc-edge
- * (`GET /admin/trade-ops/surveillance/cases`). Recording a decision is the typed blocker surveillance_adjudicate_not_exposed:
- * svc-edge registers no adjudicate or fine route, on purpose. The law is built anyway: no automatic adjudication, no
- * invented sanction or fine.
- */
-
-/** One open case exactly as svc-matching presents it. Nothing else (no id, window or detector) is invented here. */
 export interface SurveillanceCase {
   readonly accountId: string;
   readonly marketId: string;
-  /** The detector's own reason line. */
   readonly reason: string;
   readonly status: 'open';
 }
 
-/** Null when the body is not an array of cases in that shape: a guess is never shown. */
 export function parseSurveillanceCases(raw: unknown): SurveillanceCase[] | null {
   if (!Array.isArray(raw)) return null;
   const out: SurveillanceCase[] = [];
@@ -31,7 +21,6 @@ export function parseSurveillanceCases(raw: unknown): SurveillanceCase[] | null 
   return out;
 }
 
-/** One detector as svc-matching reports it. `gap` is the service's own code when the detector is off (today `detector_gap`). */
 interface DetectorView {
   readonly enabled: boolean;
   readonly gap: string | null;
@@ -49,7 +38,6 @@ function parseDetector(raw: unknown): DetectorView | null {
   return { enabled: r.enabled, gap: typeof r.gap === 'string' ? r.gap : null };
 }
 
-/** Null (unknown) when the block is missing or not that shape: an unread detector is never shown as on. */
 export function parseDetectors(raw: unknown): DetectorsView | null {
   if (!raw || typeof raw !== 'object') return null;
   const r = raw as Record<string, unknown>;
@@ -60,12 +48,10 @@ export function parseDetectors(raw: unknown): DetectorsView | null {
 
 export interface DetectorLine {
   readonly name: 'Spoofing' | 'Layering';
-  /** Why it is off: the service's gap code, or null when the state itself is unknown. */
   readonly gap: string | null;
   readonly state: 'off' | 'unknown';
 }
 
-/** The detectors that are not known to be on, in words the page can show above the table. Empty only when both are on. */
 export function detectorLines(detectors: DetectorsView | null): DetectorLine[] {
   if (detectors === null)
     return [
@@ -78,7 +64,6 @@ export function detectorLines(detectors: DetectorsView | null): DetectorLine[] {
   return out;
 }
 
-/** The empty-list sentence. With a detector off or unknown it never reads as "no abuse". */
 export function surveillanceEmptyText(detectors: DetectorsView | null): string {
   const lines = detectorLines(detectors);
   if (lines.length === 0) return 'The matching engine reports no open cases.';
@@ -102,7 +87,6 @@ export type AdjudicationCheck =
   | { readonly ok: true; readonly body: { caseId: string; decision: Decision; rationale: string } }
   | { readonly ok: false; readonly code: string; readonly message: string };
 
-/** Validate a human decision. Refuses automatic adjudication and any sanction/fine field with the service's own codes. */
 export function checkAdjudication(input: Record<string, unknown>): AdjudicationCheck {
   if (input.auto === true || input.automatic === true || input.autoAdjudicate === true)
     return { ok: false, code: 'auto_adjudicate_forbidden', message: 'A case is decided by a person, never automatically.' };

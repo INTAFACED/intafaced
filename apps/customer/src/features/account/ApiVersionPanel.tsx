@@ -19,11 +19,6 @@ type Outcome =
   | { kind: 'refused'; key: Refused }
   | { kind: 'failed'; failure: Extract<ApiResult<unknown>, { ok: false }> };
 
-/**
- * The account default API version (J-developer-16 #5): what a key call without the `intafaced-version` header uses, the
- * versions the API publishes, and the deprecated fields with their replacement. The removal date of a deprecated field is
- * the owner's to set, and reads "removal date not set" until then.
- */
 export function ApiVersionPanel() {
   const { t } = copy.useCopy();
   const { api, userId } = useSession();

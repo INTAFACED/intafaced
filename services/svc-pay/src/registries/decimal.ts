@@ -1,10 +1,5 @@
-/**
- * Decimal-string arithmetic for registry limits. Money never sits in a `number`:
- * amounts are unsigned decimal strings with at most 18 places (the same shape as
- * the wire contract) and are compared as scaled bigints.
- */
 const SCALE = 18;
-export const DECIMAL_RE = /^\d+(\.\d{1,18})?$/;
+const DECIMAL_RE = /^\d+(\.\d{1,18})?$/;
 
 function toScaled(value: string): bigint {
   if (!DECIMAL_RE.test(value)) throw new Error(`not an unsigned decimal string: ${value}`);
@@ -12,7 +7,6 @@ function toScaled(value: string): bigint {
   return BigInt(whole!) * 10n ** BigInt(SCALE) + BigInt(frac.padEnd(SCALE, '0'));
 }
 
-/** Canonical text: no leading zeros, no trailing fractional zeros. */
 export function canonicalDecimal(value: string): string {
   const scaled = toScaled(value);
   const whole = scaled / 10n ** BigInt(SCALE);

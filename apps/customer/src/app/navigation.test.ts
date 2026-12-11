@@ -2,6 +2,7 @@ import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import {
+  opensInPlace,
   coinHref,
   customerRoomHref,
   inboxRoomHref,
@@ -19,7 +20,6 @@ it('returns a signed-in customer to a requested room, but refuses external and t
   expect(safeReturnTo('/bank/spaces')).toBe('/bank/spaces');
   expect(safeReturnTo('//example.com')).toBe('/home');
   expect(safeReturnTo('/ops')).toBe('/home');
-  // The help centre's sign-in prompt returns to the answer it was on; other public rooms still send home.
   expect(safeReturnTo('/helpdetail?id=kb-signed-in-only')).toBe('/helpdetail?id=kb-signed-in-only');
   expect(safeReturnTo('/help/section/withdrawals')).toBe('/help/section/withdrawals');
   expect(safeReturnTo('/login')).toBe('/home');
@@ -79,8 +79,6 @@ it('finds the Merchant home and the parked Protocol rooms in Personal search, bu
 });
 
 it('lists a room searched by its own title before any room that only mentions it, so a short list keeps it', () => {
-  // The header search shows only the first few pages. "Payments" is in descriptions that say "repayments"; the room titled
-  // Payments must still come first (J-home-ia-02 #7 went red when six credit previews pushed it off the list).
   for (const mode of ['Personal', 'Business'] as const)
     for (const room of searchRooms('', mode)) {
       const found = searchRooms(room.title, mode);
@@ -109,7 +107,6 @@ it('finds translated and canonical room labels while preserving customer scope',
   expect(searchRooms('seguridad', 'Personal', 'es').map((room) => room.path)).toContain('/uc/safe');
   expect(searchRooms('security', 'Personal', 'es').map((room) => room.path)).toContain('/uc/safe');
   expect(searchRooms('sécurité', 'Personal', 'fr').map((room) => room.path)).toContain('/uc/safe');
-  // Business rooms wait for Business mode; the Merchant home is the one entry a Personal account may find.
   expect(searchRooms('paiements entreprise', 'Personal', 'fr').map((room) => room.path)).toEqual(['/pay/merchant']);
   expect(searchRooms('operador', 'Personal', 'es')).toHaveLength(0);
 });
@@ -240,6 +237,24 @@ describe('route table', () => {
     ];
     for (const [from, to] of expected) expect(follow(from), from).toBe(to);
   });
+  // Catches: an in-place room losing its alias target or resolving to the wrong room, so a deleted address draws nothing or the old page; the room table is plain data and no type ties inPlace to a reachable alias.
+  it("opens a deleted address's target in place, keeping its own address (beta blueprint, issue 15059)", () => {
+    expect(opensInPlace('/platform')).toBe('/home');
+    expect(opensInPlace('/uc/trade')).toBe('/view');
+    expect(opensInPlace('/uc/trade?tab=display')).toBe('/view?tab=display');
+    expect(opensInPlace('/cannot-sign-in')).toBe('/findPwd?at=locked-out');
+    expect(opensInPlace('/recover-account?token=abc')).toBe('/findPwd?token=abc&at=recovery-link');
+    expect(opensInPlace('/status/confirm?token=abc')).toBe('/status?token=abc&at=confirm');
+    expect(opensInPlace('/status/manage?token=abc')).toBe('/status?token=abc&at=manage');
+    expect(opensInPlace('/status/unsubscribe?token=abc')).toBe('/status?token=abc&at=unsubscribe');
+    expect(opensInPlace('/help/mule-policy')).toBe('/help?at=mule-policy');
+    expect(opensInPlace('/help/official-channels')).toBe('/help?at=official-channels');
+    expect(opensInPlace('/developers/hosts')).toBe('/developers?at=hosts');
+    expect(opensInPlace('/uc/safe/staff-access')).toBe('/uc/safe?at=staff-access');
+    expect(opensInPlace('/ops')).toBeUndefined();
+    expect(opensInPlace('/view')).toBeUndefined();
+    for (const room of rooms.filter((candidate) => candidate.inPlace)) expect(room.alias, room.path).toBeDefined();
+  });
   it('points every alias at a real, non-alias room and only uses :param names its own path has', () => {
     for (const room of rooms.filter((candidate) => candidate.alias)) {
       const target = (room.alias ?? '').split('?')[0] ?? '';
@@ -256,7 +271,6 @@ describe('route table', () => {
     for (const id of ids) {
       if (id === 'home') continue;
       const at = (folder: string) => existsSync(fileURLToPath(new URL(`${folder}/index.tsx`, import.meta.url)));
-      // A screen is its feature's screen/ folder; `trade/markets` is the trade feature's screen/markets.
       const [feature, ...rest] = id.split('/');
       expect(at(['../features', feature, 'screen', ...rest].join('/')), id).toBe(true);
     }

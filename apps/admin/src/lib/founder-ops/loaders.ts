@@ -38,11 +38,9 @@ export interface FraudRow {
   paymentId: string | null;
   amount: string;
   assetId: string;
-  /** svc-pay's queue lists open and claimed cases (`fraudReviewRowSchema`). */
   status: 'open' | 'claimed' | 'allowed' | 'declined';
   createdAt: string;
   reasons: { ruleId: string; detail: string }[];
-  /** Who claimed a claimed review and when; null while it is open. */
   claimedBy: string | null;
   claimedAt: string | null;
 }
@@ -88,11 +86,6 @@ export function parseFraud(raw: unknown): FraudRow[] | null {
   }
   return out;
 }
-/**
- * F30/F31: `fraud.listOpenReviews` needs `admin:treasury`, which a founder session never carries, so it goes on the
- * console's treasury transport like the other treasury reads (lib/card-fraud/read.ts). A console without that credential
- * sends nothing on the founder session and says the read is unavailable.
- */
 async function loadOpenFraudReviews(ctx: PayCallContext, merchant: string | undefined): Promise<PayCallResult<FraudRow[]>> {
   const transport = treasuryReadTransport();
   if ('reason' in transport) return { kind: 'unavailable', uncertain: false, requestId: null };
@@ -112,7 +105,6 @@ export interface OpsData {
   treasury?: TreasuryData;
   metrics?: DashboardData;
   approvals?: PayCallResult<ApprovalQueueData>;
-  /** F07-F23: each merchant section the page shows, read on its own so one failure never hides the rest. */
   sections?: Partial<Record<FounderMerchantSection, PayCallResult<FounderMerchantSectionPage>>>;
   balances?: PayCallResult<MerchantMetricsSnapshot>;
   notes?: PayCallResult<NotePage>;
@@ -122,19 +114,14 @@ export interface OpsData {
   live?: PayCallResult<ReadOf<typeof loadLiveSummary>>;
   risk?: PayCallResult<ReadOf<typeof loadRiskSummary>>;
   riskWindow?: RiskWindowKey;
-  /** F54 */
   tiers?: PayCallResult<TierView[]>;
-  /** F58 */
   limitRequests?: PayCallResult<LimitRequestList>;
-  /** F64: the read, or the reasons the filters could not be sent. */
   audit?: PayCallResult<ControlAuditList>;
   auditErrors?: string[];
 }
 type ReadOf<F extends (...args: never[]) => Promise<PayCallResult<unknown>>> = Extract<Awaited<ReturnType<F>>, { kind: 'ok' }>['data'];
 export interface OpsOptions {
-  /** Present on a merchant drilldown page. */
   readonly merchantId?: string | undefined;
-  /** The page's own query string: cursors, status filters and search per list. */
   readonly query?: Query | undefined;
 }
 export async function loadOps(

@@ -7,19 +7,6 @@ import { NodeTracerProvider } from '@opentelemetry/sdk-trace-node';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { startTelemetry, isTelemetryActive, registerProcessHooks } from './start.js';
 
-/**
- * These tests exist because the bug this package fixes was INVISIBLE: eighteen
- * services wrote spans for months into a no-op tracer and every one of them
- * looked healthy. A test that asserts `startTelemetry()` returned an object
- * would have passed the whole time.
- *
- * So the assertion here is the only one worth making — a real OTLP payload
- * arrives on a real socket, carrying the `intafaced.money_path` attribute the
- * collector's tail sampler keys on. If this test can pass while Tempo stays
- * empty, it is the wrong test.
- */
-
-/** One captured OTLP/HTTP export request body. */
 const received: Array<{ path: string; body: string }> = [];
 
 let collector: Server;
@@ -59,7 +46,6 @@ describe('startTelemetry', () => {
     });
 
     expect(handle.enabled).toBe(true);
-    // The claim that matters: `trace.getTracer` no longer hands back a no-op.
     expect(isTelemetryActive()).toBe(true);
 
     const tracer = trace.getTracer('svc-ledger');
@@ -70,8 +56,6 @@ describe('startTelemetry', () => {
       span.end();
     });
 
-    // A BatchSpanProcessor holds spans in memory; shutdown is what flushes
-    // them. This is precisely why services must call it on SIGTERM.
     await handle.shutdown();
 
     expect(received.length).toBeGreaterThan(0);
@@ -91,8 +75,6 @@ describe('startTelemetry', () => {
   });
 
   it('overlapping shutdowns await one in-flight flush', async () => {
-    // The flush stays pending so a second caller cannot look settled while the
-    // export is still running. A boolean early return does exactly that.
     let release: () => void = () => {};
     const flush = new Promise<void>((resolve) => {
       release = resolve;
@@ -178,26 +160,8 @@ describe('startTelemetry', () => {
   });
 });
 
-/**
- * The failure channel has to exist in production, not only under `debug`.
- *
- * `diag` is a proxy: with no logger registered it does
- * `const logger = getGlobal('diag'); if (!logger) return;` — every call is a
- * silent no-op. `setLogger` used to run only under `options.debug`, and no
- * service passes it (checked: `startTelemetry({` appears in all eighteen
- * service entrypoints, `debug` in none). So a down collector, a DNS failure and
- * a full export queue were all invisible on every deployment — as was this
- * module's own `diag.warn('telemetry shutdown failed')`.
- *
- * That is the failure this package exists to end, one layer out: the provider
- * is real, but a broken EXPORT was as undetectable as the no-op tracer was.
- */
 describe('the diag failure channel', () => {
-  /**
-   * A capturing logger, because the default one cannot be observed:
-   * `DiagConsoleLogger` saves the original `console` methods at module load,
-   * on purpose, so neither a spy nor a stream capture sees its output.
-   */
+  /** External: OpenTelemetry's `DiagConsoleLogger` saves the original `console` methods at module load, so neither a spy nor a stream capture sees its output. */
   function capturing() {
     const lines: string[] = [];
     const record =
@@ -217,9 +181,6 @@ describe('the diag failure channel', () => {
   }
 
   it('carries a warning with telemetry enabled and debug OFF', async () => {
-    // The whole finding: this used to be registered only under `debug`, and no
-    // service passes it — so on all eighteen deployments a down collector, a
-    // DNS failure and a full export queue were silent.
     const cap = capturing();
     const handle = startTelemetry({ serviceName: 'svc-test', endpoint, enabled: true, diagLogger: cap.logger });
 
@@ -237,7 +198,6 @@ describe('the diag failure channel', () => {
 
     diag.debug('per-span noise');
 
-    // WARN by default: a real failure is heard, the per-span chatter is not.
     expect(cap.lines.join('\n')).not.toContain('per-span noise');
     await handle.shutdown();
   });
@@ -256,7 +216,7 @@ describe('service-owned signal drains', () => {
   it.each(['SIGTERM', 'SIGINT'] as const)(
     'allows a slower service drain to finish after %s',
     async (signal) => {
-      // The child is a bare `node` process, and Node 20 (CI) cannot import `.ts`,
+      // External: The child is a bare `node` process, and Node 20 (CI) cannot import `.ts`,
       // so it loads the compiled module. `pnpm test` builds `dist` first.
       const source = fileURLToPath(new URL('../dist/start.js', import.meta.url));
       const script = `

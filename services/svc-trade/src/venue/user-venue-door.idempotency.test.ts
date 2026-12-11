@@ -13,10 +13,6 @@ import { StoreVenueRoutingGate } from './venue-listing.js';
 import { InMemoryPreparedActionStore } from './prepared-action-store.js';
 import { UserVenueDoor, orderKeyOfIdempotencyKey, parseOrdersPageMax } from './user-venue-door.js';
 
-// J-developer-05 (DV-auth-03, DV-rest-01): an order placed over the API with an Idempotency-Key is placed on the venue
-// once per key, however it is retried, and the person's orders list a page at a time with each order once. Against the
-// TEST venue simulator over loopback HTTP, with its per-account switches.
-
 const a = parseAmount;
 const USER = '11111111-1111-4111-8111-1111111111d5';
 const principal = {
@@ -44,7 +40,6 @@ const noStepUp: StepUpCheck = {
   },
 };
 
-/** A limit buy resting under the TEST ladder, so it stays open. The header supplies its key. */
 const buy = (amount = '0.01'): PlaceUserOrderIntent =>
   ({
     kind: 'place_order',
@@ -150,7 +145,6 @@ describe('UserVenueDoor: an order over the API with an Idempotency-Key (J-develo
     } finally {
       await switches({ submitDelayMs: 0 });
     }
-    // Once the first answered, the claim is given back: a retry is the stored answer.
     expect((await d.submit(principal, prepared.actionKey, signature)).replayed).toBe(true);
     expect(await openWithId(prepared.prepared.venueClientOrderId!)).toHaveLength(1);
   });
@@ -172,7 +166,6 @@ describe('UserVenueDoor: an order over the API with an Idempotency-Key (J-develo
         reason: 'venue_down',
         order: null,
       });
-      // A retry while the venue is away keeps the answer not definite: never failed, never a new order.
       const retry = await d.submit(principal, prepared.actionKey, signature);
       expect(retry.outcome).toEqual({ definite: false, reason: 'timeout' });
     } finally {
@@ -274,7 +267,6 @@ describe('UserVenueDoor: an order over the API with an Idempotency-Key (J-develo
     ]);
     expect(sent() - before).toBe(2);
     const second = await d.orders(viewer, owner, undefined, undefined);
-    // Only the open order is asked again: a filled order's record never changes.
     expect(sent() - before).toBe(3);
     expect(second.orders.map((o) => [o.actionKey, o.order?.status])).toEqual(first.orders.map((o) => [o.actionKey, o.order?.status]));
     expect(second.orders[0]).toEqual(first.orders[0]);

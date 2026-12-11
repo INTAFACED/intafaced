@@ -1,8 +1,3 @@
-/**
- * The user-venue door's wiring (src/venue/): the doors, their router, our listings of the venue's markets and the
- * internal deposits read. index.ts calls `wireUserVenue` once and `startAtBoot` where the door used to connect, so a
- * journey that adds to the door edits this file, not the service's wiring file.
- */
 import { isExplicitDevOrTest } from '@intafaced/config';
 import { createPaidSignatureGate } from './paid-signatures.js';
 import { createUnconfiguredWalletConnectionGate, createVenueWalletConnectionGate } from './wallet-connection.js';
@@ -29,6 +24,10 @@ import { DailyLossGuard } from './daily-loss-limit.js';
 import { createIdentityTradingRestrictionRead } from './trading-restriction.js';
 import { createIdentityKycGatesRead } from './kyc-gates.js';
 import { SqlDailyLossLimitStore } from './daily-loss-limit-store.js';
+import { CoolDownGuard } from './cool-down.js';
+import { SqlCoolDownStore } from './cool-down-store.js';
+import { TradeLimitGuard } from './trade-limit.js';
+import { SqlTradeLimitStore } from './trade-limit-store.js';
 import {
   UserVenueDoor,
   UserVenueDoorError,
@@ -64,19 +63,11 @@ export function wireUserVenue(deps: {
   doorS2s?: { verifier: ServiceVerifier; mode: ServiceAuthMode };
 }) {
   const { app, sql, bus, stepUp, perks, outS2s, doorS2s } = deps;
-  // The B1 user-venue door (src/venue/): off unless TRADE_USER_VENUE_URL is set. A TEST venue is refused unless the RAW
-  // APP_ENV is exactly dev or test; checked here at boot when the venue answers, and again whenever the door reconnects.
   const userVenueUrl = env.TRADE_USER_VENUE_URL.trim();
-  // Our listings of the venue's markets (J-cex-spot-16). The LOCAL TEST seed lists the stack's TEST markets on a TEST venue
-  // only, and is refused at boot outside APP_ENV dev or test.
   const venueListings = new SqlVenueListingStore(sql);
   const venueDelistingNotices = busVenueDelistingNotices(bus);
   const testListings = parseTestListings(env.TRADE_USER_VENUE_TEST_LISTINGS);
   assertTestListingsAllowed(testListings, process.env.APP_ENV);
-  // Seeded once per process after the door first connects, never inside connect: a seed failure is logged and retried by
-  // the sweep below, and the door (cancels included) keeps working.
-  // J-derivatives-28: the primary venue, then each venue of TRADE_USER_VENUE_URLS (comma-separated), one door each, all
-  // behind one router. Every door shares the store, the builder fee and the listing gate; each seeds its own TEST listings.
   const eligibilityLevel = parseVenueEligibilityLevel(env.TRADE_USER_VENUE_ELIGIBILITY_LEVEL);
   const userVenueUrls = userVenueUrl ? [userVenueUrl, ...parseUserVenueUrls(env.TRADE_USER_VENUE_URLS)] : [];
   if (
@@ -109,16 +100,16 @@ export function wireUserVenue(deps: {
     ? createFeeSaverClient(env.CAMPAIGNS_URL.trim(), env.INTERNAL_SERVICE_SECRET, outS2s)
     : null;
   const maintenanceBoard = createMarketMaintenanceReader({ notifyUrl: env.NOTIFY_URL });
-  // The person's own daily loss limit (daily-loss-limit.ts): one store, checked by every door on a fresh opening order.
   const dailyLossStore = new SqlDailyLossLimitStore(sql);
   const dailyLoss = new DailyLossGuard({ store: dailyLossStore, now: () => new Date() });
-  // Who in svc-trade reads the venue, a minute at a time: the venue's own counter says what left, not who asked.
+  const coolDownStore = new SqlCoolDownStore(sql);
+  const coolDown = new CoolDownGuard({ store: coolDownStore, now: () => new Date() });
+  const tradeLimitStore = new SqlTradeLimitStore(sql);
+  const tradeLimit = new TradeLimitGuard({ store: tradeLimitStore, now: () => new Date() });
   const readCallers = new VenueReadCallers(
     () => new Date(),
     (minute) => process.stderr.write(`${JSON.stringify({ level: 'info', msg: 'trade.venue_reads_minute', ...minute })}\n`),
   );
-  // Identity's trading restriction (J-support-public-20 #7) and email proof (J-identity-01 #8): every door reads both in one
-  // read per new order, and refuses when unreadable.
   const tradingRestriction = createIdentityTradingRestrictionRead({
     baseUrl: env.IDENTITY_URL,
     internalSecret: env.INTERNAL_SERVICE_SECRET,
@@ -153,6 +144,8 @@ export function wireUserVenue(deps: {
         listings: new StoreVenueRoutingGate(venueListings),
         maintenanceBoard,
         dailyLoss,
+        coolDown,
+        tradeLimit,
         tradingRestriction,
         kycGates,
         ...(protocolUrl ? { paidSignatures: createPaidSignatureGate(protocolUrl, env.INTERNAL_SERVICE_SECRET, { s2s: outS2s }) } : {}),
@@ -170,15 +163,11 @@ export function wireUserVenue(deps: {
         closeSlippageBps: env.TRADE_CLOSE_SLIPPAGE_BPS,
         instantOrderMaxQuote: parseInstantOrderMaxQuote(env.TRADE_INSTANT_ORDER_MAX_QUOTE),
         ordersPageMax: parseOrdersPageMax(env.TRADE_USER_VENUE_ORDERS_PAGE_MAX),
-        // J-cex-spot-07: the owner's published dead-man timeouts arm the venue's own scheduled cancel.
         scheduledCancelTimeouts: env.TRADE_CANCEL_ALL_AFTER_TIMEOUTS_SEC,
-        // J-derivatives-12 #5: the owner's eligibility level for the venue's perpetuals; blank refuses every new position.
         eligibility: { level: eligibilityLevel },
-        // J-cex-spot-17: the builder-fee version in force when an order is prepared, by venue and market group.
         builderFeesAt: async (at) => (await builderFeesAt(sql, at)).book,
         now: () => new Date(),
         ...(signerRecovery ? { recoverSigner: signerRecovery.recover } : {}),
-        // J-campaigns-09 #2 #3: the rank's discount and a fee-saver coupon on our builder fee; either unreadable is skipped.
         feeDiscounts: {
           rankBps: async (userId) => {
             try {
@@ -198,36 +187,25 @@ export function wireUserVenue(deps: {
   const userVenue = userVenueDoors[0] ?? null;
   const userVenueRouter =
     userVenueDoors.length > 0 ? new UserVenueRouter({ doors: userVenueDoors, store: userVenueStore, now: () => new Date() }) : null;
-  // The primary venue's deposits for one wallet, read by svc-campaigns' welcome checklist (J-campaigns-04 #2 #3).
   registerInternalVenueDeposits(app, { door: userVenue, secret: env.INTERNAL_SERVICE_SECRET, s2s: doorS2s });
-  // The primary venue's fills of one person's orders placed through our door, read by svc-campaigns' competitions
-  // (J-campaigns-11 #3 #4).
   registerInternalOurFills(app, {
     fills: { venue: userVenue ? () => userVenue.venue() : null, store: userVenueStore, now: () => new Date() },
     secret: env.INTERNAL_SERVICE_SECRET,
     s2s: doorS2s,
   });
-  // The primary venue's equity of one person in one asset, read by svc-campaigns' airdrop snapshots and reward pools'
-  // minimum balance (J-campaigns-13 #2 #4).
   registerInternalEquity(app, {
     equity: { venue: userVenue ? () => userVenue.venue() : null, store: userVenueStore, now: () => new Date() },
     secret: env.INTERNAL_SERVICE_SECRET,
     s2s: doorS2s,
   });
-  // The primary venue's realised result of one person in one asset over a window, read by svc-bank's pay yourself
-  // (J-bank-31 #2 #7).
   registerInternalRealised(app, {
     realised: { venue: userVenue ? () => userVenue.venue() : null, store: userVenueStore, now: () => new Date() },
     secret: env.INTERNAL_SERVICE_SECRET,
     s2s: doorS2s,
   });
-  // Convert's sell quotes priced by the venue on the customer's own venue account (J-cex-spot-17 #8), on the primary
-  // venue's door. Off with the door.
   const venueSellQuotes = userVenue
     ? new VenueSellQuotes({ door: userVenue, store: new SqlVenueSellQuoteStore(sql), now: () => new Date() })
     : null;
-  // Convert on the customer's own venue account (J-cex-spot-11): quotes hold nothing; an accept is one venue order the
-  // wallet signs. On whichever door the request names. Off with the door.
   const venueConverts = userVenueRouter
     ? new VenueConverts({
         store: new SqlConvertQuoteStore(sql),
@@ -235,14 +213,11 @@ export function wireUserVenue(deps: {
         enabled: env.TRADE_CONVERT_ENABLED,
         windowMs: env.TRADE_CONVERT_ACCEPT_WINDOW_MS,
         slippageCapBps: env.TRADE_MARKET_SLIPPAGE_CAP_BPS,
-        // The partner's cash leg of a cash convert (#11), asked as the person through svc-bank; blank BANK_URL offers none.
         cashLeg: createCashLegClient(env.BANK_URL),
       })
     : null;
 
-  /** The listing sweep, then each door's first connect; index.ts awaits it where the door has always connected. */
   async function startAtBoot(): Promise<void> {
-    // A delisting notice the bus did not take when it was written is sent again (the consumer files it once).
     setInterval(() => {
       for (const seed of testListingSeeds) void seed.retry();
       publishPendingDelistingNotices(venueListings, venueDelistingNotices, () => new Date()).catch((err: unknown) =>
@@ -275,6 +250,8 @@ export function wireUserVenue(deps: {
     venueSellQuotes,
     venueConverts,
     dailyLossStore,
+    coolDownStore,
+    tradeLimitStore,
     startAtBoot,
   };
 }

@@ -2,7 +2,6 @@ import type { QuantSignalRules } from '@intafaced/contracts';
 import type { BacktestRunResult } from '../backtest/run.js';
 import type { SavedStrategy, StrategyMetadata, StudioBlock, StudioRiskBlock } from './store.js';
 
-/** The body of one immutable version. Money fields are decimal strings. */
 export interface StrategyDraft {
   readonly name: string;
   readonly language: 'javascript';
@@ -16,7 +15,6 @@ export interface StrategyDraft {
   readonly claimLabel: SavedStrategy['claimLabel'];
   readonly live: false;
   readonly simulated: true;
-  /** What the person wrote about this version when saving it; blank is no note. */
   readonly releaseNote: string;
 }
 
@@ -30,16 +28,12 @@ export interface StrategyHead extends StrategyVersionRecord {
   readonly accountId: string;
   readonly clientStrategyId: string;
   readonly deletedAt: string | null;
-  /** One level of folder; blank is the root. Set on the head, so a move adds no version. */
   readonly folder: string;
   readonly description: string;
-  /** How many times the head was renamed, moved or described: the screen keys its next organise with it. */
   readonly organised: number;
-  /** How many times it came back from the recycle bin: the screen keys its next delete with it. */
   readonly restores: number;
 }
 
-/** What an organise sets on the head. All three are sent every time, so a replay states the whole head. */
 export interface StrategyOrganisation {
   readonly name: string;
   readonly folder: string;
@@ -73,15 +67,11 @@ export interface StrategyRepository {
   create(input: { accountId: string; clientStrategyId: string; idempotencyKey: string; draft: StrategyDraft }): Promise<StrategyDetail>;
   revise(input: { accountId: string; id: string; idempotencyKey: string; draft: StrategyDraft }): Promise<StrategyDetail>;
   softDelete(input: { accountId: string; id: string; idempotencyKey: string }): Promise<{ ok: true }>;
-  /** Sets the head's name, folder and description. No version is added. A deleted strategy is not found. */
   organise(input: { accountId: string; id: string; idempotencyKey: string; head: StrategyOrganisation }): Promise<StrategyDetail>;
-  /** Brings a deleted strategy back with the versions it had. One that is not deleted returns its head unchanged. */
   restore(input: { accountId: string; id: string; idempotencyKey: string }): Promise<StrategyDetail>;
   list(input: { accountId: string; limit: number; cursor?: string | null }): Promise<StrategyListPage>;
-  /** The recycle bin: the caller's deleted strategies, oldest first by creation, like the list. */
   listDeleted(input: { accountId: string; limit: number; cursor?: string | null }): Promise<StrategyListPage>;
   get(input: { accountId: string; id: string }): Promise<StrategyDetail | null>;
-  /** Owner's versions, including after soft delete. Null when the id is not theirs. */
   versions(input: { accountId: string; id: string }): Promise<readonly StrategyVersionRecord[] | null>;
   operatorList(input: { limit: number; cursor?: string | null }): Promise<OperatorListPage>;
   saveBacktest(input: {

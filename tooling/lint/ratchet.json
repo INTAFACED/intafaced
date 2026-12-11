@@ -1,5 +1,6 @@
 {
   "failInAddedFiles": [
+    "garden/no-comment",
     "garden/no-hand-schema",
     "garden/no-screen-literal",
     "garden/no-hand-typed-patch",
@@ -22,6 +23,7 @@
     "garden/no-hand-venue-answer"
   ],
   "fixes": {
+    "garden/no-raw-code-on-screen": "a failure's code goes through the room's words (refusals.ts) or <RefusalReference code={…} />; a stored time through the locale's formatter (stamp, dayTime), the raw value kept on <time dateTime>.",
     "eslint/no-console": "log through the service's structured logger (Fastify's app.log or req.log, an object first, then the message), not console.",
     "eslint/max-params": "take one object of named fields instead of more than three positional parameters (the limit of 3 is ours).",
     "typescript/consistent-type-assertions": "don't cast: parse the value at its boundary with its schema, annotate the type (`const x: T = v`), or check it with `satisfies T`.",

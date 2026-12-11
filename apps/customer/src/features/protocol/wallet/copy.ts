@@ -1,9 +1,5 @@
 import { defineCopy } from '../../../shared/i18n';
 
-/**
- * Authored copy for the wallet connection and the /wallet room. English only for now. Our copy names no wallet brand: a
- * wallet shows the name and icon it announces. Nothing here claims an audit, INTACHAIN or mainnet.
- */
 const en = {
   title: 'Wallet',
   description: 'Connect a wallet you control. We never hold its keys and nothing here moves money until you sign in your wallet.',
@@ -58,6 +54,10 @@ const en = {
   embeddedNote:
     'Your own self-custody wallet, made with a passkey and no seed phrase. Your key stays with your wallet provider; only you can sign with it.',
   embeddedOpen: 'Open My wallet',
+  protectionTitle: 'Protection',
+  securityLink: 'Security',
+  freezeAccount: 'Freeze your account',
+  freezeAccountNote: 'Signs out every device and revokes every API key and agent permission at once',
   sections: 'Wallet sections',
   empty_activity: 'No wallet activity to show. Activity appears once the indexer reads this address.',
   empty_approvals: 'No live approvals: this wallet has not allowed anyone to move the tokens the network’s pools trade.',
@@ -94,7 +94,6 @@ const en = {
   hdr_allowance: 'Allowance',
   hdr_name: 'Name',
   hdr_address: 'Address',
-  // Sign sheet
   sheetTitle: 'Check before you sign',
   sheetSignsData: 'Your wallet will ask you to sign this. A signature proves it was you and is not sent by itself.',
   sheetSignsMessage: 'Your wallet will ask you to sign this message. It moves no funds.',
@@ -239,7 +238,6 @@ const en = {
   connectBlocked: 'This page connects only a wallet in this browser, not one on another device by QR code.',
   connectApprove: 'Connect',
   connectCancel: 'Cancel',
-  // Address book and wallet groups
   bookTitle: 'Address book',
   bookNote:
     'Your contacts and wallet groups are kept by us for this wallet address only. To open them, your wallet signs a sign-in message that proves you own this address. It moves no funds and grants no permission.',

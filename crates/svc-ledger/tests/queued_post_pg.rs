@@ -1,12 +1,3 @@
-//! A post that waited in the ledger's queue past the callers' in-flight wait books nothing (intafaced#12375).
-//!
-//! svc-trade deletes a pending order with no hold `HOLD_UNKNOWN_IN_FLIGHT_BOUND_SECONDS` (7 minutes) after its last hold
-//! attempt (`services/svc-trade/src/spot/hold-outcome.ts`), and svc-bank and svc-pay wait the same 7 minutes before they
-//! treat an absent key as dead. That wait is only safe if the ledger refuses a post that lands after it. Here a hold is
-//! queued behind the chain-tip lock, as it is when the ledger is backed up; the door's clock runs eight minutes behind
-//! the database's, so the signature it accepted was made eight minutes before the post reaches the lock (no test waits
-//! eight real minutes). Without the ledger's refusal the hold commits: money held for an order svc-trade has deleted,
-//! and nothing ever releases it.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -25,7 +16,6 @@ use service_kit::s2s::system_seconds;
 use support::TestDb;
 use support::door::{Kit, Setup, fx, migrated};
 
-/// Eight minutes: past the callers' 7-minute wait.
 const QUEUED_SECONDS: i64 = 8 * 60;
 
 fn eight_minutes_ago() -> i64 {
@@ -59,7 +49,6 @@ fn user_account(kind: &str, purpose: Option<&str>) -> Json {
     )
 }
 
-/// Holds the chain-tip lock in its own transaction until `release` is sent: every post queues behind it.
 fn hold_the_lock(url: String) -> (mpsc::Sender<()>, thread::JoinHandle<()>) {
     let (locked_tx, locked_rx) = mpsc::channel();
     let (release_tx, release_rx) = mpsc::channel::<()>();
@@ -79,7 +68,6 @@ fn hold_the_lock(url: String) -> (mpsc::Sender<()>, thread::JoinHandle<()>) {
     (release_tx, holder)
 }
 
-/// Releases the lock `then` after the post is waiting on it; answers whether it ever waited.
 fn release_when_queued(
     url: String,
     release: mpsc::Sender<()>,
@@ -110,7 +98,6 @@ fn release_when_queued(
     })
 }
 
-/// The post, sent while the lock is held, answered once it has waited on the lock and then `then` more.
 fn queued_for(k: &Kit, body: &Json, signed_at: i64, then: Duration) -> (u16, Json) {
     let (release, holder) = hold_the_lock(k.url());
     let releaser = release_when_queued(k.url(), release, then);
@@ -149,7 +136,6 @@ fn an_order_hold_queued_past_the_wait_is_refused_and_holds_nothing() {
     let hold = fx(&["callerBinding", "orderHold"]);
 
     refused_post_expired(queued(&k, &hold, eight_minutes_ago()));
-    // Nothing is held for the order svc-trade has deleted: the customer's 100 USDT stays available.
     nothing_held(&k);
 }
 
@@ -184,8 +170,6 @@ fn a_retry_of_a_hold_that_already_booked_gets_it_back_however_old_its_signature(
     assert_eq!(k.rows("order.hold:order-bind"), 1);
 }
 
-/// Signed 297 s before it reached the door, so fresh enough there and at the lock's grant if it were checked then; it
-/// waits on the lock 4 s more, and is past the 300 s bound by the time it would commit.
 fn just_inside_the_door() -> i64 {
     system_seconds() - 297
 }
@@ -213,7 +197,6 @@ fn an_order_hold_signed_on_a_clock_running_ahead_is_refused() {
     k.engine(&fx(&["callerBinding", "funded"]));
     let hold = fx(&["callerBinding", "orderHold"]);
 
-    // The door accepts a shared-secret signature up to 300 s ahead; the ledger allows 30 s.
     refused_post_expired(k.shared_at("svc-trade", "/trpc/post", &hold, system_seconds() + 60));
     nothing_held(&k);
 }

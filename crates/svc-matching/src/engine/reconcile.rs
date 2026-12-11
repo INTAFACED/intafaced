@@ -1,20 +1,13 @@
-//! Engine against counterpart (`reconcile.ts`): what the engine is working compared with what the caller believes,
-//! each disagreement named with both sides' state. It classifies and refuses: it writes nothing, cancels nothing and
-//! moves no value. Only an unfunded intent row the engine never accepted is safe to repair without a person.
-
 use service_kit::json::Json;
 use service_kit::money::{format_amount, parse_amount};
 
 use super::EngineLiveOrder;
 
-/// What the caller believes about one order (`CounterpartOrder`).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CounterpartOrder {
     pub order_id: String,
     pub market_id: String,
-    /// `pending`, `open` or `terminal`.
     pub state: String,
-    /// A decimal string, as the caller sent it.
     pub remaining: String,
     pub funded: bool,
     pub detail: Option<String>,
@@ -72,7 +65,6 @@ impl Report {
     }
 }
 
-/// `1` and `1.0` are one amount; none when either does not read as one.
 fn same_amount(a: &str, b: &str) -> Option<bool> {
     Some(parse_amount(a).ok()? == parse_amount(b).ok()?)
 }
@@ -118,9 +110,7 @@ const QUANTITY: &str = "the two sides are working different quantities — one h
 const PENDING_LIVE: &str = "the engine is already resting an order the caller has not opened — pending is intent recorded, not yet live. Same market and the same remaining are not agreement. Cannot auto-cancel: cancelling would destroy a live order. Cannot auto-release: funded false is not a fill, and this report does not invent a quantity.";
 const ENGINE_ONLY: &str = "the engine is working an order no caller claims — it can fill against a hold that does not exist. Cannot auto-cancel: an incomplete counterpart view is indistinguishable from a genuinely orphaned order, and cancelling on a partial view is the \"for-loop over ids empties a book\" failure the write routes are authenticated to prevent.";
 
-/// `reconcile(engine, counterpart)`. `engine` is the whole engine's live orders, not one market's.
 pub fn reconcile(engine: &[EngineLiveOrder], counterpart: &[CounterpartOrder]) -> Report {
-    // The last order of an id wins, as `byId.set` keeps it.
     let live_of = |id: &str| engine.iter().rev().find(|o| o.order_id == id);
     let mut seen: Vec<&str> = Vec::new();
     let mut findings: Vec<Finding> = Vec::new();

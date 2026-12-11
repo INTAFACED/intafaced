@@ -17,11 +17,6 @@ import type { UserMoneyService } from '../../user-money-service.js';
 import { amountOutsideRules, refuseWithdrawalTag, withdrawalNetworkRuleDualReasons } from './service.js';
 import { parseAmount } from '@intafaced/ledger-client';
 
-/**
- * The owner's withdrawal rules per asset and network (W-withdraw-02, J-wallet-05 #1) against a real Postgres: every forward
- * migration, the founders' door through the real namespace router, and the customer's read through the real pay router.
- * `TEST_DATABASE_URL`, or a Testcontainer when it is unset.
- */
 const here = dirname(fileURLToPath(import.meta.url));
 const drizzleDir = join(here, '..', '..', '..', 'drizzle');
 const migrations = readdirSync(drizzleDir)
@@ -67,12 +62,14 @@ describe('withdrawal network rules (real Postgres)', () => {
       return stubApprovalConsumer(approver).consume(input);
     },
   };
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  let api: any;
-  const nr = () => api.founderAdmin.withdrawalNetworkRules;
+  let api: ReturnType<ReturnType<typeof createPayNamespaces>['createCaller']>;
+  const nr = () => {
+    const mounted = api.founderAdmin?.withdrawalNetworkRules;
+    if (!mounted) throw new Error('withdrawalNetworkRules is not mounted');
+    return mounted;
+  };
   const approval = { approvalId: 'appr-1', operationId: 'op-1' };
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  let customer: any;
+  let customer: ReturnType<ReturnType<typeof createPayRouter>['createCaller']>;
 
   beforeAll(async () => {
     const admin = await openAdmin();
@@ -143,7 +140,7 @@ describe('withdrawal network rules (real Postgres)', () => {
     minimum: '10',
     maximum: '1000',
     step: '0.01',
-    tag: 'none',
+    tag: 'none' as const,
     expectedVersion: null,
     reason: 'TEST withdrawal rules',
     ...o,
@@ -215,23 +212,19 @@ describe('withdrawal network rules (real Postgres)', () => {
     expect((await refused(nr().save(input({ expectedVersion: 1, minimum: '30' })))).message).toContain('version_conflict');
     expect((await refused(nr().save({ ...input(), ...approval }))).message).toContain('already_exists');
     expect((await refused(nr().save(input({ assetId: 'USDC', expectedVersion: 1 })))).message).toContain('not_found');
-    expect((await nr().list())[0].minimum).toBe('20');
+    expect((await nr().list())[0]?.minimum).toBe('20');
   });
 
   it('refuses a tag by name on every network, and never as a dropped field (J-wallet-05 #1)', async () => {
     const tagOn = (networkId: string | undefined) => refused(refuseWithdrawalTag(db.sql, 'USDT', networkId));
-    // No rules published: the rules' own refusal, never a guess that the network takes no tag.
     expect((await tagOn('ethereum')).code).toBe('withdrawal_network_rules.unset');
     await nr().save({ ...input(), ...approval });
     const none = await tagOn('ethereum');
     expect(none.code).toBe('pay.withdrawal_tag_not_taken');
     expect(none.message).toContain('ethereum takes no tag or memo');
-    // A send inside the platform names no network and takes no tag.
     expect((await tagOn(undefined)).code).toBe('pay.withdrawal_tag_not_taken');
     await nr().save({ ...input({ networkId: 'stellar', tag: 'required' }), ...approval });
-    // A network that takes a tag still refuses one: no withdrawal keeps a tag yet, so it is never sent without it.
     expect((await tagOn('stellar')).code).toBe('pay.withdrawal_tag_unsupported');
-    // No database: refused as unwired, never let through.
     expect((await refused(refuseWithdrawalTag(null, 'USDT', 'ethereum'))).code).toBe('withdrawal_network_rules.unwired');
   });
 

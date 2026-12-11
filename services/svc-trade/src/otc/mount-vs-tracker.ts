@@ -1,10 +1,3 @@
-/**
- * D26-P1-T2 — trade.otc mount vs tracker honest gaps.
- *
- * Backend product-complete: RFQ → stake gate → fail-closed quote → ledger settle,
- * durable quotes, venue mid feed. Owner desk-law numbers + maker routing socket Class X.
- */
-
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -12,11 +5,10 @@ import { describeOtcPolicy } from './otc-policy.js';
 import { otcDeskLawComposeWired } from './otc-compose-wiring.js';
 
 export const OTC_TRACKER_ID = 'trade.otc' as const;
+export const OTC_HONEST_GAPS = ['gap.socket_otc_maker_routing', 'gap.connect_venue_vault_custody'] as const;
 
+const HERE = dirname(fileURLToPath(import.meta.url));
 const OTC_MOUNTED_DOORS = ['policy', 'deskStatus', 'quote', 'accept', 'settle'] as const;
-
-export type OtcMountedDoor = (typeof OTC_MOUNTED_DOORS)[number];
-
 const OTC_DONE_BAR_TEST_FILES = [
   'otc-rfq-settle-donebar.test.ts',
   'otc-mount.reachable.test.ts',
@@ -25,16 +17,12 @@ const OTC_DONE_BAR_TEST_FILES = [
   'otc-compose-wiring.test.ts',
 ] as const;
 
-export const OTC_HONEST_GAPS = ['gap.socket_otc_maker_routing', 'gap.connect_venue_vault_custody'] as const;
-
 export function otcDeskLawComposeGapsClosed(): boolean {
   return otcDeskLawComposeWired();
 }
 
-function otcDoorsInRouterSource(): readonly OtcMountedDoor[] {
-  const here = dirname(fileURLToPath(import.meta.url));
-  const routerPath = join(here, '..', 'router.ts');
-  const src = readFileSync(routerPath, 'utf8');
+function otcDoorsInRouterSource() {
+  const src = readFileSync(join(HERE, '..', 'router.ts'), 'utf8');
   const start = src.search(/^\s{4}otc:\s*router\(\{/m);
   if (start === -1) return [];
   const next = src.slice(start + 1).search(/^\s{4}[a-zA-Z]+:\s*router\(\{/m);
@@ -42,12 +30,9 @@ function otcDoorsInRouterSource(): readonly OtcMountedDoor[] {
   return OTC_MOUNTED_DOORS.filter((door) => new RegExp(`\\b${door}\\s*:`).test(block));
 }
 
-function otcDoneBarTestsPresent(): boolean {
-  const here = dirname(fileURLToPath(import.meta.url));
-  return OTC_DONE_BAR_TEST_FILES.every((file) => existsSync(join(here, file)));
-}
-
-function otcPolicyHonest(): boolean {
+export function otcTrackerBackendDoneBarMet(): boolean {
+  if (otcDoorsInRouterSource().length !== OTC_MOUNTED_DOORS.length) return false;
+  if (!OTC_DONE_BAR_TEST_FILES.every((file) => existsSync(join(HERE, file)))) return false;
   const p = describeOtcPolicy();
   return (
     p.inventsSpreadBps === false &&
@@ -61,22 +46,7 @@ function otcPolicyHonest(): boolean {
   );
 }
 
-function otcMountMatrixComplete(): boolean {
-  return otcDoorsInRouterSource().length === OTC_MOUNTED_DOORS.length;
-}
-
-export function otcTrackerBackendDoneBarMet(): boolean {
-  return otcMountMatrixComplete() && otcDoneBarTestsPresent() && otcPolicyHonest();
-}
-
-export function otcMountVsTrackerBoardCard(): {
-  readonly tracker: typeof OTC_TRACKER_ID;
-  readonly doors: number;
-  readonly doorsMounted: number;
-  readonly gaps: number;
-  readonly backendDoneBarMet: boolean;
-  readonly mountComplete: boolean;
-} {
+export function otcMountVsTrackerBoardCard() {
   const mounted = otcDoorsInRouterSource();
   return {
     tracker: OTC_TRACKER_ID,

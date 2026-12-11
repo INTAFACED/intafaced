@@ -1,15 +1,4 @@
 import { isRecord } from '@intafaced/contracts/guards';
-/**
- * Live compliance state from svc-edge `/admin/status` and `/admin/compliance/queue`, read strictly.
- *
- * Every reader returns null for anything that is not exactly the shape the edge sends, and the page then says the
- * section is unreadable. Nothing here fills a gap: an absent section is "not returned", never "clear", and an empty
- * queue is only "empty" when the edge said `empty: true`.
- *
- * What the numbers are NOT: the geo-block verdict is the edge's decision for the region it resolved for the console's
- * OWN request, not a verdict for any customer region; the queue is held in svc-edge process memory and is gone when
- * the edge restarts (filed in admin-BACKEND-NEEDS.md).
- */
 
 type QueueKind = 'screening_hit' | 'kyc_review' | 'network_flag' | 'manual';
 const KINDS: readonly string[] = ['screening_hit', 'kyc_review', 'network_flag', 'manual'];
@@ -144,7 +133,6 @@ export type Disposition = 'cleared' | 'rejected';
 const DISPOSITION_REASON_MIN = 12;
 const DISPOSITION_REASON_MAX = 500;
 
-/** The exact phrase to type. It carries the case id, so a click on a neighbouring row does not pass. */
 export function dispositionPhrase(status: Disposition, itemId: string): string {
   return `${status === 'cleared' ? 'CLEAR' : 'REJECT'} ${itemId}`;
 }

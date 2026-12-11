@@ -1,18 +1,3 @@
-//! The address book (`PORT.md`, slice `ramps`): `ramps.destinations.*` (`router/ramps.router.ts`) and the desk's fraud
-//! list calls (`ops.destinationFraudList`, `ops.setDestinationFraudListing`), each checked as the TypeScript checks it.
-//!
-//! - `store`: the legacy slot the off-ramp writes and the saved entries, with every shape check
-//!   (`withdraw-destination.ts`).
-//! - `customer`: the list and its views, the add form's check, save, rename, readiness, svc-pay's sendable question and
-//!   the registry's networks (`customer-ramps.ts`, `send-destination.ts`, `withdraw-networks.ts`).
-//! - `approval`: approving a new address by an emailed link or from another device (`address-approval.ts`).
-//! - `ownership`: the signed-message proof that the customer controls a saved wallet (`wallet-ownership.ts`).
-//! - `fraud`: the owner's destination fraud list and its approved change (`fraud-list.ts`).
-//! - `ports`: identity's approval mail and trusted devices (`trusted-devices.ts`).
-//!
-//! Nothing here moves money. The security lock is the transfers slice's port; the operator's approval is
-//! `ops_approval::consume`, consumed after the change's checks and before it is written.
-
 pub mod approval;
 pub mod customer;
 pub mod fraud;
@@ -33,14 +18,12 @@ use crate::spaces::space::with;
 use super::Deps;
 use store::SavedOn;
 
-/// What the door holds for the address book, built once at start-up: identity's mail door and trusted devices.
 pub struct Wiring {
     pub mail: Box<dyn ports::ApprovalMail>,
     pub devices: Box<dyn ports::TrustedDevices>,
 }
 
 impl Wiring {
-    /// No `IDENTITY_URL`: every approval mail and every device read refuses.
     pub fn none() -> Wiring {
         Wiring {
             mail: Box::new(ports::NoIdentity),
@@ -53,13 +36,8 @@ fn text<'v>(v: &'v Value, key: &str) -> &'v str {
     v.get(key).as_str().unwrap_or_default()
 }
 
-/// A whole number the schema let through, saturating.
 fn int_of(v: &Value, key: &str) -> Option<i64> {
-    #[allow(
-        clippy::cast_possible_truncation,
-        reason = "the schema held it to a whole number; out of range saturates and is refused"
-    )]
-    v.get(key).as_number().map(|n| n as i64)
+    v.get(key).as_whole()
 }
 
 fn book<'a>(d: &'a Deps<'a>) -> customer::Book<'a> {
@@ -83,7 +61,6 @@ fn approvals<'a>(d: &'a Deps<'a>) -> approval::Approval<'a> {
     }
 }
 
-/// The sign-in and device the verified access token names (`ctx.principal.fam`, `dev`), never the request's.
 fn signed_in(ctx: &Ctx<'_>) -> SavedOn {
     SavedOn {
         fam: ctx.principal.and_then(|p| p.fam.clone()),
@@ -146,7 +123,6 @@ fn set_fraud_listing(d: &Deps<'_>, input: &Value) -> Result<Json, Refusal> {
     Ok(listing.json_replayed(replayed))
 }
 
-/// The answer of one of the address book's calls, by its path; `None` for a path outside it.
 fn call(d: &Deps<'_>, ctx: &Ctx<'_>) -> Option<Result<Json, Refusal>> {
     let user = ctx
         .principal
@@ -253,7 +229,6 @@ fn call(d: &Deps<'_>, ctx: &Ctx<'_>) -> Option<Result<Json, Refusal>> {
     })
 }
 
-/// The address book's calls; `None` for any other path.
 pub fn answer(d: &Deps<'_>, ctx: &Ctx<'_>) -> Option<Result<Option<Json>, TrpcError>> {
     let out = call(d, ctx)?;
     Some(out.map(Some).map_err(|r| {

@@ -53,10 +53,6 @@ function writeVenueParams(params: VenueHistoryParams): string {
   return `?${out.toString()}`;
 }
 
-/**
- * The service's query for the address's filters: a day is the person's own calendar day (from its start to the start of
- * the day after). A day that isn't a date is sent as written, so the service refuses it in its own words.
- */
 export function historyQuery(params: VenueHistoryParams, before: string | null): VenueHistoryQuery {
   const dayStart = (day: string, plus: number) => {
     const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(day);
@@ -113,10 +109,6 @@ interface VenueRoomContext {
   readonly cancelsPerAction: number;
 }
 
-/**
- * What `/trade/orders` and a venue order's address say while the desk can't open: signed out, the venue door still being
- * read, or connected-wallet trading off. With the door on, the desk's Orders panel holds the orders instead.
- */
 export function VenueOrdersRefusal() {
   const { t } = venueOrdersCopy.useCopy();
   const mode = useVenueMode();
@@ -155,13 +147,6 @@ type HistoryState =
   | { status: 'failed'; failure: Refusal }
   | { status: 'ready'; rows: VenueHistoryPage['orders']; next: string | null; asOf: string; venueName?: string; loadingMore: boolean };
 
-/**
- * The desk's Orders panel where the address is `/trade/orders` (J-cex-spot-06 #1 #7; J-derivatives-04 #1 #2): open
- * orders, order history and trades & executions on the person's own venue account, naming each order's venue, origin and
- * label, with the same status words as the trading desks; the history filtered by side, state, origin, label and dates.
- * Defaults to Order history when `?view` is absent. A row's link opens the order's side sheet (`VenueOrderSheet`). The
- * wallet, its connect and the trading session are the desk's own. The plain address also lists the assistant's orders.
- */
 export function VenueOrdersPanel({
   path,
   owner,
@@ -205,8 +190,6 @@ export function VenueOrdersPanel({
           )}
         </>
       ) : (
-        // Before a wallet is connected there is no venue order of this person's to list: the panel says so in one plain
-        // line, and the desk's own Connect is beside it.
         <EmptyState title={t('noneYet')}>{t('connectFirst')}</EmptyState>
       )}
       {plain ? <AssistantOrders t={o} revision={0} /> : null}
@@ -335,7 +318,6 @@ function VenueHistory({ path, ctx }: { path: string; ctx: VenueRoomContext }) {
   const time = useDayTime();
   const search = new URL(path, location.origin).search;
   const params = useMemo(() => readVenueParams(search), [search]);
-  // `round` is the Refresh count: a new round, or new filters, reads the first page again and drops the older pages read.
   const [round, setRound] = useState(0);
   const [draft, setDraft] = useState<{ base: string; value: string }>({ base: params.label, value: params.label });
   const labelDraft = draft.base === params.label ? draft.value : params.label;
@@ -651,22 +633,11 @@ function VenueExecutions({ ctx }: { ctx: VenueRoomContext }) {
 
 type Read<T> = { status: 'loading' } | { status: 'failed'; failure: Refusal } | { status: 'ready'; data: T };
 
-/** `a` less `b` as a share of `b`, in percent to two places; null when `b` is zero. */
 function percentOf(a: string, b: string): string | null {
   const share = ratio(dec(a)!, dec(b)!);
   return share === null ? null : toFixedString(times(share, dec('100')!), 2);
 }
 
-/**
- * One venue order, in a side sheet over the desk's Orders panel (`/trade/orders/<venue client order id>`, J-cex-spot-06
- * #2 #4 #5 #6 #9 #10; J-derivatives-04 #2): its venue, origin (you, stop, take profit, liquidation) and any label, its state, its fills with each fill's price,
- * size, role, the venue's fee and our builder fee as separate lines, the fee asset and any rank discount on our fee;
- * why a trigger order fired, its trigger price against its execution price and the slippage between them; and every
- * amendment the venue accepted, with its time. Every figure is the venue's, as it reports it now: an amendment still
- * waiting for the venue's answer leaves the old amount here. An order the venue has no record of on this account
- * (another person's, or none) reads "Order not found", the same either way. The sheet sits beside the desk, never over
- * the order ticket and its wallet, and its Close goes back to the order list.
- */
 function VenueOrderSheet({
   clientOrderId,
   owner,
@@ -728,7 +699,6 @@ function VenueOrderBody({
   const [round, setRound] = useState(0);
   const key = `${owner}:${clientOrderId}:${round}`;
   const order = useResource((signal) => api.orderByClientId(owner, clientOrderId, signal), `venue-order:${key}`).resource;
-  // Our record of the order, then the venue's fills since it was placed, kept to this order.
   const record = useResource(async (signal) => {
     const ours = await api.orderRecord(owner, clientOrderId, signal);
     if (!ours.ok) return ours;
@@ -738,7 +708,6 @@ function VenueOrderBody({
       : { status: 'failed', failure: read };
     return { ok: true as const, data: { ours: ours.data, fills } };
   }, `venue-order-record:${key}`).resource;
-  // The price unit is the market's own quote asset as the venue lists it: a perpetual's symbol (BTC-PERP) doesn't name it.
   const markets = useResource((signal) => api.markets(signal), `venue-markets:${round}`).resource;
   const retry = () => setRound((n) => n + 1);
   const missing = (
@@ -863,7 +832,6 @@ function rankDiscount(t: ReturnType<typeof venueOrdersCopy.useCopy>['t'], ours: 
   return t('rankOff', { pct: toFixedString(dec(String(fee.discountBps))! / 100n, 2) });
 }
 
-/** The venue's trigger price source in our words; a source we have no words for reads as the venue names it. */
 function sourceWord(t: ReturnType<typeof venueOrdersCopy.useCopy>['t'], source: string): string {
   if (source === 'mark') return t('source_mark');
   if (source === 'last') return t('source_last');
@@ -885,7 +853,6 @@ function TriggerRows({ order, quote, time }: { order: VenueOrder; quote: string;
   let slippage = t('slippageNotYet');
   if (order.averagePrice) {
     const diff = sub(dec(order.averagePrice)!, dec(trigger.price)!);
-    // A buy is worse above its trigger price; a sell, below it.
     const worse = order.side === 'buy' ? compare(diff, 0n) > 0 : compare(diff, 0n) < 0;
     const size = diff < 0n ? -diff : diff;
     const amount = `${displayAmount(str(size))} ${quote}`;

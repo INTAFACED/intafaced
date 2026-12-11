@@ -51,34 +51,16 @@ const TO = 'USDT';
 const CLIENT_ORDER_ID_MAX = 36;
 const TERMINAL = new Set(['filled', 'partially_filled', 'failed', 'reversed', 'expired']);
 const OPEN_AT_VENUE = new Set<VenueOrder['status']>(['pending', 'open', 'partially_filled']);
-/**
- * Technical safety floor. A venue miss is not proof the order is absent before
- * this long after the placing claim. Not a business TTL: a shorter
- * PAY_CONVERSION_PLACING_MAX_AGE_MS cannot undercut it.
- */
-export const CONVERSION_ABSENT_FLOOR_MS = 15 * 60 * 1000;
-/** Second miss must be at least this long after the miss stored on the proposal. */
+const CONVERSION_ABSENT_FLOOR_MS = 15 * 60 * 1000;
 const ABSENT_LOOK_GAP_MS = 5 * 60 * 1000;
-/**
- * History search around `placing_at`. Binance accepts an order only inside
- * recvWindow of the request, so a wider scan is not where a late fill can be.
- */
-export const CONVERSION_VENUE_WINDOW_LEAD_MS = 60 * 1000;
-export const CONVERSION_VENUE_WINDOW_TAIL_MS = 10 * 60 * 1000;
-/**
- * How often the process wakes the late-fill sweep. The per-row wait is the
- * jittered backoff in `late-fill-schedule.ts`. A venue error does not stamp
- * the row, so the next tick retries it.
- */
+/** External: Binance accepts an order only inside recvWindow of the request. */
+const CONVERSION_VENUE_WINDOW_LEAD_MS = 60 * 1000;
+const CONVERSION_VENUE_WINDOW_TAIL_MS = 10 * 60 * 1000;
 export { CONVERSION_LATE_FILL_TICK_MS as CONVERSION_LATE_FILL_RECHECK_MS } from './late-fill-schedule.js';
 const LATE_FILL_AUDIT = 'pay.conversion_late_fill';
 const LATE_FILL_BOOKED = 'pay.conversion_late_fill_booked';
 const LATE_FILL_SHORTFALL = 'pay.conversion_late_fill_shortfall';
 const LATE_FILL_ACK = 'pay.conversion_late_fill_acknowledged';
-/**
- * Seven days from the absent-resolve confirmation. A row with no confirmed
- * absent proposal falls back to the claim instant, then to created_at.
- */
 const LATE_FILL_HORIZON_ANCHOR = `COALESCE(
   (
     SELECT r.decided_at
@@ -93,7 +75,6 @@ const LATE_FILL_HORIZON_ANCHOR = `COALESCE(
   o.created_at
 )`;
 
-/** What FX conversion needs from svc-ledger: the `postRecipe` door plus reads, never raw `post`. */
 export type ConversionLedger = RecipePoster & Pick<LedgerClient, 'balance' | 'balances' | 'getTxByKey'>;
 
 export interface ConversionServiceDeps {
@@ -102,18 +83,9 @@ export interface ConversionServiceDeps {
   guards: PayGuards;
   venue: ConversionVenue;
   registries: RegistryReader;
-  /**
-   * Basis points taken off the bid before the limit is priced.
-   * Null means the quote refuses. Zero is a configured tolerance, not a default.
-   */
   slippageBps: number | null;
-  /**
-   * Age of a `placing` row after which a confirmed miss is reconciliation.
-   * Null means that miss refuses. The row is never placed a second time.
-   */
   placingMaxAgeMs: number | null;
   now?: () => Date;
-  /** Test hook: runs after the venue accepts an order and before the result is written. */
   afterPlace?: (order: VenueOrder) => Promise<void>;
 }
 
@@ -159,13 +131,9 @@ interface OrderRow {
   failure_code: string | null;
   venue_order_id: string | null;
   placing_at: Date | null;
-  /** Last successful late-fill history check. Null after a venue error, so the next tick retries. */
   last_checked_at: Date | null;
-  /** Successful late-fill checks. Drives the backoff step. A venue error does not increment it. */
   late_fill_check_count: number;
-  /** Next eligible check. Null means due now. */
   late_fill_next_check_at: Date | null;
-  /** Set when the 7-day technical horizon has passed. The sweep does not call the venue again. */
   late_fill_check_final_at: Date | null;
   created_at: Date;
   updated_at: Date;
@@ -173,7 +141,6 @@ interface OrderRow {
 
 interface Inserted {
   readonly row: OrderRow;
-  /** Unique-violation loser. Must not place. */
   readonly raced: boolean;
 }
 
@@ -228,11 +195,8 @@ function orderView(row: OrderRow): ConversionOrder {
   };
 }
 
-/**
- * Settlement uuid without dashes, then the attempt in base 36.
- * Binance and Bybit both refuse a client id longer than 36 characters.
- */
-export function conversionClientOrderId(settlementId: string, attempt: number): string {
+/** External: Binance and Bybit both refuse a client id longer than 36 characters. */
+function conversionClientOrderId(settlementId: string, attempt: number): string {
   const bare = settlementId.replace(/-/g, '').toLowerCase();
   if (!/^[0-9a-f]{32}$/.test(bare) || !Number.isInteger(attempt) || attempt < 1) {
     throw new ConversionError('pay.conversion_client_id_invalid', 'BAD_REQUEST');
@@ -242,18 +206,12 @@ export function conversionClientOrderId(settlementId: string, attempt: number): 
   return id;
 }
 
-/** Sell-side floor. The haircut rounds up so the quote never promises a better price than configured. */
-export function conversionWorstRate(rate: Amount, slippageBps: number): Amount {
+function conversionWorstRate(rate: Amount, slippageBps: number): Amount {
   const worst = rate - mulBps(rate, slippageBps, 'ceil');
   if (worst <= 0n) throw new ConversionError('pay.conversion_quote_unconfigured', 'PRECONDITION_FAILED');
   return worst;
 }
 
-/**
- * Limit price so a full fill at that price still meets `minimum` after
- * `commissionRate` (a fraction of quote notional). Rounded up.
- * A rate at or above 1, or a negative rate, is not a usable rate.
- */
 function conversionLimitPrice(minimum: Amount, fromAmount: Amount, commissionRate: Amount): Amount {
   if (commissionRate < 0n || commissionRate >= SCALE) {
     throw new ConversionError('pay.conversion_commission_rate_unknown', 'PRECONDITION_FAILED');
@@ -265,13 +223,11 @@ function conversionLimitPrice(minimum: Amount, fromAmount: Amount, commissionRat
   return price;
 }
 
-/** Next tick at or above `price`. Both values are scaled amounts, so integer division is the tick grid. */
 function roundUpToTick(price: Amount, tick: Amount): Amount {
   if (tick <= 0n || price <= 0n) throw new ConversionError('pay.conversion_filters_unconfigured', 'PRECONDITION_FAILED');
   return ((price + tick - 1n) / tick) * tick;
 }
 
-/** Whole steps at or below `quantity`. Zero is a quantity the venue will not accept. */
 function roundDownToStep(quantity: Amount, step: Amount): Amount {
   if (step <= 0n) throw new ConversionError('pay.conversion_filters_unconfigured', 'PRECONDITION_FAILED');
   if (quantity <= 0n) return 0n;
@@ -327,10 +283,6 @@ function proRate(part: Amount, filled: Amount, ordered: Amount): Amount {
   return div(mul(part, filled, 'floor'), ordered, 'floor');
 }
 
-/**
- * What the venue account received. A missing commission is not zero.
- * A commission in some other asset cannot be subtracted from USDT.
- */
 function receivedQuote(order: VenueOrder): Amount {
   if (order.filled === 0n) return 0n;
   if (order.averagePrice === null || order.averagePrice <= 0n) {
@@ -346,11 +298,6 @@ function receivedQuote(order: VenueOrder): Amount {
   return gross - order.feePaid;
 }
 
-/**
- * Fee, spread and the gross floor are already pro-rated by filled/ordered.
- * A fill that still clears the floor is the merchant's. Anything less settles
- * straight onto house inventory in one post, without crediting the merchant.
- */
 function splitFill(
   received: Amount,
   fee: Amount,
@@ -443,12 +390,10 @@ export class ConversionService {
   }
 
   async execute(principal: Principal | null, input: { requestId: string; quoteId: string }): Promise<ConversionOrder> {
-    // D-145 lets a key pay out to a verified destination. It does not let a key, or a sub-account, convert.
     if (principal && (principal.kid !== undefined || principal.sub_account !== undefined) && !isInteractivePrincipal(principal)) {
       throw new ControlError('pay.interactive_required');
     }
     if (principal?.key_env === 'sandbox') {
-      // A sandbox key must not hold, book, release, or reverse conversion value. Those recipes name live pots.
       const probe = recipes.fxConversionHold({
         conversionId: input.requestId,
         merchantId: 'sandbox-refused',
@@ -513,10 +458,6 @@ export class ConversionService {
     return rows.map(orderView);
   }
 
-  /**
-   * First founder proposes an exit for a `placing` row. The hash binds the row
-   * id and the instant it was last written. No amount is taken from the caller.
-   */
   async proposeResolve(
     founderUserId: string,
     input: { requestId: string; conversionId: string; reason: string },
@@ -551,10 +492,6 @@ export class ConversionService {
     return { requestId: input.requestId, status: 'pending', changeHash };
   }
 
-  /**
-   * Second founder confirms. The fill or the release comes from the venue
-   * lookup, never from a number on this call.
-   */
   async confirmResolve(
     founderUserId: string,
     input: { requestId: string; decision: 'confirm' | 'reject'; reason: string; expectedChangeHash: string },
@@ -630,12 +567,6 @@ export class ConversionService {
     return { requestId: input.requestId, status: 'confirmed', changeHash: proposal.change_hash, order: orderView(settled) };
   }
 
-  /**
-   * Release holds whose conversion row is failed or gone. A live row is left
-   * alone. The amount released is the hold the ledger still has, not a figure
-   * supplied by the caller. One replica per pass: a busy lock returns without
-   * releasing anything.
-   */
   async sweepOrphanHolds(
     founderUserId: string,
   ): Promise<{ released: number; failures: Array<{ conversionId: string; code: string }>; busy: boolean }> {
@@ -681,10 +612,6 @@ export class ConversionService {
     return { released, failures, busy: false };
   }
 
-  /**
-   * First founder names how a late fill was settled. The hash binds the audit
-   * row and that sentence. No amount is taken from the caller, and nothing is booked.
-   */
   async proposeLateFillAck(
     founderUserId: string,
     input: { requestId: string; auditId: string; settlement: string; reason: string },
@@ -729,10 +656,6 @@ export class ConversionService {
     return { requestId: input.requestId, status: 'pending', changeHash };
   }
 
-  /**
-   * Second founder confirms the same hash. Confirming records the settlement
-   * sentence. It does not book the fill and it does not clear a halt.
-   */
   async confirmLateFillAck(
     founderUserId: string,
     input: { requestId: string; decision: 'confirm' | 'reject'; reason: string; expectedChangeHash: string },
@@ -792,10 +715,6 @@ export class ConversionService {
     return { requestId: input.requestId, status: 'confirmed', changeHash: proposal.change_hash, settlement: proposal.settlement };
   }
 
-  /**
-   * First founder asks to book a detected late fill. The hash binds the audit
-   * row and the venue evidence fetched here. The body carries no amount.
-   */
   async proposeLateFillBook(
     founderUserId: string,
     input: { requestId: string; auditId: string; reason: string },
@@ -849,12 +768,6 @@ export class ConversionService {
     return { requestId: input.requestId, status: 'pending', changeHash };
   }
 
-  /**
-   * Second founder confirms the hash. Confirm fetches the venue again and
-   * posts only when that evidence still matches the hash. Amounts come from
-   * the venue order and the original order's fee and spread, never from the
-   * founder. Idempotent on the audit row.
-   */
   async confirmLateFillBook(
     founderUserId: string,
     input: { requestId: string; decision: 'confirm' | 'reject'; reason: string; expectedChangeHash: string },
@@ -973,14 +886,6 @@ export class ConversionService {
     };
   }
 
-  /**
-   * Re-query resolve-absent rows for a fill the earlier miss did not see.
-   * Founder calls pass `force` so a backoff stamp does not skip the row.
-   * Force does not reopen a row past the 7-day horizon, counted from the
-   * absent-resolve confirmation (or placing_at when that confirmation is missing).
-   * A venue or rate error is counted and left unstamped. It does not throw.
-   * One replica holds the tick lock. A busy lock makes no venue calls.
-   */
   async sweepLateFills(
     actorId: string,
     opts?: { force?: boolean },
@@ -1121,7 +1026,6 @@ export class ConversionService {
     }
   }
 
-  /** `pay:payout` is the transport scope. Moving the settlement also needs `payout.approve`. */
   private async assertApprover(principal: Principal | null, merchantId: string): Promise<void> {
     if (!principal) throw new ConversionError('pay.conversion_unauthenticated', 'BAD_REQUEST');
     try {
@@ -1227,15 +1131,6 @@ export class ConversionService {
     }
   }
 
-  /**
-   * `mayPlace` is false for the unique-violation loser: they return the row
-   * and do not call the venue. A row that is already `placing` never places.
-   *
-   * The hold is posted here, after the intent row has committed, and outside
-   * the `pay.treasury:USD` lock that `beforeConversion` holds only for that
-   * transaction. The ledger key is the row id, so a timeout that actually
-   * posted is the same hold on the next attempt.
-   */
   private async resume(row: OrderRow, mayPlace: boolean): Promise<ConversionOrder> {
     const fresh = (await this.orderById(row.id)) ?? row;
     if (TERMINAL.has(fresh.status)) return orderView(fresh);
@@ -1291,10 +1186,6 @@ export class ConversionService {
     return orderView(await this.book(claimed, placed));
   }
 
-  /**
-   * Post the hold idempotently. Returns the failed row when clearing cannot
-   * cover it. A timeout that already posted is not a second hold.
-   */
   private async ensureHold(row: OrderRow): Promise<OrderRow | null> {
     const call = {
       recipe: 'fxConversionHold' as const,
@@ -1318,11 +1209,6 @@ export class ConversionService {
     }
   }
 
-  /**
-   * Round onto the venue grid before the row is claimed. Below the min
-   * notional the order can never be sent: it fails and the hold is released.
-   * An unknown filter or rate leaves the row at `intent_committed`.
-   */
   private async prepareLimit(
     row: OrderRow,
   ): Promise<{ kind: 'ready'; request: PlaceOrderRequest } | { kind: 'failed'; row: OrderRow } | { kind: 'live'; row: OrderRow }> {
@@ -1375,11 +1261,6 @@ export class ConversionService {
     };
   }
 
-  /**
-   * Realtime first, then closed-order history inside the claim window
-   * (`placing_at` minus one minute through `placing_at` plus ten minutes).
-   * A miss is null only when both say so.
-   */
   private historyWindow(row: OrderRow): { startTimeMs: number; endTimeMs: number; orderId: string | null } {
     const claim = (row.placing_at ?? row.created_at).getTime();
     return {
@@ -1401,9 +1282,6 @@ export class ConversionService {
     if (row.status !== 'placing') return orderView(row);
     const claim = row.placing_at ?? row.created_at;
     const age = this.now().getTime() - claim.getTime();
-    // Younger than the technical floor: the place is still in progress.
-    // PAY_CONVERSION_PLACING_MAX_AGE_MS is not read, so an unset knob cannot
-    // fail the loser of a live race.
     if (age < CONVERSION_ABSENT_FLOOR_MS) return orderView(row);
     if (this.deps.placingMaxAgeMs === null) {
       throw new ConversionError('pay.conversion_placing_retry_unconfigured', 'PRECONDITION_FAILED');
@@ -1412,10 +1290,6 @@ export class ConversionService {
     return orderView(await this.noteReconcile(row));
   }
 
-  /**
-   * Stamp the reconcile code once. A second retry must not rewrite `updated_at`,
-   * or the founder proposal hash stops matching the row.
-   */
   private async noteReconcile(row: OrderRow): Promise<OrderRow> {
     if (row.failure_code) return row;
     const rows = await this.deps.sql<OrderRow[]>`
@@ -1437,7 +1311,6 @@ export class ConversionService {
     return rows[0] ?? null;
   }
 
-  /** The claim was taken and the venue has not been called. A halt can put the row back. */
   private async releaseClaim(id: string): Promise<void> {
     await this.deps.sql`
       UPDATE pay.conversion_orders
@@ -1446,7 +1319,6 @@ export class ConversionService {
     `;
   }
 
-  /** A halt pauses a not-yet-placed order. The intent row stays, so a later retry does not mint a new client id. */
   private async assertRunning(merchantId: string): Promise<void> {
     try {
       const blocking = await findBlockingHalt(this.deps.sql, 'conversion', merchantId);
@@ -1465,7 +1337,6 @@ export class ConversionService {
     });
   }
 
-  /** Caller holds the row lock on `sql`. A terminal row is left alone. */
   private async bookIn(sql: Queryable, row: OrderRow, order: VenueOrder): Promise<OrderRow> {
     const locked = await sql<OrderRow[]>`
       SELECT ${sql.unsafe(ORDER_COLS)} FROM pay.conversion_orders WHERE id = ${row.id} FOR UPDATE
@@ -1535,9 +1406,6 @@ export class ConversionService {
     };
     const remainder = ordered - filled;
     if (split.kind === 'reverse') {
-      // Below-floor fills settle directly from the clearing hold onto house
-      // inventory in one atomic post (`fxConversionReverse`), never crediting
-      // the merchant's spendable target balance or house fees.
       await postPayRecipe(this.deps.ledger, { recipe: 'fxConversionReverse', input: ledgerInput });
       if (remainder > 0n) await this.releaseHold(row, remainder, 1);
       return this.mark(
@@ -1554,8 +1422,6 @@ export class ConversionService {
     }
     await postPayRecipe(this.deps.ledger, { recipe: 'fxConversion', input: ledgerInput });
     if (remainder > 0n) await this.releaseHold(row, remainder, 1);
-    // A full fill of the step-rounded venue quantity is filled. Comparing to
-    // from_amount reports that dust, which was never sent, as a partial.
     const status = finalOrder.status === 'filled' && finalOrder.remaining === 0n ? 'filled' : 'partially_filled';
     return this.mark(
       row.id,
@@ -1625,7 +1491,6 @@ export class ConversionService {
     return row;
   }
 
-  /** `onlyStatus` null updates the row whatever its status is. Zero rows returns null. */
   private async markIf(
     id: string,
     onlyStatus: string | null,
@@ -1664,11 +1529,6 @@ export class ConversionService {
     return rows[0] ?? null;
   }
 
-  /**
-   * Absent is a release only after the claim has aged past the configured max
-   * and the 15-minute technical floor, and only when propose and confirm both
-   * missed with at least five minutes between those lookups.
-   */
   private assertAbsentProven(row: OrderRow, proposal: { venue_lookup: string; venue_lookup_at: Date }): void {
     if (this.deps.placingMaxAgeMs === null || !row.placing_at) {
       throw new ConversionError('pay.conversion_resolve_absent_unproven', 'PRECONDITION_FAILED');
@@ -1685,11 +1545,6 @@ export class ConversionService {
     }
   }
 
-  /**
-   * New quotes and executes stop while any late-fill audit lacks a confirmed
-   * acknowledgement. The halt switch is not this gate: clearing it does not
-   * resume conversion. Detection does not run here.
-   */
   private async refuseIfLateFill(): Promise<void> {
     const rows = await this.deps.sql<Array<{ id: string }>>`
       SELECT a.id FROM pay.conversion_audit a
@@ -1785,7 +1640,6 @@ export class ConversionService {
     );
   }
 
-  /** Amounts from the venue order and the original order. A miss is null. Below the original floor is `reverse`. */
   private lateFillEconomics(
     row: OrderRow,
     order: VenueOrder,
@@ -1896,11 +1750,6 @@ export class ConversionService {
     });
   }
 
-  /**
-   * The book is the acknowledgement. One confirmed sentence lifts the quote
-   * halt in the same two-founder step. A pending sentence for this audit is
-   * closed so the open-ack index can take the booked sentence.
-   */
   private async acknowledgeBookedLateFill(
     tx: Queryable,
     proposal: { request_id: string; audit_id: string; proposed_by: string },
@@ -2001,7 +1850,6 @@ export class ConversionService {
     }
   }
 
-  /** Insert the late-fill audit once. A second sweeper sees the row and does not insert again. */
   private async recordLateFill(row: OrderRow, evidence: VenueOrder, actor: string): Promise<boolean> {
     return this.deps.sql.begin(async (tx) => {
       await tx`SELECT pg_advisory_xact_lock(hashtext(${`pay.conversion.late:${row.id}`}))`;

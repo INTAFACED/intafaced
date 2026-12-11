@@ -1,4 +1,3 @@
-// volt-room: /campaigns/:campaignId
 import { useState } from 'react';
 import type { CampaignEligibility, CampaignView } from '@intafaced/contracts/campaigns-catalogue';
 import type { ApiResult } from '../../../shared/api';
@@ -16,7 +15,6 @@ import { EmptyNote, FailureNote, Section, Waiting } from '../volt-parts';
 
 type Failed = Extract<ApiResult<unknown>, { ok: false }>;
 
-/** Refusals these rooms put into their own words; any other failure goes to the shared Failure. */
 const JOIN_CODES = [
   'campaign.unknown',
   'campaign.not_active',
@@ -32,14 +30,12 @@ type JoinCode = (typeof JOIN_CODES)[number];
 const joinCode = (code: string | undefined): JoinCode | null =>
   (JOIN_CODES as readonly string[]).find((c) => c === code) as JoinCode | null;
 
-/** The typed reason for an answer that is not `eligible`. */
 const ELIGIBILITY_CODE = {
   not_eligible: 'campaigns.not_eligible',
   region_blocked: 'campaigns.region_blocked',
   unread: 'campaigns.participant_unread',
 } as const satisfies Record<Exclude<CampaignEligibility['state'], 'eligible'>, JoinCode>;
 
-/** /campaigns/:campaignId. After any join answer, or none, the page reads the stored campaign again. */
 export function CampaignDetail({ campaignId }: { campaignId: string }) {
   const { Copy, t } = campaignCatalogueCopy.useCopy();
   const campaign = useCampaignView(campaignId);
@@ -110,7 +106,6 @@ function CampaignBody({
     settle(result.ok ? null : result);
   };
   const code = refusal && !c.mine ? joinCode(refusal.code) : null;
-  // The rules leave this account out: the reason replaces the Join button, and a refused account may ask once for a review.
   const left =
     !c.mine && c.eligibility && c.eligibility.state !== 'eligible'
       ? { state: c.eligibility.state, code: ELIGIBILITY_CODE[c.eligibility.state], review: c.eligibility.review }
@@ -145,7 +140,6 @@ function CampaignBody({
                 </span>
               ),
             },
-            // Budget left only when the owner set a cap: a campaign that pays nothing has no budget line.
             ...(c.budget
               ? [
                   {

@@ -1,10 +1,3 @@
-//! The `controls` slice's operator doors (`operator-http.ts`), past `guarded`'s token and authority and each door's
-//! input (`{}` when the body is absent): list (treasury or compliance), the runs of one control (the same), define,
-//! update and run (treasury, with a second factor). `guarded`'s catch:
-//! - a refused control (`ReconciliationControlError`): its own status (`controlHttpStatus`), its code as the message;
-//! - a refused approval (`ActionApprovalConsumeError`): 400 with its message and code;
-//! - anything else: 400 `ledger.operator_request_failed` with the thrown message.
-
 use service_kit::edge::Principal;
 use service_kit::json::Json;
 use service_kit::schema::Value;
@@ -35,7 +28,6 @@ fn failed(e: &ControlError) -> Response {
 }
 
 impl LedgerDoor {
-    /// One control door past its guard and its input check.
     pub(super) fn controls_door(
         &self,
         route: &Route,

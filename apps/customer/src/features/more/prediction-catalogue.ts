@@ -1,7 +1,5 @@
 import { z } from 'zod';
 
-/** Published outcome metadata only. A listing confers no order or settlement
- * authority; the mounted producer currently returns an empty catalogue. */
 export const predictionCatalogueSchema = z
   .array(
     z.object({

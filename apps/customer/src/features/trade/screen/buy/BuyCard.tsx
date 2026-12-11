@@ -31,7 +31,9 @@ import { useSession } from '../../../session';
 import { usePreferences } from '../../../../shared/preferences';
 import { useMounted, useNow } from '../../../../shared/outside';
 import { useRefreshPrivate } from '../desk/data';
-import { KitState, LinkButton, typedDecimal } from '../kit-parts';
+import { KitState, LinkButton, typedDecimal, type KitStateProps } from '../kit-parts';
+import { SheetFrame } from '../sheet-parts';
+import { BuyReceiptSheet, BuyTicket, SheetStateFrame, VenueSpotSheet } from './BuyTicket';
 import { useTradeAccess } from '../markets/TradeAccess';
 import {
   buildDraft,
@@ -63,32 +65,20 @@ import { receiptFrom, type Receipt } from './receipt';
 import { dec, fractionDigits } from './trade-math';
 
 export interface BuyCardProps {
-  /** The coin to start on ("BTC"), usually from `?asset=`. Falls back to the first coin that can be bought. */
   initialAsset?: string | null;
-  /** Start on Sell. */
   initialSide?: 'buy' | 'sell';
-  /** 288 px wide, no heading space, 48 px button: the coin page uses this. */
   compact?: boolean;
-  /** Fixed coin (the coin page): the coin row is not a picker. */
   lockAsset?: boolean;
-  /** Called when the customer picks another coin. */
   onAssetChange?: (base: string) => void;
-  /** Called when the customer flips between Buy and Sell, so the page's headline can follow. */
   onSideChange?: (side: 'buy' | 'sell') => void;
+  look?: 'lit' | 'app';
 }
 
-/** A price older than this reads Stale (spec section 1). */
 const PRICE_STALE_AFTER_MS = 30_000;
 
-/** Where a finished order is listed. */
-const ACTIVITY_HREF = '/money/activity?tab=trades';
-/** "Order history" opens the Orders tab; the receipt's "View in Activity" opens Trades. */
+export const ACTIVITY_HREF = '/money/activity?tab=trades';
 export const ORDERS_HREF = '/money/activity?tab=orders';
 
-/**
- * Simple Buy and Sell card (UI-SPEC 5.9). Reusable: the page `/trade/buy` and the coin page both render it.
- * It needs the app's session and data providers, nothing else.
- */
 export function BuyCard({
   initialAsset,
   initialSide = 'buy',
@@ -96,12 +86,11 @@ export function BuyCard({
   lockAsset = false,
   onAssetChange,
   onSideChange,
+  look = 'lit',
 }: BuyCardProps) {
   const { t } = buyCopy.useCopy();
   const markets = useMarkets();
-  // With the venue door on, the venue's spot markets are traded on the spot desk, never through our own book.
   const venueSpot = venueSpotMarkets(useMarketCatalogue());
-  // Keeps the balance subscribed while the success card replaces the form, so "refresh the balance now" has someone listening.
   usePortfolio();
   const [base, setBase] = useState<string | null>(initialAsset ?? null);
   const [side, setSide] = useState<'buy' | 'sell'>(initialSide);
@@ -110,67 +99,74 @@ export function BuyCard({
   const coins = useMemo(() => (markets.status === 'ready' ? coinOptions(markets.data) : []), [markets]);
   const coin = coins.find((option) => option.base === base) ?? coins[0] ?? null;
 
-  const frame = (children: React.ReactNode) => (
-    <section
-      data-testid="buy-card"
-      className="lt-region lt-stack"
-      data-compact={compact || undefined}
-      data-lit-ticket="dense"
-      aria-label={t('Buy or sell')}
-    >
-      {children}
-    </section>
-  );
+  const app = look === 'app';
+  const frame = (children: React.ReactNode) =>
+    app ? (
+      <SheetFrame testId="buy-card" label={t('Buy or sell')} marks={{ 'data-compact': compact ? 'true' : undefined }}>
+        {children}
+      </SheetFrame>
+    ) : (
+      <section
+        data-testid="buy-card"
+        className="lt-region lt-stack"
+        data-compact={compact || undefined}
+        data-lit-ticket="dense"
+        aria-label={t('Buy or sell')}
+      >
+        {children}
+      </section>
+    );
+  const state = (props: KitStateProps) => (app ? <SheetStateFrame head={t('Trade')} {...props} /> : <KitState {...props} />);
 
   if (markets.status === 'loading')
     return frame(
-      <div data-testid="buy-card__skeleton" aria-busy="true">
-        <Skeleton shape="form" count={4} />
-      </div>,
+      app ? (
+        state({ kind: 'loading', testId: 'buy-card__skeleton', rows: 4, label: t('Buy or sell') })
+      ) : (
+        <div data-testid="buy-card__skeleton" aria-busy="true">
+          <Skeleton shape="form" count={4} />
+        </div>
+      ),
     );
   if (markets.status === 'error')
-    return frame(<KitState kind="error" title={t('Couldn’t load coins')} onRetry={markets.retry} retryLabel={t('Retry')} />);
+    return frame(state({ kind: 'error', title: t('Couldn’t load coins'), onRetry: markets.retry, retryLabel: t('Retry') }));
   if (markets.status === 'refused') {
     const copy = refusalCopy(markets.code);
-    return frame(<KitState kind="refused" title={copy.title} body={copy.body} code={copy.reference} action={copy.action} />);
+    return frame(state({ kind: 'refused', title: copy.title, body: copy.body, code: copy.reference, action: copy.action }));
   }
-  if (!coin && venueSpot.length > 0) return frame(<VenueSpotDesks markets={venueSpot} />);
+  if (!coin && venueSpot.length > 0) return frame(app ? <VenueSpotSheet markets={venueSpot} /> : <VenueSpotDesks markets={venueSpot} />);
   if (!coin)
     return frame(
-      <KitState
-        kind="empty"
-        title={t('No coins title')}
-        body={t('No coins body')}
-        action={{ label: t('Go to Markets'), href: '/trade' }}
-      />,
+      state({ kind: 'empty', title: t('No coins title'), body: t('No coins body'), action: { label: t('Go to Markets'), href: '/trade' } }),
     );
 
-  if (receipt) return frame(<ReceiptView receipt={receipt} coin={coin} onDone={() => setReceipt(null)} />);
+  if (receipt)
+    return frame(
+      app ? (
+        <BuyReceiptSheet receipt={receipt} coin={coin} onDone={() => setReceipt(null)} />
+      ) : (
+        <ReceiptView receipt={receipt} coin={coin} onDone={() => setReceipt(null)} />
+      ),
+    );
 
-  return frame(
-    <BuyForm
-      key={`${coin.base}:${side}`}
-      coin={coin}
-      coins={coins}
-      side={side}
-      onSide={(next) => {
-        setSide(next);
-        onSideChange?.(next);
-      }}
-      lockAsset={lockAsset}
-      onPickCoin={(next) => {
-        setBase(next);
-        onAssetChange?.(next);
-      }}
-      onReceipt={setReceipt}
-    />,
-  );
+  const form: BuyFormProps = {
+    coin,
+    coins,
+    side,
+    onSide: (next) => {
+      setSide(next);
+      onSideChange?.(next);
+    },
+    lockAsset,
+    onPickCoin: (next) => {
+      setBase(next);
+      onAssetChange?.(next);
+    },
+    onReceipt: setReceipt,
+  };
+  return frame(app ? <BuyTicket key={`${coin.base}:${side}`} {...form} /> : <BuyForm key={`${coin.base}:${side}`} {...form} />);
 }
 
-/**
- * Where our own book lists no coin and the venue door is on: each of the venue's open spot markets, linked to its spot
- * desk, so Buy and sell offers what Markets offers. A desk the build hides is named with no link.
- */
 function VenueSpotDesks({ markets }: { markets: MarketRow[] }) {
   const { t } = buyCopy.useCopy();
   return (
@@ -265,15 +261,7 @@ function ReceiptView({ receipt, coin, onDone }: { receipt: Receipt; coin: CoinOp
   );
 }
 
-function BuyForm({
-  coin,
-  coins,
-  side,
-  onSide,
-  lockAsset,
-  onPickCoin,
-  onReceipt,
-}: {
+export type BuyFormProps = {
   coin: CoinOption;
   coins: CoinOption[];
   side: 'buy' | 'sell';
@@ -281,7 +269,9 @@ function BuyForm({
   lockAsset: boolean;
   onPickCoin: (base: string) => void;
   onReceipt: (receipt: Receipt) => void;
-}) {
+};
+
+export function useBuyForm({ coin, coins, side, onSide, lockAsset, onPickCoin, onReceipt }: BuyFormProps) {
   const copy = buyCopy.useCopy();
   const { t } = copy;
   const { session, api, userId } = useSession();
@@ -345,9 +335,7 @@ function BuyForm({
     [unit, amount, price, market, limitRow, quote],
   );
 
-  // Before the trading checks have passed, that is the answer, never the balance (J-cex-spot-12 #8).
   const uncleared = useTradeAccess()?.kind === 'verify';
-  // The one cheap check before asking the service: more than the whole balance can never work.
   const insufficient = useMemo(() => {
     if (uncleared || available.state !== 'ready' || !plan.ok) return false;
     const have = dec(available.value);
@@ -381,7 +369,6 @@ function BuyForm({
   const planText = (issue: PlanProblem): string | null => {
     switch (issue.kind) {
       case 'tooSmall':
-        // Dollars are rounded up to a whole lot of the coin, so the real minimum is a little above the published one.
         return isPayAsset(issue.asset)
           ? t('Minimum is about {min}.', { min: fmtUsd(issue.min) })
           : t('Minimum is {min} {asset}.', { min: issue.min, asset: issue.asset });
@@ -417,7 +404,6 @@ function BuyForm({
     if (result.kind === 'ok') {
       if (unit === 'base') setAmount(result.base);
       else {
-        // In dollars: the cents that plan back to exactly that many coins at the price it was sized from.
         setAmount(dollarsForBase(result.base, price, market.lotSize) ?? '');
       }
     } else if (result.kind === 'refused') setProblem({ title: result.copy.title, body: result.copy.body, action: result.copy.action });
@@ -444,7 +430,6 @@ function BuyForm({
   }
 
   async function onConfirm() {
-    // A second click before the screen has redrawn must not start a second order: the ref answers at once, state does not.
     if (!review || busy === 'place' || sending.current) return;
     sending.current = true;
     try {
@@ -462,11 +447,9 @@ function BuyForm({
     if (outcome.kind !== 'placed') setBusy(null);
     switch (outcome.kind) {
       case 'placed': {
-        // What was really paid is in the fills, read before the receipt shows; the dialog stays up until then.
         const fills = await fetchFills(tradeApi, outcome.order);
         setBusy(null);
         setReview(null);
-        // Balances are read again now, not in half a minute, so the new balance is what the customer sees next.
         if (userId) defaultPoller().refresh(`balance:${userId}`);
         refreshPrivate();
         onReceipt(receiptFrom(outcome.order, fills));
@@ -502,7 +485,6 @@ function BuyForm({
     if (note.state !== 'pending' || busy) return;
     setBusy('check');
     setChecked(null);
-    // A read of the order, never a second cancel.
     const outcome = await recheckCancel(tradeApi, userId, note.pending);
     if (!mounted.current) return;
     setBusy(null);
@@ -555,7 +537,6 @@ function BuyForm({
     estimate.state !== 'refused' &&
     busy === null;
   const loginHref = `/login?redirect=${encodeURIComponent(`${location.pathname}${location.search}`)}`;
-  // Nothing typed (or not a valid size) is "—", never a made-up zero (spec 1.1-4).
   const approx = !plan.ok
     ? '—'
     : unit === 'quote'
@@ -568,6 +549,121 @@ function BuyForm({
   const freshness = ticker.status === 'refused' ? 'refused' : ticker.status !== 'ready' ? 'unknown' : priceStale ? 'stale' : 'live';
   const freshnessReason =
     ticker.status === 'refused' ? t('Price refused') : ticker.status === 'ready' ? undefined : t('Price not available');
+
+  return {
+    side,
+    onSide,
+    lockAsset,
+    onPickCoin,
+    coin,
+    market,
+    payChoices,
+    quote,
+    buying,
+    unit,
+    setUnit,
+    amount,
+    setAmount,
+    pickerOpen,
+    setPickerOpen,
+    review,
+    setReview,
+    reviewMessage,
+    setReviewMessage,
+    busy,
+    problem,
+    checked,
+    uncertainId,
+    available,
+    hideBalances,
+    amountId,
+    note,
+    price,
+    lotPlaces,
+    precision,
+    plan,
+    estimate,
+    spendAsset,
+    reset,
+    inlineError,
+    onMax,
+    onReview,
+    onConfirm,
+    onCheckCancel,
+    onCheck,
+    coinLabel,
+    pickerItems,
+    signedOut,
+    waitingForPrice,
+    priceStale,
+    ready,
+    loginHref,
+    approx,
+    priceLine,
+    freshness,
+    freshnessReason,
+    setPayer,
+  };
+}
+
+export type BuyFormModel = ReturnType<typeof useBuyForm>;
+
+function BuyForm(props: BuyFormProps) {
+  const { t } = buyCopy.useCopy();
+  const {
+    side,
+    onSide,
+    amountId,
+    unit,
+    market,
+    amount,
+    precision,
+    reset,
+    setAmount,
+    inlineError,
+    busy,
+    available,
+    signedOut,
+    onMax,
+    setUnit,
+    approx,
+    plan,
+    buying,
+    lockAsset,
+    coin,
+    setPickerOpen,
+    coinLabel,
+    payChoices,
+    quote,
+    setPayer,
+    hideBalances,
+    spendAsset,
+    priceLine,
+    freshness,
+    freshnessReason,
+    price,
+    estimate,
+    lotPlaces,
+    problem,
+    note,
+    uncertainId,
+    checked,
+    onCheckCancel,
+    onCheck,
+    loginHref,
+    ready,
+    waitingForPrice,
+    priceStale,
+    review,
+    reviewMessage,
+    setReview,
+    setReviewMessage,
+    onConfirm,
+    pickerOpen,
+    pickerItems,
+    onPickCoin,
+    onReview,
+  } = useBuyForm(props);
 
   return (
     <div className="lt-stack">
@@ -741,7 +837,6 @@ function BuyForm({
       ) : null}
       {estimate.state === 'refused' && classifyRefusal(estimate.code) === 'tradingOnHold' ? <TradingHoldReason /> : null}
       {problem ? <KitState kind="refused" title={problem.title} body={problem.body ?? ''} action={problem.action} /> : null}
-      {/* J-identity-14 #2: a trading hold gives the restriction's stored reason here too, in the status page's words. */}
       {problem && classifyRefusal(problem.code) === 'tradingOnHold' ? <TradingHoldReason /> : null}
       {note.state === 'pending' ? (
         <div className="lt-refusal" data-refusal="refused" role="alert" data-testid="pending">

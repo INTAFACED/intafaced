@@ -3,7 +3,6 @@ import type { Principal } from '@intafaced/auth';
 import type { Context } from './trpc.js';
 import { accountStateSchema, apiKeyOwnershipSchema, sessionOwnershipSchema, subAccountOwnershipSchema } from './identity.js';
 
-/** Wire records only. Parsing a command, snapshot or receipt never grants authority. */
 const id = z.string().guid();
 const timestamp = z.string().datetime({ offset: true });
 const businessId = z.string().trim().min(1).max(128);
@@ -21,7 +20,6 @@ export const accountControlTargetSchema = z.discriminatedUnion('area', [
 ]);
 export type AccountControlTarget = z.infer<typeof accountControlTargetSchema>;
 
-/** Actor and founder entitlement are resolved from authentication, never this body. */
 export const accountControlInputSchema = z
   .object({
     requestId: id,
@@ -33,18 +31,6 @@ export const accountControlInputSchema = z
   .strict();
 export type AccountControlInput = z.infer<typeof accountControlInputSchema>;
 
-/**
- * svc-identity only. `approvalId` names a stored `trading.restrict` approval, or an `identity.account_unfreeze` one for an identity restore.
- * It is a reference, not authority: identity checks the row is approved, unexpired,
- * unconsumed, and bound to this account and payload before consuming it.
- * The shared schema refuses this field so another service cannot apply the
- * restriction and leave the approval unused.
- * `reasonCode` (trading restrict only): a code from the owner's trading restriction reason list
- * (`IDENTITY_TRADING_RESTRICTION_REASONS`). Identity stores it and the customer's account status shows its words; a code
- * not on the list, or one on a restore, refuses `restriction.reason_unlisted`; another code on a restriction already in
- * force refuses `restriction.reason_in_force` (restore, then restrict); another area refuses it with `operator.denied`.
- * Each refuses before an approval is spent. It is bound into the approval's payload hash when present.
- */
 export const identityAccountControlInputSchema = accountControlInputSchema
   .extend({
     approvalId: z.string().trim().min(1).max(128).optional(),
@@ -77,7 +63,6 @@ const auditFields = {
   reason,
   occurredAt: timestamp,
 };
-/** `approverUserId`: the second person whose approval was spent for this change (an identity unfreeze, a trading restriction). */
 const completedFields = {
   ...auditFields,
   actorUserId: id,
@@ -86,7 +71,6 @@ const completedFields = {
   after: accountControlStateSchema,
 };
 
-/** Failed/no-op attempts are audited too; they never claim a successful state change. */
 export const accountControlResultSchema = z
   .discriminatedUnion('outcome', [
     z.object({ ...completedFields, outcome: z.literal('changed'), changed: z.literal(true) }).strict(),
@@ -134,8 +118,6 @@ export const accountControlResultSchema = z
       ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['target'], message: 'State belongs to a different target' });
     }
     if (!('before' in result)) return;
-    // Zod runs refinements on dirty strings too. Refuse malformed/oversized
-    // versions before BigInt conversion so safeParse remains non-throwing.
     if (!version.safeParse(result.before.version).success || !version.safeParse(result.after.version).success) return;
     const requested = result.action === 'restrict';
     const coherent =
@@ -147,21 +129,6 @@ export const accountControlResultSchema = z
   });
 export type AccountControlResult = z.infer<typeof accountControlResultSchema>;
 
-/**
- * Staff close and reopen of one account (J-ops-console-04 #7), svc-identity only. Both are four-eyes: the actor runs it
- * with an approval a second person gave (`identity.account_close` or `identity.account_reopen`), bound to the account,
- * the reason and `expectedVersion` (the same identity control version a freeze moves). A close needs a reason code from
- * this list. Only a customer-closed account can be reopened: one the customer closed through the closure flow, or that
- * staff closed with `customer_request`. A close for any other reason (fraud, negative balance, bank reason, other) stays
- * closed. No money moves here; the balance at close is the closure sweep's, and a close refuses while the closure checks
- * report open products or balances.
- *
- * A close with `graceDays` (J-identity-14 #1) is a staff close with a grace date: identity keeps the account open to sign
- * in and withdraw until `graceUntil` (the database clock at the close plus that many days), refuses every fresh trade
- * from the close on, and skips the open-products-and-balances check, since the grace is for withdrawing what is left.
- * After the date, identity's grace closure job closes it as an ordinary staff close once the closure checks come back
- * clean; while they report anything open, the account stays in grace (withdraw yes, trade no), so no funds are stranded.
- */
 export const accountCloseReasonCodes = ['fraud', 'negative_balance', 'bank_reason', 'customer_request', 'other'] as const;
 export const accountCloseReasonCodeSchema = z.enum(accountCloseReasonCodes);
 export type AccountCloseReasonCode = z.infer<typeof accountCloseReasonCodeSchema>;
@@ -176,7 +143,6 @@ export const accountClosureInputSchema = z.discriminatedUnion('action', [
       action: z.literal('close'),
       reasonCode: accountCloseReasonCodeSchema,
       reason: closureReason,
-      /** A grace close: days until the account closes, during which it may withdraw but not trade. */
       graceDays: z.number().int().min(1).max(90).optional(),
       expectedVersion: version,
       approvalId: z.string().trim().min(1).max(128).optional(),
@@ -195,11 +161,6 @@ export const accountClosureInputSchema = z.discriminatedUnion('action', [
 ]);
 export type AccountClosureInput = z.infer<typeof accountClosureInputSchema>;
 
-/**
- * `closedBy`: who closed it, `customer` (the closure flow, or staff with `customer_request`) or `staff`; null while open.
- * `graceUntil`: a staff close with a grace date not yet finalised (status still `active`); absent in records written
- * before grace closes existed.
- */
 export const accountClosureStateSchema = z
   .object({
     userId: id,
@@ -288,7 +249,6 @@ export const accountClosureResultSchema = z
     }
     if (result.outcome === 'changed') {
       const closed = result.action === 'close';
-      // A grace close (J-identity-14 #1) is a close that keeps the status open until its date: it counts as closing.
       const closing = (state: AccountClosureState) => state.status === 'closed' || !!state.graceUntil;
       const coherent =
         closing(result.after) === closed &&
@@ -305,12 +265,6 @@ export const accountClosureResultSchema = z
   });
 export type AccountClosureResult = z.infer<typeof accountClosureResultSchema>;
 
-/**
- * Archive of one customer record (J-ops-console-04 #10), svc-identity only. Irreversible and four-eyes: the actor runs it
- * with an `identity.account_archive` approval the other founder gave, bound to the account, the reason code, the reason and
- * `expectedVersion`. Only a closed account can be archived (`identity.archive_blocked_open_account` while it is open).
- * Archived, the record is read-only: freeze, unfreeze and reopen refuse `identity.account_archived`. The reason codes are a starting list for the owner and counsel to settle.
- */
 export const accountArchiveReasonCodes = ['dormant', 'customer_request', 'duplicate', 'other'] as const;
 export const accountArchiveReasonCodeSchema = z.enum(accountArchiveReasonCodes);
 export type AccountArchiveReasonCode = z.infer<typeof accountArchiveReasonCodeSchema>;
@@ -420,11 +374,6 @@ export const accountArchiveResultSchema = z
   });
 export type AccountArchiveResult = z.infer<typeof accountArchiveResultSchema>;
 
-/**
- * Customers identity proposes for archive (J-ops-console-04 #10): closed, not archived, and with no change and no new
- * session for the owner's dormancy period. Only a proposal: a person archives each one with a second approver. The period
- * ships blank: `dormancyDays` null means no proposal is made and the console says the period is not set.
- */
 export const accountArchiveProposalsSchema = z
   .object({
     dormancyDays: z.number().int().min(1).max(36500).nullable(),
@@ -435,11 +384,6 @@ export const accountArchiveProposalsSchema = z
   .refine((list) => list.dormancyDays !== null || list.proposals.length === 0, 'No proposal without a dormancy period');
 export type AccountArchiveProposals = z.infer<typeof accountArchiveProposalsSchema>;
 
-/**
- * Account product tiers (J-ops-console-04 #11). Identity keeps which tier an account is on; the tiers and their terms are
- * an owner setting that ships blank. A term left blank (null) means the tier cannot be assigned
- * (`identity.tier_terms_unset`). Terms are decimal strings, never numbers.
- */
 const tierId = z
   .string()
   .min(1)
@@ -451,10 +395,8 @@ const termDecimal = z
   .regex(/^(?:0|[1-9]\d*)(?:\.\d{1,18})?$/);
 export const accountTierTermsSchema = z
   .object({
-    /** Yearly rate in percent, as a decimal string. */
     ratePercent: termDecimal.nullable(),
     monthlyFee: termDecimal.nullable(),
-    /** The asset the fee and the daily limit are in. */
     feeAssetId: z
       .string()
       .min(1)
@@ -474,7 +416,6 @@ export const ACCOUNT_TIER_TERM_KEYS = ['ratePercent', 'monthlyFee', 'feeAssetId'
 export const accountTierSchema = z.object({ id: tierId, name: z.string().trim().min(1).max(64), terms: accountTierTermsSchema }).strict();
 export type AccountTier = z.infer<typeof accountTierSchema>;
 
-/** The tiers on offer. Unset (blank, or not a valid list) is its own answer, never an empty list. */
 export const accountTierListSchema = z.discriminatedUnion('configured', [
   z
     .object({
@@ -486,7 +427,6 @@ export const accountTierListSchema = z.discriminatedUnion('configured', [
 ]);
 export type AccountTierList = z.infer<typeof accountTierListSchema>;
 
-/** `tierId` null: the account was never put on a tier. */
 export const accountTierStateSchema = z.object({ userId: id, version, tierId: tierId.nullable() }).strict();
 export type AccountTierState = z.infer<typeof accountTierStateSchema>;
 
@@ -542,7 +482,6 @@ export const accountTierResultSchema = z
           'identity.tier_approval_consumed',
         ]),
         current: accountTierStateSchema.nullable(),
-        /** With `identity.tier_terms_unset`: which terms of the tier are blank. */
         blankTerms: z.array(z.enum(ACCOUNT_TIER_TERM_KEYS)).min(1).max(5).optional(),
       })
       .strict(),
@@ -579,16 +518,6 @@ export const accountTierResultSchema = z
   });
 export type AccountTierResult = z.infer<typeof accountTierResultSchema>;
 
-/**
- * Account limit overrides (J-ops-console-04 #12, OPS-accounts-desk-03). The base limits stay with the service that
- * enforces them (svc-pay's withdrawal limits by KYC tier, D-148). Identity keeps a temporary per-customer override of one
- * rail's figures for one asset, which ends at a stored time; after it the base limit is back. A null figure keeps the base
- * figure. Figures are decimal strings in the asset's own units, never numbers, and never zero (a freeze stops an account).
- *
- * The owner policy (`IDENTITY_LIMIT_OVERRIDE_POLICY`) ships blank: the longest an override may last and, per rail and
- * asset, the ceiling above which an override needs the other founder. Blank, invalid, or no ceiling for the asset refuses
- * `identity.limit_ceiling_unset`; nothing is assumed.
- */
 export const ACCOUNT_LIMIT_RAILS = ['withdrawal'] as const;
 export const accountLimitRailSchema = z.enum(ACCOUNT_LIMIT_RAILS);
 export type AccountLimitRail = z.infer<typeof accountLimitRailSchema>;
@@ -597,7 +526,6 @@ export const accountLimitAssetIdSchema = z
   .min(1)
   .max(16)
   .regex(/^[A-Z0-9]+$/);
-/** A positive decimal string: no sign, no exponent, at most 20 whole digits and 18 decimals (the ledger's column), never zero. */
 export const accountLimitAmountSchema = z
   .string()
   .max(40)
@@ -610,15 +538,12 @@ export const accountLimitOverrideSchema = z
     userId: id,
     rail: accountLimitRailSchema,
     assetId: accountLimitAssetIdSchema,
-    /** Of this rail and asset for this customer; each set or clear adds one. */
     version,
     perTx: accountLimitAmountSchema.nullable(),
     rolling24h: accountLimitAmountSchema.nullable(),
     expiresAt: timestamp,
-    /** `expired` once the stored expiry has passed; `cleared` when a founder ended it early. */
     status: z.enum(['active', 'expired', 'cleared']),
     setBy: id,
-    /** The other founder, when the override is above the ceiling. */
     approvedBy: id.nullable(),
     setAt: timestamp,
     reason: limitReason,
@@ -636,7 +561,6 @@ export const accountLimitPolicySchema = z.discriminatedUnion('configured', [
   z
     .object({
       configured: z.literal(true),
-      /** Whole hours, 1 to 8784 (a leap year). */
       maxLifetimeHours: z.string().regex(/^[1-9]\d{0,3}$/),
       ceilings: z.array(accountLimitCeilingSchema).min(1).max(100),
     })
@@ -645,7 +569,6 @@ export const accountLimitPolicySchema = z.discriminatedUnion('configured', [
 ]);
 export type AccountLimitPolicy = z.infer<typeof accountLimitPolicySchema>;
 
-/** The customer's overrides as they stand, one per rail and asset ever set, with the owner policy. */
 export const accountLimitsStateSchema = z
   .object({
     userId: id,
@@ -669,7 +592,6 @@ export const accountLimitOverrideSetInputSchema = z
     expiresAt: timestamp,
     reason: limitReason,
     expectedVersion: version,
-    /** A stored `identity.change_limit` approval from the other founder; needed only above the ceiling. */
     approvalId: z.string().trim().min(1).max(128).optional(),
   })
   .strict()
@@ -738,7 +660,6 @@ export const accountLimitResultSchema = z
           'identity.limit_override_expired',
         ]),
         current: accountLimitOverrideSchema.nullable(),
-        /** With `identity.limit_requires_approver`: the owner ceiling the override goes above. */
         ceiling: accountLimitAmountSchema.optional(),
       })
       .strict(),
@@ -776,11 +697,6 @@ export const accountLimitResultSchema = z
   });
 export type AccountLimitResult = z.infer<typeof accountLimitResultSchema>;
 
-/**
- * svc-identity's `GET /internal/limit-override/:userId?rail=&assetId=`: the override in force now for one rail and asset,
- * read by the service that enforces the limit. `override` null: none in force (never set, expired or cleared), so the
- * base limit applies.
- */
 export const accountLimitOverrideReadSchema = z
   .object({
     userId: id,
@@ -808,7 +724,6 @@ export const currentAuthorityInputSchema = z
   .strict();
 export type CurrentAuthorityInput = z.infer<typeof currentAuthorityInputSchema>;
 
-/** Identity's revocable founder entitlement; it does not assert session MFA or grant a scope. */
 export const accountOperatorEntitlementSchema = z.discriminatedUnion('status', [
   z.object({ status: z.literal('enabled'), userId: id, version, changedAt: timestamp }).strict(),
   z.object({ status: z.literal('revoked'), userId: id, version, changedAt: timestamp }).strict(),
@@ -817,12 +732,6 @@ export const accountOperatorEntitlementSchema = z.discriminatedUnion('status', [
 ]);
 export type AccountOperatorEntitlement = z.infer<typeof accountOperatorEntitlementSchema>;
 
-/**
- * Service-only read of the same entitlement. The calling service proves itself with a body-bound
- * service signature and names the user and the session it already authenticated at the edge; no
- * principal is forwarded or signed. Identity checks the founder pair, the entitlement, the active
- * account, its second factor and that exact session, live. The answer is a query-time observation.
- */
 export const serviceOperatorEntitlementInputSchema = z.object({ userId: id, sessionId: id }).strict();
 export type ServiceOperatorEntitlementInput = z.infer<typeof serviceOperatorEntitlementInputSchema>;
 
@@ -832,11 +741,6 @@ const ownership = z.discriminatedUnion('kind', [
 ]);
 const authorityFields = { subject: currentAuthorityInputSchema, checkedAt: timestamp };
 
-/**
- * Read-only snapshot, NOT admission. Lease bounds private-read access, never new
- * money actions. Consumers check their trusted clock and expire access even if
- * renewal hangs; parsing does not establish freshness or authenticate the source.
- */
 export const currentAuthorityResultSchema = z
   .discriminatedUnion('status', [
     z
@@ -903,7 +807,6 @@ export const currentAuthorityResultSchema = z
   });
 export type CurrentAuthorityResult = z.infer<typeof currentAuthorityResultSchema>;
 
-/** Closed operation list: recovery of a parent never admits fresh child exposure. */
 export const controlledOperationSchema = z.discriminatedUnion('service', [
   z
     .object({
@@ -923,15 +826,9 @@ export const controlledOperationSchema = z.discriminatedUnion('service', [
 ]);
 export type ControlledOperation = z.infer<typeof controlledOperationSchema>;
 
-/** Internal service request. Hash canonical immutable parameters; store the original payload in its owner. */
 export const operationAdmissionInputSchema = z.object({ operation: controlledOperationSchema, businessId, payloadHash }).strict();
 export type OperationAdmissionInput = z.infer<typeof operationAdmissionInputSchema>;
 
-/**
- * Only the authenticated owner returns this after durable, serialized admission.
- * Times/versions describe evidence; neither they nor schema parsing serialize a
- * cross-service identity freeze. Recovery remains valid after credentials revoke.
- */
 export const committedOperationAdmissionSchema = operationAdmissionInputSchema
   .extend({
     status: z.literal('committed'),
@@ -955,11 +852,9 @@ export const operationAdmissionResultSchema = z.discriminatedUnion('status', [
 ]);
 export type OperationAdmissionResult = z.infer<typeof operationAdmissionResultSchema>;
 
-/** Reference only, never a caller-supplied permission to recover or replacement payload. */
 export const operationRecoveryInputSchema = operationAdmissionInputSchema.extend({ admissionId: id }).strict();
 export type OperationRecoveryInput = z.infer<typeof operationRecoveryInputSchema>;
 
-/** Compare against a record loaded from trusted persistence, never a client-supplied receipt. */
 export function recoveryMatchesAdmission(input: unknown, stored: unknown): boolean {
   const recovery = operationRecoveryInputSchema.safeParse(input);
   const admission = committedOperationAdmissionSchema.safeParse(stored);
@@ -977,15 +872,6 @@ export function recoveryMatchesAdmission(input: unknown, stored: unknown): boole
   );
 }
 
-/**
- * Implementations authenticate context, check current founder entitlement/MFA,
- * and atomically audit changes. Either founder may act independently. Service
- * credentials alone cannot restrict accounts. Admission/recovery require an
- * authenticated owning service. Authority reads require an authenticated service
- * or the matching subject principal. This interface supplies no authorization
- * guard. Resolving recovery only loads the original admission; the owner performs
- * and reports its domain recovery, without treating this receipt as completion.
- */
 export interface AccountControlsContract {
   change(context: Context & { principal: Principal }, input: AccountControlInput): Promise<AccountControlResult>;
   getState(context: Context & { principal: Principal }, input: { target: AccountControlTarget }): Promise<AccountControlState | null>;
@@ -1000,13 +886,6 @@ export interface AccountControlsContract {
   resolveRecovery(context: Context, input: OperationRecoveryInput): Promise<CommittedOperationAdmission>;
 }
 
-/**
- * Staff edits of one customer's personal details (J-ops-console-04 #9, OPS-accounts-desk-02 `identity.accounts.editDetails`).
- * Contact, address, occupation, income and business details are applied at once by a live founder with a reason. Name,
- * date of birth and tax number are protected: an edit of them opens a compliance review, the old value stays on record,
- * and identity applies the proposed value only when a second founder passes the review. One edit changes either open
- * details or protected ones, never both. Identity keeps the details encrypted; the history names fields, never values.
- */
 export const CUSTOMER_PROTECTED_DETAIL_KEYS = ['legalName', 'dateOfBirth', 'taxNumber'] as const;
 export const CUSTOMER_OPEN_DETAIL_KEYS = [
   'phone',
@@ -1025,7 +904,6 @@ export type CustomerProtectedDetailKey = (typeof CUSTOMER_PROTECTED_DETAIL_KEYS)
 export const customerDetailKeySchema = z.enum(CUSTOMER_DETAIL_KEYS);
 
 const detailText = (max: number) => z.string().trim().min(1).max(max);
-/** A real calendar date of birth: from 1900 and not after today. */
 const birthDate = z
   .string()
   .regex(/^\d{4}-\d{2}-\d{2}$/)
@@ -1039,7 +917,6 @@ const birthDate = z
     );
   }, 'a real date of birth (YYYY-MM-DD, from 1900, not in the future)');
 
-/** One schema per detail. A null value is "not on record"; identity never fills one in. */
 export const customerDetailValueSchemas = {
   legalName: detailText(200),
   dateOfBirth: birthDate,
@@ -1067,7 +944,6 @@ export const customerDetailsSchema = z
   .strict();
 export type CustomerDetails = z.infer<typeof customerDetailsSchema>;
 
-/** The details an edit changes: a value sets it, null takes it off the record. At least one. */
 export const customerDetailChangesSchema = customerDetailsSchema
   .partial()
   .strict()
@@ -1083,9 +959,7 @@ export const customerDetailReviewSchema = z
     userId: id,
     status: z.enum(customerDetailReviewStatuses),
     fields: z.array(z.enum(CUSTOMER_PROTECTED_DETAIL_KEYS)).min(1).max(3),
-    /** The proposed values, shown to founders only; the record keeps the old ones until the review passes. */
     proposed: customerDetailsSchema.pick({ legalName: true, dateOfBirth: true, taxNumber: true }).partial().strict(),
-    /** KYC documents of this same customer the requester attached as evidence (identity's encrypted store). */
     documentIds: z.array(id).max(5),
     reason: detailReason,
     requestedBy: id,
@@ -1101,11 +975,9 @@ export type CustomerDetailReview = z.infer<typeof customerDetailReviewSchema>;
 export const customerDetailsStateSchema = z
   .object({
     userId: id,
-    /** Bumped by every applied change; an edit names the version it read. */
     version,
     details: customerDetailsSchema,
     openReview: customerDetailReviewSchema.nullable(),
-    /** An archived record is read-only (`identity.account_archived`). */
     archived: z.boolean(),
   })
   .strict();
@@ -1130,7 +1002,6 @@ export type CustomerDetailsEditInput = z.infer<typeof customerDetailsEditInputSc
 export const customerDetailDecisionInputSchema = z
   .object({
     requestId: id,
-    /** The customer the review is about; identity refuses a review of anyone else as not found. */
     userId: id,
     reviewId: id,
     decision: z.enum(['pass', 'reject']),
@@ -1139,7 +1010,6 @@ export const customerDetailDecisionInputSchema = z
   .strict();
 export type CustomerDetailDecisionInput = z.infer<typeof customerDetailDecisionInputSchema>;
 
-/** Kept in the history: which fields, who and why. Never the values. */
 const detailAuditFields = {
   auditId: id,
   requestId: id,
@@ -1149,7 +1019,6 @@ const detailAuditFields = {
   occurredAt: timestamp,
 };
 export const customerDetailsResultSchema = z.discriminatedUnion('outcome', [
-  /** Open details applied by the editor, or protected ones applied when the second founder passed their review. */
   z
     .object({
       ...detailAuditFields,
@@ -1160,7 +1029,6 @@ export const customerDetailsResultSchema = z.discriminatedUnion('outcome', [
       version,
     })
     .strict(),
-  /** Protected details asked for: nothing changed on the record yet. */
   z
     .object({
       ...detailAuditFields,

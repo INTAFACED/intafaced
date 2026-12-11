@@ -1,27 +1,18 @@
-//! IFC prize pools refuse-closed (`tournaments/prize-refuse.ts`). Ledger fund and payout recipes are Class M and do
-//! not exist on this path: every prize-shaped intent refuses, a blank pool cannot start (`academy.prize_pool_unset`),
-//! and a present amount still refuses (`academy.prize_refuse_closed`). Nothing here holds, parses or invents an amount.
-
 use service_kit::json::Json;
 use service_kit::schema::{Value, js_trim};
 
 use super::ladder::TournamentError;
 
-/// `PRIZE_REFUSE_CODE`.
 pub const PRIZE_REFUSE_CODE: &str = "academy.prize_refuse_closed";
-/// `PRIZE_POOL_UNSET_CODE`.
 pub const PRIZE_POOL_UNSET_CODE: &str = "academy.prize_pool_unset";
 
 const MESSAGE: &str = "IFC prize pools are refuse-closed — no invent pools, no academy balances, Class M ledger recipes only";
 const UNSET_MESSAGE: &str =
     "IFC prize pool is unset — blank pool cannot start; refuse-closed (no invent IFC amounts)";
 
-/// `PRIZE_POOL_UNSET_RESIDUAL`.
 pub const PRIZE_POOL_UNSET_RESIDUAL: &str = "TRK-academy.tournaments D26-P1-C3 — prize pool unset; blank cannot start; refuse-closed (no invent IFC)";
-/// `PRIZE_POOL_CLASS_M_RESIDUAL`.
 pub const PRIZE_POOL_CLASS_M_RESIDUAL: &str = "TRK-academy.tournaments Class M — prize fund/payout recipes unset; refuse-closed (no invent IFC)";
 
-/// `PrizeIntentKind`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PrizeIntentKind {
     FundPool,
@@ -55,7 +46,6 @@ impl PrizeIntentKind {
     }
 }
 
-/// `PrizeDecision`: always the closed refuse.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PrizeDecision {
     pub status: &'static str,
@@ -67,7 +57,6 @@ pub struct PrizeDecision {
 }
 
 impl PrizeDecision {
-    /// The decision as the TypeScript object (`JSON.stringify(d)`).
     pub fn to_json(&self) -> Json {
         Json::obj([
             ("status", Json::str(self.status)),
@@ -83,7 +72,6 @@ impl PrizeDecision {
     }
 }
 
-/// Why a start refuses.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum StartReason {
     Unset,
@@ -99,7 +87,6 @@ impl StartReason {
     }
 }
 
-/// `PrizeStartDecision`: never ok.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PrizeStartDecision {
     pub status: &'static str,
@@ -128,7 +115,6 @@ impl PrizeStartDecision {
     }
 }
 
-/// `PrizePoolRefuseError`: answered 412 with its own message and code.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PrizePoolRefuseError {
     pub message: &'static str,
@@ -137,7 +123,6 @@ pub struct PrizePoolRefuseError {
     pub reason: StartReason,
 }
 
-/// `decidePrizeIntent`.
 pub fn decide_prize_intent(kind: PrizeIntentKind) -> PrizeDecision {
     PrizeDecision {
         status: "refuse",
@@ -149,32 +134,26 @@ pub fn decide_prize_intent(kind: PrizeIntentKind) -> PrizeDecision {
     }
 }
 
-/// `refuseFundPrizePool`.
 pub fn refuse_fund_prize_pool() -> PrizeDecision {
     decide_prize_intent(PrizeIntentKind::FundPool)
 }
 
-/// `refusePrizePayout`.
 pub fn refuse_prize_payout() -> PrizeDecision {
     decide_prize_intent(PrizeIntentKind::Payout)
 }
 
-/// `refusePrizeEscrow`.
 pub fn refuse_prize_escrow() -> PrizeDecision {
     decide_prize_intent(PrizeIntentKind::Escrow)
 }
 
-/// `refusePrizeClawback`.
 pub fn refuse_prize_clawback() -> PrizeDecision {
     decide_prize_intent(PrizeIntentKind::Clawback)
 }
 
-/// `refuseInventPrizeBalance`.
 pub fn refuse_invent_prize_balance() -> PrizeDecision {
     decide_prize_intent(PrizeIntentKind::InventBalance)
 }
 
-/// `value == null`: JavaScript's loose null (null or undefined).
 fn nullish(v: &Value) -> bool {
     matches!(v, Value::Null | Value::Undefined)
 }
@@ -186,8 +165,6 @@ fn is_blank_amount(v: &Value) -> bool {
     }
 }
 
-/// `isPrizePoolUnset`: blank, missing or of an unknown shape is unset (fail closed). A JS array is an object, so it is
-/// read as one: it holds none of the amount keys.
 pub fn is_prize_pool_unset(pool: &Value) -> bool {
     match pool {
         Value::String(s) => js_trim(s).is_empty(),
@@ -202,7 +179,6 @@ pub fn is_prize_pool_unset(pool: &Value) -> bool {
     }
 }
 
-/// `decidePrizePoolStart`.
 pub fn decide_prize_pool_start(pool: &Value) -> PrizeStartDecision {
     let (code, reason, message) = if is_prize_pool_unset(pool) {
         (PRIZE_POOL_UNSET_CODE, StartReason::Unset, UNSET_MESSAGE)
@@ -220,7 +196,6 @@ pub fn decide_prize_pool_start(pool: &Value) -> PrizeStartDecision {
     }
 }
 
-/// `assertMayStartPrizeSeason`: always refuses, unset or Class M.
 pub fn assert_may_start_prize_season(pool: &Value) -> PrizePoolRefuseError {
     let d = decide_prize_pool_start(pool);
     PrizePoolRefuseError {
@@ -234,24 +209,20 @@ pub fn assert_may_start_prize_season(pool: &Value) -> PrizePoolRefuseError {
     }
 }
 
-/// `refuseUnsetPrizePoolStart`.
 pub fn refuse_unset_prize_pool_start() -> PrizePoolRefuseError {
     assert_may_start_prize_season(&Value::Null)
 }
 
-/// `tryRefusePrizePoolStart`.
 pub fn try_refuse_prize_pool_start(pool: &Value) -> PrizeStartDecision {
     decide_prize_pool_start(pool)
 }
 
-/// `prizePoolUnsetResidualIsHonest`.
 pub fn prize_pool_unset_residual_is_honest(residual: &str) -> bool {
     residual.contains("unset")
         && residual.contains("refuse-closed")
         && residual.contains("no invent IFC")
 }
 
-/// `PRIZE_ATTACHMENT_KEYS`.
 const PRIZE_ATTACHMENT_KEYS: [&str; 9] = [
     "prize",
     "prizePool",
@@ -273,11 +244,9 @@ fn reject_prize_attachment_keys(fields: &[(String, Value)]) -> Result<(), Tourna
     Ok(())
 }
 
-/// `assertNoPrizeAttachment`: a prize-shaped key on the payload, or on a row of its `standings`, refuses.
 pub fn assert_no_prize_attachment(payload: &Value) -> Result<(), TournamentError> {
     let fields: &[(String, Value)] = match payload {
         Value::Object(f) => f,
-        // An array is an object in JavaScript; its indices are never a prize key.
         _ => return Ok(()),
     };
     reject_prize_attachment_keys(fields)?;
@@ -296,37 +265,30 @@ pub fn assert_no_prize_attachment(payload: &Value) -> Result<(), TournamentError
     Ok(())
 }
 
-/// `isPrizeRefuseClosed`.
 pub fn is_prize_refuse_closed(d: &PrizeDecision) -> bool {
     d.status == "refuse" && d.code == PRIZE_REFUSE_CODE && !d.ledger_recipe_ready
 }
 
-/// `isPrizePoolUnsetRefuse`.
 pub fn is_prize_pool_unset_refuse(d: &PrizeStartDecision) -> bool {
     d.status == "refuse" && d.code == PRIZE_POOL_UNSET_CODE && d.reason == StartReason::Unset
 }
 
-/// `prizeRefuseStatusLine`.
 pub fn prize_refuse_status_line() -> String {
     format!(
         "prizes=refuse_closed code={PRIZE_REFUSE_CODE} unset={PRIZE_POOL_UNSET_CODE} ledger=0 inventIfc=0"
     )
 }
 
-/// `prizePoolStartRefuseExportLine`.
 pub fn prize_pool_start_refuse_export_line(d: &PrizeStartDecision) -> String {
     format!("{},{}", d.reason.as_str(), d.code)
 }
 
-/// `prizePoolStartRefuseExportHeader`.
 pub fn prize_pool_start_refuse_export_header() -> &'static str {
     "reason,code"
 }
 
 #[cfg(test)]
-#[allow(clippy::unwrap_used, clippy::indexing_slicing, reason = "tests")]
 pub(crate) mod tests {
-    //! `tournaments/prize-refuse.test.ts` and the prize half of `tournaments/wire-lifecycle.test.ts`.
     use super::*;
 
     pub fn obj(fields: &[(&str, Value)]) -> Value {
@@ -434,7 +396,6 @@ pub(crate) mod tests {
                 "prizes=refuse_closed code={PRIZE_REFUSE_CODE} unset={PRIZE_POOL_UNSET_CODE} ledger=0 inventIfc=0"
             )
         );
-        // wire-lifecycle.test.ts: the literal line.
         assert_eq!(
             prize_refuse_status_line(),
             "prizes=refuse_closed code=academy.prize_refuse_closed unset=academy.prize_pool_unset ledger=0 inventIfc=0"
@@ -492,7 +453,6 @@ pub(crate) mod tests {
         assert_eq!(e.reason, StartReason::Unset);
         assert_eq!(e.residual, PRIZE_POOL_UNSET_RESIDUAL);
         assert!(prize_pool_unset_residual_is_honest(e.residual));
-        // JSON.stringify(e) of an Error holds its own fields: code, residual, reason (and name).
         let text = format!("{}{}{}", e.code, e.residual, e.reason.as_str());
         assert!(!has_decimal(&text));
         let e = assert_may_start_prize_season(&obj(&[("amount", s("50.00"))]));
@@ -521,7 +481,6 @@ pub(crate) mod tests {
         );
     }
 
-    /// The TypeScript pins its own source; this pins this file's.
     #[test]
     fn source_still_pins_unset_and_never_returns_ok() {
         let src = include_str!("prize.rs");

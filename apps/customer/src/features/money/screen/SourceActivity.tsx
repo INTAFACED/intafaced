@@ -1,5 +1,4 @@
-import { useMemo, useState } from 'react';
-import { Check } from 'lucide-react';
+import { useMemo, useState, type ReactNode } from 'react';
 import { useApi, useSession } from '../../session';
 import { networkLabel } from '../../protocol';
 import { APP_CHAIN_ID } from '../../protocol';
@@ -11,7 +10,9 @@ import { venueConvertApi } from '../../trade';
 import { WalletBar, readAllVenueOrders, useEventTime, useTradingAddress, useVenueApi } from '../../trade';
 import type { VenueUp } from '../../trade';
 import { currentPreferences, usePreferences } from '../../../shared/preferences';
-import { ActivityList, ActivityRow, Amount, AssetIcon, Button, StateBlock, Tag } from '@intafaced/ui/lit';
+import { ActivityList, ActivityRow, AssetIcon, Tag } from '@intafaced/ui/lit';
+import { Door, Icon, Key, PLine, Tag as AppTag, type IconName } from '@intafaced/ui/app';
+import { ActivityFrame, AmountText, AppFrame, KindMark, Side, SidePanel, StateNote } from './activity-app';
 import { coinHref, fmtAmount, isHiddenPath, refusalCopy, useActivity } from './deps';
 import { buyHref } from './links';
 import { stamp } from '../../../shared/time';
@@ -40,28 +41,16 @@ import { sourceCsv, sourceCsvCount } from './activity-csv';
 
 type T = ReturnType<typeof sourcesCopy.useCopy>['t'];
 
-/** A figure exactly as its source reports it, to every place it has: a source's fee of 0.000000175 is never shown rounded. */
 const exact = (value: string) => fmtAmount(value, { places: 18 });
 
-/** A line's amount with its asset; base units a token did not scale are said as base units, never as the amount. */
 export const lineAmount = (line: SourceLine, t: T, sign = '') =>
   line.baseUnits
     ? t('{amount} base units of {asset}', { amount: `${sign}${exact(line.amount)}`, asset: line.asset })
     : `${sign}${exact(line.amount)} ${line.asset}`;
 
-/** The kit's colour for an amount, by the way the money went. */
-const AMOUNT_TONE = { in: 'lt-up', out: 'lt-down' } as const;
-
-/** How often the wallet and the venue are read again while the list is open. */
 const READ_EVERY_MS = 3_000;
-/** Every fill the venue keeps for the account: the venue's own list, from its first. */
 const ALL_FILLS_SINCE = new Date(0).toISOString();
 
-/**
- * /money/activity's All tab on the launch model (svc-trade's user-venue door on; J-portfolio-03 #1): the movements of the
- * person's money as each place holding it reports them, in one list, every line named with its source. Our own ledger is
- * not read for this list, as Assets reads none (WhereItSits).
- */
 export function SourceActivity({
   status,
   filters,
@@ -70,17 +59,18 @@ export function SourceActivity({
   source = null,
   includeOrders = true,
   recent,
+  head,
+  title,
 }: {
   status: VenueUp;
   filters: ActivityFilters;
   asset: string | null;
   hidden: boolean;
-  /** One source's lines only (J-portfolio-01 #6: the records behind one figure), or every source's. */
   source?: SourceKind | null;
-  /** Group fills by order and include resting (Set aside) and cancelled orders (J-portfolio-03 #3). */
   includeOrders?: boolean;
-  /** Only the newest this many lines, with no lede, notes or filters (Assets' recent activity, owner's pick A). */
   recent?: number;
+  head?: ReactNode;
+  title?: string;
 }) {
   const chainId = status.chainId ?? APP_CHAIN_ID;
   return (
@@ -94,6 +84,8 @@ export function SourceActivity({
         source={source}
         includeOrders={includeOrders}
         recent={recent}
+        head={head}
+        title={title}
       />
     </WalletProvider>
   );
@@ -107,7 +99,6 @@ type Part =
   | { state: 'off' }
   | { state: 'read'; lines: SourceLine[]; note: string };
 
-/** The way forward from an empty list (J-portfolio-03 #8): buy crypto, as the ledger's list offers, else receive. */
 function emptyAction(t: T) {
   const buy = buyHref(null, null, false, currentPreferences().layoutMode === 'pro' ? 'pro' : 'simple');
   if (buy) return { label: t('Buy crypto'), href: buy };
@@ -128,6 +119,8 @@ function Sources({
   source,
   includeOrders,
   recent,
+  head,
+  title,
 }: {
   status: VenueUp;
   chainId: number;
@@ -137,10 +130,11 @@ function Sources({
   source: SourceKind | null;
   includeOrders: boolean;
   recent?: number;
+  head?: ReactNode;
+  title?: string;
 }) {
   const { t } = sourcesCopy.useCopy();
   const { timeZone } = usePreferences();
-  // The note says "reports them at {time}": the read's plain time, never a second "As of".
   const readTime = useEventTime();
   const owner = useTradingAddress();
   const transport = useApi();
@@ -168,9 +162,7 @@ function Sources({
         includeOrders ? readAllVenueOrders(venue, owner, signal) : Promise.resolve({ ok: true as const, data: [] }),
       ]);
       if (!fills.ok) return fills;
-      // A venue that publishes no deposit list still has its fills: the list says the deposits aren't offered.
       if (!deposits.ok && !/not_offered/.test(`${deposits.code ?? ''} ${deposits.message}`)) return deposits;
-      // A deployment with no venue Convert wired has no conversions: its fills are trades. Any other failure is a failure.
       if (!conversions.ok && !/venue_convert_unwired/.test(`${conversions.code ?? ''} ${conversions.message}`)) return conversions;
       if (!orders.ok) return orders;
       return {
@@ -189,9 +181,6 @@ function Sources({
     `activity:venue:${owner ?? 'none'}:${includeOrders ? 'orders' : 'records'}`,
     READ_EVERY_MS,
   );
-  // An account at the partner (its main account or a named one) and a UTC calendar year are the bank's to answer for the
-  // partner's lines, to the millisecond of the year's UTC edges (J-portfolio-03 #2); the wallet's and the venue's lines
-  // are kept by the same UTC year here (keepLine).
   const bank = useActivity({
     accountId: partnerAccount(filters.accountId),
     year: /^\d{4}$/.test(filters.year) ? Number(filters.year) : undefined,
@@ -241,7 +230,6 @@ function Sources({
   const shown = all.filter((line) => keepLine(line, filters, timeZone, asset, titleOf(line, t)));
   const narrowed = asset !== null || hasFilters({ ...filters, sort: 'desc' });
   const anyReading = asked.some((part) => part.state === 'reading');
-  // J-portfolio-03 #8: a source that refused or failed is never read as "nothing has moved".
   const refusal = asked.find((part): part is Extract<Part, { state: 'refused' }> => part.state === 'refused') ?? null;
   const anyUnread = asked.some((part) => part.state === 'unread');
   const retry = () => {
@@ -253,7 +241,6 @@ function Sources({
   if (recent !== undefined) {
     const newest = shown.slice(0, recent);
     if (newest.length === 0) return <p className="lt-hint">{anyReading ? t('Venue reading') : t('Nothing yet body')}</p>;
-    // Assets' activity (the owner's Money target, 25 Nov): one row each, what and when, the amount and its state as a pill.
     return (
       <div data-testid="assets-recent-list">
         <ActivityList label={t('Activity')}>
@@ -266,121 +253,132 @@ function Sources({
   }
 
   return (
-    <div data-testid="activity-by-source" data-user={userId ?? ''} className="lt-stack">
-      <p className="lt-muted">{t('Lede')}</p>
-      <WalletBar />
-      <div className="lt-stack lt-stack-tight">
-        {!source || source === 'wallet' ? (
-          <SourceNote
-            onRetry={retry}
-            kind="wallet"
-            part={walletPart}
-            words={{ reading: t('Wallet reading'), unread: t('Wallet unread'), off: t('Wallet not connected') }}
-          />
-        ) : null}
-        {!source || source === 'venue' ? (
-          <SourceNote
-            onRetry={retry}
-            kind="venue"
-            part={venuePart}
-            test={status.test}
-            words={{ reading: t('Venue reading'), unread: t('Venue unread', { name: venueName }), off: null }}
-          />
-        ) : null}
-        {!source || source === 'partner' ? (
-          <SourceNote
-            onRetry={retry}
-            kind="partner"
-            part={partnerPart}
-            words={{ reading: t('Partner reading'), unread: t('Partner unread'), off: null }}
-          />
-        ) : null}
-      </div>
-      <CsvExport
-        kind="activity"
-        count={sourceCsvCount(shown)}
-        make={() =>
-          sourceCsv(
-            shown,
-            (line) => titleOf(line, t),
-            (line) => stateWord(line, t),
-          )
-        }
-      />
-      {/* J-portfolio-03 #7 on the launch model: the list's types grouped by tax effect, by the bank's map, as the ledger list does. */}
-      {!source ? <TaxEffects /> : null}
-      {shown.length === 0 && !anyReading && refusal ? (
-        <RefusedBlock code={refusal.code} />
-      ) : shown.length === 0 && !anyReading && anyUnread ? (
-        <StateBlock kind="error" testId="money-state" title={t('Couldn’t load')} onRetry={retry} retryLabel={t('Try again')} />
-      ) : shown.length === 0 && !anyReading ? (
-        <StateBlock
-          kind="empty"
-          testId="money-state"
-          title={narrowed ? t('No matches') : t('Nothing yet')}
-          body={narrowed ? t('No matches body') : t('Nothing yet body')}
-          action={narrowed ? undefined : emptyAction(t)}
-        />
-      ) : (
-        <div className="lt-table-scroll">
-          <table data-testid="money-table" className="lt-table">
-            <thead>
-              <tr>
-                <th scope="col">
-                  <span className="lt-nowrap">{t('Activity')}</span>
-                </th>
-                <th scope="col">
-                  <span className="lt-nowrap">{t('Date')}</span>
-                </th>
-                <th scope="col" className="lt-end">
-                  {t('Amount')}
-                </th>
-                <th scope="col">
-                  <span className="lt-nowrap">{t('Status')}</span>
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              {shown.map((line) => (
-                <LineRow
-                  key={line.id}
-                  line={line}
-                  group={orderLines(all, line)}
-                  t={t}
-                  hidden={hidden}
-                  zone={timeZone}
-                  test={line.source === 'venue' && status.test}
-                />
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
-      {!source ? <CopiedFees /> : null}
-      {bank.status === 'ready' && bank.data.hasMore && partner.length > 0 ? (
-        <div data-testid="money-more" className="lt-row">
-          {bank.data.moreFailed ? (
-            <p data-testid="money-more__note" className="lt-hint">
-              {t('Couldn’t load more')}
-            </p>
+    <AppFrame>
+      <div data-testid="activity-by-source" data-user={userId ?? ''}>
+        <ActivityFrame title={title ?? t('Activity')} head={head}>
+          <PLine>{t('Lede')}</PLine>
+          <div className="app-actwallet">
+            <WalletBar />
+          </div>
+          <div className="app-actnotes">
+            {!source || source === 'wallet' ? (
+              <SourceNote
+                onRetry={retry}
+                kind="wallet"
+                part={walletPart}
+                words={{ reading: t('Wallet reading'), unread: t('Wallet unread'), off: t('Wallet not connected') }}
+              />
+            ) : null}
+            {!source || source === 'venue' ? (
+              <SourceNote
+                onRetry={retry}
+                kind="venue"
+                part={venuePart}
+                test={status.test}
+                words={{ reading: t('Venue reading'), unread: t('Venue unread', { name: venueName }), off: null }}
+              />
+            ) : null}
+            {!source || source === 'partner' ? (
+              <SourceNote
+                onRetry={retry}
+                kind="partner"
+                part={partnerPart}
+                words={{ reading: t('Partner reading'), unread: t('Partner unread'), off: null }}
+              />
+            ) : null}
+          </div>
+          <Side>
+            <SidePanel title={t('Export title')}>
+              <CsvExport
+                kind="activity"
+                count={sourceCsvCount(shown)}
+                make={() =>
+                  sourceCsv(
+                    shown,
+                    (line) => titleOf(line, t),
+                    (line) => stateWord(line, t),
+                  )
+                }
+              />
+            </SidePanel>
+            {!source ? <TaxEffects /> : null}
+            {!source ? <CopiedFees /> : null}
+          </Side>
+          {shown.length === 0 && !anyReading && refusal ? (
+            <RefusedBlock code={refusal.code} />
+          ) : shown.length === 0 && !anyReading && anyUnread ? (
+            <StateNote kind="error" testId="money-state" title={t('Couldn’t load')} onRetry={retry} retryLabel={t('Try again')} />
+          ) : shown.length === 0 && !anyReading ? (
+            <StateNote
+              kind="empty"
+              testId="money-state"
+              title={narrowed ? t('No matches') : t('Nothing yet')}
+              body={narrowed ? t('No matches body') : t('Nothing yet body')}
+              action={narrowed ? undefined : emptyAction(t)}
+              lead={!narrowed}
+            />
+          ) : (
+            <table data-testid="money-table" className="app-table app-acttable">
+              <thead>
+                <tr>
+                  <th scope="col" className="app-table__l">
+                    {t('Activity')}
+                  </th>
+                  <th scope="col" className="app-table__l">
+                    {t('Date')}
+                  </th>
+                  <th scope="col">{t('Amount')}</th>
+                  <th scope="col">{t('Status')}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {shown.map((line) => (
+                  <LineRow
+                    key={line.id}
+                    line={line}
+                    group={orderLines(all, line)}
+                    t={t}
+                    hidden={hidden}
+                    zone={timeZone}
+                    test={line.source === 'venue' && status.test}
+                  />
+                ))}
+              </tbody>
+            </table>
+          )}
+          {bank.status === 'ready' && bank.data.hasMore && partner.length > 0 ? (
+            <div data-testid="money-more" className={bank.data.moreFailed ? 'app-errline' : 'app-errline app-errline--center'}>
+              {bank.data.moreFailed ? (
+                <>
+                  <Icon name="alert" small />
+                  <span data-testid="money-more__note" className="app-grow">
+                    {t('Couldn’t load more')}
+                  </span>
+                </>
+              ) : null}
+              <Key
+                variant="quiet"
+                aria-busy={bank.data.loadingMore || undefined}
+                onClick={() => {
+                  if (!bank.data.loadingMore) bank.data.loadMore();
+                }}
+              >
+                {bank.data.moreFailed ? t('Try again') : t('Partner more')}
+              </Key>
+            </div>
           ) : null}
-          <Button tone="secondary" busy={bank.data.loadingMore} onClick={bank.data.loadMore}>
-            {bank.data.moreFailed ? t('Try again') : t('Partner more')}
-          </Button>
-        </div>
-      ) : null}
-    </div>
+        </ActivityFrame>
+      </div>
+    </AppFrame>
   );
 }
 
-/** A source's refusal in plain words, with its reference and the way through (J-portfolio-03 #8). */
 function RefusedBlock({ code }: { code: string }) {
   const words = refusalCopy(code);
   return (
-    <StateBlock kind="refused" testId="money-state" title={words.title} body={words.body} code={words.reference} action={words.action} />
+    <StateNote kind="refused" testId="money-state" title={words.title} body={words.body} code={words.reference} action={words.action} />
   );
 }
-
 function SourceNote({
   kind,
   part,
@@ -407,20 +405,18 @@ function SourceNote({
             : words.unread;
   if (text === null) return null;
   return (
-    <p data-testid="money-source-note" data-source={kind} data-state={part.state} className="lt-muted">
+    <p data-testid="money-source-note" data-source={kind} data-state={part.state} className="app-pline">
       {text}
       {part.state === 'unread' ? (
         <>
           {' '}
-          <Button tone="quiet" size="sm" onClick={onRetry}>
-            {t('Try again')}
-          </Button>
+          <Door onPress={onRetry}>{t('Try again')}</Door>
         </>
       ) : null}
       {test && part.state === 'read' ? (
         <>
           {' '}
-          <Tag tone="warn">{t('TEST')}</Tag>
+          <AppTag test>{t('TEST')}</AppTag>
         </>
       ) : null}
     </p>
@@ -528,7 +524,6 @@ const STATE_TONE = {
   pending: 'warn',
 } as const satisfies Record<SourceLine['state'], 'up' | 'warn' | 'down' | 'neutral'>;
 
-/** A line's state in words, as the full list's status column says it. */
 function stateWord(line: SourceLine, t: T): string {
   switch (line.state) {
     case 'completed':
@@ -550,7 +545,6 @@ function stateWord(line: SourceLine, t: T): string {
   }
 }
 
-/** One line of Assets' activity: the kit's activity row, its state as a pill under the amount; the full row is on /money/activity. */
 function RecentRow({
   line,
   t,
@@ -599,7 +593,6 @@ function LineRow({
   test,
 }: {
   line: SourceLine;
-  /** The venue trade lines of the same order as this one (this one included), for its opened group. */
   group: readonly SourceLine[];
   t: T;
   hidden: boolean;
@@ -625,76 +618,65 @@ function LineRow({
         data-order={orderId}
         data-state={line.state}
       >
-        <td data-label={t('Activity')}>
-          <div className="lt-row lt-row-nowrap">
-            <span className="lt-stack lt-stack-tight">
+        <td data-label={t('Activity')} className="app-table__l app-actwhat">
+          <span className="app-table__mk">
+            <KindMark icon={SOURCE_ICON[line.source]} />
+            <span className="app-table__two">
               {fill ? (
-                <span className="lt-row">
-                  <Button
-                    tone="quiet"
-                    size="sm"
+                <span className="app-actopen">
+                  <Key
+                    variant="quiet"
                     data-testid="money-act__title"
                     aria-expanded={open}
                     aria-controls={partsId}
                     onClick={() => setOpen((was) => !was)}
                   >
                     {titleOf(line, t)}
-                  </Button>
+                  </Key>
                 </span>
               ) : line.entry ? (
-                // J-portfolio-03 #6 on the launch model: a partner line opens the bank's line behind it, where its note is kept.
-                <a data-testid="money-act__title" className="lt-link lt-strong" href={detailHref(line.entry)}>
+                <a data-testid="money-act__title" className="app-actlink" href={detailHref(line.entry)}>
                   {titleOf(line, t)}
                 </a>
               ) : (
-                <span data-testid="money-act__title" className="lt-strong">
-                  {titleOf(line, t)}
-                </span>
+                <span data-testid="money-act__title">{titleOf(line, t)}</span>
               )}
               {sub ? (
-                <span data-testid="money-act__sub" className="lt-hint">
+                <span data-testid="money-act__sub" className="app-label app-t2">
                   {sub}
                 </span>
               ) : null}
-              <span data-testid="money-act__source" className="lt-hint" data-source={line.source}>
+              <span data-testid="money-act__source" className="app-label app-t2" data-source={line.source}>
                 {sourceLabel(line, t)}
                 {test ? (
                   <>
                     {' '}
-                    <Tag tone="warn">{t('TEST')}</Tag>
+                    <AppTag test>{t('TEST')}</AppTag>
                   </>
                 ) : null}
               </span>
-              {/* The source's own reference (J-cex-spot-07 #6): a transaction hash, a fill id, an order id, a deposit or a partner move id. */}
-              <span data-testid="money-act__ref" className="lt-hint lt-wrap">
+              <span data-testid="money-act__ref" className="app-label app-t3 app-actwrap">
                 {t('Source reference {ref}', { ref: line.ref })}
               </span>
             </span>
-          </div>
+          </span>
         </td>
-        <td data-testid="money-act__time" data-label={t('Date')} className="lt-nowrap">
-          <time className="lt-nowrap" dateTime={line.at}>
-            {stamp(line.at, zone)}
-          </time>
+        <td data-testid="money-act__time" data-label={t('Date')} className="app-table__l app-t2">
+          <time dateTime={line.at}>{stamp(line.at, zone)}</time>
         </td>
-        <td data-testid="money-act__amount" data-label={t('Amount')} className="lt-end">
-          <Amount
+        <td data-testid="money-act__amount" data-label={t('Amount')}>
+          <AmountText
             value={lineAmount(line, t, counted || holding ? (up ? '+' : '−') : '')}
             hidden={hidden}
-            className={counted ? AMOUNT_TONE[line.direction] : undefined}
-            data-direction={line.direction}
+            gain={counted && up}
+            direction={line.direction}
           />
         </td>
-        <td data-testid="money-act__status" data-label={t('Status')}>
+        <td data-testid="money-act__status" data-label={t('Status')} className="app-t2">
           {line.state === 'completed' ? (
-            <span data-testid="money-act__done" className="lt-row lt-row-nowrap lt-nowrap">
-              <Check size={14} aria-hidden="true" />
-              {t('Completed')}
-            </span>
+            <span data-testid="money-act__done">{t('Completed')}</span>
           ) : line.state === 'set_aside' ? (
-            <span data-testid="money-act__hold" className="lt-muted lt-nowrap">
-              {t('Set aside')}
-            </span>
+            <span data-testid="money-act__hold">{t('Set aside')}</span>
           ) : line.state === 'cancelled' ? (
             <span>{t('Cancelled')}</span>
           ) : line.state === 'confirming' && line.detail?.kind === 'confirming' ? (
@@ -710,6 +692,8 @@ function LineRow({
     </>
   );
 }
+
+const SOURCE_ICON: Record<SourceLine['source'], IconName> = { wallet: 'money', venue: 'trade', partner: 'pay' };
 
 function partWord(part: FillPartKind, fromHold: boolean, t: T): string {
   if (fromHold) return part === 'paid' ? t('Part paid from hold') : t('Part sold from hold');
@@ -734,12 +718,6 @@ function partWord(part: FillPartKind, fromHold: boolean, t: T): string {
 }
 const OPEN = new Set(['open', 'partially_filled']);
 
-/**
- * An opened venue fill (J-portfolio-03 #4 on the launch model): its order's parts as one group under the venue's own
- * references (fillParts): each fill's legs and fee, and what the venue held for an order it kept on its book and released
- * when it was cancelled. The order is read from the venue by its client id while the group is open, so a cancel shows.
- * From a purchase, a link to the coin bought.
- */
 function FillParts({ id, line, group, t, hidden }: { id: string; line: SourceLine; group: readonly SourceLine[]; t: T; hidden: boolean }) {
   const venue = useVenueApi();
   const owner = useTradingAddress();
@@ -754,33 +732,35 @@ function FillParts({ id, line, group, t, hidden }: { id: string; line: SourceLin
   const bought = line.detail?.kind === 'trade' && line.detail.side === 'buy';
   const multiFill = line.detail?.kind === 'trade' && (line.detail.fills?.length ?? 1) > 1;
   return (
-    <tr data-testid="money-act__parts-row">
+    <tr data-testid="money-act__parts-row" className="app-actparts">
       <td colSpan={4}>
-        <section id={id} data-testid="money-act__parts" aria-label={t('Parts of this order')} className="lt-stack">
-          <h3 className="lt-heading">{t('Parts of this order')}</h3>
+        <section id={id} data-testid="money-act__parts" aria-label={t('Parts of this order')}>
+          <h3 className="app-head app-actpad">{t('Parts of this order')}</h3>
           {!multiFill ? (
-            <p className="lt-hint" data-label="fill-reference">
-              {t('Fill reference')} <code className="lt-mono">{line.ref}</code>
+            <p className="app-pline" data-label="fill-reference">
+              {t('Fill reference')} <code className="app-actmono">{line.ref}</code>
             </p>
           ) : null}
           {order ? (
-            <p className="lt-hint" data-label="order-reference">
-              {t('Order reference')} <code className="lt-mono">{order}</code>
+            <p className="app-pline" data-label="order-reference">
+              {t('Order reference')} <code className="app-actmono">{order}</code>
             </p>
           ) : null}
           {record && OPEN.has(record.status) ? (
-            <p className="lt-hint" data-label="still-held">
+            <p className="app-pline" data-label="still-held">
               {t('Still held', { amount: exact(record.locked), asset: record.lockedAsset })}
             </p>
           ) : null}
-          <table className="lt-table">
+          <table className="app-table">
             <thead>
               <tr>
-                <th scope="col">{t('Part')}</th>
-                <th scope="col">{t('Source reference')}</th>
-                <th scope="col" className="lt-end">
-                  {t('Amount')}
+                <th scope="col" className="app-table__l">
+                  {t('Part')}
                 </th>
+                <th scope="col" className="app-table__l">
+                  {t('Source reference')}
+                </th>
+                <th scope="col">{t('Amount')}</th>
               </tr>
             </thead>
             <tbody>
@@ -791,16 +771,18 @@ function FillParts({ id, line, group, t, hidden }: { id: string; line: SourceLin
                   data-part={part.part}
                   data-from-hold={part.fromHold ? 'yes' : undefined}
                 >
-                  <td data-label={t('Part')}>{partWord(part.part, part.fromHold, t)}</td>
-                  <td data-label={t('Source reference')}>
-                    <code className="lt-mono">{part.fill ?? order ?? ''}</code>
+                  <td data-label={t('Part')} className="app-table__l">
+                    {partWord(part.part, part.fromHold, t)}
                   </td>
-                  <td data-label={t('Amount')} className="lt-end">
-                    <Amount
+                  <td data-label={t('Source reference')} className="app-table__l">
+                    <code className="app-actmono">{part.fill ?? order ?? ''}</code>
+                  </td>
+                  <td data-label={t('Amount')}>
+                    <AmountText
                       value={`${part.up ? '+' : '−'}${exact(part.amount)} ${part.asset}`}
                       hidden={hidden}
-                      className={part.up ? AMOUNT_TONE.in : AMOUNT_TONE.out}
-                      data-direction={part.up ? 'in' : 'out'}
+                      gain={part.up}
+                      direction={part.up ? 'in' : 'out'}
                     />
                   </td>
                 </tr>
@@ -808,9 +790,9 @@ function FillParts({ id, line, group, t, hidden }: { id: string; line: SourceLin
             </tbody>
           </table>
           {bought ? (
-            <a className="lt-button lt-button-secondary" href={coinHref(line.asset, 'simple')}>
-              {t('See {asset} history', { asset: line.asset })}
-            </a>
+            <div className="app-panelkeys">
+              <Door href={coinHref(line.asset, 'simple')}>{t('See {asset} history', { asset: line.asset })}</Door>
+            </div>
           ) : null}
         </section>
       </td>

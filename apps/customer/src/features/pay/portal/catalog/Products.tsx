@@ -1,5 +1,3 @@
-// volt-room: /pay/products/new
-// volt-room: portal:product-new
 import { useState, type ChangeEvent } from 'react';
 import { useBlobUrlLifetime } from '../../../../shared/object-url';
 import { Button, Field } from '@intafaced/ui/lit';
@@ -20,7 +18,6 @@ const productHref = (id: string) => `/pay/products/${encodeURIComponent(id)}`;
 const IMAGE_NOTE_OK = 'lt-note-good';
 const IMAGE_NOTE_BAD = 'lt-callout lt-callout-bad';
 
-/** `/pay/products/new` on the flow template (J-merchant-03): every role reads; the page gates adding. */
 export function ProductNewRoom({ portal }: { portal: PortalApi }) {
   return <FlowRoom need="products.read">{() => <ProductCreate portal={portal} />}</FlowRoom>;
 }
@@ -31,8 +28,6 @@ function ProductCreate({ portal }: { portal: PortalApi }) {
   const rules = useResource((signal) => portal.productImageRules(signal), 'portal:catalog:image-rules');
   const [draft, setDraft] = useState<ProductDraft>(blankProduct);
   const [mode] = useCatalogMode();
-  // One request id per body: a retry of the same product after a lost answer is the same request, and any change to it
-  // is a new one, so the service never sees one id with two different products.
   const { requestId: _unsent, ...body } = productBody(draft, '', mode);
   const request = useBodyRequestId('catalog:product-new', body);
   const [busy, setBusy] = useState(false);
@@ -153,10 +148,6 @@ function ProductCreate({ portal }: { portal: PortalApi }) {
   );
 }
 
-/**
- * The image field: the owner's rule, checked on the picked file before it is sent, then kept by the service at once.
- * Save waits while an upload runs (`onBusy`), so a product is never saved without the picture just picked.
- */
 function ImagePicker({
   portal,
   rules,
@@ -173,7 +164,6 @@ function ImagePicker({
   const { t } = c.useCopy();
   const [note, setNote] = useState<{ ok: boolean; text: string } | null>(null);
   const [busy, setBusyState] = useState(false);
-  // The picked file shows from the browser's own copy; nothing is fetched back to preview it.
   const [preview, setPreview] = useState<string | null>(null);
   useBlobUrlLifetime(preview);
   const setBusy = (value: boolean) => {
@@ -210,8 +200,6 @@ function ImagePicker({
     setBusy(true);
     setNote(null);
     try {
-      // The request id comes from the file's own bytes: sending the same file again after a lost answer is the same
-      // upload, and the service hands back the image it already kept instead of storing a second copy.
       const result = await portal.uploadProductImage({
         requestId: await imageRequestId(file),
         contentType: file.type,

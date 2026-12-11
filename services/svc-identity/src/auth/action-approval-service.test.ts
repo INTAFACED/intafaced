@@ -15,7 +15,6 @@ const routerAuth = {
   accessTtlSeconds: 900,
 };
 
-/** One of the founder pair, signed in, with or without a second factor. */
 async function founder(userId: string, mfa: boolean): Promise<Context> {
   const { token } = await issueAccessToken(
     { userId, sessionId: '44444444-4444-4444-8444-444444444444', scopes: ['identity:write', 'admin:write'], tier: 'none', mfa },
@@ -198,7 +197,6 @@ describe('action-approval source pins', () => {
     const maker = r.createCaller(await founder(A, true));
     const pending = await maker.actionApproval.propose(propose);
     const decision = { approvalId: pending.approvalId, expectedPayloadHash: pending.payloadHash };
-    // A second factor is required to approve or reject.
     const noFactor = r.createCaller(await founder(B, false));
     for (const call of [
       () => noFactor.actionApproval.approve(decision),
@@ -208,14 +206,12 @@ describe('action-approval source pins', () => {
       expect((err as { code?: string }).code).toBe('UNAUTHORIZED');
       expect(((err as { cause?: { code?: string } }).cause ?? {}).code).toBe('mfa.required');
     }
-    // The approver is always the caller: a named confirmer (confirmActorId / confirmOperatorId) is refused, never taken.
     const checker = r.createCaller(await founder(B, true));
     for (const extra of [{ confirmActorId: A }, { confirmOperatorId: A }]) {
       const err = await checker.actionApproval.approve({ ...decision, ...extra } as never).catch((e: unknown) => e);
       expect((err as { code?: string }).code, JSON.stringify(extra)).toBe('BAD_REQUEST');
     }
     await expect(checker.actionApproval.approve(decision)).resolves.toMatchObject({ status: 'APPROVED', approverId: B });
-    // Consuming an approval is a service call: a person's session cannot reach it.
     const consume = {
       approvalId: pending.approvalId,
       actionType: propose.actionType,

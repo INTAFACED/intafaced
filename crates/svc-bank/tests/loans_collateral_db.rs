@@ -1,33 +1,3 @@
-//! Slice `loans` against Postgres: collateral in and out, and the public doors that open, top up, release and seize.
-//! Ports of these TypeScript suites in `services/svc-bank/src/loans/`, each test named after the TypeScript test's
-//! words:
-//!
-//! - `add-collateral-public-door.test.ts`
-//! - `add-collateral-race.db.test.ts`
-//! - `add-collateral-retry-id.test.ts`
-//! - `releasable.test.ts`
-//! - `release-excess-once.test.ts`
-//! - `release-excess-public-door.test.ts`
-//! - `seize-public-door.test.ts`
-//! - `originate-public-door.test.ts`
-//!
-//! A `LoanService` call is the Rust function it became; a router call (`caller(bank)` or HTTP `/trpc/...`) goes
-//! through the bank's door, where both TypeScript routes are one. A `ledger.post` wrapped to time out after it books
-//! is `Book::lose_reply`; one wrapped to hold a post until released is this file's `Gate`. TypeScript's
-//! `Promise.allSettled` is one thread per call, each on its own pooled connection.
-//!
-//! Skipped, because each reads TypeScript source text rather than running the code:
-//! - add-collateral-public-door: "addCollateral loads the loan, then marks, then lockCollateral".
-//! - add-collateral-retry-id: "addCollateral resolves the client event id before nextCollateralSequence and does not
-//!   mint", "lockCollateral re-reads by id and takes MAX+1 under the loan lock, and posts the claimed row sequence",
-//!   "public door requires eventId so omit is not a second loanCollateralLock".
-//! - release-excess-public-door: "releaseExcess loads the loan, then marks, then releaseCollateral".
-//! - seize-public-door: "seize asks for marks before loanLiquidate", "operator door is ops.seizeLoan, not a user
-//!   liquidate".
-//! - originate-public-door: "open asks for marks before loanCollateralLock / loanDraw".
-//!
-//! The behaviour those pins guard is run here instead: no post before the loan and the marks are read (the
-//! `mark_missing` and `loan_not_found` tests), and no second lock when the event id is omitted (the 400 tests).
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -65,11 +35,6 @@ fn kit() -> Option<Kit> {
     Kit::new()
 }
 
-// ---------------------------------------------------------------------------------------------------------------
-// This file's helpers
-
-/// A ledger that holds the first post matching `hold` until released: the TypeScript's wrapped `ledger.post` that
-/// awaits a promise before booking.
 #[derive(Clone)]
 struct Gate {
     inner: loans_kit::Book,
@@ -78,7 +43,6 @@ struct Gate {
 
 #[derive(Default)]
 struct GateState {
-    /// The recipe and the least sequence a held post carries.
     hold: Option<(String, i64)>,
     reached: bool,
     released: bool,
@@ -98,7 +62,6 @@ impl Gate {
         }
     }
 
-    /// Waits until a post is held there.
     fn wait_reached(&self) {
         let (m, cv) = &*self.state;
         let g = m.lock().unwrap();
@@ -117,8 +80,7 @@ impl Gate {
 
 fn sequence_of(input: &Json) -> i64 {
     match input.get("sequence") {
-        #[allow(clippy::cast_possible_truncation, reason = "a whole number")]
-        Some(Json::Number(n)) => *n as i64,
+        Some(Json::Number(n)) => service_kit::json::whole(*n).unwrap_or(-1),
         _ => -1,
     }
 }
@@ -161,12 +123,10 @@ impl Ledger for Gate {
     }
 }
 
-/// A store with room for every racing caller (the kit's holds two connections).
 fn wide_store(k: &Kit) -> Store {
     db::open(&k.db.url, "svc-bank", 12, false).unwrap()
 }
 
-/// The slice's dependencies over another store and ledger.
 fn deps_on<T>(
     k: &Kit,
     store: &Store,
@@ -188,8 +148,6 @@ fn deps_on<T>(
     })
 }
 
-/// `seedOpenLoan`: a 100000 USDT reserve from the payer, `btc` on the borrower, the default product with `f`
-/// applied, and a loan of `collateral` BTC for `principal` USDT opened at `now`.
 fn seed_open_with(
     k: &Kit,
     now: Instant,
@@ -224,8 +182,6 @@ fn seed_open(k: &Kit, now: Instant, btc: &str, collateral: &str) -> service::Ope
     seed_open_with(k, now, btc, collateral, "5000", |_| {}).1
 }
 
-/// The wall clock, with the marks stamped at it: `fixedPriceSource(prices)` with no clock of its own, as the door
-/// tests use (the door reads the wall clock).
 fn live(k: &Kit) -> Instant {
     let now = door::system_now();
     k.prices.stamp(now);
@@ -260,13 +216,11 @@ fn top_up_body(loan: &str, event: Option<&str>, amount: &str) -> Json {
     obj(&f)
 }
 
-/// The door's answer to a borrower's write.
 fn borrower(k: &Kit, path: &str, input: &Json) -> Answer {
     live(k);
     call(&k.door(), BORROWER, RW, path, input)
 }
 
-/// `{ ledgerTxId, sequence }` from a 200.
 fn receipt(a: &Answer) -> (String, i64) {
     let data = a.ok();
     let seq: i64 = s(&data, "sequence").parse().unwrap();
@@ -282,7 +236,6 @@ fn decimal(v: &str) -> bool {
         && frac.is_none_or(|f| !f.is_empty() && f.bytes().all(|b| b.is_ascii_digit()))
 }
 
-/// An operator's approval of `ops.seizeLoan` on this loan, as the door hashes it.
 fn seize_body(k: &Kit, loan: &str) -> Json {
     let approval = k
         .desk
@@ -304,11 +257,6 @@ fn liquidation_rows(k: &Kit, loan: &str) -> i64 {
     ))
 }
 
-// ---------------------------------------------------------------------------------------------------------------
-// add-collateral-public-door.test.ts
-
-// "LoanService.addCollateral refuses missing loan or mark before any post"
-
 #[test]
 fn add_collateral_bank_loan_not_found_no_loan_collateral_locked() {
     let Some(k) = kit() else { return };
@@ -327,8 +275,6 @@ fn add_collateral_bank_mark_missing_no_extra_lock() {
     assert_eq!(code(&e), "bank.mark_missing");
     assert_eq!(locks(&k), before);
 }
-
-// "HTTP /trpc/loans.addCollateral — top-up through ledger-client"
 
 #[test]
 fn add_collateral_refuses_bank_loan_not_found_on_the_public_door_and_posts_nothing() {
@@ -385,10 +331,6 @@ fn add_collateral_with_a_mark_posts_loan_collateral_locked_no_invented_rate() {
     assert_eq!(k.ledger.available(BORROWER, "BTC"), "0");
 }
 
-// ---------------------------------------------------------------------------------------------------------------
-// add-collateral-race.db.test.ts — "collateral top-ups that race on one loan"
-
-/// The race suite's seed: 1000 BTC on the borrower, a 5% product with a minimum of 1, 1 BTC for 100 USDT.
 fn race_seed(k: &mut Kit) -> service::Opened {
     k.settings.payoff_fee = Some("0".to_owned());
     k.settings.payoff_window_minutes = Some("15".to_owned());
@@ -491,12 +433,6 @@ fn different_top_ups_at_once_each_takes_its_own_sequence_and_every_one_locks() {
     );
 }
 
-// ---------------------------------------------------------------------------------------------------------------
-// add-collateral-retry-id.test.ts
-
-// "LoanService.addCollateral — timed-out retry is one lock". Three BTC: one to open, one for the top-up, one left so
-// a buggy retry could post a second lock instead of failing on funds.
-
 #[test]
 fn omit_event_id_refuses_bank_event_id_required_and_posts_nothing() {
     let Some(k) = kit() else { return };
@@ -513,7 +449,6 @@ fn timeout_after_lock_posts_retry_same_event_id_and_amount_one_extra_lock_not_tw
     let o = seed_open(&k, k.now, "3", "1");
     let at_open = locks(&k);
     let event = uuid();
-    // The open's lock is sequence 0 and already booked: the next lock on this loan is the top-up.
     k.ledger.lose_reply(
         &format!("bank.loan.collateral.lock:{}:", o.loan.id),
         Loss::Unknown,
@@ -549,9 +484,6 @@ fn timeout_after_lock_posts_retry_same_event_id_and_amount_one_extra_lock_not_tw
     assert_eq!(k.ledger.available(BORROWER, "BTC"), "1");
 }
 
-/// "two overlapping addCollateral with the same eventId lock once (%s promise is held)": the first call to reach the
-/// ledger is held there with its claim committed; the second claims, finds the row by id, and re-drives the same
-/// idempotent post. The held post is released once either caller completes.
 fn overlapping_same_event(held_first: bool) {
     let Some(k) = kit() else { return };
     let o = seed_open(&k, k.now, "3", "1");
@@ -624,8 +556,6 @@ fn same_event_id_with_a_different_amount_refuses_and_does_not_post_a_second_lock
     assert_eq!(locks(&k), after);
 }
 
-// "HTTP /trpc/loans.addCollateral — retry with the same eventId is one lock"
-
 #[test]
 fn two_http_posts_with_the_same_event_id_and_amount_lock_once() {
     let Some(k) = kit() else { return };
@@ -662,10 +592,6 @@ fn add_collateral_http_without_event_id_is_400() {
     assert_eq!(locks(&k), at_open);
 }
 
-// ---------------------------------------------------------------------------------------------------------------
-// releasable.test.ts — "loans.releasable (BK-loan-05)". The marks are stamped on the wall clock
-// (`fixedPriceSource(marks, () => new Date())`).
-
 fn releasable_of(k: &Kit, user: &str, loan: &str) -> Answer {
     live(k);
     call(
@@ -681,7 +607,6 @@ fn releasable_of(k: &Kit, user: &str, loan: &str) -> Answer {
 fn answers_exactly_what_release_excess_allows_one_unit_more_is_refused_the_amount_itself_posts_then_nothing_is_left()
  {
     let Some(k) = kit() else { return };
-    // TEST figures: 3 BTC at 10000, debt 5000, max LTV 50%, so 1 BTC must stay.
     let now = live(&k);
     let o = seed_open(&k, now, "3", "3");
     let r = releasable_of(&k, BORROWER, &o.loan.id).ok();
@@ -763,16 +688,9 @@ fn releasable_refuses_on_a_pending_loan() {
     assert_eq!(code(&e), "bank.loan_not_drawable");
 }
 
-// ---------------------------------------------------------------------------------------------------------------
-// release-excess-once.test.ts
-
-// "LoanService.releaseExcess — one release, cap held across callers"
-
 #[test]
 fn timeout_after_the_release_posts_retry_same_event_id_and_amount_one_loan_collateral_release() {
     let Some(k) = kit() else { return };
-    // 3 BTC at 10000, debt 5000, max LTV 50%: up to 2 BTC may leave. A second 0.5 still fits the cap, so a fresh
-    // sequence would post again.
     let o = seed_open(&k, k.now, "3", "3");
     let event = uuid();
     k.ledger
@@ -794,8 +712,6 @@ fn timeout_after_the_release_posts_retry_same_event_id_and_amount_one_loan_colla
 #[test]
 fn two_overlapping_releases_of_the_capped_headroom_do_not_both_pass() {
     let Some(k) = kit() else { return };
-    // 2 BTC, debt 5000 at 10000, max LTV 50%. Releasing 1 leaves LTV at the cap. A second 1 leaves nothing pledged.
-    // Each call alone is allowed.
     let o = seed_open(&k, k.now, "2", "2");
     let store = wide_store(&k);
     let gate = Gate::new(&k.ledger, "loanCollateralRelease", 0);
@@ -807,8 +723,6 @@ fn two_overlapping_releases_of_the_capped_headroom_do_not_both_pass() {
                     let r = deps_on(k, st, g, k.now, |d| {
                         service::release_excess(d, id, &uuid(), amt("1"))
                     });
-                    // Releasing before the park starts is safe: the cap decision has already committed with the
-                    // ledger unmoved.
                     g.release();
                     r
                 })
@@ -824,8 +738,6 @@ fn two_overlapping_releases_of_the_capped_headroom_do_not_both_pass() {
     assert_eq!(releases(&k), 1);
     assert_eq!(k.ledger.available(BORROWER, "BTC"), "1");
 }
-
-// "HTTP /trpc/loans.releaseExcess — same event is one release"
 
 #[test]
 fn two_http_posts_with_the_same_event_id_and_amount_release_once() {
@@ -855,11 +767,6 @@ fn release_excess_http_without_event_id_is_400_and_posts_nothing() {
     assert_eq!(releases(&k), 0);
 }
 
-// ---------------------------------------------------------------------------------------------------------------
-// release-excess-public-door.test.ts
-
-// "LoanService.releaseExcess refuses missing loan or mark before any post"
-
 #[test]
 fn release_excess_bank_loan_not_found_no_loan_collateral_released() {
     let Some(k) = kit() else { return };
@@ -877,8 +784,6 @@ fn release_excess_bank_mark_missing_no_release() {
     assert_eq!(code(&e), "bank.mark_missing");
     assert_eq!(releases(&k), 0);
 }
-
-// "HTTP /trpc/loans.releaseExcess — peel through ledger-client"
 
 #[test]
 fn release_excess_refuses_bank_loan_not_found_on_the_public_door_and_posts_nothing() {
@@ -933,15 +838,11 @@ fn release_excess_with_a_mark_posts_loan_collateral_released_no_invented_rate() 
     assert_eq!(k.ledger.available(BORROWER, "BTC"), "1");
 }
 
-// ---------------------------------------------------------------------------------------------------------------
-// seize-public-door.test.ts. The market maker holds 100000 USDT to buy with; the venue is `marketMakerVenue()`.
-
 fn seize_seed(k: &Kit, now: Instant) -> service::Opened {
     k.ledger.seed_market_maker("USDT", "100000");
     seed_open(k, now, "1", "1")
 }
 
-/// The operator door: `ops.seizeLoan` as an `admin:treasury` caller, the risk sweep on.
 fn seize_door(k: &Kit, loan: &str) -> Answer {
     live(k);
     call(
@@ -952,8 +853,6 @@ fn seize_door(k: &Kit, loan: &str) -> Answer {
         &seize_body(k, loan),
     )
 }
-
-// "LoanService.seize refuses a missing mark before any post"
 
 #[test]
 fn seize_bank_mark_missing_no_loan_liquidated() {
@@ -988,15 +887,12 @@ fn refuses_seizure_when_the_quote_asset_differs_from_the_debt_asset_and_posts_no
     assert_eq!(liquidation_rows(&k, &o.loan.id), 0);
 }
 
-// "HTTP /trpc/ops.seizeLoan — seize through ledger-client"
-
 #[test]
 fn refuses_bank_mark_missing_on_the_operator_door_and_posts_nothing() {
     let Some(mut k) = kit() else { return };
     k.settings.risk_sweep_enabled = true;
     let o = seize_seed(&k, k.now);
     k.prices.clear();
-    // The router's caller and the HTTP post are one door here; each carries its own approval.
     for _ in 0..2 {
         let a = seize_door(&k, &o.loan.id);
         assert_eq!(a.0, 412, "{}", a.1.compact());
@@ -1034,10 +930,6 @@ fn with_an_insolvency_mark_posts_loan_liquidated_no_invented_rate() {
     assert!(liq_at > draw_at);
 }
 
-// ---------------------------------------------------------------------------------------------------------------
-// originate-public-door.test.ts
-
-/// `seedProduct`: the reserve, 1 BTC on the borrower, the default product.
 fn seed_product(k: &Kit) -> Product {
     k.fund_reserve("USDT", "100000");
     k.fund(BORROWER, "BTC", "1");
@@ -1051,8 +943,6 @@ fn no_loan_no_post(k: &Kit) {
     assert_eq!(k.ledger.available(BORROWER, "BTC"), "1");
 }
 
-// "LoanService.open refuses a missing mark before any post"
-
 #[test]
 fn open_bank_mark_missing_no_loan_row_no_lock_no_draw() {
     let Some(k) = kit() else { return };
@@ -1063,8 +953,6 @@ fn open_bank_mark_missing_no_loan_row_no_lock_no_draw() {
     no_loan_no_post(&k);
     assert_eq!(k.ledger.available(BORROWER, "USDT"), "0");
 }
-
-// "HTTP /trpc/loans.open — originate through ledger-client"
 
 fn open_body(product: &str, loan: &str) -> Json {
     obj(&[
@@ -1078,7 +966,6 @@ fn open_body(product: &str, loan: &str) -> Json {
 #[test]
 fn open_refuses_bank_mark_missing_on_the_public_door_and_posts_nothing() {
     let Some(mut k) = kit() else { return };
-    // `createBankServices(sql, ledger, history)` with no loan options: no marks and no published origination fee.
     k.settings.origination_fee_bps = None;
     k.prices.clear();
     let p = seed_product(&k);
@@ -1114,12 +1001,6 @@ fn open_with_a_mark_posts_lock_then_draw_no_invented_rate() {
     assert_eq!(k.ledger.available(BORROWER, "BTC"), "0");
 }
 
-// ---------------------------------------------------------------------------------------------------------------
-// #11801: a named release and a closing release on the same loan at once.
-
-/// Run `closing` on its own thread while a named release's claim of 0.1 is in flight under the loan row lock (its row
-/// written at MAX+1, not yet committed). The claim commits only once `closing` is seen waiting on a lock, so the race is
-/// exercised every time. Returns the named release's id, its sequence and what `closing` answered.
 fn beside_a_named_release_in_flight<T: Send>(
     k: &Kit,
     l: &model::Loan,
@@ -1161,7 +1042,6 @@ fn beside_a_named_release_in_flight<T: Send>(
     (named, seq, answer)
 }
 
-/// The release rows of a loan: id, sequence, amount, status, ledger tx.
 fn release_rows(k: &Kit, loan_id: &str) -> Vec<Vec<Option<String>>> {
     k.rows(&format!(
         "SELECT id::text, sequence::text, amount::text, status::text, ledger_tx_id
@@ -1169,8 +1049,6 @@ fn release_rows(k: &Kit, loan_id: &str) -> Vec<Vec<Option<String>>> {
     ))
 }
 
-/// A closing release of what is free beside the in-flight named release waits for the lock and takes the next
-/// sequence: it never lands on the named release's sequence, never adopts its row, and never raises 23505.
 #[test]
 fn a_closing_release_beside_a_named_release_in_flight_takes_the_next_sequence_and_its_own_row() {
     let Some(k) = kit() else { return };
@@ -1187,13 +1065,11 @@ fn a_closing_release_beside_a_named_release_in_flight_takes_the_next_sequence_an
     let seq_text = seq.to_string();
     let next_text = (seq + 1).to_string();
     assert_eq!(rows.len(), 2, "{rows:?}");
-    // The named release's row is untouched: still its own, pending, with no tx.
     assert_eq!(rows[0][0].as_deref(), Some(named.as_str()));
     assert_eq!(rows[0][1].as_deref(), Some(seq_text.as_str()));
     assert_eq!(amt(rows[0][2].as_deref().unwrap()), amt("0.1"));
     assert_eq!(rows[0][3].as_deref(), Some("pending"));
     assert_eq!(rows[0][4], None);
-    // The closing release has its own row at the next sequence, for what was free, settled with its tx.
     assert_eq!(rows[1][1].as_deref(), Some(next_text.as_str()));
     assert_eq!(amt(rows[1][2].as_deref().unwrap()), free);
     assert_eq!(rows[1][3].as_deref(), Some("settled"));
@@ -1207,8 +1083,6 @@ fn a_closing_release_beside_a_named_release_in_flight_takes_the_next_sequence_an
     );
 }
 
-/// A closing release of everything the ledger held, beside the in-flight named release that reserved 0.1 of it,
-/// refuses `bank.loan_collateral_short` once it has the lock: it writes no row and posts nothing.
 #[test]
 fn a_closing_release_of_all_held_beside_a_named_release_in_flight_refuses_collateral_short_and_posts_nothing()
  {
@@ -1230,8 +1104,6 @@ fn a_closing_release_of_all_held_beside_a_named_release_in_flight_refuses_collat
     assert_eq!(k.d(|d| service::collateral_of(d, &l)).unwrap(), held);
 }
 
-/// Two closing releases of everything held, at once on the same loan: one posts, the other refuses
-/// `bank.loan_collateral_short`; one release row, one `loanCollateralRelease`, and the pot is empty, not overdrawn.
 #[test]
 fn two_closing_releases_at_once_one_posts_the_other_refuses_collateral_short() {
     let Some(k) = kit() else { return };

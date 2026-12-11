@@ -1,5 +1,3 @@
-// The shard plan counts what a shard spends on a journey file besides its steps' own time (project-state#4415).
-// Run: node --test tooling/scripts/journey-shards-file-time.test.mjs
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { spawnSync } from 'node:child_process';
@@ -8,9 +6,6 @@ import os from 'node:os';
 import path from 'node:path';
 import { JOURNEY_DIR, journeyFiles, sourceTitles, tapeFiles } from './journey-shards.mjs';
 
-// Pull request run 47566329964 (5 Dec 2026) in small: its shards ran 1.31 times their plan on average, since each file
-// spent about 35 s between and before its steps that no step's duration holds. Here every step takes 60 s and the
-// worker spends another 60 s between each step and the next, as a world restore or a fixture does.
 test("the planner as the workflow calls it counts the time between a file's steps and the entry to each file", () => {
   const files = journeyFiles(JOURNEY_DIR);
   const tape = tapeFiles(JOURNEY_DIR, files);

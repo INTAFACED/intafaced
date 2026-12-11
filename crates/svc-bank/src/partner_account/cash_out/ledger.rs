@@ -1,26 +1,12 @@
-//! The ledger as a cash-out reads and posts it: the available balance, the four recipes a ledger-held cash-out
-//! posts (`withdrawHold`, `withdrawSettle`, `withdrawReverse` and `deposit` from `packages/ledger-client`), and a
-//! look-up by a recipe's idempotency key.
-//!
-//! A cash-out never assembles entries: it names a recipe and its inputs ([`Recipe`]), and svc-ledger builds the entries
-//! from `packages/ledger-client/src/recipes/` on its `postRecipe` door, as every slice posts ([`HttpLedger`], over
-//! `spaces::ports::LedgerHttp`). A door built without the service's environment is handed [`Unwired`], which refuses
-//! every read and post as an opaque failure: what the TypeScript answers with no ledger that answers.
-
 use service_kit::money::{Amount, format_amount};
 
 use crate::errors::Refusal;
 
-/// One recipe of `packages/ledger-client`, named with its inputs. The entries are the recipe's, never built here.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Recipe {
-    /// `withdrawHold`: `available` into this withdrawal's own hold.
     WithdrawHold(Withdrawal),
-    /// `withdrawSettle`: the hold to the rail boundary.
     WithdrawSettle(Withdrawal),
-    /// `withdrawReverse`: the hold back to `available`.
     WithdrawReverse(Withdrawal),
-    /// `deposit`: from the rail boundary into `available`.
     Deposit {
         user_id: String,
         asset_id: String,
@@ -30,7 +16,6 @@ pub enum Recipe {
     },
 }
 
-/// `WithdrawInput` (no fee: a cash-out's hold carries none).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Withdrawal {
     pub user_id: String,
@@ -41,7 +26,6 @@ pub struct Withdrawal {
 }
 
 impl Recipe {
-    /// The recipe's name in `packages/ledger-client/src/recipes/index.ts`.
     pub fn name(&self) -> &'static str {
         match self {
             Recipe::WithdrawHold(_) => "withdrawHold",
@@ -51,7 +35,6 @@ impl Recipe {
         }
     }
 
-    /// The idempotency key the recipe builds.
     pub fn idempotency_key(&self) -> String {
         match self {
             Recipe::WithdrawHold(w) => format!("withdraw.hold:{}", w.withdrawal_id),
@@ -61,7 +44,6 @@ impl Recipe {
         }
     }
 
-    /// The recipe's inputs as its wire names them (amounts as decimal strings).
     pub fn inputs(&self) -> Vec<(&'static str, String)> {
         match self {
             Recipe::WithdrawHold(w) | Recipe::WithdrawSettle(w) | Recipe::WithdrawReverse(w) => {
@@ -90,26 +72,18 @@ impl Recipe {
     }
 }
 
-/// Why a post did not land.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum PostError {
-    /// `InsufficientFundsError`: the account it draws on holds less.
     InsufficientFunds,
-    /// Anything else, as the ledger client throws it.
     Failed(Refusal),
 }
 
-/// What a cash-out asks of svc-ledger (`Pick<LedgerClient, 'post' | 'getTxByKey'>` and `ramps.availableOf`).
 pub trait Ledger: Send + Sync {
-    /// `ledger.balance(userAvailable(userId, assetId)).amount`.
     fn available(&self, user_id: &str, asset_id: &str) -> Result<Amount, Refusal>;
-    /// `ledger.post(recipe)`: the transaction id it booked (the first one, for a key already booked).
     fn post(&self, recipe: &Recipe) -> Result<String, PostError>;
-    /// `ledger.getTxByKey(key)?.id`.
     fn tx_by_key(&self, key: &str) -> Result<Option<String>, Refusal>;
 }
 
-/// No svc-ledger door the Rust bank may post through yet: every read and post fails, as an opaque failure.
 pub struct Unwired;
 
 const UNWIRED: &str = "svc-bank in Rust: no svc-ledger door takes svc-bank's reads and recipes yet";
@@ -128,7 +102,6 @@ impl Ledger for Unwired {
     }
 }
 
-/// svc-ledger over its doors (`balance`, `postRecipe`, `getTxByKey`), signed as svc-bank.
 pub struct HttpLedger(pub Box<dyn crate::spaces::ports::Ledger>);
 
 impl Ledger for HttpLedger {
@@ -174,7 +147,6 @@ mod tests {
     use crate::spaces::ports::{LedgerAccount, LedgerBalance, LedgerTx, PostFailure};
     use service_kit::json::Json;
 
-    /// svc-ledger's recipe door as the post sees it: each call recorded, answered in turn.
     struct Recipes(
         Arc<Mutex<Vec<(String, String, String)>>>,
         Mutex<Vec<Result<&'static str, PostFailure>>>,
@@ -210,7 +182,6 @@ mod tests {
     }
 
     #[test]
-    #[allow(clippy::unwrap_used, reason = "a test: a failure is the point")]
     fn a_cash_out_posts_its_recipe_by_name_and_key_and_keeps_a_short_balance_apart() {
         let calls = Arc::new(Mutex::new(Vec::new()));
         let ledger = HttpLedger(Box::new(Recipes(

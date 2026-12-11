@@ -14,11 +14,6 @@ import type { PinnedPostRequest, WebhookTransport } from './webhook-pinned-post.
 import type { WebhookResolver } from './webhook-url-guard.js';
 import { ageWebhookDelivery } from './webhook-test-age.js';
 
-/**
- * J-developer-10 on the durable store: subscriptions filter the fan-out, every attempt is journalled with the row's
- * new state, an overlapping roll signs twice, and an `unknown` outcome keeps its lease against a second worker.
- */
-
 const here = dirname(fileURLToPath(import.meta.url));
 const drizzleDir = join(here, '..', 'drizzle');
 const migrations = readdirSync(drizzleDir)
@@ -203,7 +198,6 @@ describe('merchant webhook attempts on Postgres (J-developer-10)', () => {
     expect(movedAttempt!.started_at.getTime()).toBe(attempt!.started_at.getTime() - 30_000);
     expect(movedAttempt!.finished_at.getTime()).toBe(attempt!.finished_at.getTime() - 30_000);
 
-    // Delivered, unknown, or not a delivery id: nothing to age. The delivered row and its attempt keep their times.
     const [deliveredAttempt] = await attemptsOf(delivered!.id);
     expect(await age(delivered!.id, 30_000)).toBeNull();
     expect(await age(randomUUID(), 30_000)).toBeNull();

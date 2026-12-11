@@ -1,9 +1,5 @@
 import { z } from 'zod';
 
-/**
- * The one trading write this browser sent and has not yet seen settled, kept in local storage under the person's key so
- * a reload or another tab reads it back rather than sending it again. Not a service answer: only this browser writes it.
- */
 const markerSchema = z.object({
   kind: z.string(),
   id: z.string(),

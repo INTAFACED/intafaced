@@ -1,8 +1,6 @@
 import { defineCopy } from '../../../shared/i18n';
 
-// Send extras, Receive, Request, Bill pay and Send globally. Plain money words; no internal terms.
 const en = {
-  // Tabs and page lines
   tabRequest: 'Request',
   tabBills: 'Bills',
   tabGlobal: 'Global',
@@ -10,13 +8,11 @@ const en = {
   taglineBills: 'Pay a bill from your account.',
   taglineGlobal: 'Send money to a bank account abroad.',
   moreWaysToPay: 'More ways to pay',
-  // Send: people and notes
   recent: 'Recent',
   note: 'Note (optional)',
   notePlaceholder: 'What is it for?',
   noteHint: 'The person you pay sees this note too.',
   noteRow: 'Note',
-  // Send: published limits and fee
   termsChecking: 'Checking your limits…',
   termsFee: 'Fee: {fee} {asset}',
   termsNoFee: 'No fee',
@@ -36,12 +32,10 @@ const en = {
   termsBlockUnavailable: 'Limits not checked',
   termsFeeRow: 'Fee',
   termsLeftRow: 'Left today after this',
-  // Send: filled in from a payment link
   requestBanner: 'Their note: “{note}”',
   requestBannerPlain: 'This payment was filled in from a link. Check every detail before you send.',
   requestAssetMissing: 'This request asks for {asset}, which you can’t send right now. Pick another asset.',
   requestAmountTooLarge: 'The amount in this request is more than you have available. Enter an amount you can send.',
-  // Send: receipt
   receiptTitle: 'Payment sent',
   receiptTo: 'To',
   receiptFrom: 'From',
@@ -52,7 +46,6 @@ const en = {
   receiptCopied: 'Receipt copied',
   receiptCopyFailed: 'We couldn’t copy the receipt. Select the text and copy it yourself.',
   sendAgain: 'Send again',
-  // Receive
   scanToPay: 'Scan to pay you',
   qrLabel: 'QR code for your payment link',
   qrFailed: 'The QR code couldn’t be made. Use the link instead.',
@@ -71,7 +64,6 @@ const en = {
   share: 'Share',
   shareTitle: 'Pay me on INTAFACED',
   requestAnAmount: 'Request an amount',
-  // Request
   reqIntro: 'Make a payment link for an amount. Send it, or show the QR code. They open it and pay you.',
   reqAsset: 'Asset to request',
   reqAmount: 'Amount to request',

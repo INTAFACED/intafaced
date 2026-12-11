@@ -1,4 +1,3 @@
-// volt-room: /uc/account
 import { useRef, useState, type FormEvent } from 'react';
 import { Button, EmptyState, Field } from '@intafaced/ui/lit';
 import { SettingsTemplate, Sheet } from '@intafaced/ui/lit/templates';
@@ -61,7 +60,6 @@ type Receipt = {
 };
 const emptyJournal: SubaccountJournal = { records: [], failed: false };
 
-/** A known create refusal in this page's words; any other refusal in the service's own words. */
 function RefusalSentence({ receipt }: { receipt: Receipt }) {
   const { t } = copy.useCopy();
   const key = createRefusalKey(receipt.answer);
@@ -69,7 +67,6 @@ function RefusalSentence({ receipt }: { receipt: Receipt }) {
   return receipt.answer.ok ? null : <p lang="und">{receipt.answer.message}</p>;
 }
 
-/** Copies `value` to the clipboard and says so for two seconds. The value is shown by the caller, never changed here. */
 function CopyButton({ value, label }: { value: string; label?: string }) {
   const { t } = accountScreenCopy.useCopy();
   const [state, setState] = useState<'idle' | 'done' | 'failed'>('idle');
@@ -101,7 +98,6 @@ export function Account() {
   const { t, Copy, languageFor, requestedLocale } = copy.useCopy();
   const identity = useIdentity(api, userId);
   const { timeZone } = usePreferences();
-  // Strategy subaccounts are a blocked feature (feature-registry.ts): the cards show and refuse honestly; only a row marked hidden would drop them.
   const showSubaccounts = featureById('strategy-subaccounts')?.status !== 'hidden';
   const [limit, setLimit] = useState(50),
     [label, setLabel] = useState(''),
@@ -351,7 +347,6 @@ export function Account() {
                   <section id="subaccounts" data-testid="subaccounts__list" aria-labelledby="subaccount-list-heading">
                     <header>
                       <h2 id="subaccount-list-heading">{t('list')}</h2>
-                      {/* Its own row that wraps: beside the title, a phone squeezed the buttons until their words spilled. */}
                       <div className="lt-actions">
                         <Button tone="primary" disabled={blocked('create')} onClick={jump}>
                           {t('new')}
@@ -374,7 +369,6 @@ export function Account() {
                       <EmptyState title={t('empty')} body={t('emptyBody')} />
                     ) : (
                       <>
-                        {/* J-copy-bots-otc-01 finds a subaccount by its `subaccounts__row` test id. */}
                         <ul aria-label={t('list')}>
                           {resource.data.map((row) => (
                             <li data-testid="subaccounts__row" key={row.id}>

@@ -1,20 +1,3 @@
-/**
- * What one follow actually produced. Money is exact decimal strings, grouped
- * by quote asset. Nothing is summed across assets. This read does not charge
- * and does not link a fee to P&L.
- *
- * P&L method (D-138): weighted average cost, per market, then added within
- * one quote asset. Opening buys set
- *   average = (old quantity × old average + fill quantity × fill price) / new quantity
- * with half-up division, the ledger's explicit rounding. A reducing sell
- * realises (fill price − average) × quantity, then subtracts that fill's fee
- * when the fee is already in the quote asset. The fee lines stay separate;
- * the subtraction is the stated rule, so the room does not net them again.
- * Unrealised = (mark − average) × open quantity, summed across markets that
- * share the quote asset. Each mark has to pass `acceptableForAlgo`
- * (algo/mark-gate.ts). A missing or stale mark nulls only that quote asset's
- * unrealised figure, reason `trade.mark_unavailable`.
- */
 import type { Sql } from 'postgres';
 import { z } from 'zod';
 import { add, div, formatAmount, mul, parseAmount, sub, type Amount } from '@intafaced/ledger-client';
@@ -24,13 +7,13 @@ import type { CopyFollow } from './follows.js';
 
 export const TRADE_MARK_UNAVAILABLE = 'trade.mark_unavailable' as const;
 export const FEE_LOOKUP_UNWIRED = 'fee_lookup_unwired' as const;
-export const PNL_NO_POSITION = 'pnl_no_position' as const;
-export const PNL_PER_QUOTE_ASSET = 'per_quote_asset' as const;
-export const LEADER_SHARE_UNSET = 'leader_share_unset' as const;
-export const FEE_ROW_MISSING = 'fee_row_missing' as const;
-export const FEE_ASSET_NOT_QUOTE = 'fee_asset_not_quote' as const;
-export const PNL_FEE_ASSET_UNCONVERTED = 'pnl_fee_asset_unconverted' as const;
-export const PNL_SHORT_UNSET = 'pnl_short_unset' as const;
+const PNL_NO_POSITION = 'pnl_no_position' as const;
+const PNL_PER_QUOTE_ASSET = 'per_quote_asset' as const;
+const LEADER_SHARE_UNSET = 'leader_share_unset' as const;
+const FEE_ROW_MISSING = 'fee_row_missing' as const;
+const FEE_ASSET_NOT_QUOTE = 'fee_asset_not_quote' as const;
+const PNL_FEE_ASSET_UNCONVERTED = 'pnl_fee_asset_unconverted' as const;
+const PNL_SHORT_UNSET = 'pnl_short_unset' as const;
 export const QUOTE_ASSET_UNSET = 'quote_asset_unset' as const;
 export const VENUE_RESULT_UNAVAILABLE = 'trade.venue_result_unavailable' as const;
 
@@ -155,26 +138,23 @@ interface MarketPosition {
   reason: string | null;
 }
 
-export const EMPTY_FOLLOW_RESULT_MONEY: Pick<
-  FollowResult,
-  | 'tradingFee'
-  | 'tradingFeeReason'
-  | 'leaderShare'
-  | 'leaderShareReason'
-  | 'realisedPnl'
-  | 'realisedPnlReason'
-  | 'unrealisedPnl'
-  | 'unrealisedPnlReason'
-> = {
-  tradingFee: '0',
-  tradingFeeReason: null,
-  leaderShare: '0',
-  leaderShareReason: null,
-  realisedPnl: null,
-  realisedPnlReason: PNL_NO_POSITION,
-  unrealisedPnl: null,
-  unrealisedPnlReason: PNL_NO_POSITION,
-};
+export function emptyFollowResult(followId: string, rejects: number): FollowResult {
+  return {
+    followId,
+    mirroredOrders: 0,
+    fills: 0,
+    rejects,
+    tradingFee: '0',
+    tradingFeeReason: null,
+    leaderShare: '0',
+    leaderShareReason: null,
+    realisedPnl: null,
+    realisedPnlReason: PNL_NO_POSITION,
+    unrealisedPnl: null,
+    unrealisedPnlReason: PNL_NO_POSITION,
+    assets: [],
+  };
+}
 
 export function unavailableFollowResult(input: {
   readonly followId: string;
@@ -201,9 +181,7 @@ export function unavailableFollowResult(input: {
 }
 
 export interface FollowResultFigure {
-  /** Realised plus unrealised inside the one quote asset, or `0` when there is no position. */
   readonly figure: string | null;
-  /** The input that is missing when `figure` is null. Never a guessed number. */
   readonly missing: string | null;
 }
 
@@ -211,15 +189,6 @@ function isBlockingReason(reason: string | null): boolean {
   return reason !== null && reason !== PNL_NO_POSITION && reason !== PNL_PER_QUOTE_ASSET;
 }
 
-/**
- * One result figure for the drawdown and loss stops.
- *
- * No mirrors and no failure reason: `0` (there is no P&L yet, and that is not a missing method).
- * Non-empty activity with no asset lines, or an unavailable/unset reason, fails closed — never `0`.
- * One quote asset with both realised and unrealised: their exact sum.
- * A null leg (no fresh mark, unwired fee, more than one quote asset) stays
- * null and names the reason. Assets are not added together.
- */
 export function followResultFigure(result: FollowResult): FollowResultFigure {
   if (result.assets.length === 0) {
     if (
@@ -297,10 +266,6 @@ export async function readFollowResult(sql: Sql, follow: CopyFollow, ports: Foll
      ORDER BY f.ts ASC, f.id ASC
   `;
 
-  if (meta.plans.length === 0 && placed.length === 0 && fills.length === 0 && meta.shares.length === 0) {
-    return { followId, mirroredOrders: 0, fills: 0, rejects: meta.rejects, ...EMPTY_FOLLOW_RESULT_MONEY, assets: [] };
-  }
-
   const marketByLeaderFill = new Map(meta.plans.map((plan) => [plan.fillId, plan.marketId]));
   const leaderFillByOrder = new Map(placed.map((row) => [row.order_id, row.fill_id]));
   const markets = new Map<string, FollowResultMarket>();
@@ -351,9 +316,7 @@ export async function computeFollowResult(input: {
   readonly feePortWired: boolean;
 }): Promise<FollowResult> {
   const { followId, plans, placed, fills, shares, rejects, markets, ports, feePortWired } = input;
-  if (plans.length === 0 && placed.length === 0 && fills.length === 0 && shares.length === 0) {
-    return { followId, mirroredOrders: 0, fills: 0, rejects, ...EMPTY_FOLLOW_RESULT_MONEY, assets: [] };
-  }
+  if (plans.length === 0 && placed.length === 0 && fills.length === 0 && shares.length === 0) return emptyFollowResult(followId, rejects);
 
   const marketByLeaderFill = new Map(plans.map((plan) => [plan.fillId, plan.marketId]));
   const quoteOf = (marketId: string | null | undefined): string | null => (marketId ? (markets.get(marketId)?.quoteAsset ?? null) : null);
@@ -396,10 +359,9 @@ export async function computeFollowResult(input: {
     }
   }
 
-  const sharesByAsset = new Map<string, { amount: Amount; skipped: string[]; any: boolean }>();
+  const sharesByAsset = new Map<string, { amount: Amount; skipped: string[] }>();
   for (const share of shares) {
-    const bucket = sharesByAsset.get(share.assetId) ?? { amount: 0n, skipped: [], any: false };
-    bucket.any = true;
+    const bucket = sharesByAsset.get(share.assetId) ?? { amount: 0n, skipped: [] };
     if (share.settled) bucket.amount = add(bucket.amount, share.cappedLeaderShare);
     if (share.skippedReason) bucket.skipped.push(share.skippedReason);
     sharesByAsset.set(share.assetId, bucket);
@@ -424,20 +386,53 @@ export async function computeFollowResult(input: {
   const assets: FollowResultAsset[] = [];
   for (const quoteAsset of [...quotes].sort()) {
     const assetMarkets = [...markets.entries()].filter(([, info]) => info.quoteAsset === quoteAsset).map(([market]) => market);
-    assets.push(
-      await assetLine({
-        quoteAsset,
-        markets: assetMarkets,
-        baseOf,
-        fillsByMarket,
-        feeByFill,
-        feePortWired,
-        mirroredOrders: ordersByQuote.get(quoteAsset) ?? 0,
-        share: sharesByAsset.get(quoteAsset) ?? null,
-        ports,
-        quoteUnset,
-      }),
-    );
+    const assetFills = assetMarkets.flatMap((market) => fillsByMarket.get(market) ?? []);
+    let tradingFeeReason: string | null = feePortWired ? null : FEE_LOOKUP_UNWIRED;
+    let feeSum = 0n;
+    for (const fill of tradingFeeReason ? [] : assetFills) {
+      const fee = feeByFill.get(fill.id);
+      if (!fee || (fee.amount > 0n && fee.asset !== quoteAsset)) {
+        tradingFeeReason = fee ? FEE_ASSET_NOT_QUOTE : FEE_ROW_MISSING;
+        break;
+      }
+      feeSum = add(feeSum, fee.amount);
+    }
+
+    let realised = 0n;
+    let realisedReason: string | null = null;
+    let unrealised = 0n;
+    let unrealisedReason: string | null = null;
+    let open = false;
+    for (const market of assetMarkets) {
+      const position = walkMarket(fillsByMarket.get(market) ?? [], feeByFill, baseOf(market), quoteAsset, feePortWired);
+      if (position.reason) realisedReason = position.reason;
+      else realised = add(realised, position.realised);
+      if (position.qty === 0n) continue;
+      open = true;
+      if (unrealisedReason) continue;
+      const mark = ports.lookupMark ? await ports.lookupMark(market) : null;
+      if (!mark || !acceptableForAlgo(mark, ports.now, ports.markPolicy ?? DEFAULT_ALGO_MARK_POLICY).ok) {
+        unrealisedReason = TRADE_MARK_UNAVAILABLE;
+        continue;
+      }
+      unrealised = add(unrealised, mul(sub(mark.price, position.avg), position.qty, 'half-up'));
+    }
+
+    const share = sharesByAsset.get(quoteAsset);
+    assets.push({
+      quoteAsset,
+      tradingFee: tradingFeeReason ? null : formatAmount(feeSum),
+      tradingFeeReason,
+      leaderShare: share ? formatAmount(share.amount) : null,
+      leaderShareReason: share ? null : LEADER_SHARE_UNSET,
+      leaderShareSkippedReasons: [...new Set(share?.skipped ?? [])].sort(),
+      mirroredOrders: ordersByQuote.get(quoteAsset) ?? 0,
+      fills: assetFills.length,
+      realisedPnl: realisedReason ? null : formatAmount(realised),
+      realisedPnlReason: realisedReason ?? (quoteUnset && assetFills.length === 0 ? QUOTE_ASSET_UNSET : null),
+      unrealisedPnl: !open ? '0' : unrealisedReason ? null : formatAmount(unrealised),
+      unrealisedPnlReason: open ? unrealisedReason : null,
+    });
   }
 
   return {
@@ -457,92 +452,6 @@ export async function computeFollowResult(input: {
   };
 }
 
-async function assetLine(input: {
-  quoteAsset: string;
-  markets: readonly string[];
-  baseOf: (market: string) => string | null;
-  fillsByMarket: ReadonlyMap<string, readonly FollowResultFill[]>;
-  feeByFill: ReadonlyMap<string, { asset: string; amount: Amount } | null>;
-  feePortWired: boolean;
-  mirroredOrders: number;
-  share: { amount: Amount; skipped: string[]; any: boolean } | null;
-  ports: FollowResultPorts;
-  quoteUnset: boolean;
-}): Promise<FollowResultAsset> {
-  const fills = input.markets.flatMap((market) => input.fillsByMarket.get(market) ?? []);
-  let tradingFee: string | null = fills.length === 0 ? '0' : null;
-  let tradingFeeReason: string | null = fills.length === 0 ? null : null;
-  if (!input.feePortWired) {
-    tradingFee = null;
-    tradingFeeReason = FEE_LOOKUP_UNWIRED;
-  } else if (fills.length > 0) {
-    let sum = 0n;
-    let reason: string | null = null;
-    for (const fill of fills) {
-      const fee = input.feeByFill.get(fill.id);
-      if (!fee) {
-        reason = FEE_ROW_MISSING;
-        break;
-      }
-      if (fee.amount > 0n && fee.asset !== input.quoteAsset) {
-        reason = FEE_ASSET_NOT_QUOTE;
-        break;
-      }
-      sum = add(sum, fee.amount);
-    }
-    tradingFee = reason ? null : formatAmount(sum);
-    tradingFeeReason = reason;
-  }
-
-  let realised = 0n;
-  let realisedReason: string | null = null;
-  let unrealised = 0n;
-  let unrealisedReason: string | null = null;
-  let open = false;
-  for (const market of input.markets) {
-    const position = walkMarket(
-      input.fillsByMarket.get(market) ?? [],
-      input.feeByFill,
-      input.baseOf(market),
-      input.quoteAsset,
-      input.feePortWired,
-    );
-    if (position.reason) realisedReason = position.reason;
-    else realised = add(realised, position.realised);
-    if (position.qty === 0n) continue;
-    open = true;
-    if (unrealisedReason) continue;
-    if (!input.ports.lookupMark) {
-      unrealisedReason = TRADE_MARK_UNAVAILABLE;
-      continue;
-    }
-    const mark = await input.ports.lookupMark(market);
-    const gate = mark
-      ? acceptableForAlgo(mark, input.ports.now, input.ports.markPolicy ?? DEFAULT_ALGO_MARK_POLICY)
-      : { ok: false as const };
-    if (!mark || !gate.ok) {
-      unrealisedReason = TRADE_MARK_UNAVAILABLE;
-      continue;
-    }
-    unrealised = add(unrealised, mul(sub(mark.price, position.avg), position.qty, 'half-up'));
-  }
-
-  return {
-    quoteAsset: input.quoteAsset,
-    tradingFee,
-    tradingFeeReason,
-    leaderShare: input.share?.any ? formatAmount(input.share.amount) : null,
-    leaderShareReason: input.share?.any ? null : LEADER_SHARE_UNSET,
-    leaderShareSkippedReasons: [...new Set(input.share?.skipped ?? [])].sort(),
-    mirroredOrders: input.mirroredOrders,
-    fills: fills.length,
-    realisedPnl: realisedReason ? null : formatAmount(realised),
-    realisedPnlReason: realisedReason ?? (input.quoteUnset && fills.length === 0 ? QUOTE_ASSET_UNSET : null),
-    unrealisedPnl: !open ? '0' : unrealisedReason ? null : formatAmount(unrealised),
-    unrealisedPnlReason: open ? unrealisedReason : null,
-  };
-}
-
 function walkMarket(
   fills: readonly FollowResultFill[],
   feeByFill: ReadonlyMap<string, { asset: string; amount: Amount } | null>,
@@ -554,8 +463,7 @@ function walkMarket(
   let avg = 0n;
   let realised = 0n;
   for (const fill of fills) {
-    const price = fill.price;
-    const size = fill.qty;
+    const { price, qty: size } = fill;
     if (fill.side === 'buy') {
       const fillCost = mul(size, price, 'half-up');
       const fee = feePortWired ? feeByFill.get(fill.id) : null;
@@ -573,14 +481,12 @@ function walkMarket(
     if (size > qty) return { qty, avg, realised, reason: PNL_SHORT_UNSET };
     const gross = mul(sub(price, avg), size, 'half-up');
     qty = sub(qty, size);
-    const flat = qty === 0n;
-    if (flat) avg = 0n;
+    if (qty === 0n) avg = 0n;
     if (!feePortWired) return { qty, avg, realised, reason: FEE_LOOKUP_UNWIRED };
     const fee = feeByFill.get(fill.id);
     if (!fee) return { qty, avg, realised, reason: FEE_ROW_MISSING };
     if (fee.amount > 0n && fee.asset !== quoteAsset) return { qty, avg, realised, reason: PNL_FEE_ASSET_UNCONVERTED };
     realised = sub(add(realised, gross), fee.amount);
-    if (flat) avg = 0n;
   }
   return { qty, avg, realised, reason: null };
 }

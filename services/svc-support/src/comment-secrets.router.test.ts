@@ -9,11 +9,6 @@ import { MemorySupportStore } from './store.js';
 import { SupportService } from './support-service.js';
 import { MemoryLifecycleBook } from './ticket-lifecycle.js';
 
-/**
- * J-support-public-20 #5: a reply or a staff-only note that holds a card number or a recovery phrase is refused by its
- * code through the router, from the customer and from the desk, and no comment is stored.
- */
-
 const authConfig = {
   secret: 'a-support-comment-secrets-test-secret-long-enough',
   issuer: 'intafaced',
@@ -91,7 +86,6 @@ describe('a comment holding a secret is refused and nothing is stored', () => {
       );
     }
     expect(await store.listComments(ticketId)).toHaveLength(0);
-    // A plain reply still goes through.
     expect(await code(customer.comment({ ticketId, body: 'TEST my card was declined again', clientRequestId: 'c:plain' }))).toBe('ok');
     expect(await store.listComments(ticketId)).toHaveLength(1);
   });

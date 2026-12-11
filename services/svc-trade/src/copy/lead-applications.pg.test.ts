@@ -1,9 +1,3 @@
-/**
- * Applying to lead and the founders' lead desk on Postgres (CB-copy-12, CB-ops-01, J-copy-bots-otc-10): one open
- * application per person, the queue oldest first, approving refuses while the criteria are unset, approval needs a
- * second founder's approval bound to the application and lists the applicant once, a rejection keeps its reason for
- * the applicant, and every refusal writes nothing. TEST people and TEST names only.
- */
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { TestDatabase } from '@intafaced/db';
 import { principalFor } from '../spot/testing.js';
@@ -51,7 +45,6 @@ beforeEach(async () => {
 let tick = Date.parse('2026-10-29T00:00:00.000Z');
 const now = () => new Date((tick += 1_000));
 
-/** The lead conditions a harness applies under; by default every applicant meets them (TEST figures). */
 interface Conditions {
   minVenueUsdc?: bigint | null;
   following?: (userId: string) => Promise<LeadFollowing | null>;
@@ -71,7 +64,6 @@ function harness(reapplyWaitSeconds: number | null = null, conditions: Condition
   return { approvals, desk: new LeadDesk({ sql: sql(), approvals, directory, now, reapplyWaitSeconds, ...c }) };
 }
 
-/** Founder A files identity's approval and records it; founder B approves it there. */
 function fileApproval(approvals: MemoryApprovalBook, applicationId: string, displayName: string, minTrackRecordDays: number, id: string) {
   approvals.put({
     approvalId: id,
@@ -140,7 +132,6 @@ describe('lead applications', () => {
     expect(waiting).toMatchObject({ status: 'awaiting_second', proposedBy: FOUNDER_A });
     expect(await desk.mine(customer(ALICE))).toMatchObject({ state: 'under_review' });
 
-    // The proposer cannot confirm their own approval.
     await expect(
       desk.approve(founder(FOUNDER_A), { applicationId: a.applicationId, approvalId: 'appr-1', operationId: 'op-appr-1' }),
     ).rejects.toMatchObject({ code: 'approval_mismatch' });
@@ -185,7 +176,6 @@ describe('lead applications', () => {
     const [row] = await sql()<Array<{ status: string }>>`SELECT status FROM trade.copy_lead_applications WHERE id = ${a.applicationId}`;
     expect(row?.status).toBe('awaiting_second');
 
-    // A founder files a new approval for the criteria in force; it replaces the stale one, and only it is consumed.
     fileApproval(approvals, a.applicationId, 'TEST lead a', 30, 'appr-2');
     expect(await desk.propose(founder(FOUNDER_A), { applicationId: a.applicationId, approvalId: 'appr-2' })).toMatchObject({
       status: 'awaiting_second',
@@ -204,7 +194,6 @@ describe('lead applications', () => {
     const a = await desk.apply(customer(ALICE), { displayName: 'TEST lead a' });
     await desk.setCriteria(founder(FOUNDER_A), { minTrackRecordDays: 30, clientRequestId: 'crit-1' });
     fileApproval(approvals, a.applicationId, 'TEST lead a', 30, 'appr-1');
-    // Spent by another consumer before this desk confirms it.
     const payload = payloadHash(
       leadApprovalPayload({ applicationId: a.applicationId, displayName: 'TEST lead a', minTrackRecordDays: 30 }),
     );
@@ -229,7 +218,6 @@ describe('lead applications', () => {
     const { desk, approvals } = harness();
     const a = await desk.apply(customer(ALICE), { displayName: 'TEST lead a' });
     await desk.setCriteria(founder(FOUNDER_A), { minTrackRecordDays: 30, clientRequestId: 'crit-1' });
-    // Identity: A filed, B approved. Here B attaches it and A confirms, so B would be both approver and proposer.
     fileApproval(approvals, a.applicationId, 'TEST lead a', 30, 'appr-1');
     await desk.propose(founder(FOUNDER_B), { applicationId: a.applicationId, approvalId: 'appr-1' });
     await expect(
@@ -237,7 +225,6 @@ describe('lead applications', () => {
     ).rejects.toMatchObject({ code: 'approval_mismatch' });
     expect(await desk.leads(reader())).toEqual([]);
     expect(await desk.mine(customer(ALICE))).toMatchObject({ state: 'under_review' });
-    // A newly filed approval, attached by the founder who filed it, lists the lead.
     fileApproval(approvals, a.applicationId, 'TEST lead a', 30, 'appr-2');
     await desk.propose(founder(FOUNDER_A), { applicationId: a.applicationId, approvalId: 'appr-2' });
     await desk.approve(founder(FOUNDER_B), { applicationId: a.applicationId, approvalId: 'appr-2', operationId: 'op-appr-2' });
@@ -248,7 +235,6 @@ describe('lead applications', () => {
   it('never lists again someone already in the leader directory, so a suspension stands', async () => {
     const { desk, approvals } = harness();
     const directory = sqlLeaderDirectory(sql(), { now, feeShareLaw: { published: false } });
-    // ALICE applies, then an operator lists and suspends her directly in the directory.
     const a = await desk.apply(customer(ALICE), { displayName: 'TEST lead a' });
     const listed = await directory.upsertListing(founder(FOUNDER_A), {
       clientRequestId: 'op-list-alice',
@@ -271,7 +257,6 @@ describe('lead applications', () => {
     ).rejects.toMatchObject({ code: 'trade.copy_lead_already_leading' });
     expect(await desk.leads(reader())).toEqual([expect.objectContaining({ leaderRef: listed.leaderRef, state: 'suspended' })]);
 
-    // BOB is in the directory without an application: applying refuses, and nothing is written.
     await directory.upsertListing(founder(FOUNDER_A), {
       clientRequestId: 'op-list-bob',
       leaderUserId: BOB,
@@ -294,7 +279,6 @@ describe('lead applications', () => {
     const rejected = await desk.reject(founder(FOUNDER_A), { applicationId: a.applicationId, reason: 'TEST: track record too short' });
     expect(rejected).toMatchObject({ status: 'rejected', reason: 'TEST: track record too short' });
     expect(await desk.mine(customer(ALICE))).toMatchObject({ state: 'disapproved', reason: 'TEST: track record too short' });
-    // The decision and its audit row are one step, under the decision's business key, once.
     const decided = (await desk.audit(reader())).filter((r) => r.key === `copy.ops.decide:${a.applicationId}:reject`);
     expect(decided).toEqual([
       expect.objectContaining({ action: 'copy_lead.reject', subject: a.applicationId, reason: 'TEST: track record too short' }),
@@ -303,7 +287,6 @@ describe('lead applications', () => {
     await expect(desk.reject(founder(FOUNDER_A), { applicationId: a.applicationId, reason: 'TEST other reason' })).rejects.toMatchObject({
       code: 'trade.copy_lead_application_decided',
     });
-    // Applying again waits on the owner's re-apply wait, which is not set: refused by name, and nothing is written.
     await expect(desk.apply(customer(ALICE), { displayName: 'TEST lead a' })).rejects.toMatchObject({
       code: 'trade.copy_lead_reapply_wait_unset',
     });
@@ -316,23 +299,19 @@ describe('lead applications', () => {
     await desk.reject(founder(FOUNDER_A), { applicationId: a.applicationId, reason: 'TEST: track record too short' });
     const [decision] = (await desk.audit(reader())).filter((r) => r.key === `copy.ops.decide:${a.applicationId}:reject`);
     const decided = await desk.mine(customer(ALICE));
-    // The applicant reads the reason and the time the wait ends: the decision plus the owner's 30 seconds.
     expect(decided).toMatchObject({ state: 'disapproved', reason: 'TEST: track record too short' });
     expect(Date.parse(decided!.reapplyAfter!) - Date.parse(decision!.at)).toBe(30_000);
-    // Inside the wait: refused by the wait's code, naming when it ends, and nothing is written.
     await expect(desk.apply(customer(ALICE), { displayName: 'TEST lead a again' })).rejects.toMatchObject({
       code: 'trade.copy_lead_reapply_wait',
       message: `You may apply again after ${decided!.reapplyAfter}`,
     });
     expect(await desk.mine(customer(ALICE))).toEqual(decided);
     expect((await desk.queue(reader())).applications).toEqual([]);
-    // The clock reaches the end of the wait: a new application, waiting in the queue; the rejected one keeps its reason.
     tick = Date.parse(decided!.reapplyAfter!) - 1_000;
     const again = await desk.apply(customer(ALICE), { displayName: 'TEST lead a again' });
     expect(again).toMatchObject({ state: 'submitted', displayName: 'TEST lead a again', reason: null, reapplyAfter: null });
     expect(again.applicationId).not.toBe(a.applicationId);
     expect((await desk.queue(reader())).applications.map((x) => [x.id, x.status])).toEqual([[again.applicationId, 'pending']]);
-    // The same submit again answers the open application; it is not a third row.
     expect(await desk.apply(customer(ALICE), { displayName: 'TEST lead a again' })).toEqual(again);
     const rows = await sql()<Array<{ status: string; reason: string | null }>>`
       SELECT status, reason FROM trade.copy_lead_applications WHERE user_id = ${ALICE} ORDER BY created_at`;

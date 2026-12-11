@@ -35,7 +35,6 @@ export interface ActivityItem {
   readonly detail: Record<string, string>;
 }
 
-/** Keep allowlisted detail. Mask a destination if one was selected. Never copy the raw ref. */
 function projectActivityDetail(
   detail: Record<string, unknown> | null,
   destination: { kind: string; ref: string } | null,
@@ -93,12 +92,6 @@ export class ActivityFeed {
     const sql = this.sql;
     const merchantId = caller.merchantId;
     const cap = limit + 1;
-    /**
-     * Each source stops at one page. The cursor, time window, and filters sit
-     * inside the branch so a narrow page cannot scan that source's history.
-     * `occurred`, `idCol`, `actionSql`, `actorSql`, and `objectIdSql` are fixed
-     * column expressions, never caller text.
-     */
     const bound = (
       objectType: ActivityObjectType,
       occurred: string,

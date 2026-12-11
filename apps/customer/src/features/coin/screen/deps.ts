@@ -1,6 +1,3 @@
-// The only file in this screen that knows where the shared pieces come from: the Volt kit's parts, the data
-// layer in ../../data, the Simple Buy card and chart adapter from the trade screens, and the feature registry.
-// Drawn only from the Volt kit: Home's figures and the trade screens' states, each already on the kit.
 export { Amount, ChangeText, HeroFigure, Money } from '../../home';
 export { KitState, LinkButton } from '../../trade';
 
@@ -29,13 +26,11 @@ export { isHiddenPath } from '../../../app/feature-registry';
 export { coinHref } from '../../../app/navigation';
 export { navigate } from '../../../app/location';
 
-// Reused as they are: the Simple Buy and Sell card, the chart's candle hook, the desk's own fills list and tables.
 export { BuyCard } from '../../trade';
 export { useChartCandles, type ChartInterval } from '../../trade';
 export { ChartSourceContext } from '../../trade';
 export { useVenueChartMarkets } from '../../charts';
 export { useDeskMarkets, useFills } from '../../trade';
-// How many fills the fills call returns at most; a full page means older fills may exist that it never saw.
 export { FILLS_PAGE } from '../../money';
 export { byNewest, DeskFillsTable as FillsTable, LoadState, precisionOf } from '../../trade';
 export { stepOf } from '../../trade';

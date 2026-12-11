@@ -1,9 +1,5 @@
 import { ChartBox, ChartCanvas } from '@intafaced/ui/lit/templates';
 
-/**
- * A stand-in for a charting library: it is handed the drawing element, reads the size the box gave it, and draws a
- * TEST line across a canvas of that size in the element's own text colour (a role token, through the kit's CSS).
- */
 function drawInto(host: HTMLDivElement | null) {
   if (!host || host.querySelector('canvas')) return;
   const canvas = document.createElement('canvas');
@@ -22,7 +18,6 @@ function drawInto(host: HTMLDivElement | null) {
   pen.stroke();
 }
 
-/** The kit's sized chart box: a library's drawing filling it, and a state in its place at the same size. */
 export function ChartBoxes() {
   return (
     <div className="lt-stack">
