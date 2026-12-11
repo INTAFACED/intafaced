@@ -22,12 +22,9 @@ describe('figures keep left-to-right order on a right-to-left page', () => {
     }
   });
 
-  it('cannot be undone by a caller', () => {
+  it('cannot be undone by a caller, nor by hiding the figure', () => {
     expect(html(<Money value="$1,234.50" hidden={false} dir="rtl" />)).toContain('dir="ltr"');
     expect(html(<Pct value="+1.24%" dir="rtl" />)).toContain('dir="ltr"');
-  });
-
-  it('keeps isolation when the figure is hidden', () => {
     expect(html(<ChangeText value="+$206.29 (+1.68%)" hidden />)).toContain('dir="ltr"');
     expect(html(<Money value="$1,234.50" hidden />)).toContain('dir="ltr"');
   });
