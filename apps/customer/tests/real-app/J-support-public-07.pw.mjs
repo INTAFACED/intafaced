@@ -73,7 +73,7 @@ test(`${J} #1 /status with no components defined: "No components are set", no ba
   const page = await visitor(browser);
   await page.goto('/status');
   const main = page.locator('main');
-  await expect(main.getByRole('heading', { level: 1, name: 'Platform status' })).toBeVisible();
+  await expect(main.getByRole('heading', { level: 1, name: 'Platform status', exact: true })).toBeVisible();
   await expect(main.getByTestId('status-components-none')).toContainText('No components are set');
   await expect(main.getByTestId('status-overall')).toHaveCount(0);
   await expect(main.getByText(/operational/i)).toHaveCount(0);
@@ -422,11 +422,13 @@ test(`${J} #7 confirm by the emailed link, twice is one subscriber; choose compo
   const page = await visitor(browser);
   await page.goto(link);
   // Opening the link changes nothing until Confirm is pressed.
-  await expect(page.getByRole('heading', { level: 1, name: 'Confirm status updates' })).toBeVisible();
+  // The link opens Platform status in place, at its part (beta blueprint fold, issue 15059).
+  await expect(page.getByRole('heading', { level: 1, name: 'Platform status', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 2, name: 'Confirm status updates', exact: true })).toBeFocused();
   expect((await findSubscriber(SUBSCRIBER)).state).toBe('unconfirmed');
   await expect(page).toHaveURL(/\/status\/confirm$/);
   await page.getByRole('button', { name: 'Confirm' }).click();
-  await expect(page.getByRole('heading', { level: 1, name: 'You’re subscribed' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 2, name: 'You’re subscribed', exact: true })).toBeVisible();
   const manage = page.getByTestId('status-subscription-manage');
   await expect(manage.getByTestId('status-subscription-state')).toHaveText('Active');
 
@@ -523,7 +525,7 @@ test(`${J} #8 a published incident on a chosen component is emailed once with an
 
   const page = await visitor(browser);
   await page.goto(linkIn(updates[0], '/status/unsubscribe'));
-  await expect(page.getByRole('heading', { level: 1, name: 'Stop status updates' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 2, name: 'Stop status updates', exact: true })).toBeFocused();
   expect((await findSubscriber(SUBSCRIBER)).state).toBe('active');
   await page.getByRole('button', { name: 'Unsubscribe' }).click();
   await expect(page.getByTestId('status-subscription-left')).toContainText('No more status updates');
