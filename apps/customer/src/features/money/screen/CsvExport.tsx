@@ -1,6 +1,5 @@
 import { useState } from 'react';
-import { Download } from 'lucide-react';
-import { Button } from '@intafaced/ui/lit';
+import { Icon, Key } from '@intafaced/ui/app';
 import { csvFileName } from './activity-csv';
 import { moneyCopy } from './copy';
 
@@ -28,12 +27,14 @@ export function CsvExport({ count, make, kind }: { count: number; make: () => st
     }
   }
   return (
-    <div data-testid="money-export" className="lt-row">
-      <Button tone="secondary" onClick={download}>
-        <Download size={16} aria-hidden="true" />
-        {t('Export CSV')}
-      </Button>
-      <p className="lt-hint" role="status" aria-live="polite">
+    <div data-testid="money-export" className="app-actexport">
+      <div className="app-panelkeys">
+        <Key variant="line" onClick={download}>
+          <Icon name="deposit" small />
+          {t('Export CSV')}
+        </Key>
+      </div>
+      <p className="app-pline app-pline--top" role="status" aria-live="polite">
         {state.said === 'done'
           ? t('Export done', { count: state.count })
           : state.said === 'nothing'

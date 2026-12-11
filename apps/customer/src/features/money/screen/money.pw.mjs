@@ -161,8 +161,25 @@ const tokenColour = (page, name) =>
     probe.remove();
     return colour;
   }, name);
-const kitRow = async (page) =>
-  parseFloat(await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--lit-row-h')));
+const appRow = async (page) =>
+  parseFloat(
+    await page
+      .locator('[data-system="app"]')
+      .first()
+      .evaluate((node) => getComputedStyle(node).getPropertyValue('--app-row-1')),
+  );
+const appColour = (page, name) =>
+  page
+    .locator('[data-system="app"]')
+    .first()
+    .evaluate((scope, n) => {
+      const probe = document.createElement('span');
+      probe.style.color = `var(${n})`;
+      scope.append(probe);
+      const colour = getComputedStyle(probe).color;
+      probe.remove();
+      return colour;
+    }, name);
 const rem = (page) => page.evaluate(() => parseFloat(getComputedStyle(document.documentElement).fontSize));
 const rowHeight = (page) => token(page, '--lit-row-h');
 const expectHero = (page, text) => expect.poll(() => heroText(page).catch(() => null), { timeout: 7000 }).toBe(text);
@@ -828,7 +845,7 @@ test('activity Trades tab is built from fills: one row per trade with price, tot
     '128.000000 USDT',
     '0.128 USDT',
   ]);
-  expect(Math.round((await rows.first().boundingBox()).height)).toBe(await kitRow(page));
+  expect(Math.round((await rows.first().boundingBox()).height)).toBe(await appRow(page));
   expect(await page.getByTestId('if-money').innerText()).not.toMatch(forbidden);
   expect(api.calls('activity.list')).toHaveLength(0);
   expect(api.seen.filter((call) => call.procedure === 'rest:account/trades').length).toBeGreaterThan(0);
@@ -949,7 +966,7 @@ test("Pro Activity rows take the kit's row height", async ({ page }) => {
   await pro(page);
   await open(page, ALL);
   await expect(page.getByTestId('money-act')).toHaveCount(10);
-  expect(Math.round((await page.getByTestId('money-act').first().boundingBox()).height)).toBe(await kitRow(page));
+  expect(Math.round((await page.getByTestId('money-act').first().boundingBox()).height)).toBe(await appRow(page));
 });
 
 test('activity: rows in plain words, signed amounts, local time, completed', async ({ page }) => {
@@ -992,13 +1009,11 @@ test('activity: rows in plain words, signed amounts, local time, completed', asy
       .locator(selector)
       .first()
       .evaluate((node) => getComputedStyle(node).color);
-  expect(await colour('[data-testid="money-act"][data-kind="transfer_in"] [data-slot="amount"]')).toBe(
-    await tokenColour(page, '--market-up-text'),
-  );
+  expect(await colour('[data-testid="money-act"][data-kind="transfer_in"] [data-slot="amount"]')).toBe(await appColour(page, '--app-gain'));
   expect(await colour('[data-testid="money-act"][data-kind="transfer_out"] [data-slot="amount"]')).toBe(
-    await tokenColour(page, '--market-down-text'),
+    await appColour(page, '--app-text-1'),
   );
-  expect(await tokenColour(page, '--market-up-text')).not.toBe(await tokenColour(page, '--market-down-text'));
+  expect(await appColour(page, '--app-gain')).not.toBe(await appColour(page, '--app-text-1'));
   expect(await texts(page.getByTestId('money-act__time'))).toEqual([
     '14 Oct, 09:15',
     '14 Oct, 08:02',
@@ -1012,7 +1027,7 @@ test('activity: rows in plain words, signed amounts, local time, completed', asy
     '7 Oct, 09:00',
   ]);
   expect(new Set(await texts(page.getByTestId('money-act__done')))).toEqual(new Set(['Completed']));
-  expect(Math.round((await rows.first().boundingBox()).height)).toBe(await kitRow(page));
+  expect(Math.round((await rows.first().boundingBox()).height)).toBe(await appRow(page));
   expect(await page.getByTestId('if-money').innerText()).not.toMatch(forbidden);
 
   await expect(page.getByRole('button', { name: 'Load more' })).toBeVisible();
@@ -1196,7 +1211,7 @@ test('activity loading shows 8 final-size skeleton rows; a failed "load more" ke
   const api = await mock(page, { bank: { 'activity.list': null } });
   await open(page, ALL);
   expect(await page.getByTestId('money-act-skeleton__row').count()).toBe(8);
-  expect(Math.round((await page.getByTestId('money-act-skeleton__row').first().boundingBox()).height)).toBe(await kitRow(page));
+  expect(Math.round((await page.getByTestId('money-act-skeleton__row').first().boundingBox()).height)).toBe(await appRow(page));
   await shootBoth(page, 'activity-loading');
   await api.release();
   await expect(page.getByTestId('money-act')).toHaveCount(10);

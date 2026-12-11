@@ -5,7 +5,7 @@ import { LINKED_WALLETS_PATH, linkedWalletsRequestSchema } from '@intafaced/cont
 import { serviceOfRequest, type IdentityS2s } from '../s2s-door.js';
 import { securityLockHolds } from './security-lock.js';
 
-export const LINKED_WALLET_READERS: ReadonlySet<string> = new Set(['svc-agents', 'svc-academy']);
+const LINKED_WALLET_READERS: ReadonlySet<string> = new Set(['svc-agents', 'svc-academy']);
 
 export async function linkedWallets(sql: Sql, userId: string): Promise<LinkedWallets> {
   const [user] = await sql<Array<{ status: string }>>`SELECT status FROM users WHERE id = ${userId}`;

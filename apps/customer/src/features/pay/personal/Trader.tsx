@@ -52,17 +52,18 @@ export function TraderName({ record }: { record: ApiResult<Reputation> | null | 
   return <span>{t('traderUnnamed')}</span>;
 }
 
-export function TraderSummary({ record }: { record: ApiResult<Reputation> | null | undefined }) {
+export function TraderSummary({ record, plain = false }: { record: ApiResult<Reputation> | null | undefined; plain?: boolean }) {
   const { t, requestedLocale } = p2pDepth.useCopy();
+  const hint = plain ? undefined : 'lt-hint';
   if (!record) return null;
-  if (!record.ok) return <span className="lt-hint">{t('traderRecordOff')}</span>;
+  if (!record.ok) return <span className={hint}>{t('traderRecordOff')}</span>;
   const summary = makerSummary(record.data);
-  if (summary.kind === 'new') return <span className="lt-hint">{t('traderNew')}</span>;
+  if (summary.kind === 'new') return <span className={hint}>{t('traderNew')}</span>;
   const n = numberFormatter({ maximumFractionDigits: 0 }, requestedLocale).format(summary.orders);
   const orders = t(new Intl.PluralRules(requestedLocale).select(summary.orders) === 'one' ? 'traderOrdersOne' : 'traderOrdersMany', { n });
-  if (summary.kind === 'unfinished') return <span className="lt-hint">{t('traderRecordOpen', { orders })}</span>;
+  if (summary.kind === 'unfinished') return <span className={hint}>{t('traderRecordOpen', { orders })}</span>;
   const rate = numberFormatter({ style: 'percent', maximumFractionDigits: 1 }, requestedLocale).format(summary.completionRate);
-  if (summary.releaseSecs === null) return <span className="lt-hint">{t('traderRecord', { orders, rate })}</span>;
+  if (summary.releaseSecs === null) return <span className={hint}>{t('traderRecord', { orders, rate })}</span>;
   const parts = splitDuration(summary.releaseSecs);
   const time =
     parts.unit === 'seconds'
@@ -70,5 +71,5 @@ export function TraderSummary({ record }: { record: ApiResult<Reputation> | null
       : parts.unit === 'minutes'
         ? t('durMinutes', { m: parts.major })
         : t('durHours', { h: parts.major, m: parts.minor ?? 0 });
-  return <span className="lt-hint">{t('traderRecordRelease', { orders, rate, time })}</span>;
+  return <span className={hint}>{t('traderRecordRelease', { orders, rate, time })}</span>;
 }

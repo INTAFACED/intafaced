@@ -161,7 +161,7 @@ function dropState(r: DropRow, now: Date): DropView['state'] {
   return r.remaining === 0 ? 'sold_out' : 'open';
 }
 
-export const claimKeyOf = (dropId: string, accountId: string) => `drop:${dropId}:${accountId}`;
+const claimKeyOf = (dropId: string, accountId: string) => `drop:${dropId}:${accountId}`;
 const dropPeriodOf = (dropId: string) => `drop:${dropId}`;
 
 export interface DropServiceOptions {

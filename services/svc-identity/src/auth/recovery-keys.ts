@@ -49,7 +49,7 @@ const RECOVERY_COPY: Readonly<Record<RecoveryKeyCode, string>> = {
 
 export type RecoveryPrincipal = SecurityStepUpPrincipal & { readonly scopes: readonly string[]; readonly mfa: boolean };
 
-export function refuseNonOwner(principal: RecoveryPrincipal, founders: readonly string[] = []): void {
+function refuseNonOwner(principal: RecoveryPrincipal, founders: readonly string[] = []): void {
   if (principal.kid || principal.sub_account) throw new SecurityStepUpError('identity.delegated_refused');
   const { userId, mfa, scopes } = principal;
   if (isOperatorPrincipal({ userId, mfa, scopes }, founders)) throw new RecoveryKeyError('identity.recovery_staff_forbidden');

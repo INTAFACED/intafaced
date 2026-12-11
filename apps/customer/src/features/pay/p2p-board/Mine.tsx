@@ -1,19 +1,24 @@
-import { FlowTemplate } from '@intafaced/ui/lit/templates';
-import { usePreferences } from '../../../shared/preferences';
+// Your offers, in the APP design system: the same board parts as /p2p, for the offers you posted.
+import { Col, Grid, PageHead } from '@intafaced/ui/app';
+import { AppScope } from '../../../shared/app-system';
 import { payCopy } from '../copy';
 import { P2PTabs } from '../p2p-tabs';
 import type { PersonalPayApi } from '../pay-api';
 import { P2POffers } from '../P2POffers';
 
 export function P2PMine({ pay, userId }: { pay: PersonalPayApi; userId: string | null }) {
-  const { layoutMode } = usePreferences();
+  const words = payCopy.t('externalPaymentLedgerEscrowAndARecorded');
   return (
-    <FlowTemplate
-      title={payCopy.t('personToPerson')}
-      section={<P2PTabs current="/uc/ad" />}
-      state={{ kind: 'ready' }}
-      mode={layoutMode === 'pro' ? 'pro' : 'simple'}
-      step={<P2POffers pay={pay} userId={userId} mine />}
-    />
+    <AppScope>
+      <Grid>
+        <PageHead title={payCopy.t('personToPerson')} words={words} lede={words} />
+        <Col span={12}>
+          <P2PTabs look="app" current="/uc/ad" />
+        </Col>
+        <Col span={12} stack="col">
+          <P2POffers pay={pay} userId={userId} mine />
+        </Col>
+      </Grid>
+    </AppScope>
   );
 }

@@ -14,7 +14,7 @@ import { linkedAccountsCopy } from '../linked-accounts-copy';
 import { RefusalCode } from '../../../shared/RefusalCode';
 import { withCode } from '../../../shared/reference';
 
-export function ibanOk(raw: string): boolean {
+function ibanOk(raw: string): boolean {
   const compact = raw.replace(/\s+/g, '').toUpperCase();
   if (!/^[A-Z]{2}[0-9]{2}[A-Z0-9]{11,30}$/.test(compact)) return false;
   let remainder = 0;
@@ -49,7 +49,7 @@ function UseCell({ row }: { row: LinkedAccount }) {
   );
 }
 
-export function LinkedAccountTable({ rows, onRemove }: { rows: readonly LinkedAccount[]; onRemove?: (row: LinkedAccount) => void }) {
+function LinkedAccountTable({ rows, onRemove }: { rows: readonly LinkedAccount[]; onRemove?: (row: LinkedAccount) => void }) {
   const { t } = linkedAccountsCopy.useCopy();
   return (
     <>
@@ -113,7 +113,7 @@ function LinkedAccountList({
 type Draft = { label: string; holderName: string; iban: string };
 const EMPTY: Draft = { label: '', holderName: '', iban: '' };
 
-export function draftProblems(draft: Draft) {
+function draftProblems(draft: Draft) {
   return {
     label: nameOk(draft.label, 64) ? null : ('nameBad' as const),
     holderName: nameOk(draft.holderName, 140) ? null : ('holderBad' as const),

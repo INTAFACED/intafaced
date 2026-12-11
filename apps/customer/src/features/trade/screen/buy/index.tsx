@@ -1,14 +1,11 @@
 import { useState } from 'react';
-import { FlowTemplate, type RoomState } from '@intafaced/ui/lit/templates';
 import { BuyCard, ORDERS_HREF } from './BuyCard';
 import { buyCopy } from './copy';
 import { YourOrders } from './YourOrders';
 import { EmailProofNotice } from '../../../account';
-import { usePreferences } from '../../../../shared/preferences';
-import { LinkButton } from '../kit-parts';
+import { AppScope } from '../../../../shared/app-system';
+import { TradePageHead } from '../sheet-page';
 import type { ScreenProps } from '../../../../app/screen-types';
-
-const READY: RoomState = { kind: 'ready' };
 
 function readSearch(search: string): { asset: string | null; side: 'buy' | 'sell' } {
   const query = new URLSearchParams(search);
@@ -18,42 +15,39 @@ function readSearch(search: string): { asset: string | null; side: 'buy' | 'sell
 
 export default function TradeBuyScreen({ search }: ScreenProps) {
   const { t } = buyCopy.useCopy();
-  const { layoutMode } = usePreferences();
   const { asset, side: initialSide } = readSearch(search);
   const [side, setSide] = useState(initialSide);
   const selling = side === 'sell';
   return (
     <div data-testid="if-buy">
-      <FlowTemplate
-        title={selling ? t('Sell crypto in a few steps') : t('Buy crypto in a few steps')}
-        description={selling ? t('Sell crypto intro') : t('Buy crypto intro')}
-        headingMarks={{ 'data-testid': 'buy-hero' }}
-        state={READY}
-        mode={layoutMode === 'pro' ? 'pro' : 'simple'}
-        roomAction={
-          <LinkButton data-testid="buy-crumbs__history" href={ORDERS_HREF}>
-            {t('Order history')}
-          </LinkButton>
-        }
-        section={
-          <nav data-testid="buy-crumbs" className="lt-row" aria-label={selling ? t('Sell crypto') : t('Buy crypto')}>
-            <a className="lt-link" href="/trade">
-              {t('Trade')}
+      <AppScope>
+        <TradePageHead
+          testId="buy-hero"
+          title={selling ? t('Sell crypto in a few steps') : t('Buy crypto in a few steps')}
+          words={selling ? t('Sell crypto intro') : t('Buy crypto intro')}
+          crumbs={
+            <nav data-testid="buy-crumbs" className="app-tradepage__crumbs" aria-label={selling ? t('Sell crypto') : t('Buy crypto')}>
+              <a className="app-link" href="/trade">
+                {t('Trade')}
+              </a>
+              <span aria-hidden="true">›</span>
+              <span aria-current="page">{selling ? t('Sell crypto') : t('Buy crypto')}</span>
+            </nav>
+          }
+          action={
+            <a data-testid="buy-crumbs__history" className="app-link" href={ORDERS_HREF}>
+              {t('Order history')}
             </a>
-            <span aria-hidden="true">›</span>
-            <span aria-current="page">{selling ? t('Sell crypto') : t('Buy crypto')}</span>
-          </nav>
-        }
-        step={
-          <div data-testid="buy-desk" className="lt-stack">
-            <div className="lt-stack">
-              <EmailProofNotice />
-              <BuyCard initialAsset={asset} initialSide={initialSide} onAssetChange={undefined} onSideChange={setSide} />
-            </div>
+          }
+        />
+        <EmailProofNotice />
+        <div data-testid="buy-desk" className="app-tradepage">
+          <BuyCard look="app" initialAsset={asset} initialSide={initialSide} onAssetChange={undefined} onSideChange={setSide} />
+          <div className="app-tradepage__side">
             <YourOrders />
           </div>
-        }
-      />
+        </div>
+      </AppScope>
     </div>
   );
 }
