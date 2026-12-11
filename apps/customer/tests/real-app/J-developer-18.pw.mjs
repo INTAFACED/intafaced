@@ -12,10 +12,11 @@ import { bodyRows, numberIn, tableIn } from './tables.mjs';
 // J-developer-18, in the running app (docs/roadmap/journeys.json): a founder sets the platform's API rules and tells developers.
 // Starts signed in to the founder console as a founder (the stack's LOCAL TEST founder pair). Ends with rate-limit tiers,
 // a breaking-change notice and an incident live, and a limit request granted. Moves no money. Tests titled
-// "J-developer-18 #<n>" prove a whole step. #1 and #2 wait for the founders' limits view (/identity-ops/limits), which is
-// not built: their tests are titled "J-developer-18 part of #<n> (not built: ...)", so they run and fail on the missing
-// room without claiming the step (journey-verdict.mjs STEP_TITLE); each takes its "#<n>" title when the view lands: a failing step outside the
-// baseline turns main's full run red.
+// "J-developer-18 #<n>" prove a whole step. #1 waits for one count of a key's calls that every edge replica shares: the
+// edge counts in each replica's own memory and holds no datastore by design (services/svc-edge/src/rate-bucket.ts), and
+// the founders' limits view says so. Its test is titled "J-developer-18 part of #1 (not built: ...)", so it runs and
+// fails on that line without claiming the step (journey-verdict.mjs STEP_TITLE); it takes its "#1" title when the shared
+// counter lands: a failing step outside the baseline turns main's full run red.
 //
 // The tiers are the stack's labelled TEST owner values (tooling/profiles/test-owner-values/identity.json); "with a blank
 // rate" is seen by restarting identity with them blank (LOCAL_STACK_IDENTITY_RATE_LIMITS=off) and putting them back.
@@ -27,8 +28,8 @@ const PATH = '/api/v1/account/balance';
 /** A room that is not built yet fails at once rather than spending the shard's time limit. */
 const UNBUILT_MS = 15_000;
 
-// Not serial: each step makes what it needs (the customer and their key on first use), so a step that fails (#1 and #2
-// until the founders' limits view is built) leaves the steps after it to run and be judged on their own.
+// Not serial: each step makes what it needs (the customer and their key on first use), so a step that fails (#1 until
+// the shared counter is built) leaves the steps after it to run and be judged on their own.
 
 /** Founder `key`'s console page (signed in once per file by the `founders` fixture), opened on `path`. */
 async function founderOn(founders, path, key = 'a') {
@@ -65,7 +66,7 @@ test.afterAll(async () => {
   await holder?.page.context().close();
 });
 
-test(`${J} part of #1 (not built: the founders' limits view) opens the limits view: the tiers, per-route cost and a shared counter across replicas; with a blank rate, every call returns the limits-unset code`, async ({
+test(`${J} part of #1 (not built: a counter shared across edge replicas) opens the limits view: the tiers, per-route cost and a shared counter across replicas; with a blank rate, every call returns the limits-unset code`, async ({
   browser,
   founders,
   stepPicture,
@@ -105,42 +106,82 @@ test(`${J} part of #1 (not built: the founders' limits view) opens the limits vi
   });
 });
 
-test(`${J} part of #2 (not built: the founders' limits view) sets a base tier: the tiers saved with an audit entry`, async ({
-  founders,
-  stepPicture,
-}) => {
+/** svc-identity's published tiers, as the platform uses them. */
+async function publishedTiers() {
+  const res = await fetch(`${EDGE}/api/identity/trpc/apiRateTiers`, { headers: { origin: ORIGIN } });
+  return (await res.json()).result.data.tiers;
+}
+
+/** One tier set through the console's own door, as the founder's page sends it. */
+async function setTierFrom(page, input) {
+  return page.evaluate(async (body) => {
+    const s = await fetch('/api/session', { cache: 'no-store' });
+    const csrf = s.ok ? (await s.json()).csrf : '';
+    const res = await fetch('/api/identity-ops/limits/tiers', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'x-intafaced-csrf': csrf ?? '' },
+      body: JSON.stringify(body),
+    });
+    return { status: res.status, body: await res.json().catch(() => null) };
+  }, input);
+}
+
+test(`${J} #2 sets a base tier: the tiers saved with an audit entry`, async ({ founders, stepPicture }) => {
   test.setTimeout(240_000);
   const ops = await founderOn(founders, '/identity-ops/limits');
   const form = ops.getByRole('form', { name: 'Set a tier', exact: true });
   await expect(form, 'the founders’ limits view sets a tier').toBeVisible({ timeout: UNBUILT_MS });
-  // The base tier as it stands, set again with a reason: what the founder saves is what the platform uses.
-  const published = await (await fetch(`${EDGE}/api/identity/trpc/apiRateTiers`, { headers: { origin: ORIGIN } })).json();
-  const base = published.result.data.tiers.find((tier) => tier.id === 'base');
+  // The base tier as it stands, and a new burst that still holds with the others (sandbox no higher, the per-user budget
+  // no lower): a value the tier did not have, so reading it back proves the save.
+  const before = await publishedTiers();
+  const base = before.find((tier) => tier.id === 'base');
+  const sandbox = before.find((tier) => tier.id === 'sandbox');
+  const user = before.find((tier) => tier.id === 'user');
+  const burst = base.burst > 1 && (!sandbox || sandbox.burst < base.burst) ? base.burst - 1 : base.burst + 1;
+  expect(!user || user.burst >= burst, `a base burst of ${burst} holds with the stack's TEST tiers`).toBe(true);
   const reason = `TEST ${J} #2 base tier ${RUN}`;
-  await form.getByLabel('Tier', { exact: true }).selectOption('base');
-  await form.getByLabel('Burst (tokens)', { exact: true }).fill(String(base.burst));
-  await form.getByLabel('Refill per minute', { exact: true }).fill(String(base.refillPerMinute));
-  await form.getByLabel('Reason', { exact: true }).fill(reason);
-  await form.getByRole('button', { name: 'Save tier', exact: true }).click();
-  await expect(form.getByRole('status')).toContainText('Saved');
+  try {
+    await form.getByLabel('Tier', { exact: true }).selectOption('base');
+    await form.getByLabel('Burst (tokens)', { exact: true }).fill(String(burst));
+    await form.getByLabel('Refill per minute', { exact: true }).fill(String(base.refillPerMinute));
+    await form.getByLabel('Reason', { exact: true }).fill(reason);
+    await form.getByRole('button', { name: 'Save tier', exact: true }).click();
+    await expect(form.getByRole('status')).toContainText('Saved');
 
-  // Saved: the tiers read back the same after a reload, and one audit entry names the change and why.
-  await ops.reload();
-  const baseRow = bodyRows(tableIn(ops, 'Rate-limit tiers')).filter({ hasText: /^Base/ });
-  await expect.poll(async () => numberIn(await baseRow.getByRole('cell').nth(0).textContent())).toBe(base.burst);
-  await expect.poll(async () => numberIn(await baseRow.getByRole('cell').nth(1).textContent())).toBe(base.refillPerMinute);
-  const audit = bodyRows(tableIn(ops, 'Tier audit')).filter({ hasText: reason });
-  await expect(audit).toHaveCount(1);
-  await expect(audit).toContainText('Base');
-  await stepPicture(ops);
+    // Saved: the tier the platform publishes is the new one, the view reads it back after a reload, and one audit entry
+    // names the tier, what it was, what it is now and why.
+    await expect.poll(async () => (await publishedTiers()).find((tier) => tier.id === 'base').burst).toBe(burst);
+    await ops.reload();
+    const baseRow = bodyRows(tableIn(ops, 'Rate-limit tiers')).filter({ hasText: /^Base/ });
+    await expect.poll(async () => numberIn(await baseRow.getByRole('cell').nth(0).textContent())).toBe(burst);
+    await expect.poll(async () => numberIn(await baseRow.getByRole('cell').nth(1).textContent())).toBe(base.refillPerMinute);
+    const audit = bodyRows(tableIn(ops, 'Tier audit')).filter({ hasText: reason });
+    await expect(audit).toHaveCount(1);
+    await expect(audit).toContainText('Base');
+    // Burst before, refill before, burst, refill: the cells after the tier's.
+    const cells = audit.getByRole('cell');
+    await expect.poll(async () => numberIn(await cells.nth(1).textContent())).toBe(base.burst);
+    await expect.poll(async () => numberIn(await cells.nth(3).textContent())).toBe(burst);
+    await stepPicture(ops);
 
-  // A blank rate is refused and saves nothing.
-  await form.getByLabel('Tier', { exact: true }).selectOption('base');
-  await form.getByLabel('Burst (tokens)', { exact: true }).fill('');
-  await form.getByLabel('Refill per minute', { exact: true }).fill(String(base.refillPerMinute));
-  await form.getByLabel('Reason', { exact: true }).fill(`${reason} blank`);
-  await expect(form.getByRole('button', { name: 'Save tier', exact: true })).toBeDisabled();
-  await expect(bodyRows(tableIn(ops, 'Tier audit')).filter({ hasText: `${reason} blank` })).toHaveCount(0);
+    // A blank rate is refused and saves nothing.
+    await form.getByLabel('Tier', { exact: true }).selectOption('base');
+    await form.getByLabel('Burst (tokens)', { exact: true }).fill('');
+    await form.getByLabel('Refill per minute', { exact: true }).fill(String(base.refillPerMinute));
+    await form.getByLabel('Reason', { exact: true }).fill(`${reason} blank`);
+    await expect(form.getByRole('button', { name: 'Save tier', exact: true })).toBeDisabled();
+    await expect(bodyRows(tableIn(ops, 'Tier audit')).filter({ hasText: `${reason} blank` })).toHaveCount(0);
+  } finally {
+    // The base tier back as it was found, for the steps and journeys after this one.
+    const back = await setTierFrom(ops, {
+      tierId: 'base',
+      burst: base.burst,
+      refillPerMinute: base.refillPerMinute,
+      reason: `${reason} put back`,
+    });
+    // Soft: a put-back that fails is reported beside the step's own failure, never in place of it.
+    expect.soft(back.status, JSON.stringify(back.body)).toBe(200);
+  }
 });
 
 test(`${J} #3 grants part of a customer's limit request: the owner value changes once with one audit entry`, async ({
@@ -222,12 +263,20 @@ test(`${J} #3 grants part of a customer's limit request: the owner value changes
   await expect(c.page.getByRole('region', { name: 'Usage', exact: true })).toContainText(`${granted.toLocaleString('en')} a minute`);
 });
 
-// #4: one breaking entry, written and published on the founders' changelog desk.
+// #4: one breaking entry, written and published on the founders' changelog desk. "Until the date": a second breaking entry
+// whose release date has already passed, published by the founders, is under its area with the flag but off the upcoming page.
 const releaseOn = utcDay(Date.now() + 30 * 86_400_000);
 const ENTRY = {
   title: `TEST ${RUN}: order replies change shape`,
   body: `TEST ${RUN}: the order reply names its fills in a list.`,
   migration: `TEST ${RUN}: read fills from the list.`,
+};
+const passedOn = utcDay(Date.now() - 86_400_000);
+const addedBefore = utcDay(Date.now() - 2 * 86_400_000);
+const PASSED = {
+  title: `TEST ${RUN}: cancel replies change shape`,
+  body: `TEST ${RUN}: the cancel reply names the order it cancelled.`,
+  migration: `TEST ${RUN}: read the cancelled order from the reply.`,
 };
 
 test(`${J} #4 publishes a breaking changelog entry with a release date: it shows under its area with the flag and on the upcoming page until the date; publish without the role is refused`, async ({
@@ -239,25 +288,42 @@ test(`${J} #4 publishes a breaking changelog entry with a release date: it shows
   const a = await founderOn(founders, '/notify/changelog', 'a');
   const b = await founderOn(founders, '/notify/changelog', 'b');
   const outcome = (page) => page.getByTestId('changelog-desk-outcome');
-  const card = (page) => page.getByTestId('changelog-entry').filter({ has: page.getByRole('heading', { name: ENTRY.title }) });
+  const card = (page, entry = ENTRY) =>
+    page.getByTestId('changelog-entry').filter({ has: page.getByRole('heading', { name: entry.title }) });
   const readAgain = (page) => page.getByRole('button', { name: 'Read again', exact: true }).click();
+  /** A breaking Trading entry drafted on A's desk, with its release date. */
+  const draftEntry = async (entry, on) => {
+    const draft = a.getByTestId('changelog-draft');
+    await draft.getByLabel('Title', { exact: true }).fill(entry.title);
+    await draft.getByLabel('What changes', { exact: true }).fill(entry.body);
+    await draft.getByLabel('Area', { exact: true }).selectOption('trading');
+    await draft.getByRole('checkbox', { name: 'Breaking: callers must change their code', exact: true }).check();
+    await draft.getByLabel('Release date (UTC, blank: not set)', { exact: true }).fill(on);
+    await draft.getByLabel('Migration note', { exact: true }).fill(entry.migration);
+    await draft.getByRole('button', { name: 'Save draft', exact: true }).click();
+    await expect(outcome(a)).toContainText('Done: drafted');
+    await expect(card(a, entry)).toHaveAttribute('data-status', 'draft');
+    await expect(card(a, entry)).toHaveAttribute('data-breaking', 'true');
+    await expect(card(a, entry).getByTestId('changelog-filing')).toContainText(`Trading · Breaking. In effect ${on}.`);
+  };
+  /** A asks, B approves, A publishes. */
+  const publishEntry = async (entry) => {
+    await card(a, entry).getByRole('button', { name: 'Ask for approval', exact: true }).click();
+    await expect(outcome(a)).toContainText('Done: requested');
+    await readAgain(b);
+    await card(b, entry).getByRole('button', { name: 'Approve', exact: true }).click();
+    await expect(outcome(b)).toContainText('Done: approved');
+    await readAgain(a);
+    await card(a, entry).getByRole('button', { name: 'Publish', exact: true }).click();
+    await expect(outcome(a)).toContainText('Done: published');
+    await expect(card(a, entry)).toHaveAttribute('data-status', 'published');
+  };
   let staff = null;
   try {
     await expect(a.getByRole('heading', { level: 1, name: 'Developer changelog', exact: true })).toBeVisible();
     // The desk read svc-notify's entries: a list it could not read would hide the entry this step writes.
     await expect(a.getByText('Changelog entries could not be read', { exact: true })).toHaveCount(0);
-    const draft = a.getByTestId('changelog-draft');
-    await draft.getByLabel('Title', { exact: true }).fill(ENTRY.title);
-    await draft.getByLabel('What changes', { exact: true }).fill(ENTRY.body);
-    await draft.getByLabel('Area', { exact: true }).selectOption('trading');
-    await draft.getByRole('checkbox', { name: 'Breaking: callers must change their code', exact: true }).check();
-    await draft.getByLabel('Release date (UTC, blank: not set)', { exact: true }).fill(releaseOn);
-    await draft.getByLabel('Migration note', { exact: true }).fill(ENTRY.migration);
-    await draft.getByRole('button', { name: 'Save draft', exact: true }).click();
-    await expect(outcome(a)).toContainText('Done: drafted');
-    await expect(card(a)).toHaveAttribute('data-status', 'draft');
-    await expect(card(a)).toHaveAttribute('data-breaking', 'true');
-    await expect(card(a).getByTestId('changelog-filing')).toContainText(`Trading · Breaking. In effect ${releaseOn}.`);
+    await draftEntry(ENTRY, releaseOn);
     const noticeId = await card(a).getAttribute('data-notice-id');
 
     // Without the role: a TEST support staff member, signed in to the console, sends the publish and is refused.
@@ -286,16 +352,21 @@ test(`${J} #4 publishes a breaking changelog entry with a release date: it shows
     await expect(publicRead.getByRole('heading', { name: ENTRY.title, exact: true })).toHaveCount(0);
     await publicRead.context().close();
 
-    // A asks, B approves, A publishes.
-    await card(a).getByRole('button', { name: 'Ask for approval', exact: true }).click();
-    await expect(outcome(a)).toContainText('Done: requested');
-    await readAgain(b);
-    await card(b).getByRole('button', { name: 'Approve', exact: true }).click();
-    await expect(outcome(b)).toContainText('Done: approved');
-    await readAgain(a);
-    await card(a).getByRole('button', { name: 'Publish', exact: true }).click();
-    await expect(outcome(a)).toContainText('Done: published');
-    await expect(card(a)).toHaveAttribute('data-status', 'published');
+    // With the role: A asks, B approves, A publishes.
+    await publishEntry(ENTRY);
+    // The second entry, its release date already passed. The desk stamps a draft added today and svc-notify refuses a
+    // release date before it (notify.changelog_date_invalid), so this one is drafted added the day before and goes
+    // through svc-notify's same two-founder publish.
+    const key = `${J}-passed-${RUN}`;
+    const passedDraft = await draftNotice({
+      kind: 'changelog',
+      title: PASSED.title,
+      body: PASSED.body,
+      minutes: 10,
+      key,
+      changelog: { area: 'trading', breaking: true, addedOn: addedBefore, releaseOn: passedOn, migrationNote: PASSED.migration },
+    });
+    expect((await publishNotice(passedDraft, key)).status).toBe('published');
   } finally {
     await staff?.context().close();
   }
@@ -312,12 +383,19 @@ test(`${J} #4 publishes a breaking changelog entry with a release date: it shows
     await expect(page.getByRole('heading', { name: ENTRY.title, exact: true })).toBeVisible();
     await page.getByRole('combobox', { name: 'Area', exact: true }).selectOption('websocket');
     await expect(page.getByRole('heading', { name: ENTRY.title, exact: true })).toHaveCount(0);
-    // On the upcoming page until its date: the date is still ahead, so it is listed with its cutover.
+    // The entry whose date has passed is published under its area with the flag too.
+    await page.getByRole('combobox', { name: 'Area', exact: true }).selectOption('trading');
+    const passed = page.locator('article').filter({ has: page.getByRole('heading', { name: PASSED.title, exact: true }) });
+    await expect(passed).toHaveAttribute('data-breaking', 'true');
+    await expect(passed).toContainText('Trading · Breaking');
+    await expect(passed).toContainText(`In effect ${passedOn}`);
+    // On the upcoming page until its date: the date still ahead is listed with its cutover; the date passed is not.
     await page.goto('/developers/changelog/upcoming');
     await expect(page.getByRole('heading', { name: 'Upcoming breaking changes', level: 1, exact: true })).toBeVisible();
     const upcoming = page.locator('article').filter({ has: page.getByRole('heading', { name: ENTRY.title, exact: true }) });
     await expect(upcoming).toContainText(`In effect ${releaseOn}`);
     await expect(upcoming).toContainText(ENTRY.migration);
+    await expect(page.getByRole('heading', { name: PASSED.title, exact: true })).toHaveCount(0);
     await stepPicture(page);
   } finally {
     await page.context().close();

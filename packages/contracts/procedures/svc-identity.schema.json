@@ -16985,6 +16985,288 @@
         }
       ]
     },
+    "identity.apiRateTierDesk.read": {
+      "service": "svc-identity",
+      "module": "identity",
+      "transport": "trpc",
+      "kind": "query",
+      "path": "apiRateTierDesk.read",
+      "access": {
+        "caller": "scope",
+        "scope": "support:ops"
+      },
+      "refusals": {},
+      "input": null,
+      "output": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "asOf": {
+            "type": "string"
+          },
+          "tiers": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "enum": ["base", "sandbox", "user"]
+                },
+                "burst": {
+                  "type": "integer",
+                  "exclusiveMinimum": 0,
+                  "maximum": 1000000000
+                },
+                "refillPerMinute": {
+                  "type": "integer",
+                  "exclusiveMinimum": 0,
+                  "maximum": 1000000000
+                }
+              },
+              "required": ["id", "burst", "refillPerMinute"],
+              "additionalProperties": false
+            }
+          },
+          "grantCeilingPerMinute": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "exclusiveMinimum": 0,
+                "maximum": 1000000000
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "audit": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "format": "uuid",
+                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
+                },
+                "tierId": {
+                  "type": "string",
+                  "enum": ["base", "sandbox", "user"]
+                },
+                "actorId": {
+                  "type": "string",
+                  "format": "uuid",
+                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
+                },
+                "burstBefore": {
+                  "type": "integer",
+                  "exclusiveMinimum": 0,
+                  "maximum": 1000000000
+                },
+                "refillPerMinuteBefore": {
+                  "type": "integer",
+                  "exclusiveMinimum": 0,
+                  "maximum": 1000000000
+                },
+                "burst": {
+                  "type": "integer",
+                  "exclusiveMinimum": 0,
+                  "maximum": 1000000000
+                },
+                "refillPerMinute": {
+                  "type": "integer",
+                  "exclusiveMinimum": 0,
+                  "maximum": 1000000000
+                },
+                "reason": {
+                  "type": "string"
+                },
+                "at": {
+                  "type": "string"
+                }
+              },
+              "required": ["id", "tierId", "actorId", "burstBefore", "refillPerMinuteBefore", "burst", "refillPerMinute", "reason", "at"],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": ["asOf", "tiers", "grantCeilingPerMinute", "audit"],
+        "additionalProperties": false
+      },
+      "outputChecks": {
+        "iso_instant_holds": {
+          "at": ["output.asOf", "output.audit[].at"],
+          "says": "ISO instant"
+        }
+      },
+      "samples": [
+        {
+          "verdict": "accept"
+        }
+      ]
+    },
+    "identity.apiRateTierDesk.set": {
+      "service": "svc-identity",
+      "module": "identity",
+      "transport": "trpc",
+      "kind": "mutation",
+      "path": "apiRateTierDesk.set",
+      "access": {
+        "caller": "scope",
+        "scope": "admin:write"
+      },
+      "refusals": {},
+      "input": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "tierId": {
+            "type": "string",
+            "enum": ["base", "sandbox", "user"]
+          },
+          "burst": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 1000000000
+          },
+          "refillPerMinute": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 1000000000
+          },
+          "reason": {
+            "type": "string",
+            "pattern": "^\\s*(?:\\S[\\s\\S]{2,498}\\S)\\s*$"
+          }
+        },
+        "required": ["tierId", "burst", "refillPerMinute", "reason"],
+        "additionalProperties": false
+      },
+      "output": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "asOf": {
+            "type": "string"
+          },
+          "tiers": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "enum": ["base", "sandbox", "user"]
+                },
+                "burst": {
+                  "type": "integer",
+                  "exclusiveMinimum": 0,
+                  "maximum": 1000000000
+                },
+                "refillPerMinute": {
+                  "type": "integer",
+                  "exclusiveMinimum": 0,
+                  "maximum": 1000000000
+                }
+              },
+              "required": ["id", "burst", "refillPerMinute"],
+              "additionalProperties": false
+            }
+          },
+          "grantCeilingPerMinute": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "exclusiveMinimum": 0,
+                "maximum": 1000000000
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "audit": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "format": "uuid",
+                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
+                },
+                "tierId": {
+                  "type": "string",
+                  "enum": ["base", "sandbox", "user"]
+                },
+                "actorId": {
+                  "type": "string",
+                  "format": "uuid",
+                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
+                },
+                "burstBefore": {
+                  "type": "integer",
+                  "exclusiveMinimum": 0,
+                  "maximum": 1000000000
+                },
+                "refillPerMinuteBefore": {
+                  "type": "integer",
+                  "exclusiveMinimum": 0,
+                  "maximum": 1000000000
+                },
+                "burst": {
+                  "type": "integer",
+                  "exclusiveMinimum": 0,
+                  "maximum": 1000000000
+                },
+                "refillPerMinute": {
+                  "type": "integer",
+                  "exclusiveMinimum": 0,
+                  "maximum": 1000000000
+                },
+                "reason": {
+                  "type": "string"
+                },
+                "at": {
+                  "type": "string"
+                }
+              },
+              "required": ["id", "tierId", "actorId", "burstBefore", "refillPerMinuteBefore", "burst", "refillPerMinute", "reason", "at"],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": ["asOf", "tiers", "grantCeilingPerMinute", "audit"],
+        "additionalProperties": false
+      },
+      "outputChecks": {
+        "iso_instant_holds": {
+          "at": ["output.asOf", "output.audit[].at"],
+          "says": "ISO instant"
+        }
+      },
+      "samples": [
+        {
+          "verdict": "accept",
+          "input": {
+            "tierId": "base",
+            "burst": 60,
+            "refillPerMinute": 600,
+            "reason": "TEST tier"
+          }
+        },
+        {
+          "verdict": "refuse",
+          "input": {
+            "tierId": "base",
+            "burst": 0,
+            "refillPerMinute": 600,
+            "reason": "TEST tier"
+          }
+        }
+      ]
+    },
     "identity.apiRateTiers": {
       "service": "svc-identity",
       "module": "identity",

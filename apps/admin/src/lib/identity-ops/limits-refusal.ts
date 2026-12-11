@@ -1,7 +1,7 @@
 import type { FounderCallFailure } from '@/lib/desk';
 import { explainRefusal, type RefusalView } from '@/lib/refusal-copy';
 
-/** Plain answers for what svc-identity says back to a limit decision. Unknown codes fall to the general answers. */
+/** Plain answers for what svc-identity says back to a limit decision or a tier change. Unknown codes fall to the general answers. */
 const BY_CODE: Readonly<Record<string, Omit<RefusalView, 'code' | 'changed'>>> = {
   'identity.rate_limits_unset': {
     title: 'Rate limits are not set',
@@ -42,6 +42,16 @@ const BY_CODE: Readonly<Record<string, Omit<RefusalView, 'code' | 'changed'>>> =
     title: 'The key is not live',
     body: 'The key was revoked or passed its end date, so no grant can be made on it.',
     next: 'Nothing was changed. Refuse the request instead.',
+  },
+  'identity.rate_tier_not_set': {
+    title: 'The owner has not set that tier',
+    body: 'Only a tier the owner value names can be changed here.',
+    next: 'Nothing was changed.',
+  },
+  'identity.rate_tier_invalid': {
+    title: 'Those tiers do not hold together',
+    body: 'Sandbox stays no higher than base, the per-user budget no lower than base, and the most a key may be granted above base.',
+    next: 'Nothing was changed. Change the numbers.',
   },
   'auth.mfa_required': {
     title: 'A second factor is needed',

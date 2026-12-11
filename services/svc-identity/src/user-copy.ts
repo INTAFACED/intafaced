@@ -210,6 +210,9 @@ const LOCAL_COPY: Readonly<Record<string, string>> = {
   'identity.limit_review_own': 'A reviewer cannot decide a request on their own key.',
   'identity.rate_grant_ceiling_unset': 'No grant can be made yet: the most a key may be granted is not set.',
   'identity.rate_grant_above_ceiling': 'That is more than the most a key may be granted.',
+  'identity.rate_tier_not_set': 'The owner has not set that tier, so it cannot be changed here.',
+  'identity.rate_tier_invalid':
+    'Those tiers do not hold together: sandbox no higher than base, the per-user budget no lower, the grant ceiling above base.',
   'identity.key_rotate_overlap_unset':
     'A rotation with an overlap is refused: the longest overlap is not set. Rotate with an overlap of 0.',
   'identity.key_rotate_overlap_too_long': 'That overlap is longer than the longest allowed.',

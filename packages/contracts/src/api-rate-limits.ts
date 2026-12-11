@@ -235,3 +235,52 @@ export type LimitDeskOutput = z.infer<typeof limitDeskOutputSchema>;
 export function grantStatus(asked: number, granted: number): 'granted' | 'granted_in_part' {
   return granted >= asked ? 'granted' : 'granted_in_part';
 }
+
+export const RATE_TIER_REASON_MIN = 4;
+export const RATE_TIER_REASON_MAX = 500;
+
+/**
+ * `apiRateTierDesk.set` (DV-limits-01, J-developer-18 #2): a founder sets one tier's burst and refill, with a reason.
+ * Only a tier the owner value already names can be set, and the tiers still hold together (sandbox no higher than base,
+ * the per-user budget no lower than base, the grant ceiling above base's refill). The setter is the session.
+ */
+export const rateTierSetInputSchema = z
+  .object({
+    tierId: z.enum(RATE_TIER_IDS),
+    burst: count,
+    refillPerMinute: count,
+    reason: z.string().trim().min(RATE_TIER_REASON_MIN).max(RATE_TIER_REASON_MAX),
+  })
+  .strict();
+export type RateTierSetInput = z.infer<typeof rateTierSetInputSchema>;
+
+/** Typed refusals of the tier door. */
+export const RATE_TIER_SET_REFUSALS = ['identity.rate_limits_unset', 'identity.rate_tier_not_set', 'identity.rate_tier_invalid'] as const;
+export type RateTierSetRefusal = (typeof RATE_TIER_SET_REFUSALS)[number];
+
+/** One saved tier change: written in the save's own transaction, one per save, never edited. */
+export const rateTierAuditEntrySchema = z
+  .object({
+    id: z.string().guid(),
+    tierId: z.enum(RATE_TIER_IDS),
+    actorId: z.string().guid(),
+    burstBefore: count,
+    refillPerMinuteBefore: count,
+    burst: count,
+    refillPerMinute: count,
+    reason: z.string(),
+    at: isoInstant,
+  })
+  .strict();
+export type RateTierAuditEntry = z.infer<typeof rateTierAuditEntrySchema>;
+
+/** The founders' tier desk: the tiers in force (empty while the owner value is blank) and the latest tier changes. */
+export const rateTierDeskOutputSchema = z
+  .object({
+    asOf: isoInstant,
+    tiers: z.array(rateTierSchema),
+    grantCeilingPerMinute: count.nullable(),
+    audit: z.array(rateTierAuditEntrySchema),
+  })
+  .strict();
+export type RateTierDeskOutput = z.infer<typeof rateTierDeskOutputSchema>;
