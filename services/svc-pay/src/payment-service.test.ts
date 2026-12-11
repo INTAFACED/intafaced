@@ -1855,6 +1855,35 @@ describe('svc-pay money PG-hard', { timeout: 30_000 }, () => {
       expect(ledger.reconcile()).toEqual({ ok: true });
     });
 
+    // Catches: the loser of two concurrent deliveries of one event answered as a fresh delivery instead of duplicate: true (#15153); both pass the early seen check, so only the marker insert's ON CONFLICT decides, and the sequential replay test above stops at the seen check.
+    it('two concurrent deliveries of one event: one claims the marker, the other is answered duplicate', async () => {
+      const m = await merchant();
+      const payment = await cardPayment(m.id, '100');
+      const delivery = signed('card-sandbox', {
+        id: 'evt_capture_race',
+        type: 'captured',
+        ref: payment.railRef,
+        amount: '100',
+        assetId: 'USDT',
+      });
+
+      const realCapture = pay.capture.bind(pay);
+      let rival: Awaited<ReturnType<PayService['handleWebhook']>> | undefined;
+      pay.capture = async (...args: Parameters<PayService['capture']>) => {
+        const view = await realCapture(...args);
+        pay.capture = realCapture;
+        rival = await pay.handleWebhook('card-sandbox', delivery);
+        return view;
+      };
+
+      const first = await pay.handleWebhook('card-sandbox', delivery);
+      expect(rival).toMatchObject({ duplicate: false });
+      expect(first).toMatchObject({ duplicate: true });
+      const markers = await sql`SELECT id FROM pay.payment_events WHERE rail_event_id = 'card-sandbox:evt_capture_race'`;
+      expect(markers).toHaveLength(1);
+      expect(await clearingOf(m.id)).toBe('100');
+    });
+
     it('takes a payment from created to captured in one delivery when the rail says both', async () => {
       const m = await merchant();
       const payment = await pay.createPayment({
