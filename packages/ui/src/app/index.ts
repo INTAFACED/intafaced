@@ -17,3 +17,4 @@ export { Sheet, MoveMoney, Receipt, RouteBox, Lines, type Place, type Line, type
 export { ArrivalCard, type ArrivalStage } from './components/arrival-card.js';
 export { MetalCard } from './components/metal-card.js';
 export { StatusWord, Tag } from './components/status-word.js';
+export { Field, SelectBox, Note, DeadEnd } from './components/wayin.js';
