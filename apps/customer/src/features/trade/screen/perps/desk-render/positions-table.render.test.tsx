@@ -40,12 +40,12 @@ describe('/trade/perps, the positions table', () => {
     expect(heads.join(' ')).not.toMatch(/today|1D/i);
   });
 
-  // Catches: the desk's Margin cell printed as the venue's raw figure, ungrouped beside a grouped Mkt val; the cell takes any string, so no type or schema holds its format and the other cases never read it.
-  it('#15063 groups the Margin cell like Mkt val, not the venue’s raw figure', () => {
-    mockState.positions = mockState.positions.map((p) => (p.symbol === 'BTC-PERP' ? { ...p, margin: '1738.92' } : p));
+  // Catches: the desk's Margin cell printed ungrouped beside a grouped Mkt val, or rounded away from the venue's exact figure that the journeys compare it to; the cell takes any string, so no type or schema holds its format and the other cases never read it.
+  it('#15063 groups the Margin cell like Mkt val and keeps every place the venue sent', () => {
+    mockState.positions = mockState.positions.map((p) => (p.symbol === 'BTC-PERP' ? { ...p, margin: '1738.925' } : p));
     render(perps());
     const positions = blotter().querySelector('[data-testid="venue-positions"]')!;
-    expect(positions.querySelector('tr[data-symbol="BTC-PERP"] td[data-cell="margin"]')!.textContent).toBe('1,738.92');
+    expect(positions.querySelector('tr[data-symbol="BTC-PERP"] td[data-cell="margin"]')!.textContent).toBe('1,738.925');
   });
 
   it('shows each price at its market’s own digits, the venue’s exact figure on hover', () => {
