@@ -1,16 +1,4 @@
 #!/usr/bin/env node
-// Customer-app redesign: end-to-end screenshot and assertion harness (UI-SPEC 7.4).
-//
-//   node tooling/scripts/redesign-shots.mjs --milestone M1|M2|M3 \
-//     --base http://127.0.0.1:3210 --out <dir> --refs <redesign-refs.json>
-//
-// Safety:
-//  - Only ever talks to http(s)://127.0.0.1 (the local test stack). Anything else exits 2 before a browser starts.
-//  - Test credentials are read from ~/.intafaced/local-test-stack/world-accounts.json at run time, are typed into
-//    the sign-in form only, and are never printed, logged or written to report.json.
-//  - Reference images (each named by its vendor in the refs file) are read from the evidence folder and composed OUTSIDE the repo: an --out
-//    directory inside this repository is refused.
-//  - Stub flows (M2/M3) never place orders or move money; they skip with a message.
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, extname, isAbsolute, join, resolve, sep } from 'node:path';
@@ -979,8 +967,6 @@ async function main(argv) {
       const text = msg.text();
       const loc = msg.location()?.url ?? '';
       if (/Failed to load resource: the server responded with a status of 4\d\d/.test(text)) return;
-      // The local test stack has no WebSocket service on purpose: its server answers every /ws/ upgrade with 503.
-      // That is the environment, not the screen, so it is counted and reported (info), not failed.
       if (/WebSocket connection to 'ws:\/\/127\.0\.0\.1:\d+\/ws\/.*Unexpected response code: 503/.test(text)) {
         state.wsAbsent++;
         return;

@@ -1,18 +1,3 @@
-/**
- * Deploy the Protocol suite to Base Sepolia (84532) and print the settings svc-protocol and svc-indexer need.
- *
- *   PROTOCOL_CHAIN_ID=84532 \
- *   PROTOCOL_RPC_URL=https://sepolia.base.org \
- *   PROTOCOL_DEPLOYER_KEY=0x… \
- *   PROTOCOL_ENTRYPOINT_ADDRESS=0x0000000071727De22E5E9d8BAf0edAc6f37da032 \
- *   PROTOCOL_USDC_ADDRESS=0x036CbD53842c5426634e7929541eC2318f3dCF7e \
- *   pnpm --filter @intafaced/svc-protocol chain:deploy-sepolia
- *
- * The key must be a fresh one funded from a faucet: a public Anvil/Hardhat key is refused. The RPC must be http(s):
- * svc-indexer reads it over HTTP. Writes deployments/base-sepolia.json, then prints `KEY=value` lines for
- * PROTOCOL_* and INDEXER_* on stdout. Never prints or writes the key. The deploy itself is
- * `deploy-suite.ts`, which the on-chain test runs against the local dev chain.
- */
 import { writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';

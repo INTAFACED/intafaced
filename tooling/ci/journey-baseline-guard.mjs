@@ -399,7 +399,7 @@ async function main() {
         const status = r.status === 0 ? r.stdout.trim() : '';
         return status ? ['ahead', 'identical'].includes(status) : undefined;
       };
-      // External: A commit's first 300 files (GitHub's limit on one page); a longer one reads as unreadable, so it fails closed.
+      // External: GitHub's commit API returns at most 300 files per commit.
       commitFiles = (sha) => {
         const r = gh(['api', `repos/${o.repo}/commits/${sha}`, '--jq', '[.files[].filename]'], { allowFail: true });
         let files;

@@ -225,16 +225,7 @@ export async function insertFillLeg(
     `;
   } catch (err) {
     /**
-     * External: `ON CONFLICT (id)` names ONE arbiter, and Postgres applies the DO
-     * NOTHING to that index alone. A row that clears `fills_pkey` and then
-     * collides on `fills_market_sequence_role_idx` therefore RAISES rather
-     * than returning zero rows — which is the whole bug: it left the caller
-     * with a 500 carrying a Postgres string.
-     *
-     * Catching only 23505 (unique_violation). Anything else — a foreign key
-     * to a deleted order, a CHECK on a negative amount — is a different
-     * failure and must not be quietly re-interpreted as an idempotency
-     * question.
+     * External: `ON CONFLICT (id)` names one arbiter; Postgres applies DO NOTHING to that index alone, so a collision on another unique index raises 23505.
      */
     if ((err as { code?: string })?.code !== '23505') throw err;
     inserted = [];

@@ -305,6 +305,8 @@ export const NOT_GATES = {
   'gates.mjs': 'this runner — it is the list, so it cannot be an entry in itself.',
   'ceilings.mjs':
     "the ceilings on the numbers runs have won (project-state#4696): CI's Rules from main job runs main's copy on the pull request's merge with main's ceilings.json, so a change cannot lift its own ceiling. Not a doctrine gate: it judges a change against main's ceilings, which `pnpm verify` has none of. Proven by planted faults in its pull request, no kept test (docs/agents/testing.md).",
+  'wire-bytes.mjs':
+    "the wire bytes ceiling (project-state#4696): CI's Wire bytes job runs main's copy on the Customer app the build job built, in a job that runs none of the pull request's code. Not a doctrine gate: it needs a build and main's ceilings.json, which `pnpm verify` has neither of. Proven by planted faults in its pull request, no kept test.",
   'test-delta.mjs':
     "the keep bar (docs/agents/testing.md): CI's Rules from main job runs main's copy on the pull request's merge, the Test keep bar step, and `read` is project-state#4595's scorer. Not a doctrine gate: it judges a diff against main, which `pnpm verify` has none of.",
   'journey-run-times.mjs':

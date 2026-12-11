@@ -25,10 +25,6 @@ function canConnect(content) {
 }
 
 /**
- * Pull the database name out of a connection string.
- * Returns null when the string is too templated to read (e.g. `${base}/${db}`),
- * because guessing there would produce false positives and a gate that cries
- * wolf gets disabled.
  * @param {string} raw
  */
 function databaseName(raw) {
@@ -67,18 +63,10 @@ function walk(dir, out) {
   return out;
 }
 
-/**
- * External: The Postgres maintenance database. `CREATE DATABASE` cannot run inside the
- * database it creates, so a suite that builds its OWN throwaway `*_test`
- * database has to connect to `postgres` first. That connection is the admin
- * door, not the shared data: it never applies a migration or truncates a table.
- */
+/** External: Postgres cannot run `CREATE DATABASE` inside the database it creates, so provisioning connects to `postgres` first. */
 const MAINTENANCE_DB = 'postgres';
 
 /**
- * Source with comments removed, so a guard named only in prose ("we check
- * endsWith('_test')") cannot satisfy the scan. A `//` directly after `:` is the
- * scheme of a URL (`postgres://`), not a comment.
  * @param {string} content
  */
 function stripComments(content) {
@@ -86,10 +74,6 @@ function stripComments(content) {
 }
 
 /**
- * A real runtime guard on the database being provisioned: the code asks
- * Postgres `current_database()`, or tests the name with `endsWith('_test')` /
- * `/_test$/`. A template literal that merely ENDS in `_test` is not a guard,
- * it is a naming habit: nothing refuses to run when the name is wrong.
  * @param {string} code comment-free source
  */
 function hasTestNameGuard(code) {
@@ -101,10 +85,6 @@ function hasTestNameGuard(code) {
 }
 
 /**
- * A file that opens the maintenance database to provision a per-run
- * database, and guards in code that the database it provisions ends in `_test`.
- * Both halves are required: `postgres` alone stays a violation, so a suite
- * cannot reach the maintenance database and then run its migrations there.
  * @param {string} code comment-free source
  */
 function provisionsOwnTestDatabase(code) {
@@ -112,10 +92,6 @@ function provisionsOwnTestDatabase(code) {
 }
 
 /**
- * Every `DROP DATABASE` whose target is not a `${...}` interpolation. Dropping
- * is irreversible and the maintenance connection can drop ANYTHING, so the
- * target must be a variable the suite created itself (and guarded), never a
- * literal name such as `intafaced`.
  * @param {string} code comment-free source
  * @returns {{index: number, target: string}[]}
  */
@@ -132,8 +108,6 @@ function literalDrops(code) {
 }
 
 /**
- * Every location in one test file that names a non-`*_test` database, or
- * drops a database by a literal name.
  * @param {string} content
  * @returns {{line: number, db: string, snippet: string, kind: 'connect' | 'drop'}[]}
  */

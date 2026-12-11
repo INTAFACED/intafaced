@@ -29,41 +29,26 @@ export type ReadMarketTerm =
 
 export type ReadMarketTerms = Pick<UserVenueMarket, ReadMarketTerm>;
 
-/**
- * The venue's own builder-fee cap, protocol-wide by market kind, not per market: "the builder fee is capped at 0.1% on
- * perps and 1% on spot" (Hyperliquid's builder-codes page, https://hyperliquid.gitbook.io/hyperliquid-docs/trading/builder-codes,
- * read 24 Nov 2026). The venue itself refuses an approval or an order above it. What binds one order
- * below it is the trader's own approval (`maxBuilderFee`), which `prepare` checks per order.
- */
+/** External: Hyperliquid caps the builder fee at 0.1% on perps and 1% on spot (https://hyperliquid.gitbook.io/hyperliquid-docs/trading/builder-codes). */
 export const BUILDER_FEE_CAP_BPS: Readonly<Record<UserVenueMarket['kind'], Amount>> = {
   perpetual: parseAmount('10'),
   spot: parseAmount('100'),
 };
 
-/**
- * One perpetual contract on Hyperliquid: "Contract: 1 unit of underlying spot asset" (Hyperliquid contract
- * specifications, https://hyperliquid.gitbook.io/hyperliquid-docs/trading/contract-specifications, read 27 Nov 2026).
- */
+/** https://hyperliquid.gitbook.io/hyperliquid-docs/trading/contract-specifications */
 export const PERP_CONTRACT_SIZE: Amount = parseAmount('1');
 
-/**
- * External: Hyperliquid's protocol-wide smallest order value: "Order must have minimum value of 10 {quote_token}" (spot) and "$10"
- * (perps) (Hyperliquid error-responses docs, read 24 Nov 2026).
- */
+/** External: Hyperliquid refuses orders below 10 quote-token value. */
 export const MIN_ORDER_NOTIONAL: Amount = parseAmount('10');
 
-/**
- * External: Hyperliquid's default open-order cap per account: "a default open order limit of 1000 plus one additional order for
- * every 5M USDC of volume, capped at a total of 5000" (Hyperliquid rate-limits docs, read 24 Nov 2026).
- */
+/** External: Hyperliquid's default open-order cap is 1000 per account, plus one per 5M USDC of volume, to 5000. */
 export const DEFAULT_MAX_OPEN_ORDERS = 1000;
 
 export function unreadMarketTerms(): Omit<UserVenueMarket, ReadMarketTerm> {
   return {
     maxOrderQty: null,
     maxOrderNotional: null,
-    // External: Hyperliquid publishes no figure for its price band (error-responses docs state only "order too far from reference
-    // price"), so it stays null and is left to Hyperliquid to enforce (J-cex-spot-04 #6).
+    // External: Hyperliquid publishes no figure for its price band.
     priceBandBps: null,
     priceBand: { known: false },
     listedBy: { known: false },
