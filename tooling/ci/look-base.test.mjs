@@ -30,6 +30,16 @@ test("main's tip does not build: the base is exactly the newest commit that buil
   }
 });
 
+test('every base it returns is one it saw build, even on a main that broke, built, and broke again', () => {
+  const good = new Set(['c5', 'c6']);
+  const b = counting((c) => good.has(c));
+  const r = pickBase({ candidates: main(64), build: b.build });
+  if (r.ok) {
+    assert.ok(good.has(r.base));
+    assert.ok(b.seen.includes(r.base));
+  }
+});
+
 test('planted fault: no commit within reach builds, so the base fails and the gate has nothing to compare with', () => {
   const r = pickBase({ candidates: main(64), build: () => false });
   assert.equal(r.ok, false);
