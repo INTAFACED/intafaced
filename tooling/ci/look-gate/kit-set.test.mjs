@@ -131,6 +131,17 @@ test(
   },
 );
 
+test('an app-system subtree is left to app-values.mjs; the same faults in a lit room still block (#15184)', { skip }, async () => {
+  const faults =
+    '<h2 style="font-size: 24px">Help</h2><button class="app-key">Ask</button><input type="text" class="app-field__in" aria-label="Search"><p class="ring">Focus</p>';
+  const css = '.ring { outline: 1px solid var(--if-focus) }';
+  assert.deepEqual((await kitOn('<div data-system="app">' + faults + '</div>', css)).findings, {});
+  const lit = await kitOn(faults, css);
+  assert.deepEqual(lit.findings['kit-control'], ['raw <button>', 'raw <input type=text>']);
+  assert.ok(lit.findings['kit-scale'].includes('type size 24px'));
+  assert.deepEqual(lit.findings['kit-token'], ['reads --if-focus']);
+});
+
 test('a finding keeps its identity when its value moves, so only a kind a route newly fails is new', () => {
   const row = (findings) => [{ target: '/money', viewport: 'phone', customer: true, findings }];
   assert.deepEqual(newFindings(row({ 'kit-scale': ['type size 13px'] }), row({ 'kit-scale': ['type size 15px'] })), []);
