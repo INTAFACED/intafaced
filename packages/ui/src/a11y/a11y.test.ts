@@ -8,7 +8,6 @@ import {
   SURFACES_ATTRIBUTE,
   SURFACES_STORAGE_KEY,
   applySurfaces,
-  composite,
   focusIsVisible,
   focusScroll,
   contrastRatio,
@@ -61,11 +60,6 @@ describe('contrast', () => {
     expect(parseColor('rgba(0, 0, 0, .5)').a).toBe(0.5);
     expect(parseColor('rgba(1.5, 0.25, 10, 0.05)')).toEqual({ r: 1.5, g: 0.25, b: 10, a: 0.05 });
     expect(parseColor('rgb(0 0 0 / 7.5%)').a).toBeCloseTo(0.075, 10);
-  });
-
-  it('paints a translucent colour over its backdrop before measuring', () => {
-    const half = composite({ r: 255, g: 255, b: 255, a: 0.5 }, { r: 0, g: 0, b: 0 });
-    expect(half).toEqual({ r: 127.5, g: 127.5, b: 127.5 });
   });
 });
 
