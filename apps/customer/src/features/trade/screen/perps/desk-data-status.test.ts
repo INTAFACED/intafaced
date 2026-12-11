@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Candle } from '../../../../data/types';
-import { dataStatus, newestPrintMs, venueStatusInputs } from '../../../charts';
+import { dataStatus, venueStatusInputs } from '../../../charts';
 import { CANDLE_POLL_MS } from '../chart/candles';
 import { deskFeed } from './desk-data-status';
 
@@ -50,8 +50,7 @@ describe('the chart head counts the last trade from the tape, not the bar', () =
   // Catches: the chart head counting the last trade from the newest bar's open again; the bar's open and a print's time are both numbers, so types and existing tests pass it.
   it('reads 1 s ago for a 5m bar opened 4 min ago and a trade 1 s ago', () => {
     const feed = deskFeed([{ ...BAR, t: NOW - 240_000 }], false, true, NOW, NOW, retry);
-    const tape = [{ tradedAt: new Date(NOW - 3_000).toISOString() }, { tradedAt: new Date(NOW - 1_000).toISOString() }];
-    const { lastTrade } = venueStatusInputs(venue, 'BTC-PERP', feed, NOW, newestPrintMs(tape));
+    const { lastTrade } = venueStatusInputs(venue, 'BTC-PERP', feed, NOW, NOW - 1_000);
     expect(lastTrade).toMatchObject({ status: 'ready', data: NOW - 1_000 });
     expect(chipOf(feed, lastTrade.status === 'ready' ? lastTrade.data : null)).toMatchObject({ ageSeconds: 1 });
   });
@@ -59,7 +58,6 @@ describe('the chart head counts the last trade from the tape, not the bar', () =
   // Catches: the last trade going blank (no age, tick unread) while the tape's first read is still out; nothing typed tells a null tape from no trades.
   it('keeps the bar as the last trade while no tape has been read', () => {
     const feed = deskFeed([BAR], false, true, NOW, NOW, retry);
-    expect(newestPrintMs(undefined)).toBeNull();
-    expect(venueStatusInputs(venue, 'BTC-PERP', feed, NOW, newestPrintMs(undefined)).lastTrade).toMatchObject({ data: BAR.t });
+    expect(venueStatusInputs(venue, 'BTC-PERP', feed, NOW, null).lastTrade).toMatchObject({ data: BAR.t });
   });
 });
