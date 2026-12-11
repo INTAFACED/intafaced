@@ -20,17 +20,7 @@ interface PaintTarget {
   ): void;
 }
 
-export function ChartSession({
-  host,
-  session,
-  newestMs,
-  stepMs,
-}: {
-  host: ChartHost;
-  session: Session;
-  newestMs: number;
-  stepMs: number;
-}) {
+export function ChartSession({ host, session, newestMs, stepMs }: { host: ChartHost; session: Session; newestMs: number; stepMs: number }) {
   const { t } = perpsChartCopy.useCopy();
   const { timeZone } = usePreferences();
   const bars = sessionBars(session, newestMs, stepMs);

@@ -204,28 +204,24 @@ function readSentMarker(): string | null {
     try {
       const value = window[area].getItem(SENT_MARKER);
       if (value) return value;
-    } catch {
-    }
+    } catch {}
   }
   return null;
 }
 function writeSentMarker(digest: string, device: boolean) {
   try {
     window.sessionStorage.setItem(SENT_MARKER, digest);
-  } catch {
-  }
+  } catch {}
   try {
     if (device) window.localStorage.setItem(SENT_MARKER, digest);
     else window.localStorage.removeItem(SENT_MARKER);
-  } catch {
-  }
+  } catch {}
 }
 function clearSentMarker() {
   for (const area of ['sessionStorage', 'localStorage'] as const) {
     try {
       window[area].removeItem(SENT_MARKER);
-    } catch {
-    }
+    } catch {}
   }
 }
 

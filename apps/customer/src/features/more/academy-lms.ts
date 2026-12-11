@@ -203,8 +203,7 @@ export function rememberLastLesson(owner: string | null | undefined, slug: strin
   if (!owner || !store) return;
   try {
     store.setItem(lastKey(owner), slug);
-  } catch {
-  }
+  } catch {}
 }
 
 export type CertificateState = 'earned' | 'revoked' | 'ready' | 'issuing' | 'in-progress' | 'not-started';

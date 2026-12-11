@@ -157,7 +157,9 @@ export function judgeVitest(absFile, reports) {
 
 export function judgeNode(absFile, lines) {
   const events = lines.filter((e) => !e.file || e.file === absFile);
-  const own = (e) => e.error && (e.error.code === 'ERR_ASSERTION' || OWN_CHECK.test(e.error.name));
+  const assertion = (error) => Boolean(error) && (error.code === 'ERR_ASSERTION' || OWN_CHECK.test(error.name));
+  const property = (error) => PROPERTY_FAILED.test(`${error.name}: ${error.message}`) && assertion(error.cause);
+  const own = (e) => e.error && (assertion(e.error) || property(e.error));
   // A skipped or TODO test's failure is not a check: node:test lets it fail and the run pass.
   const caught = events.find((e) => !e.passed && !e.skipped && own(e));
   if (caught) return { state: 'caught', test: caught.name, why: `${caught.name}: ${caught.error.name}: ${caught.error.message}` };

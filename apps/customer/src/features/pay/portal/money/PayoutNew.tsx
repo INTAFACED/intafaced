@@ -37,9 +37,7 @@ import type { Settlement } from '../schemas';
 import type { ApiResult } from '../../../../shared/api';
 
 export type PayoutOutcome =
-  | { route: 'approval'; id: string }
-  | { route: 'sent'; id: string; status: string }
-  | { route: 'used'; id: string };
+  { route: 'approval'; id: string } | { route: 'sent'; id: string; status: string } | { route: 'used'; id: string };
 
 type T = ReturnType<typeof mc.useCopy>['t'];
 type Refusal = { ok: false; reason: 'error'; code: string; message: string };

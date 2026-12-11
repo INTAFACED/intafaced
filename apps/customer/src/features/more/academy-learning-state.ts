@@ -62,8 +62,7 @@ export function rememberCertificate(owner: string | null | undefined, certId: st
   if (!owner) return;
   try {
     localStorage.setItem(selectionKey(owner), certId);
-  } catch {
-  }
+  } catch {}
 }
 export function lessonHref(slug: string, certId: string, path?: string) {
   const params = new URLSearchParams();
@@ -80,8 +79,7 @@ function originalPending(owner: string | null | undefined): Context | null {
     const parsed = contextSchema.safeParse(JSON.parse(raw));
     if (parsed.success && parsed.data.owner === owner && JSON.parse(marker).reference === `curriculum:${parsed.data.slug}`)
       return parsed.data;
-  } catch {
-  }
+  } catch {}
   return null;
 }
 

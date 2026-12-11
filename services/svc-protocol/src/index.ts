@@ -105,11 +105,7 @@ const venueVault = venueVaultFromKek(env.PROTOCOL_VENUE_VAULT_WRAP);
 
 const chainIdentity = chainIdentityReader(chain);
 
-const registry = new AccountRegistry(
-  new PostgresAccountStore(db.drizzle),
-  { chainId: env.PROTOCOL_CHAIN_ID },
-  chainIdentity,
-);
+const registry = new AccountRegistry(new PostgresAccountStore(db.drizzle), { chainId: env.PROTOCOL_CHAIN_ID }, chainIdentity);
 
 const relay = new SessionRelay();
 

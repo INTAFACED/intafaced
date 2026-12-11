@@ -20940,6 +20940,181 @@
         }
       ]
     },
+    "trade.journal.afterLoss": {
+      "service": "svc-trade",
+      "module": "trade",
+      "transport": "trpc",
+      "kind": "mutation",
+      "path": "journal.afterLoss",
+      "access": {
+        "caller": "service",
+        "callers": ["svc-agents"]
+      },
+      "refusals": {
+        "trade.journal_unavailable": "SERVICE_UNAVAILABLE",
+        "trade.journal_request_invalid": "BAD_REQUEST",
+        "trade.journal_wallet_not_own": "FORBIDDEN"
+      },
+      "input": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "userId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "owner": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          }
+        },
+        "required": ["userId", "owner"]
+      },
+      "output": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "venue": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "name": {
+                "type": "string"
+              },
+              "test": {
+                "type": "boolean"
+              }
+            },
+            "required": ["id", "name", "test"],
+            "additionalProperties": false
+          },
+          "asOf": {
+            "type": "string"
+          },
+          "since": {
+            "type": "string"
+          },
+          "read": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "losingCloses": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "feeAsset": {
+            "type": ["string", "null"]
+          },
+          "trades": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "tradeId": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "symbol": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "openedAt": {
+                  "type": "string"
+                },
+                "netPnl": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "pattern": "^-?[0-9]+(\\.[0-9]+)?$"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "rMultiple": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "pattern": "^-?[0-9]+(\\.[0-9]+)?$"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "loss": {
+                  "type": "object",
+                  "properties": {
+                    "tradeId": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "closedAt": {
+                      "type": "string"
+                    },
+                    "netPnl": {
+                      "type": "string",
+                      "pattern": "^-?[0-9]+(\\.[0-9]+)?$"
+                    }
+                  },
+                  "required": ["tradeId", "closedAt", "netPnl"],
+                  "additionalProperties": false
+                },
+                "minutesAfter": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 9007199254740991
+                }
+              },
+              "required": ["tradeId", "symbol", "openedAt", "netPnl", "rMultiple", "loss", "minutesAfter"],
+              "additionalProperties": false
+            }
+          },
+          "netPnl": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]+)?$"
+          },
+          "netUnknown": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "r": {
+            "type": "string",
+            "pattern": "^-?[0-9]+(\\.[0-9]+)?$"
+          },
+          "rCount": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          }
+        },
+        "required": ["venue", "asOf", "since", "read", "losingCloses", "feeAsset", "trades", "netPnl", "netUnknown", "r", "rCount"],
+        "additionalProperties": false
+      },
+      "samples": [
+        {
+          "verdict": "accept",
+          "input": {
+            "userId": "user-1",
+            "owner": "0x1111111111111111111111111111111111111111"
+          }
+        },
+        {
+          "verdict": "refuse",
+          "input": {
+            "userId": "user-1"
+          }
+        }
+      ]
+    },
     "trade.journal.closedTrades": {
       "service": "svc-trade",
       "module": "trade",

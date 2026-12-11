@@ -48,8 +48,7 @@ export function packageDirs(root = ROOT) {
       try {
         const name = JSON.parse(readFileSync(pj, 'utf8')).name ?? '';
         dirs.set(name.replace(/^@intafaced\//, ''), join(top, d.name));
-      } catch {
-      }
+      } catch {}
     }
   }
   return dirs;

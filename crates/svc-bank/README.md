@@ -2,7 +2,7 @@
 
 The bank: spaces, transfers, cards, earn, loans, ramps, bills, business and the partner bank's TEST stand-ins.
 
-`scripts/record-door.mjs` is no longer runnable; the files it wrote are the reference.
+The files its deleted recorder wrote (`src/door/calls.rs`, `src/errors_table.rs`) are the reference.
 
 - It holds no balance: it posts every recipe through svc-ledger's `postRecipe` door, which must list svc-bank (`crates/svc-ledger/src/door/callers.rs`). `DATABASE_SSL=true` refuses to start.
 - Money out (send to another person, business payment, card unfreeze or issue) needs a fresh approval consumed at svc-identity. `BANK_STEP_UP_MONEY_OUT=off` only in `APP_ENV=dev` or `test`; elsewhere `required` at boot, and without `IDENTITY_URL` it refuses `bank.step_up_unavailable`.
