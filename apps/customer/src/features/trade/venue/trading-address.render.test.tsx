@@ -10,6 +10,20 @@ const walletState = vi.hoisted(() => ({
   wrongNetwork: false,
   made: null as string | null,
   polledKeys: [] as string[],
+  loaders: {} as Record<string, (signal: AbortSignal) => Promise<unknown>>,
+}));
+
+// A venue door that, like the service, reads the default venue when no venueId is named.
+const positionsAsked = vi.hoisted(() => (at: { venueId?: string } = {}) => {
+  const venueId = at.venueId ?? 'venue-a';
+  return { ok: true, data: { venueId, value: [{ symbol: `${venueId}:BTC-PERP` }], asOf: '2026-12-01T00:00:00.000Z' } };
+});
+vi.mock('./venue-words', async (original) => ({
+  ...(await original<object>()),
+  useVenueApi: () => ({
+    positions: async (_owner: string, _signal: AbortSignal, at?: { venueId?: string }) => positionsAsked(at),
+    fills: async () => ({ ok: true, data: { venueId: '', value: [], asOf: '2026-12-01T00:00:00.000Z' } }),
+  }),
 }));
 
 vi.mock('../../protocol', async (original) => {
@@ -46,8 +60,9 @@ vi.mock('../../protocol', async (original) => {
             switchNetwork: async () => undefined,
           },
     useEmbeddedWalletAddress: () => walletState.made,
-    usePolled: (_fn: unknown, key: string) => {
+    usePolled: (fn: (signal: AbortSignal) => Promise<unknown>, key: string) => {
       walletState.polledKeys.push(key);
+      walletState.loaders[key] = fn;
       return { data: null, failure: null, loading: true, reload: () => undefined };
     },
   };
@@ -129,5 +144,29 @@ describe('read-only venue rooms: one trading wallet hook (connected, else made I
     walletState.made = null;
     const html = renderToString(positionsPanel());
     expect(html).toContain('Connect the wallet that owns your venue accounts to see their positions.');
+  });
+
+  // Catches: each venue's positions read without naming that venue, so one venue position shows under every venue (#15153); the venueId is optional in the call's type and no test listed two venues.
+  it('the Positions panel (All venues) reads each venue’s positions from that venue alone', async () => {
+    walletState.connected = null;
+    walletState.made = MADE;
+    walletState.loaders = {};
+    const health = { state: 'up' };
+    const two: VenueUp = {
+      ...STATUS,
+      venues: [
+        { venueId: 'venue-a', displayName: 'TEST venue A', test: true, health },
+        { venueId: 'venue-b', displayName: 'TEST venue B', test: true, health },
+      ],
+    };
+    renderToString(<AllVenuesPositions status={two} run={run} />);
+    const load = walletState.loaders[`positions:${MADE}:venue-a,venue-b`]!;
+    const read = (await load(new AbortController().signal)) as {
+      data: Array<{ venue: { id: string }; positions: { value: Array<{ symbol: string }> } }>;
+    };
+    expect(read.data.map((r) => [r.venue.id, r.positions.value.map((p) => p.symbol)])).toEqual([
+      ['venue-a', ['venue-a:BTC-PERP']],
+      ['venue-b', ['venue-b:BTC-PERP']],
+    ]);
   });
 });
