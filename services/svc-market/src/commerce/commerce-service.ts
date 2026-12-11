@@ -145,7 +145,7 @@ export function listingReviewState(
 export type ReviewedListingRecord = ListingRecord & { reviewState: ListingReviewState; reviewReason: string | null };
 
 /** The founders' reason a seller sees on their own listing: a rejection's or a takedown's, else none. */
-export function listingReviewReason(row: { status: ListingStatus; review_reason?: string | null; taken_down_reason?: string | null }) {
+function listingReviewReason(row: { status: ListingStatus; review_reason?: string | null; taken_down_reason?: string | null }) {
   if (row.status === 'rejected') return row.review_reason ?? null;
   if (row.status === 'taken_down') return row.taken_down_reason ?? null;
   return null;

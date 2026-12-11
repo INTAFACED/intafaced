@@ -21,10 +21,10 @@ import { decimalPriceFromDriver } from './commerce-price.js';
 
 export const MARKET_REVIEW_CRITERIA_UNSET = 'market.review_criteria_unset' as const;
 export const MARKET_LISTING_NOT_IN_REVIEW = 'market.listing_not_in_review' as const;
-export const MARKET_LISTING_REVIEW_REASON_SHORT = 'market.listing_review_reason_short' as const;
+const MARKET_LISTING_REVIEW_REASON_SHORT = 'market.listing_review_reason_short' as const;
 export const MARKET_LISTING_REVIEW_APPROVAL_MISMATCH = 'market.listing_review_approval_mismatch' as const;
 /** The identity action type a listing review decision is approved under. */
-export const LISTING_REVIEW_ACTION = 'market.listing.review' as const;
+const LISTING_REVIEW_ACTION = 'market.listing.review' as const;
 
 export type ListingReviewDecision = 'approved' | 'rejected';
 
@@ -62,7 +62,7 @@ export function listingReviewPayloadHash(input: { listingId: string; round: numb
 }
 
 /** The business key of a listing's decision in one round: a decision delivered twice is one row. */
-export const listingReviewKey = (listingId: string, round: number) => `market:review:${listingId}:${round}`;
+const listingReviewKey = (listingId: string, round: number) => `market:review:${listingId}:${round}`;
 
 /** Each queue state and the listing status it reads, in both directions. */
 const STATUS_OF = {
