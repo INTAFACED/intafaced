@@ -39,6 +39,12 @@ function Journal({ owner, first, picked }: { owner: string; first: View; picked:
   const api = useApi();
   const asOfText = useAsOfText();
   const [view, setView] = useState<View>(first);
+  // A link to a trade (the Coach's answer names its trades) opens that trade on the Trades tab.
+  const [shown, setShown] = useState(picked);
+  if (picked !== shown) {
+    setShown(picked);
+    if (picked) setView('trades');
+  }
   const [since] = useState(() => new Date(Date.now() - READ_DAYS * DAY_MS).toISOString());
   const read = usePolled<TradeJournal>(
     (signal) => api.call(TRADE_JOURNAL_CLOSED_TRADES, { owner, since, limit: TRADE_JOURNAL_MAX_TRADES }, { signal }),
