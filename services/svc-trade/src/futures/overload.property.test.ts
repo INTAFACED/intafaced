@@ -94,7 +94,7 @@ describe('the overload switch, on every order door', () => {
             expect(refusal?.code, `${o.door} refused for the overload`).not.toBe(SYSTEM_OVERLOAD);
           }
         }),
-        { numRuns: 200 },
+        { numRuns: 200, includeErrorInReport: true },
       );
     } finally {
       if (prev === undefined) delete process.env.TRADE_ORDER_OVERLOAD;
