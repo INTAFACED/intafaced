@@ -2,6 +2,8 @@ import { useContext, useMemo, useRef, useState, type KeyboardEvent } from 'react
 import { createPortal } from 'react-dom';
 import { chartValue } from '../../../../shared/chart-value';
 import { usePreferences } from '../../../../shared/preferences';
+import { markPriceShown } from '../../../../shared/first-price';
+import { useWhenSet } from '../../../../shared/outside';
 import { removeAfterItsPartsLetGo, useChartOptionsInPlace } from '../../../../shared/chart-stage';
 import { clearingTop } from '../../../../shared/chart-overlay';
 import { useChartBinding, useRestart, useSeriesPriceLines } from '../../../../shared/chart-binding';
@@ -489,6 +491,7 @@ export function PriceChart({
   const byTime = useMemo(() => new Map(candles.map((c) => [Math.floor(c.t / 1000), c])), [candles]);
   const focus = (hover !== null ? byTime.get(hover) : undefined) ?? candles[candles.length - 1];
   const legend = focus ? legendValues(focus, tickSize, language) : null;
+  useWhenSet(legend ? true : null, markPriceShown);
 
   const readout = (
     <div role="img" aria-label={labels.chart}>
