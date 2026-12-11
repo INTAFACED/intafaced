@@ -5,8 +5,6 @@ import { rooms } from '../navigation';
 import { sharedNavigationCopy } from '../navigation-copy';
 import type { Area, Room } from './room';
 
-// One shared room table was edited by 18 merged PRs in 7 days (project-state #2616): every journey that added a room
-// edited the same lines. The rows live in one file per area; navigation.ts only joins them.
 const here = fileURLToPath(new URL('.', import.meta.url));
 const AREAS: readonly Area[] = ['public', 'home', 'money', 'trade', 'pay', 'more', 'person', 'team', 'web3'];
 
@@ -46,9 +44,6 @@ describe('the room table, one file per area', () => {
   });
 });
 
-// The labels followed the same path: one shared catalog of every room's title and description was edited by 16 merged
-// PRs in 7 days (project-state issue 2617). Each area's labels live beside its rows (`<area>Copy`); `areaRooms` types a row's
-// labels to its own area's copy or the shared one, and this holds the shared one to labels no single area owns.
 describe('the room labels, one copy per area', () => {
   it('keeps in navigation-copy.ts only the labels no single area owns', () => {
     const areasOf = new Map<string, Set<Area>>();

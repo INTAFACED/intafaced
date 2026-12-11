@@ -1,9 +1,6 @@
 import type { AuthErrorCause } from '@intafaced/contracts/auth-errors';
 import { defineCopy } from '../../../shared/i18n';
 
-// The authentication and permission catalogue's words. The codes, statuses and anchors are not copy: they come from
-// `@intafaced/contracts/auth-errors`, which svc-edge's tests hold to what the edge sends. Each cause names its own
-// case in words no other row uses, so a reader (or a test) finds one row by its cause.
 export const authErrorsCopy = defineCopy(
   'developers-auth-errors',
   {

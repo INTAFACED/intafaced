@@ -10,14 +10,6 @@ import './desk.css';
 import { formatAsOf, formatWhen } from '@/lib/as-of';
 import { codeWords } from '@/lib/code-words';
 
-/**
- * NOTIFY DELIVERY HEALTH — read-only.
- *
- * Per-channel outcomes over the most recently updated delivery rows svc-notify returned, with the span they cover and
- * whether the page was full. "Accepted" means the transport took it; svc-notify records no "delivered", so neither does
- * this page. A channel with no rows is "no recent deliveries", never "healthy". Nothing here resends or mutes anything.
- */
-
 function Failed({ name, part }: { name: string; part: Extract<Part<unknown>, { kind: 'failed' }> }) {
   return (
     <div className="adm-callout" data-tone="danger" role="status" data-testid="notify-failed">

@@ -42,13 +42,11 @@ export const accountStatusCopy = defineCopy('account.status', {
   contactSupport: 'Contact support',
   manageFreeze: 'Manage the freeze',
   manageLock: 'Manage the lock',
-  // Restriction kinds.
   kind_closed: 'Account closed',
   kind_staff_freeze: 'Frozen by support',
   kind_self_freeze: 'Frozen by you',
   kind_security_lock: 'Security lock',
   kind_trading_restricted: 'Trading restricted',
-  // Reason codes from fixed lists (closure codes, self-freeze reasons, who set a lock).
   reason_fraud: 'suspected fraud',
   reason_negative_balance: 'a negative balance',
   reason_bank_reason: 'a reason from our banking partner',

@@ -6,10 +6,6 @@ import { readVipApplications } from '@/lib/trade-ops/vip-review-calls';
 
 export const dynamic = 'force-dynamic';
 
-/**
- * VIP applications: people who sent a proof of their status elsewhere, waiting for compliance. A decision and a trial
- * grant each need a second founder's approval; opening a proof needs a stated reason and is audited by svc-trade.
- */
 export default async function VipApplicationsPage() {
   const { session, config } = await requireFounderPage();
   const read = await readVipApplications({ session, config }, 'pending');

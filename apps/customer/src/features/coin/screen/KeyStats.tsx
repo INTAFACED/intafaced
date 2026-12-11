@@ -17,7 +17,6 @@ import {
   type PortfolioSummary,
 } from './deps';
 
-/** A row's label with the kit's (i) beside it: the rule opens on hover, keyboard focus and a tap, and is in the page for screen readers. */
 function Term({ label, rule }: { label: string; rule: string }) {
   const { t } = coinCopy.useCopy();
   return (
@@ -27,7 +26,6 @@ function Term({ label, rule }: { label: string; rule: string }) {
   );
 }
 
-/** What the person holds of this coin, from the portfolio: null while unknown, a zero holding when they hold none. */
 export function holdingOf(portfolio: Loadable<PortfolioSummary>, asset: string): Holding | null | 'unknown' {
   if (portfolio.status === 'ready') return portfolio.data.holdings.find((h) => h.asset === asset) ?? null;
   if (portfolio.status === 'empty') return null;
@@ -41,7 +39,6 @@ export function KeyStats({
   portfolio,
 }: {
   asset: string;
-  /** The coin's market, or null for a coin with none (USDT, USDC or a closed market): the market rows are left out. */
   symbol: string | null;
   tickSize: string | null;
   portfolio: Loadable<PortfolioSummary>;
@@ -116,7 +113,6 @@ function MarketRows({
   );
 }
 
-/** One line under the card when the market is less than a day old, so "24h" is not read as a full day. */
 function YoungNote({ symbol, timeZone }: { symbol: string; timeZone: Parameters<typeof sinceLabel>[1] }) {
   const { t } = coinCopy.useCopy();
   const ticker = useCoinTicker(symbol);
@@ -129,15 +125,9 @@ function YoungNote({ symbol, timeZone }: { symbol: string; timeZone: Parameters<
   );
 }
 
-/**
- * The networks this coin moves on, as the platform's asset registry names them (svc-bank `assets.list`, J-portfolio-10
- * #3), then, for each network where the registry knows them, its contract and links. A network with neither shows no
- * row; nothing is guessed. A coin the registry does not list says so.
- */
 function CoinNetworks({ asset }: { asset: string }) {
   const { t } = coinCopy.useCopy();
   const registry = useSupportedAssets();
-  // Only networks a customer can move the coin on now: an active asset that allows a deposit or a withdrawal.
   const row =
     registry.resource.status === 'ready'
       ? (registry.resource.data.assets.find(

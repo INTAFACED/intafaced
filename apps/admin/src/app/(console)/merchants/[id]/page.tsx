@@ -23,7 +23,6 @@ export default async function MerchantPage({
   requireModulePage('merchants');
   const ctx = await requireMerchantsFounder();
   const { id } = await params;
-  // A malformed id and an id that does not exist look the same (M1: no existence leak).
   if (!UUID.test(id)) notFound();
   const query = await searchParams;
   const preset = parsePreset(query.window);
@@ -32,7 +31,6 @@ export default async function MerchantPage({
   if (data.metrics.kind === 'not_found' || data.series.kind === 'not_found') notFound();
   const tab = parseTab(query.tab);
   const merchantId = id.toLowerCase();
-  // Only the open tab reads its own procedures, so the overview does not pay for them.
   const tabData =
     tab === 'controls'
       ? { controls: await loadMerchantControls(ctx, merchantId, now) }

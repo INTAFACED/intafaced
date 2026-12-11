@@ -1,9 +1,7 @@
 import { addDecimal, compareDecimal, formatAmount, isDecimalString, permille } from '@/lib/money';
 
 export interface BarPoint {
-  /** `YYYY-MM-DD` */
   readonly day: string;
-  /** Decimal string, or null when that day could not be read (shown as a gap, never as zero). */
   readonly value: string | null;
 }
 
@@ -11,12 +9,6 @@ const W = 640;
 const H = 168;
 const PAD = { top: 12, right: 8, bottom: 26, left: 8 };
 
-/**
- * One daily bar series for one asset. Heights come from exact bigint ratios;
- * the numbers on screen are the original strings. A day that failed to load is
- * a hatched gap, so "no data" never looks like "zero". A table sits beside the
- * picture for anyone who cannot read the picture (spec B6).
- */
 export function BarChart({
   title,
   assetCode,

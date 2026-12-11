@@ -1,11 +1,5 @@
 import { KYB_STATUSES, MERCHANT_STATUSES } from './chips';
 
-/**
- * All-merchants list state lives in the URL (spec B3): filters, page size, the
- * cursor and the trail of cursors already visited (for "previous page").
- * Parsing is strict: anything unrecognised is dropped, never forwarded.
- */
-
 export type SearchParams = Record<string, string | string[] | undefined>;
 
 export const PAGE_SIZES = [25, 50, 100] as const;
@@ -44,7 +38,6 @@ export function parseMerchantListQuery(params: SearchParams): MerchantListQuery 
   };
 }
 
-/** The `founderAdmin.merchants.list` input for a parsed query. */
 export function listInputFor(query: MerchantListQuery): {
   limit: number;
   cursor?: string;
@@ -86,7 +79,6 @@ export function nextPageHref(query: MerchantListQuery, nextCursor: string): stri
   return `/merchants/all${qs({ ...base(query), cursor: nextCursor, trail: trail.join(',') })}`;
 }
 
-/** The page before this one, or null on the first page. */
 export function previousPageHref(query: MerchantListQuery): string | null {
   if (query.cursor === null) return null;
   const trail = [...query.trail];
@@ -94,5 +86,4 @@ export function previousPageHref(query: MerchantListQuery): string | null {
   return `/merchants/all${qs({ ...base(query), cursor: back, trail: trail.join(',') })}`;
 }
 
-/** The merchant filter form submits no cursor: changing a filter starts again from page one. */
 export const hasActiveFilter = (query: MerchantListQuery): boolean => query.status !== null || query.kyb !== null || query.tier !== null;

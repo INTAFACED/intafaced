@@ -3,10 +3,6 @@ import { StaffWelcomeForm } from '@/components/staff-welcome-form';
 import { adminSessionConfig, founderEdgeRecordCall } from '@/lib/founder-session';
 import { IDENTITY_STAFF_INVITATION } from '@intafaced/contracts/identity-staff-procedures';
 
-/**
- * First connection for an invited staff member (J-ops-console-09 #2). The link in their invite mail opens this page; it
- * names who the invite is for and lets them set their own password. Unknown, used and expired links read the same.
- */
 export const dynamic = 'force-dynamic';
 
 const TOKEN = /^[A-Za-z0-9_-]{32,128}$/;

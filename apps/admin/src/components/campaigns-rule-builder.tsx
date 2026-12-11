@@ -25,15 +25,6 @@ import {
 } from '@/lib/campaigns-ops/rule-tree';
 import { parseRegions } from '@/lib/campaigns-ops/builder-model';
 
-/**
- * THE RULES TAB (CM-eligibility-rules-02, J-campaigns-16 #4).
- *
- * The founder builds AND and OR groups of conditions on what svc-identity knows of an account, tries the rule on a TEST
- * fixture account (every failing condition is listed; nothing is read or stored), saves it to the rule library as that
- * name's next revision, and puts a library revision on the campaign, where every join is checked by it. The owner's
- * depth and size limits are the service's: a blank limit refuses by name.
- */
-
 export type RuleNotice =
   { kind: 'done'; text: string } | { kind: 'refused'; title: string; body: string; next: string; code: string | null };
 
@@ -226,7 +217,6 @@ export function RuleBuilder({
     setResult(null);
     setSaved(null);
   };
-  // A removed part shifts the places after it, so where new parts go follows the tree.
   const remove = (place: Place) => {
     change((t) => removeAt(t, place));
     setBuilding((b) => placeAfterRemove(b, place));

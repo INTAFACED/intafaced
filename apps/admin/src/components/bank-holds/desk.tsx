@@ -6,11 +6,6 @@ import { HoldRowActions, PlaceHold } from './actions';
 import '../desk.css';
 import { PartFailed } from '../part-failed';
 
-/**
- * The global-send holds desk. Every part is svc-bank's own answer; a part that failed says why and shows no rows, so a down
- * service never reads as an empty queue. A setting the owner has not published is shown as not set, never as a default.
- */
-
 const bytes = (n: number | null): string => (n === null ? 'Not set' : `${n} bytes`);
 
 function Controls({ c }: { c: HoldControls }) {

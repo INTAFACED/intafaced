@@ -1,8 +1,3 @@
-// Two checks of the shell's top bar on the demo world: its menus at phone size, and its fit at computer widths (below).
-// At phone size the bottom dock (Home, Money, Trade, Pay, More) floats over the foot of every room. A menu the top bar
-// opens must stay reachable above it: every control in the menu, scrolled into view, is what a tap at its centre reaches,
-// and the menu itself ends above the dock. The account menu's Sign out once sat under the dock, so a tester could not tap
-// it. Rooms whose bar opens the account menu are checked at the beta walk's phone and at a short phone.
 import { expect, test } from '@playwright/test';
 import { connectDemoWallet, LOADING, prepareDemoPage, startDemoNode } from '../../tests/demo-world/page.mjs';
 
@@ -15,7 +10,6 @@ const MENUS = [
   { path: '/money', key: 'Account menu' },
   { path: '/trade', key: 'Account menu' },
 ];
-/** Local and CI pixels differ by a fraction; a menu this close to the dock still clears it. */
 const SLACK = 1;
 
 let node;
@@ -75,8 +69,6 @@ for (const phone of PHONES) {
   }
 }
 
-// On a computer the same bar fits the window at every width: the search gives up its room first, so the bell and the
-// account menu stay in view and no page scrolls sideways (issue 13387: 77 px too wide at 1024).
 const ROOMS = ['/home', '/trade', '/coin/HYPE', '/trade/spot/PURR-USDC', '/charts', '/trade/screener'];
 for (const path of ROOMS) {
   test(`${path} from 1024 px wide: the bell and the account menu are in view and the page does not scroll sideways`, async ({ page }) => {

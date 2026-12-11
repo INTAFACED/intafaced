@@ -6,7 +6,6 @@ import { isModuleEnabled } from '@/lib/modules';
 import { loadRead, type ReadOutcome, type ReadSpec } from '@/lib/ops-desk';
 import type { SearchPlan } from './cross-search';
 
-/** A section whose console module is switched off on this deployment is not asked, and says so. */
 type Section<T> = T | { readonly kind: 'module-off'; readonly module: string };
 
 export interface SearchAnswer {
@@ -20,14 +19,9 @@ export interface SearchAnswer {
     | { readonly kind: 'lookup'; readonly outcome: LedgerLookupOutcome; readonly readAt: string }
     | { readonly kind: 'not-asked'; readonly why: string }
   >;
-  /** Not read here: svc-bank logs every transfer record it hands out, so the page reads one only when the founder asks. */
   readonly payments: Section<SearchPlan['payments']>;
 }
 
-/**
- * Asks identity and the ledger at once, as the signed-in founder. Each read settles on its own: `loadRead` and `readLedgerLookup` never
- * throw, so one service down or refusing never blanks another section.
- */
 export async function crossSearch(
   founder: { readonly session: FounderSession; readonly config: AdminSessionConfig },
   plan: SearchPlan,

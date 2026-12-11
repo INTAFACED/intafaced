@@ -3,13 +3,6 @@
 import { useRef, useState } from 'react';
 import { customerReference, OUTCOME_WORD, OUTCOMES, type Outcome } from '@/lib/agents-log/model';
 
-/**
- * The agent action log desk (AG-audit-01, AG-audit-02): one customer's agent actions as svc-agents recorded them. Every
- * search, export and transcript open needs a reason from the owner's list and writes one audit row there, whose count
- * the service re-reads and this desk shows. The table never holds prompt or answer text; a transcript is opened one
- * action at a time, while the owner's retention keeps it.
- */
-
 interface ActionRow {
   readonly id: string;
   readonly occurredAt: string;
@@ -79,7 +72,6 @@ export function AgentsLogDesk({
   const [transcriptProblem, setTranscriptProblem] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [exportNote, setExportNote] = useState<string | null>(null);
-  // Only the latest read fills the table: an earlier filter's answer that lands late is dropped.
   const latest = useRef(0);
 
   async function post(body: Record<string, unknown>): Promise<{ ok: true; data: unknown } | { ok: false; code: string }> {

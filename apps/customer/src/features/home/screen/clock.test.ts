@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { clockTime, dayTime } from './clock';
 
-// 2026-10-13 11:29:44 UTC
 const AT = Date.UTC(2026, 9, 13, 11, 29, 44);
 
 describe('clockTime (critic H6)', () => {

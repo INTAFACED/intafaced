@@ -23,16 +23,11 @@ mkdirSync(shots, { recursive: true });
 const forbidden =
   /unavailable|not connected|restricted|fixture|lifecycle|\bspaces?\b|\broom\b|\bledger\b|\btier\b|partition|identity service/i;
 const preferenceKey = 'intafaced.customer.view.v1';
-/**
- * The customer sentences where a word the plain-words check bars is the plain word itself, each removed whole before the
- * check: the same word anywhere else on a page still fails it.
- */
 const customerSentences = [
   'Your account is active. Nothing is restricted.',
   'Nothing is restricted on your account.',
   'No membership tier is published, so there is nothing to join and nothing is charged.',
 ];
-/** A page's words for the plain-words check, with the named customer sentences taken out. */
 const pageWords = async (page) =>
   customerSentences.reduce((text, sentence) => text.split(sentence).join(''), await page.getByTestId('acct').innerText());
 
@@ -49,11 +44,6 @@ const defaults = {
   'apiKeys.list': () => apiKeys(),
 };
 
-/**
- * Answer the calls (/api/<service>/trpc/<procedure>) the screen makes: every one the four sections read has a default.
- * A call with no answer here gets a 404, which the screen draws as its refusal. An override is a function of the
- * request input, `null` to hold the request until `release()`, 'refuse' for a 503, or a plain value. No service is contacted.
- */
 async function mock(page, overrides = {}) {
   const served = { ...defaults, ...overrides };
   const held = [];
@@ -104,7 +94,6 @@ const watch = (page) => {
   page.on('pageerror', (error) => errors.push(error.message));
   return errors;
 };
-/** One rem in px: the app's root is 14 px, and the screen's own frame is sized in rem. */
 const rem = (page) => page.evaluate(() => parseFloat(getComputedStyle(document.documentElement).fontSize));
 const noOverflow = (page) => page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth);
 
@@ -145,7 +134,6 @@ test('layout c: docked panel with header bar, 13.75rem rail beside the room, cur
     '/view',
   ]);
   await expect(page.getByTestId('acct-nav').locator('a[aria-current="page"]')).toHaveText('Account');
-  // Walking the sub-nav changes the content and the marked link without a reload.
   await links.nth(1).click();
   await expect(page.getByRole('heading', { level: 1, name: 'Security' })).toBeVisible();
   await expect(page.getByTestId('acct-nav').locator('a[aria-current="page"]')).toHaveText('Security');
@@ -153,7 +141,6 @@ test('layout c: docked panel with header bar, 13.75rem rail beside the room, cur
   await expect(page.getByRole('heading', { level: 1, name: 'Display' })).toBeVisible();
   await expect(page.getByTestId('acct-nav').locator('a[aria-current="page"]')).toHaveText('Display');
   expect(await noOverflow(page)).toBe(true);
-  // ?look=a and ?look=b render the same docked panel c, with plain section links.
   for (const variant of ['a', 'b']) {
     await open(page, `/uc/account?look=${variant}`);
     expect(await frame.getAttribute('data-layout')).toBe(null);
@@ -166,7 +153,6 @@ test('layout c: docked panel with header bar, 13.75rem rail beside the room, cur
       '/view',
     ]);
   }
-  // Phone: docked panel keeps its header bar, with the section links as a wrapped row under it.
   await page.setViewportSize({ width: 390, height: 844 });
   await open(page, '/uc/account?look=a');
   await expect(title).toBeVisible();
@@ -197,11 +183,9 @@ test('account: ID in mono with Copy, rank card, the blocked subaccount cards sho
   await expect(id.getByRole('button', { name: 'Copy account ID' })).toHaveText('Copied');
   expect(await page.evaluate(() => navigator.clipboard.readText())).toBe('00000000-0000-4000-8000-000000000001');
   await expect(page.getByTestId('rank-perks')).toContainText('Rank 2');
-  // Perks of hidden features are not shown; the fee discount reads as a percent.
   await expect(page.getByTestId('rank-perks')).toContainText('Trading fee discount');
   await expect(page.getByTestId('rank-perks')).toContainText('0.5%');
   await expect(page.getByTestId('rank-perks')).not.toContainText(/Card level|Copy follower cap|Lobby host|OTC access|Launchpad|P2P limit/);
-  // Strategy subaccounts are a blocked feature, not a hidden one: their cards show, empty, and refuse honestly.
   await expect(page.getByTestId('subaccounts__list')).toContainText('No strategy subaccounts yet');
   await expect(page.getByTestId('subaccounts__create')).toBeVisible();
   expect(
@@ -220,10 +204,8 @@ test('account: loading, error and empty states sit inside their cards', async ({
   await shootBoth(page, 'account-loading');
   await api.release();
   await expect(page.getByTestId('rank-perks')).toContainText('Rank 2');
-  // Strategy subaccounts are a blocked feature: the empty list says so inside its card.
   await expect(page.getByTestId('subaccounts__list')).toContainText('No strategy subaccounts yet');
   await shootBoth(page, 'account-empty');
-  // Error: the rank read fails; the rest of the page still works.
   const failed = await page.context().newPage();
   await mock(failed, { 'rank.get': 'refuse' });
   await failed.goto('/uc/account');
@@ -248,15 +230,12 @@ test('security: passkeys visible, sessions with Sign out, Sign out everywhere, n
   await expect(page.getByRole('region', { name: 'Authenticator app', exact: true })).toBeVisible();
   await expect(page.getByTestId('acct')).not.toContainText('Status is not available here');
   expect(await pageWords(page)).not.toMatch(forbidden);
-  // Raw session and passkey codes are not drawn on screen (they stay in the accessible names), and a session reads by
-  // when it was last active, not by its id.
   const visibleIds = await page
     .locator('[data-testid="identity-sessions__ref"], [data-testid="security__rows"] [data-testid="security__ref"]')
     .evaluateAll((nodes) => nodes.filter((node) => node.getBoundingClientRect().width > 2).length);
   expect(visibleIds).toBe(0);
   expect(await seats.innerText()).not.toMatch(/11111111|22222222/);
   await shootBoth(page, 'security-loaded');
-  // Per-session sign-out asks first.
   await seats
     .getByRole('button', { name: /^Sign out the session last active / })
     .first()
@@ -312,10 +291,8 @@ for (const [tier, tag, status] of [
     const level = page.getByTestId('verification__level-tag');
     await expect(level).toHaveText(tag);
     await expect(level).toHaveAttribute('data-status', status);
-    // The level is drawn as the kit's figure, larger than the words around it.
     const sizeOf = (locator) => locator.evaluate((node) => parseFloat(getComputedStyle(node).fontSize));
     expect(await sizeOf(level)).toBeGreaterThan(await sizeOf(page.getByTestId('verification__request')));
-    // Order: level above the request form in the primary column, with requests beside them in the split column at 1440×900.
     const box = (selector) => page.locator(selector).boundingBox();
     const [tierBox, formBox, recordsBox] = [
       await box('[data-testid="verification__tier"]'),
@@ -328,7 +305,6 @@ for (const [tier, tag, status] of [
       'Sending this asks for a review. It doesn’t change your level unless it’s approved.',
     );
     await expect(page.getByTestId('acct')).not.toContainText('Submitting does not approve');
-    // Only levels above the current one can be asked for, and the orphan "Read current records" button is gone.
     const asks = { none: ['Basic', 'Full', 'Institutional'], basic: ['Full', 'Institutional'], full: ['Institutional'] };
     expect(await page.getByTestId('verification__request').locator('select option').allTextContents()).toEqual(asks[tier]);
     await expect(page.getByRole('button', { name: 'Read current records' })).toHaveCount(0);
@@ -339,11 +315,9 @@ for (const [tier, tag, status] of [
   });
 }
 
-/** The desk's look on the settings panel (issue 14308): computed styles, read in the page. */
 const deskLook = (page) =>
   page.evaluate(() => {
     const css = (node) => getComputedStyle(node);
-    // A shadow or rim shows when any colour in it is not fully transparent.
     const shows = (value) =>
       [...value.matchAll(/rgba?\(([^)]*)\)/g)].some(([, parts]) => {
         const alpha = parts.split(',')[3];
@@ -381,13 +355,10 @@ test("desk look (#14308): the settings panel is a desk tile, its open section a 
     await open(page, '/verification');
     await expect(page.getByTestId('verification__level-tag')).toHaveText('Basic');
     const look = await deskLook(page);
-    // A tile: the panel's fill, no edge of its own.
     expect(look.frameEdge).toBe('rgba(0, 0, 0, 0)');
     expect(look.frameFill).toBe(look.panelFill);
-    // The open section: a raised pill, with no accent bar beside it or under it.
     expect(look.openBars).toEqual(['0px', '0px']);
     expect(look.openFill).not.toBe('rgba(0, 0, 0, 0)');
-    // The room's panels draw no rim, lip or shadow, as the desk's tiles draw none.
     expect(look.surfaces).toBeGreaterThan(0);
     expect(look.rimmed).toBe(0);
   }
@@ -401,7 +372,6 @@ test("desk look (#14308): the settings panel is a desk tile, its open section a 
     const title = getComputedStyle(node.querySelector('.lt-sheet-title'));
     return { edge: css.borderTopColor, title: [Math.round(parseFloat(title.fontSize)), title.fontWeight] };
   });
-  // The desk's settings window: no edge, its title 13px bold.
   expect(dialogLook.edge).toBe('rgba(0, 0, 0, 0)');
   expect(dialogLook.title).toEqual([13, '700']);
   await snap(page, 'verification-review-1440x900');
@@ -435,15 +405,11 @@ test('display: dark only, the general choices save to this device, no internal w
   await open(page, '/view');
   const body = page.getByTestId('acct-body');
   await expect(body.getByRole('heading', { level: 1, name: 'Display' })).toBeVisible();
-  // Dark only: no theme choice at all.
   await expect(body.getByLabel('Theme')).toHaveCount(0);
   await expect(body).not.toContainText('Light');
   await expect(body).not.toContainText('Match device');
-  // Settings that change nothing in the new screens are not offered.
   await expect(body).not.toContainText(/Chart on phone|Daily chart|working orders|old fills|confirm before|Favorites view/i);
-  // Only languages with written copy are a real choice.
   expect(await body.getByRole('combobox', { name: 'Language', exact: true }).locator('option').count()).toBeLessThanOrEqual(4);
-  // The general choices.
   const language = body.getByRole('combobox', { name: 'Language', exact: true });
   const upColour = body.getByRole('combobox', { name: 'Up colour', exact: true });
   const mode = body.getByRole('group', { name: 'Default view', exact: true });
@@ -461,7 +427,6 @@ test('display: dark only, the general choices save to this device, no internal w
   await shootBoth(page, 'display-loaded');
   await body.getByRole('button', { name: 'Restore defaults' }).click();
   const restored = JSON.parse(await page.evaluate((key) => localStorage.getItem(key), preferenceKey));
-  // The app opens in Simple, so Restore defaults puts the default view back to Simple.
   expect(restored).toMatchObject({ upColor: 'green', layoutMode: 'simple', hideBalances: false, theme: 'dark' });
   expect(errors).toEqual([]);
 });

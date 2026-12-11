@@ -1,9 +1,5 @@
 import type { Part } from '@/lib/part';
 
-/**
- * The one refusal card for a part a service did not answer or refused: a title line, the service's own words, its code,
- * and no rows. A refused session is a warning, a service that is down is a danger.
- */
 export function PartFailed({ part, testId }: { part: Extract<Part<unknown>, { kind: 'failed' }>; testId: string }) {
   return (
     <div className="adm-callout" data-tone={part.forbidden || part.notBuilt ? 'warn' : 'danger'} role="status" data-testid={testId}>

@@ -1,6 +1,3 @@
-// Illustrative data for the Coin page test only. NOT real balances or prices: invented but consistent, in the exact
-// WIRE shapes the exchange REST API sends, so the real data layer and clients parse them. Markets, order preview and
-// order placement come from the Buy card's own fixtures (shared/trade.fixtures.mjs).
 import { markets as buyMarkets, wireTicker as buyTicker } from '../../../shared/trade.fixtures.mjs';
 const TIMEFRAME_MS = {
   '1m': 60_000,
@@ -15,7 +12,6 @@ const TIMEFRAME_MS = {
 const HOUR = 3_600_000;
 export const markets = buyMarkets;
 
-// symbol -> [last, open 24 h ago, high 24 h, low 24 h, base volume 24 h]
 const day = {
   'BTC/USDT': ['67812.40', '66000.00', '68100.50', '65800.25', '1234.5678'],
   'BTC/USDC': ['67790.10', '66010.00', '68090.00', '65810.00', '210.5'],
@@ -24,7 +20,6 @@ const day = {
   'IFC/USDT': ['0.4120', '0.4210', '0.4300', '0.4050', '812345.5'],
 };
 
-/** /ticker/<symbol> and one entry of /tickers. `young` makes the window start three hours ago (a market listed today). */
 export const wireTicker = (symbol, { young = false } = {}) => {
   const [last, open, high, low, volume] = day[symbol] ?? [];
   if (!last) return buyTicker(symbol);
@@ -45,10 +40,6 @@ export const tickers = (options) => Object.fromEntries(Object.keys(day).map((sym
 
 const STEP = { '1m': 60_000, '5m': 300_000, '15m': 900_000, '1h': HOUR, '4h': 4 * HOUR, '1d': 24 * HOUR, '1w': 7 * 24 * HOUR };
 
-/**
- * /ohlcv/<symbol>: candles ending now on a gentle wave that finishes at the symbol's last price.
- * `history`: 'long' (as many as asked, weekly capped at 40 weeks), 'young' (three hours of trades), 'none' (never traded).
- */
 export const candles = (symbol, timeframe, limit, history = 'long') => {
   const step = STEP[timeframe] ?? HOUR;
   const [last, open] = day[symbol] ?? ['100', '100'];
@@ -72,7 +63,6 @@ export const candles = (symbol, timeframe, limit, history = 'long') => {
   });
 };
 
-/** /account/trades: the person's fills, newest last in the list (the screen sorts them). BTC, ETH and a stale one. */
 export const fills = () => {
   const now = Date.now();
   const make = (id, minutesAgo, symbol, side, price, amount) => {
@@ -120,10 +110,6 @@ const venueMarket = (symbol, kind, baseAsset, tickSize) => ({
   session: { known: false },
   listing: { opensAt: '2026-01-01T00:00:00.000Z', delistsAt: null, routing: 'show', open: true, delisted: false },
 });
-/**
- * The venue door on (intafaced issue 13383): the venue lists Bitcoin and Ether only as perpetuals and PURR as its one spot
- * market, as the beta's venue does. TEST figures.
- */
 const VENUE_MARKETS = [
   venueMarket('PURR-USDC', 'spot', 'PURR', '0.0001'),
   venueMarket('BTC-PERP', 'perpetual', 'BTC', '1'),
@@ -171,7 +157,6 @@ export const venueChartMarkets = () => ({
     lotSize,
   })),
 });
-/** The venue's candles for a perpetual: a rising TEST line up to its mark, one per interval, ending now. */
 export const venueChartCandles = ({ symbol, timeframe, limit }) => {
   const step = TIMEFRAME_MS[timeframe] ?? 3_600_000;
   const end = Math.floor(Date.now() / step) * step;

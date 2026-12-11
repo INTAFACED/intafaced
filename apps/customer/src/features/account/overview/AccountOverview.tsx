@@ -16,10 +16,8 @@ import './overview.css';
 
 type T = ReturnType<typeof accountOverviewCopy.useCopy>['t'];
 
-/** How often the venue account is read again while the page is open. */
 const READ_EVERY_MS = 5_000;
 
-/** The account's own links, each to a room we have; one the build hides draws nothing. */
 const LINKS = [
   { href: '/account/investing', key: 'navOverview' },
   { href: '/money', key: 'navMoney' },
@@ -30,13 +28,6 @@ const LINKS = [
   { href: '/uc/account', key: 'navSettings' },
 ] as const;
 
-/**
- * The account overview (intafaced issue 14390, the redesign's S23 account page): the person's name, the account's own
- * links, then the value of their own wallet's venue account as the venue reports it (free and used as margin, each as a
- * share of the value, with a ring), what may be withdrawn, what it holds, and one status block per trading programme we
- * run (margin mode, margin health, perpetual futures), each with its one way onward. It reads only: nothing on it writes
- * and no money moves. Every figure is the venue's own with its time; a figure the venue does not report says so.
- */
 export function AccountOverview() {
   const { t } = accountOverviewCopy.useCopy();
   return (
@@ -60,7 +51,6 @@ export function AccountOverview() {
   );
 }
 
-/** The person's display name, else their @handle, else plain words; a read that fails leaves the plain words. */
 function Heading() {
   const { api, userId } = useSession();
   const { t } = accountOverviewCopy.useCopy();
@@ -124,7 +114,6 @@ function VenueAccount({ owner, status }: { owner: string; status: VenueUp }) {
   );
 }
 
-/** The account's value, its free and used-as-margin parts with each one's share, and a ring of the free share. */
 function Value({ summary, asOf, status }: { summary: VenueAccountSummary; asOf: string; status: VenueUp }) {
   const { t } = accountOverviewCopy.useCopy();
   const asOfText = useAsOfText();
@@ -194,7 +183,6 @@ function Part({
   );
 }
 
-/** What the venue says may be withdrawn now, beside what is free; a figure it does not report says so. */
 function Withdrawable({ summary }: { summary: VenueAccountSummary }) {
   const { t } = accountOverviewCopy.useCopy();
   const now =
@@ -220,7 +208,6 @@ function Withdrawable({ summary }: { summary: VenueAccountSummary }) {
   );
 }
 
-/** Each asset the venue account holds, free, locked and in total; empty, still reading, or not read with its retry. */
 function Holdings({ rows, failed, onRetry }: { rows: readonly VenueBalance[] | null; failed: boolean; onRetry: () => void }) {
   const { t } = accountOverviewCopy.useCopy();
   let body: ReactNode;
@@ -265,7 +252,6 @@ function Holdings({ rows, failed, onRetry }: { rows: readonly VenueBalance[] | n
   );
 }
 
-/** One programme: its name, its state, a line on what it is, and its one way onward. */
 function Programme({
   name,
   title,

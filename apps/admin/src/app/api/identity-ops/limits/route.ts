@@ -7,12 +7,6 @@ import { moduleDisabledResponse } from '@/lib/modules';
 import { explainLimitFailure } from '@/lib/identity-ops/limits-refusal';
 import { loadLimitDesk, reviewLimit } from '@/lib/identity-ops/limits-server';
 
-/**
- * API limit request desk (DV-limits-03). GET reads the desk. POST grants (all or part) or refuses ONE request, as the
- * signed-in founder: svc-identity takes the reviewer from the verified session, needs the support operator permission
- * and a second factor, refuses a reviewer's own key, and writes one audit entry with the decision.
- */
-
 export const dynamic = 'force-dynamic';
 
 const NO_STORE = { 'cache-control': 'no-store' } as const;
@@ -50,7 +44,6 @@ export async function POST(request: Request) {
   const parsed = limitReviewInputSchema.safeParse(raw);
   if (!parsed.success) return Response.json(INVALID, { status: 400, headers: NO_STORE });
   const result = await reviewLimit(session, parsed.data);
-  // The console's own line; svc-identity keeps the audit entry of record.
   console.warn(
     JSON.stringify({
       audit: `admin.api_limit_${parsed.data.decision}`,

@@ -3,11 +3,6 @@ import { DeskPage } from '@/components/trade-ops/desk-page';
 import { FeesRoom } from '@/components/trade-ops/fees-room';
 import { loadFeesDesk, readBuilderCaps } from '@/lib/trade-ops/fees-calls';
 
-/**
- * Fees and convert (J-cex-spot-17): fee versions by pair group and the two-person write of a new one, VIP thresholds and
- * snapshot runs, maker rebate tiers, the customer's fee-change notice, Convert's state and limits, and finance's read of
- * sell quotes and fiat buy fees. A schedule change moves no money: it prices orders placed after its stated time.
- */
 export const dynamic = 'force-dynamic';
 
 export default async function FeesPage() {

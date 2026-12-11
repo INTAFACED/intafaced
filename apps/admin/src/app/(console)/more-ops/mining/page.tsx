@@ -4,10 +4,6 @@ import { OpsDesk } from '@/components/ops-desk';
 import { MINING_DESK } from '@/lib/ops-desk/catalog';
 import { loadDesk } from '@/lib/ops-desk/server';
 
-/**
- * Mining operations: the More modules desk's mining section on its own page, with the common eight sections above it. It reads
- * only that section, through the More modules API.
- */
 export default async function Page() {
   requireModulePage('more-ops');
   const founder = await requireFounderPage();

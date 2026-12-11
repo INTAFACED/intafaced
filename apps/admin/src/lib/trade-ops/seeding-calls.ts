@@ -14,12 +14,10 @@ import {
   type SeedConfigRow,
 } from './seeding-model';
 
-/** svc-trade admin.marketMaker.seedConfigs: every market's latest seeding version. */
 export function readSeedConfigs(ctx: TradeCtx): Promise<Outcome<readonly SeedConfigRow[]>> {
   return edgeCall(ctx, trpcSpec('trade', 'admin.marketMaker.seedConfigs', 'query', undefined, parseSeedConfigs));
 }
 
-/** identity actionApproval.propose, bound to the hash of exactly this configuration for this market and version. */
 export function proposeSeedConfig(ctx: TradeCtx, body: SeedConfigBody): Promise<Outcome<ActionApproval>> {
   return edgeCall(
     ctx,
@@ -40,7 +38,6 @@ export function proposeSeedConfig(ctx: TradeCtx, body: SeedConfigBody): Promise<
   );
 }
 
-/** svc-trade admin.marketMaker.setSeedConfig: consumes the approval under its own operation id and writes the version. */
 export function writeSeedConfig(
   ctx: TradeCtx,
   body: SeedConfigBody & { readonly approvalId: string; readonly clientRequestId: string },

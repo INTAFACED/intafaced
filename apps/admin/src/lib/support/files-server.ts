@@ -35,23 +35,17 @@ const LABELS: PartLabels = {
 export async function loadTicketFiles(ctx: FounderCallContext, ticketId: string, now: Date = new Date()): Promise<TicketFilesView> {
   const result = await founderRecordRead(ctx, SUPPORT_TICKET_ATTACHMENTS, { ticketId, limit: FILES_PAGE }, (raw) => {
     const rows = readTicketFiles(raw);
-    // Every row must be on the ticket that was asked for.
     return rows && rows.every((row) => row.ticketId === ticketId) ? rows : null;
   });
   return { asOf: now.toISOString(), files: partFrom(result, (rows) => rows, LABELS) };
 }
 
-/** As the signed-in founder: svc-support serves only a clean file, and only on a ticket assigned to this operator. */
 export async function downloadTicketFile(ctx: FounderCallContext, attachmentId: string): Promise<FounderCallResult<FileDownload>> {
   return heldTo(await founderRecordCall(ctx, SUPPORT_DESK_ATTACHMENT_DOWNLOAD_OPS, { attachmentId }), (got) =>
     downloadServes(got, attachmentId),
   );
 }
 
-/**
- * Add a file for the ticket's owner, as the signed-in operator. svc-support takes the operator from the verified session,
- * requires the ticket to be assigned to them, scans the bytes and stores them only once clean.
- */
 export async function uploadTicketFile(
   ctx: FounderCallContext,
   params: UploadParams,

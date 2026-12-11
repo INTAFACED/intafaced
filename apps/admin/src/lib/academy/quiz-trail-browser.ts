@@ -1,4 +1,3 @@
-/** Browser hop for the quiz score changes (AC-quizzes-04). Same-origin BFF only; the CSRF nonce is fetched per change. */
 import { founderMutationHeaders } from '@/lib/founder-browser';
 import type { QuizTrailReply, QuizTrailView } from './quiz-trail-model';
 import { isRecord } from '@intafaced/contracts/guards';
@@ -26,7 +25,6 @@ const unknown = (body: string): QuizTrailReply => ({
   changed: 'unknown',
 });
 
-/** One change. A dropped connection is an unknown outcome: the attempts read again and never repeats the change on its own. */
 export async function postQuizTrailChange(body: Record<string, unknown>): Promise<QuizTrailReply> {
   let headers: Record<string, string>;
   try {

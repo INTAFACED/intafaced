@@ -25,10 +25,6 @@ import { createInputFor, draftPayload, readLaunchEventPayload } from '@/lib/laun
 import { readDeskRequest } from './approval-packet';
 import { payloadHashFor, proposeInputFor } from './approval-hash';
 
-/**
- * What svc-bank (crates/svc-bank) binds an ops approval to, as its own test writes and holds it
- * (crates/svc-bank/tests/ops_approval_golden.rs): the hash for an action and its fields.
- */
 const bankBinds: { hashes: { actionType: string; fields: Record<string, string>; payloadHash: string }[] } = JSON.parse(
   readFileSync(fileURLToPath(new URL('../../../../../crates/svc-bank/tests/fixtures/ops-approval.golden.json', import.meta.url)), 'utf8'),
 );
@@ -41,11 +37,6 @@ function bankActionPayloadHash(actionType: string, fields: Record<string, string
   return found.payloadHash;
 }
 
-/**
- * svc-academy is Rust (crates/svc-academy), so its hash function cannot be imported here. These are the hashes its
- * `access::payload_hash` gives for exactly these inputs, and crates/svc-academy/tests/approval_hash.rs pins the same
- * table to that function: a change on either side fails one of the two tests.
- */
 const ACADEMY_HASHES = new Map<string, string>([
   [
     'academy.ambassador.freeze {"userId":"9f8e7d6c-1111-4222-8333-444455556666","reason":"conduct complaint review"}',
@@ -83,11 +74,6 @@ function academyActionPayloadHash(actionType: string, fields: Record<string, str
   return hash;
 }
 
-/**
- * svc-ledger is Rust (crates/svc-ledger), so its hash function cannot be imported here. These are the hashes its
- * `approval::payload_hash` gives for exactly these inputs, and crates/svc-ledger/tests/approval_hash.rs pins the same
- * table to that function: a change on either side fails one of the two tests.
- */
 const LEDGER_HASHES = new Map<string, string>([
   ['ledger.freeze {"reason":"reconciliation mismatch on USD"}', 'sha256:2508cfa0885caf3c32a493d0475e9bd1dc8fcbefb7d1856bde4f633d2f719cb8'],
   ['ledger.unfreeze {}', 'sha256:465e5da4d26d18b0df079034b1ed4c1004cce88f549c4c9df87b1fa269250b3f'],
@@ -122,7 +108,6 @@ function ledgerActionPayloadHash(actionType: string, fields: Record<string, stri
   if (!hash) throw new Error(`no pinned svc-ledger hash for ${key}: add it here and in crates/svc-ledger/tests/approval_hash.rs`);
   return hash;
 }
-/** svc-ledger's account metadata delete: its action, target and fields (crates/svc-ledger/src/desk.rs), pinned there too. */
 const ACCOUNT_METADATA_DELETE_ACTION = 'ledger.account_metadata.delete';
 const ACCOUNT_METADATA_DELETE_TARGET = 'posting_account_metadata.delete';
 const accountMetadataDeleteFields = (input: { accountId: string; key: string; reason: string }) => ({
@@ -131,11 +116,6 @@ const accountMetadataDeleteFields = (input: { accountId: string; key: string; re
   reason: input.reason,
 });
 
-/**
- * The hash is the whole binding between what the approver read and what the service will do. If it drifts from the
- * services' own functions every approval becomes unusable (safe but broken), so it is pinned to THEIR code, not to a
- * copy of ours.
- */
 describe('payload hash equals the owning service’s own function', () => {
   it('edge.kill: kill and re-enable, with the reason as typed', () => {
     for (const disabled of [true, false]) {
@@ -469,7 +449,6 @@ describe('pay deposit address unfreeze', () => {
     reason: 'Source cleared by compliance',
   };
   it('hash equals svc-pay’s own function over the freeze, the account, the address (lower case) and the reason', () => {
-    // svc-pay `unfreezeApprovalFields`, in its order.
     expect(payloadHashFor(request)).toBe(
       payActionPayloadHash('pay.deposit_address_unfreeze', {
         freezeId: request.freezeId,
