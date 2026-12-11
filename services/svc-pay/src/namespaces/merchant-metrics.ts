@@ -12,10 +12,7 @@ import {
 import { mountRecord } from '@intafaced/contracts/procedure-mount';
 import { payRefusal } from '../record-refusal.js';
 
-export function createMerchantMetricsRouter(
-  metrics?: MetricsRuntime,
-  partnerTerms?: (merchantId: string) => MerchantPartnerTerms,
-) {
+export function createMerchantMetricsRouter(metrics?: MetricsRuntime, partnerTerms?: (merchantId: string) => MerchantPartnerTerms) {
   const wrap = async <T>(fn: () => Promise<T>): Promise<T> => {
     try {
       return await fn();

@@ -87,8 +87,7 @@ export function loadIntent(userId: string, id: string): Intent | null {
 function dropIntent(userId: string, id: string): void {
   try {
     localStorage.removeItem(intentKey(userId, id));
-  } catch {
-  }
+  } catch {}
 }
 
 function nothingDone(order: FuturesOrder): Extract<ApiResult<never>, { ok: false }> | null {

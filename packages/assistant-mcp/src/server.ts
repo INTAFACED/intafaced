@@ -10,7 +10,6 @@ export const PROTOCOL_VERSIONS = ['2025-06-18', '2025-03-26', '2024-11-05'] as c
 export const AGENT_ORDERS_ROUTE = '/api/v1/venue/agent/orders';
 
 export interface AssistantConfig {
-  /** Edge's base URL, e.g. `https://api.example`; no trailing path. */
   readonly apiUrl: string;
   readonly agentKey: string;
   readonly signingSecret: string | null;

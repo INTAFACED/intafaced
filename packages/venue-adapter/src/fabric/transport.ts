@@ -1,29 +1,5 @@
 /**
- * External: TRANSPORT PORTS — the seam that makes a venue adapter testable.
- *
- * An adapter that calls `fetch` and `new WebSocket` directly can only be tested
- * against the real venue. That sounds rigorous and is the opposite: the cases
- * worth testing are the ones a healthy venue never produces on demand — a
- * dropped depth update, a 429 with a Retry-After, a socket that closes
- * mid-stream, a payload that starts arriving as JSON numbers. You cannot ask
- * Binance to drop a sequence for you.
- *
- * So the venue is behind two tiny interfaces, and the tests drive them. The real
- * implementations are at the bottom of this file and are the only place in the
- * fabric that touches the network.
- *
- * `webSocketStreamPort` uses the platform's global `WebSocket` (Node 22+) rather
- * than pulling in a client library. Doctrine 5, and one fewer package in the
- * money path. On a runtime without it, the factory throws with the actual
- * requirement named — it does NOT fall back to polling, because a polled book is
- * exactly the thing §27 is built to avoid and a silent downgrade to it would be
- * invisible in every metric we have.
- *
- * STRING FRAMES — a heartbeat is not JSON. Some venues (OKX) heartbeat with the
- * raw text `ping` and reply `pong`. `JSON.stringify('ping')` is the six-character
- * `"ping"`, which the venue does not recognise, and `JSON.parse('pong')` throws.
- * A `string` therefore goes out as-is, and a non-JSON inbound frame is yielded
- * as the raw text.
+ * External: Some venues (OKX) heartbeat with the raw text `ping` and reply `pong`, which are not JSON.
  */
 
 export interface HttpResponse {
@@ -151,7 +127,7 @@ export function fetchHttpPort(): HttpPort {
   };
 }
 
-/** External: The real WS port. Requires a runtime with a global `WebSocket` (Node 22+). */
+/** External: Requires a runtime with a global `WebSocket` (Node 22+). */
 export function webSocketStreamPort(capacity = 4_096): StreamPort {
   return {
     async open(url) {

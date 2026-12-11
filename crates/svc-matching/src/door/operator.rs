@@ -1,12 +1,3 @@
-//! The `operator` slice's doors (`router.ts`), past the founder principal and `founderBody`'s checks: the founder's
-//! read of the live book (`GET /operator/in-flight`, `operator-desk.ts`'s `matchingInFlightRead`) and the four
-//! founder brakes (`founderMutate`): `POST /operator/halt`, `/resume`, `/halt-all` and `/resume-all`.
-//!
-//! A brake spends one two-person approval in the principal's name (`consumeVenueKill`, [`crate::approval::spend`]),
-//! never a typed `operatorId`, and keeps its own idempotency keys: a key seen again with the same request answers the
-//! first answer and spends nothing; with another request it answers 409. Only an answer the engine gave is kept: a
-//! refused approval keeps nothing, so a retry may spend a fresh one.
-
 use std::collections::HashMap;
 use std::sync::{Mutex, PoisonError};
 
@@ -40,7 +31,6 @@ fn ok(body: Json) -> Response {
     }
 }
 
-/// One of the slice's doors, its founder principal (`user_id`) and input already let in.
 pub fn serve(
     cfg: &DoorConfig,
     keys: &FounderKeys,
@@ -85,8 +75,6 @@ fn in_flight(engine: &MatchingEngine, as_of: Instant) -> Json {
     ])
 }
 
-/// `founderMutate`: the key, then the approval in the principal's name, then the switch; the answer is kept under its
-/// key.
 fn brake(
     cfg: &DoorConfig,
     keys: &FounderKeys,

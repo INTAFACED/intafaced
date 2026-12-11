@@ -362,8 +362,7 @@ export function useDrawings(host: ChartHost | null, bars: readonly Candle[], opt
       if (want.get(index) === entry.series) continue;
       try {
         entry.series.detachPrimitive(entry.primitive);
-      } catch {
-      }
+      } catch {}
       panePrims.current.delete(index);
     }
     for (const [index, series] of want) {
@@ -726,8 +725,7 @@ export function useDrawings(host: ChartHost | null, bars: readonly Candle[], opt
     for (const entry of prims.values()) {
       try {
         entry.series.detachPrimitive(entry.primitive);
-      } catch {
-      }
+      } catch {}
     }
     prims.clear();
   });

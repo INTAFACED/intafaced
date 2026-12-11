@@ -31,11 +31,7 @@ const VENUE: VenueDescriptor = {
 const REST_BASE = 'https://api.binance.com';
 const WS_BASE = 'wss://stream.binance.com:9443/ws';
 
-/**
- * External: Binance publishes 6000 request-weight per minute per IP. The governor is
- * created with the default 20% headroom, so it will spend 4800 — see
- * `rate-limit.ts` for why that margin is not tuning.
- */
+/** External: Binance publishes 6000 request-weight per minute per IP. */
 export const BINANCE_SPOT_RATE_LIMIT: RateLimitPolicy = {
   venueId: VENUE.id,
   capacity: 6_000,
@@ -164,14 +160,7 @@ export class BinanceSpotMarketData implements MarketDataAdapter {
     });
   }
 
-  /**
-   * External: The depth stream, at Binance's 100ms cadence.
-   *
-   * The caller must open this BEFORE taking the seeding snapshot and buffer what
-   * arrives — `SequencedBookTracker` does exactly that. Doing it the other way
-   * round loses updates in the window between the two with no sequence
-   * discontinuity to prove it, which is the one gap a gap detector cannot see.
-   */
+  /** External: Binance's depth stream must be opened before the seeding snapshot, buffering what arrives. */
   async streamBook(symbol: string): Promise<BookSubscription> {
     const venueSymbol = venueSymbolOf(symbol).toLowerCase();
     const handle = await this.#stream.open(`${this.#wsBase}/${venueSymbol}@depth@100ms`);
@@ -186,9 +175,7 @@ export class BinanceSpotMarketData implements MarketDataAdapter {
             venueId: VENUE.id,
             symbol,
             sequence: {
-              // External: `U`/`u` — the range this frame covers. Binance batches under
-              // load; treating `u` as the only sequence would read every batched
-              // frame as a gap and resnapshot forever.
+              // External: `U`/`u` bound the range a frame covers; Binance batches frames under load.
               firstSequence: readInteger(event.U, VENUE.id, 'U'),
               lastSequence: readInteger(event.u, VENUE.id, 'u'),
             },

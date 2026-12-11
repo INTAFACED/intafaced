@@ -1,22 +1,6 @@
 #!/usr/bin/env node
 /**
- * External: The post-quantum exposure index of trading venues (#12995): one scan of every venue in venues.json, written as one JSON
- * result. How each measure is read and scored is tooling/pq-index/METHOD.md.
- *
- * Every fact carries its source and the time it was read. A measure that can't be read is `not read` with the reason,
- * never a pass or a fail, and a venue with no scored measure read has no score.
- *
- * Usage:
- *   node tooling/pq-index/scan.mjs [--venues <file>] [--out <file>] [--min-read <n>]
- *     --venues    the venue list (default tooling/pq-index/venues.json)
- *     --out       where the result goes (default tooling/pq-index/results/<YYYY-MM-DD>.json, not committed)
- *     --min-read  exit 1 when fewer venues than this had at least one host read (default 0)
- *     --summary   also append a Markdown table of the result to this file (a workflow's $GITHUB_STEP_SUMMARY)
- *
- * The scan speaks TLS from this process (Node's own OpenSSL), so it needs a Node whose OpenSSL offers X25519MLKEM768
- * (OpenSSL 3.5 or later; Node 22.20+ bundles it). It refuses to start on one that doesn't, rather than report every venue
- * as refusing a group the client never offered. It trusts only the public root store bundled with Node: a path whose TLS
- * is intercepted (a corporate or sandbox egress gateway) fails verification and reads as `not read`, not as the venue.
+ * External: The scan needs a Node whose OpenSSL offers X25519MLKEM768 (OpenSSL 3.5 or later; Node 22.20+).
  */
 import tls from 'node:tls';
 import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';

@@ -231,8 +231,7 @@ export async function runSend(deps: SendDeps): Promise<SendExit> {
   for (let i = 0; i < 10; i += 1) {
     try {
       toAfter = await destination(inputs.to);
-    } catch {
-    }
+    } catch {}
     if (compare(toAfter, want) >= 0) break;
     await sleep(1_000);
   }

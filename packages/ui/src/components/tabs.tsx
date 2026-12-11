@@ -1,11 +1,8 @@
 'use client';
 
 /*
- * Structure adapted from shadcn/ui (Base UI flavour) `tabs.tsx`.
  * Source: https://github.com/shadcn-ui/ui/blob/30a58d4498f270af1c1e981a7d78a15cf5740841/apps/v4/registry/bases/base/ui/tabs.tsx
- * Commit: 30a58d4498f270af1c1e981a7d78a15cf5740841 · Licence: MIT · Copied: 2026-10-13
- * Changed: cn-* placeholder classes replaced with INTAFACED token classes; sliding
- * underline (Tabs.Indicator, 150 ms) and the lime tone for the top bar added.
+ * Licence: MIT
  */
 import * as React from 'react';
 import { Tabs as TabsPrimitive } from '@base-ui/react/tabs';

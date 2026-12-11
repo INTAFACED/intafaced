@@ -115,8 +115,7 @@ export function encodedFiles() {
       const file = path.join(dir, name);
       try {
         if (fs.statSync(file).isFile() && (await read(file, 'br')).encoding) done += 1;
-      } catch {
-      }
+      } catch {}
     }
     if (bestAfter) {
       const sizeOf = (file) => {

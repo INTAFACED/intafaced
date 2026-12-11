@@ -310,11 +310,6 @@ pub fn answer(
     ))
 }
 
-/// The door for one request, when it is for a mounted route: loopback only. (The TypeScript also sends
-/// `cache-control: no-store`; the kit's answer carries no headers, and nothing reads them on loopback.)
-///
-/// Fastify answers a method a route is not mounted for with its own 404, so only the mounted method reaches
-/// `answer`; the body is Fastify's parse (`rest::read_body`).
 pub fn door(
     partner: &TestPartner,
     method: &str,

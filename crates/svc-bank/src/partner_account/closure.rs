@@ -1,10 +1,3 @@
-//! `POST /internal/closure-check` past its door checks (`closure/closure-check.ts` `runBankClosureCheck`): svc-identity
-//! asks whether svc-bank still holds anything for an account it would close. Read-only: the bank answers for its own
-//! rows and for svc-ledger's balances; identity never reads the book.
-//!
-//! A failed read is 503. An empty blocker list means this service successfully saw nothing open; it does not mean the
-//! other services are clear.
-
 use std::collections::BTreeMap;
 
 use service_kit::json::Json;

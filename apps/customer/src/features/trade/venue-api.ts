@@ -265,10 +265,7 @@ export function partOf(size: string, percent: number, lot: string): string {
 export const leverageBpsOf = (times: number) => Math.round(times * 10_000);
 export const leverageTimes = (bps: number) => bps / 10_000;
 
-/**
- * External: The venue's typed data as the wallet signs it. The venue's payload leaves `EIP712Domain` implicit; a wallet request
- * declares it, field for field from the domain in the order EIP-712 hashes them, so the wallet signs the same digest.
- */
+/** External: The venue's payload leaves `EIP712Domain` implicit; a wallet request declares it, field for field in EIP-712 hash order. */
 export function walletTypedData(typedData: PreparedAnswer['prepared']['typedData']): TypedDataDocument {
   const order = ['name', 'version', 'chainId', 'verifyingContract', 'salt'] as const;
   const kind: Record<(typeof order)[number], string> = {

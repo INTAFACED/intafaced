@@ -315,7 +315,7 @@ import { AGENTS_AGENT_GET, AGENTS_AGENT_CATALOGUE } from './agents-agent-procedu
 
 import { AGENTS_ANALYTICS_SUMMARY } from './agents-analytics-procedures.js';
 
-import { AGENTS_COACH_SESSION, AGENTS_COACH_RUN_SESSION } from './agents-coach-procedures.js';
+import { AGENTS_COACH_SESSION, AGENTS_COACH_RUN_SESSION, AGENTS_COACH_JOURNAL } from './agents-coach-procedures.js';
 
 import {
   AGENTS_FLEET_REGISTRY,
@@ -2847,7 +2847,7 @@ import { GRID_SUBMIT_PERMISSION, GRID_SET_EXITS, GRID_SET_IDLE_YIELD } from './t
 
 import { TRADE_HEADLINES } from './trade-headlines-procedures.js';
 
-import { TRADE_JOURNAL_CLOSED_TRADES, TRADE_JOURNAL_REPLAY } from './trade-journal-procedures.js';
+import { TRADE_JOURNAL_CLOSED_TRADES, TRADE_JOURNAL_AFTER_LOSS, TRADE_JOURNAL_REPLAY } from './trade-journal-procedures.js';
 
 import {
   TRADE_OPTIONS_POLICY,
@@ -3210,7 +3210,7 @@ const part_agents_agent_procedures: readonly ProcedureRecord[] = [AGENTS_AGENT_G
 
 const part_agents_analytics_procedures: readonly ProcedureRecord[] = [AGENTS_ANALYTICS_SUMMARY];
 
-const part_agents_coach_procedures: readonly ProcedureRecord[] = [AGENTS_COACH_SESSION, AGENTS_COACH_RUN_SESSION];
+const part_agents_coach_procedures: readonly ProcedureRecord[] = [AGENTS_COACH_SESSION, AGENTS_COACH_RUN_SESSION, AGENTS_COACH_JOURNAL];
 
 const part_agents_fleet_procedures: readonly ProcedureRecord[] = [
   AGENTS_FLEET_REGISTRY,
@@ -5865,7 +5865,11 @@ const part_trade_grid_procedures: readonly ProcedureRecord[] = [GRID_SUBMIT_PERM
 
 const part_trade_headlines_procedures: readonly ProcedureRecord[] = [TRADE_HEADLINES];
 
-const part_trade_journal_procedures: readonly ProcedureRecord[] = [TRADE_JOURNAL_CLOSED_TRADES, TRADE_JOURNAL_REPLAY];
+const part_trade_journal_procedures: readonly ProcedureRecord[] = [
+  TRADE_JOURNAL_CLOSED_TRADES,
+  TRADE_JOURNAL_AFTER_LOSS,
+  TRADE_JOURNAL_REPLAY,
+];
 
 const part_trade_options_procedures: readonly ProcedureRecord[] = [
   TRADE_OPTIONS_POLICY,

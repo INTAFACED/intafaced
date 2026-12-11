@@ -1,19 +1,3 @@
-//! Slice `ops-desk` against the Rust door on a real Postgres. Ports the checks of the TypeScript's suites that fall on
-//! the desk's calls, each test named after the TypeScript test's words: `ops/asset-pause.db`, `partner/partner-stops.db`,
-//! `ops/transfer-health.db`, `ops/customer-balances`, and the desk's halves of `transfers/transfer-terms.db` and
-//! `transfers/limit-requests.db` (their store halves are `transfers_terms_db`'s). Every call enters through the door, as
-//! the TypeScript drives the router; the stop the partner asks before a move is slice `partner`'s
-//! (`custody::assert_stop_open`), called here as the partner calls it.
-//!
-//! Not ported, with the reason: the loan and auto-invest halves of `asset-pause.db` (a borrow pause refusing
-//! `loans.open`, a supply pause refusing auto-invest) are slices `loans`' and `automations`'; its earn deposit half is
-//! `earn_db`'s; its unreadable-state check is the readers' (`earn`'s `assert_supply_open`). The audit line's words and
-//! a log sink that throws (`customer-balances`, `transfer-health`) are the process's stdout, which a test of the door
-//! cannot capture or break; the line is written before any read by the same code path the tests drive.
-//!
-//! The ledger is a stand-in that answers balances and history pages per owner and can fail its page reads or never end
-//! them; identity is a stand-in for handles and for the operator's approvals, each bound to one action and its fields
-//! and consumed once. Without `TEST_DATABASE_URL` each test skips; with `REQUIRE_POSTGRES=1` it fails.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -91,7 +75,6 @@ struct BookState {
     asked: Vec<String>,
 }
 
-/// svc-ledger's reads for the desk: balances per owner and their `available` history, a page of two at a time.
 #[derive(Clone, Default)]
 struct Book(Arc<Mutex<BookState>>);
 
@@ -1652,7 +1635,6 @@ fn shows_the_same_split_as_the_customer_one_column_per_lock_kind() {
     );
 }
 
-/// The operator scopes that grant neither `admin:read` nor `admin:treasury` (`admin:compliance` grants `admin:read`).
 const NO_READ: [&str; 3] = ["support:ops", "support:lookup", "market:ops"];
 
 #[test]
@@ -2460,7 +2442,6 @@ fn a_release_needs_the_second_persons_approval_for_that_send_and_without_it_noth
         )
     };
     assert_eq!(release(Vec::new()).cause(), "action_approval.missing");
-    // An approval for another held send does not release this one; a typed-in second name is not approval.
     let other = b.desk.issue(
         "bank.release_held_send",
         &[("transferId", "held-send-other")],

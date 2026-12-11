@@ -1,16 +1,3 @@
-//! svc-bank's own ledger client against this door: the Rust `LedgerHttp` (`crates/svc-bank/src/spaces/ports.rs`) signs
-//! each recipe as svc-bank and sends it to `/trpc/postRecipe` on a real Rust svc-ledger over a fresh Postgres book
-//! (`support`), and reads back the receipt it checks (the key it expects, the transaction, the legs). Without a URL it
-//! skips; with `REQUIRE_POSTGRES=1` it fails.
-//!
-//! Each body is the one svc-bank sends, field for field, and each key is svc-bank's own key function: loans
-//! (`loans/service.rs` `collateral_input`, the draw in `open`, `repay_input`, `fund_reserve`; `loans/sweep.rs`
-//! `loanLiquidate` and `cover_shortfall`), business (`business/service.rs` `hold_input`, the settle and the payroll),
-//! ramps and card holds (`ramps/onramp/service.rs`, `ramps/offramp.rs` `recipe_input`, `cards/moves/decide.rs` and
-//! `settle.rs`, the cash-out's `Recipe::inputs`), and cashback (`cards/moves/cashback.rs`). The door is mounted as at
-//! launch (per-service keys in `keypair` mode, svc-bank's own key) with the custody layer on, then off. Only the HTTP
-//! transport is in process (`Fetch` hands the request to the door): the signing, the body, the door and the book are
-//! the real ones.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -221,7 +208,6 @@ fn draw_input(principal: &str) -> Json {
     ])
 }
 
-/// `loans/service.rs` `fund_reserve` with no `from` (the operator door passes none).
 fn reserve_input(funding_id: &str, amount: &str) -> Json {
     Json::Object(vec![
         ("fundingId".to_owned(), s(funding_id)),
@@ -252,7 +238,6 @@ fn a_loan_funded_locked_drawn_repaid_liquidated_released_and_covered_books_each_
     assert_eq!(bal(&k, &reserve("USDT")), "1000");
     assert_eq!(bal(&k, &house("fees:bank", "USDT")), "0");
 
-    // Step 1: the collateral into the loan's own pot. Step 2: the principal to the borrower.
     let locked = posts(
         &k,
         &ledger,
@@ -267,7 +252,6 @@ fn a_loan_funded_locked_drawn_repaid_liquidated_released_and_covered_books_each_
     assert_eq!(bal(&k, &reserve("USDT")), "400");
     assert_eq!(bal(&k, &usdt(USER)), "600");
 
-    // A repayment: principal back to the reserve, interest to the bank's revenue (`repay_input`).
     let repay = Json::obj([
         ("loanId", s(LOAN)),
         ("userId", s(USER)),

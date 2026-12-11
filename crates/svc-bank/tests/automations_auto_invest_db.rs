@@ -1,28 +1,3 @@
-//! Part `auto_invest` of slice `automations` against the Rust door on a real Postgres. Ports the checks of the
-//! TypeScript's auto-invest suites that fall on the part's calls, each test named after the TypeScript test's words:
-//! `auto-invest/auto-invest.test.ts` (its database suite; `spareChange`'s three are unit tests in
-//! `src/automations/auto_invest/service.rs`), `roundup-retry.test.ts`, the round-up halves of
-//! `roundup-into-space.db.test.ts`, the database half of `auto-invest.reachable.test.ts`, `trade-convert-port.test.ts`,
-//! the shared-secret case of `trade-convert-port-keys.test.ts`, and the auto-invest half of `ops/asset-pause.db.test.ts`
-//! that the ops-desk port left to this slice. A TypeScript call through the router is a door call here; a call on
-//! `AutoInvestService` is the Rust function it became, given the dependencies the door gives it
-//! (`BankDoor::automations_deps`).
-//!
-//! The card capture is slice `card-ops`', not ported yet: where the TypeScript captures through `bank.cards.capture`,
-//! the test books the capture's own spend on the stand-in ledger and calls `apply_round_up` as the capture calls it.
-//!
-//! Not ported, with the reason: the source pins (`auto-invest (source)`, `auto-invest.reachable (source)`, the three
-//! `index.ts boot-wires` cases, `mount-vs-tracker.test.ts`) read TypeScript files; `auto-invest-policy.test.ts` is
-//! held by the wire replay's `autoInvest.policy` answers; `roundup-enum-down.db.test.ts` runs migrations down and
-//! touches no code of the part (the migrations are the crate's own, run by `store_pg`); the standing-order and
-//! statement checks of `roundup-into-space.db.test.ts` are slices `transfers`' and `activity`'s; the dual and keypair
-//! cases of `trade-convert-port-keys.test.ts` sign with `CallSigner`, the kit's one signer every outbound call of the
-//! crate uses, held by the kit's own tests.
-//!
-//! The ledger is a stand-in that books `earnDeposit` and `bankTransfer` as svc-ledger does (one key once, no account
-//! below zero, `ledger.insufficient_funds` otherwise), and can be unreachable or answer a post with another movement.
-//! The convert counterparty is a stand-in that moves the person's own balances, or svc-trade's HTTP answers through a
-//! fake fetch. Without `TEST_DATABASE_URL` each database test skips; with `REQUIRE_POSTGRES=1` it fails.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -322,7 +297,6 @@ impl Ledger for Book {
 #[derive(Clone, Copy)]
 enum Fill {
     Receive(Option<Amount>),
-    /// `InsufficientFundsError`: the ledger's own definite refusal.
     Insufficient,
     Lost,
     NoRate,
@@ -414,7 +388,6 @@ fn door_for(db: &TestDb, b: &Book, w: AutoInvestWiring) -> BankDoor {
     .with_partner(PartnerWiring {
         partner: Some(TestPartner::new().unwrap()),
         freeze: Box::new(Open),
-        // The TypeScript suites post straight to the memory ledger: the custodial layer stands on here.
         custody_layer: "on".to_owned(),
         cash_legs: None,
         pay_in: None,
@@ -929,9 +902,6 @@ fn refuses_a_non_positive_threshold() {
         "bank.auto_invest_invalid_threshold"
     );
 }
-
-// ===============================================================================================================
-// auto-invest.test.ts: DCA — refuse rates unset (no invent §8)
 
 #[test]
 fn refuses_create_dca_when_no_convert_port_is_configured() {

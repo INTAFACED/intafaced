@@ -76,6 +76,5 @@ export function readLink(ownerId: string | null, storage: LinkStorage | null = b
 export function writeLink(ownerId: string | null, link: StudioLink, storage: LinkStorage | null = browserStorage()): void {
   try {
     storage?.setItem(keyFor(ownerId), JSON.stringify(link));
-  } catch {
-  }
+  } catch {}
 }

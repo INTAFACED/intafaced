@@ -14,22 +14,7 @@ import { amountToTokenUnits, completeLogs } from './chain-deposits.js';
 import { USDC_SYSTEM_ADDRESS, type CoreWriterAction, type TestVenueSimulator } from './simulator.js';
 
 /**
- * External: THE TEST VENUE'S CoreWriter (J-wallet-27 #4): what HyperCore does with a HyperEVM contract's action, on the stack's LOCAL
- * TEST chain. TEST ONLY: it reads a loopback anvil node and nothing else.
- *
- * A contract acts on its own venue account by calling CoreWriter (0x3333…3333), which logs `RawAction(user, data)`; the
- * stack puts a TEST CoreWriter there (svc-protocol contracts/pq/TestCoreWriter.sol) that logs exactly that. This reads
- * those logs and hands each action to the simulator for the account of the contract that sent it
- * (`TestVenueSimulator.coreWriterAction`), once per log. `data` is Hyperliquid's encoding: one version byte (1), a
- * three-byte action id, then the action's ABI-encoded fields. Two actions are taken: 9, add API wallet `(address, string)`,
- * and 6, spot send `(address destination, uint64 token, uint64 wei)` (J-wallet-27 #6); any other action, version or a
- * malformed one is skipped and logged, never guessed at, as HyperCore fails one silently. INTAFACED moves nothing and the
- * ledger posts nothing.
- *
- * A spot send to the USDC system address (J-wallet-27 #9) moves the contract's USDC to its own address on the HyperEVM. With
- * the HyperEVM's USDC token named (`evm`), this pays each such move there, as HyperCore does: from the system address,
- * impersonated on this anvil only, which mints the TEST token to itself first (anyone may mint a TEST token), then sends
- * it to the contract. One payment per move (`payEvmCredits`).
+ * External: Hyperliquid CoreWriter `RawAction` data is one version byte (1), a three-byte action id, then the action's ABI-encoded fields; action 9 is add API wallet `(address, string)`, action 6 is spot send `(address, uint64, uint64)`.
  */
 
 export const CORE_WRITER: Address = '0x3333333333333333333333333333333333333333';

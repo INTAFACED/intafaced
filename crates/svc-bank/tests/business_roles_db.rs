@@ -1,20 +1,3 @@
-//! Roles on a business account against the Rust slice on a real Postgres. Ports the describe "roles on a business
-//! account" of the TypeScript's `business/business-roles.db.test.ts` (from its line 79; the role table and the separation
-//! of duties above it are unit tests in `src/business/policy.rs`), each test named after the TypeScript test's words.
-//! The TypeScript calls `bank.business.*` directly, so each call here is the Rust function it became
-//! (`svc_bank::business::service`), given the door's own dependencies (`Bank::deps`); a refusal is read by its
-//! `BankError` code, as `rejects.toMatchObject({ code })` reads it.
-//!
-//! A deposit (`recipes.deposit`) is the kit's `fund_user`, `spaces.create` is the kit's `pot` (the door's
-//! `spaces.create` as the owner), and `ledger.reconcile()` is `Book::reconciles`. Each test has its own migrated
-//! database, as the TypeScript truncates the tables before each. Without `TEST_DATABASE_URL` each test skips; with
-//! `REQUIRE_POSTGRES=1` it fails.
-//!
-//! Not ported as written:
-//! - `bank.business.listMembers(accountId, actor)` in "a security auditor and a viewer read the team but change
-//!   nothing": the Rust slice has no raw member list; its one team read is `team` (the router's `business.members`),
-//!   which names each member by public handle and refuses the page when a handle is missing. So the three members are
-//!   given handles in the kit's directory (the TypeScript's bank has none) and the count is of `team`'s `members`.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,

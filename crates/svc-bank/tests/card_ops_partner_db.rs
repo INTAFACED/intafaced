@@ -1,23 +1,3 @@
-//! Slice `card-ops`' partner-held card money against the Rust door on a real Postgres: the TEST partner card holds,
-//! captures, releases and refunds an authorisation once per key, and the ledger posts nothing. Driven through
-//! `ops.cardAuthorize`, `ops.cardCapture`, `ops.cardReverse`, `ops.cardResumeSettlement`, `testPartner.cardRefund`,
-//! `cards.partnerHeld` and `cards.replace`. Every test is named after the TypeScript test it ports, from
-//! `cards/card-partner-held.money.test.ts`.
-//!
-//! The TypeScript wraps the partner adapter to lose a reply or to race another hold; the Rust door has one TEST partner
-//! book per process and no seam to wrap it, so "a reply was lost" is reached by making the move at the partner first under
-//! the same key (the reply that never came back), and the race is not ported (the short balance below is the same
-//! decline from the same code). Not ported, with the reason: "if the partner's reply is lost, the row stays pending" and
-//! "a redelivery after a hold the partner made (reply lost), now frozen" need a pending partner hold row, which only a
-//! lost hold reply leaves (the hold key carries the authorisation id, which the test cannot know before the call); "the
-//! partner's refusal to hold after our read" swaps in an adapter that refuses every hold; "with no hand-over wired" needs
-//! a door without a bus (the door always wires one, as `index.ts` does); "a card programme with no partner that holds
-//! authorisations" and "a stolen card whose release fails before it is claimed" build a `CardService` with no partner
-//! book while the door always builds one with the TEST partner on; "a freeze that cannot be read, or none wired" is the
-//! freeze read's own refusal (`partner::custody`, ported with slice `partner`); "a partner refusal is the only error that
-//! rejects a claim" is the type `PartnerErr::Refused`. Without `TEST_DATABASE_URL` each test skips; with
-//! `REQUIRE_POSTGRES=1` it fails.
-
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -69,7 +49,6 @@ fn held() -> Option<Kit> {
     Some(k)
 }
 
-/// J-bank-13 #7's TEST cashback: USDC rates by rank tier, the simulator's TEST stand-in on, the holder at `metal`.
 fn held_with_cashback() -> Option<Kit> {
     let k = door(
         usdc_terms("partner_holds"),
@@ -120,7 +99,6 @@ fn view(k: &Kit, card: &str) -> Json {
     .ok()
 }
 
-/// The partner's figures for the holder's USDC: (available, held).
 fn figures(k: &Kit, card: &str) -> (String, String) {
     let v = view(k, card);
     let f = v.get("figures").unwrap();
@@ -195,7 +173,6 @@ fn stop(k: &Kit, kinds: &[&str]) {
 fn planted_an_approved_authorisation_is_held_by_the_partner_from_the_partner_balance_and_no_ledger_tx_exists_under_its_key()
  {
     let Some(k) = held() else { return };
-    // A ledger balance the custodial path COULD hold from, so a hold posted to the ledger would be seen here.
     k.ledger.fund(HOLDER, "USDC", "100");
     let c = usdc(&k);
     let a = authorize(&k, &c, "jb14-hold-1", "40").ok();
@@ -309,7 +286,6 @@ fn planted_earned_once_at_the_rank_tier_handed_to_the_rewards_programme_once_and
     let c = usdc(&k);
     let auth = id(&authorize(&k, &c, "jb13-cb", "40").ok());
     let r = capture(&k, &c, "jb13-cb", "30").ok();
-    // 30 USDC at metal's 2%: 0.6 USDC, owed, handed over; the custodial reward key was never used.
     assert_eq!(
         r.get("cashback").unwrap().compact(),
         r#"{"status":"owed","amount":"0.6"}"#
@@ -349,7 +325,6 @@ fn planted_earned_once_at_the_rank_tier_handed_to_the_rewards_programme_once_and
         ),
         (Some("wallet"), Some("pending"), None, Some("true"))
     );
-    // Never spendable here: the summary keeps it out of `paid` and names it owed to the wallet.
     let summary = call(&k, HOLDER, CUSTOMER, "cards.cashback", &Json::Null).ok();
     assert_eq!(text(&summary, "tier"), "metal");
     assert_eq!(text(&summary, "rateBps"), "200");
@@ -758,8 +733,6 @@ fn a_partner_that_has_not_said_its_mode_or_reports_no_balance_refuses_before_any
     );
 }
 
-// ── Custody switch unset: the custodial layer, exactly as before ─────────
-
 #[test]
 fn holds_captures_and_reverses_in_the_ledger_under_the_custodial_keys() {
     let Some(k) = door(usdc_terms("partner_holds"), true, Settings::default(), None) else {
@@ -817,8 +790,6 @@ fn a_refund_on_a_ledger_held_card_is_not_built_and_says_so() {
         "bank.card_refund_not_built"
     );
 }
-
-// ── The custodial layer off and no partner set ───────────────────────────
 
 #[test]
 fn refuses_bank_partner_unset_before_anything_is_written_rather_than_meeting_the_ledgers_raw_refusal()
@@ -1003,8 +974,6 @@ fn frozen_reads_stay_open_figures_and_the_partner_held_view() {
     };
     assert_eq!(text(rows[0].get("report").unwrap(), "status"), "held");
 }
-
-// ── The operator's partner stop on partner card money ────────────────────
 
 #[test]
 fn planted_with_posting_enabled_a_stopped_hold_is_a_decline_naming_the_stop_and_the_partner_holds_nothing()

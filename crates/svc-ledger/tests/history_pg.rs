@@ -475,7 +475,6 @@ fn history_answers_honest_empties() {
         )),
         0
     );
-    // `purpose` is the fifth part of an account's identity: a hold is not the available account it came from.
     let hold = AccountRef {
         kind: "hold".to_owned(),
         purpose: Some("order:none".to_owned()),

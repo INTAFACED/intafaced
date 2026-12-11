@@ -155,9 +155,7 @@ function useGetStarted(enabled: boolean): Step[] {
   }, [passkeys, alerts, venue, trades]);
 }
 
-export function useStartedTile(
-  allowed = true,
-): { show: boolean; steps: Step[]; hide: () => void } {
+export function useStartedTile(allowed = true): { show: boolean; steps: Step[]; hide: () => void } {
   const { userId } = useSession();
   const [dismissed, setDismissed] = useState(() => readDismissed(userId));
   const [person, setPerson] = useState(userId);

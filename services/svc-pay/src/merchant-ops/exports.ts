@@ -39,8 +39,7 @@ export function resolveExportColumns(kind: PayExportKind, role: MerchantRole, re
   const permit =
     kind === 'fees' && (role === 'viewer' || role === 'developer')
       ? known.filter((c) => !FEE_LAYER_COLUMNS.has(c))
-      :
-        kind === 'payments' && !roleHasPermission(role, 'payments.unmask')
+      : kind === 'payments' && !roleHasPermission(role, 'payments.unmask')
         ? known.filter((c) => c !== 'rail_reference')
         : known;
   if (requested === undefined) return [...permit];

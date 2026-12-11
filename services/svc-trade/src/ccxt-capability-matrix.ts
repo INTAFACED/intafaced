@@ -1,9 +1,6 @@
 import { REST_ROUTES, type RestRouteName } from '@intafaced/exchange-contract';
 
-export type CcxtCapabilityKind =
-  | 'supported'
-  | 'refuse'
-  | 'conditional';
+export type CcxtCapabilityKind = 'supported' | 'refuse' | 'conditional';
 
 export type CcxtRefuseWireShape = 'ccxt' | 'domain';
 

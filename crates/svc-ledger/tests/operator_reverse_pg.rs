@@ -1,15 +1,3 @@
-//! `/trpc/operatorReverse` on a real Postgres, through the Rust door, each case in its own throwaway database
-//! (`support`). Without a URL it skips; with `REQUIRE_POSTGRES=1` it fails.
-//!
-//! The door runs with per-service keys in `keypair` mode, the body bound, the conflict mode `refuse` and the custody
-//! layer off (as at launch). The original is booked by the engine itself over our own accounts (two rail boundaries, in
-//! two assets), so the custody switch lets it and its reversal through. TEST amounts only.
-//!
-//! The cases (OPS-ledger-desk-02, J-ops-console-05 steps 1-3): one linked reversal posts and the pair nets to zero per
-//! asset; a replay of the same key is the same transaction; a second ordinal is refused naming the first; an unknown
-//! original is refused; an original that moved a customer's balance is refused; a frozen ledger books nothing; a caller other than svc-ops is refused; the database refuses a
-//! second reversal that skipped the door's check; two keys racing book once; `/trpc/post` refuses a hand-assembled
-//! reversal; the desk's one-transaction read shows both links.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -115,7 +103,6 @@ fn key(original: &str, ordinal: &str) -> String {
     format!("ops:reversal:{original}:{ordinal}")
 }
 
-/// How many operator reversals the book holds.
 fn reversals(k: &Kit) -> i64 {
     let mut c = postgres::Client::connect(&k.url(), postgres::NoTls).unwrap();
     c.query_one(

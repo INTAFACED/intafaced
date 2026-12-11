@@ -80,10 +80,7 @@ import {
  * against it.
  */
 
-export type DesyncReason =
-  | 'gap'
-  | 'internal-inconsistency'
-  | 'crossed';
+export type DesyncReason = 'gap' | 'internal-inconsistency' | 'crossed';
 
 export type TrackerOutcome =
   | { readonly kind: 'applied'; readonly state: 'live'; readonly sequence: number }

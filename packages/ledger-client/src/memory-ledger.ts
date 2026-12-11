@@ -69,8 +69,7 @@ export class MemoryLedger implements LedgerClient {
         }
         try {
           this.options.onIdempotencyMismatch?.({ idempotencyKey: request.idempotencyKey, module: request.module, reason: request.reason });
-        } catch {
-        }
+        } catch {}
       }
       return existing;
     }
@@ -382,13 +381,11 @@ export function hashTxV1(tx: HashableTx, previousHash: string | null): string {
 
   const canonical = JSON.stringify(body);
 
-  return (
-    createHash('sha256')
-      .update(previousHash ?? '')
-      .update(' ')
-      .update(canonical)
-      .digest('hex')
-  );
+  return createHash('sha256')
+    .update(previousHash ?? '')
+    .update(' ')
+    .update(canonical)
+    .digest('hex');
 }
 
 export function hashTxV2(tx: HashableTxV2, previousHash: string | null): string {

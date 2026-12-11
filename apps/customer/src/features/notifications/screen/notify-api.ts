@@ -238,7 +238,6 @@ function sameChannels(stored: readonly string[] | null, wanted: readonly string[
   return stored !== null && stored.length === wanted.length && wanted.every((c) => stored.includes(c));
 }
 
-/** A URL as the service stores it (`https://Host/` becomes `https://host/`); a string that is not one is compared as typed. */
 function normalisedUrl(raw: string): string {
   try {
     return new URL(raw.trim()).toString();

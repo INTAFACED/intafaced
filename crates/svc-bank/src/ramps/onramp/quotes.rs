@@ -1,8 +1,3 @@
-//! The customer's quotes and on-ramp instructions (the quote half of `ramps/customer-ramps.ts`): `quoteOnramp`,
-//! `createOnramp`, `onrampQuoteOf`, `customerOnrampsByIds`, `quoteOfframp` and `normaliseInstruction`.
-//!
-//! Numbers are the port's decimals, canonicalised, or the call refuses. Nothing here posts a ledger transaction.
-
 use postgres::{GenericClient, Row};
 use service_kit::json::Json;
 use service_kit::money::{Amount, format_amount, is_js_whitespace, js_trim, parse_amount};
@@ -577,7 +572,6 @@ pub fn create_onramp(
             "On-ramp method does not match the quote",
         ));
     }
-    // A replay of an instruction already opened returns it, even after its quote expired: the partner holds it.
     if let Some(existing) = with(d.store, |c| onramp_by_id(c, ask.onramp_id, false))? {
         return same_onramp(existing, ask.user_id, &quote.id);
     }

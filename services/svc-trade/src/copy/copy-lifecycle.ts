@@ -81,8 +81,7 @@ function refuseIfDetached(state: CopyRelationshipState, action: string): void {
 export function applyCopyPause(follow: CopyFollow): CopyFollow {
   const state = followRelationshipState(follow);
   refuseIfDetached(state, 'pause');
-  if (state === 'PAUSED') return { ...follow, relationshipState: 'PAUSED' };
-  if (state !== 'ACTIVE') {
+  if (state !== 'ACTIVE' && state !== 'PAUSED') {
     throw new CopyError(`Cannot pause a ${state} copy follow`, 'trade.copy_state_invalid');
   }
   return { ...follow, relationshipState: 'PAUSED' };
@@ -91,8 +90,7 @@ export function applyCopyPause(follow: CopyFollow): CopyFollow {
 export function applyCopyResume(follow: CopyFollow): CopyFollow {
   const state = followRelationshipState(follow);
   refuseIfDetached(state, 'resume');
-  if (state === 'ACTIVE') return { ...follow, relationshipState: 'ACTIVE' };
-  if (state !== 'PAUSED') {
+  if (state !== 'ACTIVE' && state !== 'PAUSED') {
     throw new CopyError(`Cannot resume a ${state} copy follow`, 'trade.copy_state_invalid');
   }
   return { ...follow, relationshipState: 'ACTIVE' };
@@ -100,10 +98,7 @@ export function applyCopyResume(follow: CopyFollow): CopyFollow {
 
 export function applyCopyStop(follow: CopyFollow): CopyFollow {
   const state = followRelationshipState(follow);
-  if (state === 'STOPPING') {
-    return { ...follow, relationshipState: 'STOPPING', sessionKeyRevoked: true };
-  }
-  refuseIfDetached(state, 'stop');
+  if (state !== 'STOPPING') refuseIfDetached(state, 'stop');
   return { ...follow, relationshipState: 'STOPPING', sessionKeyRevoked: true };
 }
 

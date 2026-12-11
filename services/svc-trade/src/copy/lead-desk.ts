@@ -107,10 +107,6 @@ export function presentLeadLevel(listing: { readonly leaderRef: string; readonly
 
 export type LeadLevel = ReturnType<typeof presentLeadLevel>;
 
-export function refuseLeadProfitShare(): never {
-  return refusePnlLinkedCopyFee();
-}
+export const refuseLeadProfitShare = refusePnlLinkedCopyFee;
 
-export function refuseLeadMaxRatio(): never {
-  return refusePnlLinkedCopyFee();
-}
+export const refuseLeadMaxRatio = refusePnlLinkedCopyFee;

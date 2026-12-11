@@ -165,12 +165,7 @@ export function methodIdKey(raw: string): string {
   return raw.trim().toLowerCase();
 }
 
-/**
- * External: The characters JS `trim()` strips, as the body of a regex bracket class, so a
- * comparison made in SQL trims exactly what `methodIdKey` trims (Postgres
- * `btrim` strips only spaces). Written as the characters themselves, so the
- * same class reads the same in JS and in a Postgres regex.
- */
+/** External: The characters JS `trim()` strips; Postgres `btrim` strips only spaces. */
 export const METHOD_ID_PAD_CLASS = '\t-\r \u00a0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000\ufeff';
 
 export const METHOD_ID_PAD_SQL = `^[${METHOD_ID_PAD_CLASS}]+|[${METHOD_ID_PAD_CLASS}]+$`;

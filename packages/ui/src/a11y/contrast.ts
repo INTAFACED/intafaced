@@ -1,15 +1,6 @@
 /**
- * External: WCAG 2.2 contrast, measured at the worst pixel.
- *
- * axe-core does not sample backgrounds behind blur or images (it reports them
- * "incomplete"), and glass is exactly that: on the take-four prototype the
- * median text contrast was 9 to 16:1 but the worst pixel 3.0 to 4.3:1. So the
- * look gate hides the text, screenshots what is behind it, and asks this module
- * for the lowest ratio any backdrop pixel gives against the text colour.
- *
- * SC 1.4.3 needs 4.5:1 for body text and 3:1 for large text (24 px, or 18.67 px
- * bold); SC 1.4.11 needs 3:1 for a control's boundary and state. No rounding:
- * 4.499:1 fails.
+ * External: WCAG 2.2 SC 1.4.3 needs 4.5:1 for body text and 3:1 for large text (24 px, or 18.67 px bold); SC 1.4.11 needs
+ * 3:1 for a control's boundary and state.
  */
 
 export interface Rgb {
