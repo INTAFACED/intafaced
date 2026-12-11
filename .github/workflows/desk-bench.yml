@@ -115,6 +115,10 @@ jobs:
         run: |
           mkdir -p "$RUNNER_TEMP/bench" && node tooling/bench/desk-phone-bench.mjs --label 'probe, CPU 4x only, no latency' --sizes phone --runs 3 --json "$RUNNER_TEMP/bench/split-3.json" --md "$GITHUB_STEP_SUMMARY"
 
+      - name: Desk bench, run 1
+        if: ${{ false }}
+        run: node tooling/bench/desk-bench.mjs --label 'run 1' --seconds "$BENCH_SECONDS" --json "$RUNNER_TEMP/bench/run-1.json"
+
       - name: The stack's logs on a failure
         if: failure()
         run: |
