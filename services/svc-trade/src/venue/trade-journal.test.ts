@@ -1257,7 +1257,7 @@ describe('one order filled in pieces in one millisecond', () => {
   });
 
   /*
-   * #14927, as fast-check found it: BTC 0 → 3, then three pieces in one millisecond (3 → 2, 2 → 0, 0 → -1), then a
+   * As fast-check found it: BTC 0 → 3, then three pieces in one millisecond (3 → 2, 2 → 0, 0 → -1), then a
    * flip to +4. The 2 → 0 piece never reaches the journal. Only the long trade it falls in is lost; the short 0 → -1,
    * closed by the flip, is a row whichever order the two pieces left arrive in.
    */
