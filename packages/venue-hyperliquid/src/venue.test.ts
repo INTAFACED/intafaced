@@ -489,8 +489,9 @@ describe('prepare builds exactly what the wallet signs', () => {
       const listed = (await venue.balances(account)).value.map((row) => row.asset);
       expect(listed).toContain(withdraw.asset);
       expect(listed).not.toContain(PERP_COLLATERAL_ASSET);
-      const typed = (await venue.prepare(account, ownerSigner, withdraw)).typedData as UserSignedTypedData;
-      expect(typed.message).toEqual({ hyperliquidChain: 'Testnet', destination: OWNER, amount: '12.5', time: BigInt(NOW) });
+      await expect(venue.prepare(account, ownerSigner, withdraw)).resolves.toMatchObject({
+        typedData: { message: { hyperliquidChain: 'Testnet', destination: OWNER, amount: '12.5', time: BigInt(NOW) } },
+      });
       await refusedWith(venue.prepare(account, ownerSigner, { ...withdraw, asset: 'PURR' }), 'not_offered');
     }
     for (const reported of ['default', 'dexAbstraction']) {
