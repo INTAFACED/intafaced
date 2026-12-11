@@ -1697,17 +1697,15 @@ pub fn add_rule(d: &Deps<'_>, ask: &RuleAsk<'_>) -> Result<Json, Refusal> {
             "A rule\u{2019}s amount cannot be below zero.",
         ));
     }
-    if ask.approvals.fract() != 0.0 || ask.approvals < 1.0 || ask.approvals > 5.0 {
+    let Some(approvals) = service_kit::json::whole(ask.approvals)
+        .filter(|a| (1..=5).contains(a))
+        .and_then(|a| i32::try_from(a).ok())
+    else {
         return Err(refuse(
             "bank.business_rule_invalid",
             format!("A rule asks for 1 to {MAX_RULE_APPROVALS} approvers."),
         ));
-    }
-    #[allow(
-        clippy::cast_possible_truncation,
-        reason = "a whole number from 1 to 5, checked above"
-    )]
-    let approvals = ask.approvals as i32;
+    };
     let payee = ask.payee.map(js_trim).filter(|p| !p.is_empty());
     if payee.is_some_and(|p| js_len(p) > 128) {
         return Err(refuse(

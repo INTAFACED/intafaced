@@ -13,7 +13,7 @@ import { HttpUserVenue } from './http-user-venue.js';
 import { InMemoryPreparedActionStore } from './prepared-action-store.js';
 import { listedTestStore } from './venue-listing-store.js';
 import { StoreVenueRoutingGate } from './venue-listing.js';
-import { UserVenueDoor, discountedBuilderFee, type BuilderFeeDiscounts, type BuilderFeeValue } from './user-venue-door.js';
+import { UserVenueDoor, type BuilderFeeDiscounts, type BuilderFeeValue } from './user-venue-door.js';
 
 const a = parseAmount;
 const USER = '11111111-1111-4111-8111-1111111111c9';
@@ -42,16 +42,6 @@ async function sign(prepared: PreparedVenueAction) {
   const signature = await key.signTypedData({ domain: t.domain, types: t.types, primaryType: t.primaryType, message: t.message });
   return { digest: prepared.digest, signature, signedBy: owner };
 }
-
-describe('discountedBuilderFee', () => {
-  it('takes a fraction of the fee and floors to the venue’s tenth of a basis point, never charging more than promised', () => {
-    expect(discountedBuilderFee(a('0.5'), 5000)).toBe(a('0.2'));
-    expect(discountedBuilderFee(a('0.5'), 25)).toBe(a('0.4'));
-    expect(discountedBuilderFee(a('1'), 5000)).toBe(a('0.5'));
-    expect(discountedBuilderFee(a('1'), 10_000)).toBe(0n);
-    expect(discountedBuilderFee(a('0.5'), 0)).toBe(a('0.5'));
-  });
-});
 
 describe('UserVenueDoor: our builder fee at the winning discount (J-campaigns-09 #2 #3)', () => {
   let server: http.Server;

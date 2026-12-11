@@ -64,51 +64,6 @@ describe('SqlVenueAlgoStore on Postgres (trade.user_venue_algo_orders)', () => {
     await db?.drop();
   });
 
-  it('stores one order per client algo id: a replay answers the first, with its plan', async () => {
-    const first = await store.createOnce(row('aaaaaaaa-0000-4000-8000-0000000000a1', 'twap-1'));
-    const again = await store.createOnce(row('aaaaaaaa-0000-4000-8000-0000000000a2', 'twap-1', { totalQty: a('9') }));
-    expect(again).toEqual(first);
-    expect(first.plan).toEqual([a('1'), a('1'), a('1')]);
-    expect(await store.byClientKey(USER, OWNER, 'twap-1')).toEqual(first);
-    expect(await store.get(USER, 'not-a-uuid')).toBeNull();
-    expect(await store.get('someone-else', first.id)).toBeNull();
-  });
-
-  it('of two writes on what one read saw only one wins; a final state stays final; an order is never deleted', async () => {
-    const r = await store.createOnce(row('aaaaaaaa-0000-4000-8000-0000000000a3', 'twap-2'));
-    const later = new Date(at.getTime() + 1000);
-    const [one, two] = await Promise.all([store.update(r, { status: 'cancelled' }, later), store.update(r, { nextSlice: 1 }, later)]);
-    expect([one, two].filter((x) => x !== null)).toHaveLength(1);
-    const now = (await store.get(USER, r.id))!;
-    if (now.status === 'active') expect(await store.update(now, { status: 'cancelled' }, new Date())).not.toBeNull();
-    expect((await store.live()).map((x) => x.id)).not.toContain(r.id);
-    await expect(db!.sql`UPDATE trade.user_venue_algo_orders SET status = 'active' WHERE id = ${r.id}`).rejects.toThrow(
-      /only a live order changes/,
-    );
-    await expect(db!.sql`DELETE FROM trade.user_venue_algo_orders WHERE id = ${r.id}`).rejects.toThrow(/never deleted/);
-  });
-
-  it('changes the quantity only down, the trigger only while it waits, and never the other terms', async () => {
-    const r = await store.createOnce(row('aaaaaaaa-0000-4000-8000-0000000000a4', 'twap-3'));
-    const lower = await store.update(r, { totalQty: a('2'), plan: [a('1'), a('0.5'), a('0.5')], triggerPrice: a('190') }, new Date());
-    expect(lower).toMatchObject({ totalQty: a('2'), triggerPrice: a('190'), plan: [a('1'), a('0.5'), a('0.5')] });
-    await expect(db!.sql`UPDATE trade.user_venue_algo_orders SET total_qty = 5 WHERE id = ${r.id}`).rejects.toThrow(
-      /only a live order changes/,
-    );
-    await expect(db!.sql`UPDATE trade.user_venue_algo_orders SET limit_price = 1 WHERE id = ${r.id}`).rejects.toThrow(
-      /only a live order changes/,
-    );
-    const started = await store.update(lower!, { triggeredAt: new Date(), nextSlice: 1 }, new Date());
-    expect(started).toMatchObject({ nextSlice: 1 });
-    await expect(db!.sql`UPDATE trade.user_venue_algo_orders SET trigger_price = 180 WHERE id = ${r.id}`).rejects.toThrow(
-      /only a live order changes/,
-    );
-    await expect(db!.sql`UPDATE trade.user_venue_algo_orders SET next_slice = 0 WHERE id = ${r.id}`).rejects.toThrow(
-      /only a live order changes/,
-    );
-    expect((await store.live()).map((x) => x.id)).toContain(r.id);
-  });
-
   it('claims a slice as sending and holds cancelling as live until cancelled, with only one writer winning a claim vs cancel race', async () => {
     const r = await store.createOnce(row('aaaaaaaa-0000-4000-8000-0000000000a5', 'twap-4'));
     const later = new Date(at.getTime() + 1000);

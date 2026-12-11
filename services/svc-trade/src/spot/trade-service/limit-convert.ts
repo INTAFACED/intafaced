@@ -68,7 +68,7 @@ interface Row {
   updated_at: Date;
 }
 
-export const LIMIT_CONVERT_LIST_SIZE = 50;
+const LIMIT_CONVERT_LIST_SIZE = 50;
 
 const businessIdOf = (id: string) => `convert-limit:${id}`;
 
@@ -104,7 +104,7 @@ function present(row: Row): LimitConvertWire {
   };
 }
 
-export function rateReached(side: 'buy' | 'sell', target: Amount, inAmount: Amount, outAmount: Amount): boolean {
+function rateReached(side: 'buy' | 'sell', target: Amount, inAmount: Amount, outAmount: Amount): boolean {
   if (side === 'buy') return outAmount > 0n && inAmount * SCALE <= target * outAmount;
   return inAmount > 0n && outAmount * SCALE >= target * inAmount;
 }

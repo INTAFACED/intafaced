@@ -3,7 +3,7 @@ import { isRecord } from '@intafaced/contracts/guards';
 import type { EmbeddedWalletPasskey } from '@intafaced/contracts/protocol-embedded-wallet';
 import { getAddress, isAddress, type Address } from 'viem';
 
-export const TURNKEY_API_BASE_URL = 'https://api.turnkey.com';
+const TURNKEY_API_BASE_URL = 'https://api.turnkey.com';
 const STAMP_SCHEME = 'SIGNATURE_SCHEME_TK_API_P256';
 const CREATE_SUB_ORG = 'ACTIVITY_TYPE_CREATE_SUB_ORGANIZATION_V8';
 const ETH_ACCOUNT = {
@@ -53,11 +53,11 @@ export interface TurnkeySettings {
   readonly baseUrl?: string;
 }
 
-export const turnkeySubOrgName = (ownerRef: string) => `intafaced:${ownerRef}`;
+const turnkeySubOrgName = (ownerRef: string) => `intafaced:${ownerRef}`;
 
 const b64url = (buf: Buffer) => buf.toString('base64url');
 
-export function turnkeyApiKey(settings: TurnkeySettings): { organizationId: string; publicKey: string; key: KeyObject } {
+function turnkeyApiKey(settings: TurnkeySettings): { organizationId: string; publicKey: string; key: KeyObject } {
   const organizationId = settings.organizationId?.trim() ?? '';
   const publicKey = settings.apiPublicKey?.trim().toLowerCase() ?? '';
   const privateKey = settings.apiPrivateKey?.trim().toLowerCase() ?? '';
@@ -96,7 +96,7 @@ export function turnkeyApiKey(settings: TurnkeySettings): { organizationId: stri
   return { organizationId, publicKey, key };
 }
 
-export function turnkeyStamp(body: string, publicKey: string, key: KeyObject): string {
+function turnkeyStamp(body: string, publicKey: string, key: KeyObject): string {
   const signer = createSign('SHA256');
   signer.update(body);
   signer.end();

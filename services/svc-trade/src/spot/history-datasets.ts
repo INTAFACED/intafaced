@@ -24,11 +24,11 @@ import type { EngineDepth } from './matching-client.js';
 import type { Market, OrderSide } from './types.js';
 import { TradeError } from './types.js';
 
-export function datasetKeyFor(symbol: string, kind: HistoryDatasetKind, day: string): string {
+function datasetKeyFor(symbol: string, kind: HistoryDatasetKind, day: string): string {
   return `history:${symbol}:${kind}:${day}`;
 }
 
-export function correctionDatasetKeyFor(input: {
+function correctionDatasetKeyFor(input: {
   readonly symbol: string;
   readonly kind: HistoryDatasetKind;
   readonly day: string;
@@ -341,7 +341,7 @@ export interface HistoryDatasetDownload {
   readonly payloadGzip: Buffer;
 }
 
-export function safeDownloadFileName(input: {
+function safeDownloadFileName(input: {
   readonly symbol: string;
   readonly kind: HistoryDatasetKind;
   readonly day: string;

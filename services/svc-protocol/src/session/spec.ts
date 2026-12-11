@@ -84,7 +84,7 @@ export const TARGET_ARG_CALLS = [
   { signature: 'swapAndAdd(address,address,uint256,uint256,address,uint256)', targetArg: 0 },
 ] as const;
 
-export const TARGET_ARG_OFFSETS: ReadonlyMap<Hex, number> = new Map(
+const TARGET_ARG_OFFSETS: ReadonlyMap<Hex, number> = new Map(
   TARGET_ARG_CALLS.map((c) => [toFunctionSelector(c.signature).toLowerCase() as Hex, 4 + 32 * c.targetArg]),
 );
 
