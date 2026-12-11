@@ -76,6 +76,18 @@ console.log(third.reason);`,
     expect(ran.positions).toEqual([{ symbol: 'BTC-USD', qty: '0.02' }]);
   });
 
+  it('a flat position starts the entry count again', () => {
+    const ran = run(
+      `oms.setPyramiding(1);
+oms.buy("BTC-USD", "0.01");
+oms.sell("BTC-USD", "0.01");
+const again = oms.buy("BTC-USD", "0.01");
+console.log(again.status);`,
+      '10000',
+    );
+    expect(ran.logs).toEqual(['filled']);
+  });
+
   it('a resting limit buy counts as an entry: with pyramiding one, a second resting buy while flat is rejected with "limit hit" (#10371)', () => {
     const ran = run(
       `oms.setPyramiding(1);
