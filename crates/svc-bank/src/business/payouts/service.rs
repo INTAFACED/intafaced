@@ -7,7 +7,6 @@ use postgres::{GenericClient, Row};
 use service_kit::json::Json;
 use service_kit::money::{Amount, format_amount};
 use service_kit::time::Instant;
-use sha2::{Digest, Sha256};
 
 use super::csv::{BulkIssue, BulkLine, name_ok, parse_bulk_csv};
 use super::{
@@ -15,7 +14,9 @@ use super::{
     contractor_batch_key, crypto_payroll_key, js_len, js_slice, js_trim,
 };
 use crate::automations::own_moves::wallet::recover_personal_sign_address;
-use crate::business_team::service::{self as seat, Seat};
+use crate::business_team::service::{
+    self as seat, DEFINITE_REFUSALS, Seat, conflict, forbidden, hash_token,
+};
 use crate::errors::Refusal;
 use crate::global::{Pooled, Sql, amount, get, get_o as o, get_s as s, get_t as t, iso, ms, opt};
 use crate::partner::custody::{Held, assert_posting_enabled};
@@ -24,14 +25,6 @@ use crate::partner::{MoveRequest, Payee, payouts_account, refuse};
 use crate::ramps::refs::{compact_upper, is_evm_address_ref, is_iban_ref};
 use crate::spaces::space::{at, in_tx, pg, with};
 use crate::transfers::Deps;
-
-const DEFINITE_REFUSALS: [&str; 5] = [
-    "bank.partner_insufficient_funds",
-    "bank.partner_move_conflict",
-    "bank.partner_amount_invalid",
-    "bank.asset_mismatch",
-    "bank.account_restricted",
-];
 
 fn n(r: &Row, i: usize) -> Result<Option<i64>, Refusal> {
     get(r, i)
@@ -49,13 +42,6 @@ fn int(v: Option<i64>) -> Json {
     v.map_or(Json::Null, Json::int)
 }
 
-fn sha256_hex(data: &[u8]) -> String {
-    Sha256::digest(data)
-        .iter()
-        .map(|b| format!("{b:02x}"))
-        .collect()
-}
-
 fn closed() -> Refusal {
     refuse("bank.business_closed", "This business account is closed.")
 }
@@ -64,13 +50,6 @@ fn no_partner() -> Refusal {
     refuse(
         "bank.no_partner_bank",
         "This business’s money is not held at a partner bank, so nothing can be paid from it.",
-    )
-}
-
-fn conflict(what: &str) -> Refusal {
-    refuse(
-        "bank.business_request_conflict",
-        format!("This {what} id is already used on different terms."),
     )
 }
 
@@ -103,13 +82,7 @@ fn need(seat: &Seat, permission: &str) -> Result<(), Refusal> {
     if seat.holds(permission) {
         return Ok(());
     }
-    Err(refuse(
-        "bank.business_role_forbidden",
-        format!(
-            "Your role on this business does not include {}, so this was refused. Nothing changed.",
-            permission.replacen('_', " ", 1)
-        ),
-    ))
+    Err(forbidden(permission))
 }
 
 fn money_may_move(d: &Deps<'_>) -> Result<(), Refusal> {
@@ -392,7 +365,7 @@ pub fn import_run(d: &Deps<'_>, ask: &ImportRun<'_>) -> Result<Json, Refusal> {
     if seat.status != "active" {
         return Err(closed());
     }
-    let sha = sha256_hex(ask.csv.as_bytes());
+    let sha = hash_token(ask.csv);
     if let Some(prior) = with(d.store, |c| run_row_or_none(c, ask.run_id, false))? {
         if prior.account_id != ask.account_id || prior.file_sha256 != sha {
             return Err(conflict("run"));
@@ -990,12 +963,7 @@ pub fn create_invite(d: &Deps<'_>, account_id: &str, user_id: &str) -> Result<Js
     d.store.exec(
         "INSERT INTO bank.business_contractor_invites (id, account_id, token_sha256, created_by) \
              VALUES ($1::text::uuid, $2::text::uuid, $3, $4)",
-        &[
-            &invite_id,
-            &account_id,
-            &sha256_hex(token.as_bytes()),
-            &user_id,
-        ],
+        &[&invite_id, &account_id, &hash_token(&token), &user_id],
     )?;
     Ok(Json::obj([
         ("inviteId", Json::str(invite_id)),
@@ -1007,7 +975,7 @@ pub fn invite_info(d: &Deps<'_>, token: &str) -> Result<Json, Refusal> {
     let rows = d.store.rows(
         "SELECT a.name, i.used_at IS NULL, a.status::text FROM bank.business_contractor_invites i \
                JOIN bank.business_accounts a ON a.id = i.account_id WHERE i.token_sha256 = $1",
-        &[&sha256_hex(token.as_bytes())],
+        &[&hash_token(token)],
     )?;
     let Some(r) = rows.first() else {
         return Err(invite_invalid());
@@ -1030,7 +998,7 @@ pub fn join_as_contractor(
             .rows(
                 "SELECT id::text, account_id::text, used_at IS NOT NULL, contractor_id::text, joined_by \
                    FROM bank.business_contractor_invites WHERE token_sha256 = $1 FOR UPDATE",
-                &[&sha256_hex(token.as_bytes())],
+                &[&hash_token(token)],
             )?;
         let Some(invite) = rows.first() else {
             return Err(invite_invalid());

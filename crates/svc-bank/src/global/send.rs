@@ -14,7 +14,8 @@ use super::ports::{Corridor, FxQuote, Payout, PayoutAnswer, PayoutLookup, SWIFT_
 use super::refusals::{PSP_BLOCKER, blocker, pay, refuse};
 use super::rules::{self, AccountKind, FieldContext};
 use super::{
-    Deps, Pooled, Sql, get as cell, get_o, get_s, get_t, ms, one_line, require_text, units, uuid,
+    Deps, Pooled, Sql, get as cell, get_o, get_s, get_t, is_uuid, ms, one_line, require_text,
+    units, uuid,
 };
 use crate::errors::Refusal;
 use crate::spaces::ports::{LedgerAccount, LedgerTx, PostFailure};
@@ -476,15 +477,6 @@ pub(crate) fn node_base64(text: &str) -> Vec<u8> {
         }
     }
     out
-}
-
-fn is_uuid(s: &str) -> bool {
-    let b = s.as_bytes();
-    b.len() == 36
-        && b.iter().enumerate().all(|(i, c)| match i {
-            8 | 13 | 18 | 23 => *c == b'-',
-            _ => c.is_ascii_hexdigit(),
-        })
 }
 
 fn decode_cursor(cursor: &str) -> Result<(String, String), Refusal> {

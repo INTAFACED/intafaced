@@ -11,7 +11,7 @@ use sha2::{Digest, Sha256};
 
 use crate::business::policy::{self, Capability};
 use crate::errors::Refusal;
-use crate::global::{Pooled, Sql, amount, get, get_o, get_s, get_t, iso, ms, opt};
+use crate::global::{Pooled, Sql, amount, get, get_o, get_s, get_t, iso, ms, opt, units as js_len};
 use crate::partner::custody::{Held, assert_posting_enabled};
 use crate::partner::{AccountRef, MoveRequest, MovesQuery, payouts_account, refuse};
 use crate::spaces::ports::{DirError, Lookup};
@@ -30,7 +30,7 @@ pub const PERMISSIONS: [&str; 6] = [
 
 pub const MAX_RULE_APPROVALS: i64 = 5;
 
-const DEFINITE_REFUSALS: [&str; 5] = [
+pub(crate) const DEFINITE_REFUSALS: [&str; 5] = [
     "bank.partner_insufficient_funds",
     "bank.partner_move_conflict",
     "bank.partner_amount_invalid",
@@ -109,10 +109,6 @@ fn new_token() -> Result<String, Refusal> {
     Ok(URL_SAFE_NO_PAD.encode(b))
 }
 
-fn js_len(s: &str) -> usize {
-    s.encode_utf16().count()
-}
-
 fn strings(v: &[&str]) -> Json {
     Json::Array(v.iter().map(|s| Json::str(*s)).collect())
 }
@@ -121,7 +117,7 @@ fn unique_violation(e: &postgres::Error) -> bool {
     e.code() == Some(&SqlState::UNIQUE_VIOLATION)
 }
 
-fn forbidden(permission: &str) -> Refusal {
+pub(crate) fn forbidden(permission: &str) -> Refusal {
     refuse(
         "bank.business_role_forbidden",
         format!(
@@ -138,7 +134,7 @@ fn not_member() -> Refusal {
     )
 }
 
-fn conflict(what: &str) -> Refusal {
+pub(crate) fn conflict(what: &str) -> Refusal {
     refuse(
         "bank.business_request_conflict",
         format!("This {what} id is already used on different terms."),

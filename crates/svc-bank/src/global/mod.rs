@@ -82,6 +82,15 @@ pub(crate) fn opt(s: Option<&str>) -> Json {
     s.map_or(Json::Null, Json::str)
 }
 
+pub(crate) fn is_uuid(s: &str) -> bool {
+    let b = s.as_bytes();
+    b.len() == 36
+        && b.iter().enumerate().all(|(i, c)| match i {
+            8 | 13 | 18 | 23 => *c == b'-',
+            _ => c.is_ascii_hexdigit(),
+        })
+}
+
 pub(crate) fn units(s: &str) -> usize {
     s.encode_utf16().count()
 }

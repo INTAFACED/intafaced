@@ -6,7 +6,7 @@ use super::policy::ROLES;
 use crate::db::Store;
 use crate::door::rest::reply;
 use crate::errors::Refusal;
-use crate::global::{Sql, get};
+use crate::global::{Sql, get, is_uuid};
 use crate::spaces::space::with;
 
 pub const MAX: usize = 200;
@@ -15,15 +15,6 @@ pub const MAX: usize = 200;
 pub enum TeamError {
     Incomplete,
     Failed,
-}
-
-fn uuid_text(s: &str) -> bool {
-    let b = s.as_bytes();
-    b.len() == 36
-        && b.iter().enumerate().all(|(i, c)| match i {
-            8 | 13 | 18 | 23 => *c == b'-',
-            _ => c.is_ascii_hexdigit(),
-        })
 }
 
 pub fn read(store: &Store, raw_user: &str, raw_business: &str) -> Result<Json, TeamError> {
@@ -96,7 +87,7 @@ pub fn checked(answer: &Json) -> Option<Json> {
                 return None;
             };
             let role_ok = |j: Option<&Json>| matches!(j, Some(Json::String(r)) if ROLES.contains(&r.as_str()));
-            if !uuid_text(id) || !role_ok(answer.get("role")) {
+            if !is_uuid(id) || !role_ok(answer.get("role")) {
                 return None;
             }
             let Some(Json::Array(members)) = answer.get("members") else {

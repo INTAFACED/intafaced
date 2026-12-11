@@ -11,7 +11,7 @@ use service_kit::time::{Instant, js_date};
 
 use super::policy::{self, Capability};
 use crate::errors::Refusal;
-use crate::global::{Pooled, Sql, amount, get_o, get_s, get_t, iso, ms, opt};
+use crate::global::{Pooled, Sql, amount, get_o, get_s, get_t, is_uuid, iso, ms, opt};
 use crate::partner::refuse;
 use crate::spaces::ports::{DirError, LedgerAccount, LedgerTx, Lookup, PostFailure};
 use crate::spaces::shared::{email_query, handle_query};
@@ -1538,15 +1538,6 @@ fn decode_cursor(cursor: &str) -> Option<Json> {
     json::parse(&String::from_utf8_lossy(&bytes)).ok()
 }
 
-fn is_uuid_text(s: &str) -> bool {
-    let b = s.as_bytes();
-    b.len() == 36
-        && b.iter().enumerate().all(|(i, c)| match i {
-            8 | 13 | 18 | 23 => *c == b'-',
-            _ => c.is_ascii_hexdigit(),
-        })
-}
-
 pub struct ApprovalsAsk<'a> {
     pub account_id: &'a str,
     pub actor: &'a str,
@@ -1571,7 +1562,7 @@ pub fn list_approvals(d: &Deps<'_>, ask: &ApprovalsAsk<'_>) -> Result<Json, Refu
                 return Err(cursor_invalid());
             };
             let at_ms = js_date(at_text).ok_or_else(cursor_invalid)?;
-            if !is_uuid_text(id) {
+            if !is_uuid(id) {
                 return Err(cursor_invalid());
             }
             Some((at_ms.iso(), id.clone()))
@@ -2309,7 +2300,7 @@ pub fn operator_approvals(
             else {
                 return Err(cursor_invalid());
             };
-            if !operator_stamp_ok(at_key) || !is_uuid_text(id) {
+            if !operator_stamp_ok(at_key) || !is_uuid(id) {
                 return Err(cursor_invalid());
             }
             Some((at_key.clone(), id.clone()))
