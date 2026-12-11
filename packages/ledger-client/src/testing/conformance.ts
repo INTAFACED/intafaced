@@ -840,22 +840,6 @@ export function runLedgerConformance(name: string, createHarness: () => Promise<
         expect(await balanceOf(USER_B, 'DOGE')).toBe('0');
       });
 
-      /**
-       * READS DO NOT WRITE.
-       *
-       * This suite already asked "does an untouched account read as zero?", and
-       * both engines said yes — while one of them was creating the account in
-       * order to answer. `MemoryLedger.balance` called `ensureAccount`, so a
-       * read minted a row; `PostgresLedger.balance` was a plain SELECT. The two
-       * engines disagreed about whether a read is a write, in the one direction
-       * the assertion above cannot see, and the suite whose entire job is to
-       * forbid that divergence never asked. Fixed in #415; asked here.
-       *
-       * It is not a tidiness point. "Does this owner already have an account?"
-       * is the question that decides whether an adapter is about to open a
-       * second book for one human (0005). An engine that answers by creating the
-       * account makes the answer yes, permanently, for everyone who asked.
-       */
       it('reading a balance creates nothing', async () => {
         const before = (await ledger.balances('user', USER_B)).length;
 

@@ -36,10 +36,6 @@ export const cardSchema = z.object({
   replacedByCardId: z.string().nullable().optional(),
 });
 
-/**
- * svc-bank `cards.controls.*` (J-bank-14 #1, BK-cctl-01): the categories a card can block, its live blocks of a
- * category, a merchant or a country, and the history of its temporary lock, newest first.
- */
 const cardControlsSchema = z.object({
   categories: z.array(z.string()),
   controls: z.array(
@@ -87,4 +83,3 @@ const cardFraudReportSchema = z.object({
   createdAt: z.string(),
 });
 export type CardFraudReport = z.infer<typeof cardFraudReportSchema>;
-

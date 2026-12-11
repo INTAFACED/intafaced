@@ -3,11 +3,6 @@ import type { EmbeddedWalletProviderId } from '@intafaced/contracts/protocol-emb
 import { getAddress } from 'viem';
 import { EMBEDDED_WALLET_MISMATCH, EmbeddedWalletRefusedError, type EmbeddedWalletRow, type EmbeddedWalletStore } from './embedded.js';
 
-/**
- * Postgres `EmbeddedWalletStore` over `protocol.embedded_wallets` (20261109084145). The business key
- * `wallet:embedded:<personId>` is the primary key: a second insert for the same person writes nothing and the first row
- * comes back. The table has no key and no passkey column.
- */
 type Row = {
   user_id: string;
   idempotency_key: string;
@@ -39,11 +34,6 @@ export class PostgresEmbeddedWalletStore implements EmbeddedWalletStore {
   }
 
   async insert(input: EmbeddedWalletRow): Promise<{ row: EmbeddedWalletRow; created: boolean }> {
-    // Only the person's own key is a replay. The same provider wallet already recorded for someone else is a unique
-    // violation on (provider, provider_wallet_id), refused by name: it is never another person's wallet to record.
-    // Two first presses at once both pass find(); the target absorbs only the primary key, so the loser can raise 23505
-    // on embedded_wallets_user_idx or embedded_wallets_provider_wallet_idx instead. The winner has committed by
-    // then: when this person holds a row, that row is the answer, the same as a replay.
     let inserted: Row | undefined;
     try {
       [inserted] = await this.sql<Row[]>`

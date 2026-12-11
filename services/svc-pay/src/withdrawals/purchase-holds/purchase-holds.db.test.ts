@@ -14,7 +14,6 @@ import { createWithdrawalEligibility } from '../eligibility.js';
 import { PurchaseHoldService } from './service.js';
 import { purchaseHoldSource } from './source.js';
 
-/** Purchase holds against a real Postgres and the reference ledger. TEST figures only. */
 const here = dirname(fileURLToPath(import.meta.url));
 const drizzleDir = join(here, '..', '..', '..', 'drizzle');
 const migrations = readdirSync(drizzleDir)
@@ -61,7 +60,6 @@ describe('purchase holds (real Postgres)', () => {
   }, 30_000);
 
   beforeEach(async () => {
-    // Append-only tables refuse DELETE; TRUNCATE is the test reset.
     await db.sql`TRUNCATE pay.withdrawals, pay.deposits, pay.purchase_holds, pay.purchase_hold_releases, pay.purchase_hold_policy_events RESTART IDENTITY CASCADE`;
     clock = T0;
     ledger = new MemoryLedger();
@@ -114,7 +112,6 @@ describe('purchase holds (real Postgres)', () => {
     await record('card:pay-1', '60');
     await holds.setPolicy('founder-1', { holdSeconds: 3 * 3600 });
 
-    // 100 in the ledger, 60 held: 41 is refused, with the figures, before any claim or ledger move.
     const refusal = await withdraw('41', 'w-1').catch((e: unknown) => e);
     expect(refusal).toMatchObject({ code: 'pay.withdrawal_amount_held', detail: { heldAmount: '60', withdrawable: '40' } });
     expect(await withdrawalRows()).toBe(0);
@@ -123,10 +120,8 @@ describe('purchase holds (real Postgres)', () => {
     expect((await withdraw('40', 'w-2')).status).toBe('sent');
     expect(await availableOf()).toBe('60');
 
-    // Nothing more may leave while the 60 is held.
     await expect(withdraw('1', 'w-3')).rejects.toMatchObject({ code: 'pay.withdrawal_amount_held' });
 
-    // The period passes: the hold releases and the rest may leave.
     clock = new Date(T0.getTime() + 3 * HOUR);
     expect((await withdraw('60', 'w-4')).status).toBe('sent');
     expect(await availableOf()).toBe('0');
@@ -136,9 +131,7 @@ describe('purchase holds (real Postgres)', () => {
     await record('card:pay-1', '60');
     await expect(withdraw('41', 'w-1')).rejects.toMatchObject({ code: 'pay.purchase_hold_period_unset' });
     expect(await withdrawalRows()).toBe(0);
-    // Funds above the hold are not held back by the missing period.
     expect((await withdraw('40', 'w-2')).status).toBe('sent');
-    // Far in the future, still held: no period means no release.
     clock = new Date(T0.getTime() + 10_000 * HOUR);
     await expect(withdraw('1', 'w-3')).rejects.toMatchObject({ code: 'pay.purchase_hold_period_unset' });
   });
@@ -174,7 +167,6 @@ describe('purchase holds (real Postgres)', () => {
   it('parallel withdrawals under different references cannot together take held funds', async () => {
     await record('card:pay-1', '60');
     await holds.setPolicy('founder-1', { holdSeconds: 3 * 3600 });
-    // 100 in the ledger, 60 held: only 40 may leave, however many ask at once.
     const results = await Promise.allSettled([withdraw('40', 'p-1'), withdraw('40', 'p-2'), withdraw('40', 'p-3'), withdraw('40', 'p-4')]);
     const sent = results.filter((r) => r.status === 'fulfilled');
     const refused = results.filter((r) => r.status === 'rejected') as PromiseRejectedResult[];
@@ -191,12 +183,10 @@ describe('purchase holds (real Postgres)', () => {
   it('a parallel withdrawal that books its hold between the balance read and the claim sum is still counted (#14005)', async () => {
     await record('card:pay-1', '60');
     await holds.setPolicy('founder-1', { holdSeconds: 3 * 3600 });
-    // Another withdrawal of 30 has committed its claim and is about to book its hold.
     const [other] = await db.sql<Array<{ id: string }>>`
       INSERT INTO pay.withdrawals (user_id, asset_id, amount, rail, destination, client_ref, status)
       VALUES (${USER}, 'USDT', 30, 'card-sandbox', ${db.sql.json(DESTINATION)}, 'other-1', 'pending')
       RETURNING id`;
-    // It books the hold and turns `held` at the worst moment: just after this withdrawal reads the ledger balance.
     const base = payLedgerOver(ledger);
     let interleave: (() => Promise<void>) | undefined = async () => {
       const wire = withdrawWire({ userId: USER, assetId: 'USDT', amount: amt('30'), rail: 'card-sandbox', withdrawalId: `${other!.id}:0` });
@@ -218,7 +208,6 @@ describe('purchase holds (real Postgres)', () => {
       new RailRegistry([new CardSandboxAdapter({ secret: SECRET, toleranceSeconds: 300 })]),
       { operatorCreditRails: ['card-sandbox'], purchaseHolds: holds.guard() },
     );
-    // 100 in the ledger, 60 held, 30 taken by the other withdrawal: only 10 may leave.
     await expect(
       racing.withdraw({
         userId: USER,

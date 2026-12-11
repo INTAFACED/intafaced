@@ -1,14 +1,3 @@
-/**
- * S-A2 residual — invariant / property + LP accounting (do not rebuild AMM).
- *
- * Pure TypeScript mirror of ConstantProductPool maths. Proves:
- *   · k never decreases across a swap (fee-adjusted Uniswap V2 check)
- *   · round-trip swap extracts no free value
- *   · LP mint/burn pro-rata accounting + MINIMUM_LIQUIDITY lock
- *   · fee tier changes output (immutable fee is a constructor param in Solidity)
- *
- * On-chain mint/swapExactIn already proven (#288). audited stays false.
- */
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -36,7 +25,6 @@ interface Pool {
   r0: bigint;
   r1: bigint;
   totalSupply: bigint;
-  /** LP balances incl. address(0) lock */
   lp: Map<string, bigint>;
   feeBps: number;
 }
@@ -80,7 +68,6 @@ function burn(p: Pool, from: string, liquidity: bigint): { amount0: bigint; amou
   return { amount0, amount1 };
 }
 
-/** Exact-in swap token0 → token1. Returns amountOut. Enforces V2 k check. */
 function swap0to1(p: Pool, amountIn: bigint): bigint {
   const out = getAmountOut(amountIn, p.r0, p.r1, p.feeBps);
   const new0 = p.r0 + amountIn;
@@ -107,7 +94,6 @@ describe('S-A2 invariants · k and no free extraction', () => {
         swap0to1(p, amountIn);
         const afterProd = p.r0 * p.r1;
         expect(afterProd, `seed=${seed} i=${i}`).toBeGreaterThanOrEqual(kAdj);
-        // raw k grows because fee stays in the pool
         expect(p.r0).toBeGreaterThan(before0);
         expect(p.r1).toBeLessThan(before1);
         kAdj = afterProd;
@@ -120,7 +106,6 @@ describe('S-A2 invariants · k and no free extraction', () => {
     mint(p, 'lp', 5_000n * 10n ** 18n, 5_000n * 10n ** 18n);
     const start = 100n * 10n ** 18n;
     const out1 = swap0to1(p, start);
-    // reverse: token1 → token0
     const out0 = getAmountOut(out1, p.r1, p.r0, p.feeBps);
     const new1 = p.r1 + out1;
     const new0 = p.r0 - out0;
@@ -178,7 +163,7 @@ describe('S-A2 LP accounting + fee tiers', () => {
     const { amount0, amount1 } = burn(p, 'alice', burnLiq);
     expect(amount0).toBe(expect0);
     expect(amount1).toBe(expect1);
-    expect(amount0).toBeLessThan((100n * 10n ** 18n) / 2n); // MINIMUM lock → less than half deposits
+    expect(amount0).toBeLessThan((100n * 10n ** 18n) / 2n);
   });
 
   it('second LP mints pro-rata; cannot dilute the first beyond deposits', () => {
@@ -186,7 +171,6 @@ describe('S-A2 LP accounting + fee tiers', () => {
     mint(p, 'alice', 1_000n * 10n ** 18n, 1_000n * 10n ** 18n);
     const aliceLp = p.lp.get('alice')!;
     const bobLiq = mint(p, 'bob', 1_000n * 10n ** 18n, 1_000n * 10n ** 18n);
-    // Alice's balance excludes permanently locked MINIMUM_LIQUIDITY; Bob's equal deposit mints full pro-rata.
     expect(bobLiq).toBe(aliceLp + MINIMUM_LIQUIDITY);
     expect(p.lp.get('alice')).toBe(aliceLp);
   });
@@ -206,7 +190,6 @@ describe('S-A2 LP accounting + fee tiers', () => {
     const k0 = p.r0 * p.r1;
     swap0to1(p, 50n * 10n ** 18n);
     expect(p.r0 * p.r1).toBeGreaterThan(k0);
-    // No feeTo / protocol skim in ABI
     const names: string[] = [];
     for (const item of loadArtifact('ConstantProductPool').abi) {
       if (item.type === 'function') names.push(item.name);

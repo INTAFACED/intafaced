@@ -70,7 +70,6 @@ function memoryStore(): BridgeTransferStore & { rows: BridgeTransferRecord[] } {
   };
 }
 
-/** Two TEST chains held in memory: burns and mints by intent, and the transactions the wallet sent. */
 function world() {
   const burns = new Map<Hex, Hex>();
   const mints = new Set<Hex>();
@@ -94,7 +93,6 @@ function world() {
     }),
     store,
   };
-  /** The wallet sends `data` to the token as `from`, mined with `status`; a successful burn is recorded by intent. */
   const send = (
     n: number,
     data: Hex,
@@ -166,7 +164,6 @@ describe('bridge transfers: start', () => {
     const w = world();
     for (let i = 0; i < MAX_WAITING_PER_WALLET; i++) await startTransfer(w.deps, { ...START, clientKey: `bridge-key-${i}000` });
     await expect(startTransfer(w.deps, { ...START, clientKey: 'bridge-key-over' })).rejects.toEqual(refusal(BRIDGE_TOO_MANY_WAITING));
-    // Another wallet is not held back by this one.
     await expect(startTransfer(w.deps, { ...START, wallet: OTHER, clientKey: 'bridge-key-over' })).resolves.toMatchObject({
       state: 'awaiting_burn',
     });
@@ -193,7 +190,6 @@ describe('bridge transfers: the burn, the attestation and the mint', () => {
     const submitted = await burnSubmitted(w.deps, { wallet: WALLET, id: t.id, txHash: burn });
     expect(submitted).toMatchObject({ state: 'burn_submitted', burnTx: burn, burnCall: null, mintCall: null });
 
-    // No attestation yet: still burn submitted.
     expect((await listTransfers(w.deps, { wallet: WALLET })).transfers[0]).toMatchObject({ state: 'burn_submitted' });
 
     w.setAttestation({ status: 'ready', attestation: ATTESTATION });
@@ -220,11 +216,9 @@ describe('bridge transfers: the burn, the attestation and the mint', () => {
   it('resumes a stored intent whose burn is on chain though its hash never reached the service, and never offers a second burn', async () => {
     const w = world();
     const t = await startTransfer(w.deps, START);
-    // The page (or the process) stopped right after the wallet sent the burn: burnSubmitted was never called.
     const burn = w.send(2, t.burnCall!.data as Hex);
     const [row] = (await listTransfers(w.deps, { wallet: WALLET })).transfers;
     expect(row).toMatchObject({ id: t.id, state: 'burn_submitted', burnTx: burn, burnCall: null });
-    // Starting again with the same key is the same transfer, past its burn.
     expect(await startTransfer(w.deps, START)).toMatchObject({ id: t.id, state: 'burn_submitted', burnCall: null });
     expect(w.store.rows).toHaveLength(1);
   });
@@ -242,14 +236,14 @@ describe('bridge transfers: the burn, the attestation and the mint', () => {
     const other = await startTransfer(w.deps, { ...START, clientKey: 'bridge-key-0002' });
     const data = t.burnCall!.data as Hex;
     const cases: Hex[] = [
-      hash(99), // unknown to the chain
-      w.send(10, data, { status: 'pending', from: OTHER }), // another wallet
-      w.send(11, data, { status: 'pending', to: OTHER }), // another contract
-      w.send(12, other.burnCall!.data as Hex, { status: 'pending' }), // another intent
+      hash(99),
+      w.send(10, data, { status: 'pending', from: OTHER }),
+      w.send(11, data, { status: 'pending', to: OTHER }),
+      w.send(12, other.burnCall!.data as Hex, { status: 'pending' }),
       w.send(13, encodeFunctionData({ abi: BRIDGE_TOKEN_ABI, functionName: 'burn', args: [t.intentId as Hex, 31337n, WALLET, 1n] }), {
         status: 'pending',
-      }), // another amount
-      w.send(14, data, { status: 'reverted' }), // reverted
+      }),
+      w.send(14, data, { status: 'reverted' }),
     ];
     for (const txHash of cases)
       await expect(burnSubmitted(w.deps, { wallet: WALLET, id: t.id, txHash })).rejects.toEqual(refusal(BRIDGE_BURN_MISMATCH));

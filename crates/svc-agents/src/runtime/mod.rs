@@ -1142,14 +1142,15 @@ pub fn retry_unpaid_windows(
     Ok(owed)
 }
 
-/// \`estimateInputTokens\`: three characters (UTF-16 units) a token, rounded up: pessimistic on purpose.
+const PESSIMISTIC_CHARS_PER_TOKEN: usize = 3;
+
 pub fn estimate_input_tokens(system: Option<&str>, messages: &[ChatMessage]) -> i64 {
     let chars = system.map_or(0, |s| s.encode_utf16().count())
         + messages
             .iter()
             .map(|m| m.content.encode_utf16().count())
             .sum::<usize>();
-    i64::try_from(chars.div_ceil(3)).unwrap_or(i64::MAX)
+    i64::try_from(chars.div_ceil(PESSIMISTIC_CHARS_PER_TOKEN)).unwrap_or(i64::MAX)
 }
 
 pub fn canonical_prompt(system: Option<&str>, messages: &[ChatMessage]) -> String {

@@ -7,7 +7,6 @@ import { withdrawalReturnToTrpcError } from './errors.js';
 import { getInputSchema, listInputSchema, recordInputSchema, recreditInputSchema, returnViewSchema } from './schemas.js';
 import { WithdrawalReturnService, type WithdrawalReturnLedger } from './service.js';
 
-/** What a mount supplies besides the founder authority. */
 export type WithdrawalReturnMountDeps = Omit<WithdrawalReturnRouterDeps, 'founderAuthority'>;
 
 export interface WithdrawalReturnRouterDeps {
@@ -30,11 +29,6 @@ async function wrap<T>(fn: () => Promise<T>): Promise<T> {
   }
 }
 
-/**
- * `founderAdmin.withdrawalReturns.*`: returned withdrawals (W-withdraw-07). Founder-only: every procedure is built from
- * `founderProcedure`. Mounted INSIDE the founderAdmin router. One founder records a return (parked, nothing booked); a
- * second founder's `recredit` puts it back in the person's available balance, once.
- */
 export function createWithdrawalReturnRouter(deps: WithdrawalReturnRouterDeps) {
   const founder = founderProcedure(deps.founderAuthority);
   const service = new WithdrawalReturnService({ sql: deps.sql, ledger: deps.ledger });

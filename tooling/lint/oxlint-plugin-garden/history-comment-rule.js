@@ -1,5 +1,3 @@
-//   [workaround]      a workaround or hack with no link to the outside issue that forces it.
-
 const PRODUCT = /(?:^|\/)(?:apps|services|packages|sdks|sites|plugins)\//u;
 const VENDORED = /\/(?:vendor|vendored|node_modules)\//u;
 const DIRECTIVE = /^\s*(?:(?:oxlint|eslint)-|@ts-|prettier-ignore|biome-ignore|c8 |istanbul |#(?:end)?region)/u;

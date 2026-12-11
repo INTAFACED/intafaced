@@ -1,15 +1,3 @@
-/**
- * Two postgres.js clients, one key — the replica-safety the fake SQL suite
- * cannot prove. INSERT ON CONFLICT is the lock; two processes cannot both
- * `mine`, and runDurableBroadcast therefore signs once.
- *
- * H8a PG-hard: this file never `describe.skip` / `postgresAvailable`. CI uses
- * TEST_DATABASE_URL (per-run database via `createTestDatabase` so schema-qualified
- * `pay.*` SQL stays on `pay`). Local without that env starts Testcontainers
- * `postgres:16-alpine`. Docker/PG down is a failed suite, not a green skip.
- * The admin URL is `TEST_DATABASE_URL`, not `TEST_DATABASE_URL_PAY`: creating a
- * database needs CREATEDB, which the per-service roles deliberately lack.
- */
 import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';

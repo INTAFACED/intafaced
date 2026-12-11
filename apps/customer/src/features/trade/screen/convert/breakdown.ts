@@ -1,7 +1,6 @@
 import { dec } from '../buy/trade-math';
 import { localeTime } from '@intafaced/i18n/display';
 
-/** The parts of a quote the breakdown needs. Loose on purpose: a reply may be missing a field. */
 export interface BreakdownQuote {
   inAmount?: string | null;
   outAmount?: string | null;

@@ -19,7 +19,5 @@ export function setIsolationDenialSink(next: IsolationDenialSink | null): void {
 export function logIsolationDenial(denial: IsolationDenial): void {
   try {
     sink(denial);
-  } catch {
-    // swallowed on purpose
-  }
+  } catch {}
 }

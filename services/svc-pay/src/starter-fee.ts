@@ -1,14 +1,3 @@
-/**
- * Local-test starter fee.
- *
- * The product rule stays "starter fee not set yet": an unset
- * `PAY_MERCHANT_STARTER_FEE_BPS` is null on every APP_ENV, including the
- * local stack. A set value is honoured only when the raw APP_ENV is exactly
- * `dev` or `test` (the local test stack sets `dev`). Staging, production,
- * `prod`, and an unset APP_ENV refuse to boot. The schema default that turns
- * a missing APP_ENV into `dev` is not read here.
- */
-
 import { MAX_FEE_BPS } from './fee-bps-bound.js';
 
 const STARTER_FEE_ENV = 'PAY_MERCHANT_STARTER_FEE_BPS';
@@ -22,7 +11,6 @@ class MerchantStarterFeeBootError extends Error {
 
 export type MerchantStarterFee = { readonly bps: number; readonly source: 'local_test' };
 
-/** The stored fee on a merchant row is not an integer from 0 to 9999. */
 export class MerchantStoredFeeError extends Error {
   constructor() {
     super('Merchant pricing fee is malformed');
@@ -30,11 +18,6 @@ export class MerchantStoredFeeError extends Error {
   }
 }
 
-/**
- * The fee stored on `pay.merchants.pricing.feeBps`.
- * Absent is null. A present value that is not an integer from 0 to 9999 refuses.
- * This is the same check `toMerchant` uses before `merchant.me` returns the fee.
- */
 export function normalizeStoredFeeBps(pricing: unknown): number | null {
   if (pricing == null) return null;
   if (typeof pricing !== 'object' || Array.isArray(pricing)) throw new MerchantStoredFeeError();
@@ -45,10 +28,6 @@ export function normalizeStoredFeeBps(pricing: unknown): number | null {
   return typeof feeBps === 'number' ? feeBps : null;
 }
 
-/**
- * Fee fields shared by `merchant.me` and the founder merchant profile.
- * `feeBps` is the merchant row. `starterFee` is the published local-test fee, or null when unset.
- */
 export function merchantFeeView(
   pricing: unknown,
   starterFee: MerchantStarterFee | null,
@@ -64,15 +43,10 @@ function appEnvName(env: StarterFeeEnv): string {
   return raw.trim();
 }
 
-/** True only for the local test stack's APP_ENV. Unset is not local. */
 function isLocalTestAppEnv(env: StarterFeeEnv): boolean {
   return env.APP_ENV === 'dev' || env.APP_ENV === 'test';
 }
 
-/**
- * Read the starter fee. Unset or blank → null (not configured).
- * Set outside the local test stack, or set to a non-integer, → boot refusal.
- */
 export function readMerchantStarterFee(env: StarterFeeEnv): MerchantStarterFee | null {
   const raw = env[STARTER_FEE_ENV];
   if (raw === undefined) return null;

@@ -1,6 +1,5 @@
 import { defineCopy } from '../../../../shared/i18n';
 
-// fall back to English. Curly apostrophes on purpose. Money words only, no service codes.
 export const chartOrdersCopy = defineCopy('trade.desk.chart-orders', {
   Buy: 'Buy',
   Sell: 'Sell',
