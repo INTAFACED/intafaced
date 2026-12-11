@@ -1,20 +1,3 @@
-/**
- * Selfie (I-kyc-compliance-09, J-identity-08 #3). The person takes a live selfie on this device, or on their phone
- * through a one-time hand-off link. The automatic face match and liveness check (`vendor.kyc`) are not connected, so
- * every selfie is kept for a person in our own queue to compare with the ID photo: it stays `provided` until then.
- * The frame goes to the vault first, under the owner's photo caps (I-kyc-compliance-08), and the row then refers to it.
- *
- * A hand-off link lasts the owner's `IDENTITY_KYC_HANDOFF_TTL_SECONDS` (NO DEFAULT: unset refuses `kyc.handoff_unset`),
- * is stored only as the SHA-256 of its token, works once (a second use refuses `kyc.handoff_used`) and only for the
- * account that made it (any other reads as unknown, so a token says nothing about whose it is). Times come from the
- * database clock. `IDENTITY_KYC_LIVENESS_RECHECK_FOR` names the actions that ask for a liveness re-check; unset is none.
- * Nothing here is logged.
- *
- * What the server cannot know: the page takes the frame from the live camera, but nothing here proves it was live, so
- * the compliance view says `captureCheck: 'not_checked'` and the reviewer treats `via` as what the device reported.
- * Kept bounded without an invented limit: a retake replaces a selfie nobody has decided yet (row and frame), and a new
- * phone link replaces the account's unused ones. A person decides a selfie once (`decide`, four-eyes at the door).
- */
 import type { Sql } from 'postgres';
 import { createHash, randomBytes } from 'node:crypto';
 import { transaction, type Queryable } from '@intafaced/db';
@@ -53,7 +36,6 @@ export class KycSelfieError extends Error {
 
 const ACTION = /^[a-z][a-z0-9_.]{1,63}$/;
 
-/** The owner's hand-off link life in whole seconds. Unset is no hand-off (it refuses); malformed stops the service. */
 export function parseKycHandoffTtlSeconds(raw: string | undefined): number | null {
   if (raw === undefined || raw.trim() === '') return null;
   const value = Number(raw.trim());
@@ -62,7 +44,6 @@ export function parseKycHandoffTtlSeconds(raw: string | undefined): number | nul
   return value;
 }
 
-/** Comma-separated action names that ask for a liveness re-check. Unset is none; malformed stops the service. */
 export function parseKycLivenessRecheckFor(raw: string | undefined): string[] | null {
   if (raw === undefined || raw.trim() === '') return null;
   const names = raw.split(',').map((name) => name.trim());
@@ -108,14 +89,11 @@ export class KycSelfieDesk {
     };
   }
 
-  /** A new one-time link for the person's phone. Only the token's hash is kept; the token is returned once. */
   async startHandoff(userId: string): Promise<KycSelfieHandoff> {
     const ttl = this.settings.handoffTtlSeconds;
     if (!ttl) throw new KycSelfieError('No hand-off link life is set, so a phone hand-off is refused', 'kyc.handoff_unset');
     const token = randomBytes(32).toString('base64url');
     return await transaction(this.sql, async (tx) => {
-      // The newest link replaces the account's unused ones: each still open is expired now, so a phone holding one is
-      // told it expired rather than that it is unknown. Links already over, and used ones whose selfie was replaced, go.
       await tx`
         DELETE FROM kyc_selfie_handoffs
         WHERE user_id = ${userId} AND ((used_at IS NULL AND expires_at <= now()) OR (used_at IS NOT NULL AND selfie_id IS NULL))`;
@@ -128,7 +106,6 @@ export class KycSelfieDesk {
     });
   }
 
-  /** The link's state for the account that made it; any other account, or no such link, refuses as unknown. */
   async checkHandoff(userId: string, token: string): Promise<KycSelfieHandoffCheck> {
     const row = await this.handoff(this.sql, userId, token, false);
     return { state: row.used_at ? 'used' : row.open ? 'open' : 'expired', expiresAt: row.expires_at.toISOString() };
@@ -147,11 +124,6 @@ export class KycSelfieDesk {
     if (!row.open) throw new KycSelfieError('That hand-off link has expired', 'kyc.handoff_expired');
   }
 
-  /**
-   * Checks the frame and the link before anything is stored, then stores the frame in the vault, then (with the link
-   * locked and checked again, so two sends of one link store one selfie) the row that refers to it. A selfie nobody has
-   * decided yet is replaced: its row goes in the same transaction and its frame leaves the vault after commit.
-   */
   async submit(userId: string, input: { contentType: string; bytes: Buffer; handoff?: string }): Promise<KycSelfie> {
     const contentType = assertWithinUploadCaps(this.settings.uploadCaps, input.contentType, input.bytes);
     if (!contentType.startsWith('image/')) throw new KycSelfieError('A selfie must be a photo', 'kyc.selfie_type');
@@ -159,7 +131,6 @@ export class KycSelfieDesk {
     if (!vault) throw new KycSelfieError('The document vault is not configured', 'kyc.selfie_unconfigured');
     const handoff = input.handoff;
     if (handoff) this.assertUsable(await this.handoff(this.sql, userId, handoff, false));
-    // The vault first: a crash after this leaves an unreferenced ciphertext row, never a selfie pointing at nothing.
     const stored = await vault.put({ userId, contentType, bytes: input.bytes, storedBy: userId });
     let replaced: string[] = [];
     let view: KycSelfie;
@@ -167,13 +138,10 @@ export class KycSelfieDesk {
       view = await transaction(
         this.sql,
         async (tx) => {
-          // One send per person at a time: the next one waits here and then sees this one's row, so it replaces it instead
-          // of failing on the one-undecided index. Read committed, so each statement after the lock sees what committed.
           await tx`SELECT pg_advisory_xact_lock(hashtext('kyc-selfie'), hashtext(${userId}::text))`;
           if (handoff) this.assertUsable(await this.handoff(tx, userId, handoff, true));
           const gone = await tx<Array<{ document_id: string }>>`
             DELETE FROM kyc_selfies WHERE user_id = ${userId} AND status = 'provided' RETURNING document_id`;
-          // A frame compliance has bound to a verification record stays in the vault; only the selfie row is replaced.
           const ids = gone.map((r) => r.document_id);
           const bound = ids.length
             ? new Set(
@@ -198,12 +166,10 @@ export class KycSelfieDesk {
       await vault.deleteFor(stored.id, { kind: 'owner', userId }).catch(() => undefined);
       throw err;
     }
-    // After commit: a crash here leaves an unreferenced ciphertext row, never a selfie pointing at nothing.
     for (const id of replaced) await vault.deleteFor(id, { kind: 'owner', userId }).catch(() => undefined);
     return view;
   }
 
-  /** Compliance: one person's selfies, newest first, each with the vault id of its frame for the manual comparison. */
   async listFor(userId: string, limit: number): Promise<KycSelfieForCompliance[]> {
     const rows = await this.sql<ComplianceRow[]>`
       SELECT id, user_id, document_id, via, status, created_at, decided_at FROM kyc_selfies
@@ -211,10 +177,6 @@ export class KycSelfieDesk {
     return rows.map(toComplianceView);
   }
 
-  /**
-   * The checks `decide` makes, run at the door before the approval is spent: the selfie exists and is not already
-   * decided the other way. Returns whose selfie it is, so the door can refuse a reviewer's own.
-   */
   async assertDecidable(selfieId: string, decision: KycSelfieDecision): Promise<string> {
     const [row] = await this.sql<Array<{ user_id: string; status: Row['status'] }>>`
       SELECT user_id, status FROM kyc_selfies WHERE id = ${selfieId}`;
@@ -224,11 +186,6 @@ export class KycSelfieDesk {
     return row.user_id;
   }
 
-  /**
-   * A person's decision after comparing the selfie with the ID photo. Once only: the same decision again returns the
-   * stored one, the other refuses `kyc.selfie_decided`. A replaced selfie is gone and refuses `kyc.selfie_unknown`.
-   * Nobody decides their own: the reviewer and the approval's two parties are checked again under the row lock.
-   */
   async decide(input: {
     selfieId: string;
     decision: KycSelfieDecision;

@@ -2,14 +2,6 @@ import { MoneyError, parseAmount } from '@intafaced/ledger-client';
 import { z } from 'zod';
 import { MarketError } from './vendor-service.js';
 
-/**
- * PTX-M06-R06 / R09 — this process is a vendor shop, not a venue book.
- *
- * Ceiling is L1/L2/index. L3, queue position, and "executable L3" are refused
- * by name. Implied/synthetic/indicative cannot be native executable liquidity.
- * Index and mark are never a bid/ask.
- */
-
 export const MARKET_L3_UNAVAILABLE = 'market.l3_unavailable' as const;
 export const MARKET_NOT_NATIVE_EXECUTABLE = 'market.not_native_executable' as const;
 export const MARKET_REFERENCE_NOT_BOOK = 'market.reference_not_book' as const;
@@ -61,7 +53,6 @@ export function requestBook(input: { marketId: string; product: BookProduct }): 
       ceiling: MARKET_DATA_CEILING,
     });
   }
-  // Null sides, not []: an empty array reads as a measured quiet book.
   return {
     marketId: input.marketId,
     product: input.product,
@@ -84,11 +75,6 @@ export type QuoteView = {
   readonly mark: string | null;
 };
 
-/**
- * Positive decimal string, same parser as listing price (`parseAmount`).
- * Blank, whitespace, non-decimal, zero, and negative refuse. Not a JS number.
- * The caller's spelling is kept — no new magnitude.
- */
 export function requirePositiveQuotePrice(price: string): string {
   if (price.length === 0 || /\s/u.test(price)) {
     throw new MarketError('Quote price must be a positive decimal string', MARKET_QUOTE_PRICE_INVALID);
@@ -108,7 +94,6 @@ export function requirePositiveQuotePrice(price: string): string {
   return price;
 }
 
-/** Public `marketData.quote` price. Same refuse as `requirePositiveQuotePrice`. */
 export const quotePriceSchema = z
   .string()
   .max(64)

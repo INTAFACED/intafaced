@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest';
 import type { Sql } from 'postgres';
 import { createPreferencesRouter } from './preferences-router.js';
 
-/** A stand-in for postgres' tagged template: records each query's values and answers the given rows. */
 function fakeSql(rows: Array<{ value: unknown }>) {
   const seen: unknown[][] = [];
   const sql = ((_strings: TemplateStringsArray, ...values: unknown[]) => {
@@ -35,7 +34,6 @@ describe('preferences.watchlistsFor (J-charts-desk-09 #7)', () => {
     await expect(call(sql, 'svc-notify')).resolves.toEqual({
       lists: [{ id: 'majors', name: 'TEST majors', symbols: ['BTC/USDT', 'ETH/USDT'] }],
     });
-    // The person's own record of the watchlists namespace, nothing else.
     expect(seen).toEqual([['user-ada', 'trade.watchlists']]);
   });
 

@@ -20,54 +20,32 @@ function retained(body: string) {
   return { retained: true as const, bytes: Buffer.from(body, 'utf8') };
 }
 
-/**
- * THE WIRE SHAPE.
- *
- * `createLedgerClient` is a thin wrapper over the shared `postRecipe` door client and `createHttpLedgerClient` reads
- * (signed as `svc-market`, bounded timeouts and retries). This client is the only way svc-market touches a balance (§2, Doctrine §0.6), and the whole of
- * its job is a translation: scaled bigint in memory, decimal string on the wire.
- *
- * The failure mode is loud today — `JSON.stringify` throws on a bigint, so a missed conversion crashes rather than
- * corrupts. That is exactly why this file exists. The temptation, faced with a stack trace about bigints, is to reach
- * for `Number(amount)`, which makes the crash go away and replaces it with a float that silently loses precision above
- * 2^53 and misrepresents 0.1 forever after. These tests pin the shape so that "simplification" fails a test instead of
- * shipping.
- */
-
-// ── SERVICE-SPECIFIC ─────────────────────────────────────────────────────────
 const SERVICE = 'svc-market';
 const ASSET = 'USDT';
 const USER = '11111111-1111-4111-8111-111111111111';
 const VENDOR = '55555555-5555-4555-8555-555555555555';
 
-/** A purchase row's id (a UUID, as svc-market stores it) for a short test name. */
 const pid = (name: string): string => {
   const h = createHash('sha256').update(name).digest('hex');
   return `${h.slice(0, 8)}-${h.slice(8, 12)}-4${h.slice(13, 16)}-8${h.slice(17, 20)}-${h.slice(20, 32)}`;
 };
 const LISTING = '66666666-6666-4666-8666-666666666666';
-/** The service's money movement (a `marketPurchase` named on the door). Zero commission: two legs, one amount. */
 const movement = (id = 'p-1', amount = '1'): PostRecipeCall => ({
   recipe: 'marketPurchase',
   input: { purchaseId: pid(id), listingId: LISTING, buyerId: USER, vendorUserId: VENDOR, assetId: ASSET, price: amount, commissionBps: 0 },
 });
-/** The post the ledger's door builds from a call. */
 const posted = (call: unknown): PostRequest => postRecipeRequest(call).request;
-/** What a door receipt names beside the booking: the key, module and reason the recipe builds. */
 const named = (call: unknown) => {
   const { idempotencyKey, module, reason } = posted(call);
   return { idempotencyKey, module, reason };
 };
-/** The same recipe for another purchase and size, for the key/module/reason assertions. */
 const secondMovement = (amount = '100'): PostRecipeCall => movement('purchase-2', amount);
 const MOVEMENT_KEY = (id: string) => `market.purchase:${pid(id)}`;
 const SECOND_KEY = MOVEMENT_KEY('purchase-2');
 const SECOND_MODULE = 'market';
 const SECOND_REASON = 'market.purchase';
-/** An account the service reads, and the wire body that read must send. */
 const READ_REF = houseFees('market', ASSET);
 const READ_BODY = { ownerType: 'house', ownerId: 'fees:market', assetId: ASSET, kind: 'available' };
-/** A movement that needs no funding: new supply enters at the mint boundary. */
 const unfundedMovement = (key: string, amount: string): PostRequest => ({
   idempotencyKey: key,
   module: 'market',
@@ -77,17 +55,13 @@ const unfundedMovement = (key: string, amount: string): PostRequest => ({
     { account: userAvailable(USER, ASSET), direction: 'debit', amount: amt(amount) },
   ],
 });
-/** Put the buyer in funds on a fresh book, so `movement()` can post against the in-memory ledger. */
 const fund = (book: MemoryLedger) => book.post(unfundedMovement('seed:funds', '1000'));
-/** Integer fields that are not amounts, allowed in the payload: the commission rate in basis points. */
 const ALLOWED_NUMBER_PATHS: string[] = ['$.input.commissionBps'];
-// ── END SERVICE-SPECIFIC ─────────────────────────────────────────────────────
 
 interface Captured {
   url: string;
   method: string;
   headers: Record<string, string>;
-  /** The exact bytes that went out. Not a re-serialised object. */
   raw: string;
   body: unknown;
 }
@@ -95,7 +69,6 @@ interface Captured {
 const realFetch = globalThis.fetch;
 let sent: Captured[];
 let respond: (path: string, body: unknown) => { status: number; body: unknown };
-/** The door's acknowledgement of a call: the booking, and the key, module and reason its recipe builds. */
 const ack = (call: unknown, txId = 'tx-1', hash = 'h1') => ({
   txId,
   hash,
@@ -131,7 +104,6 @@ afterEach(() => {
 const SECRET = 'test-internal-service-secret-32-chars';
 const client = () => createLedgerClient('http://ledger.test', SECRET);
 
-/** Walk a parsed JSON body and collect every value that is a number. */
 function numbersIn(value: unknown, path = '$'): string[] {
   if (typeof value === 'number') return [path];
   if (Array.isArray(value)) return value.flatMap((v, i) => numbersIn(v, `${path}[${i}]`));
@@ -163,14 +135,10 @@ describe('postRecipe — amounts leave as decimal strings', () => {
   it('puts NO number anywhere in the payload — not one', async () => {
     await client().postRecipe(secondMovement('1000'));
 
-    // A blanket check rather than a per-field one: a future field carrying a number would otherwise slip in unnoticed
-    // beside the ones asserted above.
     expect(numbersIn(sent[0]!.body).filter((path) => !ALLOWED_NUMBER_PATHS.includes(path))).toEqual([]);
   });
 
   it('survives JSON at all — a leaked bigint would throw before the request went out', async () => {
-    // The regression this guards: dropping `formatAmount` and passing the bigint straight through. `JSON.stringify`
-    // throws on bigint, so the failure is loud — but only if something exercises the path.
     await expect(client().postRecipe(movement('p-json', '40'))).resolves.toMatchObject({
       id: 'tx-1',
       idempotencyKey: MOVEMENT_KEY('p-json'),
@@ -185,19 +153,16 @@ describe('postRecipe — amounts leave as decimal strings', () => {
 
     const body = sent[0]!.body as { input: { price: string } };
     expect(body.input.price).toBe(dust);
-    // Round-trips back to the same scaled bigint — the property a float breaks.
     expect(amt(body.input.price)).toBe(amt(dust));
   });
 
   it('preserves a value far beyond what a double can represent', async () => {
-    // 2^53 is where Number stops being able to count. The ledger carries 38 digits, so this is an ordinary amount to it
-    // and an impossible one to a float.
     const huge = '9007199254740993.000000000000000001';
     await client().postRecipe(movement('huge-amount-test', huge));
 
     const body = sent[0]!.body as { input: { price: string } };
     expect(body.input.price).toBe(huge);
-    expect(Number(body.input.price).toString()).not.toBe(huge); // the float would have lost it
+    expect(Number(body.input.price).toString()).not.toBe(huge);
   });
 
   it('sends no key of its own: the door builds the business key, module and reason from the recipe, and the receipt names them', async () => {
@@ -214,24 +179,14 @@ describe('postRecipe — amounts leave as decimal strings', () => {
     expect(sent).toHaveLength(1);
   });
 
-  /**
-   * The credential actually leaves the process (§2).
-   *
-   * Worth its own assertion because the failure mode is silent in the wrong direction: a client that quietly omits
-   * these still works against a ledger that is not yet enforcing, and breaks only where it matters. `postRecipe` is a
-   * service door — an unsigned call is refused.
-   */
   it('presents service credentials on every call', async () => {
     await client().postRecipe(movement('p-auth'));
 
     const headers = sent[0]!.headers;
     expect(headers['x-intafaced-service']).toBe(SERVICE);
     expect(headers['x-intafaced-service-sig']).toMatch(/^[0-9a-f]{64}$/);
-    // v2 marker. A v1 pin (identity + timestamp, no body) used to pass here via verifyServiceCall without a digest —
-    // that is the hole this closes.
     expect(headers['x-intafaced-service-body']).toMatch(/^[0-9a-f]{64}$/);
 
-    // Verified as the ledger will after INTERNAL_SERVICE_BODY_BIND=require, against the exact bytes that left the process.
     expect(
       verifyServiceHeaders(headers, SECRET, {
         rawBody: retained(sent[0]!.raw),
@@ -240,11 +195,6 @@ describe('postRecipe — amounts leave as decimal strings', () => {
     ).toEqual({ service: SERVICE, rejected: null, scheme: 'v2' });
   });
 
-  /**
-   * v1 signed identity and a timestamp only. A captured header plus a mutated amount still authenticated for 300
-   * seconds, and ledger accept-both still admits that. svc-market must not send that shape: /trpc/postRecipe carries a
-   * body digest, so a v1 replay of a different amount is not what left this client.
-   */
   it('binds /trpc/postRecipe to the body so a captured v1 header with a mutated amount is not what svc-market sends', async () => {
     await client().postRecipe(movement('p-bind', '1'));
 
@@ -263,8 +213,6 @@ describe('postRecipe — amounts leave as decimal strings', () => {
       }),
     ).toEqual({ service: SERVICE, rejected: null, scheme: 'v2' });
 
-    // Same headers, different amount — refused even under accept-both, because the bytes disagree with a digest we can
-    // actually check.
     expect(
       verifyServiceHeaders(captured.headers, SECRET, {
         rawBody: retained(mutated),
@@ -272,8 +220,6 @@ describe('postRecipe — amounts leave as decimal strings', () => {
       }).rejected,
     ).toBe('body-mismatch');
 
-    // A captured v1 header replayed with that mutated amount still verifies under accept-both. That is the hole. It is
-    // not what this service sent.
     const v1 = serviceAuthHeaders(SERVICE, SECRET);
     expect(v1['x-intafaced-service-body']).toBeUndefined();
     expect(
@@ -325,8 +271,6 @@ describe('balance — amounts come back as decimal strings and become bigints', 
   });
 
   it('refuses a malformed amount instead of coercing it', async () => {
-    // A ledger that answered with a float would be a bug in the ledger; the client's job is to refuse it, not to round
-    // it into something plausible.
     respond = () => ({ status: 200, body: { accountId: 'acc-4', amount: '97.5e2' } });
     await expect(client().balance(userAvailable(USER, ASSET))).rejects.toThrow();
   });
@@ -336,8 +280,6 @@ describe('errors', () => {
   it('preserves the ledger’s own error code rather than collapsing it', async () => {
     respond = () => ({ status: 422, body: 'ledger.insufficient_funds' });
 
-    // 'insufficient funds' is a user who cannot cover it, 'frozen' is an operator having stopped the module. A caller
-    // that cannot tell them apart cannot act on either.
     await expect(client().postRecipe(movement('p-5'))).rejects.toThrow(/ledger\.insufficient_funds/);
   });
 
@@ -371,7 +313,6 @@ describe('errors', () => {
   });
 
   it('gives reads a smaller budget than posts: one retry, not two', async () => {
-    // Reads (the receipt check's leg lookups) sit in a buyer's request, so they are bounded tighter than the post.
     respond = () => ({ status: 503, body: 'busy' });
     await expect(client().balance(userAvailable(USER, ASSET))).rejects.toThrow();
     expect(sent).toHaveLength(2);
@@ -387,10 +328,6 @@ describe('errors', () => {
   });
 });
 
-/**
- * The shared transport's bounded retries, as svc-market sees them. A post is safe to retry because the ledger answers a
- * reused key with the original transaction.
- */
 describe('retries — bounded, same body, re-signed', () => {
   it('retries a 503 with the identical bytes and a fresh, valid signature each attempt', async () => {
     let attempts = 0;
@@ -425,10 +362,6 @@ describe('retries — bounded, same body, re-signed', () => {
   });
 });
 
-/**
- * THE CONTRACT END TO END. A fake svc-ledger door over the in-memory ledger: it verifies the signature against the exact
- * bytes it receives and answers as svc-ledger does, so what comes back is what the real ledger would have booked.
- */
 describe('against a fake ledger door', () => {
   const DOOR_SECRET = 'door-internal-service-secret-32-chars!!';
   let book: MemoryLedger;
@@ -478,7 +411,6 @@ describe('against a fake ledger door', () => {
   });
 
   it('rehydrates a ledger refusal with its own error text, and keeps it a LedgerError with its code', async () => {
-    // The same key with a different body is the ledger refusing, not an outage.
     await door().postRecipe(request());
     const err = await door()
       .postRecipe(movement('p-door', '99'))
@@ -511,10 +443,6 @@ describe('against a fake ledger door', () => {
   });
 });
 
-/**
- * `getTxByKey` uses svc-ledger's read-only, body-bound `/trpc/txByKey` -> `/trpc/txById` doors, carrying the booked
- * transaction's verified `meta` and `entries` so lost-ACK recovery satisfies `CommerceService.requireMatchingReceipt`.
- */
 describe('getTxByKey — the txByKey door, chained to txById with verified meta', () => {
   it('recovers a booked marketPurchase with its real meta and entries over the body-bound door', async () => {
     const book = new MemoryLedger();

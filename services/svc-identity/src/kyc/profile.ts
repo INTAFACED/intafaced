@@ -1,14 +1,3 @@
-/**
- * Guided verification (I-kyc-compliance-08, J-identity-08 #2). One draft per person holds the level asked for, the step
- * to resume at and the fields entered so far, sealed under the KYC document key (`IDENTITY_KYC_DOC_KEY`); with the key
- * unset every door refuses `kyc.profile_unconfigured` and nothing is stored. The ID photo goes to the encrypted vault
- * first, under the owner's caps (`IDENTITY_KYC_UPLOAD_MAX_BYTES`, `IDENTITY_KYC_UPLOAD_TYPES`, NO DEFAULT; unset
- * refuses), and the draft then refers to its id. The accepted ID types per country are the owner's list
- * (`IDENTITY_KYC_DOCUMENT_TYPES_BY_COUNTRY`); a country with none published says so, never an empty list.
- * Sending opens the verification request through `submitKyc`, with the photo's id as its provider reference. The
- * automatic document check (`vendor.kyc`) is not connected, so every request goes to a person in our own queue.
- * Personal fields are never logged and never written outside the sealed column.
- */
 import { createHash, createHmac } from 'node:crypto';
 import type { Sql } from 'postgres';
 import { z } from 'zod';
@@ -31,10 +20,6 @@ import { TRADING_CHECKS_REVIEWER } from './trading-checks.js';
 
 type Tier = 'basic' | 'full' | 'institutional';
 
-/**
- * Who may open a submitted guided-verification profile. Deliberately principal-bound (no free `get(recordId)`):
- * only a compliance operator who passed MFA and four-eyes on the router may open submitted PII.
- */
 export type KycProfileComplianceReader = {
   readonly kind: 'compliance';
   readonly operatorId: string;
@@ -70,17 +55,9 @@ export class KycProfileError extends Error {
 
 export type KycDocumentTypeList = ReadonlyMap<string, KycDocumentTypes['types']>;
 
-/**
- * The photo travels as base64 inside one JSON body (the edge's and the service's 1 MiB). Base64 is 4/3 of the bytes, and
- * the JSON around it needs room, so 760 KiB (1,037,654 characters encoded) is the most it can be.
- */
 const UPLOAD_MAX_BYTES = 760 * 1024;
 const TYPE_ROW = /^[a-z][a-z0-9_]{1,63}$/;
 
-/**
- * One row of an owner's per-country list (`{"type", "label", ...}`): a well-formed type not seen before in that country
- * and a label of 1 to 120 characters. Shared by the ID-type and proof-of-address lists; a bad row stops the service.
- */
 export function parseListedRow(setting: string, country: string, row: unknown, seen: Set<string>): { type: string; label: string } {
   const r = (row && typeof row === 'object' ? row : {}) as { type?: unknown; label?: unknown };
   if (typeof r.type !== 'string' || !TYPE_ROW.test(r.type) || seen.has(r.type))
@@ -92,7 +69,6 @@ export function parseListedRow(setting: string, country: string, row: unknown, s
 }
 const CONTENT_TYPE = /^[a-z]+\/[a-z0-9.+-]+$/;
 
-/** The owner's accepted ID types per country. Unset is none published anywhere; malformed stops the service. */
 export function parseKycDocumentTypes(raw: string | undefined): KycDocumentTypeList | null {
   if (raw === undefined || raw.trim() === '') return null;
   const setting = 'IDENTITY_KYC_DOCUMENT_TYPES_BY_COUNTRY';
@@ -121,7 +97,6 @@ export function parseKycDocumentTypes(raw: string | undefined): KycDocumentTypeL
   return out;
 }
 
-/** The owner's caps on the ID photo, set together or not at all. Unset refuses every upload. */
 export function parseKycUploadCaps(env: {
   IDENTITY_KYC_UPLOAD_MAX_BYTES?: string;
   IDENTITY_KYC_UPLOAD_TYPES?: string;
@@ -138,10 +113,6 @@ export function parseKycUploadCaps(env: {
   return { maxBytes, contentTypes };
 }
 
-/**
- * The owner's file caps, shared by the ID photo and proof of address: unset refuses, then the content type must be
- * listed and the decoded bytes within the cap. Returns the content type as stored (lower case).
- */
 export function assertWithinUploadCaps(caps: KycProfileUploadCaps | null, rawContentType: string, bytes: Buffer): string {
   if (!caps) throw new KycProfileError('No size and type limits are published for documents', 'kyc.upload_caps_unset');
   const contentType = rawContentType.trim().toLowerCase();
@@ -188,7 +159,6 @@ const SubmissionRow = z.object({
   submitted_at: z.date(),
 });
 
-/** `last_save` while a send is opening its request: the marker and the photo being sent. */
 const SENDING = 'sending:';
 const stepNumber = (step: (typeof KYC_PROFILE_STEPS)[number]) => KYC_PROFILE_STEPS.indexOf(step) + 1;
 
@@ -200,7 +170,6 @@ export class KycProfileDesk {
       readonly documentTypes: KycDocumentTypeList | null;
       readonly uploadCaps: KycProfileUploadCaps | null;
       readonly vault: KycDocumentVault | undefined;
-      /** Opens the verification request: `AuthService.submitKyc`, with its lockout and capability checks. */
       readonly submit: (input: {
         userId: string;
         tier: Tier;
@@ -210,7 +179,6 @@ export class KycProfileDesk {
     },
   ) {}
 
-  /** Refuses `kyc.profile_unconfigured` when the document key is blank, before any four-eyes approval is spent. */
   assertConfigured(): void {
     this.requireKey();
   }
@@ -230,21 +198,15 @@ export class KycProfileDesk {
       if (row.key_id !== 'v1') throw new Error('unknown key id');
       return kycProfileFieldsSchema.parse(JSON.parse(decryptDocument(key, row.ciphertext, row.nonce).toString('utf8')));
     } catch {
-      // Never guessed at, never written over.
       throw new KycProfileError('This profile cannot be opened with the current key', 'kyc.profile_unreadable');
     }
   }
 
-  /**
-   * A keyed hash of one save, so a stored hash does not reveal what was entered. Keyed with a subkey derived from the
-   * document key for this one job, never with the encryption key itself.
-   */
   private fingerprint(kind: string, version: number, payload: unknown): string {
     const subkey = createHmac('sha256', this.requireKey()).update('kyc.profile.fingerprint:v1').digest();
     return createHmac('sha256', subkey).update(JSON.stringify({ kind, version, payload })).digest('hex');
   }
 
-  /** The draft's fields, or null when the current key cannot open it. */
   private tryUnseal(row: Row): KycProfileFields | null {
     try {
       return this.unseal(row);
@@ -253,12 +215,10 @@ export class KycProfileDesk {
     }
   }
 
-  /** While a send opens its request the draft is held: no save or photo may change what is being sent. */
   private assertNotSending(row: Row): void {
     if (row.last_save?.startsWith(SENDING)) throw new KycProfileError('This draft is being sent; read it again', 'kyc.profile_version');
   }
 
-  /** A step may be saved once the draft has reached it: going back is fine, skipping ahead is not. */
   private assertReached(row: Row, step: (typeof KYC_PROFILE_STEPS)[number]): void {
     if (stepNumber(step) > row.step)
       throw new KycProfileError(`Finish step ${row.step} first`, 'kyc.profile_incomplete', { step: KYC_PROFILE_STEPS[row.step - 1] });
@@ -281,7 +241,6 @@ export class KycProfileDesk {
     return row;
   }
 
-  /** A draft the current key cannot open reads as none, flagged, so the person can start again (`start` replaces it). */
   async read(userId: string): Promise<KycProfile> {
     this.requireKey();
     const row = await this.row(this.sql, userId, false);
@@ -299,11 +258,6 @@ export class KycProfileDesk {
     return types ? { country, published: true, types: [...types] } : { country, published: false, types: [] };
   }
 
-  /**
-   * Opens a draft at step 1, or returns the unsent one (with the level now asked for). A sent draft starts over, and so
-   * does one the current key cannot open: nothing in it can be read, so nothing readable is lost. While a send holds
-   * the draft, a switch of level or a restart refuses: it would let the photo being sent be replaced and leave the vault.
-   */
   async start(userId: string, tier: Tier): Promise<KycProfileDraft> {
     this.requireKey();
     return transaction(this.sql, async (tx) => {
@@ -328,10 +282,6 @@ export class KycProfileDesk {
     });
   }
 
-  /**
-   * Saves one step's fields and moves the draft on past it; going back to fix an earlier step keeps the later ones. `version` is the draft it was made from: a stale
-   * one refuses `kyc.profile_version`, and the same save sent twice returns the draft it made.
-   */
   async saveStep(
     userId: string,
     input: { step: KycProfileFieldStep; version: number; fields: Record<string, unknown> },
@@ -372,7 +322,6 @@ export class KycProfileDesk {
       throw new KycProfileError(`That ID type is not accepted for ${country}`, 'kyc.document_type_unlisted', { country });
   }
 
-  /** Stores the ID photo in the vault, then the draft refers to it and moves on to review. */
   async upload(userId: string, input: { version: number; contentType: string; bytes: Buffer }): Promise<KycProfileDraft> {
     this.requireKey();
     const contentType = assertWithinUploadCaps(this.settings.uploadCaps, input.contentType, input.bytes);
@@ -386,7 +335,6 @@ export class KycProfileDesk {
     if (before.version !== input.version) throw new KycProfileError('The draft changed since this step was opened', 'kyc.profile_version');
     this.assertNotSending(before);
     this.assertReached(before, 'upload');
-    // The vault first: a crash after this leaves an unreferenced ciphertext row, never a draft pointing at nothing.
     const stored = await vault.put({ userId, contentType, bytes: input.bytes, storedBy: userId });
     const owner = { kind: 'owner' as const, userId };
     let replaced: string | null = null;
@@ -408,12 +356,9 @@ export class KycProfileDesk {
         return this.view(next!, fields);
       });
     } catch (err) {
-      // Lost the race (or the draft was sent meanwhile): the photo it stored refers to nothing, so it goes.
       await vault.deleteFor(stored.id, owner).catch(() => undefined);
       throw err;
     }
-    // A replaced photo is no longer part of any draft or request.
-    // A request that already carries it (a send that crashed before the draft recorded it) keeps it.
     if (replaced) {
       const [held] = await this.sql`SELECT 1 FROM kyc_records WHERE user_id = ${userId} AND provider_ref = ${replaced} LIMIT 1`;
       if (!held) await vault.deleteFor(replaced, owner).catch(() => undefined);
@@ -421,16 +366,6 @@ export class KycProfileDesk {
     return saved;
   }
 
-  /**
-   * Sends the draft: every step complete, the ID type still listed for the country, the photo the person's own. The
-   * request opens through `submitKyc` (its lockout and capability checks apply); sending again returns the same one.
-   *
-   * Three short steps, so no connection is held while `submitKyc` takes its own (a held one waiting for a second
-   * deadlocks the pool under load): check and claim the draft (its version moves on and it is held as sending, so no
-   * save or new photo can change it, and the photo cannot leave the vault), open the request, then record it on the
-   * draft. A refused request lets the draft go again. A crash in between leaves the draft held with a pending request
-   * that carries this photo: the next send claims it again and finds that request as its own.
-   */
   async submit(userId: string, version: number): Promise<{ recordId: string; documentCheck: 'not_connected' }> {
     this.requireKey();
     const vault = this.settings.vault;
@@ -447,9 +382,6 @@ export class KycProfileDesk {
       const documentId = fields.documentId;
       if (!documentId) throw new KycProfileError('Add a photo of your ID first', 'kyc.profile_incomplete', { step: 'upload' });
       this.assertListed(fields.residence, fields.documentType);
-      // A trading-checks clear is never a level held (OWNER 258 (4)), so it never stands in for the bank's request.
-      // A request already open at this level, or a level already held, is not this draft's: sending would only return
-      // it, without this photo. Only a pending request that carries this photo (a send that crashed after it) is ours.
       const [open] = await tx<Array<{ id: string; status: string; provider_ref: string | null }>>`
         SELECT id, status, provider_ref FROM kyc_records WHERE user_id = ${userId} AND (
           (status = 'pending' AND tier = ${row.tier}) OR (status = 'approved' AND reviewed_by IS DISTINCT FROM ${TRADING_CHECKS_REVIEWER} AND (expires_at IS NULL OR expires_at > now())
@@ -481,7 +413,6 @@ export class KycProfileDesk {
           status: record.status,
         });
     } catch (err) {
-      // Nothing was opened for this photo: the draft is the person's to change again.
       await this.sql`UPDATE kyc_profile_drafts SET last_save = NULL WHERE user_id = ${userId} AND last_save = ${marker}`;
       throw err;
     }
@@ -489,8 +420,6 @@ export class KycProfileDesk {
       const row = await this.row(tx, userId, true);
       if (row?.record_id === record.id) return { recordId: record.id, documentCheck: 'not_connected' as const };
       const fields = row && !row.record_id ? this.tryUnseal(row) : null;
-      // Held while sending, so this only fails if the draft was started over meanwhile: the request stands with what was
-      // sent, and sending the new draft finds that request open and says so.
       if (
         !row ||
         row.version !== claimed.version ||
@@ -510,10 +439,6 @@ export class KycProfileDesk {
     });
   }
 
-  /**
-   * Opens the sealed profile submitted with one guided verification request (`recordId`).
-   * Refuses a blank key before checking reader or reading the table — no invented key, no plaintext.
-   */
   async getSubmissionFor(recordId: string, reader: KycProfileComplianceReader): Promise<KycProfileSubmission> {
     this.requireKey();
     if (!reader || reader.kind !== 'compliance' || !reader.operatorId?.trim()) {

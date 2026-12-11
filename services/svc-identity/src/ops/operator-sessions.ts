@@ -1,8 +1,3 @@
-/**
- * Operator session read and revoke. The list never returns a token, a hash,
- * or an address. Revoke consumes an identity.revoke_sessions approval in the
- * same transaction and touches sessions only.
- */
 import { createHash, randomUUID } from 'node:crypto';
 import type { Sql } from 'postgres';
 import { transaction } from '@intafaced/db';
@@ -47,7 +42,6 @@ export type RevokeSessionsResult = {
   readonly clientRequestId: string;
 };
 
-/** Bound to the user id. expectedVersion is the fixed `1` this door consumes. */
 export function revokeSessionsPayloadHash(userId: string): string {
   return founderChangeHash({ userId: userId.toLowerCase() }, REVOKE_SESSIONS_VERSION);
 }

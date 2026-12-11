@@ -8,19 +8,6 @@ import type {
 } from '@intafaced/contracts';
 import { KYC_LADDER_FEATURES, kycRequirementKeySchema } from '@intafaced/contracts/identity-kyc-levels';
 
-/**
- * I-kyc-compliance-04/05: the verification ladder (`kyc.levels.describe`).
- *
- * WHERE EACH FEATURE'S RULE COMES FROM. A feature is the module whose guard serves it, read with the same `checkAccess`
- * the guard calls, for the region the edge stamped on this request. A guard that changes its module changes the row
- * here in the same PR, or this page promises what the service refuses:
- *   - deposit: svc-bank `deposits.address` (`module: 'bank'`)
- *   - withdraw: svc-pay `withdrawal.create` (`module: 'ledger'`, the module that holds the balance)
- *   - trade: svc-trade's custodial place (`module: 'trade'`, after its own `basic` floor, `tier.insufficient`)
- *   - card: svc-bank `cards.issue` (`module: 'bank'`)
- *   - earn: svc-bank `earn.deposit` (`module: 'bank'`)
- *   - rewards: svc-campaigns `claim` (`module: 'campaigns'`); each reward also names its own level (`perOffer`)
- */
 const KYC_FEATURE_GUARDS: Readonly<Record<KycLadderFeature, { module: ModuleId; floor?: KycTier; perOffer?: true }>> = {
   deposit: { module: 'bank' },
   withdraw: { module: 'ledger' },
@@ -30,7 +17,6 @@ const KYC_FEATURE_GUARDS: Readonly<Record<KycLadderFeature, { module: ModuleId; 
   rewards: { module: 'campaigns', perOffer: true },
 };
 
-/** The owner's published settings this read shows. Parsed once at start; blank is unpublished, never a default. */
 export interface KycLadderSettings {
   readonly requirements: ReadonlyMap<KycTier, readonly KycRequirementKey[]>;
   readonly reviewHours: ReadonlyMap<KycTier, number>;
@@ -46,12 +32,6 @@ function tierOf(raw: string, setting: string): KycTier {
   return tier as KycTier;
 }
 
-/**
- * `IDENTITY_KYC_REQUIREMENTS_BY_LEVEL`: a JSON object, level -> list of requirement keys, for example
- * `{"basic":["legal_name","date_of_birth","id_document"]}`. A level left out is unpublished. An empty list is refused:
- * "needs nothing" and "not published" must not look the same, so the owner leaves the level out instead. Unknown keys,
- * repeats and malformed JSON stop the service.
- */
 export function parseKycRequirementsByLevel(raw: string | undefined): ReadonlyMap<KycTier, readonly KycRequirementKey[]> {
   const setting = 'IDENTITY_KYC_REQUIREMENTS_BY_LEVEL';
   const out = new Map<KycTier, readonly KycRequirementKey[]>();
@@ -63,8 +43,6 @@ export function parseKycRequirementsByLevel(raw: string | undefined): ReadonlyMa
     throw new Error(`${setting} must be a JSON object of level -> requirement keys`);
   }
   if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) throw new Error(`${setting} must be a JSON object`);
-  // JSON.parse keeps the last of two equal keys without a word. A level named twice is a mistake to stop on, not to
-  // resolve: level names never appear as requirement keys, so counting them as object keys in the raw text is exact.
   for (const tier of KYC_TIERS)
     if ((raw.match(new RegExp(`"${tier}"\\s*:`, 'g')) ?? []).length > 1) throw new Error(`${setting}: ${tier} is set twice`);
   for (const [level, keys] of Object.entries(parsed)) {
@@ -82,10 +60,6 @@ export function parseKycRequirementsByLevel(raw: string | undefined): ReadonlyMa
   return out;
 }
 
-/**
- * `IDENTITY_KYC_REVIEW_HOURS_BY_LEVEL`: `level=hours` pairs, comma separated, for example `basic=24,full=72`. Whole hours,
- * 1 to 8760. A level left out has no stated review time. Malformed values stop the service.
- */
 export function parseKycReviewHoursByLevel(raw: string | undefined): ReadonlyMap<KycTier, number> {
   const setting = 'IDENTITY_KYC_REVIEW_HOURS_BY_LEVEL';
   const out = new Map<KycTier, number>();
@@ -103,7 +77,6 @@ export function parseKycReviewHoursByLevel(raw: string | undefined): ReadonlyMap
   return out;
 }
 
-/** One feature at one level, as its guard would decide it for a caller holding exactly that level. */
 function featureAt(feature: KycLadderFeature, level: KycTier, region: string): KycLadderFeatureState {
   const guard = KYC_FEATURE_GUARDS[feature];
   const perOffer = guard.perOffer === true;
