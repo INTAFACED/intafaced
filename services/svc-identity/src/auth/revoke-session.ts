@@ -17,7 +17,7 @@ export class RevokeSessionError extends Error {
   }
 }
 
-export function requireRevokeSessionIds(
+function requireRevokeSessionIds(
   userId: string | null | undefined,
   sessionId: string | null | undefined,
 ): { userId: string; sessionId: string } {

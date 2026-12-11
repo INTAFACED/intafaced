@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DAY, MINUTE, dayStart, dayTurnWait, weekStart, weekTurnWait } from './clock.mjs';
+import { DAY, MINUTE, cycleGap, dayStart, dayTurnWait, weekStart, weekTurnWait } from './clock.mjs';
 
 describe('dayTurnWait', () => {
   const need = 15 * MINUTE;
@@ -58,5 +58,21 @@ describe('weekTurnWait', () => {
     expect(weekStart(resumed)).toBe(Date.parse('2026-11-30T00:00:00Z'));
     expect(weekTurnWait(resumed, need)).toBe(0);
     expect(weekStart(resumed + need)).toBe(weekStart(resumed));
+  });
+});
+
+describe('cycleGap', () => {
+  it('reads a countdown just past a candle close as near the clock (J-charts-desk-25 #3 at 18:20:01Z, run 47682413904, #14260)', () => {
+    // The label still showed the old candle's last second while the clock counted the new 5-minute candle's 299.5 s left.
+    expect(Math.abs(1 - 299.514)).toBeGreaterThan(2);
+    expect(cycleGap(1, 299.514, 300)).toBeCloseTo(1.486, 3);
+    expect(cycleGap(299.514, 1, 300)).toBeCloseTo(1.486, 3);
+  });
+
+  it('is the plain gap inside one cycle, and still refuses a countdown far from the clock', () => {
+    expect(cycleGap(120, 121.5, 300)).toBeCloseTo(1.5, 3);
+    expect(cycleGap(300, 0.2, 300)).toBeCloseTo(0.2, 3);
+    expect(cycleGap(60, 210, 300)).toBe(150);
+    expect(cycleGap(10, 20, 300)).toBe(10);
   });
 });

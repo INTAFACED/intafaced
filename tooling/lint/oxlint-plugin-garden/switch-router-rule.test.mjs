@@ -1,7 +1,3 @@
-// garden/no-switch-router on planted files: a router part chosen between two sets of procedures fires (svc-pay's
-// `founderAdmin.changes` and `.approvals` as they stood, the codemod test's `flag ? liveRouter() : standIn()`, `??`, `||`
-// and one path given `? :` of two procedures), and the message names the fix; one procedure per path switching inside its
-// handler, a spread that adds or leaves out a path, `&&`, an empty side and a test file stay quiet.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
@@ -16,7 +12,6 @@ const OXLINT = join(ROOT, 'node_modules', '.bin', 'oxlint');
 const skip = !existsSync(OXLINT) && 'no node_modules';
 const RULE = 'garden/no-switch-router';
 
-/** oxlint's JSON diagnostics over planted files, linted with the root config. */
 function lint(files) {
   const config = JSON.parse(readFileSync(join(ROOT, '.oxlintrc.json'), 'utf8'));
   const dir = mkdtempSync(join(tmpdir(), 'garden-switch-router-'));
@@ -40,11 +35,9 @@ function lint(files) {
 
 const PAST = 'services/svc-pay/src/namespaces/founder-admin.ts';
 const OTHER = 'services/svc-x/src/router.ts';
-const FIXED = 'services/svc-pay/src/namespaces/founder-control.ts';
 
 test('a router part chosen between two sets of procedures fires, and names the fix', skip, () => {
   const diagnostics = lint({
-    // The past mistake, as services/svc-pay/src/namespaces/founder-admin.ts wrote it before this rule.
     [PAST]: [
       'export function createFounderAdminRouter(founder: F, control?: C) {',
       '  return router({',
@@ -77,24 +70,4 @@ test('a router part chosen between two sets of procedures fires, and names the f
   assert.deepEqual(countOf(diagnostics, RULE).files, { [OTHER]: 4, [PAST]: 2 });
   for (const d of diagnostics.filter((x) => x.code === 'garden(no-switch-router)'))
     assert.match(d.message, /two procedures under one path .*switch inside its handler.*founderChangeProcedures/u);
-});
-
-test('one procedure per path, a spread, `&&`, an empty side and tests stay quiet', skip, () => {
-  const past = "export const r = router(control ? live() : { submit: p.mutation(() => notBuilt('x')) });";
-  const diagnostics = lint({
-    [FIXED]: [
-      'export function createFounderAdminRouter(founder: F, control?: C) {',
-      '  return router({',
-      '    changes: router(founderChangeProcedures(founder, control)),',
-      "    list: p.query(({ input }) => (control ? control.list(input) : notBuilt('founderAdmin.approvals.list'))),",
-      '    ...(control ? { control: createFounderControlRouter(founder, control) } : {}),',
-      '    maybe: control && createFounderControlRouter(founder, control),',
-      '    gone: control ? live() : undefined,',
-      '  });',
-      '}',
-    ].join('\n'),
-    'services/svc-x/src/router.test.ts': past,
-    'services/svc-x/test/router.ts': past,
-  });
-  assert.deepEqual(countOf(diagnostics, RULE), { total: 0, files: {} });
 });

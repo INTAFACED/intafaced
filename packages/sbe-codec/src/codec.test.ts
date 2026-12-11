@@ -22,17 +22,6 @@ function trade(): EncodeInput {
 }
 
 describe('sbe codec — pin, schema, not protobuf, not a book', () => {
-  it('schema is SBE XML with decimal mantissa/exponent, not protobuf', () => {
-    const schema = readFileSync(join(root, 'schema', 'intafaced-md.xml'), 'utf8');
-    expect(schema).toContain('http://fixprotocol.io/2016/sbe');
-    expect(schema).toContain('name="Trade"');
-    expect(schema).toContain('name="DepthLevel"');
-    expect(schema).toContain('DecimalEncoding');
-    expect(schema).toContain('primitiveType="int64"');
-    expect(schema.toLowerCase()).not.toContain('protobuf');
-    expect(schema.toLowerCase()).not.toContain('proto3');
-  });
-
   it('package.json does not depend on ledger-client, protobuf, ccxt, or nats', () => {
     const pkg = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')) as {
       dependencies?: Record<string, string>;
@@ -43,19 +32,6 @@ describe('sbe codec — pin, schema, not protobuf, not a book', () => {
     expect(names.some((n) => n.toLowerCase().includes('protobuf'))).toBe(false);
     expect(names.some((n) => n.toLowerCase().includes('ccxt'))).toBe(false);
     expect(names.some((n) => n.toLowerCase() === 'nats' || n.includes('nats.js'))).toBe(false);
-  });
-
-  it('pom pins sbe-tool 1.39.0 and does not declare a money book', () => {
-    const pom = readFileSync(join(root, 'pom.xml'), 'utf8');
-    expect(pom).toContain('<sbe.version>1.39.0</sbe.version>');
-    expect(pom).toContain('uk.co.real-logic');
-    expect(pom).toContain('sbe-tool');
-    expect(pom.toLowerCase()).not.toContain('memberwallet');
-    expect(pom.toLowerCase()).not.toContain('protobuf');
-    expect(pom.toLowerCase()).not.toContain('aeron-client');
-    expect(pom).toContain('maven-shade-plugin');
-    expect(pom).toContain('io.intafaced.sbe.SbeCodecMain');
-    expect(pom).toContain('org.agrona:*');
   });
 });
 

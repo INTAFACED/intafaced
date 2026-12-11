@@ -31,9 +31,9 @@ const MONEY_CALLS: Readonly<Record<string, MoneyKind>> = {
 };
 
 /** A token with less than this left is not reused for a new action: the review and the send take a moment. */
-export const REUSE_MARGIN_MS = 20_000;
+const REUSE_MARGIN_MS = 20_000;
 /** The service caps a token at ten minutes; this holds it to that even if a reply said more. */
-export const TOKEN_MAX_MS = 600_000;
+const TOKEN_MAX_MS = 600_000;
 
 /** The token's own lifetime in ms (`exp - iat`), or null when it is not a readable token. It is only read, never trusted for more than ten minutes. */
 function lifetimeOf(token: string): number | null {
@@ -57,7 +57,7 @@ type Binding = { userId: string; merchantId: string };
 
 export type StepUpSnapshot = { version: number; ask: { id: number; kind: MoneyKind; expired: boolean } | null };
 
-export function createStepUpStore(clock: () => number = Date.now) {
+function createStepUpStore(clock: () => number = Date.now) {
   let bound: Binding | null = null;
   let owner: Binding | null = null;
   const held: Partial<Record<MoneyKind, Held>> = {};

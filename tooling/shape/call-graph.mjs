@@ -1,20 +1,4 @@
 #!/usr/bin/env node
-/**
- * CALL GRAPH. Which service calls which, read from each service's own code, so the order of the service waves
- * comes from the code and not from a hand-kept list.
- *
- *   node tooling/shape/call-graph.mjs          rewrite tooling/shape/call-graph.json and print the longest chain
- *   node tooling/shape/call-graph.mjs --check  fail if tooling/shape/call-graph.json is stale (CI runs call-graph.test.mjs)
- *
- * A service calls another when its source (services/<svc>/src or crates/<svc>/src, tests, fixtures and its env schema left out) names
- * that service's address variable outside a comment, or a Rust service the field it is read into (`env.ledger_url`): `LEDGER_URL` → svc-ledger, `IDENTITY_CLOSURE_BANK_URL` →
- * svc-bank. Every client and record call takes its address from one of these. A line that
- * names one without calling it (it only reports whether the address is set) ends with `shape-not-a-call: <reason>`.
- *
- * Output: `{ "services": { "svc-<name>": { "calls": [...], "calledBy": [...] } }, "cycles": [[...]], "longestChain": [...] }`,
- * every service directory a key. `cycles` are the groups of services that call each other round; `longestChain` is
- * the longest run of calls, a cycle counted as one link.
- */
 import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -28,10 +12,8 @@ const SOURCE = /\.(?:[cm]?[jt]s|tsx|java|rs)$/;
 const SKIP_FILE = /(?:\.(?:test|spec|fixture)\.[^.]+$|\.d\.ts$|^env(?:\.[^.]+)?\.(?:[cm]?[jt]s|rs)$)/;
 const SKIP_DIR = new Set(['node_modules', 'dist', '__tests__', 'test', 'tests', 'fixtures', '__fixtures__']);
 
-/** Where services live: TypeScript and Java under `services/`, Rust under `crates/` (svc-tax). */
 const SERVICE_ROOTS = ['services', 'crates'];
 
-/** Service folder names under `root/services` and `root/crates`, sorted. */
 export function servicesOf(root = ROOT) {
   const names = SERVICE_ROOTS.flatMap((r) =>
     existsSync(join(root, r))
@@ -43,23 +25,16 @@ export function servicesOf(root = ROOT) {
   return [...new Set(names)].sort();
 }
 
-/** A service's source folder: `services/<svc>/src`, or `crates/<svc>/src` for a Rust one. */
 function sourceDirOf(root, svc) {
   return SERVICE_ROOTS.map((r) => join(root, r, svc, 'src')).find((d) => existsSync(d)) ?? join(root, 'services', svc, 'src');
 }
 
-/** `svc-mining-pool` → `MINING_POOL`. */
 const envName = (svc) => svc.slice(4).toUpperCase().replaceAll('-', '_');
 
-/**
- * The service an address variable points at, from `self`'s side, or null. `<S>_URL(S)`, `…_<S>_URL(S)` and
- * `<S>_…_URL(S)` name svc-<s>; a variable of `self`'s own (`TRADE_USER_VENUE_URL` in svc-trade) is its own setting.
- */
 export function targetOf(variable, self, services) {
   const m = variable.match(/^([A-Z0-9_]+?)_URLS?$/);
   if (!m) return null;
   const stem = m[1];
-  // Longest name first, so MINING_POOL wins over a shorter name it contains.
   const byLength = [...services].sort((a, b) => envName(b).length - envName(a).length);
   for (const svc of byLength) {
     const n = envName(svc);
@@ -70,7 +45,6 @@ export function targetOf(variable, self, services) {
   return null;
 }
 
-/** The text with comments blanked out (strings and template text kept), lines kept in place. */
 function stripComments(src) {
   let out = '';
   let i = 0;
@@ -116,7 +90,6 @@ function sourceFiles(dir) {
   return found.sort();
 }
 
-/** The services one file's code calls. */
 export function callsInSource(src, self, services) {
   const calls = new Set();
   const raw = src.split('\n');
@@ -124,7 +97,6 @@ export function callsInSource(src, self, services) {
     .split('\n')
     .forEach((line, n) => {
       if (raw[n].includes(NOT_A_CALL)) return;
-      // A Rust service reads its address once in env.rs and passes the field on (`env.ledger_url`): the same name, lower case.
       for (const [variable] of line.matchAll(/\b(?:[A-Z][A-Z0-9_]*_URLS?|[a-z][a-z0-9_]*_urls?)\b/g)) {
         const to = targetOf(variable.toUpperCase(), self, services);
         if (to) calls.add(to);
@@ -133,7 +105,6 @@ export function callsInSource(src, self, services) {
   return calls;
 }
 
-/** Strongly connected groups of more than one service, each sorted, sorted by first name. */
 function cyclesOf(services, graph) {
   let index = 0;
   const idx = new Map();
@@ -168,10 +139,6 @@ function cyclesOf(services, graph) {
   return groups;
 }
 
-/**
- * The longest run of calls. A cycle counts as one link (its services move together), written as its members joined
- * by ` + `; ties go to the run that sorts first.
- */
 function longestChainOf(graph, groups) {
   const groupOf = new Map();
   for (const g of groups) for (const s of g) groupOf.set(s, g.join(' + '));
@@ -195,7 +162,6 @@ function longestChainOf(graph, groups) {
   return best;
 }
 
-/** The graph from each service's source texts: `{ [svc]: string[] }`, every service a key. */
 export function graphFrom(sources) {
   const services = Object.keys(sources).sort();
   const graph = {};
@@ -213,14 +179,12 @@ export function graphFrom(sources) {
   };
 }
 
-/** Each service's source texts in the tree at `root`. */
 export function sourcesOf(root = ROOT) {
   return Object.fromEntries(servicesOf(root).map((svc) => [svc, sourceFiles(sourceDirOf(root, svc)).map((f) => readFileSync(f, 'utf8'))]));
 }
 
 const buildGraph = (root = ROOT) => graphFrom(sourcesOf(root));
 
-/** The file's text, in the repo's own format so the format check and this check agree. */
 export const render = async (graph) =>
   format(JSON.stringify(graph), { ...(await resolveConfig(join(ROOT, OUT))), filepath: join(ROOT, OUT) });
 

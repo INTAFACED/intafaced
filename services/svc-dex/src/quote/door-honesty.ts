@@ -27,7 +27,7 @@ export type DexBestExHonestyInput = {
 };
 
 /** Public quote/health never pass `claim: true`. Ranking is idle, not certified. */
-export function dexBestExHonesty(input: DexBestExHonestyInput = {}): BestExClaimVerdict {
+function dexBestExHonesty(input: DexBestExHonestyInput = {}): BestExClaimVerdict {
   return refuseBestExClaim(input);
 }
 

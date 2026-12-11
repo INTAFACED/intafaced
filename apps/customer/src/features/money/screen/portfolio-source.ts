@@ -139,7 +139,7 @@ export function fromServer(summary: ServerSummary): MoneyView {
   };
 }
 
-export function fromDerived(summary: PortfolioSummary): MoneyView {
+function fromDerived(summary: PortfolioSummary): MoneyView {
   const rows: MoneyRow[] = summary.holdings.map((holding) => ({
     asset: holding.asset,
     class: holding.class,
@@ -169,7 +169,7 @@ export function fromDerived(summary: PortfolioSummary): MoneyView {
 }
 
 /** The refusal code a fetcher sets when this bank has no `portfolio.summary`, so the screen can use the fallback. */
-export const SERVER_SUMMARY_MISSING = 'money.server_summary_missing';
+const SERVER_SUMMARY_MISSING = 'money.server_summary_missing';
 const PRICES_DOWN = 'bank.prices_unavailable';
 const SERVER_SUMMARY_KEY = 'bank-portfolio-summary';
 /** How often the screen asks the bank for a new valuation; the valuation note names it. */
@@ -181,7 +181,7 @@ function summaryInput(scope: MoneyScope, unit: MoneyUnit): { scope?: string; dis
   return Object.keys(input).length > 0 ? input : undefined;
 }
 
-export function summaryFetcher(env: DataEnv, scope: MoneyScope = 'combined', unit: MoneyUnit = 'USD'): Fetcher<ServerSummary> {
+function summaryFetcher(env: DataEnv, scope: MoneyScope = 'combined', unit: MoneyUnit = 'USD'): Fetcher<ServerSummary> {
   return async (signal): Promise<Outcome<ServerSummary>> => {
     const result = await env.api.call(BANK_PORTFOLIO_SUMMARY, summaryInput(scope, unit), { signal });
     if (result.ok) return result;
@@ -267,11 +267,7 @@ export function useMoneyPortfolio(scope: MoneyScope = 'combined', unit: MoneyUni
 }
 
 /** Which portfolio view to show, given the bank's summary and (when it failed) the client fallback. */
-export function pickMoneyView(
-  fallback: boolean,
-  server: Loadable<ServerSummary>,
-  derived: Loadable<PortfolioSummary>,
-): Loadable<MoneyView> {
+function pickMoneyView(fallback: boolean, server: Loadable<ServerSummary>, derived: Loadable<PortfolioSummary>): Loadable<MoneyView> {
   if (!fallback) return mapLoadable(server, fromServer);
   const view = mapLoadable(derived, fromDerived);
   // The fallback leaves out named spaces, so "no rows" there is not "no money": while the bank is failing, show its

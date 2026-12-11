@@ -598,7 +598,6 @@ const en = {
   apvOpenToDecide: 'Open a request to approve or reject it.',
   apvTo: 'Goes to',
   apvToUnknown: 'Not shown here',
-  apvToChosenLater: 'You choose it when you pay out',
 
   rfTiles: 'Refunds at a glance',
   rfCount: 'Refunds',
@@ -842,7 +841,7 @@ const en = {
     'Top up is not set up for your account. No way to bring money into this business is connected yet, so nothing can be requested. Your balance is unchanged.',
 } as const;
 
-export const moneyCopy = defineCopy('pay.portal.money', en);
+const moneyCopy = defineCopy('pay.portal.money', en);
 /** The wording as written, for the copy lint. */
 export const moneyMessages: Record<string, string> = en;
 

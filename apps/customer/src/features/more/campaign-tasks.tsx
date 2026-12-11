@@ -4,7 +4,7 @@ import { CAMPAIGNS_TASKS_CLAIM, CAMPAIGNS_TASKS_PROGRESS } from '@intafaced/cont
 import { useApi } from '../session';
 import { useResource } from '../../shared/resource';
 import type { ApiResult } from '../../shared/api';
-import { Button } from '@intafaced/ui/lit';
+import { Button, Text } from '@intafaced/ui/lit';
 import { KeyValue } from '@intafaced/ui/lit/templates';
 import { FailureNote, ScrollTable, Section, Waiting } from './volt-parts';
 import { campaignTasksCopy } from './campaign-tasks-copy';
@@ -351,7 +351,9 @@ function Reward({
           </a>
         </p>
       ) : null}
-      <h3>{t('logTitle')}</h3>
+      <Text as="h3" variant="label">
+        {t('logTitle')}
+      </Text>
       <ScrollTable label={t('logLabel')} headers={[t('logWhen'), t('logOutcome'), t('logReason'), t('logChain')]}>
         {r.attempts.map((a, i) => (
           <tr key={`${a.at}-${i}`} data-testid="redemption-attempt" data-outcome={a.outcome}>

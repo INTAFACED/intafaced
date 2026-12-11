@@ -19,7 +19,7 @@
 import type { Sql } from 'postgres';
 import { ADL_DISCLOSURE_COPY, ADL_DISCLOSURE_VERSION } from './futures-policy.js';
 
-export { ADL_DISCLOSURE_COPY, ADL_DISCLOSURE_VERSION } from './futures-policy.js';
+export { ADL_DISCLOSURE_VERSION } from './futures-policy.js';
 
 export interface AdlDisclosureAck {
   readonly userId: string;

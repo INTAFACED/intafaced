@@ -45,7 +45,7 @@ function prepare(artifact: ContractArtifact): Source {
 }
 
 /** Every committed build with runtime code, in name order. */
-export function loadSources(dir: URL = outDir): Source[] {
+function loadSources(dir: URL = outDir): Source[] {
   return readdirSync(dir)
     .filter((file) => file.endsWith('.json'))
     .sort()
@@ -62,7 +62,7 @@ export const SOURCES: readonly Source[] = loadSources();
  * with a CBOR map (first byte 0xa1 to 0xa5) followed by its length in two bytes; the map holds the metadata hash, which
  * changes with any change to the source text, comments and names included.
  */
-export function withoutMetadata(code: Buffer): Buffer | null {
+function withoutMetadata(code: Buffer): Buffer | null {
   if (code.length < 4) return null;
   const length = code.readUInt16BE(code.length - 2);
   const start = code.length - 2 - length;

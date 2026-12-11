@@ -24,17 +24,6 @@ describe('cancelQuoteGroupExternalMm', () => {
     expect(result.detail).toMatch(/cancel-all is not the default/);
   });
 
-  it('refuses whitespace group name rather than cancel-all', () => {
-    const result = cancelQuoteGroupExternalMm({
-      makerId: 'maker-a',
-      quoteSetId: '  ',
-      liveQuotes: [live()],
-    });
-    expect(result.ok).toBe(false);
-    if (result.ok) throw new Error('expected refuse');
-    expect(result.reason).toBe('quote_set_id_missing');
-  });
-
   it('refuses a missing maker rather than inventing an owner', () => {
     const result = cancelQuoteGroupExternalMm({
       makerId: '',

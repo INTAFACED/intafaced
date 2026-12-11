@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { mock } from './coin.mock.mjs';
 import { venueChartCandles, venueChartMarkets, venueMarketStates, venueTickers, wireTicker } from './coin.fixtures.mjs';
-import { refusal } from '../../../screens/trade/buy/trade.mock.mjs';
+import { refusal } from '../../../shared/trade.mock.mjs';
 
 const shots = process.env.COIN_SHOTS ?? join(tmpdir(), 'intafaced-coin-shots');
 mkdirSync(shots, { recursive: true });

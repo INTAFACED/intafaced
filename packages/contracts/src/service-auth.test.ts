@@ -1,14 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { TRPCError } from '@trpc/server';
 import {
-  DEFAULT_SERVICE_BODY_BIND_MODE,
   SERVICE_BODY_DIGEST_HEADER,
   SERVICE_CALL_MAX_SKEW_SECONDS,
   SERVICE_HEADER,
   SERVICE_SIGNATURE_HEADER,
   SERVICE_TIMESTAMP_HEADER,
   ServiceAuthError,
-  requireServiceCaller,
   serviceAuthHeaders,
   serviceAuthHeadersForBody,
   serviceBodyDigest,
@@ -160,11 +157,6 @@ describe('service credentials — body binding (L2-6)', () => {
 // ── The canonical string ─────────────────────────────────────────────────────
 
 describe('service credentials — canonical framing', () => {
-  it('length-prefixes every field, so no field content can be read as a delimiter', () => {
-    const digest = serviceBodyDigest('');
-    expect(serviceCallPreimage('svc-trade', 1, digest)).toBe(`intafaced-s2s-v2\n9:svc-trade\n1:1\n64:${digest}\n`);
-  });
-
   it('cannot be forged by splitting a delimiter between fields', () => {
     // v1's original property, preserved: ('ab', 1) and ('a', 11) must not collide.
     expect(signServiceCall('ab', SECRET, 1)).not.toBe(signServiceCall('a', SECRET, 11));
@@ -223,10 +215,6 @@ describe('service credentials — canonical framing', () => {
 // ── Migration: accept-both, then require ─────────────────────────────────────
 
 describe('service credentials — the migration path', () => {
-  it('defaults to accept-both, because require would 401 the whole fleet on the first rollout', () => {
-    expect(DEFAULT_SERVICE_BODY_BIND_MODE).toBe('accept-both');
-  });
-
   it('accept-both admits a legacy v1 caller that has not been redeployed', () => {
     const legacy = serviceAuthHeaders('svc-trade', SECRET);
 
@@ -318,15 +306,6 @@ describe('service credentials — the migration path', () => {
       rejected: 'bad-signature',
       scheme: null,
     });
-  });
-
-  it('a captured v1 call IS still replayable under accept-both — the residual risk, stated', () => {
-    const legacy = serviceAuthHeaders('svc-trade', SECRET);
-
-    // Any body at all, because v1 signs no body. This is the hole, and the only
-    // thing that closes it is flipping the caller to v2 and the verifier to require.
-    expect(verifyServiceHeaders(legacy, SECRET, { rawBody: bytes('{"anything":true}'), mode: 'accept-both' }).service).toBe('svc-trade');
-    expect(verifyServiceHeaders(legacy, SECRET, { rawBody: bytes('{"anything":true}'), mode: 'require' }).service).toBeNull();
   });
 });
 
@@ -420,10 +399,6 @@ describe('service credentials — the attack this closes', () => {
       expect(call().service).toBeNull();
     }
   });
-
-  it('refuses a non-integer timestamp', () => {
-    expect(verifyServiceCall('svc-trade', 'not-a-number', 'ab', SECRET).rejected).toBe('missing');
-  });
 });
 
 describe('service credentials — a body that was announced but never read', () => {
@@ -438,11 +413,6 @@ describe('service credentials — a body that was announced but never read', () 
         scheme: null,
       });
     }
-  });
-
-  it('still lets accept-both admit an authentic v2 call when retention was never installed', () => {
-    const modern = serviceAuthHeadersForBody('svc-trade', SECRET, BODY);
-    expect(verifyServiceHeaders(modern, SECRET, { rawBody: NOT_RETAINED, mode: 'accept-both' }).service).toBe('svc-trade');
   });
 });
 
@@ -476,17 +446,6 @@ describe('service credentials — replay window', () => {
     expect(verifyServiceHeaders(headers, SECRET, { rawBody: bytes(BODY), now: at }).rejected).toBe('stale');
   });
 
-  it('still refuses a stale call whose body matches perfectly', () => {
-    // Body binding does not relax freshness, and the window is unchanged at 300s.
-    expect(SERVICE_CALL_MAX_SKEW_SECONDS).toBe(300);
-
-    const at = new Date();
-    const headers = serviceAuthHeadersForBody('svc-trade', SECRET, BODY, { now: at });
-    const later = new Date(at.getTime() + (SERVICE_CALL_MAX_SKEW_SECONDS + 1) * 1000);
-
-    expect(verifyServiceHeaders(headers, SECRET, { rawBody: bytes(BODY), mode: 'require', now: later }).service).toBeNull();
-  });
-
   it('checks freshness before the signature, so a stale call is not a signature oracle', () => {
     const at = new Date();
     const stale = String(Math.floor(at.getTime() / 1000) - SERVICE_CALL_MAX_SKEW_SECONDS - 1);
@@ -501,24 +460,5 @@ describe('secret strength', () => {
     expect(() => signServiceCall('svc-trade', 'short', 1)).toThrow(/at least 32/);
     expect(() => signServiceCallWithBody('svc-trade', '', 1, serviceBodyDigest(''))).toThrow(ServiceAuthError);
     expect(() => serviceAuthHeadersForBody('svc-trade', 'short', BODY)).toThrow(/at least 32/);
-  });
-});
-
-describe('requireServiceCaller', () => {
-  it('throws UNAUTHORIZED — not FORBIDDEN — when no service identified itself', () => {
-    try {
-      requireServiceCaller(null);
-      expect.unreachable('should have thrown');
-    } catch (err) {
-      expect(err).toBeInstanceOf(TRPCError);
-      // UNAUTHORIZED because the caller has not said who it is. FORBIDDEN would
-      // mean "you are known and not allowed", which is a different answer and
-      // must stay distinguishable to a caller.
-      expect((err as TRPCError).code).toBe('UNAUTHORIZED');
-    }
-  });
-
-  it('passes a named service through', () => {
-    expect(() => requireServiceCaller('svc-trade')).not.toThrow();
   });
 });

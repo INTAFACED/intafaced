@@ -69,19 +69,16 @@ async function draw(node: ReactNode) {
 const leftovers = () => [...looseWords(host.innerHTML), ...emptyShells(host.innerHTML)];
 
 describe("the beta's rooms keep nothing around a link the beta drops (#13313)", () => {
-  it('the beta shows these five rooms and hides the four rooms they link to', () => {
+  it("the beta shows these five rooms and hides the three rooms they link to; the Coach's lessons open (#14543)", () => {
     expect(['/agents', '/uc/safe/compromised', '/help/mule-policy', '/developers/openapi'].map(betaHidden)).toEqual([
       false,
       false,
       false,
       false,
     ]);
-    expect(['/agents/runs/r-1', '/academy/intro', '/uc/withdraw/address', '/bank/safety/scam'].map(betaHidden)).toEqual([
-      true,
-      true,
-      true,
-      true,
-    ]);
+    expect(['/agents/runs/r-1', '/uc/withdraw/address', '/bank/safety/scam'].map(betaHidden)).toEqual([true, true, true]);
+    // A lesson (/academy/:slug) is on the beta with Learn, so the Coach's citations keep their links.
+    expect(betaHidden('/academy/intro')).toBe(false);
   });
 
   it('/agents: a run started in the background reads its id and status, with no dangling "·" before a link that is not there', async () => {

@@ -32,6 +32,16 @@ vi.mock('../features/session/session', async (original) => {
   });
   return { ...real, useSession: () => value() as never, useApi: () => api as never };
 });
+// Each area's routes are a stub: the blocker is the shell's, not the room's. A real room's module still loading when its
+// test ended finished during the worker's teardown, and React's warning about it ("A suspended resource finished
+// loading inside a test") was a console call the closing worker could not send: EnvironmentTeardownError,
+// "onUserConsoleLog" pending, a red with every test green (issue 14481).
+vi.mock('../shared/lazy-room', () => ({
+  lazyRoom: () =>
+    function StubRoutes({ path }: { path?: string }) {
+      return <p data-testid="room">{path}</p>;
+    },
+}));
 
 import { App } from './App';
 import { features } from './feature-registry';
@@ -56,6 +66,8 @@ afterEach(() => {
 async function blockerOn(path: string) {
   history.replaceState(null, '', path);
   await act(async () => root.render(<App />));
+  // Nothing the test started is left to finish after it (issue 14481).
+  expect(host.querySelector('.room-loading')).toBeNull();
   return host.querySelector('main [data-room-blocker]');
 }
 const waitsForOf = (id: string) => features.find((feature) => feature.id === id)?.waitsFor;

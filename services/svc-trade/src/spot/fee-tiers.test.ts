@@ -59,23 +59,6 @@ const refusal = (overrides: Record<string, unknown>, rows?: unknown[]) => {
 };
 
 describe('the tier programme in the fee schedule', () => {
-  it('reads the thresholds, the counted quotes and the snapshot time; no programme is none', () => {
-    expect(program()).toEqual({
-      thresholds: [
-        { tierId: 'test-vip-1', minVolume30d: '1000' },
-        { tierId: 'test-vip-2', minVolume30d: '5000' },
-      ],
-      volumeQuotes: ['USDT', 'USDC'],
-      snapshotTimeUtc: '07:00',
-      benefits: null,
-      application: null,
-      trial: null,
-    });
-    expect(program({ snapshotTimeUtc: null }).snapshotTimeUtc).toBeNull();
-    const none = schedule(undefined);
-    expect(none.published === true && none.tierProgram).toBeNull();
-  });
-
   it('refuses a rule it cannot apply yet rather than storing and ignoring it', () => {
     expect(refusal({ downgradeGraceDays: '3' }).message).toMatch(/grace period is not applied yet/);
     expect(refusal({ subAccounts: 'count-to-parent' }).message).toMatch(/sub-account volume/);

@@ -161,6 +161,7 @@ export const features: readonly Feature[] = [
     status: 'blocked',
     reason: 'Scheduled transfers are off locally',
     unlock: 'scheduler flag + review',
+    waitsFor: 'scheduled transfers, which are switched off',
     tab: 'money',
   },
   // The Bank's rows: their one table is in rooms/money.ts.
@@ -256,6 +257,7 @@ export const features: readonly Feature[] = [
     reason:
       'Request makes payment links on this device and has no service behind it; Bill pay has no biller network and Send globally has no live rate, so both show their steps with the controls off',
     unlock: 'the request service (PP-send-request-12), the bills rail (PP-send-request-19) and the cross-border rail (PP-send-request-21)',
+    waitsFor: 'connected services for payment requests, bill pay and sending abroad',
     tab: 'pay',
   },
   {
@@ -421,6 +423,7 @@ export const features: readonly Feature[] = [
     status: 'blocked',
     reason: "Needs owner's instrument encryption provider",
     unlock: 'owner',
+    waitsFor: 'a provider that encrypts your payment details',
     tab: 'pay',
   },
   {
@@ -517,6 +520,18 @@ export const features: readonly Feature[] = [
     tab: 'more',
   },
   {
+    // The redesign's S24: Learn and the lesson its cards open, so the beta's More offers it.
+    id: 'learn',
+    label: 'Learn and its lessons',
+    paths: ['/learn', '/academy/:slug'],
+    status: 'live',
+    reason: 'Learn lists the courses svc-academy publishes, and each card opens its lesson in the reader',
+    unlock: 'already live',
+    tab: 'more',
+    checked:
+      '2026-12-07, Real-app journeys run 47815523742 on main 10d700d6a: learn.pw.mjs signed up, listed the stack’s published courses on /learn and opened a lesson at /academy/:slug.',
+  },
+  {
     id: 'more-rooms',
     label: 'Academy, Agents extras, Launch, Market, Prediction, Token, Blueprint, Campaigns',
     paths: [
@@ -529,7 +544,6 @@ export const features: readonly Feature[] = [
       '/academy/progress',
       '/academy/learning/course/:slug',
       '/academy/learning/course/:slug/assignment/:itemId',
-      '/academy/:slug',
       '/agents/team',
       '/agents/approvals',
       '/agents/runs/:runId',
@@ -649,6 +663,16 @@ export const features: readonly Feature[] = [
     tab: 'public',
     checked:
       '2026-11-27, Real-app journeys run 12722 on main (J-cex-spot-14 #2, #3, #4 and #5 passed on the real stack; their only hidden path was /status).',
+  },
+  {
+    id: 'security-page',
+    label: 'Security page',
+    paths: ['/security'],
+    status: 'blocked',
+    reason:
+      'Off until the owner approves its public text (NOTIFY_SECURITY_PAGE_ON), so the page says it is not published; once on, it lists only the protections whose live check passes, and no check reports yet',
+    unlock: 'the owner approves the page text and turns it on, and each protection’s check reports its reading',
+    tab: 'public',
   },
   {
     id: 'owner-blank-pages',

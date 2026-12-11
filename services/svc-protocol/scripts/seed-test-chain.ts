@@ -478,12 +478,19 @@ export const CORE_WRITER = '0x3333333333333333333333333333333333333333' as Addre
  * one minute, the factory's least, so a journey sees the wait end. On any network a person uses it is 48 hours.
  */
 export const TEST_PQ_ADDRESS_DELAY_SECONDS = 60n;
+/**
+ * TEST: the most USDC a post-quantum account on this TEST chain sends out in one UTC day (J-wallet-27 #6, #7): 50 USDC in
+ * the venue's 8-decimal wei, small enough for a journey to reach with TEST funds. The deploy of any network a person uses
+ * is the owner's, with the owner's limit; the factory refuses none (0).
+ */
+export const TEST_PQ_DAY_LIMIT_WEI = 50n * 10n ** 8n;
 
 /**
  * The post-quantum account's parts (J-wallet-27): the SLH-DSA verifier and the factory that names it, deployed once per
  * chain and added to the record as `pqVerifier` and `pqFactory`; and the TEST CoreWriter, put at CoreWriter's own address
  * every time, so an account's venue action is logged as on a HyperEVM. A chain whose factory came before the verifier, or
- * before withdrawal addresses (it answers no `verifier()` or no `addressDelay()`), gets a new one. Returns the factory, or null when it was there already. Runs on automine.
+ * before withdrawal addresses, the day's limit or the HyperEVM side (it answers no `verifier()`, `addressDelay()`,
+ * `dayLimit()` or `evmUsdc()`), gets a new one. Returns the factory, or null when it was there already. Runs on automine.
  */
 async function ensurePqFactory({ publicClient, walletClient }: Clients, out: string): Promise<Address | null> {
   const writer = artifact('TestCoreWriter');
@@ -497,10 +504,19 @@ async function ensurePqFactory({ publicClient, walletClient }: Clients, out: str
     const delay = await publicClient
       .readContract({ address: record.pqFactory, abi: factory.abi, functionName: 'addressDelay' })
       .catch(() => null);
+    const limit = await publicClient
+      .readContract({ address: record.pqFactory, abi: factory.abi, functionName: 'dayLimit' })
+      .catch(() => null);
+    const evmUsdc = await publicClient
+      .readContract({ address: record.pqFactory, abi: factory.abi, functionName: 'evmUsdc' })
+      .catch(() => null);
     if (
       typeof verifier === 'string' &&
       verifier.toLowerCase() === record.pqVerifier.toLowerCase() &&
-      delay === TEST_PQ_ADDRESS_DELAY_SECONDS
+      delay === TEST_PQ_ADDRESS_DELAY_SECONDS &&
+      limit === TEST_PQ_DAY_LIMIT_WEI &&
+      typeof evmUsdc === 'string' &&
+      evmUsdc.toLowerCase() === TEST_TOKENS.USD.address.toLowerCase()
     )
       return null;
   }
@@ -511,7 +527,15 @@ async function ensurePqFactory({ publicClient, walletClient }: Clients, out: str
     return receipt.contractAddress;
   };
   const pqVerifier = await deploy('PqSignatureVerifier', artifact('PqSignatureVerifier'), []);
-  const pqFactory = await deploy('PqAccountFactory', factory, [pqVerifier, TEST_PQ_ADDRESS_DELAY_SECONDS]);
+  // The account's HyperEVM side holds TEST USD, the TEST chain's USDC, which the TEST venue pays a move there in
+  // (packages/venue-sim src/core-writer.ts).
+  const pqFactory = await deploy('PqAccountFactory', factory, [
+    pqVerifier,
+    TEST_PQ_ADDRESS_DELAY_SECONDS,
+    TEST_PQ_DAY_LIMIT_WEI,
+    TEST_TOKENS.USD.address,
+    TEST_TOKENS.USD.decimals,
+  ]);
   writeFileSync(out, `${JSON.stringify({ ...record, pqVerifier, pqFactory }, null, 2)}\n`);
   return pqFactory;
 }

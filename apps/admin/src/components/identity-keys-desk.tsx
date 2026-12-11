@@ -122,14 +122,14 @@ function KeyControls({ state, userId, onChanged }: { state: KeyState; userId: st
   );
 }
 
-export interface KeysDeskViewProps {
+interface KeysDeskViewProps {
   readonly view: KeysDeskView | null;
   readonly loading: boolean;
   readonly userId: string;
   readonly onRefresh: () => void;
 }
 
-export function IdentityKeysDeskView({ view, loading, userId, onRefresh }: KeysDeskViewProps) {
+function IdentityKeysDeskView({ view, loading, userId, onRefresh }: KeysDeskViewProps) {
   const state = view && view.state.kind === 'ok' ? view.state.data : null;
   return (
     <div className="dk" data-testid="identity-keys-desk">

@@ -29,7 +29,6 @@ use service_kit::time::Instant;
 use support::TestDb;
 use svc_ledger::door;
 use svc_ledger::errors::{self, Failure};
-use svc_ledger::migrate::FILES;
 use svc_ledger::ops_reads::{
     self, BUILDER_FEE_COLLECT_REASON, FeeRevenueRow, OwnFunds, OwnFundsPlaceRow, OwnFundsRow,
     RECONCILIATION_EVALUATION_SETTLE_SECONDS, VENUE_BUILDER_ACCOUNT_PREFIX,
@@ -42,8 +41,7 @@ const PAYER: &str = "11111111-1111-4111-8111-111111111111";
 const BOUND: i64 = 50;
 
 fn migrated() -> Option<TestDb> {
-    let db = TestDb::new()?;
-    db.migrate(&FILES, false).unwrap();
+    let db = TestDb::new_migrated()?;
     Some(db)
 }
 

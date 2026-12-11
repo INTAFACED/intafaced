@@ -1,20 +1,5 @@
-import { z } from 'zod';
-
 export const FREEZE_REASONS = ['compromise', 'temporary', 'personal'] as const;
 export type FreezeReason = (typeof FREEZE_REASONS)[number];
-
-export const freezeDone = z.object({
-  frozen: z.literal(true),
-  reason: z.enum(FREEZE_REASONS),
-  since: z.string(),
-  changed: z.boolean(),
-});
-export const freezeStatus = z.object({
-  frozen: z.boolean(),
-  reason: z.enum(FREEZE_REASONS).nullable(),
-  since: z.string().nullable(),
-});
-export type FreezeStatus = z.infer<typeof freezeStatus>;
 
 /** The lift's own typed refusals; `identity.step_up_required` opens the confirmation instead. */
 export const LIFT_REFUSAL_KEYS: Readonly<Record<string, string>> = {

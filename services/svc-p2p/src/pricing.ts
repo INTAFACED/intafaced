@@ -54,7 +54,7 @@ export interface ReferencePriceSource {
  * JPY → 1, USD → 0.01, KWD → 0.001. Read from `packages/config` (§6.2:
  * "100+ fiat currencies = config, not code").
  */
-export function minorUnitQuantum(fiatCurrency: string): Amount {
+function minorUnitQuantum(fiatCurrency: string): Amount {
   const currency = fiat(fiatCurrency);
   if (!currency) throw new PricingError(`Unknown fiat currency "${fiatCurrency}"`, 'p2p.unsupported_fiat');
   return SCALE / 10n ** BigInt(currency.minorUnits);

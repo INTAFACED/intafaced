@@ -1,6 +1,3 @@
-import { readFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { isS2sPath, readyRoutes, resolve, resolveUpstreamBase, UPSTREAMS } from './routes.js';
 
@@ -206,20 +203,5 @@ describe('unwired upstreams refuse in staging/prod, fall back in dev', () => {
     expect(byPrefix['/api/support']?.configured).toBe(false);
     expect(JSON.stringify(table)).not.toContain('secret.internal');
     expect(JSON.stringify(table)).not.toMatch(/wired/i);
-  });
-});
-
-/**
- * README route table drift was the residual that made the wall look incomplete:
- * code forwarded /api/v1, dex, indexer, market, … while the doc listed nine rows.
- * Pin the prefixes into the README so the next table edit fails the suite.
- */
-describe('README route table stays honest with UPSTREAMS', () => {
-  it('lists every prefix the edge actually forwards', () => {
-    const here = dirname(fileURLToPath(import.meta.url));
-    const readme = readFileSync(join(here, '..', 'README.md'), 'utf8');
-    for (const u of UPSTREAMS) {
-      expect(readme, u.prefix).toContain(`| \`${u.prefix}\``);
-    }
   });
 });

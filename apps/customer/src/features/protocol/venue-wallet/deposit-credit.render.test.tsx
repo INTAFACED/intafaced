@@ -12,6 +12,8 @@ const venue = vi.hoisted(() => ({
   free: '100',
   row: null as null | 'confirming' | 'credited',
   balanceReads: 0,
+  /** The venue credits the deposit (100 free becomes 125) right after the next balance read: between the room's reads. */
+  creditBetweenReads: false,
   /** What the venue shows once the wallet has sent the transfer. */
   afterSend: { free: '100', row: null as null | 'confirming' | 'credited' },
 }));
@@ -91,12 +93,18 @@ vi.mock('./venue-account-api', async (original) => ({
     }),
     balances: async () => {
       venue.balanceReads += 1;
+      const free = venue.free;
+      if (venue.creditBetweenReads) {
+        venue.creditBetweenReads = false;
+        venue.free = '125';
+        venue.row = 'credited';
+      }
       return {
         ok: true,
         data: {
           venueId: 'test',
           asOf: '2026-12-05T00:00:00.000Z',
-          value: [{ asset: 'USDC', free: venue.free, locked: '0', total: venue.free }],
+          value: [{ asset: 'USDC', free, locked: '0', total: free }],
         },
       };
     },
@@ -135,6 +143,7 @@ beforeEach(() => {
   venue.free = '100';
   venue.row = null;
   venue.balanceReads = 0;
+  venue.creditBetweenReads = false;
   venue.afterSend = { free: '100', row: null };
   waits.pending = [];
   host = document.createElement('div');
@@ -187,6 +196,21 @@ describe('the room calls a deposit credited only from the venue’s record of it
     venue.row = 'credited';
     await round();
     await vi.waitFor(() => expect(note()).toBe('The venue credited 25 TEST USDC.'));
+  });
+
+  it('a credit landing between the room’s two reads leaves the figure the venue holds after it, never the one before (J-wallet-09 #3, #14300)', async () => {
+    // The venue confirms the deposit, then credits it in the same round the room reads: the figure read first in that
+    // round says 100, the list read after it says credited. The figure on screen once the room stops must be 125.
+    venue.afterSend = { free: '100', row: 'confirming' };
+    await depositTwentyFive();
+    await round();
+    venue.creditBetweenReads = true;
+    const credited = 'The venue credited 25 TEST USDC.';
+    for (let i = 0; i < 3 && note() !== credited; i += 1) await round();
+    expect(note()).toBe(credited);
+    expect(host.querySelector('[data-testid="venue-balance"]')?.textContent).toBe('125 TEST USDC');
+    // The room has stopped following: no further round reads the figure again.
+    expect(waits.pending).toHaveLength(0);
   });
 
   it('the venue’s record saying credited is credited, though the free balance fell (an order locked money meanwhile)', async () => {

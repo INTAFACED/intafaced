@@ -6,7 +6,7 @@ import { fund, ledgerAvailable, newCustomer, until, type Customer } from './stac
 
 /**
  * A sell OCO (take-profit plus stop-loss) from the pro trader's side. The desk does not offer OCO yet (UNSUPPORTED_TYPES in
- * screens/trade/desk/tif.ts), so the order goes through the app's ApiClient with the body the service documents. One order,
+ * features/trade/screen/desk/tif.ts), so the order goes through the app's ApiClient with the body the service documents. One order,
  * one base hold; the take-profit leg rests on the book, the stop-loss leg does not until its trigger. Buy-side OCO and bracket
  * refuse with a typed reason by design.
  */

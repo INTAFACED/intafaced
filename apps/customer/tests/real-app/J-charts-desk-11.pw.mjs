@@ -190,7 +190,7 @@ test(`${J} #3 shows the last price and change of each row live, from the stack's
       probe.remove();
       return color;
     };
-    const seen = { up: swatch('--if-up'), down: swatch('--if-down'), moves: [] };
+    const seen = { up: swatch('--market-up'), down: swatch('--market-down'), moves: [] };
     const value = (text) => Number(text.replace(/[^0-9.-]/g, ''));
     const lastText = new Map();
     const changes = new Map();

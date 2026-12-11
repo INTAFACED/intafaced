@@ -132,7 +132,6 @@ export function tabSpecs(_layoutMode: 'simple' | 'pro', signedIn = true): TabSpe
         { id: 'positions', href: '/trade/positions', icon: 'wallet' },
         { id: 'journal', href: '/trade/journal', icon: 'academy' },
         { id: 'risk-rules', href: '/trade/risk/rules', icon: 'settings', group: 'Advanced' },
-        { id: 'downloads', href: '/trade/markets/downloads', icon: 'receive', group: 'Advanced' },
         { id: 'margin', href: '/trade/margin', icon: 'margin', group: 'Advanced' },
         { id: 'options', href: '/trade/options', icon: 'options', group: 'Advanced' },
         { id: 'copy', href: '/trade/copy', icon: 'user', group: 'Advanced' },

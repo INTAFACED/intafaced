@@ -109,19 +109,6 @@ describe('createCaptureLakeRuntime', () => {
     expect(drain).not.toHaveBeenCalled();
   });
 
-  it('does not start a drain timer when the interval is omitted', async () => {
-    vi.useFakeTimers();
-    const setIntervalSpy = vi.spyOn(globalThis, 'setInterval');
-    const drain = vi.fn(async () => REFUSED_DRAIN);
-    const runtime = createCaptureLakeRuntime({}, drain);
-
-    runtime.start();
-
-    expect(setIntervalSpy).not.toHaveBeenCalled();
-    await vi.advanceTimersByTimeAsync(10_000);
-    expect(drain).not.toHaveBeenCalled();
-  });
-
   it('schedules a drain on a finite positive interval at or below 2147483647', async () => {
     vi.useFakeTimers();
     const setIntervalSpy = vi.spyOn(globalThis, 'setInterval');

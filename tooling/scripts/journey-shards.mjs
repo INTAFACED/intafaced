@@ -36,8 +36,9 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { stackFresh } from '../../apps/customer/tests/real-app/world-line.mjs';
+import { marketLive, stackFresh } from '../../apps/customer/tests/real-app/world-line.mjs';
 import { fileCustody, readLaunchJourneyIds } from './launch-custody.mjs';
+import { MAX_AGE_HOURS } from './local-test-snapshot.mjs';
 
 export const JOURNEY_DIR = 'apps/customer/tests/real-app';
 export const JOURNEY_FILE = /\.pw\.mjs$/;
@@ -51,20 +52,28 @@ const GLOB_CHARS = /[*?[\]{}()!+@\s\\]/;
 // shards at 10, so run 45031535392's shard 1 took 17.9 minutes against a median shard of 9.8, 1.82 times, and the
 // run ended no sooner for its extra shards.)
 export const SETUP_SPREAD_MINUTES = 2;
-// When the TEST tape first holds the 8 closed one-minute bars a backtest journey waits for (the journeys'
-// tapeWindow), counted from the start of a shard's journeys: the market maker starts trading just before them
-// on a fresh tape, so the window fills about 8 to 9 minutes later, whatever runs. A file that reads the tape (tapeFiles)
-// waits until then unless the files before it in its shard already took that long, so the plan counts the wait where it
-// falls (shardEnd), and a step's own time leaves its recorded wait out (TAPE_WAIT). (Failure it prevents: pull request
-// runs 45138504039 and 45138453266, 23 Nov 2026, put J-algo-dev-14 second in shard 17, after 1.5 minutes of
-// J-academy-02; its first step took 6.0 and 6.5 minutes against 2.5 on main, almost all of it waiting on the tape, and
-// the shard ran 21.3 and 20.4 minutes against a median shard of 15.4 and 14.9, 1.39 and 1.37 times. Shard 17 of run
-// 45141928928 waited the same way in J-algo-dev-06, 1.48 times.)
-export const TAPE_READY_MINUTES = 8.5;
+// How long the TEST market must run live before the TEST tape holds the 8 closed one-minute bars a backtest journey waits
+// for (the journeys' tapeWindow). The tape gains a bar only in a minute the market maker trades, and it trades only
+// while the market is live: from its start just before a shard's journeys to the first file, and then only during a
+// file with a `// Market: live` line (liveFiles); every other file stills it (world-restore.mjs marketFor). A file that
+// reads the tape (tapeFiles) waits until the shard has run live this long, so the plan counts the wait where it falls
+// (shardEnd), and a step's own time leaves its recorded wait out (TAPE_WAIT). Off main a run starts from a seeded stack
+// snapshot hours old (real-app-journeys.yml), whose chart history has no bar in the tape's last hour, so the whole wait
+// falls in the shard. (Failure it prevents, project-state#4415: pull request run 47681189150, 6 Dec 2026, put the algo
+// files after 6 to 9 minutes of still files, planned on a tape ready 8.5 minutes into the shard whatever ran; each still
+// waited 4.0 to 6.5 minutes, and shards 14 to 17 ran 14.4 to 17.2 minutes of journeys against 11.4 to 12.3 planned, 1.59
+// times the median shard. Across its 10 waits, the live minutes before a wait plus the wait were 5.7 to 7.7, median 6.2;
+// the still minutes before it added nothing. Before that, pull request runs 45138504039 and 45138453266, 23 Nov 2026,
+// put J-algo-dev-14 second in shard 17 and it waited 6.0 and 6.5 minutes.)
+export const TAPE_READY_MINUTES = 6.5;
 // The annotation the journeys' tapeWindow gives a step with the milliseconds it waited on the tape.
 export const TAPE_WAIT = 'tape-wait';
-// A journey file reads the TEST tape when it calls tapeWindow (the one way a journey waits on it).
-const READS_TAPE = /\btapeWindow\(/;
+// A journey file waits on the TEST tape when it calls tapeWindow (the one way a journey waits on it) over a window no
+// longer than the oldest seeded stack a run may start from (local-test-snapshot.mjs MAX_AGE_HOURS): the chart history
+// that stack was seeded with ends when it was written, so only the live market fills a shorter window. A longer window
+// holds that history and waits on nothing (J-algo-dev-16's 600 minutes waited 0.0 in pull request run 47681189150).
+const TAPE_CALL = /\btapeWindow\(\s*([A-Za-z_$][\w$]*|\d+)/g;
+export const LIVE_TAPE_MAX_MINUTES = MAX_AGE_HOURS * 60;
 // Never below this, so a shard's setup (about 8 minutes) stays under half of its job.
 export const MIN_TARGET_MINUTES = 10;
 // Never above this, so setup plus the journeys stays well inside the job's limit.
@@ -320,18 +329,54 @@ export function freshFiles(dir, files) {
 
 /** The journey files under `dir` that read the TEST tape (READS_TAPE), so their shard waits for it (TAPE_READY_MINUTES). */
 export function tapeFiles(dir, files) {
-  return new Set(files.filter((f) => READS_TAPE.test(fs.readFileSync(path.join(dir, f), 'utf8'))));
+  return new Set(
+    files.filter((f) => tapeMinutes(fs.readFileSync(path.join(dir, f), 'utf8'), dir).some((m) => !(m > LIVE_TAPE_MAX_MINUTES))),
+  );
+}
+
+/**
+ * The window, in minutes, of each tapeWindow call in a journey file's source: a number, or a name the file or a file it
+ * imports from `dir` sets to one (`const WINDOW_MINUTES = 60;`). A window it cannot read is NaN, so it counts as waiting.
+ * Pure but for reading the imported files, for the tests.
+ */
+export function tapeMinutes(src, dir = JOURNEY_DIR) {
+  const valueOf = (name) => {
+    const own = new RegExp(`\\bconst ${name} = (\\d+);`).exec(src);
+    if (own) return Number(own[1]);
+    const from = new RegExp(`import \\{[^}]*\\b${name}\\b[^}]*\\} from '(\\./[^']+)'`).exec(src);
+    if (!from) return NaN;
+    try {
+      const there = new RegExp(`\\bexport const ${name} = (\\d+);`).exec(fs.readFileSync(path.join(dir, from[1]), 'utf8'));
+      return there ? Number(there[1]) : NaN;
+    } catch {
+      return NaN;
+    }
+  };
+  return [...src.matchAll(TAPE_CALL)].map(([, arg]) => (/^\d+$/.test(arg) ? Number(arg) : valueOf(arg)));
+}
+
+/** The journey files under `dir` the TEST market runs live for (world-line.mjs `marketLive`, a `// Market: live` line). */
+export function liveFiles(dir, files) {
+  return new Set(files.filter((f) => marketLive(fs.readFileSync(path.join(dir, f), 'utf8'))));
 }
 
 /**
  * When a shard holding `files` ends its journeys: its files in name order, the order Playwright runs them, each after the
- * one before, and the first that reads the tape not before `readyMs`. Pure, for the tests.
+ * one before. The tape fills only while the market is live (TAPE_READY_MINUTES): during a file in `live` or `tape`, and
+ * during a wait for it. A file that reads the tape first waits until the shard has run live for `readyMs`. Pure, for the
+ * tests.
  */
-export function shardEnd(files, durations, tape = new Set(), readyMs = TAPE_READY_MINUTES * 60_000) {
+export function shardEnd(files, durations, tape = new Set(), readyMs = TAPE_READY_MINUTES * 60_000, live = tape) {
   let ms = 0;
+  let liveMs = 0;
   for (const f of tape.size ? [...files].sort() : files) {
-    if (tape.has(f)) ms = Math.max(ms, readyMs);
-    ms += durations.get(f) ?? 0;
+    if (tape.has(f) && liveMs < readyMs) {
+      ms += readyMs - liveMs;
+      liveMs = readyMs;
+    }
+    const own = durations.get(f) ?? 0;
+    ms += own;
+    if (tape.has(f) || live.has(f)) liveMs += own;
   }
   return ms;
 }
@@ -456,7 +501,13 @@ export function targetedShards(
   custodyOf = null,
 ) {
   const totalMs = files.reduce((a, f) => a + (durations.get(f) ?? 0), 0);
-  const uncapped = Math.min(files.length, shardCount(totalMs, targetMs, 1));
+  // Each custody switch's files are planned apart (planByCustody), so each group takes the shards its own time asks.
+  // (Failure it prevents, project-state#4415: pull request run 47678498788, 6 Dec 2026, planned 16 files of about 29
+  // minutes as 3 shards of 10; split by custody, the launch desk's 13 minutes got one shard and today's 16 got two, and
+  // that one shard ran 16.9 minutes against 7.9 for the median, 2.15 times.)
+  const groups = custodyOf ? [...Map.groupBy(files, custodyOf).values()] : [files];
+  const groupMs = (g) => g.reduce((a, f) => a + (durations.get(f) ?? 0), 0);
+  const uncapped = groups.reduce((n, g) => n + Math.min(g.length, shardCount(groupMs(g), targetMs, 1)), 0);
   // A pull request's run stops at its own cap (PR_MAX_SHARDS), never planned as a full run.
   if (pull) return Math.min(uncapped, PR_MAX_SHARDS);
   if (uncapped <= TARGETED_MAX_SHARDS) return uncapped;
@@ -473,9 +524,10 @@ export function targetedShards(
  * A file in `fresh` (it needs a fresh stack) gets a shard of its own to start, and only files that run after it in name
  * order join it, so it runs first there; a plan that can't keep that throws, naming why. A file in `tape` (it reads the
  * TEST tape) is placed before the other files, and every file goes where its shard ends soonest counting the wait for
- * the tape (shardEnd), so the files around it fill the wait or run after it, and the shards still end together.
+ * the tape (shardEnd), so a file in `live` before it fills the wait, a still one runs after it, and the shards still end
+ * together.
  */
-export function planShards(files, durations, shards, fresh = new Set(), tape = new Set()) {
+export function planShards(files, durations, shards, fresh = new Set(), tape = new Set(), live = tape) {
   if (!Number.isInteger(shards) || shards < 1) throw new Error(`shards must be a whole number of 1 or more, got ${shards}`);
   if (files.length < shards) throw new Error(`${files.length} journey files cannot fill ${shards} shards`);
   const odd = files.find((f) => GLOB_CHARS.test(f));
@@ -497,7 +549,7 @@ export function planShards(files, durations, shards, fresh = new Set(), tape = n
     let end = 0;
     for (const bin of bins) {
       if (!eligible(bin)) continue;
-      const ends = shardEnd([...bin.files, file], own, tape);
+      const ends = shardEnd([...bin.files, file], own, tape, undefined, live);
       if (target === null || ends < end) [target, end] = [bin, ends];
     }
     if (target === null) return null;
@@ -546,14 +598,14 @@ export function custodyShares(groups, durations, shards, fresh = new Set()) {
  * stack runs custody as launch does, with a frozen journey's file on today's switch. Launch-desk shards come first.
  * `custodyOf` absent plans as before. Throws as planShards does.
  */
-export function planByCustody(files, durations, shards, fresh = new Set(), tape = new Set(), custodyOf = null) {
-  if (!custodyOf) return planShards(files, durations, shards, fresh, tape);
+export function planByCustody(files, durations, shards, fresh = new Set(), tape = new Set(), custodyOf = null, live = tape) {
+  if (!custodyOf) return planShards(files, durations, shards, fresh, tape, live);
   const by = Map.groupBy(files, custodyOf);
-  if (by.size < 2) return planShards(files, durations, shards, fresh, tape);
+  if (by.size < 2) return planShards(files, durations, shards, fresh, tape, live);
   if (shards < by.size) throw new Error(`${shards} shard(s) cannot keep ${by.size} custody switches apart`);
   const groups = [...by.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([custody, list]) => ({ custody, files: list }));
   const shares = custodyShares(groups, durations, shards, fresh);
-  return groups.flatMap((g, i) => planShards(g.files, durations, shares[i], fresh, tape));
+  return groups.flatMap((g, i) => planShards(g.files, durations, shares[i], fresh, tape, live));
 }
 
 // A file whose journeys alone run this much longer than the plan's median shard is named. (Failure it prevents: main's
@@ -632,11 +684,12 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
         : targetedShards(files, durations, target, undefined, pull, custodyOf);
   const fresh = freshFiles(JOURNEY_DIR, files);
   const tape = tapeFiles(JOURNEY_DIR, files);
+  const live = liveFiles(JOURNEY_DIR, files);
   // A targeted run too small to give each file that needs a fresh stack a shard it runs first in takes one more shard.
   let plan = null;
   for (let n = shards; plan === null; n += 1) {
     try {
-      plan = planByCustody(files, durations, n, fresh, tape, custodyOf);
+      plan = planByCustody(files, durations, n, fresh, tape, custodyOf, live);
     } catch (err) {
       if (n >= files.length || n >= max || !/fresh stack|custody switches/.test(err.message)) throw err;
     }

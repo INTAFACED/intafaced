@@ -128,7 +128,7 @@ test(`${J} #1 opens Settings, Trading permissions: each venue where they approve
   await ownAction(v.a, s.walletKey, {
     kind: 'approve_agent',
     agentAddress: ownerOf(agentKey),
-    agentName: 'TEST trading agent',
+    agentName: 'TEST agent',
     validUntil: null,
   });
   run.write({ agentKey });

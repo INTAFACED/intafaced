@@ -5,7 +5,7 @@ import { ExternalQuoteVenue, type ExternalVenueConfig } from './external-venue.j
 import { clobCostsFromOptional } from './clob-costs.js';
 
 /** Named refuse when ops have not published the internal-book taker fee. */
-export const INTERNAL_BOOK_FEE_UNSET = 'dex.internal_book_fee_unset' as const;
+const INTERNAL_BOOK_FEE_UNSET = 'dex.internal_book_fee_unset' as const;
 
 export class InternalBookFeeUnconfiguredError extends Error {
   readonly code = INTERNAL_BOOK_FEE_UNSET;

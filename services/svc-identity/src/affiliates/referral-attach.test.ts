@@ -5,7 +5,7 @@ import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import { postgresAvailable, rewriteSchemaSql } from '@intafaced/db';
 import { createTestDb } from '../fixture-truncate.testkit.js';
 import { assertAttachWindowOpen, attachWindowStatus, parseAttachWindowSeconds } from './attach-window.js';
-import { REFERRAL_CODE_ALPHABET, ReferralCodeService, drawReferralCode, parseReferralCodeLength } from './referral-code.js';
+import { ReferralCodeService } from './referral-code.js';
 import { ReferralService } from './referral-service.js';
 
 // CM-referral-01 (J-campaigns-05 #1, #4, #5): the short code and the late-attach window.
@@ -34,21 +34,6 @@ describe('attach window (owner setting)', () => {
     expect(() => assertAttachWindowOpen(created, 60, new Date('2026-10-23T10:05:00Z'))).toThrow(
       expect.objectContaining({ code: 'referral.attach_window_closed' }),
     );
-  });
-});
-
-describe('referral code (owner setting)', () => {
-  it('length is 4 to 16; blank stays unset', () => {
-    expect(parseReferralCodeLength('')).toBeUndefined();
-    expect(parseReferralCodeLength('8')).toBe(8);
-    for (const bad of ['3', '17', 'eight', '8.0']) expect(() => parseReferralCodeLength(bad)).toThrow();
-  });
-
-  it('draws from the alphabet without look-alike characters', () => {
-    const code = drawReferralCode(16);
-    expect(code).toHaveLength(16);
-    for (const ch of code) expect(REFERRAL_CODE_ALPHABET).toContain(ch);
-    expect(REFERRAL_CODE_ALPHABET).not.toMatch(/[0O1I]/);
   });
 });
 

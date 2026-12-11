@@ -20,7 +20,7 @@ import { productionPostureIssues } from '@intafaced/config/production-posture';
  */
 export const BOOT_TIMEOUT_MS = 120_000;
 
-export const BOOT_SECRET = 'b'.repeat(32);
+const BOOT_SECRET = 'b'.repeat(32);
 export const BOOT_INTERNAL_SECRET = 'i'.repeat(32);
 const BOOT_JWT_SECRET = 'j'.repeat(32);
 

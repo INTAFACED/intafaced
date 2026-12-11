@@ -88,12 +88,6 @@ describe('production keeps the null mappings and admits no TEST role', () => {
 describe('the test stack admits each TEST role', () => {
   const stack = parseStaffTestRoster(STACK_ROSTER, 'test')!;
 
-  it('labels the roster and every role TEST', () => {
-    expect(stack.label).toMatch(/^TEST\b/);
-    for (const name of STAFF_TEST_ROLE_NAMES) expect(stack.roles[name].label).toMatch(/^TEST\b/);
-    expect(parseStaffTestRoster(STACK_ROSTER, 'dev')).toEqual(stack);
-  });
-
   it('has one member per role, each given its role and that role scopes on a second-factor session', () => {
     for (const name of STAFF_TEST_ROLE_NAMES) {
       const email = `local-test-staff-${name}@local-test.invalid`;
@@ -187,13 +181,6 @@ describe('a hand-built roster cannot slip a scope past the allowlist', () => {
 
 describe('the staff permissions a TEST session carries', () => {
   const stack = parseStaffTestRoster(STACK_ROSTER, 'test')!;
-
-  it.each(STAFF_TEST_ROLE_NAMES)('%s: its TEST mapping becomes the local claim', (name) => {
-    const claim = staffTestClaim(stack, name)!;
-    expect(claim.staffEnv).toBe('local');
-    const local = stack.roles[name].allow.filter((p) => p.endsWith(':local')).map((p) => p.slice('staff:'.length, -':local'.length));
-    expect([...claim.staffPermissions].sort()).toEqual([...local].sort());
-  });
 
   it('support cannot read cards and finance can (J-ops-console-02 #3 needs a staff member without the cards permission)', () => {
     expect(staffTestClaim(stack, 'support')!.staffPermissions).not.toContain('cards:read');

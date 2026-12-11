@@ -13,11 +13,11 @@ import { otcDeskLawComposeWired } from './otc-compose-wiring.js';
 
 export const OTC_TRACKER_ID = 'trade.otc' as const;
 
-export const OTC_MOUNTED_DOORS = ['policy', 'deskStatus', 'quote', 'accept', 'settle'] as const;
+const OTC_MOUNTED_DOORS = ['policy', 'deskStatus', 'quote', 'accept', 'settle'] as const;
 
 export type OtcMountedDoor = (typeof OTC_MOUNTED_DOORS)[number];
 
-export const OTC_DONE_BAR_TEST_FILES = [
+const OTC_DONE_BAR_TEST_FILES = [
   'otc-rfq-settle-donebar.test.ts',
   'otc-mount.reachable.test.ts',
   'otc-maker-routing-donebar.test.ts',
@@ -31,7 +31,7 @@ export function otcDeskLawComposeGapsClosed(): boolean {
   return otcDeskLawComposeWired();
 }
 
-export function otcDoorsInRouterSource(): readonly OtcMountedDoor[] {
+function otcDoorsInRouterSource(): readonly OtcMountedDoor[] {
   const here = dirname(fileURLToPath(import.meta.url));
   const routerPath = join(here, '..', 'router.ts');
   const src = readFileSync(routerPath, 'utf8');
@@ -42,12 +42,12 @@ export function otcDoorsInRouterSource(): readonly OtcMountedDoor[] {
   return OTC_MOUNTED_DOORS.filter((door) => new RegExp(`\\b${door}\\s*:`).test(block));
 }
 
-export function otcDoneBarTestsPresent(): boolean {
+function otcDoneBarTestsPresent(): boolean {
   const here = dirname(fileURLToPath(import.meta.url));
   return OTC_DONE_BAR_TEST_FILES.every((file) => existsSync(join(here, file)));
 }
 
-export function otcPolicyHonest(): boolean {
+function otcPolicyHonest(): boolean {
   const p = describeOtcPolicy();
   return (
     p.inventsSpreadBps === false &&
@@ -61,7 +61,7 @@ export function otcPolicyHonest(): boolean {
   );
 }
 
-export function otcMountMatrixComplete(): boolean {
+function otcMountMatrixComplete(): boolean {
   return otcDoorsInRouterSource().length === OTC_MOUNTED_DOORS.length;
 }
 

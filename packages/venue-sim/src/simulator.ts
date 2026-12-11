@@ -15,6 +15,7 @@ import {
 } from '@intafaced/ledger-client/money';
 import {
   type AgentPermissionReach,
+  type UserVenueNotOffered,
   VenueRefusalError,
   VenueWireError,
   assertSignatureMatches,
@@ -42,6 +43,7 @@ import {
   type UserVenueLockSplit,
   type UserVenueScheduledCancel,
   type UserVenueArrival,
+  type UserVenueDeparture,
   type UserVenueWithdrawalTerms,
   type UserVenueAssetRoute,
   type UserVenueDeposit,
@@ -196,6 +198,8 @@ import { TEST_VENUE_CHAIN_ID, buildTypedData, digestOf, recoverSigner, testVenue
  * agents on a main account and `MAX_NAMED_AGENTS_SUB` on a sub-account (one
  * unnamed agent besides); approving a new key under a name already in use
  * replaces the old key. An expiry is at most `MAX_AGENT_VALIDITY_MS` ahead.
+ * A name is at most `MAX_AGENT_NAME_LENGTH` characters, its expiry aside, and
+ * `MAX_AGENT_NAME_LENGTH_WITH_EXPIRY` when it carries one.
  * An agent address once revoked or replaced on an account is never approved
  * there again (a venue that prunes old nonces could accept a replay of its
  * old signed actions).
@@ -203,13 +207,55 @@ import { TEST_VENUE_CHAIN_ID, buildTypedData, digestOf, recoverSigner, testVenue
 
 export const MAX_NAMED_AGENTS_MAIN = 3;
 export const MAX_NAMED_AGENTS_SUB = 2;
-/** One CoreWriter action the TEST venue takes (core-writer.ts): action 9, add API wallet. */
-export interface CoreWriterAction {
-  readonly kind: 'add_api_wallet';
-  readonly agent: string;
-  /** As signed: `<name> valid_until <ms>` when it carries an expiry. */
-  readonly name: string;
+/**
+ * Hyperliquid refuses a longer agent name, its ` valid_until <ms>` aside: "Extra agent name must be between 1 and 16
+ * characters long". Held here too, so a name the live venue would refuse fails on the TEST venue first.
+ */
+export const MAX_AGENT_NAME_LENGTH = 16;
+/**
+ * With an expiry, the live venue counts the space before ` valid_until <ms>` in the name: `trading-session` (15) is
+ * approved there with one and `trading-session2` (16) refused in those words on the live test network.
+ */
+export const MAX_AGENT_NAME_LENGTH_WITH_EXPIRY = 15;
+/** One CoreWriter action the TEST venue takes (core-writer.ts): action 9, add API wallet, or action 6, spot send. */
+export type CoreWriterAction =
+  | {
+      readonly kind: 'add_api_wallet';
+      readonly agent: string;
+      /** As signed: `<name> valid_until <ms>` when it carries an expiry. */
+      readonly name: string;
+    }
+  | {
+      readonly kind: 'spot_send';
+      readonly destination: string;
+      /** The venue's token index, as a decimal string: 0 is USDC. */
+      readonly token: string;
+      /** The amount in the token's wei, as a decimal string: USDC counts 8 decimals. */
+      readonly wei: string;
+    };
+
+/** HyperCore's USDC: spot token 0, counted in wei of 8 decimals. */
+const USDC_TOKEN = '0';
+/**
+ * HyperCore's system address for token 0 (USDC): a spot send to it moves the sender's USDC to the sender's own address on
+ * the HyperEVM (J-wallet-27 #9).
+ */
+export const USDC_SYSTEM_ADDRESS = '0x2000000000000000000000000000000000000000';
+
+/**
+ * One move of USDC from a venue account to the same address on the HyperEVM (J-wallet-27 #9), as the venue owes it: the
+ * TEST chain side pays it there (core-writer.ts) and records the transaction that did.
+ */
+export interface EvmCredit {
+  /** The CoreWriter log's id: one credit per log. */
+  readonly ref: string;
+  /** The address on the HyperEVM it goes to: the sending contract's own. */
+  readonly to: string;
+  readonly amount: Amount;
+  /** The transaction that paid it on the HyperEVM; null until one did. */
+  txHash: string | null;
 }
+const USDC_WEI_DECIMALS = 8;
 
 export const MAX_AGENT_VALIDITY_MS = 180 * 24 * 60 * 60 * 1000;
 
@@ -540,7 +586,7 @@ export interface SimSwitches {
   /** The venue publishes no cross maintenance tiers (J-derivatives-25 #5): a switch to cross is refused before it is signed. */
   crossTiersUnpublished: boolean;
   loseAnswers: number;
-  /** Strict real-venue mode: `arrivals()` refuses `not_offered`, as a venue that publishes no arrivals does. */
+  /** TEST: `arrivals()` refuses `not_offered`, as a venue that publishes no arrivals does. Off by default. */
   arrivalsNotOffered: boolean;
   /**
    * Strict real-venue mode: the venue charges by account tier (`feeStatus().ratesByTier = true`), so
@@ -617,11 +663,14 @@ export interface SimOptions {
   /** True when this TEST venue moves an open position between the main account and a sub-account (`move_position`). */
   readonly positionMoves?: boolean;
   /**
-   * Strict real-venue mode: prices capped at 5 significant figures (whole numbers allowed), `null` price bands
-   * and per-market fees where the venue publishes none (`ratesByTier: true`), `not_offered` arrivals, a cancel visible
-   * only one poll later, and a per-minute request-weight cap answering HTTP 429. Default `false`.
+   * Strict real-venue mode, as the real venue's adapter: what it refuses `not_offered` (its `UserVenueNotOffered`, read
+   * from its code: packages/venue-hyperliquid `HYPERLIQUID_NOT_OFFERED`), refused at the HTTP door with the same answer
+   * (http-server.ts `notOfferedAt`); prices capped
+   * at 5 significant figures (whole numbers allowed), `null` price bands and per-market fees where the venue publishes
+   * none (`ratesByTier: true`), a cancel visible only one poll later, and a per-minute request-weight cap answering HTTP
+   * 429. Default: off.
    */
-  readonly realVenue?: boolean;
+  readonly realVenue?: UserVenueNotOffered;
   /** Override the per-minute request-weight cap (null disables); defaults to `REAL_VENUE_WEIGHT_BUDGET_PER_MINUTE` when `realVenue` is true. */
   readonly weightBudgetPerMinute?: number | null;
 }
@@ -650,6 +699,8 @@ interface AccountState {
   readonly deposits: Set<string>;
   /** Every credit from outside the account (a deposit), oldest first: the venue's own record of it (J-portfolio-02 #6). */
   readonly arrivals: UserVenueArrival[];
+  /** Every send out of the account to another address, oldest first: the venue's own record of it (J-wallet-27 #6). */
+  readonly departures: UserVenueDeparture[];
   readonly leverage: Map<string, { leverageBps: number; marginMode: VenueMarginMode }>;
   /** Main account only: its sub-accounts, by venue id. */
   readonly subAccounts: Map<string, UserVenueSubAccount>;
@@ -906,6 +957,8 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
   private readonly accounts = new Map<string, AccountState>();
   /** The CoreWriter logs already taken (core-writer.ts), by their id, so a log read twice does nothing more. */
   private readonly coreActionsTaken = new Set<string>();
+  /** Every move to the HyperEVM the venue took, oldest first (J-wallet-27 #9). */
+  private readonly evmCredits: EvmCredit[] = [];
   /** The venue's published fee tiers and how it counts volume (J-cex-spot-10 #2 #6). */
   private feeSchedule: VenueFeeTiers = { tiers: null, volumeAsset: 'USDC', volumeDays: 14 };
   private readonly submitted = new Map<string, Map<string, SubmittedRecord>>(); // account → nonce → record
@@ -976,10 +1029,12 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
   private readonly priceSamples = new Map<string, { mark: VenuePriceSample[]; index: VenuePriceSample[] }>();
   /** Perpetuals whose index the venue does not publish now (`setIndexPublished`). */
   private readonly indexUnpublished = new Set<string>();
-  /** TEST: each perpetual's price 24 hours ago as the venue publishes it (`setDayOpen`); none published by default. */
+  /** TEST: each market's price 24 hours ago as the venue publishes it (`setDayOpen`); none published by default. */
   private readonly dayOpens = new Map<string, Amount>();
   /** True when this simulator runs in strict real-venue mode. */
   readonly realVenue: boolean;
+  /** In strict real-venue mode, what the real venue's adapter refuses `not_offered`, refused at the HTTP door too; null otherwise. */
+  readonly notOffered: UserVenueNotOffered | null;
   /** Markets whose fees were explicitly overridden via `setMarketFees` (respected even in `ratesByTier` mode). */
   private readonly marketFeesOverridden = new Set<string>();
   /**
@@ -998,7 +1053,8 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
   private readonly weightBuckets = new Map<WeightCaller, { minute: number; spent: number }>();
 
   constructor(options: SimOptions) {
-    this.realVenue = options.realVenue === true;
+    this.notOffered = options.realVenue ?? null;
+    this.realVenue = this.notOffered !== null;
     this.claimIdPrefix = options.claimIdPrefix ?? 'sim-builder-claim';
     const id = options.id ?? 'test-venue-sim';
     this.venue = {
@@ -1045,7 +1101,7 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
       builderModeRequirementUnpublished: false,
       crossTiersUnpublished: false,
       loseAnswers: 0,
-      arrivalsNotOffered: this.realVenue,
+      arrivalsNotOffered: false,
       ratesByTier: this.realVenue,
       cancelVisibleNextPoll: this.realVenue,
       weightBudgetPerMinute:
@@ -1349,16 +1405,18 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
 
   /**
    * A HyperEVM contract's action on its own account, as HyperCore takes it from CoreWriter (core-writer.ts; J-wallet-27
-   * #4): `user` is the contract, and its main account is the one acted on. Only action 9, add API wallet, is taken here;
-   * its name carries its expiry (`<name> valid_until <ms>`), as Hyperliquid's does. Once per `actionRef` (the log's id), so
-   * a log read twice does nothing more. A refused action changes nothing and only says why, as HyperCore fails one
-   * silently: the account's own list of agents is what tells whether it took.
+   * #4, #6): `user` is the contract, and its main account is the one acted on. Two actions are taken here: action 9, add
+   * API wallet, whose name carries its expiry (`<name> valid_until <ms>`), as Hyperliquid's does; and action 6, spot send
+   * (`spotSend`). Once per `actionRef` (the log's id), so a log read twice does nothing more. A refused action changes
+   * nothing and only says why, as HyperCore fails one silently: the account's own list of agents, or of sends out, is
+   * what tells whether it took.
    */
   coreWriterAction(user: string, action: CoreWriterAction, actionRef: string): { taken: boolean; refused: string | null } {
     const account: UserVenueAccount = { venueId: this.venue.id, owner: user.toLowerCase(), subAccount: null };
     const state = this.account(account);
     if (this.coreActionsTaken.has(actionRef)) return { taken: false, refused: null };
     this.coreActionsTaken.add(actionRef);
+    if (action.kind === 'spot_send') return this.coreSpotSend(state, action, actionRef);
     const [, name = action.name, until] = /^(.*) valid_until (\d+)$/.exec(action.name) ?? [];
     const validUntil = until === undefined ? null : new Date(Number(until));
     try {
@@ -1375,6 +1433,91 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
     }
     state.agents.set(address, { address, name, validUntil });
     return { taken: true, refused: null };
+  }
+
+  /**
+   * CoreWriter's spot send from a contract's own account (J-wallet-27 #6): only USDC (token 0), a positive amount, to
+   * another address. TEST: a send that opens the destination's account (it has never held anything) costs the sender the
+   * venue's one-time account fee (TEST_VENUE_ACCOUNT_FEE) on top of the amount, so the destination gets the whole amount;
+   * free USDC must cover both, or nothing moves. The sender's record of it is `departures`; the destination's, a credit
+   * in `arrivals`.
+   */
+  private coreSpotSend(
+    state: AccountState,
+    action: Extract<CoreWriterAction, { kind: 'spot_send' }>,
+    actionRef: string,
+  ): { taken: boolean; refused: string | null } {
+    if (action.token !== USDC_TOKEN) return { taken: false, refused: `token ${action.token} is not sent here: only USDC (token 0)` };
+    if (!/^[1-9][0-9]*$/.test(action.wei)) return { taken: false, refused: 'a spot send must be positive' };
+    const destination = action.destination.toLowerCase();
+    if (destination === state.owner) return { taken: false, refused: 'a spot send goes to another address' };
+    const whole = action.wei.padStart(USDC_WEI_DECIMALS + 1, '0');
+    const amount = parseAmount(`${whole.slice(0, -USDC_WEI_DECIMALS)}.${whole.slice(-USDC_WEI_DECIMALS)}`);
+    if (destination === USDC_SYSTEM_ADDRESS) return this.coreSendToEvm(state, amount, actionRef);
+    const to = this.account({ venueId: this.venue.id, owner: destination, subAccount: null });
+    const fee = this.isOpen(to) ? ZERO : parseAmount(TEST_VENUE_ACCOUNT_FEE);
+    const from = state.mode === 'standard' ? this.spotOf(state, 'USDC') : this.balance(state, 'USDC');
+    if (compare(from.free, add(amount, fee)) < 0)
+      return {
+        taken: false,
+        refused: `free USDC (${formatAmount(from.free)}) does not cover the send of ${formatAmount(amount)}${fee === ZERO ? '' : ` and the account fee of ${formatAmount(fee)}`}`,
+      };
+    from.free = sub(from.free, add(amount, fee));
+    const into = to.mode === 'standard' ? this.spotOf(to, 'USDC') : this.balance(to, 'USDC');
+    into.free = add(into.free, amount);
+    const at = this.clock();
+    to.arrivals.push({ arrivalId: `core-send:${actionRef}`, kind: 'transfer_in', asset: 'USDC', amount, arrivedAt: at });
+    state.departures.push({
+      departureId: `core-send:${actionRef}`,
+      kind: 'transfer_out',
+      asset: 'USDC',
+      amount,
+      destination,
+      leftAt: at,
+      ...(fee === ZERO ? {} : { accountFee: fee }),
+    });
+    return { taken: true, refused: null };
+  }
+
+  /**
+   * A spot send to the USDC system address (J-wallet-27 #9): the sender's USDC moves to its own address on the HyperEVM, as
+   * HyperCore does. No account is opened, so no fee is taken. The sender's record is a departure to the system address;
+   * the credit on the HyperEVM is owed until the TEST chain side pays it (`evmCreditsOwed`, `evmCreditPaid`).
+   */
+  private coreSendToEvm(state: AccountState, amount: Amount, actionRef: string): { taken: boolean; refused: string | null } {
+    const from = state.mode === 'standard' ? this.spotOf(state, 'USDC') : this.balance(state, 'USDC');
+    if (compare(from.free, amount) < 0)
+      return { taken: false, refused: `free USDC (${formatAmount(from.free)}) does not cover the move of ${formatAmount(amount)}` };
+    from.free = sub(from.free, amount);
+    state.departures.push({
+      departureId: `core-send:${actionRef}`,
+      kind: 'transfer_out',
+      asset: 'USDC',
+      amount,
+      destination: USDC_SYSTEM_ADDRESS,
+      leftAt: this.clock(),
+    });
+    this.evmCredits.push({ ref: actionRef, to: state.owner, amount, txHash: null });
+    return { taken: true, refused: null };
+  }
+
+  /** The moves to the HyperEVM not yet paid there, oldest first (J-wallet-27 #9). */
+  evmCreditsOwed(): readonly EvmCredit[] {
+    return this.evmCredits.filter((c) => c.txHash === null);
+  }
+
+  /** Records the HyperEVM transaction that paid one move; false when it is unknown or already paid. */
+  evmCreditPaid(ref: string, txHash: string): boolean {
+    const credit = this.evmCredits.find((c) => c.ref === ref);
+    if (!credit || credit.txHash !== null) return false;
+    credit.txHash = txHash.toLowerCase();
+    return true;
+  }
+
+  /** The coins this account sent out to another address, oldest first (J-wallet-27 #6). */
+  async departures(account: UserVenueAccount): Promise<AsOf<readonly UserVenueDeparture[]>> {
+    this.up();
+    return this.asOf([...this.account(account).departures]);
   }
 
   /**
@@ -1466,13 +1609,13 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
   }
 
   /**
-   * TEST control: the perpetual's price 24 hours ago as the venue publishes it (Hyperliquid's `prevDayPx`), from which its
-   * 24 h move is read (J-charts-desk-24 #5); null publishes none again, the simulator's default. The simulator keeps no
-   * day of marks, so without this no perpetual has a 24 h figure. The mark itself is not moved.
+   * TEST control: the market's price 24 hours ago as the venue publishes it (Hyperliquid's `prevDayPx`, on its perpetuals
+   * and its spot markets alike), from which its 24 h move is read (J-charts-desk-24 #5; a spot screen by the 24 h move,
+   * J-charts-desk-12 #1); null publishes none again, the simulator's default. The simulator keeps no day of marks and lets
+   * go of old prints, so without this no market has a 24 h move. No mark, print or book is moved.
    */
   setDayOpen(symbol: string, price: Amount | null): void {
-    const market = this.market(symbol);
-    if (market.kind !== 'perpetual') refuse(this.venue.id, 'not_offered', `${symbol} is cash spot: it has no 24 h price here`);
+    this.market(symbol);
     if (price === null) {
       this.dayOpens.delete(symbol);
       return;
@@ -1837,8 +1980,11 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
       if (m.kind !== 'spot') continue;
       const kept = this.prints.get(m.symbol) ?? [];
       const oldest = kept[0];
+      // The price 24 hours ago is a figure set as published (`setDayOpen`), never made from the prints, so it stands either way.
+      const openPrice = this.dayOpens.get(m.symbol);
+      const opened = openPrice === undefined ? {} : { openPrice };
       if (kept.length >= PRINTS_KEPT && oldest !== undefined && oldest.tradedAt.getTime() >= fromMs) {
-        list.push({ symbol: m.symbol });
+        list.push({ symbol: m.symbol, ...opened });
         continue;
       }
       let highPrice: Amount | undefined;
@@ -1858,6 +2004,7 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
         baseVolume,
         volume,
         ...(highPrice === undefined || lowPrice === undefined ? {} : { highPrice, lowPrice }),
+        ...opened,
       });
     }
     list.sort((a, b) => a.symbol.localeCompare(b.symbol));
@@ -2650,6 +2797,14 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
     }
     const name = agentName.trim();
     if (name === '') return; // the one unnamed agent: a new one replaces it
+    const longest = validUntil === null ? MAX_AGENT_NAME_LENGTH : MAX_AGENT_NAME_LENGTH_WITH_EXPIRY;
+    if (name.length > longest) {
+      refuse(
+        this.venue.id,
+        'venue_rejected',
+        `an agent name is at most ${longest} characters${validUntil === null ? '' : ' with an expiry'}: "${name}" has ${name.length}`,
+      );
+    }
     // An expired agent signs nothing, so it holds no slot.
     const named = [...state.agents.values()].filter(
       (a) => a.name.trim() !== '' && a.address !== address && this.agentLive(state, a.address),
@@ -4229,6 +4384,7 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
         agents: new Map(),
         deposits: new Set(),
         arrivals: [],
+        departures: [],
         leverage: new Map(),
         subAccounts: new Map(),
         transfers: new Map(),

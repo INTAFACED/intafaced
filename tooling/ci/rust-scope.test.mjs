@@ -109,11 +109,21 @@ test('the parts split the scope: each crate in it is tested by exactly one part,
 
 test("ci.yml's Rust matrices run every part, and the Rust job is green only when every part is", () => {
   const ci = readFileSync(new URL('../../.github/workflows/ci.yml', import.meta.url), 'utf8');
-  const job = (id) => ci.split(`\n  ${id}:\n`)[1]?.split(/\n  [a-z-]+:\n/)[0] ?? '';
-  for (const id of ['rust-parts', 'rust-ahead']) {
-    assert.match(job(id), new RegExp(`\\n {8}part: \\[${PARTS.join(', ')}\\]\\n`), `${id} lists PARTS`);
-    assert.match(job(id), /part=\$\(node tooling\/ci\/rust-scope\.mjs --part "\$PART" \$RUST_CRATES\)/, `${id} reads its part`);
-    assert.match(job(id), /fail-fast: false/, `${id}: one red part does not cancel the others`);
+  const ahead = readFileSync(new URL('../../.github/workflows/year-ahead.yml', import.meta.url), 'utf8');
+  const jobIn = (text, id) => text.split(`\n  ${id}:\n`)[1]?.split(/\n  [a-z-]+:\n/)[0] ?? '';
+  const job = (id) => jobIn(ci, id);
+  // The year-ahead Rust tests run nightly on every crate (year-ahead.yml, #14664): no crates named, the whole workspace.
+  for (const [id, text, crates] of [
+    ['rust-parts', ci, ' \\$RUST_CRATES'],
+    ['rust', ahead, ''],
+  ]) {
+    assert.match(jobIn(text, id), new RegExp(`\\n {8}part: \\[${PARTS.join(', ')}\\]\\n`), `${id} lists PARTS`);
+    assert.match(
+      jobIn(text, id),
+      new RegExp(`part=\\$\\(node tooling/ci/rust-scope\\.mjs --part "\\$PART"${crates}\\)`),
+      `${id} reads its part`,
+    );
+    assert.match(jobIn(text, id), /fail-fast: false/, `${id}: one red part does not cancel the others`);
   }
   assert.match(job('rust'), /needs: \[changes, rust-parts\]/);
   assert.match(job('rust'), /\[ "\$PARTS" = success \] \|\| /, 'the Rust job fails unless every part succeeded');

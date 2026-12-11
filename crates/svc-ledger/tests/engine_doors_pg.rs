@@ -33,7 +33,6 @@ use support::TestDb;
 use support::operator::{Shared, call as operator_call, code, door_config, stub, treasury};
 use svc_ledger::door::{DoorConfig, LedgerDoor, Outcome};
 use svc_ledger::freeze::MemoryBus;
-use svc_ledger::migrate::FILES;
 use svc_ledger::posting::Posting;
 use svc_ledger::posting::engine::{Conflict, EngineOptions};
 
@@ -60,8 +59,7 @@ struct Doors {
 }
 
 fn doors(caller: &'static str) -> Option<Doors> {
-    let db = TestDb::new()?;
-    db.migrate(&FILES, false).unwrap();
+    let db = TestDb::new_migrated()?;
     let bus = Arc::new(MemoryBus::default());
     let posting = Posting::new(
         bus.clone(),

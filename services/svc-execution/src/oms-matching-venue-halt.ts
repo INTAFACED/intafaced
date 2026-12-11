@@ -18,7 +18,7 @@ export type MatchingVenueHaltPort =
   MatchingVenueHalt | (() => MatchingVenueHalt | Promise<MatchingVenueHalt | null | undefined> | null | undefined) | null | undefined;
 
 /** Matching halt-all body only. Never invent a halt from an array or a string. */
-export function optionalVenueHalted(body: unknown): boolean | undefined {
+function optionalVenueHalted(body: unknown): boolean | undefined {
   if (!body || typeof body !== 'object') return undefined;
   const rec = body as Record<string, unknown>;
   const raw = rec.venueHalted ?? rec.venue_halted;

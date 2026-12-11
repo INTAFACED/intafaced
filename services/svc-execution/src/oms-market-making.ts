@@ -16,12 +16,12 @@ import {
 } from '@intafaced/execution-mm';
 import type { SorCostTerms, VenueKind } from '@intafaced/venue-adapter';
 
-export type OmsMmBookDepthInput = {
+type OmsMmBookDepthInput = {
   readonly bidSize: string;
   readonly askSize: string;
 };
 
-export type OmsMmKillInput = {
+type OmsMmKillInput = {
   readonly adminKill: boolean;
   readonly inventory: {
     readonly position: string;
@@ -48,7 +48,7 @@ export type OmsMmQuoteInput = {
   readonly kill: OmsMmKillInput;
 };
 
-export type OmsMmHedgeVenueInput = {
+type OmsMmHedgeVenueInput = {
   readonly venueId: string;
   readonly kind: VenueKind;
   readonly midKind?: VenueKind;

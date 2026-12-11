@@ -66,7 +66,7 @@ fn with_files(files: &[(&'static str, &'static str)]) -> Option<TestDb> {
 
 /// Every migration: the schema as it runs today.
 fn book() -> Option<TestDb> {
-    with_files(&FILES)
+    TestDb::new_migrated()
 }
 
 /// Every migration but the one whose files start with `prefix` (the TypeScript's `PRIOR`).

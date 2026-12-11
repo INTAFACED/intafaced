@@ -19,8 +19,10 @@
     margin-inline: auto;
     margin-block: var(--if-space-6) var(--if-space-16);
     padding: 0;
-    border: 1px solid var(--lit-line);
-    border-radius: var(--lit-radius-panel);
+    /* A desk tile (issue 14308): the panel's fill on the page's ground, with no edge of its own and the tile's corners. */
+    border: 1px solid transparent;
+    border-radius: var(--lit-radius-tile);
+    background: var(--lit-solid-bg);
     overflow: clip;
     color: var(--lit-text-1);
     font-family: var(--lit-font-ui);
@@ -49,33 +51,33 @@
   .acct-nav__title {
     grid-column: 1 / -1;
     margin: 0;
-    padding: var(--if-space-3) var(--if-space-5);
+    /* The desk's settings window head (perps overlays.css): its height, its small bold title and one line under it. */
+    padding-block: 0.6429rem;
+    padding-inline: 1.1429rem;
     border-block-end: 1px solid var(--lit-line);
-    background: var(--lit-header-tint);
-    font: var(--lit-type-heading-weight) var(--lit-type-heading-size) / var(--lit-type-heading-line) var(--lit-font-ui);
-    letter-spacing: -0.01em;
+    background: none;
+    font: 700 var(--lit-type-body-size) / var(--lit-type-body-line) var(--lit-font-ui);
     color: var(--lit-text-1);
   }
+  /* The desk's settings rail (.lo-settings-nav): no line beside it, its links short pills in text 2. */
   .acct-nav ul {
     display: flex;
     flex-direction: column;
-    gap: var(--if-space-0-5);
+    gap: 0;
     margin: 0;
-    padding: var(--if-space-3);
-    border-inline-end: 1px solid var(--lit-line);
+    padding-block: 1.1429rem 1.7143rem;
+    padding-inline: 1.1429rem 0.5714rem;
     list-style: none;
   }
   .acct-nav a {
     display: flex;
     align-items: center;
-    height: 2.25rem;
-    padding: 0 var(--if-space-3);
-    border-inline-start: 2px solid transparent;
+    height: 1.7143rem;
+    padding: 0 0.6429rem;
     border-radius: var(--lit-radius-control);
-    border-start-start-radius: 0;
-    border-end-start-radius: 0;
     color: var(--lit-text-2);
-    font: 500 var(--lit-type-body-size) / var(--lit-type-body-line) var(--lit-font-ui);
+    font: 400 var(--lit-type-body-size) / 1.7143rem var(--lit-font-ui);
+    white-space: nowrap;
     text-decoration: none;
     transition:
       background-color var(--if-t-fast) var(--if-ease),
@@ -85,10 +87,10 @@
     background: var(--lit-solid-bg-raised);
     color: var(--lit-text-1);
   }
+  /* The open section is the desk's open item (.lo-nav-btn.is-active): a raised pill, no bar or underline. */
   .acct-nav a[aria-current='page'] {
-    background: var(--lit-field);
+    background: color-mix(in srgb, var(--lit-text-1) 4%, var(--lit-solid-bg-raised));
     color: var(--lit-text-1);
-    border-inline-start-color: var(--lit-accent);
   }
   .acct-nav a:focus-visible {
     outline: 2px solid var(--lit-focus);
@@ -98,7 +100,7 @@
   /* Content column: the docked panel is the one frame */
   .acct-body {
     min-width: 0;
-    padding: var(--if-space-6);
+    padding: 1.7143rem 1.7143rem 1.4286rem;
     color: var(--lit-text-1);
   }
   .acct-body .page {
@@ -123,7 +125,8 @@
     font: 400 var(--lit-type-body-size) / var(--lit-type-body-line) var(--lit-font-ui) !important;
     color: var(--lit-text-2) !important;
   }
-  .acct-body h2 {
+  /* A dialog's title keeps the desk window's own type (the end of this file). */
+  .acct-body h2:not(.lt-sheet-title) {
     font: var(--lit-type-heading-weight) var(--lit-type-heading-size) / var(--lit-type-heading-line) var(--lit-font-ui) !important;
     letter-spacing: var(--lit-type-heading-tracking) !important;
     color: var(--lit-text-1) !important;
@@ -164,23 +167,13 @@
       width: calc(100% - 1rem);
       margin-block-start: var(--if-space-2);
     }
-    /* Every section stays in sight on a phone: the row wraps rather than hiding Verification and Display past the edge. */
+    /* Every section stays in sight on a phone: the row wraps rather than hiding Verification and Display past the edge; pills, the open one raised, as the desk's layout tabs. */
     .acct-nav ul {
       flex-direction: row;
       flex-wrap: wrap;
+      gap: var(--if-space-1);
       padding: var(--if-space-2) var(--if-space-3);
-      border-inline-end: 0;
       border-block-end: 1px solid var(--lit-line);
-    }
-    .acct-nav a {
-      white-space: nowrap;
-      border-inline-start: 0;
-      border-block-end: 2px solid transparent;
-      border-radius: 0;
-    }
-    .acct-nav a[aria-current='page'] {
-      background: none;
-      border-block-end-color: var(--lit-accent);
     }
     .acct-body {
       padding: var(--if-space-4) var(--if-space-2);
@@ -256,4 +249,42 @@
   overflow: hidden;
   clip: rect(0 0 0 0);
   white-space: nowrap;
+}
+
+/*
+ * The rooms' own panels inside the desk's tile (issue 14308): the desk's settings window draws its parts straight on the
+ * panel, and its tiles have no rim. So a room's section (Verification's level, request and requests panels) keeps the
+ * kit's content fill, the panel's, with no rim and the tile's corners, and a card inside one (each level's) is the kit's
+ * raised tile. Set through the kit's own tokens on the room's wrapper.
+ */
+.acct-body {
+  --lit-solid-rim: transparent;
+  --lit-solid-rim-dim: transparent;
+  --lit-radius-panel: var(--lit-radius-tile);
+}
+
+/* A dialog a room opens (Verification's review): the desk's settings window (perps overlays.css), glass with no edge, the window's corners,
+   its head behind one line and its small bold title. */
+.acct-body .lt-dialog {
+  padding: 0;
+  overflow: hidden;
+  border-color: transparent;
+  border-radius: var(--lit-radius-tile);
+  background: var(--lit-glass-bg);
+  -webkit-backdrop-filter: var(--lit-glass-blur);
+  backdrop-filter: var(--lit-glass-blur);
+}
+.acct-body .lt-dialog > .lt-sheet-head {
+  min-block-size: 2.5714rem;
+  padding-block: 0;
+  padding-inline: 1.1429rem 0.5714rem;
+  border-block-end: 1px solid var(--lit-line);
+}
+.acct-body .lt-dialog .lt-sheet-title {
+  margin: 0;
+  font: 700 var(--lit-type-body-size) / var(--lit-type-body-line) var(--lit-font-ui);
+  color: var(--lit-text-1);
+}
+.acct-body .lt-dialog > .lt-sheet-body {
+  padding: 1.1429rem;
 }

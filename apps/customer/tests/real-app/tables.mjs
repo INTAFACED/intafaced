@@ -7,3 +7,10 @@ export const tableIn = (scope, name) =>
 
 /** A table's body rows: every row with a cell, so the header row is left out. */
 export const bodyRows = (table) => table.getByRole('row').filter({ has: table.page().getByRole('cell') });
+
+/** The first whole number in a cell's text, read past its thousands commas ("1,200 a minute" reads 1200). */
+export const numberIn = (text) => {
+  const m = /\d[\d,]*/.exec(String(text ?? ''));
+  if (!m) throw new Error(`no number in "${text}"`);
+  return Number(m[0].replace(/,/g, ''));
+};

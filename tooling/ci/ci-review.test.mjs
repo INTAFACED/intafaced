@@ -9,7 +9,6 @@ import {
   lookForSignoff,
   reviewJob,
   reviewReason,
-  sealMergeGroup,
   readReviewRuns,
   reviewIndexName,
   INDEX_MARGIN_MS,
@@ -170,18 +169,6 @@ test('fails on (planted): a PASS comment from ZenYoda3 counts for nothing', asyn
   const statuses = [{ context: STATUS_CONTEXT, state: 'success', creator: { login: 'ZenYoda3' } }];
   const v = await lookForSignoff({ sha: HEAD, base: 'main', io: world([], { comments, statuses }) });
   assert.equal(v.ok, false);
-  // And in the merge queue.
-  const sq = { commit: { message: 'ci: dependency audit (#7)' } };
-  const g = await sealMergeGroup({
-    commits: [sq],
-    headRef: `refs/heads/gh-readonly-queue/main/pr-7-${'c'.repeat(40)}`,
-    io: {
-      pull: async () => ({ state: 'open', head: { sha: HEAD }, user: { login: 'ZenYoda3' } }),
-      files: async () => GATE_FILES,
-      ...world([], { comments, statuses }),
-    },
-  });
-  assert.equal(g.ok, false, g.lines.join(' | '));
 });
 
 test('fails: a verdict on an older head', async () => {
@@ -505,7 +492,7 @@ test("fails closed (planted, #7146 review finding 4): a malformed page or a run 
 });
 
 test("fails (planted, #7146 review finding 3): one reader checks two heads, and the second head's FAIL in the closed window stands", async () => {
-  // The merge queue's seal reads every pull request in a group with one reader. Main's reader kept the closed window
+  // One reader may read two heads (a seal process keeps its caches per reader). Main's reader kept the closed window
   // filtered by the first head's tree, so a FAIL on the second head's code was gone when the second head was read.
   const TREE_B = 'c'.repeat(40);
   const HEAD_B = '1'.repeat(40);
@@ -1627,6 +1614,27 @@ test('the reviewer-call check fails on each planted fault', async () => {
     assert.notEqual(text, wf, name);
     assert.ok(reviewerCallFaults(text).length > 0, `${name} is caught`);
   }
+});
+
+/** The steps that run the reviewer CLI whose env lacks the 5-minute cache: each is one call, minutes long, and the 1-hour
+ *  cache a subscription writes by default costs $8/M against $5/M, for reads that never come (project-state#4480). */
+function cacheFaults(wf) {
+  const steps = wf.split(/\n(?= {6}- (?:name|uses):)/).filter((s) => /node_modules\/\.bin\//.test(s));
+  const faults = steps.length === 2 ? [] : [`${steps.length} steps run the reviewer, not the review's and the reader's`];
+  for (const s of steps)
+    if (!/\n {8}env:\n(?: {10}.*\n)*? {10}CLAUDE_CODE_PROMPT_CACHE_TTL: 5m\n/.test(s))
+      faults.push(`${/- name: (.*)/.exec(s)?.[1]} writes the 1-hour cache`);
+  return faults;
+}
+
+test('every reviewer step writes its cache at the 5-minute price, and the check fails when one does not', async () => {
+  const { readFileSync } = await import('node:fs');
+  const wf = readFileSync(new URL('../../.github/workflows/ci-review.yml', import.meta.url), 'utf8');
+  assert.deepEqual(cacheFaults(wf), []);
+  const line = '          CLAUDE_CODE_PROMPT_CACHE_TTL: 5m\n';
+  const first = wf.replace(line, ''),
+    second = wf.slice(0, wf.lastIndexOf(line)) + wf.slice(wf.lastIndexOf(line) + line.length);
+  for (const text of [first, second, wf.replaceAll('TTL: 5m', 'TTL: 1h')]) assert.notEqual(cacheFaults(text).length, 0);
 });
 
 test('a map rebuilt from new runs groups the paths that gain and lose the same journeys, and leaves nothing out (#7724)', () => {

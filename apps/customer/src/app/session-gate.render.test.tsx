@@ -80,6 +80,7 @@ const BOTH = [
   '/fees/my-tier',
   '/dex',
   '/academy',
+  '/learn',
   '/quant/editor',
   // The optimiser keeps the filter a person chose only while it is not redrawn: drawn before the session is known, it
   // would be keyed signed out, then drawn again signed in without the filter.
