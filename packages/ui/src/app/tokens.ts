@@ -176,6 +176,18 @@ export const parts: readonly AppToken[] = [
   ['m-live', '2000ms', "a live status dot's pulse"],
   ['m-caret', '1100ms', "the typed amount's caret blink"],
   ['m-track', '2400ms', 'an arrival stage filling'],
+  ['switch-h', '24px', 'a switch: white on, grey off'],
+  ['knob', '18px', "a switch's knob"],
+  ['tick', '20px', 'a tick box'],
+  ['tick-check', '10px', "a tick box's check"],
+  ['step-mark', '24px', 'a checklist or step mark'],
+  ['dot-unread', '8px', 'an unread notification'],
+  ['field-tall', '76px', 'a field that holds a few lines'],
+  ['field-area', '96px', 'a field you write in'],
+  ['skel-h', '12px', "a waiting row's bar"],
+  ['skel-h-2', '10px', "a waiting row's second bar"],
+  ['hair-inset-on', `inset 0 0 0 ${app('hairline')} ${app('text-2')}`, 'a refused field: a brighter rim, never the loss colour'],
+  ['ring-todo', `inset 0 0 0 1.5px ${app('line-2')}`, 'a tick box or step mark not yet done'],
 ];
 
 export const laptop: readonly AppToken[] = [
