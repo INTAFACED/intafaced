@@ -4,7 +4,7 @@ Agent rules: [`AGENTS.md`](AGENTS.md).
 
 ## 1 · How a change lands
 
-A short-lived branch in your own worktree, a pull request with its proof, required checks green on its exact head, then squash merge. No direct pushes to `main`; never `--no-verify`; never bypass a required check or weaken a gate. Branches `feat/<scope>-<what>`, `fix/…`, `chore/…`, `docs/…`; PR titles `<type>(<scope>): <what changed>`, and a gate-file change needs a `ci:` or `gate:` title. Don't turn on required approvals or code-owner reviews, or open PRs whose only job is status.
+A short-lived branch in your own worktree, a pull request with its proof, required checks green on its exact head, then squash merge. No direct pushes to `main`; never `--no-verify`; never bypass a required check or weaken a gate. Branches `feat/<scope>-<what>`, `fix/…`, `chore/…`, `docs/…`; PR titles `<type>(<scope>): <what changed>`, and a gate-file change needs a `ci:` or `gate:` title. Don't turn on required approvals or code-owner reviews, or open PRs whose only job is status. `pnpm install` turns on `.githooks`: `pre-push` blocks pushes to `main`, `pre-commit` checks formatting. Built means merged on `main`, nothing more: a merge naming a slice means started. A journey is done only when its live steps pass in the Real-app journeys run on `main`; a pass on a pull request's head is not done.
 
 ## 2 · Worktrees are mandatory
 

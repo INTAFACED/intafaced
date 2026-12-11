@@ -9,4 +9,4 @@ Accepted 2026-08-04, owner decision (D-S-04); settled. Amended 2026-08-14: VWAP/
 - Reuse `MarkQuality` / `MarkPolicy` from `services/svc-bank/src/loans/prices.ts` (see bank-vertical-law). VWAP/POV exclude seeded MM volume; POV `participationBps` is caller-published (1..10000), no default.
 - Refuse at creation (naming the market) when closed or unlisted; out-of-band price skips the slice, never widens the band; unusable mark halts; insufficient balance halts and says so, never funded from elsewhere.
 - Tests: parent has no balance-bearing field; empty book gives zero progress with a reason; every refuse case; `fabricated-money-scan` stays zero.
-- Owner only: icebergs or hidden orders; algo on futures (waits on D-S-01); any algo fee or rebate (`DIRECTION` §8); a default participation rate.
+- Owner only: icebergs or hidden orders; algo on futures (waits on D-S-01); any algo fee or rebate (`DIRECTION` §8); a default participation rate. Icebergs stay out: a hidden order inferable from engine timing is a false privacy promise.

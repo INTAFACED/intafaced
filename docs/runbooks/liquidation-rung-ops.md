@@ -36,7 +36,7 @@ Check: next tick (15 s) shows `skipped_healthy` or a new rung, the parked line s
 
 ### 3.1 `trade.liquidation_margin_divergence` (`row=`, `pot=`; the pot is truth)
 
-- `pot` != `row` (crash between ledger post and row update, or a funding write floored the row): set `margin_current = pot`; the position is not parked, no release step. Persistent divergence means a writer loses writes: find it.
+- `pot` != `row` (crash between ledger post and row update, or a funding write floored the row): set `margin_current = pot`; the position is not parked, no release step. Persistent divergence means a writer loses writes: find it. Rungs plan from the smaller of row and pot, so an unhealthy divergent position is still liquidated.
 - With a ladder policy the pot is read per open position per tick (about 670 requests/s at 10,000 positions); ledger unreachable means `trade.liquidation_tick_error` and nothing is liquidated. Batch that read before publishing a `ladderPolicy` (ADR section "Must be done before publishing a `ladderPolicy`").
 
 ### 3.2 `trade.liquidation_insurance_grown`
