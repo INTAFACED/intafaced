@@ -347,6 +347,8 @@ describe('J-more-catalogue-04: the founders listing review', () => {
     expect((await review(consumer).queue({ state: 'approved', limit: 50 })).entries).toEqual([]);
   });
 
+  // Catches: the queue's filter or decide's status check widened so a live listing (never submitted) could be decided or
+  // rejected off sale; types cannot see a SQL predicate, and the step tests only use submitted listings.
   it('a listing created live (createStrategyListing) is not in the review queue, and a decision on it is refused', async () => {
     await approvedSeller(SELLER, 'TEST seller one');
     const live = await commerce.createListing({
@@ -368,6 +370,8 @@ describe('J-more-catalogue-04: the founders listing review', () => {
     expect(calls).toHaveLength(0);
   });
 
+  // Catches: a migration that drops the append-only trigger, letting a recorded founders' decision be edited after the
+  // fact; only a real database shows the trigger, and nothing else writes to this table.
   it('a decision row cannot be rewritten or removed', async () => {
     await approvedSeller(SELLER, 'TEST seller one');
     const listing = await submit(SELLER, 'TEST append only');

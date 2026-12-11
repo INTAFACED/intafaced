@@ -96,6 +96,8 @@ describe('the founders listing review desk (J-more-catalogue-04)', () => {
     expect(card).not.toContain('listing-review-takedown');
   });
 
+  // Catches: an approved card that loses its takedown desk, or a failed list drawn as empty: both render fine and type-check,
+  // and no other test reads this page's served HTML.
   it('an approved listing on sale offers a takedown; a failed read says so with its code', () => {
     const approved = entry({ status: 'active', state: 'approved' });
     const html = render({
@@ -112,6 +114,8 @@ describe('the founders listing review desk (J-more-catalogue-04)', () => {
     expect(html).toContain('Code: market.down');
   });
 
+  // Catches: the browser accepting a reply off the contract (criteria not a list, a row missing fields, a state missing) on
+  // refresh: the route's JSON is untyped at this hop, so types and the server's record check never see it.
   it('reads back only what the contract allows', () => {
     const raw = JSON.parse(JSON.stringify(view(null)));
     expect(readListingReview(raw)).toEqual(view(null));
