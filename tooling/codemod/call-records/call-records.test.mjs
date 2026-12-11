@@ -663,6 +663,12 @@ test("a schema's free names leave out property keys, member names and its own pa
   assert.deepEqual([...freeNames(p, init).keys()].sort(), ['LIMIT', 'amountString', 'z']);
 });
 
+test('the step scripts load without running', async () => {
+  await import('./run.mjs');
+  await import('./refusals.mjs');
+  await import('./samples.mjs');
+});
+
 test("a caller's own check on the answer is found, through its consts, so the call is left for its check to move to `accept`", () => {
   const dir = removedAtExit(mkdtempSync(join(tmpdir(), 'call-records-')));
   const file = join(dir, 'c.ts');
