@@ -6,7 +6,6 @@ vi.mock('../../../../shared/preferences', async (original) => {
   const real = await original<typeof import('../../../../shared/preferences')>();
   return { ...real, usePreferences: () => real.currentPreferences() };
 });
-// A review dialog is closed until clicked and there is no browser here: draw its body in place.
 vi.mock('../ui/PortalReview', async () => {
   const { ExactMoneyScope } = await import('../ui/ExactMoneyScope');
   return {
@@ -17,7 +16,6 @@ vi.mock('../ui/PortalReview', async () => {
     ),
   };
 });
-// The same for a page on its Volt template, whose review opens in the kit's sheet.
 vi.mock('../volt/Review', async () => {
   const { ExactMoneyScope } = await import('../ui/ExactMoneyScope');
   return {
@@ -52,7 +50,6 @@ import { mc } from './copy';
 import type { Approval, HaltStatus, Settlement, Usage } from '../schemas';
 import type { PayPayoutLifecycle as Lifecycle, PayStatementLine as StatementLine } from '@intafaced/contracts/pay-portal-reads';
 
-// Everything below is TEST DATA written for these tests. None of it is a real merchant, customer or amount.
 const NOW = Date.parse('2026-10-15T12:00:00.000Z');
 const ME = 'TEST-me';
 const ready = <T,>(data: T): Resource<T> => ({ status: 'ready', data });
@@ -93,7 +90,6 @@ const settlement = (patch: Partial<Settlement> = {}): Settlement => ({
 });
 const noHalts = ready<HaltStatus>({ readable: true, states: [] });
 const noUsage = ready<Usage>({ merchantId: 'm', tierId: null, asOf: '2026-10-15T11:59:00.000Z', rows: [] });
-// The payout lifecycle read is not released, so the page builds its trail from the settlement and every approval attempt.
 const noLifecycle: Resource<Lifecycle> = {
   status: 'failed',
   failure: { ok: false, reason: 'error', code: 'pay.not_built', message: 'pay.not_built' },
@@ -131,13 +127,11 @@ describe('payout detail', () => {
       />,
     );
   it('reads a rejected-then-paid payout in order and ends on Paid out, not Rejected', () => {
-    // The lifecycle read is not available here, so the page builds the trail from the settlement and every approval attempt.
     const out = render([paid, rejected]).replace(/<!-- -->/g, '');
     const firstRejected = out.indexOf('Rejected');
     const lastPaid = out.lastIndexOf('Paid out');
     expect(firstRejected).toBeGreaterThan(-1);
     expect(lastPaid).toBeGreaterThan(firstRejected);
-    // Nothing after the final "Paid out" in the trail names a rejection.
     const trail = out.slice(out.indexOf('What happened'), out.indexOf('Approval requests'));
     expect(trail.lastIndexOf('Rejected')).toBeLessThan(trail.lastIndexOf('Paid out'));
   });
@@ -177,7 +171,6 @@ describe('payout detail', () => {
     );
     expect(out).toContain('The payment network declined this payout.');
     expect(out).not.toMatch(/pay\.[a-z_]+/);
-    // Retry is held until PAYOUTONCE lands (payout-retry.ts): no button, no link into the payout form, a pointer to support.
     expect(out).not.toContain('Try this payout again');
     expect(out).not.toContain('/pay/payouts/new');
     expect(out).toContain('Retrying is paused while we fix a safety issue.');
@@ -239,12 +232,10 @@ describe('approval review', () => {
   it('warns before approving more than is left of today’s payout limit, with the exact amount left', () => {
     const out = decide('200').replace(/<!-- -->/g, '');
     expect(out).toContain('more than you have left of today’s payout limit (<span>200.00 ');
-    // Drawn as the kit's warning line, not a plain note.
     expect(out).toContain('class="lt-stale"');
   });
   it('shows every digit of the amount left inside the review, where the callout rounds it', () => {
     const out = decide('200.123456').replace(/<!-- -->/g, '');
-    // The review is drawn in an exact scope, so the over-limit line there carries the full figure.
     const at = out.indexOf('data-review="Approve payout"');
     expect(out.slice(at)).toMatch(/>200\.123456 /);
     expect(out.slice(0, at)).toContain('>200.12 ');
@@ -257,7 +248,6 @@ describe('approval review', () => {
   });
 });
 
-/** What every statement line carries that these tests do not look at. TEST ids. */
 const lineBlanks = {
   merchantId: '00000000-0000-4000-8000-0000000000aa',
   windowNet: null,
@@ -424,7 +414,6 @@ describe('an approved payout is not a dead end', () => {
     expect(render(null)).toContain('Send this payout');
   });
   it('says approving does not send it, so the dialog matches what happens next', () => {
-    // The dialog's wording is printed by the review dialog itself; here it is the words the page hands it.
     const words = mc.t('approveBody');
     expect(words).toContain('does not send it: the account owner still has to send it before the approval expires');
     expect(words).not.toContain('go ahead');
@@ -432,7 +421,6 @@ describe('an approved payout is not a dead end', () => {
   it('headlines the payout by its own status, not by the settlement’s "Ready to pay out"', () => {
     const waiting = render('owner', [approval({ status: 'pending' })]).replace(/<!-- -->/g, '');
     expect(waiting).toContain('Waiting for approval');
-    // the trail no longer opens with a second, disagreeing status chip
     expect(waiting).not.toContain('Ready to pay out');
   });
 });
@@ -520,7 +508,6 @@ describe('a failed payout says where the money is, only as far as it is known', 
   });
 });
 
-/** One tier as svc-pay sends it: what a test does not name is the service's blank (no reserve, fee or payout fee). */
 const tier = (t: Pick<TierSummary, 'id' | 'name' | 'caps'> & Partial<TierSummary>): TierSummary => ({
   archetype: 'standard',
   reserve: null,
@@ -631,7 +618,6 @@ describe('the tier fee table (M-money-out-06)', () => {
     const out = table([tier({ id: 'a', name: 'TEST A', caps }), tier({ id: 'c', name: 'TEST C', caps, fees: [fee] })], null);
     expect(rowOf(out, 'a-none').match(/Not set/g)).toHaveLength(2);
     expect(rowOf(out, 'c-USDT').match(/Not set/g)).toHaveLength(1);
-    // A tier with no fee list, or a payout fee kind nothing pays out, is refused at the parse, never read as free.
     const wire = (t: object) => ({
       status: 'configured',
       ownTierId: null,

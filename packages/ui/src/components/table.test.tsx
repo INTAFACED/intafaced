@@ -2,7 +2,6 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { Table, type TableColumn, type TableProps } from './table.js';
 
-// Everything here is TEST DATA written for these tests. None of it is a real market or balance.
 interface Row {
   id: string;
   asset: string;

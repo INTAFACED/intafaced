@@ -1,29 +1,20 @@
-//! The partner's send of an own move to the person's wallet on chain (`OwnMoveDelivery`: the pay-in partner's `deliver`,
-//! `ramps/payin-sim.ts` `payinSimDelivery`), and the chain read that confirms a move's deposit leg
-//! (`OwnMoveDepositReader`, wired by nobody today: every deposit leg stays claimed).
-
 use service_kit::http::{Fetch, HttpRequest};
 use service_kit::json::{self, Json};
 use service_kit::money::Amount;
 
-/// `OwnMoveDelivery`: the partner's send, once per key; the transfer's hash back, or why it did not deliver.
 pub trait Delivery: Send + Sync {
     fn deliver(&self, key: &str, to: &str, asset_id: &str, amount: &str) -> Result<String, String>;
 }
 
-/// `OwnMoveDepositReader`: true only when `tx` is mined and is a transfer from `wallet` to the venue's deposit address
-/// of exactly `amount` of `asset_id`.
 pub trait DepositReader: Send + Sync {
     fn confirmed(&self, tx: &str, wallet: &str, asset_id: &str, amount: Amount) -> bool;
 }
 
-/// `payinSimDelivery`: the TEST partner's delivery at a loopback address, one POST, the transfer's hash back.
 pub struct PayinSimDelivery {
     pub url: String,
     pub fetch: Box<dyn Fetch>,
 }
 
-/// `^0x[0-9a-fA-F]{64}$`.
 fn tx_hash(s: &str) -> bool {
     s.len() == 66 && s.starts_with("0x") && s.bytes().skip(2).all(|b| b.is_ascii_hexdigit())
 }
@@ -66,9 +57,6 @@ impl Delivery for PayinSimDelivery {
     }
 }
 
-/// The send `onrampPartnerFor` gives own moves: none unless `BANK_ONRAMP_PARTNER=payin-sim` with a delivery address. The
-/// stand-in refuses to start outside dev or test, and a delivery address that is not a loopback http(s) base; its
-/// catalogue, page and return checks are the ramps slice's.
 pub fn for_stack(
     setting: Option<&str>,
     deliver_url: Option<&str>,

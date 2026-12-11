@@ -21,7 +21,7 @@ import { VenueRefusalError, type UserVenueAccount, type UserVenueBalance } from 
 import { builderFeeVenueAccount } from '../builder-fee/builder-fee-store.js';
 import type { PreparedActionStore } from './prepared-action-store.js';
 
-export const INTERNAL_EQUITY_CALLERS: ReadonlySet<string> = new Set(['svc-campaigns']);
+const INTERNAL_EQUITY_CALLERS: ReadonlySet<string> = new Set(['svc-campaigns']);
 const USER_ID = /^[A-Za-z0-9_:.@-]{1,128}$/;
 const ASSET = /^[A-Z0-9]{2,12}$/;
 

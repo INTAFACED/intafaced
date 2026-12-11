@@ -1,7 +1,6 @@
 import { defineCopy } from '../../../shared/i18n';
 
 // The trade journal (J-portfolio-19: what I made beside keeping my rules). English source; curly apostrophes on purpose.
-// No venue brand is written here: a venue's name is the one its own status names. Every figure is the venue's own.
 export const journalCopy = defineCopy('trade.journal', {
   explain:
     'Each trade runs from flat to flat on one market. The rules line changes only a trade that broke a rule you set before it: it never guesses a better entry or exit, and never credits a widened stop that happened to win.',
@@ -68,7 +67,6 @@ export const journalCopy = defineCopy('trade.journal', {
   fLimit: 'Daily loss limit',
   fLoss: 'Lost that day when placed',
   none_: '—',
-  // J-charts-desk-20: replaying a closed trade.
   replayThis: 'Replay this trade',
   replayLoading: 'Reading the trade and its bars…',
   replayRefused: 'The replay couldn’t be read: {detail}',

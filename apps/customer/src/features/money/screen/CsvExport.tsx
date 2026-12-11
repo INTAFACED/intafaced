@@ -4,7 +4,6 @@ import { Button } from '@intafaced/ui/lit';
 import { csvFileName } from './activity-csv';
 import { moneyCopy } from './copy';
 
-/** Hands the browser a text file to save, named `name`. */
 function saveText(text: string, name: string) {
   const url = URL.createObjectURL(new Blob([text], { type: 'text/csv;charset=utf-8' }));
   const link = document.createElement('a');
@@ -16,10 +15,6 @@ function saveText(text: string, name: string) {
   window.setTimeout(() => URL.revokeObjectURL(url), 10_000);
 }
 
-/**
- * Export CSV for a list already on screen: the file holds exactly the rows the filters show, made by `make`. With no rows
- * it downloads nothing and says so.
- */
 export function CsvExport({ count, make, kind }: { count: number; make: () => string; kind: 'activity' | 'trades' }) {
   const { t } = moneyCopy.useCopy();
   const [state, setState] = useState<{ said: 'note' | 'done' | 'nothing' | 'failed'; count: number }>({ said: 'note', count: 0 });

@@ -6,8 +6,6 @@ import { OrderActions } from './P2P';
 import type { PersonalPayApi } from './pay-api';
 import type { Trade } from './schemas';
 
-/** J-p2p-01 #7 (P-trade-orders-16): the buyer ticks what they did outside before the order says it was paid. */
-
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 let host: HTMLDivElement;
 let root: Root | null = null;
@@ -84,7 +82,6 @@ describe('Mark payment sent checklist (J-p2p-01 #7)', () => {
     expect(confirm().disabled).toBe(false);
     expect(document.body.textContent).not.toContain('Tick each line to mark the payment sent.');
 
-    // Closing the review and opening it again asks again.
     await act(async () => (document.querySelector('[aria-label="Close dialog"]') as HTMLButtonElement | null)?.click());
     await act(async () => byText('Mark payment sent')[0]!.click());
     const again = [...document.querySelectorAll<HTMLInputElement>('[data-testid="order-paid-checklist"] input[type="checkbox"]')];

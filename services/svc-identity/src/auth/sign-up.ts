@@ -9,9 +9,7 @@ import { ACCOUNT_TYPES } from '@intafaced/contracts/identity-call-schemas';
 
 export type AccountType = (typeof ACCOUNT_TYPES)[number];
 
-/** The oldest age an owner could publish; anything above is not a published rule. */
 const MAX_MIN_AGE = 25;
-/** Region codes that name no country (EU, UN, the pseudo and unknown regions). */
 const NOT_COUNTRIES = new Set(['EU', 'EZ', 'UN', 'QO', 'XA', 'XB', 'ZZ']);
 const REGION_NAMES = new Intl.DisplayNames(['en'], { type: 'region', fallback: 'code' });
 
@@ -45,21 +43,17 @@ export class SignUpError extends Error {
 
 export interface SignUpPolicy {
   readonly minAgeYears?: number | undefined;
-  /** The owner's per-country off switch for sign-up. Blank closes none: sign-up is open where screening allows. */
   readonly closedCountries?: readonly string[] | undefined;
-  /** The KYC document key: the date of birth is kept sealed under it. Null keeps none. */
   readonly birthDateKey?: Buffer | null | undefined;
 }
 
 export interface SignUpDeps extends SignUpPolicy {
   readonly sql: Sql;
-  /** HMAC key for the address identifier and the ticket hash. Same key as the mailed codes. */
   readonly subjectKey: string | undefined;
   readonly now: () => Date;
   readonly log: { warn(obj: Record<string, unknown>, msg: string): void };
 }
 
-/** A proved new address: what `finishSignUp` needs back. Only the browser that entered the code holds the ticket. */
 export interface SignUpTicket {
   readonly flowId: string;
   readonly ticket: string;
@@ -67,29 +61,16 @@ export interface SignUpTicket {
 
 export interface SignUpDetails {
   readonly email: string;
-  /** Left out, one is made; the person can change it in Account. */
   readonly handle?: string | undefined;
   readonly password: string;
-  /** ISO 3166-1 alpha-2 country of residence. */
   readonly country: string;
-  /**
-   * ISO 3166-2 subdivision of residence (`CA-QC`), inside `country`. Required only where a subdivision of that country
-   * is blocked on its own (`hasSubdivisionRows`), because the country alone cannot then say whether the person is served.
-   */
   readonly subdivision?: string | undefined;
-  /** Country of citizenship (ISO 3166-1 alpha-2), or an ISO 3166-2 subdivision. Screened against the sanctions list only. */
   readonly nationality?: string | undefined;
-  /**
-   * The person's own answer: a US citizen, green-card holder or US resident, wherever they live. Required: an unanswered
-   * question is refused (`identity.us_person_unanswered`), never taken as no. Not kept; only read at the door.
-   */
   readonly usPerson?: boolean | undefined;
-  /** `YYYY-MM-DD`. Checked against the owner's minimum age; kept only sealed (`birthDateKey`). */
   readonly dateOfBirth: string;
   readonly accountType: AccountType;
 }
 
-/** The account a sign-up makes. The password hash never leaves the service. */
 export interface SignUpAccount {
   readonly handle: string;
   readonly email: string;
@@ -102,20 +83,17 @@ function intIn(value: number | undefined, min: number, max: number): number | un
   return value;
 }
 
-/** A real ISO 3166-1 alpha-2 country, upper-cased, or undefined. */
 export function countryCode(value: string): string | undefined {
   const code = value.trim().toUpperCase();
   if (!/^[A-Z]{2}$/.test(code) || NOT_COUNTRIES.has(code)) return undefined;
   return REGION_NAMES.of(code) === code ? undefined : code;
 }
 
-/** An ISO 3166-2 subdivision code inside a real country (`CA-ON`), upper-cased, or undefined. Shape only: no subdivision list ships. */
 export function subdivisionCode(value: string): string | undefined {
   const code = value.trim().toUpperCase();
   return isSubdivisionCode(code) && countryCode(regionCodeChain(code)[1]!) ? code : undefined;
 }
 
-/** Whole years between a `YYYY-MM-DD` birth date and `now` (UTC), or undefined for a date that is not real or is in the future. */
 export function ageOn(dateOfBirth: string, now: Date): number | undefined {
   const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dateOfBirth.trim());
   if (!match) return undefined;
@@ -128,22 +106,15 @@ export function ageOn(dateOfBirth: string, now: Date): number | undefined {
   return age;
 }
 
-/** What the sign-up flow keeps of its ticket. */
 export function signUpTicketHash(subjectKey: string, ticket: string): string {
   return createHmac('sha256', subjectKey).update(`signup-ticket:${ticket}`).digest('hex');
 }
 
-/**
- * True while the owner's blocked-countries list is not set (no list, or a placeholder read under fail-closed): the same
- * answer sign-up's country check gets (`identity.screening_unset`), so sign-in refuses exactly when sign-up does
- * (J-identity-22 #1). The screening refusal comes before any region rule in `checkAccess`, so the region asked is moot.
- */
 export function countryListUnset(): boolean {
   const { code } = checkAccess({ module: 'identity', region: 'DE', plane: 'fiat', kycTier: 'none' });
   return code === 'denied.screening_unconfigured' || code === 'denied.screening_fixture';
 }
 
-/** Age, then country and nationality. Throws the first refusal; nothing has been written yet. Exported for its unit test. */
 export function assertEligible(deps: Pick<SignUpDeps, 'minAgeYears' | 'closedCountries'>, input: SignUpDetails, now: Date): string {
   const minAge = intIn(deps.minAgeYears, 1, MAX_MIN_AGE);
   if (minAge === undefined)
@@ -166,16 +137,9 @@ export function assertEligible(deps: Pick<SignUpDeps, 'minAgeYears' | 'closedCou
   const pausedError = () => new SignUpError('Sign-up is paused: the blocked-countries list is not set.', 'identity.screening_unset');
   const blocked = () => new SignUpError('We cannot open accounts for this country right now.', 'identity.region_blocked');
   const closedSet = new Set((deps.closedCountries ?? []).map((c) => c.trim().toUpperCase()));
-  // The owner's sign-up off switch names countries; it covers every subdivision in them.
   const closed = (region: string): boolean => regionCodeChain(region).some((c) => closedSet.has(c));
   const access = (region: string) => checkAccess({ module: 'identity', region, plane: 'fiat', kycTier: 'none' });
 
-  // Where the person lives: both authorities, on the per-country switch (Hyperliquid terms 1.6 (a) and (b)). The
-  // country first, so a paused screening list or a whole-country block answers before anyone is asked for a province.
-  // A country with a subdivision blocked on its own (Ontario in Canada) then needs the subdivision, or the bare
-  // country would let an Ontario resident through.
-  // A region either authority blocks is refused with that block's own reason ("Ontario, Canada is not served at
-  // launch."), so the person reads why; the owner's per-country switch carries none and keeps its general sentence.
   const refused = (decision: { code: string; reason: string }) =>
     paused(decision.code)
       ? pausedError()
@@ -191,9 +155,6 @@ export function assertEligible(deps: Pick<SignUpDeps, 'minAgeYears' | 'closedCou
     if (!residence.allowed) throw refused(residence);
   }
 
-  // The US-person question (a US citizen, green-card holder or US resident, wherever they live), read from the person's
-  // own answer. Unanswered is refused, never taken as no. A yes is refused where the owner's lists block the US; where
-  // they do not, it passes.
   if (typeof input.usPerson !== 'boolean') {
     throw new SignUpError('Answer whether you are a US person before we can open an account.', 'identity.us_person_unanswered');
   }
@@ -208,9 +169,6 @@ export function assertEligible(deps: Pick<SignUpDeps, 'minAgeYears' | 'closedCou
     }
   }
 
-  // Citizenship, wherever the person lives: the owner's sign-up off switch, the per-country switch with the identity
-  // module's rules (business blocks such as the US, OWNER 237), as before, and then the sanctions screening list, which
-  // also reads subdivision rows (1.6 (c)). Serving a US citizen who lives elsewhere would need an owner decision.
   if (nationality) {
     if (closed(nationality)) throw blocked();
     const national = access(nationality);
@@ -223,12 +181,6 @@ export function assertEligible(deps: Pick<SignUpDeps, 'minAgeYears' | 'closedCou
 
 const EXPIRED = 'This sign-up has expired. Enter your email again.';
 
-/**
- * The last step: a proved new address (`openSignUp`, login-code.ts) gives its details and the account is made. Eligibility
- * first (age, country, nationality, US person), then the password; a refusal makes nothing and keeps the ticket, so the
- * person can correct it. `create` inserts the account in the transaction that spends the ticket, so a crash leaves either
- * no account and a usable ticket, or an account and a spent one.
- */
 export async function finishSignUp(
   deps: SignUpDeps,
   { ticket, details: input }: { readonly ticket: SignUpTicket; readonly details: SignUpDetails },
@@ -245,7 +197,6 @@ export async function finishSignUp(
     ticketHash: signUpTicketHash(deps.subjectKey, ticket.ticket),
     subjectHash: flowSubjectHash(deps.subjectKey, email),
   };
-  // Before anything costly: only a browser that proved this address gets its details read or a password hashed.
   await openFlow(deps.sql, held, now);
   const country = assertEligible(deps, input, now);
   const handle = input.handle ?? `trader_${randomBytes(6).toString('hex')}`;
@@ -277,7 +228,6 @@ export async function finishSignUp(
   return { userId, account };
 }
 
-/** Locks the open sign-up this ticket and address belong to, or refuses. Held until the caller's transaction ends. */
 async function openFlow(sql: Queryable, held: { flowId: string; ticketHash: string; subjectHash: string }, now: Date): Promise<void> {
   const rows = await sql<Array<{ status: string; expires_at: Date }>>`
     SELECT status, expires_at FROM auth_flows

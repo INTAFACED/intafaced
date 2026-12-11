@@ -8,7 +8,6 @@ import { afterFee, afterQuoteFee, aboutValue, costRows, feeUsd, limitFor, protec
 import { formatGet } from './cost-format';
 import { fmtUsd } from './deps';
 
-// Each of cost.ts's helpers, as the modules that import it see it, counted: what BuyReview asks for is on record.
 vi.mock('./cost', async (original) => {
   const real = await original<typeof import('./cost')>();
   return Object.fromEntries(Object.entries(real).map(([name, value]) => [name, typeof value === 'function' ? vi.fn(value) : value]));
@@ -20,7 +19,6 @@ describe('feeUsd (#10702: every fee in dollars as well as its own unit)', () => 
     expect(feeUsd('0.1', 'USDC', 'BTC', 'USDC', null)).toBe('0.1');
   });
   it("a fee in the coin is counted at the order's price, rounded up", () => {
-    // 0.00000154 BTC at 64,871.11 = 0.0999015094
     expect(feeUsd('0.00000154', 'BTC', 'BTC', 'USDT', '64871.11')).toBe('0.0999015094');
   });
   it('is unknown without a price, for another asset, or with no fee', () => {
@@ -34,7 +32,6 @@ describe('feeUsd (#10702: every fee in dollars as well as its own unit)', () => 
 
 describe('spreadOf', () => {
   it('is the ask less the bid, and its share of the middle price', () => {
-    // The walk: 64,683.23 and 64,871.11 are 187.88 apart, 0.2900...% of the middle 64,777.17
     const spread = spreadOf('64683.23', '64871.11');
     expect(spread).toMatchObject({ bid: '64683.23', ask: '64871.11', width: '187.88' });
     expect(spread!.ratio.startsWith('0.0029')).toBe(true);
@@ -50,7 +47,6 @@ describe('spreadOf', () => {
 
 describe('protectedTotal', () => {
   it('rounds the most a buyer can pay UP to the cent', () => {
-    // 0.00123 * 65000.123 = 79.95015129 -> 79.96
     expect(protectedTotal('buy', '0.00123', '65000.123')).toBe('79.96');
   });
   it('rounds the least a seller gets DOWN to the cent', () => {
@@ -97,7 +93,6 @@ describe('costRows', () => {
     expect(rows.estimated).toBe('65');
     expect(rows.fee).toEqual({ amount: '0.065', asset: 'USDT', usd: '0.065' });
     expect(rows.get).toEqual({ kind: 'coin', amount: '0.001', afterFee: false });
-    // 0.001 * 65325.001 = 65.325001, plus the 0.065 USDT fee = 65.390001 -> 65.40
     expect(rows.limit).toBe('65.4');
   });
   it('buy with the fee in the coin: shows the amount after the fee', () => {
@@ -106,7 +101,6 @@ describe('costRows', () => {
   });
   it('sell: least you get rounds down and the get line is money after a USDT fee', () => {
     const rows = costRows({ ...base, side: 'sell', preview: { estimatedFee: '0.065', feeAsset: 'USDT', protectionPrice: '64674.999' } });
-    // 64.674999 - 0.065 = 64.609999 -> 64.6
     expect(rows.limit).toBe('64.6');
     expect(rows.get).toEqual({ kind: 'money', amount: '64.935' });
   });
@@ -139,7 +133,6 @@ describe('costRows', () => {
 describe('limitFor (the card and the review dialog share one worst case)', () => {
   it('counts a fee in the paying money, rounding the buy up and the sell down', () => {
     const fee = { estimatedFee: '0.065', feeAsset: 'USDT' };
-    // 0.001 * 64674.999 = 64.674999, less the 0.065 USDT fee = 64.609999 -> 64.6 (the bare protectedTotal says 64.67)
     expect(limitFor('sell', '0.001', { ...fee, protectionPrice: '64674.999' }, 'USDT')).toBe('64.6');
     expect(limitFor('buy', '0.001', { ...fee, protectionPrice: '65325.001' }, 'USDT')).toBe('65.4');
   });
@@ -151,8 +144,6 @@ describe('limitFor (the card and the review dialog share one worst case)', () =>
     const rows = costRows({ side: 'sell', base: '0.001', price: '65000', baseAsset: 'BTC', quoteAsset: 'USDT', preview });
     expect(rows.limit).toBe(limitFor('sell', '0.001', preview, 'USDT'));
   });
-  // Every shape BuyReview draws differently: buy or sell, market (a protection price) or limit (none), a sizing price or
-  // none, a known fee or none, and the changed, error and busy notes. Each takes its figures from costRows alone.
   const market = {
     symbol: 'BTC/USDT',
     base: 'BTC',
@@ -257,7 +248,6 @@ describe('limitFor (the card and the review dialog share one worst case)', () =>
   const bare = { aboutValue, afterFee, afterQuoteFee, limitFor, protectedTotal };
   const shown = (id: string) => document.querySelector(`[data-testid="${id}"]`)?.textContent ?? null;
 
-  /** Draws the dialog and reads what it shows; the spies count only the dialog's own calls. */
   async function draw(review: Parameters<typeof BuyReview>[0]['review'], notes: Pick<Shape, 'message' | 'busy'> = {}) {
     for (const helper of [costRows, ...Object.values(bare)]) vi.mocked(helper).mockClear();
     vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
@@ -410,7 +400,6 @@ describe('limitFor (the card and the review dialog share one worst case)', () =>
       fee: '0.00000154 BTC',
       feeUsd: ' (about $0.0999)',
     });
-    // Unknown sides read as a dash, never a guessed spread.
     const blank = await draw({ draft, preview, price: '64871.11', bid: null, ask: '64871.11', changed: false });
     expect(blank.seen).toMatchObject({ bid: '—', ask: '$64,871.11', spread: '—' });
   });
@@ -424,7 +413,6 @@ describe('sell review figures (the card and the dialog read the same costRows)',
     expect(rows.get).toEqual({ kind: 'money', amount: '1299.674025' });
   });
   it('has the least the seller gets, after the fee, rounded down to the cent', () => {
-    // 0.5 * 2588.94 = 1294.47, less 1.300975 = 1293.169025 -> 1293.16
     expect(rows.limit).toBe('1293.16');
   });
 });

@@ -76,7 +76,6 @@ async function app(
     law?: AccrualTierLaw;
     ledger?: MemoryLedger | undefined;
     frozen?: ReadonlySet<string>;
-    /** Account status per user; anyone unlisted is active. `null` is an unknown user. */
     accounts?: Record<string, 'active' | 'frozen' | 'closed' | null>;
     seed?: boolean;
     depth?: number | undefined;
@@ -113,8 +112,6 @@ describe('S2S producer payout — accrued commission through ledger-client', () 
   it(
     'the booted service serves this door beside accrue (not a second copy, one JSON parser)',
     async () => {
-      // index.ts as it starts with a published law and depth but no LEDGER_URL: the start listens (a second JSON parser
-      // would have thrown before it), payout answers its own refusals, and accrue answers on the same app.
       const { app: booted } = await bootIdentity({
         LEDGER_URL: undefined,
         IDENTITY_PARTNER_PROGRAMME_DEPTH: '5',
@@ -227,7 +224,6 @@ describe('S2S producer payout — accrued commission through ledger-client', () 
     await f.close();
   });
 
-  // #4689: the programme's freeze is not the account's. A frozen, closed or unknown account takes no credit.
   for (const status of ['frozen', 'closed', null] as const) {
     it(`412 beneficiary account ${status ?? 'unknown'} — nothing posted, no balance moves`, async () => {
       const { f, ledger } = await app({ law: PUBLISHED, accounts: { [BENE]: status } });

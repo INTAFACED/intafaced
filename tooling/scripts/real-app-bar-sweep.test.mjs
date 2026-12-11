@@ -1,15 +1,10 @@
-// A chart sweep is indexed by loaded bar the same way whether or not the live feed appends a bar during it
-// (apps/customer/tests/real-app/bar-sweep.mjs `indexSweep`). Failure it prevents: #8589, run 43781915407 on `e2c0b251`,
-// J-charts-desk-06 #1 refused "the chart moved during the sweep: {"from":-2.84e-14,"to":216,"loaded":211,…} then
-// {…"loaded":212}" when a 15-minute bar formed mid-sweep, though no swept bar had moved. Every value here is fake.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { indexSweep } from '../../apps/customer/tests/real-app/bar-sweep.mjs';
 
-const BAR = 15 * 60; // seconds
+const BAR = 15 * 60;
 const T0 = 1_763_000_000 - (1_763_000_000 % BAR);
 const at = (i) => T0 + i * BAR;
-/** The view of `loaded` bars from bar `drop` on, at the #8589 run's edges. */
 const view = (loaded, { from = -2.84e-14, to = 216, drop = 0 } = {}) => ({
   from,
   to,
@@ -17,7 +12,6 @@ const view = (loaded, { from = -2.84e-14, to = 216, drop = 0 } = {}) => ({
   firstAt: at(drop) * 1000,
   lastAt: at(drop + loaded - 1) * 1000,
 });
-/** Bars `a..b` as a sweep finds them, 6 pixels each. */
 const swept = (a, b) => Array.from({ length: b - a + 1 }, (_, k) => ({ time: at(a + k), min: k * 6, max: k * 6 + 5 }));
 
 test('#8589: a bar appended mid-sweep, before the sweep reached it, keeps every index', () => {

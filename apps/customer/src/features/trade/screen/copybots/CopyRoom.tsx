@@ -24,7 +24,6 @@ import { localeDate } from '@intafaced/i18n/display';
 
 type TabId = 'leaders' | 'futures' | 'spot' | 'bots' | 'signal' | 'leaderboard' | 'follows' | 'lead' | 'rules';
 const TABS: readonly TabId[] = ['leaders', 'futures', 'spot', 'bots', 'signal', 'leaderboard', 'follows', 'lead', 'rules'];
-/** The directory tabs and the market each one lists. Leaders lists every market. */
 const TAB_MODE: Partial<Record<TabId, LeaderMode | null>> = {
   leaders: null,
   futures: 'futures',
@@ -33,7 +32,6 @@ const TAB_MODE: Partial<Record<TabId, LeaderMode | null>> = {
   signal: 'signal',
 };
 
-/** `/trade/copy/<leaderRef>` is a leader's own page. */
 function leaderRefOf(pathname: string): string | null {
   const match = /^\/trade\/copy\/([^/]+)\/?$/.exec(pathname);
   if (!match || match[1] === 'following') return null;
@@ -44,8 +42,6 @@ function leaderRefOf(pathname: string): string | null {
   }
 }
 
-/** Who the follow wizard starts with: a typed leader ID, or a listed leader picked from the directory or their page. */
-/** A venue market's symbol (BASE-QUOTE), not the TEST book's (BASE/QUOTE). */
 const isVenueMarket = (symbol: string) => /^[A-Z0-9]+-[A-Z0-9]+$/i.test(symbol);
 
 type WizardStart = { open: boolean; leader: string; listed: LeaderRow | null };
@@ -55,7 +51,6 @@ export function CopyRoom({ path }: { path: string }) {
   const leaderRef = leaderRefOf(new URL(path, 'http://x').pathname);
   const transport = useApi();
   const { session } = useSession();
-  // Venue mode (the user-venue door on): a follow is on the person's own venue account (J-copy-bots-otc-01 #7 #8).
   const venueMode = useVenueMode();
   const api = useMemo(() => createRoomApi(transport), [transport]);
   const tradeApi = useMemo(() => createTradeApi(transport), [transport]);
@@ -68,8 +63,6 @@ export function CopyRoom({ path }: { path: string }) {
   const desk = useLive((signal) => api.copyDesk(signal), 'copy-desk', 30_000);
   const follows = useLive((signal) => api.follows(signal), `copy-follows:${session ? 'in' : 'out'}`, 15_000);
   const pauses = useLive((signal) => api.platformPauses(signal), 'copy-platform-pauses', 15_000);
-  // What the platform has paused that touches copying (CB-ops-03): a halted symbol for everyone, a paused lead for its
-  // followers. Said in words; what the follower holds stays as it is.
   const pausedNotes = [
     ...(pauses.data?.symbols ?? []).map((symbol) => `Copying on ${symbol} is paused by the platform.`),
     ...(follows.data ?? [])
@@ -95,7 +88,6 @@ export function CopyRoom({ path }: { path: string }) {
     const pending = guard.pending;
     if (!pending) return;
     if (pending.kind !== 'copy') {
-      // Another room's unconfirmed request: only its own room can settle it, so nothing is cleared here.
       setVerdict(t('That request belongs to the spot desk or another room. Check it there; it stays locked until then.'));
       return;
     }
@@ -110,8 +102,6 @@ export function CopyRoom({ path }: { path: string }) {
     if (pending.id.startsWith('follow:')) {
       const leader = pending.id.slice('follow:'.length, pending.id.lastIndexOf(':'));
       const sentAt = Number(pending.id.slice(pending.id.lastIndexOf(':') + 1));
-      // A leader typed by ID who turns out to be listed comes back named by its public ref only, so such a follow is
-      // matched by being created after the request was sent (a minute's allowance for the two clocks).
       const found = fresh.data.some(
         (f) =>
           ['ACTIVE', 'PAUSED'].includes(f.relationshipState.toUpperCase()) &&
@@ -182,13 +172,10 @@ export function CopyRoom({ path }: { path: string }) {
     follows.reload();
     navigate('/trade/copy?tab=follows', true);
   };
-  // A leader is copied on the venue when the venue door is on and the leader trades a venue market (venue symbols are
-  // BASE-QUOTE, the TEST book's BASE/QUOTE); any other follow keeps the existing wizard (J-copy-bots-otc-03's follows).
   const onVenue = venueMode.mode === 'on' && wizard.listed !== null && wizard.listed.assets.some(isVenueMarket);
   const wizardNode =
     venueMode.mode === 'on' && onVenue ? (
       <VenueFrame mode={venueMode}>
-        {/* Mounted while open: each opening starts a new request (its own key and agent account id). */}
         {wizard.open ? (
           <VenueFollowWizard
             open={wizard.open}
@@ -259,7 +246,6 @@ export function CopyRoom({ path }: { path: string }) {
       }
       actions={
         <>
-          {/* The directory is the main way in; a leader's code is for someone who was given one. */}
           <Button tone="primary" onClick={() => setTab('leaders')}>
             {t('Find a leader')}
           </Button>

@@ -3,10 +3,6 @@ import type { Part } from '@/lib/part';
 import { PartFailed } from '../part-failed';
 import '../desk.css';
 
-/**
- * Card fraud risk (BK-cops-09; J-bank-12 #5): a labelled preview over TEST rows. No fraud engine exists, so no
- * authorisation carries a score, no block threshold is set and automatic blocking is unavailable.
- */
 const words = (s: string) => s.replaceAll('_', ' ');
 
 export function FraudPreviewDesk({ read }: { read: Part<FraudPreview> }) {

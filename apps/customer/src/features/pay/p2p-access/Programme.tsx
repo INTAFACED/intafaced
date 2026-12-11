@@ -5,7 +5,6 @@ import { payCopy, PayCopy } from '../copy';
 import type { PersonalPayApi } from '../pay-api';
 import { Field, PayDetails, PayNotice, PaySection, PayState, ReviewedAction } from '../volt/parts';
 
-/** The person's own P2P trading programme: its standing, leaving or applying again, and P2P API eligibility. */
 export function TradingProgramme({ pay, userId }: { pay: PersonalPayApi; userId: string | null }) {
   const [reason, setReason] = useState('');
   const standing = useResource((signal) => pay.standing(signal), `pay:p2p-standing:${userId}`);

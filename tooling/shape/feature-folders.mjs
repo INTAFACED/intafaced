@@ -40,10 +40,6 @@ const WAITING = JSON.parse(readFileSync(join(ROOT, 'tooling/shape/waiting-screen
 const CODE = /\.(?:[cm]?[jt]sx?|css|html)$/u;
 const TEXT = /\.(?:[cm]?[jt]sx?|css|html|jsonc?|md|ya?ml|sh)$/u;
 const EXT = ['.ts', '.tsx', '.mts', '.js', '.jsx', '.mjs', '.cjs', '.css', '.json'];
-// Files that record the past: a changed journey test voids its proof, a CI fixture is a recorded diff, the reach map is
-// built from main's own runs (journey-reach-map.mjs checks it against them), and the 90-day list names a renamed test
-// under the name it was caught by (test-catches.mjs, regenerated, never edited). This script and its test name folders as
-// examples: rewriting them turned the test's own case into one that proves nothing.
 const KEEP = [
   /^apps\/customer\/tests\/real-app\/J-[^/]+\.pw\.mjs$/u,
   /^tooling\/ci\/fixtures\//u,
@@ -52,7 +48,6 @@ const KEEP = [
   /^tooling\/shape\/feature-folders(?:\.test)?\.mjs$/u,
 ];
 
-/** The moves: [from, to] folder pairs, one per screen folder not waiting. */
 export function movesOf(files, waiting = WAITING) {
   const ids = [...new Set(files.map((f) => f.startsWith(`${SCREENS}/`) && f.slice(SCREENS.length + 1).split('/')))]
     .filter((p) => p && p.length > 1)
@@ -63,16 +58,13 @@ export function movesOf(files, waiting = WAITING) {
     .map((id) => [`${SCREENS}/${id}`, `${FEATURES}/${id}/screen`]);
 }
 
-/** Where a repository path stands after the moves. */
 export function moved(moves, p) {
   for (const [from, to] of moves) if (p === from || p.startsWith(`${from}/`)) return to + p.slice(from.length);
   return p;
 }
 
-/** Rewrites the relative paths in one file's text: `file` is where it stood, `files` the tracked files before. */
 export function rewriteRelative(text, file, moves, known) {
   const now = moved(moves, file);
-  /** The spec read from where the file stood, written from where it stands, or undefined when it names nothing known. */
   const respec = (spec) => {
     const target = posix.normalize(posix.join(posix.dirname(file), spec)).replace(/\/$/u, '');
     if (!known(target)) return undefined;
@@ -83,30 +75,22 @@ export function rewriteRelative(text, file, moves, known) {
     if (spec.endsWith('/') && !rel.endsWith('/')) rel += '/';
     return rel;
   };
-  return (
-    text
-      .replace(/(['"`])(\.{1,2}\/[^'"`\n$?#]*)([?#][^'"`\n]*)?\1/gu, (whole, q, spec, query = '') => {
-        const rel = respec(spec);
-        return rel === undefined ? whole : `${q}${rel}${query}${q}`;
-      })
-      // A template's folder before its first `${` (`../../packages/ui/src/lit/${sheet}`).
-      .replace(/`(\.{1,2}\/[^`\n$?#]*\/)\$\{/gu, (whole, spec) => {
-        const rel = respec(spec);
-        return rel === undefined ? whole : `\`${rel}\${`;
-      })
-  );
+  return text
+    .replace(/(['"`])(\.{1,2}\/[^'"`\n$?#]*)([?#][^'"`\n]*)?\1/gu, (whole, q, spec, query = '') => {
+      const rel = respec(spec);
+      return rel === undefined ? whole : `${q}${rel}${query}${q}`;
+    })
+    .replace(/`(\.{1,2}\/[^`\n$?#]*\/)\$\{/gu, (whole, spec) => {
+      const rel = respec(spec);
+      return rel === undefined ? whole : `\`${rel}\${`;
+    });
 }
 
-/**
- * Rewrites the paths that name a moved folder from the app's `src/` or above: `apps/customer/src/screens/<id>`,
- * `src/screens/<id>`, `screens/<id>` (a comment, a glob, a list of folders), and each written in a regular expression
- * (`screens\/<id>`), so a rule or a check keyed by the old folder still reaches the files it reached.
- */
 export function rewriteRepoPaths(text, moves) {
   let out = text;
   for (const [from, to] of moves) {
-    const old = from.slice(SRC.length); // screens/<id>
-    const now = to.slice(SRC.length); // features/<id>/screen
+    const old = from.slice(SRC.length);
+    const now = to.slice(SRC.length);
     for (const sep of ['/', '\\/']) {
       const at = old
         .split('/')

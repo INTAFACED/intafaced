@@ -31,11 +31,6 @@ import {
   type VenueShareRow,
 } from './venue-fee-share.js';
 
-/**
- * The lead's share of our builder fee on a copied venue fill (J-copy-bots-otc-06 #1 #3), against the in-memory ledger and
- * an in-memory store with the SQL store's rules. TEST amounts only. Whose funds are stranded if a run stops exactly here?
- * Each test that crashes a run proves nobody's: every leg is ours, and the next run finishes it under the same keys.
- */
 const a = parseAmount;
 const VENUE = 'test-venue-sim';
 const OWNER = '0x00000000000000000000000000000000000000f1';
@@ -53,7 +48,6 @@ const LAW: CopyFeeShareLaw = {
   decayShareBps: 2500,
 };
 
-/** What the SQL store keeps, in memory, with its rules: one row per fill id, the cap counted with the row, one plan per claim. */
 class MemoryStore implements VenueFeeShareStore {
   rows = new Map<string, VenueShareRow & { settled: boolean; skipped: FeeShareAttribution['skippedReason']; oweTx: string | null }>();
   plans = new Map<string, FundPlan & { tx: string | null }>();
@@ -217,7 +211,6 @@ const oweKey = (c: VenueCopyFill) =>
 const rowOf = (c: VenueCopyFill) => store.rows.get(venueFeeShareRowId(VENUE, ACCOUNT, c.fill.fillId))!;
 const txsOf = (reason: string) => ledger.journal().filter((t) => t.reason === reason);
 
-/** The invariant: what the ledger says we owe the lead is exactly the settled shares in the fee-share history. */
 async function expectLedgerMatchesHistory() {
   const settled = [...store.rows.values()].filter((r) => r.settled);
   expect(await owedTo()).toBe(settled.reduce((s, r) => s + r.amount, 0n));
@@ -225,7 +218,6 @@ async function expectLedgerMatchesHistory() {
     const tx = await ledger.getTxByKey(venueFeeShareOweKey(r));
     expect(tx?.id).toBe(r.oweTx);
   }
-  // Nothing is set aside past a claim, and nothing is owed past what was set aside.
   for (const p of store.plans.values()) expect(p.amount <= p.claimAmount).toBe(true);
   const fundedTotal = [...store.plans.values()].filter((p) => p.status === 'posted').reduce((s, p) => s + p.amount, 0n);
   expect((await budget()) + (await owedTo())).toBe(fundedTotal);
@@ -238,13 +230,11 @@ describe('runVenueFeeShares', () => {
     await claim('claim-1', '0.0009');
     const run = await runVenueFeeShares(deps());
     expect(run).toEqual({ status: 'ran', recorded: 1, earnNotBooked: 0, killed: 0, funded: 1, claimNotBooked: 0, owed: 1, budgetShort: 0 });
-    // 12.34% of 0.0009, floored at 18 places.
     const share = a('0.00011106');
     expect(rowOf(c)).toMatchObject({ amount: share, feeEarned: a('0.0009'), appliedShareBps: 1234, settled: true, claimId: 'claim-1' });
     const owe = await ledger.getTxByKey(oweKey(c));
     expect(owe?.reason).toBe('trade.fee_share.owed');
     expect(owe?.idempotencyKey).toBe(`fee-share:builder-fee:${VENUE}:${ACCOUNT}:sim-fill-1:lead-trader:${LEADER}`);
-    // Only our own accounts move: the venue's budget and what we owe the lead. The follower has no entry anywhere.
     const fund = await ledger.getTxByKey(venueFeeShareFundKey(VENUE, 'claim-1'));
     for (const tx of [owe!, fund!]) for (const e of tx.entries) expect(e.accountId).not.toContain(FOLLOWER);
     expect(await owedTo()).toBe(share);
@@ -288,7 +278,6 @@ describe('runVenueFeeShares', () => {
     let run = await runVenueFeeShares(deps());
     expect(run).toMatchObject({ recorded: 0, earnNotBooked: 1, owed: 0 });
     expect(store.rows.size).toBe(0);
-    // Booked at another amount than the venue reports: still not ours to share.
     await ledger.post(
       recipes.builderFeeEarn({
         venueId: VENUE,
@@ -301,7 +290,6 @@ describe('runVenueFeeShares', () => {
     );
     run = await runVenueFeeShares(deps());
     expect(run).toMatchObject({ recorded: 0, earnNotBooked: 1 });
-    // The venue's own figure and the Earn agree once read again: recorded and owed.
     fills = [];
     const same = copyFill('sim-fill-1', '0.0008');
     run = await runVenueFeeShares(deps());
@@ -327,9 +315,7 @@ describe('runVenueFeeShares', () => {
     expect(run).toMatchObject({ recorded: 1, funded: 0, claimNotBooked: 1, owed: 0 });
     expect(rowOf(c)).toMatchObject({ settled: false, claimId: null });
     expect(await owedTo()).toBe(0n);
-    // No claim reader at all (an adapter that reads none): the same, recorded and waiting.
     expect(await runVenueFeeShares(deps({ claims: null }))).toMatchObject({ funded: 0, owed: 0 });
-    // Collected: set aside and owed on the next run.
     await ledger.post(recipes.builderFeeReceive({ venueId: VENUE, claimId: 'claim-1', assetId: 'USDC', amount: a('0.0009') }));
     expect(await runVenueFeeShares(deps())).toMatchObject({ funded: 1, owed: 1 });
     await expectLedgerMatchesHistory();
@@ -340,7 +326,6 @@ describe('runVenueFeeShares', () => {
     const f2 = copyFill('sim-fill-2', '0.0009');
     const late = copyFill('sim-fill-3', '0.0009', { filledAt: new Date(T0.getTime() + 7_200_000) });
     for (const c of [f1, f2, late]) await earn(c);
-    // Covers one share and a part of the second: only the first is set aside. The third was filled after the claim.
     await claim('claim-1', '0.00015');
     let run = await runVenueFeeShares(deps());
     expect(run).toMatchObject({ recorded: 3, funded: 1, owed: 1 });

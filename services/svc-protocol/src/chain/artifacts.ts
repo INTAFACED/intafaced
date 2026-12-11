@@ -114,7 +114,7 @@ export interface ContractArtifact {
   readonly immutableReferences?: Readonly<Record<string, ReadonlyArray<{ start: number; length: number }>>>;
 }
 
-export class MissingArtifactError extends Error {
+class MissingArtifactError extends Error {
   constructor(name: string, cause: unknown) {
     super(
       `No compiled artefact for ${name}. Run \`pnpm --filter @intafaced/svc-protocol contracts:build\`. ` +

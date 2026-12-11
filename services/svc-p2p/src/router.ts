@@ -91,89 +91,32 @@ import {
 } from '@intafaced/contracts/p2p-disputes-procedures';
 
 export type P2pRouterOptions = {
-  /** Natural-person ids from `P2P_MODERATOR_USER_IDS`. Empty = unconfigured. */
   moderatorUserIds?: readonly string[];
-  /**
-   * Offer ceilings by merchant standing (TRK-p2p.merchants Stage 2).
-   * Unset / empty = unlimited = pre-Stage-2 behaviour. Never invent magnitudes.
-   */
   offerLimits?: OfferLimitPolicy;
-  /** Firm block/RFQ desk (PTX-M12). Unset → quote/accept/expire refuse as unwired. */
   blockRfq?: BlockRfqService;
-  /** Identity action-bound approval. Unset → refuse-closed (no invented second person). */
   approvals?: ActionApprovalConsumer;
-  /**
-   * `local-test` lets `offers.create` run. Anything else keeps today's refusal.
-   * This is not owner KMS: health still reports `instrumentKmsConfigured: false`.
-   */
   instrumentKeyProvider?: 'none' | 'local-test';
-  /**
-   * Public handle and member-since from identity. Unset → reputation.get names
-   * `p2p.public_profile_unwired` and returns nulls. Never a made-up handle.
-   */
   publicProfile?: PublicProfileLookup;
-  /**
-   * Fan-out for a new chat message. Unset → the message is stored and the
-   * response names `p2p.chat_notify_unwired`. svc-notify is a different service.
-   */
   chatNotify?: {
     messageSent(input: { tradeId: string; messageId: string; senderId: string; recipientIds: string[] }): Promise<void>;
   };
-  /** Operator offer and trade reads. Unset → those procedures refuse rather than reading nothing and calling it empty. */
   opsReads?: OpsReads;
-  /**
-   * When true, disputes.resolve consumes a p2p.dispute_resolve approval in the
-   * ruling transaction. Default false: one moderator, fourEyes false on the row.
-   * Turning this on is a lead policy decision. This service does not turn it on.
-   */
   disputeResolveRequiresApproval?: boolean;
-  /**
-   * What a person needs before taking an ad: confirmed contact
-   * (`take-eligibility.ts`). Unset → every take refuses
-   * `p2p.take_gate_unwired`; a missing gate never means "no checks".
-   */
   takeGate?: TakeGate;
-  /**
-   * P-trade-orders-07: the fresh passkey or authenticator confirmation a take
-   * needs (`take-step-up.ts`). Unset → every take refuses `auth.step_up_failed`;
-   * a missing wire never means "no confirmation needed".
-   */
   takeStepUp?: TakeStepUp;
-  /** P-trade-orders-07 and -16: the seller's fresh confirmation of a release. Unset refuses every release. */
   releaseStepUp?: ReleaseStepUp;
-  /** P-ads-merchant-18: the person's fresh confirmation of a payment-method change. Unset refuses every change. */
   instrumentStepUp?: InstrumentStepUp;
-  /** RC-p2p-02: the contract escrow's owner values and svc-protocol reader. Unset: every contract order refuses by name. */
   contractEscrow?: ContractEscrowSetting;
 };
 
-/**
- * svc-p2p's API (§6.2).
- *
- * Money crosses this boundary as **decimal strings**, in and out. `parseAmount`
- * at the edge, `formatAmount` on the way back, `Amount` (scaled bigint) in
- * between. A JS number never touches a P2P amount — including the fiat leg,
- * where a rounding error is a payment the counterparty can refuse.
- *
- * Every P2P procedure starts with `scopedProcedure(..., { module: 'p2p' })`,
- * which checks the scope AND runs the jurisdiction matrix (§7). The router
- * then applies the merchant API gate to identity-issued key traffic: sessions
- * keep ordinary P2P access, while a key must belong to an approved merchant.
- * P2P is custodial on the Fiat Plane — the platform holds the escrowed asset —
- * so §22 puts it behind tiered verification.
- */
-
-/** Decimal string on the wire. Rejects anything a float could have mangled. */
 const amountString = z.string().regex(/^\d+(\.\d{1,18})?$/, 'amounts are unsigned decimal strings with at most 18dp');
 
-/** P-ads-merchant-08: a person's presence, as the console shows it. */
 const presentPresence = (presence: Presence): ProcedureOutput<typeof P2P_MERCHANTS_PRESENCE> => ({
   ...presence,
   nextChangeAt: presence.nextChangeAt ? presence.nextChangeAt.toISOString() : null,
   updatedAt: presence.updatedAt ? presence.updatedAt.toISOString() : null,
 });
 
-/** A take sized in the coin (`amount`) or in the ad's fiat (`fiatAmount`): exactly one. */
 const takeAmountOf = (input: { amount?: string; fiatAmount?: string }): { amount: Amount } | { fiatAmount: Amount } =>
   input.amount !== undefined ? { amount: parseAmount(input.amount) } : { fiatAmount: parseAmount(input.fiatAmount!) };
 
@@ -215,32 +158,18 @@ const blockQuoteOutput = z.object({
 type OfferOut = z.infer<typeof P2P_OFFER>;
 type TradeOut = z.infer<typeof P2P_TRADE>;
 
-/**
- * Map a service error onto a tRPC code.
- *
- * `p2p.trade_terminal` is deliberately CONFLICT and not BAD_REQUEST: a second
- * release attempt is not a malformed request, it is a request that arrived
- * after the escrow already reached a terminal state, and a client retrying a
- * timed-out call needs to be able to tell those apart.
- */
 function toTrpcError(err: unknown): TRPCError {
-  // Procedures throw TRPCError deliberately (L2-7 party filter on trades.get /
-  // disputes.get → NOT_FOUND, not FORBIDDEN). `guard` funnels every throw
-  // through this mapper; re-wrapping those would turn a clean NOT_FOUND into
-  // INTERNAL_SERVER_ERROR and undo the IDOR shape the caller is meant to see.
   if (err instanceof TRPCError) return err;
 
   if (err instanceof ActionApprovalConsumeError) {
     return new TRPCError({ code: 'PRECONDITION_FAILED', message: err.message, cause: err });
   }
 
-  // Confirm the order again: nothing was reserved or locked. Unverifiable is the deployment's, not the person's.
   if (err instanceof TakeStepUpError) {
     const code = err.code === 'p2p.step_up_unverifiable' ? 'PRECONDITION_FAILED' : 'FORBIDDEN';
     return new TRPCError({ code, message: err.message, cause: err });
   }
 
-  // P-ads-merchant-01: accept the terms (the form opens them), read the current version, or the owner has not published one.
   if (err instanceof AdvertiserTermsError) {
     const code =
       err.code === 'p2p.terms_not_accepted' ? 'FORBIDDEN' : err.code === 'p2p.terms_version_stale' ? 'CONFLICT' : 'PRECONDITION_FAILED';
@@ -249,10 +178,8 @@ function toTrpcError(err: unknown): TRPCError {
 
   if (err instanceof TakeGateError) {
     switch (err.code) {
-      // The person can fix this themself: confirm the address.
       case 'p2p.contact_required':
         return new TRPCError({ code: 'FORBIDDEN', message: err.message, cause: err });
-      // The deployment, not the caller: no gate installed or an unreachable identity service.
       default:
         return new TRPCError({ code: 'PRECONDITION_FAILED', message: err.message, cause: err });
     }
@@ -261,14 +188,9 @@ function toTrpcError(err: unknown): TRPCError {
   if (err instanceof InstrumentError) {
     switch (err.code) {
       case 'p2p.instrument_not_found':
-        // EVERY refusal to disclose lands here, whatever the real reason.
-        // "This exists but is not yours" tells a stranger that a trade with
-        // that id exists and that its seller has an account on file, which is
-        // the first half of the thing they were trying to learn.
         return new TRPCError({ code: 'NOT_FOUND', message: err.message, cause: err });
       case 'p2p.instrument_slot_taken':
         return new TRPCError({ code: 'CONFLICT', message: err.message, cause: err });
-      // P-ads-merchant-18: no verified legal name to check against yet, or identity could not answer.
       case 'p2p.holder_name_unverified':
         return new TRPCError({ code: 'FORBIDDEN', message: err.message, cause: err });
       case 'p2p.holder_name_unverifiable':
@@ -280,11 +202,6 @@ function toTrpcError(err: unknown): TRPCError {
       case 'p2p.purge_snapshots_limit_unset':
         return new TRPCError({ code: 'PRECONDITION_FAILED', message: err.message, cause: err });
       case 'p2p.take_refused':
-        // ONE code, ONE message, for every reason a take could not name a
-        // payment destination. `BAD_REQUEST` and not `NOT_FOUND`, because the
-        // caller genuinely can fix it — by taking with a method the offer can
-        // complete — and because the response must be identical whichever of
-        // the reasons applied. See `TAKE_REFUSED_MESSAGE`.
         return new TRPCError({ code: 'BAD_REQUEST', message: err.message, cause: err });
       default:
         return new TRPCError({ code: 'BAD_REQUEST', message: err.message, cause: err });
@@ -332,24 +249,15 @@ function toTrpcError(err: unknown): TRPCError {
       case 'p2p.self_trade':
       case 'p2p.trading_disabled':
       case 'p2p.not_a_moderator':
-      // P-ads-merchant-19: the buyer writes the payment note; only the seller reports a remark in it.
       case 'p2p.remark_not_payee':
       case 'p2p.blocked':
       case 'p2p.contact_self':
-      // Support never decides their own appeal.
       case 'p2p.appeal_self_decision':
       case 'p2p.requirement_not_met':
         return new TRPCError({ code: 'FORBIDDEN', message: err.message, cause: err });
-      // Not a client auth mistake — the deployment has no human who can rule.
-      // PRECONDITION_FAILED so an operator dash can alarm on the code, not on
-      // a generic FORBIDDEN that looks like a missing scope on the caller.
       case 'p2p.moderation_unreachable':
-      // Identity did not name the other side just now: never a made-up handle, never an untyped failure.
       case 'p2p.public_profile_unavailable':
       case 'p2p.chat_thread_unset':
-      // Instruments are jsonb at rest. Live offers stay refuse-closed until
-      // OWNER KMS is wired. PRECONDITION_FAILED so an operator dash can alarm
-      // on the code, not on a generic BAD_REQUEST that looks like a typo.
       case 'p2p.chat_attachment_unwired':
       case 'p2p.chat_list_limit_unset':
       case 'p2p.instrument_kms_required':
@@ -386,37 +294,24 @@ function toTrpcError(err: unknown): TRPCError {
       case 'p2p.invalid_security_change_lock':
       case 'p2p.security_change_lock_unwired':
       case 'p2p.review_list_limit_unset':
-      // No bank rail is wired, or it does not validate this method: nothing was checked and nothing moved.
       case 'rail.bank':
       case 'p2p.method_not_rail_validated':
-      // P-trade-orders-19: the seller's cancellation request waits for the founders' decision.
       case 'p2p.owner_decision_pending':
-      // #4689: identity could not say whether the ad's maker may trade; nothing was reserved, and a retry may pass.
       case 'p2p.counterparty_unverifiable':
         return new TRPCError({ code: 'PRECONDITION_FAILED', message: err.message, cause: err });
       case 'p2p.merchant_not_found':
-      // P-ads-merchant-07: a private ad without a link to it reads as not there to everyone but its maker.
       case 'p2p.offer_private':
         return new TRPCError({ code: 'NOT_FOUND', message: err.message, cause: err });
-      // The caller can fix these: earn the record, or supply a reason. Not a
-      // permission problem, so not FORBIDDEN — that would send an applicant
-      // looking for a scope they already have.
       case 'p2p.merchant_ineligible':
       case 'p2p.merchant_reason_required':
       case 'p2p.quote_mismatch':
-      // P-ads-merchant-05: the person changes the terms and posts again.
       case 'p2p.content_rule_violation':
-      // P-ads-merchant-12: the person meets the fiat's posting thresholds, which the checklist shows.
       case 'p2p.posting_threshold_not_met':
       case 'p2p.methods_over_cap':
-      // P-ads-merchant-08: a presence schedule that is not a valid week; a bulk action naming no ads or too many.
       case 'p2p.schedule_invalid':
       case 'p2p.bulk_scope_invalid':
-      // P-trade-orders-19: a cancel reason from the other side's list.
       case 'p2p.cancel_reason_invalid':
         return new TRPCError({ code: 'BAD_REQUEST', message: err.message, cause: err });
-      // State, not permission and not a typo: the row is real and the move is
-      // wrong for where it currently stands.
       case 'p2p.merchant_exists':
       case 'p2p.merchant_transition_invalid':
         return new TRPCError({ code: 'CONFLICT', message: err.message, cause: err });
@@ -425,55 +320,34 @@ function toTrpcError(err: unknown): TRPCError {
       case 'p2p.dispute_already_resolved':
       case 'p2p.dispute_resolve_approval_consumed':
       case 'p2p.trade_exists':
-      // The quote's window passed, or its price or fee moved: ask for a new quote.
       case 'p2p.quote_expired':
       case 'p2p.quote_changed':
-      // Too many ongoing orders: one has to finish first. The error data lists them and the soonest deadline.
       case 'p2p.active_order_cap':
-      // Buying is paused after too many cancelled orders; the error data says until when.
       case 'p2p.buying_restricted':
-      // P-ads-merchant-06: an ad with open orders closes once they finish (the error data counts them).
       case 'p2p.offer_has_open_trades':
-      // P-ads-merchant-08: the ad's maker is away; it takes orders again in their hours (the error data says when).
       case 'p2p.maker_offline':
-      // #4689: the ad's maker may not trade (frozen, closed or unknown); nothing was reserved.
       case 'p2p.counterparty_unavailable':
-      // P-ads-merchant-07: a share link that ended or was withdrawn; the person asks the maker for a new one.
       case 'p2p.share_link_expired':
       case 'p2p.share_link_revoked':
-      // A reminder before the wait has passed (the error data says when it may go), or past the owner's count.
       case 'p2p.remind_too_early':
       case 'p2p.remind_rate_limited':
-      // One amount report per order: more goes to the dispute.
       case 'p2p.mismatch_report_exists':
-      // The bank rail's payment does not match the order: an exception row waits for a person; nothing was released.
       case 'p2p.rail_mismatch':
-      // Selling into a buy ad from a balance that falls short: nothing was held; the error data says by how much.
       case 'p2p.insufficient_balance':
-      // A sell ad whose maker holds less than it offers: the order was voided and nothing is held.
       case 'p2p.offer_unfunded':
       case 'p2p.idempotency_conflict':
       case 'p2p.idempotency_in_progress':
       case 'p2p.erase_blocked':
-      // CONFLICT and not INTERNAL_SERVER_ERROR: nothing failed. The erase ran
-      // out of a database it could honestly report on, wrote nothing, and the
-      // caller can simply ask again — which is what a conflict is.
       case 'p2p.erase_raced':
       case 'p2p.appeal_used':
-      // P-trade-orders-21: an appeal is decided once.
       case 'p2p.appeal_decided':
-      // P-ads-merchant-22: a block waits until no order between the pair is open.
       case 'p2p.block_open_order':
       case 'p2p.review_exists':
-      // P-ads-merchant-18: the method is the last payable one of an active sell ad; the person confirms pausing them.
       case 'p2p.method_in_use':
-      // P-ads-merchant-19: one remark report per party per order; more goes to the dispute.
       case 'p2p.remark_case_exists':
         return new TRPCError({ code: 'CONFLICT', message: err.message, cause: err });
       case 'p2p.receipt_quota_reached':
-      // P-trade-orders-14: the daily export quota; the message says when it resets.
       case 'p2p.export_quota_reached':
-      // P-ads-merchant-06: the daily edit cap; the error data says when editing opens again.
       case 'p2p.edit_quota_reached':
         return new TRPCError({ code: 'TOO_MANY_REQUESTS', message: err.message, cause: err });
       case 'p2p.offer_not_active':
@@ -497,15 +371,10 @@ function toTrpcError(err: unknown): TRPCError {
       case 'p2p.verification_daily_limit':
       case 'p2p.verification_lifetime_limit':
       case 'p2p.pair_limit_exceeded':
-      // The ad lists a method the operator retired: choose another method or ad.
       case 'p2p.method_delisted':
-      // P-disputes-security-09: a non-instant method without the sell ad's consent, and a dispute before the
-      // settlement window ends.
       case 'p2p.non_instant_not_accepted':
       case 'p2p.dispute_before_settlement':
-      // P-ads-merchant-19: cash in person has a locked price; post the ad at a fixed price.
       case 'p2p.floating_not_allowed_for_method':
-      // P-trade-orders-15: an ad's release window may only shorten the published release clock.
       case 'p2p.release_window_out_of_bounds':
       case 'p2p.offer_limit_exceeded':
       case 'p2p.invalid_fee_bps':
@@ -518,20 +387,10 @@ function toTrpcError(err: unknown): TRPCError {
       case 'p2p.invalid_sweep_interval':
       case 'p2p.release_unpostable':
       case 'p2p.dispute_evidence_rejected':
-      // The caller can fix it — by being a person. Reachable only from a
-      // principal whose user id is not a canonical UUID, which is a wiring
-      // fault or a machine wearing a moderator's session.
       case 'p2p.review_not_eligible':
       case 'p2p.explanation_required':
       case 'p2p.ruling_not_attributed':
-        // `offer_method_unsupported` is no longer reachable from `trades.take`
-        // — that refusal goes through `refuseTake` so it is indistinguishable
-        // from "the seller holds no destination". The case stays mapped rather
-        // than deleted so a future caller that raises it does not fall through
-        // to INTERNAL_SERVER_ERROR.
         return new TRPCError({ code: 'BAD_REQUEST', message: err.message, cause: err });
-      // RC-p2p-02: the contract escrow is not offered here (blocker named), a ledger path was asked of a contract order,
-      // or a deal does not match its order.
       case 'p2p.contract_escrow_unavailable':
       case 'p2p.ledger_escrow_off':
         return new TRPCError({ code: 'PRECONDITION_FAILED', message: err.message, cause: err });
@@ -540,13 +399,8 @@ function toTrpcError(err: unknown): TRPCError {
       case 'p2p.escrow_kind_immutable':
         return new TRPCError({ code: 'CONFLICT', message: err.message, cause: err });
       case 'p2p.escrow_missing':
-        // Not a client error: the caller asked for something reasonable and the
-        // trade was not in a state that could honour it.
         return new TRPCError({ code: 'CONFLICT', message: err.message, cause: err });
       case 'p2p.trade_moved':
-        // Same shape as the terminal case: the request was fine, the trade
-        // changed underneath it. A client that retries will be answered by
-        // whatever the trade's new state allows.
         return new TRPCError({ code: 'CONFLICT', message: err.message, cause: err });
     }
   }
@@ -554,10 +408,6 @@ function toTrpcError(err: unknown): TRPCError {
   return new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: 'Request failed', cause: err });
 }
 
-/**
- * svc-p2p's one refusal reader for its record-mounted calls, in the wire form `toTrpcError` gives. A TRPCError a handler
- * already shaped passes as it is.
- */
 const p2pRefusal: RefusalOf = (err) => {
   if (err instanceof TRPCError) return undefined;
   const code = err instanceof Error && 'code' in err && typeof err.code === 'string' ? err.code : 'p2p.request_failed';
@@ -576,7 +426,6 @@ function toRemarkCaseOut(report: RemarkCase): z.infer<typeof P2P_REMARK_CASE> {
   return { ...report, openedAt: report.openedAt.toISOString() };
 }
 
-/** One review on the wire. A viewer who is neither its author nor its subject gets no trade id, author or hide reason. */
 function toReviewOut(row: ReviewRecord, viewerId?: string): z.infer<typeof P2P_REVIEW> {
   const party = viewerId === undefined || viewerId === row.authorId || viewerId === row.subjectId;
   return {
@@ -677,13 +526,6 @@ export function createP2pRouter(
     return blockRfq;
   };
 
-  /**
-   * The programme, or an honest refusal.
-   *
-   * Not wired is not the same as empty. A deployment without the merchant
-   * service returns PRECONDITION_FAILED — an operator dashboard can alarm on
-   * that, where an empty list would look like "nobody has applied yet".
-   */
   const requireMerchants = (): MerchantService => {
     if (!merchants) {
       throw new TRPCError({
@@ -694,14 +536,12 @@ export function createP2pRouter(
     return merchants;
   };
 
-  /** The caller's own id, from the verified principal. Never from an input. */
   const presentOffers = async (offers: ReadonlyArray<Awaited<ReturnType<P2pService['getOffer']>>>): Promise<OfferOut[]> => {
     const [counts, settlements] = await Promise.all([p2p.releasedTradeCounts(offers.map((o) => o.id)), boardSettlements(offers)]);
     return offers.map((offer) => toOfferOut(offer, counts.get(offer.id) ?? 0, settlements));
   };
   const presentOffer = async (offer: Awaited<ReturnType<P2pService['getOffer']>>): Promise<OfferOut> => (await presentOffers([offer]))[0]!;
 
-  /** One catalogue read per page for every listed method's settlement profile. */
   const boardSettlements = async (offers: ReadonlyArray<{ methods: readonly unknown[] }>) =>
     instruments.boardSettlements(
       offers.flatMap((offer) => offer.methods.map(methodIdFromOfferEntry).filter((id): id is string => id !== null)),
@@ -742,7 +582,6 @@ export function createP2pRouter(
       p2p.releasedTradeCounts(page.offers.map((offer) => offer.id)),
       boardSettlements(page.offers),
     ]);
-    // One reference read per floating pair on the page, never per row.
     const references = new Map<string, Promise<Amount | null>>();
     const referenceFor = (asset: string, fiat: string) => {
       const key = `${asset}/${fiat}`;
@@ -790,11 +629,6 @@ export function createP2pRouter(
   const offerLimitsConfigured = limitsConfigured(offerLimits);
   const offerLimitsPostureValue = offerLimitsPosture(offerLimits);
 
-  /**
-   * An API key reaches a `merchantApi` call only while its account is an approved merchant. Standing is read on every
-   * key request, so a suspension removes access at once. An interactive session passes. A failed standing read is sent
-   * as tRPC sends an unknown error, as the hand-written middleware sent it.
-   */
   const merchantApi = async ({ principal }: Context): Promise<void> => {
     if (!principal?.kid) return;
     let record: MerchantRecord | null;
@@ -812,29 +646,10 @@ export function createP2pRouter(
     }
   };
 
-  /** The service's own guard checks, handed to the mount by the names its records give (`access.check`). */
   const p2pParts: ServiceParts = { refusalOf: p2pRefusal, checks: { merchantApi } };
 
-  /**
-   * Programme-gated P2P API procedure.
-   *
-   * `kid` comes from identity's verified API-key exchange. We do not mint,
-   * store, revoke or rate-limit keys here: identity owns credentials and the
-   * edge owns request throttling. This service owns the product entitlement.
-   *
-   * Standing is read on every key request, so an operator suspension removes
-   * access immediately rather than waiting for a token to expire. Interactive
-   * sessions remain ordinary P2P users and are not made merchant-only.
-   */
   const merchantApiProcedure = (scope: 'p2p:read' | 'p2p:write') => scopedProcedure(scope, { module: 'p2p', check: merchantApi });
 
-  /**
-   * The owner's own instruments, mapped for the wire.
-   *
-   * A named function rather than an inline object literal at each call site,
-   * because "which fields does a list return" is exactly the decision that
-   * decays when it is written out four times.
-   */
   const toHeaderOut = (i: Awaited<ReturnType<InstrumentService['createInstrument']>>) => ({
     id: i.id,
     methodId: i.methodId,
@@ -848,15 +663,6 @@ export function createP2pRouter(
   });
 
   const handWritten = router({
-    /**
-     * BLOCK / RFQ (PTX-M12). Firm bilateral quotes — not a take from the offer
-     * board and not a matching-engine fill. The maker names size, price,
-     * expiry, capacity and firmness. Missing any of those refuses. A mid is
-     * never taken from the caller and never invented. Last look / undisclosed
-     * last look / unlabeled capacity refuse — the house model is never
-     * invented. Give-up / allocation without a named receiving account refuse.
-     * Named still refuse-closed until owner law exists.
-     */
     rfq: router({
       quote: merchantApiProcedure('p2p:write')
         .input(
@@ -978,13 +784,6 @@ export function createP2pRouter(
         p2pParts,
       ),
 
-      /**
-       * ADD EVIDENCE TO AN OPEN DISPUTE. A party, and append-only.
-       *
-       * There is no edit and no remove, here or anywhere: not a missing feature
-       * but the shape of the thing. A dispute record whose earlier entries can
-       * change is a record whose last writer decides what was said.
-       */
       appendEvidence: mountRecord(
         P2P_DISPUTES_APPEND_EVIDENCE,
         async ({ ctx, input }) =>
@@ -994,8 +793,6 @@ export function createP2pRouter(
               actorId: ctx.principal.userId,
               evidence: input.evidence,
             });
-            // Their own back, so a client can confirm what landed — never the
-            // counterparty's, for the reason in `evidenceVisibleTo`.
             return {
               disputeId: dispute.id,
               tradeId: dispute.tradeId,
@@ -1016,10 +813,6 @@ export function createP2pRouter(
               throw unknownTrade(input.tradeId);
             }
 
-            // A moderator's read is STAMPED. That stamp is what makes "has a
-            // human ever reached this dispute" a question the database can
-            // answer; a party reading their own dispute is not evidence of
-            // anything about moderation and must not be counted as if it were.
             const d = moderator
               ? await p2p.getDisputeAsModerator(input.tradeId, ctx.principal.userId)
               : await p2p.getDispute(input.tradeId);
@@ -1029,19 +822,6 @@ export function createP2pRouter(
         p2pParts,
       ),
 
-      /**
-       * THE MODERATOR QUEUE. Open disputes, most overdue first, paginated.
-       *
-       * Before this existed a moderator could only call `.get({ tradeId })` and
-       * had to already know the id — which meant, in practice, that nobody
-       * could reach a dispute at all, and a seven-day timer refunded every one
-       * of them without a person ever seeing it.
-       *
-       * Scoped to `p2p:read` (a real session can hold it) and then gated by
-       * `assertModerator`: either `admin:compliance` or membership of
-       * `P2P_MODERATOR_USER_IDS`. An empty allowlist honest-refuses with
-       * `p2p.moderation_unreachable` — mounted is not the same as reachable.
-       */
       list: mountRecord(
         P2P_DISPUTES_LIST,
         async ({ ctx, input }) =>
@@ -1053,18 +833,11 @@ export function createP2pRouter(
               ...(input?.limit ? { limit: input.limit } : {}),
               ...(input?.cursor ? { cursor: input.cursor } : {}),
             });
-            // Evidence rides the queue, not just `.get`. A triage list that
-            // cannot show what is being alleged sends the moderator on a second
-            // round trip for every row, which is how a queue stops being used.
             return { disputes: page.disputes.map((d) => toDisputeOut(d, null)), nextCursor: page.nextCursor };
           }),
         p2pParts,
       ),
 
-      /**
-       * P-ads-merchant-19: the open sensitive-remark cases, oldest first, for the same moderators as the dispute queue.
-       * The outcome goes to the penalty ladder (P-ads-merchant-17) once it exists; until then a case stays open here.
-       */
       remarkCases: merchantApiProcedure('p2p:read')
         .input(z.object({ limit: z.number().int().min(1).max(200) }))
         .output(z.object({ cases: z.array(P2P_REMARK_CASE) }))
@@ -1075,22 +848,6 @@ export function createP2pRouter(
           }),
         ),
 
-      /**
-       * MODERATOR ONLY. Release to the buyer, or refund the seller. There is no
-       * third option in the input schema, because there is no third option in
-       * the escrow: §6.2's promise is that every dispute terminates.
-       *
-       * Same gate as `list` — not `p2p:write` (that would let either party
-       * move the other's escrow) and not a fake auto-ruling.
-       *
-       * It is also the ONLY way a disputed escrow terminates. The timeout sweep
-       * escalates and re-arms; the database refuses a terminal write on a
-       * disputed trade without an attributed human ruling behind it.
-       */
-      /**
-       * A moderator re-arms an open dispute the way the timeout sweep does.
-       * No escrow movement. The same clientRequestId returns the first result.
-       */
       escalate: mountRecord(
         P2P_DISPUTES_ESCALATE,
         async ({ ctx, input }) =>
@@ -1170,12 +927,6 @@ export function createP2pRouter(
                 : {}),
             });
 
-            /**
-             * D26-P1-I2 / D-S-08: a moderated loss must pull the merchant badge.
-             * Escrow already moved in `resolveDispute`; this only revises
-             * standing so API keys and offer ceilings stop vouching for the loser.
-             * release → seller lost; refund → buyer lost (same attribution as reputation).
-             */
             if (merchants) {
               const loserId = input.resolution === 'release' ? trade.sellerId : trade.buyerId;
               const dispute = await p2p.getDispute(input.tradeId);
@@ -1192,10 +943,6 @@ export function createP2pRouter(
           }),
         ),
 
-      /**
-       * The caller's own disputes. `disputes.list` stays moderator-only.
-       * Evidence is the caller's own submissions, same rule as `disputes.get`.
-       */
       mine: merchantApiProcedure('p2p:read')
         .input(
           z
@@ -1222,14 +969,6 @@ export function createP2pRouter(
           }),
         ),
 
-      /**
-       * OPERATOR COUNTS for the queue — open / overdue / escalated / neverSeen.
-       *
-       * `/internal/moderation-backlog` already serves this to service callers.
-       * Without a tRPC surface, an allowlisted moderator with ordinary
-       * `p2p:read` could list rows but not see the SLA shape of the backlog
-       * (the number that grows when nobody is on shift). Same gate as `list`.
-       */
       backlog: mountRecord(
         P2P_DISPUTES_BACKLOG,
         async ({ ctx }) =>
@@ -1242,14 +981,6 @@ export function createP2pRouter(
       ),
     }),
 
-    /**
-     * Operator surface for committed decisions whose ledger post is late
-     * (ADR 2026-08-04 — permanently-failed / late settlements).
-     *
-     * Sweep failures already log reasons each tick; this list is the query a
-     * human dashboard can call without grepping process logs. `admin:compliance`
-     * only — not either party's `p2p:write`.
-     */
     ops: router({
       lateSettlements: mountRecord(
         P2P_OPS_LATE_SETTLEMENTS,
@@ -1303,17 +1034,6 @@ export function createP2pRouter(
       disputeRate24h: mountRecord(P2P_OPS_DISPUTE_RATE24H, async () => guard(async () => requireOpsReads().disputeRate24h()), p2pRefusal),
     }),
 
-    /**
-     * WHAT WE HOLD ABOUT YOU, AND GETTING RID OF IT (§0.9).
-     *
-     * Self-only, and there is no `userId` in either input — the caller is the
-     * subject, always. An export endpoint that takes a user id is a data-breach
-     * endpoint with a friendly name.
-     *
-     * Mounted only when the service was built with an erasure collaborator, so
-     * `p2p.erase` cannot exist in a half-wired deployment and refuse for the
-     * wrong reason.
-     */
     data: router({
       export: merchantApiProcedure('p2p:read')
         .output(
@@ -1323,27 +1043,15 @@ export function createP2pRouter(
             offers: z.array(z.unknown()),
             trades: z.array(z.unknown()),
             disputes: z.array(z.unknown()),
-            /** Reviews this person wrote or received, including hidden ones. They are still held. */
             orderReviews: z.array(z.unknown()),
             remarkCases: z.array(z.unknown()),
-            /** P-ads-merchant-06: the person's ad edits counted against the daily cap. */
             offerEdits: z.array(z.unknown()),
-            /** P-ads-merchant-07: links the person made to their ads (no tokens; only their hashes are held). */
             shareLinks: z.array(z.unknown()),
-            /** P-ads-merchant-08: the person's presence and their bulk ad actions' results. */
             presence: z.unknown().nullable(),
             bulkRuns: z.array(z.unknown()),
             reputation: z.unknown().nullable(),
-            /**
-             * Headers only. The values live behind `instruments.reveal`, which
-             * writes an access-log row in the same statement that reads them —
-             * and an export that also served them would be a second way to read
-             * an account number with nothing recording that anyone did.
-             */
             instruments: z.array(z.unknown()),
-            /** Past P2P risk notice acceptances, still held though no take reads them. */
             riskAcceptances: z.array(z.unknown()),
-            /** What a reader must go elsewhere for. Omitting this would be a lie by omission. */
             notCovered: z.array(z.string()),
           }),
         )
@@ -1360,11 +1068,6 @@ export function createP2pRouter(
             userId: z.string(),
             at: z.string(),
             erased: z.array(z.object({ category: z.string(), rows: z.number().int() })),
-            /**
-             * NAMED, COUNTED AND EXPLAINED. An erase that quietly keeps half the
-             * record is worse than one that refuses: the person believes
-             * something untrue and finds out in a dispute.
-             */
             retained: z.array(z.object({ category: z.string(), rows: z.number().int(), reason: z.string() })),
           }),
         )
@@ -1382,13 +1085,11 @@ export function createP2pRouter(
     }),
   });
 
-  /** The signed caller of a scope-guarded record: the guard has already refused a call without one. */
   const signed = (ctx: Context): Context & { principal: Principal } => {
     if (!ctx.principal) throw new TRPCError({ code: 'UNAUTHORIZED', message: 'Not signed in' });
     return { ...ctx, principal: ctx.principal };
   };
   const userOf = (ctx: Context): string => signed(ctx).principal.userId;
-  /** An operator's change needs a session that passed MFA: without it, UNAUTHORIZED with identity's message. */
   const operatorMfa = (ctx: Context): void => {
     try {
       requireMfa(signed(ctx).principal);
@@ -1418,7 +1119,6 @@ export function createP2pRouter(
         offerLimitsPosture: offerLimitsPostureValue,
         ...instrumentKeyHealth(options.instrumentKeyProvider),
       }),
-      /** "100+ fiat currencies = config, not code": served from `packages/config`; adding one touches no service. */
       'p2p.fiat.list': () => enabledFiat().map((f) => ({ code: f.code, name: f.name, symbol: f.symbol, minorUnits: f.minorUnits })),
       'p2p.fees.schedule': () => ({ ...p2p.publishedFee(), chargedOn: 'release' as const, basis: 'released_amount' as const }),
       'p2p.access.eligibility': async ({ ctx }) => {
@@ -1530,7 +1230,6 @@ export function createP2pRouter(
           }),
         };
       },
-      /** One review per party on a released trade (P-ads-merchant-21). A second leave returns the first. */
       'p2p.reviews.leave': async ({ ctx, input }) => {
         await merchantApi(ctx);
         return toReviewOut(
@@ -1562,7 +1261,6 @@ export function createP2pRouter(
       'p2p.reviews.list': async ({ ctx, input }) => {
         await merchantApi(ctx);
         const viewer = requireUser(ctx);
-        // The same block reputation.get honours: a blocked pair reads neither the card nor the reviews behind it.
         await p2p.assertNotBlocked(viewer, input.userId);
         const page = await p2p.listOrderReviews({
           subjectId: input.userId,
@@ -1570,7 +1268,6 @@ export function createP2pRouter(
           ...(input.limit === undefined ? {} : { limit: input.limit }),
           ...(input.cursor ? { cursor: input.cursor } : {}),
         });
-        // Who reviewed and on which order stays with the two people on it; anyone else reads the words and the rating.
         return { reviews: page.reviews.map((row) => toReviewOut(row, viewer)), nextCursor: page.nextCursor };
       },
       'p2p.reviews.forTrade': async ({ ctx, input }) => {
@@ -1583,7 +1280,6 @@ export function createP2pRouter(
         assertModerator(signed(ctx).principal, moderatorUserIds);
         return toReviewOut(await p2p.moderateOrderReview({ reviewId: input.reviewId, actorId: requireUser(ctx), reason: input.reason }));
       },
-      /** P-trade-orders-21: the caller's one-time completion appeal; null while still available. */
       'p2p.reputation.myAppeal': async ({ ctx }) => {
         await merchantApi(ctx);
         return p2p.myCompletionAppeal(requireUser(ctx));
@@ -1592,7 +1288,6 @@ export function createP2pRouter(
         await merchantApi(ctx);
         return p2p.submitCompletionAppeal({ userId: requireUser(ctx), tradeId: input.tradeId, reason: input.reason });
       },
-      /** Support's decision on one submitted appeal; the actor comes from the principal, never the body. */
       'p2p.reputation.decideAppeal': async ({ ctx, input }) => {
         operatorMfa(ctx);
         return p2p.decideCompletionAppeal({
@@ -1602,7 +1297,6 @@ export function createP2pRouter(
           reason: input.reason,
         });
       },
-      /** P-ads-merchant-08: offline, or scheduled outside every window, takes the caller's ads off the board. */
       'p2p.merchants.presence': async ({ ctx }) => {
         await merchantApi(ctx);
         return presentPresence(await p2p.presence(requireUser(ctx)));
@@ -1617,7 +1311,6 @@ export function createP2pRouter(
           }),
         );
       },
-      /** P-ads-merchant-08: the console to-do list, soonest deadline first. */
       'p2p.merchants.todos': async ({ ctx, input }) => {
         await merchantApi(ctx);
         return {
@@ -1629,12 +1322,10 @@ export function createP2pRouter(
           })),
         };
       },
-      /** P-ads-merchant-20: the caller's own P2P performance, recomputed from trades. */
       'p2p.merchants.stats': async ({ ctx }) => {
         await merchantApi(ctx);
         return p2p.ownStats(requireUser(ctx));
       },
-      /** No merchantApi guard here, so a suspended key can learn why it was refused. */
       'p2p.merchants.apiAccess': async ({ ctx }) => {
         const record = await requireMerchants().get(requireUser(ctx));
         return {
@@ -1646,7 +1337,6 @@ export function createP2pRouter(
           disputeResolution: 'interactive_human_only' as const,
         };
       },
-      /** P-ads-merchant-01: the published advertiser terms and when the caller accepted them. */
       'p2p.merchants.advertiserTerms': async ({ ctx }) => {
         await merchantApi(ctx);
         const terms = await p2p.advertiserTermsState(requireUser(ctx));
@@ -1659,7 +1349,6 @@ export function createP2pRouter(
         const accepted = await p2p.acceptAdvertiserTerms(requireUser(ctx), input.version);
         return { version: accepted.version, acceptedAt: accepted.acceptedAt.toISOString() };
       },
-      /** P-ads-merchant-12: the posting checklist for one fiat; posting there refuses on the same checks. */
       'p2p.merchants.postingEligibility': async ({ ctx, input }) => {
         await merchantApi(ctx);
         const tier = signed(ctx).principal.tier;
@@ -1684,7 +1373,6 @@ export function createP2pRouter(
         const record = await requireMerchants().get(requireUser(ctx));
         return record ? toMerchantOut(record) : null;
       },
-      /** Policy, not standing: what the house has armed. Magnitudes are never invented here. */
       'p2p.merchants.offerLimits': async ({ ctx }) => {
         await merchantApi(ctx);
         return limitsOnWire(offerLimits);
@@ -1694,7 +1382,6 @@ export function createP2pRouter(
         const record = await requireMerchants().get(requireUser(ctx));
         return ceilingOnWire(record?.status ?? null, offerLimits);
       },
-      /** The applicant is the principal, never the input: one who could name the account would apply for someone else. */
       'p2p.merchants.submitApplication': async ({ ctx }) => {
         await merchantApi(ctx);
         return toMerchantOut(await requireMerchants().apply(requireUser(ctx), 'p2p:write'));
@@ -1713,10 +1400,6 @@ export function createP2pRouter(
           }),
         );
       },
-      /**
-       * Operator approve, reject or suspend: `admin:compliance`, MFA and an approval consumed from a second person. First
-       * approval and unfreeze re-check the live reputation snapshot; they do not stamp badges.
-       */
       'p2p.merchants.decide': async ({ ctx, input }) => {
         operatorMfa(ctx);
         const actorId = requireUser(ctx);
@@ -1732,7 +1415,6 @@ export function createP2pRouter(
               to: input.to,
               by: 'operator',
               reason: input.reason,
-              // From the principal, never the body: otherwise the history records who the caller said they were.
               actorId,
               actorScope: 'admin:compliance',
             }),
@@ -1750,10 +1432,8 @@ export function createP2pRouter(
           actorScope: e.actorScope,
           createdAt: e.createdAt.toISOString(),
         })),
-      /** §6.2 → §4.1: the numbers a counterparty sees before they trade with you. */
       'p2p.reputation.get': async ({ ctx, input }) => {
         await merchantApi(ctx);
-        // A blocked pair cannot see each other's card: a profile is the first step of a deal.
         await p2p.assertNotBlocked(requireUser(ctx), input.userId);
         const r = await p2p.reputationOf(input.userId);
         const record = merchants ? await merchants.get(input.userId) : null;
@@ -1778,7 +1458,6 @@ export function createP2pRouter(
           };
         }
         const found = await publicProfile.lookup(input.userId);
-        // Identity knows no such person and this service has no trade with them: there is no counterparty, not an empty one.
         if (!found && r.tradesTotal === 0) throw new P2pError('p2p.user_not_found', 'p2p.user_not_found');
         if (!found) {
           return {
@@ -1827,7 +1506,6 @@ export function createP2pRouter(
       },
       'p2p.offers.sellBalance': async ({ ctx, input }) => {
         await merchantApi(ctx);
-        // A wallet balance is the person's to read: an API key's P2P scope covers ads and orders, not balances.
         if (ctx.principal?.kid) throw new TRPCError({ code: 'FORBIDDEN', message: 'Your free balance is read signed in only.' });
         return { asset: input.asset, available: formatAmount(await p2p.sellBalance(requireUser(ctx), input.asset)) };
       },
@@ -1902,7 +1580,6 @@ export function createP2pRouter(
         await merchantApi(ctx);
         return presentOffer(await p2p.resumeOffer(input.offerId, userOf(ctx)));
       },
-      /** Open trades keep the price, size, method, fee and terms text copied onto the trade at take (`terms_snapshot`). */
       'p2p.offers.update': async ({ ctx, input }) => {
         await merchantApi(ctx);
         return presentOffer(
@@ -1924,20 +1601,16 @@ export function createP2pRouter(
         const { confirmedUntil } = await takeStepUp.window(stepUpCaller(signed(ctx).principal));
         return { confirmedUntil: confirmedUntil?.toISOString() ?? null };
       },
-      /** A take's confirmation never counts toward a release. */
       'p2p.trades.releaseStepUpWindow': async ({ ctx }) => {
         await merchantApi(ctx);
         const { confirmedUntil } = await releaseStepUp.window(stepUpCaller(signed(ctx).principal));
         return { confirmedUntil: confirmedUntil?.toISOString() ?? null };
       },
-      /** Take an offer → `escrowLock`. The first money path in this router. */
       'p2p.trades.take': async ({ ctx, input }) => {
         await merchantApi(ctx);
         const caller = signed(ctx);
         const { principal } = caller;
-        // Before anything is reserved or locked: the same checks the eligibility panel shows.
         await takeGate.assertCanTake(caller);
-        // RC-p2p-02: a contract order is offered only when its chain, contract, token and window are all there.
         let contract: { chainId: number; token: string; decimals: number; buyerWallet: string; disputeWindowSeconds: number } | undefined;
         if (input.escrowKind === 'contract') {
           if (!input.buyerWallet) {
@@ -1950,10 +1623,8 @@ export function createP2pRouter(
           const terms = await contractTermsFor(contractEscrow, caller, offer.asset);
           contract = { ...terms, buyerWallet: input.buyerWallet };
         } else {
-          // Before the confirmation is spent: with the custody switch off the ledger escrow is offered nowhere.
           p2p.assertLedgerEscrowOffered();
         }
-        // Then the fresh confirmation, over the strings this take carries.
         await takeStepUp.assertConfirmed(
           stepUpCaller(principal),
           {
@@ -1988,7 +1659,6 @@ export function createP2pRouter(
             : { available: false, blocker: 'p2p.ledger_escrow_off' as const },
         };
       },
-      /** The deal is read from the chain through svc-protocol, never taken from the caller. No ledger call. */
       'p2p.trades.attachContractDeal': async ({ ctx, input }) => {
         await merchantApi(ctx);
         const caller = signed(ctx);
@@ -2017,7 +1687,6 @@ export function createP2pRouter(
         await merchantApi(ctx);
         return toTradeOut(await p2p.markFiatSent(input.tradeId, userOf(ctx)));
       },
-      /** Seller confirms the fiat landed → `escrowRelease`. */
       'p2p.trades.confirmReceived': async ({ ctx, input }) => {
         await merchantApi(ctx);
         const { principal } = signed(ctx);
@@ -2025,9 +1694,6 @@ export function createP2pRouter(
         if (current.buyerId !== principal.userId && current.sellerId !== principal.userId) throw unknownTrade(input.tradeId);
         const seller = current.sellerId === principal.userId;
         if (seller && current.status === 'released' && current.resolution === 'released') return toTradeOut(current);
-        // Only the seller can release, so only the seller is asked for a confirmation, in every state that is or may
-        // yet become a held escrow: `created` too, since its lock can land between this read and the locked decision.
-        // A disputed or terminal order cannot reach a seller's release, so it gets the service's own refusal.
         if (seller && (current.status === 'created' || current.status === 'escrowed' || current.status === 'fiat_sent')) {
           await releaseStepUp.assertConfirmed(stepUpCaller(principal), input.tradeId, input.stepUpApprovalId);
         }
@@ -2057,15 +1723,11 @@ export function createP2pRouter(
           await p2p.reportMismatch(input.tradeId, userOf(ctx), { kind: input.kind, amountReceived: parseAmount(input.amountReceived) }),
         );
       },
-      /** A check that can release asks for the same confirmation as a release by hand, so the rail is never a release door without one. */
       'p2p.trades.validatePayment': async ({ ctx, input }) => {
         await merchantApi(ctx);
         const { principal } = signed(ctx);
         const current = await p2p.getTrade(input.tradeId);
         if (current.buyerId !== principal.userId && current.sellerId !== principal.userId) throw unknownTrade(input.tradeId);
-        // Only a check that could release is confirmed: a switched-off rail, the buyer, or a disputed or ended order
-        // gets the service's own refusal first. `created` and `escrowed` are asked too, since the buyer can mark the
-        // order paid between this read and the service's own.
         if (
           current.sellerId === principal.userId &&
           (current.status === 'created' || current.status === 'escrowed' || current.status === 'fiat_sent') &&
@@ -2076,7 +1738,6 @@ export function createP2pRouter(
         const result = await p2p.validatePayment(input.tradeId, principal.userId);
         return { outcome: result.outcome, trade: toTradeOut(result.trade) };
       },
-      /** Cancel → `escrowRefund`, in full, to the seller. */
       'p2p.trades.cancel': async ({ ctx, input }) => {
         await merchantApi(ctx);
         return toTradeOut(await p2p.cancelTrade(input.tradeId, userOf(ctx), input.reason ?? 'cancelled', input.reasonCode));
@@ -2089,7 +1750,6 @@ export function createP2pRouter(
         await merchantApi(ctx);
         const me = userOf(ctx);
         const trade = await p2p.getTrade(input.tradeId);
-        // L2-7: any p2p:read holder could previously read any trade by id.
         if (trade.buyerId !== me && trade.sellerId !== me) throw unknownTrade(input.tradeId);
         const [reminders, mismatch] = await Promise.all([p2p.reminderState(trade), p2p.mismatchReport(trade.id)]);
         return {
@@ -2100,8 +1760,6 @@ export function createP2pRouter(
           ...releaseSplit(trade),
           settlement: trade.settlement,
           releasePreview: releasePreview(trade),
-          // RC-p2p-02: what the ledger holds for the order. A contract order: nothing, ever; the deal's own holding is
-          // read from the chain (svc-protocol `escrow.deal`).
           escrowHeld: trade.escrowKind === 'contract' ? '0' : escrowHeld(trade),
           reminders: toReminderOut(reminders),
           mismatch: mismatch ? toMismatchOut(mismatch) : null,
@@ -2123,7 +1781,6 @@ export function createP2pRouter(
           counts: out.counts,
         };
       },
-      /** Exact decimals from the offer and the published fee. No row is written. */
       'p2p.trades.quote': async ({ ctx, input }) => {
         await merchantApi(ctx);
         const { principal } = signed(ctx);
@@ -2177,11 +1834,6 @@ export function createP2pRouter(
         await merchantApi(ctx);
         return p2p.tradeReceipt({ userId: userOf(ctx), tradeId: input.tradeId });
       },
-      /**
-       * WHERE TO SEND THE MONEY: its own call rather than a field on `trades.get`, so a routine trade read never loads an
-       * instrument, every disclosure is one access-log row, and the authorisation lives in one place. Being a party (or
-       * an allowlisted or compliance moderator) to a live disputed trade is what protects it, not the scope.
-       */
       'p2p.trades.paymentInstrument': async ({ ctx, input }) => {
         await merchantApi(ctx);
         const { principal } = signed(ctx);
@@ -2202,14 +1854,6 @@ export function createP2pRouter(
           payeeChange: view.payeeChange && { kind: view.payeeChange.kind },
         };
       },
-      /*
-       * PAYMENT INSTRUMENTS (§6.2 "any payment method"). Who can see a seller's account details, stated once: nobody,
-       * except the owner and the counterparty of a trade whose escrow is currently HELD, plus a moderator only while a
-       * dispute on that trade is open. Never on an offer, never to a browsing user, never after the trade closes. Every
-       * one of those reads is logged, the owner's own and the refusals included. Nothing here returns a field value
-       * except `reveal` and `revealMasked`, and neither can without writing an access-log row in the same SQL statement
-       * (see `instrument-service.ts`).
-       */
       'p2p.instruments.methods.list': async ({ ctx, input }) => {
         await merchantApi(ctx);
         return (
@@ -2229,9 +1873,7 @@ export function createP2pRouter(
           label: input.label,
           fields: JSON.stringify(parseFieldSpecs(input.fields)),
           enabled: input.enabled === undefined ? 'preserve-or-default' : input.enabled ? 'true' : 'false',
-          // The approval covers the profile only when one is sent, so a register without it hashes as before.
           ...(input.settlement === undefined ? {} : { settlement: JSON.stringify(input.settlement) }),
-          // The same for the rules: a register that sends none hashes as before.
           ...(input.noteRules === undefined ? {} : { noteRules: JSON.stringify(input.noteRules) }),
           ...(input.cashRules === undefined ? {} : { cashRules: JSON.stringify(input.cashRules) }),
         });
@@ -2250,7 +1892,6 @@ export function createP2pRouter(
       'p2p.instruments.methods.setEnabled': async ({ ctx, input }) => {
         operatorMfa(ctx);
         void requireUser(ctx);
-        // Checked here as well as in the service so a refused change never spends the approval.
         if (!input.enabled && !input.reason) {
           throw new InstrumentError('Retiring a payment method needs a reason', 'p2p.delist_reason_required');
         }
@@ -2270,7 +1911,6 @@ export function createP2pRouter(
       'p2p.instruments.create': async ({ ctx, input }) => {
         await merchantApi(ctx);
         const { principal } = signed(ctx);
-        // Saved details are sealed with the instrument key: without it nothing is saved, before any confirmation.
         if (options.instrumentKeyProvider !== 'local-test') refuseLiveOffersUntilOwnerKms();
         await instrumentStepUp.assertConfirmed(stepUpCaller(principal), {
           instrumentId: input.instrumentId,
@@ -2290,7 +1930,6 @@ export function createP2pRouter(
           }),
         );
       },
-      /** Does NOT reach any trade already holding a snapshot: that is the point of the snapshot. */
       'p2p.instruments.update': async ({ ctx, input }) => {
         await merchantApi(ctx);
         const { principal } = signed(ctx);
@@ -2318,7 +1957,6 @@ export function createP2pRouter(
         await merchantApi(ctx);
         const { principal } = signed(ctx);
         const pauseOfferIds = input.pauseOfferIds ?? [];
-        // A removal the ads would refuse is refused before the person's confirmation is spent on it.
         await p2p.assertRemovalConfirmed(input.instrumentId, principal.userId, pauseOfferIds);
         await instrumentStepUp.assertConfirmed(stepUpCaller(principal), {
           instrumentId: input.instrumentId,
@@ -2364,11 +2002,6 @@ export function createP2pRouter(
 
 export type P2pRouter = ReturnType<typeof createP2pRouter>;
 
-/**
- * A service built without an erasure collaborator does not get to answer an
- * erasure request with a shrug. `NOT_IMPLEMENTED` says the truth — the code is
- * missing, not the data.
- */
 function requireErasure(erasure: P2pErasure | undefined): P2pErasure {
   if (!erasure) {
     throw new TRPCError({ code: 'NOT_IMPLEMENTED', message: 'P2P export and erasure are not wired in this deployment' });
@@ -2427,18 +2060,10 @@ function toEvidenceOut(entry: DisputeRecord['evidence'][number]): z.infer<typeof
     seq: entry.seq,
     submittedBy: entry.submittedBy,
     submittedAt: entry.submittedAt?.toISOString() ?? null,
-    // Read from a jsonb column, so a JSON value: parsed here, where the answer's schema says so.
     item: jsonValueSchema.parse(entry.item),
   };
 }
 
-/**
- * `viewerId === null` means a moderator is reading: the whole evidence set.
- *
- * Any other value is a party, and a party sees only what they filed. That is
- * not a serialisation convenience — it is the disclosure decision, made in one
- * place so it cannot be half-made in two. See `evidenceVisibleTo`.
- */
 function toDisputeOut(d: DisputeRecord, viewerId: string | null): z.infer<typeof disputeOutput> {
   const evidence = viewerId === null ? d.evidence : evidenceVisibleTo(d, viewerId);
   return {
@@ -2466,7 +2091,6 @@ function toDisputeOut(d: DisputeRecord, viewerId: string | null): z.infer<typeof
   };
 }
 
-/** The order's escrow still held: all of it until the decision is posted, none after, and none for a void (never locked). */
 function escrowHeld(trade: { status: string; resolution: string | null; settledAt: Date | null; amount: Amount }): string | null {
   if (trade.resolution === 'voided') return '0';
   if (trade.status === 'created') return null;
@@ -2494,18 +2118,12 @@ function toReminderOut(state: ReminderState): z.infer<typeof P2P_TRADE_REMINDERS
   };
 }
 
-/** What a release of a held escrow would post, by the same rule as `releaseSplit`. Null when nothing is held. */
 function releasePreview(trade: { status: string; amount: Amount; feeBps: number }): { fee: string; netAmount: string } | null {
   if (trade.status !== 'escrowed' && trade.status !== 'fiat_sent') return null;
   const split = releaseSplit({ resolution: 'released', amount: trade.amount, feeBps: trade.feeBps });
   return split.fee !== null && split.netAmount !== null ? { fee: split.fee, netAmount: split.netAmount } : null;
 }
 
-/**
- * What a released order paid the buyer and the house: the same `mulBps` the ledger's `escrowRelease` posts with, on the
- * rate frozen at take. Null for anything not released, and for a split with nothing left for the buyer (the release
- * refuses that, `assertReleasePostable`, so a released order never has one).
- */
 function releaseSplit(trade: { resolution: string | null; amount: Amount; feeBps: number }): {
   fee: string | null;
   netAmount: string | null;

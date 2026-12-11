@@ -1,11 +1,3 @@
-/**
- * `trade.bots.grid.*` — the spot grid bot's doors (CB-bots-02, CB-bots-10; J-copy-bots-otc-14).
- *
- * Refusals keep their typed code on `data.cause.code`: a grid field refusal is 400, a bot below the owner's
- * verification level (or a blank level) is 403 as on the algo doors, a missing bot is 404 and a reused request key
- * with a different body is 409. A withdrawal's step-up codes come from identity unchanged: `identity.step_up_required`
- * is 403 and `identity.step_up_unavailable` 503. With no grid service mounted every door answers 503 `trade.grid_unavailable`.
- */
 import { StepUpCheckError } from '@intafaced/contracts/step-up-check';
 import { router, TRPCError } from '@intafaced/contracts/trpc';
 import { mountRecord, type RefusalOf } from '@intafaced/contracts/procedure-mount';
@@ -54,7 +46,6 @@ export function gridTrpcError(error: unknown): unknown {
             : 'BAD_REQUEST';
     return new TRPCError({ code, message: error.message, cause: error });
   }
-  // Identity's step-up codes reach the person unchanged: confirm again (403), or identity could not check it (503).
   if (error instanceof StepUpCheckError) {
     const code = error.code === 'identity.step_up_required' ? 'FORBIDDEN' : 'SERVICE_UNAVAILABLE';
     return new TRPCError({ code, message: error.message, cause: error });
@@ -67,7 +58,6 @@ export function gridTrpcError(error: unknown): unknown {
   return error;
 }
 
-/** svc-trade's grid refusals in their wire form, read once for every grid record (procedure-mount.ts). */
 const gridRefusalOf: RefusalOf = (err) => {
   const wire = gridTrpcError(err);
   if (!(wire instanceof TRPCError)) return undefined;
@@ -90,11 +80,6 @@ answerKeys<Awaited<ReturnType<GridService['topUpFree']>>>()(gridTopUpFreeAnswer)
 
 answerKeys<GridTopUpView>()(gridTopUpAnswer);
 
-/**
- * With the user-venue door on, a grid trades on the person's own venue account (venue-grid.ts): create makes a
- * venue grid, and every door that names a venue grid's id answers for it. With the door off, the grid on our own book
- * (grid-service.ts) answers, as before.
- */
 export function gridRouter(grid?: GridService, venueGrid?: VenueGrid | null) {
   async function call<T>(fn: (grid: GridService) => Promise<T> | T): Promise<T> {
     try {

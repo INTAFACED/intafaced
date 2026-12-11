@@ -1,9 +1,3 @@
-/**
- * Every call the Options, Execution and Quote desk rooms make, with the shape each answer must have.
- * Money stays an exact decimal string. A shape that does not match is a refusal (`invalid_response`), never a guess.
- * The legacy rooms in features/trade/tool-api.ts already made the algo and RFQ calls; their schemas are reused here
- * and extended only where the live service sends more than they read.
- */
 import { z } from 'zod';
 import { decimalSchema } from '../../../../shared/money';
 import {
@@ -59,13 +53,10 @@ export type {
   BatchItem,
 } from '@intafaced/contracts/trade-rooms';
 
-/** One contract's figures. An unpublished figure is null; `test` marks illustrative ones. */
 export type OptionQuote = ProcedureOutput<typeof TRADE_OPTIONS_CATALOGUE>['rows'][number];
 export type PovBasis = 'traded_volume' | 'opposite_liquidity';
 
-/** Schedules the room lists at a time. The service refuses a list read without a limit. */
 const ALGO_LIST_PAGE = 50;
-/** A schedule as `algo.createTwap` answers it; `algo.get` also sends its children and planned slice sizes. */
 export type AlgoParent = ProcedureOutput<typeof TRADE_ALGO_CREATE_TWAP> &
   Partial<Pick<ProcedureOutput<typeof TRADE_ALGO_GET>, 'children' | 'plannedSliceQtys'>>;
 export type AlgoPolicy = ProcedureOutput<typeof TRADE_ALGO_POLICY>;
@@ -75,7 +66,6 @@ export type OtcConvertQuote = ProcedureOutput<typeof TRADE_OTC_CONVERT_QUOTE>;
 export type RfqQuote = z.infer<typeof otcQuoteSchema>;
 export type RfqFill = z.infer<typeof otcFillSchema> & { fillId: string; takerOrderId: string; makerOrderId: string };
 
-/** A `/markets` row, with the option terms the contract carries for kind=option. */
 const listedMarketSchema = listingSchema.extend({
   optionType: z.enum(['call', 'put']).nullish(),
   strike: decimalSchema.nullish(),
@@ -91,7 +81,6 @@ export interface IcebergOrder {
   price: string;
   displayQty: string;
   clientOrderId: string;
-  /** A listed lead's Lead trade switch: an iceberg is never a lead trade, so a lead always sends false (CB-copy-14). */
   lead?: false;
 }
 
@@ -105,13 +94,9 @@ export interface CreateTwapInput {
   clientAlgoId: string;
   limitPrice?: string;
   participationBps?: number;
-  /** POV only: traded volume (default) or opposite-side liquidity. */
   povBasis?: PovBasis;
-  /** TWAP only: random slice sizes fixed by this seed. */
   randomSeed?: number;
-  /** TWAP only: the schedule waits until the mark reaches this price. */
   triggerPrice?: string;
-  /** Chase only, required: how far from its start price, in bps, the chase may follow the book. */
   chaseDistanceBps?: number;
 }
 
@@ -169,7 +154,6 @@ export function createRoomApi(api: ApiClient) {
     rfqGet: (quoteId: string, signal?: AbortSignal) => api.call(TRADE_RFQ_GET, { quoteId }, { signal }),
     rfqBoard: (window: { from: string; to: string; limit: number }, signal?: AbortSignal) =>
       callAs(api, TRADE_RFQ_BOARD, window, rfqBoardSchema, { signal }),
-    /** `assertedPrice` can only cause a refusal (last look is forbidden); it never sets the fill price. */
     rfqAccept: (quoteId: string, assertedPrice: string) => api.call(TRADE_RFQ_ACCEPT, { quoteId, assertedPrice }),
     rfqExpire: (quoteId: string) => api.call(TRADE_RFQ_EXPIRE, { quoteId }),
     otcSettle: (quoteId: string) => api.call(TRADE_OTC_SETTLE, { quoteId }),
@@ -180,7 +164,6 @@ export function createRoomApi(api: ApiClient) {
     greeks: (input: GreeksInput, signal?: AbortSignal) =>
       api.rest('/greeks/what-if', greeksSchema, { method: 'POST', body: input, signal }),
     placeBatch: (orders: BatchOrder[]) => api.rest('/orders/batch', batchSchema, { method: 'POST', body: { orders } }),
-    /** One of the account's orders by its request id; `trade.order_not_found` when no order was made with it. */
     orderByClientId: (clientOrderId: string, symbol: string) =>
       api.rest(
         `/orders/by-client-id/${encodeURIComponent(clientOrderId)}`,

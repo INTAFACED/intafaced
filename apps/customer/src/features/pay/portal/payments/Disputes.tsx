@@ -51,7 +51,6 @@ import { bySoonestDue, countdown, disputeReason, fileProblem, fromBase64, toBase
 
 type Summary = z.infer<typeof disputeSummarySchema>;
 
-/** `/pay/disputes` on the record-list template: every dispute, filtered by the service, with the answer deadline counted down on each row. */
 export function DisputesRoom({ portal }: { portal: PortalApi }) {
   const filters = useListFilters();
   const [due, setDue] = useUrlParam('due', '');
@@ -99,7 +98,6 @@ function DueChip({ dispute, now }: { dispute: Pick<Dispute, 'status' | 'response
 }
 
 type DisputesProps = {
-  /** Reads each dispute's payment for its customer. Without it (a static preview) rows show the payment reference only. */
   portal?: PortalApi;
   summary: Resource<Summary>;
   list: ListState<Dispute>;
@@ -110,11 +108,9 @@ type DisputesProps = {
   retry: () => void;
 };
 
-/** The disputes page's regions, each a slot of the record-list template: the totals, the filters and the list. */
 function useDisputesSlots({ portal, summary, list, filters, due, setDue, loadMore, retry }: DisputesProps): RecordListSlots {
   const { t } = portalCopy.useCopy();
   const now = useNow(30_000);
-  // If the dispute reads are not live, say so once; do not paint empty tiles. The failure becomes the not-live card when unmounted.
   const notLive = list.status === 'failed' && summary.status === 'failed';
   if (notLive) return { list: <Failure result={list.failure} retry={retry} /> };
   const filtered = Boolean(filters.status || filters.search || filters.date || due);
@@ -223,7 +219,6 @@ function useDisputesSlots({ portal, summary, list, filters, due, setDue, loadMor
   };
 }
 
-/** The disputes page's regions in order, outside the template (a static preview, a unit test). */
 export function DisputesView(props: DisputesProps) {
   const slots = useDisputesSlots(props);
   return (
@@ -235,7 +230,6 @@ export function DisputesView(props: DisputesProps) {
   );
 }
 
-/** `/pay/disputes/:disputeId` on the record-list template: the case, where its money is, and who covers a shortfall. */
 export function DisputeRoom({ portal, disputeId }: { portal: PortalApi; disputeId: string }) {
   const dispute = useResource((s) => portal.dispute(disputeId, s), `portal:dispute:${disputeId}`);
   return (
@@ -244,11 +238,9 @@ export function DisputeRoom({ portal, disputeId }: { portal: PortalApi; disputeI
         detail: (
           <div className="lt-stack">
             <DisputeDetailView portal={portal} dispute={dispute.resource} reload={dispute.reload} />
-            {/* The money only for a case that has loaded: a missing one has none. Read again when the case is. */}
             {dispute.resource.status === 'ready' && (
               <DisputeFundsSection portal={portal} disputeId={dispute.resource.data.disputeId} status={dispute.resource.data.status} />
             )}
-            {/* Only for a case that has loaded and is not won: a won case takes nothing, and a missing one has no cover. */}
             {dispute.resource.status === 'ready' && dispute.resource.data.status !== 'won' && (
               <DisputeShortfallCover portal={portal} merchantId={merchantId} />
             )}
@@ -259,11 +251,6 @@ export function DisputeRoom({ portal, disputeId }: { portal: PortalApi; disputeI
   );
 }
 
-/**
- * M-disp-01 (J-merchant-18 #2, #5): where the dispute's money is, as the acquiring partner reported each step and svc-pay
- * booked it under the dispute's keys (`merchantOps.disputes.funds`): taken at opening, returned, and what was not taken
- * because the business held less. A read that fails is a refusal in words, never a zero.
- */
 function DisputeFundsSection({ portal, disputeId, status }: { portal: PortalApi; disputeId: string; status: string }) {
   const funds = useResource((s) => portal.disputeFunds(disputeId, s), `portal:dispute-funds:${disputeId}:${status}`);
   return <DisputeFundsView funds={funds.resource} retry={funds.reload} test={useTestMode()} />;
@@ -292,7 +279,6 @@ export function DisputeFundsView({ funds, retry, test }: { funds: Resource<Dispu
                 [t('fundsTaken'), <MoneyText value={f.takenAtOpening} asset={f.assetId} test={test} />],
                 [t('fundsReturned'), <MoneyText value={f.returned} asset={f.assetId} test={test} />],
                 [t('fundsNotYetTaken'), <MoneyText value={f.notYetTaken} asset={f.assetId} test={test} />],
-                // Only the cover's own `who: 'house'` path books one; shown so the figures always add up.
                 ...(f.shortfall !== null && !isZeroAmount(f.shortfall)
                   ? [[t('fundsCovered'), <MoneyText value={f.shortfall} asset={f.assetId} test={test} />] as const]
                   : []),
@@ -314,10 +300,6 @@ export function DisputeFundsView({ funds, retry, test }: { funds: Resource<Dispu
   );
 }
 
-/**
- * J-merchant-18 #5: who covers what a lost dispute takes beyond the business's funds, as the acquiring partner's terms
- * say, "not known" until they do. The ledger never covers it.
- */
 function DisputeShortfallCover({ portal, merchantId }: { portal: PortalApi; merchantId: string }) {
   const partner = useResource((s) => portal.partnerTerms(merchantId, s), `portal:partner-terms:${merchantId}`);
   const { t } = mc.useCopy();
@@ -424,7 +406,6 @@ export function DisputeDetailView({
 }
 
 const formatBytes = (value: string): string => {
-  // A byte count, not money: a number is fine for display.
   const n = Number(value);
   if (!Number.isFinite(n)) return value;
   if (n < 1024) return `${n} B`;
@@ -472,10 +453,6 @@ function EvidenceDownload({ portal, evidenceId, fileName }: { portal: PortalApi;
   );
 }
 
-/**
- * Whether this role may answer disputes (`disputes.respond`: owner, admin, finance). Outside the business frame, as in a
- * static preview, there is no role to read, so the service's own `canRespond` on each dispute decides.
- */
 function useMayRespond(): boolean {
   const access = useOptionalMerchantAccess();
   return access ? access.can('disputes.respond') : true;
@@ -488,7 +465,6 @@ function EvidenceSection({ portal, dispute, reload }: { portal: PortalApi; dispu
   const [picked, setPicked] = useState<Awaited<ReturnType<typeof fingerprintFile>> | null>(null);
   const [reading, setReading] = useState(false);
   const [fileRef, setFileRef] = useState<File | null>(null);
-  // Once the service says file storage is off, the page stops trying it and records details only.
   const [storageOff, setStorageOff] = useState(false);
   const input = useRef<HTMLInputElement>(null);
   const problem = picked ? fileProblem(picked) : null;
@@ -622,7 +598,6 @@ function EvidenceSection({ portal, dispute, reload }: { portal: PortalApi; dispu
 function RespondSection({ portal, dispute, reload }: { portal: PortalApi; dispute: DisputeDetail; reload: () => void }) {
   const { t } = portalCopy.useCopy();
   const [note, setNote] = useState('');
-  // One id per decision, kept for this tab (so a reload reuses it): a retried click replays the first answer instead of deciding twice.
   const contest = useRequestId(`dispute:${dispute.disputeId}:contest`);
   const accept = useRequestId(`dispute:${dispute.disputeId}:accept`);
   const mayRespond = useMayRespond();

@@ -20,19 +20,6 @@ import { fetchQuiz, postQuizChange } from '@/lib/academy/quizzes-browser';
 import type { AcademyAdminCourseQuiz, QuizDeskReply, QuizView } from '@/lib/academy/quizzes-model';
 import { Failed, Outcome } from '@/components/academy-courses-desk';
 
-/**
- * QUIZ EDITOR (AC-quizzes-01, AC-quizzes-02).
- *
- * A quiz item's questions and attempt rules, saved as a draft over the revision read, then published. The publish
- * button lists what stops it (no questions, no pass mark, more than one attempt with no scoring policy) and svc-academy
- * refuses the same by name. Once a learner has an attempt the questions stay and the quiz stays published; its rules
- * still change. The access code is never shown back: the editor says whether one is set. A question is single choice,
- * multi-select (with or without partial credit), numeric (an exact decimal answer within a tolerance) or essay; attempts
- * with an essay wait in the queue below, under per-quiz aliases, until staff score them. A survey has no key and no pass
- * mark, and an anonymous survey keeps no account with its answers. This section shows every refusal and reads again,
- * never retrying on its own.
- */
-
 const BLOCKER_WORDS: Record<AcademyCourseQuizBlocker, string> = {
   'academy.quiz_no_questions': 'No questions yet',
   'academy.pass_mark_unset': 'The pass mark is not set',
@@ -57,10 +44,6 @@ const VISIBILITY_WORDS: Record<AcademyResultsVisibility, string> = {
   never: 'Never',
 };
 
-/**
- * One question as the form holds it. The keys are choice texts, so editing or reordering the lines never moves a key to
- * another choice. Numbers stay strings until the save, and a decimal answer is never a JavaScript number.
- */
 type DraftQuestion = {
   id: string;
   kind: AcademyQuestionKind;
@@ -106,12 +89,10 @@ const linesOf = (text: string) =>
     .map((l) => l.trim())
     .filter(Boolean);
 
-/** The question as svc-academy takes it: choices one per line, ids by position. A survey's questions carry no key. */
 const questionOf = (q: DraftQuestion, survey: boolean): AcademyCourseQuizQuestion => {
   const base = { id: q.id, prompt: q.prompt.trim(), points: Number(q.points) };
   const lines = linesOf(q.choices);
   const choices = lines.map((text, i) => ({ id: `c${i + 1}`, text }));
-  // A key whose text is no longer a choice names none, and svc-academy's check refuses the save.
   const idOf = (text: string) => `c${lines.indexOf(text.trim()) + 1}`;
   switch (q.kind) {
     case 'single':
@@ -131,7 +112,6 @@ const questionOf = (q: DraftQuestion, survey: boolean): AcademyCourseQuizQuestio
   }
 };
 
-/** A whole number from a field, or null when it is blank. */
 const wholeOrNull = (value: string): number | null => (value.trim() === '' ? null : Number(value.trim()));
 
 function Facts({ quiz }: { quiz: AcademyAdminCourseQuiz }) {
@@ -223,14 +203,12 @@ function QuizForm({
           revision: quiz.revision,
           kind,
           anonymous: survey && anonymous,
-          // A survey shows no score, so it carries no visibility rule that could refuse its save.
           resultsVisibility: survey ? 'always' : visibility,
           passMark: survey ? null : wholeOrNull(passMark),
           attemptLimit: wholeOrNull(attemptLimit),
           scoringPolicy: survey || policy === '' ? null : policy,
           timeLimitSeconds: wholeOrNull(timeLimit),
           reviewMode,
-          // A survey takes no access code or IP filter; svc-academy refuses one.
           ipAllow: survey || ipLines.length === 0 ? null : ipLines,
           ...(survey
             ? quiz.accessCodeSet
@@ -513,7 +491,6 @@ function QuizForm({
   );
 }
 
-/** Attempts waiting for an essay score, under per-quiz aliases: score each essay from 0 to its points, then the attempt is graded. */
 function EssayReviews({
   reviews,
   busy,
@@ -535,7 +512,6 @@ function EssayReviews({
           data-review={r.attemptId}
           onSubmit={(e) => {
             e.preventDefault();
-            // A blank score is left out, so svc-academy refuses the save rather than reading it as 0.
             const typed = r.essays.flatMap((q) => {
               const value = (points[`${r.attemptId}:${q.questionId}`] ?? '').trim();
               return value === '' ? [] : [[q.questionId, Number(value)] as const];
@@ -588,7 +564,6 @@ export function AcademyQuizEditor({ itemId, initial }: { itemId: string; initial
     const answer = await postQuizChange({ itemId, ...body });
     setReply(answer);
     setBusy(false);
-    // Whatever the answer, the section shows the quiz as svc-academy holds it now.
     await reload();
   };
 

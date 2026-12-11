@@ -1,77 +1,4 @@
 #!/usr/bin/env node
-/**
- * A BUG FIX'S TEST, SHOWN FAILING ON THE CODE BEFORE THE FIX (INTAFACED/intafaced#11267).
- *
- * A fix for a `bug` issue carries a test that fails without the fix. That used to be shown only by pushing the test
- * alone first, and the fix's push cancelled that run before it went red (#11112, #11087, #11180, #11210, #11093, #11130),
- * or the test came with the fix and never ran alone (#11115, #10758, #11136, #10782). This reads the pull request's
- * head instead, so the order of pushes no longer matters:
- *
- *   1. every file the change touches that is not a test file goes back to the base (main: HEAD^1 of the pull request's
- *      merge commit); a file the change added is removed;
- *   2. each test file the change added or changed runs there, alone (vitest in its package, or node:test);
- *   3. the job passes when at least one of them fails by its own assertion: an `expect` or `assert` (an AssertionError,
- *      or Testing Library's not-found error) in a test that ran.
- *
- * A test that fails on the base for another reason is not shown failing, and says why: a file that does not load (a
- * module or export only the fix adds: for TypeScript the compiler is asked first, since vitest turns a missing export
- * into `undefined` and an `expect` on it would look like a real failure), a TypeError or other thrown error, or no test
- * that ran (every one skipped). A test that passes on the base fails the job with the fix named:
- * "`<test>` passes on the code before this fix, so it does not catch #N. Make it fail on the base."
- *
- * Not run here, and named as a gap on the run: a real-app journey test (`*.pw.mjs`, which needs the whole stack: the
- * Real-app journeys run proves it on the head), a Rust test, a Foundry forge test (`*.t.sol`, which CI's forge job
- * runs on the head; this job has no forge), a Java test under a Maven `src/test/java/` folder (its package's own test
- * script runs Maven on the head; this job has no Maven run, #7232) and any file whose package runs neither vitest nor node:test. A change
- * whose only tests are of those kinds passes with that warning. A change that touches no test file fails.
- *
- * A change whose every changed file is a test (the bug was in a test, as in #11305) has no code before the fix: nothing
- * goes back to the base, so the base run would be the head run and could never fail. It is not run there; it passes
- * with a notice that the fix is in the tests themselves and that their head run, the package's own CI tests, is the
- * proof (#11309). One changed file that is not a test brings the base run back at full strength.
- *
- * A change whose every changed file is a generated list in `GENERATED_LISTS` (docs/roadmap/journeys.json and
- * slices.json, rewritten by `roadmap.mjs --index` from words this public repository cannot read) has no code before the
- * fix and no test that could show the list right: it passes with a notice naming the list's own staleness check, which
- * is its proof (#11985, the Journey words workflow's `bug` issue). Any other changed file, a test included, brings back
- * the run above in full.
- *
- * A change that alters only comments (`commentOnly`, #13194) leaves the code before the fix and after it the same, so no
- * test can fail on one and pass on the other: it passes with a notice saying so.
- *
- * It changes the checkout and puts the changed files back at the end; files the base's build writes (`dist/`) stay.
- * Run it on a clean checkout of the change:
- *
- *   node tooling/ci/bug-test-base.mjs --issue <n> [--base <rev>]      (default base: HEAD^1)
- *   node tooling/ci/bug-test-base.mjs --which                         (CI: which bug issues the pull request fixes)
- *
- * A fix that merged before this job existed, or whose pull request was not linked to its bug, was never shown so. The
- * Bug test on a merged fix workflow (.github/workflows/bug-test-merged.yml) replays one, started by hand on the default
- * branch with the bug and the merged pull request: `--merged` ties them only by records nobody can edit later (the
- * bug's last close names the pull request or its merge commit), and the same run then judges the merge commit against
- * its first parent, the code before the fix, installing it with `--install` so that nothing of the fix's runs outside
- * this script's fenced output. There each test shown failing on the base runs again on the merge commit, and only one
- * that passes there is shown: "`<test>` fails on the code before this fix and passes on the fix" (a test that has
- * rotted since its merge fails on both and shows nothing):
- *
- *   node tooling/ci/bug-test-base.mjs --merged <pr> --issue <n>       (CI: the merge commit a merged fix replays)
- *   node tooling/ci/bug-test-base.mjs --issue <n> --base HEAD^1 --install
- *
- * A check written after a bug's fix, in a pull request of its own, has no code before it that still holds the bug: its
- * merge commit's first parent already has the fix. The Bug test on the found code workflow
- * (.github/workflows/bug-test-found.yml, project-state#4434) replays one on the code the bug was found on: started by
- * hand on the default branch with the bug, the merged pull request that adds the check and the commit the bug was found
- * on. `--found-fix` ties the pull request to the bug only by its merge commit's own message (a closing word for the
- * bug, as the pull request read when it merged), and takes the found commit only when it is on the default branch's
- * history before that merge. Which commit the bug was found on is the bug's own record (the beta build the walk saw),
- * and the reader of this run (project-state tooling/board/four.mjs) counts it only when the commit it names is that
- * record's: this run names it in its verdict. `--found-code` then checks out that commit whole, installs it, puts the
- * check files in as main has them and runs them; then the same on main. Only a check that fails there by its own
- * check and passes on main is shown: "`<test>` fails on the code #N was found on (<sha>) and passes on main":
- *
- *   node tooling/ci/bug-test-base.mjs --found-fix <pr> --issue <n> --found <sha>   (CI: the check and the found commit)
- *   node tooling/ci/bug-test-base.mjs --issue <n> --found-code <sha> --files '<path> ...'
- */
 import { spawnSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import {
@@ -84,6 +11,7 @@ import {
   readFileSync,
   realpathSync,
   rmSync,
+  symlinkSync,
   writeFileSync,
 } from 'node:fs';
 import { createRequire } from 'node:module';
@@ -93,34 +21,23 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { plan as runAllPlan } from '../vitest/run-all.mjs';
 import { githubFetch, githubToken } from './github-fetch.mjs';
 
-// The checkout it runs in: the current folder, its root (as every tooling/ci script is run).
 const ROOT = process.cwd();
 const REPORTER = fileURLToPath(new URL('./bug-test-base-reporter.mjs', import.meta.url));
 
-/** A test file by its name. Helper files in test folders (fixtures, snapshots) stay at the head but are not run. */
 export const TEST_NAME = /\.(?:test|spec)\.[cm]?[jt]sx?$/;
 const JOURNEY = /\.pw\.[cm]?[jt]s$/;
-/** A Java test in a Maven layout (`packages/sbe-codec/src/test/java/...Test.java`, #7232). */
 const JAVA_TEST = /(?:^|\/)src\/test\/java\/.+\.java$/;
-/**
- * A shared helper only tests import, by its name (`desk-render.test-util.tsx`, `recorded-venue.testkit.ts`): kept at the
- * head with the tests, never run as one (#13448's test-only fix renamed an export in one and failed here). No product
- * file imports either kind; a `testing/` folder is not one, as product fakes and published subpaths import from it.
- */
 const TEST_HELPER = /\.(?:test-util|testkit)\.[cm]?[jt]sx?$/;
-// `render-record`: the Customer app's recorded render, a snapshot compare-parts.tsx compares against (#13817).
 const TEST_DIRS = new Set(['__tests__', '__fixtures__', '__snapshots__', 'fixtures', 'tests', 'test', 'render-record']);
-/** The errors that are a test's own check failing. */
 export const OWN_CHECK = /^(?:AssertionError|TestingLibraryElementError)\b/;
-// Vitest re-stacks a failed `rejects`/`resolves` matcher on the Error its getter made, so the first line says `Error:`
+// External: Vitest re-stacks a failed `rejects`/`resolves` matcher on the Error its getter made, so the first line says `Error:`
 // and the first frame is that getter (#11484). A promise that rejected where the test awaited a value is the code
 // throwing, judged as a thrown error is.
 const ASYNC_MATCHER = /^\s*at \S*__VITEST_(?:REJECTS|RESOLVES)__\b/;
 const REJECTED_NOT_RESOLVED = /^Error: promise rejected .* instead of resolving$/;
-/** The compiler's words for an import the base does not have: no such module, no such export. */
+const PROPERTY_FAILED = /^Error: Property failed after \d+ tests?$/;
 export const IMPORT_CODES = new Set([2305, 2307, 2459, 2460, 2614, 2724, 2792]);
 
-/** A path that is part of the tests: kept at the head while every other changed file goes back to the base. */
 export function isTestPath(path) {
   if (TEST_NAME.test(path) || TEST_HELPER.test(path) || JOURNEY.test(path) || path.endsWith('.snap')) return true;
   if (/^crates\/[^/]+\/tests\//.test(path)) return true;
@@ -130,11 +47,6 @@ export function isTestPath(path) {
     .some((d) => TEST_DIRS.has(d));
 }
 
-/**
- * Lists written by code, each with the check that fails when it is stale: a fix that only rewrites one is proven by that
- * check, not by a test (#11985). Only lists whose sources are not in this repository belong here; a list built from
- * this repository's own code is proven by its check on the pull request and needs no entry.
- */
 export const GENERATED_LISTS = [
   {
     paths: ['docs/roadmap/journeys.json', 'docs/roadmap/slices.json'],
@@ -143,10 +55,6 @@ export const GENERATED_LISTS = [
   },
 ];
 
-/**
- * The checks that prove a change whose every changed file (git's `--name-status`) is a generated list, rewritten in
- * place (status M: a regenerated list is never added or deleted). Null when any file is something else.
- */
 export function generatedProof(changedStatus) {
   if (!changedStatus.length) return null;
   const checks = new Set();
@@ -158,12 +66,6 @@ export function generatedProof(changedStatus) {
   return [...checks];
 }
 
-/**
- * The issues a pull request says it closes, and the one its claim branch names, in order, once each. A claim branch is
- * `fix/<n>`, or `fix/<n>-<words>` / `fix/<n>/<words>` (#12437's `fix/12398-edge` had no closing line and was skipped).
- * The title is not read: of 200 bug-linked merges to 2 Dec 2026, 3 named their bug only there, and two of those were
- * daily recordings runs that no base test fits (#11993, #12425).
- */
 export function bugCandidates({ body = '', headRef = '' } = {}) {
   const found = [];
   const re = /\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)\s*:?\s+(?:INTAFACED\/intafaced)?#(\d+)\b/gi;
@@ -173,19 +75,12 @@ export function bugCandidates({ body = '', headRef = '' } = {}) {
   return [...new Set(found)];
 }
 
-/**
- * The issues GitHub links to the pull request as ones it closes (its Development links too, which its body and branch
- * need not show), then those each pull request it names closes: a follow-up on a branch named after the fix it follows
- * (#12479, on fix/12469-…, followed #12469, which closed bug #12405; its bug test was skipped). `data`: linkQuery's
- * answer, read as far as GitHub answered it. Pure.
- */
 export function linkedCandidates(data, named = []) {
   const closing = (node) => (node?.closingIssuesReferences?.nodes ?? []).map((i) => Number(i.number));
   const repo = data?.repository ?? {};
   return [...new Set([...closing(repo.self), ...named.flatMap((n) => closing(repo[`n${n}`]))])];
 }
 
-/** The GraphQL query linkedCandidates reads: pull request `number`'s closing issues, and each named pull request's. */
 export function linkQuery(repo, number, named = []) {
   const [owner, name] = String(repo).split('/');
   const refs = 'closingIssuesReferences(first: 20) { nodes { number } }';
@@ -194,7 +89,6 @@ export function linkQuery(repo, number, named = []) {
   return `query { repository(owner: ${JSON.stringify(owner)}, name: ${JSON.stringify(name)}) { ${[self, ...each].join(' ')} } }`;
 }
 
-/** How a changed test file is run here: `vitest`, `node`, or `{ gap }` naming why it is not. Null: not a test to run. */
 export function kindOf(path, text, pkg) {
   if (JOURNEY.test(path))
     return { gap: 'a real-app journey test: it needs the whole stack, and the Real-app journeys run proves it on the head' };
@@ -209,7 +103,6 @@ export function kindOf(path, text, pkg) {
   return { gap: `its package's test script (${script || 'none'}) runs neither vitest nor node:test` };
 }
 
-/** The vitest configs a package's test script runs: [null] for vitest's default, else each named config. */
 export function vitestConfigs(script) {
   const words = String(script ?? '')
     .split(/\s+/)
@@ -226,21 +119,17 @@ const firstLine = (s) =>
     .find((l) => l.trim() !== '')
     ?.trim() ?? '';
 
-/** A vitest failure message that is the test's own check: an assertion, a query, or a `rejects`/`resolves` matcher. */
 export function ownVitestCheck(message) {
   const lines = String(message ?? '')
     .split('\n')
     .filter((l) => l.trim() !== '');
   const first = lines[0]?.trim() ?? '';
   if (OWN_CHECK.test(first)) return true;
+  if (PROPERTY_FAILED.test(first)) return lines.some((l) => /^Got (?:AssertionError|TestingLibraryElementError)\b/.test(l.trim()));
   const frame = lines.find((l) => /^\s*at /.test(l));
   return first.startsWith('Error: ') && !REJECTED_NOT_RESOLVED.test(first) && ASYNC_MATCHER.test(frame ?? '');
 }
 
-/**
- * One test file's outcome on the base from vitest's JSON reports (one per config the file may belong to).
- * States: caught (failed by its own check), passes, not-loaded, other-error, no-tests.
- */
 export function judgeVitest(absFile, reports) {
   const entries = reports.flatMap((r) => r?.testResults ?? []).filter((t) => t.name === absFile);
   if (!entries.length) return { state: 'no-tests', why: 'no vitest config of its package ran it' };
@@ -251,15 +140,20 @@ export function judgeVitest(absFile, reports) {
     return { state: 'caught', test: caught.fullName, why: `${caught.fullName}: ${firstLine(caught.failureMessages.find(ownVitestCheck))}` };
   const fileError = entries.map((e) => firstLine(e.message)).find(Boolean);
   if (fileError && !tests.length) return { state: 'not-loaded', why: fileError };
-  if (failed.length)
-    return { state: 'other-error', why: `${failed[0].fullName}: ${firstLine(failed[0].failureMessages?.[0]) || 'failed'}` };
+  if (failed.length) {
+    const message = String(failed[0].failureMessages?.[0] ?? '');
+    const hint =
+      PROPERTY_FAILED.test(firstLine(message)) && !/^\s*Got /m.test(message)
+        ? '; run its fc.assert with { includeErrorInReport: true } so the failure names its assertion'
+        : '';
+    return { state: 'other-error', why: `${failed[0].fullName}: ${firstLine(message) || 'failed'}${hint}` };
+  }
   if (fileError) return { state: 'other-error', why: fileError };
   if (!tests.some((t) => t.status === 'passed')) return { state: 'no-tests', why: 'every test in it was skipped' };
   const passed = tests.filter((t) => t.status === 'passed').map((t) => t.fullName);
   return { state: 'passes', passed, why: `${passed.length} test(s) passed` };
 }
 
-/** The same from the node:test reporter's lines (bug-test-base-reporter.mjs). */
 export function judgeNode(absFile, lines) {
   const events = lines.filter((e) => !e.file || e.file === absFile);
   const own = (e) => e.error && (e.error.code === 'ERR_ASSERTION' || OWN_CHECK.test(e.error.name));
@@ -267,11 +161,9 @@ export function judgeNode(absFile, lines) {
   const caught = events.find((e) => !e.passed && !e.skipped && own(e));
   if (caught) return { state: 'caught', test: caught.name, why: `${caught.name}: ${caught.error.name}: ${caught.error.message}` };
   const failed = events.filter((e) => !e.passed && !e.skipped);
-  // A file that could not load is one failure named after the file, and no test of it ran.
   const fileLevel = failed.find((e) => absFile.endsWith(`/${e.name}`) || e.name === absFile);
   if (fileLevel && !events.some((e) => e !== fileLevel && !e.skipped))
     return { state: 'not-loaded', why: 'the file failed before any test ran (a module or export it imports is missing)' };
-  // A describe that failed only because a test in it did is not a failure of its own.
   const real = failed.filter((e) => !/^\d+ subtests? failed$/.test(e.error?.message ?? ''));
   if (real.length)
     return {
@@ -283,23 +175,11 @@ export function judgeNode(absFile, lines) {
   return { state: 'passes', passed, why: `${passed.length} test(s) passed` };
 }
 
-/**
- * A test file's outcome held to its run's exit statuses (#4322): a report saying a check failed counts only when a run
- * that wrote it failed too. A report is a file any process the tests start can write, so a run that passed cannot have
- * it show a check failing. Pure.
- */
 export function agreed(result, statuses) {
-  // A status that is not a number (a run killed or timed out: null) is no evidence either way.
   if (result.state !== 'caught' || statuses.some((s) => Number.isInteger(s) && s !== 0)) return result;
   return { state: 'other-error', why: `its report says ${result.why}, but its test run passed, so the report is not the run's own` };
 }
 
-/**
- * A vitest file's outcome over its package's configs, each report held to its own config's run (GPT's third read on
- * project-state#4324): one config's failed run never vouches for another config's report. `runs`: [{ report, status }].
- * Shown failing when one config's report says so and that config's run failed; else as all reports read together,
- * where a failure no single run vouches for is not shown failing. Pure.
- */
 export function judgeVitestRuns(absFile, runs) {
   const caught = runs.map((r) => agreed(judgeVitest(absFile, [r.report]), [r.status])).find((r) => r.state === 'caught');
   if (caught) return caught;
@@ -312,10 +192,6 @@ export function judgeVitestRuns(absFile, runs) {
   );
 }
 
-/**
- * The compiler's import errors in one file, from `tsc --pretty false` output (paths relative to the project). An import
- * of a type alone (`import type`, `{ type X }`) is left out: vitest erases it, so the test still runs as written.
- */
 export function importProblems(output, relFile, text = '') {
   const source = String(text).split('\n');
   const out = [];
@@ -324,7 +200,6 @@ export function importProblems(output, relFile, text = '') {
     if (!m || m[1].replaceAll('\\', '/') !== relFile || !IMPORT_CODES.has(Number(m[4]))) continue;
     const row = Number(m[2]) - 1;
     const at = source[row] ?? '';
-    // The statement's first line: an import's names may sit on the lines after `import type {`.
     let start = row;
     while (start > 0 && !/^\s*(?:import|export)\b/.test(source[start] ?? '')) start -= 1;
     if (/^\s*(?:import|export)\s+type\b/.test(source[start] ?? '') || /\btype\s+$/.test(at.slice(0, Number(m[3]) - 1))) continue;
@@ -333,11 +208,6 @@ export function importProblems(output, relFile, text = '') {
   return out;
 }
 
-/**
- * The job's verdict: { ok, lines: [{ level: error|warning|notice, text }] }. `testOnly`: every file the change touches
- * is a test, so `results` are the test files found, not run on the base (there is no code before the fix to run them on).
- * `generated`: every file the change touches is a generated list, `{ files, checks }` (generatedProof's checks).
- */
 export function verdict({ issue, results, testOnly = false, generated = null, onFix = false }) {
   const lines = [];
   const say = (level, text) => lines.push({ level, text });
@@ -390,12 +260,9 @@ export function verdict({ issue, results, testOnly = false, generated = null, on
   }
   if (!ran.length) return { ok: true, lines };
   const ok = ran.some((r) => r.state === 'caught' && (!onFix || r.onFix === 'passes'));
-  // With one test shown failing, the others' lines are only told, never a red of their own.
   if (ok) for (const l of lines) if (l.level === 'error') l.level = 'warning';
   return { ok, lines };
 }
-
-// ── Running it ────────────────────────────────────────────────────────────────────────────────────────────────────
 
 function git(args, opts = {}) {
   const r = spawnSync('git', args, { cwd: ROOT, encoding: 'utf8', maxBuffer: 64 << 20, ...opts });
@@ -403,11 +270,6 @@ function git(args, opts = {}) {
   return r.stdout;
 }
 
-/**
- * A child's output, fenced so the runner reads no workflow command in it (#12345): a test that prints
- * `::notice::... fails on the code before this fix` must not pass as this job's own verdict. The token is new each run,
- * so the output cannot end the fence itself.
- */
 export function fenced(output, token = randomBytes(16).toString('hex')) {
   if (!output) return '';
   return `::stop-commands::${token}\n${output}${output.endsWith('\n') ? '' : '\n'}::${token}::\n`;
@@ -415,10 +277,8 @@ export function fenced(output, token = randomBytes(16).toString('hex')) {
 
 function run(cmd, args, cwd) {
   console.log(`::group::${relative(ROOT, cwd) || '.'}$ ${cmd} ${args.join(' ')}`);
-  // A run started from inside a node:test file (this script's own test) must not tell node:test it is nested.
   const env = { ...process.env };
   delete env.NODE_TEST_CONTEXT;
-  // Nor are the runner's command files named to it: what it runs reaches the job only through the fenced output.
   for (const name of ['GITHUB_ENV', 'GITHUB_PATH', 'GITHUB_OUTPUT', 'GITHUB_STATE', 'GITHUB_STEP_SUMMARY']) delete env[name];
   const r = spawnSync(cmd, args, { cwd, env, encoding: 'utf8', maxBuffer: 256 << 20, timeout: 15 * 60_000 });
   process.stdout.write(fenced(`${r.stdout ?? ''}${r.stderr ?? ''}`));
@@ -426,7 +286,6 @@ function run(cmd, args, cwd) {
   return { status: r.status, output: `${r.stdout ?? ''}${r.stderr ?? ''}` };
 }
 
-/** The package a file belongs to: its nearest folder holding a package.json, and that file. */
 function packageOf(path) {
   let dir = dirname(join(ROOT, path));
   while (dir.startsWith(ROOT)) {
@@ -446,10 +305,6 @@ const readJson = (file) => {
   }
 };
 
-/**
- * The turbo filter that builds what a package's tests import from the base: an app's dependencies (`X^...`; its own
- * tests run from source), a package's dependencies and itself (`X...`). Never `...X`, which selects X's dependents.
- */
 export function buildFilter(name, isApp) {
   return `${name}${isApp ? '^' : ''}...`;
 }
@@ -459,7 +314,6 @@ function runVitestPackage(pkg, files, out) {
   const isApp = relative(ROOT, pkg.dir).startsWith('apps/');
   const name = pkg.json.name;
   if (name && pkg.dir !== ROOT) {
-    // What its tests import: its dependencies' dist (an app's tests run from source), built from the base.
     const build = run('pnpm', ['turbo', 'run', 'build', `--filter=${buildFilter(name, isApp)}`], ROOT);
     if (build.status !== 0) return files.map((file) => ({ file, state: 'not-loaded', why: 'the base does not build' }));
   }
@@ -532,11 +386,6 @@ function runNode(file, out) {
   return { file, ...agreed(judgeNode(join(ROOT, file), lines), [r.status]), statuses: [r.status] };
 }
 
-/**
- * Every candidate that is a `bug` issue, in order (#14294: a pull request that fixes several gets each one judged).
- * `read(n)` answers fetch's Response. An issue that can't be read (a refusal or a network error) is checked as a bug: the
- * bug test runs for it, rather than the job stopping.
- */
 export async function bugsOf(candidates, read, warn = (line) => console.log(`::warning::${line}`)) {
   const bugs = [];
   for (const n of candidates) {
@@ -555,22 +404,12 @@ export async function bugsOf(candidates, read, warn = (line) => console.log(`::w
   return bugs;
 }
 
-/** The first candidate that is a `bug` issue, or '' (the pre-push check's one claim branch). */
 export async function bugOf(candidates, read, warn) {
   return (await bugsOf(candidates, read, warn))[0] ?? '';
 }
 
-/**
- * How many bugs one pull request's `Bug test on the base` job judges: ci.yml holds one judging step per slot, named after
- * its bug (`issue`, `issue_2` … `issue_<BUG_SLOTS>`), since a job's steps are fixed before it runs. project-state's
- * escaped-bugs count reads each bug's green judging step by its number (tooling/board/four.mjs judgedFor).
- */
 export const BUG_SLOTS = 5;
 
-/**
- * The `--which` outputs for `bugs`: `issue=<first>` and `issue_<k>=<k-th>` for every slot (empty where there is none),
- * or a refusal when there are more bugs than slots: none of them is left unjudged in silence.
- */
 export function whichOutputs(bugs) {
   if (bugs.length > BUG_SLOTS)
     return {
@@ -581,12 +420,6 @@ export function whichOutputs(bugs) {
   return { lines };
 }
 
-/**
- * Which `bug` issues the pull request fixes, written to GITHUB_OUTPUT as `issue=<first>` and `issue_<k>=<k-th>` (empty:
- * none; whichOutputs). CI runs main's copy
- * of this script for it, so a pull request can't turn its own bug test off by changing this file. A link GitHub can't
- * be asked for leaves the body and the branch to decide, as before GitHub's links were read.
- */
 async function which() {
   const event = readJson(process.env.GITHUB_EVENT_PATH ?? '') ?? {};
   const pr = event.pull_request ?? {};
@@ -624,16 +457,6 @@ async function which() {
   if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, `${out.lines.join('\n')}\n`);
 }
 
-/**
- * Whether merged pull request `pr` (GitHub's pull request record) is bug `issue`'s fix, read only from records nobody can
- * edit later: the issue's last close, as GitHub recorded it when it happened, names that pull request or its merge commit
- * in this repository (`closer`: `{ commit, pr, repo }`, the commit from the closed event or the pull request from the
- * close's own link, and the repository GitHub names for it). Its body, its branch and links added since are not read.
- * `files`: GitHub's list of its changed files (`{ filename, previous_filename }`), whole (`pr.changed_files` of them).
- * A fix that changes `.github/` (a rename's old path too) is not judged by a run of CI it changed, and one that changes
- * the dependencies is not judged at all: the replay installs the merge commit's, and the code before the fix would run
- * on them (DEPENDENCY_FILES). Pure: `{ sha }` or `{ refusal }`.
- */
 export function mergedFix({ pr, issue, files = [], closer = {}, main = 'main', repo = 'INTAFACED/intafaced' }) {
   const n = pr?.number;
   if (!pr?.merged_at || !pr.merge_commit_sha) return { refusal: `#${n} is not merged` };
@@ -668,17 +491,14 @@ export function mergedFix({ pr, issue, files = [], closer = {}, main = 'main', r
   return { sha: pr.merge_commit_sha };
 }
 
-/** The files that set what an install puts in place: a change to one makes the merge commit's install not the base's. */
 const DEPENDENCY_FILES = /(?:^|\/)(?:package\.json|pnpm-lock\.yaml|pnpm-workspace\.yaml|\.npmrc|\.pnpmfile\.cjs)$/;
 export const isDependencyFile = (path) => DEPENDENCY_FILES.test(path);
 
-/** The GraphQL query for what GitHub recorded as closing issue `number` the last time it closed. */
 export function closerQuery(repo, number) {
   const [owner, name] = String(repo).split('/');
   return `query { repository(owner: ${JSON.stringify(owner)}, name: ${JSON.stringify(name)}) { issue(number: ${Number(number)}) { timelineItems(itemTypes: [CLOSED_EVENT], last: 1) { nodes { ... on ClosedEvent { closer { __typename ... on PullRequest { number repository { nameWithOwner } } ... on Commit { oid repository { nameWithOwner } } } } } } } } }`;
 }
 
-/** closerQuery's answer as `{ commit, repo }` or `{ pr, repo }`, empty where GitHub names neither. Pure. */
 export function closerOf(data) {
   const c = data?.repository?.issue?.timelineItems?.nodes?.at(-1)?.closer;
   const repo = c?.repository?.nameWithOwner;
@@ -687,11 +507,6 @@ export function closerOf(data) {
   return {};
 }
 
-/**
- * The merge commit a merged fix replays, written to GITHUB_OUTPUT as `sha=<sha>`: main's copy of this script reads the
- * pull request, its files, the bug and its close, and refuses (`mergedFix`) unless the close ties them and the merge
- * commit is on the default branch's history. A record it can't read stops it: nothing is judged on a guess.
- */
 async function merged(prNumber, issueNumber) {
   const repo = process.env.GITHUB_REPOSITORY ?? 'INTAFACED/intafaced';
   const main = process.env.DEFAULT_BRANCH || 'main';
@@ -729,7 +544,6 @@ async function merged(prNumber, issueNumber) {
       `::warning::could not read what GitHub recorded as closing #${issueNumber} (${e.message}); only its closed event's commit can tie it`,
     );
   }
-  // The closed event's commit, in the repository its own address names; else the close's link, with its repository.
   const commitRepo = /^https:\/\/api\.github\.com\/repos\/([^/]+\/[^/]+)\/commits\//.exec(closed?.commit_url ?? '')?.[1];
   const closer = closed?.commit_id ? { commit: closed.commit_id, repo: commitRepo } : link;
   const fix = mergedFix({ pr, issue, files, closer, main, repo });
@@ -743,14 +557,6 @@ async function merged(prNumber, issueNumber) {
   if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, `sha=${fix.sha}\n`);
 }
 
-/**
- * Whether merged pull request `pr` adds a check for bug `issue` that may be replayed on the code the bug was found on
- * (`found`: the commit GitHub resolved the named one to, `{ sha, onMain, beforeMerge }`). Read only from records nobody
- * can edit later: its merge commit's message (`message`, the pull request's words as it merged) names the bug with a
- * closing word; its body, its branch and links added since are not read. `files`: GitHub's list of its changed files
- * (`{ filename, status, previous_filename }`), whole. A pull request that changes `.github/` is not judged by a run of
- * CI it changed. Pure: `{ sha, files }` (the checks it adds or changes, runnable here) or `{ refusal }`.
- */
 export function foundFix({ pr, issue, files = [], message = '', found = {}, main = 'main' }) {
   const n = pr?.number;
   if (!pr?.merged_at || !pr.merge_commit_sha) return { refusal: `#${n} is not merged` };
@@ -774,11 +580,6 @@ export function foundFix({ pr, issue, files = [], message = '', found = {}, main
   return { sha: found.sha, files: checks };
 }
 
-/**
- * The check a merged pull request adds for a bug and the commit the bug was found on, written to GITHUB_OUTPUT as
- * `sha=<found commit>` and `files=<checks>`: main's copy of this script reads the pull request, its files, its merge
- * commit, the bug and the named commit, and refuses (`foundFix`) unless they hold. A record it can't read stops it.
- */
 async function foundSetup(prNumber, issueNumber, named) {
   const repo = process.env.GITHUB_REPOSITORY ?? 'INTAFACED/intafaced';
   const main = process.env.DEFAULT_BRANCH || 'main';
@@ -816,30 +617,19 @@ async function foundSetup(prNumber, issueNumber, named) {
   if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, `sha=${sha}\nfiles=${fix.files.join(' ')}\n`);
 }
 
-/** A workflow command's message as the runner reads it: a test's name or error may hold `%` or a line break (#4322). */
 export function commandData(text) {
   return String(text).replaceAll('%', '%25').replaceAll('\r', '%0D').replaceAll('\n', '%0A');
 }
 
-/** A comment a tool reads (a lint or type directive, a scan's allowance, a bundler's hint): code here. */
 const TOOL_COMMENT =
   /@(?:ts-|vite|jsx|license|preserve)|[#@]__[A-Z]|[#@] source(?:Mapping)?URL|webpack|^\/\s*<|\w-(?:allow|disable|ignore|keep|ok|skip)\b/i;
 
-/**
- * Whether the change from `base` to HEAD (`changedStatus`: its `--name-status`) alters no code, only comments: every file
- * is JavaScript or TypeScript changed in place, and holds the same syntax tree (its strings and JSX text exactly) and the
- * same characters, blank space and comments aside. What can't be read for certain is code: another kind of file, one
- * that does not parse, or a checkout without the parser. So is a test file: its runner reads its comments
- * (`// Stack: fresh`, the whole fix in #8478).
- */
 export function commentOnly(base, changedStatus) {
   const source = (c) => c.status === 'M' && /\.[cm]?[jt]sx?$/.test(c.path) && !isTestPath(c.path);
   if (!changedStatus.length || !changedStatus.every(source)) return false;
-  // A file's mode changes with status M too.
   if (git(['diff', '--summary', '--no-renames', base, 'HEAD']).trim()) return false;
   let parseSync;
   try {
-    // CI runs main's copy of this script from a folder with nothing installed: the checkout it judges has the parser.
     const require = createRequire(import.meta.url);
     ({ parseSync } = require(require.resolve('oxc-parser', { paths: [ROOT, dirname(fileURLToPath(import.meta.url))] })));
   } catch {
@@ -874,21 +664,16 @@ function check(issue, base, { onFix = false } = {}) {
     if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, `- notice: ${text}\n`);
     return true;
   }
-  // Every changed file a generated list: nothing goes back and nothing runs; its own check is named (see the top).
   const proof = generatedProof(changed);
   const code = proof ? [] : changed.filter((c) => !isTestPath(c.path));
   const tests = proof ? [] : changed.filter((c) => c.status !== 'D' && isTestPath(c.path));
-  // What goes back: the code, and every file the fix deleted, a helper under a tests/ folder too, since base code may
-  // import it (#14406). A deleted test is not in `tests`, so it never runs; it does not make the fix more than tests.
   const back = proof ? [] : changed.filter((c) => !isTestPath(c.path) || c.status === 'D');
   const out = mkdtempSync(join(tmpdir(), 'bug-test-base-'));
-  // The reporter runs from there: a change that adds it has it removed from the checkout below.
   copyFileSync(REPORTER, join(out, 'reporter.mjs'));
   const results = [];
   console.log(
     `base ${git(['rev-parse', '--short', base]).trim()}: ${code.length} changed file(s) go back to it; ${tests.length} test path(s) stay`,
   );
-  // Every changed file a test: nothing goes back, so the base is the head; each test is named, not run (see the top).
   const testOnly = !proof && code.length === 0;
   try {
     for (const c of back) {
@@ -915,8 +700,6 @@ function check(issue, base, { onFix = false } = {}) {
     git(['reset', '--quiet']);
   }
   try {
-    // A replay (--install) runs each test shown failing again on the fix itself: one that fails there too has rotted
-    // since its merge (a date, a runtime, a setup it no longer gets) and shows nothing about the fix.
     if (onFix) runOnFix(results, out);
   } finally {
     rmSync(out, { recursive: true, force: true });
@@ -938,15 +721,12 @@ function check(issue, base, { onFix = false } = {}) {
           : 'Not shown failing on the base.',
   );
   if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, `${summary.join('\n')}\n`);
-  // The summary holds test names and errors: fenced, so none of their lines is read as a command (#4322).
   process.stdout.write(fenced(summary.join('\n')));
   return v.ok;
 }
 
-/** Each test shown failing on the base, run again on the head (the fix), its outcome kept as `onFix`. */
 function runOnFix(results, out) {
   const caught = results.filter((r) => r.state === 'caught');
-  // The base run's reports go first, so a head run that writes none can't be read as the base's.
   for (const f of readdirSync(out)) if (f !== 'reporter.mjs') rmSync(join(out, f), { force: true });
   const again = [];
   const vitest = new Map();
@@ -963,10 +743,6 @@ function runOnFix(results, out) {
   }
 }
 
-/**
- * The verdict of a check replayed on the code bug `issue` was found on (`sha`) and on main: `before` and `after`, each
- * file's outcome there. Shown only when it fails on the found code by its own check and passes on main. Pure.
- */
 export function foundVerdict({ issue, sha, before, after }) {
   const lines = [];
   const say = (level, text) => lines.push({ level, text });
@@ -996,7 +772,37 @@ export function foundVerdict({ issue, sha, before, after }) {
   return { ok: lines.some((l) => l.level === 'notice'), lines };
 }
 
-/** Each of `files` run where the checkout stands: [{ file, state, why }]. */
+const TEST_LIBS = ['fast-check'];
+const version = (d) => (/@(\d+)\.(\d+)\.(\d+)/.exec(d) ?? []).slice(1).map(Number);
+const newer = (a, b) => {
+  const [x, y] = [version(a), version(b)];
+  for (let i = 0; i < 3; i += 1) if ((x[i] ?? 0) !== (y[i] ?? 0)) return (x[i] ?? 0) - (y[i] ?? 0);
+  return 0;
+};
+
+export function linkTestLibs(files, root = ROOT, pkgDir = (f) => packageOf(f).dir) {
+  const store = join(root, 'node_modules', '.pnpm');
+  const made = [];
+  for (const file of files) {
+    const text = readFileSync(join(root, file), 'utf8');
+    const dir = pkgDir(file);
+    for (const lib of TEST_LIBS) {
+      if (!new RegExp(`(?:from\\s+|import\\s*\\(\\s*|require\\(\\s*)['"]${lib}['"]`).test(text)) continue;
+      const at = join(dir, 'node_modules', lib);
+      if (existsSync(at)) continue;
+      const copy = (existsSync(store) ? readdirSync(store) : [])
+        .filter((d) => d.startsWith(`${lib}@`))
+        .sort(newer)
+        .at(-1);
+      if (!copy) continue;
+      mkdirSync(dirname(at), { recursive: true });
+      symlinkSync(join(store, copy, 'node_modules', lib), at, 'dir');
+      made.push(`${relative(root, dir) || '.'}/node_modules/${lib} -> ${copy}`);
+    }
+  }
+  return made;
+}
+
 function runChecks(files, out) {
   const results = [];
   const vitest = new Map();
@@ -1011,14 +817,7 @@ function runChecks(files, out) {
   return results;
 }
 
-/**
- * The checks `files`, as main (HEAD) has them, run on the commit bug `issue` was found on (`found`), checked out whole
- * with its own install, then on HEAD with its own. Their install, build and tests run only here, fenced. The checkout
- * ends back at HEAD.
- */
 function foundCheck(issue, found, files) {
-  // Each phase starts from its commit alone: nothing one phase built, generated or installed (ignored files too) is
-  // left for the other, and each phase's reports go to a folder of its own.
   if (git(['status', '--porcelain', '--untracked-files=no']).trim())
     throw new Error('the checkout has changes of its own; run this on a clean checkout of main');
   const head = git(['rev-parse', 'HEAD']).trim();
@@ -1035,6 +834,7 @@ function foundCheck(issue, found, files) {
   const installs = () => run('pnpm', ['install', '--frozen-lockfile'], ROOT).status === 0;
   let before;
   let after;
+  let links = [];
   try {
     git(['checkout', '-q', '--detach', sha]);
     clean();
@@ -1045,7 +845,7 @@ function foundCheck(issue, found, files) {
         writeFileSync(join(ROOT, f), text);
       }
       before = installs()
-        ? runChecks(files, fresh())
+        ? ((links = linkTestLibs(files)), runChecks(files, fresh()))
         : files.map((file) => ({ file, state: 'not-loaded', why: `the code #${issue} was found on does not install` }));
     } finally {
       for (const f of files) {
@@ -1063,6 +863,8 @@ function foundCheck(issue, found, files) {
   }
   const v = foundVerdict({ issue, sha, before, after });
   const summary = [`### A check for #${issue}, run on the code it was found on (${sha}) and on main`, ''];
+  if (links.length)
+    summary.push(`Linked into the found code for the check (a test-only library its package had not declared): ${links.join(', ')}`, '');
   for (const l of v.lines) {
     console.log(`::${l.level}::${commandData(l.text)}`);
     summary.push(`- ${l.level}: ${l.text}`);
@@ -1101,9 +903,7 @@ async function main(argv) {
     if (!/^\d+$/.test(pr ?? '')) throw new Error("--merged takes the merged pull request's number");
     return merged(Number(pr), Number(issue));
   }
-  // A merged fix's install runs here, its output fenced, never as a step of its own that could write the job's commands.
   if (argv.includes('--install')) {
-    // Its install is the merge commit's: the code before the fix runs on it only when the two share every dependency.
     const deps = git(['diff', '--name-only', '--no-renames', arg('--base') ?? 'HEAD^1', 'HEAD'])
       .split('\n')
       .filter(isDependencyFile);

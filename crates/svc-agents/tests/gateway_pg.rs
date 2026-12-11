@@ -1,10 +1,3 @@
-//! The gateway slice against a real Postgres: `services/svc-agents/src/gateway/route-changes.db.test.ts`, case for
-//! case, through the Rust door with a signed principal (each test in its own throwaway database; see `support`).
-//!
-//! The routing table changed by two founders (J-agents-20): the desk reads each task with its provider and model alias
-//! from configuration; one founder's change stays pending and the table does not move; a second founder confirms it
-//! once, with one audit row naming both; a rate change waits for the next usage window; blank rates make a route
-//! unpriced; and a change to no route, one rate without the other, or a change that changes nothing is refused.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -39,7 +32,6 @@ const CUSTOMER: &str = "11111111-1111-4111-8111-111111111111";
 const FOUNDER: &[&str] = &["admin:read", "admin:write"];
 
 thread_local! {
-    /// The test's clock: each test runs on its own thread, and the door asks the clock on the thread that calls it.
     static NOW: Cell<i64> = const { Cell::new(0) };
 }
 
@@ -118,7 +110,6 @@ impl Desk {
         format!("test-route-change-{}", self.n.get())
     }
 
-    /// One call as `user` with `scopes` (a key when `kid` is set); the status and the parsed answer.
     fn call_as(
         &self,
         user: &str,
@@ -172,7 +163,6 @@ impl Desk {
         (res.status, json::parse(&res.body).unwrap())
     }
 
-    /// A founder's call: its data, or a panic naming the refusal.
     fn ok(&self, user: &str, path: &str, input: Option<&Json>) -> Json {
         let (status, body) = self.call_as(user, FOUNDER, None, path, input);
         assert_eq!(status, 200, "{path}: {}", body.compact());
@@ -182,7 +172,6 @@ impl Desk {
             .clone()
     }
 
-    /// A founder's call refused: its status and message.
     fn refused(&self, user: &str, path: &str, input: &Json) -> (u16, String) {
         let (status, body) = self.call_as(user, FOUNDER, None, path, Some(input));
         assert_ne!(status, 200, "{path} was not refused");
@@ -314,7 +303,6 @@ fn the_desk_refuses_a_customer_session_and_a_key() {
     let Some(d) = Desk::new() else { return };
     let (status, _) = d.call_as(CUSTOMER, &["agents:read"], None, "routes.desk", None);
     assert_eq!(status, 403);
-    // A key is refused before its scope is read: the desk is a person's own (`ownSession`).
     let (status, body) = d.call_as(FOUNDER_A, FOUNDER, Some("key-1"), "routes.desk", None);
     assert_eq!(status, 403);
     assert_eq!(
@@ -342,13 +330,11 @@ fn n2_one_founders_change_stays_pending_and_the_table_does_not_move_they_may_wit
     assert_eq!(field(pending, "proposedBy"), &Json::str(FOUNDER_A));
     assert_eq!(field(pending, "maxOutputTokens"), &Json::int(2));
     assert_eq!(d.table_route("index.embed").max_output_tokens, 1);
-    // A second change of the same task waits for the first to be decided.
     let second = proposal("index.embed", 3, Some("0.1"), Some("0"), &d.rid());
     assert_eq!(
         d.refused(FOUNDER_B, "routes.propose", &second),
         (409, "agents.route_change_pending".to_owned())
     );
-    // The same founder cannot confirm their own change; another founder cannot withdraw it.
     assert_eq!(
         d.refused(FOUNDER_A, "routes.confirm", &id_of(&change)),
         (403, "agents.route_change_same_founder".to_owned())
@@ -409,7 +395,6 @@ fn n3_a_second_founder_confirms_the_table_changes_once_with_one_audit_row_naming
     assert_eq!(field(&applied, "status"), &Json::str("applied"));
     assert_eq!(field(&applied, "proposedBy"), &Json::str(FOUNDER_A));
     assert_eq!(field(&applied, "confirmedBy"), &Json::str(FOUNDER_B));
-    // Pressed again, it answers what was applied and changes nothing.
     let again = d.ok(FOUNDER_B, "routes.confirm", Some(&id_of(&change)));
     assert_eq!(field(&again, "status"), &Json::str("applied"));
     assert_eq!(d.table_route("index.embed").max_output_tokens, 2);
@@ -447,7 +432,6 @@ fn n3_a_second_founder_confirms_the_table_changes_once_with_one_audit_row_naming
         snap(c.get(3)),
         (Json::int(2), Json::str("0.1"), Json::str("0"))
     );
-    // The desk's audit answers both rows, newest first, each in the contract's key order.
     let desk = d.ok(FOUNDER_A, "routes.desk", None);
     let Some(Json::Array(audit)) = desk.get("audit") else {
         panic!()
@@ -458,7 +442,6 @@ fn n3_a_second_founder_confirms_the_table_changes_once_with_one_audit_row_naming
         field(&audit[0], "before").compact(),
         r#"{"maxOutputTokens":1,"inputPerMillion":"0.1","outputPerMillion":"0"}"#
     );
-    // A restart reads the change again over the configured table.
     let restarted = GatewaySlice {
         gateway: Arc::new(Gateway::new(Vec::new(), configured())),
         fee_asset_id: "USDC".to_owned(),
@@ -504,7 +487,6 @@ fn blank_rates_make_the_route_unpriced() {
     d.door.gateway().refresh(d.door.store()).unwrap();
     assert_eq!(d.table_route("own.run").price, None);
     assert_eq!(field(&d.row("own.run"), "inputPerMillion"), &Json::Null);
-    // `routes.list` says the same: no rate, so its metered runs refuse.
     let (status, list) = d.call_as(CUSTOMER, &["agents:read"], None, "routes.list", None);
     assert_eq!(status, 200);
     let list = list
@@ -548,7 +530,6 @@ fn refuses_a_change_to_no_route_one_rate_without_the_other_and_a_change_that_cha
         ),
         (409, "agents.route_change_unchanged".to_owned())
     );
-    // Nothing was written by any of them.
     let n: i64 = d
         .client()
         .query_one("SELECT count(*) FROM agents.route_change_requests", &[])

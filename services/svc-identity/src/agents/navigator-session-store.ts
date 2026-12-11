@@ -24,7 +24,6 @@ const uuid = z
   .transform((value) => value.toLowerCase());
 type AuthSessionRow = { id: string; user_id: string; revoked: boolean; expires_at: Date; user_status: 'active' | 'frozen' | 'closed' };
 
-/** Durable owner and current identity status determine whether a session is open. */
 export function mapAuthSessionRow(row: AuthSessionRow, now = new Date()): NavigatorSessionProjection {
   return {
     sessionId: row.id,
@@ -51,8 +50,6 @@ export function createNavigatorSessionStore(sql: postgres.Sql): NavigatorSession
           SELECT status FROM navigator_session_projections WHERE session_id = ${parsed.data}
         `;
           const current = mapAuthSessionRow(auth);
-          // A projection may conservatively close a real session. It can never
-          // substitute its owner or open a revoked/frozen/expired identity.
           return projection?.status === 'closed' ? { ...current, status: 'closed' as const } : current;
         },
         { isolation: 'read committed' },
@@ -92,8 +89,6 @@ export function createNavigatorSessionStore(sql: postgres.Sql): NavigatorSession
             WHERE s.id::text = p.session_id AND s.user_id::text = p.user_id
               AND u.status = 'active' AND NOT s.revoked AND s.expires_at > clock_timestamp())
         `;
-          // Reload and materialize in the guarded statement; no earlier scan can
-          // resurrect a session after a founder restriction or logout.
           const written = await tx<Array<{ session_id: string }>>`
           INSERT INTO navigator_session_projections (session_id, user_id, status)
           SELECT s.id::text, s.user_id::text,

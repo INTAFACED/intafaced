@@ -4,13 +4,6 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Destination, WithdrawAsset } from './contracts';
 
-/**
- * J-wallet-04 #6 on the screen (W-withdraw-17): Prove ownership asks the bank for a message once, shows it to copy and
- * sign, sends the pasted signature for that proof, and says the result in the customer's words: a different wallet, a
- * lapsed message and an unset owner window each refuse, and a verified proof reloads the book. No confirmation code is
- * asked for, because proving a wallet cannot change where money goes.
- */
-
 vi.mock('../../shared/preferences', async (original) => {
   const real = await original<typeof import('../../shared/preferences')>();
   return { ...real, usePreferences: () => real.currentPreferences() };
@@ -61,7 +54,6 @@ const ASSETS: WithdrawAsset[] = [
 ];
 vi.mock('./components', async (original) => {
   const real = await original<typeof import('./components')>();
-  // The room reads by its records now: each record's read is served from the same answers, by its path.
   const useBankRead = (procedure: string) =>
     procedure === 'ramps.destinations.networks'
       ? { resource: { status: 'ready', data: ASSETS }, reload: () => undefined }

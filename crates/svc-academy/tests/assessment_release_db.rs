@@ -1,11 +1,3 @@
-//! When a learner's quiz or assignment opens, and a learner's own due date, against a real Postgres: the parts of
-//! `curriculum/course-item-rules.db.test.ts` and `curriculum/course-release.db.test.ts` (AC-release-access-01, -02) that
-//! this slice answers, assertion for assertion: `dueFor`, the quiz closed by a prerequisite or a release rule
-//! (`assertItemOpen`), and `grantExtension`.
-//!
-//! Setting prerequisites, a section's release rule and the pacing are the authoring slice's calls (`setPrerequisites`,
-//! `setSectionRelease`, `setPacing`), as are the outline and the course preview; their tests stay with that slice. Here
-//! the rows they leave are written directly.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -43,8 +35,6 @@ fn s(v: &str) -> Json {
     Json::str(v)
 }
 
-// ── dueFor ──────────────────────────────────────────────────────────────────────────────────────────────────────────
-
 #[test]
 fn due_for_takes_the_learners_own_date_only_while_it_is_later_than_the_briefs() {
     let brief = t("2026-11-01T00:00:00Z");
@@ -66,8 +56,6 @@ fn due_for_takes_the_learners_own_date_only_while_it_is_later_than_the_briefs() 
     assert_eq!(due_for(None, Some(t("2026-11-03T00:00:00Z"))), None);
     assert_eq!(due_for(Some(brief), None), Some(brief));
 }
-
-// ── the course of course-item-rules.db.test.ts ──────────────────────────────────────────────────────────────────────
 
 struct Course {
     db: TestDb,
@@ -116,7 +104,6 @@ impl Course {
             .collect()
     }
 
-    /// `CourseRelease.setSectionRelease`'s row.
     fn release(&self, release_at: Option<i64>, after_days: Option<i32>, reason: &str) {
         self.db
             .client()
@@ -140,11 +127,8 @@ impl Course {
     }
 }
 
-/// A published free course: an assignment (due yesterday), a published quiz and a lesson; L enrolled when asked, at
-/// `enrolled`.
 fn course(enrolled: Option<i64>) -> Option<Course> {
     let db = TestDb::migrated()?;
-    // `new Date()`: the learner's item guard reads the clock, so the times are relative to it.
     let now = system_now().0;
     let mut c = db.client();
     let seeded = seed_course(
@@ -208,12 +192,9 @@ fn now_ms() -> i64 {
     system_now().0
 }
 
-// ── prerequisites (AC-release-access-02) ────────────────────────────────────────────────────────────────────────────
-
 #[test]
 fn the_quiz_stays_closed_to_the_learner_until_the_assignment_it_requires_is_handed_in() {
     let c = need!(course(Some(now_ms())));
-    // `setPrerequisites(quiz, [work])`'s row.
     c.db.client()
         .execute(
             "INSERT INTO academy.course_item_prerequisites (item_id, prerequisite_id) VALUES ($1::text::uuid, $2::text::uuid)",
@@ -240,8 +221,6 @@ fn the_quiz_stays_closed_to_the_learner_until_the_assignment_it_requires_is_hand
     .unwrap();
     assert_eq!(at(&c.learner_view(L).unwrap(), "itemId"), s(&c.quiz));
 }
-
-// ── a learner's own due date (AC-release-access-02) ─────────────────────────────────────────────────────────────────
 
 fn grant(c: &Course, item: &str, user: &str, due: i64) -> Result<Json, Refusal> {
     extensions::grant_course_extension(&c.store, &c.id, item, user, due, "TEST illness", A, c.now)
@@ -280,7 +259,6 @@ fn a_learners_own_due_date_shows_who_granted_it_and_a_hand_in_before_it_is_not_l
         ))
     );
     assert_eq!(at(&handed, "submissions.0.late"), Json::Bool(false));
-    // The same grant again writes nothing.
     grant(&c, &c.work, L, until).unwrap();
     assert_eq!(
         c.rule_events()
@@ -309,8 +287,6 @@ fn a_date_not_after_the_assignments_own_a_learner_not_enrolled_and_an_item_not_a
     );
     assert!(c.rule_events().is_empty());
 }
-
-// ── a section released after enrolment, or at an instant (AC-release-access-01) ─────────────────────────────────────
 
 #[test]
 fn a_quiz_released_days_after_enrolment_refuses_until_then() {
@@ -343,7 +319,6 @@ fn work_a_learner_already_began_stays_readable_when_staff_move_the_section_later
     quizzes::start(&c.store, &c.quiz, L, None, None, c.now).unwrap();
     c.release(None, Some(7), "TEST moved later");
     assert_eq!(at(&c.learner_view(L).unwrap(), "itemId"), s(&c.quiz));
-    // Another learner who has not begun is refused.
     enrol(&mut c.db.client(), &c.id, OTHER, &iso(c.now));
     assert_eq!(
         code_of(quizzes::learner_view(&c.store, &c.quiz, OTHER, c.now)),
@@ -357,7 +332,6 @@ fn a_quiz_released_at_an_instant_refuses_before_it_and_clearing_the_rule_opens_i
     let opens = c.now + 3 * DAY;
     c.release(Some(opens), None, "TEST launch day");
     assert_eq!(code_of(c.learner_view(L)), "academy.not_released_yet");
-    // Once the instant passes, it opens.
     assert!(quizzes::learner_view(&c.store, &c.quiz, L, opens + 1).is_ok());
     c.clear_release();
     assert_eq!(at(&c.learner_view(L).unwrap(), "itemId"), s(&c.quiz));

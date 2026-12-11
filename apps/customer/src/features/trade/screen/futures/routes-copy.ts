@@ -1,7 +1,5 @@
 import { defineCopy } from '../../../../shared/i18n';
 
-// The futures desk's words for routing over several venues (J-derivatives-28). English source only. A venue is named as
-// it reports itself; no partner is named here.
 export const futuresRoutesCopy = defineCopy('trade.futures.routes', {
   Venues: 'Venues for this market',
   'Venues lead': 'Each venue that lists this market, with its own prices and fees as it reports them. Your order goes to one of them.',

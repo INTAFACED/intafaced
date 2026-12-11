@@ -8,10 +8,6 @@ import type { DiscoveredWallet } from '../../../protocol';
 import type { AsOf, VenueBalance, VenueMarket, VenueUp } from '../../venue-api';
 import { VenueAccountPanel } from './VenueAccountPanel';
 
-// The venue account panel sits in the 18.75rem desk ticket column: the connected wallet address wraps anywhere via
-// `lt-mono` (unlike `lt-num`, which keeps figures on one line with `white-space: nowrap`), and Flatten stacks below
-// the key/value list so long symbols stay inside the panel.
-
 const WIDE_ADDR = '0x0000000000000000000000000000000000000000';
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 

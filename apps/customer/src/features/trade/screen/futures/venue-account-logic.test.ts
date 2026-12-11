@@ -69,7 +69,6 @@ describe('billsOf (J-derivatives-12 #4)', () => {
       ['liquidation', 'liq-1-1', '0.08'],
     ]);
     expect(bills[0]).toMatchObject({ ledgerTxId: 'tx-1', ledgerStatus: 'posted' });
-    // A fill whose fee is not yet recorded shows no ledger id, never a made-up one.
     expect(bills[3]).toMatchObject({ ledgerTxId: null, ledgerStatus: null });
     expect(bills[4]).toMatchObject({ liquidationId: 'liq-1' });
   });

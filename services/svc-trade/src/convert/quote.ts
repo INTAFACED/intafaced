@@ -1,45 +1,24 @@
 import { div, formatAmount, mul, mulBps, parseAmount, sub, type Amount } from '@intafaced/ledger-client';
 import { TradeError, type OrderSide } from '../spot/types.js';
 
-/**
- * CONVERT QUOTE MATH — book is the *source*, not the trade.
- *
- * Walks visible depth to observe a reference, then worsens the average by a
- * published house convert spread. Accept settles those exact decimal amounts
- * against house inventory (ledger-client), never a matching-engine order.
- */
-
 export type DepthLevel = readonly [price: string, size: string];
 
 export interface ConvertQuoteInput {
   side: OrderSide;
-  /** Base quantity the user wants to convert (buy or sell). */
   qty: Amount;
-  /** Top-of-book first. Buy walks asks; sell walks bids. */
   levels: readonly DepthLevel[];
-  /**
-   * Extra house edge on top of the book, in bps of the filled notional.
-   * Applied against the user: buys pay more, sells receive less.
-   * Unset / non-integer refuses — never invent 10.
-   */
   convertSpreadBps: number | null | undefined;
-  /** Market tick — used only to keep reported prices on-grid after the spread. */
   tickSize: Amount;
 }
 
 export interface ConvertQuoteResult {
-  /** Base quantity that can be filled against the visible book. */
   filledQty: Amount;
-  /** Quote asset notional at the book before house spread. */
   bookNotional: Amount;
-  /** Quote asset the user pays (buy) or receives (sell) after house spread. */
   userNotional: Amount;
-  /** Volume-weighted average price the user sees after spread. */
   avgPrice: Amount;
   fullyFilled: boolean;
 }
 
-/** Book-referenced observation that priced the quote. Never invented. */
 export interface ConvertSource {
   readonly kind: 'book';
   readonly symbol: string;
@@ -86,10 +65,6 @@ function parseLevel(level: DepthLevel): { price: Amount; size: Amount } {
   return { price, size };
 }
 
-/**
- * Owner convert spread. Blank / unset / non-integer refuses — never invent 10.
- * Out of 0–5000 is `trade.convert_bad_spread` (published but illegal).
- */
 export function requireConvertSpreadBps(convertSpreadBps: number | null | undefined): number {
   if (convertSpreadBps == null || !Number.isInteger(convertSpreadBps)) {
     throw new TradeError(
@@ -103,10 +78,6 @@ export function requireConvertSpreadBps(convertSpreadBps: number | null | undefi
   return convertSpreadBps;
 }
 
-/**
- * Owner convert quote TTL (ms). Blank / unset / non-integer / non-positive
- * refuses — never invent 15000. Owner may publish 15000 explicitly.
- */
 export function requireConvertQuoteTtlMs(convertQuoteTtlMs: number | null | undefined): number {
   if (convertQuoteTtlMs == null || !Number.isInteger(convertQuoteTtlMs) || convertQuoteTtlMs < 1) {
     throw new TradeError(
@@ -117,10 +88,6 @@ export function requireConvertQuoteTtlMs(convertQuoteTtlMs: number | null | unde
   return convertQuoteTtlMs;
 }
 
-/**
- * Floor/ceil a price onto the tick grid after a spread adjustment.
- * Buys round UP (user never underfunded); sells round DOWN (user never over-credited).
- */
 function snapToTick(price: Amount, tickSize: Amount, side: OrderSide): Amount {
   if (tickSize <= 0n) return price;
   const rem = price % tickSize;
@@ -129,12 +96,6 @@ function snapToTick(price: Amount, tickSize: Amount, side: OrderSide): Amount {
   return price - rem;
 }
 
-/**
- * Walk `levels` for up to `qty` base units, apply the house spread, and say what
- * the user pays (buy) or receives (sell). Pure bigint maths. Unlike
- * `estimateConvert` this never refuses on an empty fill or a spread that eats the
- * fill — the caller decides — so the spend search can probe any size.
- */
 function priceBook(
   side: OrderSide,
   qty: Amount,
@@ -149,7 +110,6 @@ function priceBook(
     if (remaining === 0n) break;
     const { price, size } = parseLevel(level);
     const take = size < remaining ? size : remaining;
-    // Notional floors the way tradeFill does — never invent wei the book did not offer.
     bookNotional += mul(price, take, 'floor');
     filledQty += take;
     remaining -= take;
@@ -170,7 +130,6 @@ function finishEstimate(
     throw new TradeError('convert spread consumes the entire fill', 'trade.convert_spread_too_high');
   }
 
-  // VWAP after spread: both legs are SCALE-fixed; use money div (not raw bigint).
   const rawAvg = div(userNotional, filledQty, side === 'buy' ? 'ceil' : 'floor');
   const avgPrice = snapToTick(rawAvg, tickSize, side);
 
@@ -183,9 +142,6 @@ function finishEstimate(
   };
 }
 
-/**
- * Walk the book for `qty` base units and apply the convert spread.
- */
 export function estimateConvert(input: ConvertQuoteInput): ConvertQuoteResult {
   if (input.qty <= 0n) {
     throw new TradeError('convert quantity must be strictly positive', 'trade.convert_invalid_qty');
@@ -203,38 +159,18 @@ export function estimateConvert(input: ConvertQuoteInput): ConvertQuoteResult {
 }
 
 export interface ConvertSpendInput {
-  /** Spend is a buy concept: "spend 100 USDT". Sell is refused. */
   side: OrderSide;
-  /** Most the user will pay, in the quote asset, spread included. Strictly positive. */
   quoteQty: Amount;
   levels: readonly DepthLevel[];
   convertSpreadBps: number | null | undefined;
   tickSize: Amount;
-  /** Base quantity grid. The result is a whole number of lots. */
   lotSize: Amount;
 }
 
 export interface ConvertSpendResult extends ConvertQuoteResult {
-  /** Base quantity bought: the largest whole number of lots whose cost fits `quoteQty`. */
   qty: Amount;
 }
 
-/**
- * Largest base amount on the lot grid whose total cost (book notional plus the
- * house spread) is <= `quoteQty`. Taker fee is 0 on convert, so spread is the
- * only mark-up and it is inside `userNotional`.
- *
- * Cost is non-decreasing in quantity (the book is walked best price first and
- * the spread is a rounded-up share of the notional), so a binary search over
- * the lot count finds the exact boundary. Every probe is the same bigint
- * walk `estimateConvert` uses, so the answer agrees with what a quote of that
- * base quantity would charge: `estimateConvert(qty).userNotional <= quoteQty`
- * and one more lot would exceed it (or the book).
- *
- * Refuses: sell side, non-positive spend, spend below one lot
- * (`trade.below_min_notional`), and spend the visible book cannot absorb
- * (`trade.convert_insufficient_depth`, same as a base quantity the book cannot fill).
- */
 export function estimateConvertForSpend(input: ConvertSpendInput): ConvertSpendResult {
   if (input.side !== 'buy') {
     throw new TradeError('quoteQty (a spend amount) is supported on buy only — sell by base amount', 'trade.convert_invalid_qty');
@@ -266,8 +202,6 @@ export function estimateConvertForSpend(input: ConvertSpendInput): ConvertSpendR
     );
   }
 
-  // Invariant: costOf(lo) <= quoteQty and (hi is past the answer: costOf(hi) > quoteQty,
-  // or hi is the whole book at exactly quoteQty). costOf(0) is 0.
   let lo = wholeBook === input.quoteQty ? depthLots : 0n;
   let hi = depthLots;
   while (hi - lo > 1n) {
@@ -350,14 +284,9 @@ export function buildFirmConvertQuote(input: {
   return quote;
 }
 
-/**
- * Accept an unexpired firm quote at the quoted in/out amounts.
- * Missing quote/expiry/amounts refuse. Never invent a mid or fee.
- */
 export function acceptConvertQuote(input: {
   quote: FirmConvertQuote;
   now: Date;
-  /** If supplied, must equal quote.avgPrice — else last-look refuse. */
   assertedPrice?: Amount | null;
 }): BoundConvertFill {
   assertFirmConvertQuote(input.quote);
@@ -382,7 +311,6 @@ export function acceptConvertQuote(input: {
   };
 }
 
-/** Present a quote for the wire (decimal strings only for money). */
 export function presentConvertQuote(q: FirmConvertQuote) {
   assertFirmConvertQuote(q);
   return {

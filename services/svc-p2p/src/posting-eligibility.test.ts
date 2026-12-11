@@ -12,12 +12,6 @@ import { P2pService } from './p2p-service.js';
 import { parsePostingThresholds, type PostingThresholds } from './posting-eligibility.js';
 import { p2pLedgerOver } from './ledger-client.js';
 
-/**
- * P-ads-merchant-12 / J-p2p-03 #1: the posting checklist for a fiat shows every published threshold with the person's
- * value and the target, and posting in that fiat refuses on the same checks; a fiat with nothing published refuses
- * `p2p.config_unset`, "none" leaves posting to the jurisdiction gate, a broken list refuses every post.
- */
-
 const here = dirname(fileURLToPath(import.meta.url));
 const migrations = readdirSync(join(here, '..', 'drizzle'))
   .filter((f) => f.endsWith('.sql') && !f.endsWith('.down.sql'))
@@ -124,7 +118,6 @@ describe('svc-p2p posting thresholds at post, and the posting checklist (P-ads-m
       { id: 'completed_orders', state: 'not_met', current: '0', required: '1', reason: 'p2p.posting_threshold_not_met' },
       { id: 'completion_rate', state: 'unknown', current: null, required: '90', reason: 'p2p.completion_rate_none' },
     ]);
-    // The refusal names the first unmet check with both numbers, as the checklist shows them.
     await expect(p2p.createOffer(ad())).rejects.toMatchObject({
       code: 'p2p.posting_threshold_not_met',
       limit: { until: null, currency: 'EUR', check: 'completed_orders', current: '0', required: '1' },
@@ -149,8 +142,6 @@ describe('svc-p2p posting thresholds at post, and the posting checklist (P-ads-m
 
   it('posts exactly one of two ads sent at the same moment against a quota of one (#11824)', async () => {
     const p2p = service(parsePostingThresholds(JSON.stringify({ EUR: { maxOnlineAds: '1' } })));
-    // Hold every insert into the offers table, on a connection of its own, until both posts have counted and are
-    // waiting, so the two counts overlap on every run, not only when the timing happens to line up.
     const side = postgres(db!.url, { max: 2, onnotice: () => undefined });
     const waiting = async () =>
       (
@@ -160,11 +151,9 @@ describe('svc-p2p posting thresholds at post, and the posting checklist (P-ads-m
       )[0]?.n ?? 0;
     let held: { posts: Promise<PromiseSettledResult<unknown>[]> };
     try {
-      // The posts are handed out in an object: the lock is released when this returns, before they can finish.
       held = await side.begin(async (hold) => {
         await hold`LOCK TABLE p2p.offers IN EXCLUSIVE MODE`;
         const posts = Promise.allSettled([p2p.createOffer(ad('EUR')), p2p.createOffer(ad('EUR'))]);
-        // Each look is one round trip to the database; the bound only stops a hung run.
         for (let look = 0; look < 5_000 && (await waiting()) < 2; look++);
         expect(await waiting()).toBe(2);
         return { posts };

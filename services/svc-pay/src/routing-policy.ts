@@ -17,7 +17,7 @@ export const ROUTING_NO_RAIL = 'pay.routing_no_rail' as const;
  * No otherwise eligible rail carries an operator-declared success fraction.
  * The selector throws this; the board must name it. Blank is not a rate.
  */
-export const ROUTING_APPROVAL_RATE_UNSET = 'pay.routing_approval_rate_unset' as const;
+const ROUTING_APPROVAL_RATE_UNSET = 'pay.routing_approval_rate_unset' as const;
 
 /** Append-only decision record kind for payment_events / operator logs. */
 export const ROUTING_DECISION_KIND = 'pay.routing.decision' as const;

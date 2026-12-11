@@ -2,9 +2,6 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { renderPart } from './render-record/harness';
 
-// HM-shell-03 and product law: the shell's controls (bell, Simple/Pro switch, avatar menu) are always drawn for a
-// signed-in person. Feature-registry status is proof state, never visibility, so the shell never asks it whether to draw.
-// Here every feature reads as not live, and the signed-in shell must still draw each control.
 vi.mock('./feature-registry', async (original) => {
   const real = await original<typeof import('./feature-registry')>();
   return {

@@ -22,7 +22,7 @@ import {
 } from './options-policy.js';
 import type { MarketKind } from './types.js';
 
-export { OPTIONS_FIXING_UNCONFIGURED, OPTIONS_SETTLEMENT_LAW_UNSET, OPTIONS_TERMS_INCOMPLETE };
+export { OPTIONS_TERMS_INCOMPLETE };
 
 export type OptionsExerciseKind = 'exercise' | 'assignment' | 'expire';
 
@@ -38,7 +38,7 @@ export function optionsExpiryIdFor(positionId: string): string {
   return `option-expire:${positionId}`;
 }
 
-export function optionsOutcomeIdFor(kind: OptionsExerciseKind, positionId: string): string {
+function optionsOutcomeIdFor(kind: OptionsExerciseKind, positionId: string): string {
   if (kind === 'exercise') return optionsExerciseIdFor(positionId);
   if (kind === 'assignment') return optionsAssignmentIdFor(positionId);
   return optionsExpiryIdFor(positionId);

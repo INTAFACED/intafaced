@@ -11,7 +11,7 @@ import { TradeService } from './trade-service.js';
 import type { MatchingClient } from './matching-client.js';
 import type { CancelEvidence } from './trade-service/holds.js';
 
-export const OCO_SIBLING_TERMINAL = 'oco_sibling_terminal' as const;
+const OCO_SIBLING_TERMINAL = 'oco_sibling_terminal' as const;
 
 // A retry after a refused second pull finds one leg gone and no fill, which is otherwise indistinguishable from an
 // unexplained terminal sibling. What explains it is the leg-end row written when THIS flow pulled the first leg

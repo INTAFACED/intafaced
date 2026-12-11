@@ -2,13 +2,11 @@ import { renderToString } from 'react-dom/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ActivityItem, Loadable, ActivityFeed } from './deps';
 
-// Server rendering has no browser store to subscribe to, so the preferences hook answers with the stored defaults.
 vi.mock('../../../shared/preferences', async (original) => {
   const real = await original<typeof import('../../../shared/preferences')>();
   return { ...real, usePreferences: () => real.currentPreferences() };
 });
 
-// The panel reads the one activity feed; each test chooses what that read answered.
 const answer = vi.hoisted(() => ({ value: { status: 'loading' } as unknown }));
 vi.mock('./deps', async (original) => {
   const real = await original<typeof import('./deps')>();
@@ -63,7 +61,6 @@ describe('recent panel', () => {
     expect(page).toContain('Completed');
     expect(page).toContain('href="/money/activity/t1"');
     expect(page).toContain('Receipt');
-    // The recipient chip opens Send already pointed at them.
     expect(page).toContain('href="/pay/send?to=maya_test"');
   });
 

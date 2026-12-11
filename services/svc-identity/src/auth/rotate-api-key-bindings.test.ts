@@ -1,4 +1,3 @@
-// A rotation keeps the old key's product list (M05-R06) and its organization.
 import { describe, expect, it } from 'vitest';
 import { apiKeyProductAllowed } from './api-key-product.js';
 import { rotateApiKey } from './rotate-api-key.js';
@@ -12,7 +11,6 @@ function harness(old: { product_scopes: string[] | null; org_id: string | null }
   const rows = new Map<string, Row>();
   const minter: ApiKeyMinter = {
     async createApiKey(input) {
-      // A fresh mint is unrestricted and personal, as AuthService mints it.
       rows.set('new', { id: 'new', user_id: input.userId, revoked: false, product_scopes: [], org_id: null });
       return { id: 'new', key: 'ifk_live_secret', prefix: 'ifk_live', mode: 'live' };
     },

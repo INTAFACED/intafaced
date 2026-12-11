@@ -43,7 +43,6 @@ function walkTs(dir: string, out: string[] = []): string[] {
 const USER = '11111111-1111-4111-8111-111111111111';
 const OTHER = '22222222-2222-4222-8222-222222222222';
 
-/** The table's columns as the database names them, and as the code names them. */
 function columnNames(table: Parameters<typeof getTableColumns>[0]): string[] {
   return Object.entries(getTableColumns(table)).flatMap(([key, column]) => [key.toLowerCase(), column.name.toLowerCase()]);
 }
@@ -87,14 +86,12 @@ describe('PII isolation gate (kyc_records)', () => {
   });
 
   it('store surface has no free get(id)/delete(id) — only principal-bound methods', async () => {
-    // Free capability-by-id is the cross-user leak class: neither store has one.
     for (const Store of [KycDocumentStore, MemoryKycDocumentStore]) {
       const methods = Object.getOwnPropertyNames(Store.prototype);
       expect(methods, Store.name).not.toContain('get');
       expect(methods, Store.name).not.toContain('delete');
       expect(methods, Store.name).toEqual(expect.arrayContaining(['getFor', 'deleteFor', 'assertDocumentForUser']));
     }
-    // And the bound methods hold: another owner cannot read, delete or claim the document.
     const store = new MemoryKycDocumentStore(randomBytes(32).toString('base64'));
     const meta = await store.put({ userId: USER, contentType: 'image/png', bytes: Buffer.from('scan') });
     await expect(store.getFor(meta.id, { kind: 'owner', userId: OTHER })).rejects.toMatchObject({ code: 'kyc_doc.not_found' });
@@ -104,14 +101,12 @@ describe('PII isolation gate (kyc_records)', () => {
   });
 
   it('kyc.status presentation never includes provider_ref or document bytes', async () => {
-    // The answer's shape is kyc.status's record: each record it returns, and the record schema it is built from.
     const recordFields = Object.keys(IDENTITY_KYC_STATUS.output.shape.records.element.shape);
     expect(recordFields).toEqual(Object.keys(kycRecordOutput.shape));
     expect(recordFields).toContain('tier');
     for (const field of [...Object.keys(IDENTITY_KYC_STATUS.output.shape), ...recordFields]) {
       expect(field).not.toMatch(/providerRef|provider_ref|bytes|ciphertext/i);
     }
-    // What kyc.status answers for a record that carries a provider pointer, with a vault holding a document.
     const record: KycRecordView = {
       id: '33333333-3333-4333-8333-333333333333',
       userId: USER,

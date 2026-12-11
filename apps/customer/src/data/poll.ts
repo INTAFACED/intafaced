@@ -1,65 +1,31 @@
-/**
- * The one polling scheduler (UI-SPEC §4.2).
- *
- * - Dedupes: components asking for the same key share one request, one timer
- *   and one cached answer; the fastest interval among them wins.
- * - Pauses while the tab is hidden and catches up when it is shown again.
- * - Holds a budget of requests per minute for the whole tab (default 120; the
- *   edge allows 300) and exposes a counter so tests, and the E2E run, can assert it.
- *   Reads that wait for the budget wait in one line and start in the order they
- *   came, so fast reads cannot starve a slow one (open orders behind the queue reads).
- * - Backs off after failures (2x, 4x, 8x the interval) and keeps showing the last
- *   good answer for a while rather than flashing an error on one dropped request.
- * - While a screen shows an error, the next three tries come soon (2 s, 4 s, 8 s, never
- *   later than the backed-off interval), so one dropped read of a slow source (the desk's
- *   market list polls every 5 minutes) does not leave its screen on "Couldn't load" for
- *   10. A rate limit (429) is never retried early.
- *
- * Framework-free: React only meets it through `Source` in `hooks.ts`.
- */
 import type { Loadable } from './types';
 import type { Source } from './source';
 
-/** What a fetcher returns. The customer `ApiResult<T>` already fits. */
 export type Outcome<T> = { ok: true; data: T } | { ok: false; reason: string; code?: string; status?: number };
 export type Fetcher<T> = (signal: AbortSignal) => Promise<Outcome<T>>;
 
 export interface VisibilitySource {
   isVisible(): boolean;
-  /** Calls back when visibility flips; returns the unsubscribe. */
   subscribe(listener: () => void): () => void;
 }
 
 export interface PollStats {
-  /** Requests started in the last 60 s (what the budget counts). */
   requestsLastMinute: number;
-  /** The largest 60 s count ever reached. Never exceeds `limit` for scheduled polls. */
   peakPerMinute: number;
   totalRequests: number;
-  /** Times a request had to wait for budget. */
   deferred: number;
   limit: number;
   activeKeys: number;
 }
 
 export interface PollerOptions {
-  /** Requests per rolling minute for this tab. Default 120. */
   budgetPerMinute?: number;
-  /** The wall clock, which dates an answer (`asOf`). Default `Date.now`. */
   now?: () => number;
-  /**
-   * The clock that measures time passing: the budget's refill, the next read's wait, backoff, staleness and eviction.
-   * Default `performance.now`, which only moves forward, so a wall clock set back (or frozen, as a test's page clock is)
-   * cannot stop the budget from refilling and leave reads waiting forever (intafaced issue 14326). Default `now` when
-   * only `now` is given, so a test driving one fake clock drives both.
-   */
   elapsed?: () => number;
   setTimer?: (callback: () => void, ms: number) => unknown;
   clearTimer?: (handle: unknown) => void;
   visibility?: VisibilitySource;
-  /** How long the last good answer may stay on screen after failures, in intervals. Default 3. */
   staleIntervals?: number;
-  /** ...but never less than this many ms. Default 30 000. */
   minStaleMs?: number;
 }
 
@@ -68,14 +34,8 @@ export interface SourceOptions {
 }
 
 export interface Poller {
-  /** Same key + interval returns the same object, so it is safe in `useMemo`. */
   source<T>(key: string, fetcher: Fetcher<T>, options: SourceOptions): Source<T>;
-  /**
-   * Fetch now (budget permitting) for a key that has subscribers. A read already in flight started before whatever asked for
-   * the refresh (a save), so it may answer with the old state: it is dropped and a new read starts.
-   */
   refresh(key: string): void;
-  /** Count a request made outside the scheduler (orders, one-off reads). */
   recordExternalRequest(count?: number): void;
   stats(): PollStats;
   dispose(): void;
@@ -84,13 +44,10 @@ export interface Poller {
 const WINDOW_MS = 60_000;
 const IDLE_EVICT_MS = 5 * 60_000;
 const MAX_BACKOFF = 8;
-/** Scheduled reads that may start back to back before pacing at the budget's rate. */
 const BURST = 20;
-/** First early retry while a screen shows an error; doubles per failure, for at most EARLY_RETRIES tries. */
 const EARLY_RETRY_MS = 2_000;
 const EARLY_RETRIES = 3;
 
-/** Rolling-window request counter. */
 export class RequestBudget {
   private stamps: number[] = [];
   peak = 0;
@@ -110,7 +67,6 @@ export class RequestBudget {
     return this.stamps.length;
   }
 
-  /** 0 and the request is counted, or the ms until a slot frees. */
   tryAcquire(now: number): number {
     this.prune(now);
     if (this.stamps.length >= this.limit) {
@@ -121,7 +77,6 @@ export class RequestBudget {
     return 0;
   }
 
-  /** Count requests that were not scheduled here; may exceed the limit (we cannot refuse them). */
   record(now: number, count: number) {
     this.prune(now);
     for (let i = 0; i < count; i += 1) this.stamps.push(now);
@@ -133,17 +88,15 @@ export class RequestBudget {
 interface Failure {
   kind: 'refused' | 'error';
   code: string;
-  /** The service said slow down (429): wait the full backoff, never retry early. */
   slowDown?: true;
 }
 
 interface Entry {
   key: string;
   fetcher: Fetcher<unknown>;
-  intervals: Map<number, number>; // subscriber id -> interval
+  intervals: Map<number, number>;
   listeners: Set<() => void>;
   snapshot: Loadable<unknown>;
-  /** `at` dates the answer on the wall clock; `seenAt` is when it came, on the elapsed clock. */
   lastGood: { data: unknown; at: number; seenAt: number } | null;
   failure: Failure | null;
   fails: number;
@@ -154,7 +107,6 @@ interface Entry {
   retry: () => void;
 }
 
-/** A failed call is a "refusal" only when the service answered with a 4xx we can explain. */
 export function classifyFailure(outcome: { reason: string; code?: string; status?: number }): Failure {
   const status = outcome.status;
   if (status === 401) return { kind: 'refused', code: outcome.code ?? 'auth.required' };
@@ -254,7 +206,6 @@ export function createPoller(options: PollerOptions = {}): Poller {
     }, delay);
   }
 
-  /** Reads waiting for the budget, first come first served. */
   const waiting: Entry[] = [];
   let drainTimer: unknown = null;
 
@@ -268,16 +219,11 @@ export function createPoller(options: PollerOptions = {}): Poller {
     }, ms);
   }
 
-  /**
-   * Scheduled reads also draw from a small bucket, refilled so that the burst plus a minute's refill is the budget, so a
-   * busy screen spends its minute evenly instead of in one burst and then a stall while the burst ages out of the window.
-   */
   const burst = Math.max(1, Math.min(BURST, Math.floor(budget.limit / 4)));
   const perMs = (budget.limit - burst) / WINDOW_MS;
   let tokens = burst;
   let refilledAt = now();
 
-  /** 0 and a slot is taken, or the ms until one may be. */
   function acquire(): number {
     const t = now();
     tokens = Math.min(burst, tokens + (t - refilledAt) * perMs);
@@ -291,7 +237,6 @@ export function createPoller(options: PollerOptions = {}): Poller {
     return wait;
   }
 
-  /** Start waiting reads in the order they came, while the budget has room. */
   function drain() {
     while (waiting.length > 0) {
       const head = waiting[0] as Entry;
@@ -309,7 +254,6 @@ export function createPoller(options: PollerOptions = {}): Poller {
     }
   }
 
-  /** Start a read now if the budget has room, else join the line; `first` (a refresh after a save) goes to its front. */
   function run(entry: Entry, first = false) {
     stop(entry);
     if (!runnable(entry)) return;
@@ -403,7 +347,7 @@ export function createPoller(options: PollerOptions = {}): Poller {
       entries.set(key, created);
       entry = created;
     }
-    entry.fetcher = fetcher; // the newest client wins (a refreshed session token)
+    entry.fetcher = fetcher;
     return entry;
   }
 
@@ -425,7 +369,7 @@ export function createPoller(options: PollerOptions = {}): Poller {
             if (dueNowUnlessSlowedDown(entry)) run(entry);
             else plan(entry);
           } else if (!entry.inflight) {
-            plan(entry); // a faster subscriber may shorten the wait
+            plan(entry);
           }
           return () => {
             entry.intervals.delete(id);
@@ -481,13 +425,11 @@ export function createPoller(options: PollerOptions = {}): Poller {
 
 let shared: Poller | null = null;
 
-/** The tab's single scheduler. */
 export function defaultPoller(): Poller {
   shared ??= createPoller();
   return shared;
 }
 
-/** Replace the shared scheduler (tests, E2E counters). Disposes the old one. */
 export function setDefaultPoller(next: Poller | null): void {
   shared?.dispose();
   shared = next;

@@ -1,11 +1,5 @@
 import { utcSecond, VERDICT_TEXT, type BuilderAccountView } from '@/lib/trade-ops/builder-account-model';
 
-/**
- * The builder account room (J-ops-console-28): our builder address's account mode at each venue as the venue reports it,
- * with the venue's time, beside the mode the venue requires to accrue builder fees, and the alerts sent to the owner's
- * named contact while it was out of that mode. A mode that can't be read reads "unknown", never "ok".
- */
-
 const TABLE = 'w-full border-collapse text-sm [&_td]:py-1 [&_td]:pe-3 [&_th]:py-1 [&_th]:pe-3 [&_th]:text-start [&_td]:text-start';
 
 const Test = ({ on }: { on: boolean }) => (on ? <span className="ms-1 text-xs text-warn">TEST</span> : null);

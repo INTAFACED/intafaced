@@ -1,64 +1,3 @@
-/**
- * FUTURES ORDERS THROUGH svc-matching (docs/adr/2026-10-20-futures-matched-traders.md slice 6, phase 1).
- *
- * A futures order is a market in the one order book, exactly as spot is. This service:
- *
- *   · PLACES an order: refuses outside the owner's price band, gives a market order a protective limit at the
- *     band edge, locks the order's margin (`futuresOrderMarginHold`) and only then submits it, with the band as
- *     the engine's collar;
- *   · SETTLES each fill into both sides' position rows: the fill moves margin from the order's hold into the
- *     position's collateral (`futuresOrderMarginApply`), grows or opens the user's open row, and is keyed so a
- *     replay posts nothing and moves no row twice;
- *   · RELEASES the unused hold when an order is finished (filled, cancelled or rejected), with
- *     `futuresOrderMarginRelease`.
- *
- * REDUCE-ONLY ORDERS (slice 6b). A reduce-only order names the caller's open isolated position on the other side,
- * locks no margin, and may not ask for more than that position's size less its other live reduce-only orders. Its
- * limit may not be past the position's bankruptcy price, and a market reduce gets that price (pulled in to the
- * band edge) as its limit, so a voluntary reduce never loses more than the margin (ADR section 1). Its fill closes
- * that quantity of the position at the fill price: the margin share is returned, a loss goes into the clearing pot,
- * a profit is paid from the clearing pot or owed until it holds it (ADR sections 3 and 4).
- *
- * The engine's own `reduceOnly` flag is NOT relied on. svc-matching checks it against the account's net of fills
- * in its book (`positionQty` is not on the wire), which is not the margin book: a liquidation rung or an ADL pair
- * moves a position here without a fill there, and in hedge mode a long and a short net to zero, so the engine would
- * refuse a legitimate reduce. The reduce bound is checked here, under the position's row lock, and again on fill.
- *
- * ONE-WAY MODE. An opening order on the side opposite an open position (or opposite a live opening order) refuses
- * at placement: in one-way mode a position is net, and a fill that opened a second row on the other side would
- * break it. Hedge mode keeps one row per side (`position-mode.ts`, `account-mode.ts`), so it is allowed there.
- *
- * THE SWITCH. `enabled` gates NEW orders only. Settling a fill, and releasing a hold, keep running when it is
- * off, because a fill the engine has already matched is final and a hold that is not released strands the
- * trader's margin. A kill switch that traps funds is not a safety control.
- *
- * EVERY MONEY STEP, ITS KEY, AND WHAT STRANDS IF IT CRASHES THERE
- *
- *   hold      `futures.order.margin.hold:<orderId>`    order row `pending`, then `held`. A crash after the post
- *                                                      and before `held`: the retry posts the same key, which
- *                                                      returns the original, and the order continues. The
- *                                                      hold is the trader's own available balance, not stranded.
- *   submit    no money. A transport failure leaves the hold in place and the row `submit_unknown`; the order is
- *             not sent again, so nothing double-submits. Engine fills still settle through the event path.
- *   fill      `futures.fill:<fillKey>`. The fill intent (`futures_order_fills`, state `pending`) is committed
- *             BEFORE the post and holds its position: a close, a liquidation or a margin change on that position
- *             refuses until the fill is `applied`. A crash after the post and before the row update: the intent
- *             is still `pending`, so the retry replays the same key with the same stored amount and finishes.
- *   release   `futures.order.margin.release:<orderId>:0`. Written only when the engine has said how much the order
- *             filled in all (its cancel reply or cancellation event names the remainder), every one of those fills
- *             has settled, and none is pending. A fill printed before a cancel can arrive after it; it still finds
- *             its margin in the hold. Set from the order's own numbers, so a crash after the post replays the same key.
- *
- *   reduce    one fill, three legs, all keyed off the intent's key `<marketId>:<sequence>:<positionId>`:
- *             `futures.profit:fill:<key>:profit` (through the payout bound: paid, or a `payout_pending` row the payout
- *             tick pays later), `futures.loss:fill:<key>:loss` (into the clearing pot), and
- *             `futures.margin.release:<positionId>:fill:<key>:release` (the rest of the margin share). The intent row,
- *             and the payout row for a profit, are committed BEFORE the first post and hold the position exactly as an
- *             opening fill's intent does. A crash after any post: the retry replays the same keys with the stored
- *             amounts, so each leg posts once, and only then is the position row shrunk (or closed).
- *
- * Nothing here holds a balance. Every amount is recomputed from the order row, the intent row, or the ledger.
- */
 import { createHash } from 'node:crypto';
 import type { Sql, TransactionSql } from 'postgres';
 import { claimRow } from '@intafaced/db';
@@ -134,7 +73,6 @@ import {
 import { assertEmailProved, type EmailProofSource } from '../spot/email-proof.js';
 import { FeeScheduleError } from '../spot/fee-schedule.js';
 
-/** A refusal with a typed code. Shaped like `FuturesError` so the edge can map it the same way. */
 export class MatchedOrderError extends Error {
   constructor(
     message: string,
@@ -146,11 +84,6 @@ export class MatchedOrderError extends Error {
   }
 }
 
-/**
- * The refusals that mean "not yet": a position is being liquidated, deleveraged, reviewed or having its margin
- * adjusted, an earlier fill on the same order or position is still being recorded, or a reduce loss past the bound
- * waits for the insurance fund. A fill refused with one of these waits in `trade.futures_fill_waits`.
- */
 export const FILL_WAIT_CODES: readonly string[] = [
   'trade.liquidation_in_progress',
   'trade.position_under_review',
@@ -164,26 +97,17 @@ function fillMustWait(err: unknown): err is MatchedOrderError {
   return err instanceof MatchedOrderError && FILL_WAIT_CODES.includes(err.code);
 }
 
-/** How many waiting fills one retry tick takes. A batch size, not a limit on anyone: the rest go on the next tick. */
 export const MATCHED_FILL_RETRY_BATCH = 200;
 
-/** A fill that pairs a matched futures order with an order from the spot path. Neither path can settle it. */
-export const FUTURES_FILL_CROSSES_ORDER_PATHS = 'trade.futures_fill_crosses_order_paths';
+const FUTURES_FILL_CROSSES_ORDER_PATHS = 'trade.futures_fill_crosses_order_paths';
 
-/** A reduce-only order with no open isolated position on the other side of the market to reduce. */
 export const FUTURES_REDUCE_ONLY_NO_POSITION = 'trade.futures_reduce_only_no_position';
-/** A reduce-only order larger than its position less the position's other live reduce-only orders. */
 export const FUTURES_REDUCE_ONLY_EXCEEDS_POSITION = 'trade.futures_reduce_only_exceeds_position';
-/** A second closing order on a position whose live reduce orders already claim all of it. */
-export const FUTURES_ONE_CLOSING_ORDER = 'trade.futures_one_closing_order';
-/** A reduce-only limit past the position's bankruptcy price: the fill could lose more than the margin. */
-export const FUTURES_REDUCE_PAST_BANKRUPTCY = 'trade.futures_reduce_past_bankruptcy';
-/** A market reduce whose bankruptcy price lies beyond the whole band: no price in the band is inside the bound. */
-export const FUTURES_REDUCE_BANKRUPTCY_OUTSIDE_BAND = 'trade.futures_reduce_bankruptcy_outside_band';
-/** In one-way mode, an opening order on the side opposite an open position or a live opening order. */
-export const FUTURES_ONE_WAY_FLIP_REFUSED = 'trade.futures_one_way_flip_refused';
-/** A reduce fill whose position is no longer open, or no longer as large as the fill. Needs an operator. */
-export const FUTURES_REDUCE_FILL_UNMATCHED = 'trade.futures_reduce_fill_unmatched';
+const FUTURES_ONE_CLOSING_ORDER = 'trade.futures_one_closing_order';
+const FUTURES_REDUCE_PAST_BANKRUPTCY = 'trade.futures_reduce_past_bankruptcy';
+const FUTURES_REDUCE_BANKRUPTCY_OUTSIDE_BAND = 'trade.futures_reduce_bankruptcy_outside_band';
+const FUTURES_ONE_WAY_FLIP_REFUSED = 'trade.futures_one_way_flip_refused';
+const FUTURES_REDUCE_FILL_UNMATCHED = 'trade.futures_reduce_fill_unmatched';
 
 export const MATCHED_ORDER_STATUSES = [
   'pending',
@@ -197,7 +121,6 @@ export const MATCHED_ORDER_STATUSES = [
   'submit_unknown',
 ] as const;
 export type MatchedOrderStatus = (typeof MATCHED_ORDER_STATUSES)[number];
-/** Whether each matched order status is final: the engine fills nothing more of it (`refused` after the hold, too). */
 export const MATCHED_ORDER_FINAL = {
   pending: false,
   held: false,
@@ -210,58 +133,33 @@ export const MATCHED_ORDER_FINAL = {
   submit_unknown: false,
 } as const satisfies Record<MatchedOrderStatus, boolean>;
 
-/**
- * Who placed a futures order (migration 20261106005604): the trader, one of their fired conditional orders, a
- * liquidation, or a one-tap reverse. Written by the code that places the order, never read from a request body.
- */
 export const FUTURES_ORDER_ORIGINS = ['user', 'stop', 'take_profit', 'stop_loss', 'trailing_stop', 'liquidation', 'reverse'] as const;
 export type FuturesOrderOrigin = (typeof FUTURES_ORDER_ORIGINS)[number];
-/** The origins a fired conditional order places under (`placeOnInstruction`). */
-export const CONDITIONAL_ORDER_ORIGINS = ['stop', 'take_profit', 'stop_loss', 'trailing_stop'] as const;
+const CONDITIONAL_ORDER_ORIGINS = ['stop', 'take_profit', 'stop_loss', 'trailing_stop'] as const;
 export type ConditionalOrderOrigin = (typeof CONDITIONAL_ORDER_ORIGINS)[number];
 
-/** A trader's own tag on an order: 1 to 36 of letters, digits and `. _ : -`. Per user; it decides nothing. */
 export const ORDER_LABEL_PATTERN = /^[A-Za-z0-9._:-]{1,36}$/;
 export const ORDER_LABEL_INVALID = 'trade.order_label_invalid';
-/** A liquidation order works for the venue's liquidation of the position; its trader cannot cancel it. */
-export const FUTURES_ORDER_NOT_CANCELLABLE = 'trade.futures_order_not_cancellable';
+const FUTURES_ORDER_NOT_CANCELLABLE = 'trade.futures_order_not_cancellable';
 
 export interface PlaceMatchedOrderInput {
   readonly userId: string;
-  /** Market symbol, e.g. BTC/USDT-PERP. Must be kind `futures` and active. */
   readonly symbol: string;
   readonly side: OrderSide;
   readonly type: 'limit' | 'market';
   readonly qty: Amount;
-  /** Required for a limit order, and refused on a market order: the protective limit is the band's edge. */
   readonly limitPrice?: Amount;
   readonly leverage: Amount;
   readonly clientOrderId: string;
   readonly reduceOnly?: boolean;
   readonly marginMode?: 'isolated';
-  /** What the margin is posted from. Omitted is cash in the market's settle asset; any other class refuses. */
   readonly collateralClass?: unknown;
-  /**
-   * A limit outside the price band: `reject` (the default) refuses it; `adjust` moves it to the nearer band edge and
-   * the order rests or fills there. Any other value refuses.
-   */
   readonly priceCorrection?: unknown;
-  /**
-   * The highest margin tier the trader has accepted for this order (`risk-tier-confirm.ts`). An opening order that
-   * would carry its side into a higher tier than it sits in now refuses `trade.risk_limit_confirm_required` naming
-   * the tier, until this names it. Not part of the request's identity: a retry with it finds the same order.
-   */
   readonly confirmTier?: number;
-  /** The trader's own label (`ORDER_LABEL_PATTERN`). Part of the request: the same clientOrderId with another label conflicts. */
   readonly orderLabel?: string;
-  /**
-   * Who placed it, set by the placing code only: `place` takes `user` (the default) or `reverse`, and
-   * `placeOnInstruction` takes a conditional origin. `ref` names the conditional order or the reverse request.
-   */
   readonly origin?: { readonly kind: FuturesOrderOrigin; readonly ref?: string | null };
 }
 
-/** A read of the caller's own futures orders (`listForUser`). */
 export interface FuturesOrderQuery {
   readonly scope: 'open' | 'history' | 'all';
   readonly limit: number;
@@ -269,23 +167,19 @@ export interface FuturesOrderQuery {
   readonly label?: string | null;
   readonly origin?: FuturesOrderOrigin | null;
   readonly status?: MatchedOrderStatus | null;
-  /** The last order id of the previous page. */
   readonly before?: string | null;
 }
 
 export type FuturesOrderListed = MatchedOrderView & { readonly symbol: string; readonly createdAt: string };
 
-/** What a split request placed: every child, in order, and the refusal that stopped it early, if one did. */
 export interface SplitPlacement {
   readonly parts: number;
   readonly orders: MatchedOrderView[];
-  /** The child (1-based) a typed refusal stopped at; the children before it are live. Null when every child placed. */
   readonly stopped: { readonly child: number; readonly code: string; readonly message: string } | null;
 }
 
 export interface MatchedOrderView {
   readonly orderId: string;
-  /** The caller's own request id: a client that lost the answer finds its order by it without sending again. */
   readonly clientOrderId: string;
   readonly marketId: string;
   readonly userId: string;
@@ -296,29 +190,21 @@ export interface MatchedOrderView {
   readonly markPrice: string;
   readonly bandLow: string;
   readonly bandHigh: string;
-  /** The whole hold the order locked: its margin and, for an opening order, its fee reserve. */
   readonly holdAmount: string;
   readonly filledQty: string;
   readonly appliedAmount: string;
   readonly releasedAmount: string;
-  /** What the order's fills paid in trading fees from its hold, so held = holdAmount − applied − feesPaid − released. */
   readonly feesPaid: string;
   readonly status: MatchedOrderStatus;
   readonly refusalCode: string | null;
   readonly reduceOnly: boolean;
-  /** The position a reduce-only order shrinks; null for an opening order. */
   readonly positionId: string | null;
-  /** The bankruptcy price a reduce-only order was bounded by at placement; null for an opening order. */
   readonly bankruptcyPrice: string | null;
-  /** Who placed it (`FUTURES_ORDER_ORIGINS`). */
   readonly origin: FuturesOrderOrigin;
-  /** The conditional order, liquidation rung or reverse request it came from; null for the trader's own order. */
   readonly originRef: string | null;
-  /** The trader's own label; null when none was given. */
   readonly orderLabel: string | null;
 }
 
-/** One order's share of one engine fill, and which side of it the order was on. */
 interface FillShare {
   readonly marketId: string;
   readonly orderId: string;
@@ -328,7 +214,6 @@ interface FillShare {
   readonly role: FeeRole;
 }
 
-/** One engine fill, as the event carries it. Both sides are futures orders on a futures market. */
 export interface MatchedFillEvent {
   readonly marketId: string;
   readonly makerOrderId: string;
@@ -341,67 +226,24 @@ export interface MatchedFillEvent {
 export interface MatchedOrdersDeps {
   readonly sql: Sql;
   readonly ledger: TradeLedger;
-  /** Null when the engine is not configured on this deployment. New orders refuse; settlement still runs. */
   readonly matching: MatchingClient | null;
-  /** TRADE_FUTURES_MATCHING_ENABLED. OFF refuses new orders only. */
   readonly enabled: boolean;
-  /** The owner's band as a fraction of the mark. Null is unset, and refuses new orders. */
   readonly priceBand: Amount | null;
-  /**
-   * The band a new order on a market is held to now (`dynamic-price-band.ts`): the static band, or wider while the
-   * operator's dynamic range has widened it. Absent holds every order to the static band.
-   */
   readonly priceBandFor?: (marketId: string) => Promise<Amount>;
 
-  /** The owner's leverage cap. Null is unset, and refuses. */
   readonly maxLeverage: Amount | null;
   readonly now: () => Date;
-  /** The price a futures order is read against. Required and never supplied by the caller. */
   readonly markFor: (marketId: string, symbol: string, at: Date, size: Amount | null) => Promise<Amount>;
-  /** Refuses a NEW order on a position that has a liquidation rung, a planned ADL pair or a review hold. */
   readonly assertPositionIdle: (positionId: string) => Promise<void>;
-  /**
-   * D-account-07: the identity-level gate, the same one the at-mark open runs. Null when the deployment wires none
-   * (tests); production always wires it.
-   */
   readonly assertDerivativesAccess?: DerivativesAccessGate | null;
-  /** The same email-proof gate as every other new order (RC-identity-01). Absent refuses an opening order. */
   readonly emailProof?: EmailProofSource;
-  /**
-   * The door an opening order answers to beyond the access gate, the same one the at-mark open ran: the futures
-   * exposure switch. Run after the client-order-id replay; never for a reduce-only order.
-   */
   readonly assertOpeningAllowed?: (userId: string) => Promise<void>;
-  /** The PX-S01 lifecycle proof for a PLACE on this market. Null is unset, and refuses. */
   readonly lifecycleProof: ((marketId: string) => Promise<LifecycleAdmissionProof>) | null;
   readonly admission?: TradingAdmissionPort;
-  /** Publishes the private positions update after a fill commits. Best effort: it never undoes a settled fill. */
   readonly publishPosition?: (positionId: string) => Promise<void>;
-  /**
-   * The perpetual maker and taker rates this account pays now (`perpetualFeeRates`: the owner's published schedule
-   * less the account's rank discount). An order keeps what this returned when it was accepted. Null is unwired and
-   * refuses an opening order; an unpublished schedule refuses it with the schedule's own code.
-   */
   readonly feeRates: ((userId: string) => Promise<FeeRates>) | null;
-  /**
-   * The owner's collateral haircut on an opening order's hold (`TRADE_COLLATERAL_HAIRCUT_BPS`): the account's posted
-   * cash, cut by the haircut, must cover every margin it has committed, which counts every live order's hold including
-   * the one being placed (its row is written first). Blank refuses `trade.haircut_unset`; short refuses
-   * `trade.haircut_credit_short`. Absent in tests that do not wire it; production always wires it (PositionService).
-   */
   readonly assertCollateralCredit?: (input: { userId: string; asset: string; additionalHold?: Amount }) => Promise<void>;
-  /**
-   * The slippage cap of a market open, in bps of the mark: the operator's per-market cap, else the owner's
-   * `TRADE_MARKET_SLIPPAGE_CAP_BPS`, as spot reads it. Null is unset, and every market open refuses
-   * `trade.slippage_cap_unset`; a set cap brings the protective limit nearer the mark than the band edge when tighter.
-   * Absent in tests that do not wire it (the band edge alone); production always wires it.
-   */
   readonly slippageCapBps?: (marketId: string) => Promise<number | null>;
-  /**
-   * The margin tier the side's exposure sits in now and would sit in with `qty` more, at `mark` against today's depth
-   * (`PositionService.riskTierCrossing`). Throws a typed refusal when the ladder is unset or the depth unreadable.
-   * Absent in tests that do not wire it; production always wires it.
-   */
   readonly riskTier?: (input: {
     readonly userId: string;
     readonly marketId: string;
@@ -409,36 +251,23 @@ export interface MatchedOrdersDeps {
     readonly side: PositionSide;
     readonly qty: Amount;
     readonly mark: Amount;
-    /** Once the order's row is written: that row, left out of the exposure since `qty` is that order. */
     readonly excludeOrderId?: string;
-    /** The depth an earlier rating in the same request read; absent reads it now. */
     readonly depthNotional?: Amount;
   }) => Promise<RiskTierCrossing>;
-  /**
-   * The open-interest room this account has on the market (`PositionService.openInterestRoom`), from the operator's
-   * per-market limits. Throws `trade.oi_limit_unset` when either limit is blank. Absent in tests that do not wire it;
-   * production always wires it.
-   */
   readonly openInterest?: (input: {
     readonly userId: string;
     readonly marketId: string;
     readonly symbol: string;
     readonly lotSize: Amount | null;
-    /** Once the order's row is written: that row, left out of what is committed, since it is the order being rated. */
     readonly excludeOrderId?: string;
   }) => Promise<OpenInterestRoom>;
 }
 
-/** What an opening order's request said about margin tiers, carried to the rating after its row is written. */
 interface TierContext {
   readonly confirmTier?: number | undefined;
   readonly depthNotional?: Amount | undefined;
 }
 
-/**
- * The rows this file reads, parsed where they are read (migrations 0003, 0045, 0052, 0095-0099 and 20261106005604):
- * numeric and int8 come back as decimal strings, uuid and text as strings, timestamptz as a Date.
- */
 export const OrderRow = z.object({
   id: z.string(),
   user_id: z.string(),
@@ -463,20 +292,16 @@ export const OrderRow = z.object({
   reduce_only: z.boolean(),
   position_id: z.string().nullable(),
   bankruptcy_price: z.string().nullable(),
-  /** The matched liquidation rung this order works for (slice 7); null for every trader's order. */
   liquidation_rung_id: z.string().nullable(),
   origin: z.enum(FUTURES_ORDER_ORIGINS),
   origin_ref: z.string().nullable(),
   order_label: z.string().nullable(),
-  /** The listing's published rates when the order was accepted (migration 0099). Zero on an older order. */
   maker_fee_bps: z.string(),
   taker_fee_bps: z.string(),
-  /** What this opening order's fills have paid in fees from its hold so far. Zero on a reduce-only order. */
   fee_charged: z.string(),
 });
 export type OrderRow = z.infer<typeof OrderRow>;
 
-/** An order row with its market's symbol and its own creation time, as the caller's order list reads it. */
 const ListedOrderRow = OrderRow.extend({ symbol: z.string(), created_at: z.date() });
 
 const FillRow = z.object({
@@ -502,14 +327,12 @@ const FillRow = z.object({
   pot_out: z.string().nullable(),
   initial_out: z.string().nullable(),
   closes_position: z.boolean().nullable(),
-  /** The fee this fill paid, and the part its source could not cover (recorded, never posted). */
   fee: z.string(),
   fee_waived: z.string(),
   fee_role: z.enum(['maker', 'taker']).nullable(),
 });
 type FillRow = z.infer<typeof FillRow>;
 
-/** A position as this file reads it. `leverage` is null on a legacy row (migration 0052): read it with `leverageOf`. */
 const PositionRowLite = z.object({
   id: z.string(),
   user_id: z.string(),
@@ -526,10 +349,6 @@ const PositionRowLite = z.object({
 });
 type PositionRowLite = z.infer<typeof PositionRowLite>;
 
-/**
- * A position's leverage as an amount. A legacy row with none throws exactly as `parseAmount` always did on it, so a
- * row the database holds without leverage refuses here as it did before the read was parsed.
- */
 function leverageOf(row: { leverage: string | null }): Amount {
   if (row.leverage === null) throw new MoneyError('Amount must be a decimal string, got object');
   return parseAmount(row.leverage);
@@ -549,7 +368,6 @@ const MarketRow = z.object({
 });
 type MarketRow = z.infer<typeof MarketRow>;
 
-/** Shapes of the narrower reads below. */
 const IdRow = z.object({ id: z.string() });
 const OneRow = z.object({ n: z.number() });
 const CountTextRow = z.object({ n: z.string() });
@@ -582,7 +400,6 @@ const ReduceClaimRow = z.object({
   engine_filled_qty: z.string().nullable(),
   status: z.string(),
 });
-/** An open slot's leverage; null on a legacy row (migration 0052), read with `leverageOf`. */
 const SlotRow = z.object({ id: z.string(), leverage: z.string().nullable() });
 const PositionSizeRow = z.object({ id: z.string(), status: z.string(), size: z.string() });
 const PositionMarginRow = z.object({
@@ -602,27 +419,19 @@ function lotOf(market: MarketRow): Amount | null {
 }
 
 /**
- * A matched futures order id is a uuid. The engine also names orders that are not (spot OCO legs are
+ * External: A matched futures order id is a uuid. The engine also names orders that are not (spot OCO legs are
  * `<parentId>:tp` and `<parentId>:sl`), and comparing one of those with the uuid column fails in Postgres (22P02)
  * before the spot path runs, so the routing lookups only ask about ids that can be ours.
  */
 const ORDER_ID_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const mayBeMatchedOrderId = (id: string): boolean => ORDER_ID_UUID.test(id);
-/** States in which the order may still be live at the engine, so a cancel must ask it. */
 const LIVE_OR_UNKNOWN: readonly string[] = ['held', 'submitting', 'open', 'submit_unknown'];
 
-/**
- * The hold the order locked at placement, from its own terms. It is never stored as a figure: the ledger hold is
- * the money, and these terms are what it was opened for.
- */
-/** What an opening order holds once accepted: its margin and its fee reserve, from the row. */
 export function holdOf(order: OrderRow): Amount {
   return marginHoldOf(order) + feeReserveOf(order);
 }
 
-/** The margin part of the hold: what the order's fills can move into the position's pot. */
 function marginHoldOf(order: OrderRow): Amount {
-  // A reduce-only order locks nothing: what it can lose is bounded by its position's bankruptcy price instead.
   if (order.reduce_only) return 0n;
   return orderHoldAmount({
     side: order.side,
@@ -633,12 +442,10 @@ function marginHoldOf(order: OrderRow): Amount {
   });
 }
 
-/** The rates the order kept from its listing when it was accepted. */
 function ratesOf(order: OrderRow): FeeRates {
   return { makerBps: Number(order.maker_fee_bps), takerBps: Number(order.taker_fee_bps) };
 }
 
-/** The fee part of the hold: the most the order's fills can owe at its rates (`orderFeeReserve`). */
 function feeReserveOf(order: OrderRow): Amount {
   if (order.reduce_only) return 0n;
   return orderFeeReserve({
@@ -650,32 +457,17 @@ function feeReserveOf(order: OrderRow): Amount {
   });
 }
 
-/**
- * What fills applied, what they paid in fees and what was released never exceed what the order locked, and neither
- * part borrows from the other: margin stays within the margin part and fees within the fee reserve. The hold is
- * derived from the order's stored terms, so this is the check a stored hold column used to give; it runs before every
- * apply or release.
- */
 function assertWithinHold(order: OrderRow, applied: Amount, feeCharged: Amount, released: Amount): void {
   if (applied <= marginHoldOf(order) && feeCharged <= feeReserveOf(order) && applied + feeCharged + released <= holdOf(order)) return;
   refuse('trade.futures_hold_exceeded', `order ${order.id} would use more than the margin it holds`, 500);
 }
 
-/**
- * How much of the order the engine filled in all, or null while that is not known. A cancel or a cancellation
- * event says it (qty less the remainder); a fill can still arrive after it, because the engine printed the fill
- * before the cancel and the event or reply carrying it is slower.
- */
 function engineFilled(order: OrderRow): Amount | null {
   if (order.status === 'filled') return parseAmount(order.qty);
   if (order.status === 'refused') return 0n;
   return order.engine_filled_qty == null ? null : parseAmount(order.engine_filled_qty);
 }
 
-/**
- * Refuses a fill the order cannot take: more than the engine says it filled, or more than the order. A fill past
- * a released hold names the release, since nothing is left to fund it from.
- */
 function assertFillFits(order: OrderRow, sequence: number, qty: Amount): void {
   const cap = engineFilled(order) ?? parseAmount(order.qty);
   if (parseAmount(order.filled_qty) + qty <= cap) return;
@@ -689,12 +481,6 @@ function assertFillFits(order: OrderRow, sequence: number, qty: Amount): void {
   refuse('trade.futures_overfill', `fill ${sequence} would overfill order ${order.id}`, 500);
 }
 
-/**
- * A reduce fill needs its position open and at least as large as the fill. Placement keeps every reduce order
- * inside its position, so this only fails when the position was shrunk or closed some other way (a liquidation rung
- * or an ADL pair) while the order rested. The fill is final in the book and has no margin to open anything with, so
- * it is refused whole for an operator rather than settled half.
- */
 function assertReduceFillFits(
   order: OrderRow,
   position: { id: string; status: string; size: string } | undefined,
@@ -754,15 +540,6 @@ function refuse(code: string, message: string, status = 400): never {
   throw new MatchedOrderError(message, code, status);
 }
 
-/**
- * A fill may not grow a position that a liquidation rung, a planned ADL pair or a review hold is working on. The
- * refusal is a 409: the event is redelivered, and once the rung or pair has finished the fill lands (on the same row,
- * or on a new one if the row was closed). The codes are the ones the position service uses for the same states.
- *
- * `ownRungId` is the liquidation rung the filling order works for (slice 7). That rung's live state does not hold its
- * own fill back: the rung exists to get exactly that fill into the row. Every other fill on the position still waits,
- * and since a position has at most one live rung, nothing else is let through.
- */
 async function refuseIfPositionBusy(sql: Sql | TransactionSql, positionId: string, ownRungId: string | null = null): Promise<void> {
   const [hold] = PositionHoldRow.array().parse(
     await sql`
@@ -788,8 +565,6 @@ async function refuseIfPositionBusy(sql: Sql | TransactionSql, positionId: strin
   if (hold?.parked) {
     refuse('trade.position_under_review', `position ${positionId} is under review — the fill waits until support resolves it`, 409);
   }
-  // A leverage change or margin add or release between its ledger post and its row write sets the row's margin to an
-  // absolute figure when it finishes. A fill that moved the row in between would be overwritten, so it waits.
   if (hold?.adjusting) {
     refuse(
       'trade.margin_adjustment_in_progress',
@@ -806,7 +581,6 @@ async function refuseIfPositionBusy(sql: Sql | TransactionSql, positionId: strin
   }
 }
 
-/** What a liquidation order's applied fills did so far (`planLiquidationFill`). */
 async function liquidationFillsSoFar(
   sql: Sql | TransactionSql,
   orderId: string,
@@ -822,7 +596,6 @@ async function liquidationFillsSoFar(
   return { qty: parseAmount(row!.qty), pnl: parseAmount(row!.pnl), fromMargin: parseAmount(row!.from_margin) };
 }
 
-/** Any fill intent on this position still being recorded. A reduce waits for every one; an opening fill waits for a reduce. */
 async function refuseIfPositionHasPendingFill(tx: Sql | TransactionSql, positionId: string, kind: 'any' | 'reduce'): Promise<void> {
   const [pending] = OneRow.array().parse(
     await tx`
@@ -836,20 +609,11 @@ async function refuseIfPositionHasPendingFill(tx: Sql | TransactionSql, position
   }
 }
 
-/**
- * What the position's live reduce-only orders can still take from it: each one's quantity less what has already
- * settled, or, once it has left the book, what the engine says it filled less what has settled (a fill printed
- * before a cancel still arrives). Refused and rejected orders claim nothing.
- */
 export async function reservedReduceQty(tx: Sql | TransactionSql, positionId: string): Promise<Amount> {
   return (await reducingClaims(tx, positionId)).reserved;
 }
 
-/**
- * The same claims as `reservedReduceQty`, with the orders that make them, oldest first: what a refusal names when the
- * position is already wholly claimed (J-derivatives-04 step 6).
- */
-export async function reducingClaims(
+async function reducingClaims(
   tx: Sql | TransactionSql,
   positionId: string,
 ): Promise<{ reserved: Amount; claims: { id: string; origin: string; status: string; left: Amount }[] }> {
@@ -874,10 +638,6 @@ export async function reducingClaims(
   return { reserved, claims };
 }
 
-/**
- * What a book order has closed so far (`settled`) and what the engine says it filled in all (`engine`, null while
- * that is not known). A fill printed before a cancel can still be settling, so the two agree only once it has landed.
- */
 export async function orderFills(tx: Sql | TransactionSql, orderId: string): Promise<{ settled: Amount; engine: Amount | null } | null> {
   const [row] = OrderRow.array().parse(await tx`SELECT * FROM trade.futures_orders WHERE id = ${orderId}`);
   return row ? { settled: parseAmount(row.filled_qty), engine: engineFilled(row) } : null;
@@ -887,7 +647,6 @@ function oppositeSide(side: PositionSide): PositionSide {
   return side === 'long' ? 'short' : 'long';
 }
 
-/** A fill waiting to be retried; its int8 and numeric columns are read as `::text`. */
 const WaitRow = z.object({
   market_id: z.string(),
   engine_sequence: z.string(),
@@ -898,26 +657,17 @@ const WaitRow = z.object({
 });
 type WaitRow = z.infer<typeof WaitRow>;
 
-/** Leverage is stored as numeric(8,2). A value with finer precision would be rounded in the row, not in the hold. */
-
 export class MatchedFuturesOrders {
   constructor(private readonly deps: MatchedOrdersDeps) {}
 
-  /** The band a new order on this market is held to: the dynamic range's band in force, else the owner's static band. */
   private async bandInForce(marketId: string, staticBand: Amount): Promise<Amount> {
     return this.deps.priceBandFor ? this.deps.priceBandFor(marketId) : staticBand;
   }
 
-  /** Whether NEW matched orders are accepted. Read by the at-mark open, which must not run alongside them. */
   get matchingEnabled(): boolean {
     return this.deps.enabled;
   }
 
-  /**
-   * The price an opening order is held and sent at: a market open at the band edge or nearer the mark under the
-   * slippage cap (blank refuses), a limit as sent or, with `priceCorrection: 'adjust'`, moved to the band edge. A limit
-   * still outside the band refuses with the band's edges.
-   */
   private async openingLimit(
     input: PlaceMatchedOrderInput,
     marketId: string,
@@ -953,20 +703,6 @@ export class MatchedFuturesOrders {
     return { bandAt, limit };
   }
 
-  /**
-   * An opening order above the owner's max-order (`TRADE_MAX_ORDER`) placed as children of at most the cap each
-   * (`splitPlan`), keyed `<clientOrderId>:<n>:<tag>`, where the tag is a digest of the request (`splitRequestTag`), so a
-   * key names one request: the same clientOrderId with any other size, side, price or leverage refuses
-   * `trade.client_order_id_conflict` before anything is placed, and so does a clientOrderId that already names a single
-   * order. Before any child is placed, the whole order must be a lot multiple and the children not yet placed must
-   * together pass what one order would: max-position and max-loss on their total, and the free balance and the haircut
-   * credit for their total hold. Then each child goes through `place` with every check of its own.
-   *
-   * A crash after child k leaves children 1..k as ordinary orders the trader can see and cancel; the same request again
-   * replays those by key and places the rest, never one twice. A child refused on its own check (the mark moved past
-   * the band it was sized at, say) stops the request there: the answer lists every child placed and names the refusal
-   * in `stopped`, so nothing live is reported as nothing placed. The same request later plans again and finishes.
-   */
   async placeSplit(
     principal: Principal,
     input: PlaceMatchedOrderInput,
@@ -987,7 +723,6 @@ export class MatchedFuturesOrders {
       refuse('trade.client_order_id_required', `clientOrderId is too long to key the children (64 chars with the ":<n>:${tag}" suffix)`);
     }
     refuseMalformedOrder(input);
-    // The precheck below sizes the children's hold with this leverage, so it is checked first; each child checks it again.
     if (this.deps.maxLeverage == null || this.deps.maxLeverage <= 0n) {
       refuse('trade.leverage_cap_unset', 'the leverage cap is unset on this deployment — refuse rather than invent one');
     }
@@ -1003,7 +738,6 @@ export class MatchedFuturesOrders {
     const market = await this.loadMarket(input.symbol);
     const inForce = await this.bandInForce(market.id, band);
     const lotSize = market.lot_size == null ? null : parseAmount(market.lot_size);
-    // Every full child is a lot multiple, so a whole order off the lot step would only fail on its last child.
     const lot = checkCloseQuantity({ quantity: input.qty, size: input.qty, lotSize });
     if (!lot.ok) refuse(lot.code, lot.reason);
 
@@ -1015,12 +749,8 @@ export class MatchedFuturesOrders {
       refuse('trade.client_order_id_conflict', 'this clientOrderId names a different split order', 409);
     }
     const placedByKey = new Map(children.map((row) => [row.row.client_order_id, row.row]));
-    // A retry plans with the child size its first attempt used, so every key names the same child as before.
     const first = placedByKey.get(key(1));
-    // The plan's mark sizes the children and prechecks them together; it authorises no size. Each child's own `place`
-    // reads a mark the book's depth backs for that child's size, as any single order does.
     const mark = await this.deps.markFor(market.id, market.symbol, this.deps.now(), null);
-    // Sized at the band's high edge, so a child's own max-order check passes while the mark stays inside the band.
     const plan =
       maxOrder === null
         ? { ok: true as const, parts: [input.qty] }
@@ -1060,9 +790,7 @@ export class MatchedFuturesOrders {
       if (pretrade) {
         throw new MatchedOrderError(pretrade.message, pretrade.code, pretrade.code.endsWith('_unset') ? 400 : PRETRADE_LIMIT_HTTP_STATUS);
       }
-      // The children not yet placed, together, cross into the tier the trader must name before the first is placed.
       await this.refuseUnconfirmedTier(input, market, total, mark);
-      // The children not yet placed, together, must fit the room the open-interest limits leave.
       await this.refuseOverOpenInterest(input.userId, market, total);
       const { bandAt, limit } = await this.openingLimit(input, market.id, mark, inForce);
       const rates = await this.openingFeeRates(input.userId);
@@ -1091,8 +819,6 @@ export class MatchedFuturesOrders {
       try {
         orders.push(await this.place(principal, { ...input, qty, clientOrderId: ids[n]! }, context));
       } catch (err) {
-        // A typed refusal after a child is live is an answer, not a failure: the children placed are named with it.
-        // Anything else (an engine or ledger answer that never came) leaves the outcome unknown, so it is thrown.
         const refusal = typedRefusal(err);
         if (orders.length > 0 && refusal) return { parts: plan.parts.length, orders, stopped: { child: n + 1, ...refusal } };
         throw err;
@@ -1101,7 +827,6 @@ export class MatchedFuturesOrders {
     return { parts: plan.parts.length, orders, stopped: null };
   }
 
-  /** The children of a split already written under `base` on this market, with the request tag their key carries. */
   private async findSplitChildren(userId: string, marketId: string, base: string): Promise<{ row: OrderRow; tag: string }[]> {
     const prefix = `${base.replace(/[\\%_]/g, (c) => `\\${c}`)}:%`;
     const rows = OrderRow.array().parse(
@@ -1112,7 +837,6 @@ export class MatchedFuturesOrders {
     );
     const out: { row: OrderRow; tag: string }[] = [];
     for (const row of rows) {
-      // Only `<base>:<n>:<tag>` is a child of this base; `<base>:x:...` is some other key that shares the prefix.
       const child = /^(\d+):([0-9a-f]{8})$/.exec(row.client_order_id.slice(base.length + 1));
       if (child) out.push({ row, tag: child[2]! });
     }
@@ -1128,7 +852,6 @@ export class MatchedFuturesOrders {
       refuse('trade.futures_matching_disabled', 'futures orders through the matching engine are switched off on this deployment', 503);
     }
     if (principal.userId !== input.userId) refuse('auth.credential_denied', 'the order must be placed by its own account', 403);
-    // A trader's own order, or a reverse they asked for. A stop or a liquidation is never placed through this door.
     const origin = input.origin?.kind ?? 'user';
     if (origin !== 'user' && origin !== 'reverse')
       refuse('trade.futures_order_origin_invalid', `an order placed for its trader is not a ${origin} order`, 500);
@@ -1138,8 +861,6 @@ export class MatchedFuturesOrders {
     }
     const modeCheck = checkMarginModeForFuturesOpen(input.marginMode);
     if (!modeCheck.ok) refuse(modeCheck.code ?? 'trade.margin_mode_invalid', modeCheck.reason ?? 'margin mode refused');
-    // An opening order posts margin from cash in the settle asset; yield-bearing, staked and lending balances are another
-    // product. A reduce-only order posts none, so it is never refused for this.
     const classCheck = input.reduceOnly === true ? { ok: true as const } : checkCollateralClassForMargin(input.collateralClass);
     if (!classCheck.ok) refuse(classCheck.code ?? UNSUPPORTED_COLLATERAL_CLASS, classCheck.reason ?? 'collateral class refused');
     refuseMalformedOrder(input);
@@ -1152,9 +873,6 @@ export class MatchedFuturesOrders {
       return this.resume(existing, input.confirmTier);
     }
 
-    // After the replay above, so an order that was accepted and holds margin is finished on retry even if a new
-    // rules version was published meanwhile (the same order as the at-mark open). A reduce-only order is never
-    // gated: while matching is on it is the only way to close, and no gate may trap a position.
     if (input.reduceOnly !== true) {
       await assertEmailProved(this.deps.emailProof, input.userId);
       if (this.deps.assertOpeningAllowed) await this.deps.assertOpeningAllowed(input.userId);
@@ -1215,7 +933,6 @@ export class MatchedFuturesOrders {
       await this.deps.assertPositionIdle(slot[0].id);
     }
 
-    // The hold carries the order's fees as well as its margin, so a fill never needs money the trader no longer has.
     const rates = await this.openingFeeRates(input.userId);
     const hold =
       orderHoldAmount({ side: input.side, qty: input.qty, limit, mark, leverage: input.leverage }) +
@@ -1286,10 +1003,6 @@ export class MatchedFuturesOrders {
     return this.continueOrder(row, market, proof, { confirmTier: input.confirmTier, depthNotional: rated?.depthNotional });
   }
 
-  /**
-   * An opening order that carries its side into a higher margin tier than it sits in now refuses until `confirmTier`
-   * names that tier (`risk-tier-confirm.ts`). Before anything is held or written, so the refusal locks nothing.
-   */
   private async refuseUnconfirmedTier(
     input: PlaceMatchedOrderInput,
     market: MarketRow,
@@ -1310,13 +1023,6 @@ export class MatchedFuturesOrders {
     return crossing;
   }
 
-  /**
-   * The same rating again once the order's row is written, before its hold posts, as the haircut is checked: the row
-   * counts in the side's exposure from the moment it exists, so of two opens placed together the later rating sees
-   * both, and they cannot each stay "inside the tier" while together crossing one nobody named. A crossing refuses the
-   * order on its code (the row is kept, refused, as an unfunded hold is). A rating that cannot be read leaves the order
-   * pending, and a retry rates it again.
-   */
   private async refuseUnconfirmedTierOnRow(row: OrderRow, market: MarketRow, tier: TierContext): Promise<void> {
     const crossing = await this.deps.riskTier!({
       userId: row.user_id,
@@ -1334,10 +1040,6 @@ export class MatchedFuturesOrders {
     refuse(refusal.code, refusal.message, refusal.status);
   }
 
-  /**
-   * An opening order that would carry the account past its share of the market's open-interest limit, or the market
-   * past the limit, refuses with the room left (`open-interest-limits.ts`). Before anything is held or written.
-   */
   private async refuseOverOpenInterest(userId: string, market: MarketRow, qty: Amount): Promise<void> {
     if (!this.deps.openInterest) return;
     const room = await this.deps.openInterest({ userId, marketId: market.id, symbol: market.symbol, lotSize: lotOf(market) });
@@ -1345,13 +1047,6 @@ export class MatchedFuturesOrders {
     if (refusal) refuse(refusal.code, refusal.message, refusal.status);
   }
 
-  /**
-   * The same check once the order's row is written, before its hold posts: the row counts from the moment it exists,
-   * so of two opens placed together near a limit the later check sees both, and at most one passes (when both checks
-   * run after both rows exist, both refuse: the safe way round). An order over the limit, or on a market whose limit
-   * was blanked meanwhile, is refused on its code and its row kept, refused; a read that fails leaves it pending for a
-   * retry, as the haircut does.
-   */
   private async refuseOverOpenInterestOnRow(row: OrderRow, market: MarketRow): Promise<void> {
     let refusal: { code: string; message: string; status: number } | null;
     try {
@@ -1364,7 +1059,6 @@ export class MatchedFuturesOrders {
       });
       refusal = openInterestRefusal(room, parseAmount(row.qty), market.base_asset);
     } catch (err) {
-      // PositionService's FuturesError, matched by code since that module imports this one.
       const code = (err as { code?: unknown } | null)?.code;
       if (code !== OI_LIMIT_UNSET) throw err;
       const { message, status } = err as { message: string; status: number };
@@ -1375,12 +1069,6 @@ export class MatchedFuturesOrders {
     refuse(refusal.code, refusal.message, refusal.status);
   }
 
-  /**
-   * In one-way mode a position is net: an opening order on the side opposite an open position, or opposite a live
-   * opening order that could still open one, refuses. A trader who wants out places a reduce-only order instead.
-   * Hedge mode keeps a row per side, so both sides may open there. An account that has not chosen is one-way, as
-   * the at-mark open treats it (`resolveOpenPositionMode`); nothing is stored by reading it.
-   */
   private async refuseOneWayFlip(userId: string, marketId: string, side: PositionSide): Promise<void> {
     const [mode] = ModeRow.array().parse(
       await this.deps.sql`
@@ -1411,7 +1099,6 @@ export class MatchedFuturesOrders {
     );
   }
 
-  /** The rates an opening order keeps. Unwired or unpublished refuses: an order never trades on an invented rate. */
   private async openingFeeRates(userId: string): Promise<FeeRates> {
     if (!this.deps.feeRates) {
       refuse('trade.fee_schedule_blank', 'futures trading fees are not wired on this deployment — the owner publishes them');
@@ -1424,11 +1111,6 @@ export class MatchedFuturesOrders {
     }
   }
 
-  /**
-   * The rates a reduce-only order keeps. A reduce is never refused for fees: while matching is on it is the only way
-   * to close, and a schedule withdrawn after the position opened must not trap it. With no published rate there is no
-   * fee to charge, so the order keeps zero and its fills record a fee of zero.
-   */
   private async reducingFeeRates(userId: string): Promise<FeeRates> {
     if (!this.deps.feeRates) return { makerBps: 0, takerBps: 0 };
     try {
@@ -1439,19 +1121,11 @@ export class MatchedFuturesOrders {
     }
   }
 
-  /**
-   * The one reduce-only order a fired conditional order places for its trader (D-orders-04, J-derivatives-03). No
-   * session or key is behind it: the trader armed the conditional order, and admission names that order as a standing
-   * instruction owned by svc-trade (`admitStanding`), whose caller has claimed it as fired. Everything after admission
-   * is the reduce-only path a trader's own order takes: the position's own bound, the band, the reduce room left by
-   * its other reduce-only orders, and a retry on the same `clientOrderId` that finds the same order. It never opens.
-   */
   async placeOnInstruction(raw: PlaceMatchedOrderInput, instructionId: string): Promise<MatchedOrderView> {
     if (!this.deps.enabled) {
       refuse('trade.futures_matching_disabled', 'futures orders through the matching engine are switched off on this deployment', 503);
     }
     if (raw.reduceOnly !== true) refuse('trade.conditional_would_increase', 'a conditional order only ever places a reduce-only order');
-    // The order names the conditional order that placed it; a caller that does not say which kind it was is a stop.
     const kind = raw.origin?.kind ?? 'stop';
     if (!(CONDITIONAL_ORDER_ORIGINS as readonly string[]).includes(kind)) {
       refuse('trade.futures_order_origin_invalid', `a fired conditional order is not a ${kind} order`, 500);
@@ -1484,14 +1158,6 @@ export class MatchedFuturesOrders {
     );
   }
 
-  /**
-   * A reduce-only order: the other side of the caller's open isolated position, no margin locked, at most the
-   * position's size less its other live reduce-only orders, and never past its bankruptcy price.
-   *
-   * The position row is locked while the bound is read and the order row is written, so two reduce orders placed at
-   * once cannot both claim the same size. Leverage and the leverage cap are not checked: reducing is always allowed,
-   * and the order carries its position's leverage.
-   */
   private async placeReduceOnly(
     admit: (admission: TradingAdmissionPort, businessId: string, payload: Record<string, unknown>) => Promise<unknown>,
     input: PlaceMatchedOrderInput,
@@ -1500,7 +1166,6 @@ export class MatchedFuturesOrders {
     band: Amount,
   ): Promise<MatchedOrderView> {
     const target = oppositeSide(positionSideOf(input.side));
-    // A reduce pays its fee from the margin share each fill returns, at the rates the order keeps from now on.
     const reduceRates = await this.reducingFeeRates(input.userId);
     const [open] = IdRow.array().parse(
       await this.deps.sql`
@@ -1513,7 +1178,6 @@ export class MatchedFuturesOrders {
     if (!open) {
       refuse(FUTURES_REDUCE_ONLY_NO_POSITION, `reduce-only ${input.side} needs an open isolated ${target} position on this market`, 400);
     }
-    // A rung, an ADL pair, a review hold or a fill still being recorded: the reduce waits, as a close would.
     await this.deps.assertPositionIdle(open.id);
 
     const at = this.deps.now();
@@ -1536,8 +1200,6 @@ export class MatchedFuturesOrders {
       if (!position || position.status !== 'open') {
         refuse(FUTURES_REDUCE_ONLY_NO_POSITION, `reduce-only ${input.side} needs an open isolated ${target} position on this market`, 400);
       }
-      // The same request placed at once twice: the one that wrote its row first holds the room, and this one is its
-      // replay (below), not a second claim on the same size refused as too large.
       const [same] = IdRow.array().parse(
         await tx`
         SELECT id FROM trade.futures_orders
@@ -1545,7 +1207,6 @@ export class MatchedFuturesOrders {
       `,
       );
       if (same) return false;
-      // The bound below is priced from the margin; one that is mid-change would price it from a figure about to move.
       if (position.margin_adjust_request != null) {
         refuse(
           'trade.margin_adjustment_in_progress',
@@ -1555,10 +1216,6 @@ export class MatchedFuturesOrders {
       }
       const size = parseAmount(position.size);
       const { reserved, claims } = await reducingClaims(tx, position.id);
-      // One closing order per position (J-derivatives-04 step 6): once orders still on the book already claim the whole
-      // position, another order of the trader's to close it is refused by name, pointing at the one that rests. Size
-      // held only by a fill still settling is not a resting order, and answers as more than the position, as before.
-      // A stop or a liquidation is sized against what is left and answers to its own rules.
       const resting = claims.filter((c) => (LIVE_OR_UNKNOWN as readonly string[]).includes(c.status));
       const restingQty = resting.reduce((sum, c) => sum + c.left, 0n);
       if (restingQty >= size && (input.origin === undefined || input.origin.kind === 'user')) {
@@ -1662,7 +1319,6 @@ export class MatchedFuturesOrders {
     return this.continueOrder(await this.loadOrder(orderId), market, proof);
   }
 
-  /** A retry of an order whose placement stopped part-way: continue from what the row says, with its stored numbers. */
   private async resume(row: OrderRow, confirmTier?: number): Promise<MatchedOrderView> {
     if (row.status === 'pending' || row.status === 'held') {
       const market = await this.loadMarketById(row.market_id);
@@ -1684,7 +1340,6 @@ export class MatchedFuturesOrders {
     return presentOrder(row);
   }
 
-  /** Whether this opening order's hold is booked on the ledger (`getTxByKey`, never a guess). */
   private async holdBooked(order: OrderRow): Promise<boolean> {
     if (order.reduce_only || holdOf(order) <= 0n) return false;
     return (
@@ -1701,10 +1356,6 @@ export class MatchedFuturesOrders {
     );
   }
 
-  /**
-   * Refuse a `pending` order before it reaches the engine, and return its hold if an earlier attempt's post
-   * committed before its reply was lost.
-   */
   private async refusePendingOrder(orderId: string, refusalCode: string): Promise<void> {
     await this.deps.sql`
       UPDATE trade.futures_orders
@@ -1714,18 +1365,10 @@ export class MatchedFuturesOrders {
     await this.releaseWhenDone(orderId);
   }
 
-  /** Hold, then submit. Both steps are idempotent on the order id, so a retry runs them again safely. */
-  /**
-   * The owner's haircut, checked once the order's row is written and before its hold is posted: the account's figures
-   * count this row's whole hold from the moment it exists, so of two opens placed together the later check sees both,
-   * and they cannot both pass on credit that covers only one. A blank haircut or a shortfall refuses the order on its
-   * code, as an unfunded hold does. A read that fails leaves the order pending, and a retry checks again.
-   */
   private async refuseShortOfCredit(row: OrderRow): Promise<void> {
     try {
       await this.deps.assertCollateralCredit!({ userId: row.user_id, asset: row.hold_asset });
     } catch (err) {
-      // The refusal is PositionService's FuturesError; it is matched by code, since that module imports this one.
       const code = (err as { code?: unknown } | null)?.code;
       if (code === HAIRCUT_UNSET || code === HAIRCUT_CREDIT_SHORT) {
         await this.refusePendingOrder(row.id, code);
@@ -1739,7 +1382,6 @@ export class MatchedFuturesOrders {
     return this.deps.now().getTime() >= market.futures_expiry_at.getTime() ? market.futures_expiry_at : null;
   }
 
-  /** Cancel an unsent (`pending` or `held`) order at expiry; caller releases any booked hold. */
   private async markUnsentCancelledForExpiry(orderId: string): Promise<{ reduceOnly: boolean } | null> {
     const unsent = ReduceOnlyRow.array().parse(
       await this.deps.sql`
@@ -1778,7 +1420,6 @@ export class MatchedFuturesOrders {
       );
     }
     if (row.status === 'pending' && row.reduce_only) {
-      // Nothing to lock: a reduce-only order's loss is bounded by its position's bankruptcy price, not by a hold.
       await this.deps.sql`
         UPDATE trade.futures_orders SET status = 'held', updated_at = now() WHERE id = ${row.id} AND status = 'pending'
       `;
@@ -1835,8 +1476,6 @@ export class MatchedFuturesOrders {
         403,
       );
     }
-    // The attempt is recorded before the engine sees the order. A crash after the engine accepted it leaves
-    // `submitting`, which a retry never sends again: the engine may hold the order, and its fills still settle.
     const claimed = IdRow.array().parse(
       await this.deps.sql`
       UPDATE trade.futures_orders SET status = 'submitting', updated_at = now()
@@ -1875,8 +1514,6 @@ export class MatchedFuturesOrders {
       collar: true,
       min: formatAmount(parseAmount(current.band_low)),
       max: formatAmount(parseAmount(current.band_high)),
-      // Never the engine's reduce-only: it is judged against the engine's net of fills, not the margin book (see the
-      // header). The reduce bound for a reduce-only order is enforced here, at placement and again on every fill.
       reduceOnly: false,
       lifecycleProof: proof,
     };
@@ -1926,15 +1563,11 @@ export class MatchedFuturesOrders {
            WHERE id = ${current.id} AND status IN ('submitting', 'open')
         `;
       } else {
-        // A remainder that is not resting is an IOC or market remainder: the engine has taken it off the book.
-        // Every fill of a taker that does not rest is in this reply, so the reply says what the engine filled in
-        // all, even when some of those fills are still waiting to settle (`settleFillOrWait`).
         const printed = result.fills
           .filter((f) => f.takerOrderId === current.id || f.makerOrderId === current.id)
           .reduce((sum, f) => sum + parseAmount(f.qty), 0n);
         const left = result.cancellations.find((c) => c.orderId === current.id);
         if (!left && printed === parseAmount(current.qty)) {
-          // Filled in full in the engine; the order turns `filled` as its waiting fills settle.
           await this.deps.sql`
             UPDATE trade.futures_orders
                SET status = 'open', engine_filled_qty = COALESCE(engine_filled_qty, qty), updated_at = now()
@@ -1949,7 +1582,6 @@ export class MatchedFuturesOrders {
     return presentOrder(await this.loadOrder(current.id));
   }
 
-  /** Settle one engine fill into both of its orders. Each side is keyed on its own position, so the two never collide. */
   async settleFill(fill: {
     marketId: string;
     makerOrderId: string;
@@ -1963,18 +1595,11 @@ export class MatchedFuturesOrders {
     if (!Number.isSafeInteger(fill.sequence) || fill.sequence < 0) {
       refuse('trade.futures_fill_sequence_invalid', 'a fill needs a non-negative integer engine sequence', 500);
     }
-    // Both sides are checked before either posts: a fill one side cannot take is refused whole, never half-applied.
     await this.assertFillSettles(fill, price, qty);
     await this.applyFill({ marketId: fill.marketId, orderId: fill.takerOrderId, sequence: fill.sequence, price, qty, role: 'taker' });
     await this.applyFill({ marketId: fill.marketId, orderId: fill.makerOrderId, sequence: fill.sequence, price, qty, role: 'maker' });
   }
 
-  /**
-   * Settle a fill, or keep it to settle later. A fill refused only because one of its positions is busy (see
-   * `refuseIfPositionBusy`) is stored in `trade.futures_fill_waits` and the call returns, so the matching event is
-   * acknowledged and nothing depends on it being delivered again. `retryWaitingFills` settles it once the position is
-   * free. Any other refusal or failure is thrown as before.
-   */
   async settleFillOrWait(fill: MatchedFillEvent): Promise<'settled' | 'waiting'> {
     try {
       await this.settleFill(fill);
@@ -1993,12 +1618,6 @@ export class MatchedFuturesOrders {
     }
   }
 
-  /**
-   * Retry the fills that are waiting: never-retried first, then the longest since its last try, so a batch full of
-   * fills stuck on a parked position cannot starve a newer fill whose position is free. Settling is idempotent per
-   * side, so a fill that meanwhile settled through a redelivered event is only marked settled here. A fill that fails
-   * for another reason stays waiting and is reported, never dropped.
-   */
   async retryWaitingFills(limit: number): Promise<{ settled: number; waiting: number; failed: { sequence: number; message: string }[] }> {
     const rows = WaitRow.array().parse(
       await this.deps.sql`
@@ -2012,7 +1631,6 @@ export class MatchedFuturesOrders {
     return this.retryWaitRows(rows);
   }
 
-  /** Retry the waiting fills of one order (a liquidation's IOC), oldest first. Same rules as `retryWaitingFills`. */
   private async retryWaitingFillsOf(orderId: string) {
     const rows = WaitRow.array().parse(
       await this.deps.sql`
@@ -2059,10 +1677,6 @@ export class MatchedFuturesOrders {
     return { settled, waiting, failed };
   }
 
-  /**
-   * The checks that would refuse a fill, run for both orders before any post. A side that already has an intent
-   * for this sequence is a replay and is not checked again: its quantity is already in the order's totals.
-   */
   private async assertFillSettles(
     fill: { marketId: string; makerOrderId: string; takerOrderId: string; sequence: number },
     price: Amount,
@@ -2082,7 +1696,6 @@ export class MatchedFuturesOrders {
       }
       assertFillFits(order, fill.sequence, qty);
       if (order.reduce_only) {
-        // Repeated under the lock in recordReduceIntent; checked here too so the usual case refuses the fill whole.
         const [position] = PositionSizeRow.array().parse(
           await this.deps.sql`
           SELECT id, status, size FROM trade.positions WHERE id = ${order.position_id}
@@ -2093,7 +1706,6 @@ export class MatchedFuturesOrders {
         await refuseIfPositionHasPendingFill(this.deps.sql, position.id, 'any');
         continue;
       }
-      // Repeated under the lock in recordIntent; checked here too so that the usual case refuses the fill whole.
       const [open] = IdRow.array().parse(
         await this.deps.sql`
         SELECT id FROM trade.positions
@@ -2109,13 +1721,6 @@ export class MatchedFuturesOrders {
     }
   }
 
-  /**
-   * One order's share of one fill.
-   *
-   * TX1 (intent): lock the order, decide the position it grows or opens, store the amount and the fee, commit.
-   * POST: `futuresOrderMarginApply` under the fill key, which pays the fee from the order's hold in the same posting.
-   * TX2 (apply): lock the position and the order, mark the intent applied, move the row, count the fee, commit.
-   */
   private async applyFill(input: FillShare): Promise<void> {
     const [kind] = ReduceOnlyRow.array().parse(
       await this.deps.sql`
@@ -2147,14 +1752,11 @@ export class MatchedFuturesOrders {
     }
 
     const positionId = await this.deps.sql.begin(async (tx) => this.applyIntent(tx, intent));
-    // The fill moved the position's entry and margin, so its bankruptcy price moved: a resting reduce order whose
-    // limit is now past it is taken off the book (ADR section 1, "resting reduce orders follow the margin").
     await this.cancelReduceOrdersPastBound(positionId);
     if (this.deps.publishPosition) {
       try {
         await this.deps.publishPosition(positionId);
       } catch {
-        // A notification that fails after a settled fill is not a reason to unsettle it: the position is already right.
       }
     }
     await this.releaseWhenDone(input.orderId);
@@ -2228,10 +1830,7 @@ export class MatchedFuturesOrders {
     );
     let positionId: string;
     if (open) {
-      // Checked under the position's lock, the same lock a rung or an ADL pair takes before it moves the row. A fill
-      // that landed now would post into a pot the rung or pair then closes, with no open row left to apply it to.
       await refuseIfPositionBusy(tx, open.id);
-      // A reduce intent computed its amounts from the row as it stood; growing the row first would change them.
       await refuseIfPositionHasPendingFill(tx, open.id, 'reduce');
       positionId = open.id;
     } else {
@@ -2246,8 +1845,6 @@ export class MatchedFuturesOrders {
     }
 
     const step = fillMargin({ filled: filledBefore, adverseNum: BigInt(order.adverse_num) }, { side, qty, price, mark, leverage });
-    // The fee at this fill's own price and side, paid from what is left of the order's fee reserve. A fill that moves
-    // no margin posts nothing, so its fee (a rounding unit at most) is recorded as waived.
     const feeCharged = parseAmount(order.fee_charged);
     const fee = fillFee({ qty, price, role: input.role, rates: ratesOf(order) });
     const split = feeSplit(fee, step.amount > 0n ? feeReserveOf(order) - feeCharged : 0n);
@@ -2350,19 +1947,6 @@ export class MatchedFuturesOrders {
     return fill.position_id;
   }
 
-  /**
-   * One reduce-only order's share of one fill: close `qty` of its position at the fill price.
-   *
-   * TX1 (intent): lock the order and the position, plan the fill from the row, store every amount (and, for a
-   *   profit, the payout row in state `pending`), commit. From here the position is held: a close, a liquidation, a
-   *   margin change or another fill on it waits until the intent is applied.
-   * POSTS, each under its own key and from the stored amounts: the profit through the payout bound (paid, or left
-   *   owed for the payout tick), the loss into the clearing pot, the rest of the margin share back to the trader.
-   * TX2 (apply): lock the intent, the order and the position; shrink or close the row; mark the intent applied.
-   *
-   * A crash anywhere after TX1 leaves the intent pending; the retry finds it and replays the same keys with the same
-   * amounts, so every leg posts once, and the row moves once.
-   */
   private async applyReduceFill(input: FillShare): Promise<void> {
     const fill = await this.deps.sql.begin(async (tx) => this.recordReduceIntent(tx, input));
     if (fill.state === 'applied') return;
@@ -2371,7 +1955,6 @@ export class MatchedFuturesOrders {
 
     const profit = parseAmount(fill.profit ?? '0');
     if (profit > 0n) {
-      // The intent and the payout row are already committed; this posts, or leaves the row owed when the pot is short.
       await payOrOweProfit({
         tx: this.deps.sql,
         ledger: this.deps.ledger,
@@ -2402,7 +1985,6 @@ export class MatchedFuturesOrders {
       try {
         await this.deps.publishPosition(fill.position_id);
       } catch {
-        // A notification that fails after a settled fill is not a reason to unsettle it.
       }
     }
   }
@@ -2440,8 +2022,6 @@ export class MatchedFuturesOrders {
     `,
     );
     assertReduceFillFits(order, position, input.sequence, input.qty);
-    // The same holds an opening fill waits for, under the same lock a rung or an ADL pair takes. A liquidation order's
-    // own rung does not hold it back (slice 7).
     await refuseIfPositionBusy(tx, position.id, order.liquidation_rung_id);
     await refuseIfPositionHasPendingFill(tx, position.id, 'any');
 
@@ -2461,15 +2041,11 @@ export class MatchedFuturesOrders {
       price: input.price,
       roundingAllowance: BigInt(earlier?.n ?? '0'),
     };
-    // A liquidation's fills are one liquidation: netted against each other, nothing paid out and nothing drawn from
-    // the insurance fund until the tranche is done (`planLiquidationFill`).
     const plan =
       order.liquidation_rung_id != null
         ? planLiquidationFill({ ...figures, prior: await liquidationFillsSoFar(tx, order.id) })
         : planReduceFill(figures);
     if (plan.fromInsurance > 0n) {
-      // Past the bankruptcy price the position has now (its margin fell after the order was placed): the same law
-      // as a close through the shortfall, bounded by the fund's live balance. A refusal waits; nothing has posted.
       const insurance = await checkInsuranceBound({
         assetId: order.hold_asset,
         fromInsurance: plan.fromInsurance,
@@ -2480,9 +2056,6 @@ export class MatchedFuturesOrders {
       }
     }
 
-    // The fill's fee comes out of the margin share it returns, so the margin left on the position is untouched and
-    // what leaves the pot is the same. A share smaller than the fee (a loss took the rest) pays what it has; the rest
-    // is recorded as waived. A liquidation order pays no trading fee (engine spec LQ-1).
     const fee =
       order.liquidation_rung_id != null ? 0n : fillFee({ qty: input.qty, price: input.price, role: input.role, rates: ratesOf(order) });
     const split = feeSplit(fee, plan.release);
@@ -2508,8 +2081,6 @@ export class MatchedFuturesOrders {
     `,
     );
     if (plan.profit > 0n) {
-      // The payout intent is committed with the fill's, so a profit the fill realised is never lost to a crash: if
-      // this process never comes back, the payout tick pays it under the same key.
       await tx`
         INSERT INTO trade.futures_payouts
           (profit_id, position_id, user_id, asset_id, amount, state, refusal_code, attempts, last_attempt_at)
@@ -2531,14 +2102,8 @@ export class MatchedFuturesOrders {
     if (!order) refuse('trade.futures_order_not_found', `futures order ${fill.order_id} is not known`, 404);
 
     const qty = formatAmount(parseAmount(fill.qty));
-    // The row cannot have moved since the intent: margin changes and closes (assertLiquidationHold), rungs, ADL
-    // pairs and dated settlement wait for a pending intent, and funding skips the position (position-loaders.ts).
-    // The guard on the update says so anyway, and a row that no longer matches throws with the posts already made,
-    // which the operator reconciles from the intent row.
     const moved = fill.closes_position
-      ? // A full close keeps the row's last size and margins and only closes it, as every close does
-        // (`positions_size_positive_ck`); the collateral pot is empty once the posts above have run. A liquidation
-        // order's close is a liquidation, as a closing rung's is.
+      ?
         await tx`
           UPDATE trade.positions
              SET status = ${order.liquidation_rung_id != null ? 'liquidated' : 'closed'}, closed_at = now(), updated_at = now()
@@ -2562,9 +2127,6 @@ export class MatchedFuturesOrders {
       );
     }
     if (fill.closes_position && order.liquidation_rung_id != null) {
-      // The liquidation's closing fill finishes its rung in the same transaction. The fill may arrive through the
-      // engine's events after a crash, when the closed position is no longer in the liquidation scan: without this
-      // the rung would stay live on a closed row for good. The tick's own finish is then a no-op.
       const [rung] = LiquidationIdRow.array().parse(
         await tx`
         UPDATE trade.liquidation_rungs SET state = 'applied', updated_at = now()
@@ -2594,13 +2156,6 @@ export class MatchedFuturesOrders {
     `;
   }
 
-  /**
-   * Take a position's resting reduce-only orders off the book when they no longer fit it (ADR section 1, "resting
-   * reduce orders follow the margin"): the position is gone, its reduce orders now claim more than its size (newest
-   * first), or an order's limit is past the bankruptcy price the position has now. Nothing to release: a reduce
-   * order holds no margin. A fill the engine printed before the cancel still arrives and settles, or refuses for an
-   * operator if the position cannot take it.
-   */
   private async cancelReduceOrdersPastBound(positionId: string): Promise<string[]> {
     const matching = this.deps.matching;
     if (!matching) return [];
@@ -2656,7 +2211,6 @@ export class MatchedFuturesOrders {
     return cancelled;
   }
 
-  /** The port the liquidation tick works a `matched` rung through (`matched-liquidation.ts`). */
   get liquidationPort(): MatchedLiquidationPort {
     return {
       enabled: this.deps.enabled,
@@ -2685,10 +2239,6 @@ export class MatchedFuturesOrders {
     return null;
   }
 
-  /**
-   * The ladder sizes a tranche to the attounit; the book trades whole lots. Rounded UP, so the tranche is never smaller
-   * than what restores the position, and capped at the position, so it never asks for more than there is.
-   */
   private async liquidationTranche(input: { marketId: string; positionSize: Amount; sizeClosed: Amount }): Promise<Amount> {
     const [market] = LotSizeRow.array().parse(
       await this.deps.sql`
@@ -2701,17 +2251,6 @@ export class MatchedFuturesOrders {
     return size > input.positionSize ? input.positionSize : size;
   }
 
-  /**
-   * Store, send and settle the IOC of a matched liquidation rung (see `matched-liquidation.ts`).
-   *
-   * The order's id and client id are derived from the liquidation id and the rung id, so every call for the rung
-   * finds the same row. The limit, the band and the mark are decided once, when the row is stored, and never again:
-   * a crash after the row is stored sends the stored order; a crash after the engine took it leaves it `submitting`,
-   * which is never sent again; each fill settles through its own intent.
-   *
-   *   pending ─send─▶ submitting ─reply─▶ open / filled / cancelled / rejected
-   *   refused   (no price in the band is inside the bound: nothing is sent, the book takes none of it)
-   */
   private async driveLiquidationBook(input: LiquidationBookInput): Promise<LiquidationBookResult> {
     const [position] = PositionRowLite.array().parse(
       await this.deps.sql`
@@ -2726,9 +2265,6 @@ export class MatchedFuturesOrders {
 
     let [order] = OrderRow.array().parse(await this.deps.sql`SELECT * FROM trade.futures_orders WHERE id = ${orderId}`);
     if (position.margin_adjust_request != null && (!order || order.status === 'pending' || order.status === 'held')) {
-      // A leverage change or margin add or release is between its ledger post and its row write. Its fills would only
-      // wait behind it (refuseIfPositionBusy), so nothing is stored or sent until it has finished: the rung waits and
-      // the next tick tries again. Never a failure, and never a new rung.
       return {
         status: 'waiting',
         orderId,
@@ -2744,18 +2280,10 @@ export class MatchedFuturesOrders {
           500,
         );
       }
-      // The trader's resting orders on the position come off first, and the order is stored (so sent) only once the
-      // engine has said each is off the book. Reduce-only ones: with the tranche they could claim more than the
-      // position holds. Ones that would grow it: the rung holds the position, so a fill of theirs could only wait
-      // behind it, and two liquidations each hitting the other's resting order would wait on each other for good.
-      // Taken off before the IOC is sent, after the rung holds the position (no new order is placed on it), that
-      // cannot happen: an IOC can only meet a resting order whose own liquidation has not sent its IOC yet, so the
-      // waits form a chain ordered by send time, never a cycle (see the header of `matched-liquidation.ts`).
       await this.cancelTraderOrdersForLiquidation(position);
       order = await this.storeLiquidationOrder(position, input, clientOrderId, orderId);
     }
     if (order.liquidation_rung_id !== input.rungId || !order.reduce_only || order.position_id !== position.id) {
-      // A trader's client id cannot reach this id (it is longer than any client id `place` accepts), so this is a bug.
       refuse('trade.liquidation_order_conflict', `order ${orderId} is not the IOC of liquidation rung ${input.rungId}`, 500);
     }
 
@@ -2766,15 +2294,12 @@ export class MatchedFuturesOrders {
       try {
         await this.continueOrder(order, market, proof);
       } catch (err) {
-        // Never sent again; the state below says the rung waits for the engine's events.
         if (!(err instanceof MatchedOrderError && err.code === 'trade.futures_submit_unknown')) throw err;
       }
     } else if (order.status === 'open' && order.engine_filled_qty == null && this.deps.matching) {
-      // An IOC never rests. If the engine says it does, take it off rather than let it work past its tick.
       const result = await this.deps.matching.cancel(order.market_id, order.id);
       if (result.cancelled) await this.markLeftBook(order.id, result.cancellation ? parseAmount(result.cancellation.remainingQty) : null);
     }
-    // Fills of the IOC that met a busy counterparty and wait: settle what can settle now.
     await this.retryWaitingFillsOf(order.id);
     const state = await this.liquidationBookState(order.id);
     if (state.status !== 'done') return state;
@@ -2782,15 +2307,6 @@ export class MatchedFuturesOrders {
     return settled ?? state;
   }
 
-  /**
-   * The book is done and part of the position is left: settle what the tranche's fills kept back, once
-   * (`planLiquidationSettlement`), and mark the rung `posted` in the same transaction as the row moves. The free margin
-   * of the filled part comes back, a net profit is paid, and a net loss past the filled part's margin is drawn from
-   * the insurance fund. The settlement plan is persisted on the rung row under a lock before the first post, so a
-   * replay after a crash (even if a pre-rung funding charge moved `margin_current` meanwhile) re-posts the exact same
-   * bodies under the same keys, and the row update subtracts the released delta rather than demanding an exact snapshot.
-   * Returns a waiting result when the fund cannot cover the draw now; null when settled (or nothing to settle).
-   */
   private async settleLiquidationBook(orderId: string, rungId: string): Promise<LiquidationBookResult | null> {
     const order = await this.loadOrder(orderId);
     if (order.position_id == null) return null;
@@ -2990,13 +2506,6 @@ export class MatchedFuturesOrders {
     return null;
   }
 
-  /**
-   * The resting-order book the liquidation tick pulls a position's increasing orders from before any rung
-   * (`LiquidationTickDeps.increasingOrders`): the account's orders on the market that may be live at the engine
-   * (`LIVE_OR_UNKNOWN`), cancelled through the engine (a `held` one before it is sent),
-   * their unused hold released once every printed fill has settled. An engine that does not answer is a timeout: the
-   * rung is not planned this tick.
-   */
   get increasingOrderBook(): IncreasingOrderBook {
     return {
       list: async (marketId, accountId) => {
@@ -3018,14 +2527,6 @@ export class MatchedFuturesOrders {
     };
   }
 
-  /**
-   * Take one of the trader's orders off the book for a liquidation. `timeout` when the engine did not answer.
-   *
-   * Every state that may be live at the engine is asked (`LIVE_OR_UNKNOWN`), not only `open`: a `submitting` or
-   * `submit_unknown` order may rest in the book. A `held` order has not been sent: it is cancelled here, before any
-   * submit can claim it (the submit claims `held` only), so it never reaches the book. An order the engine says is not
-   * resting is left as it is; a later tick sees it again if it arrives.
-   */
   private async cancelForLiquidation(orderId: string): Promise<'cancelled' | 'not_resting' | 'timeout'> {
     const unsent = ReduceOnlyRow.array().parse(
       await this.deps.sql`
@@ -3059,11 +2560,6 @@ export class MatchedFuturesOrders {
     return 'cancelled';
   }
 
-  /**
-   * Take the trader's resting orders that a liquidation must not leave in the book: reduce-only orders on the position,
-   * and orders on the market that would grow it. Throws when the engine does not confirm one: nothing is stored or
-   * sent, and the next tick tries again.
-   */
   private async cancelTraderOrdersForLiquidation(position: PositionRowLite): Promise<void> {
     const growing: OrderSide = position.side === 'long' ? 'buy' : 'sell';
     const resting = IdRow.array().parse(
@@ -3086,10 +2582,6 @@ export class MatchedFuturesOrders {
     }
   }
 
-  /**
-   * Decide the IOC once and store it. The bankruptcy price is the row's (the rung holds the row, so it is the one every
-   * fill will be planned against); the widening is read from the insurance fund's live balance now.
-   */
   private async storeLiquidationOrder(
     position: PositionRowLite,
     input: LiquidationBookInput,
@@ -3124,7 +2616,6 @@ export class MatchedFuturesOrders {
       closesPosition: closes,
       bankruptcy,
       insurance,
-      // One fill per lot at most; with no lot grid, one per attounit of size (the most conservative bound).
       fillsBound: lot > 0n ? (size + lot - 1n) / lot : size,
       band: bandAt,
     });
@@ -3149,7 +2640,6 @@ export class MatchedFuturesOrders {
     return this.loadOrder(orderId);
   }
 
-  /** The insurance fund's live balance, from the account the loss recipe draws. Unreadable is 0: no widening, never a guess. */
   private async insuranceAvailable(assetId: string): Promise<Amount> {
     try {
       const { amount } = await this.deps.ledger.balance(recipeInsuranceAccount(assetId));
@@ -3159,7 +2649,6 @@ export class MatchedFuturesOrders {
     }
   }
 
-  /** Where the rung's IOC stands, from its row and its fill intents only. */
   private async liquidationBookState(orderId: string): Promise<LiquidationBookResult> {
     const order = await this.loadOrder(orderId);
     const filled = parseAmount(order.filled_qty);
@@ -3179,8 +2668,6 @@ export class MatchedFuturesOrders {
       }
       return { status: 'waiting', orderId, code: 'trade.liquidation_order_resting', reason: 'the IOC has not left the book' };
     }
-    // `filled_qty` moves only when a fill's intent applies, so a fill still pending, or waiting on a busy
-    // counterparty, keeps it below what the engine filled.
     if (filled !== final) {
       return {
         status: 'waiting',
@@ -3192,16 +2679,6 @@ export class MatchedFuturesOrders {
     return { status: 'done', orderId, filled, code: order.refusal_code };
   }
 
-  /**
-   * The caller's own matched orders, newest first. `open` is every order that can still fill or still holds margin
-   * for a fill on its way (`LIVE_OR_UNKNOWN` plus `pending`); `all` is every state. The page size is the caller's.
-   */
-  /**
-   * The caller's own futures orders, newest first: what may still rest or fill (`open`), what has ended (`history`),
-   * or both (`all`), narrowed by contract, label, origin and status. `before` is the last order of the previous page;
-   * one that is not the caller's refuses rather than starting over. Liquidation orders are listed with their origin:
-   * they worked on the trader's own position.
-   */
   async listForUser(userId: string, input: FuturesOrderQuery): Promise<FuturesOrderListed[]> {
     const sql = this.deps.sql;
     const live = ['pending', ...LIVE_OR_UNKNOWN];
@@ -3223,7 +2700,6 @@ export class MatchedFuturesOrders {
          ${input.origin ? sql`AND o.origin = ${input.origin}` : sql``}
          ${input.status ? sql`AND o.status = ${input.status}` : sql``}
          ${
-           // Compared in the database, at its own precision, so a page never repeats or skips an order.
            before ? sql`AND (o.created_at, o.id) < (SELECT c.created_at, c.id FROM trade.futures_orders c WHERE c.id = ${before})` : sql``
          }
        ORDER BY o.created_at DESC, o.id DESC
@@ -3233,7 +2709,6 @@ export class MatchedFuturesOrders {
     return rows.map((row) => ({ ...presentOrder(row), symbol: row.symbol, createdAt: new Date(row.created_at).toISOString() }));
   }
 
-  /** One of the caller's own futures orders; null when it is not theirs or not a futures order. */
   async getForUser(userId: string, orderId: string): Promise<FuturesOrderListed | null> {
     if (!mayBeMatchedOrderId(orderId)) return null;
     const [row] = ListedOrderRow.array().parse(
@@ -3245,11 +2720,9 @@ export class MatchedFuturesOrders {
     return row ? { ...presentOrder(row), symbol: row.symbol, createdAt: new Date(row.created_at).toISOString() } : null;
   }
 
-  /** Cancel a resting order we own, then release the part of its hold that no fill used. */
   async cancel(principal: Principal, orderId: string): Promise<MatchedOrderView> {
     const row = await this.loadOrder(orderId).catch(() => null);
     if (!row || row.user_id !== principal.userId) refuse('trade.futures_order_not_found', `futures order ${orderId} not found`, 404);
-    // The liquidation owns its order until the rung finishes; the trader's cancel would leave the position unliquidated.
     if (row.origin === 'liquidation') {
       refuse(
         FUTURES_ORDER_NOT_CANCELLABLE,
@@ -3279,17 +2752,12 @@ export class MatchedFuturesOrders {
     if (!this.deps.matching) refuse('trade.futures_matching_unconfigured', 'the matching engine is not configured', 503);
     const result = await this.deps.matching.cancel(current.market_id, orderId);
     if (result.cancelled) {
-      // Without the remainder the release waits for the engine's cancellation event, which carries it.
       await this.markLeftBook(orderId, result.cancellation ? parseAmount(result.cancellation.remainingQty) : null);
       await this.releaseWhenDone(orderId);
     }
     return presentOrder(await this.loadOrder(orderId));
   }
 
-  /**
-   * The engine says an order has left the book. Releases the unused hold for a futures order; returns false for
-   * anything that is not one, so the caller can run its own path.
-   */
   async releaseEngineCancellation(orderId: string, remainingQty: string): Promise<boolean> {
     if (!mayBeMatchedOrderId(orderId)) return false;
     const rows = StatusRow.array().parse(await this.deps.sql`SELECT status FROM trade.futures_orders WHERE id = ${orderId}`);
@@ -3299,10 +2767,6 @@ export class MatchedFuturesOrders {
     return true;
   }
 
-  /**
-   * The engine has taken the order off the book. Records it as cancelled (a live state only: a filled order stays
-   * filled) and, when the remainder is known, how much the engine filled in all. The first remainder recorded wins.
-   */
   private async markLeftBook(orderId: string, remainingQty: Amount | null): Promise<void> {
     await this.deps.sql`
       UPDATE trade.futures_orders
@@ -3313,16 +2777,6 @@ export class MatchedFuturesOrders {
     `;
   }
 
-  /**
-   * Take every non-liquidation resting or unsent order on an expired dated market off the book, verify every printed
-   * fill has settled, and release unused opening holds. Live liquidation IOCs belong to their rung
-   * (`sqlLiquidationPositionLoader` finishes them first, and `datedSettlementHeld` keeps those positions out of
-   * settlement until they finish).
-   *
-   * Any order whose cancel fails or is rejected, whose off-book status is still uncertain (`open`, `submitting`,
-   * `submit_unknown`), whose final engine filled quantity is unknown or not yet applied in `filled_qty`, or whose hold
-   * release fails is returned in `failed` so dated settlement defers that market and the next scan retries.
-   */
   private async cancelExpiredMarketOrders(marketId: string): Promise<DatedSettlementRestingOrdersCancelResult> {
     const resting = IdRow.array().parse(
       await this.deps.sql`
@@ -3439,14 +2893,6 @@ export class MatchedFuturesOrders {
     return { cancelledOrderIds, failed };
   }
 
-  /**
-   * Take resting orders off the book once their limit has left the band around the current mark (futures ADR
-   * section 1), and resting reduce-only orders once they no longer fit their position (`cancelReduceOrdersPastBound`). The engine's collar checks an incoming order only, so without this a resting order placed when the
-   * mark was 100 could still fill at 100 after the mark fell to 50, far beyond the margin it holds.
-   *
-   * A market whose mark cannot be read is skipped and reported, never judged against an old price. The cancel goes
-   * through the engine first; the hold is released exactly as for a customer cancel, after every printed fill settles.
-   */
   async cancelOutsideBand(): Promise<{ cancelled: string[]; skipped: { marketId: string; reason: string }[] }> {
     const cancelled: string[] = [];
     const skipped: { marketId: string; reason: string }[] = [];
@@ -3484,8 +2930,6 @@ export class MatchedFuturesOrders {
     }
     const band = this.deps.priceBand;
     const matching = this.deps.matching;
-    // Resting reduce orders follow their position first: no mark is needed to see that a position has gone, that its
-    // reduce orders claim more than it holds, or that a limit is past the bankruptcy price after a margin change.
     const reducing = PositionIdRow.array().parse(
       await this.deps.sql`
       SELECT DISTINCT position_id FROM trade.futures_orders WHERE reduce_only AND status = 'open' ORDER BY position_id
@@ -3522,8 +2966,6 @@ export class MatchedFuturesOrders {
       `,
       );
       for (const order of resting) {
-        // An order answers to the wider of the static band and the band it was accepted under (D-instruments-08): a band
-        // narrowing again, or the dynamic range being cleared, never cancels an order its band accepted.
         const accepted = bandFractionOf(parseAmount(order.mark_price), parseAmount(order.band_high));
         const own = accepted > band ? priceBandAround(mark, accepted) : bandAt;
         if (limitWithinBand(parseAmount(order.limit_price), own)) continue;
@@ -3541,11 +2983,6 @@ export class MatchedFuturesOrders {
     return { cancelled, skipped };
   }
 
-  /**
-   * Whether a fill belongs here: true when both of its orders are matched futures orders, false when neither is (a
-   * spot-path order, or a house market-maker order, on any market). One of each cannot be settled by either path,
-   * since each side's money sits in a different kind of hold, so it refuses for an operator rather than settling half.
-   */
   async ownsFill(fill: { makerOrderId: string; takerOrderId: string }): Promise<boolean> {
     const ids = [fill.makerOrderId, fill.takerOrderId].filter(mayBeMatchedOrderId);
     const rows =
@@ -3564,11 +3001,6 @@ export class MatchedFuturesOrders {
     );
   }
 
-  /**
-   * Return the order's unused hold, once the order can no longer fill. Written only when every fill the engine
-   * printed for the order has settled and none is pending, and never more than what is left of the hold after the
-   * fills, so a fill still in flight is never left without its margin.
-   */
   private async releaseWhenDone(orderId: string): Promise<void> {
     await claimRow(this.deps.sql, {
       lock: (tx) => tx`SELECT * FROM trade.futures_orders WHERE id = ${orderId} FOR UPDATE`,
@@ -3668,10 +3100,6 @@ export class MatchedFuturesOrders {
   }
 }
 
-/**
- * The request a split's keys name: a short digest of everything that decides its children, so the same clientOrderId
- * with another size, side, price, correction, leverage or collateral never replays or adds to the first one's children.
- */
 export function splitRequestTag(input: PlaceMatchedOrderInput): string {
   const parts = [
     input.symbol,
@@ -3682,13 +3110,11 @@ export function splitRequestTag(input: PlaceMatchedOrderInput): string {
     input.priceCorrection === 'adjust' ? 'adjust' : 'reject',
     formatAmount(input.leverage),
     typeof input.collateralClass === 'string' ? input.collateralClass : 'cash',
-    // Only when given, so a request sent before labels existed keeps the tag its children were keyed with.
     ...(input.orderLabel !== undefined ? [`label:${input.orderLabel}`] : []),
   ];
   return createHash('sha256').update(parts.join('|')).digest('hex').slice(0, 8);
 }
 
-/** A typed refusal (a code and a 4xx status) from a child's own checks; null for anything that left the outcome unknown. */
 function typedRefusal(err: unknown): { code: string; message: string } | null {
   if (!(err instanceof Error)) return null;
   const { code, status } = err as Error & { code?: unknown; status?: unknown };
@@ -3696,7 +3122,6 @@ function typedRefusal(err: unknown): { code: string; message: string } | null {
   return { code, message: err.message };
 }
 
-/** The order's own shape, before anything is read: the same refusals for a single order and a split. */
 function refuseMalformedOrder(input: PlaceMatchedOrderInput): void {
   if (input.orderLabel !== undefined && !ORDER_LABEL_PATTERN.test(input.orderLabel)) {
     refuse(ORDER_LABEL_INVALID, 'orderLabel is 1 to 36 of letters, digits and . _ : -');
@@ -3720,11 +3145,9 @@ function sameRequest(row: OrderRow, input: PlaceMatchedOrderInput): boolean {
   if (parseAmount(row.qty) !== input.qty) return false;
   if (row.reduce_only !== (input.reduceOnly === true)) return false;
   if ((row.order_label ?? null) !== (input.orderLabel ?? null)) return false;
-  // A reduce-only order carries its position's leverage, whatever the request said.
   if (!row.reduce_only && parseAmount(row.leverage) !== input.leverage) return false;
   if (input.type === 'limit') {
     if (input.limitPrice === undefined) return false;
-    // An adjusted order stored the band edge it was moved to: the same request moves to the same edge of its own band.
     const asked =
       input.priceCorrection === 'adjust'
         ? correctToBand(input.limitPrice, { low: parseAmount(row.band_low), high: parseAmount(row.band_high) })

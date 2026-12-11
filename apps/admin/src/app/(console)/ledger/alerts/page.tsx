@@ -5,7 +5,6 @@ import { AlertsRoom } from '@/components/recon-alerts/room';
 import { cursorFrom, readAlertsRoom } from '@/lib/recon-alerts/read';
 import '@/components/desk.css';
 
-/** Reconciliation alerts and the periods' green state (OPS-reconciliation-03). Each part is read on its own and fails on its own. */
 export const dynamic = 'force-dynamic';
 
 export default async function ReconciliationAlertsPage({

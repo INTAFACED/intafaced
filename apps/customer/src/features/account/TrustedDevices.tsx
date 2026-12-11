@@ -23,12 +23,6 @@ const named = (label: string) => deviceName({ userAgent: label, device: label })
 type Pending = { kind: 'remove'; id: string; label: string } | { kind: 'approve'; id: string; label: string };
 type Refusal = Extract<ApiResult<unknown>, { ok: false }>;
 
-/**
- * Trusted devices in Security (I-signin-sessions-07). Lists the browsers this account trusts, says whether the owner
- * turned the new-device check on, and lets the owner approve a waiting sign-in or remove a device. Both confirm who you
- * are first (authenticator code or passkey). A device with a new-device sign-in not yet answered says so, with "This was
- * me" beside Remove (on any other device: the one the alert is about cannot clear it): either ends Home's item for it.
- */
 export function TrustedDevices({ onChanged }: { onChanged?: () => void }) {
   const { t, languageFor } = copy.useCopy();
   const { api, userId } = useSession();
@@ -94,7 +88,6 @@ export function TrustedDevices({ onChanged }: { onChanged?: () => void }) {
     }
   }
 
-  /** "This was me" for a new-device sign-in: it only ends Home's question about it, so it takes no step-up. */
   async function confirmSignIn(deviceId: string) {
     if (busy) return;
     setBusy(true);
@@ -181,7 +174,6 @@ export function TrustedDevices({ onChanged }: { onChanged?: () => void }) {
                   </p>
                 )}
               </div>
-              {/* The device the alert is about cannot clear it: "This was me" is answered from another device. */}
               {device.newSignIn && !device.current && (
                 <Button
                   tone="secondary"

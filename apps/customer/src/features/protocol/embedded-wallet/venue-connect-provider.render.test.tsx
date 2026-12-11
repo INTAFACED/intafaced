@@ -11,11 +11,6 @@ import {
 } from '@intafaced/contracts/protocol-wallet-procedures';
 import { createApiClient } from '../../../shared/api';
 
-// Issue 13855 (J-wallet-22 #4): on the beta the setting names the owner's provider, but a person svc-identity routes to
-// the TEST provider gets their wallet made there. The room kept the provider it read before the wallet existed, so
-// "Connect to the venue" asked the owner's provider to sign for a `testw_` wallet it holds no key for, and every press
-// was refused. The room must sign where the wallet it just made is kept.
-
 const api = vi.hoisted(() => ({ client: null as unknown }));
 const signedAt = vi.hoisted(() => ({ providers: [] as string[] }));
 
@@ -80,7 +75,6 @@ beforeEach(() => {
     fetch: async (input) => {
       const path = new URL(String(input instanceof Request ? input.url : input), 'http://test.local').pathname;
       const is = (record: { path: string }) => path.endsWith(`/trpc/${record.path}`);
-      // As svc-protocol answers: before a wallet the setting's provider, after it the provider keeping the wallet.
       if (is(PROTOCOL_EMBEDDED_WALLET_STATUS))
         return reply(
           made ? { provider: TEST_PROVIDER, wallet: WALLET, gasSponsor: GAS } : { provider: OWNER_PROVIDER, wallet: null, gasSponsor: GAS },

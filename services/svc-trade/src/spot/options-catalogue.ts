@@ -6,9 +6,9 @@ import { OPTIONS_SETTLEMENT_LAW_UNSET } from './options-policy.js';
 import type { OptionTestQuotes } from './options-test-quotes.js';
 import type { OptionQuoteSource, OutsideOptionQuote, OutsideQuoteRead } from './options-outside-quotes.js';
 
-export const OPTIONS_CATALOGUE_LIMIT_MAX = 500;
+const OPTIONS_CATALOGUE_LIMIT_MAX = 500;
 export const TRADE_OPTIONS_CATALOGUE_LIMIT_UNSET = 'trade.options_catalogue_limit_unset' as const;
-export const TRADE_OPTIONS_CATALOGUE_CURSOR_INVALID = 'trade.options_catalogue_cursor_invalid' as const;
+const TRADE_OPTIONS_CATALOGUE_CURSOR_INVALID = 'trade.options_catalogue_cursor_invalid' as const;
 
 /** Quote fields stay null until a feed exists; only a paper contract on a test stack has figures, marked `test`. */
 export const OPTIONS_NO_QUOTE_FEED = 'no_quote_feed' as const;
@@ -84,7 +84,7 @@ interface RowFilter {
   readonly paperSymbols: string[] | null;
 }
 
-export function publishedOptionsCatalogueLimit(value: number | undefined | null): number {
+function publishedOptionsCatalogueLimit(value: number | undefined | null): number {
   if (value === undefined || value === null || !Number.isInteger(value) || value < 1 || value > OPTIONS_CATALOGUE_LIMIT_MAX) {
     throw new DeskError('options catalogue limit is unset — refuse to invent 50', TRADE_OPTIONS_CATALOGUE_LIMIT_UNSET);
   }

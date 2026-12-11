@@ -18,8 +18,6 @@ export type QuantRoomId =
   | 'data'
   | 'execution';
 
-/** Every Algo dev room, always listed: the same room switch Trade uses, so moving between rooms behaves the same everywhere. */
-/** Each room's link; `label` is its copy key, which is the id unless the id already names other copy. */
 const QUANT_ROOMS: readonly { id: QuantRoomId; href: string; label?: 'strategiesRoom' }[] = [
   { id: 'home', href: '/quant' },
   { id: 'strategies', href: '/quant/strategies', label: 'strategiesRoom' },
@@ -37,7 +35,6 @@ const QUANT_ROOMS: readonly { id: QuantRoomId; href: string; label?: 'strategies
   { id: 'execution', href: '/execution' },
 ];
 
-/** The Algo dev rooms as the kit's section tab bar: the route's room lit, its detail pages under it (a strategy, a listing). */
 export function QuantRooms({ paper = false }: { paper?: boolean }) {
   const { t } = algoCopy.useCopy();
   const items = QUANT_ROOMS.map((room) => ({ label: t(room.label ?? room.id), href: preservePaperHref(room.href, paper) }));

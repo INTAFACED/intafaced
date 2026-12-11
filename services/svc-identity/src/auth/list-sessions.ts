@@ -1,8 +1,3 @@
-/**
- * List live sessions for one named user. Operator before/after panic.
- * Live = revoked false. Missing userId refuses. Limit required — omit never dumps seats.
- * No other user. No secrets.
- */
 import type { Sql } from 'postgres';
 import { requireUserId } from './revoke-all-api-keys.js';
 import { maskIp } from './request-meta.js';
@@ -10,13 +5,10 @@ import { maskIp } from './request-meta.js';
 export type LiveSession = {
   id: string;
   familyId: string;
-  /** When the person signed in on this device: the family's first row, not the latest refresh. */
   createdAt: Date;
-  /** The device's last real use: an idle refresh carries it forward in `active_at`, so the refresh time is not a use. */
   lastUsedAt: Date;
   device: string | null;
   userAgent: string | null;
-  /** Last part hidden. The stored address never leaves the service. */
   ip: string | null;
   country: string | null;
   isCurrent: boolean;
@@ -33,7 +25,6 @@ export class ListSessionsError extends Error {
   }
 }
 
-/** Blank / non-integer / out of 1..200 live-seats window. Never invent a page size. */
 export const IDENTITY_SESSIONS_LIST_LIMIT_UNSET = 'identity.sessions_list_limit_unset' as const;
 const SESSIONS_LIST_LIMIT_MAX = 200;
 
@@ -47,7 +38,6 @@ export class SessionsListLimitUnsetError extends Error {
   }
 }
 
-/** Owner-published live-seats window. Missing / null / non-int / out of 1..max refuses. */
 function publishedSessionsListLimit(value: number | undefined | null): number {
   if (value === undefined || value === null || !Number.isInteger(value) || value < 1 || value > SESSIONS_LIST_LIMIT_MAX) {
     throw new SessionsListLimitUnsetError('Sessions list limit is unset — refuse to dump live seats', IDENTITY_SESSIONS_LIST_LIMIT_UNSET);
@@ -76,10 +66,6 @@ function decodeCursor(cursor: string): { createdAt: Date; id: string } {
   return { createdAt, id };
 }
 
-/**
- * One row per live sign-in family, newest first. A family's only live row is its newest, so five
- * refreshes on one device are still one row. `currentSessionId` marks the caller's own device.
- */
 export async function listSessions(
   sql: Sql,
   namedUserId: string | null | undefined,

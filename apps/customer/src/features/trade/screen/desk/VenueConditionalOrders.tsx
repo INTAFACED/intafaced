@@ -22,12 +22,6 @@ import { localeDateTime } from '@intafaced/i18n/display';
 
 type CT = ReturnType<typeof spotConditionalCopy.useCopy>['t'];
 
-/**
- * Conditional orders on the venue spot desk (J-cex-spot-08): a stop-limit, a stop-market, an OCO, a bracket and an entry
- * with a linked close. Whether the venue holds a stop on spot is its own declaration; a kind it lacks is run by
- * INTAFACED on our engine under the agent permission the person approves once, and every such order says so. The
- * pending list reads each order and each leg as svc-trade and the venue report it now.
- */
 export function VenueConditionalOrders({ market, owner, venueName }: { market: VenueMarket; owner: string | null; venueName: string }) {
   const { t } = spotConditionalCopy.useCopy();
   if (!owner) return null;
@@ -79,7 +73,6 @@ function ConditionalForm({ market, owner, venueName }: { market: VenueMarket; ow
   const [outcome, setOutcome] = useState<string | null>(null);
   const busy = useRef(false);
   const counter = useRef(0);
-  // One client id per drafted order: a second press of Place is the same order, never a second one.
   const [clientId, setClientId] = useState(() => spotClientId(Date.now(), 0));
   const list = useVenueRead((signal) => venue.spotOrders(owner, signal), `spot-orders:${owner}`, VENUE_POLL_MS);
   const mine = (list.data?.orders ?? []).filter((o) => o.symbol === market.symbol);
@@ -93,13 +86,11 @@ function ConditionalForm({ market, owner, venueName }: { market: VenueMarket; ow
     setClientId(spotClientId(Date.now(), (counter.current += 1)));
   };
 
-  /** The request the form holds now, or a refusal in its words before anything is sent. */
   function request(): SpotConditionalRequest | Refusal {
     if (!positive(size)) return { message: t('Size invalid'), code: null };
     const out: SpotConditionalRequest = { owner, symbol: market.symbol, kind, side, quantity: canonical(size), clientOrderId: clientId };
     for (const f of shown) {
       const value = (fields[f] ?? '').trim();
-      // A blank trigger goes to svc-trade, which refuses it in its own words; any other blank needed field stops here.
       if (value === '') {
         if (f === 'triggerPrice' || optionalField(kind, side, f) || (f === 'limitPrice' && kind !== 'stop_limit')) continue;
         return { message: t('Field invalid', { field: fieldLabel(t, kind, f) }), code: null };
@@ -108,7 +99,6 @@ function ConditionalForm({ market, owner, venueName }: { market: VenueMarket; ow
       out[f] = canonical(value);
     }
     if (kind === 'bracket' || kind === 'oto') out.entryTif = tif;
-    // The form refuses legs out of order before anything is sent.
     const problem = legsOutOfOrder(kind, side, out);
     if (problem) {
       const words =
@@ -144,8 +134,6 @@ function ConditionalForm({ market, owner, venueName }: { market: VenueMarket; ow
     setOutcome(null);
     const req = request();
     if ('message' in req) return setRefusal(req);
-    // The person's own order here (a stop the venue holds, an entry) is signed as any order: by the desk's trading session
-    // key where the venue needs one; with no session there, the desk's refusal and nothing is prepared.
     if (engine === 'venue' || ENTRY_KINDS.has(kind)) {
       const chosen = personSigner();
       if ('refusal' in chosen) return setRefusal(chosen.refusal);
@@ -301,7 +289,6 @@ function NumberField({ label, value, onChange }: { label: string; value: string;
   return <Field label={label} aria-label={label} inputMode="decimal" value={value} onChange={(e) => onChange(e.target.value)} />;
 }
 
-/** The agent permission our engine needs: the spot-order key approved on the person's venue account, once. */
 export function AgentPermission({ owner }: { owner: string }) {
   const { t } = spotConditionalCopy.useCopy();
   const v = venueCopy.useCopy().t;
@@ -418,8 +405,6 @@ function PendingList({
           <p className="lt-note">{t('Pending empty')}</p>
         ) : null
       ) : (
-        // The list sits in the desk's narrow ticket column, too narrow for its nine columns at any width: each order stacks
-        // as labelled lines, so its Modify and Cancel stay inside the panel.
         <table className="lt-table" data-stack="always">
           <thead>
             <tr>
@@ -467,7 +452,6 @@ function PendingRow({ order: o, onChanged }: { order: SpotConditionalView; onCha
   const [trigger, setTrigger] = useState(o.triggerPrice ?? '');
   const [limit, setLimit] = useState(o.limitPrice ?? '');
   const [refusal, setRefusal] = useState<Refusal | null>(null);
-  // A fired stop-limit's limit order that still rests on the venue can be cancelled there too.
   const resting = o.kind === 'stop_limit' && o.status === 'fired' && ['open', 'partially_filled'].includes(o.legs[0]?.status ?? '');
   const live = LIVE.has(o.status);
   const modifiable = live && o.kind !== 'oto' && o.triggerPrice !== null;
@@ -508,10 +492,8 @@ function PendingRow({ order: o, onChanged }: { order: SpotConditionalView; onCha
         {o.referencePrice ? `${canonical(o.referencePrice)} (${t('Reference note')})` : live ? t('reference_none') : ''}
       </td>
       <td data-cell="status" data-label={t('col_status')}>
-        {/* One block, so its words wrap together when the list stacks in the narrow ticket column. */}
         <span>
           {t(`status_${o.status}`)}
-          {/* A sent order says what became of it on the venue: filled, partly filled, open or cancelled. */}
           {o.status === 'fired' && o.legs[0] ? <span> · {t(`leg_${o.legs[0].status}`)}</span> : null}
           {o.failure ? <span className="lt-note-bad"> · {t('Failure', { failure: o.failure })}</span> : null}
           {o.status === 'cancelled' && isReason(o.cancelReason) ? <span> · {t(`Cancel reason ${o.cancelReason}`)}</span> : null}

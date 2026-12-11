@@ -1,13 +1,3 @@
-/**
- * Tell svc-pay that this account's stored mailbox is confirmed, so a pending
- * email invite for that mailbox can be claimed. Unwired (no pay URL) is a
- * no-op: confirmation and sign-in still succeed, and a later confirmed
- * session with the URL set claims what is left.
- *
- * The transport ceiling bounds this pay call. It is not an invite lifetime.
- * Sign-in does not wait on it. Confirmation may. A refusal or a timeout does
- * not fail the session.
- */
 import type { ServiceAuthMode, ServiceSigner } from '@intafaced/contracts';
 import { serviceCallSigner } from '@intafaced/contracts/service-auth-http';
 
@@ -20,7 +10,6 @@ export interface MerchantEmailInviteClaimer {
   claim(input: MerchantEmailInviteClaim): Promise<void>;
 }
 
-/** How long a pay call may run before the invite is left pending. Sign-in does not wait. */
 const CLAIM_TRANSPORT_MS = 5_000;
 const CLAIM_PATH = '/internal/merchant-team/claim-email-invites';
 

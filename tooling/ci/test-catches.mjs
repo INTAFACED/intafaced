@@ -1,37 +1,6 @@
 #!/usr/bin/env node
-/**
- * TEST CATCHES — each test file's last real catch, read from GitHub, so which tests stay is data, not judgment.
- *
- * The owner's rule on which tests stay (project-state row d76, Nino 8 Dec 2026): a test stays only if, in the last 90
- * days, it failed in CI on a change that was then fixed (it caught a real bug), or it is the regression test of a bug
- * fixed in that window. Every other test may be deleted, money, custody, sign-in and permission tests included, with
- * nothing to replace it. Never to get green: a failing test is fixed or its failure explained, not removed. Journey tests
- * keep every protection. This script writes the list the CI review reads in the diff (REVIEW.md, the d76 entry).
- *
- * A catch is one of:
- *   caught      a test file failed in a CI run of a pull request's head (a failed check run of the workflow: vitest's
- *               annotation of the file, or a node:test `test at <file>` line in the job's log), on a head where no
- *               run of the workflow passed (a re-run that passed is a flake, not a catch), and the pull request was
- *               then merged (it was fixed). A failure main's base-failures excused ("Excused: main fails it too") and
- *               nobody held is main's, not this change's, and is not counted. Main's own failures are not read: a
- *               break on main that was fixed has its fix pull request, counted below.
- *   regression  a test file the merged fix of a bug added, or added a test case to (`it(`/`test(`), read from its squash
- *               commit on main: a pull request that closes an issue labelled bug, regression or main-unknown-red.
- * Runs older than GitHub keeps (90 days for logs) read as nothing, never as a catch. A file renamed since its catch is
- * listed under its old name; `free` carries it to the names the file has had since. The list is a lower bound: a test it misses (red on main and fixed later, or fixed by an
- * unlabelled pull request) still stays when that evidence is shown (REVIEW.md, the d76 entry).
- *
- *   node tooling/ci/test-catches.mjs --repo <owner/name> [--workflow ci.yml] [--days 90] [--now <iso>] [--cache <dir>]
- *        --out <file.json>
- *   node tooling/ci/test-catches.mjs free --list <file.json> [--skip <paths file>]
- *        the test files in this checkout the list frees: not caught, not a regression test, not a journey test
- *        (`*.pw.mjs`, or a file whose tests are titled for a journey step `J-<id> #<n>`). Prints one path a line.
- *
- * Reads through the `gh` CLI (its own sign-in, or GH_TOKEN in CI): REST for runs and node:test job logs (only a job
- * whose failed step runs tests), GraphQL for merged pull requests and the failed check runs' annotations in batches;
- * the fixes' patches from git (`--git <dir>`, a checkout of the repository with origin/main fetched, default `.`).
- */
 import { execFile, execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { countCall } from './api-count.mjs';
 import { join } from 'node:path';
@@ -52,10 +21,6 @@ const noColour = (line) =>
     .map((part, i) => (i ? part.replace(/^\[[0-9;]*m/, '') : part))
     .join('');
 
-/**
- * The test files a job log names as failed: node:test's `test at <file>:<line>:<col>` (spec and dot reporters), or the
- * `location:` of a TAP `not ok` (the tap reporter).
- */
 export function failedInLog(log) {
   const files = new Set();
   let notOk = false;
@@ -70,10 +35,6 @@ export function failedInLog(log) {
   return [...files];
 }
 
-/**
- * The test files one failed check run's annotations name: vitest's annotation path, less any that base-failures
- * excused (main fails it too) and did not hold. `ann`: [{ path, title, message }].
- */
 export function failedInAnnotations(ann) {
   const named = (a) => /› (\S+) ›/.exec(a.message ?? '')?.[1];
   const excused = new Set(
@@ -94,7 +55,71 @@ export function failedInAnnotations(ann) {
   return [...files];
 }
 
-/** The newest catch per file, one line each: `<time> <caught|regression> #<pr>[ run <id>][ bug #<issue>]`. */
+export const ANNOTATIONS_CAP = 10;
+
+export function casesInAnnotations(ann) {
+  const files = new Set(failedInAnnotations(ann));
+  const out = new Map();
+  for (const f of files) out.set(f, null);
+  if (ann.filter((a) => (a.title ?? '').includes(' > ')).length >= ANNOTATIONS_CAP || ann.length >= 50) return out;
+  const named = new Map();
+  for (const a of ann) {
+    if (!files.has(a.path)) continue;
+    const i = (a.title ?? '').indexOf(' > ');
+    if (i < 0) continue;
+    if (!named.has(a.path)) named.set(a.path, new Set());
+    named.get(a.path).add(a.title.slice(i + 3).trim());
+  }
+  for (const [f, set] of named) out.set(f, set);
+  return out;
+}
+
+export function casesAdded(patch) {
+  const out = new Map();
+  let file = null;
+  for (const l of String(patch).split('\n')) {
+    const d = /^diff --git a\/(\S+) b\/(\S+)/.exec(l);
+    if (d) {
+      file = TEST_FILE.test(d[2]) ? d[2] : null;
+      continue;
+    }
+    if (!file) continue;
+    if (l.startsWith('new file mode')) {
+      out.set(file, null);
+      file = null;
+      continue;
+    }
+    const m = /^\+\s*(?:it|test)(?:\.\w+)*(?:\([^)]*\))?\s*\(\s*(['"`])((?:\\.|(?!\1).)*)\1/.exec(l);
+    if (!m) {
+      if (/^\+\s*(?:it|test)(?:\.\w+)*(?:\([^)]*\))?\s*\(/.test(l)) out.set(file, null);
+      continue;
+    }
+    if (out.has(file) && out.get(file) === null) continue;
+    if (m[1] === '`' && m[2].includes('${')) {
+      out.set(file, null);
+      continue;
+    }
+    if (!out.has(file)) out.set(file, new Set());
+    out.get(file).add(m[2].replace(/\\(.)/g, '$1'));
+  }
+  return out;
+}
+
+export function casesOf(found) {
+  const by = new Map();
+  for (const { file, cases } of found) {
+    if (by.has(file) && by.get(file) === null) continue;
+    if (cases === null) by.set(file, null);
+    else by.set(file, new Set([...(by.get(file) ?? []), ...cases]));
+  }
+  return Object.fromEntries(
+    [...by]
+      .filter(([, c]) => c && c.size)
+      .sort(([a], [b]) => a.localeCompare(b))
+      .map(([f, c]) => [f, [...c].sort()]),
+  );
+}
+
 export function newest(catches) {
   const out = {};
   for (const c of catches) if (!out[c.file] || out[c.file].at < c.at) out[c.file] = c;
@@ -105,18 +130,12 @@ export function newest(catches) {
   );
 }
 
-/**
- * The list with each catch carried to the names its file has had since: `renames` is `[old, new]` pairs, oldest first
- * (`git log --reverse -M --diff-filter=R --name-status`). The list names a file as it was at its catch, so without this a
- * caught test that moved (customer's screens/ to features/, 9 Dec) would read as freed.
- */
 export function forward(list, renames) {
   const out = { ...list };
   for (const [from, to] of renames) if (out[from] && !out[to]) out[to] = out[from];
   return out;
 }
 
-/** The `[old, new]` pairs of `git log --reverse -M --diff-filter=R --name-status --format=` output. */
 export function renamesOf(log) {
   return String(log)
     .split('\n')
@@ -125,7 +144,6 @@ export function renamesOf(log) {
     .map(([, from, to]) => [from, to]);
 }
 
-/** Which test files a list frees: every test file not in it, never a journey test. `read(path)` gives a file's text. */
 export function freed(files, list, read, skip = new Set()) {
   return files.filter((f) => TEST_FILE.test(f) && !JOURNEY_FILE.test(f) && !list[f] && !skip.has(f) && !JOURNEY_TITLE.test(read(f)));
 }
@@ -169,7 +187,6 @@ async function pool(items, n, fn) {
   return out;
 }
 
-/** The workflow's runs created in [from, to), split until each window holds under 1000 (the API's cap per query). */
 async function runsIn(repo, workflow, from, to, status, opt) {
   const range = `${new Date(from).toISOString()}..${new Date(to - 1000).toISOString()}`;
   const head = JSON.parse(
@@ -212,7 +229,6 @@ const MERGED_Q = `query($q: String!, $after: String) { search(type: ISSUE, query
   nodes { ... on PullRequest { number mergedAt headRefName
     closingIssuesReferences(first: 5) { nodes { number labels(first: 10) { nodes { name } } } } } } } }`;
 
-/** Merged pull requests in [from, to), by day (search answers at most 1000: a day that reaches it is an error). */
 async function mergedPrs(repo, from, to, opt) {
   const out = [];
   for (let a = from; a < to; a += DAY) {
@@ -246,13 +262,19 @@ const SUITES_Q = `query($ids: [ID!]!) { nodes(ids: $ids) { ... on CheckSuite {
 const ANNOTATIONS_Q = `query($ids: [ID!]!) { nodes(ids: $ids) { ... on CheckRun { annotations(first: 50) { nodes { path title message } } } } }`;
 const STEPS_Q = `query($ids: [ID!]!) { nodes(ids: $ids) { ... on CheckRun { steps(first: 50) { nodes { name conclusion } } } } }`;
 
-/** `query` over `ids` in batches of `size`, each answer's nodes in order; a batch GitHub times out on (502) is halved. */
+/** External: `query` over `ids` in batches of `size`, each answer's nodes in order; a batch GitHub times out on (502) is halved. */
 async function nodesOf(query, ids, size, opt, tag) {
   const out = [];
   const one = async (batch) => {
     const input = JSON.stringify({ query, variables: { ids: batch } });
     try {
-      const j = JSON.parse(await gh(['api', 'graphql', '--input', '-'], { ...opt, input, key: `${tag}-${batch[0]}-${batch.length}` }));
+      const j = JSON.parse(
+        await gh(['api', 'graphql', '--input', '-'], {
+          ...opt,
+          input,
+          key: `${tag}-${createHash('sha256').update(batch.join(',')).digest('hex').slice(0, 16)}`,
+        }),
+      );
       if (j.errors?.length) throw new Error(`GraphQL: ${j.errors[0].message}`);
       return j.data.nodes;
     } catch (e) {
@@ -265,7 +287,6 @@ async function nodesOf(query, ids, size, opt, tag) {
   return out;
 }
 
-/** Each merged pull request's squash commit on main's first-parent line, by the `(#<n>)` its subject ends with. */
 export function mergeCommits(git) {
   const out = new Map();
   for (const l of git(['log', '--first-parent', '--format=%H %s', 'origin/main']).split('\n')) {
@@ -275,7 +296,6 @@ export function mergeCommits(git) {
   return out;
 }
 
-/** The test files a commit's patch (-U0) adds, or adds a test case to (`it(`, `test(`, their `.each`/`.only` forms). */
 export function testsAdded(patch) {
   const out = new Set();
   let file = null;
@@ -340,10 +360,13 @@ export async function collect({ repo, workflow = 'ci.yml', days = 90, now = Date
     opt,
     'ann',
   );
+  const found = [];
   ann.forEach((a, i) => {
     const { r } = tests[i];
-    for (const file of failedInAnnotations(a?.annotations?.nodes ?? []))
+    for (const [file, cases] of casesInAnnotations(a?.annotations?.nodes ?? [])) {
       catches.push({ file, at: r.at, kind: 'caught', pr: prOf(r).number, run: r.id });
+      found.push({ file, cases });
+    }
   });
   const steps = await nodesOf(
     STEPS_Q,
@@ -358,7 +381,10 @@ export async function collect({ repo, workflow = 'ci.yml', days = 90, now = Date
   log(`job logs to read (node:test jobs with no annotation): ${logJobs.length}`);
   await pool(logJobs, 6, async ({ r, job }) => {
     const text = await gh(['api', '--allow-escape-sequences', `repos/${repo}/actions/jobs/${job}/logs`], { ...opt, key: `log-${job}` });
-    for (const file of failedInLog(text)) catches.push({ file, at: r.at, kind: 'caught', pr: prOf(r).number, run: r.id });
+    for (const file of failedInLog(text)) {
+      catches.push({ file, at: r.at, kind: 'caught', pr: prOf(r).number, run: r.id });
+      found.push({ file, cases: null });
+    }
   });
 
   const fixes = merged.filter((p) => p.bugs.length);
@@ -370,8 +396,12 @@ export async function collect({ repo, workflow = 'ci.yml', days = 90, now = Date
       unread++;
       continue;
     }
-    for (const file of testsAdded(git(['show', '--format=', '--no-renames', '-U0', sha])))
+    const patch = git(['show', '--format=', '--no-renames', '-U0', sha]);
+    const added = casesAdded(patch);
+    for (const file of testsAdded(patch)) {
       catches.push({ file, at: p.mergedAt, kind: 'regression', pr: p.number, issue: p.bugs[0] });
+      found.push({ file, cases: added.has(file) ? added.get(file) : null });
+    }
   }
   log(`merged fixes of bugs: ${fixes.length}; ${unread} with no squash commit on main to read`);
 
@@ -406,9 +436,8 @@ export async function collect({ repo, workflow = 'ci.yml', days = 90, now = Date
       bugFixes: fixes.length,
       bugFixesUnread: unread,
     },
-    // A file gone from main since its catch decides nothing (a service removed since); one renamed since is listed under
-    // its name now too, so the filter keeps it (customer's screens/ to features/ move).
     catches: Object.fromEntries(Object.entries(forward(newest(catches), renames)).filter(([f]) => have.has(f))),
+    cases: Object.fromEntries(Object.entries(forward(casesOf(found), renames)).filter(([f]) => have.has(f))),
   };
 }
 

@@ -4,9 +4,6 @@ import { DEMO_NOW, demoAnswer } from '../../../../../../tests/demo-world/index.m
 
 useDemoNode();
 
-// Issue 13375: the order ticket over the desk runs from under the desk's head to the window's foot, and keeps room for the
-// app's dock only where the dock is drawn. A phone held sideways (844 wide) draws none. Size, price and Review are reached
-// in it, and on the desk's own Order part.
 for (const [width, height] of [
   [844, 390],
   [390, 844],
@@ -31,7 +28,6 @@ for (const [width, height] of [
       ]) {
         await part.scrollIntoViewIfNeeded();
         await expect(part).toBeInViewport({ ratio: 0.95 });
-        // A press lands on it: nothing covers it.
         await part.click({ trial: true });
       }
     };
@@ -39,7 +35,6 @@ for (const [width, height] of [
     await page.getByTestId('perps-chart-long').click();
     await reach();
 
-    // A layout with no Order panel: the ticket opens over the desk.
     await showPart(page, 'Order');
     await ticket.getByRole('button', { name: 'Panel menu' }).click();
     await page.getByTestId('perps-ticket-remove').click();

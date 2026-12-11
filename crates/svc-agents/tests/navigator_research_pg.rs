@@ -1,11 +1,3 @@
-//! A Navigator session's `run.complete` as research, against a real Postgres (`TEST_DATABASE_URL_AGENTS` or
-//! `TEST_DATABASE_URL`, a server whose admin database name ends in `_test`), each test in its own throwaway database
-//! migrated by the crate's own runner. Without a URL it skips; with `REQUIRE_POSTGRES=1` it fails.
-//!
-//! Ported case for case from `services/svc-agents/src/research/provenance.test.ts`, "run.complete on a Navigator
-//! session", through the `AgentsDoor` with a signed principal. The TypeScript stubs the runtime and keeps runs in memory;
-//! here the session is opened for real, the engine is the deterministic mock (wrapped to record the system text it is
-//! handed), the runs are the stored ones, and the market reads are a fake trade plane.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -62,7 +54,6 @@ macro_rules! db_or_skip {
     };
 }
 
-/// The trade plane: each market's last price, and every read made.
 #[derive(Clone, Default)]
 struct Port {
     last: BTreeMap<String, String>,
@@ -98,7 +89,6 @@ impl TradeData for Port {
     }
 }
 
-/// The mock engine, recording the system text of each call.
 struct Recording {
     inner: MockProvider,
     systems: Arc<Mutex<Vec<Option<String>>>>,
@@ -149,7 +139,6 @@ struct World {
     systems: Arc<Mutex<Vec<Option<String>>>>,
 }
 
-/// A door's answer: its status and body.
 struct Answer(u16, Json);
 
 impl Answer {
@@ -309,7 +298,6 @@ impl World {
         }
     }
 
-    /// `ASK(content)`.
     fn ask(&self, session: &str, content: &str) -> Answer {
         self.call(
             "run.complete",
@@ -387,7 +375,6 @@ fn an_answer_about_a_market_returns_its_provenance_hands_the_engine_the_sources_
     }
     assert_eq!(p.get("observedAt"), Some(&s(OBSERVED)));
     assert_eq!(p.get("environment"), Some(&s("TEST")));
-    // The mock engine cites nothing: its one sentence is unsupported, the highest level.
     assert_eq!(
         p.get("unsupported"),
         Some(&Json::Array(vec![reply.clone()]))
@@ -398,7 +385,6 @@ fn an_answer_about_a_market_returns_its_provenance_hands_the_engine_the_sources_
     assert_eq!(u.get("claimCount"), Some(&Json::Number(1.0)));
     assert_eq!(p.get("notAdvice"), Some(&Json::Bool(true)));
 
-    // Stored in the same write as the reply: a later read of the run returns the same provenance.
     let run_id = result.get("runId").cloned().unwrap();
     let read = w
         .call("run.get", &Json::obj([("runId", run_id)]), false)
@@ -412,7 +398,6 @@ fn an_answer_about_a_market_returns_its_provenance_hands_the_engine_the_sources_
     );
 }
 
-/// Keys sorted at every level: Postgres's `jsonb` keeps its own order.
 fn canon(v: &Json) -> Json {
     match v {
         Json::Object(fields) => {

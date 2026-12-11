@@ -1,12 +1,3 @@
-/**
- * Where an alert channel may POST (OPS-alerts-02). An operator saves the URL and svc-ops calls it from inside the
- * network, so a loopback, private, link-local, shared or reserved address is refused: written in the URL at save
- * time, and for every address the name resolves to at send time. The connection goes to the address that was
- * checked, so a second DNS answer cannot swap one in. Redirects are not followed.
- *
- * Loopback and plain http stay open only where APP_ENV is dev or test (or under the test runner), for the local
- * stack and tests. Deploy still needs deny-by-default egress; this is the second wall.
- */
 import { lookup } from 'node:dns/promises';
 import { request as httpRequest } from 'node:http';
 import { request as httpsRequest } from 'node:https';
@@ -18,8 +9,7 @@ export type ChannelResolver = (host: string) => Promise<readonly string[]>;
 
 const systemResolver: ChannelResolver = async (host) => (await lookup(host, { all: true, verbatim: true })).map((a) => a.address);
 
-/** Read per call, like the channel key, so the posture follows the process it runs in. */
-export function localTargetsAllowed(): boolean {
+function localTargetsAllowed(): boolean {
   const appEnv = process.env.APP_ENV?.trim();
   return appEnv === 'dev' || appEnv === 'test' || process.env.NODE_ENV === 'test';
 }
@@ -43,9 +33,7 @@ function v4Private(ip: string): boolean {
 function v6Private(ip: string): boolean {
   const text = ip.toLowerCase().replace(/%.*$/, '');
   if (text === '::' || text === '::1') return true;
-  // IPv4-compatible (::/96, deprecated) is never a public endpoint; WHATWG writes ::a.b.c.d as ::xxxx:yyyy.
   if (/^::[0-9a-f]{1,4}:[0-9a-f]{1,4}$/.test(text)) return true;
-  // IPv4-mapped or -compatible: judge the IPv4 address it carries.
   const tail = /^::(?:ffff:)?(\d+\.\d+\.\d+\.\d+)$/.exec(text);
   if (tail) return v4Private(tail[1]!);
   const mappedHex = /^::ffff:([0-9a-f]{1,4}):([0-9a-f]{1,4})$/.exec(text);
@@ -56,13 +44,13 @@ function v6Private(ip: string): boolean {
   }
   const first = parseInt(text.split(':')[0] || '0', 16);
   return (
-    (first & 0xfe00) === 0xfc00 || // unique local
-    (first & 0xffc0) === 0xfe80 || // link-local
-    (first & 0xffc0) === 0xfec0 || // site-local
-    (first & 0xff00) === 0xff00 || // multicast
-    text.startsWith('64:ff9b:') || // NAT64
-    text.startsWith('2002:') || // 6to4
-    text.startsWith('2001:db8:') // documentation
+    (first & 0xfe00) === 0xfc00 ||
+    (first & 0xffc0) === 0xfe80 ||
+    (first & 0xffc0) === 0xfec0 ||
+    (first & 0xff00) === 0xff00 ||
+    text.startsWith('64:ff9b:') ||
+    text.startsWith('2002:') ||
+    text.startsWith('2001:db8:')
   );
 }
 
@@ -70,7 +58,6 @@ function isLoopback(ip: string): boolean {
   return isIP(ip) === 4 ? ip.startsWith('127.') : ip === '::1';
 }
 
-/** True for any address svc-ops must not call. Loopback passes only when local targets are allowed. */
 export function refusedAddress(ip: string, allowLocal: boolean): boolean {
   const kind = isIP(ip);
   if (kind === 0) return true;
@@ -81,7 +68,6 @@ export function refusedAddress(ip: string, allowLocal: boolean): boolean {
 const INTERNAL_NAME = (host: string): boolean =>
   host === 'localhost' || host.endsWith('.localhost') || host.endsWith('.local') || host.endsWith('.internal');
 
-/** Save-time check: scheme, credentials elsewhere, and an address written into the URL. Throws a typed refusal. */
 export function assertChannelTarget(url: URL, allowLocal: boolean = localTargetsAllowed()): void {
   if (url.protocol !== 'https:' && !(allowLocal && url.protocol === 'http:')) {
     throw new OpsError(OPS_CHANNEL_TARGET_UNSET, 'The channel URL must be https. Nothing was saved.');
@@ -95,14 +81,8 @@ export function assertChannelTarget(url: URL, allowLocal: boolean = localTargets
   }
 }
 
-/** The most of a receiver's reply svc-ops reads before it stops; only the status matters. */
 export const CHANNEL_REPLY_CAP_BYTES = 64 * 1024;
 
-/**
- * POST with the address pinned. Resolves once, refuses if any answer is not public, connects to a checked address.
- * `timeoutMs` bounds the whole call, connect to last byte, so a receiver that trickles its reply cannot hold the send.
- * Resolves `ok` from the status; rejects on a refused target, a network error or the deadline.
- */
 export function pinnedChannelPost(
   raw: string,
   body: string,

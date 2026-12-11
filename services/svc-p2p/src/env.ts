@@ -7,16 +7,11 @@ const bool = z
   .union([z.boolean(), z.string()])
   .transform((v) => (typeof v === 'boolean' ? v : !['0', 'false', 'off', 'no'].includes(v.toLowerCase())));
 
-/** Blank / unset / non-integer → null. Never a git-default magnitude. */
 const ownerInt = z
   .union([z.string(), z.number()])
   .optional()
   .transform((raw) => parseOwnerIntegerEnv(raw));
 
-// This service self-mounts /trpc, so it must be able to authenticate the edge.
-// Releasing escrow is one `p2p:write` check away, and that check reads a
-// principal it did not derive — so the header carrying it must be signed, or the
-// check is decorative.
 const schema = serviceEnvSchema
   .merge(edgeEnvSchema)
   .merge(internalServiceEnvSchema)
@@ -194,18 +189,6 @@ const schema = serviceEnvSchema
       P2P_POSTING_THRESHOLDS: z.preprocess((v) => (typeof v === 'string' && v.trim() === '' ? undefined : v), z.string().optional()),
 
       /**
-       * Largest `maxAmt` an offer may advertise — the merchant badge's first
-       * real entitlement (`merchant-limits.ts` argues why the numbers are not
-       * invented in code).
-       *
-       * DECIMAL STRINGS, not numbers — or the literal `unlimited` when the
-       * owner confirms no ceiling. An amount that arrives through
-       * `z.coerce.number()` has already been through a float by the time
-       * anything reads it. Left unset they are `null` with mode `unset`
-       * (operationally still no cap, same as before Stage 2). That is not the
-       * same claim as writing `unlimited`.
-       */
-      /**
        * Compose pass-through uses `${VAR:-}` so a clean clone injects "".
        * Empty is unset (same as omitted) — never a baked magnitude.
        */
@@ -222,7 +205,6 @@ const schema = serviceEnvSchema
        */
       P2P_REVIEW_EDIT_WINDOW_SECONDS: z.preprocess(
         (v) => (typeof v === 'string' && v.trim() === '' ? undefined : v),
-        // At most a year: the edit check casts it to a Postgres int, and no window is longer than the order it reviews.
         z.coerce.number().int().min(1).max(31_536_000).optional(),
       ),
       /**
@@ -441,9 +423,6 @@ const schema = serviceEnvSchema
       });
     }
 
-    // Audit P4 (2026-08-08): a 60-day SLA with a 30-day retention floor was a
-    // valid config before this check, and the purge then raced open appeals.
-    // Unset knobs are typed refuses, not invented hours/days — skip until both published.
     if (retention == null || sla == null) return;
     const retentionSeconds = retention * 24 * 60 * 60;
     if (retentionSeconds < sla) {

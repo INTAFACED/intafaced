@@ -4,21 +4,12 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Destination, WithdrawAsset } from './contracts';
 
-/**
- * J-wallet-05 on the screen. #1: the networks the asset list opens, its default chosen. #3: "Get the fee" stores one
- * quote for exactly these terms and shows the fee, what arrives and what leaves the balance; a blank fee rule is a
- * refusal in words, and changing the amount drops the quote. #4: the limit line is svc-pay's own read, and an amount
- * above what can be sent now is refused at the field. #6 and #7: confirming asks for a fresh step-up and sends once with
- * that token as the bearer; a refusal names the blocker, says nothing is held and reads the balance again.
- */
-
 vi.mock('../../shared/preferences', async (original) => {
   const real = await original<typeof import('../../shared/preferences')>();
   return { ...real, usePreferences: () => real.currentPreferences() };
 });
 const mutate = vi.fn();
 const query = vi.fn();
-// The form also reads the caller's campaign rewards (the locked-rewards note): none here.
 const noRewards = { ok: true, data: { rewards: [], totals: [], more: false } };
 const route = (module: string, ...rest: unknown[]) => (module === 'campaigns' ? Promise.resolve(noRewards) : query(module, ...rest));
 vi.mock('../session', async (original) => ({
@@ -71,7 +62,6 @@ const ASSETS: WithdrawAsset[] = [
 ];
 vi.mock('./components', async (original) => {
   const real = await original<typeof import('./components')>();
-  // The room reads by its records now: each record's read is served from the same answers, by its path.
   const useBankRead = (procedure: string) =>
     procedure === 'ramps.destinations.networks'
       ? { resource: { status: 'ready', data: ASSETS }, reload: () => undefined }
@@ -91,7 +81,6 @@ const LIMITS = {
   maxNow: '100',
 };
 const RULES = { assetId: 'USDT', networkId: 'ethereum', minimum: '10', maximum: '1000', step: '0.5', tag: 'none' };
-/** svc-pay's reads: the limit line and the network's rules, each by its own procedure. */
 const reads = (rules: unknown = { ok: true, data: RULES }, limits: unknown = { ok: true, data: LIMITS }) =>
   query.mockImplementation(async (_module: string, procedure: string) => (procedure === 'withdrawal.networkRules' ? rules : limits));
 const quoteFor = (amount: string, over: Record<string, unknown> = {}) => ({
@@ -287,7 +276,6 @@ describe('sending crypto out (J-wallet-05)', () => {
       amount: '25',
       railId: 'crypto-native',
       destination: { kind: 'crypto', ref: WALLET },
-      // J-wallet-05 #6: the network and the accepted quote go with the send.
       networkId: 'ethereum',
       quoteRef: 'q',
     });
@@ -317,7 +305,6 @@ describe('sending crypto out (J-wallet-05)', () => {
     const outcome = () => document.querySelector('[data-testid="withdraw-outcome"]')!.textContent;
     expect(outcome()).toContain('Answer not received');
     expect(outcome()).not.toContain('nothing is held');
-    // The terms are locked until svc-pay answers for that reference.
     expect((field('Amount') as HTMLInputElement).readOnly).toBe(true);
     expect((field('Saved address') as HTMLSelectElement).disabled).toBe(true);
     await press('Get the fee');
@@ -326,7 +313,6 @@ describe('sending crypto out (J-wallet-05)', () => {
     const sends = mutate.mock.calls.filter(([, procedure]) => procedure === 'withdrawal.create');
     expect(sends).toHaveLength(2);
     expect(sends[1]![2].clientRef).toBe(sends[0]![2].clientRef);
-    // A refusal of the retry says nothing about the first ask, which may be recorded: still not "nothing is held".
     expect(outcome()).toContain('Answer not received');
     expect(outcome()).not.toContain('nothing is held');
   });
@@ -355,7 +341,6 @@ describe('sending crypto out (J-wallet-05)', () => {
     const sends = mutate.mock.calls.filter(([, procedure]) => procedure === 'withdrawal.create');
     expect(sends).toHaveLength(2);
     expect(sends[1]![2].clientRef).toBe(sends[0]![2].clientRef);
-    // svc-pay keeps the quote the first ask was made under, so finishing it names that one, not the fee got again.
     expect(sends[1]![2].quoteRef).toBe('q');
     expect(text()).toContain('Withdrawal 99999999-9999-4999-8999-999999999999 is recorded.');
     expect(sessionStorage.length).toBe(0);
@@ -364,7 +349,6 @@ describe('sending crypto out (J-wallet-05)', () => {
   it('keeps a send whose ask is still in flight across a reload, and finishes it under the same reference', async () => {
     mint.mockResolvedValue({ ok: true, data: { accessToken: 'one-use', expiresAt: '2026-10-23T05:10:00Z' } });
     mutate.mockResolvedValueOnce({ ok: true, data: quoteFor('25') });
-    // The first send never answers: the tab reloads (or crashes) while it is in flight.
     mutate.mockReturnValueOnce(new Promise(() => {}));
     mutate.mockResolvedValueOnce({ ok: true, data: quoteFor('25') });
     mutate.mockResolvedValueOnce({ ok: true, data: { id: '99999999-9999-4999-8999-999999999999' } });

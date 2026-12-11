@@ -1,6 +1,3 @@
-//! The slice's calls (`router/cards.router.ts`), each part answering its own (`core`, `orders`, `secrets`, `safety`,
-//! `disputes`, `reads`), every refusal through the router's guard.
-
 use service_kit::trpc::TrpcError;
 
 use super::{Deps, Wiring};

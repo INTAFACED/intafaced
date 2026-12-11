@@ -22,10 +22,8 @@ type State =
   | { kind: 'failed' }
   | { kind: 'ready'; effects: Record<string, string>; test: boolean };
 
-/** A kind's words, as its rows say it. A kind this screen does not know shows as the bank named it. */
 function kindWord(kind: string, copy: Copy): string {
   if (!(ACTIVITY_KINDS as readonly string[]).includes(kind)) return kind;
-  // A kind can read differently in and out (a payment received or sent): the effect covers both, so both are named.
   const words = (['in', 'out'] as const).map((direction) =>
     titleOf({ kind: kind as ActivityKind, direction, counterparty: null } as Parameters<typeof titleOf>[0], copy.t, (key, handle) =>
       copy.t(key, { handle }),
@@ -34,7 +32,6 @@ function kindWord(kind: string, copy: Copy): string {
   return [...new Set(words)].join(' / ');
 }
 
-/** The kinds of one group in words, comma-separated, each marked with the bank's own kind name. */
 function kindList(kinds: readonly string[], copy: Copy): React.ReactNode {
   return kinds.map((kind, i) => (
     <span key={kind} data-kind={kind}>
@@ -44,17 +41,11 @@ function kindList(kinds: readonly string[], copy: Copy): React.ReactNode {
   ));
 }
 
-/**
- * Activity types grouped by how they are taxed (income, disposal, neutral). What each type means for tax is an owner and
- * counsel value: while it is not set the bank refuses with `portfolio.tax_effect_map_unset`, and this says so in words.
- * Nothing is ever shown as taxable by guess.
- */
 export function TaxEffects() {
   const copy = moneyCopy.useCopy();
   const { t } = copy;
   const { api } = useSession();
   const [state, setState] = useState<State>({ kind: 'closed' });
-  // Each ask gets a number; an answer to an older ask, or one that comes after the panel was closed, is dropped.
   const asked = useRef(0);
 
   async function load() {
@@ -63,7 +54,6 @@ export function TaxEffects() {
     const result = await api.call(BANK_ACTIVITY_TAX_EFFECTS, {});
     if (ask !== asked.current) return;
     if (result.ok) setState({ kind: 'ready', effects: result.data.effects, test: result.data.label === 'TEST' });
-    // A refusal names its code; an unreachable bank or a broken answer has none and is offered again.
     else if (result.code && result.reason !== 'unreachable') setState({ kind: 'refused', code: result.code });
     else setState({ kind: 'failed' });
   }

@@ -1,5 +1,3 @@
-// test-seconds: reading vitest's Duration per package from a job log, and the median over runs of each package's
-// summed pieces, the larger of the two Tests jobs.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { fileMsByDir, parseFiles } from './test-seconds.mjs';

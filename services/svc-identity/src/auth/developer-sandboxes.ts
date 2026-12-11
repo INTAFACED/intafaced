@@ -64,11 +64,6 @@ export class DeveloperSandboxError extends Error {
 
 const TIERS: readonly KycTier[] = ['none', 'basic', 'full', 'institutional'];
 
-/**
- * `IDENTITY_SANDBOXES_MAX_BY_TIER`: how many sandboxes an account may hold per verification level, `tier=count` pairs
- * joined by commas (`full=3`). Blank: null, and a second sandbox refuses `identity.sandbox_cap_unset`. A level left out
- * refuses the same way. A malformed value throws, so the service does not start on a cap it cannot read.
- */
 export function parseSandboxCapByTier(raw: string | undefined): ReadonlyMap<KycTier, number> | null {
   if (raw === undefined || raw.trim() === '') return null;
   const caps = new Map<KycTier, number>();
@@ -83,8 +78,6 @@ export function parseSandboxCapByTier(raw: string | undefined): ReadonlyMap<KycT
   return caps;
 }
 
-/** `IDENTITY_SANDBOX_BASE_URL`: where the door serves sandbox keys; its origin is shown. Blank: null, and the room says
- * it is not set. A value that is not an http(s) URL throws, naming the variable, so the service does not start on it. */
 export function parseSandboxBaseUrl(raw: string | undefined): string | null {
   if (raw === undefined || raw.trim() === '') return null;
   let url: URL;
@@ -130,8 +123,6 @@ async function sandboxReplay(sql: Queryable, userId: string, requestId: string, 
   return { sandbox: toSandbox(row), replayed: true };
 }
 
-/** The first sandbox needs no cap; a second and later one needs the owner's cap for the account's level. A set cap of
- * 0 holds for the first one too. */
 async function assertMayHoldAnother(deps: DeveloperSandboxesDeps, userId: string, sql: Queryable): Promise<void> {
   const held = await heldCount(sql, userId);
   const cap = await sandboxCapFor(deps, userId, sql);
@@ -156,7 +147,6 @@ export async function createSandbox(deps: DeveloperSandboxesDeps, caller: Caller
     deps.sql,
     async (tx) => {
       await tx`SELECT id FROM users WHERE id = ${caller.userId} FOR UPDATE`;
-      // The same request may have committed while this one waited for the lock: answer with that sandbox.
       const raced = await sandboxReplay(tx, caller.userId, input.requestId, name);
       if (raced) return raced;
       const taken = await tx`SELECT 1 FROM developer_sandboxes WHERE user_id = ${caller.userId} AND lower(name) = lower(${name})`;
@@ -189,7 +179,6 @@ async function ownSandbox(sql: Queryable, userId: string, sandboxId: string): Pr
   return rows[0];
 }
 
-/** The key door's own columns, read through the `k` alias of a join. */
 const JOINED_KEY_COLUMNS = KEY_COLUMNS.split(', ')
   .map((column) => `k.${column}`)
   .join(', ');
@@ -204,7 +193,6 @@ export async function getSandbox(deps: DeveloperSandboxesDeps, userId: string, s
   return { sandbox: toSandbox(sandbox), keys: keys.map(toRecord), baseUrl: deps.baseUrl };
 }
 
-/** Every scope asked for must be one a sandbox serves. Checked before anything is read or a factor is spent. */
 function assertSandboxable(scopes: readonly string[]): void {
   for (const scope of scopes) {
     if (!isScope(scope)) throw new DeveloperKeyError('A permission on this key does not exist', 'auth.scope_unknown');
@@ -252,7 +240,6 @@ export async function createSandboxKey(
 ): Promise<SandboxKeyCreateOutput> {
   const now = deps.now?.() ?? new Date();
   assertSandboxable(input.scopes);
-  // The key door's own shape rules (name, empty list, IPs, end date) and its maker rule: only scopes the sign-in holds.
   const { sandboxId, requestId, factorProof, ...asked } = input;
   const checked = checkCreate(asked, caller.scopes, now);
   const fingerprint = createHash('sha256')
@@ -272,7 +259,6 @@ export async function createSandboxKey(
     await assertUnderKeyCap(deps, caller.userId, deps.sql);
     assertKeyBudgetSet(deps.ratePolicy, 'sandbox');
   } catch (err) {
-    // The twin of this request may have committed since the replay read: its key is this request's answer, not a clash.
     const twin = await keyReplay(deps.sql, caller.userId, requestId, fingerprint);
     if (twin) return answer(twin, null, true);
     throw err;

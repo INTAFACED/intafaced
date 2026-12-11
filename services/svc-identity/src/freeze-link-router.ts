@@ -7,10 +7,6 @@ import { IDENTITY_FREEZE_LINK_REDEEM } from '@intafaced/contracts/identity-freez
 import { mountRecord } from '@intafaced/contracts/procedure-mount';
 import { codedRefusal } from './record-refusal.js';
 
-/**
- * Top-level `freezeLink` (I-account-lifecycle-08, J-identity-11 #2). `redeem` is the signed-out page a security notice's
- * freeze link opens: the token is the proof. A dead link is 401 with one code, whatever made it dead.
- */
 export function createFreezeLinkRouter(auth: Pick<AuthService, 'redeemFreezeLink'>) {
   return router({
     freezeLink: router({

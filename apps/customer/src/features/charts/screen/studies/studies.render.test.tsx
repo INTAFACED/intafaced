@@ -7,7 +7,6 @@ import type { DeskMarket } from '../../../trade';
 import type { ChartHost } from '../chart-host';
 import type { Print } from './math';
 
-// TEST bars and TEST trades, not published figures.
 const world = vi.hoisted(() => ({
   tape: { status: 'empty' } as unknown,
   higher: { status: 'empty' } as unknown,
@@ -33,14 +32,8 @@ interface FakeSeries {
   options(): Record<string, unknown>;
 }
 
-/** The bar index a point's time falls on: the TEST bars below are 15 minutes apart from time 0. */
 const indexOf = (time: number) => time / 900;
 
-/**
- * A chart host with the parts the studies use: it records what is added, and which pane it went to. Its time scale keeps
- * the view as the library does when a series is removed: at the same distance from the newest point, so a removed series
- * that drew ahead of the last bar (Ichimoku's leading spans) moves the view back by those bars.
- */
 function fakeHost(): {
   host: ChartHost;
   made: FakeSeries[];
@@ -50,7 +43,6 @@ function fakeHost(): {
   const made: FakeSeries[] = [];
   const crosshair: Array<(param: { time?: number }) => void> = [];
   const view: { range: { from: number; to: number } | null } = { range: null };
-  // The candles are a series of the chart's own: the newest point is never before the last of the 240 TEST bars.
   const newest = () => Math.max(239, ...made.filter((s) => !s.removed).flatMap((s) => s.data.map((point) => indexOf(point.time))));
   const chart = {
     addSeries(def: unknown, opts: Record<string, unknown>, pane = 0) {
@@ -97,8 +89,7 @@ function fakeHost(): {
   return { host, made, move: (time) => crosshair.forEach((handler) => handler({ time })), view };
 }
 
-const STEP = 900_000; // 15 minutes, in ms
-/** TEST bars: closes cycle 100 to 109, highs one above, lows one below, volume 5 unless `volume` says otherwise. */
+const STEP = 900_000;
 const bars = (n: number, volume = '5'): Candle[] =>
   Array.from({ length: n }, (_, i) => {
     const c = String(100 + (i % 10));
@@ -168,7 +159,6 @@ const choose = (node: Element | null | undefined, value: string) =>
   });
 const buttonNamed = (label: string, scope: ParentNode = document) =>
   [...scope.querySelectorAll('button')].find((node) => node.getAttribute('aria-label') === label || node.textContent?.trim() === label);
-/** A field in a settings dialog, found by the words of its label. */
 const field = (label: string) =>
   [...document.querySelectorAll('.st-field')]
     .find((node) => node.querySelector(':scope > span, :scope > label')?.textContent === label)
@@ -177,7 +167,6 @@ const legend = () => host.querySelector('[data-testid="study-legend"]')?.textCon
 const chips = () => [...host.querySelectorAll('.st-chip')].map((node) => node.textContent);
 const store = (workbench = 'main') => JSON.parse(localStorage.getItem(`charts-studies:u1:${workbench}`) ?? 'null');
 
-/** Adds a study by searching the dialog for its name and pressing its Add. */
 async function addStudy(search: string, name: string) {
   await click(buttonNamed('Indicators', host));
   await typeInto(document.querySelector('.st-search input[role="searchbox"]'), search);
@@ -189,7 +178,6 @@ beforeEach(() => {
   host = document.createElement('div');
   document.body.append(host);
   localStorage.clear();
-  // Most tests start from a workbench with no studies; the Volume default has its own tests below.
   localStorage.setItem('charts-studies:u1:main', EMPTY);
   localStorage.setItem('charts-studies:u1:w2', EMPTY);
   fake = fakeHost();
@@ -206,7 +194,6 @@ afterEach(() => {
 describe('a fresh workbench', () => {
   it('draws a volume bar in the dimmed gain or loss colour of its candle, never the text colour (#14330)', async () => {
     localStorage.clear();
-    // TEST bars: an even bar closes above its open, an odd one below.
     const mixed = bars(240).map((b, i) => (i % 2 === 0 ? b : { ...b, o: String(Number(b.c) + 1) }));
     const box = fake.host.element as HTMLElement;
     document.body.append(box);
@@ -262,7 +249,6 @@ describe('settings', () => {
     expect(store().studies[0]).toMatchObject({ inputs: { period: '50', source: 'high' }, color: 'ma-2' });
     expect(chips()).toEqual(['SMA 50']);
     const overlay = fake.made.find((s) => s.pane === 0 && !s.removed);
-    // Highs are 101 to 110 cycling; the mean of the last 50 highs is the value at bar 49 onward, read from the data.
     const highs = bars(240).map((b) => Number(b.h));
     const expected = highs.slice(0, 50).reduce((a, b) => a + b, 0) / 50;
     expect(overlay?.data[49]?.value).toBeCloseTo(Number(expected.toFixed(2)), 10);
@@ -306,7 +292,6 @@ describe('settings', () => {
     await typeInto(field('Period'), '');
     expect(document.body.textContent).toContain('Enter a period');
     expect((buttonNamed('Apply') as HTMLButtonElement).disabled).toBe(true);
-    // The draft is not applied: the saved study keeps its default period, and the chart keeps the line it had.
     expect(store().studies[0].inputs.period).toBe('20');
   });
 
@@ -421,7 +406,6 @@ describe('refusals say what is missing', () => {
     await render();
     await addStudy('profile', 'Volume profile');
     const poc = host.querySelector('tr[data-poc]');
-    // Bin 23 holds the print at 101: buy 4 and sell 1. The busiest bin is the point of control.
     expect(poc?.textContent).toContain('4.000');
     expect(poc?.textContent).toContain('1.000');
     expect(legend()).toContain('Point of control');
@@ -513,7 +497,6 @@ describe('the chart as drawn', () => {
     await addStudy('sma', 'Simple moving average');
     await addStudy('ema', 'Exponential moving average');
     await addStudy('ichimoku', 'Ichimoku Cloud');
-    // Ichimoku's leading spans draw 26 bars past the last of the 240 bars.
     expect(Math.max(...fake.made.filter((s) => !s.removed).flatMap((s) => s.data.map((p) => indexOf(p.time))))).toBe(239 + 26);
     const inView = { from: 150, to: 230 };
     fake.view.range = inView;

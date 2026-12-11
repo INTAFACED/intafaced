@@ -21,7 +21,6 @@ import { Button } from '@intafaced/ui/lit';
 
 type Kyb = z.infer<typeof kybCurrentSchema>;
 
-/** `/pay/compliance`: where your business verification stands and what INTAFACED still needs. Screening results are never shown here. */
 function Compliance({ portal, merchantId, role }: { portal: PortalApi; merchantId: string; role: MemberRole }) {
   const current = useResource((signal) => portal.kybCurrent(signal), 'portal:compliance-current');
   const activation = useResource((signal) => portal.activation(signal), 'portal:compliance-activation');
@@ -59,16 +58,12 @@ function ComplianceView({
   requests,
 }: {
   current: Resource<Kyb>;
-  /** svc-pay's own activation record; its own read, so a failure here never hides the verification record. */
   activation: Resource<MerchantActivation>;
-  /** Re-reads the activation alone, so a failed activation read never drops the loaded history. Defaults to `reload`. */
   retryActivation?: () => void;
   history: ListState<KybEvent>;
   loadMore: () => void;
   reload: () => void;
-  /** The business category and the table it chooses from; rendered after the record. */
   category?: ReactNode;
-  /** What INTAFACED asked the business for; rendered between the record and the history. */
   requests?: ReactNode;
 }) {
   const { t } = accountCopy.useCopy();
@@ -167,7 +162,6 @@ function ComplianceView({
   );
 }
 
-/** Confirmed with the recorded time, or "Unconfirmed" with why. Never a screening outcome, never inferred from verification. */
 function ActivationFacts({ activation }: { activation: MerchantActivation }) {
   return (
     <>
@@ -197,7 +191,6 @@ function ActivationFacts({ activation }: { activation: MerchantActivation }) {
   );
 }
 
-/** `/pay/compliance` on the settings template. */
 export function ComplianceRoom({ portal }: { portal: PortalApi }) {
   const { t } = accountCopy.useCopy();
   return (

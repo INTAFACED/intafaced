@@ -1,7 +1,4 @@
 // @vitest-environment happy-dom
-// The full chart draws the account's chart look as the desk does: the crosshair, gridlines by direction and
-// the zoom anchor on the chart; the price line, label, name and the candle's parts on the main series; and the high and
-// low of its bars as two labelled lines. A recording stand-in takes the library's place.
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -69,7 +66,6 @@ beforeEach(() => {
     unsubscribeVisibleLogicalRangeChange: () => undefined,
     getVisibleLogicalRange: () => null,
     setVisibleLogicalRange: (range: { from: number; to: number }) => void ranges.push(range),
-    // A compared market's history is 100 hourly bars longer than the main market's, whose first bar is at 3600 s.
     timeToIndex: (time: number) => 99 + time / 3600,
   };
   win.LightweightCharts = {
@@ -170,7 +166,6 @@ describe('the full chart draws the account’s chart look', () => {
     expect(main().lines).toEqual([]);
   });
 
-  // Prices fall down the screen: the fake series draws price p at y = 100000 - p.
   it.each([
     ['open', 58000],
     ['high', 60100],

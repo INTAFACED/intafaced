@@ -4,7 +4,6 @@ import { reportsCopy as c } from './copy';
 import { ExportsRoom } from './Exports';
 import { ReportsRoom } from './Reports';
 
-/** The heading's one action: a link drawn as one of the kit's buttons (both pages are on the record-list template). */
 const link = (href: string, label: string, tone: 'primary' | 'secondary' = 'secondary') => (
   <LinkButton href={href} tone={tone}>
     {label}

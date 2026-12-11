@@ -7,11 +7,6 @@ useDemoNode();
 const CONTROLS =
   'button, a[href], input, select, textarea, summary, [role="button"], [role="tab"], [role="radio"], [role="switch"], [role="slider"], [role="option"], [role="menuitem"]';
 
-/**
- * Every control in `root` scrolled to the middle and pressed at its centre and 21px above, below, left and right of it:
- * how many there were, and each press that landed on something else. A field's own label takes its press; a link in the
- * run of a text is left out.
- */
 const pressAll = (page, root) =>
   page.evaluate(
     ([root, selector]) => {
@@ -48,7 +43,6 @@ const pressAll = (page, root) =>
     [root, CONTROLS],
   );
 
-// Issue 13376: on a phone every control of the Trade layout and of the settings answers a finger's press, 44px across.
 test('desk at 390x844: every control of the Trade layout and of its settings takes a press 44px wide and tall', async ({ page }) => {
   await openDesk(page, 390, 844, () => routeDeskSettings(page));
   const holds = async (where, root, least) => {

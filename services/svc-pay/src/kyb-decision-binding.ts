@@ -3,17 +3,6 @@ import { changeHashesEqual, founderChangeHash } from '@intafaced/contracts/found
 import { payActionPayloadHash } from './action-approval-consume.js';
 import type { MerchantAddress } from './merchant-portal/fields.js';
 
-/**
- * Canonical payload for a KYB approval.
- *
- * `merchant.decideKyb` and `kyb.decide` consume with this hash. The proposal
- * filed with identity is the same hash: `kybDecisionPayloadHash` of these
- * fields. They are the decision and a hash of legal name, address, statement
- * descriptor, and industry. Profile version is not part of the binding:
- * identity cannot change while KYB is pending, and a website or support-email
- * edit must not invalidate an approval. An approval reviewed against an older
- * identity does not match, so it is not consumed.
- */
 export const PAY_MERCHANT_DECIDE_KYB = 'pay.merchant_decide_kyb';
 export const PAY_KYB_DECIDE = 'pay.kyb_decide';
 
@@ -43,7 +32,6 @@ interface IdentityRow {
   address_country: string | null;
 }
 
-/** Same empty-address rule as the business profile read: no line1 means no address. */
 function addressOf(row: IdentityRow): MerchantAddress | null {
   if (row.address_line1 === null) return null;
   return {
@@ -56,7 +44,7 @@ function addressOf(row: IdentityRow): MerchantAddress | null {
   };
 }
 
-export function kybIdentityOf(row: IdentityRow): KybIdentity {
+function kybIdentityOf(row: IdentityRow): KybIdentity {
   return {
     legalName: row.legal_name,
     address: addressOf(row),
@@ -65,7 +53,6 @@ export function kybIdentityOf(row: IdentityRow): KybIdentity {
   };
 }
 
-/** Hash of the identity a KYB reviewer was shown. Not a profile version. */
 function kybIdentityHash(identity: KybIdentity): string {
   return founderChangeHash(
     {
@@ -79,10 +66,6 @@ function kybIdentityHash(identity: KybIdentity): string {
   );
 }
 
-/**
- * Field order is part of the hash. Proposal and consume both call this, so a
- * hand-built object with different key order cannot approve a different identity.
- */
 function kybDecisionFields(input: { merchantId: string; decision: 'approved' | 'rejected'; identityHash: string }): Record<string, string> {
   return {
     decision: input.decision,
@@ -91,13 +74,6 @@ function kybDecisionFields(input: { merchantId: string; decision: 'approved' | '
   };
 }
 
-/**
- * What a proposer files with identity, and what consume hashes.
- *
- * `merchant.decideKyb` omits `reason`. `kyb.decide` appends it, so a different
- * reason is a different approval. Both routers call this; a hand-built object
- * is not a second proposal shape.
- */
 export function kybApprovalFields(input: {
   merchantId: string;
   decision: 'approved' | 'rejected';
@@ -117,7 +93,6 @@ export function kybBindingMatches(live: { identityHash: string }, expected: { id
   return changeHashesEqual(live.identityHash, expected.identityHash);
 }
 
-/** Wire view of a binding: the identity fields the hash covers, and the hash. */
 export function kybDecisionBindingView(binding: KybDecisionBinding): {
   merchantId: string;
   legalName: string | null;

@@ -4,18 +4,6 @@ import { adminSessionErrorResponse } from '@/lib/founder-session';
 import { moduleDisabledResponse } from '@/lib/modules';
 import { changeQuiz, isQuizOp, loadQuiz } from '@/lib/academy/quizzes-server';
 
-/**
- * The Academy quiz editor (AC-quizzes-01, 02).
- *
- *   GET ?itemId=<uuid>   a quiz item's questions, attempt rules, state, attempts, what stops Publish and the essay queue
- *   POST { op: 'save', itemId, revision, kind, anonymous, resultsVisibility, passMark, attemptLimit, scoringPolicy,
- *          timeLimitSeconds, reviewMode, ipAllow, accessCode?, questions }
- *   POST { op: 'setState', itemId, state, reason }   publish, or take back to draft while nobody has taken it
- *   POST { op: 'scoreEssays', itemId, attemptId, points }   score an attempt's essays and grade it
- *
- * Founder-only. svc-academy records the founder from their own token and never sends an access code back.
- */
-
 export const dynamic = 'force-dynamic';
 
 const NO_STORE = { 'cache-control': 'no-store' } as const;
@@ -51,7 +39,6 @@ export async function POST(request: Request) {
   const session = await adminBffSession(request);
   if (session instanceof Response) return session;
   try {
-    // A quiz runs to 100 questions of 20 choices, so this route takes up to 256 KiB rather than the console's 16 KiB.
     const body = await readAdminJson(request, BODY_BYTES);
     if (!isQuizOp(body.op)) return incomplete('Unknown action.');
     const answer = await changeQuiz(session, body.op, body);

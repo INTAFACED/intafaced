@@ -11,11 +11,11 @@ import { Failure, Loading, Panel } from '../bank-settings/parts';
 import { StepUpSheet } from '../bank-settings/StepUpSheet';
 import { allowlistCopy } from '../withdrawal-allowlist-copy';
 import { createAllowlistReads, requestedChange, type AllowlistChange, type AllowlistGroup } from '../withdrawal-allowlist-reads';
+import { RefusalReference } from '../../../shared/refusal-reference';
 
 export type AllowlistReadContext = { current: () => boolean };
 const href = (id: string) => `/uc/withdraw/allowlist?changeId=${encodeURIComponent(id)}`;
 
-/** One reference per started action: a retry inside the confirmation is the same request, a new action is a new one. */
 const newRef = () => crypto.randomUUID();
 const POSITIVE = /^\d+(\.\d{1,18})?$/;
 const positive = (value: string) => POSITIVE.test(value) && /[1-9]/.test(value);
@@ -531,7 +531,7 @@ function Detail({ id, current }: { id: string; current: () => boolean }) {
             [t('hash'), <span lang="und">{change.requestHash}</span>],
             [t('submitted'), <time dateTime={change.createdAt}>{date(change.createdAt)}</time>],
             [t('decided'), change.decidedAt === null ? t('none') : <time dateTime={change.decidedAt}>{date(change.decidedAt)}</time>],
-            [t('failureCode'), change.failureCode === null ? t('none') : <span lang="und">{change.failureCode}</span>],
+            [t('failureCode'), change.failureCode === null ? t('none') : <RefusalReference code={change.failureCode} />],
           ];
           return (
             <div>
@@ -580,7 +580,6 @@ function Detail({ id, current }: { id: string; current: () => boolean }) {
   );
 }
 
-/** The room's sections, each a link to its part of the page. */
 const SECTIONS = [
   ['allowlist-mode', 'modeTitle'],
   ['allowlist-entries', 'entriesTitle'],
@@ -588,10 +587,6 @@ const SECTIONS = [
   ['allowlist-changes', 'changesTitle'],
 ] as const;
 
-/**
- * `/uc/withdraw/allowlist`: the caller's address list, its mode, the one-time setting and its changes; one change when
- * `?changeId=` names it. On its settings template; a link that names no valid change is the room's refusal.
- */
 export function WithdrawalAllowlist({ context, search }: { context: AllowlistReadContext; search: string }) {
   const { t } = allowlistCopy.useCopy();
   const mounted = useMounted(true);

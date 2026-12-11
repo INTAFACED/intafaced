@@ -4,10 +4,6 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { venuePositionSchema } from '../venue-api';
 
-// The trading account sheet's cross positions (J-derivatives-25 #8): a cross position the venue gives no liquidation
-// price because the account's money covers it says so in the same words as the order review and the Positions row;
-// one whose price the venue leaves out still sits at the account's level; a price is shown as the venue gives it.
-
 const OWNER = '0x1111111111111111111111111111111111111111';
 const VENUE = { id: undefined, name: 'TEST venue simulator' };
 const position = (symbol: string, liquidationPrice: unknown) =>

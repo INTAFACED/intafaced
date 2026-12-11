@@ -1,46 +1,4 @@
 #!/usr/bin/env node
-/**
- * BASE FAILURES — a pull request's Tests job is not held for a unit test that main already fails the same way.
- *
- * The owner's decision of 23 Nov 2026 (project-state#3859), poteto's rule: a problem the pull request's base already has
- * doesn't block it unless the pull request copies it. The look gate already judges this way (look-gate/policy.mjs
- * newFindings). Why: on 22 Nov main was red for about 8.5 hours, and every pull request whose tests reached the red
- * package was held for a failure it did not cause.
- *
- * What it excuses, and only on a pull request (main's own runs fail on every failing test, as before): a failing test
- * whose id (package, file, full name) and reason (its first error's first line) main's own Tests jobs recorded on the
- * commit this pull request merges into (its base: the merge commit's first parent) or, when main has no finished record
- * there, on the nearest commit before it on main's first-parent line that has one (nearestRecord, at most WALK commits
- * back). Main's CI runs one run at a time and a newer push cancels a queued one (ci.yml `concurrency`), so most of main's
- * commits never get a record: on 23 Nov, 11 of 12 pushes in 07:42-08:33 UTC were cancelled. Never excused:
- *   - a failure main did not record, or recorded for another reason;
- *   - a journey test: under Theo's rule (project-state row d76, project-state decision PR #4544, 7 Dec 2026) only journey
- *     tests keep every protection they had; tests of money, custody, sign-in and permissions are read like any other;
- *   - a package whose failure is not read test by test: a run that crashed or reported nothing, an unhandled error, a
- *     command after its tests that did not run, a build or other task that failed, a test script this can't read;
- *   - a failure in a package whose folder a commit of main after that record changed (git diff record..base): what
- *     the record said about that package may no longer hold on the base;
- *   - anything when main's record is unknown: a base not on main, or none of the base and the WALK - 1 commits before it
- *     with a finished record (each has no run of main, a run not finished, cancelled, a Tests job without its record,
- *     or a record for another commit). Only then does it wait, while a run of main on one of those commits is not
- *     finished, up to WAIT_MIN minutes, and only when every failure held waits on that alone (needsMain).
- * It never waits once main's record is known, even when that record passed the test, failed it for another reason, or
- * is older than a change main made to what the test reads: main's CI is busy all day, so a newer run is nearly always
- * going, and a wait there made every pull request's own failure turn red about 20 minutes late, while a newer run
- * turning that record around (main breaking the test itself in its last few commits) is rare (owner decision of
- * 23 Nov 2026, project-state#3859 item 4).
- * The Tests job stays red for anything held, and its output names each failure excused, why, the commit whose record
- * it used, and main's run on it.
- *
- *   node tooling/ci/base-failures.mjs record --results <dir> --turbo <dir> --outcome <success|failure> --shard <s> --out <file>
- *       (every Tests job; GITHUB_SHA, GITHUB_EVENT_NAME, GITHUB_RUN_ATTEMPT): what this job failed, as data. On main it is
- *       kept as the artifact `test-results-<shard>-<attempt>` (artifactName) for pull requests to compare with.
- *   node tooling/ci/base-failures.mjs verdict --record <file>
- *       (a pull request's Tests job, when its tests failed; GH_TOKEN, GITHUB_REPOSITORY, BASE_SHA): exit 0 when every
- *       failure is excused, 1 otherwise. GET requests and `gh run download` only.
- * CI runs main's copy of this file on a pull request (ci.yml), so a pull request can't loosen the rule it is judged by.
- * Its tests: tooling/ci/base-failures.test.mjs.
- */
 import { execFileSync } from 'node:child_process';
 import { appendFileSync, existsSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -55,24 +13,15 @@ import { REPORT_VERSION } from './test-results-reporter.mjs';
 export const RECORD_VERSION = 1;
 export const WORKFLOW = 'ci.yml';
 export const WAIT_MIN = 10;
-/** How far back main's first-parent line is read for a finished record: the base and the 39 commits before it. */
 export const WALK = 40;
 const POLL_MS = 60_000;
 const TESTS_JOB = /^Tests \((.+)\)$/;
 
-/** The artifact a Tests job keeps its record in: one per shard and attempt (a re-run's job writes its own). */
 export const artifactName = (shard, attempt) => `test-results-${String(shard).replaceAll('/', '-of-')}-${attempt}`;
-
-// ── a package's test script ─────────────────────────────────────────────────────────────────────────────────────────
 
 const RUN_ALL = /^node\s+\S*tooling\/vitest\/run-all\.mjs((?:\s+\S+)+)$/;
 const CONFIG = /config\.[cm]?[jt]s$/;
 
-/**
- * How many vitest runs a `test` script makes when its tests run: { runs } or { why } when this can't tell. A plain `&&`
- * chain only; every command after the first vitest run must be a vitest run too, since a red run stops the chain and a
- * command after it would not have run (tooling/vitest/run-all.mjs runs several configs and always runs them all).
- */
 export function vitestRuns(script) {
   const s = String(script ?? '').trim();
   if (!s) return { why: 'it has no test script' };
@@ -94,12 +43,8 @@ export function vitestRuns(script) {
   return runs ? { runs } : { why: `its test script runs no vitest: \`${s}\`` };
 }
 
-// ── this job's record ───────────────────────────────────────────────────────────────────────────────────────────────
-
-/** The id a failure is matched by, here and on main. */
 export const failureId = (f) => `${f.package} › ${f.file} › ${f.name}`;
 
-/** A reason as compared: colour codes and runs of white space gone. */
 const COLOUR = new RegExp(`${String.fromCharCode(27)}\\[[0-9;]*m`, 'g');
 export const normReason = (s) =>
   String(s ?? '')
@@ -107,7 +52,6 @@ export const normReason = (s) =>
     .replace(/\s+/g, ' ')
     .trim();
 
-/** Why a failed package can't be read test by test from its reports, or null when it can. */
 function unread({ script, reports, failures }) {
   const runs = vitestRuns(script);
   if (runs.why) return runs.why;
@@ -126,7 +70,6 @@ function unread({ script, reports, failures }) {
   return null;
 }
 
-/** One failed package as read from its vitest runs' reports: { explained, why?, failures }. */
 export function explainPackage({ name, dir, exit, script, reports }) {
   const failures = [];
   for (const r of reports)
@@ -140,7 +83,6 @@ export function explainPackage({ name, dir, exit, script, reports }) {
   return why ? { name, dir, exit, explained: false, why, failures } : { name, dir, exit, explained: true, failures };
 }
 
-/** The newest turbo run summary in `dir` (`turbo run --summarize` writes `.turbo/runs/<id>.json`), or null. */
 export function latestSummary(dir) {
   if (!existsSync(dir)) return null;
   const files = readdirSync(dir).filter((f) => f.endsWith('.json'));
@@ -151,7 +93,6 @@ export function latestSummary(dir) {
   return newest?.j ?? null;
 }
 
-/** Every report in `dir`, grouped by package name. */
 export function readReports(dir) {
   const by = new Map();
   if (!existsSync(dir)) return by;
@@ -163,7 +104,6 @@ export function readReports(dir) {
   return by;
 }
 
-/** This job's record (pure): what failed, package by package, and what could not be read test by test. */
 export function recordOf({ summary, reports, scriptOf, outcome, sha, event, shard, attempt }) {
   const record = { v: RECORD_VERSION, sha, event, shard, attempt: Number(attempt), outcome, problems: [], packages: [] };
   if (outcome !== 'failure') return record;
@@ -196,21 +136,12 @@ export function recordOf({ summary, reports, scriptOf, outcome, sha, event, shar
   return record;
 }
 
-// ── which tests are never excused ───────────────────────────────────────────────────────────────────────────────────
-
 const JOURNEY = /(^|\/)tests\/real-app\/|\.pw\.[cm]?[jt]sx?$|(^|[^a-z0-9])J-[a-z][a-z0-9-]*-\d+/i;
 
-/** Why a failure is never excused (a journey test), or null. */
 export function protectedWhy(f) {
   return JOURNEY.test(`${f.file} ${f.name}`) ? 'a journey test' : null;
 }
 
-// ── main's record and the verdict ───────────────────────────────────────────────────────────────────────────────────
-
-/**
- * What main recorded on `base` (pure): { known: true, failures: Map<id, reason> } or { known: false, why, waiting? }.
- * `run` is main's push run on that commit (or null), `jobs` its latest jobs, `records` its artifacts' records by name.
- */
 export function mainState({ base, run, jobs, records }) {
   if (!run) return { known: false, why: `main has no CI run on ${base}` };
   if (run.head_sha !== base || run.event !== 'push' || run.head_branch !== 'main')
@@ -237,10 +168,6 @@ export function mainState({ base, run, jobs, records }) {
   return { known: true, failures };
 }
 
-/**
- * The verdict (pure): { pass, excused: [{ f, mainReason }], held: [{ f?, what, why }] }. `main` is mainState's answer, or
- * null when it was not read (something is held whatever main says).
- */
 export function compare({ pr, main }) {
   const excused = [];
   const held = [];
@@ -251,7 +178,6 @@ export function compare({ pr, main }) {
       const prot = protectedWhy(f);
       if (prot) held.push({ f, what: failureId(f), why: `never excused: ${prot}` });
       else if (!pkg.explained) held.push({ f, what: failureId(f), why: 'its package is held (above)' });
-      // byMain: only an unknown record of main is waited for (needsMain); a known one is final
       else if (!main?.known)
         held.push({ f, byMain: true, what: failureId(f), why: `main's result is unknown: ${main?.why ?? 'not read'}` });
       else if (!main.failures.has(failureId(f)))
@@ -271,16 +197,8 @@ export function compare({ pr, main }) {
   return { pass: held.length === 0, excused, held };
 }
 
-/** Whether main's record could still change the verdict: every held item waits only on main's record being unknown. */
 export const needsMain = (held) => held.length > 0 && held.every((h) => h.f && h.byMain);
 
-/**
- * Main's nearest finished record at or before the base: `line` is the base and the commits before it on main's
- * first-parent line, newest first (at most WALK); `readAt(sha)` is mainState's answer for that commit. Returns the first
- * known one, as mainState gives it, with `sha`, `run` and `behind` (how many commits before the base), or
- * { known: false, why }. Either way `pending` names the newest commit above the record (or anywhere on the line, when
- * none was found) whose run of main is not finished yet, or is null.
- */
 export async function nearestRecord({ base, line, readAt }) {
   if (line[0] !== base) return { known: false, pending: null, why: `main's line was not read from ${base}` };
   let pending = null;
@@ -299,7 +217,6 @@ export async function nearestRecord({ base, line, readAt }) {
   };
 }
 
-/** The verdict as lines for the log and the step summary. */
 export function verdictText({ verdict, base, runUrl, record = { sha: base, behind: 0 } }) {
   const out = [];
   const main = runUrl ? `main's run ${runUrl}` : `main's record on ${record.sha}`;
@@ -321,8 +238,6 @@ export function verdictText({ verdict, base, runUrl, record = { sha: base, behin
   return out;
 }
 
-// ── reading main (CI) ───────────────────────────────────────────────────────────────────────────────────────────────
-
 async function getJson(path) {
   const res = await githubFetch(`https://api.github.com${path}`, {
     headers: { authorization: `Bearer ${githubToken()}`, accept: 'application/vnd.github+json', 'x-github-api-version': '2022-11-28' },
@@ -332,19 +247,15 @@ async function getJson(path) {
   return JSON.parse(text);
 }
 
-/** Main's push run of ci.yml on `sha`, the newest if several, or null. */
 export async function findMainRun(repo, sha, get = getJson) {
   const j = await get(`/repos/${repo}/actions/workflows/${WORKFLOW}/runs?head_sha=${sha}&event=push&branch=main&per_page=20`);
   return (j.workflow_runs ?? []).filter((r) => r.head_sha === sha).sort((a, b) => b.id - a.id)[0] ?? null;
 }
 
-/** The records main's run kept, by artifact name (`gh run download`; an empty map when it kept none). */
 function downloadRecords(repo, runId) {
   const dir = mkdtempSync(join(tmpdir(), 'base-failures-'));
   const records = new Map();
   try {
-    // gh lists the run's artifacts (one page holds a run's sixteen-odd records) and downloads each matching one; the
-    // download of each is a call too, counted as the records found.
     countCall();
     try {
       execFileSync('gh', ['run', 'download', String(runId), '-R', repo, '-p', 'test-results-*', '-D', dir], {
@@ -365,11 +276,6 @@ function downloadRecords(repo, runId) {
   return records;
 }
 
-/**
- * mainState on one commit of main, read from GitHub: { state, run }. A finished answer is kept in `cache` (a later poll
- * reads again only the commits whose runs were not finished); a run that ended in neither success nor failure, or kept
- * no record, is not read further.
- */
 async function readAt(repo, sha, cache, recent) {
   if (cache.has(sha)) return cache.get(sha);
   const run = recent.has(sha) ? recent.get(sha) : await findMainRun(repo, sha);
@@ -391,7 +297,6 @@ async function readAt(repo, sha, cache, recent) {
 
 const defaultGit = (args) => execFileSync('git', args, { encoding: 'utf8', maxBuffer: 1 << 28, stdio: ['ignore', 'pipe', 'pipe'] });
 
-/** The base and the commits before it on main's first-parent line, newest first, at most WALK; throws when the base is not on main. */
 export function mainLine(base, git = defaultGit) {
   try {
     git(['merge-base', '--is-ancestor', base, 'origin/main']);
@@ -403,15 +308,8 @@ export function mainLine(base, git = defaultGit) {
     .filter(Boolean);
 }
 
-/** The workspace folder a path sits in (`apps/x`, `services/x`, `packages/x`), or null for anything else. */
 const WORKSPACE = /^((?:apps|services|packages)\/[^/]+)\//;
 
-/**
- * The folders of `dirs` whose tests a commit after `from`, up to `to`, may have changed. A folder counts as changed when
- * the diff touches it, a workspace package it depends on (directly or not, read from the manifests at `to`), or any
- * path outside apps/, services/ and packages/ (root config, the lockfile, tooling/, .github/), which every test may
- * read. A diff git can't read marks every folder changed.
- */
 export function changedDirs(from, to, dirs, git = defaultGit, manifests = null) {
   const out = new Set();
   if (from === to) return out;
@@ -469,11 +367,6 @@ export function changedDirs(from, to, dirs, git = defaultGit, manifests = null) 
   return out;
 }
 
-/**
- * Main's newest push runs of ci.yml, the newest per commit, by commit: one call instead of one per commit of the walk
- * (a Tests job's token has 1,000 calls an hour for the repo, shared by every job). When a commit has a run among the
- * newest RECENT, its newest run is among them too; a commit with none there is asked by itself (findMainRun).
- */
 const RECENT = 100;
 export async function recentMainRuns(repo, get = getJson) {
   const j = await get(`/repos/${repo}/actions/workflows/${WORKFLOW}/runs?branch=main&event=push&per_page=${RECENT}`);
@@ -482,7 +375,6 @@ export async function recentMainRuns(repo, get = getJson) {
   return by;
 }
 
-/** Main's nearest finished record for `base`, with the folders of `dirs` main changed after it (state.changed). */
 export async function readMain(repo, base, dirs, cache, git = defaultGit) {
   const line = mainLine(base, git);
   const recent = await recentMainRuns(repo);
@@ -493,7 +385,6 @@ export async function readMain(repo, base, dirs, cache, git = defaultGit) {
 
 const PACKAGE_JSON = /^((?:apps|services|packages|tooling)\/[^/]+)\/package\.json$/;
 
-/** Each workspace package's package.json at commit `rev`, read through git, by folder. */
 function manifestsAtRev(rev, git = (args) => execFileSync('git', args, { encoding: 'utf8', maxBuffer: 1 << 28 })) {
   const manifests = new Map();
   for (const f of git(['ls-tree', '-r', '--name-only', rev, '--', 'apps', 'services', 'packages', 'tooling']).split('\n')) {
@@ -528,10 +419,6 @@ async function verdictMain(args) {
   return verdict.pass ? 0 : 1;
 }
 
-/**
- * The verdict on `pr` (a record) against main's nearest finished record for `base`, reading GitHub and git; waits only
- * while main has no known record and a run of main near the base is still going (WAIT_MIN). { verdict, runUrl, record: { sha, behind } }.
- */
 export async function judge({
   repo,
   base,
@@ -558,7 +445,6 @@ export async function judge({
     runUrl = read.run ? `${process.env.GITHUB_SERVER_URL ?? 'https://github.com'}/${repo}/actions/runs/${read.run.id}` : null;
     record = read.state.known ? { sha: read.state.sha, behind: read.state.behind } : { sha: base, behind: 0 };
     const pending = read.state.pending;
-    // needsMain is false once nothing is held or main's record is known, so either ends it without a wait
     if (!needsMain(verdict.held) || !pending || Date.now() + POLL_MS > deadline) break;
     console.log(`${pending.why}, and main has no record near the base yet: waiting for it (until ${new Date(deadline).toISOString()})`);
     await sleep(POLL_MS);

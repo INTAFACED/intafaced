@@ -14,11 +14,6 @@ import { stubActionApprovals } from './privileged-dual-control.js';
 import { createIdentityRouter } from '../router.js';
 import { RankService } from '../rank/rank-service.js';
 
-/**
- * Signed-out recovery flows (I-signin-sessions-03): equal work for every address, request and wrong-code
- * caps, username recovery, and a relay that sends each job once. Numbers here are TEST fixtures.
- */
-
 const URL = process.env.TEST_DATABASE_URL ?? 'postgres://intafaced_ops:intafaced_ops@127.0.0.1:15491/intafaced_test';
 const OLD = 'correct horse battery staple';
 const NEW = 'a brand new passphrase 2026';
@@ -114,7 +109,6 @@ if (!available) {
     auth.usePasswordResetTtl(RESET_TTL_SECONDS);
     auth.usePasswordResetPolicy(POLICY);
     auth.useMailRelayTrigger(async () => void (await auth.drainMailOutbox()));
-    // TEST fixtures, not owner settings.
     auth.usePasswordResetPolicy(POLICY);
     auth.useMailRelayTrigger(async () => void (await auth.drainMailOutbox()));
     auth.usePasswordResetClock(() => new Date(nowMs));
@@ -166,8 +160,6 @@ if (!available) {
       expect(jobs).toEqual([{ code: null, status: 'sent' }]);
     });
 
-    // J-identity-03 #2: "A code page with resend limits". Past the cap the request refuses with the cap named, for a known
-    // and an unknown address alike, so the refusal says nothing about whether an account exists.
     it('counts the request cap per address for a known and an unknown address alike, and refuses the same past it', async () => {
       const user = await register();
       const emails = [user.email, 'missing@example.com'];
@@ -179,7 +171,6 @@ if (!available) {
           else past.push(await refusal(anon().auth.requestPasswordReset({ email: variant })));
         }
       }
-      // Two per address got through; the other two each were refused, with the cap named, and wrote nothing.
       expect(past.map((answer) => answer.code)).toEqual(['auth.reset_limit', 'auth.reset_limit', 'auth.reset_limit', 'auth.reset_limit']);
       expect(new Set(past.map((answer) => answer.message)).size).toBe(1);
       expect(past[0]!.message).toMatch(/\b2 codes per address in an hour\b/);
@@ -197,20 +188,16 @@ if (!available) {
       auth.usePasswordResetPolicy(POLICY);
     });
 
-    // J-identity-03 #2: "or opens the link". The mailed link carries the code alone; it finishes the reset as the typed
-    // code does: the password changes, every session ends, and the code is spent.
     it('completes a reset from the code alone, as the mailed link does, and spends it', async () => {
       const user = await register();
       await anon().auth.requestPasswordReset({ email: user.email });
       const code = sent.at(-1)!.code;
-      // A wrong or made-up code alone is the same refusal as a wrong typed code.
       expect((await refusal(anon().auth.completePasswordReset({ code: 'not-a-real-code', newPassword: NEW }))).code).toBe(
         'auth.reset_proof_invalid',
       );
       await expect(anon().auth.completePasswordReset({ code, newPassword: NEW })).resolves.toEqual({ ok: true });
       await expect(anon().auth.login({ identifier: user.email, password: NEW })).resolves.toMatchObject({ userId: user.userId });
       expect((await refusal(anon().auth.login({ identifier: user.email, password: OLD }))).code).toBe('auth.invalid_credentials');
-      // Spent: the same link again changes nothing.
       expect((await refusal(anon().auth.completePasswordReset({ code, newPassword: NEWER }))).code).toBe('auth.reset_proof_invalid');
       await expect(anon().auth.login({ identifier: user.email, password: NEW })).resolves.toMatchObject({ userId: user.userId });
     });
@@ -244,7 +231,6 @@ if (!available) {
       };
       expect(err.cause?.details?.retryAfterSeconds).toBeGreaterThan(0);
       expect(err.cause?.details?.retryAfterSeconds).toBeLessThanOrEqual(RESET_TTL_SECONDS);
-      // The old password still signs in; a new request opens a fresh flow with a fresh budget.
       await expect(anon().auth.login({ identifier: user.email, password: OLD })).resolves.toMatchObject({ userId: user.userId });
       await anon()
         .auth.requestPasswordReset({ email: user.email })
@@ -262,7 +248,6 @@ if (!available) {
         [user.email, 'handle-recovery', user.handle],
         ['missing@example.com', 'handle-recovery-no-account', undefined],
       ]);
-      // A recovery request counts against its own kind, not the reset's.
       expect(await counts()).toEqual({ flows: 2, jobs: 2 });
       await anon().auth.requestPasswordReset({ email: user.email });
       expect(await counts()).toEqual({ flows: 3, jobs: 3 });
@@ -316,7 +301,6 @@ if (!available) {
         unknown.push(await time(`missing${i}@example.com`));
       }
       const median = (xs: number[]) => [...xs].sort((a, b) => a - b)[Math.floor(xs.length / 2)]!;
-      // A test tolerance, not an owner setting. Both paths run the same statements.
       expect(median(known) / median(unknown)).toBeLessThan(2);
       expect(median(unknown) / median(known)).toBeLessThan(2);
     });

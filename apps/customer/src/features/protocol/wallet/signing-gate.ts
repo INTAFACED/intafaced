@@ -1,10 +1,6 @@
 import type { ProtocolApi, RepresentationStatus } from '../api';
 import { isRegionBlocked } from '../region';
 
-/**
- * The representation gate every signing action passes first (D-developer-compliance-03), as Send runs it: it never fails
- * open. `ok` goes on to the wallet; `needed` shows the representation panel first; `refused` names why nothing is offered.
- */
 export type SigningGate =
   | { kind: 'ok' }
   | { kind: 'needed'; address: string; status: RepresentationStatus }

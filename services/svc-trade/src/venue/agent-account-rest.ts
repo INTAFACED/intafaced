@@ -45,7 +45,7 @@ import { AGENT_ORDERS_PATH } from './agent-key-confinement.js';
 import { UserVenueDoorError } from './user-venue-door.js';
 import { venueRefusalReply, type UserVenueRestDeps } from './user-venue-rest.js';
 
-export const AGENT_ACCOUNTS_PATH = '/api/v1/venue/agent-accounts';
+const AGENT_ACCOUNTS_PATH = '/api/v1/venue/agent-accounts';
 export { AGENT_ORDERS_PATH };
 
 export function agentAccountReply(reply: FastifyReply, err: unknown) {

@@ -13,7 +13,6 @@ vi.mock('../../../../shared/preferences', async (original) => {
   return { ...real, usePreferences: () => real.currentPreferences() };
 });
 
-// TEST chart: bar index i is x = 10 i; price p is y = 2 (200 - p). The fake chart records the handlers the hook subscribes.
 const T0 = 1_700_000_000;
 const BAR_COUNT = 100;
 const bars: Candle[] = Array.from({ length: BAR_COUNT }, (_, i) => ({
@@ -116,7 +115,6 @@ async function mount(chart: ChartHost, options: DrawingsOptions) {
 const button = (label: string) =>
   [...host.querySelectorAll('button')].find((node) => node.textContent?.trim() === label || node.getAttribute('aria-label') === label);
 const press = (label: string) => act(async () => button(label)?.dispatchEvent(new MouseEvent('click', { bubbles: true })));
-// A click is a press and a release on the chart element, as a person makes it: placement is taken on the release.
 const clickChart = (handlers: Clicks, x: number, y: number, pointerType?: 'mouse' | 'touch') =>
   act(async () => {
     const init = { clientX: x, clientY: y, button: 0, bubbles: true };
@@ -124,7 +122,6 @@ const clickChart = (handlers: Clicks, x: number, y: number, pointerType?: 'mouse
     handlers.element.dispatchEvent(event('pointerdown'));
     window.dispatchEvent(event('pointerup'));
   });
-// A press, a move of the pointer and, unless the gesture is left open, a release.
 const dragChart = (handlers: Clicks, from: [number, number], to: [number, number], release = true) =>
   act(async () => {
     const event = (type: string, [x, y]: [number, number]) => new MouseEvent(type, { clientX: x, clientY: y, button: 0, bubbles: true });
@@ -162,11 +159,9 @@ describe('drawings on the workbench chart', () => {
       { time: T0 + 600, price: '150.00' },
       { time: T0 + 1200, price: '160.00' },
     ]);
-    // The object tree lists the exact stored values for a test to read.
     const points = host.querySelector('[data-testid="drawing-points"]')?.textContent ?? '';
     expect(points).toContain('150.00');
     expect(points).toContain('160.00');
-    // The primitive is attached to the main series.
     expect(fake.attach).toHaveBeenCalled();
   });
 
@@ -185,7 +180,6 @@ describe('drawings on the workbench chart', () => {
       ],
     ]);
     expect(fake.host.chart.applyOptions).toHaveBeenLastCalledWith({ handleScroll: true, handleScale: true });
-    // The tool is put down: the next drag is the chart's own.
     expect(api?.tool).toBe('cursor');
     await dragChart(fake.handlers, [400, 100], [500, 80]);
     expect(api?.drawings).toHaveLength(1);
@@ -198,7 +192,6 @@ describe('drawings on the workbench chart', () => {
     await press('Trend line');
     await dragChart(fake.handlers, [100, 100], [200, 80]);
     await dragChart(fake.handlers, [300, 100], [400, 80]);
-    // Two clicks still draw one too.
     await clickChart(fake.handlers, 500, 100);
     await clickChart(fake.handlers, 600, 80);
     expect(api?.drawings.map((d) => d.kind)).toEqual(['trend', 'trend', 'trend']);
@@ -236,7 +229,6 @@ describe('drawings on the workbench chart', () => {
 
   it('places a point where the chart crosshair reads it when the chart starts on a fractional pixel (#12208)', async () => {
     const fake = fakeHost();
-    // The chart element starts half a pixel down the page, a quarter across: a layout that lands on a fractional pixel.
     fake.handlers.element.getBoundingClientRect = () =>
       ({
         top: 394.5,
@@ -251,9 +243,6 @@ describe('drawings on the workbench chart', () => {
       }) as DOMRect;
     await mount(fake.host, baseOptions());
     await press('Trend line');
-    // A mouse at (105.5, 495.5) on the page: the browser's mouse event, which the chart's crosshair reads, says (105, 495),
-    // so the crosshair reads x 104.75 (logical 10.475, bar 10) and y 100.5 (price 200 - 100.5 / 2 = 149.75). Read from the
-    // fractional pointer it would be x 105.25 (bar 11) and y 101 (149.50): the next bar, half a pixel lower.
     const crosshair = { x: 105 - 0.25, y: 495 - 394.5 };
     await clickChart(fake.handlers, 105.5, 495.5, 'mouse');
     await clickChart(fake.handlers, 205.5, 455.5, 'mouse');
@@ -262,7 +251,6 @@ describe('drawings on the workbench chart', () => {
       price: fake.host.main.coordinateToPrice(crosshair.y)?.toFixed(2),
     });
     expect(api?.drawings[0]!.points[0]).toEqual({ time: T0 + 600, price: '149.75' });
-    // A touch is read by the chart at its own fractional position, so it is placed there: x 105.25 is bar 11, y 101 149.50.
     await press('Trend line');
     await clickChart(fake.handlers, 105.5, 495.5, 'touch');
     await clickChart(fake.handlers, 205.5, 455.5, 'touch');
@@ -334,7 +322,6 @@ describe('drawings on the workbench chart', () => {
     const fake = fakeHost();
     await mount(fake.host, baseOptions());
     await press('Fib retracement');
-    // First point: bar 50 at 140.00 (y 120). Second point: bar 80 at 110.00 (y 180). Level L is 110 + (140 - 110) * L.
     await clickChart(fake.handlers, 500, 120);
     await clickChart(fake.handlers, 800, 180);
     expect(api?.drawings[0]!.points).toEqual([
@@ -350,7 +337,6 @@ describe('drawings on the workbench chart', () => {
     const fake = fakeHost();
     await mount(fake.host, baseOptions());
     await press('Long position');
-    // Entry 100.00 (y 200), stop 95.00 (y 210), target 110.00 (y 180).
     await clickChart(fake.handlers, 100, 200);
     await clickChart(fake.handlers, 200, 210);
     await clickChart(fake.handlers, 300, 180);
@@ -370,7 +356,6 @@ describe('drawings on the workbench chart', () => {
     expect(api?.hiddenAll).toBe(true);
     await press('Show all');
     await press('Clear all');
-    // Nothing is cleared until the in-app dialog is confirmed: the kit's alert sheet, asking before the drawings go.
     expect(api?.drawings).toHaveLength(1);
     const dialog = document.querySelector('[role="alertdialog"]');
     expect(dialog?.getAttribute('aria-label')).toBe('Clear all drawings?');

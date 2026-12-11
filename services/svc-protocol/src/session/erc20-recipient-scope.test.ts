@@ -1,30 +1,3 @@
-/**
- * Unit card — a session key cannot route pool-swap output to a stranger
- *
- * 1. Promise: a session granted a pool-swap selector can only swap for the
- *    account that granted it.
- * 2. Break: scope checked target, selector and native value only; swapExactIn's
- *    `to` was never read, so with the owner's ERC20 allowance in place a
- *    compromised key could swap the whole balance at minOut 0 to itself.
- * 3. Done bar: swapExactIn (pool and router) and every other call that names a
- *    recipient is refused when the recipient is not the account, and when the
- *    calldata ends before the recipient; a call to the account itself is
- *    allowed. SessionKeyLib enforces the same rule (spec.test.ts pins the
- *    selectors and offsets to the Solidity source; test/forge/SessionKey.t.sol
- *    runs it).
- * 4. Class M
- * 5. Paths: services/svc-protocol/src/session/spec.ts, contracts/SessionKeyLib.sol
- * 6. RED on 94403f7a: foreign recipient, minOut 0 → allowed "Within session scope"
- *
- * Also here: the router's `pool` argument must be one of the session's targets
- * (a fake pool takes the account's approved tokens while `to` is the account),
- * and every non-view function in the compiled ABIs with an address input is
- * classified (recipient-scoped, must-be-target, forbidden, or exempt with a
- * reason).
- *
- * Not in this card: an owner-chosen ERC20 amount cap (a spec-format change; a
- * separate follow-up).
- */
 import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -60,12 +33,8 @@ function specFor(selectors: Hex[], target: Address = POOL, extraTargets: Address
   );
 }
 
-/** Router calls need the pool they name in the session's targets; direct pool calls do not. */
 function decide(data: Hex, target: Address = POOL, account: Address = ACCOUNT, extraTargets: Address[] = target === ROUTER ? [POOL] : []) {
   const selector = data.slice(0, 10) as Hex;
-  // Recipient tests are not slippage tests. A positive minAmountOut is placed
-  // exactly on a zero-tolerance floor so the swap is bounded; minAmountOut 0
-  // stays unbounded and is refused by the spec.
   const parsed = readSwapExactInCall(data);
   const swapBound =
     parsed && parsed !== 'truncated' && parsed.minAmountOut > 0n ? { quoteOut: parsed.minAmountOut, slippageBps: 0 } : undefined;
@@ -88,7 +57,6 @@ function routerSwap(to: Address, minAmountOut = 1n): Hex {
   });
 }
 
-/** Calldata for any listed signature: `recipient` in the recipient slot, POOL in other address slots (a session target), 7 in every uint. */
 function callFor(signature: string, recipientArg: number, recipient: Address): Hex {
   const item = parseAbiItem(`function ${signature}`) as AbiFunction;
   const args = item.inputs.map((input: AbiParameter, i: number) => (i === recipientArg ? recipient : input.type === 'address' ? POOL : 7n));
@@ -137,7 +105,6 @@ describe('session scope for the router swap', () => {
   });
 
   it('does not mistake the router pool argument for the recipient', () => {
-    // swapExactIn(pool, tokenIn, ..., to): ACCOUNT as the pool and STRANGER as `to` is still refused.
     const data = encodeFunctionData({
       abi: [parseAbiItem('function swapExactIn(address pool, address tokenIn, uint256 amountIn, uint256 minAmountOut, address to)')],
       args: [ACCOUNT, ACCOUNT, 1n, 0n, STRANGER],
@@ -147,8 +114,6 @@ describe('session scope for the router swap', () => {
 });
 
 describe('the router only routes through pools the session may call', () => {
-  // The review PoC: recipient == account passes the recipient rule, but the pool
-  // is an attacker contract that takes the account's approved tokens.
   const FAKE_POOL = '0x7777777777777777777777777777777777777777';
   const fakePoolSwap = (to: Address) =>
     encodeFunctionData({
@@ -172,7 +137,6 @@ describe('the router only routes through pools the session may call', () => {
         abi: [parseAbiItem('function swapExactIn(address pool, address tokenIn, uint256 amountIn, uint256 minAmountOut, address to)')],
         args: [pool, TOKEN, 1n, 1n, ACCOUNT],
       });
-      // ROUTER is the session target, so it is allowed as the pool arg; zero is not.
       expect(decide(data, ROUTER).code).toBe(pool === ROUTER ? 'allowed' : 'session.target_arg_not_allowed');
     }
   });
@@ -185,7 +149,6 @@ describe('the router only routes through pools the session may call', () => {
 
   it('refuses calldata that ends before the pool word', () => {
     expect(decide('0x7b32b50e' as Hex, ROUTER).code).toBe('session.recipient_calldata_too_short');
-    // The recipient check runs first; a router call truncated inside the pool word is refused by it too.
     expect(decide(routerSwap(ACCOUNT).slice(0, 10 + 40) as Hex, ROUTER).code).toBe('session.recipient_calldata_too_short');
   });
 
@@ -197,8 +160,6 @@ describe('the router only routes through pools the session may call', () => {
 });
 
 describe('the liquidity router adds to and takes from only pools the session may call (J-dex-protocol-12)', () => {
-  // Any factory pool passes the router's own check, including one that pairs a token the key controls with one of the
-  // account's, so the pool argument must be a session target, as for the v1 router swap.
   const FAKE_POOL = '0x7777777777777777777777777777777777777777';
   const LIQUIDITY_CALLS = TARGET_ARG_CALLS.filter((c) => c.signature !== 'swapExactIn(address,address,uint256,uint256,address)');
 
@@ -245,9 +206,6 @@ describe('protocol calls that pay out or hand over control cannot be put in a se
   });
 
   it('keeps escrow refund and settleTimeout allowed, for the reasons written here', () => {
-    // refund(uint256): seller-only (msg.sender == deal.seller) and returns funds to the seller, i.e. the account;
-    // settleTimeout(uint256): permissionless, so a session adds no power by calling it.
-    // dispute is forbidden above because it is what makes settleTimeout able to pay the buyer.
     for (const signature of ['refund(uint256)', 'settleTimeout(uint256)']) {
       expect(isOutboundTransferSelector(toFunctionSelector(signature))).toBe(false);
       expect(() => specFor([toFunctionSelector(signature)])).not.toThrow();
@@ -278,7 +236,6 @@ describe.each(RECIPIENT_SCOPED_CALLS)('every recipient-bearing call: $signature'
   it('is refused when the calldata ends before the recipient word', () => {
     const full = callFor(signature, recipientArg, ACCOUNT);
     const offset = 4 + 32 * recipientArg;
-    // Selector only, mid-recipient (one byte short), and exactly at the end of the recipient word.
     expect(decide(full.slice(0, 10) as Hex).code).toBe('session.recipient_calldata_too_short');
     expect(decide(full.slice(0, 2 + (offset + 31) * 2) as Hex).code).toBe('session.recipient_calldata_too_short');
     expect(decide(full.slice(0, 2 + (offset + 32) * 2) as Hex).allowed).toBe(true);
@@ -319,15 +276,8 @@ describe('every function with an address input in the compiled contracts is clas
   const format = (p: Param): string =>
     p.type.startsWith('tuple') ? `(${(p.components ?? []).map(format).join(',')})${p.type.slice(5)}` : p.type;
   const hasAddress = (p: Param): boolean => p.type.startsWith('address') || (p.components ?? []).some(hasAddress);
-  // A batch of calls (`multicall(bytes[])`) can carry any of the contract's own functions, including the forbidden ones,
-  // with no address in its own signature, so it is swept too (the CI review's finding on #7712: router v2's multicall).
   const hasCallBatch = (p: Param): boolean => p.type === 'bytes[]' || (p.components ?? []).some(hasCallBatch);
 
-  /**
-   * Functions with an address input that a session may still be given, and why
-   * that is safe. Keyed `Contract.signature`. Everything else with an address
-   * input is recipient-scoped, must-be-target, or in FORBIDDEN_SIGNATURES.
-   */
   const EXEMPT: Record<string, string> = {
     'AccountFactory.createAccount(address,bytes32)': 'permissionless deploy; no asset of the calling account moves',
     'DeployerReputation.registerLock(address)': 'permissionless public registry; reads the beneficiary from the lock, moves nothing',
@@ -411,9 +361,9 @@ describe('every function with an address input in the compiled contracts is clas
   it('finds the functions it is meant to classify', () => {
     expect(functions.length).toBeGreaterThan(40);
     expect(functions.map((f) => f.signature)).toContain('swapExactIn(address,address,uint256,uint256,address)');
-    expect(functions.map((f) => f.signature)).toContain('setHeirs(address[],uint16[])'); // address[]
-    expect(functions.map((f) => f.signature)).toContain('createToken(bytes32,(string,string,uint8,uint256,address))'); // tuple component
-    expect(functions.map((f) => f.signature)).toContain('multicall(bytes[])'); // a batch of calls, no address
+    expect(functions.map((f) => f.signature)).toContain('setHeirs(address[],uint16[])');
+    expect(functions.map((f) => f.signature)).toContain('createToken(bytes32,(string,string,uint8,uint256,address))');
+    expect(functions.map((f) => f.signature)).toContain('multicall(bytes[])');
   });
 
   it('leaves none unclassified', () => {

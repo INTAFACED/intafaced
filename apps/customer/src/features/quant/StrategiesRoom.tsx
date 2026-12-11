@@ -29,22 +29,15 @@ import { UsagePanel } from './UsagePanel';
 
 type Failed = Extract<ApiResult<unknown>, { ok: false }>;
 
-/** An ISO instant as its UTC minute, "2026-10-23 03:40". */
 const utcText = (iso: string) => iso.slice(0, 16).replace('T', ' ');
 type ListTab = 'saved' | 'bin';
 const TABS: readonly ListTab[] = ['saved', 'bin'];
 const ALL = '\u0000all';
 
-/** The tab the address names (`?tab=bin`), so the recycle bin can be linked to and survives a reload. */
 function tabOf(search: string): ListTab {
   return new URLSearchParams(search).get('tab') === 'bin' ? 'bin' : 'saved';
 }
 
-/**
- * The strategy list (AL-editor-01): the account's saved strategies with version, folder and description; rename, move
- * and describe without adding a version; delete to the recycle bin and restore with the same versions. Each write is
- * keyed from what the screen read, so a press after a lost reply replays the first answer instead of writing twice.
- */
 export function StrategiesRoom({ paper }: { paper: boolean }) {
   const { t } = strategiesCopy.useCopy();
   const [tab, setTab] = useState<ListTab>(() => tabOf(location.search));
@@ -97,7 +90,6 @@ export function StrategiesRoom({ paper }: { paper: boolean }) {
   );
 }
 
-/** The saved list reads `studio.list` by its record; a row must still read as a card (a non-blank id) to be shown. */
 const savedPage: StrategyPageRead<QuantStrategyCard> = (api, input, signal) =>
   api.call(QUANT_STUDIO_LIST, input, { signal, accept: parsesAs(quantStrategyCardPageSchema) });
 const binPage: StrategyPageRead<QuantStrategyCard> = (api, input, signal) =>
@@ -116,7 +108,6 @@ function SavedList({ paper, onChanged }: { paper: boolean; onChanged: (note: str
     if (busyId) return;
     setBusyId(strategy.id);
     setFailure(null);
-    // Keyed by the restores the list read, so a delete after a restore is a new delete, not a replay of the first.
     const res = await api.call(QUANT_STUDIO_DELETE, {
       id: strategy.id,
       idempotencyKey: `studio.delete:${strategy.id}:${strategy.restores}`,
@@ -215,7 +206,6 @@ function SavedList({ paper, onChanged }: { paper: boolean; onChanged: (note: str
   );
 }
 
-/** Rename, move and describe one strategy. The head changes; no version is added. */
 function OrganiseForm(props: { strategy: QuantStrategyCard; onCancel: () => void; onSaved: (applied: boolean) => void }) {
   const api = useApi();
   const { t } = strategiesCopy.useCopy();
@@ -229,7 +219,6 @@ function OrganiseForm(props: { strategy: QuantStrategyCard; onCancel: () => void
     if (busy) return;
     setBusy(true);
     setFailure(null);
-    // Keyed by how many times the head was organised when the list read it: a lost reply replays this same write.
     const res = await api.call(
       QUANT_STUDIO_ORGANISE,
       { id: strategy.id, name, folder, description, idempotencyKey: `studio.organise:${strategy.id}:${strategy.organised}` },
@@ -240,8 +229,6 @@ function OrganiseForm(props: { strategy: QuantStrategyCard; onCancel: () => void
       setFailure(res);
       return;
     }
-    // The same key answers with the write it first stored. If that is not what was sent here, another tab or device
-    // organised this strategy from the same read: say so and read the list again rather than claim this change.
     const head = res.data;
     const sent = { name: name.trim(), folder: folder.trim(), description: description.trim() };
     props.onSaved(head.name === sent.name && head.folder === sent.folder && head.description === sent.description);
@@ -291,7 +278,6 @@ function RecycleBin({ onChanged }: { onChanged: (note: string) => void }) {
     if (busyId) return;
     setBusyId(strategy.id);
     setFailure(null);
-    // Keyed by the delete it undoes, so a lost reply replays this restore and a later delete can be restored again.
     const res = await api.call(
       QUANT_STUDIO_RESTORE,
       { id: strategy.id, idempotencyKey: `studio.restore:${strategy.id}:${strategy.deletedAt ?? ''}` },

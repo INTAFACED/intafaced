@@ -1,7 +1,3 @@
-// The test stack's paper option contracts carry TEST figures worked out once, off line: this works each contract's delta
-// and both sides' chance of profit out again from the inputs the seed names (the underlying at 60,000 for BTC and 2,000
-// for ETH, the volatility, the days to expiry, no interest rate), so a figure edited by hand, or one whose inputs moved,
-// fails here. Run: node --test tooling/scripts/seed-options-test-listing.test.mjs
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { SeedRefusal } from './seed-futures-test-listing.mjs';
@@ -9,7 +5,6 @@ import { TEST_OPTION_LISTINGS, insertLiveOptionTestListing, testOptionExpiry, te
 
 const UNDERLYING = { BTC: 60_000, ETH: 2_000 };
 
-/** The error function (Abramowitz and Stegun 7.1.26, within 1.5e-7): enough for figures given to four places. */
 function erf(x) {
   const sign = Math.sign(x);
   const a = Math.abs(x);
@@ -19,7 +14,6 @@ function erf(x) {
 }
 const normal = (x) => 0.5 * (1 + erf(x / Math.SQRT2));
 
-/** Black-Scholes with no rate: the delta, and the chance the price ends past `level` (above for a call, below for a put). */
 function figuresOf({ baseAsset, strike, optionType, expiresInDays, quote }) {
   const spot = UNDERLYING[baseAsset];
   const k = Number(strike);
@@ -65,7 +59,6 @@ test('svc-trade is handed every contract’s delta with its figures', () => {
   for (const listing of TEST_OPTION_LISTINGS) assert.equal(handed[listing.symbol].delta, listing.quote.delta);
 });
 
-/** A stand-in for the postgres tag: records the query's text and values, answers with `rows`. */
 function fakeSql(rows) {
   const calls = [];
   const sql = async (strings, ...values) => {
@@ -98,7 +91,6 @@ test('each contract expires on a month-end expiry the outside options market lis
   const now = new Date('2026-12-06T01:00:00Z');
   assert.equal(testOptionExpiry(30, now).toISOString(), '2027-01-29T08:00:00.000Z');
   assert.equal(testOptionExpiry(90, now).toISOString(), '2027-03-26T08:00:00.000Z');
-  // Past the month's last Friday, the next month's.
   assert.equal(testOptionExpiry(0, new Date('2027-01-29T09:00:00Z')).toISOString(), '2027-02-26T08:00:00.000Z');
   for (const days of [0, 1, 30, 45, 90, 400]) {
     const at = testOptionExpiry(days, now);

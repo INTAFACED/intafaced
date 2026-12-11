@@ -3,8 +3,6 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
-// TEST data only. The review before a request is sent (Support's send, reply, close, rate and attach, and the other rooms
-// that share it) never shows the account's internal id.
 const USER = '11111111-1111-4111-8111-111111111111';
 const { api, session } = vi.hoisted(() => ({ api: { canWrite: () => true }, session: {} }));
 vi.mock('../session', () => ({ useSession: () => ({ userId: USER, api, session }) }));

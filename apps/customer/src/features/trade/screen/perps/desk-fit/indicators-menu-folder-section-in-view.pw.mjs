@@ -30,7 +30,6 @@ test('desk at 1440x900: with nine indicators on, the Indicators menu brings its 
   const before = await menu.boundingBox();
   await menu.getByRole('button', { name: 'Templates, values and panes' }).click();
   if (process.env.PERPS_FIT_SHOTS) await page.screenshot({ path: `${process.env.PERPS_FIT_SHOTS}/indicators-folder.png` });
-  // The section starts at the top of the list's own window, and only the list moved.
   const gap = () => list.evaluate((el) => el.querySelector('.st-managed').getBoundingClientRect().top - el.getBoundingClientRect().top);
   await expect.poll(gap).toBeGreaterThanOrEqual(-1);
   await expect.poll(gap).toBeLessThanOrEqual(1);

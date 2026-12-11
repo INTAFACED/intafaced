@@ -43,7 +43,6 @@ vi.mock('../session', async (original) => ({
 }));
 vi.mock('../../shared/resource', async (original) => ({
   ...(await original<typeof import('../../shared/resource')>()),
-  // Overview order is mode, entries, policy, changes; a detail renders one resource.
   useResource: () => ({ resource: resources[call++ % resources.length]!, reload: () => undefined }),
 }));
 vi.mock('../../shared/preferences', async (original) => {

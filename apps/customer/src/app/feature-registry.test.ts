@@ -9,7 +9,6 @@ describe('feature registry (UI-SPEC 3.4)', () => {
   it('lists only real routes: every concrete registry path is a room', () => {
     for (const feature of features)
       for (const path of feature.paths) {
-        // A pattern gated by its query (/trade/futures?open=account) still names a room by its path.
         const sample = path
           .split('?')[0]!
           .replace(/:[A-Za-z]+/g, 'x')
@@ -141,7 +140,6 @@ describe('top-bar menus link rooms that open', () => {
         expect(room, item.href).toBeDefined();
         expect(room?.alias, `${item.href} is an alias, link its target`).toBeUndefined();
         expect(isHiddenPath(item.href.split('?')[0] ?? ''), item.href).toBe(false);
-        // The "All rooms" row is named by the founder order (2026-10-17), so its title is the one place the word may appear.
         expect(`${words.title.replace('All rooms', '')} ${words.description}`).not.toMatch(
           /unavailable|not connected|restricted|fixture|lifecycle|room|door|ledger/i,
         );

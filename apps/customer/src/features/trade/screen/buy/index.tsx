@@ -11,14 +11,12 @@ import type { ScreenProps } from '../../../../app/screen-types';
 
 const READY: RoomState = { kind: 'ready' };
 
-/** `?asset=BTC` picks the coin; `?side=sell` opens on Sell. Anything else is ignored. */
 function readSearch(search: string): { asset: string | null; side: 'buy' | 'sell' } {
   const query = new URLSearchParams(search);
   const asset = query.get('asset')?.trim().toUpperCase() ?? '';
   return { asset: /^[A-Z0-9]{2,12}$/.test(asset) ? asset : null, side: query.get('side') === 'sell' ? 'sell' : 'buy' };
 }
 
-/** Simple Buy / Sell (UI-SPEC 5.9): breadcrumb, headline, the BuyCard and recent orders on Volt's FlowTemplate. */
 export default function TradeBuyScreen({ search }: ScreenProps) {
   const { t } = buyCopy.useCopy();
   const { layoutMode } = usePreferences();

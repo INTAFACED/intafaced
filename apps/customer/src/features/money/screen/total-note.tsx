@@ -15,10 +15,6 @@ const fr = {
 } satisfies Record<keyof typeof en, string>;
 const totalNoteCopy = defineCopy('customer.totalNote', en, { es, fr });
 
-/**
- * Shown under the total whenever it was worked out on this device (balances x prices) instead of coming from the bank's
- * own valuation. That fallback has no named spaces, so the total can be lower than the real one. Says nothing otherwise.
- */
 export function DerivedTotalNote({ source, className }: { source: 'server' | 'derived'; className: string }) {
   const { t } = totalNoteCopy.useCopy();
   if (source !== 'derived') return null;
@@ -29,10 +25,6 @@ export function DerivedTotalNote({ source, className }: { source: 'server' | 'de
   );
 }
 
-/**
- * The same warning sized for a line that already exists: a short label with the full sentence behind an info tip. Home
- * puts it in the change line, whose height the loading skeleton keeps, so the page does not move when it appears.
- */
 export function DerivedTotalTag({ source, className }: { source: 'server' | 'derived'; className: string }) {
   const { t } = totalNoteCopy.useCopy();
   if (source !== 'derived') return null;

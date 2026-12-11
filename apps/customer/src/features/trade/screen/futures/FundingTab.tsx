@@ -42,7 +42,6 @@ export function FundingTab({
       key: 'estimate',
       label: t('Funding estimate col'),
       align: 'end',
-      // The rate belongs to one contract: another contract's position gets no figure rather than a wrong one.
       cell: (p) => {
         const value = sameContract(p.symbol, symbol) ? fundingEstimate(p, rate) : null;
         return <ChangeText value={value === null ? null : signedAmount(value)} title={t('Funding estimate label')} />;

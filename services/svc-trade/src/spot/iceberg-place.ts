@@ -12,14 +12,11 @@ import { carriedPlacementBody } from './placement-extras.js';
 
 type PlaceWithIceberg = PlaceOrderInput & { iceberg?: boolean; displayQty?: Amount | null };
 
-export const ICEBERG_DISPLAY_MISSING = 'iceberg_display_missing' as const;
-export const ICEBERG_DISPLAY_NOT_SMALLER = 'iceberg_display_not_smaller' as const;
-
 function wantsIceberg(rec: Record<string, unknown>): boolean {
   return rec.iceberg === true || rec.displayQty !== undefined;
 }
 
-export function icebergDisplayRefuse(qty: Amount, displayQty: Amount | null): TradeError | null {
+function icebergDisplayRefuse(qty: Amount, displayQty: Amount | null): TradeError | null {
   if (displayQty === null || displayQty <= (0n as Amount)) {
     return new TradeError('iceberg requires a display qty; trade does not invent a display', 'trade.iceberg_display_missing');
   }

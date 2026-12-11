@@ -77,7 +77,6 @@ const readOf = (row: ReadSql): StoredRead => ({
   readAt: iso(row.read_at),
 });
 
-/** Strategy teams, edit locks, support grants and support reads in the service's own schema (J-algo-dev-08). */
 export function createPostgresTeamRepository(sql: Sql, gate?: QuotaGate, schema = 'quant'): TeamRepository {
   const members = relation(schema, 'strategy_collaborators');
   const locks = relation(schema, 'strategy_edit_locks');
@@ -111,7 +110,6 @@ export function createPostgresTeamRepository(sql: Sql, gate?: QuotaGate, schema 
     },
     async upsert(input) {
       return sql.begin(async (tx) => {
-        // The strategy row first, as every strategy write locks it, so a save and an invite never wait on each other.
         const owned = await query<{ id: string }>(tx, `SELECT id FROM ${strategies} WHERE id = $1 AND account_id = $2::uuid FOR UPDATE`, [
           input.strategyId,
           input.ownerId,
@@ -164,7 +162,6 @@ export function createPostgresTeamRepository(sql: Sql, gate?: QuotaGate, schema 
     async takeLock({ strategyId, holderId, at, ttlMs }): Promise<LockAttempt> {
       const taken = at.toISOString();
       const expires = new Date(at.getTime() + ttlMs).toISOString();
-      // One statement: a lapsed lock or the holder's own is replaced; another person's live lock is left as it is.
       const rows = await query<LockSql>(
         sql,
         `INSERT INTO ${locks} AS l (strategy_id, holder_id, taken_at, expires_at) VALUES ($1, $2::uuid, $3, $4)

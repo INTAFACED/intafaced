@@ -4,11 +4,6 @@ import { requireFounderPage } from '@/lib/founder-page';
 import { searchPlan, searchQuery } from '@/lib/search/cross-search';
 import { crossSearch } from '@/lib/search/server';
 
-/**
- * The cross-desk search (`/search?q=`, OPS-payments-desk-01): one term asked of accounts, the ledger and payments as the
- * signed-in founder, each desk answering or refusing in its own section. It belongs to no single module: each section checks
- * its own module is on. A refresh is a new search; nothing is cached.
- */
 export const dynamic = 'force-dynamic';
 
 export default async function SearchPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {

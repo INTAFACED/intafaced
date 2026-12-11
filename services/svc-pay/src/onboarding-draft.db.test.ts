@@ -7,11 +7,6 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { truncatePayForTest } from './payment-events-test-reset.js';
 import { OnboardingDraftStore, onboardingDraftFieldsSchema, onboardingDraftSaveInputSchema } from './onboarding-draft.js';
 
-/**
- * The business step's saved draft (M-plat-org-13; J-merchant-02 #1). Postgres required: TEST_DATABASE_URL, or a
- * Testcontainers postgres:16-alpine. No skip.
- */
-
 const here = dirname(fileURLToPath(import.meta.url));
 const drizzle = join(here, '..', 'drizzle');
 const migrations = readdirSync(drizzle)

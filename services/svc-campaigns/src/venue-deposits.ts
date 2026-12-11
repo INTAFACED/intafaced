@@ -4,27 +4,8 @@ import { trpcRecordReply, trpcRecordRequest } from '@intafaced/contracts/procedu
 import { PROTOCOL_VENUE_WALLET_STATUS } from '@intafaced/contracts/protocol-wallet-procedures';
 import { z } from 'zod';
 
-/**
- * The welcome deposit task's two reads (J-campaigns-04 #2 #3), keeping no copy:
- *
- * - the wallets a person connected: svc-protocol's `venueWallet.status` (J-wallet-09's record), read FOR the person during
- *   their own request, with the edge-signed principal passed on unchanged (`forwardedPrincipalHeaders`): svc-protocol
- *   answers only that person's wallets, and with no person (no request of theirs) it answers nothing;
- * - with service credentials:
- * - the venue's own deposits into the venue account each wallet owns: svc-trade `GET /internal/venue/deposits?owner=`,
- *   through the user-venue door (the venue's list, never ours).
- *
- * Every failure (transport, a non-2xx, a body that is not the published shape, an answer about another person) is null,
- * which the caller treats as unread: the task stays as it was and the checklist says the venue could not be read, never
- * "no deposit".
- */
 export interface VenueDepositSource {
-  /**
-   * The person's connected wallets that are not blocked, lowercase; null when unread. `forwarded` is the person's own
-   * edge-signed principal from their request (`forwardedPrincipalHeaders(ctx)`); empty, nothing is read.
-   */
   wallets(forwarded: Record<string, string>): Promise<string[] | null>;
-  /** The venue's deposits into this wallet's venue account; null when unread. */
   deposits(owner: string): Promise<VenueDepositRead | null>;
 }
 
@@ -88,7 +69,6 @@ export function createVenueDepositSource(options: {
       const body = await getJson(trpcRecordRequest(PROTOCOL_VENUE_WALLET_STATUS, protocol, undefined).url, forwarded);
       const status = trpcRecordReply(PROTOCOL_VENUE_WALLET_STATUS, body);
       if (status === null) return null;
-      // An expired connection is still the person's own wallet (it only refuses signed actions); a blocked one is not read.
       const live = status.connections.filter((c) => c.status !== 'blocked').map((c) => c.address.toLowerCase());
       return [...new Set(live)];
     },

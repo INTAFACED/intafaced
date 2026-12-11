@@ -30,7 +30,6 @@ const UNREADABLE: RefusalView = {
 const READING: ListView = { kind: 'reading' };
 const NO_ANSWER: ListView = { kind: 'refused', refusal: null };
 
-/** One read of the reversal requests for a transaction. It never throws: no answer is a refusal with no code. */
 async function loadList(txId: string, signal: AbortSignal): Promise<ListView> {
   try {
     const res = await fetch(`/api/ledger-reversals?txId=${encodeURIComponent(txId)}`, { cache: 'no-store', signal });
@@ -47,15 +46,6 @@ async function loadList(txId: string, signal: AbortSignal): Promise<ListView> {
   }
 }
 
-/**
- * Reverse one posted ledger transaction (OPS-ledger-desk-02, J-ops-console-05 #1-#3).
- *
- * The founder who holds the treasury credential presses Reverse with a reason and a case reference: svc-ops writes the intent
- * row, and nothing posts. That founder then asks a different founder to approve exactly that request (the packet); the other
- * founder approves on their own console; the first runs it, and the ledger books one linked compensating transaction from the
- * stored original. Each request shows where it stands as svc-ops stores it. A second reversal of the same transaction is
- * refused `ops.reversal_already_reversed`, with the first reversal shown.
- */
 export function LedgerReversal({
   txId,
   userId,
@@ -64,13 +54,10 @@ export function LedgerReversal({
 }: {
   txId: string;
   userId: string;
-  /** Open another transaction in the lookup (the first or the reversing one). */
   onFollow?: (txId: string) => void;
-  /** Read the transaction again once a reversal has posted, so it shows who reversed it. */
   onChanged?: () => void;
 }) {
   const { resource, reload } = useResource((signal) => loadList(txId, signal), `ledger-reversals:${txId}`);
-  // While a read runs again, the last answer stays on screen, so an open request (and its approval desk) is not unmounted.
   const [kept, setKept] = useState<ListView>(READING);
   const fresh: ListView = resource.status === 'ready' ? resource.data : resource.status === 'failed' ? NO_ANSWER : READING;
   if (fresh !== READING && fresh !== kept) setKept(fresh);
@@ -145,7 +132,6 @@ export interface LedgerReversalViewProps {
   readonly onFollow?: (txId: string) => void;
 }
 
-/** The reversal control in each state it can hold, with no fetching of its own. */
 export function LedgerReversalView({
   txId,
   userId,

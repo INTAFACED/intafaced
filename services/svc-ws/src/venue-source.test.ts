@@ -54,7 +54,6 @@ describe('svc-ws venue-source (J-cex-spot-14 #8)', () => {
     await expect(srcOff.snapshot('BTC-USDC', 20)).resolves.toEqual(engineSnap);
     expect(engine.snapshot).toHaveBeenCalledTimes(1);
 
-    // An own-engine market UUID goes straight to our engine without probing the venue with a non-symbol id.
     const uuid = '00000000-0000-4000-8000-000000000001';
     venueFetch.mockClear();
     await expect(srcOn.snapshot(uuid, 20)).resolves.toEqual(engineSnap);
@@ -78,7 +77,6 @@ describe('svc-ws venue-source (J-cex-spot-14 #8)', () => {
     expect(dir.idForSymbol('T14-USDC')).toBe('T14-USDC');
     expect(dir.idForSymbol('T14/USDC')).toBe('T14-USDC');
     expect(dir.symbolFor('T14-USDC')).toBe('T14-USDC');
-    // Own-engine markets stay resolvable while the venue door is on (e.g. BTC/USDT on the spot desk).
     expect(dir.idForSymbol('BTC/USDT')).toBe('eng-1');
     expect(dir.symbolFor('eng-1')).toBe('BTC/USDT');
     expect(engine.refresh).toHaveBeenCalledTimes(1);
@@ -201,7 +199,6 @@ describe('svc-ws venue-source (J-cex-spot-14 #8)', () => {
     }
     expect(fetchVenue).toHaveBeenCalledTimes(60_000 / VENUE_TICKERS_KEEP_MS);
 
-    // A failed read is not kept: the next poll reads the venue again.
     now += VENUE_TICKERS_KEEP_MS;
     failNext = true;
     await expect(source.fetch()).rejects.toBeInstanceOf(MuxSourceError);

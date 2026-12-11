@@ -18,24 +18,6 @@ import {
   vipTrialGrantPayloadHash,
 } from '@/lib/trade-ops/vip-review-hash';
 
-/**
- * VIP applications room, through svc-trade `admin.vipApplications.*` and identity's two-person approvals.
- *
- *   POST { action: 'read', status? }                                         the applications, the trial the owner
- *                                                                            publishes now, whether proofs open
- *   POST { action: 'proof', applicationId, reason }                          one proof file (audited by svc-trade)
- *   POST { action: 'propose', kind: 'review', applicationId, decision, reason } file the approval a decision needs
- *   POST { action: 'propose', kind: 'grant', applicationId, reason }        file the approval a trial grant needs
- *   POST { action: 'apply', kind, applicationId, decision?, reason, approvalId } apply it once APPROVED
- *   POST { action: 'hash', kind, applicationId, decision?, reason }          the hash a request for exactly this would
- *                                                                            carry, so the approving founder can check
- *                                                                            what they approve (nothing is filed)
- *
- * A proposal is bound to the application's status now and, for an approval, to the trial the owner publishes now: the
- * room reads both fresh before it files one, and svc-trade checks them again when it is applied. A grant while no trial
- * is published is refused here before anything is filed (svc-trade refuses it the same way, `vip.trial_unset`). Before
- * an apply the room says in words when the approval was filed for something else; svc-trade decides everything else.
- */
 export const dynamic = 'force-dynamic';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -43,11 +25,6 @@ const TOKEN = /^[A-Za-z0-9_.:-]{1,128}$/;
 
 const WAITING: Record<'review' | 'grant', VipStatus> = { review: 'pending', grant: 'approved_no_trial' };
 
-/**
- * The application as svc-trade holds it now, among those in the status the action needs (so an old one is not lost
- * behind the newest 200 of every status), with the trial published now. One not found there is looked for once among
- * every status, to say whether it was decided already.
- */
 async function current(ctx: TradeCtx, applicationId: string, kind: 'review' | 'grant') {
   const list = await readVipApplications(ctx, WAITING[kind]);
   if (list.kind !== 'ok') return list;
@@ -91,7 +68,6 @@ async function handler(ctx: TradeCtx, body: Record<string, unknown>): Promise<Ou
     return refused('trade_ops.vip_bad_decision', 'Choose approve or reject.', 400);
 
   if (action === 'hash') {
-    // Pure: the hash a request for exactly this carries, with the trial published now. Nothing is filed.
     const rules = await readVipApplications(ctx, WAITING[kind]);
     if (rules.kind !== 'ok') return rules;
     const trialRules = rules.data.trialRules;
@@ -127,22 +103,17 @@ async function handler(ctx: TradeCtx, body: Record<string, unknown>): Promise<Ou
     return filed.kind === 'ok' ? ok({ approval: filed.data, payloadHash: vipTrialGrantPayloadHash(input), trial: trialRules }) : filed;
   }
 
-  // apply
   if (typeof body.approvalId !== 'string' || !TOKEN.test(body.approvalId.trim()))
     return refused('trade_ops.approval_id_invalid', 'Enter the id of an APPROVED request.', 400);
   const approvalId = body.approvalId.trim();
-  // The decision is bound to the approval's own operation id, which identity minted when it was proposed.
   const approval = await readMatchingApproval(ctx, approvalId);
   if (approval.kind !== 'ok') return approval;
   const { status } = approval.data;
   if (status === 'PENDING')
     return refused('action_approval.pending', 'This request is still waiting for a second founder. Nothing was decided.', 409);
-  // A used approval goes to svc-trade as it is: the same decision sent again (a reply lost on the way) answers what was
-  // decided, and anything else is refused there (approval_reused).
   if (status !== 'APPROVED' && status !== 'CONSUMED')
     return refused('action_approval.not_approved', `This request is ${status}, not APPROVED. Nothing was decided.`, 409);
   if (status === 'APPROVED') {
-    // Say in words when the approval is for something else, before svc-trade refuses it as approval_mismatch.
     const rules = await readVipApplications(ctx, WAITING[kind]);
     if (rules.kind !== 'ok') return rules;
     const trialRules = rules.data.trialRules;

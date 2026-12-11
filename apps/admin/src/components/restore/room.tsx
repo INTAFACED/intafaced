@@ -7,12 +7,6 @@ import type { RefusalView } from '@/lib/refusal-copy';
 import { FinalizeDesk, RecordStamp, StartRun, StepButton } from './actions';
 import '../desk.css';
 
-/**
- * The joint restore desk. Every part is svc-ops's own answer; a part that failed says why and shows no rows, so a down service never
- * reads as an empty list. svc-ops probes the archive; when it cannot be read or does not answer with a backup list, no backup is
- * listed and the reason is shown instead of a guess.
- */
-
 function Failed({ part, testId }: { part: Extract<Part<unknown>, { kind: 'failed' }>; testId: string }) {
   return (
     <div className="adm-callout" data-tone={part.forbidden || part.notBuilt ? 'warn' : 'danger'} role="status" data-testid={testId}>
@@ -112,7 +106,6 @@ function Run({ detail, userId }: { detail: RunDetail; userId: string }) {
   );
 }
 
-/** Why this founder cannot send restore writes from this console: shown before the controls, which still refuse on press. */
 function WritesParked({ writes }: { writes: RefusalView }) {
   return (
     <div className="adm-callout" data-tone="warn" role="status" data-testid="restore-writes-parked">

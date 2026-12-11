@@ -23,17 +23,11 @@ import { catalogCopy as c } from './copy';
 
 const productHref = (id: string) => `/pay/products/${encodeURIComponent(id)}`;
 
-/** A service's answer: done in the kit's hint, refused in its refusal look. */
 const DONE_LOOK = 'lt-hint';
 const REFUSED_LOOK = 'lt-refusal';
 
-/**
- * `/pay/products` and `/pay/products/:productId` on the record-list template (J-merchant-03 steps 1, 4 and 5): the
- * catalogue with its filters, or one product's own page. Every role reads; the page gates adding.
- */
 export function ProductsRoom({ portal, productId }: { portal: PortalApi; productId?: string }) {
   const { access, can } = useMerchantAccess();
-  // Until the business is known (and the person may read products), the template draws its own loading, refusal and role states.
   if (access.status !== 'ready' || !can('products.read')) return <RecordListRoom need="products.read">{() => ({})}</RecordListRoom>;
   if (productId)
     return (
@@ -56,7 +50,6 @@ const addButtons = (label: string, importLabel: string, mode: Mode) => (
   </div>
 );
 
-/** The regions of the products list for the record-list template. */
 function useProductSlots(portal: PortalApi): RecordListSlots {
   const { t } = c.useCopy();
   const may = useMayAddProducts();
@@ -127,7 +120,6 @@ function useProductSlots(portal: PortalApi): RecordListSlots {
   };
 }
 
-/** An empty active list: "No products yet" only when nothing is archived either. */
 function EmptyActive({ portal, mode, add }: { portal: PortalApi; mode: Mode; add: ReturnType<typeof addButtons> | undefined }) {
   const { t } = c.useCopy();
   const may = useMayAddProducts();
@@ -242,11 +234,6 @@ function ProductDetail({ portal, productId }: { portal: PortalApi; productId: st
   );
 }
 
-/**
- * Archive, unarchive or delete a product (M-adv-payments-core-20). Archiving is undone by Unarchive. Deleting asks once
- * more, and the service refuses it for a product that has any price (`pay.product_has_prices`), so a product a
- * subscription or a document names is archived instead.
- */
 function ProductActions({
   portal,
   product,

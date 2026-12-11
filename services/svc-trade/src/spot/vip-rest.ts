@@ -27,7 +27,7 @@ import { privateRead, privateWrite } from '../route-inventory.js';
 export const VIP_APPLICATIONS_PATH = '/api/v1/vip/applications';
 
 /** The largest body the route reads: the largest proof the owner may allow, base64-encoded, and the fields around it. */
-export const VIP_APPLICATION_BODY_LIMIT = Math.ceil(VIP_PROOF_MAX_BYTES_CEILING / 3) * 4 + 16 * 1024;
+const VIP_APPLICATION_BODY_LIMIT = Math.ceil(VIP_PROOF_MAX_BYTES_CEILING / 3) * 4 + 16 * 1024;
 
 const bodySchema = z
   .object({

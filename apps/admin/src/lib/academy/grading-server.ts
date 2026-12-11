@@ -24,11 +24,6 @@ import {
   ACADEMY_ADMIN_BULK_GRADE,
 } from '@intafaced/contracts/academy-admin-records';
 
-/**
- * One assignment's grading queue as the signed-in founder (AC-assignments-02). svc-academy shows learners under aliases,
- * holds the grader lease and records the founder from their own token on every grade. No money moves.
- */
-
 const ACADEMY: PartLabels = {
   service: 'svc-academy',
   forbiddenMessage:
@@ -83,7 +78,6 @@ function reply(
   }
 }
 
-/** What the founder sent, checked as svc-academy checks it, so a form mistake is named before anything is sent. */
 const OPS = {
   open: {
     schema: academyOpenGradingInputSchema,

@@ -1,11 +1,9 @@
 import { opsAlertDetailSchema, type OpsAlertDetail } from '@intafaced/contracts/ops-reconciliation-alerts';
 
-/** One finance alert as svc-ops answers it, for route and hash tests. TEST figures only. */
 const FOUNDER = '11111111-1111-4111-8111-111111111111';
 export const ALERT = '22222222-2222-4222-8222-222222222222';
 const T = '2026-10-29T12:00:00.000Z';
 
-/** A treasury credential shaped like a signed token naming its holder (the console reads only the middle part). */
 export const treasuryToken = (holder: string): string => `h.${Buffer.from(JSON.stringify({ userId: holder })).toString('base64url')}.s`;
 
 export function alertDetail(alert: Record<string, unknown> = {}): OpsAlertDetail {

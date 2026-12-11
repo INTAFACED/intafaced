@@ -1,8 +1,3 @@
-/**
- * The workbench's charts: one, two or four, each a full market chart widget, with dragged borders, one chart maximised
- * on Alt+Enter, and sync by colour group (symbol and interval follow through the settings; crosshair and date range
- * follow through the charts themselves). The first chart is the address's market and the workbench's own setting.
- */
 import { useCallback, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react';
 import { useChartMoves } from '../../../shared/chart-moves';
 import { useEventListener } from '../../../shared/outside';
@@ -54,7 +49,6 @@ const LAYOUT_LABEL = {
 const GROUP_LABEL = { blue: 'Group blue', green: 'Group green', orange: 'Group orange' } as const;
 const SYNC_LABEL = { symbol: 'Sync symbol', interval: 'Sync interval', crosshair: 'Sync crosshair', range: 'Sync range' } as const;
 
-/** Every key the workbench binds, in the order the help list shows them. The help list is built from this table. */
 const SHORTCUTS = [
   { keys: 'Alt+Enter', action: 'Key maximise' },
   { keys: 'Alt+1 … Alt+6', action: 'Key style' },
@@ -76,7 +70,6 @@ interface GridProps {
   setMode: (mode: ChartStyle) => void;
   setScheme: (scheme: ColourScheme) => void;
   openSocket?: WidgetProps['openSocket'];
-  /** Add-ons on the first chart only (the workbench's drawings): the chart's host and the bars it draws. */
   mainAddons?: WidgetProps['addons'];
 }
 
@@ -87,7 +80,6 @@ export function ChartGrid({ market, markets, workbench, setting, setInterval, se
   const { t } = chartsCopy.useCopy();
   const { userId } = useSession();
   const [grid, setGrid] = useDeviceSetting<GridSetting>(gridKey(userId, workbench), DEFAULT_GRID, isGridSetting);
-  // The object tree's indicator slot, filled by the main chart's studies bar.
   const [treeSlot, setTreeSlot] = useState<HTMLElement | null>(null);
   const source = useChartSource();
   const engineOwner = useChartOwnerValues(market.symbol, source.kind === 'engine');
@@ -99,8 +91,6 @@ export function ChartGrid({ market, markets, workbench, setting, setInterval, se
   const [maximised, setMaximised] = useState<number | null>(null);
   const [help, setHelp] = useState(false);
   const [commands, setCommands] = useState<Record<number, { kind: 'replay'; nonce: number }>>({});
-  // A study added to one sync group goes to every chart in it. The latest command of each group is kept until the next
-  // one, so a chart whose studies bar mounts later still applies it. `applied` is the nonce each grid slot has applied.
   const [groupCommands, setGroupCommands] = useState<GroupCommands>({});
   const commandSeq = useRef(0);
   const applied = useRef<Record<number, number>>({});
@@ -109,7 +99,6 @@ export function ChartGrid({ market, markets, workbench, setting, setInterval, se
     const nonce = commandSeq.current;
     setGroupCommands((now) => ({ ...now, [group]: { kind, nonce } }));
   }, []);
-  // The first chart's colour group is kept beside the grid (its market and interval are the workbench's own).
   const [firstTag, setFirstTag] = useDeviceSetting<Group | 'none'>(
     `${gridKey(userId, workbench)}:first`,
     'blue',
@@ -120,9 +109,7 @@ export function ChartGrid({ market, markets, workbench, setting, setInterval, se
     [market.symbol, setting.interval, setting.mode, firstTag],
   );
 
-  // A stored layout is shown only once the limit is read and allows it. Otherwise one chart shows, and the note says why.
   const layout: LayoutId = reasonFor(grid.layout, limit) === null ? grid.layout : 'single';
-  // A refusal belongs to the limit it was read against: a new limit clears it.
   const [refusedFor, setRefusedFor] = useState(limitKey);
   if (refusedFor !== limitKey) {
     setRefusedFor(limitKey);
@@ -130,10 +117,6 @@ export function ChartGrid({ market, markets, workbench, setting, setInterval, se
   }
   const cells = useMemo(() => cellsFor(layout, first, grid.cells), [layout, first, grid.cells]);
 
-  // A slot that joins a group (or is shown in one for the first time) counts the group's current command as applied, so
-  // it never replays a command issued before it joined. The join is read in the render that shows the slot, so its
-  // studies bar never sees the slot without it. Nonces only grow, so a chart owes a command when its nonce is past both
-  // the one it applied and the one it joined at.
   const [joined, setJoined] = useState<ReadonlyArray<{ group: Group | null; nonce: number }>>([]);
   const slots =
     joined.length === cells.length && cells.every((cell, i) => joined[i]!.group === cell.group)
@@ -154,7 +137,6 @@ export function ChartGrid({ market, markets, workbench, setting, setInterval, se
     setGrid((now) => ({ ...now, layout: next, cells: cellsFor(next, first, now.cells).slice(1) }));
   };
 
-  /** A change on chart `index`: applied there and to the charts that follow it; the first chart's goes to the address. */
   const change = useCallback(
     (index: number, patch: Partial<Pick<CellSetting, 'symbol' | 'interval' | 'mode'>>) => {
       const next = applyChange(cells, index, patch, grid.sync);
@@ -164,11 +146,9 @@ export function ChartGrid({ market, markets, workbench, setting, setInterval, se
       const nextGrid = { ...grid, cells: withVisible(grid.cells, next.slice(1)) };
       setGrid(nextGrid);
       if (head.symbol !== market.symbol) {
-        // The page is remounted for the new market before the stored grid would be written, so write it now.
         try {
           localStorage.setItem(gridKey(userId, workbench), JSON.stringify(nextGrid));
         } catch {
-          /* The grid stays usable without browser storage. */
         }
         navigate(chartsHref(pairOf(head.symbol), { workbench }));
       }
@@ -190,7 +170,6 @@ export function ChartGrid({ market, markets, workbench, setting, setInterval, se
   };
   const setSync = (key: keyof SyncSet, on: boolean) => setGrid((now) => ({ ...now, sync: { ...now.sync, [key]: on } }));
 
-  // Crosshair and date range follow through the charts' own hosts.
   const [hosts, setHosts] = useState<ReadonlyArray<ChartHost | null>>([]);
   const cellEls = useRef<Array<HTMLDivElement | null>>([]);
   const onHost = useCallback((index: number, host: ChartHost | null) => {
@@ -202,7 +181,6 @@ export function ChartGrid({ market, markets, workbench, setting, setInterval, se
     });
   }, []);
   const live = hosts.slice(0, cells.length);
-  // One move at a time: a chart told to follow tells its own subscribers, and they must not lead again.
   const syncing = useRef(false);
   const mark = (i: number, name: string, value: string) => {
     const el = cellEls.current[i];
@@ -215,12 +193,9 @@ export function ChartGrid({ market, markets, workbench, setting, setInterval, se
         const host = live[i];
         if (!host) return;
         mark(i, 'crosshair', param.time === undefined ? '' : String(param.time));
-        // The price at the pointer's height, as the library reads it, so a check can compare a placed point with it.
-        // Only over the price pane: a height in an indicator pane is not a price.
         const onPrice = param.paneIndex === undefined || param.paneIndex === host.main.getPane().paneIndex();
         const atPointer = param.point && onPrice ? host.main.coordinateToPrice(param.point.y) : null;
         mark(i, 'crosshairPrice', atPointer === null ? '' : String(atPointer));
-        // The pane under the pointer, and over an indicator pane the value at that height on the pane's own scale.
         const paneIndex = param.paneIndex ?? 0;
         mark(i, 'crosshairPane', param.point ? String(paneIndex) : '');
         const paneSeries = !onPrice && param.point ? host.chart.panes?.()[paneIndex]?.getSeries?.()[0] : undefined;
@@ -234,7 +209,6 @@ export function ChartGrid({ market, markets, workbench, setting, setInterval, se
             if (!other) continue;
             if (param.time === undefined || !param.point) other.chart.clearCrosshairPosition();
             else {
-              // No price at this height on that chart: it takes the time alone, never a price made up.
               const price = other.main.coordinateToPrice(param.point.y);
               if (price !== null) other.chart.setCrosshairPosition(price, param.time, other.main);
             }
@@ -258,9 +232,7 @@ export function ChartGrid({ market, markets, workbench, setting, setInterval, se
     },
   );
 
-  // Dragged borders: the column border and the row border, each between two tracks; a double-click evens them.
   const area = useRef<HTMLDivElement>(null);
-  // The drag in progress, followed on the window until the pointer is let go (or the grid goes).
   const [dragging, setDragging] = useState<{ axis: 'cols' | 'rows'; start: number; span: number; from: readonly number[] } | null>(null);
   const dragWindow = dragging && typeof window !== 'undefined' ? window : null;
   useEventListener<PointerEvent>(dragWindow, 'pointermove', (e) => {
@@ -280,7 +252,6 @@ export function ChartGrid({ market, markets, workbench, setting, setInterval, se
   };
   const even = (axis: 'cols' | 'rows') => () => setGrid((now) => ({ ...now, sizes: { ...now.sizes, [axis]: EVEN_SIZES[axis] } }));
 
-  // The workbench's keys. Off inside text fields; the browser's own keys win.
   const onKey = (event: KeyboardEvent<HTMLDivElement>) => {
     if (help || inField(event.target)) return;
     const cell = (event.target as HTMLElement).closest<HTMLElement>('[data-cell]');
@@ -307,7 +278,6 @@ export function ChartGrid({ market, markets, workbench, setting, setInterval, se
     }
   };
 
-  // The note: a layout just refused, or the stored layout that is shown as one chart instead. Each reason has its code.
   const noted = refused ?? (layout !== grid.layout ? grid.layout : null);
   const reason = noted === null ? null : reasonFor(noted, limit);
   const note: { code?: string; text: string } | null =
@@ -336,7 +306,6 @@ export function ChartGrid({ market, markets, workbench, setting, setInterval, se
   return (
     <div className="cg" onKeyDown={onKey}>
       <div className="cg-bar" role="toolbar" aria-label={t('Grid options')}>
-        {/* The layouts wait for the owner's chart limit; a choice made before it arrives would only be refused. */}
         <Select
           className="cw-select cw-select--inline"
           label={t('Layout')}
@@ -426,8 +395,6 @@ export function ChartGrid({ market, markets, workbench, setting, setInterval, se
                   onHost={(host) => onHost(i, host)}
                   command={commands[i] ?? null}
                   markets={markets}
-                  // A market with no trades draws no chart, but its studies bar stays: each study says what it lacks (a
-                  // tape study: no public trades), so nothing is shown as a value.
                   emptyAddons={() => (
                     <StudiesBar
                       host={null}

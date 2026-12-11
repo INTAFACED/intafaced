@@ -1,8 +1,3 @@
-/**
- * Undo and redo for the drawing document: a bounded stack of whole documents. A step is one committed change (one placed
- * drawing, one drag, one deletion), so undo brings back the drawing with its original points.
- */
-/** The undo depth: a UI default (not a money or owner value). */
 const UNDO_DEPTH = 50;
 
 export interface History<T> {
@@ -13,7 +8,6 @@ export interface History<T> {
 
 export const startHistory = <T>(present: T): History<T> => ({ past: [], present, future: [] });
 
-/** Commit a new present. The previous present is undoable; a commit of an unchanged value is ignored. */
 export function commit<T>(history: History<T>, next: T): History<T> {
   if (Object.is(next, history.present)) return history;
   const past = [...history.past, history.present];

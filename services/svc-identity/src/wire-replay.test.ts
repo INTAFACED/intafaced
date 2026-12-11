@@ -131,44 +131,15 @@ import { registerAffiliateProducerPayout } from './affiliates/producer-payout.js
 import { createNavigatorSessionStore } from './agents/navigator-session-store.js';
 import { registerNavigatorSessionRoutes } from './agents/navigator-session-routes.js';
 
-/**
- * The wire replay for svc-identity: every identity call's current answers, recorded before anyone moves them.
- *
- * `wire-replay.golden.json` and `wire-replay.golden/` hold what svc-identity answered (main 2026-11-19, as it is, bugs
- * included) to a matrix of requests: every procedure of the merged router `index.ts` mounts and every REST route it
- * mounts through an exported register function, six inputs, four callers and each signed service, sent through the
- * production Fastify adapter with `index.ts`'s context, hooks and order. A later move of these calls must answer each one
- * byte for byte the same; a wrong scope, a changed refusal code, a widened input or a reshaped envelope shows here.
- *
- * No database, bus, ledger or partner: every dependency `index.ts` builds before it composes the router is a recording
- * stub that refuses any call with its own name (`replay stub: <name>`), and every service `index.ts` builds inside the
- * composition is the real class over that stub. Settings are parsed by the real parsers from a blank environment (only
- * the secrets the schema requires are set), so every owner value is the blank one. So the recording pins the boundary
- * (who may call, what input is accepted, how each refusal is shaped) and which dependency each accepted call reaches first.
- *
- * `WIRE_REPLAY_WRITE=1` rewrites the recording. Only for a change that is meant to change the wire, named in its PR.
- */
-
-/** The recording's index: who may call each procedure, and the shard files below it. */
 const INDEX = new URL('./wire-replay.golden.json', import.meta.url);
-/**
- * Error replies no longer carry tRPC's stack. Recordings made before that hold `"stack":"<stack>"` in their error bodies;
- * it is dropped on reading, while the live side still turns any stack into `<stack>`, so a stack that comes back fails.
- */
 const RECORDED_STACK = '\\"stack\\":\\"<stack>\\",';
 const GOLDEN = new URL('./wire-replay.golden/', import.meta.url);
-/** One recorded shard in the recording folder. */
 const goldenJson = (name: string) => new URL(`./wire-replay.golden/${name}.json`, import.meta.url);
-/** One review part holds 400 KB and a new file is one hunk, so each recorded file stays under this. */
 const SHARD_BYTES = 350_000;
 const SECRET = 'an-identity-wire-replay-edge-secret-long-enough';
 const INTERNAL = 'an-identity-wire-replay-internal-secret-long-enough';
 const USER = '11111111-1111-4111-8111-111111111111';
 const ID = '22222222-2222-4222-8222-222222222222';
-/**
- * Blank owner settings: nothing set but what the schema refuses to start without, as on a test stack nobody
- * configured. `index.ts` reads APP_ENV raw too, so it is `test` here, the stack the journeys run on.
- */
 const ENV_SOURCE: NodeJS.ProcessEnv = {
   APP_ENV: 'test',
   SERVICE_NAME: 'svc-identity',
@@ -180,7 +151,6 @@ const ENV_SOURCE: NodeJS.ProcessEnv = {
   JWT_REFRESH_SECRET: 'an-identity-wire-replay-refresh-secret-long-enough',
 };
 
-/** `env.ts` parses `process.env` when it is imported: it is imported once, over the blank source alone. */
 async function loadBlankEnv(): Promise<Env> {
   const saved = process.env;
   process.env = { ...ENV_SOURCE };
@@ -193,7 +163,6 @@ async function loadBlankEnv(): Promise<Env> {
 const env = await loadBlankEnv();
 const APP_ENV = ENV_SOURCE.APP_ENV;
 
-/** A dependency nobody wired: any property is another stub, any call refuses with the path it was reached by. */
 function stub(name: string): never {
   const target = function () {};
   return new Proxy(target, {
@@ -210,18 +179,15 @@ function stub(name: string): never {
   }) as never;
 }
 
-/** A stub that answers the named members itself: what the composition reads from it while it is being built. */
 function stubWith(name: string, own: Record<string, unknown>): never {
   const inner = stub(name) as object;
   return new Proxy(inner, { get: (t, prop) => (typeof prop === 'string' && prop in own ? own[prop] : Reflect.get(t, prop)) }) as never;
 }
 
-/** The log `index.ts` hands Fastify's logger to: the replay's app logs nothing. */
 const silentLog = { warn() {} };
 
 export function createReplayIdentityRouter() {
   const sql = stub('sql');
-  // The composition reads the wallet origins and nothing else from `auth` while it is built: the real rule, over blank settings.
   const auth = stubWith('auth', {
     walletConfig: () => ({
       origins: [
@@ -233,7 +199,6 @@ export function createReplayIdentityRouter() {
   });
   const rank = stub('rank');
   const actionApprovals = stub('actionApprovals');
-  // Its keys are read when a token is cut, after the composition: the real ring over blank keys, never refreshed.
   const authKeyRing = new AuthKeyRing(sql, env.JWT_ACCESS_SECRET, parseAuthKeys(env.IDENTITY_AUTH_KEYS), {
     consume: (service, input) => (actionApprovals as { consume: (s: unknown, i: unknown) => never }).consume(service, input),
   });
@@ -293,7 +258,6 @@ export function createReplayIdentityRouter() {
       freeze: stub('freeze'),
       accruals: stub('accruals'),
       accrualTierLaw,
-      // `index.ts` builds the ledger client only with LEDGER_URL; blank, it is undefined.
       ledger: undefined,
       waitlist: stub('waitlist'),
       actionApprovals,
@@ -471,7 +435,6 @@ export function createReplayIdentityRouter() {
   );
 }
 
-/** The request context exactly as `index.ts` builds it, over blank settings. */
 const identityRequestContext = createIdentityRequestContext({
   privateAuthoritySecret: env.IDENTITY_WS_AUTHORITY_SECRET,
   edgeAuthoritySecret: env.IDENTITY_EDGE_AUTHORITY_SECRET,
@@ -486,7 +449,6 @@ const identityRequestContext = createIdentityRequestContext({
   bodyBindMode: 'require',
 });
 
-/** Every REST route `index.ts` mounts through an exported register function, in its order, with its options. */
 function registerRest(app: ReturnType<typeof Fastify>) {
   const sql = stub('sql');
   const auth = stub('auth');
@@ -571,9 +533,7 @@ function registerRest(app: ReturnType<typeof Fastify>) {
   });
 }
 
-/** One app as `index.ts` builds it: the refresh-cookie and request-meta hooks, the REST routes, then the tRPC mount. */
 async function serve(routes: Array<{ method: string; url: string; body: unknown }>) {
-  // Fastify gives each request a counted id; one fixed id keeps an added call from shifting every later answer.
   const app = Fastify({ maxParamLength: 5_000, genReqId: () => 'replay-request' });
   app.addHook('onRoute', (route) => {
     for (const method of [route.method].flat()) {
@@ -582,7 +542,6 @@ async function serve(routes: Array<{ method: string; url: string; body: unknown 
     }
   });
   const refreshCookieOf = installRefreshCookieHooks(app);
-  // `index.ts`'s request-meta hook, as it is there.
   app.addHook('onRequest', (req, _reply, done) => {
     const rawIp = req.headers['x-intafaced-client-ip'] ?? req.headers['x-forwarded-for'] ?? req.headers['x-real-ip'];
     const forwarded = Array.isArray(rawIp) ? rawIp[0] : rawIp;
@@ -644,7 +603,6 @@ interface Caller {
   readonly region: string;
 }
 
-/** Nobody; a signed-in person holding no scope; a fully verified holder of every scope, in a served and an unserved region. */
 const CALLERS: ReadonlyArray<[string, Caller]> = [
   ['anon', { scopes: null, tier: 'none', mfa: false, region: 'DE' }],
   ['no-scope', { scopes: [], tier: 'basic', mfa: false, region: 'DE' }],
@@ -652,7 +610,6 @@ const CALLERS: ReadonlyArray<[string, Caller]> = [
   ['all-US', { scopes: [...SCOPES], tier: 'full', mfa: true, region: 'US' }],
 ];
 
-/** The services that call svc-identity, each calling with a body-bound signature over the shared secret. */
 const SERVICES = [
   'svc-trade',
   'svc-pay',
@@ -668,7 +625,6 @@ const SERVICES = [
 
 type Json = { [k: string]: unknown };
 
-/** Strings tried against a schema's pattern, in order: the first that matches is the sample. */
 const PATTERN_TRIES = [
   '1.50',
   '1',
@@ -685,7 +641,6 @@ const PATTERN_TRIES = [
   '0x' + 'a'.repeat(40),
 ];
 
-/** A plain sample of what an input's own JSON schema asks for. Not always accepted (custom checks are not in the schema): that answer is recorded too. */
 function sample(schema: unknown, depth = 0): unknown {
   if (acceptsAnyJson(schema)) return null;
   if (typeof schema !== 'object' || schema === null || depth > 8) return null;
@@ -724,7 +679,6 @@ function sample(schema: unknown, depth = 0): unknown {
         const re = new RegExp(s.pattern as string, 'u');
         return PATTERN_TRIES.find((t) => re.test(t)) ?? 'x';
       }
-      // A sample says it is a placeholder, so the secret scan never reads a sample `key` as a committed credential.
       const min = typeof s.minLength === 'number' ? s.minLength : 1;
       const max = typeof s.maxLength === 'number' ? s.maxLength : Infinity;
       return 'placeholder'.length <= max ? 'placeholder'.padEnd(min, 'x') : 'x'.repeat(Math.max(1, min));
@@ -746,10 +700,6 @@ function sampleInput(proc: Proc): unknown {
   }
 }
 
-/**
- * The two inputs made from a call's own schema, recorded in the golden file so a changed schema cannot change its own
- * requests. Kept as the JSON text that is sent, byte for byte.
- */
 type Samples = { readonly sample: string; readonly 'sample-nulls': string };
 
 function nulls(valid: unknown): unknown {
@@ -762,7 +712,6 @@ function samplesOf(valid: unknown): Samples {
   return { sample: JSON.stringify(valid ?? null), 'sample-nulls': JSON.stringify(nulls(valid)) };
 }
 
-/** Each call gets: nothing; null; a wrong type; an object missing every field; a sample; the sample with every field null. */
 function inputs(samples: Samples): Array<[string, unknown]> {
   return [
     ['absent', undefined],
@@ -778,16 +727,10 @@ type Answer = { status: number; body: string };
 
 interface Golden {
   readonly callers: unknown;
-  /** The requests made from each call's schema when the recording was written: replayed as they are. */
   readonly inputs: Record<string, Samples>;
-  /** Per call, per `<input> <caller>`: the answer. */
   readonly answers: Record<string, Record<string, Answer>>;
 }
 
-/**
- * The shard a call is kept in: its namespace (`merchantOps`), or for REST its first two fixed path parts
- * (`rest-v1-payments`); `depth` adds one more part when a shard would pass SHARD_BYTES.
- */
 function shardOf(call: string, depth: number): string {
   const rest = /^[A-Z]+ (\/.*)$/.exec(call);
   if (rest)
@@ -801,7 +744,6 @@ function shardOf(call: string, depth: number): string {
   return call.split('.').slice(0, depth).join('.');
 }
 
-/** One shard file: each distinct body once, every answer a status and that body's index. One line per body and per call. */
 function shardText(calls: string[], g: Golden): string {
   const bodies: string[] = [];
   const index = new Map<string, number>();
@@ -823,7 +765,6 @@ function shardText(calls: string[], g: Golden): string {
   ].join('\n');
 }
 
-/** Writes the recording in the repo's own format (the format check reads JSON), each shard under SHARD_BYTES. */
 async function writeGolden(g: Golden) {
   const prettier = await import('prettier');
   const format = async (name: string, text: string) => {
@@ -852,7 +793,6 @@ async function writeGolden(g: Golden) {
 function readGolden(): Golden {
   const index = JSON.parse(readFileSync(INDEX, 'utf8').replaceAll(RECORDED_STACK, '')) as { callers: unknown; shards: string[] };
   const g: Golden = { callers: index.callers, inputs: {}, answers: {} };
-  // A shard the index does not name is a leftover, and fails like a missing one.
   expect(readdirSync(GOLDEN).sort()).toEqual(index.shards.map((s) => `${s}.json`).sort());
   for (const shardName of index.shards) {
     const shard = JSON.parse(readFileSync(goldenJson(shardName), 'utf8').replaceAll(RECORDED_STACK, '')) as {
@@ -880,7 +820,6 @@ async function send(
     headers: payload === undefined ? h : { ...h, 'content-type': 'application/json' },
     ...(payload === undefined ? {} : { payload }),
   });
-  // tRPC's dev stack trace carries file paths and line numbers, which move with any edit.
   return { status: res.statusCode, body: res.body.replace(/"stack":"(?:[^"\\]|\\.)*"/g, '"stack":"<stack>"') };
 }
 
@@ -896,7 +835,6 @@ async function replay(recorded: Golden['inputs'] | null): Promise<Golden> {
     for (const path of Object.keys(procedures).sort()) {
       const proc = procedures[path]!;
       if (proc._def.type === 'subscription') continue;
-      // A call missing from the recording gets samples from its schema; its answers then match no recorded key and fail.
       samples[path] = recorded?.[path] ?? samplesOf(sampleInput(proc));
       const query = proc._def.type === 'query';
       const request = (input: unknown) => ({
@@ -909,7 +847,6 @@ async function replay(recorded: Golden['inputs'] | null): Promise<Golden> {
           const { method, url, payload } = request(input);
           (answers[path] ??= {})[`${inputName} ${callerName}`] = await send(app, method, url, payload, headers(caller));
         }
-      // A procedure that refuses every person as unauthenticated is a service door: each signed service calls it too.
       const personAnswers = Object.entries(answers[path]!).filter(([k]) => / all(-US)?$/.test(k));
       if (personAnswers.every(([, a]) => a.status === 401))
         for (const [inputName, input] of inputs(samples[path]))
@@ -924,7 +861,6 @@ async function replay(recorded: Golden['inputs'] | null): Promise<Golden> {
             );
           }
     }
-    // REST: every route, path parameters filled with one id; a body-taking route gets the same six bodies.
     for (const route of [...routes].sort((a, b) => `${a.url} ${a.method}`.localeCompare(`${b.url} ${b.method}`))) {
       const name = `${route.method} ${route.url}`;
       const url = route.url.replace(/:[A-Za-z]+/g, ID);
@@ -955,8 +891,6 @@ async function replay(recorded: Golden['inputs'] | null): Promise<Golden> {
 }
 
 describe('the wire replay: svc-identity answers every identity call as recorded', () => {
-  // Some answers carry the time (the server clock, a request's deadline): one fixed time keeps them the same on every run.
-  // Shared packages read APP_ENV and a few settings per request: they read the same blank source, whatever runs the test.
   let saved: NodeJS.ProcessEnv;
   beforeEach(() => {
     vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-11-19T00:00:00.000Z') });
@@ -987,10 +921,6 @@ describe('the wire replay: svc-identity answers every identity call as recorded'
   }, 300_000);
 });
 
-/**
- * `jsonValueSchema` (z.json()) as JSON Schema: a choice of every JSON kind. Main had `z.unknown()` there (`{}`), which
- * the sampler read as null; this reads the same, so the replay sends main's request (tooling/codemod/call-records/portable.mjs).
- */
 function acceptsAnyJson(schema: unknown): boolean {
   if (typeof schema !== 'object' || schema === null) return false;
   const options = (schema as { anyOf?: unknown }).anyOf;

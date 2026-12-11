@@ -1,33 +1,10 @@
-/**
- * CLASS B EVENT-WIRING MATRIX — the growth pin.
- *
- * `subscribeNotificationEvents` attaches durable consumers one by one. A casual
- * add is how a dark subject (no publisher, no user id, no product meaning)
- * enters production and either parks forever or fans noise into every inbox.
- *
- * This list is the deliberate surface. Adding a consumer requires changing this
- * matrix AND the attach block in `events.ts`. The pin test fails if they drift.
- *
- * Skipped subjects (documented, not attached) live in SKIPPED_NOTIFY_SUBJECTS.
- * No invented publishers.
- */
-
 export type NotifyConsumerRow = {
-  /** Catalog event name on `@intafaced/events`. */
   readonly event: string;
-  /** JetStream durable consumer name. */
   readonly durable: string;
-  /** Bus subject string (must match the catalog). */
   readonly subject: string;
-  /** One-line product effect for the README matrix. */
   readonly effect: string;
 };
 
-/**
- * Every durable consumer svc-notify attaches today.
- *
- * Order matches `subscribeNotificationEvents` for greppability.
- */
 export const NOTIFY_EVENT_CONSUMERS: readonly NotifyConsumerRow[] = [
   {
     event: 'fillSettled',
@@ -298,7 +275,6 @@ export const NOTIFY_EVENT_CONSUMERS: readonly NotifyConsumerRow[] = [
   },
 ] as const;
 
-/** Catalog subjects we deliberately do not fan out (and why). */
 export const SKIPPED_NOTIFY_SUBJECTS: readonly { readonly event: string; readonly why: string }[] = [
   { event: 'p2pDisputeResolved', why: 'no user ids on payload' },
   { event: 'p2pTradeExpired', why: 'no user ids on payload' },

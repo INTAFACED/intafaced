@@ -1,7 +1,3 @@
-//! `businessBooks.*` (`router/business-books.router.ts`), each answered through the router's guard. Every door is the
-//! signed-in member's; what each may do is their permissions on that business, checked by the service. Nothing here
-//! moves money.
-
 use service_kit::json::Json;
 use service_kit::schema::Value;
 use service_kit::time::{Instant, js_date};
@@ -13,7 +9,6 @@ use crate::errors::{Refusal, to_trpc};
 use crate::transfers::Deps;
 use crate::transfers::step_up::{Binding, Gate, Request, SqlUses};
 
-/// `bookStatementBinding`.
 fn statement_binding(actor: &str, account_id: &str, export_id: &str, range: Range) -> Binding {
     let fields = [
         ("actor", actor.to_owned()),
@@ -29,7 +24,6 @@ fn statement_binding(actor: &str, account_id: &str, export_id: &str, range: Rang
     }
 }
 
-/// `new Date(text)` of a field the input check passed as a datetime.
 fn instant(v: &Value) -> Result<Instant, Refusal> {
     js_date(v.as_str().unwrap_or_default())
         .ok_or_else(|| Refusal::Other("Invalid time value".to_owned()))
@@ -42,7 +36,6 @@ fn range(input: &Value) -> Result<Range, Refusal> {
     })
 }
 
-/// `businessBooks.*`; `None` for a call outside it.
 pub fn answer(d: &Deps<'_>, ctx: &Ctx<'_>) -> Option<Result<Option<Json>, TrpcError>> {
     let out = handle(d, ctx)?;
     Some(out.map(Some).map_err(|r| {
@@ -112,7 +105,6 @@ fn handle(d: &Deps<'_>, ctx: &Ctx<'_>) -> Option<Result<Json, Refusal>> {
                     ));
                 };
                 let binding = statement_binding(user, account_id, text("exportId"), r);
-                // Always required (`index.ts`: `mode: 'required'`), whatever `BANK_STEP_UP_MONEY_OUT` says.
                 Gate {
                     required: true,
                     approvals: d.w.approvals.as_ref(),

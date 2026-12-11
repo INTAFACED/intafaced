@@ -1,8 +1,3 @@
-/**
- * Live HTTP door: worst-case pre-trade risk refuses if buying-power path unset.
- * Live slice stays oms-slice.ts (twap|vwap|pov). This door never slices.
- * router.ts is not recut. Paper stays paper. No invented buying power.
- */
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { refuseUnsetBuyingPower, type OmsBuyingPowerRefusal } from './oms-buying-power.js';
 import { authorizeOmsWriteRequest, type OmsWriteS2s } from './oms-write-hmac.js';
@@ -11,7 +6,6 @@ type OmsBuyingPowerDoorBody = {
   readonly buyingPower?: unknown;
 };
 
-/** Body is unschematized JSON. buyingPower stays unknown until the ledger parse. */
 function buyingPowerDoorBody(raw: unknown): OmsBuyingPowerDoorBody {
   if (raw === null || typeof raw !== 'object' || Array.isArray(raw)) return {};
   const record = raw as Record<string, unknown>;
@@ -34,7 +28,6 @@ export type OmsBuyingPowerDoorDeps = {
   readonly s2s?: OmsWriteS2s;
 };
 
-/** Pure door — tests call this. Missing/blank/invalid buying power refuses. Never slices. */
 function handleOmsBuyingPowerDoor(body: OmsBuyingPowerDoorBody): OmsBuyingPowerDoorResult {
   return refuseUnsetBuyingPower(body.buyingPower);
 }

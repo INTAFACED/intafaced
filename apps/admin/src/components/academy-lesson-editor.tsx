@@ -13,18 +13,8 @@ import { AcademyNav, Failed, Outcome } from '@/components/academy-courses-desk';
 import { move } from '@/components/academy-outline-editor';
 import { explainRefusal } from '@/lib/refusal-copy';
 
-/**
- * LESSON EDITOR (AC-course-structure-03).
- *
- * One outline item's lesson as ordered blocks (text, image, audio, PDF, code). Every save is a new revision; revert
- * copies an older one into a new revision. Learners see only the revision published for the item and keep it while
- * staff edit, until the next publish. Duplicate copies the item and its newest lesson right after it, never a learner
- * record. Blocks are data: addresses are https and nothing typed here runs as code.
- */
-
 const TYPE_WORDS: Record<AcademyLessonBlockType, string> = { text: 'Text', image: 'Image', audio: 'Audio', pdf: 'PDF', code: 'Code' };
 
-/** The editor's working copy: every field a string, so a block can change type without losing what was typed. */
 type Draft = { type: AcademyLessonBlockType; text: string; url: string; words: string; language: string };
 
 const draftOf = (b: AcademyLessonBlock): Draft => {
@@ -41,7 +31,6 @@ const draftOf = (b: AcademyLessonBlock): Draft => {
   }
 };
 
-/** What the service takes for each block type; svc-academy checks it again. */
 const blockOf = (d: Draft): AcademyLessonBlock => {
   switch (d.type) {
     case 'text':
@@ -57,7 +46,6 @@ const blockOf = (d: Draft): AcademyLessonBlock => {
   }
 };
 
-/** A lesson as a learner reads it: text as written, media by its https address, code as code. */
 function Blocks({ blocks, testId }: { blocks: readonly AcademyLessonBlock[]; testId: string }) {
   return (
     <div className="dk-stack" data-testid={testId}>
@@ -70,7 +58,6 @@ function Blocks({ blocks, testId }: { blocks: readonly AcademyLessonBlock[]; tes
               </p>
             );
           case 'image':
-            // An <img>, not next/image: an https address staff typed, shown as it is.
             return <img key={i} src={b.url} alt={b.alt} width={320} referrerPolicy="no-referrer" />;
           case 'audio':
             return (
@@ -218,11 +205,6 @@ const SOURCE_WORDS = {
   assisted: 'accepted from an assistant draft',
 } as const;
 
-/**
- * The authoring assistant: a template draft from the course's own structure, or the model path, which waits for the
- * owner to choose a provider. A draft is shown beside nothing live; only Accept writes a revision, and learners still
- * see the published one until the next publish.
- */
 function AssistantPanel({ lesson, busy, send }: { lesson: AcademyLesson; busy: boolean; send: (body: Record<string, unknown>) => void }) {
   const revision = lesson.revisions[0]?.revision ?? 0;
   const draft = lesson.draft;
@@ -277,10 +259,6 @@ function AssistantPanel({ lesson, busy, send }: { lesson: AcademyLesson; busy: b
   );
 }
 
-/**
- * The Learn hub (AC-articles-01): a lesson learners can read may be the hub's featured article. Withdrawing it from
- * learners takes it off the hub in the same step.
- */
 function LearnHubPanel({ lesson, busy, send }: { lesson: AcademyLesson; busy: boolean; send: (body: Record<string, unknown>) => void }) {
   const [featureWhy, setFeatureWhy] = useState('');
   const [withdrawWhy, setWithdrawWhy] = useState('');
@@ -329,7 +307,6 @@ function LearnHubPanel({ lesson, busy, send }: { lesson: AcademyLesson; busy: bo
   );
 }
 
-/** The import's report: every block svc-academy did not accept, by its place in the file. */
 function ImportReport({ reply }: { reply: LessonDeskReply | null }) {
   if (!reply || reply.ok || !reply.problems) return null;
   return (
@@ -343,10 +320,6 @@ function ImportReport({ reply }: { reply: LessonDeskReply | null }) {
   );
 }
 
-/**
- * A lesson file is checked against the owner's size limit before a byte of it is read or sent; svc-academy checks the
- * size again before parsing it.
- */
 function ImportForm({
   lesson,
   busy,
@@ -358,7 +331,6 @@ function ImportForm({
   onImport: (document: string) => void;
   onRefused: (reply: LessonDeskReply) => void;
 }) {
-  // Read from the input when pressed, so a file chosen before the page was interactive still counts.
   const input = useRef<HTMLInputElement>(null);
   const max = lesson.importMaxBytes;
   const submit = async () => {
@@ -397,9 +369,7 @@ export function AcademyLessonEditor({
   courseId: string;
   itemId: string;
   initial: LessonView | null;
-  /** An assignment item's brief (AC-assignments-01), shown before the lesson. */
   brief?: ReactNode;
-  /** The item's video, captions and handouts (AC-videos-02), shown after the import. */
   files?: ReactNode;
 }) {
   const router = useRouter();
@@ -423,7 +393,6 @@ export function AcademyLessonEditor({
       router.push(`/academy-ops/catalogue/courses/${courseId}/items/${answer.lesson.item.id}`);
       return;
     }
-    // Whatever the answer, the page shows the lesson as svc-academy holds it now.
     await reload();
   };
 

@@ -1,8 +1,3 @@
-/**
- * A changelog notice in the reader's chosen language (J-cex-spot-15 #2): the operator's own text per language, read
- * back in that language and named; a language it lacks reads the source text labelled `en`; the approval binds the
- * translations; and nothing but an offered language other than the source is accepted.
- */
 import { describe, expect, it } from 'vitest';
 import type { ActionApproval, ActionApprovalConsumeInput } from '@intafaced/contracts';
 import { MemoryCommandLog } from '../preferences/account.js';

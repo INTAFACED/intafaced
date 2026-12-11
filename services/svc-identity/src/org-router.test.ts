@@ -192,7 +192,6 @@ describe('org router', () => {
       status: 'pending',
     });
 
-    // Pending invitation grants no seat until C accepts it.
     const unaccepted = await memberC.assertOrgActor({ orgId: ORG_A }).catch((e: unknown) => e);
     expect(codeOf(unaccepted)).toBe('FORBIDDEN');
     expect((await memberC.listOrgInvites()).invites).toMatchObject([{ orgId: ORG_A, orgName: 'A', role: 'trader', invitedBy: A }]);
@@ -356,7 +355,6 @@ describe('org door is mounted', () => {
   it(
     'the booted service mounts the org door with the env DMA law',
     async () => {
-      // A member of ORG_A, as the booted service's database answers it.
       const answer = ({ text }: SqlCall) =>
         /FROM organizations WHERE id/.test(text)
           ? [{ id: ORG_A }]
@@ -369,7 +367,6 @@ describe('org door is mounted', () => {
         const err = await api.createDmaHierarchyProduct({ orgId: ORG_A, kind: 'desk' }).catch((e: unknown) => e);
         return (err as { cause?: { code?: string } }).cause?.code;
       };
-      // Blank law (the env default): the door refuses as unpublished. Published: it gets past the law to the tree refusal.
       expect(await create(undefined)).toBe('identity.dma.hierarchy_law_unset');
       expect(await create(JSON.stringify({ published: true }))).toBe('identity.dma.tree_unbuilt');
     },

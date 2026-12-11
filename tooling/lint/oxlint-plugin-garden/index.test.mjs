@@ -1,6 +1,3 @@
-// The garden rules on planted files: each fires on its weed, names its fix, and stays quiet on the clean form.
-// Runs with every other tooling test (tooling/scripts/tooling-tests.mjs). The root config is read as it is, so a rule
-// switched off or a broken plugin shows here.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
@@ -14,7 +11,6 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
 const OXLINT = join(ROOT, 'node_modules', '.bin', 'oxlint');
 const CONFIG = JSON.parse(readFileSync(join(ROOT, '.oxlintrc.json'), 'utf8'));
 
-/** Lint planted files with the root config (its plugin path made absolute); returns oxlint's unix-format lines. */
 function lint(files) {
   const dir = mkdtempSync(join(tmpdir(), 'garden-'));
   try {
@@ -117,9 +113,6 @@ test(
   },
 );
 
-// ---------------------------------------------------------------------------------------------------------------------
-// The rules that replaced source-reading unit tests, and the two money rules. Each case below is the deleted test's own
-// planted case, so the rule is shown to catch what the test caught.
 import {
   CLAIM_WORDS,
   cataloguePromises,
@@ -233,10 +226,8 @@ test('no-unsealed-claim: the words and cases the deleted marketing-language gate
 });
 
 test('no-unsealed-claim: the words and the seal are the law module’s, and both judge every line alike', async () => {
-  // The law module, imported (tsx runs its source, so no build is needed).
   const law = await tsImport('../../../packages/config/src/marketing-language.ts', import.meta.url);
   assert.deepEqual(CLAIM_WORDS, [...law.MARKETING_BAN_WORDS]);
-  // The rule's message names this seal: it is the law's marker, and the marker silences both.
   assert.equal(law.OWNER_SEAL_MARKER, 'OWNER-SEAL(§8.9)');
   assert.deepEqual(unsealedClaims(`Guaranteed yield ${law.OWNER_SEAL_MARKER}`), []);
   assert.deepEqual(unsealedClaims('Guaranteed yield', `// ${law.OWNER_SEAL_MARKER}`), []);
@@ -286,7 +277,6 @@ test('no-promise-copy: every promise the deleted copy-promises test planted is c
     "  addressBlocked: 'Une adresse ne peut être affichée qu’une fois la conservation connectée. D’ici là, rien.',",
   ])
     assert.notEqual(cataloguePromises(bad).length, 0, bad);
-  // The allowed phrase is cut out of the line, so a second promise beside it still fails.
   assert.equal(cataloguePromises("  a: 'Not chosen yet. Bill pay isn’t connected yet.',").length, 1);
   assert.deepEqual(cataloguePromises("  a: 'Not chosen yet',"), []);
   assert.deepEqual(cataloguePromises("  empty: 'No trades yet',"), []);
@@ -342,23 +332,19 @@ test('no-hand-schema: each hand declaration fails on its own, beside a contracts
   const f = 'apps/customer/src/features/x/api.ts';
   const reads = `export const read = (api) => api.query('x', 'y', undefined, s);\n`;
   const lines = (text) => lint({ [f]: text }).filter((l) => l.includes('garden(no-hand-schema)'));
-  // The deleted test's case: one hand schema in a file that calls the API, reported on its line, naming the fix.
   const one = lines(`import { z } from 'zod';\nconst s = z.object({ a: z.string() });\n${reads}`);
   assert.equal(one.length, 1, one.join('\n'));
   assert.ok(one[0].startsWith(`${f}:2:`) && one[0].includes('@intafaced/contracts'), one[0]);
-  // The first escape: an unrelated contracts import used to excuse the whole file.
   const beside = lines(
     `import { z } from 'zod';\nimport { rankStateSchema } from '@intafaced/contracts/identity';\n` +
       `export const rank = rankStateSchema.pick({ rank: true });\nconst s = z.object({ a: z.string() });\n${reads}`,
   );
   assert.equal(beside.length, 1, `a hand schema beside a contracts import still fails: ${beside.join('\n')}`);
   assert.ok(beside[0].startsWith(`${f}:4:`), beside[0]);
-  // The second escape: a `hand-declared-ok:` comment used to excuse the whole file.
   const excused = lines(
     `// hand-declared-ok: svc-x has no schema in packages/contracts\nimport { z } from 'zod';\nconst s = z.object({});\n${reads}`,
   );
   assert.equal(excused.length, 1, `the old exemption comment excuses nothing: ${excused.join('\n')}`);
-  // Each outermost declaration counts once; one nested inside another is part of it.
   const many = lines(
     `import { z } from 'zod';\nconst s = z.object({ a: z.object({ b: z.string() }) });\n` +
       `const t = z.array(z.object({ c: z.string() }));\nconst u = z.discriminatedUnion('k', [z.object({ k: z.literal('a') })]);\n${reads}`,
@@ -368,7 +354,6 @@ test('no-hand-schema: each hand declaration fails on its own, beside a contracts
     ['2', '3', '4'],
     many.join('\n'),
   );
-  // Narrowing a contracts schema declares nothing.
   assert.deepEqual(
     lines(`import { rankStateSchema } from '@intafaced/contracts/identity';\nconst s = rankStateSchema.extend({});\n${reads}`),
     [],
@@ -422,7 +407,6 @@ test('no-screen-literal: the deleted test’s cases', skip, () => {
   assert.deepEqual(lit(`const A = () => <p>Send money now</p>;\n`, 'apps/customer/src/screens/x/Room.test.tsx'), []);
   assert.deepEqual(lit(`const A = () => <p>Send money now</p>;\n`, 'apps/customer/src/features/x/Room.tsx'), []);
   assert.deepEqual(lit(`export const a = 'Send money now';\n`, 'apps/customer/src/screens/x/model.ts'), []);
-  // Through the linter, on the line the words are on even after a multi-line comment.
   const out = lint({ [file]: `/*\n a note\n*/\nexport const A = () => <p>Send money now</p>;\n` });
   assert.ok(
     out.some((l) => l.startsWith(`${file}:4:`) && l.includes('garden(no-screen-literal)')),
@@ -439,7 +423,6 @@ test('own-gap-wording: "not connected" about our own gap fires in the shell copy
     'apps/customer/src/features/cards/copy.ts': "const en = {\n  a: 'The issuer is not connected',\n};\nexport default en;\n",
     'apps/customer/src/features/notifications/screen/alerts-copy.ts':
       "const en = {\n  a: 'Delivery is not connected',\n};\nexport default en;\n",
-    // The folder notifications' screen left: no shell folder now.
     'apps/customer/src/screens/notifications/alerts-copy.ts': "const en = {\n  a: 'Delivery is not connected',\n};\nexport default en;\n",
   });
   assert.ok(
@@ -454,7 +437,6 @@ test('own-gap-wording: "not connected" about our own gap fires in the shell copy
 
 test('no-number-money: a money field accepted as a number and converted fires; a refusal does not', skip, () => {
   const out = lint({
-    // The shape the CI review failed three heads in a row on (services/svc-trade/src/signals/signal-desk.ts).
     'services/svc-x/src/desk.ts':
       "export function read(body: any) {\n  const amount = typeof body.amount === 'number' ? String(body.amount) : body.amount;\n  return amount;\n}\n",
     'services/svc-x/src/if.ts':
@@ -475,12 +457,9 @@ test('no-number-money: a money field accepted as a number and converted fires; a
   assert.ok(!has(out, 'services/svc-x/src/desk.test.ts', 'garden(no-number-money)'), 'tests are not judged');
 });
 
-// What apps/customer/src/{data,features/trade/screen/desk,features/trade/screen/options}/money-paths.test.ts judge, held at the moment of
-// writing, and the customer app beyond.
 test('no-number-money: the customer app never makes money a float, and chartValue() is the one way onto a chart', skip, () => {
   const C = 'apps/customer/src/';
   const out = lint({
-    // #8644's two cases: the chart's float sent as an order's amount, and a money value made a float in shared/.
     [`${C}features/trade/screen/desk/Ticket.tsx`]:
       "import { chartValue } from '../../../shared/chart-value';\nexport const intent = (a: string) => ({ kind: 'place_order', amount: String(chartValue(a)) });\n",
     [`${C}shared/send.ts`]: 'export function amountToSend(amount: string): number {\n  return Number(amount);\n}\n',
@@ -520,13 +499,11 @@ test('no-number-money: the customer app never makes money a float, and chartValu
     [`${C}features/x/rates.ts`]:
       'export const a = (feeBps: string) => Number(feeBps);\nexport const b = (m: { open: boolean }) => Number(m.open);\nexport const c = (ids: string[]) => ids.map(Number);\nexport const d = (ids: string[]) => ids.map((id) => Number(id));\nexport const e = (page: string) => parseInt(page, 10);\n',
     [`${C}data/poll.spec.ts`]: 'export const ms = (s: string) => Number(s);\n',
-    // The folders the scanner tests judged: every float conversion, whatever it is called.
     [`${C}data/poll.ts`]: 'export const ms = (s: string) => Number(s);\n',
     [`${C}data/deep/fixed.ts`]: 'export const f = (n: number) => n.toFixed(2);\n',
     [`${C}features/trade/screen/desk/Book.tsx`]: 'export const n = (s: string) => +s;\n',
     [`${C}features/trade/screen/options/Chain.tsx`]:
       'export const n = (s: string) => new Number(s);\nexport const chartValue = (v: string) => Number(v);\n',
-    // Quiet: the exit itself, chart math on its result, names that are not money, the scanners' own exemptions, prose.
     [`${C}shared/chart-value.ts`]: 'export function chartValue(value: string): number {\n  return Number(value);\n}\n',
     [`${C}features/trade/screen/chart/depth.ts`]:
       "import { chartValue } from '../../../shared/chart-value';\nexport const d = (h: { y(p: number): number }, price: string) => {\n  const y = h.y(chartValue(price));\n  return `M ${y.toFixed(1)}`;\n};\n",
@@ -592,7 +569,6 @@ test('no-number-money: the customer app never makes money a float, and chartValu
 
 test('no-random-request-key: a random key fires directly, in a template and through a const; a held key does not', skip, () => {
   const out = lint({
-    // The shape the CI review failed (apps/customer/src/features/trade/screen/copybots/WebhooksRoom.tsx).
     'apps/customer/src/screens/x/Hooks.tsx':
       'export const create = (api, symbol) => api.mutate({ clientRequestId: `wh-${symbol}-${crypto.randomUUID()}` });\n',
     'services/svc-x/src/a.ts':
@@ -614,7 +590,6 @@ test('no-random-request-key: a random key fires directly, in a template and thro
   assert.ok(!has(out, 'services/svc-x/src/c.ts', 'garden(no-random-request-key)'), out.join('\n'));
 });
 
-// The regex duplicate ratchet's own self-test cases (tooling/ci/boundary-scan.mjs), on the rules that replaced it.
 import { duplicateHits } from './duplicate-rules.js';
 
 test('the duplicate kinds count what the regex ratchet counted, and a hand-written compose slice', () => {
@@ -628,7 +603,6 @@ test('the duplicate kinds count what the regex ratchet counted, and a hand-writt
   assert.deepEqual(n('apps/customer/src/a.ts', 'const SCALE = 10n ** 18n;'), {}, 'apps were never counted');
   assert.deepEqual(n('services/svc-x/src/a.test.ts', 'await fetch(url);'), {}, 'nor tests');
   assert.deepEqual(n('services/svc-x/src/a.ts', '// 10n ** 18n in a comment\nconst a = 1;'), {});
-  // The copied compose slices the shared reader replaced (project-state#2761), tests and apps included.
   const slices = [
     'const m = source.match(/^  svc-bank:\\n(?:.*\\n)*?(?=^  [a-z]|\\Z)/m);',
     'const m = compose.match(/^  admin:\\n(?:.*\\n)*?(?=^  [a-z#]|\\Z)/m);',

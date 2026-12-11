@@ -142,7 +142,6 @@ describe('Account & Info customer copy (#6177)', () => {
     expect(host.querySelector('[data-testid="breaking-changes"]')).toBeNull();
     expect(host.textContent).not.toContain('Retired endpoints');
 
-    // When a breaking change IS published (J-developer-16 #4), it still renders in full.
     fetcher.mockImplementation(async (url: string) => {
       const target = String(url);
       if (target.includes('upcomingChanges')) {
@@ -232,7 +231,6 @@ describe('Account & Info customer copy (#6177)', () => {
     expect(retry).toBeDefined();
     expect(section.querySelector('a[href="/developers/changelog"]')).not.toBeNull();
 
-    // Try again that finds nothing published leaves the page as an empty read does: no section.
     failing = false;
     await act(async () => retry!.click());
     await act(async () => {

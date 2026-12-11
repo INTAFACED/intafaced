@@ -21,13 +21,6 @@ import {
 } from '@intafaced/contracts/bank-cards-disputes-procedures';
 import { localeDateTime } from '@intafaced/i18n/display';
 
-/**
- * A cardholder's own card disputes (J-bank-15; BK-cdisp-01, svc-bank `cards.disputes.*`). Pressing Dispute this charge on
- * a payment opens a form prefilled from it, with the card partner's window and evidence rule and the cases that cannot be
- * disputed. A filed case shows its tracker (each state with its date and who took it), the partner's provisional credit
- * and any reversal as the partner reports them, and the decision with its reason. Nothing here moves money.
- */
-
 type CardRecord = z.infer<typeof cardSchema>;
 type Failed = Extract<ApiResult<unknown>, { ok: false }>;
 

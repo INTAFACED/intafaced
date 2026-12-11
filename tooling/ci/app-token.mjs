@@ -1,14 +1,7 @@
-/**
- * The factory GitHub App's installation tokens, minted in memory from its key (FACTORY_APP_KEY) and narrowed to what a
- * job asks for. journeys-revert.mjs (the revert of a red merge) and journeys-revive.mjs (the held journeys) call
- * `mintToken`; the token is never printed. It moved here from the removed headless builder (factory-builder.mjs).
- */
 import { createSign } from 'node:crypto';
 
-/** The GitHub App intafaced-mac-agents (its client id is not a secret; the key is FACTORY_APP_KEY). */
 export const APP_CLIENT_ID = 'Iv23lihKJK3UhiuiTgLa';
 
-/** GitHub's API root: GITHUB_API_URL, which every Actions job sets, else github.com's (the tests plant a local one). */
 const apiRoot = () => process.env.GITHUB_API_URL || 'https://api.github.com';
 
 function api(token) {
@@ -33,7 +26,6 @@ function api(token) {
   };
 }
 
-/** The App's JWT (RS256, nine minutes, issued a minute back for clock drift), signed with its private key. */
 export function appJwt(pem, now = Date.now(), iss = APP_CLIENT_ID) {
   const part = (o) => Buffer.from(JSON.stringify(o)).toString('base64url');
   const iat = Math.floor(now / 1000) - 60;
@@ -41,7 +33,6 @@ export function appJwt(pem, now = Date.now(), iss = APP_CLIENT_ID) {
   return `${data}.${createSign('RSA-SHA256').update(data).sign(pem, 'base64url')}`;
 }
 
-/** An installation token narrowed to `spec` ({ repositories, permissions }), minted with the App's JWT; never printed. */
 export async function mintToken({ pem, repo, spec, now, apiFor = api }) {
   const app = apiFor(appJwt(pem, now));
   const inst = await app.json(`/repos/${repo}/installation`);

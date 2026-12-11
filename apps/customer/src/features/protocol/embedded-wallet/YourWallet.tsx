@@ -20,13 +20,8 @@ function Problem({ refusal }: { refusal: Refusal }) {
   );
 }
 
-/** `made`: the wallet made here, not one the person brought. */
 export type ConnectedWallet = { address: string; made: boolean; expiresAt: string | null };
 
-/**
- * "Your wallet", the sign-up sheet's last card (J-wallet-22 #1 to #4): make the one wallet with a passkey, or connect the
- * one the person uses (J-wallet-09), then one signature connects it to the venue account. Stands in a `WalletProvider`.
- */
 export function YourWallet({ children }: { children: (connected: ConnectedWallet) => React.ReactNode }) {
   const { t } = embeddedWalletCopy.useCopy();
   const own = useWallet();
@@ -118,7 +113,6 @@ export function YourWallet({ children }: { children: (connected: ConnectedWallet
           block
           onClick={() => {
             setChoosing(true);
-            // One wallet in the browser: there is nothing to choose.
             if (others.length === 1) void own.connect(others[0]!);
           }}
         >
@@ -134,7 +128,6 @@ export function YourWallet({ children }: { children: (connected: ConnectedWallet
   );
 }
 
-/** When the connection ends, as the wallet room says it (J-wallet-09 #2). */
 export function ConnectedUntil({ at }: { at: string }) {
   const { t } = embeddedWalletCopy.useCopy();
   return (

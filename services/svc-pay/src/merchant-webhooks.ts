@@ -21,31 +21,9 @@ import {
 } from './webhook-url-guard.js';
 import { MERCHANT_WEBHOOK_EVENT_TYPES } from '@intafaced/contracts/pay-merchant-ops-procedures';
 
-/**
- * Outbound merchant webhooks — `pay.public-api` step 3.
- *
- * Law: docs/adr/2026-08-07-pay-public-api-law.md §2.4.
- *
- *   · HMAC-SHA256 over `timestamp + "." + raw body` → `X-Intafaced-Signature`
- *     (two comma-separated signatures while a rolled secret's overlap lasts)
- *   · At-least-once; merchants dedupe on `id` (event id)
- *   · Retry on the owner's retry policy; a blank policy sends nothing. A permanently
- *     failing endpoint, or one that answers 410 Gone, is disabled and listed on the
- *     failure dashboard — never silently dropped
- *   · Every attempt is journalled (outcome, response code, time taken)
- *   · Body carries STATE (current payment shape), not instructions
- *
- * Reuses the same `signPayload` the inbound rail path uses so there is one
- * way to get HMAC right. This module does not move value.
- */
-
 export type MerchantWebhookEventType = (typeof MERCHANT_WEBHOOK_EVENT_TYPES)[number];
 
 export type WebhookEndpointStatus = 'active' | 'disabled';
-/**
- * `unknown`: the attempt timed out after the request may have reached the receiver, so whether it arrived is not
- * known. It is tried again only once its lease has passed, never while another worker could still be sending it.
- */
 export type WebhookDeliveryStatus = 'pending' | 'delivered' | 'failed' | 'dead' | 'unknown';
 export type WebhookAttemptOutcome = 'delivered' | 'failed' | 'unknown';
 
@@ -56,13 +34,11 @@ export interface MerchantWebhookEndpoint {
   readonly status: WebhookEndpointStatus;
   readonly disabledReason: string | null;
   readonly consecutiveFailures: number;
-  /** The event types this endpoint subscribed to; an event of any other type writes no delivery for it. */
   readonly eventTypes: readonly MerchantWebhookEventType[];
   readonly createdAt: Date;
   readonly updatedAt: Date;
 }
 
-/** Returned once on create — the only time the signing secret is shown. */
 export interface MerchantWebhookEndpointCreated extends MerchantWebhookEndpoint {
   readonly secret: string;
 }
@@ -83,18 +59,14 @@ export interface MerchantWebhookDelivery {
   readonly deliveredAt: Date | null;
 }
 
-/** A due delivery as the worker holds it: where to send it and which secrets sign it. */
 export interface ClaimedWebhookDelivery extends MerchantWebhookDelivery {
   readonly secret: string;
   readonly url: string;
-  /** The secret a roll replaced, while its overlap lasts (`previousSecretUntil` in the future). */
   readonly previousSecret: string | null;
   readonly previousSecretUntil: Date | null;
-  /** The resend request this attempt answers, if a person asked for it (merchant-ops/webhooks.ts). */
   readonly resendRequestId: string | null;
 }
 
-/** One attempt's journal row. Written in the same statement that records the delivery's new state. */
 export interface WebhookAttempt {
   readonly deliveryId: string;
   readonly merchantId: string;
@@ -107,7 +79,6 @@ export interface WebhookAttempt {
   readonly resendRequestId: string | null;
 }
 
-/** What one attempt leaves on the delivery row. */
 export interface WebhookAttemptResult {
   readonly status: WebhookDeliveryStatus;
   readonly attempts: number;
@@ -123,44 +94,21 @@ export interface PaymentEventNotify {
   readonly payment: PaymentView;
 }
 
-/** Injectable clock + HTTP for tests. */
 export interface MerchantWebhookRuntime {
   readonly now?: () => Date;
-  /**
-   * Opens the connection to an already-vetted address (see webhook-pinned-post.ts).
-   * Replaces `fetch`: `fetch` re-resolves the hostname, which defeats the SSRF guard.
-   */
   readonly transport?: WebhookTransport;
-  /**
-   * DNS for the delivery-time SSRF check. Must return every answer. Default: c-ares with
-   * its own timeout (production) or `dns.lookup` when `allowLocalHttp` (dev/test, so
-   * `localhost` resolves). Either way the call sits inside the delivery deadline.
-   */
   readonly resolver?: WebhookResolver;
-  /**
-   * Permit http and loopback receivers. dev/test only — the service wiring sets
-   * it from an explicit APP_ENV of `dev` or `test`. Default false (production posture).
-   */
   readonly allowLocalHttp?: boolean;
-  /** Consecutive delivery failures before an endpoint is disabled (ADR §2.4). */
   readonly disableAfterFailures?: number;
-  /** Attempts before a delivery is marked `dead`. Defaults to one first attempt plus one per retry in the policy. */
   readonly maxAttempts?: number;
-  /**
-   * The retry policy, an owner value (`PAY_WEBHOOK_RETRY_SCHEDULE_SECONDS`): the wait before each retry, in seconds.
-   * Blank (`null` or absent) sends nothing at all: deliveries wait as `pending` and the dashboard says why. No
-   * schedule is invented here.
-   */
   readonly retryScheduleSeconds?: readonly number[] | null;
 }
 
 const DEFAULT_DISABLE_AFTER = 5;
-/** One deadline per delivery attempt: DNS + connect + response headers, all inside it. */
 const DELIVERY_TIMEOUT_MS = 10_000;
 
 class DeadlineExceeded extends Error {}
 
-/** Rejects with DeadlineExceeded after `ms`; the underlying work is abandoned, not cancelled. */
 function withDeadline<T>(work: Promise<T>, ms: number): Promise<T> {
   return new Promise<T>((resolve, reject) => {
     const timer = setTimeout(() => reject(new DeadlineExceeded('deadline')), Math.max(0, ms));
@@ -177,7 +125,6 @@ function withDeadline<T>(work: Promise<T>, ms: number): Promise<T> {
   });
 }
 
-/** A timed-out POST: the receiver may have taken it, so the outcome is unknown rather than failed. */
 function isTimeout(err: unknown): boolean {
   if (err instanceof DeadlineExceeded) return true;
   const name = (err as { name?: unknown } | null)?.name;
@@ -185,19 +132,9 @@ function isTimeout(err: unknown): boolean {
   return name === 'TimeoutError' || name === 'AbortError' || code === 'ABORT_ERR' || code === 23;
 }
 
-/**
- * How long a worker owns a due row after `claimDue`.
- *
- * claimDue advances `next_attempt_at` into the future so a second replica
- * (FOR UPDATE SKIP LOCKED) will not POST the same delivery while this one is
- * in flight. Crash before the attempt is recorded: the lease expires and
- * another worker retries — at-least-once, never silently dropped. An attempt
- * that ends `unknown` keeps the lease: it is not tried again before it ends.
- */
 export const WEBHOOK_CLAIM_LEASE_MS = 60_000;
 
-/** The disabled reason an endpoint gets when its receiver answers 410 Gone. */
-export const WEBHOOK_GONE_REASON = 'receiver_gone';
+const WEBHOOK_GONE_REASON = 'receiver_gone';
 
 export function eventIdFor(type: MerchantWebhookEventType, payment: PaymentView): string {
   if (type === 'payment.refunded') {
@@ -224,10 +161,6 @@ export function paymentStateBody(payment: PaymentView): Record<string, unknown> 
   };
 }
 
-/**
- * The signed headers. While a rolled secret's overlap lasts, the signature header carries two signatures, the new
- * secret's first, separated by a comma: a receiver holding either secret finds one that matches.
- */
 export function buildSignedHeaders(
   secret: string,
   timestamp: string,
@@ -246,7 +179,6 @@ export function buildSignedHeaders(
 }
 
 function newId(): string {
-  // uuid v4 shape without depending on crypto.randomUUID availability quirks in tests
   const b = randomBytes(16);
   b[6] = (b[6]! & 0x0f) | 0x40;
   b[8] = (b[8]! & 0x3f) | 0x80;
@@ -269,19 +201,14 @@ export interface MerchantWebhookStore {
     url: string;
     secretHash: string;
     secretEncrypted: string;
-    /** Omitted: every public event type. */
     eventTypes?: readonly MerchantWebhookEventType[];
   }): Promise<MerchantWebhookEndpoint>;
   listEndpoints(merchantId: string, opts: { limit: number }): Promise<MerchantWebhookEndpoint[]>;
-  /**
-   * Dispatch fan-out — every active receiver subscribed to `eventType`. Not a client page; never invent a 50-row cut.
-   */
   listActiveEndpoints(merchantId: string, eventType: MerchantWebhookEventType): Promise<MerchantWebhookEndpoint[]>;
   getEndpoint(id: string): Promise<(MerchantWebhookEndpoint & { secret: string }) | null>;
   setEndpointStatus(id: string, status: WebhookEndpointStatus, reason: string | null, consecutiveFailures: number): Promise<void>;
   bumpEndpointFailure(id: string): Promise<number>;
   resetEndpointFailures(id: string): Promise<void>;
-  /** Insert delivery; return null if (endpointId, eventId) already exists. */
   insertDelivery(row: {
     id: string;
     endpointId: string;
@@ -292,7 +219,6 @@ export interface MerchantWebhookStore {
     nextAttemptAt: Date;
   }): Promise<MerchantWebhookDelivery | null>;
   claimDue(limit: number, now: Date): Promise<ClaimedWebhookDelivery[]>;
-  /** The delivery's new state and its attempt's journal row, together. Clears the resend request it answered. */
   finishAttempt(id: string, result: WebhookAttemptResult): Promise<void>;
   listDeliveries(merchantId: string, opts: { status?: WebhookDeliveryStatus; limit: number }): Promise<MerchantWebhookDelivery[]>;
   listAttempts(merchantId: string, deliveryId: string): Promise<WebhookAttempt[]>;
@@ -330,10 +256,8 @@ type MemDelivery = {
   resendRequestId: string | null;
 };
 
-/** The statuses a worker may claim once due. */
 const CLAIMABLE: ReadonlySet<WebhookDeliveryStatus> = new Set(['pending', 'failed', 'unknown']);
 
-/** In-memory store — unit tests / single-process local. Not multi-replica. */
 export class MemoryMerchantWebhookStore implements MerchantWebhookStore {
   readonly endpoints = new Map<string, MemEndpoint>();
   readonly deliveries = new Map<string, MemDelivery>();
@@ -456,7 +380,6 @@ export class MemoryMerchantWebhookStore implements MerchantWebhookStore {
     for (const d of due) {
       const ep = this.endpoints.get(d.endpointId);
       if (!ep || ep.status !== 'active') continue;
-      // Lease: concurrent processDue in the same process will not re-select this row.
       d.nextAttemptAt = leaseUntil;
       out.push({
         ...publicDelivery(d),
@@ -498,7 +421,6 @@ export class MemoryMerchantWebhookStore implements MerchantWebhookStore {
       .sort((a, b) => a.attemptNo - b.attemptNo);
   }
 
-  /** Test seam: a roll with overlap, as merchant-ops `rotateSecret` writes it. */
   rollSecret(id: string, secret: string, overlapUntil: Date | null): void {
     const ep = this.endpoints.get(id);
     if (!ep) return;
@@ -507,7 +429,6 @@ export class MemoryMerchantWebhookStore implements MerchantWebhookStore {
     ep.secret = secret;
   }
 
-  /** Test seam: a resend request, as merchant-ops `retry` writes it. */
   requestResend(deliveryId: string, requestId: string, now: Date): void {
     const d = this.deliveries.get(deliveryId);
     if (!d) return;
@@ -541,11 +462,6 @@ export type WebhookSql = {
   (strings: TemplateStringsArray, ...values: any[]): Promise<readonly any[]>;
 };
 
-/**
- * Durable Postgres store. Secrets are stored as the raw signing secret for the
- * HMAC (same posture as rail webhook secrets in env today — not Class X go-live
- * key custody). Hash is kept for optional rotation audits.
- */
 export class PostgresMerchantWebhookStore implements MerchantWebhookStore {
   constructor(private readonly sql: WebhookSql) {}
 
@@ -655,14 +571,6 @@ export class PostgresMerchantWebhookStore implements MerchantWebhookStore {
   }
 
   async claimDue(limit: number, now: Date): Promise<ClaimedWebhookDelivery[]> {
-    /**
-     * Multi-replica claim (ADR §2.4 at-least-once, never silently dropped).
-     *
-     * CTE selects due rows with FOR UPDATE SKIP LOCKED so two drainers never
-     * POST the same delivery concurrently. Advancing next_attempt_at leases the
-     * row for WEBHOOK_CLAIM_LEASE_MS; a crashed worker's lease expires and
-     * another replica retries. Merchants still dedupe on event id.
-     */
     const leaseUntil = new Date(now.getTime() + WEBHOOK_CLAIM_LEASE_MS).toISOString();
     const nowIso = now.toISOString();
     const rows = (await this.sql`
@@ -712,7 +620,6 @@ export class PostgresMerchantWebhookStore implements MerchantWebhookStore {
 
   async finishAttempt(id: string, result: WebhookAttemptResult): Promise<void> {
     const a = result.attempt;
-    // One statement: the row's new state and its journal line land together or not at all.
     await this.sql`
       WITH updated AS (
         UPDATE pay.merchant_webhook_deliveries
@@ -849,7 +756,6 @@ function mapDelivery(row: DeliveryRow): MerchantWebhookDelivery {
   };
 }
 
-/** What one drain pass did. `paused` names why it sent nothing at all. */
 export interface WebhookDrainResult {
   readonly delivered: number;
   readonly failed: number;
@@ -881,7 +787,6 @@ export class MerchantWebhookService {
     this.disableAfter = runtime.disableAfterFailures ?? DEFAULT_DISABLE_AFTER;
   }
 
-  /** The retry policy this process sends by, or null when the owner has not set one (nothing is sent). */
   get retryPolicy(): readonly number[] | null {
     return this.retrySchedule;
   }
@@ -912,11 +817,6 @@ export class MerchantWebhookService {
     await this.store.setEndpointStatus(endpointId, 'disabled', reason, ep.consecutiveFailures);
   }
 
-  /**
-   * Re-enable a disabled endpoint after the merchant fixes their receiver.
-   * ADR §2.4: permanently failing endpoints are disabled and surfaced — this
-   * is the product path back to active (failure counter resets).
-   */
   async enableEndpoint(merchantId: string, endpointId: string): Promise<MerchantWebhookEndpoint> {
     const ep = await this.store.getEndpoint(endpointId);
     if (!ep || ep.merchantId !== merchantId) {
@@ -931,10 +831,6 @@ export class MerchantWebhookService {
     return publicEp;
   }
 
-  /**
-   * Enqueue one delivery per active endpoint of this merchant that subscribed to the event's type.
-   * Dedup is (endpointId, eventId) — a re-notify of the same logical event is a no-op.
-   */
   async enqueue(event: PaymentEventNotify): Promise<number> {
     const eventId = eventIdFor(event.type, event.payment);
     const createdAt = this.now().toISOString();
@@ -961,7 +857,6 @@ export class MerchantWebhookService {
     return inserted;
   }
 
-  /** Failure dashboard — dead + failed deliveries newest first. */
   async listDeliveries(
     merchantId: string,
     opts: { status?: WebhookDeliveryStatus; limit?: number } = {},
@@ -972,14 +867,6 @@ export class MerchantWebhookService {
     });
   }
 
-  /**
-   * Process due deliveries. Safe to call on an interval from every replica
-   * (Postgres uses SKIP LOCKED; memory store is single-process).
-   *
-   * `limit` is required. Omit used to invent a 25-row drain. Blank refuses.
-   * Owner/drain may pass 25 explicitly. With no retry policy set, nothing is
-   * claimed and nothing is sent (`paused`).
-   */
   async processDue(limit?: number): Promise<WebhookDrainResult> {
     const batch = assertDueWebhookDeliveriesBatchLimit(limit);
     const schedule = this.retrySchedule;
@@ -1008,10 +895,6 @@ export class MerchantWebhookService {
       resendRequestId: item.resendRequestId,
     });
 
-    /**
-     * One attempt that did not deliver: wait the policy's next interval, count it against the endpoint, disable the
-     * endpoint when it is exhausted or gone. Never dropped. An `unknown` outcome is not tried again before its lease ends.
-     */
     const fail = async (
       item: ClaimedWebhookDelivery,
       startedAt: Date,
@@ -1054,8 +937,6 @@ export class MerchantWebhookService {
         continue;
       }
 
-      // SSRF guard, every attempt: the stored URL may predate the guard, and DNS
-      // can change between attempts. The addresses vetted here are the only ones we connect to.
       const deadline = Date.now() + DELIVERY_TIMEOUT_MS;
       let url: URL;
       try {
@@ -1071,7 +952,6 @@ export class MerchantWebhookService {
           deadline - Date.now(),
         );
       } catch (err) {
-        // A hung nameserver is a failure to retry, not a refusal; either way nothing was POSTed.
         await fail(item, startedAt, null, err instanceof DeadlineExceeded ? 'webhook_dns_timeout' : 'webhook_target_not_public');
         continue;
       }
@@ -1090,7 +970,6 @@ export class MerchantWebhookService {
           addresses,
           headers,
           body: rawBody,
-          // Whatever DNS left of the one deadline.
           timeoutMs: Math.max(1, deadline - Date.now()),
         });
       } catch (err) {
@@ -1113,7 +992,6 @@ export class MerchantWebhookService {
         delivered += 1;
         continue;
       }
-      // A redirect is never followed (it would walk past the guard): failure, loudly.
       const err = res.status >= 300 && res.status < 400 ? `webhook_redirect_not_followed (HTTP ${res.status})` : `HTTP ${res.status}`;
       await fail(item, startedAt, res.status, err);
     }

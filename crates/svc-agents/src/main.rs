@@ -1,9 +1,3 @@
-//! The svc-agents process: `svc-agents` serves; `svc-agents migrate [--down]` applies (or reverses) the agents schema's
-//! migrations.
-//!
-//! Serving starts as the TypeScript service's `index.ts` did: the pool, the schema check, the bus, the boot upsert of
-//! the agents' guardrails, the door, then the port, then the timers.
-
 use std::collections::BTreeMap;
 use std::process::ExitCode;
 use std::sync::Arc;
@@ -103,8 +97,6 @@ fn main() -> ExitCode {
     }
 }
 
-/// The bus's lines (`jetstream-bus.ts`): `bus.delivered` for each message handed to its work, a failure that
-/// JetStream delivers again, and `bus.message_abandoned` once `max_deliver` is spent.
 fn bus_report(log: &Logger, spec: &ConsumerSpec, c: Consumed<'_>) {
     let at = |attempt: u64| {
         vec![
@@ -158,11 +150,8 @@ fn bus_report(log: &Logger, spec: &ConsumerSpec, c: Consumed<'_>) {
     }
 }
 
-/// One timer's work, handed in by the slice that ports it.
 type Job<'a> = Box<dyn Fn() -> Result<(), String> + Sync + 'a>;
 
-/// The work each timer runs. Each comes with its slice (`timers::timers` names it); until then the timer does not run,
-/// as it would not in a process without that work.
 fn jobs(door: &AgentsDoor) -> Vec<(&'static str, Job<'_>)> {
     vec![
         (
@@ -193,8 +182,6 @@ fn jobs(door: &AgentsDoor) -> Vec<(&'static str, Job<'_>)> {
                     .map_err(|e| e.to_string())
             }),
         ),
-        // `advanceSessionRuns`, then `publishCompletedRuns` whether or not the advance failed; the timer runs only while
-        // both owner values are set (`timers::timers`).
         (
             "background ticker",
             Box::new(move || {
@@ -216,7 +203,6 @@ fn jobs(door: &AgentsDoor) -> Vec<(&'static str, Job<'_>)> {
                 advanced
             }),
         ),
-        // `runWebhooks.drain()`: every ended run's delivery, posted; one a crash left leased is posted when its lease ends.
         (
             "run webhooks",
             Box::new(move || {
@@ -234,7 +220,6 @@ fn jobs(door: &AgentsDoor) -> Vec<(&'static str, Job<'_>)> {
             "unpublished sweep",
             Box::new(move || svc_agents::own::notices::sweep_unpublished(door)),
         ),
-        // `advanceBackgroundRuns(sql)`: each running background test run re-reads its agent's switches, then steps.
         (
             "own background test runs",
             Box::new(move || {
@@ -244,8 +229,6 @@ fn jobs(door: &AgentsDoor) -> Vec<(&'static str, Job<'_>)> {
                     .map_err(|e| format!("background test runs did not advance: {}", e.message))
             }),
         ),
-        // `tickSchedules(autoRuns, AGENTS_SCHEDULE_WORKERS ?? 1)`: the due-run workers, one tick at a time with the
-        // schedule pass door's (`own::schedule_pass`); a tick skips while the door's runs.
         (
             "schedule workers",
             Box::new(move || door.schedule_pass().tick(door)),
@@ -253,7 +236,6 @@ fn jobs(door: &AgentsDoor) -> Vec<(&'static str, Job<'_>)> {
     ]
 }
 
-/// A record value of the environment (`AGENTS_UPSTREAM_HEADERS`, `AGENTS_UPSTREAM_MODELS`), in its order.
 fn pairs(env: &AgentsEnv, key: &str) -> Vec<(String, String)> {
     match env.get(key) {
         Some(Json::Object(fields)) => fields
@@ -267,7 +249,6 @@ fn pairs(env: &AgentsEnv, key: &str) -> Vec<(String, String)> {
     }
 }
 
-/// `buildPrimaryProvider`: the deterministic mock unless `AGENTS_PROVIDER=upstream`, which needs its address and key.
 fn primary_provider(env: &AgentsEnv, fetch: Arc<dyn Fetch>) -> Result<Arc<dyn Provider>, String> {
     if env.str("AGENTS_PROVIDER") != Some("upstream") {
         return Ok(Arc::new(MockProvider::new(
@@ -321,7 +302,6 @@ fn primary_provider(env: &AgentsEnv, fetch: Arc<dyn Fetch>) -> Result<Arc<dyn Pr
     )))
 }
 
-/// `buildRoutingTable`: unpublished rates stay blank, as the default table's are test placeholders.
 fn routing_table(env: &AgentsEnv) -> Result<RoutingTable, String> {
     match env.str("AGENTS_ROUTING_TABLE").filter(|s| !s.is_empty()) {
         None => Ok(routing::unpriced(&routing::default_table())),
@@ -329,7 +309,6 @@ fn routing_table(env: &AgentsEnv) -> Result<RoutingTable, String> {
     }
 }
 
-/// The gateway slice, from the environment: the primary provider, the configured table, the fee asset and the window.
 fn gateway(env: &AgentsEnv, fetch: Arc<dyn Fetch>) -> Result<GatewaySlice, String> {
     let provider = primary_provider(env, fetch)?;
     Ok(GatewaySlice {
@@ -343,7 +322,6 @@ fn gateway(env: &AgentsEnv, fetch: Arc<dyn Fetch>) -> Result<GatewaySlice, Strin
     })
 }
 
-/// `createEdgeContext`'s service checks: the shared secret when it is long enough, and the keys when S2S is on.
 fn service_auth(env: &AgentsEnv) -> Result<ServiceAuth, String> {
     let str_of = |k: &str| env.str(k).unwrap_or_default().to_owned();
     let keyring = env.str("S2S_KEYRING");
@@ -368,9 +346,6 @@ fn service_auth(env: &AgentsEnv) -> Result<ServiceAuth, String> {
     })
 }
 
-/// The meter as `index.ts` builds it: the ledger client (`LEDGER_URL` is required), how each person pays (svc-bank
-/// while `BANK_URL` is set, else everyone on the ledger charge), the affiliate legs (svc-identity while `IDENTITY_URL`
-/// is set, else none), and the bus; each outside call signed as svc-agents, with its own key when S2S is on.
 fn metering(
     env: &AgentsEnv,
     bus: Arc<JetStream>,
@@ -419,9 +394,6 @@ fn metering(
     Ok(m)
 }
 
-/// The runtime as `index.ts` builds it: a spend gate, the funds read as `teamFunds` over `paymentMethodFunds` (how
-/// each person pays from svc-bank while `BANK_URL` is set, else the ledger's balance; a wallet payment method is read from
-/// the chain under one deadline), the transcript's retention, the overage grace and the tier laws.
 fn runtime(env: &AgentsEnv, fetch: &Arc<dyn Fetch>) -> Result<Runtime, String> {
     let str_of = |k: &str| env.str(k).unwrap_or_default().to_owned();
     let s2s = s2s_from_env(
@@ -460,7 +432,6 @@ fn runtime(env: &AgentsEnv, fetch: &Arc<dyn Fetch>) -> Result<Runtime, String> {
                 signer("svc-ledger"),
                 fetch.clone(),
             )),
-            // Identity's list of a person's linked wallets; unset IDENTITY_URL reads unread.
             wallets: env
                 .str("IDENTITY_URL")
                 .filter(|u| !u.is_empty())
@@ -479,7 +450,6 @@ fn runtime(env: &AgentsEnv, fetch: &Arc<dyn Fetch>) -> Result<Runtime, String> {
         overage_grace: grace,
         tier_laws: parse_tier_laws(env.str("AGENTS_TIER_LAWS"))?,
         navigator: navigator(env, fetch, &signer)?,
-        // `env.IDENTITY_URL ? createIdentitySelfFreezeRead(...) : null`.
         self_freeze: env
             .str("IDENTITY_URL")
             .filter(|u| !u.is_empty())
@@ -493,8 +463,6 @@ fn runtime(env: &AgentsEnv, fetch: &Arc<dyn Fetch>) -> Result<Runtime, String> {
     })
 }
 
-/// The factories' live ports as \`index.ts\` builds them, each outside call signed as svc-agents (with its own key when
-/// S2S is on): svc-trade's tickers and copy leaders while \`TRADE_URL\` is set (with the owner's live leader plane), svc-pay's merchant metrics while \`PAY_URL\` is, and svc-support's desk while \`SUPPORT_URL\` is.
 fn factories(env: &AgentsEnv, fetch: &Arc<dyn Fetch>) -> Result<Factories, String> {
     let url = |k: &str| env.str(k).filter(|u| !u.is_empty());
     let s2s = s2s_from_env(
@@ -539,8 +507,6 @@ fn factories(env: &AgentsEnv, fetch: &Arc<dyn Fetch>) -> Result<Factories, Strin
     })
 }
 
-/// The payment token's chain reader (`index.ts` `paymentChain`): all four owner values, or none, and a wallet payment
-/// method then refuses `payment_token_unset`.
 fn payment_chain(env: &AgentsEnv, fetch: &Arc<dyn Fetch>) -> Option<Arc<dyn ChainBalance>> {
     let rpc_url = env
         .str("AGENTS_PAYMENT_RPC_URL")
@@ -561,9 +527,6 @@ fn payment_chain(env: &AgentsEnv, fetch: &Arc<dyn Fetch>) -> Option<Arc<dyn Chai
     )))
 }
 
-/// The navigator as `index.ts` builds it: svc-trade's public REST while `TRADE_URL` is set, svc-identity's session
-/// read, linked wallets and freeze while `IDENTITY_URL` is set, and the on-chain signer, its sender, the chain and the
-/// market from `AGENTS_NAVIGATOR_ONCHAIN_*`. A malformed market stops the boot.
 fn navigator(
     env: &AgentsEnv,
     fetch: &Arc<dyn Fetch>,
@@ -612,10 +575,6 @@ fn navigator(
     Ok(nav)
 }
 
-/// The door, built once from the environment, with the store, the meter, the gateway and what `/ready` reports.
-/// The advisors' reads (`index.ts`): svc-academy's curriculum when `ACADEMY_URL` is set; the person's balances in
-/// svc-ledger and svc-trade's prices when `TRADE_URL` and `PORTFOLIO_QUOTE_ASSET` are both set; planning switched on
-/// only by `AGENTS_PORTFOLIO_ENABLED`.
 fn advisors(env: &AgentsEnv, fetch: &Arc<dyn Fetch>) -> Result<Advisors, String> {
     let str_of = |k: &str| env.str(k).unwrap_or_default().to_owned();
     let s2s = s2s_from_env(
@@ -662,9 +621,6 @@ fn advisors(env: &AgentsEnv, fetch: &Arc<dyn Fetch>) -> Result<Advisors, String>
     Ok(a)
 }
 
-/// The own agents' templates and owner values, as `index.ts` hands them to `createAgentsRouter`: the support desk
-/// when `SUPPORT_URL` is set (its account read through `IDENTITY_URL`); absent refuses as `index.ts` leaves it unwired.
-/// The owner's freeze is read through the runtime's one reader.
 fn own(env: &AgentsEnv, fetch: &Arc<dyn Fetch>) -> Result<Own, String> {
     let s2s = s2s_from_env(
         env.str("S2S_AUTH_MODE").unwrap_or("off"),
@@ -721,8 +677,6 @@ fn own(env: &AgentsEnv, fetch: &Arc<dyn Fetch>) -> Result<Own, String> {
     })
 }
 
-/// The team's read (`index.ts`): svc-bank's team membership while `BANK_URL` is set, else none, so every team call
-/// refuses `agents.membership_unavailable`.
 fn team(env: &AgentsEnv, fetch: &Arc<dyn Fetch>) -> Result<Team, String> {
     let s2s = s2s_from_env(
         env.str("S2S_AUTH_MODE").unwrap_or("off"),
@@ -762,7 +716,6 @@ fn door(
     fetch: &Arc<dyn Fetch>,
 ) -> Result<AgentsDoor, String> {
     let str_of = |k: &str| env.str(k).unwrap_or_default().to_owned();
-    // The operator desks' owner values; a malformed baseline stops the start.
     let ops = Ops::from_env(
         env.str("AGENTS_LOG_READ_REASONS"),
         env.int("AGENTS_OPS_ACTIONS_LIMIT"),
@@ -826,7 +779,6 @@ fn serve(
     fetch: Arc<dyn Fetch>,
 ) -> Result<(), String> {
     let str_of = |k: &str| env.str(k).unwrap_or_default().to_owned();
-    // The provider and the configured table come before the database, as `index.ts` builds them.
     let gateway = gateway(env, fetch.clone())?;
     let pool_max = usize::try_from(env.int("DATABASE_POOL_MAX").unwrap_or(1)).unwrap_or(1);
     let store = db::open(
@@ -836,7 +788,6 @@ fn serve(
         env.flag("DATABASE_SSL").unwrap_or(false),
     )?;
     boot::check_schema(&store)?;
-    // `JetStreamEventBus.connect({ ..., ownedStreams: ['agents'] })`: a bus that cannot be reached stops the start.
     let bus = JetStream::connect(
         &str_of("NATS_URL"),
         &str_of("SERVICE_NAME"),
@@ -848,8 +799,6 @@ fn serve(
     })
     .map_err(|e| e.0)?;
     let bus = Arc::new(bus);
-    // `subscribeSelfFreezeApplied` and the `fillSettled` trigger consumer: each durable is made, or reconciled, before
-    // the port opens, as `subscribe` awaits it; each pulls on its own connection, so a pull never holds up a publish.
     let consumers = TAKEN
         .iter()
         .map(|taken| {
@@ -864,9 +813,7 @@ fn serve(
         })
         .collect::<Result<Vec<_>, NatsError>>()
         .map_err(|e| e.0)?;
-    // Before the listener opens: `openSession` binds from `agent_definitions`, so a process with no rows 404s every run.
     let boot_agents = boot::boot_agents()?;
-    // The founders' confirmed changes over the configured table (J-agents-20), read before the port opens.
     gateway.refresh(&store).map_err(|e| e.to_string())?;
     let registered = boot::register_agents(&store, &boot_agents).map_err(|e| e.to_string())?;
     let product_agents = readiness::product_agents_registered(&registered);
@@ -893,8 +840,6 @@ fn serve(
         &fetch,
     )?
     .with_factories(factories(env, &fetch)?)
-    // The TEST age door (J-agents-07 #4): open only with `TEST_AGE_DOOR=on` on a dev or test process; anything else
-    // that is not off stops the start.
     .with_test_age(svc_agents::own::test_age::open(
         env.raw
             .get(svc_agents::own::test_age::ENV)
@@ -902,7 +847,6 @@ fn serve(
         env.raw.get("APP_ENV").map(String::as_str),
         env.raw.get("NODE_ENV").map(String::as_str),
     )?)
-    // The due-run workers' ticks: the timer's and the schedule pass door's (J-agents-07 #4), on while the timer runs.
     .with_schedule_pass(SchedulePass::new(
         timers::timers(env)
             .iter()
@@ -910,7 +854,6 @@ fn serve(
             .then(|| timers::schedule_workers(env)),
         Some(log.clone()),
     ))
-    // The run webhooks (J-agents-12 #5). Loopback over http is the URL guard's dev/test hatch only.
     .with_webhooks(RunWebhooks::new(
         matches!(env.str("APP_ENV"), Some("dev" | "test"))
             && env.str("NODE_ENV") != Some("production"),
@@ -980,8 +923,6 @@ fn serve(
                 });
             });
         }
-        // The bus consumers: the owner's own freeze (J-wallet-13 #1), applied once under the freeze's id, and the own
-        // agents' fill triggers, run once under the fill's id. Each delivery is acked only once its work committed.
         for (taken, spec, js) in &consumers {
             let stop = &stop;
             let door = &app.wire;
@@ -1024,7 +965,6 @@ fn serve(
     for (_, _, js) in &consumers {
         js.close();
     }
-    // Draining, not dropping: in-flight requests and timer runs finish before the bus and the pool close.
     drop(server);
     bus.close();
     app.wire.end();

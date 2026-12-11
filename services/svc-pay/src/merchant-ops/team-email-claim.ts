@@ -1,24 +1,3 @@
-/**
- * Bind pending email invites to the confirmed account.
- *
- * Called by svc-identity over service HMAC, not by a merchant session.
- * Identity only calls this after `email_verified_at` is set, and sends the
- * stored mailbox. A missing published lifetime binds nothing. An invite
- * older than that lifetime stays pending.
- *
- * A claim only binds: `user_id` becomes the account and status stays
- * `invited`. The person sees it in myInvitations and accepts with
- * acceptInvite, which is the only way an invitation becomes access.
- * The merchant list keeps the email token (stashed on the label) until then.
- *
- * A `removed` row is never revived. Someone who declined or left is not
- * put back by a later invite. A fresh invited row with that account id is
- * impossible while the removed row holds `(merchant_id, user_id)`, so the
- * claim skips and the email invite stays pending.
- *
- * Lock order matches `TeamService.invite`: merchant row first, then member
- * rows. Claim never holds a member lock while waiting for a merchant lock.
- */
 import type { Sql, TransactionSql } from 'postgres';
 import { MerchantOpsError } from './errors.js';
 import { emailInviteToken, normaliseTeamInviteEmail, publishedTeamEmailInviteTtlMs, stashInviteEmail } from './team-email.js';
@@ -27,7 +6,6 @@ const USER_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-
 
 export interface EmailInviteClaimResult {
   readonly claimed: number;
-  /** Always zero. A claim does not grant access. */
   readonly accepted: number;
 }
 
@@ -73,17 +51,11 @@ export async function claimEmailTeamInvites(
   });
 }
 
-/**
- * True when this invite is now bound to the account and still invited.
- * False leaves the email row untouched.
- */
 async function bindOne(tx: TransactionSql, row: PendingRow, userId: string, token: string): Promise<boolean> {
   const existing = await tx<Array<{ id: string; status: string }>>`
     SELECT id, status FROM pay.merchant_team_members
      WHERE merchant_id = ${row.merchant_id} AND user_id = ${userId}
      FOR UPDATE`;
-  // Active, invited, or removed: do not take over that row. A removed row
-  // cannot be revived, and a second row with the same account id does not fit.
   if (existing[0]) return false;
   const updated = await tx<Array<{ id: string }>>`
     UPDATE pay.merchant_team_members

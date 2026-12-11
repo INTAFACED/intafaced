@@ -1,11 +1,3 @@
-/**
- * Explicit follower flatten (PTX-M26-R05).
- *
- * One door that closes the follower's copy position. Pause / stop / detach
- * never call this — flatten is a separate follower choice, not implied.
- * Missing follow is refused by the caller before this runs.
- * The port submits ordinary reduce-risk orders; this never invents a fill.
- */
 import type { Principal } from '@intafaced/auth';
 import { CopyError } from './errors.js';
 import type { CopyFollow } from './follows.js';
@@ -20,7 +12,6 @@ export const COPY_FLATTEN_REFUSED_RESIDUAL =
 export type FlattenCopyPositionInput = {
   readonly followId: string;
   readonly followerId: string;
-  /** Only find the closes already placed under their business keys; never place one (a replay on a left follow, #6920). */
   readonly lookupOnly?: boolean;
 };
 
@@ -29,18 +20,16 @@ export type FlattenCopyRefuse = 'drift' | 'unavailable' | 'partial';
 export type FlattenCopyPositionResult = {
   readonly orderIds: readonly string[];
   readonly refuse?: FlattenCopyRefuse;
-  /** Lookup only: a leg still held has no close under its business key. */
   readonly unplaced?: boolean;
 };
 
 export type FlattenCopyPositionPort = (principal: Principal, input: FlattenCopyPositionInput) => Promise<FlattenCopyPositionResult>;
 
-export const COPY_FLATTEN_DRIFT_RESIDUAL = 'copy.flatten refuses when the close drifted — never invent a flatten';
+const COPY_FLATTEN_DRIFT_RESIDUAL = 'copy.flatten refuses when the close drifted — never invent a flatten';
 
-export const COPY_FLATTEN_UNAVAILABLE_RESIDUAL = 'copy.flatten refuses when the close is unavailable — never invent a flatten';
+const COPY_FLATTEN_UNAVAILABLE_RESIDUAL = 'copy.flatten refuses when the close is unavailable — never invent a flatten';
 
-export const COPY_FLATTEN_PARTIAL_RESIDUAL =
-  'copy.flatten placed some closes and refused the rest — the follow stays fenced and is not detached';
+const COPY_FLATTEN_PARTIAL_RESIDUAL = 'copy.flatten placed some closes and refused the rest — the follow stays fenced and is not detached';
 
 export type CopyFlattenAck = {
   readonly followId: string;
@@ -53,7 +42,6 @@ export type CopyFlattenAck = {
   readonly orderIds: readonly string[];
 };
 
-/** Same fence as detach — flatten then closes; pause/stop never import this. */
 export function applyCopyFlatten(follow: CopyFollow): CopyFollow {
   return applyCopyDetach(follow);
 }
@@ -71,10 +59,6 @@ export function presentCopyFlattenAck(follow: CopyFollow, orderIds: readonly str
   };
 }
 
-/**
- * The flatten door. Pause/stop/detach must not call this.
- * Unwired port refuses rather than inventing a close.
- */
 export async function flattenFollowerCopyPosition(
   principal: Principal,
   follow: CopyFollow,

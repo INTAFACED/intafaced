@@ -1,6 +1,4 @@
 // @vitest-environment happy-dom
-// The perp desk's ticket takes its size in the base asset or as a value in the quote currency: the review names both, and
-// the base size it names is the one sent, rounded down to the venue's step at the price the order is sent at.
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import type { DeskOrderDefaults } from '@intafaced/contracts/desk-settings-preferences';
@@ -16,7 +14,6 @@ const { ASOF, mockState, preview, bestPrices, run, held } = vi.hoisted(() => ({
   mockState: { markets: [], best: { bid: '89990', ask: '90000' }, unpolled: [] } as {
     markets: VenueMarket[];
     best: { bid: string | null; ask: string | null };
-    /** Contracts whose best-price poll has not answered yet: only the fresh read at review knows their price. */
     unpolled: string[];
   },
   preview: vi.fn(),
@@ -25,10 +22,8 @@ const { ASOF, mockState, preview, bestPrices, run, held } = vi.hoisted(() => ({
   held: { positions: [] as unknown[] },
 }));
 
-// ETH-PERP's book sits far from BTC-PERP's, so a worst price carried over from the other contract shows.
 const bestOf = (symbol: string) => (symbol === 'ETH-PERP' ? { bid: '2999', ask: '3000' } : mockState.best);
 
-// The daily loss limit's read (J-derivatives-35) needs a session, which this desk has none of: the limit reads as off.
 vi.mock('../../risk/daily-loss-source', async (original) => ({
   ...(await original<typeof import('../../risk/daily-loss-source')>()),
   useDailyLoss: () => ({ status: 'empty' }),
@@ -140,7 +135,6 @@ beforeEach(() => {
   held.positions = [];
   preview.mockReset();
   run.mockReset();
-  // The review reads the best price fresh: here it answers as the poll does.
   bestPrices.mockReset();
   bestPrices.mockImplementation(async (symbol: string) => ({
     ok: true,
@@ -185,7 +179,6 @@ function render(orders: DeskOrderDefaults = {}) {
     desk = p;
     return p.ticket;
   };
-  // As /trade/perps draws it (perps/index.tsx): its own desk ticket.
   act(() =>
     mounted.render(
       <DeskViewProvider value={{ hideBalances: false, orders }}>
@@ -219,7 +212,6 @@ async function type(label: string, value: string) {
 async function press(scope: ParentNode, text: string) {
   await act(async () => button(scope, text)!.click());
 }
-/** Chooses the order type from the ticket's Order type list, as a person does. */
 async function chooseType(name: 'Limit' | 'Market') {
   await act(async () => typesGroup().querySelector<HTMLButtonElement>('[role="combobox"]')!.click());
   await act(async () => [...typesGroup().querySelectorAll<HTMLElement>('[role="option"]')].find((o) => o.textContent === name)!.click());

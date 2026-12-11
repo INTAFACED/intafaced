@@ -1,4 +1,3 @@
-// The study layer's honesty rules, with fixed bars. Expected values are worked by hand; see math.test.ts for the formulas.
 import { describe, expect, it } from 'vitest';
 import type { Candle, Loadable } from '../../../../data/types';
 import type { ChartInterval } from '../../../trade';
@@ -73,7 +72,6 @@ describe('blank inputs refuse and never take a default', () => {
 
 describe('moving averages read the source the person chose', () => {
   it('SMA 50 on highs equals the mean of the last 50 highs, shown to the tick', () => {
-    // Highs are 1, 2, ... 200. SMA 50 at bar 49 is (1 + ... + 50) / 50 = 25.5; at bar 199 it is (151 + ... + 200) / 50 = 175.5.
     const bars = Array.from({ length: 200 }, (_, i) => bar(i * MIN, String(i + 1), '0.5', String(i + 1)));
     const s = seriesNamed(run(study('sma', { period: '50', source: 'high' }), context(bars)), 'SMA 50 high');
     expect(s.points[49]).toMatchObject({ value: 25.5, text: '25.50' });
@@ -145,7 +143,6 @@ describe('the tape: volume delta and the profile', () => {
   it('on a market with no trades and so no bars, both tape studies say there is no tape, not only that no bars loaded', () => {
     for (const kind of ['volume-delta', 'volume-profile'] as const)
       expect(run(study(kind), context([], { tape: ready([]) }))).toMatchObject({ status: 'refused', reason: 'noTape' });
-    // A study that reads only the bars still says the bars are missing; Volume says the market has no volume.
     expect(run(study('sma'), context([], { tape: ready([]) }))).toMatchObject({ reason: 'noBars' });
     expect(run(study('volume'), context([]))).toMatchObject({ status: 'refused', reason: 'noVolume' });
   });
@@ -220,7 +217,6 @@ describe('higher-timeframe and levels', () => {
       reason: 'notServed',
       params: { series: 'Funding rate' },
     });
-    // Any other refusal is not "not published": it says the read was refused.
     expect(run(study('funding'), context(bars, { funding: { status: 'refused', code: 'trade.venue_request_invalid' } }))).toMatchObject({
       reason: 'feedRefused',
     });
@@ -228,7 +224,6 @@ describe('higher-timeframe and levels', () => {
 
   it('funding where published: each bar draws the newest rate settled by its close, in percent, and none before the first', () => {
     const hour = 3_600_000;
-    // 15m bars from 00:00 to 02:45; rates settle at 01:00 (0.0000125) and 02:00 (-0.00003).
     const bars = Array.from({ length: 12 }, (_, i) => bar(i * 15 * MIN, '1', '1', '1'));
     const funding = ready({
       perpetual: 'BTC-PERP',
@@ -242,7 +237,6 @@ describe('higher-timeframe and levels', () => {
     const result = run(study('funding'), context(bars, { interval: '15m' as ChartInterval, funding }));
     const line = seriesNamed(result, 'TEST Funding rate BTC-PERP (% per 1h)');
     expect(line.pane).toBe('sub');
-    // The bar 00:45 closes at 01:00, when the first rate settled; the bar 01:45 closes at 02:00.
     expect(line.points.map((p) => p.text)).toEqual([
       null,
       null,
@@ -270,7 +264,6 @@ describe('higher-timeframe and levels', () => {
     const bars = Array.from({ length: 48 }, (_, i) => bar(i * hour, String(101 + i), String(99 + i), String(100 + i)));
     const result = run(study('pivots'), { ...context(bars), interval: '1h' as ChartInterval });
     const p = seriesNamed(result, 'P');
-    // Prior day (the first 24 hours): high 124, low 99, close 123. P = (124 + 99 + 123) / 3.
     expect(p.points[23]?.value).toBeNull();
     expect(p.points[24]?.value).toBeCloseTo(346 / 3, 2);
   });
@@ -312,7 +305,6 @@ describe('the chart as drawn: percent mode, replay, the covered bars and the wei
 
   it('bars covered by the trades count every bar from the first whole bucket on, with or without a print', () => {
     const bars = Array.from({ length: 5 }, (_, i) => bar(i * MIN, '2', '1', '1.5'));
-    // The first print is half way through bar 0, so the tape covers bars 1 to 4 from their open.
     const prints: Print[] = [
       { t: 30_000, side: 'buy', amount: '1', price: '1.5' },
       { t: 2 * MIN + 1, side: 'sell', amount: '1', price: '1.5' },

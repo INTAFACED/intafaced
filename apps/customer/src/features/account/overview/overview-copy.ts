@@ -1,8 +1,6 @@
 import { defineCopy } from '../../../shared/i18n';
 
 // The account overview (intafaced issue 14390, the redesign's S23). English source; curly apostrophes on purpose. Every
-// figure on the page is the venue's own, read from the person's own wallet's venue account, with its time; no venue name is
-// written here, each is the one the venue's status gives.
 export const accountOverviewCopy = defineCopy('customer.account-overview', {
   yourAccount: 'Your account',
   sections: 'Account sections',

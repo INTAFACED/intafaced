@@ -1,14 +1,7 @@
-//! `svc-bank migrate [--down]` (`services/svc-bank/scripts/migrate.ts`): applies every `*.sql` in
-//! `crates/svc-bank/migrations` (the TypeScript service's `drizzle` files, byte for byte, by the same names) in name
-//! order, tracked in `bank.__migrations`, each file once; `--down` reverses the applied ones, latest first. The `bank`
-//! schema comes from the database bootstrap. The files are built into the binary. The runner is the kit's
-//! (`service_kit::migrate`): the TypeScript runner's lines, and each file committed with its record under one lock.
-
 use std::io::Write;
 
 use service_kit::migrate::Migrations;
 
-/// Every migration file, by name, as built into the binary.
 pub const FILES: [(&str, &str); 260] = [
     (
         "0000_bank_init.down.sql",
@@ -1052,17 +1045,14 @@ pub const FILES: [(&str, &str); 260] = [
     ),
 ];
 
-/// The runner's default target when `DATABASE_URL` is unset, as the TypeScript runner's.
 pub const DEFAULT_URL: &str = "postgres://svc_bank:svc_bank@localhost:5433/intafaced";
 
-/// svc-bank's migrations, for the kit's runner.
 pub const MIGRATIONS: Migrations = Migrations {
     schema: "bank",
     files: &FILES,
     default_url: DEFAULT_URL,
 };
 
-/// Runs the migrations against `url`, writing the runner's lines to `out`.
 pub fn run(url: &str, down: bool, out: &mut impl Write) -> Result<(), String> {
     MIGRATIONS.run(url, down, out)
 }

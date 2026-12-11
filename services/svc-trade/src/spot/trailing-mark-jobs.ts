@@ -57,7 +57,7 @@ export interface TrailingMarkJobsHandle {
   stop(): void;
 }
 
-export function publishedTrailingMarkInterval(value: number | null | undefined): number {
+function publishedTrailingMarkInterval(value: number | null | undefined): number {
   if (value === undefined || value === null || !Number.isInteger(value) || value < 1) {
     throw new TrailingMarkJobsUnsetError('trailing mark interval is unset — refuse to invent a tick rate');
   }

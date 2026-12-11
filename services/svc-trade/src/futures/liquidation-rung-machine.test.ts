@@ -1,17 +1,3 @@
-/**
- * A LIQUIDATION RUNG IS A STATE MACHINE ON ONE POSITION ROW.
- *
- * Every test below is a reproduced money defect (or its neighbour) from the
- * review of the first stored-plan attempt. The harness models what the real
- * ledger will soon enforce: a reused idempotency key carrying a DIFFERENT body is
- * refused, so a rung that is re-planned at a new mark wedges instead of
- * silently double-booking.
- *
- * The memory rung store models the SQL store's lock semantic (each of `begin` /
- * `apply` is one atomic step), so interleaved ticks here meet the outcomes
- * Postgres produces; `liquidation-rung-store.pg.test.ts` runs the same laws
- * against a real database.
- */
 import { describe, expect, it } from 'vitest';
 import {
   formatAmount,
@@ -44,7 +30,6 @@ import { postRecipeRequest } from '@intafaced/ledger-client/post-recipe';
 import { futuresLossCall, futuresReleaseCall } from './close-calls.js';
 import type { MemoryLedgerBook } from '@intafaced/ledger-client';
 
-/** The tick's ledger, as this test drives it: its door posts through this `post`. */
 type LedgerWithPost = LiquidationTickDeps['ledger'] & Pick<MemoryLedgerBook, 'post' | 'getTxByKey'>;
 
 const USER = '11111111-1111-4111-8111-111111111111';
@@ -60,11 +45,9 @@ const WIDE_POLICY = {
   maxTrancheBps: 10_000,
 };
 
-/** The posts the door builds for a plan's calls. */
 const built = (plan: RungPlan) => plan.calls.map((c) => postRecipeRequest(c).request);
 const body = (req: PostRequest) => JSON.stringify(req, (_k, v) => (typeof v === 'bigint' ? `${v}n` : v));
 
-/** The ledger's refusal of one first attempt, as the HTTP client stamps it: it proves nothing booked. */
 function firstAttempt<E extends Error>(err: E): E {
   stampPostAttempts(err, 1);
   return err;
@@ -85,7 +68,6 @@ function harness(opts: { insurance?: Amount; pot?: Amount } = {}) {
   };
   const price = { current: '93' };
   const insurance = { available: opts.insurance ?? amt('1000000') };
-  /** The position's collateral pot, as the ledger sees it. */
   const pot = { amount: opts.pot ?? amt('1000000') };
   const posts: PostRequest[] = [];
   const booked = new Map<string, PostRequest>();
@@ -141,7 +123,6 @@ function harness(opts: { insurance?: Amount; pot?: Amount } = {}) {
     ledger: tradeLedgerOver({
       async post(req) {
         await hooks.beforePost?.(req);
-        // The real ledger refuses an insurance leg the fund cannot cover.
         const insuranceLeg = req.entries.find(
           (e) => e.direction === 'credit' && e.account.ownerType === 'house' && e.account.ownerId === 'insurance-fund',
         );
@@ -155,7 +136,6 @@ function harness(opts: { insurance?: Amount; pot?: Amount } = {}) {
             ),
           );
         }
-        // A recipe can only take out of the pot what the pot holds (the real ledger's non-negative CHECK).
         const potTake = req.entries
           .filter((e) => e.direction === 'credit' && e.account.kind === 'collateral')
           .reduce((sum, e) => sum + e.amount, 0n);
@@ -185,7 +165,6 @@ function harness(opts: { insurance?: Amount; pot?: Amount } = {}) {
               : amt('1000000');
         return { account: ref, accountId: 'x', amount };
       },
-      // The production client cannot answer this (services/svc-trade/src/ledger-client.ts). Nothing may ask.
       async getTxByKey() {
         throw new Error('getTxByKey is not exposed over the internal ledger API — query svc-ledger directly');
       },
@@ -205,7 +184,6 @@ function harness(opts: { insurance?: Amount; pot?: Amount } = {}) {
       },
     },
   };
-  /** Total margin the ledger took out of the position's collateral pot. */
   const marginTaken = () =>
     [...booked.values()]
       .filter((p) => p.reason === 'futures.loss.realized')
@@ -229,7 +207,7 @@ describe('rung state machine: one tick, happy path', () => {
     expect(h.lossKeys()).toEqual(['futures.loss:liq:pos-1:rung:rung-1:loss']);
     expect(h.reduces).toHaveLength(1);
     expect(h.rungs.all().map((r) => r.state)).toEqual(['applied']);
-    expect(await h.attempts.isDone('liq:pos-1')).toBe(false); // a partial never claims the lifecycle id
+    expect(await h.attempts.isDone('liq:pos-1')).toBe(false);
   });
 
   it('a closing rung carries the rung id in BOTH keys, closes inside apply, then marks done and announces', async () => {
@@ -265,7 +243,6 @@ describe('probe A: a stale unfinished plan must never cut a healthy position', (
     expect(h.reduces).toHaveLength(1);
     const postsAfterT1 = h.posts.length;
 
-    // The trader tops the position back up to 10 and the mark recovers.
     h.row.size = amt('10');
     h.row.margin = amt('100');
     h.price.current = '97';
@@ -290,15 +267,14 @@ describe('probe A: a stale unfinished plan must never cut a healthy position', (
     await runLiquidationTick(h.deps);
     const firstBodies = h.posts.map(body);
     expect(h.reduces).toHaveLength(0);
-    expect(h.row.size).toBe(amt('10')); // the ledger took margin; the row has not moved
+    expect(h.row.size).toBe(amt('10'));
 
-    h.price.current = '120'; // healthy now — a re-decision would skip and leave the books disagreeing
+    h.price.current = '120';
     const t2 = await runLiquidationTick(h.deps);
     expect(t2.items.map((i) => i.outcome)).toEqual(['partially_liquidated']);
     expect(h.reduces).toHaveLength(1);
-    expect(h.marginTaken()).toBe(amt('100') - h.row.margin); // ledger and row agree
+    expect(h.marginTaken()).toBe(amt('100') - h.row.margin);
     expect(h.lossKeys()).toHaveLength(1);
-    // Nothing re-posted (state was already 'posted'), and in any case never a different body.
     expect(h.posts.map(body)).toEqual(firstBodies);
   });
 
@@ -316,11 +292,11 @@ describe('probe A: a stale unfinished plan must never cut a healthy position', (
     await runLiquidationTick(h.deps);
     expect((await h.rungs.findLive('pos-1'))!.state).toBe('planned');
     const first = h.posts.map(body);
-    h.price.current = '91'; // a plan made fresh at this mark would carry different amounts
+    h.price.current = '91';
     const t2 = await runLiquidationTick(h.deps);
     expect(t2.items[0]!.outcome).toBe('partially_liquidated');
     expect(h.posts.map(body).slice(0, first.length)).toEqual(first);
-    expect(h.posts.length).toBeGreaterThan(first.length); // it did post again, and the ledger accepted it
+    expect(h.posts.length).toBeGreaterThan(first.length);
     expect(h.lossKeys()).toHaveLength(1);
     expect(h.reduces).toHaveLength(1);
   });
@@ -337,7 +313,7 @@ describe('probe A: a stale unfinished plan must never cut a healthy position', (
     expect(planned.state).toBe('planned');
 
     h.hooks.beforePost = undefined;
-    h.price.current = '55'; // a re-plan would change fromInsurance; the stored plan must win
+    h.price.current = '55';
     const t2 = await runLiquidationTick(h.deps);
     expect(t2.items.map((i) => i.outcome)).toEqual(['liquidated']);
     expect(h.row.status).toBe('liquidated');
@@ -350,7 +326,6 @@ describe('probe B: a reduction that moved no row is never success', () => {
   it('a row that cannot be reconciled (no larger than the tranche) abandons the rung, errors loudly, and PARKS the position', async () => {
     const h = harness();
     h.hooks.beforePost = () => {
-      // The trader's own partial close lands while the loss is being booked: what is left is smaller than the tranche.
       h.row.size = amt('0.1');
     };
     const t = await runLiquidationTick(h.deps);
@@ -359,9 +334,8 @@ describe('probe B: a reduction that moved no row is never success', () => {
     expect(t.partial).toBe(0);
     expect(h.reduces).toHaveLength(0);
     expect(h.rungs.all().map((r) => r.state)).toEqual(['abandoned']);
-    expect(h.row.size).toBe(amt('0.1')); // the rung did not touch a row it could not reconcile with
+    expect(h.row.size).toBe(amt('0.1'));
 
-    // The next ticks do not plan the same tranche again: parked, counted, same code every tick.
     h.hooks.beforePost = undefined;
     h.price.current = '91';
     const postsBefore = h.posts.length;
@@ -402,7 +376,7 @@ describe('probe C / E: a stale snapshot and a second replica', () => {
     const keysAfterA = h.lossKeys();
     const marginDrop = amt('100') - h.row.margin;
 
-    h.price.current = '92.5'; // a different mark: a fresh plan would carry different amounts and a different key
+    h.price.current = '92.5';
     const depsB: LiquidationTickDeps = {
       ...h.deps,
       positions: {
@@ -414,7 +388,7 @@ describe('probe C / E: a stale snapshot and a second replica', () => {
     const t = await runLiquidationTick(depsB);
     expect(t.items[0]).toMatchObject({ outcome: 'skipped_changed' });
     expect(h.lossKeys()).toEqual(keysAfterA);
-    expect(h.marginTaken()).toBe(marginDrop); // the ledger took exactly what the row lost
+    expect(h.marginTaken()).toBe(marginDrop);
     expect(h.reduces).toHaveLength(1);
   });
 
@@ -426,7 +400,6 @@ describe('probe C / E: a stale snapshot and a second replica', () => {
     expect(h.marginTaken()).toBe(amt('100') - h.row.margin);
     expect(h.rungs.all()).toHaveLength(1);
     expect(h.rungs.all()[0]!.state).toBe('applied');
-    // Neither replica reported a failure.
     expect(a.errored + b.errored).toBe(0);
   });
 
@@ -440,7 +413,6 @@ describe('probe C / E: a stale snapshot and a second replica', () => {
     expect(t2.items.map((i) => i.outcome)).toEqual(['partially_liquidated']);
     expect(h.lossKeys()).toEqual(['futures.loss:liq:pos-1:rung:rung-1:loss', 'futures.loss:liq:pos-1:rung:rung-2:loss']);
     expect(h.reduces).toHaveLength(2);
-    // The ledger took margin for BOTH rungs, and the row lost the same twice.
     expect(h.marginTaken()).toBe(2n * (amt('100') - h.row.margin));
   });
 });
@@ -460,7 +432,7 @@ describe('probe D: a failed closing rung is replayed, not parked', () => {
     };
     const t1 = await runLiquidationTick(h.deps);
     expect(t1.items[0]!.outcome).toBe('errored');
-    expect(await h.attempts.isDone('liq:pos-1')).toBe(false); // no claim to park behind
+    expect(await h.attempts.isDone('liq:pos-1')).toBe(false);
 
     const t2 = await runLiquidationTick(h.deps);
     expect(t2.items.map((i) => i.outcome)).toEqual(['liquidated']);
@@ -498,7 +470,7 @@ describe('probe F / H: ordinary writers move the row after the loss is booked', 
     expect(t1.items.map((i) => i.outcome)).toEqual(['partially_liquidated']);
     expect(h.rungs.all().map((r) => r.state)).toEqual(['applied']);
     const taken = h.marginTaken();
-    expect(h.row.margin).toBe(amt('150') - taken); // the 50 the trader added is theirs
+    expect(h.row.margin).toBe(amt('150') - taken);
     expect(h.row.size).toBeLessThan(amt('10'));
     expect(h.lossKeys()).toEqual(['futures.loss:liq:pos-1:rung:rung-1:loss']);
   });
@@ -515,7 +487,7 @@ describe('probe F / H: ordinary writers move the row after the loss is booked', 
       return realApply(...args);
     };
     await runLiquidationTick(h.deps);
-    h.row.margin -= amt('1'); // funding
+    h.row.margin -= amt('1');
     const t2 = await runLiquidationTick(h.deps);
     expect(t2.items.map((i) => i.outcome)).toEqual(['partially_liquidated']);
     expect(h.lossKeys()).toHaveLength(1);
@@ -550,7 +522,7 @@ describe('probe F / H: ordinary writers move the row after the loss is booked', 
       outcome: 'liquidated',
       alert: { code: 'trade.liquidation_margin_drift', rungId: 'rung-1', amount: '50' },
     });
-    expect(h.row.status).toBe('liquidated'); // never left open and tradable after the full loss is booked
+    expect(h.row.status).toBe('liquidated');
     expect(h.rungs.all().map((r) => [r.state, r.marginDrift])).toEqual([['applied', amt('50')]]);
     expect(await h.rungs.isParked('pos-1')).toBe(false);
   });
@@ -561,7 +533,7 @@ describe('probe F / H: ordinary writers move the row after the loss is booked', 
     crashFirstApply(h);
     await runLiquidationTick(h.deps);
     const posts = h.posts.length;
-    h.row.margin -= amt('1'); // funding (its own ledger legs are the funding writer's business)
+    h.row.margin -= amt('1');
     const t2 = await runLiquidationTick(h.deps);
     expect(t2.items[0]).toMatchObject({ outcome: 'liquidated', alert: { code: 'trade.liquidation_margin_drift', amount: '-1' } });
     expect(h.row.status).toBe('liquidated');
@@ -574,7 +546,7 @@ describe('probe F / H: ordinary writers move the row after the loss is booked', 
     h.price.current = '60';
     crashFirstApply(h);
     await runLiquidationTick(h.deps);
-    h.row.size = amt('9'); // the trader closed part of it
+    h.row.size = amt('9');
     const t2 = await runLiquidationTick(h.deps);
     expect(t2.items[0]).toMatchObject({ outcome: 'errored', reason: 'trade.liquidation_row_changed_after_post' });
     expect(h.row.status).toBe('open');
@@ -600,7 +572,6 @@ describe('probe F / H: ordinary writers move the row after the loss is booked', 
 });
 
 describe('probe L: the margin release comes up short (the position must never stay open after its loss is booked)', () => {
-  /** A stored closing rung: loss 70 from a 100 margin, release 30 — as the planner would have written it. */
   async function storedRung(h: ReturnType<typeof harness>) {
     const loss = futuresLossCall({
       lossId: 'liq:pos-1:rung:r1:loss',
@@ -638,7 +609,7 @@ describe('probe L: the margin release comes up short (the position must never st
   it('funding took 5 before the release posted: the release is amended to the pot, the row closes, the shortfall is alerted', async () => {
     const h = harness({ pot: amt('95') });
     await storedRung(h);
-    h.row.margin -= amt('5'); // funding took it from the row and the pot
+    h.row.margin -= amt('5');
     const t = await runLiquidationTick(h.deps);
     expect(t.items[0]).toMatchObject({
       outcome: 'liquidated',
@@ -668,7 +639,6 @@ describe('probe L: the margin release comes up short (the position must never st
     let crash = true;
     const real = (h.deps.ledger as LedgerWithPost).post;
     (h.deps.ledger as LedgerWithPost).post = async (req) => {
-      // The amended release is the second attempt at this key; the first (stored) one was refused.
       if (crash && req.idempotencyKey.includes('margin.release') && req.entries[0]!.amount === amt('25')) {
         crash = false;
         throw new Error('died right after amending');
@@ -720,12 +690,11 @@ describe('probe L: the margin release comes up short (the position must never st
   it('a short pot refusing a RETRIED release is not amended: its earlier attempt may still book, so it errors and the rung stays live', async () => {
     const h = harness({ pot: amt('95') });
     await storedRung(h);
-    h.row.margin -= amt('5'); // a real shortfall, the one the amendment exists for
+    h.row.margin -= amt('5');
     let retried = true;
     h.hooks.beforePost = (req) => {
       if (retried && req.idempotencyKey.includes('margin.release')) {
         retried = false;
-        // The release's first attempt is still in flight; the client's retry is refused for funds.
         const err = new InsufficientFundsError('user:position-pot', 'USDT', '30', '25');
         stampPostAttempts(err, 2);
         throw err;
@@ -791,7 +760,6 @@ describe('probes M / N: the pot shrank after planning and the LOSS is refused', 
     const t = await runLiquidationTick(h.deps);
     expect(t.items[0]).toMatchObject({
       outcome: 'liquidated',
-      // The fund paid 1 more than planned because the pot held less: never silent.
       insuranceGrown: { code: 'trade.liquidation_insurance_grown', rungId: 'r1', amount: '1' },
     });
     expect(t.items[0]!.reason).not.toBe('trade.liquidation_insurance_underfunded_on_replay');
@@ -839,7 +807,7 @@ describe('probes M / N: the pot shrank after planning and the LOSS is refused', 
   it('a PARTIAL rung whose pot shrank books the loss for what the pot holds, records the under-booking, and still reduces the row', async () => {
     const h = harness({ pot: amt('30') });
     await store(h, { kind: 'partial', potLeg: '40', sizeClosed: '4' });
-    h.row.margin = amt('30'); // funding took 70
+    h.row.margin = amt('30');
     const t = await runLiquidationTick(h.deps);
     expect(t.items[0]).toMatchObject({
       outcome: 'partially_liquidated',
@@ -849,7 +817,7 @@ describe('probes M / N: the pot shrank after planning and the LOSS is refused', 
     expect(h.row.size).toBe(amt('6'));
     expect(h.row.margin).toBe(0n);
     expect((await h.rungs.all())[0]!.plan.lossShort).toBe(amt('10'));
-    expect(t.items[0]).not.toHaveProperty('insuranceGrown'); // a partial rung never draws on the fund here
+    expect(t.items[0]).not.toHaveProperty('insuranceGrown');
   });
 
   it('a closing rung whose pot did NOT shrink raises no insuranceGrown (the planned insurance leg is not "grown")', async () => {
@@ -882,10 +850,9 @@ describe('probes M / N: the pot shrank after planning and the LOSS is refused', 
 
   it('two workers amend the same rung at once with a moving pot: the compare-and-set lets one win, and only ONE amended body is ever posted', async () => {
     const h = harness({ pot: amt('95') });
-    // Same stored rung as probe L: loss 70, release 30. After the loss the pot holds 25.
     await store(h, { kind: 'closing', potLeg: '70', release: '30' });
     h.row.margin = amt('95');
-    const reads = [amt('25'), amt('20')]; // the pot "moves" between the two workers' reads
+    const reads = [amt('25'), amt('20')];
     h.hooks.balance = (ref) => (ref.kind === 'collateral' ? (reads.shift() ?? amt('25')) : undefined);
     const [a, b] = await Promise.all([runLiquidationTick(h.deps), runLiquidationTick(h.deps)]);
     expect(a.errored + b.errored).toBe(0);
@@ -905,21 +872,19 @@ describe('divergence guard: the plan is taken against min(row margin, ledger pot
     const t = await runLiquidationTick(h.deps);
     expect(divergence(t)).toEqual({ code: 'trade.liquidation_margin_divergence', row: '100', pot: '80' });
     const rung = h.rungs.all()[0]!;
-    // Planned from 80, not 100: the tranche's margin can never exceed what the pot held.
     expect(rung.plan.marginTaken).toBeLessThanOrEqual(amt('80'));
     expect(rung.plan.marginRemaining).toBe(amt('80') - rung.plan.marginTaken);
-    expect(rung.planVersion).toBe(0); // never needed an amendment: the first plan was already payable
+    expect(rung.planVersion).toBe(0);
     expect(h.marginTaken()).toBe(rung.plan.marginTaken);
     expect(h.pot.amount).toBe(amt('80') - rung.plan.marginTaken);
     expect(t.items[0]!.outcome).toBe('partially_liquidated');
     expect(t.items[0]).not.toHaveProperty('lossShort');
-    // The rung's compare-and-set is still the ROW the tick read (100), so it begins and applies.
     expect(rung.fromMargin).toBe(amt('100'));
     expect(rung.state).toBe('applied');
   });
 
   it('the plan differs from the one the row alone would give (the phantom margin is gone)', async () => {
-    const phantom = harness({ pot: amt('1000000') }); // pot above the row: planned from the row's 100
+    const phantom = harness({ pot: amt('1000000') });
     await runLiquidationTick(phantom.deps);
     const guarded = harness({ pot: amt('80') });
     await runLiquidationTick(guarded.deps);
@@ -941,14 +906,14 @@ describe('divergence guard: the plan is taken against min(row margin, ledger pot
 
   it('a gap that leaves the position bankrupt on the pot: the closing rung draws insurance for what the POT cannot cover, and applies', async () => {
     const h = harness({ pot: amt('50') });
-    h.price.current = '60'; // loss 400 on 10 units; row 100 / pot 50
+    h.price.current = '60';
     const t = await runLiquidationTick(h.deps);
     expect(divergence(t)).toEqual({ code: 'trade.liquidation_margin_divergence', row: '100', pot: '50' });
     expect(t.items[0]!.outcome).toBe('liquidated');
     const rung = h.rungs.all()[0]!;
-    expect(rung.plan.marginTaken).toBe(amt('50')); // the pot, not the row's 100
-    expect(rung.planVersion).toBe(0); // planned payable first time, not amended after a refusal
-    expect(rung.plan.fromInsurance).toBeGreaterThan(amt('50')); // the rest of the 400 loss is the insurance leg
+    expect(rung.plan.marginTaken).toBe(amt('50'));
+    expect(rung.planVersion).toBe(0);
+    expect(rung.plan.fromInsurance).toBeGreaterThan(amt('50'));
     expect(h.pot.amount).toBe(0n);
   });
 
@@ -988,7 +953,6 @@ describe('divergence guard: the plan is taken against min(row margin, ledger pot
 });
 
 describe('refused insurance leg on replay (kind-specific): a PARTIAL rung re-amends to pot-only, a CLOSING rung stays live', () => {
-  /** A stored rung whose loss has a 20 pot leg and a 5 insurance leg. A partial rung has none of these today (equity > 0), so it is stored by hand. */
   async function storeRung(h: ReturnType<typeof harness>, kind: 'partial' | 'closing') {
     const r = await h.rungs.begin({
       rungId: 'r1',
@@ -1033,14 +997,13 @@ describe('refused insurance leg on replay (kind-specific): a PARTIAL rung re-ame
     expect((await h.rungs.findLive('pos-1'))!.state).toBe('planned');
 
     h.hooks.beforePost = undefined;
-    h.insurance.available = 0n; // the fund cannot cover the 5 any more
+    h.insurance.available = 0n;
     const t2 = await runLiquidationTick(h.deps);
     expect(t2.items[0]).toMatchObject({
       outcome: 'partially_liquidated',
       lossShort: { code: 'trade.liquidation_loss_short', rungId: 'r1', amount: '5' },
     });
     expect(t2.items[0]!.reason).not.toBe('trade.liquidation_insurance_underfunded_on_replay');
-    // What was booked is the pot leg only, under the same key.
     expect(bookedLoss(h).meta).toMatchObject({ fromMargin: amt('20').toString(), fromInsurance: '0' });
     expect(bookedLoss(h).entries.some((e) => e.account.ownerId === 'insurance-fund')).toBe(false);
     const rung = h.rungs.all()[0]!;
@@ -1060,7 +1023,7 @@ describe('refused insurance leg on replay (kind-specific): a PARTIAL rung re-ame
         throw firstAttempt(new InsufficientFundsError('house:insurance-fund', 'USDT', '5', '4'));
       }
     };
-    const t = await runLiquidationTick(h.deps); // the fund really holds 1_000_000
+    const t = await runLiquidationTick(h.deps);
     expect(t.items[0]).toMatchObject({ outcome: 'errored', reason: 'ledger.insufficient_funds' });
     expect(h.rungs.all()[0]!.plan).toMatchObject({ fromInsurance: amt('5'), lossShort: 0n });
     expect((await h.rungs.findLive('pos-1'))!.state).toBe('planned');
@@ -1084,7 +1047,6 @@ describe('refused insurance leg on replay (kind-specific): a PARTIAL rung re-ame
 });
 
 describe('reconciliation to the ledger: the rungs a tick booked agree with what the ledger holds', () => {
-  /** What the operator queries (runbook 5.1) would return, read off the harness's booked transactions. */
   function ledgerView(h: ReturnType<typeof harness>) {
     const ledgerLossTxs: LedgerLossTx[] = [...h.booked.values()]
       .filter((p) => p.reason === REALIZED_LOSS_REASON)
@@ -1099,8 +1061,8 @@ describe('reconciliation to the ledger: the rungs a tick booked agree with what 
 
   it('a partial rung, then a bankrupt closing rung with an insurance leg: clean', async () => {
     const h = harness();
-    await runLiquidationTick(h.deps); // partial at 93
-    h.price.current = '76'; // a gap inside the breaker that leaves the remainder bankrupt
+    await runLiquidationTick(h.deps);
+    h.price.current = '76';
     await runLiquidationTick(h.deps);
     expect(h.row.status).toBe('liquidated');
     const out = reconcileRungsToLedger({ rungs: h.rungs.all(), ...ledgerView(h) });
@@ -1121,7 +1083,7 @@ describe('reconciliation to the ledger: the rungs a tick booked agree with what 
   it('a loss_short partial (pot shrank) books only the pot leg, and the plan says so: clean', async () => {
     const h = harness();
     h.hooks.beforePost = () => {
-      h.pot.amount = amt('10'); // funding took most of the pot before the loss posted
+      h.pot.amount = amt('10');
       h.hooks.beforePost = undefined;
     };
     const t = await runLiquidationTick(h.deps);
@@ -1183,7 +1145,6 @@ describe('probe G: the production ledger client cannot look keys up', () => {
         },
       },
     };
-    // The live rung is found before anything is decided, whatever the snapshot.
     const t = await runLiquidationTick(loser);
     expect(t.items.map((i) => i.outcome)).toEqual(['liquidated']);
   });
@@ -1211,7 +1172,7 @@ describe('the close announcement is at-least-once', () => {
     expect(t2.errored).toBe(0);
     expect(published).toEqual(['pos-1:liq:pos-1']);
     await runLiquidationTick(h.deps);
-    expect(published).toHaveLength(1); // recorded as announced
+    expect(published).toHaveLength(1);
   });
 
   it('a bus that stays down is reported on its own item every tick', async () => {
@@ -1227,7 +1188,6 @@ describe('the close announcement is at-least-once', () => {
 
   it('a dead bus costs ONE publish attempt per tick however many closes are waiting', async () => {
     const h = harness();
-    // Three applied-but-unannounced closes (the position id is reused by the harness).
     for (let i = 1; i <= 3; i++) {
       h.row.status = 'open';
       h.row.size = amt('10');
@@ -1261,7 +1221,7 @@ describe('the close announcement is at-least-once', () => {
       throw new Error('bus down');
     };
     const t1 = await runLiquidationTick(h.deps);
-    expect(attempts).toBe(1); // not 3
+    expect(attempts).toBe(1);
     expect(t1.items.filter((i) => i.outcome === 'errored')).toHaveLength(1);
     await runLiquidationTick(h.deps);
     expect(attempts).toBe(2);
@@ -1288,7 +1248,7 @@ describe('in-flight rungs from before rung ids', () => {
   it('an existing claim on a still-open position keeps the old behaviour: parked, nothing planned, nothing posted', async () => {
     const h = harness();
     h.price.current = '60';
-    expect(await h.attempts.tryClaim('liq:pos-1')).toBe(true); // the old code claimed, then died
+    expect(await h.attempts.tryClaim('liq:pos-1')).toBe(true);
     const t = await runLiquidationTick(h.deps);
     expect(t.items[0]).toMatchObject({ outcome: 'skipped_already', reason: 'already_done' });
     expect(t.parked).toBe(1);
@@ -1309,7 +1269,7 @@ describe('insurance on a replay', () => {
 
   it('a planned rung whose fund has since drained is errored with the distinct code, loudly, and finishes once the fund is back', async () => {
     const h = harness();
-    h.price.current = '60'; // closing, bankrupt: draws on insurance
+    h.price.current = '60';
     h.hooks.beforePost = () => {
       throw new Error('died before anything booked');
     };
@@ -1319,12 +1279,12 @@ describe('insurance on a replay', () => {
     expect(rung.plan.fromInsurance).toBeGreaterThan(0n);
     h.hooks.beforePost = undefined;
 
-    h.insurance.available = 0n; // the ledger now refuses the insurance leg
+    h.insurance.available = 0n;
     const t2 = await runLiquidationTick(h.deps);
     expect(t2.items[0]).toMatchObject({ outcome: 'errored', reason: 'trade.liquidation_insurance_underfunded_on_replay' });
     expect(t2.errored).toBe(1);
     expect(h.posts).toHaveLength(0);
-    expect(h.row.status).toBe('open'); // still live, retried every tick
+    expect(h.row.status).toBe('open');
 
     h.insurance.available = amt('1000000');
     const t3 = await runLiquidationTick(h.deps);
@@ -1429,7 +1389,6 @@ describe('plan codec', () => {
     expect(back.sizeClosed).toBe(huge);
   });
 
-  /** A plan as a rung stored before rungs kept door calls wrote it: the built bodies, amounts as decimal-integer strings. */
   const storedBodies = (bodies: PostRequest[]) => ({
     recipes: bodies.map((b) => ({ ...b, entries: b.entries.map((e) => ({ ...e, amount: e.amount.toString() })) })),
     sizeClosed: amt('10').toString(),
@@ -1473,14 +1432,9 @@ describe('plan codec', () => {
     const back = decodeRungPlan(JSON.parse(JSON.stringify(storedBodies([loss]))), USER);
     expect(back.calls).toEqual([call]);
     expect(back.bodiesNotCalls).toBeUndefined();
-    // Without the owner the body cannot be named as a call: it refuses for an operator, never replays with a guessed user.
     expect(decodeRungPlan(JSON.parse(JSON.stringify(storedBodies([loss])))).bodiesNotCalls).toEqual([loss.idempotencyKey]);
   });
 
-  /**
-   * The previous release's rung reader: it maps `recipes` unconditionally and posts each body as stored. A rollback onto
-   * that release must read every rung this code writes.
-   */
   const previousReleaseReader = (encoded: {
     recipes: (Omit<PostRequest, 'entries'> & { entries: (Omit<PostRequest['entries'][number], 'amount'> & { amount: string })[] })[];
   }): PostRequest[] => encoded.recipes.map((r) => ({ ...r, entries: r.entries.map((e) => ({ ...e, amount: BigInt(e.amount) })) }));
@@ -1509,7 +1463,6 @@ describe('plan codec', () => {
     };
     const stored = JSON.parse(JSON.stringify(encodeRungPlan(plan)));
     expect(previousReleaseReader(stored).map(body)).toEqual(built(plan).map(body));
-    // And this reader still takes the calls, never re-reading the bodies written beside them.
     expect(decodeRungPlan(stored)).toEqual(plan);
   });
 
@@ -1517,7 +1470,6 @@ describe('plan codec', () => {
     const release = postRecipeRequest(
       futuresReleaseCall({ releaseId: 'rung:r1', positionId: 'pos-1', userId: USER, assetId: 'USDT', amount: amt('30') }),
     ).request;
-    // The credit is not what the debit names: no call to the door builds this body.
     const odd: PostRequest = { ...release, entries: [release.entries[0]!, { ...release.entries[1]!, amount: amt('29') }] };
     const back = decodeRungPlan(JSON.parse(JSON.stringify(storedBodies([odd]))));
     expect(back.calls).toEqual([]);

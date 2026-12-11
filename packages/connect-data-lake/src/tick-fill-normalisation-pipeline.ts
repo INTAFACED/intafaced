@@ -59,7 +59,7 @@ function connectionFor(record: CaptureLakeTickFillWireRecord, options: IngestTic
   return options.connection ?? 'connected';
 }
 
-export function tickObservationFromWireRecord(record: CaptureLakeTickWireRecord, options: IngestTickFillOptions = {}): TickObservation {
+function tickObservationFromWireRecord(record: CaptureLakeTickWireRecord, options: IngestTickFillOptions = {}): TickObservation {
   const connection = connectionFor(record, options);
   if (connection !== 'connected') {
     return { venueId: record.venueId, marketId: marketIdFor(record, options), connection, tick: null };
@@ -76,7 +76,7 @@ export function tickObservationFromWireRecord(record: CaptureLakeTickWireRecord,
   };
 }
 
-export function fillObservationFromWireRecord(record: CaptureLakeFillWireRecord, options: IngestTickFillOptions = {}): FillObservation {
+function fillObservationFromWireRecord(record: CaptureLakeFillWireRecord, options: IngestTickFillOptions = {}): FillObservation {
   const connection = connectionFor(record, options);
   if (connection !== 'connected') {
     return { venueId: record.venueId, marketId: marketIdFor(record, options), connection, fill: null };

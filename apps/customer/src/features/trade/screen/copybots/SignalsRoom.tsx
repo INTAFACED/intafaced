@@ -9,18 +9,9 @@ import { Freshness, InfoNote, RefusalNote } from './parts';
 import { PublishSignalRoom } from './PublishSignalRoom';
 import { roomRefusal } from './refusals';
 
-/**
- * Signals (CB-bots-api-signal-05, -06, -07; J-copy-bots-otc-22). A provider publishes a signal with a fee model, free
- * or a monthly fee; the platform vets the provider once against its criteria (verification level and a record of
- * their own trades) before the first publish. A profit share is refused as forbidden and an automatic recurring
- * subscription as not built, by the service, never hidden here. Archiving withdraws a signal from the list; buyers keep
- * the period they paid for. Earnings are per asset: gross is the sum of sales, net is gross less the house commission,
- * settled at each sale.
- */
 const PUBLISH = '/trade/bots/signals/publish';
 const SIGNALS = '/trade/bots/signals';
 const DAY = 86_400;
-/** The earnings window: every sale from the platform's first day to now. Data, not words. */
 const EARNINGS_FROM = '2000-01-01T00:00:00.000Z';
 
 type T = ReturnType<typeof roomCopy.useCopy>['t'];
@@ -126,7 +117,6 @@ function SignalList() {
 
 function MySignals() {
   const { t } = roomCopy.useCopy();
-  // The session itself, not the context (always present): null until the boot refresh brings a token.
   const { session } = useSession();
   const api = createRoomApi(useApi());
   const mine = useLive((signal) => api.mySignals(signal), `my-signals:${session ? 'in' : 'out'}`, 60_000);
@@ -208,7 +198,6 @@ function MySignals() {
 
 function Earnings() {
   const { t } = roomCopy.useCopy();
-  // The session itself, not the context (always present): null until the boot refresh brings a token.
   const { session } = useSession();
   const api = createRoomApi(useApi());
   const earnings = useLive(

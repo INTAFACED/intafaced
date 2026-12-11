@@ -24,14 +24,6 @@ import { shortId } from '@/lib/desk/desk-model';
 import './desk.css';
 import { formatAsOf, formatWhen } from '@/lib/as-of';
 
-/**
- * PAYMENTS HALTS — stop an operation, or resume it with a second founder.
- *
- * Halting is one founder and immediate: it is the fast stop. Clearing a halt takes two DIFFERENT founders: the first
- * records a proposal (the halt stays on), a different founder confirms it from the pending list below. svc-pay
- * enforces both; this desk shows what svc-pay answered and then reads the halts again, never advancing a state itself.
- */
-
 const SCOPE_LABEL: Record<PayHaltScope, string> = {
   intake: 'Taking payments',
   conversion: 'Converting currency',
@@ -513,7 +505,6 @@ export function PayHaltsDesk({ initial, userId }: { initial: PayHaltsRead | null
     try {
       const result = await postHalt(request);
       setReply(result);
-      // A definite answer ends this attempt. An unknown one keeps the request id, so repeating it is the same request.
       if (result.ok || result.refusal.changed === 'no') {
         setRequestId(newRequestId());
         if (result.ok) {

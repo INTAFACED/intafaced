@@ -1,6 +1,5 @@
 import { uiCopy } from './copy';
 
-/** Where this record leads: its payment, its settlement, its customer. Only links the page can actually follow. */
 export function RelatedLinks({ links }: { links: ReadonlyArray<{ href: string; label: string }> }) {
   const { t } = uiCopy.useCopy();
   if (links.length === 0) return null;

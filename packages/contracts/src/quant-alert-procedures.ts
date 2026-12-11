@@ -3,9 +3,6 @@ import { defineProcedure } from './procedure.js';
 import { quantAccountField as accountField } from './quant-wire.js';
 import { quantAlertCreateInputSchema, quantAlertListSchema, quantAlertSchema } from './quant-algo.js';
 
-// Written by tooling/codemod/call-records from the router; edit freely, the codemod only appends.
-/** svc-quant `alert.*`, one record per call: svc-quant mounts each (`mountRecord`) and every app caller calls it by its record. */
-
 const base = { service: 'svc-quant', module: 'quant', transport: 'trpc' } as const;
 
 export const QUANT_ALERT_LIST = defineProcedure({

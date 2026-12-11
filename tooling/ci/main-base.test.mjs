@@ -3,7 +3,6 @@ import assert from 'node:assert/strict';
 import { firstOfDay, pickBase } from './main-base.mjs';
 import { baseRef, runsEverything } from './ci-affected.mjs';
 
-// Main's line: a1 (oldest) .. a6, each with one push run (ids 1..6). `self` is run 7 on a7, which contains them all.
 const run = (id, conclusion, { day = '2026-12-08', status = 'completed', sha = `a${id}` } = {}) => ({
   id,
   head_sha: sha,
@@ -48,7 +47,6 @@ test("the day's first run tests everything, and a red one keeps every run full u
   });
   assert.equal(firstToday.sha, null);
   assert.match(firstToday.why, /first run on main of 2026-12-09/);
-  // run 1 was 7 Dec's first (full) run; run 2 opened 8 Dec, red; runs 3 and 4 that day are green or red.
   const runs = [run(1, 'success', { day: '2026-12-07' }), run(2, 'failure'), run(3, 'failure'), run(4, 'success'), run(5, 'success')];
   assert.equal(pick(runs).sha, 'a5', 'green since the red full run: the base moves on');
   const redFull = pick([run(1, 'success', { day: '2026-12-07' }), run(2, 'failure'), run(3, 'failure')]);

@@ -3,7 +3,6 @@ import { expect, test } from '@playwright/test';
 
 useDemoNode();
 
-// Issue 12846: at 1440 the chart fills its panel and each table's TEST mark ends its title's line; wider, the book opens.
 test('desk at 1440x900 and 1710x985: the chart fills its panel until the book fits too, and both tables start under their titles', async ({
   page,
 }) => {
@@ -18,7 +17,6 @@ test('desk at 1440x900 and 1710x985: the chart fills its panel until the book fi
   };
   for (const [id, title] of [
     ['perps-orders', page.getByTestId('perps-orders').locator('.widget-title')],
-    // The positions' title is its plain heading, its lists' tabs under it (issue 14361).
     ['perps-blotter', page.getByTestId('perps-blotter').getByRole('heading', { name: 'Positions', exact: true })],
   ]) {
     const panel = page.getByTestId(id);
@@ -42,8 +40,6 @@ test('desk at 1440x900 and 1710x985: the chart fills its panel until the book fi
       `${id}: nothing covers the mark`,
     ).toBe(true);
     const head = await panel.locator('thead').first().boundingBox();
-    // Under its title; the positions also under their one line of tabs, 30px, that the docked desk keeps between their
-    // title and their table (issue 14361), every tab on that line and whole.
     const tabs = panel.locator('.pd-blotter > .lit-segmented');
     if (await tabs.count()) {
       const line = await tabs.evaluate((row) => ({

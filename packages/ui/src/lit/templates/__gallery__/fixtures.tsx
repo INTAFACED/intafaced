@@ -1,8 +1,3 @@
-/**
- * TEST rooms for the templates gallery: one strong example of each template in every state. Every figure is
- * illustrative and labelled TEST; amounts are decimal strings shaped as `packages/contracts` sends them
- * (`fixtures.test.ts` parses the holdings with the ledger's schema). Dev tool only.
- */
 import * as React from 'react';
 import { AreaChart, Bars, Candles, LineChart, Parts, type Candle } from '../../components/b2-charts.js';
 import { TimeLine, type TimePoint } from '../../components/b2-time-chart.js';
@@ -39,7 +34,6 @@ export const galleryStates = [
 ] as const;
 export type GalleryState = (typeof galleryStates)[number];
 
-/** The clock every gallery frame uses, so shots repeat byte for byte. */
 const NOW = new Date('2026-10-26T10:47:00Z');
 
 export const HOLDINGS = [
@@ -187,7 +181,6 @@ const REVIEW_BLANK: ReviewData = {
   lines: [REVIEW.lines[0]!, { label: 'Fee', value: null }],
 };
 
-/** Buying from your own balance: no money leaves to someone else, so no scam warning; the band carries the risk. */
 const REVIEW_BUY: ReviewData = {
   lines: [
     { label: 'You pay', value: gbp('100.00') },
@@ -255,7 +248,6 @@ const BTC_PRICE_DOWN: Refusal = {
   reference: 'Ref prices.down',
 };
 
-/** What one gallery room says in each state: its own copy, never another room's. */
 interface RoomCopy {
   empty: { title: string; body?: string; action?: { label: string; href: string } };
   refused: Refusal;
@@ -295,7 +287,6 @@ function Test() {
   return <span className="lt-test">TEST</span>;
 }
 
-/** A row value that is an illustrative figure: the figure and its TEST label stay together. */
 function tv(value: string, dir?: 'up' | 'down') {
   return (
     <>
@@ -338,17 +329,14 @@ function H({ children }: { children: string }) {
 const series = (base: number, n = 24, amp = 0.04) =>
   Array.from({ length: n }, (_, i) => ({
     at: `2026-10-${String(2 + i).padStart(2, '0')}`,
-    // TEST curve: a fixed shape, no randomness, so shots repeat.
     value: (base * (1 + amp * Math.sin(i / 2.3) + (amp / 2) * Math.cos(i / 1.1) + (i * amp) / n)).toFixed(2),
   }));
 
-/** TEST result by the hour, from zero: hours 9 to 12 have no figure, so the line breaks and the gap keeps its width. */
 const hourly: TimePoint[] = series(100, 24, 0.5).map((p, i) => ({
   at: new Date(Date.UTC(2026, 10, 2, i)).toISOString(),
   value: i >= 9 && i <= 12 ? null : i === 0 ? '0.00' : (parseFloat(p.value) - 100).toFixed(2),
 }));
 
-/** TEST hourly candles from the same fixed curve: each opens at the last close, so shots repeat. */
 const candles = (base: number, n = 24): Candle[] => {
   const closes = series(base, n + 1, 0.03).map((p) => p.value);
   return closes.slice(1).map((close, i) => {
@@ -366,7 +354,6 @@ const candles = (base: number, n = 24): Candle[] => {
   });
 };
 
-/** Drawing only: a line's colour says which way it went over the period it shows. */
 const toneOf = (points: readonly { value: string }[]) =>
   parseFloat(points[points.length - 1]!.value) >= parseFloat(points[0]!.value) ? ('up' as const) : ('down' as const);
 
@@ -488,8 +475,6 @@ function Overview(c: Ctx) {
 }
 
 const ACTIVITY = [
-  // The same movement as the status card: the original amount, one status, newest first, and no direction colour
-  // (it left and came back, as its card says).
   {
     id: '5',
     date: '26 Oct',

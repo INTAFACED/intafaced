@@ -1,7 +1,4 @@
 // @vitest-environment happy-dom
-// The perp desk's settings key: its menu (Settings, Privacy mode, Keyboard shortcuts, Help), and the settings dialog's
-// Display page (accessible colours, privacy, sounds: the account's view record through this device's copy) and Orders
-// page (each market kind's default time in force: the account's desk settings record).
 import { act, createRef } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vitest';
@@ -10,7 +7,6 @@ import { DeskSettingsKey, preloadSettingsDialogs } from './DeskSettings';
 import { DeskSettingsProvider, type DeskSettingsRecord, type DeskSettingsValue } from './desk-settings';
 import { chartSettingsKey } from '../../../charts';
 
-// The dialogs load on their first opening; these tests read them opened, as a browser shows them once they arrived.
 await preloadSettingsDialogs();
 
 vi.mock('../../../session/session', () => ({ useSession: () => ({ api: {}, userId: 'u-1' }) }));
@@ -22,7 +18,6 @@ let root: Root;
 let held: DeskSettingsValue;
 let change: Mock<DeskSettingsRecord['change']>;
 
-/** The account's record as the hook hands it out: ready, and a write that applies the change to what is held. */
 function record(status: 'ready' | 'signed-out' = 'ready'): DeskSettingsRecord {
   return {
     record: status === 'ready' ? { status, value: held } : { status },
@@ -30,7 +25,6 @@ function record(status: 'ready' | 'signed-out' = 'ready'): DeskSettingsRecord {
   };
 }
 
-/** The desk's layer the menu is drawn in, as PerpsFrame hands it over. */
 const layer = createRef<HTMLDivElement>();
 
 function draw(status: 'ready' | 'signed-out' = 'ready') {
@@ -55,12 +49,10 @@ function openSettings() {
   openMenu();
   act(() => testId('perps-menu-settings')!.click());
 }
-/** Picks a value from a settings list the way a person does: opens it, then presses the option. */
 function choose(list: HTMLElement, value: string) {
   act(() => list.querySelector<HTMLButtonElement>('[role="combobox"]')!.click());
   act(() => list.querySelector<HTMLElement>(`[role="option"][data-value="${value}"]`)!.click());
 }
-/** The values a settings list offers, in order, with their words. */
 function listed(list: HTMLElement) {
   act(() => list.querySelector<HTMLButtonElement>('[role="combobox"]')!.click());
   const words = [...list.querySelectorAll('[role="option"]')].map((o) => o.textContent);
@@ -103,7 +95,6 @@ describe('the perp desk’s settings menu', () => {
       act(
         () => void document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...held })),
       );
-    /** The group's place in the list, once it is the one selected, focused and in the Tab order. */
     const chosen = () => {
       const at = tabs().findIndex((tab) => tab === document.activeElement);
       expect(tabs().map((tab) => tab.getAttribute('aria-selected'))).toEqual(tabs().map((_, i) => String(i === at)));
@@ -124,7 +115,6 @@ describe('the perp desk’s settings menu', () => {
     expect(chosen()).toBe('Chart');
     press('Home');
     expect(chosen()).toBe('General');
-    // With Shift or Alt the arrows are the desk's own keys.
     press('ArrowDown', { shiftKey: true });
     press('ArrowRight', { altKey: true });
     expect(chosen()).toBe('General');
@@ -177,7 +167,6 @@ describe('the settings dialog', () => {
     draw();
     openSettings();
     const theme = testId('perps-settings-theme')!;
-    // Open as the redesign's list is (issue 13828), it offers Dark alone: the beta is dark only.
     const list = theme.querySelector<HTMLButtonElement>('[role="combobox"]')!;
     expect(list.disabled).toBe(false);
     expect(list.textContent).toBe('Dark');
@@ -194,7 +183,6 @@ describe('the settings dialog', () => {
     expect(testId('perps-settings-display')!.textContent).not.toContain('plays no sounds');
     act(() => testId<HTMLInputElement>('perps-settings-sound-loading')!.click());
     expect(currentPreferences().soundLoading).toBe(false);
-    // Reset puts the redesign's App Display back: Loading's sound on, Trading's off (desk-defaults.render.test.tsx).
     act(() => testId('perps-settings-display-reset')!.click());
     expect(currentPreferences()).toMatchObject({ accessibleColours: false, hideBalances: false, soundLoading: true, soundTrading: false });
   });
@@ -366,17 +354,14 @@ describe('the settings dialog’s Chart pages', () => {
     draw();
     openChart('display');
     const square = (part: string, side: string) => testId<HTMLButtonElement>(`perps-settings-colour-${part}-${side}`)!;
-    // The default stays the app's own pair.
     expect(square('body', 'up').dataset.colour).toBe('up');
     expect(square('body', 'down').dataset.colour).toBe('down');
     act(() => square('body', 'up').click());
     expect(square('body', 'up').getAttribute('aria-expanded')).toBe('true');
     const grid = testId('perps-settings-colour-grid')!;
-    // Our own palette, never hex values: the app's up and down and the chart colours.
     expect([...grid.querySelectorAll('[data-testid^="perps-settings-colour-"]')].map((b) => b.getAttribute('data-testid'))).toEqual(
       ['up', 'down', 'lime', 'white', 'amber', 'pink', 'cyan'].map((c) => `perps-settings-colour-${c}`),
     );
-    // Down's colour is refused for up: up and down stay tellable apart.
     const taken = testId<HTMLButtonElement>('perps-settings-colour-down')!;
     expect(taken.disabled).toBe(true);
     expect(taken.getAttribute('aria-label')).toContain('up and down stay apart');
@@ -385,7 +370,6 @@ describe('the settings dialog’s Chart pages', () => {
     draw();
     expect(square('body', 'up').dataset.colour).toBe('cyan');
     expect(testId('perps-settings-colour-grid')).toBeNull();
-    // The other chart types have their own pair.
     act(() => square('other', 'down').click());
     await act(async () => testId<HTMLButtonElement>('perps-settings-colour-pink')!.click());
     expect(held.chart?.candleColours?.other).toEqual({ up: 'up', down: 'pink' });
@@ -435,7 +419,6 @@ describe('the settings dialog’s Chart pages', () => {
     expect(held.chart?.snap).toBe(true);
     draw();
     expect(testId<HTMLFieldSetElement>('perps-settings-chart-snapTo')!.disabled).toBe(false);
-    // S07a names the snap targets in one word each.
     expect(
       [...testId<HTMLFieldSetElement>('perps-settings-chart-snapTo')!.querySelectorAll('label')].map((l) => l.textContent?.trim()),
     ).toEqual(['Open', 'Close', 'OHLC', 'High', 'Low']);

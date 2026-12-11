@@ -1,6 +1,4 @@
 // @vitest-environment happy-dom
-// The journal's Trades tab when the venue offers no funding history: the trade is still listed with what the
-// venue did report, and its funding and net result say they are not known, never 0.
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -80,7 +78,6 @@ function journalOf(trades: JournalTrade[]): TradeJournal {
       rulesNetPnl: '46',
     },
   });
-  // The fields the journal's record refuses fail the test's own check, never pass it.
   expect(parsed.error?.issues.map((issue) => issue.path.join('.')) ?? []).toEqual([]);
   if (!parsed.success) throw parsed.error;
   return parsed.data;

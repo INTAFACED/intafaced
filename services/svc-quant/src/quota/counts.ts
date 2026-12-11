@@ -5,7 +5,6 @@ function relation(schema: string, table: string): string {
   return `"${schema}"."${table}"`;
 }
 
-/** What one account holds, counted from its stored rows. Bytes are the stored source text and the stored run results. */
 export interface AccountCounts {
   readonly strategies: bigint;
   readonly mostVersions: bigint;
@@ -24,10 +23,6 @@ interface CountSql {
   storage: string;
 }
 
-/**
- * Every count a quota reads, in one statement, so a write that locked its counters reads them as they are committed.
- * Deleted strategies are in the recycle bin: they are not saved strategies, but their versions still take storage.
- */
 export async function accountCounts(db: Queryable, schema: string, accountId: string): Promise<AccountCounts> {
   const strategies = relation(schema, 'strategies');
   const versions = relation(schema, 'strategy_versions');
@@ -58,7 +53,6 @@ export async function accountCounts(db: Queryable, schema: string, accountId: st
   };
 }
 
-/** The versions one strategy has now. */
 export async function versionCount(db: Queryable, schema: string, strategyId: string): Promise<bigint> {
   const rows = await db.unsafe<{ n: string }[]>(
     `SELECT COUNT(*)::text AS n FROM ${relation(schema, 'strategy_versions')} WHERE strategy_id = $1`,

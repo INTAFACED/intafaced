@@ -1,7 +1,3 @@
-/**
- * Job tRPC twins require HMAC as svc-token.
- * Session-only admin:treasury is 401. Wrong HMAC caller (svc-trade) is 403.
- */
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import Fastify, { type FastifyInstance } from 'fastify';
 import { fastifyTRPCPlugin, type FastifyTRPCPluginOptions } from '@trpc/server/adapters/fastify';
@@ -140,17 +136,14 @@ async function post(
 
 describe('token job tRPC HMAC as svc-token (HTTP)', () => {
   it('job doors are HMAC as svc-token, not admin:treasury; the treasury doors stay session admin:treasury with a second person', async () => {
-    // mintEpoch and distributeRevenue mount their records, whose access the mount turns into these guards.
     expect(TOKEN_MINT_EPOCH.access).toEqual({ caller: 'service', callers: ['svc-token'], forbidden: JOB_FORBIDDEN });
     expect(TOKEN_DISTRIBUTE_REVENUE.access).toEqual({ caller: 'scope', scope: 'admin:treasury' });
 
-    // A job door answers a session holding admin:treasury as unauthenticated: no session is a job caller.
     for (const { path, payload } of JOBS) {
       const { statusCode } = await post(path, payload, signedHeaders(['admin:treasury']));
       expect(statusCode, path).toBe(401);
     }
 
-    // recordBuyback is a session door: an HMAC job caller is not a principal, and a session needs admin:treasury.
     const buyback = {
       runId: RUN,
       revenueWindow: WINDOW,
@@ -164,7 +157,6 @@ describe('token job tRPC HMAC as svc-token (HTTP)', () => {
     expect(noScope.statusCode).toBe(403);
     expect(noScope.body.error?.data?.code).toBe('FORBIDDEN');
 
-    // With admin:treasury it still needs a second person: the same operator approving refuses, another passes.
     const asCaller = (approverId: string) =>
       createTokenRouter(token, { approvals: stubApprovalConsumer(approverId) }).createCaller(
         edgeContext({ headers: signedHeaders(['admin:treasury']), id: 'req-dual' } as never),

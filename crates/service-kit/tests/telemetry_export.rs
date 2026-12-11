@@ -1,6 +1,3 @@
-//! `service_kit::telemetry`'s span exporter sends on `startTelemetry`'s fixed schedule (every 5 s) while requests keep
-//! arriving, not only once 512 spans pile up (#10086).
-
 use service_kit::http::{Fetch, FetchError, HttpRequest, HttpResponse};
 use service_kit::telemetry::{Logger, Started, Telemetry};
 use std::sync::atomic::{AtomicBool, Ordering};

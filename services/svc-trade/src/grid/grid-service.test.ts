@@ -1,7 +1,3 @@
-/**
- * Spot grid bot service (CB-bots-02, CB-bots-10; J-copy-bots-otc-14 #2 to #5) against a memory store and a stub
- * order path. Every number here is TEST.
- */
 import { describe, expect, it, vi } from 'vitest';
 import { div, formatAmount, mul, parseAmount, type Amount } from '@intafaced/ledger-client';
 import type { Principal } from '@intafaced/auth';
@@ -18,9 +14,7 @@ import { MemoryGridStore } from './store.js';
 
 const A = (v: string): Amount => parseAmount(v);
 const ALICE = '11111111-1111-4111-8111-111111111111';
-/** The trade service's own id for a level order: what a lost row is found by. */
 const oid = (clientOrderId: string | undefined): string => {
-  // Every grid level order carries its business key; one without it is a bug the test must see.
   if (!clientOrderId) throw new Error('grid order placed without a clientOrderId');
   return orderIdFor(ALICE, 'BTC-USDT', clientOrderId);
 };
@@ -40,7 +34,6 @@ const MARKET = {
   paper: false,
 } as Market;
 
-/** Identity's consume, as it answers an approval it minted for this person and scope (contracts step-up-check). */
 function identity(fail?: unknown, user = ALICE) {
   const consumed: ActionApprovalConsumeInput[] = [];
   const approvals: StepUpApprovalConsumer = {
@@ -80,13 +73,9 @@ class StubTrade {
   readonly cancelled: string[] = [];
   admitted: string[] = [];
   failAt: number | null = null;
-  /** The place at this index reaches the engine, then the call fails, so no row is saved. */
   lostAt: number | null = null;
-  /** Cancels that fail before the order is cancelled. */
   cancelFailures = 0;
-  /** Runs before each place reaches the engine: a concurrent tick or stop lands here. */
   beforePlace: ((index: number) => Promise<void>) | null = null;
-  /** A second place of the same client order id is refused, as the trade service may while another pass placed it. */
   conflictOnReplay = false;
   bid = '64990';
   ask = '65010';
@@ -143,7 +132,6 @@ function setup(
 ) {
   const store = opts.store ?? new MemoryGridStore();
   const trade = new StubTrade();
-  // Each call is another process on the same store and trade service.
   const process = () =>
     new GridService({
       store,
@@ -267,7 +255,6 @@ describe('grid create · fields (CB-bots-02, #4)', () => {
   });
 
   it.each([
-    // The mark is 65000 and the owner's distance 10%: bounds from 58500 to 71500.
     [{ lowerPrice: '58499.99' }, 'Lower price', '58500', '71500'],
     [{ upperPrice: '71500.01' }, 'Upper price', '58500', '71500'],
   ])('%o beyond the owner distance from the market price refuses naming the field', async (patch, field, min, max) => {
@@ -306,7 +293,6 @@ describe('grid create · plan, reserve and holds (CB-bots-02, #4)', () => {
     expect(view.reserve).toEqual({ key: `bots.grid.reserve:${view.botId}`, asset: 'USDT', amount: '200', releasedAt: null });
     expect(trade.admitted).toEqual([`grid:${view.botId}`]);
 
-    // Buys on exactly the levels below the mark (65000), once each.
     const below = view.levels.filter((l) => A(l.price) < A('65000'));
     expect(trade.placed.map((p) => p.clientOrderId)).toEqual(below.map((l) => `grid:${view.botId}:${l.index}:b0`));
     for (const order of view.orders) {
@@ -314,7 +300,7 @@ describe('grid create · plan, reserve and holds (CB-bots-02, #4)', () => {
       expect(order.side).toBe('buy');
       expect(order.holdAmount).toBe(level.hold);
       expect(A(order.holdAmount)).toBe(mul(A(order.price), A(order.qty), 'ceil'));
-      expect(A(order.holdAmount) <= A('10')).toBe(true); // investment / 20
+      expect(A(order.holdAmount) <= A('10')).toBe(true);
     }
     const held = view.orders.reduce((a, o) => a + A(o.holdAmount), 0n);
     expect(held <= A('200')).toBe(true);
@@ -368,7 +354,6 @@ describe('grid tick · range pause and pairs (CB-bots-02 #5, CB-bots-05 #6)', ()
     await service.tick((await store.findBot(view.botId))!);
     expect(trade.placed.length).toBe(before);
     expect((await store.findBot(view.botId))!.status).toBe('paused_range');
-    // Back in range: running again, and the levels now below the mark get their buys.
     trade.bid = '68990';
     trade.ask = '69010';
     await service.tick((await store.findBot(view.botId))!);
@@ -386,22 +371,19 @@ describe('grid tick · range pause and pairs (CB-bots-02 #5, CB-bots-05 #6)', ()
     const sell = trade.orders.get(sellId)!;
     expect(sell.side).toBe('sell');
     expect(sell.price).toBe(A(view.levels[9]!.price));
-    expect(sell.qty).toBe(A(buy.qty) - A('0.00001')); // what the buy delivered net of its base fee, floored to the lot
+    expect(sell.qty).toBe(A(buy.qty) - A('0.00001'));
 
     trade.fill(sellId, 'USDT', A('0.01'));
     await service.tick((await store.findBot(view.botId))!);
     const after = await service.get(verified(), view.botId);
-    // The pair is charged the cost of the base it sold: the buy delivered its qty less the base fee, and the sell
-    // (floored to the lot) sold a little less, which stays the owner's.
     const buyQuote = mul(A(buy.price), A(buy.qty), 'floor');
     const delivered = A(buy.qty) - A('0.00000001');
     const soldCost = div(mul(buyQuote, sell.qty, 'ceil'), delivered, 'ceil');
     const sellQuote = mul(sell.price!, sell.qty, 'floor');
     const expected = sellQuote - A('0.01') - soldCost;
-    expect(expected > 0n).toBe(true); // a pair one level up, with small fees, is a profit
+    expect(expected > 0n).toBe(true);
     expect(after.gridProfit).toBe(formatAmount(expected));
     expect(after.closedPairs).toBe(1);
-    // The level is free again: a fresh buy, cycle 1.
     expect(trade.orders.has(oid(`grid:${view.botId}:8:b1`))).toBe(true);
   });
 
@@ -463,7 +445,7 @@ describe('grid after review: wind-down, lost places, races and replays (CB-bots-
     const after = await service.get(verified(), view.botId);
     expect(after.status).toBe('stopped');
     expect(after.statusReason).toBe('owner_stop');
-    expect(trade.placed.length).toBeGreaterThan(placedBeforeTick); // the stale tick did place
+    expect(trade.placed.length).toBeGreaterThan(placedBeforeTick);
     expect([...trade.orders.values()].every((o) => o.status === 'cancelled')).toBe(true);
     expect(after.orders.every((o) => o.status === 'cancelled')).toBe(true);
     expect(after.reserve!.releasedAt).not.toBeNull();
@@ -471,7 +453,6 @@ describe('grid after review: wind-down, lost places, races and replays (CB-bots-
 
   it('the reserve check runs again under the lock with the free balance read again', async () => {
     let reads = 0;
-    // The quick check sees 1000 free; by the locked check a spend has left 100.
     const { store, trade, service } = setup({ free: () => (reads++ === 0 ? '1000' : '100') });
     expect((await refusal(service.create(verified(), BODY))).code).toBe('trade.grid_reserve_exceeds_balance');
     expect(reads).toBe(2);
@@ -520,7 +501,6 @@ describe('grid after review: wind-down, lost places, races and replays (CB-bots-
   });
 
   it('a replay of a live bot places the levels it is missing', async () => {
-    // A distance of 20%, so a bot can be created with the price above its range.
     const policy = loadGridPolicy({ TRADE_GRID_COUNT_MIN: '2', TRADE_GRID_COUNT_MAX: '100', TRADE_GRID_BOUNDS_MAX_DISTANCE_BPS: '2000' });
     const { store, trade, service } = setup({ policy });
     trade.bid = '72790';
@@ -593,7 +573,6 @@ describe('grid start · the first placement and the tick never place the same le
     let at = new Date('2026-10-29T12:00:00Z');
     const { store, trade, service: crashed, process } = setup({ now: () => at });
     const service = process();
-    // The process stops while placing the fourth level: create never returns.
     let stuck!: () => void;
     trade.beforePlace = async (index) => {
       if (index === 3) await new Promise<void>((resolve) => (stuck = resolve));
@@ -686,11 +665,8 @@ describe('grid APR · simple, ACT/365, none under a day (CB-bots-05, #6)', () =>
     expect(gridApr(A('3.5'), A('200'), DAY - 1)).toEqual({ state: 'under_a_day', percent: null });
   });
   it('is profit over the investment, times 365 over the days run, rounded down to 2 decimals', () => {
-    // 3.50 on 200 over 1 day: 1.75% a day, 638.75% a year.
     expect(gridApr(A('3.5'), A('200'), DAY)).toEqual({ state: 'set', percent: '638.75' });
-    // 1.00 on 200 over 7 days: 365 / 7 × 0.5% = 26.0714…%, rounded down.
     expect(gridApr(A('1'), A('200'), 7 * DAY)).toEqual({ state: 'set', percent: '26.07' });
-    // A loss rounds down too, away from zero: -26.0714…% reads -26.08.
     expect(gridApr(A('-1'), A('200'), 7 * DAY)).toEqual({ state: 'set', percent: '-26.08' });
     expect(gridApr(0n, A('200'), 2 * DAY)).toEqual({ state: 'set', percent: '0' });
   });
@@ -700,7 +676,6 @@ describe('grid profit withdrawal (CB-bots-05, #7)', () => {
   const CAPPED = { TRADE_GRID_COUNT_MIN: '2', TRADE_GRID_COUNT_MAX: '100', TRADE_GRID_BOUNDS_MAX_DISTANCE_BPS: '1000' };
   const policy = (cap: string | undefined) => loadGridPolicy({ ...CAPPED, TRADE_BOTS_WITHDRAW_DAILY_CAP: cap });
 
-  /** A bot with one closed pair: its profit raised the reserve over the investment. */
   async function earned(opts: Parameters<typeof setup>[0] = {}) {
     const ctx = setup({ policy: policy('{"USDT":"0.50"}'), ...opts });
     const view = await ctx.service.create(verified(), BODY);
@@ -749,10 +724,8 @@ describe('grid profit withdrawal (CB-bots-05, #7)', () => {
       appliedAt: '2026-10-30T10:00:00.000Z',
     });
     expect((await store.getReserve(bot.botId))!.amount).toBe(A('200') + profit - amount);
-    // Identity was asked once, for exactly the fields the person confirmed, under the withdrawal's business key.
     expect(id.consumed).toHaveLength(1);
     expect(id.consumed[0]!.requestId).toBe(receipt.withdrawalId);
-    // The same key again answers the same receipt and lowers nothing more; a different amount under it conflicts.
     expect(await service.withdrawProfit(verified(), ask(bot.botId, formatAmount(amount)))).toEqual(receipt);
     expect((await store.getReserve(bot.botId))!.amount).toBe(A('200') + profit - amount);
     expect((await refusal(service.withdrawProfit(verified(), ask(bot.botId, '0.000001')))).code).toBe('trade.bots_withdraw_conflict');
@@ -818,7 +791,6 @@ describe('grid profit withdrawal (CB-bots-05, #7)', () => {
       for (let step = 0; step < 12; step++) {
         const current = await ctx.service.get(verified(), view.botId);
         if (rand(2) === 0 || A(current.withdrawableProfit) === 0n) {
-          // One more pair closes on level 8: its buy fills, the sell above it fills.
           ctx.trade.fill(oid(`grid:${view.botId}:8:b${cycle}`), 'BTC', A('0.00000001'));
           await ctx.service.tick((await ctx.store.findBot(view.botId))!);
           ctx.trade.fill(oid(`grid:${view.botId}:8:s${cycle}`), 'USDT', A('0.01'));
@@ -827,14 +799,12 @@ describe('grid profit withdrawal (CB-bots-05, #7)', () => {
         } else {
           const orders = ctx.trade.orders.size;
           const room = A(current.withdrawableProfit);
-          // Within it, or (one time in three) just over it, which is refused and changes nothing.
           const over = rand(3) === 0;
           const amount = over ? room + 1n : (room * BigInt(1 + rand(100))) / 100n;
           if (amount === 0n) continue;
           const asked = ctx.service.withdrawProfit(verified(), ask(view.botId, formatAmount(amount), `withdraw-${seed}-${requests++}`));
           if (over) expect((await refusal(asked)).code).toBe('trade.bots_withdraw_exceeds_profit');
           else withdrawn += A((await asked).amount);
-          // A withdrawal places, cancels and posts nothing: the trade port saw no new order.
           expect(ctx.trade.orders.size).toBe(orders);
         }
         const after = await ctx.service.get(verified(), view.botId);
@@ -871,7 +841,6 @@ describe('grid profit withdrawal (CB-bots-05, #7)', () => {
     expect(await store.getReserve(bot.botId)).toEqual(before);
     expect(await store.findWithdrawal(`bots.grid.withdraw:${bot.botId}:withdraw-0001`)).toBeNull();
     expect((await process().get(verified(), bot.botId)).withdrawableProfit).toBe(bot.gridProfit);
-    // Identity not wired at all fails closed the same way.
     const unwired = await earned({ approvals: null });
     expect((await refusal(unwired.service.withdrawProfit(verified(), ask(unwired.bot.botId, '0.000001')))).code).toBe(
       'identity.step_up_unavailable',
@@ -898,8 +867,6 @@ describe('grid profit withdrawal (CB-bots-05, #7)', () => {
     for (const amount of ['', '0', '-1', 'abc']) {
       expect((await refusal(service.withdrawProfit(verified(), ask(bot.botId, amount)))).code).toBe('trade.bots_withdraw_amount_invalid');
     }
-    // Another person: identity's answer is not their approval, so step-up refuses before the bot is read; and with one of
-    // their own that identity accepts, the bot is not theirs.
     const BOB = '22222222-2222-4222-8222-222222222222';
     const other = { ...principalFor(BOB), tier: 'full' } as Principal;
     expect((await refusal(service.withdrawProfit(other, ask(bot.botId, '0.000001')))).code).toBe('identity.step_up_required');
@@ -948,7 +915,6 @@ describe('grid top-up (CB-bots-04; J-copy-bots-otc-15 #1)', () => {
     expect(A(done.bot.investment) - A(bot.investment)).toBe(A('50'));
     expect(A(done.bot.reserve!.amount) - A(bot.reserve!.amount)).toBe(A('50'));
     expect(done.bot.reinitCount).toBe(1);
-    // Each old buy was cancelled and its level bought again at the new, larger size under the next cycle.
     expect(trade.cancelled.sort()).toEqual(openBefore.map((o) => o.orderId).sort());
     const open = done.bot.orders.filter((o) => o.status === 'open' && o.side === 'buy');
     expect(open).toHaveLength(openBefore.length);
@@ -976,7 +942,6 @@ describe('grid top-up (CB-bots-04; J-copy-bots-otc-15 #1)', () => {
   });
 
   it('one above the free quote is refused naming the free figure, and nothing changes', async () => {
-    // TEST free 1000 less what the bot still sets aside beyond its open buys (the stub's balance keeps no order holds).
     const { service, trade } = setup();
     const bot = await service.create(verified(), BODY);
     const placed = trade.placed.length;
@@ -987,14 +952,12 @@ describe('grid top-up (CB-bots-04; J-copy-bots-otc-15 #1)', () => {
     expect(r.code).toBe('trade.bots_grid_topup_exceeds_free');
     expect(r.data).toMatchObject({ field: 'Amount', asset: 'USDT', free });
     expect(r.message).toBe(`Top-up ${over} USDT is more than the ${free} USDT free`);
-    // The sheet's read names the same figure.
     expect(await service.topUpFree(verified(), bot.botId)).toEqual({ asset: 'USDT', free });
     const after = await service.get(verified(), bot.botId);
     expect(after.investment).toBe(bot.investment);
     expect(after.reserve!.amount).toBe(bot.reserve!.amount);
     expect(after.reinitCount).toBe(0);
     expect(trade.placed.length).toBe(placed);
-    // Exactly the free figure fits.
     const fits = await service.topUp(verified(), { botId: bot.botId, ...TOP, amount: free });
     expect(A(fits.bot.investment)).toBe(A('200') + A(free));
     expect(fits.freeBefore).toBe(free);
@@ -1016,8 +979,6 @@ describe('grid top-up (CB-bots-04; J-copy-bots-otc-15 #1)', () => {
     const bot = await service.create(verified(), BODY);
     const other: Principal = { ...principalFor('22222222-2222-4222-8222-222222222222'), tier: 'full' };
     expect((await refusal(service.topUp(other, { botId: bot.botId, ...TOP }))).code).toBe('trade.grid_not_found');
-    // The re-size fails mid-way (the trade service is down for cancels): the top-up still stands, and the next tick
-    // finishes the re-initialisation with the same plan.
     trade.cancelFailures = 100;
     const done = await service.topUp(verified(), { botId: bot.botId, ...TOP });
     expect(done.bot.reinitCount).toBe(1);
@@ -1064,10 +1025,8 @@ describe('grid exits (CB-bots-03; J-copy-bots-otc-15 #3)', () => {
     const bot = await service.create(verified(), BODY);
     const saved = await service.setExits(verified(), { botId: bot.botId, stopBelow: '64000', stopAbove: '' });
     expect(saved).toEqual({ stopBelow: '64000', stopAbove: null, rsi: { source: null } });
-    // The bid above the exit: the bot keeps running.
     await process().tickAll();
     expect((await service.get(verified(), bot.botId)).status).toBe('running');
-    // The bid falls to the exit: one stop, reason price_exit, and the wind-down cancels what rested.
     trade.bid = '64000';
     trade.ask = '64020';
     const setStatus = vi.spyOn(store, 'setStatus');
@@ -1076,7 +1035,6 @@ describe('grid exits (CB-bots-03; J-copy-bots-otc-15 #3)', () => {
     expect(stopped).toMatchObject({ status: 'stopped', statusReason: 'price_exit' });
     expect(stopped.orders.filter((o) => o.status === 'open')).toEqual([]);
     expect(stopped.reserve?.releasedAt).not.toBeNull();
-    // Once: a later tick, still at the exit, writes no second stop.
     await process().tickAll();
     const stops = setStatus.mock.calls.filter((c) => c[1] === 'stopped');
     expect(stops).toHaveLength(1);

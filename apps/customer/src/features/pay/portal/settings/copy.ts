@@ -3,10 +3,6 @@ import { mergeCopy } from '../copy-merge';
 import { portalCopy as sharedPortalCopy } from '../copy';
 import { extensionCopy as sharedExtensionCopy } from '../extension-copy';
 
-/**
- * Words only the settings pages use. Add new settings wording here, never in the shared copy files. A key lives in this
- * file or in a shared one, never both. Plain English: what happened, why, what to do next.
- */
 const en = {
   pageOnboarding: 'Set up your account',
   purposeOnboarding:
@@ -19,13 +15,11 @@ const en = {
   purposeNotificationPrefs: 'Choose which kinds of message you want to hear about.',
 
   filterKind: 'Kind',
-  // columns
   colActions: 'Actions',
   colCan: 'Can do',
   colMember: 'Account',
   colRole: 'Role',
   colSince: 'Since',
-  // onboarding
   stepsLabel: 'Setup steps',
   stepOf: 'Step {n} of 3',
   stepState_done: 'Done',
@@ -113,7 +107,6 @@ const en = {
   openDashboard: 'Open the dashboard',
   createFirstLink: 'Create your first payment link',
 
-  // team
   mfaTitle: 'Verified sign-in needed.',
   mfaBody:
     'Inviting, changing roles and removing people only work from a session verified with two-step sign-in (MFA). If a change is refused, sign in again with your passkey or code and retry.',
@@ -231,7 +224,6 @@ const en = {
   downloading: 'Downloading…',
   downloadAria: 'Download {name}',
 
-  // notifications
   notifViews: 'Notification views',
   tabFeed: 'Feed',
   tabPreferences: 'Preferences',
@@ -323,9 +315,7 @@ const en = {
 } as const;
 
 export const settingsCopy = defineCopy('pay.portal.settings', en);
-/** The wording as written, for the copy lint. */
 export const settingsMessages: Record<string, string> = en;
 
-/** The four catalogs the pages already read, each merged with this package's words. */
 export const portalCopy = mergeCopy(sharedPortalCopy, settingsCopy, en);
 export const extensionCopy = mergeCopy(sharedExtensionCopy, settingsCopy, en);

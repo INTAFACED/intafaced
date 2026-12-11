@@ -17,9 +17,6 @@ import {
   type SessionView,
 } from './trading-session';
 
-// J-wallet-22 #8 on the page: the session key is made here and kept in this tab; it is used only for this sign-in's live
-// session; it signs orders itself with no passkey; the owner's approval goes to the provider as typed data.
-
 function memoryStorage() {
   const m = new Map<string, string>();
   return {
@@ -58,7 +55,6 @@ describe('the trading session key, on this device only', () => {
     expect(second.address).not.toBe(key.address);
     dropKey('user-1', store);
     expect(heldKey('user-1', store)).toBeNull();
-    // A tampered entry is not a key.
     store.setItem('intafaced.venue-session-key:user-1', JSON.stringify({ address: 'x', privateKey: 'y' }));
     expect(heldKey('user-1', store)).toBeNull();
   });
@@ -72,7 +68,6 @@ describe('the trading session key, on this device only', () => {
       intent: { kind: 'place_order', clientOrderKey: orderKey('user-1', 'fam.1', 1) },
     };
     keepKey('user-1', { ...key, pendingOrder }, store);
-    // A reload reads the same pending order back: the next press re-sends it, not a new one.
     expect(heldKey('user-1', store)).toEqual({ ...key, pendingOrder });
     keepKey('user-1', { ...key, pendingOrder: null, nextTicket: 2 }, store);
     expect(heldKey('user-1', store)).toMatchObject({ nextTicket: 2, pendingOrder: null });
@@ -89,7 +84,6 @@ describe('the trading session key, on this device only', () => {
     expect(keyFor(view(held.address, 'awaiting_signature'), held)).toBe('pending');
     expect(keyFor(view(held.address, 'approving'), held)).toBe('pending');
     for (const state of ['expired', 'ended', 'replaced', 'refused'] as const) expect(keyFor(view(held.address, state), held)).toBe('drop');
-    // After a sign-out, the next sign-in has no session (or another key): the old key is never this session's.
     expect(keyFor(null, held)).toBe('drop');
     expect(keyFor(view('0x00000000000000000000000000000000000000b2', 'live'), held)).toBe('drop');
     expect(keyFor(view(held.address, 'live'), null)).toBe('none');
@@ -137,7 +131,6 @@ describe('the trading session key, on this device only', () => {
       ['challenge', 'signtyped', { typedData }],
       ['signtyped', null, { typedData }],
     ]);
-    // The passkey check does not pass: nothing is signed.
     const noPasskey = testProviderClient({
       post: async (path) =>
         path === 'challenge' ? { status: 200, body: { challenge: 'Y2g', allowCredentials: [] } } : { status: 200, body: {} },
@@ -176,12 +169,10 @@ describe('signing out ends the session key on this device', () => {
     keepUncertainOrder('user-1', { key, owner: owner.toUpperCase() }, store);
     expect(readUncertainOrder('user-1', store)).toEqual({ key, owner });
     expect(readUncertainOrder('user-2', store)).toBeNull();
-    // Stored under its own prefix so dropping session keys never wipes it, and holding no key material.
     expect([...store.raw.keys()]).toEqual(['intafaced.venue-pending-order:user-1']);
     expect(store.raw.get('intafaced.venue-pending-order:user-1')).toBe(JSON.stringify({ key, owner }));
     dropUncertainOrder('user-1', store);
     expect(readUncertainOrder('user-1', store)).toBeNull();
-    // Tampered storage is ignored.
     store.setItem('intafaced.venue-pending-order:user-1', JSON.stringify({ key: '', owner: 'not-an-address' }));
     expect(readUncertainOrder('user-1', store)).toBeNull();
   });
@@ -260,7 +251,6 @@ describe('matchesOwnerActionTypedData (#12776)', () => {
       },
     };
     expect(matchesOwnerActionTypedData(valid, { kind: 'approve_agent', agentAddress: AGENT }, TEST_CTX)).toBe(true);
-    // A second device's key is approved under its own session key name.
     for (const agentName of ['trade-session2 valid_until 1762675200000', 'trade-session3 valid_until 1762675200000']) {
       expect(
         matchesOwnerActionTypedData(
@@ -300,7 +290,6 @@ describe('matchesOwnerActionTypedData (#12776)', () => {
       ),
     ).toBe(true);
 
-    // Wrong key, wrong name, wrong chain, withdrawal, extra fields, or bad domain are refused.
     expect(matchesOwnerActionTypedData(valid, { kind: 'approve_agent', agentAddress: OTHER }, TEST_CTX)).toBe(false);
     expect(
       matchesOwnerActionTypedData(
@@ -335,7 +324,6 @@ describe('matchesOwnerActionTypedData (#12776)', () => {
 
   it('accepts Hyperliquid revoke only when ApproveAgent replaces trading-session with this key’s keyless stand-in', () => {
     const nonce = '1762646400000';
-    // Fixed vector matching packages/venue-hyperliquid/src/venue.test.ts keylessStandIn(AGENT, '1762646400000').
     expect(standIn(AGENT, nonce)).toBe('0x81ac6ec1caafeda86fe627ea69432025ca9610af');
     const valid = {
       domain: HL_DOMAIN,
@@ -351,7 +339,6 @@ describe('matchesOwnerActionTypedData (#12776)', () => {
     expect(matchesOwnerActionTypedData(valid, { kind: 'revoke_agent', agentAddress: AGENT, agentName: 'trading-session' }, TEST_CTX)).toBe(
       true,
     );
-    // Approving an attacker key or the session key itself under End is refused.
     expect(
       matchesOwnerActionTypedData(
         { ...valid, message: { ...valid.message, agentAddress: OTHER } },
@@ -376,8 +363,6 @@ describe('matchesOwnerActionTypedData (#12776)', () => {
         TEST_CTX,
       ),
     ).toBe(false);
-    // Each device's key has its own name, and the stand-in takes the revoked key's own name: never another
-    // device's, which would end that device's session, and never a name that is no session key's.
     const second = { ...valid, message: { ...valid.message, agentName: `trade-session2 valid_until ${Number(nonce) + 86_400_000}` } };
     expect(matchesOwnerActionTypedData(second, { kind: 'revoke_agent', agentAddress: AGENT, agentName: 'trade-session2' }, TEST_CTX)).toBe(
       true,
@@ -410,7 +395,6 @@ describe('matchesOwnerActionTypedData (#12776)', () => {
     expect(matchesOwnerActionTypedData(valid('0%'), { kind: 'approve_builder_fee', builder: BUILDER, maxFeeBps: '0' }, TEST_CTX)).toBe(
       true,
     );
-    // Wrong builder, wrong rate, or missing percent sign are refused.
     expect(
       matchesOwnerActionTypedData(valid('0.01%', OTHER), { kind: 'approve_builder_fee', builder: BUILDER, maxFeeBps: '1' }, TEST_CTX),
     ).toBe(false);
@@ -441,7 +425,6 @@ describe('matchesOwnerActionTypedData (#12776)', () => {
     );
     expect(matchesOwnerActionTypedData(fee, { kind: 'approve_builder_fee', builder: BUILDER, maxFeeBps: '1' }, TEST_CTX)).toBe(true);
 
-    // Refused on non-TEST venues, on wrong owner/venue/subAccount, or on mismatched intent/payload.
     expect(matchesOwnerActionTypedData(approve, { kind: 'approve_agent', agentAddress: AGENT }, LIVE_CTX)).toBe(false);
     expect(matchesOwnerActionTypedData(approve, { kind: 'approve_agent', agentAddress: OTHER }, TEST_CTX)).toBe(false);
     expect(matchesOwnerActionTypedData(revoke, { kind: 'revoke_agent', agentAddress: OTHER, agentName: 'trading-session' }, TEST_CTX)).toBe(
@@ -468,7 +451,6 @@ describe('matchesOwnerActionTypedData (#12776)', () => {
     ).toBe(false);
   });
 
-  // J-wallet-27 #3: the wallet signs a send only to the person's own post-quantum account, for the amount they typed.
   it('accepts a send only to the expected account, of the expected amount, on the venue and chain in force', () => {
     const PQ = '0x3333333333333333333333333333333333333333';
     const expected = { kind: 'usd_send', destination: PQ, amount: '100' } as const;
@@ -499,7 +481,6 @@ describe('matchesOwnerActionTypedData (#12776)', () => {
     expect(matchesOwnerActionTypedData(hl({ destination: OTHER }), expected, TEST_CTX)).toBe(false);
     expect(matchesOwnerActionTypedData(hl({ amount: '99' }), expected, TEST_CTX)).toBe(false);
     expect(matchesOwnerActionTypedData(hl({ hyperliquidChain: 'Mainnet' }), expected, TEST_CTX)).toBe(false);
-    // A withdrawal is never taken for a send, whatever its fields.
     expect(
       matchesOwnerActionTypedData(simAction('withdraw', { kind: 'withdraw', destination: PQ, amount: '100' }), expected, TEST_CTX),
     ).toBe(false);

@@ -1,7 +1,4 @@
 // @vitest-environment happy-dom
-// The desk's Social widget (S19) and the settings dialog's Social pages, Privacy and Account (S20, S31), intafaced issue 14388:
-// each state the widget draws, Join kept through identity.preferences.set and read back by every other reader, and the
-// pages' choices saved and refused.
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -9,13 +6,11 @@ import { SocialAccountPage, SocialPanel, SocialPrivacyPage } from './DeskSocial'
 
 type Reply = { ok: true; data: unknown } | { ok: false; reason: string; message: string; status?: number; code?: string };
 
-/** The account's record as svc-identity keeps it: a version, a value, and the compare-and-set a write must pass. */
 let stored: { version: number; value: unknown };
 let readFails: boolean;
 let writeRefused: string | null;
 let userId: string | null;
 const writes: unknown[] = [];
-/** The feed as svc-identity keeps it, newest first, and whether its read fails. */
 let feed: Array<{ id: string; author: string | null; mine: boolean; body: string; createdAt: string }>;
 let feedFails: boolean;
 const posted: unknown[] = [];
@@ -61,7 +56,6 @@ let host: HTMLDivElement;
 let root: Root;
 const testId = (id: string) => host.querySelector<HTMLElement>(`[data-testid="${id}"]`);
 const all = (id: string) => [...host.querySelectorAll<HTMLElement>(`[data-testid="${id}"]`)];
-/** Lets every pending read and write finish: the fake account answers at once, so a few turns of the microtask queue do. */
 const settle = () =>
   act(async () => {
     for (let turn = 0; turn < 20; turn += 1) await Promise.resolve();
@@ -109,7 +103,6 @@ describe('the Social widget', () => {
     expect(writes).toEqual([
       { namespace: 'social.settings', value: { joined: true }, ifVersion: 0, clientRequestId: 'social-settings:user-14388:0:j-' },
     ]);
-    // Read back: both widgets, the one pressed and the other on the desk, leave the gate.
     expect(all('social-widget-body').map((el) => el.dataset.state)).toEqual(['feed', 'feed']);
     expect(testId('social-feed-empty')!.textContent).toBe('No posts to show. Write the first one above.');
   });

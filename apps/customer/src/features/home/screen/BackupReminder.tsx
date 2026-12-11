@@ -7,13 +7,8 @@ import { venueApi } from '../../trade';
 import { commandCopy } from './command-copy';
 import { readDismissed, writeDismissed } from './started';
 
-/** The start of every venue account's fills. */
 const EPOCH = new Date(0).toISOString();
 
-/**
- * J-wallet-22 #5: the reminder to back up the person's INTAFACED wallet, only once the venue reports their first trade from
- * it. It opens the wallet room, where the provider's own export and recovery are. "Later" puts it away on this device.
- */
 export function BackupReminder() {
   const { userId } = useSession();
   const wallet = useEmbeddedWalletAddress();

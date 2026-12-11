@@ -8,7 +8,7 @@ import { classifyChainError } from './availability.js';
  * Nothing here invents 10, 50 and 90.
  */
 
-export const MAX_GAS_HISTORY_BLOCKS = 1024;
+const MAX_GAS_HISTORY_BLOCKS = 1024;
 
 export class GasPercentilesUnsetError extends Error {
   readonly code = GAS_PERCENTILES_UNSET;

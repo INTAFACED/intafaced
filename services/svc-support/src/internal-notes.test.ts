@@ -9,11 +9,6 @@ import { MemorySupportStore } from './store.js';
 import { SupportService } from './support-service.js';
 import { MemoryLifecycleBook } from './ticket-lifecycle.js';
 
-/**
- * Internal notes (SP-tickets-05): a staff-only note never reaches the customer through any procedure they can call, and
- * it moves nothing they read — no reopen, no "waiting on", no first-reply stamp, no new `updatedAt`.
- */
-
 const authConfig = {
   secret: 'a-support-internal-notes-test-secret-long-enough',
   issuer: 'intafaced',
@@ -78,10 +73,6 @@ const code = (p: Promise<unknown>) =>
     (err: { message?: string; code?: string }) => err.message?.split(' ')[0] ?? err.code,
   );
 
-/**
- * Every procedure a customer token reaches, split by whether it reads a request. Kept by hand so a new customer
- * procedure fails the inventory test below until someone decides which list it belongs to and reads it here.
- */
 const READS_A_REQUEST = [
   'awaitingMine',
   'listMine',
@@ -99,19 +90,10 @@ const READS_A_REQUEST = [
   'ticketAttachments',
   'attachmentDownload',
   'myTicketProperties',
-  // The customer's grant for support to read, and the reads under it (J-support-public-20 #2): times and the reader, no text.
   'grantRead',
   'readAccess',
 ] as const;
-/**
- * A guest's link reads and replies on one request (SP-tickets-01). Its answer is the owner's own `getTicket` and
- * `listComments`, and `guest-requests.pg.test.ts` proves a staff note is not in it.
- */
 const READS_BY_GUEST_LINK = ['guestThread', 'guestReply'] as const;
-/**
- * Live chat (SP-chat-01): these read a chat session (its own messages), never a request or a comment, so a staff note is
- * in none of them. The request a closed chat becomes is read through `get` and `listComments` above.
- */
 const READS_A_CHAT = [
   'chatAvailability',
   'chatIdentityToken',
@@ -121,7 +103,6 @@ const READS_A_CHAT = [
   'chatClose',
   'chatContinueByEmail',
 ] as const;
-/** These read no request and no comment: help centre, knowledge base, forms, desk settings and a guest's submission. */
 const READS_NO_REQUEST = [
   'guestCreate',
   'guestVerify',
@@ -146,13 +127,9 @@ const READS_NO_REQUEST = [
   'getKb',
   'kbFeedback',
   'kbRelated',
-  // A complaint or bereavement report opens a request as `create` does, and answers only its acknowledgement: id, kind,
-  // ticket id, reference, time and deadline (`supportSafetyAcknowledgementSchema`), never a comment (J-bank-18 #5 #6).
   'safety.complain',
   'safety.reportBereavement',
   'safety.mine',
-  // A scam report answers the same acknowledgement with its case note, written by the service from the report's own
-  // words, never a staff note; the money mule policy is the owner's published text (J-bank-18 #3).
   'safety.reportScam',
   'safety.mulePolicy',
 ] as const;
@@ -183,19 +160,16 @@ describe('internal notes', () => {
     const note = await agent.addInternalNote({ ticketId, body: NOTE, clientRequestId: 'note-1' });
     expect(note).toMatchObject({ visibility: 'internal', authorRole: 'operator', authorId: AGENT, body: NOTE });
 
-    // The desk reads it, marked internal, after the public reply.
     expect((await agent.listComments({ ticketId, limit: 100 })).map((c) => [c.id, c.visibility])).toEqual([
       [reply.id, 'public'],
       [note.id, 'internal'],
     ]);
 
-    // Nothing the customer reads changed.
     expect(await customer.get({ ticketId })).toEqual(before);
     expect(await support.getTicketLifecycle({ operatorId: AGENT, ticketId })).toEqual(lifecycleBefore);
     expect(await customer.events({ ticketId, limit: 100 })).toEqual(eventsBefore);
     expect(await customer.listComments({ ticketId, limit: 100 })).toEqual([reply]);
 
-    // Every procedure that reads a request, answered after the note: none carries its words or its id.
     const answers: Record<(typeof READS_A_REQUEST)[number], unknown> = {
       awaitingMine: await customer.awaitingMine(),
       listMine: await customer.listMine({ limit: 100 }),
@@ -226,7 +200,6 @@ describe('internal notes', () => {
       expect(said, procedure).not.toContain(note.id);
       expect(said, procedure).not.toContain('"internal"');
     }
-    // `createdByRequest` is keyed by the customer's own create key: the note's key answers nothing of theirs.
     expect(answers.createdByRequest).toBeNull();
   });
 
@@ -273,7 +246,6 @@ describe('internal notes', () => {
     });
     expect(await agent.listComments({ ticketId, limit: 100 })).toEqual([]);
 
-    // A second agent files a request of their own; the first writes a note on it.
     const colleague = await as('55555555-5555-4555-8555-555555555555', AGENT_SCOPES);
     const theirs = await colleague.create({ category: 'account', subject: 'TEST my own question', body: 'TEST body' });
     const note = await agent.addInternalNote({ ticketId: theirs.id, body: NOTE, clientRequestId: 'note-colleague' });

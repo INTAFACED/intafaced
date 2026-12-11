@@ -9,8 +9,6 @@ export type StakeRow = {
   status: 'pending' | 'active' | 'unstaking' | 'closed';
 };
 
-/** Lock length per term as the staking service defines it. Flexible stakes have
- * no unlock date. These are terms, not yields: no return is published. */
 export const STAKE_LOCK_DAYS: Readonly<Record<StakeRow['tier'], number>> = { flex: 0, m3: 90, m12: 365 };
 
 export type StakeSummary = {
@@ -18,14 +16,11 @@ export type StakeSummary = {
   pending: string;
   unstaking: string;
   closed: string;
-  /** Active stake still locked at `now`. */
   locked: string;
-  /** Active stake that can leave now (flexible, or its lock has passed). */
   free: string;
   count: number;
 };
 
-/** Exact totals from the account's own stake rows. No price, no yield. */
 export function summariseStakes(rows: readonly StakeRow[], now: number): StakeSummary {
   const total = { active: 0n, pending: 0n, unstaking: 0n, closed: 0n, locked: 0n, free: 0n };
   for (const row of rows) {
@@ -50,7 +45,6 @@ export function summariseStakes(rows: readonly StakeRow[], now: number): StakeSu
 
 export type Unlock = { id: string; amount: string; tier: StakeRow['tier']; unlocksAt: string; daysLeft: number };
 const DAY = 86_400_000;
-/** Future unlock dates of stakes that still hold value, soonest first. */
 export function unlockCalendar(rows: readonly StakeRow[], now: number): Unlock[] {
   return rows
     .filter((row) => row.status !== 'closed' && row.unlocksAt !== null && Date.parse(row.unlocksAt) > now)
@@ -69,7 +63,6 @@ export function stakeRows(rows: readonly StakeRow[]): string[][] {
   return rows.map((row) => [row.id, row.amount, row.tier, row.status, row.startedAt, row.unlocksAt ?? '']);
 }
 
-/** A stake amount typed into the ticket: positive exact decimal only. */
 export function validStakeAmount(value: string): boolean {
   if (!/^\d+(\.\d+)?$/.test(value)) return false;
   try {

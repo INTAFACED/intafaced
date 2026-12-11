@@ -1,8 +1,3 @@
-/**
- * Boots svc-ws's start-up module (`index.ts`) with its network edges stubbed and checks what it builds and
- * hands over: the identity authority the private and drop-copy doors get, the multiplexed door's idle timeout,
- * and what the bus session's close tears down. These replace pins that read `index.ts` as text.
- */
 import type { FastifyInstance, FastifyServerOptions } from 'fastify';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { BusLifecycleOptions } from './bus-lifecycle.js';
@@ -25,7 +20,6 @@ vi.mock('fastify', async (importOriginal) => {
   const real = (await importOriginal<typeof import('fastify')>()).default;
   return {
     default: (opts?: FastifyServerOptions) => {
-      // Every line the boot logs is kept, so a test can read what reached the log.
       const logger = opts?.logger;
       const withStream =
         logger && typeof logger === 'object'
@@ -33,7 +27,6 @@ vi.mock('fastify', async (importOriginal) => {
           : opts;
       const app = real(withStream);
       const listen = app.listen.bind(app);
-      // The boot listens on HTTP_PORT; the test binds a free loopback port instead.
       (app as { listen: unknown }).listen = () => listen({ host: '127.0.0.1', port: 0 });
       calls.apps.push(app);
       return app;
@@ -166,7 +159,6 @@ afterEach(async () => {
   vi.unstubAllEnvs();
 });
 
-/** Every string reachable from a value, so a secret handed anywhere in a constructor's input is found. */
 function strings(value: unknown, seen = new Set<unknown>()): string[] {
   if (typeof value === 'string') return [value];
   if (!value || typeof value !== 'object' || seen.has(value)) return [];
@@ -273,7 +265,6 @@ describe('bus session close at start-up', () => {
 });
 
 describe('boot log (#7470)', () => {
-  // A credential in a working URL sits in its path or query (an RPC-style key); a URL with userinfo is refused by fetch itself.
   const MATCHING_URL = 'http://127.0.0.1:9/engine-path-key-7470?apikey=engine-query-7470';
   const TRADE_URL = 'http://127.0.0.1:9/trade-path-key-7470?token=trade-query-7470';
   const parsed = () => calls.logLines.map((line) => JSON.parse(line) as Record<string, unknown>);

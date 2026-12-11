@@ -1,22 +1,3 @@
-//! Part `pay` of the bills slice: personal bill pay over one ledger (`personal-pay/bills.ts`, `personal-pay/post.ts`,
-//! `personal-pay/ports.ts`, `personal-pay/errors.ts`, `personal-pay/step-up-fields.ts`, and `personal-pay/router.ts`
-//! `createBillsRouter`).
-//!
-//! Search, lookup and pay all refuse while their partner is unset; `index.ts` hands the area none, so on every stack
-//! today each refuses `socket.psp-partners` by name and nothing is invented. Pay records the original instruction first
-//! (business key: the person and their idempotency key), then either refuses with nothing posted or posts once through
-//! svc-ledger's `bankTransfer` recipe to the bill rail's boundary under `bank.transfer.rail:<paymentId>:0`, and, when
-//! the rail then refuses, back under `...:1`. A retry of the same key is that same instruction. A recurring bill
-//! refuses until the pay rail is live; each occurrence it fires is a payment under `bill-recur:<schedule>:<n>`.
-//!
-//! Where the TEST partner bank holds the person's money (the launch model), the partner is the bill's rail: its own
-//! billers answer the search while the person's bank rail is on, a recurring bill may be set up against one of them,
-//! and each payment is one partner payment under `bank.transfer.rail:<paymentId>:0`, the ledger posting nothing.
-//!
-//! If this crashes exactly here, whose funds are stranded? No one's: a crash after the post and before the row records
-//! it leaves the row `submitted`, and the retry finds the post by its key before posting; an answer the rail never gave
-//! leaves the row `submitted` with its post, and the retry submits the same payment id again.
-
 use base64::Engine;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use service_kit::edge::Principal;
@@ -37,12 +18,10 @@ use crate::transfers::calendar::{self, Cadence};
 use crate::transfers::moves::{post_bank_transfer, resolve_for_debit};
 use crate::transfers::step_up::{self, Binding};
 
-/// `PSP_BLOCKER`.
 pub const PSP_BLOCKER: &str = "socket.psp-partners";
 
 const STATUSES: [&str; 5] = ["submitted", "accepted", "paid", "failed", "returned"];
 
-/// `TERMINAL_BILL`: an occurrence refused by one of these is recorded fired; any other is retried on the next pass.
 const TERMINAL: [&str; 4] = [
     "bank.bills_psp_unset",
     "bank.bills_rail_refused",
@@ -50,10 +29,6 @@ const TERMINAL: [&str; 4] = [
     "bank.bills_rail_unusable",
 ];
 
-// ---------------------------------------------------------------------------------------------------------------
-// The partner ports (`ports.ts`). Unset is `None`: never a catalogue, an amount due or a rail.
-
-/// `Biller`, as the directory answered it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Biller {
     pub id: String,
@@ -62,7 +37,6 @@ pub struct Biller {
     pub category: String,
 }
 
-/// `BillLookup`, as the lookup answered it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Lookup {
     pub amount_due: String,
@@ -71,35 +45,25 @@ pub struct Lookup {
     pub currency: String,
 }
 
-/// `BillRailAnswer`. `Refused` means this submit call was rejected by the rail (nothing paid by this call). A repeated
-/// key is not guaranteed to answer with its first result: a provider may answer `Refused` on a duplicate key or
-/// in-progress request even when an earlier submit was taken.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum RailAnswer {
-    /// `{ ok: true, providerRef, status }`: `status` as the rail sent it, checked here.
     Taken {
         provider_ref: Option<String>,
         status: String,
     },
-    /// `{ ok: false }`.
     Refused,
 }
 
-/// What the bill-pay rail answers when asked for the outcome of an earlier submit by key (`Rail::lookup`).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum RailLookup {
-    /// The rail confirmed nothing was paid or taken under this key.
     NotPaid,
-    /// The rail confirmed this key was taken with its reference and status.
     Taken {
         provider_ref: Option<String>,
         status: String,
     },
-    /// The rail cannot confirm (no lookup wired, or status is pending/unknown).
     Unknown,
 }
 
-/// `submit`'s input.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Submit {
     pub payment_id: String,
@@ -110,30 +74,22 @@ pub struct Submit {
     pub asset_id: String,
 }
 
-/// `BillerDirectoryPort`, live. An `Err` is a throw.
 pub trait Directory: Send + Sync {
     fn search(&self, query: &str, country: Option<&str>) -> Result<Vec<Biller>, String>;
 }
 
-/// `BillLookupPort`, live.
 pub trait LookupPort: Send + Sync {
     fn lookup(&self, biller_id: &str, reference: &str) -> Result<Option<Lookup>, String>;
 }
 
-/// `BillPayRailPort`, live.
 pub trait Rail: Send + Sync {
-    /// `railId()`: the ledger boundary's rail id. Never a made-up partner name.
     fn rail_id(&self) -> String;
-    /// Submit one bill payment. A repeated key is not guaranteed to answer with its first result.
     fn submit(&self, input: &Submit) -> Result<RailAnswer, String>;
-    /// Read back whether an earlier submit under this key was taken or confirmed unpaid.
-    /// Defaults to `Unknown`, so a rail without lookup never causes a retried `Refused` to reverse.
     fn lookup(&self, _payment_id: &str, _idempotency_key: &str) -> Result<RailLookup, String> {
         Ok(RailLookup::Unknown)
     }
 }
 
-/// What the binary hands this part: `BillPorts`. `index.ts` hands none, so every port is unset (`emptyBillPorts`).
 #[derive(Default)]
 pub struct Wiring {
     pub directory: Option<Box<dyn Directory>>,
@@ -146,7 +102,6 @@ impl Wiring {
         Wiring::default()
     }
 
-    /// `bills.railStatus() === 'live'`.
     pub fn rail_live(&self) -> bool {
         self.rail.is_some()
     }
@@ -155,9 +110,6 @@ impl Wiring {
 fn status_word(live: bool) -> &'static str {
     if live { "live" } else { "unset" }
 }
-
-// ---------------------------------------------------------------------------------------------------------------
-// Refusals (`errors.ts`): a `PersonalPayError` is the bills router's `TRPCError` with `<sentence> (<code>)`.
 
 fn copy(code: &str) -> (&'static str, &'static str, Option<&'static str>) {
     match code {
@@ -232,7 +184,6 @@ fn copy(code: &str) -> (&'static str, &'static str, Option<&'static str>) {
     }
 }
 
-/// `personalPayError(code, detail)` as the bills router's guard sends it.
 pub fn refusal(code: &str, detail: Option<&str>) -> Refusal {
     let (http, sentence, _) = copy(code);
     let message = detail.unwrap_or(sentence);
@@ -243,7 +194,6 @@ fn pp(code: &str) -> Refusal {
     refusal(code, None)
 }
 
-/// The code a refusal carries, as `runDue` reads `err.code`; none for a failure with no code.
 fn code_of(r: &Refusal) -> Option<&str> {
     match r {
         Refusal::Trpc(e) => e.cause.as_deref(),
@@ -252,8 +202,6 @@ fn code_of(r: &Refusal) -> Option<&str> {
     }
 }
 
-/// The bills router's `guard`: a refusal already decided passes; a space that is archived or locked and a step-up
-/// refusal are 412 with their code; anything else is the opaque 500, its code (when it has one) as the cause.
 pub fn guard(r: Refusal) -> TrpcError {
     match r {
         Refusal::Trpc(e) => e,
@@ -275,7 +223,6 @@ pub fn guard(r: Refusal) -> TrpcError {
     }
 }
 
-/// A failed post as the TypeScript ledger client throws it, for the guard: a `LedgerError` keeps its code.
 fn post_failed(f: &PostFailure) -> Refusal {
     match f.code() {
         Some(code) => Refusal::Trpc(TrpcError::caused(
@@ -287,10 +234,6 @@ fn post_failed(f: &PostFailure) -> Refusal {
     }
 }
 
-// ---------------------------------------------------------------------------------------------------------------
-// Rows and views.
-
-/// `BillView`, with whose it is for the founder's reads.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Bill {
     pub id: String,
@@ -313,12 +256,10 @@ pub struct Bill {
 }
 
 impl Bill {
-    /// `viewOf`.
     pub fn json(&self) -> Json {
         Json::Object(self.fields())
     }
 
-    /// `{ ...viewOf(row), userId }`.
     pub fn ops_json(&self) -> Json {
         let mut f = self.fields();
         f.push(("userId".to_owned(), Json::str(self.user_id.clone())));
@@ -391,7 +332,6 @@ fn bill_row(r: &postgres::Row) -> Result<Bill, Refusal> {
     })
 }
 
-/// `RecurringView`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Recurring {
     pub id: String,
@@ -466,10 +406,6 @@ fn recurring_row(r: &postgres::Row) -> Result<Recurring, Refusal> {
     })
 }
 
-// ---------------------------------------------------------------------------------------------------------------
-// Checks on what the customer and the partner send.
-
-/// `canonical`: an amount above zero, in the ledger's canonical text.
 fn canonical(raw: &str) -> Result<(String, Amount), Refusal> {
     let amount = parse_amount(raw).map_err(|_| pp("bank.personal_pay_request_invalid"))?;
     if amount <= Amount::ZERO {
@@ -482,7 +418,6 @@ fn js_len(s: &str) -> usize {
     s.encode_utf16().count()
 }
 
-/// `requireText`.
 fn require_text(value: &str, max: usize, code: &str) -> Result<String, Refusal> {
     let t = js_trim(value);
     if t.is_empty() || js_len(t) > max {
@@ -495,7 +430,6 @@ fn upper_letters(s: &str, min: usize, max: usize) -> bool {
     (min..=max).contains(&s.len()) && s.bytes().all(|b| b.is_ascii_uppercase())
 }
 
-/// `usableBiller`.
 fn usable_biller(row: &Biller) -> Result<Json, Refusal> {
     const U: &str = "bank.bills_directory_unusable";
     let id = require_text(&row.id, 64, U)?;
@@ -513,7 +447,6 @@ fn usable_biller(row: &Biller) -> Result<Json, Refusal> {
     ]))
 }
 
-/// `^\d+(\.\d{1,18})?$`.
 pub fn is_amount_text(s: &str) -> bool {
     let (whole, frac) = match s.split_once('.') {
         Some((w, f)) => (w, Some(f)),
@@ -524,7 +457,6 @@ pub fn is_amount_text(s: &str) -> bool {
         && frac.is_none_or(|f| (1..=18).contains(&f.len()) && f.bytes().all(|b| b.is_ascii_digit()))
 }
 
-/// `usableLookup`.
 fn usable_lookup(row: &Lookup) -> Result<Json, Refusal> {
     const U: &str = "bank.bills_lookup_unusable";
     if !is_amount_text(&row.amount_due) {
@@ -567,7 +499,6 @@ fn encode_cursor(created_at: Instant, id: &str) -> String {
     URL_SAFE_NO_PAD.encode(format!("{}|{id}", created_at.iso()))
 }
 
-/// `decodeCursor`: `<iso>|<uuid>`, or `bank.bills_cursor_invalid`.
 fn decode_cursor(cursor: &str) -> Result<(Instant, String), Refusal> {
     let text = String::from_utf8_lossy(&crate::activity::feed::cursor::b64url_lenient(cursor))
         .into_owned();
@@ -598,11 +529,6 @@ fn limit_of(input: &Value) -> Result<i64, Refusal> {
         .ok_or_else(|| pp("bank.bills_list_limit_unset"))
 }
 
-// ---------------------------------------------------------------------------------------------------------------
-// The service (`BillPayService`).
-
-/// `search`. With no directory of our own, the partner holding the person's money answers with its billers, or, with
-/// its rail off, the same unset refusal.
 pub fn search(
     d: &Deps<'_>,
     user_id: Option<&str>,
@@ -638,7 +564,6 @@ pub fn search(
     ))
 }
 
-/// `lookup`.
 pub fn lookup(d: &Deps<'_>, biller_id: &str, reference: &str) -> Result<Json, Refusal> {
     let Some(port) = d.w.pay.lookup.as_ref() else {
         return Err(pp("bank.bills_lookup_unset"));
@@ -654,7 +579,6 @@ pub fn lookup(d: &Deps<'_>, biller_id: &str, reference: &str) -> Result<Json, Re
     }
 }
 
-/// One of the partner's billers as a [`Biller`].
 fn partner_biller(b: (&str, &str, &str, &str)) -> Biller {
     Biller {
         id: b.0.to_owned(),
@@ -664,8 +588,6 @@ fn partner_biller(b: (&str, &str, &str, &str)) -> Biller {
     }
 }
 
-/// The partner's own name for one of its billers, or the refusal: an id it does not list is no biller, and with its
-/// rail off it pays none.
 fn partner_biller_name(p: &Held<'_>, user_id: &str, biller_id: &str) -> Result<String, Refusal> {
     let billers = p
         .billers(user_id, "")
@@ -677,7 +599,6 @@ fn partner_biller_name(p: &Held<'_>, user_id: &str, biller_id: &str) -> Result<S
         .ok_or_else(|| pp("bank.personal_pay_request_invalid"))
 }
 
-/// What a person asks to pay (`pay`'s input).
 #[derive(Debug, Clone)]
 pub struct PayAsk<'a> {
     pub user_id: &'a str,
@@ -688,7 +609,6 @@ pub struct PayAsk<'a> {
     pub from_space_id: &'a str,
 }
 
-/// The router's `ownedSpace`: the person's own space, else `bank.bills_space_not_found`.
 fn owned_space_plain(d: &Deps<'_>, user_id: &str, space_id: &str) -> Result<Space, Refusal> {
     let found = with(d.store(), |c| space::find(c, space_id))?;
     match found {
@@ -697,7 +617,6 @@ fn owned_space_plain(d: &Deps<'_>, user_id: &str, space_id: &str) -> Result<Spac
     }
 }
 
-/// The service's `ownedSpace`: the person's own space that may be debited now.
 fn owned_space(
     d: &Deps<'_>,
     user_id: &str,
@@ -708,7 +627,6 @@ fn owned_space(
     with(d.store(), |c| resolve_for_debit(c, space_id, now))
 }
 
-/// `pay`.
 pub fn pay(d: &Deps<'_>, ask: &PayAsk<'_>, now: Instant) -> Result<Bill, Refusal> {
     let key = require_text(
         ask.idempotency_key,
@@ -729,7 +647,6 @@ pub fn pay(d: &Deps<'_>, ask: &PayAsk<'_>, now: Instant) -> Result<Bill, Refusal
     drive(d, &row, &space, amount)
 }
 
-/// `instruction`: the original instruction under (person, key); the same key with other terms refuses.
 fn instruction(
     d: &Deps<'_>,
     user_id: &str,
@@ -763,12 +680,10 @@ fn instruction(
     Ok(row)
 }
 
-/// `forwardKey`: `bank.transfer.rail:<paymentId>:0`.
 pub fn forward_key(payment_id: &str) -> String {
     crate::transfers::moves::bank_transfer_key("rail", payment_id, 0)
 }
 
-/// `custodyGuardedLedger`: with the custodial layer off no customer balance is posted from here.
 fn custody_guard(d: &Deps<'_>) -> Result<(), Refusal> {
     if d.t.partner.custody_layer != "on" {
         return Err(crate::partner::refuse(
@@ -779,7 +694,6 @@ fn custody_guard(d: &Deps<'_>) -> Result<(), Refusal> {
     Ok(())
 }
 
-/// `postToRail` (occurrence 0) and `reverseFromRail` (occurrence 1).
 fn post_rail(
     d: &Deps<'_>,
     payment_id: &str,
@@ -797,7 +711,6 @@ fn post_rail(
     post_bank_transfer(d.t, payment_id, occurrence, from, to, amount, "rail")
 }
 
-/// Records that the rail confirmed nothing was paid under this bill's key, reverses the forward entry, and fails it.
 fn confirm_refused(
     d: &Deps<'_>,
     id: &str,
@@ -825,8 +738,6 @@ fn confirm_refused(
     pp("bank.bills_rail_refused")
 }
 
-/// `drive`: serializes concurrent drives of one bill under a session advisory lock, reloads the row, and carries it to
-/// its end, or a refusal that says what is left. Already-settled or failed rows return without taking the lock.
 fn drive(d: &Deps<'_>, row: &Bill, space: &Space, amount: Amount) -> Result<Bill, Refusal> {
     match row.status.as_str() {
         "failed" => {
@@ -1001,10 +912,6 @@ fn drive_locked(d: &Deps<'_>, row: &Bill, space: &Space, amount: Amount) -> Resu
     must(d, &row.id)
 }
 
-/// A bill paid by the partner that holds the person's money: one partner payment under the bill's forward key, the
-/// ledger posting nothing. A retry asks the partner under the same key, and it answers with the same payment, so a
-/// crash between its answer and the row's update pays nothing twice. Too little money and a rail switched off are the
-/// partner's refusals, recorded on the bill; anything else leaves it submitted for its retry.
 fn drive_at_partner(
     d: &Deps<'_>,
     row: &Bill,
@@ -1058,7 +965,6 @@ fn drive_at_partner(
     must(d, &row.id)
 }
 
-/// `fail`: the instruction ends failed with nothing posted.
 fn fail(d: &Deps<'_>, id: &str, code: &str) -> Result<(), Refusal> {
     let blocker = copy(code).2;
     with(d.store(), |c| {
@@ -1104,7 +1010,6 @@ fn must(d: &Deps<'_>, id: &str) -> Result<Bill, Refusal> {
     .ok_or_else(|| pp("bank.bills_not_found"))
 }
 
-/// One page, newest first, of the rows `filter` (a SQL condition on `$1`, `$2`) keeps.
 fn page(
     d: &Deps<'_>,
     filter: &str,
@@ -1114,7 +1019,6 @@ fn page(
     cursor: Option<&str>,
 ) -> Result<(Vec<Bill>, Option<String>), Refusal> {
     let cursor = cursor.map(decode_cursor).transpose()?;
-    // The cursor holds its row's time to the millisecond, so the page is keyed on that millisecond (#10267).
     let rows = with(d.store(), |c| {
         let after = cursor.as_ref().map(|(t, _)| t.0);
         let after_id = cursor.as_ref().map(|(_, id)| id.as_str());
@@ -1145,7 +1049,6 @@ fn page(
     Ok((items, next))
 }
 
-/// `list`.
 pub fn list(
     d: &Deps<'_>,
     user_id: &str,
@@ -1163,7 +1066,6 @@ pub fn list(
     )
 }
 
-/// `get`: the person's own bill.
 pub fn get(d: &Deps<'_>, user_id: &str, id: &str) -> Result<Bill, Refusal> {
     with(d.store(), |c| {
         let rows = c
@@ -1180,7 +1082,6 @@ pub fn get(d: &Deps<'_>, user_id: &str, id: &str) -> Result<Bill, Refusal> {
     .ok_or_else(|| pp("bank.bills_not_found"))
 }
 
-/// What a person asks to recur (`createRecurring`'s input).
 #[derive(Debug, Clone)]
 pub struct RecurringAsk<'a> {
     pub user_id: &'a str,
@@ -1194,7 +1095,6 @@ pub struct RecurringAsk<'a> {
     pub ends_at: Option<Instant>,
 }
 
-/// `createRecurring`: refused until the pay rail is live.
 pub fn create_recurring(
     d: &Deps<'_>,
     ask: &RecurringAsk<'_>,
@@ -1289,7 +1189,6 @@ fn recurring_by_key(d: &Deps<'_>, user_id: &str, key: &str) -> Result<Recurring,
     one_recurring(d, "user_id = $1 AND idempotency_key = $2", user_id, key)
 }
 
-/// `pauseRecurring`.
 pub fn pause_recurring(d: &Deps<'_>, user_id: &str, id: &str) -> Result<Recurring, Refusal> {
     let row = owned_recurring(d, user_id, id)?;
     if row.status == "paused" {
@@ -1309,7 +1208,6 @@ pub fn pause_recurring(d: &Deps<'_>, user_id: &str, id: &str) -> Result<Recurrin
     owned_recurring(d, user_id, id)
 }
 
-/// `cancelRecurring`.
 pub fn cancel_recurring(d: &Deps<'_>, user_id: &str, id: &str) -> Result<Recurring, Refusal> {
     let row = owned_recurring(d, user_id, id)?;
     if row.status == "cancelled" || row.status == "completed" {
@@ -1329,7 +1227,6 @@ pub fn cancel_recurring(d: &Deps<'_>, user_id: &str, id: &str) -> Result<Recurri
     owned_recurring(d, user_id, id)
 }
 
-/// `listRecurring`: the person's recurring bills, newest first.
 pub fn list_recurring(d: &Deps<'_>, user_id: &str, limit: i64) -> Result<Vec<Recurring>, Refusal> {
     with(d.store(), |c| {
         c.query(
@@ -1346,7 +1243,6 @@ pub fn list_recurring(d: &Deps<'_>, user_id: &str, limit: i64) -> Result<Vec<Rec
     })
 }
 
-/// `runDue`'s answer.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct RunReport {
     pub considered: i64,
@@ -1398,8 +1294,6 @@ fn record_firing(
     })
 }
 
-/// `runDue`: fire due recurring bills, each occurrence one payment under `bill-recur:<schedule>:<n>`, so a second pass
-/// posts nothing again. An occurrence whose outcome is unknown gets no firing row: the schedule stays due there.
 pub fn run_due(d: &Deps<'_>, limit: f64, now: Instant) -> Result<RunReport, Refusal> {
     if limit.fract() != 0.0 || !(1.0..=50.0).contains(&limit) {
         return Err(pp("bank.bills_list_limit_unset"));
@@ -1507,7 +1401,6 @@ pub fn run_due(d: &Deps<'_>, limit: f64, now: Instant) -> Result<RunReport, Refu
     Ok(report)
 }
 
-/// `opsSummary`: counts and volumes by status and asset, and which partner ports are live.
 pub fn ops_summary(d: &Deps<'_>, now: Instant) -> Result<Json, Refusal> {
     let grouped = with(d.store(), |c| {
         c.query(
@@ -1578,7 +1471,6 @@ pub fn ops_summary(d: &Deps<'_>, now: Instant) -> Result<Json, Refusal> {
     ]))
 }
 
-/// `opsFailed`: every person's failed bills, newest first.
 pub fn ops_failed(
     d: &Deps<'_>,
     limit: i64,
@@ -1594,13 +1486,9 @@ pub fn ops_failed(
     )
 }
 
-/// `opsGet`.
 pub fn ops_get(d: &Deps<'_>, id: &str) -> Result<Bill, Refusal> {
     must(d, id)
 }
-
-// ---------------------------------------------------------------------------------------------------------------
-// The step-up bindings (`step-up-fields.ts`).
 
 fn binding(action_type: &'static str, key: &str, fields: &[(&str, &str)]) -> Binding {
     Binding {
@@ -1612,9 +1500,6 @@ fn binding(action_type: &'static str, key: &str, fields: &[(&str, &str)]) -> Bin
         operation_key: key.to_owned(),
     }
 }
-
-// ---------------------------------------------------------------------------------------------------------------
-// The calls (`createBillsRouter`).
 
 fn principal<'c>(ctx: &'c Ctx<'_>) -> Result<&'c Principal, Refusal> {
     ctx.principal
@@ -1764,7 +1649,6 @@ fn call(d: &Deps<'_>, ctx: &Ctx<'_>, path: &str) -> Option<Result<Json, Refusal>
     })
 }
 
-/// This part's calls (`bills.*`); `None` for any other call.
 pub fn answer(d: &Deps<'_>, ctx: &Ctx<'_>) -> Option<Result<Option<Json>, TrpcError>> {
     let path = ctx.call.path.strip_prefix("bills.")?;
     let out = call(d, ctx, path)?;

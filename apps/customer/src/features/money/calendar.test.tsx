@@ -14,8 +14,6 @@ import { type CalendarItem, type CalendarView } from './contracts';
 import { BANK_CALENDAR_WINDOW } from '@intafaced/contracts/bank-calendar-procedures';
 import { asAssetId } from '@intafaced/contracts/asset-id';
 
-/** BK-acct-10 screen half (J-bank-06 #5): the money calendar's grid, list and source notes. */
-
 const item = (patch: Partial<CalendarItem> = {}): CalendarItem => ({
   source: 'standing_orders',
   refId: 'S-1',
@@ -69,7 +67,6 @@ describe('the money calendar', () => {
         ]}
       />,
     );
-    // 1 November 2026 is a Sunday: six empty cells lead.
     expect(html.match(/data-pad=""/g)).toHaveLength(6);
     expect(html).toMatch(/data-testid="cal-day-20".*href="\/bank\/transfers"[^>]*>Standing order</);
     expect(html).toMatch(/data-testid="cal-day-3".*href="\/bank\/direct-debits"[^>]*>Direct debit: TEST Gym</);
@@ -95,7 +92,6 @@ describe('the money calendar', () => {
     );
     expect(html).toContain('Failed');
     expect(html).toContain('There was not enough money. Nothing was taken.');
-    // The reason's code is the item's attribute, never words a customer reads.
     expect(html).toContain('data-code="ledger.insufficient_funds"');
     expect(html).not.toContain('ledger.insufficient_funds<');
     expect(html).not.toMatch(/>[^<]*ledger\.insufficient_funds/);
@@ -111,7 +107,6 @@ describe('the money calendar', () => {
     expect(html).toContain('Bills: no bill payment partner is connected');
     expect(html).toContain('Loans: repayment dates are not published, so no loan shows on the calendar. Open loans: 2.');
     expect(html).toContain('Fixed-term earn could not be read just now. Everything else is shown.');
-    // The code is the row's attribute, never words a customer reads.
     expect(html).toMatch(/data-testid="cal-source-earn" data-state="unavailable" data-code="bank.calendar_source_unavailable" role="note"/);
     expect(html).toMatch(/data-testid="cal-source-loans" data-state="not_set" data-code="bank.loan_schedule_unset"/);
     expect(html).not.toMatch(/>[^<]*bank\.[a-z_]+/);

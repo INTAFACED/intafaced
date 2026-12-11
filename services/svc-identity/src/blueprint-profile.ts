@@ -2,22 +2,6 @@ import type postgres from 'postgres';
 import { z } from 'zod';
 import { transaction } from '@intafaced/db';
 
-/**
- * svc-identity's half of the blueprint cascade (§7.2).
- *
- * svc-blueprint owns Blueprint rows and publishes `blueprintCreated` /
- * `blueprintDeleted`. It must never write `profiles` (§2). We set and
- * clear `profiles.blueprint_id` here so export/erase truly cascades.
- *
- * Authoritative lifecycle evidence lives in `blueprint_lifecycle` and
- * `profiles.blueprint_event_at` so delayed create/delete replays cannot
- * resurrect an erased Blueprint or overwrite a newer replacement, while
- * legitimate replacements still link.
- *
- * Pure SQL helpers — the bus wiring lives in `events.ts` so tests can drive
- * the same mutations without NATS.
- */
-
 export type Sql = postgres.Sql;
 
 export interface BlueprintProfileEventInput {
@@ -57,7 +41,6 @@ function normalizeOccurredAt(value: Date | string | undefined): string | null {
   return typeof value === 'string' ? value : parsed.toISOString();
 }
 
-/** Link the caller's profile to a newly created Blueprint, guarding against stale replays. */
 export async function applyBlueprintCreated(sql: Sql, input: BlueprintProfileEventInput): Promise<{ updated: boolean }> {
   const suppliedAt = normalizeOccurredAt(input.occurredAt);
   return transaction(
@@ -117,13 +100,6 @@ export async function applyBlueprintCreated(sql: Sql, input: BlueprintProfileEve
   );
 }
 
-/**
- * Clear the pointer after hard erase and tombstone the deleted Blueprint.
- *
- * Only clears `profiles.blueprint_id` when the row still points at the deleted
- * blueprint id, while always recording the tombstone so an out-of-order or
- * delayed `blueprintCreated` for that id can never resurrect it.
- */
 export async function applyBlueprintDeleted(sql: Sql, input: BlueprintProfileEventInput): Promise<{ cleared: boolean }> {
   const suppliedAt = normalizeOccurredAt(input.occurredAt);
   return transaction(

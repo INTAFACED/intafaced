@@ -6,8 +6,6 @@ import { Storage } from 'happy-dom';
 import { SessionProvider } from '../session';
 import { AuthForm } from './AuthForm';
 
-// "I lost my authenticator" on /login (I-signin-sessions-12, J-identity-05 #2): offered with the second step, it asks for
-// the password again, then the mailed code, then shows the wait and who was told. A blank waiting setting points to Support.
 let host: HTMLDivElement, root: Root;
 const fetcher = vi.fn();
 
@@ -28,7 +26,6 @@ const secondStep = () =>
 const unavailable = () => new Response(JSON.stringify({ error: { message: 'Isolated unavailable' } }), { status: 503 });
 const sent: { url: string; body: unknown }[] = [];
 
-/** The boot refresh answers "no session", `auth.login` asks for the second step, and `mfaReset.*` answers from `reset`. */
 function answer(reset: Record<string, () => Response>) {
   fetcher.mockImplementation(async (url: string, init?: RequestInit) => {
     const path = String(url);

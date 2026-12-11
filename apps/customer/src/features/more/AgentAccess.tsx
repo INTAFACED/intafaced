@@ -29,13 +29,6 @@ import {
 import { callAs, type AppProcedure } from '../../shared/api';
 import { localeDateTime } from '@intafaced/i18n/display';
 
-/**
- * An own agent's Access page (AG-spend-02, J-agents-08 #1 #2): the person's allow and deny rules by action and account,
- * what svc-agents decides from them for each action on the main account, and which of the person's venue sub-accounts
- * the agent may act on until when. Every decision shown is the service's own; the page never works one out. Nothing here
- * moves money.
- */
-
 const KNOWN = new Set([
   'agents.policy_rule_not_found',
   'agents.own.not_found',
@@ -70,10 +63,6 @@ export function AccessPage({ agent }: { agent: OwnAgent }) {
   );
 }
 
-/**
- * Which of the person's venue sub-accounts the agent may act on (J-agents-08 #2). The sub-accounts are the venue's own
- * list for the connected wallet; the grant and its end are svc-agents'. With the venue off, the section says so.
- */
 function AccountAccess({ agent }: { agent: OwnAgent }) {
   const { t } = agentAccessCopy.useCopy();
   const mode = useVenueMode();
@@ -109,7 +98,6 @@ function AccountAccessGrant({ agent, venueId }: { agent: OwnAgent; venueId: stri
   const [access, setAccess] = useState<OwnAgentAccess | null>(null);
   const [chosen, setChosen] = useState<ReadonlySet<string>>(new Set());
   const [endsIn, setEndsIn] = useState('');
-  // One key per grant the person is writing: a retried press is the same grant; a new one starts after an answer.
   const [grantKey, setGrantKey] = useState(() => crypto.randomUUID());
   const [refused, setRefused] = useState<Failed | null>(null);
   const [busy, setBusy] = useState(false);
@@ -212,7 +200,6 @@ function Policy({ agent, stored }: { agent: OwnAgent; stored: OwnAgentPolicy }) 
   const [scope, setScope] = useState<OwnAgentPolicyScope>('all');
   const [refused, setRefused] = useState<Failed | null>(null);
   const [busy, setBusy] = useState(false);
-  // The tick shows the person's choice at once; the service's answer then sets it, or a refusal puts it back.
   const [required, setRequired] = useState(stored.rulesRequired);
   async function send(procedure: AppProcedure, input: Record<string, unknown>) {
     setBusy(true);
@@ -288,7 +275,6 @@ function Policy({ agent, stored }: { agent: OwnAgent; stored: OwnAgentPolicy }) 
       ) : (
         <p className="lt-muted">{t('noRules')}</p>
       )}
-      {/* The kit's tick box: the page's reset gives a bare checkbox no size, its lt-field one a person can tick. */}
       <Checkbox
         id={requiredId}
         checked={required}

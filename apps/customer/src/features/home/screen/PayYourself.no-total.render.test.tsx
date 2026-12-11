@@ -1,9 +1,4 @@
 // @vitest-environment happy-dom
-/**
- * A source of Spendable now that can't be read is left out of the total and named as not counted, as Est. total value
- * treats it. Only when no source could be read is there no total, said in the kit's empty state (`lit-empty`,
- * a title and why), never as a bare line of text in the figure's place.
- */
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';

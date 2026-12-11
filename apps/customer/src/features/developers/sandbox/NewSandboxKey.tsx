@@ -68,7 +68,6 @@ function KeyForm({ detail, t }: { detail: SandboxDetail; t: T }) {
   const [refused, setRefused] = useState<Refusal | null>(null);
   const [replayed, setReplayed] = useState<string | null>(null);
   const [made, setMade] = useState<Made | null>(null);
-  // Keys answered as replays since the page loaded: the next request id counts them, so a new try is a new request.
   const [answered, setAnswered] = useState<SandboxDetail['keys']>([]);
   const mounted = useMounted();
   if (made) return <ShownOnce made={made} sandboxId={detail.sandbox.id} t={t} />;
@@ -125,7 +124,6 @@ function KeyForm({ detail, t }: { detail: SandboxDetail; t: T }) {
   );
 }
 
-/** /developers/sandbox/<id>/keys/new: a sandbox key, sandbox-safe permissions only, confirmed with a passkey, on the flow template. */
 export function NewSandboxKey({ id }: { id: string }) {
   const { t } = sandboxCopy.useCopy();
   const { userId } = useSession();

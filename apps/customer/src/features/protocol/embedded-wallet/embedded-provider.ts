@@ -2,19 +2,7 @@ import { parseChainId, toHexChainId, type Eip1193Provider, type WalletInfo } fro
 import { APP_CHAIN_ID } from '../wallet/eip1193';
 import type { ChainReadMethod, ClientFailure, EmbeddedWalletClient } from './provider-client';
 
-/**
- * The person's own embedded wallet (J-wallet-22) as a browser wallet: an EIP-1193 provider the page announces by
- * EIP-6963, so Money's wallet panel and the venue desks find it, connect it and ask it to sign exactly as they ask an
- * extension wallet. Every signature is the provider client's, after the person's passkey; no key is held here, and
- * nothing new is sent to any INTAFACED service (the client talks only to the person's provider).
- *
- * The chain: an embedded key signs for any chain, so the provider starts on the app's chain and accepts a switch to any
- * chain the room names (`wallet_switchEthereumChain`). Its provider reads each chain through that chain's own node,
- * so after a switch the reads follow the wallet's chain; a chain whose node answers for another chain is refused
- * (4901), and one with no node answering is refused (4900): never answered from the wrong chain.
- */
-
-/** An EIP-1193 error: `code` is the standard's (4001 rejected, 4100 unauthorised, 4200 unsupported, 4900/4901 disconnected). */
+/** External: An EIP-1193 error: `code` is the standard's (4001 rejected, 4100 unauthorised, 4200 unsupported, 4900/4901 disconnected). */
 class ProviderRpcError extends Error {
   constructor(
     readonly code: number,
@@ -32,13 +20,9 @@ const DISCONNECTED = 4900;
 const CHAIN_DISCONNECTED = 4901;
 const INTERNAL = -32603;
 const INVALID_PARAMS = -32602;
-/** EIP-1474's "limit exceeded": the provider's own signing limit, which the desk names as such. */
+/** External: EIP-1474's "limit exceeded": the provider's own signing limit, which the desk names as such. */
 const LIMIT_EXCEEDED = -32005;
 
-/**
- * A provider client's failure as the EIP-1193 error a dapp reads: a passkey that did not pass is the person's no. A
- * provider that stopped answering after the passkey is never said to have signed or sent nothing.
- */
 function failureError(failure: ClientFailure, nothingSent = false): ProviderRpcError {
   switch (failure) {
     case 'passkey':
@@ -68,7 +52,6 @@ function failureError(failure: ClientFailure, nothingSent = false): ProviderRpcE
   }
 }
 
-/** The chain reads passed to the provider's own connection; none of them signs or sends. `eth_chainId` is the wallet's own. */
 const READS: ReadonlySet<string> = new Set<ChainReadMethod>([
   'eth_blockNumber',
   'eth_getBlockByNumber',
@@ -83,17 +66,11 @@ const READS: ReadonlySet<string> = new Set<ChainReadMethod>([
 
 export interface EmbeddedProviderOptions {
   client: EmbeddedWalletClient;
-  /** The provider's own id for the wallet (svc-protocol's record). */
   walletId: string;
-  /** The wallet's address, as svc-protocol records it. */
   address: string;
-  /** Where the wallet starts. Default: the app's chain. */
   chainId?: number;
-  /** Whether this page already connected it (eth_accounts answers it without a prompt). */
   authorised?: boolean;
-  /** Called when the page connects it, so a later room's restore finds it connected. */
   onAuthorised?: () => void;
-  /** Called when a room switches it to another chain, so a reload in the same tab starts it there, as an extension wallet keeps its own. */
   onChain?: (chainId: number) => void;
 }
 
@@ -111,13 +88,12 @@ export function embeddedProvider(options: EmbeddedProviderOptions): Eip1193Provi
   const emit = (event: string, ...args: unknown[]) => {
     for (const listener of listeners.get(event) ?? []) listener(...args);
   };
-  // The chain each of the provider's connections reads and sends on, asked once per chain; null when it does not answer.
   const connected = new Map<number, Promise<number | null>>();
   const connectionChain = (on: number) => {
     const asked = connected.get(on) ?? client.read('eth_chainId', [], on).then(parseChainId, () => null);
     connected.set(on, asked);
     return asked.then((id) => {
-      if (id === null) connected.delete(on); // not answered: ask again next time
+      if (id === null) connected.delete(on);
       return id;
     });
   };
@@ -192,8 +168,6 @@ export function embeddedProvider(options: EmbeddedProviderOptions): Eip1193Provi
         requireAccount(tx.from);
         if (typeof tx.to !== 'string' || !/^0x[0-9a-fA-F]{40}$/.test(tx.to))
           throw new ProviderRpcError(INVALID_PARAMS, 'A transaction needs a contract or address to send to. Nothing was sent.');
-        // The provider prices the transaction from the chain and sends one per nonce: a chosen fee or a replacement's
-        // nonce would be dropped, so it is refused rather than sent differently from what the person reviewed.
         if (['gas', 'gasPrice', 'maxFeePerGas', 'maxPriorityFeePerGas', 'nonce'].some((field) => tx[field] !== undefined))
           throw new ProviderRpcError(
             UNSUPPORTED_METHOD,
@@ -239,7 +213,6 @@ export function embeddedProvider(options: EmbeddedProviderOptions): Eip1193Provi
   };
 }
 
-/** A hex quantity (`0x0` included) as a number; null for anything else. */
 function quantity(value: unknown): number | null {
   if (typeof value !== 'string' || !/^0x[0-9a-fA-F]+$/.test(value)) return null;
   const parsed = Number.parseInt(value, 16);
@@ -253,9 +226,7 @@ function utf8Of(hex: string): string {
   return new TextDecoder().decode(bytes);
 }
 
-/** The wallet's EIP-6963 name for discovery. The rdns is what a room remembers it by. */
 export const EMBEDDED_WALLET_RDNS = 'com.intafaced.wallet';
-/** A plain square mark, inline (discovery shows only inline images); it takes no colour of its own. */
 export const EMBEDDED_WALLET_ICON =
   'data:image/svg+xml,%3Csvg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"%3E%3Crect width="32" height="32" rx="8"/%3E%3C/svg%3E';
 
@@ -264,7 +235,6 @@ export interface Announced {
   provider: Eip1193Provider;
 }
 
-/** One EIP-6963 announcement of the wallet on `target`, as a wallet answers `eip6963:requestProvider`. */
 export function announce(target: Pick<Window, 'dispatchEvent'>, detail: Announced): void {
   target.dispatchEvent(new CustomEvent('eip6963:announceProvider', { detail: Object.freeze({ ...detail }) }));
 }

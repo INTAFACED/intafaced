@@ -23,7 +23,6 @@ describe('a size typed as a value in the quote currency', () => {
   });
 
   it('under the venue’s smallest order value once rounded down, names the first step at or above it', () => {
-    // 110 at 3 a unit rounds down to 36 units, 108: under 110, which takes 37 units.
     expect(sizeFromValue({ value: '110', price: '3', lot: '1', minNotional: '110' })).toEqual({
       ok: false,
       reason: 'below_minimum',
@@ -51,7 +50,6 @@ describe('a size typed in the base asset, or carried from the book', () => {
     sizeBelowMinimum({ size, price: '58878', lot: '0.00001', minNotional });
 
   it('under the venue’s smallest order value, names the smallest order at that price (#12922)', () => {
-    // 0.00001 BTC at 58,878 is 0.58878 USDC; 10 USDC takes 17 lots, 0.00017 BTC, worth 10.00926.
     expect(small('0.00001')).toEqual({ ok: false, reason: 'below_minimum', minSize: '0.00017', minValue: '10.00926' });
   });
 
@@ -64,10 +62,7 @@ describe('a size typed in the base asset, or carried from the book', () => {
 });
 
 describe('a perp buy priced above the market is judged at the best ask, as the venue judges it (#13529)', () => {
-  // TEST figures from the report: a buy at 95,000 while the best ask is near 48,300.
   it('refuses a typed value that buys a size worth less than the minimum at the ask, and names the value that buys enough', () => {
-    // 10 USDC at 95,000 buys 0.00010 BTC, worth 4.83 USDC at the ask. 0.00021 BTC is worth 10.143 at the ask; it costs
-    // 19.95 at the 95,000 limit, so typing 19.95 buys it.
     expect(sizeFromValue({ value: '10', price: '95000', lot: '0.00001', minNotional: '10', worthAt: '48300' })).toEqual({
       ok: false,
       reason: 'below_minimum',

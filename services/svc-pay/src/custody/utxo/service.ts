@@ -15,20 +15,6 @@ import type {
   UtxoView,
 } from './schemas.js';
 
-/**
- * UTXO inventory and consolidation (W-custody-ops-13). The node is a port this process may not have: with none, every
- * read and write that needs it refuses `rail.crypto` and nothing is guessed. The inventory is a cache of what the node
- * last reported for a custody wallet; the chain and the ledger remain the books.
- *
- * A consolidation is an intent first. Under one lock per wallet it picks the confirmed, available outputs, reserves
- * them and writes the intent with its frozen input set, and only then asks the node to build and broadcast. The outcome
- * is a separate row. A crash or an unknown node answer leaves the intent with no outcome and the outputs reserved; the
- * same `intentRef` resumes it and the node is asked with the same reference (the adapter must be idempotent on it).
- * Only a definite refusal from the node records `failed` and frees the outputs.
- *
- * What makes a consolidation due is the owner's: a UTXO count, a low fee level, or both. With neither set it refuses
- * `utxo.triggers_unset`; the confirmation depth is the network registry's, and a blank one refuses too.
- */
 export interface NodeUtxo {
   readonly txid: string;
   readonly vout: number;
@@ -36,7 +22,6 @@ export interface NodeUtxo {
   readonly confirmations: number;
 }
 
-/** A definite refusal from the node: nothing was broadcast. Any other error means the outcome is unknown. */
 class UtxoNodeRefusal extends Error {
   constructor(
     readonly failureCode: string,
@@ -49,7 +34,6 @@ class UtxoNodeRefusal extends Error {
 
 export interface UtxoNode {
   list(input: { networkId: string; address: string }): Promise<NodeUtxo[]>;
-  /** Build, sign and broadcast one transaction spending exactly `inputs` to `toAddress`. Idempotent on `intentRef`. */
   consolidate(input: {
     intentRef: string;
     networkId: string;
@@ -60,11 +44,8 @@ export interface UtxoNode {
 
 export interface CustodyUtxoServiceDeps {
   readonly sql: Sql;
-  /** Omitted: every node read and write refuses `rail.crypto`. */
   readonly node?: UtxoNode;
-  /** The fee estimator (W-custody-ops-10). Omitted: the low-fee trigger reads as unavailable, never as met. */
   readonly estimator?: FeeEstimator;
-  /** Injected for tests; production uses the wall clock. */
   readonly now?: () => Date;
 }
 
@@ -180,7 +161,6 @@ export class CustodyUtxoService {
     return w as WalletRow & { address: string };
   }
 
-  /** Refresh the inventory from the node. A recorded output the node no longer reports is spent. */
   private async refresh(w: WalletRow & { address: string }): Promise<void> {
     const seen = await this.node().list({ networkId: w.network_id, address: w.address });
     const at = this.now();
@@ -214,7 +194,6 @@ export class CustodyUtxoService {
     return rows.map(utxoView);
   }
 
-  /** Set or clear a label. An output that is spent can no longer be labelled. */
   async label(actor: string, input: UtxoLabelInput): Promise<UtxoView> {
     return transaction(this.deps.sql, async (tx) => {
       const [row] = await tx<UtxoRow[]>`
@@ -251,7 +230,6 @@ export class CustodyUtxoService {
     return this.triggers(input.networkId);
   }
 
-  /** Is a consolidation due for this wallet under the owner's triggers? Refreshes the inventory first. */
   async due(walletId: string): Promise<DueView> {
     const w = await this.wallet(this.deps.sql, walletId);
     const t = await this.triggers(w.network_id);
@@ -289,10 +267,6 @@ export class CustodyUtxoService {
     return row;
   }
 
-  /**
-   * Consolidate a wallet's confirmed outputs into one. Idempotent on `intentRef`: the same reference returns the stored
-   * outcome, or resumes an intent that has none. A reference used for another wallet conflicts.
-   */
   async consolidate(actor: string, input: ConsolidateInput): Promise<ConsolidationView> {
     const w = await this.wallet(this.deps.sql, input.walletId);
     const node = this.node();
@@ -310,7 +284,6 @@ export class CustodyUtxoService {
     const intent = await transaction(
       this.deps.sql,
       async (tx) => {
-        // One consolidation at a time per wallet; a second caller waits here and then sees the first one's intent.
         await tx`SELECT pg_advisory_xact_lock(hashtextextended(${'utxo:' + w.wallet_id}, 0))`;
         const again = await this.findIntent(tx, input.intentRef);
         if (again) return this.sameWallet(again, input.walletId);
@@ -342,7 +315,6 @@ export class CustodyUtxoService {
     return r;
   }
 
-  /** Ask the node (unless an outcome is already stored) and record what it answered. */
   private async finish(node: UtxoNode, w: WalletRow & { address: string }, intent: IntentRow): Promise<ConsolidationView> {
     if (intent.outcome) return intentView(intent);
     try {

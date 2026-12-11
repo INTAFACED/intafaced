@@ -1,18 +1,3 @@
-/**
- * Unit card — v22.alerts dark/absent mark never fires as live
- * 1. Promise: tracker v22.alerts + §31 — accepted-mark vocabulary; OOA required
- *    that cannot deliver refuses by name
- * 2. Break: MarkSource.kind dark still returns ok and evaluateMarket fires;
- *    absent quote treated as zero; required email silently skipped;
- *    live ok quote with hours-old `at` fires the one-shot
- * 3. Done bar: dark/absent/stale/future → refuse alert.price_unavailable, zero inbox;
- *    required OOA unavailable → channel.not_configured, watch stays active
- * 4. Class N (no money movement; decimal strings only)
- * 5. Paths: services/svc-notify/src/alerts/**
- * 6. RED: this suite
- * 7. Collision: none on svc-notify wall (#1841/#1845–1847 elsewhere)
- */
-
 import { describe, expect, it, vi } from 'vitest';
 import { NotifyService } from '../notify-service.js';
 import { MemoryNotifyStore } from '../store.js';
@@ -47,8 +32,6 @@ describe('acceptAlertMark — dark/absent never become a live price', () => {
 
   it('a live source may still pass through an honest ok quote', () => {
     const at = new Date('2026-08-14T00:00:00Z');
-    // `now` must be the sweep clock — defaulting to wall time would refuse a
-    // fixture dated yesterday and hide a real stale-mark hole behind the test.
     expect(acceptAlertMark({ kind: 'live' }, { kind: 'ok', price: '100.5', at }, at)).toEqual({
       kind: 'ok',
       price: '100.5',
@@ -178,7 +161,6 @@ describe('AlertService — dark kind cannot fire even with an invented quote', (
     expect(report.results[0]!.notificationId).toBeNull();
     expect((await alerts.list('u1'))[0]!.status).toBe('active');
     expect(await notifyStore.unreadCount('u1')).toBe(0);
-    // Wiring is still live — stale is weather, not "no feed configured".
     expect(alerts.evaluationStatus()).toEqual({
       markSource: 'live',
       canFire: true,

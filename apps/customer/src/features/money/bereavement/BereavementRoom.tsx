@@ -14,12 +14,6 @@ import {
   sendBereavement,
 } from '../safety-ack';
 
-/**
- * Report a death (BK-safe-03, J-bank-18 #6), on the flow template. A family member, an executor or a law firm reports that
- * a customer has died; `support.safety.reportBereavement` opens one bereavement request on the support desk and
- * acknowledges it once with a reference. The acknowledgement is the same whether or not the named person had an account.
- */
-
 const RELATIONS: readonly [SupportBereavementRelation, Extract<SafetyCopyKey, `relation${string}`>][] = [
   ['spouse_or_partner', 'relationSpouse'],
   ['child', 'relationChild'],

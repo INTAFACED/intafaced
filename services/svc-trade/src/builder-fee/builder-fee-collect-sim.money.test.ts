@@ -19,10 +19,6 @@ import { claimReader, wireBuilderFees } from './wire.js';
 import { tradeLedgerOver } from '../ledger-client.js';
 import type { UserVenueDoor } from '../venue/user-venue-door.js';
 
-/**
- * Collect against the TEST venue's own claim record (J-derivatives-17; launch money model, rule 5): the collect job's
- * reader reads the venue's claims, and each posts `builderFeeReceive` once, keyed on the venue's claim id. TEST amounts.
- */
 const a = parseAmount;
 const BUILDER = '0x7e57000000000000000000000000000000000b1d';
 const USER = '11111111-1111-4111-8111-1111111111c1';
@@ -64,7 +60,6 @@ describe('collect on the TEST venue claim record', () => {
     await seller.run({ kind: 'approve_builder_fee', builder: BUILDER, maxFeeBps: a('10') });
     await buyer.run(order('buy', 'order:buyer:bid', null));
     await seller.run(order('sell', 'order:seller:ask', { builder: BUILDER, feeBps: a('5') }));
-    // Earned: what the poster posts from the fill (0.3 USDC: 5 bps of 600).
     await ledger.post(
       recipes.builderFeeEarn({
         venueId: sim.venue.id,
@@ -87,7 +82,6 @@ describe('collect on the TEST venue claim record', () => {
     expect(again).toMatchObject({ read: 1, refused: [] });
     expect(ledger.journal().filter((t) => t.reason === 'trade.builder_fee.received')).toHaveLength(1);
     expect(await ledger.getTxByKey(`builder-fee-payout:${sim.venue.id}:${claim!.claimId}`)).not.toBeNull();
-    // Our builder account at the venue now holds the claim; the venue owes us nothing more.
     expect(formatAmount((await ledger.balance(venueBuilderAccount(sim.venue.id, 'USDC'))).amount)).toBe('-0.3');
     expect(formatAmount((await ledger.balance(venueBuilderFeeReceivable(sim.venue.id, 'USDC'))).amount)).toBe('0');
   });
@@ -136,7 +130,6 @@ describe('collect on the TEST venue claim record', () => {
       clearIntervalFn: (() => {}) as typeof clearInterval,
       onError: (name, err) => jobErrors.push({ name, err }),
     });
-    // Record job names in schedule order by wrapping host.every.
     const byName = new Map<string, () => Promise<void>>();
     const recordingHost = {
       ...host,
@@ -168,7 +161,6 @@ describe('collect on the TEST venue claim record', () => {
 
       const collectTick = byName.get('venue.builder_fee_collect');
       expect(collectTick).toBeDefined();
-      // Run collect 3 times: builderClaims must be asked once, not on every tick, and never throw/log an error.
       await collectTick!();
       await collectTick!();
       await collectTick!();
@@ -176,7 +168,6 @@ describe('collect on the TEST venue claim record', () => {
       expect(jobErrors).toEqual([]);
       expect(loggedErrors).toEqual([]);
 
-      // Sharing the capability state with copy.venue_fee_shares: asking claims there makes 0 extra calls.
       const shared = 'unsupportedCapabilities' in wiring ? wiring.unsupportedCapabilities : undefined;
       const reader = (claimReader as (v: UserVenue, u?: unknown) => ReturnType<typeof claimReader>)(unsupportedVenue, shared);
       const feeShareRun = await runVenueFeeShares({

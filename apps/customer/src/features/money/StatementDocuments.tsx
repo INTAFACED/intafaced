@@ -18,22 +18,14 @@ type Load =
   | { kind: 'failed'; words: string; code: string | null }
   | { kind: 'loaded'; enabled: boolean; items: StatementJob[] };
 
-/** How often the list is read again while a document is still being made. */
 const WATCH_MS = 3_000;
 
-/**
- * The document centre on `/bank/statements` (PF-statements-02): every background export the person asked for, newest first,
- * with where it is (waiting, being made, ready, could not be made) and a download once it is ready. `version` changes when
- * the centre above asks for a new one, so the list reads again at once. With background exports off in this build the
- * panel says so, with the bank's code, and lists what was made before.
- */
 export function StatementDocuments({ version }: { version: number }) {
   const { t } = statementDocumentsCopy.useCopy();
   const centre = statementCentreCopy.useCopy();
   const { api } = useSession();
   const [said, setSaid] = useState<{ words: string; code: string | null; ok: boolean } | null>(null);
 
-  // Reads can overlap (the watch, a new request, Refresh): only the latest one asked for may set the list.
   const list = useResource(() => api.call(BANK_STATEMENTS_JOBS_LIST, undefined), `statement-jobs:${version}`);
   const read = list.reload;
   const answer = useKept(list.resource.status === 'loading' ? null : list.resource);

@@ -49,12 +49,6 @@ function assertSignedInPerson(principal: { kid?: string | undefined; sub_account
   }
 }
 
-/**
- * API rate limits (DV-limits-01 to 03, J-developer-06). `apiRateTiers` is public: it names no key and no account, and
- * the limits page reads it signed out. `apiLimitRequests` is the person's own requests, from a signed-in device only (a
- * key cannot ask for its own limit to go up). `apiLimitDesk` is the support reviewers' queue and decision: the support
- * operator permission, a second factor on the session, and never a key. Top level, so no merge replaces `apiKeys.*`.
- */
 export function createApiRateLimitsRouter(sql: Sql, policy: RatePolicy | null) {
   return router({
     apiRateTiers: mountRecord(IDENTITY_API_RATE_TIERS, () => publishedTiers(policy), codedRefusal),

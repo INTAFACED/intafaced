@@ -9,14 +9,6 @@ import { subscribeNotificationEvents } from './events.js';
 import { NotifyService } from './notify-service.js';
 import { MemoryNotifyStore } from './store.js';
 
-/**
- * J-agents-02 #6: the person ticked "Also by email" for an agent's spend alert. The email they asked for gets a delivery
- * row even when it could not go, so Delivery history shows what happened to it: `channel.not_configured` while the
- * platform has no email sender, `channel.no_target` or `channel.target_unverified` when a sender is set but the person
- * has no confirmed address, `channel.disabled` when sending is switched off. A message whose channels nobody asked for
- * keeps the old rule: nothing is written on a channel nobody can use.
- */
-
 const USER = '11111111-1111-4111-8111-1111111111a1';
 const AGENT = '33333333-3333-4333-8333-3333333333a3';
 
