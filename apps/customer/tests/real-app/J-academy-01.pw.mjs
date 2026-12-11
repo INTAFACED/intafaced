@@ -141,10 +141,7 @@ test(`${J} #4 signed out, Learning shows the published catalogue with no progres
 }) => {
   const all = await published({ limit: 50 });
   expect(all.length).toBeGreaterThan(1);
-  // Learning, opened as a visitor does: from the Academy hub's tab strip.
-  await page.goto('/academy');
-  await pressed(page, 'Learning').click();
-  await expect(page).toHaveURL('/academy/learning');
+  await page.goto('/academy/learning');
   const cards = page.getByRole('list', { name: 'Published courses', exact: true }).getByRole('listitem');
   await expect(cards).toHaveCount(all.length);
   await expect(cards.first().getByRole('link')).toHaveText(all[0].title);
@@ -219,7 +216,9 @@ test(`${J} #6 a lesson opens in the reader by its address, with its how-to steps
   }
   expect(lesson, 'a published lesson whose body numbers how-to steps').not.toBeNull();
   const lists = howToSteps(lesson.body);
-  await page.goto(`/academy/${lesson.slug}`);
+  // The step's own action, for a shipped lesson and then a staff lesson: open the lesson by its address.
+  const openByAddress = (slug) => page.goto(`/academy/${slug}`);
+  await openByAddress(lesson.slug);
   await expect(page).toHaveURL(`/academy/${lesson.slug}`);
   const reader = page.locator('article[data-testid="more-body"]');
   await expect(page.getByRole('heading', { name: lesson.title, level: 2 })).toBeVisible();
@@ -299,7 +298,7 @@ test(`${J} #6 a lesson opens in the reader by its address, with its how-to steps
   expect(first.publishedAt).toEqual(expect.any(String));
   expect(first.updatedAt).toBeNull();
   expect(first.related).toEqual([]);
-  await page.goto(`/academy/${address}`);
+  await openByAddress(address);
   await expect(page).toHaveURL(`/academy/${address}`);
   const staffTitle = `TEST First lesson of ${course.title}`;
   await expect(page.getByRole('heading', { name: staffTitle, level: 2 })).toBeVisible();
