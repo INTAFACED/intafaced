@@ -356,16 +356,13 @@ export function createMoneyMock(ctx) {
           return q ? ok(route, q) : refuse(route, 412, 'pay.pricing_unconfigured');
         }
         case 'merchantControl.approvals.list':
-          return ok(
-            route,
-            {
-              ...page(
-                approvals.filter((a) => !input.status || a.status === input.status),
-                input,
-              ),
-              dailyPayoutRemaining: [],
-            },
-          );
+          return ok(route, {
+            ...page(
+              approvals.filter((a) => !input.status || a.status === input.status),
+              input,
+            ),
+            dailyPayoutRemaining: [],
+          });
         case 'merchantControl.approvals.decide': {
           const a = approvals.find((x) => x.approvalId === input.approvalId);
           if (!a) return refuse(route, 404, 'pay.approval_not_found');

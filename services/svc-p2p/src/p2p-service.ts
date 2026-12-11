@@ -4758,8 +4758,7 @@ export class P2pService {
            AND resolved_at IS NOT NULL
            AND settled_at IS NULL
       `;
-    } catch {
-    }
+    } catch {}
   }
 
   private async announceSettlement(trade: TradeRecord, fee: Amount): Promise<void> {
@@ -5169,9 +5168,7 @@ export class P2pService {
       ${filter.side === 'buy' ? sql`AND buyer_id = ${me}` : filter.side === 'sell' ? sql`AND seller_id = ${me}` : sql``}
       ${filter.from ? sql`AND created_at >= ${filter.from}` : sql``}
       ${filter.to ? sql`AND created_at <= ${filter.to}` : sql``}
-      ${
-        filter.orderId ? sql`AND id::text LIKE ${filter.orderId + '%'}` : sql``
-      }
+      ${filter.orderId ? sql`AND id::text LIKE ${filter.orderId + '%'}` : sql``}
     `;
     const tabStatuses = filter.tab ? [...TAB_STATUSES[filter.tab]] : null;
     const rows = TradeRow.extend({ created_us: z.string() })
@@ -5184,8 +5181,7 @@ export class P2pService {
          ${tabStatuses ? sql`AND status::text IN ${sql(tabStatuses)}` : sql``}
          ${
            after
-             ?
-               sql`AND (created_at, id) < (timestamptz 'epoch' + ${after.createdAtMicros}::bigint * interval '1 microsecond', ${after.id}::uuid)`
+             ? sql`AND (created_at, id) < (timestamptz 'epoch' + ${after.createdAtMicros}::bigint * interval '1 microsecond', ${after.id}::uuid)`
              : sql``
          }
        ORDER BY created_at DESC, id DESC
@@ -5940,13 +5936,7 @@ export class P2pService {
     return { disputes, nextCursor: disputes.length === limit && last ? last.id : null };
   }
 
-  async exportTrades(input: {
-    userId: string;
-    from: string;
-    to: string;
-    format?: ExportFormat;
-    now?: Date;
-  }): Promise<{
+  async exportTrades(input: { userId: string; from: string; to: string; format?: ExportFormat; now?: Date }): Promise<{
     csv: string;
     rows: number;
     format: 'csv';

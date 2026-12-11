@@ -20,10 +20,7 @@ export interface CrossCheckOptions {
   readonly now?: Date;
 }
 
-export type CrossCheckVerdict =
-  | 'consensus'
-  | 'divergence-detected'
-  | 'inconclusive';
+export type CrossCheckVerdict = 'consensus' | 'divergence-detected' | 'inconclusive';
 
 export interface CrossCheckReport {
   readonly symbol: string;

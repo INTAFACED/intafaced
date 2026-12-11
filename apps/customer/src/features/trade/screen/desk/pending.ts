@@ -57,8 +57,7 @@ export function release(userId: string, id: string): void {
   if (current.state === 'unreadable' || (current.state === 'pending' && current.value.id !== id)) return;
   try {
     localStorage.removeItem(pendingKey(userId));
-  } catch {
-  }
+  } catch {}
   window.dispatchEvent(new Event(CHANGE));
 }
 

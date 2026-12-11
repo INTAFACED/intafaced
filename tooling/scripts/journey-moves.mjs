@@ -36,8 +36,7 @@ export function makeMoves(customer) {
             state.direct -= 1;
             try {
               if (!state.direct) entered(name, args);
-            } catch {
-            }
+            } catch {}
           }
         };
       }
@@ -52,8 +51,7 @@ export function makeMoves(customer) {
           if (state.typed) return;
           if (now && state.last && path && state.last !== path) now.add(JSON.stringify([state.last, path]));
           state.last = path;
-        } catch {
-        }
+        } catch {}
       });
     },
     begin() {

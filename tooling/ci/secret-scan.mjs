@@ -187,8 +187,7 @@ const SECRET_BY_CONVENTION = [
   },
 ];
 
-const KNOWN_DISCLOSED = [
-];
+const KNOWN_DISCLOSED = [];
 
 const registerKey = (v) => `${v.file.replace(/\\/g, '/')}:${v.line}:${v.check}`;
 const REGISTER_DISABLED = process.env.SECRET_SCAN_NO_REGISTER === '1';

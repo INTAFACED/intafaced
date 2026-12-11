@@ -19,9 +19,7 @@ export const OFFER_GATES = {
   staking_delegate: { read: 'staking' },
 };
 
-export const IN_FLIGHT = [
-  { file: 'apps/customer/src/features/trade/account/AccountMode.tsx', kind: 'set_account_mode', issue: 13104 },
-];
+export const IN_FLIGHT = [{ file: 'apps/customer/src/features/trade/account/AccountMode.tsx', kind: 'set_account_mode', issue: 13104 }];
 export const IN_FLIGHT_ISSUES = [13102, 13103, 13104, 13105];
 
 const SCREEN_ROOT = 'apps/customer/src';

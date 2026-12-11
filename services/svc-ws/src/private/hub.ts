@@ -582,8 +582,7 @@ export class PrivateOrderHub {
         CLOSE_TRY_LATER,
         `slow consumer: outbound buffer over ${this.#options.highWaterBytes} bytes for ${sub.lagTicks} ticks`,
       );
-    } catch {
-    }
+    } catch {}
     this.#log.warn({ userId: sub.userId }, 'ws-private: evicted lagging client');
   }
 
@@ -592,8 +591,7 @@ export class PrivateOrderHub {
       sub.closed = true;
       try {
         sub.sink.close(1001, reason);
-      } catch {
-      }
+      } catch {}
     }
     this.#subscriptions.clear();
   }

@@ -315,10 +315,7 @@ export type VoteHistoryItem = {
   readonly votingType: VotingType;
   readonly weight: string;
   readonly castAt: string;
-} & (
-  | { readonly choice: 'for' | 'against' | 'abstain'; readonly ballot: null }
-  | { readonly choice: null; readonly ballot: Ballot }
-);
+} & ({ readonly choice: 'for' | 'against' | 'abstain'; readonly ballot: null } | { readonly choice: null; readonly ballot: Ballot });
 
 export interface VoteHistoryPage {
   readonly items: VoteHistoryItem[];

@@ -32,6 +32,5 @@ export function forgetId(kind: RoomKind, userId: string | null, id: string): voi
   try {
     localStorage.setItem(keyOf(kind, userId), JSON.stringify(readIds(kind, userId).filter((known) => known !== id)));
     window.dispatchEvent(new Event('trade-room-ids-change'));
-  } catch {
-  }
+  } catch {}
 }

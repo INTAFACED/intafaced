@@ -335,8 +335,7 @@ export function cmdRead(dir, env = process.env) {
   try {
     const login = JSON.parse(readFileSync(env.GITHUB_EVENT_PATH, 'utf8'))?.pull_request?.user?.login;
     if (login) builder = `github:${login}`;
-  } catch {
-  }
+  } catch {}
   const run = env.GITHUB_RUN_ID
     ? `ci:${env.GITHUB_REPOSITORY}/actions/runs/${env.GITHUB_RUN_ID}/attempts/${env.GITHUB_RUN_ATTEMPT ?? 1}`
     : 'ci:local';

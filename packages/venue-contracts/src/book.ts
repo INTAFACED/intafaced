@@ -25,10 +25,7 @@ export interface VenueBookDelta {
   readonly observedAt: Date;
 }
 
-export type BookSyncState =
-  | 'awaiting-snapshot'
-  | 'live'
-  | 'desynced';
+export type BookSyncState = 'awaiting-snapshot' | 'live' | 'desynced';
 
 export interface BookTop {
   readonly bestBid: Amount | null;
