@@ -163,14 +163,6 @@ export function nonNegativeAmountOf(value: string, what: string): Amount {
   return parsed;
 }
 
-/**
- * Structural checks a block must pass before any of it is projected.
- *
- * All-or-nothing on purpose: a block is applied in one transaction, so a block
- * with one bad event must be rejected whole rather than half-projected. Half a
- * block is the state no amount of later reorg handling can reason about,
- * because nothing records that it was ever half-applied.
- */
 export function assertValidBlock(block: ChainBlock): void {
   assertBlockHash(block.hash, 'block hash');
   assertBlockHash(block.parentHash, 'parent hash');

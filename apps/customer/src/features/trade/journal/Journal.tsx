@@ -90,7 +90,7 @@ function Journal({ owner, first, picked }: { owner: string; first: View; picked:
       ) : view === 'equity' ? (
         <Equity journal={journal} />
       ) : (
-        <JournalCoach owner={owner} />
+        <JournalCoach owner={owner} journal={journal} />
       )}
       {journal ? (
         <p className="lt-hint" data-testid="journal-as-of">

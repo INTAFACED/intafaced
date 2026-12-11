@@ -1,19 +1,3 @@
-//! The money doors on a real Postgres (`support`: each test in its own throwaway database; without a URL it skips, with
-//! `REQUIRE_POSTGRES=1` it fails). Every post enters through `POST /trpc/post` of the door, body-bound and signed as
-//! the service the TypeScript test signs as; every observation leaves through `/trpc/balance` or `/trpc/balances`; the
-//! freeze crosses `POST /operator/freeze`. The posts are the TypeScript tests' own, made by the same recipes and
-//! recorded in `fixtures/engine-posts.golden.json` (`scripts/record-engine-posts.mjs`).
-//!
-//! The TypeScript files and cases it holds, case for case:
-//! - `services/svc-ledger/src/money-spine-tip-reprove.test.ts`: every case (the fill through the door with holds cleared
-//!   and house fees, the retried fill moving value once, the freeze after holds, the anonymous post).
-//! - `services/svc-ledger/src/promise-falsify-public-doors.test.ts`: the door flows on a book, "keeps order and
-//!   withdrawal recipe pots separate across post and balances doors", "locks, draws, and releases loan recipes without
-//!   commingling collateral" and "refuses loan draw against an unfunded reserve". Its other cases are held elsewhere: the
-//!   refusals before the book by `posting_parity.rs` and `wire_replay.rs`, the freeze reason by `freeze_pg.rs`, a frozen
-//!   book by `posting_pg.rs`, and "blank loanId" is ledger-client's own.
-//!
-//! The TypeScript ran these over `MemoryLedger`; here the book is the Rust engine's, on Postgres.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,

@@ -115,7 +115,6 @@ fn serve(
     }
     let journal = FileJournal::open(&path).map_err(|e| e.to_string())?;
 
-    // `JetStreamEventBus.connect({ ..., ownedStreams: ['matching'] })`: a bus that cannot be reached stops the start.
     let js = JetStream::connect(&str_of("NATS_URL"), &service, Duration::from_secs(5))
         .and_then(|js| {
             js.ensure_stream(&stream_config(
@@ -160,8 +159,6 @@ fn serve(
             edge_secret: env.str("EDGE_PRINCIPAL_SECRET").map(str::to_owned),
             edge_key,
             clock: now_ms,
-            // `createIdentityApprovalClient(IDENTITY_URL, INTERNAL_SERVICE_SECRET, s2sKey)`, or the unwired consumer,
-            // which refuses every spend.
             approvals: match env.str("IDENTITY_URL") {
                 Some(url) => Box::new(svc_matching::approval::Identity::new(
                     url,

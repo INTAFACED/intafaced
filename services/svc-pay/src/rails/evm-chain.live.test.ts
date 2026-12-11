@@ -14,54 +14,12 @@ import { CryptoChainWatcher } from './chain-watcher.js';
 import { defaultChainFor } from './posture.js';
 import type { RailEvent } from './rail-adapter.js';
 
-/**
- * LIVE proof against a real JSON-RPC (compose `evm` / anvil on :8545).
- *
- * Skips when the node is absent — a laptop without anvil must still run the
- * rest of svc-pay. The skip is journalled (`recordInfraProbe`), so
- * `infra-verdict` can name it instead of turbo counting a pass.
- *
- * REQUIRE_PAY_EVM=1 fails instead of skip. CI's pay-bank shard does not set
- * that and does not start anvil; Tests (full) has anvil on :8545 and the
- * verdict fails a journalled skip under CI=true. Do not invent a second chain.
- */
-
 const RPC = process.env.PAY_CRYPTO_RPC_URL ?? process.env.PROTOCOL_RPC_URL ?? 'http://127.0.0.1:8545';
 const CHAIN_ID = Number(process.env.PAY_CRYPTO_CHAIN_ID ?? process.env.PROTOCOL_CHAIN_ID ?? 31337);
 
 const DEPOSIT_MNEMONIC = 'test test test test test test test test test test test junk';
 const SECRET = 'live-crypto-webhook-secret-at-least-32-chars!!';
 
-/**
- * ═══════════════════════════════════════════════════════════════════════════
- * WHY THIS SUITE NO LONGER USES ANVIL'S PRE-FUNDED ACCOUNTS
- * ═══════════════════════════════════════════════════════════════════════════
- *
- * It used to hard-code anvil account #0 as the hot wallet and #1 as the payer.
- * Those are not free: svc-protocol's `scripts/deploy-dev.ts` owns #0 (compose
- * names the CREATE addresses its nonce produces) and its
- * `accounts/create2-onchain.test.ts` was sending from #1. `pnpm verify` runs
- * packages in parallel, so this file and that one both read the same pending
- * nonce, both broadcast with it, and whichever lost got `nonce too low` — in
- * svc-pay or in svc-protocol depending on the day, with nothing wrong in
- * either diff.
- *
- * So both senders are now derived from THIS FILE's path, on the `m/44'/60'/1'`
- * branch. Three properties, all load-bearing:
- *
- *   · anvil's ten pre-funded accounts are on `m/44'/60'/0'`, so nothing here
- *     can collide with a suite in another service again.
- *   · `EvmLiveChain` derives its acceptance addresses from this same public
- *     mnemonic on the DEFAULT branch, so the hot wallet cannot accidentally BE
- *     a deposit address — which is the property the first test asserts and
- *     which a shared 2^31 index space only made overwhelmingly likely.
- *   · the mnemonic is unchanged and still the public `…junk` phrase. No new
- *     key material enters the repository; only the derivation path moves.
- *
- * Derived accounts hold nothing at genesis, so they are funded with
- * `anvil_setBalance` — a direct state write with no sender and no nonce. A
- * faucet TRANSFER would just move the race onto the faucet's account.
- */
 const SUITE_BRANCH_ACCOUNT_INDEX = 1;
 
 function suiteSenderIndex(role: string): number {
@@ -70,7 +28,6 @@ function suiteSenderIndex(role: string): number {
   return createHash('sha256').update(id).digest().readUInt32BE(0) & 0x7fff_ffff;
 }
 
-/** A private key for one of this file's own derived accounts. Public mnemonic; worthless. */
 function suiteKey(role: string): Hex {
   const hd = mnemonicToAccount(DEPOSIT_MNEMONIC, {
     accountIndex: SUITE_BRANCH_ACCOUNT_INDEX,
@@ -94,7 +51,6 @@ function payEvmRequired(): boolean {
   return process.env.REQUIRE_PAY_EVM === '1';
 }
 
-/** Journalled JSON-RPC probe — the private `catch { return false }` is gone. */
 async function payEvmReachable(): Promise<boolean> {
   let reason = '';
   try {
@@ -164,9 +120,7 @@ describeLive('EvmLiveChain against a real node', () => {
     });
   });
 
-  afterAll(() => {
-    // nothing to close — http transport is stateless
-  });
+  afterAll(() => {});
 
   it('reports posture live and derives a stable acceptance address', async () => {
     expect(port.posture).toBe('live');
@@ -174,14 +128,10 @@ describeLive('EvmLiveChain against a real node', () => {
     const b = await port.acceptanceAddress('pay_live_1', 'ETH');
     expect(a).toBe(b);
     expect(a).toMatch(/^0x[0-9a-fA-F]{40}$/);
-    // Not the hot wallet — deposits must not land on the payout key.
     expect(a.toLowerCase()).not.toBe(port.hotWalletAddress().toLowerCase());
   });
 
   it('sees a native deposit and exposes it as inboundTransfer', async () => {
-    // Unique payment id → unique HD address. A shared anvil (e2e / prior runs)
-    // may already hold funds at a reused index; first-inbound-wins would then
-    // report the older txHash instead of this deposit.
     const paymentId = `pay_live_deposit_${Date.now()}_${Math.random().toString(16).slice(2)}`;
     const address = await port.acceptanceAddress(paymentId, 'ETH');
     const wallet = createWalletClient({
@@ -199,24 +149,10 @@ describeLive('EvmLiveChain against a real node', () => {
     });
     const receipt = await publicClient.waitForTransactionReceipt({ hash });
 
-    // Mine a couple of empty blocks so confirmations advance on anvil.
     for (let i = 0; i < 2; i++) {
       await publicClient.request({ method: 'evm_mine' as never, params: [] as never }).catch(() => undefined);
     }
 
-    // Rescan from the block this deposit landed in, not from genesis.
-    //
-    // `refresh()` walks blocks one `eth_getBlock` at a time, so `resetScan(0n)`
-    // costs one round trip per block that has ever been mined. On CI's anvil
-    // that is a handful; on the compose `evm` container, which is
-    // `restart: unless-stopped` and therefore accumulates every block every
-    // `pnpm verify` has ever produced, it grows without bound and eventually
-    // blows the 5s test timeout — a red suite whose cause is the age of the
-    // developer's docker container.
-    //
-    // The window still contains the deposit, the blocks are still real, and
-    // the port still has to find the transfer by reading them. All that is
-    // dropped is the re-reading of blocks mined before the test began.
     port.resetScan(receipt.blockNumber);
     const transfer = await port.inboundTransfer(address);
     expect(transfer).not.toBeNull();
@@ -261,7 +197,6 @@ describeLive('a watch-only live chain (custody layer off) against a real node', 
   it('captures a payment to a business’s own wallet end to end, and sends nothing of ours', { timeout: 30_000 }, async () => {
     const payer = privateKeyToAccount(PAYER_KEY);
     await fundFromNothing([payer.address]);
-    // What production boots with the custody layer off: a node, a chain id, assets and a depth. No signer, no source.
     const chain = defaultChainFor(
       {
         APP_ENV: 'prod',
@@ -279,7 +214,6 @@ describeLive('a watch-only live chain (custody layer off) against a real node', 
     const adapter = new CryptoNativeAdapter({ chain, secret: SECRET, minConfirmations: 1, toleranceSeconds: 300 });
     expect(adapter.mode).toBe('live');
 
-    // A fresh business wallet each run, so a shared node's older funds are never this payment's.
     const business = privateKeyToAccount(generatePrivateKey()).address;
     const paymentId = `pay_watch_only_${Date.now()}_${Math.random().toString(16).slice(2)}`;
     const intent = {
@@ -300,7 +234,6 @@ describeLive('a watch-only live chain (custody layer off) against a real node', 
     await publicClient.request({ method: 'evm_mine' as never, params: [] as never }).catch(() => undefined);
     chain.resetScan(receipt.blockNumber);
 
-    // The watcher runs on this chain and its signed delivery is what the rail verifies (svc-pay's webhook route).
     const events: RailEvent[] = [];
     const watcher = new CryptoChainWatcher({
       chain,
@@ -313,7 +246,6 @@ describeLive('a watch-only live chain (custody layer off) against a real node', 
         return new Response(null, { status: event ? 200 : 401 });
       },
     });
-    // The node client caches its tip for a few seconds; the watcher polls, so it ticks until the payment is final.
     await vi.waitFor(async () => expect(await watcher.tick()).toBe(1), { timeout: 15_000, interval: 500 });
     expect(events).toHaveLength(1);
     expect(events[0]!.railRef.toLowerCase()).toBe(business.toLowerCase());
@@ -323,7 +255,6 @@ describeLive('a watch-only live chain (custody layer off) against a real node', 
     expect(captured).toMatchObject({ ok: true, status: 'captured', amount: parseAmount('0.05'), assetId: 'ETH' });
     if (captured.ok) expect(captured.raw).toMatchObject({ txHash: hash });
 
-    // Nothing of ours: no address is handed out and no send leaves.
     await expect(chain.acceptanceAddress(`${paymentId}-ours`, 'ETH')).rejects.toThrow(/pay\.deposit_source_unset/);
     const payout = await adapter.payout({
       settlementId: `settle_${paymentId}`,

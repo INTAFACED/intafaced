@@ -10,29 +10,15 @@ import {
 import type { ContractArtifact } from '../chain/artifacts.js';
 import { MINIMAL_PROXY_PREFIX, MINIMAL_PROXY_SUFFIX } from '../accounts/address.js';
 
-/**
- * Source status, proxies and the Read/Write interface (D-explorer-06). Pure: no chain, no clock.
- *
- * The sources on file are the builds this service compiled and committed (`contracts/out/`), read once at import
- * (`SOURCES`) so a missing or broken artefact fails the service at boot, as `chain/artifacts.ts` asks of request-path
- * callers. Nothing
- * here claims more than those builds: a contract that matches none of them is unverified, said so, with the reason.
- */
 const outDir = new URL('../../contracts/out/', import.meta.url);
 
-/**
- * One committed build, its runtime decoded and masked once: the immutables zeroed and, for a library, the PUSH20 of its
- * own address that solc leaves as zeros in the build and the deployment fills in.
- */
 export interface Source {
   artifact: ContractArtifact;
   masks: ReadonlyArray<readonly [number, number]>;
-  /** The masked runtime, and the same without its metadata tail (null when it has none). */
   runtime: Buffer;
   body: Buffer | null;
 }
 
-/** solc's library guard: the runtime starts PUSH20 <address>, all zeros in the build. */
 const LIBRARY_HEAD = /^0x73(?:00){20}/;
 
 function prepare(artifact: ContractArtifact): Source {
@@ -44,7 +30,6 @@ function prepare(artifact: ContractArtifact): Source {
   return { artifact, masks, runtime, body: withoutMetadata(runtime) };
 }
 
-/** Every committed build with runtime code, in name order. */
 function loadSources(dir: URL = outDir): Source[] {
   return readdirSync(dir)
     .filter((file) => file.endsWith('.json'))
@@ -54,14 +39,8 @@ function loadSources(dir: URL = outDir): Source[] {
     .map(prepare);
 }
 
-/** The committed builds, read at import: a missing or broken artefact fails the service at boot. */
 export const SOURCES: readonly Source[] = loadSources();
 
-/**
- * The runtime code without the compiler's CBOR metadata tail, or null when the code ends in none. solc ends the runtime
- * with a CBOR map (first byte 0xa1 to 0xa5) followed by its length in two bytes; the map holds the metadata hash, which
- * changes with any change to the source text, comments and names included.
- */
 function withoutMetadata(code: Buffer): Buffer | null {
   if (code.length < 4) return null;
   const length = code.readUInt16BE(code.length - 2);
@@ -78,18 +57,10 @@ function applyMasks(masks: Source['masks'], code: Buffer): Buffer {
   return out;
 }
 
-/**
- * Exact: the build byte for byte once the immutables (and a library's own address) are masked on both sides; a different
- * length is a different contract (`deployedCodeMatches` in `chain/artifacts.ts` is the same check without the library mask).
- */
 function exactTo(source: Source, code: Buffer): boolean {
   return code.length === source.runtime.length && applyMasks(source.masks, code).equals(source.runtime);
 }
 
-/**
- * Similar: the same once the metadata tails are cut from both, with a tail on both sides. That is the same compiled
- * program from a source whose text differs.
- */
 function similarTo(source: Source, code: Buffer): boolean {
   if (!source.body || source.body.length === 0) return false;
   const body = withoutMetadata(applyMasks(source.masks, code));
@@ -108,7 +79,6 @@ const described = (artifact: ContractArtifact) => ({
   sourceHash: artifact.sourceHash,
 });
 
-/** Exact first, across every source; then similar; else unverified with its reason. */
 export function matchSource(sources: readonly Source[], runtime: Hex | null): SourceMatch {
   if (!runtime || runtime === '0x') return { source: { status: 'unverified', reason: 'no_code' }, artifact: null };
   const code = Buffer.from(runtime.slice(2), 'hex');
@@ -119,9 +89,7 @@ export function matchSource(sources: readonly Source[], runtime: Hex | null): So
   return { source: { status: 'unverified', reason: 'no_matching_source' }, artifact: null };
 }
 
-/** EIP-1167 minimal proxy runtime, the head and tail `accounts/address.ts` deploys smart accounts with. */
 const EIP1167 = new RegExp(`^0x${MINIMAL_PROXY_PREFIX.slice(2 + 20)}([0-9a-f]{40})${MINIMAL_PROXY_SUFFIX}$`, 'i');
-/** EIP-1967 implementation slot: keccak256('eip1967.proxy.implementation') - 1. */
 export const EIP1967_IMPLEMENTATION_SLOT = '0x360894a13ba1a3210667c828492db98dca3e2076cc3735a920a3ca505d382bbc' as const;
 
 export function minimalProxyTarget(runtime: Hex | null): Hex | null {
@@ -129,7 +97,6 @@ export function minimalProxyTarget(runtime: Hex | null): Hex | null {
   return found ? getAddress(`0x${found[1]}`) : null;
 }
 
-/** The implementation in an EIP-1967 slot word, or null when the slot is empty (zero) or holds more than an address. */
 export function slotImplementation(word: Hex | null | undefined): Hex | null {
   if (!word || !/^0x[0-9a-fA-F]{1,64}$/.test(word)) return null;
   const value = BigInt(word);
@@ -162,7 +129,6 @@ function toWire(fn: AbiFunction): ContractFunction {
 const functionsOf = (abi: Abi): AbiFunction[] => abi.filter((item): item is AbiFunction => item.type === 'function');
 const isRead = (fn: AbiFunction) => fn.stateMutability === 'view' || fn.stateMutability === 'pure';
 
-/** The Read and Write tabs' functions, in the build's own order. */
 export function interfaceOf(abi: Abi): { read: ContractFunction[]; write: ContractFunction[] } {
   const all = functionsOf(abi);
   return { read: all.filter(isRead).map(toWire), write: all.filter((fn) => !isRead(fn)).map(toWire) };
@@ -178,7 +144,6 @@ export class ContractCallError extends Error {
   }
 }
 
-/** The function by its signature from the tab it was asked from: a read never runs a write, nor a write a read. */
 export function findFunction(abi: Abi, signature: string, tab: 'read' | 'write'): AbiFunction {
   const fn = functionsOf(abi).find((entry) => functionSignature(entry) === signature);
   if (!fn || isRead(fn) !== (tab === 'read'))
@@ -201,7 +166,6 @@ function integer(type: string, raw: unknown): bigint {
   return value;
 }
 
-/** One argument as its declared type wants it. Lists and tuples are given as JSON. */
 function coerce(param: AbiParameter, raw: unknown): unknown {
   const { type } = param;
   const list = /^(.*)\[(\d*)\]$/.exec(type);
@@ -282,7 +246,6 @@ const asText = (value: unknown): string =>
         ? String(value)
         : JSON.stringify(value, (_key, inner: unknown) => (typeof inner === 'bigint' ? inner.toString() : inner));
 
-/** The call's answer, each output as text in order. */
 export function decodeOutputs(fn: AbiFunction, data: Hex): Array<{ name: string; type: string; value: string }> {
   const values = decodeAbiParameters(fn.outputs, data);
   return fn.outputs.map((param, i) => ({ name: param.name ?? '', type: canonicalType(param), value: asText(values[i]) }));

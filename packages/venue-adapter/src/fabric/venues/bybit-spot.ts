@@ -457,15 +457,6 @@ export class BybitSpotMarketData implements MarketDataAdapter {
 export { BybitSpotTrade, mapBybitSpotOrder, signBybitV5 } from './bybit-spot-trade.js';
 export { BybitSpotAccount, mapBybitSpotCoins } from './bybit-spot-account.js';
 
-/**
- * `BTC/USDT` → `BTCUSDT`. The venue's spelling is used when talking TO it, and
- * nowhere else.
- *
- * Identical to Binance's transformation today, and duplicated on purpose rather
- * than shared: which characters a venue's own spelling drops is a fact about
- * that venue, and a shared helper would make one venue's rename silently rewrite
- * every request we send to the other.
- */
 export function bybitSymbolOf(unified: string): string {
   return unified.replace(/[/:]/g, '').toUpperCase();
 }

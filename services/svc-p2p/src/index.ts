@@ -71,25 +71,6 @@ registerProcessHooks(
 assertNoLocalTestFixtures(process.env);
 const testAgeDoor = testAgeDoorOpen(process.env);
 
-/**
- * svc-p2p — peer-to-peer trading with escrow (§6.2).
- *
- * Two things start here that are not optional, and both are the same promise
- * from different ends:
- *
- *   · the TIMEOUT sweep, which acts on any trade whose deadline has passed
- *     (re-drive / refund / open dispute / escalate-and-rearm — never auto-rule
- *     a disputed release; that holds until a human moderator decides);
- *   · the SETTLEMENT sweep, which posts any resolution that was decided but
- *     not yet acted on (decide-then-post; late is OK, unexecuted is not).
- *
- * Together they keep funds from stranding without a path: every non-disputed
- * live clock eventually disposes or re-drives; every committed decision is
- * re-posted until stamped. Disputed escrow is held on purpose until a natural
- * person rules. If this process does not run the sweeps, the other states can
- * strand — so they are started before the HTTP listener, not after.
- */
-
 const sql = postgres(env.DATABASE_URL, {
   max: env.DATABASE_POOL_MAX,
   ssl: env.DATABASE_SSL ? 'require' : false,
@@ -324,9 +305,6 @@ async function sweep(): Promise<SweepPassHanded | null> {
       return { accrued: 0, handed: [], failures: [] };
     });
 
-    // Data retention, on the same tick. It runs last on purpose: it only ever
-    // touches trades that are already terminal, so it can never take work away
-    // from the two sweeps that keep escrow moving.
     const purged = await instruments.purgeExpiredSnapshots(500);
     if (purged.purged > 0) {
       app.log.info({ purged: purged.purged }, 'p2p purged payment details from closed trades past the retention window');
@@ -369,11 +347,6 @@ async function sweep(): Promise<SweepPassHanded | null> {
       app.log.error({ ...f, sweep: 'timeout' }, 'p2p timeout sweep could not act on a trade');
     }
     if (swept.escalated > 0) {
-      // NOT a retryable failure. These are disputes past their moderator SLA
-      // that nobody has ruled on, and the only thing that clears them is a
-      // person. Logged every tick on purpose: an alarm that stops sounding
-      // because the condition persisted is the alarm that let the old backstop
-      // refund seven days of escrow with nobody watching.
       const backlog = await p2p.moderationBacklog();
       app.log.warn({ escalated: swept.escalated, backlog }, 'p2p disputes past the moderator SLA — escrow held, awaiting a human ruling');
     }

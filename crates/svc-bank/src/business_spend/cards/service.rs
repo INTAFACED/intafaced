@@ -1392,10 +1392,9 @@ pub struct ZipFile {
 
 const fn crc_table() -> [u32; 256] {
     let mut t = [0u32; 256];
-    let mut n = 0;
+    let mut n = 0u32;
     while n < 256 {
-        #[allow(clippy::cast_possible_truncation, reason = "n < 256")]
-        let mut c = n as u32;
+        let mut c = n;
         let mut k = 0;
         while k < 8 {
             c = if c & 1 == 1 {
@@ -1407,7 +1406,7 @@ const fn crc_table() -> [u32; 256] {
         }
         #[allow(clippy::indexing_slicing, reason = "n < 256, in a const fn")]
         {
-            t[n] = c;
+            t[n as usize] = c;
         }
         n += 1;
     }

@@ -215,6 +215,7 @@ const CRATE_LIB = /^crates\/[^/]+\/src\/lib\.rs$/u;
 const TEST_FILE = /\.(?:test|spec|pw)\.[cm]?[jt]sx?$/u;
 const GUARD_ASSERT = /\b(?:expect(?:\.\w+)?|assert(?:\.\w+)?|t\.(?:is|equal|deepEqual|throws|true|false|truthy|falsy))\s*\(/u;
 const LICENCE = /\b(?:SPDX-License-Identifier|Copyright\s+(?:\(c\)|©|\d{4})|Licensed under|MIT License|Apache License)/iu;
+const FLOOR_8_TEST_LABEL = /^[\s*/#-]*(?:LOCAL TEST|SMOKE RIG ONLY)\b/u;
 const LINK = /https?:\/\//u;
 // In a JS file a JSDoc type tag is a type the checker reads, not prose.
 const JS_TYPE = /@(?:type|typedef|param\s*\{|returns?\s*\{|template|callback|satisfies|import|implements|extends|enum|this|overload)\b/u;
@@ -230,6 +231,7 @@ function keepOf(path, body, { hashbang = false, frozen = false } = {}) {
   if (DIRECTIVE.test(body)) return 'directive';
   if (LICENCE.test(body)) return 'licence';
   if (EXTERNAL.test(body)) return 'external';
+  if (FLOOR_8_TEST_LABEL.test(body)) return 'label';
   if (CRATE_LIB.test(path) && body.startsWith('//!')) return 'directive';
   if (TEST_FILE.test(path) && GUARD_ASSERT.test(body)) return 'directive';
   if (LINK.test(body)) return 'link';

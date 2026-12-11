@@ -71,7 +71,6 @@ fn serve(
         internal_book_priced: None,
     };
 
-    // The directory holds orders, attempts and the session store, not a balance. Blank: a stable temp path.
     let dir = env.order_store_dir.as_ref().map_or_else(
         || std::env::temp_dir().join("intafaced-svc-dex-orders"),
         PathBuf::from,

@@ -49,7 +49,7 @@ export function BlockerWords({ code, rail, coolingOffEndsAt }: { code: string; r
   );
 }
 
-export function QuoteView({ quote }: { quote: CashOutQuote }) {
+function QuoteView({ quote }: { quote: CashOutQuote }) {
   const { t } = cashOutCopy.useCopy();
   return (
     <div className="lt-stack" data-testid="cash-out-quote">
@@ -265,7 +265,7 @@ function Progress({ row, load }: { row: CashOutRequest; load?: LoadReceipt }) {
   );
 }
 
-export function RequestRows({ rows, load }: { rows: readonly CashOutRequest[]; load?: LoadReceipt }) {
+function RequestRows({ rows, load }: { rows: readonly CashOutRequest[]; load?: LoadReceipt }) {
   const { t } = cashOutCopy.useCopy();
   if (rows.length === 0) return <p className="lt-muted">{t('noRequests')}</p>;
   return (

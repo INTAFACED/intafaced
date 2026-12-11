@@ -4,8 +4,6 @@ import { LOADING, prepareDemoPage } from '../../../../../../tests/demo-world/pag
 
 useDemoNode();
 
-// Every control the shown part draws, by the part of it that shows (cut to the boxes that clip it), that meets the app's
-// dock or Long and Short at rest.
 const controlsUnderBars = (page) =>
   page.evaluate(() => {
     const bars = [

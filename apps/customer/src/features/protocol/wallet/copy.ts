@@ -1,9 +1,5 @@
 import { defineCopy } from '../../../shared/i18n';
 
-/**
- * Authored copy for the wallet connection and the /wallet room. English only for now. Our copy names no wallet brand: a
- * wallet shows the name and icon it announces. Nothing here claims an audit, INTACHAIN or mainnet.
- */
 const en = {
   title: 'Wallet',
   description: 'Connect a wallet you control. We never hold its keys and nothing here moves money until you sign in your wallet.',

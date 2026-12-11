@@ -15,10 +15,6 @@ export interface FuturesQuotedMark {
 
 export interface MarkPolicy {
   readonly maxAgeSeconds: number;
-  /**
-   * Additional staleness slack for a MARGIN CALL versus a liquidation.
-   * Asymmetric on purpose — see the file header.
-   */
   readonly liquidationMaxAgeSeconds: number;
   readonly maxDeviationBps: number;
   readonly liquidationQualities: readonly MarkQuality[];

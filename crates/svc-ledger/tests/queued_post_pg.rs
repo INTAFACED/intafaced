@@ -136,7 +136,6 @@ fn an_order_hold_queued_past_the_wait_is_refused_and_holds_nothing() {
     let hold = fx(&["callerBinding", "orderHold"]);
 
     refused_post_expired(queued(&k, &hold, eight_minutes_ago()));
-    // Nothing is held for the order svc-trade has deleted: the customer's 100 USDT stays available.
     nothing_held(&k);
 }
 

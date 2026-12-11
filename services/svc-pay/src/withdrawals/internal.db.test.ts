@@ -16,11 +16,6 @@ import { createTreasuryGuards } from '../treasury/guards.js';
 import { UserMoneyService } from '../user-money-service.js';
 import { INTERNAL_RAIL } from './internal.js';
 
-/**
- * Internal settlement (W-withdraw-14, J-wallet-07 #3-#5) against a real Postgres. svc-bank's door is a fake that keeps
- * svc-bank's one promise: one send per key, posted at most once (its own behaviour is proven in svc-bank's db test).
- * TEST figures only.
- */
 const here = dirname(fileURLToPath(import.meta.url));
 const drizzleDir = join(here, '..', '..', 'drizzle');
 const migrations = readdirSync(drizzleDir)
@@ -50,7 +45,6 @@ const UNKNOWN: BankInternalWithdrawalResult = { state: 'unknown', code: 'bank.in
 
 type Step = 'post' | 'refuse' | 'lose' | 'post-then-lose';
 
-/** svc-bank as the contract promises it: one send per key, posted once; `lose` drops the answer (the send may or may not land). */
 function fakeBank() {
   const posted = new Map<string, string>();
   const calls: BankInternalWithdrawalInput[] = [];
@@ -80,7 +74,6 @@ describe('internal withdrawal settlement (real Postgres)', () => {
   let money: UserMoneyService;
   const rails = new RailRegistry([new CardSandboxAdapter({ secret: 'svc-pay-internal-withdrawal-secret-32+', toleranceSeconds: 300 })]);
 
-  /** Every claim's guard context is recorded, so a test can say which rail and which replay kind the guards saw. */
   const recorder: PartialPayGuards = {
     beforeUserMoneyWithdrawal: async (ctx) => void seen.push({ rail: ctx.rail, replay: ctx.replay.kind }),
   };
@@ -139,7 +132,6 @@ describe('internal withdrawal settlement (real Postgres)', () => {
     const [row] = await rows();
     expect(row).toMatchObject({ status: 'sent', rail: INTERNAL_RAIL, rail_ref: 'bank-tx-1', failure_code: null });
     expect(await journal(out.id)).toEqual([{ attempt: 0, outcome: 'accepted', rail_ref: 'bank-tx-1' }]);
-    // Every withdrawal guard ran on the claim, for the internal rail.
     expect(seen).toEqual([{ rail: INTERNAL_RAIL, replay: 'fresh' }]);
 
     const again = await send();
@@ -192,11 +184,9 @@ describe('internal withdrawal settlement (real Postgres)', () => {
     const base58 = '7xKXtg2CW87d97TXJSDpbD5jBkheTqA83TZRuJosgAsU';
     await address(FRIEND, base58, { network: 'solana' });
     expect(await money.platformDestination(USER, to(base58))).toEqual({ kind: 'internal' });
-    // A differently cased base58 address is a different address, so it is someone outside.
     expect(await money.platformDestination(USER, to(base58.toLowerCase()))).toEqual({ kind: 'external' });
     expect(await money.platformDestination(USER, to(FRIEND_ADDRESS.toUpperCase().replace('0X', '0x')))).toEqual({ kind: 'internal' });
 
-    // One EVM address on two networks: past its expiry on one, still live on the other, so it can take a transfer.
     const rotated = '0x1111111111111111111111111111111111111111';
     await address(FRIEND, rotated, { expiresAt: new Date(Date.now() - 60_000) });
     await address(FRIEND, rotated, { network: 'polygon' });
@@ -260,7 +250,6 @@ describe('internal withdrawal settlement (real Postgres)', () => {
     expect(await journal(failed!.id)).toEqual([{ attempt: 0, outcome: 'refused', rail_ref: null }]);
     expect(bank.posted.size).toBe(0);
 
-    // The same reference reopens the same withdrawal and asks under the same key.
     const out = await send();
     expect(out).toMatchObject({ id: failed!.id, status: 'sent', railRef: 'bank-tx-1' });
     expect(bank.calls.map((c) => c.transferId)).toEqual([`withdraw:${failed!.id}`, `withdraw:${failed!.id}`]);
@@ -276,7 +265,6 @@ describe('internal withdrawal settlement (real Postgres)', () => {
     const [open] = await rows();
     expect(open).toMatchObject({ status: 'pending', rail_ref: null, attempts: 0 });
     expect(await journal(open!.id)).toEqual([{ attempt: 0, outcome: 'requested', rail_ref: null }]);
-    // The send may have posted (here it did), so the customer cannot cancel it.
     await expect(money.cancelWithdrawal({ userId: USER, withdrawalId: open!.id })).rejects.toMatchObject({
       code: 'pay.withdrawal_not_cancellable',
     });
@@ -285,7 +273,6 @@ describe('internal withdrawal settlement (real Postgres)', () => {
     expect(out).toMatchObject({ id: open!.id, status: 'sent', railRef: 'bank-tx-1' });
     expect(bank.calls.map((c) => c.transferId)).toEqual([`withdraw:${open!.id}`, `withdraw:${open!.id}`]);
     expect(bank.posted.size).toBe(1);
-    // The retry finishes work already asked for: the guards see a recovery, not a new withdrawal.
     expect(seen.map((s) => s.replay)).toEqual(['fresh', 'recovery']);
   });
 
@@ -315,11 +302,8 @@ describe('internal withdrawal settlement (real Postgres)', () => {
       createCustodyPolicyGuards({ sql: db.sql, mode: 'required' }),
       createTreasuryGuards({ mode: 'required', limits: { byAsset: new Map(), invalid: [] }, inventory: UNWIRED_CONVERSION_INVENTORY }),
     );
-    // Nothing is published and no limit is set, so both would refuse a chain withdrawal (fail closed); the internal send
-    // is still asked of svc-bank...
     bank.next('lose');
     await expect(send({ svc: service({ guards }) })).rejects.toMatchObject({ code: 'pay.rail_outcome_unknown' });
-    // ...and an open internal withdrawal is not exposure: it never leaves custody.
     const exposure = await assetExposure(db.sql, 'USDT', { byAsset: new Map(), invalid: [] }, UNWIRED_CONVERSION_INVENTORY);
     expect(exposure.pendingPayouts).toBe(0n);
   });

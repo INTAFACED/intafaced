@@ -98,8 +98,6 @@ pub fn parse_ttl(raw: &str, name: &str) -> Result<i64, String> {
     Ok(t.parse::<i64>().unwrap_or(i64::MAX))
 }
 
-/// `checkOrderSessionSetting`: a short secret, a TEST secret outside raw `APP_ENV` dev or test, or a lifetime outside
-/// 60 s..30 days refuses to boot.
 pub fn check_setting(setting: Setting, raw_app_env: Option<&str>) -> Result<Setting, String> {
     let secret = setting
         .secret

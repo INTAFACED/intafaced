@@ -336,8 +336,11 @@ test("the workflow: the read is a job of its own after the review, never fails a
   for (const cmd of reads.match(/^ {10}(node|had=|for pid) .*$/gm)) assert.match(cmd, /\|\| no "/, cmd);
   assert.match(job, /\|\| echo "::warning::the proof read status wasn't posted"/);
   const models = [...review.matchAll(/--model (\S+) --effort medium/g)].map((m) => m[1]);
-  assert.equal(models.length, 2);
-  assert.equal(models[1], models[0]);
+  assert.equal(models.length, 3, "the review's two CLI calls and its credit call (project-state#4724)");
+  assert.ok(
+    models.every((m) => m === models[0]),
+    models.join(' '),
+  );
   assert.equal(/\n {6}READER_MODEL: (\S+)\n/.exec(job)[1], models[0]);
 });
 

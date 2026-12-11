@@ -1,10 +1,5 @@
 import { defineCopy } from '../../../shared/i18n';
 
-/**
- * Authored copy for the pool list and the pool page (D-explorer-05). English only for now; other languages fall back
- * to it. Every figure is read from the chain through the indexer; nothing here prices a pool in a currency it was not
- * traded in, and nothing claims a reading the indexer did not give.
- */
 const en = {
   poolsTitle: 'Pools',
   poolsNote: 'Every pool the published pool factory created on {network}, newest first, read from the chain by the indexer.',

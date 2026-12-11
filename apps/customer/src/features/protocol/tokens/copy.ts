@@ -1,9 +1,5 @@
 import { defineCopy } from '../../../shared/i18n';
 
-/**
- * Authored copy for the Tokens room and the token page (/dex/tokens). English only for now; other languages fall back to
- * it. No number appears here: every figure comes from a source, and where there is none the copy says which one is missing.
- */
 const en = {
   title: 'Tokens',
   description:

@@ -1,22 +1,3 @@
-//! The option layer of the `spreads` slice, ported test for test from the TypeScript under `services/svc-matching/src/`:
-//! `engine/option.test.ts`, `engine/option-amend-price.test.ts`, `engine/option-cancel.test.ts`,
-//! `engine/option-expire.test.ts`, `engine/option-replace.test.ts` and the door test `option.router.test.ts`. Each test
-//! is named after its TypeScript `it`, prefixed with the file's topic (`option_`, `amend_`, `cancel_`, `expire_`,
-//! `replace_`, `router_`). The TypeScript `replay(records)` is the engine's cold start here (`MatchingEngine::recover`
-//! over the same journal), which rebuilds each book the same way and drops a book that never printed and holds nothing.
-//!
-//! Not ported, and why:
-//! - `option-amend-price.test.ts` "refuses a missing price — still at the old price, no invented mark": it sends
-//!   `price: null`, which `EngineAmend::price` (an `Option`) cannot hold apart from an omitted price.
-//! - `option-amend-price.test.ts` "refuses a supplied mark — unsupported amend field, rest unchanged": `EngineAmend`
-//!   has no `mark` field, so the amend cannot name one.
-//! - `option-replace.test.ts`, every test but "native amend of price and qty together is one command — priority lost"
-//!   (nine): each sends `replace: true`, which `EngineAmend` has no field for.
-//! - `option.test.ts` "helpers refuse a missing strike or expiry and do not invent a mark": its `strikeRefuse`,
-//!   `expiryRefuse`, `readStrike` and `readExpiry` assertions call helpers private to the option layer that no door
-//!   calls directly (their refusals are proven through `submit` and `amend` below), and `wantsOption({ type: 'option' })`
-//!   names an order type `OrderType` cannot hold. Its `wantsOption` assertions on strike, expiry and plain types are
-//!   ported as `option_helpers_wants_option`.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -471,7 +452,6 @@ fn option_file_journal_encode_keeps_a_missing_strike_so_a_crash_still_refuses() 
 
 #[test]
 fn option_helpers_wants_option() {
-    // The `wantsOption` assertions of "helpers refuse a missing strike or expiry and do not invent a mark".
     let base = || order(PLAIN, "desk", LIMIT, BUY, "1", None);
     let mut with_strike = base();
     with_strike.strike = Opt::Some(a("100"));

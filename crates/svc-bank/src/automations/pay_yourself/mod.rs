@@ -683,10 +683,6 @@ fn limit_of(body: &Value) -> Option<i64> {
         return None;
     }
     let n = body.get("limit").as_number()?;
-    #[allow(
-        clippy::float_arithmetic,
-        reason = "zod's integer check on a JSON number"
-    )]
     let whole = n.fract() == 0.0;
     if !whole || !(1.0..=500.0).contains(&n) {
         return None;

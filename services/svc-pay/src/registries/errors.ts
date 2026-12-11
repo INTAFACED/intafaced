@@ -2,11 +2,6 @@ import { TRPCError } from '@intafaced/contracts/trpc';
 import { DualControlError } from '../dual-control.js';
 import { ActionApprovalConsumeError } from '../action-approval-consume.js';
 
-/**
- * One typed refusal for every registry rule. `code` reaches the client as
- * `error.data.cause.code` (see the contracts error formatter), and the message
- * never carries internals.
- */
 export type RegistryErrorCode =
   | 'registries.live_mode_refused'
   | 'registries.venue_unknown'
@@ -44,7 +39,6 @@ export class RegistryError extends Error {
   }
 }
 
-/** Domain errors become tRPC errors with the typed cause kept; anything else is rethrown untouched. */
 export function toTrpcError(error: unknown): unknown {
   if (error instanceof TRPCError) return error;
   if (error instanceof RegistryError) {

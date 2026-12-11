@@ -78,7 +78,7 @@ export function startsLate(candles: readonly Candle[], stepMs: number, spanMs: n
   return first.t > wanted + stepMs;
 }
 
-export function isUnpricedMarket(ticker: Loadable<unknown>): boolean {
+function isUnpricedMarket(ticker: Loadable<unknown>): boolean {
   if (ticker.status !== 'refused') return false;
   const kind = classifyRefusal(ticker.code);
   return kind === 'noBook' || kind === 'notFound';
@@ -88,7 +88,7 @@ export function fallbackSince(candlesMissing: boolean, rangeId: string, ticker: 
   return candlesMissing && rangeId === '1D' && ticker ? partialWindowStart(ticker, nowMs) : null;
 }
 
-export function pickQuote(quotes: readonly string[], priced: readonly string[], chosen: string | null): string | null {
+function pickQuote(quotes: readonly string[], priced: readonly string[], chosen: string | null): string | null {
   const wanted = chosen !== null && quotes.includes(chosen) ? chosen : null;
   if (priced.length) return wanted !== null && priced.includes(wanted) ? wanted : priced[0]!;
   return wanted ?? quotes[0] ?? null;

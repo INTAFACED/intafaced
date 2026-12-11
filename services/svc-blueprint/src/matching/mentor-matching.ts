@@ -28,14 +28,6 @@ export interface ScoredMentor {
   readonly fitScore: number;
 }
 
-/**
- * Fit between a student and one mentor, in basis points.
- *
- * A perfect fit (differs on every growth axis, matches on every affinity axis)
- * is 10000. A mentor who is the student's twin scores only the growth axes'
- * complement — which is 0 — plus full affinity, i.e. 3000. That floor is
- * intentional: an identical mentor is not useless, just not a mentor.
- */
 function mentorFit(student: MentorProfile, mentor: MentorProfile): number {
   let weighted = 0;
 

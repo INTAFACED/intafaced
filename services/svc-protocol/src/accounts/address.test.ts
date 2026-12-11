@@ -31,8 +31,6 @@ describe('deterministic address derivation (§17.4)', () => {
   });
 
   it('matches the CREATE2 rule computed independently', () => {
-    // Recomputed here by hand rather than by calling the same helper, so this
-    // test would fail if `computeAccountAddress` drifted to a different rule.
     const salt = keccak256(encodeAbiParameters([{ type: 'address' }, { type: 'bytes32' }], [OWNER, DEFAULT_USER_SALT]));
     const initCodeHash = keccak256(minimalProxyInitCode(IMPLEMENTATION));
     const expected = getAddress(slice(keccak256(concat(['0xff', FACTORY, salt, initCodeHash])), 12) as Hex);
@@ -44,8 +42,6 @@ describe('deterministic address derivation (§17.4)', () => {
     const a = computeAccountAddress({ factory: FACTORY, implementation: IMPLEMENTATION, owner: OWNER });
     const b = computeAccountAddress({ factory: FACTORY, implementation: IMPLEMENTATION, owner: OWNER });
     expect(a).toBe(b);
-    // Pinned. If a refactor changes this string, an address a user was shown
-    // has moved, and that is a funds-stranding bug, not a formatting change.
     expect(a).toBe('0x8C517F9BAae6BC080CC08F572E86945B8ca49f3f');
   });
 
@@ -95,10 +91,6 @@ describe('deterministic address derivation (§17.4)', () => {
 describe('the Solidity factory derives it the same way', () => {
   const source = readFileSync(join(contractsDir, 'AccountFactory.sol'), 'utf8');
 
-  // Without a Solidity compiler in this toolchain (§13 socket
-  // `socket.contract-toolchain`), these assertions are what keeps the two
-  // derivations from silently diverging: they pin the exact byte constants the
-  // assembly writes against the ones TypeScript concatenates.
   it('uses the same EIP-1167 prefix constant', () => {
     expect(source).toContain('0x3d602d80600a3d3981f3363d3d373d3d3d363d73000000000000000000000000');
   });

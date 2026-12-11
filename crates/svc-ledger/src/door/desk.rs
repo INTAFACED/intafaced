@@ -1,14 +1,3 @@
-//! The `desk` slice's operator doors (`operator-http.ts`), past `guarded`'s token and authority and, for the reads,
-//! the lookup's first input check:
-//! - the reads (`lookup`): one transaction, a business key's trace, the transaction list, the address search, the
-//!   book's counts and an account's metadata. A lookup whose access row cannot be written is 503
-//!   `ledger.lookup_unrecorded`; an unknown transaction or account is 404; a book that answers what it cannot account
-//!   for is 500; any other failure after the row is 503 `ledger.lookup_unavailable` with a fixed message, never the
-//!   driver's text;
-//! - the metadata writes (`metadataWrite`): each refusal of `operator-account-metadata.ts` answers its own status;
-//!   anything else is `guarded`'s catch (an approval refusal 400 with its code, the rest 400
-//!   `ledger.operator_request_failed` with the thrown message).
-
 use service_kit::edge::Principal;
 use service_kit::json::Json;
 use service_kit::schema::Value;
@@ -120,7 +109,6 @@ impl LedgerDoor {
                 ACCOUNT_NOT_FOUND,
             )),
             Some(code @ (TRACE_INCONSISTENT | BOOKING_RECORD_MISSING)) => {
-                // The book's own integrity, not the operator's request: a server fault.
                 self.cfg.log.error(
                     actor(),
                     "operator lookup: the book answered a transaction it cannot account for",
@@ -145,7 +133,6 @@ impl LedgerDoor {
         }
     }
 
-    /// `POST /operator/accounts/:accountId/metadata/set` and `/delete`, through `metadataWrite`.
     fn metadata_write(&self, path: &str, operator: &Principal, input: Value) -> Response {
         let store = &self.cfg.store;
         let written = if path.ends_with("/delete") {

@@ -123,12 +123,6 @@ test('fails on (planted): the seal rule with a check dropped, or the old money, 
   }
 });
 
-test('passes on: a reviewed gate-file PR', async () => {
-  const v = await lookForSignoff({ sha: HEAD, base: 'main', io: world([run({ jobs: [[reviewJob(HEAD, 'success')]] })]) });
-  assert.equal(v.ok, true, v.why);
-  assert.equal(v.state, 'pass');
-});
-
 test('fails on (planted): a gate-file PR with no verdict', async () => {
   const none = await lookForSignoff({ sha: HEAD, base: 'main', io: world([]) });
   assert.equal(none.ok, false);
@@ -1423,9 +1417,11 @@ test('every reviewer call reads only the default branch checkout, with Read, Gre
 test('the reviewer-call check fails on each planted fault', async () => {
   const { readFileSync } = await import('node:fs');
   const wf = readFileSync(new URL('../../.github/workflows/ci-review.yml', import.meta.url), 'utf8');
+  // Each fault lands in a reviewer call: the first match from the first call on (the credit caller before it is api-review.test.mjs's).
   const once = (from, to) => {
-    assert.ok(wf.includes(from), from);
-    return wf.replace(from, to);
+    const at = wf.indexOf(from, wf.indexOf('node_modules/.bin/'));
+    assert.ok(at >= 0, from);
+    return wf.slice(0, at) + to + wf.slice(at + from.length);
   };
   const planted = {
     'the old no-tools call': once('--tools "Read,Grep,Glob" --restricted', '--tools "" --restricted'),

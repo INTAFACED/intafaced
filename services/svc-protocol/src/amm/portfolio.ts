@@ -8,15 +8,6 @@ import { priceTokens, usdText, type PriceSetting } from './prices.js';
 import { MAX_LOGS, TokensReadError, type SyncLog } from './tokens.js';
 import { shapeToken, type TokenLogsChain } from './token-reader.js';
 
-/**
- * One address's portfolio (D-portfolio-wallet-04, J-dex-protocol-06), worked out from the chain alone: its balances of
- * the listed tokens now, priced from the pools as `amm.prices` prices them, and its value at every block where its
- * balances or a pool's reserves changed, replayed from the `Transfer` and `Sync` logs. Each amount that arrived or left
- * is valued at its own block's price; a token with no price at a block is left out of that block's value, never valued
- * at zero or at another block's price. Read straight from the node and sized for the TEST chain: past `MAX_LOGS` logs it
- * refuses `protocol.tokens_read_too_large` rather than answer from part of the history.
- */
-
 const PLACES = 18;
 const SCALE = parseUnits('1', PLACES);
 const transfer = parseAbiItem('event Transfer(address indexed from, address indexed to, uint256 value)');
@@ -31,16 +22,13 @@ export interface HolderTransfer {
   tx: Hex;
 }
 
-/** The reads the portfolio needs: the token pages' reads and the address's own transfers. */
 export interface PortfolioChain extends Pick<
   TokenLogsChain,
   'headBlock' | 'factoryPools' | 'poolSnapshot' | 'tokenBasics' | 'poolLogs' | 'blockTimes' | 'balanceOf'
 > {
-  /** Every `Transfer` of `tokens` to or from `holder`, from the first block to `toBlock`. */
   holderTransfers(tokens: readonly Address[], holder: Address, toBlock: bigint): Promise<HolderTransfer[]>;
 }
 
-/** `PortfolioChain` over the token pages' reads and the service's read-only client. A failed read refuses with its code. */
 export function portfolioChain(logs: TokenLogsChain, client: () => PublicClient, rpcUrl: () => string): PortfolioChain {
   const read = async <T>(what: string, fn: () => Promise<T>): Promise<T> => {
     try {
@@ -66,7 +54,6 @@ export function portfolioChain(logs: TokenLogsChain, client: () => PublicClient,
           client().getLogs({ address: [...tokens], event: transfer, args: { to: holder }, fromBlock: 0n, toBlock }),
         ]);
         tooLarge(out.length + into.length);
-        // A transfer to oneself is in both reads: kept once.
         const seen = new Map<string, HolderTransfer>();
         for (const log of [...out, ...into])
           seen.set(`${log.transactionHash}:${log.logIndex}`, {
@@ -92,13 +79,9 @@ function tooLarge(count: number) {
 }
 
 const lower = (value: string) => value.toLowerCase();
-/** 18-place USD from a decimal string price. */
 const priceUnits = (text: string) => parseUnits(text, PLACES);
-/** The USD value (18 places) of `amount` base units at `price` (18 places per whole token). */
 const valueOf = (amount: bigint, decimals: number, price: bigint) => (amount * price) / 10n ** BigInt(decimals);
-/** A signed 18-place figure as a decimal string. */
 const signedText = (value: bigint) => (value < 0n ? `-${usdText(-value)}` : usdText(value));
-/** A ratio scaled by 1e18 as a percent with two decimals, rounded half up. */
 function percentText(ratio: bigint): string {
   const hundredths = (ratio * 10_000n + SCALE / 2n) / SCALE;
   const whole = hundredths / 100n;
@@ -106,7 +89,6 @@ function percentText(ratio: bigint): string {
   return `${whole}.${fraction}`;
 }
 
-/** Each listed token's price (18 places) at the pools' reserves in `pairs`; a token with none is absent. */
 function priceMap(pairs: ProtocolSwapPairs, setting: PriceSetting): Map<string, bigint> {
   const prices = new Map<string, bigint>();
   for (const row of priceTokens(pairs, setting)) if (row.usd !== null) prices.set(lower(row.address), priceUnits(row.usd));
@@ -119,11 +101,9 @@ export interface PortfolioDeps {
   setting: PriceSetting;
 }
 
-/** `holder`'s portfolio at the head block. */
 export async function readPortfolio({ chain, factory, setting }: PortfolioDeps, holder: Address): Promise<ProtocolPortfolio> {
   const head = await chain.headBlock();
   const pairs = await listPairs(chain, factory, head);
-  // A token claiming more decimals than the wire takes is left out, as on the token pages.
   const tokens = pairs.tokens.flatMap((token) => {
     const shaped = shapeToken(token);
     return shaped ? [shaped] : [];
@@ -147,7 +127,6 @@ export async function readPortfolio({ chain, factory, setting }: PortfolioDeps, 
 
   const history = replay({ transfers, syncs: poolLogs.syncs, pairs: { ...pairs, tokens, pools }, setting, holder, poolSet });
 
-  // Now: the balances read at the head, priced from the head's pools.
   const nowPrices = priceTokens({ ...pairs, tokens, pools }, setting);
   const priceRow = new Map(nowPrices.map((row) => [lower(row.address), row]));
   let total = 0n;
@@ -237,19 +216,12 @@ interface EntryState {
 interface ReplayInput {
   transfers: readonly HolderTransfer[];
   syncs: readonly Omit<SyncLog, 'time'>[];
-  /** The listed tokens and pools; their reserves are replaced block by block from the `Sync` logs. */
   pairs: ProtocolSwapPairs;
   setting: PriceSetting;
   holder: Address;
   poolSet: ReadonlySet<string>;
 }
 
-/**
- * Replays the address's transfers and the pools' reserves in log order, block by block. At each block where either
- * changed while the address held something, it values the holdings at that block's prices and records what came in or
- * went out (a transfer whose other side is a listed pool is a trade, not money in or out). Returns the money in and out,
- * the entry price of each token, and the largest fall of the value with money in and out taken out.
- */
 function replay({ transfers, syncs, pairs, setting, holder, poolSet }: ReplayInput) {
   const me = lower(holder);
   const decimals = new Map(pairs.tokens.map((token) => [lower(token.address), token.decimals]));
@@ -339,7 +311,6 @@ function replay({ transfers, syncs, pairs, setting, holder, poolSet }: ReplayInp
       if (amount > 0n && price !== undefined) value += valueOf(amount, decimals.get(token) ?? 0, price);
     }
     since ??= block;
-    // The value's own move this block: what it is now less what came in or went out, against what it was.
     if (previousValue > 0n) {
       const moved = value - flow;
       index = moved <= 0n ? 0n : (index * moved) / previousValue;

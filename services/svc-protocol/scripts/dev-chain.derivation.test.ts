@@ -3,11 +3,6 @@ import { pathToFileURL } from 'node:url';
 import { describe, expect, it, vi } from 'vitest';
 import { mnemonicToAccount } from 'viem/accounts';
 
-/**
- * Suite senders stay on the same BIP-44 path as `mnemonicToAccount`, but the
- * PBKDF2 seed is derived once per process. Thirty suite URLs plus anvil's ten
- * pre-funded indices used to be about forty seed derivations.
- */
 const calls = { mnemonicToAccount: 0, pbkdf2Sync: 0 };
 
 vi.mock('viem/accounts', async (importOriginal) => {
@@ -46,8 +41,6 @@ async function loadDevChain() {
 }
 
 describe('suite account derivation', () => {
-  // viem's import dominates this test. Busy local runs took 4512ms and 5644ms.
-  // 5644ms is past the 5000ms CI default. Budget is 5644 * 3, rounded up.
   it('derives the HD seed once and returns the same account object', async () => {
     const { devAccount, suiteAccount } = await loadDevChain();
 

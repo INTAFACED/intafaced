@@ -221,13 +221,6 @@ export class DepthHub {
     return [...this.#knownMarkets].sort();
   }
 
-  /**
-   * Register a sink for a market. Returns its own detach.
-   *
-   * Synchronous on purpose: the caller is a socket `connection` handler and must
-   * not have to await anything before it can wire up `close`. The snapshot is
-   * produced on a later turn, and the buffering above is what makes that safe.
-   */
   attach(marketId: string, sink: DepthSink, options: { readonly mux?: boolean; readonly since?: number | null } = {}): (() => void) | null {
     const mux = options.mux === true;
     const since = typeof options.since === 'number' && Number.isSafeInteger(options.since) && options.since >= 0 ? options.since : null;

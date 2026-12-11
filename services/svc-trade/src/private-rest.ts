@@ -247,10 +247,6 @@ export interface PrivateRestDeps {
   listPositions(principal: Principal, symbol?: string, clientOpenId?: string): Promise<Position[]>;
   listClosedPositions(principal: Principal, input: { symbol?: string; limit: number; sinceMs?: number }): Promise<Position[]>;
   getPosition(principal: Principal, positionId: string): Promise<Position>;
-  /**
-   * Open a futures position. NO PRICE PARAMETER, on purpose — the entry price is
-   * read from the mark port inside the service. See `PRICE_FIELDS` below.
-   */
   openPosition(
     principal: Principal,
     input: {

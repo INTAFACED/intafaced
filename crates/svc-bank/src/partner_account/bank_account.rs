@@ -1,12 +1,3 @@
-//! `bankAccount.*` (`onboarding/bank-account.router.ts`, `bank-account-terms.ts`, `personal-pay/payee-controls.ts`
-//! `parseProofLimits`): the person's bank account at the partner bank (J-bank-17). Onboarding, the partner's information
-//! requests and periodic reviews, closing and reopening the account, and data-rights requests. Every answer is the
-//! partner's, read from slice `partner`'s TEST compliance record; our ledger posts nothing for any of it.
-//!
-//! A person whose bank money the partner does not hold (the custodial layer, or no partner) is refused
-//! `bank.no_partner_bank`. The owner's values (`BANK_ONBOARDING_REQUIREMENTS_JSON`, `BANK_INFO_REQUEST_UPLOAD_JSON`,
-//! `BANK_REOPEN_WINDOW_DAYS`) have no default: each blank one reads as unset and refuses where it is needed.
-
 use std::collections::BTreeMap;
 
 use service_kit::json::{self, Json};

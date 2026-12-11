@@ -205,7 +205,6 @@ fn text<'v>(v: &'v Value, key: &str) -> &'v str {
     v.get(key).as_str().unwrap_or_default()
 }
 
-/// `ops.creditOnramp`: the operator's credit, after the second person's approval bound to every term.
 fn credit_onramp(
     d: &Deps<'_>,
     o: &Onramp<'_>,

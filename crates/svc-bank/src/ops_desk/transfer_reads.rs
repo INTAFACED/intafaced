@@ -1,11 +1,3 @@
-//! The operator's transfer reads (`ops/transfer-source.ts`, `transfer-health.ts`, `failed-transfers.ts`,
-//! `transfer-detail.ts`): health by status over a window, the rejected standing orders newest first with the people's
-//! handles, and one transfer by id.
-//!
-//! Counts come from rows that exist. A source with no failed status (one-off sends: a refusal deletes the reservation)
-//! says so rather than counting zero. Ratios are exact (`3/12` is `0.25`; a recurring one is a reduced fraction). No
-//! page names a user id, except the one-transfer read for compliance, which logs who read what first.
-
 use postgres::{GenericClient, Row};
 use service_kit::json::Json;
 use service_kit::money::{format_amount, js_trim, parse_amount};
@@ -19,7 +11,6 @@ use crate::transfers::ports::PartyHandles;
 
 const HOUR_MS: i64 = 60 * 60 * 1000;
 
-/// `assertWindowHours`: a whole number of hours from 1 to 720, never defaulted.
 pub fn window_hours(hours: Option<f64>, code: &str, name: &str) -> Result<i64, Refusal> {
     match hours {
         #[allow(
@@ -38,7 +29,6 @@ fn window_start(now: Instant, hours: i64) -> Instant {
     Instant(now.0 - hours * HOUR_MS)
 }
 
-/// `exactRatio`: none when nothing was counted; terminating decimals stay decimals, recurring ones a reduced fraction.
 pub fn exact_ratio(numerator: i64, denominator: i64) -> Result<Option<String>, Refusal> {
     if denominator == 0 {
         return Ok(None);

@@ -1,10 +1,3 @@
-//! How svc-matching's doors refuse, as `router.ts` writes each body: the service signature's 401 and the caller list's
-//! 403 (`authFailure`), a body or query its schema refuses (400 `BadRequest` with zod's issues, each `<path>: <message>`),
-//! a list window that is not published (400 with the window's code), and the founder door's edge principal (503 while
-//! unconfigured, 401 and 403 from the principal and its scope).
-//!
-//! Every message a client reads goes through `userCopy`: the recorded copy in `errors_table`, or the code itself.
-
 use service_kit::json::Json;
 use service_kit::schema::Issue;
 use service_kit::server::Response;
@@ -98,7 +91,6 @@ pub fn operator_auth_unconfigured() -> Response {
     )
 }
 
-/// No edge principal believed: 401 `token.invalid`, with why (`null` when none was sent).
 pub fn principal_refused(rejected: Option<&str>) -> Response {
     json(
         401,
@@ -116,7 +108,6 @@ pub fn principal_refused(rejected: Option<&str>) -> Response {
     )
 }
 
-/// An `AuthError` from the principal's scope or second factor: 403 for `scope.denied`, else 401.
 pub fn auth_error(code: &str, message: &str) -> Response {
     plain(
         if code == "scope.denied" { 403 } else { 401 },

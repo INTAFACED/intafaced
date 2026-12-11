@@ -1,16 +1,3 @@
-//! Part `rules` of slice `automations` against the Rust door on a real Postgres. Ports every check of the TypeScript's
-//! `rules/scheduled-notices.db.test.ts`, each test named after the TypeScript test's words: the reminder rule (its
-//! business key, replay, stale writes, the race of #8901), the money rule's refusal, the notice outbox's pass (reminders
-//! inside the lead time, failure notices, drops, two passes at once, a bus that refuses or is down, no bus at all, the
-//! bus's subject and key) and the customer door. A call on `ScheduledNoticeService` is the Rust function it became
-//! (`rules::reminder_rule`, `set_reminder_rule`, `run`), given the dependencies the door gives it; a door call is a door
-//! call. Standing orders are made and run through the transfers slice's own functions (`schedules::create`,
-//! `schedules::cancel`, `schedules::run_due`), as the TypeScript drives `bank.transfers`. Two more check the job door
-//! `POST /internal/jobs/run-scheduled-notices` (signed, its body, one pass), which the TypeScript suite does not reach.
-//!
-//! Nothing here posts money: the ledger is a stand-in that books the standing orders' `bankTransfer` and refuses too
-//! little money, so a run can fail. The bus records every publish and can be down, or refuse a number of publishes.
-//! Without `TEST_DATABASE_URL` each test skips; with `REQUIRE_POSTGRES=1` it fails.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -299,7 +286,6 @@ fn partner_wiring() -> PartnerWiring {
     PartnerWiring {
         partner: Some(TestPartner::new().unwrap()),
         freeze: Box::new(Open),
-        // The custodial layer, kept and switched on: this suite proves its posts (AGENTS.md floor 1).
         custody_layer: "on".to_owned(),
         cash_legs: None,
         pay_in: None,

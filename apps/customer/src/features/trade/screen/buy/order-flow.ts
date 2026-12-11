@@ -133,7 +133,7 @@ export async function fetchFills(api: TradeApi, order: Order, pauseMs = 350): Pr
   return null;
 }
 
-export function fillsComplete(order: Pick<Order, 'id' | 'filled'>, trades: readonly Trade[]): boolean {
+function fillsComplete(order: Pick<Order, 'id' | 'filled'>, trades: readonly Trade[]): boolean {
   const filled = dec(order.filled);
   if (filled === null) return false;
   let sum = 0n;

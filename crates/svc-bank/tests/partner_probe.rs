@@ -1,11 +1,3 @@
-//! Slice `partner` with the TEST partner ON, through the Rust door on a real Postgres. `scripts/partner-probe.mjs`
-//! sends one scripted story of calls to the TypeScript svc-bank (tRPC, the usage payment, the loopback record doors and
-//! the TEST age door) and keeps every answer in `fixtures/partner-probe.golden.json`; this sends the same requests, with
-//! the same headers, at the same pinned times, in the same order, and holds each status and body byte for byte. Then
-//! the refusals the desk counted (`bank.partner_refusal_counts`) and the coin the cash leg paid into the TEST venue.
-//!
-//! The wire replay holds the slice with the TEST partner off; this holds it on. Without `TEST_DATABASE_URL` it skips;
-//! with `REQUIRE_POSTGRES=1` it fails.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -184,7 +176,6 @@ fn seed(db: &TestDb, g: &Json) {
     .unwrap();
 }
 
-/// The operator's partner stop as the step sets it.
 fn stops(db: &TestDb, stopped: &[String]) {
     let mut c = db.client();
     c.execute("DELETE FROM bank.partner_stops", &[]).unwrap();

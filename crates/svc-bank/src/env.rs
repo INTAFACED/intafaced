@@ -460,7 +460,6 @@ pub fn load(source: &BTreeMap<String, String>) -> Result<BankEnv, EnvError> {
 }
 
 #[cfg(test)]
-#[allow(clippy::unwrap_used, reason = "a test helper: a failure is the point")]
 pub(crate) fn test_env(extra: &[(&str, &str)]) -> BankEnv {
     let mut source: BTreeMap<String, String> = [
         (
