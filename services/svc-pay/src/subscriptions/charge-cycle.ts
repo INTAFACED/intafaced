@@ -183,26 +183,7 @@ export function chargeIdempotencyKey(input: { subscriptionId: string; occurrence
   return `pay.subscription:${input.subscriptionId}:${input.occurrence}`;
 }
 
-const PER_ATTEMPT_KEY_SHAPES: ReadonlyArray<{ readonly name: string; readonly pattern: RegExp }> = [
-  { name: 'a UUID (one per attempt, not one per period)', pattern: /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i },
-  { name: 'an ISO-8601 timestamp (a clock reading)', pattern: /\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/ },
-  { name: 'an epoch-millisecond clock reading', pattern: /\b1[6-9]\d{11}\b/ },
-];
-
-export function assertKeyedByPeriod(key: string, subscriptionId: string): void {
-  const withoutSubject = key.split(subscriptionId).join('<sub>');
-  for (const shape of PER_ATTEMPT_KEY_SHAPES) {
-    if (shape.pattern.test(withoutSubject)) {
-      throw new PayError(
-        `Charge idempotency key "${key}" contains ${shape.name}. ` +
-          `A subscription period is the business event — key it from (subscription, occurrence) or a retry charges twice.`,
-        'pay.subscription_invalid',
-      );
-    }
-  }
-}
-
-export function mandateChargeCeiling(mandate: { amount: Amount; ceiling: Amount | null }): Amount {
+function mandateChargeCeiling(mandate: { amount: Amount; ceiling: Amount | null }): Amount {
   return mandate.ceiling === null ? mandate.amount : mandate.ceiling;
 }
 

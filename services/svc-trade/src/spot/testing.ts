@@ -434,28 +434,6 @@ export class StubMatching implements MatchingClient {
   }
 }
 
-export class SubmitAcceptedThenDieMatching extends StubMatching {
-  override async submit(marketId: string, request: EngineSubmitRequest): Promise<EngineSubmitResult> {
-    await super.submit(marketId, request);
-    throw new Error('trade died after matching 200 before fill/ack');
-  }
-}
-
-export class DuplicateOrderIdMatching extends StubMatching {
-  override async submit(marketId: string, request: EngineSubmitRequest): Promise<EngineSubmitResult> {
-    await super.submit(marketId, request);
-    return {
-      accepted: false,
-      sequence: null,
-      fills: [],
-      resting: null,
-      rejected: { code: 'duplicate_order_id', message: `order ${request.orderId} was already accepted` },
-      cancellations: [],
-      triggered: [],
-    };
-  }
-}
-
 export class SubmitUnknownThenAbsentMatching extends StubMatching {
   override async submit(_marketId: string, request: EngineSubmitRequest): Promise<EngineSubmitResult> {
     this.submitted.push({ marketId: _marketId, request });
@@ -465,12 +443,6 @@ export class SubmitUnknownThenAbsentMatching extends StubMatching {
   override async cancel(_marketId: string, orderId: string): Promise<EngineCancelResult> {
     this.cancelledOrders.push(orderId);
     return { cancelled: false, orderId, sequence: null, cancellation: null };
-  }
-}
-
-export class CancelTimeoutMatching extends StubMatching {
-  override async cancel(_marketId: string, _orderId: string): Promise<EngineCancelResult> {
-    throw new Error('cancel transport timed out');
   }
 }
 

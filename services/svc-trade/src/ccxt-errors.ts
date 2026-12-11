@@ -324,18 +324,6 @@ export function notSupported(message: string, intafacedCode: string): CcxtErrorR
   return { status: 501, body: { code: 'NotSupported', message, intafacedCode } };
 }
 
-export function rateLimited(retryAfterSeconds: number, message = 'rate limit exceeded'): CcxtErrorResponse {
-  return {
-    status: 429,
-    body: {
-      code: 'RateLimitExceeded',
-      message,
-      intafacedCode: 'trade.rate_limited',
-      retryAfter: Math.max(1, Math.ceil(retryAfterSeconds)),
-    },
-  };
-}
-
 export function permissionDenied(message: string, intafacedCode: string): CcxtErrorResponse {
   return { status: 403, body: { code: 'PermissionDenied', message, intafacedCode } };
 }
@@ -448,4 +436,3 @@ export function toCcxtError(err: unknown): CcxtErrorResponse | null {
 }
 
 export const CCXT_ERROR_MAPPING: Readonly<Record<TradeErrorCode, Arm>> = TRADE_ERROR_MAP;
-export const CCXT_AUTH_MAPPING: Readonly<Record<AuthErrorCode, Arm>> = AUTH_ERROR_MAP;

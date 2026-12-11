@@ -55,7 +55,7 @@ const CENT = parseAmount('0.01');
 const LIVE: readonly RecurringStatus[] = ['active', 'suspended_insufficient_funds'];
 const OPEN: ReadonlySet<string> = new Set(['pending', 'open', 'partially_filled']);
 const PERIOD_MS: Record<RecurringFrequency, number> = { hourly: 3_600_000, daily: 86_400_000, weekly: 604_800_000 };
-export const CARD_FUNDING_OFF = 'Card funding needs the card processor, which is switched off in this build. Nothing was saved.';
+const CARD_FUNDING_OFF = 'Card funding needs the card processor, which is switched off in this build. Nothing was saved.';
 
 export type RecurringErrorCode =
   | 'trade.recurring_unavailable'
@@ -137,7 +137,7 @@ function recurringRuleIdFor(userId: string, clientRequestId: string): string {
 }
 
 export const slotOrderKey = (ruleId: string, slot: number, symbol: string) => `recurring:${ruleId}:${slot}:${symbol}`;
-export const convertOrderKey = (ruleId: string, symbol: string) => `recurring:${ruleId}:convert:${symbol}`;
+const convertOrderKey = (ruleId: string, symbol: string) => `recurring:${ruleId}:convert:${symbol}`;
 
 function optionalAmount(raw: string | null | undefined, field: string): Amount | null {
   const v = typeof raw === 'string' ? raw.trim() : '';

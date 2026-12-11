@@ -24,7 +24,7 @@ const KNOWN_ERRORS = parseAbi([
 
 export const TRACE_NOT_READ = 'indexer.trace_unavailable';
 
-export const REASON_MAX_CHARS = 256;
+const REASON_MAX_CHARS = 256;
 
 /** External: Postgres refuses text holding a NUL byte. */
 export function storableReason(text: string): string | null {

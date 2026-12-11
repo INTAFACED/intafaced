@@ -41,13 +41,13 @@ import { gridClientOrderId } from './types.js';
 import type { VenueGridBot, VenueGridOrder, VenueGridStatus, VenueGridStore } from './venue-grid-store.js';
 
 const GRID_AGENT_NAME = 'grid-bots';
-export const gridAgentKey = (owner: string, agentAddress: string) => serverAgentApprovalKey('grid-bots', owner, agentAddress);
+const gridAgentKey = (owner: string, agentAddress: string) => serverAgentApprovalKey('grid-bots', owner, agentAddress);
 
 const ADDRESS_RE = /^0x[0-9a-f]{40}$/;
 const OPEN: ReadonlySet<string> = new Set(['pending', 'open', 'partially_filled']);
 const LIVE: readonly VenueGridStatus[] = ['initializing', 'running', 'paused_range'];
 const OUT_OF_RANGE = 'mark_outside_range';
-export const WITHDRAW_REFUSED = "A bot's agent permission can't withdraw. Withdraw from the venue with your own wallet; nothing was moved.";
+const WITHDRAW_REFUSED = "A bot's agent permission can't withdraw. Withdraw from the venue with your own wallet; nothing was moved.";
 
 export interface VenueGridDeps {
   readonly door: UserVenueDoor;
@@ -83,7 +83,7 @@ function requestHash(input: GridCreateInput & { owner: string }): string {
 
 const sumOf = (xs: readonly Amount[]) => xs.reduce((a, b) => add(a, b), ZERO);
 
-export function pairProfit(
+function pairProfit(
   market: Pick<UserVenueMarket, 'baseAsset' | 'quoteAsset'>,
   buy: readonly UserVenueFill[],
   sell: readonly UserVenueFill[],

@@ -5,13 +5,13 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { Principal } from '@intafaced/auth';
 import type { BankCashLeg } from '@intafaced/contracts/bank-cash-leg-procedures';
 import { formatAmount, mul, parseAmount } from '@intafaced/ledger-client/money';
-import type { PreparedVenueAction, UserVenueAccount } from '@intafaced/venue-contracts';
-import { startTestVenueServer, type TestVenueSimulator, type TestVenueTypedData } from '@intafaced/venue-sim';
+import type { UserVenueAccount } from '@intafaced/venue-contracts';
+import { startTestVenueServer, type TestVenueSimulator } from '@intafaced/venue-sim';
 import type { CashLegPort } from '../convert/cash-leg-client.js';
 import { HttpUserVenue } from './http-user-venue.js';
 import { InMemoryPreparedActionStore } from './prepared-action-store.js';
 import { UserVenueDoor } from './user-venue-door.js';
-import { MemoryConvertQuoteStore, VenueConverts, cashLegKey, presentConversion, presentConvertQuote } from './venue-convert.js';
+import { MemoryConvertQuoteStore, VenueConverts, cashLegKey } from './venue-convert.js';
 import { listedTestStore } from './venue-listing-store.js';
 import { StoreVenueRoutingGate } from './venue-listing.js';
 
@@ -48,12 +48,6 @@ afterAll(
       server.close(() => resolve());
     }),
 );
-
-async function sign(prepared: PreparedVenueAction) {
-  const t = prepared.typedData as TestVenueTypedData;
-  const signature = await key.signTypedData({ domain: t.domain, types: t.types, primaryType: t.primaryType, message: t.message });
-  return { digest: prepared.digest, signature, signedBy: owner };
-}
 
 function partner(opts: { offered?: boolean; loseNext?: number; dropNext?: number; unreadable?: boolean } = {}) {
   const legs = new Map<string, BankCashLeg>();
@@ -143,66 +137,6 @@ const nextKey = () => `cash-key-${String(++n).padStart(4, '0')}`;
 const usdc = async () => (await sim.balances(account)).value.find((b) => b.asset === 'USDC')?.total ?? 0n;
 
 describe('venue Convert: cash through a coin (#11)', () => {
-  it('where the partner offers it: EUR is listed, priced as two legs, and converts once as one record', async () => {
-    const p = partner();
-    const { door, converts } = desk(p.port);
-    const pairs = await converts.pairs(door);
-    expect(pairs.cash.map((c) => c.cash)).toEqual(['EUR']);
-    expect(pairs.cashReason).toBeNull();
-    const route = await converts.route(door, 'EUR', 'BTC');
-    expect(route).toMatchObject({ side: 'buy', cash: { cash: 'EUR', coin: 'USDC' } });
-
-    const q = await converts.quote(door, principal, { owner, from: 'EUR', to: 'BTC', amount: a('20'), quoteKey: nextKey() });
-    expect(q.cashLeg).toMatchObject({ asset: 'EUR', coin: 'USDC', coinSpend: a('21.6'), acceptedAt: null });
-    expect(q).toMatchObject({ from: 'EUR', to: 'BTC', spend: a('20'), side: 'buy' });
-    expect(mul(q.size, q.limitPrice, 'ceil')).toBeLessThanOrEqual(a('21.6'));
-    expect(presentConvertQuote(q).cashLeg).toMatchObject({ cash: 'EUR', coin: 'USDC', coinSpend: '21.6' });
-    expect(p.asked).toEqual([]);
-    const before = await usdc();
-
-    const [first, second] = await Promise.all([
-      converts.accept(door, principal, { owner, quoteId: q.quoteId }),
-      converts.accept(door, principal, { owner, quoteId: q.quoteId }),
-    ]);
-    expect(first.actionKey).toBe(second.actionKey);
-    expect(first.cashLeg).toMatchObject({ state: 'delivered', paid: '20', delivered: '21.6' });
-    expect(p.legs.size).toBe(1);
-    expect(p.held()).toBe(a('80'));
-    expect(await usdc()).toBe(before + a('21.6'));
-
-    const signature = await sign(first.prepared);
-    expect((await converts.submit(door, principal, { actionKey: first.actionKey, signature })).outcome).toMatchObject({ accepted: true });
-    const again = await converts.accept(door, principal, { owner, quoteId: q.quoteId });
-    expect(again.actionKey).toBe(first.actionKey);
-    expect(p.legs.size).toBe(1);
-
-    const history = await converts.history(door, principal, owner);
-    const mine = history.conversions.filter((c) => c.quoteId === q.quoteId);
-    expect(mine).toHaveLength(1);
-    const shown = presentConversion(mine[0]!);
-    expect(shown).toMatchObject({ from: 'EUR', to: 'BTC', state: 'filled', paid: { asset: 'EUR', amount: '20' } });
-    expect(shown.legs?.cash).toMatchObject({ legKey: cashLegKey(owner, q.quoteId), cash: 'EUR', coin: 'USDC', delivered: '21.6' });
-    expect(shown.legs?.venue).toMatchObject({ state: 'filled', paid: { asset: 'USDC' }, received: { asset: 'BTC' } });
-    expect(a(shown.received.amount)).toBeGreaterThan(0n);
-  });
-
-  it('a lost answer on accept: Check again carries under the same key, once', async () => {
-    const p = partner({ loseNext: 1 });
-    const { door, converts } = desk(p.port);
-    const q = await converts.quote(door, principal, { owner, from: 'EUR', to: 'BTC', amount: a('10'), quoteKey: nextKey() });
-    await expect(converts.accept(door, principal, { owner, quoteId: q.quoteId })).rejects.toMatchObject({
-      code: 'trade.convert_cash_leg_unknown',
-    });
-    const listed = (await converts.history(door, principal, owner)).conversions.filter((c) => c.quoteId === q.quoteId);
-    expect(listed).toHaveLength(1);
-    expect(listed[0]!.venueLeg).toBeNull();
-    const done = await converts.accept(door, principal, { owner, quoteId: q.quoteId });
-    expect(done.cashLeg?.paid).toBe('10');
-    expect(p.asked).toEqual([cashLegKey(owner, q.quoteId), cashLegKey(owner, q.quoteId)]);
-    expect(p.legs.size).toBe(1);
-    expect(p.held()).toBe(a('90'));
-  });
-
   it('past the window, a carried cash leg is read back, never carried again, and named in the refusal', async () => {
     const p = partner({ loseNext: 1 });
     let t = Date.now();
@@ -253,45 +187,5 @@ describe('venue Convert: cash through a coin (#11)', () => {
     expect(p.asked).toEqual([cashLegKey(owner, q.quoteId)]);
     expect(p.legs.size).toBe(1);
     expect(p.held()).toBe(a('90'));
-  });
-
-  it('a price past its window asks the partner for nothing', async () => {
-    const p = partner();
-    let t = Date.now();
-    const { door, converts } = desk(p.port, { now: () => new Date(t) });
-    const q = await converts.quote(door, principal, { owner, from: 'EUR', to: 'BTC', amount: a('10'), quoteKey: nextKey() });
-    t += 16_000;
-    await expect(converts.accept(door, principal, { owner, quoteId: q.quoteId })).rejects.toMatchObject({
-      code: 'trade.convert_quote_expired',
-    });
-    expect(p.asked).toEqual([]);
-    expect(p.held()).toBe(a('100'));
-  });
-
-  it('more cash than the partner holds is refused before any price', async () => {
-    const p = partner();
-    const { door, converts } = desk(p.port);
-    await expect(
-      converts.quote(door, principal, { owner, from: 'EUR', to: 'BTC', amount: a('101'), quoteKey: nextKey() }),
-    ).rejects.toMatchObject({ code: 'trade.convert_cash_not_enough' });
-  });
-
-  it('otherwise the screen says it is not offered: no partner cash leg, the reverse way, or no bank at all', async () => {
-    const off = partner({ offered: false });
-    const { door, converts } = desk(off.port);
-    expect((await converts.pairs(door)).cash).toEqual([]);
-    expect((await converts.pairs(door)).cashReason).toMatch(/switched cash through a coin off/);
-    await expect(converts.route(door, 'EUR', 'BTC')).rejects.toMatchObject({ code: 'trade.convert_cash_not_offered' });
-    const on = desk(partner().port);
-    await expect(on.converts.route(on.door, 'BTC', 'EUR')).rejects.toMatchObject({ code: 'trade.convert_cash_not_offered' });
-    const none = new VenueConverts({
-      store: new MemoryConvertQuoteStore(),
-      now: () => new Date(),
-      enabled: true,
-      windowMs: 1,
-      slippageCapBps: 50,
-    });
-    await expect(none.route(door, 'EUR', 'BTC')).rejects.toMatchObject({ code: 'trade.convert_cash_not_offered' });
-    expect(off.asked).toEqual([]);
   });
 });

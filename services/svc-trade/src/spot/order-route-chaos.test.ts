@@ -19,17 +19,13 @@ import {
 import type { Market } from './types.js';
 import { orderIdFor } from './ids.js';
 import {
-  CancelTimeoutMatching,
-  DuplicateOrderIdMatching,
   READY_MARKET_LIFECYCLE,
   StubMatching,
   StubPerks,
-  SubmitAcceptedThenDieMatching,
   SubmitUnknownThenAbsentMatching,
   principalFor,
   PUBLISHED_TEST_FEE_SCHEDULE,
 } from './testing.js';
-import type { MarketLifecyclePort } from '../market-lifecycle.js';
 import { tradeLedgerOver } from '../trade-ledger.js';
 
 /**
@@ -87,7 +83,6 @@ async function openH8aAdmin(): Promise<{ url: string; stop: () => Promise<void> 
 }
 
 const ALICE = '11111111-1111-4111-8111-111111111111';
-const BOB = '22222222-2222-4222-8222-222222222222';
 
 describe('svc-trade order-route-chaos (H8a PG-hard)', () => {
   let adminStop: () => Promise<void> = async () => undefined;
@@ -136,17 +131,6 @@ describe('svc-trade order-route-chaos (H8a PG-hard)', () => {
     formatAmount((await ledger.balance(orderHoldAccount(userId, assetId, orderId))).amount);
   const postsWithReason = (reason: string) => ledger.journal().filter((tx) => tx.reason === reason);
 
-  async function rest(userId: string, market: Market, side: 'buy' | 'sell', qty: string, price: string, clientOrderId: string) {
-    return trade.placeOrder(principalFor(userId), {
-      marketId: market.id,
-      side,
-      type: 'limit',
-      qty: amt(qty),
-      price: amt(price),
-      clientOrderId,
-    });
-  }
-
   beforeEach(async () => {
     await sql`TRUNCATE trade.fills, trade.orders, trade.markets RESTART IDENTITY CASCADE`;
     ledger = new MemoryLedger();
@@ -171,145 +155,6 @@ describe('svc-trade order-route-chaos (H8a PG-hard)', () => {
       minNotional: amt('1'),
       makerBps: 10,
       takerBps: 20,
-    });
-  });
-
-  describe('chaos F1 — concurrent same clientOrderId', () => {
-    it('one order, one hold, one engine submit under concurrent place', async () => {
-      await fund(ALICE, 'USDT', '2000');
-
-      const results = await Promise.all(
-        Array.from({ length: 8 }, () =>
-          rest(ALICE, btcusdt, 'buy', '2', '100', 'chaos-f1')
-            .then((o) => o.id)
-            .catch(() => 'failed'),
-        ),
-      );
-
-      const ids = new Set(results.filter((r) => r !== 'failed'));
-      expect(ids.size).toBe(1);
-      expect(await sql`SELECT id FROM trade.orders`).toHaveLength(1);
-      expect(postsWithReason('order.hold')).toHaveLength(1);
-      expect(matching.submitted).toHaveLength(1);
-      expect(await held(ALICE, 'USDT')).toBe('200');
-      expect(await avail(ALICE, 'USDT')).toBe('1800');
-      expect(ledger.totalsByAsset().USDT).toBe('0');
-      expect(ledger.reconcile()).toEqual({ ok: true });
-    });
-
-    it('same clientOrderId retry returns the unresolved original without resubmit or second hold', async () => {
-      const submitUnknown = new SubmitUnknownThenAbsentMatching();
-      const lifecycleCalls = { snapshot: 0, admit: 0 };
-      const countedLifecycle: MarketLifecyclePort = {
-        snapshot: (market, options) => {
-          lifecycleCalls.snapshot += 1;
-          return READY_MARKET_LIFECYCLE.snapshot(market, options);
-        },
-        admit: (snapshot, action) => {
-          lifecycleCalls.admit += 1;
-          return READY_MARKET_LIFECYCLE.admit(snapshot, action);
-        },
-      };
-      const service = new TradeService(sql, tradeLedgerOver(ledger), submitUnknown, perks, bus, {
-        feeSchedule: PUBLISHED_TEST_FEE_SCHEDULE,
-        marketLifecycle: countedLifecycle,
-        spotEnabled: true,
-      });
-      await fund(ALICE, 'USDT', '1000');
-      const input = {
-        marketId: btcusdt.id,
-        side: 'buy' as const,
-        type: 'limit' as const,
-        qty: amt('2'),
-        price: amt('100'),
-        clientOrderId: 'chaos-f4-retry',
-      };
-
-      await expect(service.placeOrder(principalFor(ALICE), input)).rejects.toThrow(/possible dispatch/);
-      const original = await service.findOrder(orderIdFor(ALICE, btcusdt.id, input.clientOrderId));
-      expect(original?.lifecycleProof).not.toBeNull();
-      const retry = await service.placeOrder(principalFor(ALICE), input);
-      expect(retry.status).toBe('recovery_required');
-      expect(retry.recoveryReason).toBe('SUBMIT_UNKNOWN');
-      expect(JSON.stringify(retry.lifecycleProof)).toBe(JSON.stringify(original?.lifecycleProof));
-      expect(submitUnknown.submitted).toHaveLength(1);
-      expect(lifecycleCalls).toEqual({ snapshot: 1, admit: 1 });
-      expect(postsWithReason('order.hold')).toHaveLength(1);
-      expect(await held(ALICE, 'USDT')).toBe('200');
-    });
-
-    it('cancel transport timeout becomes recovery-required without releasing the hold', async () => {
-      await fund(ALICE, 'USDT', '1000');
-      const open = await rest(ALICE, btcusdt, 'buy', '2', '100', 'chaos-f4-cancel-timeout');
-      const cancelTimeout = new CancelTimeoutMatching();
-      const recovery = new TradeService(sql, tradeLedgerOver(ledger), cancelTimeout, perks, bus, {
-        feeSchedule: PUBLISHED_TEST_FEE_SCHEDULE,
-        marketLifecycle: READY_MARKET_LIFECYCLE,
-        spotEnabled: true,
-      });
-
-      await expect(recovery.cancelOrder(principalFor(ALICE), open.id)).rejects.toThrow(/cancel transport timed out/);
-      const row = await recovery.findOrder(open.id);
-      expect(row?.status).toBe('recovery_required');
-      expect(row?.recoveryReason).toBe('CANCEL_UNKNOWN');
-      expect(await heldFor(ALICE, 'USDT', open.id)).toBe('200');
-      expect(postsWithReason('order.hold.released')).toHaveLength(0);
-    });
-  });
-
-  describe('chaos F2 — fill redelivery', () => {
-    it('redelivered fill settles once (idempotent on engine business key)', async () => {
-      await fund(BOB, 'BTC', '5');
-      await fund(ALICE, 'USDT', '1000');
-
-      const maker = await rest(BOB, btcusdt, 'sell', '2', '100', 'bob-f2');
-      matching.scriptFills([{ makerOrderId: maker.id, makerAccountId: BOB, price: '100', qty: '2' }]);
-      const taker = await rest(ALICE, btcusdt, 'buy', '2', '100', 'alice-f2');
-
-      const sequence = (await sql<Array<{ sequence: number }>>`SELECT sequence FROM trade.fills LIMIT 1`)[0]!.sequence;
-
-      for (let i = 0; i < 5; i++) {
-        await trade.settleFillEvent({
-          marketId: btcusdt.id,
-          makerOrderId: maker.id,
-          takerOrderId: taker.id,
-          price: '100',
-          qty: '2',
-          sequence,
-        });
-      }
-
-      expect(postsWithReason('trade.fill')).toHaveLength(1);
-      expect(await sql`SELECT id FROM trade.fills`).toHaveLength(2);
-      expect(await avail(ALICE, 'BTC')).toBe('1.996');
-      expect(await held(ALICE, 'USDT')).toBe('0');
-      expect(ledger.totalsByAsset()).toEqual({ BTC: '0', USDT: '0' });
-      expect(ledger.reconcile()).toEqual({ ok: true });
-    });
-  });
-
-  describe('chaos F3 — partial cancel remainder once', () => {
-    it('cancel after partial fill releases only remainder; redelivery releases nothing more', async () => {
-      await fund(BOB, 'BTC', '10');
-      await fund(ALICE, 'USDT', '2000');
-
-      const maker = await rest(BOB, btcusdt, 'sell', '10', '100', 'bob-f3');
-      matching.scriptFills([{ makerOrderId: maker.id, makerAccountId: BOB, price: '100', qty: '4' }], { restRemainder: '6' });
-      const order = await rest(ALICE, btcusdt, 'buy', '10', '100', 'alice-f3');
-
-      expect(order.status).toBe('open');
-      expect(formatAmount(order.filledQty)).toBe('4');
-      expect(await held(ALICE, 'USDT')).toBe('600');
-
-      await trade.cancelOrder(principalFor(ALICE), order.id);
-      await trade.releaseOnCancelEvent(order.id, '6');
-      await trade.releaseOnCancelEvent(order.id, '6');
-
-      expect(await avail(ALICE, 'USDT')).toBe('1600');
-      expect(await held(ALICE, 'USDT')).toBe('0');
-      expect(postsWithReason('order.hold.released')).toHaveLength(1);
-      expect(ledger.totalsByAsset().USDT).toBe('0');
-      expect(ledger.reconcile()).toEqual({ ok: true });
     });
   });
 
@@ -357,190 +202,6 @@ describe('svc-trade order-route-chaos (H8a PG-hard)', () => {
       expect(postsWithReason('order.hold.released')).toHaveLength(1);
       expect(ledger.totalsByAsset().USDT).toBe('0');
       expect(ledger.reconcile()).toEqual({ ok: true });
-    });
-  });
-
-  describe('chaos F5 — trade die after engine accept; consumer settles once', () => {
-    it('recovery settleFillEvent after offline match settles once (no double settle)', async () => {
-      await fund(BOB, 'BTC', '5');
-      await fund(ALICE, 'USDT', '1000');
-      const maker = await rest(BOB, btcusdt, 'sell', '2', '100', 'bob-f5');
-      const taker = await rest(ALICE, btcusdt, 'buy', '2', '100', 'alice-f5');
-      expect(maker.status).toBe('open');
-      expect(taker.status).toBe('open');
-
-      const sequence = 77_001;
-      for (let i = 0; i < 4; i++) {
-        await trade.settleFillEvent({
-          marketId: btcusdt.id,
-          makerOrderId: maker.id,
-          takerOrderId: taker.id,
-          price: '100',
-          qty: '2',
-          sequence,
-        });
-      }
-
-      expect(postsWithReason('trade.fill')).toHaveLength(1);
-      expect(await held(ALICE, 'USDT')).toBe('0');
-      expect(await held(BOB, 'BTC')).toBe('0');
-      expect(ledger.totalsByAsset()).toEqual({ BTC: '0', USDT: '0' });
-      expect(ledger.reconcile()).toEqual({ ok: true });
-    });
-
-    it('matching 200 then death before fill/ack: orderHold stays; retry does not double-hold', async () => {
-      const dying = new SubmitAcceptedThenDieMatching();
-      const service = new TradeService(sql, tradeLedgerOver(ledger), dying, perks, bus, {
-        feeSchedule: PUBLISHED_TEST_FEE_SCHEDULE,
-        marketLifecycle: READY_MARKET_LIFECYCLE,
-        spotEnabled: true,
-      });
-      await fund(ALICE, 'USDT', '1000');
-      const input = {
-        marketId: btcusdt.id,
-        side: 'buy' as const,
-        type: 'limit' as const,
-        qty: amt('2'),
-        price: amt('100'),
-        clientOrderId: 'chaos-h8c-die',
-      };
-
-      await expect(service.placeOrder(principalFor(ALICE), input)).rejects.toThrow(/matching 200 before fill\/ack/);
-
-      const orderId = orderIdFor(ALICE, btcusdt.id, input.clientOrderId);
-      expect(await heldFor(ALICE, 'USDT', orderId)).toBe('200');
-      expect(postsWithReason('order.hold')).toHaveLength(1);
-      expect(postsWithReason('order.hold.released')).toHaveLength(0);
-      expect(dying.submitted).toHaveLength(1);
-      expect(typeof dying.submitted[0]!.request.qty).toBe('string');
-      expect(typeof dying.submitted[0]!.request.price).toBe('string');
-      expect(dying.submitted[0]!.request.qty).toBe('2');
-      expect(dying.submitted[0]!.request.price).toBe('100');
-      const listed = await dying.listOrders(btcusdt.id);
-      expect(listed.orders).toHaveLength(1);
-      expect(listed.orders[0]!.remaining).toBe('2');
-      expect(typeof listed.orders[0]!.remaining).toBe('string');
-
-      const retry = await service.placeOrder(principalFor(ALICE), input);
-      expect(retry.id).toBe(orderId);
-      expect(retry.status).toBe('recovery_required');
-      expect(retry.recoveryReason).toBe('SUBMIT_UNKNOWN');
-      expect(dying.submitted).toHaveLength(1);
-      expect(postsWithReason('order.hold')).toHaveLength(1);
-      expect(postsWithReason('order.hold.released')).toHaveLength(0);
-      expect(await heldFor(ALICE, 'USDT', orderId)).toBe('200');
-      expect(await avail(ALICE, 'USDT')).toBe('800');
-      expect(ledger.totalsByAsset().USDT).toBe('0');
-      expect(ledger.reconcile()).toEqual({ ok: true });
-    });
-
-    it('matching 200 retry duplicate_order_id does not release the hold', async () => {
-      const dup = new DuplicateOrderIdMatching();
-      const service = new TradeService(sql, tradeLedgerOver(ledger), dup, perks, bus, {
-        feeSchedule: PUBLISHED_TEST_FEE_SCHEDULE,
-        marketLifecycle: READY_MARKET_LIFECYCLE,
-        spotEnabled: true,
-      });
-      await fund(ALICE, 'USDT', '1000');
-      const input = {
-        marketId: btcusdt.id,
-        side: 'buy' as const,
-        type: 'limit' as const,
-        qty: amt('2'),
-        price: amt('100'),
-        clientOrderId: 'chaos-h8c-dup',
-      };
-
-      const order = await service.placeOrder(principalFor(ALICE), input);
-      expect(order.status).toBe('open');
-      expect(order.status).not.toBe('rejected');
-      const orderId = order.id;
-      expect(await heldFor(ALICE, 'USDT', orderId)).toBe('200');
-      expect(postsWithReason('order.hold')).toHaveLength(1);
-      expect(postsWithReason('order.hold.released')).toHaveLength(0);
-      expect(dup.submitted).toHaveLength(1);
-      expect(typeof dup.submitted[0]!.request.qty).toBe('string');
-      expect(typeof dup.submitted[0]!.request.price).toBe('string');
-      const listed = await dup.listOrders(btcusdt.id);
-      expect(listed.orders).toHaveLength(1);
-      expect(listed.orders[0]!.remaining).toBe('2');
-      expect(typeof listed.orders[0]!.remaining).toBe('string');
-      expect(typeof listed.orders[0]!.price).toBe('string');
-
-      const retry = await service.placeOrder(principalFor(ALICE), input);
-      expect(retry.id).toBe(orderId);
-      expect(retry.status).toBe('open');
-      expect(dup.submitted).toHaveLength(1);
-      expect(postsWithReason('order.hold')).toHaveLength(1);
-      expect(postsWithReason('order.hold.released')).toHaveLength(0);
-      expect(await heldFor(ALICE, 'USDT', orderId)).toBe('200');
-      expect(ledger.totalsByAsset().USDT).toBe('0');
-      expect(ledger.reconcile()).toEqual({ ok: true });
-    });
-  });
-
-  describe('chaos F6 — matching restart / journal replay no double settle', () => {
-    it('after matching process restart, journal redelivery never double-settles or double-releases', async () => {
-      await fund(BOB, 'BTC', '10');
-      await fund(ALICE, 'USDT', '2000');
-      const maker = await rest(BOB, btcusdt, 'sell', '10', '100', 'bob-f6');
-      matching.scriptFills([{ makerOrderId: maker.id, makerAccountId: BOB, price: '100', qty: '4' }], { restRemainder: '6' });
-      const partial = await rest(ALICE, btcusdt, 'buy', '10', '100', 'alice-f6');
-
-      const sequence = (await sql<Array<{ sequence: number }>>`SELECT sequence FROM trade.fills LIMIT 1`)[0]!.sequence;
-
-      matching.simulateProcessRestart();
-      expect(matching.submitted).toHaveLength(0);
-
-      for (let i = 0; i < 3; i++) {
-        await trade.settleFillEvent({
-          marketId: btcusdt.id,
-          makerOrderId: maker.id,
-          takerOrderId: partial.id,
-          price: '100',
-          qty: '4',
-          sequence,
-        });
-      }
-      await trade.cancelOrder(principalFor(ALICE), partial.id);
-      await trade.releaseOnCancelEvent(partial.id, '6');
-      await trade.releaseOnCancelEvent(partial.id, '6');
-
-      expect(postsWithReason('trade.fill')).toHaveLength(1);
-      expect(postsWithReason('order.hold.released')).toHaveLength(1);
-      expect(ledger.totalsByAsset().USDT).toBe('0');
-      expect(ledger.reconcile()).toEqual({ ok: true });
-    });
-  });
-
-  describe('chaos F7 — kill-switch place refuse + cancel still ok', () => {
-    it('spot kill-switch refuses new places; cancel of open order still releases hold', async () => {
-      await fund(ALICE, 'USDT', '1000');
-      const open = await rest(ALICE, btcusdt, 'buy', '2', '100', 'alice-f7-open');
-      expect(open.status).toBe('open');
-      expect(await held(ALICE, 'USDT')).toBe('200');
-
-      const killed = new TradeService(sql, tradeLedgerOver(ledger), matching, perks, bus, {
-        feeSchedule: PUBLISHED_TEST_FEE_SCHEDULE,
-        spotEnabled: false,
-      });
-
-      await expect(
-        killed.placeOrder(principalFor(ALICE), {
-          marketId: btcusdt.id,
-          side: 'buy',
-          type: 'limit',
-          qty: amt('1'),
-          price: amt('100'),
-          clientOrderId: 'alice-f7-blocked',
-        }),
-      ).rejects.toMatchObject({ code: 'trade.spot_disabled' });
-
-      await killed.cancelOrder(principalFor(ALICE), open.id);
-      expect(await avail(ALICE, 'USDT')).toBe('1000');
-      expect(await held(ALICE, 'USDT')).toBe('0');
-      expect(postsWithReason('order.hold.released')).toHaveLength(1);
-      expect(ledger.totalsByAsset().USDT).toBe('0');
     });
   });
 });

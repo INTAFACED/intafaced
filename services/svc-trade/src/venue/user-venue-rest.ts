@@ -95,7 +95,7 @@ export interface UserVenueRestDeps {
   builderFeesOf?: ((userId: string, account: UserVenueAccount, since: Date) => Promise<readonly LoggedBuilderFee[]>) | null;
 }
 
-export const VENUE_ADL_VERSION_STALE = 'trade.venue_adl_version_stale' as const;
+const VENUE_ADL_VERSION_STALE = 'trade.venue_adl_version_stale' as const;
 
 type Query = {
   owner?: string;

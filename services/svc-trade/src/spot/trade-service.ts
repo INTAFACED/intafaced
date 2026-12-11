@@ -116,7 +116,6 @@ import { orderIdFor } from './ids.js';
 
 export {
   assertSamePlaceCommand,
-  fillsProveNoFill,
   publishedFillsMineLimit,
   publishedOpenOrdersLimit,
   OrderHistoryLimitUnsetError,

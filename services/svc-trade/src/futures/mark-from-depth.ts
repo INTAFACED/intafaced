@@ -57,7 +57,7 @@ export function depthRequirement(
   };
 }
 
-export function requiredBestLevelSize(requirement: DepthQuoteRequirement): Amount | null {
+function requiredBestLevelSize(requirement: DepthQuoteRequirement): Amount | null {
   const { authorisedSize, bpsOfNotional } = requirement;
   if (authorisedSize == null || authorisedSize <= 0n || bpsOfNotional <= 0) return null;
   const bps = BigInt(bpsOfNotional);
@@ -89,7 +89,7 @@ function parseLevel(level: readonly [string, string] | undefined): readonly [Amo
   }
 }
 
-export function bestFromDepth(
+function bestFromDepth(
   depth: EngineDepth | null | undefined,
   requirement: DepthQuoteRequirement,
 ): {
