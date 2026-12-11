@@ -1426,16 +1426,16 @@ fn replay_batch(
     prior: &BatchRow,
     partner: Option<&Held<'_>>,
 ) -> Result<Json, Refusal> {
-    let lines: Vec<String> = with(d.store, |c| {
-        c.rows(
+    let lines: Vec<String> = d
+        .store
+        .rows(
             "SELECT invoice_id::text FROM bank.business_contractor_batch_lines \
               WHERE batch_id = $1::text::uuid ORDER BY invoice_id",
             &[&prior.id],
         )?
         .iter()
         .map(|r| s(r, 0))
-        .collect()
-    })?;
+        .collect::<Result<_, Refusal>>()?;
     if prior.account_id != ask.account_id || lines != ids {
         return Err(conflict("batch"));
     }
@@ -1780,16 +1780,16 @@ fn payroll_view(d: &Deps<'_>, payroll_id: &str) -> Result<Json, Refusal> {
 
 pub fn payrolls(d: &Deps<'_>, account_id: &str, user_id: &str) -> Result<Json, Refusal> {
     seat_of(d, account_id, user_id)?;
-    let ids = with(d.store, |c| {
-        c.rows(
+    let ids = d
+        .store
+        .rows(
             "SELECT id::text FROM bank.business_crypto_payrolls WHERE account_id = $1::text::uuid \
               ORDER BY created_at, id LIMIT 50",
             &[&account_id],
         )?
         .iter()
         .map(|r| s(r, 0))
-        .collect::<Result<Vec<_>, _>>()
-    })?;
+        .collect::<Result<Vec<_>, _>>()?;
     Ok(Json::Array(
         ids.iter()
             .map(|id| payroll_view(d, id))

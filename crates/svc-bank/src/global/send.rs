@@ -697,8 +697,8 @@ fn recipients_where(
     clause: &str,
     params: &[&(dyn postgres::types::ToSql + Sync)],
 ) -> Result<Vec<RecipientRow>, Refusal> {
-    with(d.store, |c| {
-        c.rows(
+    d.store
+        .rows(
             &format!(
                 "SELECT {} FROM bank.global_recipients WHERE {clause}",
                 recipient_cols()
@@ -708,7 +708,6 @@ fn recipients_where(
         .iter()
         .map(RecipientRow::from_row)
         .collect()
-    })
 }
 
 pub fn list_recipients(d: &Deps<'_>, user_id: &str, limit: Option<i64>) -> Result<Json, Refusal> {
@@ -919,8 +918,8 @@ fn sends_where(
     clause: &str,
     params: &[&(dyn postgres::types::ToSql + Sync)],
 ) -> Result<Vec<SendRow>, Refusal> {
-    with(d.store, |c| {
-        c.rows(
+    d.store
+        .rows(
             &format!(
                 "SELECT {} FROM bank.global_sends WHERE {clause}",
                 send_cols()
@@ -930,7 +929,6 @@ fn sends_where(
         .iter()
         .map(SendRow::from_row)
         .collect()
-    })
 }
 
 pub fn send_by_id(
@@ -1665,8 +1663,7 @@ pub fn receipt(d: &Deps<'_>, user_id: &str, id: &str) -> Result<Json, Refusal> {
 }
 
 pub fn ops_summary(d: &Deps<'_>) -> Result<Json, Refusal> {
-    let grouped = with(d.store, |c| {
-        c.rows(
+    let grouped = d.store.rows(
             "SELECT status, asset_id, count(*)::text, sum(amount::numeric)::text FROM bank.global_sends GROUP BY status, asset_id",
             &[],
         )?
@@ -1674,8 +1671,7 @@ pub fn ops_summary(d: &Deps<'_>) -> Result<Json, Refusal> {
         .map(|r| -> Result<(String, String, String, String), Refusal> {
             Ok((get_s(r, 0)?, get_s(r, 1)?, get_s(r, 2)?, get_s(r, 3)?))
         })
-        .collect::<Result<Vec<_>, _>>()
-    })?;
+        .collect::<Result<Vec<_>, _>>()?;
     let mut counts: Vec<(String, i64)> = STATUSES.iter().map(|s| ((*s).to_owned(), 0)).collect();
     let mut volumes = Vec::new();
     for (status, asset, n, total) in grouped {

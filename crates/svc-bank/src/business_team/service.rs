@@ -1615,8 +1615,9 @@ pub fn accept_invite(d: &Deps<'_>, token: &str, user_id: &str) -> Result<Json, R
         return Err(invite_not_found());
     }
     let hash = hash_token(token);
-    let row = with(d.store, |c| {
-        c.rows(
+    let row = d
+        .store
+        .rows(
             &format!(
                 "SELECT {} FROM bank.business_invites WHERE token_hash = $1",
                 invite_cols("")
@@ -1625,9 +1626,8 @@ pub fn accept_invite(d: &Deps<'_>, token: &str, user_id: &str) -> Result<Json, R
         )?
         .first()
         .map(InviteRow::from_row)
-        .transpose()
-    })?
-    .ok_or_else(invite_not_found)?;
+        .transpose()?
+        .ok_or_else(invite_not_found)?;
     if row.status == "accepted" && row.accepted_by.as_deref() == Some(user_id) {
         let (a, m) = with(d.store, |c| {
             Ok((
@@ -2189,8 +2189,9 @@ pub fn spend(d: &Deps<'_>, account_id: &str, user_id: &str) -> Result<Json, Refu
         })
         .collect();
     let departments = if team {
-        let deps = with(d.store, |c| {
-            c.rows(
+        let deps = d
+            .store
+            .rows(
                 "SELECT id::text, name, budget::text FROM bank.business_departments \
                  WHERE account_id = $1::text::uuid ORDER BY created_at ASC, id ASC",
                 &[&account_id],
@@ -2203,8 +2204,7 @@ pub fn spend(d: &Deps<'_>, account_id: &str, user_id: &str) -> Result<Json, Refu
                     get_o(r, 2)?.map(|b| amount(&b)).transpose()?,
                 ))
             })
-            .collect::<Result<Vec<_>, Refusal>>()
-        })?;
+            .collect::<Result<Vec<_>, Refusal>>()?;
         deps.iter()
             .map(|(id, name, budget)| {
                 let in_it: Vec<&(String, Option<String>, Amount)> = totals

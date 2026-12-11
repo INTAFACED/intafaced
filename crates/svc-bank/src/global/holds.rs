@@ -237,12 +237,12 @@ pub fn expire_overdue(d: &Deps<'_>, scope: Scope<'_>) -> Result<i64, Refusal> {
         clause.push_str(&format!(" AND s.id = ${}::text::uuid", params.len()));
     }
     clause.push_str(" ORDER BY h.created_at LIMIT 200");
-    let rows = with(d.store, |c| {
-        c.rows(&clause, &params)?
-            .iter()
-            .map(HoldRow::from_row)
-            .collect::<Result<Vec<_>, _>>()
-    })?;
+    let rows = d
+        .store
+        .rows(&clause, &params)?
+        .iter()
+        .map(HoldRow::from_row)
+        .collect::<Result<Vec<_>, _>>()?;
     let mut cancelled = 0;
     for row in &rows {
         if cancel_hold(d, row, false).is_ok() {
@@ -366,8 +366,7 @@ pub fn screen(d: &Deps<'_>, send_id: &str) -> Result<bool, Refusal> {
 
 pub fn request_info(d: &Deps<'_>, send_id: &str, info_request: &str) -> Result<Json, Refusal> {
     let info_request = require_text(info_request, 1000)?;
-    let rows = with(d.store, |c| {
-        c.rows(
+    let rows = d.store.rows(
             &format!(
                 "UPDATE bank.global_send_holds SET info_request = $2, updated_at = now() \
                  WHERE send_id = $1::text::uuid AND state IN ('requested', 'under_review') RETURNING {}",
@@ -377,8 +376,7 @@ pub fn request_info(d: &Deps<'_>, send_id: &str, info_request: &str) -> Result<J
         )?
         .iter()
         .map(HoldRow::from_row)
-        .collect::<Result<Vec<_>, _>>()
-    })?;
+        .collect::<Result<Vec<_>, _>>()?;
     rows.first()
         .map(HoldRow::view)
         .ok_or_else(|| refuse("bank.hold_not_found"))
@@ -521,16 +519,16 @@ pub fn upload_proof(d: &Deps<'_>, i: &ProofAsk<'_>) -> Result<Json, Refusal> {
             &[&hold.id, &name, &kind, &size32, &sha, &bytes],
         )?;
     if moved.is_empty() {
-        let again: Option<String> = with(d.store, |c| {
-            c.rows(
+        let again: Option<String> = d
+            .store
+            .rows(
                 "SELECT proof_sha256 FROM bank.global_send_holds WHERE id = $1::text::uuid",
                 &[&hold.id],
             )?
             .first()
             .map(|r| get::<Option<String>>(r, 0))
             .transpose()
-            .map(Option::flatten)
-        })?;
+            .map(Option::flatten)?;
         if again.as_deref() == Some(sha.as_str()) {
             return for_customer(d, i.user_id, i.send_id);
         }
@@ -540,8 +538,7 @@ pub fn upload_proof(d: &Deps<'_>, i: &ProofAsk<'_>) -> Result<Json, Refusal> {
 }
 
 pub fn proof_for(d: &Deps<'_>, send_id: &str) -> Result<Json, Refusal> {
-    let row = with(d.store, |c| {
-        c.rows(
+    let row = d.store.rows(
             "SELECT proof_name, proof_type, proof_bytes FROM bank.global_send_holds \
              WHERE send_id = $1::text::uuid AND proof_bytes IS NOT NULL ORDER BY created_at DESC LIMIT 1",
             &[&send_id],
@@ -554,8 +551,7 @@ pub fn proof_for(d: &Deps<'_>, send_id: &str) -> Result<Json, Refusal> {
                 get::<Vec<u8>>(r, 2)?,
             ))
         })
-        .transpose()
-    })?
+        .transpose()?
     .ok_or_else(|| refuse("bank.hold_not_found"))?;
     Ok(Json::Object(vec![
         ("name".to_owned(), Json::str(row.0)),
@@ -671,15 +667,15 @@ pub fn link_reference(
             &[&id, &reference, &send_id, &operator_id],
         )?;
     if inserted.is_empty() {
-        let existing: Option<String> = with(d.store, |c| {
-            c.rows(
+        let existing: Option<String> = d
+            .store
+            .rows(
                 "SELECT send_id::text FROM bank.global_incoming_links WHERE reference = $1",
                 &[&reference],
             )?
             .first()
             .map(|r| get::<String>(r, 0))
-            .transpose()
-        })?;
+            .transpose()?;
         if existing.as_deref() != Some(send_id) {
             return Err(refuse("bank.link_reference_conflict"));
         }

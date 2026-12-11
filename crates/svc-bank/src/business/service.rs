@@ -2309,8 +2309,7 @@ pub fn operator_approvals(
     let stamp = cursor.as_ref().map(|c| c.0.clone());
     let stamp_id = cursor.as_ref().map(|c| c.1.clone());
     let key_expr = "to_char(a.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD HH24:MI:SS.US')";
-    let rows = with(d.store, |c| {
-        c.rows(
+    let rows = d.store.rows(
             &format!(
                 "SELECT {}, b.spend_threshold::text, {key_expr} \
                  FROM bank.business_approvals a JOIN bank.business_accounts b ON b.id = a.account_id \
@@ -2323,8 +2322,7 @@ pub fn operator_approvals(
         )?
         .iter()
         .map(|r| Ok((Approval::from_row(r)?, amount(&get_s(r, 15)?)?, get_s(r, 16)?)))
-        .collect::<Result<Vec<_>, Refusal>>()
-    })?;
+        .collect::<Result<Vec<_>, Refusal>>()?;
     let parties = parties_for(
         d,
         &rows
