@@ -131,6 +131,8 @@ test(
   },
 );
 
+// Catches: the kit check judging an app-system screen ([data-system="app"]) by the lit kit, blocking every port onto it (#15184);
+// the check runs only in a browser on the rendered page, so no type, lint or static scan sees which subtree it reads.
 test('an app-system subtree is left to app-values.mjs; the same faults in a lit room still block (#15184)', { skip }, async () => {
   const faults =
     '<h2 style="font-size: 24px">Help</h2><button class="app-key">Ask</button><input type="text" class="app-field__in" aria-label="Search"><p class="ring">Focus</p>';
