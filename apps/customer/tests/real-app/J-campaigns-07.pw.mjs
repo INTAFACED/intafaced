@@ -116,7 +116,7 @@ test(`${J} #1 Apply as a partner shows my qualified count against the owner's; a
         'No application can be made: the owner has not set how many qualified invitees a partner needs. Nothing was recorded.',
       ),
     ).toBeVisible();
-    await expect(refusal.getByText('HTTP 412 · partner.eligibility_unset')).toBeVisible();
+    await expect(refusal.getByText('Reference · partner.eligibility_unset')).toBeVisible();
     await expect(programme(page).getByTestId('partner-qualified')).toHaveCount(0);
     expect(await identity(partner, 'affiliates.applyPartner', {}, { mutation: true })).toMatchObject({
       status: 412,
@@ -303,7 +303,7 @@ test(`${J} #4 my sub-tree shows only my own downline to the programme depth; a b
     await expect(
       refusal.getByText('No sub-tree is shown and no commission is accrued or paid: the owner has not set the programme depth.'),
     ).toBeVisible();
-    await expect(refusal.getByText('HTTP 412 · affiliate.programme_depth_unset')).toBeVisible();
+    await expect(refusal.getByText('Reference · affiliate.programme_depth_unset')).toBeVisible();
     await expect(again.getByRole('region', { name: 'My sub-tree' })).toHaveCount(0);
 
     const { ctx: ctx2, ops: ops2 } = await operators();
