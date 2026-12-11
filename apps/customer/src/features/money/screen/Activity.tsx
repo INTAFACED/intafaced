@@ -463,7 +463,7 @@ const ZERO = /^0+(\.0+)?$/;
 
 function SkeletonRows({ count, label }: { count: number; label: string }) {
   return (
-    <div aria-busy="true" role="status" aria-label={label}>
+    <div aria-busy="true" role="status" aria-label={label} className="app-actskel">
       {Array.from({ length: count }, (_, index) => (
         <div data-testid="money-act-skeleton__row" key={index}>
           <Skel rows={1} label={label} />

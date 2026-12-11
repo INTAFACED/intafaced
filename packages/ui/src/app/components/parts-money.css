@@ -1176,3 +1176,6 @@ dialog.app-sheet::backdrop {
     padding-block-end: var(--app-sp-3);
   }
 }
+.app-actskel .app-skel li {
+  min-block-size: var(--app-row-1);
+}
