@@ -18,13 +18,13 @@ import { AgentVenueRefusal, type AgentOrders } from '../venue/agent-orders.js';
 import type { PreparedActionStore, StoredVenueAction } from '../venue/prepared-action-store.js';
 import type { PlaceFollowerOrderInput } from './auto-mirror-place.js';
 import { CopyCloseError } from './copy-close-errors.js';
-import type { CopyCloseLatest, CopyClosePlaceInput, CopyClosePort, CopyCloseRecord } from './copy-close.js';
+import type { CopyClosePlaceInput, CopyClosePort, CopyCloseRecord } from './copy-close.js';
 import type { FlattenCopyPositionInput, FlattenCopyPositionResult } from './copy-flatten.js';
 import { allocateCopiedPositions, type CopiedPosition, type CopiedSell } from './copied-positions.js';
 import { CopyError } from './errors.js';
 import {
   computeFollowResult,
-  EMPTY_FOLLOW_RESULT_MONEY,
+  emptyFollowResult,
   unavailableFollowResult,
   VENUE_RESULT_UNAVAILABLE,
   type FollowResult,
@@ -87,26 +87,24 @@ export class InMemoryVenueFollowStore implements VenueFollowStore {
   }
 }
 
-type BindingRow = { follow_id: string; follower_id: string; account_id: string; created_at: Date };
 const BindingRowSchema = z.object({
   follow_id: z.string(),
   follower_id: z.string(),
   account_id: z.string(),
   created_at: z.union([z.date(), z.string()]).transform((v) => (v instanceof Date ? v : new Date(v))),
 });
-const bindingOf = (r: BindingRow): VenueFollowBinding => ({
+const bindingOf = (r: z.infer<typeof BindingRowSchema>): VenueFollowBinding => ({
   followId: r.follow_id,
   followerId: r.follower_id,
   accountId: r.account_id,
-  createdAt: r.created_at instanceof Date ? r.created_at : new Date(r.created_at),
+  createdAt: r.created_at,
 });
 
 export class SqlVenueFollowStore implements VenueFollowStore {
   constructor(private readonly sql: Sql) {}
   async get(followId: string) {
-    const [row] = await this.sql<BindingRow[]>`
-      SELECT follow_id, follower_id, account_id::text AS account_id, created_at FROM trade.copy_venue_follows WHERE follow_id = ${followId}`;
-    return row ? bindingOf(row) : null;
+    const [row] = await this.select(this.sql`follow_id = ${followId}`);
+    return row ?? null;
   }
   async bindOnce(b: VenueFollowBinding) {
     await this.sql`
@@ -116,18 +114,17 @@ export class SqlVenueFollowStore implements VenueFollowStore {
     return (await this.get(b.followId))!;
   }
   async list(followerId?: string) {
+    return this.select(this.sql`${followerId === undefined} OR follower_id = ${followerId ?? ''}`);
+  }
+  private async select(where: ReturnType<Sql>) {
     const rows = BindingRowSchema.array().parse(
       await this.sql`
         SELECT follow_id, follower_id, account_id::text AS account_id, created_at FROM trade.copy_venue_follows
-         WHERE ${followerId === undefined} OR follower_id = ${followerId ?? ''}
+         WHERE ${where}
          ORDER BY created_at ASC, follow_id ASC`,
     );
     return rows.map(bindingOf);
   }
-}
-
-function venueLeaderFillId(owner: string, filledAt: Date, venueFillId: string): string {
-  return `venue:${owner.toLowerCase()}:${filledAt.getTime()}:${venueFillId}`;
 }
 
 export function parseVenueLeaderFillId(id: string): { owner: string; at: Date; venueFillId: string } | null {
@@ -247,7 +244,11 @@ export class VenueCopy {
     for (const account of await this.leaderAccounts(leaderId, venue)) {
       for (const f of (await venue.fills(account, after.at)).value) {
         if (!spot.has(f.symbol)) continue;
-        out.push({ fillId: venueLeaderFillId(account.owner, f.filledAt, f.fillId), marketId: f.symbol, at: f.filledAt });
+        out.push({
+          fillId: `venue:${account.owner.toLowerCase()}:${f.filledAt.getTime()}:${f.fillId}`,
+          marketId: f.symbol,
+          at: f.filledAt,
+        });
       }
     }
     const afterMs = after.at.getTime();
@@ -271,7 +272,7 @@ export class VenueCopy {
       marketId: fill.symbol,
       side: fill.side,
       qty: fill.amount,
-      notional: mulDown(fill.amount, fill.price),
+      notional: mul(fill.amount, fill.price, 'floor'),
       price: fill.price,
     };
   }
@@ -316,7 +317,7 @@ export class VenueCopy {
     if (!row || row.prepared.intent.kind !== 'place_order') return empty;
     const intent = row.prepared.intent;
     const cloid = row.prepared.venueClientOrderId ?? null;
-    if (!row.signature || !cloid) return { ...empty, final: true };
+    if (!row.signature || !cloid) return empty;
     let filled = 0n;
     let feeInBase = 0n;
     for (const f of fills) {
@@ -353,9 +354,7 @@ export class VenueCopy {
       if (!market) continue;
       const state = await this.keyState(b, await this.deps.actions.find(input.followerId, m.orderKey), fills, market.baseAsset);
       if (m.side === 'sell') {
-        const list = untargeted.get(m.symbol) ?? [];
-        list.push({ sold: state.filled, pending: state.pending });
-        untargeted.set(m.symbol, list);
+        untargeted.set(m.symbol, [...(untargeted.get(m.symbol) ?? []), { sold: state.filled, pending: state.pending }]);
         continue;
       }
       buys.push({
@@ -522,14 +521,7 @@ export class VenueCopy {
       flattenActions.length === 0 &&
       meta.shares.length === 0
     ) {
-      return {
-        followId: follow.followId,
-        mirroredOrders: 0,
-        fills: 0,
-        rejects: meta.rejects,
-        ...EMPTY_FOLLOW_RESULT_MONEY,
-        assets: [],
-      };
+      return emptyFollowResult(follow.followId, meta.rejects);
     }
 
     const mirrorActionByKey = new Map(mirrorActions.map((r) => [r.businessKey, r]));
@@ -575,12 +567,11 @@ export class VenueCopy {
       .sort((x, y) => x.filledAt.getTime() - y.filledAt.getTime() || (x.fillId < y.fillId ? -1 : x.fillId > y.fillId ? 1 : 0));
 
     const venueMarketBySymbol = new Map(marketsRes.value.map((m) => [m.symbol, m]));
-    const symbols = new Set<string>();
-    for (const p of plans) symbols.add(p.marketId);
-    for (const p of placed) {
-      if (p.marketId) symbols.add(p.marketId);
-    }
-    for (const f of ownFills) symbols.add(f.symbol);
+    const symbols = new Set([
+      ...plans.map((p) => p.marketId),
+      ...placed.flatMap((p) => (p.marketId ? [p.marketId] : [])),
+      ...ownFills.map((f) => f.symbol),
+    ]);
 
     const markets = new Map<string, FollowResultMarket>();
     for (const symbol of symbols) {
@@ -654,34 +645,20 @@ export class VenueCopy {
 
   private async sendClose(principal: Principal, b: Bound, key: string, symbol: string, qty: Amount): Promise<string> {
     try {
-      return await this.sendCloseOnce(principal, b, key, symbol, qty);
+      const stored = await this.deps.actions.find(principal.userId, key);
+      const i = stored?.prepared.intent.kind === 'place_order' ? stored.prepared.intent : null;
+      await this.deps.orders.placeOnAccount(
+        principal,
+        b.binding.accountId,
+        key,
+        i
+          ? { symbol: i.symbol, side: i.side, amount: i.amount, price: i.price, timeInForce: i.timeInForce === 'GTC' ? 'GTC' : 'IOC' }
+          : { symbol, side: 'sell', amount: qty, price: await this.closePrice(b, symbol), timeInForce: 'IOC' },
+      );
+      return key;
     } catch (err) {
       throw asVenueCopyRefusal(err, b.venue.venue.displayName);
     }
-  }
-
-  private async sendCloseOnce(principal: Principal, b: Bound, key: string, symbol: string, qty: Amount): Promise<string> {
-    const stored = await this.deps.actions.find(principal.userId, key);
-    if (stored?.prepared.intent.kind === 'place_order') {
-      const i = stored.prepared.intent;
-      await this.deps.orders.placeOnAccount(principal, b.binding.accountId, key, {
-        symbol: i.symbol,
-        side: i.side,
-        amount: i.amount,
-        price: i.price,
-        timeInForce: i.timeInForce === 'GTC' ? 'GTC' : 'IOC',
-      });
-      return key;
-    }
-    const price = await this.closePrice(b, symbol);
-    await this.deps.orders.placeOnAccount(principal, b.binding.accountId, key, {
-      symbol,
-      side: 'sell',
-      amount: qty,
-      price,
-      timeInForce: 'IOC',
-    });
-    return key;
   }
 
   closePort(): CopyClosePort {
@@ -711,8 +688,7 @@ export class VenueCopy {
           qty: intent.amount,
           price: intent.price,
         };
-        const latest: CopyCloseLatest = { record, attempts: Math.max(...rows.map((r) => attempt(r.businessKey))), settled: state.final };
-        return latest;
+        return { record, attempts: Math.max(...rows.map((r) => attempt(r.businessKey))), settled: state.final };
       },
       resume: async (principal, record) => {
         const b = await this.bound(record.followId);
@@ -771,5 +747,3 @@ export class VenueCopy {
     return { orderIds: placed };
   }
 }
-
-const mulDown = (a: Amount, b: Amount): Amount => mul(a, b, 'floor');

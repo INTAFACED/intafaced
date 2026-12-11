@@ -96,8 +96,7 @@ export function writeFileAtomic600(path: string, text: string): void {
   } catch (error) {
     try {
       unlinkSync(tmp);
-    } catch {
-    }
+    } catch {}
     throw error;
   }
 }

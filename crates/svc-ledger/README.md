@@ -2,7 +2,7 @@
 
 The single wallet graph for the platform: every value movement is a double-entry transaction here. Caller rules: `CALLER-BINDING.md`.
 
-`scripts/record-door.mjs`, `env-probe.mjs` and `record-metrics.mjs` exit 2 (their files are the reference); `record-posting.mjs`, `record-post-recipe.mjs`, `record-door-books.mjs` and `record-engine-posts.mjs` still run. Edit who may post what in `packages/ledger-client/src/gate/`, run `record-posting.mjs`, commit both. `tests/conformance/run.mjs` needs Postgres, NATS and `cargo build -p svc-ledger`.
+The files the deleted TypeScript's recorders wrote are the reference; `scripts/record-posting.mjs`, `record-post-recipe.mjs`, `record-door-books.mjs` and `record-engine-posts.mjs` still run. Edit who may post what in `packages/ledger-client/src/gate/`, run `record-posting.mjs`, commit both. `tests/conformance/run.mjs` needs Postgres, NATS and `cargo build -p svc-ledger`.
 
 - `DATABASE_SSL=true` refuses to start. The posting freeze (`posting_freeze`) gates every write, `/health` and `/ready`; `LEDGER_POSTING_ENABLED=false` at start-up can freeze and never thaw; a failed reconciliation freezes.
 - `LEDGER_CUSTODY_LAYER` (off at launch) refuses every recipe touching a customer account, 412 `ledger.custody_layer_off`.

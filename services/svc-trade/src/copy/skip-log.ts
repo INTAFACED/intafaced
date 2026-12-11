@@ -58,6 +58,8 @@ const BY_ACCOUNT_CODE: Partial<Record<string, CopySkipReason>> = {
   'agents.daily_loss_uncounted': 'risk_control',
   'trade.daily_loss_limit_reached': 'risk_control',
   'trade.daily_loss_unreadable': 'risk_control',
+  'trade.cool_down_active': 'risk_control',
+  'trade.cool_down_unreadable': 'risk_control',
   'trade.account_restricted': 'risk_control',
   'trade.account_frozen_self': 'risk_control',
 };

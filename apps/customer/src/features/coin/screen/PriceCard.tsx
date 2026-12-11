@@ -105,16 +105,14 @@ export function PriceCard({
   const suffix = scrub
     ? dayAndTime(scrub.t, timeZone)
     : list && range.id !== 'All' && startsLate(list, step, step * range.limit, Date.now())
-      ?
-        t('Since {time}', {
+      ? t('Since {time}', {
           time: dayAndTime(
             Math.max(list[0]!.t, ticker.status === 'ready' ? (partialWindowStart(ticker.data, Date.now()) ?? 0) : 0),
             timeZone,
           ),
         })
       : tickerSince !== null
-        ?
-          t('Since {time}', { time: dayAndTime(tickerSince, timeZone) })
+        ? t('Since {time}', { time: dayAndTime(tickerSince, timeZone) })
         : t(RANGE_SUFFIX[rangeId]);
 
   const updated = ticker.status === 'ready' ? ticker.asOf : null;

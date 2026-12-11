@@ -28,8 +28,7 @@ function readWatchlist(): string[] {
 function writeWatchlist(list: string[]) {
   try {
     localStorage.setItem(WATCHLIST_KEY, JSON.stringify(list));
-  } catch {
-  }
+  } catch {}
 }
 
 export function TrackerRoom() {

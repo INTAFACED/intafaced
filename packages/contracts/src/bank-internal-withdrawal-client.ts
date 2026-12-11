@@ -21,8 +21,7 @@ export function createBankInternalWithdrawalClient(options: {
     const url = new URL(options.bankUrl ?? '');
     if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password || url.search || url.hash) throw new Error();
     endpoint = `${url.href.replace(/\/$/, '')}/trpc/${BANK_INTERNAL_WITHDRAWAL_PROCEDURE}`;
-  } catch {
-  }
+  } catch {}
   return {
     async settle(raw) {
       const parsed = bankInternalWithdrawalInputSchema.parse(raw);

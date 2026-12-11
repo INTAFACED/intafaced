@@ -1,6 +1,6 @@
 # ADR: pay.public-api
 
-Late layer (OWNER 226), in part. Decision owner: repo owner (class M).
+Later: custody (OWNER 226), in part: merchant balances and payout/refund of ledger-held value apply when the custodial layer is on; the rest holds at launch. Decision owner: repo owner (class M).
 
 - REST is a translation of the existing tRPC behaviour; any difference is a defect; no second money book or auth path. `svc-pay` never sees a raw `ifc_` key.
 - Webhooks: sign the received bytes; a permanently failing endpoint is disabled and surfaced, never dropped. Event bodies carry state, not instructions. Do not adopt a vendor's error taxonomy.

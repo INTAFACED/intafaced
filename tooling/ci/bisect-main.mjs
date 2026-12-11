@@ -7,7 +7,7 @@ import { countCall } from './api-count.mjs';
 
 export const SHA = /^[0-9a-f]{40}$/;
 const TEST_PATH = /^(apps|services|packages|tooling)\/[\w.-]+\/[\w./@-]+\.(test|spec)\.[cm]?[jt]sx?$/;
-export const BROWSER_CHECK = /^apps\/customer\/src\/[\w./@-]+\.playwright\.config\.mjs$/;
+export const BROWSER_CHECK = /^(?:apps\/customer\/src|packages\/ui\/app-screens)\/[\w./@-]+\.playwright\.config\.mjs$/;
 export const MAIN_RED_TITLE = 'Main is red';
 export const MONEY_RED_TITLE = 'Broken on main: Customer Money browser checks';
 export const redIssueTitle = (tests) => (tests.some((t) => BROWSER_CHECK.test(t)) ? MONEY_RED_TITLE : MAIN_RED_TITLE);

@@ -145,11 +145,7 @@ function ReleaseChecklist({
     <fieldset className="lt-stack lt-stack-tight" data-testid="order-release-checklist">
       <legend>{t('checklist')}</legend>
       {CHECKS.map((key) => (
-        <Checkbox
-          key={key}
-          checked={checks[key]}
-          onCheckedChange={(checked) => onChange((current) => ({ ...current, [key]: checked }))}
-        >
+        <Checkbox key={key} checked={checks[key]} onCheckedChange={(checked) => onChange((current) => ({ ...current, [key]: checked }))}>
           {key === 'amountMatches' ? t('amountMatches', { amount: displayAmount(trade.fiatAmount), currency: trade.fiatCurrency }) : t(key)}
         </Checkbox>
       ))}

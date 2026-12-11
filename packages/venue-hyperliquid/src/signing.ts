@@ -378,11 +378,7 @@ function encodeField(type: string, value: string | bigint | number | boolean): {
   }
 }
 
-/**
- * External: EIP-712 digest for a flat struct, written out: `keccak256(0x1901 ‖ domainSeparator ‖ hashStruct(message))`.
- * viem refuses a struct name with a colon (`HyperliquidTransaction:Withdraw`), which the venue and every wallet
- * accept, so user-signed actions are hashed here. Checked against the SDK vectors and against viem on the L1 struct.
- */
+/** External: viem refuses a struct name with a colon (`HyperliquidTransaction:Withdraw`), which the venue and every wallet accept. */
 export function flatTypedDataDigest(
   domain: { name: string; version: string; chainId: number; verifyingContract: string },
   primaryType: string,
@@ -435,7 +431,6 @@ export async function recoverTypedDataSigner(typed: HlTypedData, signature: stri
   }
 }
 
-/** External: Hyperliquid's wire signature: `{ r, s, v }` from a 65-byte hex signature. */
 export function splitSignature(signature: string): { r: Hex; s: Hex; v: number } {
   if (!/^0x[0-9a-fA-F]{130}$/.test(signature)) throw new Error('a signature must be 65 bytes of hex');
   const r = `0x${signature.slice(2, 66)}` as Hex;

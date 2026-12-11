@@ -74,10 +74,10 @@ export function SupportedAssetsView({
           {venueDeposits}
           <section aria-labelledby={heading}>
             <h3 id={heading}>{t('title')}</h3>
-            {resource.status === 'loading' || sourceRecords === 'checking' ? (
-              <LoadingLine />
-            ) : resource.status === 'failed' ? (
+            {resource.status === 'failed' ? (
               <FailureBox result={resource.failure} retry={reload} />
+            ) : resource.status === 'loading' || sourceRecords === 'checking' ? (
+              <LoadingLine />
             ) : resource.data.assets.length === 0 ? (
               <EmptyState title={t('emptyTitle')} body={t('emptyBody')} />
             ) : (
