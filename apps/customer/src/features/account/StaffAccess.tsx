@@ -63,7 +63,7 @@ export function StaffAccessPart({ headingRef }: { headingRef?: Ref<HTMLHeadingEl
   );
   const rows: readonly StaffAccessRow[] | null = resource.status === 'ready' ? resource.data.rows : null;
   return (
-    <section id="staff-access" data-testid="staff-access" aria-labelledby="staff-access-title">
+    <section id="staff-access" className="lt-stack" data-testid="staff-access" aria-labelledby="staff-access-title">
       <h2 id="staff-access-title" ref={headingRef} tabIndex={-1}>
         {t('title')}
       </h2>
