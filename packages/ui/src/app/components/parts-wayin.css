@@ -345,3 +345,6 @@ select.app-field__in {
     padding: var(--app-sp-3) var(--app-sp-6) 0;
   }
 }
+.app-pre-line {
+  white-space: pre-line;
+}

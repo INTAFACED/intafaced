@@ -10,6 +10,10 @@ export function Field({
   maxLength,
   hint,
   type = 'text',
+  lang,
+  disabled,
+  autoComplete,
+  spellCheck,
 }: {
   label: string;
   name: string;
@@ -19,6 +23,10 @@ export function Field({
   maxLength?: number;
   hint?: ReactNode;
   type?: 'text' | 'search' | 'email';
+  lang?: string;
+  disabled?: boolean;
+  autoComplete?: string;
+  spellCheck?: boolean;
 }) {
   const id = useId();
   return (
@@ -34,6 +42,10 @@ export function Field({
         value={value}
         placeholder={placeholder}
         maxLength={maxLength}
+        lang={lang}
+        disabled={disabled}
+        autoComplete={autoComplete}
+        spellCheck={spellCheck}
         onChange={(e) => onChange(e.target.value)}
       />
       {hint !== undefined && <span className="app-field__hint">{hint}</span>}
