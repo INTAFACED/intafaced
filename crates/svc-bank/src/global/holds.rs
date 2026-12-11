@@ -1,5 +1,5 @@
 use base64::Engine as _;
-use postgres::{GenericClient, Row};
+use postgres::Row;
 use service_kit::json::Json;
 use service_kit::money::js_trim;
 use service_kit::time::Instant;
@@ -10,7 +10,7 @@ use super::rules;
 use super::send::{self, SendRow, hex, node_base64};
 use super::{Deps, Pooled, Sql, get, get_o, get_s, get_t, ms, require_text, units, uuid};
 use crate::errors::Refusal;
-use crate::spaces::space::{at, in_tx, with};
+use crate::spaces::space::{at, in_tx};
 
 const HOUR_MS: i64 = 3_600_000;
 
@@ -116,30 +116,29 @@ impl HoldRow {
 }
 
 fn holds_where(
-    c: &mut impl GenericClient,
+    d: &Deps<'_>,
     clause: &str,
     params: &[&(dyn postgres::types::ToSql + Sync)],
 ) -> Result<Vec<HoldRow>, Refusal> {
-    c.rows(
-        &format!(
-            "SELECT {} FROM bank.global_send_holds WHERE {clause}",
-            cols("")
-        ),
-        params,
-    )?
-    .iter()
-    .map(HoldRow::from_row)
-    .collect()
+    d.store
+        .rows(
+            &format!(
+                "SELECT {} FROM bank.global_send_holds WHERE {clause}",
+                cols("")
+            ),
+            params,
+        )?
+        .iter()
+        .map(HoldRow::from_row)
+        .collect()
 }
 
 fn open_hold(d: &Deps<'_>, send_id: &str) -> Result<Option<HoldRow>, Refusal> {
-    Ok(with(d.store, |c| {
-        holds_where(
-            c,
-            "send_id = $1::text::uuid AND state IN ('requested', 'under_review')",
-            &[&send_id],
-        )
-    })?
+    Ok(holds_where(
+        d,
+        "send_id = $1::text::uuid AND state IN ('requested', 'under_review')",
+        &[&send_id],
+    )?
     .into_iter()
     .next())
 }
@@ -298,7 +297,7 @@ pub fn hold(d: &Deps<'_>, i: &HoldAsk<'_>) -> Result<Json, Refusal> {
     let info_request = i.info_request.map(|r| require_text(r, 1000)).transpose()?;
     let operator_id = require_text(i.operator_id, 128)?;
 
-    let prior = with(d.store, |c| holds_where(c, "hold_key = $1", &[&hold_key]))?;
+    let prior = holds_where(d, "hold_key = $1", &[&hold_key])?;
     if let Some(p) = prior.first() {
         let same = p.send_id == i.send_id && p.reason == reason && p.info_request == info_request;
         if !same {
@@ -385,13 +384,11 @@ pub fn request_info(d: &Deps<'_>, send_id: &str, info_request: &str) -> Result<J
 pub fn queue(d: &Deps<'_>, limit: Option<i64>) -> Result<Json, Refusal> {
     let limit = limit.ok_or_else(|| refuse("bank.global_list_limit_unset"))?;
     expire_overdue(d, Scope::default())?;
-    let rows = with(d.store, |c| {
-        holds_where(
-            c,
-            "state IN ('requested', 'under_review') ORDER BY created_at DESC, id DESC LIMIT $1",
-            &[&limit],
-        )
-    })?;
+    let rows = holds_where(
+        d,
+        "state IN ('requested', 'under_review') ORDER BY created_at DESC, id DESC LIMIT $1",
+        &[&limit],
+    )?;
     let mut out = Vec::new();
     for row in &rows {
         let mut v = row.fields();
@@ -413,13 +410,11 @@ pub fn for_customer(d: &Deps<'_>, user_id: &str, send_id: &str) -> Result<Json, 
             send_id: Some(send_id),
         },
     )?;
-    let row = with(d.store, |c| {
-        holds_where(
-            c,
-            "send_id = $1::text::uuid ORDER BY created_at DESC LIMIT 1",
-            &[&send_id],
-        )
-    })?
+    let row = holds_where(
+        d,
+        "send_id = $1::text::uuid ORDER BY created_at DESC LIMIT 1",
+        &[&send_id],
+    )?
     .into_iter()
     .next()
     .ok_or_else(|| refuse("bank.hold_not_found"))?;
