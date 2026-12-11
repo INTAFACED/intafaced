@@ -1356,6 +1356,7 @@
     { "kind": "role", "role": "link", "name": "Money", "from": ["project-state:tooling/beta/tester.mjs"] },
     { "kind": "role", "role": "link", "name": "Replay this trade", "from": ["apps/customer/tests/real-app/J-charts-desk-20.pw.mjs"] },
     { "kind": "role", "role": "link", "name": "Trading permissions", "from": ["apps/customer/tests/real-app/J-derivatives-30.pw.mjs"] },
+    { "kind": "role", "role": "link", "name": "Your risk rules", "from": ["apps/customer/tests/real-app/J-portfolio-19.pw.mjs"] },
     { "kind": "role", "role": "list", "name": "Formulas", "from": ["apps/customer/tests/real-app/J-derivatives-02-custodial.pw.mjs"] },
     {
       "kind": "role",
@@ -1472,6 +1473,12 @@
     },
     { "kind": "role", "role": "region", "name": "Chart", "from": ["apps/customer/tests/real-app/J-derivatives-01-custodial.pw.mjs"] },
     { "kind": "role", "role": "region", "name": "Coach answer", "from": ["apps/customer/tests/real-app/J-portfolio-19.pw.mjs"] },
+    {
+      "kind": "role",
+      "role": "region",
+      "name": "Decide with your own figures",
+      "from": ["apps/customer/tests/real-app/J-portfolio-19.pw.mjs"]
+    },
     { "kind": "role", "role": "region", "name": "Depth of market", "from": ["apps/customer/tests/real-app/J-charts-desk-14.pw.mjs"] },
     {
       "kind": "role",
