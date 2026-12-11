@@ -1,7 +1,3 @@
-// volt-room: /status
-// volt-room: /status/confirm
-// volt-room: /status/manage
-// volt-room: /status/unsubscribe
 import { useMemo, useRef } from 'react';
 import { useFocusStep } from '../../../shared/focus-step';
 import { Button } from '@intafaced/ui/lit';

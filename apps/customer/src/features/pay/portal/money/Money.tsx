@@ -1,5 +1,3 @@
-// volt-room: /pay/money
-// volt-room: portal:money
 import { Segmented } from '@intafaced/ui/lit';
 import { useResource, type Resource } from '../../../../shared/resource';
 import type { PortalApi } from '../api';

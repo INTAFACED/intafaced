@@ -1,5 +1,5 @@
 import { useMemo } from 'react';
-import { Skeleton } from '@intafaced/ui/lit/templates';
+import { Skel } from '@intafaced/ui/app';
 import { moneyCopy } from '../copy';
 import { fmtUsd, refusalCopy } from '../deps';
 import type { LotBook } from '../pnl-model';
@@ -19,7 +19,7 @@ import {
   type Breakdown,
   type PnlOverTime,
 } from '../pnl-time-model';
-import { Amount, ErrorNote, Pressed } from './parts';
+import { Amount, Card, ErrorNote, Pressed, TableBox } from './parts';
 import { INTERVAL_COPY, RangePicker, TimeLine, go } from './time-line';
 import { stamp } from '../../../../shared/time';
 import { usePreferences } from '../../../../shared/preferences';
@@ -70,9 +70,9 @@ function MissingNote({ data, copy }: { data: PnlOverTime; copy: Copy }) {
   const missing = missingOf(data.points);
   if (missing.count === 0) return null;
   return (
-    <div data-testid="money-note" className="lt-hint" data-label="pnl-missing" data-count={missing.count}>
-      <p>{t('Pnl missing points', { count: String(missing.count) })}</p>
-      <ul>
+    <div data-testid="money-note" data-label="pnl-missing" data-count={missing.count}>
+      <p className="app-pline">{t('Pnl missing points', { count: String(missing.count) })}</p>
+      <ul className="app-pnl-list">
         {missing.coins.map((item) => (
           <li key={`${item.assetId}|${item.reason}`} data-asset={item.assetId} data-reason={item.reason}>
             {t(MISSING_COPY[item.reason], { asset: item.assetId })}
@@ -87,46 +87,48 @@ function PointRows({ data, hidden, copy }: { data: PnlOverTime; hidden: boolean;
   const { t } = copy;
   const { timeZone } = usePreferences();
   return (
-    <details>
+    <details className="app-pnl-points">
       <summary>{t('Pnl points table')}</summary>
-      <table data-testid="money-table" className="lt-table" aria-label={t('Pnl points table')}>
-        <thead>
-          <tr>
-            <th scope="col">{t('Pnl point time')}</th>
-            <th scope="col" data-align="end">
-              {t('Realised')}
-            </th>
-            <th scope="col" data-align="end">
-              {t('Unrealised')}
-            </th>
-            <th scope="col" data-align="end">
-              {t('Pnl point total')}
-            </th>
-          </tr>
-        </thead>
-        <tbody>
-          {data.points.map((point) => (
-            <tr
-              key={point.at}
-              data-point={point.at}
-              data-usd={point.totalUsd ?? 'missing'}
-              data-realized={point.realizedUsd ?? 'unknown'}
-              data-unrealized={point.unrealizedUsd ?? 'unknown'}
-            >
-              <th scope="row">{stamp(point.at, timeZone)}</th>
-              <td data-label={t('Realised')} data-align="end">
-                <Amount value={usdText(point.realizedUsd, copy)} hidden={hidden} />
-              </td>
-              <td data-label={t('Unrealised')} data-align="end">
-                <Amount value={usdText(point.unrealizedUsd, copy)} hidden={hidden} />
-              </td>
-              <td data-label={t('Pnl point total')} data-align="end">
-                {point.totalUsd === null ? t('Pnl point missing') : <Amount value={usdText(point.totalUsd, copy)} hidden={hidden} />}
-              </td>
+      <TableBox>
+        <table data-testid="money-table" className="app-table" aria-label={t('Pnl points table')}>
+          <thead>
+            <tr>
+              <th scope="col">{t('Pnl point time')}</th>
+              <th scope="col" data-align="end">
+                {t('Realised')}
+              </th>
+              <th scope="col" data-align="end">
+                {t('Unrealised')}
+              </th>
+              <th scope="col" data-align="end">
+                {t('Pnl point total')}
+              </th>
             </tr>
-          ))}
-        </tbody>
-      </table>
+          </thead>
+          <tbody>
+            {data.points.map((point) => (
+              <tr
+                key={point.at}
+                data-point={point.at}
+                data-usd={point.totalUsd ?? 'missing'}
+                data-realized={point.realizedUsd ?? 'unknown'}
+                data-unrealized={point.unrealizedUsd ?? 'unknown'}
+              >
+                <th scope="row">{stamp(point.at, timeZone)}</th>
+                <td data-label={t('Realised')} data-align="end">
+                  <Amount value={usdText(point.realizedUsd, copy)} hidden={hidden} />
+                </td>
+                <td data-label={t('Unrealised')} data-align="end">
+                  <Amount value={usdText(point.unrealizedUsd, copy)} hidden={hidden} />
+                </td>
+                <td data-label={t('Pnl point total')} data-align="end">
+                  {point.totalUsd === null ? t('Pnl point missing') : <Amount value={usdText(point.totalUsd, copy)} hidden={hidden} />}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </TableBox>
     </details>
   );
 }
@@ -153,54 +155,57 @@ function BreakdownCard({ data, search, hidden, copy }: { data: PnlOverTime; sear
   const offset = data.utcOffsetMinutes;
   const zone = `${offset < 0 ? '-' : '+'}${String(Math.floor(Math.abs(offset) / 60)).padStart(2, '0')}:${String(Math.abs(offset) % 60).padStart(2, '0')}`;
   return (
-    <section data-testid="money-card" aria-label={t('Pnl breakdown')}>
-      <header data-testid="money-card__head">
-        <h2>{t('Pnl breakdown')}</h2>
-      </header>
-      <Pressed
-        label={t('Pnl breakdown by')}
-        options={BREAKDOWNS}
-        value={by}
-        words={(option) => t(BREAKDOWN_COPY[option])}
-        onChoose={choose}
-      />
-      <div data-testid="money-label">
-        <span>{t('Breakdown period')}</span>
+    <Card label={t('Pnl breakdown')}>
+      <div className="app-pnl-row">
+        <Pressed
+          label={t('Pnl breakdown by')}
+          options={BREAKDOWNS}
+          value={by}
+          words={(option) => t(BREAKDOWN_COPY[option])}
+          onChoose={choose}
+        />
       </div>
-      <p data-testid="money-total" className="lt-figure" data-figure="period" data-usd={data.periodUsd ?? 'unknown'}>
-        <Amount value={usdText(data.periodUsd, copy)} hidden={hidden} />
-      </p>
+      <div className="app-pfig">
+        <div data-testid="money-label" className="app-label app-t2">
+          <span>{t('Breakdown period')}</span>
+        </div>
+        <p data-testid="money-total" className="app-head app-num" data-figure="period" data-usd={data.periodUsd ?? 'unknown'}>
+          <Amount value={usdText(data.periodUsd, copy)} hidden={hidden} />
+        </p>
+      </div>
       {rows === null ? (
-        <p data-testid="money-note" className="lt-hint" data-label="days-too-many">
+        <p data-testid="money-note" className="app-pline" data-label="days-too-many">
           {t('Breakdown days too many', { max: String(BREAKDOWN_MAX_DAYS) })}
         </p>
       ) : rows.length === 0 ? (
-        <p data-testid="money-note" className="lt-hint">
+        <p data-testid="money-note" className="app-pline">
           {t('Breakdown empty')}
         </p>
       ) : (
-        <table data-testid="money-table" className="lt-table" data-breakdown={by}>
-          <thead>
-            <tr>
-              <th scope="col">{t(BREAKDOWN_COPY[by])}</th>
-              <th scope="col" data-align="end">
-                {t('Pnl point total')}
-              </th>
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map((row) => (
-              <tr key={row.key} data-key={row.key} data-usd={row.usd ?? 'unknown'}>
-                <th scope="row">{rowLabel(by, row.key, copy)}</th>
-                <td data-label={t('Pnl point total')} data-align="end">
-                  <Amount value={usdText(row.usd, copy)} hidden={hidden} />
-                </td>
+        <TableBox>
+          <table data-testid="money-table" className="app-table" data-breakdown={by}>
+            <thead>
+              <tr>
+                <th scope="col">{t(BREAKDOWN_COPY[by])}</th>
+                <th scope="col" data-align="end">
+                  {t('Pnl point total')}
+                </th>
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {rows.map((row) => (
+                <tr key={row.key} data-key={row.key} data-usd={row.usd ?? 'unknown'}>
+                  <th scope="row">{rowLabel(by, row.key, copy)}</th>
+                  <td data-label={t('Pnl point total')} data-align="end">
+                    <Amount value={usdText(row.usd, copy)} hidden={hidden} />
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </TableBox>
       )}
-      <p data-testid="money-note" className="lt-hint" data-figure="period-fees">
+      <p data-testid="money-note" className="app-pline" data-figure="period-fees">
         {data.feesUsd === null ? (
           t('Breakdown fees unknown')
         ) : (
@@ -210,19 +215,19 @@ function BreakdownCard({ data, search, hidden, copy }: { data: PnlOverTime; sear
         )}
       </p>
       {rows !== null && rows.some((row) => row.usd === null) ? (
-        <p data-testid="money-note" className="lt-hint" data-label="rows-incomplete">
+        <p data-testid="money-note" className="app-pline" data-label="rows-incomplete">
           {t('Breakdown rows incomplete')}
         </p>
       ) : null}
-      <p data-testid="money-note" className="lt-hint">
+      <p data-testid="money-note" className="app-pline">
         {t('Breakdown rule')}
       </p>
       {by === 'day' ? (
-        <p data-testid="money-note" className="lt-hint">
+        <p data-testid="money-note" className="app-pline">
           {t('Pnl days in zone', { zone: `UTC${zone}` })}
         </p>
       ) : null}
-    </section>
+    </Card>
   );
 }
 
@@ -243,25 +248,25 @@ export function PnlOverTimeCards({ book, search, hidden }: { book: LotBook; sear
   let body;
   if (ask.kind === 'invalid') {
     body = (
-      <p data-testid="money-note" className="lt-hint">
+      <p data-testid="money-note" className="app-pline">
         {t('Range invalid')}
       </p>
     );
   } else if (range === null || result.status === 'empty') {
     body = (
-      <p data-testid="money-note" className="lt-hint">
+      <p data-testid="money-note" className="app-pline">
         {t('Range nothing yet')}
       </p>
     );
   } else if (result.status === 'loading') {
-    body = <Skeleton shape="chart" />;
+    body = <Skel rows={2} label={t('Pnl over time')} />;
   } else if (result.status === 'error') {
     body = <ErrorNote title={t('Pnl over time unreadable')} onRetry={result.retry} retryLabel={t('Try again')} />;
   } else if (result.status === 'refused') {
     const own = RANGE_REFUSAL[result.code];
     const words = refusalCopy(result.code);
     body = (
-      <p data-testid="money-note" className="lt-hint" data-refused={result.code}>
+      <p data-testid="money-note" className="app-pline" data-refused={result.code}>
         {own ? t(own) : `${words.title}. ${words.body ?? ''}`} {words.reference ?? ''}
       </p>
     );
@@ -271,7 +276,7 @@ export function PnlOverTimeCards({ book, search, hidden }: { book: LotBook; sear
       <>
         <PnlLine data={data} hidden={hidden} copy={copy} />
         <MissingNote data={data} copy={copy} />
-        <p data-testid="money-note" className="lt-hint" data-interval={data.interval}>
+        <p data-testid="money-note" className="app-pline" data-interval={data.interval}>
           {t(INTERVAL_COPY[data.interval])}
         </p>
         <PointRows data={data} hidden={hidden} copy={copy} />
@@ -281,16 +286,13 @@ export function PnlOverTimeCards({ book, search, hidden }: { book: LotBook; sear
 
   return (
     <>
-      <section data-testid="money-card" aria-label={t('Pnl over time')}>
-        <header data-testid="money-card__head">
-          <h2>{t('Pnl over time')}</h2>
-        </header>
+      <Card label={t('Pnl over time')}>
         <RangePicker key={search} search={search} offset={offset} copy={copy} />
         {body}
-        <p data-testid="money-note" className="lt-hint">
+        <p data-testid="money-note" className="app-pline">
           {t('Pnl over time rule')}
         </p>
-      </section>
+      </Card>
       {result.status === 'ready' && ask.kind !== 'invalid' && range !== null ? (
         <BreakdownCard data={result.data} search={search} hidden={hidden} copy={copy} />
       ) : null}

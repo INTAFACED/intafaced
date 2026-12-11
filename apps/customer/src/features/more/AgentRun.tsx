@@ -1,4 +1,3 @@
-// volt-room: /agents/runs/:runId
 import { betaDropsLink } from '../../app/beta-links';
 import { useRef, useState } from 'react';
 import { type SessionRun } from '@intafaced/contracts/agents-runs';

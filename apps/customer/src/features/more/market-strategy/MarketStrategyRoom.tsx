@@ -1,4 +1,3 @@
-// volt-room: /market/strategy
 import { useState } from 'react';
 import {
   MARKET_APPLY_AS_VENDOR,

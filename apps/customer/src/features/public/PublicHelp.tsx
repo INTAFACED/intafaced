@@ -1,7 +1,3 @@
-// volt-room: /help
-// volt-room: /helpdetail
-// volt-room: /help/mule-policy
-// volt-room: /help/official-channels
 import { useMemo, useRef, useState } from 'react';
 import { parsesAs, type ApiClient, type ApiResult } from '../../shared/api';
 import { SUPPORT_GET_KB, SUPPORT_SEARCH_KB } from '@intafaced/contracts/support-customer-procedures';

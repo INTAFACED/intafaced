@@ -1,4 +1,3 @@
-// volt-room: /fees
 import { useMemo, type ReactNode } from 'react';
 import { Button } from '@intafaced/ui/lit';
 import { ReadingTemplate } from '@intafaced/ui/lit/templates';

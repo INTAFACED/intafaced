@@ -43,13 +43,13 @@ export type CoolDownWarning =
     }
   | { readonly code: 'trade.cool_down_unreadable'; readonly message: string; readonly minutes: number };
 
-export function coolDownLoosens(from: CoolDownTerms | null, to: CoolDownTerms | null): boolean {
+function coolDownLoosens(from: CoolDownTerms | null, to: CoolDownTerms | null): boolean {
   if (from === null) return false;
   if (to === null) return true;
   return to.minutes < from.minutes || (from.mode === 'blocking' && to.mode === 'advisory');
 }
 
-export const coolDownChanged = changedBy<CoolDownTerms>(coolDownLoosens);
+const coolDownChanged = changedBy<CoolDownTerms>(coolDownLoosens);
 
 function losingClose(f: UserVenueFill): boolean {
   if (f.realisedPnl === null || isZero(f.realisedPnl)) return false;
@@ -57,7 +57,7 @@ function losingClose(f: UserVenueFill): boolean {
   return result !== null && compare(result, ZERO) < 0;
 }
 
-export function coolingSince(fills: readonly UserVenueFill[], minutes: number, now: Date): UserVenueFill | null {
+function coolingSince(fills: readonly UserVenueFill[], minutes: number, now: Date): UserVenueFill | null {
   const from = now.getTime() - minutes * 60_000;
   const losses = fills.filter((f) => losingClose(f) && f.filledAt.getTime() > from && f.filledAt.getTime() <= now.getTime());
   return losses.sort((a, b) => b.filledAt.getTime() - a.filledAt.getTime())[0] ?? null;

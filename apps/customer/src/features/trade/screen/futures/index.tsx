@@ -1,4 +1,3 @@
-// volt-room: /trade/futures
 import { Skeleton } from '@intafaced/ui/lit/templates';
 import type { ScreenProps } from '../../../../app/screen-types';
 import { useSession } from '../../../session';

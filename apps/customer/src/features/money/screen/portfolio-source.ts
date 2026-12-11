@@ -315,7 +315,7 @@ export interface LockSplit {
   claims: ReadonlyArray<{ kind: string; purpose: string; amount: Decimal }>;
 }
 
-export function lockSplits(answer: z.input<typeof breakdownSchema>): Record<string, LockSplit> | null {
+function lockSplits(answer: z.input<typeof breakdownSchema>): Record<string, LockSplit> | null {
   const out: Record<string, LockSplit> = {};
   for (const asset of answer.assets) {
     const amounts = [

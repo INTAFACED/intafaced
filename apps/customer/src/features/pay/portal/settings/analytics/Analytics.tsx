@@ -1,5 +1,3 @@
-// volt-room: /pay/analytics
-// volt-room: portal:analytics
 import { Bars as KitBars } from '@intafaced/ui/lit/templates';
 import { useDayText } from '../../ui/DateTime';
 import { Empty, EntityList, Failure, Freshness, KpiStrip, Loading, MoneyText, Section } from '../../volt/parts';

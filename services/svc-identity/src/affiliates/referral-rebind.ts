@@ -64,7 +64,7 @@ const toRequest = (r: Row): RebindRequest => ({
 });
 
 const targetIdOf = (id: string) => `${REFERRAL_REBIND_ACTION_TYPE}:${id}`;
-export const rebindPayloadHash = (r: Pick<Row, 'id' | 'user_id' | 'from_referrer_id' | 'to_referrer_id'>) =>
+const rebindPayloadHash = (r: Pick<Row, 'id' | 'user_id' | 'from_referrer_id' | 'to_referrer_id'>) =>
   identityActionPayloadHash(targetIdOf(r.id), {
     userId: r.user_id,
     fromReferrerId: r.from_referrer_id ?? '',

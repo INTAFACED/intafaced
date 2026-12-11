@@ -1,4 +1,3 @@
-// volt-room: /uc/withdraw/approvals
 import { useRef, useState, type ReactNode } from 'react';
 import { useMounted } from '../../shared/outside';
 import { ArrowUpRight } from 'lucide-react';

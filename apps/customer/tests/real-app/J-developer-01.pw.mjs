@@ -197,7 +197,7 @@ test(`${J} #1 opens /developers: sections per audience with an access statement 
   expect(new Set(all.map((section) => section.title)).size).toBe(all.length);
 
   await page.goto('/developers');
-  await expect(page.getByRole('heading', { name: 'Developers', level: 1 })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Developers', level: 1, exact: true })).toBeVisible();
   await expect(card(page, 'Who gets access')).toContainText(
     'Access follows your account and the permissions on your API key. No separate access tiers are published.',
   );
@@ -285,7 +285,9 @@ test(`${J} #2 opens the base-URL table: one row per protocol, environment and re
   await page.goto('/developers');
   await page.getByRole('link', { name: /Open the table of base addresses/ }).click();
   await expect(page).toHaveURL(/\/developers\/hosts$/);
-  await expect(page.getByRole('heading', { name: 'Base addresses', level: 1 })).toBeVisible();
+  // The address opens Developers at its Base addresses part (beta blueprint fold), focus on the part's heading.
+  await expect(page.getByRole('heading', { name: 'Developers', level: 1, exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Base addresses', level: 2, exact: true })).toBeFocused();
   const rows = bodyRows(page.getByRole('table'));
   await expect(rows).toHaveCount(9);
   const rowOf = (protocol, environment) =>
@@ -345,7 +347,7 @@ test(`${J} #3 opens the connectivity options: internet and redundant endpoints w
   // Four svc-trade restarts: hosts blank, back, regional hosts, back.
   test.setTimeout(300_000);
   await page.goto('/developers/connectivity');
-  await expect(page.getByRole('heading', { name: 'Connectivity', level: 1 })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Connectivity', level: 1, exact: true })).toBeVisible();
   const options = tableIn(page, 'Connectivity options');
   const OPTION_KEYS = { Internet: 'internet', 'Redundant endpoint': 'redundant', Colocation: 'colocation' };
   const endpoint = (option) => options.locator(`tbody tr[data-option="${OPTION_KEYS[option]}"]`);
@@ -435,7 +437,7 @@ test(`${J} #3 opens the connectivity options: internet and redundant endpoints w
   await page.reload();
   await redundantUnset();
 
-  await page.getByRole('button', { name: 'Check my clock' }).click();
+  await page.getByRole('button', { name: 'Check my clock', exact: true }).click();
   const probe = page.getByTestId('developers-time-probe');
   await expect(probe).toContainText(/Offset\s*-?\d+ ms/);
   await expect(probe).toContainText(/Round trip\s*\d+ ms/);
@@ -445,7 +447,7 @@ test(`${J} #4 reads the REST conventions and the trading API reference index: UR
   page,
 }) => {
   await page.goto('/developers/rest');
-  await expect(page.getByRole('heading', { name: 'REST conventions', level: 1 })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'REST conventions', level: 1, exact: true })).toBeVisible();
   const body = page.getByRole('main');
   // Each convention is stated whole, not only named: what a URL holds, the JSON encoding, what a time is, what an id is,
   // and that money is a decimal string.
@@ -476,7 +478,7 @@ test(`${J} #4 reads the REST conventions and the trading API reference index: UR
   expect(markets.headers()['content-type'] ?? '').toMatch(/^application\/json(;\s*charset=utf-8)?$/i);
 
   await page.goto('/developers/reference');
-  await expect(page.getByRole('heading', { name: 'API reference', level: 1 })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'API reference', level: 1, exact: true })).toBeVisible();
   const product = (tag) => page.getByRole('region', { name: tag[0].toUpperCase() + tag.slice(1), exact: true });
   // Every route in svc-trade's live inventory, read from the running stack, is listed under its product, by method and path.
   const live = await liveInventory(page);
@@ -553,7 +555,7 @@ test(`${J} #5 downloads the OpenAPI file and a collection, and opens the agent d
   expect(new Set(liveLines).size).toBe(liveLines.length);
 
   await page.goto('/developers/openapi');
-  await expect(page.getByRole('heading', { name: 'Machine-readable specs', level: 1 })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Machine-readable specs', level: 1, exact: true })).toBeVisible();
   const download = page.getByRole('link', { name: /Download the OpenAPI file/ });
   await expect(download).toBeVisible();
   const [file] = await Promise.all([page.waitForEvent('download'), download.click()]);

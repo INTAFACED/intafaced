@@ -1,4 +1,3 @@
-// volt-room: /protocol/contracts/:address
 import { useMemo, useRef, useState, type FormEvent } from 'react';
 import type { ContractFunction, ContractSource, ProtocolContractInspect } from '@intafaced/contracts/protocol-contract-source';
 import { navigate } from '../../../app/location';

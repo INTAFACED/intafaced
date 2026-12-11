@@ -1,11 +1,12 @@
-// volt-room: /developers
-import { useMemo, useState, type FormEvent } from 'react';
+import { useMemo, useRef, useState, type FormEvent } from 'react';
 import { Button, Field } from '@intafaced/ui/lit';
 import { ReadingTemplate } from '@intafaced/ui/lit/templates';
 import { betaDropsLink } from '../../app/beta-links';
+import { useFocusStep } from '../../shared/focus-step';
 import { developersCopy } from './developers-copy';
 import { createDocsSearch } from './developers-search';
 import { AUDIENCES, SECTIONS, type Section } from './developers-model';
+import { HostsPart } from './HostsRoom';
 import './developers-home.css';
 
 const key = (id: string) => id.replace(/-/g, '_');
@@ -21,8 +22,16 @@ function sectionState(section: Section, t: PortalCopy): string | null {
   return section.waitsFor ? t('waitsFor', { blocker: t(blockerKey(section.id)) }) : t('unpublished');
 }
 
-export function DevelopersHome() {
+export type DevelopersPart = 'hosts';
+
+export function developersPart(search: string): DevelopersPart | undefined {
+  return new URLSearchParams(search).get('at') === 'hosts' ? 'hosts' : undefined;
+}
+
+export function DevelopersHome({ at }: { at?: DevelopersPart } = {}) {
   const { t } = developersCopy.useCopy();
+  const part = useRef<HTMLHeadingElement | null>(null);
+  useFocusStep([at], () => part.current);
   return (
     <div data-testid="developers-home">
       <ReadingTemplate
@@ -37,14 +46,17 @@ export function DevelopersHome() {
         }
         body={
           <>
+            {at === 'hosts' ? <HostsPart headingRef={part} /> : null}
             <DocsSearch />
-            <section aria-labelledby="dev-hosts">
-              <h2 id="dev-hosts">{t('hostsTitle')}</h2>
-              <p>{t('hostsLead')}</p>
-              <a className="lt-link lt-link-alone" href="/developers/hosts">
-                {t('hostsOpen')} <span className="lt-arrow lt-arrow-go" aria-hidden="true" />
-              </a>
-            </section>
+            {at === 'hosts' ? null : (
+              <section aria-labelledby="dev-hosts">
+                <h2 id="dev-hosts">{t('hostsTitle')}</h2>
+                <p>{t('hostsLead')}</p>
+                <a className="lt-link lt-link-alone" href="/developers/hosts">
+                  {t('hostsOpen')} <span className="lt-arrow lt-arrow-go" aria-hidden="true" />
+                </a>
+              </section>
+            )}
             {AUDIENCES.map((audience) => (
               <section key={audience} aria-labelledby={`dev-${audience}`}>
                 <h2 id={`dev-${audience}`}>{t(`audience_${audience}` as const)}</h2>

@@ -8,7 +8,7 @@ export class BroadcastClosedError extends Error {
 
 export const BROADCAST_PENDING = '__pending__' as const;
 
-export const BROADCAST_CLOSED = '__closed__' as const;
+const BROADCAST_CLOSED = '__closed__' as const;
 
 export type ClaimResult =
   | { readonly kind: 'mine' }

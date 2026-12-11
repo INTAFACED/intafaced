@@ -130,7 +130,7 @@ export function PublicRoutes({
         ) : path === '/about-us' ? (
           <AboutPage />
         ) : path === '/developers' || path.startsWith('/developers/') ? (
-          <DevelopersRoutes path={path} />
+          <DevelopersRoutes path={path} search={search} />
         ) : path === '/status' ? (
           <StatusRoom at={statusPart(search)} />
         ) : path === '/support/guest/verify' ? (

@@ -9,7 +9,7 @@ const VENUE_DELISTING_KEYS = {
 } as const;
 const VENUE_DELISTING_COPY_UNSET = 'notify.venue_delisting_copy_unset' as const;
 
-export class VenueDelistingCopyUnsetError extends Error {
+class VenueDelistingCopyUnsetError extends Error {
   readonly code = VENUE_DELISTING_COPY_UNSET;
   constructor(readonly keys: readonly string[]) {
     super(`${VENUE_DELISTING_COPY_UNSET}: ${keys.join(', ')}`);

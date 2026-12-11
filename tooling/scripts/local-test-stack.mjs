@@ -2233,8 +2233,7 @@ async function healthTable({ gateMarket = false } = {}) {
       ? 'ok'
       : 'DOWN',
   ]);
-  const nats = await httpGet(`http://${HOST}:${PORTS.natsMonitor}/healthz`, 2000);
-  rows.push(['nats', `${PORTS.nats}/${PORTS.natsMonitor}`, procs.nats?.pid ?? '-', nats.status === 200 ? 'ok' : 'DOWN']);
+  rows.push(await natsHealthRow({ procs }));
   const chain = testChain();
   for (const n of serviceNames()) rows.push(await serviceHealthRow(n, { procs, chain }));
   if (procs.chain) {
@@ -2310,6 +2309,14 @@ async function healthTable({ gateMarket = false } = {}) {
   for (const r of rows) say(`  ${String(r[0]).padEnd(w[0])}${String(r[1]).padEnd(w[1])}${String(r[2]).padEnd(w[2])}${r[3]}`);
   const marketBad = mk.state === 'down' || mk.state === 'stale';
   return healthAllOk(rows, { gateMarket, marketBad });
+}
+
+export async function natsHealthRow({
+  procs,
+  read = () => settledHealth(() => httpGet(`http://${HOST}:${PORTS.natsMonitor}/healthz`, 2000), { alive: () => ownedAlive(procs.nats) }),
+}) {
+  const r = await read();
+  return ['nats', `${PORTS.nats}/${PORTS.natsMonitor}`, procs.nats?.pid ?? '-', r.status === 200 ? 'ok' : 'DOWN'];
 }
 
 export async function serviceHealthRow(

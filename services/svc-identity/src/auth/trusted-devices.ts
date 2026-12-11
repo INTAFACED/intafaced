@@ -73,7 +73,7 @@ export interface TrustedDeviceRow {
 
 const sha256 = (value: string) => createHash('sha256').update(value).digest('hex');
 
-export function deviceKeyHash(key: string): string {
+function deviceKeyHash(key: string): string {
   return sha256(key);
 }
 

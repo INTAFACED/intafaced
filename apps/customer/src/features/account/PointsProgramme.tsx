@@ -1,4 +1,3 @@
-// volt-room: /uc/promotion/points
 import { createContext, useContext, useState } from 'react';
 import { Button, EmptyState } from '@intafaced/ui/lit';
 import { OverviewTemplate } from '@intafaced/ui/lit/templates';

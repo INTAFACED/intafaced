@@ -1,5 +1,3 @@
-// volt-room: /academy
-// volt-room: /academy/learning
 import { useState } from 'react';
 import { useSession } from '../../session';
 import { AcademyHub } from '../AcademyHub';

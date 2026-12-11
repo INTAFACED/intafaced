@@ -1,4 +1,3 @@
-// volt-room: /mining/workers
 import { useState } from 'react';
 import { Button, Field, Radio, Select } from '@intafaced/ui/lit';
 import { RecordListTemplate } from '@intafaced/ui/lit/templates';

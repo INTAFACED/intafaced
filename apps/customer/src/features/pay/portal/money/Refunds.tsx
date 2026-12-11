@@ -1,7 +1,3 @@
-// volt-room: /pay/refunds
-// volt-room: /pay/refunds/:refundId
-// volt-room: portal:refunds
-// volt-room: portal:refund
 import { PaymentCell } from '../payments/PaymentCell';
 import { RefundsIssuedValue } from '../payments/RefundsIssued';
 import { Button } from '@intafaced/ui/lit';

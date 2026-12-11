@@ -143,6 +143,9 @@ const messages = {
   'Still open': 'The order is still open. You can cancel it again if you still want to.',
   'Still being checked': 'The order is still being checked. Look again in a moment.',
   'Open in Activity': 'Open in Activity',
+  Receipt: 'Receipt',
+  Keypad: 'Amount keys',
+  Delete: 'Delete',
   Bitcoin: 'Bitcoin',
   Ethereum: 'Ethereum',
 } as const;

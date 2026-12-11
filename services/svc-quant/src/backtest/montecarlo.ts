@@ -34,7 +34,7 @@ function seeded(seed: number): () => number {
   };
 }
 
-export function roundTripsOf(trades: readonly QuantBacktestTrade[]): Amount[] {
+function roundTripsOf(trades: readonly QuantBacktestTrade[]): Amount[] {
   const trips: Amount[] = [];
   let position = 0n;
   let cost = 0n;

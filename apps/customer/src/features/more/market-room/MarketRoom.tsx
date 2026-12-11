@@ -1,4 +1,3 @@
-// volt-room: /market
 import { useRef, useState } from 'react';
 import {
   MARKET_COMMERCE_PROGRAMME,

@@ -190,7 +190,7 @@ export class PostgresChainWatcherDeadLetterStore implements ChainWatcherDeadLett
   }
 }
 
-export function chainDeliveryId(item: FinalizedInbound): string {
+function chainDeliveryId(item: FinalizedInbound): string {
   return `chain:${item.transfer.txHash}:${item.address}:${item.logIndex}`;
 }
 
