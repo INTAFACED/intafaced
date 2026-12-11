@@ -2,16 +2,16 @@
   "repo": "INTAFACED/intafaced",
   "workflow": "ci.yml",
   "days": 90,
-  "since": "2026-09-12T02:47:06.863Z",
-  "generatedAt": "2026-12-11T02:47:06.863Z",
+  "since": "2026-09-12T04:03:35.506Z",
+  "generatedAt": "2026-12-11T04:03:35.506Z",
   "read": {
-    "failedRuns": 4892,
-    "passedRuns": 13044,
-    "mergedPullRequests": 7315,
-    "fixedHeads": 3858,
+    "failedRuns": 4906,
+    "passedRuns": 13067,
+    "mergedPullRequests": 7323,
+    "fixedHeads": 3864,
     "flakes": 9,
-    "logsRead": 325,
-    "bugFixes": 1445,
+    "logsRead": 328,
+    "bugFixes": 1446,
     "bugFixesUnread": 0
   },
   "catches": {
@@ -143,7 +143,7 @@
     "apps/customer/src/features/money/calendar.test.tsx": "2026-11-30T19:19:07Z regression #11921 bug #9749",
     "apps/customer/src/features/money/card-order-retry.test.tsx": "2026-12-01T02:31:47Z regression #11980 bug #11455",
     "apps/customer/src/features/money/cash-out.test.tsx": "2026-11-23T20:10:00Z regression #10494 bug #10462",
-    "apps/customer/src/features/money/contracts.test.ts": "2026-11-29T16:49:41Z regression #11625 bug #9792",
+    "apps/customer/src/features/money/contracts.test.ts": "2026-11-29T16:49:55Z caught #11632 run 46286189166",
     "apps/customer/src/features/money/DepositFunding.render.test.tsx": "2026-12-07T08:49:36Z regression #14018 bug #13987",
     "apps/customer/src/features/money/earn-rate-history.test.ts": "2026-11-23T13:36:16Z regression #10407 bug #10310",
     "apps/customer/src/features/money/incoming-payments.test.tsx": "2026-12-04T02:49:05Z regression #12894 bug #12876",
@@ -503,7 +503,7 @@
     "services/svc-edge/src/refresh-cookie-proxy.test.ts": "2026-11-29T19:10:22Z regression #11651 bug #10103",
     "services/svc-edge/src/region-fail-closed-compose-pin.test.ts": "2026-12-03T05:30:49Z regression #12668 bug #12632",
     "services/svc-edge/src/slice-s23.acceptance.test.ts": "2026-12-03T02:27:50Z regression #12618 bug #6753",
-    "services/svc-edge/src/sub-account-jwt-bypass.test.ts": "2026-11-29T15:31:04Z regression #11595 bug #10161",
+    "services/svc-edge/src/sub-account-jwt-bypass.test.ts": "2026-11-29T16:08:26Z caught #11623 run 46282308087",
     "services/svc-edge/src/trust-proxy-compose-pin.test.ts": "2026-12-03T05:30:49Z regression #12668 bug #12632",
     "services/svc-edge/src/trust-proxy.test.ts": "2026-12-03T05:30:49Z regression #12668 bug #12632",
     "services/svc-edge/src/wire-replay.test.ts": "2026-12-05T07:34:56Z caught #13694 run 47494768616",
@@ -662,7 +662,7 @@
     "services/svc-ops/src/console-announcements/console-announcements.test.ts": "2026-11-29T13:24:19Z regression #11570 bug #11564",
     "services/svc-ops/src/db/migrate.test.ts": "2026-11-12T00:26:53Z caught #8016 run 43127341686",
     "services/svc-ops/src/list-limit-unset.test.ts": "2026-10-13T06:00:03Z caught #4588 run 38354305099",
-    "services/svc-ops/src/operator-desks.test.ts": "2026-11-29T17:43:41Z regression #11632 bug #7044",
+    "services/svc-ops/src/operator-desks.test.ts": "2026-11-29T19:51:43Z caught #11679 run 46303245202",
     "services/svc-ops/src/outreach/archive-publication.test.ts": "2026-11-11T06:56:35Z caught #7853 run 42975925861",
     "services/svc-ops/src/outreach/archive-receiver.boot.test.ts": "2026-10-19T10:42:24Z caught #5262 run 39239355548",
     "services/svc-ops/src/outreach/client-ip-compose.test.ts": "2026-12-04T04:03:10Z regression #12901 bug #12764",
@@ -670,8 +670,8 @@
     "services/svc-ops/src/outreach/crm.test.ts": "2026-10-13T12:15:00Z caught #4614 run 38395903746",
     "services/svc-ops/src/outreach/privacy.test.ts": "2026-10-14T02:34:09Z caught #4728 run 38501712499",
     "services/svc-ops/src/outreach/retention.test.ts": "2026-10-15T12:20:40Z caught #4775 run 38733912800",
-    "services/svc-ops/src/restore-store.test.ts": "2026-11-29T16:49:55Z caught #11632 run 46286189166",
-    "services/svc-ops/src/restore/desk.test.ts": "2026-11-29T17:43:41Z regression #11632 bug #7044",
+    "services/svc-ops/src/restore-store.test.ts": "2026-11-29T19:51:43Z caught #11679 run 46303245202",
+    "services/svc-ops/src/restore/desk.test.ts": "2026-11-29T19:51:43Z caught #11679 run 46303245202",
     "services/svc-ops/src/restore/run-store.test.ts": "2026-11-29T06:50:45Z regression #11468 bug #8912",
     "services/svc-ops/src/router.mount.test.ts": "2026-10-13T06:00:03Z caught #4588 run 38354305099",
     "services/svc-ops/src/staff-holds/place-expiry-conflict.test.ts": "2026-11-29T13:09:27Z regression #11569 bug #10172",
@@ -680,7 +680,6 @@
     "services/svc-p2p/src/counterparty-state.unit.test.ts": "2026-11-13T20:51:16Z regression #8274 bug #4689",
     "services/svc-p2p/src/escrow-lock-recovery.money.test.ts": "2026-12-02T11:33:52Z regression #12542 bug #12415",
     "services/svc-p2p/src/immutable-terms.test.ts": "2026-10-17T13:44:13Z caught #4940 run 39037787927",
-    "services/svc-p2p/src/index-boot.test.ts": "2026-11-29T22:00:38Z caught #11784 run 46315305789",
     "services/svc-p2p/src/instruments.test.ts": "2026-11-30T18:17:57Z regression #11895 bug #11893",
     "services/svc-p2p/src/linear-pattern.test.ts": "2026-10-19T00:27:21Z caught #5087 run 39180845652",
     "services/svc-p2p/src/method-id-case.test.ts": "2026-11-30T18:17:57Z regression #11895 bug #11893",
@@ -690,7 +689,6 @@
     "services/svc-p2p/src/promise-falsify-public-doors.test.ts": "2026-11-30T15:47:45Z caught #11929 run 46454422683",
     "services/svc-p2p/src/take-counterparty.test.ts": "2026-11-13T20:51:16Z regression #8274 bug #4689",
     "services/svc-p2p/src/take-limits.test.ts": "2026-11-23T00:40:16Z regression #10052 bug #10042",
-    "services/svc-p2p/src/take-quote.test.ts": "2026-11-29T22:00:38Z caught #11784 run 46315305789",
     "services/svc-p2p/src/take-refusal-deadlock.test.ts": "2026-11-30T15:47:45Z caught #11929 run 46454422683",
     "services/svc-p2p/src/user-center.test.ts": "2026-11-30T17:10:46Z regression #11870 bug #10237",
     "services/svc-pay/src/action-approval-consume.test.ts": "2026-12-03T06:54:10Z regression #12686 bug #4536",
@@ -812,14 +810,12 @@
     "services/svc-protocol/src/venue-wallet/connection.test.ts": "2026-12-05T13:58:54Z regression #13153 bug #13081",
     "services/svc-quant/src/approval/approval.subaccount-self-review.test.ts": "2026-11-29T09:27:34Z regression #11514 bug #10370",
     "services/svc-quant/src/engine/simulate.exit-clears-pending.test.ts": "2026-11-29T09:02:01Z regression #11509 bug #10372",
-    "services/svc-quant/src/index-boot.test.ts": "2026-11-29T21:22:37Z caught #11784 run 46311803248",
     "services/svc-quant/src/lake/lake.test.ts": "2026-11-29T08:38:40Z regression #11503 bug #10374",
     "services/svc-quant/src/library/library.pg.test.ts": "2026-11-22T02:09:58Z caught #9590 run 44974789233",
     "services/svc-quant/src/routes/backtest.account-rules-error.test.ts": "2026-11-29T08:45:45Z regression #11506 bug #10373",
     "services/svc-quant/src/runs/runs.pg.test.ts": "2026-11-22T02:09:58Z caught #9590 run 44974789233",
     "services/svc-quant/src/sandbox/orders.test.ts": "2026-11-29T09:12:36Z regression #11513 bug #10371",
     "services/svc-quant/src/studio/persist.pg.test.ts": "2026-10-17T21:18:20Z caught #5006 run 39070371880",
-    "services/svc-quant/src/team/team.pg.test.ts": "2026-11-29T21:18:18Z caught #11784 run 46311388976",
     "services/svc-quant/src/wire-replay.test.ts": "2026-12-01T02:21:27Z caught #11967 run 46560446908",
     "services/svc-support/scripts/migrate.one-tx.test.ts": "2026-10-17T12:42:57Z caught #4907 run 39033625108",
     "services/svc-support/src/assign-audit.test.ts": "2026-11-29T09:40:20Z regression #11523 bug #10356",
@@ -865,8 +861,8 @@
     "services/svc-trade/src/algo/create-no-book.test.ts": "2026-10-22T12:18:01Z caught #6012 run 39777205127",
     "services/svc-trade/src/boot-config.test.ts": "2026-11-06T05:59:00Z caught #7221 run 42171592010",
     "services/svc-trade/src/builder-fee/builder-fee-collect-sim.money.test.ts": "2026-12-02T05:52:18Z regression #12457 bug #12448",
-    "services/svc-trade/src/builder-fee/builder-fee-refused-retry.money.test.ts": "2026-11-29T20:19:08Z regression #11677 bug #10046",
-    "services/svc-trade/src/builder-fee/builder-fee-store.sql.test.ts": "2026-11-29T20:19:08Z regression #11677 bug #10046",
+    "services/svc-trade/src/builder-fee/builder-fee-refused-retry.money.test.ts": "2026-11-29T21:05:02Z caught #11705 run 46310113335",
+    "services/svc-trade/src/builder-fee/builder-fee-store.sql.test.ts": "2026-11-29T21:05:02Z caught #11705 run 46310113335",
     "services/svc-trade/src/builder-fee/own-funds-sweep.money.test.ts": "2026-12-03T04:13:10Z regression #12652 bug #12640",
     "services/svc-trade/src/ccxt-errors.test.ts": "2026-11-06T05:59:00Z caught #7221 run 42171592010",
     "services/svc-trade/src/convert/limit-convert.money.test.ts": "2026-12-02T05:18:05Z caught #12456 run 46816100487",
@@ -877,7 +873,7 @@
     "services/svc-trade/src/copy/follow-gate.test.ts": "2026-11-19T22:10:22Z regression #9133 bug #8875",
     "services/svc-trade/src/copy/follow-limits-extra.test.ts": "2026-12-05T05:02:07Z regression #13175 bug #12975",
     "services/svc-trade/src/copy/follow-store.sql.test.ts": "2026-12-08T13:47:59Z regression #13176 bug #12985",
-    "services/svc-trade/src/copy/venue-copy-canceled-status.test.ts": "2026-11-29T20:23:17Z regression #11679 bug #10045",
+    "services/svc-trade/src/copy/venue-copy-canceled-status.test.ts": "2026-11-29T21:22:37Z caught #11784 run 46311803248",
     "services/svc-trade/src/copy/venue-copy-result.test.ts": "2026-12-05T05:02:07Z regression #13175 bug #12975",
     "services/svc-trade/src/copy/venue-copy.test.ts": "2026-11-17T15:40:48Z regression #8769 bug #8184",
     "services/svc-trade/src/db/repair-jsonb-string-rows.pg.test.ts": "2026-11-13T05:41:23Z regression #8176 bug #4615",
@@ -972,7 +968,7 @@
     "services/svc-trade/src/spot/saga.trade-fill-fee-ifc.money.test.ts": "2026-12-02T01:33:15Z caught #12350 run 46788134958",
     "services/svc-trade/src/spot/trade-service.test.ts": "2026-12-06T01:28:49Z caught #13998 run 47593282713",
     "services/svc-trade/src/spot/trade-service/boundary.test.ts": "2026-11-06T05:59:00Z caught #7221 run 42171592010",
-    "services/svc-trade/src/spot/trade-service/reconcile-recovery-no-hold.test.ts": "2026-11-29T20:53:06Z regression #11694 bug #11690",
+    "services/svc-trade/src/spot/trade-service/reconcile-recovery-no-hold.test.ts": "2026-11-29T21:18:18Z caught #11784 run 46311388976",
     "services/svc-trade/src/spot/venue-history.pg.test.ts": "2026-12-02T05:52:18Z regression #12457 bug #12448",
     "services/svc-trade/src/spot/venue-history.test.ts": "2026-12-02T05:52:18Z regression #12457 bug #12448",
     "services/svc-trade/src/venue/active-users.test.ts": "2026-12-02T02:50:58Z regression #12340 bug #12339",
@@ -1060,7 +1056,7 @@
     "tooling/bench/desk-bench.test.mjs": "2026-12-01T17:55:50Z regression #12194 bug #12188",
     "tooling/beta/beta-build-scope.test.mjs": "2026-12-04T07:20:00Z regression #13019 bug #12926",
     "tooling/beta/beta-down.test.mjs": "2026-12-02T04:07:33Z regression #12435 bug #12396",
-    "tooling/beta/beta-front.test.mjs": "2026-12-07T06:11:01Z regression #14413 bug #14409",
+    "tooling/beta/beta-front.test.mjs": "2026-12-11T02:59:16Z regression #14904 bug #14902",
     "tooling/beta/beta-host.test.mjs": "2026-12-07T02:20:40Z regression #14316 bug #14305",
     "tooling/beta/beta-invited-wallet.test.mjs": "2026-12-04T08:05:45Z regression #13077 bug #10842",
     "tooling/beta/beta-invited.test.mjs": "2026-12-02T09:38:42Z regression #12512 bug #12441",
@@ -1146,6 +1142,7 @@
     "tooling/scripts/journey-shards.test.mjs": "2026-11-27T11:49:26Z regression #11084 bug #11077",
     "tooling/scripts/launch-custody.test.mjs": "2026-11-27T18:30:18Z regression #11161 bug #11159",
     "tooling/scripts/local-stack-profile.test.mjs": "2026-12-06T12:26:52Z regression #14174 bug #13674",
+    "tooling/scripts/local-test-compose-env.test.mjs": "2026-11-29T20:11:36Z caught #11784 run 46305096389",
     "tooling/scripts/local-test-db-state.test.mjs": "2026-11-23T10:13:23Z regression #10358 bug #10352",
     "tooling/scripts/local-test-retrust.test.mjs": "2026-11-29T15:19:12Z caught #11605 run 46277733085",
     "tooling/scripts/local-test-wallet-provider.test.mjs": "2026-11-29T01:45:17Z regression #11360 bug #11353",
@@ -1340,23 +1337,6 @@
     "apps/customer/src/features/trade/screen/perps/whos-trading.render.test.tsx": "2026-12-05T16:02:35Z regression #13701 bug #13327"
   },
   "cases": {
-    "apps/admin/src/app/(console)/merchants/pages.test.tsx": [
-      "G6: every Merchants page is founder-gated before it reads anything > /merchants for a signed-in user who is not a founder redirects to /login and reads no merchant data",
-      "G6: every Merchants page is founder-gated before it reads anything > /merchants/[id] for a signed-in user who is not a founder redirects to /login and reads no merchant data",
-      "G6: every Merchants page is founder-gated before it reads anything > /merchants/all for a signed-in user who is not a founder redirects to /login and reads no merchant data",
-      "G6: every Merchants page is founder-gated before it reads anything > /merchants/registries for a signed-in user who is not a founder redirects to /login and reads no merchant data",
-      "G6: every Merchants page is founder-gated before it reads anything > /merchants/registries/[kind] for a signed-in user who is not a founder redirects to /login and reads no merchant data",
-      "G6: every Merchants page is founder-gated before it reads anything > /merchants/registries/[kind]/[key] for a signed-in user who is not a founder redirects to /login and reads no merchant data",
-      "G6: every Merchants page is founder-gated before it reads anything > /merchants/registries/[kind]/new for a signed-in user who is not a founder redirects to /login and reads no merchant data",
-      "G6: every Merchants page is founder-gated before it reads anything > /merchants/treasury for a signed-in user who is not a founder redirects to /login and reads no merchant data",
-      "merchant drill-down: Controls tab > a procedure that is not switched on is \"not built yet\" with its name, and the rest of the tab still renders",
-      "merchant drill-down: Controls tab > shows tier, caps with usage, layered pricing, reserve and the approval rules, each with an as-of time",
-      "registries > the detail page loads the entry, locks its id, shows history and refuses a missing key",
-      "test-data label > is absent in production"
-    ],
-    "apps/admin/src/app/api/admin-bff-auth.test.ts": [
-      "real founder authorization on every legacy admin BFF route > refuses current entitlement not_operator across every route"
-    ],
     "apps/admin/src/app/api/crm/workflows/route.test.ts": [
       "protected founder CRM workflows > queue receipt is attributed original-recipient work, never an email acceptance claim: valid"
     ],
@@ -1387,7 +1367,6 @@
     "apps/admin/src/components/support-charts-lookup.test.tsx": [
       "a free-form layout shows its panel count and types, an unknown type included"
     ],
-    "apps/admin/src/lib/admin-bff-gate.test.ts": ["adminBffGate > refuses ordinary user even with a valid signed cookie"],
     "apps/admin/src/lib/admin-tracker-status-pin.test.ts": [
       "ops.admin tracker status pin > operator console shipped; fee writes + SSO ACL gaps remain honest"
     ],
@@ -1537,11 +1516,6 @@
       "finds the coin’s perpetual where the venue lists no spot market for it",
       "lists no market for a dollar coin, a closed market or another coin’s",
       "prices the spot market first, USDT then USDC, and keeps the perpetual beside it"
-    ],
-    "apps/customer/src/features/developers/developers-reference.test.ts": [
-      "the machine-readable files > serves every file exactly as generated from the route list, the copy and the host table",
-      "the published route list matches what the services really mount > lists every /api/v1 route svc-trade declares, each exactly once, with its access and its scopes",
-      "the published route list matches what the services really mount > lists every channel svc-ws serves, door by door, each once, with its privacy and its door path"
     ],
     "apps/customer/src/features/developers/developers.test.tsx": [
       "%s says it is not in this beta, on the home list and on its own page",
@@ -1808,11 +1782,6 @@
     "apps/customer/src/features/trade/positions/positions-math.test.ts": [
       "lands on the venue price rule, 5 significant figures as well as the tick, still toward the price now (#13297)"
     ],
-    "apps/customer/src/features/trade/price-alerts.render.test.tsx": [
-      "price alerts panel believes only answers about this person and what was asked > does not read a cancel answer naming another person alert as cancelled",
-      "price alerts panel believes only answers about this person and what was asked > does not read a check answer naming another person alert as fired",
-      "price alerts panel believes only answers about this person and what was asked > refuses a list that holds another person alert"
-    ],
     "apps/customer/src/features/trade/risk/risk-model.test.ts": [
       "batches ids by what the venue takes in one action, and none where it takes no batch",
       "counts only resting orders with a client id, by market, never cut",
@@ -1906,9 +1875,6 @@
       "keeps a page's own write and reads it back, and refuses a write against a version that moved on",
       "refuses a write with no page store, and a malformed record call"
     ],
-    "apps/customer/tests/real-app/agent-builder.test.mjs": [
-      "the agent builder save answer > finds \"Draft saved.\" while the tool shapes still load, where the form's one status is ambiguous"
-    ],
     "apps/customer/tests/real-app/claim-cover.test.mjs": [
       "sends TEST USD to the TEST venue's deposit address only from reward-funds.mjs, which covers the whole claim"
     ],
@@ -1966,10 +1932,7 @@
     ],
     "packages/contracts/src/home-work-items.test.ts": ["Home work items (HM-dashboard-03) > keeps a blank owner value blank"],
     "packages/contracts/src/identity-staff.test.ts": ["refusal codes > is published at the ./identity-staff subpath"],
-    "packages/contracts/src/instruments.test.ts": [
-      "TEST_SUNDAY_MINUTE > reports the exact instant it opens, whatever the seconds of the read",
-      "reports the exact instant it opens, whatever the seconds of the read"
-    ],
+    "packages/contracts/src/instruments.test.ts": ["reports the exact instant it opens, whatever the seconds of the read"],
     "packages/contracts/src/ledger-fee-revenue.test.ts": [
       "ledger fee revenue contract > carries amounts as decimal strings and allows a negative net"
     ],
@@ -2045,10 +2008,6 @@
     "packages/ledger-client/src/recipes/conversion.test.ts": [
       "posts a balanced fill and settles a below-minimum fill straight to inventory without crediting the merchant"
     ],
-    "packages/ledger-client/src/recipes/live-path-inventory.test.ts": [
-      "D26-P2-11 recipe matrix inventory (live path closure) > every live row names a real proof file under services/",
-      "D26-P2-11 recipe matrix inventory (live path closure) > production scan: live recipes have callers; socket callers stay explicitly allowlisted"
-    ],
     "packages/ledger-client/src/recipes/operator-reverse.test.ts": [
       "operatorReverse > refuses an ordinal that is not a whole number from one"
     ],
@@ -2119,9 +2078,6 @@
       "a part drawn as a button draws the same words as the part drawn as a link: no element rule resets its type (issue 12108)",
       "each of the first five shares draws a colour of its own on the dark page, none of them the main action's lime",
       "names each bar and its amount under it, so one lone bar is never an unlabelled block"
-    ],
-    "packages/ui/src/theme/tokens.test.ts": [
-      "no hex colour outside tokens.ts > finds no hex in component, screen or shell source (.ts, .tsx, .css)"
     ],
     "packages/ui/src/tokens.test.ts": [
       "tokens.ts and tokens.css cannot drift > emits --if-border-accent with the value from tokens.ts",
@@ -2280,9 +2236,7 @@
     ],
     "packages/venue-sim/src/account-mode.sim.test.ts": [
       "a new day on the venue clock clears yesterday’s count and its cap",
-      "an account capped yesterday places an order today, and that order is today’s first action",
-      "the daily action count (J-derivatives-29 #9 #10, #9964) > a new day on the venue clock clears yesterday’s count and its cap",
-      "the daily action count (J-derivatives-29 #9 #10, #9964) > an account capped yesterday places an order today, and that order is today’s first action"
+      "an account capped yesterday places an order today, and that order is today’s first action"
     ],
     "packages/venue-sim/src/account-switches.test.ts": [
       "dropAnswers applies nothing and answers not definite; the same bytes again are applied once",
@@ -2299,7 +2253,6 @@
       "takes 10 USDC out of the venue account with no fee, names the system address, and owes the contract 10 on the HyperEVM, once per log"
     ],
     "packages/venue-sim/src/funding.sim.test.ts": [
-      "TEST venue funding (J-derivatives-08) > pays funding only from what the position holds: repeated settlements never leave its margin below zero (#9962)",
       "a period whose payer is capped at its margin shares only what was paid, and books no row for nothing paid (#11726)",
       "pays funding only from what the position holds: repeated settlements never leave its margin below zero (#9962)"
     ],
@@ -2310,7 +2263,6 @@
       "a resting close whose position shrank since: its margin comes from free at the fill, or it is cancelled (#13107)",
       "an order against the position held, cut in place: the opening part goes first, its margin freed (#13022)",
       "an order against the position held: only the part that opens needs margin, in the preview and in the lock (#13022)",
-      "preview > shows no immediate fill for a post-only order that would cross, which submit refuses on the same book (#9965)",
       "says a crossing post-only order would be refused, in submit's words, and charges it no fee (#11724)",
       "shows no immediate fill for a post-only order that would cross, which submit refuses on the same book (#9965)"
     ],
@@ -2376,9 +2328,6 @@
     "services/svc-dex/src/env-internal-book-fee-blank.test.ts": [
       "DEX_INTERNAL_BOOK_FEE_BPS blank is not published as 0 > whitespace-only or blank stays unset so the quote refuses; explicit integers still load"
     ],
-    "services/svc-edge/src/admin-ops-backend.test.ts": [
-      "admin ops back end on the edge > refuses a one-operator disposition before anything is cleared"
-    ],
     "services/svc-edge/src/api-key-account-session.test.ts": [
       "API key account bind at the session door > matching account on any other route refuses: the key reaches only its sub-account (J-developer-15 #1)"
     ],
@@ -2392,12 +2341,6 @@
     ],
     "services/svc-edge/src/body-limit-compose-pin.test.ts": [
       "pins EDGE_TRUST_PROXY to vendor-shell and does not restamp EDGE_RATE_LIMIT / DEFAULT_REGION / JWT secrets"
-    ],
-    "services/svc-edge/src/control-plane.e2e.test.ts": [
-      "/admin/status — control-plane summary > names edge.gateway as unenforced so status cannot invent a flag-only halt",
-      "/admin/status — control-plane summary > names modules outside the door and process-local kill durability",
-      "/admin/status — control-plane summary > returns disabled count and ledgerConfigured without requiring treasury",
-      "/admin/status — control-plane summary > surfaces network/freeze/compliance/analytics honesty on status"
     ],
     "services/svc-edge/src/index-wiring.boot.e2e.test.ts": [
       "refuses a signed-in person calling embeddedWallet.spend and embeddedWallet.outcome at the edge (#12384)"
@@ -2418,11 +2361,6 @@
     ],
     "services/svc-edge/src/local-test-fixture-boot.e2e.test.ts": [
       "svc-edge boot refuses local-test stand-ins outside explicit dev/test > APP_ENV=staging > refuses to start on a ZZ screening list"
-    ],
-    "services/svc-edge/src/matching-health-contract.test.ts": [
-      "edge reads svc-matching's real /health body > open matching passes assertMatchingVenueNotHaltAll; halt-all refuses as venue_halted, not venue_halt_unavailable",
-      "edge reads svc-matching's real /health body > optionalVenueHalted accepts the body in both states — never undefined",
-      "edge reads svc-matching's real /health body > with MATCHING_URL set, NEW trade orders pass when matching is open and 503 venue_halted when halted"
     ],
     "services/svc-edge/src/rate-limit-compose-flags-pin.test.ts": [
       "pins EDGE_TRUST_PROXY to vendor-shell and does not restamp DEFAULT_REGION / JWT secrets"
@@ -2582,9 +2520,6 @@
       "older delayed create arriving after a newer replacement (before old delete) cannot overwrite current pointer, while legitimate replacement still links (#4546)",
       "out-of-order delete arriving before create prevents linking the erased blueprint (#4546)"
     ],
-    "services/svc-identity/src/closure/account-closure.pg.test.ts": [
-      "closure diff > greps the identity closure diff and finds no delete of users, profiles, or ledger rows"
-    ],
     "services/svc-identity/src/controls/customer-details.pg.test.ts": [
       "staff edits of customer details (J-ops-console-04 #9) > applies open details at once with one founder, keeps them encrypted, and the history names fields, never values"
     ],
@@ -2650,15 +2585,6 @@
       "rolls back organization creation when creator membership insert fails",
       "seat takes effect only after acceptance; decline/cancel, duplicate invite, concurrency, and admin-approver recheck hold"
     ],
-    "services/svc-identity/src/payee-search.pg.test.ts": [
-      "identity.users.searchPayees (real Postgres) > clears a phone when the caller sends null",
-      "identity.users.searchPayees (real Postgres) > does not find a phone that has not been verified",
-      "identity.users.searchPayees (real Postgres) > does not find an unconfirmed email even when consent was forced on",
-      "identity.users.searchPayees (real Postgres) > lets two accounts store the same phone",
-      "identity.users.searchPayees (real Postgres) > matches an exact phone only with consent, and a frozen account is the same miss",
-      "identity.users.searchPayees (real Postgres) > refuses email consent while the email is unconfirmed and writes nothing",
-      "identity.users.searchPayees (real Postgres) > refuses phone consent while the phone is unverified"
-    ],
     "services/svc-identity/src/preferences/desk-layouts-support-read.test.ts": [
       "reads a free-form layout too, and the read keeps its panels"
     ],
@@ -2683,11 +2609,6 @@
       "D26-P2-12 spine reprove — affiliates.payout money routing over wire > refuses ledger_unwired over the wire when rates are published — no silent payment",
       "D26-P2-12 spine reprove — affiliates.payout money routing over wire > refuses unpublished rate law over the wire — rates_unset, ledger untouched",
       "subAccounts.revoke is removed over the wire and subAccounts.create refuses delegated principals"
-    ],
-    "services/svc-identity/src/session-absolute-lifetime.pg.test.ts": [
-      "session family absolute lifetime (I-signin-sessions-06) > a shorter configured TTL still bounds a rotation of an older, longer-lived row",
-      "session family absolute lifetime (I-signin-sessions-06) > keeps the first login expiry across every rotation",
-      "session family absolute lifetime (I-signin-sessions-06) > refuses a family past its first-login lifetime even though it was refreshed in time"
     ],
     "services/svc-identity/src/session-limits.pg.test.ts": ["reports the actual last use after an idle refresh"],
     "services/svc-identity/src/sub-accounts/sub-account-delete.pg.test.ts": [
@@ -2718,11 +2639,6 @@
       "svc-indexer INDEXER_VENUE_ADDRESS refuse-closed > garbage INDEXER_VENUE_ADDRESS refuses",
       "svc-indexer INDEXER_VENUE_ADDRESS refuse-closed > unset INDEXER_VENUE_ADDRESS refuses (no silent fixture CLOB)",
       "svc-indexer INDEXER_VENUE_ADDRESS refuse-closed > whitespace INDEXER_VENUE_ADDRESS refuses"
-    ],
-    "services/svc-market/scripts/migrate.down.test.ts": [
-      "actual market migration runner down transactions > refuses known periods without clearing terms or the applied marker",
-      "actual market migration runner down transactions > reverses a recorded unknown-NULL period and re-upgrades without inventing a term",
-      "actual market migration runner down transactions > rolls back the complete reversal when its tracking-row delete fails"
     ],
     "services/svc-market/src/commerce/commerce-subscriptions.test.ts": [
       "Stage C3 listing subscriptions > replays a settled marketPurchase without a second post when getTxByKey throws"
@@ -2781,9 +2697,7 @@
       "a one-shot alert whose email failed permanently is marked fired and never tried again",
       "a one-shot alert whose email failed transiently is sent on the next sweep even when the mark has fallen back below the level (#11712)",
       "a one-shot alert whose email failed transiently stays active, so the next sweep sends it; one trigger, one email",
-      "a one-shot alert whose email keeps failing is marked fired once its attempts run out",
-      "per-alert channels > a one-shot alert whose email failed transiently stays active, so the next sweep sends it; one trigger, one email",
-      "per-alert channels > a one-shot alert whose email keeps failing is marked fired once its attempts run out"
+      "a one-shot alert whose email keeps failing is marked fired once its attempts run out"
     ],
     "services/svc-notify/src/alerts/sweep-driver.test.ts": [
       "a pass that throws frees the next one",
@@ -2821,13 +2735,6 @@
       "compiled independent relay boot and reboot (actual SQL/HTTP) > boots only independent receipt storage, authenticates readiness and closes on SIGTERM",
       "compiled independent relay boot and reboot (actual SQL/HTTP) > reboots with the original synthetic accepted receipt and never calls the unreachable upstream",
       "compiled independent relay boot and reboot (actual SQL/HTTP) > refuses invalid configuration without printing credentials"
-    ],
-    "services/svc-notify/src/gateway/relay.pg.test.ts": [
-      "independent mailbox receipt restore boundary (actual SQL + HTTP) > cannot manufacture acceptance after a late SQL receipt",
-      "independent mailbox receipt restore boundary (actual SQL + HTTP) > never repeats an unknown attempt after restart: lost upstream reply",
-      "independent mailbox receipt restore boundary (actual SQL + HTTP) > never repeats an unknown attempt after restart: unexpected successful status",
-      "independent mailbox receipt restore boundary (actual SQL + HTTP) > never repeats an unknown attempt after restart: upstream timeout",
-      "independent mailbox receipt restore boundary (actual SQL + HTTP) > replays one immutable business request after actual old guest backup restore without another mailbox attempt"
     ],
     "services/svc-notify/src/guests/service.test.ts": [
       "Guest notification durable boundary (isolated PostgreSQL) > accepts one contact acknowledgement on the actual socket and never claims questionnaire completion or delivery",
@@ -2867,12 +2774,6 @@
     "services/svc-ops/src/db/migrate.test.ts": [
       "OPS migration schema ownership on real PostgreSQL > migrates a preprovisioned owned schema without database CREATE privilege"
     ],
-    "services/svc-ops/src/list-limit-unset.test.ts": [
-      "ops directory list limit unset refuse > empty with an explicit limit is [] — empty is not failed",
-      "ops directory list limit unset refuse > omit / empty input refuses PRECONDITION_FAILED on every directory dump",
-      "ops directory list limit unset refuse > owner-explicit 50 pages; limit 1 slices; custody pages approvals only",
-      "ops directory list limit unset refuse > sourced identity stays absent; payroll is not invented as contacts"
-    ],
     "services/svc-ops/src/operator-desks.test.ts": [
       "founder custody / restore / alerts desks > stores the integrity a service reports with the stamped position, and none when the live position differs or no read is wired (#7044)",
       "stores the integrity a service reports with the stamped position, and none when the live position differs or no read is wired (#7044)"
@@ -2909,14 +2810,6 @@
       "returns the one stored run to every retry of a start that races, with one outbox row",
       "returns the stored step to every overlapping retry of one key, never a 23505 on its idempotency key (#8913)"
     ],
-    "services/svc-ops/src/router.mount.test.ts": [
-      "svc-ops router > blank warehouse revenue is PRECONDITION_FAILED ops.warehouse_unwired",
-      "svc-ops router > createContact + projects.create round-trip; inventPayroll named forbidden",
-      "svc-ops router > custody wrap present still refuses keys and on-chain execute",
-      "svc-ops router > custody.list empty keys; wrap unset fail-closes wrap/execute; amounts stay strings",
-      "svc-ops router > fundraising.create + list + milestones; fund is ops.fundraising_chain_unwired; amounts stay strings",
-      "svc-ops router > structured.create + list exposes only name and leg labels; missing owner price refuses"
-    ],
     "services/svc-p2p/src/affiliate-release.pg.test.ts": [
       "holds a failed accrual as a durable owed row without unwinding the release, and accrues it later exactly once",
       "keeps the owed row when retry also fails, then accrues once after identity recovers"
@@ -2929,9 +2822,6 @@
     ],
     "services/svc-p2p/src/immutable-terms.test.ts": [
       "native P2P original terms and decisions > refuses a legacy opposite ruling during upgrade without rewriting populated terms"
-    ],
-    "services/svc-p2p/src/index-boot.test.ts": [
-      "svc-p2p entrypoint > mounts the TEST age door closed by default: a signed call ages nothing, an unsigned or edge call is refused"
     ],
     "services/svc-p2p/src/instruments.test.ts": ["names in its SQL pad class exactly the characters trim() strips"],
     "services/svc-p2p/src/linear-pattern.test.ts": [
@@ -2983,18 +2873,6 @@
       "rejects wrong fee amount, asset, key, reason, module, direction, accounts, or meta"
     ],
     "services/svc-pay/src/chargeback-outcome.db.test.ts": ["includes an in-window win for a dispute opened before the window"],
-    "services/svc-pay/src/control/guards.db.test.ts": [
-      "W1 control guards > payout caps and beneficiaries > a retry on a LATER day is counted on its own day; a same-day retry stays free",
-      "W1 control guards > payout caps and beneficiaries > a retry to a NEW destination still counts as a new beneficiary (only the money is counted once)",
-      "W1 control guards > payout caps and beneficiaries > daily payout cap is exact to the minor unit and counts a settlement attempt once",
-      "W1 control guards > payout caps and beneficiaries > daily payout is counted once per settlement: retries after a failed attempt do not count again, and are not refused by their own earlier count",
-      "W1 control guards > replay and recovery are never refused > a capture over every cap, or with its config gone, is counted and flagged once and never refused",
-      "W1 control guards > replay and recovery are never refused > a failing over-cap notice does not roll back a capture whose ledger post landed",
-      "W1 control guards > replay and recovery are never refused > a pricing rule that cannot be computed skips the snapshot, never the capture",
-      "W1 control guards > replay and recovery are never refused > a repeat of a captured payment succeeds after the cap is exhausted and does not count again",
-      "W1 control guards > replay and recovery are never refused > create and authorize never count; the capture hook counts once per payment even when two racing calls both run",
-      "W1 control guards > the capture counters are held only after the rail and ledger calls > a counter lock that cannot be had in 2s refuses as unavailable (retry later), leaves the payment authorized, and the retry counts once"
-    ],
     "services/svc-pay/src/control/over-cap-signal.db.test.ts": [
       "captured_over_cap metric and alert > a capture over the daily cap counts once, alerts once, and a repeat does not double either"
     ],
@@ -3283,11 +3161,6 @@
       "outcome counts a provider outcome only when called by svc-trade against the person’s own wallet at a provider outside the stack",
       "signs embeddedWallet.provision with svc-protocol’s S2S v3 keypair bound to the forwarded principal, and drops the shared secret in keypair mode"
     ],
-    "services/svc-protocol/src/lending/lending-cascade-flash.onchain.test.ts": [
-      "S-A4 cascade + flash adversarial on chain > cascade: two underwater borrowers — each liquidate call capped by closeFactor",
-      "S-A4 cascade + flash adversarial on chain > flash pack: reentrancy during borrow transfer cannot open a second borrow",
-      "S-A4 cascade + flash adversarial on chain > flash pack: same-tx open/borrow/repay extracts no borrow-token profit"
-    ],
     "services/svc-protocol/src/lending/lending-oracle.onchain.test.ts": [
       "oracle + isolated lending on chain (S-A12/S-A4) > borrow works with agreeing marks; unhealthy borrow reverts"
     ],
@@ -3319,11 +3192,6 @@
     ],
     "services/svc-protocol/src/vaults/treasury-yield-tracker-status-pin.test.ts": [
       "launch.treasury-yield tracker status pin > vault contract + honesty done bar met; licence content Class X residual"
-    ],
-    "services/svc-quant/src/index-boot.test.ts": [
-      "svc-quant index.ts, booted > the TEST age door (packages/service-kit test-age.ts) > closed by default: even a call signed with the stack secret ages nothing, as the secret is not read",
-      "svc-quant index.ts, booted > the TEST age door (packages/service-kit test-age.ts) > on outside a TEST stack, the service refuses to start",
-      "svc-quant index.ts, booted > the TEST age door (packages/service-kit test-age.ts) > open on a TEST stack: a call signed with another secret or as svc-edge is refused; with no database there is no edit lock to age"
     ],
     "services/svc-quant/src/lake/lake.test.ts": [
       "a failed pass between two on-schedule ok passes is a hole, never unbroken coverage (#10374)"
@@ -3444,12 +3312,6 @@
       "futures conditional orders fire through the book > protection attached to an opening order (J-derivatives-03 #4) > one entry that cannot be worked does not stop the others",
       "futures conditional orders fire through the book > the instruction door never opens a position"
     ],
-    "services/svc-trade/src/futures/dated-futures-settlement-jobhost.money.test.ts": [
-      "svc-trade dated futures settlement H6 JobHost money > JobHost tick loads PG rows and posts owner decimal recipes; never last trade"
-    ],
-    "services/svc-trade/src/futures/dated-futures-settlement-jobs.test.ts": [
-      "H6 JobHost invokes settlement mill > interval tick posts owner decimal recipes and ignores last trade 1 / mark 2"
-    ],
     "services/svc-trade/src/futures/desk-quantity.test.ts": [
       "handles short deep loss, loss beyond whole margin, small loss inside slice, and invalid inputs (#12393)",
       "invariant: partial close conserves margin and never draws insurance while position margin remains (#12393)",
@@ -3469,13 +3331,6 @@
     ],
     "services/svc-trade/src/futures/futures-market-listing-no-invent.test.ts": [
       "listed markets do not invent perp contract or funding fields > on every kind, style, stored size, expiry and flag, invents no contract size, expiry, leverage min or funding quote"
-    ],
-    "services/svc-trade/src/futures/insurance-bound.test.ts": [
-      "checkInsuranceBound > passes when the fund covers the shortfall exactly",
-      "checkInsuranceBound > refuses a shortfall one unit past the fund"
-    ],
-    "services/svc-trade/src/futures/insurance-listing-gate.test.ts": [
-      "checkInsuranceFundedForListing > passes when the fund holds any positive balance — no invented target size"
     ],
     "services/svc-trade/src/futures/internal-funding-rate.test.ts": [
       "POST /internal/futures/funding-rate > a period id the funding door would refuse is refused at publish, and nothing is published",
@@ -3499,9 +3354,6 @@
     "services/svc-trade/src/futures/margin-mode-switch.money.test.ts": [
       "svc-trade margin-mode switch F2 money > two isolated SQL rows do not aggregate as one cross book / shared IM",
       "the switch stays a check-then-audit mill on every path: no live host, router or job calls it > owner numbers not invented — no new bps/haircut constants copied into jobs/index"
-    ],
-    "services/svc-trade/src/futures/mark-from-venue-payout.test.ts": [
-      "D-S-07: the venue mid is not size-blind > refuses to pay on a venue mid minted from two dust orders, and the 2,000 stays in the pot"
     ],
     "services/svc-trade/src/futures/matched-liquidation.money.test.ts": [
       "a funding charge applied between the release post and the row update still lets the rung reach posted with row and pot equal (#12407)",
@@ -3686,18 +3538,6 @@
     ],
     "services/svc-trade/src/spot/paper-options.money.test.ts": [
       "with an outside market quoting the contract, a paper buy fills at the ask the chain shows and marks at its bid"
-    ],
-    "services/svc-trade/src/spot/placement-options.rest.test.ts": [
-      "the create door and the options spot does not act on > accepts a future deadline and the engine self-trade mode",
-      "the create door and the options spot does not act on > does not refuse an already-booked order as expired: a replay returns the order that exists",
-      "the create door and the options spot does not act on > reads no booked order for a request with no spent deadline, so a lookup failure cannot touch it",
-      "the create door and the options spot does not act on > refuses a deadline in the past before any order is placed",
-      "the create door and the options spot does not act on > refuses a index stop trigger with a typed code and places nothing",
-      "the create door and the options spot does not act on > refuses a mark stop trigger with a typed code and places nothing",
-      "the create door and the options spot does not act on > refuses a self-trade mode the engine does not run before any order is placed",
-      "the create door and the options spot does not act on > refuses a tag before any order is placed",
-      "the create door and the options spot does not act on > replays a booked item on the batch door instead of refusing it as expired",
-      "the create door and the options spot does not act on > the replace door refuses a mark trigger source and cancels nothing"
     ],
     "services/svc-trade/src/spot/qty-up-amend.test.ts": [
       "refuses qty-down and same-remainder amend ahead of an unsettled engine fill without releasing the fill hold"
@@ -4080,9 +3920,6 @@
       "is its own setting: with the price label off it takes the label’s own place, on the last price (#13058)",
       "is off for a person who never chose"
     ],
-    "apps/customer/src/features/charts/screen/ChartGrid.groups.render.test.tsx": [
-      "a sync group command > reaches a chart whose price chart was not loaded when it fired, once it mounts"
-    ],
     "apps/customer/src/features/charts/screen/CompareTools.render.test.tsx": [
       "never asks the engine for the data class of a venue market, so BTC-PERP is no 404",
       "owner values on a venue chart (#12139) > never asks the engine for the data class of a venue market, so BTC-PERP is no 404"
@@ -4106,15 +3943,6 @@
       "adding, changing or removing a study leaves the same candles in view, with Ichimoku drawing ahead or not (#13506)",
       "each indicator added takes a colour of its own, and the settings name the colours (#13389)",
       "the desk's price chart names each indicator with its value, in its line's colour, with no setting turned on (#13389)"
-    ],
-    "apps/customer/src/features/notifications/screen/alerts-actions.test.ts": [
-      "cancel an alert > cancels and says so",
-      "cancel an alert > does not call an already-fired alert cancelled",
-      "read the alerts > always sends a page size and reads the decimal price as text",
-      "read the alerts > sends added conditions only when there are some",
-      "save an alert > accepts the same price spelled differently by the service",
-      "save an alert > sends exactly what was reviewed, price as a string, once",
-      "save an alert > sends the condition, name, message and expiry only when they were reviewed"
     ],
     "apps/customer/src/features/notifications/screen/notify-view.test.ts": [
       "says when a price alert fired in the viewer's own zone, not in UTC (#13366)"
@@ -4145,12 +3973,6 @@
       "reads in plain words, names what to do, and shows no service code"
     ],
     "apps/customer/src/features/trade/screen/copybots/live.render.test.tsx": ["reads once with the token the session brought"],
-    "apps/customer/src/features/trade/screen/copybots/refusals.test.ts": [
-      "roomRefusal > maps every code the signal calls refuse with (J-copy-bots-otc-22)",
-      "roomRefusal > maps every copy and algo code the service throws",
-      "roomRefusal > maps every grid code the service throws, and the bot verification codes",
-      "screens never print a service sentence > has no .residual, .statusLine or .message rendered from a service reply"
-    ],
     "apps/customer/src/features/trade/screen/copybots/signals-session.render.test.tsx": [
       "shows the publish form once the boot refresh brings a session"
     ],
@@ -4332,10 +4154,6 @@
       "keeps an emptied chart empty instead of falling back to the shared settings",
       "over the cap, drops the charts no layout uses first, then the oldest, never the one written",
       "two charts of one market differ, through the account and back"
-    ],
-    "apps/customer/src/features/trade/screen/perps/desk-idle.render.test.tsx": [
-      "draws the ticket and the totals first, and each other panel when it comes near or the page is idle",
-      "the perp desk at rest > opening the desk's alerts redraws the frame, not the ticket"
     ],
     "apps/customer/src/features/trade/screen/perps/desk-keys-search.render.test.tsx": [
       "Ctrl or ⌘ with K puts focus in the same market search, from a field too, as the menu's \"Search markets, Ctrl K\" says (#13365)"

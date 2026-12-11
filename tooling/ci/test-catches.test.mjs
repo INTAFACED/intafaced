@@ -200,3 +200,16 @@ test('free follows a rename from a name git would quote', async () => {
   const out = execFileSync(process.execPath, [script, 'free', '--list', list], { cwd: dir, encoding: 'utf8' });
   assert.equal(out.trim(), '');
 });
+
+// Catches: a run whose failures GitHub cut at its annotation cap read as naming all its catching cases, so a file's
+// unlisted catching case would be cut (the CI review of 4531cbd9a0).
+test('cases from annotations: a run at the annotation cap keeps every file whole', () => {
+  const ann = Array.from({ length: 10 }, (_, i) => ({
+    path: 'services/svc-pay/src/a.test.ts',
+    title: `src/a.test.ts > pays > case ${i}`,
+    message: 'AssertionError',
+  }));
+  const c = casesInAnnotations(ann);
+  assert.equal(c.get('services/svc-pay/src/a.test.ts'), null);
+  assert.deepEqual([...casesInAnnotations(ann.slice(0, 9)).get('services/svc-pay/src/a.test.ts')].length, 9);
+});

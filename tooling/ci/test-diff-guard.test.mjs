@@ -669,3 +669,26 @@ test('check 8: a renamed listed file is judged by the cases its former name hold
     /in cases "keeps the first", and not all of them are still there exactly as on main/,
   );
 });
+
+// Catches: the case cut taking a money test's other cases, though a money protection that caught a bug stays whole
+// (Nino's yes on project-state#4615); a path test alone would miss a .money.test file outside the money code.
+test('check 8: a money protection that caught a bug stays whole, even cut to its listed cases', async () => {
+  const { stillCatching, isMoneyTest } = await import('./test-diff-guard.mjs');
+  const now = Date.parse('2026-12-09T00:00:00Z');
+  const list = JSON.stringify({
+    generatedAt: '2026-12-08T17:00:00Z',
+    catches: { 'services/svc-pay/src/x.test.ts': '2026-12-01T00:00:00Z caught #1 run 2' },
+    cases: { 'services/svc-pay/src/x.test.ts': ['keeps the first'] },
+  });
+  const base = "it('keeps the first', () => { expect(y).toBe(2); });\nit('keeps the second', () => {});\n";
+  const kept = () => ({ head: "it('keeps the first', () => { expect(y).toBe(2); });\n", base });
+  const dirs = new Set(['services/svc-pay']);
+  const money = (p) => isMoneyTest(p, dirs);
+  assert.match(
+    stillCatching(['services/svc-pay/src/x.test.ts'], list, list, now, [], kept, money)[0].why,
+    /a money protection that caught a bug .* stays whole/,
+  );
+  assert.deepEqual(stillCatching(['services/svc-pay/src/x.test.ts'], list, list, now, [], kept), []);
+  assert.equal(isMoneyTest('apps/customer/src/pay.money.test.ts', dirs), true);
+  assert.equal(isMoneyTest('apps/customer/src/pay.test.ts', dirs), false);
+});

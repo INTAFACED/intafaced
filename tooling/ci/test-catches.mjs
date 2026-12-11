@@ -99,10 +99,16 @@ export function failedInAnnotations(ann) {
  * <describe> > <case>`, so its case is what follows the first ` > `. A file the annotations name with no case (a suite
  * that failed to load) maps to null: the whole file caught it. Excused files are left out as in failedInAnnotations.
  */
+/** GitHub's cap on error annotations a step keeps. */
+export const ANNOTATIONS_CAP = 10;
+
 export function casesInAnnotations(ann) {
   const files = new Set(failedInAnnotations(ann));
   const out = new Map();
   for (const f of files) out.set(f, null);
+  // GitHub keeps at most 10 error annotations a step, and the query reads 50: at either cap the run's failed cases may
+  // be cut short, so none of its files is cut down to the cases it shows (the CI review of 4531cbd9a0).
+  if (ann.filter((a) => (a.title ?? '').includes(' > ')).length >= ANNOTATIONS_CAP || ann.length >= 50) return out;
   const named = new Map();
   for (const a of ann) {
     if (!files.has(a.path)) continue;

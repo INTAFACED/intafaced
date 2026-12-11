@@ -28,7 +28,8 @@ import { join, posix } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { parseSync } from 'oxc-parser';
 import { BASELINE, KEEPERS, compare, findingsOf, runKnip } from './dead-code.mjs';
-import { casesKept, titleMatches } from './test-diff-guard.mjs';
+import { casesKept, isMoneyTest, titleMatches } from './test-diff-guard.mjs';
+import { manifestsAt, moneyCodeDirs } from './journey-verdict.mjs';
 import { renamesOf } from './test-catches.mjs';
 
 // A journey file keeps every protection: never deleted here, even when knip finds nothing starting it.
@@ -745,9 +746,11 @@ function main() {
   const touched = new Set();
   if (casesMode) {
     let cases = 0;
+    // A money protection that caught a bug stays whole, as check 8 reads it (Nino's yes on project-state#4615).
+    const moneyDirs = moneyCodeDirs(manifestsAt(root));
     for (const f of list) {
       const names = catches.cases?.[f];
-      if (!names || !existsSync(f) || JOURNEY.test(f)) continue;
+      if (!names || !existsSync(f) || JOURNEY.test(f) || isMoneyTest(f, moneyDirs)) continue;
       const before = readFileSync(f, 'utf8');
       if (before.includes('\0')) continue;
       const { src, removed } = cutCases(f, before, names);
