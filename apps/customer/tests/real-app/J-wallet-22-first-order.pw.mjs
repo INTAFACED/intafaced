@@ -5,7 +5,7 @@ import { test, expect } from './journey.mjs';
 import { signIn } from './desk.mjs';
 import { api, journeyState, restartService, testPerson } from './stack.mjs';
 import { PASSKEY_ORIGIN } from './identity-factors.mjs';
-import { continueInWallet, doorOk, testDeposit, testVenue, venueAccount, venueForThisFile, venueRecord, walletDoorAct } from './venue.mjs';
+import { continueInWallet, doorOk, testDeposit, testVenue, venueForThisFile, venueRecord, walletDoorAct } from './venue.mjs';
 import { device } from './embedded-wallet.mjs';
 import { aboutYou, reachAboutYou } from './way-in.mjs';
 
@@ -149,7 +149,7 @@ test(`${J} #8 the first Buy asks "Let the desk place your orders", then shows th
   const expiresAt = Date.parse(sessionNow.current.validUntil);
   expect(expiresAt).toBeGreaterThan(startedAt);
   expect(expiresAt).toBeLessThanOrEqual(Date.now() + 8 * 60 * 60 * 1000);
-  const listed = (await testVenue('/agents', { account: await venueAccount(owner) })).value.find((a) => a.address.toLowerCase() === key);
+  const listed = (await venueRecord(owner, '/agents')).value.find((a) => a.address.toLowerCase() === key);
   expect(listed).toMatchObject({ validUntil: new Date(expiresAt).toISOString() });
   // The full cost before anything is sent: what the venue locks, the venue's fee and ours, each a figure in USDC.
   const figure = /^\d[\d,]*(\.\d+)? USDC$/;
@@ -183,7 +183,7 @@ test(`${J} #8 the first Buy asks "Let the desk place your orders", then shows th
   for (const k of orderKeys) expect(submits.find((b) => b.actionKey === k)?.signature.signedBy?.toLowerCase()).toBe(key);
 
   // The session key can never withdraw: refused by its code, and the venue's USDC is unchanged.
-  const usdc = async () => (await testVenue('/balances', { account: await venueAccount(owner) })).value.find((b) => b.asset === 'USDC');
+  const usdc = async () => (await venueRecord(owner, '/balances')).value.find((b) => b.asset === 'USDC');
   const usdcBefore = await usdc();
   const withdraw = await session.post('/api/v1/venue/prepare', {
     owner,
