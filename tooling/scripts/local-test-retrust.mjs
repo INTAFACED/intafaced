@@ -8,13 +8,8 @@
 // browser key is public, so trusting it would let anyone holding an account's password skip the new-device code.
 import { createHash } from 'node:crypto';
 
-/** The file in the state folder that records the step ran, so a later start or restart never trusts anyone again. */
 export const RETRUST_DONE_FILE = 'trusted-device-retrust.json';
 
-/**
- * Whether this start runs the step: `public` for a stack opened on a public origin or with durable Postgres (both set by
- * tooling/beta/beta-host.mjs), `done` once this folder has run it, else `run`.
- */
 export function retrustDecision({ publicOrigin, durable, done }) {
   if (publicOrigin || durable) return 'public';
   return done ? 'done' : 'run';
@@ -26,10 +21,6 @@ const SCHEMA = /^[a-z][a-z0-9_]*$/;
 
 const DEVICE_KEY = /^[A-Za-z0-9_-]{32,128}$/;
 
-/**
- * The statement, run as svc_identity on the stack's database, for the stack's TEST browser key (LOCAL_TEST_DEVICE_KEY in
- * local-test-facts.mjs, passed in by the stack); it returns one `user_id` row per account it trusted.
- */
 export function retrustOldTestAccountsSql(deviceKey, schema = 'identity') {
   if (typeof deviceKey !== 'string' || !DEVICE_KEY.test(deviceKey)) throw new Error('retrust: not a device key');
   if (!SCHEMA.test(schema)) throw new Error(`retrust: not a schema name: ${schema}`);
