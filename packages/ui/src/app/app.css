@@ -1,0 +1,196 @@
+/**
+ * The APP system's tokens (--app-*). GENERATED from src/app/tokens.ts by src/app/generate.ts.
+ * Do not edit by hand: src/app/app.test.ts fails if the two drift. Load after lit/lit.css and lit/fonts.css.
+ */
+
+[data-system='app'] {
+  --app-page: var(--lit-page); /* the page */
+  --app-panel: var(--lit-solid-bg); /* a panel */
+  --app-raised: var(--lit-solid-bg-raised); /* a key, chip or chosen tab */
+  --app-line: var(--lit-line); /* a hairline */
+  --app-line-2: var(--lit-line-strong); /* a stronger hairline */
+  --app-grid-line: var(--lit-grid-line); /* the laptop bar's foot */
+  --app-text-1: var(--lit-text-1); /* text */
+  --app-text-2: var(--lit-text-2); /* secondary text */
+  --app-text-3: var(--lit-text-3); /* quiet text */
+  --app-key: var(--lit-primary-bg); /* lime: the one key, the chosen tab or chip */
+  --app-on-key: var(--lit-primary-fg); /* text on the lime key */
+  --app-gain: var(--lit-up); /* a gain */
+  --app-down: var(--lit-down); /* a loss */
+  --app-warn: var(--lit-warn-text); /* TEST only */
+  --app-focus: var(--lit-focus); /* the focus ring: never the colour of a lit or chosen thing */
+  --app-key-hover: color-mix(in srgb, var(--app-key) 88%, var(--app-text-1)); /* the lime key, hovered */
+  --app-key-press: color-mix(in oklab, var(--app-key) 90%, var(--app-page)); /* the lime key, pressed */
+  --app-key-wash: color-mix(in oklab, var(--app-key) 10%, transparent); /* the chosen chip's pill */
+  --app-gain-wash: color-mix(in oklab, var(--app-gain) 10%, transparent); /* a rising figure's flash */
+  --app-down-wash: color-mix(in oklab, var(--app-down) 10%, transparent); /* a falling figure's flash */
+  --app-raised-hover: color-mix(in srgb, var(--app-text-1) 8%, var(--app-raised)); /* a grey key, hovered */
+  --app-row-hover: color-mix(in srgb, var(--app-raised) 48%, var(--app-panel)); /* a row, hovered */
+  --app-control-rim: color-mix(in srgb, var(--app-text-1) 42%, transparent); /* a line key's edge, hovered */
+  --app-veil: color-mix(in srgb, var(--app-page) 60%, transparent); /* under a sheet or the search */
+  --app-font-ui: var(--lit-font-ui); /* text, controls and figures; the faces load from lit/fonts.css */
+  --app-font-mono: var(--lit-font-mono); /* addresses and codes */
+  --app-hit: 44px; /* the smallest thing a thumb is asked to press */
+  --app-focus-ring: 2px solid var(--app-focus); /* one focus ring everywhere */
+  --app-focus-gap: 2px; /* the ring's gap */
+  --app-r-key: 0.428571429rem; /* action keys, as the desk builds them */
+
+  --app-glow: color-mix(in srgb, var(--app-key) 12%, var(--app-page)); /* the page's one light from above */
+  --app-glow-reach: 280px; /* how far down the glow fades */
+  --app-t-hero: 40px; /* the one hero figure */
+  --app-lh-hero: 44px; /*  */
+  --app-w-hero: 400; /*  */
+  --app-t-title: 24px; /* a screen title */
+  --app-lh-title: 30px; /*  */
+  --app-w-title: 400; /*  */
+  --app-t-head: 17px; /* a panel head */
+  --app-lh-head: 22px; /*  */
+  --app-w-head: 600; /* weight does the hierarchy */
+  --app-t-body: 15px; /* names and figures in rows */
+  --app-lh-body: 20px; /*  */
+  --app-w-body: 500; /* names */
+  --app-t-label: 13px; /* labels, captions, the tab bar's words */
+  --app-lh-label: 18px; /*  */
+  --app-w-label: 400; /*  */
+  --app-t-entry: 56px; /* the amount typed in Move money, the one size above the hero */
+  --app-lh-entry: 60px; /*  */
+  --app-w-figure: 400; /* figures are regular */
+  --app-w-strong: 600; /* the heaviest weight */
+  --app-cents: var(--app-t-title); /* cents a step down, no sixth size */
+  --app-track-hero: -0.01em; /* the hero figure's tracking */
+  --app-numerals: tabular-nums; /* figures are tabular */
+  --app-sp-1: 4px; /* 4-point grid */
+  --app-sp-2: 8px; /*  */
+  --app-sp-3: 12px; /*  */
+  --app-sp-4: 16px; /*  */
+  --app-sp-5: 24px; /*  */
+  --app-sp-6: 32px; /*  */
+  --app-sp-7: 48px; /*  */
+  --app-margin-phone: 16px; /* the page margin on a phone */
+  --app-margin-laptop: 32px; /* the page margin on a laptop */
+  --app-gap-panel: 8px; /* between panels */
+  --app-pad: 16px; /* inside a panel: = the phone margin, so rows line up with the page edge */
+  --app-content-max: 1376px; /* 1440 less two laptop margins */
+  --app-row-1: 52px; /* a one-line row */
+  --app-row-2: 60px; /* a two-line row */
+  --app-row-card: 64px; /* a card row */
+  --app-row-receipt: 40px; /* a receipt line */
+  --app-row-head: 48px; /* a panel's head */
+  --app-key-h: 44px; /* a key: 44 on a phone, 40 on a laptop */
+  --app-chip-h: 28px; /* a chip, drawn; its hit band is --app-hit */
+  --app-field-h: 44px; /* = the key, so a field and a key sit level */
+  --app-icon-key: 44px; /* an icon-only key */
+  --app-action-disc: 44px; /* a quick action's disc */
+  --app-avatar: 32px; /* drawn; its hit is --app-hit */
+  --app-topbar-phone: 56px; /* the phone's top bar */
+  --app-topbar-laptop: 56px; /* the laptop's top bar */
+  --app-testbar-h: 28px; /* the TEST bar */
+  --app-tabbar-h: 64px; /* the floating tab bar */
+  --app-tabbar-inset: 12px; /* the tab bar's distance from the screen's sides and foot */
+  --app-sheet-w: 480px; /* Move money on a laptop */
+  --app-r-panel: 12px; /* a panel */
+  --app-r-sheet: 16px; /* a sheet's top corners */
+  --app-r-tile: 8px; /* a tile */
+  --app-r-chip: 6px; /* a chip */
+  --app-r-app-key: var(--app-r-key); /* a key */
+  --app-r-field: 8px; /* a field */
+  --app-r-round: 999px; /* the tab bar, avatars, discs, tags */
+  --app-r-card: 14px; /* the metal wallet card */
+  --app-hairline: 1px; /* rows are divided, never boxed */
+  --app-rim: color-mix(in srgb, var(--app-text-1) 6%, transparent); /* a panel's lit top edge */
+  --app-rim-hi: color-mix(in srgb, var(--app-text-1) 10%, transparent); /* the same on floating things */
+  --app-edge: color-mix(
+    in srgb,
+    var(--app-text-1) 3.5%,
+    transparent
+  ); /* a panel's side, so it parts from the page without a drawn border */
+  --app-shade: color-mix(in srgb, var(--app-page) 55%, transparent); /* contact shadow */
+  --app-shade-2: color-mix(in srgb, var(--app-page) 80%, transparent); /* cast shadow */
+  --app-e0: var(--app-page); /* depth 0: the page */
+  --app-e1: var(--app-panel); /* depth 1: panels */
+  --app-e2: var(--app-raised); /* depth 2: keys, chips, the chosen tab */
+  --app-e3: var(--app-raised); /* depth 3: sheets, menus, the tab bar */
+  --app-e1-depth:
+    inset 0 1px 0 var(--app-rim), 0 0 0 1px var(--app-edge), 0 1px 2px var(--app-shade), 0 12px 28px -18px var(--app-shade-2); /* a panel */
+  --app-e2-depth: inset 0 1px 0 var(--app-rim-hi), 0 1px 2px var(--app-shade); /* a key or disc: its top edge only */
+  --app-e3-depth:
+    inset 0 1px 0 var(--app-rim-hi), 0 0 0 1px var(--app-edge), 0 8px 16px -6px var(--app-shade), 0 28px 56px -12px var(--app-shade-2); /* floating */
+  --app-e-sunk: inset 0 1px 2px var(--app-shade), inset 0 0 0 1px var(--app-edge); /* a field, and a pressed thing */
+  --app-metal: color-mix(in srgb, var(--app-page) 42%, var(--app-panel)); /* darker than a panel; flat, no sheen */
+  --app-metal-cut: color-mix(in srgb, var(--app-page) 60%, transparent); /* the engraving's floor */
+  --app-metal-lip: color-mix(in srgb, var(--app-text-1) 9%, transparent); /* the engraving's lit lower lip */
+  --app-ease: cubic-bezier(0.2, 0.8, 0.2, 1); /* the desk's curve */
+  --app-m-quick: 120ms; /* hover, press */
+  --app-m-tab: 150ms; /* tab and chip selection */
+  --app-m-swap: 320ms; /* one view replacing another */
+  --app-m-sheet: 240ms; /* a sheet arriving */
+  --app-m-flash: 600ms; /* a live figure's flash */
+  --app-press: 0.98; /* a pressed key */
+  --app-press-row: 0.995; /* a pressed row */
+  --app-nudge: 2px; /* a row's chevron toward where it goes */
+
+  --app-ic: 20px; /* an icon */
+  --app-ic-s: 16px; /* a small icon */
+  --app-mark: 32px; /* a coin mark or a row's lead disc */
+  --app-mark-l: 40px; /* the coin page's mark */
+  --app-mark-s: 28px; /* a table's coin mark, a small icon key */
+  --app-avatar-l: 64px; /* a large avatar */
+  --app-dot: 6px; /* a status or TEST dot */
+  --app-dot-news: 7px; /* the bell's news dot */
+  --app-bar-thin: 4px; /* a progress track, a meter, a sheet's grab */
+  --app-bar-split: 6px; /* the proportion bar */
+  --app-tag-h: 20px; /* a tag */
+  --app-act-h: 84px; /* a quick action's cell */
+  --app-chart-h: 136px; /* the chart on a phone */
+  --app-chart-h-l: 262px; /* the chart on a laptop */
+  --app-bars-h: 28px; /* P&L bars on a phone */
+  --app-bars-h-l: 72px; /* P&L bars on a laptop */
+  --app-metal-h: 196px; /* the metal card on a phone */
+  --app-metal-h-l: 212px; /* the metal card on a laptop */
+  --app-done-mark: 56px; /* the receipt's mark */
+  --app-caret-h: 44px; /* the typed amount's caret */
+  --app-seg-h: 38px; /* a segmented control's button */
+  --app-palette-w: 560px; /* the Ctrl K palette */
+  --app-palette-row: 52px; /* the palette's search line */
+  --app-brand-h: 40px; /* the laptop bar's brand box */
+  --app-r-mark: 2px; /* a grab, a legend chip, a track segment */
+  --app-r-bar: 1px; /* a P&L bar */
+  --app-ring-page: 0 0 0 2px var(--app-page); /* the news dot's ring */
+  --app-hair-inset: inset 0 0 0 var(--app-hairline) var(--app-line); /* a field's drawn edge */
+  --app-hair-inset-2: inset 0 0 0 var(--app-hairline) var(--app-line-2); /* a tag's or quiet key's drawn edge */
+  --app-hair-inset-rim: inset 0 0 0 var(--app-hairline) var(--app-rim-hi); /* an avatar's or coin mark's edge */
+  --app-hair-inset-control: inset 0 0 0 var(--app-hairline) var(--app-control-rim); /* a line key, hovered */
+  --app-hair-inset-warn: inset 0 0 0 var(--app-hairline) color-mix(in srgb, var(--app-warn) 45%, transparent); /* the TEST tag's edge */
+  --app-chosen-rim: inset 0 0 0 var(--app-hairline) color-mix(in srgb, var(--app-key) 28%, transparent); /* the chosen chip's pill edge */
+  --app-screen: 100vh; /* the shell fills the screen */
+  --app-sheet-gap: 96px; /* the room a laptop sheet leaves above and below */
+  --app-ring-wait: inset 0 0 0 1.5px var(--app-text-2); /* a waiting status: a hollow grey dot */
+  --app-m-live: 2000ms; /* a live status dot's pulse */
+  --app-m-caret: 1100ms; /* the typed amount's caret blink */
+  --app-m-track: 2400ms; /* an arrival stage filling */
+}
+
+@media (min-width: 1024px) {
+  [data-system='app'] {
+    --app-key-h: 40px; /* a key: 44 on a phone, 40 on a laptop */
+    --app-field-h: 40px; /* = the key, so a field and a key sit level */
+    --app-icon-key: 40px; /* an icon-only key */
+    --app-action-disc: 40px; /* a quick action's disc */
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-system='app'] {
+    --app-m-quick: 0ms; /* reduced motion */
+    --app-m-tab: 0ms; /* reduced motion */
+    --app-m-swap: 0ms; /* reduced motion */
+    --app-m-sheet: 0ms; /* reduced motion */
+    --app-m-flash: 0ms; /* reduced motion */
+    --app-m-live: 0ms; /* reduced motion */
+    --app-m-caret: 0ms; /* reduced motion */
+    --app-m-track: 0ms; /* reduced motion */
+    --app-press: 1; /* reduced motion */
+    --app-press-row: 1; /* reduced motion */
+    --app-nudge: 0px; /* reduced motion */
+  }
+}
