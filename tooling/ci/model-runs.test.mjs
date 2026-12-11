@@ -26,11 +26,7 @@ const RUNS = {
     'broken-nosigner-closes-held',
     'before-14191-shallow-settle',
   ],
-  'services/svc-trade/model/check.sh': [
-    'broken-sweep-skips-unpaid',
-    'broken-sweep-skips-held-closes',
-    'broken-amend-retry-reposts',
-  ],
+  'services/svc-trade/model/check.sh': ['broken-sweep-skips-unpaid', 'broken-sweep-skips-held-closes', 'broken-amend-retry-reposts'],
 };
 
 for (const [check, runs] of Object.entries(RUNS)) {

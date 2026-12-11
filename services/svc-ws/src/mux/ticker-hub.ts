@@ -290,8 +290,7 @@ export class TickerHub {
     this.#subscriptions.delete(sub);
     try {
       sub.sink.close(code, reason);
-    } catch {
-    }
+    } catch {}
     if (this.#subscriptions.size === 0) this.#forgetAll();
   }
 

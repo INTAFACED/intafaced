@@ -138,8 +138,7 @@ export function EditorRoom({ paper }: { paper: boolean }) {
     setState(next);
     try {
       localStorage.setItem(EDITOR_KEY, JSON.stringify(next));
-    } catch {
-    }
+    } catch {}
   }
   const toggle = (list: number[], n: number) => (list.includes(n) ? list.filter((x) => x !== n) : [...list, n].sort((a, b) => a - b));
   const hidden = new Set<number>();

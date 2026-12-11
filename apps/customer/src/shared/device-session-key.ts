@@ -27,8 +27,7 @@ function dropPrefixed(store: KeyStore): void {
 function dropStoredKeys(): void {
   try {
     if (typeof window !== 'undefined') dropPrefixed(window.sessionStorage);
-  } catch {
-  }
+  } catch {}
 }
 
 let box: KeyStore | null = null;

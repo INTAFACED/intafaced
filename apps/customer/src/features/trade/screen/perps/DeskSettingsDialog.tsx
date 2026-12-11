@@ -24,6 +24,7 @@ import { ChartSettingsPage, type ChartPage } from './DeskChartSettings';
 import { withDeskReset } from './desk-reset';
 import { CheckRow, OverlaySelect, ResetKey, SwitchRow } from './overlay-parts';
 import { DailyLossRule } from '../../risk/DailyLossParts';
+import { LossCooldownRule } from '../../risk/CooldownParts';
 import { dailyLossCopy } from '../../risk/daily-loss-copy';
 import { SocialAccountPage, SocialPrivacyPage } from './DeskSocial';
 
@@ -150,7 +151,10 @@ function DailyLossPage({ owner }: { owner: string | null }) {
   return (
     <div data-testid="perps-settings-daily-loss">
       {owner ? (
-        <DailyLossRule owner={owner} />
+        <>
+          <DailyLossRule owner={owner} />
+          <LossCooldownRule owner={owner} />
+        </>
       ) : (
         <p className="lo-disclosure" data-testid="daily-loss-connect">
           {t('connect')}

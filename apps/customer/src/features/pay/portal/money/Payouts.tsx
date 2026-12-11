@@ -409,8 +409,7 @@ export function PayoutDetailView({
           const overLimit = waitingToSend && maySend && left !== null && overRemaining(s.net, left);
           const action =
             state === 'ready' || (state === 'failed' && PAYOUT_RETRY_ENABLED) || (waitingToSend && maySend && !overLimit)
-              ?
-                (() => {
+              ? (() => {
                   const link = (
                     <LinkButton tone="primary" href={`/pay/payouts/new?settlement=${encodeURIComponent(s.id)}`}>
                       {t(state === 'failed' ? 'pdoRetry' : waitingToSend ? 'pdoSend' : 'pdoRequest')}

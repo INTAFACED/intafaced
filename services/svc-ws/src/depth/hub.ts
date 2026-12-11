@@ -569,8 +569,7 @@ export class DepthHub {
     this.#subscriptions.delete(sub);
     try {
       sub.sink.close(code, reason);
-    } catch {
-    }
+    } catch {}
     this.#forgetIdleBook(sub.marketId);
   }
 

@@ -15,8 +15,7 @@ function sink() {
     send(frame: string) {
       sent.push(frame);
     },
-    close() {
-    },
+    close() {},
   };
 }
 

@@ -96,8 +96,7 @@ function descendants(rootPid) {
           queue.push(n);
         }
       }
-    } catch {
-    }
+    } catch {}
   }
   return pids;
 }
@@ -109,8 +108,7 @@ function stopSpawned(child) {
   } catch {
     try {
       child.kill('SIGTERM');
-    } catch {
-    }
+    } catch {}
   }
 }
 
@@ -236,8 +234,7 @@ async function main() {
       } catch {
         try {
           child.kill('SIGKILL');
-        } catch {
-        }
+        } catch {}
       }
     }, 5_000);
     killer.unref?.();

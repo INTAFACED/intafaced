@@ -99,8 +99,7 @@ export function openingStop(owner: string, position: VenuePosition, restingStop:
   if (restingStop === null) return null;
   try {
     store?.setItem(OPENING_STOPS, JSON.stringify({ ...all, [key]: restingStop }));
-  } catch {
-  }
+  } catch {}
   return restingStop;
 }
 

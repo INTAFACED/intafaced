@@ -16,8 +16,7 @@ export interface AffiliateAccruePort {
 }
 
 export class NoopAffiliateAccrue implements AffiliateAccruePort {
-  async accrueTradeFee(): Promise<void> {
-  }
+  async accrueTradeFee(): Promise<void> {}
 }
 
 export type AffiliateLegsAfterFillInput = {
@@ -56,8 +55,7 @@ export async function fireAffiliateAccrue(port: AffiliateAccruePort, legs: reado
   for (const leg of legs) {
     try {
       await port.accrueTradeFee(leg);
-    } catch {
-    }
+    } catch {}
   }
 }
 

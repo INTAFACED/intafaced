@@ -85,8 +85,7 @@ function keepOpen(userId: string | null, open: OpenSend | null) {
   try {
     if (open?.unanswered) sessionStorage.setItem(openKey(userId), JSON.stringify(open));
     else sessionStorage.removeItem(openKey(userId));
-  } catch {
-  }
+  } catch {}
 }
 
 interface OpenOut {
@@ -129,8 +128,7 @@ function keepOut(userId: string | null, open: OpenOut | null) {
   try {
     if (open) sessionStorage.setItem(outKey(userId), JSON.stringify(open));
     else sessionStorage.removeItem(outKey(userId));
-  } catch {
-  }
+  } catch {}
 }
 
 function DestinationNote({ place, t }: { place: DestinationRead; t: Copy }) {

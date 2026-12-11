@@ -108,15 +108,7 @@ function WithdrawalAllowances({ userId, reading }: { userId: string; reading: st
   );
 }
 
-export function AccountLimits({
-  userId,
-  founderId,
-  readOnly = null,
-}: {
-  userId: string;
-  founderId: string;
-  readOnly?: string | null;
-}) {
+export function AccountLimits({ userId, founderId, readOnly = null }: { userId: string; founderId: string; readOnly?: string | null }) {
   const id = userId.toLowerCase();
   const [state, setState] = useState<AccountLimitsState | null | undefined>(undefined);
   const [history, setHistory] = useState<AccountLimitResult[] | null>([]);

@@ -55,8 +55,7 @@ async function send(body: Record<string, unknown>): Promise<Outcome & { data?: R
     if (typeof json.code === 'string') {
       return { ok: false, refusal: { title: 'Nothing was sent', body: 'The founder console refused the request.', code: json.code } };
     }
-  } catch {
-  }
+  } catch {}
   return {
     ok: false,
     refusal: {
