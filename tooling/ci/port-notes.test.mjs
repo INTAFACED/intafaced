@@ -1,11 +1,3 @@
-/**
- * Every crate's port notes (`crates/<service>/PORT.md`) end in a `## Slices` list that the garden can read: lines
- * "- `<name>` (after `<name>`, ...): <its calls>", each slice named once, each `after` naming a slice listed above it.
- * The garden opens one item per line from main's copy, and stops at the first list that does not read, so a slice
- * PR that adds a second line for its slice instead of editing the first (#10037 did) leaves the whole service stuck.
- * This catches it on the PR. The reader is project-state's `tooling/garden/shape.mjs` `portSlices`, kept identical.
- * No network. Run: node --test tooling/ci/port-notes.test.mjs
- */
 import assert from 'node:assert/strict';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -13,7 +5,6 @@ import { test } from 'node:test';
 
 const NAME = '[a-z0-9][a-z0-9-]*';
 
-/** The garden's reader: `{ slices }`, or `{ error }` naming what does not read. */
 export function portSlices(text) {
   const sec = /^## Slices[ \t]*$([\s\S]*?)(?=^## |(?![\s\S]))/m.exec(text ?? '')?.[1];
   if (sec == null) return { error: 'no `## Slices` section' };

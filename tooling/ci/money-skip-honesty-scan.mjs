@@ -1,22 +1,4 @@
 #!/usr/bin/env node
-/**
- * MONEY SKIP HONESTY — D26-P2-13 seal.
- *
- * Skip-honesty-scan already forbids *new private probes* repo-wide. That is
- * necessary and not sufficient for money: a money suite can still grow a new
- * conditional skip (or a hard `it.skip`) that looks like coverage in turbo's
- * "N successful" line, without ever opening a private connection the other
- * gate knows how to see.
- *
- * This gate freezes the inventory of money-path skips forever:
- *
- *   · every skip under MONEY_PATH_ROOTS must be registered, or deleted
- *   · every register row must still skip (or the row is deleted)
- *   · private-probe rows must stay coupled to unreported-suites PRIVATE_PROBE
- *   · infra-journalled rows must still call a sanctioned probe
- *
- * Exit 0 = inventory matches the tree. Exit 1 = register or delete.
- */
 import { readdirSync, readFileSync, statSync, existsSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { MONEY_PATH_ROOTS, MONEY_SKIP_REGISTER } from './money-skip-inventory.mjs';
@@ -57,7 +39,6 @@ const PRIVATE_PROBE_SHAPES = [
   { re: /\bconnect\s*\(\s*\{[^}]*servers\s*:/, what: 'its own NATS connection' },
 ];
 
-/** Strip line + block comments so a probe name in a comment cannot fake honesty. */
 function stripComments(src) {
   return src.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:])\/\/.*$/gm, '$1');
 }
@@ -100,7 +81,6 @@ function privateProbeWhat(content) {
   return null;
 }
 
-// ── Discovery ──────────────────────────────────────────────────────────────
 const rooted = MONEY_PATH_ROOTS.filter((r) => existsSync(join(ROOT, r)));
 if (rooted.length === 0) {
   console.error('\n✖ MONEY SKIP HONESTY FAILED — no money-path roots found under this checkout\n');
@@ -113,7 +93,6 @@ if (rooted.length === 0) {
 /** @type {string[]} */
 const files = [];
 for (const r of rooted) walk(join(ROOT, r), files);
-// Paid rows only warn (owner decision 2026-10-27), so roots that hold no test file must refuse on their own.
 if (files.length === 0) {
   console.error('\n✖ MONEY SKIP HONESTY FAILED — the money-path roots hold no test file. A seal that walks nothing is not a seal.\n');
   process.exit(1);
@@ -138,11 +117,9 @@ const unreportedPrivate = new Set(UNREPORTED_PRIVATE.map((e) => e.file));
 
 /** @type {string[]} */
 const problems = [];
-/** Rows whose skip is gone: debt paid. They warn so a fix never needs a gate PR (owner decision 2026-10-27). */
 /** @type {string[]} */
 const paid = [];
 
-// Growth: skip not on register.
 for (const rel of skipping.keys()) {
   if (!register.has(rel)) {
     problems.push(
@@ -152,7 +129,6 @@ for (const rel of skipping.keys()) {
   }
 }
 
-// Stale / misclassified rows.
 for (const entry of MONEY_SKIP_REGISTER) {
   const full = join(ROOT, entry.file);
   if (!existsSync(full)) {
@@ -208,7 +184,6 @@ for (const entry of MONEY_SKIP_REGISTER) {
   }
 }
 
-// Money files on unreported PRIVATE_PROBE must also be on this inventory as private-probe.
 for (const e of UNREPORTED_PRIVATE) {
   if (!e.file.startsWith('services/svc-') && !e.file.startsWith('packages/ledger-client/')) continue;
   const underMoney = MONEY_PATH_ROOTS.some((r) => e.file === r || e.file.startsWith(r + '/'));

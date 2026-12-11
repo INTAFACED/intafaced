@@ -1,5 +1,3 @@
-// The test guard on a restore (project-state#4594): a test file main deleted lately comes back with its cases unnamed,
-// and a case the restore adds beyond them still needs its `Catches:` line.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
@@ -13,7 +11,6 @@ const SCRIPT = join(dirname(fileURLToPath(import.meta.url)), 'test-delta.mjs');
 const ENV = Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('GIT_') && k !== 'GITHUB_ACTIONS'));
 const CASES = "import { it } from 'vitest';\nit('pays once', () => {});\nit('refuses a second send', () => {});\n";
 
-/** A repository whose main held `src/pay.test.ts` and deleted it (at `date`); runs the guard on `files` against main. */
 function restore(files, date) {
   const dir = mkdtempSync(join(tmpdir(), 'test-delta-'));
   const git = (...a) => execFileSync('git', a, { cwd: dir, env: ENV, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });

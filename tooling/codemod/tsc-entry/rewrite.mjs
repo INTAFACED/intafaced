@@ -1,8 +1,4 @@
 #!/usr/bin/env node
-// Rewrites every package.json script that runs tsc itself (`tsc -p tsconfig.json`, `tsc --noEmit && vite build`) to run
-// tooling/scripts/tsc.mjs instead, which runs tsrs off CI and tsc in CI (INTAFACED/project-state#3609). Only the script
-// strings change; the rest of each file is kept byte for byte. `--check` prints the scripts it would change and exits 1
-// if there are any. tooling/scripts/tsc.test.mjs fails on a new one.
 import { execFileSync } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
@@ -11,7 +7,6 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 const REPO = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
 const BARE = /(^|[\s&|;(])(?:npx |pnpm exec )?tsc(?=\s|$)/g;
 
-/** The script with each bare tsc replaced by the one entry, reached from `dir` (the package's folder, repo-relative). */
 export function rewrite(script, dir) {
   const entry = relative(join(REPO, dir), join(REPO, 'tooling', 'scripts', 'tsc.mjs'));
   return script.replace(BARE, `$1node ${entry}`);
