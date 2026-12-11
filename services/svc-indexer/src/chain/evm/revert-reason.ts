@@ -26,11 +26,7 @@ export const TRACE_NOT_READ = 'indexer.trace_unavailable';
 
 export const REASON_MAX_CHARS = 256;
 
-/**
- * External: A chain-supplied reason made safe to store and show. The message is attacker-chosen: a NUL byte would make Postgres
- * refuse the row and hold the block back forever, so control characters become spaces, a lone surrogate becomes U+FFFD
- * and the length is capped. `null` when nothing readable is left.
- */
+/** External: Postgres refuses text holding a NUL byte. */
 export function storableReason(text: string): string | null {
   const clean = text
     .replace(/[\u0000-\u001f\u007f]/g, ' ')

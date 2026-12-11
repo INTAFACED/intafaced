@@ -319,7 +319,11 @@ export default function PayYourself({
 
       <section aria-label={t('payTitle')} data-testid="pay-yourself" className="lt-stack">
         <h2>{t('payTitle')}</h2>
-        {!s ? (
+        {!s && summary.failure ? (
+          <p data-testid="pay-yourself-unread">
+            {t('payUnread')} <RefusalReference code={summary.failure.code ?? summary.failure.reason} />
+          </p>
+        ) : !s ? (
           <p className="lt-hint">{t('partReading')}</p>
         ) : !payIn ? (
           <p data-testid="pay-in-unset">{t('payInUnset')}</p>

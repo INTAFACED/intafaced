@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { builtinModules } from 'node:module';
 
 const BUILTIN = new Set(builtinModules);
-// External: Only `node:` names: a bare `events` or `buffer` in a browser app resolves to an npm polyfill with its own top-level code.
+// External: A bare `events` or `buffer` in a browser app resolves to an npm polyfill.
 const isBuiltin = (spec) => spec.startsWith('node:') && (BUILTIN.has(spec) || BUILTIN.has(spec.slice(5).split('/')[0]));
 
 let cache = null;

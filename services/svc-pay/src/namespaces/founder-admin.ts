@@ -189,7 +189,7 @@ export function createFounderAdminRouter(founderAuthority: FounderAuthority, mou
         ? { withdrawalApprovals: createWithdrawalApprovalFounderRouter({ founderAuthority, ...withdrawalApprovals }) }
         : {}),
       ...(allowlist ? { allowlist: createAllowlistFounderRouter({ founderAuthority, ...allowlist }) } : {}),
-      // External: W15 operator notes. A router cannot be merged beside this one (tRPC rejects a second `founderAdmin`), so it is mounted here.
+      // External: tRPC rejects a second `founderAdmin` router, so this one cannot be merged beside it.
       ops,
       merchants: router({
         list: mountRecord(

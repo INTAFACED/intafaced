@@ -2779,7 +2779,12 @@ import {
   TRADE_BOTS_GRID_LIST,
 } from './trade-bots-procedures.js';
 
-import { TRADE_BUILDER_ACCOUNT_MODE } from './trade-builder-mode-procedures.js';
+import {
+  TRADE_BUILDER_ACCOUNT_MODE,
+  TRADE_BUILDER_RECOVERY,
+  TRADE_BUILDER_RECOVERY_RECORD,
+  TRADE_BUILDER_RECOVERY_WITHDRAW,
+} from './trade-builder-mode-procedures.js';
 
 import { TRADE_COIN_FACTS } from './trade-coin-facts-procedures.js';
 
@@ -2793,6 +2798,8 @@ import {
   TRADE_CONVERT_QUOTE,
   TRADE_CONVERT_ACCEPT,
 } from './trade-convert-procedures.js';
+
+import { COOL_DOWN_GET, COOL_DOWN_SET, COOL_DOWN_OFF } from './trade-cool-down-procedures.js';
 
 import { COPY_MY_COPY_FEES } from './trade-copy-procedures.js';
 
@@ -5790,7 +5797,12 @@ const part_trade_bots_procedures: readonly ProcedureRecord[] = [
   TRADE_BOTS_GRID_LIST,
 ];
 
-const part_trade_builder_mode_procedures: readonly ProcedureRecord[] = [TRADE_BUILDER_ACCOUNT_MODE];
+const part_trade_builder_mode_procedures: readonly ProcedureRecord[] = [
+  TRADE_BUILDER_ACCOUNT_MODE,
+  TRADE_BUILDER_RECOVERY,
+  TRADE_BUILDER_RECOVERY_RECORD,
+  TRADE_BUILDER_RECOVERY_WITHDRAW,
+];
 
 const part_trade_coin_facts_procedures: readonly ProcedureRecord[] = [TRADE_COIN_FACTS];
 
@@ -5804,6 +5816,8 @@ const part_trade_convert_procedures: readonly ProcedureRecord[] = [
   TRADE_CONVERT_QUOTE,
   TRADE_CONVERT_ACCEPT,
 ];
+
+const part_trade_cool_down_procedures: readonly ProcedureRecord[] = [COOL_DOWN_GET, COOL_DOWN_SET, COOL_DOWN_OFF];
 
 const part_trade_copy_procedures: readonly ProcedureRecord[] = [COPY_MY_COPY_FEES];
 
@@ -6290,6 +6304,7 @@ export const CONTRACT_PROCEDURES: readonly ProcedureRecord[] = [
   ...part_trade_builder_mode_procedures,
   ...part_trade_coin_facts_procedures,
   ...part_trade_convert_procedures,
+  ...part_trade_cool_down_procedures,
   ...part_trade_copy_procedures,
   ...part_trade_copy_records,
   ...part_trade_daily_loss_procedures,

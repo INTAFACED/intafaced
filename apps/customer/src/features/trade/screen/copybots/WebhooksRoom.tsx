@@ -6,9 +6,9 @@ import { venueApi } from '../../venue-api';
 import { createVenueWalletApi } from '../../../protocol';
 import { createRoomApi, type SignalWebhook } from './api';
 import { roomCopy } from './copy';
-import { Badge, EmptyState, Page, PageSection, Table, type TableColumn } from './kit';
+import { Badge, EmptyState, liveRows, Page, PageSection, Table, type TableColumn } from './kit';
 import { useLive } from './live';
-import { Freshness, InfoNote, RefusalNote } from './parts';
+import { Freshness, InfoNote } from './parts';
 import { roomRefusal } from './refusals';
 
 const webhookAddress = (origin: string, path: string) => origin + path;
@@ -99,13 +99,11 @@ export function WebhooksRoom() {
               </InfoNote>
             ) : null}
             <Table
+              {...liveRows(hooks)}
               label={t('Webhooks')}
               columns={columns}
               rows={hooks.data ?? []}
               getRowId={(w) => w.webhookId}
-              status={hooks.status === 'loading' ? 'loading' : hooks.status === 'error' ? 'error' : 'ready'}
-              onRetry={hooks.reload}
-              errorState={hooks.failure ? <RefusalNote failure={hooks.failure} retry={hooks.reload} /> : undefined}
               emptyState={<EmptyState title={t('You have no webhooks')} reason={t('Make one for the market your alert watches.')} />}
               scroll
             />

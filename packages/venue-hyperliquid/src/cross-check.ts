@@ -83,9 +83,7 @@ export async function assertSigningAgrees(built: CrossCheckInput): Promise<void>
   const theirFields = JSON.stringify(libraryTypes[user.primaryType]);
   if (ourFields !== theirFields) throw new SigningCrossCheckError(`${user.primaryType} fields ${ourFields} against ${theirFields}`);
 
-  // External: The library builds the typed data inside its signer, so a wallet that only records what it was asked to sign
-  // captures it. No key is involved. The two are compared field by field: viem's own hasher refuses a type name with a
-  // colon, and hashing the capture with our encoder would not be a second opinion.
+  // External: viem's own typed-data hasher refuses a type name with a colon.
   type Captured = { domain: unknown; types: Record<string, unknown>; primaryType: string; message: Record<string, unknown> };
   const box: { captured: Captured | null } = { captured: null };
   await signUserSignedAction({

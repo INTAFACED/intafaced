@@ -22,10 +22,7 @@ export function assertLocalTestBuildAllowed(mode: string, env: Record<string, st
 
 const FONT_FILE = /\.(woff2?|ttf|otf)$/i;
 
-/**
- * External: Keep font files as real files instead of data: URIs. The Docker image's nginx CSP sets `font-src 'self'`, which blocks
- * data: fonts. Returning undefined keeps Vite's default inline limit for every other asset.
- */
+/** External: The Docker image's nginx CSP sets `font-src 'self'`, which blocks data: font URIs. */
 export function assetsInlineLimit(filePath: string): boolean | undefined {
   return FONT_FILE.test(filePath) ? false : undefined;
 }
