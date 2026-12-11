@@ -1,11 +1,3 @@
-//! LOCAL TEST: a stand-in's own record of what it carried (`cash-out/rail-records.ts`): the payout stand-in's payouts
-//! and take-backs (`BANK_PAYOUT_SIM_RECORDS_DIR`) and the payroll stand-in's credits and reversals
-//! (`BANK_PAYROLL_SIM_RECORDS_DIR`), so the stack's outside source says what a TEST rail holds in the stand-in's words,
-//! never by reading the ledger back. One append-only JSONL file per rail in the stack's folder, a line
-//! `{"label":"TEST","rail","key","direction","assetId"[,"ref"],"amount","at"}`; `key` is the movement's business key: the
-//! same key with the same facts writes nothing new, and with other facts refuses before anything is written. A line
-//! counts once its newline is written; a torn last line is cut off by the next write. Writers share the folder's `.lock`.
-
 use std::fs::{self, OpenOptions};
 use std::io::{ErrorKind, Read, Write};
 use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};

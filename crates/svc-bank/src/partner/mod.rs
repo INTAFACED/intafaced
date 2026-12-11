@@ -1,21 +1,3 @@
-//! Slice `partner` (`PORT.md`): the TEST partner bank and everything the slice serves from it, as
-//! `services/svc-bank/src/partner/` composes it.
-//!
-//! At launch a person's bank money is held by a partner bank and INTAFACED's ledger posts nothing for it
-//! (`docs/adr/2026-11-10-launch-money-model.md`). No partner is named yet, so a dev or test stack stands one in,
-//! labelled TEST (`BANK_TEST_PARTNER=test`; refused at boot elsewhere): this module. It holds no money: its book is
-//! TEST figures in this process only, and a restart empties it and puts every switch back off.
-//!
-//! - [`TestPartner`]: the switches (`switches`), the book (one owner of what the partner holds), its moves, payments,
-//!   fundings and pay-ins, the purchase and direct-debit desks (`desks`) and the compliance record (`compliance`).
-//! - [`custody`]: who holds each person's money, and the guarded partner every move goes through: the operator's
-//!   partner stop, then svc-ledger's posting freeze, each refusal counted for the desk.
-//! - [`router`]: `testPartner.*` and `convertCash.*` (`cash_leg`); [`record`]: the loopback `/test-partner/*` doors;
-//!   [`usage_payment`]: `POST /internal/agents/usage-payment`; [`pay_in`]: the TEST USDC pay-in and its chain poll.
-//!
-//! Every switch, move and figure is per person, as the TypeScript keeps them. One lock guards the whole book: each
-//! operation the TypeScript makes in one synchronous step (a debit, its credit and its record) is one step here too.
-
 pub mod cash_leg;
 pub mod compliance;
 pub mod custody;
@@ -54,7 +36,6 @@ pub const PAY_INS_OWNER: &str = "partner:incoming-payments";
 pub const FEES_OWNER: &str = "partner:fees";
 pub const CARD_HOLDS_OWNER: &str = "partner:card-holds";
 pub const CARD_NETWORK_OWNER: &str = "partner:card-network";
-/// The operator's id for the TEST partner in `bank.partner_stops` (`TEST_PARTNER_ID`).
 pub const PARTNER_ID: &str = "test-partner";
 pub const CLOSURE_PAYOUT_KEY: &str = "bank.closure.payout:";
 pub const REFUSED_OUTSIDE_DEV_TEST: &str = "BANK_TEST_PARTNER=test is the TEST partner bank and ramp: it holds no money and stands in for no real partner; it runs only with APP_ENV exactly dev or test.";
@@ -1183,15 +1164,10 @@ impl State {
         }
     }
 
-    /// `cardFunds.available`: what the person's main account in `asset_id` holds now, or `None` when the partner holds
-    /// no such account for them. The TEST card draws on it (`TestPartnerCardFunds`).
     pub fn card_available(&self, user_id: &str, asset_id: &str) -> Option<Amount> {
         self.book.holding(&AccountRef::main(user_id, asset_id))
     }
 
-    /// `cardFunds.move`: one card step as one move on the partner's book under `key`: a hold from the main balance into
-    /// the partner's card holds account, a release back, a capture on to its card network account, a refund back into
-    /// the main balance. Nothing when the amount is not above zero or the book already holds the key.
     pub fn card_move(
         &mut self,
         key: &str,
@@ -1237,7 +1213,6 @@ impl State {
 }
 
 impl TestPartner {
-    /// A fresh TEST partner: an empty book and every switch off.
     pub fn new() -> Result<TestPartner, String> {
         let uuid = service_kit::approvals::random_uuid()?;
         let boot: String = uuid
@@ -1281,8 +1256,6 @@ impl TestPartner {
     }
 }
 
-/// `moneyHeldBy`: `partner` when the TEST partner's custody switch is off for the person, else the custodial layer
-/// when it is on, else nobody.
 pub fn money_held_by(
     partner: Option<&TestPartner>,
     user_id: &str,

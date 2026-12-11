@@ -1,12 +1,3 @@
-//! The two-person approval a venue or founder door spends (`action-approval-consume.ts`, and `consumeVenueKill` in
-//! `router.ts`). Two names typed in a body are attribution at most: the door names an approval and its operation,
-//! binds them to the action (`matchingActionPayloadHash`) and its target, and svc-identity consumes it once
-//! (`service_kit::approvals`). Both people must be on the venue's operator list (`MATCHING_OPERATOR_IDS`), the
-//! typed operator must be the one identity recorded as asking, a distinct second person must have approved, and every
-//! action but the protective brakes needs identity's attestation that the two are founders.
-//!
-//! The rulebook publish spends one here; the `venue` and `operator` slices' doors spend theirs through the same call.
-
 use std::sync::Arc;
 
 use service_kit::approvals::{
@@ -39,7 +30,6 @@ pub trait Approvals: Send + Sync {
     fn consume(&self, input: &ConsumeInput<'_>) -> Result<Consumed, Refused>;
 }
 
-/// `unwiredApprovalConsumer()`: no `IDENTITY_URL`, so nothing is ever approved.
 pub struct Unwired;
 
 impl Approvals for Unwired {
@@ -52,8 +42,6 @@ impl Approvals for Unwired {
     }
 }
 
-/// `createIdentityApprovalClient(IDENTITY_URL, INTERNAL_SERVICE_SECRET, s2sKey)` for svc-matching: signed with
-/// svc-matching's own key when S2S gives it one (`tests/approval_keys.rs`), else with the shared secret.
 pub struct Identity(IdentityClient);
 
 impl Identity {
@@ -111,7 +99,6 @@ pub fn read_operator_id(raw: Option<&str>) -> Option<String> {
         .map(str::to_owned)
 }
 
-/// `operatorRefuse(null)`.
 pub fn operator_refuse() -> Reject {
     Reject::new(
         MISSING_OPERATOR,
@@ -119,7 +106,6 @@ pub fn operator_refuse() -> Reject {
     )
 }
 
-/// `dualControlRefuse(operatorId, confirmOperatorId)`: two distinct operator identities, or why not.
 pub fn dual_control_refuse(
     operator_id: Option<&str>,
     confirm_operator_id: Option<&str>,
@@ -161,7 +147,6 @@ pub struct Authorized {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Denied {
-    /// No operator named: 200, `accepted: false`, with the typed names.
     Refused {
         operator_id: Option<String>,
         confirm_operator_id: Option<String>,
@@ -175,7 +160,6 @@ pub enum Denied {
 }
 
 pub struct Spend<'a> {
-    /// The operator acting: the body's `operatorId`, or the founder principal's user id.
     pub operator_id: Option<&'a str>,
     pub confirm_typed: Option<&'a str>,
     pub approval_id: Option<&'a str>,
@@ -192,8 +176,6 @@ fn bad(code: &str, message: impl Into<String>) -> Denied {
     }
 }
 
-/// `consumeVenueKill(parsed, actionType, fields, targetId)`: in the TypeScript's order, the operator, the approval's
-/// ids, the operator list, the consume, then what identity answered.
 pub fn spend(
     approvals: &dyn Approvals,
     operator_ids: &[String],

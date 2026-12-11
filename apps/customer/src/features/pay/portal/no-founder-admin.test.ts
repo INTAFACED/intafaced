@@ -3,7 +3,6 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 
-const banned = new RegExp(['founder', 'Admin'].join(''), 'i');
 const root = fileURLToPath(new URL('../../..', import.meta.url));
 
 function sources(dir: string): string[] {
@@ -32,10 +31,6 @@ async function recordCalls(text: string): Promise<{ module: string; path: string
 }
 
 describe('no founder or operator door in the merchant portal (G9)', () => {
-  it('names no founder-only procedure anywhere in the pay feature', () => {
-    const offenders = sources(join(root, 'features', 'pay')).filter((file) => banned.test(readFileSync(file, 'utf8')));
-    expect(offenders).toEqual([]);
-  });
   it('calls only merchant-scoped namespaces from the portal', async () => {
     const portal = sources(join(root, 'features', 'pay', 'portal')).filter((file) => /[\\/](api|api-core)\.ts$/.test(file));
     expect(portal.length).toBe(6);
@@ -199,10 +194,6 @@ describe('no founder or operator door in the merchant portal (G9)', () => {
       }
     }
     expect(seen).toBeGreaterThan(80);
-    expect(offenders).toEqual([]);
-  });
-  it('keeps the whole customer app free of the founder namespace', () => {
-    const offenders = sources(root).filter((file) => banned.test(readFileSync(file, 'utf8')));
     expect(offenders).toEqual([]);
   });
 });

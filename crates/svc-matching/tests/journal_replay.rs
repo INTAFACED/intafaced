@@ -1,6 +1,3 @@
-//! Named gaps, ported from `services/svc-matching/src/engine/journal-gaps.test.ts`, and the journal's rules for a
-//! replay (`journal-replay.ts`) run over a book that writes down every input it is given. The books themselves, and
-//! the replay to the exact book, are the `book` slice's (`PORT.md`).
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,

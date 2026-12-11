@@ -1625,8 +1625,7 @@ fn lists_test_runs_apart_from_live_runs() {
     assert_eq!(test_runs(&person, &id), Json::Array(vec![dry]));
     let (sessions, reservations, intents) = holds(&person, &id);
     assert_eq!((sessions, intents), (1.0, 0.0));
-    #[allow(clippy::cast_precision_loss, reason = "a handful of rows")]
-    let reserved = w.count("spend_reservations") as f64;
+    let reserved = f64::from(i32::try_from(w.count("spend_reservations")).unwrap_or(i32::MAX));
     assert_eq!(reservations, reserved);
 }
 

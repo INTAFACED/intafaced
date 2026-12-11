@@ -1,11 +1,3 @@
-//! The withdrawal address store (`withdraw-destination.ts`, `UserWithdrawDestinationStore`): the legacy one-per-kind
-//! slot the off-ramp writes, and the customer's saved address book, with every shape check the TypeScript makes.
-//!
-//! A saved entry starts `pending` until the customer approves it (by an emailed link or from another signed-in device),
-//! then `cooling`: its cooling-off runs from the approval. Entries from before approvals existed, and the legacy slot, are
-//! `active`. The label is unique per customer (case-insensitive), the number of saved entries is the owner's
-//! `BANK_ADDRESS_BOOK_CAP`, and a rename never moves `updated_at` (the cooling clock).
-
 use postgres::{GenericClient, IsolationLevel, Row, Transaction};
 use service_kit::time::Instant;
 use sha3::{Digest, Keccak256};
@@ -593,8 +585,6 @@ pub fn rename(
     }
 }
 
-/// `UserWithdrawDestinationStore.remove`: `idempotency_key` replays the same removal; another entry under the same key
-/// refuses `bank.ramp_conflict`.
 pub fn remove(
     store: &Store,
     user_id: &str,

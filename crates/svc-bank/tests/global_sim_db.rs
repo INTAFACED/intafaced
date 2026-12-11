@@ -1,30 +1,3 @@
-//! Slice `global` with the TEST global-send stand-in the local stack runs, against the Rust door on a real Postgres.
-//! Ports the describe "with the TEST global-send stand-in the local stack runs (global-sim.ts, the bank profile
-//! catalogue)" of the TypeScript's `personal-pay/personal-pay.db.test.ts`, and `personal-pay/global-procedure-samples.test.ts`
-//! (each `global.*` record's samples sent through the door), each test named after the TypeScript test's words. Every
-//! TypeScript call there goes through the router, so every call here is a door call (`global.*`).
-//!
-//! The bank is wired as the TypeScript's `ready()` wires it: the stand-in's ports over the bank profile's catalogue
-//! (`tooling/profiles/test-owner-values/bank.json`, `BANK_GLOBAL_SIM_JSON`), that profile's send-field rules and proof
-//! limits, the suite's TEST payee controls and exchange allowance, and the custodial layer on so the ledger is posted to,
-//! as the TypeScript's `MemoryLedger` is. The ledger is a stand-in that books `bankTransfer` as svc-ledger does (once per
-//! key) and refuses too little money as `MemoryLedger` does; it can lose its answer after booking the next forward entry.
-//! A blank owner value the TypeScript passes as `''` is `None` here, as `index.ts` hands it in (`global::Settings`).
-//!
-//! What is not ported as the TypeScript checks it, and why:
-//! - `cause.blocker` (the corridor and payout refusals): the wire carries only `cause.code`. The blocker is checked on
-//!   the failed send's `failureBlocker`, which is what a caller can read, and on the refusal table.
-//! - The records' samples: the TypeScript mounts the global router over stub services, so each accepted sample answers
-//!   200. The Rust router calls the slice's functions directly and has no service seam to stub, so an accepted sample
-//!   here runs against the real slice over an empty database: it must pass the input check (never the 400 of a
-//!   malformed input) and either answer 200 or refuse with a code its record lists, at the status the record gives it
-//!   (the TypeScript's `PROCEDURE_REFUSALS_STRICT` check). Four accepted samples are refused by a code their record
-//!   does not list; each is the TypeScript service's own refusal, so they are pinned by name (`RECORD_GAPS`) as gaps in
-//!   the records, not in the port. The refused samples and the named refusals are as the TypeScript checks them.
-//! - The step-up refusal of an unconfirmed `global.send`: the router reads the person's space before the step-up gate,
-//!   as the TypeScript's does; its stub owns every space, so here the sample is sent from the person's own space.
-//!
-//! Without `TEST_DATABASE_URL` each test skips; with `REQUIRE_POSTGRES=1` it fails.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -337,7 +310,6 @@ fn partner_wiring() -> PartnerWiring {
     PartnerWiring {
         partner: Some(TestPartner::new().unwrap()),
         freeze: Box::new(Open),
-        // The custodial layer on: the send's entries reach the ledger, as `MemoryLedger` takes them in the TypeScript.
         custody_layer: "on".to_owned(),
         cash_legs: None,
         pay_in: None,
@@ -1136,7 +1108,6 @@ fn a_usdt_send_at_or_over_its_test_review_amount_is_put_on_hold_with_nothing_pos
     matches(&waiting, &[("status", "held"), ("ledgerTxId", "null")]);
     let id = s(&waiting, "id");
     assert_eq!(r.ledger.transfers().len(), 0);
-    // It waits in the compliance queue, placed by the screening, and the customer sees the hold with nothing asked yet.
     let ops = Caller::new(&r, OP_A, COMPLIANCE);
     let queue = items(&ops.get("global.ops.holds", &limit(10)));
     let mine = queue
@@ -1158,7 +1129,6 @@ fn a_usdt_send_at_or_over_its_test_review_amount_is_put_on_hold_with_nothing_pos
     assert_eq!(r.ledger.balance(), "600");
     matches(&me.send(&r.body).ok(), &[("status", "sent")]);
     assert_eq!(r.ledger.rail(), "40");
-    // Compliance asks for a document; the customer uploads once; an operator releases it and it posts, once.
     ops.get(
         "global.ops.requestInfo",
         &Json::obj([
@@ -1446,7 +1416,6 @@ fn a_send_that_left_is_asked_back_once_the_rail_return_shows_bounced_back_anothe
         &[("status", "returned")],
     );
     assert_eq!(r.ledger.balance(), "20");
-    // Four-eyes: the operator who recorded the return cannot refund it.
     ops_a
         .call("global.ops.refundReturn", &send_id_of(&id))
         .refused("bank.refund_same_operator");
@@ -1462,7 +1431,6 @@ fn a_send_that_left_is_asked_back_once_the_rail_return_shows_bounced_back_anothe
     );
     assert_eq!(r.ledger.balance(), "60");
     assert_eq!(r.ledger.rail(), "40");
-    // Credits once: a retry, by either operator, posts nothing more.
     matches(
         &ops_b.get("global.ops.refundReturn", &send_id_of(&id)),
         &[("status", "refunded")],
@@ -1851,7 +1819,6 @@ fn status_of(code: &str) -> u16 {
     }
 }
 
-/// The samples' caller: signed in with the bank's scopes and the operator's, so each record admits it.
 const SAMPLER: &[&str] = &["bank:read", "bank:write", "admin:read", "admin:compliance"];
 
 fn samples_bank(db: &TestDb, step_up: bool) -> BankDoor {

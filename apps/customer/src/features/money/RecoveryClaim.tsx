@@ -43,7 +43,7 @@ const identityRefusals: Record<string, Refused> = {
   'identity.recovery_signatures_short': 'identity_short',
 };
 
-export function refusalCodes(answer: { code?: string; message: string }): string[] {
+function refusalCodes(answer: { code?: string; message: string }): string[] {
   const named = [...answer.message.matchAll(/\[((?:bank|identity)\.[a-z_]+)\]/g)].map((match) => match[1]!);
   return answer.code && /^(bank|identity)\./.test(answer.code) ? [answer.code, ...named] : named;
 }

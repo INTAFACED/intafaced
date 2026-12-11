@@ -102,7 +102,7 @@ export class SmsChannel extends GatewayChannel {
   }
 }
 
-export function composeSms(message: Pick<OutboundMessage, 'title' | 'body' | 'href'>, maxChars: number): string {
+function composeSms(message: Pick<OutboundMessage, 'title' | 'body' | 'href'>, maxChars: number): string {
   const tail = message.href ? ` ${message.href}` : '';
   const head = message.title ? `${message.title}: ` : '';
   const budget = maxChars - head.length - tail.length;

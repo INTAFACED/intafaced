@@ -26,7 +26,6 @@ fn refused(version: Option<&str>, rejected: &Reject) -> Outcome {
 }
 
 pub struct Publisher<'a> {
-    /// The founder principal's user id: the operator asking.
     pub user_id: &'a str,
     pub approvals: &'a dyn Approvals,
     pub operator_ids: &'a [String],
@@ -47,8 +46,6 @@ pub fn serve(
     }
 }
 
-/// `POST /operator/rulebook/check`: an accepted draft answers the exact approval target and payload hash the publish
-/// recomputes, so the proposal binds this text.
 fn check(body: &Value, engine: &MatchingEngine) -> Outcome {
     let draft = match rulebook::read_draft(body) {
         Ok(d) => d,
@@ -82,7 +79,6 @@ fn check(body: &Value, engine: &MatchingEngine) -> Outcome {
     }
 }
 
-/// `POST /operator/rulebook/publish`.
 fn publish(body: &Value, p: &Publisher<'_>, engine: &mut MatchingEngine) -> Outcome {
     let draft = match rulebook::read_draft(body) {
         Ok(d) => d,

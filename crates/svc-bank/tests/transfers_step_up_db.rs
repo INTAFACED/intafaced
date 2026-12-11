@@ -1,13 +1,3 @@
-//! The step-up on slice `transfers`' money-out doors, against the Rust door on a real Postgres. Ports the door-level
-//! checks of `step-up/step-up-money-out.test.ts` ("flag required: sends to other users", "flag required:
-//! transfers.create / schedule / scheduleToUser", and the transfers doors of "flag off (the default)") and the
-//! transfers sends of `step-up/door-parity.test.ts`, each test named after the TypeScript test's words. The gate's own
-//! cases are `src/transfers/step_up.rs`' unit tests; the mode's values are `tests/env_parity.rs`'.
-//!
-//! Where the TypeScript counts calls into a mocked service ("never reaches the service"), this counts what the service
-//! would have written: the stand-in ledger's posts and the slice's own rows. Identity is a faithful stand-in for its
-//! same-person consume (CAS once; user, session, hash and expiry). Without `TEST_DATABASE_URL` each DB test skips; with
-//! `REQUIRE_POSTGRES=1` it fails.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -62,9 +52,6 @@ const START: &str = "2099-11-01T00:00:00.000Z";
 fn amt(s: &str) -> Amount {
     parse_amount(s).unwrap()
 }
-
-// ---------------------------------------------------------------------------------------------------------------
-// Stand-ins: svc-ledger's book (`bankTransfer` only), svc-identity's reads and its consume, the directory, the freeze.
 
 type Acct = (String, String, String, String);
 
@@ -228,7 +215,6 @@ impl Ledger for Book {
     }
 }
 
-/// svc-identity's reads, shared between the test and the door.
 #[derive(Clone, Default)]
 struct Identity(Arc<MemoryIdentity>);
 
@@ -453,7 +439,6 @@ fn spaces_wiring(ledger: &Book) -> SpacesWiring {
     }
 }
 
-/// How identity's consume is wired: the stand-in, or none (no `IDENTITY_URL`).
 enum Consume<'a> {
     Fake(&'a FakeIdentity),
     Unwired,
@@ -854,7 +839,6 @@ fn another_session_of_the_same_user_cannot_replay_a_spent_approval_even_for_the_
     assert_eq!(b.sends(), 1);
 }
 
-/// "a timeout talking to identity is unavailable (503), and nothing posts"
 #[test]
 fn a_timeout_talking_to_identity_is_unavailable_503_and_nothing_posts() {
     let Some(b) = fixture(true) else { return };
@@ -979,7 +963,6 @@ fn fails_closed_when_identity_is_unreachable_or_not_wired() {
     );
     b.untouched();
 
-    // No `IDENTITY_URL`: the door's consume is the unwired one.
     let identity = Identity::default();
     let unwired = door_for(&b.db, &b.ledger, &identity, &Consume::Unwired, true);
     let a = send_on(
@@ -1258,13 +1241,6 @@ fn a_door_with_the_mode_off_and_no_identity_behaves_the_same() {
     assert_ne!(text(&a, "ledgerTxId"), "null");
 }
 
-// ---------------------------------------------------------------------------------------------------------------
-// step-up/door-parity.test.ts: a step-up approval for a send is spendable at the bank door
-//
-// Identity's side (`bindCustomerStepUp` then `customerStepUpPayloadHash`: `actor` plus the sent fields, sorted, as
-// `JSON.stringify({ actionType, fields })`, sha256) for these exact inputs, pinned. The bank's side is the binding
-// the door builds, hashed by the door's own `payload_hash`.
-
 const ACTOR: &str = USER;
 const PARITY_TO: &str = "99999999-9999-4999-8999-999999999999";
 
@@ -1325,7 +1301,6 @@ fn to_another_persons_space_with_a_note_and_a_reference() {
     );
 }
 
-/// "an approval for one note is never spendable on a send with another"
 #[test]
 fn an_approval_for_one_note_is_never_spendable_on_a_send_with_another() {
     let approved = "sha256:8d17d53d27362c39594dcc53c3c7d2686520b18570b29a776e7c2dc6be5c0e06";

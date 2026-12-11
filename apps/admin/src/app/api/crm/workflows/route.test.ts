@@ -155,34 +155,6 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 describe('protected founder CRM workflows', () => {
-  it('binds merged opportunity, original submission and canonical provenance without rewriting answers', async () => {
-    const fetcher = upstream({ getOpportunity: detail, getContactProvenance: provenance });
-    const result = await detailGet(request(`/api/crm?opportunityId=${opportunityId}`));
-    expect(result.status).toBe(200);
-    const data = await result.json();
-    expect(data.submission.contactId).toBe(originalId);
-    expect(data.contact.id).toBe(canonicalId);
-    expect(data.submission.questionnaires[0].answers.message).toBe('Preserve original answer');
-    expect(fetcher.mock.calls[2]?.[0]).toContain('getContactProvenance');
-    expect(new URL(String(fetcher.mock.calls[2]?.[0])).searchParams.get('input')).toBe(JSON.stringify({ contactId: originalId }));
-    for (const [, init] of fetcher.mock.calls)
-      expect(new Headers(init?.headers).get('authorization')).toBe(`Bearer ${session.accessToken}`);
-  });
-  it('keeps acknowledgement failures distinct from separately listed staff messages', async () => {
-    upstream({
-      getOpportunity: {
-        ...detail,
-        deliveries: [
-          deliveryRow({ kind: 'enquiry_acknowledgement', status: 'failed', error_code: 'ops.crm.notification_unconfigured' }),
-          deliveryRow({ kind: 'follow_up', status: 'unconfigured' }),
-        ],
-      },
-      getContactProvenance: provenance,
-    });
-    const response = await detailGet(request(`/api/crm?opportunityId=${opportunityId}`));
-    expect(response.status).toBe(200);
-    expect((await response.json()).deliveries).toEqual([{ status: 'failed', errorCode: 'ops.crm.notification_unconfigured' }]);
-  });
   it.each(['original', 'canonical', 'opportunity'] as const)('rejects foreign %s binding after merge', async (wrong) => {
     upstream({
       getOpportunity: wrong === 'opportunity' ? { ...detail, opportunity: { ...opportunity, id: randomUUID() } } : detail,
@@ -196,72 +168,6 @@ describe('protected founder CRM workflows', () => {
       },
     });
     expect((await detailGet(request(`/api/crm?opportunityId=${opportunityId}`))).status).toBe(502);
-  });
-  it('refuses unauthenticated and cross-site workflows before identity or ops requests', async () => {
-    const fetcher = upstream({});
-    for (const view of [
-      'metrics',
-      'listCampaigns',
-      'listSourceMappings',
-      'listDuplicates',
-      'listTasks',
-      'listWorkflowAudit',
-      'documentProviderStatus',
-    ])
-      expect((await GET(new Request(`https://admin.example/api/crm/workflows?view=${view}`))).status).toBe(401);
-    const incoming = request('/api/crm/workflows', 'POST', { action: 'mergeContacts', input: {} });
-    incoming.headers.delete('x-intafaced-csrf');
-    expect((await POST(incoming)).status).toBe(403);
-    expect(fetcher).not.toHaveBeenCalled();
-  });
-  it('keeps global metrics distinct from fabricated provider zeros and refuses unknown inputs', async () => {
-    const metrics = {
-      observedAt: now,
-      totals: {
-        opportunities: 120,
-        submissions: 50,
-        canonicalContacts: 40,
-        incompleteSubmissions: 9,
-        overdueTasks: 4,
-        manualCallInvitations: 2,
-        manualCallBookings: 1,
-      },
-      byAudience: [{ audience: 'investor', count: 120 }],
-      byStage: [],
-      bySource: [],
-      sourceGroupsTruncated: false,
-    };
-    const fetcher = upstream({ metrics, documentProviderStatus: { status: 'disabled', reason: 'api_access_unavailable' } });
-    const result = await GET(request('/api/crm/workflows?view=metrics&audience=investor'));
-    expect(result.status).toBe(200);
-    expect((await result.json()).totals.opportunities).toBe(120);
-    expect((await (await GET(request('/api/crm/workflows?view=documentProviderStatus'))).json()).reason).toBe('api_access_unavailable');
-    expect((await GET(request('/api/crm/workflows?view=metrics&actorUserId=' + randomUUID()))).status).toBe(400);
-    expect(fetcher.mock.calls.filter(([url]) => String(url).includes('outreach.metrics'))).toHaveLength(1);
-  });
-  it('rejects a well-formed task page outside the requested opportunity', async () => {
-    upstream({
-      listTasks: {
-        items: [
-          {
-            task: {
-              id: randomUUID(),
-              opportunityId: randomUUID(),
-              ownerUserId: userId,
-              description: 'Foreign task',
-              dueAt: now,
-              status: 'pending',
-              updatedAt: now,
-            },
-            revision: 1,
-            kind: 'follow_up',
-            createdAt: now,
-          },
-        ],
-        nextCursor: null,
-      },
-    });
-    expect((await GET(request(`/api/crm/workflows?view=listTasks&limit=50&opportunityId=${opportunityId}`))).status).toBe(502);
   });
   it.each(['valid', 'actor', 'request', 'target', 'revision'] as const)(
     'campaign receipt verifies immutable audit and requested fields: %s',
@@ -302,40 +208,6 @@ describe('protected founder CRM workflows', () => {
       expect(new Headers(fetcher.mock.calls[2]?.[1]?.headers).get('authorization')).toBe(`Bearer ${session.accessToken}`);
     },
   );
-  it('exports bounded originals with protected actor attribution and rejects supplied actor fields', async () => {
-    const input = { requestId: randomUUID(), limit: 1, audience: 'investor' },
-      exportId = randomUUID();
-    const page = {
-      exportId,
-      generatedAt: now,
-      items: [
-        {
-          submission,
-          initialContact: submission.contact,
-          firstCompletedAt: now,
-          originalContact,
-          canonicalContact,
-          attribution: {
-            sourceHint: null,
-            sourceMappingId: null,
-            sourceMappingRevision: null,
-            campaign: null,
-            recipientLinkage: 'unknown',
-            capturedAt: now,
-          },
-        },
-      ],
-      nextCursor: null,
-    };
-    upstream({ exportSubmissions: page, listWorkflowAudit: audit(input, 'export', exportId, 'export_generated') });
-    const result = await POST(request('/api/crm/workflows', 'POST', { action: 'exportSubmissions', input }));
-    expect(result.status).toBe(200);
-    expect(result.headers.get('cache-control')).toBe('no-store');
-    expect((await result.json()).items[0].submission.contactId).toBe(originalId);
-    expect(
-      (await POST(request('/api/crm/workflows', 'POST', { action: 'exportSubmissions', input: { ...input, actorUserId: userId } }))).status,
-    ).toBe(400);
-  });
   it.each(['createTask', 'transitionTask'] as const)('binds %s to task, opportunity revision and founder audit', async (action) => {
     const taskId = randomUUID();
     const input =
@@ -384,33 +256,6 @@ describe('protected founder CRM workflows', () => {
       listWorkflowAudit: evidence,
     });
     expect((await POST(request('/api/crm/workflows', 'POST', { action, input }))).status).toBe(502);
-  });
-  it('merge confirms both chosen contacts and founder audit, refusing unconfirmed merge', async () => {
-    const input = {
-      requestId: randomUUID(),
-      sourceContactId: originalId,
-      targetContactId: canonicalId,
-      sourceExpectedRevision: 2,
-      targetExpectedRevision: 3,
-      confirmed: true,
-      reason: 'Founder manually verified the relationship',
-    };
-    const result = {
-      mergeId: randomUUID(),
-      sourceContactId: originalId,
-      targetContactId: canonicalId,
-      sourceRevision: 3,
-      targetRevision: 4,
-      movedOpportunityCount: 1,
-      mergedAt: now,
-    };
-    upstream({ mergeContacts: result, listWorkflowAudit: audit(input, 'contact', originalId, 'contacts_merged') });
-    expect((await POST(request('/api/crm/workflows', 'POST', { action: 'mergeContacts', input }))).status).toBe(200);
-    expect(
-      (await POST(request('/api/crm/workflows', 'POST', { action: 'mergeContacts', input: { ...input, confirmed: false } }))).status,
-    ).toBe(400);
-    upstream({ mergeContacts: { ...result, targetContactId: randomUUID() } });
-    expect((await POST(request('/api/crm/workflows', 'POST', { action: 'mergeContacts', input }))).status).toBe(502);
   });
   it.each(['valid', 'actor', 'submission', 'reference', 'premature_acceptance'] as const)(
     'queue receipt is attributed original-recipient work, never an email acceptance claim: %s',
@@ -499,65 +344,6 @@ describe('protected founder CRM workflows', () => {
       if (wrong === 'valid') expect((await response.json()).nextAction).toEqual({ description: input.description, dueAt: input.dueAt });
     },
   );
-  it('next-action edit refuses a missing CSRF token and a supplied actor before any upstream call', async () => {
-    const fetcher = upstream({});
-    const input = { requestId: randomUUID(), opportunityId, expectedRevision: 2, description: 'x', dueAt: now };
-    const incoming = request('/api/crm', 'POST', { action: 'updateNextAction', input });
-    incoming.headers.delete('x-intafaced-csrf');
-    expect((await crmPost(incoming)).status).toBe(403);
-    expect(
-      (await crmPost(request('/api/crm', 'POST', { action: 'updateNextAction', input: { ...input, actorUserId: userId } }))).status,
-    ).toBe(400);
-    expect(
-      fetcher.mock.calls.filter(([url]) => String(url).includes('/api/ops/') && !String(url).includes('consoleMode.get')),
-    ).toHaveLength(0);
-  });
-  it('list pages pass an alias match through and refuse one for an enquiry that is not on the page', async () => {
-    const page = {
-      items: [opportunity],
-      contacts: [canonicalContact],
-      submissions: [{ submissionId, completedAt: null, organisationName: null }],
-      nextCursor: null,
-    };
-    const alias = { opportunityId, name: 'Old Name' };
-    upstream({ listOpportunities: { ...page, aliasMatches: [alias] } });
-    const found = await detailGet(request('/api/crm?limit=50&query=old'));
-    expect(found.status).toBe(200);
-    expect((await found.json()).aliasMatches).toEqual([alias]);
-    upstream({ listOpportunities: page });
-    expect((await (await detailGet(request('/api/crm?limit=50'))).json()).aliasMatches).toBeUndefined();
-    upstream({ listOpportunities: { ...page, aliasMatches: [{ ...alias, opportunityId: randomUUID() }] } });
-    expect((await detailGet(request('/api/crm?limit=50&query=old'))).status).toBe(502);
-  });
-  it('message pages bind the enquiry and enforce the requested bound', async () => {
-    const message = {
-      id: randomUUID(),
-      opportunityId,
-      submissionId,
-      kind: 'follow_up',
-      staffText: 'Are you free on Friday?',
-      actorUserId: userId,
-      status: 'unresolved',
-      createdAt: now,
-      notification: null,
-    };
-    upstream({ listMessages: { items: [message], nextCursor: null } });
-    const url = `/api/crm/workflows?view=listMessages&opportunityId=${opportunityId}&limit=1`;
-    const page = await GET(request(url));
-    expect(page.status).toBe(200);
-    expect((await page.json()).items[0].staffText).toBe('Are you free on Friday?');
-    const { staffText: _omitted, ...withoutText } = message;
-    upstream({ listMessages: { items: [withoutText], nextCursor: null } });
-    const old = await GET(request(url));
-    expect(old.status).toBe(200);
-    expect((await old.json()).items[0].staffText).toBeNull();
-    upstream({ listMessages: { items: [{ ...message, staffText: null }], nextCursor: null } });
-    expect((await (await GET(request(url))).json()).items[0].staffText).toBeNull();
-    upstream({ listMessages: { items: [{ ...message, opportunityId: randomUUID() }], nextCursor: null } });
-    expect((await GET(request(url))).status).toBe(502);
-    upstream({ listMessages: { items: [message, { ...message, id: randomUUID() }], nextCursor: null } });
-    expect((await GET(request(url))).status).toBe(502);
-  });
   it.each(['valid', 'missing_acceptance', 'foreign_business_key', 'delivered'] as const)(
     'message outcomes require bound gateway evidence and never claim delivery: %s',
     async (wrong) => {

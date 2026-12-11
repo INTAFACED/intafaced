@@ -1,21 +1,3 @@
-//! J-bank-23 through the door (BK-bexp-03, BK-bexp-04, BK-bexp-05): the checks of `business/business-books.db.test.ts`,
-//! a business keeping its books in order over the TEST partner bank's record of its account. Connecting accounting
-//! software is switched off (`vendor.accounting`) and the record is kept; the bank feed by file has every line. A
-//! coding rule's test run lists its matches and codes nothing; saved, it codes them and each new matching line; a
-//! person codes in bulk and a rule never overwrites them. Each of the four statement formats carries the partner
-//! statement's closing balance and line count and every line's id; the history window and strong customer
-//! authentication refuse by name; a statement that disagrees with the partner's gives no file. The ledger posts nothing.
-//!
-//! What differs from the TypeScript's suite, and why:
-//! - the business's card purchases: slice `business-spend`'s cards part is ported beside this one, so `TEST card
-//!   activity` is seeded the way `businessCards.testPurchase` leaves it (the card and purchase rows, and one capture
-//!   at the TEST partner under `bank.business.card-capture:<purchase id>`, to the TEST merchant), by `buy` below;
-//! - the mismatch: the TypeScript swaps the partner's `statement` for one listing 4 lines. The Rust partner cannot be
-//!   swapped, so the record is made to disagree instead: one line on the business's record at the partner that its
-//!   statement of the account does not list (a move into another of its spaces). The check refused is the same.
-//!
-//! Added: an approved confirmation lets the 100-day export through, and the same export id is let through again
-//! (`replay`), while the same approval for another period is refused `bank.step_up_mismatch`.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,

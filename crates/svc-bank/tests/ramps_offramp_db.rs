@@ -68,14 +68,12 @@ fn amt(s: &str) -> Amount {
 
 #[derive(Default)]
 struct BookState {
-    /// Each account's balance: `(owner, asset, place)`, the place `available`, `hold:<id>` or `rail`.
     balances: BTreeMap<(String, String, String), Amount>,
     journal: Vec<(String, String)>,
     settle_fails: bool,
     hold_ms: u64,
 }
 
-/// svc-ledger for the off-ramp: available, the hold per off-ramp and the rail boundary, posted by recipe and key.
 #[derive(Clone, Default)]
 struct Book(Arc<Mutex<BookState>>);
 
@@ -471,9 +469,6 @@ impl Bank {
 fn status_of(j: &Json) -> String {
     text(j, "status")
 }
-
-// ---------------------------------------------------------------------------------------------------------------
-// ramps.test.ts: refuse-closed defaults
 
 #[test]
 fn refuses_fiat_on_bank_fiat_ramp_socket_when_mode_is_none() {

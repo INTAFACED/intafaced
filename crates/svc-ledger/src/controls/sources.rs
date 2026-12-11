@@ -1,7 +1,3 @@
-//! The outside side of a control (`ledger/reconciliation-sources.ts`): the whole outside book, one rail's own statement,
-//! and the open items svc-pay lists for a rail. No URL is `unset`, never zero; a read that fails in any way is
-//! `unavailable`, never a balance.
-
 use std::collections::HashSet;
 use std::sync::Arc;
 use std::time::Instant as Clock;
@@ -175,8 +171,6 @@ fn with_query(base: &str, query: &[(&str, &str)]) -> Option<String> {
 }
 
 impl Http {
-    /// `readOutside`: `GET <url>` with the query. A refused connection, a timeout, a redirect, a non-200 answer, a body
-    /// the schema refuses or a body dated after the instant asked for is `unavailable`.
     fn read_outside(
         &self,
         base: &str,
@@ -220,9 +214,6 @@ impl Http {
         }
     }
 
-    /// `GET <url>?reporter=&place=&asOf=`: a refused connection, a timeout, a redirect, a non-200 answer, a body the
-    /// schema refuses, a body naming another reporter or place, or a report dated after the instant asked for is
-    /// `unavailable`; `reported: false` is `not reported`.
     fn read_report(&self, base: &str, read_at_ms: i64, reporter: &str, place: &str) -> ReportRead {
         let at = service_kit::time::Instant(read_at_ms).iso();
         let Some(url) = with_query(
@@ -266,9 +257,6 @@ impl Http {
         }
     }
 
-    /// `readOpenItems`: every open item svc-pay lists for one rail, page by page within one deadline. Every page must
-    /// carry the same total and sums, and the items must add up to those sums per asset and kind by kind, in amount and
-    /// in count; anything else is `unavailable`, never a partial list.
     fn read_open_items(&self, url: &str, rail: &str, sign: &Signer) -> OpenItemsRead {
         match self.open_item_pages(url, rail, sign) {
             Some(items) => OpenItemsRead::Items(items),

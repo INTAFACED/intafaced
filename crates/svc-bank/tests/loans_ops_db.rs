@@ -1,29 +1,3 @@
-//! Slice `loans` against Postgres, share c: the TypeScript suites
-//! - `services/svc-bank/src/loans/loan-interest-corrections.db.test.ts` (LOAN-05),
-//! - `services/svc-bank/src/loans/loan-reads.db.test.ts` (BK-loan-06),
-//! - `services/svc-bank/src/loans/loan-apply.db.test.ts` (BK-loan-01, BK-loan-02),
-//! - `services/svc-bank/src/loans/loan-urgent.test.ts` (N4, N5, N18),
-//! - `services/svc-bank/src/ops/loan-products.db.test.ts` (BK-loan-02),
-//! - the one loan test of `services/svc-bank/src/ops/bank-ops.db.test.ts` ("bands the loan book ...").
-//!
-//! Each Rust test is named after the TypeScript test's words. A `LoanService` call is the Rust function it became,
-//! given the dependencies `loans_kit` builds; a router call goes through the HTTP door. The TypeScript's identity
-//! stand-ins are the kit's `Desk` (an approval bound to one action and one set of fields, consumed once); the founders
-//! it names are the desk's `OPERATOR` (proposer) and `APPROVER`.
-//!
-//! Mapped, not copied word for word:
-//! - `open({ ...terms, loanId: undefined })` (loan-apply): the TypeScript service mints an id; the Rust `open` takes
-//!   the id its router minted, so "no id" is a fresh id, the same new loan the line asks about.
-//! - `vi.useFakeTimers({ now: NOW })` around one router call (loan-reads): the door with its clock held at `NOW`
-//!   (`Kit::door_at`).
-//! - The N18 suites wrap `ledger.post` to throw once before the commit: `Book::drop_next`.
-//! - The N4 suites count every delivery attempt, failed ones included: a sink of this file's own (`Attempts`).
-//!
-//! Not ported from `ops/bank-ops.db.test.ts`, as not loans: "reads pool totals from the ledger" (earn), "counts the
-//! card programme" (cards), "reports ramp health" (ramps), "lists business approvals" and "creates one business
-//! account" (business). No test in this share reads TypeScript source text.
-//!
-//! Without `TEST_DATABASE_URL` each test skips; with `REQUIRE_POSTGRES=1` it fails.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -1666,7 +1640,6 @@ fn bands_the_loan_book_at_the_opening_thresholds_and_refuses_a_customer() {
     let borrower = OWNER;
     k.fund(borrower, "BTC", "30");
     let wall = system_now();
-    // (id, debt asset, principal, collateral, status, opened at)
     let rows: Vec<(String, &str, &str, &str, &str, Instant)> = vec![
         (uuid(), "USDT", "1", "2", "active", wall),
         (uuid(), "USDT", "3", "4", "active", wall),

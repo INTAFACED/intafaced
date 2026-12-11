@@ -1,15 +1,3 @@
-//! Slice `spaces`'s database checks against the Rust door on a real Postgres. Ports the checks of the TypeScript's
-//! `spaces/own-spaces.db.test.ts`, `space-name-conflict.db.test.ts`, `pot-lock-goal.db.test.ts`, `bills-pot.db.test.ts`
-//! ("choosing the bills pot"), `shared-pots.db.test.ts`, `account-home/account-home.db.test.ts`, `profile.db.test.ts`,
-//! `dormancy/dormancy.db.test.ts`, `plans/plans.test.ts` and `assets/supported-assets.test.ts` that fall on this slice's
-//! own calls, each test named after the TypeScript test's words. Every call enters through the door, as the TypeScript's
-//! enter through the router.
-//!
-//! What the TypeScript does through another slice is done here the nearest way this slice allows: money a transfer would
-//! move into a pot is booked straight into the stand-in ledger, a business is the rows `business.create` writes, and a
-//! card is issued through slice `cards`' own door. Checks that read another slice's work (a debit's lock check, the bills runner)
-//! stay with that slice. Without `TEST_DATABASE_URL` each test skips; with
-//! `REQUIRE_POSTGRES=1` it fails.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -61,9 +49,6 @@ const BOB_CO: &str = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
 const HOUR: i64 = 3_600_000;
 const DAY: i64 = 24 * HOUR;
 
-// ---------------------------------------------------------------------------------------------------------------
-// Stand-ins: svc-ledger's book (`MemoryLedger`), svc-identity's directory (`memoryBusinessDirectory`), the freeze.
-
 type Line = (String, String, String, String, Amount);
 
 #[derive(Clone, Default)]
@@ -93,7 +78,6 @@ impl Book {
     fn fund(&self, user: &str, asset: &str, amount: &str) {
         self.add("user", user, asset, "available", amt(amount));
     }
-    /// `recipes.orderHold`: available money held for an open order.
     fn hold(&self, user: &str, asset: &str, amount: &str) {
         self.add("user", user, asset, "available", -amt(amount));
         self.add("user", user, asset, "held", amt(amount));

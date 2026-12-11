@@ -1,8 +1,3 @@
-//! How svc-ledger is started: the fleet's compose file runs this crate's binary in its own image, after its own
-//! `migrate` one-shot, with the owner's blanks left blank. It holds the pins the TypeScript service's tests held on how
-//! it was started: `posting-compose-pin.test.ts`, `reconcile-cron-compose-pin.test.ts`, `operator-jwt-compose-pin.test.ts`
-//! and `s2s-hmac-require-pin.test.ts`. Their checks on `env.ts` are held here on `src/env.rs`'s source and, for what
-//! each field loads as, by `env_parity.rs` (every recorded environment answered as `env.ts` did).
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -81,8 +76,6 @@ fn compose_runs_the_rust_binary_on_4001_after_its_own_migrations() {
     }
 }
 
-/// `posting-compose-pin.test.ts`: the posting switch reaches the container, never defaulted off; the operator secret
-/// refuses boot when unset; the shared secret comes only from the anchor.
 #[test]
 fn the_posting_switch_reaches_the_container_and_is_never_defaulted_off() {
     let b = block("svc-ledger");
@@ -131,8 +124,6 @@ fn the_reconcile_cadence_passes_through_blank_and_is_never_invented() {
     assert!(ENV_RS.contains("o.blank_int(\"RECONCILE_CRON_MINUTES\", None, 1, None);"));
 }
 
-/// `operator-jwt-compose-pin.test.ts`: the operator token's lifetime, issuer, audience and refresh reach the container
-/// with the loader's own defaults.
 #[test]
 fn the_operator_token_settings_reach_the_container_with_the_loaders_defaults() {
     let b = block("svc-ledger");
