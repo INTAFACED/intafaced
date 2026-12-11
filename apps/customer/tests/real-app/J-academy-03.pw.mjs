@@ -206,6 +206,19 @@ test(`${J} #3 an item that needs an earlier one is locked with a link to it, and
       if (response.url().includes('/api/academy/trpc/curriculumItemLocalized')) reads.push(await response.text());
     });
     await page.goto(`/academy/${items[2]}`);
+    const notice = page.locator('[data-locked-item="prerequisite"]');
+    await expect(notice.getByText('This item is locked')).toBeVisible();
+    const prerequisiteLink = notice.getByRole('link');
+    await expect(prerequisiteLink).toHaveCount(1);
+    await expect(prerequisiteLink).toHaveAttribute('href', `/academy/${items[1]}`);
+    expect(reads.length).toBeGreaterThan(0);
+    for (const body of reads) {
+      expect(body).toContain('academy.prerequisite_unmet');
+      expect(body).not.toContain('"body"');
+    }
+    await prerequisiteLink.click();
+    await expect(page).toHaveURL(`/academy/${items[1]}`);
+    await expect(completion(page, items[1]).getByRole('button', { name: 'Complete and continue', exact: true })).toBeVisible();
   } finally {
     await setPrerequisites(items[2], []);
   }
