@@ -1395,6 +1395,31 @@ describe('a tab whose token another tab replaced (#13272)', () => {
     desk.unload();
   });
 
+  // Catches: an access token's expiry is whole seconds, so another tab's word tying it was dropped and the desk signed out.
+  it('a token another tab got in the same second as the one the cookie just gave, its expiry equal to the second, is taken, not signed out', async () => {
+    const tied = new Date(Math.ceil((Date.now() + 900_000) / 1_000) * 1_000).toISOString();
+    const net = fakeFetch((_call, n) => ok(n === 1 ? session('t1') : { userId: USER, accessToken: 't2', expiresAt: tied }));
+    const channel: ChannelLike = { onmessage: null, postMessage() {}, close() {} };
+    const desk = createSessionController({
+      refresher: createSessionRefresher({ fetch: net.fetcher, locks: fakeLocks().manager, retryDelayMs: 0 }),
+      openChannel: () => channel,
+      tabMemory: { read: () => null, write: () => undefined },
+    });
+    void desk.start();
+    await vi.advanceTimersByTimeAsync(1_000);
+    desk.unauthorized('t1');
+    await vi.advanceTimersByTimeAsync(WORD_AND_REFRESH_MS);
+    expect(desk.getState().session?.accessToken).toBe('t2');
+    channel.onmessage?.({ data: { type: 'session', session: { userId: USER, accessToken: 't3', expiresAt: tied } } });
+    expect(desk.getState().session?.accessToken).toBe('t2');
+    const answer = desk.unauthorized('t2');
+    await vi.advanceTimersByTimeAsync(WORD_AND_REFRESH_MS);
+    expect(desk.getState().session?.accessToken).toBe('t3');
+    expect(await answer).toBe('t3');
+    expect(net.calls).toHaveLength(2);
+    desk.stop();
+  });
+
   it('takes the token another tab shares instead of asking the cookie, once that tab’s refresh is done', async () => {
     const world = browser(13);
     const desk = world.tab();

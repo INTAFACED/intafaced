@@ -16,52 +16,7 @@ import {
 } from './user-venue.js';
 
 /**
- * External: THE AGENT CAP — the most an agent key may commit, checked before it signs.
- *
- * WHY THE CAP IS OURS, AND WHY IT BINDS
- *
- * A venue agent key (Hyperliquid `approveAgent`) can trade the account it was
- * approved for and nothing else: it can never withdraw or approve (the venue's
- * rule, and `assertSignerMaySign`). It has no amount limit of its own. So the
- * person's cap ("my assistant may use at most 200 USDC") is ours to enforce,
- * and it can only bind if the agent key never signs without asking us:
- * INTAFACED holds the venue agent key, the person's assistant calls our API
- * with its own scoped API key, and every action the venue key signs goes
- * through `CappedAgentSigner.sign` below. An assistant that held the venue
- * agent key itself could sign around any cap of ours, so it never gets it
- * (J-agents-21: "our copy of the venue agent key").
- *
- * Two checks, one cap (J-agents-21 "Money"):
- *   · **Funding.** The person's own moves into the agent's sub-account, less
- *     the moves out, never exceed the cap (`assertAgentFundingWithinCap`),
- *     checked before the person's wallet is asked to sign the move.
- *   · **Orders.** Every agent order's commitment, added to what the agent
- *     account already has in use, never exceeds the cap
- *     (`checkAgentOrderWithinCap`), checked before the agent key signs. This
- *     is the backstop when the sub-account holds more than the cap: profits,
- *     or a transfer the person made on the venue directly.
- *
- * What "in use" means, in the cap's asset (the quote, USDC), as the venue
- * reports it: quote locked by resting orders, the margin of open positions,
- * and every other asset the account holds valued at its mark. A holding with
- * no known mark makes "in use" unknown, and an order that adds commitment is
- * then refused `agent_cap_unmeasured`, never waved through on a guess.
- *
- * What an order commits: a spot buy, its amount at its limit (or worst) price;
- * a perpetual, that notional divided by the account's leverage on the market
- * as the venue records it (its leverage read, else the leverage its open
- * position on that market reports), or the whole notional (1x) when it reports
- * neither; a spot sell and any reduce-only order, nothing. A cancel commits
- * nothing and is allowed even after the cap is revoked, so a revoke can cancel
- * the agent's resting orders before its key is dropped.
- *
- * One signer per agent key. Two agent orders checked at once would each see
- * the other's commitment missing, so `CappedAgentSigner` runs one check at a
- * time per account and reserves each signed order's commitment until the
- * caller reports the venue's definite answer (`settle`). When a `pending`
- * reader is supplied, every check also counts every stored signed action on
- * that account whose venue answer is not yet definite, so a process restart
- * never drops a signed order that can still land or be resent.
+ * External: A Hyperliquid agent key can trade its approved account only (never withdraw or approve) and has no amount limit of its own.
  */
 
 export interface AgentCap {

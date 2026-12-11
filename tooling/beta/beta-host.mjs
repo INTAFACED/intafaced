@@ -93,37 +93,6 @@ export function invitesRefused(provider = BETA_WALLET_PROVIDER) {
 
 const PROVIDER_WORDS = { test: 'the TEST provider', turnkey: "the owner's wallet provider" };
 
-/**
- * The beta's own stack settings, which a running stack takes only when started whole (settingsChanged): its public
- * name as the origin of what testers sign, its venue, no TEST listings on svc-trade's board, and svc-ops' labelled TEST
- * valuation price list. A passkey or wallet message signed on https://beta.intafaced.com names that origin, which the
- * front cannot rewrite; with only the stack's localhost origins every sign-in passkey, every TEST wallet approval and
- * Connect to the venue (protocol.wallet_session_origin_unlisted) failed there. The journeys' TEST markets
- * (an untraded book, a shut session, a delisting, a new listing no one quotes) are fixtures for a step, not markets a
- * tester can use; the beta showed TWIN/USDC's empty coin page from its markets list (#10599). The rows stay in the
- * database; the beta's markets are the quoted ones. Without `LOCAL_STACK_VALUATION_PRICES=test`, svc-ops leaves
- * `valuation.prices` unpublished (`valuation.prices_unset`), so Home and Money show "No total" even after an invited
- * tester's 1,000 TEST USDC sits in their TEST partner account (#10632); with it, svc-ops publishes the ops profile's
- * labelled TEST price list (`test: true`, refused outside dev/test) so Home and Money total the partner balance.
- * `LOCAL_STACK_PROTOCOL_EMBEDDED_WALLET` is BETA_WALLET_PROVIDER, below.
- * `LOCAL_STACK_CUSTODY_LAYER=off` starts svc-ledger, svc-bank, svc-pay, svc-trade and svc-matching with the custody layer
- * off together, as the launch build runs them (docs/adr/2026-11-10-launch-money-model.md): our own order book is off, the
- * ledger holds no tester's money, and a tester's money is where launch keeps it, at the TEST partner and in their own
- * wallet on the venue's test network (#11019). The TEST funds check fails a process that runs it otherwise (BETA_CUSTODY).
- * The value is launch's, read from its one home, which CI's launch-desk journeys read too (launch-custody.mjs, #11077).
- * `LOCAL_STACK_PROFILE=launch-desk` starts only the launch desk's services (tooling/scripts/local-stack-profile.mjs), not
- * every service of the stack: each is a failure point while testers are on and takes memory on a box shared with
- * builders. A room whose service is off says it is not connected here (#11075).
- * `LOCAL_STACK_CHAIN_HISTORY=3600` keeps the TEST chain's last hour of block states (it mines one a second) instead of
- * every block's: unbounded, the chain held 26 GB of the box's memory after 21 hours (local-test-chain.mjs anvilArgs).
- * `LOCAL_STACK_WS_MAX_CONNECTIONS` and `LOCAL_STACK_WS_PER_IP_MAX_CONNECTIONS` size svc-ws for a room (#12400): 50
- * testers on one network, 4 tabs each, at most 2 sockets a tab (a desk tab on the venue opens none, measured 2 Dec; a
- * chart on one of our own markets opens its trades and candle streams) is 400 sockets from one address, and a reconnect
- * wave opens them all again before the old ones close: 800. The TEST profile's 64 per address and 200 per hub refused
- * the room's 65th socket, and its storm ban then shut the whole network out for 20 s. Both are BETA_WS_SOCKETS; the
- * ban stays on, since the room never reaches the cap (beta-sockets.test.mjs).
- * `LOCAL_STACK_VENUE_CONNECTION_TTL_SECONDS` is BETA_VENUE_CONNECTION_TTL_SECONDS, below.
- */
 const BETA_WS_SOCKETS = '1000';
 const BETA_VENUE_CONNECTION_TTL_SECONDS = '86400';
 const betaStackSettings = (ceiling) =>

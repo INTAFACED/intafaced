@@ -6,34 +6,24 @@ import { ROOM_INTERVALS, usePrivateRead, usePublicRead } from '../rooms/read';
 import { roomWords, type Words } from '../rooms/refusals';
 import { forgetId, readIds, rememberId } from '../rooms/store';
 import type { Loadable } from '../rooms/ui';
-import { lifecycleOf, sameQuote, type ReadQuote } from './model';
+import { lifecycleOf, type ReadQuote } from './model';
 
-export function useDeskStatus(api: RoomApi): Loadable<DeskStatus> {
-  return usePrivateRead<DeskStatus>('otc-desk-status', (signal) => api.deskStatus(signal), ROOM_INTERVALS.deskStatus);
-}
+export const useDeskStatus = (api: RoomApi): Loadable<DeskStatus> =>
+  usePrivateRead<DeskStatus>('otc-desk-status', (signal) => api.deskStatus(signal), ROOM_INTERVALS.deskStatus);
 
-export function useOtcMakers(api: RoomApi): Loadable<OtcMakers> {
-  return usePrivateRead<OtcMakers>('otc-makers', (signal) => api.otcMakers(signal), ROOM_INTERVALS.deskStatus);
-}
+export const useOtcMakers = (api: RoomApi): Loadable<OtcMakers> =>
+  usePrivateRead<OtcMakers>('otc-makers', (signal) => api.otcMakers(signal), ROOM_INTERVALS.deskStatus);
 
-const BOARD_LOOKBACK_MS = 24 * 3_600_000;
-const BOARD_LIMIT = 50;
-
-export function useRfqBoard(api: RoomApi): Loadable<RfqBoard> {
-  return usePrivateRead<RfqBoard>(
+export const useRfqBoard = (api: RoomApi): Loadable<RfqBoard> =>
+  usePrivateRead<RfqBoard>(
     'otc-rfq-board',
     (signal) => {
       const now = Date.now();
-      const window = {
-        from: new Date(now - BOARD_LOOKBACK_MS).toISOString(),
-        to: new Date(now + 60_000).toISOString(),
-        limit: BOARD_LIMIT,
-      };
+      const window = { from: new Date(now - 24 * 3_600_000).toISOString(), to: new Date(now + 60_000).toISOString(), limit: 50 };
       return api.rfqBoard(window, signal);
     },
     ROOM_INTERVALS.progress,
   );
-}
 
 export interface PairOption {
   symbol: string;
@@ -62,14 +52,11 @@ export function usePairs(api: RoomApi): Loadable<PairOption[]> {
 }
 
 export type QuoteEntry =
-  | { status: 'loading' }
-  | { status: 'ready'; quote: RfqQuote; readAt: number }
-  | { status: 'refused'; words: Words }
-  | { status: 'error' };
+  { status: 'loading' } | { status: 'ready'; quote: RfqQuote; readAt: number } | { status: 'refused'; words: Words } | { status: 'error' };
 
 async function readQuote(api: RoomApi, quoteId: string, signal?: AbortSignal): Promise<ApiResult<RfqQuote>> {
   const result = await api.rfqGet(quoteId, signal);
-  if (result.ok && !sameQuote(quoteId, result.data))
+  if (result.ok && result.data.quoteId !== quoteId)
     return { ok: false, reason: 'invalid_response', message: 'The desk answered with a different quote.' };
   return result;
 }
@@ -79,8 +66,6 @@ function entryOf(result: ApiResult<RfqQuote>, now: number): QuoteEntry {
   if (result.reason === 'unreachable' || result.reason === 'aborted') return { status: 'error' };
   return { status: 'refused', words: roomWords(result) };
 }
-
-const WATCH_EVERY_MS = ROOM_INTERVALS.quote;
 
 export function useQuoteBook(api: RoomApi, userId: string | null, linkedId: string | null, watched: string | null) {
   const [stored, setStored] = useState<string[]>(() => readIds('rfq', userId));
@@ -111,15 +96,13 @@ export function useQuoteBook(api: RoomApi, userId: string | null, linkedId: stri
     }
   });
 
-  const watchedLife = (() => {
-    const entry = watched ? entries[watched] : undefined;
-    return entry?.status === 'ready' ? lifecycleOf(entry.quote) : null;
-  })();
+  const entry = watched ? entries[watched] : undefined;
+  const watchedLife = entry?.status === 'ready' ? lifecycleOf(entry.quote) : null;
   useInterval(
     () => {
       if (watched && document.visibilityState === 'visible') void load(watched);
     },
-    watched && (watchedLife === 'open' || watchedLife === 'bound') ? WATCH_EVERY_MS : null,
+    watched && (watchedLife === 'open' || watchedLife === 'bound') ? ROOM_INTERVALS.quote : null,
   );
 
   const open = useCallback(

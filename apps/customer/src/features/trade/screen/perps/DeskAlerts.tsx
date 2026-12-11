@@ -87,7 +87,7 @@ export function DeskAlerts({
 
 function SignedOut({ leave }: { leave: Leaving }) {
   const { t } = deskAlertsCopy.useCopy();
-  const here = typeof location === 'undefined' ? '/trade/futures' : location.pathname + location.search;
+  const here = typeof location === 'undefined' ? '/trade/perps' : location.pathname + location.search;
   return (
     <section
       className="lo-panel lo-menu lo-alerts"

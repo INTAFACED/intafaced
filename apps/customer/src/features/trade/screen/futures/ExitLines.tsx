@@ -1,7 +1,7 @@
 import { useContext, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { Button, ChartMark, ChartOverlay } from '@intafaced/ui/lit';
-import { displayAmount, displayMoney, parseAmount } from '../../../../shared/money';
+import { displayAmount, parseAmount } from '../../../../shared/money';
 import { useChartOverlay, useChartPricesInView } from '../../../../shared/chart-overlay';
 import { chartValue } from '../../../../shared/chart-value';
 import { useMediaQuery } from '../../../../shared/outside';
@@ -41,7 +41,7 @@ const deviceStore = (): Storage | null => {
 
 function money(t: T, value: string | null, quote: string): string {
   if (value === null) return t('Not known');
-  return `${value.startsWith('-') ? '' : '+'}${displayMoney(value)} ${quote}`;
+  return `${value.startsWith('-') ? '' : '+'}${displayAmount(value, 2)} ${quote}`;
 }
 
 export interface ExitLinesProps {

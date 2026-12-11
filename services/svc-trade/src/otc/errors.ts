@@ -47,7 +47,5 @@ export class OtcError extends Error {
 }
 
 export const OTC_DESK_LAW_RESIDUAL = 'OTC quotes are not available yet: the spread, minimum stake, and counterparty are not set.';
-
 export const RFQ_ALLOCATION_RESIDUAL = 'This request cannot be split across accounts yet: allocation rules are not set.';
-
 export const RFQ_GIVE_UP_RESIDUAL = 'This request cannot be given up to another account yet: the clearing instructions are not set.';

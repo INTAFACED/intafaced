@@ -12,7 +12,16 @@ export const TRADE_JOURNAL_MAX_DAYS = 90;
 export const DISCIPLINED_EXITS = ['stop', 'target', 'unresolved', 'no_plan'] as const;
 export const R_MISSING = ['no_stop_when_opened', 'stop_at_entry', 'no_result'] as const;
 
-export const RULES_VERDICTS = ['kept', 'no_stop', 'widened_unreached', 'capped', 'stopped', 'left_out', 'incomplete'] as const;
+export const RULES_VERDICTS = [
+  'kept',
+  'no_stop',
+  'widened_unreached',
+  'capped',
+  'stopped',
+  'left_out',
+  'cooled_down',
+  'incomplete',
+] as const;
 export type RulesVerdict = (typeof RULES_VERDICTS)[number];
 
 export const journalFillSchema = z.object({
@@ -74,6 +83,8 @@ export const journalTradeFiguresSchema = z.object({
     oneR: decimal.nullable(),
     widenedStop: decimal.nullable(),
     dailyLoss: z.object({ limit: decimal, loss: decimal, asset: z.string(), warnedAt: z.string() }).nullable(),
+    /** The cool-down after a loss the trade was opened inside, as warned when it was placed (J-portfolio-19 #6). */
+    coolDown: z.object({ minutes: z.number().int().min(1), lossAt: z.string(), warnedAt: z.string() }).nullish(),
   }),
   fillIds: z.array(z.string()),
 });

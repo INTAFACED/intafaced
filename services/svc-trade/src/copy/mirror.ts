@@ -42,10 +42,6 @@ export interface PresentMirrorPlan {
   readonly reason: 'within_envelope';
 }
 
-function exposureAfterMirror(currentExposure: Amount, _side: MirrorSide, notional: Amount): Amount {
-  return currentExposure + notional;
-}
-
 export function planMirror(input: {
   follow: CopyFollow;
   observation: LeaderFillObservation;
@@ -100,7 +96,7 @@ export function planMirror(input: {
     );
   }
 
-  const nextExposure = exposureAfterMirror(input.currentExposure, observation.side, notional);
+  const nextExposure = input.currentExposure + notional;
   if (nextExposure > follow.envelope.maxAggregateExposure) {
     throw new CopyError(
       `Mirror would exceed aggregate exposure cap ${formatAmount(follow.envelope.maxAggregateExposure)}`,
@@ -122,6 +118,17 @@ export function planMirror(input: {
   };
 }
 
+export function canonicalLeaderFillId(fillId: string): string {
+  const trimmed = fillId.trim();
+  if (!trimmed) {
+    throw new CopyError('Leader fill id required — without it a redelivered fill would mirror twice', 'trade.copy_envelope_invalid');
+  }
+  if (trimmed.length > 128) {
+    throw new CopyError('Leader fill id exceeds 128 chars', 'trade.copy_envelope_invalid');
+  }
+  return canonicalizeCopyFillId(trimmed);
+}
+
 export function parseLeaderFillObservation(input: {
   fillId: string;
   leaderId: string;
@@ -134,14 +141,7 @@ export function parseLeaderFillObservation(input: {
   if (input.side !== 'buy' && input.side !== 'sell') {
     throw new CopyError('Mirror side must be buy|sell', 'trade.copy_envelope_invalid');
   }
-  const trimmed = input.fillId.trim();
-  if (!trimmed) {
-    throw new CopyError('Leader fill id required — without it a redelivered fill would mirror twice', 'trade.copy_envelope_invalid');
-  }
-  if (trimmed.length > 128) {
-    throw new CopyError('Leader fill id exceeds 128 chars', 'trade.copy_envelope_invalid');
-  }
-  const fillId = canonicalizeCopyFillId(trimmed);
+  const fillId = canonicalLeaderFillId(input.fillId);
   const marketId = input.marketId.trim();
   if (!marketId) {
     throw new CopyError('Market id required', 'trade.copy_envelope_invalid');

@@ -7,15 +7,13 @@ import { useWallet } from '../../../protocol';
 import { TestMark, WalletBar, useOwner, useVenueApi, useWhenConnected } from '../../venue/VenueKit';
 import { draftId, keys, preparedAnswerSchema, walletTypedData, type PreparedAnswer, type VenueUp } from '../../venue-api';
 import type { ApiResult } from '../../../../shared/api';
-import type { createRoomApi, GridBot, GridRequest } from './api';
+import type { GridBot, GridRequest, RoomApi } from './api';
 import { roomCopy } from './copy';
-import type { Failure } from './guard';
+import { failed, type Failure } from './guard';
 import { KeyValue } from './kit';
-import { InfoNote, RefusalNote } from './parts';
+import { InfoNote, RefusalNote } from './notes';
 
-type RoomApi = ReturnType<typeof createRoomApi>;
 type Typed = PreparedAnswer['prepared']['typedData'];
-const failed = (code: string): Failure => ({ ok: false, reason: 'error', message: '', code });
 export const WALLET_CODES: ReadonlySet<string> = new Set(['trade.bots_grid_wallet_rejected', 'trade.bots_grid_wallet_failed']);
 
 type Signed = { ok: true; signature: string } | { ok: false; failure: Failure };
@@ -52,6 +50,72 @@ async function signPermission(
   return sent.ok ? { ok: true, data: sent.data as GridBot } : sent;
 }
 
+export async function approveBuilder(
+  venue: ReturnType<typeof useVenueApi>,
+  connected: ReturnType<typeof useWhenConnected>,
+  builder: VenueUp['builder'],
+  owner: string | null,
+  draft: string,
+  sign: (typed: Typed) => Promise<Signed>,
+  unapproved: string,
+): Promise<Failure | null> {
+  if (!builder || !owner) return failed(unapproved);
+  const prepared = await connected(() =>
+    venue.prepare({
+      owner,
+      intent: { kind: 'approve_builder_fee', builder: builder.address, maxFeeBps: builder.feeBps },
+      actionKey: keys.builderApproval(owner, builder.address, builder.feeBps, undefined, draft),
+    }),
+  );
+  if (!prepared.ok) return prepared;
+  if (prepared.data.lastOutcome?.definite && prepared.data.lastOutcome.accepted) return null;
+  const signed = await sign(prepared.data.prepared.typedData);
+  if (!signed.ok) return signed.failure;
+  const signature = { digest: prepared.data.prepared.digest, signature: signed.signature, signedBy: owner };
+  const sent = await connected(() => venue.submit(prepared.data.actionKey, signature));
+  if (!sent.ok) return sent;
+  return sent.data.outcome.definite && sent.data.outcome.accepted ? null : failed(unapproved);
+}
+
+export function agentRows(
+  venue: { name: string; owner: string; agentName: string; agentAddress: string; validUntil?: string | null },
+  t: ReturnType<typeof roomCopy.useCopy>['t'],
+) {
+  return [
+    { label: t('Trades on'), value: t('Your {venue} account {owner}', { venue: venue.name, owner: venue.owner }) },
+    { label: t('Agent permission'), value: `${venue.agentName} ${venue.agentAddress}` },
+    ...(venue.validUntil ? [{ label: t('Permission expires'), value: venue.validUntil }] : []),
+  ];
+}
+
+export function PermissionPrompt({
+  revoke,
+  renew,
+  disabled,
+  onSign,
+}: {
+  revoke: boolean;
+  renew: boolean;
+  disabled: boolean;
+  onSign: () => void;
+}) {
+  const { t } = roomCopy.useCopy();
+  return (
+    <div className="lt-actions">
+      <InfoNote>
+        {revoke
+          ? t('Our server stopped signing. Revoke the old agent permission on the venue with your wallet.')
+          : renew
+            ? t('Your agent permission is nearing its end date. Sign the new one before it ends so the bot keeps running.')
+            : t('Nothing is placed until your wallet signs the agent permission.')}
+      </InfoNote>
+      <Button tone="primary" onClick={onSign} disabled={disabled}>
+        {revoke ? t('Revoke the agent permission on the venue') : renew ? t('Renew the agent permission') : t('Sign the agent permission')}
+      </Button>
+    </div>
+  );
+}
+
 export function useVenueGrid(api: RoomApi, status: VenueUp, symbol: string) {
   const venue = useVenueApi();
   const owner = useOwner();
@@ -74,32 +138,20 @@ export function useVenueGrid(api: RoomApi, status: VenueUp, symbol: string) {
   const ask = dec(best?.ask);
   const last = bid !== null && ask !== null ? str(add(bid, ask) / 2n) : null;
 
-  async function approveBuilder(): Promise<Failure | null> {
-    const builder = status.builder;
-    if (!builder || !owner) return failed('trade.bots_grid_builder_fee_unapproved');
-    const prepared = await connected(() =>
-      venue.prepare({
-        owner,
-        intent: { kind: 'approve_builder_fee', builder: builder.address, maxFeeBps: builder.feeBps },
-        actionKey: keys.builderApproval(owner, builder.address, builder.feeBps, undefined, approvalDraft),
-      }),
-    );
-    if (!prepared.ok) return prepared;
-    if (prepared.data.lastOutcome?.definite && prepared.data.lastOutcome.accepted) return null;
-    const signed = await sign(prepared.data.prepared.typedData);
-    if (!signed.ok) return signed.failure;
-    const signature = { digest: prepared.data.prepared.digest, signature: signed.signature, signedBy: owner };
-    const sent = await connected(() => venue.submit(prepared.data.actionKey, signature));
-    if (!sent.ok) return sent;
-    return sent.data.outcome.definite && sent.data.outcome.accepted ? null : failed('trade.bots_grid_builder_fee_unapproved');
-  }
-
   const create = async (input: GridRequest): Promise<ApiResult<GridBot>> => {
     if (!owner) return failed('trade.bots_grid_wallet_required');
     const send = () => connected(() => api.gridCreate({ ...input, owner }));
     let made = await send();
     if (!made.ok && made.code === 'trade.bots_grid_builder_fee_unapproved') {
-      const refused = await approveBuilder();
+      const refused = await approveBuilder(
+        venue,
+        connected,
+        status.builder,
+        owner,
+        approvalDraft,
+        sign,
+        'trade.bots_grid_builder_fee_unapproved',
+      );
       if (refused) return refused;
       made = await send();
     }
@@ -151,32 +203,9 @@ export function VenueGridFacts({ bot, api, onDone }: { bot: GridBot; api: RoomAp
   const waits = bot.next !== null || bot.status === 'signing' || (isRenew && bot.status !== 'stopped');
   return (
     <>
-      <KeyValue
-        items={[
-          { label: t('Trades on'), value: t('Your {venue} account {owner}', { venue: venue.name, owner: venue.owner }) },
-          { label: t('Agent permission'), value: `${venue.agentName} ${venue.agentAddress}` },
-          ...(venue.validUntil ? [{ label: t('Permission expires'), value: venue.validUntil }] : []),
-        ]}
-      />
+      <KeyValue items={agentRows(venue, t)} />
       <TestMark test={venue.test} />
-      {waits ? (
-        <div className="lt-actions">
-          <InfoNote>
-            {isRevoke
-              ? t('Our server stopped signing. Revoke the old agent permission on the venue with your wallet.')
-              : isRenew
-                ? t('Your agent permission is nearing its end date. Sign the new one before it ends so the bot keeps running.')
-                : t('Nothing is placed until your wallet signs the agent permission.')}
-          </InfoNote>
-          <Button tone="primary" onClick={() => void signNow()} disabled={!owner || busy}>
-            {isRevoke
-              ? t('Revoke the agent permission on the venue')
-              : isRenew
-                ? t('Renew the agent permission')
-                : t('Sign the agent permission')}
-          </Button>
-        </div>
-      ) : null}
+      {waits ? <PermissionPrompt revoke={isRevoke} renew={isRenew} disabled={!owner || busy} onSign={() => void signNow()} /> : null}
       {failure ? <RefusalNote failure={failure} /> : null}
     </>
   );

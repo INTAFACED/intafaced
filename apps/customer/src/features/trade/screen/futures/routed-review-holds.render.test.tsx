@@ -343,8 +343,8 @@ describe('the routed review names the whole order it sends, and Confirm attaches
     const sheet = routedReview()!;
     expect(row(sheet, 'side')?.textContent).toBe('Long');
     expect(row(sheet, 'limit-price')?.textContent).toBe('58,000 USDC');
-    expect(row(sheet, 'stop_loss')?.textContent).toBe('56,000 USDC, attached to this order once you confirm it');
-    expect(row(sheet, 'take_profit')?.textContent).toBe('95,000 USDC, attached to this order once you confirm it');
+    expect(row(sheet, 'stop_loss')?.textContent).toBe('56000 USDC, attached to this order once you confirm it');
+    expect(row(sheet, 'take_profit')?.textContent).toBe('95000 USDC, attached to this order once you confirm it');
   });
 
   it('Confirm attaches each exit the review named to the routed order, once', async () => {
@@ -374,7 +374,7 @@ describe('the routed review names the whole order it sends, and Confirm attaches
     const sheet = routedReview()!;
     expect(row(sheet, 'stop_loss')?.dataset.sent).toBe('no');
     expect(row(sheet, 'stop_loss')?.textContent).toBe(
-      '56,000 USDC: not sent, a stop loss or take profit is not set on TEST Other Venue from this ticket',
+      '56000 USDC: not sent, a stop loss or take profit is not set on TEST Other Venue from this ticket',
     );
     await press(button(sheet, 'Open long'));
     await act(async () => {});

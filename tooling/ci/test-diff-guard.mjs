@@ -265,6 +265,7 @@ export function stillCatching(
     }));
   const dropped = Object.entries(base)
     .filter(([f, c]) => Date.parse(String(c).split(' ')[0]) >= since && !caught[f] && !caught[nameNow(f)])
+    .filter(([f]) => texts(f).base !== null || texts(nameNow(f)).base !== null)
     .map(([f]) => f);
   if (dropped.length)
     return cut.map((path) => ({
@@ -325,8 +326,10 @@ export async function provenByProperty(bugs, repo, api, exists = existsSync) {
     if (!mine.length) continue;
     try {
       const close = (await api(`/repos/${repo}/issues/${bug}/timeline?per_page=100`)).filter((e) => e.event === 'closed').at(-1);
-      if (!close?.commit_id) continue;
-      const pre = (await api(`/repos/${repo}/commits/${close.commit_id}`)).parents?.[0]?.sha;
+      if (!close) continue;
+      const pre = close.commit_id
+        ? (await api(`/repos/${repo}/commits/${close.commit_id}`)).parents?.[0]?.sha
+        : await mergedCloserParent(api, repo, bug);
       if (!pre) continue;
       for (const r of mine.filter((x) => Date.parse(x.created_at) > Date.parse(close.created_at))) {
         const jobs = ((await runJobs(`/repos/${repo}/actions/runs/${r.id}/jobs`, api)) ?? []).filter(
@@ -360,16 +363,26 @@ export async function earlierFailures({ repo, headRepo = repo, branch, headSha }
   return out;
 }
 
+const CLOSER = `query($o:String!,$n:String!,$i:Int!){repository(owner:$o,name:$n){issue(number:$i){timelineItems(itemTypes:[CLOSED_EVENT],last:1){nodes{... on ClosedEvent{closer{... on PullRequest{merged mergeCommit{parents(first:1){nodes{oid}}}}}}}}}}}`;
+
+async function mergedCloserParent(api, repo, bug) {
+  const [o, n] = repo.split('/');
+  const closer = (await api('/graphql', { query: CLOSER, variables: { o, n, i: bug } }))?.data?.repository?.issue?.timelineItems?.nodes?.[0]
+    ?.closer;
+  return closer?.merged ? closer.mergeCommit?.parents?.nodes?.[0]?.oid : undefined;
+}
+
 export function restReader(token, { fetchImpl = githubFetch } = {}) {
-  const get = async (path) => {
+  const get = async (path, body) => {
     const res = await fetchImpl(`https://api.github.com${path}`, {
       headers: { authorization: `Bearer ${token}`, accept: 'application/vnd.github+json', 'x-github-api-version': '2022-11-28' },
+      ...(body ? { method: 'POST', body: JSON.stringify(body) } : {}),
     });
     if (res.ok) return res;
     const spent = isBudgetResponse(res) ? `; ${budgetLine(res.headers.get('x-ratelimit-reset'))}` : '';
     throw new Error(`GitHub ${res.status} ${res.statusText} on ${path}${spent}`);
   };
-  return { api: async (p) => (await get(p)).json(), text: async (p) => (await get(p)).text() };
+  return { api: async (p, body) => (await get(p, body)).json(), text: async (p) => (await get(p)).text() };
 }
 
 export function assertionDeltas(changes) {

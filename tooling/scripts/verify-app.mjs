@@ -483,11 +483,7 @@ export function shellWord(w) {
   return /^[A-Za-z0-9_@%+=:,./-]+$/.test(w) ? w : `'${String(w).replace(/'/g, `'\\''`)}'`;
 }
 
-/**
- * The command that runs a drive or look again, for a shell: every path inside the kept run folder `dir` becomes one in a
- * new temporary folder, `$OUT`, since Playwright empties its --output folder before a run and the report would be
- * written over, so a paste never touches the evidence it is read from.
- */
+/** External: Playwright empties its --output folder before a run. */
 export function againCommand(checkout, env, argv, dir) {
   const word = (v) => {
     const rest = String(v).startsWith(dir) ? String(v).slice(dir.length) : null;
@@ -546,8 +542,6 @@ export function doctorChecks({ claim, status, plan, launch, stack }) {
   const ports = slotPorts(claim.slot).stack;
   add(true, 'stack', `slot ${claim.slot}, this checkout's, Customer at http://127.0.0.1:${ports.customer}`);
   const rows = parseHealth(status.text);
-  // The stack's own verdict (local-test-stack.mjs): "absent" (left out on purpose) and "off" (a TEST adapter the start
-  // left off, such as a venue LOCAL_STACK_USER_VENUE doesn't ask for) don't fail; a wanted one that is DOWN does.
   const bad = rows.filter((r) => !/^(ok|absent|off)\b/.test(r.health) && r.name !== 'market-maker');
   add(
     rows.length > 0 && bad.length === 0,

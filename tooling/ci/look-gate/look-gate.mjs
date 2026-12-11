@@ -630,7 +630,9 @@ async function check(context, origin, target, vpName, opts) {
     }
     await page.evaluate(() => document.fonts.ready);
     if (!target.scope && vpName === 'phone') {
-      const fit = await page.evaluate(readFit, { desk: DESK_PATH.test(target.path) });
+      // The desk's grid alone fits its window; the same address with the venue off is a page that scrolls (#14955).
+      const desk = DESK_PATH.test(target.path) && (await page.locator('.pd-room').count()) > 0;
+      const fit = await page.evaluate(readFit, { desk });
       for (const kind of ['cut', 'overlap']) add(kind, [...new Set(fit[kind])]);
     }
     const viewport = page.viewportSize();

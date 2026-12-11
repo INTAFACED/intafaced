@@ -532,7 +532,7 @@ function ListMenu({
     if (name.trim() === '' || naming === null) return;
     if (await (naming === 'new' ? onCreate : onRename)(name)) setNaming(null);
   };
-  const here = typeof location === 'undefined' ? '/trade/futures' : location.pathname + location.search;
+  const here = typeof location === 'undefined' ? '/trade/perps' : location.pathname + location.search;
   const own = lists.status === 'ready' ? lists.value : [];
   const items = [...builtIn, ...(own.length > 0 ? own : [favourites])];
   return (

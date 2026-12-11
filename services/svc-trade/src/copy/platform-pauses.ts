@@ -129,18 +129,6 @@ function canonicalScope(input: PauseScopeInput): { kind: PauseScopeKind; value: 
   throw new TradeOpsError('copy_bots_scope_invalid', 'Scope must be a lead, a bot type or a symbol.');
 }
 
-function pauseApprovalPayload(input: { requestId: string; op: PauseOp; kind: PauseScopeKind; value: string }): Record<string, unknown> {
-  return {
-    actionType: input.op === 'pause' ? COPY_BOTS_PAUSE_ACTION : COPY_BOTS_RESUME_ACTION,
-    requestId: input.requestId,
-    op: input.op,
-    scopeKind: input.kind,
-    scopeValue: input.value,
-  };
-}
-
-const pauseAuditObject = (kind: PauseScopeKind, value: string) => `${kind}:${value}`;
-
 function idFor(key: string): string {
   const h = createHash('sha256').update(key).digest('hex');
   return `${h.slice(0, 8)}-${h.slice(8, 12)}-4${h.slice(13, 16)}-8${h.slice(17, 20)}-${h.slice(20, 32)}`;
@@ -270,12 +258,13 @@ export class PlatformPauseDesk {
       await tx`SELECT pg_advisory_xact_lock(hashtext(${`copy-bots-pause:${row.scope_kind}:${row.scope_value}`}))`;
       const scope = { kind: row.scope_kind, value: row.scope_value };
       await this.requireState(tx, row.op, scope);
+      const actionType = row.op === 'pause' ? COPY_BOTS_PAUSE_ACTION : COPY_BOTS_RESUME_ACTION;
       const { approverId } = await consumeApproval(this.deps.approvals, {
         approvalId: row.approval_id,
-        actionType: row.op === 'pause' ? COPY_BOTS_PAUSE_ACTION : COPY_BOTS_RESUME_ACTION,
+        actionType,
         targetId: row.id,
         expectedVersion: row.op === 'pause' ? 'running' : 'paused',
-        payloadHash: payloadHash(pauseApprovalPayload({ requestId: row.id, op: row.op, kind: row.scope_kind, value: row.scope_value })),
+        payloadHash: payloadHash({ actionType, requestId: row.id, op: row.op, scopeKind: row.scope_kind, scopeValue: row.scope_value }),
         operationId: input.operationId,
       });
       if (sameUser(row.proposed_by, approverId)) {
@@ -306,7 +295,7 @@ export class PlatformPauseDesk {
           kind: `copy_bots.${row.op}`,
           operatorId: row.proposed_by,
           accountId: row.scope_kind === 'lead' ? row.scope_ref : null,
-          objectId: pauseAuditObject(row.scope_kind, row.scope_value),
+          objectId: `${row.scope_kind}:${row.scope_value}`,
           approverId,
           reason: null,
           detail: { requestId: row.id, confirmedBy: principal.userId, approvalId: row.approval_id },
@@ -339,9 +328,8 @@ export class PlatformPauseDesk {
   }
 
   private async requestRow(tx: Sql | TransactionSql, requestId: string, lock: boolean): Promise<RequestRow> {
-    const [row] = lock
-      ? await tx<RequestRow[]>`SELECT * FROM trade.copy_bots_pause_requests WHERE id = ${requestId} FOR UPDATE`
-      : await tx<RequestRow[]>`SELECT * FROM trade.copy_bots_pause_requests WHERE id = ${requestId}`;
+    const [row] = await tx<RequestRow[]>`
+      SELECT * FROM trade.copy_bots_pause_requests WHERE id = ${requestId} ${lock ? tx`FOR UPDATE` : tx``}`;
     if (!row) throw new TradeOpsError('copy_bots_request_not_found', 'No such request.');
     return row;
   }

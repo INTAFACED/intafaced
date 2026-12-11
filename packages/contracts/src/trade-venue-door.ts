@@ -327,6 +327,11 @@ export const venueChartMarketSchema = z.object({
   minOrderNotional: decimalSchema.nullable().optional(),
   status: z.enum(['trading', 'limit_only', 'halted', 'cancel_only', 'delisted']).nullable().optional(),
   listing: z.object({ routing: z.enum(['show', 'close_only', 'stop']), delisted: z.boolean().optional() }).optional(),
+  /** The venue's own price feed for the market, as it reports it; null where it publishes none (a spot market). */
+  feed: z
+    .object({ state: z.enum(['live', 'stale']), lastUpdateAt: isoTime })
+    .nullable()
+    .optional(),
 });
 export type VenueChartMarket = z.infer<typeof venueChartMarketSchema>;
 export const venueChartMarketsReadSchema = asOf(z.array(venueChartMarketSchema)).extend({

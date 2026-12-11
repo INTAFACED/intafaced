@@ -4,7 +4,6 @@ import { KeyValue } from '@intafaced/ui/lit/templates';
 import { useVenueBest } from '../../venue/live-reads';
 import type { VenueMarket, VenueUp } from '../../venue-api';
 import { displayAmount } from '../../../../shared/money';
-import { fmtPrice } from '../../../../data';
 import { ticketSummary } from './ticket-summary';
 import { bpsToPercent } from './venue-risk-logic';
 import { futuresVenueCopy } from './venue-copy';
@@ -152,9 +151,7 @@ export function TicketPreview({
                   ? p('At review')
                   : summary.liquidationGap === 'leverage' || summary.liquidationGap === 'not-published'
                     ? p(`Liquidation gap ${summary.liquidationGap}`)
-                    : summary.liquidationMarginAlone === null
-                      ? p('At review')
-                      : fmtPrice(summary.liquidationMarginAlone, market.tickSize),
+                    : quoted(summary.liquidationMarginAlone),
               note: summary?.liquidationMarginAlone == null ? undefined : p('Liquidation margin alone'),
             },
           ]}

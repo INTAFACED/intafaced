@@ -2,13 +2,8 @@ import { formatAmount, parseAmount, type Amount } from '@intafaced/ledger-client
 import { OtcError } from './errors.js';
 
 export type OtcConvertFlow = 'convert' | 'oneClickBuy';
-
-export interface OtcConvertFlowBounds {
-  readonly minQty: Amount;
-  readonly maxQty: Amount;
-}
-
-export type OtcConvertBounds = Readonly<Partial<Record<OtcConvertFlow, OtcConvertFlowBounds>>>;
+type FlowBounds = { readonly minQty: Amount; readonly maxQty: Amount };
+export type OtcConvertBounds = Readonly<Partial<Record<OtcConvertFlow, FlowBounds>>>;
 
 export const NO_OTC_CONVERT_BOUNDS: OtcConvertBounds = {};
 
@@ -21,7 +16,7 @@ function refuse(message: string): never {
 
 function parseQty(value: unknown, label: string): Amount {
   if (typeof value !== 'string' || !DECIMAL.test(value.trim())) refuse(`${label} must be a decimal string`);
-  const qty = parseAmount((value as string).trim());
+  const qty = parseAmount(value.trim());
   if (qty <= 0n) refuse(`${label} must be greater than zero`);
   return qty;
 }
@@ -36,16 +31,16 @@ export function parseOtcConvertBoundsJson(raw: string | null | undefined): OtcCo
     refuse('TRADE_OTC_CONVERT_BOUNDS is not valid JSON');
   }
   if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) refuse('TRADE_OTC_CONVERT_BOUNDS must be an object');
-  const obj = parsed as Record<string, unknown>;
-  const out: Partial<Record<OtcConvertFlow, OtcConvertFlowBounds>> = {};
-  for (const [key, value] of Object.entries(obj)) {
+  const out: Partial<Record<OtcConvertFlow, FlowBounds>> = {};
+  for (const [key, value] of Object.entries(parsed as Record<string, unknown>)) {
+    const label = `TRADE_OTC_CONVERT_BOUNDS.${key}`;
     if (!FLOWS.includes(key as OtcConvertFlow)) refuse(`TRADE_OTC_CONVERT_BOUNDS has unknown flow ${key}`);
-    if (!value || typeof value !== 'object' || Array.isArray(value)) refuse(`TRADE_OTC_CONVERT_BOUNDS.${key} must be an object`);
+    if (!value || typeof value !== 'object' || Array.isArray(value)) refuse(`${label} must be an object`);
     const row = value as Record<string, unknown>;
-    if (Object.keys(row).some((k) => k !== 'minQty' && k !== 'maxQty')) refuse(`TRADE_OTC_CONVERT_BOUNDS.${key} has unsupported fields`);
-    const minQty = parseQty(row.minQty, `TRADE_OTC_CONVERT_BOUNDS.${key}.minQty`);
-    const maxQty = parseQty(row.maxQty, `TRADE_OTC_CONVERT_BOUNDS.${key}.maxQty`);
-    if (minQty > maxQty) refuse(`TRADE_OTC_CONVERT_BOUNDS.${key}.minQty is above maxQty`);
+    if (Object.keys(row).some((k) => k !== 'minQty' && k !== 'maxQty')) refuse(`${label} has unsupported fields`);
+    const minQty = parseQty(row.minQty, `${label}.minQty`);
+    const maxQty = parseQty(row.maxQty, `${label}.maxQty`);
+    if (minQty > maxQty) refuse(`${label}.minQty is above maxQty`);
     out[key as OtcConvertFlow] = { minQty, maxQty };
   }
   return out;
@@ -67,9 +62,6 @@ export function assertOtcConvertBounds(bounds: OtcConvertBounds, flow: OtcConver
 }
 
 export function describeOtcConvertBounds(bounds: OtcConvertBounds) {
-  const view = (flow: OtcConvertFlow) => {
-    const b = bounds[flow];
-    return b ? { minQty: formatAmount(b.minQty), maxQty: formatAmount(b.maxQty) } : null;
-  };
-  return { convert: view('convert'), oneClickBuy: view('oneClickBuy') };
+  const view = (b: FlowBounds | undefined) => (b ? { minQty: formatAmount(b.minQty), maxQty: formatAmount(b.maxQty) } : null);
+  return { convert: view(bounds.convert), oneClickBuy: view(bounds.oneClickBuy) };
 }

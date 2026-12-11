@@ -1,21 +1,21 @@
 // volt-room: /trade/bots/signals/publish
 import { useState } from 'react';
 import { Button, Field, Radio, Tag } from '@intafaced/ui/lit';
-import { FlowTemplate, FreshnessChip, KeyValue, Tabs, type RoomState } from '@intafaced/ui/lit/templates';
+import { FlowTemplate, KeyValue, Tabs, type RoomState } from '@intafaced/ui/lit/templates';
 import { useApi, useSession } from '../../../session';
 import { typedDecimal } from '../kit-parts';
 import { createRoomApi, type ProviderSignal, type SignalPublishRequest, type SignalVetting } from './api';
 import { roomCopy } from './copy';
-import { useLive, type Live } from './live';
-import { InfoNote, RefusalNote } from './notes';
+import { useLive } from './live';
+import { Freshness, InfoNote, RefusalNote } from './notes';
 import { roomRefusal } from './refusals';
 
-const PUBLISH = '/trade/bots/signals/publish';
+export const PUBLISH = '/trade/bots/signals/publish';
 const SIGNALS = '/trade/bots/signals';
-const DAY = 86_400;
+export const DAY = 86_400;
 
 type FeeChoice = SignalPublishRequest['feeModel'];
-type T = ReturnType<typeof roomCopy.useCopy>['t'];
+export type T = ReturnType<typeof roomCopy.useCopy>['t'];
 const FEE_CHOICES: FeeChoice[] = ['free', 'monthly', 'profit_share', 'recurring'];
 
 function feeChoiceWords(id: FeeChoice, t: T): { label: string; hint: string } {
@@ -27,25 +27,17 @@ function feeChoiceWords(id: FeeChoice, t: T): { label: string; hint: string } {
 
 const TIER_WORDS: Record<string, string> = { none: 'Not verified', basic: 'Basic', full: 'Full', institutional: 'Institutional' };
 const tierWords = (tier: string | null) => (tier ? (TIER_WORDS[tier] ?? tier) : '—');
-const day = (iso: string) => iso.slice(0, 10);
+export const day = (iso: string) => iso.slice(0, 10);
 const newKey = () => `signal-publish:${crypto.randomUUID()}`;
 
-function SignalFreshness({ live, staleAfterMs }: { live: Pick<Live<unknown>, 'asOf' | 'failure' | 'status'>; staleAfterMs: number }) {
-  const { t } = roomCopy.useCopy();
-  if (live.status === 'loading')
-    return <FreshnessChip asOf={null} staleAfterMs={staleAfterMs} kind="unknown" reason={t('Waiting for the first read')} />;
-  if (live.asOf === null) return <FreshnessChip asOf={null} staleAfterMs={staleAfterMs} kind="unknown" reason={t('Could not be read')} />;
-  return (
-    <FreshnessChip
-      asOf={live.asOf}
-      staleAfterMs={staleAfterMs}
-      showAsOf
-      reason={live.failure ? t('The last refresh failed; showing the previous read') : undefined}
-    />
-  );
-}
+export const signalLinks = (t: T) => [
+  { label: t('Signals'), href: SIGNALS },
+  { label: t('My signals'), href: `${SIGNALS}?view=mine` },
+  { label: t('Earnings'), href: `${SIGNALS}?view=earnings` },
+  { label: t('Publish a signal'), href: PUBLISH },
+];
 
-function PublishVettingNote({ vetting }: { vetting: SignalVetting }) {
+export function VettingNote({ vetting }: { vetting: SignalVetting }) {
   const { t } = roomCopy.useCopy();
   return (
     <InfoNote>
@@ -118,18 +110,7 @@ export function PublishSignalRoom() {
     <FlowTemplate
       title={t('Publish a signal')}
       description={t('Share your trade signals with subscribers, free or for a monthly fee.')}
-      section={
-        <Tabs
-          label={t('Signal sections')}
-          current={PUBLISH}
-          items={[
-            { label: t('Signals'), href: SIGNALS },
-            { label: t('My signals'), href: `${SIGNALS}?view=mine` },
-            { label: t('Earnings'), href: `${SIGNALS}?view=earnings` },
-            { label: t('Publish a signal'), href: PUBLISH },
-          ]}
-        />
-      }
+      section={<Tabs label={t('Signal sections')} current={PUBLISH} items={signalLinks(t)} />}
       state={state}
       step={
         <section className="lt-stack" aria-labelledby="publish-signal-title">
@@ -235,7 +216,7 @@ export function PublishSignalRoom() {
               <p role="status">
                 <Tag tone="accent">{t('Published')}</Tag> {published.signal.title}
               </p>
-              <PublishVettingNote vetting={published.vetting} />
+              <VettingNote vetting={published.vetting} />
               <a className="lt-link" href={`${SIGNALS}?view=mine`}>
                 {t('Open My signals')}
               </a>
@@ -247,7 +228,7 @@ export function PublishSignalRoom() {
         <section className="lt-stack" aria-labelledby="provider-criteria-title">
           <div className="lt-toolbar">
             <h2 id="provider-criteria-title">{t('Provider criteria')}</h2>
-            <SignalFreshness live={criteria} staleAfterMs={600_000} />
+            <Freshness live={criteria} staleAfterMs={600_000} />
           </div>
           {criteria.failure ? (
             <RefusalNote failure={criteria.failure} retry={criteria.reload} />

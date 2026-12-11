@@ -20,6 +20,10 @@ const en = {
   other: 'Other spaces',
   noOther: 'No other spaces',
   fromInvalid: 'This link doesn’t point to a single source. Choose a current source yourself.',
+  addMoney: 'Add money',
+  moveToMain: 'Move to Main',
+  moveNote: 'The amount moves between your Main and this space at once. Both stay part of your balance.',
+  noMain: 'You have no Main account in this asset, so nothing can move into or out of this space here.',
 } as const;
 const es = {
   selected: 'Espacio seleccionado',
@@ -41,6 +45,10 @@ const es = {
   other: 'Otros espacios',
   noOther: 'No hay otros espacios',
   fromInvalid: 'Este enlace no apunta a un único origen. Elige tú un origen actual.',
+  addMoney: 'Añadir dinero',
+  moveToMain: 'Mover a Principal',
+  moveNote: 'El importe se mueve al instante entre tu cuenta Principal y este espacio. Ambos siguen formando parte de tu saldo.',
+  noMain: 'No tienes una cuenta Principal en este activo, así que aquí no se puede mover nada a este espacio ni desde él.',
 } satisfies Record<keyof typeof en, string>;
 const fr = {
   selected: 'Espace sélectionné',
@@ -62,6 +70,10 @@ const fr = {
   other: 'Autres espaces',
   noOther: 'Aucun autre espace',
   fromInvalid: 'Ce lien ne désigne pas une seule source. Choisis toi-même une source actuelle.',
+  addMoney: 'Ajouter de l’argent',
+  moveToMain: 'Déplacer vers Principal',
+  moveNote: 'Le montant passe aussitôt entre ton compte Principal et cet espace. Les deux restent dans ton solde.',
+  noMain: 'Tu n’as pas de compte Principal dans cet actif, donc rien ne peut entrer dans cet espace ni en sortir ici.',
 } satisfies Record<keyof typeof en, string>;
 
 export const spaceCopy = defineCopy('customer.money.space', en, { es, fr });

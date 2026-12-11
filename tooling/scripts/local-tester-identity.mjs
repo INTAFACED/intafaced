@@ -1,17 +1,4 @@
 #!/usr/bin/env node
-/**
- * svc-identity on the tester compose stack (docker-compose.tester.yml, J-home-ia-11 #1): starts identity with the local
- * test founder pair from the vault in LOCAL_STACK_STATE (founderIdentityEnv: the invites, and once both founders are
- * enrolled, their two user ids), and starts it again whenever those change. That is the restart `pnpm local:stack`
- * makes (planFounderIdentityRestart), which a container cannot ask compose for. After each start, once identity answers
- * its health check, it writes the pin stamp (`run/identity-founder-pin.json`) so the founder seed knows what identity
- * runs with.
- *
- *   APP_ENV=dev LOCAL_STACK_STATE=<dir> node tooling/scripts/local-tester-identity.mjs services/svc-identity/dist/index.js
- *
- * LOCAL TEST only: it refuses unless APP_ENV is exactly dev or test, and it never sets a founder value the vault does not
- * hold. Identity's own exit ends this process with the same code, so compose's restart policy still applies.
- */
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -20,7 +7,6 @@ import { FOUNDER_VAULT_NAME, founderIdentityEnv, writeFounderPinStamp } from './
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 
-/** The founder env the vault in `stateDir` gives identity now; {} with no vault or an unreadable one. */
 export function vaultFounderEnv(stateDir, read = (file) => fs.readFileSync(file, 'utf8')) {
   try {
     return founderIdentityEnv(JSON.parse(read(path.join(stateDir, FOUNDER_VAULT_NAME))));
@@ -31,12 +17,6 @@ export function vaultFounderEnv(stateDir, read = (file) => fs.readFileSync(file,
 
 const sameEnv = (a, b) => JSON.stringify(Object.entries(a).sort()) === JSON.stringify(Object.entries(b).sort());
 
-/**
- * The founder env to start identity again with, or null when the vault gives no new one. A vault that is there but does
- * not parse is a write caught half done, never a change: it is read again on the next tick. Reading it as "no founder
- * value" restarted identity under the founder seed mid-run (#10815: identity stopped answering while founder b
- * confirmed their email).
- */
 export function changedFounderEnv(stateDir, pinned, read = (file) => fs.readFileSync(file, 'utf8')) {
   let text;
   try {

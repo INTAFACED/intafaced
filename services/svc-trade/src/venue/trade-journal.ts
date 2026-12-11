@@ -35,6 +35,7 @@ import {
   venueClientOrderId,
 } from '@intafaced/venue-contracts';
 import type { DailyLossWarnedOrder } from './daily-loss-limit-store.js';
+import type { CoolDownWarnedOrder } from './cool-down-store.js';
 import type { PreparedActionStore, StoredVenueAction } from './prepared-action-store.js';
 
 export type TradeJournalCode = 'trade.journal_unavailable' | 'trade.journal_request_invalid' | 'trade.journal_wallet_not_own';
@@ -326,6 +327,7 @@ function firstLevel(
 
 export interface RulesContext {
   readonly warned: DailyLossWarnedOrder | null;
+  readonly cooledDown: CoolDownWarnedOrder | null;
 }
 
 function keepingRules(args: {
@@ -338,8 +340,9 @@ function keepingRules(args: {
   readonly stop: Amount | null;
   readonly laterStops: readonly Amount[];
   readonly warned: DailyLossWarnedOrder | null;
+  readonly cooledDown: CoolDownWarnedOrder | null;
 }): JournalTradeFigures['rules'] {
-  const { long, entry, size, fees, net, worst, stop, laterStops, warned } = args;
+  const { long, entry, size, fees, net, worst, stop, laterStops, warned, cooledDown } = args;
   const oneR = stop === null ? null : mul(abs(sub(entry, stop)), size);
   const wider = stop === null ? [] : laterStops.filter((p) => (long ? compare(p, stop) < 0 : compare(p, stop) > 0));
   const widenedStop = wider.length === 0 ? null : wider.reduce(long ? min : max);
@@ -356,8 +359,12 @@ function keepingRules(args: {
           warnedAt: warned.warnedAt.toISOString(),
         }
       : null,
+    ...(cooledDown
+      ? { coolDown: { minutes: cooledDown.minutes, lossAt: cooledDown.lossAt.toISOString(), warnedAt: cooledDown.warnedAt.toISOString() } }
+      : {}),
   });
   if (warned) return out('left_out', ZERO);
+  if (cooledDown) return out('cooled_down', ZERO);
   if (net === null) return out('incomplete', null);
   if (stop === null || oneR === null) return out('no_stop', net);
   if (widenedStop === null) return out('kept', net);
@@ -507,6 +514,7 @@ export function journalTrade(
       stop: levels.stop,
       laterStops: levels.laterStops ?? [],
       warned: read.warned ?? null,
+      cooledDown: read.cooledDown ?? null,
     }),
     fillIds: [...new Set(trip.parts.map((p) => p.fillId))],
   };
@@ -521,6 +529,7 @@ export interface TradeJournalDeps {
   readonly store: TradeJournalStore;
   readonly now: () => Date;
   readonly warned?: (key: { userId: string; venueId: string; owner: string }) => Promise<readonly DailyLossWarnedOrder[]>;
+  readonly cooledDown?: (key: { userId: string; venueId: string; owner: string }) => Promise<readonly CoolDownWarnedOrder[]>;
   readonly doorActions?: Pick<PreparedActionStore, 'listByPrefix' | 'placedOrder'>;
 }
 
@@ -577,7 +586,7 @@ export async function workTradeJournal(
     );
   const account = await deps.account(input.owner, input.subAccount ?? null);
 
-  const [markets, fills, positions, orders, funding, warnings, moves] = await Promise.all([
+  const [markets, fills, positions, orders, funding, warnings, moves, cooled] = await Promise.all([
     venue.markets(null),
     venue.fills(account, since),
     venue.positions(account),
@@ -585,8 +594,15 @@ export async function workTradeJournal(
     fundingOrUnknown(fundingOf, account, since),
     deps.warned ? deps.warned({ userId, venueId: venue.venue.id, owner: account.owner }) : Promise.resolve([]),
     deps.doorActions ? triggerMovesOf(deps.doorActions, userId, account.owner) : Promise.resolve([]),
+    deps.cooledDown ? deps.cooledDown({ userId, venueId: venue.venue.id, owner: account.owner }) : Promise.resolve([]),
   ]);
   const warnedBy = new Map(warnings.map((w) => [w.venueClientOrderId.toLowerCase(), w]));
+  const cooledBy = new Map(cooled.map((w) => [w.venueClientOrderId.toLowerCase(), w]));
+  const openedBy = <W>(trip: RoundTrip, by: ReadonlyMap<string, W>): W | null =>
+    trip.parts.flatMap((p) => {
+      const w = p.opening && p.venueClientOrderId ? by.get(p.venueClientOrderId.toLowerCase()) : undefined;
+      return w ? [w] : [];
+    })[0] ?? null;
   const perps = new Set(markets.value.filter((m) => m.kind === 'perpetual').map((m) => m.symbol));
   const perpFills = fills.value.filter((f) => perps.has(f.symbol));
   const start = new Map<string, Amount>();
@@ -616,13 +632,15 @@ export async function workTradeJournal(
         read = candlesOf(trip.symbol, JOURNAL_CANDLE_INTERVAL, { limit: JOURNAL_CANDLES_PER_READ, since: from }).then((r) => r.value);
         candleReads.set(key, read);
       }
-      const warned =
-        trip.parts.flatMap((p) => {
-          const w = p.opening && p.venueClientOrderId ? warnedBy.get(p.venueClientOrderId.toLowerCase()) : undefined;
-          return w ? [w] : [];
-        })[0] ?? null;
+      const warned = openedBy(trip, warnedBy);
+      const cooledDown = openedBy(trip, cooledBy);
       const candles = await read;
-      const trade = journalTrade(trip, plannedLevels(trip, orders.value, moves), { candles, funding: funding?.value ?? null, warned });
+      const trade = journalTrade(trip, plannedLevels(trip, orders.value, moves), {
+        candles,
+        funding: funding?.value ?? null,
+        warned,
+        cooledDown,
+      });
       replays.push({
         tradeId: trade.tradeId,
         complete: trade.excursion.complete,
