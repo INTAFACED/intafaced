@@ -147,16 +147,24 @@ test(`${J} #4 signed out, Learning shows the published catalogue with no progres
   await expect(cards.first().getByRole('link')).toHaveText(all[0].title);
   await expect(page.getByRole('progressbar')).toHaveCount(0);
 
-  const part = all[0].title
-    .split(/\s+/)
-    .find((word) => word.length > 3)
-    .toLowerCase();
+  // Part of a published title that some cards hold and others don't, so typing it narrows the catalogue.
+  const holds = (row, word) => `${row.title} ${row.summary}`.toLowerCase().includes(word);
+  const part = all
+    .flatMap((row) => row.title.toLowerCase().split(/[^a-z]+/))
+    .filter((word) => word.length > 3)
+    .find((word) => all.filter((row) => holds(row, word)).length > 1 && all.some((row) => !holds(row, word)));
+  expect(part, 'a title word some published cards hold and others do not').toBeTruthy();
   const matching = await published({ q: part, sort: 'name_asc', limit: 50 });
+  expect(matching.length).toBeGreaterThan(1);
+  expect(matching.length).toBeLessThan(all.length);
   await page.getByLabel('Search courses', { exact: true }).fill(part);
   await page.getByLabel('Sort', { exact: true }).selectOption({ label: 'Name, A to Z' });
   await expect(cards).toHaveCount(matching.length);
   await expect(cards.getByRole('link')).toHaveText(matching.map((row) => row.title));
-  for (const row of matching) expect(`${row.title} ${row.summary}`.toLowerCase()).toContain(part);
+  // Only matching cards remain, and in the chosen sort: titles A to Z as the screen shows them, not as the service says.
+  const shown = await cards.getByRole('link').allTextContents();
+  expect(shown).toEqual([...shown].sort((a, b) => a.localeCompare(b, 'en')));
+  for (const row of matching) expect(holds(row, part)).toBe(true);
 
   await page.getByLabel('Search courses', { exact: true }).fill('zz no such course zz');
   await expect(page.getByText('No course matches “zz no such course zz”.')).toBeVisible();
@@ -303,6 +311,7 @@ async function staffCourse({ slug, title, pricing, price = null, priceAsset = nu
 
 test(`${J} #5 a course card opens the public course page: summary, outcomes, syllabus, instructor and Enrol; a draft or unknown course is the same not-found; a paid course with no price shows without a price`, async ({
   page,
+  stepPicture,
 }) => {
   test.setTimeout(240_000);
   const cards = await door('publicCourses');
@@ -330,6 +339,8 @@ test(`${J} #5 a course card opens the public course page: summary, outcomes, syl
     'href',
     `/login?redirect=${encodeURIComponent(`/academy/learning/course/${cards[0].slug}`)}`,
   );
+  // The step's own screen: the public course page a card opened.
+  await stepPicture();
 
   // A draft course staff made, and an address no course has, answer with the same not-found, and nothing of the draft shows.
   const draft = await staffCourse({
@@ -391,6 +402,7 @@ test(`${J} #5 a course card opens the public course page: summary, outcomes, syl
   await expect(paidRoot).toContainText(`TEST ${paid.title}, made by staff for ${J}.`);
   await expect(paidRoot.getByText(`TEST First lesson of ${paid.title}`)).toBeVisible();
   await expect(paidRoot.getByText('Paid, with no price set yet')).toBeVisible();
+  await expect(panelOf(paidRoot, 'Enrol').getByRole('link', { name: 'Sign in to enrol' })).toHaveAttribute('href', /^\/login/);
   await expect(paidRoot).not.toContainText(/\d+(\.\d+)? (USDT|USD|USDC)\b/);
   const answer = await door('publicAuthoredCourse', { slug: paid.slug });
   expect(answer.price).toBeNull();
