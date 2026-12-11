@@ -1,4 +1,4 @@
-# Money, notifications, coin room, account settings, the way in, perp desk and phone menu browser checks (Playwright, mocked API, no services), on
+# Money, notifications, coin room, account settings, the way in, perp desk, phone menu and failed-read browser checks (Playwright, mocked API, no services), on
 # each pull request and push to main that touches the customer app or what it is built from; the merge seal waits for them
 # when they run and fails on their red (#8708).
 name: Customer Money browser checks
@@ -99,6 +99,12 @@ jobs:
       - name: APP system screens, built
         if: ${{ !cancelled() }}
         run: pnpm exec playwright test --config packages/ui/app-screens/app-screens.playwright.config.mjs
+
+      # Every beta room with each read failing: none may keep showing only loading without saying the read failed or that it
+      # is reconnecting.
+      - name: Beta rooms when every read fails
+        if: ${{ !cancelled() }}
+        run: pnpm exec playwright test --config apps/customer/src/app/failed-reads.playwright.config.mjs
 
   # A pull request in this repository ends here: it starts merge-seal.yml's seal, or re-runs its verdict, once every input
   # on the head has finished (journey-seal.mjs --recheck, START_JOB), as CI's, the CI review's and the journeys' last job
