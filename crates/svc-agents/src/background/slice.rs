@@ -60,11 +60,7 @@ fn answer(
             let (Some(max_steps), Some(_)) = (settings.max_steps, settings.step_ms) else {
                 return Err(unset());
             };
-            #[allow(
-                clippy::cast_possible_truncation,
-                reason = "the schema checked a whole number"
-            )]
-            let steps = input.get("steps").as_number().map_or(0, |n| n as i64);
+            let steps = input.get("steps").as_whole().unwrap_or(0);
             if steps > max_steps {
                 return Err(RunError::Trpc(TrpcError::plain(
                     "BAD_REQUEST",

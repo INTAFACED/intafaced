@@ -151,12 +151,12 @@ fn hold(golden: &str, superseded: &[String]) -> Held {
             let Json::Number(i) = index else {
                 panic!("an answer index")
             };
-            #[allow(
-                clippy::cast_possible_truncation,
-                clippy::cast_sign_loss,
-                reason = "an index the recorder wrote"
-            )]
-            let want = &answers[*i as usize];
+            let Some(want) = service_kit::json::whole(*i)
+                .and_then(|i| usize::try_from(i).ok())
+                .and_then(|i| answers.get(i))
+            else {
+                panic!("an answer index")
+            };
             let got = rust_answer(caller.as_ref(), body.as_ref());
             cases += 1;
             if want.get("post").is_some() {
