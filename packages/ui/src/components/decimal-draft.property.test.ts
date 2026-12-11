@@ -157,12 +157,12 @@ const anyKeys: fc.Arbitrary<Entry> = fc
   )
   .map((keys) => ({ typed: keys.join(''), amount: false }));
 
-/** One or more cells, written with the box's own mark, split by a tab or a line break, as copied from a sheet. */
+/** One or more cells, written with the box's own mark, split by a tab or a line break (a line separator too), as copied from a sheet. */
 const pastedCells = (box: Box): fc.Arbitrary<Entry> => {
   const cell = fc
     .tuple(fc.array(digits, { minLength: 1, maxLength: 5 }), fc.option(fc.array(digits, { minLength: 1, maxLength: 6 })))
     .map(([int, frac]) => int.join('') + (frac === null ? '' : box.mark + frac.join('')));
-  const cut = fc.constantFrom('\t', '\n', '\r\n');
+  const cut = fc.constantFrom('\t', '\n', '\r\n', '\u2028');
   return fc
     .record({ cells: fc.array(cell, { minLength: 1, maxLength: 3 }), between: cut, lead: fc.option(cut), tail: fc.option(cut) })
     .map(({ cells, between, lead, tail }) => ({ pasted: (lead ?? '') + cells.join(between) + (tail ?? ''), cells }));
