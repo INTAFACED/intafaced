@@ -587,7 +587,7 @@ export function DeskScanner({
         </Button>
       </p>
     ) : null;
-  const here = typeof location === 'undefined' ? '/trade/futures' : location.pathname + location.search;
+  const here = typeof location === 'undefined' ? '/trade/perps' : location.pathname + location.search;
   const results: Omit<ScanResultsProps, 'universe'> = {
     kind,
     filters,
