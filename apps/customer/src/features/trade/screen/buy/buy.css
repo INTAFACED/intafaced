@@ -1,5 +1,5 @@
 /*
- * Buy and sell (/trade/buy) and the coin page's buy card (/coin/:asset) as the trading desk's order ticket
+ * The coin page's buy card (/coin/:asset; /trade/buy is the APP system's Trade sheet, parts-money.css "Trade sheet") as the trading desk's order ticket
  * (features/trade/screen/perps/ticket.css): the Buy/Sell switch at the top with the chosen side in its own colour, one row per
  * field with its words at the start and its control at the end, quiet rows, the estimate set off by a rule and the send
  * key at the foot. The switch and the small keys are the kit's dense ticket (data-lit-ticket='dense' on the card).
@@ -9,7 +9,7 @@
  */
 
 /* The card: one flat panel with a hairline edge and the desk's small corners. */
-[data-testid='buy-card'] {
+[data-testid='buy-card'][data-lit-ticket] {
   --buy-control-w: 10rem;
   --buy-radius: 0.2857rem;
   --buy-size: 0.9286rem;
@@ -23,23 +23,23 @@
   font-family: var(--lit-font-ui);
   font-size: var(--buy-size);
 }
-[data-testid='buy-card'] .lt-stack {
+[data-testid='buy-card'][data-lit-ticket] .lt-stack {
   gap: var(--lit-gap-item);
 }
 
 /* The amount: its words at the start, the box at the end, the figure in the desk's mono numerals. */
-[data-testid='buy-card'] .lt-field:not(:has(> input:is([type='checkbox'], [type='radio']))) {
+[data-testid='buy-card'][data-lit-ticket] .lt-field:not(:has(> input:is([type='checkbox'], [type='radio']))) {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, var(--buy-control-w));
   align-items: center;
   gap: 0.25rem 0.75rem;
 }
-[data-testid='buy-card'] .lt-field > label {
+[data-testid='buy-card'][data-lit-ticket] .lt-field > label {
   grid-column: 1;
   color: var(--lit-text-1);
   font-size: var(--buy-size);
 }
-[data-testid='buy-card'] .lt-field :is(input:not([type='checkbox'], [type='radio']), select) {
+[data-testid='buy-card'][data-lit-ticket] .lt-field :is(input:not([type='checkbox'], [type='radio']), select) {
   grid-column: 2;
   min-block-size: var(--lit-control-h);
   padding-inline: 0.5714rem;
@@ -49,40 +49,40 @@
   color: var(--lit-text-1);
   font-size: var(--buy-size);
 }
-[data-testid='buy-card'] .lt-field input[inputmode] {
+[data-testid='buy-card'][data-lit-ticket] .lt-field input[inputmode] {
   text-align: end;
   font-family: var(--lit-font-mono);
   font-variant-numeric: tabular-nums;
 }
-[data-testid='buy-card'] .lt-field :is(input, select):hover {
+[data-testid='buy-card'][data-lit-ticket] .lt-field :is(input, select):hover {
   border-color: var(--lit-line);
 }
-[data-testid='buy-card'] .lt-field :is(input, select):focus-visible {
+[data-testid='buy-card'][data-lit-ticket] .lt-field :is(input, select):focus-visible {
   outline: 2px solid var(--lit-focus);
   outline-offset: -2px;
 }
-[data-testid='buy-card'] .lt-field > :is(small, p) {
+[data-testid='buy-card'][data-lit-ticket] .lt-field > :is(small, p) {
   grid-column: 1 / -1;
   margin: 0;
   font-size: var(--buy-small);
 }
 
 /* The quiet lines (the estimate in coins, Available, the stale note): small, at the end like a ticket's notes. */
-[data-testid='buy-card'] .lt-hint {
+[data-testid='buy-card'][data-lit-ticket] .lt-hint {
   margin: 0;
   color: var(--lit-text-3);
   font-size: var(--buy-small);
 }
-[data-testid='buy-card'] [data-testid='approx'] {
+[data-testid='buy-card'][data-lit-ticket] [data-testid='approx'] {
   font-family: var(--lit-font-mono);
   font-variant-numeric: tabular-nums;
 }
-[data-testid='buy-card'] [data-testid='approx'][data-tone='up'] {
+[data-testid='buy-card'][data-lit-ticket] [data-testid='approx'][data-tone='up'] {
   color: var(--lit-up-text);
 }
 
 /* The coin and pay-with rows: one ticket row each, words at the start, on the raised ground. */
-[data-testid='buy-card'] [data-testid='buy-row'] {
+[data-testid='buy-card'][data-lit-ticket] [data-testid='buy-row'] {
   justify-content: flex-start;
   gap: 0.5714rem;
   min-block-size: var(--lit-control-h);
@@ -91,60 +91,35 @@
   border-radius: var(--buy-radius);
   text-align: start;
 }
-[data-testid='buy-card'] [data-testid='buy-row__text'] {
+[data-testid='buy-card'][data-lit-ticket] [data-testid='buy-row__text'] {
   flex: 1 1 auto;
   gap: 0;
   min-inline-size: 0;
 }
-[data-testid='buy-card'] [data-testid='buy-row'][data-static] {
+[data-testid='buy-card'][data-lit-ticket] [data-testid='buy-row'][data-static] {
   padding-inline: 0;
 }
 
 /* The estimate: label and value rows, the figures in mono, set off from the fields by a rule. */
-[data-testid='buy-card'] .lt-kv {
+[data-testid='buy-card'][data-lit-ticket] .lt-kv {
   margin: 0;
   padding-block-start: 0.5rem;
   border-block-start: 1px solid var(--lit-line);
   font-size: var(--buy-small);
 }
-[data-testid='buy-card'] .lt-kv > div {
+[data-testid='buy-card'][data-lit-ticket] .lt-kv > div {
   min-block-size: 1.75rem;
   padding-block: 0.25rem;
   border-block-end: 0;
 }
-[data-testid='buy-card'] .lt-kv dt {
+[data-testid='buy-card'][data-lit-ticket] .lt-kv dt {
   color: var(--lit-text-3);
 }
-[data-testid='buy-card'] .lt-kv dd {
+[data-testid='buy-card'][data-lit-ticket] .lt-kv dd {
   color: var(--lit-text-1);
   font-family: var(--lit-font-mono);
   font-variant-numeric: tabular-nums;
 }
-[data-testid='buy-card'] .lt-kv dd [data-testid='price-freshness'] {
+[data-testid='buy-card'][data-lit-ticket] .lt-kv dd [data-testid='price-freshness'] {
   font-family: var(--lit-font-ui);
-}
-
-/* Buy and sell: the room on the desk's grid, the ticket a fixed column beside the orders it makes (the kit's ticket
-   beside its work), so no box sits in a box and no half of the page stands empty. */
-[data-testid='if-buy'] [data-region='step'] {
-  padding: 0;
-  border: 0;
-  border-radius: 0;
-  background: none;
-  box-shadow: none;
-}
-[data-testid='if-buy'] [data-testid='buy-desk'] > .lt-room {
-  padding: 0;
-}
-@container room (min-width: 1024px) {
-  /* Outranks the kit's centred 40rem column for a flow with no side, so the desk keeps the page's width. */
-  [data-testid='if-buy'] .lt-grid-flow:has(> .lt-col-side:empty) {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  [data-testid='if-buy'] [data-testid='buy-desk'] {
-    display: grid;
-    grid-template-columns: 22.5rem minmax(0, 1fr);
-    align-items: start;
-    gap: var(--lit-gap-section);
-  }
 }

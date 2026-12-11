@@ -1,0 +1,1178 @@
+/*
+ * The APP system's money family parts (Trade sheet, Activity, Profit and loss, Wallet, Person-to-person), ported from
+ * project-state design/new-look/app-2026-12-11/system/app/parts-money.css (#4760). Tokens only: a raw number here is a
+ * layout fact, never a colour. Lime only on a gain (--gain selectors). Load after app.css, parts.css and parts-shared.css.
+ */
+
+/* ── page head on a phone: one short line under the bar's title ── */
+.app-lede {
+  margin: calc(var(--app-sp-2) * -1) 0 0;
+  font-size: var(--app-t-label);
+  line-height: var(--app-lh-label);
+  color: var(--app-text-2);
+}
+.app-phead {
+  display: grid;
+  gap: var(--app-sp-3);
+}
+.app-phead .app-key {
+  justify-self: start;
+}
+
+/* ── a picker: a field-like key that opens a list (filters, From, To) ── */
+.app-pick {
+  block-size: var(--app-field-h);
+  display: inline-flex;
+  align-items: center;
+  gap: var(--app-sp-2);
+  padding: 0 var(--app-sp-2) 0 var(--app-sp-3);
+  border: 0;
+  border-radius: var(--app-r-field);
+  background: var(--app-e0);
+  box-shadow: var(--app-e-sunk);
+  cursor: pointer;
+  white-space: nowrap;
+  font-size: var(--app-t-label);
+  color: var(--app-text-2);
+  transition: box-shadow var(--app-m-quick) var(--app-ease);
+}
+.app-pick b {
+  font-weight: var(--app-w-body);
+  color: var(--app-text-1);
+}
+.app-pick .app-ic {
+  color: var(--app-text-3);
+}
+.app-pick:hover {
+  box-shadow: var(--app-e-sunk), var(--app-hair-inset-2);
+}
+.app-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--app-sp-2);
+  padding: 0 var(--app-pad) var(--app-sp-3);
+}
+.app-filters .app-search {
+  flex: 1;
+}
+.app-searchrow {
+  display: flex;
+  gap: var(--app-sp-2);
+}
+.app-searchrow .app-search,
+.app-filters .app-search {
+  background: var(--app-e0);
+  box-shadow: var(--app-e-sunk);
+}
+.app-search--w220 {
+  flex: none;
+  inline-size: 220px;
+}
+
+/* ── a day's or a group's label inside a list ── */
+.app-daylabel {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  min-block-size: var(--app-daylabel-h);
+  padding: var(--app-sp-2) var(--app-pad) 0;
+  font-size: var(--app-t-label);
+  line-height: var(--app-lh-label);
+  color: var(--app-text-3);
+}
+.app-daylabel b {
+  font-weight: var(--app-w-label);
+  color: var(--app-text-2);
+}
+.app-rows .app-daylabel + li > .app-row::before {
+  display: none;
+}
+
+/* a row's source, said once in grey */
+.app-src {
+  color: var(--app-text-3);
+}
+
+/* ── a failed line under a list's last row ── */
+.app-errline {
+  display: flex;
+  align-items: center;
+  gap: var(--app-sp-3);
+  min-block-size: var(--app-row-1);
+  padding: 0 var(--app-pad);
+  border-block-start: var(--app-hairline) solid var(--app-line);
+  font-size: var(--app-t-label);
+  color: var(--app-text-2);
+}
+.app-errline--center {
+  justify-content: center;
+}
+.app-errline .app-ic {
+  color: var(--app-text-2);
+}
+
+/* ── a line above the last key of a sheet ── */
+.app-sheet__footnote {
+  margin: 0 0 var(--app-sp-3);
+  font-size: var(--app-t-label);
+  line-height: var(--app-lh-label);
+  color: var(--app-text-2);
+  text-align: center;
+}
+
+/* ── a held price: a thin bar that runs down (Convert, P2P quote); --app-left sets what is left ── */
+.app-held {
+  display: grid;
+  gap: 6px;
+}
+.app-held__bar {
+  block-size: var(--app-held-bar);
+  border-radius: var(--app-r-mark);
+  background: var(--app-line);
+  overflow: hidden;
+}
+.app-held__bar i {
+  display: block;
+  block-size: 100%;
+  inline-size: var(--app-left, 60%);
+  background: var(--app-text-2);
+  border-radius: inherit;
+  transition: inline-size var(--app-m-held) linear;
+}
+.app-heldrow {
+  display: flex;
+  justify-content: space-between;
+}
+
+/* ── the coin you trade, at the top of the trade sheet; the swap key; the unit switch ── */
+.app-tradecoin .app-coin {
+  inline-size: var(--app-coin-trade);
+  block-size: var(--app-coin-trade);
+}
+.app-box .app-coin {
+  margin-inline-start: 0;
+}
+.app-swapkey {
+  display: flex;
+  justify-content: center;
+  margin: calc(var(--app-sp-3) * -1) 0;
+  position: relative;
+  z-index: 1;
+}
+.app-swapkey .app-iconkey {
+  background: var(--app-e2);
+  box-shadow: var(--app-e2-depth);
+  color: var(--app-text-1);
+}
+.app-unit {
+  display: flex;
+  justify-content: center;
+  gap: var(--app-sp-2);
+}
+
+/* the amount's message under it: a plain line, never red; red is a loss */
+.app-entry__warn {
+  color: var(--app-text-1);
+}
+
+/* ── metal card: on the Wallet screen it carries the screen's one hero ── */
+.app-metal .app-hero {
+  font-size: var(--app-t-hero);
+  line-height: var(--app-lh-hero);
+}
+.app-metal .app-hero__cents {
+  font-size: var(--app-cents);
+}
+.app-metal .app-hero__cur {
+  font-size: var(--app-t-head);
+}
+.app-metal__addr {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--app-sp-1);
+}
+
+/* ── a code to scan: drawn in greys on the sunk box ── */
+.app-qrbox {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: var(--app-sp-4);
+  align-items: center;
+  padding: var(--app-pad);
+}
+.app-qr {
+  inline-size: var(--app-qr);
+  block-size: var(--app-qr);
+  padding: 8px;
+  border-radius: var(--app-r-tile);
+  background: var(--app-text-1);
+}
+.app-qr svg {
+  inline-size: 100%;
+  block-size: 100%;
+  display: block;
+}
+.app-qr rect {
+  fill: var(--app-page);
+}
+.app-qrbox__addr {
+  font-family: var(--app-font-mono);
+  font-size: var(--app-t-label);
+  line-height: var(--app-lh-label);
+  color: var(--app-text-1);
+  word-break: break-all;
+}
+.app-qrbox__keys {
+  display: flex;
+  gap: var(--app-sp-2);
+  margin-block-start: var(--app-sp-3);
+}
+.app-qrbox__stack {
+  display: grid;
+  gap: var(--app-sp-1);
+  min-inline-size: 0;
+}
+
+/* ── a figure and its unit inside a panel, with a line of context (P&L method, holdings) ── */
+.app-pfig {
+  display: grid;
+  gap: 2px;
+  padding: 0 var(--app-pad) var(--app-sp-3);
+}
+.app-pfig--top {
+  padding-block-start: var(--app-sp-3);
+}
+.app-methods {
+  padding: var(--app-sp-2) var(--app-pad) var(--app-sp-3);
+}
+.app-methods .app-chip {
+  flex: 1;
+}
+.app-panel > .app-label--pad {
+  display: block;
+  padding: 0 var(--app-pad) var(--app-sp-3);
+  margin: 0;
+}
+.app-panel > .app-lines {
+  border-block-start: var(--app-hairline) solid var(--app-line);
+}
+.app-lines__tot {
+  border-block-start: var(--app-hairline) solid var(--app-line);
+}
+.app-lines__tot dt {
+  color: var(--app-text-1);
+}
+.app-lines dd > span {
+  text-align: end;
+}
+
+/* a small figure at a row's end */
+.app-row__value--sm {
+  font-size: var(--app-t-label);
+}
+
+/* a text door in a row or a table: the open order's cancel */
+.app-row .app-door,
+.app-table .app-door {
+  min-block-size: 0;
+}
+.app-pfig .app-door,
+.app-sheet__body > .app-door {
+  margin-block-start: var(--app-sp-2);
+}
+.app-sheet__body > .app-chips:first-child {
+  margin-block-start: var(--app-sp-2);
+}
+.app-receipt .app-title.app-num {
+  font-weight: var(--app-w-figure);
+}
+.app-hero__sign {
+  margin-inline-end: 0.04em;
+}
+.app-row .app-avatar {
+  flex: none;
+}
+.app-table__two {
+  display: grid;
+  gap: 2px;
+}
+.app-table__two .app-label {
+  font-weight: var(--app-w-label);
+}
+
+/* ── the P&L chart: the same line as the balance chart, its zero dotted; lime only on a gain ── */
+.app-pnlchart {
+  position: relative;
+  block-size: var(--app-pnlchart-h);
+  margin: 0 calc(var(--app-margin-phone) * -1);
+}
+.app-pnlchart svg {
+  position: absolute;
+  inset: 0;
+  inline-size: 100%;
+  block-size: 100%;
+  overflow: visible;
+}
+.app-pnlchart__line {
+  fill: none;
+  stroke: var(--app-down);
+  stroke-width: 1.75;
+  stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
+}
+.app-pnlchart--gain .app-pnlchart__line {
+  stroke: var(--app-gain);
+}
+.app-pnlchart--flat .app-pnlchart__line {
+  stroke: var(--app-line-2);
+}
+.app-pnlchart__zero {
+  stroke: var(--app-line-2);
+  stroke-width: 1;
+  stroke-dasharray: 1 5;
+  stroke-linecap: round;
+  vector-effect: non-scaling-stroke;
+}
+.app-pnlchart__grid {
+  stroke: var(--app-grid-line);
+  stroke-width: 1;
+  vector-effect: non-scaling-stroke;
+}
+.app-pnlchart__x {
+  stroke: var(--app-text-3);
+  stroke-width: 1;
+  opacity: 0;
+  vector-effect: non-scaling-stroke;
+}
+.app-pnlchart__dot {
+  fill: var(--app-text-1);
+  stroke: var(--app-page);
+  stroke-width: 2;
+  opacity: 0;
+}
+.app-pnlchart__endpoint {
+  fill: var(--app-down);
+}
+.app-pnlchart--gain .app-pnlchart__endpoint {
+  fill: var(--app-gain);
+}
+.app-pnlchart--flat .app-pnlchart__endpoint {
+  fill: var(--app-line-2);
+}
+.app-pnlchart__pill {
+  position: absolute;
+  inset-block-start: 0;
+  transform: translate(-50%, -100%);
+  padding: 2px var(--app-sp-2);
+  border-radius: var(--app-r-chip);
+  background: var(--app-e3);
+  box-shadow: var(--app-e3-depth);
+  font-size: var(--app-t-label);
+  line-height: var(--app-lh-label);
+  white-space: nowrap;
+  opacity: 0;
+  pointer-events: none;
+}
+.app-pnlchart--scrubbing .app-pnlchart__x,
+.app-pnlchart--scrubbing .app-pnlchart__dot,
+.app-pnlchart--scrubbing .app-pnlchart__pill {
+  opacity: 1;
+}
+
+/* ── choosing a wallet: one centred message and its tags ── */
+.app-walletchoice .app-note {
+  padding: var(--app-sp-7) var(--app-pad);
+}
+.app-walletchoice .app-tags {
+  justify-content: center;
+}
+
+/* ── a sheet with no keypad is as tall as what it holds, its foot under the last line ── */
+@media (max-width: 1023.98px) {
+  .app-sheet:not(:has(.app-pad)) {
+    inset-block-start: auto;
+    max-block-size: calc(100% - var(--app-sp-6));
+  }
+  .app-grid .app-stack--col {
+    display: contents;
+  }
+  .app-pnlhero {
+    margin-block-end: var(--app-sp-2);
+  }
+  .app-pnlhero .app-pnlchart {
+    order: 3;
+  }
+  .app-pnlhero .app-methods {
+    order: 5;
+  }
+}
+
+@media (min-width: 1024px) {
+  .app-lede {
+    margin: 0;
+  }
+  .app-grid > .app-c8 + .app-c4,
+  .app-grid > .app-c4 + .app-c8 {
+    align-self: start;
+  }
+  .app-pnlchart {
+    block-size: var(--app-pnlchart-h-l);
+    margin: 0;
+    margin-inline-end: var(--app-pad);
+  }
+  .app-heropanel.app-pnlhero {
+    grid-template-areas: 'bal chips' 'figs figs' 'chart chart';
+  }
+  .app-heropanel.app-pnlhero .app-pnlchart {
+    grid-area: chart;
+    margin-inline-end: 72px;
+  }
+  .app-qr {
+    inline-size: var(--app-qr-l);
+    block-size: var(--app-qr-l);
+  }
+  .app-filters {
+    flex-wrap: wrap;
+  }
+  .app-table td .app-door {
+    font-size: var(--app-t-label);
+  }
+  .app-table td.app-table__l,
+  .app-table th.app-table__l {
+    text-align: start;
+  }
+  .app-table tr.app-table__sel {
+    background: var(--app-row-hover);
+  }
+  .app-table .app-src {
+    font-size: var(--app-t-label);
+  }
+  .app-table td .app-tag {
+    vertical-align: middle;
+  }
+  .app-walletcard .app-metal {
+    min-block-size: var(--app-metal-h-wallet);
+  }
+}
+
+/* Profit and loss */
+/* a panel's lines of words, keys and pickers in a row; a list of grey words; a table that scrolls sideways on a phone */
+.app-pnl-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--app-sp-2);
+  padding: 0 var(--app-pad) var(--app-sp-3);
+}
+.app-pnl-row > .app-pline {
+  padding: 0;
+}
+.app-pnl-row > .app-field {
+  min-inline-size: 0;
+}
+.app-pnl-list {
+  margin: 0;
+  padding: 0 var(--app-pad) var(--app-sp-3) calc(var(--app-pad) + var(--app-sp-4));
+  font-size: var(--app-t-label);
+  line-height: var(--app-lh-label);
+  color: var(--app-text-2);
+}
+.app-pnl-list > li + li {
+  margin-block-start: var(--app-sp-1);
+}
+.app-pnl-scroll {
+  overflow-x: auto;
+  padding-block-end: var(--app-sp-2);
+}
+.app-pnl-scroll .app-table tbody tr {
+  cursor: default;
+}
+.app-pnl-scroll .app-table th[scope='row'] {
+  text-align: start;
+  font-size: var(--app-t-body);
+  color: var(--app-text-1);
+  padding-inline-start: var(--app-pad);
+  border-block-start: var(--app-hairline) solid var(--app-line);
+}
+.app-pnl-scroll .app-table .app-t2 {
+  font-size: var(--app-t-label);
+}
+.app-pnl-scroll .app-field__in {
+  min-inline-size: 0;
+}
+.app-pnl-points > summary {
+  cursor: pointer;
+  padding: 0 var(--app-pad) var(--app-sp-3);
+  font-size: var(--app-t-label);
+  color: var(--app-text-2);
+}
+/* the result: its figure under its label, the notes under the figures across the panel */
+.app-pnlhero .app-balance .app-hero {
+  margin: 0;
+}
+.app-pnlhero__notes {
+  grid-column: 1 / -1;
+  display: grid;
+}
+.app-pnlhero .app-figs dt {
+  display: flex;
+  align-items: center;
+  gap: var(--app-sp-1);
+}
+.app-pnlhero .app-figs dt .app-key {
+  min-block-size: 0;
+  block-size: auto;
+  padding: 0;
+  color: var(--app-text-3);
+}
+/* a chart drawn inside a panel: the line inside its padding, its ends and range under it */
+.app-pnl-plot {
+  padding: var(--app-sp-4) var(--app-pad) var(--app-sp-2);
+  margin: 0;
+}
+.app-pnl-plot .app-pnlchart {
+  margin: 0;
+  outline-offset: var(--app-focus-gap);
+}
+.app-pnl-plot .app-pnlchart__line {
+  stroke-linecap: round;
+}
+.app-pnl-plot .app-pnlchart__pill {
+  inset-block-start: 0;
+}
+.app-pnl-plot .app-pnlchart__pill:empty {
+  display: none;
+}
+.app-pnl-plot figcaption {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: var(--app-sp-2);
+  padding-block-start: var(--app-sp-2);
+  font-size: var(--app-t-label);
+  line-height: var(--app-lh-label);
+  color: var(--app-text-3);
+}
+.app-pnl-plot > .app-pline {
+  padding: var(--app-sp-3) 0;
+}
+.app-pnl-notice:empty {
+  display: none;
+}
+.app-pnlhero__notes {
+  order: 5;
+}
+@media (max-width: 1023.98px) {
+  .app-pnlhero__notes > .app-pline {
+    padding-inline: 0;
+  }
+}
+
+/* Wallet */
+/* the wallet home's holdings table scrolls sideways inside its panel on a phone, never past it */
+.app-walletholdings {
+  overflow-x: auto;
+}
+
+/* Person-to-person */
+/* the P2P rooms as chips that are links; the room you are in is the chosen chip */
+.app-chips a.app-chip {
+  display: inline-flex;
+  align-items: center;
+  text-decoration: none;
+  color: var(--app-text-2);
+}
+.app-chips a.app-chip:hover {
+  color: var(--app-text-1);
+}
+.app-chip[aria-current='page'] {
+  color: var(--app-key);
+  background: var(--app-key-wash);
+  box-shadow: var(--app-chosen-rim);
+}
+/* a panel head with two links: create an offer, refresh */
+.app-p2p-headlinks {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--app-sp-2);
+}
+.app-p2p-headlinks .app-link {
+  margin: 0;
+  text-decoration: none;
+}
+/* the board's filters: fields that share the row and wrap, the Apply key at the end of the row */
+.app-p2p-filters {
+  align-items: end;
+}
+.app-p2p-filters > .app-field {
+  flex: 1 1 calc(var(--app-field-h) * 3);
+}
+.app-p2p-filters__name {
+  flex-basis: 100%;
+}
+/* an offer row: its record, methods and limits as lines under the name; its price, state and door at the end */
+.app-p2p-offer__sub {
+  display: grid;
+  gap: 2px;
+}
+.app-p2p-price {
+  display: grid;
+  justify-items: end;
+  gap: 2px;
+}
+/* the empty board's next steps */
+.app-p2p-next {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--app-sp-3);
+}
+/* "Open a specific offer": a quiet link that opens its field */
+.app-p2p-known {
+  padding: 0 var(--app-pad) var(--app-sp-3);
+}
+.app-p2p-known > summary {
+  list-style: none;
+  cursor: pointer;
+}
+.app-p2p-known > summary::-webkit-details-marker {
+  display: none;
+}
+.app-p2p-known > .app-pfig {
+  padding-inline: 0;
+  padding-block-start: var(--app-sp-3);
+}
+/* the offer sheet: back, the offer's reference, its head and its lines */
+.app-p2p-offer,
+.app-p2p-offer__body {
+  display: grid;
+  gap: var(--app-sp-3);
+}
+.app-p2p-offer__top,
+.app-p2p-offer__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--app-sp-2);
+}
+.app-p2p-offer__top .app-link {
+  margin: 0;
+}
+.app-p2p-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--app-sp-2);
+}
+/* the order table scrolls sideways inside its panel on a phone */
+.app-p2p-scroll {
+  overflow-x: auto;
+}
+/* the open order's progress opens the order */
+.app-p2p-open {
+  display: block;
+  color: inherit;
+  text-decoration: none;
+}
+
+/* Activity */
+/* the kinds as tabs: one line of segments that scrolls sideways on a phone */
+.app-actchips .app-seg {
+  grid-template-columns: none;
+  grid-auto-flow: column;
+  grid-auto-columns: max-content;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.app-actchips .app-seg button {
+  padding: 0 var(--app-sp-3);
+}
+.app-actnoterow {
+  align-items: end;
+}
+.app-actnoterow > .app-field {
+  flex: 1;
+  min-inline-size: 0;
+}
+.app-actnoterow > .app-key {
+  margin-block-end: var(--app-sp-5);
+}
+.app-actopen .app-key {
+  block-size: auto;
+  padding: 0;
+  color: var(--app-text-1);
+  font-weight: var(--app-w-body);
+}
+/* the list panel's head: the kinds, a coin's chip, the search and its filters */
+.app-acthead {
+  display: grid;
+  gap: var(--app-sp-3);
+  padding-block-end: var(--app-sp-1);
+}
+.app-actchips {
+  padding: 0 var(--app-pad);
+}
+.app-acthead .app-filters {
+  padding-block-end: 0;
+}
+.app-actfilters {
+  display: grid;
+  gap: var(--app-sp-3);
+}
+.app-actfilters .app-filters {
+  align-items: end;
+}
+.app-actfilters .app-field {
+  flex: 1 1 140px;
+}
+.app-actfilters .app-pline {
+  padding-block-end: 0;
+}
+.app-actsearch {
+  flex: 1 1 220px;
+}
+.app-actsearch input {
+  flex: 1;
+  min-inline-size: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--app-text-1);
+  font: inherit;
+  outline: none;
+}
+.app-actsearch input::placeholder {
+  color: var(--app-text-3);
+}
+.app-acttick {
+  inline-size: auto;
+  flex: none;
+}
+/* a block inside a panel, on the panel's own padding */
+.app-actpad,
+.app-actwallet {
+  padding: 0 var(--app-pad) var(--app-sp-3);
+}
+.app-actnotes {
+  display: grid;
+}
+/* an entry's name that opens it: plain words, underlined on hover */
+.app-actlink {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  font: inherit;
+  font-weight: var(--app-w-body);
+  color: var(--app-text-1);
+  text-align: start;
+  text-decoration: none;
+  cursor: pointer;
+}
+.app-actlink:hover {
+  text-decoration: underline;
+  text-decoration-color: var(--app-line-2);
+  text-underline-offset: 3px;
+}
+/* the list: the first column wraps, the row is not one key */
+.app-acttable td.app-actwhat {
+  white-space: normal;
+  padding-block: var(--app-sp-2);
+}
+.app-acttable tbody tr {
+  cursor: default;
+}
+.app-acttable .app-actparts > td {
+  block-size: auto;
+  padding: 0 0 var(--app-sp-3);
+  white-space: normal;
+  text-align: start;
+}
+.app-actwrap {
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+.app-actmono {
+  font-family: var(--app-font-mono);
+  font-size: var(--app-t-label);
+  overflow-wrap: anywhere;
+}
+.app-actscroll {
+  overflow-x: auto;
+}
+.app-actside:empty {
+  display: none;
+}
+.app-actkeys {
+  flex-wrap: wrap;
+}
+/* the tax effect's groups: the kinds of a group read as one line */
+.app-acteffects dd {
+  display: block;
+}
+.app-acttaxkey .app-switch[data-on='true'] {
+  background: var(--app-text-1);
+  box-shadow: none;
+}
+.app-acttaxkey .app-switch[data-on='true']::before {
+  transform: translateX(16px);
+  background: var(--app-page);
+}
+.app-acttaxkey .app-switch[data-on='true']:dir(rtl)::before {
+  transform: translateX(-16px);
+}
+/* your note: its field and its key on one line */
+.app-actnote {
+  padding: var(--app-sp-3) var(--app-pad) 0;
+}
+.app-actnote .app-field__in {
+  flex: 1;
+  min-inline-size: 0;
+}
+@media (max-width: 1023.98px) {
+  /* on a phone the list's rows read as app rows: what and when, then the amount and its state at the end */
+  .app-acttable thead {
+    display: none;
+  }
+  .app-acttable,
+  .app-acttable tbody {
+    display: block;
+  }
+  .app-acttable tr[data-testid='money-act'] {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    column-gap: var(--app-sp-3);
+    row-gap: 2px;
+    padding: var(--app-sp-3) var(--app-pad);
+    border-block-start: var(--app-hairline) solid var(--app-line);
+  }
+  .app-acttable tr[data-testid='money-act'] > td {
+    display: block;
+    block-size: auto;
+    padding: 0;
+    border: 0;
+    text-align: start;
+    white-space: normal;
+  }
+  .app-acttable tr[data-testid='money-act'] > td:nth-child(1) {
+    grid-column: 1;
+    grid-row: 1;
+  }
+  .app-acttable tr[data-testid='money-act'] > td:nth-child(2) {
+    grid-column: 1;
+    grid-row: 2;
+    padding-inline-start: calc(var(--app-mark-s) + var(--app-sp-3));
+  }
+  .app-acttable tr[data-testid='money-act'] > td:nth-child(3) {
+    grid-column: 2;
+    grid-row: 1;
+    text-align: end;
+  }
+  .app-acttable tr[data-testid='money-act'] > td:nth-child(4) {
+    grid-column: 2;
+    grid-row: 2;
+    text-align: end;
+    font-size: var(--app-t-label);
+  }
+  .app-acttable .app-actparts {
+    display: block;
+  }
+  .app-acttable .app-actparts > td {
+    display: block;
+  }
+  .app-actfilters .app-field {
+    flex-basis: 100%;
+  }
+}
+
+/* Trade sheet */
+/* ── /trade/buy and /trade/convert (families/money.md, "Trade sheet"): the sheet raised in the page beside its own lists.
+   buy.pw.mjs holds the laptop sheet at 315 wide with Your orders level beside it, so the drawing's floating sheet sits in
+   the page's first column there; on a phone the lists follow the sheet. Tokens only; widths are layout facts. ── */
+.app-tradepage {
+  display: grid;
+  gap: var(--app-gap-panel);
+  align-items: start;
+}
+.app-tradepage__side {
+  display: grid;
+  gap: var(--app-gap-panel);
+  align-content: start;
+  min-inline-size: 0;
+}
+.app-tradepage__links {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--app-sp-1) var(--app-sp-4);
+}
+.app-tradepage__words {
+  margin: 0;
+}
+.app-tradepage__crumbs {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--app-sp-1);
+  font-size: var(--app-t-label);
+  line-height: var(--app-lh-label);
+  color: var(--app-text-3);
+}
+.app-tradepage__crumbs [aria-current] {
+  color: var(--app-text-2);
+}
+
+/* the sheet raised in place: the system's sheet, its corners all round, never fixed over the page */
+.app-sheet.app-tradesheet {
+  position: relative;
+  inset: auto;
+  z-index: auto;
+  inline-size: auto;
+  min-inline-size: 0;
+  max-block-size: none;
+  transform: none;
+  animation: none;
+  border-radius: var(--app-r-sheet);
+}
+.app-tradesheet > .app-sheet__head,
+.app-tradesheet__flow > .app-sheet__head {
+  padding-block-start: var(--app-sp-1);
+}
+.app-tradesheet .app-sheet__body {
+  overflow: visible;
+}
+.app-tradesheet .app-sheet__body > .app-seg {
+  margin-inline: 0;
+}
+.app-tradesheet .app-seg button {
+  text-align: center;
+}
+.app-tradesheet__flow {
+  display: flex;
+  flex-direction: column;
+  min-block-size: 0;
+}
+
+/* the sheet over the page (review, pickers): the system's sheet in the browser's modal dialog */
+dialog.app-sheet {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  color: var(--app-text-1);
+  max-inline-size: none;
+  overflow: hidden;
+}
+dialog.app-sheet:not([open]) {
+  display: none;
+}
+dialog.app-sheet::backdrop {
+  background: var(--app-veil);
+  backdrop-filter: blur(2px);
+}
+
+/* the amount you type: the system's typed field drawn as the sheet's 56, no box around it, its name under it */
+.app-tradeentry .app-field {
+  display: flex;
+  flex-direction: column-reverse;
+  align-items: center;
+  gap: var(--app-sp-2);
+}
+.app-tradeentry .app-entry__amount {
+  align-items: flex-start;
+}
+.app-tradeentry .app-field__k {
+  letter-spacing: 0;
+  font-weight: var(--app-w-body);
+}
+.app-tradeentry .app-entry__cur {
+  padding-block-start: var(--app-sp-2);
+}
+.app-tradeentry .app-field__in {
+  display: block;
+  min-block-size: 0;
+  box-shadow: none;
+  field-sizing: content;
+  min-inline-size: 1ch;
+  max-inline-size: 100%;
+  padding: 0;
+  border: 0;
+  border-radius: var(--app-r-chip);
+  background: transparent;
+  color: var(--app-text-1);
+  font: inherit;
+  letter-spacing: inherit;
+  text-align: center;
+  outline: none;
+}
+.app-tradeentry .app-field__in:hover,
+.app-tradeentry .app-field__in:focus {
+  box-shadow: none;
+}
+.app-tradeentry .app-field__in::placeholder {
+  color: var(--app-text-3);
+}
+.app-tradeentry .app-field__in[data-size='hero'] {
+  font-size: var(--app-t-hero);
+}
+.app-tradeentry .app-field__in[data-size='title'] {
+  font-size: var(--app-t-title);
+}
+.app-tradeentry .app-field__in:disabled {
+  color: var(--app-text-3);
+}
+
+/* the one focus ring on every control the sheet holds, a typed box and a list included */
+.app-sheet .app-field__in:focus-visible,
+.app-sheet .app-key:focus-visible,
+.app-sheet .app-chip:focus-visible,
+.app-sheet .app-seg button:focus-visible {
+  outline: var(--app-focus-ring);
+  outline-offset: var(--app-focus-gap);
+}
+
+/* a list inside a row (Pay with): the system's choice field at the row's height */
+.app-tradesheet__select .app-field {
+  gap: var(--app-sp-1);
+}
+.app-tradesheet__select .app-field__in {
+  field-sizing: content;
+  inline-size: auto;
+  max-inline-size: 100%;
+  min-block-size: 0;
+  block-size: var(--app-seg-h);
+  padding-block: 0;
+  font-size: var(--app-t-body);
+  cursor: pointer;
+}
+
+/* the To amount: read only, under its row, as a figure */
+.app-tradesheet__out {
+  padding: var(--app-sp-2) var(--app-pad) var(--app-sp-3);
+}
+.app-tradesheet__out .app-field {
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: baseline;
+}
+.app-tradesheet__out .app-field__in {
+  min-block-size: 0;
+  padding: 0;
+  background: transparent;
+  box-shadow: none;
+  font-size: var(--app-t-head);
+  text-align: end;
+}
+.app-tradesheet__out[data-loading] .app-field__in {
+  color: var(--app-text-3);
+}
+.app-tradesheet__route .app-row__end {
+  max-inline-size: 50%;
+}
+
+/* a message in the sheet: its words on the sunk box and at most a few keys */
+.app-tradenote {
+  display: grid;
+  justify-items: start;
+  gap: var(--app-sp-1);
+  padding: var(--app-sp-3) var(--app-pad);
+}
+.app-tradenote p {
+  margin: 0;
+  font-size: var(--app-t-label);
+  line-height: var(--app-lh-label);
+  color: var(--app-text-2);
+}
+.app-tradenote__keys {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--app-sp-2);
+  margin-block-start: var(--app-sp-2);
+}
+.app-tradelines__note {
+  display: block;
+  font-size: var(--app-t-label);
+  color: var(--app-text-2);
+}
+.app-tradesheet__line {
+  margin: 0;
+  text-align: center;
+}
+
+/* a picker's search, at the top of its sheet: its name said, not shown */
+.app-tradesheet__search .app-field__k {
+  position: absolute;
+  inline-size: var(--app-hairline);
+  block-size: var(--app-hairline);
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* a row that opens a picker or an answer: the system's key laid out as its row, so it carries its own name */
+.app-tradepick > .app-key {
+  display: flex;
+  inline-size: 100%;
+  block-size: auto;
+  min-block-size: var(--app-row-2);
+  justify-content: flex-start;
+  gap: var(--app-sp-3);
+  padding: 0 var(--app-pad);
+  border-radius: 0;
+  background: transparent;
+  color: var(--app-text-1);
+  text-align: start;
+  white-space: normal;
+  font-weight: var(--app-w-body);
+}
+.app-tradepick > .app-key:hover {
+  background: var(--app-row-hover);
+}
+.app-tradefaq .app-tradepick > .app-key {
+  min-block-size: var(--app-row-1);
+}
+
+/* the sheet's icon keys (back, close, swap): the system's key at the icon key's size */
+.app-sheet__head > .app-key--quiet,
+.app-swapkey > .app-key {
+  inline-size: var(--app-icon-key);
+  block-size: var(--app-icon-key);
+  flex: none;
+  padding: 0;
+  border-radius: var(--app-r-round);
+  background: transparent;
+  color: var(--app-text-2);
+}
+.app-sheet__head > .app-key--quiet:hover,
+.app-swapkey > .app-key:hover {
+  background: var(--app-e2);
+  color: var(--app-text-1);
+}
+
+/* a key in the sheet that can't go yet stays in its place, dimmed: the sheet's tests read it there */
+.app-tradesheet .app-key[disabled],
+.app-tradesheet--dialog .app-key[disabled] {
+  display: inline-flex;
+  cursor: default;
+  background: var(--app-e2);
+  color: var(--app-text-3);
+  box-shadow: none;
+}
+
+/* a question that opens its answer in place (Convert's Questions) */
+.app-tradefaq__a {
+  margin: 0;
+  padding: 0 var(--app-pad) var(--app-sp-3);
+  font-size: var(--app-t-label);
+  line-height: var(--app-lh-label);
+  color: var(--app-text-2);
+}
+.app-tradefaq [aria-expanded='true'] .app-row__chev {
+  transform: rotate(180deg);
+}
+
+@media (min-width: 1024px) {
+  .app-tradepage {
+    grid-template-columns: 315px minmax(0, 1fr);
+    gap: var(--app-sp-4);
+  }
+  .app-tradesheet .app-sheet__foot {
+    padding-block-end: var(--app-sp-3);
+  }
+}

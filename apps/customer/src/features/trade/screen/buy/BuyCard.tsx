@@ -31,7 +31,9 @@ import { useSession } from '../../../session';
 import { usePreferences } from '../../../../shared/preferences';
 import { useMounted, useNow } from '../../../../shared/outside';
 import { useRefreshPrivate } from '../desk/data';
-import { KitState, LinkButton, typedDecimal } from '../kit-parts';
+import { KitState, LinkButton, typedDecimal, type KitStateProps } from '../kit-parts';
+import { SheetFrame } from '../sheet-parts';
+import { BuyReceiptSheet, BuyTicket, SheetStateFrame, VenueSpotSheet } from './BuyTicket';
 import { useTradeAccess } from '../markets/TradeAccess';
 import {
   buildDraft,
@@ -69,11 +71,13 @@ export interface BuyCardProps {
   lockAsset?: boolean;
   onAssetChange?: (base: string) => void;
   onSideChange?: (side: 'buy' | 'sell') => void;
+  /** 'app': the APP system's Trade sheet (/trade/buy, inside AppScope); the kit's card otherwise (the coin page). */
+  look?: 'lit' | 'app';
 }
 
 const PRICE_STALE_AFTER_MS = 30_000;
 
-const ACTIVITY_HREF = '/money/activity?tab=trades';
+export const ACTIVITY_HREF = '/money/activity?tab=trades';
 export const ORDERS_HREF = '/money/activity?tab=orders';
 
 export function BuyCard({
@@ -83,6 +87,7 @@ export function BuyCard({
   lockAsset = false,
   onAssetChange,
   onSideChange,
+  look = 'lit',
 }: BuyCardProps) {
   const { t } = buyCopy.useCopy();
   const markets = useMarkets();
@@ -95,61 +100,72 @@ export function BuyCard({
   const coins = useMemo(() => (markets.status === 'ready' ? coinOptions(markets.data) : []), [markets]);
   const coin = coins.find((option) => option.base === base) ?? coins[0] ?? null;
 
-  const frame = (children: React.ReactNode) => (
-    <section
-      data-testid="buy-card"
-      className="lt-region lt-stack"
-      data-compact={compact || undefined}
-      data-lit-ticket="dense"
-      aria-label={t('Buy or sell')}
-    >
-      {children}
-    </section>
-  );
+  const app = look === 'app';
+  const frame = (children: React.ReactNode) =>
+    app ? (
+      <SheetFrame testId="buy-card" label={t('Buy or sell')} marks={{ 'data-compact': compact ? 'true' : undefined }}>
+        {children}
+      </SheetFrame>
+    ) : (
+      <section
+        data-testid="buy-card"
+        className="lt-region lt-stack"
+        data-compact={compact || undefined}
+        data-lit-ticket="dense"
+        aria-label={t('Buy or sell')}
+      >
+        {children}
+      </section>
+    );
+  const state = (props: KitStateProps) => (app ? <SheetStateFrame head={t('Trade')} {...props} /> : <KitState {...props} />);
 
   if (markets.status === 'loading')
     return frame(
-      <div data-testid="buy-card__skeleton" aria-busy="true">
-        <Skeleton shape="form" count={4} />
-      </div>,
+      app ? (
+        state({ kind: 'loading', testId: 'buy-card__skeleton', rows: 4, label: t('Buy or sell') })
+      ) : (
+        <div data-testid="buy-card__skeleton" aria-busy="true">
+          <Skeleton shape="form" count={4} />
+        </div>
+      ),
     );
   if (markets.status === 'error')
-    return frame(<KitState kind="error" title={t('Couldn’t load coins')} onRetry={markets.retry} retryLabel={t('Retry')} />);
+    return frame(state({ kind: 'error', title: t('Couldn’t load coins'), onRetry: markets.retry, retryLabel: t('Retry') }));
   if (markets.status === 'refused') {
     const copy = refusalCopy(markets.code);
-    return frame(<KitState kind="refused" title={copy.title} body={copy.body} code={copy.reference} action={copy.action} />);
+    return frame(state({ kind: 'refused', title: copy.title, body: copy.body, code: copy.reference, action: copy.action }));
   }
-  if (!coin && venueSpot.length > 0) return frame(<VenueSpotDesks markets={venueSpot} />);
+  if (!coin && venueSpot.length > 0) return frame(app ? <VenueSpotSheet markets={venueSpot} /> : <VenueSpotDesks markets={venueSpot} />);
   if (!coin)
     return frame(
-      <KitState
-        kind="empty"
-        title={t('No coins title')}
-        body={t('No coins body')}
-        action={{ label: t('Go to Markets'), href: '/trade' }}
-      />,
+      state({ kind: 'empty', title: t('No coins title'), body: t('No coins body'), action: { label: t('Go to Markets'), href: '/trade' } }),
     );
 
-  if (receipt) return frame(<ReceiptView receipt={receipt} coin={coin} onDone={() => setReceipt(null)} />);
+  if (receipt)
+    return frame(
+      app ? (
+        <BuyReceiptSheet receipt={receipt} coin={coin} onDone={() => setReceipt(null)} />
+      ) : (
+        <ReceiptView receipt={receipt} coin={coin} onDone={() => setReceipt(null)} />
+      ),
+    );
 
-  return frame(
-    <BuyForm
-      key={`${coin.base}:${side}`}
-      coin={coin}
-      coins={coins}
-      side={side}
-      onSide={(next) => {
-        setSide(next);
-        onSideChange?.(next);
-      }}
-      lockAsset={lockAsset}
-      onPickCoin={(next) => {
-        setBase(next);
-        onAssetChange?.(next);
-      }}
-      onReceipt={setReceipt}
-    />,
-  );
+  const form: BuyFormProps = {
+    coin,
+    coins,
+    side,
+    onSide: (next) => {
+      setSide(next);
+      onSideChange?.(next);
+    },
+    lockAsset,
+    onPickCoin: (next) => {
+      setBase(next);
+      onAssetChange?.(next);
+    },
+    onReceipt: setReceipt,
+  };
+  return frame(app ? <BuyTicket key={`${coin.base}:${side}`} {...form} /> : <BuyForm key={`${coin.base}:${side}`} {...form} />);
 }
 
 function VenueSpotDesks({ markets }: { markets: MarketRow[] }) {
@@ -246,15 +262,7 @@ function ReceiptView({ receipt, coin, onDone }: { receipt: Receipt; coin: CoinOp
   );
 }
 
-function BuyForm({
-  coin,
-  coins,
-  side,
-  onSide,
-  lockAsset,
-  onPickCoin,
-  onReceipt,
-}: {
+export type BuyFormProps = {
   coin: CoinOption;
   coins: CoinOption[];
   side: 'buy' | 'sell';
@@ -262,7 +270,11 @@ function BuyForm({
   lockAsset: boolean;
   onPickCoin: (base: string) => void;
   onReceipt: (receipt: Receipt) => void;
-}) {
+};
+
+/** The Buy and sell form's state and order flow, shared by the kit's card (the coin page) and the APP system's Trade sheet
+ *  (/trade/buy): only the markup differs between them. */
+export function useBuyForm({ coin, coins, side, onSide, lockAsset, onPickCoin, onReceipt }: BuyFormProps) {
   const copy = buyCopy.useCopy();
   const { t } = copy;
   const { session, api, userId } = useSession();
@@ -540,6 +552,123 @@ function BuyForm({
   const freshness = ticker.status === 'refused' ? 'refused' : ticker.status !== 'ready' ? 'unknown' : priceStale ? 'stale' : 'live';
   const freshnessReason =
     ticker.status === 'refused' ? t('Price refused') : ticker.status === 'ready' ? undefined : t('Price not available');
+
+  return {
+    t,
+    copy,
+    side,
+    onSide,
+    lockAsset,
+    onPickCoin,
+    coin,
+    market,
+    payChoices,
+    quote,
+    buying,
+    unit,
+    setUnit,
+    amount,
+    setAmount,
+    pickerOpen,
+    setPickerOpen,
+    review,
+    setReview,
+    reviewMessage,
+    setReviewMessage,
+    busy,
+    problem,
+    checked,
+    uncertainId,
+    available,
+    hideBalances,
+    amountId,
+    note,
+    price,
+    lotPlaces,
+    precision,
+    plan,
+    estimate,
+    spendAsset,
+    reset,
+    inlineError,
+    onMax,
+    onReview,
+    onConfirm,
+    onCheckCancel,
+    onCheck,
+    coinLabel,
+    pickerItems,
+    signedOut,
+    waitingForPrice,
+    priceStale,
+    ready,
+    loginHref,
+    approx,
+    priceLine,
+    freshness,
+    freshnessReason,
+    setPayer,
+  };
+}
+
+export type BuyFormModel = ReturnType<typeof useBuyForm>;
+
+function BuyForm(props: BuyFormProps) {
+  const {
+    t,
+    side,
+    onSide,
+    amountId,
+    unit,
+    market,
+    amount,
+    precision,
+    reset,
+    setAmount,
+    inlineError,
+    busy,
+    available,
+    signedOut,
+    onMax,
+    setUnit,
+    approx,
+    plan,
+    buying,
+    lockAsset,
+    coin,
+    setPickerOpen,
+    coinLabel,
+    payChoices,
+    quote,
+    setPayer,
+    hideBalances,
+    spendAsset,
+    priceLine,
+    freshness,
+    freshnessReason,
+    price,
+    estimate,
+    lotPlaces,
+    problem,
+    note,
+    uncertainId,
+    checked,
+    onCheckCancel,
+    onCheck,
+    loginHref,
+    ready,
+    waitingForPrice,
+    priceStale,
+    review,
+    reviewMessage,
+    setReview,
+    setReviewMessage,
+    onConfirm,
+    pickerOpen,
+    pickerItems,
+    onPickCoin,
+    onReview,
+  } = useBuyForm(props);
 
   return (
     <div className="lt-stack">

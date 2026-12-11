@@ -89,6 +89,7 @@
     "src/features/notifications/screen/bell-position.render.test.tsx",
     "src/features/notifications/screen/notify-view.test.ts",
     "src/features/notifications/screen/tab-keys.render.test.tsx",
+    "src/features/pay/p2p-navigation.test.tsx",
     "src/features/pay/p2p-release-action.render.test.tsx",
     "src/features/pay/p2p-release.render.test.tsx",
     "src/features/pay/p2p-remind.render.test.tsx",

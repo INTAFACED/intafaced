@@ -1,21 +1,39 @@
+// Your P2P orders and their export, in the APP look (packages/ui/src/app): the tabs with their counts from svc-p2p's
+// order page, the orders as rows (on /p2p) or a table (on /uc/order), and the CSV export of a date range.
 import { useState } from 'react';
-import { Button } from '@intafaced/ui/lit';
-import { StatusChip } from '@intafaced/ui/lit/templates';
+import {
+  ArrivalCard,
+  ChipGroup,
+  Door,
+  ErrLine,
+  Fields,
+  Icon,
+  Key,
+  Note,
+  Panel,
+  PanelKeys,
+  PanelLink,
+  PLine,
+  Row,
+  Rows,
+  StatusWord,
+  TextField,
+} from '@intafaced/ui/app';
 import type { ApiResult } from '../../../shared/api';
 import { useResource } from '../../../shared/resource';
 import { displayAmount } from '../../../shared/money';
-import { payCopy, PayCopy } from '../copy';
-import { Field, PayFailure, PaySection, PayState, PayTime } from '../volt/parts';
+import { payCopy } from '../copy';
+import { PayTime } from '../volt/parts';
 import type { PersonalPayApi } from '../pay-api';
 import type { OrderExport, OrderPage, OrderTab } from '../schemas';
 import { downloadText } from '../portal/csv';
-import { OrderFilterTabs } from './P2PDepth';
 import { UnreadBadge, useUnreadCounts } from './Unread';
 import type { UnreadCount } from './p2p-chat-model';
 import { p2pDepth } from './p2p-depth-copy';
 import { orderHistoryCopy } from './order-history-copy';
 import { MerchantTodos } from './p2p-console';
 import type { OrderFilter } from './p2p-model';
+import { AppFailure, AppState, ExactAmount } from '../p2p-app/parts';
 
 const PAGE = 50;
 const TAB: Record<Exclude<OrderFilter, 'all'>, OrderTab> = {
@@ -26,28 +44,32 @@ const TAB: Record<Exclude<OrderFilter, 'all'>, OrderTab> = {
 };
 type Row = OrderPage['trades'][number];
 
+/** The whole order list (/uc/order): the console's to-do list, every order in a table, and the export. */
 export function OrderHistory({ pay, userId }: { pay: PersonalPayApi; userId: string | null }) {
-  const [filter, setFilter] = useState<OrderFilter>('all');
+  return (
+    <>
+      <MerchantTodos pay={pay} userId={userId} />
+      <YourOrders pay={pay} userId={userId} />
+      <ExportOrders pay={pay} />
+    </>
+  );
+}
+
+/**
+ * "Your orders": the tabs with their counts and the orders under them. compact is the board's column (/p2p): the four
+ * tabs from Active, the open order's progress, and rows; otherwise All too, and a table.
+ */
+export function YourOrders({ pay, userId, compact = false }: { pay: PersonalPayApi; userId: string | null; compact?: boolean }) {
+  const [filter, setFilter] = useState<OrderFilter>(compact ? 'active' : 'all');
   const tab = filter === 'all' ? undefined : TAB[filter];
   const first = useResource((signal) => pay.orderPage({ limit: PAGE, tab }, signal), `pay:order-page:${userId}:${filter}`);
   return (
-    <div className="lt-stack">
-      <MerchantTodos pay={pay} userId={userId} />
-      <PaySection
-        title={payCopy.t('yourOrders')}
-        description={payCopy.t('terminalStatusAndLedgerSettlementTimeStay')}
-        action={
-          <Button tone="secondary" onClick={first.reload}>
-            <PayCopy k="refreshOrders" />
-          </Button>
-        }
-      >
-        <PayState resource={first.resource} retry={first.reload}>
-          {(page) => <OrderPages pay={pay} userId={userId} first={page} filter={filter} tab={tab} onFilter={setFilter} />}
-        </PayState>
-      </PaySection>
-      <ExportOrders pay={pay} />
-    </div>
+    <Panel title={payCopy.t('yourOrders')} action={<PanelLink onPress={first.reload}>{payCopy.t('refreshOrders')}</PanelLink>}>
+      {compact ? null : <PLine top>{payCopy.t('terminalStatusAndLedgerSettlementTimeStay')}</PLine>}
+      <AppState resource={first.resource} retry={first.reload}>
+        {(page) => <OrderPages pay={pay} userId={userId} first={page} filter={filter} tab={tab} onFilter={setFilter} compact={compact} />}
+      </AppState>
+    </Panel>
   );
 }
 
@@ -58,6 +80,7 @@ function OrderPages({
   filter,
   tab,
   onFilter,
+  compact,
 }: {
   pay: PersonalPayApi;
   userId: string | null;
@@ -65,8 +88,10 @@ function OrderPages({
   filter: OrderFilter;
   tab: OrderTab | undefined;
   onFilter: (filter: OrderFilter) => void;
+  compact: boolean;
 }) {
   const { t } = orderHistoryCopy.useCopy();
+  const depth = p2pDepth.useCopy();
   const [pages, setPages] = useState<Row[][]>([first.trades]);
   const [cursor, setCursor] = useState(first.nextCursor);
   const [loading, setLoading] = useState(false);
@@ -92,28 +117,50 @@ function OrderPages({
     setPages((current) => [...current, result.data.trades.filter((row) => !seen.has(row.id))]);
     setCursor(result.data.nextCursor);
   };
-  if (counts.all === 0) return <p className="lt-muted">{payCopy.t('noP2pOrdersReturned')}</p>;
+  if (counts.all === 0) return <Note center tight name={payCopy.t('noP2pOrdersReturned')} />;
+  const tabs: [string, OrderFilter][] = [
+    ...(compact ? [] : ([[depth.t('ordersAll'), 'all']] as [string, OrderFilter][])),
+    [depth.t('ordersActive'), 'active'],
+    [depth.t('ordersDisputed'), 'disputed'],
+    [depth.t('ordersCompleted'), 'completed'],
+    [depth.t('ordersCancelled'), 'cancelled'],
+  ];
+  const open = compact ? rows.find((row) => row.tab === 'in_progress') : undefined;
   return (
     <>
-      <OrderFilterTabs value={filter} counts={counts} onChange={onFilter} note={t('countsNote')} />
+      <div data-testid="order-filters">
+        <ChipGroup
+          scroll
+          label={depth.t('ordersFilterLabel')}
+          options={tabs.map(([label, key]) => ({ id: key, label: `${label} `, count: `(${counts[key]})` }))}
+          chosen={filter}
+          onChoose={onFilter}
+        />
+      </div>
+      <PLine>{t('countsNote')}</PLine>
       {pages.map((page, index) => (
         <PageUnread key={index} pay={pay} rows={page} onCounts={setUnread} />
       ))}
+      {open ? <OpenOrder row={open} userId={userId} /> : null}
       {rows.length === 0 ? (
-        <p className="lt-muted">{p2pDepth.t('ordersNone')}</p>
+        <Note center tight name={depth.t('ordersNone')} />
+      ) : compact ? (
+        <OrderList userId={userId} rows={rows.filter((row) => row !== open)} unread={unread} />
       ) : (
-        <OrderRows userId={userId} rows={rows} unread={unread} />
+        <OrderTable userId={userId} rows={rows} unread={unread} />
       )}
-      <p className="lt-muted" role="status">
-        {t('shownOfTotal', { shown: String(rows.length), total: String(counts[filter]) })}
-      </p>
-      {failure ? <PayFailure result={failure} retry={older} /> : null}
+      <PLine>
+        <span role="status">{t('shownOfTotal', { shown: String(rows.length), total: String(counts[filter]) })}</span>
+      </PLine>
+      {failure ? <AppFailure result={failure} retry={older} /> : null}
       {cursor ? (
-        <Button tone="secondary" onClick={older} disabled={loading}>
-          {loading ? t('loadingOlder') : t('loadOlder')}
-        </Button>
+        <PanelKeys>
+          <Key variant="line" onClick={older} disabled={loading}>
+            {loading ? t('loadingOlder') : t('loadOlder')}
+          </Key>
+        </PanelKeys>
       ) : rows.length > 0 ? (
-        <p className="lt-muted">{t('reachedOldest')}</p>
+        <PLine>{t('reachedOldest')}</PLine>
       ) : null}
     </>
   );
@@ -132,21 +179,83 @@ function PageUnread({
   return null;
 }
 
-const TONE = { in_progress: 'pending', in_dispute: 'pending', completed: 'done', cancelled: 'failed' } as const satisfies Record<
+const TONE = { in_progress: 'waiting', in_dispute: 'waiting', completed: 'done', cancelled: 'plain' } as const satisfies Record<
   OrderTab,
-  'pending' | 'done' | 'failed'
+  'waiting' | 'done' | 'plain'
 >;
+const orderHref = (trade: Row) => `/uc/order?tradeId=${encodeURIComponent(trade.id)}`;
+const side = (trade: Row, userId: string | null) => (trade.buyerId === userId ? payCopy.t('buy') : payCopy.t('sell'));
 
-function OrderRows({ userId, rows, unread }: { userId: string | null; rows: Row[]; unread: Record<string, UnreadCount> }) {
+/** The open order on the board's column: where it is, from svc-p2p's own status, and what it holds. */
+function OpenOrder({ row, userId }: { row: Row; userId: string | null }) {
+  const { t } = orderHistoryCopy.useCopy();
+  const depth = p2pDepth.useCopy();
+  const held = row.status === 'escrowed' || row.status === 'fiat_sent';
+  const paid = row.status === 'fiat_sent';
+  return (
+    <a className="app-p2p-open" href={orderHref(row)}>
+      <ArrivalCard
+        label={t(row.displayStatus)}
+        title={
+          <>
+            {side(row, userId)} <ExactAmount value={row.amount} unit={row.asset} />
+          </>
+        }
+        sub={`${displayAmount(row.fiatAmount)} ${row.fiatCurrency} · ${row.method}`}
+        stages={[
+          { label: depth.t('stepEscrowed'), state: held ? 'done' : 'now' },
+          { label: depth.t('stepFiatSent'), state: paid ? 'done' : held ? 'now' : 'next' },
+          { label: depth.t('closedReleased'), state: paid ? 'now' : 'next' },
+        ]}
+      />
+    </a>
+  );
+}
+
+/** The orders as rows: what, when, and its status; each opens its order. */
+function OrderList({ userId, rows, unread }: { userId: string | null; rows: Row[]; unread: Record<string, UnreadCount> }) {
+  const { t } = orderHistoryCopy.useCopy();
+  return (
+    <Rows label={payCopy.t('yourP2pOrders')}>
+      {rows.map((trade) => (
+        <li key={trade.id} data-order={trade.id}>
+          <Row
+            href={orderHref(trade)}
+            lead={<Icon name={trade.tab === 'completed' ? 'check' : trade.tab === 'cancelled' ? 'close' : 'clock'} small />}
+            name={
+              <>
+                {side(trade, userId)} <ExactAmount value={trade.amount} unit={trade.asset} />
+              </>
+            }
+            sub={
+              <>
+                <PayTime value={trade.createdAt} /> · {displayAmount(trade.fiatAmount)} {trade.fiatCurrency}
+              </>
+            }
+            trailing={
+              <span className="app-row__end">
+                <StatusWord tone={TONE[trade.tab]}>{t(trade.displayStatus)}</StatusWord>
+                <UnreadBadge count={unread[trade.id]} />
+              </span>
+            }
+          />
+        </li>
+      ))}
+    </Rows>
+  );
+}
+
+/** The orders as a table (/uc/order): order, side, quantity, payment, status and settlement, and a door to each. */
+function OrderTable({ userId, rows, unread }: { userId: string | null; rows: Row[]; unread: Record<string, UnreadCount> }) {
   const { t } = orderHistoryCopy.useCopy();
   const headers = [payCopy.t('order'), payCopy.t('you'), payCopy.t('assetQuantity'), payCopy.t('externalPayment'), t('statusColumn'), ''];
   return (
-    <div className="lt-table-scroll" tabIndex={0} role="region" aria-label={payCopy.t('yourP2pOrders')}>
-      <table className="lt-table">
+    <div className="app-p2p-scroll" tabIndex={0} role="region" aria-label={payCopy.t('yourP2pOrders')}>
+      <table className="app-table">
         <thead>
           <tr>
             {headers.map((header, index) => (
-              <th key={index} scope="col">
+              <th key={index} scope="col" className={index < 2 ? 'app-table__l' : undefined}>
                 {header}
               </th>
             ))}
@@ -155,30 +264,31 @@ function OrderRows({ userId, rows, unread }: { userId: string | null; rows: Row[
         <tbody>
           {rows.map((trade) => (
             <tr key={trade.id} data-order={trade.id}>
-              <td>
-                {trade.id.slice(0, 8)}
-                <small className="lt-hint">
-                  <PayTime value={trade.createdAt} />
-                </small>
+              <td className="app-table__l">
+                <span className="app-table__two">
+                  <span lang="zxx">{trade.id.slice(0, 8)}</span>
+                  <span className="app-label">
+                    <PayTime value={trade.createdAt} />
+                  </span>
+                </span>
               </td>
-              <td>{trade.buyerId === userId ? payCopy.t('buy') : payCopy.t('sell')}</td>
-              <td className="lt-num">
+              <td className="app-table__l">{side(trade, userId)}</td>
+              <td>
                 {displayAmount(trade.amount)} {trade.asset}
               </td>
-              <td className="lt-num">
+              <td>
                 {displayAmount(trade.fiatAmount)} {trade.fiatCurrency}
               </td>
               <td>
-                <StatusChip status={TONE[trade.tab]} label={t(trade.displayStatus)} />
-                <small className="lt-hint">
-                  {trade.settledAt ? payCopy.t('ledgerSettled') : payCopy.t('ledgerSettlementNotConfirmed')}
-                </small>
+                <span className="app-table__two">
+                  <StatusWord tone={TONE[trade.tab]}>{t(trade.displayStatus)}</StatusWord>
+                  <span className="app-label">
+                    {trade.settledAt ? payCopy.t('ledgerSettled') : payCopy.t('ledgerSettlementNotConfirmed')}
+                  </span>
+                </span>
               </td>
               <td>
-                <a className="lt-link" href={`/uc/order?tradeId=${encodeURIComponent(trade.id)}`}>
-                  <PayCopy k="open2" />
-                </a>{' '}
-                <UnreadBadge count={unread[trade.id]} />
+                <Door href={orderHref(trade)}>{payCopy.t('open2').replace(/\s*→$/, '')}</Door> <UnreadBadge count={unread[trade.id]} />
               </td>
             </tr>
           ))}
@@ -213,7 +323,8 @@ export function historyRefusal(
   return null;
 }
 
-function ExportOrders({ pay }: { pay: PersonalPayApi }) {
+/** "Export order history": a CSV of the orders opened between two dates, with its totals. */
+export function ExportOrders({ pay }: { pay: PersonalPayApi }) {
   const { t } = orderHistoryCopy.useCopy();
   const [from, setFrom] = useState(() => isoDay(Date.now() - 29 * DAY_MS));
   const [to, setTo] = useState(() => isoDay(Date.now()));
@@ -230,76 +341,64 @@ function ExportOrders({ pay }: { pay: PersonalPayApi }) {
     downloadText(file, answer.data.csv);
     setResult({ file, data: answer.data });
   };
+  const day = { type: 'text', inputMode: 'numeric', pattern: '\\d{4}-\\d{2}-\\d{2}', placeholder: 'YYYY-MM-DD', required: true } as const;
   return (
-    <PaySection title={t('exportTitle')} description={t('exportBody')}>
+    <Panel title={t('exportTitle')}>
+      <PLine top>{t('exportBody')}</PLine>
       <form
-        className="lt-field-row p2p-toolbar"
+        className="app-pfig"
         onSubmit={(event) => {
           event.preventDefault();
           void run();
         }}
       >
-        <Field
-          label={t('exportFrom')}
-          type="text"
-          inputMode="numeric"
-          pattern="\d{4}-\d{2}-\d{2}"
-          placeholder="YYYY-MM-DD"
-          value={from}
-          required
-          onChange={(event) => setFrom(event.target.value)}
-        />
-        <Field
-          label={t('exportTo')}
-          type="text"
-          inputMode="numeric"
-          pattern="\d{4}-\d{2}-\d{2}"
-          placeholder="YYYY-MM-DD"
-          value={to}
-          required
-          onChange={(event) => setTo(event.target.value)}
-        />
-        <Button type="submit" disabled={busy}>
-          {busy ? t('exporting') : t('exportAction')}
-        </Button>
+        <Fields two>
+          <TextField label={t('exportFrom')} {...day} value={from} onChange={(event) => setFrom(event.target.value)} />
+          <TextField label={t('exportTo')} {...day} value={to} onChange={(event) => setTo(event.target.value)} />
+        </Fields>
+        <PanelKeys even>
+          <Key variant="grey" type="submit" disabled={busy}>
+            {busy ? t('exporting') : t('exportAction')}
+          </Key>
+        </PanelKeys>
       </form>
       {result === null ? null : 'file' in result ? (
         <div role="status" data-testid="order-export">
-          <p>{t('exportReady', { file: result.file, rows: String(result.data.rows) })}</p>
+          <PLine>{t('exportReady', { file: result.file, rows: String(result.data.rows) })}</PLine>
           {result.data.totals.length === 0 ? (
-            <p className="lt-muted">{t('exportNone')}</p>
+            <PLine>{t('exportNone')}</PLine>
           ) : (
-            <>
-              <h3>{t('exportTotals')}</h3>
-              <ul>
-                {result.data.totals.map((total) => (
-                  <li key={`${total.asset}:${total.fiatCurrency}`}>
-                    {t('exportTotalLine', {
+            <Rows label={t('exportTotals')}>
+              {result.data.totals.map((total) => (
+                <li key={`${total.asset}:${total.fiatCurrency}`}>
+                  <Row
+                    size="one"
+                    name={t('exportTotalLine', {
                       amount: displayAmount(total.amount),
                       asset: total.asset,
                       fiatAmount: displayAmount(total.fiatAmount),
                       fiat: total.fiatCurrency,
                     })}
-                  </li>
-                ))}
-              </ul>
-            </>
+                  />
+                </li>
+              ))}
+            </Rows>
           )}
         </div>
       ) : (
         <ExportRefusal result={result} retry={run} />
       )}
-    </PaySection>
+    </Panel>
   );
 }
 
 function ExportRefusal({ result, retry }: { result: Extract<ApiResult<unknown>, { ok: false }>; retry: () => void }) {
   const { t } = orderHistoryCopy.useCopy();
   const words = historyRefusal(result, t, (iso) => iso);
-  if (!words) return <PayFailure result={result} retry={retry} />;
+  if (!words) return <AppFailure result={result} retry={retry} />;
   return (
-    <p data-testid="failure" className="lt-refusal" role="alert">
-      {words}
-    </p>
+    <div data-testid="failure">
+      <ErrLine>{words}</ErrLine>
+    </div>
   );
 }

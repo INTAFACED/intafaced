@@ -1,7 +1,6 @@
 import { useMemo, useState, type ReactNode } from 'react';
-import { AssetIcon, Button } from '@intafaced/ui/lit';
-import { TextField } from '@intafaced/ui/lit/templates';
-import { KitDialog } from '../kit-parts';
+import { Icon, TextField } from '@intafaced/ui/app';
+import { CoinMark, ListRow, SheetDialog } from '../sheet-parts';
 
 export interface PickerItem {
   asset: string;
@@ -11,6 +10,7 @@ export interface PickerItem {
   disabled?: boolean;
 }
 
+/** The Trade sheet's From, To and coin pickers: a sheet over the page with a search and one row per asset. */
 export function AssetPicker({
   open,
   onOpenChange,
@@ -39,45 +39,65 @@ export function AssetPicker({
   }, [items, query]);
   if (!open) return null;
   return (
-    <KitDialog title={title} onClose={() => onOpenChange(false)}>
-      <TextField
-        type="search"
-        label={searchLabel}
-        value={query}
-        onChange={setQuery}
-        placeholder={searchLabel}
-        autoComplete="off"
-        spellCheck={false}
-      />
-      <ul data-testid="picker__list" className="lt-stack">
-        {shown.map((item) => (
-          <li key={item.asset}>
-            <Button
-              data-testid="picker__row"
-              block
-              aria-pressed={item.asset === selected}
-              disabled={item.disabled}
-              onClick={() => {
-                onPick(item.asset);
-                onOpenChange(false);
-              }}
-            >
-              <AssetIcon asset={item.asset} size="md" />
-              <span className="lt-stack">
-                <span data-testid="picker__ticker">{item.asset}</span>
-                {item.name ? <span className="lt-hint">{item.name}</span> : null}
-                {item.note ? <span className="lt-hint">{item.note}</span> : null}
-              </span>
-              {item.detail ? <span className="lt-mono">{item.detail}</span> : null}
-            </Button>
-          </li>
-        ))}
-      </ul>
-      {shown.length === 0 ? (
-        <p data-testid="picker__none" className="lt-hint">
-          {noMatch(query.trim())}
-        </p>
-      ) : null}
-    </KitDialog>
+    <SheetDialog title={title} onClose={() => onOpenChange(false)}>
+      <div className="app-tradesheet__search">
+        <TextField
+          label={searchLabel}
+          name={searchLabel}
+          type="search"
+          value={query}
+          onChange={(event) => setQuery(event.target.value)}
+          placeholder={searchLabel}
+          autoComplete="off"
+          spellCheck={false}
+        />
+      </div>
+      <div className="app-box">
+        <ul data-testid="picker__list" className="app-rows">
+          {shown.map((item) => {
+            const chosen = item.asset === selected;
+            return (
+              <ListRow
+                key={item.asset}
+                testId="picker__row"
+                marks={{ 'data-chosen': chosen ? 'true' : undefined }}
+                lead={<CoinMark asset={item.asset} />}
+                name={<span data-testid="picker__ticker">{item.asset}</span>}
+                sub={
+                  item.name || item.note ? (
+                    <>
+                      {item.name}
+                      {item.name && item.note ? ' · ' : null}
+                      {item.note}
+                    </>
+                  ) : undefined
+                }
+                value={item.detail}
+                trailing={
+                  chosen ? (
+                    <span className="app-row__chev">
+                      <Icon name="check" small />
+                    </span>
+                  ) : undefined
+                }
+                onPress={
+                  item.disabled
+                    ? undefined
+                    : () => {
+                        onPick(item.asset);
+                        onOpenChange(false);
+                      }
+                }
+              />
+            );
+          })}
+        </ul>
+        {shown.length === 0 ? (
+          <p data-testid="picker__none" className="app-pline">
+            {noMatch(query.trim())}
+          </p>
+        ) : null}
+      </div>
+    </SheetDialog>
   );
 }

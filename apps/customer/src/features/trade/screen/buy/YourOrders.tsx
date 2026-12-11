@@ -1,13 +1,14 @@
-import { useMemo, useRef, useState } from 'react';
-import { Button, FreshnessTag, StateBlock, Tag } from '@intafaced/ui/lit';
-import { Table, type Column } from '@intafaced/ui/lit/templates';
+import { useMemo, useRef, useState, type ReactNode } from 'react';
+import { Icon, Key, Rows, StatusWord, Table, Tag, type TableColumn } from '@intafaced/ui/app';
 import { ORDERS_HREF } from './BuyCard';
 import { buyCopy } from './copy';
 import { defaultPoller, fmtAmount, refusalCopy, type Loadable } from '../../../../data';
+import { navigate } from '../../../../app/location';
 import { useSession } from '../../../session';
+import { useNow } from '../../../../shared/outside';
 import { createTradeApi, type Order, type TradeApi } from '../../trade-api';
 import { useClosedOrders, useOpenOrders } from '../desk/data';
-import { KitDialog, LinkButton } from '../kit-parts';
+import { SheetDialog, SheetNotice, SheetState } from '../sheet-parts';
 import { baseOf, canCancel, pickRows, statusWord, type OrderStatusWord } from './orders-view';
 import { plainRefusal } from './quote-flow';
 import { recheckCancel } from './cancel-recheck';
@@ -19,6 +20,7 @@ const ORDERS_STALE_AFTER_MS = 30_000;
 
 type Notice = { text: string; tone: 'ok' | 'warn'; recheck?: { order: Order; pendingId: string } };
 
+/** Your orders beside the Trade sheet: open first, then the latest finished ones (a panel of the APP system). */
 export function YourOrders() {
   const { session } = useSession();
   return session ? <OrdersPanel /> : null;
@@ -156,57 +158,46 @@ function OrdersPanel() {
   };
   const sideWord = (order: Order) => (order.side === 'sell' ? t('Sell') : t('Buy'));
 
-  const columns: Column<Order>[] = [
-    { key: 'time', label: t('Time'), cell: (order) => timeFormat.format(order.timestamp) },
-    { key: 'market', label: t('Market'), cell: (order) => order.symbol },
-    {
-      key: 'side',
-      label: t('Side'),
-      cell: (order) => <Tag tone={order.side === 'sell' ? 'down' : 'up'}>{sideWord(order)}</Tag>,
-    },
-    {
-      key: 'amount',
-      label: t('Amount'),
-      align: 'end',
-      cell: (order) => `${fmtAmount(order.amount, { places: 8 })} ${baseOf(order.symbol)}`,
-    },
-    { key: 'filled', label: t('Filled'), align: 'end', cell: (order) => fmtAmount(order.filled, { places: 8 }) },
-    {
-      key: 'status',
-      label: t('Status'),
-      cell: (order) => {
-        const word = statusWord(order);
-        if (word === null) return null;
-        const reason = order.recoveryRequired ? order.recoveryReason : null;
-        return (
-          <Tag
-            tone={word === 'checking' || word === 'rejected' ? 'warn' : word === 'open' || word === 'partly' ? 'accent' : 'neutral'}
-            title={reason ?? undefined}
-          >
-            {words[word]}
-          </Tag>
-        );
-      },
-    },
-    {
-      key: 'action',
-      label: t('Cancel order'),
-      align: 'end',
-      cell: (order) =>
-        canCancel(order) ? (
-          <Button
-            tone="secondary"
-            size="sm"
-            disabled={busy}
-            aria-label={t('Cancel order for {market}', { market: order.symbol, side: sideWord(order).toLowerCase() })}
-            onClick={() => setConfirming(order)}
-          >
-            {t('Cancel')}
-          </Button>
-        ) : (
-          '—'
-        ),
-    },
+  const now = useNow(5_000);
+  const freshness = refused ? 'refused' : asOf === null ? 'unknown' : now - asOf > ORDERS_STALE_AFTER_MS ? 'stale' : 'live';
+  const stateWord = (order: Order): ReactNode => {
+    const word = statusWord(order);
+    if (word === null) return null;
+    const reason = order.recoveryRequired ? order.recoveryReason : null;
+    return (
+      <span title={reason ?? undefined}>
+        <StatusWord
+          tone={word === 'open' || word === 'partly' ? 'live' : word === 'checking' ? 'waiting' : word === 'filled' ? 'done' : 'plain'}
+        >
+          {words[word]}
+        </StatusWord>
+      </span>
+    );
+  };
+  const cancelKey = (order: Order) =>
+    canCancel(order) ? (
+      <Key
+        variant="quiet"
+        disabled={busy}
+        aria-label={t('Cancel order for {market}', { market: order.symbol, side: sideWord(order).toLowerCase() })}
+        onClick={(event) => {
+          event.stopPropagation();
+          setConfirming(order);
+        }}
+      >
+        {t('Cancel')}
+      </Key>
+    ) : null;
+
+  type Col = 'time' | 'market' | 'side' | 'amount' | 'filled' | 'status' | 'action';
+  const columns: TableColumn<Col>[] = [
+    { id: 'time', label: t('Time'), start: true },
+    { id: 'market', label: t('Market'), start: true },
+    { id: 'side', label: t('Side'), start: true },
+    { id: 'amount', label: t('Amount') },
+    { id: 'filled', label: t('Filled') },
+    { id: 'status', label: t('Status') },
+    { id: 'action', label: t('Cancel order') },
   ];
 
   const checking = rows.filter((order) => order.recoveryRequired && order.recoveryReason);
@@ -214,106 +205,157 @@ function OrdersPanel() {
     refused?.status === 'refused' ? (
       (() => {
         const copy = refusalCopy(refused.code);
-        return <StateBlock kind="refused" title={copy.title} body={copy.body} code={copy.reference} action={copy.action} />;
+        return <SheetState kind="refused" title={copy.title} body={copy.body} code={copy.reference} action={copy.action} />;
       })()
     ) : (
-      <StateBlock kind="error" title={t('Couldn’t load orders')} onRetry={retry} retryLabel={t('Retry')} />
+      <SheetState kind="error" title={t('Couldn’t load orders')} onRetry={retry} retryLabel={t('Retry')} />
     );
 
   return (
-    <div className="lt-room">
-      <section className="lt-panel lt-stack" aria-label={t('Your orders')} data-testid="your-orders">
-        <header className="lt-row lt-row-between">
-          <div className="lt-stack lt-stack-tight">
-            <h2>{t('Your orders')}</h2>
-            <p className="lt-hint">{t('Your orders hint')}</p>
-          </div>
-          <div className="lt-row">
-            <span data-testid="orders-freshness">
-              <FreshnessTag
-                asOf={asOf}
-                staleAfterMs={ORDERS_STALE_AFTER_MS}
-                refused={refused !== undefined}
-                words={{
-                  live: t('Price live'),
-                  stale: t('Price stale'),
-                  unknown: t('Price unknown'),
-                  refused: t('Price refused word'),
-                }}
-                asOfLabel=""
-              />
-            </span>
-            <LinkButton href={ORDERS_HREF}>{t('Open in Activity')}</LinkButton>
-          </div>
-        </header>
-        {lostCancel && !notice?.recheck ? (
-          <div className="lt-row lt-row-between" role="status" data-tone="warn" data-testid="orders-lost-cancel">
-            <span>{lostText ?? t('Cancel not confirmed')}</span>
-            <Button tone="secondary" size="sm" busy={busy} onClick={() => void checkLostCancel(lostCancel)}>
-              {t('Check again')}
-            </Button>
-          </div>
-        ) : null}
-        {notice ? (
-          <div className="lt-row lt-row-between" role="status" data-tone={notice.tone} data-testid="orders-notice">
-            <span>{notice.text}</span>
-            {notice.recheck ? (
-              <Button tone="secondary" size="sm" busy={busy} onClick={() => void checkAgain(notice.recheck!)}>
+    <section className="app-panel" aria-label={t('Your orders')} data-testid="your-orders">
+      <div className="app-panel__head">
+        <h2 className="app-head">
+          {t('Your orders')}
+          <span className="app-panel__count">{t('Your orders hint')}</span>
+        </h2>
+        <span data-testid="orders-freshness" data-freshness={freshness}>
+          <StatusWord tone={freshness === 'live' ? 'live' : freshness === 'stale' ? 'waiting' : 'plain'}>
+            {t(
+              freshness === 'live'
+                ? 'Price live'
+                : freshness === 'stale'
+                  ? 'Price stale'
+                  : freshness === 'refused'
+                    ? 'Price refused word'
+                    : 'Price unknown',
+            )}
+          </StatusWord>
+        </span>
+        <a className="app-link" href={ORDERS_HREF}>
+          {t('Open in Activity')}
+          <Icon name="chev" small />
+        </a>
+      </div>
+      {lostCancel && !notice?.recheck ? (
+        <div className="app-panel__tools">
+          <SheetNotice
+            role="status"
+            testId="orders-lost-cancel"
+            marks={{ 'data-tone': 'warn' }}
+            keys={
+              <Key variant="line" disabled={busy} aria-busy={busy || undefined} onClick={() => void checkLostCancel(lostCancel)}>
                 {t('Check again')}
-              </Button>
-            ) : null}
-          </div>
-        ) : null}
-        {status === 'loading' ? (
-          <StateBlock kind="loading" rows={4} label={t('Your orders')} />
-        ) : status === 'error' ? (
-          errorState
-        ) : rows.length === 0 ? (
-          <StateBlock kind="empty" title={t('Orders empty title')} body={t('Orders empty body')} />
-        ) : (
-          <Table
-            caption={t('Your orders')}
-            dense
-            scroll
-            columns={columns}
-            rows={rows}
-            rowKey={(order) => order.id}
-            rowHref={() => ORDERS_HREF}
-          />
-        )}
-        {checking.length > 0 ? (
-          <ul className="lt-stack lt-stack-tight">
-            {checking.map((order) => (
-              <li key={order.id} className="lt-hint">
-                {order.symbol}: {order.recoveryReason}
-              </li>
-            ))}
-          </ul>
-        ) : null}
-        {confirming ? (
-          <KitDialog
-            alert
-            title={t('Cancel this order title')}
-            description={t('Cancel this order body', {
-              side: sideWord(confirming),
-              amount: fmtAmount(confirming.remaining, { places: 8 }),
-              coin: baseOf(confirming.symbol),
-            })}
-            onClose={() => {
-              if (!busy) setConfirming(null);
-            }}
+              </Key>
+            }
           >
-            <div className="lt-actions">
-              <Button tone="secondary" disabled={busy} onClick={() => setConfirming(null)}>
+            {lostText ?? t('Cancel not confirmed')}
+          </SheetNotice>
+        </div>
+      ) : null}
+      {notice ? (
+        <div className="app-panel__tools">
+          <SheetNotice
+            role="status"
+            testId="orders-notice"
+            marks={{ 'data-tone': notice.tone }}
+            keys={
+              notice.recheck ? (
+                <Key variant="line" disabled={busy} aria-busy={busy || undefined} onClick={() => void checkAgain(notice.recheck!)}>
+                  {t('Check again')}
+                </Key>
+              ) : undefined
+            }
+          >
+            {notice.text}
+          </SheetNotice>
+        </div>
+      ) : null}
+      {status === 'loading' ? (
+        <SheetState kind="loading" rows={4} label={t('Your orders')} />
+      ) : status === 'error' ? (
+        <div className="app-panel__tools">{errorState}</div>
+      ) : rows.length === 0 ? (
+        <SheetState kind="empty" title={t('Orders empty title')} body={t('Orders empty body')} />
+      ) : (
+        <>
+          <div className="app-only-p">
+            <Rows label={t('Your orders')}>
+              {rows.map((order) => (
+                <li key={order.id}>
+                  <div className="app-row">
+                    <span className="app-row__lead">
+                      <Icon name={order.side === 'sell' ? 'withdraw' : 'deposit'} />
+                    </span>
+                    <a className="app-row__main" href={ORDERS_HREF}>
+                      <span className="app-row__name">
+                        {sideWord(order)} {fmtAmount(order.amount, { places: 8 })} {baseOf(order.symbol)}
+                      </span>
+                      <span className="app-row__sub">
+                        {order.symbol} · {timeFormat.format(order.timestamp)}
+                      </span>
+                    </a>
+                    <span className="app-row__end">{cancelKey(order) ?? stateWord(order)}</span>
+                  </div>
+                </li>
+              ))}
+            </Rows>
+          </div>
+          <div className="app-only-l">
+            <Table
+              label={t('Your orders')}
+              columns={columns}
+              rows={rows.map((order) => ({
+                id: order.id,
+                onPress: () => navigate(ORDERS_HREF),
+                cells: {
+                  time: <span className="app-t2">{timeFormat.format(order.timestamp)}</span>,
+                  market: order.symbol,
+                  side: <Tag>{sideWord(order)}</Tag>,
+                  amount: `${fmtAmount(order.amount, { places: 8 })} ${baseOf(order.symbol)}`,
+                  filled: fmtAmount(order.filled, { places: 8 }),
+                  status: stateWord(order),
+                  action: cancelKey(order) ?? '—',
+                },
+              }))}
+            />
+          </div>
+        </>
+      )}
+      {checking.length > 0 ? (
+        <ul className="app-rows">
+          {checking.map((order) => (
+            <li key={order.id} className="app-pline">
+              {order.symbol}: {order.recoveryReason}
+            </li>
+          ))}
+        </ul>
+      ) : null}
+      {confirming ? (
+        <SheetDialog
+          alert
+          title={t('Cancel this order title')}
+          description={t('Cancel this order body', {
+            side: sideWord(confirming),
+            amount: fmtAmount(confirming.remaining, { places: 8 }),
+            coin: baseOf(confirming.symbol),
+          })}
+          onClose={() => {
+            if (!busy) setConfirming(null);
+          }}
+          foot={
+            <div className="app-panelkeys app-panelkeys--even">
+              <Key variant="line" disabled={busy} onClick={() => setConfirming(null)}>
                 {t('Keep order')}
-              </Button>
-              <Button tone="down" busy={busy} onClick={() => void confirmCancel(confirming)}>
+              </Key>
+              <Key variant="grey" disabled={busy} aria-busy={busy || undefined} onClick={() => void confirmCancel(confirming)}>
                 {busy ? t('Cancelling') : t('Cancel order')}
-              </Button>
+              </Key>
             </div>
-          </KitDialog>
-        ) : null}
-      </section>
-    </div>
+          }
+        >
+          {null}
+        </SheetDialog>
+      ) : null}
+    </section>
   );
 }
