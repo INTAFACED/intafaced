@@ -509,6 +509,11 @@
     inset-inline-start: 0.6786rem;
     gap: 0.8571rem;
   }
+  /* The indicators named over the price take the Volume word's row under the strip, never the strip's own row: on a
+     narrow panel the readout reaches past 12rem and they drew over its Chg (issue 14973). */
+  .chart-body .st-price-labels {
+    inset-block-start: 3.1429rem;
+  }
   .chart-body > .volume-line > .volume-fold {
     inline-size: 1.7143rem;
     block-size: 1.7143rem;
