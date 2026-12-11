@@ -4,16 +4,6 @@ import { amountSchema, signedAmountSchema, EVENT_CATALOG } from './catalog.js';
 import { EventValidationError, validatePayload } from './bus.js';
 import type { PayloadOf } from './catalog.js';
 
-/**
- * D26-P4-05 — freeze `positionUpdated` so later WS wiring cannot invent a
- * second private-positions shape.
- *
- * Required keys must stay present. Money fields stay decimal strings (never
- * JSON numbers). Optional is only `closingReason`. Breaking a field in
- * `catalog.ts` without updating this list fails the suite.
- */
-
-/** Keys the wire must always carry (null is allowed where the catalog says so). */
 export const POSITION_UPDATED_REQUIRED_KEYS = [
   'positionId',
   'userId',
@@ -35,14 +25,8 @@ export const POSITION_UPDATED_REQUIRED_KEYS = [
   'ts',
 ] as const;
 
-/** The only key a publisher may omit. */
 export const POSITION_UPDATED_OPTIONAL_KEYS = ['closingReason'] as const;
 
-/**
- * Decimal-string money / size / price fields. `null` is legal where the
- * catalog wraps the field in `.nullable()`; a JSON number is never legal.
- * Pnl and funding use `signedAmountSchema`. The rest stay on `amountSchema`.
- */
 export const POSITION_UPDATED_MONEY_FIELDS = [
   'contracts',
   'entryPrice',

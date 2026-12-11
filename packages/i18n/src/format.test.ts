@@ -18,8 +18,6 @@ import {
 } from './format.js';
 import { SUPPORTED_LOCALES, intlTagFor } from './locales.js';
 
-// ── Signs, rounding and parts ───────────────────────────────────────────────
-
 describe('rounding', () => {
   it('floors with "floor", so a balance never shows more than is there, overdrawn or not', () => {
     expect(formatMoney('0.129', 'USD', 'en', { rounding: 'floor' })).toBe('$0.12');
@@ -69,7 +67,6 @@ describe('signDisplay', () => {
     expect(formatMoney('1.5', 'EUR', 'ru', { display: 'name' })).toBe(
       new Intl.NumberFormat(intlTagFor('ru'), { style: 'currency', currency: 'EUR', currencyDisplay: 'name' }).format(1.5),
     );
-    // A million or more keeps its plural operands: French says "de" before a round million.
     expect(formatMoney('1000000', 'EUR', 'fr', { display: 'name', maxFractionDigits: 0 })).toBe(
       new Intl.NumberFormat(intlTagFor('fr'), {
         style: 'currency',
@@ -153,10 +150,8 @@ describe('signDisplay', () => {
   });
 
   it('puts the sign where the locale puts it, even when the integer part is zero', () => {
-    // German and French put the sign before the number and the symbol after.
     expect(formatMoney('-0.5', 'USD', 'de')).toMatch(/^-0,50\s\$$/);
     expect(formatMoney('0.5', 'EUR', 'de', { signDisplay: 'exceptZero' })).toMatch(/^\+0,50\s€$/);
-    // Arabic (Egypt) wraps the sign in direction marks; the marks stay.
     const parts = formatMoneyToParts('-0.5', 'USD', 'ar');
     const types = parts.map((p) => p.type);
     expect(types.filter((t) => t === 'minusSign')).toHaveLength(1);
@@ -256,9 +251,6 @@ describe('direction and identifiers', () => {
   });
 });
 
-// ── Properties: long decimals, every locale, assets Intl doesn't know ───────
-
-/** Seeded so a failure names the case that broke and reruns the same. */
 function rng(seed: number): () => number {
   let a = seed >>> 0;
   return () => {
@@ -303,16 +295,12 @@ function makeCase(next: () => number): Case {
   };
 }
 
-/** The input as an 18-place scaled bigint, absolute, and its sign. */
 function scaled(amount: string): { negative: boolean; abs: bigint } {
   const negative = amount.startsWith('-');
   const [whole = '0', frac = ''] = amount.replace(/^[+-]/, '').split('.');
   return { negative, abs: BigInt(whole) * SCALE + BigInt(frac.padEnd(18, '0').slice(0, 18) || '0') };
 }
 
-/** Reads the shown figure back as a scaled bigint from the locale's own digit glyphs, using the parts' types. */
-// A locale's ten digit glyphs, built once per tag: constructing Intl.NumberFormat ten times per case made the
-// 2,000-case properties slow enough to time out on a busy runner (#6561).
 const digitGlyphs = new Map<string, string[]>();
 function glyphsOf(tag: string): string[] {
   let glyphs = digitGlyphs.get(tag);
@@ -377,10 +365,8 @@ describe('formatMoney properties (2,000 seeded cases)', () => {
       const { abs } = scaled(c.amount);
       const step = 10n ** BigInt(18 - c.maxFrac);
       const label = `${JSON.stringify(c)} -> ${joinParts(parts)}`;
-      // Shown is a multiple of the display step.
       expect(shown % step, label).toBe(0n);
       if (c.rounding === 'floor') {
-        // Toward minus infinity: never above the real value, by less than one step.
         const negative = c.amount.startsWith('-');
         const signedShown = negative ? -shown : shown;
         const signedTrue = negative ? -abs : abs;
@@ -388,7 +374,6 @@ describe('formatMoney properties (2,000 seeded cases)', () => {
       } else {
         const diff = shown > abs ? shown - abs : abs - shown;
         expect(diff * 2n <= step, label).toBe(true);
-        // A tie goes away from zero.
         if (diff * 2n === step) expect(shown > abs, label).toBe(true);
       }
     }
