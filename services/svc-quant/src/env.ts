@@ -84,6 +84,13 @@ const schema = baseEnvSchema
        */
       QUANT_OOS_MAX_SHORTFALL_PERCENT: blankable(z.string().regex(/^\d{1,6}(\.\d{1,4})?$/)),
       /**
+       * Chance criterion (J-algo-dev-02 #8): the largest p-value a result's chance tests (the deflated Sharpe, the
+       * random-signal controls, the late and costly run) may show and still pass, from 0 to 1. NO DEFAULT: blank makes
+       * every verdict inconclusive with reason `criteria_unset`, naming it, and refuses checking runs together
+       * (`quant.chance_p_value_unset`).
+       */
+      QUANT_OOS_MAX_P_VALUE: blankable(z.string().regex(/^(0(\.\d{1,4})?|1(\.0{1,4})?)$/)),
+      /**
        * The owner's holdout (ENGINE BT-9): bars from this point on are kept out of every in-sample part when a run asks to
        * enforce it. An instant with its UTC offset, or an ISO duration (PT6H, P30D) read as that long before the request.
        * NO DEFAULT: blank, a run that asks to enforce it refuses `quant.holdout_date_unset`.

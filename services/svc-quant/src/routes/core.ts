@@ -68,6 +68,7 @@ import {
   QUANT_MODERATION_STATE_INVALID,
   QUANT_MONTECARLO_MIN_TRADES_UNSET,
   QUANT_MONTECARLO_RUNS_UNSET,
+  QUANT_CHANCE_P_VALUE_UNSET,
   QUANT_MONTECARLO_TRADES_INSUFFICIENT,
   QUANT_OPS_RUNS_FROM_UNSET,
   QUANT_OPS_RUNS_LIMIT_UNSET,
@@ -241,6 +242,7 @@ function trpcOf(err: QuantError): TRPCError {
               err.code === QUANT_LIVE_DISABLED ||
               err.code === QUANT_LIVE_DEPLOY_UNAVAILABLE ||
               err.code === QUANT_MONTECARLO_RUNS_UNSET ||
+              err.code === QUANT_CHANCE_P_VALUE_UNSET ||
               err.code === QUANT_MONTECARLO_MIN_TRADES_UNSET ||
               err.code === QUANT_MONTECARLO_TRADES_INSUFFICIENT ||
               err.code === QUANT_LAKE_STORE_UNSET ||
@@ -486,7 +488,8 @@ export function createQuantCore(deps: QuantRouterDeps) {
       if (row.strategyVersion !== strategyVersion || !row.finished || row.outcome !== 'ok') continue;
       const full = await runs.get({ userId: accountId, id: row.id });
       const result = full && isBarBacktest(full) ? readStoredBacktest(full.response) : null;
-      if (result) backtests.push(presentBacktest(result, full!.id));
+      // A search variant ran other averages than the version's own, so it is no backtest of this version.
+      if (result && !result.search) backtests.push(presentBacktest(result, full!.id));
     }
     const reading = evaluateGate({
       criteria: gateCriteriaOf(rows),

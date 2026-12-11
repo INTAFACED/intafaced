@@ -234,17 +234,35 @@ export function quantOutOfSampleFrom(
   return at - window.fromMs >= spanMs && window.toMs - at >= spanMs ? at : null;
 }
 
-export const QUANT_VERDICT_CRITERIA = ['minTrades', 'minReturnPercent', 'maxDrawdownPercent', 'maxShortfallPercent'] as const;
+export const QUANT_VERDICT_CRITERIA = ['minTrades', 'minReturnPercent', 'maxDrawdownPercent', 'maxShortfallPercent', 'maxPValue'] as const;
 export const quantVerdictCriteriaSchema = z.object({
   minTrades: z.string().nullable(),
   minReturnPercent: z.string().nullable(),
   maxDrawdownPercent: z.string().nullable(),
   maxShortfallPercent: z.string().nullable(),
+  /**
+   * The largest chance a result's edge is luck that still lets it pass (J-algo-dev-02 #8): every chance test's p-value
+   * must be at or under it. Default null, so a run stored before it existed reads it as not set.
+   */
+  maxPValue: z.string().nullable().default(null),
 });
 export type QuantVerdictCriteria = z.infer<typeof quantVerdictCriteriaSchema>;
 export const QUANT_VERDICT_STATUSES = ['passed', 'failed', 'inconclusive'] as const;
 
-export const QUANT_CHECKS = ['sample_gap', 'variant_count', 'bar_offset', 'bar_type', 'look_ahead', 'repainting'] as const;
+export const QUANT_CHECKS = [
+  'sample_gap',
+  'variant_count',
+  'bar_offset',
+  'bar_type',
+  'look_ahead',
+  'repainting',
+  'deflated_sharpe',
+  'random_control',
+  'late_and_costly',
+  'inside_bar_fills',
+] as const;
+export const QUANT_CHANCE_CHECKS = ['deflated_sharpe', 'random_control', 'late_and_costly'] as const;
+export const QUANT_CONTROL_RUNS = 39;
 export const QUANT_CHECK_STATUSES = ['warning', 'clear', 'not_set', 'not_applicable', 'by_construction'] as const;
 export const quantCheckThresholdsSchema = z.object({
   maxSampleGapPercent: z.string().nullable(),
@@ -362,6 +380,31 @@ export const quantSampleSectionSchema = z.object({
 });
 export type QuantSampleSection = z.infer<typeof quantSampleSectionSchema>;
 
+/** The random-signal controls of a run: how many, the seed, each control's return, and how many matched or beat the run. */
+export const quantControlsSchema = z.object({
+  runs: z.number().int().positive(),
+  seed: z.string(),
+  /** Each control's whole-window return in percent, in the order they ran; a null one had no defined return. */
+  returnPercents: z.array(z.string().nullable()),
+  medianReturnPercent: z.string().nullable(),
+});
+/** The run again one bar later than its own delay, at twice its fee rate and slippage. */
+export const quantStressRunSchema = z.object({
+  delayBars: z.number().int().nonnegative(),
+  feeBps: z.number().int().nonnegative(),
+  slippageBps: decimalText,
+  returnPercent: quantMetricSchema,
+  trades: z.number().int().nonnegative(),
+});
+/** Fills the run assumed inside a bar, and its return with each filled at the next bar's open instead. */
+export const quantNextOpenRunSchema = z.object({
+  insideBarFills: z.number().int().nonnegative(),
+  returnPercent: quantMetricSchema,
+  trades: z.number().int().nonnegative(),
+});
+/** The signal inputs one search variant ran with in place of the version's. */
+export const quantSearchParamsSchema = z.object({ searchKey: z.string(), fast: z.string(), slow: z.string() });
+
 export const quantBacktestResultSchema = z.object({
   runId: z.string(),
   runKey: z.string(),
@@ -407,6 +450,10 @@ export const quantBacktestResultSchema = z.object({
   marginEvents: z.array(quantMarginEventSchema),
   riskEvents: z.array(quantRiskEventSchema),
   offsetRun: z.object({ from: z.string(), returnPercent: quantMetricSchema, trades: z.number().int().nonnegative() }).nullable(),
+  controls: quantControlsSchema.nullable(),
+  stressRun: quantStressRunSchema.nullable(),
+  nextOpenRun: quantNextOpenRunSchema.nullable(),
+  search: quantSearchParamsSchema.nullable(),
   checks: z.array(quantCheckSchema),
   log: z.array(quantBacktestLogLineSchema),
   simulated: z.literal(true),
@@ -414,6 +461,40 @@ export const quantBacktestResultSchema = z.object({
   claimLabel: z.literal('Historical simulation — not a forecast'),
 });
 export type QuantBacktestResult = z.infer<typeof quantBacktestResultSchema>;
+
+const searchBars = z
+  .array(z.string().regex(/^\d{1,4}$/))
+  .min(1)
+  .max(25);
+export const quantSearchGridSchema = z.object({ fast: searchBars, slow: searchBars });
+export const quantSearchResultSchema = z.object({
+  searchKey: z.string(),
+  variants: z.array(
+    z.object({
+      runId: z.string(),
+      fast: z.string(),
+      slow: z.string(),
+      variantCount: z.number().int().positive().nullable(),
+      returnPercent: quantMetricSchema,
+      verdict: z.enum(QUANT_VERDICT_STATUSES),
+    }),
+  ),
+});
+export type QuantSearchResult = z.infer<typeof quantSearchResultSchema>;
+export const quantChanceTogetherSchema = z.object({
+  maxPValue: z.string(),
+  rows: z.array(
+    z.object({
+      runId: z.string(),
+      strategyId: z.string(),
+      strategyVersion: z.number().int().positive(),
+      pValue: z.string(),
+      holmPValue: z.string(),
+      distinguishable: z.boolean(),
+    }),
+  ),
+});
+export type QuantChanceTogether = z.infer<typeof quantChanceTogetherSchema>;
 
 export const quantBacktestHistoryRowSchema = z.object({
   runId: z.string(),
@@ -831,6 +912,7 @@ export const QUANT_OWNER_CRITERIA = [
   'oos.minReturnPercent',
   'oos.maxDrawdownPercent',
   'oos.maxShortfallPercent',
+  'oos.maxPValue',
   'live.enabled',
   'library.queuePageSize',
 ] as const;

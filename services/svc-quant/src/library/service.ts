@@ -182,7 +182,8 @@ export function createLibrary(deps: LibraryDeps) {
       if (row.strategyVersion !== version || !row.finished || row.outcome !== 'ok') continue;
       const full = await runs.get({ userId: accountId, id: row.id });
       const stored = full && isBarBacktest(full) ? readStoredBacktest(full.response) : null;
-      if (stored) return { runId: full!.id, stored };
+      // A search variant ran other averages than the version's own, so it is no backtest of this version.
+      if (stored && !stored.search) return { runId: full!.id, stored };
     }
     return null;
   }

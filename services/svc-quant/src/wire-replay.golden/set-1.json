@@ -293,7 +293,7 @@
   },
   "set quota.get valid signed": {
     "status": 200,
-    "body": "{\"result\":{\"data\":{\"profile\":\"TEST plan\",\"source\":\"default\",\"resources\":[{\"resource\":\"strategies\",\"used\":\"1\",\"limit\":\"50\"},{\"resource\":\"versions\",\"used\":\"1\",\"limit\":\"50\"},{\"resource\":\"concurrent_runs\",\"used\":\"0\",\"limit\":\"5\"},{\"resource\":\"paper_runs\",\"used\":\"0\",\"limit\":\"5\"},{\"resource\":\"runs\",\"used\":\"1\",\"limit\":\"200\"},{\"resource\":\"log_lines\",\"used\":\"0\",\"limit\":\"1000\"},{\"resource\":\"storage\",\"used\":\"3459\",\"limit\":\"10000000\"},{\"resource\":\"collaborators\",\"used\":\"0\",\"limit\":\"5\"},{\"resource\":\"notifications\",\"used\":\"0\",\"limit\":\"20\"}],\"asOf\":\"<time>\"}}}"
+    "body": "{\"result\":{\"data\":{\"profile\":\"TEST plan\",\"source\":\"default\",\"resources\":[{\"resource\":\"strategies\",\"used\":\"1\",\"limit\":\"50\"},{\"resource\":\"versions\",\"used\":\"1\",\"limit\":\"50\"},{\"resource\":\"concurrent_runs\",\"used\":\"0\",\"limit\":\"5\"},{\"resource\":\"paper_runs\",\"used\":\"0\",\"limit\":\"5\"},{\"resource\":\"runs\",\"used\":\"1\",\"limit\":\"200\"},{\"resource\":\"log_lines\",\"used\":\"0\",\"limit\":\"1000\"},{\"resource\":\"storage\",\"used\":\"4205\",\"limit\":\"10000000\"},{\"resource\":\"collaborators\",\"used\":\"0\",\"limit\":\"5\"},{\"resource\":\"notifications\",\"used\":\"0\",\"limit\":\"20\"}],\"asOf\":\"<time>\"}}}"
   },
   "set quota.get valid signed-US": {
     "status": 403,
@@ -305,7 +305,7 @@
   },
   "set quota.get valid tier-none": {
     "status": 200,
-    "body": "{\"result\":{\"data\":{\"profile\":\"TEST plan\",\"source\":\"default\",\"resources\":[{\"resource\":\"strategies\",\"used\":\"1\",\"limit\":\"50\"},{\"resource\":\"versions\",\"used\":\"1\",\"limit\":\"50\"},{\"resource\":\"concurrent_runs\",\"used\":\"0\",\"limit\":\"5\"},{\"resource\":\"paper_runs\",\"used\":\"0\",\"limit\":\"5\"},{\"resource\":\"runs\",\"used\":\"1\",\"limit\":\"200\"},{\"resource\":\"log_lines\",\"used\":\"0\",\"limit\":\"1000\"},{\"resource\":\"storage\",\"used\":\"3459\",\"limit\":\"10000000\"},{\"resource\":\"collaborators\",\"used\":\"0\",\"limit\":\"5\"},{\"resource\":\"notifications\",\"used\":\"0\",\"limit\":\"20\"}],\"asOf\":\"<time>\"}}}"
+    "body": "{\"result\":{\"data\":{\"profile\":\"TEST plan\",\"source\":\"default\",\"resources\":[{\"resource\":\"strategies\",\"used\":\"1\",\"limit\":\"50\"},{\"resource\":\"versions\",\"used\":\"1\",\"limit\":\"50\"},{\"resource\":\"concurrent_runs\",\"used\":\"0\",\"limit\":\"5\"},{\"resource\":\"paper_runs\",\"used\":\"0\",\"limit\":\"5\"},{\"resource\":\"runs\",\"used\":\"1\",\"limit\":\"200\"},{\"resource\":\"log_lines\",\"used\":\"0\",\"limit\":\"1000\"},{\"resource\":\"storage\",\"used\":\"4205\",\"limit\":\"10000000\"},{\"resource\":\"collaborators\",\"used\":\"0\",\"limit\":\"5\"},{\"resource\":\"notifications\",\"used\":\"0\",\"limit\":\"20\"}],\"asOf\":\"<time>\"}}}"
   },
   "set quota.get valid member": {
     "status": 200,
@@ -325,7 +325,7 @@
   },
   "set quota.get absent signed": {
     "status": 200,
-    "body": "{\"result\":{\"data\":{\"profile\":\"TEST plan\",\"source\":\"default\",\"resources\":[{\"resource\":\"strategies\",\"used\":\"1\",\"limit\":\"50\"},{\"resource\":\"versions\",\"used\":\"1\",\"limit\":\"50\"},{\"resource\":\"concurrent_runs\",\"used\":\"0\",\"limit\":\"5\"},{\"resource\":\"paper_runs\",\"used\":\"0\",\"limit\":\"5\"},{\"resource\":\"runs\",\"used\":\"1\",\"limit\":\"200\"},{\"resource\":\"log_lines\",\"used\":\"0\",\"limit\":\"1000\"},{\"resource\":\"storage\",\"used\":\"3459\",\"limit\":\"10000000\"},{\"resource\":\"collaborators\",\"used\":\"0\",\"limit\":\"5\"},{\"resource\":\"notifications\",\"used\":\"0\",\"limit\":\"20\"}],\"asOf\":\"<time>\"}}}"
+    "body": "{\"result\":{\"data\":{\"profile\":\"TEST plan\",\"source\":\"default\",\"resources\":[{\"resource\":\"strategies\",\"used\":\"1\",\"limit\":\"50\"},{\"resource\":\"versions\",\"used\":\"1\",\"limit\":\"50\"},{\"resource\":\"concurrent_runs\",\"used\":\"0\",\"limit\":\"5\"},{\"resource\":\"paper_runs\",\"used\":\"0\",\"limit\":\"5\"},{\"resource\":\"runs\",\"used\":\"1\",\"limit\":\"200\"},{\"resource\":\"log_lines\",\"used\":\"0\",\"limit\":\"1000\"},{\"resource\":\"storage\",\"used\":\"4205\",\"limit\":\"10000000\"},{\"resource\":\"collaborators\",\"used\":\"0\",\"limit\":\"5\"},{\"resource\":\"notifications\",\"used\":\"0\",\"limit\":\"20\"}],\"asOf\":\"<time>\"}}}"
   },
   "set quota.get absent ops": {
     "status": 200,
@@ -349,7 +349,7 @@
   },
   "set quota.get empty signed": {
     "status": 200,
-    "body": "{\"result\":{\"data\":{\"profile\":\"TEST plan\",\"source\":\"default\",\"resources\":[{\"resource\":\"strategies\",\"used\":\"1\",\"limit\":\"50\"},{\"resource\":\"versions\",\"used\":\"1\",\"limit\":\"50\"},{\"resource\":\"concurrent_runs\",\"used\":\"0\",\"limit\":\"5\"},{\"resource\":\"paper_runs\",\"used\":\"0\",\"limit\":\"5\"},{\"resource\":\"runs\",\"used\":\"1\",\"limit\":\"200\"},{\"resource\":\"log_lines\",\"used\":\"0\",\"limit\":\"1000\"},{\"resource\":\"storage\",\"used\":\"3459\",\"limit\":\"10000000\"},{\"resource\":\"collaborators\",\"used\":\"0\",\"limit\":\"5\"},{\"resource\":\"notifications\",\"used\":\"0\",\"limit\":\"20\"}],\"asOf\":\"<time>\"}}}"
+    "body": "{\"result\":{\"data\":{\"profile\":\"TEST plan\",\"source\":\"default\",\"resources\":[{\"resource\":\"strategies\",\"used\":\"1\",\"limit\":\"50\"},{\"resource\":\"versions\",\"used\":\"1\",\"limit\":\"50\"},{\"resource\":\"concurrent_runs\",\"used\":\"0\",\"limit\":\"5\"},{\"resource\":\"paper_runs\",\"used\":\"0\",\"limit\":\"5\"},{\"resource\":\"runs\",\"used\":\"1\",\"limit\":\"200\"},{\"resource\":\"log_lines\",\"used\":\"0\",\"limit\":\"1000\"},{\"resource\":\"storage\",\"used\":\"4205\",\"limit\":\"10000000\"},{\"resource\":\"collaborators\",\"used\":\"0\",\"limit\":\"5\"},{\"resource\":\"notifications\",\"used\":\"0\",\"limit\":\"20\"}],\"asOf\":\"<time>\"}}}"
   },
   "set quota.get empty ops": {
     "status": 200,
@@ -357,7 +357,7 @@
   },
   "set quota.get extra-key signed": {
     "status": 200,
-    "body": "{\"result\":{\"data\":{\"profile\":\"TEST plan\",\"source\":\"default\",\"resources\":[{\"resource\":\"strategies\",\"used\":\"1\",\"limit\":\"50\"},{\"resource\":\"versions\",\"used\":\"1\",\"limit\":\"50\"},{\"resource\":\"concurrent_runs\",\"used\":\"0\",\"limit\":\"5\"},{\"resource\":\"paper_runs\",\"used\":\"0\",\"limit\":\"5\"},{\"resource\":\"runs\",\"used\":\"1\",\"limit\":\"200\"},{\"resource\":\"log_lines\",\"used\":\"0\",\"limit\":\"1000\"},{\"resource\":\"storage\",\"used\":\"3459\",\"limit\":\"10000000\"},{\"resource\":\"collaborators\",\"used\":\"0\",\"limit\":\"5\"},{\"resource\":\"notifications\",\"used\":\"0\",\"limit\":\"20\"}],\"asOf\":\"<time>\"}}}"
+    "body": "{\"result\":{\"data\":{\"profile\":\"TEST plan\",\"source\":\"default\",\"resources\":[{\"resource\":\"strategies\",\"used\":\"1\",\"limit\":\"50\"},{\"resource\":\"versions\",\"used\":\"1\",\"limit\":\"50\"},{\"resource\":\"concurrent_runs\",\"used\":\"0\",\"limit\":\"5\"},{\"resource\":\"paper_runs\",\"used\":\"0\",\"limit\":\"5\"},{\"resource\":\"runs\",\"used\":\"1\",\"limit\":\"200\"},{\"resource\":\"log_lines\",\"used\":\"0\",\"limit\":\"1000\"},{\"resource\":\"storage\",\"used\":\"4205\",\"limit\":\"10000000\"},{\"resource\":\"collaborators\",\"used\":\"0\",\"limit\":\"5\"},{\"resource\":\"notifications\",\"used\":\"0\",\"limit\":\"20\"}],\"asOf\":\"<time>\"}}}"
   },
   "set quota.get extra-key ops": {
     "status": 200,
@@ -365,7 +365,7 @@
   },
   "set quota.get all-null signed": {
     "status": 200,
-    "body": "{\"result\":{\"data\":{\"profile\":\"TEST plan\",\"source\":\"default\",\"resources\":[{\"resource\":\"strategies\",\"used\":\"1\",\"limit\":\"50\"},{\"resource\":\"versions\",\"used\":\"1\",\"limit\":\"50\"},{\"resource\":\"concurrent_runs\",\"used\":\"0\",\"limit\":\"5\"},{\"resource\":\"paper_runs\",\"used\":\"0\",\"limit\":\"5\"},{\"resource\":\"runs\",\"used\":\"1\",\"limit\":\"200\"},{\"resource\":\"log_lines\",\"used\":\"0\",\"limit\":\"1000\"},{\"resource\":\"storage\",\"used\":\"3459\",\"limit\":\"10000000\"},{\"resource\":\"collaborators\",\"used\":\"0\",\"limit\":\"5\"},{\"resource\":\"notifications\",\"used\":\"0\",\"limit\":\"20\"}],\"asOf\":\"<time>\"}}}"
+    "body": "{\"result\":{\"data\":{\"profile\":\"TEST plan\",\"source\":\"default\",\"resources\":[{\"resource\":\"strategies\",\"used\":\"1\",\"limit\":\"50\"},{\"resource\":\"versions\",\"used\":\"1\",\"limit\":\"50\"},{\"resource\":\"concurrent_runs\",\"used\":\"0\",\"limit\":\"5\"},{\"resource\":\"paper_runs\",\"used\":\"0\",\"limit\":\"5\"},{\"resource\":\"runs\",\"used\":\"1\",\"limit\":\"200\"},{\"resource\":\"log_lines\",\"used\":\"0\",\"limit\":\"1000\"},{\"resource\":\"storage\",\"used\":\"4205\",\"limit\":\"10000000\"},{\"resource\":\"collaborators\",\"used\":\"0\",\"limit\":\"5\"},{\"resource\":\"notifications\",\"used\":\"0\",\"limit\":\"20\"}],\"asOf\":\"<time>\"}}}"
   },
   "set quota.get all-null ops": {
     "status": 200,
@@ -773,7 +773,7 @@
   },
   "set ops.criteria.get valid ops": {
     "status": 200,
-    "body": "{\"result\":{\"data\":{\"criteria\":[{\"name\":\"gate.paperMinutes\",\"value\":null,\"source\":\"boot\"},{\"name\":\"gate.maxDrawdownPercent\",\"value\":null,\"source\":\"boot\"},{\"name\":\"oos.minTrades\",\"value\":\"1\",\"source\":\"boot\"},{\"name\":\"oos.minReturnPercent\",\"value\":\"0\",\"source\":\"boot\"},{\"name\":\"oos.maxDrawdownPercent\",\"value\":\"50\",\"source\":\"boot\"},{\"name\":\"oos.maxShortfallPercent\",\"value\":\"50\",\"source\":\"boot\"},{\"name\":\"live.enabled\",\"value\":null,\"source\":\"boot\"},{\"name\":\"library.queuePageSize\",\"value\":null,\"source\":\"boot\"}]}}}"
+    "body": "{\"result\":{\"data\":{\"criteria\":[{\"name\":\"gate.paperMinutes\",\"value\":null,\"source\":\"boot\"},{\"name\":\"gate.maxDrawdownPercent\",\"value\":null,\"source\":\"boot\"},{\"name\":\"oos.minTrades\",\"value\":\"1\",\"source\":\"boot\"},{\"name\":\"oos.minReturnPercent\",\"value\":\"0\",\"source\":\"boot\"},{\"name\":\"oos.maxDrawdownPercent\",\"value\":\"50\",\"source\":\"boot\"},{\"name\":\"oos.maxShortfallPercent\",\"value\":\"50\",\"source\":\"boot\"},{\"name\":\"oos.maxPValue\",\"value\":\"0.05\",\"source\":\"boot\"},{\"name\":\"live.enabled\",\"value\":null,\"source\":\"boot\"},{\"name\":\"library.queuePageSize\",\"value\":null,\"source\":\"boot\"}]}}}"
   },
   "set ops.criteria.get valid forged": {
     "status": 401,
@@ -785,7 +785,7 @@
   },
   "set ops.criteria.get absent ops": {
     "status": 200,
-    "body": "{\"result\":{\"data\":{\"criteria\":[{\"name\":\"gate.paperMinutes\",\"value\":null,\"source\":\"boot\"},{\"name\":\"gate.maxDrawdownPercent\",\"value\":null,\"source\":\"boot\"},{\"name\":\"oos.minTrades\",\"value\":\"1\",\"source\":\"boot\"},{\"name\":\"oos.minReturnPercent\",\"value\":\"0\",\"source\":\"boot\"},{\"name\":\"oos.maxDrawdownPercent\",\"value\":\"50\",\"source\":\"boot\"},{\"name\":\"oos.maxShortfallPercent\",\"value\":\"50\",\"source\":\"boot\"},{\"name\":\"live.enabled\",\"value\":null,\"source\":\"boot\"},{\"name\":\"library.queuePageSize\",\"value\":null,\"source\":\"boot\"}]}}}"
+    "body": "{\"result\":{\"data\":{\"criteria\":[{\"name\":\"gate.paperMinutes\",\"value\":null,\"source\":\"boot\"},{\"name\":\"gate.maxDrawdownPercent\",\"value\":null,\"source\":\"boot\"},{\"name\":\"oos.minTrades\",\"value\":\"1\",\"source\":\"boot\"},{\"name\":\"oos.minReturnPercent\",\"value\":\"0\",\"source\":\"boot\"},{\"name\":\"oos.maxDrawdownPercent\",\"value\":\"50\",\"source\":\"boot\"},{\"name\":\"oos.maxShortfallPercent\",\"value\":\"50\",\"source\":\"boot\"},{\"name\":\"oos.maxPValue\",\"value\":\"0.05\",\"source\":\"boot\"},{\"name\":\"live.enabled\",\"value\":null,\"source\":\"boot\"},{\"name\":\"library.queuePageSize\",\"value\":null,\"source\":\"boot\"}]}}}"
   },
   "set ops.criteria.get null signed": {
     "status": 403,
@@ -793,7 +793,7 @@
   },
   "set ops.criteria.get null ops": {
     "status": 200,
-    "body": "{\"result\":{\"data\":{\"criteria\":[{\"name\":\"gate.paperMinutes\",\"value\":null,\"source\":\"boot\"},{\"name\":\"gate.maxDrawdownPercent\",\"value\":null,\"source\":\"boot\"},{\"name\":\"oos.minTrades\",\"value\":\"1\",\"source\":\"boot\"},{\"name\":\"oos.minReturnPercent\",\"value\":\"0\",\"source\":\"boot\"},{\"name\":\"oos.maxDrawdownPercent\",\"value\":\"50\",\"source\":\"boot\"},{\"name\":\"oos.maxShortfallPercent\",\"value\":\"50\",\"source\":\"boot\"},{\"name\":\"live.enabled\",\"value\":null,\"source\":\"boot\"},{\"name\":\"library.queuePageSize\",\"value\":null,\"source\":\"boot\"}]}}}"
+    "body": "{\"result\":{\"data\":{\"criteria\":[{\"name\":\"gate.paperMinutes\",\"value\":null,\"source\":\"boot\"},{\"name\":\"gate.maxDrawdownPercent\",\"value\":null,\"source\":\"boot\"},{\"name\":\"oos.minTrades\",\"value\":\"1\",\"source\":\"boot\"},{\"name\":\"oos.minReturnPercent\",\"value\":\"0\",\"source\":\"boot\"},{\"name\":\"oos.maxDrawdownPercent\",\"value\":\"50\",\"source\":\"boot\"},{\"name\":\"oos.maxShortfallPercent\",\"value\":\"50\",\"source\":\"boot\"},{\"name\":\"oos.maxPValue\",\"value\":\"0.05\",\"source\":\"boot\"},{\"name\":\"live.enabled\",\"value\":null,\"source\":\"boot\"},{\"name\":\"library.queuePageSize\",\"value\":null,\"source\":\"boot\"}]}}}"
   },
   "set ops.criteria.get wrong-type signed": {
     "status": 403,
@@ -801,7 +801,7 @@
   },
   "set ops.criteria.get wrong-type ops": {
     "status": 200,
-    "body": "{\"result\":{\"data\":{\"criteria\":[{\"name\":\"gate.paperMinutes\",\"value\":null,\"source\":\"boot\"},{\"name\":\"gate.maxDrawdownPercent\",\"value\":null,\"source\":\"boot\"},{\"name\":\"oos.minTrades\",\"value\":\"1\",\"source\":\"boot\"},{\"name\":\"oos.minReturnPercent\",\"value\":\"0\",\"source\":\"boot\"},{\"name\":\"oos.maxDrawdownPercent\",\"value\":\"50\",\"source\":\"boot\"},{\"name\":\"oos.maxShortfallPercent\",\"value\":\"50\",\"source\":\"boot\"},{\"name\":\"live.enabled\",\"value\":null,\"source\":\"boot\"},{\"name\":\"library.queuePageSize\",\"value\":null,\"source\":\"boot\"}]}}}"
+    "body": "{\"result\":{\"data\":{\"criteria\":[{\"name\":\"gate.paperMinutes\",\"value\":null,\"source\":\"boot\"},{\"name\":\"gate.maxDrawdownPercent\",\"value\":null,\"source\":\"boot\"},{\"name\":\"oos.minTrades\",\"value\":\"1\",\"source\":\"boot\"},{\"name\":\"oos.minReturnPercent\",\"value\":\"0\",\"source\":\"boot\"},{\"name\":\"oos.maxDrawdownPercent\",\"value\":\"50\",\"source\":\"boot\"},{\"name\":\"oos.maxShortfallPercent\",\"value\":\"50\",\"source\":\"boot\"},{\"name\":\"oos.maxPValue\",\"value\":\"0.05\",\"source\":\"boot\"},{\"name\":\"live.enabled\",\"value\":null,\"source\":\"boot\"},{\"name\":\"library.queuePageSize\",\"value\":null,\"source\":\"boot\"}]}}}"
   },
   "set ops.criteria.get empty signed": {
     "status": 403,
@@ -809,7 +809,7 @@
   },
   "set ops.criteria.get empty ops": {
     "status": 200,
-    "body": "{\"result\":{\"data\":{\"criteria\":[{\"name\":\"gate.paperMinutes\",\"value\":null,\"source\":\"boot\"},{\"name\":\"gate.maxDrawdownPercent\",\"value\":null,\"source\":\"boot\"},{\"name\":\"oos.minTrades\",\"value\":\"1\",\"source\":\"boot\"},{\"name\":\"oos.minReturnPercent\",\"value\":\"0\",\"source\":\"boot\"},{\"name\":\"oos.maxDrawdownPercent\",\"value\":\"50\",\"source\":\"boot\"},{\"name\":\"oos.maxShortfallPercent\",\"value\":\"50\",\"source\":\"boot\"},{\"name\":\"live.enabled\",\"value\":null,\"source\":\"boot\"},{\"name\":\"library.queuePageSize\",\"value\":null,\"source\":\"boot\"}]}}}"
+    "body": "{\"result\":{\"data\":{\"criteria\":[{\"name\":\"gate.paperMinutes\",\"value\":null,\"source\":\"boot\"},{\"name\":\"gate.maxDrawdownPercent\",\"value\":null,\"source\":\"boot\"},{\"name\":\"oos.minTrades\",\"value\":\"1\",\"source\":\"boot\"},{\"name\":\"oos.minReturnPercent\",\"value\":\"0\",\"source\":\"boot\"},{\"name\":\"oos.maxDrawdownPercent\",\"value\":\"50\",\"source\":\"boot\"},{\"name\":\"oos.maxShortfallPercent\",\"value\":\"50\",\"source\":\"boot\"},{\"name\":\"oos.maxPValue\",\"value\":\"0.05\",\"source\":\"boot\"},{\"name\":\"live.enabled\",\"value\":null,\"source\":\"boot\"},{\"name\":\"library.queuePageSize\",\"value\":null,\"source\":\"boot\"}]}}}"
   },
   "set ops.criteria.get extra-key signed": {
     "status": 403,
@@ -817,7 +817,7 @@
   },
   "set ops.criteria.get extra-key ops": {
     "status": 200,
-    "body": "{\"result\":{\"data\":{\"criteria\":[{\"name\":\"gate.paperMinutes\",\"value\":null,\"source\":\"boot\"},{\"name\":\"gate.maxDrawdownPercent\",\"value\":null,\"source\":\"boot\"},{\"name\":\"oos.minTrades\",\"value\":\"1\",\"source\":\"boot\"},{\"name\":\"oos.minReturnPercent\",\"value\":\"0\",\"source\":\"boot\"},{\"name\":\"oos.maxDrawdownPercent\",\"value\":\"50\",\"source\":\"boot\"},{\"name\":\"oos.maxShortfallPercent\",\"value\":\"50\",\"source\":\"boot\"},{\"name\":\"live.enabled\",\"value\":null,\"source\":\"boot\"},{\"name\":\"library.queuePageSize\",\"value\":null,\"source\":\"boot\"}]}}}"
+    "body": "{\"result\":{\"data\":{\"criteria\":[{\"name\":\"gate.paperMinutes\",\"value\":null,\"source\":\"boot\"},{\"name\":\"gate.maxDrawdownPercent\",\"value\":null,\"source\":\"boot\"},{\"name\":\"oos.minTrades\",\"value\":\"1\",\"source\":\"boot\"},{\"name\":\"oos.minReturnPercent\",\"value\":\"0\",\"source\":\"boot\"},{\"name\":\"oos.maxDrawdownPercent\",\"value\":\"50\",\"source\":\"boot\"},{\"name\":\"oos.maxShortfallPercent\",\"value\":\"50\",\"source\":\"boot\"},{\"name\":\"oos.maxPValue\",\"value\":\"0.05\",\"source\":\"boot\"},{\"name\":\"live.enabled\",\"value\":null,\"source\":\"boot\"},{\"name\":\"library.queuePageSize\",\"value\":null,\"source\":\"boot\"}]}}}"
   },
   "set ops.criteria.get all-null signed": {
     "status": 403,
@@ -825,7 +825,7 @@
   },
   "set ops.criteria.get all-null ops": {
     "status": 200,
-    "body": "{\"result\":{\"data\":{\"criteria\":[{\"name\":\"gate.paperMinutes\",\"value\":null,\"source\":\"boot\"},{\"name\":\"gate.maxDrawdownPercent\",\"value\":null,\"source\":\"boot\"},{\"name\":\"oos.minTrades\",\"value\":\"1\",\"source\":\"boot\"},{\"name\":\"oos.minReturnPercent\",\"value\":\"0\",\"source\":\"boot\"},{\"name\":\"oos.maxDrawdownPercent\",\"value\":\"50\",\"source\":\"boot\"},{\"name\":\"oos.maxShortfallPercent\",\"value\":\"50\",\"source\":\"boot\"},{\"name\":\"live.enabled\",\"value\":null,\"source\":\"boot\"},{\"name\":\"library.queuePageSize\",\"value\":null,\"source\":\"boot\"}]}}}"
+    "body": "{\"result\":{\"data\":{\"criteria\":[{\"name\":\"gate.paperMinutes\",\"value\":null,\"source\":\"boot\"},{\"name\":\"gate.maxDrawdownPercent\",\"value\":null,\"source\":\"boot\"},{\"name\":\"oos.minTrades\",\"value\":\"1\",\"source\":\"boot\"},{\"name\":\"oos.minReturnPercent\",\"value\":\"0\",\"source\":\"boot\"},{\"name\":\"oos.maxDrawdownPercent\",\"value\":\"50\",\"source\":\"boot\"},{\"name\":\"oos.maxShortfallPercent\",\"value\":\"50\",\"source\":\"boot\"},{\"name\":\"oos.maxPValue\",\"value\":\"0.05\",\"source\":\"boot\"},{\"name\":\"live.enabled\",\"value\":null,\"source\":\"boot\"},{\"name\":\"library.queuePageSize\",\"value\":null,\"source\":\"boot\"}]}}}"
   },
   "set ops.criteria.set valid anon": {
     "status": 401,
@@ -1073,7 +1073,7 @@
   },
   "set ops.criteria.set empty ops": {
     "status": 400,
-    "body": "{\"error\":{\"message\":\"[\\n  {\\n    \\\"code\\\": \\\"invalid_value\\\",\\n    \\\"values\\\": [\\n      \\\"gate.paperMinutes\\\",\\n      \\\"gate.maxDrawdownPercent\\\",\\n      \\\"oos.minTrades\\\",\\n      \\\"oos.minReturnPercent\\\",\\n      \\\"oos.maxDrawdownPercent\\\",\\n      \\\"oos.maxShortfallPercent\\\",\\n      \\\"live.enabled\\\",\\n      \\\"library.queuePageSize\\\"\\n    ],\\n    \\\"path\\\": [\\n      \\\"name\\\"\\n    ],\\n    \\\"message\\\": \\\"Invalid option: expected one of \\\\\\\"gate.paperMinutes\\\\\\\"|\\\\\\\"gate.maxDrawdownPercent\\\\\\\"|\\\\\\\"oos.minTrades\\\\\\\"|\\\\\\\"oos.minReturnPercent\\\\\\\"|\\\\\\\"oos.maxDrawdownPercent\\\\\\\"|\\\\\\\"oos.maxShortfallPercent\\\\\\\"|\\\\\\\"live.enabled\\\\\\\"|\\\\\\\"library.queuePageSize\\\\\\\"\\\"\\n  },\\n  {\\n    \\\"expected\\\": \\\"string\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [\\n      \\\"value\\\"\\n    ],\\n    \\\"message\\\": \\\"Invalid input: expected string, received undefined\\\"\\n  },\\n  {\\n    \\\"expected\\\": \\\"string\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [\\n      \\\"reason\\\"\\n    ],\\n    \\\"message\\\": \\\"Invalid input: expected string, received undefined\\\"\\n  },\\n  {\\n    \\\"expected\\\": \\\"string\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [\\n      \\\"idempotencyKey\\\"\\n    ],\\n    \\\"message\\\": \\\"Invalid input: expected string, received undefined\\\"\\n  }\\n]\",\"code\":-32600,\"data\":{\"code\":\"BAD_REQUEST\",\"httpStatus\":400,\"stack\":\"<stack>\",\"path\":\"ops.criteria.set\",\"requestId\":\"replay-request\"}}}"
+    "body": "{\"error\":{\"message\":\"[\\n  {\\n    \\\"code\\\": \\\"invalid_value\\\",\\n    \\\"values\\\": [\\n      \\\"gate.paperMinutes\\\",\\n      \\\"gate.maxDrawdownPercent\\\",\\n      \\\"oos.minTrades\\\",\\n      \\\"oos.minReturnPercent\\\",\\n      \\\"oos.maxDrawdownPercent\\\",\\n      \\\"oos.maxShortfallPercent\\\",\\n      \\\"oos.maxPValue\\\",\\n      \\\"live.enabled\\\",\\n      \\\"library.queuePageSize\\\"\\n    ],\\n    \\\"path\\\": [\\n      \\\"name\\\"\\n    ],\\n    \\\"message\\\": \\\"Invalid option: expected one of \\\\\\\"gate.paperMinutes\\\\\\\"|\\\\\\\"gate.maxDrawdownPercent\\\\\\\"|\\\\\\\"oos.minTrades\\\\\\\"|\\\\\\\"oos.minReturnPercent\\\\\\\"|\\\\\\\"oos.maxDrawdownPercent\\\\\\\"|\\\\\\\"oos.maxShortfallPercent\\\\\\\"|\\\\\\\"oos.maxPValue\\\\\\\"|\\\\\\\"live.enabled\\\\\\\"|\\\\\\\"library.queuePageSize\\\\\\\"\\\"\\n  },\\n  {\\n    \\\"expected\\\": \\\"string\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [\\n      \\\"value\\\"\\n    ],\\n    \\\"message\\\": \\\"Invalid input: expected string, received undefined\\\"\\n  },\\n  {\\n    \\\"expected\\\": \\\"string\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [\\n      \\\"reason\\\"\\n    ],\\n    \\\"message\\\": \\\"Invalid input: expected string, received undefined\\\"\\n  },\\n  {\\n    \\\"expected\\\": \\\"string\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [\\n      \\\"idempotencyKey\\\"\\n    ],\\n    \\\"message\\\": \\\"Invalid input: expected string, received undefined\\\"\\n  }\\n]\",\"code\":-32600,\"data\":{\"code\":\"BAD_REQUEST\",\"httpStatus\":400,\"path\":\"ops.criteria.set\",\"requestId\":\"replay-request\"}}}"
   },
   "set ops.criteria.set extra-key signed": {
     "status": 403,
@@ -1089,7 +1089,7 @@
   },
   "set ops.criteria.set all-null ops": {
     "status": 400,
-    "body": "{\"error\":{\"message\":\"[\\n  {\\n    \\\"code\\\": \\\"invalid_value\\\",\\n    \\\"values\\\": [\\n      \\\"gate.paperMinutes\\\",\\n      \\\"gate.maxDrawdownPercent\\\",\\n      \\\"oos.minTrades\\\",\\n      \\\"oos.minReturnPercent\\\",\\n      \\\"oos.maxDrawdownPercent\\\",\\n      \\\"oos.maxShortfallPercent\\\",\\n      \\\"live.enabled\\\",\\n      \\\"library.queuePageSize\\\"\\n    ],\\n    \\\"path\\\": [\\n      \\\"name\\\"\\n    ],\\n    \\\"message\\\": \\\"Invalid option: expected one of \\\\\\\"gate.paperMinutes\\\\\\\"|\\\\\\\"gate.maxDrawdownPercent\\\\\\\"|\\\\\\\"oos.minTrades\\\\\\\"|\\\\\\\"oos.minReturnPercent\\\\\\\"|\\\\\\\"oos.maxDrawdownPercent\\\\\\\"|\\\\\\\"oos.maxShortfallPercent\\\\\\\"|\\\\\\\"live.enabled\\\\\\\"|\\\\\\\"library.queuePageSize\\\\\\\"\\\"\\n  },\\n  {\\n    \\\"expected\\\": \\\"string\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [\\n      \\\"reason\\\"\\n    ],\\n    \\\"message\\\": \\\"Invalid input: expected string, received null\\\"\\n  },\\n  {\\n    \\\"expected\\\": \\\"string\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [\\n      \\\"idempotencyKey\\\"\\n    ],\\n    \\\"message\\\": \\\"Invalid input: expected string, received null\\\"\\n  }\\n]\",\"code\":-32600,\"data\":{\"code\":\"BAD_REQUEST\",\"httpStatus\":400,\"stack\":\"<stack>\",\"path\":\"ops.criteria.set\",\"requestId\":\"replay-request\"}}}"
+    "body": "{\"error\":{\"message\":\"[\\n  {\\n    \\\"code\\\": \\\"invalid_value\\\",\\n    \\\"values\\\": [\\n      \\\"gate.paperMinutes\\\",\\n      \\\"gate.maxDrawdownPercent\\\",\\n      \\\"oos.minTrades\\\",\\n      \\\"oos.minReturnPercent\\\",\\n      \\\"oos.maxDrawdownPercent\\\",\\n      \\\"oos.maxShortfallPercent\\\",\\n      \\\"oos.maxPValue\\\",\\n      \\\"live.enabled\\\",\\n      \\\"library.queuePageSize\\\"\\n    ],\\n    \\\"path\\\": [\\n      \\\"name\\\"\\n    ],\\n    \\\"message\\\": \\\"Invalid option: expected one of \\\\\\\"gate.paperMinutes\\\\\\\"|\\\\\\\"gate.maxDrawdownPercent\\\\\\\"|\\\\\\\"oos.minTrades\\\\\\\"|\\\\\\\"oos.minReturnPercent\\\\\\\"|\\\\\\\"oos.maxDrawdownPercent\\\\\\\"|\\\\\\\"oos.maxShortfallPercent\\\\\\\"|\\\\\\\"oos.maxPValue\\\\\\\"|\\\\\\\"live.enabled\\\\\\\"|\\\\\\\"library.queuePageSize\\\\\\\"\\\"\\n  },\\n  {\\n    \\\"expected\\\": \\\"string\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [\\n      \\\"reason\\\"\\n    ],\\n    \\\"message\\\": \\\"Invalid input: expected string, received null\\\"\\n  },\\n  {\\n    \\\"expected\\\": \\\"string\\\",\\n    \\\"code\\\": \\\"invalid_type\\\",\\n    \\\"path\\\": [\\n      \\\"idempotencyKey\\\"\\n    ],\\n    \\\"message\\\": \\\"Invalid input: expected string, received null\\\"\\n  }\\n]\",\"code\":-32600,\"data\":{\"code\":\"BAD_REQUEST\",\"httpStatus\":400,\"path\":\"ops.criteria.set\",\"requestId\":\"replay-request\"}}}"
   },
   "set ops.disclosure.publish valid anon": {
     "status": 401,

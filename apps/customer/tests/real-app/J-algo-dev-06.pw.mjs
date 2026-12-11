@@ -133,7 +133,7 @@ async function startPaper(page) {
   return paper.locator('[data-testid="quant-paper-run"][data-state="running"]').first().getAttribute('data-run-id');
 }
 
-const OOS = ['oos.minTrades', 'oos.minReturnPercent', 'oos.maxDrawdownPercent', 'oos.maxShortfallPercent'];
+const OOS = ['oos.minTrades', 'oos.minReturnPercent', 'oos.maxDrawdownPercent', 'oos.maxShortfallPercent', 'oos.maxPValue'];
 const GATE = ['gate.paperMinutes', 'gate.maxDrawdownPercent', 'live.enabled'];
 
 // The gate's TEST criteria and the live switch go back to blank whatever happened, so no later file reads this journey's values.
@@ -167,6 +167,8 @@ test(`${J} #1 opens the strategy lifecycle and presses Promote with a gate crite
     await door.set('oos.minReturnPercent', '-100');
     await door.set('oos.maxDrawdownPercent', '100');
     await door.set('oos.maxShortfallPercent', '1000');
+    // Wide for the chance tests too (J-algo-dev-02 #8): a p-value of 1 lets a TEST run on a short tape pass.
+    await door.set('oos.maxPValue', '1');
     const { room, result } = await splitBacktest(page, window);
     await expect(room.getByTestId('quant-verdict')).toHaveAttribute('data-status', 'passed');
     backtestRunId = await result.getAttribute('data-run-id');

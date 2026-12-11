@@ -291,6 +291,7 @@ export function opsRoutes(core: QuantCore) {
               'oos.minReturnPercent': judgement.criteria.minReturnPercent,
               'oos.maxDrawdownPercent': judgement.criteria.maxDrawdownPercent,
               'oos.maxShortfallPercent': judgement.criteria.maxShortfallPercent,
+              'oos.maxPValue': judgement.criteria.maxPValue,
             };
             return {
               criteria: QUANT_OWNER_CRITERIA.map((name) => {

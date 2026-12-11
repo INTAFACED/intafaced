@@ -1,7 +1,8 @@
 // World: restart
 // Market: live
 import { test, expect } from './journey.mjs';
-import { EDGE, ORIGIN, journeyState, restartWithSetting, toUnits } from './stack.mjs';
+import { EDGE, ORIGIN, api, journeyState, restartWithSetting, toUnits } from './stack.mjs';
+import { criteriaDoor } from './quant-criteria.mjs';
 import { quantCall, quantCallOk, quantDataOf, quantRefusalOf } from './quant-door.mjs';
 import { signIn, signUp, verify } from './desk.mjs';
 import { closedBarsSince, tapeWindow, utcMinute } from './tape.mjs';
@@ -11,8 +12,8 @@ import { otherTraderKey, venueForThisFile, venueRecord } from './venue.mjs';
 // or sharing it. One test per step this build serves, titled "J-algo-dev-02 #<n>", run in order on one TEST developer
 // who starts signed in, verified, with a saved signal-rules strategy and one completed backtest. The out-of-sample
 // criteria and the holdout come from the local stack's TEST owner values (tooling/profiles/test-owner-values/quant.json):
-// minimum one round trip, minimum return 0 %, maximum drawdown 10 %, the holdout the last 15 minutes, and the maximum
-// shortfall left blank on purpose. Every figure in Algo dev is simulated; nothing here moves money.
+// minimum one round trip, minimum return 0 %, maximum drawdown 10 %, a maximum p-value of 0.05 for each chance test, the
+// holdout the last 15 minutes, and the maximum shortfall left blank on purpose. Every figure in Algo dev is simulated; nothing here moves money.
 const J = 'J-algo-dev-02';
 const run = journeyState(`${J}-${process.env.JOURNEY_RUN_ID ?? 'local'}`);
 
@@ -27,7 +28,7 @@ function developer() {
 }
 
 /** Saves a new signal-rules strategy on 1 minute bars of BTC/USDT at version 1. Every figure is a TEST simulation input. */
-async function saveSignalStrategy(page, name, sizing = { kind: 'quantity', value: '0.01' }) {
+async function saveSignalStrategy(page, name, sizing = { kind: 'quantity', value: '0.01' }, exit = {}) {
   await page.goto('/quant/studio');
   const fresh = page.getByRole('button', { name: 'Start a new strategy' });
   if (await fresh.isVisible()) await fresh.click();
@@ -46,6 +47,8 @@ async function saveSignalStrategy(page, name, sizing = { kind: 'quantity', value
   await builder.getByLabel('Slow average (bars)').fill('2');
   await builder.getByRole('combobox', { name: /^Size each entry by/ }).selectOption(sizing.kind);
   await builder.getByLabel('Size', { exact: true }).fill(sizing.value);
+  if (exit.stopLoss) await builder.getByLabel('Stop loss (percent, optional)', { exact: true }).fill(exit.stopLoss);
+  if (exit.takeProfit) await builder.getByLabel('Take profit (percent, optional)', { exact: true }).fill(exit.takeProfit);
   await page.getByRole('button', { name: 'Save to library', exact: true }).click();
   await expect(page.getByTestId('quant-save-state')).toHaveText('Saved as version 1.');
 }
@@ -295,7 +298,18 @@ test(`${J} #3 runs one strategy five times with different inputs: the variant co
   expect(await runs(saved.id)).toEqual(five);
 });
 
-const CHECK_NAMES = ['sample_gap', 'variant_count', 'bar_offset', 'bar_type', 'look_ahead', 'repainting'];
+const CHECK_NAMES = [
+  'sample_gap',
+  'variant_count',
+  'bar_offset',
+  'bar_type',
+  'look_ahead',
+  'repainting',
+  'deflated_sharpe',
+  'random_control',
+  'late_and_costly',
+  'inside_bar_fills',
+];
 
 test(`${J} #4 opens the checks panel: overfitting, look-ahead and repainting findings, each with its evidence; none is hidden`, async ({
   page,
@@ -823,4 +837,187 @@ test(`${J} #7 creates a share link twice, opens it signed out, then revokes it: 
   } finally {
     await visitor.close();
   }
+});
+
+const CHANCE = ['deflated_sharpe', 'random_control', 'late_and_costly'];
+const SEARCH = { fast: ['1', '2', '3', '4', '5'], slow: ['2', '3', '4', '5', '6', '7'] };
+
+test(`${J} #8 runs a search of 20 variants and opens the checks panel: the Sharpe deflated for 20 trials beside the raw one, a random-signal control, the run one bar late at double costs, Holm-corrected p-values across strategies, and a failing result reads not distinguishable from chance`, async ({
+  page,
+  stepPicture,
+}) => {
+  const { window, variants } = run.read();
+  if (!window || !variants) throw new Error(`${J} #3 stored no other strategy's run, so this step has nothing to check together`);
+  await signIn(page, developer());
+  // A strategy of its own, so the search's 20 variants are its only trials.
+  const strategy = 'TEST search strategy';
+  await saveSignalStrategy(page, strategy);
+  const room = await backtestForm(page, strategy, { ...window, slippage: '5' });
+  await room.getByRole('combobox', { name: /^Out-of-sample split/ }).selectOption('1/3');
+  const search = room.getByTestId('quant-search');
+  await search.getByLabel('Fast averages to try (bars, comma-separated)', { exact: true }).fill(SEARCH.fast.join(', '));
+  await search.getByLabel('Slow averages to try (bars, comma-separated)', { exact: true }).fill(SEARCH.slow.join(', '));
+  // The owner's maximum shortfall is blank on the stack (#2 reads it so); for this search it is set wide (TEST) and put back
+  // as it was right after, so a variant is judged, and one that fails a chance test reads failed, not inconclusive. Each
+  // run keeps the criteria it was judged by.
+  const criteria = await criteriaDoor(J);
+  const before = await criteria.read();
+  const found = search.getByTestId('quant-search-result');
+  try {
+    await criteria.set('oos.maxShortfallPercent', '1000');
+    await search.getByTestId('quant-search-run').click();
+    await expect(found).toHaveAttribute('data-count', '20', { timeout: 120_000 });
+  } finally {
+    const was = before.find((row) => row.name === 'oos.maxShortfallPercent');
+    await criteria.set('oos.maxShortfallPercent', was?.value ?? null, was?.source !== 'operator');
+  }
+  const rows = found.getByTestId('quant-search-variant');
+  await expect(rows).toHaveCount(20);
+  // Every variant counts all 20 trials of the search, not only the ones before it.
+  for (const count of await rows.evaluateAll((all) => all.map((row) => row.dataset.count))) expect(count).toBe('20');
+
+  // At svc-quant's own door: each variant is a stored run of its own pair, and each that fails any chance test is
+  // failed or inconclusive, never passed, with the reason named; one that fails none carries no such reason.
+  const saved = await strategyNamed(strategy);
+  const ids = await rows.evaluateAll((all) => all.map((row) => row.dataset.runId));
+  // One session reads all 20, so the reads do not sign in 20 times.
+  const session = await api(developer());
+  const results = [];
+  for (const runId of ids) {
+    const res = await session.get(`/api/quant/trpc/backtest.result?input=${encodeURIComponent(JSON.stringify({ runId }))}`);
+    expect(res.status, JSON.stringify(res.body).slice(0, 400)).toBe(200);
+    results.push(quantDataOf(res.body));
+  }
+  let failing = null;
+  for (const result of results) {
+    expect(result.strategyId).toBe(saved.id);
+    expect(result.variantCount).toBe(20);
+    expect(Number(result.search.fast)).toBeLessThan(Number(result.search.slow));
+    const chance = result.checks.filter((c) => CHANCE.includes(c.name));
+    expect(chance.map((c) => c.threshold)).toEqual(['0.05', '0.05', '0.05']);
+    const fails = chance.some((c) => c.status === 'warning');
+    expect(result.verdict.reasons.includes('not_distinguishable_from_chance')).toBe(fails);
+    if (fails) expect(result.verdict.status).not.toBe('passed');
+    expect(result.verdict.criteria.maxShortfallPercent).toBe('1000');
+    if (fails && result.verdict.status === 'failed') failing ??= result;
+  }
+  expect(failing, 'no judged variant of 20 on the TEST tape failed a chance test, so the reading cannot be shown').toBeTruthy();
+
+  // The failing variant opens in the room: its verdict reads not distinguishable from chance.
+  await found
+    .locator(`[data-testid="quant-search-variant"][data-run-id="${failing.runId}"]`)
+    .getByRole('button', { name: 'Open', exact: true })
+    .click();
+  const result = room.getByTestId('quant-bar-result');
+  await expect(result).toHaveAttribute('data-run-id', failing.runId);
+  await expect(room.getByTestId('quant-verdict-status')).toHaveText('Not distinguishable from chance');
+  await expect(room.getByTestId('quant-verdict')).toHaveAttribute('data-status', 'failed');
+  await expect(room.getByTestId('quant-verdict-reasons').locator('[data-reason="not_distinguishable_from_chance"]')).toHaveCount(1);
+
+  await result.getByRole('button', { name: 'Checks', exact: true }).click();
+  const panel = result.getByTestId('quant-bar-checks');
+  const check = (name) => panel.getByTestId(`quant-check-${name}`);
+  // The Sharpe deflated for the 20 trials, beside the raw one: the raw less what the best of 20 luck-only trials shows.
+  const sharpe = check('deflated_sharpe');
+  await expect(sharpe).toHaveAttribute('data-trials', '20');
+  const [raw, benchmark, deflated] = await Promise.all(
+    ['data-rawsharpe', 'data-expectedmaxsharpe', 'data-deflatedsharpe'].map((name) => sharpe.getAttribute(name)),
+  );
+  expect(Number(benchmark)).toBeGreaterThan(0);
+  expect(Math.abs(Number(deflated) - (Number(raw) - Number(benchmark)))).toBeLessThanOrEqual(0.0002);
+  await expect(sharpe).toContainText(`Raw Sharpe ${raw} per bar.`);
+  await expect(sharpe).toContainText(`so the deflated Sharpe is ${deflated}`);
+  // The random-signal control on the same data and costs, with the result against it.
+  const control = check('random_control');
+  await expect(control).toHaveAttribute('data-controls', '39');
+  await expect(control).toHaveAttribute('data-returnpercent', failing.metrics.returns.netPercent.value ?? '');
+  const asGood = Number(await control.getAttribute('data-controlsasgood'));
+  await expect(control).toHaveAttribute('data-pvalue', ((1 + asGood) / 40).toFixed(4));
+  await expect(control).toContainText('39 random-signal controls on the same bars and costs');
+  // The result run again one bar late and at double costs.
+  const late = check('late_and_costly');
+  await expect(late).toHaveAttribute('data-delaybars', String(failing.costs.delayBars + 1));
+  await expect(late).toHaveAttribute('data-feebps', String(failing.costs.feeBps * 2));
+  await expect(late).toHaveAttribute('data-slippagebps', '10');
+  await expect(late).toHaveAttribute('data-stressedreturnpercent', failing.stressRun.returnPercent.value ?? '');
+  for (const name of CHANCE) await expect(check(name)).toContainText('Fails above a p-value of 0.05.');
+
+  // Several strategies checked together: this run and #3's, each p-value Holm-corrected for the two.
+  const together = result.getByTestId('quant-chance-together');
+  await together.locator(`[data-testid="quant-chance-pick"][data-run-id="${variants.runId}"]`).getByRole('checkbox').check();
+  await together.getByTestId('quant-chance-run').click();
+  const pairs = together.getByTestId('quant-chance-row');
+  await expect(pairs).toHaveCount(2);
+  await expect(together.getByTestId('quant-chance-max')).toHaveAttribute('data-max', '0.05');
+  const read = await pairs.evaluateAll((all) =>
+    all.map((row) => ({
+      runId: row.dataset.runId,
+      p: Number(row.dataset.p),
+      holm: Number(row.dataset.holm),
+      yes: row.dataset.distinguishable,
+    })),
+  );
+  expect(read.map((row) => row.runId)).toEqual([failing.runId, variants.runId]);
+  const [low, high] = read[0].p <= read[1].p ? [read[0], read[1]] : [read[1], read[0]];
+  expect(low.holm).toBeCloseTo(Math.min(1, 2 * low.p), 4);
+  expect(high.holm).toBeCloseTo(Math.max(low.holm, high.p), 4);
+  for (const row of read) expect(row.yes).toBe(String(row.holm <= 0.05));
+  // The failing run is not distinguishable from chance together either.
+  await expect(pairs.filter({ hasText: failing.runId })).toContainText('Not distinguishable from chance');
+  // The step's screen: the checks panel with the deflated Sharpe, the control, the late run and the corrected p-values.
+  await stepPicture();
+
+  // At svc-quant's own door: the same two runs checked together give the same corrected p-values.
+  const door2 = await doorOk('backtest.chance', { runIds: [failing.runId, variants.runId] });
+  expect(door2.rows.map((row) => [row.runId, Number(row.pValue), Number(row.holmPValue)])).toEqual(
+    read.map((row) => [row.runId, row.p, row.holm]),
+  );
+});
+
+test(`${J} #9 backtests a scalping strategy: a notice that fills assumed inside a bar overstate such strategies, and the result run again with fills at the next bar's open beside it`, async ({
+  page,
+  stepPicture,
+}) => {
+  const { window } = run.read();
+  if (!window) throw new Error(`${J} #1 fixed no window, so this step has nothing to run on`);
+  await signIn(page, developer());
+  // A scalper: a take profit and a stop loss a hundredth of a percent from the entry, so a 1 minute bar after an entry
+  // reaches one of them inside the bar. Every figure is a TEST simulation input.
+  const strategy = 'TEST scalping strategy';
+  await saveSignalStrategy(page, strategy, undefined, { stopLoss: '0.01', takeProfit: '0.01' });
+  const room = await backtestForm(page, strategy, { ...window, slippage: '5' });
+  await room.getByTestId('quant-backtest-run').click();
+  const result = room.getByTestId('quant-bar-result');
+  await expect(result).toBeVisible();
+  const runId = await result.getAttribute('data-run-id');
+
+  // At svc-quant's own door: the run filled exits at a stop or target inside a bar, and holds the same run with each of
+  // them at the next bar's open instead.
+  const stored = await doorOk('backtest.result', { runId });
+  const exits = stored.trades.filter((trade) => trade.reason === 'stop_loss' || trade.reason === 'take_profit');
+  expect(exits.length, 'the scalper exited at a stop or target on the TEST tape').toBeGreaterThan(0);
+  expect(stored.nextOpenRun.insideBarFills).toBeGreaterThan(0);
+  expect(stored.nextOpenRun.insideBarFills).toBeLessThanOrEqual(exits.length);
+  const named = stored.checks.find((c) => c.name === 'inside_bar_fills');
+  expect(named).toMatchObject({
+    status: 'warning',
+    evidence: {
+      insideBarFills: String(stored.nextOpenRun.insideBarFills),
+      returnPercent: stored.metrics.returns.netPercent.value,
+      nextOpenReturnPercent: stored.nextOpenRun.returnPercent.value,
+    },
+  });
+
+  // On the screen: the notice, with the run's own return and the next-open run's beside it.
+  const notice = result.getByTestId('quant-inside-bar-notice');
+  await expect(notice).toHaveAttribute('data-fills', String(stored.nextOpenRun.insideBarFills));
+  await expect(notice).toHaveAttribute('data-return', stored.metrics.returns.netPercent.value ?? '');
+  await expect(notice).toHaveAttribute('data-next-open-return', stored.nextOpenRun.returnPercent.value ?? '');
+  await expect(notice).toContainText('Fills assumed inside a bar overstate grid, martingale and scalping strategies.');
+  await expect(notice).toContainText(`it returns ${stored.nextOpenRun.returnPercent.value} %`);
+  await result.getByRole('button', { name: 'Checks', exact: true }).click();
+  await expect(result.getByTestId('quant-check-inside_bar_fills')).toHaveAttribute('data-status', 'warning');
+  await result.getByRole('button', { name: 'Summary', exact: true }).click();
+  await expect(notice).toBeVisible();
+  await stepPicture();
 });

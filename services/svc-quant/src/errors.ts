@@ -35,6 +35,10 @@ export const QUANT_IDEMPOTENCY_KEY_REUSED = 'quant.idempotency_key_reused' as co
 export const QUANT_RUN_UNFINISHED = 'quant.run_unfinished' as const;
 export const QUANT_RUN_NOT_SIMULATED = 'quant.run_not_simulated' as const;
 export const QUANT_MONTECARLO_RUNS_UNSET = 'quant.montecarlo_runs_unset' as const;
+/** A search's grid tries no pair, too many, or a repeated input (J-algo-dev-02 #8). */
+export const QUANT_SEARCH_INVALID = 'quant.search_invalid' as const;
+/** The owner's maximum p-value is blank, so runs cannot be checked against chance together (J-algo-dev-02 #8). */
+export const QUANT_CHANCE_P_VALUE_UNSET = 'quant.chance_p_value_unset' as const;
 export const QUANT_MONTECARLO_MIN_TRADES_UNSET = 'quant.montecarlo_min_trades_unset' as const;
 export const QUANT_MONTECARLO_TRADES_INSUFFICIENT = 'quant.montecarlo_trades_insufficient' as const;
 export const QUANT_LAKE_STORE_UNSET = 'quant.lake_store_unset' as const;
@@ -232,6 +236,8 @@ export type QuantCode =
   | typeof QUANT_IDEMPOTENCY_KEY_INVALID
   | typeof QUANT_IDEMPOTENCY_KEY_REUSED
   | typeof QUANT_MONTECARLO_RUNS_UNSET
+  | typeof QUANT_SEARCH_INVALID
+  | typeof QUANT_CHANCE_P_VALUE_UNSET
   | typeof QUANT_MONTECARLO_MIN_TRADES_UNSET
   | typeof QUANT_MONTECARLO_TRADES_INSUFFICIENT
   | typeof QUANT_LAKE_STORE_UNSET

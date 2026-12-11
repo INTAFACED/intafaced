@@ -1,4 +1,10 @@
-import type { QuantBacktestLogLine, QuantBacktestMetrics, QuantCheck, QuantMetric } from '@intafaced/contracts/quant-algo';
+import {
+  QUANT_CHANCE_CHECKS,
+  type QuantBacktestLogLine,
+  type QuantBacktestMetrics,
+  type QuantCheck,
+  type QuantMetric,
+} from '@intafaced/contracts/quant-algo';
 import type { ApiResult } from '../../shared/api';
 import type { backtestCopy } from './backtest-copy';
 
@@ -44,7 +50,50 @@ export function checkDetail(t: BacktestT, check: QuantCheck): string {
       return t('d_look_ahead');
     case 'repainting':
       return t('d_repainting');
+    case 'deflated_sharpe':
+      return check.evidence.rawSharpe === null
+        ? t('d_deflated_sharpe_flat', { trials: figure('trials'), p: figure('pValue') })
+        : t('d_deflated_sharpe', {
+            raw: figure('rawSharpe'),
+            trials: figure('trials'),
+            benchmark: figure('expectedMaxSharpe'),
+            deflated: figure('deflatedSharpe'),
+            p: figure('pValue'),
+          });
+    case 'random_control':
+      return t('d_random_control', {
+        controls: figure('controls'),
+        median: figure('medianControlReturnPercent'),
+        own: figure('returnPercent'),
+        asGood: figure('controlsAsGood'),
+        p: figure('pValue'),
+      });
+    case 'late_and_costly':
+      return t('d_late_and_costly', {
+        delay: figure('delayBars'),
+        fee: figure('feeBps'),
+        slippage: figure('slippageBps'),
+        stressed: figure('stressedReturnPercent'),
+        own: figure('returnPercent'),
+        asGood: figure('controlsAsGood'),
+        p: figure('pValue'),
+      });
+    case 'inside_bar_fills':
+      return check.evidence.insideBarFills === '0'
+        ? t('d_inside_bar_fills_none')
+        : t('d_inside_bar_fills', {
+            fills: figure('insideBarFills'),
+            nextOpen: figure('nextOpenReturnPercent'),
+            own: figure('returnPercent'),
+          });
   }
+}
+
+const CHANCE = new Set<string>(QUANT_CHANCE_CHECKS);
+
+/** A check's threshold in words: a chance test fails above its p-value (J-algo-dev-02 #8); the others warn above theirs. */
+export function thresholdText(t: BacktestT, check: QuantCheck & { threshold: string }): string {
+  return CHANCE.has(check.name) ? t('checkPValue', { threshold: check.threshold }) : t('checkThreshold', { threshold: check.threshold });
 }
 
 export function checkData(check: QuantCheck): Record<string, string> {

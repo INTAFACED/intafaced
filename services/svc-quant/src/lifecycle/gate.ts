@@ -16,6 +16,7 @@ export const OWNER_CRITERION_FORMAT: Record<QuantOwnerCriterion, RegExp> = {
   'oos.minReturnPercent': /^-?\d{1,6}(\.\d{1,4})?$/,
   'oos.maxDrawdownPercent': /^\d{1,3}(\.\d{1,4})?$/,
   'oos.maxShortfallPercent': /^\d{1,6}(\.\d{1,4})?$/,
+  'oos.maxPValue': /^(0(\.\d{1,4})?|1(\.0{1,4})?)$/,
   'live.enabled': /^on$/,
   'library.queuePageSize': /^[1-9]\d{0,2}$/,
 };
@@ -42,6 +43,7 @@ export function verdictCriteriaOf(rows: readonly OwnerCriterionRow[], boot: Quan
     minReturnPercent: pick('oos.minReturnPercent', boot.minReturnPercent),
     maxDrawdownPercent: pick('oos.maxDrawdownPercent', boot.maxDrawdownPercent),
     maxShortfallPercent: pick('oos.maxShortfallPercent', boot.maxShortfallPercent),
+    maxPValue: pick('oos.maxPValue', boot.maxPValue),
   };
 }
 

@@ -16,6 +16,11 @@
       "value": "10",
       "note": "TEST largest out-of-sample fall from a peak, in percent. QUANT_OOS_MAX_SHORTFALL_PERCENT is left blank on purpose so the screen shows a verdict that names a missing criterion."
     },
+    "QUANT_OOS_MAX_P_VALUE": {
+      "service": "quant",
+      "value": "0.05",
+      "note": "TEST chance maximum: a backtest's deflated Sharpe, random-signal control and late, costly run must each show a p-value at or under 0.05, or it reads not distinguishable from chance (J-algo-dev-02 #8)."
+    },
     "QUANT_HOLDOUT_START": {
       "service": "quant",
       "value": "PT15M",

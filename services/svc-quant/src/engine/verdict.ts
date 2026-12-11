@@ -1,11 +1,35 @@
-import type { QuantBacktestResult, QuantSampleSection, QuantVerdictCriteria, QUANT_VERDICT_CRITERIA } from '@intafaced/contracts';
+import type {
+  QuantBacktestResult,
+  QuantCheck,
+  QuantSampleSection,
+  QuantVerdictCriteria,
+  QUANT_VERDICT_CRITERIA,
+} from '@intafaced/contracts';
+import { QUANT_CHANCE_CHECKS } from '@intafaced/contracts/quant-algo';
 import { formatAmount, parseAmount, sub, type Amount } from '@intafaced/ledger-client/money';
 import { drawdownOf, percent, roundTripsOf } from './metrics.js';
 
 type Criterion = (typeof QUANT_VERDICT_CRITERIA)[number];
 type Sections = { readonly inSample: QuantSampleSection; readonly outOfSample: QuantSampleSection };
 
-const CRITERIA: readonly Criterion[] = ['minTrades', 'minReturnPercent', 'maxDrawdownPercent', 'maxShortfallPercent'];
+const CRITERIA: readonly Criterion[] = ['minTrades', 'minReturnPercent', 'maxDrawdownPercent', 'maxShortfallPercent', 'maxPValue'];
+
+const CHANCE = new Set<string>(QUANT_CHANCE_CHECKS);
+
+/** How a result fared against chance (J-algo-dev-02 #8): the chance tests it failed, and whether any was not run. */
+export interface Chance {
+  readonly failed: readonly string[];
+  readonly notRun: boolean;
+}
+
+/** The chance tests among a result's checks: a warning is a failure; one that was not made is named as not run. */
+export function chanceOf(checks: readonly QuantCheck[]): Chance {
+  const chance = checks.filter((check) => CHANCE.has(check.name));
+  return {
+    failed: chance.filter((check) => check.status === 'warning').map((check) => check.name),
+    notRun: chance.some((check) => check.status === 'not_applicable'),
+  };
+}
 
 function section(from: string, to: string, start: Amount, points: readonly Amount[], roundTrips: number): QuantSampleSection {
   const end = points.length ? points[points.length - 1]! : start;
@@ -37,9 +61,19 @@ export function sectionsOf(
   return { inSample, outOfSample };
 }
 
-export function verdictOf(sections: Sections | null, criteria: QuantVerdictCriteria): QuantBacktestResult['verdict'] {
-  const unset = CRITERIA.filter((name) => criteria[name] === null);
-  const judged = (status: QuantBacktestResult['verdict']['status'], reasons: string[]) => ({ status, reasons, unset, criteria });
+export function verdictOf(
+  sections: Sections | null,
+  criteria: QuantVerdictCriteria,
+  chance: Chance = { failed: [], notRun: true },
+): QuantBacktestResult['verdict'] {
+  const unset = CRITERIA.filter((name) => criteria[name] == null);
+  const luck = chance.failed.length ? ['not_distinguishable_from_chance'] : [];
+  const judged = (status: QuantBacktestResult['verdict']['status'], reasons: string[]): QuantBacktestResult['verdict'] => ({
+    status: status === 'passed' && luck.length ? 'failed' : status,
+    reasons: [...reasons, ...luck],
+    unset,
+    criteria,
+  });
   if (!sections) return judged('inconclusive', ['not_split']);
   if (unset.length) return judged('inconclusive', ['criteria_unset']);
   const { inSample, outOfSample } = sections;
@@ -54,5 +88,6 @@ export function verdictOf(sections: Sections | null, criteria: QuantVerdictCrite
   if (sub(parseAmount(isReturn), parseAmount(oosReturn)) > parseAmount(criteria.maxShortfallPercent!)) {
     reasons.push('shortfall_above_maximum');
   }
+  if (!reasons.length && !luck.length && chance.notRun) return judged('inconclusive', ['chance_not_run']);
   return reasons.length ? judged('failed', reasons) : judged('passed', []);
 }

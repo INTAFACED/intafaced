@@ -849,6 +849,100 @@
         }
       ]
     },
+    "quant.backtest.chance": {
+      "service": "svc-quant",
+      "module": "quant",
+      "transport": "trpc",
+      "kind": "query",
+      "path": "backtest.chance",
+      "access": {
+        "caller": "jurisdiction",
+        "module": "quant",
+        "plane": "fiat"
+      },
+      "refusals": {
+        "quant.run_not_found": "NOT_FOUND",
+        "quant.params_invalid": "BAD_REQUEST",
+        "quant.chance_p_value_unset": "PRECONDITION_FAILED"
+      },
+      "input": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "runIds": {
+            "minItems": 2,
+            "maxItems": 25,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            }
+          },
+          "accountId": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
+          }
+        },
+        "required": ["runIds"]
+      },
+      "output": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "maxPValue": {
+            "type": "string"
+          },
+          "rows": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "runId": {
+                  "type": "string"
+                },
+                "strategyId": {
+                  "type": "string"
+                },
+                "strategyVersion": {
+                  "type": "integer",
+                  "exclusiveMinimum": 0,
+                  "maximum": 9007199254740991
+                },
+                "pValue": {
+                  "type": "string"
+                },
+                "holmPValue": {
+                  "type": "string"
+                },
+                "distinguishable": {
+                  "type": "boolean"
+                }
+              },
+              "required": ["runId", "strategyId", "strategyVersion", "pValue", "holmPValue", "distinguishable"],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": ["maxPValue", "rows"],
+        "additionalProperties": false
+      },
+      "samples": [
+        {
+          "verdict": "accept",
+          "input": {
+            "runIds": ["r-1", "r-2"]
+          }
+        },
+        {
+          "verdict": "refuse",
+          "input": {
+            "runIds": ["r-1"]
+          }
+        }
+      ]
+    },
     "quant.backtest.fee": {
       "service": "svc-quant",
       "module": "quant",
@@ -2557,7 +2651,7 @@
                 "type": "array",
                 "items": {
                   "type": "string",
-                  "enum": ["minTrades", "minReturnPercent", "maxDrawdownPercent", "maxShortfallPercent"]
+                  "enum": ["minTrades", "minReturnPercent", "maxDrawdownPercent", "maxShortfallPercent", "maxPValue"]
                 }
               },
               "criteria": {
@@ -2574,9 +2668,13 @@
                   },
                   "maxShortfallPercent": {
                     "type": ["string", "null"]
+                  },
+                  "maxPValue": {
+                    "default": null,
+                    "type": ["string", "null"]
                   }
                 },
-                "required": ["minTrades", "minReturnPercent", "maxDrawdownPercent", "maxShortfallPercent"],
+                "required": ["minTrades", "minReturnPercent", "maxDrawdownPercent", "maxShortfallPercent", "maxPValue"],
                 "additionalProperties": false
               }
             },
@@ -2743,6 +2841,159 @@
               }
             ]
           },
+          "controls": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "runs": {
+                    "type": "integer",
+                    "exclusiveMinimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  "seed": {
+                    "type": "string"
+                  },
+                  "returnPercents": {
+                    "type": "array",
+                    "items": {
+                      "type": ["string", "null"]
+                    }
+                  },
+                  "medianReturnPercent": {
+                    "type": ["string", "null"]
+                  }
+                },
+                "required": ["runs", "seed", "returnPercents", "medianReturnPercent"],
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "stressRun": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "delayBars": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  "feeBps": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  "slippageBps": {
+                    "type": "string",
+                    "pattern": "^-?\\d+(\\.\\d{1,18})?$"
+                  },
+                  "returnPercent": {
+                    "type": "object",
+                    "properties": {
+                      "value": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "pattern": "^-?\\d+(\\.\\d{1,18})?$"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "reason": {
+                        "type": ["string", "null"]
+                      }
+                    },
+                    "required": ["value", "reason"],
+                    "additionalProperties": false
+                  },
+                  "trades": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  }
+                },
+                "required": ["delayBars", "feeBps", "slippageBps", "returnPercent", "trades"],
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "nextOpenRun": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "insideBarFills": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  "returnPercent": {
+                    "type": "object",
+                    "properties": {
+                      "value": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "pattern": "^-?\\d+(\\.\\d{1,18})?$"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "reason": {
+                        "type": ["string", "null"]
+                      }
+                    },
+                    "required": ["value", "reason"],
+                    "additionalProperties": false
+                  },
+                  "trades": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  }
+                },
+                "required": ["insideBarFills", "returnPercent", "trades"],
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "search": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "searchKey": {
+                    "type": "string"
+                  },
+                  "fast": {
+                    "type": "string"
+                  },
+                  "slow": {
+                    "type": "string"
+                  }
+                },
+                "required": ["searchKey", "fast", "slow"],
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "checks": {
             "type": "array",
             "items": {
@@ -2750,7 +3001,18 @@
               "properties": {
                 "name": {
                   "type": "string",
-                  "enum": ["sample_gap", "variant_count", "bar_offset", "bar_type", "look_ahead", "repainting"]
+                  "enum": [
+                    "sample_gap",
+                    "variant_count",
+                    "bar_offset",
+                    "bar_type",
+                    "look_ahead",
+                    "repainting",
+                    "deflated_sharpe",
+                    "random_control",
+                    "late_and_costly",
+                    "inside_bar_fills"
+                  ]
                 },
                 "status": {
                   "type": "string",
@@ -2841,6 +3103,10 @@
           "marginEvents",
           "riskEvents",
           "offsetRun",
+          "controls",
+          "stressRun",
+          "nextOpenRun",
+          "search",
           "checks",
           "log",
           "simulated",
@@ -3202,6 +3468,260 @@
             "strategyId": "s-1",
             "symbol": "BTC/USDT",
             "strategyVersion": 0
+          }
+        }
+      ]
+    },
+    "quant.backtest.search": {
+      "service": "svc-quant",
+      "module": "quant",
+      "transport": "trpc",
+      "kind": "mutation",
+      "path": "backtest.search",
+      "access": {
+        "caller": "jurisdiction",
+        "module": "quant",
+        "plane": "fiat"
+      },
+      "refusals": {
+        "quant.database_url_unset": "PRECONDITION_FAILED",
+        "quant.database_pool_max_unset": "PRECONDITION_FAILED",
+        "quant.studio_not_found": "NOT_FOUND",
+        "quant.params_invalid": "BAD_REQUEST",
+        "quant.quota_unset": "PRECONDITION_FAILED",
+        "quant.quota_exceeded": "PRECONDITION_FAILED",
+        "quant.quota_profile_unset": "PRECONDITION_FAILED",
+        "quant.run_result_cap_unset": "PRECONDITION_FAILED",
+        "quant.run_result_too_large": "PRECONDITION_FAILED",
+        "quant.run_immutable": "BAD_REQUEST",
+        "quant.idempotency_key_required": "BAD_REQUEST",
+        "quant.idempotency_key_invalid": "BAD_REQUEST",
+        "quant.idempotency_key_reused": "CONFLICT",
+        "quant.backtest_rules_required": "BAD_REQUEST",
+        "quant.param_unset": "BAD_REQUEST",
+        "quant.param_out_of_range": "BAD_REQUEST",
+        "quant.sizing_rule_unset": "BAD_REQUEST",
+        "quant.cash_unset": "BAD_REQUEST",
+        "quant.backtest_window_invalid": "BAD_REQUEST",
+        "quant.backtest_window_open": "BAD_REQUEST",
+        "quant.fill_timing_unset": "BAD_REQUEST",
+        "quant.cost_unset": "BAD_REQUEST",
+        "quant.holdout_date_unset": "BAD_REQUEST",
+        "quant.holdout_overlap": "BAD_REQUEST",
+        "quant.account_rule_unset": "BAD_REQUEST",
+        "quant.backtest_history_range": "BAD_REQUEST",
+        "quant.backtest_lake_missing": "PRECONDITION_FAILED",
+        "quant.backtest_fills_missing": "PRECONDITION_FAILED",
+        "quant.search_invalid": "BAD_REQUEST"
+      },
+      "input": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "strategyId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "strategyVersion": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991
+          },
+          "cash": {
+            "type": "string"
+          },
+          "from": {
+            "type": "string"
+          },
+          "to": {
+            "type": "string"
+          },
+          "fillTiming": {
+            "type": "string"
+          },
+          "costs": {
+            "type": "object",
+            "properties": {
+              "feeRole": {
+                "type": "string"
+              },
+              "slippageBps": {
+                "type": "string"
+              },
+              "delayBars": {
+                "type": "string"
+              }
+            },
+            "required": ["feeRole", "slippageBps", "delayBars"]
+          },
+          "split": {
+            "type": "object",
+            "properties": {
+              "preset": {
+                "type": "string"
+              },
+              "outOfSampleFrom": {
+                "type": "string"
+              }
+            },
+            "required": ["preset"]
+          },
+          "enforceHoldout": {
+            "type": "boolean"
+          },
+          "simulatedAccount": {
+            "type": "object",
+            "properties": {
+              "leverage": {
+                "type": "string"
+              }
+            },
+            "required": ["leverage"]
+          },
+          "outOfSampleStatus": {
+            "type": ["string", "number", "boolean", "null"]
+          },
+          "strategyVariantCount": {
+            "type": ["string", "number", "boolean", "null"]
+          },
+          "grid": {
+            "type": "object",
+            "properties": {
+              "fast": {
+                "minItems": 1,
+                "maxItems": 25,
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "pattern": "^\\d{1,4}$"
+                }
+              },
+              "slow": {
+                "minItems": 1,
+                "maxItems": 25,
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "pattern": "^\\d{1,4}$"
+                }
+              }
+            },
+            "required": ["fast", "slow"]
+          },
+          "accountId": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$"
+          }
+        },
+        "required": ["strategyId", "strategyVersion", "cash", "from", "to", "fillTiming", "costs", "grid"]
+      },
+      "output": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "searchKey": {
+            "type": "string"
+          },
+          "variants": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "runId": {
+                  "type": "string"
+                },
+                "fast": {
+                  "type": "string"
+                },
+                "slow": {
+                  "type": "string"
+                },
+                "variantCount": {
+                  "anyOf": [
+                    {
+                      "type": "integer",
+                      "exclusiveMinimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "returnPercent": {
+                  "type": "object",
+                  "properties": {
+                    "value": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "pattern": "^-?\\d+(\\.\\d{1,18})?$"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "reason": {
+                      "type": ["string", "null"]
+                    }
+                  },
+                  "required": ["value", "reason"],
+                  "additionalProperties": false
+                },
+                "verdict": {
+                  "type": "string",
+                  "enum": ["passed", "failed", "inconclusive"]
+                }
+              },
+              "required": ["runId", "fast", "slow", "variantCount", "returnPercent", "verdict"],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": ["searchKey", "variants"],
+        "additionalProperties": false
+      },
+      "samples": [
+        {
+          "verdict": "accept",
+          "input": {
+            "strategyId": "s-1",
+            "strategyVersion": 1,
+            "cash": "10000",
+            "from": "2026-01-01T00:00:00.000Z",
+            "to": "2026-01-01T08:00:00.000Z",
+            "fillTiming": "next_open",
+            "costs": {
+              "feeRole": "taker",
+              "slippageBps": "5",
+              "delayBars": "0"
+            },
+            "grid": {
+              "fast": ["1", "2"],
+              "slow": ["3", "4"]
+            }
+          }
+        },
+        {
+          "verdict": "refuse",
+          "input": {
+            "strategyId": "s-1",
+            "strategyVersion": 1,
+            "cash": "10000",
+            "from": "2026-01-01T00:00:00.000Z",
+            "to": "2026-01-01T08:00:00.000Z",
+            "fillTiming": "next_open",
+            "costs": {
+              "feeRole": "taker",
+              "slippageBps": "5",
+              "delayBars": "0"
+            },
+            "grid": {
+              "fast": [],
+              "slow": ["3"]
+            }
           }
         }
       ]
@@ -4278,7 +4798,7 @@
                 "type": "array",
                 "items": {
                   "type": "string",
-                  "enum": ["minTrades", "minReturnPercent", "maxDrawdownPercent", "maxShortfallPercent"]
+                  "enum": ["minTrades", "minReturnPercent", "maxDrawdownPercent", "maxShortfallPercent", "maxPValue"]
                 }
               },
               "criteria": {
@@ -4295,9 +4815,13 @@
                   },
                   "maxShortfallPercent": {
                     "type": ["string", "null"]
+                  },
+                  "maxPValue": {
+                    "default": null,
+                    "type": ["string", "null"]
                   }
                 },
-                "required": ["minTrades", "minReturnPercent", "maxDrawdownPercent", "maxShortfallPercent"],
+                "required": ["minTrades", "minReturnPercent", "maxDrawdownPercent", "maxShortfallPercent", "maxPValue"],
                 "additionalProperties": false
               }
             },
@@ -4464,6 +4988,159 @@
               }
             ]
           },
+          "controls": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "runs": {
+                    "type": "integer",
+                    "exclusiveMinimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  "seed": {
+                    "type": "string"
+                  },
+                  "returnPercents": {
+                    "type": "array",
+                    "items": {
+                      "type": ["string", "null"]
+                    }
+                  },
+                  "medianReturnPercent": {
+                    "type": ["string", "null"]
+                  }
+                },
+                "required": ["runs", "seed", "returnPercents", "medianReturnPercent"],
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "stressRun": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "delayBars": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  "feeBps": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  "slippageBps": {
+                    "type": "string",
+                    "pattern": "^-?\\d+(\\.\\d{1,18})?$"
+                  },
+                  "returnPercent": {
+                    "type": "object",
+                    "properties": {
+                      "value": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "pattern": "^-?\\d+(\\.\\d{1,18})?$"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "reason": {
+                        "type": ["string", "null"]
+                      }
+                    },
+                    "required": ["value", "reason"],
+                    "additionalProperties": false
+                  },
+                  "trades": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  }
+                },
+                "required": ["delayBars", "feeBps", "slippageBps", "returnPercent", "trades"],
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "nextOpenRun": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "insideBarFills": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  "returnPercent": {
+                    "type": "object",
+                    "properties": {
+                      "value": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "pattern": "^-?\\d+(\\.\\d{1,18})?$"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "reason": {
+                        "type": ["string", "null"]
+                      }
+                    },
+                    "required": ["value", "reason"],
+                    "additionalProperties": false
+                  },
+                  "trades": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  }
+                },
+                "required": ["insideBarFills", "returnPercent", "trades"],
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "search": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "searchKey": {
+                    "type": "string"
+                  },
+                  "fast": {
+                    "type": "string"
+                  },
+                  "slow": {
+                    "type": "string"
+                  }
+                },
+                "required": ["searchKey", "fast", "slow"],
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "checks": {
             "type": "array",
             "items": {
@@ -4471,7 +5148,18 @@
               "properties": {
                 "name": {
                   "type": "string",
-                  "enum": ["sample_gap", "variant_count", "bar_offset", "bar_type", "look_ahead", "repainting"]
+                  "enum": [
+                    "sample_gap",
+                    "variant_count",
+                    "bar_offset",
+                    "bar_type",
+                    "look_ahead",
+                    "repainting",
+                    "deflated_sharpe",
+                    "random_control",
+                    "late_and_costly",
+                    "inside_bar_fills"
+                  ]
                 },
                 "status": {
                   "type": "string",
@@ -4562,6 +5250,10 @@
           "marginEvents",
           "riskEvents",
           "offsetRun",
+          "controls",
+          "stressRun",
+          "nextOpenRun",
+          "search",
           "checks",
           "log",
           "simulated",
@@ -12035,7 +12727,7 @@
                 "type": "array",
                 "items": {
                   "type": "string",
-                  "enum": ["minTrades", "minReturnPercent", "maxDrawdownPercent", "maxShortfallPercent"]
+                  "enum": ["minTrades", "minReturnPercent", "maxDrawdownPercent", "maxShortfallPercent", "maxPValue"]
                 }
               },
               "criteria": {
@@ -12052,9 +12744,13 @@
                   },
                   "maxShortfallPercent": {
                     "type": ["string", "null"]
+                  },
+                  "maxPValue": {
+                    "default": null,
+                    "type": ["string", "null"]
                   }
                 },
-                "required": ["minTrades", "minReturnPercent", "maxDrawdownPercent", "maxShortfallPercent"],
+                "required": ["minTrades", "minReturnPercent", "maxDrawdownPercent", "maxShortfallPercent", "maxPValue"],
                 "additionalProperties": false
               }
             },
@@ -12068,7 +12764,18 @@
               "properties": {
                 "name": {
                   "type": "string",
-                  "enum": ["sample_gap", "variant_count", "bar_offset", "bar_type", "look_ahead", "repainting"]
+                  "enum": [
+                    "sample_gap",
+                    "variant_count",
+                    "bar_offset",
+                    "bar_type",
+                    "look_ahead",
+                    "repainting",
+                    "deflated_sharpe",
+                    "random_control",
+                    "late_and_costly",
+                    "inside_bar_fills"
+                  ]
                 },
                 "status": {
                   "type": "string",

@@ -22,6 +22,16 @@ export interface SimulationInput {
   readonly delayBars: number;
   readonly account?: MarginAccount | null;
   readonly equityStop?: EquityStop | null;
+  /**
+   * In place of the averages' cross, what the strategy reads at each close (J-algo-dev-02 #8's random-signal control):
+   * 1 a cross up, -1 a cross down, 0 none. Asked once at every close, in order, whatever the position.
+   */
+  readonly signal?: ((i: number, holding: boolean) => 1 | -1 | 0) | null;
+  /**
+   * A stop loss or take profit the bar reached is sold at the next bar's open instead of at its level inside the bar
+   * (J-algo-dev-02 #9). Absent, the level inside the bar.
+   */
+  readonly exitsAtNextOpen?: boolean;
 }
 
 export interface EquityStop {
@@ -231,14 +241,17 @@ export function simulateSignalRules(input: SimulationInput): SimulationResult {
       const target = takeProfit === null ? null : add(entry, mul(entry, takeProfit, 'half-up'));
       const stopHit = stop !== null && bar.low <= stop;
       const targetHit = target !== null && bar.high >= target;
-      if (stopHit) {
+      if ((stopHit || targetHit) && input.exitsAtNextOpen) {
+        // Sold at the next bar's open, like a signal read on this close; a sell already queued stands.
+        if (pending === null || pending.side !== 'sell') pending = { side: 'sell', dueMs: bar.openTimeMs + input.spanMs };
+      } else if (stopHit) {
         if (targetHit) applied.add('stop_loss_first');
         fill(i, 'sell', 'stop_loss', bar.open <= stop ? bar.open : stop, true);
       } else if (targetHit) {
         applied.add('take_profit_without_slippage');
         fill(i, 'sell', 'take_profit', bar.open >= target ? bar.open : target, false);
       }
-      if ((stopHit || targetHit) && pending?.side === 'sell') pending = null;
+      if ((stopHit || targetHit) && !input.exitsAtNextOpen && pending?.side === 'sell') pending = null;
     }
     if (equityStop && !reduceOnly) {
       const atLow = add(cash, mul(qty, bar.low, 'half-up'));
@@ -263,9 +276,13 @@ export function simulateSignalRules(input: SimulationInput): SimulationResult {
     const s: Amount | null = slow[i] ?? null;
     const pf: Amount | null = i > 0 ? (fast[i - 1] ?? null) : null;
     const ps: Amount | null = i > 0 ? (slow[i - 1] ?? null) : null;
-    if (pending === null && f !== null && s !== null && pf !== null && ps !== null) {
-      const crossedUp: boolean = pf <= ps && f > s;
-      const crossedDown: boolean = pf >= ps && f < s;
+    // Asked at every close, whatever happens next, so a seeded signal draws the same numbers on every run.
+    const given = input.signal ? input.signal(i, qty > 0n) : null;
+    const averaged = f === null || s === null || pf === null || ps === null ? null : pf <= ps && f > s ? 1 : pf >= ps && f < s ? -1 : 0;
+    const cross = input.signal ? given : averaged;
+    if (pending === null && cross !== null) {
+      const crossedUp: boolean = cross === 1;
+      const crossedDown: boolean = cross === -1;
       const side: 'buy' | 'sell' | null = crossedUp && qty === 0n ? 'buy' : crossedDown && qty > 0n ? 'sell' : null;
       if (side === 'buy' && reduceOnly) {
         rejected.push({ ts: new Date(bar.openTimeMs).toISOString(), side, reason: 'reduce_only' });
