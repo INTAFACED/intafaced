@@ -24,7 +24,6 @@ if (!required) {
 }
 
 /**
- * Parse postgres://user:pass@host:port/db into psql args.
  * @param {string} url
  */
 function psqlProbe(url) {

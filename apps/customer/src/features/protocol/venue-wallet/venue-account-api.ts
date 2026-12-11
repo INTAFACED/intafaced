@@ -17,8 +17,7 @@ import type { Resource } from '../../../shared/resource';
 export * from '@intafaced/contracts/protocol-venue-account';
 
 /**
- * External: The EIP-712 domain types for a venue payload, as the wallet hashes them: the venue's domain fields in the standard
- * order. The venue sends the domain without declaring it; the wallet sheet refuses a domain it cannot see declared.
+ * External: The venue sends the EIP-712 domain without declaring it; the wallet sheet refuses a domain it cannot see declared.
  */
 const DOMAIN_FIELDS = [
   { name: 'name', type: 'string' },

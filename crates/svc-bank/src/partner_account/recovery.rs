@@ -51,7 +51,6 @@ pub fn call_signer(
     Ok(Some(CallSigner::new("svc-bank", audience, secret, keys)))
 }
 
-/// svc-ledger's reads as the slice makes them (`LEDGER_URL`, `http://localhost:4001` by default).
 pub fn ledger_from_env(env: &BTreeMap<String, String>) -> Result<Box<dyn Ledger>, String> {
     Ok(match call_signer(env, "svc-ledger")? {
         None => Box::new(ledger::Unwired),

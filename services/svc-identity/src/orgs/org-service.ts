@@ -92,11 +92,7 @@ export class OrgError extends Error {
   }
 }
 
-/**
- * External: Ids are Postgres `uuid`s, which match any letter case; the checks here compare strings.
- * Every id is lower-cased once where it is read, so an upper-case copy of the actor's own id
- * cannot pass as someone else.
- */
+/** External: Postgres `uuid` values match any letter case. */
 function canonicalId(value: string): string {
   return value.trim().toLowerCase();
 }

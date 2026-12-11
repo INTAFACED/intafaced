@@ -1,29 +1,4 @@
 #!/usr/bin/env node
-/**
- * LOCAL TEST WORLD — makes a new account on the LOCAL test stack feel used. Local only.
- *
- *   node tooling/scripts/local-test-world.mjs watch   welcome funds for every new account + a friend who sends money back
- *   node tooling/scripts/local-test-world.mjs seed    create `test_friend`, fund it, send the newest real user 3 small transfers
- *   node tooling/scripts/local-test-world.mjs status  who has been welcomed, what the friend has seen
- *   node tooling/scripts/local-test-world.mjs populate [--only a,b] [--login-file <path>] [--dry-run] [--verify]
- *                                                     fill every customer room of the test account with labelled
- *                                                     test data, created only through the real service doors
- *
- * Integrity: every balance change is a real svc-ledger entry. Welcome credits reuse `local:fund`
- * (rail "local-test", ref LOCAL-TEST-welcome-<userId>-<ASSET>, so a repeat is a ledger no-op).
- * Friend transfers go through the customer path: Edge -> svc-bank transfers.toUser, signed in as
- * the friend (its own generated password, saved mode 600). Nothing writes a balance to a database,
- * and nobody signs in as a real user.
- *
- * Containment (failure it prevents: funding or sending against a real environment): refuses unless
- * ~/.intafaced/local-test-stack/LOCAL-TEST-STACK.json exists and every target URL is
- * http://127.0.0.1:<a port that marker lists>.
- *
- * Limits found in the current services (see docs paragraph in the hand-off):
- *   - svc-bank transfers.toUser has no memo/label field, so "Lunch — test" cannot be stored.
- *   - the recipient needs a primary space for the asset (bank.dest_user_missing).
- *   - identity.register takes handle/email/password only: no display name, no hyphen in a handle.
- */
 import { spawnSync } from 'node:child_process';
 import crypto from 'node:crypto';
 import fs from 'node:fs';

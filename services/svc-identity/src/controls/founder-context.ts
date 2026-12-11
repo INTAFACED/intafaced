@@ -127,9 +127,7 @@ export function createIdentityRequestContext(options: IdentityContextOptions) {
     );
     if (!requiresBody) return context;
     if (keysWired) return context;
-    // External: The tRPC Fastify adapter replaces the shared JSON parser and preserves
-    // incoming UTF-8 text in req.body. Bind that exact text, never reserialize
-    // an already-parsed object. Other body shapes must have retained bytes.
+    // External: The tRPC Fastify adapter replaces the shared JSON parser and keeps incoming UTF-8 text in req.body.
     const rawBody = inboundRawBodyOf(req);
     const service = options.internalSecret
       ? verifyServiceHeaders(req.headers, options.internalSecret, { mode: 'require', rawBody }).service
