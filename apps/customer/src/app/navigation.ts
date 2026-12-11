@@ -34,8 +34,7 @@ export function normalizePair(value: string): string {
   let decoded = value;
   try {
     decoded = decodeURIComponent(value);
-  } catch {
-  }
+  } catch {}
   return decoded.replace(/[_/]/g, '-').toUpperCase();
 }
 const aliasParameter = /:([A-Za-z][A-Za-z0-9]*)/g;
@@ -55,6 +54,11 @@ export function resolveAlias(room: Room, path: string, search = ''): string | un
   for (const [key, value] of new URLSearchParams(fill(aliasQuery, true))) query.set(key, value);
   const text = query.toString();
   return text ? `${targetPath}?${text}` : targetPath;
+}
+export function opensInPlace(href: string): string | undefined {
+  const path = href.split('?')[0] || '/';
+  const room = findRoom(path);
+  return room?.inPlace ? resolveAlias(room, path, href.slice(path.length)) : undefined;
 }
 function roomHref(candidate: string | null | undefined, refused: readonly Room['area'][]): string | undefined {
   if (!candidate || !candidate.startsWith('/') || candidate.startsWith('//') || candidate.includes('\\')) return undefined;
@@ -149,8 +153,7 @@ const MENU_SPOT_KEY = 'if.menuSpot';
 export function markMenuSpotNavigation(): void {
   try {
     sessionStorage.setItem(MENU_SPOT_KEY, '1');
-  } catch {
-  }
+  } catch {}
 }
 
 export function consumeMenuSpotNavigation(): boolean {

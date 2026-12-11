@@ -1,9 +1,3 @@
-/**
- * Cancel the legs of a linked OCO through matching, one cancel per leg that rests.
- * Refuse if a sibling is already terminal with no fill recorded.
- * Trade does not invent a trigger.
- * Installed onto TradeService.prototype so trade-service.ts never moves.
- */
 import type { Sql } from 'postgres';
 import { requireScope, type Principal } from '@intafaced/auth';
 import { TradeError, type OrderRecord } from './types.js';
@@ -13,9 +7,6 @@ import type { CancelEvidence } from './trade-service/holds.js';
 
 const OCO_SIBLING_TERMINAL = 'oco_sibling_terminal' as const;
 
-// A retry after a refused second pull finds one leg gone and no fill, which is otherwise indistinguishable from an
-// unexplained terminal sibling. What explains it is the leg-end row written when THIS flow pulled the first leg
-// (reason PULL_REASON, trade.oco_leg_end), so the explanation survives a restart.
 const PULL_REASON = 'user_pull';
 
 export function ocoSiblingIds(parentId: string): readonly [string, string] {
@@ -65,14 +56,7 @@ export function withOcoCancel(Base: typeof TradeService): typeof TradeService {
           (await host.sql`SELECT 1 FROM trade.oco_leg_end WHERE parent_id = ${orderId} LIMIT 1`).length > 0;
         if (hasLegEnd) {
           requireScope(principal, 'trade:write');
-          // The engine rests an OCO as its legs, and a cancel submitted to its order intake needs a PLACE lifecycle
-          // proof (matching answers 400 without one, and a halted market could never be cancelled). Cancel the legs
-          // that rest, directly, like any other cancel.
           const legs = ocoSiblingIds(orderId).filter((id) => listed.orders.some((row) => row.orderId === id));
-          // One leg gone with no fill recorded is unexplained: refuse and keep the hold. After a partial fill the
-          // engine has cancelled the sibling itself, and the remainder is what the user is cancelling.
-          // Every leg that is gone must be one THIS flow pulled (its own user_pull row): a different leg that left the
-          // book unfilled-and-unrecorded may have filled, and that fill may not be settled yet.
           if (legs.length < 2 && peek.filledQty <= 0n) {
             const missing = ocoSiblingIds(orderId)
               .filter((id) => !legs.includes(id))
@@ -86,13 +70,11 @@ export function withOcoCancel(Base: typeof TradeService): typeof TradeService {
           }
           for (const leg of legs) {
             const pulled = await host.matching.cancel(peek.marketId, leg);
-            // A refused pull means the leg moved (it may have filled): do not release over an unsettled fill.
             if (!pulled.cancelled) {
               throw new TradeError('an OCO leg changed while cancelling; retry', 'trade.matching_unavailable');
             }
             await host.recordOcoLegEnd(leg, pulled.cancellation?.remainingQty ?? '0', PULL_REASON);
           }
-          // Release only once committed fills cover every leg's execution; when no leg rests, an unrecorded leg may have filled.
           if (!(await host.ocoExecutionSettled(orderId, { requireBothLegs: legs.length === 0 }))) {
             throw new TradeError('an OCO leg filled while cancelling; retry', 'trade.matching_unavailable');
           }

@@ -29,17 +29,12 @@ use svc_matching::journal::replay::MemorySnapshotSink;
 
 const MARKET: &str = "BTC-USDT";
 
-// ── engines and doors ───────────────────────────────────────────────────
-
 thread_local! {
     static TICK: Cell<i64> = const { Cell::new(0) };
 }
 
-/// 2026-01-01T00:00:00.000Z.
 const CLOCK_BASE: i64 = 1_767_225_600_000;
 
-/// `fixedClock()`: one second later on every read. Each test runs on its own thread, so each has its own clock;
-/// `reset_clock` starts it again, as a second `fixedClock()` would.
 fn fixed_clock() -> i64 {
     TICK.with(|t| {
         t.set(t.get() + 1);
@@ -51,12 +46,10 @@ fn reset_clock() {
     TICK.with(|t| t.set(0));
 }
 
-/// The door's own clock is the real one, so the signed headers (signed now) are fresh.
 fn now_ms() -> i64 {
     system_seconds() * 1000
 }
 
-/// `new MatchingEngine({ journal, bus, clock: fixedClock(), snapshotEvery: 0 })`.
 fn engine_on(journal: MemoryJournal) -> MatchingEngine {
     MatchingEngine::new(EngineParts {
         journal: Box::new(journal),
@@ -70,7 +63,6 @@ fn engine_on(journal: MemoryJournal) -> MatchingEngine {
     })
 }
 
-/// `registerRoutes(app, engine, SECRET, { bodyBind: 'require' })`.
 fn mount(engine: MatchingEngine) -> MatchingDoor {
     MatchingDoor::new(
         DoorConfig {
@@ -91,13 +83,10 @@ fn mount(engine: MatchingEngine) -> MatchingDoor {
     .unwrap()
 }
 
-/// `mount(buildEngine())`.
 fn fresh() -> MatchingDoor {
     reset_clock();
     mount(engine_on(MemoryJournal::new()))
 }
-
-// ── requests ────────────────────────────────────────────────────────────
 
 struct Answer {
     status: u16,
@@ -145,7 +134,6 @@ fn send(
     payload: &str,
     headers: &[(String, String)],
 ) -> Answer {
-    // A bodyless call sends no content type, as `app.inject` sends none without a payload.
     let mut all: Headers = if payload.is_empty() {
         Vec::new()
     } else {
@@ -167,7 +155,6 @@ fn send(
     }
 }
 
-/// `serviceAuthHeadersForBody('svc-trade', SECRET, body)`.
 fn signed(body: &str) -> Headers {
     legacy_headers("svc-trade", SECRET, body, system_seconds()).unwrap()
 }
@@ -176,7 +163,6 @@ fn strs(items: &[&str]) -> Json {
     Json::Array(items.iter().map(|s| Json::str(*s)).collect())
 }
 
-/// `createMarketLifecycleAdmissionProof(snapshot, action)` for an open market.
 fn proof(market: &str, action: &str) -> Json {
     let at = "2026-08-24T16:00:00.000Z";
     let snapshot = Json::obj([
@@ -212,7 +198,6 @@ fn proof(market: &str, action: &str) -> Json {
     ])
 }
 
-/// `limitBody(...)` with its lifecycle proof for `market`: a limit order, `PLACE_POST_ONLY` for a post-only one.
 fn limit_body(
     market: &str,
     order: &str,
@@ -282,7 +267,6 @@ fn submit(
     )
 }
 
-/// `GET /markets/BTC-USDT/orders?limit=100`, signed.
 fn orders(door: &MatchingDoor) -> Answer {
     let a = send(
         door,
@@ -295,7 +279,6 @@ fn orders(door: &MatchingDoor) -> Answer {
     a
 }
 
-/// `assertNoJsonNumbers`: no amount is left a JSON number. Sequences and counts are integers by design.
 fn no_json_numbers(value: &Json, path: &str) {
     match value {
         Json::Number(n) => panic!("money amount at {path} left as JSON number {n}"),
@@ -319,7 +302,6 @@ fn no_json_numbers(value: &Json, path: &str) {
     }
 }
 
-/// The book's resting ids by level on one side: `engine.book(MARKET).toState().<side>.map(l => l.orders.map(o => o.orderId))`.
 fn side_ids(door: &MatchingDoor, side: &str) -> Vec<Vec<String>> {
     let engine = door.engine();
     let state = engine
@@ -344,8 +326,6 @@ fn refused(a: &Answer, code: &str) {
     assert!(a.list("fills").is_empty(), "{}", a.payload);
     assert_eq!(a.at("resting"), &Json::Null, "{}", a.payload);
 }
-
-// ── D26-P2-03 public doors: self-trade and maker price ──────────────────
 
 #[test]
 fn stp_expire_resting_no_same_account_fill_rest_cancelled_taker_continues() {
@@ -404,12 +384,9 @@ fn stp_crossed_fill_through_the_submit_door_uses_maker_price_not_taker_limit() {
     assert_eq!(text(field(&fills[0], "makerOrderId")), maker);
     assert_eq!(text(field(&fills[0], "price")), "100.25");
     assert_eq!(text(field(&fills[0], "qty")), "1.5");
-    // The taker improved on the book; settlement must still see the maker's price on the wire.
     assert_ne!(text(field(&fills[0], "price")), "101");
     no_json_numbers(res.at("fills"), "$");
 }
-
-// ── D26-P2-03 public doors: TIF, identity and the kill switch ───────────
 
 #[test]
 fn tif_ioc_remainder_cancels_through_the_door_with_reason_ioc_remainder() {
@@ -496,8 +473,6 @@ fn tif_kill_switch_refuses_submit_on_the_door_as_engine_disabled_and_journals_no
     assert!(door.engine().markets().is_empty());
 }
 
-// ── D26-P2-03 public doors: reconcile and depth honesty ─────────────────
-
 #[test]
 fn honesty_post_reconcile_refuses_quantity_disagreement_naming_both_remainings_real_engine() {
     let door = fresh();
@@ -506,7 +481,6 @@ fn honesty_post_reconcile_refuses_quantity_disagreement_naming_both_remainings_r
     ok(&submit(&door, maker, "acct-mm", "sell", "5", "100", "GTC"));
     ok(&submit(&door, taker, "acct-tk", "buy", "2", "100", "GTC"));
 
-    // The counterpart never saw the fill: it still believes 5 working and funded.
     let payload = Json::obj([(
         "orders",
         Json::Array(vec![Json::obj([
@@ -544,7 +518,6 @@ fn honesty_post_reconcile_refuses_quantity_disagreement_naming_both_remainings_r
         finding.compact()
     );
 
-    // Read-only: the maker still rests after the refusal.
     let live = orders(&door);
     assert!(
         live.list("orders")

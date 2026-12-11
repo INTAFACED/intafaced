@@ -9,11 +9,8 @@ use service_kit::time::Instant;
 
 use crate::engine::EventBus;
 
-/// The stream svc-matching owns (`ownedStreams: ['matching']`).
 pub const STREAM_SERVICE: &str = "matching";
 
-/// The catalog subject of an engine event (`packages/events/src/catalog.ts`): `intafaced.<service>.<entity>.<verb>`
-/// (`subject.ts`), inside the stream's `intafaced.matching.>` (`tests/bus.rs`).
 pub fn subject_of(name: &str) -> Option<&'static str> {
     match name {
         "orderAccepted" => Some("intafaced.matching.order.accepted"),
@@ -65,7 +62,6 @@ pub fn random_uuid() -> Result<String, String> {
 /// The engine's bus on a JetStream connection.
 pub struct JetStreamEvents {
     pub js: Arc<JetStream>,
-    /// `SERVICE_NAME`.
     pub producer: String,
     /// Milliseconds since the epoch: each envelope's `occurredAt`.
     pub clock: fn() -> i64,

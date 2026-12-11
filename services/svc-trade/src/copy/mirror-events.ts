@@ -276,13 +276,12 @@ export interface CopyMirrorFillNotice {
 }
 
 export async function observeCopyMirrorFill(sql: Sql, events: MirrorEventLog, notice: CopyMirrorFillNotice, at: Date): Promise<void> {
-  const placed = await sql<Array<{ follow_id: string; fill_id: string }>>`
+  const [row] = await sql<Array<{ follow_id: string; fill_id: string }>>`
     SELECT follow_id, fill_id
       FROM copy_placed_mirrors
      WHERE order_id = ${notice.orderId}
      LIMIT 1
   `;
-  const row = placed[0];
   if (!row) return;
   const orders = await sql<Array<{ qty: string }>>`
     SELECT qty::text AS qty FROM trade.orders WHERE id = ${notice.orderId}::uuid LIMIT 1

@@ -1,15 +1,3 @@
-/**
- * GATE FILES: the files that decide what may merge (CI scans and their allowlists, workflows, the secret-scan config,
- * agent rule files, the gate tools). A pull request that changes one needs the CI review's PASS on its exact head:
- * review-marker.mjs reviewReason reads this list, and the CI merge seal (a required check) refuses the merge without that
- * PASS. The PR's title plays no part.
- *
- * Until 15 Nov 2026 a separate Gate-file guard workflow also failed a gate-file PR whose title did not start with `ci:`
- * or `gate:` (after #4402 widened the dependency-audit allowlist inside a migration fix). The CI review of every
- * gate-file head, required by the seal whatever the title says, came later and makes the change impossible to miss, so
- * the title check added a run on every title edit and a red fixed only by retitling, and went.
- */
-
 const GATE_PATHS = [
   ['tooling/ci/**', 'every CI scan, including the dependency-audit allowlist, the secret-scan allowlists and the money-skip inventory'],
   ['.github/workflows/**', 'the workflows that run the checks'],
@@ -69,7 +57,6 @@ function globToRegExp(glob) {
 }
 const COMPILED = GATE_PATHS.map(([glob, why]) => ({ glob, why, re: globToRegExp(glob) }));
 
-/** Which of `files` are gate files? Returns [{ file, glob, why }]. */
 export function gateFilesTouched(files) {
   const hits = [];
   for (const file of files) {

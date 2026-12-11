@@ -5,10 +5,6 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { BANNER_TEXT, testBanner } from '../../deployment/test-banner.mjs';
 import INDEX from '../../index.html?raw';
 
-// The TEST banner is the build's own: the page a build makes from index.html carries it unless the build is
-// for real money, wherever that page is served. Each case runs the build's own page step over the real index.html,
-// loads the page it makes, and draws the app part that reads it.
-
 function built(env: Record<string, string | undefined>): string {
   return testBanner(env).transformIndexHtml(INDEX);
 }
@@ -16,7 +12,7 @@ function built(env: Record<string, string | undefined>): string {
 let root: Root | undefined;
 
 async function load(env: Record<string, string | undefined>) {
-  vi.resetModules(); // the app reads the served page once
+  vi.resetModules();
   document.documentElement.innerHTML = new DOMParser().parseFromString(built(env), 'text/html').documentElement.innerHTML;
   const { TesterBuild } = await import('../features/public/TesterBuild');
   const host = document.createElement('div');
@@ -37,7 +33,6 @@ describe('the TEST banner', () => {
       await load(env);
       const banner = document.getElementById('local-test-stack-banner')!;
       expect(banner.parentElement).toBe(document.body);
-      // before the boot frame and the app's root, so it is drawn from the page's first paint
       expect(banner.compareDocumentPosition(document.getElementById('root')!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
       expect(banner.compareDocumentPosition(document.getElementById('boot-frame')!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
       expect(banner.getAttribute('role')).toBe('status');

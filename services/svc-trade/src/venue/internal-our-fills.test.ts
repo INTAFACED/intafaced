@@ -5,8 +5,6 @@ import { parseAmount } from '@intafaced/ledger-client/money';
 import { VenueRefusalError, type UserVenueFill } from '@intafaced/venue-contracts';
 import { readOurFills, registerInternalOurFills, type OurFillsDeps, type OurFillsVenue } from './internal-our-fills.js';
 
-// J-campaigns-11 #3 #4: a competition's volume is read from the venue's own fills of orders placed through our door, with
-// our builder fee above zero, once per venue fill and account.
 const SECRET = 'test-internal-service-secret-at-least-32-characters';
 const OWNER = '0x00000000000000000000000000000000000000a1';
 const SINCE = new Date('2026-11-16T10:00:00Z');
@@ -31,15 +29,11 @@ function fill(over: Partial<UserVenueFill> & { fillId: string }): UserVenueFill 
 
 const FILLS: UserVenueFill[] = [
   fill({ fillId: 'f1' }),
-  // Placed through another front end: the venue reports a builder fee, but the order is none our door signed.
   fill({ fillId: 'f2', venueClientOrderId: 'elsewhere-1' }),
-  // Ours, but with no builder fee of ours, or below zero: adds nothing.
   fill({ fillId: 'f3', builderFee: 0n }),
   fill({ fillId: 'f4', builderFee: -parseAmount('0.1') }),
-  // Before the competition's start.
   fill({ fillId: 'f5', filledAt: new Date('2026-11-16T09:59:59Z') }),
   fill({ fillId: 'f6', price: parseAmount('59990'), amount: parseAmount('0.25'), filledAt: new Date('2026-11-16T10:06:00Z') }),
-  // A market the venue no longer lists: no quote asset to count it in.
   fill({ fillId: 'f7', symbol: 'OLD-USDC' }),
 ];
 

@@ -1,3 +1,4 @@
+import Link from 'next/link';
 import { utcSecond, VERDICT_TEXT, type BuilderAccountView } from '@/lib/trade-ops/builder-account-model';
 
 const TABLE = 'w-full border-collapse text-sm [&_td]:py-1 [&_td]:pe-3 [&_th]:py-1 [&_th]:pe-3 [&_th]:text-start [&_td]:text-start';
@@ -8,6 +9,12 @@ export function BuilderAccount({ view }: { view: BuilderAccountView }) {
   const names = new Map(view.venues.map((v) => [v.venueId, v]));
   return (
     <div className="flex flex-col gap-6">
+      <p className="text-sm">
+        <Link data-testid="builder-account-recovery-link" className="underline" href="/trade-ops/builder-account/recovery">
+          Builder address recovery
+        </Link>
+        <span className="text-fg-2">: how it is recovered if the founder&apos;s passkey is lost, and when that was last tested.</span>
+      </p>
       <table data-testid="builder-account-venues" className={TABLE}>
         <caption className="text-start text-xs text-fg-2">Our builder address at each venue an order can be routed to</caption>
         <thead>

@@ -1,10 +1,3 @@
-/**
- * Draws what waits behind a placeholder once it comes near the screen, or when the page is next idle, kept in step with a
- * room (garden/no-effect-in-product): while `waiting`, an IntersectionObserver watches `place` a screen ahead
- * (`rootMargin` 100%), and the placeholder joins a queue drawn one per idle moment, so whatever is below the fold is
- * still drawn soon without a scroll. `draw` runs once, the first of the two. With no IntersectionObserver in the browser
- * it runs at once. Knows no screen.
- */
 import { useEffect, useRef } from 'react';
 
 const later: Array<() => void> = [];

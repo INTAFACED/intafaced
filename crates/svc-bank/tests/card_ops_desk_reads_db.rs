@@ -47,7 +47,6 @@ fn get(b: &Bank, id: &str) -> kit::Answer {
     )
 }
 
-/// `seed`: an approved 40 USDT in category 5812 and a declined 500.
 fn seed(b: &Bank) -> (String, String, String) {
     let card = b.card(OWNER, "USDT", None, "1000");
     let approved = authorize(
@@ -253,9 +252,6 @@ fn refuses_an_id_longer_than_64_characters_at_validation_and_logs_nothing_for_it
     assert_eq!(get(&b, &"x".repeat(65)).trpc(), "BAD_REQUEST");
 }
 
-// ---------------------------------------------------------------------------------------------------------------
-// ops.customerCards
-
 fn cards(b: &Bank, user: &str, scopes: &[&str], input: &Json) -> kit::Answer {
     call(b, user, scopes, "ops.customerCards", input)
 }
@@ -280,8 +276,6 @@ fn home() -> Address {
     }
 }
 
-/// The customer's two cards (an open virtual one, not activated, and a closed physical one with a home address) and
-/// another person's: `(open, closed)`.
 fn customer(b: &Bank) -> (String, String) {
     let closed = uuid();
     b.deps(|d| {

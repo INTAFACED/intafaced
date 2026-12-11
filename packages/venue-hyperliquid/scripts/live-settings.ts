@@ -16,10 +16,7 @@ export const SUITE_FUNDS = {
   perpQuote: parseAmount('100000'),
 } as const;
 
-/**
- * External: The venue's smallest order value is 10 USDC ("Order must have minimum value of $10", Hyperliquid docs, "Tick and lot
- * size"). Derived sizes aim at 11, a small cushion over it.
- */
+/** External: Hyperliquid's minimum order value is 10 USDC ("Order must have minimum value of $10", Hyperliquid docs, "Tick and lot size"). */
 const MIN_ORDER_VALUE = parseAmount('11');
 
 const SUITE_PRICE_OFFSET = parseAmount('100');

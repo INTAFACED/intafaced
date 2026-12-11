@@ -1,10 +1,3 @@
-/**
- * The pointer's crosshair and the dates in view on one or more Lightweight Charts charts, told to the room
- * (garden/no-effect-in-product): each chart's crosshair moves reach `onCrosshair` and its visible time range changes reach
- * `onRange`, with the chart's index. The charts are the library's own objects, typed here by the few calls this hook
- * makes, so it knows no screen. The handlers are read when an event comes, so a room passes fresh closures; the charts
- * are subscribed again only when one arrives, goes or is replaced. A handler not given is not subscribed.
- */
 import { useEffect, useRef } from 'react';
 import { useRestart } from './chart-binding';
 
@@ -22,7 +15,6 @@ export interface ChartMoves<P, R> {
   onRange?: (index: number, range: R | null) => void;
 }
 
-/** Subscribes every chart in `charts` that is there (null: not yet, or gone) to the given handlers. */
 export function useChartMoves<P, R>(charts: readonly (MovingChart<P, R> | null)[], handlers: ChartMoves<P, R>): void {
   const latest = useRef({ charts, handlers });
   latest.current = { charts, handlers };

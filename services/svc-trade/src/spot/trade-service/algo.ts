@@ -1,9 +1,3 @@
-/**
- * Algo TWAP: the schedule emits children and the parent holds no value.
- *
- * Moved out of `trade-service.ts` as it was (owner decision 2026-10-23): `TradeService` keeps one method per
- * function here, which passes itself as `svc`.
- */
 import { newBotPausedReason } from '../../copy/platform-pauses.js';
 import { TradingControlError } from '../../controls/trading-controls.js';
 import { businessPayload } from '../../controls/business-payload.js';
@@ -35,14 +29,8 @@ import {
 import { TradeError, type OrderSide } from '../types.js';
 import type { TradeServiceInternal } from '../trade-service.js';
 
-/** Levels read to size one side of the book (the engine's depth ceiling). */
 export const OPPOSITE_BOOK_LEVELS = 500;
 
-/** Total resting quantity on one side of an engine depth read. */
-/**
- * The opposite side's resting quantity a child could reach: with a limit, only the levels at or inside it (asks at or
- * below a buy limit, bids at or above a sell limit); without one, the whole side read.
- */
 export function sideQty(levels: EngineDepth['bids'], side: 'buy' | 'sell', limitPrice: Amount | null): Amount {
   let total = 0n;
   for (const [price, qty] of levels) {
@@ -55,10 +43,6 @@ export function sideQty(levels: EngineDepth['bids'], side: 'buy' | 'sell', limit
   return total;
 }
 
-/**
- * Create a TWAP schedule. Refuses when market not listed/tradable/open.
- * Does not post to the ledger. Children place through `placeOrder` on tick.
- */
 export async function createTwap(
   svc: TradeServiceInternal,
   principal: Principal,
@@ -72,16 +56,11 @@ export async function createTwap(
     limitPrice?: Amount | null;
     subAccountId?: string;
     clientAlgoId?: string;
-    /** `twap` (default), `vwap` (lookback candles), `pov` (live tape × participationBps). */
     kind?: string;
     participationBps?: number;
-    /** POV only: `traded_volume` (default) or `opposite_liquidity`. */
     povBasis?: PovBasis;
-    /** TWAP only: random slice sizes fixed by this seed. */
     randomSeed?: number;
-    /** TWAP only: the schedule starts when the mark reaches this price. */
     triggerPrice?: Amount;
-    /** Chase only, and required there: how far the child may follow the book, in bps of the start price. */
     chaseDistanceBps?: number;
   },
 ): Promise<TwapParent> {
@@ -99,7 +78,6 @@ export async function createTwap(
       'trade.algo_unsupported_kind',
     );
   }
-  // A chase without a bound would follow the book anywhere: a blank distance refuses before anything is read.
   if (kind === 'chase' && input.chaseDistanceBps === undefined) {
     throw new TradeError(
       'a chase needs a maximum chase distance — refuse rather than follow the book without a bound',
@@ -110,21 +88,14 @@ export async function createTwap(
     throw new TradeError('a maximum chase distance is a chase option', 'trade.algo_invalid_schedule');
   }
 
-  // Replay returns the stored parent and does not re-run the creation gate,
-  // so a later balance change cannot turn the same clientAlgoId into a refusal.
   const replay = await svc.replayStoredAlgo(principal.userId, input.clientAlgoId);
   if (replay) return replay;
 
-  // The person's verification level is theirs, not the market's: a person below it is refused that way before any
-  // market or book state is read, so a closed market or a book still filling never answers in its place.
   assertBotVerification(svc.botVerification, principal.tier);
 
   const market = await svc.requireMarket(input);
-  // TWAP is spot-only by name (see `assertSpotSurface`), not because
-  // `assertTradable` happens to refuse the kind.
   assertSpotSurface(market, kind === 'twap' ? 'TWAP' : kind === 'vwap' ? 'VWAP' : kind === 'pov' ? 'POV' : 'Chase');
   assertTradable(market);
-  // The platform's pause of this bot type or this symbol (CB-ops-03) refuses a new algo bot; running ones are untouched.
   const pausedWhy = newBotPausedReason(await svc.platformPauses(), kind, market.symbol, market.id);
   if (pausedWhy) throw new TradeError(pausedWhy, 'trade.bots_paused_by_platform');
   assertSettlementRails(market);
@@ -133,12 +104,8 @@ export async function createTwap(
   if (input.subAccountId) {
     await assertSubAccountOwned(svc.subAccounts, principal.userId, input.subAccountId);
   }
-  // Every child slice is a custodial order; refuse the schedule up front (RC-identity-01).
   if (!market.paper) await assertEmailProved(svc.emailProof, principal.userId);
 
-  // Refuse at creation when mark feed is blank — never accept a schedule that cannot run.
-  // Matching 404 (engine holds no book) is a named refusal, not a 500. Nothing
-  // is held or stored yet: the gate, admission and parent save all come later.
   const oppositeBasis = kind === 'pov' && input.povBasis === 'opposite_liquidity';
   let depth: EngineDepth;
   try {
@@ -149,8 +116,6 @@ export async function createTwap(
     }
     throw err;
   }
-  // Participation on opposite-side liquidity is applied to that side's size, so an empty opposite side is a
-  // book with nothing to participate in: immature, named before the two-sided mark check would call it a missing mark.
   const oppositeBookQty = oppositeBasis
     ? sideQty(input.side === 'buy' ? depth.asks : depth.bids, input.side, input.limitPrice ?? null)
     : null;
@@ -183,13 +148,10 @@ export async function createTwap(
   };
 
   if (input.randomSeed !== undefined) createInput = { ...createInput, randomSeed: input.randomSeed };
-  // The chase starts at the best price on its own side (the best bid for a buy); its distance is measured from there.
   if (kind === 'chase') {
     createInput = { ...createInput, chaseMaxDistanceBps: input.chaseDistanceBps, chaseStartPrice: input.side === 'buy' ? bid : ask };
   }
   if (input.triggerPrice !== undefined) {
-    // The mark the scheduler reads is this same mid (`markFor`). The side of it the trigger sits on fixes its direction:
-    // above waits for the mark to rise to it. A trigger at the mid is already reached, so it is refused, not started.
     const mid = (bid + ask) / 2n;
     if (input.triggerPrice === mid) {
       throw new TradeError(
@@ -247,8 +209,6 @@ export async function createTwap(
     verification: { policy: svc.botVerification, tier: principal.tier },
   });
 
-  // A preview must not emit the store callback or expose an active parent
-  // before its durable owner admission. Children are separate decisions.
   const { parent, plan } = svc.algo.prepare(principal.userId, createInput, market.lotSize);
   await svc.admitAccountOperation(
     principal,
@@ -264,11 +224,6 @@ export async function createTwap(
   return parent;
 }
 
-/**
- * What a chase reads of its children: the sum of their fills (the fills are the evidence, never the order row's
- * counter), which of them still rest in the book or may still, and which closed on a cancel the engine could not
- * answer with fills short of their size (the engine may have matched them in full, and those fills still be on the way).
- */
 export async function chaseChildState(sql: TradeServiceInternal['sql'], orderIds: readonly string[]): Promise<ChaseChildState> {
   const ids = [...orderIds];
   if (ids.length === 0) return { filledQty: 0n, openOrderIds: new Set(), unaccountedOrderIds: new Set() };
@@ -294,11 +249,8 @@ export async function chaseChildState(sql: TradeServiceInternal['sql'], orderIds
   return { filledQty, openOrderIds, unaccountedOrderIds };
 }
 
-/** Statuses a chase child may still rest or fill in. */
 const CHASE_LIVE_STATUSES: ReadonlySet<string> = new Set(['open', 'pending', 'recovery_required', 'hold_unknown']);
 
-/** Owner recovery restores only the immutable admitted proposal. Each child
- * still needs a fresh identity decision and local trading admission. */
 export async function recoverAdmittedAlgo(svc: TradeServiceInternal, userId: string, parentId: string): Promise<TwapParent | null> {
   const existing = await svc.algoStore.load(parentId);
   if (existing) return existing.parent.userId === userId ? existing.parent : null;
@@ -333,7 +285,6 @@ export async function recoverAdmittedAlgo(svc: TradeServiceInternal, userId: str
     misses: [],
   } as unknown as TwapParent;
   const record = { parent, plan: wire.plan.map(parseAmount), grant: parseAlgoPlaceGrant(wire.grant) };
-  // Recovery must never rewind a parent that another worker already advanced.
   await svc.algoStore.save(record, true);
   const saved = await svc.algoStore.load(parentId);
   if (!saved || saved.parent.userId !== userId) throw new TradingControlError('operation.conflict');
@@ -344,8 +295,6 @@ export async function recoverAdmittedAlgo(svc: TradeServiceInternal, userId: str
 
 export async function algoProgress(svc: TradeServiceInternal, principal: Principal, parentId: string): Promise<AlgoProgressView> {
   const parent = await svc.getAlgo(principal, parentId);
-  // Aggregated in SQL over every child fill: no per-child page cap, and a
-  // child whose order row is gone does not fail the read.
   const totals = await loadAlgoChildFillTotals(
     svc.sql,
     principal.userId,
@@ -355,7 +304,6 @@ export async function algoProgress(svc: TradeServiceInternal, principal: Princip
   return presentAlgoProgress(parent, totals?.filledQty ?? 0n, await svc.algoScheduler());
 }
 
-/** Derived child-fill result. Does not write. Does not put money on the parent. */
 export async function algoResult(svc: TradeServiceInternal, principal: Principal, parentId: string): Promise<AlgoResult> {
   const parent = await svc.getAlgo(principal, parentId);
   const arrival = await svc.algoStore.loadArrivalMark(parentId);
@@ -378,7 +326,6 @@ export async function algoResult(svc: TradeServiceInternal, principal: Principal
   });
 }
 
-/** Heartbeat read. Selects only. */
 export async function algoScheduler(svc: TradeServiceInternal): Promise<AlgoSchedulerView> {
   const newestTickAt = svc.algoJobsEnabled ? await newestSchedulerHeartbeat(svc.sql) : null;
   return readSchedulerState({
@@ -401,11 +348,6 @@ export async function resumeAlgo(svc: TradeServiceInternal, principal: Principal
   return persistAlgoMutation(svc.algo, svc.algoStore, svc.algo.resume(principal.userId, parentId));
 }
 
-/**
- * Amend a TWAP (SP-conditional-algo-04): its quantity down, or its trigger price while it waits. A new trigger is read
- * against the same mid the scheduler reads, as at create, so its direction is fixed the same way. Writes the parent and
- * its plan before answering. Posts nothing.
- */
 export async function amendAlgo(
   svc: TradeServiceInternal,
   principal: Principal,
@@ -442,16 +384,11 @@ export async function amendAlgo(
 
 export async function cancelAlgo(svc: TradeServiceInternal, principal: Principal, parentId: string): Promise<TwapParent> {
   requireScope(principal, 'trade:write');
-  // Install the live caller's principal BEFORE engine.cancel so cancelChild
-  // can cancel open children after a process restart. Place still refuses
-  // without a durable principal grant (SOCKET §13) — cancel is different:
-  // the user is presenting authority right now.
   svc.algoPrincipals.set(principal.userId, principal);
   await hydrateAlgoIfMissing(svc.algo, svc.algoStore, principal.userId, parentId);
   return persistAlgoCancelAttempt(svc.algo, svc.algoStore, principal.userId, parentId);
 }
 
-/** Drive one parent's next due slice (job host / tests). */
 export async function tickAlgo(svc: TradeServiceInternal, parentId: string) {
   await hydrateAlgoFromStore(svc.algo, svc.algoStore, parentId);
   const loaded = await svc.algoStore.load(parentId);
@@ -462,7 +399,6 @@ export async function tickAlgo(svc: TradeServiceInternal, parentId: string) {
   return result;
 }
 
-/** Drive all active algos once. Hydrates durable active parents first. Answers what each parent's tick did. */
 export async function tickAllAlgos(svc: TradeServiceInternal): Promise<AlgoTickReport[]> {
   const active = await svc.algoStore.listActive();
   for (const rec of active) {
@@ -479,10 +415,6 @@ export async function tickAllAlgos(svc: TradeServiceInternal): Promise<AlgoTickR
   return reports;
 }
 
-/**
- * Same id formula as `TwapEngine.prepare`. Returns the caller's stored parent
- * when this clientAlgoId was already admitted. A foreign row is not returned.
- */
 export async function replayStoredAlgo(
   svc: TradeServiceInternal,
   userId: string,
@@ -498,10 +430,6 @@ export async function replayStoredAlgo(
   return stored.parent;
 }
 
-/**
- * Reinstall the createTwap place grant after restart. Missing/expired grant
- * leaves the in-memory map empty so placeChild still halts.
- */
 export function installAlgoPlaceGrant(svc: TradeServiceInternal, record: TwapParentRecord): void {
   if (!record.grant) return;
   try {

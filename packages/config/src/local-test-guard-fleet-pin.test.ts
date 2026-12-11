@@ -1,12 +1,3 @@
-/**
- * Fleet coverage pin — every deployed TS and Rust service enforces the local-test
- * fixture boot guard outside explicit dev/test.
- *
- * `loadEnv` (`packages/config/src/env.ts`) runs `assertNoLocalTestFixtures`, and
- * `service_kit::posture::assert_no_local_test_fixtures` mirrors it in Rust. This
- * pin reads `docker-compose.apps.yml` so no shipped service can bypass those
- * loaders and silently drop the guard.
- */
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';

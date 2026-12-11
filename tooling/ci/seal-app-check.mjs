@@ -22,7 +22,7 @@ export function openCheckOf(checkRuns, runId) {
   );
 }
 
-/** External: When a run's latest attempt started: a re-run starts it again (GitHub sets run_started_at per attempt). */
+/** External: GitHub sets run_started_at per attempt. */
 const startOf = (r) => Date.parse(r?.run_started_at ?? r?.created_at ?? '') || 0;
 
 export function newerRun(runs, runId) {

@@ -1,13 +1,3 @@
-/**
- * Local TEST option contracts: paper ones, and one live one whose orders stay refused (below). Not production config, and
- * not a launch listing.
- *
- * `local-test-gates.mjs apply` lists these so a tester can review and place a paper option order (#12722). A paper order
- * takes no hold, posts nothing to the ledger and never reaches the matching engine (svc-trade `placePaperOrderIsolated`).
- * The rows are `paper`, not `test`: the beta's stack hides the journeys' `test` fixtures, and these are for its testers.
- * The owner's settlement values stay blank, so live options stay refused: each row carries its own labelled TEST fixing,
- * which prices nothing. The database name must look local or test, and NODE_ENV production refuses.
- */
 import { SeedRefusal } from './seed-futures-test-listing.mjs';
 
 export { localTestDatabaseUrl } from './seed-spot-test-listing.mjs';
@@ -16,23 +6,16 @@ const DAY_MS = 86_400_000;
 
 const contract = (baseAsset, strike, optionType, expiresInDays, quote) =>
   Object.freeze({
-    /** BASE/QUOTE, the one format every listed symbol keeps (J-developer-01 #4). */
     symbol: `TEST${baseAsset}${strike}${optionType === 'call' ? 'C' : 'P'}/USDC`,
     baseAsset,
     quoteAsset: 'USDC',
     displayName: `TEST paper ${optionType} on ${baseAsset} at ${strike}`,
     optionType,
     strike,
-    /** Days from the seed to the expiry, so a contract is open on every run. */
     expiresInDays,
     quote,
   });
 
-/**
- * Illustrative TEST figures, the same on every run: no market prices these contracts. Ratios, not percents. The chance
- * of profit and the delta were both worked out once, off line, from the same numbers: the underlying at 60,000 (BTC) or
- * 2,000 (ETH), the volatility named, the days to expiry, no interest rate; delta is signed, a put's below zero.
- */
 const figures = (bid, ask, iv, openInterest, volume, buy, sell, delta) =>
   Object.freeze({ bid, ask, iv, openInterest, volume, chanceOfProfit: { buy, sell }, delta });
 
@@ -45,20 +28,10 @@ export const TEST_OPTION_LISTINGS = Object.freeze([
   contract('ETH', '2000', 'put', 90, figures('264', '272', '0.68', '377', '41', '0.3959', '0.5989', '-0.433')),
 ]);
 
-/** svc-trade's `TRADE_OPTIONS_TEST_QUOTES`: each contract's TEST figures by symbol. */
 export const testOptionQuotes = () => JSON.stringify(Object.fromEntries(TEST_OPTION_LISTINGS.map((l) => [l.symbol, l.quote])));
 
-/**
- * svc-trade's `TRADE_PAPER_OPTIONS_TEST_UNDERLYING_MARKS`: the TEST underlying marks a paper position settles against at
- * expiry, the same numbers the figures above were worked out from.
- */
 export const testUnderlyingMarks = () => JSON.stringify({ BTC: '60000', ETH: '2000' });
 
-/**
- * The first month-end expiry at least `days` after `now`: the last Friday of its month at 08:00 UTC, the day and hour the
- * outside options market lists its monthly contracts on, so a paper contract's quote is that market's own contract on
- * the same terms (svc-trade `TRADE_OPTIONS_QUOTE_SOURCE`).
- */
 export function testOptionExpiry(days, now = new Date()) {
   const earliest = new Date(now.getTime() + days * DAY_MS);
   for (let month = 0; ; month += 1) {
@@ -96,13 +69,6 @@ export async function insertOptionTestListing(sql, l) {
   return rows[0];
 }
 
-/**
- * One TEST live (not paper) contract, so a tester sees what the chain does with a live one: it lists it marked Live and
- * its ticket refuses with the reason (J-charts-desk-24 #6). The owner's settlement values stay blank, so svc-trade still
- * refuses any order on it (`trade.unsettled_asset_class_listing`, spot/risk.ts `assertTradable`), runs no exercise for it
- * and gives it no TEST figures; on the beta, where the outside quote source is set, the chain shows that market's quote for
- * it, named, while its orders stay refused. The same call strikes and expiry as the BTC paper ones, so it lists beside them in the chain.
- */
 const TEST_LIVE_OPTION_LISTING = Object.freeze({
   symbol: 'TESTBTC75000C/USDC',
   baseAsset: 'BTC',
@@ -113,7 +79,6 @@ const TEST_LIVE_OPTION_LISTING = Object.freeze({
   expiresInDays: 30,
 });
 
-/** Lists the TEST live contract; a row of that symbol that is not this TEST live contract is refused, never overwritten. */
 export async function insertLiveOptionTestListing(sql, l = TEST_LIVE_OPTION_LISTING) {
   const rows = await sql`
     INSERT INTO trade.markets (

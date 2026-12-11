@@ -89,8 +89,7 @@ for (const root of envRoots) {
             envFiles.push(sfull);
           }
         }
-      } catch {
-      }
+      } catch {}
     }
   }
 }

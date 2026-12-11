@@ -9,22 +9,11 @@ import {
 
 const UNKNOWN: BankInternalWithdrawalResult = { state: 'unknown', code: 'bank.internal_withdrawal_unknown' };
 
-/**
- * svc-pay's client for svc-bank's `transfers.settleWithdrawal`. One bounded request, signed over its body: with svc-pay's own
- * key once it has one (`s2s`, so a svc-bank in `keypair` mode accepts it), else with the shared service secret. Only a parsed `posted` or `refused` answer is an answer. A missing or malformed URL, a secret under 32
- * characters, a non-2xx reply, a reply that does not parse, a timeout and a thrown fetch all answer `unknown`: the send may
- * have posted, so the caller keeps its withdrawal open and asks again with the same key.
- *
- * An input this client refuses to send is the caller's bug, not a refusal from svc-bank: it throws, so nothing is recorded as
- * refused and nothing is sent.
- */
 export function createBankInternalWithdrawalClient(options: {
   bankUrl?: string;
   secret?: string;
-  /** svc-pay's signing key and S2S mode. Absent leaves the call on the shared secret alone. */
   s2s?: ServiceCallSignerOptions['s2s'];
   fetcher?: typeof fetch;
-  /** Longer than svc-bank's own worst case for a send that posts (the ledger, then up to 5 s for its notice and 5 s for the sorter). */
   timeoutMs?: number;
 }): BankInternalWithdrawalPort {
   let endpoint: string | null = null;
@@ -32,9 +21,7 @@ export function createBankInternalWithdrawalClient(options: {
     const url = new URL(options.bankUrl ?? '');
     if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password || url.search || url.hash) throw new Error();
     endpoint = `${url.href.replace(/\/$/, '')}/trpc/${BANK_INTERNAL_WITHDRAWAL_PROCEDURE}`;
-  } catch {
-    /* Missing or invalid transport cannot send anything. */
-  }
+  } catch {}
   return {
     async settle(raw) {
       const parsed = bankInternalWithdrawalInputSchema.parse(raw);

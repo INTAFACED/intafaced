@@ -851,3 +851,108 @@ test(`${J} #9 presses one-tap reverse: one reviewed close and open in the opposi
   expect(still).toMatchObject({ side: 'short' });
   expect(sameDecimal(still.size, '1')).toBe(true);
 });
+
+/** The ticket filled for a market short of `size` ETH and Review pressed; the open signed, and the venue's fill awaited. */
+async function openShort(page, size) {
+  const ticket = page.getByTestId('venue-ticket');
+  await ticket.getByRole('button', { name: 'Short', exact: true }).click();
+  await ticket.getByRole('combobox', { name: 'Order type', exact: true }).click();
+  await ticket.getByRole('option', { name: 'Market', exact: true }).click();
+  await ticket.getByRole('textbox', { name: 'Size (ETH)', exact: true }).fill(size);
+  await ticket.getByRole('textbox', { name: 'Worst price (slippage limit)', exact: true }).fill('2900');
+  await ticket.getByRole('button', { name: 'Review short', exact: true }).click();
+  const sheet = page.getByTestId('venue-review');
+  await expect(sheet).toBeVisible();
+  await sheet.getByRole('button', { name: 'Open short', exact: true }).click();
+  await continueInWallet(page);
+  await expect(sheet.getByTestId('venue-outcome').last()).toContainText('Filled on the venue.', { timeout: 15_000 });
+  await sheet.getByRole('button', { name: 'Back', exact: true }).click();
+}
+
+test(`${J} #10 the venue closes the position and a new one opens in the same market: each stop and target shown belongs to the new position as the venue reports it; none from the closed position is shown, or left armed against the new one`, async ({
+  page,
+  stepPicture,
+}) => {
+  test.setTimeout(360_000);
+  const { owner } = await desk(page);
+  await setMark(MARK);
+  await ladderAt(MARK);
+  // #9 leaves a 1 ETH short; a run that starts here opens one.
+  if ((await positionOf(owner)) === null) await openShort(page, '1');
+  const held = await positionOf(owner);
+  expect(held, 'a short to protect').toMatchObject({ side: 'short' });
+  const me = await api(state().account);
+  for (const p of (await protections(owner)).filter((x) => x.status === 'armed' && x.restsOn === 'engine'))
+    expect((await me.delete(`/api/v1/venue/protections/${p.id}`)).status).toBe(200);
+
+  // The closed position's exits: a stop loss at 3100 and a take profit at 2800 resting on the venue, and a trailing
+  // stop of 200 on our engine (its trigger 3200, past where the mark goes while the venue closes the short).
+  let dialog = await protect(page);
+  const oldStop = await armOnVenue(page, dialog, 'Stop loss', 'Mark', [
+    ['Size to close', held.size],
+    ['Trigger price', '3100'],
+  ]);
+  const oldTarget = await armOnVenue(page, dialog, 'Take profit', 'Mark', [
+    ['Size to close', held.size],
+    ['Trigger price', '2800'],
+  ]);
+  const trail = await arm(page, dialog, 'Trailing stop', 'Mark', [
+    ['Size to close', held.size],
+    ['Trailing distance', '200'],
+  ]);
+  expect(trail.status(), await trail.text()).toBe(201);
+  const oldTrail = (await trail.json()).protection;
+  expect(oldTrail).toMatchObject({ restsOn: 'engine', status: 'armed', currentTrigger: '3200' });
+
+  // The venue closes the short: the mark rises through its stop loss (3100), which the venue fires.
+  await ladderAt('3150');
+  await setMark('3150');
+  await expect.poll(async () => await positionOf(owner), { timeout: 20_000 }).toBeNull();
+  const closedBy = (await protections(owner)).find((p) => p.clientOrderId === oldStop.clientOrderId);
+  expect(closedBy).toMatchObject({ status: 'filled' });
+
+  // A new short of 2 opens in the same market, and its own stop loss at 3300 is armed on it.
+  await setMark(MARK);
+  await ladderAt(MARK);
+  await page.goto(DESK);
+  await expect(page.getByTestId('venue-wallet-address')).toBeVisible({ timeout: 30_000 });
+  await openShort(page, '2');
+  const reopened = await positionOf(owner);
+  expect(reopened).toMatchObject({ side: 'short' });
+  expect(sameDecimal(reopened.size, '2')).toBe(true);
+  dialog = await protect(page);
+  const newStop = await armOnVenue(page, dialog, 'Stop loss', 'Mark', [
+    ['Size to close', '2'],
+    ['Trigger price', '3300'],
+  ]);
+
+  // None from the closed short is left armed against the new one: not on the venue, not on our engine.
+  const ours = await until(
+    () => protections(owner),
+    (list) => list.find((p) => p.id === oldTrail.id)?.status === 'cancelled',
+    "the closed short's trailing stop on our engine",
+    30_000,
+  );
+  expect(ours.find((p) => p.id === oldTrail.id)).toMatchObject({ status: 'cancelled', cancelReason: 'position_closed' });
+  expect(ours.find((p) => p.clientOrderId === oldTarget.clientOrderId)).toMatchObject({
+    status: 'cancelled',
+    cancelReason: 'position_closed',
+  });
+  const live = ours.filter((p) => p.symbol === SYMBOL && (p.status === 'armed' || p.status === 'triggered'));
+  expect(live.map((p) => p.clientOrderId)).toEqual([newStop.clientOrderId]);
+  const resting = (await openOrders(owner)).filter((o) => o.trigger);
+  expect(resting.map((o) => o.venueClientOrderId)).toEqual([live[0].venueClientOrderId]);
+  expect(resting[0]).toMatchObject({ side: 'buy', reduceOnly: true });
+  expect(sameDecimal(resting[0].amount, reopened.size)).toBe(true);
+
+  // Shown: the new short's stop alone, on the size the venue reports for it; none of the closed short's.
+  await expect(listed(dialog).locator('li')).toHaveCount(1, { timeout: 15_000 });
+  const shown = item(dialog, newStop.clientOrderId);
+  await expect(shown).toHaveAttribute('data-status', 'armed');
+  await expect(shown).toContainText('Stop loss for 2: Armed');
+  await expect(shown).toContainText('Closes the whole position');
+  for (const old of [oldStop.clientOrderId, oldTarget.clientOrderId, oldTrail.clientOrderId])
+    await expect(item(dialog, old)).toHaveCount(0);
+
+  await stepPicture();
+});

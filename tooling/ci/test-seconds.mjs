@@ -11,7 +11,6 @@ const ROOT = fileURLToPath(new URL('../../', import.meta.url));
 export const SECONDS_FILE = join(ROOT, 'tooling/ci/test-seconds.json');
 export const FILE_SECONDS_FILE = join(ROOT, 'tooling/ci/test-file-seconds.json');
 const REPO = 'INTAFACED/intafaced';
-// External: A terminal colour code (ESC [ … m), which GitHub's job logs keep.
 const COLOUR = new RegExp(`${String.fromCharCode(27)}\\[[0-9;]*m`, 'g');
 
 export function parseLog(text) {

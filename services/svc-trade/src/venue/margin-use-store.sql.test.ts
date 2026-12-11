@@ -6,9 +6,6 @@ import { createTestDatabase, type TestDatabase } from '@intafaced/db';
 import { parseAmount } from '@intafaced/ledger-client/money';
 import { SqlMarginUseStore } from './margin-use-store.js';
 
-// trade.user_venue_margin_use_marks: a mark reads back as written, a later write replaces it, the main account and a
-// sub-account are apart, and Home's read lists only the person's levels past their mark.
-
 const here = dirname(fileURLToPath(import.meta.url));
 const drizzle = join(here, '..', '..', 'drizzle');
 const migrations = readdirSync(drizzle)

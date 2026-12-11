@@ -18,6 +18,7 @@ use service_kit::telemetry::{Logger, Telemetry};
 
 use svc_agents::advisors::Advisors;
 use svc_agents::advisors::grounding::AcademyCurriculum;
+use svc_agents::advisors::journal::TradeJournalHttp;
 use svc_agents::advisors::portfolio::{self, LedgerBalancesHttp, TradeTickerPrices};
 use svc_agents::background;
 use svc_agents::boot;
@@ -597,6 +598,13 @@ fn advisors(env: &AgentsEnv, fetch: &Arc<dyn Fetch>) -> Result<Advisors, String>
             signer: signer("svc-academy"),
             fetch: fetch.clone(),
         });
+    }
+    if let Some(trade) = env.str("TRADE_URL").filter(|u| !u.is_empty()) {
+        a.journal = Some(Box::new(TradeJournalHttp {
+            base_url: trade.to_owned(),
+            signer: signer("svc-trade"),
+            fetch: fetch.clone(),
+        }));
     }
     a.portfolio_killed =
         portfolio::killed(env.raw.get("AGENTS_PORTFOLIO_ENABLED").map(String::as_str));

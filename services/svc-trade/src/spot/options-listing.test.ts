@@ -9,7 +9,6 @@ import {
 import { TradeError } from './types.js';
 
 const expiry = new Date('2026-12-26T08:00:00.000Z');
-/** Opaque P0-05 stamp — never a live-set / asset / matrix invent. */
 const P0_05_LAW = 'd26-p0-05-adr-published';
 
 describe('resolveOptionsListing — refuse until P0-05 + fixing + complete terms', () => {
@@ -243,7 +242,6 @@ describe('resolveOptionsListing — refuse until P0-05 + fixing + complete terms
       optionStyle: 'european',
       strike: amt('90000'),
       expiryAt: expiry,
-      // trimmed opaque stamp — not parsed for source/window/account
       settlementFixing: 'owner-published-fixing-id',
     });
   });

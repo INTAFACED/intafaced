@@ -35,7 +35,6 @@ fn failed(e: &ControlError) -> Response {
 }
 
 impl LedgerDoor {
-    /// One control door past its guard and its input check.
     pub(super) fn controls_door(
         &self,
         route: &Route,

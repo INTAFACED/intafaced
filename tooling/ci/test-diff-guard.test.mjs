@@ -532,7 +532,16 @@ test('check 8: no list, a stale list, or a list that drops a live entry main hol
   const stale = JSON.stringify({ generatedAt: '2026-11-20T00:00:00Z', catches: {} });
   assert.match(stillCatching(['c.test.ts'], stale, main, now)[0].why, /more than 7 days ago/);
   const edited = JSON.stringify({ generatedAt: '2026-12-07T18:00:00Z', catches: {} });
-  assert.match(stillCatching(['c.test.ts'], edited, main, now)[0].why, /drops 1 entry main lists inside the 90 days \(a\.test\.ts\)/);
+  const onMain = () => ({ head: null, base: 'test' });
+  assert.match(
+    stillCatching(['c.test.ts'], edited, main, now, [], onMain)[0].why,
+    /drops 1 entry main lists inside the 90 days \(a\.test\.ts\)/,
+  );
+  assert.deepEqual(
+    stillCatching(['c.test.ts'], edited, main, now),
+    [],
+    'main deleted a.test.ts, so a list regenerated since may leave it out',
+  );
   assert.deepEqual(stillCatching([], null, null, now), []);
 });
 
@@ -558,7 +567,10 @@ test('check 8: a catch follows its file through renames, and a regenerated list 
     catches: { 'a/features/z/x.test.ts': '2026-12-01T00:00:00Z caught #1 run 2' },
   });
   assert.deepEqual(stillCatching(['a/other.test.ts'], regenerated, main, now, renames), []);
-  assert.match(stillCatching(['a/other.test.ts'], regenerated, main, now)[0].why, /drops 1 entry/);
+  assert.match(
+    stillCatching(['a/other.test.ts'], regenerated, main, now, [], () => ({ head: null, base: 'test' }))[0].why,
+    /drops 1 entry/,
+  );
 });
 
 // Catches: check 8 passing a cut that kept a catching case's title but emptied its assertions, moved it out of its describe, or forged the list's cases; the CI review of 1d61766 found the title-only version let that through
@@ -735,10 +747,14 @@ test("check 8: provenByProperty reads the replay on main after the close, its gr
         { id: 1, display_title: 'Bug test on the found code: #7 by #9', created_at: '2026-12-10T00:00:00Z' },
         { id: 2, display_title: 'Bug test on the found code: #8 by #9', created_at: '2026-12-01T00:00:00Z' },
         { id: 3, display_title: 'Bug test on the found code: #70 by #9', created_at: '2026-12-10T00:00:00Z' },
+        { id: 4, display_title: 'Bug test on the found code: #71 by #9', created_at: '2026-12-10T00:00:00Z' },
+        { id: 5, display_title: 'Bug test on the found code: #72 by #9', created_at: '2026-12-10T00:00:00Z' },
       ],
     },
     '/repos/R/issues/7/timeline?per_page=100': [{ event: 'closed', commit_id: 'c7', created_at: '2026-12-05T00:00:00Z' }],
     '/repos/R/issues/8/timeline?per_page=100': [{ event: 'closed', commit_id: 'c8', created_at: '2026-12-05T00:00:00Z' }],
+    '/repos/R/issues/71/timeline?per_page=100': [{ event: 'closed', commit_id: null, created_at: '2026-12-05T00:00:00Z' }],
+    '/repos/R/issues/72/timeline?per_page=100': [{ event: 'closed', commit_id: null, created_at: '2026-12-05T00:00:00Z' }],
     '/repos/R/commits/c7': { parents: [{ sha: pre }] },
     '/repos/R/commits/c8': { parents: [{ sha: pre }] },
     '/repos/R/actions/runs/1/jobs?per_page=30&page=1': {
@@ -746,12 +762,32 @@ test("check 8: provenByProperty reads the replay on main after the close, its gr
       jobs: [{ id: 11, name: 'Bug test on the found code', conclusion: 'success' }],
     },
     '/repos/R/check-runs/11/annotations?per_page=100': [note(7)],
+    '/repos/R/actions/runs/4/jobs?per_page=30&page=1': {
+      total_count: 1,
+      jobs: [{ id: 14, name: 'Bug test on the found code', conclusion: 'success' }],
+    },
+    '/repos/R/check-runs/14/annotations?per_page=100': [note(71)],
+    '/repos/R/actions/runs/5/jobs?per_page=30&page=1': {
+      total_count: 1,
+      jobs: [{ id: 15, name: 'Bug test on the found code', conclusion: 'success' }],
+    },
+    '/repos/R/check-runs/15/annotations?per_page=100': [note(72)],
   };
-  const api = async (p) => {
+  const closers = {
+    71: { merged: true, mergeCommit: { parents: { nodes: [{ oid: pre }] } } },
+    72: null,
+  };
+  const api = async (p, body) => {
+    if (p === '/graphql' && body?.variables?.o === 'R')
+      return { data: { repository: { issue: { timelineItems: { nodes: [{ closer: closers[body.variables.i] ?? null }] } } } } };
     if (!(p in pages)) throw new Error(`GitHub 404 on ${p}`);
     return pages[p];
   };
-  const got = await provenByProperty([7, 8, 70, 99], 'R', api, () => true);
-  assert.deepEqual([...got], [7], 'a replay before the close (8), an unread close (70) and no replay (99) prove nothing');
+  const got = await provenByProperty([7, 8, 70, 71, 72, 99], 'R', api, () => true);
+  assert.deepEqual(
+    [...got],
+    [7, 71],
+    'a close by a commit (7) or by a merged pull request (71) proves; a replay before the close (8), an unread close (70), a close by hand (72) and no replay (99) prove nothing',
+  );
   assert.deepEqual([...(await provenByProperty([], 'R', api))], []);
 });

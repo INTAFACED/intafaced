@@ -44,7 +44,6 @@ use svc_bank::partner::TestPartner;
 const DISPLAY: &str = "Simulated card (no card programme)";
 const NOT_KNOWN: &str = "not known";
 
-/// The TEST partner card's switches as `cardSimPartnerFor(json(v), DEV)` reads them.
 fn switches(v: &[(&str, Json)]) -> PartnerTerms {
     let mut all: Vec<(String, Json)> = [
         "custodyMode",
@@ -74,7 +73,6 @@ fn view(t: &PartnerTerms) -> Json {
     partner_terms_view(t, DISPLAY)
 }
 
-/// `ops.cardPartnerTerms` on a door whose issuer is `issuer`.
 fn terms_call(issuer: Issuer) -> Option<kit::Answer> {
     let b = kit::bank_with(Setup {
         issuer,
@@ -106,7 +104,6 @@ fn reports_each_mode_as_the_partner_set_it_and_not_known_when_it_has_not() {
         s(&view(&PartnerTerms::nothing_reported()), "custodyMode"),
         NOT_KNOWN
     );
-    // Through the door, as the TEST partner card answers.
     let Some(a) = terms_call(sim(holds)) else {
         return;
     };
@@ -238,13 +235,9 @@ fn on_a_test_posture_the_planted_switches_reach_the_simulator_labelled_test() {
     );
 }
 
-// ---------------------------------------------------------------------------------------------------------------
-// The pay-from reconciliation (J-bank-29 #8).
-
 const AT: &str = "2026-11-17T08:00:00.000Z";
 const ORDER: [&str; 3] = ["USDC", "BTC", "USD"];
 
-/// The stack's TEST partner card: 30 USDC, 0.01 BTC and 50 USD, 1 BTC quoted at 50000 USDC, 1 USD at 1.
 fn partner() -> PartnerTerms {
     sim_partner_for(
         Some(
@@ -278,10 +271,8 @@ struct Paid {
     second_ref: String,
 }
 
-/// `pay('25')`, its capture of 22 and refund of 10, then `pay('40')`: as the moves leave them.
 fn pay_and_settle(b: &Bank, refunded: bool, second: bool) -> Paid {
     let user = uuid();
-    // The journey's card: it draws on USDT (an asset the partner cannot spend from) and settles in USDC.
     let card = b.card(&user, "USDT", Some("USDC"), "1000");
     let terms = partner();
     let first_ref = format!("jb29-{}", uuid());
@@ -419,7 +410,6 @@ fn n8_the_reconciliation_reads_every_line_matches_against_the_partner_and_a_hold
     );
     let _ = (&paid.user, &paid.second_ref);
 
-    // A partner that has forgotten every hold (a TEST restart): each payment is its own break row, and no line sums it.
     let forgetful = b.rewired(Setup {
         issuer: sim(partner()),
         test_partner: true,
@@ -437,7 +427,6 @@ fn n8_the_reconciliation_reads_every_line_matches_against_the_partner_and_a_hold
     );
 }
 
-/// The TEST partner card whose every read fails.
 struct Down;
 
 impl HoldReads for Down {
@@ -454,7 +443,6 @@ fn n8_a_partner_whose_read_fails_is_a_break_row_unreadable_never_not_reported_an
  {
     let Some(b) = pay_bank() else { return };
     let paid = pay_and_settle(&b, false, false);
-    // The book holds the payment, so a "not reported" here would be the read's failure misnamed.
     assert!(b.deps(|d| {
         test_card_holds(d, &b.door.cards().holds)
             .unwrap()
@@ -489,7 +477,6 @@ fn n8_a_partner_whose_read_fails_is_a_break_row_unreadable_never_not_reported_an
             .iter()
             .any(|r| s(r, "reason") == "not_reported")
     );
-    // Every read failed, so every line leaves every payment out on both sides, as it does one the partner does not report.
     let spend = arr(&view, "lines")
         .into_iter()
         .find(|l| s(l, "assetId") == "USDC" && s(l, "kind") == "spend")
@@ -499,9 +486,6 @@ fn n8_a_partner_whose_read_fails_is_a_break_row_unreadable_never_not_reported_an
         ("0".into(), "0".into(), "matches".into())
     );
 }
-
-// ---------------------------------------------------------------------------------------------------------------
-// ops.setCardStatus
 
 const OWNER: &str = "11111111-1111-4111-8111-111111111111";
 
@@ -610,7 +594,6 @@ fn counts_the_card_programme_and_freezes_only_with_a_matching_approval() {
         owner
     );
     assert_eq!(status_of(&b, &active), "frozen");
-    // A reason under ten characters refuses before any approval is spent; another card under the same id conflicts.
     assert_eq!(
         set(&freeze(&frozen, "too short", &uuid(), &[])).code(),
         "bank.ops_reason_too_short"
@@ -631,9 +614,6 @@ fn counts_the_card_programme_and_freezes_only_with_a_matching_approval() {
         "FORBIDDEN"
     );
 }
-
-// ---------------------------------------------------------------------------------------------------------------
-// Partner reserves (J-ops-console-24 #1).
 
 const RESERVES_AT: &str = "2026-11-09T02:00:00.000Z";
 
@@ -723,7 +703,6 @@ fn carries_a_card_partner_reserve_it_reports_and_one_it_says_is_not_required() {
         Json::Array(vec![row(
             "card",
             "TEST partner card",
-            // The partner's own time for the reserve, not our read time (b2 change 6).
             &obj(&[
                 ("status", Json::str("reported")),
                 ("assetId", Json::str("USDC")),
@@ -756,7 +735,6 @@ fn b2_change_6_a_reserve_the_card_partner_sent_with_no_time_is_not_known_never_s
             status("not_known").compact()
         );
     }
-    // `now` is the TEST partner reporting with its own clock at the read.
     let live = reported_terms(Some("now"), usdc("1"));
     let r = arr(&reserves(None, Some(&live)), "partners")[0]
         .get("reserve")
@@ -782,7 +760,6 @@ fn reads_no_card_issuer_as_no_card_partner_and_throws_any_other_failure() {
     }
 }
 
-/// The door: svc-ops alone reads it, signed; the simulator in a live posture is Fastify's 500 with its own code.
 #[test]
 fn the_partner_reserves_door_answers_svc_ops_alone() {
     let Some(b) = kit::bank_with(Setup {

@@ -1,8 +1,3 @@
-//! Service parity: `tests/fixtures/service-parity/*.jsonl` (a header line, then one scenario a line) holds a seeded corpus of scenarios (a ledger, spaces, a
-//! venue, prices, candles, stores, and a list of calls) and what the TypeScript TaxService answered to each call, as its
-//! router sends it, or the refusal it gave (`service-parity.record.test.ts`). This builds the same
-//! fakes over each scenario, makes the same calls in the same order on the Rust TaxService, and every answer must match
-//! byte for byte (a long answer by its SHA-256).
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -34,7 +29,6 @@ use svc_tax::time::{self, Instant};
 
 pub const GOLDEN_DIR: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/service-parity");
 
-/// Every shard in order: (the user the calls are made as, the scenarios). Each shard's header names its place.
 pub fn golden() -> (String, Vec<Json>) {
     let mut paths: Vec<_> = std::fs::read_dir(GOLDEN_DIR)
         .unwrap()
@@ -114,7 +108,6 @@ fn account_line(l: &Json) -> AccountLine {
     }
 }
 
-/// The scenario's ledger, read the way the TypeScript fake reads it.
 struct FakeLedger {
     sc: Json,
 }
@@ -338,7 +331,6 @@ impl CloseSeriesSource for FakeCloses {
     }
 }
 
-/// The memory store whose reads fail (`choices: 'fail'`).
 struct FailingChoices(MemoryChoiceStore);
 
 impl ChoiceStore for FailingChoices {
@@ -463,7 +455,6 @@ fn present(sc: &Json, key: &str) -> Option<Json> {
     }
 }
 
-/// The Rust service over a scenario, as `service()` builds the TypeScript one.
 pub fn service(sc: &Json) -> Result<TaxService, TaxError> {
     let now = at(&s(sc, "now"));
     let mut deps = TaxDeps::new(
@@ -504,7 +495,6 @@ fn nullable(v: &Json, key: &str) -> Option<String> {
     opt_s(v, key)
 }
 
-/// One call, as `run()` makes it: the answer as the router sends it, or the refusal.
 pub fn call(tax: &TaxService, user: &str, op: &str, i: &Json) -> Json {
     let method = opt_s(i, "method");
     let out: Result<Json, Failure> = match op {
@@ -593,7 +583,6 @@ pub fn call(tax: &TaxService, user: &str, op: &str, i: &Json) -> Json {
     }
 }
 
-/// Whether a Rust result is the recorded one: the same text, or for a long answer the same SHA-256.
 pub fn same(expected: &Json, got: &Json) -> bool {
     if let Some(Json::String(hash)) = expected.get("okSha256") {
         let Some(answer) = got.get("ok") else {

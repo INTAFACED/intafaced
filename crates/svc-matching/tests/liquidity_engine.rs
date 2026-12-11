@@ -51,11 +51,9 @@ fn clock() -> i64 {
     1_787_000_000_000
 }
 
-/// A bus the test reads after handing it to the engine.
 #[derive(Clone, Default)]
 struct Bus {
     seen: Arc<Mutex<Vec<Published>>>,
-    /// Refuse this order's `orderAccepted`, after the book took it.
     refuse_accepted_of: Option<&'static str>,
 }
 
@@ -85,8 +83,6 @@ impl Bus {
     }
 }
 
-/// `BoomOnMutation`: the `in_flight` record is durable, then the journal refuses the record of this kind (and, with
-/// `order`, only that order's).
 struct Boom {
     inner: MemoryJournal,
     kind: &'static str,
@@ -198,7 +194,6 @@ fn code(r: Option<&svc_matching::book::types::Reject>) -> Option<&str> {
     r.map(|r| r.code.as_str())
 }
 
-/// `replay(records)`: a cold start over a copy of these records.
 fn replay(records: &[JournalRecord]) -> MatchingEngine {
     let mut journal = MemoryJournal::new();
     for r in records {
@@ -231,8 +226,6 @@ fn in_flight(order_id: &str, mutation: &str, qty: &str, at: &str) -> JournalComm
     ]))
 }
 
-/// A file journal holding one live order and then an `in_flight` mark for it with no cancel or amend after: the crash
-/// window. Returns its path.
 fn crash_window(side: Side, qty: &str, mutation: &str) -> std::path::PathBuf {
     let path = temp_path("matching-ifm-crash-");
     {
@@ -267,8 +260,6 @@ fn has_cancel(engine: &MatchingEngine) -> bool {
         .iter()
         .any(|r| r.kind() == Some("cancel"))
 }
-
-// ── ifm.test.ts ─────────────────────────────────────────────────────────
 
 #[test]
 fn ifm_refuses_a_second_live_submit_of_the_same_order_id_while_cancel_is_in_flight() {
@@ -403,7 +394,6 @@ fn ifm_persists_in_flight_and_decimal_qty_so_a_crash_cannot_rest_a_second_live_o
         recovered.resting_orders(Some(MARKET))[0].remaining,
         a("1.5")
     );
-    // `replayInFlight(...).get(REST).status === 'unknown'`: the mark reads back as unknown.
     let r = recovered
         .cancel(MARKET, REST, CancelReason::Requested)
         .unwrap();
@@ -454,15 +444,11 @@ fn ifm_confirmed_amend_then_take_emits_one_fill_not_a_duplicate() {
 
 #[test]
 fn ifm_read_helpers_treat_missing_as_not_set() {
-    // `replayInFlight([]).size === 0`: a cold start over nothing marks nothing.
     let mut empty = replay(&[]);
     let r = empty
         .submit(MARKET, &limit(REST, "desk", Side::Sell, "1", "100"), None)
         .unwrap();
     assert!(r.accepted);
-    // `persistInFlight({ inFlight: false })` is false: an `in_flight` record without the flag still marks the order
-    // for the base engine (`replayInFlight` reads every one), but not for the crash store, so the refusal comes at the
-    // base engine's place and is still unknown.
     let mut journal = MemoryJournal::new();
     let rest = limit(REST, "desk", Side::Sell, "1", "100");
     journal
@@ -489,8 +475,6 @@ fn ifm_read_helpers_treat_missing_as_not_set() {
         .unwrap();
     assert_eq!(code(r.rejected.as_ref()), Some("in_flight_unknown"));
 }
-
-// ── ifm-crash.test.ts ───────────────────────────────────────────────────
 
 #[test]
 fn ifm_crash_file_journal_encode_of_in_flight_includes_in_flight_true_and_decimal_qty() {
@@ -599,8 +583,6 @@ fn ifm_crash_confirmed_cancel_after_a_clean_path_still_clears_so_a_later_submit_
     assert!(again.fills.is_empty());
     assert_eq!(live_ids(&engine, MARKET), ids(&[REST]));
 }
-
-// ── mass-quote.test.ts ──────────────────────────────────────────────────
 
 const BID: &str = "11111111-1111-4111-8111-111111111111";
 const ASK: &str = "22222222-2222-4222-8222-222222222222";
@@ -820,8 +802,6 @@ fn mass_quote_a_thrown_submit_that_already_rested_the_order_is_applied_so_the_pa
     assert_eq!(row_code(&r, 1), Some("missing_price"));
 }
 
-// ── mmp.test.ts ─────────────────────────────────────────────────────────
-
 fn with_mmp(
     mut o: EngineOrder,
     f: impl FnOnce(&mut svc_matching::book::types::MmpIntent),
@@ -860,7 +840,6 @@ fn mmp_on_a_quote_or_submit_with_unset_magnitudes_refuses_mmp_unpublished_book_e
     assert_eq!(code(magnitude.rejected.as_ref()), Some("mmp_unpublished"));
     assert!(live_ids(&engine, MARKET).is_empty());
 
-    // `mmpMaxDelta: ''`: a blank magnitude is still a magnitude given.
     let blank = engine
         .submit(
             MARKET,
@@ -913,7 +892,6 @@ fn mmp_apply_mmp_unpublished_never_returns_0_as_a_live_max() {
         assert!(!r.accepted);
         assert_eq!(code(r.rejected.as_ref()), Some("mmp_unpublished"));
     }
-    // `MmpResult` has no magnitude field to present as zero: held by the type.
     assert_eq!(hitch, direct);
 }
 
@@ -928,8 +906,6 @@ fn mmp_no_matching_mmp_env_invented() {
     let env = include_str!("../src/env.rs");
     assert!(!env.contains("MATCHING_MMP_"));
 }
-
-// ── auction-uncross.test.ts ─────────────────────────────────────────────
 
 fn book_state(engine: &MatchingEngine) -> Json {
     engine.existing_book(MARKET).unwrap().to_state()
@@ -1044,8 +1020,6 @@ fn auction_uncross_submit_during_marked_auction_state_does_not_silently_uncross(
     assert_eq!(engine.journal().len(), before_journal);
 }
 
-// ── liquidity.test.ts ───────────────────────────────────────────────────
-
 const LMARKET: &str = "BTC-USDT";
 const BUY: &str = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
 
@@ -1117,9 +1091,6 @@ fn liquidity_quality_telemetry_may_exist_without_proving_liquid() {
     assert!(!quality_telemetry(LMARKET, 0).proven_liquid);
 }
 
-/// `installIfmCrash` wraps the engine from outside, so its refusal comes before the base engine's gates: in
-/// maintenance a crash-window order refuses `in_flight_unknown`, while an `in_flight` record without the durable flag
-/// only reaches the base engine, whose maintenance refusal comes first.
 #[test]
 fn ifm_crash_the_crash_window_refusal_comes_before_the_base_engines_gates() {
     let records = |flag: bool| {

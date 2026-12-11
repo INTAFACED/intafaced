@@ -187,7 +187,7 @@ function Chain({
   const [day, setDay] = useState<string | null>(kept.day ?? null);
   const [falling, setFalling] = useState(kept.falling ?? true);
   const [shown, setShown] = useState<string | null>(null);
-  // External: Whether the expiry list was last reached by the pointer: Chromium rings a native list on a click as if by keyboard,
+  // External: Chromium rings a native list on a click as if by keyboard.
   const [byPointer, setByPointer] = useState(false);
   const expiryLabel = (one: string) => {
     const date = formatListDay(one, now);

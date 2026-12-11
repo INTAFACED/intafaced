@@ -25,10 +25,7 @@ import type { BlueprintProfile, BirthData } from '@intafaced/contracts';
  * on itself in `brand.test.ts` (§7.2's copy-scan, run from the inside).
  */
 
-export type EngineCapability =
-  | 'profile'
-  | 'reprofile'
-  | 'stream';
+export type EngineCapability = 'profile' | 'reprofile' | 'stream';
 
 export interface EngineHealth {
   readonly healthy: boolean;

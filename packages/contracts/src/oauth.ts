@@ -1,21 +1,8 @@
-/**
- * OAuth provider contract (DV-oauth-01): app registration, the authorisation request and the code exchange.
- *
- * Browser safe: nothing here imports Node. The server checks every rule again; these helpers let the registration form
- * and the consent page refuse the same things before a request is sent.
- *
- * Rules carried by the shapes below:
- * - PKCE is required for every client and only S256 is accepted. `state` is required.
- * - Redirect URLs are exact HTTPS strings: no wildcard, no fragment, no credentials.
- * - A client secret is returned once, at registration or at a roll, and never again.
- * - Lifetimes come from the owner. A blank one refuses with `oauth.lifetime_unset`, never a default.
- */
 import { z } from 'zod';
 
 export const OAUTH_APP_STATUSES = ['pending', 'approved', 'suspended'] as const;
 export type OAuthAppStatus = (typeof OAUTH_APP_STATUSES)[number];
 
-/** Codes a client can branch on. The standard `error` value of each is in `OAUTH_ERROR_BODY`. */
 export const OAUTH_ERROR_CODES = [
   'oauth.invalid_request',
   'oauth.invalid_client',
@@ -36,7 +23,6 @@ export const OAUTH_ERROR_CODES = [
 ] as const;
 export type OAuthErrorCode = (typeof OAUTH_ERROR_CODES)[number];
 
-/** The `error` / `error_description` pair of an OAuth error reply. The descriptions never carry a secret, a code or a token. */
 export const OAUTH_ERROR_BODY: Readonly<Record<OAuthErrorCode, { error: string; error_description: string }>> = {
   'oauth.invalid_request': {
     error: 'invalid_request',
@@ -70,20 +56,11 @@ export const OAUTH_REDIRECT_URL_MAX = 2000;
 export const OAUTH_REDIRECT_URLS_MAX = 10;
 export const OAUTH_STATE_MAX = 512;
 
-/** RFC 7636: 43 to 128 characters from the unreserved set. */
 export const OAUTH_VERIFIER_PATTERN = /^[A-Za-z0-9\-._~]{43,128}$/;
-/** An S256 challenge is the unpadded base64url of 32 bytes. */
 export const OAUTH_CHALLENGE_PATTERN = /^[A-Za-z0-9\-_]{43}$/;
 
-/** No whitespace, backslash or control characters anywhere, and a lowercase `https://` start. */
 const RAW_HTTPS_URL = /^https:\/\/[^\s\\\u0000-\u001f\u007f-\u009f]+$/;
 
-/**
- * `null` when the URL is acceptable, else why it is not. The raw string is what gets stored and compared, so it must
- * already be the canonical form: the authority is plain lowercase ASCII, equal to what the URL parser makes of it.
- * That refuses a wildcard (also a full-width one), userinfo in any form, percent-encoded or numeric hosts,
- * a default port written out, and anything the parser would quietly tidy.
- */
 export function oauthRedirectUrlProblem(value: string): 'oauth.redirect_url_invalid' | null {
   if (value.length === 0 || value.length > OAUTH_REDIRECT_URL_MAX || value.includes('*') || value.includes('#')) {
     return 'oauth.redirect_url_invalid';
@@ -101,7 +78,6 @@ export function oauthRedirectUrlProblem(value: string): 'oauth.redirect_url_inva
   return null;
 }
 
-/** One id per (developer, app name): a double click or a retry after a lost reply returns the first result. */
 export function oauthAppRequestId(userId: string, name: string): string {
   return `oauth-app:${userId.toLowerCase()}:${name.trim().toLowerCase().replace(/\s+/g, ' ')}`;
 }
@@ -111,7 +87,6 @@ const redirectUrl = z
   .max(OAUTH_REDIRECT_URL_MAX)
   .refine((value) => oauthRedirectUrlProblem(value) === null, 'oauth.redirect_url_invalid');
 
-/** `<module>:<action>`, the shape of every platform scope. No space, so a scope list cannot be smuggled in one entry. */
 export const oauthScopeSchema = z
   .string()
   .max(64)
@@ -126,7 +101,6 @@ export const oauthRegisterAppInputSchema = z
     logoUrl: redirectUrl.optional(),
     redirectUrls: z.array(redirectUrl).min(1).max(OAUTH_REDIRECT_URLS_MAX),
     scopes: z.array(oauthScopeSchema).min(1).max(40),
-    /** A confidential app (a server) gets a client secret; a public app (a browser or native app) relies on PKCE alone. */
     confidential: z.boolean(),
     requestId: z.string().min(1).max(200),
   })
@@ -150,7 +124,6 @@ export const oauthAppSchema = z
   .strict();
 export type OAuthApp = z.infer<typeof oauthAppSchema>;
 
-/** `clientSecret` is the only time a secret leaves the service: set on the first registration or a roll, `null` on a replay. */
 export const oauthRegisterAppOutputSchema = z.object({ app: oauthAppSchema, clientSecret: z.string().nullable() }).strict();
 export type OAuthRegisterAppOutput = z.infer<typeof oauthRegisterAppOutputSchema>;
 
@@ -162,10 +135,8 @@ export const oauthReviewAppInputSchema = z
   .object({ appId: z.string().guid(), decision: z.enum(['approve', 'suspend']), reason: z.string().trim().max(500).optional() })
   .strict();
 
-/** What the operator queue shows about one app. */
 export const oauthReviewQueueRowSchema = oauthAppSchema.extend({ developerUserId: z.string().guid() }).strict();
 
-/** The request the third party sent to `/oauth/authorize`. PKCE with S256 and `state` are required. */
 export const oauthAuthorizeRequestSchema = z
   .object({
     responseType: z.literal('code'),
@@ -179,7 +150,6 @@ export const oauthAuthorizeRequestSchema = z
   .strict();
 export type OAuthAuthorizeRequest = z.infer<typeof oauthAuthorizeRequestSchema>;
 
-/** What the consent page may show, after the server has checked client, redirect URL and scopes. */
 export const oauthAuthorizePreviewSchema = z
   .object({
     appName: z.string(),
@@ -192,16 +162,11 @@ export const oauthAuthorizePreviewSchema = z
 
 export const oauthDecideInputSchema = oauthAuthorizeRequestSchema.extend({ decision: z.enum(['allow', 'deny']) }).strict();
 
-/**
- * The owner's published lifetimes, in seconds; `null` while one is unpublished (every authorise decision and code
- * exchange then refuses `oauth.lifetime_unset`). Read by the developer's apps room so it names the blocker up front.
- */
 export const oauthLifetimesSchema = z
   .object({ codeTtlSeconds: z.number().int().positive().nullable(), accessTokenTtlSeconds: z.number().int().positive().nullable() })
   .strict();
 export type OAuthLifetimes = z.infer<typeof oauthLifetimesSchema>;
 
-/** Where to send the person. For `allow` it carries `code` and `state`; for `deny` it carries `error=access_denied` and `state`. */
 export const oauthDecideOutputSchema = z.object({ redirectTo: z.string() }).strict();
 
 export const oauthTokenInputSchema = z

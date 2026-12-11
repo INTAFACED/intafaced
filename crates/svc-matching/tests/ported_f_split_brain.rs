@@ -68,7 +68,6 @@ fn fence(kind: &str, operator: &str, confirm: &str) -> JournalCommand {
     ]))
 }
 
-/// A cold start on `engine`'s journal with `more` appended after it.
 fn reboot_with(engine: &MatchingEngine, more: &[JournalCommand]) -> MatchingEngine {
     let mut journal = MemoryJournal::new();
     for r in engine.journal().read().unwrap() {
@@ -132,7 +131,6 @@ fn declared_split_brain_refuses_submit_and_amend_journals_nothing_for_those_canc
     assert!(!amended.accepted);
     assert_eq!(amended.rejected.as_ref().unwrap().code, SPLIT_BRAIN);
     assert_eq!(engine.journal().len(), before);
-    // The rest is untouched: the refused amend changed nothing.
     let live = engine.resting_orders(Some(MARKET));
     assert_eq!(live.len(), 1);
     assert_eq!(live[0].remaining, parse_amount("1").unwrap());
@@ -175,7 +173,6 @@ fn replay_of_declare_then_clear_leaves_order_entry_open() {
     assert!(result.accepted, "{:?}", result.rejected);
 }
 
-/// `replaySplitBrain`'s last-write-wins, the other way round: a clear followed by a later declare is declared.
 #[test]
 fn replay_last_split_brain_record_wins() {
     let recovered = reboot_with(

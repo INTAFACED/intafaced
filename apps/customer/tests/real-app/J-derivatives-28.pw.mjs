@@ -25,7 +25,8 @@ import { moreOrderOptions } from './ticket-more.mjs';
 // venue simulators (LOCAL_STACK_USER_VENUE=two: the first venue with its 1 BTC a level TEST ladder, and a second TEST venue
 // with 5 BTC a level), the same BTC-PERP perpetual listed on both. One test per step, titled "J-derivatives-28 #<n>".
 // #7 is Later (OWNER 226: our own book as one more venue) and is not here. #8 (the builder-fee approval before the first
-// order on a venue) runs before #3, since the first routed order on a venue is the one that asks for it. Every figure is
+// order on a venue) runs before #3, since the first routed order on a venue is the one that asks for it, and #9 (reading
+// that approval before signing it) runs before #8, while the venue still has no approval. Every figure is
 // TEST. The door is on, with both venues, for this file only.
 const J = 'J-derivatives-28';
 const DESK = '/trade/futures';
@@ -354,6 +355,35 @@ test(`${J} #2 enters an order the first venue's shown depth can't fill at the sh
   }
   // A preview sends nothing and asks the wallet for nothing.
   expect(wallet.requests).toHaveLength(signed);
+  expect(await openOrders(v.b, owner)).toEqual([]);
+});
+
+test(`${J} #9 reads the builder-fee approval before signing it the first time on a venue: it says the venue publishes each wallet's trades and that this approval can be seen on-chain`, async ({
+  page,
+  stepPicture,
+}) => {
+  test.setTimeout(300_000);
+  const s = state();
+  const { owner, client } = await ready(s);
+  const v = await both();
+  const builder = (await client.get('/api/v1/venue/status')).body.builder;
+  expect(await approvalOf(v.b, owner, builder.address), 'the person has never approved our builder fee on this venue').toBe('0');
+  const { wallet } = await desk(page);
+  const sheet = await reviewLong(page, await sizeFor(v.a));
+  await expect(line(sheet, 'route-venue')).toHaveAttribute('data-venue', v.b.id);
+  await sheet.getByRole('button', { name: 'Open long', exact: true }).click();
+  const approval = sheet.getByTestId('venue-route-approval');
+  await expect(approval).toBeVisible();
+  await expect(line(approval, 'approval-public')).toHaveText(
+    `${v.b.displayName} publishes each wallet’s trades, so anyone can see the orders you place there, and this approval can be seen on-chain.`,
+  );
+  // Read before signing: the wallet has been asked for nothing yet.
+  expect(wallet.requests).toHaveLength(0);
+  await stepPicture();
+  await approval.getByRole('button', { name: 'Decline', exact: true }).click();
+  await expect(sheet.getByTestId('venue-route-declined')).toBeVisible();
+  expect(wallet.requests).toHaveLength(0);
+  expect(await approvalOf(v.b, owner, builder.address)).toBe('0');
   expect(await openOrders(v.b, owner)).toEqual([]);
 });
 

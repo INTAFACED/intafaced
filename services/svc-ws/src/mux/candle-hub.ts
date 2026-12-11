@@ -306,8 +306,7 @@ export class CandleHub {
     this.#subscriptions.delete(sub);
     try {
       sub.sink.close(code, reason);
-    } catch {
-    }
+    } catch {}
     this.#forgetIdleKey(sub.marketId, sub.interval);
   }
 }

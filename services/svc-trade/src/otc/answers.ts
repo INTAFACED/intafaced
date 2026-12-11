@@ -15,19 +15,12 @@ import {
 type Answer<F extends (...args: never[]) => unknown> = Awaited<ReturnType<F>>;
 
 answerKeys<ReturnType<OtcDeskService['deskStatus']>>()(otcDeskStatusAnswer);
-
 answerKeys<ReturnType<typeof listOtcMakers>>()(otcMakersAnswer);
-
 answerKeys<Answer<OtcDeskService['accept']>>()(otcAcceptAnswer);
-
 answerKeys<Answer<OtcDeskService['settle']>>()(otcSettleAnswer);
-
 answerKeys<ReturnType<OtcDeskService['convertBoundsStatus']>>()(otcConvertBoundsAnswer);
-
 answerKeys<Answer<OtcDeskService['convertQuote']>>()(otcConvertQuoteAnswer);
-
 answerKeys<Answer<OtcDeskService['rfqGet']>>()(firmRfqAnswer);
 answerKeys<Answer<OtcDeskService['rfqAccept']>>()(firmRfqAnswer);
 answerKeys<Answer<OtcDeskService['rfqExpire']>>()(firmRfqAnswer);
-
 answerKeys<Answer<OtcDeskService['rfqQuote']>>()(rfqQuoteAnswer);

@@ -3,19 +3,17 @@ import { Button } from '@intafaced/ui/lit';
 import { DecimalInput, Dialog } from '@intafaced/ui/lit/templates';
 import { StepUpConfirm } from '../../../money';
 import { displayAmount } from '../../../../shared/money';
-import type { createRoomApi, GridBot, GridWithdrawal } from './api';
+import type { GridBot, GridWithdrawal, RoomApi } from './api';
 import { roomCopy } from './copy';
-import type { Failure } from './guard';
+import { type Failure, newRequestKey } from './guard';
 import { KeyValue } from './kit';
 import { AccountBadge, RefusalNote } from './parts';
 
-const newRequestKey = () => `withdraw-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
-
-export function GridWithdraw({ bot, api, onDone }: { bot: GridBot; api: ReturnType<typeof createRoomApi>; onDone: () => void }) {
+export function GridWithdraw({ bot, api, onDone }: { bot: GridBot; api: RoomApi; onDone: () => void }) {
   const { t } = roomCopy.useCopy();
   const [open, setOpen] = useState(false);
   const [amount, setAmount] = useState('');
-  const [requestId, setRequestId] = useState(newRequestKey);
+  const [requestId, setRequestId] = useState(() => newRequestKey('withdraw'));
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<Failure | null>(null);
   const [receipt, setReceipt] = useState<GridWithdrawal | null>(null);
@@ -24,7 +22,7 @@ export function GridWithdraw({ bot, api, onDone }: { bot: GridBot; api: ReturnTy
 
   const reset = () => {
     setAmount('');
-    setRequestId(newRequestKey());
+    setRequestId(newRequestKey('withdraw'));
     setFailure(null);
     setReceipt(null);
     setConfirmFor(null);
@@ -43,7 +41,7 @@ export function GridWithdraw({ bot, api, onDone }: { bot: GridBot; api: ReturnTy
     }
     setFailure(result);
     setConfirmFor(null);
-    if (result.reason !== 'uncertain') setRequestId(newRequestKey());
+    if (result.reason !== 'uncertain') setRequestId(newRequestKey('withdraw'));
   }
 
   return (

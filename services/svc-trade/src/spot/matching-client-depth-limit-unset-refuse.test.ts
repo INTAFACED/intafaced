@@ -1,14 +1,3 @@
-/**
- * Unit card — matching-client depth limit unset refuse (no invented 1)
- *
- * 1. Promise: omitted depth limit does not hit matching as ?limit=1.
- *    Owner/ticker may pass 1 explicitly (BBO).
- * 2. Break: `depth(..., limit = 1)` dressed BBO as a chosen window.
- * 3. Done bar: no `limit = 1`; unset/null throw; explicit 1 fetches ?limit=1.
- * 4. Class N
- * 5. Paths: matching-client.ts publishedMatchingDepthLimit + createMatchingClient.depth
- * 6. RED: omitting limit fetches matching with limit=1
- */
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createMatchingClient, MatchingNoBookError, publishedMatchingDepthLimit } from './matching-client.js';
 

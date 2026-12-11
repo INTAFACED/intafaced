@@ -20,32 +20,14 @@ function read(key: string): { pending: Marker | null; blocked: boolean; storage:
   }
 }
 
-function clearIfSame(storage: Pick<Storage, 'getItem' | 'removeItem'>, key: string, expected: Marker): boolean {
-  try {
-    const wire = storage.getItem(key);
-    if (!wire) return false;
-    const parsed = markerSchema.safeParse(JSON.parse(wire));
-    if (!parsed.success) return false;
-    const stored = parsed.data;
-    if (
-      stored.kind !== expected.kind ||
-      stored.id !== expected.id ||
-      stored.startedAt !== expected.startedAt ||
-      stored.operation !== expected.operation
-    )
-      return false;
-    storage.removeItem(key);
-    return true;
-  } catch {
-    return false;
-  }
-}
+export const newRequestKey = (prefix: string) => `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
 
 export function algoServiceId(userId: string | null, pending: Marker): string {
   return pending.operation ? pending.id : `algo-${(userId ?? '').slice(0, 8)}-${pending.id}`;
 }
 
-const storageFailure: Failure = { ok: false, reason: 'error', message: '', code: 'device.storage_unavailable' };
+export const failed = (code: string): Failure => ({ ok: false, reason: 'error', message: '', code });
+const storageFailure = failed('device.storage_unavailable');
 
 export function useWriteGuard() {
   const { userId, session } = useSession();
@@ -64,17 +46,19 @@ export function useWriteGuard() {
     try {
       localStorage.removeItem(key);
       window.dispatchEvent(new Event('trade-pending-change'));
-    } catch {
-    }
+    } catch {}
     setState(read(key));
   }, [key]);
 
   const settle = useCallback(
     (expected: Marker) => {
       try {
-        if (clearIfSame(localStorage, key, expected)) window.dispatchEvent(new Event('trade-pending-change'));
-      } catch {
-      }
+        const stored = markerSchema.safeParse(JSON.parse(localStorage.getItem(key) || 'null'));
+        if (stored.success && (['kind', 'id', 'startedAt', 'operation'] as const).every((k) => stored.data[k] === expected[k])) {
+          localStorage.removeItem(key);
+          window.dispatchEvent(new Event('trade-pending-change'));
+        }
+      } catch {}
       setState(read(key));
     },
     [key],

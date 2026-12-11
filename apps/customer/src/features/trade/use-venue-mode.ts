@@ -5,22 +5,11 @@ import { keyOf } from '../../shared/resource-key';
 import { useSession } from '../session';
 import { venueApi, type VenueStatus } from './venue-api';
 
-/**
- * Venue mode (B1): the desks trade on the customer's own venue account only when svc-trade's `/api/v1/venue/status` says
- * the user-venue door is on. Anything else (off, signed out, a route that is not there, an unwired service, an answer
- * that does not parse) settles to `off`: today's own-book desks and risk controls. On a transient unreachable failure
- * (timeout or 5xx, excluding `edge.upstream_unwired`), the hook retries over a back-off schedule (1 s, 2 s, 4 s, 8 s, 15 s,
- * then every 15 s for as long as the failure lasts) and stays `checking`, marked `retrying`, so a slow read never opens a
- * house desk and the desk opens the moment the service answers, with no reload. Across a `reload()` from `on`,
- * it stays `on` on its last status while retrying, marked `retrying` so the room says it is reconnecting
- * (`VenueReconnecting`). `skip` asks nothing and answers `off`.
- */
 export type VenueMode =
   | { mode: 'off' }
   | { mode: 'checking'; retrying?: true }
   | { mode: 'on'; status: Exclude<VenueStatus, { enabled: false }>; reload: () => void; retrying?: true };
 
-/** Back-off between retries of a transient `unreachable` status read (timeout or 5xx); the last delay repeats. */
 const RETRY_DELAYS_MS = [1_000, 2_000, 4_000, 8_000, 15_000] as const;
 
 const isTransient = (result: ApiResult<VenueStatus>): boolean =>
@@ -32,8 +21,6 @@ export function useVenueMode(skip = false): VenueMode {
   const [state, setState] = useState<{ key: string; read: string; status: VenueStatus | null; retrying?: true } | null>(null);
   const [revision, setRevision] = useState(0);
   const key = `${userId ?? ''}:${revision}`;
-  // The status is read again for each key, each api client (a renewed sign-in) and each time asking turns back on; the
-  // read stops once it is answered.
   const active = Boolean(userId) && !skip;
   const [asking, setAsking] = useState({ active, round: 0 });
   if (asking.active !== active) setAsking({ active, round: active ? asking.round + 1 : asking.round });

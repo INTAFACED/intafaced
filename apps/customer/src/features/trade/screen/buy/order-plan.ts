@@ -52,10 +52,7 @@ export function marketFor(coin: CoinOption, payer?: string | null): MarketRow | 
 export type Unit = 'quote' | 'base';
 
 export type PlanProblem =
-  | { kind: 'empty' }
-  | { kind: 'noPrice' }
-  | { kind: 'notOnLot'; step: string }
-  | { kind: 'tooSmall'; min: string; asset: string };
+  { kind: 'empty' } | { kind: 'noPrice' } | { kind: 'notOnLot'; step: string } | { kind: 'tooSmall'; min: string; asset: string };
 
 export type OrderPlan = { ok: true; base: string; baseScaled: Scaled; notional: string | null } | { ok: false; problem: PlanProblem };
 

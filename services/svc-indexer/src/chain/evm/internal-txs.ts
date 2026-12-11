@@ -191,7 +191,7 @@ function internalFromCallTracer(traces: unknown, txHashes: readonly string[]): C
     if (hash !== txHashes[index]) throw new Malformed('trace order');
     if (error !== undefined && error !== null) throw new Declined('trace error');
     if (!result || typeof result !== 'object') throw new Malformed('trace result');
-    // External: Walked with a stack, not recursion: the EVM allows 1024 nested calls.
+    // External: the EVM allows 1024 nested calls.
     const stack: Array<{ frame: CallFrame; path: number[] }> = [{ frame: result as CallFrame, path: [] }];
     while (stack.length > 0) {
       const { frame, path } = stack.pop() as { frame: CallFrame; path: number[] };

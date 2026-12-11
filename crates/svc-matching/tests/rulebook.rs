@@ -48,7 +48,6 @@ const CONFIRM: &str = "44444444-4444-4444-8444-444444444444";
 const DAY: i64 = 86_400_000;
 
 thread_local! {
-    /// The engine's clock: each test runs on its own thread, and moves its own time.
     static NOW: Cell<i64> = Cell::new(v8_date_parse("2026-11-06T12:00:00.000Z").unwrap());
 }
 
@@ -60,7 +59,6 @@ fn advance(ms: i64) {
     NOW.with(|n| n.set(n.get() + ms));
 }
 
-/// `counting(stubApprovalConsumer(approver, OPERATOR))`.
 struct Counting {
     inner: Stub,
     calls: Arc<AtomicUsize>,
@@ -154,7 +152,6 @@ fn edge_headers() -> Vec<(String, String)> {
     ]
 }
 
-/// The status and the body read back.
 fn send(
     m: &Mounted,
     method: &str,
@@ -206,7 +203,6 @@ fn with(mut s: Vec<(String, Json)>, id: &str, body: &str) -> Vec<(String, Json)>
     s
 }
 
-/// A body: its fields in order.
 fn body(fields: Vec<(&str, Json)>) -> Json {
     Json::Object(fields.into_iter().map(|(k, v)| (k.to_owned(), v)).collect())
 }
@@ -218,7 +214,6 @@ fn draft(version: &str, s: Vec<(String, Json)>) -> Vec<(&'static str, Json)> {
     ]
 }
 
-/// `publish(app, body)`: `{ approvalId: 'appr-1', operationId: 'op-1', ...body }`.
 fn publish(m: &Mounted, fields: Vec<(&'static str, Json)>) -> (u16, Json) {
     let mut all: Vec<(&str, Json)> = vec![
         ("approvalId", Json::str("appr-1")),
@@ -268,8 +263,6 @@ fn text(j: &Json, k: &str) -> String {
         other => panic!("{k}: {other:?}"),
     }
 }
-
-// GET /rulebook
 
 #[test]
 fn no_versions_unpublished_with_its_code_and_no_text_and_no_auth_needed() {
@@ -451,7 +444,6 @@ fn an_edit_of_a_published_version_refuses_before_any_approval_is_spent_and_a_ret
     assert_eq!(code(&e), RULEBOOK_IMMUTABLE);
     let c = check(&m, draft("TEST-v1", changed));
     assert_eq!(code(&c), RULEBOOK_IMMUTABLE);
-    // The same text again needs no new request either: check refuses it rather than file a no-op approval.
     let same = check(&m, draft("TEST-v1", sections("TEST-v1", None)));
     assert_eq!(s(&same, "accepted"), &Json::Bool(false));
     assert_eq!(code(&same), RULEBOOK_IMMUTABLE);
@@ -490,7 +482,6 @@ fn a_later_publish_replaces_an_earlier_scheduled_one_and_the_schedule_never_take
     );
     v2.push(("effectiveAt", Json::str(next_week)));
     publish(&m, v2);
-    // A correction published now replaces both: v2's date arriving must not bring v2 back.
     let v3 = with(
         with(sections("TEST-v1", None), "fees", "TEST v2 fees."),
         "matching",
@@ -578,8 +569,6 @@ fn survives_a_restart_on_the_file_journal_the_record_decodes_back_to_the_same_te
     std::fs::remove_dir_all(&dir).unwrap();
 }
 
-// engine/rulebook-refuse.test.ts: the gates
-
 fn cmd(operator: Option<&str>) -> Cmd {
     Cmd {
         operator_id: operator.map(str::to_owned),
@@ -662,7 +651,6 @@ fn blank_evidence_and_blank_evidence_refs_are_not_evidence_and_one_padded_ref_is
         ..cmd(Some("ops-1"))
     };
     assert!(refuse::emergency_gate(&padded).is_ok());
-    // A ref that is not a string is not evidence.
     let numeric = Cmd {
         evidence_refs: Some(vec![Json::int(7), Json::Bool(true)]),
         ..cmd(Some("ops-1"))
@@ -690,8 +678,6 @@ fn a_missing_or_blank_operator_is_missing_operator_before_the_evidence_or_the_po
         );
     }
 }
-
-// The approval a door spends (`consumeVenueKill`)
 
 struct Answer(Result<Consumed, Refused>);
 
@@ -770,7 +756,6 @@ fn each_refusal_of_the_approval_in_the_typescripts_order() {
         spend_with(&Answer(Ok(good.clone())), &operators(), Some("  ")),
         Err(Denied::Refused { .. })
     ));
-    // No approval ids.
     let no_ids = approval::spend(
         &Answer(Ok(good.clone())),
         &operators(),

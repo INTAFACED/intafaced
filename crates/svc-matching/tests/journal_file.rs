@@ -106,8 +106,6 @@ fn decode_refuses_a_corrupt_line_in_the_middle() {
     ));
 }
 
-// ── FileJournal boot from a truncated file ───────────────────────────────────────────────────────────────────────
-
 #[test]
 fn opens_and_reads_past_a_partial_tail_without_dying() {
     let dir = temp_dir("matching-journal-");
@@ -119,8 +117,6 @@ fn opens_and_reads_past_a_partial_tail_without_dying() {
     journal.close().unwrap();
 }
 
-/// A torn last line skipped by decode but left on disk would glue the next durable append onto the partial bytes, so a
-/// later boot drops a real record or refuses as mid-file corruption.
 #[test]
 fn rewrites_a_clean_file_so_appends_after_a_truncated_boot_stay_bootable() {
     let dir = temp_dir("matching-journal-");
@@ -152,8 +148,6 @@ fn rewrites_a_clean_file_so_appends_after_a_truncated_boot_stay_bootable() {
     j2.close().unwrap();
 }
 
-/// #9577: a journal already exactly its durable records is not written again at open, so a start costs a read, not a
-/// rewrite of the whole history.
 #[test]
 fn opening_a_clean_journal_leaves_its_file_in_place() {
     use std::os::unix::fs::MetadataExt as _;
@@ -183,9 +177,6 @@ fn opening_a_clean_journal_leaves_its_file_in_place() {
     );
 }
 
-/// #9577: the journal keeps no record in memory, so the process does not grow with the history. A 60,000-record
-/// journal (about 14 MB) is opened and appended to in a child process, whose peak resident set may grow by no more
-/// than a quarter of the file's size: holding the records, or even the file's bytes, would take more than all of it.
 #[test]
 #[cfg(target_os = "linux")]
 fn opening_a_long_journal_holds_none_of_its_records_in_memory() {
@@ -263,15 +254,12 @@ fn a_record_encode_refuses_is_not_written_or_admitted() {
     );
 }
 
-// ── The RLIMIT_FSIZE children ────────────────────────────────────────────────────────────────────────────────────
-
 const LAUNCHER: &str = "import os, resource, sys
 limit = int(sys.argv[1])
 soft, hard = resource.getrlimit(resource.RLIMIT_FSIZE)
 resource.setrlimit(resource.RLIMIT_FSIZE, (limit, hard))
 os.execv(sys.argv[2], sys.argv[2:])";
 
-/// This test binary, run again as one child: `JOURNAL_CHILD` names which.
 fn child_command(child: &str, limit: Option<u64>) -> Command {
     let exe = std::env::current_exe().unwrap();
     let mut cmd = match limit {
@@ -283,7 +271,6 @@ fn child_command(child: &str, limit: Option<u64>) -> Command {
         None => Command::new(&exe),
     };
     cmd.args([
-        // Its full name in the test binary, `journal_file::journal_child` (tests/it.rs), for `--exact`.
         concat!(module_path!(), "::journal_child")
             .split_once("::")
             .map_or("journal_child", |(_, name)| name),
@@ -311,7 +298,6 @@ fn publish(barrier: &Path, name: &str, data: &[u8]) {
     fs::rename(&tmp, barrier.join(name)).unwrap();
 }
 
-/// The children. Run alone it does nothing; run with `JOURNAL_CHILD` it is one of the TypeScript's three children.
 #[test]
 fn journal_child() {
     let Ok(child) = std::env::var("JOURNAL_CHILD") else {
@@ -319,7 +305,6 @@ fn journal_child() {
     };
     let path = PathBuf::from(std::env::var("JOURNAL_PATH").unwrap());
     match child.as_str() {
-        // journal-short-write-child.ts: one append under the limit, and whether it was admitted.
         "short-write" => {
             let command =
                 JournalCommand(json::parse(&std::env::var("JOURNAL_COMMAND").unwrap()).unwrap());
@@ -335,7 +320,6 @@ fn journal_child() {
             fs::write(std::env::var("JOURNAL_STATUS").unwrap(), status.compact()).unwrap();
             journal.close().unwrap();
         }
-        // journal-rewrite-fault-child.ts: an open whose clean rewrite cannot fit under the limit.
         "rewrite-fault" => {
             let (opened, message) = match FileJournal::open(&path) {
                 Ok(mut journal) => {
@@ -350,7 +334,6 @@ fn journal_child() {
             ]);
             fs::write(std::env::var("JOURNAL_STATUS").unwrap(), status.compact()).unwrap();
         }
-        // journal-lock-recover-child.ts: one dead-lock recoverer.
         "recover" => {
             let barrier =
                 PathBuf::from(std::env::var("MATCHING_JOURNAL_LOCK_RECOVER_BARRIER").unwrap());
@@ -384,10 +367,7 @@ fn journal_child() {
                 );
             }
         }
-        // #9577: open a long journal and append to it, and report the process's peak memory before and after.
         "memory" => {
-            // Run every path the measure takes once first, on a small journal, so the code pages it first touches
-            // are not counted as the open's memory.
             let warm = path.with_extension("warm.ndjson");
             for _ in 0..2 {
                 let mut journal = FileJournal::open(&warm).unwrap();
@@ -415,7 +395,6 @@ fn journal_child() {
     }
 }
 
-/// This process's peak resident set, in KiB (`VmHWM`).
 fn peak_kib() -> i64 {
     let status = fs::read_to_string("/proc/self/status").unwrap();
     let line = status
@@ -457,8 +436,6 @@ fn truncates_a_short_write_back_to_the_previous_complete_prefix() {
     setup.close().unwrap();
     let prefix = fs::read(&path).unwrap();
 
-    // A new appending descriptor may write up to RLIMIT_FSIZE bytes in one call, so the limited line has to be longer
-    // than that cap, and the cap still has to fit the prefix's rewrite, the lock file and the status file.
     let long = cancel(
         &format!("2026-01-01T00:00:04.000Z{}", "x".repeat(2000)),
         "00000000-0000-4000-8000-000000000005",
@@ -536,7 +513,6 @@ fn leaves_the_live_journal_untouched_when_the_replacement_write_is_not_durable()
     setup.append(&command).unwrap();
     let admitted = setup.len();
     setup.close().unwrap();
-    // A torn tail, so the open must rewrite: a clean journal is left in place (#9577).
     let mut torn = fs::read(&path).unwrap();
     torn.extend_from_slice(PARTIAL_TAIL.as_bytes());
     fs::write(&path, &torn).unwrap();
@@ -574,8 +550,6 @@ fn leaves_the_live_journal_untouched_when_the_replacement_write_is_not_durable()
     }
     journal.close().unwrap();
 }
-
-// ── FileJournal exclusive writer lock ────────────────────────────────────────────────────────────────────────────
 
 fn lock_of(path: &Path) -> PathBuf {
     let mut lock = path.as_os_str().to_owned();
@@ -655,7 +629,6 @@ fn releases_only_the_lock_nonce_this_process_still_holds() {
 fn a_live_writer_of_another_process_is_never_stolen() {
     let dir = temp_dir("matching-journal-live-");
     let path = dir.join("engine.ndjson");
-    // pid 1 is always live and never this test.
     let lock = "1\nsomeone-elses\n";
     fs::write(lock_of(&path), lock).unwrap();
     let refused = FileJournal::open(&path).unwrap_err();

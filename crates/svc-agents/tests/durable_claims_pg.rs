@@ -278,7 +278,7 @@ fn populated_old_public_upgrade_preserves_data_and_guards_down_and_roundtrips() 
     assert_eq!(db.count("SELECT count(*) FROM agents.__migrations"), 0);
     let mut roundtrip_up = Vec::new();
     svc_agents::migrate::run(&db.url, false, &mut roundtrip_up).unwrap();
-    assert_eq!(db.count("SELECT count(*) FROM agents.__migrations"), 47);
+    assert_eq!(db.count("SELECT count(*) FROM agents.__migrations"), 48);
 }
 
 #[test]

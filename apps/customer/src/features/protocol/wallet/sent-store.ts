@@ -43,6 +43,5 @@ export function recordSent(chainId: number, address: string, record: SentRecord)
   try {
     const next = [record, ...readSent(chainId, address).filter((entry) => entry.hash.toLowerCase() !== record.hash.toLowerCase())];
     store()?.setItem(keyFor(chainId, address), JSON.stringify(next.slice(0, LIMIT)));
-  } catch {
-  }
+  } catch {}
 }
