@@ -1,4 +1,5 @@
 import type { Sql } from 'postgres';
+import type { Queryable } from '@intafaced/db';
 import { formatAmount, mul, parseAmount, type Amount } from '@intafaced/ledger-client';
 import { TradeError } from '../spot/types.js';
 import { exactDecimal, exactInteger, TradeOpsError } from './common.js';
@@ -258,6 +259,22 @@ function priceBandFor(collar: string, touch: Touch, tickSize: Amount): { readonl
   return { low, high };
 }
 
+export async function assertMarketOpenOrders(
+  db: Queryable,
+  input: { readonly cap: string; readonly marketId: string; readonly userId: string; readonly exceptOrderId?: string },
+): Promise<void> {
+  const [row] = await db<Array<{ n: string }>>`
+    SELECT count(*)::text AS n FROM trade.orders
+     WHERE market_id = ${input.marketId} AND user_id = ${input.userId} AND status IN ('open', 'pending')
+       AND id IS DISTINCT FROM ${input.exceptOrderId ?? null}::uuid`;
+  const open = row?.n ?? '0';
+  if (BigInt(open) < BigInt(input.cap)) return;
+  throw new TradeError(`${open} orders are open on this market and the open-order cap is ${input.cap}`, 'trade.operator_throttle', {
+    cap: input.cap,
+    open,
+  });
+}
+
 export async function assertOperatorRiskOnPlace(
   sql: Sql,
   market: { readonly id: string; readonly tickSize: Amount },
@@ -319,17 +336,7 @@ export async function assertOperatorRiskOnPlace(
     }
   }
   if (limits.throttle != null && input.rests) {
-    const [row] = await sql<Array<{ n: string }>>`
-      SELECT count(*)::text AS n FROM trade.orders
-       WHERE market_id = ${market.id} AND user_id = ${userId} AND status IN ('open', 'pending')`;
-    const open = row?.n ?? '0';
-    if (BigInt(open) >= BigInt(limits.throttle)) {
-      throw new TradeError(
-        `${open} orders are open on this market and the open-order cap is ${limits.throttle}`,
-        'trade.operator_throttle',
-        { cap: limits.throttle, open },
-      );
-    }
+    await assertMarketOpenOrders(sql, { cap: limits.throttle, marketId: market.id, userId });
   }
   if (limits.circuitBreaker != null) {
     throw new TradeError(

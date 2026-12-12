@@ -2,7 +2,20 @@ import { randomUUID } from 'node:crypto';
 import type { z } from 'zod';
 import { getAddress } from 'viem';
 import type { EventBus } from '@intafaced/events';
-import { add, compare, div, formatAmount, max, min, mul, parseAmount, sub, ZERO, type Amount } from '@intafaced/ledger-client/money';
+import {
+  add,
+  compare,
+  DECIMALS,
+  div,
+  formatAmount,
+  max,
+  min,
+  mul,
+  parseAmount,
+  sub,
+  ZERO,
+  type Amount,
+} from '@intafaced/ledger-client/money';
 import type { Principal } from '@intafaced/auth';
 import type { profitLockViewSchema } from '@intafaced/contracts/trade-profit-lock-procedures';
 import { isTestVenue, VenueRefusalError, type MaybeKnown, type UserVenue, type UserVenueAccount } from '@intafaced/venue-contracts';
@@ -16,7 +29,6 @@ const ADDRESS_RE = /^0x[0-9a-fA-F]{40}$/;
 const HUNDRED = parseAmount('100');
 const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
 const PROFIT_LOCK_ASSET = 'USDC';
-const ASSET_DECIMALS = 6;
 
 export type ProfitLockErrorCode =
   | 'trade.profit_lock_unavailable'
@@ -67,10 +79,9 @@ function realisedSince(fills: readonly { readonly realisedPnl: Amount | null; re
   return total;
 }
 
-export function shareOf(profit: Amount, share: Amount): Amount {
+export function shareOf(profit: Amount, share: Amount, withdrawalDecimals: number | undefined): Amount {
   const exact = div(mul(profit, share, 'floor'), HUNDRED, 'floor');
-  const unit = parseAmount(`0.${'0'.repeat(ASSET_DECIMALS - 1)}1`);
-  return exact - (exact % unit);
+  return withdrawalDecimals === undefined ? exact : exact - (exact % 10n ** BigInt(DECIMALS - withdrawalDecimals));
 }
 
 export function filledIn(amount: Amount, free: Amount, fee: MaybeKnown<Amount>): { amount: Amount; cut: boolean; withdrawable: Amount } {
@@ -292,12 +303,15 @@ export class VenueProfitLocks {
     const week = await this.week(lock, at);
     if (await this.deps.store.offer(lock.id, week)) return false;
     const { profit } = await this.profit(venue, lock, week);
-    return (await this.claim(lock, { week, profit, at })) !== null;
+    return (await this.claim(lock, { venue, week, profit, at })) !== null;
   }
 
-  private async claim(lock: ProfitLock, { week, profit, at }: { week: Date; profit: Amount; at: Date }): Promise<ProfitLockOffer | null> {
+  private async claim(
+    lock: ProfitLock,
+    { venue, week, profit, at }: { venue: UserVenue; week: Date; profit: Amount; at: Date },
+  ): Promise<ProfitLockOffer | null> {
     if (compare(profit, lock.target) < 0) return null;
-    const amount = shareOf(profit, lock.share);
+    const amount = shareOf(profit, lock.share, venue.venue.withdrawalDecimals);
     if (compare(amount, ZERO) <= 0) return null;
     return this.deps.store.claimOffer({
       offerKey: profitLockOfferKey(lock, week),
@@ -387,7 +401,7 @@ export class VenueProfitLocks {
         withdrawal: null,
       };
     }
-    const offer = (await this.deps.store.offer(lock.id, week)) ?? (await this.claim(lock, { week, profit: read.profit, at }));
+    const offer = (await this.deps.store.offer(lock.id, week)) ?? (await this.claim(lock, { venue, week, profit: read.profit, at }));
     if (offer && offer.publishedAt === null) void this.publishPending().catch(() => undefined);
     const nonce = offer ? await this.signedNonce(principal.userId, offer) : null;
     const state = nonce !== null ? ('signed' as const) : (offer?.state ?? 'ready');

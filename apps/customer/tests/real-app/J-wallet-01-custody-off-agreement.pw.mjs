@@ -102,8 +102,8 @@ async function expectLaunchFeesOnly(page) {
   const venueFees = page.locator('[data-fees="venue"]');
   await expect(venueFees).toBeVisible({ timeout: 30_000 });
   await expect(venueFees.locator('[data-fees="venue-tiers"]')).toBeVisible();
-  await expect(venueFees.locator('[data-fees="venue-markets"]')).toBeVisible();
-  await expect(venueFees.locator('[data-fees="withdrawal"]')).toBeVisible();
+  await expect(page.locator('[data-fees="venue-markets"]')).toBeVisible();
+  await expect(page.locator('[data-fees="withdrawal"]')).toBeVisible();
   await expect(page.locator('[data-fees="own-book-off"]')).toBeVisible();
   await expect(page.locator('[data-pair-group]')).toHaveCount(0);
   await expect(page.locator('[data-fees="network"]')).toHaveCount(0);

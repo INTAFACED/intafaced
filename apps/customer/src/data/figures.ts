@@ -58,8 +58,15 @@ export const pricePlaces = (value: Maybe): number => {
 };
 export const num = {
   money: (value: Maybe) => read(value, (v) => dollars(v, false)),
+  cents: (value: Maybe) =>
+    read(value, (v) => {
+      const cut = roundScaled(abs(v), 2);
+      const small = cut === 0n && v !== 0n;
+      return `${sign(v, false)}${small ? '<' : ''}${digits(small ? CENT : cut, 2, 2)}`;
+    }),
   moneyChange: (value: Maybe, ratio?: Maybe) =>
     read(value, (v) => `${dollars(v, true)}${dec(ratio) === null ? '' : ` (${num.percent(ratio)})`}`),
+  moneyExact: (value: Maybe) => read(value, (v) => `${sign(v, false)}$${digits(abs(v), PRICE_PLACES, ALL)}`),
   price: (value: Maybe) => read(value, (v) => `${sign(v, false)}${priced(v)}`),
   priceUsd: (value: Maybe) => read(value, (v) => `${sign(v, false)}$${priced(v)}`),
   tickUsd: (value: Maybe) =>

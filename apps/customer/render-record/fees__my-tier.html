@@ -16,7 +16,7 @@
 <nav aria-label="Main navigation">
 <a href="/home">Home</a>
 <a href="/money">Money</a>
-<a href="/uc/account">Account</a>
+<a href="/uc/account" aria-current="page">Account</a>
 </nav>
 <span class="app-topbar-l__space">
 </span>
@@ -50,40 +50,290 @@
 </div>
 </header>
 <header class="app-topbar-p">
+<a class="app-iconkey" href="/uc/account" aria-label="Back to Account">
+<svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="m14.5 6-6 6 6 6">
+</path>
+</svg>
+</a>
+<h1 class="app-title">Fees</h1>
 </header>
 <main id="main" tabindex="-1" class="app-main app-main--host">
 <div class="app-room">
 <div class="public-shell">
 <div>
-<div data-room="my-tier">
-<div class="lt-room" data-template="reading" data-state="ready" data-mode="simple">
-<header class="lt-title-row">
-<div>
-<h1 class="lt-title">My fee tier</h1>
-<p class="lt-description">The tier your orders are charged at, the trading volume counted toward the next one, and what does not count.</p>
+<div data-system="app" class="app-shell app-scope" aria-label="Fees">
+<div data-room="fees">
+<div class="app-tools" aria-label="Fees">
+<div class="app-c12 app-pagehead app-only-l">
+<h1 class="app-title">Fees</h1>
+<span class="app-label app-t2">What you pay to trade, your tier, and how to pay less.</span>
 </div>
-</header>
-<div class="lt-body">
-<div class="lt-grid lt-grid-reading-toc">
-<div class="lt-reading-main">
-<section class="lt-region" data-region="body" aria-label="Article">
-<p role="alert">Your fee tier did not load. <button type="button" class="lit-button" data-slot="button" data-variant="ghost" data-tone="quiet" data-size="md">Try again</button>
-</p>
-<section aria-labelledby="vip-apply-title" data-tier-page="vip-apply">
-<h2 id="vip-apply-title">Apply for a VIP tier</h2>
-<p>Trading at VIP level somewhere else? Send proof, such as a statement from another venue, and our compliance team reviews it. Your tier stays as it is until they decide.</p>
-<p role="alert">Your applications did not load. <button type="button" class="lt-link">Try again</button>
-</p>
+<div class="app-notice" role="status">
+<span class="app-notice__lead">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M19.5 12a7.5 7.5 0 1 1-2.2-5.3M19.5 4.5v4h-4">
+</path>
+</svg>
+</span>
+<div class="app-notice__main">
+<div class="app-notice__name">The venue’s fees could not be read just now, so none is shown</div>
+<div class="app-notice__sub">Every order still shows its fee before you send it.</div>
+</div>
+<button type="button" class="app-key app-key--grey">Try again</button>
+</div>
+<section class="app-panel app-moneyhero app-feehero" aria-labelledby="fees-tier" data-tier-page="venue">
+<div>
+<div class="app-balance__label">
+<h2 id="fees-tier" class="app-label app-t2" tabindex="-1">Your tier</h2>
+</div>
+<p class="app-feehero__line">Trading on the venue is off here, so it reports no tier for you.</p>
+</div>
+<div class="app-feehero__where">
+</div>
+<div class="app-feehero__actions">
+<div class="app-moneyhero__keys app-only-p">
+<a class="app-key app-key--grey" href="/trade">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M7 3.5v17M17 3.5v17M5 7.5h4v8H5zM15 6h4v6.5h-4z">
+</path>
+</svg>Trade on the desk</a>
+<button type="button" class="app-key app-key--grey">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="m12 4 2.4 5 5.4.6-4 3.7 1.1 5.4L12 16l-4.9 2.7 1.1-5.4-4-3.7 5.4-.6z">
+</path>
+</svg>Apply for VIP</button>
+</div>
+<div class="app-only-l">
+<div class="app-actions" role="group" aria-label="Fee actions" data-count="4" style="--app-n: 4;">
+<button type="button" class="app-act">
+<span class="app-act__disc">
+<svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M5.5 4.5h13a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2v-11a2 2 0 0 1 2-2zM3.5 9h17M9.5 9v10.5">
+</path>
+</svg>
+</span>Open the desk</button>
+<button type="button" class="app-act">
+<span class="app-act__disc">
+<svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="m12 4 2.4 5 5.4.6-4 3.7 1.1 5.4L12 16l-4.9 2.7 1.1-5.4-4-3.7 5.4-.6z">
+</path>
+</svg>
+</span>Apply for VIP</button>
+<button type="button" class="app-act">
+<span class="app-act__disc">
+<svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M6.5 16v-5a5.5 5.5 0 0 1 11 0v5l1.5 2h-14zM10 20.5h4">
+</path>
+</svg>
+</span>Fee notices</button>
+<button type="button" class="app-act">
+<span class="app-act__disc">
+<svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="m8 8-4 4 4 4M16 8l4 4-4 4M13.5 5l-3 14">
+</path>
+</svg>
+</span>Fee API</button>
+</div>
+</div>
+</div>
 </section>
+<div class="app-tools__col" data-span="8">
+<div class="app-tools__col" data-fees="venue">
+<section class="app-panel" aria-labelledby="fees-cost">
+<div class="app-panel__head">
+<h2 class="app-head" id="fees-cost">What a trade costs<span class="app-panel__count">
+<span class="app-only-l">Each fee named</span>
+</span>
+</h2>
+<div class="app-chips" role="group" aria-label="Product">
+<button type="button" class="app-chip" aria-pressed="true">Perps</button>
+<button type="button" class="app-chip" aria-pressed="false">Spot</button>
+</div>
+</div>
+<div data-fees="venue-unread">
+<div class="app-fail" role="alert">
+<span class="app-fail__lead" aria-hidden="true">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M12 3.2a8.8 8.8 0 1 1 0 17.6 8.8 8.8 0 0 1 0-17.6zM12 7.5v5.5M12 16v.5">
+</path>
+</svg>
+</span>
+<span class="app-fail__main">
+<span class="app-fail__name">The venue’s fees could not be read just now</span>
+<span class="app-fail__sub">So none is shown. Orders still show their fee before you send.</span>
+</span>
+<button type="button" class="app-key app-key--grey">Try again</button>
+</div>
+</div>
 </section>
-<section class="lt-region" data-region="related" aria-label="Related">
-<p>
-<a class="lt-link lt-link-alone" href="/fees">See every rate on the fee schedule <span class="lt-arrow lt-arrow-go" aria-hidden="true">
+<section class="app-panel" aria-labelledby="fees-schedule">
+<div class="app-panel__head">
+<h2 class="app-head" id="fees-schedule">Fee schedule<span class="app-panel__count">
+<span class="app-only-l">The venue’s tiers</span>
+</span>
+</h2>
+</div>
+<div class="app-fail" role="alert">
+<span class="app-fail__lead" aria-hidden="true">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M12 3.2a8.8 8.8 0 1 1 0 17.6 8.8 8.8 0 0 1 0-17.6zM12 7.5v5.5M12 16v.5">
+</path>
+</svg>
+</span>
+<span class="app-fail__main">
+<span class="app-fail__name">The fee schedule did not load</span>
+<span class="app-fail__sub">Every order still shows its fee before you send it.</span>
+</span>
+<button type="button" class="app-key app-key--grey">Try again</button>
+</div>
+</section>
+</div>
+</div>
+<div class="app-tools__col" data-span="4">
+<div data-fees="paid">
+<section class="app-panel" aria-labelledby="fees-paid">
+<div class="app-panel__head">
+<h2 class="app-head" id="fees-paid">Paid in fees<span class="app-panel__count">30 days</span>
+</h2>
+</div>
+<div class="app-note">
+<span class="app-note__name">Trading on the venue is off here</span>
+<p>Nothing here is a zero.</p>
+</div>
+</section>
+</div>
+<section class="app-panel" aria-labelledby="fees-less">
+<div class="app-panel__head">
+<h2 class="app-head" id="fees-less">Pay less</h2>
+</div>
+<ul class="app-rows">
+<li>
+<a class="app-row" href="/trade/staking">
+<span class="app-row__lead">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M3 12h4l2.2-5.5 4.6 11 2.2-5.5h5">
+</path>
+</svg>
+</span>
+<span class="app-row__main">
+<span class="app-row__name">Stake on the venue</span>
+<span class="app-row__sub">The venue’s discount, apart from ours</span>
+</span>
+<span class="app-row__chev">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="m9.5 6 6 6-6 6">
+</path>
+</svg>
 </span>
 </a>
-</p>
+</li>
+<li>
+<button type="button" class="app-row">
+<span class="app-row__lead">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="m12 4 2.4 5 5.4.6-4 3.7 1.1 5.4L12 16l-4.9 2.7 1.1-5.4-4-3.7 5.4-.6z">
+</path>
+</svg>
+</span>
+<span class="app-row__main">
+<span class="app-row__name">Apply for a VIP tier</span>
+<span class="app-row__sub">Send proof from another venue</span>
+</span>
+<span class="app-row__chev">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="m9.5 6 6 6-6 6">
+</path>
+</svg>
+</span>
+</button>
+</li>
+<li>
+<div class="app-row app-row--plain">
+<span class="app-row__lead">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M18.5 5.5 5.5 18.5M7.5 5.2a2.3 2.3 0 1 1 0 4.6 2.3 2.3 0 0 1 0-4.6zM16.5 14.2a2.3 2.3 0 1 1 0 4.6 2.3 2.3 0 0 1 0-4.6z">
+</path>
+</svg>
+</span>
+<span class="app-row__main">
+<span class="app-row__name">Pay fees in IFC</span>
+<span class="app-row__sub">The venue takes its fee in the fill’s own coin</span>
+</span>
+<span class="app-label app-t2">Not at launch</span>
+</div>
+</li>
+</ul>
+</section>
+<div data-fees="withdrawal">
+<section class="app-panel" aria-labelledby="fees-other">
+<div class="app-panel__head">
+<h2 class="app-head" id="fees-other">Other fees</h2>
+</div>
+<ul class="app-rows">
+<li data-cell="withdrawal-none">
+<div class="app-row app-row--plain">
+<span class="app-row__main">
+<span class="app-row__name">The venue’s withdrawal fee</span>
+<span class="app-row__sub">Each withdrawal shows the fee the venue took</span>
+</span>
+<span class="app-label app-t2" data-testid="fee-figure">Not published</span>
+</div>
+</li>
+<li data-cell="withdrawal-network-fee" data-value="">
+<div class="app-row app-row--one app-row--plain">
+<span class="app-row__main">
+<span class="app-row__name">Network fee on withdrawals</span>
+</span>
+<span class="app-label app-t2" data-testid="fee-figure">Not published</span>
+</div>
+</li>
+<li data-cell="withdrawal-ours">
+<div class="app-row app-row--one app-row--plain">
+<span class="app-row__main">
+<span class="app-row__name">Our fee on a withdrawal</span>
+</span>
+<span class="app-label app-t2" data-testid="fee-figure">None</span>
+</div>
+</li>
+<li>
+<div class="app-row app-row--one app-row--plain">
+<span class="app-row__main">
+<span class="app-row__name">Our fee on a deposit</span>
+</span>
+<span class="app-label app-t2" data-testid="fee-figure">None</span>
+</div>
+</li>
+<li>
+<div class="app-row app-row--one app-row--plain">
+<span class="app-row__main">
+<span class="app-row__name">Funding on perps</span>
+</span>
+<span class="app-label app-t2" data-testid="fee-figure">Between traders, not us</span>
+</div>
+</li>
+</ul>
 </section>
 </div>
+</div>
+<div class="app-tools__col" data-span="12">
+<section class="app-panel">
+<div class="app-panel__head">
+<h2 class="app-head">My fee tier</h2>
+</div>
+<div class="app-fail" role="alert">
+<span class="app-fail__lead" aria-hidden="true">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M19.5 12a7.5 7.5 0 1 1-2.2-5.3M19.5 4.5v4h-4">
+</path>
+</svg>
+</span>
+<span class="app-fail__main">
+<span class="app-fail__name">Your fee tier did not load.</span>
+</span>
+<button type="button" class="app-key app-key--grey">Try again</button>
+</div>
+</section>
 </div>
 </div>
 </div>
@@ -125,7 +375,7 @@
 <path d="M3 5.5h18v14H3zM3 9.5h18M15.5 14.5h2">
 </path>
 </svg>Money</a>
-<a href="/uc/account">
+<a href="/uc/account" aria-current="page">
 <svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
 <path d="M12 4.7a3.8 3.8 0 1 1 0 7.6 3.8 3.8 0 0 1 0-7.6zM4.5 20c1.4-3.6 4.4-5.3 7.5-5.3s6.1 1.7 7.5 5.3">
 </path>

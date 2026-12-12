@@ -43,7 +43,7 @@ test('fails on a planted #A6D94E and a planted font-size: 14px, naming each line
 });
 
 // Catches: a first letter as a logo, a number written by the screen itself, or a market shown by its raw code on a customer
-// screen passing CI, as on the Home of 12 December (#15321). The owner's yes is project-state decision PR #4818.
+// screen passing CI, as on the Home of 12 December (#15321).
 const SCREEN = 'apps/customer/src/features/home/screen/HomeRail.tsx';
 test('fails on a hand-made logo, a hand-formatted number and a raw market code, naming the part to use', () => {
   const { status, out } = check(

@@ -321,7 +321,7 @@ function ResultHero({
               t('Sale fees unknown')
             ) : (
               <>
-                {t('Sale fees in result')} <Amount value={num.money(saleFees)} hidden={hidden} />
+                {t('Sale fees in result')} <Amount value={num.moneyExact(saleFees)} hidden={hidden} />
               </>
             )}
           </p>
@@ -956,7 +956,7 @@ function SaleFee({ sale, hidden, copy }: { sale: LotBookSale; hidden: boolean; c
       {fee.usd !== null ? (
         <span data-testid="money-note" className="app-t2">
           {' '}
-          <Amount value={num.money(fee.usd)} hidden={hidden} />
+          <Amount value={num.moneyExact(fee.usd)} hidden={hidden} />
         </span>
       ) : null}
     </span>

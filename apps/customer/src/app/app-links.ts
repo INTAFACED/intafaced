@@ -13,5 +13,6 @@ export function appTab(door: Door | undefined, path: string): AppTab | undefined
   if (door === 'Money' || door === 'Pay') return 'money';
   if (door === 'Trade') return 'trade';
   if (door === 'More') return 'account';
-  return findRoom(path.split(/[?#]/)[0] ?? path)?.area === 'person' ? 'account' : undefined;
+  const room = findRoom(path.split(/[?#]/)[0] ?? path);
+  return room?.area === 'person' || room?.path === '/fees' || room?.path === '/fees/my-tier' ? 'account' : undefined;
 }
