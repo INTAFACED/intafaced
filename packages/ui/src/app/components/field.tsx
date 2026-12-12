@@ -1,4 +1,4 @@
-import { useId, type InputHTMLAttributes, type ReactNode, type TextareaHTMLAttributes } from 'react';
+import { useId, type InputHTMLAttributes, type ReactNode, type Ref, type TextareaHTMLAttributes } from 'react';
 
 export const FIELD_INPUT = 'app-field__in';
 
@@ -83,6 +83,32 @@ export function TextAreaField({
         className={`${FIELD_INPUT} ${FIELD_INPUT}--tall`}
         aria-label={name}
         aria-describedby={describedBy(area['aria-describedby'], hint, hintId)}
+      />
+    </Field>
+  );
+}
+
+export function FileField({
+  label,
+  hint,
+  bad = false,
+  ref,
+  ...input
+}: { label: ReactNode; hint?: ReactNode; bad?: boolean; ref?: Ref<HTMLInputElement> } & Omit<
+  InputHTMLAttributes<HTMLInputElement>,
+  'className' | 'id' | 'type'
+>) {
+  const id = useId();
+  const hintId = `${id}-hint`;
+  return (
+    <Field label={label} htmlFor={id} hint={hint} hintId={hintId} bad={bad}>
+      <input
+        {...input}
+        ref={ref}
+        id={id}
+        type="file"
+        className={FIELD_INPUT}
+        aria-describedby={describedBy(input['aria-describedby'], hint, hintId)}
       />
     </Field>
   );

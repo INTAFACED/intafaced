@@ -319,3 +319,167 @@
   color: var(--app-text-3);
   cursor: not-allowed;
 }
+
+/* ── a support request: its head, the thread, the reply box (request.html) ── */
+.app-reqhead {
+  display: grid;
+  gap: var(--app-sp-2);
+  padding: var(--app-pad) var(--app-pad) var(--app-sp-3);
+}
+.app-reqhead__top {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--app-sp-3);
+}
+.app-reqhead__title {
+  flex: 1;
+  min-inline-size: 14ch;
+  margin: 0;
+  font-size: var(--app-t-title);
+  line-height: var(--app-lh-title);
+  font-weight: var(--app-w-title);
+  overflow-wrap: anywhere;
+}
+.app-reqhead__meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--app-sp-1) var(--app-sp-4);
+  margin: 0;
+  font-size: var(--app-t-label);
+  line-height: var(--app-lh-label);
+  color: var(--app-text-2);
+}
+.app-reqhead__meta b {
+  font-weight: var(--app-w-label);
+  color: var(--app-text-1);
+}
+.app-reqhead__help {
+  margin: 0;
+  font-size: var(--app-t-label);
+  line-height: var(--app-lh-label);
+  color: var(--app-text-2);
+}
+.app-thread {
+  list-style: none;
+  margin: 0;
+  padding: var(--app-sp-3) var(--app-pad) var(--app-pad);
+  display: grid;
+  gap: var(--app-sp-4);
+  border-block-start: var(--app-hairline) solid var(--app-line);
+}
+.app-msg {
+  display: grid;
+  gap: var(--app-sp-1);
+  max-inline-size: 88%;
+}
+.app-msg__who {
+  font-size: var(--app-t-label);
+  line-height: var(--app-lh-label);
+  color: var(--app-text-2);
+}
+.app-msg__who b {
+  font-weight: var(--app-w-body);
+  color: var(--app-text-1);
+}
+.app-msg__bubble {
+  margin: 0;
+  padding: var(--app-sp-3) var(--app-sp-4);
+  border-radius: var(--app-r-panel);
+  background: var(--app-e2);
+  box-shadow: var(--app-e2-depth);
+  font-size: var(--app-t-body);
+  line-height: var(--app-lh-body);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.app-msg--me {
+  justify-self: end;
+  justify-items: end;
+}
+.app-msg--me .app-msg__bubble {
+  background: var(--app-e1);
+  box-shadow: var(--app-e-sunk);
+}
+.app-sysline {
+  display: flex;
+  align-items: center;
+  gap: var(--app-sp-3);
+  font-size: var(--app-t-label);
+  line-height: var(--app-lh-label);
+  color: var(--app-text-3);
+}
+.app-sysline::before,
+.app-sysline::after {
+  content: '';
+  flex: 1;
+  block-size: var(--app-hairline);
+  background: var(--app-line);
+}
+.app-composer {
+  display: grid;
+  gap: var(--app-sp-2);
+  padding: var(--app-sp-3) var(--app-pad) var(--app-pad);
+  border-block-start: var(--app-hairline) solid var(--app-line);
+}
+.app-composer p {
+  margin: 0;
+  font-size: var(--app-t-label);
+  line-height: var(--app-lh-label);
+  color: var(--app-text-2);
+}
+.app-composer__bar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--app-sp-2);
+  justify-content: flex-end;
+}
+.app-composer__bar > p {
+  flex: 1;
+  min-inline-size: 16ch;
+}
+.app-composer textarea {
+  resize: vertical;
+}
+@media (min-width: 1024px) {
+  .app-reqhead {
+    padding: var(--app-sp-5) var(--app-sp-5) var(--app-sp-3);
+  }
+  .app-thread {
+    padding: var(--app-sp-4) var(--app-sp-5) var(--app-sp-5);
+  }
+  .app-composer {
+    padding: var(--app-sp-3) var(--app-sp-5) var(--app-sp-4);
+  }
+  .app-msg {
+    max-inline-size: 72%;
+  }
+}
+
+/* ── a request's side actions: close, rate, attach, each with its reason line ── */
+.app-reqacts {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: var(--app-sp-4);
+}
+.app-reqacts > li,
+.app-reqfiles {
+  display: grid;
+  gap: var(--app-sp-2);
+  justify-items: start;
+}
+.app-reqacts > li > .app-field,
+.app-reqacts > li > .app-fields {
+  justify-self: stretch;
+}
+.app-reqfiles ul {
+  margin: 0;
+  padding-inline-start: var(--app-sp-5);
+  display: grid;
+  gap: var(--app-sp-1);
+  font-size: var(--app-t-label);
+  line-height: var(--app-lh-label);
+}

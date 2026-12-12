@@ -1,13 +1,17 @@
-import { useState } from 'react';
-import { Button, Tag } from '@intafaced/ui/lit';
-import { TextAreaField } from '@intafaced/ui/lit/templates';
+import { useState, type ReactNode } from 'react';
+import { Col, DeadEnd, Fail, Grid, Key, Lines, Panel, Skel, StatusWord, TextAreaField, type Line } from '@intafaced/ui/app';
+import '@intafaced/ui/app/app.css';
+import '@intafaced/ui/app/parts.css';
+import '@intafaced/ui/app/parts-shared.css';
+import '@intafaced/ui/app/parts-wayin.css';
+import { Tag } from '@intafaced/ui/lit';
 import { usePreferences } from '../../shared/preferences';
-import { useResource } from '../../shared/resource';
+import { useResource, type Resource } from '../../shared/resource';
 import { stamp } from '../../shared/time';
 import { useApi, useSession } from '../session';
 import { t as copyText } from './copy';
 import { KitDetails, type KitAction } from './volt-action';
-import { EmptyNote, KitLimit, KitRead } from './volt-parts';
+import { EmptyNote, KitLimit } from './volt-parts';
 import { SupportEvents } from './SupportEvents';
 import { supportEventsCopy } from './support-events-copy';
 import { deskCopy } from './support-desk-copy';
@@ -44,6 +48,7 @@ function isTicketNotFound(failure: { code?: string; status?: number }): boolean 
 
 const CUSTOMER_KEY = { awaiting_reply: 'customerAwaiting', open: 'customerOpen', solved: 'customerSolved' } as const;
 const CUSTOMER_TONE = { awaiting_reply: 'accent', open: 'neutral', solved: 'up' } as const;
+const CUSTOMER_WORD = { awaiting_reply: 'live', open: 'plain', solved: 'done' } as const;
 
 export function CustomerStatusBadge({ row }: { row: Pick<Ticket, 'status' | 'customerStatus'> }) {
   const copy = deskCopy.useCopy();
@@ -55,19 +60,34 @@ export function CustomerStatusBadge({ row }: { row: Pick<Ticket, 'status' | 'cus
   );
 }
 
+function RequestStatusWord({ row, tested = false }: { row: Pick<Ticket, 'status' | 'customerStatus'>; tested?: boolean }) {
+  const copy = deskCopy.useCopy();
+  const shown = customerStatus(row);
+  return (
+    <span data-testid={tested ? 'support-status' : undefined} data-status={shown}>
+      <StatusWord tone={CUSTOMER_WORD[shown]}>{copy.t(CUSTOMER_KEY[shown])}</StatusWord>
+    </span>
+  );
+}
+
 export function RequestNotFound() {
   const copy = deskCopy.useCopy();
   return (
-    <EmptyNote
-      title={copy.t('badRequestTitle')}
-      action={
-        <a className="lt-button lt-button-secondary" href={SUPPORT_TICKETS_HREF}>
-          {copy.t('openMyRequests')}
-        </a>
-      }
-    >
-      {copy.t('badRequestBody')}
-    </EmptyNote>
+    <div data-room="support-request" data-system="app" className="app-shell app-scope">
+      <Panel label={copy.t('badRequestTitle')}>
+        <DeadEnd
+          title={copy.t('badRequestTitle')}
+          icon="alert"
+          keys={
+            <Key variant="grey" href={SUPPORT_TICKETS_HREF}>
+              {copy.t('openMyRequests')}
+            </Key>
+          }
+        >
+          <p>{copy.t('badRequestBody')}</p>
+        </DeadEnd>
+      </Panel>
+    </div>
   );
 }
 
@@ -87,14 +107,43 @@ export function SupportAddressUnknown() {
   );
 }
 
-function propertyRows(props: MyTicketProperties | null, t: ReturnType<typeof deskCopy.useCopy>['t'], failed = false): [string, string][] {
-  if (failed) return [[t('propertiesRow'), t('propertiesUnread')]];
+function propertyRows(props: MyTicketProperties | null, t: ReturnType<typeof deskCopy.useCopy>['t'], failed = false): Line[] {
+  if (failed) return [{ label: t('propertiesRow'), value: t('propertiesUnread') }];
   if (!props) return [];
-  if (props.status !== 'ok') return [[t('propertiesRow'), t('propertiesUnset')]];
-  const rows: [string, string][] = [];
-  if (props.priority) rows.push([t('priorityRow'), props.priority.value ? t(`priority_${props.priority.value}`) : t('propertyNone')]);
-  if (props.ticketType) rows.push([t('typeRow'), props.ticketType.value ? t(`type_${props.ticketType.value}`) : t('propertyNone')]);
+  if (props.status !== 'ok') return [{ label: t('propertiesRow'), value: t('propertiesUnset') }];
+  const rows: Line[] = [];
+  if (props.priority)
+    rows.push({ label: t('priorityRow'), value: props.priority.value ? t(`priority_${props.priority.value}`) : t('propertyNone') });
+  if (props.ticketType)
+    rows.push({ label: t('typeRow'), value: props.ticketType.value ? t(`type_${props.ticketType.value}`) : t('propertyNone') });
   return rows;
+}
+
+function AppRead<T>({
+  resource,
+  retry,
+  rows = 2,
+  children,
+}: {
+  resource: Resource<T>;
+  retry: () => void;
+  rows?: number;
+  children: (data: T) => ReactNode;
+}) {
+  const copy = deskCopy.useCopy();
+  if (resource.status === 'loading') return <Skel rows={rows} label={copy.t('readWaiting')} />;
+  if (resource.status === 'failed')
+    return (
+      <Fail
+        name={copy.t('readFailed')}
+        action={
+          <Key variant="grey" onClick={retry}>
+            {copy.t('readRetry')}
+          </Key>
+        }
+      />
+    );
+  return <>{children(resource.data)}</>;
 }
 
 export function SupportRequest({
@@ -129,164 +178,192 @@ export function SupportRequest({
         api.call(SUPPORT_LIST_COMMENTS, { ticketId: id, limit }, { signal, accept: (rows) => rows.every((row) => row.ticketId === id) }),
       `support-comments:${userId}:${id}:${limit}`,
     );
+  if (detail.resource.status === 'failed' && isTicketNotFound(detail.resource.failure)) return <RequestNotFound />;
+  const keys = (
+    <div className="app-keys">
+      <Key variant="quiet" onClick={onBack}>
+        {copy.t('back')}
+      </Key>
+      <Key
+        variant="grey"
+        onClick={() => {
+          detail.reload();
+          comments.reload();
+        }}
+      >
+        {copy.t('refresh')}
+      </Key>
+    </div>
+  );
+  const sendReply = (ticket: Ticket) =>
+    action.stage({
+      title: () => copyText('support.review.reply'),
+      reference: id,
+      confirm: () => copyText('support.send.reply'),
+      success: () => copyText('support.reply.posted'),
+      content: () => (
+        <KitDetails
+          items={[
+            [supportEventsCopy.t('originalRequest'), <span lang="zxx">{ticketReference(id)}</span>],
+            [copyText('support.status'), deskCopy.t(STATUS_KEY[ticket.status])],
+            [copyText('support.subject'), <span lang="und">{ticket.subject}</span>],
+            [copyText('support.reply'), <span lang="und">{reply}</span>],
+          ]}
+        />
+      ),
+      run: async () =>
+        plainSupportResult(
+          await api.call(
+            SUPPORT_COMMENT,
+            { ticketId: id, body: reply.trim(), clientRequestId: `reply:${id}:${ticket.updatedAt}` },
+            {
+              accept: (row) => row.ticketId === id && row.authorId === userId && row.authorRole === 'user' && row.body === reply.trim(),
+            },
+          ),
+          { 'support.idempotency_conflict': 'refuseReplyChanged' },
+        ),
+      done: () => {
+        setReply('');
+        comments.reload();
+        detail.reload();
+        onUpdated();
+      },
+    });
   return (
-    <section className="lt-stack" aria-label={copy.t('conversation')}>
-      <div className="lt-actions">
-        <Button tone="quiet" onClick={onBack}>
-          <span className="lt-arrow lt-arrow-back" aria-hidden="true" /> {copy.t('back')}
-        </Button>
-        <Button
-          tone="secondary"
-          onClick={() => {
-            detail.reload();
-            comments.reload();
-          }}
-        >
-          {copy.t('refresh')}
-        </Button>
-      </div>
-      {detail.resource.status === 'failed' && isTicketNotFound(detail.resource.failure) ? (
-        <RequestNotFound />
-      ) : (
-        <KitRead resource={detail.resource} retry={detail.reload}>
-          {(ticket) => (
-            <>
-              <header className="lt-stack" data-testid="support-detail-head">
-                <h2 className="lt-wrap" lang="und">
-                  {ticket.subject}
-                </h2>
-                <div className="lt-actions">
-                  <CustomerStatusBadge row={ticket} />
-                  <span className="lt-hint">
-                    {copy.t('reference')} <span lang="zxx">{ticketReference(ticket.id)}</span>
-                  </span>
-                </div>
-                <p className="lt-hint">{copy.t(STATUS_HELP_KEY[ticket.status])}</p>
-                <KitDetails
-                  items={[
-                    [copy.t('topic'), copyText(`support.category.${ticket.category}` as 'support.category.account')],
-                    [copy.t('started'), <span lang="zxx">{stamp(ticket.createdAt, timeZone)}</span>],
-                    [copy.t('lastActivity'), <span lang="zxx">{stamp(ticket.updatedAt, timeZone)}</span>],
-                    ...propertyRows(
-                      properties.resource.status === 'ready' ? properties.resource.data : null,
-                      copy.t,
-                      properties.resource.status === 'failed',
-                    ),
-                  ]}
-                />
-              </header>
-              <div className="lt-stack" data-author="you">
-                <small>
-                  <strong>{copy.t('fromYou')}</strong> · <span lang="zxx">{stamp(ticket.createdAt, timeZone)}</span>
-                </small>
-                <p className="lt-pre-wrap" lang="und">
-                  {ticket.body}
-                </p>
-              </div>
-              <KitRead resource={comments.resource} retry={comments.reload}>
-                {(rows) => (
-                  <>
-                    {rows.length === 0 ? (
-                      <p className="lt-hint">{copy.t('noRepliesYet')}</p>
-                    ) : (
-                      <ol className="lt-stack">
-                        {rows.map((row) => (
-                          <li key={row.id} className="lt-stack" data-author={row.authorRole === 'user' ? 'you' : 'team'}>
-                            <small>
-                              <strong>{copy.t(row.authorRole === 'user' ? 'fromYou' : 'fromTeam')}</strong> ·{' '}
-                              <span lang="zxx">{stamp(row.createdAt, timeZone)}</span>
-                            </small>
-                            <p className="lt-pre-wrap" lang="und">
-                              {row.body}
-                            </p>
-                          </li>
-                        ))}
-                      </ol>
-                    )}
-                    <KitLimit count={rows.length} limit={limit} cap={500} onChange={setLimit} />
-                  </>
-                )}
-              </KitRead>
-              <SupportEvents ticketId={ticket.id} ticketUpdatedAt={ticket.updatedAt} />
-              <SupportReadAccess ticket={ticket} action={action} />
-              {canReply(ticket.status) ? (
-                <div className="lt-stack">
-                  <TextAreaField
-                    label={copy.t('replyLabel')}
-                    lang="und"
-                    value={reply}
-                    onChange={setReply}
-                    maxLength={10000}
-                    rows={4}
-                    hint={copy.t('replyHint')}
-                  />
-                  {replyReopens(ticket.status) && <p className="lt-hint">{copyText('support.resolved.reply.reopens.same.request')}</p>}
-                  <Button
-                    tone="primary"
-                    disabled={action.disabled || !reply.trim()}
-                    onClick={() =>
-                      action.stage({
-                        title: () => copyText('support.review.reply'),
-                        reference: id,
-                        confirm: () => copyText('support.send.reply'),
-                        success: () => copyText('support.reply.posted'),
-                        content: () => (
-                          <KitDetails
-                            items={[
-                              [supportEventsCopy.t('originalRequest'), <span lang="zxx">{ticketReference(id)}</span>],
-                              [copyText('support.status'), deskCopy.t(STATUS_KEY[ticket.status])],
-                              [copyText('support.subject'), <span lang="und">{ticket.subject}</span>],
-                              [copyText('support.reply'), <span lang="und">{reply}</span>],
-                            ]}
-                          />
-                        ),
-                        run: async () =>
-                          plainSupportResult(
-                            await api.call(
-                              SUPPORT_COMMENT,
-                              { ticketId: id, body: reply.trim(), clientRequestId: `reply:${id}:${ticket.updatedAt}` },
-                              {
-                                accept: (row) =>
-                                  row.ticketId === id && row.authorId === userId && row.authorRole === 'user' && row.body === reply.trim(),
-                              },
-                            ),
-                            { 'support.idempotency_conflict': 'refuseReplyChanged' },
-                          ),
-                        done: () => {
-                          setReply('');
-                          comments.reload();
-                          detail.reload();
-                          onUpdated();
-                        },
-                      })
-                    }
-                  >
-                    {copy.t('reviewReply')}
-                  </Button>
-                </div>
-              ) : (
-                <>
-                  <p className="lt-hint">{copy.t('closedNote')}</p>
-                  {canFollowUp(ticket.status) && (
-                    <Button tone="secondary" onClick={() => onFollowUp(ticket)}>
-                      {copy.t('askFollowUp')}
-                    </Button>
+    <div data-room="support-request" data-system="app" className="app-shell app-scope">
+      <AppRead resource={detail.resource} retry={detail.reload} rows={4}>
+        {(ticket) => {
+          const held = action.disabled || !reply.trim();
+          return (
+            <Grid>
+              <Col span={8} stack>
+                <section className="app-panel" aria-label={copy.t('conversation')}>
+                  <header className="app-reqhead">
+                    <div className="app-reqhead__top">
+                      <h2 className="app-reqhead__title" lang="und">
+                        {ticket.subject}
+                      </h2>
+                      <RequestStatusWord row={ticket} tested />
+                    </div>
+                    <p className="app-reqhead__meta">
+                      <span>
+                        {copy.t('reference')} <b lang="zxx">{ticketReference(ticket.id)}</b>
+                      </span>
+                      <span>
+                        {copy.t('started')} <b lang="zxx">{stamp(ticket.createdAt, timeZone)}</b>
+                      </span>
+                    </p>
+                    <p className="app-reqhead__help">{copy.t(STATUS_HELP_KEY[ticket.status])}</p>
+                    {keys}
+                  </header>
+                  <ol className="app-thread">
+                    <li className="app-msg app-msg--me" data-author="you">
+                      <span className="app-msg__who">
+                        <b>{copy.t('fromYou')}</b> · <span lang="zxx">{stamp(ticket.createdAt, timeZone)}</span>
+                      </span>
+                      <p className="app-msg__bubble" lang="und">
+                        {ticket.body}
+                      </p>
+                    </li>
+                    <AppRead resource={comments.resource} retry={comments.reload}>
+                      {(rows) => (
+                        <>
+                          {rows.length === 0 ? (
+                            <li className="app-sysline">{copy.t('noRepliesYet')}</li>
+                          ) : (
+                            rows.map((row) => (
+                              <li
+                                key={row.id}
+                                className={row.authorRole === 'user' ? 'app-msg app-msg--me' : 'app-msg'}
+                                data-author={row.authorRole === 'user' ? 'you' : 'team'}
+                              >
+                                <span className="app-msg__who">
+                                  <b>{copy.t(row.authorRole === 'user' ? 'fromYou' : 'fromTeam')}</b> ·{' '}
+                                  <span lang="zxx">{stamp(row.createdAt, timeZone)}</span>
+                                </span>
+                                <p className="app-msg__bubble" lang="und">
+                                  {row.body}
+                                </p>
+                              </li>
+                            ))
+                          )}
+                          {rows.length >= limit && (
+                            <li>
+                              <KitLimit count={rows.length} limit={limit} cap={500} onChange={setLimit} />
+                            </li>
+                          )}
+                        </>
+                      )}
+                    </AppRead>
+                  </ol>
+                  <SupportEvents ticketId={ticket.id} ticketUpdatedAt={ticket.updatedAt} />
+                  {canReply(ticket.status) ? (
+                    <div className="app-composer">
+                      <TextAreaField
+                        label={copy.t('replyLabel')}
+                        lang="und"
+                        value={reply}
+                        onChange={(event) => setReply(event.target.value)}
+                        maxLength={10000}
+                        rows={4}
+                        hint={copy.t('replyHint')}
+                      />
+                      <div className="app-composer__bar">
+                        {replyReopens(ticket.status) && <p>{copyText('support.resolved.reply.reopens.same.request')}</p>}
+                        <Key variant="lime" aria-disabled={held || undefined} onClick={() => (held ? undefined : sendReply(ticket))}>
+                          {copy.t('reviewReply')}
+                        </Key>
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="app-composer">
+                      <div className="app-composer__bar">
+                        <p>{copy.t('closedNote')}</p>
+                        {canFollowUp(ticket.status) && (
+                          <Key variant="grey" onClick={() => onFollowUp(ticket)}>
+                            {copy.t('askFollowUp')}
+                          </Key>
+                        )}
+                      </div>
+                    </div>
                   )}
-                </>
-              )}
-              <SupportRequestActions
-                ticket={ticket}
-                action={action}
-                onChanged={() => {
-                  detail.reload();
-                  comments.reload();
-                  onUpdated();
-                }}
-              />
-            </>
-          )}
-        </KitRead>
-      )}
-    </section>
+                </section>
+              </Col>
+              <Col span={4} stack="col">
+                <Panel title={copy.t('detailsHeading')} testId="support-detail-head">
+                  <Lines
+                    lines={[
+                      { label: copy.t('statusRow'), value: <RequestStatusWord row={ticket} /> },
+                      { label: copy.t('reference'), value: <span lang="zxx">{ticketReference(ticket.id)}</span> },
+                      {
+                        label: copy.t('topic'),
+                        value: copyText(`support.category.${ticket.category}` as 'support.category.account'),
+                      },
+                      { label: copy.t('started'), value: <span lang="zxx">{stamp(ticket.createdAt, timeZone)}</span> },
+                      { label: copy.t('lastActivity'), value: <span lang="zxx">{stamp(ticket.updatedAt, timeZone)}</span> },
+                      ...propertyRows(
+                        properties.resource.status === 'ready' ? properties.resource.data : null,
+                        copy.t,
+                        properties.resource.status === 'failed',
+                      ),
+                    ]}
+                  />
+                </Panel>
+                <SupportRequestActions
+                  ticket={ticket}
+                  action={action}
+                  onChanged={() => {
+                    detail.reload();
+                    comments.reload();
+                    onUpdated();
+                  }}
+                />
+                <SupportReadAccess ticket={ticket} action={action} />
+              </Col>
+            </Grid>
+          );
+        }}
+      </AppRead>
+    </div>
   );
 }
