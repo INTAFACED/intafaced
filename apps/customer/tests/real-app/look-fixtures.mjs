@@ -76,6 +76,17 @@ export const TRPC = {
   'identity:developerKeys.calls': (input) => developerKeyCalls(input),
   'identity:listOrgs': () => ({ orgs: [] }),
   'identity:developer.apiVersion.get': () => ({ version: null, setAt: null }),
+  // TEST: the owner-set rate tiers and the sandbox address the API keys screen reads (#15489).
+  'identity:apiRateTiers': () => ({
+    asOf: '2026-10-20T12:00:00.000Z',
+    tiers: [
+      { id: 'base', burst: 120, refillPerMinute: 1200 },
+      { id: 'sandbox', burst: 60, refillPerMinute: 600 },
+      { id: 'user', burst: 240, refillPerMinute: 2400 },
+    ],
+    grantCeilingPerMinute: null,
+  }),
+  'identity:developerSandboxes.list': () => ({ sandboxes: [], cap: { limit: 3, held: 0 }, baseUrl: 'https://sandbox.test.example' }),
   // Home's owner values and every owner's work list: an established account owes nothing.
   'ops:home.config': () => ({
     workListCap: 5,

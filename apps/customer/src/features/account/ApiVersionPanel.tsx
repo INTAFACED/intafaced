@@ -6,6 +6,7 @@ import { useResource } from '../../shared/resource';
 import { ChooseField, Icon, Key, Panel, PLine, Row, Rows, Skel } from '@intafaced/ui/app';
 import { useSession } from '../session';
 import { apiVersionCopy as copy } from './api-version-copy';
+import { apiKeysCopy } from './api-keys-copy';
 import { Failure } from './kit-parts';
 
 type Refused = 'refused.version.unknown' | 'refused.identity.api_version_session_only';
@@ -19,8 +20,9 @@ type Outcome =
   | { kind: 'refused'; key: Refused }
   | { kind: 'failed'; failure: Extract<ApiResult<unknown>, { ok: false }> };
 
-export function ApiVersionPanel() {
+export function ApiVersionPanel({ onApps }: { onApps?: () => void }) {
   const { t } = copy.useCopy();
+  const keysCopy = apiKeysCopy.useCopy();
   const { api, userId } = useSession();
   const { resource, reload } = useResource((signal) => api.call(IDENTITY_API_VERSION_GET, undefined, { signal }), `api-version:${userId}`);
   const [choice, setChoice] = useState<string>(LATEST_API_VERSION);
@@ -143,6 +145,18 @@ export function ApiVersionPanel() {
         <li>
           <Row lead={<Icon name="code" small />} name={t('developers')} sub={t('developersWhat')} href="/developers/permissions" chevron />
         </li>
+        {onApps && (
+          <li>
+            <Row
+              lead={<Icon name="plug" small />}
+              name={keysCopy.t('appsRow')}
+              label={keysCopy.t('appsRow')}
+              sub={keysCopy.t('appsNone')}
+              onPress={onApps}
+              chevron
+            />
+          </li>
+        )}
       </Rows>
     </Panel>
   );

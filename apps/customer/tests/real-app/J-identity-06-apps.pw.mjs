@@ -13,12 +13,18 @@ test(`J-identity-06 #6 Connected apps and API access lists both keys with prefix
     await page.goto('/uc/safe/api-keys');
     await expect(page.getByRole('heading', { name: 'API keys', level: 1 })).toBeVisible();
     await expect(page.getByText('You have no API keys.')).toBeVisible();
-    const apps = page.getByRole('region', { name: 'Connected apps' });
+    // Connected apps is one tap away (#15489, project-state decision PR #4839): its row opens a sheet holding the same words.
+    await page.getByRole('button', { name: 'Connected apps', exact: true }).click();
+    const apps = page.getByRole('dialog', { name: 'Connected apps' });
     await expect(apps.getByRole('heading', { name: 'Connected apps' })).toBeVisible();
     await expect(apps).toContainText('No connected apps.');
     await expect(apps).toContainText('This platform gives no outside app access to an account, so there is none to remove');
     await expect(apps.getByRole('listitem')).toHaveCount(0);
-    await expect(apps.getByRole('button')).toHaveCount(0);
+    // The sheet's own Close is its only button: nothing in it removes or revokes an app.
+    await expect(apps.getByRole('button')).toHaveCount(1);
+    await expect(apps.getByRole('button', { name: 'Close' })).toHaveCount(1);
+    await apps.getByRole('button', { name: 'Close' }).click();
+    await expect(apps).toHaveCount(0);
 
     // Two keys, both listed with their prefix, permissions and state; neither secret appears anywhere on the page.
     const first = await makeKey(page, { name: 'app-one', preset: 'Read only' });

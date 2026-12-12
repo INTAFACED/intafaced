@@ -106,6 +106,8 @@ beforeEach(() => {
   world.queries = {
     'developerKeys.rotationRequest': [{ ok: true, data: { request: null } }],
     'webauthn.list': [{ ok: true, data: [{ credentialId: 'AAAAAAAAAAAAAAAAAAAAAA', createdAt: '2026-10-01T00:00:00.000Z' }] }],
+    apiRateTiers: [{ ok: true, data: { asOf: '2026-11-07T08:00:00.000Z', tiers: [], grantCeilingPerMinute: null } }],
+    'developerSandboxes.list': [{ ok: true, data: { sandboxes: [], cap: { limit: null, held: 0 }, baseUrl: null } }],
   };
   world.mutate = [];
   world.asked = [];
@@ -141,7 +143,7 @@ describe('the key list on the app system (#15109)', () => {
       'Keys on this account',
       'Call log',
       'Keeping a key safe',
-      'Connected apps',
+      'Limits',
       'API version',
     ]);
     const table = scope.querySelector('table[data-testid="api-keys__table"]')!;
@@ -197,6 +199,65 @@ describe('the key list on the app system (#15109)', () => {
     expect(scope.textContent).toContain('0 of 3 keys in use.');
     const create = [...scope.querySelectorAll('a[href="/uc/safe/api-keys/new"]')];
     expect(create.map((a) => [a.textContent, a.className])).toEqual([['Create a key', 'app-key app-key--lime']]);
+  });
+});
+
+describe('the drawn API keys screen (#15489)', () => {
+  // Catches: the Limits panel missing or showing a figure the server did not send, Connected apps drawn on the page when
+  // there is none (the drawing draws it only with an app), the sandbox rows drifting from the drawing, or the title not
+  // reaching the phone bar (which then has no Back and no title).
+  it('shows the owner-set calls a minute in Limits, the sandbox rows, and Connected apps one tap away', async () => {
+    world.queries['developerKeys.list'] = [list([])];
+    world.queries.apiRateTiers = [
+      {
+        ok: true,
+        data: {
+          asOf: '2026-11-07T08:00:00.000Z',
+          tiers: [
+            { id: 'base', burst: 240, refillPerMinute: 1234 },
+            { id: 'user', burst: 600, refillPerMinute: 4321 },
+          ],
+          grantCeilingPerMinute: null,
+        },
+      },
+    ];
+    world.queries['developerSandboxes.list'] = [
+      { ok: true, data: { sandboxes: [], cap: { limit: 3, held: 0 }, baseUrl: 'https://sandbox.example.test/v1' } },
+    ];
+    await render(<ApiKeys />);
+    await settleUntil(shows('Calls a minute'));
+    const scope = host.querySelector('[data-system="app"]')!;
+    const heads = [...scope.querySelectorAll('section.app-panel h2')].map((h) => h.textContent);
+    expect(heads).toEqual([
+      'Keys on this account',
+      'What a key can do',
+      'Try it on TEST first',
+      'Keeping a key safe',
+      'Limits',
+      'API version',
+    ]);
+    const limits = scope.querySelector('[data-testid="api-keys__limits"]')!;
+    expect(limits.querySelector('.app-row__name')?.textContent).toBe('Calls a minute');
+    expect(limits.querySelector('.app-row__value')?.textContent).toBe('1,234');
+    expect(limits.textContent).toContain('As of 08:00 UTC.');
+    expect(limits.querySelector('a[href="/developers/rate-limits"]')?.textContent).toBe('Ask for more in Developers.');
+    const sandbox = scope.querySelector('section[aria-labelledby="api-keys-sandbox"]')!;
+    expect([...sandbox.querySelectorAll('.app-row__name')].map((n) => n.textContent)).toEqual(['Address', 'Money', 'API guide']);
+    expect(sandbox.querySelector('[data-testid="api-keys__sandbox-address"]')?.textContent).toBe('sandbox.example.test');
+    expect(scope.textContent).not.toContain('No connected apps.');
+    const open = [...scope.querySelectorAll('button')].find((b) => b.getAttribute('aria-label') === 'Connected apps')!;
+    act(() => open.click());
+    const dialog = scope.querySelector('[role="dialog"]')!;
+    expect(dialog.querySelector('h2')?.textContent).toBe('Connected apps');
+    expect(dialog.textContent).toContain('No connected apps.');
+  });
+
+  it('says no limit is set when the owner has set no tier, and never shows a figure', async () => {
+    world.queries['developerKeys.list'] = [list([live])];
+    await render(<ApiKeys />);
+    await settleUntil(shows('No limits are set yet'));
+    const limits = host.querySelector('[data-testid="api-keys__limits"]')!;
+    expect(limits.querySelector('.app-row__value')).toBeNull();
   });
 });
 

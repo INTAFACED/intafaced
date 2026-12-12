@@ -50,6 +50,13 @@
 </div>
 </header>
 <header class="app-topbar-p" data-obscures="top">
+<a class="app-iconkey" href="/uc/account" aria-label="Back to Account">
+<svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="m14.5 6-6 6 6 6">
+</path>
+</svg>
+</a>
+<h1 class="app-title">API keys</h1>
 </header>
 <main id="main" tabindex="-1" class="app-main app-main--host">
 <div class="app-room">
@@ -59,11 +66,11 @@
 <div data-system="app" class="app-shell app-scope" aria-label="API keys">
 <div data-room="api-keys">
 <div class="app-grid">
-<header class="app-c12 app-pagehead">
+<div class="app-c12 app-pagehead app-only-l">
 <h1 class="app-title">API keys</h1>
-<p class="app-label app-t2">Keys let your own programs read your account and trade for you. Each key holds only the permissions you give it.</p>
-<span class="app-label app-t3 app-only-l">3 of 3 keys</span>
-</header>
+<span class="app-label app-t2">Keys your own programs trade with.</span>
+<span class="app-label app-t3">3 of 3 keys</span>
+</div>
 <div class="app-c8 app-stack app-stack--col">
 <section class="app-panel" data-testid="security__card" aria-labelledby="api-keys-cap">
 <div class="app-panel__head">
@@ -248,7 +255,7 @@
 </td>
 <td>
 <span class="app-keys__acts">
-<a class="app-door" href="/uc/safe/api-keys/7a1d2c3b-4e5f-4a6b-8c7d-9e0f1a2b3c4d">Rotate</a>
+<a class="app-key app-key--quiet" href="/uc/safe/api-keys/7a1d2c3b-4e5f-4a6b-8c7d-9e0f1a2b3c4d">Rotate</a>
 <button type="button" class="app-key app-key--quiet">Revoke</button>
 </span>
 </td>
@@ -291,7 +298,7 @@
 </td>
 <td>
 <span class="app-keys__acts">
-<a class="app-door" href="/uc/safe/api-keys/2b3c4d5e-6f7a-4b8c-9d0e-1f2a3b4c5d6e">Rotate</a>
+<a class="app-key app-key--quiet" href="/uc/safe/api-keys/2b3c4d5e-6f7a-4b8c-9d0e-1f2a3b4c5d6e">Rotate</a>
 <button type="button" class="app-key app-key--quiet">Revoke</button>
 </span>
 </td>
@@ -339,7 +346,7 @@
 </td>
 <td>
 <span class="app-keys__acts">
-<a class="app-door" href="/uc/safe/api-keys/55555555-5555-4555-8555-555555555555">Rotate</a>
+<a class="app-key app-key--quiet" href="/uc/safe/api-keys/55555555-5555-4555-8555-555555555555">Rotate</a>
 <button type="button" class="app-key app-key--quiet">Revoke</button>
 </span>
 </td>
@@ -409,7 +416,7 @@
 <code lang="und">POST /api/v1/orders</code>
 </span>
 <span class="app-row__sub">
-<bdi lang="und">Grid bot</bdi> · <time datetime="2026-10-21T11:58:02.000Z">10/21/26, 11:58:02 AM UTC</time>
+<bdi lang="und">Grid bot</bdi> · <time datetime="2026-10-21T11:58:02.000Z">Oct 21, 2026, 11:58:02 AM UTC</time>
 </span>
 </span>
 <span class="app-state app-state--done">
@@ -430,7 +437,7 @@
 <code lang="und">DELETE /api/v1/orders</code>
 </span>
 <span class="app-row__sub">
-<bdi lang="und">Grid bot</bdi> · <time datetime="2026-10-21T11:58:01.000Z">10/21/26, 11:58:01 AM UTC</time>
+<bdi lang="und">Grid bot</bdi> · <time datetime="2026-10-21T11:58:01.000Z">Oct 21, 2026, 11:58:01 AM UTC</time>
 </span>
 </span>
 <span class="app-state app-state--done">
@@ -451,7 +458,7 @@
 <code lang="und">POST /api/v1/orders</code>
 </span>
 <span class="app-row__sub">
-<bdi lang="und">My assistant</bdi> · <time datetime="2026-10-21T11:57:44.000Z">10/21/26, 11:57:44 AM UTC</time>
+<bdi lang="und">My assistant</bdi> · <time datetime="2026-10-21T11:57:44.000Z">Oct 21, 2026, 11:57:44 AM UTC</time>
 </span>
 </span>
 <span class="app-state app-state--plain">
@@ -472,7 +479,7 @@
 <code lang="und">GET /api/v1/history</code>
 </span>
 <span class="app-row__sub">
-<bdi lang="und">Tax export</bdi> · <time datetime="2026-10-21T11:30:12.000Z">10/21/26, 11:30:12 AM UTC</time>
+<bdi lang="und">Tax export</bdi> · <time datetime="2026-10-21T11:30:12.000Z">Oct 21, 2026, 11:30:12 AM UTC</time>
 </span>
 </span>
 <span class="app-state app-state--done">
@@ -543,13 +550,31 @@
 </li>
 </ul>
 </section>
-<section class="app-panel" data-testid="security__card" aria-labelledby="api-keys-apps">
+<section class="app-panel" data-testid="api-keys__limits" aria-labelledby="api-keys-limits">
 <div class="app-panel__head">
-<h2 class="app-head" id="api-keys-apps">Connected apps</h2>
+<h2 class="app-head" id="api-keys-limits">Limits</h2>
 </div>
-<div class="app-note">
-<span class="app-note__name">No connected apps. This platform gives no outside app access to an account, so there is none to remove. Your own programs use the API keys on this page.</span>
+<ul class="app-rows">
+<li>
+<div class="app-row app-row--one app-row--plain">
+<span class="app-row__lead">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M12 3.2a8.8 8.8 0 1 1 0 17.6 8.8 8.8 0 0 1 0-17.6zM12 7.5V12l3 2">
+</path>
+</svg>
+</span>
+<span class="app-row__main">
+<span class="app-row__name">Calls a minute</span>
+</span>
+<span class="app-row__end">
+<span class="app-row__value app-num">1,200</span>
+</span>
 </div>
+</li>
+</ul>
+<p class="app-pline">
+<time datetime="2026-10-20T12:00:00.000Z">As of 12:00 UTC.</time> <a class="app-link" href="/developers/rate-limits">Ask for more in Developers.</a>
+</p>
 </section>
 <section class="app-panel" data-testid="api-version" aria-labelledby="api-version-title">
 <div class="app-panel__head">
@@ -615,6 +640,26 @@
 </svg>
 </span>
 </a>
+</li>
+<li>
+<button aria-label="Connected apps" type="button" class="app-row">
+<span class="app-row__lead">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M9 3.5v4M15 3.5v4M6.5 7.5h11v3a5.5 5.5 0 0 1-11 0zM12 16v4.5">
+</path>
+</svg>
+</span>
+<span class="app-row__main">
+<span class="app-row__name">Connected apps</span>
+<span class="app-row__sub">None</span>
+</span>
+<span class="app-row__chev">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="m9.5 6 6 6-6 6">
+</path>
+</svg>
+</span>
+</button>
 </li>
 </ul>
 </section>

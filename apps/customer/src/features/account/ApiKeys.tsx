@@ -9,6 +9,7 @@ import {
   Icon,
   Key,
   Note,
+  PageHead,
   Panel,
   PFoot,
   PLine,
@@ -30,6 +31,8 @@ import { OrgKeys } from './OrgKeys';
 import { ApiVersionPanel } from './ApiVersionPanel';
 import { RevokeAllKeys } from './ApiKeysRevokeAll';
 import { ApiKeysCallLog } from './ApiKeysCallLog';
+import { ApiKeysLimits } from './ApiKeysLimits';
+import { IDENTITY_DEVELOPER_SANDBOXES_LIST } from '@intafaced/contracts/identity-developer-sandboxes-procedures';
 import { dateTimeFormatter } from '@intafaced/i18n/display';
 
 export function KeySafety() {
@@ -104,26 +107,56 @@ function CanDoPanel() {
 
 function SandboxPanel() {
   const { t } = copy.useCopy();
+  const { api, userId } = useSession();
+  const { resource } = useResource(
+    (signal) => api.call(IDENTITY_DEVELOPER_SANDBOXES_LIST, undefined, { signal }),
+    `developer-sandboxes:${userId}`,
+  );
+  const address =
+    resource.status === 'ready' && resource.data.baseUrl ? (
+      <code lang="und" data-testid="api-keys__sandbox-address">
+        {new URL(resource.data.baseUrl).host}
+      </code>
+    ) : resource.status === 'ready' ? (
+      t('sandboxAddressUnset')
+    ) : resource.status === 'failed' ? (
+      t('sandboxAddressFailed')
+    ) : (
+      t('loading')
+    );
   return (
     <Panel title={t('sandboxTitle')} headingId="api-keys-sandbox">
       <Rows>
         <li>
-          <Row lead={<Icon name="code" small />} name={t('sandboxName')} sub={t('sandboxWhat')} href="/developers/sandbox" chevron />
+          <Row lead={<Icon name="globe" small />} name={t('sandboxAddress')} sub={address} href="/developers/sandbox" chevron />
         </li>
         <li>
-          <Row lead={<Icon name="book" small />} name={t('permissionsTableLink')} href="/developers/permissions" chevron />
+          <Row lead={<Icon name="pulse" small />} name={t('sandboxMoney')} sub={t('sandboxMoneyWhat')} />
+        </li>
+        <li>
+          <Row
+            lead={<Icon name="code" small />}
+            name={t('sandboxGuide')}
+            sub={t('sandboxGuideWhat')}
+            href="/developers/reference"
+            chevron
+          />
         </li>
       </Rows>
     </Panel>
   );
 }
 
-function ConnectedApps() {
+// Connected apps, one tap away (#15489): the drawing draws the panel only for an account with an outside app, and this
+// platform gives none, so its honest empty statement sits in a sheet behind one row of the API version panel.
+function ConnectedAppsSheet({ onClose }: { onClose: () => void }) {
   const { t } = copy.useCopy();
   return (
-    <Panel title={t('appsTitle')} headingId="api-keys-apps" testId="security__card">
-      <Note name={t('appsEmpty')} />
-    </Panel>
+    <AppSheet title={t('appsTitle')} test={false} onClose={onClose}>
+      <div data-testid="security__card">
+        <Note name={t('appsEmpty')} />
+      </div>
+    </AppSheet>
   );
 }
 
@@ -229,6 +262,7 @@ export function ApiKeys() {
   );
   const [sheet, setSheet] = useState<Sheet | null>(null);
   const [notice, setNotice] = useState<ApiKeysPlainKey | null>(null);
+  const [apps, setApps] = useState(false);
   const sending = useRef(false);
   const showAccount = labels.size > 0 || (resource.status === 'ready' && resource.data.keys.some((key) => key.accountId !== null));
   const when = useMemo(() => dateTimeFormatter({ dateStyle: 'medium', timeZone: 'UTC' }, requestedLocale), [requestedLocale]);
@@ -429,9 +463,9 @@ export function ApiKeys() {
                           <td>
                             {!key.revoked && (
                               <span className="app-keys__acts">
-                                <a className="app-door" href={`/uc/safe/api-keys/${key.id}`}>
+                                <Key variant="quiet" href={`/uc/safe/api-keys/${key.id}`}>
                                   {t('rotate')}
-                                </a>
+                                </Key>
                                 <Key
                                   variant="quiet"
                                   aria-disabled={sheet !== null || undefined}
@@ -465,15 +499,15 @@ export function ApiKeys() {
       <AppScope label={t('title')}>
         <div data-room="api-keys">
           <Grid>
-            <header className="app-c12 app-pagehead">
-              <h1 className="app-title">{t('title')}</h1>
-              <p className="app-label app-t2">{t('intro')}</p>
-              {resource.status === 'ready' && keys.length > 0 && resource.data.cap.limit !== null && (
-                <span className="app-label app-t3 app-only-l">
-                  {t('capShort', { live: resource.data.cap.live, limit: resource.data.cap.limit })}
-                </span>
-              )}
-            </header>
+            <PageHead
+              title={t('title')}
+              words={t('intro')}
+              aside={
+                resource.status === 'ready' && keys.length > 0 && resource.data.cap.limit !== null
+                  ? t('capShort', { live: resource.data.cap.live, limit: resource.data.cap.limit })
+                  : undefined
+              }
+            />
             {keys.length > 0 ? (
               <>
                 <Col span={8} stack="col">
@@ -483,8 +517,8 @@ export function ApiKeys() {
                 </Col>
                 <Col span={4} stack="col">
                   <KeySafetyPanel />
-                  <ConnectedApps />
-                  <ApiVersionPanel />
+                  <ApiKeysLimits />
+                  <ApiVersionPanel onApps={() => setApps(true)} />
                 </Col>
               </>
             ) : (
@@ -501,13 +535,14 @@ export function ApiKeys() {
                 </Col>
                 <Col span={4} stack="col">
                   <KeySafetyPanel />
-                  <ConnectedApps />
-                  <ApiVersionPanel />
+                  <ApiKeysLimits />
+                  <ApiVersionPanel onApps={() => setApps(true)} />
                 </Col>
               </>
             )}
           </Grid>
         </div>
+        {apps && <ConnectedAppsSheet onClose={() => setApps(false)} />}
         {sheet && <RevokeSheet sheet={sheet} onClose={() => !sheet.busy && setSheet(null)} onSubmit={(reason) => void revoke(reason)} />}
       </AppScope>
     </div>
