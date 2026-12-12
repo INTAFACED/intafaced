@@ -141,6 +141,9 @@
   --app-bar-thin: 4px; /* a progress track, a meter, a sheet's grab */
   --app-bar-split: 6px; /* the proportion bar */
   --app-tag-h: 20px; /* a tag */
+  --app-upt-h: 20px; /* a 90-day uptime strip */
+  --app-ident-disc: 48px; /* the disc beside one thing's name (an agent, a key) */
+  --app-contents-row: 36px; /* a contents rail's link */
   --app-act-h: 84px; /* a quick action's cell */
   --app-chart-h: 136px; /* the chart on a phone */
   --app-chart-h-l: 262px; /* the chart on a laptop */
