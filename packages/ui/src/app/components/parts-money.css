@@ -408,11 +408,6 @@
   font-weight: var(--app-w-label);
   letter-spacing: 0;
 }
-.app-wallet > .app-grid :is(.app-row__name, .app-row__sub, .app-row > .app-label) {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
 .app-wallet > .app-grid :is(.app-row__end, .app-row > .app-label) {
   flex: none;
 }

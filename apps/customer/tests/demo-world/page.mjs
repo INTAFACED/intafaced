@@ -73,7 +73,9 @@ export async function connectDemoWallet(page, { signedIn }) {
   if (!signedIn) return;
   const connect = page.getByRole('button', { name: 'Connect TEST Wallet' }).first();
   if (walletPath(new URL(page.url()).pathname)) {
-    await page.getByRole('button', { name: 'Connect the one I use' }).click({ timeout: 10_000 });
+    const own = page.getByRole('button', { name: 'Connect the one I use' });
+    await connect.or(own).first().waitFor({ state: 'visible', timeout: 30_000 });
+    if (!(await connect.isVisible())) await own.click();
     return connectShown(page, connect);
   }
   const parts = page.getByTestId('perps-phone-tabs');

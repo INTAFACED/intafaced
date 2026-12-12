@@ -208,6 +208,7 @@ describe('/wallet is the drawn wallet page for the person’s own wallet', () =>
     expect(host.querySelector('.app-walletchoice')).toBeNull();
     expect(host.querySelector('h1')?.textContent).toBe('Your wallet');
     expect(host.querySelector('.app-walletcard')?.textContent).toContain('0xabab…abab');
+    expect(host.querySelector('.app-walletcard .app-tag')?.textContent).toBe('Passkey');
     expect(host.querySelector('[aria-label="Address code"]')?.getAttribute('data-value')).toContain(MADE);
   });
 

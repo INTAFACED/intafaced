@@ -125,7 +125,7 @@ function walletMoves(
   ];
   const known = new Set(venue.map((line) => line.ref.toLowerCase()));
   const own = indexed
-    .filter((line) => !known.has(line.ref))
+    .filter((line) => !known.has(line.ref.toLowerCase()))
     .map((line) => ({ ...line, name: line.direction === 'in' ? ('received' as const) : ('sent' as const) }));
   return [...venue, ...own].sort((a, b) => Date.parse(b.at) - Date.parse(a.at)).slice(0, RECENT_MOVES);
 }

@@ -8,6 +8,7 @@ import type { ApiResult } from '../../shared/api';
 import { useFailureWords } from '../../shared/failure-words';
 import { useMounted } from '../../shared/outside';
 import { useResource } from '../../shared/resource';
+import { readAgentConnections } from '../more';
 import { requestOwnerPasskey, useSession, type PasskeyAssertion } from '../session';
 import { byFamily } from './devices-api';
 import { FREEZE_REFUSAL_KEYS } from './self-freeze';
@@ -37,10 +38,7 @@ export function FreezeSheet({ onClose }: { onClose: () => void }) {
         : Promise.resolve({ ok: true as const, data: { userId: '', sessions: [], nextCursor: null } }),
     `freeze-sheet:sessions:${userId ?? 'out'}`,
   ).resource;
-  const agents = useResource(
-    async (signal) => (await import('../more')).readAgentConnections(api, signal),
-    `freeze-sheet:agents:${userId ?? 'out'}`,
-  ).resource;
+  const agents = useResource((signal) => readAgentConnections(api, signal), `freeze-sheet:agents:${userId ?? 'out'}`).resource;
   const wait = useResource((signal) => api.call(IDENTITY_SELF_FREEZE_MANAGE_WAIT, undefined, { signal }), 'freeze-sheet:wait').resource;
   const seconds = wait.status === 'ready' ? wait.data.waitSeconds : null;
   const counted = (read: { status: string }, count: () => number) =>
