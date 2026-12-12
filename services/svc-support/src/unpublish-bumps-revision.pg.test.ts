@@ -170,19 +170,20 @@ describe('L1247 postgres unpublish bumps revision', () => {
 
     const store = new PostgresSupportStore(sql);
     const before = await store.getPublishedKb(ID_BUMP);
-    expect(before).toMatchObject({ titleKey: TITLE, bodyKey: BODY, revision: 1, published: true });
+    expect(before).toMatchObject({ titleKey: TITLE, bodyKey: BODY, revision: 2, published: true });
 
-    const hidden = await store.putKbRevision({ id: ID_BUMP, baseRevision: 1, published: false });
+    const hidden = await store.putKbRevision({ id: ID_BUMP, baseRevision: 2, published: false });
     expect(hidden).toMatchObject({
       status: 'ok',
-      article: { id: ID_BUMP, titleKey: TITLE, bodyKey: BODY, revision: 2, version: 2, published: false },
+      article: { id: ID_BUMP, titleKey: TITLE, bodyKey: BODY, revision: 3, version: 3, published: false },
     });
     if (hidden.status === 'ok') expect(hidden.article).not.toHaveProperty('amount');
     expect(await store.getPublishedKb(ID_BUMP)).toBeNull();
-    expect(await headOf(ID_BUMP)).toMatchObject({ title_key: TITLE, body_key: BODY, revision: 2, published: false });
+    expect(await headOf(ID_BUMP)).toMatchObject({ title_key: TITLE, body_key: BODY, revision: 3, published: false });
     expect(await versionsOf(ID_BUMP)).toEqual([
       { version: 1, title_key: TITLE, body_key: BODY },
       { version: 2, title_key: TITLE, body_key: BODY },
+      { version: 3, title_key: TITLE, body_key: BODY },
     ]);
   });
 
@@ -198,14 +199,14 @@ describe('L1247 postgres unpublish bumps revision', () => {
     expect(titleKey.startsWith('support.kb.')).toBe(true);
     expect(bodyKey.startsWith('support.kb.')).toBe(true);
 
-    const hidden = await store.putKbRevision({ id: ID_STALE, baseRevision: 1, published: false });
+    const hidden = await store.putKbRevision({ id: ID_STALE, baseRevision: 2, published: false });
     expect(hidden.status).toBe('ok');
 
     const stale = await store.putKbRevision({
       id: ID_STALE,
       titleKey,
       bodyKey,
-      baseRevision: 1,
+      baseRevision: 2,
       published: true,
     });
     expect(stale).toEqual({ status: 'refuse', reason: 'revision_stale' });
@@ -213,56 +214,58 @@ describe('L1247 postgres unpublish bumps revision', () => {
     expect(await headOf(ID_STALE)).toMatchObject({
       title_key: titleKey,
       body_key: bodyKey,
-      revision: 2,
+      revision: 3,
       published: false,
     });
     expect(await versionsOf(ID_STALE)).toEqual([
       { version: 1, title_key: titleKey, body_key: bodyKey },
       { version: 2, title_key: titleKey, body_key: bodyKey },
+      { version: 3, title_key: titleKey, body_key: bodyKey },
     ]);
   });
 
   it('publishes again when the caller sends the revision unpublish wrote', async () => {
     const store = new PostgresSupportStore(sql);
     const before = await store.getPublishedKb(ID_AGAIN);
-    expect(before).toMatchObject({ revision: 1, published: true });
+    expect(before).toMatchObject({ revision: 2, published: true });
     const titleKey = before?.titleKey ?? '';
     const bodyKey = before?.bodyKey ?? '';
 
-    const hidden = await store.putKbRevision({ id: ID_AGAIN, baseRevision: 1, published: false });
+    const hidden = await store.putKbRevision({ id: ID_AGAIN, baseRevision: 2, published: false });
     expect(hidden).toMatchObject({
       status: 'ok',
-      article: { revision: 2, published: false, titleKey, bodyKey },
+      article: { revision: 3, published: false, titleKey, bodyKey },
     });
 
     const again = await store.putKbRevision({
       id: ID_AGAIN,
       titleKey,
       bodyKey,
-      baseRevision: 2,
+      baseRevision: 3,
       published: true,
     });
     expect(again).toMatchObject({
       status: 'ok',
-      article: { id: ID_AGAIN, titleKey, bodyKey, revision: 3, version: 3, published: true },
+      article: { id: ID_AGAIN, titleKey, bodyKey, revision: 4, version: 4, published: true },
     });
     if (again.status === 'ok') expect(again.article).not.toHaveProperty('amount');
     expect(await store.getPublishedKb(ID_AGAIN)).toMatchObject({
       titleKey,
       bodyKey,
-      revision: 3,
+      revision: 4,
       published: true,
     });
     expect(await headOf(ID_AGAIN)).toMatchObject({
       title_key: titleKey,
       body_key: bodyKey,
-      revision: 3,
+      revision: 4,
       published: true,
     });
     expect(await versionsOf(ID_AGAIN)).toEqual([
       { version: 1, title_key: titleKey, body_key: bodyKey },
       { version: 2, title_key: titleKey, body_key: bodyKey },
       { version: 3, title_key: titleKey, body_key: bodyKey },
+      { version: 4, title_key: titleKey, body_key: bodyKey },
     ]);
   });
 });
