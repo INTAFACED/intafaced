@@ -28,16 +28,12 @@ const owedFor = (namespace: string, locale: string) =>
   Object.entries(owed.untranslated[namespace] ?? {}).flatMap(([locales, keys]) => (locales.split(',').includes(locale) ? keys : []));
 
 describe('a translated catalog stays translated', () => {
-  // Catches: a second catalog under a name another catalog already holds. The register keeps only one of them per
-  // name, so the other is read by no check here, and late Spanish and French, matched by name, may reach the wrong one.
-  it('one catalog per name', () => {
-    expect([...twice], 'give each of these catalogs a name of its own').toEqual([]);
-  });
-
   // Catches: an English key added to a catalog that is written in Spanish and French, with no Spanish or French beside
   // it, so that one line reads English in every language (a blocked room's "Waits for: {reason}" in customer.shell did);
-  // types allow it, because a catalog's dictionaries may be partial.
-  it('every key of a catalog written in a language is written in it, except the ones copy-owed.json still owes', () => {
+  // types allow it, because a catalog's dictionaries may be partial. Also a second catalog under a name another holds:
+  // the register keeps one per name, so the other is read by no check, and late Spanish and French may reach the wrong one.
+  it('one catalog per name, and every key of a catalog written in a language is written in it, except the ones copy-owed.json still owes', () => {
+    expect([...twice], 'give each of these catalogs a name of its own').toEqual([]);
     expect(catalogs.size).toBeGreaterThan(400);
     const gaps: string[] = [];
     const paid: string[] = [];

@@ -79,8 +79,14 @@ function sameNounForOne(one: string[], many: string[], n: number): string | null
 describe('a count and its noun agree in every customer message', () => {
   // Catches: a message added or reworded with one noun form after its count and no #one variant, so the
   // screen says "1 open spot orders"; types and lint never read copy, and the example tests check named messages only.
+  // The messages copy-owed.json still owes are left out, and each must still be wrong, so that list only shrinks.
   it('says one thing in the singular: for every other count n, the noun after "1" is not the noun after n', () => {
     expect(countMessages.length).toBeGreaterThan(400);
+    const paid = [...OWED].filter((at) => {
+      const message = countMessages.find((one) => one.at === at);
+      return !message || !sameNounForOne(message.render(1), message.render(2), 2);
+    });
+    expect(paid, "these read right now: take them out of copy-owed.json's plural list").toEqual([]);
     fc.assert(
       fc.property(
         fc.nat({ max: 1_000_000 }).filter((n) => n !== 1),
@@ -95,13 +101,5 @@ describe('a count and its noun agree in every customer message', () => {
       ),
       { includeErrorInReport: true, seed: Math.floor(Math.random() * 0x7fffffff) },
     );
-  });
-
-  it('owes only what is still wrong: each message copy-owed.json lists still says the noun for many after "1"', () => {
-    const paid = [...OWED].filter((at) => {
-      const message = countMessages.find((one) => one.at === at);
-      return !message || !sameNounForOne(message.render(1), message.render(2), 2);
-    });
-    expect(paid, "these read right now: take them out of copy-owed.json's plural list").toEqual([]);
   });
 });
