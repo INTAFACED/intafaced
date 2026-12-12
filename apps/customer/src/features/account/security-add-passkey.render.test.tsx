@@ -127,10 +127,9 @@ describe('Security: a refused change (#13312)', () => {
 
 describe('Security: the Add passkey dialog (#13099)', () => {
   it('says what happens next and what to press, in plain words, and never shows the account id', async () => {
-    // The old passkeys card is the drawn Passkeys row, project-state decision PR #4839: still the page's own button.
     const row = [...host.querySelectorAll('li')].find((each) => each.textContent?.startsWith('Passkeys'));
     const add = row ? button(row, 'Add passkey') : null;
-    expect(add).not.toBeNull();
+    expect(add, 'the old passkeys card is the drawn Passkeys row, its own button pressed, project-state decision PR #4839').not.toBeNull();
     await act(async () => add!.click());
     const dialog = host.querySelector('dialog');
     expect(dialog).not.toBeNull();
