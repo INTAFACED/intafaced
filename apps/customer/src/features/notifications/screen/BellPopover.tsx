@@ -1,5 +1,7 @@
 import { useRef, useState, type MouseEvent, type ReactNode, type RefObject } from 'react';
 import { Bell } from 'lucide-react';
+import '@intafaced/ui/app/parts-shared.css';
+import '@intafaced/ui/app/parts-account.css';
 import './notifications.css';
 import { useWhenSet } from '../../../shared/outside';
 import { Fail, Icon, Key, Note, Skel } from '@intafaced/ui/app';
