@@ -76,6 +76,82 @@ export const TRPC = {
   'identity:developerKeys.calls': (input) => developerKeyCalls(input),
   'identity:listOrgs': () => ({ orgs: [] }),
   'identity:developer.apiVersion.get': () => ({ version: null, setAt: null }),
+  // /verification: a TEST account at level Basic, approved on 9 Oct, with Full next (drawing: verification.html#approved).
+  'identity:kyc.levels.describe': () => ({
+    held: 'basic',
+    region: 'DE',
+    regionResolved: true,
+    levels: [
+      ['none', { deposit: 'allowed', withdraw: 'allowed', trade: 'allowed', card: 'basic', earn: 'full' }],
+      ['basic', { deposit: 'allowed', withdraw: 'allowed', trade: 'allowed', card: 'allowed', earn: 'full' }],
+      ['full', { deposit: 'allowed', withdraw: 'allowed', trade: 'allowed', card: 'allowed', earn: 'allowed' }],
+      ['institutional', { deposit: 'allowed', withdraw: 'allowed', trade: 'allowed', card: 'allowed', earn: 'allowed' }],
+    ].map(([level, states]) => ({
+      level,
+      current: level === 'basic',
+      features: [
+        ...Object.entries(states).map(([feature, state]) =>
+          state === 'allowed' ? { feature, state, perOffer: false } : { feature, state: 'needs_level', level: state, perOffer: false },
+        ),
+        { feature: 'rewards', state: 'allowed', perOffer: true },
+      ],
+      requirements:
+        level === 'full'
+          ? { published: true, keys: ['proof_of_address', 'source_of_funds'] }
+          : level === 'basic'
+            ? { published: true, keys: ['legal_name', 'date_of_birth', 'id_document', 'face_photo'] }
+            : { published: false },
+      reviewHours: level === 'none' ? null : 24,
+    })),
+  }),
+  'pay:withdrawal.tierLimits': () => ({
+    enforced: true,
+    limits: [
+      { tier: 'basic', assetId: 'USDC', perTx: '2000', rolling24h: '10000' },
+      { tier: 'full', assetId: 'USDC', perTx: '10000', rolling24h: '50000' },
+    ],
+  }),
+  'identity:kyc.capabilities.get': () => ({
+    mapped: true,
+    capabilities: [
+      ['custody_crypto', 'active', 'basic'],
+      ['transfer_crypto', 'active', 'basic'],
+      ['trade_crypto', 'active', 'basic'],
+      ['custody_fiat', 'unrequested', 'full'],
+      ['transfer_fiat', 'unrequested', 'full'],
+    ].map(([capability, state, grantedAt]) => ({
+      capability,
+      state,
+      grantedAt,
+      reasonCode: null,
+      reasonText: null,
+      changedAt: '2026-10-09T12:00:00.000Z',
+    })),
+  }),
+  'identity:kyc.history': () => ({
+    cases: [
+      {
+        id: '44444444-4444-4444-8444-444444444444',
+        recordId: '33333333-3333-4333-8333-333333333333',
+        tier: 'basic',
+        jurisdiction: 'US',
+        state: 'approved',
+        version: 2,
+        followsCaseId: null,
+        submittedAt: '2026-10-08T12:00:00.000Z',
+        decidedAt: '2026-10-09T12:00:00.000Z',
+        expiresAt: null,
+        reason: null,
+        note: null,
+        history: [
+          { version: 1, state: 'submitted', at: '2026-10-08T12:00:00.000Z' },
+          { version: 2, state: 'approved', at: '2026-10-09T12:00:00.000Z' },
+        ],
+      },
+    ],
+  }),
+  'identity:kyc.tradingChecks.read': () => ({ state: 'cleared', country: 'US', listSet: true }),
+  'identity:kyc.profile.read': () => ({ draft: null, unreadableDraft: false, uploadCaps: null, documentCheck: 'connected' }),
   // Home's owner values and every owner's work list: an established account owes nothing.
   'ops:home.config': () => ({
     workListCap: 5,

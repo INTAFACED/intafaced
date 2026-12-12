@@ -110,6 +110,11 @@ export async function verify(page, who, level = 'Full') {
   }
   await page.goto('/verification');
   try {
+    // The request form is one tap away, in the level's own rung (project-state decision PR #4839).
+    await page
+      .locator(`[data-testid="verification__rung"][data-level="${level.toLowerCase()}"]`)
+      .getByRole('button', { name: 'Verify to unlock' })
+      .click({ timeout: PRESS_MS });
     await page.getByLabel('Level to request').selectOption({ label: level });
     await page.getByLabel('Country code').fill('DE');
     await page.getByRole('button', { name: 'Review request' }).click({ timeout: PRESS_MS });

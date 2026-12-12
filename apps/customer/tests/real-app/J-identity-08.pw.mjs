@@ -62,6 +62,22 @@ async function openBankVerification(page) {
     .click();
 }
 
+/**
+ * Open the request sheet, "Ask for a level", from that level's own rung: the drawn screen keeps the form one tap away
+ * (project-state decision PR #4839). The rung's tap also chooses the level.
+ */
+async function askFor(page, level) {
+  await page
+    .locator(`[data-testid="verification__rung"][data-level="${level}"]`)
+    .getByRole('button', { name: 'Verify to unlock', exact: true })
+    .click();
+}
+
+/** Close the sheet named `name`, so the page under it takes taps again. */
+async function closeSheet(page, name) {
+  await page.getByRole('dialog', { name, exact: true }).getByRole('button', { name: 'Close', exact: true }).click();
+}
+
 /** Send the request form as it stands for `country`, through its review step. */
 async function sendRequest(page, country = 'DE') {
   await page.getByLabel('Country code', { exact: true }).fill(country);
@@ -93,6 +109,7 @@ test(`${J} #1 (I-kyc-compliance-04): a ladder of levels, and every gated feature
   // Every level above none can be started from here; it fills the request form, it grants nothing.
   await rung('basic').getByRole('button', { name: 'Verify to unlock', exact: true }).click();
   await expect(page.getByLabel(/^Level to request/)).toHaveValue('basic');
+  await closeSheet(page, 'Ask for a level');
   await rung('full').getByRole('button', { name: 'Verify to unlock', exact: true }).click();
   await expect(page.getByLabel(/^Level to request/)).toHaveValue('full');
   await expect(rung('none').getByRole('button', { name: /Verify to unlock/i })).toHaveCount(0);
@@ -260,7 +277,11 @@ test(`${J} #3: with the face check switched off the selfie is kept for manual re
     });
     const page = await context.newPage();
     const { who } = await atVerification(page);
-    await openBankVerification(page);
+    // The selfie step opens from its row in Guided verification, one tap away (project-state decision PR #4839).
+    await page
+      .getByRole('region', { name: 'Guided verification', exact: true })
+      .getByRole('button', { name: /^Selfie and liveness/ })
+      .click();
     const selfie = page.getByTestId('verification__selfie');
     await expect(page.getByRole('heading', { name: 'Selfie and liveness', exact: true })).toBeVisible();
     await expect(selfie.getByTestId('verification__selfie-manual')).toHaveAttribute('data-face-check', 'not_connected');
@@ -370,6 +391,8 @@ test(`${J} #4: too many failed attempts give a typed lockout with the seconds le
   const { who } = await atVerification(page);
   const attempts = page.getByTestId('verification__attempts');
   const cases = page.getByRole('region', { name: /Case history/i }).getByTestId('verification__case');
+  // The attempts sit in the request sheet, one tap away (project-state decision PR #4839); a reload keeps it open.
+  await askFor(page, 'basic');
   // The TEST limit: two rejected requests in 24 hours, then a new request is refused for an hour after the last.
   await expect(attempts).toHaveAttribute('data-state', 'open');
   await expect(attempts).toContainText('0 of 2 rejected requests in the last 24 hours.');
@@ -382,6 +405,7 @@ test(`${J} #4: too many failed attempts give a typed lockout with the seconds le
     expect(tool('local-test-gates.mjs', 'kyc-reject', who.handle, 'document_unreadable')).toContain('rejected (document_unreadable)');
     await page.reload();
     await expect(cases.first()).toHaveAttribute('data-state', 'rejected');
+    await askFor(page, 'basic');
   }
 
   // At the cap: the seconds left, counting down, and the form held.
@@ -459,11 +483,22 @@ test(`${J} #5: proof of address, with honest refusals`, async ({ page, stepPictu
   test.setTimeout(240_000);
   await atVerification(page);
   const poa = page.getByRole('region', { name: /Proof of address/i });
+  // Proof of address opens from its row in Your documents, one tap away (project-state decision PR #4839); a reload
+  // keeps the sheet open.
+  const openPoa = () =>
+    page
+      .getByRole('region', { name: 'Your documents', exact: true })
+      .getByRole('button', { name: /^Proof of address/ })
+      .click();
+  await openPoa();
   // Asked for only after level Basic is approved.
   await expect(poa.getByTestId('verification__poa-state')).toHaveText('Proof of address is asked for after level Basic is approved.');
+  await closeSheet(page, 'Proof of address');
+  await askFor(page, 'basic');
   await page.getByLabel(/^Level to request/).selectOption({ label: 'Basic' });
   await sendRequest(page);
   tool('local-test-gates.mjs', 'verify');
+  await openPoa();
   await page.reload();
 
   // The owner's TEST rule (90 days) and the lists for DE: what counts and what never does.
@@ -556,6 +591,7 @@ test(`${J}, part of #6 (I-kyc-compliance-01): one case record with history; a re
   await expect(history.getByText('No verification requests yet.', { exact: true })).toBeVisible();
 
   // Sent: one case, pending review, with its one step.
+  await askFor(page, 'full');
   await page.getByLabel(/^Level to request/).selectOption({ label: 'Full' });
   await sendRequest(page);
   await page.reload();
@@ -611,6 +647,7 @@ test(`${J} #6: one case record with history; an approval unlocks the mapped feat
   await expect(capability('custody_fiat')).toContainText('Comes with level Full');
 
   // Sent for Full: one case, and what Full includes is pending review.
+  await askFor(page, 'full');
   await page.getByLabel(/^Level to request/).selectOption({ label: 'Full' });
   await sendRequest(page);
   await page.reload();
@@ -645,6 +682,7 @@ test(`${J} #6: one case record with history; an approval unlocks the mapped feat
     const otherCapability = (name) =>
       other.getByRole('region', { name: /Capabilities/i }).locator(`[data-testid="verification__capability"][data-capability="${name}"]`);
     const otherCases = other.getByRole('region', { name: 'Case history', exact: true }).getByTestId('verification__case');
+    await askFor(other, 'full');
     await other.getByLabel(/^Level to request/).selectOption({ label: 'Full' });
     await sendRequest(other);
     await other.reload();
@@ -677,6 +715,12 @@ test(`${J} #6: one case record with history; an approval unlocks the mapped feat
 test(`${J} #7: a restriction on another screen gives its reason in plain words and the next step`, async ({ page }) => {
   test.setTimeout(120_000);
   const { who } = await atVerification(page);
+  // Restrictions open from their row in Capabilities, one tap away (project-state decision PR #4839); a reload keeps
+  // the sheet open.
+  await page
+    .getByRole('region', { name: 'Capabilities', exact: true })
+    .getByRole('button', { name: /^Restrictions on your account/ })
+    .click();
   const restrictions = page.getByTestId('verification__restrictions');
   await expect(restrictions.getByRole('heading', { name: 'Restrictions on your account', exact: true })).toBeVisible();
   await expect(restrictions.getByTestId('verification__restrictions-none')).toHaveText('Nothing is restricted on your account.');
@@ -699,7 +743,8 @@ test(`${J} #7: a restriction on another screen gives its reason in plain words a
   await expect(capability).toContainText('Switched off');
   await expect(capability).toContainText(CAPABILITY_REASON.text);
   await expect(restrictions.getByTestId('verification__restrictions-capabilities')).toHaveText(
-    'A capability compliance switched off is listed under Capabilities above.',
+    // "above" described the old screen, where restrictions sat below Capabilities (project-state decision PR #4839).
+    'A capability compliance switched off is listed under Capabilities.',
   );
   await expect(restrictions.getByTestId('verification__restrictions-none')).toHaveCount(0);
 
@@ -728,6 +773,7 @@ test(`${J} #7: a restriction on another screen gives its reason in plain words a
   await page.goto('/verification');
   const cases = page.getByRole('region', { name: /Case history/i }).getByTestId('verification__case');
   await expect(cases).toHaveCount(0);
+  await askFor(page, 'basic');
   await page.getByLabel(/^Level to request/).selectOption({ label: 'Basic' });
   await page.getByLabel('Country code', { exact: true }).fill('DE');
   await page.getByRole('button', { name: 'Review request', exact: true }).click();
@@ -1052,7 +1098,7 @@ test(`${J} #7: a platform posting freeze never reads as "your account is restric
     expect([mine.body.result.data.state, mine.body.result.data.restrictions]).toEqual(['active', []]);
 
     // And on /verification: nothing is restricted on the account, and no capability reads switched off.
-    await page.goto('/verification');
+    await page.goto('/verification#restrictions');
     await expect(page.getByTestId('verification__restrictions-none')).toHaveText('Nothing is restricted on your account.');
     await expect(
       page.getByRole('region', { name: /Capabilities/i }).locator('[data-testid="verification__capability"][data-state="inactive"]'),
