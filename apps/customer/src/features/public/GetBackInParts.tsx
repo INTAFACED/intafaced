@@ -57,7 +57,6 @@ const DEAD_NAMES = { reset: 'deadReset', recovery: 'deadRecovery', email: 'deadE
 export function DeadLink({
   kind,
   token = '',
-  why,
   line,
   keys,
   note,
@@ -65,7 +64,6 @@ export function DeadLink({
 }: {
   kind: keyof typeof DEAD_NAMES;
   token?: string;
-  why?: string | undefined;
   line?: ((verified: boolean) => string) | undefined;
   keys?: (verified: boolean) => ReactNode;
   note?: ReactNode;
@@ -81,7 +79,6 @@ export function DeadLink({
     `dead-link:${kind}:${userId}:${keyOf(api)}`,
   ).resource;
   const facts = useKept(read.status === 'ready' ? read.data : null);
-  const about = [why, facts?.sentAt ? t('deadSent', { time: stamp(facts.sentAt, timeZone) }) : null].filter(Boolean).join(', ');
   const lines: Line[] = [
     { label: t('linkWorks'), value: facts?.worksSeconds ? t('linkOnceFor', { window: windowWords(facts.worksSeconds) }) : t('linkOnce') },
     ...(facts?.newGoesTo ? [{ label: t('newGoesTo'), value: facts.newGoesTo }] : []),
@@ -97,7 +94,7 @@ export function DeadLink({
           detail={
             <span className="app-label app-t2">
               <Mono>{t(DEAD_NAMES[kind])}</Mono>
-              {about && ` · ${about}`}
+              {facts?.sentAt && ` · ${t('deadSent', { time: stamp(facts.sentAt, timeZone) })}`}
             </span>
           }
           keys={

@@ -77,8 +77,7 @@ export function ConfirmEmail() {
     <DeadLink
       kind="email"
       token={token}
-      why={used ? t('used') : expired ? t('expired') : undefined}
-      line={used ? (verified) => t(verified ? 'verifiedBody' : 'usedBody') : undefined}
+      line={used ? (verified) => t(verified ? 'verifiedBody' : 'usedBody') : expired ? () => t('expiredBody') : undefined}
       keys={(verified) =>
         verified ? (
           account

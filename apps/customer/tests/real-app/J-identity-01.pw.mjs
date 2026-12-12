@@ -776,6 +776,7 @@ test(`${J} #6 an old link from a mail shows "link expired" and a used one "link 
   const deadPage = async (why, token) => {
     await expect(page.getByRole('heading', { name: 'This link doesn’t work', exact: true })).toBeVisible();
     await expect(page.getByRole('alert')).toContainText(why);
+    await expect(page.getByRole('alert')).toContainText(/Confirm your email · sent \d/);
     await expect(page.getByRole('link', { name: 'Account', exact: true })).toHaveAttribute('href', '/uc/account');
     await expect(page.locator('[data-room="get-back-in"]')).not.toContainText(/auth\.|email_confirm|\b(400|404|409|410|500)\b/);
     await expect(page.locator('[lang="zxx"]')).toHaveCount(0);
@@ -800,7 +801,7 @@ test(`${J} #6 an old link from a mail shows "link expired" and a used one "link 
   const expiredBody = await (await expired).json();
   expect(expiredBody.error?.data?.intafacedCode ?? expiredBody.error?.data?.cause?.code).toBe('auth.email_confirm_expired');
   // The card says when it was sent and where the new one goes; its key sends that new one from here.
-  await deadPage(/Confirm your email · expired, sent \d/, oldToken);
+  await deadPage('It has expired', oldToken);
   await expect(page.getByText(`${who.email.slice(0, 1)}***@${who.email.split('@')[1]}`, { exact: true })).toBeVisible();
 
   // A used link: a new one (after the interval), used once to verify, then opened again from the same mail.
@@ -814,7 +815,7 @@ test(`${J} #6 an old link from a mail shows "link expired" and a used one "link 
   await expect(page.getByRole('heading', { name: 'Your email address is verified', exact: true })).toBeVisible();
   await page.goto(fresh);
   await page.getByRole('button', { name: 'Confirm', exact: true }).click();
-  await deadPage(/Confirm your email · already used, sent \d/, freshToken);
+  await deadPage('It was used already', freshToken);
   await expect(page.getByRole('alert')).toContainText('your address is verified');
   await expect(page.getByRole('alert').getByRole('link', { name: 'Go to Account', exact: true })).toHaveAttribute('href', '/uc/account');
 });
