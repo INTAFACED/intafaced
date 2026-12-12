@@ -315,109 +315,24 @@ export function casesFixed(file, src, ranges) {
   const cases = caseSources(file, src);
   if (!cases) return null;
   const lineOf = (offset) => src.slice(0, offset).split('\n').length;
-  const program = parseSync(file, src, { sourceType: 'module' }).program;
-  const setup = program.body
-    .filter((s) => s.type === 'ImportDeclaration' || /^vi\.(?:mock|hoisted)\b/.test(src.slice(s.start, s.start + 11)))
+  const setup = parseSync(file, src, { sourceType: 'module' })
+    .program.body.filter((s) => s.type === 'ImportDeclaration' || /^vi\.(?:mock|hoisted)\b/.test(src.slice(s.start, s.start + 11)))
     .map((s) => [lineOf(s.start), lineOf(s.end - 1)]);
   const lines = src.split('\n');
   const spans = cases.map((c) => ({ c, from: lineOf(c.start), to: lineOf(c.end - 1) }));
   const names = new Set();
-  const outside = [];
+  let outside = false;
   for (const [a, b] of ranges) {
     const hit = spans.filter((s) => s.from <= b && s.to >= a);
     for (let l = a; l <= Math.min(b, lines.length); l++)
       if (!hit.some((s) => s.from <= l && l <= s.to) && !setup.some(([x, y]) => x <= l && l <= y) && /\S/.test(lines[l - 1]))
-        outside.push(l);
+        outside = true;
     for (const s of hit) {
       if (s.c.title === null) return null;
       names.add([...s.c.path, s.c.title].join(' > '));
     }
   }
-  if (names.size || !outside.length) return names;
-  return setupUsers(src, program, outside, spans, lineOf);
-}
-
-const HOOK = new Set(['beforeEach', 'afterEach', 'beforeAll', 'afterAll']);
-const DECLARES = new Set([
-  'VariableDeclaration',
-  'FunctionDeclaration',
-  'ClassDeclaration',
-  'TSInterfaceDeclaration',
-  'TSTypeAliasDeclaration',
-  'TSEnumDeclaration',
-]);
-const calleeName = (st) => {
-  if (st.type !== 'ExpressionStatement' || st.expression.type !== 'CallExpression') return null;
-  let c = st.expression.callee;
-  while (c.type === 'CallExpression' || c.type === 'MemberExpression') c = c.type === 'CallExpression' ? c.callee : c.object;
-  return c.type === 'Identifier' ? c.name : null;
-};
-
-function setupUsers(src, program, outside, spans, lineOf) {
-  const units = [];
-  const scopeOf = (from, to) => ({ from, to });
-  const visit = (stmts, scope) => {
-    for (const st of stmts) {
-      const u = { from: lineOf(st.start), to: lineOf(st.end - 1), text: src.slice(st.start, st.end), scope };
-      const name = calleeName(st);
-      if (name === 'it' || name === 'test') continue;
-      if (name === 'describe' || name === 'suite') {
-        const fn = st.expression.arguments.find((x) => x.type === 'ArrowFunctionExpression' || x.type === 'FunctionExpression');
-        const a = st.expression.arguments[0];
-        const fixed =
-          st.expression.callee.type === 'Identifier' &&
-          ((a?.type === 'Literal' && typeof a.value === 'string') || (a?.type === 'TemplateLiteral' && !a.expressions.length));
-        if (!fixed || fn?.body?.type !== 'BlockStatement') units.push({ ...u, kind: 'scope', scope: null });
-        else {
-          const inner = scopeOf(u.from, u.to);
-          units.push({ ...u, kind: 'scope', scope: inner, outer: true });
-          visit(fn.body.body, inner);
-        }
-        continue;
-      }
-      if (HOOK.has(name)) units.push({ ...u, kind: 'scope' });
-      else if (st.type === 'ImportDeclaration' || /^vi\.(?:mock|hoisted)\b/.test(u.text)) continue;
-      else {
-        const d = st.type === 'ExportNamedDeclaration' && st.declaration ? st.declaration : st;
-        const ids = !DECLARES.has(d.type)
-          ? []
-          : d.type === 'VariableDeclaration'
-            ? d.declarations.flatMap((x) => src.slice(x.id.start, x.id.end).match(/[A-Za-z_$][\w$]*/g) ?? [])
-            : d.id?.name
-              ? [d.id.name]
-              : [];
-        units.push(ids.length ? { ...u, kind: 'names', ids } : { ...u, kind: 'scope' });
-      }
-    }
-  };
-  visit(program.body, null);
-  const at = (l) => units.filter((u) => u.from <= l && l <= u.to).sort((x, y) => x.to - x.from - (y.to - y.from))[0];
-  const scopes = [];
-  const used = new Set();
-  for (const l of outside) {
-    const u = at(l);
-    if (!u) return null;
-    if (u.kind === 'names') u.ids.forEach((n) => used.add(n));
-    else if (!u.scope) return null;
-    else scopes.push(u.scope);
-  }
-  const names = (text) => [...used].some((n) => new RegExp(`(?<![\\w$])${n.replace(/\$/g, '\\$')}(?![\\w$])`).test(text));
-  for (let more = true; more;) {
-    more = false;
-    for (const u of units)
-      if (u.kind === 'names' && !u.ids.every((n) => used.has(n)) && names(u.text)) {
-        u.ids.forEach((n) => used.add(n));
-        more = true;
-      }
-  }
-  for (const u of units)
-    if (u.kind === 'scope' && !u.outer && names(u.text)) {
-      if (!u.scope) return null;
-      scopes.push(u.scope);
-    }
-  const kept = spans.filter((s) => scopes.some((x) => x.from <= s.from && s.to <= x.to) || (used.size && names(s.c.text)));
-  if (!kept.length || kept.some((s) => s.c.title === null)) return null;
-  return new Set(kept.map((s) => [...s.c.path, s.c.title].join(' > ')));
+  return outside && !names.size ? null : names;
 }
 
 const gitIn = (dir) => (args) => execFileSync('git', ['-C', dir, ...args], { encoding: 'utf8', maxBuffer: 1024 * 1024 * 1024 });
