@@ -562,9 +562,23 @@ export function earlierReportArtifacts(run, artifacts, starts) {
       (a) => a?.name === JOURNEYS_ARTIFACT && !a.expired && Date.parse(a.created_at) >= from && Date.parse(a.created_at) < to,
     );
     const art = fits.sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at) || b.id - a.id)[0];
-    if (art) out.push({ attempt: k, artifact: art });
+    out.push(art ? { attempt: k, artifact: art } : { attempt: k, missing: true, from: new Date(from).toISOString() });
   }
   return out;
+}
+
+export const KEEP_REPORT_STEP = 'Keep the report';
+
+export function keptReport(jobs, from) {
+  const start = Date.parse(from ?? '');
+  if (!Array.isArray(jobs) || !Number.isFinite(start)) return null;
+  const own = jobs.filter((j) => j?.name === REPORT_JOB && j.conclusion !== 'skipped' && Date.parse(j.started_at ?? '') >= start);
+  if (!own.length) return false;
+  for (const j of own) {
+    const step = (j.steps ?? []).find((s) => s?.name === KEEP_REPORT_STEP);
+    if (!step || step.conclusion === 'success') return true;
+  }
+  return false;
 }
 
 const TRANSIENT = new Set([502, 503, 504]);
@@ -716,7 +730,16 @@ export function makeIo(repo, token) {
         const out = [];
         for (const e of earlierReportArtifacts(run, arts, starts))
           if (e.error) out.push(e);
-          else
+          else if (e.missing) {
+            const jobs = await runJobs(`/repos/${repo}/actions/runs/${run.id}/attempts/${e.attempt}/jobs`, (p) => api(p, token));
+            const kept = keptReport(jobs, e.from);
+            if (kept === null) out.push({ attempt: e.attempt, error: `attempt ${e.attempt}'s jobs couldn't be read` });
+            else if (kept)
+              out.push({
+                attempt: e.attempt,
+                error: `attempt ${e.attempt} kept a report, but no ${JOURNEYS_ARTIFACT} artifact of it is left (a later attempt replaced it); start a new run on this head`,
+              });
+          } else
             try {
               const rep = await readArtifactReport(e.artifact);
               if (!rep.none) out.push({ attempt: e.attempt, ...rep });

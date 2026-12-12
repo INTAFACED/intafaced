@@ -1,0 +1,155 @@
+/*
+ * The account and security family's own parts (Security, API keys, Post-quantum account, Verification, Settings,
+ * Notifications; project-state#4760). Tokens only, like parts.css; load after it and parts-shared.css (switches, segments).
+ */
+
+/* a choice inside a panel: its name over its segments */
+.app-optrow {
+  display: grid;
+  gap: var(--app-sp-2);
+  padding: var(--app-sp-3) var(--app-pad);
+  border-block-start: var(--app-hairline) solid var(--app-line);
+}
+.app-optrow:first-child {
+  border-block-start: 0;
+}
+.app-optrow__lab {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--app-sp-2);
+  font-size: var(--app-t-body);
+  line-height: var(--app-lh-body);
+  font-weight: var(--app-w-body);
+}
+.app-optrow__lab span {
+  font-size: var(--app-t-label);
+  font-weight: var(--app-w-label);
+  color: var(--app-text-2);
+}
+.app-optrow .app-seg {
+  margin: 0;
+}
+
+/* a secret shown once, and an address: mono in a sunk box */
+.app-secret {
+  display: flex;
+  align-items: center;
+  gap: var(--app-sp-2);
+  padding: var(--app-sp-3);
+  border-radius: var(--app-r-field);
+  background: var(--app-e0);
+  box-shadow: var(--app-e-sunk);
+}
+.app-secret code {
+  flex: 1;
+  min-inline-size: 0;
+  font-family: var(--app-font-mono);
+  font-size: var(--app-t-label);
+  line-height: var(--app-lh-label);
+  color: var(--app-text-1);
+  word-break: break-all;
+}
+
+/* a category by channel table of switches (Notifications) */
+.app-matrix {
+  inline-size: 100%;
+  border-collapse: collapse;
+}
+.app-matrix th {
+  block-size: var(--app-row-receipt);
+  padding: 0 var(--app-sp-1);
+  font-size: var(--app-t-label);
+  font-weight: var(--app-w-body);
+  color: var(--app-text-2);
+  text-align: center;
+  white-space: nowrap;
+}
+.app-matrix td,
+.app-matrix tbody th {
+  block-size: var(--app-row-1);
+  padding: 0 var(--app-sp-1);
+  text-align: center;
+  border-block-start: var(--app-hairline) solid var(--app-line);
+}
+.app-matrix th:first-child,
+.app-matrix td:first-child {
+  text-align: start;
+  padding-inline-start: var(--app-pad);
+}
+.app-matrix tbody th {
+  font-size: var(--app-t-body);
+  color: var(--app-text-1);
+  white-space: nowrap;
+}
+.app-matrix td:last-child,
+.app-matrix th:last-child {
+  padding-inline-end: var(--app-pad);
+}
+.app-matrix__off {
+  font-size: var(--app-t-label);
+  color: var(--app-text-3);
+}
+.app-matrix__lock {
+  color: var(--app-text-2);
+  display: inline-grid;
+  place-items: center;
+  inline-size: var(--app-switch-w);
+  block-size: var(--app-switch-h);
+}
+@media (max-width: 1023.98px) {
+  .app-matrix tbody th {
+    white-space: normal;
+    line-height: var(--app-lh-label);
+    font-size: var(--app-t-label);
+    padding-inline-end: var(--app-sp-2);
+  }
+  .app-matrix td,
+  .app-matrix th {
+    padding: 0 2px;
+  }
+}
+
+/* an unread notification: a white dot (news, not a gain) */
+.app-unread {
+  inline-size: var(--app-dot-unread);
+  block-size: var(--app-dot-unread);
+  flex: none;
+  border-radius: var(--app-r-round);
+  background: var(--app-text-1);
+}
+
+/* the signing page's own origin, shown at its top in mono (J-wallet-27) */
+.app-origin {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--app-sp-2);
+  block-size: var(--app-topbar-phone);
+  font-size: var(--app-t-label);
+  color: var(--app-text-2);
+  border-block-end: var(--app-hairline) solid var(--app-grid-line);
+}
+.app-origin code {
+  font-family: var(--app-font-mono);
+  font-size: var(--app-t-label);
+  color: var(--app-text-1);
+}
+
+/* the level you hold, as a word at the title size (Verification); a hero inside a panel (Post-quantum) */
+.app-levelhead {
+  display: grid;
+  gap: var(--app-sp-1);
+  padding: 0 var(--app-pad) var(--app-sp-3);
+}
+.app-levelhead__title {
+  display: flex;
+  align-items: center;
+  gap: var(--app-sp-3);
+}
+.app-keyrow {
+  display: flex;
+  gap: var(--app-sp-2);
+  padding: 0 var(--app-pad) var(--app-pad);
+  flex-wrap: wrap;
+}
