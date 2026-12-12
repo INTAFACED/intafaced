@@ -1068,8 +1068,12 @@ dialog.app-sheet:not([open]) {
 /* the title takes focus when a step opens, so a reader hears it; nothing is pressed there, so no ring */
 .app-tradesheet--dialog .app-sheet__head > .app-head:focus-visible {
   outline: none;
+  box-shadow: none;
 }
+/* a panel's words and fields inside the sheet: a stack of their own, off the panel's edge on a phone too */
 .app-tradesheet--dialog .app-panel__tools {
+  display: grid;
+  gap: var(--app-sp-2);
   padding-inline: var(--app-pad);
 }
 .app-tradesheet--dialog .app-only-l:has(> .app-door) {
