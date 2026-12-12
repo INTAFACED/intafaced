@@ -384,4 +384,15 @@ describe('TEST venue simulator: agent keys as the venue keeps them', () => {
     accepted((await w.run(w.wallet, w.main, approve(k2!.address, 'trade-session2', new Date(Date.UTC(2026, 10, 9, 14, 0, 0))))).outcome);
     expect((await w.sim.agents(w.main)).value.map((x) => x.name)).toContain('trade-session2');
   });
+
+  it('a revoked agent address is never approved again on that account', async () => {
+    const w = world();
+    const sub = await w.openSub();
+    accepted((await w.run(w.wallet, sub, approve(w.agent.address, 'TEST assistant'))).outcome);
+    accepted((await w.run(w.wallet, sub, { kind: 'revoke_agent', agentAddress: w.agent.address })).outcome);
+    expect(await refusal(w.sim.prepare(sub, w.wallet.signer, approve(w.agent.address, 'TEST assistant')))).toBe('venue_rejected');
+    expect(
+      await refusal(w.sim.prepare(sub, w.agent.signer, { kind: 'cancel_order', symbol: 'BTC-USDC', clientOrderKey: 'order:j21-agent:c' })),
+    ).toBe('signer_not_authorised');
+  });
 });

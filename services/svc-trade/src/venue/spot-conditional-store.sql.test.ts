@@ -63,6 +63,23 @@ describe('SqlSpotConditionalStore on Postgres (trade.user_venue_spot_conditional
     await db?.drop();
   });
 
+  it('a claim made on a stop’s old prices does not win once the person changed them', async () => {
+    const r = await store.createOnce(
+      row('aaaaaaaa-0000-4000-8000-0000000000c9', 'sl-claim', {
+        kind: 'stop_limit',
+        triggerPrice: a('95'),
+        limitPrice: a('94'),
+        takeProfitPrice: null,
+        status: 'armed',
+      }),
+    );
+    const judged = { whilePriced: { trigger: a('95'), limit: a('94') } };
+    expect(await store.reprice(r.id, 'armed', a('90'), a('89'), new Date())).toBe(true);
+    expect(await store.move(r.id, 'armed', 'firing', new Date(), judged)).toBe(false);
+    expect((await store.get(USER, r.id))!.status).toBe('armed');
+    expect(await store.move(r.id, 'armed', 'firing', new Date(), { whilePriced: { trigger: a('90'), limit: a('89') } })).toBe(true);
+  });
+
   it('records a cancel asked while the exits are placing without ending the row; the placement then cannot open it', async () => {
     const r = await store.createOnce(row('aaaaaaaa-0000-4000-8000-0000000000d1', 'asked-1'));
     expect(await store.move(r.id, 'placing', 'placing', new Date(), { cancelReason: 'cancelled' })).toBe(true);

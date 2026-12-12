@@ -1,9 +1,12 @@
 import { describe, expect, it } from 'vitest';
+import { postRecipeRequest } from '@intafaced/ledger-client/post-recipe';
 import { parseAmount as amt, formatAmount } from '@intafaced/ledger-client';
 import { planFundingSettlement } from './funding-settlement.js';
 
 const A = '11111111-1111-4111-8111-111111111111';
 const B = '22222222-2222-4222-8222-222222222222';
+
+const posted = (leg: { call: Parameters<typeof postRecipeRequest>[0] }): string => postRecipeRequest(leg.call).request.idempotencyKey;
 
 const pos = (positionId: string, side: 'long' | 'short', userId = A) => ({
   positionId,
@@ -15,6 +18,52 @@ const pos = (positionId: string, side: 'long' | 'short', userId = A) => ({
 });
 
 describe('funding-settlement planner', () => {
+  it('every leg in a plan carries a distinct ledger key', () => {
+    const legs = planFundingSettlement({
+      periodId: 'm1:t0',
+      marketId: 'm1',
+      rate: '0.0001',
+      maxAbsRate: '1',
+      positions: [pos('L1', 'long'), pos('L2', 'long'), pos('S1', 'short', B), pos('S2', 'short', B)],
+    });
+    expect(legs).toHaveLength(4);
+    expect(new Set(legs.map(posted)).size).toBe(4);
+    for (const l of legs) expect(l.key).toBe(posted(l));
+  });
+
+  it('the key does not depend on row order — a reordered book plans identically', () => {
+    const input = { periodId: 'm1:t0', marketId: 'm1', rate: '0.0001', maxAbsRate: '1' };
+    const forward = planFundingSettlement({ ...input, positions: [pos('L1', 'long'), pos('S1', 'short', B), pos('S2', 'short', B)] });
+    const reversed = planFundingSettlement({ ...input, positions: [pos('S2', 'short', B), pos('S1', 'short', B), pos('L1', 'long')] });
+
+    expect(new Set(forward.map(posted))).toEqual(new Set(reversed.map(posted)));
+    expect(new Set(forward.map(posted)).size).toBe(forward.length);
+  });
+
+  it('plans every position it is handed — membership filtering is not this module', () => {
+    const periodId = 'm1:period-membership';
+    const first = planFundingSettlement({
+      periodId,
+      marketId: 'm1',
+      rate: '0.0001',
+      maxAbsRate: '1',
+      positions: [pos('L1', 'long'), pos('S1', 'short', B)],
+    });
+    const afterOpen = planFundingSettlement({
+      periodId,
+      marketId: 'm1',
+      rate: '0.0001',
+      maxAbsRate: '1',
+      positions: [pos('L1', 'long'), pos('L_new', 'long'), pos('S1', 'short', B)],
+    });
+    expect(first).toHaveLength(1);
+    expect(afterOpen.length).toBeGreaterThan(first.length);
+    const firstKeys = new Set(first.map(posted));
+    const newKeys = afterOpen.map(posted).filter((k) => !firstKeys.has(k));
+    expect(newKeys.length).toBeGreaterThan(0);
+    expect(firstKeys.has(posted(afterOpen.find((l) => l.payerPositionId === 'L1' && l.payeePositionId === 'S1')!))).toBe(true);
+  });
+
   it('caps a payer share at its available margin pot and skips a zero-margin payer', () => {
     const legs = planFundingSettlement({
       periodId: 'm1:margin-cap',
