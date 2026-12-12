@@ -12,7 +12,7 @@ const UNAVAILABLE: TradeDeskSnapshotResult = { state: 'unavailable', code: 'trad
 export function createTradeDeskClient(options: {
   tradeUrl?: string | undefined;
   secret?: string | undefined;
-  s2s?: { signer: ServiceSigner; mode: ServiceAuthMode } | undefined;
+  s2s: { signer: ServiceSigner; mode: ServiceAuthMode } | undefined;
   fetcher?: typeof fetch;
   timeoutMs?: number;
 }): TradeDeskSnapshotPort {

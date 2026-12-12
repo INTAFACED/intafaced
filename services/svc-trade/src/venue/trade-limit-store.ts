@@ -18,7 +18,6 @@ export interface TradeLimitKey {
 export interface TradeLimitRecord extends TradeLimitKey {
   readonly active: TradeLimitTerms | null;
   readonly pending: { readonly terms: TradeLimitTerms | null; readonly effectiveAt: Date } | null;
-  /** When the limit was last turned on: opening orders placed before it are not counted. */
   readonly countsFrom: Date | null;
   readonly createdAt: Date;
   readonly updatedAt: Date;
@@ -27,20 +26,6 @@ export interface TradeLimitRecord extends TradeLimitKey {
 export interface TradeLimitStore {
   get(key: TradeLimitKey): Promise<TradeLimitRecord | null>;
   update(key: TradeLimitKey, fn: (current: TradeLimitRecord | null) => TradeLimitRecord): Promise<TradeLimitRecord>;
-}
-
-const id = (k: TradeLimitKey) => `${k.userId}\n${k.venueId}\n${k.owner}`;
-
-export class InMemoryTradeLimitStore implements TradeLimitStore {
-  readonly rows = new Map<string, TradeLimitRecord>();
-  async get(key: TradeLimitKey) {
-    return this.rows.get(id(key)) ?? null;
-  }
-  async update(key: TradeLimitKey, fn: (current: TradeLimitRecord | null) => TradeLimitRecord) {
-    const next = fn(this.rows.get(id(key)) ?? null);
-    this.rows.set(id(key), next);
-    return next;
-  }
 }
 
 const Mode = z.enum(['advisory', 'blocking']);
@@ -129,7 +114,6 @@ export class SqlTradeLimitStore implements TradeLimitStore {
   }
 }
 
-/** The TEST age door's `trade-limit` subject: a waiting loosening of the owner's trade limit, made `ms` older. */
 export function ageTradeLimit(sql: Sql) {
   return async (owner: string, ms: number) => {
     const rows = z

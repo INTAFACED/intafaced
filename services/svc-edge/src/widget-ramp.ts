@@ -1,7 +1,7 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 
-export const WIDGET_RAMP_PATH = '/api/widget/ramp' as const;
-export const WIDGET_IFRAME_RETIRED = 'ops.widget_iframe_retired' as const;
+const WIDGET_RAMP_PATH = '/api/widget/ramp' as const;
+const WIDGET_IFRAME_RETIRED = 'ops.widget_iframe_retired' as const;
 const WIDGET_IFRAME_RETIRED_MESSAGE = 'The embeddable ramp widget is retired. The ramp is not offered inside third-party pages.' as const;
 
 function refererOrigin(raw: string | string[] | undefined): string {

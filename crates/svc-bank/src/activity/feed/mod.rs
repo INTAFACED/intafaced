@@ -155,11 +155,7 @@ fn text(v: &Value, key: &str) -> Option<String> {
 }
 
 fn int(v: &Value, key: &str) -> Option<i64> {
-    #[allow(
-        clippy::cast_possible_truncation,
-        reason = "the schema held it to a whole number"
-    )]
-    v.get(key).as_number().map(|n| n as i64)
+    v.get(key).as_whole()
 }
 
 fn query_of(v: &Value) -> Query {

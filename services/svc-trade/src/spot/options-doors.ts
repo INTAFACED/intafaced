@@ -1,7 +1,7 @@
 import { requireScope, type Principal } from '@intafaced/auth';
 import { OPTIONS_FIXING_UNCONFIGURED, OPTIONS_SETTLEMENT_LAW_UNSET } from './options-policy.js';
 
-export const TRADE_OPTIONS_MODEL_UNSET = 'trade.options_model_unset' as const;
+const TRADE_OPTIONS_MODEL_UNSET = 'trade.options_model_unset' as const;
 
 export interface OptionsDoorRefusal {
   readonly refused: true;

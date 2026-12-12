@@ -4,7 +4,7 @@ import { refusePnlLinkedCopyFee } from './fee-share.js';
 import type { CopyFeeShareLaw } from './fee-share-law.js';
 import { shareKeys } from './settlement-oversight.js';
 
-export const LEAD_PROFIT_SHARE_REFUSAL = 'Leaders are paid a share of the trading fee only, never a share of profit.';
+const LEAD_PROFIT_SHARE_REFUSAL = 'Leaders are paid a share of the trading fee only, never a share of profit.';
 
 export const LEAD_EARNINGS_PAGE_MAX = 200;
 

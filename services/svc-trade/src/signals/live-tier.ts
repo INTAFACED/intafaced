@@ -13,7 +13,7 @@ export interface LiveTierSource {
 export function createLiveTierClient(
   baseUrl: string,
   internalSecret: string,
-  s2s?: { signer: ServiceSigner; mode: ServiceAuthMode },
+  s2s: { signer: ServiceSigner; mode: ServiceAuthMode } | undefined,
 ): LiveTierSource {
   const url = baseUrl.replace(/\/$/, '');
   const sign = serviceCallSigner({ service: 'svc-trade', audience: 'svc-identity', legacySecret: internalSecret, s2s });

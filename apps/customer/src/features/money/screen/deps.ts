@@ -10,3 +10,4 @@ export { isHiddenPath } from '../../../app/feature-registry';
 export { coinHref, defaultDeskPair } from '../../../app/navigation';
 export { navigate } from '../../../app/location';
 export { quotePlaces } from '../../trade';
+export { manualMoveKey, payRefusal, venueFigures } from '../../home';

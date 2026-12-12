@@ -12,6 +12,8 @@ export {
   type VenueArrival,
   type VenueBalance,
   type VenueFill,
+  type VenueMarket,
+  type VenuePosition,
   type VenueOrder,
   type VenueStakingAccount,
   type VenueUp,
@@ -51,7 +53,6 @@ export type { LiveBook } from './live-book';
 export type { FavoriteControl } from './screen/markets/MarketRow';
 export type { MarketData } from './screen/markets/deps';
 export { BuyCard } from './screen/buy/BuyCard';
-export { KitState, LinkButton } from './screen/kit-parts';
 export { MarketsTable } from './screen/markets/MarketsTable';
 export { NewsWidget } from './news/NewsWidget';
 export { REFUSED_NAME_KEY, TYPE_TAB_KEY } from './screen/desk/tif';
@@ -84,3 +85,5 @@ export { useDeskSettings } from './screen/perps/desk-settings';
 export { useDeviceSetting } from './hooks';
 export { useNow } from './screen/desk/hooks';
 export { zoneName } from './screen/desk/time';
+export { useVenueTape } from './venue/live-reads';
+export { TAPE_ROWS } from './screen/desk/VenueMarketData';

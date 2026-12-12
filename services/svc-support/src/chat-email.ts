@@ -3,7 +3,7 @@ import { SERVICE_MAIL_PATH, serviceMailAcceptedSchema } from '@intafaced/contrac
 import { serviceCallSigner } from '@intafaced/contracts/service-auth-http';
 import { SupportError } from './support-service.js';
 
-export const SUPPORT_CHAT_EMAIL_UNPROVED = 'support.chat_email_unproved';
+const SUPPORT_CHAT_EMAIL_UNPROVED = 'support.chat_email_unproved';
 const SUPPORT_CHAT_EMAIL_UNAVAILABLE = 'support.chat_email_unavailable';
 
 export interface ChatMailPort {
@@ -36,7 +36,7 @@ const FETCH_MS = 5_000;
 export function createIdentityChatMail(
   baseUrl: string,
   internalSecret: string,
-  s2s?: { signer: ServiceSigner; mode: ServiceAuthMode },
+  s2s: { signer: ServiceSigner; mode: ServiceAuthMode } | undefined,
   fetchFn: typeof globalThis.fetch = globalThis.fetch,
 ): ChatMailPort {
   const target = `${baseUrl.replace(/\/+$/, '')}${SERVICE_MAIL_PATH}`;

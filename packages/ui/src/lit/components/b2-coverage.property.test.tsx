@@ -1,10 +1,3 @@
-/**
- * Coverage draws each captured range of a time window where it falls, and the gaps between them stay gaps: for
- * any set of ranges that don't touch, given in any order, with any widths (a capture of one instant included):
- * - each range is drawn inside the window and visible, and its drawing covers the whole range it stands for;
- * - a range's drawing, grown to a sliver or not, ends before the next range's drawing starts, so some of every real gap
- *   is left empty: a sliver never paints over a gap.
- */
 import { renderToStaticMarkup } from 'react-dom/server';
 import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
@@ -13,11 +6,9 @@ import { Coverage } from './b2-charts.js';
 const FROM = Date.parse('2026-01-01T00:00:00Z');
 const DAY_MS = 24 * 60 * 60 * 1000;
 const iso = (ms: number) => new Date(FROM + ms).toISOString();
-/** Where a time falls in the window, in percent, as the drawing places it. */
 const percent = (ms: number) => (ms / DAY_MS) * 100;
 const EPS = 1e-9;
 
-/** Each drawn range, in the order the ranges were given. */
 function drawn(out: string) {
   return [...out.matchAll(/inset-inline-start:([^%;]+)%;inline-size:([^%;"]+)%/g)].map((m) => ({
     start: Number(m[1]),
@@ -26,7 +17,6 @@ function drawn(out: string) {
   }));
 }
 
-/** Ranges in time order, ms from the window's start: widths from one instant up, gaps from one millisecond up. */
 const ranges = fc
   .record({
     lead: fc.oneof(fc.constant(0), fc.integer({ min: 1, max: DAY_MS / 4 })),
@@ -51,7 +41,6 @@ const ranges = fc
       out.push({ from: at, to: at + width });
       at += width;
     }
-    // The last range may end exactly at the window's end.
     const shift = atEnd ? DAY_MS - at : 0;
     return out.map((r) => ({ from: r.from + shift, to: r.to + shift }));
   })
@@ -78,7 +67,6 @@ describe('Coverage (property)', () => {
           );
           const given = drawn(out);
           expect(given).toHaveLength(rs.length);
-          // Back into time order.
           const byTime = rs.map((_, i) => given[order.indexOf(i)]!);
           rs.forEach((range, i) => {
             const d = byTime[i]!;

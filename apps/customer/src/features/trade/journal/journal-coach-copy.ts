@@ -1,6 +1,5 @@
 import { defineCopy } from '../../../shared/i18n';
 
-// The Coach asked from Journal (J-portfolio-19 #7). English source; curly apostrophes on purpose.
 export const journalCoachCopy = defineCopy('trade.journalCoach', {
   title: 'Coach',
   intro:
@@ -9,7 +8,6 @@ export const journalCoachCopy = defineCopy('trade.journalCoach', {
   ask: 'Ask',
   asking: 'Reading your journal and asking the Coach…',
   answerTitle: 'Coach answer',
-  patternTitle: 'What your journal shows',
   pattern: {
     one: '{count} trade opened after a losing close, together {net} and {r}R over {rCount} with a stop set before entry. Read from {read} closed trades.',
     other:
@@ -46,6 +44,7 @@ export const journalCoachCopy = defineCopy('trade.journalCoach', {
   openRules: 'Your risk rules',
   journalUnavailable: 'Your journal couldn’t be read just now, so nothing was asked or billed.',
   journalNotOwn: 'The Coach reads only a venue account your own wallet has signed for here.',
+  journalForbidden: 'Your account may not read the trading journal here, so the Coach can’t read it either. Nothing was asked or billed.',
   engineUnavailable: 'The Coach engine is unavailable on this deployment.',
   priceUnset: 'The Coach has no published price, so it refuses every question.',
   spendLimit: 'This answer would pass the Coach spending limit.',

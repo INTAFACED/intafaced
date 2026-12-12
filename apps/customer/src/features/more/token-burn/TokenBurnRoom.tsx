@@ -1,4 +1,3 @@
-// volt-room: /token/burn
 import { RecordListTemplate, SectionTabs } from '@intafaced/ui/lit/templates';
 import { navigate } from '../../../app/location';
 import { displayAmount } from '../../../shared/money';

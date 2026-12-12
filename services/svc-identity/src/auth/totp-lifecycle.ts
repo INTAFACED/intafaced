@@ -2,7 +2,7 @@ import type { Sql } from 'postgres';
 import { transaction, type Queryable } from '@intafaced/db';
 import { AuthError } from './auth-service.js';
 import { hashRecoveryCode, hashToken, indexOfVerifiedRecoveryCode } from './passwords.js';
-import { recordSuccess, reserveAttempt } from './attempt-lockout.js';
+import { recordSuccess, reserveAttempt, type Reservation } from './attempt-lockout.js';
 import type { PendingTotpEnrolmentStore } from './pending-totp-store.js';
 import { generateRecoveryCodes, generateSecret, matchTotpStep, totpUri } from './totp.js';
 import { encryptTotpSecret, materializeTotpSecret } from './totp-crypto.js';
@@ -101,7 +101,8 @@ export class TotpLifecycle {
     return this.status(userId);
   }
 
-  private async proveCurrent(tx: Queryable, userId: string, u: UserRow, code: string): Promise<{ recoveryCodeSpent: boolean }> {
+  private async proveCurrent(mfa: Reservation<'mfa'>, tx: Queryable, u: UserRow, code: string): Promise<{ recoveryCodeSpent: boolean }> {
+    const { userId } = mfa;
     const secret = this.openSecret(u.totp_secret!);
     if (secret !== null && matchTotpStep(secret, code) !== null) {
       const last = u.totp_last_step === null ? null : BigInt(u.totp_last_step);
@@ -113,7 +114,7 @@ export class TotpLifecycle {
       throw new AuthError('Invalid two-factor code', 'auth.mfa_invalid');
     }
     const hashes = asHashes(u.recovery_code_hashes);
-    const idx = await indexOfVerifiedRecoveryCode(hashes, code);
+    const idx = await indexOfVerifiedRecoveryCode(mfa, hashes, code);
     if (idx < 0) throw new AuthError('Invalid two-factor code', 'auth.mfa_invalid');
     const next = hashes.slice(0, idx).concat(hashes.slice(idx + 1));
     await tx`UPDATE users SET recovery_code_hashes = ${tx.json(next as never)} WHERE id = ${userId}`;
@@ -131,12 +132,12 @@ export class TotpLifecycle {
 
   async disable(userId: string, code: string): Promise<{ disabled: true; recoveryCodeSpent: boolean }> {
     if (!(await this.isEnabled(userId))) return { disabled: true, recoveryCodeSpent: false };
-    await reserveAttempt(this.deps.sql, userId, 'mfa');
+    const mfa = await reserveAttempt(this.deps.sql, userId, 'mfa');
     const outcome = await transaction(this.deps.sql, async (tx) => {
       const u = await this.lock(tx, userId);
       if (u.status !== 'active') throw new TotpLifecycleError('auth.account_frozen');
       if (!u.totp_secret) return { recoveryCodeSpent: false };
-      const proof = await this.proveCurrent(tx, userId, u, code);
+      const proof = await this.proveCurrent(mfa, tx, u, code);
       await tx`UPDATE users SET totp_secret = NULL, totp_label = NULL, totp_enrolled_at = NULL, totp_last_step = NULL,
         recovery_code_hashes = '[]'::jsonb, updated_at = now() WHERE id = ${userId}`;
       await queueFactorChangedNotice(tx, { userId, change: 'totp_removed', now: this.now() });
@@ -167,7 +168,7 @@ export class TotpLifecycle {
     const key = requireKey(this.deps.key);
     const matchedNew = matchTotpStep(input.secret, input.newCode);
     if (matchedNew === null) throw new AuthError('Invalid two-factor code', 'auth.mfa_invalid');
-    await reserveAttempt(this.deps.sql, userId, 'mfa');
+    const mfa = await reserveAttempt(this.deps.sql, userId, 'mfa');
     const recoveryCodes = generateRecoveryCodes();
     const recoveryHashes = await Promise.all(recoveryCodes.map((c) => hashRecoveryCode(c)));
     const outcome = await transaction(
@@ -176,7 +177,7 @@ export class TotpLifecycle {
         const u = await this.lock(tx, userId);
         if (u.status !== 'active') throw new TotpLifecycleError('auth.account_frozen');
         if (!u.totp_secret) throw new TotpLifecycleError('auth.mfa_not_enrolled');
-        const proof = await this.proveCurrent(tx, userId, u, input.currentCode);
+        const proof = await this.proveCurrent(mfa, tx, u, input.currentCode);
         const held = await this.deps.pending.takeIfSecretHash(userId, hashToken(input.secret), tx);
         if (!held) throw new AuthError('TOTP replacement expired or secret mismatch — start again', 'auth.mfa_invalid');
         await tx`UPDATE users SET totp_secret = ${encryptTotpSecret(key, input.secret)}, totp_last_step = ${matchedNew.toString()},

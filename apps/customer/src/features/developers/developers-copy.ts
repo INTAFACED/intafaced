@@ -53,7 +53,6 @@ export const developersCopy = defineCopy(
     back: 'All developer sections',
     sectionFor: 'For',
     sectionOpenPublished: 'Open the published page',
-    hostsBack: 'Developers',
     hostsPageLead: 'Base addresses for each protocol and environment. Any unpublished address appears as host not set.',
     colProtocol: 'Protocol',
     colEnvironment: 'Environment',

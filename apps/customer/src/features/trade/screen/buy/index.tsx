@@ -1,15 +1,13 @@
-// volt-room: /trade/buy
 import { useState } from 'react';
-import { FlowTemplate, type RoomState } from '@intafaced/ui/lit/templates';
 import { BuyCard, ORDERS_HREF } from './BuyCard';
 import { buyCopy } from './copy';
+import { VenueBuyRoom } from './VenueBuy';
 import { YourOrders } from './YourOrders';
 import { EmailProofNotice } from '../../../account';
-import { usePreferences } from '../../../../shared/preferences';
-import { LinkButton } from '../kit-parts';
+import { AppScope } from '../../../../shared/app-system';
+import { useVenueMode } from '../../use-venue-mode';
+import { TradePageHead } from '../sheet-page';
 import type { ScreenProps } from '../../../../app/screen-types';
-
-const READY: RoomState = { kind: 'ready' };
 
 function readSearch(search: string): { asset: string | null; side: 'buy' | 'sell' } {
   const query = new URLSearchParams(search);
@@ -19,42 +17,61 @@ function readSearch(search: string): { asset: string | null; side: 'buy' | 'sell
 
 export default function TradeBuyScreen({ search }: ScreenProps) {
   const { t } = buyCopy.useCopy();
-  const { layoutMode } = usePreferences();
   const { asset, side: initialSide } = readSearch(search);
   const [side, setSide] = useState(initialSide);
+  const venue = useVenueMode();
   const selling = side === 'sell';
+  const crumbs = (
+    <nav data-testid="buy-crumbs" className="app-tradepage__crumbs" aria-label={selling ? t('Sell crypto') : t('Buy crypto')}>
+      <a className="app-link" href="/trade">
+        {t('Trade')}
+      </a>
+      <span aria-hidden="true">›</span>
+      <span aria-current="page">{selling ? t('Sell crypto') : t('Buy crypto')}</span>
+    </nav>
+  );
+  const history = (
+    <a data-testid="buy-crumbs__history" className="app-link" href={ORDERS_HREF}>
+      {t('Order history')}
+    </a>
+  );
+  if (venue.mode === 'on')
+    return (
+      <div data-testid="if-buy">
+        <AppScope>
+          <VenueBuyRoom
+            mode={venue}
+            asked={asset}
+            side={side}
+            onSide={setSide}
+            head={
+              <>
+                <TradePageHead testId="buy-hero" title={t('Trade')} words={t('Trade page words')} crumbs={crumbs} action={history} />
+                <EmailProofNotice />
+              </>
+            }
+          />
+        </AppScope>
+      </div>
+    );
   return (
     <div data-testid="if-buy">
-      <FlowTemplate
-        title={selling ? t('Sell crypto in a few steps') : t('Buy crypto in a few steps')}
-        description={selling ? t('Sell crypto intro') : t('Buy crypto intro')}
-        headingMarks={{ 'data-testid': 'buy-hero' }}
-        state={READY}
-        mode={layoutMode === 'pro' ? 'pro' : 'simple'}
-        roomAction={
-          <LinkButton data-testid="buy-crumbs__history" href={ORDERS_HREF}>
-            {t('Order history')}
-          </LinkButton>
-        }
-        section={
-          <nav data-testid="buy-crumbs" className="lt-row" aria-label={selling ? t('Sell crypto') : t('Buy crypto')}>
-            <a className="lt-link" href="/trade">
-              {t('Trade')}
-            </a>
-            <span aria-hidden="true">›</span>
-            <span aria-current="page">{selling ? t('Sell crypto') : t('Buy crypto')}</span>
-          </nav>
-        }
-        step={
-          <div data-testid="buy-desk" className="lt-stack">
-            <div className="lt-stack">
-              <EmailProofNotice />
-              <BuyCard initialAsset={asset} initialSide={initialSide} onAssetChange={undefined} onSideChange={setSide} />
-            </div>
+      <AppScope>
+        <TradePageHead
+          testId="buy-hero"
+          title={selling ? t('Sell crypto in a few steps') : t('Buy crypto in a few steps')}
+          words={selling ? t('Sell crypto intro') : t('Buy crypto intro')}
+          crumbs={crumbs}
+          action={history}
+        />
+        <EmailProofNotice />
+        <div data-testid="buy-desk" className="app-tradepage">
+          <BuyCard look="app" initialAsset={asset} initialSide={initialSide} onAssetChange={undefined} onSideChange={setSide} />
+          <div className="app-tradepage__side">
             <YourOrders />
           </div>
-        }
-      />
+        </div>
+      </AppScope>
     </div>
   );
 }

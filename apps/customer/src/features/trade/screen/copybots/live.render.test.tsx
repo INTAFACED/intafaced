@@ -47,4 +47,11 @@ describe('a live read after the boot refresh (#7355)', () => {
     expect(shown.data).toBe('profile');
     expect(shown.failure).toBeNull();
   });
+
+  it('still shows the refusal to someone the boot refresh found signed out', async () => {
+    await act(async () => root.render(<Probe />));
+    expect(seen).toEqual([undefined]);
+    expect(shown.status).toBe('error');
+    expect(shown.failure).toMatchObject({ code: 'UNAUTHORIZED' });
+  });
 });

@@ -1,79 +1,86 @@
-// volt-room: /wallet
-import { useMemo } from 'react';
-import { Button } from '@intafaced/ui/lit';
-import { MonitorTemplate } from '@intafaced/ui/lit/templates';
+import { Col, Grid, PageHead } from '@intafaced/ui/app';
+import { localeDateTime } from '@intafaced/i18n/display';
+import { AppScope } from '../../../shared/app-system';
 import { usePreferences } from '../../../shared/preferences';
-import { useResource } from '../../../shared/resource';
-import { useApi } from '../../session';
-import { createProtocolApi } from '../api';
-import type { ProtocolSnapshot } from '../blockers';
-import { protocolCopy } from '../copy';
-import { WALLET_SECTIONS, walletSections } from '../routes';
-import { Actions, toSource } from '../volt/answer';
-import { Panel } from '../volt/parts';
-import { ConnectPanel } from './ConnectPanel';
 import { walletCopy } from './copy';
-import { PortfolioPanel } from './PortfolioPanel';
-import { useWalletFrame } from './wallet-frame';
+import { PortfolioPanel, usePortfolio } from './PortfolioPanel';
 import { WalletPositions } from './WalletPositions';
+import { useWalletAddress } from './use-wallet-address';
+import {
+  ConnectedPanel,
+  HowKept,
+  InYourWallet,
+  ProtectionPanel,
+  ReceivePanel,
+  RecentPanel,
+  SpendingPanel,
+  WalletCard,
+  WalletChoice,
+  WalletPreview,
+  WalletSections,
+} from './wallet-home-parts';
+import { useWallet } from './WalletProvider';
 
 export function WalletHomeRoom() {
-  const frame = useWalletFrame('overview');
   const { language } = usePreferences();
-  const { t } = walletCopy.forLocale(language);
-  const { t: tp } = protocolCopy.forLocale(language);
-  const transport = useApi();
-  const api = useMemo(() => createProtocolApi(transport), [transport]);
-  const chain = useResource((signal) => api.chainStatus(signal), 'wallet-room:chain');
-  const health = useResource((signal) => api.health(signal), 'wallet-room:health');
-  const loading = { status: 'loading' as const };
-  const snapshot: ProtocolSnapshot = { chain: toSource(chain), health: toSource(health), audit: loading, indexer: loading, dex: loading };
+  const { t, renderedLocale } = walletCopy.forLocale(language);
+  const wallet = useWallet();
+  const view = useWalletAddress();
+  const portfolio = usePortfolio();
+  const read = portfolio.data
+    ? t('homeRead', { time: localeDateTime(new Date(portfolio.data.asOf), { timeStyle: 'short' }, renderedLocale) })
+    : undefined;
+  const address = view.address;
   return (
-    <div lang={frame.lang} data-route="wallet">
-      <MonitorTemplate
-        title={frame.title}
-        description={frame.description}
-        state={{ kind: 'ready' }}
-        mode="pro"
-        figures={[]}
-        actions={frame.sections}
-        panels={
-          <>
-            {frame.banner}
-            <Panel title={t('section_embedded')}>
-              <p className="lt-hint">{t('embeddedNote')}</p>
-              <a className="lt-link" href={WALLET_SECTIONS.embedded}>
-                {t('embeddedOpen')}
-              </a>
-            </Panel>
-            <ConnectPanel />
-            <PortfolioPanel positions={<WalletPositions />} />
-            <Panel title={t('enableTitle')}>
-              <p className="lt-hint">{t('enableNote')}</p>
-              <Button tone="secondary" disabled aria-disabled="true" title={t('enableBlocked')}>
-                {t('enableTitle')}
-              </Button>
-              <p className="lt-hint" role="note" data-blocker="dex_auth">
-                {t('enableBlocked')}
-              </p>
-            </Panel>
-            <Actions actions={['smartAccount']} snapshot={snapshot} t={tp} />
-            <Panel title={t('keysTitle')}>
-              <p className="lt-hint">{t('keysNote')}</p>
-              <p className="lt-hint">
-                <strong>{t('linkTitle')}.</strong> {t('linkNote')}
-              </p>
-              {walletSections().includes('venue') ? (
-                <p className="lt-hint">
-                  <a className="lt-link" href={WALLET_SECTIONS.venue}>
-                    {t('section_venue')}
-                  </a>
-                </p>
-              ) : null}
-            </Panel>
-          </>
-        }
-      />
+    <div lang={renderedLocale} data-route="wallet" data-wallet-source={view.source ?? 'none'}>
+      <AppScope>
+        <Grid>
+          <PageHead title={t('homeTitle')} words={t('homeLine')} aside={read} />
+          <Col span={12}>
+            <WalletSections t={t} />
+          </Col>
+          {address ? (
+            <>
+              <Col span={4}>
+                <WalletCard view={view} portfolio={portfolio} t={t} />
+              </Col>
+              <Col span={8}>
+                <InYourWallet address={address} portfolio={portfolio} t={t} locale={renderedLocale} />
+              </Col>
+              <Col span={4}>
+                <ReceivePanel address={address} t={t} />
+              </Col>
+              <Col span={4}>
+                <ProtectionPanel view={view} t={t} />
+              </Col>
+              <Col span={4}>
+                <SpendingPanel t={t} />
+              </Col>
+              <Col span={8}>
+                <ConnectedPanel wallet={wallet} address={address} t={t} locale={renderedLocale} />
+              </Col>
+              <Col span={4}>
+                <RecentPanel address={address} t={t} locale={renderedLocale} />
+              </Col>
+              <Col span={12}>
+                <PortfolioPanel portfolio={portfolio} positions={<WalletPositions />} />
+              </Col>
+            </>
+          ) : (
+            <>
+              <Col span={12}>
+                <WalletChoice wallet={wallet} t={t} />
+              </Col>
+              <Col span={8}>
+                <WalletPreview t={t} />
+              </Col>
+              <Col span={4}>
+                <HowKept t={t} />
+              </Col>
+            </>
+          )}
+        </Grid>
+      </AppScope>
     </div>
   );
 }

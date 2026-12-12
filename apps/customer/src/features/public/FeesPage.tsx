@@ -1,7 +1,6 @@
-// volt-room: /fees
 import { useMemo, type ReactNode } from 'react';
-import { Button } from '@intafaced/ui/lit';
-import { ReadingTemplate } from '@intafaced/ui/lit/templates';
+import { Column, Key, Notice, Panel, PanelLink, PLine, Skel, ToolsPage } from '@intafaced/ui/app';
+import { AppScope } from '../../shared/app-system';
 import { VenueFees } from './VenueFees';
 import { useDataEnv, useSource } from '../../data/hooks';
 import { refusalCopy } from '../../data';
@@ -21,78 +20,88 @@ export function FeesPage() {
 export function FeesView({ load, venue }: { load: Loadable<PublicFeeSchedule | null>; venue?: ReactNode }) {
   const copy = feesCopy.useCopy();
   const charges = load.status === 'ready' && load.data ? scheduleCharges(load.data) : true;
+  const blank = load.status === 'empty' || (load.status === 'ready' && load.data === null);
   return (
-    <div data-room="fees">
-      <ReadingTemplate
-        title={copy.t('title')}
-        description={copy.t(charges ? 'lead' : 'leadVenue')}
-        state={{ kind: 'ready' }}
-        meta={
-          <>
-            {load.status === 'ready' && load.data && charges ? <p>{copy.t('version', { version: load.data.version })}</p> : null}
-            <p>
-              <a className="lt-link lt-link-alone" href="/fees/my-tier">
-                {copy.t('myTierLink')} <span className="lt-arrow lt-arrow-go" aria-hidden="true" />
-              </a>
-            </p>
-          </>
-        }
-        body={
-          <>
-            {venue}
-            {load.status === 'loading' ? <p role="status">{copy.t('loading')}</p> : null}
-            {load.status === 'error' ? (
-              <p role="alert">
-                {copy.t('failed')}{' '}
-                <Button tone="quiet" onClick={load.retry}>
-                  {copy.t('retry')}
-                </Button>
-              </p>
+    <AppScope label={copy.t('title')}>
+      <div data-room="fees">
+        <ToolsPage label={copy.t('title')}>
+          <div className="app-c12 app-pagehead">
+            <h1 className="app-title">{copy.t('title')}</h1>
+            <span className="app-label app-t2">{copy.t(charges ? 'lead' : 'leadVenue')}</span>
+            {load.status === 'ready' && load.data && charges ? (
+              <span className="app-label app-t3">{copy.t('version', { version: load.data.version })}</span>
             ) : null}
-            {load.status === 'refused' ? <p role="alert">{refusalCopy(load.code).title}</p> : null}
-            {load.status === 'empty' || (load.status === 'ready' && load.data === null) ? (
-              <section role="status" data-fees="blank">
-                <h2>{copy.t('blankTitle')}</h2>
-                <p>{copy.t('blankBody')}</p>
-              </section>
+          </div>
+          {load.status === 'error' ? (
+            <Notice
+              icon="refresh"
+              role="alert"
+              name={copy.t('failed')}
+              action={
+                <Key variant="grey" onClick={load.retry}>
+                  {copy.t('retry')}
+                </Key>
+              }
+            />
+          ) : null}
+          {load.status === 'refused' ? <Notice role="alert" name={refusalCopy(load.code).title} /> : null}
+          {blank ? (
+            <div data-fees="blank">
+              <Notice name={copy.t('blankTitle')} sub={copy.t('blankBody')} />
+            </div>
+          ) : null}
+          {!charges ? (
+            <div data-fees="own-book-off">
+              <Notice icon="trade" name={copy.t('ownBookOffTitle')} sub={copy.t('ownBookOffBody')} />
+            </div>
+          ) : null}
+          <Column span={8}>
+            {venue}
+            {load.status === 'loading' ? (
+              <Panel title={copy.t('scheduleTitle')}>
+                <Skel rows={3} label={copy.t('loading')} />
+              </Panel>
             ) : null}
             {load.status === 'ready' && load.data && charges ? <Groups schedule={load.data} /> : null}
-            {!charges ? (
-              <section role="status" data-fees="own-book-off" aria-labelledby="fees-own-book-off">
-                <h2 id="fees-own-book-off">{copy.t('ownBookOffTitle')}</h2>
-                <p>{copy.t('ownBookOffBody')}</p>
-              </section>
-            ) : null}
-          </>
-        }
-        related={
-          <>
-            <section aria-labelledby="fees-maker-taker">
-              <h2 id="fees-maker-taker">{copy.t('makerTakerTitle')}</h2>
-              <p>{copy.t('makerTakerBody')}</p>
-              <a className="lt-link lt-link-alone" href="/exchange">
-                {copy.t('tradeLink')} <span className="lt-arrow lt-arrow-go" aria-hidden="true" />
-              </a>
-            </section>
+          </Column>
+          <Column span={4}>
+            <Panel title={copy.t('tierTitle')}>
+              <PLine>{copy.t('tierBody')}</PLine>
+              <div className="app-pline">
+                <PanelLink href="/fees/my-tier">{copy.t('myTierLink')}</PanelLink>
+              </div>
+            </Panel>
+            <Panel title={copy.t('makerTakerTitle')} headingId="fees-maker-taker">
+              <PLine>{copy.t('makerTakerBody')}</PLine>
+              <div className="app-pline">
+                <PanelLink href="/exchange">{copy.t('tradeLink')}</PanelLink>
+              </div>
+            </Panel>
             {charges ? (
-              <section aria-labelledby="fees-network" data-fees="network">
-                <h2 id="fees-network">{copy.t('networkTitle')}</h2>
-                <p>
-                  <strong>{copy.t('networkLine')}</strong>
-                </p>
-                <p>{copy.t('networkBody')}</p>
-              </section>
+              <div data-fees="network">
+                <Panel title={copy.t('networkTitle')} headingId="fees-network">
+                  <PLine>
+                    <strong>{copy.t('networkLine')}</strong>
+                  </PLine>
+                  <PLine>{copy.t('networkBody')}</PLine>
+                </Panel>
+              </div>
             ) : null}
-          </>
-        }
-      />
-    </div>
+          </Column>
+        </ToolsPage>
+      </div>
+    </AppScope>
   );
 }
 
 function Groups({ schedule }: { schedule: PublicFeeSchedule }) {
   const copy = feesCopy.useCopy();
-  if (schedule.groups.length === 0) return <p role="status">{copy.t('noGroups')}</p>;
+  if (schedule.groups.length === 0)
+    return (
+      <Panel title={copy.t('scheduleTitle')}>
+        <PLine>{copy.t('noGroups')}</PLine>
+      </Panel>
+    );
   const tierName = (tierId: string) => (tierId === 'regular' ? copy.t('regular') : tierId);
   const rate = (row: PublicFeeRow | null, role: 'maker' | 'taker') =>
     row === null
@@ -105,32 +114,35 @@ function Groups({ schedule }: { schedule: PublicFeeSchedule }) {
   return (
     <>
       {schedule.groups.map((group) => (
-        <section key={group.pairGroup} aria-label={copy.t('groupTitle', { group: group.pairGroup })} data-pair-group={group.pairGroup}>
-          <h2>{copy.t('groupTitle', { group: group.pairGroup })}</h2>
-          {group.isDefault ? <p>{copy.t('defaultGroup')}</p> : null}
-          <p>{group.symbols.length > 0 ? copy.t('pairs', { pairs: group.symbols.join(', ') }) : copy.t('noPairs')}</p>
-          <table className="lt-table">
-            <thead>
-              <tr>
-                <th scope="col">{copy.t('colTier')}</th>
-                <th scope="col">{copy.t('colMaker')}</th>
-                <th scope="col">{copy.t('colTaker')}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {schedule.tiers.map((tierId) => {
-                const row = rowFor(group, tierId);
-                return (
-                  <tr key={tierId} data-tier={tierId}>
-                    <th scope="row">{tierName(tierId)}</th>
-                    <td>{rate(row, 'maker')}</td>
-                    <td>{rate(row, 'taker')}</td>
+        <div key={group.pairGroup} data-pair-group={group.pairGroup}>
+          <Panel title={copy.t('groupTitle', { group: group.pairGroup })} label={copy.t('groupTitle', { group: group.pairGroup })}>
+            {group.isDefault ? <PLine>{copy.t('defaultGroup')}</PLine> : null}
+            <PLine>{group.symbols.length > 0 ? copy.t('pairs', { pairs: group.symbols.join(', ') }) : copy.t('noPairs')}</PLine>
+            <div className="app-feetable">
+              <table className="app-table">
+                <thead>
+                  <tr>
+                    <th scope="col">{copy.t('colTier')}</th>
+                    <th scope="col">{copy.t('colMaker')}</th>
+                    <th scope="col">{copy.t('colTaker')}</th>
                   </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </section>
+                </thead>
+                <tbody>
+                  {schedule.tiers.map((tierId) => {
+                    const row = rowFor(group, tierId);
+                    return (
+                      <tr key={tierId} data-tier={tierId}>
+                        <th scope="row">{tierName(tierId)}</th>
+                        <td>{rate(row, 'maker')}</td>
+                        <td>{rate(row, 'taker')}</td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </Panel>
+        </div>
       ))}
     </>
   );

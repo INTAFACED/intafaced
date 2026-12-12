@@ -6,43 +6,24 @@ import { KitDialog, KitState } from '../kit-parts';
 import { displayAmount, formatAmount, parseAmount } from '../../../../shared/money';
 import { usePreferences } from '../../../../shared/preferences';
 import { stamp } from '../../../../shared/time';
-import { useNow } from '../../../../shared/use-now';
-import { useDeviceStored } from '../../../../shared/device-stored';
-import { useSession } from '../../../session';
-import { useWallet } from '../../../protocol';
 import { usePolled } from '../../../protocol';
-import { draftId, preparedStep, walletTypedData, type PreparedAnswer, type VenueOrder, type VenueUp } from '../../venue-api';
-import { venueConvertApi, type CashOffer, type Conversion, type ConvertPair, type ConvertQuote } from '../../venue-convert-api';
+import { draftId, type VenueOrder, type VenueUp } from '../../venue-api';
+import type { CashOffer, Conversion, ConvertPair, ConvertQuote } from '../../venue-convert-api';
 import type { VenueMode } from '../../use-venue-mode';
 import { VenueReconnecting } from '../../venue-loading';
-import {
-  BalancesPanel,
-  TestMark,
-  VenueFrame,
-  DeskSigningContext,
-  WalletBar,
-  useDeskSigning,
-  useOwner,
-  useVenueAccount,
-  useVenueApi,
-} from '../../venue/VenueKit';
+import { BalancesPanel, TestMark, VenueFrame, DeskSigningContext, WalletBar, useDeskSigning, useOwner } from '../../venue/VenueKit';
 import { VenueSessionPanel, useDeskSession } from '../../venue/VenueSession';
-import { venueCopy } from '../../venue/venue-copy';
-import { signWithSessionKey } from '../../../protocol';
 import { useExitSigner } from '../futures/VenueProtect';
 import { DepositDialog } from '../desk/VenueAccountPanel';
 import { convertCopy } from './copy';
 import { venueConvertCopy } from './venue-convert-copy';
+import { useConvertApi, useVenueConversion } from './venue-conversion';
 import { OTC_DESK_ID } from './OtcConvert';
 import { FundLine, needsFunding } from './fund-line';
+import './convert.css';
 
 type T = ReturnType<typeof venueConvertCopy.useCopy>['t'];
 const POLL_MS = 5_000;
-
-function useConvertApi() {
-  const { api } = useSession();
-  return useMemo(() => venueConvertApi(api), [api]);
-}
 
 function useTimeText(): (iso: string) => string {
   const { timeZone } = usePreferences();
@@ -84,23 +65,6 @@ const reachable = (pairs: readonly ConvertPair[], from: string, cash: readonly C
   if (via) return [...new Set(pairs.filter((p) => p.quote === via).map((p) => p.base))].sort();
   return [...new Set(pairs.flatMap((p) => (p.quote === from ? [p.base] : p.base === from ? [p.quote] : [])))].sort();
 };
-
-type Unconfirmed = { actionKey: string; venueClientOrderId: string };
-const unconfirmedKey = (owner: string) => `venue-convert-unconfirmed:${owner}`;
-const noop = () => undefined;
-
-function readUnconfirmed(owner: string): Unconfirmed | null {
-  try {
-    const kept: unknown = JSON.parse(localStorage.getItem(unconfirmedKey(owner)) ?? 'null');
-    if (kept && typeof kept === 'object' && 'actionKey' in kept && 'venueClientOrderId' in kept) {
-      const { actionKey, venueClientOrderId } = kept;
-      if (typeof actionKey === 'string' && typeof venueClientOrderId === 'string') return { actionKey, venueClientOrderId };
-    }
-  } catch {
-    return null;
-  }
-  return null;
-}
 
 export type VenueConvertParts = { form: ReactNode; side: ReactNode };
 
@@ -161,7 +125,7 @@ function VenueConvert({
   if (!owner)
     card = (
       <section data-testid="cvt-card" className="lt-stack cvt-ticket" data-mode="venue" aria-label={ct('Convert')}>
-        <p className="lt-hint">{t('Connect to convert')}</p>
+        <p className="app-label app-t2">{t('Connect to convert')}</p>
       </section>
     );
   else if (!pairs)
@@ -226,13 +190,27 @@ function VenueCard({
 }) {
   const { t } = venueConvertCopy.useCopy();
   const { t: ct } = convertCopy.useCopy();
-  const convert = useConvertApi();
-  const wallet = useWallet();
   const signing = useDeskSigning();
   const bySession = signing?.tradesSignedBy === 'session_key';
-  const orderSigner = useExitSigner(owner);
-  const v = venueCopy.useCopy().t;
-  const account = useVenueAccount(owner);
+  const conversion = useVenueConversion(owner);
+  const {
+    convert,
+    account,
+    quote,
+    shown,
+    stale,
+    reviewing,
+    setReviewing,
+    busy,
+    setBusy,
+    message,
+    setMessage,
+    unknown,
+    setUnknown,
+    checkNote,
+    done,
+    sending,
+  } = conversion;
   const initial = useMemo(() => {
     const p = (asked.from && asked.to && joinOf(pairs, cash, asked.from, asked.to)) || null;
     if (p) return { from: asked.from!, to: asked.to! };
@@ -244,24 +222,10 @@ function VenueCard({
   const [target, setTarget] = useState('');
   const [tab, setTab] = useState<'instant' | 'limit'>('instant');
   const [picker, setPicker] = useState<'from' | 'to' | null>(null);
-  const [quote, setQuote] = useState<
-    { state: 'idle' } | { state: 'asking' } | { state: 'ready'; quote: ConvertQuote } | { state: 'refused'; detail: string }
-  >({
-    state: 'idle',
-  });
-  const [reviewing, setReviewing] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const [message, setMessage] = useState<string | null>(null);
-  const [unknown, setUnknown] = useDeviceStored<Unconfirmed | null>(unconfirmedKey(owner), () => readUnconfirmed(owner), noop);
-  const [checkNote, setCheckNote] = useState<string | null>(null);
-  const [done, setDone] = useState<{ actionKey: string; order: VenueOrder | null } | null>(null);
   const [limitDone, setLimitDone] = useState<{ order: VenueOrder | null; venueClientOrderId: string | null } | null>(null);
   const [deposit, setDeposit] = useState(false);
-  const now = useNow(500);
-  const sending = useRef(false);
   const limitKey = useRef<string | null>(null);
-  const priceTurn = useRef(0);
-  const venue = useVenueApi();
+  const orderSigner = useExitSigner(owner);
 
   if (!chosen)
     return (
@@ -289,8 +253,6 @@ function VenueCard({
   const min = pair?.minOrderNotional ?? null;
   const tooSmall = !short && !cashLeg && side === 'buy' && typed !== null && typed > 0n && min !== null && typed < parseAmount(min);
   const ready = typed !== null && typed > 0n && !tooLarge && !short && !tooSmall && !paused && pair !== null;
-  const shown = quote.state === 'ready' ? quote.quote : null;
-  const stale = shown ? now > Date.parse(shown.freshUntil) : false;
 
   const limitFor = (asset: string, other: string) => {
     const p = pairOf(pairs, asset, other)?.pair ?? pairs.find((x) => x.base === asset) ?? pairs.find((x) => x.quote === asset);
@@ -307,11 +269,7 @@ function VenueCard({
     });
 
   function reset() {
-    priceTurn.current += 1;
-    setQuote({ state: 'idle' });
-    setReviewing(false);
-    setMessage(null);
-    setDone(null);
+    conversion.reset();
     setLimitDone(null);
     limitKey.current = null;
   }
@@ -326,92 +284,14 @@ function VenueCard({
     setPicker(null);
   }
 
-  async function getPrice(): Promise<ConvertQuote | null> {
-    if (!ready) return null;
-    const turn = ++priceTurn.current;
-    setQuote({ state: 'asking' });
-    setMessage(null);
-    const answer = await convert.quote({ owner, from, to, amount: formatAmount(typed!), quoteKey: `cq-${draftId()}` });
-    if (priceTurn.current !== turn) return null;
-    if (!answer.ok) {
-      setQuote({ state: 'refused', detail: answer.message });
-      return null;
-    }
-    setQuote({ state: 'ready', quote: answer.data });
-    return answer.data;
+  function getPrice() {
+    if (!ready) return Promise.resolve(null);
+    return conversion.getPrice({ from, to, amount: typed! });
   }
 
-  async function signAndSend(prepared: PreparedAnswer) {
-    const step = preparedStep(prepared, { kept: undefined, refusedBeforeSend: false, promptedHere: true });
-    if (step.step === 'outcome') return { kind: 'outcome' as const, outcome: step.outcome };
-    if (step.step === 'unknown') return { kind: 'unknown' as const };
-    if (step.step === 'wait') return { kind: 'message' as const, text: t('Wallet waiting') };
-    if (step.step === 'resend') return { kind: 'unknown' as const };
-    const p = prepared.prepared;
-    let signature: { digest: string; signature: string; signedBy: string };
-    if (p.signer.role === 'agent') {
-      const live = signing?.live ?? null;
-      if (!live || live.address.toLowerCase() !== p.signer.address.toLowerCase())
-        return { kind: 'message' as const, text: v('Session key gone') };
-      signature = await signWithSessionKey(live, p);
-    } else {
-      const signed = await wallet.sign({ kind: 'typedData', typedData: walletTypedData(p.typedData) });
-      if (signed.status === 'rejected') return { kind: 'message' as const, text: t('Wallet rejected') };
-      if (signed.status !== 'signed')
-        return { kind: 'message' as const, text: t('Wallet failed', { detail: signed.status === 'failed' ? signed.message : '' }) };
-      signature = { digest: p.digest, signature: signed.signature, signedBy: owner };
-    }
-    const sent = await convert.submit(prepared.actionKey, signature);
-    if (!sent.ok)
-      return sent.reason === 'uncertain'
-        ? { kind: 'unknown' as const }
-        : { kind: 'message' as const, text: t('Convert refused', { detail: sent.message }) };
-    if (!sent.data.outcome.definite) return { kind: 'unknown' as const };
-    return { kind: 'outcome' as const, outcome: sent.data.outcome };
-  }
-
-  async function convertNow() {
-    if (sending.current || !shown || stale || paused) return;
-    sending.current = true;
-    setBusy(true);
-    setMessage(null);
-    try {
-      const chosen = orderSigner();
-      if ('refusal' in chosen) return setMessage(chosen.refusal.message);
-      const prepared = await convert.accept({ owner, quoteId: shown.quoteId, signer: chosen.signer });
-      if (!prepared.ok) {
-        setMessage(t('Convert refused', { detail: prepared.message }));
-        return;
-      }
-      const cloid = prepared.data.prepared.venueClientOrderId ?? '';
-      const result = await signAndSend(prepared.data);
-      if (result.kind === 'message') return setMessage(result.text);
-      setReviewing(false);
-      if (result.kind === 'unknown') return setUnknown({ actionKey: prepared.data.actionKey, venueClientOrderId: cloid });
-      if (!result.outcome.accepted) return setMessage(t('Convert refused', { detail: result.outcome.refusal.detail }));
-      setDone({ actionKey: prepared.data.actionKey, order: (result.outcome.order as VenueOrder | null) ?? null });
-      account.reload();
-    } finally {
-      sending.current = false;
-      setBusy(false);
-    }
-  }
-
-  async function checkAgain() {
-    if (!unknown || busy) return;
-    setBusy(true);
-    setCheckNote(null);
-    try {
-      const read = await venue.orderByClientId(owner, unknown.venueClientOrderId);
-      if (!read.ok) return setCheckNote(t('Check failed', { detail: read.message }));
-      if (!read.data.value) return setCheckNote(t('Not on venue'));
-      setDone({ actionKey: unknown.actionKey, order: read.data.value });
-      setUnknown(null);
-      account.reload();
-    } finally {
-      setBusy(false);
-    }
-  }
+  const signAndSend = conversion.signAndSend;
+  const convertNow = () => conversion.convertNow(paused);
+  const checkAgain = conversion.checkAgain;
 
   async function placeLimit() {
     const price = units(target);
@@ -455,7 +335,7 @@ function VenueCard({
           {ct('Convert')} <TestMark test={status.test} />
         </h2>
       </div>
-      <p className="lt-hint">{t(bySession ? 'Venue tagline session' : 'Venue tagline')}</p>
+      <p className="app-label app-t2">{t(bySession ? 'Venue tagline session' : 'Venue tagline')}</p>
       <TabList
         label={ct('Convert mode')}
         value={tab}
@@ -470,7 +350,7 @@ function VenueCard({
       />
       <div className="lt-stack">
         <div className="lt-stack cvt-row" data-testid="from-field">
-          <span className="lt-hint">{ct('From')}</span>
+          <span className="app-label app-t2">{ct('From')}</span>
           <div className="lt-toolbar">
             <Button tone="secondary" aria-label={ct('Change From asset')} onClick={() => setPicker('from')}>
               <AssetIcon asset={from} size="md" />
@@ -489,12 +369,12 @@ function VenueCard({
               />
             </div>
           </div>
-          <p className="lt-hint" data-testid="cvt-available">
+          <p className="app-label app-t2" data-testid="cvt-available">
             {t(cashLeg ? 'Available at partner' : 'Available on venue', { value: free === null ? '—' : displayAmount(free), asset: from })}
           </p>
         </div>
         <div className="lt-stack cvt-row" data-testid="to-field">
-          <span className="lt-hint">{ct('To')}</span>
+          <span className="app-label app-t2">{ct('To')}</span>
           <div className="lt-toolbar">
             <Button tone="secondary" aria-label={ct('Change To asset')} onClick={() => setPicker('to')}>
               <AssetIcon asset={to} size="md" />
@@ -658,7 +538,7 @@ function VenueCard({
       {reviewing && shown ? (
         <KitDialog title={t('Review conversion')} onClose={() => !busy && setReviewing(false)}>
           <div data-testid="cvt-review" className="lt-stack">
-            <p className="lt-hint">{t(bySession ? 'Review hint session' : 'Review hint')}</p>
+            <p className="app-label app-t2">{t(bySession ? 'Review hint session' : 'Review hint')}</p>
             <QuoteFacts quote={shown} t={t} testid="dlg-breakdown" />
             {stale ? (
               <p className="lt-refusal" role="alert" data-testid="dlg-stale">
@@ -764,7 +644,7 @@ function QuoteFacts({ quote: q, t, testid }: { quote: ConvertQuote; t: T; testid
           </div>
         ))}
       </dl>
-      <p className="lt-hint" data-testid="cvt-no-hold">
+      <p className="app-label app-t2" data-testid="cvt-no-hold">
         {t('No hold')}
       </p>
       <TestMark test={q.test} />
@@ -820,7 +700,7 @@ function Receipt({
   const c = read.data?.conversions.find((x) => x.actionKey === done.actionKey) ?? null;
   if (!c || (c.fills === 0 && c.state !== 'not_filled'))
     return (
-      <p className="lt-hint" role="status" data-testid="cvt-receipt-wait">
+      <p className="app-label app-t2" role="status" data-testid="cvt-receipt-wait">
         {t('Receipt reading')}
       </p>
     );
@@ -878,14 +758,14 @@ function VenueRouteCard({ from, to }: { from: string; to: string }) {
     <section data-testid="cvt-card" className="lt-stack cvt-ticket" data-mode="venue" aria-label={ct('Convert')}>
       <div className="lt-stack">
         <div className="lt-stack cvt-row" data-testid="from-field">
-          <span className="lt-hint">{ct('From')}</span>
+          <span className="app-label app-t2">{ct('From')}</span>
           <span className="lt-toolbar">
             <AssetIcon asset={from} size="md" />
             <span>{from}</span>
           </span>
         </div>
         <div className="lt-stack cvt-row" data-testid="to-field">
-          <span className="lt-hint">{ct('To')}</span>
+          <span className="app-label app-t2">{ct('To')}</span>
           <span className="lt-toolbar">
             <AssetIcon asset={to} size="md" />
             <span>{to}</span>

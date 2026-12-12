@@ -1,49 +1,19 @@
-import type { ReactNode } from 'react';
+import { Door, EmptyPreview, Fail, Note, Row, Rows, Skel } from '@intafaced/ui/app';
 import { HIDDEN_MASK } from '@intafaced/ui/lit';
-import { AGENTS_OWN_LIST } from '@intafaced/contracts/agents-own-procedures';
-import { IDENTITY_KYC_STATUS } from '@intafaced/contracts/identity-kyc-procedures';
-import type { VenueFeeTier, VenueOrder, VenuePosition } from '@intafaced/contracts/trade-venue-door';
+import type { VenueOrder, VenuePosition } from '@intafaced/contracts/trade-venue-door';
 import { useSession } from '../../session';
 import { venueApi } from '../../trade';
-import { authoredRefusal, isServiceNotConnected, type ApiResult } from '../../../shared/api';
+import { authoredRefusal, type ApiResult } from '../../../shared/api';
 import { useResource, type Resource } from '../../../shared/resource';
 import { commandCopy } from './command-copy';
 import { tradingAccounts } from './trading-accounts';
 import { dec, fmtAmount, fmtUsd, isHiddenPath, str } from './deps';
-import { Amount, Ghost, StatusTag } from './volt-parts';
+import { HomePanel, Shown } from './app-parts';
 import { localeNumber } from '@intafaced/i18n/display';
-
-function Section({
-  id,
-  title,
-  door,
-  children,
-}: {
-  id: string;
-  title: string;
-  door?: { href: string; label: string };
-  children: ReactNode;
-}) {
-  return (
-    <section className="hm-rail-sec" data-testid={`home-${id}`} aria-labelledby={`home-${id}-title`}>
-      <div className="hm-rail-head">
-        <h2 id={`home-${id}-title`}>{title}</h2>
-        {door && !isHiddenPath(door.href) ? (
-          <a className="hm-link" href={door.href}>
-            {door.label}
-          </a>
-        ) : null}
-      </div>
-      {children}
-    </section>
-  );
-}
-
-const loading = <T,>(resource: Resource<T>) => resource.status === 'loading';
 
 type Open = { positions: VenuePosition[]; orders: VenueOrder[]; wallets: number };
 
-function useOpen(): Resource<Open> {
+function useOpenPositionsRead(): Resource<Open> {
   const { api, userId } = useSession();
   return useResource(async (signal): Promise<ApiResult<Open>> => {
     if (!userId) return authoredRefusal('aborted', { key: 'beforeDispatch' });
@@ -76,172 +46,79 @@ const valueOf = (position: VenuePosition) => {
   return size === null || mark === null ? null : str((size * mark) / 10n ** 18n);
 };
 const times = (bps: number) => `${localeNumber(bps / 10_000, { maximumFractionDigits: 2 }, 'en-US')}x`;
-const percentOfBps = (bps: string) => {
-  const value = dec(bps);
-  return value === null ? '' : str(value / 100n);
-};
 const signedUsd = (value: string) => fmtUsd(value, { showPlus: true });
+
+const DESK = '/trade/positions';
 
 export function OpenPositions({ hidden }: { hidden: boolean }) {
   const { t } = commandCopy.useCopy();
-  const open = useOpen();
+  const open = useOpenPositionsRead();
+  const count = open.status === 'ready' ? open.data.positions.length + open.data.orders.length : 0;
   return (
-    <Section id="open" title={t('Open positions and orders')} door={{ href: '/trade/positions', label: t('Open the desk') }}>
-      {loading(open) ? (
-        <Ghost shape="rows" count={2} />
+    <HomePanel
+      id="home-open-title"
+      testId="home-open"
+      title={t('Positions')}
+      count={count > 0 ? t('{count} open', { count: String(count) }) : undefined}
+      action={isHiddenPath(DESK) ? undefined : <Door href={DESK}>{t('Open the desk')}</Door>}
+    >
+      {open.status === 'loading' ? (
+        <Skel rows={2} label={t('Positions')} />
       ) : open.status === 'failed' ? (
-        <p className="lt-hint" data-state="failed">
-          {t('Open unread')}
-        </p>
+        <div data-state="failed">
+          <Fail name={t('Open unread')} />
+        </div>
       ) : open.data.wallets === 0 ? (
-        <p className="lt-hint" data-state="no-wallet">
-          {t('Open no wallet')}
-        </p>
-      ) : open.data.positions.length + open.data.orders.length === 0 ? (
-        <p className="lt-hint" data-state="none">
-          {t('Open none')}
-        </p>
+        <div data-state="no-wallet">
+          <Note name={t('Open no wallet')} />
+        </div>
+      ) : count === 0 ? (
+        <div data-state="none">
+          <Note name={t('Open none')} />
+        </div>
       ) : (
-        <ul className="hm-rail-rows">
+        <Rows label={t('Positions')}>
           {open.data.positions.map((position) => (
             <li key={`p:${position.symbol}:${position.side}`} data-row="position">
-              <span className="hm-rail-lines">
-                <span>{position.symbol}</span>
-                <span className="lt-hint">
-                  {t(position.side === 'long' ? 'Long {times}' : 'Short {times}', { times: times(position.leverageBps) })}
-                  {' · '}
-                  <Amount value={fmtUsd(valueOf(position))} hidden={hidden} />
-                </span>
-              </span>
-              <span className="hm-rail-figure" data-sign={position.unrealisedPnl.startsWith('-') ? 'down' : 'up'}>
-                <Amount value={signedUsd(position.unrealisedPnl)} hidden={hidden} />
-              </span>
+              <Row
+                lead={position.symbol.slice(0, 1)}
+                name={position.symbol}
+                sub={
+                  <>
+                    {t(position.side === 'long' ? 'Long {times}' : 'Short {times}', { times: times(position.leverageBps) })}
+                    {' · '}
+                    <Shown value={fmtUsd(valueOf(position))} hidden={hidden} slot="amount" />
+                  </>
+                }
+                value={<Shown value={signedUsd(position.unrealisedPnl)} hidden={hidden} slot="amount" />}
+                trend={hidden ? 'flat' : position.unrealisedPnl.startsWith('-') ? 'loss' : 'gain'}
+              />
             </li>
           ))}
           {open.data.orders.map((order, index) => (
             <li key={`o:${order.venueOrderId ?? order.venueClientOrderId ?? index}`} data-row="order">
-              <span className="hm-rail-lines">
-                <span>{order.symbol}</span>
-                <span className="lt-hint">
-                  {t(order.side === 'buy' ? 'Order buy {amount} at {price}' : 'Order sell {amount} at {price}', {
-                    amount: hidden ? HIDDEN_MASK : fmtAmount(order.remaining),
-                    price: hidden ? HIDDEN_MASK : fmtUsd(order.price),
-                  })}
-                </span>
-              </span>
-              <span className="lt-hint">{t('Order open')}</span>
-            </li>
-          ))}
-        </ul>
-      )}
-    </Section>
-  );
-}
-
-export function AgentSection() {
-  const { t } = commandCopy.useCopy();
-  const { api, userId } = useSession();
-  const { resource: agents } = useResource((signal) => api.call(AGENTS_OWN_LIST, { limit: 50 }, { signal }), `home-agents:${userId}`);
-  return (
-    <Section
-      id="agent"
-      title={t('Agent')}
-      door={{ href: '/agents', label: t(agents.status === 'ready' && agents.data.length > 0 ? 'Manage' : 'Set one up') }}
-    >
-      {loading(agents) ? (
-        <Ghost shape="rows" count={1} />
-      ) : agents.status === 'failed' ? (
-        isServiceNotConnected(agents.failure.code) ? (
-          <p className="lt-hint" data-state="off">
-            {t('Agent off')}
-          </p>
-        ) : (
-          <p className="lt-hint" data-state="failed">
-            {t('Agent unread')}
-          </p>
-        )
-      ) : agents.data.length === 0 ? (
-        <p className="lt-hint" data-state="none">
-          {t('Agent none')}
-        </p>
-      ) : (
-        <ul className="hm-rail-rows">
-          {agents.data.slice(0, 2).map((agent) => (
-            <li key={agent.id}>
-              <span className="hm-rail-lines">
-                <span>{agent.name}</span>
-                <span className="lt-hint">{t('Agent version {version}', { version: String(agent.version) })}</span>
-              </span>
-              <StatusTag
-                status={agent.state === 'published' ? 'filled' : 'pending'}
-                label={t(agent.state === 'published' ? 'Agent published' : 'Agent draft')}
+              <Row
+                lead={order.symbol.slice(0, 1)}
+                name={order.symbol}
+                sub={t(order.side === 'buy' ? 'Order buy {amount} at {price}' : 'Order sell {amount} at {price}', {
+                  amount: hidden ? HIDDEN_MASK : fmtAmount(order.remaining),
+                  price: hidden ? HIDDEN_MASK : fmtUsd(order.price),
+                })}
+                note={t('Order open')}
               />
             </li>
           ))}
-        </ul>
+        </Rows>
       )}
-    </Section>
+    </HomePanel>
   );
 }
 
-const TIER = { none: 'Tier none', basic: 'Tier basic', full: 'Tier full', institutional: 'Tier institutional' } as const;
-
-export function LevelsSection({ hidden }: { hidden: boolean }) {
+export function PositionsPreview() {
   const { t } = commandCopy.useCopy();
-  const { api, userId } = useSession();
-  const { resource: kyc } = useResource((signal) => api.call(IDENTITY_KYC_STATUS, { limit: 10 }, { signal }), `home-kyc:${userId}`);
-  const { resource: fee } = useResource(async (signal): Promise<ApiResult<VenueFeeTier | null>> => {
-    if (!userId) return authoredRefusal('aborted', { key: 'beforeDispatch' });
-    const accounts = await tradingAccounts(api, signal);
-    if (!accounts.ok) return accounts;
-    const owner = accounts.data.owners[0];
-    if (!owner) return { ok: true, data: null };
-    const read = await venueApi(api).feeTier(owner, signal);
-    return read.ok ? { ok: true, data: read.data } : read;
-  }, `home-fee-tier:${userId}`);
-  const tier = kyc.status === 'ready' ? (kyc.data.tier as keyof typeof TIER) : null;
-  const account = fee.status === 'ready' ? (fee.data?.value.account ?? null) : null;
-  const taker = account?.perpetual.takerFeeBps;
-  const spotTaker = account?.spot.takerFeeBps;
-  const volume = account?.volume;
   return (
-    <Section id="levels" title={t('Your levels')} door={{ href: '/fees/my-tier', label: t('Fees') }}>
-      <dl className="hm-rail-kv">
-        <div>
-          <dt>{t('Verification')}</dt>
-          <dd>
-            {kyc.status === 'loading' ? (
-              <Ghost shape="text" count={1} />
-            ) : tier && tier in TIER ? (
-              <StatusTag status={tier === 'none' ? 'pending' : 'filled'} label={t(TIER[tier])} />
-            ) : (
-              <span className="lt-hint">{t('Not read')}</span>
-            )}
-          </dd>
-        </div>
-        <div>
-          <dt>{t('Fee tier')}</dt>
-          <dd>
-            {fee.status === 'loading' ? (
-              <Ghost shape="text" count={1} />
-            ) : account?.tierName ? (
-              account.tierName
-            ) : (
-              <span className="lt-hint">{t(fee.status === 'ready' && fee.data === null ? 'Fee tier no wallet' : 'Not read')}</span>
-            )}
-          </dd>
-        </div>
-      </dl>
-      {account && taker?.known ? (
-        <p className="lt-hint" data-testid="home-levels-fee">
-          {t('Fee line {spot} {perp} {days}', {
-            spot: spotTaker?.known ? `${percentOfBps(spotTaker.value)}%` : t('Not read'),
-            perp: `${percentOfBps(taker.value)}%`,
-            days: String(fee.status === 'ready' ? (fee.data?.value.schedule.volumeDays ?? '') : ''),
-          })}{' '}
-          {volume?.known ? <Amount value={fmtUsd(volume.value)} hidden={hidden} /> : t('Not read')}
-        </p>
-      ) : null}
-    </Section>
+    <HomePanel id="home-open-title" testId="home-open" title={t('Positions')}>
+      <EmptyPreview preview={<Skel rows={3} label={t('Positions')} />} words={t('Positions preview')} />
+    </HomePanel>
   );
 }

@@ -425,5 +425,12 @@ describe('the daily loss limit at the door, on the TEST venue', { timeout: 60_00
         warnedAt: expect.any(Date),
       },
     ]);
+
+    const replayed = await advisoryDoor.prepare(principal, { owner, signer, intent: earlyAdvisory });
+    expect(replayed).toMatchObject({ reused: true, signed: true });
+    expect(replayed.warnings).toBeUndefined();
+    expect(await advisoryStore.warned(key)).toHaveLength(1);
+    const replayedBuy = await blockingDoor.prepare(principal, { owner, signer, intent: buy });
+    expect(replayedBuy).toMatchObject({ reused: true, signed: true });
   });
 });

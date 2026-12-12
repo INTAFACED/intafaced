@@ -49,7 +49,7 @@
 </nav>
 <div data-testid="tb-right" class="tb-right">
 <nav class="web3-switch max-[1280px]:hidden" aria-label="Switch between the Exchange and Web3">
-<a href="/developers/permissions" aria-current="page">Exchange</a>
+<a href="/developers" aria-current="page">Exchange</a>
 <a href="/dex">Web3</a>
 </nav>
 <div class="tb-search ">
@@ -91,20 +91,19 @@
 <main id="main" tabindex="-1">
 <div class="public-shell">
 <div>
-<div data-testid="developers-permissions">
-<div class="lt-room" data-template="reading" data-state="ready" data-mode="simple">
-<header class="lt-title-row">
-<div>
-<h1 class="lt-title">Permissions</h1>
-<p class="lt-description">Which permission a key needs for each route. On /api/v1 a key needs trade:read to read and trade:write for anything else; a staff route also needs admin:read, which only a staff session holds, so no key can call one. A key without the scope is refused with scope.denied and a link to this page.</p>
+<div data-system="app" class="app-shell app-scope" aria-label="Developers">
+<div data-testid="developers-home">
+<div class="app-tools" aria-label="Developers">
+<div class="app-c12 app-pagehead">
+<h1 class="app-title">Developers</h1>
+<span class="app-label app-t2">Connect to Intafaced from your own code. Pick the audience that fits you, then the section you need.</span>
 </div>
-</header>
-<div class="lt-body">
-<div class="lt-grid lt-grid-reading-toc">
-<div class="lt-reading-main">
-<section class="lt-region" data-region="body" aria-label="Article">
-<div class="lt-stack">
-<section>
+<div class="app-tools__col" data-span="12">
+<section class="app-panel">
+<div class="app-partbody">
+<section id="dev-permissions-part" class="lt-stack" data-testid="developers-permissions" aria-labelledby="dev-permissions">
+<h2 id="dev-permissions" tabindex="-1">Permissions</h2>
+<p>Which permission a key needs for each route. On /api/v1 a key needs trade:read to read and trade:write for anything else; a staff route also needs admin:read, which only a staff session holds, so no key can call one. A key without the scope is refused with scope.denied and a link to this page.</p>
 <div>
 <table class="lt-table" aria-label="Permissions and endpoints">
 <thead>
@@ -1002,12 +1001,459 @@
 </div>
 </section>
 </div>
+<div class="app-tools__col" data-span="8">
+<section class="app-panel" aria-labelledby="dev-search">
+<div class="app-panel__head">
+<h2 class="app-head" id="dev-search">Search the docs</h2>
 </div>
-<section class="lt-region" data-region="footer">
-<a class="lt-link lt-link-alone" href="/developers">
-<span class="lt-arrow lt-arrow-back" aria-hidden="true">
-</span> All developer sections</a>
+<form role="search" class="app-searchform">
+<div class="app-field">
+<label class="app-field__k" for="_r_3_">Search the developer docs</label>
+<input id="_r_3_" class="app-field__in" type="search" value="">
+</div>
+<button type="submit" class="app-key app-key--grey">Search</button>
+</form>
 </section>
+<section class="app-panel" aria-labelledby="dev-exchange">
+<div class="app-panel__head">
+<h2 class="app-head" id="dev-exchange">Exchange API</h2>
+</div>
+<p class="app-pline">Trade and read market data from your own program.</p>
+<p class="app-pline" data-testid="developers-access">Public market data needs no key. Your own orders, balances and positions need a key from your signed-in account, and a key does only what its permissions allow. Withdrawals are never reachable with a key.</p>
+<ul class="app-rows">
+<li data-section-state="page">
+<a aria-label="Permissions" class="app-row app-row--one" href="/developers/permissions">
+<span class="app-row__main">
+<span class="app-row__name">Permissions</span>
+</span>
+<span class="app-row__chev">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="m9.5 6 6 6-6 6">
+</path>
+</svg>
+</span>
+</a>
+</li>
+<li data-section-state="page">
+<a aria-label="Authentication" class="app-row app-row--one" href="/developers/authentication">
+<span class="app-row__main">
+<span class="app-row__name">Authentication</span>
+</span>
+<span class="app-row__chev">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="m9.5 6 6 6-6 6">
+</path>
+</svg>
+</span>
+</a>
+</li>
+<li data-section-state="page">
+<a aria-label="REST conventions" class="app-row app-row--one" href="/developers/rest">
+<span class="app-row__main">
+<span class="app-row__name">REST conventions</span>
+</span>
+<span class="app-row__chev">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="m9.5 6 6 6-6 6">
+</path>
+</svg>
+</span>
+</a>
+</li>
+<li data-section-state="page">
+<a aria-label="API reference" class="app-row app-row--one" href="/developers/reference">
+<span class="app-row__main">
+<span class="app-row__name">API reference</span>
+</span>
+<span class="app-row__chev">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="m9.5 6 6 6-6 6">
+</path>
+</svg>
+</span>
+</a>
+</li>
+<li data-section-state="page">
+<a aria-label="WebSocket streams" class="app-row app-row--one" href="/developers/websocket">
+<span class="app-row__main">
+<span class="app-row__name">WebSocket streams</span>
+</span>
+<span class="app-row__chev">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="m9.5 6 6 6-6 6">
+</path>
+</svg>
+</span>
+</a>
+</li>
+<li data-section-state="page">
+<a aria-label="Rate limits" class="app-row app-row--one" href="/developers/rate-limits">
+<span class="app-row__main">
+<span class="app-row__name">Rate limits</span>
+</span>
+<span class="app-row__chev">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="m9.5 6 6 6-6 6">
+</path>
+</svg>
+</span>
+</a>
+</li>
+<li data-section-state="page">
+<a aria-label="Errors" class="app-row app-row--one" href="/developers/errors">
+<span class="app-row__main">
+<span class="app-row__name">Errors</span>
+</span>
+<span class="app-row__chev">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="m9.5 6 6 6-6 6">
+</path>
+</svg>
+</span>
+</a>
+</li>
+<li data-section-state="page">
+<a aria-label="Order types" class="app-row app-row--one" href="/developers/order-types">
+<span class="app-row__main">
+<span class="app-row__name">Order types</span>
+</span>
+<span class="app-row__chev">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="m9.5 6 6 6-6 6">
+</path>
+</svg>
+</span>
+</a>
+</li>
+<li data-section-state="page">
+<a aria-label="Bot policy" class="app-row app-row--one" href="/developers/bot-policy">
+<span class="app-row__main">
+<span class="app-row__name">Bot policy</span>
+</span>
+<span class="app-row__chev">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="m9.5 6 6 6-6 6">
+</path>
+</svg>
+</span>
+</a>
+</li>
+<li data-section-state="page">
+<a aria-label="Idempotency" class="app-row app-row--one" href="/developers/idempotency">
+<span class="app-row__main">
+<span class="app-row__name">Idempotency</span>
+</span>
+<span class="app-row__chev">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="m9.5 6 6 6-6 6">
+</path>
+</svg>
+</span>
+</a>
+</li>
+<li data-section-state="waiting" data-waits-for="DV-versioning-01">
+<a aria-label="Versioning" class="app-row app-row--one" href="/developers/versioning">
+<span class="app-row__main">
+<span class="app-row__name">Versioning</span>
+</span>
+<span class="app-state app-state--waiting">
+<span class="app-state__dot" aria-hidden="true">
+</span>Not published — waiting on the API versioning guide</span>
+</a>
+</li>
+<li data-section-state="page">
+<a aria-label="Changelog" class="app-row app-row--one" href="/developers/changelog">
+<span class="app-row__main">
+<span class="app-row__name">Changelog</span>
+</span>
+<span class="app-row__chev">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="m9.5 6 6 6-6 6">
+</path>
+</svg>
+</span>
+</a>
+</li>
+<li data-section-state="page">
+<a aria-label="Market data terms" class="app-row app-row--one" href="/developers/data-terms">
+<span class="app-row__main">
+<span class="app-row__name">Market data terms</span>
+</span>
+<span class="app-row__chev">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="m9.5 6 6 6-6 6">
+</path>
+</svg>
+</span>
+</a>
+</li>
+</ul>
+</section>
+<section class="app-panel" aria-labelledby="dev-institutional">
+<div class="app-panel__head">
+<h2 class="app-head" id="dev-institutional">Institutional</h2>
+</div>
+<p class="app-pline">Order routing and market data over FIX and other protocols.</p>
+<p class="app-pline" data-testid="developers-access">FIX sessions are not opened from this portal: FIX access is waiting on onboarding and session policy. The connectivity options say what is available today.</p>
+<ul class="app-rows">
+<li data-section-state="page">
+<a aria-label="Connectivity" class="app-row app-row--one" href="/developers/connectivity">
+<span class="app-row__main">
+<span class="app-row__name">Connectivity</span>
+</span>
+<span class="app-row__chev">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="m9.5 6 6 6-6 6">
+</path>
+</svg>
+</span>
+</a>
+</li>
+<li data-section-state="waiting" data-waits-for="DV-fix-01">
+<a aria-label="FIX" class="app-row app-row--one" href="/developers/fix">
+<span class="app-row__main">
+<span class="app-row__name">FIX</span>
+</span>
+<span class="app-state app-state--waiting">
+<span class="app-state__dot" aria-hidden="true">
+</span>Not published — waiting on FIX onboarding and session policy</span>
+</a>
+</li>
+<li data-section-state="waiting" data-waits-for="DV-websocket-01">
+<a aria-label="Choosing a protocol" class="app-row app-row--one" href="/developers/protocols">
+<span class="app-row__main">
+<span class="app-row__name">Choosing a protocol</span>
+</span>
+<span class="app-state app-state--waiting">
+<span class="app-state__dot" aria-hidden="true">
+</span>Not published — waiting on the protocol comparison guide</span>
+</a>
+</li>
+</ul>
+</section>
+<section class="app-panel" aria-labelledby="dev-embedded">
+<div class="app-panel__head">
+<h2 class="app-head" id="dev-embedded">Embedded</h2>
+</div>
+<p class="app-pline">Take payments from your own product.</p>
+<p class="app-pline" data-testid="developers-access">For merchant accounts: payment keys and webhooks are made inside the merchant portal, and sandboxes in the developer sandbox.</p>
+<ul class="app-rows">
+<li data-section-state="published">
+<a aria-label="Webhooks" class="app-row app-row--one" href="/developers/webhooks">
+<span class="app-row__main">
+<span class="app-row__name">Webhooks</span>
+</span>
+<span class="app-state app-state--plain">
+<span class="app-state__dot" aria-hidden="true">
+</span>Published</span>
+</a>
+</li>
+<li data-section-state="published">
+<a aria-label="Sandbox" class="app-row app-row--one" href="/developers/sandbox">
+<span class="app-row__main">
+<span class="app-row__name">Sandbox</span>
+</span>
+<span class="app-state app-state--plain">
+<span class="app-state__dot" aria-hidden="true">
+</span>Published</span>
+</a>
+</li>
+<li data-section-state="published">
+<a aria-label="Business cards API" class="app-row app-row--one" href="/developers/business-cards">
+<span class="app-row__main">
+<span class="app-row__name">Business cards API</span>
+</span>
+<span class="app-state app-state--plain">
+<span class="app-state__dot" aria-hidden="true">
+</span>Published</span>
+</a>
+</li>
+</ul>
+</section>
+<section class="app-panel" aria-labelledby="dev-broker">
+<div class="app-panel__head">
+<h2 class="app-head" id="dev-broker">Broker</h2>
+</div>
+<p class="app-pline">Apps that act for other people, with their consent.</p>
+<p class="app-pline" data-testid="developers-access">A registered app acts for a person only after that person consents to the permissions it asks for.</p>
+<ul class="app-rows">
+<li data-section-state="published">
+<a aria-label="Registered apps" class="app-row app-row--one" href="/developers/apps">
+<span class="app-row__main">
+<span class="app-row__name">Registered apps</span>
+</span>
+<span class="app-state app-state--plain">
+<span class="app-state__dot" aria-hidden="true">
+</span>Published</span>
+</a>
+</li>
+</ul>
+</section>
+<section class="app-panel" aria-labelledby="dev-practice">
+<div class="app-panel__head">
+<h2 class="app-head" id="dev-practice">Best practice</h2>
+</div>
+<p class="app-pline">Quick starts, libraries and tools.</p>
+<p class="app-pline" data-testid="developers-access">Open to everyone: reading these pages needs no account.</p>
+<ul class="app-rows">
+<li data-section-state="page">
+<a aria-label="Quickstart" class="app-row app-row--one" href="/developers/quickstart">
+<span class="app-row__main">
+<span class="app-row__name">Quickstart</span>
+</span>
+<span class="app-row__chev">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="m9.5 6 6 6-6 6">
+</path>
+</svg>
+</span>
+</a>
+</li>
+<li data-section-state="waiting" data-waits-for="DV-tools-01">
+<a aria-label="Libraries" class="app-row app-row--one" href="/developers/sdks">
+<span class="app-row__main">
+<span class="app-row__name">Libraries</span>
+</span>
+<span class="app-state app-state--waiting">
+<span class="app-state__dot" aria-hidden="true">
+</span>Not published — waiting on official client libraries</span>
+</a>
+</li>
+<li data-section-state="waiting" data-waits-for="DV-tools-02">
+<a aria-label="Command line" class="app-row app-row--one" href="/developers/cli">
+<span class="app-row__main">
+<span class="app-row__name">Command line</span>
+</span>
+<span class="app-state app-state--waiting">
+<span class="app-state__dot" aria-hidden="true">
+</span>Not published — waiting on the command-line tool</span>
+</a>
+</li>
+<li data-section-state="waiting" data-waits-for="DV-tools-02">
+<a aria-label="Assistant tools" class="app-row app-row--one" href="/developers/mcp">
+<span class="app-row__main">
+<span class="app-row__name">Assistant tools</span>
+</span>
+<span class="app-state app-state--waiting">
+<span class="app-state__dot" aria-hidden="true">
+</span>Not published — waiting on assistant tools</span>
+</a>
+</li>
+<li data-section-state="page">
+<a aria-label="Strategy API" class="app-row app-row--one" href="/developers/quant">
+<span class="app-row__main">
+<span class="app-row__name">Strategy API</span>
+</span>
+<span class="app-row__chev">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="m9.5 6 6 6-6 6">
+</path>
+</svg>
+</span>
+</a>
+</li>
+<li data-section-state="page">
+<a aria-label="API explorer" class="app-row app-row--one" href="/developers/explorer">
+<span class="app-row__main">
+<span class="app-row__name">API explorer</span>
+</span>
+<span class="app-row__chev">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="m9.5 6 6 6-6 6">
+</path>
+</svg>
+</span>
+</a>
+</li>
+<li data-section-state="page">
+<a aria-label="Machine-readable specs" class="app-row app-row--one" href="/developers/openapi">
+<span class="app-row__main">
+<span class="app-row__name">Machine-readable specs</span>
+</span>
+<span class="app-row__chev">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="m9.5 6 6 6-6 6">
+</path>
+</svg>
+</span>
+</a>
+</li>
+<li data-section-state="page">
+<a aria-label="Developer support" class="app-row app-row--one" href="/developers/support">
+<span class="app-row__main">
+<span class="app-row__name">Developer support</span>
+</span>
+<span class="app-row__chev">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="m9.5 6 6 6-6 6">
+</path>
+</svg>
+</span>
+</a>
+</li>
+<li data-section-state="page">
+<a aria-label="Service status" class="app-row app-row--one" href="/developers/status">
+<span class="app-row__main">
+<span class="app-row__name">Service status</span>
+</span>
+<span class="app-row__chev">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="m9.5 6 6 6-6 6">
+</path>
+</svg>
+</span>
+</a>
+</li>
+</ul>
+</section>
+</div>
+<div class="app-tools__col" data-span="4">
+<section class="app-panel" aria-labelledby="dev-access">
+<div class="app-panel__head">
+<h2 class="app-head" id="dev-access">Who gets access</h2>
+</div>
+<p class="app-pline">Access follows your account and the permissions on your API key. No separate access tiers are published.</p>
+</section>
+<section class="app-panel" aria-labelledby="dev-hosts">
+<div class="app-panel__head">
+<h2 class="app-head" id="dev-hosts">Base addresses</h2>
+</div>
+<p class="app-pline">Where each protocol is reached, in production, in the sandbox and by region.</p>
+<div class="app-pfoot">
+<a class="app-link" href="/developers/hosts">Open the table of base addresses<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="m9.5 6 6 6-6 6">
+</path>
+</svg>
+</a>
+</div>
+</section>
+<section class="app-panel" aria-labelledby="dev-downloads">
+<div class="app-panel__head">
+<h2 class="app-head" id="dev-downloads">Market data files</h2>
+</div>
+<p class="app-pline">Historical tick, book and trade files with their checksums, to download.</p>
+<div class="app-pfoot">
+<a class="app-link" href="/developers/downloads">Open data downloads<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="m9.5 6 6 6-6 6">
+</path>
+</svg>
+</a>
+</div>
+</section>
+<section class="app-panel" aria-labelledby="dev-merchant">
+<div class="app-panel__head">
+<h2 class="app-head" id="dev-merchant">Taking payments?</h2>
+</div>
+<p class="app-pline">Merchant developer tools (keys, webhooks, sandbox) are inside the merchant portal.</p>
+<div class="app-pfoot">
+<a class="app-link" href="/pay/developer">Open merchant developer tools<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="m9.5 6 6 6-6 6">
+</path>
+</svg>
+</a>
+</div>
+</section>
+</div>
 </div>
 </div>
 </div>

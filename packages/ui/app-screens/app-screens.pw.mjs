@@ -1,12 +1,8 @@
 import { test, expect } from '@playwright/test';
 
-// The APP system's 24 behaviours that live on Home, Money and Move money, ported from the system's own behaviour check:
-// each is something a person does and must see happen.
-
 const phone = { viewport: { width: 390, height: 844 }, hasTouch: true };
 const laptop = { viewport: { width: 1440, height: 900 } };
 
-/** Visible keys and quick-action discs drawn in lime: the system allows exactly one per screen. */
 const limeKeys = (page) =>
   page.evaluate(() => {
     const probe = document.createElement('span');
@@ -144,5 +140,36 @@ test.describe('Home on a laptop', () => {
     await page.keyboard.press('Escape');
     await expect(page.getByRole('dialog', { name: 'Search' })).toHaveCount(0);
     expect(errors, 'no page error').toEqual([]);
+  });
+});
+
+test.describe('The tools family on a phone and a laptop', () => {
+  // Catches: the uptime strip squeezing 90 bars onto a phone or dropping days a reader counts, a whole-app state with no
+  // key or two, and the laptop grid stacking its two columns; app-values.mjs judges values, not layout, and no other
+  // test draws these parts.
+  test('Status keeps 90 days for a reader and shows 60 on a phone; Not found offers one key; the laptop sets two columns', async ({
+    browser,
+  }) => {
+    const p = await browser.newPage(phone);
+    const errors = watchErrors(p);
+    await p.goto('/#/status');
+    const strip = p.getByRole('list', { name: 'Uptime, 90 days: Trading desk' });
+    await expect(strip.locator('li')).toHaveCount(90);
+    expect(await strip.evaluate((s) => [...s.children].filter((d) => d.getBoundingClientRect().width > 0).length)).toBe(60);
+    expect(await p.evaluate(() => document.documentElement.scrollWidth), 'no sideways scroll').toBeLessThanOrEqual(390);
+    await p.goto('/#/not-found');
+    await expect(p.getByRole('heading', { level: 1, name: 'Not found' })).toBeVisible();
+    expect(await limeKeys(p), 'Go home is the one lime key').toBe(1);
+    await expect(p.getByRole('link', { name: 'Go home' })).toBeVisible();
+    expect(errors, 'no page error').toEqual([]);
+    await p.close();
+
+    const l = await browser.newPage(laptop);
+    await l.goto('/#/status');
+    const components = await l.getByRole('region', { name: 'Components' }).boundingBox();
+    const maintenance = await l.getByRole('region', { name: 'Scheduled maintenance' }).boundingBox();
+    expect(maintenance.x, 'maintenance sits right of Components').toBeGreaterThan(components.x + components.width);
+    expect(Math.abs(maintenance.y - components.y), 'the two columns start level').toBeLessThan(2);
+    await l.close();
   });
 });

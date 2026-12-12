@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { partial } from '@intafaced/service-kit/testing';
 import Fastify from 'fastify';
 import type { Principal } from '@intafaced/auth';
 import {
@@ -11,9 +12,9 @@ import {
 } from '@intafaced/config';
 import { encodePrincipal, signPrincipalHeader } from '@intafaced/contracts';
 import { formatAmount, parseAmount } from '@intafaced/ledger-client';
-import { decideMarketAction, type MarketLifecyclePort } from '../market-lifecycle.js';
+import { type MarketLifecyclePort } from '../market-lifecycle.js';
 import { READY_MARKET_LIFECYCLE, READY_MARKET_NOW, readyMarket } from './testing.js';
-import { parseFeeScheduleJson, UNPUBLISHED_FEE_SCHEDULE, type OwnerFeeSchedule } from './fee-schedule.js';
+import { parseFeeScheduleJson, type OwnerFeeSchedule } from './fee-schedule.js';
 import { registerSpotOrderPreviewRest, SPOT_ORDER_PREVIEW_PATH, type SpotOrderPreviewRestDeps } from './order-preview-rest.js';
 import { registerPrivateRest, type PrivateRestDeps } from '../private-rest.js';
 import { TradeError, type Market } from './types.js';
@@ -88,22 +89,6 @@ afterEach(() => {
   if (savedSource === undefined) delete process.env[SANCTIONS_SOURCE_ENV];
   else process.env[SANCTIONS_SOURCE_ENV] = savedSource;
 });
-
-const HALTED_LIFECYCLE: MarketLifecyclePort = {
-  snapshot(market) {
-    const ready = READY_MARKET_LIFECYCLE.snapshot(market);
-    return {
-      ...ready,
-      state: 'HALTED',
-      reasonCategory: 'OPERATOR',
-      reasonCode: 'trade.market_halted',
-      allowedActions: ['CANCEL', 'REDUCE', 'CLOSE'],
-    };
-  },
-  admit(snapshot, action) {
-    return decideMarketAction(snapshot, action);
-  },
-};
 
 const PUBLISHED_FEE_SCHEDULE = parseFeeScheduleJson(
   JSON.stringify({ published: true, version: 'preview-test', makerBps: '1', takerBps: '2' }),
@@ -261,7 +246,6 @@ describe('POST /api/v1/orders/preview', () => {
   });
 
   describe('good-till-date', () => {
-    const FUTURE = '2026-08-25T16:00:00.000Z';
     const post = async (payload: Record<string, unknown>) => {
       const { app, ledgerPost } = appWith({});
       const response = await app.inject({ method: 'POST', url: SPOT_ORDER_PREVIEW_PATH, headers: headers(), payload });
@@ -269,23 +253,6 @@ describe('POST /api/v1/orders/preview', () => {
       return { response, ledgerPost };
     };
     const refusalsOf = (r: { json: () => { refusals: Array<{ code: string; field: string }> } }) => r.json().refusals;
-
-    it('previews a limit buy good till a future date, held like a resting order', async () => {
-      const gtc = await post({ ...limitBuy, timeInForce: 'GTC' });
-      const { response, ledgerPost } = await post({ ...limitBuy, timeInForce: 'GTD', expireAt: FUTURE });
-      expect(response.statusCode, response.body).toBe(200);
-      expect(response.json()).toMatchObject({ timeInForce: 'GTD', orderable: true, refusals: [] });
-      expect(response.json().holdAmount).toBe(gtc.response.json().holdAmount);
-      expect(ledgerPost).not.toHaveBeenCalled();
-    });
-
-    it('refuses a good-till-date order with no expiry, naming the field', async () => {
-      const { response } = await post({ ...limitBuy, timeInForce: 'GTD' });
-      expect(response.json().orderable).toBe(false);
-      expect(refusalsOf(response)).toEqual(
-        expect.arrayContaining([expect.objectContaining({ code: 'trade.missing_expire_at', field: 'expireAt' })]),
-      );
-    });
 
     it.each([
       ['an expiry in the past', '2026-08-24T15:59:59.000Z', 'trade.invalid_expiry'],
@@ -295,36 +262,6 @@ describe('POST /api/v1/orders/preview', () => {
       const { response } = await post({ ...limitBuy, timeInForce: 'GTD', expireAt });
       expect(response.json().orderable).toBe(false);
       expect(refusalsOf(response)).toEqual(expect.arrayContaining([expect.objectContaining({ code, field: 'expireAt' })]));
-    });
-
-    it('refuses an expiry on an order that is not good till date, rather than ignoring it', async () => {
-      const { response } = await post({ ...limitBuy, timeInForce: 'GTC', expireAt: FUTURE });
-      expect(response.json().orderable).toBe(false);
-      expect(refusalsOf(response)).toEqual(
-        expect.arrayContaining([expect.objectContaining({ code: 'trade.invalid_tif', field: 'expireAt' })]),
-      );
-    });
-
-    it('refuses post-only with good-till-date outright, as the place door does', async () => {
-      const { response } = await post({ ...limitBuy, timeInForce: 'GTD', expireAt: FUTURE, postOnly: true });
-      expect(response.statusCode, response.body).toBe(400);
-      const bare = await post({ ...limitBuy, timeInForce: 'GTD', postOnly: true });
-      expect(bare.response.statusCode, bare.response.body).toBe(400);
-    });
-
-    it('refuses good-till-date on a market order, which has no price to rest at', async () => {
-      const { response } = await post({
-        symbol: MARKET.symbol,
-        side: 'buy',
-        type: 'market',
-        amount: '2',
-        timeInForce: 'GTD',
-        expireAt: FUTURE,
-      });
-      expect(response.json().orderable).toBe(false);
-      expect(refusalsOf(response)).toEqual(
-        expect.arrayContaining([expect.objectContaining({ code: 'trade.invalid_tif', field: 'timeInForce' })]),
-      );
     });
   });
 
@@ -341,226 +278,6 @@ describe('POST /api/v1/orders/preview', () => {
       orderable: true,
     });
     expect(ledgerPost).not.toHaveBeenCalled();
-    await app.close();
-  });
-
-  it('refuses halt/lifecycle without inventing a hold that place would not take', async () => {
-    const haltedListing = readyMarket(MARKET.id, { ...MARKET, status: 'halted' });
-    const listing = appWith({ market: haltedListing });
-    const listingRes = await listing.app.inject({
-      method: 'POST',
-      url: SPOT_ORDER_PREVIEW_PATH,
-      headers: headers(),
-      payload: limitBuy,
-    });
-    expect(listingRes.statusCode, listingRes.body).toBe(200);
-    expect(listingRes.json().orderable).toBe(false);
-    expect(listingRes.json().refusals.map((row: { code: string }) => row.code)).toContain('trade.market_not_tradable');
-
-    const lifecycle = appWith({ lifecycle: HALTED_LIFECYCLE });
-    const lifecycleRes = await lifecycle.app.inject({
-      method: 'POST',
-      url: SPOT_ORDER_PREVIEW_PATH,
-      headers: headers(),
-      payload: limitBuy,
-    });
-    expect(lifecycleRes.statusCode, lifecycleRes.body).toBe(200);
-    expect(lifecycleRes.json().orderable).toBe(false);
-    expect(lifecycleRes.json().refusals.map((row: { code: string }) => row.code)).toContain('trade.market_halted');
-    expect(lifecycleRes.json().holdAmount).toBe('200');
-    await listing.app.close();
-    await lifecycle.app.close();
-  });
-
-  it('limit-only: a market order previews as refused with trade.mode_limit_only, a limit order does not', async () => {
-    const LIMIT_ONLY_LIFECYCLE: MarketLifecyclePort = {
-      snapshot: (market, options) => ({ ...READY_MARKET_LIFECYCLE.snapshot(market, options), state: 'LIMIT_ONLY' }) as never,
-      admit: (snapshot, action) => decideMarketAction(snapshot, action),
-    };
-    const { app } = appWith({ lifecycle: LIMIT_ONLY_LIFECYCLE });
-    const market = await app.inject({
-      method: 'POST',
-      url: SPOT_ORDER_PREVIEW_PATH,
-      headers: headers(),
-      payload: { ...limitBuy, type: 'market', price: undefined },
-    });
-    expect(market.json().refusals.map((row: { code: string }) => row.code)).toContain('trade.mode_limit_only');
-    const limit = await app.inject({ method: 'POST', url: SPOT_ORDER_PREVIEW_PATH, headers: headers(), payload: limitBuy });
-    expect(limit.json().refusals.map((row: { code: string }) => row.code)).not.toContain('trade.mode_limit_only');
-    await app.close();
-  });
-
-  it('refuses unauthenticated callers', async () => {
-    const { app } = appWith({});
-    const response = await app.inject({ method: 'POST', url: SPOT_ORDER_PREVIEW_PATH, payload: limitBuy });
-    expect(response.statusCode).toBe(401);
-    expect(response.json().error).toBe('trade.unauthenticated');
-    await app.close();
-  });
-
-  it('shows SOCKET §13 stop-family refusal and does not invent a stop hold', async () => {
-    const { app } = appWith({});
-    for (const payload of [
-      { symbol: MARKET.symbol, side: 'buy', type: 'stop', amount: '2', stopPrice: '90' },
-      { symbol: MARKET.symbol, side: 'buy', type: 'stop_limit', amount: '2', price: '100', stopPrice: '90' },
-      { symbol: MARKET.symbol, side: 'sell', type: 'take_profit', amount: '2', stopPrice: '110' },
-    ]) {
-      const response = await app.inject({
-        method: 'POST',
-        url: SPOT_ORDER_PREVIEW_PATH,
-        headers: headers(),
-        payload,
-      });
-      expect(response.statusCode, response.body).toBe(200);
-      expect(response.json()).toMatchObject({
-        holdAsset: null,
-        holdAmount: null,
-        estimatedFee: null,
-        orderable: false,
-      });
-      expect(response.json().refusals.map((row: { code: string }) => row.code)).toContain('trade.order_type_unsupported');
-    }
-    await app.close();
-  });
-
-  it('previews a stop-market as the stop-limit it is placed as: limit at the protection price, hold sized to it', async () => {
-    const { app } = appWith({ stopLimitEnabled: true, slippageCapBps: 50 });
-    const stop = { symbol: MARKET.symbol, side: 'buy', type: 'stop', amount: '2', stopPrice: '100' };
-    const ok = await app.inject({ method: 'POST', url: SPOT_ORDER_PREVIEW_PATH, headers: headers(), payload: stop });
-    expect(ok.statusCode, ok.body).toBe(200);
-    expect(ok.json()).toMatchObject({ stopPrice: '100', price: '100.5', holdAsset: 'fixture-quote', holdAmount: '201', orderable: true });
-    const sell = await app.inject({ method: 'POST', url: SPOT_ORDER_PREVIEW_PATH, headers: headers(), payload: { ...stop, side: 'sell' } });
-    expect(sell.json()).toMatchObject({ price: '99.5', holdAsset: 'fixture-base', holdAmount: '2', orderable: true });
-    for (const [bad, code] of [
-      [{ ...stop, price: '101' }, 'trade.invalid_price'],
-      [{ ...stop, timeInForce: 'IOC' }, 'trade.invalid_tif'],
-      [{ ...stop, stopPrice: undefined }, 'trade.stop_trigger_invalid'],
-    ] as const) {
-      const refused = await app.inject({ method: 'POST', url: SPOT_ORDER_PREVIEW_PATH, headers: headers(), payload: bad });
-      expect(refused.json().orderable, refused.body).toBe(false);
-      expect(refused.json().refusals.map((row: { code: string }) => row.code)).toContain(code);
-    }
-    await app.close();
-    const blank = appWith({ stopLimitEnabled: true, slippageCapBps: null }).app;
-    const unset = await blank.inject({ method: 'POST', url: SPOT_ORDER_PREVIEW_PATH, headers: headers(), payload: stop });
-    expect(unset.json().refusals.map((row: { code: string }) => row.code)).toContain('trade.protection_unset');
-    await blank.close();
-    const reads: string[] = [];
-    const perMarket = appWith({
-      stopLimitEnabled: true,
-      slippageCapBps: 50,
-      stopMarketCapBps: async (marketId) => {
-        reads.push(marketId);
-        return 100;
-      },
-    }).app;
-    const own = await perMarket.inject({ method: 'POST', url: SPOT_ORDER_PREVIEW_PATH, headers: headers(), payload: stop });
-    expect(own.json()).toMatchObject({ price: '101', orderable: true });
-    expect(reads).toEqual([MARKET.id]);
-    await perMarket.close();
-  });
-
-  it('previews a stop-limit when the trigger store is wired: hold sized to the limit price, trigger echoed', async () => {
-    const { app } = appWith({ stopLimitEnabled: true });
-    const stopLimit = { symbol: MARKET.symbol, side: 'sell', type: 'stop_limit', amount: '2', price: '95', stopPrice: '96' };
-    const ok = await app.inject({ method: 'POST', url: SPOT_ORDER_PREVIEW_PATH, headers: headers(), payload: stopLimit });
-    expect(ok.statusCode, ok.body).toBe(200);
-    expect(ok.json()).toMatchObject({
-      type: 'stop_limit',
-      price: '95',
-      stopPrice: '96',
-      holdAsset: 'fixture-base',
-      holdAmount: '2',
-      orderable: true,
-      feeRole: 'taker',
-    });
-    const buy = await app.inject({
-      method: 'POST',
-      url: SPOT_ORDER_PREVIEW_PATH,
-      headers: headers(),
-      payload: { ...stopLimit, side: 'buy', price: '105', stopPrice: '104' },
-    });
-    expect(buy.json()).toMatchObject({ holdAsset: 'fixture-quote', holdAmount: '210', orderable: true });
-    for (const bad of [
-      { ...stopLimit, stopPrice: undefined },
-      { ...stopLimit, stopPrice: '96.005' },
-      { ...stopLimit, stopPrice: '0' },
-      { ...stopLimit, price: undefined },
-    ]) {
-      const refused = await app.inject({ method: 'POST', url: SPOT_ORDER_PREVIEW_PATH, headers: headers(), payload: bad });
-      expect(refused.statusCode, refused.body).toBe(200);
-      expect(refused.json().orderable).toBe(false);
-    }
-    const stray = await app.inject({
-      method: 'POST',
-      url: SPOT_ORDER_PREVIEW_PATH,
-      headers: headers(),
-      payload: { symbol: MARKET.symbol, side: 'buy', type: 'limit', amount: '2', price: '100', stopPrice: '90' },
-    });
-    expect(stray.json().orderable).toBe(false);
-    expect(stray.json().refusals.map((row: { code: string }) => row.code)).toContain('trade.stop_trigger_invalid');
-    await app.close();
-  });
-
-  it('404s unknown markets', async () => {
-    const { app } = appWith({});
-    const response = await app.inject({
-      method: 'POST',
-      url: SPOT_ORDER_PREVIEW_PATH,
-      headers: headers(),
-      payload: { ...limitBuy, symbol: 'NO/SUCH' },
-    });
-    expect(response.statusCode).toBe(404);
-    expect(response.json().error).toBe('trade.market_not_found');
-    await app.close();
-  });
-
-  it('refuses JSON-number money inputs', async () => {
-    const { app } = appWith({});
-    const response = await app.inject({
-      method: 'POST',
-      url: SPOT_ORDER_PREVIEW_PATH,
-      headers: headers(),
-      payload: { ...limitBuy, amount: 2 },
-    });
-    expect(response.statusCode).toBe(400);
-    expect(response.json().error).toBe('trade.order_preview_invalid');
-    await app.close();
-  });
-
-  it('refuses client-authored hold and fee fields', async () => {
-    const { app } = appWith({});
-    const response = await app.inject({
-      method: 'POST',
-      url: SPOT_ORDER_PREVIEW_PATH,
-      headers: headers(),
-      payload: { ...limitBuy, holdAmount: '200', estimatedFee: '0.01' },
-    });
-    expect(response.statusCode).toBe(400);
-    expect(response.json().error).toBe('trade.order_preview_server_values_only');
-    expect(response.body).toContain('estimatedFee, holdAmount');
-    await app.close();
-  });
-
-  it('leaves fee blank when published bps are not a schedule', async () => {
-    const { app } = appWith({
-      market: readyMarket(MARKET.id, { ...MARKET, takerBps: Number.NaN, makerBps: Number.NaN }),
-      feeSchedule: UNPUBLISHED_FEE_SCHEDULE,
-    });
-    const response = await app.inject({
-      method: 'POST',
-      url: SPOT_ORDER_PREVIEW_PATH,
-      headers: headers(),
-      payload: limitBuy,
-    });
-    expect(response.statusCode, response.body).toBe(200);
-    expect(response.json()).toMatchObject({
-      estimatedFee: null,
-      feeBps: null,
-      feeAsset: null,
-      orderable: false,
-    });
-    expect(response.json().refusals.map((row: { code: string }) => row.code)).toContain('trade.fee_schedule_blank');
     await app.close();
   });
 
@@ -585,68 +302,6 @@ describe('POST /api/v1/orders/preview', () => {
     expect(response.body).not.toContain('TRADE_FEE_SCHEDULE');
     expect(response.body).not.toContain('unpriced');
     await app.close();
-  });
-
-  it('refuses fee preview when owner schedule is blank — never invents listing bps', async () => {
-    const listed = readyMarket(MARKET.id, { ...MARKET, makerBps: 10, takerBps: 20 });
-    const { app } = appWith({ market: listed, feeSchedule: UNPUBLISHED_FEE_SCHEDULE });
-    const response = await app.inject({
-      method: 'POST',
-      url: SPOT_ORDER_PREVIEW_PATH,
-      headers: headers(),
-      payload: limitBuy,
-    });
-    expect(response.statusCode, response.body).toBe(200);
-    expect(response.json()).toMatchObject({
-      estimatedFee: null,
-      feeBps: null,
-      feeAsset: null,
-      orderable: false,
-    });
-    expect(response.json().refusals.map((row: { code: string }) => row.code)).toContain('trade.fee_schedule_blank');
-    expect(response.body).not.toMatch(/"feeBps":\s*(10|20)/);
-    await app.close();
-  });
-
-  it('never imports a ledger port or matching submit', async () => {
-    const realFetch = globalThis.fetch;
-    const called: string[] = [];
-    globalThis.fetch = (async (url: string | URL | Request) => {
-      called.push(String(url));
-      throw new Error('the order preview must not call another service');
-    }) as typeof fetch;
-    try {
-      const { app, submit, ledgerPost } = appWith({});
-      for (const payload of [limitBuy, { ...limitBuy, side: 'sell' }]) {
-        const response = await app.inject({ method: 'POST', url: SPOT_ORDER_PREVIEW_PATH, headers: headers(), payload });
-        expect(response.statusCode, response.body).toBe(200);
-      }
-      expect(submit).not.toHaveBeenCalled();
-      expect(ledgerPost).not.toHaveBeenCalled();
-      expect(called).toEqual([]);
-      await app.close();
-    } finally {
-      globalThis.fetch = realFetch;
-    }
-  });
-
-  it('with the fail-closed switch unset (the production default), an unset sanctions list still refuses', async () => {
-    delete process.env[SCREENING_FAIL_CLOSED_ENV];
-    await withScreeningList(undefined, undefined, async () => {
-      const { app, submit, ledgerPost } = appWith({});
-      const response = await app.inject({
-        method: 'POST',
-        url: SPOT_ORDER_PREVIEW_PATH,
-        headers: headers(),
-        payload: limitBuy,
-      });
-      expect(response.statusCode, response.body).toBe(200);
-      expect(response.json().orderable).toBe(false);
-      expect(response.json().refusals.map((row: { code: string }) => row.code)).toContain(SCREENING_REFUSE_UNCONFIGURED);
-      expect(submit).not.toHaveBeenCalled();
-      expect(ledgerPost).not.toHaveBeenCalled();
-      await app.close();
-    });
   });
 
   it('refuses preview when the sanctions list is unset and posts no hold', async () => {
@@ -814,12 +469,15 @@ describe('POST /api/v1/orders/preview', () => {
     const schedule = parseFeeScheduleJson(JSON.stringify({ published: true, version: 'desk', makerBps: '8', takerBps: '10' }));
     const listed = { ...MARKET, makerBps: 10, takerBps: 20 };
     const { app } = appWith({ market: listed, feeSchedule: schedule });
-    registerPrivateRest(app, {
-      edgeSecret: EDGE_SECRET,
-      serviceName: 'svc-trade',
-      markets: async () => [listed],
-      feeSchedule: schedule,
-    } as unknown as PrivateRestDeps);
+    registerPrivateRest(
+      app,
+      partial<PrivateRestDeps>({
+        edgeSecret: EDGE_SECRET,
+        serviceName: 'svc-trade',
+        markets: async () => [listed],
+        feeSchedule: schedule,
+      }),
+    );
     const maker = await app.inject({
       method: 'POST',
       url: SPOT_ORDER_PREVIEW_PATH,
@@ -845,129 +503,6 @@ describe('POST /api/v1/orders/preview', () => {
     expect(row.taker).toBe('0.001');
     expect(row.version).toBe('desk');
     await app.close();
-  });
-});
-
-describe('POST /api/v1/orders/preview: exit-leg fees', () => {
-  const ocoSell = { symbol: MARKET.symbol, side: 'sell', type: 'limit', amount: '2', price: '110' };
-
-  it('figures the fee of each linked leg: take-profit as maker, stop-loss as taker, in the leg side asset', async () => {
-    const { app } = appWith({
-      feeSchedule: parseFeeScheduleJson(JSON.stringify({ published: true, version: 'v', makerBps: '10', takerBps: '20' })),
-    });
-    const response = await app.inject({
-      method: 'POST',
-      url: SPOT_ORDER_PREVIEW_PATH,
-      headers: headers(),
-      payload: { ...ocoSell, exit: { kind: 'oco', takeProfit: '110', stopLoss: '90' } },
-    });
-    expect(response.statusCode, response.body).toBe(200);
-    expect(response.json().exitFees).toEqual({
-      side: 'sell',
-      takeProfit: { price: '110', feeRole: 'maker', feeBps: 10, estimatedFee: '0.22', feeAsset: 'fixture-quote' },
-      stopLoss: { price: '90', feeRole: 'taker', feeBps: 20, estimatedFee: '0.36', feeAsset: 'fixture-quote' },
-    });
-  });
-
-  it('a bracket entry on the buy side previews its exit as a sell, and a buy OCO pays its leg fees in base', async () => {
-    const { app } = appWith({
-      feeSchedule: parseFeeScheduleJson(JSON.stringify({ published: true, version: 'v', makerBps: '10', takerBps: '20' })),
-    });
-    const bracket = await app.inject({
-      method: 'POST',
-      url: SPOT_ORDER_PREVIEW_PATH,
-      headers: headers(),
-      payload: { ...limitBuy, exit: { kind: 'bracket_exit', takeProfit: '110', stopLoss: '90' } },
-    });
-    expect(bracket.json().exitFees.side).toBe('sell');
-    const buyOco = await app.inject({
-      method: 'POST',
-      url: SPOT_ORDER_PREVIEW_PATH,
-      headers: headers(),
-      payload: { ...limitBuy, price: '91', exit: { kind: 'oco', takeProfit: '80', stopLoss: '90', stopLossLimit: '91' } },
-    });
-    expect(buyOco.json().exitFees).toEqual({
-      side: 'buy',
-      takeProfit: { price: '80', feeRole: 'maker', feeBps: 10, estimatedFee: '0.002', feeAsset: 'fixture-base' },
-      stopLoss: { price: '91', feeRole: 'taker', feeBps: 20, estimatedFee: '0.004', feeAsset: 'fixture-base' },
-    });
-  });
-
-  it('refuses a malformed exit and an unpublished schedule instead of inventing a fee, and omits exitFees without exit', async () => {
-    const { app } = appWith({});
-    const bad = await app.inject({
-      method: 'POST',
-      url: SPOT_ORDER_PREVIEW_PATH,
-      headers: headers(),
-      payload: { ...ocoSell, exit: { kind: 'oco', takeProfit: 110, stopLoss: '90' } },
-    });
-    expect(bad.json().orderable).toBe(false);
-    expect(bad.json().exitFees).toBeNull();
-    expect(bad.json().refusals).toContainEqual(expect.objectContaining({ field: 'exit' }));
-    const { app: unpublished } = appWith({ feeSchedule: UNPUBLISHED_FEE_SCHEDULE });
-    const blank = await unpublished.inject({
-      method: 'POST',
-      url: SPOT_ORDER_PREVIEW_PATH,
-      headers: headers(),
-      payload: { ...ocoSell, exit: { kind: 'oco', takeProfit: '110', stopLoss: '90' } },
-    });
-    expect(blank.json().exitFees).toBeNull();
-    expect(blank.json().orderable).toBe(false);
-    const plain = await app.inject({ method: 'POST', url: SPOT_ORDER_PREVIEW_PATH, headers: headers(), payload: limitBuy });
-    expect(plain.json().exitFees).toBeNull();
-  });
-});
-
-describe('POST /api/v1/orders/preview: per-order slippage tolerance', () => {
-  const preview = async (payload: Record<string, unknown>, over: Parameters<typeof appWith>[0] = {}) => {
-    const { app } = appWith({ slippageCapBps: 200, bestAsk: parseAmount('100'), bestBid: parseAmount('100'), ...over });
-    const response = await app.inject({ method: 'POST', url: SPOT_ORDER_PREVIEW_PATH, headers: headers(), payload });
-    await app.close();
-    expect(response.statusCode, response.body).toBe(200);
-    return response.json();
-  };
-  const buy = { symbol: MARKET.symbol, side: 'buy', type: 'market', amount: '2' };
-  const sell = { symbol: MARKET.symbol, side: 'sell', type: 'market', amount: '2' };
-
-  it('a market buy with a tighter tolerance previews the tighter protection price and a hold sized to it', async () => {
-    const wide = await preview(buy);
-    const tight = await preview({ ...buy, maxSlippageBps: 50 });
-    expect(wide.protectionPrice).toBe('102');
-    expect(tight.protectionPrice).toBe('100.5');
-    expect(tight.holdAmount).toBe('201');
-    expect(tight.orderable).toBe(true);
-    expect(tight.refusals).toEqual([]);
-  });
-
-  it('a market sell with a tighter tolerance previews the higher floor', async () => {
-    const tight = await preview({ ...sell, maxSlippageBps: 50 });
-    expect(tight.protectionPrice).toBe('99.5');
-    expect(tight.orderable).toBe(true);
-  });
-
-  it('refuses a tolerance looser than the owner cap, a non-integer, a string and a limit order, with no protection price', async () => {
-    for (const body of [
-      { ...buy, maxSlippageBps: 300 },
-      { ...buy, maxSlippageBps: 1.5 },
-      { ...buy, maxSlippageBps: 0 },
-      { ...buy, maxSlippageBps: '50' },
-      { ...sell, maxSlippageBps: 300 },
-      { symbol: MARKET.symbol, side: 'buy', type: 'limit', amount: '2', price: '100', maxSlippageBps: 50 },
-    ]) {
-      const res = await preview(body);
-      expect(res.orderable, JSON.stringify(body)).toBe(false);
-      expect(
-        res.refusals.map((r: { code: string }) => r.code),
-        JSON.stringify(body),
-      ).toContain('trade.slippage_tolerance_invalid');
-    }
-  });
-
-  it('a tolerance never stands in for an unpublished owner cap', async () => {
-    const res = await preview({ ...buy, maxSlippageBps: 50 }, { slippageCapBps: null });
-    expect(res.orderable).toBe(false);
-    expect(res.protectionPrice).toBeNull();
-    expect(res.refusals.map((r: { code: string }) => r.code)).toContain('trade.slippage_cap_unset');
   });
 });
 

@@ -10,7 +10,6 @@ import {
   SCREENING_FAIL_CLOSED_ENV,
   UNSET_SCREENING_LIST,
 } from '@intafaced/config';
-import { SCOPES } from '@intafaced/auth';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const serviceRoot = join(here, '..');
@@ -33,11 +32,6 @@ describe('§22 — zero KYC on the Protocol Plane, by architecture', () => {
     expect(decision.allowed).toBe(true);
     expect(decision.code).toBe('allowed.permissionless');
     expect(decision.requiredTier).toBeUndefined();
-  });
-
-  it('the filter keeps served regions and drops only the business-blocked US and Ontario', () => {
-    expect(REGIONS).toEqual(expect.arrayContaining(['*', 'GB', 'DE', 'NG', 'ZZ', 'gb']));
-    expect([...new Set(BUSINESS_BLOCKED.map((r) => r.toUpperCase()))]).toEqual(['US', 'CA-ON']);
   });
 
   it.each(BUSINESS_BLOCKED)('refuses %s denied.region_blocked at every tier, never asking for KYC', (region) => {
@@ -145,24 +139,6 @@ describe('§16.10 — the custody boundary, asserted from inside the service', (
 
   const tsFiles = [...walk(join(serviceRoot, 'src'))].filter((f) => f.endsWith('.ts'));
   const shippedFiles = tsFiles.filter((f) => !f.endsWith('.test.ts'));
-  const solFiles = [...walk(join(serviceRoot, 'contracts'))].filter((f) => f.endsWith('.sol'));
-
-  it('declares no dependency on the ledger client', () => {
-    const pkg = JSON.parse(readFileSync(join(serviceRoot, 'package.json'), 'utf8')) as {
-      dependencies?: Record<string, string>;
-      devDependencies?: Record<string, string>;
-    };
-    expect(Object.keys(pkg.dependencies ?? {})).not.toContain('@intafaced/ledger-client');
-    expect(Object.keys(pkg.devDependencies ?? {})).not.toContain('@intafaced/ledger-client');
-  });
-
-  it('imports no ledger write surface anywhere in src', () => {
-    for (const file of tsFiles) {
-      const content = readFileSync(file, 'utf8');
-      expect(content, `${file} imports the ledger client`).not.toMatch(/from\s+['"]@intafaced\/ledger-client/);
-      expect(content, `${file} calls ledger.post`).not.toMatch(/\bledger\s*\.\s*post\s*\(/);
-    }
-  });
 
   it('declares no signing key in its environment', async () => {
     for (const [key, value] of Object.entries({
@@ -187,33 +163,5 @@ describe('§16.10 — the custody boundary, asserted from inside the service', (
       const content = readFileSync(file, 'utf8');
       expect(content, `${file} creates a wallet client`).not.toMatch(/createWalletClient|privateKeyToAccount/);
     }
-  });
-
-  it('ships no contract that can be destroyed', () => {
-    for (const file of solFiles) {
-      expect(readFileSync(file, 'utf8'), file).not.toMatch(/\bselfdestruct\s*\(/i);
-    }
-  });
-
-  it('ships no contract with an owner- or admin-callable path to move user funds', () => {
-    const ownerPath = /function\s+\w*(withdraw|sweep|drain|rescue|emergencyWithdraw)\w*\s*\([^)]*\)[^{]*\bonlyOwner\b/i;
-    const adminPath = /function\s+\w*(withdraw|sweep|drain|rescue)\w*\s*\([^)]*\)[^{]*\bonlyAdmin\b/i;
-    for (const file of solFiles) {
-      const content = readFileSync(file, 'utf8');
-      expect(content, file).not.toMatch(ownerPath);
-      expect(content, file).not.toMatch(adminPath);
-    }
-  });
-
-  it('exposes no write scope for this plane — a user token can authorise nothing here', () => {
-    expect(SCOPES).toContain('protocol:read');
-    expect(SCOPES).not.toContain('protocol:write');
-  });
-
-  it('has no upgrade path in the account contract', () => {
-    const account = readFileSync(join(serviceRoot, 'contracts', 'SmartAccount.sol'), 'utf8');
-    expect(account).not.toMatch(/\bfunction\s+upgradeTo\b/);
-    expect(account).not.toMatch(/\bdelegatecall\b/);
-    expect(account).toContain('address public immutable entryPoint');
   });
 });

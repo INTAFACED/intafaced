@@ -312,9 +312,6 @@ test('node:test: an assertion counts; a file that fails to load, a thrown error 
   assert.deepEqual(judgeNode(f, [thrown, suite]), { state: 'other-error', why: 't: TypeError: no' });
   assert.equal(judgeNode(f, [{ passed: true, name: 's', file: f, skipped: true, error: null }]).state, 'no-tests');
   assert.equal(judgeNode(f, [{ passed: true, name: 'p', file: f, skipped: false, error: null }]).state, 'passes');
-  // A node:test fast-check property is caught only by its assertion: never judged other-error though its assertion
-  // failed (every root-tooling class, project-state#4693), or counted though it failed by a TypeError, an import error
-  // or a false return; no type sees the reporter's JSON.
   const property = (cause) => ({
     passed: false,
     name: 'p',
@@ -370,9 +367,6 @@ test("node:test, through the reporter: a failed assert.equal whose actual holds 
       cause: null,
     });
     assert.equal(judgeNode(file, lines).state, 'caught');
-    // Through the reporter: catches the reporter dropping fast-check's cause or its "Got" line, in either of
-    // fast-check's two report forms, and the notice losing the words project-state's tooling/board/property.mjs counts;
-    // only a real node --test run shows them.
     {
       const fc = JSON.stringify(import.meta.resolve('fast-check'));
       const header = ["import test from 'node:test';", "import assert from 'node:assert/strict';", `import fc from ${fc};`];
@@ -1293,6 +1287,29 @@ test('a later check replayed on the found commit: shown when it fails there and 
     const both = replay(found);
     assert.equal(both.status, 1, both.stdout);
     assert.match(both.stdout, /::error::.*does not pass on main/);
+    const job = [
+      'ci/bug-test-base.mjs',
+      'ci/bug-test-base-reporter.mjs',
+      'ci/github-fetch.mjs',
+      'ci/api-budget.mjs',
+      'ci/api-count.mjs',
+      'vitest/run-all.mjs',
+    ];
+    r.commit(
+      {
+        ...Object.fromEntries(job.map((p) => [`tooling/${p}`, readFileSync(join(SCRIPT, '..', '..', p), 'utf8')])),
+        [check]: `${header}import { sum } from './sum.mjs';\ntest('sum', () => assert.equal(sum(1, 2), 3));\n`,
+      },
+      'the job itself, after the found commit',
+    );
+    const own = spawnSync('node', [join(r.dir, 'tooling/ci/bug-test-base.mjs'), '--issue', '9', '--found-code', found, '--files', check], {
+      cwd: r.dir,
+      encoding: 'utf8',
+      env,
+    });
+    assert.equal(own.status, 0, own.stdout + own.stderr);
+    assert.match(own.stdout, /::notice::`lib\/sum-later\.test\.mjs` fails on the code #9 was found on/);
+    assert.equal(r.git('status', '--porcelain'), '');
   } finally {
     rmSync(bin, { recursive: true, force: true });
     r.done();

@@ -20,11 +20,11 @@ None: no balances, no ledger transactions.
 
 ## Owner-set values
 
-Blank means refuse; none has a default: `QUANT_PAPER_FEE_BPS`, `QUANT_RELEASE_NOTE_MAX`, `QUANT_SHARE_RATE`, `QUANT_SHARE_WINDOW_SEC`, `QUANT_EMBED_ORIGINS`, `QUANT_EDIT_LOCK_SECONDS`, quota limits and `QUANT_DEFAULT_QUOTA_PROFILE` (a name, not a price), `QUANT_LIBRARY_LICENCES`, `QUANT_REALISM_CHECKLIST`, `QUANT_MONTECARLO_*`, `QUANT_LAKE_*`. Operator-stored criteria (`ops.criteria.set`) win over `QUANT_OOS_*`. Library: free listings only, never ordered by return. Risk disclosure wording is owner and lawyer content; this service writes none. `QUANT_VENUE_VAULT` unset refuses venue OMS calls.
+Blank means refuse; none has a default: `QUANT_PAPER_FEE_BPS`, `QUANT_RELEASE_NOTE_MAX`, `QUANT_SHARE_RATE`, `QUANT_SHARE_WINDOW_SEC`, `QUANT_EMBED_ORIGINS`, `QUANT_EDIT_LOCK_SECONDS`, quota limits and `QUANT_DEFAULT_QUOTA_PROFILE` (a name, not a price), `QUANT_LIBRARY_LICENCES`, `QUANT_REALISM_CHECKLIST`, `QUANT_MONTECARLO_*`, `QUANT_LAKE_*`. Operator-stored criteria (`ops.criteria.set`) win over `QUANT_OOS_*`. Library: free listings only, never ordered by return. Risk disclosure wording is owner and lawyer content; this service writes none. `QUANT_TEST_QUOTA_SEED` is for the local and CI stack only. `QUANT_VENUE_VAULT` unset refuses venue OMS calls.
 
 ## Traps
 
-- A share token is hashed at rest and returned only on insert; revoked and unknown both answer `quant.share_not_found`.
+- A share token is hashed at rest and returned only on insert; revoked and unknown both answer `quant.share_not_found`. A lost token is replaced by revoking, then creating with the next `seq`; a key repeat returns the link without the token.
 - Live approval with `required: true` binds a sha256 of the version's rules and risk settings; a change voids it. Live control for a teammate stops the owner's paper runs only.
 - A protected library listing's `source` is null to anyone but its owner.
 

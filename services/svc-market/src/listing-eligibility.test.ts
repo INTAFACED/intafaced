@@ -233,8 +233,6 @@ describe('svc-market listing eligibility', () => {
 
       const profile = await service.publicProfile(vendorId);
       expect(profile).not.toBeNull();
-      // EXACTLY these keys. An added field on a public response is a disclosure
-      // decision, and this assertion is what makes somebody make it on purpose.
       expect(Object.keys(profile!).sort()).toEqual(['createdAt', 'description', 'displayName', 'id']);
 
       const serialised = JSON.stringify(profile);
@@ -437,7 +435,7 @@ describe('svc-market listing eligibility', () => {
         const url = `http://127.0.0.1:${address.port}`;
 
         const controller = new AbortController();
-        const reading = new VendorService(sql, createStakeSource(url, 'a-market-listing-test-secret-long-enough'));
+        const reading = new VendorService(sql, createStakeSource(url, 'a-market-listing-test-secret-long-enough', undefined));
         const read = reading.listedVendorsPage({ limit: 1, signal: controller.signal });
         await reached;
         controller.abort(new Error('client went away'));
@@ -481,7 +479,7 @@ describe('svc-market listing eligibility', () => {
       await expect(service.listedVendors({ limit: 20 })).resolves.toHaveLength(2);
 
       const url = await serve500();
-      const closed = new VendorService(sql, createStakeSource(url, 'a-market-listing-test-secret-long-enough'));
+      const closed = new VendorService(sql, createStakeSource(url, 'a-market-listing-test-secret-long-enough', undefined));
 
       await expect(closed.listedVendors({ limit: 20 })).resolves.toEqual([]);
 
@@ -494,7 +492,7 @@ describe('svc-market listing eligibility', () => {
       await sql`UPDATE market.vendors SET status = 'suspended'::market.vendor_status WHERE id = ${vendorId}`;
 
       const url = await serve500();
-      const closed = new VendorService(sql, createStakeSource(url, 'a-market-listing-test-secret-long-enough'));
+      const closed = new VendorService(sql, createStakeSource(url, 'a-market-listing-test-secret-long-enough', undefined));
 
       await expect(closed.publicProfile(vendorId)).resolves.toBeNull();
       await expect(closed.publicProfile(UNKNOWN_VENDOR)).resolves.toBeNull();

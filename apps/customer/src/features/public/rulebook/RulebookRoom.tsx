@@ -1,4 +1,3 @@
-// volt-room: /rulebook
 import { useMemo } from 'react';
 import { ReadingTemplate, type RoomState } from '@intafaced/ui/lit/templates';
 import { useDataEnv, useSource } from '../../../data/hooks';
@@ -13,7 +12,7 @@ export function RulebookRoom() {
   return <RulebookView load={useSource(source)} />;
 }
 
-export function RulebookView({ load }: { load: Loadable<Rulebook> }) {
+function RulebookView({ load }: { load: Loadable<Rulebook> }) {
   const { t, renderedLocale } = rulebookCopy.useCopy();
   const at = (iso: string) => rulebookTime(iso, renderedLocale);
   const data = load.status === 'ready' ? load.data : null;

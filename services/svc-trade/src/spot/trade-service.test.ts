@@ -44,30 +44,6 @@ const LayeredTradeService = layeredTradeService(withBracketPlace, withOcoPlace);
 
 const TRADE_READ = ['trade:read'] as const;
 
-/**
- * A PER-RUN DATABASE, created and dropped by this suite.
- *
- * This test applies every forward migration, which means it MUTATES THE SCHEMA
- * of whatever it points at. Pointed at the shared `intafaced` database it
- * applied an unmerged branch's migration there, and `main`'s own svc-trade
- * tests began failing on a branch that had never touched them. A test that
- * changes shared state is not a test, it is a deployment. #211 moved it to
- * `intafaced_test`, which fixed that and left the smaller version of it:
- * `intafaced_test` is shared across worktrees too, so two agents running THIS
- * FILE still truncated each other's `trade.orders` mid-test.
- *
- * trade's SQL is schema-qualified (`trade.…`) on purpose — §2 keeps a service
- * physically unable to reach outside its own schema. That is exactly why
- * `createTestDb`'s generated schema (`test_trade_4711_1`) cannot host it, the
- * way it hosts svc-ledger. `createTestDatabase` moves the isolation boundary
- * from the schema to the DATABASE and creates `trade` under its real name
- * inside it. Every statement below, and every migration, is unchanged.
- *
- * The URL is the ADMIN one (`TEST_DATABASE_URL`), not `TEST_DATABASE_URL_TRADE`:
- * creating a database needs CREATEDB, which the per-service roles deliberately
- * lack. It must still name a `*_test` database — `assertTestDatabase` refuses
- * anything else, and asks the server rather than trusting the string.
- */
 const here = dirname(fileURLToPath(import.meta.url));
 
 const drizzle = join(here, '..', '..', 'drizzle');

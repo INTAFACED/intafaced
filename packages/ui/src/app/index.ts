@@ -11,9 +11,42 @@ export { ChipGroup } from './components/chip-group.js';
 export { QuickActions, type QuickAction } from './components/quick-actions.js';
 export { Figures } from './components/figures.js';
 export { Amount } from './components/figure.js';
-export { BalanceHero } from './components/balance-hero.js';
+export { BalanceHero, IconKey } from './components/balance-hero.js';
 export { Chart, type ChartData, type ChartPoint } from './components/chart.js';
 export { Sheet, MoveMoney, Receipt, RouteBox, Lines, type Place, type Line, type MoveKind } from './components/sheet.js';
 export { ArrivalCard, type ArrivalStage } from './components/arrival-card.js';
 export { MetalCard } from './components/metal-card.js';
 export { StatusWord, Tag } from './components/status-word.js';
+export { AppScope } from './components/scope.js';
+export { Grid, Col, PageHead, Lede, OnlyOn, type Span } from './components/layout.js';
+export { Note, Fail, Skel, Banner, EmptyPreview } from './components/note.js';
+export { PFoot, PanelKeys, PLine, PanelLink, PFig, What, SheetFootEnd, Tags, CanDo } from './components/panel-parts.js';
+export { Field, Fields, FIELD_INPUT, TextField, TextAreaField, ChooseField, FileField } from './components/field.js';
+export { Switch, Tick, TickRow, Choice, Mark, Seg } from './components/controls.js';
+export { Pick, Filters, RemoveChip, DayLabel, ErrLine, Held, QrBox, Coin, PnlChart, type PnlPoint } from './components/money-parts.js';
+export { Table, TableMark, type TableColumn, type TableRow } from './components/table.js';
+export { DeadEnd } from './components/wayin.js';
+export { Split, type SplitPart } from './components/split.js';
+export { OptRow, Secret, Matrix, Unread, Origin, LevelHead, KeyRow, type MatrixCell } from './components/account.js';
+export {
+  ToolsPage,
+  Column,
+  Notice,
+  BigState,
+  Ident,
+  UptimeRow,
+  UptimeRows,
+  Timeline,
+  CodeBlock,
+  Contents,
+  TierProgress,
+  CostLines,
+  Example,
+  StateCard,
+  Mono,
+  type Span as ToolsSpan,
+  type UptimeMark,
+  type UptimeDay,
+  type ContentsGroup,
+  type CostLine,
+} from './components/tools.js';

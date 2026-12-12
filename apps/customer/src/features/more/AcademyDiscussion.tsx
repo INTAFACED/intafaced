@@ -1,5 +1,3 @@
-// volt-room: /academy/rooms/discussion/:courseSlug
-// volt-room: /academy/rooms/discussion/:courseSlug/:postId
 import { useId, useMemo, useRef, useState } from 'react';
 import {
   ACADEMY_DISCUSSION_GENERAL_TOPIC,

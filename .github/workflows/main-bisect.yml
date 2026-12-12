@@ -401,6 +401,7 @@ jobs:
       actions: read # the red run's leave-out list
     outputs:
       back: ${{ steps.probe.outputs.back }}
+      failing: ${{ steps.probe.outputs.failing }} # the steps still red when back is false, each noted on its own
       steps: ${{ steps.files.outputs.steps }}
     env:
       INTAFACED_SANCTIONS_REGIONS: ${{ secrets.INTAFACED_SANCTIONS_REGIONS }}
@@ -483,6 +484,7 @@ jobs:
           STEPS: ${{ inputs.journeys }}
           BAD: ${{ inputs.bad }}
           BACK: ${{ needs.confirm-run.outputs.back }}
+          FAILING: ${{ needs.confirm-run.outputs.failing }}
           REVERT_PR: ${{ inputs.revert_pr }}
           SETTLE: ${{ inputs.confirm == 'settle' && 'true' || '' }}
           RED_RUN: ${{ inputs.red_run }}

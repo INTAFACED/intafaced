@@ -68,127 +68,153 @@
 </div>
 </header>
 <main id="main" tabindex="-1">
-<div lang="en" data-route="wallet">
-<div class="lt-room" data-template="monitor" data-state="ready" data-mode="pro">
-<header class="lt-title-row">
-<div>
-<h1 class="lt-title">Wallet</h1>
-<p class="lt-description">Connect a wallet you control. We never hold its keys and nothing here moves money until you sign in your wallet.</p>
+<div lang="en" data-route="wallet" data-wallet-source="none">
+<div data-system="app" class="app-shell app-scope">
+<div class="app-grid">
+<div class="app-c12 app-pagehead app-only-l">
+<h1 class="app-title">Your wallet</h1>
+<span class="app-label app-t2">Only you can sign with it. We never hold it.</span>
 </div>
-</header>
-<div class="lt-body">
-<section class="lt-region" data-region="actions" aria-label="Actions">
-<div class="lt-tabs" role="group" aria-label="Wallet sections">
-<button type="button" class="lt-tab" aria-pressed="true">Overview</button>
-<button type="button" class="lt-tab" aria-pressed="false">Activity</button>
-<button type="button" class="lt-tab" aria-pressed="false">Send</button>
-<button type="button" class="lt-tab" aria-pressed="false">Receive</button>
-<button type="button" class="lt-tab" aria-pressed="false">Scan</button>
-<button type="button" class="lt-tab" aria-pressed="false">Claim links</button>
-<button type="button" class="lt-tab" aria-pressed="false">Address book</button>
-<button type="button" class="lt-tab" aria-pressed="false">Approvals</button>
-<button type="button" class="lt-tab" aria-pressed="false">Session keys</button>
-<button type="button" class="lt-tab" aria-pressed="false">Accounts</button>
-<button type="button" class="lt-tab" aria-pressed="false">Safety</button>
-<button type="button" class="lt-tab" aria-pressed="false">Track an address</button>
-<button type="button" class="lt-tab" aria-pressed="false">Venue account</button>
-<button type="button" class="lt-tab" aria-pressed="false">My wallet</button>
+<div class="app-c12">
+<div class="app-chips app-chips--scroll" role="group" aria-label="Wallet sections">
+<button type="button" class="app-chip" aria-pressed="true">Overview</button>
+<button type="button" class="app-chip" aria-pressed="false">Activity</button>
+<button type="button" class="app-chip" aria-pressed="false">Send</button>
+<button type="button" class="app-chip" aria-pressed="false">Receive</button>
+<button type="button" class="app-chip" aria-pressed="false">Scan</button>
+<button type="button" class="app-chip" aria-pressed="false">Claim links</button>
+<button type="button" class="app-chip" aria-pressed="false">Address book</button>
+<button type="button" class="app-chip" aria-pressed="false">Approvals</button>
+<button type="button" class="app-chip" aria-pressed="false">Session keys</button>
+<button type="button" class="app-chip" aria-pressed="false">Accounts</button>
+<button type="button" class="app-chip" aria-pressed="false">Safety</button>
+<button type="button" class="app-chip" aria-pressed="false">Track an address</button>
+<button type="button" class="app-chip" aria-pressed="false">Venue account</button>
+<button type="button" class="app-chip" aria-pressed="false">My wallet</button>
 </div>
-</section>
-<div class="lt-grid lt-grid-main-side">
-<div class="lt-col-main">
-<section class="lt-region" data-region="panels" aria-label="Details">
-<p class="lt-hint">
-<span>Read only until you sign · we never hold your keys</span>
-</p>
-<section>
-<header>
-<h2>My wallet</h2>
-</header>
-<div class="lt-body">
-<p class="lt-hint">Your own self-custody wallet, made with a passkey and no seed phrase. Your key stays with your wallet provider; only you can sign with it.</p>
-<a class="lt-link" href="/wallet/embedded">Open My wallet</a>
 </div>
-</section>
-<section>
-<header>
-<h2>Connect a wallet</h2>
-</header>
-<div class="lt-body">
-<div class="lt-empty">
-<h3 class="lt-empty-title">No wallet found in this browser. Install or open a wallet that supports browser connections, then reload.</h3>
+<div class="app-c12">
+<div class="app-walletchoice">
+<section class="app-panel" aria-label="Your wallet">
+<div class="app-note app-note--center">
+<span class="app-note__disc" aria-hidden="true">
+<svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M3 5.5h18v14H3zM3 9.5h18M15.5 14.5h2">
+</path>
+</svg>
+</span>
+<span class="app-head">Your wallet</span>
+<p>Your money stays in a wallet only you control. We never hold it.</p>
+<div class="app-note__keys">
+<div class="app-tags">
+<span class="app-tag">No seed phrase to lose</span>
 </div>
-<div data-code="owner.decision" role="note">
-<strong>Another wallet (QR)</strong>
-<p class="lt-hint">This page connects only a wallet in this browser, not one on another device by QR code.</p>
+<a class="app-key app-key--lime" href="/wallet/embedded">Create with a passkey</a>
+<p class="app-pline">No wallet found in this browser. Install or open a wallet that supports browser connections, then reload.</p>
+<a class="app-door" href="/wallet/embedded">Open My wallet<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="m9.5 6 6 6-6 6">
+</path>
+</svg>
+</a>
 </div>
 </div>
 </section>
-<section aria-label="Portfolio" data-portfolio="true">
-<header>
-<h2>Portfolio</h2>
-</header>
-<div class="lt-body">
-<p class="lt-hint">What this wallet holds on this network, priced from the pools at the latest block. Read from the chain; we hold none of it.</p>
-<div class="lt-empty">
-<h3 class="lt-empty-title">Connect a wallet to see its portfolio.</h3>
 </div>
 </div>
-</section>
-<section>
-<header>
-<h2>Enable trading</h2>
-</header>
-<div class="lt-body">
-<p class="lt-hint">A trading session is a free signature that proves you own this address. It moves no funds and can be revoked.</p>
-<button disabled="" aria-disabled="true" title="This wallet does not trade directly: trades go through your trading account." type="button" class="lit-button" data-slot="button" data-variant="secondary" data-tone="secondary" data-size="md">Enable trading</button>
-<p class="lt-hint" role="note" data-blocker="dex_auth">This wallet does not trade directly: trades go through your trading account.</p>
+<div class="app-c8">
+<section class="app-panel" aria-label="In your wallet">
+<div class="app-panel__head">
+<h2 class="app-head">In your wallet</h2>
 </div>
-</section>
-<section>
-<header>
-<h2>Actions</h2>
-</header>
-<div class="lt-body">
-<p class="lt-hint">Every action is shown. Each stays disabled and names the first thing blocking it.</p>
-<ul class="lt-actions">
-<li data-action="smartAccount">
-<button disabled="" aria-disabled="true" title="Network status unknown — the Protocol service didn’t answer." type="button" class="lit-button" data-slot="button" data-variant="secondary" data-tone="secondary" data-size="md">Create smart account</button>
-<div class="lt-hint" role="note">
-<div class="lt-empty">
-<h3 class="lt-empty-title">Blocked: network status unknown — the Protocol service didn’t answer.</h3>
+<div class="app-preview">
+<div class="app-preview__ghost" aria-hidden="true">
+<ul class="app-rows">
+<li>
+<div class="app-row app-row--plain">
+<span class="app-row__lead">
+<span class="app-coin" aria-hidden="true">U</span>
+</span>
+<span class="app-row__main">
+<span class="app-row__name">USDC</span>
+<span class="app-row__sub">Read from the chain</span>
+</span>
+<span class="app-row__end">
+<span class="app-row__value app-num">—</span>
+</span>
 </div>
+</li>
+<li>
+<div class="app-row app-row--plain">
+<span class="app-row__lead">
+<span class="app-coin" aria-hidden="true">E</span>
+</span>
+<span class="app-row__main">
+<span class="app-row__name">ETH</span>
+<span class="app-row__sub">Pays the network fee when you send</span>
+</span>
+<span class="app-row__end">
+<span class="app-row__value app-num">—</span>
+</span>
 </div>
-<details>
-<summary>All blockers</summary>
-<ol>
-<li data-blocker="source_no_reply">Network status unknown — the Protocol service didn’t answer.</li>
-<li data-blocker="source_no_reply">Service health unknown — the Protocol service didn’t answer.</li>
-<li data-blocker="not_audited">Not audited. Passing tests is not an audit.</li>
-<li data-blocker="network_label">No chain reported. Not confirmed as INTACHAIN.</li>
-</ol>
-</details>
 </li>
 </ul>
 </div>
-</section>
-<section>
-<header>
-<h2>Keys</h2>
-</header>
-<div class="lt-body">
-<p class="lt-hint">We never hold your keys, so there is nothing to export. Back up your wallet’s recovery phrase in the wallet itself.</p>
-<p class="lt-hint">
-<strong>Link to my exchange account.</strong> Connect your wallet to your trading account by signing a message. It moves no funds and grants no key.</p>
-<p class="lt-hint">
-<a class="lt-link" href="/wallet/venue">Venue account</a>
-</p>
+<div class="app-preview__over">
+<p>Your balances show here, read from the chain, once your wallet is made.</p>
+</div>
 </div>
 </section>
+</div>
+<div class="app-c4">
+<section class="app-panel" aria-label="How it is kept">
+<div class="app-panel__head">
+<h2 class="app-head">How it is kept</h2>
+</div>
+<ul class="app-rows" aria-label="How it is kept">
+<li>
+<div class="app-row app-row--plain">
+<span class="app-row__lead">
+<svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M8 11.5a4 4 0 1 1 0 8 4 4 0 0 1 0-8zM11 12.5 19.5 4M16 7l2.5 2.5M13.5 9.5l2 2">
+</path>
+</svg>
+</span>
+<span class="app-row__main">
+<span class="app-row__name">Passkey</span>
+<span class="app-row__sub">This phone or computer signs; we never can.</span>
+</span>
+</div>
+</li>
+<li>
+<div class="app-row app-row--plain">
+<span class="app-row__lead">
+<svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M6 10.5h12v9.5H6zM8.5 10.5V7.5a3.5 3.5 0 0 1 7 0v3">
+</path>
+</svg>
+</span>
+<span class="app-row__main">
+<span class="app-row__name">Freeze everything</span>
+<span class="app-row__sub">Ends every session and agent at once.</span>
+</span>
+</div>
+</li>
+<li>
+<div class="app-row app-row--plain">
+<span class="app-row__lead">
+<svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M12 3.2 5 6v5.2c0 4.4 3 7.9 7 9.6 4-1.7 7-5.2 7-9.6V6zM9 12l2.2 2.2 4-4.2">
+</path>
+</svg>
+</span>
+<span class="app-row__main">
+<span class="app-row__name">Backup</span>
+<span class="app-row__sub">Asked for after your first trade.</span>
+</span>
+</div>
+</li>
+</ul>
 </section>
-</div>
-<div class="lt-col-side">
-</div>
 </div>
 </div>
 </div>

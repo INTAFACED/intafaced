@@ -105,7 +105,7 @@ export interface MarginNeedInput {
   readonly leverage: Amount;
 }
 
-export function marginNeed(input: MarginNeedInput): Amount {
+function marginNeed(input: MarginNeedInput): Amount {
   if (input.filled === 0n) return 0n;
   const initial = initialMargin({ size: input.filled, entryPrice: input.mark, leverage: input.leverage });
   const adverse = (input.adverseNum + SCALE - 1n) / SCALE;

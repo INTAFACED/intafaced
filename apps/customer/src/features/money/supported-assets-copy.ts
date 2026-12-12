@@ -29,6 +29,8 @@ const en = {
   emptyTitle: 'No asset is published',
   emptyBody: 'The founders have not published any asset, so Deposit and Withdraw offer none either.',
   count: 'Assets listed: {count}. Retired: {retired}.',
+  tradedOnly: 'Traded on Markets, not deposited or withdrawn here: {coins}. You fund those trades in {coin}, on the network above.',
+  tradedOnlyNoRoute: 'Traded on Markets, not deposited or withdrawn here: {coins}. The venue publishes no deposit route right now.',
 } as const;
 
 const es = {
@@ -60,6 +62,10 @@ const es = {
   emptyTitle: 'No hay ningún activo publicado',
   emptyBody: 'Los fundadores no han publicado ningún activo, así que Depositar y Retirar tampoco ofrecen ninguno.',
   count: 'Activos en la lista: {count}. Retirados: {retired}.',
+  tradedOnly:
+    'Se operan en Mercados, pero no se depositan ni se retiran aquí: {coins}. Esas operaciones se financian en {coin}, en la red de arriba.',
+  tradedOnlyNoRoute:
+    'Se operan en Mercados, pero no se depositan ni se retiran aquí: {coins}. El venue no publica ahora ninguna ruta de depósito.',
 } satisfies Record<keyof typeof en, string>;
 
 const fr = {
@@ -91,6 +97,9 @@ const fr = {
   emptyTitle: 'Aucun actif n’est publié',
   emptyBody: 'Les fondateurs n’ont publié aucun actif, donc Dépôt et Retrait n’en proposent aucun non plus.',
   count: 'Actifs listés : {count}. Retirés : {retired}.',
+  tradedOnly: 'Échangés sur Marchés, mais ni déposés ni retirés ici : {coins}. Ces ordres se financent en {coin}, sur le réseau ci-dessus.',
+  tradedOnlyNoRoute:
+    'Échangés sur Marchés, mais ni déposés ni retirés ici : {coins}. Le venue ne publie aucune voie de dépôt pour l’instant.',
 } satisfies Record<keyof typeof en, string>;
 
 export const supportedAssetsCopy = defineCopy('customer.bank.supported-assets', en, { es, fr });

@@ -16,10 +16,10 @@ export type ReverseStatus = 'closing' | 'opening' | 'done' | 'opened_part' | 'cl
 const WORKING = new Set<ReverseStatus>(['closing', 'opening']);
 const PASSING = new Set([...FILL_WAIT_CODES, 'trade.futures_submit_unknown', 'authority.unavailable']);
 
-export const REVERSE_OPEN_NOT_SENT = 'trade.reverse_open_not_sent';
-export const REVERSE_CLOSE_NOT_SENT = 'trade.reverse_close_not_sent';
-export const REVERSE_CLOSED_ELSEWHERE = 'trade.reverse_position_closed_elsewhere';
-export const REVERSE_ALREADY_REQUESTED = 'trade.reverse_already_requested';
+const REVERSE_OPEN_NOT_SENT = 'trade.reverse_open_not_sent';
+const REVERSE_CLOSE_NOT_SENT = 'trade.reverse_close_not_sent';
+const REVERSE_CLOSED_ELSEWHERE = 'trade.reverse_position_closed_elsewhere';
+const REVERSE_ALREADY_REQUESTED = 'trade.reverse_already_requested';
 const REVERSE_LEVERAGE_UNKNOWN = 'trade.reverse_leverage_unknown';
 
 export interface ReverseInput {

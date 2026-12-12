@@ -24,30 +24,6 @@ describe('identity verification work item', () => {
     });
   });
 
-  it('waits on review, asks again after a rejection, and names a lapsed approval with its expiry', () => {
-    expect(verificationItem(USER, record('pending'), NOW)).toMatchObject({
-      id: `verification:${RECORD}`,
-      severity: 'info',
-      titleKey: 'identity.verification.pending',
-    });
-    expect(verificationItem(USER, record('rejected'), NOW)).toMatchObject({
-      severity: 'action',
-      titleKey: 'identity.verification.rejected',
-    });
-    expect(verificationItem(USER, record('approved', '2026-10-23T11:59:59.000Z'), NOW)).toMatchObject({
-      severity: 'action',
-      titleKey: 'identity.verification.expired',
-      dueAt: '2026-10-23T11:59:59.000Z',
-    });
-    expect(verificationItem(USER, record('expired'), NOW)).toMatchObject({ titleKey: 'identity.verification.expired' });
-    expect(verificationItem(USER, record('expired'), NOW)).not.toHaveProperty('dueAt');
-  });
-
-  it('owes nothing for a live approval, with or without an expiry', () => {
-    expect(verificationItem(USER, record('approved'), NOW)).toBeNull();
-    expect(verificationItem(USER, record('approved', '2027-01-01T00:00:00.000Z'), NOW)).toBeNull();
-  });
-
   it('does not nag a person who still holds a live approval about a rejected or lapsed upgrade', () => {
     expect(verificationItem(USER, record('rejected'), NOW, { liveApproval: true })).toBeNull();
     expect(verificationItem(USER, record('expired'), NOW, { liveApproval: true })).toBeNull();

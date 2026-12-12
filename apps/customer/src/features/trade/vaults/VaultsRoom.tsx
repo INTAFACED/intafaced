@@ -1,4 +1,3 @@
-// volt-room: /trade/vaults
 import { useState, type ReactNode } from 'react';
 import { Button, Field } from '@intafaced/ui/lit';
 import { MonitorTemplate, type RoomState } from '@intafaced/ui/lit/templates';

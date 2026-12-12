@@ -24,6 +24,12 @@ export function returnLink(signing: string, visit: string, keys: PqKeys): string
   return `${url.protocol}//${url.host.slice(SIGN.length)}${POST_QUANTUM_PATH}#${visit}.${keys.mainKey}.${keys.backupKey}`;
 }
 
+export function appLink(signing: string): string {
+  const url = new URL(signing);
+  const host = url.host.startsWith(SIGN) ? url.host.slice(SIGN.length) : url.host;
+  return `${url.protocol}//${host}${POST_QUANTUM_PATH}`;
+}
+
 export function keysBack(hash: string, visit: string | null): PqKeys | null {
   const [back, mainKey = '', backupKey = ''] = hash.replace(/^#/, '').split('.');
   return visit && back === visit && KEY.test(mainKey) && KEY.test(backupKey) ? { mainKey, backupKey } : null;

@@ -6,11 +6,9 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-// Drives tooling/ci/app-values.mjs as CI does, on this tree and on planted trees, so it reads only what a run prints.
 const root = join(dirname(fileURLToPath(import.meta.url)), '../..');
 const script = join(root, 'tooling/ci/app-values.mjs');
 const TOKENS = 'packages/ui/src/app/app.css';
-// The planted tree carries its own tokens and part, so this test reads nothing only the fix adds.
 const PLANTED_TOKENS = "[data-system='app'] {\n  --app-key: var(--lit-primary-bg);\n  --app-t-body: 15px;\n}\n";
 const PLANTED_PART = '.app-num {\n  font-size: var(--app-t-body);\n  color: #A6D94E;\n  font-size: 14px;\n}\n';
 const PARTS = 'packages/ui/src/app/components/parts.css';
@@ -20,7 +18,6 @@ const check = (cwd) => {
   return { status: r.status, out: `${r.stdout}${r.stderr}` };
 };
 
-/** A git tree holding the APP tokens and the given files. */
 function tree(files) {
   const dir = mkdtempSync(join(tmpdir(), 'app-values-'));
   const all = { [TOKENS]: PLANTED_TOKENS, ...files };

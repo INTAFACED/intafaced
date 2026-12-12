@@ -44,7 +44,7 @@ export const BLANK_FILTERS: ScreenFilters = {
   listId: null,
 };
 
-export function boundOf(text: string): string | null {
+function boundOf(text: string): string | null {
   const plain = text.trim();
   return /^-?\d{1,18}(\.\d{1,18})?$/.test(plain) ? plain : null;
 }

@@ -1,7 +1,3 @@
-/**
- * ensure-streams (#10660): a JetStream call that times out on a busy machine is tried again from a new connection
- * and the streams are made; an error the server gave on purpose, or a timeout past the deadline, stops at once.
- */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { ensureAll } from './ensure-streams.mjs';

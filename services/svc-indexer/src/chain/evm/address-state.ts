@@ -6,7 +6,7 @@ const BALANCE_OF = '0x70a08231';
 
 const BALANCE_READ_CONCURRENCY = 8;
 
-export const STATE_UNAVAILABLE = 'indexer.state_unavailable';
+const STATE_UNAVAILABLE = 'indexer.state_unavailable';
 
 /**
  * External: "header not found" and "unknown block" are left out on purpose: a load-balanced node that lags the indexer says them

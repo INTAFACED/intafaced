@@ -134,7 +134,7 @@ async function composeAsIndex(env: OpsEnv, sqlUrl: string | null) {
   const notificationPort = createOutreachNotificationClient({
     notifyUrl: env.NOTIFY_URL,
     secret: env.OPS_NOTIFY_SERVICE_SECRET,
-    ...(s2sKey ? { s2s: s2sKey } : {}),
+    s2s: s2sKey,
   });
   const crm = new OutreachCrm(crmSql, outreachConfiguration, undefined, notificationPort, archivePublisher);
   const approvalConsumer =
@@ -148,13 +148,13 @@ async function composeAsIndex(env: OpsEnv, sqlUrl: string | null) {
         correctiveTx: createCorrectiveTxClient({
           ledgerUrl: env.LEDGER_URL,
           secret: env.INTERNAL_SERVICE_SECRET,
-          ...(s2sKey ? { s2s: s2sKey } : {}),
+          s2s: s2sKey,
         }),
       })
     : null;
   const staffHolds = new StaffHoldDesk({
     store: crmSql ? new SqlStaffHoldStore(crmSql) : undefined,
-    ledger: createStaffHoldLedger({ ledgerUrl: env.LEDGER_URL, secret: env.INTERNAL_SERVICE_SECRET, ...(s2sKey ? { s2s: s2sKey } : {}) }),
+    ledger: createStaffHoldLedger({ ledgerUrl: env.LEDGER_URL, secret: env.INTERNAL_SERVICE_SECRET, s2s: s2sKey }),
     approvals: approvalConsumer,
     settings: {
       confirmAccount: env.OPS_STAFF_HOLD_CONFIRM_ACCOUNT ?? null,
@@ -165,7 +165,7 @@ async function composeAsIndex(env: OpsEnv, sqlUrl: string | null) {
   });
   const ledgerReversals = new LedgerReversalDesk({
     store: crmSql ? new SqlReversalStore(crmSql) : undefined,
-    ledger: createReversalLedger({ ledgerUrl: env.LEDGER_URL, secret: env.INTERNAL_SERVICE_SECRET, ...(s2sKey ? { s2s: s2sKey } : {}) }),
+    ledger: createReversalLedger({ ledgerUrl: env.LEDGER_URL, secret: env.INTERNAL_SERVICE_SECRET, s2s: s2sKey }),
     approvals: approvalConsumer,
     now: () => new Date(),
     onWorkerError: () => undefined,
@@ -180,12 +180,13 @@ async function composeAsIndex(env: OpsEnv, sqlUrl: string | null) {
     ledgerUrl: env.LEDGER_URL,
     bankUrl: env.BANK_URL,
     secret: env.INTERNAL_SERVICE_SECRET,
-    ...(s2sKey ? { s2s: s2sKey } : {}),
+    s2s: s2sKey,
   });
   const capitalVenues = createVenueReader(
     testVenuesFor(env.OPS_TEST_VENUE, env.OPS_TEST_VENUE_BUILDER_ACCOUNT, { APP_ENV: process.env.APP_ENV, NODE_ENV: process.env.NODE_ENV }),
   );
   const founderAuthority = createFounderAuthority({
+    s2s: s2sKey,
     identityUrl: env.IDENTITY_URL,
     serviceSecret: process.env.INTERNAL_SERVICE_SECRET,
   });
@@ -208,7 +209,7 @@ async function composeAsIndex(env: OpsEnv, sqlUrl: string | null) {
             reader: createWatermarkReader({
               urls: { ledger: env.LEDGER_URL, identity: env.IDENTITY_URL, bank: env.BANK_URL, pay: env.PAY_URL },
               secret: env.INTERNAL_SERVICE_SECRET,
-              ...(s2sKey ? { s2s: s2sKey } : {}),
+              s2s: s2sKey,
             }),
             halt: createLedgerFreezeReader({ ledgerUrl: env.LEDGER_URL }),
             approvals: approvalConsumer,
@@ -221,7 +222,7 @@ async function composeAsIndex(env: OpsEnv, sqlUrl: string | null) {
       feeRevenue: createFeeRevenueClient({
         ledgerUrl: env.LEDGER_URL,
         secret: env.INTERNAL_SERVICE_SECRET,
-        ...(s2sKey ? { s2s: s2sKey } : {}),
+        s2s: s2sKey,
       }),
       alertRules: alertRuleStore ? new AlertRules(alertRuleStore, () => new Date().toISOString(), randomUUID, alertDesk) : undefined,
       alertState: alertState ?? undefined,

@@ -276,7 +276,7 @@ const s2sKey = s2s.signer && s2s.s2sMode ? { signer: s2s.signer, mode: s2s.s2sMo
 const authority = (() => {
   if (!identityUrl || !identityOwnershipSecret) return null;
   try {
-    return createIdentityAuthorityClient({ baseUrl: identityUrl, secret: identityOwnershipSecret, ...(s2sKey ? { s2s: s2sKey } : {}) });
+    return createIdentityAuthorityClient({ baseUrl: identityUrl, secret: identityOwnershipSecret, s2s: s2sKey });
   } catch {
     return null;
   }

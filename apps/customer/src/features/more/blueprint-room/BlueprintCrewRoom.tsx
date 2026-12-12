@@ -1,4 +1,3 @@
-// volt-room: /blueprint/crew
 import { RecordListTemplate } from '@intafaced/ui/lit/templates';
 import { t as copyText } from '../copy';
 import { moreRoomRoutesCopy } from '../more-room-routes-copy';

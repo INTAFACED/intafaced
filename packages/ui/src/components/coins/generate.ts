@@ -12,7 +12,7 @@ export function withoutFullClip(svg: string, file: string): string {
   return out;
 }
 
-export function renderCoinArt(dir: string): string {
+function renderCoinArt(dir: string): string {
   const manifest = JSON.parse(readFileSync(`${dir}/manifest.json`, 'utf8')) as Manifest;
   const entries = Object.entries(manifest.assets)
     .filter(([, a]) => a.file)

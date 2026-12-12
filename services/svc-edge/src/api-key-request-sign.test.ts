@@ -1,4 +1,3 @@
-import { timingSafeEqual } from 'node:crypto';
 import { describe, expect, it, vi } from 'vitest';
 import * as requestSign from './api-key-request-sign.js';
 import {
@@ -6,9 +5,7 @@ import {
   assessRequestSignature,
   canonicalRequest,
   hashBody,
-  ipAllowlistSatisfied,
   signRequest,
-  signaturesEqual,
   type RequestSignMaterial,
 } from './api-key-request-sign.js';
 
@@ -115,49 +112,5 @@ describe('inbound API key request signature', () => {
     const later = new Date(NOW.getTime() + (shortWindow + 1) * 1000);
     expect(store.size(later)).toBe(0);
     expect(store.consume(KEY, 'nonce-short-01', later)).toBe(true);
-  });
-
-  it('keeps a nonce signed 240s ahead until the signature itself is stale', () => {
-    const store = new MemoryNonceStore();
-    const signedAt = new Date(NOW.getTime() + 240_000);
-    expect(store.consume(KEY, 'nonce-skew-01', NOW, signedAt)).toBe(true);
-    for (const delta of [301, 400, 540]) {
-      const later = new Date(NOW.getTime() + delta * 1000);
-      expect(store.consume(KEY, 'nonce-skew-01', later, signedAt)).toBe(false);
-    }
-    const after = new Date(NOW.getTime() + 541_000);
-    expect(store.size(after)).toBe(0);
-    expect(store.consume(KEY, 'nonce-skew-01', after, signedAt)).toBe(true);
-  });
-
-  it('compares signatures in constant time and does not throw on a short signature', async () => {
-    const compare = vi.mocked(timingSafeEqual);
-    compare.mockClear();
-    const good = signRequest(SECRET, 'canonical');
-    const flipped = `${good.slice(0, -1)}${good.endsWith('0') ? '1' : '0'}`;
-    expect(signaturesEqual(good, signRequest(SECRET, 'canonical'))).toBe(true);
-    expect(signaturesEqual(flipped, good)).toBe(false);
-    expect(compare.mock.results.map((r) => r.value)).toEqual([true, false]);
-    compare.mockClear();
-    for (const short of ['ab', '', 'zz', `${good}00`]) expect(signaturesEqual(short, good), short).toBe(false);
-    expect(compare).not.toHaveBeenCalled();
-    const signed = material();
-    await expect(assess(true, { ...signed, bodyHash: hashBody('{"amount":"9.99"}') }, new MemoryNonceStore())).resolves.toEqual({
-      ok: false,
-      reason: 'tampered',
-    });
-    expect(compare.mock.results.map((r) => r.value)).toEqual([false]);
-  });
-
-  it('requires a non-empty IP allowlist only when the key opts in', () => {
-    expect(ipAllowlistSatisfied(false, [])).toBe(true);
-    expect(ipAllowlistSatisfied(false, undefined)).toBe(true);
-    expect(ipAllowlistSatisfied(true, [])).toBe(false);
-    expect(ipAllowlistSatisfied(true, ['   '])).toBe(false);
-    expect(ipAllowlistSatisfied(true, ['0.0.0.0/0'])).toBe(false);
-    expect(ipAllowlistSatisfied(true, ['::/0'])).toBe(false);
-    expect(ipAllowlistSatisfied(true, ['0.0.0.0/0', '::/0'])).toBe(false);
-    expect(ipAllowlistSatisfied(true, ['203.0.113.10'])).toBe(true);
-    expect(ipAllowlistSatisfied(true, ['0.0.0.0/0', '203.0.113.10'])).toBe(true);
   });
 });

@@ -1,4 +1,3 @@
-// volt-room: /money/balance/:asset
 import { ArrowLeft, Check } from 'lucide-react';
 import { Amount, Button, Segmented, StateBlock } from '@intafaced/ui/lit';
 import { RecordListTemplate, Skeleton, type RoomState } from '@intafaced/ui/lit/templates';

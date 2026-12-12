@@ -44,7 +44,12 @@
       "default": "./dist/app/index.js"
     },
     "./app/app.css": "./src/app/app.css",
-    "./app/parts.css": "./src/app/components/parts.css"
+    "./app/parts.css": "./src/app/components/parts.css",
+    "./app/parts-shared.css": "./src/app/components/parts-shared.css",
+    "./app/parts-money.css": "./src/app/components/parts-money.css",
+    "./app/parts-wayin.css": "./src/app/components/parts-wayin.css",
+    "./app/parts-account.css": "./src/app/components/parts-account.css",
+    "./app/parts-tools.css": "./src/app/components/parts-tools.css"
   },
   "scripts": {
     "build": "node ../../tooling/scripts/tsc.mjs -p tsconfig.json",

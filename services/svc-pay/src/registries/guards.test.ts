@@ -88,7 +88,7 @@ const entitlement = (status: string, forUser = userId) =>
 
 function build(fetcher: typeof fetch) {
   return createPayNamespaces({
-    founderAuthority: createFounderAuthority({ ...identity, fetcher }),
+    founderAuthority: createFounderAuthority({ s2s: undefined, ...identity, fetcher }),
     registries: { sql: untouchable, approvals: unwiredApprovalConsumer() },
   });
 }
@@ -110,7 +110,7 @@ describe('registries procedure inventory', () => {
   });
 
   it('sits beside the W0 founderAdmin procedures, and is absent when no deps are supplied', () => {
-    const authority = createFounderAuthority({ ...identity, fetcher: vi.fn() });
+    const authority = createFounderAuthority({ s2s: undefined, ...identity, fetcher: vi.fn() });
     const all = (r: unknown) => Object.keys((r as { _def: { procedures: Record<string, unknown> } })._def.procedures);
     expect(all(build(vi.fn()))).toContain('founderAdmin.merchants.list');
     expect(all(createPayNamespaces({ founderAuthority: authority })).filter((p) => p.includes('registries'))).toEqual([]);

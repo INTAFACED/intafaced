@@ -18,7 +18,7 @@ const TIMEOUT_MS = 5000;
 export function createEvaluationFeedClient(options: {
   ledgerUrl?: string;
   secret?: string;
-  s2s?: { signer: ServiceSigner; mode: ServiceAuthMode };
+  s2s: { signer: ServiceSigner; mode: ServiceAuthMode } | undefined;
   fetcher?: typeof fetch;
 }): EvaluationFeedPort {
   let base: string | null = null;

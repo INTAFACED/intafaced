@@ -1502,6 +1502,24 @@ async function confirm(env) {
   if (missed.length || !started.length) return 1;
 }
 
+export function splitByResult({ steps, back, failing = '' }) {
+  if (back === null) return { pass: [], fail: [], unfinished: [...steps] };
+  if (back === true) return { pass: [...steps], fail: [], unfinished: [] };
+  const named = new Set(parseSteps(failing));
+  const fail = steps.filter((s) => named.has(s));
+  if (!fail.length) return { pass: [], fail: [...steps], unfinished: [] };
+  return { pass: steps.filter((s) => !named.has(s)), fail, unfinished: [] };
+}
+
+export function confirmNotes({ steps, back, failing, sha, runUrl }) {
+  const { pass, fail, unfinished } = splitByResult({ steps, back, failing });
+  return [
+    [pass, true],
+    [fail, false],
+    [unfinished, null],
+  ].flatMap(([list, b]) => (list.length ? backNotes({ steps: list, back: b, sha, runUrl }) : []));
+}
+
 export function backNotes({ steps, back, sha, runUrl }) {
   const at = `main's head \`${sha.slice(0, 10)}\``;
   const link = `([confirm run](${runUrl}))`;
@@ -1607,37 +1625,49 @@ async function back(env) {
   const back = env.BACK === 'true' ? true : env.BACK === 'false' ? false : null;
   if (env.SETTLE === 'true') {
     if (!/^\d+$/.test(env.RED_RUN ?? '')) throw new Error('RED_RUN must be a run id');
-    const steps = parseSteps(env.STEPS);
-    if (back === true) {
+    const { pass, fail, unfinished } = splitByResult({ steps: parseSteps(env.STEPS), back, failing: env.FAILING });
+    const lines = [];
+    let flaky = pass;
+    if (pass.length) {
       const { json: pulls } = await client(env.GH_TOKEN)(
         'GET',
         `/repos/${env.GITHUB_REPOSITORY}/pulls?state=all&sort=created&direction=desc&per_page=50`,
       );
       const revert = revertForRun(pulls, env.RED_RUN);
-      if (revert)
-        return summary([
-          '### Journeys settle: passed alone, but a merge was named',
-          '',
-          `${steps.join(', ')} passed alone on \`${env.BAD.slice(0, 10)}\`, and the revert on main opened #${revert.number} for this red, so no \`flaky\` issue opens: the revert and its break issue decide.`,
-        ]);
+      if (revert) {
+        flaky = [];
+        lines.push(
+          `${pass.join(', ')} passed alone on \`${env.BAD.slice(0, 10)}\`, and the revert on main opened #${revert.number} for this red, so no \`flaky\` issue opens: the revert and its break issue decide.`,
+        );
+      }
     }
-    const notes = settleNotes({
-      steps,
-      back,
+    const base = {
       sha: env.BAD,
       runUrl: env.RUN_URL,
       redRunUrl: `https://github.com/${env.GITHUB_REPOSITORY}/actions/runs/${env.RED_RUN}`,
       at: new Date().toISOString(),
-      money: guardOrAllMoney(),
-    });
+    };
+    const money = flaky.length ? guardOrAllMoney() : {};
+    const notes = [
+      [flaky, true],
+      [fail, false],
+      [unfinished, null],
+    ].flatMap(([list, b]) => (list.length ? settleNotes({ ...base, steps: list, back: b, money }) : []));
     summary([
-      `### Journeys settle: ${back === true ? 'flaky, main counts green' : back === false ? 'broken on main' : 'did not finish'}`,
+      `### Journeys settle: ${[
+        pass.length && (flaky.length ? `flaky, main counts green: ${flaky.join(', ')}` : 'passed alone, but a merge was named'),
+        fail.length && `broken on main: ${fail.join(', ')}`,
+        unfinished.length && 'did not finish',
+      ]
+        .filter(Boolean)
+        .join('; ')}`,
       '',
-      ...(await noteBreakIssues(env.GH_TOKEN, env.GITHUB_REPOSITORY, notes)),
+      ...lines,
+      ...(notes.length ? await noteBreakIssues(env.GH_TOKEN, env.GITHUB_REPOSITORY, notes) : []),
     ]);
     return;
   }
-  const notes = backNotes({ steps: parseSteps(env.STEPS), back, sha: env.BAD, runUrl: env.RUN_URL });
+  const notes = confirmNotes({ steps: parseSteps(env.STEPS), back, failing: env.FAILING, sha: env.BAD, runUrl: env.RUN_URL });
   const record = [];
   if (/^\d+$/.test(env.REVERT_PR ?? '')) {
     const gh = client(env.GH_TOKEN);

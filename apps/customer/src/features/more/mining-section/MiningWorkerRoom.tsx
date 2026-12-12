@@ -1,4 +1,3 @@
-// volt-room: /mining/workers/:workerId
 import { MonitorTemplate } from '@intafaced/ui/lit/templates';
 import { miningCopy } from '../mining-copy';
 import { moreRoomRoutesCopy } from '../more-room-routes-copy';

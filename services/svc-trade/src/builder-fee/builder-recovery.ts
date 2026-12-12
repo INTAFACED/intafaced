@@ -34,9 +34,7 @@ export class BuilderRecoveryError extends Error {
 }
 
 export interface BuilderRecoveryStore {
-  /** The newest row for `builder`, or null when it has none. */
   latest(builder: string): Promise<{ id: string; kind: 'recorded' | 'withdrawn'; record: BuilderRecoveryRecord | null } | null>;
-  /** Adds a row unless `requestKey` is already taken (a retry): either way nothing else changes. */
   append(row: {
     builder: string;
     kind: 'recorded' | 'withdrawn';

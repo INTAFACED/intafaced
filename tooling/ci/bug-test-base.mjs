@@ -825,10 +825,11 @@ function foundCheck(issue, found, files) {
   const head = git(['rev-parse', 'HEAD']).trim();
   const sha = git(['rev-parse', `${found}^{commit}`]).trim();
   const texts = new Map(files.map((f) => [f, git(['show', `${head}:${f}`])]));
+  const reporter = readFileSync(REPORTER);
   const dirs = [];
   const fresh = () => {
     const out = mkdtempSync(join(tmpdir(), 'bug-test-found-'));
-    copyFileSync(REPORTER, join(out, 'reporter.mjs'));
+    writeFileSync(join(out, 'reporter.mjs'), reporter);
     dirs.push(out);
     return out;
   };

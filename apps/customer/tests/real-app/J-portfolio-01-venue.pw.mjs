@@ -454,23 +454,22 @@ test(`${J} #1 opens /money: every holding in the wallet, the venue account and t
     [...new Set(valued.filter((r) => r.price === null).map((r) => r.asset))].join(','),
   );
 
-  // Quick actions beside the total, each going to a real room; the full activity is the Activity section's own link.
+  // Quick actions beside the total (intafaced#15061, the app system's Money): Deposit and Withdraw each open Move money at
+  // their own tab, and the trading account's panel goes to the desk; the full activity is the Activity section's own link.
   const actions = page.getByTestId('assets-actions');
-  for (const [name, href] of [
-    ['Trade', /^\/trade\/spot\//],
-    ['Deposit', /^\/wallet\/venue$/],
-  ])
-    await expect(actions.locator('a').filter({ hasText: new RegExp(`^${name}$`) })).toHaveAttribute('href', href);
+  await expect(page.getByRole('link', { name: /^Open the desk/ })).toHaveAttribute('href', /^\/trade\/spot\//);
   await expect(page.getByTestId('assets-recent').getByRole('link', { name: 'All activity', exact: true })).toHaveAttribute(
     'href',
     /^\/money\/activity$/,
   );
   await stepPicture();
-  await actions
-    .locator('a')
-    .filter({ hasText: /^Deposit$/ })
-    .click();
-  await expect(page).toHaveURL(/\/wallet\/venue$/);
+  for (const name of ['Deposit', 'Withdraw']) {
+    await actions.getByRole('button', { name, exact: true }).click();
+    const sheet = page.getByRole('dialog', { name: 'Move money', exact: true });
+    await expect(sheet.getByRole('tab', { name, exact: true })).toHaveAttribute('aria-selected', 'true');
+    await sheet.getByRole('button', { name: 'Close', exact: true }).click();
+    await expect(sheet).toHaveCount(0);
+  }
 
   // INTAFACED holds none of it: the ledger holds nothing for this person and posted nothing.
   expect(await (await api(who)).balances()).toEqual(ledgerStart);

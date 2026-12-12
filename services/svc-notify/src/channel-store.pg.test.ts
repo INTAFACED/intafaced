@@ -6,21 +6,6 @@ import { assertTestDatabase, postgresAvailable } from '@intafaced/db';
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import { PostgresDeliveryStore, PostgresTargetStore } from './channel-store.js';
 
-/**
- * `PostgresDeliveryStore` against a real database.
- *
- * Until this file existed, nothing anywhere executed it. `svc-notify` had no
- * `TEST_DATABASE_URL_*` wiring, so the claim guard — the single statement the
- * whole no-double-send promise rests on, complete with its lease predicate and
- * an interval built by string concatenation — shipped proved by nothing but
- * reading. The memory store was covered and the two are meant to agree branch
- * for branch, which is exactly the kind of agreement that quietly stops being
- * true.
- *
- * Postgres is real here on purpose: every property worth asserting lives in the
- * statement, and a fake would test the fake.
- */
-
 const URL = process.env.TEST_DATABASE_URL_NOTIFY ?? 'postgres://svc_notify:svc_notify@localhost:5433/intafaced_test';
 const here = dirname(fileURLToPath(import.meta.url));
 

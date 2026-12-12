@@ -16,10 +16,6 @@ import { changedBy, inForce } from './daily-loss-limit.js';
 import type { CoolDownKey, CoolDownRecord, CoolDownStore, CoolDownTerms } from './cool-down-store.js';
 import { UserVenueDoorError, type UserVenueDoor } from './user-venue-door.js';
 
-// "Cool down after a loss" (J-derivatives-35 #7): the person's own rule, off until they set it. For `minutes` after a
-// losing close on their venue account, a new opening order warns (advisory) or is refused (blocking); a reduce-only
-// close, stop, target and cancel are never held. A longer cool-down, blocking to advisory, or off waits 24 hours.
-
 const COOL_DOWN_MAX_MINUTES = 24 * 60;
 
 export type CoolDownErrorCode = 'trade.cool_down_unavailable' | 'trade.cool_down_request_invalid' | 'trade.cool_down_field_invalid';
@@ -47,23 +43,21 @@ export type CoolDownWarning =
     }
   | { readonly code: 'trade.cool_down_unreadable'; readonly message: string; readonly minutes: number };
 
-export function coolDownLoosens(from: CoolDownTerms | null, to: CoolDownTerms | null): boolean {
+function coolDownLoosens(from: CoolDownTerms | null, to: CoolDownTerms | null): boolean {
   if (from === null) return false;
   if (to === null) return true;
   return to.minutes < from.minutes || (from.mode === 'blocking' && to.mode === 'advisory');
 }
 
-export const coolDownChanged = changedBy<CoolDownTerms>(coolDownLoosens);
+const coolDownChanged = changedBy<CoolDownTerms>(coolDownLoosens);
 
-/** A close that lost: a fill the venue reports a realised result on, that result less its own fees below zero. */
 function losingClose(f: UserVenueFill): boolean {
   if (f.realisedPnl === null || isZero(f.realisedPnl)) return false;
   const result = fillResultOf(f, f.feeAsset);
   return result !== null && compare(result, ZERO) < 0;
 }
 
-/** The newest losing close whose cool-down still runs at `now`, or null. */
-export function coolingSince(fills: readonly UserVenueFill[], minutes: number, now: Date): UserVenueFill | null {
+function coolingSince(fills: readonly UserVenueFill[], minutes: number, now: Date): UserVenueFill | null {
   const from = now.getTime() - minutes * 60_000;
   const losses = fills.filter((f) => losingClose(f) && f.filledAt.getTime() > from && f.filledAt.getTime() <= now.getTime());
   return losses.sort((a, b) => b.filledAt.getTime() - a.filledAt.getTime())[0] ?? null;

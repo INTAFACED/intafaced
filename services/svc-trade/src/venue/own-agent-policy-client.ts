@@ -15,7 +15,7 @@ const CODE_RE = /^agents\.[a-z_.]+$/;
 export function createOwnAgentPolicy(
   baseUrl: string,
   internalSecret: string,
-  s2s?: { signer: ServiceSigner; mode: ServiceAuthMode },
+  s2s: { signer: ServiceSigner; mode: ServiceAuthMode } | undefined,
   fetchFn: typeof globalThis.fetch = globalThis.fetch,
 ): OwnAgentPolicy {
   const target = `${baseUrl.replace(/\/+$/, '')}${OWN_AGENT_POLICY_PATH}`;

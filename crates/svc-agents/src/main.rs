@@ -602,7 +602,6 @@ fn advisors(env: &AgentsEnv, fetch: &Arc<dyn Fetch>) -> Result<Advisors, String>
     if let Some(trade) = env.str("TRADE_URL").filter(|u| !u.is_empty()) {
         a.journal = Some(Box::new(TradeJournalHttp {
             base_url: trade.to_owned(),
-            signer: signer("svc-trade"),
             fetch: fetch.clone(),
         }));
     }

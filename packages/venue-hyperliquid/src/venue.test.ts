@@ -131,6 +131,7 @@ function fakeVenue(): Fake {
       }),
       activeAssetData: () => ({ leverage: { type: 'cross', value: 10 } }),
       clearinghouseState: () => ({ marginSummary: { accountValue: '0' }, withdrawable: '0', assetPositions: [], time: NOW }),
+      userAbstraction: () => 'default',
       frontendOpenOrders: () => [],
     },
     fetch: async (url, init) => {
@@ -468,6 +469,37 @@ describe('prepare builds exactly what the wallet signs', () => {
     await refusedWith(venue.prepare(account, ownerSigner, { ...withdraw, asset: 'PURR' }), 'not_offered');
     await refusedWith(venue.prepare(account, ownerSigner, { ...withdraw, asset: 'USDC' }), 'not_offered');
     await refusedWith(venue.prepare(account, ownerSigner, { ...withdraw, amount: a('1.0000001') }), 'venue_rejected');
+  });
+
+  // Catches: Pay yourself on a unified or portfolio-margin account refused at prepare, since balances reports only USDC
+  // there and withdraw took only USDC-PERP; both are plain asset strings, so types pass it.
+  it('withdraw3 (#15182): a unified or portfolio-margin account withdraws the USDC its balances report; standard still refuses it', async () => {
+    const fake = fakeVenue();
+    fake.info.spotClearinghouseState = () => ({ balances: [{ coin: 'USDC', token: 0, total: '50.1', hold: '10', entryNtl: '0' }] });
+    const withdraw = {
+      kind: 'withdraw',
+      asset: 'USDC',
+      amount: a('12.5'),
+      destination: OWNER,
+      withdrawalKey: 'withdraw:test-user:15182',
+    } as const;
+    for (const reported of ['unifiedAccount', 'portfolioMargin']) {
+      fake.info.userAbstraction = () => reported;
+      const venue = venueWith(fake);
+      const listed = (await venue.balances(account)).value.map((row) => row.asset);
+      expect(listed).toContain(withdraw.asset);
+      expect(listed).not.toContain(PERP_COLLATERAL_ASSET);
+      const signed = await venue.prepare(account, ownerSigner, withdraw).then(
+        (prepared) => (prepared.typedData as UserSignedTypedData).message,
+        (error: unknown) => (error instanceof VenueRefusalError ? error.refusal : error),
+      );
+      expect(signed).toEqual({ hyperliquidChain: 'Testnet', destination: OWNER, amount: '12.5', time: BigInt(NOW) });
+      await refusedWith(venue.prepare(account, ownerSigner, { ...withdraw, asset: 'PURR' }), 'not_offered');
+    }
+    for (const reported of ['default', 'dexAbstraction']) {
+      fake.info.userAbstraction = () => reported;
+      await refusedWith(venueWith(fake).prepare(account, ownerSigner, withdraw), 'not_offered');
+    }
   });
 
   // External: The customer's wallet is held on the app chain (Base Sepolia, 84532: apps/customer eip1193.ts APP_CHAIN_ID), and
@@ -1515,6 +1547,29 @@ describe('reads: the venue record, decimal strings to scaled bigints', () => {
       if (m.kind === 'spot') expect(m.marginBalance).toBeNull();
       else expect(b.value.filter((row) => row.asset === m.marginBalance).map((row) => row.free)).toEqual([a('800.25')]);
     }
+  });
+
+  // Catches: a unified or portfolio-margin account's perp read listed again as USDC-PERP beside its spot USDC, so Assets
+  // counts the same dollars twice; the types and schemas take both rows as valid and no other case sets a mode.
+  it('balances (#14919): a unified account holds one USDC balance, never its perp read beside it; standard keeps both', async () => {
+    const recorded = JSON.parse(readFileSync(new URL('./fixtures/liquidation-positions.json', import.meta.url), 'utf8')) as {
+      accounts: { userAbstraction: string; clearinghouseState: unknown; spotClearinghouseState: unknown }[];
+    };
+    const unified = recorded.accounts.find((held) => held.userAbstraction === 'unifiedAccount')!;
+    const fake = fakeVenue();
+    fake.info.clearinghouseState = () => unified.clearinghouseState as never;
+    fake.info.spotClearinghouseState = () => unified.spotClearinghouseState as never;
+    for (const reported of ['unifiedAccount', 'portfolioMargin']) {
+      fake.info.userAbstraction = () => reported;
+      expect((await venueWith(fake).balances(account)).value).toEqual([
+        { asset: 'USDC', free: a('8158475.2284826'), locked: a('39852.779196'), total: a('8198328.0076786') },
+      ]);
+    }
+    fake.info.userAbstraction = () => 'default';
+    expect((await venueWith(fake).balances(account)).value.map((row) => [row.asset, row.total])).toEqual([
+      ['USDC', a('8198328.0076786')],
+      [PERP_COLLATERAL_ASSET, a('39846.626755')],
+    ]);
   });
 
   it("balances: an empty perp account is listed at zero, the venue's answer, so its margin never reads as unread (#13861)", async () => {
@@ -3608,6 +3663,7 @@ describe("our builder address's account mode (J-ops-console-28)", () => {
     const { fake } = withBuilder('somethingNew');
     expect((await venueWith(fake).builderAccountMode(BUILDER)).value.mode).toEqual({ known: false });
     const down = fakeVenue();
+    delete down.info.userAbstraction;
     await expect(venueWith(down).builderAccountMode(BUILDER)).rejects.toBeInstanceOf(VenueRefusalError);
     await expect(venueWith(fakeVenue()).builderAccountMode('not-an-address')).rejects.toMatchObject({
       refusal: { code: 'venue_rejected' },

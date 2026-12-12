@@ -1,4 +1,3 @@
-// volt-room: /uc/promotion/perks
 import { useMemo } from 'react';
 import { Button, EmptyState } from '@intafaced/ui/lit';
 import { OverviewTemplate } from '@intafaced/ui/lit/templates';
@@ -50,7 +49,7 @@ function SignedInPerks() {
 
 const utc = (iso: string): string => `${iso.slice(0, 19).replace('T', ' ')} UTC`;
 
-export function PerksView({ load }: { load: Loadable<FeeTier | null> }) {
+function PerksView({ load }: { load: Loadable<FeeTier | null> }) {
   const { t } = perksCopy.useCopy();
   return (
     <section aria-label={t('title')} data-testid="perks" data-state={load.status}>

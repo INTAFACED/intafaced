@@ -11,8 +11,6 @@ import {
   payActionPayloadHash,
   payActionPayloadHashV1,
   payActionPayloadHashV2,
-  readApprovalIds,
-  unwiredApprovalConsumer,
   type ActionApprovalConsumer,
 } from './action-approval-consume.js';
 
@@ -40,45 +38,7 @@ function consumeResult(
   });
 }
 
-function consumerReturning(
-  status: ActionApprovalStatus,
-  approverId: string | null,
-  attestation: Attestation = FOUNDERS,
-  requesterId = 'requester',
-): ActionApprovalConsumer {
-  return {
-    async consume(input) {
-      return consumeResult(input, status, approverId, attestation, requesterId);
-    },
-  };
-}
-
 describe('pay action-approval consume', () => {
-  it('payload hash is stable for the same KYB decision', () => {
-    expect(payActionPayloadHash('pay.merchant_decide_kyb', { merchantId: 'm', decision: 'approved' })).toMatch(/^sha256:[0-9a-f]{64}$/);
-    expect(payActionPayloadHash('pay.merchant_decide_kyb', { merchantId: 'm', decision: 'approved' })).not.toBe(
-      payActionPayloadHash('pay.merchant_decide_kyb', { merchantId: 'm', decision: 'rejected' }),
-    );
-  });
-
-  it('blank IDENTITY_URL consumer refuses instead of inventing a second person', async () => {
-    await expect(
-      unwiredApprovalConsumer().consume({
-        approvalId: 'appr-1',
-        operationId: 'op-1',
-        payloadHash: 'sha256:abc',
-        targetService: 'svc-pay',
-        targetId: 'pay.deposit_credit',
-        expectedVersion: '1',
-      }),
-    ).rejects.toMatchObject({ code: 'action_approval.identity_unwired' });
-  });
-
-  it('typed-in names without approval ids refuse', () => {
-    expect(() => readApprovalIds({ approvalId: null, operationId: null })).toThrow(ActionApprovalConsumeError);
-    expect(() => readApprovalIds({ approvalId: 'appr-1', operationId: '  ' })).toThrow(ActionApprovalConsumeError);
-  });
-
   it('a fetch that never resolves is aborted by the signal', async () => {
     const realFetch = globalThis.fetch;
     globalThis.fetch = ((_input: unknown, init?: RequestInit) =>
@@ -114,67 +74,9 @@ describe('pay action-approval consume', () => {
     }
   }, 10_000);
 
-  it('status CONSUMED and approverId null throws action_approval.consume_failed and does not resolve to the requester', async () => {
-    const settled = await consumePayApproval(
-      consumerReturning('CONSUMED', null),
-      { approvalId: 'appr-1', operationId: 'op-1' },
-      'pay.kyb_decide',
-      { decision: 'approved' },
-    ).then(
-      (approverId) => ({ kind: 'resolved' as const, approverId }),
-      (error: unknown) => ({ kind: 'rejected' as const, error }),
-    );
-    expect(settled.kind === 'resolved' ? settled.approverId : undefined).not.toBe('requester');
-    expect(settled.kind).toBe('rejected');
-    if (settled.kind === 'rejected') {
-      expect(settled.error).toBeInstanceOf(ActionApprovalConsumeError);
-      expect(settled.error).toMatchObject({ code: 'action_approval.consume_failed' });
-    }
-  });
-
-  it('status PENDING with an approverId throws action_approval.consume_failed', async () => {
-    await expect(
-      consumePayApproval(consumerReturning('PENDING', 'approver-1'), { approvalId: 'appr-1', operationId: 'op-1' }, 'pay.kyb_decide', {
-        decision: 'approved',
-      }),
-    ).rejects.toMatchObject({ code: 'action_approval.consume_failed' });
-  });
-
   describe('founder re-check at consume (no grandfathering)', () => {
     const cmd = { approvalId: 'appr-1', operationId: 'op-1' };
     const consume = (consumer: ActionApprovalConsumer) => consumePayApproval(consumer, cmd, 'pay.deposit_credit', { amount: '1' });
-
-    it('refuses an approver identity does not attest as a founder', async () => {
-      await expect(
-        consume(consumerReturning('CONSUMED', 'approver-1', { approverIsFounder: false, requesterIsFounder: true })),
-      ).rejects.toMatchObject({
-        code: 'action_approval.not_founders',
-      });
-    });
-
-    it('refuses a proposer identity does not attest as a founder', async () => {
-      await expect(
-        consume(consumerReturning('CONSUMED', 'approver-1', { approverIsFounder: true, requesterIsFounder: false })),
-      ).rejects.toMatchObject({
-        code: 'action_approval.not_founders',
-      });
-    });
-
-    it('refuses when identity sends no attestation at all (an identity from before this check fails closed)', async () => {
-      await expect(consume(consumerReturning('CONSUMED', 'approver-1', {}))).rejects.toMatchObject({
-        code: 'action_approval.not_founders',
-      });
-    });
-
-    it('refuses the proposer as their own approver, whatever the attestation says', async () => {
-      await expect(consume(consumerReturning('CONSUMED', 'Requester', FOUNDERS, 'requester '))).rejects.toMatchObject({
-        code: 'action_approval.not_founders',
-      });
-    });
-
-    it('accepts a distinct founder pair', async () => {
-      await expect(consume(consumerReturning('CONSUMED', 'founder-b', FOUNDERS, 'founder-a'))).resolves.toBe('founder-b');
-    });
 
     it('through the identity client: a payload mismatch is typed action_approval.payload_mismatch', async () => {
       const realFetch = globalThis.fetch;

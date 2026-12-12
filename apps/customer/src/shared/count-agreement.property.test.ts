@@ -1,30 +1,80 @@
+import { readFileSync, writeFileSync } from 'node:fs';
 import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import { registeredCopy } from './i18n';
 
-/**
- * Every trading-room catalog, wherever its room keeps it (the desk's copy moved from screens/trade to features/trade/screen).
- * Loading a module registers its catalogs; nothing below names a message, so a room's new copy is held the day it lands.
- */
-const modules = import.meta.glob(['../features/trade/**/{copy,*-copy}.ts', '../screens/trade/**/{copy,*-copy}.ts'], { eager: true });
+const modules = import.meta.glob(['../**/{copy,*-copy}.ts', '!../**/*.test.*'], { eager: true });
+const OWED_FILE = new URL('./__fixtures__/copy-owed.json', import.meta.url);
+type Owed = { plural: string[]; written: string[]; untranslated: Record<string, Record<string, string[]>> };
+const owed: Owed = JSON.parse(readFileSync(OWED_FILE, 'utf8'));
+const OWED = new Set(owed.plural);
+const LOCALES = ['es', 'fr'] as const;
 
-type Catalog = { namespace: string; forLocale(locale: 'en'): { t(key: string, params?: Record<string, string | number>): string } };
+type Catalog = {
+  namespace: string;
+  forLocale(locale: 'en'): { t(key: string, params?: Record<string, string | number>): string };
+  coverage(locale: string): { missing: string[]; translated: number };
+};
 const isCatalog = (value: unknown): value is Catalog =>
   typeof value === 'object' &&
   value !== null &&
   typeof (value as Catalog).namespace === 'string' &&
-  typeof (value as Catalog).forLocale === 'function';
+  typeof (value as Catalog).forLocale === 'function' &&
+  typeof (value as Catalog).coverage === 'function';
 const catalogs = new Map<string, Catalog>();
+const twice = new Set<string>();
 for (const exported of Object.values(modules))
-  for (const value of Object.values(exported as object)) if (isCatalog(value)) catalogs.set(value.namespace, value);
+  for (const value of Object.values(exported as object)) {
+    if (!isCatalog(value)) continue;
+    if (catalogs.has(value.namespace) && catalogs.get(value.namespace) !== value) twice.add(value.namespace);
+    catalogs.set(value.namespace, value);
+  }
 
-/** The placeholder a count fills: a plural message's {count}, or a plain message's {count}, {n} or {…Count}. */
+const owedFor = (namespace: string, locale: string) =>
+  Object.entries(owed.untranslated[namespace] ?? {}).flatMap(([locales, keys]) => (locales.split(',').includes(locale) ? keys : []));
+
+function translationProblems() {
+  const gaps: string[] = [];
+  const paid: string[] = [];
+  const written = new Set(owed.written);
+  const nowWritten: string[] = [];
+  const left: Owed['untranslated'] = {};
+  for (const [namespace, catalog] of [...catalogs].sort(([a], [b]) => a.localeCompare(b))) {
+    const byLocale: Record<string, string[]> = {};
+    for (const locale of LOCALES) {
+      const { missing, translated } = catalog.coverage(locale);
+      const owes = new Set(owedFor(namespace, locale));
+      if (translated === 0) {
+        if (written.has(`${namespace}/${locale}`)) gaps.push(`${namespace} (${locale}: no line of it is written any more)`);
+        for (const key of owes) paid.push(`${namespace}.${key} (${locale}: the catalog is no longer written in it)`);
+        continue;
+      }
+      nowWritten.push(`${namespace}/${locale}`);
+      for (const key of missing) if (!owes.has(key)) gaps.push(`${namespace}.${key} (${locale})`);
+      const still = new Set(missing);
+      for (const key of owes) if (!still.has(key)) paid.push(`${namespace}.${key} (${locale})`);
+      const kept = [...owes].filter((key) => still.has(key)).sort();
+      if (kept.length) byLocale[locale] = kept;
+    }
+    const [es, fr] = [byLocale.es ?? [], byLocale.fr ?? []];
+    if (es.length && JSON.stringify(es) === JSON.stringify(fr)) left[namespace] = { 'es,fr': es };
+    else if (es.length || fr.length) left[namespace] = byLocale;
+  }
+  for (const namespace of Object.keys(owed.untranslated))
+    if (!catalogs.has(namespace)) paid.push(`${namespace} (no such catalog in a copy file)`);
+  const unlisted = nowWritten.filter((one) => !written.has(one));
+  if (process.env.COPY_OWED_UPDATE === '1' && (paid.length || unlisted.length)) {
+    const keep = [...new Set([...owed.written, ...unlisted])].sort();
+    writeFileSync(OWED_FILE, JSON.stringify({ ...owed, written: keep, untranslated: left }, null, 1) + '\n');
+    return { gaps, paid: [], unlisted: [] };
+  }
+  return { gaps, paid, unlisted };
+}
+
 const isCount = (name: string) => name === 'count' || name === 'n' || name.endsWith('Count');
-/** A count the room never says as one: a ladder sends at least MIN_ORDERS (2) orders. */
 const NEVER_ONE = new Set(['trade.execution.Confirm ladder body']);
 
 type CountMessage = { at: string; render(n: number): string[] };
-/** Each English message of those catalogs that says a count, rendered with that count set to n and every other value fixed. */
 const countMessages: CountMessage[] = registeredCopy()
   .filter(({ namespace }) => catalogs.has(namespace))
   .flatMap(({ namespace, messages }) => {
@@ -45,9 +95,7 @@ const countMessages: CountMessage[] = registeredCopy()
     });
   });
 
-/** Words that may follow a count and end in s without being a plural noun. */
 const NOT_A_PLURAL = new Set(['bps', 'news', 'series', 'its', 'this', 'has', 'was', 'is', 'as', 'plus', 'less', 'across']);
-/** Words that end the phrase a count governs: after them the words belong to something else ("1 of 3 steps"). */
 const ENDS_PHRASE = new Set([
   'of',
   'in',
@@ -69,10 +117,6 @@ const ENDS_PHRASE = new Set([
 ]);
 const looksPlural = (word: string) => /^[a-z][a-z-]+s$/.test(word) && !/(?:ss|us|is)$/.test(word) && !NOT_A_PLURAL.has(word);
 
-/**
- * Where the many-rendering says a plural noun right after its count ("2 open spot orders"), the one-rendering must not say
- * that same word at the same place ("1 open spot orders"): the noun the count governs changes with the count.
- */
 function sameNounForOne(one: string[], many: string[], n: number): string | null {
   for (let at = 0; at < many.length; at++) {
     if (many[at] !== String(n) || one[at] !== '1') continue;
@@ -88,22 +132,39 @@ function sameNounForOne(one: string[], many: string[], n: number): string | null
 }
 
 describe('a count and its noun agree in every trading-room message', () => {
-  // Catches: a trading-room message added or reworded with one noun form after its count and no #one variant, so the
-  // screen says "1 open spot orders"; types and lint never read copy, and the example tests check named messages only.
+  // Catches: over every customer catalog in a copy file,
+  // - a message added or reworded with one noun form after its count and no #one variant, so the screen says
+  //   "1 open spot orders"; types and lint never read copy, and the example tests check named messages only;
+  // - an English key added to a catalog written in Spanish and French with none beside it, so that line reads English
+  //   in every language (a blocked room's "Waits for: {reason}" in customer.shell), or a written language emptied out;
+  //   types allow both, because a catalog's dictionaries may be partial;
+  // - a second catalog under a name another holds: the register keeps one per name, so the other goes unchecked.
+  // copy-owed.json lists today's gaps and wrong counts; each list only shrinks (COPY_OWED_UPDATE=1 takes paid ones off).
   it('says one thing in the singular: for every other count n, the noun after "1" is not the noun after n', () => {
-    expect(countMessages.length).toBeGreaterThan(20);
+    expect([...twice], 'give each of these catalogs a name of its own').toEqual([]);
+    expect(catalogs.size).toBeGreaterThan(400);
+    const { gaps, paid: written, unlisted } = translationProblems();
+    expect(gaps, "write these lines in Spanish and French beside the catalog's other translations").toEqual([]);
+    expect(written, 'these are written now: take them out of copy-owed.json (COPY_OWED_UPDATE=1 does it)').toEqual([]);
+    expect(unlisted, 'list these written catalogs in copy-owed.json (COPY_OWED_UPDATE=1 does it)').toEqual([]);
+    expect(countMessages.length).toBeGreaterThan(400);
+    const paid = [...OWED].filter((at) => {
+      const message = countMessages.find((one) => one.at === at);
+      return !message || !sameNounForOne(message.render(1), message.render(2), 2);
+    });
+    expect(paid, "these read right now: take them out of copy-owed.json's plural list").toEqual([]);
     fc.assert(
       fc.property(
         fc.nat({ max: 1_000_000 }).filter((n) => n !== 1),
         (n) => {
           const wrong = countMessages.flatMap(({ at, render }) => {
+            if (OWED.has(at)) return [];
             const said = sameNounForOne(render(1), render(n), n);
             return said ? [`${at}: "${said}"`] : [];
           });
           expect(wrong).toEqual([]);
         },
       ),
-      // A seed of its own: fast-check's default seed reads the clock.
       { includeErrorInReport: true, seed: Math.floor(Math.random() * 0x7fffffff) },
     );
   });

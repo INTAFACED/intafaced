@@ -140,7 +140,8 @@ const messages = {
   'accountroutes.a.customer.referral.tree.commission.balance.and':
     'Your referral tree, commission balance and promotion-card history aren’t connected. No reward total or payout is guessed from a visit count.',
   'view.preferences.saved.on.this.device': 'Preferences saved on this device.',
-  'view.account.sync.not.saved': 'Not saved to your account. Your choice applies on this device.',
+  'view.account.sync.not.saved': 'Not saved to your account',
+  'view.account.sync.not.saved.words': 'Your choice applies on this device.',
   'view.view': 'Display',
   'view.choose.how.the.product.feels.on.this': 'These choices are saved on this device.',
   'view.display': 'General',
@@ -425,6 +426,8 @@ const es = {
   'view.published.translations.are.used.where.available.new':
     'Se usan las traducciones escritas disponibles. Los textos sin traducir aparecen en inglés.',
   'view.money': 'Dinero',
+  'view.account.sync.not.saved': 'No se guardó en tu cuenta',
+  'view.account.sync.not.saved.words': 'Tu elección se aplica en este dispositivo.',
   'view.hide.balance.values': 'Ocultar los saldos',
   'view.display.currency': 'Moneda de visualización',
   'view.display.currency.hint':
@@ -690,6 +693,8 @@ const fr = {
   'view.published.translations.are.used.where.available.new':
     'Les traductions écrites disponibles sont utilisées. Les textes non traduits restent en anglais.',
   'view.money': 'Argent',
+  'view.account.sync.not.saved': 'Non enregistré sur votre compte',
+  'view.account.sync.not.saved.words': 'Votre choix s’applique sur cet appareil.',
   'view.hide.balance.values': 'Masquer les soldes',
   'view.display.currency': 'Devise d’affichage',
   'view.display.currency.hint':

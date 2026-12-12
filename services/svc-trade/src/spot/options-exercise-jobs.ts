@@ -11,7 +11,7 @@ import {
 import type { OptionStyle, OptionType } from './options-policy.js';
 import type { MarketKind } from './types.js';
 
-export { optionsAssignmentIdFor, optionsExerciseIdFor, optionsExpiryIdFor, runOptionsExerciseJob } from './options-exercise.js';
+export { runOptionsExerciseJob } from './options-exercise.js';
 
 export interface OptionsExerciseMarkets {
   listExpiredOptions(now: Date): Promise<readonly OptionsExerciseMarket[]>;

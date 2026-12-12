@@ -20,15 +20,11 @@ const unavailable = () =>
   );
 
 export interface PaidSignatureGateOptions {
-  readonly s2s?: { signer: ServiceSigner; mode: ServiceAuthMode } | undefined;
+  readonly s2s: { signer: ServiceSigner; mode: ServiceAuthMode } | undefined;
   readonly fetcher?: typeof fetch | undefined;
 }
 
-export function createPaidSignatureGate(
-  protocolUrl: string,
-  internalSecret: string,
-  options: PaidSignatureGateOptions = {},
-): PaidSignatureGate {
+export function createPaidSignatureGate(protocolUrl: string, internalSecret: string, options: PaidSignatureGateOptions): PaidSignatureGate {
   const fetcher = options.fetcher ?? fetch;
   const sign = serviceCallSigner({
     service: 'svc-trade',

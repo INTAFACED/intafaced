@@ -269,6 +269,7 @@ const identityAdmission = createIdentityOperationDecisionClient({
   owner: 'svc-pay',
   identityUrl: env.IDENTITY_URL,
   secret: env.IDENTITY_ADMISSION_SECRET,
+  s2s: s2sKey,
 });
 const subMerchants = new SubMerchantService(sql, (tx, current) => drainPayfacPermissionIntents(tx, current, identityAdmission));
 resolveMerchantControlsMode(process.env.PAY_MERCHANT_CONTROLS, process.env.APP_ENV);
@@ -482,12 +483,12 @@ const userMoney = new UserMoneyService(sql, ledger, rails, {
 const withdrawalApprovals = new WithdrawalApprovalService({
   sql,
   money: approvalMoneyOf(userMoney),
-  eligibility: createBankApproverEligibilityClient({ bankUrl: env.BANK_URL, secret: env.INTERNAL_SERVICE_SECRET }),
+  eligibility: createBankApproverEligibilityClient({ bankUrl: env.BANK_URL, secret: env.INTERNAL_SERVICE_SECRET, s2s: s2sKey }),
 });
 
 const allowlist = new AllowlistService({
   sql,
-  eligibility: createBankApproverEligibilityClient({ bankUrl: env.BANK_URL, secret: env.INTERNAL_SERVICE_SECRET }),
+  eligibility: createBankApproverEligibilityClient({ bankUrl: env.BANK_URL, secret: env.INTERNAL_SERVICE_SECRET, s2s: s2sKey }),
 });
 const withdrawalDoor = {
   assertDirectAllowed: async (input: Parameters<typeof allowlist.assertDirectAllowed>[0]) => {
@@ -510,6 +511,7 @@ const actionApprovals = env.IDENTITY_URL
 const founderAuthority = createFounderAuthority({
   identityUrl: env.IDENTITY_URL,
   serviceSecret: env.INTERNAL_SERVICE_SECRET,
+  s2s: s2sKey,
 });
 
 const settlementAssets = parseSettlementAssets(env.PAY_SETTLEMENT_ASSETS);

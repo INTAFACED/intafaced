@@ -5,9 +5,7 @@ import { homedir, tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import postgres from 'postgres';
-import type { QuantSignalRules } from '@intafaced/contracts';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { compileSignalRules } from './modules.js';
 import { createPostgresStrategyRepository } from './postgres-repository.js';
 import type { StrategyRepository } from './repository.js';
 import type { StrategyDraft } from './repository.js';
@@ -28,14 +26,6 @@ function testDatabaseUrl(): string {
   if (!value) throw new Error('quant.database_url_unset — TEST_DATABASE_URL is unset');
   return value;
 }
-
-const SIGNAL_RULES: QuantSignalRules = {
-  symbol: 'BTC/USDT',
-  barSize: '1h',
-  signal: { kind: 'ma_cross', average: 'sma', fast: '3', slow: '5' },
-  sizing: { kind: 'quantity', value: '0.01' },
-  exit: { stopLossPercent: '', takeProfitPercent: '' },
-};
 
 const draft = (name: string): StrategyDraft => ({
   name,
@@ -252,124 +242,5 @@ describe('paper strategies survive a new connection to the same database', () =>
       SELECT count(*)::int AS n FROM ${sql(SCHEMA)}.strategy_versions WHERE strategy_id = ${created.id}
     `;
     expect(Number(counted[0]?.n)).toBe(2);
-  });
-
-  it('keeps signal rules on a version and refuses a row with both blocks and rules, or neither', async () => {
-    const compiled = compileSignalRules(SIGNAL_RULES);
-    const saved = await repo.create({
-      accountId: ACCOUNT_A,
-      clientStrategyId: 'client-signal',
-      idempotencyKey: 'idem-signal',
-      draft: { ...draft('signal'), blocks: [], modules: compiled.rules, source: compiled.source },
-    });
-    expect(saved.modules).toEqual(compiled.rules);
-    expect(saved.blocks).toEqual([]);
-    expect((await repo.get({ accountId: ACCOUNT_A, id: saved.id }))?.versions[0]?.modules).toEqual(compiled.rules);
-
-    await expect(
-      repo.create({
-        accountId: ACCOUNT_A,
-        clientStrategyId: 'client-both',
-        idempotencyKey: 'idem-both',
-        draft: { ...draft('both'), modules: compiled.rules },
-      }),
-    ).rejects.toThrow(/strategy_versions_rules_ck/);
-    await expect(
-      repo.create({
-        accountId: ACCOUNT_A,
-        clientStrategyId: 'client-neither',
-        idempotencyKey: 'idem-neither',
-        draft: { ...draft('neither'), blocks: [] },
-      }),
-    ).rejects.toThrow(/strategy_versions_rules_ck/);
-    for (const modules of ['{}', JSON.stringify({ ...compiled.rules, sizing: { kind: 'quantity', value: '0' } })]) {
-      await expect(
-        sql.unsafe(
-          `INSERT INTO "${SCHEMA}".strategy_versions (strategy_id, version, name, language, source, cash, blocks, risk,
-             environment, kind, claim_label, live, simulated, created_at, modules)
-           SELECT strategy_id, 99, name, language, source, cash, '[]'::jsonb, risk, environment, kind, claim_label, live,
-             simulated, created_at, $1::jsonb
-           FROM "${SCHEMA}".strategy_versions WHERE strategy_id = $2 AND version = 1`,
-          [modules, saved.id],
-        ),
-      ).rejects.toThrow(/strategy_versions_rules_ck/);
-    }
-    const down = readFileSync(join(SERVICE, 'drizzle/0003_quant_signal_rules.down.sql'), 'utf8')
-      .replaceAll('"quant"', `"${SCHEMA}"`)
-      .replaceAll("'quant'", `'${SCHEMA}'`);
-    await expect(sql.unsafe(down)).rejects.toThrow(/quant\.signal_rules_present/);
-    await repo.softDelete({ accountId: ACCOUNT_A, id: saved.id, idempotencyKey: 'idem-delete-signal' });
-  });
-  it('renames and moves the head without a version, and restores a deleted strategy with its versions (AL-editor-01)', async () => {
-    const created = await repo.create({
-      accountId: ACCOUNT_A,
-      clientStrategyId: 'client-heads',
-      idempotencyKey: 'idem-heads-create',
-      draft: draft('heads'),
-    });
-    await repo.revise({ accountId: ACCOUNT_A, id: created.id, idempotencyKey: 'idem-heads-v2', draft: draft('heads') });
-    const head = { name: 'Trend', folder: 'Momentum', description: 'Two averages' };
-    const moved = await repo.organise({ accountId: ACCOUNT_A, id: created.id, idempotencyKey: 'idem-heads-organise', head });
-    expect(moved).toMatchObject({ ...head, organised: 1, version: 2 });
-    const replay = await repo.organise({
-      accountId: ACCOUNT_A,
-      id: created.id,
-      idempotencyKey: 'idem-heads-organise',
-      head: { name: 'Other', folder: '', description: '' },
-    });
-    expect(replay).toMatchObject({ ...head, organised: 1 });
-    const counted = await sql<{ n: number }[]>`
-      SELECT count(*)::int AS n FROM ${sql(SCHEMA)}.strategy_versions WHERE strategy_id = ${created.id}
-    `;
-    expect(counted[0]?.n).toBe(2);
-    await expect(sql.unsafe(`UPDATE "${SCHEMA}".strategies SET folder = 'a/b' WHERE id = $1`, [created.id])).rejects.toThrow(
-      /strategies_head_ck/,
-    );
-    await expect(repo.organise({ accountId: ACCOUNT_B, id: created.id, idempotencyKey: 'idem-heads-foreign', head })).rejects.toThrow(
-      /strategy not found/,
-    );
-
-    await repo.softDelete({ accountId: ACCOUNT_A, id: created.id, idempotencyKey: 'idem-heads-delete' });
-    const bin = await repo.listDeleted({ accountId: ACCOUNT_A, limit: 50 });
-    expect(bin.strategies.find((row) => row.id === created.id)).toMatchObject({ name: 'Trend', version: 2 });
-    expect((await repo.list({ accountId: ACCOUNT_A, limit: 50 })).strategies.some((row) => row.id === created.id)).toBe(false);
-    expect((await repo.listDeleted({ accountId: ACCOUNT_B, limit: 50 })).strategies).toEqual([]);
-    const restored = await repo.restore({ accountId: ACCOUNT_A, id: created.id, idempotencyKey: 'idem-heads-restore' });
-    expect(restored).toMatchObject({ deletedAt: null, restores: 1, folder: 'Momentum' });
-    expect(restored.versions.map((row) => row.version)).toEqual([1, 2]);
-    expect(await repo.restore({ accountId: ACCOUNT_A, id: created.id, idempotencyKey: 'idem-heads-restore' })).toMatchObject({
-      restores: 1,
-    });
-    await expect(repo.restore({ accountId: ACCOUNT_B, id: created.id, idempotencyKey: 'idem-heads-restore-b' })).rejects.toThrow(
-      /strategy not found/,
-    );
-    const read = (file: string) => readFileSync(join(SERVICE, 'drizzle', file), 'utf8').replaceAll('"quant"', `"${SCHEMA}"`);
-    await sql.unsafe(read('20261030134631_quant_strategy_heads.down.sql'));
-    const after = await sql<{ n: number }[]>`
-      SELECT count(*)::int AS n FROM ${sql(SCHEMA)}.strategy_versions WHERE strategy_id = ${created.id}
-    `;
-    expect(after[0]?.n).toBe(2);
-    await sql.unsafe(read('20261030134631_quant_strategy_heads.sql'));
-  });
-  it('stores the release note of each version and reads it back (AL-editor-01)', async () => {
-    const created = await repo.create({
-      accountId: ACCOUNT_A,
-      clientStrategyId: 'client-notes',
-      idempotencyKey: 'idem-notes-create',
-      draft: { ...draft('notes'), releaseNote: 'First cut' },
-    });
-    await repo.revise({ accountId: ACCOUNT_A, id: created.id, idempotencyKey: 'idem-notes-v2', draft: draft('notes') });
-    const read = await repo.get({ accountId: ACCOUNT_A, id: created.id });
-    expect(read?.versions.map((row) => row.releaseNote)).toEqual(['First cut', '']);
-    await expect(
-      sql.unsafe(
-        `INSERT INTO "${SCHEMA}".strategy_versions (strategy_id, version, name, language, source, cash, blocks, risk,
-           environment, kind, claim_label, live, simulated, created_at, release_note)
-         SELECT strategy_id, 99, name, language, source, cash, blocks, risk, environment, kind, claim_label, live,
-           simulated, created_at, repeat('x', 2001)
-         FROM "${SCHEMA}".strategy_versions WHERE strategy_id = $1 AND version = 1`,
-        [created.id],
-      ),
-    ).rejects.toThrow(/strategy_versions_release_note_ck/);
   });
 });

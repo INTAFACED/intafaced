@@ -89,195 +89,259 @@
 </div>
 </header>
 <main id="main" tabindex="-1">
-<div data-testid="if-convert" class="lt-stack">
-<div class="lt-room" data-template="flow" data-state="ready" data-mode="simple">
-<header data-testid="cvt-hero" class="lt-title-row">
-<div>
-<h1 class="lt-title">Convert</h1>
-<p class="lt-description">
+<div data-testid="if-convert">
+<div data-system="app" class="app-shell app-scope">
+<div class="app-pagehead app-tradepage__head" data-testid="cvt-hero">
+<h1 class="app-title">Convert</h1>
+<p class="app-label app-t2 app-tradepage__words">
 <span data-testid="headline-pair">USDT to BTC</span> · Quoted price · No order book needed · Instant</p>
-</div>
-</header>
-<div class="lt-room-section">
-<nav class="lt-tabs" aria-label="Trading rooms" data-region="section-tabs">
-<a href="/trade/spot/BTC-USDT" class="lt-tab">Spot</a>
-<a href="/trade/margin" class="lt-tab">Margin</a>
-<a href="/trade/futures" class="lt-tab">Futures</a>
-<a href="/trade/options" class="lt-tab">Options</a>
-<a href="/trade/copy" class="lt-tab">Copy</a>
-<a href="/trade/bots" class="lt-tab">Bots</a>
-<a href="/trade/convert" class="lt-tab" aria-current="page">Convert</a>
-<a href="/execution" class="lt-tab">Execution</a>
-<a href="/otc" class="lt-tab">Quote desk</a>
+<div class="app-label app-tradepage__links">
+<nav class="app-tradepage__crumbs" aria-label="Convert">
+<a class="app-link" href="/trade">Trade</a>
+<span aria-hidden="true">›</span>
+<span aria-current="page">Convert</span>
 </nav>
+<a class="app-link" href="/money/activity?tab=all">Conversion history</a>
 </div>
-<div class="lt-body">
-<div class="lt-grid lt-grid-flow">
-<div class="lt-col-main">
-<section class="lt-region" data-region="step" aria-label="This step">
-<div class="lt-stack">
-<section data-testid="cvt-card" class="lt-stack cvt-ticket" aria-label="Convert">
-<div data-testid="cvt-card__head" class="lt-toolbar">
-<h2>Convert</h2>
-<a class="lt-link" href="/money/activity?tab=all" aria-label="Conversion history">
-<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-rotate-ccw-clock lucide-history" aria-hidden="true">
-<path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8">
-</path>
-<path d="M3 3v5h5">
-</path>
-<path d="M12 7v5l4 2">
+</div>
+<div class="app-tradepage">
+<div class="app-tradepage__side">
+<section data-look="app" data-testid="cvt-card" class="app-sheet app-tradesheet" aria-label="Convert">
+<div class="app-sheet__head" data-testid="cvt-card__head">
+<h2 class="app-head">Trade</h2>
+<a class="app-iconkey" href="/money/activity?tab=all" aria-label="Conversion history">
+<svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M12 3.2a8.8 8.8 0 1 1 0 17.6 8.8 8.8 0 0 1 0-17.6zM12 7.5V12l3 2">
 </path>
 </svg>
 </a>
 </div>
-<div class="lt-tabs" role="tablist" aria-label="How to convert">
-<button type="button" role="tab" class="lt-tab" aria-selected="true" tabindex="0">Instant</button>
-<button type="button" role="tab" class="lt-tab" aria-selected="false" tabindex="-1">Limit</button>
+<div class="app-seg app-seg--n3" role="tablist" aria-label="Buy or sell">
+<button type="button" role="tab" aria-selected="false">Buy</button>
+<button type="button" role="tab" aria-selected="false">Sell</button>
+<button type="button" role="tab" aria-selected="true">Convert</button>
 </div>
-<div class="lt-stack">
-<div class="lt-stack cvt-row" data-testid="from-field">
-<span class="lt-hint">From</span>
-<div class="lt-toolbar">
-<button aria-label="Change the From asset" type="button" class="lit-button" data-slot="button" data-variant="secondary" data-tone="secondary" data-size="md">
-<span aria-hidden="true" class="lit-asset" data-slot="asset-icon" data-asset="USDT" data-size="md">
-<span class="lit-asset__art">
-<svg width="24" height="24" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
-<path d="M24 0H0V24H24V0Z" fill="#009393">
-</path>
-<path d="M11.9999 18.4001L4 10.5081L7.05199 5.6001H16.948L20 10.5081L11.9999 18.4001ZM12.8 11.2001V10.2241C14.2399 10.296 15.5839 10.576 16 10.94C15.516 11.3641 13.784 11.6721 11.9999 11.6721C10.216 11.6721 8.48399 11.3641 7.99998 10.94C8.41199 10.576 9.75999 10.3001 11.2 10.2201V11.2001H12.8ZM7.99998 10.9361V11.5241C8.41199 11.8881 9.75598 12.1641 11.2 12.2441V14.4001H12.8V12.2401C14.2399 12.1681 15.5879 11.8881 16 11.5241V10.3521C15.5879 9.98805 14.2399 9.70806 12.8 9.63208V8.80009H15.2V7.6001H8.79999V8.80009H11.2V9.63208C9.75598 9.70806 8.41199 9.98805 7.99998 10.3521V10.9361Z" fill="white">
-</path>
-</svg>
+<div class="app-sheet__body">
+<div class="app-seg app-seg--n2" role="tablist" aria-label="How to convert">
+<button type="button" role="tab" aria-selected="true">Instant</button>
+<button type="button" role="tab" aria-selected="false">Limit</button>
+</div>
+<div class="app-stack" data-testid="from-field">
+<div class="app-box lt-field">
+<ul class="app-rows app-route">
+<li>
+<div class="app-tradepick app-tradecoin">
+<button aria-label="Change the From asset" aria-haspopup="dialog" type="button" class="app-key app-key--quiet">
+<span class="app-row__lead">
+<span class="app-coin" aria-hidden="true">U</span>
 </span>
+<span class="app-row__main">
+<span class="app-row__sub">From</span>
+<span class="app-row__name">USDT</span>
 </span>
-<span>USDT</span>
-<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-chevron-down" aria-hidden="true">
-<path d="m6 9 6 6 6-6">
-</path>
-</svg>
-</button>
-<div class="lt-field">
-<input aria-label="Amount to convert" placeholder="0" data-slot="input" inputmode="decimal" autocomplete="off" spellcheck="false" type="text" value="">
-</div>
-</div>
-<div class="lt-toolbar">
-<span class="lt-hint" data-testid="cvt-available">Available 4,100 USDT</span>
-<button type="button" class="lit-button" data-slot="button" data-variant="ghost" data-tone="quiet" data-size="sm">Max</button>
-</div>
-</div>
-<div class="lt-actions">
-<button data-testid="cvt-swap" aria-label="Swap From and To" type="button" class="lit-button" data-slot="button" data-variant="secondary" data-tone="secondary" data-size="md">
-<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-arrow-down-up" aria-hidden="true">
-<path d="m3 16 4 4 4-4">
-</path>
-<path d="M7 20V4">
-</path>
-<path d="m21 8-4-4-4 4">
-</path>
-<path d="M17 4v16">
-</path>
-</svg>
-</button>
-</div>
-<div class="lt-stack cvt-row" data-testid="to-field">
-<span class="lt-hint">To</span>
-<div class="lt-toolbar">
-<button aria-label="Change the To asset" type="button" class="lit-button" data-slot="button" data-variant="secondary" data-tone="secondary" data-size="md">
-<span aria-hidden="true" class="lit-asset" data-slot="asset-icon" data-asset="BTC" data-size="md">
-<span class="lit-asset__art">
-<svg width="24" height="24" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
-<path d="M24 0H0V24H24V0Z" fill="#F7931A">
-</path>
-<path d="M18.0114 10.4321C18.2596 8.7478 16.9846 7.84972 15.2284 7.23992L15.7972 4.97038L14.4103 4.62522L13.857 6.83884L12.7501 6.57419L13.3113 4.34467L11.9239 4L11.3546 6.27773L10.4724 6.069V6.06128L8.55582 5.5797L8.18656 7.06348C8.18656 7.06348 9.21334 7.3045 9.19696 7.31222C9.75855 7.45684 9.85497 7.82562 9.83905 8.11437L9.19696 10.7127L9.34158 10.7609L9.18924 10.7286L8.28296 14.3618C8.21885 14.5306 8.04194 14.787 7.64954 14.6824C7.66545 14.7066 6.64686 14.4419 6.64686 14.4419L5.95752 16.022L7.76186 16.4708L8.74816 16.7278L8.17065 19.0296L9.55802 19.3742L10.1196 17.0966L11.2341 17.3853L10.6653 19.6549L12.0522 20L12.6215 17.6982C14.9874 18.147 16.7682 17.9711 17.5143 15.8292C18.1155 14.1054 17.4821 13.1186 16.2388 12.4611C17.1451 12.2606 17.8267 11.6589 18.0032 10.4316L18.0114 10.4321ZM14.8433 14.8753C14.4181 16.5996 11.5151 15.661 10.577 15.4363L11.3387 12.381C12.2768 12.6216 15.2925 13.0786 14.8433 14.867V14.8753ZM15.2684 10.408C14.8833 11.9718 12.4614 11.1778 11.6834 10.9855L12.3727 8.21849C13.159 8.41131 15.6772 8.78009 15.2684 10.408Z" fill="white">
-</path>
-</svg>
+<span class="app-row__end">
+<span class="app-row__note app-num" data-testid="cvt-available">Available 4,100 USDT</span>
 </span>
-</span>
-<span>BTC</span>
-<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-chevron-down" aria-hidden="true">
-<path d="m6 9 6 6 6-6">
+<span class="app-row__chev">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="m9.5 6 6 6-6 6">
 </path>
 </svg>
-</button>
-<div class="lt-field" data-testid="to-amount">
-<input aria-label="To" placeholder="0" readonly="" data-slot="input" inputmode="decimal" autocomplete="off" spellcheck="false" type="text" value="">
-</div>
-</div>
-</div>
-</div>
-<button disabled="" type="button" class="lit-button" data-slot="button" data-variant="primary" data-tone="primary" data-size="lg" data-block="true">Enter an amount</button>
-</section>
-<section class="lt-stack" aria-labelledby="cvt-recent-title" data-testid="cvt-recent">
-<div class="lt-toolbar">
-<h2 id="cvt-recent-title">Recent conversions</h2>
-<a class="lt-link" href="/money/activity?tab=all">View activity</a>
-</div>
-<div data-kind="error" role="alert" class="lt-refusal" data-refusal="unreachable">
-<p class="lt-refusal-title">Couldn’t load your conversions</p>
-<button type="button" class="lit-button" data-slot="button" data-variant="secondary" data-tone="secondary" data-size="md">Try again</button>
-</div>
-</section>
-</div>
-</section>
-</div>
-<div class="lt-col-side">
-<section class="lt-region" data-region="summary" aria-label="Summary">
-<div class="lt-stack">
-<section id="cvt-otc" tabindex="-1" aria-label="Large conversions at the desk price" class="lt-stack">
-<h2>Large conversions at the desk price</h2>
-<p class="lt-hint">For a large amount, the quote desk names one firm price for the whole size. You confirm it, and it settles.</p>
-<div data-testid="convert-otc-range" class="lt-toolbar">Desk size range:<span class="lt-hint">Couldn’t read the size range.</span>
-</div>
-<div class="lt-stack">
-<div class="lt-field">
-<span class="lt-hint">Desk pair</span>
-<div class="lt-select">
-<button type="button" role="combobox" class="lt-select-button" aria-label="Desk pair" aria-haspopup="listbox" aria-expanded="false" aria-controls="_r_3_-list">
-<span>BTC-USDT</span>
-<span class="lt-select-mark" aria-hidden="true">
 </span>
 </button>
 </div>
+</li>
+</ul>
 </div>
-<div class="lit-segmented" role="group" aria-label="Desk side">
-<button type="button" aria-pressed="true">Buy</button>
-<button type="button" aria-pressed="false">Sell</button>
+<div class="app-entry app-tradeentry">
+<div class="app-entry__amount app-num">
+<div class="app-field">
+<label class="app-field__k" for="_r_3_">Amount to convert</label>
+<input inputmode="decimal" autocomplete="off" spellcheck="false" enterkeyhint="done" placeholder="0" id="_r_3_" class="app-field__in" type="text" value="">
 </div>
-<div class="lt-field" data-unit="">
-<label for="_r_4_">Desk amount</label>
-<div class="lt-field-row lt-field-row-decimal">
-<input placeholder="0" id="_r_4_" dir="ltr" aria-describedby="_r_4_-hint" data-slot="input" inputmode="decimal" autocomplete="off" spellcheck="false" type="text" value="">
-<span class="lt-field-unit">BTC</span>
+<span class="app-entry__cur">USDT</span>
 </div>
-<small id="_r_4_-hint">Amount in BTC.</small>
 </div>
-<button disabled="" type="button" class="lit-button" data-slot="button" data-variant="secondary" data-tone="secondary" data-size="md">Get desk price</button>
+<div class="app-chips app-chips--quick" role="group" aria-label="Amount shortcuts">
+<button type="button" class="app-chip" aria-pressed="false">Max</button>
 </div>
-<div class="lt-stack" aria-live="polite">
+</div>
+<div class="app-swapkey">
+<button aria-label="Swap From and To" type="button" class="app-key app-key--quiet" data-testid="cvt-swap">
+<svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M8 4v16M8 20l-3.5-3.5M8 20l3.5-3.5M16 20V4M16 4l-3.5 3.5M16 4l3.5 3.5">
+</path>
+</svg>
+</button>
+</div>
+<div class="app-stack" data-testid="to-field">
+<div class="app-box lt-field">
+<ul class="app-rows app-route">
+<li>
+<div class="app-tradepick app-tradecoin">
+<button aria-label="Change the To asset" aria-haspopup="dialog" type="button" class="app-key app-key--quiet">
+<span class="app-row__lead">
+<span class="app-coin" aria-hidden="true">B</span>
+</span>
+<span class="app-row__main">
+<span class="app-row__sub">To</span>
+<span class="app-row__name">BTC</span>
+</span>
+<span class="app-row__chev">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="m9.5 6 6 6-6 6">
+</path>
+</svg>
+</span>
+</button>
+</div>
+</li>
+<li>
+<div class="app-tradesheet__out app-num" data-testid="to-amount">
+<div class="app-field">
+<label class="app-field__k" for="_r_4_">You get</label>
+<input placeholder="0" readonly="" id="_r_4_" class="app-field__in" aria-label="To" value="">
+</div>
+</div>
+</li>
+</ul>
+</div>
+</div>
+</div>
+<div class="app-sheet__foot app-sheet__foot--end">
+<div class="app-what">
+<span class="app-what__k">You get</span>
+<span class="app-what__v app-num">—</span>
+</div>
+<button disabled="" type="button" class="app-key app-key--lime">Enter an amount</button>
 </div>
 </section>
-<section data-testid="cvt-faq" class="lt-stack" aria-labelledby="cvt-faq-title">
-<h2 id="cvt-faq-title">Questions</h2>
-<div class="lt-disclosure">
-<div class="lt-disclosure-item">
-<h3 class="lt-disclosure-head">
-<button type="button" class="lt-disclosure-toggle" id="_r_5_-0-head" aria-expanded="false" aria-controls="_r_5_-0-body">How is the price set?</button>
-</h3>
 </div>
-<div class="lt-disclosure-item">
-<h3 class="lt-disclosure-head">
-<button type="button" class="lt-disclosure-toggle" id="_r_5_-1-head" aria-expanded="false" aria-controls="_r_5_-1-body">Why does the price expire?</button>
-</h3>
+<div class="app-tradepage__side">
+<section class="app-panel" aria-labelledby="cvt-recent-title" data-testid="cvt-recent">
+<div class="app-panel__head">
+<h2 class="app-head" id="cvt-recent-title">Recent conversions<span class="app-panel__count">Last 30 days</span>
+</h2>
+<a class="app-link" href="/money/activity?tab=all">View activity<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="m9.5 6 6 6-6 6">
+</path>
+</svg>
+</a>
 </div>
-<div class="lt-disclosure-item">
-<h3 class="lt-disclosure-head">
-<button type="button" class="lt-disclosure-toggle" id="_r_5_-2-head" aria-expanded="false" aria-controls="_r_5_-2-body">Where do I see my conversion?</button>
-</h3>
+<div class="app-panel__tools">
+<div data-kind="error" data-refusal="unreachable" class="app-box">
+<div class="app-fail" role="alert">
+<span class="app-fail__lead" aria-hidden="true">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M12 3.2a8.8 8.8 0 1 1 0 17.6 8.8 8.8 0 0 1 0-17.6zM12 7.5v5.5M12 16v.5">
+</path>
+</svg>
+</span>
+<span class="app-fail__main">
+<span class="app-fail__name">Couldn’t load your conversions</span>
+</span>
+<button type="button" class="app-key app-key--line">Try again</button>
+</div>
 </div>
 </div>
 </section>
+<section id="cvt-otc" tabindex="-1" aria-label="Large conversions at the desk price" class="app-panel">
+<div class="app-panel__head">
+<h2 class="app-head">Large conversions at the desk price</h2>
+</div>
+<div class="app-panel__tools app-stack">
+<p class="app-label app-t2">For a large amount, the quote desk names one firm price for the whole size. You confirm it, and it settles.</p>
+<p data-testid="convert-otc-range" class="app-label app-t2">Desk size range: <span>Couldn’t read the size range.</span>
+</p>
+<div class="app-stack">
+<div class="app-field">
+<label class="app-field__k" for="_r_5_">Desk pair</label>
+<select id="_r_5_" class="app-field__in">
+<option value="BTC-USDT">BTC-USDT</option>
+<option value="ETH-USDT">ETH-USDT</option>
+<option value="IFC-USDT">IFC-USDT</option>
+<option value="SOL-USDT">SOL-USDT</option>
+<option value="BTC-USDC">BTC-USDC</option>
+<option value="XRP-USDT">XRP-USDT</option>
+<option value="DOGE-USDT">DOGE-USDT</option>
+</select>
+</div>
+<div class="app-seg app-seg--n2" role="tablist" aria-label="Desk side">
+<button type="button" role="tab" aria-selected="true">Buy</button>
+<button type="button" role="tab" aria-selected="false">Sell</button>
+</div>
+<div class="app-field">
+<label class="app-field__k" for="_r_6_">Desk amount (BTC)</label>
+<input inputmode="decimal" autocomplete="off" placeholder="0" id="_r_6_" class="app-field__in" aria-label="Desk amount" aria-describedby="_r_6_-hint" value="">
+<small class="app-field__hint" id="_r_6_-hint">Amount in BTC.</small>
+</div>
+<button disabled="" type="button" class="app-key app-key--line">Get desk price</button>
+</div>
+<div class="app-stack" aria-live="polite">
+</div>
 </div>
 </section>
+<section data-testid="cvt-faq" class="app-panel app-tradefaq" aria-labelledby="_r_7_-title">
+<div class="app-panel__head">
+<h2 class="app-head" id="_r_7_-title">Questions</h2>
 </div>
+<ul class="app-rows">
+<li>
+<div class="app-tradepick">
+<button id="_r_7_-q0" aria-expanded="false" aria-controls="_r_7_-a0" type="button" class="app-key app-key--quiet">
+<span class="app-row__main">
+<span class="app-row__name">How is the price set?</span>
+</span>
+<span class="app-row__chev">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="m6 9.5 6 6 6-6">
+</path>
+</svg>
+</span>
+</button>
+</div>
+<div id="_r_7_-a0" role="region" aria-labelledby="_r_7_-q0" hidden="">
+<p class="app-tradefaq__a">We price a conversion from the live market and add a small spread, which is already inside the numbers you see. The price you review is the price you get.</p>
+</div>
+</li>
+<li>
+<div class="app-tradepick">
+<button id="_r_7_-q1" aria-expanded="false" aria-controls="_r_7_-a1" type="button" class="app-key app-key--quiet">
+<span class="app-row__main">
+<span class="app-row__name">Why does the price expire?</span>
+</span>
+<span class="app-row__chev">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="m6 9.5 6 6 6-6">
+</path>
+</svg>
+</span>
+</button>
+</div>
+<div id="_r_7_-a1" role="region" aria-labelledby="_r_7_-q1" hidden="">
+<p class="app-tradefaq__a">Markets move. We hold a price for a few seconds so you can check it, then get a fresh one. If it changes while you look, we show you the new numbers before anything happens.</p>
+</div>
+</li>
+<li>
+<div class="app-tradepick">
+<button id="_r_7_-q2" aria-expanded="false" aria-controls="_r_7_-a2" type="button" class="app-key app-key--quiet">
+<span class="app-row__main">
+<span class="app-row__name">Where do I see my conversion?</span>
+</span>
+<span class="app-row__chev">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="m6 9.5 6 6 6-6">
+</path>
+</svg>
+</span>
+</button>
+</div>
+<div id="_r_7_-a2" role="region" aria-labelledby="_r_7_-q2" hidden="">
+<p class="app-tradefaq__a">Open Activity. Every conversion is listed there with what you paid and what you got.</p>
+</div>
+</li>
+</ul>
+</section>
 </div>
 </div>
 </div>

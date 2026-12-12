@@ -1,4 +1,5 @@
 import Fastify from 'fastify';
+import { partial } from '@intafaced/service-kit/testing';
 import { describe, expect, it } from 'vitest';
 import type { Principal } from '@intafaced/auth';
 import { encodePrincipal, signPrincipalHeader } from '@intafaced/contracts';
@@ -42,19 +43,22 @@ async function build(withHolds: boolean) {
   });
   const all = [live, closed];
   const app = Fastify();
-  registerPrivateRest(app, {
-    edgeSecret: SECRET,
-    serviceName: 'svc-trade',
-    orderHolds: withHolds
-      ? async (orders: readonly { id: string }[]) =>
-          new Map(orders.filter((o) => o.id === 'bbbbbbbb-0000-4000-8000-000000000001').map((o) => [o.id, HOLD] as const))
-      : undefined,
-    marketById: async () => market,
-    openOrders: async () => all,
-    orderHistory: async () => all,
-    getOrder: async (_p: Principal, id: string) => all.find((o) => o.id === id)!,
-    cancelOrder: async (_p: Principal, id: string) => all.find((o) => o.id === id)!,
-  } as unknown as PrivateRestDeps);
+  registerPrivateRest(
+    app,
+    partial<PrivateRestDeps>({
+      edgeSecret: SECRET,
+      serviceName: 'svc-trade',
+      orderHolds: withHolds
+        ? async (orders: readonly { id: string }[]) =>
+            new Map(orders.filter((o) => o.id === 'bbbbbbbb-0000-4000-8000-000000000001').map((o) => [o.id, HOLD] as const))
+        : undefined,
+      marketById: async () => market,
+      openOrders: async () => all,
+      orderHistory: async () => all,
+      getOrder: async (_p: Principal, id: string) => all.find((o) => o.id === id)!,
+      cancelOrder: async (_p: Principal, id: string) => all.find((o) => o.id === id)!,
+    }),
+  );
   await app.ready();
   return app;
 }
@@ -78,16 +82,19 @@ describe('order hold on the wire', () => {
   it('a failed hold read states nothing and the orders read still answers', async () => {
     const app = Fastify();
     const live = fakeOrder({ id: 'bbbbbbbb-0000-4000-8000-000000000001', userId: ALICE, marketId: market.id, clientOrderId: 'live-1' });
-    registerPrivateRest(app, {
-      edgeSecret: SECRET,
-      serviceName: 'svc-trade',
-      orderHolds: async () => {
-        throw new Error('fills read failed');
-      },
-      marketById: async () => market,
-      openOrders: async () => [live],
-      getOrder: async () => live,
-    } as unknown as PrivateRestDeps);
+    registerPrivateRest(
+      app,
+      partial<PrivateRestDeps>({
+        edgeSecret: SECRET,
+        serviceName: 'svc-trade',
+        orderHolds: async () => {
+          throw new Error('fills read failed');
+        },
+        marketById: async () => market,
+        openOrders: async () => [live],
+        getOrder: async () => live,
+      }),
+    );
     await app.ready();
     const res = await app.inject({ method: 'GET', url: '/api/v1/orders/open?limit=50', headers: signed(ALICE) });
     expect(res.statusCode).toBe(200);

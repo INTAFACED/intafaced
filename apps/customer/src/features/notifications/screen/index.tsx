@@ -1,15 +1,13 @@
-// volt-room: /notifications
-import { RecordListTemplate } from '@intafaced/ui/lit/templates';
+import { Grid } from '@intafaced/ui/app';
+import '@intafaced/ui/app/app.css';
+import '@intafaced/ui/app/parts.css';
+import '@intafaced/ui/app/parts-shared.css';
+import '@intafaced/ui/app/parts-account.css';
 import type { ScreenProps } from '../../../app/screen-types';
-import { alertsCopy } from './alerts-copy';
-import AlertsPage from './AlertsPage';
-import { centreCopy } from './centre-copy';
 import { notifyCopy } from './copy';
-import DeliveryLog from './DeliveryLog';
-import NotificationSettings from './NotificationSettings';
+import { LitViews } from './LitViews';
 import NotificationsPage from './NotificationsPage';
-import { NotifyNav, type NotifyView } from './NotifyNav';
-import './notify-room.css';
+import { AppNotifyNav, type NotifyView } from './NotifyNav';
 
 const viewOf = (search: string): NotifyView => {
   const view = new URLSearchParams(search).get('view');
@@ -18,35 +16,18 @@ const viewOf = (search: string): NotifyView => {
 
 export default function NotificationsScreen({ search }: ScreenProps) {
   const view = viewOf(search);
-  const inbox = notifyCopy.useCopy();
-  const centre = centreCopy.useCopy();
-  const alerts = alertsCopy.useCopy();
-  const title =
-    view === 'settings'
-      ? centre.t('prefsTitle')
-      : view === 'delivery'
-        ? centre.t('deliveryTitle')
-        : view === 'alerts'
-          ? alerts.t('title')
-          : inbox.t('Notifications');
+  const copy = notifyCopy.useCopy();
+  if (view !== 'inbox') return <LitViews view={view} />;
   return (
-    <div data-testid="if-notify" className="nf-room">
-      <RecordListTemplate
-        title={title}
-        state={{ kind: 'ready' }}
-        filters={<NotifyNav current={view} />}
-        list={
-          view === 'settings' ? (
-            <NotificationSettings />
-          ) : view === 'delivery' ? (
-            <DeliveryLog />
-          ) : view === 'alerts' ? (
-            <AlertsPage />
-          ) : (
-            <NotificationsPage />
-          )
-        }
-      />
+    <div data-testid="if-notify" data-room="notifications" data-system="app" className="app-shell app-scope">
+      <Grid>
+        <header className="app-c12 app-pagehead">
+          <h1 className="app-title">{copy.t('Notifications')}</h1>
+          <p className="app-label app-t2">{copy.t('Page words')}</p>
+        </header>
+        <AppNotifyNav current={view} />
+        <NotificationsPage />
+      </Grid>
     </div>
   );
 }

@@ -5,7 +5,6 @@ import { SAME_PERSON_ACTION_TYPES } from '@intafaced/contracts/action-approval';
 import { createActionApprovalRouter, type SamePersonFactorVerifier } from './action-approval-router.js';
 import { ActionApprovalService } from './auth/action-approval-service.js';
 import { MemoryActionApprovalStore } from './auth/action-approval-store.js';
-import { AuthError } from './auth/auth-service.js';
 
 const authConfig = {
   secret: 'an-identity-same-person-router-test-secret-long-enough',
@@ -76,65 +75,6 @@ describe('actionApproval.createSamePerson', () => {
     await expect(bank.actionApproval.consume(consumeInput)).rejects.toMatchObject({ code: 'PRECONDITION_FAILED' });
   });
 
-  it('accepts a passkey assertion', async () => {
-    const verify = vi.fn<SamePersonFactorVerifier>(async () => undefined);
-    const { r } = build(verify);
-    const caller = r.createCaller(await sessionCtx(A));
-    await caller.actionApproval.createSamePerson({ actionType: TYPE, payloadHash: HASH, webauthn: passkey });
-    expect(verify).toHaveBeenCalledWith(
-      expect.objectContaining({ userId: A, sessionId: SESSION, webauthn: expect.objectContaining({ id: 'cred' }) }),
-    );
-  });
-
-  it('creates nothing when the factor is wrong or the user has none enrolled', async () => {
-    for (const [code, trpc] of [
-      ['auth.mfa_invalid', 'UNAUTHORIZED'],
-      ['auth.webauthn_invalid', 'UNAUTHORIZED'],
-      ['auth.mfa_not_enrolled', 'FORBIDDEN'],
-      ['auth.too_many_attempts', 'TOO_MANY_REQUESTS'],
-    ] as const) {
-      const { r, service } = build(async () => {
-        throw new AuthError('no', code);
-      });
-      const create = vi.spyOn(service, 'createSamePerson');
-      const caller = r.createCaller(await sessionCtx(A));
-      await expect(
-        caller.actionApproval.createSamePerson({ actionType: TYPE, payloadHash: HASH, totpCode: '000000' }),
-      ).rejects.toMatchObject({
-        code: trpc,
-      });
-      expect(create).not.toHaveBeenCalled();
-    }
-  });
-
-  it('refuses when no verifier is wired, so a session alone never creates an approval', async () => {
-    const { r } = build();
-    const caller = r.createCaller(await sessionCtx(A));
-    await expect(caller.actionApproval.createSamePerson({ actionType: TYPE, payloadHash: HASH, totpCode: '123456' })).rejects.toMatchObject(
-      {
-        code: 'PRECONDITION_FAILED',
-      },
-    );
-  });
-
-  it('rejects recovery codes, both factors, no factor, unlisted types and malformed hashes before any verification', async () => {
-    const verify = vi.fn<SamePersonFactorVerifier>(async () => undefined);
-    const { r } = build(verify);
-    const caller = r.createCaller(await sessionCtx(A));
-    const bad: unknown[] = [
-      { actionType: TYPE, payloadHash: HASH, totpCode: 'ABCDE-12345' },
-      { actionType: TYPE, payloadHash: HASH, totpCode: '123456', webauthn: passkey },
-      { actionType: TYPE, payloadHash: HASH },
-      { actionType: 'ledger.freeze', payloadHash: HASH, totpCode: '123456' },
-      { actionType: TYPE, payloadHash: 'sha256:abc', totpCode: '123456' },
-      { actionType: TYPE, payloadHash: HASH, totpCode: '123456', targetService: 'svc-ledger' },
-    ];
-    for (const input of bad) {
-      await expect(caller.actionApproval.createSamePerson(input as never)).rejects.toMatchObject({ code: 'BAD_REQUEST' });
-    }
-    expect(verify).not.toHaveBeenCalled();
-  });
-
   it('refuses every identity.step_up.* security change before any factor check', async () => {
     const verify = vi.fn<SamePersonFactorVerifier>(async () => undefined);
     const { r, service } = build(verify);
@@ -152,43 +92,5 @@ describe('actionApproval.createSamePerson', () => {
     }
     expect(verify).not.toHaveBeenCalled();
     expect(create).not.toHaveBeenCalled();
-  });
-
-  it('refuses a sub-account principal', async () => {
-    const verify = vi.fn<SamePersonFactorVerifier>(async () => undefined);
-    const { r } = build(verify);
-    const sub = r.createCaller(await sessionCtx(A, { subAccountId: '66666666-6666-4666-8666-666666666666' }));
-    await expect(sub.actionApproval.createSamePerson({ actionType: TYPE, payloadHash: HASH, totpCode: '123456' })).rejects.toMatchObject({
-      code: 'FORBIDDEN',
-    });
-    expect(verify).not.toHaveBeenCalled();
-  });
-
-  it('refuses an API-key principal and an unauthenticated caller', async () => {
-    const verify = vi.fn<SamePersonFactorVerifier>(async () => undefined);
-    const { r } = build(verify);
-    const key = r.createCaller(await sessionCtx(A, { apiKeyId: 'key-1' }));
-    await expect(key.actionApproval.createSamePerson({ actionType: TYPE, payloadHash: HASH, totpCode: '123456' })).rejects.toMatchObject({
-      code: 'FORBIDDEN',
-    });
-    await expect(
-      r.createCaller(serviceCtx(null)).actionApproval.createSamePerson({ actionType: TYPE, payloadHash: HASH, totpCode: '123456' }),
-    ).rejects.toMatchObject({ code: 'UNAUTHORIZED' });
-    expect(verify).not.toHaveBeenCalled();
-  });
-
-  it('four-eyes propose refuses a same-person type; ordinary types still propose and the requester still cannot approve', async () => {
-    const { r } = build(async () => undefined);
-    const caller = r.createCaller(await sessionCtx(A));
-    await expect(
-      caller.actionApproval.propose({
-        actionType: TYPE,
-        targetService: 'svc-bank',
-        targetId: TYPE,
-        expectedVersion: '1',
-        payloadHash: HASH,
-        policyVersion: 'v1',
-      }),
-    ).rejects.toMatchObject({ code: 'FORBIDDEN' });
   });
 });

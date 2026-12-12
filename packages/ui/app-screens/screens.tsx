@@ -24,8 +24,9 @@ import {
   type ShellLinks,
 } from '../src/app/index.js';
 import { ACTIVITY, DEMO, MOVERS, POSITIONS, hundredths, type Mover } from './demo.js';
+import { NotFoundScreen, StatusScreen } from './tools-screens.js';
 
-type Screen = 'home' | 'money';
+type Screen = 'home' | 'money' | 'status' | 'status-failed' | 'not-found';
 type Move = 'deposit' | 'withdraw' | 'send' | 'pay';
 
 const LINKS: ShellLinks = { home: '#/home', trade: '#/trade', money: '#/money', account: '#/account' };
@@ -39,7 +40,8 @@ const subscribe = (on: () => void) => {
   window.addEventListener('hashchange', on);
   return () => window.removeEventListener('hashchange', on);
 };
-const screenOf = (): Screen => (window.location.hash.startsWith('#/money') ? 'money' : 'home');
+const SCREENS: readonly Screen[] = ['money', 'status-failed', 'status', 'not-found'];
+const screenOf = (): Screen => SCREENS.find((s) => window.location.hash.startsWith(`#/${s}`)) ?? 'home';
 
 const PLACES: Record<'wallet' | 'trading' | 'spending' | 'address', Place> = {
   wallet: { name: 'Your wallet', sub: 'USDC on the TEST network', icon: 'money', available: DEMO.wallet },
@@ -58,7 +60,6 @@ const KINDS = (Object.keys(MOVES) as Move[]).map((id) => ({ id, label: MOVES[id]
 const witaTime = () =>
   new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Makassar' }).format(Date.now());
 
-/** Move money over a screen: the form, then its receipt. The TEST screens move nothing; the receipt shows the form's move. */
 function MoveFlow({ start, back, onClose }: { start: Move; back: string; onClose: () => void }) {
   const [kind, setKind] = useState<Move>(start);
   const [typed, setTyped] = useState('0');
@@ -279,15 +280,16 @@ function Money({ onMove }: { onMove: (m: Move) => void }) {
   );
 }
 
-/** The APP system's built TEST screens: Home and Money, each opening Move money, which ends on a receipt. */
 export function Screens() {
   const screen = useSyncExternalStore(subscribe, screenOf);
   const [move, setMove] = useState<Move | null>(null);
   const back = screen === 'home' ? 'Back to Home' : 'Back to Money';
+  const tab = screen === 'home' || screen === 'money' ? screen : 'account';
+  const title = screen === 'money' ? 'Money' : screen.startsWith('status') ? 'Status' : screen === 'not-found' ? ' ' : undefined;
   return (
     <Shell
-      tab={screen}
-      title={screen === 'money' ? 'Money' : undefined}
+      tab={tab}
+      title={title}
       links={LINKS}
       palette={PALETTE}
       initials="T4"
@@ -295,7 +297,15 @@ export function Screens() {
       sheetOpen={move !== null}
       sheet={move && <MoveFlow key={move} start={move} back={back} onClose={() => setMove(null)} />}
     >
-      {screen === 'home' ? <Home onMove={setMove} /> : <Money onMove={setMove} />}
+      {screen === 'home' ? (
+        <Home onMove={setMove} />
+      ) : screen === 'money' ? (
+        <Money onMove={setMove} />
+      ) : screen === 'not-found' ? (
+        <NotFoundScreen address="/agents/old-grid-2" />
+      ) : (
+        <StatusScreen failed={screen === 'status-failed'} />
+      )}
     </Shell>
   );
 }

@@ -293,6 +293,7 @@
 .app-panel__head {
   min-block-size: var(--app-row-head);
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--app-sp-2);
   padding: 0 var(--app-pad);
@@ -368,17 +369,13 @@
   font-size: var(--app-t-body);
   line-height: var(--app-lh-body);
   font-weight: var(--app-w-body);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  overflow-wrap: anywhere;
 }
 .app-row__sub {
   font-size: var(--app-t-label);
   line-height: var(--app-lh-label);
   color: var(--app-text-2);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  overflow-wrap: anywhere;
 }
 .app-row__end {
   display: grid;
@@ -478,9 +475,10 @@
   color: var(--app-text-2);
   box-shadow: var(--app-hair-inset-2);
 }
+/* the TEST edge is drawn outside the tag's box: inside it, it touched the words' box and dimmed their contrast */
 .app-tag--test {
   color: var(--app-warn);
-  box-shadow: var(--app-hair-inset-warn);
+  box-shadow: var(--app-hair-ring-warn);
 }
 
 /* ── keys: one lime per screen, 44 on a phone and 40 on a laptop ── */
@@ -1193,9 +1191,8 @@
 .app-seg button::after {
   content: '';
   position: absolute;
-  inset-inline-start: 50%;
-  inset-block-start: 50%;
-  transform: translate(-50%, -50%);
+  inset-inline-start: calc(50% - max(100%, var(--app-hit)) / 2);
+  inset-block-start: calc(50% - max(100%, var(--app-hit)) / 2);
   inline-size: max(100%, var(--app-hit));
   block-size: max(100%, var(--app-hit));
 }

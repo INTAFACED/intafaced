@@ -1,4 +1,3 @@
-// volt-room: /dex/lend
 import { MonitorTemplate } from '@intafaced/ui/lit/templates';
 import { TokensNav } from '../tokens/TokensRoom';
 import { Banner, useProtocolTab } from '../volt/frame';

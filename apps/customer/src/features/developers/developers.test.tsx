@@ -40,15 +40,36 @@ describe("the portal on the desk's kit (#13328)", () => {
       .split('<li')
       .filter((item) => /data-section-state="/.test(item));
 
-  it('draws every section as a row with its state at the end: its state in words when its page is elsewhere or waits, an arrow when it is here', () => {
+  it('draws every section as a row named by its title alone, its state in words at its end when its page is elsewhere or waits, a chevron when it is here', () => {
     const rows = items();
     expect(rows).toHaveLength(SECTIONS.length);
     for (const row of rows) {
-      expect(row).toMatch(/^ class="lt-row lt-row-between"/);
-      const end = row.slice(row.indexOf('</a>'));
-      if (row.includes('data-section-state="page"')) expect(end).toContain('lt-arrow-go');
-      else expect(end).toMatch(/<small class="lt-hint">(Published|Not in this beta|Not published)/);
+      const link = /<a [^>]*class="app-row app-row--one"[^>]*>/.exec(row)?.[0] ?? '';
+      const title = /<span class="app-row__name">([^<]+)<\/span>/.exec(row)?.[1];
+      expect(link).toContain(`aria-label="${title}"`);
+      if (row.includes('data-section-state="page"')) {
+        expect(row).toContain('app-row__chev');
+        expect(row).not.toContain('app-state');
+      } else expect(row).toMatch(/<span class="app-state app-state--(plain|waiting)">.*?(Published|Not in this beta|Not published)/);
     }
+  });
+
+  // Catches: /developers falling back to the old kit; the journeys read its words, regions and data attributes, which both looks carry.
+  it('#15111: is drawn in the app design system, each audience a panel and no old-kit part on the home', () => {
+    const html = renderToString(<DevelopersRoutes path="/developers" />);
+    expect(html).toMatch(/^<div data-system="app"/);
+    for (const id of [
+      'dev-search',
+      'dev-exchange',
+      'dev-institutional',
+      'dev-embedded',
+      'dev-broker',
+      'dev-practice',
+      'dev-access',
+      'dev-hosts',
+    ])
+      expect(html).toContain(`<section class="app-panel" aria-labelledby="${id}">`);
+    expect(html).not.toMatch(/class="lt-/);
   });
 
   it('filters the changelog with the kit controls: the area select named by its words alone, the breaking box beside its words', () => {

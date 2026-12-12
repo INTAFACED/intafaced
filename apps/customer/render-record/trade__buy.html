@@ -90,231 +90,279 @@
 </header>
 <main id="main" tabindex="-1">
 <div data-testid="if-buy">
-<div class="lt-room" data-template="flow" data-state="ready" data-mode="simple">
-<header data-testid="buy-hero" class="lt-title-row">
-<div>
-<h1 class="lt-title">Buy crypto in a few steps</h1>
-<p class="lt-description">Buy a coin offered here, paid from your USDT or USDC balance.</p>
-</div>
-<div class="lt-room-action">
-<a data-testid="buy-crumbs__history" href="/money/activity?tab=orders" class="lt-button lt-button-secondary">Order history</a>
-</div>
-</header>
-<div class="lt-room-section">
-<nav data-testid="buy-crumbs" class="lt-row" aria-label="Buy crypto">
-<a class="lt-link" href="/trade">Trade</a>
+<div data-system="app" class="app-shell app-scope">
+<div class="app-pagehead app-tradepage__head" data-testid="buy-hero">
+<h1 class="app-title">Buy crypto in a few steps</h1>
+<p class="app-label app-t2 app-tradepage__words">Buy a coin offered here, paid from your USDT or USDC balance.</p>
+<div class="app-label app-tradepage__links">
+<nav data-testid="buy-crumbs" class="app-tradepage__crumbs" aria-label="Buy crypto">
+<a class="app-link" href="/trade">Trade</a>
 <span aria-hidden="true">›</span>
 <span aria-current="page">Buy crypto</span>
 </nav>
+<a data-testid="buy-crumbs__history" class="app-link" href="/money/activity?tab=orders">Order history</a>
 </div>
-<div class="lt-body">
-<div class="lt-grid lt-grid-flow">
-<div class="lt-col-main">
-<section class="lt-region" data-region="step" aria-label="This step">
-<div data-testid="buy-desk" class="lt-stack">
-<div class="lt-stack">
-<section data-testid="buy-card" class="lt-region lt-stack" data-lit-ticket="dense" aria-label="Buy or sell">
-<div class="lt-stack">
+</div>
+<div data-testid="buy-desk" class="app-tradepage">
+<section data-testid="buy-card" class="app-sheet app-tradesheet" aria-label="Buy or sell">
+<div class="app-sheet__head">
+<h2 class="app-head">Trade</h2>
+</div>
 <div data-testid="buy-form__top">
-<div data-lit-part="sides" class="lit-segmented" role="group" aria-label="Buy or sell">
-<button type="button" aria-pressed="true">Buy</button>
-<button type="button" aria-pressed="false">Sell</button>
+<div class="app-seg app-seg--n3" role="tablist" aria-label="Buy or sell">
+<button type="button" role="tab" aria-selected="true">Buy</button>
+<button type="button" role="tab" aria-selected="false">Sell</button>
+<button type="button" role="tab" aria-selected="false">Convert</button>
 </div>
 </div>
-<div class="lt-stack">
-<div class="lt-field">
-<label for="_r_3_">Amount in USD</label>
-<input inputmode="decimal" autocomplete="off" spellcheck="false" enterkeyhint="done" placeholder="0" id="_r_3_" data-slot="input" type="text" value="">
+<div class="app-sheet__body">
+<div class="app-entry app-tradeentry">
+<div class="app-entry__amount app-num">
+<div class="app-field">
+<label class="app-field__k" for="_r_3_">Amount in USD</label>
+<input inputmode="decimal" autocomplete="off" spellcheck="false" enterkeyhint="done" placeholder="0" id="_r_3_" class="app-field__in" type="text" value="">
 </div>
-<div class="lt-actions">
-<button type="button" class="lit-button" data-slot="button" data-variant="ghost" data-tone="quiet" data-size="md">Max</button>
-<button type="button" class="lit-button" data-slot="button" data-variant="ghost" data-tone="quiet" data-size="md">
-<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-arrow-down-up" aria-hidden="true">
-<path d="m3 16 4 4 4-4">
-</path>
-<path d="M7 20V4">
-</path>
-<path d="m21 8-4-4-4 4">
-</path>
-<path d="M17 4v16">
-</path>
-</svg>Enter in BTC</button>
+<span class="app-entry__cur">USD</span>
 </div>
-<p class="lt-hint">
+<span class="app-entry__note">
 <span data-testid="approx">—</span>
-</p>
+</span>
 </div>
-<div class="lt-stack">
-<button data-testid="buy-row" aria-label="Change coin" type="button" class="lit-button" data-slot="button" data-variant="secondary" data-tone="secondary" data-size="md">
-<span aria-hidden="true" class="lit-asset" data-slot="asset-icon" data-asset="BTC" data-size="md">
-<span class="lit-asset__art">
-<svg width="24" height="24" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
-<path d="M24 0H0V24H24V0Z" fill="#F7931A">
-</path>
-<path d="M18.0114 10.4321C18.2596 8.7478 16.9846 7.84972 15.2284 7.23992L15.7972 4.97038L14.4103 4.62522L13.857 6.83884L12.7501 6.57419L13.3113 4.34467L11.9239 4L11.3546 6.27773L10.4724 6.069V6.06128L8.55582 5.5797L8.18656 7.06348C8.18656 7.06348 9.21334 7.3045 9.19696 7.31222C9.75855 7.45684 9.85497 7.82562 9.83905 8.11437L9.19696 10.7127L9.34158 10.7609L9.18924 10.7286L8.28296 14.3618C8.21885 14.5306 8.04194 14.787 7.64954 14.6824C7.66545 14.7066 6.64686 14.4419 6.64686 14.4419L5.95752 16.022L7.76186 16.4708L8.74816 16.7278L8.17065 19.0296L9.55802 19.3742L10.1196 17.0966L11.2341 17.3853L10.6653 19.6549L12.0522 20L12.6215 17.6982C14.9874 18.147 16.7682 17.9711 17.5143 15.8292C18.1155 14.1054 17.4821 13.1186 16.2388 12.4611C17.1451 12.2606 17.8267 11.6589 18.0032 10.4316L18.0114 10.4321ZM14.8433 14.8753C14.4181 16.5996 11.5151 15.661 10.577 15.4363L11.3387 12.381C12.2768 12.6216 15.2925 13.0786 14.8433 14.867V14.8753ZM15.2684 10.408C14.8833 11.9718 12.4614 11.1778 11.6834 10.9855L12.3727 8.21849C13.159 8.41131 15.6772 8.78009 15.2684 10.408Z" fill="white">
+<div class="app-chips app-chips--quick" role="group" aria-label="Amount">
+<button type="button" class="app-chip" aria-pressed="false">Max</button>
+<button type="button" class="app-chip" aria-pressed="false">Enter in BTC</button>
+</div>
+<div class="app-box">
+<ul class="app-rows app-route">
+<li>
+<div class="app-tradepick app-tradecoin">
+<button aria-label="Change coin" aria-haspopup="dialog" type="button" class="app-key app-key--quiet" data-testid="buy-row">
+<span class="app-row__lead">
+<span class="app-coin" aria-hidden="true">B</span>
+</span>
+<span class="app-row__main" data-testid="buy-row__text">
+<span class="app-row__sub">Buy</span>
+<span class="app-row__name" data-testid="coin-row">Bitcoin · BTC</span>
+</span>
+<span class="app-row__chev">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="m9.5 6 6 6-6 6">
 </path>
 </svg>
 </span>
-</span>
-<span data-testid="buy-row__text" class="lt-stack">
-<span class="lt-hint">Buy</span>
-<span data-testid="coin-row">BTC<span> · Bitcoin</span>
-</span>
-</span>
-<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-chevron-right" aria-hidden="true">
-<path d="m9 18 6-6-6-6">
-</path>
-</svg>
 </button>
-<div data-testid="buy-row" class="lt-stack" data-static="true">
-<span data-testid="buy-row__text" class="lt-stack">
-<label class="lt-field">
-<span id="_r_4_-label">Pay with</span>
-<select aria-labelledby="_r_4_-label">
+</div>
+</li>
+<li>
+<div class="app-row app-row--plain" data-testid="buy-row" data-static="true">
+<span class="app-row__lead">
+<svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M3 5.5h18v14H3zM3 9.5h18M15.5 14.5h2">
+</path>
+</svg>
+</span>
+<span class="app-row__main" data-testid="buy-row__text">
+<span class="app-tradesheet__select">
+<div class="app-field">
+<label class="app-field__k" for="_r_4_">Pay with</label>
+<select id="_r_4_" class="app-field__in">
 <option value="USDT">USDT balance</option>
 <option value="USDC">USDC balance</option>
 </select>
-</label>
+</div>
 </span>
-<span class="lt-hint" data-testid="available">Available 4,100 USDT</span>
+</span>
+<span class="app-row__end">
+<span class="app-row__note app-num" data-testid="available">Available 4,100 USDT</span>
+</span>
+</div>
+</li>
+</ul>
+</div>
+<div class="app-pad app-only-p" role="group" aria-label="Amount keys">
+<button type="button" class="app-key app-key--quiet">1</button>
+<button type="button" class="app-key app-key--quiet">2</button>
+<button type="button" class="app-key app-key--quiet">3</button>
+<button type="button" class="app-key app-key--quiet">4</button>
+<button type="button" class="app-key app-key--quiet">5</button>
+<button type="button" class="app-key app-key--quiet">6</button>
+<button type="button" class="app-key app-key--quiet">7</button>
+<button type="button" class="app-key app-key--quiet">8</button>
+<button type="button" class="app-key app-key--quiet">9</button>
+<button type="button" class="app-key app-key--quiet">.</button>
+<button type="button" class="app-key app-key--quiet">0</button>
+<button aria-label="Delete" type="button" class="app-key app-key--quiet">
+<svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="m14.5 6-6 6 6 6">
+</path>
+</svg>
+</button>
 </div>
 </div>
-<button disabled="" type="button" class="lit-button" data-slot="button" data-variant="primary" data-tone="primary" data-size="lg" data-block="true">Enter an amount</button>
+<div class="app-sheet__foot app-sheet__foot--end">
+<div class="app-what">
+<span class="app-what__k">What this will cost</span>
+<span class="app-what__v app-num">—</span>
+</div>
+<button disabled="" type="button" class="app-key app-key--lime">Enter an amount</button>
 </div>
 </section>
+<div class="app-tradepage__side">
+<section class="app-panel" aria-label="Your orders" data-testid="your-orders">
+<div class="app-panel__head">
+<h2 class="app-head">Your orders<span class="app-panel__count">Open orders first, then your latest finished ones.</span>
+</h2>
+<span data-testid="orders-freshness" data-freshness="live">
+<span class="app-state app-state--live">
+<span class="app-state__dot" aria-hidden="true">
+</span>Live</span>
+</span>
+<a class="app-link" href="/money/activity?tab=orders">Open in Activity<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="m9.5 6 6 6-6 6">
+</path>
+</svg>
+</a>
 </div>
-<div class="lt-room">
-<section class="lt-panel lt-stack" aria-label="Your orders" data-testid="your-orders">
-<header class="lt-row lt-row-between">
-<div class="lt-stack lt-stack-tight">
-<h2>Your orders</h2>
-<p class="lt-hint">Open orders first, then your latest finished ones.</p>
+<div class="app-only-p">
+<ul class="app-rows" aria-label="Your orders">
+<li>
+<div class="app-row">
+<span class="app-row__lead">
+<svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M12 4v11M7.5 10.5 12 15l4.5-4.5M5 19.5h14">
+</path>
+</svg>
+</span>
+<a class="app-row__main" href="/money/activity?tab=orders">
+<span class="app-row__name">Buy 0.00008 BTC</span>
+<span class="app-row__sub">BTC/USDT · Oct 14, 9:00 AM</span>
+</a>
+<span class="app-row__end">
+<button aria-label="Cancel the buy order for BTC/USDT" type="button" class="app-key app-key--quiet">Cancel</button>
+</span>
 </div>
-<div class="lt-row">
-<span data-testid="orders-freshness">
-<span role="status" class="lit-tag" data-tone="up" data-freshness="live">
-<span data-part="word">Live</span>
-<span> <time datetime="2026-10-21T12:00:00.000Z" class="lt-num">12:00:00</time>
+</li>
+<li>
+<div class="app-row">
+<span class="app-row__lead">
+<svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M12 4v11M7.5 10.5 12 15l4.5-4.5M5 19.5h14">
+</path>
+</svg>
+</span>
+<a class="app-row__main" href="/money/activity?tab=orders">
+<span class="app-row__name">Buy 0.00015 BTC</span>
+<span class="app-row__sub">BTC/USDT · Oct 14, 8:01 AM</span>
+</a>
+<span class="app-row__end">
+<span>
+<span class="app-state app-state--done">
+<span class="app-state__dot" aria-hidden="true">
+</span>Filled</span>
 </span>
 </span>
-</span>
-<a href="/money/activity?tab=orders" class="lt-button lt-button-secondary">Open in Activity</a>
 </div>
-</header>
-<div class="lt-table-scroll" tabindex="0" role="region" aria-label="Your orders">
-<table class="lt-table lt-table-dense" data-mode="simple">
-<caption class="lt-sr">Your orders</caption>
+</li>
+<li>
+<div class="app-row">
+<span class="app-row__lead">
+<svg class="app-ic" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M12 4v11M7.5 10.5 12 15l4.5-4.5M5 19.5h14">
+</path>
+</svg>
+</span>
+<a class="app-row__main" href="/money/activity?tab=orders">
+<span class="app-row__name">Buy 0.0001 BTC</span>
+<span class="app-row__sub">BTC/USDT · Oct 13, 5:00 PM</span>
+</a>
+<span class="app-row__end">
+<span>
+<span class="app-state app-state--plain">
+<span class="app-state__dot" aria-hidden="true">
+</span>Cancelled</span>
+</span>
+</span>
+</div>
+</li>
+</ul>
+</div>
+<div class="app-only-l">
+<table class="app-table" aria-label="Your orders">
 <thead>
 <tr>
-<th scope="col" data-align="start">Time</th>
-<th scope="col" data-align="start">Market</th>
-<th scope="col" data-align="start">Side</th>
-<th scope="col" data-align="end">Amount</th>
-<th scope="col" data-align="end">Filled</th>
-<th scope="col" data-align="start">Status</th>
-<th scope="col" data-align="end">Cancel order</th>
+<th scope="col" class="app-table__l">Time</th>
+<th scope="col" class="app-table__l">Market</th>
+<th scope="col" class="app-table__l">Side</th>
+<th scope="col">Amount</th>
+<th scope="col">Filled</th>
+<th scope="col">Status</th>
+<th scope="col">Cancel order</th>
 </tr>
 </thead>
 <tbody>
-<tr data-row="">
-<td data-label="Time" data-align="start">
-<a class="lt-row-link" href="/money/activity?tab=orders">
-<bdi>Oct 14, 9:00 AM</bdi>
-</a>
+<tr tabindex="0">
+<td class="app-table__l">
+<span class="app-t2">Oct 14, 9:00 AM</span>
 </td>
-<td data-label="Market" data-align="start">
-<bdi>BTC/USDT</bdi>
+<td class="app-table__l">BTC/USDT</td>
+<td class="app-table__l">
+<span class="app-tag">Buy</span>
 </td>
-<td data-label="Side" data-align="start">
-<bdi>
-<span class="lit-tag" data-tone="up">Buy</span>
-</bdi>
+<td>0.00008 BTC</td>
+<td>0</td>
+<td>
+<span>
+<span class="app-state app-state--live">
+<span class="app-state__dot" aria-hidden="true">
+</span>Open</span>
+</span>
 </td>
-<td data-label="Amount" data-align="end">
-<bdi>0.00008 BTC</bdi>
-</td>
-<td data-label="Filled" data-align="end">
-<bdi>0</bdi>
-</td>
-<td data-label="Status" data-align="start">
-<bdi>
-<span class="lit-tag" data-tone="accent">Open</span>
-</bdi>
-</td>
-<td data-label="Cancel order" data-align="end">
-<bdi>
-<button aria-label="Cancel the buy order for BTC/USDT" type="button" class="lit-button" data-slot="button" data-variant="secondary" data-tone="secondary" data-size="sm">Cancel</button>
-</bdi>
+<td>
+<button aria-label="Cancel the buy order for BTC/USDT" type="button" class="app-key app-key--quiet">Cancel</button>
 </td>
 </tr>
-<tr data-row="">
-<td data-label="Time" data-align="start">
-<a class="lt-row-link" href="/money/activity?tab=orders">
-<bdi>Oct 14, 8:01 AM</bdi>
-</a>
+<tr tabindex="0">
+<td class="app-table__l">
+<span class="app-t2">Oct 14, 8:01 AM</span>
 </td>
-<td data-label="Market" data-align="start">
-<bdi>BTC/USDT</bdi>
+<td class="app-table__l">BTC/USDT</td>
+<td class="app-table__l">
+<span class="app-tag">Buy</span>
 </td>
-<td data-label="Side" data-align="start">
-<bdi>
-<span class="lit-tag" data-tone="up">Buy</span>
-</bdi>
+<td>0.00015 BTC</td>
+<td>0.00015</td>
+<td>
+<span>
+<span class="app-state app-state--done">
+<span class="app-state__dot" aria-hidden="true">
+</span>Filled</span>
+</span>
 </td>
-<td data-label="Amount" data-align="end">
-<bdi>0.00015 BTC</bdi>
-</td>
-<td data-label="Filled" data-align="end">
-<bdi>0.00015</bdi>
-</td>
-<td data-label="Status" data-align="start">
-<bdi>
-<span class="lit-tag" data-tone="neutral">Filled</span>
-</bdi>
-</td>
-<td data-label="Cancel order" data-align="end">
-<bdi>—</bdi>
-</td>
+<td>—</td>
 </tr>
-<tr data-row="">
-<td data-label="Time" data-align="start">
-<a class="lt-row-link" href="/money/activity?tab=orders">
-<bdi>Oct 13, 5:00 PM</bdi>
-</a>
+<tr tabindex="0">
+<td class="app-table__l">
+<span class="app-t2">Oct 13, 5:00 PM</span>
 </td>
-<td data-label="Market" data-align="start">
-<bdi>BTC/USDT</bdi>
+<td class="app-table__l">BTC/USDT</td>
+<td class="app-table__l">
+<span class="app-tag">Buy</span>
 </td>
-<td data-label="Side" data-align="start">
-<bdi>
-<span class="lit-tag" data-tone="up">Buy</span>
-</bdi>
+<td>0.0001 BTC</td>
+<td>0</td>
+<td>
+<span>
+<span class="app-state app-state--plain">
+<span class="app-state__dot" aria-hidden="true">
+</span>Cancelled</span>
+</span>
 </td>
-<td data-label="Amount" data-align="end">
-<bdi>0.0001 BTC</bdi>
-</td>
-<td data-label="Filled" data-align="end">
-<bdi>0</bdi>
-</td>
-<td data-label="Status" data-align="start">
-<bdi>
-<span class="lit-tag" data-tone="neutral">Cancelled</span>
-</bdi>
-</td>
-<td data-label="Cancel order" data-align="end">
-<bdi>—</bdi>
-</td>
+<td>—</td>
 </tr>
 </tbody>
 </table>
 </div>
 </section>
-</div>
-</div>
-</section>
-</div>
-<div class="lt-col-side">
-</div>
 </div>
 </div>
 </div>

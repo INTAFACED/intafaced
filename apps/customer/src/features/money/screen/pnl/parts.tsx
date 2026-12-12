@@ -1,4 +1,5 @@
-import { Button } from '@intafaced/ui/lit';
+import type { ReactNode } from 'react';
+import { ChipGroup, Fail, Key, Note } from '@intafaced/ui/app';
 import type { RefusalCopy } from '../../../../data/types';
 import { moneyCopy } from '../copy';
 
@@ -20,61 +21,105 @@ export function Pressed<T extends string>({
   options,
   value,
   words,
+  names,
   onChoose,
+  spread = false,
+  scroll = false,
 }: {
   label: string;
   options: readonly T[];
   value: T | null;
   words: (option: T) => string;
+  names?: (option: T) => string;
   onChoose: (option: T) => void;
+  spread?: boolean;
+  scroll?: boolean;
 }) {
   return (
-    <div className="lt-actions" role="group" aria-label={label}>
-      {options.map((option) => (
-        <Button key={option} tone="secondary" aria-pressed={value === option} onClick={() => onChoose(option)}>
-          {words(option)}
-        </Button>
-      ))}
-    </div>
+    <ChipGroup
+      label={label}
+      options={options.map((option) => ({ id: option, label: words(option), name: names?.(option) }))}
+      chosen={value}
+      onChoose={onChoose}
+      spread={spread}
+      scroll={scroll}
+    />
   );
+}
+
+export function Card({
+  label,
+  title,
+  count,
+  action,
+  id,
+  children,
+}: {
+  label: string;
+  title?: ReactNode;
+  count?: ReactNode;
+  action?: ReactNode;
+  id?: string;
+  children: ReactNode;
+}) {
+  return (
+    <section id={id} data-testid="money-card" className="app-panel" aria-label={label}>
+      <header data-testid="money-card__head" className="app-panel__head">
+        <h2 className="app-head">
+          {title ?? label}
+          {count !== undefined ? <span className="app-panel__count">{count}</span> : null}
+        </h2>
+        {action}
+      </header>
+      {children}
+    </section>
+  );
+}
+
+export function TableBox({ children }: { children: ReactNode }) {
+  return <div className="app-pnl-scroll">{children}</div>;
 }
 
 export function ErrorNote({ title, onRetry, retryLabel }: { title: string; onRetry: () => void; retryLabel: string }) {
   return (
-    <div data-testid="money-state" data-kind="error" className="lt-refusal" data-refusal="unreachable" role="alert">
-      <p className="lt-refusal-title">{title}</p>
-      <Button tone="secondary" onClick={onRetry}>
-        {retryLabel}
-      </Button>
+    <div data-testid="money-state" data-kind="error" data-refusal="unreachable">
+      <Fail
+        name={title}
+        action={
+          <Key variant="line" onClick={onRetry}>
+            {retryLabel}
+          </Key>
+        }
+      />
     </div>
   );
 }
 
 export function RefusedNote({ words }: { words: Pick<RefusalCopy, 'title' | 'body' | 'action' | 'reference'> }) {
   return (
-    <div data-testid="money-state" data-kind="refused" className="lt-refusal" data-refusal="refused">
-      <p className="lt-refusal-title">{words.title}</p>
-      <p className="lt-refusal-body">{words.body}</p>
-      {words.action ? (
-        <a className="lt-link" href={words.action.href}>
-          {words.action.label}
-        </a>
-      ) : null}
-      {words.reference ? <p className="lt-ref">{words.reference}</p> : null}
-    </div>
-  );
-}
-
-export function EmptyNote({ title, body, action }: { title: string; body?: string; action?: { label: string; href: string } }) {
-  return (
-    <div data-testid="money-state" data-kind="empty" className="lt-empty">
-      <h3 className="lt-empty-title">{title}</h3>
-      {body ? <p className="lt-empty-body">{body}</p> : null}
-      {action ? (
-        <a className="lt-button lt-button-primary" href={action.href}>
-          {action.label}
-        </a>
-      ) : null}
+    <div data-testid="money-state" data-kind="refused" data-refusal="refused">
+      <Note
+        disc="alert"
+        name={words.title}
+        sub={
+          <>
+            {words.body}
+            {words.reference ? (
+              <>
+                {' '}
+                <span className="app-mono">{words.reference}</span>
+              </>
+            ) : null}
+          </>
+        }
+        keys={
+          words.action ? (
+            <a className="app-link" href={words.action.href}>
+              {words.action.label}
+            </a>
+          ) : undefined
+        }
+      />
     </div>
   );
 }

@@ -8,8 +8,6 @@ const here = dirname(fileURLToPath(import.meta.url));
 const port = Number(process.env.APP_SCREENS_PORT ?? 4791);
 const chromium = process.env.APP_SCREENS_CHROMIUM ?? findChromiumExecutable();
 
-// The APP system's built Home, Money and Move money screens, used the way a person does (app-screens.pw.mjs). Built
-// first, then served as built.
 export default defineConfig({
   testDir: here,
   testMatch: 'app-screens.pw.mjs',

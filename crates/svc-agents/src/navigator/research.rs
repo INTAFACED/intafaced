@@ -505,11 +505,7 @@ mod tests {
     fn uncertainty(p: &Json) -> (String, i64, i64) {
         let u = p.get("uncertainty").unwrap();
         let n = |k: &str| match u.get(k) {
-            Some(Json::Number(n)) => {
-                #[allow(clippy::cast_possible_truncation, reason = "a small count")]
-                let n = *n as i64;
-                n
-            }
+            Some(Json::Number(n)) => service_kit::json::whole(*n).unwrap_or_else(|| panic!("{k}")),
             _ => panic!("{k}"),
         };
         let Some(Json::String(level)) = u.get("level") else {

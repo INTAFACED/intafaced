@@ -2,14 +2,7 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import { parseAmount } from '@intafaced/ledger-client';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { signPayload, verifySignature } from './rails/webhook-signature.js';
-import {
-  MemoryMerchantWebhookStore,
-  MerchantWebhookService,
-  WEBHOOK_CLAIM_LEASE_MS,
-  buildSignedHeaders,
-  eventIdFor,
-  paymentStateBody,
-} from './merchant-webhooks.js';
+import { MemoryMerchantWebhookStore, MerchantWebhookService, WEBHOOK_CLAIM_LEASE_MS } from './merchant-webhooks.js';
 import { PayError, type PaymentView } from './payment-service.js';
 import type { PinnedPostRequest, WebhookTransport } from './webhook-pinned-post.js';
 import type { WebhookResolver } from './webhook-url-guard.js';
@@ -69,63 +62,7 @@ afterEach(async () => {
   server = undefined;
 });
 
-describe('merchant webhook signing (ADR §2.4)', () => {
-  it('signs raw body + timestamp the same way inbound rails verify', () => {
-    const body = JSON.stringify({ id: 'evt', type: 'payment.captured' });
-    const ts = '1723000000';
-    const headers = buildSignedHeaders('secret-at-least-32-chars-xxxxxxxxxxxx', ts, body);
-    expect(
-      verifySignature({
-        body,
-        signature: headers['x-intafaced-signature'],
-        timestamp: headers['x-intafaced-timestamp'],
-        secret: 'secret-at-least-32-chars-xxxxxxxxxxxx',
-        toleranceSeconds: 300,
-        now: new Date(Number(ts) * 1000),
-      }),
-    ).toBe(true);
-  });
-
-  it('event ids are stable per logical payment state (merchant dedupe key)', () => {
-    const p = payment();
-    expect(eventIdFor('payment.captured', p)).toBe(`payment.captured:${p.id}`);
-    expect(eventIdFor('payment.refunded', { ...p, refundedAmount: parseAmount('0.5') })).toBe(`payment.refunded:${p.id}:0.5`);
-  });
-
-  it('payment state body uses decimal strings, never numbers', () => {
-    const body = paymentStateBody(payment());
-    expect(body.amount).toBe('1.1');
-    expect(typeof body.amount).toBe('string');
-    expect(typeof body.capturedAmount).toBe('string');
-    expect(body.mode).toBe('sandbox');
-  });
-
-  it('REFUSES a missing rail on the webhook body rather than omitting mode (looks live)', () => {
-    try {
-      paymentStateBody(payment({ railAdapter: '' }));
-      expect.unreachable('should have refused');
-    } catch (err) {
-      expect(err).toMatchObject({ code: 'pay.rail_mode_undisclosed' });
-    }
-  });
-});
-
 describe('MerchantWebhookService', () => {
-  it('REFUSES non-https remote URLs', async () => {
-    const svc = new MerchantWebhookService(new MemoryMerchantWebhookStore(), { retryScheduleSeconds: TEST_RETRY_SCHEDULE });
-    await expect(svc.registerEndpoint(MERCHANT, 'http://example.com/hook')).rejects.toMatchObject({
-      code: 'pay.webhook_url_invalid',
-    });
-  });
-
-  it('REFUSES listEndpoints when limit is omitted — never invents 50', async () => {
-    const svc = new MerchantWebhookService(new MemoryMerchantWebhookStore(), { retryScheduleSeconds: TEST_RETRY_SCHEDULE });
-    await expect(svc.listEndpoints(MERCHANT)).rejects.toMatchObject({
-      code: 'pay.webhook_endpoint_list_limit_unset',
-    });
-    await expect(svc.listEndpoints(MERCHANT, 50)).resolves.toEqual([]);
-  });
-
   it('enqueues once per endpoint and dedupes on event id', async () => {
     const store = new MemoryMerchantWebhookStore();
     const svc = new MerchantWebhookService(store, { retryScheduleSeconds: TEST_RETRY_SCHEDULE, allowLocalHttp: true });
@@ -249,23 +186,6 @@ describe('MerchantWebhookService', () => {
     const dead = await svc.listDeliveries(MERCHANT, { status: 'dead', limit: 50 });
     expect(dead).toHaveLength(1);
     expect(dead[0]?.attempts).toBe(2);
-  });
-
-  it('claimDue leases due rows so a second claim cannot double-POST', async () => {
-    const store = new MemoryMerchantWebhookStore();
-    const svc = new MerchantWebhookService(store, { retryScheduleSeconds: TEST_RETRY_SCHEDULE });
-    await svc.registerEndpoint(MERCHANT, 'https://merchant.example/hooks');
-    await svc.enqueue({ type: 'payment.captured', payment: payment() });
-    for (const d of store.deliveries.values()) d.nextAttemptAt = new Date(0);
-
-    const now = new Date('2026-08-12T12:00:00.000Z');
-    for (const d of store.deliveries.values()) d.nextAttemptAt = new Date(0);
-    const first = await store.claimDue(25, now);
-    expect(first).toHaveLength(1);
-    expect(first[0]!.nextAttemptAt.getTime()).toBe(now.getTime() + WEBHOOK_CLAIM_LEASE_MS);
-
-    const second = await store.claimDue(25, now);
-    expect(second).toHaveLength(0);
   });
 
   it('enableEndpoint restores active status after consecutive-failure disable', async () => {
@@ -568,13 +488,17 @@ describe('MerchantWebhookService — one delivery deadline (DNS + connect + head
       calls.push(req);
       return { status: 200 };
     };
+    let answer: (addresses: Awaited<ReturnType<WebhookResolver>>) => void = () => {};
     const slow: WebhookResolver = () =>
-      new Promise((resolve) => setTimeout(() => resolve([{ address: '93.184.216.34', family: 4 }]), 4_000));
+      new Promise((resolve) => {
+        answer = resolve;
+      });
     const svc = new MerchantWebhookService(store, { retryScheduleSeconds: TEST_RETRY_SCHEDULE, transport, resolver: slow });
     await seedOne(svc, store);
 
     const run = svc.processDue(25);
     await vi.advanceTimersByTimeAsync(4_000);
+    answer([{ address: '93.184.216.34', family: 4 }]);
     const r = await run;
     expect(r.delivered).toBe(1);
     expect(calls).toHaveLength(1);

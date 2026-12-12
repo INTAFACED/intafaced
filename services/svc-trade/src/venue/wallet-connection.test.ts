@@ -106,7 +106,10 @@ describe('venue-wallet connection gate over svc-protocol (#12624)', () => {
     const { fetcher, calls } = answering(200, {
       result: { data: { address: OWNER, live: true, expiresAt: '2026-12-03T12:00:00.000Z' } },
     });
-    await createVenueWalletConnectionGate('http://127.0.0.1:4012', INTERNAL, { fetcher }).assertLive(USER, OWNER.toUpperCase());
+    await createVenueWalletConnectionGate('http://127.0.0.1:4012', INTERNAL, { s2s: undefined, fetcher }).assertLive(
+      USER,
+      OWNER.toUpperCase(),
+    );
     expect(calls).toHaveLength(1);
     expect(calls[0]!.url).toBe('http://127.0.0.1:4012/trpc/venueWallet.check');
     expect(
@@ -152,7 +155,9 @@ describe('venue-wallet connection gate over svc-protocol (#12624)', () => {
     ];
     for (const c of cases) {
       const { fetcher } = answering(c.http, { error: { message: c.msg } });
-      await expect(createVenueWalletConnectionGate('http://p', INTERNAL, { fetcher }).assertLive(USER, OWNER)).rejects.toMatchObject({
+      await expect(
+        createVenueWalletConnectionGate('http://p', INTERNAL, { s2s: undefined, fetcher }).assertLive(USER, OWNER),
+      ).rejects.toMatchObject({
         code: c.code,
         status: c.status,
         message: c.detail,
@@ -164,24 +169,26 @@ describe('venue-wallet connection gate over svc-protocol (#12624)', () => {
     const netErr: typeof fetch = async () => {
       throw new Error('ECONNREFUSED');
     };
-    await expect(createVenueWalletConnectionGate('http://p', INTERNAL, { fetcher: netErr }).assertLive(USER, OWNER)).rejects.toMatchObject({
+    await expect(
+      createVenueWalletConnectionGate('http://p', INTERNAL, { s2s: undefined, fetcher: netErr }).assertLive(USER, OWNER),
+    ).rejects.toMatchObject({
       code: 'trade.wallet_connection_unavailable',
       status: 503,
     });
 
     const wrongAddr = answering(200, { result: { data: { address: OTHER, live: true, expiresAt: null } } });
     await expect(
-      createVenueWalletConnectionGate('http://p', INTERNAL, { fetcher: wrongAddr.fetcher }).assertLive(USER, OWNER),
+      createVenueWalletConnectionGate('http://p', INTERNAL, { s2s: undefined, fetcher: wrongAddr.fetcher }).assertLive(USER, OWNER),
     ).rejects.toMatchObject({ code: 'trade.wallet_connection_unavailable', status: 503 });
 
     const garbled = answering(200, { result: { data: { live: 'yes' } } });
     await expect(
-      createVenueWalletConnectionGate('http://p', INTERNAL, { fetcher: garbled.fetcher }).assertLive(USER, OWNER),
+      createVenueWalletConnectionGate('http://p', INTERNAL, { s2s: undefined, fetcher: garbled.fetcher }).assertLive(USER, OWNER),
     ).rejects.toMatchObject({ code: 'trade.wallet_connection_unavailable', status: 503 });
 
     const unauth = answering(401, { error: { message: 'Authentication required' } });
     await expect(
-      createVenueWalletConnectionGate('http://p', INTERNAL, { fetcher: unauth.fetcher }).assertLive(USER, OWNER),
+      createVenueWalletConnectionGate('http://p', INTERNAL, { s2s: undefined, fetcher: unauth.fetcher }).assertLive(USER, OWNER),
     ).rejects.toMatchObject({ code: 'trade.wallet_connection_unavailable', status: 503 });
 
     await expect(createUnconfiguredWalletConnectionGate().assertLive(USER, OWNER)).rejects.toMatchObject({
@@ -197,7 +204,7 @@ describe('venue-wallet connection gate over svc-protocol (#12624)', () => {
   it('ownPqAccount posts pqAccount.of with body-bound service auth svc-protocol accepts, and fails closed on a fault or another owner (J-wallet-27 #3)', async () => {
     const { fetcher, calls } = answering(200, { result: { data: { owner: OWNER, account: OTHER } } });
     await expect(
-      createVenueWalletConnectionGate('http://127.0.0.1:4012', INTERNAL, { fetcher }).ownPqAccount(OWNER.toUpperCase()),
+      createVenueWalletConnectionGate('http://127.0.0.1:4012', INTERNAL, { s2s: undefined, fetcher }).ownPqAccount(OWNER.toUpperCase()),
     ).resolves.toBe(OTHER);
     expect(calls).toHaveLength(1);
     expect(calls[0]!.url).toBe('http://127.0.0.1:4012/trpc/pqAccount.of');
@@ -210,17 +217,19 @@ describe('venue-wallet connection gate over svc-protocol (#12624)', () => {
     expect(JSON.parse(calls[0]!.body)).toEqual({ owner: OWNER });
 
     const none = answering(200, { result: { data: { owner: OWNER, account: null } } });
-    await expect(createVenueWalletConnectionGate('http://p', INTERNAL, { fetcher: none.fetcher }).ownPqAccount(OWNER)).resolves.toBeNull();
+    await expect(
+      createVenueWalletConnectionGate('http://p', INTERNAL, { s2s: undefined, fetcher: none.fetcher }).ownPqAccount(OWNER),
+    ).resolves.toBeNull();
     const other = answering(200, { result: { data: { owner: OTHER, account: OTHER } } });
     await expect(
-      createVenueWalletConnectionGate('http://p', INTERNAL, { fetcher: other.fetcher }).ownPqAccount(OWNER),
+      createVenueWalletConnectionGate('http://p', INTERNAL, { s2s: undefined, fetcher: other.fetcher }).ownPqAccount(OWNER),
     ).rejects.toMatchObject({
       code: 'trade.wallet_connection_unavailable',
       status: 503,
     });
     const refused = answering(401, { error: { message: 'This procedure is callable only by another INTAFACED service' } });
     await expect(
-      createVenueWalletConnectionGate('http://p', INTERNAL, { fetcher: refused.fetcher }).ownPqAccount(OWNER),
+      createVenueWalletConnectionGate('http://p', INTERNAL, { s2s: undefined, fetcher: refused.fetcher }).ownPqAccount(OWNER),
     ).rejects.toMatchObject({
       code: 'trade.wallet_connection_unavailable',
       status: 503,
@@ -229,7 +238,9 @@ describe('venue-wallet connection gate over svc-protocol (#12624)', () => {
 
   it('screenAddress calls venueWallet.screen authenticated as svc-trade, admits clear replies, and fails closed on sanctions or faults (#12774)', async () => {
     const { fetcher, calls } = answering(200, { result: { data: { address: OTHER, clear: true } } });
-    await createVenueWalletConnectionGate('http://127.0.0.1:4012', INTERNAL, { fetcher }).screenAddress(OTHER.toUpperCase());
+    await createVenueWalletConnectionGate('http://127.0.0.1:4012', INTERNAL, { s2s: undefined, fetcher }).screenAddress(
+      OTHER.toUpperCase(),
+    );
     expect(calls).toHaveLength(1);
     expect(calls[0]!.url).toBe('http://127.0.0.1:4012/trpc/venueWallet.screen');
     expect(
@@ -242,7 +253,7 @@ describe('venue-wallet connection gate over svc-protocol (#12624)', () => {
 
     const listed = answering(403, { error: { message: 'protocol.wallet_sanctioned: This wallet is on the sanctions list.' } });
     await expect(
-      createVenueWalletConnectionGate('http://p', INTERNAL, { fetcher: listed.fetcher }).screenAddress(OTHER),
+      createVenueWalletConnectionGate('http://p', INTERNAL, { s2s: undefined, fetcher: listed.fetcher }).screenAddress(OTHER),
     ).rejects.toMatchObject({
       code: 'trade.wallet_sanctioned',
       status: 403,
@@ -250,7 +261,7 @@ describe('venue-wallet connection gate over svc-protocol (#12624)', () => {
 
     const unset = answering(412, { error: { message: 'protocol.wallet_sanctions_unset: The wallet sanctions list is not set.' } });
     await expect(
-      createVenueWalletConnectionGate('http://p', INTERNAL, { fetcher: unset.fetcher }).screenAddress(OTHER),
+      createVenueWalletConnectionGate('http://p', INTERNAL, { s2s: undefined, fetcher: unset.fetcher }).screenAddress(OTHER),
     ).rejects.toMatchObject({
       code: 'trade.wallet_sanctions_unset',
       status: 412,
@@ -258,18 +269,20 @@ describe('venue-wallet connection gate over svc-protocol (#12624)', () => {
 
     const wrongAddr = answering(200, { result: { data: { address: OWNER, clear: true } } });
     await expect(
-      createVenueWalletConnectionGate('http://p', INTERNAL, { fetcher: wrongAddr.fetcher }).screenAddress(OTHER),
+      createVenueWalletConnectionGate('http://p', INTERNAL, { s2s: undefined, fetcher: wrongAddr.fetcher }).screenAddress(OTHER),
     ).rejects.toMatchObject({ code: 'trade.wallet_connection_unavailable', status: 503 });
 
     const garbled = answering(200, { result: { data: { clear: 'yes' } } });
     await expect(
-      createVenueWalletConnectionGate('http://p', INTERNAL, { fetcher: garbled.fetcher }).screenAddress(OTHER),
+      createVenueWalletConnectionGate('http://p', INTERNAL, { s2s: undefined, fetcher: garbled.fetcher }).screenAddress(OTHER),
     ).rejects.toMatchObject({ code: 'trade.wallet_connection_unavailable', status: 503 });
 
     const netErr: typeof fetch = async () => {
       throw new Error('ECONNREFUSED');
     };
-    await expect(createVenueWalletConnectionGate('http://p', INTERNAL, { fetcher: netErr }).screenAddress(OTHER)).rejects.toMatchObject({
+    await expect(
+      createVenueWalletConnectionGate('http://p', INTERNAL, { s2s: undefined, fetcher: netErr }).screenAddress(OTHER),
+    ).rejects.toMatchObject({
       code: 'trade.wallet_connection_unavailable',
       status: 503,
     });

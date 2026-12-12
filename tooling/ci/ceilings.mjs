@@ -46,10 +46,25 @@ export const NUMBERS = {
     dist: 'apps/customer/dist',
     fix: "cut what the Customer app's first open loads (index.html's scripts, preloads and styles, and their static imports): load it later or delete it",
   },
+  'CI time': {
+    run: 'project-state#4566',
+    measured: 'tooling/ci/ci-time.mjs',
+    fix: "find which gate grew (the Doctrine gates step's per-gate times in its log): make it faster, or run it off CI's critical path",
+  },
+  'phone desk cold frame': {
+    run: 'project-state#4570',
+    measured: 'tooling/ci/phone-cold.mjs',
+    fix: "find what the desk's first open at phone size now waits on (the bench's largest responses and each open above): load it after the live price, or cut it",
+  },
   'Rust p99': {
     run: 'project-state#4572',
     measured: 'tooling/ci/rust-p99.mjs',
     fix: "find what made svc-dex's calls slower (each round's per-call lines above): the order journal's in-place sync first",
+  },
+  'F2 survivors': {
+    run: 'project-state#4531',
+    measured: 'tooling/ci/f2-survivors.mjs',
+    fix: "make the step's test catch its plant again: the plant's diff shows the fault, and the test must fail on it",
   },
   'markdown lines': {
     run: 'project-state#4691',

@@ -816,9 +816,7 @@ describe('private REST — mount boundary + order write path', () => {
         clientOrderId: 'map-trade-error',
       },
     });
-    // The operator kill-switch is a temporary, venue-wide condition, so CCXT
-    // `OnMaintenance` + 503 — a retryable state. It used to answer 403, which a
-    // bot reads as "your key may not do this" and gives up on permanently.
+    // External: CCXT maps a temporary venue-wide condition to OnMaintenance + 503, a retryable state; a 403 makes bots give up.
     expect(res.statusCode).toBe(503);
     expect(res.json().code).toBe('OnMaintenance');
     expect(res.json().intafacedCode).toBe('trade.spot_disabled');

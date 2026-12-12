@@ -1,4 +1,3 @@
-// volt-room: /trade/spot/:pair
 import { useCallback, useMemo, useState } from 'react';
 import { ChevronDown } from 'lucide-react';
 import './exchange-desk.css';
@@ -110,8 +109,9 @@ function Desk({ market, markets, side }: { market: DeskMarket; markets: DeskMark
   const widgetName = (id: WidgetId) =>
     id === 'markets' ? t('Markets') : id === 'chart' ? t('Chart') : id === 'book' ? t('Order book') : t('Market trades');
   const chrome = (id: WidgetId) => <ArrangeChrome desk={desk} id={id} name={widgetName(id)} />;
-  const bookFrame = useMemo(() => frame('book'), [custom, layout, arranging]); // eslint-disable-line react-hooks/exhaustive-deps
-  const bookChrome = useMemo(() => chrome('book'), [layout, arranging, t]); // eslint-disable-line react-hooks/exhaustive-deps
+  const bookFrame = useMemo(() => ({ 'data-widget': 'book' as const, ...dropTarget(desk, 'book') }), [desk]);
+  const bookName = widgetName('book');
+  const bookChrome = useMemo(() => <ArrangeChrome desk={desk} id="book" name={bookName} />, [desk, bookName]);
   const [requestedInterval, setRequestedInterval] = useState<{ interval: ChartInterval; nonce: number } | null>(null);
   const onOpenLayout = useCallback(
     (opened: SavedDeskLayout) => {
@@ -130,7 +130,7 @@ function Desk({ market, markets, side }: { market: DeskMarket; markets: DeskMark
         <DeskLayoutMenu desk={desk} symbol={symbol} onOpenLayout={onOpenLayout} />
       </>
     ),
-    [symbol, book, desk.layout, desk.arranging, desk.saved, desk.note, onOpenLayout], // eslint-disable-line react-hooks/exhaustive-deps
+    [symbol, book, desk, onOpenLayout],
   );
   const toggleFavorite = useCallback(() => toggle(symbol), [toggle, symbol]);
   const picker = useMemo(() => <PairPicker selected={symbol} />, [symbol]);

@@ -8,9 +8,23 @@ vi.mock('./components', async (original) => {
   const real = await original<typeof import('./components')>();
   return { ...real, useBankRecord: vi.fn(real.useBankRecord) };
 });
-import { CalendarRoom } from './calendar/Calendar';
+import { CalendarRoom, ItemList, Sources } from './calendar/Calendar';
 import { useBankRecord } from './components';
-import { type CalendarView } from './contracts';
+import { type CalendarItem, type CalendarView } from './contracts';
+import { asAssetId } from '@intafaced/contracts/asset-id';
+
+const item = (patch: Partial<CalendarItem> = {}): CalendarItem => ({
+  source: 'standing_orders',
+  refId: 'S-1',
+  key: 'S-1:0',
+  date: '2026-11-20T09:00:00.000Z',
+  label: null,
+  assetId: asAssetId('USDT'),
+  amount: '25',
+  status: 'upcoming',
+  reasonCode: null,
+  ...patch,
+});
 
 const view = (patch: Partial<CalendarView> = {}): CalendarView => ({
   from: '2026-11-01T00:00:00.000Z',
@@ -27,6 +41,33 @@ const view = (patch: Partial<CalendarView> = {}): CalendarView => ({
 });
 
 describe('the money calendar', () => {
+  it('lists each item with its status and the reason a run failed, by its code', () => {
+    const html = renderToStaticMarkup(
+      <ItemList items={[item({ status: 'failed', reasonCode: 'ledger.insufficient_funds' }), item({ key: 'S-1:1', status: 'paused' })]} />,
+    );
+    expect(html).toContain('Failed');
+    expect(html).toContain('There was not enough money. Nothing was taken.');
+    expect(html).toContain('data-code="ledger.insufficient_funds"');
+    expect(html).not.toContain('ledger.insufficient_funds<');
+    expect(html).not.toMatch(/>[^<]*ledger\.insufficient_funds/);
+    expect(html).toContain('Paused');
+  });
+
+  it('names each source: loans without dates, bills without a partner, and a source that could not be read', () => {
+    const html = renderToStaticMarkup(
+      <Sources view={view({ items: [item(), item({ source: 'direct_debits', key: 'C-1', refId: 'MD-1', label: 'TEST Gym' })] })} />,
+    );
+    expect(html).toContain('Standing orders: 1 in this month.');
+    expect(html).toContain('Direct debits: 1 in this month. Only the first 50 records were read, so later ones may be missing.');
+    expect(html).toContain('Bills: no bill payment partner is connected');
+    expect(html).toContain('Loans: repayment dates are not published, so no loan shows on the calendar. Open loans: 2.');
+    expect(html).toContain('Fixed-term earn could not be read just now. Everything else is shown.');
+    expect(html).toMatch(/data-testid="cal-source-earn" data-state="unavailable" data-code="bank.calendar_source_unavailable" role="note"/);
+    expect(html).toMatch(/data-testid="cal-source-loans" data-state="not_set" data-code="bank.loan_schedule_unset"/);
+    expect(html).not.toMatch(/>[^<]*bank\.[a-z_]+/);
+    expect(html).not.toContain('in this build');
+  });
+
   it('a partial source cannot certify an empty month (#9749)', () => {
     vi.mocked(useBankRecord).mockReturnValueOnce({
       resource: {

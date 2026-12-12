@@ -1,12 +1,30 @@
-// volt-room: /uc/account
-import { useRef, useState, type FormEvent } from 'react';
-import { Button, EmptyState, Field } from '@intafaced/ui/lit';
-import { SettingsTemplate, Sheet } from '@intafaced/ui/lit/templates';
+import { useRef, useState, type FormEvent, type ReactNode } from 'react';
+import {
+  Col,
+  Fail,
+  Fields,
+  Grid,
+  Key,
+  Note,
+  OnlyOn,
+  PageHead,
+  Panel,
+  PFoot,
+  PLine,
+  Row,
+  Rows,
+  Sheet,
+  Skel,
+  StatusWord,
+  TextField,
+} from '@intafaced/ui/app';
+import { AppScope } from '../../shared/app-system';
+import { useFailureWords } from '../../shared/failure-words';
+import { useFocusTrap } from '../../shared/focus-trap';
 import { useSession } from '../session';
 import { ShortReference } from '../../shared/ShortReference';
 import type { ApiClient, ApiResult } from '../../shared/api';
 import { useResource } from '../../shared/resource';
-import { Failure, Loading } from './kit-parts';
 import { subaccountCopy as copy } from './subaccount-copy';
 import { SubaccountDelete } from './SubaccountDelete';
 import { SubaccountFeatures } from './SubaccountFeatures';
@@ -32,6 +50,7 @@ import { VerifyEmail } from './VerifyEmail';
 import { AccountStatus } from './AccountStatus';
 import { EligibilityStatement } from '../money';
 import { accountScreenCopy } from './screen/copy';
+import { AppPanel, HelpPanel, ProfilePanel, SecurityPanel, SettingsPanel, SignOut, ToolsPanel, useVerificationLevel } from './screen/hub';
 import { useIdentity } from '../pay';
 import { featureById } from '../../app/feature-registry';
 import { stamp } from '../../shared/time';
@@ -68,6 +87,38 @@ function RefusalSentence({ receipt }: { receipt: Receipt }) {
   return receipt.answer.ok ? null : <p lang="und">{receipt.answer.message}</p>;
 }
 
+function ListFail({ failure, retry }: { failure: Extract<ApiResult<unknown>, { ok: false }>; retry: () => void }) {
+  const { t } = accountScreenCopy.useCopy();
+  const words = useFailureWords(failure, true);
+  return (
+    <Fail
+      name={
+        <span role="heading" aria-level={3}>
+          {words.title}
+        </span>
+      }
+      sub={words.body}
+      action={
+        words.retry ? (
+          <Key variant="quiet" onClick={retry}>
+            {t('Try again')}
+          </Key>
+        ) : undefined
+      }
+    />
+  );
+}
+
+function ReviewPane({ onClose, children }: { onClose: () => void; children: ReactNode }) {
+  const pane = useRef<HTMLDivElement | null>(null);
+  useFocusTrap(pane, true, onClose, '[role="dialog"] button');
+  return (
+    <div ref={pane} tabIndex={-1}>
+      {children}
+    </div>
+  );
+}
+
 function CopyButton({ value, label }: { value: string; label?: string }) {
   const { t } = accountScreenCopy.useCopy();
   const [state, setState] = useState<'idle' | 'done' | 'failed'>('idle');
@@ -84,9 +135,9 @@ function CopyButton({ value, label }: { value: string; label?: string }) {
   }
   return (
     <>
-      <Button tone="secondary" aria-label={label ?? t('Copy account ID')} onClick={() => void copyValue()}>
+      <Key variant="line" aria-label={label ?? t('Copy account ID')} onClick={() => void copyValue()}>
         {state === 'done' ? t('Copied') : t('Copy')}
-      </Button>
+      </Key>
       <span className="lt-sr" role="status">
         {state === 'done' ? t('Copied') : state === 'failed' ? t('Copy failed') : ''}
       </span>
@@ -98,6 +149,8 @@ export function Account() {
   const { api, userId } = useSession();
   const { t, Copy, languageFor, requestedLocale } = copy.useCopy();
   const identity = useIdentity(api, userId);
+  const { t: ts } = accountScreenCopy.useCopy();
+  const level = useVerificationLevel();
   const { timeZone } = usePreferences();
   const showSubaccounts = featureById('strategy-subaccounts')?.status !== 'hidden';
   const [limit, setLimit] = useState(50),
@@ -193,7 +246,7 @@ export function Account() {
   }
   function jump() {
     if (blocked('create')) return;
-    const input = form.current?.querySelector<HTMLInputElement>('input[name="subaccount-label"]');
+    const input = form.current?.querySelector<HTMLInputElement>('input');
     input?.focus({ preventScroll: true });
     input?.scrollIntoView({ block: 'center', behavior: 'instant' });
   }
@@ -308,130 +361,166 @@ export function Account() {
   }
   const unknowns = journal.records.filter((record) => !visibleReceipts.some((receipt) => receipt.record.requestId === record.requestId));
   const visibleReview = review && same(review) ? review : null;
+  const refs = (
+    <>
+      {identity.status === 'handles' && (
+        <section aria-label={t('handle')}>
+          <Row
+            name={t('handle')}
+            sub={
+              <span data-testid="subaccounts__ref" className="app-mono" lang="zxx">
+                @{identity.handle}
+              </span>
+            }
+            trailing={<CopyButton value={`@${identity.handle}`} label={t('copyHandle')} />}
+          />
+        </section>
+      )}
+      <section id="account-id" aria-label={t('owner')}>
+        <Row
+          name={t('owner')}
+          sub={
+            <span data-testid="subaccounts__ref" className="app-mono" lang="zxx">
+              {userId}
+            </span>
+          }
+          trailing={userId ? <CopyButton value={userId} label={t('copyId')} /> : undefined}
+        />
+      </section>
+      <PLine ruled>{t('explain')}</PLine>
+    </>
+  );
   return (
     <div lang={languageFor('title')}>
-      <SettingsTemplate
-        title={t('title')}
-        description={t('description')}
-        state={{ kind: 'ready' }}
-        explain={<p>{t('explain')}</p>}
-        sections={
-          <>
-            <VerifyEmail />
+      <AppScope>
+        <VerifyEmail />
+        <Grid>
+          <PageHead title={t('title')} words={ts('Account words')} />
+          <Col span={4} stack="col">
+            <ProfilePanel handle={identity.status === 'handles' ? identity.handle : null} level={level.resource} retry={level.reload}>
+              {refs}
+            </ProfilePanel>
+            <OnlyOn on="laptop">
+              <SettingsPanel />
+            </OnlyOn>
+            <OnlyOn on="laptop">
+              <HelpPanel />
+            </OnlyOn>
+          </Col>
+          <Col span={4} stack="col">
+            <SecurityPanel />
+          </Col>
+          <Col span={4} stack="col">
+            <ToolsPanel />
+          </Col>
+          <Col span={12} on="phone">
+            <AppPanel />
+          </Col>
+          <Col span={showSubaccounts ? 8 : 12} stack="col">
             <AccountStatus />
-            {identity.status === 'handles' && (
-              <section className="lt-title-row" aria-label={t('handle')}>
-                <div>
-                  <span className="lt-hint">{t('handle')}</span>
-                  <p data-testid="subaccounts__ref" className="lt-mono" lang="zxx">
-                    @{identity.handle}
-                  </p>
-                </div>
-                <CopyButton value={`@${identity.handle}`} label={t('copyHandle')} />
-              </section>
-            )}
-            <section id="account-id" className="lt-title-row" aria-label={t('owner')}>
-              <div>
-                <span className="lt-hint">{t('owner')}</span>
-                <p data-testid="subaccounts__ref" className="lt-mono" lang="zxx">
-                  {userId}
-                </p>
-              </div>
-              {userId && <CopyButton value={userId} label={t('copyId')} />}
-            </section>
             <RankPerks />
             <Membership />
             <EligibilityStatement />
-            {showSubaccounts && (
-              <>
-                <div>
-                  <section id="subaccounts" data-testid="subaccounts__list" aria-labelledby="subaccount-list-heading">
-                    <header>
-                      <h2 id="subaccount-list-heading">{t('list')}</h2>
-                      <div className="lt-actions">
-                        <Button tone="primary" disabled={blocked('create')} onClick={jump}>
-                          {t('new')}
-                        </Button>
-                        <Button tone="secondary" onClick={reload}>
-                          {t('refresh')}
-                        </Button>
-                      </div>
-                    </header>
-                    <div className="lt-hint">
-                      <Copy k="boundary" /> <Copy k="window" params={{ limit }} />
+          </Col>
+          {showSubaccounts && (
+            <Col span={4} stack="col">
+              <div id="subaccounts" data-testid="subaccounts__list">
+                <Panel
+                  label={t('list')}
+                  title={<span id="subaccount-list-heading">{t('list')}</span>}
+                  action={
+                    <>
+                      <Key variant="quiet" disabled={blocked('create')} onClick={jump}>
+                        {t('new')}
+                      </Key>
+                      <Key variant="quiet" onClick={reload}>
+                        {t('refresh')}
+                      </Key>
+                    </>
+                  }
+                >
+                  <PLine>
+                    <Copy k="boundary" /> <Copy k="window" params={{ limit }} />
+                  </PLine>
+                  {resource.status === 'loading' ? (
+                    <Skel rows={2} />
+                  ) : resource.status === 'failed' ? (
+                    <div lang="und">
+                      <ListFail failure={resource.failure} retry={reload} />
                     </div>
-                    {resource.status === 'loading' ? (
-                      <Loading />
-                    ) : resource.status === 'failed' ? (
-                      <div lang="und">
-                        <Failure result={resource.failure} retry={reload} />
-                      </div>
-                    ) : resource.data.length === 0 ? (
-                      <EmptyState title={t('empty')} body={t('emptyBody')} />
-                    ) : (
-                      <>
-                        <ul aria-label={t('list')}>
-                          {resource.data.map((row) => (
-                            <li data-testid="subaccounts__row" key={row.id}>
-                              <div>
-                                <strong lang="und">{row.label}</strong>
-                                {row.nickname !== null && (
-                                  <span data-testid="subaccounts__ref" className="lt-mono lt-hint" lang="und">
-                                    {t('nickname', { name: row.nickname })}
+                  ) : resource.data.length === 0 ? (
+                    <Note center tight name={t('empty')} sub={t('emptyBody')} />
+                  ) : (
+                    <>
+                      <Rows label={t('list')}>
+                        {resource.data.map((row) => (
+                          <li data-testid="subaccounts__row" key={row.id}>
+                            <Row
+                              name={<strong lang="und">{row.label}</strong>}
+                              sub={
+                                <>
+                                  <span data-testid="subaccounts__ref" className="app-mono">
+                                    {t(KIND_KEYS[row.kind] as 'kindStandard')}
+                                    {row.frozen ? ` · ${t('frozen')}` : ''}
+                                  </span>{' '}
+                                  <span data-testid="subaccounts__ref" className="app-mono" lang="zxx">
+                                    <ShortReference id={row.id} />
                                   </span>
-                                )}
-                                {row.purpose !== null && (
-                                  <p className="lt-hint" lang="und">
-                                    {row.purpose}
-                                  </p>
-                                )}
-                                <span data-testid="subaccounts__ref" className="lt-mono lt-hint">
-                                  {t(KIND_KEYS[row.kind] as 'kindStandard')}
-                                  {row.frozen ? ` · ${t('frozen')}` : ''}
+                                </>
+                              }
+                              trailing={
+                                <StatusWord tone={row.revoked ? 'plain' : 'done'}>
+                                  <span data-state={row.revoked ? 'revoked' : 'active'}>{t(row.revoked ? 'revoked' : 'active')}</span>
+                                </StatusWord>
+                              }
+                            />
+                            {row.nickname !== null && (
+                              <PLine>
+                                <span data-testid="subaccounts__ref" className="app-mono" lang="und">
+                                  {t('nickname', { name: row.nickname })}
                                 </span>
-                                <span data-testid="subaccounts__ref" className="lt-mono lt-hint" lang="zxx">
-                                  <ShortReference id={row.id} />
-                                </span>
-                                <time
-                                  data-testid="subaccounts__ref"
-                                  className="lt-mono lt-hint"
-                                  dateTime={row.createdAt}
-                                  lang={requestedLocale}
-                                >
-                                  {t('created', { time: stamp(row.createdAt, timeZone) })}
-                                </time>
-                              </div>
-                              <span data-state={row.revoked ? 'revoked' : 'active'}>{t(row.revoked ? 'revoked' : 'active')}</span>
-                              {row.revoked && <span>{t('noAction')}</span>}
-                              {!row.revoked && !row.frozen && <SubaccountUse subAccountId={row.id} />}
-                              {!row.revoked && <SubaccountFeatures subAccountId={row.id} />}
-                              {!row.revoked && <SubaccountDelete subAccountId={row.id} onDeleted={reload} />}
-                            </li>
-                          ))}
-                        </ul>
-                        {resource.data.length === limit && (
-                          <div className="lt-actions">
-                            {limit < 200 ? (
-                              <Button tone="secondary" onClick={() => setLimit(200)}>
-                                {t('expand')}
-                              </Button>
-                            ) : (
-                              <p className="lt-hint">{t('maximum')}</p>
+                              </PLine>
                             )}
-                          </div>
-                        )}
-                      </>
-                    )}
-                  </section>
-                  <section data-testid="subaccounts__create" aria-labelledby="subaccount-create-heading">
-                    <header>
-                      <h2 id="subaccount-create-heading">{t('createTitle')}</h2>
-                      <p className="lt-hint">{t('createBody')}</p>
-                    </header>
-                    <form ref={form} onSubmit={reviewCreate}>
-                      <Field
+                            {row.purpose !== null && (
+                              <PLine>
+                                <span lang="und">{row.purpose}</span>
+                              </PLine>
+                            )}
+                            <PLine>
+                              <time data-testid="subaccounts__ref" className="app-mono" dateTime={row.createdAt} lang={requestedLocale}>
+                                {t('created', { time: stamp(row.createdAt, timeZone) })}
+                              </time>
+                            </PLine>
+                            {row.revoked && <PLine>{t('noAction')}</PLine>}
+                            {!row.revoked && !row.frozen && <SubaccountUse subAccountId={row.id} />}
+                            {!row.revoked && <SubaccountFeatures subAccountId={row.id} />}
+                            {!row.revoked && <SubaccountDelete subAccountId={row.id} onDeleted={reload} />}
+                          </li>
+                        ))}
+                      </Rows>
+                      {resource.data.length === limit && (
+                        <PFoot>
+                          {limit < 200 ? (
+                            <Key variant="quiet" onClick={() => setLimit(200)}>
+                              {t('expand')}
+                            </Key>
+                          ) : (
+                            <span className="app-label app-t2">{t('maximum')}</span>
+                          )}
+                        </PFoot>
+                      )}
+                    </>
+                  )}
+                </Panel>
+              </div>
+              <div data-testid="subaccounts__create">
+                <Panel label={t('createTitle')} title={<span id="subaccount-create-heading">{t('createTitle')}</span>}>
+                  <PLine>{t('createBody')}</PLine>
+                  <form ref={form} onSubmit={reviewCreate}>
+                    <Fields>
+                      <TextField
                         label={t('label')}
-                        name="subaccount-label"
+                        name={t('label')}
                         required
                         maxLength={64}
                         value={privateVisible ? label : ''}
@@ -439,174 +528,198 @@ export function Account() {
                         autoComplete="off"
                         onChange={(event) => setLabel(event.target.value)}
                       />
-                      <Field
+                      <TextField
                         label={t('purpose')}
-                        name="subaccount-purpose"
+                        name={t('purpose')}
                         maxLength={200}
                         value={privateVisible ? purpose : ''}
                         lang="und"
                         autoComplete="off"
                         onChange={(event) => setPurpose(event.target.value)}
                       />
-                      <Button tone="primary" type="submit" disabled={blocked('create')}>
+                    </Fields>
+                    <PFoot col>
+                      <Key variant="grey" type="submit" disabled={blocked('create')}>
                         {t('reviewCreate')}
-                      </Button>
-                      <p className="lt-hint">{t('reviewHint')}</p>
-                    </form>
-                  </section>
-                </div>
-                {(problem || journal.failed) && <p role="status">{t(problem ?? 'storage')}</p>}
-                {preflightFailure && (
-                  <div lang="und">
-                    <Failure result={preflightFailure} retry={reload} />
-                  </div>
-                )}
-                <p data-testid="subaccounts__announcement" role="status" aria-live="polite" aria-atomic="true">
-                  {busy
-                    ? t('sending')
-                    : visibleReceipts.length
-                      ? t(
-                          visibleReceipts.at(-1)!.finalized
-                            ? 'finalized'
-                            : visibleReceipts.at(-1)!.retained
-                              ? 'retained'
-                              : visibleReceipts.at(-1)!.result === 'created'
-                                ? 'createdReceipt'
-                                : 'refusedBody',
-                        )
-                      : unknowns.length
-                        ? t('unknownCreate')
-                        : ''}
+                      </Key>
+                      <span className="app-label app-t2">{t('reviewHint')}</span>
+                    </PFoot>
+                  </form>
+                </Panel>
+              </div>
+              {(problem || journal.failed) && (
+                <p role="status" className="app-label app-t2">
+                  {t(problem ?? 'storage')}
                 </p>
-                {(unknowns.length > 0 || visibleReceipts.length > 0) && (
-                  <section aria-label={t('originalRequests')}>
-                    <h2>{t('originalRequests')}</h2>
-                    {unknowns.map((record) => {
-                      const intent = intents[record.requestId],
-                        ownIntent = intent && sameActor(intent) ? intent : null;
-                      const sending = busy && ownIntent === active;
-                      return (
-                        <article data-testid="subaccounts__request" key={record.requestId}>
-                          <h2>{t(sending ? 'sending' : 'unknownCreate')}</h2>
-                          {!sending && (
-                            <p role="status" className="lt-hint">
-                              {t('unknownCreateBody')}
-                            </p>
-                          )}
-                          {ownIntent ? (
-                            <div>
-                              <strong lang="und">{ownIntent.label}</strong>
-                              {ownIntent.purpose && (
-                                <p className="lt-hint" lang="und">
-                                  {ownIntent.purpose}
-                                </p>
-                              )}
-                            </div>
-                          ) : (
-                            <p className="lt-hint">{t('memoryLost')}</p>
-                          )}
-                          <dl>
-                            <div>
-                              <dt>{t('request')}</dt>
-                              <dd data-testid="subaccounts__ref" className="lt-mono" lang="zxx">
-                                <ShortReference id={record.requestId} />
-                              </dd>
-                            </div>
-                          </dl>
-                          <p className="lt-hint">{t('referenceBoundary')}</p>
-                          <p className="lt-hint">{t('lookup')}</p>
-                          <div className="lt-actions">
-                            <Button tone="secondary" onClick={reload}>
-                              {t('records')}
-                            </Button>
-                            <a className="lt-link" href="/support">
+              )}
+              {preflightFailure && (
+                <div lang="und">
+                  <ListFail failure={preflightFailure} retry={reload} />
+                </div>
+              )}
+              <p data-testid="subaccounts__announcement" className="app-label app-t2" role="status" aria-live="polite" aria-atomic="true">
+                {busy
+                  ? t('sending')
+                  : visibleReceipts.length
+                    ? t(
+                        visibleReceipts.at(-1)!.finalized
+                          ? 'finalized'
+                          : visibleReceipts.at(-1)!.retained
+                            ? 'retained'
+                            : visibleReceipts.at(-1)!.result === 'created'
+                              ? 'createdReceipt'
+                              : 'refusedBody',
+                      )
+                    : unknowns.length
+                      ? t('unknownCreate')
+                      : ''}
+              </p>
+              {(unknowns.length > 0 || visibleReceipts.length > 0) && (
+                <Panel label={t('originalRequests')} title={t('originalRequests')}>
+                  {unknowns.map((record) => {
+                    const intent = intents[record.requestId],
+                      ownIntent = intent && sameActor(intent) ? intent : null;
+                    const sending = busy && ownIntent === active;
+                    return (
+                      <article data-testid="subaccounts__request" key={record.requestId}>
+                        <Row
+                          name={
+                            <span role="heading" aria-level={3}>
+                              {t(sending ? 'sending' : 'unknownCreate')}
+                            </span>
+                          }
+                          sub={ownIntent ? <span lang="und">{ownIntent.label}</span> : t('memoryLost')}
+                        />
+                        {!sending && (
+                          <PLine>
+                            <span role="status">{t('unknownCreateBody')}</span>
+                          </PLine>
+                        )}
+                        {ownIntent?.purpose && (
+                          <PLine>
+                            <span lang="und">{ownIntent.purpose}</span>
+                          </PLine>
+                        )}
+                        <PLine>
+                          {t('request')}{' '}
+                          <span data-testid="subaccounts__ref" className="app-mono" lang="zxx">
+                            <ShortReference id={record.requestId} />
+                          </span>
+                        </PLine>
+                        <PLine>{t('referenceBoundary')}</PLine>
+                        <PLine>{t('lookup')}</PLine>
+                        <PFoot>
+                          <Key variant="quiet" onClick={reload}>
+                            {t('records')}
+                          </Key>
+                          <a className="app-link" href="/support">
+                            {t('support')}
+                          </a>
+                        </PFoot>
+                      </article>
+                    );
+                  })}
+                  {visibleReceipts.map((receipt) => (
+                    <article data-testid="subaccounts__request" key={receipt.record.requestId}>
+                      <Row
+                        name={
+                          <span role="heading" aria-level={3}>
+                            {t(receipt.result === 'refused' ? 'refused' : 'createdReceipt')}
+                          </span>
+                        }
+                        sub={<span lang="und">{receipt.original.label}</span>}
+                      />
+                      <PLine>
+                        <span role="status">{t(receipt.result === 'refused' ? 'refusedBody' : 'createdReceipt')}</span>
+                      </PLine>
+                      {receipt.original.purpose && (
+                        <PLine>
+                          <span lang="und">{receipt.original.purpose}</span>
+                        </PLine>
+                      )}
+                      {receipt.id && (
+                        <PLine>
+                          {t('target')}{' '}
+                          <span data-testid="subaccounts__ref" className="app-mono" lang="zxx">
+                            <ShortReference id={receipt.id} />
+                          </span>
+                        </PLine>
+                      )}
+                      <PLine>
+                        {t('request')}{' '}
+                        <span data-testid="subaccounts__ref" className="app-mono" lang="zxx">
+                          <ShortReference id={receipt.record.requestId} />
+                        </span>
+                      </PLine>
+                      {!receipt.answer.ok && (
+                        <div data-code={receipt.answer.code} className="app-pline">
+                          <RefusalSentence receipt={receipt} />
+                        </div>
+                      )}
+                      <PLine>{t('separate')}</PLine>
+                      {receipt.retained && (
+                        <>
+                          <PLine>
+                            <span role="status">{t('retained')}</span>
+                          </PLine>
+                          <PLine>{t('retainedBody')}</PLine>
+                          <PFoot>
+                            <Key variant="quiet" disabled={busy} onClick={() => void finalize(receipt)}>
+                              {t('finalize')}
+                            </Key>
+                            <a className="app-link" href="/support">
                               {t('support')}
                             </a>
-                          </div>
-                        </article>
-                      );
-                    })}
-                    {visibleReceipts.map((receipt) => (
-                      <article data-testid="subaccounts__request" key={receipt.record.requestId}>
-                        <h2>{t(receipt.result === 'refused' ? 'refused' : 'createdReceipt')}</h2>
-                        <p role="status">{t(receipt.result === 'refused' ? 'refusedBody' : 'createdReceipt')}</p>
-                        <strong lang="und">{receipt.original.label}</strong>
-                        {receipt.original.purpose && (
-                          <p lang="und" className="lt-hint">
-                            {receipt.original.purpose}
-                          </p>
-                        )}
-                        <dl>
-                          {receipt.id && (
-                            <div>
-                              <dt>{t('target')}</dt>
-                              <dd data-testid="subaccounts__ref" className="lt-mono" lang="zxx">
-                                <ShortReference id={receipt.id} />
-                              </dd>
-                            </div>
-                          )}
-                          <div>
-                            <dt>{t('request')}</dt>
-                            <dd data-testid="subaccounts__ref" className="lt-mono" lang="zxx">
-                              <ShortReference id={receipt.record.requestId} />
-                            </dd>
-                          </div>
-                        </dl>
-                        {!receipt.answer.ok && (
-                          <div data-code={receipt.answer.code}>
-                            <RefusalSentence receipt={receipt} />
-                          </div>
-                        )}
-                        <p className="lt-hint">{t('separate')}</p>
-                        {receipt.retained && (
-                          <>
-                            <p role="status">{t('retained')}</p>
-                            <p className="lt-hint">{t('retainedBody')}</p>
-                            <div className="lt-actions">
-                              <Button tone="secondary" disabled={busy} onClick={() => void finalize(receipt)}>
-                                {t('finalize')}
-                              </Button>
-                              <a className="lt-link" href="/support">
-                                {t('support')}
-                              </a>
-                            </div>
-                          </>
-                        )}
-                        {receipt.finalized && <p role="status">{t('finalized')}</p>}
-                      </article>
-                    ))}
-                  </section>
-                )}
-                {visibleReview && (
-                  <Sheet open title={t('createReview')} onClose={close}>
-                    <div lang={languageFor('title')}>
-                      <strong lang="und">{visibleReview.label}</strong>
-                      {visibleReview.purpose && (
-                        <p className="lt-hint" lang="und">
-                          {visibleReview.purpose}
-                        </p>
+                          </PFoot>
+                        </>
                       )}
-                      <dl>
-                        <div>
-                          <dt>{t('owner')}</dt>
-                          <dd data-testid="subaccounts__ref" className="lt-mono" lang="zxx">
-                            <ShortReference id={visibleReview.owner} />
-                          </dd>
-                        </div>
-                      </dl>
-                      <p className="lt-hint">{t('createConsequence')}</p>
-                      <p className="lt-hint">{t('createUnknownConsequence')}</p>
-                      <Button tone="primary" disabled={busy} onClick={() => void dispatch(visibleReview)}>
+                      {receipt.finalized && (
+                        <PLine>
+                          <span role="status">{t('finalized')}</span>
+                        </PLine>
+                      )}
+                    </article>
+                  ))}
+                </Panel>
+              )}
+              {visibleReview && (
+                <ReviewPane onClose={close}>
+                  <Sheet
+                    title={t('createReview')}
+                    onClose={close}
+                    test={false}
+                    foot={
+                      <Key variant="lime" disabled={busy} onClick={() => void dispatch(visibleReview)}>
                         {t('create')}
-                      </Button>
+                      </Key>
+                    }
+                  >
+                    <div lang={languageFor('title')}>
+                      <Row
+                        name={<strong lang="und">{visibleReview.label}</strong>}
+                        sub={visibleReview.purpose ? <span lang="und">{visibleReview.purpose}</span> : undefined}
+                      />
+                      <Row
+                        name={t('owner')}
+                        sub={
+                          <span data-testid="subaccounts__ref" className="app-mono" lang="zxx">
+                            <ShortReference id={visibleReview.owner} />
+                          </span>
+                        }
+                      />
+                      <PLine>{t('createConsequence')}</PLine>
+                      <PLine>{t('createUnknownConsequence')}</PLine>
                     </div>
                   </Sheet>
-                )}
-              </>
-            )}
-          </>
-        }
-      />
+                </ReviewPane>
+              )}
+            </Col>
+          )}
+          <Col span={12} on="phone">
+            <SignOut />
+          </Col>
+        </Grid>
+      </AppScope>
     </div>
   );
 }

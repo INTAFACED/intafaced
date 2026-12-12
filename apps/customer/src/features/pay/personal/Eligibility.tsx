@@ -12,7 +12,7 @@ type Check = ProcedureOutput<typeof P2P_ACCESS_ELIGIBILITY>['checks'][number];
 const MET_LOOK = 'lt-hint';
 const UNMET_LOOK = 'lt-refusal';
 
-function eligibilityReason(t: CopyT, check: Check): string {
+export function eligibilityReason(t: CopyT, check: Check): string {
   const { id, state, reason } = check;
   if (id === 'verification') {
     if (state === 'met') return t('reason_verified', { tier: reason.replace(/^tier\./, '') });

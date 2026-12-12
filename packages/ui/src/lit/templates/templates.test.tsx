@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { Bars } from '../components/b2-charts.js';
+import { Disclosure } from '../components/b2-basics.js';
 import { lit } from '../tokens.js';
 import { contrastRatio, deltaE2000, toHex } from '../colour.js';
 
@@ -126,5 +127,23 @@ describe('the desk on a computer leaves no empty slot beside a panel', () => {
         row.join(' '),
       ).toEqual([]);
     }
+  });
+});
+
+describe('sections that fold', () => {
+  const items = [
+    { value: 'a', title: 'Volume', body: <p>TEST volume body</p> },
+    { value: 'b', title: 'More insights', body: <p>TEST insights body</p> },
+  ];
+  it('draws each heading as a button, and only the open body, as a region named by its heading', () => {
+    const out = html(<Disclosure items={items} defaultOpen={['a']} />);
+    expect(out.match(/<button type="button"/g)).toHaveLength(2);
+    expect(out).toContain('aria-expanded="true"');
+    expect(out).toContain('aria-expanded="false"');
+    expect(out).toContain('role="region"');
+    expect(out).toContain('TEST volume body');
+    expect(out).not.toContain('TEST insights body');
+    const head = /<button type="button" class="lt-disclosure-toggle" id="([^"]+)" aria-expanded="true"/.exec(out)![1]!;
+    expect(out).toContain(`aria-labelledby="${head}"`);
   });
 });

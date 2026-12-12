@@ -1,0 +1,71 @@
+// @vitest-environment happy-dom
+import * as React from 'react';
+import { act } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { afterEach, describe, expect, it } from 'vitest';
+import * as app from '../index.js';
+
+type Cell = { on: boolean; locked?: boolean } | 'none';
+type Parts = { Matrix: React.ElementType };
+const parts: Partial<Parts> = { ...app };
+type MatrixProps = {
+  label: string;
+  channels: readonly { id: string; label: string }[];
+  rows: readonly { id: string; label: string; cells: Readonly<Record<string, Cell>> }[];
+  onChange: (row: string, channel: string, next: boolean) => void;
+};
+const Matrix = (p: MatrixProps) => React.createElement(parts.Matrix!, p);
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+let root: Root | null = null;
+let host: HTMLElement | null = null;
+
+function draw(el: React.ReactElement): HTMLElement {
+  host = document.createElement('div');
+  document.body.append(host);
+  root = createRoot(host);
+  act(() => root!.render(el));
+  return host;
+}
+
+afterEach(() => {
+  act(() => root?.unmount());
+  host?.remove();
+  root = null;
+  host = null;
+});
+
+const CHANNELS = [
+  { id: 'inbox', label: 'Inbox in the app' },
+  { id: 'sms', label: 'Text message' },
+];
+
+function Prefs() {
+  const [orders, setOrders] = React.useState<Record<string, Cell>>({ inbox: { on: true }, sms: { on: false } });
+  return (
+    <Matrix
+      label="What reaches you, by category"
+      channels={CHANNELS}
+      rows={[
+        { id: 'security', label: 'Security', cells: { inbox: { on: true, locked: true }, sms: { on: false } } },
+        { id: 'orders', label: 'Orders and trades', cells: orders },
+      ]}
+      onChange={(row, channel, next) => row === 'orders' && setOrders((c) => ({ ...c, [channel]: { on: next } }))}
+    />
+  );
+}
+
+describe('the account parts', () => {
+  // Catches: a matrix switch losing its "<category>, <channel>" name; J-wallet-02, J-pay-01 and J-identity-06-notices press switches by that exact name.
+  it('names each switch by its category and channel, and a locked cell is no switch at all', () => {
+    expect(parts.Matrix, 'the APP system exports Matrix').toBeTypeOf('function');
+    const el = draw(<Prefs />);
+    const names = [...el.querySelectorAll('[role="switch"]')].map((s) => s.getAttribute('aria-label'));
+    expect(names).toEqual(['Security, Text message', 'Orders and trades, Inbox in the app', 'Orders and trades, Text message']);
+    const sms = el.querySelector<HTMLButtonElement>('[aria-label="Orders and trades, Text message"]')!;
+    expect(sms.getAttribute('aria-checked')).toBe('false');
+    act(() => sms.click());
+    expect(sms.getAttribute('aria-checked')).toBe('true');
+  });
+});

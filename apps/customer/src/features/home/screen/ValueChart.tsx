@@ -1,15 +1,16 @@
-import { useMemo, useState, type ReactNode } from 'react';
-import { AreaChart, Skeleton } from '@intafaced/ui/lit/templates';
+import { useMemo, useState } from 'react';
+import { Chart, ChipGroup, Fail, Note } from '@intafaced/ui/app';
 import { useValueOverTime } from '../../money';
+import { usePreferences } from '../../../shared/preferences';
 import { commandCopy } from './command-copy';
-import { HIDDEN_MASK, Segmented } from '@intafaced/ui/lit';
-import { dec, fmtUsd } from './deps';
+import { dayTime } from './clock';
+import { dec } from './deps';
 
 const RANGES = [
   { key: '1D', hours: 24 },
   { key: '1W', hours: 24 * 7 },
   { key: '1M', hours: 24 * 30 },
-  { key: '1Y', hours: 24 * 365 },
+  { key: '3M', hours: 24 * 90 },
   { key: 'All', hours: 24 * 365 * 5 },
 ] as const;
 type RangeKey = (typeof RANGES)[number]['key'];
@@ -19,12 +20,7 @@ const fromOf = (hours: number) => new Date(Math.floor((Date.now() - hours * 3_60
 export function ValueRanges({ range, onRange }: { range: RangeKey; onRange: (range: RangeKey) => void }) {
   const { t } = commandCopy.useCopy();
   return (
-    <Segmented
-      label={t('Value range')}
-      options={RANGES.map((r) => ({ value: r.key, label: t(r.key) }))}
-      value={range}
-      onChange={(value) => onRange(value as RangeKey)}
-    />
+    <ChipGroup label={t('Value range')} options={RANGES.map((r) => ({ id: r.key, label: t(r.key) }))} chosen={range} onChoose={onRange} />
   );
 }
 
@@ -32,22 +28,24 @@ export function useValueRange() {
   return useState<RangeKey>('1D');
 }
 
-export function ValueChart({ range, hidden }: { range: RangeKey; hidden: boolean }) {
+export function ValueChart({ range }: { range: RangeKey }) {
   const { t } = commandCopy.useCopy();
+  const { timeZone } = usePreferences();
   const hours = RANGES.find((r) => r.key === range)!.hours;
   const from = useMemo(() => fromOf(hours), [hours]);
   const value = useValueOverTime({ from });
+  const label = t('Your value over time, {range}', { range: t(range) });
   if (value.status === 'loading')
     return (
-      <div className="hm-chart" aria-busy="true">
-        <Skeleton shape="chart" />
+      <div aria-busy="true" data-testid="home-value-loading">
+        <Chart data={{ kind: 'series', points: [] }} label={label} />
       </div>
     );
   if (value.status === 'error' || value.status === 'refused')
     return (
-      <ChartFrame testId="home-value-down">
-        <p>{t('Value chart down')}</p>
-      </ChartFrame>
+      <div data-testid="home-value-down">
+        <Fail name={t('Value chart down')} />
+      </div>
     );
   const all =
     value.status === 'ready' ? value.data.points.flatMap((p) => (p.valueUsd === null ? [] : [{ at: p.at, value: p.valueUsd }])) : [];
@@ -55,33 +53,13 @@ export function ValueChart({ range, hidden }: { range: RangeKey; hidden: boolean
   const points = start < 0 ? [] : all.slice(start);
   if (points.length < 2)
     return (
-      <ChartFrame testId="home-value-empty">
-        <p>{t('Value chart empty')}</p>
-      </ChartFrame>
+      <div data-testid="home-value-empty">
+        <Note name={t('Value chart empty')} />
+      </div>
     );
   return (
-    <div className="hm-chart" data-testid="home-value-chart">
-      <AreaChart
-        soft
-        live
-        grid
-        tone="ink"
-        marker={hidden ? HIDDEN_MASK : fmtUsd(points.at(-1)!.value)}
-        label={t('Your value over time, {range}', { range: t(range) })}
-        points={points}
-        asset="USD"
-      />
-    </div>
-  );
-}
-
-function ChartFrame({ testId, children }: { testId: string; children: ReactNode }) {
-  return (
-    <div className="hm-chart hm-chart-note" data-testid={testId}>
-      <svg className="hm-chart-flat" viewBox="0 0 600 200" preserveAspectRatio="none" aria-hidden="true">
-        <path d="M0,50 L600,50 M0,100 L600,100 M0,150 L600,150" vectorEffect="non-scaling-stroke" />
-      </svg>
-      {children}
+    <div data-testid="home-value-chart">
+      <Chart data={{ kind: 'series', points: points.map((p) => ({ value: p.value, at: dayTime(p.at, timeZone) ?? '' })) }} label={label} />
     </div>
   );
 }

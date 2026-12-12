@@ -58,10 +58,8 @@ import { DEPOSIT_CREDITED_BODY_KEY, DEPOSIT_CREDITED_KIND, DEPOSIT_CREDITED_TITL
 import type { CreateResult, NotifyService } from './notify-service.js';
 import type { Severity } from './store.js';
 
-export const QUANT_FILL_KIND = 'quant.fill';
+const QUANT_FILL_KIND = 'quant.fill';
 import { notifyEventConsumerCount } from './event-wiring-matrix.js';
-
-export { notifyEventConsumerCount };
 
 export interface PendingConsumer {
   readonly event: EventName;

@@ -322,7 +322,7 @@ test('page: All and Unread tabs, rows, Load more by cursor, empty Unread, 1440 a
   const api = await mock(page, { items: many });
   await page.goto('/notifications');
   await expect(title(page)).toHaveText('Notifications');
-  await expect(page.locator('[data-template="record-list"]')).toHaveCount(1);
+  await expect(page.locator('[data-room="notifications"][data-system="app"]')).toHaveCount(1);
   await expect(page.getByTestId('nf-row')).toHaveCount(20);
   expect(api.calls('notify.list')[0].input).toEqual({ limit: 20 });
   await expect(page.getByRole('tab', { name: 'All' })).toHaveAttribute('aria-selected', 'true');
@@ -366,7 +366,7 @@ test('page: empty inbox, error with Try again, and loading', async ({ page }) =>
   const api = await mock(page, { items: [], hold: true });
   await page.goto('/notifications');
   await expect(page.getByTestId('nf-card').locator('[data-kind="loading"]')).toBeVisible();
-  expect(await ghosts(page.getByTestId('nf-card')).count()).toBe(5);
+  expect(await page.getByTestId('nf-card').locator('[data-kind="loading"] .app-skel > li').count()).toBe(5);
   await shootBoth(page, 'page-loading');
   await api.release();
   await expect(page.getByText("You're all caught up.")).toBeVisible();

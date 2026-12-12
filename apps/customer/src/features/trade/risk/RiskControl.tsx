@@ -1,4 +1,3 @@
-// volt-room: /trade/risk
 import { useMemo, useState } from 'react';
 import type { Position } from '@intafaced/exchange-contract/schemas';
 import { Button, Checkbox } from '@intafaced/ui/lit';

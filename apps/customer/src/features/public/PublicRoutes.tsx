@@ -3,9 +3,7 @@ import { BrandLockup, BrandWordmark } from '@intafaced/ui/lit';
 import { useSession } from '../session';
 import { Page, EmptyState } from '../../shared/ui';
 import { AuthForm } from './AuthForm';
-import { CannotSignIn } from './CannotSignIn';
 import { ConfirmEmail } from './ConfirmEmail';
-import { RecoverAccount } from './RecoverAccount';
 import { FreezeConfirm } from './FreezeConfirm';
 import { AppealSignedOut } from './AppealSignedOut';
 import { Invitation } from './Invitation';
@@ -18,19 +16,18 @@ import { publicAuthContext, publicAuthHref } from './auth-context';
 import './public.css';
 import { publicCopy } from './public-copy';
 import { PasswordRecovery } from './PasswordRecovery';
+import { getBackInPart } from './GetBackInParts';
 import { NoticeRoom } from './notices/NoticeRoom';
 import { AboutPage } from './AboutPage';
 import { AppPage } from './AppPage';
 import { PartnerPage } from './PartnerPage';
 import { LabPage } from './LabPage';
-import { OfficialChannelsRoom } from './help/OfficialChannelsRoom';
-import { MulePolicyRoom } from './help/MulePolicyRoom';
+import { helpPart } from './help/help-part';
 import { FeesPage } from './FeesPage';
 import { MyTierPage } from './MyTierPage';
 import { RulebookRoom } from './rulebook/RulebookRoom';
 import { SecurityRoom } from './security/SecurityRoom';
-import { StatusRoom } from './status-room/StatusRoom';
-import { StatusSubscriptionPage } from './StatusSubscription';
+import { StatusRoom, statusRoomPart } from './status-room/StatusRoom';
 import { GuestChat, GuestNewRequest, GuestRequest, GuestVerify } from '../more';
 import { isHiddenPath } from '../../app/feature-registry';
 
@@ -94,10 +91,12 @@ export function PublicHeader({ path }: { path: string }) {
 }
 export function PublicRoutes({
   path,
+  search = '',
   SharedResult,
   framed = false,
 }: {
   path: string;
+  search?: string;
   SharedResult: ComponentType<{ path: string }>;
   framed?: boolean;
 }) {
@@ -111,10 +110,6 @@ export function PublicRoutes({
       <Body id={framed ? undefined : 'main'}>
         {path === '/confirm-email' ? (
           <ConfirmEmail />
-        ) : path === '/cannot-sign-in' ? (
-          <CannotSignIn />
-        ) : path === '/recover-account' ? (
-          <RecoverAccount />
         ) : path === '/freeze/confirm' ? (
           <FreezeConfirm />
         ) : path === '/appeal' ? (
@@ -123,26 +118,18 @@ export function PublicRoutes({
           <AuthForm register={false} />
         ) : path === '/invite' ? (
           <Invitation />
-        ) : path === '/help/official-channels' ? (
-          <OfficialChannelsRoom />
-        ) : path === '/help/mule-policy' ? (
-          <MulePolicyRoom />
         ) : path === '/help' || path === '/helpdetail' ? (
-          <Help />
+          <Help at={path === '/help' ? helpPart(search) : undefined} />
         ) : library ? (
           <HelpLibraryRoom at={library} />
         ) : path === '/findPwd' ? (
-          <PasswordRecovery />
-        ) : path === '/completePasswordReset' ? (
-          <PasswordRecovery linkCode={new URLSearchParams(window.location.search).get('code') ?? undefined} />
+          <PasswordRecovery at={getBackInPart(search)} linkCode={new URLSearchParams(search).get('code') ?? undefined} />
         ) : path === '/about-us' ? (
           <AboutPage />
         ) : path === '/developers' || path.startsWith('/developers/') ? (
-          <DevelopersRoutes path={path} />
+          <DevelopersRoutes path={path} search={search} />
         ) : path === '/status' ? (
-          <StatusRoom />
-        ) : path === '/status/confirm' || path === '/status/manage' || path === '/status/unsubscribe' ? (
-          <StatusSubscriptionPage mode={path.slice('/status/'.length) as 'confirm' | 'manage' | 'unsubscribe'} />
+          <StatusRoom at={statusRoomPart(search)} />
         ) : path === '/support/guest/verify' ? (
           <GuestVerify />
         ) : path === '/support/guest/request' ? (

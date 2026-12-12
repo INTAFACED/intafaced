@@ -19,7 +19,7 @@ export interface FeePort {
   fee(symbol: string): Promise<{ readonly version: string; readonly makerBps: number; readonly takerBps: number }>;
 }
 
-export const HISTORY_BARS_BACK = 720;
+const HISTORY_BARS_BACK = 720;
 
 const price = z.string().regex(/^\d+(\.\d{1,18})?$/);
 const candleRow = z.tuple([z.number().int(), price, price, price, price, z.string()]);

@@ -4,10 +4,6 @@ import { Icon } from './icon.js';
 export type Trend = 'gain' | 'loss' | 'flat';
 const trendClass = (t: Trend | undefined) => (t === 'gain' ? ' app-gain' : t === 'loss' ? ' app-down' : '');
 
-/**
- * A row: 52 for one line, 60 for two, 64 for a card. A gain is lime and a loss the down colour; nothing else in a
- * row is coloured. With neither an address nor a press it is a plain line, not greyed.
- */
 export function Row({
   lead,
   name,
@@ -22,6 +18,9 @@ export function Row({
   onPress,
   chevron = false,
   masked = false,
+  testId,
+  unread = false,
+  label,
 }: {
   lead?: ReactNode;
   name: ReactNode;
@@ -36,7 +35,11 @@ export function Row({
   onPress?: () => void;
   chevron?: boolean;
   masked?: boolean;
+  testId?: string;
+  unread?: boolean;
+  label?: string;
 }) {
+  const marks = { 'data-testid': testId, 'data-unread': unread || undefined, 'aria-label': href || onPress ? label : undefined };
   const plain = !href && !onPress;
   const cls = `app-row${size === 'one' ? ' app-row--one' : size === 'card' ? ' app-row--card' : ''}${plain ? ' app-row--plain' : ''}`;
   const inside = (
@@ -62,20 +65,23 @@ export function Row({
   );
   if (href)
     return (
-      <a className={cls} href={href}>
+      <a {...marks} className={cls} href={href} onClick={onPress}>
         {inside}
       </a>
     );
   if (onPress)
     return (
-      <button type="button" className={cls} onClick={onPress}>
+      <button {...marks} type="button" className={cls} onClick={onPress}>
         {inside}
       </button>
     );
-  return <div className={cls}>{inside}</div>;
+  return (
+    <div {...marks} className={cls}>
+      {inside}
+    </div>
+  );
 }
 
-/** Rows divided by hairlines. */
 export function Rows({ children, label }: { children: ReactNode; label?: string }) {
   return (
     <ul className="app-rows" aria-label={label}>
@@ -84,8 +90,8 @@ export function Rows({ children, label }: { children: ReactNode; label?: string 
   );
 }
 
-/** A small line chart in a row, in the gain or down colour by its trend. */
-export function Sparkline({ points, trend }: { points: readonly number[]; trend: Trend }) {
+export function Sparkline({ points: drawn, trend }: { points: readonly (number | string)[]; trend: Trend }) {
+  const points = drawn.map(Number);
   const lo = Math.min(...points);
   const hi = Math.max(...points);
   const at = (n: number) => String(Math.round(n * 10) / 10);

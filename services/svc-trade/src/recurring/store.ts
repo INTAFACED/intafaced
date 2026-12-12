@@ -2,7 +2,7 @@ import { formatAmount, parseAmount, type Amount } from '@intafaced/ledger-client
 import type { Sql } from 'postgres';
 import { z } from 'zod';
 
-export type RecurringStatus = 'signing' | 'active' | 'suspended_insufficient_funds' | 'completed' | 'terminated';
+export type RecurringStatus = 'signing' | 'active' | 'suspended_insufficient_funds' | 'paused' | 'completed' | 'terminated';
 export type RecurringFrequency = 'hourly' | 'daily' | 'weekly';
 export type SlotOutcome = 'pending' | 'bought' | 'skipped_insufficient_funds' | 'skipped_not_permitted';
 export type OrderStatus = 'open' | 'filled' | 'partial' | 'cancelled' | 'refused' | 'skipped_price_range';
@@ -196,7 +196,7 @@ export class InMemoryRecurringStore implements RecurringStore {
   }
 }
 
-const STATUS = z.enum(['signing', 'active', 'suspended_insufficient_funds', 'completed', 'terminated']);
+const STATUS = z.enum(['signing', 'active', 'suspended_insufficient_funds', 'paused', 'completed', 'terminated']);
 const BASKET = z.array(
   z.object({
     symbol: z.string(),
