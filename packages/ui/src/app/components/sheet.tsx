@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, type ReactNode } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, type ReactNode } from 'react';
 import { amountText, scaled, typeKey, type PadKey } from '../amount.js';
 import { ChipGroup } from './chip-group.js';
 import { Seg } from './controls.js';
@@ -6,6 +6,21 @@ import { Icon, type IconName } from './icon.js';
 import { Key } from './key.js';
 import { Row, Rows } from './row.js';
 import { Tag } from './status-word.js';
+
+let sheetsOpen = 0;
+
+/** The page knows a sheet is over it by a mark on its root: a `:has()` there is judged again on every change below it. */
+function useMarkedPage() {
+  useLayoutEffect(() => {
+    const root = document.documentElement;
+    sheetsOpen += 1;
+    root.dataset.appSheet = 'open';
+    return () => {
+      sheetsOpen -= 1;
+      if (sheetsOpen === 0) delete root.dataset.appSheet;
+    };
+  }, []);
+}
 
 export function Sheet({
   title,
@@ -23,6 +38,7 @@ export function Sheet({
   test?: boolean;
 }) {
   const head = useId();
+  useMarkedPage();
   return (
     <>
       <div className="app-veil" data-layer="sheet" aria-hidden="true" onClick={onClose} />

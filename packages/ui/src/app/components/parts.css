@@ -563,11 +563,11 @@
   background: var(--app-row-hover);
 }
 /* under a sheet, the sheet's key is the screen's one lime key */
-:is(.app-shell--sheet-open, .app-shell:has(.app-veil)) .app-key--lime:not(.app-sheet .app-key--lime) {
+:is(.app-shell--sheet-open, [data-app-sheet='open']) .app-key--lime:not(.app-sheet .app-key--lime) {
   background: var(--app-e2);
   color: var(--app-text-1);
 }
-:is(.app-shell--sheet-open, .app-shell:has(.app-veil)) .app-tabbar {
+:is(.app-shell--sheet-open, [data-app-sheet='open']) .app-tabbar {
   display: none;
 }
 
@@ -692,7 +692,7 @@
 .app-act--lime:hover .app-act__disc {
   background: var(--app-key-hover);
 }
-:is(.app-shell--sheet-open, .app-shell:has(.app-veil)) .app-act--lime .app-act__disc {
+:is(.app-shell--sheet-open, [data-app-sheet='open']) .app-act--lime .app-act__disc {
   background: var(--app-e2);
   color: var(--app-text-1);
 }
@@ -963,7 +963,7 @@
 }
 
 /* ── sheets: Move money, and its receipt ── */
-html:has(.app-veil) {
+html[data-app-sheet='open'] {
   overflow: hidden;
 }
 .app-veil {
@@ -1223,7 +1223,7 @@ html:has(.app-veil) {
   block-size: calc(var(--app-done-mark) / 2);
   stroke-width: 2;
 }
-.app-box:has(> .app-lines) + .app-door {
+.app-receipt ~ .app-door {
   justify-self: center;
   margin-block-start: 0;
 }

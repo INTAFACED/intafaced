@@ -386,12 +386,12 @@
 
 /* ── a sheet with no keypad is as tall as what it holds, its foot under the last line ── */
 @media (max-width: 1023.98px) {
+  .app-veil + .app-sheet {
+    inset-block-start: max(var(--app-sp-6), 100% - var(--app-sheet-tallest));
+  }
   .app-sheet:not(:has(.app-pad, .app-receipt)) {
     inset-block-start: auto;
     max-block-size: calc(100% - var(--app-sp-6));
-  }
-  .app-veil + .app-sheet:has(.app-pad, .app-receipt) {
-    inset-block-start: max(var(--app-sp-6), 100% - var(--app-sheet-tallest));
   }
   .app-grid .app-stack--col {
     display: contents;
