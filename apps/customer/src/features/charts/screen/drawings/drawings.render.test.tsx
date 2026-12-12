@@ -167,14 +167,14 @@ describe('drawings on the workbench chart', () => {
   });
 
   // Catches: a magnet snap storing the bar's price as the feed writes it ("100.5") instead of at the tick ("100.50"), so the
-  // object tree shows another number than every other point (#15442); types see one Decimal string either way.
+  // object tree shows another number than every other point; types see one Decimal string either way.
   it('stores a magnet-snapped point at the tick, not as the feed writes the bar price (#15442)', async () => {
     const fake = fakeHost();
     const feed = bars.map((bar) => ({ ...bar, o: '90', h: '110', l: '80', c: '100.5' }));
     await mount(fake.host, { ...baseOptions(), snap: { on: true, keep: () => {} } }, feed);
     await press('Horizontal line');
-    // The close is drawn at y 199; three pixels above it the pointer reads 102.00, and the magnet takes the close.
-    await clickChart(fake.handlers, 105, 196, 'mouse');
+    const threePixelsAboveTheClose = 196;
+    await clickChart(fake.handlers, 105, threePixelsAboveTheClose, 'mouse');
     expect(api?.drawings[0]!.points[0]!.price).toBe('100.50');
   });
 });

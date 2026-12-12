@@ -343,7 +343,6 @@ export function useDrawings(host: ChartHost | null, bars: readonly Candle[], opt
     if (price === null) return { refused: 'bad-tick' };
     if (L.magnet && L.sensitivity !== null && (box?.index ?? 0) === 0) {
       const snapped = magnetSnap(barPrices(bar), localY, (p) => h.main.priceToCoordinate(chartValue(p)), L.sensitivity);
-      // A bar's price comes as the feed writes it ("65118.6"); it is stored at the tick like every other point (#15442).
       const atTick = snapped === null ? null : roundToTick(snapped, L.tickSize);
       if (atTick !== null) price = atTick;
     }
