@@ -1036,9 +1036,6 @@
     },
     "public-password-recovery": {
       "es,fr": [
-        "apiKeys",
-        "apiKeysValue",
-        "cannotSignIn",
         "limitLine",
         "mailOff",
         "notice",

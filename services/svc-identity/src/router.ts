@@ -168,6 +168,7 @@ import {
   IDENTITY_AUTH_LOGIN_CODE_RESEND,
   IDENTITY_AUTH_CONFIRM_EMAIL,
   IDENTITY_AUTH_REQUEST_HANDLE_RECOVERY,
+  IDENTITY_AUTH_DEAD_LINK,
   IDENTITY_AUTH_PASSWORD_RESET_LIMITS,
   IDENTITY_AUTH_REQUEST_PASSWORD_RESET,
   IDENTITY_AUTH_COMPLETE_PASSWORD_RESET,
@@ -1814,8 +1815,13 @@ export function createIdentityRouter(
         IDENTITY_AUTH_COMPLETE_PASSWORD_RESET,
         async ({ input }) => {
           try {
-            await auth.completePasswordReset(input);
-            return { ok: true as const };
+            const done = await auth.completePasswordReset(input);
+            return {
+              ok: true as const,
+              sessionsEnded: done.sessionsRevoked,
+              noticeTo: done.noticeTo,
+              changedAt: done.changedAt.toISOString(),
+            };
           } catch (err) {
             throw toTrpcError(err);
           }
@@ -1850,6 +1856,15 @@ export function createIdentityRouter(
           } catch (err) {
             throw toTrpcError(err);
           }
+        },
+        kycProfileRefusal,
+      ),
+
+      deadLink: mountRecord(
+        IDENTITY_AUTH_DEAD_LINK,
+        async ({ ctx, input }) => {
+          const facts = await auth.deadLink({ ...input, userId: ctx.principal?.userId });
+          return { ...facts, sentAt: facts.sentAt?.toISOString() ?? null };
         },
         kycProfileRefusal,
       ),
