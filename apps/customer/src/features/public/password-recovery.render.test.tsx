@@ -48,6 +48,7 @@ describe('/findPwd', () => {
 });
 
 describe('/findPwd on the app design system (#15110)', () => {
+  // Catches: /findPwd falling back to the old kit, or its fields losing their form names so the reset posts empty; the journeys read labels, not the scope or the name attribute FormData needs.
   it('draws the reset as an app panel with its three-step track, one lime key, and fields that keep their form names', () => {
     const page = html(<PasswordRecovery />);
     expect(page).toContain('data-system="app"');
