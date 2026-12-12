@@ -681,6 +681,20 @@
   flex-wrap: wrap;
   gap: var(--app-sp-2);
 }
+.app-tools:has(.app-agenthero) .app-row:has(.app-row__sub) {
+  padding-block: var(--app-sp-2);
+}
+.app-tools:has(.app-agenthero) .app-figs dt {
+  white-space: normal;
+}
+.app-tools:has(.app-agenthero) .app-figs > div {
+  align-content: end;
+}
+.app-agentrules {
+  display: grid;
+  gap: var(--app-sp-3);
+  padding: var(--app-sp-1) var(--app-pad) var(--app-sp-3);
+}
 .app-agentsort {
   display: flex;
   align-items: center;
@@ -949,8 +963,17 @@ dialog.app-sheet .app-sheet__body > p {
 }
 @media (min-width: 1024px) {
   .app-agenthero {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr) auto;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr) auto;
     align-items: center;
+  }
+  .app-agenthero .app-figs[data-count='4'] {
+    --app-n: 4;
+  }
+  .app-agenttable .app-table :is(th, td):not(:first-child) {
+    padding-inline-start: var(--app-sp-2);
+  }
+  .app-agenttable .app-table :is(th, td):not(:last-child) {
+    padding-inline-end: var(--app-sp-2);
   }
   .app-agenthero > .app-balance {
     padding: var(--app-pad);
@@ -962,7 +985,7 @@ dialog.app-sheet .app-sheet__body > p {
     display: grid;
     align-items: center;
     align-self: stretch;
-    inline-size: 312px;
+    inline-size: 416px;
     border-inline-start: var(--app-hairline) solid var(--app-line);
   }
 }

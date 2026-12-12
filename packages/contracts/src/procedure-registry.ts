@@ -375,6 +375,7 @@ import {
   AGENTS_OWN_SAVE,
   AGENTS_OWN_GET,
   AGENTS_OWN_STATUS,
+  AGENTS_OWN_PAUSE,
   AGENTS_OWN_LIMITS_GET,
   AGENTS_OWN_LIMITS_SET,
   AGENTS_OWN_USAGE_LIMITS_GET,
@@ -2393,6 +2394,7 @@ import {
   PROTOCOL_VENUE_WALLET_CHECK,
   PROTOCOL_VENUE_WALLET_SCREEN,
   PROTOCOL_EMBEDDED_WALLET_STATUS,
+  PROTOCOL_EMBEDDED_WALLET_READ,
   PROTOCOL_EMBEDDED_WALLET_CREATE,
   PROTOCOL_EMBEDDED_WALLET_OUTCOME,
   PROTOCOL_EMBEDDED_WALLET_SPEND,
@@ -2879,6 +2881,8 @@ import {
   TRADE_OTC_DESK_STATUS,
 } from './trade-otc-procedures.js';
 
+import { OWN_AGENTS_RESULTS, OWN_AGENTS_PLAN_SAVE, OWN_AGENTS_PLAN_START, OWN_AGENTS_PLAN_STOP } from './trade-own-agents-procedures.js';
+
 import { PROFIT_LOCK_GET, PROFIT_LOCK_SET, PROFIT_LOCK_DECLINE } from './trade-profit-lock-procedures.js';
 
 import {
@@ -3284,6 +3288,7 @@ const part_agents_own_procedures: readonly ProcedureRecord[] = [
   AGENTS_OWN_SAVE,
   AGENTS_OWN_GET,
   AGENTS_OWN_STATUS,
+  AGENTS_OWN_PAUSE,
   AGENTS_OWN_LIMITS_GET,
   AGENTS_OWN_LIMITS_SET,
   AGENTS_OWN_USAGE_LIMITS_GET,
@@ -5420,6 +5425,7 @@ const part_protocol_wallet_procedures: readonly ProcedureRecord[] = [
   PROTOCOL_VENUE_WALLET_CHECK,
   PROTOCOL_VENUE_WALLET_SCREEN,
   PROTOCOL_EMBEDDED_WALLET_STATUS,
+  PROTOCOL_EMBEDDED_WALLET_READ,
   PROTOCOL_EMBEDDED_WALLET_CREATE,
   PROTOCOL_EMBEDDED_WALLET_OUTCOME,
   PROTOCOL_EMBEDDED_WALLET_SPEND,
@@ -5915,6 +5921,13 @@ const part_trade_otc_procedures: readonly ProcedureRecord[] = [
   TRADE_OTC_DESK_STATUS,
 ];
 
+const part_trade_own_agents_procedures: readonly ProcedureRecord[] = [
+  OWN_AGENTS_RESULTS,
+  OWN_AGENTS_PLAN_SAVE,
+  OWN_AGENTS_PLAN_START,
+  OWN_AGENTS_PLAN_STOP,
+];
+
 const part_trade_profit_lock_procedures: readonly ProcedureRecord[] = [PROFIT_LOCK_GET, PROFIT_LOCK_SET, PROFIT_LOCK_DECLINE];
 
 const part_trade_recurring_procedures: readonly ProcedureRecord[] = [
@@ -6351,6 +6364,7 @@ export const CONTRACT_PROCEDURES: readonly ProcedureRecord[] = [
   ...part_trade_options_procedures,
   ...part_trade_options_volume_procedures,
   ...part_trade_otc_procedures,
+  ...part_trade_own_agents_procedures,
   ...part_trade_profit_lock_procedures,
   ...part_trade_recurring_procedures,
   ...part_trade_rfq_procedures,
