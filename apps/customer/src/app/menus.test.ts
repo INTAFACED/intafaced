@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { APP_LINKS } from './app-links';
 import { searchRooms } from './navigation';
 
-describe('the Trade rooms the Trade dropdown listed', () => {
+describe('the Trade rooms the Trade dropdown listed, changed with the spine (project-state decision PR #4815)', () => {
   it('finds Markets, the workspace, Buy and sell, Convert, Orders, Positions and Journal, each its own room, from the header search', () => {
     const found = (words: string) => searchRooms(words, 'Personal').map((room) => room.path);
     expect(found('markets')).toContain('/trade');
