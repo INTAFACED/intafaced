@@ -116,8 +116,6 @@ const messages = {
   'Log in': 'Log in',
   'Sign up': 'Sign up',
   Layout: 'Layout',
-  Simple: 'Simple',
-  Pro: 'Pro',
   'Hidden from customers: {reason}': 'Hidden from customers: {reason}',
   'Waits for: {reason}': 'Waits for: {reason}',
   '{page} ({address}) is not offered in this beta, so this page opened instead.':

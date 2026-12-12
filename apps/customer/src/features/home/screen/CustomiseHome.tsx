@@ -4,18 +4,13 @@ import { Button, Checkbox } from '@intafaced/ui/lit';
 import { Sheet } from '@intafaced/ui/lit/templates';
 import { homeCopy } from './copy';
 import type { HomeLayout, SaveOutcome } from './tiles-data';
-import { HOME_TILES, canMove, isHidden, moved, orderedTiles, withHidden, type HomeTileId } from './tiles';
+import { canMove, isHidden, moved, orderedTiles, withHidden, type HomeTileId } from './tiles';
 
 const TILE_NAME = {
   started: 'Tile started',
   work: 'Tile work',
-  holdings: 'Tile holdings',
   activity: 'Tile activity',
   markets: 'Tile markets',
-  movers: 'Tile movers',
-  learn: 'Tile learn',
-  'your-crypto': 'Tile your-crypto',
-  watchlist: 'Tile watchlist',
 } as const satisfies Record<HomeTileId, string>;
 
 const OUTCOME = {
@@ -25,12 +20,12 @@ const OUTCOME = {
   'not-saved': 'Layout not saved',
 } as const satisfies Record<SaveOutcome, string>;
 
-export function CustomiseHome({ home, mode }: { home: HomeLayout; mode: 'simple' | 'pro' }) {
+export function CustomiseHome({ home }: { home: HomeLayout }) {
   const { t } = homeCopy.useCopy();
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [outcome, setOutcome] = useState<SaveOutcome | null>(null);
-  const order = orderedTiles(home.layout, mode);
+  const order = orderedTiles(home.layout);
   const disabled = busy || home.loading;
 
   const store = async (next: Parameters<HomeLayout['save']>[0]) => {
@@ -58,7 +53,6 @@ export function CustomiseHome({ home, mode }: { home: HomeLayout; mode: 'simple'
             {order.map((id) => {
               const name = t(TILE_NAME[id]);
               const hidden = isHidden(home.layout, id);
-              const drawn = HOME_TILES.find((tile) => tile.id === id)?.pro !== false || mode === 'simple';
               return (
                 <li key={id} data-tile={id} data-hidden={hidden}>
                   <Checkbox
@@ -68,31 +62,32 @@ export function CustomiseHome({ home, mode }: { home: HomeLayout; mode: 'simple'
                     onCheckedChange={(checked) => void store(withHidden(home.layout, id, !checked))}
                   >
                     {name}
-                    {hidden ? <small>{t('Tile hidden')}</small> : drawn ? null : <small>{t('Tile simple only')}</small>}
+                    {hidden ? <small>{t('Tile hidden')}</small> : null}
                   </Checkbox>
-                  <span className="lt-actions">
-                    <Button
-                      tone="quiet"
-                      disabled={disabled || !canMove(home.layout, id, -1, mode)}
-                      aria-label={t('Move up', { tile: name })}
-                      onClick={() => void store(moved(home.layout, id, -1, mode))}
-                    >
-                      <ArrowUp size={14} aria-hidden="true" />
-                    </Button>
-                    <Button
-                      tone="quiet"
-                      disabled={disabled || !canMove(home.layout, id, 1, mode)}
-                      aria-label={t('Move down', { tile: name })}
-                      onClick={() => void store(moved(home.layout, id, 1, mode))}
-                    >
-                      <ArrowDown size={14} aria-hidden="true" />
-                    </Button>
-                  </span>
+                  {id === 'started' ? null : (
+                    <span className="lt-actions">
+                      <Button
+                        tone="quiet"
+                        disabled={disabled || !canMove(home.layout, id, -1)}
+                        aria-label={t('Move up', { tile: name })}
+                        onClick={() => void store(moved(home.layout, id, -1))}
+                      >
+                        <ArrowUp size={14} aria-hidden="true" />
+                      </Button>
+                      <Button
+                        tone="quiet"
+                        disabled={disabled || !canMove(home.layout, id, 1)}
+                        aria-label={t('Move down', { tile: name })}
+                        onClick={() => void store(moved(home.layout, id, 1))}
+                      >
+                        <ArrowDown size={14} aria-hidden="true" />
+                      </Button>
+                    </span>
+                  )}
                 </li>
               );
             })}
           </ul>
-          <p className="lt-hint">{t('Customise shared order')}</p>
           <p className="lt-hint">{t('Customise default unset')}</p>
           {outcome ? (
             <p className="lt-hint" role="status" data-outcome={outcome}>

@@ -137,8 +137,11 @@ test('layout c on the settings pages: docked panel with header bar, 13.75rem rai
   await expect(page.getByTestId('acct-nav').locator('a[aria-current="page"]')).toHaveText('Security');
   await links.nth(4).click();
   await expect(page.getByRole('heading', { level: 1, name: 'Display' })).toBeVisible();
-  await expect(page.getByTestId('acct-nav').locator('a[aria-current="page"]')).toHaveText('Display');
+  await expect(page.getByTestId('acct-nav'), 'a page in the app system has no settings frame, project-state decision PR #4818').toHaveCount(
+    0,
+  );
   expect(await noOverflow(page)).toBe(true);
+  await open(page, '/uc/safe');
   await links.nth(0).click();
   await expect(page.getByRole('heading', { level: 1, name: 'Account' })).toBeVisible();
   await expect(page.getByTestId('acct-nav').getByRole('link', { name: 'Trading permissions', exact: true })).toHaveAttribute(
@@ -464,7 +467,7 @@ test('display: dark only, the general choices save to this device, no internal w
   const errors = watch(page);
   await mock(page);
   await open(page, '/view');
-  const body = page.getByTestId('acct-body');
+  const body = page.getByTestId('acct');
   await expect(body.getByRole('heading', { level: 1, name: 'Display' })).toBeVisible();
   await expect(body.getByLabel('Theme')).toHaveCount(0);
   await expect(body).not.toContainText('Light');
@@ -473,22 +476,21 @@ test('display: dark only, the general choices save to this device, no internal w
   expect(await body.getByRole('combobox', { name: 'Language', exact: true }).locator('option').count()).toBeLessThanOrEqual(4);
   const language = body.getByRole('combobox', { name: 'Language', exact: true });
   const upColour = body.getByRole('combobox', { name: 'Up colour', exact: true });
-  const mode = body.getByRole('group', { name: 'Default view', exact: true });
   const hide = body.getByRole('checkbox', { name: 'Hide balance values', exact: true });
   const currency = body.getByRole('combobox', { name: 'Display currency', exact: true });
   const zone = body.getByRole('combobox', { name: 'Time zone', exact: true });
-  for (const control of [language, upColour, mode, hide, currency, zone]) await expect(control).toBeVisible();
+  for (const control of [language, upColour, hide, currency, zone]) await expect(control).toBeVisible();
+  await expect(body.getByRole('group', { name: 'Default view', exact: true })).toHaveCount(0);
   await upColour.selectOption('red');
-  await mode.getByRole('button', { name: 'Pro', exact: true }).click();
   await hide.check();
   await zone.selectOption('UTC+8');
   const saved = JSON.parse(await page.evaluate((key) => localStorage.getItem(key), preferenceKey));
-  expect(saved).toMatchObject({ upColor: 'red', layoutMode: 'pro', hideBalances: true, timeZone: 'UTC+8', theme: 'dark' });
+  expect(saved).toMatchObject({ upColor: 'red', hideBalances: true, timeZone: 'UTC+8', theme: 'dark' });
   expect(await body.innerText()).not.toMatch(forbidden);
   await shootBoth(page, 'display-loaded');
   await body.getByRole('button', { name: 'Restore defaults' }).click();
   const restored = JSON.parse(await page.evaluate((key) => localStorage.getItem(key), preferenceKey));
-  expect(restored).toMatchObject({ upColor: 'green', layoutMode: 'simple', hideBalances: false, theme: 'dark' });
+  expect(restored).toMatchObject({ upColor: 'green', hideBalances: false, theme: 'dark' });
   expect(errors).toEqual([]);
 });
 

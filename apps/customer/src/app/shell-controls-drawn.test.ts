@@ -19,7 +19,7 @@ beforeAll(() => void vi.useFakeTimers({ toFake: ['Date'] }));
 afterAll(() => void vi.useRealTimers());
 
 describe('the shell draws its controls whatever the feature registry says', () => {
-  it('draws the bell, the Simple/Pro switch and the account menu, and the menu holds the switch too', { timeout: 120_000 }, async () => {
+  it('draws the bell and the account menu, the menu opens, and neither offers a Simple or Pro layout', { timeout: 120_000 }, async () => {
     const page = document.createElement('div');
     const html = await renderPart({
       name: '/more',
@@ -32,12 +32,12 @@ describe('the shell draws its controls whatever the feature registry says', () =
     const bar = page.querySelector('[data-testid="tb-right"]');
     expect(bar, 'the top bar is drawn').not.toBeNull();
     expect(bar!.querySelector('[data-testid="tb-bell"]'), 'the bell').not.toBeNull();
-    expect(bar!.querySelector('.tb-mode [aria-label="Simple or Pro layout"]'), 'the Simple/Pro switch').not.toBeNull();
     expect(bar!.querySelector('button[aria-label="Account menu"]'), 'the account menu').not.toBeNull();
     const opened = document.createElement('div');
     opened.innerHTML = html;
     const menu = opened.querySelector('.tb-account-menu');
     expect(menu, 'the account menu opens').not.toBeNull();
-    expect(menu!.querySelector('.tb-account-mode [aria-label="Simple or Pro layout"]'), 'the Simple/Pro switch in the menu').not.toBeNull();
+    expect(bar!.querySelector('[aria-label="Simple or Pro layout"]'), 'no layout switch in the bar').toBeNull();
+    expect(menu!.querySelector('[aria-label="Simple or Pro layout"]'), 'no layout switch in the menu').toBeNull();
   });
 });

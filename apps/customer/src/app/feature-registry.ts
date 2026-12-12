@@ -719,15 +719,6 @@ export const features: readonly Feature[] = [
     checked:
       '2026-10-14, local stack: svc-identity runs WEBAUTHN_ENABLED=true with relying-party ID localhost (tooling/scripts/local-test-stack.mjs), open the app on http://localhost:3210; the founder tests the Touch ID enrolment there.',
   },
-  {
-    id: 'pro-mode-switch',
-    label: 'Simple / Pro switch',
-    paths: [],
-    status: 'live',
-    reason: 'Pro screens landed in M2',
-    unlock: 'already live',
-    tab: 'home',
-  },
 ];
 
 export function featureById(id: string): Feature | undefined {

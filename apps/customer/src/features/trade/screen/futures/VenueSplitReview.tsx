@@ -39,7 +39,7 @@ export interface SplitReviewData {
   orders: OrderIntent[];
   previews: AsOf<VenuePreview>[];
   priceCorrected: { asked: string; applied: string } | null;
-  tier: ProjectedVenueTier | null;
+  tier: ProjectedVenueTier | 'unread' | null;
 }
 
 export function VenueSplitReview({
@@ -100,6 +100,7 @@ export function VenueSplitReview({
   const perp = first.value.perpetual;
   const holds = useOpeningHolds({
     symbol: market.symbol,
+    venue: status.venue.displayName,
     reduceOnly: data.orders[0]!.reduceOnly,
     tier: data.tier,
     leverageBps: perp?.leverageBps ?? null,
@@ -214,7 +215,7 @@ export function VenueSplitReview({
               )}
             </dd>
           </div>
-          {data.tier ? (
+          {data.tier && data.tier !== 'unread' ? (
             <div>
               <dt>{t('Margin tier')}</dt>
               <dd data-line="margin-tier">
