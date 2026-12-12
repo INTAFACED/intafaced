@@ -527,7 +527,7 @@
 .hm-axis {
   position: absolute;
   inset-inline-end: var(--app-pad);
-  inset-block: 0 30px;
+  inset-block: 0 calc(1lh + var(--app-sp-2));
   display: grid;
   align-content: space-between;
   padding-block: var(--app-sp-2);
@@ -540,7 +540,7 @@
   display: flex;
   justify-content: space-between;
   padding-block-start: var(--app-sp-2);
-  padding-inline: var(--app-pad) calc(72px + var(--app-pad));
+  padding-inline: var(--app-pad) calc(72px + var(--app-pad)); /* look-drift-allow: the kit chart's own 72px price gutter (parts-shared.css) */
   font-size: var(--app-t-label);
   color: var(--app-text-3);
 }
