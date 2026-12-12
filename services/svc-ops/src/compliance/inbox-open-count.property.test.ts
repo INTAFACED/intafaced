@@ -64,7 +64,7 @@ const caseState = fc.record({
   createdAt: fc.constantFrom(...TIMES),
 });
 
-describe('compliance inbox openCount, as a property', () => {
+describe('compliance inbox openCount, as a property (#10174)', () => {
   // Catches: an inbox's openCount computed with a different filter than the case list it opens (the inbox says 3 open,
   // the list shows 2); the example cases check a few fixed filters and miss the filter and case mixes a property
   // generates.

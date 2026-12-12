@@ -195,7 +195,21 @@ test(`${J} #4 switching back returns the last Exchange room; a device with no hi
   await expectExchange(page);
   await page.context().close();
 
-  // A device with no history (here signed out, so nothing was opened before): Exchange opens the start page.
+  // Signed in on a device that remembers no room (the two kept addresses are cleared, as on a first visit): Exchange
+  // opens the start page, which for a signed-in person is Home, not the room another device left.
+  const first = await device(browser);
+  await first.goto('/chain');
+  await expectWeb3(first);
+  await first.evaluate(() => ['if.shell.exchange', 'if.shell.web3'].forEach((key) => localStorage.removeItem(key)));
+  await first.reload();
+  await expectWeb3(first);
+  await expect(switcher(first).getByRole('link', { name: 'Exchange', exact: true })).toHaveAttribute('href', '/');
+  await switcher(first).getByRole('link', { name: 'Exchange', exact: true }).click();
+  await expect(first).toHaveURL(/\/home$/);
+  await expectExchange(first);
+  await first.context().close();
+
+  // Signed out, with nothing opened before: Exchange opens the start page too, which is the public desk.
   const context = await browser.newContext({ baseURL: ORIGIN, viewport: { width: 1440, height: 900 } });
   const fresh = await context.newPage();
   await fresh.goto('/chain');

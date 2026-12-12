@@ -74,7 +74,7 @@ async function operatorSees(method: 'GET' | 'POST', reply: () => Response) {
 
 const typedCode = fc.stringMatching(/^[a-z]{2,8}\.[a-z_]{2,16}$/).filter((c) => c !== 'pay.not_built' && c !== 'pay.merchant_not_found');
 
-describe('a merchant write whose answer never came is never reported as not saved', () => {
+describe('a merchant write whose answer never came is never reported as not saved (#8842, #9944)', () => {
   // Catches: a lost or unreadable answer to a write (timeout, abort, network error, untyped 5xx, a body cut off) being
   // shown as "Nothing was saved", on the server hop or in the browser client, so the operator sends it again and the
   // change lands twice; and a typed refusal being blurred into an unknown. Example tests pin one transport failure on

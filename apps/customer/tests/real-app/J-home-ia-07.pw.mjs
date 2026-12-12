@@ -110,7 +110,10 @@ test(`${J} #2 picks the business membership: mode becomes Business, search shows
     .filter({ hasText: `${businessName} · Business` })
     .click();
   await expect(page).toHaveURL((url) => url.pathname === '/pay/merchant');
-  await expect(page.locator('#main')).toBeVisible();
+  // The room itself opened: its own heading and its own navigation.
+  const room = page.locator('#main');
+  await expect(room.getByRole('heading', { level: 1, name: 'Business overview', exact: true })).toBeVisible();
+  await expect(room.getByRole('navigation', { name: 'Business navigation', exact: true })).toBeVisible();
   // The mode is Business: search offers business rooms, and the account menu names it and marks it.
   await page.goto('/home');
   const business = await search(page, 'payouts');
