@@ -1,4 +1,4 @@
-import { classifyRefusal, partialWindowStart, dec, decOrNull, fractionDigits, ratio, roundScaled, sub, times, toFixedString } from './deps';
+import { classifyRefusal, partialWindowStart, dec, decOrNull, ratio, roundScaled, sub, times, toFixedString } from './deps';
 import type { Candle, Decimal, Loadable, MarketRow, TickerRow } from './deps';
 
 export type Direction = 'up' | 'down' | 'flat';
@@ -39,13 +39,6 @@ export function tickerMove(ticker: TickerRow | null): Move | null {
     changeRatio: decOrNull(ratio(diff, from)),
     direction: diff > 0n ? 'up' : diff < 0n ? 'down' : 'flat',
   };
-}
-
-export function heroPrice(price: Decimal | null, tickSize: Decimal | null): { value: string | null; decimals: number } {
-  const parsed = dec(price);
-  const decimals = fractionDigits(tickSize) ?? 2;
-  if (parsed === null) return { value: null, decimals };
-  return { value: toFixedString(roundScaled(parsed, decimals), decimals), decimals };
 }
 
 export function startsLate(candles: readonly Candle[], stepMs: number, spanMs: number, nowMs: number): boolean {

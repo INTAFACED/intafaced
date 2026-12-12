@@ -1,8 +1,25 @@
 import { useMemo, useState, type CSSProperties, type ReactNode } from 'react';
-import { Coin, Col, Door, EmptyPreview, PnlChart, Grid, Icon, Key, Lines, OnlyOn, Row, Rows, Skel, Switch, Tag } from '@intafaced/ui/app';
+import {
+  Coin,
+  Col,
+  Door,
+  EmptyPreview,
+  PnlChart,
+  Grid,
+  Icon,
+  Key,
+  Lines,
+  OnlyOn,
+  Row,
+  Rows,
+  Skel,
+  Switch,
+  Tag,
+  CoinGhost,
+} from '@intafaced/ui/app';
 import { AppScope } from '../../../../shared/app-system';
 import { moneyCopy } from '../copy';
-import { fmtAmount, fmtPct, fmtUsd, navigate, refusalCopy, useTickers } from '../deps';
+import { navigate, refusalCopy, useTickers, num, marketName, marketCoin, sharedNames, venueNote } from '../deps';
 import { MissingCost, basisRefusalWords } from './MissingCost';
 import { ChooseField, TextField } from '@intafaced/ui/app';
 import { Amount, Card, ErrorNote, Pressed, RefusedNote, TableBox } from './parts';
@@ -187,7 +204,7 @@ function useChoiceSaver(copy: Copy): { save: Save; busy: boolean; message: strin
 const utcToday = () => new Date().toISOString().slice(0, 10);
 
 function usd(value: string | null, copy: Copy, signed = false): string {
-  return value === null ? copy.t('Not known') : fmtUsd(value, { showPlus: signed });
+  return value === null ? copy.t('Not known') : signed ? num.moneyChange(value) : num.money(value);
 }
 
 function trendOf(value: string | null): string {
@@ -215,7 +232,7 @@ function MethodSwitch({ method, onChange, copy }: { method: LotMethod | null; on
 
 function FigureText({ figure, hidden, copy }: { figure: PnlFigure; hidden: boolean; copy: Copy }) {
   return figure.kind === 'value' ? (
-    <Amount value={fmtUsd(figure.usd, { showPlus: true })} hidden={hidden} />
+    <Amount value={num.moneyChange(figure.usd)} hidden={hidden} />
   ) : (
     <span data-reason={figure.reason}>{copy.t(FIGURE_COPY[figure.reason])}</span>
   );
@@ -304,7 +321,7 @@ function ResultHero({
               t('Sale fees unknown')
             ) : (
               <>
-                {t('Sale fees in result')} <Amount value={fmtUsd(saleFees)} hidden={hidden} />
+                {t('Sale fees in result')} <Amount value={num.moneyExact(saleFees)} hidden={hidden} />
               </>
             )}
           </p>
@@ -382,28 +399,29 @@ function OpenRows({
 }) {
   const { t } = copy;
   const mask = (value: string) => (hidden ? '••••' : value);
+  const shared = sharedNames(perps.map((p) => p.symbol));
   return (
     <Rows label={t('Open')}>
       {perps.map((p) => (
         <li key={p.symbol}>
           <Row
             href={deskHref(p.symbol)}
-            lead={<Coin>{base(p.symbol).slice(0, 1)}</Coin>}
+            lead={<Coin asset={marketCoin(p.symbol)} />}
             name={
               <>
-                {p.symbol} <span className="app-pnl-side">{perpSide(p, copy)}</span>
+                {marketName(p.symbol)} <span className="app-pnl-side">{perpSide(p, copy)}</span>
               </>
             }
-            sub={mask(
+            sub={`${venueNote(p.symbol, shared)}${mask(
               t('Coin row sub', {
-                qty: `${fmtAmount(p.size)} ${base(p.symbol)}`,
-                avg: fmtUsd(p.entryPrice),
-                cost: p.costUsd === null ? t('Not known') : fmtUsd(p.costUsd),
+                qty: `${num.coin(p.size)} ${base(p.symbol)}`,
+                avg: num.priceUsd(p.entryPrice),
+                cost: p.costUsd === null ? t('Not known') : num.money(p.costUsd),
               }),
-            )}
-            value={mask(fmtUsd(p.unrealisedUsd, { showPlus: true }))}
+            )}`}
+            value={mask(num.moneyChange(p.unrealisedUsd))}
             trend={trendWord(p.unrealisedUsd)}
-            note={p.ratio === null ? undefined : mask(fmtPct(p.ratio, { signed: true }))}
+            note={p.ratio === null ? undefined : mask(num.percent(p.ratio))}
             noteTrend={trendWord(p.unrealisedUsd)}
           />
         </li>
@@ -412,19 +430,23 @@ function OpenRows({
         <li key={`${a.venueAccount ?? 'main'}:${a.asset}`}>
           <Row
             href={lotsHref(a.asset)}
-            lead={<Coin>{a.asset.slice(0, 1)}</Coin>}
+            lead={<Coin asset={a.asset} />}
             name={a.asset}
             sub={mask(
               a.avgPriceUsd === null || a.costUsd === null
-                ? t('Coin row sub unknown', { qty: `${fmtAmount(a.knownQty)} ${a.asset}` })
-                : t('Coin row sub', { qty: `${fmtAmount(a.knownQty)} ${a.asset}`, avg: fmtUsd(a.avgPriceUsd), cost: fmtUsd(a.costUsd) }),
+                ? t('Coin row sub unknown', { qty: `${num.coin(a.knownQty)} ${a.asset}` })
+                : t('Coin row sub', {
+                    qty: `${num.coin(a.knownQty)} ${a.asset}`,
+                    avg: num.priceUsd(a.avgPriceUsd),
+                    cost: num.money(a.costUsd),
+                  }),
             )}
             value={
               a.unrealisedUsd === null
                 ? a.reason === 'cost_unknown' || a.reason == null
                   ? t('Unknown, not zero')
                   : t(REASON_COPY[a.reason])
-                : mask(fmtUsd(a.unrealisedUsd, { showPlus: true }))
+                : mask(num.moneyChange(a.unrealisedUsd))
             }
             trend={trendWord(a.unrealisedUsd)}
             note={
@@ -434,7 +456,7 @@ function OpenRows({
                   : undefined
                 : a.unrealisedRatio === null
                   ? undefined
-                  : mask(fmtPct(a.unrealisedRatio, { signed: true }))
+                  : mask(num.percent(a.unrealisedRatio))
             }
             noteTrend={trendWord(a.unrealisedUsd)}
           />
@@ -469,7 +491,7 @@ function OpenCard({
             <span className="app-label app-t2 app-only-l">
               {t('Unrealised')}{' '}
               <span className={`app-num${trendOf(unrealised)}`}>
-                <Amount value={fmtUsd(unrealised, { showPlus: true })} hidden={hidden} />
+                <Amount value={num.moneyChange(unrealised)} hidden={hidden} />
               </span>
             </span>
           ) : null}
@@ -508,15 +530,18 @@ function OpenCard({
                 <tr key={p.symbol} data-perp={p.symbol} data-side={p.side}>
                   <th scope="row">
                     <a className="app-pnl-desk" href={deskHref(p.symbol)}>
-                      {p.symbol}
+                      {marketName(p.symbol)}
                     </a>{' '}
-                    <span className="app-pnl-side">{perpSide(p, copy)}</span>
+                    <span className="app-pnl-side">
+                      {venueNote(p.symbol, sharedNames(perps.map((each) => each.symbol)))}
+                      {perpSide(p, copy)}
+                    </span>
                   </th>
                   <td data-label={t('Bought quantity')} data-align="end">
-                    <Amount value={fmtAmount(p.size)} hidden={hidden} />
+                    <Amount value={num.coin(p.size)} hidden={hidden} />
                   </td>
                   <td data-label={t('Average price')} data-align="end">
-                    <Amount value={fmtUsd(p.entryPrice)} hidden={hidden} />
+                    <Amount value={num.priceUsd(p.entryPrice)} hidden={hidden} />
                   </td>
                   <td data-label={t('Cost')} data-align="end">
                     <Amount value={usd(p.costUsd, copy)} hidden={hidden} />
@@ -526,7 +551,7 @@ function OpenCard({
                   </td>
                   <td data-label={t('Unrealised')} data-align="end" className={`app-num${trendOf(p.unrealisedUsd)}`}>
                     <Amount
-                      value={`${fmtUsd(p.unrealisedUsd, { showPlus: true })}${p.ratio !== null ? ` (${fmtPct(p.ratio, { signed: true })})` : ''}`}
+                      value={`${num.moneyChange(p.unrealisedUsd)}${p.ratio !== null ? ` (${num.percent(p.ratio)})` : ''}`}
                       hidden={hidden}
                     />
                   </td>
@@ -545,21 +570,25 @@ function OpenCard({
                     {a.otherQty !== '0' ? (
                       <span data-testid="money-note" className="app-t2">
                         {' '}
-                        {t('Other quantity', { qty: fmtAmount(a.otherQty), asset: a.asset })}
+                        {t('Other quantity', { qty: num.coin(a.otherQty), asset: a.asset })}
                       </span>
                     ) : null}
                     {a.uncountedQty !== '0' ? (
                       <span data-testid="money-note" className="app-t2" data-label="not-counted">
                         {' '}
-                        {t('Uncounted quantity', { qty: fmtAmount(a.uncountedQty), asset: a.asset })}
+                        {t('Uncounted quantity', { qty: num.coin(a.uncountedQty), asset: a.asset })}
                       </span>
                     ) : null}
                   </th>
                   <td data-label={t('Bought quantity')} data-align="end">
-                    <Amount value={fmtAmount(a.knownQty)} hidden={hidden} />
+                    <Amount value={num.coin(a.knownQty)} hidden={hidden} />
                   </td>
                   <td data-label={t('Average price')} data-align="end" data-col="average">
-                    {a.reason === 'not_counted' ? t('Not counted') : <Amount value={usd(a.avgPriceUsd, copy)} hidden={hidden} />}
+                    {a.reason === 'not_counted' ? (
+                      t('Not counted')
+                    ) : (
+                      <Amount value={a.avgPriceUsd === null ? t('Not known') : num.priceUsd(a.avgPriceUsd)} hidden={hidden} />
+                    )}
                   </td>
                   <td data-label={t('Cost')} data-align="end" data-col="cost">
                     {a.reason === 'not_counted' ? t('Not counted') : <Amount value={usd(a.costUsd, copy)} hidden={hidden} />}
@@ -572,7 +601,7 @@ function OpenCard({
                       <span>{t(REASON_COPY[a.reason ?? 'cost_unknown'])}</span>
                     ) : (
                       <Amount
-                        value={`${usd(a.unrealisedUsd, copy, true)}${a.unrealisedRatio !== null ? ` (${fmtPct(a.unrealisedRatio, { signed: true })})` : ''}`}
+                        value={`${usd(a.unrealisedUsd, copy, true)}${a.unrealisedRatio !== null ? ` (${num.percent(a.unrealisedRatio)})` : ''}`}
                         hidden={hidden}
                       />
                     )}
@@ -613,7 +642,7 @@ function ClosedCard({
           <span className="app-label app-t2">
             {t('Realised')}{' '}
             <span className={`app-num${trendOf(realised)}`}>
-              <Amount value={fmtUsd(realised, { showPlus: true })} hidden={hidden} />
+              <Amount value={num.moneyChange(realised)} hidden={hidden} />
             </span>
           </span>
         ) : undefined
@@ -630,9 +659,9 @@ function ClosedCard({
               <Row
                 href={deskHref(c.symbol)}
                 lead={<Icon name="trade" />}
-                name={t(c.side === 'long' ? 'Perp closed long' : 'Perp closed short', { symbol: c.symbol })}
-                sub={stamp(c.at, timeZone)}
-                value={mask(fmtUsd(c.realisedUsd, { showPlus: true }))}
+                name={t(c.side === 'long' ? 'Perp closed long' : 'Perp closed short', { symbol: marketName(c.symbol) })}
+                sub={`${venueNote(c.symbol, sharedNames(perps.map((each) => each.symbol)))}${stamp(c.at, timeZone)}`}
+                value={mask(num.moneyChange(c.realisedUsd))}
                 trend={trendWord(c.realisedUsd)}
                 note={t('Realised')}
               />
@@ -647,10 +676,10 @@ function ClosedCard({
                   lead={<Icon name="send" />}
                   name={t(sale.kind === 'moved_out' ? 'Moved out row' : 'Sale row', {
                     asset: sale.assetId,
-                    qty: mask(fmtAmount(sale.qty)),
+                    qty: mask(num.coin(sale.qty)),
                   })}
                   sub={stamp(sale.disposedAt, timeZone)}
-                  value={sale.realizedUsd === null ? t('Unknown, not zero') : mask(fmtUsd(sale.realizedUsd, { showPlus: true }))}
+                  value={sale.realizedUsd === null ? t('Unknown, not zero') : mask(num.moneyChange(sale.realizedUsd))}
                   trend={trendWord(sale.realizedUsd)}
                   note={t('Realised')}
                 />
@@ -674,7 +703,7 @@ function GhostRows({ rows }: { rows: number }) {
         <li key={i}>
           <span className="app-row app-row--plain">
             <span className="app-row__lead">
-              <Coin> </Coin>
+              <CoinGhost />
             </span>
             <span className="app-row__main">
               <span className="app-pnl-ghostbar" />
@@ -854,7 +883,7 @@ function SaleRows({
                     ) : null}
                   </th>
                   <td data-label={t('Quantity')} data-align="end">
-                    <Amount value={fmtAmount(sale.qty)} hidden={hidden} />
+                    <Amount value={num.coin(sale.qty)} hidden={hidden} />
                   </td>
                   <td data-label={t('Received')} data-align="end">
                     <Amount value={usd(sale.proceedsUsd, copy)} hidden={hidden} />
@@ -883,7 +912,7 @@ function SaleRows({
                             data-effect="unknown-share"
                           >
                             {' '}
-                            {t('Unknown share', { qty: `${hidden ? '••••' : fmtAmount(part.qty)} ${part.assetId}` })}
+                            {t('Unknown share', { qty: `${hidden ? '••••' : num.exact(part.qty)} ${part.assetId}` })}
                           </span>
                         ))
                       : null}
@@ -923,11 +952,11 @@ function SaleFee({ sale, hidden, copy }: { sale: LotBookSale; hidden: boolean; c
   if (fee.status === 'unknown') return <span data-fee="unknown">{t('Fee unknown')}</span>;
   return (
     <span data-fee="known">
-      <Amount value={t('Fee in coin', { amount: fmtAmount(fee.amount), asset: fee.assetId })} hidden={hidden} />
+      <Amount value={t('Fee in coin', { amount: num.exact(fee.amount), asset: fee.assetId })} hidden={hidden} />
       {fee.usd !== null ? (
         <span data-testid="money-note" className="app-t2">
           {' '}
-          <Amount value={fmtUsd(fee.usd)} hidden={hidden} />
+          <Amount value={num.moneyExact(fee.usd)} hidden={hidden} />
         </span>
       ) : null}
     </span>
@@ -950,7 +979,7 @@ function LotPick({ book, sale, save, busy, copy }: { book: LotBook; sale: LotBoo
     { value: '', label: t('By method') },
     ...(stale ? [...lots, stale] : lots).map((lot) => ({
       value: lot.id,
-      label: t('Lot option', { time: stamp(lot.acquiredAt, timeZone), qty: fmtAmount(lot.qty), source: t(SOURCE_COPY[lot.source]) }),
+      label: t('Lot option', { time: stamp(lot.acquiredAt, timeZone), qty: num.exact(lot.qty), source: t(SOURCE_COPY[lot.source]) }),
     })),
     ...(saved && !stale && !lots.some((lot) => lot.id === saved.lotId) ? [{ value: saved.lotId, label: t('Lot gone') }] : []),
   ];
@@ -1218,10 +1247,10 @@ function LotRows({
                   ) : null}
                 </td>
                 <td data-label={t('Quantity')} data-align="end" data-col="qty">
-                  <Amount value={fmtAmount(lot.qty)} hidden={hidden} />
+                  <Amount value={num.exact(lot.qty)} hidden={hidden} />
                 </td>
                 <td data-label={t('Left')} data-align="end" data-col="left">
-                  <Amount value={fmtAmount(lot.remaining)} hidden={hidden} />
+                  <Amount value={num.exact(lot.remaining)} hidden={hidden} />
                 </td>
                 <td data-label={t('Cost')} data-align="end" data-col="cost">
                   {lot.costUsd === null ? <span>{t('Cost unknown')}</span> : <Amount value={usd(lot.costUsd, copy)} hidden={hidden} />}
@@ -1528,7 +1557,7 @@ export default function Pnl({ search = '' }: { search?: string }) {
           <span>{t('Fees paid')}</span>
         </dt>
         <dd data-testid="money-total" className="app-num" data-figure="fees-paid">
-          {feesShown === null ? t('Trading fees unknown') : <Amount value={fmtUsd(feesShown)} hidden={hideBalances} />}
+          {feesShown === null ? t('Trading fees unknown') : <Amount value={num.money(feesShown)} hidden={hideBalances} />}
         </dd>
       </div>
     </dl>
@@ -1551,7 +1580,7 @@ export default function Pnl({ search = '' }: { search?: string }) {
       {data !== null ? (
         <p data-testid="money-note" className="app-pline" data-figure="fees">
           {t('Trading fees')}{' '}
-          {data.feesUsd === null ? t('Trading fees unknown') : <Amount value={fmtUsd(data.feesUsd)} hidden={hideBalances} />}{' '}
+          {data.feesUsd === null ? t('Trading fees unknown') : <Amount value={num.money(data.feesUsd)} hidden={hideBalances} />}{' '}
           {t('Trading fees rule')}
         </p>
       ) : null}

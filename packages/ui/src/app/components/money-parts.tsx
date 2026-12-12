@@ -1,4 +1,5 @@
 import type { CSSProperties, ReactNode } from 'react';
+import { CoinArt, hasCoinArt } from '../../components/coins/coin-art.js';
 import { Icon, type IconName } from './icon.js';
 
 export function Pick({ label, value, onPress, icon }: { label?: ReactNode; value: ReactNode; onPress: () => void; icon?: IconName }) {
@@ -73,12 +74,24 @@ export function QrBox({ code, address, label, keys }: { code: ReactNode; address
   );
 }
 
-export function Coin({ children, label }: { children: ReactNode; label?: string }) {
+export function Coin({ asset, label }: { asset: string; label?: string }) {
+  const coin = asset.slice(asset.indexOf(':') + 1).replace(/-PERP$/i, '');
+  const art = hasCoinArt(coin);
   return (
-    <span className="app-coin" role={label ? 'img' : undefined} aria-label={label} aria-hidden={label ? undefined : true}>
-      {children}
+    <span
+      className="app-coin"
+      data-fallback={art ? undefined : 'lettered'}
+      role={label ? 'img' : undefined}
+      aria-label={label}
+      aria-hidden={label ? undefined : true}
+    >
+      {art ? <CoinArt asset={coin} /> : ([...coin.toUpperCase()][0] ?? '?')}
     </span>
   );
+}
+
+export function CoinGhost() {
+  return <span className="app-coin" aria-hidden="true" />;
 }
 
 export type PnlPoint = { at: number; value: number };

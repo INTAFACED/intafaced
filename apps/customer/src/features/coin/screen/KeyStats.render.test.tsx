@@ -31,7 +31,7 @@ afterEach(() => {
 async function mount() {
   root = createRoot(host);
   const mounted = root;
-  await act(async () => mounted.render(<KeyStats asset="USDC" symbol={null} tickSize={null} portfolio={{ status: 'empty' }} />));
+  await act(async () => mounted.render(<KeyStats asset="USDC" symbol={null} portfolio={{ status: 'empty' }} />));
 }
 
 const usdc = (networks: unknown[]) =>

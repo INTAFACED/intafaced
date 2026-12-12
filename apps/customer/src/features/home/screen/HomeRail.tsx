@@ -1,4 +1,4 @@
-import { Door, EmptyPreview, Fail, Note, Row, Rows, Skel } from '@intafaced/ui/app';
+import { Coin, Door, EmptyPreview, Fail, Note, Row, Rows, Skel } from '@intafaced/ui/app';
 import { HIDDEN_MASK } from '@intafaced/ui/lit';
 import type { VenueOrder, VenuePosition } from '@intafaced/contracts/trade-venue-door';
 import { useSession } from '../../session';
@@ -7,9 +7,9 @@ import { authoredRefusal, type ApiResult } from '../../../shared/api';
 import { useResource, type Resource } from '../../../shared/resource';
 import { commandCopy } from './command-copy';
 import { tradingAccounts } from './trading-accounts';
-import { dec, fmtAmount, fmtUsd, isHiddenPath, str } from './deps';
+import { dec, isHiddenPath, marketCoin, marketName, num, sharedNames, str, venueNote } from './deps';
+import { useLaunchVenue } from './HomeStanding';
 import { HomePanel, Shown } from './app-parts';
-import { localeNumber } from '@intafaced/i18n/display';
 
 type Open = { positions: VenuePosition[]; orders: VenueOrder[]; wallets: number };
 
@@ -45,14 +45,14 @@ const valueOf = (position: VenuePosition) => {
   const mark = dec(position.markPrice);
   return size === null || mark === null ? null : str((size * mark) / 10n ** 18n);
 };
-const times = (bps: number) => `${localeNumber(bps / 10_000, { maximumFractionDigits: 2 }, 'en-US')}x`;
-const signedUsd = (value: string) => fmtUsd(value, { showPlus: true });
 
 const DESK = '/trade/positions';
 
 export function OpenPositions({ hidden }: { hidden: boolean }) {
   const { t } = commandCopy.useCopy();
   const open = useOpenPositionsRead();
+  const venue = useLaunchVenue()?.venue.displayName ?? '';
+  const shared = sharedNames(open.status === 'ready' ? [...open.data.positions, ...open.data.orders].map((row) => row.symbol) : []);
   const count = open.status === 'ready' ? open.data.positions.length + open.data.orders.length : 0;
   return (
     <HomePanel
@@ -81,16 +81,17 @@ export function OpenPositions({ hidden }: { hidden: boolean }) {
           {open.data.positions.map((position) => (
             <li key={`p:${position.symbol}:${position.side}`} data-row="position">
               <Row
-                lead={position.symbol.slice(0, 1)}
-                name={position.symbol}
+                lead={<Coin asset={marketCoin(position.symbol)} />}
+                name={marketName(position.symbol)}
                 sub={
                   <>
-                    {t(position.side === 'long' ? 'Long {times}' : 'Short {times}', { times: times(position.leverageBps) })}
+                    {venueNote(position.symbol, shared, venue)}
+                    {t(position.side === 'long' ? 'Long {times}' : 'Short {times}', { times: num.times(position.leverageBps) })}
                     {' · '}
-                    <Shown value={fmtUsd(valueOf(position))} hidden={hidden} slot="amount" />
+                    <Shown value={num.money(valueOf(position))} hidden={hidden} slot="amount" />
                   </>
                 }
-                value={<Shown value={signedUsd(position.unrealisedPnl)} hidden={hidden} slot="amount" />}
+                value={<Shown value={num.moneyChange(position.unrealisedPnl)} hidden={hidden} slot="amount" />}
                 trend={hidden ? 'flat' : position.unrealisedPnl.startsWith('-') ? 'loss' : 'gain'}
               />
             </li>
@@ -98,12 +99,15 @@ export function OpenPositions({ hidden }: { hidden: boolean }) {
           {open.data.orders.map((order, index) => (
             <li key={`o:${order.venueOrderId ?? order.venueClientOrderId ?? index}`} data-row="order">
               <Row
-                lead={order.symbol.slice(0, 1)}
-                name={order.symbol}
-                sub={t(order.side === 'buy' ? 'Order buy {amount} at {price}' : 'Order sell {amount} at {price}', {
-                  amount: hidden ? HIDDEN_MASK : fmtAmount(order.remaining),
-                  price: hidden ? HIDDEN_MASK : fmtUsd(orderPrice(order)),
-                })}
+                lead={<Coin asset={marketCoin(order.symbol)} />}
+                name={marketName(order.symbol)}
+                sub={`${venueNote(order.symbol, shared, venue)}${t(
+                  order.side === 'buy' ? 'Order buy {amount} at {price}' : 'Order sell {amount} at {price}',
+                  {
+                    amount: hidden ? HIDDEN_MASK : num.exact(order.remaining),
+                    price: hidden ? HIDDEN_MASK : `$${num.exactPrice(orderPrice(order))}`,
+                  },
+                )}`}
                 note={t('Order open')}
               />
             </li>

@@ -57,7 +57,7 @@ export { BuyCard } from './screen/buy/BuyCard';
 export { NewsWidget } from './news/NewsWidget';
 export { REFUSED_NAME_KEY, TYPE_TAB_KEY } from './screen/desk/tif';
 export { RecurringBuyButton } from './screen/copybots/RecurringBuy';
-export { type Chip, priceText, type Sort, type Tab } from './screen/markets/select';
+export { type Chip, type Sort, type Tab } from './screen/markets/select';
 export { asReplacement, previewIsOrderable } from './screen/desk/preview';
 export { axisTime, tickMark } from './screen/chart/PriceChart';
 export {
@@ -75,7 +75,6 @@ export { forgetReviewId, reviewIdFor } from './screen/desk/review-id';
 export { futuresRefusal } from './screen/futures/refusals';
 export { legendValues, planUpdate, priceFormat, stepOf, toBar, toLinePoint, toSeconds } from './screen/chart/chart-data';
 export { partialWindowStart, sinceLabel } from './screen/markets/window';
-export { quotePlaces } from './screen/desk/text';
 export { replaceKey } from './screen/desk/replace-key';
 export { resendOrder } from './screen/desk/resend';
 export { type ChartSource, ChartSourceContext, ENGINE_CHART_SOURCE, useChartSource } from './screen/chart/chart-source';

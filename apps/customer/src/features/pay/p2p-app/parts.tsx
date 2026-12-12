@@ -1,15 +1,14 @@
 import type { ReactNode } from 'react';
 import { Fail, Figures, Key, Note, Skel } from '@intafaced/ui/app';
-import { numberFormatter } from '@intafaced/i18n/display';
 import { uiCopy, uiMessage } from '../../../shared/ui-copy';
 import { isVerifyFirst, type ApiResult } from '../../../shared/api';
 import type { Resource } from '../../../shared/resource';
-import { displayAmount } from '../../../shared/money';
 import { payCopy, payAuthoredMessage } from '../copy';
 import type { Reputation } from '../schemas';
 import { counterpartyCopy } from '../p2p-counterparty-copy';
 import { p2pDepth } from '../personal/p2p-depth-copy';
 import { makerSummary, splitDuration } from '../personal/p2p-model';
+import { num } from '../../../data';
 
 type Failed = Extract<ApiResult<unknown>, { ok: false }>;
 
@@ -81,7 +80,7 @@ export function AppState<T>({
 }
 
 export function ExactAmount({ value, unit }: { value: string; unit: string }) {
-  const displayed = displayAmount(value);
+  const displayed = num.asSent(value);
   return (
     <span className="app-num">
       <span
@@ -123,15 +122,11 @@ export function SellerFigures({ record }: { record: ApiResult<Reputation> | null
   const { t, requestedLocale } = counterpartyCopy.useCopy();
   if (!record || !record.ok) return null;
   const summary = makerSummary(record.data);
-  const count = numberFormatter({ maximumFractionDigits: 0 }, requestedLocale);
   const orders = summary.kind === 'new' ? 0 : summary.orders;
   const ordersText = depth.t(new Intl.PluralRules(requestedLocale).select(orders) === 'one' ? 'traderOrdersOne' : 'traderOrdersMany', {
-    n: count.format(orders),
+    n: num.count(orders),
   });
-  const rate =
-    summary.kind === 'record'
-      ? numberFormatter({ style: 'percent', maximumFractionDigits: 1 }, requestedLocale).format(summary.completionRate)
-      : '—';
+  const rate = summary.kind === 'record' ? num.share(String(summary.completionRate)) : '—';
   const release = (() => {
     if (summary.kind !== 'record' || summary.releaseSecs === null) return '—';
     const parts = splitDuration(summary.releaseSecs);

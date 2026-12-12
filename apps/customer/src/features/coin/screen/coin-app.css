@@ -29,10 +29,6 @@
   inline-size: var(--app-mark-l);
   block-size: var(--app-mark-l);
 }
-.coin-bar .app-coin svg {
-  inline-size: var(--app-ic);
-  block-size: var(--app-ic);
-}
 .coin-bar__name {
   flex: 1;
   min-inline-size: 0;

@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { ChipGroup, Split } from '@intafaced/ui/app';
 import { useSupportedAssets } from '../supported-assets-reads';
 import { moneyCopy } from './copy';
-import { dec, fmtPct, toFixedString } from './deps';
+import { dec, toFixedString, num } from './deps';
 import type { Standing } from './standing';
 import { allocateStanding, type WhereAllocationClass, type WhereAllocationType } from './where-allocation';
 import type { VenueRow } from './where-it-sits';
@@ -25,12 +25,6 @@ const TYPE_LABEL: Record<WhereAllocationType, 'Spendable' | 'Locked'> = {
   available: 'Spendable',
   locked: 'Locked',
 };
-
-function pctText(share: string): string {
-  const parsed = dec(share) ?? 0n;
-  const text = fmtPct(share, { signed: false });
-  return parsed > 0n && text === '0.00%' ? '<0.01%' : text;
-}
 
 interface ShownSlice {
   key: string;
@@ -142,7 +136,7 @@ export function WhereAllocation({ standing, venueRows }: { standing: Standing; v
                 id: slice.key,
                 name: slice.label,
                 share: Number(slice.share),
-                shareText: pctText(slice.share),
+                shareText: num.share(slice.share),
               }))}
             />
           </div>
@@ -160,7 +154,7 @@ export function WhereAllocation({ standing, venueRows }: { standing: Standing; v
                 {shown.map((slice) => (
                   <tr key={slice.key} data-group-row={slice.key} data-value-usd={slice.valueUsd} data-share={slice.share}>
                     <th scope="row">{slice.label}</th>
-                    <td>{pctText(slice.share)}</td>
+                    <td>{num.share(slice.share)}</td>
                     {grouping === 'class' ? <td>{slice.assets?.join(', ')}</td> : null}
                   </tr>
                 ))}

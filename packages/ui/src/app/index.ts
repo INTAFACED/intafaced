@@ -23,7 +23,19 @@ export { Note, Fail, Skel, Banner, EmptyPreview } from './components/note.js';
 export { PFoot, PanelKeys, PLine, PanelLink, PFig, What, SheetFootEnd, Tags, CanDo } from './components/panel-parts.js';
 export { Field, Fields, FIELD_INPUT, TextField, CodeField, TextAreaField, UnitField, ChooseField, FileField } from './components/field.js';
 export { Switch, Tick, TickRow, Choice, ChoiceRow, Mark, Seg } from './components/controls.js';
-export { Pick, Filters, RemoveChip, DayLabel, ErrLine, Held, QrBox, Coin, PnlChart, type PnlPoint } from './components/money-parts.js';
+export {
+  Pick,
+  Filters,
+  RemoveChip,
+  DayLabel,
+  ErrLine,
+  Held,
+  QrBox,
+  Coin,
+  CoinGhost,
+  PnlChart,
+  type PnlPoint,
+} from './components/money-parts.js';
 export { Table, TableMark, type TableColumn, type TableRow } from './components/table.js';
 export { DeadEnd, CardNote, ShortAddress, DoneSoFar } from './components/wayin.js';
 export { Split, type SplitPart } from './components/split.js';

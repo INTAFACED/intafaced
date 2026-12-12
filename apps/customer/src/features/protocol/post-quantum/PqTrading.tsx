@@ -18,6 +18,7 @@ import { postQuantumCopy } from './post-quantum-copy';
 import { Addr, PressKey, Unread } from './pq-parts';
 import { POST_QUANTUM_PATH } from './signing-link';
 import { dropTrip, freshTradingKey, keepLiveKey, keepTrip, liveTradingKey, pqOrderKey, readTrip, type PqLiveKey } from './pq-trading-key';
+import { marketName } from '../../../data';
 
 type Failed = Extract<ApiResult<unknown>, { ok: false }>;
 type T = ReturnType<typeof postQuantumCopy.useCopy>['t'];
@@ -222,7 +223,7 @@ export function PqTrading(props: { api: ApiClient; userId: string; account: Prot
                 {markets.resource.status === 'failed' ? (
                   <Unread name={t('marketsUnread')} onRetry={markets.reload} />
                 ) : symbol ? (
-                  <p className="app-label app-t2">{t('orderAbout', { market: symbol })}</p>
+                  <p className="app-label app-t2">{t('orderAbout', { market: marketName(symbol) })}</p>
                 ) : null}
                 <TextField
                   label={t('orderPrice')}

@@ -16,7 +16,6 @@ import {
   Sheet,
   StatusWord,
   TextField,
-  amountText,
   type Line,
   type MoveKind,
   type Place,
@@ -64,6 +63,7 @@ import {
   type MoveTab,
   type WithdrawAsk,
 } from './move-flow';
+import { num } from '../../../data';
 
 export type MoveStart = MoveTab;
 
@@ -568,7 +568,7 @@ function Move({ start, onClose }: { start: MoveTab; onClose: () => void }) {
         lines={routeLines}
         currency={coin}
         decimals={MOVE_PLACES}
-        goLabel={t('Go deposit', { amount: amountText(canonicalAmount(typed) ?? '0', MOVE_PLACES), asset: coin })}
+        goLabel={t('Go deposit', { amount: num.exact(floorPlaces(canonicalAmount(typed) ?? '0')), asset: coin })}
         onGo={() => void deposit()}
         onClose={onClose}
         onFrom={() => setStep({ kind: 'pick', side: 'from' })}
@@ -649,7 +649,7 @@ function Move({ start, onClose }: { start: MoveTab; onClose: () => void }) {
       currency={venue.asset}
       decimals={MOVE_PLACES}
       goLabel={t(tab === 'pay' ? 'Go pay' : 'Go withdraw', {
-        amount: amountText(canonicalAmount(typed) ?? '0', MOVE_PLACES),
+        amount: num.exact(floorPlaces(canonicalAmount(typed) ?? '0')),
         asset: venue.asset,
       })}
       onGo={() => void askPayout(tab === 'pay' ? 'pay' : 'withdraw')}
@@ -880,7 +880,7 @@ function MoveReceipt({
     <div data-testid="move-receipt" data-move={done.tab} data-status={tone}>
       <Receipt
         title={title}
-        hero={<div className="app-hero app-num">{amountText(floorPlaces(amount), MOVE_PLACES)}</div>}
+        hero={<div className="app-hero app-num">{num.exact(floorPlaces(amount))}</div>}
         status={<StatusWord tone={tone}>{status}</StatusWord>}
         lines={lines}
         backLabel={back}
