@@ -34,7 +34,7 @@ function usePhoneTitle(path: string): string | undefined {
   const short = Object.entries(SHORT_TITLE).find(([p]) => pathname === p || pathname.startsWith(`${p}/`));
   if (short) return t(short[1]);
   const room = findRoom(pathname);
-  return room ? roomTitle(room, requestedLocale) : undefined;
+  return room && room.area !== 'trade' ? roomTitle(room, requestedLocale) : undefined;
 }
 
 function drawsDeskTiles(path: string): boolean {
