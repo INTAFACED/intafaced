@@ -1,6 +1,7 @@
 // World: book, restart
 import { createHash } from 'node:crypto';
 import { privateKeyToAccount } from 'viem/accounts';
+import { absentIn } from './absent.mjs';
 import { test, expect } from './journey.mjs';
 import { api, ORIGIN, restartService, toUnits } from './stack.mjs';
 import { openHow, signIn, signUp, verify } from './desk.mjs';
@@ -260,7 +261,7 @@ test(`${J} #4 Needs you asks nobody to verify until they ask for the bank accoun
     const theirs = needsYou(banking);
     await banking.goto('/home');
     await theirs.settled();
-    await expect(theirs.rows).toHaveCount(0);
+    await absentIn(banking.getByRole('main'), theirs.rows);
     await asksToVerify(banking, '/bank');
     await banking.goto('/home');
     await expect(theirs.rows).toHaveCount(1);
