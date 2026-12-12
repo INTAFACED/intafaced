@@ -18,7 +18,6 @@ import { PasswordRecovery } from './PasswordRecovery';
 import { getBackInPart } from './GetBackInParts';
 import { NoticeRoom } from './notices/NoticeRoom';
 import { AboutPage } from './AboutPage';
-import { AppPage } from './AppPage';
 import { PartnerPage } from './PartnerPage';
 import { LabPage } from './LabPage';
 import { helpPart } from './help/help-part';
@@ -150,8 +149,6 @@ export function PublicRoutes({
           <RulebookRoom />
         ) : path === '/security' ? (
           <SecurityRoom />
-        ) : path === '/app' ? (
-          <AppPage />
         ) : path === '/lab' ? (
           <LabPage />
         ) : path.startsWith('/lab/detail/') ? (

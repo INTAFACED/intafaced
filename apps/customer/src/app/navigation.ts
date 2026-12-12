@@ -101,7 +101,7 @@ export function roomPath(room: Room, locale: UiLocale = currentPreferences().lan
 export function doorLabel(door: Door, locale: UiLocale = currentPreferences().language): string {
   return navigationCopy.forLocale(locale).t(door);
 }
-const publicSearchable = new Set(['/help', '/status', '/notice', '/lab', '/fees', '/rulebook', '/app', '/partner', '/developers']);
+const publicSearchable = new Set(['/help', '/status', '/notice', '/lab', '/fees', '/rulebook', '/partner', '/developers']);
 export function searchRooms(query: string, mode: 'Personal' | 'Business', locale: UiLocale = currentPreferences().language): Room[] {
   const words = query.toLowerCase().trim().split(/\s+/).filter(Boolean);
   const whole = words.join(' ');

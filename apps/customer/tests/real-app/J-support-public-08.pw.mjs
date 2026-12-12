@@ -165,9 +165,16 @@ test(`${J} #4 joining from an invite link captures one enquiry for that invite, 
 
 test(`${J} #5 /app with nothing set: the honest state, no store link and no version`, async ({ browser }) => {
   const page = await visitor(browser);
-  await page.goto('/app');
-  const main = page.locator('main');
-  await expect(main.getByRole('heading', { level: 1, name: 'Get the app' })).toBeVisible();
+  // /app is a part of Help (issue 15059), reached from Help's own door: Help opens at it, and the address stays.
+  const openApp = async () => {
+    await page.goto('/help');
+    await page.getByTestId('help-app').getByRole('link', { name: 'See how →', exact: true }).click();
+    await expect(page).toHaveURL('/app');
+  };
+  await openApp();
+  await expect(page.getByRole('heading', { level: 1, name: 'How can we help?' })).toBeVisible();
+  const main = page.getByTestId('get-app');
+  await expect(main.getByRole('heading', { level: 2, name: 'Get the app' })).toBeFocused();
   await expect(main.getByRole('heading', { name: 'There is no store app' })).toBeVisible();
   await expect(main.locator('a[href*="apps.apple.com"], a[href*="play.google.com"]')).toHaveCount(0);
   await expect(main.getByText(/\bv?\d+\.\d+\.\d+\b/)).toHaveCount(0);
@@ -179,7 +186,7 @@ test(`${J} #5 /app with nothing set: the honest state, no store link and no vers
   const { appStoreUrl: before = null } = await publicSettings();
   await setPublicSettings({ appStoreUrl: STORE }, `TEST journey ${J} #5: a store link`);
   try {
-    await page.goto('/app');
+    await openApp();
     const store = main.locator(`a[href="${STORE}"]`);
     await expect(store).toHaveCount(1);
     await expect(main.locator('a[href*="apps.apple.com"], a[href*="play.google.com"]')).toHaveCount(1);

@@ -603,8 +603,8 @@ export const features: readonly Feature[] = [
   },
   {
     id: 'public-extras',
-    label: 'Lab, App, Partner',
-    paths: ['/lab', '/lab/detail/:id', '/bzb', '/app', '/partner'],
+    label: 'Lab, Partner',
+    paths: ['/lab', '/lab/detail/:id', '/bzb', '/partner'],
     status: 'blocked',
     reason: 'No service behind them; what the Lab holds is an owner decision',
     unlock: 'per feature; the Lab when the owner records what it holds',
