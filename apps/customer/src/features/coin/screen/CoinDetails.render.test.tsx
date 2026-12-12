@@ -9,11 +9,12 @@ vi.mock('./deps', async (original) => {
   const real = await original<typeof import('./deps')>();
   return {
     ...real,
-    usePreferences: () => ({ timeZone: 'UTC' }),
+    usePreferences: () => ({ timeZone: 'UTC', hideBalances: false }),
     useSupportedAssets: () => ({ resource: { status: 'ready', data: registry } }),
+    RecurringBuyButton: () => null,
   };
 });
-import { KeyStats } from './KeyStats';
+import { CoinDetails } from './CoinDetails';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 let host: HTMLDivElement;
@@ -31,7 +32,9 @@ afterEach(() => {
 async function mount() {
   root = createRoot(host);
   const mounted = root;
-  await act(async () => mounted.render(<KeyStats asset="USDC" symbol={null} portfolio={{ status: 'empty' }} />));
+  await act(async () =>
+    mounted.render(<CoinDetails asset="USDC" name="USD Coin" symbol={null} portfolio={{ status: 'empty' }} onClose={() => undefined} />),
+  );
 }
 
 const usdc = (networks: unknown[]) =>
