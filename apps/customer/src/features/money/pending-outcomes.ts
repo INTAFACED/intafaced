@@ -63,13 +63,14 @@ function createBankOriginalRecovery(userId: string, ports: JournalPorts = browse
       for (const original of stored.originals ?? []) for (const row of original.value) originals.set(JSON.stringify(row), row);
       return [unreadable(), ...originals.values()];
     },
-    async restore() {
+    async restore(): Promise<boolean> {
       const stored = journal.read();
       if (stored.status === 'unreadable') throw new BankRecoveryError(stored.reason);
-      if (stored.status === 'empty' || stored.origin === 'durable') return;
+      if (stored.status === 'empty' || stored.origin === 'durable') return false;
       const restored = await journal.coordinate(async (lease) => lease.migrateLegacy());
       requireRecovery(restored);
       if (restored.ok) requireRecovery(restored.value);
+      return true;
     },
     async reserve(outcome: PendingOutcome, current: () => boolean): Promise<PendingReservation> {
       const parsed = pendingSchema.parse(outcome);

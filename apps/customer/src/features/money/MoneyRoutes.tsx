@@ -76,16 +76,16 @@ function MoneyRooms({ path }: { path: string }) {
     if (original.current && !original.current.context.current()) discard();
   }
   const restore = useResource(
-    (): Promise<ApiResult<null>> =>
+    (): Promise<ApiResult<{ changed: boolean }>> =>
       userId
         ? restorePendingOutcomes(userId).then(
-            () => ({ ok: true, data: null }),
-            () => ({ ok: true, data: null }),
+            (changed) => ({ ok: true, data: { changed } }),
+            () => ({ ok: true, data: { changed: true } }),
           )
         : held(),
     `pending-restore:${userId}:${context.epoch}`,
   );
-  const turn = revision + (restore.resource.status === 'ready' ? 1 : 0);
+  const turn = revision + (restore.resource.status === 'ready' && restore.resource.data.changed ? 1 : 0);
   useEventListener<StorageEvent>(window, 'storage', (event) => {
     if (userId && event.key === pendingKey(userId)) setRevision((value) => value + 1);
   });
