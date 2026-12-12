@@ -15,16 +15,15 @@ vi.mock('../session/session', async (original) => {
   return { ...(await original<object>()), useSession: () => session as never, useApi: () => api as never };
 });
 
-import { GridWithdraw } from '../trade/screen/copybots/GridWithdraw';
 import { CardDetailsReveal } from './cards-room/CardSecrets';
+import { StepUpConfirm } from './StepUpConfirm';
 
-// Catches: a confirmation offering a person with no second factor a key that goes on with no approval, which the server always refuses (grid profit withdrawal #15469, card details #15475); no type or other test sees which keys the two real confirmation parts draw.
-it('with no second factor, a grid profit withdrawal offers only adding a passkey, card details offer no way on, and nothing is sent', async () => {
+// Catches: a confirmation offering a person with no second factor a key that goes on with no approval, which the server always refuses; no type or other test sees which keys the two real confirmation parts draw.
+it('with no second factor, a confirmation offers only adding a passkey, card details offer no way on, and nothing is approved', async () => {
   vi.useFakeTimers({ toFake: ['Date'] });
   vi.setSystemTime(Date.parse('2026-12-13T00:00:00.000Z'));
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
-  const gridWithdraw = vi.fn();
-  const bot = { botId: 'grid-test-1', quoteAsset: 'USDC', withdrawableProfit: '40' };
+  const onApproved = vi.fn();
   const root = createRoot(document.body.appendChild(document.createElement('div')));
   const press = async (name: RegExp) => {
     const button = [...document.querySelectorAll('button')].find((each) => name.test(each.textContent ?? ''));
@@ -34,17 +33,14 @@ it('with no second factor, a grid profit withdrawal offers only adding a passkey
       for (let turn = 0; turn < 50; turn++) await Promise.resolve();
     });
   };
-  await act(async () => root.render(<GridWithdraw bot={bot as never} api={{ gridWithdraw } as never} onDone={() => undefined} />));
-  await press(/^Withdraw profit$/);
-  const input = document.querySelector('input') as HTMLInputElement;
-  act(() => {
-    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, '25');
-    input.dispatchEvent(new Event('input', { bubbles: true }));
-  });
-  await press(/^Continue$/);
+  const words = { why: 'why', code: 'code', codeHint: 'hint', codeShort: 'short', noFactor: 'A passkey is needed.' };
+  await act(async () =>
+    root.render(<StepUpConfirm request={() => ({}) as never} words={words} disabled={false} onApproved={onApproved} />),
+  );
   const keys = () => [...document.querySelectorAll('[data-testid="step-up-confirm"] button')].map((each) => each.textContent);
   expect(keys()).toEqual(['Add passkey']);
-  expect(gridWithdraw).not.toHaveBeenCalled();
+  expect(document.body.textContent).toContain('A passkey is needed.');
+  expect(onApproved).not.toHaveBeenCalled();
 
   const offered = { details: true, pin: true, wallet: true, test: true, walletNotOffered: false };
   await act(async () => root.render(<CardDetailsReveal card={{ id: 'card-test-1', status: 'active' } as never} offered={offered} />));
