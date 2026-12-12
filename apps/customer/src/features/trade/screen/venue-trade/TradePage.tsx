@@ -30,7 +30,7 @@ import { useConvertApi } from '../convert/venue-conversion';
 import { DrawnIcon, SheetLines, SheetState } from '../sheet-parts';
 import { coinNameOf, venueTradeCopy, type TradeCopy } from './copy';
 import { inUnit, useStamp } from './figures';
-import { cents, freeOf, inOrder, PAY, PERP_CASH, shownAmount, units } from './math';
+import { cents, freeOf, inOrder, PAY, PERP_CASH, units } from './math';
 import { ACTIVITY_HREF, LinkedLegs } from './steps';
 import { futuresFree } from './use-move-to-spot';
 import { formatAmount } from '../../../../shared/money';
@@ -63,7 +63,7 @@ export function NothingYet({ onOpen }: { onOpen: () => void }) {
       </Col>
       <Col>
         <Panel label={t('Your orders')} testId="trade-empty">
-          <Note center disc="trade" name={t('No orders')} sub={t('Orders show here')} keys={<OpenKey onOpen={onOpen} />} />
+          <Note center disc="trade" name={t('No orders')} sub={t('Nothing made')} keys={<OpenKey onOpen={onOpen} />} />
         </Panel>
       </Col>
     </>
@@ -428,7 +428,6 @@ function Prices({
   );
 }
 
-const shownIn = (value: string, asset: string): string => `${shownAmount(value, asset)} ${marketName(asset)}`;
 const sum = (...values: (string | null | undefined)[]): string => formatAmount(values.reduce((all, v) => all + (units(v) ?? 0n), 0n));
 
 function TradingAccount({ owner, account }: { owner: string; account: ReturnType<typeof useVenueAccount> }) {
@@ -512,7 +511,7 @@ function Conversions({ read, rows }: { read: { failure: unknown; reload: () => v
                     </>
                   }
                   sub={<span data-cell="time">{time(c.filledAt ?? c.acceptedAt)}</span>}
-                  value={<span data-cell="received">{shownIn(c.received.amount, c.received.asset)}</span>}
+                  value={<span data-cell="received">{inUnit(c.received.amount, c.received.asset)}</span>}
                   note={vt(`state_${c.state}` as 'state_filled')}
                   href={ACTIVITY_HREF}
                 />
