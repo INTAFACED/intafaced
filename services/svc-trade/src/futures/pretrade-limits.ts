@@ -86,6 +86,16 @@ export interface PreTradeRefusal {
   readonly message: string;
 }
 
+class LimitsHeld {
+  protected readonly held = true;
+}
+export type WithinLimits = LimitsHeld;
+
+export function withinLimits(refusal: PreTradeRefusal | null, refused: (refusal: PreTradeRefusal, status: number) => Error): WithinLimits {
+  if (refusal) throw refused(refusal, refusal.code.endsWith('_unset') ? 400 : PRETRADE_LIMIT_HTTP_STATUS);
+  return new LimitsHeld();
+}
+
 export interface AdmissionLimits {
   readonly maxOrder: number | null;
   readonly maxPosition: number | null;
