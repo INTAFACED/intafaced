@@ -521,7 +521,7 @@ export function Verification() {
           </div>
         )}
       </div>
-      {originals}
+      {!requestOpen && originals}
       {!requestOpen && problemNote}
       {ready && ready.tier === 'none' && !pending && (
         <PFoot>
@@ -718,6 +718,7 @@ export function Verification() {
             <Copy k="topLevel" />
           </PLine>
         )}
+        {originals}
         {problemNote}
         <PLine>
           <Copy k="documentBoundary" />{' '}

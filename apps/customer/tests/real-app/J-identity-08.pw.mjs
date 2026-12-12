@@ -48,7 +48,9 @@ async function atVerification(page) {
   await signIn(page, who);
   await page.goto('/verification');
   const ladder = page.getByRole('region', { name: 'What each level unlocks', exact: true });
-  return { who, ladder, rung: (level) => ladder.locator(`[data-testid="verification__rung"][data-level="${level}"]`) };
+  // A rung is found by its test id, not through the region: while a sheet is open the page under it leaves the
+  // accessibility tree (the sheet is modal), and its rungs still read.
+  return { who, ladder, rung: (level) => page.locator(`[data-testid="verification__rung"][data-level="${level}"]`) };
 }
 
 /**
@@ -90,7 +92,7 @@ const LEVEL_NAMES = { none: 'Not verified', basic: 'Basic', full: 'Full', instit
 /** Open a level's details from its rung's name (they sit one tap away, in a sheet), run `read`, and close it. */
 async function inRung(page, rung, level, read) {
   await rung(level).getByRole('button', { name: LEVEL_NAMES[level], exact: true }).click();
-  await read(rung(level));
+  await read(page.getByRole('dialog', { name: LEVEL_NAMES[level], exact: true }));
   await closeSheet(page, LEVEL_NAMES[level]);
 }
 
@@ -141,6 +143,7 @@ test(`${J} #1 (I-kyc-compliance-04): a ladder of levels, and every gated feature
   await closeSheet(page, 'Your requests');
   await rung('full').getByRole('button', { name: 'Verify to unlock', exact: true }).click();
   await expect(page.getByLabel(/^Level to request/)).toHaveValue('full');
+  await closeSheet(page, 'Your requests');
   await expect(rung('none').getByRole('button', { name: /Verify to unlock/i })).toHaveCount(0);
 });
 
@@ -203,7 +206,8 @@ test(`${J} #2: guided verification resumes at the step left, a country with no d
   });
   await atVerification(page);
   await openBankVerification(page);
-  const guided = page.getByRole('region', { name: 'Guided verification', exact: true });
+  // The steps open in Guided verification's own sheet.
+  const guided = page.getByRole('dialog', { name: 'Guided verification', exact: true });
   const current = guided.getByTestId('verification__guided-steps').locator('li[aria-current="step"]');
   const cases = page.getByRole('region', { name: /Case history/i }).getByTestId('verification__case');
   await guided.getByRole('button', { name: 'Start guided verification', exact: true }).click();
@@ -453,8 +457,13 @@ test(`${J} #4: too many failed attempts give a typed lockout with the seconds le
   const seconds = Number((await locked.textContent()).match(/in (\d+) seconds/)[1]);
   expect(seconds).toBeGreaterThan(3500);
   expect(seconds).toBeLessThanOrEqual(3600);
-  await expect(page.getByRole('button', { name: 'Review request', exact: true })).toBeDisabled();
-  await expect(cases.first().getByRole('button', { name: 'Send a new request', exact: true })).toBeDisabled();
+  // A key that can't go is disabled and not shown, never greyed (the app system's rule).
+  const review = page.getByRole('button', { name: 'Review request', exact: true, includeHidden: true });
+  await expect(review).toBeDisabled();
+  await expect(review).toBeHidden();
+  const again = cases.first().getByRole('button', { name: 'Send a new request', exact: true, includeHidden: true });
+  await expect(again).toBeDisabled();
+  await expect(again).toBeHidden();
   await expect.poll(async () => Number((await locked.textContent()).match(/in (\d+) seconds/)[1])).toBeLessThan(seconds);
   await expect(cases).toHaveCount(2);
 
@@ -677,8 +686,10 @@ test(`${J}, part of #6 (I-kyc-compliance-01): one case record with history; a re
 test(`${J} #6: one case record with history; an approval unlocks the mapped features at once`, async ({ page, browser }) => {
   test.setTimeout(240_000);
   const { rung } = await atVerification(page);
-  const capabilities = page.getByRole('region', { name: 'Capabilities', exact: true });
-  const capability = (name) => capabilities.locator(`[data-testid="verification__capability"][data-capability="${name}"]`);
+  await expect(page.getByRole('region', { name: 'Capabilities', exact: true }).getByTestId('verification__capabilities')).toBeVisible();
+  // Read by test id: while Your requests is open, the page under it leaves the accessibility tree.
+  const capabilities = page.getByTestId('verification__capabilities').locator('..');
+  const capability = (name) => page.locator(`[data-testid="verification__capability"][data-capability="${name}"]`);
   const cases = page.getByRole('region', { name: /Case history/i }).getByTestId('verification__case');
   // Nothing asked yet: every capability reads not requested, with the level that includes it (TEST mapping).
   await expect(capabilities.getByTestId('verification__capability')).toHaveCount(5);
@@ -724,8 +735,7 @@ test(`${J} #6: one case record with history; an approval unlocks the mapped feat
   try {
     const other = await context.newPage();
     const second = await atVerification(other);
-    const otherCapability = (name) =>
-      other.getByRole('region', { name: /Capabilities/i }).locator(`[data-testid="verification__capability"][data-capability="${name}"]`);
+    const otherCapability = (name) => other.locator(`[data-testid="verification__capability"][data-capability="${name}"]`);
     const otherCases = other.getByRole('region', { name: 'Case history', exact: true }).getByTestId('verification__case');
     await askFor(other, 'full');
     await other.getByLabel(/^Level to request/).selectOption({ label: 'Full' });
@@ -783,8 +793,8 @@ test(`${J} #7: a restriction on another screen gives its reason in plain words a
   expect(stored.map((r) => [r.capability, r.owner])).toEqual([['trade_crypto', CAPABILITY_REASON]]);
   await page.reload();
   // Here: Capabilities says it is switched off and why, and the restrictions section points there, saying it once.
-  const capabilities = page.getByRole('region', { name: 'Capabilities', exact: true });
-  const capability = capabilities.locator('[data-testid="verification__capability"][data-capability="trade_crypto"]');
+  // Read by test id: while Restrictions is open, the page under it leaves the accessibility tree.
+  const capability = page.locator('[data-testid="verification__capability"][data-capability="trade_crypto"]');
   await expect(capability).toContainText('Switched off');
   await expect(capability).toContainText(CAPABILITY_REASON.text);
   await expect(restrictions.getByTestId('verification__restrictions-capabilities')).toHaveText(
@@ -848,7 +858,7 @@ test(`${J} #7: a restriction on another screen gives its reason in plain words a
   await page.reload();
   await expect(cases).toHaveCount(0);
   await expect(capability).toHaveAttribute('data-state', 'inactive');
-  const states = await capabilities
+  const states = await page
     .getByTestId('verification__capability')
     .evaluateAll((items) => items.map((li) => [li.getAttribute('data-capability'), li.getAttribute('data-state')]));
   expect(states.filter(([, state]) => state !== 'unrequested')).toEqual([['trade_crypto', 'inactive']]);
@@ -1144,9 +1154,7 @@ test(`${J} #7: a platform posting freeze never reads as "your account is restric
     // And on /verification: nothing is restricted on the account, and no capability reads switched off.
     await page.goto('/verification#restrictions');
     await expect(page.getByTestId('verification__restrictions-none')).toHaveText('Nothing is restricted on your account.');
-    await expect(
-      page.getByRole('region', { name: /Capabilities/i }).locator('[data-testid="verification__capability"][data-state="inactive"]'),
-    ).toHaveCount(0);
+    await expect(page.locator('[data-testid="verification__capability"][data-state="inactive"]')).toHaveCount(0);
   } finally {
     await setPostingFreeze(browser, false);
     freezeOn = false;
