@@ -3,7 +3,7 @@ import type { Sql, TransactionSql } from 'postgres';
 import { z } from 'zod';
 import type { TrustedDeviceState, TrustedDeviceTrustedBy } from '@intafaced/contracts';
 import type { PasswordResetMail } from './password-reset.js';
-import { queueFactorChangedNotice } from './factor-changed-notice.js';
+import { recordFactorChange } from './factor-changed-notice.js';
 
 export const DEVICE_COOKIE_NAME = 'ifc_dk';
 export const DEVICE_COOKIE_PATH = '/api/identity/trpc';
@@ -412,7 +412,13 @@ export async function completeAuthorisation(
       trustedBy,
       presentedKey: input.presentedKey,
     });
-    await queueFactorChangedNotice(tx, { userId: row.user_id, change: 'new_device', now, trustedDeviceId: device.id });
+    await recordFactorChange(tx, {
+      userId: row.user_id,
+      change: 'new_device',
+      signIns: { endNone: 'no_way_in_changed' },
+      now,
+      trustedDeviceId: device.id,
+    });
     return { userId: row.user_id, mfa: row.mfa, trustedDeviceId: device.id, deviceKey: device.key };
   });
 }
