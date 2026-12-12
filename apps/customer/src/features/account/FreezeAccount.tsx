@@ -157,6 +157,7 @@ export function FreezeAccount({ lift: liftNow = false, onChanged }: { lift?: boo
   const refusal = failure && failure.code ? FREEZE_REFUSAL_KEYS[failure.code] : undefined;
   return (
     <section data-testid="security__card" aria-label={t('title')} lang={languageFor('title')}>
+      <h2>{t('title')}</h2>
       {note && <p role="status">{note}</p>}
       <p>{t('body')}</p>
       <p>{t('consequences')}</p>

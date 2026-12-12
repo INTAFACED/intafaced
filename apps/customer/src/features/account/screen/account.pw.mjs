@@ -2,7 +2,20 @@ import { test, expect } from '@playwright/test';
 import { mkdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { apiKeys, attempts, failure, settled, kyc, kycRecord, passkeys, perks, rank, recentSessions, trpc } from './account.fixtures.mjs';
+import {
+  apiKeys,
+  attempts,
+  failure,
+  settled,
+  kyc,
+  kycRecord,
+  noSessions,
+  passkeys,
+  perks,
+  rank,
+  recentSessions,
+  trpc,
+} from './account.fixtures.mjs';
 
 const shots = process.env.ACCOUNT_SHOTS ?? join(tmpdir(), 'intafaced-account-shots');
 mkdirSync(shots, { recursive: true });
@@ -280,6 +293,7 @@ test('security: passkeys and devices on the page, their sign-outs and removal on
   const devices = panel(page, 'Your devices');
   await expect(devices).toContainText('2 signed in');
   await expect(devices.getByRole('button', { name: 'Sign out everywhere', exact: true })).toBeVisible();
+  await expect(page.getByTestId('acct')).not.toContainText('Status is not available here');
   expect(await pageWords(page)).not.toMatch(forbidden);
   expect(await pageWords(page)).not.toMatch(/11111111|22222222/);
   await shootBoth(page, 'security-loaded');
@@ -310,6 +324,7 @@ test('security: empty and error states', async ({ page }) => {
   await mock(page, {
     'webauthn.list': () => [],
     listPasskeys: () => ({ ...settled.listPasskeys(), passkeys: [] }),
+    listSessions: () => noSessions(),
     'apiKeys.list': () => [],
   });
   await open(page, '/uc/safe');
@@ -320,6 +335,8 @@ test('security: empty and error states', async ({ page }) => {
   await shootBoth(page, 'security-empty');
   await methods.getByRole('button', { name: 'Passkeys', exact: true }).click();
   await expect(page.getByRole('dialog').getByRole('region', { name: 'Passkeys', exact: true })).toContainText('No passkeys yet');
+  await open(page, '/uc/safe#devices');
+  await expect(page.getByRole('dialog').getByTestId('identity-sessions')).toContainText('No active sessions');
   const failed = await page.context().newPage();
   await mock(failed, { listPasskeys: 'refuse', listSessions: 'refuse' });
   await failed.goto('/uc/safe');

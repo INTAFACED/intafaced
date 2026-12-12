@@ -349,7 +349,7 @@ export function SecurityPanels({
         <Panel
           title={t('log')}
           action={
-            <PanelLink bare onPress={() => openSheet({ name: 'events' })}>
+            <PanelLink plain onPress={() => openSheet({ name: 'events' })}>
               {t('allEvents')}
             </PanelLink>
           }
@@ -718,7 +718,7 @@ function DevicesPanel({
         <>
           <span className="app-label app-t2">{t('signedIn', { count: list.length })}</span>
           {others && (
-            <PanelLink bare disabled={blocked('logout')} onPress={onSignOutEverywhere}>
+            <PanelLink plain disabled={blocked('logout')} onPress={onSignOutEverywhere}>
               {t('signOutEverywhere')}
             </PanelLink>
           )}

@@ -1113,5 +1113,6 @@ function sheetTitle(name: SecuritySheet['name'], p: ReturnType<typeof securityPa
   if (name === 'events') return p('log');
   if (name === 'codes') return p('codesHelp');
   if (name === 'recoveryKeys') return p('keys');
+  if (name === 'freeze') return p('wrong');
   return p(name);
 }
