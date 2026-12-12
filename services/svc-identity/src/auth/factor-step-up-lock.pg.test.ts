@@ -416,6 +416,7 @@ if (!available) {
     expect(await stateOf(userId)).toEqual({ totp: true, credIds: [firstCredId] });
   });
 
+  // Catches: a new add-factor door that checks only the security lock, letting a factorless self-frozen session enrol a factor and lift its own freeze (#15476); the freeze lives in its own table, so no type or other test ties it to these doors.
   it('refuses adding a passkey or authenticator app on a self-frozen account, even one begun before the freeze (#15476)', async () => {
     const { userId } = await register();
     const { id, enroll } = callersFor(await sessionCtx(userId, false));
