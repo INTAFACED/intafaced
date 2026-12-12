@@ -23,33 +23,6 @@ describe('listMine limit unset refuse', () => {
     }
   });
 
-  it('accepts owner-published 100 and caps at existing door max 500', () => {
-    expect(assertListMineTicketsLimit(100)).toBe(100);
-    expect(assertListMineTicketsLimit(1)).toBe(1);
-    expect(assertListMineTicketsLimit(500)).toBe(500);
-    expect(assertListMineTicketsLimit(501)).toBe(500);
-  });
-
-  it('listMyTickets omit refuses; explicit 100 pages; never dumps the table', async () => {
-    const svc = new SupportService();
-    for (let i = 0; i < 3; i += 1) {
-      await svc.createTicket({
-        userId: USER,
-        category: 'other',
-        subject: `S${i}`,
-        body: 'B',
-      });
-    }
-    await expect(svc.listMyTickets({ userId: USER })).rejects.toMatchObject({ code: LIST_MINE_LIMIT_UNSET });
-    await expect(svc.listMyTickets({ userId: USER, limit: undefined })).rejects.toMatchObject({
-      code: LIST_MINE_LIMIT_UNSET,
-    });
-    const page = await svc.listMyTickets({ userId: USER, limit: 100 });
-    expect(page).toHaveLength(3);
-    const one = await svc.listMyTickets({ userId: USER, limit: 1 });
-    expect(one).toHaveLength(1);
-  });
-
   it("the listMine door refuses an omitted limit by name and pages an explicit one of the caller's own tickets", async () => {
     const svc = new SupportService();
     for (let i = 0; i < 3; i += 1) {

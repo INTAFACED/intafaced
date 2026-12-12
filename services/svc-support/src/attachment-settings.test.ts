@@ -78,6 +78,7 @@ async function refusal(run: Promise<unknown>): Promise<SupportError> {
 }
 
 describe('attachment limits', () => {
+  // Catches: the beta refusing every file because nobody set its limits, or a TEST limit standing in for a limit the desk set (#15409); the types allow null limits and no other case reads a test stack's.
   it('#15409: a test stack’s TEST limits stand until the desk sets its own, and production refuses them', async () => {
     const profile = { maxBytes: 10, allowedTypes: ['image/png'], maxCount: 5 };
     const boot = { store: 'local-test-memory', scanner: 'local-test-eicar', limits: JSON.stringify(profile) };

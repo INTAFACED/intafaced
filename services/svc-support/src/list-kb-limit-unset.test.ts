@@ -20,23 +20,6 @@ describe('listKb limit unset refuse', () => {
     }
   });
 
-  it('accepts owner-published 100 and caps at existing door max 500', () => {
-    expect(assertListKbLimit(100)).toBe(100);
-    expect(assertListKbLimit(1)).toBe(1);
-    expect(assertListKbLimit(500)).toBe(500);
-    expect(assertListKbLimit(501)).toBe(500);
-  });
-
-  it('listKb omit refuses; explicit 100 pages; never dumps the catalog', async () => {
-    const svc = new SupportService();
-    await expect(svc.listKb()).rejects.toMatchObject({ code: LIST_KB_LIMIT_UNSET });
-    await expect(svc.listKb({ limit: undefined })).rejects.toMatchObject({ code: LIST_KB_LIMIT_UNSET });
-    const page = await svc.listKb({ limit: 100 });
-    expect(page.length).toBeGreaterThanOrEqual(5);
-    const one = await svc.listKb({ limit: 1 });
-    expect(one).toHaveLength(1);
-  });
-
   it('the listKb door refuses an omitted limit by name and pages an explicit one; it never dumps the catalog', async () => {
     const svc = new SupportService();
     const staff = await callerAs(svc, '33333333-3333-4333-8333-333333333333', ['support:ops', 'support:read', 'support:write']);

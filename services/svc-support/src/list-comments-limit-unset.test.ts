@@ -23,37 +23,6 @@ describe('listComments limit unset refuse', () => {
     }
   });
 
-  it('accepts owner-published 100 and caps at existing door max 500', () => {
-    expect(assertListCommentsLimit(100)).toBe(100);
-    expect(assertListCommentsLimit(1)).toBe(1);
-    expect(assertListCommentsLimit(500)).toBe(500);
-    expect(assertListCommentsLimit(501)).toBe(500);
-  });
-
-  it('listComments omit refuses; explicit 100 pages; never dumps the thread', async () => {
-    const svc = withTestCommentCap();
-    const ticket = await svc.createTicket({
-      userId: USER,
-      category: 'other',
-      subject: 'S',
-      body: 'B',
-    });
-    await svc.comment({ userId: USER, ticketId: ticket.id, body: 'c0' });
-    await svc.comment({ userId: USER, ticketId: ticket.id, body: 'c1' });
-    await svc.comment({ userId: USER, ticketId: ticket.id, body: 'c2' });
-    await expect(svc.listComments({ userId: USER, ticketId: ticket.id })).rejects.toMatchObject({
-      code: LIST_COMMENTS_LIMIT_UNSET,
-    });
-    await expect(svc.listComments({ userId: USER, ticketId: ticket.id, limit: undefined })).rejects.toMatchObject({
-      code: LIST_COMMENTS_LIMIT_UNSET,
-    });
-    const page = await svc.listComments({ userId: USER, ticketId: ticket.id, limit: 100 });
-    expect(page).toHaveLength(3);
-    const one = await svc.listComments({ userId: USER, ticketId: ticket.id, limit: 1 });
-    expect(one).toHaveLength(1);
-    expect(one[0]!.body).toBe('c0');
-  });
-
   it('the listComments door refuses an omitted limit by name and pages an explicit one; it never dumps the thread', async () => {
     const svc = withTestCommentCap();
     const ticket = await svc.createTicket({ userId: USER, category: 'other', subject: 'S', body: 'B' });

@@ -23,36 +23,6 @@ describe('listTicketEvents limit unset refuse', () => {
     }
   });
 
-  it('accepts owner-published 100 and caps at existing door max 500', () => {
-    expect(assertListEventsLimit(100)).toBe(100);
-    expect(assertListEventsLimit(1)).toBe(1);
-    expect(assertListEventsLimit(500)).toBe(500);
-    expect(assertListEventsLimit(501)).toBe(500);
-  });
-
-  it('listTicketEvents omit refuses; explicit 100 pages; never dumps the trail', async () => {
-    const svc = new SupportService();
-    const ticket = await svc.createTicket({
-      userId: USER,
-      category: 'other',
-      subject: 'S',
-      body: 'B',
-    });
-    await svc.setStatus({ operatorId: OP, ticketId: ticket.id, status: 'pending' });
-    await svc.setStatus({ operatorId: OP, ticketId: ticket.id, status: 'resolved' });
-    await expect(svc.listTicketEvents({ userId: USER, ticketId: ticket.id })).rejects.toMatchObject({
-      code: LIST_EVENTS_LIMIT_UNSET,
-    });
-    await expect(svc.listTicketEvents({ userId: USER, ticketId: ticket.id, limit: undefined })).rejects.toMatchObject({
-      code: LIST_EVENTS_LIMIT_UNSET,
-    });
-    const page = await svc.listTicketEvents({ userId: USER, ticketId: ticket.id, limit: 100 });
-    expect(page).toHaveLength(3);
-    const one = await svc.listTicketEvents({ userId: USER, ticketId: ticket.id, limit: 1 });
-    expect(one).toHaveLength(1);
-    expect(one[0]!.kind).toBe('opened');
-  });
-
   it('the events door refuses an omitted limit by name and pages an explicit one; it never dumps the trail', async () => {
     const svc = new SupportService();
     const ticket = await svc.createTicket({ userId: USER, category: 'other', subject: 'S', body: 'B' });

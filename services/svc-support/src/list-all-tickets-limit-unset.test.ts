@@ -23,31 +23,6 @@ describe('listAll limit unset refuse', () => {
     }
   });
 
-  it('accepts owner-published 100 and caps at existing door max 500', () => {
-    expect(assertListAllTicketsLimit(100)).toBe(100);
-    expect(assertListAllTicketsLimit(1)).toBe(1);
-    expect(assertListAllTicketsLimit(500)).toBe(500);
-    expect(assertListAllTicketsLimit(501)).toBe(500);
-  });
-
-  it('listAllTickets omit refuses; explicit 100 pages; never dumps the table', async () => {
-    const svc = new SupportService();
-    for (let i = 0; i < 3; i += 1) {
-      await svc.createTicket({
-        userId: USER,
-        category: 'other',
-        subject: `S${i}`,
-        body: 'B',
-      });
-    }
-    await expect(svc.listAllTickets()).rejects.toMatchObject({ code: LIST_ALL_LIMIT_UNSET });
-    await expect(svc.listAllTickets({})).rejects.toMatchObject({ code: LIST_ALL_LIMIT_UNSET });
-    const page = await svc.listAllTickets({ limit: 100 });
-    expect(page).toHaveLength(3);
-    const one = await svc.listAllTickets({ limit: 1 });
-    expect(one).toHaveLength(1);
-  });
-
   it('the listAll door refuses an omitted limit by name and pages an explicit one; it never dumps the table', async () => {
     const svc = new SupportService();
     for (let i = 0; i < 3; i += 1) {
