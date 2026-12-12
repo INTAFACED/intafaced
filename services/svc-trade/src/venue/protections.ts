@@ -674,7 +674,7 @@ export class VenueProtections {
     return { restsOn: 'engine', protection: engineView(stored, null) };
   }
 
-  /** External: Hyperliquid's one-action modify carries no builder fee, so a stop is moved by cancel then place. */
+  /** External: Hyperliquid's one-action modify carries no builder fee, so a stop is moved by placing the new one, then cancelling the old. */
   async breakeven(principal: Principal, req: BreakevenRequest): Promise<BreakevenAnswer> {
     if (typeof req.symbol !== 'string' || req.symbol.trim() === '') bad('symbol is required');
     const symbol = req.symbol;
@@ -761,9 +761,8 @@ export class VenueProtections {
     }
 
     const steps: BreakevenAnswer['steps'][number][] = [];
-    const replaces: string[] = [];
-    for (const { cloid, key } of resting) {
-      if (cloid === keep?.cloid || cloid === null || key === null) continue;
+    const replaces = resting.flatMap(({ cloid, key }) => (cloid === null || key === null || cloid === keep?.cloid ? [] : [{ cloid, key }]));
+    for (const { cloid, key } of keep ? replaces : []) {
       const answer = await this.deps.door.prepare(principal, {
         owner: account.owner,
         signer: orderSigner(signer, account.owner),
@@ -771,22 +770,31 @@ export class VenueProtections {
         actionKey: `breakeven:cancel:${account.owner}:${clientOrderId}:${cloid}`,
       });
       steps.push({ does: 'cancel_stop', actionKey: answer.actionKey, prepared: answer.prepared, reused: answer.reused });
-      replaces.push(cloid);
     }
-    if (!keep && steps.length === 0) {
-      const created = await this.create(principal, {
-        owner: account.owner,
-        symbol,
-        kind: 'stop_market',
-        side,
-        quantity: formatAmount(position.size),
-        triggerPrice: formatAmount(be.price),
-        triggerSource: 'mark',
-        clientOrderId,
-        signer: signer ?? undefined,
-      });
-      if (created.restsOn !== 'venue') throw new Error('a breakeven stop rests on the venue');
-      steps.push({ does: 'place_stop', actionKey: created.actionKey, prepared: created.prepared, reused: created.reused });
+    if (!keep) {
+      const placed = await this.deps.door.prepare(
+        principal,
+        {
+          owner: account.owner,
+          signer: orderSigner(signer, account.owner),
+          intent: {
+            kind: 'place_order',
+            symbol,
+            side,
+            type: 'market',
+            amount: position.size,
+            price: this.worstPrice(side, be.price, market.tickSize),
+            timeInForce: 'IOC',
+            reduceOnly: true,
+            trigger: { price: be.price, source: 'mark', role: 'stop_loss' },
+            parentClientOrderKey: null,
+            clientOrderKey: `protection:${account.owner}:stop_market:${clientOrderId}`,
+            builderFee: null,
+          },
+        },
+        { replacesClose: resting.flatMap(({ order }) => order.venueClientOrderId ?? []) },
+      );
+      steps.push({ does: 'place_stop', actionKey: placed.actionKey, prepared: placed.prepared, reused: placed.reused });
     }
     return {
       symbol,
@@ -798,7 +806,7 @@ export class VenueProtections {
       exactPrice: formatAmount(be.exact),
       triggerPrice: formatAmount(be.price),
       steps,
-      replaces,
+      replaces: replaces.map(({ cloid }) => cloid),
       next: !keep && replaces.length > 0 ? 'call_again' : 'done',
     };
   }

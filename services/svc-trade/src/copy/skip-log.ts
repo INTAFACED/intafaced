@@ -144,6 +144,7 @@ const BY_ACCOUNT_CODE_TABLE: Record<AgentAccountCode | UserVenueDoorCode, CopySk
   'trade.replace_not_offered': 'refused',
   'trade.venue_order_is_trigger': 'refused',
   'trade.venue_whole_close_taken': 'refused',
+  'trade.venue_stop_left_open': 'refused',
   'trade.equity_licence_unset': 'refused',
   'trade.venue_account_mode_unknown': 'refused',
   'trade.venue_action_key_invalid': 'refused',

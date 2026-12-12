@@ -221,11 +221,11 @@ function VenueOpenOrders({ ctx }: { ctx: VenueRoomContext }) {
       setCancelResult(r);
       read.reload();
     };
-    if (key) void run({ kind: 'cancel_order', symbol: o.symbol, clientOrderKey: key }).then(done);
+    if (key) void run({ kind: 'cancel_order', symbol: o.symbol, clientOrderKey: key }, { removesStop: true }).then(done);
     else if (cancelsPerAction >= 1)
       void run(
         { kind: 'cancel_orders', orders: [{ symbol: o.symbol, venueClientOrderId: id }] },
-        { actionKey: keys.cancelBatch(owner, `one-${id.slice(2)}`) },
+        { actionKey: keys.cancelBatch(owner, `one-${id.slice(2)}`), removesStop: true },
       ).then(done);
   }
 

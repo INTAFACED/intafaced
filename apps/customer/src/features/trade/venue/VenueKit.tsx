@@ -235,6 +235,7 @@ export type RunAction = (
     stepUpApprovalId?: string | null;
     venueId?: string;
     retryRefused?: boolean;
+    removesStop?: boolean;
     instant?: boolean;
     onSigned?: () => void;
     resendLostWithSameSignature?: boolean;
@@ -357,6 +358,7 @@ export function useVenueActions(owner: string | null, given?: SessionSigning | n
             stepUpApprovalId: opts.stepUpApprovalId,
             ...(opts.venueId ? { venueId: opts.venueId } : {}),
             ...(opts.retryRefused ? { retryRefused: true } : {}),
+            ...(opts.removesStop ? { removesStop: true } : {}),
             ...(opts.instant ? { instant: true } : {}),
           }),
         );

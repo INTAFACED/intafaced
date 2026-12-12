@@ -43,7 +43,12 @@ import { App } from './App';
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 beforeAll(async () => {
-  await Promise.all([import('../features/public/PublicRoutes'), import('../features/protocol/ProtocolRoutes'), import('./Web3Shell')]);
+  await Promise.all([
+    import('../features/public/PublicRoutes'),
+    import('../features/protocol/ProtocolRoutes'),
+    import('./Web3Shell'),
+    import('../features/home/screen'),
+  ]);
 }, 60_000);
 
 let host: HTMLDivElement;
@@ -121,8 +126,9 @@ describe('no room renders while the stored session is still restoring (#8658)', 
     state.signedIn = true;
     await act(async () => root.render(<App />));
     await act(async () => {
-      await vi.waitFor(() => expect(location.pathname).toBe('/home'));
+      await vi.waitFor(() => expect(host.querySelector('[data-testid="home-total"]')).not.toBeNull());
     });
+    expect(location.pathname).toBe('/home');
     expect(host.querySelector<HTMLInputElement>('input[name="global-search"]')?.value).toBe('Pay');
     expect(host.querySelector('.tb-search-panel')?.textContent).toContain('Pay > Pay');
   });
