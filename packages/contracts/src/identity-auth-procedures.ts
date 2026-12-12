@@ -3,7 +3,7 @@ import { defineProcedure, NO_INPUT } from './procedure.js';
 import { withdrawTokenApprovalSchema } from './device-signature.js';
 import { signInChallengeSchema, signInChallengeProofSchema } from './identity-signin-challenge.js';
 import { kycTradingChecksRunInputSchema } from './identity-kyc-trading-checks.js';
-import { completedSchema, limitsSchema } from './customer-public-password-recovery.js';
+import { completedSchema, deadLinkSchema, limitsSchema } from './customer-public-password-recovery.js';
 import { loggedOutEverywhereSchema } from './identity-account-room.js';
 import {
   ACCOUNT_TYPES,
@@ -189,6 +189,21 @@ export const IDENTITY_AUTH_CONFIRM_EMAIL = defineProcedure({
   output: z.object({ confirmed: z.literal(true) }),
   samples: [
     { verdict: 'accept', input: { token: 'placeholder' } },
+    { verdict: 'refuse', input: 42 },
+  ],
+});
+
+export const IDENTITY_AUTH_DEAD_LINK = defineProcedure({
+  ...base,
+  name: 'identity.auth.deadLink',
+  kind: 'mutation',
+  path: 'auth.deadLink',
+  access: { caller: 'public' },
+  refusals: {},
+  input: z.object({ kind: z.enum(['email', 'reset']), token: z.string().trim().max(500) }),
+  output: deadLinkSchema,
+  samples: [
+    { verdict: 'accept', input: { kind: 'email', token: 'placeholder' } },
     { verdict: 'refuse', input: 42 },
   ],
 });

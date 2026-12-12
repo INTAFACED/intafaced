@@ -101,13 +101,12 @@ export function PublicRoutes({
   const library = helpLibraryPath(path);
   const Body = framed ? 'div' : 'main';
   if (path === '/findPwd') return <PasswordRecovery search={search} />;
+  if (path === '/confirm-email') return <ConfirmEmail />;
   return (
     <div className="public-shell">
       {!framed && <PublicHeader path={path} />}
       <Body id={framed ? undefined : 'main'}>
-        {path === '/confirm-email' ? (
-          <ConfirmEmail />
-        ) : path === '/freeze/confirm' ? (
+        {path === '/freeze/confirm' ? (
           <FreezeConfirm />
         ) : auth ? (
           <AuthForm register={false} />

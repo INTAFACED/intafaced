@@ -93,7 +93,14 @@ import {
   FactorGateRow,
   type FactorActor,
 } from './factor-gate.js';
-import { confirmEmail, confirmEmailCode, isEmailConfirmed, requestEmailConfirmation } from './email-confirmation.js';
+import {
+  confirmEmail,
+  confirmEmailCode,
+  deadEmailLink,
+  isEmailConfirmed,
+  requestEmailConfirmation,
+  type DeadLinkFacts,
+} from './email-confirmation.js';
 import { finishSignUp, type SignUpDeps, type SignUpDetails, type SignUpPolicy, type SignUpTicket } from './sign-up.js';
 import {
   checkLoginCode,
@@ -153,6 +160,7 @@ import {
   completePasswordReset,
   completePasswordResetByCode,
   passwordResetLimits,
+  resetLinkSentAt,
   type CompletedReset,
   type PasswordResetLimits,
   publishedPasswordResetTtlSeconds,
@@ -2189,6 +2197,12 @@ export class AuthService {
 
   async requestEmailConfirmation(input: { userId: string; sourceIp?: string | undefined }): Promise<{ accepted: true }> {
     return requestEmailConfirmation(this.emailConfirmDeps(), input);
+  }
+
+  async deadLink(input: { kind: 'email' | 'reset'; token: string; userId: string | undefined }): Promise<DeadLinkFacts> {
+    if (input.kind === 'email') return deadEmailLink(this.emailConfirmDeps(), input);
+    const worksSeconds = passwordResetLimits(this.resetDeps())?.codeSeconds ?? null;
+    return { sentAt: await resetLinkSentAt(this.sql, input.token), worksSeconds, newGoesTo: null, verified: false };
   }
 
   async confirmEmail(input: { token: string }): Promise<{ userId: string }> {

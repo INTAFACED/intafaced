@@ -9,6 +9,12 @@ export const limitsSchema = z
     secondStepWaitSeconds: z.number().int().nonnegative().nullable(),
   })
   .nullable();
+export const deadLinkSchema = z.object({
+  sentAt: z.string().datetime({ offset: true }).nullable(),
+  worksSeconds: z.number().int().positive().nullable(),
+  newGoesTo: z.string().nullable(),
+  verified: z.boolean(),
+});
 export const completedSchema = z.object({
   ok: z.literal(true),
   sessionsEnded: z.number().int().nonnegative(),

@@ -68,6 +68,8 @@ export const TRPC = {
   'identity:webauthn.list': () => passkeys(),
   // TEST: the reset's limits, as the Get back in page reads them signed out, and the drawing's 72-hour wait.
   'identity:auth.passwordResetLimits': () => ({ requestMax: 10, windowSeconds: 3600, codeSeconds: 600, secondStepWaitSeconds: 259200 }),
+  // TEST: what a link with no token can say, signed out.
+  'identity:auth.deadLink': () => ({ sentAt: null, worksSeconds: 1800, newGoesTo: null, verified: false }),
   'identity:rank.get': () => rank(),
   'identity:rank.perks': () => perks(),
   'identity:subAccounts.list': () => [],

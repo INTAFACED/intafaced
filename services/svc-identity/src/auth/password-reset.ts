@@ -375,6 +375,15 @@ async function stillOwnAddress(sql: Sql, userId: string, recipient: string): Pro
   return user?.status === 'active' && user.email === recipient && user.email_verified_at !== null;
 }
 
+export async function resetLinkSentAt(sql: Sql, token: string): Promise<Date | null> {
+  const [flow] = await sql<Array<{ created_at: Date | string }>>`
+    SELECT created_at FROM auth_flows
+    WHERE code_hash = ${hashToken(token)} AND kind = 'password_reset' AND user_id IS NOT NULL
+    LIMIT 1
+  `;
+  return flow ? new Date(flow.created_at) : null;
+}
+
 type OpenFlow = { id: string; user_id: string | null; code_hash: string; status: string; attempts: number; expires_at: Date };
 
 export async function completePasswordResetByCode(

@@ -145,7 +145,7 @@ export function PasswordRecovery({ search = '' }: { search?: string } = {}) {
         <Grid>
           <DeadLink
             kind={dead}
-            codeSeconds={dead === 'reset' ? (limits?.codeSeconds ?? null) : null}
+            token={new URLSearchParams(search).get('code') ?? ''}
             onNew={() => (dead === 'reset' ? reset() : open('locked-out'))}
           />
         </Grid>

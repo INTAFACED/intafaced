@@ -1,4 +1,7 @@
-import { useId, useRef, useState, type FormEvent, type Ref } from 'react';
+import { useId, useRef, useState, type FormEvent, type ReactNode, type Ref } from 'react';
+import type { z } from 'zod';
+import type { deadLinkSchema } from '@intafaced/contracts/customer-public-password-recovery';
+import { IDENTITY_AUTH_DEAD_LINK } from '@intafaced/contracts/identity-auth-procedures';
 import { SUPPORT_GUEST_CREATE } from '@intafaced/contracts/support-guest-create-procedures';
 import { IDENTITY_SUPPORT_RECOVERY_REDEEM } from '@intafaced/contracts/identity-support-recovery-procedures';
 import { useMounted } from '../../shared/outside';
@@ -20,7 +23,10 @@ import {
 import { useSession } from '../session';
 import type { ApiResult } from '../../shared/api';
 import { FailureNote } from '../../shared/failure-note';
+import { useKept } from '../../shared/kept';
 import { usePreferences } from '../../shared/preferences';
+import { held, useResource } from '../../shared/resource';
+import { keyOf } from '../../shared/resource-key';
 import { stamp } from '../../shared/time';
 import { CardRefusal, GetBackInCard } from './GetBackInFrame';
 import { maskedEmail, validEmail, windowWords } from './password-recovery';
@@ -45,13 +51,41 @@ export function getBackInHref(search: string, part?: GetBackInPart): string {
   return `/findPwd${kept.size ? `?${kept}` : ''}`;
 }
 
-export function DeadLink({ kind, codeSeconds, onNew }: { kind: 'reset' | 'recovery'; codeSeconds: number | null; onNew: () => void }) {
+type DeadLinkFacts = z.infer<typeof deadLinkSchema>;
+const DEAD_NAMES = { reset: 'deadReset', recovery: 'deadRecovery', email: 'deadEmail' } as const;
+
+export function DeadLink({
+  kind,
+  token = '',
+  why,
+  line,
+  keys,
+  note,
+  onNew,
+}: {
+  kind: keyof typeof DEAD_NAMES;
+  token?: string;
+  why?: string | undefined;
+  line?: ((verified: boolean) => string) | undefined;
+  keys?: (verified: boolean) => ReactNode;
+  note?: ReactNode;
+  onNew?: () => void;
+}) {
   const { t } = recoveryCopy.useCopy();
+  const { api, userId } = useSession();
+  const { timeZone } = usePreferences();
   const title = useId();
-  const works: Line = {
-    label: t('linkWorks'),
-    value: codeSeconds === null ? t('linkOnce') : t('linkOnceFor', { window: windowWords(codeSeconds) }),
-  };
+  const read = useResource(
+    (signal): Promise<ApiResult<DeadLinkFacts | null>> =>
+      kind === 'recovery' ? held() : api.call(IDENTITY_AUTH_DEAD_LINK, { kind, token }, { signal }),
+    `dead-link:${kind}:${userId}:${keyOf(api)}`,
+  ).resource;
+  const facts = useKept(read.status === 'ready' ? read.data : null);
+  const about = [why, facts?.sentAt ? t('deadSent', { time: stamp(facts.sentAt, timeZone) }) : null].filter(Boolean).join(', ');
+  const lines: Line[] = [
+    { label: t('linkWorks'), value: facts?.worksSeconds ? t('linkOnceFor', { window: windowWords(facts.worksSeconds) }) : t('linkOnce') },
+    ...(facts?.newGoesTo ? [{ label: t('newGoesTo'), value: facts.newGoesTo }] : []),
+  ];
   return (
     <section className="app-panel app-gbi__dead" aria-labelledby={title}>
       <div role="alert">
@@ -59,34 +93,49 @@ export function DeadLink({ kind, codeSeconds, onNew }: { kind: 'reset' | 'recove
           icon="unlink"
           titleId={title}
           title={t('deadTitle')}
-          line={t('deadBody')}
-          detail={<Mono>{t(kind === 'reset' ? 'deadReset' : 'deadRecovery')}</Mono>}
+          line={line?.(facts?.verified ?? false) ?? t('deadBody')}
+          detail={
+            <span className="app-label app-t2">
+              <Mono>{t(DEAD_NAMES[kind])}</Mono>
+              {about && ` · ${about}`}
+            </span>
+          }
           keys={
             <>
-              <Key variant="lime" onClick={onNew}>
-                <Icon name="mail" small />
-                {t('newLink')}
-              </Key>
+              {keys?.(facts?.verified ?? false) ?? (
+                <Key variant="lime" onClick={onNew}>
+                  <Icon name="mail" small />
+                  {t('newLink')}
+                </Key>
+              )}
               <Door href="/help">{t('help')}</Door>
             </>
           }
         />
       </div>
-      <Lines lines={[works]} />
-      <Rows>
-        {(
-          [
-            ['home', '/home', 'home'],
-            ['account', '/uc/account', 'account'],
-            ['status', '/status', 'pulse'],
-          ] as const
-        ).map(([name, href, icon]) => (
-          <li key={name}>
-            <Row size="one" lead={<Icon name={icon} small />} name={t(name)} href={href} chevron />
-          </li>
-        ))}
-      </Rows>
+      {note}
+      <Lines lines={lines} />
+      <WaysOn />
     </section>
+  );
+}
+
+export function WaysOn() {
+  const { t } = recoveryCopy.useCopy();
+  return (
+    <Rows>
+      {(
+        [
+          ['home', '/home', 'home'],
+          ['account', '/uc/account', 'account'],
+          ['status', '/status', 'pulse'],
+        ] as const
+      ).map(([name, href, icon]) => (
+        <li key={name}>
+          <Row size="one" lead={<Icon name={icon} small />} name={t(name)} href={href} chevron />
+        </li>
+      ))}
+    </Rows>
   );
 }
 
