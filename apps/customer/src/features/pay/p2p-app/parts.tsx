@@ -5,7 +5,7 @@ import { isVerifyFirst, type ApiResult } from '../../../shared/api';
 import type { Resource } from '../../../shared/resource';
 import { payCopy, payAuthoredMessage } from '../copy';
 import type { Reputation } from '../schemas';
-import { counterpartyCopy } from '../p2p-counterparty-copy';
+import { boardCopy } from '../p2p-board/board-copy';
 import { p2pDepth } from '../personal/p2p-depth-copy';
 import { makerSummary, splitDuration } from '../personal/p2p-model';
 import { num } from '../../../data';
@@ -79,8 +79,8 @@ export function AppState<T>({
   return <>{children(resource.data)}</>;
 }
 
-export function ExactAmount({ value, unit }: { value: string; unit: string }) {
-  const displayed = num.asSent(value);
+export function ExactAmount({ value, unit, show = num.asSent }: { value: string; unit?: string; show?: (value: string) => string }) {
+  const displayed = show(value);
   return (
     <span className="app-num">
       <span
@@ -94,10 +94,15 @@ export function ExactAmount({ value, unit }: { value: string; unit: string }) {
         }}
       >
         {displayed}
-      </span>{' '}
-      <span lang="zxx" className="app-t2">
-        {unit}
       </span>
+      {unit === undefined ? null : (
+        <>
+          {' '}
+          <span lang="zxx" className="app-t2">
+            {unit}
+          </span>
+        </>
+      )}
     </span>
   );
 }
@@ -119,14 +124,9 @@ export function DetailLines({ values }: { values: [string, ReactNode, string?][]
 
 export function SellerFigures({ record }: { record: ApiResult<Reputation> | null | undefined }) {
   const depth = p2pDepth.useCopy();
-  const { t, requestedLocale } = counterpartyCopy.useCopy();
+  const { t } = boardCopy.useCopy();
   if (!record || !record.ok) return null;
   const summary = makerSummary(record.data);
-  const orders = summary.kind === 'new' ? 0 : summary.orders;
-  const ordersText = depth.t(new Intl.PluralRules(requestedLocale).select(orders) === 'one' ? 'traderOrdersOne' : 'traderOrdersMany', {
-    n: num.count(orders),
-  });
-  const rate = summary.kind === 'record' ? num.share(String(summary.completionRate)) : '—';
   const release = (() => {
     if (summary.kind !== 'record' || summary.releaseSecs === null) return '—';
     const parts = splitDuration(summary.releaseSecs);
@@ -141,9 +141,9 @@ export function SellerFigures({ record }: { record: ApiResult<Reputation> | null
       <Figures
         label={depth.t('traderRecordLabel')}
         items={[
-          { label: depth.t('traderRecordLabel'), value: ordersText },
-          { label: t('completion'), value: rate },
-          { label: t('average'), value: release },
+          { label: t('figureOrders'), value: num.count(summary.kind === 'new' ? 0 : summary.orders) },
+          { label: t('figureCompletion'), value: summary.kind === 'record' ? num.share(String(summary.completionRate)) : '—' },
+          { label: t('figureRelease'), value: release },
         ]}
       />
     </div>

@@ -2262,7 +2262,7 @@
       "access": {
         "caller": "scope",
         "scope": "p2p:read",
-        "module": "p2p"
+        "check": "boardRegion"
       },
       "refusals": {
         "p2p.method_schema_list_limit_unset": "PRECONDITION_FAILED",
@@ -5868,7 +5868,7 @@
       "access": {
         "caller": "scope",
         "scope": "p2p:read",
-        "module": "p2p"
+        "check": "boardRegion"
       },
       "refusals": {
         "p2p.offer_not_found": "NOT_FOUND",
@@ -6893,7 +6893,7 @@
       "access": {
         "caller": "scope",
         "scope": "p2p:read",
-        "module": "p2p"
+        "check": "boardRegion"
       },
       "refusals": {
         "p2p.offer_list_limit_unset": "PRECONDITION_FAILED",
@@ -10053,7 +10053,7 @@
       "access": {
         "caller": "scope",
         "scope": "p2p:read",
-        "module": "p2p"
+        "check": "boardRegion"
       },
       "refusals": {
         "p2p.blocked": "FORBIDDEN",
@@ -11913,7 +11913,7 @@
       "access": {
         "caller": "scope",
         "scope": "p2p:read",
-        "module": "p2p"
+        "check": "boardRegion"
       },
       "refusals": {},
       "input": {
@@ -12095,7 +12095,7 @@
       "access": {
         "caller": "scope",
         "scope": "p2p:read",
-        "module": "p2p"
+        "check": "boardRegion"
       },
       "refusals": {
         "p2p.config_unset": "PRECONDITION_FAILED",
@@ -13253,7 +13253,7 @@
       "access": {
         "caller": "scope",
         "scope": "p2p:read",
-        "module": "p2p"
+        "check": "boardRegion"
       },
       "refusals": {
         "p2p.trade_list_limit_unset": "PRECONDITION_FAILED",

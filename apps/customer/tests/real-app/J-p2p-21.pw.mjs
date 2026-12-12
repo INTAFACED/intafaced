@@ -104,6 +104,12 @@ async function connectIn(part, connected) {
   await expect(connected).toBeVisible({ timeout: 30_000 });
 }
 
+/** The order's escrow choice, one tap behind the offer's Escrow line. */
+async function escrowChoice(take) {
+  await take.getByTestId('take-escrow-open').click();
+  return take.getByTestId('take-escrow-type');
+}
+
 /** The buyer takes the ad for 10 USDT with the contract escrow, confirmed with their passkey; returns the order id. */
 async function takeWithContract(page) {
   await page.goto(`/p2p?offerId=${journey().offerId}`);
@@ -111,7 +117,7 @@ async function takeWithContract(page) {
   await take.getByTestId('take-fiat-amount').fill('9.2');
   await take.locator('select').selectOption(METHOD);
   await expect(take.getByLabel('Quantity in USDT', { exact: true })).toHaveValue('10');
-  const escrow = take.getByTestId('take-escrow-type');
+  const escrow = await escrowChoice(take);
   await escrow.getByRole('radio', { name: /Contract escrow \(TEST\)/ }).check({ timeout: 30_000 });
   await connectIn(escrow, escrow.getByTestId('take-escrow-wallet'));
   const wallet = privateKeyToAccount(buyerRun.key()).address;
@@ -202,7 +208,7 @@ test('J-p2p-21 #1 an ad that offers a contract escrow: the escrow type is chosen
 
   const { context, page: buyerPage } = await personPage(browser, buyer, buyerRun.key());
   await buyerPage.goto(`/p2p?offerId=${offer.id}`);
-  const escrow = buyerPage.getByTestId('take-offer').getByTestId('take-escrow-type');
+  const escrow = await escrowChoice(buyerPage.getByTestId('take-offer'));
   await expect(escrow).toContainText('Escrow type');
   await expect(escrow).toContainText('Chosen when you place the order, and fixed after.');
   // The ledger escrow is shown, switched off with its reason; the contract is the escrow chosen.

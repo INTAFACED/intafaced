@@ -46,8 +46,11 @@ describe('person-to-person rooms with nothing chosen', () => {
     expect(current(html)).toEqual(['Your orders']);
   });
 
-  it('the Offers tab is the only one marked on the board', () => {
-    expect(current(render('/p2p'))).toEqual(['Offers']);
+  it('the board carries no rooms row, and its Verification row opens Trading access, which marks one tab only', () => {
+    const board = render('/p2p');
+    expect(current(board)).toEqual([]);
+    expect(board).toContain('href="/p2p/access"');
+    expect(current(render('/p2p/access'))).toEqual(['Trading access']);
   });
 
   it('/uc/ad/update with no offer is headed Edit offer, never Create an offer, and links to Your offers', () => {
@@ -74,8 +77,7 @@ describe('person-to-person rooms with nothing chosen', () => {
 
   it('the offer board no longer talks about windows, references or responses', () => {
     const html = render('/p2p');
-    expect(html).toContain('Open a specific offer');
-    expect(html).toContain('Refresh offers');
+    expect(render('/p2p/access')).toContain('Open a specific offer');
     expect(html).not.toMatch(/known offer reference|offer window|per response|complete history/i);
   });
 });

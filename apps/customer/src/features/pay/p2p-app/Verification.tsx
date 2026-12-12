@@ -1,49 +1,27 @@
-import { Door, Panel, PLine, Row, Rows, StatusWord } from '@intafaced/ui/app';
+import { Icon, Panel, Row } from '@intafaced/ui/app';
 import { useResource } from '../../../shared/resource';
 import type { PersonalPayApi } from '../pay-api';
-import { eligibilityReason } from '../personal/Eligibility';
-import { eligibilityCopy } from '../personal/p2p-eligibility-copy';
-import { AppState } from './parts';
+import { boardCopy } from '../p2p-board/board-copy';
 
-const TONE = { met: 'done', not_met: 'waiting', unknown: 'plain' } as const;
+const LEVEL = { 'tier.basic': 'levelBasic', 'tier.full': 'levelFull', 'tier.institutional': 'levelInstitutional' } as const;
 
 export function Verification({ pay, userId }: { pay: PersonalPayApi; userId: string | null }) {
-  const { t } = eligibilityCopy.useCopy();
-  const eligibility = useResource((signal) => pay.eligibility(signal), `pay:p2p-eligibility:${userId}`);
+  const { t } = boardCopy.useCopy();
+  const { resource } = useResource((signal) => pay.eligibility(signal), `pay:p2p-eligibility:${userId}`);
+  const check = resource.status === 'ready' ? resource.data.checks.find((one) => one.id === 'verification') : undefined;
+  const level = check?.state === 'met' ? LEVEL[check.reason as keyof typeof LEVEL] : undefined;
+  const word = level ? t(level) : check?.state === 'not_met' ? t('levelNeeded') : resource.status === 'loading' ? '' : t('levelUnread');
   return (
-    <Panel title={t('title')}>
-      <div aria-label={t('title')} role="region" data-testid="p2p-eligibility">
-        <AppState resource={eligibility.resource} retry={eligibility.reload}>
-          {(data) => (
-            <>
-              <PLine>
-                <span data-testid={data.canTake ? undefined : 'failure'} role="status">
-                  {data.canTake ? t('allMet') : t('someUnmet')}
-                </span>
-              </PLine>
-              <Rows>
-                {data.checks.map((check) => (
-                  <li key={check.id} data-check={check.id} data-state={check.state}>
-                    <Row
-                      size="two"
-                      name={t(`check_${check.id}` as const)}
-                      sub={eligibilityReason(t, check)}
-                      trailing={
-                        <span className="app-row__end">
-                          <StatusWord tone={TONE[check.state]}>{t(`state_${check.state}` as const)}</StatusWord>
-                          {check.state === 'not_met' && check.fix ? (
-                            <Door href={check.fix}>{check.id === 'verification' ? t('fix_verification') : t('fix_contact')}</Door>
-                          ) : null}
-                        </span>
-                      }
-                    />
-                  </li>
-                ))}
-              </Rows>
-            </>
-          )}
-        </AppState>
-      </div>
+    <Panel label={t('verification')}>
+      <Row
+        size="one"
+        href="/p2p/access"
+        testId="p2p-verification"
+        lead={<Icon name="people" small />}
+        name={t('verification')}
+        trailing={<span className="app-label app-t2">{word}</span>}
+        chevron
+      />
     </Panel>
   );
 }

@@ -1,6 +1,7 @@
 import { useId, useState } from 'react';
 import { Button, Select, TextArea } from '@intafaced/ui/lit';
 import type { ApiResult } from '../../../shared/api';
+import { shortReference } from '../../../shared/reference';
 import { useResource } from '../../../shared/resource';
 import { PayFailure, PaySection, PayState } from '../volt/parts';
 import type { PersonalPayApi } from '../pay-api';
@@ -48,9 +49,9 @@ function AppealStatus({ appeal }: { appeal: CompletionAppeal }) {
   const day = dateTimeFormatter({ dateStyle: 'medium', timeStyle: 'short' }, requestedLocale);
   const text =
     appeal.status === 'submitted'
-      ? t('appealSubmitted', { id: appeal.tradeId, due: day.format(new Date(appeal.reviewDueAt)) })
+      ? t('appealSubmitted', { id: shortReference(appeal.tradeId), due: day.format(new Date(appeal.reviewDueAt)) })
       : t(appeal.status === 'accepted' ? 'appealAccepted' : 'appealRejected', {
-          id: appeal.tradeId,
+          id: shortReference(appeal.tradeId),
           reason: appeal.decisionReason ?? '',
         });
   return (
@@ -117,7 +118,7 @@ function AppealForm({ pay, onDone }: { pay: PersonalPayApi; onDone: () => void }
                 ...list.map((trade) => ({
                   value: trade.id,
                   label: t('appealOrderOption', {
-                    id: trade.id,
+                    id: shortReference(trade.id),
                     status: t(trade.status === 'disputed' ? 'disputed' : 'cancelled'),
                     when: day.format(new Date(trade.createdAt)),
                   }),

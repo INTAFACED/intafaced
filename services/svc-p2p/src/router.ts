@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { contractEscrowOffer, contractTermsFor, type ContractEscrowSetting } from './contract-escrow.js';
 import { AuthError, requireMfa, type Principal } from '@intafaced/auth';
 import type { Context } from '@intafaced/contracts';
-import { mergeRouters, router, scopedProcedure, TRPCError } from '@intafaced/contracts/trpc';
+import { JurisdictionError, mergeRouters, router, scopedProcedure, TRPCError } from '@intafaced/contracts/trpc';
 import { mountRecords, type RefusalOf, type ServiceParts, mountRecord } from '@intafaced/contracts/procedure-mount';
 import {
   P2P_MERCHANTS_PRESENCE,
@@ -646,7 +646,13 @@ export function createP2pRouter(
     }
   };
 
-  const p2pParts: ServiceParts = { refusalOf: p2pRefusal, checks: { merchantApi } };
+  const boardRegion = async ({ principal, region }: Context): Promise<void> => {
+    const decision = checkAccess({ module: 'p2p', plane: 'fiat', region, kycTier: principal?.tier ?? 'none' });
+    if (decision.allowed || decision.code === 'denied.kyc_required') return;
+    throw new TRPCError({ code: 'FORBIDDEN', message: decision.reason, cause: new JurisdictionError(decision) });
+  };
+
+  const p2pParts: ServiceParts = { refusalOf: p2pRefusal, checks: { merchantApi, boardRegion } };
 
   const merchantApiProcedure = (scope: 'p2p:read' | 'p2p:write') => scopedProcedure(scope, { module: 'p2p', check: merchantApi });
 
