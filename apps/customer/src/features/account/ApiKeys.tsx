@@ -432,7 +432,7 @@ export function ApiKeys() {
                             <span className="app-sr" data-cell="scopes">
                               <bdi lang="und">{key.scopes.join(', ')}</bdi>
                             </span>
-                            <span className="app-keys__line app-label app-t3" data-cell="ips">
+                            <span className="app-sr" data-cell="ips">
                               {ipsOf(key)}
                             </span>
                             {showAccount && (
@@ -447,7 +447,7 @@ export function ApiKeys() {
                                 {key.prefix}
                               </code>
                             </span>
-                            <span className="app-keys__line app-label app-t3" data-cell="mode">
+                            <span className="app-sr" data-cell="mode">
                               {t(key.mode === 'live' ? 'modeLive' : 'modeSandbox')}
                             </span>
                           </td>

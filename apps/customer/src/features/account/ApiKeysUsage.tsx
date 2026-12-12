@@ -41,13 +41,12 @@ export function ApiKeysUsage() {
           <Figures
             label={t('usageTitle')}
             items={[
-              { label: t('usageUsed'), value: num.count(usage.used) },
               { label: t('usageLimit'), value: num.count(usage.refillPerMinute) },
               { label: t('usageLeft'), value: num.count(usage.remaining) },
             ]}
           />
           <PLine>
-            {t('usageSince', { since: at(usage.since) })} <time dateTime={usage.asOf}>{t('limitsAsOf', { at: at(usage.asOf) })}</time>
+            <time dateTime={usage.asOf}>{t('limitsAsOf', { at: at(usage.asOf) })}</time>
           </PLine>
         </>
       )}
