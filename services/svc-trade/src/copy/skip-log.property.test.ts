@@ -30,6 +30,8 @@ const ACCOUNT_CODES: readonly AgentAccountCode[] = [
 const DOOR_CODES: readonly UserVenueDoorCode[] = [
   'trade.daily_loss_limit_reached',
   'trade.daily_loss_unreadable',
+  'trade.trade_limit_reached',
+  'trade.trade_limit_unreadable',
   'trade.account_restricted',
   'trade.slippage_above_cap',
   'trade.instant_over_cap',
@@ -44,6 +46,8 @@ const RISK_CODES = new Set([
   'agents.daily_loss_cap_reached',
   'trade.daily_loss_limit_reached',
   'trade.daily_loss_unreadable',
+  'trade.trade_limit_reached',
+  'trade.trade_limit_unreadable',
   'trade.account_restricted',
   'trade.account_frozen_self',
 ]);
