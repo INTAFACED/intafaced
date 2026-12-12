@@ -1,42 +1,36 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import postgres from 'postgres';
 import { afterAll, beforeAll, expect, it } from 'vitest';
 import { router } from '@intafaced/contracts/trpc';
+import { createTestDatabase, type TestDatabase } from '@intafaced/db';
 import { SqlKbLibraryBook } from './kb-library.js';
 import { kbLibraryProcedures } from './kb-library-router.js';
 import { PostgresSupportStore } from './store.js';
 import { SupportService } from './support-service.js';
 
-const ADMIN_URL = process.env.TEST_DATABASE_URL_SUPPORT_ADMIN ?? 'postgres://127.0.0.1:5432/postgres';
+const url = process.env.TEST_DATABASE_URL?.trim() || 'postgres://127.0.0.1:5432/intafaced_test';
 const drizzle = join(dirname(fileURLToPath(import.meta.url)), '..', 'drizzle');
-const database = `svc_support_help_topics_${process.pid}_test`;
+const migrations = readdirSync(drizzle)
+  .filter((name) => name.endsWith('.sql') && !name.endsWith('.down.sql'))
+  .sort()
+  .map((name) => readFileSync(join(drizzle, name), 'utf8'));
 
-const admin = postgres(ADMIN_URL, { max: 1, onnotice: () => undefined });
-let sql: postgres.Sql;
+let db: TestDatabase | undefined;
 
 beforeAll(async () => {
-  await admin.unsafe(`CREATE DATABASE "${database}"`);
-  const url = new URL(ADMIN_URL);
-  url.pathname = `/${database}`;
-  sql = postgres(url.toString(), { max: 2, onnotice: () => undefined });
-  await sql.unsafe('CREATE SCHEMA support');
-  for (const name of readdirSync(drizzle)
-    .filter((entry) => entry.endsWith('.sql') && !entry.endsWith('.down.sql'))
-    .sort())
-    await sql.unsafe(readFileSync(join(drizzle, name), 'utf8'));
+  db = await createTestDatabase({ service: 'support', url, migrations });
 }, 60_000);
 
 afterAll(async () => {
-  await sql?.end();
-  await admin.unsafe(`DROP DATABASE IF EXISTS "${database}" WITH (FORCE)`);
-  await admin.end();
+  await db?.drop();
 });
 
 // Catches: a database built from the migrations with no topics, or a topic with no answer filed under it, so Help opens on
 // "no topics" (the beta did). The rows live in SQL, which types, schemas and the in-memory tests never read.
 it('a fresh support database gives Help six topics with answers in each, and leads with the answer people open', async () => {
+  if (!db) throw new Error('no test database');
+  const { sql } = db;
   const support = new SupportService(new PostgresSupportStore(sql));
   const help = router(
     kbLibraryProcedures(
