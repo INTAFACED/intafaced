@@ -408,6 +408,10 @@
   font-weight: var(--app-w-label);
   letter-spacing: 0;
 }
+/* a name that wraps keeps clear of the lines above and below; a row of two lines keeps its height */
+.app-wallet > .app-grid .app-row {
+  padding-block: var(--app-sp-2);
+}
 .app-wallet > .app-grid :is(.app-row__end, .app-row > .app-label) {
   flex: none;
 }
