@@ -23,14 +23,7 @@ import { HttpUserVenue } from './http-user-venue.js';
 import { InMemoryAllowanceStore } from './own-agent-allowance-store.js';
 import { FixedOwnAgentPolicy } from './own-agent-policy-client.js';
 import { attachOwnAgentTradingRoutes } from './own-agent-trading-rest.js';
-import {
-  OwnAgentTrading,
-  PNL_DAYS,
-  allowanceApproveKey,
-  allowanceRevokeKey,
-  ownAgentOrderKey,
-  type AllowanceView,
-} from './own-agent-trading.js';
+import { OwnAgentTrading, allowanceApproveKey, allowanceRevokeKey, ownAgentOrderKey, type AllowanceView } from './own-agent-trading.js';
 import { InMemoryPreparedActionStore } from './prepared-action-store.js';
 import { UserVenueDoor } from './user-venue-door.js';
 import { listedTestStore } from './venue-listing-store.js';
