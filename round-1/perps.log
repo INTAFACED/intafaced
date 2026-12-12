@@ -1,0 +1,55 @@
+FIT perps 390 01-buy-first {"page":0,"sheet":0,"cut":[]}
+FIT perps 390 02-buy {"page":0,"sheet":0,"cut":[]}
+FIT perps 390 03-page {"page":0,"sheet":0,"cut":[]}
+FIT perps 390 04-coin {"page":0,"sheet":0,"cut":[]}
+FIT perps 390 05-coin-search {"page":0,"sheet":0,"cut":[]}
+FIT perps 390 06-pay {"page":0,"sheet":0,"cut":[]}
+FIT perps 390 07-wallet {"page":0,"sheet":0,"cut":[]}
+FIT perps 390 08-buy-500 {"page":0,"sheet":0,"cut":[]}
+STEP FAIL perps 390 sell TimeoutError: locator.click: Timeout 5000ms exceeded.
+Call log:
+  - waiting for getByTestId('cvt-card').getByRole('button', { name: 'Sell', exact: true })
+
+STEP FAIL perps 390 convert TimeoutError: locator.click: Timeout 5000ms exceeded.
+Call log:
+  - waiting for getByTestId('cvt-card').getByRole('button', { name: 'Convert', exact: true })
+
+FIT perps 390 33-foot {"page":0,"sheet":0,"cut":[]}
+FIT perps 390 36-convert-direct {"page":0,"sheet":0,"cut":[]}
+FIT perps 1440 01-buy-first {"page":0,"sheet":0,"cut":[]}
+FIT perps 1440 02-buy {"page":0,"sheet":0,"cut":[]}
+FIT perps 1440 03-page {"page":0,"sheet":0,"cut":[]}
+STEP FAIL perps 1440 close TimeoutError: locator.click: Timeout 30000ms exceeded.
+Call log:
+  - waiting for getByTestId('trade-open-card').first()
+
+STEP FAIL perps 1440 coin TimeoutError: locator.click: Timeout 30000ms exceeded.
+Call log:
+  - waiting for getByTestId('cvt-card').getByTestId('buy-row').getByRole('button').or(getByTestId('cvt-card').locator('button[data-testid="buy-row"]')).first()
+
+STEP FAIL perps 1440 pay TimeoutError: locator.click: Timeout 30000ms exceeded.
+Call log:
+  - waiting for getByTestId('cvt-card').getByTestId('pay-row').getByRole('button').or(getByTestId('cvt-card').locator('button[data-testid="pay-row"]')).first()
+
+STEP FAIL perps 1440 buy-typed TimeoutError: locator.click: Timeout 30000ms exceeded.
+Call log:
+  - waiting for getByTestId('cvt-card').getByRole('button', { name: '5', exact: true })
+
+STEP FAIL perps 1440 sell TimeoutError: locator.click: Timeout 5000ms exceeded.
+Call log:
+  - waiting for getByTestId('cvt-card').getByRole('button', { name: 'Sell', exact: true })
+
+STEP FAIL perps 1440 convert TimeoutError: locator.click: Timeout 5000ms exceeded.
+Call log:
+  - waiting for getByTestId('cvt-card').getByRole('button', { name: 'Convert', exact: true })
+
+FIT perps 1440 33-foot {"page":0,"sheet":0,"cut":[]}
+FIT perps 1440 36-convert-direct {"page":0,"sheet":0,"cut":[]}
+{
+ "misses": [
+  "GET /api/protocol/trpc/embeddedWallet.status"
+ ],
+ "errs": [
+  "Failed to load resource: the server responded with a status of 503 (Service Unavailable)"
+ ]
+}
