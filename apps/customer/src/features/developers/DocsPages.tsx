@@ -686,7 +686,7 @@ function PerIpRules({ perIp, t }: { perIp: PerIpPolicy; t: Copy }) {
   return (
     <div data-testid="developers-websocket-policy" data-policy-state="published">
       <p data-cap-state={perIp.maxConnections === null ? 'unset' : 'set'}>
-        {perIp.maxConnections === null ? t('wsCapUnset') : t('wsCap', { n: perIp.maxConnections })}
+        {perIp.maxConnections === null ? t('wsCapUnset') : t('wsCap', { count: perIp.maxConnections })}
       </p>
       <p data-ban-state={banned ? 'set' : 'unset'}>
         {banned ? t('wsBan', { storms: perIp.stormsBeforeBan!, seconds: perIp.banSeconds! }) : t('wsBanUnset')}

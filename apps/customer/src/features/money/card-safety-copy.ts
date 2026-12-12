@@ -1,4 +1,4 @@
-import { defineCopy } from '../../shared/i18n';
+import { defineCopy, type CopyMessage } from '../../shared/i18n';
 
 const en = {
   threeDSTitle: '3D Secure checks',
@@ -11,8 +11,11 @@ const en = {
   threeDSSubmit: 'Confirm this purchase',
   threeDSDigits: 'The code is 4 to 8 digits.',
   threeDSTestCode: 'TEST code from a stand-in card partner: {code}. A real card partner sends its code to you itself.',
-  threeDSTriesLeft: 'Wrong code. {count} tries left before this check locks.',
-  threeDSOpen: 'Waiting for your code. {count} tries left.',
+  threeDSTriesLeft: {
+    one: 'Wrong code. {count} try left before this check locks.',
+    other: 'Wrong code. {count} tries left before this check locks.',
+  },
+  threeDSOpen: { one: 'Waiting for your code. {count} try left.', other: 'Waiting for your code. {count} tries left.' },
   threeDSApproved: 'Confirmed. The purchase went through once.',
   threeDSDeclined: 'Code confirmed, but the purchase was declined.',
   threeDSUnfinished: 'Code confirmed, but the purchase did not go through. Finish it to try again.',
@@ -46,8 +49,11 @@ const es = {
   threeDSSubmit: 'Confirmar esta compra',
   threeDSDigits: 'El código tiene de 4 a 8 cifras.',
   threeDSTestCode: 'Código TEST de un socio de tarjeta de prueba: {code}. Un socio de tarjeta real te envía su código él mismo.',
-  threeDSTriesLeft: 'Código incorrecto. Quedan {count} intentos antes de que esta comprobación se bloquee.',
-  threeDSOpen: 'Esperando tu código. Quedan {count} intentos.',
+  threeDSTriesLeft: {
+    one: 'Código incorrecto. Queda {count} intento antes de que esta comprobación se bloquee.',
+    other: 'Código incorrecto. Quedan {count} intentos antes de que esta comprobación se bloquee.',
+  },
+  threeDSOpen: { one: 'Esperando tu código. Queda {count} intento.', other: 'Esperando tu código. Quedan {count} intentos.' },
   threeDSApproved: 'Confirmada. La compra se realizó una vez.',
   threeDSDeclined: 'Código confirmado, pero la compra fue rechazada.',
   threeDSUnfinished: 'Código confirmado, pero la compra no se realizó. Termínala para intentarlo de nuevo.',
@@ -67,7 +73,7 @@ const es = {
   safetyCode: 'Nunca te pedimos tu PIN, el número de tu tarjeta ni un código de comprobación por teléfono, correo o mensaje.',
   safetyLink: 'Nunca abras un enlace de pago que alguien te envíe sin avisar.',
   safetyReplace: 'Sustituye la tarjeta antes de desbloquearla si crees que robaron sus datos.',
-} satisfies Record<keyof typeof en, string>;
+} satisfies Record<keyof typeof en, CopyMessage>;
 
 const fr = {
   threeDSTitle: 'Vérifications 3D Secure',
@@ -81,8 +87,11 @@ const fr = {
   threeDSSubmit: 'Confirmer cet achat',
   threeDSDigits: 'Le code compte de 4 à 8 chiffres.',
   threeDSTestCode: 'Code TEST d’un partenaire de carte de test : {code}. Un vrai partenaire de carte vous envoie son code lui-même.',
-  threeDSTriesLeft: 'Code erroné. Il reste {count} essais avant que cette vérification se verrouille.',
-  threeDSOpen: 'En attente de votre code. Il reste {count} essais.',
+  threeDSTriesLeft: {
+    one: 'Code erroné. Il reste {count} essai avant que cette vérification se verrouille.',
+    other: 'Code erroné. Il reste {count} essais avant que cette vérification se verrouille.',
+  },
+  threeDSOpen: { one: 'En attente de votre code. Il reste {count} essai.', other: 'En attente de votre code. Il reste {count} essais.' },
   threeDSApproved: 'Confirmé. L’achat est passé une fois.',
   threeDSDeclined: 'Code confirmé, mais l’achat a été refusé.',
   threeDSUnfinished: 'Code confirmé, mais l’achat n’est pas passé. Terminez-le pour réessayer.',
@@ -103,6 +112,6 @@ const fr = {
     'Nous ne vous demandons jamais votre code PIN, votre numéro de carte ni un code de vérification par téléphone, e-mail ou message.',
   safetyLink: 'N’ouvrez jamais un lien de paiement qu’on vous envoie sans prévenir.',
   safetyReplace: 'Remplacez la carte avant de la déverrouiller si vous pensez que ses données ont été volées.',
-} satisfies Record<keyof typeof en, string>;
+} satisfies Record<keyof typeof en, CopyMessage>;
 
 export const cardSafetyCopy = defineCopy('customer.bank.card-safety', en, { es, fr });

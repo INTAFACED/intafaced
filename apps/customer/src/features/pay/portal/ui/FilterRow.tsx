@@ -36,7 +36,7 @@ export function useListFilters() {
 export type ListFilters = ReturnType<typeof useListFilters>;
 
 export function countText(t: ReturnType<typeof uiCopy.useCopy>['t'], shown: number, hasMore: boolean, total?: number | null): string {
-  if (typeof total === 'number') return t('resultsExact', { n: total });
+  if (typeof total === 'number') return t(total === 1 ? 'resultsExactOne' : 'resultsExact', { count: total });
   return hasMore ? t('newestMore', { n: shown }) : t('newestShown', { n: shown });
 }
 
