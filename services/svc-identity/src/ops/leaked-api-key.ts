@@ -2,7 +2,7 @@ import type { Sql } from 'postgres';
 import { transaction } from '@intafaced/db';
 import type { Context } from '@intafaced/contracts';
 import { hashToken } from '../auth/passwords.js';
-import { queueFactorChangedNotice } from '../auth/factor-changed-notice.js';
+import { recordFactorChange } from '../auth/factor-changed-notice.js';
 
 const LEAK_REPORT_REASON = 'A leaked copy of this key was reported' as const;
 
@@ -47,7 +47,13 @@ export async function reportLeakedKey(
       VALUES (${found.id}, ${found.user_id}, ${actor.userId}, ${LEAK_REPORT_REASON}, ${`leak-report:${found.id}`})
       ON CONFLICT (key_id) DO NOTHING
     `;
-    await queueFactorChangedNotice(tx, { userId: found.user_id, change: 'api_key_revoked', now, mail: false });
+    await recordFactorChange(tx, {
+      userId: found.user_id,
+      change: 'api_key_revoked',
+      signIns: { endNone: 'no_way_in_changed' },
+      now,
+      mail: false,
+    });
   });
   return LEAK_REPORT_RECEIVED;
 }
