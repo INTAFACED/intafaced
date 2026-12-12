@@ -199,7 +199,7 @@ export function FeesView({
   const published = fees.status === 'ready' ? fees.data : null;
   const builderUnset =
     published !== null && published.value.markets.length > 0 && published.value.markets.every((m) => !m.builderFeeBps.known);
-  const readAt = published ? t('readAt', { time: clockTime(Date.parse(published.asOf), timeZone) }) : undefined;
+  const scheduleLine = published ? t('readAt', { time: clockTime(Date.parse(published.asOf), timeZone) }) : undefined;
   const discount = tier.state === 'ready' ? (tier.tier.value.account?.stakingDiscount ?? null) : null;
   return (
     <AppScope label={t('title')}>
@@ -209,10 +209,10 @@ export function FeesView({
             <div className="app-c12 app-pagehead">
               <h1 className="app-title">{t('title')}</h1>
               <span className="app-label app-t2 app-only-l">{t('lead')}</span>
-              {readAt === undefined ? null : <span className="app-label app-t3 app-only-l">{readAt}</span>}
+              {scheduleLine === undefined ? null : <span className="app-label app-t3 app-only-l">{scheduleLine}</span>}
             </div>
           ) : (
-            <PageHead title={t('title')} words={t('lead')} aside={readAt} />
+            <PageHead title={t('title')} words={t('lead')} aside={scheduleLine} />
           )}
           {fees.status === 'error' || fees.status === 'refused' || fees.status === 'empty' ? (
             <Notice
