@@ -21,7 +21,7 @@ export { AppScope } from './components/scope.js';
 export { Grid, Col, PageHead, Lede, OnlyOn, type Span } from './components/layout.js';
 export { Note, Fail, Skel, Banner, EmptyPreview } from './components/note.js';
 export { PFoot, PanelKeys, PLine, PanelLink, PFig, What, SheetFootEnd, Tags, CanDo } from './components/panel-parts.js';
-export { Field, Fields, FIELD_INPUT, TextField, TextAreaField, ChooseField } from './components/field.js';
+export { Field, Fields, FIELD_INPUT, TextField, TextAreaField, ChooseField, FileField } from './components/field.js';
 export { Switch, Tick, TickRow, Choice, Mark, Seg } from './components/controls.js';
 export { Pick, Filters, RemoveChip, DayLabel, ErrLine, Held, QrBox, Coin, PnlChart, type PnlPoint } from './components/money-parts.js';
 export { Table, TableMark, type TableColumn, type TableRow } from './components/table.js';

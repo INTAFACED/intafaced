@@ -23,8 +23,14 @@ const messages = {
   codeOnItsWay: 'If an account uses this email, a code is on its way. It can take a few minutes to arrive.',
   invalidEmail: 'Enter the email address on your account.',
   codeMissing: 'Enter the code from the email.',
-  limitLine: 'You can ask for up to {n} codes for one address in {window}.',
-  resetLimit: 'You have asked for {n} codes for this address in {window}, the most allowed. Nothing was sent. Try again later.',
+  limitLine: {
+    one: 'You can ask for up to {count} code for one address in {window}.',
+    other: 'You can ask for up to {count} codes for one address in {window}.',
+  },
+  resetLimit: {
+    one: 'You have asked for {count} code for this address in {window}, the most allowed. Nothing was sent. Try again later.',
+    other: 'You have asked for {count} codes for this address in {window}, the most allowed. Nothing was sent. Try again later.',
+  },
   resetLimitUnnamed: 'You have asked for the most codes allowed for this address. Nothing was sent. Try again later.',
   mailOff: 'Email delivery is switched off in this build, so a reset code cannot be sent. Nothing was sent.',
   doneBody:

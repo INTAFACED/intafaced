@@ -557,7 +557,7 @@ test(`${J} #10 resends one event and recovers missed ones from /pay/developer/de
   const recoverInput = (await recoverAsked).request().postDataJSON();
   // The receiver comes back up once the recovery is queued, so the recovered attempt is the one that gets through.
   downIsUp = true;
-  await expect(page.getByTestId('delivery-notice')).toHaveText('1 missed events are queued to be sent again.');
+  await expect(page.getByTestId('delivery-notice')).toHaveText('1 missed event is queued to be sent again.');
   const recoveredAgain = await hooks('deliveries.recover', recoverInput);
   expect(recoveredAgain).toEqual({ recovered: false, queued: 1 });
   await expect

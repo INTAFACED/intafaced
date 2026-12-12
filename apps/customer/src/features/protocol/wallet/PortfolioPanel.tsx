@@ -14,7 +14,7 @@ import { portfolioCopy, type PortfolioTranslate } from './portfolio-copy';
 import { tokenAmount, usdDisplay } from './portfolio-format';
 import { usePolled } from './use-polled';
 import { conventionPath } from './portfolio-paths';
-import { useWallet } from './WalletProvider';
+import { useWalletAddress } from './use-wallet-address';
 
 const READ_EVERY_MS = 3_000;
 
@@ -22,10 +22,10 @@ const PNL_CONVENTIONS = ['pnl', 'drawdown', 'prices', 'entry'] as const;
 const holdingPath = (token: string) => `/wallet/tokens/${token.toLowerCase()}`;
 
 export function usePortfolio() {
-  const wallet = useWallet();
+  const wallet = useWalletAddress();
   const transport = useApi();
   const api = useMemo(() => createProtocolApi(transport), [transport]);
-  const connected = wallet.status === 'connected' && wallet.address && wallet.guard?.ok !== false ? wallet.address : null;
+  const connected = wallet.readable ? wallet.address : null;
   const read = usePolled(
     (signal) => (connected ? api.portfolio(connected, signal) : Promise.resolve(null)),
     `wallet:portfolio:${connected?.toLowerCase() ?? 'none'}`,

@@ -29,7 +29,10 @@ const messages = {
   'activity.no.matches': 'No matching records',
   'activity.no.asset.read': 'No {asset} activity in the records shown. Older records may not be listed.',
   'activity.no.records.read': 'No records here yet. This is not your full account history.',
-  'activity.matches': '{count} {asset} records among the {returned} shown.',
+  'activity.matches': {
+    one: '{count} {asset} record among the {returned} shown.',
+    other: '{count} {asset} records among the {returned} shown.',
+  },
   'activity.details': 'Record details',
   'activity.original': 'Original record',
   'activity.absent.selected':
@@ -729,7 +732,10 @@ const es = {
   'activity.no.matches': 'Ningún registro coincide',
   'activity.no.asset.read': 'No hay actividad de {asset} en los registros mostrados. Puede que los registros más antiguos no aparezcan.',
   'activity.no.records.read': 'Aún no hay registros aquí. Esto no es todo el historial de tu cuenta.',
-  'activity.matches': '{count} registros de {asset} entre los {returned} mostrados.',
+  'activity.matches': {
+    one: '{count} registro de {asset} entre los {returned} mostrados.',
+    other: '{count} registros de {asset} entre los {returned} mostrados.',
+  },
   'activity.details': 'Detalles del registro',
   'activity.original': 'Registro original',
   'activity.absent.selected':
@@ -1453,7 +1459,10 @@ const fr = {
   'activity.no.matches': 'Aucun enregistrement correspondant',
   'activity.no.asset.read': 'Aucune activité en {asset} dans les enregistrements affichés. Les plus anciens peuvent ne pas figurer.',
   'activity.no.records.read': 'Aucun enregistrement ici pour l’instant. Ce n’est pas tout l’historique de ton compte.',
-  'activity.matches': '{count} enregistrements en {asset} parmi les {returned} affichés.',
+  'activity.matches': {
+    one: '{count} enregistrement en {asset} parmi les {returned} affichés.',
+    other: '{count} enregistrements en {asset} parmi les {returned} affichés.',
+  },
   'activity.details': 'Détails de l’enregistrement',
   'activity.original': 'Enregistrement original',
   'activity.absent.selected':

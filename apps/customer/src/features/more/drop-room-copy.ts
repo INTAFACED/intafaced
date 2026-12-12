@@ -1,4 +1,4 @@
-import { defineCopy } from '../../shared/i18n';
+import { defineCopy, type CopyMessage } from '../../shared/i18n';
 
 const en = {
   waitlistTitle: 'Your place in the waitlist',
@@ -27,7 +27,7 @@ const en = {
   upcoming: 'Starts later',
   live: 'Live',
   points: 'Your season points',
-  pointsNote: 'From {count} task campaigns in this season',
+  pointsNote: { one: 'From {count} task campaign in this season', other: 'From {count} task campaigns in this season' },
   pointsNotRunning: 'Not running',
   pointsBlocked: 'Waits for the owner to decide whether INTAFACED runs a points programme whose points have value.',
   dropsTitle: 'Limited drops',
@@ -89,7 +89,7 @@ const es = {
   upcoming: 'Empieza más tarde',
   live: 'En curso',
   points: 'Tus puntos de temporada',
-  pointsNote: 'De {count} campañas de tareas en esta temporada',
+  pointsNote: { one: 'De {count} campaña de tareas en esta temporada', other: 'De {count} campañas de tareas en esta temporada' },
   pointsNotRunning: 'No está en marcha',
   pointsBlocked: 'Espera a que el propietario decida si INTAFACED tiene un programa de puntos cuyos puntos tienen valor.',
   dropsTitle: 'Drops limitados',
@@ -137,7 +137,7 @@ const es = {
   firstPointDrops: 'Lanzamientos limitados, hasta agotarse',
   firstPointMoney: 'Reclamar no mueve dinero',
   firstAction: 'Ver las campañas',
-} satisfies Record<keyof typeof en, string>;
+} satisfies Record<keyof typeof en, CopyMessage>;
 const fr = {
   waitlistTitle: 'Votre place sur la liste d’attente',
   waitlistLoading: 'Lecture de votre place dans la file',
@@ -159,7 +159,7 @@ const fr = {
   upcoming: 'Commence plus tard',
   live: 'En cours',
   points: 'Vos points de saison',
-  pointsNote: 'Issus de {count} campagnes de tâches de cette saison',
+  pointsNote: { one: 'Issus de {count} campagne de tâches de cette saison', other: 'Issus de {count} campagnes de tâches de cette saison' },
   pointsNotRunning: 'Pas en cours',
   pointsBlocked: 'Attend que le propriétaire décide si INTAFACED propose un programme de points ayant une valeur.',
   dropsTitle: 'Drops limités',
@@ -207,5 +207,5 @@ const fr = {
   firstPointDrops: 'Des éditions limitées, jusqu’à épuisement',
   firstPointMoney: 'Une réclamation ne déplace pas d’argent',
   firstAction: 'Parcourir les campagnes',
-} satisfies Record<keyof typeof en, string>;
+} satisfies Record<keyof typeof en, CopyMessage>;
 export const dropRoomCopy = defineCopy('more.campaigns.drops', en, { es, fr });

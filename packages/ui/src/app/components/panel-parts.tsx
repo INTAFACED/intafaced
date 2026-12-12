@@ -47,11 +47,11 @@ export function PFig({ children, top = false }: { children: ReactNode; top?: boo
   return <div className={top ? 'app-pfig app-pfig--top' : 'app-pfig'}>{children}</div>;
 }
 
-export function What({ label, value }: { label: ReactNode; value: ReactNode }) {
+export function What({ label, value, words = false }: { label: ReactNode; value: ReactNode; words?: boolean }) {
   return (
     <div className="app-what">
       <span className="app-what__k">{label}</span>
-      <span className="app-what__v app-num">{value}</span>
+      <span className={words ? 'app-what__v' : 'app-what__v app-num'}>{value}</span>
     </div>
   );
 }
