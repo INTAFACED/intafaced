@@ -67,6 +67,7 @@
     "src/features/more/agent-automation.dom.test.tsx",
     "src/features/more/agent-evaluations.dom.test.tsx",
     "src/features/more/agent-test-runs.dom.test.tsx",
+    "src/features/more/agents-room/agents-room.dom.test.tsx",
     "src/features/more/blueprint-session.render.test.tsx",
     "src/features/more/depth-rooms.test.tsx",
     "src/features/more/mining-pool.render.test.tsx",

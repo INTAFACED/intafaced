@@ -74,7 +74,7 @@ export function CanDo({ items, cannot = false, label }: { items: readonly string
     <ul className={cannot ? 'app-cando app-cando--no' : 'app-cando'} aria-label={label}>
       {items.map((t) => (
         <li key={t}>
-          <Icon name={cannot ? 'close' : 'check'} small />
+          <Icon name={cannot ? 'ban' : 'check'} small />
           {t}
         </li>
       ))}
