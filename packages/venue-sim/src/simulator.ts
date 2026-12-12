@@ -327,6 +327,7 @@ export const TEST_VENUE_FIGURE_STALE_AFTER_MS = 60_000;
 /** External: Hyperliquid charges 1 USDC to open an account that has never held anything. */
 export const TEST_VENUE_ACCOUNT_FEE = '1';
 
+const TEST_VENUE_WITHDRAWAL_DECIMALS = 6;
 export const TEST_VENUE_AGENT_VALIDITY_MAX_MS = 180 * 24 * 60 * 60 * 1000;
 /** External: Hyperliquid applies a signed action only within a two-day nonce window. */
 export const TEST_VENUE_NONCE_WINDOW_MS = 2 * 24 * 60 * 60 * 1000;
@@ -649,7 +650,8 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
       ...(options.ordersPerAction !== undefined ? { ordersPerAction: options.ordersPerAction } : {}),
       ...(options.amendsInPlace ? { amendsInPlace: true } : {}),
       ...(options.replacesCarryBuilderFee === false ? { replacesCarryBuilderFee: false } : {}),
-      movesTriggersInPlace: true,
+      ...(this.notOffered && Object.hasOwn(this.notOffered.intents, 'move_trigger') ? {} : { movesTriggersInPlace: true }),
+      withdrawalDecimals: TEST_VENUE_WITHDRAWAL_DECIMALS,
       ...(options.cancelsPerAction !== undefined ? { cancelsPerAction: options.cancelsPerAction } : {}),
       ...(options.scheduledCancelMinLeadMs !== undefined ? { scheduledCancel: { minLeadMs: options.scheduledCancelMinLeadMs } } : {}),
     };
