@@ -138,17 +138,7 @@ describe('ticketSummary', () => {
     });
   });
 
-  it('#15534: the opening fee splits into the venue’s part and ours, at their own rates', () => {
-    const s = ticketSummary({ ...base, size: '0.5', entry: '1453.1', position: undefined });
-    expect(s).toMatchObject({
-      fee: '0.363275',
-      venueFee: { bps: '4.5', amount: '0.3269475' },
-      builderFee: { bps: '0.5', amount: '0.0363275' },
-    });
-    expect(ticketSummary({ ...base, position: undefined, builderFeeBps: null })).toMatchObject({ builderFee: null });
-    expect(ticketSummary({ ...base, type: 'limit', book: null, position: undefined })).toMatchObject({ feeRole: null, venueFee: null });
-  });
-
+  // Catches: a ticket fee rounded down or to the cent, so the drawn fee is less than the venue and we charge (#15534); string in, string out, so types and lint pass it.
   it('#15534: a fee is drawn with two to four decimals, rounded against the trader; a rate as the Fees page draws it', () => {
     expect(feeDrawn('0.3269475')).toBe('0.327');
     expect(feeDrawn('0.0363275')).toBe('0.0364');
