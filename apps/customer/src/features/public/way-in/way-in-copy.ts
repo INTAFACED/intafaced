@@ -60,7 +60,7 @@ const en = {
   aboutTitle: 'About you',
   aboutBody: 'We check every trader’s name and country before the first order. No document, no selfie.',
   legalName: 'Legal name',
-  legalNameHint: 'As it is written on your passport or ID card',
+  legalNameHint: 'Your full name, as on legal papers',
   dateOfBirth: 'Date of birth',
   country: 'Country you live in',
   nationality: 'Nationality',
