@@ -41,27 +41,24 @@ describe('one number part', () => {
   });
 
   // Catches: a ratio shown without its times-100, or a small loss shown as 0.00%; both are strings, so types pass it.
-  it('writes a percentage with two decimals, signed only when it has a direction', () => {
+  it('writes a percentage with two decimals, signed only when it has a direction, a small rate to four and a large total in short words', () => {
     expect([num.percent('0.0275'), num.percent('-0.00001'), num.percent('0'), num.share('0.5333')]).toEqual([
       '+2.75%',
       '−<0.01%',
       '0.00%',
       '53.33%',
     ]);
+    // Catches: a day's volume written in full, or an hourly funding rate rounded to <0.01%, in the search's preview (issue 15401).
+    expect([num.total('2840000000'), num.total('412000000'), num.total('999'), num.total(null)]).toEqual([
+      '2.84 bn',
+      '412.00 m',
+      '999.00',
+      '—',
+    ]);
+    expect([num.rate('0.000042'), num.rate('-0.0001'), num.rate('0')]).toEqual(['+0.0042%', '−0.01%', '0.00%']);
   });
 
   // Catches: two venues’ AAPL-PERP rows reading the same with neither saying which venue holds it; both are strings, so types pass it.
-  // Catches: a day's volume written in full, or an hourly funding rate rounded to <0.01%, in the search's preview (issue 15401).
-  it('writes a large total in short words and a small rate to four places', () => {
-    expect(num.total('2840000000')).toBe('2.84 bn');
-    expect(num.total('412000000')).toBe('412.00 m');
-    expect(num.total('999')).toBe('999.00');
-    expect(num.total(null)).toBe('—');
-    expect(num.rate('0.000042')).toBe('+0.0042%');
-    expect(num.rate('-0.0001')).toBe('−0.01%');
-    expect(num.rate('0')).toBe('0.00%');
-  });
-
   it('names a market, and the venue of each when two read the same', () => {
     expect(['xyz:AAPL-PERP', 'BTC/USDC', 'BTC/USDT:USDT'].map(marketName)).toEqual(['AAPL-PERP', 'BTC/USDC', 'BTC/USDT:USDT']);
     expect(marketCoin('xyz:AAPL-PERP')).toBe('AAPL');
