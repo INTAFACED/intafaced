@@ -38,10 +38,8 @@ const en = {
   chartTitle: 'Captured {asset}',
   chartDaily: 'One bar per day. The table below has every exact amount.',
   chartWeekly: 'One bar per week. The table below has every exact amount.',
-  chartAlt: {
-    one: 'Bar chart of captured {asset}, {count} bar from {from} to {to}.',
-    other: 'Bar chart of captured {asset}, {count} bars from {from} to {to}.',
-  },
+  chartAlt: 'Bar chart of captured {asset}, {count} bars from {from} to {to}.',
+  chartAltOne: 'Bar chart of captured {asset}, 1 bar from {from} to {to}.',
   tableTitle: 'By period',
   tableBody: 'Every figure behind the chart, exactly.',
   colDay: 'Day',

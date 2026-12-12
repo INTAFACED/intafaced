@@ -436,7 +436,11 @@ function RequestForm({
               </div>
               <div>
                 <dt>{t('columnsTitle')}</dt>
-                <dd>{allColumns ? t('allColumns', { count: columns.length }) : columns.map(columnLabel).join(', ')}</dd>
+                <dd>
+                  {allColumns
+                    ? t(columns.length === 1 ? 'allColumnsOne' : 'allColumns', { count: columns.length })
+                    : columns.map(columnLabel).join(', ')}
+                </dd>
               </div>
             </dl>
           }

@@ -102,7 +102,7 @@ function ActivityView(props: {
       );
     if (d.host) parts.push(`${t('detailHost')}: ${d.host}`);
     if (d.eventType) parts.push(`${t('detailEvent')}: ${d.eventType.replace(/[._]+/g, ' ')}`);
-    if (d.attempts) parts.push(t('detailAttempts', { count: d.attempts }));
+    if (d.attempts) parts.push(t(d.attempts === '1' ? 'detailAttemptsOne' : 'detailAttempts', { count: d.attempts }));
     if (d.status && item.objectType === 'approval') parts.push(`${t('detailStatusNow')}: ${approvalStatusWords(d.status, p)}`);
     else if (d.status && item.objectType !== 'kyb') parts.push(actionWords('', d.status));
     return parts.length ? (
