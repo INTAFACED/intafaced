@@ -98,6 +98,7 @@ export const TRPC = {
   'notify:notify.alerts': () => alertList(),
   // notify: the screen tests' TEST inbox, owned by the TEST account, with email set up and confirmed and no number for texts yet (/notifications).
   'notify:notify.inboxPolicy': () => inboxPolicy,
+  'notify:notify.unreadCount': () => ({ count: notifyInbox().filter((item) => !item.readAt).length }),
   'notify:notify.list': ({ limit = 20, unreadOnly = false } = {}) => {
     const rows = notifyInbox()
       .map((item) => ({ ...item, userId: owner }))
