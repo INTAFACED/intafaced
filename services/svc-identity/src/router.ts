@@ -280,6 +280,13 @@ const kycProfileRefusal: RefusalOf = (err) =>
     ? { code: err.cause.code, error: err }
     : undefined;
 
+const keyCapRefusal: RefusalOf = (err) =>
+  err instanceof TRPCError &&
+  err.cause instanceof AuthError &&
+  (err.cause.code === 'identity.key_cap_unset' || err.cause.code === 'identity.key_cap_reached')
+    ? { code: err.cause.code, error: err }
+    : undefined;
+
 export function toTrpcError(err: unknown): TRPCError {
   if (err instanceof TRPCError) return err;
 
@@ -734,6 +741,8 @@ export function toTrpcError(err: unknown): TRPCError {
       return new TRPCError({ code: 'PRECONDITION_FAILED', message, cause: err });
     case 'auth.step_up_required':
     case 'auth.step_up_expired':
+    case 'identity.key_cap_unset':
+    case 'identity.key_cap_reached':
       return new TRPCError({ code: 'PRECONDITION_FAILED', message: `${userCopy(err.code)} [${err.code}]`, cause: err });
     case 'pay.role_not_allowed':
       return new TRPCError({ code: 'FORBIDDEN', message: `${err.message} [${err.code}]`, cause: err });
@@ -2863,7 +2872,7 @@ export function createIdentityRouter(
             throw new TRPCError({ code: 'BAD_REQUEST', message: (err as Error).message, cause: err });
           }
         },
-        kycProfileRefusal,
+        keyCapRefusal,
       ),
 
       list: mountRecord(

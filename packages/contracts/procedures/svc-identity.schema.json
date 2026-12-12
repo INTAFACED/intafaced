@@ -15953,7 +15953,10 @@
         "caller": "scope",
         "scope": "identity:write"
       },
-      "refusals": {},
+      "refusals": {
+        "identity.key_cap_unset": "PRECONDITION_FAILED",
+        "identity.key_cap_reached": "PRECONDITION_FAILED"
+      },
       "input": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "type": "object",
