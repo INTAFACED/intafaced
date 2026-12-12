@@ -651,8 +651,8 @@ export function PerpsChart({
               ) : null}
               <PriceScaleEdge host={host} />
               <OffRangeLines host={host} lines={ownLines} />
-              {behind || replaying ? null : (
-                <CandleCountdown host={host} bars={chart ?? NO_BARS} interval={chartInterval} offsetMs={clockOffsetMs} />
+              {replaying ? null : (
+                <CandleCountdown host={host} bars={chart ?? NO_BARS} interval={chartInterval} offsetMs={clockOffsetMs} pinned />
               )}
               {ownLines.length === 0 ? null : (
                 <ul className="sr-only" aria-label={t('Account lines')} data-testid="chart-account-lines">

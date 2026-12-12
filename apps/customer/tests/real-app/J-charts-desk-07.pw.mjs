@@ -324,7 +324,7 @@ test(`${J} #6 saves a chart template with indicators and drawings and applies it
     // Drawings belong to the prices and times they were drawn on: on ETH/USDT none is placed, and the chart says so.
     await expect(rows(second)).toHaveCount(0);
     await expect(second.getByTestId('cw-template')).toHaveAttribute('data-drawings-kept-for', 'BTC/USDT');
-    await expect(second.getByTestId('cw-template')).toContainText('stay with BTC/USDT');
+    await expect(second.getByTestId('cw-template')).toContainText('Its 1 drawing stays with BTC/USDT');
     // Applied on BTC/USDT on this device, which has no drawings of its own, the template places the drawing it kept.
     await second.goto('/charts/BTC-USDT');
     await expect(host(second)).toBeVisible();

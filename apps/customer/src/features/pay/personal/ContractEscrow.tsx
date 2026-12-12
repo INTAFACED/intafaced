@@ -194,11 +194,9 @@ function ContractEscrowInner({
     }
   };
 
-  const readReceipt = (hash: string) => wallet.read('eth_getTransactionReceipt', [hash]);
-
   const attachLock = async (lock: PendingLock) => {
     const outcome = await attachWhenLocked({
-      readReceipt,
+      readReceipt: wallet.receipt,
       lockHash: lock.lockHash,
       attach: () => pay.attachContractDeal(trade.id, lock.dealId),
     });
@@ -234,13 +232,11 @@ function ContractEscrowInner({
       const why = failed(opened);
       if (why || opened.status !== 'sent') return why;
       const openHash = opened.hashes[opened.hashes.length - 1]!;
-      const opening = await waitMined(readReceipt, openHash, DEAL_MINED_TIMEOUT_MS);
+      const opening = await waitMined(wallet.receipt, openHash, DEAL_MINED_TIMEOUT_MS);
       if (opening.status === 'reverted') return { notice: t('openReverted') };
       if (opening.status === 'timeout') return { notice: t('openPending') };
-      type Receipt = { logs?: Array<{ address: string; topics: string[]; data: string }> };
-      const receipt = (await readReceipt(openHash)) as Receipt | null;
       let newDeal: string | null = null;
-      for (const log of receipt?.logs ?? []) {
+      for (const log of opening.logs) {
         if (escrowAddress && log.address.toLowerCase() !== escrowAddress.toLowerCase()) continue;
         try {
           const decoded = decodeEventLog({ abi: DEAL_OPENED, topics: log.topics as [`0x${string}`], data: log.data as `0x${string}` });
@@ -267,7 +263,7 @@ function ContractEscrowInner({
       if (typeof sent === 'string') return sent;
       const why = failed(sent);
       if (why || sent.status !== 'sent') return why;
-      const mined = await waitMined(readReceipt, sent.hashes[0]!, DEAL_MINED_TIMEOUT_MS);
+      const mined = await waitMined(wallet.receipt, sent.hashes[0]!, DEAL_MINED_TIMEOUT_MS);
       if (mined.status === 'reverted') return { notice: t('callReverted', { step: label }) };
       if (mined.status === 'timeout') return { notice: t('callPending', { step: label }) };
       return sync();

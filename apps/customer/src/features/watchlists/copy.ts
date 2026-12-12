@@ -33,7 +33,7 @@ const messages = {
   Remove: 'Remove',
   'Minimise section {title}': 'Minimise {title}',
   'Expand section {title}': 'Expand {title}',
-  '{count} markets': '{count} markets',
+  '{count} markets': { one: '{count} market', other: '{count} markets' },
   'New section name': 'New section name',
   'Add section': 'Add section',
   Flag: 'Flag',
