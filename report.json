@@ -1,0 +1,370 @@
+[
+ {
+  "size": 1440,
+  "what": "trading room drawn",
+  "ok": true,
+  "seen": {
+   "waitedMs": 2932
+  }
+ },
+ {
+  "size": 1440,
+  "what": "sideways overflow",
+  "ok": true,
+  "seen": {
+   "page": 1440,
+   "view": 1440
+  }
+ },
+ {
+  "size": 1440,
+  "what": "pick Asset",
+  "ok": true,
+  "seen": "Asset TEST Any USDC USDT"
+ },
+ {
+  "size": 1440,
+  "what": "pick Fiat",
+  "ok": true,
+  "seen": "Fiat TEST Any IDR · Indonesian rupiah NGN · Nigerian naira"
+ },
+ {
+  "size": 1440,
+  "what": "pick Payment method",
+  "ok": true,
+  "seen": "Payment method TEST Any Bank transfer DANA GoPay OVO"
+ },
+ {
+  "size": 1440,
+  "what": "pick Amount in fiat",
+  "ok": true,
+  "seen": "Amount in fiat TEST Amount in fiat, IDR Show offers"
+ },
+ {
+  "size": 1440,
+  "what": "pick Sort",
+  "ok": true,
+  "seen": "Sort TEST Price: lowest first Price: highest first"
+ },
+ {
+  "size": 1440,
+  "what": "I want to sell",
+  "ok": true,
+  "seen": {
+   "sell": 1,
+   "buy": 6
+  }
+ },
+ {
+  "size": 1440,
+  "what": "choose a payment method applies at once",
+  "ok": true,
+  "seen": {
+   "gopay": 1,
+   "any": 6,
+   "sheets": 0
+  }
+ },
+ {
+  "size": 1440,
+  "what": "Refresh",
+  "ok": true,
+  "seen": 6
+ },
+ {
+  "size": 1440,
+  "what": "the key after an amount",
+  "ok": true,
+  "seen": "Connect a wallet"
+ },
+ {
+  "size": 1440,
+  "what": "open an offer",
+  "ok": true,
+  "seen": {
+   "text": "Buy USDC from @rani_p TEST Orders 128 Completion 99.22% Average release 4 min Amount in IDR IDR You get 61.576354 USDC · limits 503,440 – 4,985,680 Price held when you review Fee 0 USDC (0%) Price 16,240.00 IDR per USDC Payment Payment method Bank transfer, outside the app Escrow Connect a wallet Terms TEST: your name matches your bank’s. Requirement None Escrow type Chosen when you place the order, and fixed after. Ledger escrow INTAFACED’s ledger holds the seller’s coins until release. Not offered: INTAFACED holds no one’s coins in this build, so a contract holds the seller’s. Contract escrow (TEST) A contract on Base Sepolia holds the seller’s coins, and INTAFACED holds none of them. Release pays your own wallet. TEST network; the contract’s audit is external. Network Base Sepolia · Mainnet: audit.external: the escrow contract has no external audit, so a mainnet deal is switched off in this build. Connect your wallet: release pays this address. No browser wallet found. Install one to use the contract escrow. Quote details Amount in USDC Stay safe More about this offer The seller’s coins lock in escrow when you confirm with your passkey or code. Connect a wallet",
+   "address": "http://127.0.0.1:35383/p2p",
+   "after": "http://127.0.0.1:35383/p2p",
+   "sheets": 0
+  }
+ },
+ {
+  "size": 1440,
+  "what": "orders Disputed",
+  "ok": true,
+  "seen": 0
+ },
+ {
+  "size": 1440,
+  "what": "orders Completed",
+  "ok": true,
+  "seen": 2
+ },
+ {
+  "size": 1440,
+  "what": "orders Cancelled",
+  "ok": true,
+  "seen": 1
+ },
+ {
+  "size": 1440,
+  "what": "orders Active",
+  "ok": true,
+  "seen": 4
+ },
+ {
+  "size": 1440,
+  "what": "Export CSV",
+  "ok": true,
+  "seen": "2 Oct · Contract escrow\nCompleted\nReceipt\nSell 50 USDC to @budi_s\n8 Oct · Contract escrow\nCompleted\nReceipt\nBuy 20 USDC from @sari_k\n5 Oct · expired by timeout\nCancelled\nExport order history\nFrom\nTo\nExport CSV\n\nSaved p2p-orders-2026-09-01-to-2026-10-21.csv: 3 orders.\n\n80.79 USDC for 1,313,591.45 IDR"
+ },
+ {
+  "size": 1440,
+  "what": "an order opens",
+  "ok": true,
+  "seen": "http://127.0.0.1:35383/uc/order?tradeId=7c41e9a2-ffff-4fff-8fff-000000000001"
+ },
+ {
+  "size": 1440,
+  "what": "Verification row",
+  "ok": true,
+  "seen": "http://127.0.0.1:35383/p2p/access"
+ },
+ {
+  "size": 1440,
+  "what": "page errors",
+  "ok": true,
+  "seen": []
+ },
+ {
+  "size": 1440,
+  "what": "reads with no TEST answer",
+  "ok": true,
+  "seen": [
+   "/api/protocol/trpc/embeddedWallet.status",
+   "/api/notify/trpc/notify.list",
+   "/api/notify/trpc/notify.unreadCount",
+   "/api/notify/trpc/notify.inboxPolicy",
+   "/api/identity/trpc/preferences.get",
+   "/api/p2p/trpc/trades.get"
+  ]
+ },
+ {
+  "size": 1440,
+  "what": "empty room drawn",
+  "ok": true,
+  "seen": {
+   "waitedMs": 1842
+  }
+ },
+ {
+  "size": 1440,
+  "what": "empty page errors",
+  "ok": true,
+  "seen": []
+ },
+ {
+  "size": 1440,
+  "what": "new room drawn",
+  "ok": true,
+  "seen": {
+   "waitedMs": 501
+  }
+ },
+ {
+  "size": 1440,
+  "what": "new person opens an offer",
+  "ok": true,
+  "seen": "Buy USDC from @rani_p TEST Orders 128 Completion 99.22% Average release 4 min Price 16,240.00 IDR per USDC Payment Bank transfer, outside the app Escrow Contract escrow Terms TEST: your name matches your bank’s. Requirement None Placing an order needs verification More about this offer"
+ },
+ {
+  "size": 1440,
+  "what": "new page errors",
+  "ok": true,
+  "seen": []
+ },
+ {
+  "size": 390,
+  "what": "trading room drawn",
+  "ok": true,
+  "seen": {
+   "waitedMs": 1548
+  }
+ },
+ {
+  "size": 390,
+  "what": "sideways overflow",
+  "ok": true,
+  "seen": {
+   "page": 390,
+   "view": 390
+  }
+ },
+ {
+  "size": 390,
+  "what": "pick Asset",
+  "ok": true,
+  "seen": "Asset TEST Any USDC USDT Sort Price: lowest first Price: highest first"
+ },
+ {
+  "size": 390,
+  "what": "pick Fiat",
+  "ok": true,
+  "seen": "Fiat TEST Amount in fiat, IDR Show offers Any IDR · Indonesian rupiah NGN · Nigerian naira"
+ },
+ {
+  "size": 390,
+  "what": "pick Payment method",
+  "ok": true,
+  "seen": "Payment method TEST Any Bank transfer DANA GoPay OVO"
+ },
+ {
+  "size": 390,
+  "what": "I want to sell",
+  "ok": true,
+  "seen": {
+   "sell": 1,
+   "buy": 6
+  }
+ },
+ {
+  "size": 390,
+  "what": "choose a payment method applies at once",
+  "ok": true,
+  "seen": {
+   "gopay": 1,
+   "any": 6,
+   "sheets": 0
+  }
+ },
+ {
+  "size": 390,
+  "what": "Refresh",
+  "ok": true,
+  "seen": 6
+ },
+ {
+  "size": 390,
+  "what": "the key after an amount",
+  "ok": true,
+  "seen": "Connect a wallet"
+ },
+ {
+  "size": 390,
+  "what": "open an offer",
+  "ok": true,
+  "seen": {
+   "text": "Buy USDC from @rani_p TEST Orders 128 Completion 99.22% Average release 4 min Amount in IDR IDR You get 61.576354 USDC · limits 503,440 – 4,985,680 Price held when you review Fee 0 USDC (0%) Price 16,240.00 IDR per USDC Payment Payment method Bank transfer, outside the app Escrow Connect a wallet Terms TEST: your name matches your bank’s. Requirement None Escrow type Chosen when you place the order, and fixed after. Ledger escrow INTAFACED’s ledger holds the seller’s coins until release. Not offered: INTAFACED holds no one’s coins in this build, so a contract holds the seller’s. Contract escrow (TEST) A contract on Base Sepolia holds the seller’s coins, and INTAFACED holds none of them. Release pays your own wallet. TEST network; the contract’s audit is external. Network Base Sepolia · Mainnet: audit.external: the escrow contract has no external audit, so a mainnet deal is switched off in this build. Connect your wallet: release pays this address. No browser wallet found. Install one to use the contract escrow. Quote details Amount in USDC Stay safe More about this offer The seller’s coins lock in escrow when you confirm with your passkey or code. Connect a wallet",
+   "address": "http://127.0.0.1:35383/p2p",
+   "after": "http://127.0.0.1:35383/p2p",
+   "sheets": 0
+  }
+ },
+ {
+  "size": 390,
+  "what": "Your orders tab",
+  "ok": true,
+  "seen": true
+ },
+ {
+  "size": 390,
+  "what": "orders Disputed",
+  "ok": true,
+  "seen": 0
+ },
+ {
+  "size": 390,
+  "what": "orders Completed",
+  "ok": true,
+  "seen": 2
+ },
+ {
+  "size": 390,
+  "what": "orders Cancelled",
+  "ok": true,
+  "seen": 1
+ },
+ {
+  "size": 390,
+  "what": "orders Active",
+  "ok": true,
+  "seen": 4
+ },
+ {
+  "size": 390,
+  "what": "Export CSV",
+  "ok": true,
+  "seen": "2 Oct · Contract escrow\nCompleted\nReceipt\nSell 50 USDC to @budi_s\n8 Oct · Contract escrow\nCompleted\nReceipt\nBuy 20 USDC from @sari_k\n5 Oct · expired by timeout\nCancelled\nExport order history\nFrom\nTo\nExport CSV\n\nSaved p2p-orders-2026-09-01-to-2026-10-21.csv: 3 orders.\n\n80.79 USDC for 1,313,591.45 IDR"
+ },
+ {
+  "size": 390,
+  "what": "an order opens",
+  "ok": true,
+  "seen": "http://127.0.0.1:35383/uc/order?tradeId=7c41e9a2-ffff-4fff-8fff-000000000001"
+ },
+ {
+  "size": 390,
+  "what": "back to Offers",
+  "ok": true,
+  "seen": true
+ },
+ {
+  "size": 390,
+  "what": "Verification row",
+  "ok": true,
+  "seen": "http://127.0.0.1:35383/p2p/access"
+ },
+ {
+  "size": 390,
+  "what": "page errors",
+  "ok": true,
+  "seen": []
+ },
+ {
+  "size": 390,
+  "what": "reads with no TEST answer",
+  "ok": true,
+  "seen": [
+   "/api/protocol/trpc/embeddedWallet.status",
+   "/api/notify/trpc/notify.list",
+   "/api/notify/trpc/notify.unreadCount",
+   "/api/notify/trpc/notify.inboxPolicy",
+   "/api/identity/trpc/preferences.get",
+   "/api/p2p/trpc/trades.get"
+  ]
+ },
+ {
+  "size": 390,
+  "what": "empty room drawn",
+  "ok": true,
+  "seen": {
+   "waitedMs": 1623
+  }
+ },
+ {
+  "size": 390,
+  "what": "empty page errors",
+  "ok": true,
+  "seen": []
+ },
+ {
+  "size": 390,
+  "what": "new room drawn",
+  "ok": true,
+  "seen": {
+   "waitedMs": 3415
+  }
+ },
+ {
+  "size": 390,
+  "what": "new person opens an offer",
+  "ok": true,
+  "seen": "Buy USDC from @rani_p TEST Orders 128 Completion 99.22% Average release 4 min Price 16,240.00 IDR per USDC Payment Bank transfer, outside the app Escrow Contract escrow Terms TEST: your name matches your bank’s. Requirement None Placing an order needs verification More about this offer"
+ },
+ {
+  "size": 390,
+  "what": "new page errors",
+  "ok": true,
+  "seen": []
+ }
+]

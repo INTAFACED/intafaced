@@ -47,6 +47,13 @@ async function open(size, world, path = '/p2p') {
   await page.routeWebSocket(/\/ws(\/|$)/, (ws) => ws.close());
   await page.goto(ORIGIN + path);
   await settle(page);
+  // The loading skeleton can outlast settle(): wait for the room itself, and report it when it never comes.
+  await step(size, world + ' room drawn', async () => {
+    const from = Date.now();
+    await page.getByTestId('pay-filters').or(page.getByText('No offers right now', { exact: true })).first().waitFor({ timeout: 30000 });
+    await settle(page);
+    return { waitedMs: Date.now() - from };
+  });
   return { page, errors, refused, close: () => context.close() };
 }
 const settle = async (page) => {
