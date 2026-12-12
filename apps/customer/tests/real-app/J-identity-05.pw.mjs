@@ -447,8 +447,9 @@ test(`${J} #5 support recovery: a case with a mailed one-time link, a second app
   const elsewhere = await lost.newPage();
   await elsewhere.goto('/login');
   await elsewhere.getByRole('link', { name: 'I cannot sign in', exact: true }).click();
-  await expect(elsewhere.getByRole('heading', { name: /a person answers/i })).toBeVisible();
-  await expect(elsewhere.getByText(/A second member of Support must approve the case\./)).toBeVisible();
+  await expect(elsewhere.getByRole('heading', { name: 'I cannot sign in', exact: true })).toBeVisible();
+  await expect(elsewhere.getByText('A person answers by email and checks it is you.', { exact: true })).toBeVisible();
+  await expect(elsewhere.getByText('A second member of Support must approve the case', { exact: true })).toBeVisible();
 
   // Support finds the account and opens a case: the masked address and live sessions, no link yet.
   const found = await support('query', 'accountDirectory.search', { email: who.email });
@@ -498,7 +499,7 @@ test(`${J} #5 support recovery: a case with a mailed one-time link, a second app
   // The link worked once.
   await elsewhere.goto(`/${link}`);
   await elsewhere.getByRole('button', { name: 'Recover', exact: true }).click();
-  await expect(elsewhere.getByRole('heading', { name: 'This recovery link does not work', exact: true })).toBeVisible();
+  await expect(elsewhere.getByRole('heading', { name: 'This link doesn’t work', exact: true })).toBeVisible();
 
   // The password alone signs in now, and Security offers a new authenticator app. Recovery un-trusted every device, so
   // this one is approved with the code mailed to the proved address first.

@@ -44,7 +44,7 @@ export interface RecoveryState {
   done: ResetDone | null;
   problem: RecoveryProblem | null;
 }
-export const initialRecovery: RecoveryState = {
+const initialRecovery: RecoveryState = {
   step: 'request',
   email: '',
   code: '',

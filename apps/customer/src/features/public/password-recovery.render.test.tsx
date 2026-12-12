@@ -24,6 +24,7 @@ vi.mock('./partner-settings', async (original) => {
 import { SessionProvider } from '../session';
 import { PasswordRecovery } from './PasswordRecovery';
 import { PartnerPage } from './PartnerPage';
+import { PublicRoutes } from './PublicRoutes';
 
 const html = (node: React.ReactNode) => renderToString(<SessionProvider>{node}</SessionProvider>);
 const TEST_ADDRESS = 'support@example.test';
@@ -32,20 +33,7 @@ afterEach(() => {
   partnerDesk.read = { ok: true, joinUrl: null, partnerTerms: null, revision: 0 };
 });
 
-describe('/findPwd', () => {
-  vi.stubEnv('VITE_SUPPORT_EMAIL', TEST_ADDRESS);
-  vi.unstubAllEnvs();
-
-  it('says the support email is not set, with no mailto link and no address, when none is published', () => {
-    for (const blank of [undefined, '', '   ', 'not an address']) {
-      vi.stubEnv('VITE_SUPPORT_EMAIL', blank);
-      const unset = html(<PasswordRecovery />);
-      expect(unset).toContain('Support email is not set.');
-      expect(unset).not.toContain('mailto:');
-      expect(unset).not.toContain('@');
-    }
-  });
-});
+const text = (markup: string) => markup.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ');
 
 describe('/findPwd on the app design system (#15110)', () => {
   // Catches: /findPwd falling back to the old kit, or its fields losing their form names so the reset posts empty; the journeys read labels, not the scope or the name attribute FormData needs.
@@ -58,6 +46,33 @@ describe('/findPwd on the app design system (#15110)', () => {
     expect(page).toContain('name="email"');
     expect(page).toContain('Other ways back in');
     expect(page).not.toContain('lt-button');
+  });
+
+  // Catches: anything that is not in the drawing coming back onto /findPwd, or a drawn row leaving it (#15410).
+  it('holds the drawn panels and rows and nothing else', () => {
+    const page = text(html(<PublicRoutes path="/findPwd" SharedResult={() => null} />));
+    for (const drawn of [
+      'Use a passkey',
+      'Sign in with a code',
+      'I lost my authenticator',
+      'I forgot my handle',
+      'I cannot sign in',
+      'Someone else got in?',
+      'My account is compromised',
+      'Official channels',
+      'What a reset does',
+    ])
+      expect(page).toContain(drawn);
+    for (const undrawn of ['Locked out? A person can help', 'How it works', 'Support email', 'Your money. Your decisions.'])
+      expect(page).not.toContain(undrawn);
+  });
+
+  // Catches: a recovery link with no token still offering Recover instead of saying it is dead (#15410).
+  it('says a link with nothing in it does not work, and offers a new one', () => {
+    const page = text(html(<PasswordRecovery search="?at=recovery-link" />));
+    expect(page).toContain('This link doesn’t work');
+    expect(page).toContain('Send a new link');
+    expect(page).not.toContain('Other ways back in');
   });
 });
 
