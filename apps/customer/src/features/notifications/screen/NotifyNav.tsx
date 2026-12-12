@@ -11,17 +11,36 @@ const LINKS: readonly { id: NotifyView; href: string; label: 'navInbox' | 'navAl
   { id: 'delivery', href: '/notifications?view=delivery', label: 'navDelivery' },
 ];
 
-export function NotifyNav({ current }: { current: NotifyView }) {
+function useLinks() {
   const copy = centreCopy.useCopy();
   const alerts = alertsCopy.useCopy();
+  return LINKS.map((link) => ({ ...link, text: link.label === 'navAlerts' ? alerts.t('navAlerts') : copy.t(link.label) }));
+}
+
+export function NotifyNav({ current }: { current: NotifyView }) {
+  const copy = centreCopy.useCopy();
+  const links = useLinks();
   return (
     <Tabs
       label={copy.t('navLabel')}
       current={LINKS.find((link) => link.id === current)?.href ?? '/notifications'}
-      items={LINKS.map((link) => ({
-        href: link.href,
-        label: link.label === 'navAlerts' ? alerts.t('navAlerts') : copy.t(link.label),
-      }))}
+      items={links.map((link) => ({ href: link.href, label: link.text }))}
     />
+  );
+}
+
+export function AppNotifyNav({ current }: { current: NotifyView }) {
+  const copy = centreCopy.useCopy();
+  const links = useLinks();
+  return (
+    <nav className="app-c12" aria-label={copy.t('navLabel')}>
+      <div className="app-seg app-seg--inpage">
+        {links.map((link) => (
+          <a key={link.id} href={link.href} aria-current={link.id === current ? 'page' : undefined}>
+            {link.text}
+          </a>
+        ))}
+      </div>
+    </nav>
   );
 }
