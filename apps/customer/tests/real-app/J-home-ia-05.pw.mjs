@@ -42,13 +42,12 @@ let PAGE_ITEMS;
 let CAP;
 const badge = (count) => (count > CAP ? `${CAP}+` : String(count));
 const panelCount = (page) => popup(page).getByTestId('nf-pop__count');
-/** The bell tells this unread count. The old bell drew it as a figure; the drawn bell shows a dot with none, so the same
-    count, its cap included, is read from the bell's spoken name, and from its panel (panelCount) in #1 (project-state
-    decision PR #4839). */
+/** The bell tells this unread count, the cap included: its dot holds no figure, so the count is read from its spoken name
+    here and from its panel (panelCount) in #1. */
 const unreadIs = async (page, count, options) => {
   await expect(bell(page)).toHaveAttribute('aria-label', `Notifications, ${badge(count)} unread`, options);
   await expect(bell(page).getByTestId('tb-badge')).toBeVisible();
-  await expect(bell(page)).toHaveText('');
+  await expect(bell(page), 'the count is in the name and the panel, project-state decision PR #4839').toHaveText('');
 };
 /** More unread notices than the cap and than five pages, for the person with a full inbox. */
 const FULL = 105;
