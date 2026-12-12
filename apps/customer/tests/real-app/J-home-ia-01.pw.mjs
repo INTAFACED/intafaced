@@ -213,8 +213,10 @@ async function approvedPerson(browser, prefix) {
 /** Presses "Verify now" where a bank room says what it needs: identity records the ask, and Verification opens. */
 async function asksToVerify(page, room) {
   await page.goto(room);
-  const asked = page.waitForResponse((r) => r.request().method() === 'POST' && r.url().includes('/kyc.'));
-  await page.getByRole('main').getByRole('link', { name: 'Verify now', exact: true }).first().click();
+  const asked = page.waitForResponse((r) => r.request().method() === 'POST' && r.url().includes('/kyc.'), { timeout: 45_000 });
+  // Panels draw one by one and only the first keeps its link: one that drew early is hidden, so each try finds the shown one.
+  const verifyNow = page.getByRole('main').getByRole('link', { name: 'Verify now', exact: true }).first();
+  await expect(async () => verifyNow.click({ timeout: 3_000 })).toPass({ timeout: 40_000 });
   expect((await asked).status()).toBe(200);
   await expect(page).toHaveURL(/\/verification$/);
 }
