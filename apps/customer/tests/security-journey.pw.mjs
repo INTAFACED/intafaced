@@ -680,7 +680,7 @@ for (const width of [320, 390, 768])
       body: document.documentElement.scrollWidth,
       viewport: innerWidth,
       rail: getComputedStyle(document.querySelector('.rail')).display,
-      doors: document.querySelector('.mobile-doors').getBoundingClientRect().top,
+      doors: document.querySelector('.app-tabbar').getBoundingClientRect().top,
     }));
     expect(measure.body <= measure.viewport).toBe(true);
     const button = page.getByRole('button', { name: 'Sign out everywhere', exact: true });
@@ -691,7 +691,7 @@ for (const width of [320, 390, 768])
       .poll(async () =>
         button.evaluate((node) => {
           const r = node.getBoundingClientRect(),
-            nav = document.querySelector('.mobile-doors').getBoundingClientRect();
+            nav = document.querySelector('.app-tabbar').getBoundingClientRect();
           return r.bottom <= nav.top + 1 && r.top >= 0;
         }),
       )
@@ -1064,7 +1064,7 @@ for (const width of [320, 390, 768])
       .poll(() =>
         heading.evaluate((node) => {
           const box = node.getBoundingClientRect(),
-            doors = document.querySelector('.mobile-doors').getBoundingClientRect();
+            doors = document.querySelector('.app-tabbar').getBoundingClientRect();
           return box.top >= 0 && box.bottom <= doors.top + 1 && document.documentElement.scrollWidth <= innerWidth;
         }),
       )
@@ -1078,7 +1078,7 @@ for (const width of [320, 390, 768])
       .poll(() =>
         reveal.evaluate((node) => {
           const box = node.getBoundingClientRect(),
-            doors = document.querySelector('.mobile-doors').getBoundingClientRect();
+            doors = document.querySelector('.app-tabbar').getBoundingClientRect();
           return box.top >= 0 && box.bottom <= doors.top + 1 && box.height >= 44;
         }),
       )

@@ -13,6 +13,14 @@
     transparent
   );
   background-repeat: no-repeat;
+}
+/* The app's frame holds rooms of two kinds in .app-main--host. A room drawn by another system keeps the type and the
+   link and key colours it was drawn with, so the frame sets its own on its bars alone; a room on this system brings its
+   own .app-shell inside, which sets them as it does anywhere. */
+.app-shell:not(:where(:has(> .app-main--host))),
+.app-topbar-l,
+.app-topbar-p,
+.app-tabbar {
   color: var(--app-text-1);
   font-family: var(--app-font-ui);
   font-size: var(--app-t-body);
@@ -26,11 +34,11 @@
 .app-shell *::after {
   box-sizing: border-box;
 }
-.app-shell :where(button, input) {
+.app-shell :where(button, input):not(:where(.app-main--host *:not(.app-shell .app-shell *))) {
   font: inherit;
   color: inherit;
 }
-.app-shell :where(a) {
+.app-shell :where(a):not(:where(.app-main--host *:not(.app-shell .app-shell *))) {
   color: inherit;
   text-decoration: none;
 }
@@ -137,7 +145,8 @@
 
 /* ── shell: top bars ── */
 .app-topbar-p {
-  block-size: var(--app-topbar-phone);
+  /* at a large text size its keys wrap and the bar grows with them, never spilling over the bar above */
+  min-block-size: var(--app-topbar-phone);
   display: flex;
   align-items: center;
   gap: var(--app-sp-3);
@@ -145,6 +154,26 @@
 }
 .app-topbar-p .app-title {
   flex: 1;
+  min-inline-size: 0;
+}
+/* beside a title the phone's search is a key; pressed, its field opens over the bar */
+.app-topbar-p:has(.app-title) {
+  position: relative;
+}
+.app-topbar-p .app-title ~ .app-search:not(:focus-within) {
+  flex: none;
+  justify-content: center;
+  inline-size: var(--app-icon-key);
+  block-size: var(--app-icon-key);
+  padding: 0;
+  background: none;
+  box-shadow: none;
+  color: var(--app-text-2);
+}
+.app-topbar-p .app-title ~ .app-search:focus-within {
+  position: absolute;
+  inset-inline: var(--app-margin-phone);
+  z-index: 1;
 }
 .app-topbar-l {
   display: none;
@@ -1195,6 +1224,51 @@
   inset-block-start: calc(50% - max(100%, var(--app-hit)) / 2);
   inline-size: max(100%, var(--app-hit));
   block-size: max(100%, var(--app-hit));
+}
+
+/* a visitor's bar: "Sign in" as a quiet link beside the one lime key */
+.app-topbar__link {
+  block-size: var(--app-key-h);
+  display: inline-flex;
+  align-items: center;
+  padding: 0 var(--app-sp-3);
+  border-radius: var(--app-r-app-key);
+  font-weight: var(--app-w-strong);
+  color: var(--app-text-2);
+  transition: color var(--app-m-quick) var(--app-ease);
+}
+.app-topbar__link:hover {
+  color: var(--app-text-1);
+}
+/* a phone's bar gives its keys the room left, so longer words wrap inside them instead of widening the screen */
+.app-topbar-p .app-topbar__link {
+  min-inline-size: 0;
+  text-align: center;
+}
+.app-key__name--phone {
+  position: absolute;
+  inline-size: var(--app-hairline);
+  block-size: var(--app-hairline);
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.app-topbar-p .app-key {
+  flex-shrink: 1;
+  min-inline-size: 0;
+  block-size: auto;
+  min-block-size: var(--app-key-h);
+  padding-block: var(--app-sp-1);
+  white-space: normal;
+  text-align: center;
+}
+.app-topbar-p .app-topbar-l__brand {
+  flex: 1;
+  font-weight: var(--app-w-strong);
+  letter-spacing: 0.08em;
+}
+.app-tabbar a {
+  text-decoration: none;
 }
 
 /* ══ laptop: one top bar with the one lime Trade key ══ */
