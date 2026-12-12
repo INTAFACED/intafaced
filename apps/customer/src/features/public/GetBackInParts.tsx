@@ -1,7 +1,7 @@
 import { useId, useState, type Ref } from 'react';
 import { useMounted } from '../../shared/outside';
 import { useLinkToken } from '../../shared/link-token';
-import { Button } from '@intafaced/ui/lit';
+import { Key } from '@intafaced/ui/app';
 import { useSession } from '../session';
 import type { ApiResult } from '../../shared/api';
 import { FailureNote } from '../../shared/failure-note';
@@ -22,21 +22,25 @@ export function LockedOutCard({ headingRef }: { headingRef?: Ref<HTMLHeadingElem
   const { t } = supportRecoveryCopy.useCopy();
   const heading = useId();
   return (
-    <section id="locked-out" className="lt-stack" aria-labelledby={heading}>
-      <h2 id={heading} ref={headingRef} tabIndex={-1}>
-        {t('title')}
-      </h2>
-      <p className="lt-muted">{t('intro')}</p>
-      <h3>{t('stepsHeading')}</h3>
-      <ol>
-        <li>{t('stepCase')}</li>
-        <li>{t('stepApprove')}</li>
-        <li>{t('stepLink')}</li>
-        <li>{t('stepAfter')}</li>
-      </ol>
-      <p className="lt-note" role="note">
-        {t('never')}
-      </p>
+    <section id="locked-out" className="app-panel" aria-labelledby={heading}>
+      <div className="app-panel__head">
+        <h2 className="app-head" id={heading} ref={headingRef} tabIndex={-1}>
+          {t('title')}
+        </h2>
+      </div>
+      <div className="app-panel__body">
+        <p className="app-t2">{t('intro')}</p>
+        <h3 className="app-label app-t2">{t('stepsHeading')}</h3>
+        <ol>
+          <li>{t('stepCase')}</li>
+          <li>{t('stepApprove')}</li>
+          <li>{t('stepLink')}</li>
+          <li>{t('stepAfter')}</li>
+        </ol>
+        <p className="app-label app-t2" role="note">
+          {t('never')}
+        </p>
+      </div>
     </section>
   );
 }
@@ -64,38 +68,42 @@ export function RecoveryLinkPart({ headingRef }: { headingRef?: Ref<HTMLHeadingE
 
   const dead = !token || refusal?.code === 'identity.support_recovery_link_invalid';
   return (
-    <section id="recovery-link" className="lt-stack" aria-labelledby={heading}>
-      <h2 id={heading} ref={headingRef} tabIndex={-1}>
-        {done ? t('doneTitle') : dead ? t('deadTitle') : t('recoverTitle')}
-      </h2>
+    <section id="recovery-link" className="app-panel" aria-labelledby={heading}>
+      <div className="app-panel__head">
+        <h2 className="app-head" id={heading} ref={headingRef} tabIndex={-1}>
+          {done ? t('doneTitle') : dead ? t('deadTitle') : t('recoverTitle')}
+        </h2>
+      </div>
       {done ? (
-        <p role="status">
-          {t('doneBody')}{' '}
-          <a className="lt-link" href="/login">
-            {t('signIn')}
-          </a>
-        </p>
+        <div className="app-panel__body">
+          <p role="status">{t('doneBody')}</p>
+          <div className="app-keys">
+            <Key variant="lime" href="/login">
+              {t('signIn')}
+            </Key>
+          </div>
+        </div>
       ) : dead ? (
-        <div className="lt-refusal" role="alert">
-          <p className="lt-refusal-body">{t('deadBody')}</p>
-          <a className="lt-link" href="#locked-out">
+        <div className="app-panel__body" role="alert">
+          <p className="app-t2">{t('deadBody')}</p>
+          <a className="app-link" href="#locked-out">
             {t('link')}
           </a>
         </div>
       ) : (
-        <div className="lt-stack">
-          <p className="lt-muted">{t('recoverIntro')}</p>
-          <div className="lt-actions">
-            <Button tone="primary" onClick={() => void recover()} disabled={busy}>
+        <div className="app-panel__body">
+          <p className="app-t2">{t('recoverIntro')}</p>
+          <div className="app-keys">
+            <Key variant="lime" onClick={() => void recover()} aria-disabled={busy || undefined}>
               {busy ? t('recovering') : t('recover')}
-            </Button>
+            </Key>
           </div>
           {refusal?.code === 'identity.security_locked' ? (
-            <p className="lt-refusal" role="alert">
+            <p className="app-t2" role="alert">
               {t('locked')} <RefusalReference code={refusal.code} />
             </p>
           ) : refusal?.code === 'auth.codes_unwired' ? (
-            <p className="lt-refusal" role="alert">
+            <p className="app-t2" role="alert">
               {t('unwired')} <RefusalReference code={refusal.code} />
             </p>
           ) : (

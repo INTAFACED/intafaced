@@ -443,6 +443,8 @@ export const publicRooms = areaRooms('public', publicCopy, [
     title: 'Authentication and permission errors',
     description: 'Codes a refused key or token carries',
     area: 'public',
+    alias: '/developers?at=errors-auth',
+    inPlace: true,
   },
   {
     path: '/developers/permissions',
