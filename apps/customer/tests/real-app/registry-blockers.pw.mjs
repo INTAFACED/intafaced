@@ -132,9 +132,11 @@ for (const feature of blocked) {
     const ownsPath = (pathname) => feature.paths.some((pattern) => pattern === pathname || matchPath(pattern, pathname) !== undefined);
     for (const path of routes(feature)) {
       await page.goto(path);
-      await expect(page.locator('main h1, h1').first(), path).toBeVisible();
+      // The heading the person sees: on a laptop the phone bar's own copy of the title is in the page first, hidden.
+      const heading = page.locator('main h1, h1').filter({ visible: true }).first();
+      await expect(heading, path).toBeVisible();
       expect(ownsPath(new URL(page.url()).pathname), `${path} landed on ${page.url()}`).toBe(true);
-      await expect(page.locator('main h1, h1').first(), path).not.toHaveText(/page not found/i);
+      await expect(heading, path).not.toHaveText(/page not found/i);
       await expect(page.getByText('This destination has no customer route'), path).toHaveCount(0);
     }
     if (entry.silent)

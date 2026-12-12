@@ -182,7 +182,7 @@ test(`${J}, part of #2, checked on today's custodial desk: opens the public fee 
   const { status, body } = await published();
   expect(status).toBe(200);
   await page.goto('/fees');
-  await expect(page.getByRole('heading', { level: 1, name: 'Trading fees' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: 'Fees', exact: true })).toBeVisible();
   await expect(page.getByText(`Schedule version ${body.version}`)).toBeVisible();
 
   const group = (name) => page.locator(`[data-pair-group="${name}"]`);
@@ -404,7 +404,8 @@ test(`${J}, part of #5, checked on today's custodial desk: opens My tier: the ti
 
     await signIn(page, who);
     await page.goto('/fees/my-tier');
-    await expect(page.getByRole('heading', { level: 1, name: 'My fee tier', exact: true })).toBeVisible();
+    await expect(page.getByRole('heading', { level: 1, name: 'Fees', exact: true })).toBeVisible();
+    await expect(page.getByRole('heading', { level: 2, name: 'Your tier', exact: true })).toBeFocused();
     await expect(page.locator('h2[data-tier=regular]')).toHaveText('Your tier: Regular');
     await expect(page.locator(`[data-volume="${tier.volume.amount}"]`)).toHaveText(
       `${tier.volume.amount} counted toward the next snapshot so far, from ${count} trades`,
