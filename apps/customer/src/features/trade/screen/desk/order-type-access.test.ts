@@ -40,12 +40,9 @@ describe('refusedTypes (J-cex-spot-04 #1)', () => {
     expect(refusedTypes({ ...open, state: 'LIMIT_ONLY' }, { lead: true }, NOW).get('market')).toBe('Type reason limit only');
   });
 
-  it('never refuses a limit order in a served region', () => {
+  it('never refuses a limit order in a served region; a blocked region refuses every ticket order type with the region reason first', () => {
     const all = refusedTypes({ state: 'LIMIT_ONLY', openingWindowEndsAt: NOW + 1, zone: 'higher_risk' }, { lead: true }, NOW);
     expect(all.has('limit')).toBe(false);
-  });
-
-  it('a blocked region refuses every ticket order type with the region reason first', () => {
     const blocked = refusedTypes(
       { state: 'LIMIT_ONLY', openingWindowEndsAt: NOW + 1, zone: 'higher_risk' },
       { lead: true, regionBlocked: true },

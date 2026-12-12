@@ -91,48 +91,84 @@
 <main id="main" tabindex="-1">
 <div class="public-shell">
 <div>
+<div data-system="app" class="app-shell app-scope" aria-label="Trading fees">
 <div data-room="fees">
-<div class="lt-room" data-template="reading" data-state="ready" data-mode="simple">
-<header class="lt-title-row">
-<div>
-<h1 class="lt-title">Trading fees</h1>
-<p class="lt-description">What you pay to trade spot, by pair group and tier. A fee is a share of the value traded, taken from what you receive.</p>
+<div class="app-tools" aria-label="Trading fees">
+<div class="app-c12 app-pagehead">
+<h1 class="app-title">Trading fees</h1>
+<span class="app-label app-t2">What you pay to trade spot, by pair group and tier. A fee is a share of the value traded, taken from what you receive.</span>
 </div>
-</header>
-<div class="lt-body">
-<div class="lt-grid lt-grid-reading-toc">
-<div class="lt-reading-main">
-<section class="lt-region" data-region="meta" aria-label="Details">
-<p>
-<a class="lt-link lt-link-alone" href="/fees/my-tier">See your own tier and the volume counted toward the next one <span class="lt-arrow lt-arrow-go" aria-hidden="true">
+<div class="app-notice" role="alert">
+<span class="app-notice__lead">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M19.5 12a7.5 7.5 0 1 1-2.2-5.3M19.5 4.5v4h-4">
+</path>
+</svg>
 </span>
-</a>
-</p>
-</section>
-<section class="lt-region" data-region="body" aria-label="Article">
-<section aria-labelledby="fees-venue" data-fees="venue">
-<h2 id="fees-venue">On the venue: what each trade pays </h2>
-<p>Your orders are placed on the venue. It charges its own maker or taker fee on each fill, and our builder fee is added on top, as its own line. A spot buy carries no builder fee; a spot sell and both sides of a perpetual do.</p>
-<p role="alert" data-fees="venue-unread">The venue’s fees could not be read just now, so none is shown.</p>
-</section>
-<p role="alert">The fee schedule did not load. <button type="button" class="lit-button" data-slot="button" data-variant="ghost" data-tone="quiet" data-size="md">Try again</button>
-</p>
-</section>
-<section class="lt-region" data-region="related" aria-label="Related">
-<section aria-labelledby="fees-maker-taker">
-<h2 id="fees-maker-taker">Maker and taker</h2>
-<p>A maker order rests on the book and waits for someone to trade with it. A taker order trades with an order already on the book. The order ticket shows which one your order is, and its rate, before you send it.</p>
-<a class="lt-link lt-link-alone" href="/exchange">Go to the spot desk <span class="lt-arrow lt-arrow-go" aria-hidden="true">
+<div class="app-notice__main">
+<div class="app-notice__name">The fee schedule did not load.</div>
+</div>
+<button type="button" class="app-key app-key--grey">Try again</button>
+</div>
+<div class="app-tools__col" data-span="8">
+<div data-fees="venue">
+<section class="app-panel" aria-labelledby="fees-venue">
+<div class="app-panel__head">
+<h2 class="app-head" id="fees-venue">On the venue: what each trade pays </h2>
+</div>
+<p class="app-pline">Your orders are placed on the venue. It charges its own maker or taker fee on each fill, and our builder fee is added on top, as its own line. A spot buy carries no builder fee; a spot sell and both sides of a perpetual do.</p>
+<div data-fees="venue-unread">
+<div class="app-fail" role="alert">
+<span class="app-fail__lead" aria-hidden="true">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M19.5 12a7.5 7.5 0 1 1-2.2-5.3M19.5 4.5v4h-4">
+</path>
+</svg>
 </span>
-</a>
+<span class="app-fail__main">
+<span class="app-fail__name">The venue’s fees could not be read just now, so none is shown.</span>
+</span>
+</div>
+</div>
 </section>
-<section aria-labelledby="fees-network" data-fees="network">
-<h2 id="fees-network">Network fee</h2>
-<p>
+</div>
+</div>
+<div class="app-tools__col" data-span="4">
+<section class="app-panel">
+<div class="app-panel__head">
+<h2 class="app-head">Your tier</h2>
+</div>
+<p class="app-pline">Your rates follow your tier. Sign in to see it and the volume counted toward the next one.</p>
+<div class="app-pline">
+<a class="app-link" href="/fees/my-tier">See your own tier and the volume counted toward the next one<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="m9.5 6 6 6-6 6">
+</path>
+</svg>
+</a>
+</div>
+</section>
+<section class="app-panel" aria-labelledby="fees-maker-taker">
+<div class="app-panel__head">
+<h2 class="app-head" id="fees-maker-taker">Maker and taker</h2>
+</div>
+<p class="app-pline">A maker order rests on the book and waits for someone to trade with it. A taker order trades with an order already on the book. The order ticket shows which one your order is, and its rate, before you send it.</p>
+<div class="app-pline">
+<a class="app-link" href="/exchange">Go to the spot desk<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="m9.5 6 6 6-6 6">
+</path>
+</svg>
+</a>
+</div>
+</section>
+<div data-fees="network">
+<section class="app-panel" aria-labelledby="fees-network">
+<div class="app-panel__head">
+<h2 class="app-head" id="fees-network">Network fee</h2>
+</div>
+<p class="app-pline">
 <strong>Network fee on withdrawals: not set here</strong>
 </p>
-<p>Sending a coin out of your account costs a fee set for each network, separate from any trading fee. It is shown on the withdrawal before you send.</p>
-</section>
+<p class="app-pline">Sending a coin out of your account costs a fee set for each network, separate from any trading fee. It is shown on the withdrawal before you send.</p>
 </section>
 </div>
 </div>

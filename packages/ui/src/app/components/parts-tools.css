@@ -452,3 +452,48 @@
     padding: var(--app-sp-7) var(--app-sp-6) var(--app-sp-6);
   }
 }
+
+/* ── Fees: a sub-head inside a panel; a table that scrolls sideways on a phone, its rows read by their first cell; a short list of lines ── */
+.app-subhead {
+  margin: 0;
+  padding: var(--app-sp-3) var(--app-pad) var(--app-sp-1);
+  font-size: var(--app-t-body);
+  line-height: var(--app-lh-body);
+  font-weight: var(--app-w-strong);
+  color: var(--app-text-1);
+}
+.app-feetable {
+  overflow-x: auto;
+  padding-block-end: var(--app-sp-2);
+}
+.app-feetable caption {
+  caption-side: top;
+  text-align: start;
+  padding: 0 var(--app-pad) var(--app-sp-2);
+  font-size: var(--app-t-label);
+  line-height: var(--app-lh-label);
+  color: var(--app-text-2);
+}
+.app-feetable .app-table tbody tr {
+  cursor: default;
+}
+.app-feetable .app-table th[scope='row'] {
+  text-align: start;
+  font-size: var(--app-t-body);
+  color: var(--app-text-1);
+  padding-inline-start: var(--app-pad);
+  border-block-start: var(--app-hairline) solid var(--app-line);
+}
+.app-feetable .app-table td {
+  font-variant-numeric: tabular-nums;
+}
+.app-feelist {
+  margin: 0;
+  padding: 0 var(--app-pad) var(--app-sp-3) calc(var(--app-pad) + var(--app-sp-4));
+  font-size: var(--app-t-label);
+  line-height: var(--app-lh-label);
+  color: var(--app-text-2);
+}
+.app-feelist > li + li {
+  margin-block-start: var(--app-sp-1);
+}
