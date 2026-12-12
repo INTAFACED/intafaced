@@ -15,6 +15,9 @@ import { TestVenueSimulator } from './simulator.js';
 import { type TestVenueTypedData } from './signing.js';
 import { TEST_VENUE_MARKETS, answerTestVenue, seedTestVenue } from './http-server.js';
 
+// oxlint-disable-next-line typescript/no-explicit-any -- the venue answer is read field by field as the wire sends it; its shape is what this test checks
+type WireAnswer = any;
+
 const a = parseAmount;
 
 function wallet(name: string) {
@@ -253,8 +256,7 @@ describe('HTTP answers', () => {
     const { sim, w, account } = world(84532);
     const call = async (path: string, body: unknown) => {
       const [status, out] = await answerTestVenue(sim, 'POST', path, JSON.stringify(encodeVenueWire(body)));
-      // oxlint-disable-next-line typescript/no-explicit-any -- the venue answer is read field by field as the wire sends it; its shape is what this test checks
-      return { status, out: decodeVenueWire<any>(JSON.parse(JSON.stringify(out))), raw: out as any };
+      return { status, out: decodeVenueWire<WireAnswer>(JSON.parse(JSON.stringify(out))), raw: out as WireAnswer };
     };
     expect((await call('/test/seed', {})).out.orders).toBe(170);
     expect((await call('/test/seed', {})).out.orders).toBe(0);
@@ -284,8 +286,7 @@ describe('HTTP answers', () => {
     const again = await call('/submit', { prepared: prepared.out, signature });
     expect(again.out.order.venueOrderId).toBe(submitted.out.order.venueOrderId);
     const balances = await call('/balances', { account });
-    // oxlint-disable-next-line typescript/no-explicit-any -- the venue answer is read field by field as the wire sends it; its shape is what this test checks
-    expect(balances.raw.value.find((b: any) => b.asset === 'BTC').free).toBe('0.99965');
+    expect(balances.raw.value.find((b: WireAnswer) => b.asset === 'BTC').free).toBe('0.99965');
 
     const [status, body] = await answerTestVenue(
       sim,
@@ -306,17 +307,14 @@ describe('HTTP answers', () => {
     const { sim, w, account, run } = world(84532);
     const call = async (path: string, body: unknown) => {
       const [status, out] = await answerTestVenue(sim, 'POST', path, JSON.stringify(encodeVenueWire(body)));
-      // oxlint-disable-next-line typescript/no-explicit-any -- the venue answer is read field by field as the wire sends it; its shape is what this test checks
-      return { status, out: decodeVenueWire<any>(JSON.parse(JSON.stringify(out))), raw: out as any };
+      return { status, out: decodeVenueWire<WireAnswer>(JSON.parse(JSON.stringify(out))), raw: out as WireAnswer };
     };
     await call('/test/seed', {});
     sim.deposit(account, 'USDC', a('10000000'), 'dep:status');
     const markets = await call('/markets', { account: null });
-    // oxlint-disable-next-line typescript/no-explicit-any -- the venue answer is read field by field as the wire sends it; its shape is what this test checks
-    const eth = markets.raw.value.find((m: any) => m.symbol === 'ETH-USDC');
+    const eth = markets.raw.value.find((m: WireAnswer) => m.symbol === 'ETH-USDC');
     expect(eth).toMatchObject({ status: 'trading', maxOrderQty: '500', maxOrderNotional: '2000000' });
-    // oxlint-disable-next-line typescript/no-explicit-any -- the venue answer is read field by field as the wire sends it; its shape is what this test checks
-    expect(markets.raw.value.map((m: any) => m.symbol)).toEqual([
+    expect(markets.raw.value.map((m: WireAnswer) => m.symbol)).toEqual([
       'BTC-USDC',
       'BTC-PERP',
       'ETH-USDC',
