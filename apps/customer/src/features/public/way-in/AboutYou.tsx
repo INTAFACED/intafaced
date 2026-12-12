@@ -25,7 +25,6 @@ function blockReason(refusal: Refusal | null): string | undefined {
   return reason && reason !== GENERAL_BLOCK ? reason : undefined;
 }
 
-/** What "About you" sent once the account opened, so its Back key can show the card again, read only. */
 export type AboutAnswers = {
   legalName: string;
   dateOfBirth: string;
@@ -47,7 +46,6 @@ export function AboutYou({
   invite: string | undefined;
   settled: readonly { label: string; done: string }[];
   onOpened: (cleared: boolean, answers: AboutAnswers) => void;
-  /** The account is open: the card shows what it sent, read only, and Continue goes forward again. */
   kept?: AboutAnswers | undefined;
   onForward?: () => void;
 }) {
