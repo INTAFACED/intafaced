@@ -445,6 +445,8 @@ test("desk look (#14308): the settings panel is a desk tile, its open section a 
     sheet: node.classList.contains('app-sheet'),
   }));
   expect(dialogLook.sheet).toBe(true);
+  await expect(dialog).toHaveAttribute('aria-modal', 'true');
+  await expect(dialog.locator('.app-head').first()).toHaveText('Review your request');
   await snap(page, 'verification-review-1440x900');
   expect(errors).toEqual([]);
 });
