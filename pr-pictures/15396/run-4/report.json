@@ -1,0 +1,88 @@
+{
+ "full-390": {
+  "wide": false,
+  "route": "made",
+  "notes": [],
+  "text": "Your wallet\nPasskey\n0x31ab…e157\n4,210.00USDC\nETH 0.42\nTEST network\nBackup not done\nIn your wallet\nRead from the chain, 12:35\nDeposit\nWithdraw\nSend\nPay yourself\nUSDC\nFor trading and paying\n4,210.00\nUSDC\nETH\nPays the network fee when you send\n0.42\n≈ $696.74\nReceive\nTEST network\nYour address\n0x31ab745d6806e512dfff8b1c30b5ec53eabbe157\nCopy\n\nSend only USDC or ETH on the Arbitrum Sepolia test network. Other networks can’t reach this address.\n\nProtection\nSecurity\nBack up your wallet\nNot done\nPost-quantum protection\nOn\nPasskey\nTEST passkey provider\nFreeze everything\nEnds every session and agent at once\nSpending account\n$750.00\nCard ending 4821\nPay yourself\nFrom your profit\nCard ending 4821\nFreeze or set a limit\nAdd money through the partner\nCard or bank\nConnected\nConnect the one I use\nTrading account\nTEST venue (testnet) · signed by this wallet\nConnected\nUntil 1 Dec\nThe desk places your orders\nTrades on the venue, never withdraws\nAllowed\nUntil 26 Nov, 08:35\nBrowser wallet\n0x41d0…7e2c\nConnected\nUntil 26 Nov\nRecent\nUSDC\nAll activity\nDeposit to trading account\nToday, 09:35\n−1,000.00\nCompleted\nWithdrawal from trading account\n24 Nov, 10:35\n+250.00\nCompleted\nDeposit to trading account\n21 Nov, 12:35\n−2,500.00\nCompleted",
+  "keys": [
+   "B | Your wallet, 4,210.00 USDC",
+   "B | Deposit",
+   "B | Withdraw",
+   "B | Send from this wallet",
+   "B | Pay yourself",
+   "A /coin/USDC | USDCFor trading and paying4,210.00USDC",
+   "A /coin/ETH | ETHPays the network fee when you send0.42≈ $696.74",
+   "B | Copy address",
+   "A /uc/safe | Security",
+   "B | Back up your walletNot done",
+   "A /uc/safe/post-quantum | Post-quantum protectionOn",
+   "A /wallet/embedded | PasskeyTEST passkey provider",
+   "B | Freeze everythingEnds every session and agent at once",
+   "A /money | Spending accountTEST partner",
+   "B | Pay yourselfFrom your profit",
+   "A /bank/cards | Card ending 4821Freeze or set a limit",
+   "A /bank/ramps/new | Add money through the partnerCard or bank",
+   "B | Connect the one I use",
+   "A /wallet/venue | Trading accountTEST venue (testnet) · signed by this walletConnectedUntil 1 Dec",
+   "A /wallet/embedded | The desk places your ordersTrades on the venue, never withdrawsAllowedUntil 26 Nov, 08:35",
+   "B | Browser wallet0x41d0…7e2cConnectedUntil 26 Nov",
+   "A /money/activity | All activity",
+   "A /money/activity | Deposit to trading accountToday, 09:35−1,000.00Completed",
+   "A /money/activity | Withdrawal from trading account24 Nov, 10:35+250.00Completed",
+   "A /money/activity | Deposit to trading account21 Nov, 12:35−2,500.00Completed"
+  ]
+ },
+ "empty-390": {
+  "wide": false,
+  "route": "none",
+  "notes": [],
+  "text": "Your wallet\n\nYour money stays in a wallet only you control. We never hold it.\n\nNo seed phrase to lose\nKept by TEST passkey provider\nCreate with a passkey\nConnect the one I use\nIn your wallet\nUSDC\nFor trading and paying\n0.00\nETH\nPays the network fee when you send\n0\n\nYour balances show here, read from the chain, once your wallet is made.\n\nHow it is kept\nPasskey\nThis phone or computer signs; we never can.\nFreeze everything\nEnds every session and agent at once.\nBackup\nAsked for after your first trade.",
+  "keys": [
+   "B | Create with a passkey",
+   "B | Connect the one I use"
+  ]
+ },
+ "full-1440": {
+  "wide": false,
+  "route": "made",
+  "notes": [],
+  "text": "Your wallet\nOnly you can sign with it. We never hold it.\nRead from the chain · 12:35\nYour wallet\nPasskey\n0x31ab…e157\n4,210.00USDC\nETH 0.42\nTEST network\nBackup not done\nIn your wallet\nRead from the chain, 12:35\nDeposit\nWithdraw\nSend\nPay yourself\nUSDC\nFor trading and paying\n4,210.00\nUSDC\nETH\nPays the network fee when you send\n0.42\n≈ $696.74\nReceive\nTEST network\nYour address\n0x31ab745d6806e512dfff8b1c30b5ec53eabbe157\nCopy\n\nSend only USDC or ETH on the Arbitrum Sepolia test network. Other networks can’t reach this address.\n\nProtection\nSecurity\nBack up your wallet\nNot done\nPost-quantum protection\nOn\nPasskey\nTEST passkey provider\nFreeze everything\nEnds every session and agent at once\nSpending account\nTEST partner\n$750.00\nCard ending 4821\nPay yourself\nFrom your profit\nCard ending 4821\nFreeze or set a limit\nAdd money through the partner\nCard or bank\nConnected\nConnect the one I use\nTrading account\nTEST venue (testnet) · signed by this wallet\nConnected\nUntil 1 Dec\nThe desk places your orders\nTrades on the venue, never withdraws\nAllowed\nUntil 26 Nov, 08:35\nBrowser wallet\n0x41d0…7e2c\nConnected\nUntil 26 Nov\nRecent\nUSDC\nAll activity\nDeposit to trading account\nToday, 09:35\n−1,000.00\nCompleted\nWithdrawal from trading account\n24 Nov, 10:35\n+250.00\nCompleted\nDeposit to trading account\n21 Nov, 12:35\n−2,500.00\nCompleted",
+  "keys": [
+   "B | Your wallet, 4,210.00 USDC",
+   "B | Deposit",
+   "B | Withdraw",
+   "B | Send from this wallet",
+   "B | Pay yourself",
+   "A /coin/USDC | USDCFor trading and paying4,210.00USDC",
+   "A /coin/ETH | ETHPays the network fee when you send0.42≈ $696.74",
+   "B | Copy address",
+   "A /uc/safe | Security",
+   "B | Back up your walletNot done",
+   "A /uc/safe/post-quantum | Post-quantum protectionOn",
+   "A /wallet/embedded | PasskeyTEST passkey provider",
+   "B | Freeze everythingEnds every session and agent at once",
+   "A /money | Spending accountTEST partner",
+   "B | Pay yourselfFrom your profit",
+   "A /bank/cards | Card ending 4821Freeze or set a limit",
+   "A /bank/ramps/new | Add money through the partnerCard or bank",
+   "B | Connect the one I use",
+   "A /wallet/venue | Trading accountTEST venue (testnet) · signed by this walletConnectedUntil 1 Dec",
+   "A /wallet/embedded | The desk places your ordersTrades on the venue, never withdrawsAllowedUntil 26 Nov, 08:35",
+   "B | Browser wallet0x41d0…7e2cConnectedUntil 26 Nov",
+   "A /money/activity | All activity",
+   "A /money/activity | Deposit to trading accountToday, 09:35−1,000.00Completed",
+   "A /money/activity | Withdrawal from trading account24 Nov, 10:35+250.00Completed",
+   "A /money/activity | Deposit to trading account21 Nov, 12:35−2,500.00Completed"
+  ]
+ },
+ "empty-1440": {
+  "wide": false,
+  "route": "none",
+  "notes": [],
+  "text": "Your wallet\nOnly you can sign with it. We never hold it.\nYour wallet\n\nYour money stays in a wallet only you control. We never hold it.\n\nNo seed phrase to lose\nKept by TEST passkey provider\nCreate with a passkey\nConnect the one I use\nIn your wallet\nUSDC\nFor trading and paying\n0.00\nETH\nPays the network fee when you send\n0\n\nYour balances show here, read from the chain, once your wallet is made.\n\nHow it is kept\nPasskey\nThis phone or computer signs; we never can.\nFreeze everything\nEnds every session and agent at once.\nBackup\nAsked for after your first trade.",
+  "keys": [
+   "B | Create with a passkey",
+   "B | Connect the one I use"
+  ]
+ }
+}
