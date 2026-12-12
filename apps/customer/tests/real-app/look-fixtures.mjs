@@ -47,7 +47,7 @@ import {
 } from '../../src/features/account/screen/account.fixtures.mjs';
 
 /** Rooms a signed-in person never sees as themselves (they redirect or sign in), so they render signed out. */
-export const SIGNED_OUT = ['/', '/login', '/register', '/reg', '/cannot-sign-in', '/recover-account', '/confirm-email'];
+export const SIGNED_OUT = ['/', '/login', '/register', '/reg', '/cannot-sign-in', '/recover-account', '/confirm-email', '/findPwd'];
 
 /** The view a first visit lands on (shared/preferences.ts), stated so a change of default is a visible baseline change. */
 export const VIEW = { theme: 'dark' };
@@ -77,6 +77,10 @@ export const TRPC = {
   // identity
   'identity:kyc.status': () => kyc('basic', [kycRecord()]),
   'identity:webauthn.list': () => passkeys(),
+  // TEST: the reset's limits, as the Get back in page reads them signed out, and the drawing's 72-hour wait.
+  'identity:auth.passwordResetLimits': () => ({ requestMax: 10, windowSeconds: 3600, codeSeconds: 600, secondStepWaitSeconds: 259200 }),
+  // TEST: what a link with no token can say, signed out.
+  'identity:auth.deadLink': () => ({ sentAt: null, worksSeconds: 1800, newGoesTo: null, verified: false }),
   'identity:rank.get': () => rank(),
   'identity:rank.perks': () => perks(),
   'identity:subAccounts.list': () => [],
@@ -87,6 +91,82 @@ export const TRPC = {
   'identity:developerKeys.calls': (input) => developerKeyCalls(input),
   'identity:listOrgs': () => ({ orgs: [] }),
   'identity:developer.apiVersion.get': () => ({ version: null, setAt: null }),
+  // /verification: a TEST account at level Basic, approved on 9 Oct, with Full next (drawing: verification.html#approved).
+  'identity:kyc.levels.describe': () => ({
+    held: 'basic',
+    region: 'DE',
+    regionResolved: true,
+    levels: [
+      ['none', { deposit: 'allowed', withdraw: 'allowed', trade: 'allowed', card: 'basic', earn: 'full' }],
+      ['basic', { deposit: 'allowed', withdraw: 'allowed', trade: 'allowed', card: 'allowed', earn: 'full' }],
+      ['full', { deposit: 'allowed', withdraw: 'allowed', trade: 'allowed', card: 'allowed', earn: 'allowed' }],
+      ['institutional', { deposit: 'allowed', withdraw: 'allowed', trade: 'allowed', card: 'allowed', earn: 'allowed' }],
+    ].map(([level, states]) => ({
+      level,
+      current: level === 'basic',
+      features: [
+        ...Object.entries(states).map(([feature, state]) =>
+          state === 'allowed' ? { feature, state, perOffer: false } : { feature, state: 'needs_level', level: state, perOffer: false },
+        ),
+        { feature: 'rewards', state: 'allowed', perOffer: true },
+      ],
+      requirements:
+        level === 'full'
+          ? { published: true, keys: ['proof_of_address', 'source_of_funds'] }
+          : level === 'basic'
+            ? { published: true, keys: ['legal_name', 'date_of_birth', 'id_document', 'face_photo'] }
+            : { published: false },
+      reviewHours: level === 'none' ? null : 24,
+    })),
+  }),
+  'pay:withdrawal.tierLimits': () => ({
+    enforced: true,
+    limits: [
+      { tier: 'basic', assetId: 'USDC', perTx: '2000', rolling24h: '10000' },
+      { tier: 'full', assetId: 'USDC', perTx: '10000', rolling24h: '50000' },
+    ],
+  }),
+  'identity:kyc.capabilities.get': () => ({
+    mapped: true,
+    capabilities: [
+      ['custody_crypto', 'active', 'basic'],
+      ['transfer_crypto', 'active', 'basic'],
+      ['trade_crypto', 'active', 'basic'],
+      ['custody_fiat', 'unrequested', 'full'],
+      ['transfer_fiat', 'unrequested', 'full'],
+    ].map(([capability, state, grantedAt]) => ({
+      capability,
+      state,
+      grantedAt,
+      reasonCode: null,
+      reasonText: null,
+      changedAt: '2026-10-09T12:00:00.000Z',
+    })),
+  }),
+  'identity:kyc.history': () => ({
+    cases: [
+      {
+        id: '44444444-4444-4444-8444-444444444444',
+        recordId: '33333333-3333-4333-8333-333333333333',
+        tier: 'basic',
+        jurisdiction: 'US',
+        state: 'approved',
+        version: 2,
+        followsCaseId: null,
+        submittedAt: '2026-10-08T12:00:00.000Z',
+        decidedAt: '2026-10-09T12:00:00.000Z',
+        expiresAt: null,
+        reason: null,
+        note: null,
+        history: [
+          { version: 1, state: 'submitted', at: '2026-10-08T12:00:00.000Z' },
+          { version: 2, state: 'approved', at: '2026-10-09T12:00:00.000Z' },
+        ],
+      },
+    ],
+  }),
+  'identity:kyc.tradingChecks.read': () => ({ state: 'cleared', country: 'US', listSet: true }),
+  'identity:kyc.profile.read': () => ({ draft: null, unreadableDraft: false, uploadCaps: null, documentCheck: 'connected' }),
   // Home's owner values and every owner's work list: an established account owes nothing.
   'ops:home.config': () => ({
     workListCap: 5,
@@ -241,6 +321,9 @@ export const TRPC = {
   }),
   // protocol: the one TEST wallet the account connected; the venue account it owns is its trading account (row d115).
   'protocol:venueWallet.status': () => ({ connections: [venueConnection()] }),
+  // The post-quantum account (/uc/safe/post-quantum) on a network that offers it, for a person who has not turned it on:
+  // the room's empty state, as protocol.pqAccount.status answers it.
+  'protocol:pqAccount.status': () => ({ available: true, account: null }),
   // agents: TEST person with three agents of their own, the product agents the stack stores, and today's log.
   'agents:agent.catalogue': () =>
     ['navigator', 'support', 'scanner', 'merchant', 'copy-intel', 'coach', 'portfolio'].map((agentId) => ({

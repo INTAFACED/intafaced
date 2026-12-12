@@ -17,10 +17,12 @@ export const DEMO_ROOMS = [
   { path: '/money/move', signedIn: true },
   { path: '/uc/recharge', signedIn: true },
   { path: '/verification', signedIn: true },
+  { path: '/trade/buy', signedIn: true },
   { path: '/trade/convert', signedIn: true },
   { path: '/fees', signedIn: true },
   { path: '/fees/my-tier', signedIn: true },
   { path: '/helpdetail?id=kb-deposit-trading', signedIn: true },
+  { path: '/uc/safe/post-quantum', signedIn: true },
 ];
 
 const TYPED_AMOUNTS = { '/money/move': '500' };

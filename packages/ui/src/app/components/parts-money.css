@@ -1039,9 +1039,6 @@
 .app-tradesheet .app-sheet__body > .app-seg {
   margin-inline: 0;
 }
-.app-tradesheet .app-seg button {
-  text-align: center;
-}
 .app-tradesheet__flow {
   display: flex;
   flex-direction: column;
@@ -1059,6 +1056,31 @@ dialog.app-sheet {
 }
 dialog.app-sheet:not([open]) {
   display: none;
+}
+/* a dialog shrinks to its words by itself; on a phone the sheet reaches both sides and the foot of the screen */
+@media (max-width: 1023.98px) {
+  dialog.app-tradesheet--dialog {
+    inline-size: auto;
+    block-size: auto;
+    max-block-size: none;
+  }
+}
+.app-tradesheet--dialog .app-door {
+  justify-self: center;
+}
+/* the title takes focus when a step opens, so a reader hears it; nothing is pressed there, so no ring */
+.app-tradesheet--dialog .app-sheet__head > .app-head:focus-visible {
+  outline: none;
+  box-shadow: none;
+}
+/* a panel's words and fields inside the sheet: a stack of their own, off the panel's edge on a phone too */
+.app-tradesheet--dialog .app-panel__tools {
+  display: grid;
+  gap: var(--app-sp-2);
+  padding-inline: var(--app-pad);
+}
+.app-tradesheet--dialog .app-only-l:has(> .app-door) {
+  text-align: center;
 }
 dialog.app-sheet::backdrop {
   background: var(--app-veil);
@@ -1123,6 +1145,17 @@ dialog.app-sheet::backdrop {
 .app-sheet .app-seg button:focus-visible {
   outline: var(--app-focus-ring);
   outline-offset: var(--app-focus-gap);
+}
+/* the new sheet's amount shows its caret, as drawn, and no ring; the page panel's keeps its ring */
+.app-tradesheet--dialog .app-tradeentry .app-field__in:focus-visible {
+  outline: none;
+  caret-color: var(--app-text-1);
+}
+.app-tradesheet--dialog .app-tradeentry .app-field__in {
+  block-size: var(--app-lh-entry);
+}
+.app-tradesheet--dialog .app-tradeentry .app-field__in::placeholder {
+  color: var(--app-text-1);
 }
 
 /* a list inside a row (Pay with): the system's choice field at the row's height */
@@ -1192,8 +1225,31 @@ dialog.app-sheet::backdrop {
   text-align: center;
 }
 
+/* the amount, its one line and its quick keys, held together as the drawing's entry */
+.app-tradesheet__entry {
+  display: grid;
+  gap: var(--app-sp-2);
+}
+.app-tradesheet__entry .app-chips--quick {
+  flex-wrap: wrap;
+}
+/* the limit's words open the quote desk and the questions: words first, so they keep the line's own look */
+.app-textkey {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.app-textkey:hover {
+  color: var(--app-text-1);
+  text-decoration: underline;
+}
+
 /* a picker's search, at the top of its sheet: its name said, not shown */
-.app-tradesheet__search .app-field__k {
+.app-tradesheet__search .app-field__k,
+.app-tradesheet__named .app-field__k {
   position: absolute;
   inline-size: var(--app-hairline);
   block-size: var(--app-hairline);
@@ -1239,6 +1295,11 @@ dialog.app-sheet::backdrop {
 .app-sheet__head > .app-key--quiet:hover,
 .app-swapkey > .app-key:hover {
   background: var(--app-e2);
+  color: var(--app-text-1);
+}
+.app-swapkey > .app-key {
+  background: var(--app-e2);
+  box-shadow: var(--app-e2-depth);
   color: var(--app-text-1);
 }
 

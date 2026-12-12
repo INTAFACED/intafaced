@@ -60,6 +60,9 @@ import { readWallet } from '../screen/where-it-sits';
 import { isHiddenPath } from '../screen/deps';
 import { manualMoveKey, payRefusal, venueFigures } from '../screen/deps';
 import { moveCopy } from './move-copy';
+import { SupportedAssets } from '../SupportedAssets';
+import { supportedAssetsCopy } from '../supported-assets-copy';
+import type { MovePart } from '../screen/money-part';
 import {
   MOVE_PLACES,
   balanceAfter,
@@ -101,6 +104,7 @@ type Done =
     };
 type Step =
   | { kind: 'form' }
+  | { kind: 'assets' }
   | { kind: 'pick'; side: 'from' | 'to' }
   | { kind: 'account' }
   | { kind: 'stepUp'; tab: 'withdraw' | 'pay'; ask: WithdrawAsk }
@@ -116,10 +120,10 @@ type Step =
     }
   | { kind: 'receipt'; done: Done };
 
-export function MoveMoneySheet({ start, onClose }: { start: MoveStart; onClose: () => void }) {
+export function MoveMoneySheet({ start, at, onClose }: { start: MoveStart; at?: MovePart; onClose: () => void }) {
   return (
     <AppFrame>
-      <Move start={start} onClose={onClose} />
+      <Move start={start} at={at} onClose={onClose} />
     </AppFrame>
   );
 }
@@ -161,7 +165,7 @@ function InTest({ test, children }: { test: boolean; children: ReactNode }) {
   );
 }
 
-function Move({ start, onClose }: { start: MoveTab; onClose: () => void }) {
+function Move({ start, at, onClose }: { start: MoveTab; at?: MovePart; onClose: () => void }) {
   const { t } = moveCopy.useCopy();
   const { timeZone } = usePreferences();
   const { api, userId } = useSession();
@@ -230,7 +234,7 @@ function Move({ start, onClose }: { start: MoveTab; onClose: () => void }) {
   const [tab, setTab] = useState<MoveTab>(tabs.some((k) => k.id === start) ? start : 'deposit');
   const [from, setFrom] = useState<DepositFrom>('wallet');
   const [typed, setTyped] = useState('0');
-  const [step, setStep] = useState<Step>({ kind: 'form' });
+  const [step, setStep] = useState<Step>(at === 'assets' ? { kind: 'assets' } : { kind: 'form' });
   const [problem, setProblem] = useState<string | null>(null);
   const [sendTo, setSendTo] = useState('');
   const payTyped = useRef(false);
@@ -507,6 +511,12 @@ function Move({ start, onClose }: { start: MoveTab; onClose: () => void }) {
             {t('Try again')}
           </Key>
         )}
+      </Sheet>
+    );
+  if (step.kind === 'assets')
+    return (
+      <Sheet title={supportedAssetsCopy.t('title')} onClose={() => setStep({ kind: 'form' })}>
+        <SupportedAssets />
       </Sheet>
     );
   if (step.kind === 'pick') {
