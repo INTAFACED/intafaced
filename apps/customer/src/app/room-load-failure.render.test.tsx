@@ -75,7 +75,7 @@ async function open(path: string) {
   history.replaceState(null, '', path);
   await act(async () => root.render(<App />));
 }
-const heading = () => host.querySelector('h1')?.textContent ?? '';
+const heading = () => host.querySelector('main h1')?.textContent ?? '';
 const menu = () => host.querySelector('[data-system="app"] .app-topbar-l');
 const tryAgain = () => [...host.querySelectorAll('button')].find((button) => button.textContent === 'Try again');
 

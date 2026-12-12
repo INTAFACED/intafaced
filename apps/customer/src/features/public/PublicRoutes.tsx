@@ -159,17 +159,19 @@ export function PublicRoutes({
           <PublicInformation path={path} />
         )}
       </Body>
-      <footer className="public-footer">
-        <Brand footer />
-        <div>
-          {FOOTER.filter(([href]) => !isHiddenPath(href)).map(([href, label]) => (
-            <a key={href} href={href}>
-              {t(label)}
-            </a>
-          ))}
-        </div>
-        <p>{t('Your money. Your decisions.')}</p>
-      </footer>
+      {!framed && path !== '/findPwd' && (
+        <footer className="public-footer">
+          <Brand footer />
+          <div>
+            {FOOTER.filter(([href]) => !isHiddenPath(href)).map(([href, label]) => (
+              <a key={href} href={href}>
+                {t(label)}
+              </a>
+            ))}
+          </div>
+          <p>{t('Your money. Your decisions.')}</p>
+        </footer>
+      )}
     </div>
   );
 }

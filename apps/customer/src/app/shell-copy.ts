@@ -68,6 +68,7 @@ const messages = {
   Feature: 'Feature',
   Paths: 'Paths',
   Status: 'Status',
+  Fees: 'Fees',
   Reason: 'Reason',
   Unlock: 'Unlock',
   Checked: 'Checked',
