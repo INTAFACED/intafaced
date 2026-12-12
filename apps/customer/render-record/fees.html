@@ -73,15 +73,7 @@
 <section class="app-panel app-moneyhero app-feehero" aria-labelledby="fees-tier" data-tier-page="venue">
 <div>
 <div class="app-balance__label">
-<h2 id="fees-tier" class="app-label app-t2" tabindex="-1">
-<span data-fees="tier-details">
-<button type="button" class="app-link">Your tier<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-<path d="m9.5 6 6 6-6 6">
-</path>
-</svg>
-</button>
-</span>
-</h2>
+<h2 id="fees-tier" class="app-label app-t2" tabindex="-1">Your tier</h2>
 </div>
 <p class="app-feehero__line">Trading on the venue is off here, so it reports no tier for you.</p>
 </div>
@@ -425,35 +417,18 @@
 <h2 class="app-head" id="fees-other">Other fees</h2>
 </div>
 <ul class="app-rows">
-<li data-cell="withdrawal-none">
-<div class="app-row app-row--plain">
-<span class="app-row__main">
-<span class="app-row__name">The venue’s withdrawal fee</span>
-<span class="app-row__sub">Each withdrawal shows the fee the venue took</span>
-</span>
-<span class="app-label app-t2" data-testid="fee-figure">Not published</span>
-</div>
-</li>
-<li data-cell="withdrawal-network-fee" data-value="">
-<div class="app-row app-row--one app-row--plain">
+<li data-fees="network-row">
+<button type="button" class="app-row app-row--one">
 <span class="app-row__main">
 <span class="app-row__name">Network fee on withdrawals</span>
 </span>
 <span class="app-label app-t2" data-testid="fee-figure">Not published</span>
-</div>
-</li>
-<li data-cell="withdrawal-ours">
-<div class="app-row app-row--one app-row--plain">
-<span class="app-row__main">
-<span class="app-row__name">Our fee on a withdrawal</span>
-</span>
-<span class="app-label app-t2" data-testid="fee-figure">None</span>
-</div>
+</button>
 </li>
 <li>
 <div class="app-row app-row--one app-row--plain">
 <span class="app-row__main">
-<span class="app-row__name">Our fee on a deposit</span>
+<span class="app-row__name">Deposits</span>
 </span>
 <span class="app-label app-t2" data-testid="fee-figure">None</span>
 </div>

@@ -17,6 +17,7 @@ import {
   QuickActions,
   Row,
   Rows,
+  Sheet,
   Skel,
   Tag,
   TierProgress,
@@ -91,14 +92,12 @@ export function TierHero({
   fees,
   paid,
   onVip,
-  onDetails,
   headingRef,
 }: {
   read: TierRead;
   fees: VenuePublicFees | null;
   paid: PaidRead;
   onVip: () => void;
-  onDetails?: () => void;
   headingRef?: Ref<HTMLHeadingElement>;
 }) {
   const { t } = feesRoomCopy.useCopy();
@@ -112,15 +111,7 @@ export function TierHero({
       <div>
         <div className="app-balance__label">
           <h2 id="fees-tier" className="app-label app-t2" ref={headingRef} tabIndex={-1}>
-            {onDetails ? (
-              <span data-fees="tier-details">
-                <PanelLink onPress={onDetails}>{schedule ? t('tierFrom', { days: String(schedule.volumeDays) }) : t('tierBare')}</PanelLink>
-              </span>
-            ) : schedule ? (
-              t('tierFrom', { days: String(schedule.volumeDays) })
-            ) : (
-              t('tierBare')
-            )}
+            {schedule ? t('tierFrom', { days: String(schedule.volumeDays) }) : t('tierBare')}
           </h2>
           {read.state === 'ready' && read.tier.test ? <TestTag /> : null}
         </div>
@@ -286,7 +277,7 @@ function TierFigures({ account, fees, paid, t }: { account: Account; fees: Venue
   );
 }
 
-export function VenuePanels({ load, tier, onMarkets }: { load: Loadable<VenuePublicFees>; tier: TierRead; onMarkets: () => void }) {
+export function VenuePanels({ load, tier, onMarkets }: { load: Loadable<VenuePublicFees>; tier: TierRead; onMarkets?: () => void }) {
   const { t } = feesRoomCopy.useCopy();
   const [chosen, setChosen] = useState<Product>('perpetual');
   const fees = load.status === 'ready' ? load.data : null;
@@ -323,7 +314,7 @@ export function VenuePanels({ load, tier, onMarkets }: { load: Loadable<VenuePub
         headingId="fees-schedule"
         title={t('scheduleTitle')}
         count={<span className="app-only-l">{t('scheduleCount')}</span>}
-        action={fees ? <PanelLink onPress={onMarkets}>{t('learnMore')}</PanelLink> : undefined}
+        action={onMarkets ? <PanelLink onPress={onMarkets}>{t('learnMore')}</PanelLink> : undefined}
       >
         {loading ? <Skel rows={4} label={t('tierLoading')} /> : null}
         {!loading && !fees ? <Fail name={t('scheduleUnread')} sub={t('unreadSub')} action={retryKey(load, t)} /> : null}
@@ -750,48 +741,22 @@ export function PayLess({
   );
 }
 
-export function OtherFees({ fees }: { fees: VenuePublicFees | null }) {
+export function OtherFees({ fees, opened = false }: { fees: VenuePublicFees | null; opened?: boolean }) {
   const { t } = feesRoomCopy.useCopy();
+  const [open, setOpen] = useState(opened);
   const terms = fees?.value.withdrawal ?? null;
   const end = (words: string) => (
     <span className="app-label app-t2" data-testid="fee-figure">
       {words}
     </span>
   );
+  const network = terms?.networkFee.known ? `${terms.networkFee.value} ${terms.asset}` : t('notPublished');
   return (
     <div data-fees="withdrawal">
       <Panel headingId="fees-other" title={t('otherTitle')}>
         <Rows>
-          {terms ? (
-            <li data-cell="withdrawal-fee" data-value={terms.fee.known ? terms.fee.value : ''}>
-              <Row
-                name={t('withdrawVenue')}
-                sub={
-                  <span data-cell="withdrawal-arrival">
-                    {terms.arrivalSeconds === null
-                      ? t('arrivesUnknown')
-                      : t('arrives', {
-                          minutes: String(Math.max(1, Math.ceil(terms.arrivalSeconds / 60))),
-                        })}
-                  </span>
-                }
-                trailing={end(terms.fee.known ? `${terms.fee.value} ${terms.asset}` : t('notPublished'))}
-              />
-            </li>
-          ) : (
-            <li data-cell="withdrawal-none">
-              <Row name={t('withdrawVenue')} sub={t('withdrawAfter')} trailing={end(t('notPublished'))} />
-            </li>
-          )}
-          <li data-cell="withdrawal-network-fee" data-value={terms?.networkFee.known ? terms.networkFee.value : ''}>
-            <Row
-              size="one"
-              name={t('withdrawNetwork')}
-              trailing={end(terms?.networkFee.known ? `${terms.networkFee.value} ${terms.asset}` : t('notPublished'))}
-            />
-          </li>
-          <li data-cell="withdrawal-ours">
-            <Row size="one" name={t('withdrawOurs')} trailing={end(t('none'))} />
+          <li data-fees="network-row">
+            <Row size="one" name={t('withdrawNetwork')} trailing={end(network)} onPress={() => setOpen(true)} />
           </li>
           <li>
             <Row size="one" name={t('deposits')} trailing={end(t('none'))} />
@@ -801,6 +766,39 @@ export function OtherFees({ fees }: { fees: VenuePublicFees | null }) {
           </li>
         </Rows>
       </Panel>
+      {open ? (
+        <Sheet title={t('withdrawTitle')} onClose={() => setOpen(false)} test={false}>
+          <Rows>
+            {terms ? (
+              <li data-cell="withdrawal-fee" data-value={terms.fee.known ? terms.fee.value : ''}>
+                <Row
+                  name={t('withdrawVenue')}
+                  sub={
+                    <span data-cell="withdrawal-arrival">
+                      {terms.arrivalSeconds === null
+                        ? t('arrivesUnknown')
+                        : t('arrives', {
+                            minutes: String(Math.max(1, Math.ceil(terms.arrivalSeconds / 60))),
+                          })}
+                    </span>
+                  }
+                  trailing={end(terms.fee.known ? `${terms.fee.value} ${terms.asset}` : t('notPublished'))}
+                />
+              </li>
+            ) : (
+              <li data-cell="withdrawal-none">
+                <Row name={t('withdrawVenue')} sub={t('withdrawAfter')} trailing={end(t('notPublished'))} />
+              </li>
+            )}
+            <li data-cell="withdrawal-network-fee" data-value={terms?.networkFee.known ? terms.networkFee.value : ''}>
+              <Row size="one" name={t('withdrawNetwork')} trailing={end(network)} />
+            </li>
+            <li data-cell="withdrawal-ours">
+              <Row size="one" name={t('withdrawOurs')} trailing={end(t('none'))} />
+            </li>
+          </Rows>
+        </Sheet>
+      ) : null}
     </div>
   );
 }

@@ -7,7 +7,7 @@ import { api, bestPrices, fromUnits, fund, journeyState, otherTrader, times, toU
 import { awayBid, confirm, deskPath, free, fundedTrader, held, openDesk, openOrders, placements, reviewSheet, signIn } from './desk.mjs';
 import { draftNotice, publishNotice } from './notices.mjs';
 import { utcMinuteOf } from './clock.mjs';
-import { SCHEDULE, VIP_FROM, myTier, ops, publish, publishTiers, published, tierDetails } from './cex-spot-10.mjs';
+import { SCHEDULE, VIP_FROM, myTier, ops, publish, publishTiers, published, moreFees, tierDetails } from './cex-spot-10.mjs';
 
 // J-cex-spot-10's checks of today's custodial desk, custody on by design (CUSTODIAL_PART in
 // tooling/scripts/launch-custody.mjs): one TEST account funded with TEST USDT through the real ledger, trading
@@ -183,8 +183,8 @@ test(`${J}, part of #2, checked on today's custodial desk: opens the public fee 
   expect(status).toBe(200);
   await page.goto('/fees');
   await expect(page.getByRole('heading', { level: 1, name: 'Fees', exact: true })).toBeVisible();
-  // Our own book's schedule is the tier's details, one tap from the page: the tier heading opens them.
-  await tierDetails(page);
+  // Our own book's schedule, one tap from the page: Fee schedule's Learn more opens it.
+  await moreFees(page);
   await expect(page.getByText(`Schedule version ${body.version}`)).toBeVisible();
 
   const group = (name) => page.locator(`[data-pair-group="${name}"]`);

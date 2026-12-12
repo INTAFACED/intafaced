@@ -80,10 +80,17 @@ export async function myTier(client) {
   return body;
 }
 
-/** The tier's details, one tap from Fees: the tier heading opens them. */
+/** The tier's details, one tap from Fees: Apply for VIP opens them below the application. */
 export async function tierDetails(page) {
-  await page.locator('[data-fees="tier-details"]').getByRole('button').click();
-  const sheet = page.getByRole('dialog', { name: 'Tier details', exact: true });
+  await page.getByRole('button', { name: 'Apply for VIP', exact: true }).click();
+  await expect(page.getByRole('dialog', { name: 'Apply for a VIP tier', exact: true })).toBeVisible();
+  return page.locator('[data-fees="tier-details"]');
+}
+
+/** Each market and our own book's schedule, one tap from Fees: Fee schedule's "Learn more". */
+export async function moreFees(page) {
+  await page.locator('[data-fees="venue"]').getByRole('button', { name: 'Learn more', exact: true }).click();
+  const sheet = page.getByRole('dialog', { name: 'Each market', exact: true });
   await expect(sheet).toBeVisible();
   return sheet;
 }

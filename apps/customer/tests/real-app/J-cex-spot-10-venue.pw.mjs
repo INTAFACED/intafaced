@@ -534,6 +534,9 @@ test(`${J} #2 opens the public fee page: the venue's schedule and our builder fe
     const terms = (await testVenue('/withdrawal-terms', { asset: 'USDC' })).body.value;
     const out = section.locator('[data-fees="withdrawal"]');
     await expect(out.getByRole('heading', { level: 2, name: 'Other fees', exact: true })).toBeVisible();
+    // The drawn Network fee row opens what taking money out of the venue costs, the venue's fee and ours beside it.
+    await out.locator('[data-fees="network-row"]').getByRole('button').click();
+    await expect(out.getByRole('dialog', { name: 'Taking money out of the venue', exact: true })).toBeVisible();
     const fee = out.locator('[data-cell="withdrawal-fee"]');
     await expect(fee).toContainText('The venue’s withdrawal fee');
     await expect(fee.getByTestId('fee-figure')).toHaveText(terms.fee.known ? `${terms.fee.value} USDC` : 'Not published');
@@ -716,6 +719,7 @@ test(`${J} #5 opens My tier: the venue's tier, the volume and the stake it count
   const excluded = details.locator('[data-tier-page="own-book-off"]');
   await expect(excluded.getByRole('heading', { level: 2, name: 'Your tier is the venue’s', exact: true })).toBeVisible();
   await expect(excluded).toContainText('Our own volume tiers count trades on our own order book, which is off, so they count nothing.');
+  await excluded.scrollIntoViewIfNeeded();
   // The step's picture: the venue's tier, what it counted, and the next threshold.
   await stepPicture();
 });
