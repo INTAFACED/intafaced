@@ -29,7 +29,11 @@ test("the account overview's address opens Money at the trading account, as the 
 
   // Reached as a person reaches it: from All services, whose tile opens Money at the trading account.
   await page.goto('/more');
-  await page.getByRole('link', { name: 'Account overview', exact: true }).first().click();
+  // The tile's name is its title then its line.
+  await page
+    .getByRole('link', { name: /^Account overview/ })
+    .first()
+    .click();
   await expect(page).toHaveURL('/money?at=trading');
   const trading = page.getByRole('heading', { level: 2, name: /^Trading account/ });
   await expect(trading).toBeFocused({ timeout: 30_000 });
