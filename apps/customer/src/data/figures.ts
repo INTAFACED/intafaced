@@ -53,6 +53,23 @@ function percentOf(value: Scaled, plus: boolean): string {
   return `${sign(value, plus)}${small ? '<' : ''}${text}`;
 }
 
+const SIZE_WORDS = [
+  [12, 'tn'],
+  [9, 'bn'],
+  [6, 'm'],
+  [3, 'k'],
+] as const;
+
+function sized(value: Scaled): string {
+  const size = abs(value);
+  for (const [power, word] of SIZE_WORDS) {
+    const unit = SCALE * 10n ** BigInt(power);
+    if (size < unit) continue;
+    return `${sign(value, false)}${digits(roundScaled(size / 10n ** BigInt(power), 2), 2, 2)} ${word}`;
+  }
+  return `${sign(value, false)}${digits(roundScaled(size, 2), 2, 2)}`;
+}
+
 export const pricePlaces = (value: Maybe): number => {
   const parsed = dec(value);
   return parsed === null ? PRICE_PLACES : placesOfPrice(parsed);
@@ -69,6 +86,7 @@ export const num = {
     read(value, (v) => `${dollars(v, true)}${dec(ratio) === null ? '' : ` (${num.percent(ratio)})`}`),
   moneyExact: (value: Maybe) => read(value, (v) => `${sign(v, false)}$${digits(abs(v), PRICE_PLACES, ALL)}`),
   price: (value: Maybe) => read(value, (v) => `${sign(v, false)}${priced(v)}`),
+  sized: (value: Maybe) => read(value, sized),
   priceUsd: (value: Maybe) => read(value, (v) => `${sign(v, false)}$${priced(v)}`),
   tickUsd: (value: Maybe) =>
     read(value, (v) => (v === 0n || abs(v) >= SCALE * 1000n ? `${sign(v, false)}$${digits(abs(v), 0, 0)}` : num.priceUsd(value))),

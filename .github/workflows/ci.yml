@@ -784,11 +784,14 @@ jobs:
     name: F2 survivors
     if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-24.04
-    timeout-minutes: 120 # healthy run: seconds when no planted step's test changed, about 20 min a replay round
+    # healthy run: seconds when no planted step's test changed, about 20 min a replay round; plus up to 61 minutes for a
+    # spent API budget's reset (tooling/ci/api-budget.mjs, intafaced#15507)
+    timeout-minutes: 185
     permissions:
       contents: write # the replay branches f2/judge-<pr>-*, deleted when the job ends
       actions: write # real-app-journeys.yml by hand on them, and their reports
     env:
+      API_BUDGET_WAIT_MIN: 61 # a spent hourly budget: wait for its reset, never a ceiling broken (intafaced#15507)
       GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       PR: ${{ github.event.pull_request.number }}
       PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
@@ -824,7 +827,7 @@ jobs:
     needs: [gates]
     if: ${{ !cancelled() && needs.gates.result != 'skipped' && needs.gates.outputs.reused == '' }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 5 # healthy run: seconds
+    timeout-minutes: 70 # healthy run: seconds; up to 61 minutes for a spent API budget's reset (tooling/ci/api-budget.mjs)
     permissions:
       contents: read
       actions: read # this run's Doctrine gates job and its step times
@@ -838,6 +841,7 @@ jobs:
           node-version-file: .node-version
       - name: CI time ceiling (rules from main)
         env:
+          API_BUDGET_WAIT_MIN: 61 # a spent hourly budget: wait for its reset, never a ceiling broken (intafaced#15507)
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           guard=tooling/ci/ci-time.mjs

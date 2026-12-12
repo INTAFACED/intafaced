@@ -244,6 +244,11 @@ export const AGENTS_OWN_GET = defineProcedure({
   ],
 });
 
+const ownAgentStatusSchema = z.object({
+  status: z.enum(['active', 'paused', 'quarantined', 'disabled_by_kind']),
+  pausedAt: z.string().optional(),
+});
+
 export const AGENTS_OWN_STATUS = defineProcedure({
   ...base,
   name: 'agents.own.status',
@@ -252,9 +257,24 @@ export const AGENTS_OWN_STATUS = defineProcedure({
   access: { caller: 'scope', scope: 'agents:read', module: 'agents', person: true },
   refusals: {},
   input: idInput,
-  output: z.object({ status: z.enum(['active', 'quarantined', 'disabled_by_kind']) }),
+  output: ownAgentStatusSchema,
   samples: [
     { verdict: 'accept', input: { id: 'USDC' } },
+    { verdict: 'refuse', input: 42 },
+  ],
+});
+
+export const AGENTS_OWN_PAUSE = defineProcedure({
+  ...base,
+  name: 'agents.own.pause',
+  kind: 'mutation',
+  path: 'own.pause',
+  access: { caller: 'scope', scope: 'agents:read', module: 'agents', person: true },
+  refusals: {},
+  input: idInput.extend({ paused: z.boolean() }),
+  output: ownAgentStatusSchema,
+  samples: [
+    { verdict: 'accept', input: { id: 'USDC', paused: true } },
     { verdict: 'refuse', input: 42 },
   ],
 });

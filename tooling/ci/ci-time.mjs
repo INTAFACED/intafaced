@@ -2,6 +2,7 @@
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
+import { budgetRetry, reportBudget } from './api-budget.mjs';
 import { countCall } from './api-count.mjs';
 import { NUMBERS } from './ceilings.mjs';
 import { runJobsSync } from './run-jobs.mjs';
@@ -35,10 +36,11 @@ function main(argv) {
   const c = JSON.parse(readFileSync(file, 'utf8')).numbers?.[NAME];
   if (!c) return void console.log(`${file} holds no ${NAME} ceiling yet: nothing to judge by`);
   const { GITHUB_REPOSITORY: repo, GITHUB_RUN_ID: run, GITHUB_RUN_ATTEMPT: attempt } = process.env;
-  const gh = (path) => {
-    countCall();
-    return JSON.parse(execFileSync('gh', ['api', path], { encoding: 'utf8', maxBuffer: 1 << 26 }));
-  };
+  const gh = (path) =>
+    budgetRetry(() => {
+      countCall();
+      return JSON.parse(execFileSync('gh', ['api', path], { encoding: 'utf8', maxBuffer: 1 << 26, stdio: ['ignore', 'pipe', 'pipe'] }));
+    });
   const v = verdict(runJobsSync(`repos/${repo}/actions/runs/${run}/attempts/${attempt}/jobs`, gh) ?? [], c.max);
   if (v.skip) return void console.log(v.skip);
   if (v.nothing || v.over) {
@@ -48,4 +50,11 @@ function main(argv) {
   if (v.line) console.log(v.line);
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) main(process.argv.slice(2));
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  try {
+    main(process.argv.slice(2));
+  } catch (e) {
+    if (!reportBudget(e)) throw e;
+    process.exitCode = 1;
+  }
+}

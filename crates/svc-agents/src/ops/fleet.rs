@@ -400,14 +400,18 @@ pub fn own_agent_switch(
     let reference = format!("{OWN_PREFIX}{agent_id}");
     let r = c.query_one(
         "SELECT EXISTS (SELECT 1 FROM agents.agent_switches WHERE agent_ref = $1::text),
-                EXISTS (SELECT 1 FROM agents.agent_kind_switches WHERE kind = 'customer_built')",
-        &[&reference],
+                EXISTS (SELECT 1 FROM agents.agent_kind_switches WHERE kind = 'customer_built'),
+                EXISTS (SELECT 1 FROM agents.own_agents WHERE id::text = $2::text AND paused_at IS NOT NULL)",
+        &[&reference, &agent_id],
     )?;
-    let (quarantined, kind_off): (bool, bool) = (r.try_get(0)?, r.try_get(1)?);
+    let (quarantined, kind_off, paused): (bool, bool, bool) =
+        (r.try_get(0)?, r.try_get(1)?, r.try_get(2)?);
     Ok(if quarantined {
         "quarantined"
     } else if kind_off {
         "disabled_by_kind"
+    } else if paused {
+        "paused"
     } else {
         "active"
     })
