@@ -40,7 +40,7 @@ const run = journeyState(`${J}-${process.env.JOURNEY_RUN_ID ?? 'local'}`);
  * A dollar figure as the app writes one (num.money in apps/customer/src/data/figures.ts): two decimals, and "<$0.01" for a
  * non-zero figure below half a cent.
  */
-const DOLLARS = String.raw`<?\$[\d,]+\.\d{2}`;
+const DOLLARS = String.raw`(?:\$[\d,]+\.\d{2}|<\$0\.01)`;
 
 test.describe.configure({ mode: 'default' });
 

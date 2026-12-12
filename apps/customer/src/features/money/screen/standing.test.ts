@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { num } from '../../../data';
 import { moversOf } from './movers-model';
 import { recordedVenueAccount } from '../../../shared/recorded-venue.testkit';
 import { venueRows } from './where-it-sits';
@@ -89,6 +90,12 @@ describe('where a person stands (J-home-ia-01 #1)', () => {
     const withBtc = { ...PRICES, prices: [...PRICES.prices, { asset: 'BTC', usd: '60000' }] };
     expect(standing([venue], withBtc, 'BTC').btc).toEqual({ total: '0.00833539' });
     expect(standing([], withBtc, 'BTC').btc).toEqual({ total: null, reason: 'nothing_priced' });
+  });
+
+  it('rounds half up to cents only when shown', () => {
+    expect(num.money('0.005')).toBe('$0.01');
+    expect(num.money('0.004999999999999999')).toBe('<$0.01');
+    expect(num.money('1234.5')).toBe('$1,234.50');
   });
 });
 

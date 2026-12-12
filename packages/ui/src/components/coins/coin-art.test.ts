@@ -14,7 +14,7 @@ describe('coin manifest', () => {
     }
   });
 
-  it("strips only a clip the size of the whole picture, and refuses any id but a gradient's", () => {
+  it('strips only a clip the size of the whole picture, and refuses any other id', () => {
     const clipped =
       '<svg width="24" height="24" viewBox="0 0 24 24" fill="none"><g clip-path="url(#c)"><path d="M0 0"/></g><defs><clipPath id="c"><rect width="24" height="24" fill="white"/></clipPath></defs></svg>';
     expect(withoutFullClip(clipped, 't.svg')).toBe(
