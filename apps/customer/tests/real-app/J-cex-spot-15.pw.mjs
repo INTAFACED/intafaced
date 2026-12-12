@@ -12,7 +12,7 @@ const J = 'J-cex-spot-15';
 test.describe.configure({ mode: 'default' });
 
 /** The app's own "no such route" screen, and the portal's "no such developer page": a dead entry shows one of them. */
-const DEAD = /Page not found|No such developer page/;
+const DEAD = /Page not found|Nothing lives at this address|No such developer page/;
 
 test(`${J} #1 opens /developers: each listed surface links to a real route, and none is a dead entry`, async ({ page }) => {
   test.setTimeout(240_000);

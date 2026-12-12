@@ -66,6 +66,7 @@ export const TEST_VENUE_DEPOSIT_ADDRESS = '0x00000000000000000000000000000000de9
 const TEST_VENUE_DEPOSIT_ASSET = 'USDC';
 const TEST_USD_DECIMALS = 6;
 const TEST_VENUE_DEPOSIT_TERMS = {
+  credits: 'sender',
   minimum: '5',
   confirmations: 3,
   network: 'TEST chain',
