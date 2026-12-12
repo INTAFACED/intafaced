@@ -41,7 +41,7 @@ const messages = {
   'API keys': 'API keys',
   'Keys none': 'No keys',
   'Keys one': '1 key',
-  'Keys many': '{count} keys',
+  'Keys many': { one: '{count} key', other: '{count} keys' },
   Agents: 'Agents',
   Fees: 'Fees',
   'Fee table': 'Fee table',

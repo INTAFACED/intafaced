@@ -40,10 +40,10 @@ export const moveCopy = defineCopy('money.move', {
   'Line network fee deposit no gas':
     'INTAFACED charges no deposit fee; the venue’s is not published. Your wallet pays {network}’s network fee.',
   'Line arrives': 'Arrives',
-  'Line arrives confirmations': 'After {n} confirmations on {network}',
+  'Line arrives confirmations': { one: 'After {count} confirmation on {network}', other: 'After {count} confirmations on {network}' },
   'Line arrives none': 'When the venue credits it',
-  'Line arrives seconds': 'About {n} seconds',
-  'Line arrives minutes': 'About {n} minutes',
+  'Line arrives seconds': { one: 'About {count} second', other: 'About {count} seconds' },
+  'Line arrives minutes': { one: 'About {count} minute', other: 'About {count} minutes' },
   'Line venue fee': 'Venue fee',
   'Line partner fee': 'Partner fee',
   'Line not known': 'Not known',
@@ -100,7 +100,10 @@ export const moveCopy = defineCopy('money.move', {
   'Refused wallet failed': 'Your wallet couldn’t send it: {detail}. Nothing was sent.',
   'Refused venue': 'The venue refused it: {detail}',
   'Refused generic': 'It couldn’t be sent: {detail}',
-  'Refused amount': 'Enter an amount with at most {n} decimal places.',
+  'Refused amount': {
+    one: 'Enter an amount with at most {count} decimal place.',
+    other: 'Enter an amount with at most {count} decimal places.',
+  },
   'Try again': 'Try again',
   'Unknown title': 'Not confirmed yet',
   'Unknown body':

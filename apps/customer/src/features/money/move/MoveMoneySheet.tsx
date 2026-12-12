@@ -120,9 +120,7 @@ function backLabel(t: T): string {
 
 function arrivesIn(seconds: number | null, t: T): string {
   if (seconds === null) return t('Line not known');
-  return seconds < 90
-    ? t('Line arrives seconds', { n: String(seconds) })
-    : t('Line arrives minutes', { n: String(Math.round(seconds / 60)) });
+  return seconds < 90 ? t('Line arrives seconds', { count: seconds }) : t('Line arrives minutes', { count: Math.round(seconds / 60) });
 }
 
 function known(fee: { known: true; value: string } | { known: false } | undefined, asset: string, t: T): string {
@@ -246,7 +244,7 @@ function Move({ start, onClose }: { start: MoveTab; onClose: () => void }) {
     if (!owner || !routeOk) return;
     const amount = canonicalAmount(typed);
     const units = toTokenUnits(typed, routeOk.tokenDecimals);
-    if (amount === null || units === null) return setProblem(t('Refused amount', { n: String(MOVE_PLACES) }));
+    if (amount === null || units === null) return setProblem(t('Refused amount', { count: MOVE_PLACES }));
     if (belowMinimum(amount, routeOk.minimum))
       return setProblem(t('Deposit below minimum', { amount: routeOk.minimum ?? '', asset: coin }));
     if (wallet.chainId !== null && wallet.chainId !== routeOk.chainId)
@@ -298,7 +296,7 @@ function Move({ start, onClose }: { start: MoveTab; onClose: () => void }) {
   async function askPayout(kind: 'withdraw' | 'pay') {
     if (!owner || !venue) return;
     const amount = canonicalAmount(typed);
-    if (amount === null) return setProblem(t('Refused amount', { n: String(MOVE_PLACES) }));
+    if (amount === null) return setProblem(t('Refused amount', { count: MOVE_PLACES }));
     if (kind === 'pay') {
       if (!payIn) return;
       const fee = termsNow && termsNow.fee.known ? termsNow.fee.value : null;
@@ -506,7 +504,7 @@ function Move({ start, onClose }: { start: MoveTab; onClose: () => void }) {
           {
             label: t('Line arrives'),
             value: routeOk.confirmations
-              ? t('Line arrives confirmations', { n: String(routeOk.confirmations), network: routeOk.network ?? network })
+              ? t('Line arrives confirmations', { count: routeOk.confirmations, network: routeOk.network ?? network })
               : t('Line arrives none'),
           },
         ]
