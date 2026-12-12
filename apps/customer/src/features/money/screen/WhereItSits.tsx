@@ -1,4 +1,4 @@
-import { useMemo, useState, type ReactNode } from 'react';
+import { useMemo, useRef, useState, type ReactNode, type Ref } from 'react';
 import {
   Coin,
   Col,
@@ -55,6 +55,8 @@ import { balanceEntriesHref } from './balance-entries-model';
 import { SourceActivity } from './SourceActivity';
 import { NO_FILTERS } from './activity-filter';
 import { WhereSide, type DepositsRead } from './WhereSide';
+import { useFocusStep } from '../../../shared/focus-step';
+import type { MoneyPart } from './money-part';
 import { localeDateTime } from '@intafaced/i18n/display';
 import { AppFrame } from './activity-app';
 import { MoveMoneySheet, type MoveStart } from '../move/MoveMoneySheet';
@@ -63,18 +65,18 @@ const RECENT_LINES = 5;
 
 type T = ReturnType<typeof whereCopy.useCopy>['t'];
 
-export function WhereItSits({ status, onLeaveMove }: { status: VenueUp; onLeaveMove?: () => void }) {
+export function WhereItSits({ status, onLeaveMove, at }: { status: VenueUp; onLeaveMove?: () => void; at?: MoneyPart }) {
   const chainId = status.chainId ?? APP_CHAIN_ID;
   return (
     <WalletProvider chainId={chainId} scope="assets">
       <AppFrame>
-        <Sources status={status} chainId={chainId} onLeaveMove={onLeaveMove} />
+        <Sources status={status} chainId={chainId} onLeaveMove={onLeaveMove} at={at} />
       </AppFrame>
     </WalletProvider>
   );
 }
 
-function Sources({ status, chainId, onLeaveMove }: { status: VenueUp; chainId: number; onLeaveMove?: () => void }) {
+function Sources({ status, chainId, onLeaveMove, at }: { status: VenueUp; chainId: number; onLeaveMove?: () => void; at?: MoneyPart }) {
   const { t } = whereCopy.useCopy();
   const owner = useTradingAddress();
   const [withdrawOpen, setWithdrawOpen] = useState(() => new URLSearchParams(location.search).get('withdraw') === 'partner');
@@ -94,7 +96,7 @@ function Sources({ status, chainId, onLeaveMove }: { status: VenueUp; chainId: n
   return (
     <div data-testid="assets-by-source" className="money-where">
       {owner ? (
-        <Read owner={owner} status={status} chainId={chainId} t={t} onWithdraw={openWithdraw} onMove={setMoving} />
+        <Read owner={owner} status={status} chainId={chainId} t={t} onWithdraw={openWithdraw} onMove={setMoving} at={at} />
       ) : (
         <BeforeWallet t={t} onWithdraw={openWithdraw} onMove={setMoving} />
       )}
@@ -259,6 +261,7 @@ function Read({
   t,
   onWithdraw,
   onMove,
+  at,
 }: {
   owner: string;
   status: VenueUp;
@@ -266,7 +269,10 @@ function Read({
   t: T;
   onWithdraw: () => void;
   onMove: (tab: MoveStart) => void;
+  at?: MoneyPart;
 }) {
+  const tradingHeading = useRef<HTMLHeadingElement | null>(null);
+  useFocusStep([at], () => (at === 'trading' ? tradingHeading.current : null));
   const { displayCurrency, hideBalances, timeZone } = usePreferences();
   const money = moneyCopy.useCopy();
   const network = networkLabel(chainId).name;
@@ -364,7 +370,14 @@ function Read({
       </Col>
       <Col span={8} stack>
         <div className={partner.state === 'none' ? 'app-moneypair app-moneypair--one' : 'app-moneypair'}>
-          <TradingCard venue={venue} valued={part('venue')} status={status} hidden={hideBalances} t={t} />
+          <TradingCard
+            venue={venue}
+            valued={part('venue')}
+            status={status}
+            hidden={hideBalances}
+            t={t}
+            headingRef={at === 'trading' ? tradingHeading : undefined}
+          />
           {partner.state === 'none' ? null : (
             <SpendingCard read={partner} valued={part('partner')} hidden={hideBalances} t={t} onMove={onMove} />
           )}
@@ -460,12 +473,14 @@ function TradingCard({
   status,
   hidden,
   t,
+  headingRef,
 }: {
   venue: Polled<VenueRead>;
   valued: ValuedPart | undefined;
   status: VenueUp;
   hidden: boolean;
   t: T;
+  headingRef?: Ref<HTMLHeadingElement>;
 }) {
   const data = venue.data;
   const totals = data ? venueTotals(data) : null;
@@ -474,6 +489,7 @@ function TradingCard({
   return (
     <Panel
       title={t('Place trading')}
+      headingRef={headingRef}
       count={status.test ? 'TEST' : undefined}
       action={desk ? <PanelLink href={desk}>{status.venue.displayName}</PanelLink> : undefined}
     >

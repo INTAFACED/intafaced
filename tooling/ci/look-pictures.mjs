@@ -351,10 +351,11 @@ export function lookImages(dir, { head, base, maxImages, maxBytes }) {
 }
 
 const api = async (path, token, accept = 'application/vnd.github+json') => {
-  const res = await githubFetch(`https://api.github.com${path.startsWith('/') ? path : `/${path}`}`, {
-    headers: { Accept: accept, Authorization: `Bearer ${token}`, 'X-GitHub-Api-Version': '2022-11-28' },
-    signal: AbortSignal.timeout(120_000),
-  });
+  const res = await githubFetch(
+    path.startsWith('/') ? path : `/${path}`,
+    { headers: { Accept: accept, Authorization: `Bearer ${token}`, 'X-GitHub-Api-Version': '2022-11-28' } },
+    { timeoutMs: 120_000 },
+  );
   if (res.status === 403 || res.status === 429) throw new Error(`GitHub ${res.status} on ${path}: stopping, not retrying`);
   if (!res.ok) throw new Error(`HTTP ${res.status} on ${path}`);
   return res;
