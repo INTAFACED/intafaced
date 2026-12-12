@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Icon, Panel, PLine, Row, Rows, StatusWord } from '@intafaced/ui/app';
+import { Door, Icon, Panel, PLine, Row, Rows, StatusWord } from '@intafaced/ui/app';
 import type { Refusal } from '@intafaced/ui/lit/templates';
 import type { ProtocolPqAccount } from '@intafaced/contracts/protocol-pq-account';
 import { leaveTo, navigate } from '../../../app/location';
@@ -84,15 +84,9 @@ export function PqPasskeys(props: {
               </span>
               {both ? ' · ' : null}
               {both ? (
-                <button
-                  type="button"
-                  className="app-link"
-                  aria-disabled={busy !== null || undefined}
-                  aria-busy={busy === which || undefined}
-                  onClick={busy !== null ? undefined : () => void remove(which)}
-                >
+                <Door disabled={busy !== null} onPress={() => void remove(which)}>
                   {t('removePasskey')}
-                </button>
+                </Door>
               ) : null}
             </>
           }

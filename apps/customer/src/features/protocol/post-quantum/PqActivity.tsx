@@ -24,7 +24,6 @@ type Line = {
   valueMarks: Record<`data-${string}`, boolean>;
 };
 
-/** What moved in and out of the account, as the venue lists it: its arrivals and departures, newest first. */
 export function PqActivity(props: { api: ApiClient; userId: string; account: ProtocolPqAccount; moved: number }) {
   const { api, userId, account, moved } = props;
   const { t } = postQuantumCopy.useCopy();

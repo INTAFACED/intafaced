@@ -103,7 +103,6 @@ async function openPostQuantum(page) {
   await expect(page.getByRole('heading', { level: 1, name: 'Post-quantum account', exact: true })).toBeVisible();
 }
 
-/** A part of the room one tap away (project-state decision PR #4839): the key on the page opens its sheet. */
 async function openSheet(page, key) {
   await account(page).getByRole('button', { name: key, exact: true }).first().click();
   await expect(page.getByRole('dialog')).toBeVisible();
@@ -225,7 +224,7 @@ test(`${J} #3 moves TEST 100 USDC into it: the account's balance as the venue re
   const money = account(page).locator('[data-pq-money]');
   await expect(money.locator('[data-pq-balance]')).toHaveText('TEST 0 USDC', { timeout: 30_000 });
   await openSheet(page, 'Move into it');
-  const moveIn = page.getByRole('dialog', { name: 'Move into it' });
+  const moveIn = page.getByRole('dialog', { name: 'Move into it', exact: true });
   await moveIn.getByLabel('Amount to move in (USDC)', { exact: true }).fill('100');
   await moveIn.getByRole('button', { name: 'Move into it', exact: true }).click();
 

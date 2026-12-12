@@ -1,5 +1,5 @@
 import { useMemo, useState, type ReactNode } from 'react';
-import { Figures, Icon, Key, Panel, PanelKeys, PLine, Sheet, ShortAddress, Skel, TextField } from '@intafaced/ui/app';
+import { Door, Figures, Icon, Key, Panel, PanelKeys, PLine, Sheet, ShortAddress, Skel, TextField } from '@intafaced/ui/app';
 import type { Refusal } from '@intafaced/ui/lit/templates';
 import type { ProtocolPqAccount } from '@intafaced/contracts/protocol-pq-account';
 import type { ProtocolPqWithdrawalAddresses } from '@intafaced/contracts/protocol-pq-account';
@@ -199,11 +199,7 @@ export function PqMoneyIn(props: {
             },
             {
               label: t('trading'),
-              value: (
-                <button type="button" className="app-link" onClick={onTrading}>
-                  {t('tradingOpen')}
-                </button>
-              ),
+              value: <Door onPress={onTrading}>{t('tradingOpen')}</Door>,
             },
           ]}
         />

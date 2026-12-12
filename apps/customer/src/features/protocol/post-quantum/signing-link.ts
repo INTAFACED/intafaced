@@ -13,7 +13,6 @@ export function signingLink(app: string, visit: string): string {
   return `${url.protocol}//${signingHost(app)}/#${visit}`;
 }
 
-/** The signing page's host, named on the off page; read as text, so an app served from an IP address still opens. */
 export function signingHost(app: string): string {
   return `${SIGN}${new URL(app).host}`;
 }

@@ -110,7 +110,6 @@ describe('Post-quantum account (/uc/safe/post-quantum)', () => {
     expect(words(`[data-pq-withdrawal-address="${WAITING}"] button`)).toBe('Cancel this address');
     expect(host.querySelector('[role="dialog"]')).toBeNull();
 
-    // Withdraw, trading and the HyperEVM side are one tap away, each in its own sheet.
     await press('Withdraw');
     expect(words(`[data-pq-withdraw-to="${WAITED}"] button`)).toBe('Withdraw to this address');
     expect(host.querySelector(`[data-pq-withdraw-to="${WAITING}"]`)).toBeNull();

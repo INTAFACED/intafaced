@@ -49,7 +49,6 @@ const VISIT_KEY = 'intafaced.post-quantum-visit';
 type SheetName = 'move-in' | 'withdraw' | 'evm' | 'trading' | 'add-address' | 'about';
 type Limits = { resource: Resource<ProtocolPqWithdrawalAddresses | null>; reload: () => void };
 
-/** Back from the signing page, the sheet whose move it signed opens again, so that sheet sends what was signed. */
 function sheetBack(hash: string): SheetName | null {
   const back = (trip: { visit: string } | null) => trip !== null && signedBack(hash, trip.visit) !== null;
   if (back(readWithdrawTrip())) return 'withdraw';
@@ -375,7 +374,6 @@ export function PostQuantumRoom() {
   );
 }
 
-/** The account's own rules on money out, read from the account itself: its address wait and its day's limit. */
 function PqRules({ limits, door }: { limits: Limits; door: ReactNode }) {
   const { t } = postQuantumCopy.useCopy();
   const read = limits.resource.status === 'ready' ? limits.resource.data : null;

@@ -1,5 +1,5 @@
 import { useMemo, useState, type ReactNode } from 'react';
-import { Icon, Panel, PLine, Row, Rows, Sheet, Skel, StatusWord, TextField } from '@intafaced/ui/app';
+import { Door, Icon, Key, Panel, PLine, Row, Rows, Sheet, Skel, StatusWord, TextField } from '@intafaced/ui/app';
 import type { Refusal } from '@intafaced/ui/lit/templates';
 import type { ProtocolPqAccount, ProtocolPqWithdrawalAddresses } from '@intafaced/contracts/protocol-pq-account';
 import { leaveTo, navigate } from '../../../app/location';
@@ -92,10 +92,10 @@ export function PqAddresses(props: {
       <Panel
         title={t('addressesTitle')}
         action={
-          <button type="button" className="app-link" onClick={onAdd}>
+          <Key variant="quiet" onClick={onAdd}>
             <Icon name="plus" small />
             {t('addAnAddress')}
-          </button>
+          </Key>
         }
       >
         {busy === 'approving' ? (
@@ -130,15 +130,9 @@ export function PqAddresses(props: {
                         {waiting ? t('usableFrom') : t('usableSinceWord')} {usable}
                         {waiting ? ' · ' : null}
                         {waiting ? (
-                          <button
-                            type="button"
-                            className="app-link"
-                            aria-disabled={busy !== null || undefined}
-                            aria-busy={busy === `cancel:${address.toLowerCase()}` || undefined}
-                            onClick={busy !== null ? undefined : () => void ask('cancel', address)}
-                          >
+                          <Door disabled={busy !== null} onPress={() => void ask('cancel', address)}>
                             {t('cancelAddress')}
-                          </button>
+                          </Door>
                         ) : null}
                       </>
                     }

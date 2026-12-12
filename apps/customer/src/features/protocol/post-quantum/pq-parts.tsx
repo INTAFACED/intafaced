@@ -9,7 +9,6 @@ import '@intafaced/ui/app/parts-shared.css';
 import '@intafaced/ui/app/parts-account.css';
 import '@intafaced/ui/app/parts-wayin.css';
 
-/** The room's one date style: day, month and minute, as the drawing writes them. */
 export const when = (at: Date) => localeDateTime(at, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 
 type Marks = Record<`data-${string}`, string | boolean | undefined>;
