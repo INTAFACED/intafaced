@@ -4,7 +4,7 @@ import type { AlgoSchedulerView } from './scheduler-heartbeat.js';
 import { algoStopReason } from './stop-reason.js';
 import { awaitingTrigger, type AlgoProgressView, type AlgoStatus, type TwapParent } from './types.js';
 
-export const SCHEDULER_FLAG_OFF: AlgoSchedulerView = { running: false, reason: 'jobs_disabled' };
+const SCHEDULER_FLAG_OFF: AlgoSchedulerView = { running: false, reason: 'jobs_disabled' };
 
 export function nextSliceAtIso(status: AlgoStatus, nextDueAt: Date | null): string | null {
   if (status !== 'active' || nextDueAt == null) return null;
@@ -60,15 +60,6 @@ export const FORBIDDEN_PARENT_MONEY_KEYS = [
   'balance',
   'notional',
 ] as const;
-
-export function assertParentHasNoMoneyFields(parent: TwapParent): void {
-  const keys = Object.keys(parent);
-  for (const bad of FORBIDDEN_PARENT_MONEY_KEYS) {
-    if (keys.includes(bad)) {
-      throw new Error(`algo parent must not carry money field "${bad}"`);
-    }
-  }
-}
 
 export interface AlgoChildView {
   readonly orderId: string;

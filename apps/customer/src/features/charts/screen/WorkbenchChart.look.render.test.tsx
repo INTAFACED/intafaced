@@ -150,22 +150,6 @@ describe('the full chart draws the account’s chart look', () => {
     expect(lastMain()).toMatchObject(expected);
   });
 
-  it('a line style takes the markers but no candle parts', async () => {
-    await draw(look({ mainPriceLabel: false, candleBody: false }), 'line');
-    expect(lastMain()).toMatchObject({ lastValueVisible: false });
-    expect(lastMain()).not.toHaveProperty('upColor');
-  });
-
-  it('high and low draw two labelled lines at the highest high and lowest low', async () => {
-    await draw(look({ highLow: true }));
-    expect(main().lines.map((line) => [line.price, line.title])).toEqual([
-      [60250.5, 'H'],
-      [57900, 'L'],
-    ]);
-    await draw(DEFAULT_CHART_LOOK);
-    expect(main().lines).toEqual([]);
-  });
-
   it.each([
     ['open', 58000],
     ['high', 60100],

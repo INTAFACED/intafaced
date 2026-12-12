@@ -1,9 +1,9 @@
 import { parseFlagEnv } from '@intafaced/config';
 
-export const KYC_VAULT_UNWIRED = 'kyc_doc.unwired' as const;
-export const KYC_VAULT_UNPROBED = 'kyc_doc.unprobed' as const;
-export const LEDGER_PAYOUT_UNWIRED = 'affiliate.payout.ledger_unwired' as const;
-export const LEDGER_PAYOUT_UNPROBED = 'affiliate.payout.ledger_unprobed' as const;
+const KYC_VAULT_UNWIRED = 'kyc_doc.unwired' as const;
+const KYC_VAULT_UNPROBED = 'kyc_doc.unprobed' as const;
+const LEDGER_PAYOUT_UNWIRED = 'affiliate.payout.ledger_unwired' as const;
+const LEDGER_PAYOUT_UNPROBED = 'affiliate.payout.ledger_unprobed' as const;
 
 function materialPresent(value: string | undefined | null): boolean {
   return typeof value === 'string' && value.trim().length > 0;
@@ -15,12 +15,12 @@ export type IdentityPlaneHonesty<Unwired extends string, Unprobed extends string
 export type KycVaultHonesty = IdentityPlaneHonesty<typeof KYC_VAULT_UNWIRED, typeof KYC_VAULT_UNPROBED>;
 export type LedgerPayoutHonesty = IdentityPlaneHonesty<typeof LEDGER_PAYOUT_UNWIRED, typeof LEDGER_PAYOUT_UNPROBED>;
 
-export function kycVaultHonesty(keyMaterial: string | undefined | null): KycVaultHonesty {
+function kycVaultHonesty(keyMaterial: string | undefined | null): KycVaultHonesty {
   if (!materialPresent(keyMaterial)) return { status: 'absent', code: KYC_VAULT_UNWIRED };
   return { status: 'configured', code: KYC_VAULT_UNPROBED };
 }
 
-export function ledgerPayoutHonesty(ledgerUrl: string | undefined | null): LedgerPayoutHonesty {
+function ledgerPayoutHonesty(ledgerUrl: string | undefined | null): LedgerPayoutHonesty {
   if (!materialPresent(ledgerUrl)) return { status: 'absent', code: LEDGER_PAYOUT_UNWIRED };
   return { status: 'configured', code: LEDGER_PAYOUT_UNPROBED };
 }

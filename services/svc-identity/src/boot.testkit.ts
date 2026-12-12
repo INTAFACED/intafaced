@@ -180,12 +180,6 @@ export async function bootIdentity(
   }
 }
 
-export async function loadIdentityEnv(env: Record<string, string | undefined> = {}): Promise<(typeof import('./env.js'))['env']> {
-  vi.resetModules();
-  stubIdentityEnv(env);
-  return (await import('./env.js')).env;
-}
-
 async function principalWith(
   scopes: readonly string[],
   opts: { userId?: string; mfa?: boolean; apiKeyId?: string } = {},

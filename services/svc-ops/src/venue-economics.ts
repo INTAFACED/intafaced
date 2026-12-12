@@ -5,7 +5,7 @@ import type { FeeRevenueRead } from './fee-revenue-client.js';
 import type { RevenueResult } from './ops-service.js';
 import { trimDecimal, type VenueCostFields } from './venue-cost-store.js';
 
-export function addDecimalStrings(a: string, b: string): string {
+function addDecimalStrings(a: string, b: string): string {
   const [aWhole = '0', aFrac = ''] = a.split('.');
   const [bWhole = '0', bFrac = ''] = b.split('.');
   const fracLen = Math.max(aFrac.length, bFrac.length);
@@ -63,7 +63,7 @@ export function subtractCosts(revenue: string, costs: string): string {
   return `-${subtractNonNegative(costs, revenue)}`;
 }
 
-export function addSignedDecimals(a: string, b: string): string {
+function addSignedDecimals(a: string, b: string): string {
   if (b.startsWith('-')) return subtractCosts(a, b.slice(1));
   if (a.startsWith('-')) return subtractCosts(b, a.slice(1));
   return addDecimalStrings(a, b);

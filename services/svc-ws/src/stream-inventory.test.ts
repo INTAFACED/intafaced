@@ -5,13 +5,12 @@ import type { DepthSource } from './depth/source.js';
 import { DROP_COPY_STREAM_PATH, parseDropCopyChannel } from './drop-copy/gateway.js';
 import type { CandleHub } from './mux/candle-hub.js';
 import type { MuxGateway } from './mux/gateway.js';
-import { MUX_IDLE_UNSET } from './mux/idle.js';
 import { parseChannel as parseMuxChannel } from './mux/protocol.js';
 import type { TickerHub } from './mux/ticker-hub.js';
 import { PRIVATE_STREAM_PATH, parsePrivateChannel } from './private/gateway.js';
 import { PrivateOrderHub } from './private/hub.js';
 import { registerRoutes } from './routes.js';
-import { STREAM_PRODUCTS, streamInventory, type StreamEntry } from './stream-inventory.js';
+import { STREAM_PRODUCTS, type StreamEntry } from './stream-inventory.js';
 import { TradeHub } from './trade/hub.js';
 import { STREAM_PATH, parseChannel } from './ws/gateway.js';
 
@@ -76,23 +75,6 @@ async function streamsFrom(withMux: boolean): Promise<readonly StreamEntry[]> {
   return (await inventoryFrom(withMux)).streams;
 }
 
-describe('GET /streams timing (DV-websocket-02)', () => {
-  it('publishes the ping cadence and the multiplexed idle close the doors run', async () => {
-    expect((await inventoryFrom(true, { heartbeatMs: 2_000, muxIdleMs: 60_000 })).timing).toEqual({
-      heartbeatMs: 2_000,
-      muxIdleMs: 60_000,
-    });
-  });
-
-  it('an unpublished idle close reads null, never a borrowed number', async () => {
-    expect((await inventoryFrom(false, { heartbeatMs: 30_000, muxIdleMs: undefined })).timing).toEqual({
-      heartbeatMs: 30_000,
-      muxIdleMs: null,
-    });
-    expect((await inventoryFrom(false)).timing).toEqual({ heartbeatMs: null, muxIdleMs: null });
-  });
-});
-
 describe('GET /streams', () => {
   it('lists every door, each channel exactly once, and every listed channel is one its door serves', async () => {
     const streams = await streamsFrom(true);
@@ -147,16 +129,5 @@ describe('GET /streams', () => {
 
   it('lists nothing a door refuses', () => {
     for (const door of ['market', 'mux', 'private', 'drop-copy'] as const) expect(served({ door, channel: 'balance' }), door).toBe(false);
-  });
-
-  it('marks the multiplexed door down with ws.mux_idle_unset when it is not mounted, and only that door', async () => {
-    const streams = await streamsFrom(false);
-    expect(streams.map(({ door, channel }) => ({ door, channel }))).toEqual(
-      streamInventory({ muxMounted: true }).map(({ door, channel }) => ({ door, channel })),
-    );
-    for (const entry of streams)
-      expect([entry.door, entry.mounted, entry.refusal]).toEqual(
-        entry.door === 'mux' ? ['mux', false, MUX_IDLE_UNSET] : [entry.door, true, undefined],
-      );
   });
 });

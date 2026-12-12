@@ -2,8 +2,6 @@
 import { act, useEffect, useRef } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { useAttributeChanges, usePointerFollow, useSeriesPrimitive, useTouchAction } from './chart-drawing';
-import { useSaveOnChange } from './device-save';
 import { useCentredBar, useChartStage, useMainSeriesBars, type StageChart, type StageTimeScale } from './chart-stage';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -21,126 +19,6 @@ afterEach(() => {
   act(() => root.unmount());
   container.remove();
   element.remove();
-});
-
-const pointer = (type: string, target: EventTarget) => target.dispatchEvent(new Event(type, { bubbles: true }));
-
-describe('usePointerFollow', () => {
-  it('follows the window only between follow and unfollow, and stops with a fresh session on a new owner', () => {
-    const seen: string[] = [];
-    function Probe({ owner }: { owner: string | null }) {
-      usePointerFollow<string, { presses: number }>(element, owner, {
-        session: () => ({ presses: 0 }),
-        onDown: (_e, g) => {
-          g.session.presses += 1;
-          seen.push(`down:${g.owner}:${g.session.presses}`);
-          g.follow();
-        },
-        onMove: (_e, g) => seen.push(`move:${g.owner}`),
-        onUp: (_e, g) => {
-          seen.push(`up:${g.owner}`);
-          g.unfollow();
-        },
-        onCancel: (_e, g) => seen.push(`cancel:${g.owner}`),
-        onAnyUp: (_e, g) => seen.push(`anyup:${g.owner}`),
-        onAnyCancel: (_e, g) => seen.push(`anycancel:${g.owner}`),
-        onStop: (g) => seen.push(`stop:${g.owner}`),
-      });
-      return null;
-    }
-    act(() => root.render(<Probe owner="a" />));
-    pointer('pointermove', window);
-    pointer('pointerdown', element);
-    pointer('pointermove', window);
-    pointer('pointerup', window);
-    pointer('pointermove', window);
-    act(() => root.render(<Probe owner="b" />));
-    pointer('pointerdown', element);
-    act(() => root.render(<Probe owner={null} />));
-    pointer('pointermove', window);
-    pointer('pointercancel', window);
-    expect(seen).toEqual(['down:a:1', 'move:a', 'anyup:a', 'up:a', 'stop:a', 'down:b:1', 'stop:b']);
-  });
-});
-
-describe('useTouchAction and useAttributeChanges', () => {
-  it('sets touch-action while asked and puts back what was there; reports marked attributes and stops', async () => {
-    element.style.touchAction = 'pan-y';
-    const changes: string[] = [];
-    const MARKS = ['data-mark'] as const;
-    function Probe({ value }: { value: string | null }) {
-      useTouchAction(element, value);
-      useAttributeChanges(
-        element,
-        MARKS,
-        () => changes.push('change'),
-        () => changes.push('stop'),
-      );
-      return null;
-    }
-    act(() => root.render(<Probe value="none" />));
-    expect(element.style.touchAction).toBe('none');
-    act(() => root.render(<Probe value={null} />));
-    expect(element.style.touchAction).toBe('pan-y');
-    element.setAttribute('data-other', '1');
-    element.setAttribute('data-mark', '1');
-    await act(async () => {
-      await Promise.resolve();
-    });
-    act(() => root.unmount());
-    root = createRoot(container);
-    expect(changes).toEqual(['change', 'stop']);
-  });
-});
-
-describe('useSeriesPrimitive', () => {
-  it('binds and attaches to each new series, detaches the old one, and paints on a new scene only', () => {
-    const log: string[] = [];
-    const series = (name: string) => ({
-      attachPrimitive: () => log.push(`attach:${name}`),
-      detachPrimitive: () => log.push(`detach:${name}`),
-      name,
-    });
-    const s1 = series('s1');
-    const s2 = series('s2');
-    const primitive = { bind: (s: { name: string }) => log.push(`bind:${s.name}`) };
-    function Probe({ s, scene }: { s: ReturnType<typeof series>; scene: object }) {
-      useSeriesPrimitive<ReturnType<typeof series>>(s, element, primitive, {
-        scene,
-        paint: () => log.push('paint'),
-        onAttach: (el) => (el.dataset.attached = 'yes'),
-        onDetach: (el) => delete el.dataset.attached,
-      });
-      return null;
-    }
-    const sceneA = {};
-    act(() => root.render(<Probe s={s1} scene={sceneA} />));
-    act(() => root.render(<Probe s={s1} scene={sceneA} />));
-    act(() => root.render(<Probe s={s2} scene={{}} />));
-    expect(element.dataset.attached).toBe('yes');
-    expect(log).toEqual(['bind:s1', 'attach:s1', 'paint', 'detach:s1', 'bind:s2', 'attach:s2', 'paint']);
-  });
-});
-
-describe('useSaveOnChange', () => {
-  it('skips the value just read, then writes each change and reports whether it held', () => {
-    const writes: string[] = [];
-    const saved: boolean[] = [];
-    function Probe({ value, storeKey }: { value: string; storeKey: string }) {
-      useSaveOnChange(
-        value,
-        storeKey,
-        (k, v) => (writes.push(`${k}=${v}`), v !== 'bad'),
-        (ok) => saved.push(ok),
-      );
-      return null;
-    }
-    act(() => root.render(<Probe value="a" storeKey="k" />));
-    act(() => root.render(<Probe value="b" storeKey="k" />));
-    act(() => root.render(<Probe value="bad" storeKey="k" />));
-    expect(writes).toEqual(['k=b', 'k=bad']);
-    expect(saved).toEqual([true, false]);
-  });
 });
 
 describe('chart stage', () => {

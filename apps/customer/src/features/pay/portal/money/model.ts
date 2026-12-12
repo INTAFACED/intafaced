@@ -1,19 +1,8 @@
 import { formatAmount, parseAmount } from '../../../../shared/money';
 import type { PayStatementLine as StatementLine, PayStatementPage as StatementPage } from '@intafaced/contracts/pay-portal-reads';
-import type {
-  Approval,
-  AssetAmount,
-  CapKind,
-  ControlProfile,
-  Freshness,
-  MemberRole,
-  PricingRule,
-  Settlement,
-  Usage,
-  UsageRow,
-} from '../schemas';
+import type { Approval, AssetAmount, CapKind, ControlProfile, MemberRole, PricingRule, Settlement, Usage, UsageRow } from '../schemas';
 import { capKinds } from '../schemas';
-import { shortId, type PayoutState, type DecisionBlock, usagePct } from '../model';
+import { type PayoutState, type DecisionBlock, usagePct } from '../model';
 import { PAYOUT_RETRY_ENABLED } from './payout-retry';
 
 export function amountFor(list: readonly AssetAmount[], assetCode: string): string | null {
@@ -58,7 +47,7 @@ export type PayoutRow = {
 
 export type RoleLike = MemberRole | null;
 
-export const roleMayDecide = (role: RoleLike) => role === null || role === 'owner' || role === 'admin' || role === 'finance';
+const roleMayDecide = (role: RoleLike) => role === null || role === 'owner' || role === 'admin' || role === 'finance';
 
 export const isCheckedPending = (a: Pick<Approval, 'status' | 'checkerUserId'>) => a.status === 'pending' && a.checkerUserId !== null;
 
@@ -78,10 +67,6 @@ export function decisionBlock(
 
 export function decisionLanded(decision: 'approve' | 'reject', status: Approval['status']): boolean {
   return decision === 'approve' ? status === 'approved' || status === 'pending' || status === 'consumed' : status === 'rejected';
-}
-
-export function actorName(id: string, names: ReadonlyMap<string, string>): string {
-  return names.get(id) ?? shortId(id);
 }
 
 export const minReasonOk = (reason: string) => reason.trim().length >= 3 && reason.trim().length <= 500;
@@ -137,11 +122,6 @@ export function limitRows(usage: Pick<Usage, 'rows'> | null, profile: Pick<Contr
 
 export function closestToLimit(rows: readonly LimitRow[]): LimitRow | null {
   return rows.filter((r) => r.pct !== null).sort((a, b) => b.pct! - a.pct!)[0] ?? null;
-}
-
-export function freshnessAt(asOf: string, now: number): Freshness {
-  const at = Date.parse(asOf);
-  return Number.isFinite(at) ? { asOf, lagSeconds: Math.max(0, Math.round((now - at) / 1000)) } : { asOf: null, lagSeconds: null };
 }
 
 export const bpsPercent = (bps: number): string => `${Math.floor(bps / 100)}.${String(bps % 100).padStart(2, '0')}%`;
