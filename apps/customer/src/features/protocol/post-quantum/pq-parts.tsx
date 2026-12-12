@@ -1,4 +1,4 @@
-import { useEffect, useRef, type ReactNode } from 'react';
+import type { ReactNode } from 'react';
 import { Fail, Key, Panel } from '@intafaced/ui/app';
 import type { Refusal } from '@intafaced/ui/lit/templates';
 import { postQuantumCopy } from './post-quantum-copy';
@@ -69,12 +69,12 @@ export function Unread({ name, onRetry }: { name: string; onRetry: () => void })
   );
 }
 
+const bringIntoView = (box: HTMLDivElement | null) => box?.scrollIntoView?.({ block: 'center' });
+
 export function RefusalWords({ refusal }: { refusal: Refusal }) {
-  const box = useRef<HTMLDivElement>(null);
-  useEffect(() => box.current?.scrollIntoView?.({ block: 'center' }), [refusal]);
   const { action } = refusal;
   return (
-    <div ref={box} className="app-refusal" data-refusal={refusal.variant} role="alert">
+    <div ref={bringIntoView} className="app-refusal" data-refusal={refusal.variant} role="alert">
       <h3 className="app-head">{refusal.title}</h3>
       <p>{refusal.body}</p>
       {refusal.reference ? <code>{refusal.reference}</code> : null}
