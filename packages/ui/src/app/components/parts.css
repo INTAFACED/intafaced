@@ -1046,6 +1046,7 @@
   block-size: var(--app-seg-h);
   text-align: center;
   padding: 0 var(--app-sp-1);
+  text-align: center;
   white-space: nowrap;
   border: 0;
   border-radius: var(--app-r-chip);

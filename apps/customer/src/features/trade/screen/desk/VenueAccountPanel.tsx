@@ -388,7 +388,7 @@ export function WithdrawDialog({
     setStepUp(true);
   }
 
-  async function signed(stepUpApprovalId: string | null) {
+  async function signed(stepUpApprovalId: string) {
     if (places === null || asset === null) return;
     const next = withdrawStep(amount, { id: stepUpApprovalId }, places);
     if (next.step !== 'sign' || !canonical) return;
@@ -468,7 +468,6 @@ export function WithdrawDialog({
               codeHint: v('Authenticator hint'),
               codeShort: v('Enter six'),
               noFactor: v('No factor'),
-              sendWithout: v('Send without'),
             }}
             disabled={busy}
             onApproved={(id) => void signed(id)}

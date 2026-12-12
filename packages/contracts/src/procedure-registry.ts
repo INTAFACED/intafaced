@@ -1359,6 +1359,8 @@ import { IDENTITY_LIST_PASSKEYS } from './identity-list-passkeys-procedures.js';
 
 import { IDENTITY_LIST_SESSIONS } from './identity-list-sessions-procedures.js';
 
+import { IDENTITY_LIVE_SIGN_INS } from './identity-live-sign-ins-procedures.js';
+
 import { IDENTITY_MEMBERSHIP_OFFER } from './identity-membership-procedures.js';
 
 import {
@@ -2391,6 +2393,7 @@ import {
   PROTOCOL_VENUE_WALLET_CHECK,
   PROTOCOL_VENUE_WALLET_SCREEN,
   PROTOCOL_EMBEDDED_WALLET_STATUS,
+  PROTOCOL_EMBEDDED_WALLET_READ,
   PROTOCOL_EMBEDDED_WALLET_CREATE,
   PROTOCOL_EMBEDDED_WALLET_OUTCOME,
   PROTOCOL_EMBEDDED_WALLET_SPEND,
@@ -2559,6 +2562,8 @@ import {
   SUPPORT_ATTACHMENT_LIMITS,
   SUPPORT_KB_FEEDBACK,
   SUPPORT_KB_RELATED,
+  SUPPORT_KB_POPULAR,
+  SUPPORT_KB_SEARCH_CLICK,
   SUPPORT_MY_TICKET_PROPERTIES,
   SUPPORT_REQUEST_FORMS,
 } from './support-customer-procedures.js';
@@ -2642,6 +2647,8 @@ import { SUPPORT_GUEST_REPLY } from './support-guest-reply-procedures.js';
 import { SUPPORT_GUEST_THREAD } from './support-guest-thread-procedures.js';
 
 import { SUPPORT_GUEST_VERIFY } from './support-guest-verify-procedures.js';
+
+import { SUPPORT_KB_TOPIC, SUPPORT_KB_NEEDS_SIGN_IN } from './support-kb-browse-procedures.js';
 
 import { SUPPORT_KB_SECTION } from './support-kb-section-procedures.js';
 
@@ -4338,6 +4345,8 @@ const part_identity_list_passkeys_procedures: readonly ProcedureRecord[] = [IDEN
 
 const part_identity_list_sessions_procedures: readonly ProcedureRecord[] = [IDENTITY_LIST_SESSIONS];
 
+const part_identity_live_sign_ins_procedures: readonly ProcedureRecord[] = [IDENTITY_LIVE_SIGN_INS];
+
 const part_identity_membership_procedures: readonly ProcedureRecord[] = [IDENTITY_MEMBERSHIP_OFFER];
 
 const part_identity_mfa_reset_procedures: readonly ProcedureRecord[] = [
@@ -5409,6 +5418,7 @@ const part_protocol_wallet_procedures: readonly ProcedureRecord[] = [
   PROTOCOL_VENUE_WALLET_CHECK,
   PROTOCOL_VENUE_WALLET_SCREEN,
   PROTOCOL_EMBEDDED_WALLET_STATUS,
+  PROTOCOL_EMBEDDED_WALLET_READ,
   PROTOCOL_EMBEDDED_WALLET_CREATE,
   PROTOCOL_EMBEDDED_WALLET_OUTCOME,
   PROTOCOL_EMBEDDED_WALLET_SPEND,
@@ -5577,6 +5587,8 @@ const part_support_customer_procedures: readonly ProcedureRecord[] = [
   SUPPORT_ATTACHMENT_LIMITS,
   SUPPORT_KB_FEEDBACK,
   SUPPORT_KB_RELATED,
+  SUPPORT_KB_POPULAR,
+  SUPPORT_KB_SEARCH_CLICK,
   SUPPORT_MY_TICKET_PROPERTIES,
   SUPPORT_REQUEST_FORMS,
 ];
@@ -5660,6 +5672,8 @@ const part_support_guest_reply_procedures: readonly ProcedureRecord[] = [SUPPORT
 const part_support_guest_thread_procedures: readonly ProcedureRecord[] = [SUPPORT_GUEST_THREAD];
 
 const part_support_guest_verify_procedures: readonly ProcedureRecord[] = [SUPPORT_GUEST_VERIFY];
+
+const part_support_kb_browse_procedures: readonly ProcedureRecord[] = [SUPPORT_KB_TOPIC, SUPPORT_KB_NEEDS_SIGN_IN];
 
 const part_support_kb_section_procedures: readonly ProcedureRecord[] = [SUPPORT_KB_SECTION];
 
@@ -6150,6 +6164,7 @@ export const CONTRACT_PROCEDURES: readonly ProcedureRecord[] = [
   ...part_identity_list_orgs_procedures,
   ...part_identity_list_passkeys_procedures,
   ...part_identity_list_sessions_procedures,
+  ...part_identity_live_sign_ins_procedures,
   ...part_identity_membership_procedures,
   ...part_identity_mfa_reset_procedures,
   ...part_identity_oauth_procedures,
@@ -6296,6 +6311,7 @@ export const CONTRACT_PROCEDURES: readonly ProcedureRecord[] = [
   ...part_support_guest_reply_procedures,
   ...part_support_guest_thread_procedures,
   ...part_support_guest_verify_procedures,
+  ...part_support_kb_browse_procedures,
   ...part_support_kb_section_procedures,
   ...part_support_list_queue_procedures,
   ...part_support_official_channels_procedures,

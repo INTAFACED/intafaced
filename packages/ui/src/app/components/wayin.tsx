@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import type { ReactNode, Ref } from 'react';
 import { Icon, type IconName } from './icon.js';
 
 export function DeadEnd({
@@ -7,20 +7,24 @@ export function DeadEnd({
   children,
   keys,
   headingLevel = 2,
+  headingRef,
 }: {
   title: ReactNode;
   icon?: IconName;
   children?: ReactNode;
   keys?: ReactNode;
-  headingLevel?: 2 | 3;
+  headingLevel?: 1 | 2 | 3;
+  headingRef?: Ref<HTMLHeadingElement>;
 }) {
-  const Heading = headingLevel === 2 ? 'h2' : 'h3';
+  const Heading = `h${headingLevel}` as const;
   return (
     <div className="app-deadend">
       <span className="app-deadend__mark" aria-hidden="true">
         <Icon name={icon} />
       </span>
-      <Heading className="app-title">{title}</Heading>
+      <Heading className="app-title" ref={headingRef} tabIndex={headingRef === undefined ? undefined : -1}>
+        {title}
+      </Heading>
       {children}
       {keys !== undefined && <div className="app-keys">{keys}</div>}
     </div>

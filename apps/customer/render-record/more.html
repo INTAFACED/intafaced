@@ -20,23 +20,24 @@
 </nav>
 <span class="app-topbar-l__space">
 </span>
-<div class="app-search tb-search">
-<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-search" aria-hidden="true" focusable="false">
-<path d="m21 21-4.34-4.34">
+<div class="tb-search-host">
+<button type="button" class="app-search tb-search" aria-label="Search markets and screens" aria-haspopup="dialog" aria-expanded="false">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="M11 4.5a6.5 6.5 0 1 1 0 13 6.5 6.5 0 0 1 0-13zm5 11.5 4 4">
 </path>
-<circle cx="11" cy="11" r="8">
-</circle>
 </svg>
-<input role="combobox" aria-expanded="false" aria-autocomplete="list" aria-label="Search markets" autocomplete="off" spellcheck="false" placeholder="Search markets and screens" data-slot="input" type="text" value="" name="global-search">
+<span class="app-search__words">Search markets and screens</span>
 <kbd aria-hidden="true">Ctrl K</kbd>
+</button>
 </div>
-<button type="button" tabindex="0" data-base-ui-click-trigger="" id="base-ui-_r_1_" aria-haspopup="dialog" aria-expanded="false" data-slot="popover-trigger" data-testid="tb-bell" aria-label="Notifications" class="tb-icon-button tb-bell">
+<button type="button" tabindex="0" data-base-ui-click-trigger="" id="base-ui-_r_1_" aria-haspopup="dialog" aria-expanded="false" data-slot="popover-trigger" data-testid="tb-bell" aria-label="Notifications, 3 unread" class="tb-icon-button tb-bell">
 <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-bell" aria-hidden="true">
 <path d="M10.268 21a2 2 0 0 0 3.464 0">
 </path>
 <path d="M3.262 15.326A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.673C19.41 13.956 18 12.499 18 8A6 6 0 0 0 6 8c0 4.499-1.411 5.956-2.738 7.326">
 </path>
 </svg>
+<span data-testid="tb-badge" class="tb-badge">3</span>
 </button>
 <a class="app-key app-key--lime" href="/trade/futures">
 <svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
@@ -740,7 +741,7 @@
 <h2 data-testid="more-h2" class="more-panel-title" id="more-account">Account</h2>
 <ul class="lt-rows more-tiles">
 <li>
-<a data-testid="more-tile" class="lt-row-link more-tile" href="/account/investing" data-tile="overview">
+<a data-testid="more-tile" class="lt-row-link more-tile" href="/money?at=trading" data-tile="overview">
 <span data-testid="more-tile__icon" class="more-tile-icon" aria-hidden="true">
 <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-chart-pie lucide-pie-chart" aria-hidden="true">
 <path d="M21 12c.552 0 1.005-.449.95-.998a10 10 0 0 0-8.953-8.951c-.55-.055-.998.398-.998.95v8a1 1 0 0 0 1 1z">
@@ -751,7 +752,7 @@
 </span>
 <span class="lt-lines">
 <span data-testid="more-tile__title">Account overview</span>
-<span data-testid="more-tile__line" class="lt-hint">Your account’s value, positions and what is free to trade</span>
+<span data-testid="more-tile__line" class="lt-hint">Your account’s trading value and what is free to trade</span>
 </span>
 </a>
 </li>
@@ -1247,9 +1248,6 @@
 <ul class="more-index-links">
 <li>
 <a class="lt-link" href="/uc/account" data-service="/uc/account">Account</a>
-</li>
-<li>
-<a class="lt-link" href="/account/investing" data-service="/account/investing">Account overview</a>
 </li>
 <li>
 <a class="lt-link" href="/uc/safe" data-service="/uc/safe">Security</a>

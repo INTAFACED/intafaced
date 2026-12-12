@@ -2,7 +2,17 @@ export { renderAppCss, APP_SCOPE } from './tokens.js';
 export { scaled, grouped, amountText, typeKey, type PadKey } from './amount.js';
 export { walk } from './walk.js';
 export { Icon, type IconName } from './components/icon.js';
-export { Shell, TabBar, TestBar, Palette, type AppTab, type ShellLinks, type PaletteItem, type GuestLinks } from './components/shell.js';
+export {
+  Shell,
+  TabBar,
+  TestBar,
+  Palette,
+  SearchKey,
+  type AppTab,
+  type ShellLinks,
+  type PaletteItem,
+  type GuestLinks,
+} from './components/shell.js';
 export { Panel } from './components/panel.js';
 export { Row, Rows, Sparkline, type Trend } from './components/row.js';
 export { Key, type KeyProps } from './components/key.js';
@@ -18,7 +28,7 @@ export { ArrivalCard, type ArrivalStage } from './components/arrival-card.js';
 export { MetalCard } from './components/metal-card.js';
 export { StatusWord, Tag } from './components/status-word.js';
 export { AppScope } from './components/scope.js';
-export { Grid, Col, PageHead, Lede, OnlyOn, type Span } from './components/layout.js';
+export { Grid, Col, PageHead, PhoneHead, Lede, OnlyOn, BackBesideSearch, type Span } from './components/layout.js';
 export { Note, Fail, Skel, Banner, EmptyPreview } from './components/note.js';
 export { PFoot, PanelKeys, PLine, PanelLink, TextKey, PFig, What, SheetFootEnd, Tags, CanDo } from './components/panel-parts.js';
 export { Field, Fields, FIELD_INPUT, TextField, CodeField, TextAreaField, UnitField, ChooseField, FileField } from './components/field.js';
@@ -39,6 +49,7 @@ export {
 export { Table, TableMark, type TableColumn, type TableRow } from './components/table.js';
 export { DeadEnd, CardNote, ShortAddress, DoneSoFar } from './components/wayin.js';
 export { Split, type SplitPart } from './components/split.js';
+export { PickRow, SwitchRow, FixedOn, EndRow } from './components/settings-rows.js';
 export { OptRow, Secret, Matrix, Unread, Origin, LevelHead, KeyRow, type MatrixCell } from './components/account.js';
 export {
   ToolsPage,

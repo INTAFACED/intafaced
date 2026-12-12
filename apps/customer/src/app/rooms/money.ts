@@ -869,7 +869,7 @@ export const moneyRooms = areaRooms('money', moneyCopy, [
     path: '/coin/:asset',
     title: 'Coin',
     description: 'Asset details and actions',
-    door: 'Trade',
+    door: 'Home',
     area: 'money',
     hidden: true,
     screen: 'coin',

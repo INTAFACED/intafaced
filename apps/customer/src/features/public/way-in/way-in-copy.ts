@@ -79,7 +79,7 @@ const en = {
   tradingChecks: 'Trading checks',
   passedAt: 'Passed, {time}',
   signedInHere: 'Signed in on this device',
-  fundsComing: '25 TEST USDC is on its way to your wallet',
+  fundsComing: '25 TEST USDC is on its way to your trading account',
   fundsNote: 'This is test money on the venue’s test network.',
   openDesk: 'Open the desk',
   addFunds: 'Add funds',
