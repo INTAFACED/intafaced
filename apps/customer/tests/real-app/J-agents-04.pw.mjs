@@ -217,7 +217,7 @@ test(`${J} #3 submits a dry run of one tool call: the checks it passed and the w
   await limits.getByRole('textbox', { name: /^Per month/ }).fill('5');
   await limits.getByRole('button', { name: 'Save limits' }).click();
   await expect(limits.getByRole('status')).toHaveText('Limits saved.');
-  await pages(page).getByRole('button', { name: 'Test', exact: true }).click();
+  await (await pages(page)).getByRole('button', { name: 'Test', exact: true }).click();
   const tryTool = main(page).getByRole('region', { name: 'Try a tool' });
   await tryTool.getByRole('combobox', { name: 'Tool' }).selectOption({ label: CALL.words });
   await tryTool.getByRole('button', { name: 'Run a test' }).click();
@@ -287,7 +287,7 @@ test(`${J} #4 looks at the lists: live and test runs listed separately; test run
   expect(tests.length, '#3 made a test run').toBeGreaterThan(0);
 
   // Two lists, each its own tab. Live runs: exactly the service's live runs, none labelled TEST.
-  await pages(page).getByRole('button', { name: 'Runs', exact: true }).click();
+  await (await pages(page)).getByRole('button', { name: 'Runs', exact: true }).click();
   const liveTab = main(page).getByRole('tab', { name: 'Live runs' });
   const testTab = main(page).getByRole('tab', { name: 'Test runs' });
   await expect(liveTab).toBeVisible(UNBUILT);

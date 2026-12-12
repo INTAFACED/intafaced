@@ -107,11 +107,11 @@ async function atPartner(who, usdt) {
 }
 /** Sets the agent's own cap per session on its Build page, where the person who built it stores it. */
 async function setAgentCap(page, cap) {
-  await pages(page).getByRole('button', { name: 'Build', exact: true }).click();
+  await (await pages(page)).getByRole('button', { name: 'Build', exact: true }).click();
   const builder = page.getByRole('form', { name: 'Agent builder' });
   await builder.getByRole('textbox', { name: /^Spend cap per session/ }).fill(cap);
   await saveDraft(builder);
-  await pages(page).getByRole('button', { name: 'Limits', exact: true }).click();
+  await (await pages(page)).getByRole('button', { name: 'Limits', exact: true }).click();
 }
 
 /**
@@ -123,7 +123,7 @@ async function ownAgentWithLimits(page, who, { signedIn = false } = {}) {
   await createOwnAgent(page);
   await page.goto('/agents');
   await main(page).getByRole('link', { name: OWN_AGENT, exact: true }).click(UNBUILT);
-  await pages(page).getByRole('button', { name: 'Limits', exact: true }).click();
+  await (await pages(page)).getByRole('button', { name: 'Limits', exact: true }).click();
   await limits(page)
     .getByRole('textbox', { name: /^Per call/ })
     .fill('0.012');
@@ -579,7 +579,7 @@ test(`${J} #5 leaves the overage grace value blank after a window could not be p
   expect(await ledgerBalances(owes)).toEqual(ledgerStart);
 
   // The window is sealed at the run's exact cost, unpaid, on its charge key.
-  await pages(page).getByRole('button', { name: 'Usage', exact: true }).click();
+  await (await pages(page)).getByRole('button', { name: 'Usage', exact: true }).click();
   const windows = tableIn(main(page), 'Usage windows').getByRole('row').filter({ hasText: first });
   await expect(windows).toHaveCount(1);
   await expect(windows).toContainText('Unpaid');
@@ -608,7 +608,7 @@ test(`${J} #5 leaves the overage grace value blank after a window could not be p
   await expect(main(page).getByRole('alert')).toHaveText('A usage window is unpaid. Add funds and it is retried on the same charge.');
 
   // With the grace blank, the next run refuses with recovery text and bills 0.
-  await pages(page).getByRole('button', { name: 'Limits', exact: true }).click();
+  await (await pages(page)).getByRole('button', { name: 'Limits', exact: true }).click();
   await session(page).getByRole('button', { name: 'Open a session' }).click();
   const second = session(page).getByText('Session open:').locator('code');
   await expect(second).not.toHaveText(first);
@@ -656,7 +656,7 @@ test(`${J} #5 leaves the overage grace value blank after a window could not be p
     to: { owner: PARTNER_INTAFACED, assetId: 'USDT', spaceId: null },
   });
   expect(toUnits(payments[0].amount)).toBe(toUnits(cost));
-  await pages(page).getByRole('button', { name: 'Usage', exact: true }).click();
+  await (await pages(page)).getByRole('button', { name: 'Usage', exact: true }).click();
   await expect(windows).toHaveCount(1);
   await expect(windows).toContainText('Settled');
   await expect(windows.getByTestId('charge-key')).toHaveText(key);
@@ -776,7 +776,7 @@ test(`${J} #6 sets a soft alert and a hard limit for the month: one inbox row at
   // engine held, the refused run is recorded while the admitted one waits at the engine; let go, the run in flight
   // finishes with its reply and is charged.
   // "Run twice at once" is on the agent's Test page.
-  await pages(page).getByRole('button', { name: 'Test', exact: true }).click();
+  await (await pages(page)).getByRole('button', { name: 'Test', exact: true }).click();
   await session(page)
     .getByRole('textbox', { name: /^Ask the agent/ })
     .fill('TEST question within the limit');
@@ -799,7 +799,7 @@ test(`${J} #6 sets a soft alert and a hard limit for the month: one inbox row at
   // Read again from the service after a reload: two refused runs, both the hard limit's, at 0; the three runs charged; the
   // month under the limit; the alert still the one record.
   await page.reload();
-  await pages(page).getByRole('button', { name: 'Limits', exact: true }).click();
+  await (await pages(page)).getByRole('button', { name: 'Limits', exact: true }).click();
   const refusedRuns = await ownRuns('refused');
   expect(refusedRuns).toHaveLength(2);
   expect(refusedRuns.map((row) => [row.refusalCode, row.cost])).toEqual([
@@ -875,7 +875,7 @@ test(`${J} #7 opens usage by agent, day and task: totals match the sum of sealed
   await createOwnAgent(page, { name: SECOND });
   await page.goto('/agents');
   await main(page).getByRole('link', { name: SECOND, exact: true }).click();
-  await pages(page).getByRole('button', { name: 'Limits', exact: true }).click();
+  await (await pages(page)).getByRole('button', { name: 'Limits', exact: true }).click();
   await limits(page)
     .getByRole('textbox', { name: /^Per call/ })
     .fill('0.012');
@@ -896,7 +896,7 @@ test(`${J} #7 opens usage by agent, day and task: totals match the sum of sealed
   for (const name of [OWN_AGENT, SECOND]) {
     await page.goto('/agents');
     await main(page).getByRole('link', { name, exact: true }).click();
-    await pages(page).getByRole('button', { name: 'Usage', exact: true }).click();
+    await (await pages(page)).getByRole('button', { name: 'Usage', exact: true }).click();
     const sealed = tableIn(main(page), 'Usage windows');
     await expect(sealed.getByRole('row')).toHaveCount(2);
     await expect(sealed).toContainText('Settled');
@@ -951,7 +951,7 @@ test(`${J} #7 opens usage by agent, day and task: totals match the sum of sealed
     expect(ownRun[0]).toMatchObject({ inputPerMillion: null, outputPerMillion: null });
     await page.goto('/agents');
     await main(page).getByRole('link', { name: SECOND, exact: true }).click();
-    await pages(page).getByRole('button', { name: 'Limits', exact: true }).click();
+    await (await pages(page)).getByRole('button', { name: 'Limits', exact: true }).click();
     await session(page).getByRole('button', { name: 'Open a session' }).click();
     await session(page)
       .getByRole('textbox', { name: /^Ask the agent/ })

@@ -92,7 +92,7 @@ test(`${J} starts: a verified TEST account with a published agent of its own and
   await limits.getByRole('button', { name: 'Save limits' }).click();
   await expect(limits.getByRole('status')).toHaveText('Limits saved.');
   // Published to the person's own agents.
-  await pages(page).getByRole('button', { name: 'Build', exact: true }).click();
+  await (await pages(page)).getByRole('button', { name: 'Build', exact: true }).click();
   await main(page).getByRole('button', { name: 'Publish' }).click();
   const publish = page.getByRole('dialog', { name: 'Publish' });
   await publish.getByRole('checkbox', { name: 'My agents' }).check();
