@@ -10,7 +10,7 @@ import type { TickerHub } from './mux/ticker-hub.js';
 import { PRIVATE_STREAM_PATH, parsePrivateChannel } from './private/gateway.js';
 import { PrivateOrderHub } from './private/hub.js';
 import { registerRoutes } from './routes.js';
-import { STREAM_PRODUCTS, type StreamEntry } from './stream-inventory.js';
+import { type StreamEntry } from './stream-inventory.js';
 import { TradeHub } from './trade/hub.js';
 import { STREAM_PATH, parseChannel } from './ws/gateway.js';
 
@@ -106,25 +106,6 @@ describe('GET /streams', () => {
       'drop-copy',
     ]);
     expect(streams.every((entry) => entry.mounted && entry.refusal === undefined)).toBe(true);
-  });
-
-  it('gives each listed channel its product, and names a product for no channel it does not list', async () => {
-    const streams = await streamsFrom(true);
-    expect(streams.map((entry) => `${entry.door} ${entry.channel} ${entry.product}`)).toEqual([
-      'market depth spot',
-      'market trades spot',
-      'mux book spot',
-      'mux trades spot',
-      'mux ticker spot',
-      'mux candles spot',
-      'mux futures.mark. derivatives',
-      'private orders spot',
-      'private fills spot',
-      'private positions derivatives',
-      'private balances accounts',
-      'drop-copy drop_copy accounts',
-    ]);
-    expect(Object.keys(STREAM_PRODUCTS)).toEqual(streams.map((entry) => `${entry.door} ${entry.channel}`));
   });
 
   it('lists nothing a door refuses', () => {

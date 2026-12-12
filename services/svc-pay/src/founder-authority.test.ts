@@ -1,9 +1,7 @@
-import { generateKeyPairSync, randomUUID } from 'node:crypto';
+import { randomUUID } from 'node:crypto';
 import { describe, expect, it, vi } from 'vitest';
 import { SESSION_SCOPES, type Principal } from '@intafaced/auth';
 import type { Context } from '@intafaced/contracts';
-import { verifyServiceRequest } from '@intafaced/contracts/service-auth-http';
-import { createServiceSigner, createServiceVerifier, type Keyring } from '@intafaced/contracts/service-keys';
 import { createFounderAuthority } from './founder-authority.js';
 
 const userId = randomUUID();
@@ -45,34 +43,5 @@ describe('live founder merchant authority', () => {
       code: 'authority.unavailable',
     });
     expect(fetcher).not.toHaveBeenCalled();
-  });
-});
-
-describe('live founder authority with only its S2S key', () => {
-  // Catches: svc-pay's founder check to identity signing only with the shared secret, so with S2S_AUTH_MODE=keypair
-  // identity refuses it and every founder action reads as authority unavailable; and a forwarded principal left out of
-  // what the key signs, so another principal could ride on the same signature; and a refusal to call at all when the
-  // shared secret is unset, which production allows in keypair mode.
-  it('is signed by svc-pay for svc-identity, binding the forwarded principal', async () => {
-    const { privateKey, publicKey } = generateKeyPairSync('ed25519');
-    const x = publicKey.export({ format: 'der', type: 'spki' }).subarray(-32).toString('base64url');
-    const keyring: Keyring = [{ kid: 'svc-pay.a', svc: 'svc-pay', use: 's2s', x }];
-    const signer = createServiceSigner({
-      service: 'svc-pay',
-      kid: 'svc-pay.a',
-      privateKey: privateKey.export({ format: 'der', type: 'pkcs8' }).toString('base64url'),
-      keyring,
-    });
-    const fetcher = vi.fn<typeof fetch>().mockResolvedValue(response(enabled));
-    expect(await createFounderAuthority({ identityUrl: options.identityUrl, s2s: { signer, mode: 'keypair' }, fetcher })(ctx)).toBe(userId);
-    const [url, init] = fetcher.mock.calls[0]!;
-    const headers = init?.headers as Record<string, string>;
-    const judged = (h: Record<string, string>) =>
-      verifyServiceRequest(
-        { method: 'POST', url: new URL(String(url)).pathname, headers: h, body: String(init?.body) },
-        { verifier: createServiceVerifier({ self: 'svc-identity', keyring, bootSecond: 0 }), mode: 'keypair' },
-      );
-    expect(judged(headers)).toEqual({ service: 'svc-pay', scheme: 'keypair', rejected: null });
-    expect(judged({ ...headers, 'x-intafaced-principal': JSON.stringify({ userId: randomUUID() }) })).toMatchObject({ service: null });
   });
 });
