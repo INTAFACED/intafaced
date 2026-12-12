@@ -98,3 +98,71 @@ for (const path of ROOMS) {
     expect(over, 'widths where the page or the bar is wider than the window').toEqual([]);
   });
 }
+
+const VISITOR_ROOMS_BEHIND_A_SHEET_AND_ON_THEIR_OWN = ['/register', '/markets'];
+for (const phone of PHONES) {
+  for (const path of VISITOR_ROOMS_BEHIND_A_SHEET_AND_ON_THEIR_OWN) {
+    test(`${path} signed out at ${phone.width}x${phone.height}: nothing in the top bar overlaps and each of its words is on one line`, async ({
+      page,
+    }) => {
+      await page.setViewportSize(phone);
+      await prepareDemoPage(page, {
+        signedIn: false,
+        node: node.url,
+        refusal: { code: 'visitor_bar_fit.no_answer', message: 'The demo world has no answer for this call.' },
+      });
+      await page.goto(path);
+      const bar = page.locator('header.app-topbar-p');
+      const signUpFoundByWordsSinceTheBarBehindASheetIsInert = bar.locator('a', { hasText: 'Sign up' });
+      await expect(signUpFoundByWordsSinceTheBarBehindASheetIsInert).toBeVisible();
+      await page.evaluate(() => document.fonts.ready);
+      const parts = await bar.evaluate((header) =>
+        [...header.children]
+          .filter((el) => el.getBoundingClientRect().width > 0)
+          .map((el) => {
+            const b = el.getBoundingClientRect();
+            const name = (el.getAttribute('aria-label') || el.querySelector('input')?.placeholder || el.textContent || el.tagName)
+              .trim()
+              .replace(/\s+/g, ' ');
+            const words = [...el.querySelectorAll('*'), el].flatMap((node) =>
+              [...node.childNodes].filter((n) => n.nodeType === 3 && n.textContent.trim()),
+            );
+            const linesPerWord = words.map((text) => {
+              const range = document.createRange();
+              range.selectNodeContents(text);
+              return new Set([...range.getClientRects()].map((r) => Math.round(r.top))).size;
+            });
+            const field = el.querySelector('input');
+            const shown = field && getComputedStyle(field).opacity !== '0';
+            const pen = document.createElement('canvas').getContext('2d');
+            if (shown) pen.font = getComputedStyle(field).font;
+            const wordCutShort = shown ? pen.measureText(field.value || field.placeholder).width > field.clientWidth + 1 : false;
+            return {
+              name,
+              left: b.left,
+              right: b.right,
+              top: b.top,
+              bottom: b.bottom,
+              lines: Math.max(0, ...linesPerWord),
+              clipped: wordCutShort,
+            };
+          }),
+      );
+      const overlaps = [];
+      for (let i = 0; i < parts.length; i += 1)
+        for (let j = i + 1; j < parts.length; j += 1) {
+          const [a, b] = [parts[i], parts[j]];
+          if (a.right > b.left + 1 && b.right > a.left + 1 && a.bottom > b.top + 1 && b.bottom > a.top + 1)
+            overlaps.push(`${a.name} over ${b.name}`);
+        }
+      const faults = [
+        ...overlaps,
+        ...parts.filter((p) => p.lines > 1).map((p) => `${p.name} on ${p.lines} lines`),
+        ...parts.filter((p) => p.clipped).map((p) => `${p.name} cut short`),
+      ];
+      expect(faults, 'parts of the bar that overlap, break over lines or are cut short').toEqual([]);
+      const edge = await page.evaluate(() => document.documentElement.clientWidth);
+      expect(Math.max(...parts.map((p) => p.right)), 'the bar runs past the screen').toBeLessThanOrEqual(edge + 1);
+    });
+  }
+}
