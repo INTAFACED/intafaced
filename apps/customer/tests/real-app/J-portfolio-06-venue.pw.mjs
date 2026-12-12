@@ -6,6 +6,7 @@ import { DAY } from './clock.mjs';
 import { api, fromUnits, journeyState, restartService, toUnits } from './stack.mjs';
 import { signUp, verify } from './desk.mjs';
 import { connectWhenAsked } from './dex.mjs';
+import { openWhere } from './money-where.mjs';
 import { testWalletKey } from './test-wallet.mjs';
 import { pricesPublished, signInWithWallet, signedOnVenue, walletPerson } from './sources.mjs';
 import {
@@ -87,13 +88,17 @@ const order = (owner, side, { amount, price }, timeInForce, tag) => ({
   builderFee: null,
 });
 
-/** Opens /money with the wallet connected and waits until the venue source has answered. */
+/**
+ * Opens /money with the wallet connected, opens "Where your money sits" from the drawn split under the total,
+ * and waits until the venue source has answered there.
+ */
 async function openMoney(page, { fresh = true } = {}) {
   const { owner } = state();
   if (fresh) await withWallet(page);
   await page.goto('/money');
   await expect(page.getByTestId('assets-by-source')).toBeVisible({ timeout: 30_000 });
-  await connectWhenAsked(page, page.locator(`[data-testid="source-wallet"][data-address="${owner}"]`));
+  await connectWhenAsked(page, page.locator(`[data-testid="assets-wallet-card"][data-address="${owner}"]`));
+  await openWhere(page);
   await expect(page.getByTestId('source-venue').locator('tr[data-asset="USDT"]')).toBeVisible({ timeout: 30_000 });
 }
 

@@ -18,6 +18,7 @@ import {
   venueRecord,
 } from './venue.mjs';
 import { doorCalls, ledgerView } from './venue-door.mjs';
+import { openWhere } from './money-where.mjs';
 
 // J-cex-spot-21, "I stake HYPE with a validator, see my trading-fee discount, and unstake", in the running app against the
 // stack's TEST venue simulator. One test per step, titled "J-cex-spot-21 #<n>", run in order on one TEST person. Staking
@@ -510,6 +511,8 @@ test(`${J} #8 opens /money: staked, delegated and unstaking HYPE under Locked, e
   expect(toUnits(s.rewards.total)).toBeGreaterThan(0n);
 
   await openRoom(page, '/money');
+  // Each place's table sits in "Where your money sits", one tap from the drawn Money page.
+  await openWhere(page);
   const row = page.getByTestId('source-venue').locator('tr[data-asset="HYPE"]:not([data-vault])');
   await expect(row).toBeVisible({ timeout: 30_000 });
   const split = row.locator('[data-cell="locked"] [data-testid="source-venue-split"]');

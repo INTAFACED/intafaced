@@ -60,6 +60,14 @@ vi.mock('./standing-data', async (original) => {
 });
 vi.mock('./SourceActivity', () => ({ SourceActivity: () => null }));
 vi.mock('./WhereSide', () => ({ WhereSide: () => null }));
+vi.mock('./money-drawn', () => ({
+  WalletCard: () => null,
+  ProtectionPanel: () => null,
+  PnlPanel: () => null,
+  TradingAccount: () => null,
+  SpendingAccount: () => null,
+  MoreInMoney: () => null,
+}));
 vi.mock('./WhereHoldingsChange', () => ({ WhereHoldingsChange: () => null }));
 
 import { WhereItSits } from './WhereItSits';
@@ -73,7 +81,7 @@ const STATUS = {
 
 function renderVenue(rows: VenueRead['rows']) {
   state.rows = rows;
-  const win = new Window({ url: 'https://example.test/money' });
+  const win = new Window({ url: 'https://example.test/money?where=all' });
   const prevLocation = globalThis.location;
   Object.defineProperty(globalThis, 'location', { value: win.location, configurable: true });
   try {

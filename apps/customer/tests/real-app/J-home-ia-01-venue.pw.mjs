@@ -5,6 +5,7 @@ import { test, expect } from './journey.mjs';
 import { EDGE, ORIGIN, api, journeyState, restartWithSetting } from './stack.mjs';
 import { openHow, signIn, signUp, verify } from './desk.mjs';
 import { CHAIN_ID, TOKEN_USD, connectWhenAsked, fundOnTestChain, testChain } from './dex.mjs';
+import { openWhere } from './money-where.mjs';
 import { installTestWallet, testWalletKey } from './test-wallet.mjs';
 import { setPartner } from './partner.mjs';
 import { otherTraderKey, otherTraderRun, testDeposit, venueBalance, venueForThisFile, venueRecord } from './venue.mjs';
@@ -397,7 +398,9 @@ test(`${J} #3 the total's Assets link opens Assets with the same total and the s
   // The total's own link, not the Money door in the top bar.
   await page.getByTestId('home-label').getByRole('link', { name: 'Money', exact: true }).click();
   await expect(page).toHaveURL(/\/money(\?|#|$)/);
-  await connectWhenAsked(page, page.locator(`[data-testid="source-wallet"][data-address="${owner}"]`));
+  await connectWhenAsked(page, page.locator(`[data-testid="assets-wallet-card"][data-address="${owner}"]`));
+  // The total worked out and each place's table sit one tap from the drawn page, under its split.
+  await openWhere(page);
   const assets = page.getByTestId('assets-total');
   await expect(assets.locator('[data-testid="standing-part"][data-state="reading"]')).toHaveCount(0, { timeout: 30_000 });
   // The same total and the same value for each part as Home showed, or a newer reading of the same sources.
@@ -475,6 +478,7 @@ test(`with no wallet connected, Home and Assets total the partner account and sa
     await testInfo.attach(`no-wallet-home-${size.name}`, { body: await page.screenshot({ fullPage: true }), contentType: 'image/png' });
 
     await page.goto('/money');
+    await openWhere(page);
     const assets = page.getByTestId('assets-total-before-wallet');
     await expect(partOf(assets, 'partner')).toBeVisible({ timeout: 30_000 });
     await expect(assets.locator('[data-testid="standing-part"][data-state="reading"]')).toHaveCount(0, { timeout: 30_000 });

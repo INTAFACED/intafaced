@@ -18,6 +18,7 @@ import {
   venueRecord,
 } from './venue.mjs';
 import { doorCalls, ledgerView } from './venue-door.mjs';
+import { openWhere } from './money-where.mjs';
 
 // J-derivatives-31, "I put money in a venue vault, see it counted, and take it out after its lock-up", in the running app
 // against the stack's TEST venue simulator. One test per step, titled "J-derivatives-31 #<n>", run in order on one TEST
@@ -187,6 +188,8 @@ test(`${J} #3 opens /money: the vault position listed under the venue account wi
   test.setTimeout(240_000);
   const { owner } = state();
   await openVenuePage(page, state().who, '/money', state().walletKey);
+  // Each place's table sits in "Where your money sits", one tap from the drawn Money page.
+  await openWhere(page);
   const { displayName } = await venueInfo();
   const held = await holdingsOf(owner);
   const position = held.positions.find((p) => p.vault === state().deposited.vault);

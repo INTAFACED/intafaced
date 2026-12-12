@@ -9,6 +9,7 @@ import { confirm, reviewSheet, signUp, verify } from './desk.mjs';
 import { CHAIN_ID, connectWhenAsked, fundOnTestChain, testChain } from './dex.mjs';
 import { testWalletKey } from './test-wallet.mjs';
 import { setPartner } from './partner.mjs';
+import { closeWhere, openWhere } from './money-where.mjs';
 import {
   indexedTransfers,
   partnerLines,
@@ -193,7 +194,10 @@ const order = (owner, side, type, { amount, price }, timeInForce, tag) => ({
 });
 
 // ── the page ─────────────────────────────────────────────────────────────────
-/** Assets open with the wallet connected. */
+/**
+ * Assets open with the wallet connected, and "Where your money sits" opened from the drawn split under the total: each
+ * place's table, the total worked out and the tiles sit there, one tap from the drawn page.
+ */
 async function openAssets(page, { fresh = true } = {}) {
   const { owner } = state();
   if (fresh) await withWallet(page);
@@ -201,7 +205,8 @@ async function openAssets(page, { fresh = true } = {}) {
   await page.mouse.move(0, 600);
   const sources = page.getByTestId('assets-by-source');
   await expect(sources).toBeVisible({ timeout: 30_000 });
-  await connectWhenAsked(page, page.locator(`[data-testid="source-wallet"][data-address="${owner}"]`));
+  await connectWhenAsked(page, page.locator(`[data-testid="assets-wallet-card"][data-address="${owner}"]`));
+  await openWhere(page);
   return sources;
 }
 /**
@@ -455,6 +460,7 @@ test(`${J} #1 opens /money: every holding in the wallet, the venue account and t
 
   // Quick actions beside the total (intafaced#15061, the app system's Money): Deposit and Withdraw each open Move money at
   // their own tab, and the trading account's panel goes to the desk; the full activity is the Activity section's own link.
+  await closeWhere(page);
   const actions = page.getByTestId('assets-actions');
   await expect(page.getByRole('link', { name: /^Open the desk/ })).toHaveAttribute('href', /^\/trade\/spot\//);
   await expect(page.getByTestId('assets-recent').getByRole('link', { name: 'All activity', exact: true })).toHaveAttribute(
@@ -715,7 +721,8 @@ test(`${J} #6 opens what makes a number: the source records behind it (chain tra
     ['partner', 'source-partner', 'USDT', partner, 'partner lines'],
   ]) {
     await page.goto('/money');
-    await connectWhenAsked(page, page.locator(`[data-testid="source-wallet"][data-address="${owner}"]`));
+    await connectWhenAsked(page, page.locator(`[data-testid="assets-wallet-card"][data-address="${owner}"]`));
+    await openWhere(page);
     const link = page.getByTestId(section).locator(`tr[data-asset="${asset}"]`).getByTestId('source-entries-link');
     await link.click();
     await expect(page).toHaveURL(new RegExp(`/money/balance/${asset}\\?source=${source}$`));

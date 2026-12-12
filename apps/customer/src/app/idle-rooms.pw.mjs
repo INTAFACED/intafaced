@@ -11,6 +11,8 @@ const ROOMS = {
   '/home': '[data-locked-amount]',
   '/money': '[data-testid="source-venue"]',
 };
+// Money's venue table sits in "Where your money sits", the sheet its drawn split opens: pressed once connected.
+const OPENS = { '/money': 'assets-where-open' };
 const SETTLE_MS = 30000;
 const STILL_EVERY_MS = 300;
 const STILL_CHECKS = 3;
@@ -82,6 +84,7 @@ for (const [path, shows] of Object.entries(ROOMS)) {
     await run(OPEN_MS);
     await still();
     await connectDemoWallet(page, { signedIn: true });
+    if (OPENS[path]) await page.getByTestId(OPENS[path]).click();
     await run(SETTLE_MS);
     await still();
     await expect(page.locator(shows).filter({ visible: true }).first(), `${path} shows its own figures`).toBeVisible();

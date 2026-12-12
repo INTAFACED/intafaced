@@ -20,6 +20,7 @@ import { signIn, signUp, verify } from './desk.mjs';
 import { pageRow, search } from './header-search.mjs';
 import { addAuthenticator, nextCode } from './identity-factors.mjs';
 import { fundAtPartner, holdAtPartner, partnerBookAccounts, partnerBookMoves, partnerMainBalance, withPartner } from './partner.mjs';
+import { openWhere } from './money-where.mjs';
 
 // J-pay-01, in the running app (docs/roadmap/journeys.json): send TEST money to a person by handle and see it complete.
 // One test per step, titled "J-pay-01 #<n>", run in order on TEST accounts: A sends, B receives. INTAFACED holds none of
@@ -898,6 +899,8 @@ test(`${J} #8 either person opens the balance page: the partner's balance with i
     // balance as the partner reports it (the screen groups thousands; none here to undo).
     const reportedAt = Date.parse((await mainUsdt(side.who)).heldAt.asOf);
     await page.goto('/money');
+    // Each place's table sits in "Where your money sits", one tap from the drawn Money page.
+    await openWhere(page);
     await expect(page.getByRole('heading', { name: `In your account at ${PARTNER_BANK}`, exact: true })).toBeVisible();
     const partner = page.getByTestId('source-partner');
     await expect(partner).toContainText('The partner’s own figures.');

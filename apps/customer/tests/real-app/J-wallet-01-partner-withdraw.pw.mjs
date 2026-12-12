@@ -10,6 +10,7 @@ import { withdrawKit } from './wallet-withdraw.mjs';
 import { venueForThisFile } from './venue.mjs';
 import { fundAtPartner, holdAtPartner, partnerBookMoves, partnerMainBalance, setPartner } from './partner.mjs';
 import { LOCAL_TEST_SANCTIONED_ADDRESS } from '../../../../tooling/scripts/local-test-facts.mjs';
+import { openWhere } from './money-where.mjs';
 
 // J-wallet-01's partner Withdraw: Assets' Withdraw on the partner account is a real withdrawal, not a read-only panel.
 // On the launch model INTAFACED holds no customer money and the TEST partner bank holds the person's money, so
@@ -87,6 +88,8 @@ test.beforeAll(async ({ browser }) => {
 /** Opens Withdraw from the partner account on Assets and returns its form. */
 async function openWithdraw(page) {
   await page.goto('/money');
+  // The partner account's table sits in "Where your money sits", one tap from the drawn page.
+  await openWhere(page);
   await page.getByTestId('source-partner').getByRole('button', { name: 'Withdraw', exact: true }).click();
   await expect(page).toHaveURL(/\/money\?withdraw=partner$/);
   const sheet = page.getByTestId('partner-withdraw-sheet');

@@ -4,6 +4,9 @@ import { connectDemoWallet, prepareDemoPage, startDemoNode } from '../../tests/d
 const REFUSAL = { code: 'one_figure.unanswered', message: 'The demo world has no answer for this call.' };
 const NUMBER = /[-+−]?\$?\d[\d,]*(?:\.\d+)?/;
 
+// Money's tiles, total worked out and venue table sit in "Where your money sits", the sheet its drawn split opens.
+const MONEY = '/money';
+const OPENS = { [MONEY]: 'assets-where-open' };
 const venueRow = (cells, column) => ({ within: '[data-testid="source-venue"]', row: cells, column });
 const deskPosition = (market, column) => ({ within: '[data-testid="venue-positions"]', row: [market], column });
 const allPositions = (market, column) => ({ within: '[data-testid="positions-all"]', row: [market], column });
@@ -14,7 +17,7 @@ const FIGURES = [
     name: 'margin the venue holds',
     rooms: {
       '/home': { css: '[data-locked-amount]' },
-      '/money': { label: 'Locked' },
+      [MONEY]: { label: 'Locked' },
       '/trade/futures': { label: 'Margin in use' },
       '/trade/positions': { css: '[data-metric="used"]' },
     },
@@ -22,7 +25,7 @@ const FIGURES = [
   {
     name: 'free margin on the perp account',
     rooms: {
-      '/money': venueRow(['USDC', 'Perp account'], 'Free'),
+      [MONEY]: venueRow(['USDC', 'Perp account'], 'Free'),
       '/trade/futures': { label: 'Free to trade' },
       '/trade/positions': { css: '[data-metric="free"]' },
     },
@@ -30,19 +33,19 @@ const FIGURES = [
   {
     name: 'perp account equity',
     rooms: {
-      '/money': venueRow(['USDC', 'Perp account'], 'Total'),
+      [MONEY]: venueRow(['USDC', 'Perp account'], 'Total'),
       '/trade/futures': { css: '[data-testid="perps-account-equity"]' },
       '/trade/positions': { css: '[data-metric="equity"]' },
     },
   },
   {
     name: 'net worth',
-    rooms: { '/home': { label: 'Total balance' }, '/money': { css: '[data-testid="assets-total"] [data-testid="standing-figure"]' } },
+    rooms: { '/home': { label: 'Total balance' }, [MONEY]: { css: '[data-testid="assets-total"] [data-testid="standing-figure"]' } },
   },
   {
     name: 'spot USDC free',
     rooms: {
-      '/money': venueRow(['USDC', 'USD Coin'], 'Free'),
+      [MONEY]: venueRow(['USDC', 'USD Coin'], 'Free'),
       '/trade/futures': { within: '[data-testid="venue-balances"]', row: ['USDC'], column: 'Free' },
       '/trade/spot/PURR-USDC': { label: 'Free' },
     },
@@ -134,6 +137,7 @@ for (const figure of FIGURES) {
       await page.goto(path);
       await page.waitForLoadState('networkidle').catch(() => {});
       await connectDemoWallet(page, { signedIn: true });
+      if (OPENS[path]) await page.getByTestId(OPENS[path]).click({ timeout: 20000 });
       let last = null;
       const settled = async () => {
         const now = amount(await shown(page, how), how.pick);

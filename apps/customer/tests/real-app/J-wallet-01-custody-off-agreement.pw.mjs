@@ -12,6 +12,7 @@ import { signedOnVenue } from './sources.mjs';
 import { testDeposit, venueForThisFile, venueRecord } from './venue.mjs';
 import { connectedNow } from './venue-wallet-room.mjs';
 import { search } from './header-search.mjs';
+import { closeWhere, openWhere } from './money-where.mjs';
 
 // Cross-screen agreement under the launch model (custody off: money held at the partner and venue, INTAFACED's ledger
 // empty). Guards against any screen falling back to a custodial branch or showing $0 while another shows the live
@@ -153,8 +154,10 @@ test('custody-off agreement (partner-funded TEST $1,000, empty ledger): Home, Mo
 
   // Money: same total $1,000.00 and Withdrawable now $1,000.00.
   await page.goto('/money');
+  await connectWhenAsked(page, page.getByTestId('assets-wallet-card'));
+  // The total worked out and the tiles sit in "Where your money sits", one tap from the drawn page.
+  await openWhere(page);
   const assetsTotal = page.getByTestId('assets-total');
-  await connectWhenAsked(page, assetsTotal);
   await expect(assetsTotal.locator('[data-testid="standing-part"][data-state="reading"]')).toHaveCount(0, { timeout: 30_000 });
   await expect(spokenHero(assetsTotal)).toHaveAttribute('aria-label', DOLLARS, { timeout: 30_000 });
   const withdrawableTile = page.locator('[data-testid="assets-tile"][data-tile="withdrawable"]');
@@ -249,8 +252,10 @@ test('custody-off agreement (venue-funded TEST $1,000, empty ledger): Home, Mone
 
   // Money: same total $1,000.00 and Withdrawable now $1,000.00.
   await page.goto('/money');
+  await connectWhenAsked(page, page.getByTestId('assets-wallet-card'));
+  // The total worked out and the tiles sit in "Where your money sits", one tap from the drawn page.
+  await openWhere(page);
   const assetsTotal = page.getByTestId('assets-total');
-  await connectWhenAsked(page, assetsTotal);
   await expect(assetsTotal.locator('[data-testid="standing-part"][data-state="reading"]')).toHaveCount(0, { timeout: 30_000 });
   await expect(spokenHero(assetsTotal)).toHaveAttribute('aria-label', DOLLARS, { timeout: 30_000 });
   const withdrawableTile = page.locator('[data-testid="assets-tile"][data-tile="withdrawable"]');
@@ -258,11 +263,13 @@ test('custody-off agreement (venue-funded TEST $1,000, empty ledger): Home, Mone
 
   // Venue Withdraw: Money's Withdraw opens Move money at Withdraw, from the trading account; the trading account's
   // venue room holds 1000 TEST USDC with live withdraw controls.
+  await closeWhere(page);
   await page.getByTestId('assets-actions').getByRole('button', { name: 'Withdraw', exact: true }).click();
   const move = page.getByRole('dialog', { name: 'Move money', exact: true });
   await expect(move.getByRole('tab', { name: 'Withdraw', exact: true })).toHaveAttribute('aria-selected', 'true');
   await expect(move.getByText('Trading account', { exact: true })).toBeVisible({ timeout: 30_000 });
   await move.getByRole('button', { name: 'Close', exact: true }).click();
+  await openWhere(page);
   await page.getByRole('link', { name: 'Deposits and withdrawals on the venue', exact: true }).click();
   await expect(page).toHaveURL(/\/wallet\/venue$/);
   const connectBrowser = page.getByRole('button', { name: `Connect ${TEST_WALLET.name}`, exact: true });

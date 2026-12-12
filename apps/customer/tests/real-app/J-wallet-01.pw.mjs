@@ -18,6 +18,7 @@ import {
   venueForThisFile,
   venueRecord,
 } from './venue.mjs';
+import { openWhere } from './money-where.mjs';
 
 // J-wallet-01, in the running app (docs/roadmap/journeys.json): I see what I hold and what I can actually withdraw.
 // One test per step, titled "J-wallet-01 #<n>", run in order by one verified TEST person with one TEST browser wallet.
@@ -145,7 +146,9 @@ async function openAssets(page, { via = null, fresh = true } = {}) {
   await page.mouse.move(0, 600);
   const sources = page.getByTestId('assets-by-source');
   await expect(sources).toBeVisible({ timeout: 30_000 });
-  await connectWhenAsked(page, page.locator(`[data-testid="source-wallet"][data-address="${owner}"]`));
+  await connectWhenAsked(page, page.locator(`[data-testid="assets-wallet-card"][data-address="${owner}"]`));
+  // Each place's table sits in "Where your money sits", one tap from the drawn Money page.
+  await openWhere(page);
   return { sources, owner };
 }
 
@@ -432,6 +435,7 @@ test(`${J} #3 buys with a card and with a bank pull through the partner, then op
 
     // Withdraw (from the partner account on Assets): each hold with its release time, and what can be withdrawn now leaves both out.
     await page.goto('/money');
+    await openWhere(page);
     await page.getByTestId('source-partner').getByRole('button', { name: 'Withdraw', exact: true }).click();
     await expect(page).toHaveURL(/\/money\?withdraw=partner$/);
     const panel = page.getByTestId('partner-holds');

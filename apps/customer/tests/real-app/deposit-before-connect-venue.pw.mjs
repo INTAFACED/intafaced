@@ -4,6 +4,7 @@ import { signIn, signUp, verify } from './desk.mjs';
 import { CHAIN_ID, connectWhenAsked, testChain } from './dex.mjs';
 import { installTestWallet, testWalletKey } from './test-wallet.mjs';
 import { venueDepositRoute, venueForThisFile } from './venue.mjs';
+import { openWhere } from './money-where.mjs';
 
 // intafaced#14801, from the beta walk of 8 Dec 2026, with the venue door on as the beta runs it: Money's Deposit opens
 // Move money at Deposit (intafaced#15061, the app system's Money and Move money), with Money in the main menu bar, and
@@ -36,7 +37,7 @@ const fact = (terms, term) =>
 /** Money's Deposit, pressed as a trader does, and the terms Move money shows for a deposit from another wallet, before anything is signed. */
 async function openDeposit(page) {
   await page.goto('/money');
-  await connectWhenAsked(page, page.getByTestId('source-wallet'));
+  await connectWhenAsked(page, page.getByTestId('assets-wallet-card'));
   await page.getByTestId('assets-actions').getByRole('button', { name: 'Deposit', exact: true }).click();
   const sheet = page.getByRole('dialog', { name: 'Move money', exact: true });
   await expect(sheet.getByRole('tab', { name: 'Deposit', exact: true })).toHaveAttribute('aria-selected', 'true');
@@ -75,6 +76,8 @@ test('Money’s Deposit, before connecting, names the network Money names, the a
 
   // One name for the network: Money's wallet panel names the same one.
   await page.goto('/money');
+  // Money's wallet table sits in "Where your money sits", one tap from the drawn page.
+  await openWhere(page);
   await expect(page.getByTestId('source-wallet')).toContainText(network, { timeout: 30_000 });
 
   // And so does Supported assets and networks, for the asset the venue takes.
