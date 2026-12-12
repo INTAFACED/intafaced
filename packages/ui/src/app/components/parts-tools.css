@@ -248,6 +248,10 @@
   white-space: pre;
 }
 
+.app-code--short {
+  max-block-size: var(--app-code-h);
+}
+
 /* ── a contents rail: a list on a phone, a sticky rail on a laptop ── */
 .app-contents__group {
   padding: var(--app-sp-3) var(--app-pad) var(--app-sp-1);
@@ -286,6 +290,24 @@
   margin-inline-start: auto;
   font-size: var(--app-t-label);
   color: var(--app-text-3);
+}
+
+.app-contents__foot {
+  margin: 0;
+  padding: var(--app-sp-2) var(--app-pad) var(--app-pad);
+  font-size: var(--app-t-label);
+  line-height: var(--app-lh-label);
+}
+.app-contents .app-contents__foot > a {
+  display: inline;
+  margin: 0;
+  padding: 0;
+  font-size: inherit;
+  color: var(--app-text-3);
+}
+.app-contents .app-contents__foot > a:hover {
+  background: none;
+  color: var(--app-text-1);
 }
 
 /* ── progress to the next tier: grey, a tier is not a gain ── */
@@ -593,6 +615,51 @@
   margin-block-start: var(--app-sp-1);
 }
 
+/* ── Developers: the hosts table's rows are read, not pressed; the rate limit's bar and line; one-line lines as drawn ── */
+.app-devhosts .app-table tbody tr {
+  cursor: default;
+}
+.app-devhosts .app-table tbody tr:hover {
+  background: none;
+}
+.app-devhosts .app-table td:first-child,
+.app-devhosts .app-table td .app-t3 {
+  font-size: var(--app-t-body);
+  line-height: var(--app-lh-body);
+}
+.app-devhosts .app-table td:last-child {
+  inline-size: var(--app-icon-key);
+  padding-inline: 0 var(--app-sp-2);
+}
+.app-devhosts .app-iconkey {
+  display: inline-grid;
+}
+.app-devrate {
+  display: grid;
+  gap: var(--app-sp-2);
+  padding: var(--app-sp-1) var(--app-pad) var(--app-pad);
+}
+.app-devrate > p {
+  margin: 0;
+}
+@media (max-width: 1023.98px) {
+  /* a wrapped line never touches the hairlines */
+  .app-tools .app-row:has(.app-row__sub) {
+    padding-block: var(--app-sp-2);
+  }
+  /* the bar holds the title, so the first panel starts under it as drawn */
+  [data-room='developers'] .app-tools {
+    margin-block-start: calc(var(--app-sp-4) * -1);
+  }
+}
+@media (min-width: 1024px) {
+  .app-tools > [data-span='3'] .app-row__sub {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+}
+
 /* ── Developers: a search field with its key at its end, on one line ── */
 .app-searchform {
   display: flex;
@@ -622,6 +689,10 @@
     margin: calc(var(--app-pad) * -1) calc(var(--app-pad) * -1) calc(var(--app-pad) * -1) 0;
     border-inline-start: var(--app-hairline) solid var(--app-line);
   }
+}
+/* a wide table scrolls in its own region, so the panel around it clips nothing */
+.app-panel:has(> .app-partbody) {
+  overflow: visible;
 }
 .app-partbody {
   padding: var(--app-pad);
