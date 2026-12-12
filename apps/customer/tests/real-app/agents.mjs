@@ -90,6 +90,11 @@ export const agentCard = (page, name) =>
     .getByRole('article')
     .filter({ has: page.getByRole('heading', { name, exact: true }) });
 
+export async function everyAgent(page) {
+  const find = page.getByRole('main').getByRole('button', { name: 'Search and sort', exact: true });
+  if ((await find.getAttribute('aria-pressed')) !== 'true') await find.click(UNBUILT);
+}
+
 /** Opens an agent's Details from its catalogue row; returns the sheet, which holds the key that opens a session. */
 export async function agentDetails(page, name) {
   await agentCard(page, name).getByRole('button', { name: 'Details', exact: true }).click(UNBUILT);

@@ -57,9 +57,9 @@ const TEST_AGENT_TASKS = {
   'copy-intel': 'copy_intel.read',
 };
 const TEST_OWN_AGENTS = [
-  { id: '11111111-1111-4111-8111-111111111111', name: 'TEST BTC helper' },
-  { id: '22222222-2222-4222-8222-222222222222', name: 'TEST ETH helper' },
-  { id: '33333333-3333-4333-8333-333333333333', name: 'TEST price reader' },
+  { id: '11111111-1111-4111-8111-111111111111', name: 'TEST BTC grid', template: 'grid-trader' },
+  { id: '22222222-2222-4222-8222-222222222222', name: 'TEST ETH buyer', template: 'dca-buyer' },
+  { id: '33333333-3333-4333-8333-333333333333', name: 'TEST stop guard', template: 'stop-guard' },
 ];
 
 export const TRPC = {
@@ -190,6 +190,12 @@ export const TRPC = {
       source: 'INTAFACED exchange public market data',
     };
   },
+  'trade:ownAgents.results': ({ agentIds = [] } = {}) => ({
+    asOf: new Date().toISOString(),
+    dayStart: `${today()}T00:00:00.000Z`,
+    test: true,
+    agents: agentIds.map(testAgentResult),
+  }),
   // protocol: the one TEST wallet the account connected; the venue account it owns is its trading account (row d115).
   'protocol:venueWallet.status': () => ({ connections: [venueConnection()] }),
   // agents: TEST person with three agents of their own, the product agents the stack stores, and today's log.
@@ -209,15 +215,18 @@ export const TRPC = {
       capability: 'complete',
       inputPerMillion: '1',
       outputPerMillion: '2',
-      assetId: 'USDT',
+      assetId: 'USDC',
       engine: 'sandbox',
       metered: true,
     })),
+  'agents:own.get': ({ id } = {}) => testOwnAgent(TEST_OWN_AGENTS.find((agent) => agent.id === id) ?? TEST_OWN_AGENTS[0]),
   'agents:own.list': () => TEST_OWN_AGENTS.map(testOwnAgent),
   'agents:own.sharedWithMe': () => [],
-  'agents:own.status': (input = {}) => ({ status: input.id === TEST_OWN_AGENTS[1].id ? 'quarantined' : 'active' }),
+  'agents:own.status': (input = {}) =>
+    input.id === TEST_OWN_AGENTS[1].id ? { status: 'paused', pausedAt: ago(2 * 24 * 60) } : { status: 'active' },
   'agents:own.catalogue': () => ({
     templates: [
+      ...['grid-trader', 'dca-buyer', 'rebalancer', 'stop-guard'].map((id) => ({ id, tools: ['trade.quote'] })),
       { id: 'service-starter', tools: ['trade.quote', 'support.article.read'] },
       { id: 'blank', tools: [] },
     ],
@@ -253,6 +262,20 @@ export const REST = {
   [`venue/own-agents/${TEST_OWN_AGENTS[1].id}/allowances`]: () => ({ allowances: [testAllowance('b', '10', '10')] }),
   [`venue/own-agents/${TEST_OWN_AGENTS[2].id}/allowances`]: () => ({ allowances: [] }),
   'venue/agent-accounts': () => ({ accounts: [testAgentAccount()] }),
+  [`venue/agent-accounts/connections/${developerKeys().keys.find((one) => one.kind === 'agent').id}/activity`]: () => ({
+    keyId: developerKeys().keys.find((one) => one.kind === 'agent').id,
+    accountId: 'test-agent-account-1',
+    asOf: new Date().toISOString(),
+    rows: Array.from({ length: 62 }, (_, i) => ({
+      at: ago(i * 10),
+      tool: 'trade.quote',
+      outcome: 'accepted',
+      status: 200,
+      code: null,
+      order: null,
+      requestId: `test-request-${i}`,
+    })),
+  }),
   'venue/agent-accounts/connections': () => ({
     // The account's own agent key, "My assistant" (account.fixtures.mjs).
     connections: [
@@ -312,10 +335,10 @@ function venueConnection() {
 const today = () => utcDay(Date.now());
 const ago = (minutes) => new Date(Date.now() - minutes * 60_000).toISOString();
 
-function testOwnAgent({ id, name }) {
+function testOwnAgent({ id, name, template }) {
   return {
     id,
-    template: 'service-starter',
+    template,
     name,
     instructions: 'TEST',
     tools: ['trade.quote'],
@@ -325,6 +348,73 @@ function testOwnAgent({ id, name }) {
     findings: [],
     createdAt: ago(3 * 24 * 60),
     updatedAt: ago(60),
+  };
+}
+
+/** TEST: what each of the person's three agents did: a grid that trades, a buyer that is paused, a guard that sets stops. */
+function testAgentResult(agentId) {
+  const n = TEST_OWN_AGENTS.findIndex((agent) => agent.id === agentId);
+  const event = (id, minutes, kind, rest) => ({
+    id,
+    at: ago(minutes),
+    kind,
+    side: null,
+    symbol: null,
+    size: null,
+    price: null,
+    state: null,
+    made: null,
+    code: null,
+    asked: null,
+    left: null,
+    ...rest,
+  });
+  const btc = { symbol: 'BTC-USDC', size: '0.002', state: 'filled' };
+  const rules = [
+    { kind: 'grid', base: 'BTC', lower: '44000', upper: '48000', grids: 8, perGrid: '2.5' },
+    { kind: 'dca', base: 'ETH', amount: '10', every: 'daily' },
+    { kind: 'stop', owner: `0x${'a1'.repeat(20)}`, distancePct: '4' },
+  ][n];
+  return {
+    agentId,
+    asset: n === 2 ? null : 'USDC',
+    today: [
+      { made: '18.2', orders: 14, refused: 1 },
+      { made: '0', orders: 0, refused: 0 },
+      { made: '0', orders: 3, refused: 0 },
+    ][n],
+    week: [
+      { made: '126.4', orders: 96, refused: 1 },
+      { made: '-4.8', orders: 5, refused: 0 },
+      { made: '0', orders: 8, refused: 0 },
+    ][n],
+    markets: [['BTC-USDC'], ['ETH-USDC'], []][n],
+    plan: {
+      agentId,
+      planId: `cccccccc-cccc-4ccc-8ccc-ccccccccccc${n}`,
+      rules,
+      status: 'running',
+      lastCode: null,
+      nextAt: null,
+      startedAt: ago(9 * 24 * 60),
+      stoppedAt: null,
+    },
+    recent: [
+      [
+        event('o1', 4, 'order', { ...btc, side: 'buy', price: '46880' }),
+        event('o2', 23, 'order', { ...btc, side: 'sell', price: '46940', made: '0.12' }),
+        event('r1', 37, 'refused', {
+          side: 'buy',
+          symbol: 'BTC-USDC',
+          size: '0.0003',
+          code: 'agents.allowance_exceeded',
+          asked: '14',
+          left: '12.4',
+        }),
+      ],
+      [],
+      [event('s1', 320, 'stop_set', { side: 'sell', symbol: 'SOL-PERP', size: '2', price: '92.4' })],
+    ][n],
   };
 }
 

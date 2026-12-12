@@ -42,7 +42,9 @@ function MadeAgentOpen({ agent, children }: { agent: OwnAgent; children?: ReactN
         <AppRead resource={loaded.resource} retry={loaded.reload} rows={1}>
           {(view) => (
             <StatusWord tone={view.status === 'active' ? 'done' : 'plain'}>
-              <span data-testid="agent-status">{t(view.status === 'active' ? 'status_active' : 'status_disabled')}</span>
+              <span data-testid="agent-status">
+                {t(view.status === 'active' ? 'status_active' : view.status === 'paused' ? 'status_paused' : 'status_disabled')}
+              </span>
             </StatusWord>
           )}
         </AppRead>
