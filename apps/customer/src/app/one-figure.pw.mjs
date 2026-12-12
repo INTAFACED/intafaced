@@ -9,8 +9,6 @@ const deskPosition = (market, column) => ({ within: '[data-testid="venue-positio
 const allPositions = (market, column) => ({ within: '[data-testid="positions-all"]', row: [market], column });
 const homePosition = (market, column) => ({ within: '[data-testid="home-open"]', row: [market], column });
 
-// Home's locked amount sits in the Spendable now sheet: features/home/screen/index.tsx draws home-spendable
-// and home-spendable-sheet, PayYourself.tsx data-locked-amount. Home draws them with the venue on, as this world has it.
 const FIGURES = [
   {
     name: 'margin the venue holds',

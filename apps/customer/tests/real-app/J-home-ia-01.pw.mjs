@@ -277,9 +277,11 @@ test(`${J} #4 Needs you asks nobody to verify until they ask for the bank accoun
     await settled();
     await expect(rows).toHaveCount(0);
     await expect(work.locator('[data-kind="verification"]')).toHaveCount(0);
-    // The picture is of Home drawn, not of its loading placeholders.
+    // The picture is of Home drawn and of the list's own answer, not of their loading placeholders.
     await homeDrawn(page);
     await openHow(page);
+    await expect(work.locator('[data-complete="true"]')).toBeVisible({ timeout: 30_000 });
+    await expect(rows).toHaveCount(0);
     await stepPicture(page);
   } finally {
     await restartService('trade', { LOCAL_STACK_USER_VENUE: 'off' });
