@@ -21,7 +21,18 @@ import {
   summary,
 } from '../../src/features/money/screen/money.fixtures.mjs';
 import { alertList, balances, hourlyCandles, markets, tickers } from '../../src/shared/wire.fixtures.mjs';
-import { apiKeys, kyc, kycRecord, owner, passkeys, perks, rank, sessions } from '../../src/features/account/screen/account.fixtures.mjs';
+import {
+  apiKeys,
+  developerKeyCalls,
+  developerKeys,
+  kyc,
+  kycRecord,
+  owner,
+  passkeys,
+  perks,
+  rank,
+  sessions,
+} from '../../src/features/account/screen/account.fixtures.mjs';
 
 /** Rooms a signed-in person never sees as themselves (they redirect or sign in), so they render signed out. */
 export const SIGNED_OUT = ['/', '/login', '/register', '/reg', '/cannot-sign-in', '/recover-account', '/confirm-email'];
@@ -36,7 +47,8 @@ export const session = (now) => ({
   expiresAt: new Date(now + 30 * 86_400_000).toISOString(),
 });
 
-const TEST_AGENT_KEY = '55555555-5555-4555-8555-555555555555';
+/** The account's own agent key, "My assistant" (account.fixtures.mjs), which the assistant's connection names. */
+const TEST_AGENT_KEY = '3c4d5e6f-7a8b-4c9d-8e1f-2a3b4c5d6e7f';
 /** The product agents that open a session, each with the one task it runs. */
 const TEST_AGENT_TASKS = {
   navigator: 'navigator.plan',
@@ -61,6 +73,10 @@ export const TRPC = {
   'identity:me': () => ({ userId: owner, handle: 'test_friend' }),
   'identity:listSessions': () => sessions(),
   'identity:apiKeys.list': () => apiKeys(),
+  'identity:developerKeys.list': () => developerKeys(),
+  'identity:developerKeys.calls': (input) => developerKeyCalls(input),
+  'identity:listOrgs': () => ({ orgs: [] }),
+  'identity:developer.apiVersion.get': () => ({ version: null, setAt: null }),
   // Home's owner values and every owner's work list: an established account owes nothing.
   'ops:home.config': () => ({
     workListCap: 5,
@@ -218,7 +234,6 @@ export const TRPC = {
   'agents:log.mine': () => testAgentLog(),
   'agents:log.count': () => ({ total: testAgentLog().length }),
   'agents:session.selected': () => null,
-  'identity:developerKeys.list': () => ({ keys: [testAgentKey()], cap: { limit: 5, live: 1 } }),
   // pay: a personal account with no business yet (matches `bank:business.list: () => []`), so business rooms show their
   // no-business state with one "Open a business account" menu entry and `/pay/onboarding` opens on the first setup step.
   'pay:merchant.myAccess': () => ({ memberships: [] }),
@@ -337,27 +352,6 @@ function testAgentAccount() {
     balances: { value: [{ asset: 'USDC', total: '168.42' }] },
     next: null,
     test: true,
-  };
-}
-
-function testAgentKey() {
-  return {
-    id: TEST_AGENT_KEY,
-    name: 'Desk assistant',
-    prefix: 'ik_test_desk',
-    mode: 'sandbox',
-    scopes: ['identity:read'],
-    ipAllowlist: [],
-    requireSignature: false,
-    createdAt: ago(2 * 24 * 60),
-    expiresAt: null,
-    lastUsedAt: ago(9),
-    revoked: false,
-    revokedAt: null,
-    revokedBy: null,
-    revokeReason: null,
-    accountId: null,
-    kind: 'agent',
   };
 }
 
