@@ -259,7 +259,11 @@ export function databaseSuites(out, readsDatabase) {
     file: m[1],
     whole: m[2].trim().startsWith('['),
     named: m[2].trim().startsWith('>'),
-    error: block.slice(m.index + m[0].length, heads[i + 1]?.index ?? block.length),
+    error:
+      block
+        .slice(m.index + m[0].length, heads[i + 1]?.index ?? block.length)
+        .split('\n')
+        .find((line) => line.trim()) ?? '',
   }));
   const asksForDatabase = (f) => f.named || (f.whole && readsTestDatabase(f.error));
   const suites = fails.filter((f) => asksForDatabase(f) && readsDatabase(f.file)).map((f) => f.file);
