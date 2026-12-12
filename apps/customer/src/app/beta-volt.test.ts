@@ -148,7 +148,8 @@ describe("the beta's menus", () => {
     expect(isHiddenPath('/announcement')).toBe(false);
     expect(allServices().flatMap((group) => group.rooms.map((room) => room.path))).toContain('/notice');
     expect(searchRooms('notices', 'Personal').map((room) => room.path)).toContain('/notice');
-    for (const blockedPath of ['/lab', '/app', '/partner']) {
+    expect(isHiddenPath('/app')).toBe(false);
+    for (const blockedPath of ['/lab', '/partner']) {
       expect(betaOffFeatureFor(blockedPath)?.id, blockedPath).toBe('public-extras');
       expect(isHiddenPath(blockedPath), blockedPath).toBe(true);
     }
