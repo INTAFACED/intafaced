@@ -351,10 +351,11 @@ describe("a person's own agent trading their venue sub-account under an allowanc
         withdrawalKey: 'withdraw:test:agent',
       } as VenueIntent),
     ).rejects.toMatchObject({ refusal: { code: 'agent_not_permitted' } });
+    expect(placed.placedAt).toBeInstanceOf(Date);
     expect(Date.now() - placed.placedAt.getTime()).toBeLessThan(60_000);
     const [listed] = await trading.orders(person, AGENT);
     expect(listed!.placedAt.getTime()).toBe(placed.placedAt.getTime());
-    expect((await trading.pnl(person, AGENT)).days).toHaveLength(PNL_DAYS);
+    expect((await trading.pnl(person, AGENT)).days).toHaveLength(30);
     fillsAs = (fills) => [
       ...fills.map((f) => ({ ...f, realisedPnl: a('1.25') })),
       { ...fills[0]!, fillId: 'TEST-not-ours', venueClientOrderId: 'TEST-someone-else', realisedPnl: a('-9') },
