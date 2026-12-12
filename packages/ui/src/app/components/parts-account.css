@@ -341,3 +341,9 @@
   flex: 1 1 12em;
   min-inline-size: 0;
 }
+/* a level's action reads at the size of "Your level" beside it, flush right, as drawn */
+.app-ladder .app-key--quiet {
+  padding-inline: 0;
+  font-size: var(--app-t-label);
+  line-height: var(--app-lh-label);
+}

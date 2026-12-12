@@ -111,7 +111,7 @@ export function VerificationLadder({
   const next = ladder.levels.find((rung) => rank(rung.level) > rank(ladder.held));
   return (
     <Panel title={t('title')} headingId="verification-ladder-title">
-      <ul className="app-rows">
+      <ul className="app-rows app-ladder">
         {ladder.levels.map((rung, i) => {
           const held = rank(rung.level) <= rank(ladder.held);
           const sub = [newlyAllowed(i), daily(rung.level)].filter(Boolean).join(' · ');
