@@ -150,7 +150,7 @@ export async function saveDraft(builder) {
 }
 
 /** The agent's sections (Build, Limits, Rules, Test, Memory, ...), a group of buttons named "Agent pages". The agent's
- * page is the drawn screen (#15412); its sections are one tap away, behind the Limits panel's Change. */
+ * page is the drawn screen; its sections are one tap away, behind the Limits panel's Change. */
 export async function agentPages(page) {
   const group = page.getByRole('group', { name: 'Agent pages' });
   const change = page.getByRole('main').getByRole('button', { name: 'Change', exact: true });
