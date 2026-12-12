@@ -1,109 +1,107 @@
-import { useMemo, useState } from 'react';
-import { ChipGroup, Note, PanelLink, Skel, Sparkline, Table, TableMark, type TableColumn, type TableRow } from '@intafaced/ui/app';
+import { useState } from 'react';
+import { ChipGroup, Coin, Note, Row, Rows, Skel, Sparkline } from '@intafaced/ui/app';
 import { assetName, homeCopy } from './copy';
 import { commandCopy } from './command-copy';
 import { priceText, type Tickers } from './MarketsSection';
-import { coinHref, fmtPct, isHiddenPath, type Decimal, type Loadable } from './deps';
-import type { Listing } from './select';
-import { AppState, HomePanel } from './app-parts';
+import { coinHref, dec, isHiddenPath, str, useSparklines, useVenueSparklines } from './deps';
+import type { Listing, Moving } from './select';
+import { AppState, HomePanel, moveText, trendOf } from './app-parts';
 
-type View = 'watch' | 'movers';
-type Column = 'market' | 'price' | 'change' | 'trend';
+type View = keyof Moving;
+const ROWS = 5;
+const MARKETS = '/trade';
+const NONE: readonly string[] = [];
 
-export const trendOf = (raw: Decimal | null | undefined) => (raw == null ? 'flat' : String(raw).trim().startsWith('-') ? 'loss' : 'gain');
+const symbolText = (item: Listing) => (item.perp ? item.symbol : item.symbol.replace('-', '/'));
 
 export function HomeMarkets({
-  watch,
-  popular,
-  movers,
-  count,
+  source,
+  moving,
+  tall,
   tickers,
-  sparklines,
   loading,
   broken,
   retry,
 }: {
-  watch: Listing[];
-  popular: boolean;
-  movers: Listing[];
-  count: number;
+  source: 'venue' | 'own';
+  moving: Moving;
+  tall: boolean;
   tickers: Tickers;
-  sparklines: Loadable<Record<string, Decimal[]>>;
   loading: boolean;
   broken: boolean;
   retry?: () => void;
 }) {
   const { t } = commandCopy.useCopy();
   const home = homeCopy.useCopy();
-  const [view, setView] = useState<View>('watch');
-  const shown = useMemo(() => (view === 'movers' && movers.length > 0 ? movers : watch), [view, movers, watch]);
-  const points = useMemo(() => (sparklines.status === 'ready' ? sparklines.data : {}), [sparklines]);
-  const columns: TableColumn<Column>[] = [
-    { id: 'market', label: t('Market'), start: true },
-    { id: 'trend', label: t('Last day'), laptopOnly: true },
-    { id: 'price', label: t('Price') },
-    { id: 'change', label: t('24h') },
-  ];
-  const rows = useMemo<TableRow<Column>[]>(
-    () =>
-      shown.map((item) => {
-        const ticker = tickers.status === 'ready' ? tickers.data[item.symbol] : undefined;
-        const change = ticker?.changePct24h != null ? fmtPct(ticker.changePct24h) : null;
-        const trend = trendOf(ticker?.changePct24h);
-        const line = points[item.symbol];
-        const href = item.perp ? `/trade/futures/${encodeURIComponent(item.symbol)}` : coinHref(item.base, 'simple');
-        const name = assetName(item.base, home);
-        return {
-          id: item.symbol,
-          cells: {
-            market: (
-              <TableMark>
-                <a href={href}>{item.base}</a>
-                {name ? <span className="app-t3"> {name}</span> : null}
-              </TableMark>
-            ),
-            trend:
-              line && line.length > 1 ? (
-                <span role="img" aria-label={t('{asset}, last day', { asset: item.base })}>
-                  <Sparkline points={line} trend={trend} />
-                </span>
-              ) : null,
-            price: <span className="app-num">{ticker ? priceText(item, ticker) : '—'}</span>,
-            change: (
-              <span className={`app-num${change === null ? '' : trend === 'loss' ? ' app-down' : ' app-gain'}`}>{change ?? '—'}</span>
-            ),
-          },
-        };
-      }),
-    [shown, tickers, points, home, t],
-  );
-  const all = isHiddenPath('/trade') ? null : '/trade';
+  const [chosen, setChosen] = useState<View | null>(null);
+  const view: View = chosen ?? (moving.gainers.length > 0 ? 'gainers' : 'volume');
+  const rows = moving[view].slice(0, tall ? ROWS + 3 : ROWS);
+  const symbols = rows.map((item) => item.symbol);
+  const own = useSparklines(source === 'own' ? symbols : NONE);
+  const venue = useVenueSparklines(source === 'venue' ? symbols : NONE);
+  const lines = source === 'venue' ? venue : own;
+  const points = lines.status === 'ready' ? lines.data : {};
   return (
     <HomePanel
       id="home-markets-title"
       testId="hp-markets"
-      title={t('Markets')}
-      action={all && count > 0 ? <PanelLink href={all}>{t('All {count} markets', { count: String(count) })}</PanelLink> : undefined}
+      title={t('What’s moving')}
+      count={t('24 h')}
+      action={
+        isHiddenPath(MARKETS) ? undefined : (
+          <a className="app-link" href={MARKETS}>
+            {t('All markets')}
+          </a>
+        )
+      }
     >
       <div className="app-panel__tools">
         <ChipGroup
           label={t('Markets view')}
           options={[
-            { id: 'watch' as const, label: popular ? t('Popular') : t('Watchlist') },
-            ...(movers.length > 0 ? [{ id: 'movers' as const, label: t('Movers') }] : []),
+            { id: 'gainers' as const, label: t('Gainers') },
+            { id: 'losers' as const, label: t('Losers') },
+            { id: 'volume' as const, label: t('Volume') },
           ]}
           chosen={view}
-          onChoose={setView}
+          onChoose={setChosen}
         />
       </div>
       {broken ? (
         <AppState kind="error" title={t('Markets down')} onRetry={retry ?? (() => location.reload())} retryLabel={t('Try again')} />
       ) : loading ? (
-        <Skel rows={6} label={t('Markets')} />
+        <Skel rows={ROWS} label={t('What’s moving')} />
       ) : rows.length === 0 ? (
-        <Note name={t('No markets yet')} />
+        <Note name={view === 'gainers' ? t('No gainers') : view === 'losers' ? t('No losers') : t('No markets yet')} />
       ) : (
-        <Table columns={columns} rows={rows} label={t('Markets')} />
+        <Rows label={t('What’s moving')}>
+          {rows.map((item, index) => {
+            const ticker = tickers.status === 'ready' ? tickers.data[item.symbol] : undefined;
+            const trend = trendOf(ticker?.changePct24h);
+            const line = points[item.symbol];
+            const went = line && line.length > 1 ? trendOf(str((dec(line[line.length - 1]) ?? 0n) - (dec(line[0]) ?? 0n))) : 'flat';
+            return (
+              <li key={item.symbol} className={index < ROWS ? undefined : 'app-only-l'} data-market={item.symbol}>
+                <Row
+                  href={item.perp ? `/trade/futures/${encodeURIComponent(item.symbol)}` : coinHref(item.base, 'simple')}
+                  lead={<Coin>{item.base.slice(0, 1)}</Coin>}
+                  name={symbolText(item)}
+                  sub={assetName(item.base, home) ?? (item.perp ? t('Perpetual') : t('Spot'))}
+                  trailing={
+                    line && line.length > 1 ? (
+                      <span role="img" aria-label={t('{asset}, last day', { asset: item.base })}>
+                        <Sparkline points={line} trend={trend === 'flat' ? went : trend} />
+                      </span>
+                    ) : undefined
+                  }
+                  value={<span data-testid="home-market-price">{ticker ? priceText(item, ticker).replace(/^\$/, '') : '—'}</span>}
+                  note={moveText(ticker?.changePct24h) ?? '—'}
+                  noteTrend={trend}
+                />
+              </li>
+            );
+          })}
+        </Rows>
       )}
     </HomePanel>
   );

@@ -1,5 +1,4 @@
-import { Suspense, createContext, useContext, type ReactNode } from 'react';
-import { Surface } from '@intafaced/ui/lit';
+import { Suspense, createContext, useContext, useMemo, type ReactNode } from 'react';
 import { networkLabel } from '../../protocol';
 import { APP_CHAIN_ID } from '../../protocol';
 import { WalletProvider } from '../../protocol';
@@ -10,8 +9,9 @@ import { useVenueMode } from '../../trade';
 import { usePreferences } from '../../../shared/preferences';
 import { lazyRoom } from '../../../shared/lazy-room';
 import { usePartnerStanding, useStanding } from '../../money';
-import { StandingTotal } from '../../money';
+import { StandingTotal, type DrawnFace } from '../../money';
 import { standingCopy } from '../../money';
+import { spendableFrom, type Spendable } from './pay-yourself';
 
 const PayYourself = lazyRoom(() => import('./PayYourself'));
 
@@ -67,15 +67,13 @@ export function useHomeStanding(): ReturnType<typeof useStanding>['standing'] | 
 export function StandingFigure({
   hidden,
   pro = false,
-  headline = false,
+  drawn,
   change,
-  foldLead,
 }: {
   hidden: boolean;
   pro?: boolean;
-  headline?: boolean;
+  drawn?: DrawnFace;
   change?: ReactNode;
-  foldLead?: ReactNode;
 }) {
   const { t } = standingCopy.useCopy();
   const { displayCurrency } = usePreferences();
@@ -84,7 +82,7 @@ export function StandingFigure({
   if (!read.owner || !read.standing)
     return (
       <>
-        <PartnerBeforeWallet hidden={hidden} pro={pro} headline={headline} foldLead={foldLead} />
+        <PartnerBeforeWallet hidden={hidden} pro={pro} drawn={drawn} />
         <div data-testid="home-standing-connect" className="lt-stack">
           <p className="lt-hint">{t('Connect first')}</p>
           <WalletBar />
@@ -99,23 +97,26 @@ export function StandingFigure({
       hidden={hidden}
       pro={pro}
       testId="home-standing"
-      face={headline ? 'headline' : 'full'}
+      drawn={drawn}
       change={change}
-      foldLead={foldLead}
     />
   );
 }
 
-export function StandingSpendable({ hidden, panel, fold = false }: { hidden: boolean; panel?: string; fold?: boolean }) {
+export function useHomeSpendable(): Spendable | null {
+  const read = useContext(StandingContext)?.standing;
+  return useMemo(() => (read ? spendableFrom(read) : null), [read]);
+}
+
+export function StandingSpendable({ hidden, waiting = null }: { hidden: boolean; waiting?: ReactNode }) {
   const read = useContext(StandingContext);
   if (!read?.owner || !read.standing || hidden) return null;
   const { partner, venue, wallet } = read.standing;
-  const body = (
-    <Suspense fallback={null}>
-      <PayYourself owner={read.owner} status={read.status} partner={partner} venue={venue} wallet={wallet} fold={fold} />
+  return (
+    <Suspense fallback={waiting}>
+      <PayYourself owner={read.owner} status={read.status} partner={partner} venue={venue} wallet={wallet} />
     </Suspense>
   );
-  return panel ? <Surface className={panel}>{body}</Surface> : body;
 }
 
 export function HomeStanding({ status, hidden, pro = false }: { status: VenueUp; hidden: boolean; pro?: boolean }) {
@@ -127,20 +128,16 @@ export function HomeStanding({ status, hidden, pro = false }: { status: VenueUp;
   );
 }
 
-function PartnerBeforeWallet({
-  hidden,
-  pro,
-  headline,
-  foldLead,
-}: {
-  hidden: boolean;
-  pro: boolean;
-  headline: boolean;
-  foldLead?: ReactNode;
-}) {
+function PartnerBeforeWallet({ hidden, pro, drawn }: { hidden: boolean; pro: boolean; drawn?: DrawnFace }) {
   const { displayCurrency } = usePreferences();
   const { partner, standing, pricesFailed } = usePartnerStanding(displayCurrency === 'BTC' ? 'BTC' : 'USD');
-  if (partner.state === 'none' || partner.state === 'reading') return null;
+  if (partner.state === 'none' || partner.state === 'reading')
+    return drawn ? (
+      <div className="hm-where">
+        {drawn.head(false)}
+        {drawn.sheet(null)}
+      </div>
+    ) : null;
   return (
     <StandingTotal
       standing={standing}
@@ -149,8 +146,7 @@ function PartnerBeforeWallet({
       hidden={hidden}
       pro={pro}
       testId="home-standing-before-wallet"
-      face={headline ? 'headline' : 'full'}
-      foldLead={foldLead}
+      drawn={drawn}
     />
   );
 }

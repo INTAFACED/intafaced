@@ -1,7 +1,6 @@
 import type { MarketRow, TickerRow } from '../../../data';
 import { compareDecimal } from '../../../data/decimal';
 
-const absDecimal = (value: string | null): string | null => (value === null ? null : value.replace(/^-/, ''));
 const order = (a: string | null, b: string | null): number => compareDecimal(a, b) ?? 0;
 
 export interface Listing {
@@ -29,8 +28,7 @@ export function listings(markets: MarketRow[]): Listing[] {
 }
 
 export function withPerpetuals(spot: Listing[], perpetuals: MarketRow[]): Listing[] {
-  const sold = new Set(spot.map((item) => item.base));
-  return [...spot, ...listings(perpetuals.filter((market) => !sold.has(market.base))).map((item) => ({ ...item, perp: true }))];
+  return [...spot, ...listings(perpetuals).map((item) => ({ ...item, perp: true }))];
 }
 
 function fallbackIndex(list: Listing[], item: Listing): number {
@@ -38,7 +36,7 @@ function fallbackIndex(list: Listing[], item: Listing): number {
   return named >= 0 ? named : fallbackOrder.length + list.indexOf(item);
 }
 
-export function topCards(list: Listing[], tickers: Record<string, TickerRow> | undefined, count: number): Listing[] {
+function topCards(list: Listing[], tickers: Record<string, TickerRow> | undefined, count: number): Listing[] {
   const activity = (item: Listing) => tickers?.[item.symbol]?.quoteVolume24h ?? null;
   const active = (item: Listing) => order(activity(item), '0') > 0;
   return [...list]
@@ -53,20 +51,14 @@ export function topCards(list: Listing[], tickers: Record<string, TickerRow> | u
     .slice(0, count);
 }
 
-export function topMovers(
-  rows: TickerRow[],
-  baseOf: (symbol: string) => string | null,
-  count: number,
-): Array<{ base: string; ticker: TickerRow }> {
-  const seen = new Set<string>();
-  return rows
-    .filter((row) => row.changePct24h !== null)
-    .sort((a, b) => order(absDecimal(b.changePct24h), absDecimal(a.changePct24h)))
-    .flatMap((ticker) => {
-      const base = baseOf(ticker.symbol);
-      if (!base || seen.has(base)) return [];
-      seen.add(base);
-      return [{ base, ticker }];
-    })
-    .slice(0, count);
+export type Moving = Record<'gainers' | 'losers' | 'volume', Listing[]>;
+
+export function whatsMoving(list: Listing[], tickers: Record<string, TickerRow> | undefined, count: number): Moving {
+  const change = (item: Listing) => tickers?.[item.symbol]?.changePct24h ?? null;
+  const going = (way: 1 | -1) =>
+    list
+      .filter((item) => change(item) !== null && order(change(item), '0') === way)
+      .sort((a, b) => way * order(change(b), change(a)))
+      .slice(0, count);
+  return { gainers: going(1), losers: going(-1), volume: topCards(list, tickers, count) };
 }

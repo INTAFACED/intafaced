@@ -1,5 +1,4 @@
 import { useId, useMemo, useState } from 'react';
-import { Info } from 'lucide-react';
 import { Button, EmptyState, Field } from '@intafaced/ui/lit';
 import { displayAmount } from '../../../shared/money';
 import { useSession } from '../../session';
@@ -27,8 +26,7 @@ import {
   manualMoveKey,
   onItsWay,
   payRefusal,
-  sourceFigure,
-  spendableNow,
+  spendableFrom,
   venueFigures,
   type PayInCredit,
   type SourceFigure,
@@ -67,9 +65,7 @@ export default function PayYourself({
   partner,
   venue,
   wallet: walletRead,
-  fold = false,
 }: {
-  fold?: boolean;
   owner: string;
   status: VenueUp;
   partner: PartnerRead;
@@ -86,8 +82,6 @@ export default function PayYourself({
   const [refusal, setRefusal] = useState<{ title: string; body: string; code?: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const [unsettled, setUnsettled] = useState<{ moveKey: string; nonce: string } | null>(null);
-  const [howOpen, setHowOpen] = useState(false);
-  const howId = useId();
 
   const partnerName = partner.state === 'read' ? partner.label : t('partPartnerUnnamed');
   const partName = (id: SourceFigure['id']): string =>
@@ -98,23 +92,7 @@ export default function PayYourself({
         : t('partWallet');
   const venueRows = venue.data?.rows ?? [];
   const { asset: payAsset, withdrawable } = venueFigures(venueRows);
-  const parts = spendableNow([
-    sourceFigure('partner', partner.state === 'read' ? { state: 'read', asOf: partner.asOf, rows: partner.rows } : partner),
-    sourceFigure(
-      'venue',
-      venue.data
-        ? { state: 'read', asOf: venue.data.asOf, rows: venueRows.map((r) => ({ asset: r.asset, amount: r.withdrawable })) }
-        : { state: venue.failure ? 'unread' : 'reading' },
-    ),
-    sourceFigure(
-      'wallet',
-      !walletRead.data
-        ? { state: 'reading' }
-        : walletRead.data.ok
-          ? { state: 'read', asOf: walletRead.data.asOf, rows: walletRead.data.rows.map((r) => ({ asset: r.symbol, amount: r.amount })) }
-          : { state: 'unread' },
-    ),
-  ]);
+  const parts = spendableFrom({ partner, venue, wallet: walletRead });
   const s = summary.data;
   const realised = s && !('unread' in s.realised) ? s.realised : null;
   const shownAmount = amount ?? (realised && /[1-9]/.test(realised.amount) && !realised.amount.startsWith('-') ? realised.amount : '');
@@ -220,25 +198,9 @@ export default function PayYourself({
   const prepared = s?.moves.filter((m) => m.status === 'prepared') ?? [];
 
   return (
-    <div className="lt-stack" data-testid="pay-yourself-home" id={howId} data-how={fold ? (howOpen ? 'open' : 'closed') : undefined}>
+    <div className="lt-stack" data-testid="pay-yourself-home">
       <section aria-label={t('spendableTitle')} data-testid="spendable-now" className="lt-stack">
-        {fold ? (
-          <div className="lt-title-row">
-            <h2>{t('spendableTitle')}</h2>
-            <Button
-              tone="quiet"
-              size="sm"
-              onClick={() => setHowOpen((open) => !open)}
-              aria-expanded={howOpen}
-              aria-controls={howId}
-              aria-label={t('howTitle')}
-            >
-              <Info size={16} aria-hidden="true" />
-            </Button>
-          </div>
-        ) : (
-          <h2>{t('spendableTitle')}</h2>
-        )}
+        <h2>{t('spendableTitle')}</h2>
         {parts.total !== null ? (
           <>
             <p data-testid="spendable-total">{t('spendableTotal', { amount: displayAmount(parts.total) })}</p>
@@ -257,9 +219,7 @@ export default function PayYourself({
             )}
           </div>
         )}
-        <p className="lt-hint" data-how-line="">
-          {t('spendableNote')}
-        </p>
+        <p className="lt-hint">{t('spendableNote')}</p>
         <ul>
           {parts.parts.map((part) => (
             <li key={part.id} data-spendable={part.id}>
@@ -305,16 +265,14 @@ export default function PayYourself({
         {venue.data ? (
           <p>
             <strong data-locked-amount>{displayAmount(lockedInTrades(venueRows))} USD</strong>{' '}
-            <span className="lt-hint" data-how-line="">
+            <span className="lt-hint">
               {t('sourceVenue')}, {t('asOf')} <At iso={venue.data.asOf} />
             </span>
           </p>
         ) : (
           <p className="lt-hint">{venue.failure ? t('partUnread') : t('partReading')}</p>
         )}
-        <p className="lt-hint" data-how-line="">
-          {t('lockedNote')}
-        </p>
+        <p className="lt-hint">{t('lockedNote')}</p>
       </section>
 
       <section aria-label={t('payTitle')} data-testid="pay-yourself" className="lt-stack">
@@ -342,7 +300,7 @@ export default function PayYourself({
               <div className="lt-stack">
                 <Field label={t('amountLabel')} inputMode="decimal" value={shownAmount} onChange={(e) => setAmount(e.target.value)} />
                 <Button
-                  tone={fold ? 'secondary' : 'primary'}
+                  tone="primary"
                   disabled={busy}
                   onClick={() => void begin(unsettled?.moveKey ?? manualMoveKey(owner, Date.now()), shownAmount)}
                 >

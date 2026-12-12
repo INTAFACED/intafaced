@@ -38,6 +38,33 @@ export function spendableNow(parts: readonly SourceFigure[]): Spendable {
   return { parts: shown, total, notCounted: shown.filter((p) => p.state === 'unread').map((p) => p.id) };
 }
 
+type AssetRows = readonly { asset: string; amount: string }[];
+
+export function spendableFrom(reads: {
+  partner: { state: 'read'; asOf: string; rows: AssetRows } | { state: 'reading' | 'unread' | 'none' };
+  venue: { data: { asOf: string; rows: readonly { asset: string; withdrawable: string }[] } | null; failure: unknown };
+  wallet: { data: { ok: true; asOf: string; rows: readonly { symbol: string; amount: string }[] } | { ok: false } | null };
+}): Spendable {
+  const { partner, venue, wallet } = reads;
+  return spendableNow([
+    sourceFigure('partner', partner),
+    sourceFigure(
+      'venue',
+      venue.data
+        ? { state: 'read', asOf: venue.data.asOf, rows: venue.data.rows.map((r) => ({ asset: r.asset, amount: r.withdrawable })) }
+        : { state: venue.failure ? 'unread' : 'reading' },
+    ),
+    sourceFigure(
+      'wallet',
+      !wallet.data
+        ? { state: 'reading' }
+        : wallet.data.ok
+          ? { state: 'read', asOf: wallet.data.asOf, rows: wallet.data.rows.map((r) => ({ asset: r.symbol, amount: r.amount })) }
+          : { state: 'unread' },
+    ),
+  ]);
+}
+
 /** External: Hyperliquid in standard mode pays out only from the perpetual account's USDC, which it reports as its own `USDC-PERP` row apart from spot `USDC`. */
 const PERP_PAY_ASSET = 'USDC-PERP';
 

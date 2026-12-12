@@ -1,6 +1,8 @@
 import type { ReactNode } from 'react';
-import { Fail, Key, Note, grouped } from '@intafaced/ui/app';
+import { Fail, Key, Note, grouped, type Trend } from '@intafaced/ui/app';
 import { numberFormatter } from '@intafaced/i18n/display';
+import { DIRECTION_GLYPH, direction, type Decimal } from '../../../data';
+import { dec, fmtAmount, fmtPct, str } from './deps';
 
 const UNKNOWN = '—';
 const HIDDEN_MASK = '••••';
@@ -89,7 +91,7 @@ export function AppHeroFigure({
     <span data-slot="hero-number" data-hidden={hidden || undefined} className="app-hero__figure" dir="ltr" data-ltr="">
       {hidden ? (
         <span aria-label={HIDDEN_NAME}>
-          {prefix}
+          {unit ? null : prefix}
           {HIDDEN_MASK}
         </span>
       ) : value === null || parts === null ? (
@@ -97,7 +99,7 @@ export function AppHeroFigure({
       ) : (
         <span role="img" aria-label={spoken(value, decimals, prefix)}>
           <span aria-hidden="true">
-            {prefix}
+            {unit ? null : prefix}
             {parts.whole}
             {parts.cents ? <span className="app-hero__cents">{parts.cents}</span> : null}
           </span>
@@ -160,4 +162,32 @@ export function Shown({
       {hidden ? HIDDEN_MASK : (value ?? UNKNOWN)}
     </span>
   );
+}
+
+const unsigned = (value: Decimal) => value.trim().replace(/^-/, '');
+
+export function plainUsd(value: Decimal | null | undefined, signed = false): string | null {
+  if (value == null || dec(value) === null) return null;
+  const sign = direction(value);
+  const text = fmtAmount(unsigned(value), { places: 2, fixed: true });
+  return `${sign === 'down' ? '−' : signed && sign === 'up' ? '+' : ''}${text}`;
+}
+
+export function moveText(pct: Decimal | null | undefined, usd?: Decimal | null): string | null {
+  const way = direction(usd ?? pct);
+  if (way === null) return null;
+  const share = pct != null && dec(pct) !== null ? fmtPct(unsigned(pct), { signed: false }) : null;
+  const amount = usd != null ? plainUsd(unsigned(usd)) : null;
+  const figures = amount === null ? share : share === null ? amount : `${amount} (${share})`;
+  return `${DIRECTION_GLYPH[way]} ${figures}`.trim();
+}
+
+export const trendOf = (value: Decimal | null | undefined): Trend => {
+  const way = direction(value);
+  return way === 'up' ? 'gain' : way === 'down' ? 'loss' : 'flat';
+};
+
+export function sumOf(values: readonly Decimal[]): Decimal | null {
+  const read = values.map((value) => dec(value));
+  return read.some((value) => value === null) ? null : str(read.reduce<bigint>((sum, value) => sum + (value ?? 0n), 0n));
 }

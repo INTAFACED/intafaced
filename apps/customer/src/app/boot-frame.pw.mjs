@@ -15,8 +15,7 @@ const BLOCKS = [
   ['keys tray', '.app-actions', '[data-testid="home-actions"] > .app-actions'],
   ['key', '.app-actions > .app-act', '[data-testid="home-actions"] .app-act', true],
   ['next step', '.bf-next', '[data-testid="home-next"]'],
-  ['next step head', '.bf-next .hm-started-head', '[data-testid="home-next"] .hm-started-head'],
-  ['next step bar', '.bf-next .lt-ghost-item', '[data-testid="home-work__rows"] .lt-ghost-item', true],
+  ['next step row', '.bf-next .app-skel > li', '[data-testid="home-next"] .app-skel > li', true],
   ['markets', '.bf-markets', '[data-testid="hp-markets"]'],
   ['markets head', '.bf-markets > .app-panel__head', '[data-testid="hp-markets"] > .app-panel__head'],
   ['markets view', '.bf-markets .app-chips', '[data-testid="hp-markets"] .app-chips'],
@@ -54,7 +53,7 @@ async function boxes(browser, { width, height, frame }) {
   } else {
     await page.goto('/home');
     await expect(page.getByTestId('home-total')).toBeVisible();
-    await expect(page.getByTestId('home-work__rows')).toBeVisible();
+    await expect(page.getByTestId('home-next')).toBeVisible();
     await expect(page.getByTestId('home-value-loading')).toBeVisible();
     await page.evaluate(() => document.fonts.load('400 1rem Inter'));
   }

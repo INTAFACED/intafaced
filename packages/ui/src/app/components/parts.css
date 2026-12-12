@@ -586,6 +586,7 @@
   cursor: pointer;
   position: relative;
   z-index: 1;
+  text-align: center;
   font-size: var(--app-t-label);
   font-weight: var(--app-w-body);
   color: var(--app-text-2);
@@ -660,6 +661,21 @@
 .app-shell--sheet-open .app-act--lime .app-act__disc {
   background: var(--app-e2);
   color: var(--app-text-1);
+}
+
+/* ── a press as large as the box it names: the words are the key, the whole positioned box around them takes the tap ── */
+.app-areakey {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+}
+.app-areakey::after {
+  content: '';
+  position: absolute;
+  z-index: 1;
+  inset: 0;
+  border-radius: var(--app-r-chip);
 }
 
 /* ── figures strip ── */

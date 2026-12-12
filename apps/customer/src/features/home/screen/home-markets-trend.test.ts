@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { trendOf } from './HomeMarkets';
+import { trendOf } from './app-parts';
 import { fmtPct } from './deps';
 
 describe('the 24h trend of a market', () => {

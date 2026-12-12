@@ -5,7 +5,7 @@ export { Icon, type IconName } from './components/icon.js';
 export { Shell, TestBar, Palette, type AppTab, type ShellLinks, type PaletteItem } from './components/shell.js';
 export { Panel } from './components/panel.js';
 export { Row, Rows, Sparkline, type Trend } from './components/row.js';
-export { Key, type KeyProps } from './components/key.js';
+export { AreaKey, Key, type KeyProps } from './components/key.js';
 export { Door } from './components/door.js';
 export { ChipGroup } from './components/chip-group.js';
 export { QuickActions, type QuickAction } from './components/quick-actions.js';

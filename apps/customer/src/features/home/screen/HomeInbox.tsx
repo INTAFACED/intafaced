@@ -7,9 +7,8 @@ import { shownInNeedsYou, type NeedsYouShown } from './work-list';
 
 const REREAD_MS = 60_000;
 
-export function HomeInbox({ needsYou = null }: { needsYou?: NeedsYouShown | null }) {
-  const { t } = homeCopy.useCopy();
-  const { inbox, state, markets } = useInboxView({ limit: 1 + (needsYou?.noticeKeys.size ?? 0), unreadOnly: false });
+export function useLatestNotice(needsYou: NeedsYouShown | null, unreadOnly: boolean) {
+  const { inbox, state, markets } = useInboxView({ limit: 1 + (needsYou?.noticeKeys.size ?? 0), unreadOnly });
   const [now, setNow] = useState(() => Date.now());
   useInterval(() => {
     setNow(Date.now());
@@ -21,7 +20,20 @@ export function HomeInbox({ needsYou = null }: { needsYou?: NeedsYouShown | null
   if (state.status === 'ready') last.current = state.items;
   else if (state.status === 'failed') last.current = [];
   const latest = last.current.find((item) => !shownInNeedsYou(item, needsYou));
-  if (!latest || (needsYou !== null && !needsYou.settled)) return null;
+  const waits = needsYou !== null && !needsYou.settled;
+  return {
+    reading: waits || (state.status === 'loading' && last.current.length === 0),
+    latest: latest && !waits ? latest : null,
+    markets,
+    now,
+    read: inbox.read,
+  };
+}
+
+export function HomeInbox({ needsYou = null }: { needsYou?: NeedsYouShown | null }) {
+  const { t } = homeCopy.useCopy();
+  const { latest, markets, now, read } = useLatestNotice(needsYou, false);
+  if (!latest) return null;
   return (
     <section data-testid="home-inbox" className="lt-stack" aria-labelledby="home-inbox-title">
       <div className="lt-title-row">
@@ -32,7 +44,7 @@ export function HomeInbox({ needsYou = null }: { needsYou?: NeedsYouShown | null
       </div>
       <ul className="lt-rows">
         <li>
-          <NotificationRow item={latest} markets={markets} now={now} onOpen={(row) => inbox.read(row.id)} />
+          <NotificationRow item={latest} markets={markets} now={now} onOpen={(row) => read(row.id)} />
         </li>
       </ul>
     </section>

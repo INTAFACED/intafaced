@@ -3,8 +3,23 @@ import { Chart, ChipGroup, Fail, Note } from '@intafaced/ui/app';
 import { useValueOverTime } from '../../money';
 import { usePreferences } from '../../../shared/preferences';
 import { commandCopy } from './command-copy';
-import { dayTime } from './clock';
-import { dec } from './deps';
+import { axisTime, dayTime } from './clock';
+import { dec, fmtAmount, str } from './deps';
+import { Shown } from './app-parts';
+
+function valueMarks(values: readonly string[]): string[] {
+  const read = values.flatMap((value) => dec(value) ?? []);
+  if (read.length === 0) return [];
+  const hi = read.reduce((a, b) => (b > a ? b : a));
+  const lo = read.reduce((a, b) => (b < a ? b : a));
+  const places = hi - lo < 10n * 10n ** 18n ? 2 : 0;
+  return [hi, (hi + lo) / 2n, lo].map((value) => fmtAmount(str(value), { places, fixed: true }));
+}
+const TIMES = 6;
+const spaced = <T,>(points: readonly T[]): T[] =>
+  points.length <= TIMES
+    ? [...points]
+    : Array.from({ length: TIMES }, (_, i) => points[Math.round((i * (points.length - 1)) / (TIMES - 1))] as T);
 
 const RANGES = [
   { key: '1D', hours: 24 },
@@ -28,7 +43,7 @@ export function useValueRange() {
   return useState<RangeKey>('1D');
 }
 
-export function ValueChart({ range }: { range: RangeKey }) {
+export function ValueChart({ range, hidden }: { range: RangeKey; hidden: boolean }) {
   const { t } = commandCopy.useCopy();
   const { timeZone } = usePreferences();
   const hours = RANGES.find((r) => r.key === range)!.hours;
@@ -60,6 +75,18 @@ export function ValueChart({ range }: { range: RangeKey }) {
   return (
     <div data-testid="home-value-chart">
       <Chart data={{ kind: 'series', points: points.map((p) => ({ value: p.value, at: dayTime(p.at, timeZone) ?? '' })) }} label={label} />
+      <div className="hm-axis app-only-l app-num" aria-hidden="true">
+        {valueMarks(points.map((p) => p.value)).map((mark, i) => (
+          <span key={i}>
+            <Shown value={mark} hidden={hidden} />
+          </span>
+        ))}
+      </div>
+      <div className="hm-times app-only-l app-num" aria-hidden="true">
+        {spaced(points).map((p) => (
+          <span key={p.at}>{axisTime(p.at, timeZone, range === '1D')}</span>
+        ))}
+      </div>
     </div>
   );
 }

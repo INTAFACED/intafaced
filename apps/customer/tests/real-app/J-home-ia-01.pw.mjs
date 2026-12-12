@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto';
 import { privateKeyToAccount } from 'viem/accounts';
 import { test, expect } from './journey.mjs';
 import { api, ORIGIN, restartService, toUnits } from './stack.mjs';
-import { signIn, signUp, verify } from './desk.mjs';
+import { openHow, signIn, signUp, verify } from './desk.mjs';
 import { PASSKEY_ORIGIN, addPasskey, virtualAuthenticator } from './identity-factors.mjs';
 import { CHAIN_ID } from './dex.mjs';
 import { testWalletKey } from './test-wallet.mjs';
@@ -87,7 +87,7 @@ test(`${J} #5 Recent activity lists the three newest movements to the last digit
   await expect(rows.nth(1)).toContainText('+25 EUR');
   await expect(rows.nth(2)).toContainText('+0.01 BTC');
   for (let i = 0; i < 3; i++) await expect(rows.nth(i).getByTestId('home-activity__kind')).toHaveText('Deposit');
-  await expect(list.getByRole('link', { name: /See all/ })).toHaveAttribute('href', '/money/activity');
+  await expect(list.getByRole('link', { name: 'Money', exact: true })).toHaveAttribute('href', '/money/activity');
   // The three lines are the partner's own moves, as its book lists them, newest first.
   const userId = (await api(who)).userId;
   const moves = (await partnerBookMoves(userId)).slice(-3).reverse();
@@ -243,7 +243,8 @@ test(`${J} #4 Needs you asks nobody to verify until they ask for the bank accoun
     await expect(rows.first()).toContainText('Verify your identity');
     await settled();
     await expect(work).not.toContainText('Nothing needs you');
-    // The row opens the Verification room.
+    // The row, in Where you stand, opens the Verification room.
+    await openHow(page);
     await rows.first().click();
     await expect(page).toHaveURL(/\/verification$/);
 
@@ -257,6 +258,7 @@ test(`${J} #4 Needs you asks nobody to verify until they ask for the bank accoun
     await expect(work.locator('[data-kind="verification"]')).toHaveCount(0);
     // The picture is of Home drawn, not of its loading placeholders.
     await homeDrawn(page);
+    await openHow(page);
     await stepPicture(page);
   } finally {
     await restartService('trade', { LOCAL_STACK_USER_VENUE: 'off' });
@@ -271,6 +273,9 @@ test(`${J} #9 with nothing to do, the list says nothing needs you`, async ({ bro
   await page.goto('/');
   await settled();
   await expect(rows).toHaveCount(0);
+  // Home's face asks for nothing, and the list itself, in Where you stand, says so.
+  await expect(page.getByTestId('home-needs')).toHaveCount(0);
+  await openHow(page);
   await expect(work.getByText(/Nothing needs you right now\./)).toBeVisible();
   await stepPicture(page);
   await context.close();
@@ -296,6 +301,7 @@ test(`${J}, part of #8, custody off: the bank lends nothing, and Needs you lists
   await page.goto('/');
   await settled();
   await expect(work.locator('[data-kind="margin_health"]')).toHaveCount(0);
+  await openHow(page);
   await expect(work.getByText(/Nothing needs you right now\./)).toBeVisible();
   await context.close();
 });
@@ -308,7 +314,10 @@ test(`${J}, part of #4: while Home's owner values cannot be read, Needs you says
   let fail = true;
   await page.route('**/home.config**', (route) => (fail ? route.abort('connectionrefused') : route.continue()));
   await page.goto('/');
+  // Home's own card says the list couldn't be read, and so does the list in Where you stand.
+  await expect(page.getByTestId('home-needs-unread').getByRole('button', { name: 'Try again', exact: true })).toBeVisible();
   const work = page.locator('section[aria-labelledby="home-work-title"]');
+  await openHow(page);
   await expect(work.locator('[data-slot="state-block"]')).toBeVisible();
   await expect(work).not.toContainText('Nothing needs you');
   fail = false;
@@ -448,6 +457,7 @@ test(`${J} #6 a brand-new account's Get started list has register done and the r
     await page.goto('/');
     expect(statuses(await startedSteps(page))).toEqual(allButTrade);
     await expect(page.getByTestId('home-started__count')).toHaveText('4 of 5 done');
+    await openHow(page);
     await stepPicture(page);
 
     // Still nothing kept in the browser: cleared again, the same four are done, Add money from the venue's record.

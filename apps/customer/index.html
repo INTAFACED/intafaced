@@ -269,11 +269,20 @@
       #boot-frame .app-panel__tools .app-chip {
         inline-size: 4.5rem;
       }
-      /* the next step's head (Home's command.css classes) over the work list's waiting rows (the kit's ghost) */
-      #boot-frame .hm-started-head .bf-line {
-        inline-size: 6.25rem;
-        block-size: var(--lit-type-heading-line);
-        padding-block: var(--app-sp-1);
+      /* Home's command.css: an empty slot takes no gap; on a phone Positions comes before What's moving */
+      #boot-frame .app-grid > :empty {
+        display: none;
+      }
+      @media (max-width: 1023.98px) {
+        #boot-frame .app-c8:has(> .bf-open) {
+          order: 1;
+        }
+        #boot-frame .bf-markets {
+          order: 2;
+        }
+        #boot-frame .bf-activity {
+          order: 3;
+        }
       }
       /* a panel's waiting rows (parts-shared.css .app-skel) */
       #boot-frame .app-skel {
@@ -459,16 +468,14 @@
               <span class="app-act"><i class="app-act__disc"></i><span class="bf-line"></span></span><span class="app-act"><i class="app-act__disc"></i><span class="bf-line"></span></span>
             </div>
             <div class="app-panel bf-next">
-              <div class="hm-started"><div class="hm-started-head"><span class="bf-line"></span></div></div>
-              <div class="lt-stack">
-                <div class="lt-ghost" data-ghost="rows" data-busy=""><span class="lt-ghost-item"></span><span class="lt-ghost-item"></span></div>
-              </div>
+              <ul class="app-skel">
+                <li><span class="app-skel__lead"></span><span class="app-skel__main"><span class="app-skel__bar"></span><span class="app-skel__bar"></span></span><span class="app-skel__end"></span></li>
+              </ul>
             </div>
             <div class="app-panel bf-markets">
               <div class="app-panel__head"><span class="bf-line"></span></div>
-              <div class="app-panel__tools"><div class="app-chips"><i class="app-chip"></i></div></div>
+              <div class="app-panel__tools"><div class="app-chips"><i class="app-chip"></i><i class="app-chip"></i><i class="app-chip"></i></div></div>
               <ul class="app-skel">
-                <li><span class="app-skel__lead"></span><span class="app-skel__main"><span class="app-skel__bar"></span><span class="app-skel__bar"></span></span><span class="app-skel__end"></span></li>
                 <li><span class="app-skel__lead"></span><span class="app-skel__main"><span class="app-skel__bar"></span><span class="app-skel__bar"></span></span><span class="app-skel__end"></span></li>
                 <li><span class="app-skel__lead"></span><span class="app-skel__main"><span class="app-skel__bar"></span><span class="app-skel__bar"></span></span><span class="app-skel__end"></span></li>
                 <li><span class="app-skel__lead"></span><span class="app-skel__main"><span class="app-skel__bar"></span><span class="app-skel__bar"></span></span><span class="app-skel__end"></span></li>
@@ -481,6 +488,7 @@
             <div class="app-panel bf-open">
               <div class="app-panel__head"><span class="bf-line"></span></div>
               <ul class="app-skel">
+                <li><span class="app-skel__lead"></span><span class="app-skel__main"><span class="app-skel__bar"></span><span class="app-skel__bar"></span></span><span class="app-skel__end"></span></li>
                 <li><span class="app-skel__lead"></span><span class="app-skel__main"><span class="app-skel__bar"></span><span class="app-skel__bar"></span></span><span class="app-skel__end"></span></li>
                 <li><span class="app-skel__lead"></span><span class="app-skel__main"><span class="app-skel__bar"></span><span class="app-skel__bar"></span></span><span class="app-skel__end"></span></li>
               </ul>
@@ -496,7 +504,6 @@
               </ul>
             </div>
           </div>
-          <div class="app-c12"></div>
         </div>
       </div>
       <div class="bf-doors"><i></i><i></i><i></i><i></i><i></i></div>

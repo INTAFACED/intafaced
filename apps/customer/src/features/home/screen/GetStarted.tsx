@@ -5,7 +5,7 @@ import { commandCopy } from './command-copy';
 import { Ghost, StatusTag } from './volt-parts';
 import { progress, type Step, type StepId, type StepStatus } from './started';
 
-const TITLE = {
+export const STEP_TITLE = {
   register: 'Step register',
   secure: 'Step secure',
   deposit: 'Step deposit',
@@ -19,7 +19,7 @@ const LABEL = {
   trade: 'Step label trade',
   alert: 'Step label alert',
 } as const satisfies Record<StepId, string>;
-const HINT = {
+export const STEP_HINT = {
   register: 'Step register hint',
   secure: 'Step secure hint',
   deposit: 'Step deposit hint',
@@ -57,9 +57,9 @@ function Row({ step }: { step: Step }) {
       <Mark status={step.status} />
       <span className="lt-lines">
         <span data-testid="home-started__title" data-done={done}>
-          {t(TITLE[step.id])}
+          {t(STEP_TITLE[step.id])}
         </span>
-        {done ? null : <span className="lt-hint">{t(HINT[step.id])}</span>}
+        {done ? null : <span className="lt-hint">{t(STEP_HINT[step.id])}</span>}
       </span>
       <Trailing step={step} />
     </>
@@ -95,8 +95,8 @@ export function GetStarted({ steps, onHide, main = false }: { steps: Step[]; onH
       </div>
       {next ? (
         <>
-          <p className="hm-started-headline">{t(TITLE[next.id])}</p>
-          <p className="hm-started-hint">{t(HINT[next.id])}</p>
+          <p className="hm-started-headline">{t(STEP_TITLE[next.id])}</p>
+          <p className="hm-started-hint">{t(STEP_HINT[next.id])}</p>
         </>
       ) : null}
       <div className="hm-started-progress">
@@ -129,23 +129,5 @@ export function GetStarted({ steps, onHide, main = false }: { steps: Step[]; onH
         </ul>
       </Fold>
     </section>
-  );
-}
-
-export function NextStepHead({ steps }: { steps: Step[] }) {
-  const { t } = homeCopy.useCopy();
-  const command = commandCopy.useCopy();
-  const count = progress(steps);
-  const read = steps.length > 0 && count.settled;
-  return (
-    <div className="hm-started" data-testid="home-next-head">
-      <div className="hm-started-head">
-        <h2>{command.t('Your next step')}</h2>
-        {read ? <span className="lt-hint">{t('Steps done', { done: count.done, total: count.total })}</span> : null}
-      </div>
-      {read ? (
-        <ProgressSegments total={count.total} done={count.done} label={t('Steps done', { done: count.done, total: count.total })} />
-      ) : null}
-    </div>
   );
 }

@@ -1,4 +1,4 @@
-import { Icon, PanelLink, Skel, type IconName } from '@intafaced/ui/app';
+import { Icon, Skel, type IconName } from '@intafaced/ui/app';
 import { RECENT_ACTIVITY_LIMIT_UNSET } from '@intafaced/contracts/home-work-items';
 import { usePreferences } from '../../../shared/preferences';
 import { dayTime } from './clock';
@@ -55,7 +55,13 @@ export function ActivityPanel({ activity, limit, hidden }: { activity: Loadable<
     <HomePanel
       id="home-activity-title"
       title={t('Recent activity')}
-      action={ready ? <PanelLink href={HOME_LINKS.activity}>{t('See all')}</PanelLink> : undefined}
+      action={
+        ready ? (
+          <a className="app-link" href={HOME_LINKS.activity}>
+            {t('Assets')}
+          </a>
+        ) : undefined
+      }
     >
       {limit.state === 'unset' ? (
         <AppState

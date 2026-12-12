@@ -36,6 +36,58 @@ export const session = (now) => ({
   expiresAt: new Date(now + 30 * 86_400_000).toISOString(),
 });
 
+const POINT_STEPS = [
+  [2 * 86_400_000, '5m', 300_000],
+  [32 * 86_400_000, '1h', 3_600_000],
+  [400 * 86_400_000, '1d', 86_400_000],
+  [Infinity, '1w', 7 * 86_400_000],
+];
+
+/** TEST: the account's total over time, rising by `move` to `end` with the small turns a real line has. */
+export function valueOverTime({ from } = {}, { now, end, move }) {
+  const start = Date.parse(from ?? new Date(now - 86_400_000).toISOString());
+  const [, interval, step] = POINT_STEPS.find(([span]) => now - start <= span);
+  const count = Math.max(2, Math.floor((now - start) / step) + 1);
+  const points = Array.from({ length: count }, (_, i) => {
+    const t = i / (count - 1);
+    const turn = Math.sin(t * 14) * 0.0011 + Math.sin(t * 39 + 1) * 0.0007 + Math.sin(t * 83) * 0.0002;
+    const value = i === count - 1 ? end : (end / (1 + move)) * (1 + move * t + turn * Math.min(1, 12 * (1 - t)));
+    return { at: new Date(now - (count - 1 - i) * step).toISOString(), valueUsd: value.toFixed(2), missing: [] };
+  });
+  const opening = points[0].valueUsd;
+  return {
+    from: new Date(start).toISOString(),
+    to: new Date(now).toISOString(),
+    interval,
+    points,
+    bridge: {
+      openingUsd: opening,
+      depositsUsd: '0',
+      withdrawalsUsd: '0',
+      feesUsd: '0',
+      otherFlowsUsd: '0',
+      marketMoveUsd: (end - Number(opening)).toFixed(2),
+      closingUsd: end.toFixed(2),
+      missing: [],
+    },
+  };
+}
+
+/** TEST: three positions the venue reports in the connected trading account, the ones the drawn Home shows. */
+const position = (symbol, side, size, leverage, entryPrice, markPrice, unrealisedPnl, margin) => ({
+  symbol,
+  side,
+  size,
+  entryPrice,
+  markPrice,
+  unrealisedPnl,
+  marginMode: 'cross',
+  margin,
+  leverageBps: leverage * 10_000,
+  liquidationPrice: { known: false },
+  maintenanceMargin: { known: false },
+});
+
 export const TRPC = {
   // identity
   'identity:kyc.status': () => kyc('basic', [kycRecord()]),
@@ -76,6 +128,7 @@ export const TRPC = {
       },
     ],
   }),
+  'bank:portfolio.valueOverTime': (input) => valueOverTime(input, { now: Date.now(), end: 12481.91, move: 0.0168 }),
   'bank:spaces.list': () => spaces(),
   'bank:business.list': () => [],
   // The TEST account's money is not held at a partner, so Withdraw shows no partner holds (J-wallet-01 #3).
@@ -177,6 +230,15 @@ export const REST = {
   'orders/open': () => openOrders(),
   'orders/closed': () => closedOrders(),
   'venue/status': () => ({ enabled: false }),
+  'venue/positions': () => ({
+    venueId: 'test-venue',
+    asOf: new Date(Date.now()).toISOString(),
+    value: [
+      position('BTC-PERP', 'long', '0.15', 5, '45210', '46923', '256.95', '1356.3'),
+      position('ETH-PERP', 'short', '2', 3, '1482.1', '1449.8', '64.6', '988.07'),
+      position('SOL-PERP', 'long', '40', 10, '98.75', '96.42', '-93.2', '395'),
+    ],
+  }),
   // TEST: what the venue reports in that trading account, so Home's Get started has its money step done.
   'venue/balances': () => ({
     venueId: 'test-venue',

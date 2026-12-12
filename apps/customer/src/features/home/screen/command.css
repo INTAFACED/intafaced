@@ -489,12 +489,128 @@
   gap: 0.75rem;
 }
 
-/* Spendable now's own "How this is worked out": closed, each source line and note stays in the page, unseen. */
-.hm [data-how='closed'] :is([data-how-line], [data-part-source]) {
-  display: none;
-}
-
 /* Inside Your next step, what needs the person reads as the step itself. */
 .hm-next section[aria-labelledby='home-work-title'] .lt-rows {
   font-size: 1.125rem;
+}
+
+/* ── Simple Home as drawn (project-state design/new-look, app-2026-12-11) ── */
+.hm-app .app-grid > :empty {
+  display: none;
+}
+/* The label, the figure and the change are one press: it opens Where you stand. The eye stays its own key. */
+.hm-where {
+  position: relative;
+  display: grid;
+  gap: var(--app-sp-1);
+}
+.hm-where .app-iconkey,
+.hm-where [data-slot='state-block'] {
+  position: relative;
+  z-index: 1;
+}
+/* What's moving: every line starts at one place, whatever the price beside it is wide. */
+.hm-app [data-testid='hp-markets'] .app-row__end {
+  min-inline-size: 5rem;
+}
+.hm-app .app-row__sub .hm-side {
+  margin-inline-end: var(--app-sp-1);
+}
+/* A longer language wraps its label in its own column; the figures stay level. */
+.hm-app .app-figs > div {
+  align-content: space-between;
+}
+.hm-app .app-figs dt {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.hm-axis {
+  position: absolute;
+  inset-inline-end: var(--app-pad);
+  inset-block: 0 30px;
+  display: grid;
+  align-content: space-between;
+  padding-block: var(--app-sp-2);
+  font-size: var(--app-t-label);
+  color: var(--app-text-3);
+  text-align: end;
+  pointer-events: none;
+}
+.hm-times {
+  display: flex;
+  justify-content: space-between;
+  padding-block-start: var(--app-sp-2);
+  padding-inline: var(--app-pad) calc(72px + var(--app-pad));
+  font-size: var(--app-t-label);
+  color: var(--app-text-3);
+}
+.hm-side {
+  font-weight: var(--app-w-strong);
+}
+.hm-app .app-row .app-key {
+  flex: none;
+}
+.hm-app .app-table .app-label {
+  color: inherit;
+}
+.hm-unrealised {
+  margin-inline-start: auto;
+}
+.hm-steps {
+  order: 5;
+  margin-block-start: var(--app-sp-2);
+  background: var(--app-e1);
+  border-radius: var(--app-r-panel);
+  box-shadow: var(--app-e1-depth);
+}
+.hm-app .app-heropanel > [data-testid='home-arriving'] {
+  order: 3;
+}
+@media (max-width: 1023.98px) {
+  .hm-app .app-grid > .app-c8:has(> [data-testid='home-open']:only-child),
+  .hm-app [data-testid='home-open'] {
+    order: 1;
+  }
+  .hm-app [data-testid='hp-markets'] {
+    order: 2;
+  }
+  .hm-app section[aria-labelledby='home-activity-title'] {
+    order: 3;
+  }
+}
+@media (min-width: 1024px) {
+  .hm-steps {
+    grid-column: 1 / -1;
+    margin: 0;
+    border-block-start: var(--app-hairline) solid var(--app-line);
+    border-radius: 0;
+    box-shadow: none;
+  }
+  .hm-app .app-heropanel > [data-testid='home-arriving'] {
+    grid-column: 1 / -1;
+    margin: 0 var(--app-pad) var(--app-pad);
+  }
+  .hm-app .app-heropanel .app-arrival {
+    background: var(--app-e0);
+    box-shadow: var(--app-e-sunk);
+  }
+}
+
+/* Spendable now's sheet: a part's name at the start, its amount at the end, its source under them. */
+[data-testid='home-spendable-sheet'] ul {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+[data-testid='home-spendable-sheet'] [data-spendable] {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: baseline;
+  column-gap: 0.75rem;
+  padding-block: 0.5rem;
+  border-block-start: 1px solid var(--lit-line);
+}
+[data-testid='home-spendable-sheet'] [data-spendable] > :is([data-part-source], [data-part-name] + .lt-hint) {
+  grid-column: 1 / -1;
 }

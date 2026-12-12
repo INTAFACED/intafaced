@@ -42,7 +42,7 @@ const SOURCE_NAME = {
   pay: 'Work source pay',
   trade: 'Work source trade',
 } as const satisfies Record<WorkItemSource, string>;
-const SEVERITY = {
+export const SEVERITY = {
   action: { status: 'pending', label: 'Work severity action' },
   warning: { status: 'failed', label: 'Work severity warning' },
   info: { status: 'working', label: 'Work severity info' },
@@ -58,19 +58,14 @@ export function useNeedsYou(shown: boolean): [NeedsYouShown | null, (next: Needs
   return [shown ? needsYou : null, setNeedsYou];
 }
 
-export function WorkList({
-  hidden,
-  testId,
-  onShown,
-  quietTitle = false,
-}: {
-  hidden: boolean;
-  testId?: string;
-  quietTitle?: boolean;
-  onShown?: (shown: NeedsYouShown | null) => void;
-}) {
+type WorkListProps = { hidden: boolean; testId?: string; onShown?: (shown: NeedsYouShown | null) => void };
+
+export function WorkList(props: WorkListProps) {
+  return <WorkListView {...props} read={useWorkList()} />;
+}
+
+export function WorkListView({ hidden, testId, onShown, read: { list, retry } }: WorkListProps & { read: ReturnType<typeof useWorkList> }) {
   const { t } = homeCopy.useCopy();
-  const { list, retry } = useWorkList();
   const settledOnce = useRef(false);
   const shownKey = list.state === 'ready' ? `ready:${list.items.map((item) => item.id).join('|')}` : list.state;
   useWhenSet(shownKey, () => {
@@ -80,9 +75,7 @@ export function WorkList({
   });
   return (
     <section data-testid={testId} className="lt-stack" aria-labelledby="home-work-title">
-      <h2 id="home-work-title" data-sr-only={quietTitle ? '' : undefined}>
-        {t('Needs you')}
-      </h2>
+      <h2 id="home-work-title">{t('Needs you')}</h2>
       <Body list={list} hidden={hidden} retry={retry} />
     </section>
   );
@@ -153,11 +146,28 @@ function Body({ list, hidden, retry }: { list: List; hidden: boolean; retry: () 
   );
 }
 
+export const workTitleOf = (item: WorkItem) => titleOf(item.titleKey) ?? KIND_TITLE[item.kind];
+
+export function WorkDetail({ item, hidden }: { item: WorkItem; hidden: boolean }) {
+  const { Copy } = homeCopy.useCopy();
+  const { timeZone } = usePreferences();
+  const due = item.dueAt ? dayTime(item.dueAt, timeZone) : null;
+  return (
+    <>
+      {due ? <Copy k="Work due" params={{ when: due }} /> : null}
+      {item.ratio ? (
+        <span>
+          <Copy k="Work ratio" params={{ ratio: ratioPercent(item.ratio) }} />
+        </span>
+      ) : null}
+      {item.amount ? <Amount value={`${fmtAmount(item.amount.value, { places: 18 })} ${item.amount.asset}`} hidden={hidden} /> : null}
+      {item.reasonCode ? <RefusalReference code={item.reasonCode} /> : null}
+    </>
+  );
+}
+
 function Row({ item, hidden }: { item: WorkItem; hidden: boolean }) {
   const { t, Copy } = homeCopy.useCopy();
-  const { timeZone } = usePreferences();
-  const known = titleOf(item.titleKey);
-  const due = item.dueAt ? dayTime(item.dueAt, timeZone) : null;
   const severity = SEVERITY[item.severity];
   return (
     <li>
@@ -171,17 +181,10 @@ function Row({ item, hidden }: { item: WorkItem; hidden: boolean }) {
       >
         <span className="lt-lines">
           <span>
-            <Copy k={known ?? KIND_TITLE[item.kind]} />
+            <Copy k={workTitleOf(item)} />
           </span>
           <span className="lt-hint">
-            {due ? <Copy k="Work due" params={{ when: due }} /> : null}
-            {item.ratio ? (
-              <span>
-                <Copy k="Work ratio" params={{ ratio: ratioPercent(item.ratio) }} />
-              </span>
-            ) : null}
-            {item.amount ? <Amount value={`${fmtAmount(item.amount.value, { places: 18 })} ${item.amount.asset}`} hidden={hidden} /> : null}
-            {item.reasonCode ? <RefusalReference code={item.reasonCode} /> : null}
+            <WorkDetail item={item} hidden={hidden} />
           </span>
         </span>
         <StatusTag status={severity.status} label={t(severity.label)} />

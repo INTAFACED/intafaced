@@ -12,34 +12,35 @@ vi.mock('../../session', async (original) => ({
   useSession: () => ({ userId: 'user-a', session: null }),
 }));
 
-const shown = vi.hoisted(() => ({ catalogue: {} as unknown, favorites: [] as string[] }));
+const shown = vi.hoisted(() => ({ catalogue: {} as unknown }));
 vi.mock('./deps', async (original) => ({
   ...(await original<typeof import('./deps')>()),
   useMarketCatalogue: () => shown.catalogue,
-  useFavorites: () => ({ favorites: shown.favorites }),
   useHomePortfolio: () => ({ status: 'loading' }),
   useActivity: () => ({ status: 'loading' }),
-  useMovers: () => ({ status: 'empty' }),
   useSparklines: () => ({ status: 'empty' }),
+  useVenueSparklines: () => ({ status: 'empty' }),
 }));
 vi.mock('./HomeStanding', () => ({
   useLaunchVenue: () => null,
   useHomeStanding: () => null,
+  useHomeSpendable: () => null,
   StandingScope: ({ children }: { children: React.ReactNode }) => children,
   StandingSpendable: () => null,
   StandingFigure: () => null,
 }));
-vi.mock('./BackupReminder', () => ({ BackupReminder: () => null }));
+vi.mock('./NextStep', () => ({ NextStep: () => null, NextSteps: () => null }));
+vi.mock('./BackupReminder', () => ({ useBackupReminder: () => ({ state: 'none', wallet: false, seen: () => undefined }) }));
 vi.mock('./HomeRail', () => ({ AgentSection: () => null, LevelsSection: () => null, OpenPositions: () => null }));
 vi.mock('./ValueChart', () => ({ ValueChart: () => null, ValueRanges: () => null, useValueRange: () => ['1D', () => undefined] }));
-vi.mock('./WorkList', () => ({ WorkList: () => null, useNeedsYou: () => [null, () => undefined] }));
-vi.mock('./GetStarted', () => ({ GetStarted: () => null, NextStepHead: () => null }));
-vi.mock('./RecentActivity', () => ({ RecentActivity: () => null }));
+vi.mock('./WorkList', () => ({ WorkListView: () => null, useNeedsYou: () => [null, () => undefined] }));
+vi.mock('./work-list-data', () => ({ useWorkList: () => ({ list: { state: 'loading' }, retry: () => undefined }) }));
+vi.mock('./GetStarted', () => ({ GetStarted: () => null }));
 vi.mock('./recent-activity-limit', () => ({ useRecentActivityLimit: () => ({ state: 'unset' }) }));
 vi.mock('./started-data', () => ({ useStartedTile: () => ({ show: false, steps: [], hide: () => undefined }) }));
 vi.mock('./CustomiseHome', () => ({ CustomiseHome: () => null }));
 vi.mock('./Notices', () => ({ HomeNotices: () => null }));
-vi.mock('./HomeInbox', () => ({ HomeInbox: () => null }));
+vi.mock('./HomeInbox', () => ({ useLatestNotice: () => ({ reading: false, latest: null }) }));
 vi.mock('./tiles-data', () => ({ useHomeLayout: () => ({ layout: null }) }));
 
 import Home from './index';
@@ -76,9 +77,8 @@ const tradeLinks = () => [
   ...new Set([...renderToString(<Home />).matchAll(/href="(\/(?:coin|trade\/futures)\/[^"]+)"/g)].map((match) => match[1])),
 ];
 
-describe("Home's Popular list with the venue on (intafaced issue 12748)", () => {
+describe("Home's What's moving with the venue on (intafaced issues 12748 and 15317)", () => {
   beforeEach(() => {
-    shown.favorites = [];
     shown.catalogue = {
       source: 'venue',
       markets: ready([market('PURR-USDC')]),
@@ -96,13 +96,14 @@ describe("Home's Popular list with the venue on (intafaced issue 12748)", () => 
     };
   });
 
-  it('lists the busiest open markets, perpetuals included, each once and opening where it trades', () => {
-    expect(tradeLinks()).toEqual(['/trade/futures/BTC-PERP', '/trade/futures/ETH-PERP', '/coin/PURR']);
+  it('lists the risers, perpetuals included, each once and opening where it trades, and no market that fell', () => {
+    expect(tradeLinks()).toEqual(['/trade/futures/BTC-PERP', '/coin/PURR']);
   });
 
-  it('keeps a favourite perpetual on the watchlist', () => {
-    shown.favorites = ['ETH-PERP'];
-    expect(tradeLinks()).toEqual(['/trade/futures/ETH-PERP']);
+  it('lists the busiest open markets when nothing has risen', () => {
+    const { tickers } = shown.catalogue as { tickers: { data: Record<string, TickerRow> } };
+    for (const row of Object.values(tickers.data)) row.changePct24h = '0';
+    expect(tradeLinks()).toEqual(['/trade/futures/BTC-PERP', '/trade/futures/ETH-PERP', '/coin/PURR', '/trade/futures/PURR-PERP']);
   });
 });
 

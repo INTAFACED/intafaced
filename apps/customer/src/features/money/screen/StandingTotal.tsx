@@ -62,6 +62,12 @@ export function dollars(valueUsd: string): string {
   return `$${grouped(shownUsd(valueUsd))}`;
 }
 
+export interface DrawnFace {
+  readonly head: (test: boolean) => ReactNode;
+  readonly figure: (total: { value: string; unit: 'USD' | 'BTC' }) => ReactNode;
+  readonly sheet: (lines: ReactNode) => ReactNode;
+}
+
 export function StandingTotal({
   standing,
   pricesFailed,
@@ -74,6 +80,7 @@ export function StandingTotal({
   change,
   lineStart,
   lineEnd,
+  drawn,
 }: {
   standing: Standing;
   pricesFailed: boolean;
@@ -87,6 +94,7 @@ export function StandingTotal({
   change?: ReactNode;
   lineStart?: ReactNode;
   lineEnd?: ReactNode;
+  drawn?: DrawnFace;
 }) {
   const { t } = standingCopy.useCopy();
   const asOfText = useAsOfText();
@@ -148,6 +156,28 @@ export function StandingTotal({
       ) : null}
     </>
   );
+  if (drawn)
+    return (
+      <section data-testid={testId} data-standing="" data-face="drawn" className="hm-where" aria-label={t('Title')}>
+        {drawn.head(test)}
+        <div
+          data-testid="standing-figure"
+          data-unit={btcTotal !== null ? 'BTC' : 'USD'}
+          data-total-usd={totalUsd ?? ''}
+          className={totalUsd === null ? undefined : 'app-hero'}
+        >
+          {totalUsd === null ? (
+            <span data-testid="standing-no-total" className="app-head">
+              {t('No total')}
+            </span>
+          ) : (
+            drawn.figure(btcTotal !== null ? { value: btcTotal, unit: 'BTC' } : { value: shownUsd(totalUsd), unit: 'USD' })
+          )}
+        </div>
+        {change}
+        {drawn.sheet(lines)}
+      </section>
+    );
   if (face === 'headline')
     return (
       <section data-testid={testId} data-standing="" data-face="headline" className="lt-stack lt-stack-tight" aria-label={t('Title')}>

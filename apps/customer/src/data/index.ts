@@ -9,6 +9,7 @@ export { createPoller, defaultPoller, setDefaultPoller, type Poller, type PollSt
 export * from './activity';
 export {
   useVenueMarketStates,
+  useVenueSparklines,
   useVenueTickers,
   venueDoorOff,
   venueListingOf,
