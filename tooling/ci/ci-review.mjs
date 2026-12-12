@@ -1596,7 +1596,7 @@ export function readVerdicts(dir) {
     all.push(...p.findings);
     cleared.push(...p.cleared);
   }
-  const hide = (list) => withheld(withheld(list, join(tests, 'shingles.json')), join(dir, OWNER_SHINGLES), "the owner's record");
+  const hide = (list) => withoutOwnerWords(withheld(list, join(tests, 'shingles.json')), join(dir, OWNER_SHINGLES));
   const findings = hide(all);
   writeFileSync(join(dir, 'verdict.json'), JSON.stringify({ head, verdict, findings, cleared: hide(cleared) }));
   const w = written();
@@ -1604,14 +1604,32 @@ export function readVerdicts(dir) {
   return w.ok ? { ok: true, why: `review ${verdict} (${a.why}${inParts})` } : w;
 }
 
-export function withheld(findings, shinglesPath, what = 'the step words') {
+export function withheld(findings, shinglesPath) {
   if (!existsSync(shinglesPath)) return findings;
   const set = new Set(JSON.parse(readFileSync(shinglesPath, 'utf8')));
   return findings.map((f) =>
     redact(f, set).startsWith('(reason withheld')
-      ? `${/^note:/i.test(f.trim()) ? 'note: ' : ''}(finding withheld: it repeated ${what})`
+      ? `${/^note:/i.test(f.trim()) ? 'note: ' : ''}(finding withheld: it repeated the step words)`
       : f,
   );
+}
+
+export function withoutOwnerWords(findings, shinglesPath, n = 5) {
+  if (!existsSync(shinglesPath)) return findings;
+  const set = new Set(JSON.parse(readFileSync(shinglesPath, 'utf8')));
+  return findings.map((f) => {
+    const at = [...f.matchAll(/[a-z0-9]+/gi)].map((m) => ({ from: m.index, to: m.index + m[0].length }));
+    const w = at.map(({ from, to }) => f.slice(from, to).toLowerCase());
+    const runs = [];
+    for (let i = 0; i + n <= w.length; i++) {
+      if (!set.has(w.slice(i, i + n).join(' '))) continue;
+      const last = runs.at(-1);
+      const to = at[i + n - 1].to;
+      if (last && at[i].from <= last.to) last.to = to;
+      else runs.push({ from: at[i].from, to });
+    }
+    return runs.reduceRight((text, r) => `${text.slice(0, r.from)}[the owner's words, withheld]${text.slice(r.to)}`, f);
+  });
 }
 
 export async function failStreak({ runs, jobsOf, head, number, since, max = 30 }) {
