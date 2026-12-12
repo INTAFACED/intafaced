@@ -91,27 +91,35 @@ export function NextStep(reads: NextReads) {
   const step = steps.find((entry) => entry.status === 'todo');
   const reading =
     work?.state === 'loading' || backup.state === 'reading' || notice.reading || steps.some((entry) => entry.status === 'checking');
-  const card =
-    needs ??
-    (reading ? (
-      <Skel rows={1} label={command.t('Your next step')} />
-    ) : backup.state === 'due' ? (
-      <BackupCard backup={backup} />
-    ) : notice.latest ? (
-      <HomeInbox notice={notice} />
-    ) : step ? (
-      <StepCard
-        testId="home-step"
-        icon={STEP_ICON[step.id]}
-        title={t(STEP_TITLE[step.id])}
-        sub={t(STEP_HINT[step.id])}
-        end={
-          <Key variant="grey" href={step.href}>
-            {command.t('Step go')}
-          </Key>
-        }
-      />
-    ) : null);
+  const message = notice.latest ? <HomeInbox notice={notice} /> : null;
+  const card = needs ? (
+    message ? (
+      <Rows>
+        <li>{needs}</li>
+        <li>{message}</li>
+      </Rows>
+    ) : (
+      needs
+    )
+  ) : reading ? (
+    <Skel rows={1} label={command.t('Your next step')} />
+  ) : backup.state === 'due' ? (
+    <BackupCard backup={backup} />
+  ) : message ? (
+    message
+  ) : step ? (
+    <StepCard
+      testId="home-step"
+      icon={STEP_ICON[step.id]}
+      title={t(STEP_TITLE[step.id])}
+      sub={t(STEP_HINT[step.id])}
+      end={
+        <Key variant="grey" href={step.href}>
+          {command.t('Step go')}
+        </Key>
+      }
+    />
+  ) : null;
   return (
     <>
       {connect ? (
