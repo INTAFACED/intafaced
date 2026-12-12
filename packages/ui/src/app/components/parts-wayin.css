@@ -613,6 +613,14 @@ dialog.app-sheet.app-wi::backdrop {
     max-block-size: calc(100% - var(--app-sp-6));
   }
 }
+/* on a laptop it is centred on whole pixels: half of an odd height blurs every edge inside it */
+@media (min-width: 1024px) {
+  dialog.app-sheet.app-wi {
+    inset-block-start: round(down, 50%, var(--app-hairline));
+    inset-inline-start: round(down, 50%, var(--app-hairline));
+    transform: translate(round(down, -50%, var(--app-hairline)), round(down, -50%, var(--app-hairline)));
+  }
+}
 .app-wi select.app-field__in {
   background-image:
     linear-gradient(45deg, transparent 50%, var(--app-text-2) 50%), linear-gradient(-45deg, transparent 50%, var(--app-text-2) 50%);
