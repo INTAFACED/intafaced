@@ -1,5 +1,5 @@
 import { useMemo, type ReactNode } from 'react';
-import { Column, Fail, Key, Notice, Panel, PanelLink, PLine, Skel, ToolsPage } from '@intafaced/ui/app';
+import { Column, Key, Notice, Panel, PanelLink, PLine, Skel, ToolsPage } from '@intafaced/ui/app';
 import { AppScope } from '../../shared/app-system';
 import { VenueFees } from './VenueFees';
 import { useDataEnv, useSource } from '../../data/hooks';
