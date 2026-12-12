@@ -13,6 +13,8 @@ import {
   transferCalldata,
   usePolled,
   useWallet,
+  WITHDRAWAL_FOLLOW_EVERY_MS,
+  WITHDRAWAL_FOLLOW_MS,
   type VenueWithdrawal,
 } from '../../protocol';
 import { draftId, keys, type VenueAccountSummary, type VenueWithdrawalAsset } from '../venue-api';
@@ -207,8 +209,8 @@ export function MoveOut({
       paid: paidByPayout,
       tokenDecimals: payIn && !('unset' in payIn) ? payIn.tokenDecimals : 0,
       pause,
-      waitMs: FOLLOW_MS,
-      everyMs: FOLLOW_EVERY_MS,
+      waitMs: WITHDRAWAL_FOLLOW_MS,
+      everyMs: WITHDRAWAL_FOLLOW_EVERY_MS,
     });
     if (arrival.at === 'arrived' && w) return forward(w, arrival.amount, k);
     if (arrival.at === 'waiting') return setStage({ at: 'idle' });
@@ -279,7 +281,6 @@ export function MoveOut({
             <li data-leg="send">{t('legSend', { partner: partnerName, asset: ASSET })}</li>
           </ol>
           <StepUpConfirm
-            needsFactor
             key={stage.withdrawalKey}
             request={() => ({
               scope: 'trade.step_up.venue.withdraw',

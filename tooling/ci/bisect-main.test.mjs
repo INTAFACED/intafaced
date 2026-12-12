@@ -100,6 +100,8 @@ test('the inputs: test paths, shas and probed jobs; anything else is refused', (
 test('a traced red comments on the "Main is red" issue, adds regression, then removes main-unknown-red', async () => {
   const calls = [];
   const real = globalThis.fetch;
+  const env = { ...process.env };
+  process.env.GH_TOKEN = 't';
   globalThis.fetch = async (url, init) => {
     const path = String(url).replace('https://api.github.com', '');
     calls.push({ method: init.method, path, body: init.body ? JSON.parse(init.body) : null });
@@ -110,6 +112,7 @@ test('a traced red comments on the "Main is red" issue, adds regression, then re
     assert.ok((await noteTracedRed('o/r', 'culprit body')) === 7881, 'the open "Main is red" issue is found');
   } finally {
     globalThis.fetch = real;
+    process.env = env;
   }
   const writes = calls.filter((c) => c.method !== 'GET').map((c) => `${c.method} ${c.path} ${JSON.stringify(c.body)}`);
   assert.ok(

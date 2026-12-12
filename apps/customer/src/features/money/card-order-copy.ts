@@ -88,7 +88,6 @@ const en = {
   activateHint: 'The six digits your authenticator app shows now.',
   activateShort: 'Enter all six digits.',
   activateNoFactor: 'Add an authenticator app or a passkey under Security first: activating a card needs one.',
-  activateWithout: 'Activate',
   stepUpOff: 'Activating a card needs a fresh confirmation, and that check is switched off in this build.',
   report: 'Report lost or stolen',
   reportLead: 'The card is frozen at once, any payment still held on it is given back, it is closed, and a new card is made for you.',

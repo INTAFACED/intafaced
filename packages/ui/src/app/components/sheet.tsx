@@ -9,8 +9,7 @@ import { Tag } from './status-word.js';
 
 let sheetsOpen = 0;
 
-/** The page knows a sheet is over it by a mark on its root: a `:has()` there is judged again on every change below it. */
-function useMarkedPage() {
+function useSheetMarkOnRoot() {
   useLayoutEffect(() => {
     const root = document.documentElement;
     sheetsOpen += 1;
@@ -38,7 +37,7 @@ export function Sheet({
   test?: boolean;
 }) {
   const head = useId();
-  useMarkedPage();
+  useSheetMarkOnRoot();
   return (
     <>
       <div className="app-veil" data-layer="sheet" aria-hidden="true" onClick={onClose} />

@@ -234,7 +234,7 @@ export function createRoomApi(api: ApiClient) {
     closePosition: (followId: string, positionId: string, qty?: string) =>
       api.call(TRADE_COPY_CLOSE_COPIED_POSITION, { followId, positionId, ...(qty ? { qty } : {}) }),
     skipLog: (followId: string, signal?: AbortSignal) => api.call(TRADE_COPY_SKIP_LOG, { followId }, { signal }),
-    flatten: (input: { followId: string; requestId: string; stepUpApprovalId: string | null }) =>
+    flatten: (input: { followId: string; requestId: string; stepUpApprovalId: string }) =>
       callAs(api, TRADE_COPY_FLATTEN, input, copyAckSchema.passthrough()),
     algoPolicy: (signal?: AbortSignal) => api.call(TRADE_ALGO_POLICY, undefined, { signal }),
     webhooks: (signal?: AbortSignal) => callAs(api, TRADE_SIGNALS_WEBHOOKS_LIST, undefined, z.array(signalWebhookSchema), { signal }),

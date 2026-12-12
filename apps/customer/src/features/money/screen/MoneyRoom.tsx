@@ -5,13 +5,14 @@ import Portfolio from './Portfolio';
 import { WhereItSits } from './WhereItSits';
 import { MoveMoneySheet } from '../move/MoveMoneySheet';
 import { navigate } from './deps';
+import type { MoneyPart } from './money-part';
 
 const leaveMove = () => navigate('/money', true);
 
-export function MoneyRoom({ move = false }: { move?: boolean }) {
+export function MoneyRoom({ move = false, at }: { move?: boolean; at?: MoneyPart }) {
   const venue = useVenueMode();
   if (venue.mode === 'on' && venue.status.available)
-    return <WhereItSits status={venue.status} onLeaveMove={move ? leaveMove : undefined} />;
+    return <WhereItSits status={venue.status} onLeaveMove={move ? leaveMove : undefined} at={at} />;
   return (
     <>
       <Portfolio />

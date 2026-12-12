@@ -124,7 +124,7 @@ describe('the venue protocol over HTTP (answerUserVenue)', () => {
     const H2 = `0x${'cd'.repeat(32)}`;
     let ledger: unknown[] = [
       { time: NOW + 5, hash: H1, delta: { type: 'deposit', usdc: '60.0' } },
-      { time: NOW + 9, hash: '0x02', delta: { type: 'withdraw', usdc: '12.5', nonce: NOW, fee: '1' } },
+      { time: NOW + 9, hash: '0x02', delta: { type: 'withdraw', usdc: '12.5', nonce: NOW * 1000, fee: '1' } },
       { time: NOW + 20, hash: H2.toUpperCase().replace('0X', '0x'), delta: { type: 'deposit', usdc: '5.0' } },
       { time: NOW + 20, hash: H2, delta: { type: 'deposit', usdc: '40.0' } },
       { time: NOW + 30, hash: '0x03', delta: { type: 'accountClassTransfer', usdc: '450.0', toPerp: true } },

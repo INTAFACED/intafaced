@@ -455,7 +455,6 @@ export function WithdrawDialog({
       {stepUp && canonical && asset ? (
         <Sheet open title={s('title')} onClose={() => setStepUp(false)} closeLabel={closeLabel}>
           <StepUpConfirm
-            needsFactor
             request={() => ({
               scope: 'trade.step_up.venue.withdraw',
               purpose: 'venue.withdraw',

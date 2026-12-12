@@ -1157,6 +1157,11 @@ export abstract class HyperliquidReads extends HyperliquidCore {
     return this.asOf(list, typeof time === 'number' ? time : undefined);
   }
 
+  /**
+   * External: the venue lists a withdrawal in `userNonFundingLedgerUpdates` only once its validators have seen the bridge pay it on Arbitrum,
+   * four to five minutes after the wallet signed. That entry's `nonce` is the signed millisecond nonce times 1000, its `hash` the
+   * bridge's payout transaction and its `usdc` what that transaction paid. Until then the venue reports nothing, so the read is null.
+   */
   async withdrawal(account: UserVenueAccount, nonce: string): Promise<AsOf<UserVenueWithdrawal | null>> {
     if (!/^\d+$/.test(nonce)) throw refusal(this.venue.id, 'venue_rejected', `nonce ${nonce} is not a millisecond nonce`);
     const startTime = Math.max(0, Number(nonce) - 60_000);
@@ -1164,16 +1169,20 @@ export abstract class HyperliquidReads extends HyperliquidCore {
     for (const entry of raw) {
       const e = obj(entry, 'ledger update');
       const delta = obj(e.delta, 'ledger delta');
-      if (delta.type !== 'withdraw' || String(delta.nonce) !== nonce) continue;
+      if (delta.type !== 'withdraw' || String(delta.nonce) !== `${nonce}000`) continue;
+      const txHash = str(e.hash, 'withdraw hash').toLowerCase();
+      if (!/^0x[0-9a-f]{64}$/.test(txHash)) throw new Error(`venue answer: withdraw hash ${txHash} is not a 32-byte hash`);
       return this.asOf(
         {
           nonce,
           asset: PERP_COLLATERAL_ASSET,
           amount: amt(delta.usdc, 'withdraw usdc'),
           destination: this.withdrawalDestinations.get(nonce) ?? null,
-          status: 'pending',
+          status: 'done',
           fee: typeof delta.fee === 'string' ? { known: true, value: parseAmount(delta.fee) } : { known: false },
           networkFee: { known: false },
+          txHash,
+          requestedAt: new Date(Number(nonce)),
         },
         typeof e.time === 'number' ? e.time : undefined,
       );

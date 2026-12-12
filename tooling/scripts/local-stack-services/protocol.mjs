@@ -12,6 +12,7 @@ import {
   SECOND_GATE_URL,
   TEST_CHAIN_ID,
 } from '../local-test-chain.mjs';
+import { userVenueKind, walletProviderNodes } from '../local-test-venue.mjs';
 
 function routerV2Parts() {
   const file = chainRecordPath();
@@ -76,6 +77,10 @@ export default ({ c, secrets, dbUrl, urlOf, PORTS, UNUSED, testChain, CUSTOMER_O
               PROTOCOL_EMBEDDED_WALLET_PROVIDER: 'turnkey',
               IDENTITY_URL: urlOf('identity'),
               PROTOCOL_EMBEDDED_WALLET_TEST_URL: `http://127.0.0.1:${PORTS['test-wallet-provider']}`,
+              ...(() => {
+                const nodes = walletProviderNodes(userVenueKind(process.env.LOCAL_STACK_USER_VENUE) ?? '', process.env);
+                return nodes ? { PROTOCOL_WALLET_NODE_URLS: nodes } : {};
+              })(),
               ...(process.env.LOCAL_STACK_PAID_SIGNATURES_PER_MONTH
                 ? { PROTOCOL_PAID_SIGNATURES_PER_MONTH: process.env.LOCAL_STACK_PAID_SIGNATURES_PER_MONTH }
                 : {}),

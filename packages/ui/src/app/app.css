@@ -46,6 +46,7 @@
   --app-w-title: 400; /*  */
   --app-t-head: 17px; /* a panel head */
   --app-lh-head: 22px; /*  */
+  --app-lh-read: 24px; /* a help answer, read as prose */
   --app-w-head: 600; /* weight does the hierarchy */
   --app-t-body: 15px; /* names and figures in rows */
   --app-lh-body: 20px; /*  */
@@ -72,6 +73,7 @@
   --app-gap-panel: 8px; /* between panels */
   --app-pad: 16px; /* inside a panel: = the phone margin, so rows line up with the page edge */
   --app-content-max: 1376px; /* 1440 less two laptop margins */
+  --app-article-max: 760px; /* a help answer read on a laptop */
   --app-row-1: 52px; /* a one-line row */
   --app-row-2: 60px; /* a two-line row */
   --app-row-card: 64px; /* a card row */
@@ -143,6 +145,7 @@
   --app-bar-split: 6px; /* the proportion bar */
   --app-tag-h: 20px; /* a tag */
   --app-upt-h: 20px; /* a 90-day uptime strip */
+  --app-code-h: 204px; /* a short code sample; the rest scrolls */
   --app-ident-disc: 48px; /* the disc beside one thing's name (an agent, a key) */
   --app-contents-row: 36px; /* a contents rail's link */
   --app-act-h: 84px; /* a quick action's cell */

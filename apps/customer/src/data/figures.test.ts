@@ -12,9 +12,19 @@ describe('one number part', () => {
     expect(num.money(null)).toBe('—');
   });
 
-  // Catches: a cheap coin priced in cents, so $0.00001234 reads $0.00 and its price looks like nothing; every result is a string, so
-  // types pass it.
-  it('writes a price in cents from 1 up and in four significant digits below', () => {
+  // Catches: a cheap coin priced in cents, so $0.00001234 reads $0.00 and its price looks like nothing, or a day's traded value
+  // written as a 13-digit figure or with its size word lost (2.84 bn reading 2.84); every result is a string, so types pass it.
+  it('writes a price in cents from 1 up and in four significant digits below, and a day’s traded value with its size word', () => {
+    expect(typeof num.sized).toBe('function');
+    expect(['2840000000', '512300000', '8100', '999.5', '1234567890123', null].map((v) => num.sized(v))).toEqual([
+      '2.84 bn',
+      '512.30 m',
+      '8.10 k',
+      '999.50',
+      '1.23 tn',
+      '—',
+    ]);
+
     expect(['67812.4', '1', '0.99996', '0.5', '0.00001234567', '0'].map((v) => num.priceUsd(v))).toEqual([
       '$67,812.40',
       '$1.00',
@@ -41,13 +51,21 @@ describe('one number part', () => {
   });
 
   // Catches: a ratio shown without its times-100, or a small loss shown as 0.00%; both are strings, so types pass it.
-  it('writes a percentage with two decimals, signed only when it has a direction', () => {
+  it('writes a percentage with two decimals, signed only when it has a direction, a small rate to four and a large total in short words', () => {
     expect([num.percent('0.0275'), num.percent('-0.00001'), num.percent('0'), num.share('0.5333')]).toEqual([
       '+2.75%',
       '−<0.01%',
       '0.00%',
       '53.33%',
     ]);
+    // Catches: a day's volume written in full, or an hourly funding rate rounded to <0.01%, in the search's preview (issue 15401).
+    expect([num.total('2840000000'), num.total('412000000'), num.total('999'), num.total(null)]).toEqual([
+      '2.84 bn',
+      '412.00 m',
+      '999.00',
+      '—',
+    ]);
+    expect([num.rate('0.000042'), num.rate('-0.0001'), num.rate('0')]).toEqual(['+0.0042%', '−0.01%', '0.00%']);
   });
 
   // Catches: two venues’ AAPL-PERP rows reading the same with neither saying which venue holds it; both are strings, so types pass it.

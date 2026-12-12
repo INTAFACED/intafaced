@@ -2175,11 +2175,14 @@ describe('reads: the venue record, decimal strings to scaled bigints', () => {
     expect((await venueWith(fake).positions(account)).value[0]!.liquidationPrice).toEqual({ known: false });
   });
 
-  it('a withdrawal by its nonce, with the venue fee; a miss is null', async () => {
+  // Catches: a paid withdrawal read as not found, or another one taken for it; the venue's answer is untyped JSON, so only its recorded shape shows the nonce is the signed one times 1000.
+  it('a withdrawal the bridge paid, by the exact nonce it was signed with and its payout transaction; a miss is null', async () => {
     const fake = fakeVenue();
+    const payout = `0x${'0b'.repeat(32)}`;
     fake.info.userNonFundingLedgerUpdates = () => [
       { time: NOW + 5, hash: '0x01', delta: { type: 'deposit', usdc: '100' } },
-      { time: NOW + 9, hash: '0x02', delta: { type: 'withdraw', usdc: '12.5', nonce: NOW, fee: '1' } },
+      { time: NOW + 8, hash: `0x${'0a'.repeat(32)}`, delta: { type: 'withdraw', usdc: '12.5', nonce: NOW * 1000 + 1, fee: '1' } },
+      { time: NOW + 9, hash: payout, delta: { type: 'withdraw', usdc: '12.5', nonce: NOW * 1000, fee: '1' } },
     ];
     const venue = venueWith(fake);
     const w = (await venue.withdrawal(account, String(NOW))).value;
@@ -2188,9 +2191,11 @@ describe('reads: the venue record, decimal strings to scaled bigints', () => {
       asset: PERP_COLLATERAL_ASSET,
       amount: a('12.5'),
       destination: null,
-      status: 'pending',
+      status: 'done',
       fee: { known: true, value: a('1') },
       networkFee: { known: false },
+      txHash: payout,
+      requestedAt: new Date(NOW),
     });
     expect((await venue.withdrawal(account, String(NOW + 1))).value).toBeNull();
   });
@@ -2697,7 +2702,11 @@ describe('review fixes: nonces, listing, symbols, paging, marks, destinations', 
     });
     await venue.submit(prepared, await sign(ownerKey, prepared));
     fake.info.userNonFundingLedgerUpdates = () => [
-      { time: NOW + 9, hash: '0x02', delta: { type: 'withdraw', usdc: '12.5', nonce: Number(prepared.nonce), fee: '1' } },
+      {
+        time: NOW + 9,
+        hash: `0x${'0b'.repeat(32)}`,
+        delta: { type: 'withdraw', usdc: '12.5', nonce: Number(prepared.nonce) * 1000, fee: '1' },
+      },
     ];
     const w = (await venue.withdrawal(account, prepared.nonce)).value!;
     expect([w.asset, w.destination]).toEqual([PERP_COLLATERAL_ASSET, OWNER]);
