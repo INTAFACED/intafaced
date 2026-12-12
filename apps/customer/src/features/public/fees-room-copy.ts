@@ -6,6 +6,7 @@ export const feesRoomCopy = defineCopy('fees-room', {
   readAt: 'Venue schedule read {time}',
   tierBare: 'Your tier',
   tierFrom: 'Your tier, from {days}-day volume',
+  tierDetails: 'Tier details',
   signInBody: 'Your tier comes from your own trading volume, so it is shown only to you.',
   signInAction: 'Sign in to see your tier',
   tierOff: 'Trading on the venue is off here, so it reports no tier for you.',

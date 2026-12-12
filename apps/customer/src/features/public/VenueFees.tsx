@@ -1,4 +1,4 @@
-import { Panel, PanelLink } from '@intafaced/ui/app';
+import { PanelLink, Sheet } from '@intafaced/ui/app';
 import { bpsToPercent, rateShown, type VenueFeeRates, type VenueFeeTier, type VenueFeeTiers, type VenuePublicFees } from '../trade';
 import { venueFeesCopy } from './venue-fees-copy';
 import { FeesTestMark as TestMark } from './venue-fees-kit';
@@ -179,23 +179,32 @@ function StakingDiscountView({ discount, builder, t }: { discount: Discount; bui
   );
 }
 
-export function StakingPanel({ discount, builder }: { discount: Discount; builder: BuilderRows }) {
+export function StakingSheet({
+  discount,
+  builder,
+  test,
+  onClose,
+}: {
+  discount: Discount;
+  builder: BuilderRows;
+  test: boolean;
+  onClose: () => void;
+}) {
   const { t } = venueFeesCopy.useCopy();
   return (
     <div data-testid="tier-staking">
-      <Panel
-        headingId="tier-staking-title"
-        title={t('stakingTitle')}
-        action={<PanelLink href="/trade/staking">{t('stakingMore')}</PanelLink>}
-      >
+      <Sheet title={t('stakingTitle')} onClose={onClose} test={test}>
         <StakingLine discount={discount} className="app-pline" t={t} />
         <p className="app-pline" data-testid="tier-staking-builder">
           {t('stakingBuilderNote')}
         </p>
-        <div className="app-feetable" role="region" aria-labelledby="tier-staking-title" tabIndex={0}>
+        <div className="app-feetable" role="region" aria-label={t('stakingTitle')} tabIndex={0}>
           <StakingTable discount={discount} builder={builder} className="app-table" t={t} />
         </div>
-      </Panel>
+        <div className="app-pline">
+          <PanelLink href="/trade/staking">{t('stakingMore')}</PanelLink>
+        </div>
+      </Sheet>
     </div>
   );
 }

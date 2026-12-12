@@ -91,12 +91,14 @@ export function TierHero({
   fees,
   paid,
   onVip,
+  onDetails,
   headingRef,
 }: {
   read: TierRead;
   fees: VenuePublicFees | null;
   paid: PaidRead;
   onVip: () => void;
+  onDetails?: () => void;
   headingRef?: Ref<HTMLHeadingElement>;
 }) {
   const { t } = feesRoomCopy.useCopy();
@@ -110,7 +112,15 @@ export function TierHero({
       <div>
         <div className="app-balance__label">
           <h2 id="fees-tier" className="app-label app-t2" ref={headingRef} tabIndex={-1}>
-            {schedule ? t('tierFrom', { days: String(schedule.volumeDays) }) : t('tierBare')}
+            {onDetails ? (
+              <span data-fees="tier-details">
+                <PanelLink onPress={onDetails}>{schedule ? t('tierFrom', { days: String(schedule.volumeDays) }) : t('tierBare')}</PanelLink>
+              </span>
+            ) : schedule ? (
+              t('tierFrom', { days: String(schedule.volumeDays) })
+            ) : (
+              t('tierBare')
+            )}
           </h2>
           {read.state === 'ready' && read.tier.test ? <TestTag /> : null}
         </div>
@@ -276,7 +286,7 @@ function TierFigures({ account, fees, paid, t }: { account: Account; fees: Venue
   );
 }
 
-export function VenuePanels({ load, tier }: { load: Loadable<VenuePublicFees>; tier: TierRead }) {
+export function VenuePanels({ load, tier, onMarkets }: { load: Loadable<VenuePublicFees>; tier: TierRead; onMarkets: () => void }) {
   const { t } = feesRoomCopy.useCopy();
   const [chosen, setChosen] = useState<Product>('perpetual');
   const fees = load.status === 'ready' ? load.data : null;
@@ -313,12 +323,11 @@ export function VenuePanels({ load, tier }: { load: Loadable<VenuePublicFees>; t
         headingId="fees-schedule"
         title={t('scheduleTitle')}
         count={<span className="app-only-l">{t('scheduleCount')}</span>}
-        action={fees ? <PanelLink href="#fees-markets">{t('learnMore')}</PanelLink> : undefined}
+        action={fees ? <PanelLink onPress={onMarkets}>{t('learnMore')}</PanelLink> : undefined}
       >
         {loading ? <Skel rows={4} label={t('tierLoading')} /> : null}
         {!loading && !fees ? <Fail name={t('scheduleUnread')} sub={t('unreadSub')} action={retryKey(load, t)} /> : null}
         {fees ? <Ladder schedule={fees.value.schedule} account={account} product={product} t={t} /> : null}
-        {tier.state === 'ready' ? <PlacedLine tier={tier} t={t} /> : null}
       </Panel>
     </div>
   );
@@ -510,10 +519,11 @@ function Ladder({ schedule, account, product, t }: { schedule: VenueFeeTiers; ac
   );
 }
 
-function PlacedLine({ tier, t }: { tier: Extract<TierRead, { state: 'ready' }>; t: T }) {
+export function PlacedLine({ tier }: { tier: Extract<TierRead, { state: 'ready' }> }) {
+  const { t } = feesRoomCopy.useCopy();
   const placed = tier.tier.value.account?.tierUpdatedAt ?? null;
   return (
-    <p className="app-pline">
+    <p className="app-pline" data-fees="placed">
       {placed ? (
         <>
           {t('placedAt')}{' '}
@@ -545,7 +555,7 @@ export function Markets({ fees }: { fees: VenuePublicFees }) {
   const [all, setAll] = useState(false);
   const shown = all ? markets : markets.slice(0, SHOWN_MARKETS);
   return (
-    <Panel id="fees-markets" headingId="fees-markets-title" title={t('marketsTitle')} count={t('marketsCount')}>
+    <div id="fees-markets" data-fees="markets">
       <PLine>
         {t('marketsLead')} {t(byTier ? 'marketsByTier' : 'marketsNew')}
       </PLine>
@@ -577,7 +587,7 @@ export function Markets({ fees }: { fees: VenuePublicFees }) {
       </OnlyOn>
       <OnlyOn on="laptop">
         <div className="app-feetable">
-          <table className="app-table" data-fees="venue-markets" aria-labelledby="fees-markets-title">
+          <table className="app-table" data-fees="venue-markets" aria-label={t('marketsTitle')}>
             <thead>
               <tr>
                 <th scope="col">{words.t('colMarket')}</th>
@@ -612,7 +622,7 @@ export function Markets({ fees }: { fees: VenuePublicFees }) {
           </Key>
         </div>
       ) : null}
-    </Panel>
+    </div>
   );
 }
 
@@ -673,11 +683,13 @@ export function PayLess({
   fees,
   stake,
   onVip,
+  onStaking,
 }: {
   tier: TierRead;
   fees: VenuePublicFees | null;
   stake: StakeRead;
   onVip: () => void;
+  onStaking?: () => void;
 }) {
   const { t } = feesRoomCopy.useCopy();
   const schedule = tier.state === 'ready' ? tier.tier.value.schedule : (fees?.value.schedule ?? null);
@@ -711,9 +723,9 @@ export function PayLess({
             />
           </li>
         ) : null}
-        <li>
+        <li data-fees="less-stake">
           <Row
-            href="/trade/staking"
+            {...(onStaking ? { onPress: onStaking } : { href: '/trade/staking' })}
             lead={lead('pulse')}
             name={asset ? t('stake', { asset }) : t('stakeBare')}
             sub={t('stakeSub')}

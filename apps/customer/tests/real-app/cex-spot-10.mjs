@@ -79,3 +79,17 @@ export async function myTier(client) {
   expect(status, JSON.stringify(body).slice(0, 300)).toBe(200);
   return body;
 }
+
+/** The tier's details, one tap from Fees: the tier heading opens them. */
+export async function tierDetails(page) {
+  await page.locator('[data-fees="tier-details"]').getByRole('button').click();
+  const sheet = page.getByRole('dialog', { name: 'Tier details', exact: true });
+  await expect(sheet).toBeVisible();
+  return sheet;
+}
+
+/** Back to Fees from the one sheet open on it. */
+export async function closeSheet(page) {
+  await page.getByRole('dialog').getByRole('button', { name: 'Close', exact: true }).click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+}

@@ -369,6 +369,9 @@
 .app-feehero h2 {
   margin: 0;
 }
+.app-feehero h2 .app-link {
+  margin-inline-start: calc(var(--app-sp-2) * -1);
+}
 .app-feehero h2:focus-visible {
   outline: none;
   box-shadow: none;
