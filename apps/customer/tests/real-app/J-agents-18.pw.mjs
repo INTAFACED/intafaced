@@ -1,7 +1,7 @@
 // World: restart
 import { privateKeyToAccount } from 'viem/accounts';
 import { test, expect } from './journey.mjs';
-import { UNBUILT, agentCard, agentsRun, createOwnAgent, openAgents, openOwnAgent, tableIn } from './agents.mjs';
+import { UNBUILT, agentCard, agentDetails, agentsRun, createOwnAgent, openAgents, openOwnAgent, tableIn } from './agents.mjs';
 import { free, held, signIn } from './desk.mjs';
 import { api, fromUnits, toUnits } from './stack.mjs';
 import { installTestWallet, testWalletKey } from './test-wallet.mjs';
@@ -375,7 +375,8 @@ test(`${J} #3 opens a leader's card: stats computed from fills, with the audited
 test(`${J} #4 asks Copy-Intel for a returns ranking: a typed refusal and no board`, async ({ page }) => {
   const CODE = 'agents.copy_intel.returns_board_refused';
   await openAgents(page, agents);
-  await agentCard(page, 'Copy intelligence').getByRole('button', { name: 'Open a session' }).click();
+  // The drawn row's one key is Details, which holds the open button.
+  await (await agentDetails(page, 'Copy intelligence')).getByRole('button', { name: 'Open a session' }).click();
   await main(page).getByRole('button', { name: 'Review session' }).click();
   await page.getByRole('dialog', { name: 'Review agent session' }).getByRole('button', { name: 'Open agent session' }).click();
   await expect(page.getByText('Agent session opened')).toBeVisible();

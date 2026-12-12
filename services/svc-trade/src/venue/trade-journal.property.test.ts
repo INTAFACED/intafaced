@@ -146,7 +146,7 @@ const scenario = fc
     return fc.record({ s: fc.constant(s), order: fc.array(fc.nat(), { minLength: n, maxLength: n }) });
   });
 
-describe('trade journal: round trips from the venue fills, as a property (journal-history-projection)', () => {
+describe('trade journal: round trips from the venue fills, as a property (journal-history-projection) (#13907, #13682)', () => {
   // Catches: a journal that loses, merges, splits wrongly or shifts closed trades: pieces of one millisecond paired in the order they arrived rather than the order they filled, a position read taken at another moment than the fills believed over the position each fill names, a fill missing from the read pairing two trades across the gap, a flip's size and fees split wrongly, or a trade still open at either end counted. Types and the hand-worked examples miss it: each example fixes one arrival order, one read and one market, while the property draws every order, read and mix of markets against a hand-worked oracle.
   it('pairs every round trip the fills open and close, each fill once in execution order, whatever order the pieces of one millisecond arrive in, whatever the position read says, and drops only the trade a missing fill falls in', () => {
     fc.assert(

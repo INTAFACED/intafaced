@@ -2,9 +2,8 @@ import { useState } from 'react';
 import { useApi } from '../session';
 import { useResource, type Resource } from '../../shared/resource';
 import { displayAmount } from '../../shared/money';
-import { Button, Checkbox, Field, Select, Tag, Text } from '@intafaced/ui/lit';
-import { Details } from './catalogue-parts';
-import { EmptyNote, KitRead as Read, ScrollTable, Section, Waiting } from './volt-parts';
+import { ChipGroup, ChooseField, Icon, IconKey, Note, Panel, PFoot, PLine, Tag, TextField, Tick, type IconName } from '@intafaced/ui/app';
+import { AgentSheet, AppRead, PressKey, WordTable } from './agents-room/app-parts';
 import {
   actionLogRows,
   ACTION_LOG_HEADER,
@@ -22,8 +21,8 @@ import {
   type Guardrail,
 } from './agents-catalogue';
 import { agentsCatalogueCopy } from './agents-catalogue-copy';
-import { MadeAgents } from './agent-room/own-agent';
-import { NavigatorOnChain } from './NavigatorOnChain';
+import { agentsHomeCopy } from './agents-room/agents-home-copy';
+import { DetailSheet, rateLines } from './agents-room/AgentSheets';
 import { downloadCsv, toCsv } from './depth-csv';
 import { usePreferences } from '../../shared/preferences';
 import { RAW_CODE } from '../../shared/failure-words';
@@ -33,7 +32,8 @@ import { AGENTS_AGENT_GET, AGENTS_AGENT_CATALOGUE } from '@intafaced/contracts/a
 import { type ProcedureOutput } from '@intafaced/contracts/procedure';
 import { dateTimeFormatter } from '@intafaced/i18n/display';
 
-const KINDS: readonly (AgentKind | 'all')[] = ['all', 'session', 'room', 'staff', 'unwired'];
+type CatalogueKind = Exclude<AgentKind, 'staff'> | 'all';
+const KINDS: readonly CatalogueKind[] = ['all', 'session', 'room', 'unwired'];
 const SORTS: readonly CatalogueSort[] = ['catalogue', 'name'];
 
 function capAsset(guardrail: Guardrail, routes: readonly ProcedureOutput<typeof AGENTS_ROUTES_LIST>[number][]): string | null {
@@ -47,18 +47,24 @@ function capAsset(guardrail: Guardrail, routes: readonly ProcedureOutput<typeof 
 
 export function AgentsCatalogue({
   log,
-  reload,
+  compareAsked,
+  onCompareClosed,
   onSession,
   onCoach,
+  onChain,
 }: {
   log: Resource<ActionRow[]>;
-  reload: () => void;
+  compareAsked: boolean;
+  onCompareClosed: () => void;
   onSession: (agentId: string) => void;
   onCoach: () => void;
+  onChain: () => void;
 }) {
-  const { Copy, t } = agentsCatalogueCopy.useCopy();
+  const { t } = agentsCatalogueCopy.useCopy();
+  const home = agentsHomeCopy.useCopy();
+  const [finding, setFinding] = useState(false);
   const [query, setQuery] = useState('');
-  const [kind, setKind] = useState<AgentKind | 'all'>('all');
+  const [kind, setKind] = useState<CatalogueKind>('all');
   const [sort, setSort] = useState<CatalogueSort>('catalogue');
   const [selected, setSelected] = useState<string | null>(null);
   const [comparing, setComparing] = useState<string[]>([]);
@@ -67,214 +73,172 @@ export function AgentsCatalogue({
   const stored = useResource((signal) => api.call(AGENTS_AGENT_CATALOGUE, undefined, { signal }), 'agent-catalogue');
   const rows = stored.resource.status === 'ready' ? stored.resource.data : [];
   const catalogue = catalogueFromStored(rows);
+  const metered = catalogue.filter((agent) => agent.kind === 'session').map((agent) => agent.id);
+  const caps = useResource(
+    async (signal) => {
+      if (metered.length === 0) return { ok: true as const, data: {} };
+      const [routes, ...guards] = await Promise.all([
+        api.call(AGENTS_ROUTES_LIST, undefined, { signal }),
+        ...metered.map((agentId) => api.call(AGENTS_AGENT_GET, { agentId }, { signal })),
+      ]);
+      const words: Record<string, string> = {};
+      for (const [index, guard] of guards.entries())
+        if (routes!.ok && guard.ok && guard.data) words[metered[index]!] = capWords(guard.data, routes!.data);
+      return { ok: true as const, data: words };
+    },
+    `agent-caps:${metered.join(',')}`,
+  );
   const known = (id: string) => AGENT_CATALOGUE.some((agent) => agent.id === id);
   const row = (id: string) => rows.find((r) => r.agentId === id);
   const label = (id: string) => (known(id) ? t(`name_${id}` as 'name_navigator') : (row(id)?.name ?? id));
   const about = (id: string) => (known(id) ? t(`about_${id}` as 'about_navigator') : (row(id)?.purpose ?? null));
+  const line = (id: string) => (known(id) ? t(`line_${id}` as 'line_navigator') : about(id));
   const shown = sortCatalogue(filterCatalogue(catalogue, { query, kind }, label), sort, label);
   const chosen = catalogue.find((agent) => agent.id === selected) ?? null;
-  const enabled = (agent: CatalogueAgent) => agentEnabled(agent, rows);
-  return (
-    <div className="lt-stack">
-      <Section className="lt-region" title={t('catalogueTitle')}>
-        <p className="lt-muted">
-          <Copy k="catalogueIntro" />
-        </p>
-        <div className="lt-toolbar">
-          <Field label={t('search')} value={query} maxLength={64} onChange={(event) => setQuery(event.target.value)} />
-          <Select
-            label={t('kindFilter')}
-            value={kind}
-            onChange={(value) => setKind(value as AgentKind | 'all')}
-            options={KINDS.map((value) => ({ value, label: value === 'all' ? t('kindAll') : t(`kind_${value}`) }))}
-          />
-          <Select
-            label={t('sort')}
-            value={sort}
-            onChange={(value) => setSort(value as CatalogueSort)}
-            options={SORTS.map((value) => ({ value, label: t(`sort_${value}`) }))}
-          />
-        </div>
-        {stored.resource.status === 'loading' ? <Waiting /> : null}
-        {stored.resource.status === 'ready' && catalogue.length === 0 ? <EmptyNote title={t('catalogueEmpty')} /> : null}
-        <div className="lt-grid">
-          {shown.map((agent) => {
-            const usable = enabled(agent);
-            const parked = agent.kind === 'unwired' || agent.kind === 'staff';
-            return (
-              <article key={agent.id} className="lt-region" aria-current={selected === agent.id}>
-                <Text as="h3" variant="label">
-                  {label(agent.id)}
-                </Text>
-                <Tag tone={agent.kind === 'session' ? 'accent' : 'neutral'}>{t(`kind_${agent.kind}`)}</Tag>
-                <Tag tone={usable ? 'accent' : 'neutral'}>
-                  <span data-testid="agent-status">{usable ? t('enabled') : t('disabled')}</span>
-                </Tag>
-                {about(agent.id) ? <p>{about(agent.id)}</p> : null}
-                <div className="lt-actions">
-                  <Button tone="secondary" aria-pressed={selected === agent.id} onClick={() => setSelected(agent.id)}>
-                    <Copy k="open" />
-                  </Button>
-                  {agent.kind === 'session' ? (
-                    <Checkbox
-                      checked={comparing.includes(agent.id)}
-                      onCheckedChange={(checked) => {
-                        setComparing((ids) => (checked ? [...ids, agent.id] : ids.filter((id) => id !== agent.id)));
-                        if (!checked) setCompared((ids) => ids && ids.filter((id) => id !== agent.id));
-                      }}
-                    >
-                      <Copy k="compare" />
-                    </Checkbox>
-                  ) : null}
-                  {agent.kind === 'session' ? (
-                    <Button tone="primary" disabled={!usable} onClick={() => onSession(agent.id)}>
-                      <Copy k="openSession" />
-                    </Button>
-                  ) : agent.tab === 'Coach' ? (
-                    <Button tone="primary" onClick={onCoach}>
-                      <Copy k="openCoach" />
-                    </Button>
-                  ) : agent.href ? (
-                    <a className="lt-button lt-button-secondary" href={agent.href}>
-                      <Copy k="openRoom" />
-                    </a>
-                  ) : parked ? (
-                    <Button tone="primary" disabled aria-describedby={`agent-blocker-${agent.id}`}>
-                      <Copy k="openSession" />
-                    </Button>
-                  ) : null}
-                </div>
-                {parked ? (
-                  <p className="lt-muted" role="note" id={`agent-blocker-${agent.id}`}>
-                    <Copy k={agent.kind === 'unwired' ? 'blocker_unwired' : 'blocker_staff'} />
-                  </p>
-                ) : null}
-              </article>
-            );
-          })}
-        </div>
-        {stored.resource.status === 'failed' ? (
-          <Read resource={stored.resource} retry={stored.reload}>
-            {() => null}
-          </Read>
-        ) : null}
-        <Button tone="secondary" disabled={comparing.length < 2} onClick={() => setCompared([...comparing])}>
-          {comparing.length < 2 ? t('compareNone') : t('compareCount', { count: String(comparing.length) })}
-        </Button>
-      </Section>
-      {compared ? <CompareAgents ids={compared} label={label} /> : null}
-      <Section className="lt-region" title={t('detailTitle')}>
-        {chosen ? (
-          <AgentDetail agent={chosen} name={label(chosen.id)} about={about(chosen.id)} onSession={onSession} />
-        ) : (
-          <p className="lt-muted">{t('pickAgent')}</p>
-        )}
-      </Section>
-      <MadeAgents />
-      <MyAgents log={log} reload={reload} />
-    </div>
-  );
-}
-
-function AgentDetail({
-  agent,
-  name,
-  about,
-  onSession,
-}: {
-  agent: CatalogueAgent;
-  name: string;
-  about: string | null;
-  onSession: (agentId: string) => void;
-}) {
-  const api = useApi();
-  const { Copy, t } = agentsCatalogueCopy.useCopy();
-  const guardrail = useResource(
-    (signal) =>
-      agent.kind === 'session'
-        ? api.call(AGENTS_AGENT_GET, { agentId: agent.id }, { signal })
-        : Promise.resolve({ ok: true as const, data: null }),
-    `agent-detail:${agent.id}`,
-  );
+  const pair = [...comparing, ...metered.filter((id) => !comparing.includes(id))].slice(0, Math.max(2, comparing.length));
+  const opened = compared ?? (compareAsked && pair.length > 1 ? pair : null);
+  const terms = (agent: CatalogueAgent): string => {
+    if (agent.kind === 'room') return home.t('insideRoom');
+    if (agent.kind === 'staff') return home.t('staffOnly');
+    if (agent.kind === 'unwired') return home.t('notConnected');
+    if (caps.resource.status === 'loading') return home.t('reading');
+    return (caps.resource.status === 'ready' && caps.resource.data[agent.id]) || '—';
+  };
   return (
     <>
-      <Text as="h3" variant="label">
-        {name}
-      </Text>
-      {about ? <p>{about}</p> : null}
-      {agent.kind === 'unwired' || agent.kind === 'staff' ? (
-        <p className="lt-muted" role="note">
-          <Copy k={agent.kind === 'unwired' ? 'blocker_unwired' : 'blocker_staff'} />
-        </p>
-      ) : null}
-      {agent.kind === 'session' ? (
-        <Read resource={guardrail.resource} retry={guardrail.reload} empty={t('notRegistered')}>
-          {(g) =>
-            g ? (
-              <>
-                <Details
-                  items={[
-                    [t('state'), g.enabled ? t('enabled') : t('disabled')],
-                    [t('version'), g.version],
-                    [t('actions'), g.limits.maxActionsPerSession],
-                    [t('tokens'), g.limits.maxOutputTokensPerCall],
-                    [t('spendCap'), g.limits.maxSpendPerSession ? displayAmount(g.limits.maxSpendPerSession) : t('noCap')],
-                    [t('tasks'), g.limits.allowedTasks.join(', ') || t('none')],
-                    [t('modules'), g.limits.allowedModules.join(', ') || t('none')],
-                  ]}
-                />
-                <Details items={[[t('permissionMode'), modeWords(g.capacityMode)]]} />
-                <p>
-                  <Copy k="actsAsYou" />
+      <Panel
+        title={t('catalogueTitle')}
+        count={catalogue.length || undefined}
+        action={<span className="app-label app-t2 app-only-l">{home.t('catalogueAside')}</span>}
+      >
+        <div className="app-agentsort">
+          <ChipGroup<CatalogueKind>
+            scroll
+            label={t('kindFilter')}
+            options={KINDS.map((id) => ({ id, label: id === 'all' ? t('kindAll') : t(`kind_${id}`) }))}
+            chosen={kind}
+            onChoose={setKind}
+          />
+          <IconKey icon="search" label={home.t('find')} pressed={finding} onPress={() => setFinding(!finding)} />
+        </div>
+        {finding ? (
+          <div className="app-agentfilters">
+            <TextField label={t('search')} value={query} maxLength={64} onChange={(event) => setQuery(event.target.value)} />
+            <ChooseField
+              label={t('sort')}
+              value={sort}
+              onChange={(value) => setSort(value as CatalogueSort)}
+              options={SORTS.map((value) => ({ value, label: t(`sort_${value}`) }))}
+            />
+          </div>
+        ) : null}
+        <AppRead resource={stored.resource} retry={stored.reload} rows={5}>
+          {() => (catalogue.length === 0 ? <Note name={t('catalogueEmpty')} /> : null)}
+        </AppRead>
+        {shown.map((agent) => {
+          const usable = agentEnabled(agent, rows);
+          const words = line(agent.id);
+          return (
+            <article key={agent.id} className="app-agentrow">
+              <span className="app-agentrow__tick">
+                {agent.kind === 'session' ? (
+                  <Tick
+                    label={home.t('compareAgent', { name: label(agent.id) })}
+                    checked={comparing.includes(agent.id)}
+                    onChange={(checked) => setComparing((ids) => (checked ? [...ids, agent.id] : ids.filter((id) => id !== agent.id)))}
+                  />
+                ) : null}
+              </span>
+              <span className="app-row__lead">
+                <Icon name={AGENT_ICON[agent.id] ?? 'agent'} small />
+              </span>
+              <div className="app-agentrow__main">
+                <div className="app-agentrow__name">
+                  <h3 className="app-row__name">{label(agent.id)}</h3>
+                  <span className="app-only-l">
+                    <Tag>{t(`kind_${agent.kind}`)}</Tag>
+                  </span>
+                </div>
+                <p className="app-row__sub">
+                  <span className="app-only-p">{t(`kind_${agent.kind}`)} · </span>
+                  {words}
                 </p>
-                <ScrollTable
-                  headers={[t('toolName'), t('toolAccess'), t('toolApproval'), t('toolInputs'), t('toolOutputs'), t('toolRefusals')]}
-                  label={t('tools')}
-                >
-                  {g.tools.map((tool) => (
-                    <tr key={tool.name}>
-                      <td>{tool.name}</td>
-                      <td>{tool.mode}</td>
-                      <td>{tool.requiresApproval ? t('approvalRequired') : t('approvalNone')}</td>
-                      <td>{tool.shape ? <ShapeFields fields={tool.shape.input} /> : t('shapeUnpublished')}</td>
-                      <td>{tool.shape ? <ShapeFields fields={tool.shape.output} /> : t('shapeUnpublished')}</td>
-                      <td>
-                        <ul>
-                          {tool.refusals.map((code) => (
-                            <li key={code}>{refusalWords(code)}</li>
-                          ))}
-                        </ul>
-                      </td>
-                    </tr>
-                  ))}
-                </ScrollTable>
-                <p className="lt-muted">
-                  <Copy k="costOpenNotice" />
-                </p>
-                <Button tone="primary" disabled={!g.enabled} onClick={() => onSession(agent.id)}>
-                  <Copy k="openSession" />
-                </Button>
-              </>
-            ) : null
-          }
-        </Read>
+              </div>
+              <span className="app-agentrow__end">
+                <span className={usable ? 'app-row__value app-only-l' : 'app-row__value app-t2 app-only-l'}>{terms(agent)}</span>
+                <span className="app-row__note app-t2" data-testid="agent-status">
+                  {usable ? t('enabled') : t('disabled')}
+                </span>
+              </span>
+              <PressKey pressed={selected === agent.id} onPress={() => setSelected(agent.id)}>
+                {t('open')}
+              </PressKey>
+            </article>
+          );
+        })}
+        <div className="app-agentcompare">
+          <span className="app-label app-t2">
+            {comparing.length < 2 ? home.t('pickTwo') : home.t('picked', { count: String(comparing.length) })}
+          </span>
+          {comparing.length < 2 ? null : (
+            <PressKey onPress={() => setCompared([...comparing])}>{t('compareCount', { count: String(comparing.length) })}</PressKey>
+          )}
+        </div>
+      </Panel>
+      {opened ? (
+        <AgentSheet
+          title={home.t('compareSheet', { count: String(opened.length) })}
+          onClose={() => {
+            setCompared(null);
+            onCompareClosed();
+          }}
+        >
+          <CompareAgents ids={opened} label={label} />
+          <p className="app-label app-t3">{home.t('compareActs')}</p>
+        </AgentSheet>
       ) : null}
-      {agent.id === 'navigator' ? <NavigatorOnChain /> : null}
+      {chosen ? (
+        <DetailSheet
+          key={chosen.id}
+          agent={chosen}
+          name={label(chosen.id)}
+          about={about(chosen.id)}
+          icon={AGENT_ICON[chosen.id] ?? 'agent'}
+          log={log}
+          capWords={capWords}
+          modeWords={modeWords}
+          refusalWords={refusalWords}
+          onSession={onSession}
+          onCoach={onCoach}
+          onChain={onChain}
+          onClose={() => setSelected(null)}
+        />
+      ) : null}
     </>
   );
 }
 
-function ShapeFields({ fields }: { fields: Readonly<Record<string, string>> }) {
-  return (
-    <ul>
-      {Object.entries(fields).map(([field, type]) => (
-        <li key={field}>
-          {field}: {type}
-        </li>
-      ))}
-    </ul>
-  );
+function capWords(g: Guardrail, routes: readonly ProcedureOutput<typeof AGENTS_ROUTES_LIST>[number][]): string {
+  const cap = g.limits.maxSpendPerSession;
+  if (!cap) return agentsHomeCopy.t('capUnset');
+  const asset = capAsset(g, routes);
+  return asset
+    ? agentsHomeCopy.t('capLine', { amount: displayAmount(cap, 2), asset })
+    : agentsCatalogueCopy.t('capNoAsset', { amount: displayAmount(cap) });
 }
+
+const AGENT_ICON: Readonly<Record<string, IconName>> = {
+  navigator: 'compass',
+  support: 'help',
+  scanner: 'pulse',
+  merchant: 'pay',
+  'copy-intel': 'people',
+  coach: 'book',
+  launch: 'lock',
+  growth: 'mail',
+  portfolio: 'scale',
+  'risk-compliance': 'shield',
+};
 
 const MODES = ['research_only', 'read_only', 'draft_preview', 'confirm_each', 'bounded_autonomous'] as const;
 function modeWords(mode: string | null): string {
@@ -342,6 +306,7 @@ export function coachReasonWords(
 function CompareAgents({ ids, label }: { ids: readonly string[]; label: (id: string) => string }) {
   const api = useApi();
   const { t } = agentsCatalogueCopy.useCopy();
+  const home = agentsHomeCopy.useCopy();
   const both = useResource(
     async (signal) => {
       const [routes, ...guards] = await Promise.all([
@@ -360,12 +325,13 @@ function CompareAgents({ ids, label }: { ids: readonly string[]; label: (id: str
   );
   const list = (values: readonly string[]) => (values.length ? values.join(', ') : t('none'));
   return (
-    <Section className="lt-region" title={t('compareTitle')}>
-      <Read resource={both.resource} retry={both.reload}>
+    <div className="app-box">
+      <AppRead resource={both.resource} retry={both.reload}>
         {({ routes, rows }) => (
-          <ScrollTable headers={['', ...rows.map((row) => label(row.id))]} label={t('compareTitle')}>
+          <WordTable pair headers={['', ...rows.map((row) => label(row.id))]} label={t('compareTitle')}>
             {(
               [
+                [home.t('howUsed'), () => t('kind_session')],
                 [t('tools'), (g: Guardrail) => list(g.tools.map((tool) => tool.name))],
                 [t('compareModes'), (g: Guardrail) => list([...new Set(g.tools.map((tool) => tool.mode))])],
                 [
@@ -379,6 +345,7 @@ function CompareAgents({ ids, label }: { ids: readonly string[]; label: (id: str
                       : t('capNoAsset', { amount: displayAmount(cap) });
                   },
                 ],
+                [home.t('rate'), (g: Guardrail) => list(rateLines(home.t, t('rateBlank'), g, routes).map((line) => String(line.value)))],
                 [t('tasks'), (g: Guardrail) => list(g.limits.allowedTasks)],
                 [t('eligibility'), (g: Guardrail) => eligibilityWords(g.eligibility)],
               ] as const
@@ -390,10 +357,10 @@ function CompareAgents({ ids, label }: { ids: readonly string[]; label: (id: str
                 ))}
               </tr>
             ))}
-          </ScrollTable>
+          </WordTable>
         )}
-      </Read>
-    </Section>
+      </AppRead>
+    </div>
   );
 }
 
@@ -408,23 +375,22 @@ function eligibilityWords(eligibility: Eligibility | undefined): string {
   return t('notEligiblePlan', { plans: eligibility.plans.join(', '), plan: plan(eligibility.yourPlan) });
 }
 
-function MyAgents({ log, reload }: { log: Resource<ActionRow[]>; reload: () => void }) {
+export function MyAgents({ log, reload }: { log: Resource<ActionRow[]>; reload: () => void }) {
   const { Copy, t } = agentsCatalogueCopy.useCopy();
   const preferences = usePreferences();
   const [exported, setExported] = useState<'done' | 'fail' | 'none' | null>(null);
   const when = (at: string) => dateTimeFormatter({ dateStyle: 'medium', timeStyle: 'short' }, preferences.language).format(new Date(at));
   return (
-    <Section className="lt-region" title={t('mineTitle')}>
-      <p className="lt-muted">
+    <Panel title={t('mineTitle')}>
+      <PLine>
         <Copy k="mineIntro" />
-      </p>
-      {log.status === 'loading' ? <Waiting /> : null}
-      <Read resource={log} retry={reload} empty={t('mineEmpty')}>
+      </PLine>
+      <AppRead resource={log} retry={reload} empty={t('mineEmpty')}>
         {(rows) => {
           const use = agentUse(rows);
           return (
             <>
-              <ScrollTable
+              <WordTable
                 headers={[t('colAgent'), t('colSessions'), t('colActions'), t('colOutcomes'), t('colSpend'), t('colLast')]}
                 label={t('mineTitle')}
               >
@@ -440,28 +406,29 @@ function MyAgents({ log, reload }: { log: Resource<ActionRow[]>; reload: () => v
                     <td>{when(row.lastUsed)}</td>
                   </tr>
                 ))}
-              </ScrollTable>
-              <p className="lt-muted">
+              </WordTable>
+              <PLine top ruled>
                 <Copy k="spendNote" />
-              </p>
-              <Button
-                tone="secondary"
-                onClick={() => {
-                  if (!rows.length) return setExported('none');
-                  setExported(downloadCsv('agent-action-log.csv', toCsv(ACTION_LOG_HEADER, actionLogRows(rows))) ? 'done' : 'fail');
-                }}
-              >
-                <Copy k="exportLog" />
-              </Button>
+              </PLine>
+              <PFoot bare>
+                <PressKey
+                  onPress={() => {
+                    if (!rows.length) return setExported('none');
+                    setExported(downloadCsv('agent-action-log.csv', toCsv(ACTION_LOG_HEADER, actionLogRows(rows))) ? 'done' : 'fail');
+                  }}
+                >
+                  <Copy k="exportLog" />
+                </PressKey>
+              </PFoot>
               {exported ? (
-                <p role="status">
+                <p className="app-pline" role="status">
                   <Copy k={exported === 'done' ? 'exportDone' : exported === 'fail' ? 'exportFail' : 'exportNone'} />
                 </p>
               ) : null}
             </>
           );
         }}
-      </Read>
-    </Section>
+      </AppRead>
+    </Panel>
   );
 }

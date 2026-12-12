@@ -28,9 +28,18 @@ export function followRelationshipState(follow: CopyFollow): CopyRelationshipSta
   return follow.relationshipState ?? 'ACTIVE';
 }
 
+const HOLDS_LEADER: Readonly<Record<CopyRelationshipState, boolean>> = {
+  ACTIVE: true,
+  PAUSED: true,
+  STOPPING: false,
+  CLOSE_ONLY: false,
+  DETACHED: false,
+};
+
+export const STATES_HOLDING_LEADER = COPY_RELATIONSHIP_STATES.filter((state) => HOLDS_LEADER[state]);
+
 export function copyFollowHoldsLeader(follow: CopyFollow): boolean {
-  const state = followRelationshipState(follow);
-  return state === 'ACTIVE' || state === 'PAUSED';
+  return HOLDS_LEADER[followRelationshipState(follow)];
 }
 
 export function copyNewIntentFenced(state: CopyRelationshipState): boolean {

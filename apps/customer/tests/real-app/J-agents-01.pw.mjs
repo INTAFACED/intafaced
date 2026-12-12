@@ -1,6 +1,6 @@
 // World: restart
 import { test, expect } from './journey.mjs';
-import { UNBUILT, agentCard, agentSection, launchAgentsRun, openAgents, openNavigatorSession, tableIn } from './agents.mjs';
+import { UNBUILT, agentCard, agentDetails, agentSection, launchAgentsRun, openAgents, openNavigatorSession, tableIn } from './agents.mjs';
 import { signIn } from './desk.mjs';
 import { randomBytes } from 'node:crypto';
 import { existsSync, rmSync, writeFileSync } from 'node:fs';
@@ -32,6 +32,9 @@ import { STACK_PORTS } from '../../../../tooling/scripts/local-test-facts.mjs';
 // console's ledger lookup. The partner's figures are its own book, read straight from the TEST partner bank on loopback
 // through the outside record read (venue.mjs venueRecord and venueBalance; svc-bank partner/test-partner-record.ts),
 // never through the person's bank API: every step checks there what moved at the partner, and only #6 moves anything.
+// #1 to #4 press the drawn room's controls (`project-state decision PR #4818`). What the old ones protected is still held
+// here: search, sort and kind filter the same stored cards; the open button, its blocker and the tools table are in the
+// agent's Details, with the same assertions.
 // #1's empty state is seen last in this file, on the stack's empty-catalogue profile (`LOCAL_STACK_AGENTS_CATALOGUE=off`:
 // svc-agents on a database of its own with no agent stored; tooling/scripts/local-stack-services/agents.mjs), and
 // svc-agents is put back on the stack's database after. Not checkable on this stack: #2's ineligible agent (the TEST
@@ -253,6 +256,8 @@ test(`${J} #1 opens Agents: the catalogue from the stored list with filters, sor
   const shownNames = async () =>
     (await main(page).getByRole('article').getByRole('heading', { level: 3 }).allInnerTexts()).sort((x, y) => x.localeCompare(y));
   // Search narrows the stored cards to the ones whose name matches, and clearing it brings every one back.
+  // The drawn catalogue keeps search and sort behind its search key.
+  await main(page).getByRole('button', { name: 'Search and sort', exact: true }).click(UNBUILT);
   const search = main(page).getByRole('textbox', { name: 'Search agents' });
   await search.fill('nav');
   await expect.poll(shownNames).toEqual(storedNames.filter((name) => /nav/i.test(name)));
@@ -263,13 +268,15 @@ test(`${J} #1 opens Agents: the catalogue from the stored list with filters, sor
   // filter shows only them.
   const SESSION = ['Navigator', 'Support helper', 'Market scanner', 'Merchant watcher', 'Copy intelligence'];
   const ROOM = ['Curriculum coach', 'Launch check', 'Growth drafts'];
-  const kind = main(page).getByRole('combobox', { name: 'How it is used' });
-  await kind.selectOption({ label: 'Metered session' });
+  // The drawn filter is a row of chips; it narrows the same stored cards.
+  const kind = main(page).getByRole('group', { name: 'How it is used' });
+  await kind.getByRole('button', { name: 'Metered session', exact: true }).click();
   await expect.poll(shownNames).toEqual(storedNames.filter((name) => SESSION.includes(name)));
-  await kind.selectOption({ label: 'Inside a room' });
+  await kind.getByRole('button', { name: 'Inside a room', exact: true }).click();
   await expect.poll(shownNames).toEqual(storedNames.filter((name) => ROOM.includes(name)));
   expect(await shownNames(), 'the stack stores at least one room agent').not.toEqual([]);
-  await kind.selectOption({ label: 'All' });
+  await kind.getByRole('button', { name: 'All', exact: true }).click();
+  await expect.poll(shownNames).toEqual(storedNames);
 
   const sort = main(page).getByRole('combobox', { name: 'Sort' });
   await expect(sort).toBeVisible(UNBUILT);
@@ -283,11 +290,13 @@ test(`${J} #1 opens Agents: the catalogue from the stored list with filters, sor
   const portfolio = agentCard(page, 'Portfolio planner');
   await expect(portfolio).toBeVisible();
   await expect(portfolio.getByTestId('agent-status')).toHaveText('Disabled');
-  const openPortfolio = portfolio.getByRole('button', { name: 'Open a session' });
+  // The drawn row has one key, Details; the open button and its blocker are in there.
+  const parked = await agentDetails(page, 'Portfolio planner');
+  const openPortfolio = parked.getByRole('button', { name: 'Open a session' });
   await expect(openPortfolio).toBeDisabled();
-  // Parked means visible with the real blocker named, on the card and as the button's description.
+  // Parked means visible with the real blocker named, beside the button and as its description.
   const blocker = 'No session can be opened: this agent’s data source is not connected, so it cannot plan or place anything.';
-  await expect(portfolio.getByRole('note')).toHaveText(blocker);
+  await expect(parked.getByRole('note')).toHaveText(blocker);
   await expect(openPortfolio).toHaveAccessibleDescription(blocker);
   // Browsing the catalogue moves nothing at the partner, as its own book says.
   expect(await partnerBook()).toEqual(partnerBefore);
@@ -434,9 +443,13 @@ test(`${J} #3 opens an agent's detail page: tools with inputs, outputs and refus
   const partnerBefore = await partnerBook();
   await openAgents(page, agents);
   // The detail page reads Navigator's stored guardrail; its own answer is what the page must show.
-  const read = page.waitForResponse((r) => r.url().includes('/api/agents/trpc/agent.get'));
-  await agentCard(page, 'Navigator').getByRole('button', { name: 'Details' }).click();
+  const read = page.waitForResponse(
+    (r) => r.url().includes('/api/agents/trpc/agent.get') && decodeURIComponent(r.url()).includes('"agentId":"navigator"'),
+  );
+  const details = await agentDetails(page, 'Navigator');
   const stored = await (await read).json();
+  // The drawn sheet lists each tool in one line; its inputs, outputs and refusals open below.
+  await details.getByRole('button', { name: 'Inputs, outputs and refusals', exact: true }).click(UNBUILT);
   const tools = tableIn(main(page), 'Tools');
   await expect(tools.getByRole('row').filter({ hasText: 'trade.quote' })).toBeVisible();
   for (const header of ['Inputs', 'Outputs', 'Refusals'])
@@ -493,7 +506,7 @@ test(`${J} #4 reads the rate card and asks for an estimate: the published rate, 
 }) => {
   const partnerBefore = await partnerBook();
   await openAgents(page, agents);
-  await agentCard(page, 'Navigator').getByRole('button', { name: 'Open a session' }).click();
+  await (await agentDetails(page, 'Navigator')).getByRole('button', { name: 'Open a session' }).click();
   const rates = tableIn(main(page), 'Published engine routing prices');
   // The rate row is the service's published route, cell for cell, as routes.list answers it now.
   const routes = await agentsCall('routes.list', undefined, 'GET');
