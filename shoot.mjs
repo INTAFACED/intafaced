@@ -137,6 +137,7 @@ for (const size of [1440, 390]) {
     await settle(page);
     await shot(page, 'offer-blank-' + size);
     await sheet.getByTestId('take-fiat-amount').fill('1000000');
+    await sheet.getByTestId('take-fiat-amount').evaluate((box) => box.blur());
     await page.waitForTimeout(900);
     await settle(page);
     await shot(page, 'offer-' + size);
