@@ -1,5 +1,19 @@
 import type { ReactNode } from 'react';
-import { ChipGroup, Coin, Door, Icon, Key, OnlyOn, PanelLink, Row, SheetFootEnd, StatusWord, UnitField, What } from '@intafaced/ui/app';
+import {
+  ChipGroup,
+  Coin,
+  Door,
+  Icon,
+  Key,
+  OnlyOn,
+  PanelLink,
+  Row,
+  SheetFootEnd,
+  StatusWord,
+  TextKey,
+  UnitField,
+  What,
+} from '@intafaced/ui/app';
 import { marketName, num } from '../../../../data';
 import { formatAmount } from '../../../../shared/money';
 import { useMediaQuery } from '../../../../shared/outside';
@@ -128,7 +142,6 @@ const protectionWords = (trade: Trade, t: TradeCopy): string => {
     : t(trade.side === 'buy' ? 'Protection buy' : 'Protection sell', { price: num.exactPrice(bound) });
 };
 
-/** The sheet's foot: the figure and the one key, or the way in when there is nothing to spend. */
 function Foot({
   trade,
   t,
@@ -367,9 +380,9 @@ export function useConvertForm(trade: Trade, open: OpenStep, onDeposit: () => vo
     note: (
       <>
         {t('Amount to convert')} ·{' '}
-        <button type="button" className="app-tradesheet__limit" data-testid="cvt-limit-words" onClick={() => open('desk')}>
+        <TextKey quiet testId="cvt-limit-words" onPress={() => open('desk')}>
           {cap ? t('Limit per conversion', { amount: num.exact(cap.amount), asset: cap.asset }) : t('Limit not set')}
-        </button>
+        </TextKey>
       </>
     ),
   });

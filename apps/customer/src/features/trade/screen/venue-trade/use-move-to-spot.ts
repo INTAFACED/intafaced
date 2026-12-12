@@ -15,13 +15,11 @@ export type MoveToSpot = {
 
 type Mode = ReturnType<typeof useAccountMode>;
 
-/** Free USDC on the futures side, when the account keeps the two sides apart. */
 export const futuresFree = (mode: Mode, balances: readonly VenueBalance[] | null): string | null =>
   mode.state === 'known' && mode.read.mode === 'standard'
     ? ((mode.read.perps ? freeOf(mode.read.perps, PAY) : freeOf(balances, PERP_CASH)) ?? '0')
     : null;
 
-/** The person's free USDC on the futures side of the same venue account, and the one signed move that brings it to spot. */
 export function useMoveToSpot(
   owner: string,
   balances: readonly VenueBalance[] | null,

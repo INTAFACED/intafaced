@@ -16,11 +16,12 @@ import {
   StatusWord,
   Table,
   TableMark,
+  TextKey,
 } from '@intafaced/ui/app';
 import { marketName, num, useVenueTickers } from '../../../../data';
 import { usePolled } from '../../../protocol';
 import { useAccountMode } from '../../account/AccountMode';
-import { keys, type VenueOrder, type VenueUp } from '../../venue-api';
+import { keys, type VenueBalance, type VenueOrder, type VenueUp } from '../../venue-api';
 import type { Conversion, ConvertPair } from '../../venue-convert-api';
 import { heldKeys, orderPrice, useVenueAccount, useVenueActions, useVenueApi, word, type ActionResult } from '../../venue/VenueKit';
 import { venueCopy } from '../../venue/venue-copy';
@@ -62,7 +63,7 @@ export function NothingYet({ onOpen }: { onOpen: () => void }) {
       </Col>
       <Col>
         <Panel label={t('Your orders')} testId="trade-empty">
-          <Note center disc="trade" name={t('No orders yet')} sub={t('Orders show here')} keys={<OpenKey onOpen={onOpen} />} />
+          <Note center disc="trade" name={t('No orders')} sub={t('Orders show here')} keys={<OpenKey onOpen={onOpen} />} />
         </Panel>
       </Col>
     </>
@@ -79,7 +80,6 @@ function OpenKey({ onOpen }: { onOpen: () => void }) {
   );
 }
 
-/** The page behind the sheet: the lists a trade lands in, so closing the sheet leaves a real screen. */
 export function TradePage({
   owner,
   status,
@@ -352,15 +352,13 @@ function CancelKey({
   const id = order.venueClientOrderId;
   if (!id) return null;
   return (
-    <button
-      type="button"
-      className="app-link"
+    <TextKey
       disabled={cancel.busy !== null}
-      aria-label={t('Cancel named', { side: order.side === 'buy' ? t('Buy') : t('Sell'), market: marketName(order.symbol) })}
-      onClick={() => cancel.press(order.symbol, id)}
+      label={t('Cancel named', { side: order.side === 'buy' ? t('Buy') : t('Sell'), market: marketName(order.symbol) })}
+      onPress={() => cancel.press(order.symbol, id)}
     >
       {cancel.busy === id ? t('Cancelling') : label}
-    </button>
+    </TextKey>
   );
 }
 
@@ -370,9 +368,7 @@ function Prices({
   onOpen,
 }: {
   pairs: readonly ConvertPair[];
-  balances: ReturnType<typeof useVenueAccount>['balances']['data'] extends infer D
-    ? (D extends { value: infer V } ? V : never) | null
-    : never;
+  balances: readonly VenueBalance[] | null;
   onOpen: (coin: string) => void;
 }) {
   const { t } = venueTradeCopy.useCopy();
@@ -423,11 +419,7 @@ function Prices({
                   {balances === null ? '—' : held === null || units(held) === 0n ? t('None') : `${num.coin(held)} ${marketName(base)}`}
                 </span>
               ),
-              go: (
-                <button type="button" className="app-link" onClick={() => onOpen(base)}>
-                  {t('Buy or sell')}
-                </button>
-              ),
+              go: <TextKey onPress={() => onOpen(base)}>{t('Buy or sell')}</TextKey>,
             },
           };
         })}
@@ -436,6 +428,7 @@ function Prices({
   );
 }
 
+const shownIn = (value: string, asset: string): string => `${shownAmount(value, asset)} ${marketName(asset)}`;
 const sum = (...values: (string | null | undefined)[]): string => formatAmount(values.reduce((all, v) => all + (units(v) ?? 0n), 0n));
 
 function TradingAccount({ owner, account }: { owner: string; account: ReturnType<typeof useVenueAccount> }) {
@@ -519,9 +512,7 @@ function Conversions({ read, rows }: { read: { failure: unknown; reload: () => v
                     </>
                   }
                   sub={<span data-cell="time">{time(c.filledAt ?? c.acceptedAt)}</span>}
-                  value={
-                    <span data-cell="received">{`${shownAmount(c.received.amount, c.received.asset)} ${marketName(c.received.asset)}`}</span>
-                  }
+                  value={<span data-cell="received">{shownIn(c.received.amount, c.received.asset)}</span>}
                   note={vt(`state_${c.state}` as 'state_filled')}
                   href={ACTIVITY_HREF}
                 />

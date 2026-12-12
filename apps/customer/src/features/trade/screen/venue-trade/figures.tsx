@@ -1,12 +1,12 @@
-import { useEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import { Amount, Icon, IconKey, ShortAddress } from '@intafaced/ui/app';
 import { marketName, num } from '../../../../data';
+import { useLifetime } from '../../../../shared/lifetime';
 import { usePreferences } from '../../../../shared/preferences';
 import { stamp } from '../../../../shared/time';
 import { coinNameOf, venueTradeCopy } from './copy';
 import { PAY, placesOf } from './math';
 
-/** An amount kept to its last digit: a review, a receipt and an order never round. */
 export const inUnit = (value: string, asset: string): string =>
   `${asset === PAY ? num.exactPrice(value) : num.exact(value)} ${marketName(asset)}`;
 
@@ -34,12 +34,11 @@ export function HeroAmount({ value, asset }: { value: string; asset: string }) {
   );
 }
 
-/** A venue order's id, shortened on screen and whole when copied. */
 export function Reference({ id }: { id: string | null }) {
   const { t } = venueTradeCopy.useCopy();
   const [copied, setCopied] = useState(false);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
-  useEffect(() => () => clearTimeout(timer.current), []);
+  useLifetime(() => clearTimeout(timer.current));
   if (!id) return <>—</>;
   const copy = async () => {
     try {

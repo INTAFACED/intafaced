@@ -42,7 +42,6 @@ export function useMadeWalletConnect(): () => Promise<void> {
   };
 }
 
-/** One model for the three tabs: a buy and a sell are conversions with USDC on one side. */
 export function useTrade({
   owner,
   status,
@@ -110,7 +109,7 @@ export function useTrade({
   const spend = !filled ? null : !byCoin ? typed : boundUnits === null ? null : roundUp(times(typed, boundUnits), SPEND_PLACES);
   const free = partner ? partner.available : freeOf(balances, from);
   const freeUnits = units(free);
-  const places = byCoin || side === 'sell' ? placesOf(pair?.lotSize ?? '1') : 2;
+  const places = byCoin || side === 'sell' ? placesOf(pair?.lotSize) : 2;
   const cap = pair?.maxPerConvert && pair.maxPerConvert.asset === from ? pair.maxPerConvert : null;
   const tooLarge = spend !== null && cap !== null && spend > parseAmount(cap.amount);
   const short = !tooLarge && spend !== null && freeUnits !== null && spend > freeUnits;
@@ -134,7 +133,7 @@ export function useTrade({
   const through = partner && spend !== null ? times(spend, parseAmount(partner.rate)) : spend;
   const guess = through === null || rateUnits <= 0n ? null : side === 'buy' ? over(through, rateUnits) : times(through, rateUnits);
   const net = quote ? netOf(quote) : null;
-  const getPlaces = side === 'buy' ? placesOf(pair?.lotSize ?? '1') : 2;
+  const getPlaces = side === 'buy' ? placesOf(pair?.lotSize) : 2;
   const getAbout = net ?? (guess === null ? null : cutTo(formatAmount(guess), getPlaces));
 
   const restart = () => {

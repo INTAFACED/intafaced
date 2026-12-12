@@ -320,7 +320,9 @@ export function useReceiptStep(trade: Trade, owner: string, onDone: () => void):
     return {
       body: (
         <div role="status" data-testid="cvt-receipt-wait">
-          <Outcome icon="clock" title={t('Reading the fill')} state={<StatusWord tone="live">{t('Checking with the venue')}</StatusWord>} />
+          <Outcome icon="clock" title={t('Reading the fill')} state={<StatusWord tone="live">{t('Checking with the venue')}</StatusWord>}>
+            {read.failure ? t('Fill unread') : undefined}
+          </Outcome>
           <Door href={ACTIVITY_HREF}>{t('Open in Activity')}</Door>
         </div>
       ),

@@ -28,7 +28,8 @@ export function cutTo(value: string, places: number): string {
   return kept ? `${whole}.${kept}` : whole;
 }
 
-export const placesOf = (step: string): number => (step.includes('.') ? step.split('.')[1]!.replace(/0+$/, '').length : 0);
+export const placesOf = (step: string | null | undefined): number =>
+  step?.includes('.') ? step.split('.')[1]!.replace(/0+$/, '').length : 0;
 export const cents = (value: string | null): string => (value === null ? '—' : num.exactPrice(cutTo(value, 2)));
 export const shownAmount = (value: string | null, asset: string): string =>
   value === null ? '—' : asset === PAY ? cents(value) : num.coin(value);
@@ -41,7 +42,6 @@ export function roundUp(value: bigint, places: number): bigint {
 export const freeOf = (balances: readonly VenueBalance[] | null | undefined, asset: string): string | null =>
   balances ? (balances.find((b) => b.asset === asset)?.free ?? '0') : null;
 
-/** The worst price an order is sent at, worked the way svc-trade works it (`marketProtectionBound`). */
 export function protectionPrice(side: 'buy' | 'sell', best: string | null, bps: number | null, tick: string): string | null {
   const price = units(best);
   if (best === null || price === null || price <= 0n || bps === null) return null;
@@ -77,7 +77,6 @@ export function inOrder(assets: readonly string[]): string[] {
   return [...assets].sort((a, b) => rank(a) - rank(b) || a.localeCompare(b));
 }
 
-/** What a priced order leaves you with: its fill, less each fee taken in the coin you receive. */
 export function netOf(q: ConvertQuote): string | null {
   if (!q.fill.known) return null;
   const amount = parseAmount(q.fill.amount);

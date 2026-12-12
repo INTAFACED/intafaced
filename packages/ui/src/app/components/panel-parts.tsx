@@ -43,6 +43,35 @@ export function PanelLink({ children, href, onPress }: { children: ReactNode; hr
   );
 }
 
+export function TextKey({
+  children,
+  onPress,
+  label,
+  disabled,
+  quiet = false,
+  testId,
+}: {
+  children: ReactNode;
+  onPress: () => void;
+  label?: string;
+  disabled?: boolean;
+  quiet?: boolean;
+  testId?: string;
+}) {
+  return (
+    <button
+      type="button"
+      className={quiet ? 'app-textkey' : 'app-link'}
+      aria-label={label}
+      disabled={disabled}
+      data-testid={testId}
+      onClick={onPress}
+    >
+      {children}
+    </button>
+  );
+}
+
 export function PFig({ children, top = false }: { children: ReactNode; top?: boolean }) {
   return <div className={top ? 'app-pfig app-pfig--top' : 'app-pfig'}>{children}</div>;
 }

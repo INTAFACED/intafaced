@@ -1198,7 +1198,7 @@ dialog.app-sheet::backdrop {
   flex-wrap: wrap;
 }
 /* the limit's words open the quote desk and the questions: words first, so they keep the line's own look */
-.app-tradesheet__limit {
+.app-textkey {
   padding: 0;
   border: 0;
   background: transparent;
@@ -1206,7 +1206,7 @@ dialog.app-sheet::backdrop {
   font: inherit;
   cursor: pointer;
 }
-.app-tradesheet__limit:hover {
+.app-textkey:hover {
   color: var(--app-text-1);
   text-decoration: underline;
 }

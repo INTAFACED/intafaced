@@ -13,7 +13,6 @@ import type { Trade } from './use-trade';
 export type PickKind = 'coin' | 'pay' | 'from' | 'to';
 const WALLET_POLL_MS = 15_000;
 
-/** The person's own wallet's USDC, read from the network the venue takes deposits on. */
 function useWalletCash(owner: string, route: VenueUp['deposit']): string | null {
   const reader = useOwnerReader(owner, route?.chainId ?? 0);
   const read = usePolled(

@@ -33,7 +33,21 @@ function usePairs() {
   return usePolled((signal) => convert.pairs(signal), 'trade-venue-pairs', PAIRS_POLL_MS);
 }
 
-/** Buy, sell and convert on the person's own trading account: one page of lists, and the one Trade sheet over it. */
+export function VenueTradeChecking({ mode }: { mode: VenueMode }) {
+  const { t } = venueTradeCopy.useCopy();
+  return (
+    <Grid>
+      <TradeHead status={null} />
+      <Col>
+        <Panel label={t('Trade')}>
+          <SheetState kind="loading" rows={4} label={t('Trade')} />
+          <VenueReconnecting mode={mode} />
+        </Panel>
+      </Col>
+    </Grid>
+  );
+}
+
 export function VenueTradeRoom({ mode, tab, asked }: { mode: Extract<VenueMode, { mode: 'on' }>; tab: TradeTab; asked: Asked }) {
   const { t } = venueTradeCopy.useCopy();
   const vt = venueConvertCopy.useCopy().t;

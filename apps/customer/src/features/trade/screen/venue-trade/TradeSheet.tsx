@@ -4,7 +4,6 @@ import { useModalDialog } from '../../../../shared/modal-dialog';
 import { useWhenSet } from '../../../../shared/outside';
 import { uiCopy } from '../../../../shared/ui-copy';
 
-/** The one Trade sheet: every step is drawn inside this dialog, so nothing ever opens over it. */
 export function TradeSheet({
   testId,
   wallet,
