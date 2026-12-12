@@ -306,7 +306,8 @@ export async function openVenueDesk(page, who, path, privateKey) {
 export function recordPerpDesk(test, venue, run, path) {
   if (venue.kind !== 'hl-testnet') return;
   test.beforeAll(async ({ browser }) => {
-    test.setTimeout(240_000);
+    test.setTimeout(300_000);
+    const began = Date.now();
     const { account } = run.read();
     const me = await api(account);
     doorOk(await me.get(`/api/v1/venue/account-history?owner=${venue.trader}&range=day`));
@@ -332,7 +333,20 @@ export function recordPerpDesk(test, venue, run, path) {
     } finally {
       await page.close();
     }
+    await venueMinutePassed(began);
   });
+}
+
+/**
+ * Live only: waits until the box's venue weight window (packages/venue-hyperliquid/src/budget.ts, 60 s) no longer holds
+ * the reads made since `sinceMs`. One desk open spends about 600 of the box's 1,050, so a step opening the desk again
+ * within that minute has its reads refused ("the box's venue weight is spent"). Nothing reads the window's state, so this
+ * waits out its length.
+ */
+export async function venueMinutePassed(sinceMs) {
+  await expect
+    .poll(() => Date.now(), { timeout: 75_000, intervals: [1_000], message: "the box's venue weight window has passed" })
+    .toBeGreaterThan(sinceMs + 61_000);
 }
 
 /**
