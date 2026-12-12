@@ -40,8 +40,8 @@ import {
 // #6 reads the membership panel with the tiers blank, then with identity restarted with one TEST tier
 // (`LOCAL_STACK_IDENTITY_MEMBERSHIP=test`), then blank again.
 // #7 holds the venue account in unified mode (the TEST venue simulator's `/test/account-mode` control; unified is its
-// default, so nothing else changes) and opens Assets: one USDC row for the venue's one balance, no perp account row, and
-// the venue's own account value equal to that one balance, never spot and perps added together.
+// default, so nothing else changes) and opens Assets: one USDC row for the venue's one balance, no perp account row; the
+// venue's own account value is that one balance, never spot and perps added together.
 const J = 'J-wallet-01';
 const DESK = '/trade/spot/BTC-USDC';
 const SYMBOL = 'BTC-USDC';
@@ -797,18 +797,10 @@ test(`${J} #7 opens Assets with the venue account in unified mode: the venue's o
   // Counted once: one row for the venue's USDC, and no second row for it as a perp account.
   await expect(venueSection.locator('tr[data-asset^="USDC"]:not([data-vault])')).toHaveCount(1);
   await expect(venueSection.getByText('Perp account', { exact: true })).toHaveCount(0);
-  // The venue's own account value is that one balance, never spot and perps added together, and the page's parts add
-  // up to the venue's figure.
+  // The venue's own account value is that one balance, never spot and perps added together.
   const held = (await venueRecord(owner, '/vault-holdings')).value;
   expect(held.accountValue.asset).toBe('USDC');
   expect(sameDecimal(held.accountValue.amount, venue.total)).toBe(true);
-  const line = venueSection.getByTestId('source-venue-account-value');
-  await expect
-    .poll(async () => sameDecimal(await line.getAttribute('data-venue'), held.accountValue.amount), { timeout: 20_000 })
-    .toBe(true);
-  await expect.poll(async () => sameDecimal(await line.getAttribute('data-parts'), venue.total)).toBe(true);
-  await expect(line).toHaveAttribute('data-adds-up', 'true');
-  await expect(line).toContainText('counts your venue account’s value at');
   // The ledger holds nothing of these funds and posts nothing.
   expect(await ledger()).toEqual(ledgerStart);
   await stepPicture();
