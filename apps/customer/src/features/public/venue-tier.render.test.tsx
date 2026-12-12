@@ -1,7 +1,8 @@
 import { renderToString } from 'react-dom/server';
 import type { VenueFeeTier, VenuePublicFees } from '@intafaced/contracts/trade-venue-door';
 import { describe, expect, it } from 'vitest';
-import { VenueFeesView, VenueTierView } from './VenueFees';
+import { OtherFees } from './FeesPanels';
+import { VenueTierView } from './VenueFees';
 
 const rate = (value: string) => ({ known: true as const, value });
 const tier = {
@@ -79,21 +80,21 @@ describe("/fees: a withdrawal's cost beside the trading fees", () => {
         test: true,
       },
     }) as VenuePublicFees;
-  const page = (data: VenuePublicFees) => renderToString(<VenueFeesView load={{ status: 'ready', data, asOf: 0 }} />);
+  const page = (data: VenuePublicFees) => renderToString(<OtherFees fees={data} />);
 
   it("the venue's fee, the network fee and the arrival time, as published", () => {
     const html = page(fees({ asset: 'USDC', fee: rate('1'), networkFee: { known: false }, arrivalSeconds: 240 }));
-    expect(html).toContain('Taking USDC out to your wallet');
-    expect(html).toContain('The venue’s withdrawal fee: 1 USDC');
-    expect(html).toContain('Network fee: not published by the venue.');
-    expect(html).toContain('Arrives in about 4 min, as the venue says.');
-    expect(html).toContain('No trading fee and no fee of ours is taken on a withdrawal.');
+    expect(html).toContain('The venue’s withdrawal fee');
+    expect(html).toContain('>1 USDC<');
+    expect(html).toMatch(/data-cell="withdrawal-network-fee" data-value="".*?Not published/);
+    expect(html).toContain('Arrives in about 4 min');
+    expect(html).toMatch(/data-cell="withdrawal-ours".*?None/);
   });
 
   it('a fee the venue does not publish reads "not published", never zero', () => {
     const html = page(fees({ asset: 'USDC', fee: { known: false }, networkFee: { known: false }, arrivalSeconds: null }));
-    expect(html).toContain('not published before you send');
-    expect(html).toContain('Arrival time: not published by the venue.');
+    expect(html).toMatch(/data-cell="withdrawal-fee" data-value="".*?Not published/);
+    expect(html).toContain('Arrival time not published by the venue');
     expect(html).not.toContain('0 USDC');
   });
 });

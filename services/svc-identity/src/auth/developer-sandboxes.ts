@@ -18,6 +18,7 @@ import { bindApiKeyIpAllowlist } from './auth-service-ip.js';
 import { guardedApiKeyAction } from './api-key-fresh-factor.js';
 import {
   assertKeyBudgetSet,
+  assertUnderCap,
   checkCreate,
   DeveloperKeyError,
   KEY_COLUMNS,
@@ -207,14 +208,6 @@ async function assertKeyNameFree(sql: Queryable, userId: string, name: string): 
   if (taken[0]) throw new DeveloperKeyError('You already have a key with this name', 'identity.key_name_taken');
 }
 
-async function assertUnderKeyCap(deps: DeveloperSandboxesDeps, userId: string, sql: Queryable): Promise<void> {
-  const cap = deps.capByTier?.get(await deps.kycTier(userId, sql)) ?? null;
-  if (cap === null) throw new DeveloperKeyError('The number of API keys an account may hold is not set', 'identity.key_cap_unset');
-  const rows = await sql<Array<{ n: number }>>`
-    SELECT count(*)::int AS n FROM api_keys WHERE user_id = ${userId} AND revoked = false AND (expires_at IS NULL OR expires_at > now())`;
-  if ((rows[0]?.n ?? 0) >= cap) throw new DeveloperKeyError('This account holds as many API keys as it may', 'identity.key_cap_reached');
-}
-
 class SameRequestRace extends Error {}
 
 export async function createSandboxKey(
@@ -240,7 +233,7 @@ export async function createSandboxKey(
   if (replay) return answer(replay, null, true);
   try {
     await assertKeyNameFree(deps.sql, caller.userId, checked.name);
-    await assertUnderKeyCap(deps, caller.userId, deps.sql);
+    await assertUnderCap(deps, caller.userId, deps.sql);
     assertKeyBudgetSet(deps.ratePolicy, 'sandbox');
   } catch (err) {
     const twin = await keyReplay(deps.sql, caller.userId, requestId, fingerprint);
@@ -256,7 +249,7 @@ export async function createSandboxKey(
       if (seen.length > 0) throw new SameRequestRace();
       await ownSandbox(tx, caller.userId, sandboxId);
       await assertKeyNameFree(tx, caller.userId, checked.name);
-      await assertUnderKeyCap(deps, caller.userId, tx);
+      await assertUnderCap(deps, caller.userId, tx);
       const minted = await scope.createApiKey({
         userId: caller.userId,
         name: checked.name,

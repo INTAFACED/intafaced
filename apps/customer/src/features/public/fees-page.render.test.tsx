@@ -59,7 +59,7 @@ describe('/fees', () => {
   it('#15111: is drawn in the app design system, each pair group a panel and no old-kit table', () => {
     const html = renderToString(<FeesView load={ready(schedule)} venue={<p>VENUE</p>} />);
     expect(html).toContain('data-system="app"');
-    expect(html).toMatch(/<h1 class="app-title"[^>]*>Trading fees<\/h1>/);
+    expect(html).toMatch(/<h1 class="app-title"[^>]*>Fees<\/h1>/);
     expect(html).toMatch(/data-pair-group="all-others"><section class="app-panel"/);
     expect(html).toContain('<table class="app-table">');
     expect(html).not.toContain('lt-table');

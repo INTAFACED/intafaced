@@ -99,6 +99,16 @@ export const venueStatusSchema = z.union([
 export type VenueStatus = z.infer<typeof venueStatusSchema>;
 export type VenueUp = Extract<VenueStatus, { available: true }>;
 
+/**
+ * External: The names session keys are approved under, one per sign-in at a time: a new session in a sign-in replaces
+ * only that sign-in's own last key. The first is the name every session key had before, so a key approved then is
+ * still read as one. Each is at most the 15 characters Hyperliquid takes in a name with an expiry.
+ */
+export const SESSION_KEY_NAME = 'trading-session';
+export const SESSION_KEY_NAMES: readonly string[] = [SESSION_KEY_NAME, 'trade-session2', 'trade-session3'];
+
+export const isSessionKeyName = (name: string): boolean => SESSION_KEY_NAMES.includes(name.replace(/ valid_until \d+$/, ''));
+
 export const timeInForce = z.enum(['GTC', 'IOC', 'ALO']);
 export const marginMode = z.enum(['cross', 'isolated']);
 export type VenueTimeInForce = z.infer<typeof timeInForce>;

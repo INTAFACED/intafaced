@@ -42,7 +42,6 @@ import { moreOrderOptions } from './ticket-more.mjs';
 const J = 'J-wallet-22';
 const run = journeyState(`${J}-${process.env.JOURNEY_RUN_ID ?? 'local'}`);
 const PROVIDER = 'TEST wallet provider';
-const KEPT_BY = `Your wallet’s key is kept by ${PROVIDER}. Only you can sign with it, after your passkey.`;
 /** The TEST region AA's reason while it is not served (TEST_BUSINESS_BLOCK_REASON in packages/config jurisdiction.ts). */
 const REGION_REASON = 'TEST region, not served at launch';
 
@@ -170,8 +169,17 @@ test(`${J} #1 reads the choice on "Your wallet" and presses Create with a passke
   run.reset({ who });
   await expect(card(page).getByText('Your money stays in a wallet only you control. We never hold it.', { exact: true })).toBeVisible();
   await expect(card(page).getByText('No seed phrase to lose', { exact: true })).toBeVisible();
-  await expect(card(page).getByRole('button', { name: 'Connect the one I use', exact: true })).toBeEnabled();
-  await expect(card(page).locator('[data-embedded-provider]')).toHaveText(KEPT_BY);
+  const own = card(page).getByRole('radio', { name: 'Connect the one I use', exact: true });
+  await expect(own, 'the drawn choice, project-state decision PR #4820').toBeEnabled();
+  // Each fact is read with its label: the provider as where the key is kept, and the person as the only one who can sign.
+  const fact = (label) =>
+    card(page)
+      .locator('dl > div')
+      .filter({ has: page.getByText(label, { exact: true }) });
+  await expect(fact('Key kept at')).toHaveText(`Key kept at${PROVIDER}TEST`);
+  await expect(fact('Key kept at').locator('[data-embedded-provider]')).toHaveText(PROVIDER);
+  await expect(fact('Who can sign')).toHaveText('Who can signOnly you, after your passkey');
+  await expect(fact('Who can sign')).toBeVisible();
   await expect(create(page)).toBeEnabled();
   await stepPicture();
   expect(await phone.held()).toEqual([]);

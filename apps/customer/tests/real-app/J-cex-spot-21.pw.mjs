@@ -299,7 +299,9 @@ test(`${J} #4 opens My tier: the venue's staking discount for the staked amount,
 }) => {
   test.setTimeout(240_000);
   const { owner, builder } = state();
-  await openRoom(page, '/fees/my-tier');
+  // The wallet connects in the staking room; Fees then reads the tier for it.
+  await openRoom(page);
+  await page.goto('/fees');
   const discount = (await feeStatus(owner)).account.stakingDiscount;
   // The venue counts the delegated stake and places it in a tier with a discount above zero.
   expect(sameDecimal(discount.countedStake, DELEGATE)).toBe(true);

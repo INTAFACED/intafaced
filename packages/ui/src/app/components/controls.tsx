@@ -1,4 +1,4 @@
-import type { KeyboardEvent, ReactNode } from 'react';
+import { useId, type KeyboardEvent, type ReactNode } from 'react';
 import { Icon } from './icon.js';
 
 export function Switch({
@@ -76,6 +76,49 @@ export function Choice({
       </span>
       <span>{children}</span>
     </label>
+  );
+}
+
+export function ChoiceRow({
+  checked,
+  onChoose,
+  name,
+  value,
+  sub,
+  children,
+}: {
+  checked: boolean;
+  onChoose: () => void;
+  name: string;
+  value: string;
+  sub?: ReactNode;
+  children: ReactNode;
+}) {
+  const id = useId();
+  return (
+    <div className={`app-row app-choicerow${sub === undefined ? ' app-row--one' : ''}`}>
+      <input
+        type="radio"
+        className="app-choice__in"
+        id={id}
+        name={name}
+        value={value}
+        checked={checked}
+        aria-describedby={sub === undefined ? undefined : `${id}-sub`}
+        onChange={(event) => event.target.checked && onChoose()}
+      />
+      <span className="app-ring" aria-hidden="true" />
+      <span className="app-row__main">
+        <label className="app-row__name" htmlFor={id}>
+          {children}
+        </label>
+        {sub !== undefined && (
+          <span className="app-row__sub" id={`${id}-sub`}>
+            {sub}
+          </span>
+        )}
+      </span>
+    </div>
   );
 }
 

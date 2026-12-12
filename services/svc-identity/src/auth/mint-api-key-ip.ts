@@ -13,6 +13,7 @@ export type ApiKeyMinter = {
     domainWhitelist?: string[];
     expiresAt?: Date;
     mode?: 'live' | 'sandbox';
+    replacesKeyId?: string;
     executor?: Queryable;
   }): Promise<{ id: string; key: string; prefix: string; mode: 'live' | 'sandbox' }>;
   revokeApiKey(userId: string, keyId: string, cause?: ApiKeyRevokedBy, executor?: Queryable): Promise<boolean>;

@@ -10,7 +10,7 @@ import { useHelpResultCap, useHelpSearch, type HelpState } from './search-help';
 import { paymentHref, usePaymentSearch, type PaymentState } from './search-payment';
 import { ShellIcon } from './icons';
 import { shellCopy } from './shell-copy';
-import { useEventListener, useTimeout } from '../shared/outside';
+import { useEventListener, useTimeout, useWhenSet } from '../shared/outside';
 import { useCommittedRef } from '../shared/committed-ref';
 import { isUsdQuote, listings } from '../features/home/screen/select';
 import { NOTIFY_NAV_METRICS_SEARCH_MISS } from '@intafaced/contracts/notify-nav-metrics-procedures';
@@ -34,17 +34,24 @@ const isMac = typeof navigator !== 'undefined' && /mac|iphone|ipad/i.test(naviga
 const typingTarget = (target: EventTarget | null) =>
   target instanceof HTMLElement && (target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName));
 
-export function TopSearch({ words, helpCap }: { words?: string; helpCap?: number | null }) {
+export function useHeldSearch() {
+  const [open, setOpen] = useState(false);
+  const [used, setUsed] = useState(false);
+  const [query, setQuery] = useState('');
+  const [active, setActive] = useState(0);
+  const counted = useRef<string | null>(null);
+  return { open, setOpen, used, setUsed, query, setQuery, active, setActive, counted };
+}
+
+export function TopSearch({ held, words, helpCap }: { held: ReturnType<typeof useHeldSearch>; words?: string; helpCap?: number | null }) {
   const { t, requestedLocale } = shellCopy.useCopy();
   const { mode } = useSession();
   const inputRef = useRef<HTMLInputElement>(null);
   const keysRef = useRef<((event: KeyboardEvent) => void) | null>(null);
   const boxRef = useRef<HTMLDivElement>(null);
-  const [open, setOpen] = useState(false);
-  const [used, setUsed] = useState(false);
-  const [query, setQuery] = useState('');
-  const [active, setActive] = useState(0);
+  const { open, setOpen, used, setUsed, query, setQuery, active, setActive, counted } = held;
   const listId = useId();
+  useWhenSet(open || null, () => inputRef.current?.focus());
 
   useEventListener<globalThis.KeyboardEvent>(window, 'keydown', (event) => {
     const slash =
@@ -134,6 +141,7 @@ export function TopSearch({ words, helpCap }: { words?: string; helpCap?: number
           inputRef={inputRef}
           keysRef={keysRef}
           close={() => setOpen(false)}
+          counted={counted}
         />
       )}
     </div>
@@ -156,10 +164,7 @@ function SearchData({
   const help = useHelpSearch(props.query, open, helpCap === undefined ? ownerCap : helpCap);
   const { session, mode, profiles } = useSession();
   const payment = usePaymentSearch(props.query, open && session && mode === 'Business' ? profiles.active : null);
-  const counted = useRef<string | null>(null);
-  return open ? (
-    <SearchPanel {...props} help={help} payment={payment} source={markets} perps={perps} tickers={tickers} counted={counted} />
-  ) : null;
+  return open ? <SearchPanel {...props} help={help} payment={payment} source={markets} perps={perps} tickers={tickers} /> : null;
 }
 
 interface PanelProps {
@@ -173,6 +178,7 @@ interface PanelProps {
   inputRef: RefObject<HTMLInputElement | null>;
   keysRef: RefObject<((event: KeyboardEvent) => void) | null>;
   close: () => void;
+  counted: RefObject<string | null>;
 }
 
 function SearchPanel({
@@ -194,7 +200,6 @@ function SearchPanel({
   source: Loadable<MarketRow[]>;
   perps: ReadonlySet<string>;
   tickers: Loadable<Record<string, TickerRow>>;
-  counted: RefObject<string | null>;
 }) {
   const { t } = shellCopy.useCopy();
   const names = homeCopy.useCopy();

@@ -517,6 +517,8 @@ export const publicRooms = areaRooms('public', publicCopy, [
     title: 'My fee tier',
     description: 'Your tier, the volume counted toward the next one, and the snapshots',
     area: 'public',
+    alias: '/fees?at=my-tier',
+    inPlace: true,
     returnAfterSignIn: true,
   },
   { path: '/lab/detail/:id', title: 'Lab entry', description: 'One Lab entry', area: 'public', hidden: true },

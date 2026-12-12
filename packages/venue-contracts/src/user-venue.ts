@@ -1325,6 +1325,7 @@ export interface UserVenueDescriptor extends VenueDescriptor {
    */
   readonly subAccountTransferAssets?: Readonly<Record<string, string>>;
   readonly withdrawalChainId?: number;
+  readonly withdrawalDecimals?: number;
 }
 
 export function withdrawalChainOf(venue: Pick<UserVenueDescriptor, 'withdrawalChainId'>): number | null {

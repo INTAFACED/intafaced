@@ -1,7 +1,32 @@
-import type { ReactNode } from 'react';
+import { useId, type ReactNode } from 'react';
 import { Icon } from './icon.js';
 
-export function Door({ children, href, onPress }: { children: ReactNode; href?: string; onPress?: () => void }) {
+export function Door({
+  children,
+  href,
+  onPress,
+  disabled = false,
+  waiting,
+}: {
+  children: ReactNode;
+  href?: string;
+  onPress?: () => void;
+  disabled?: boolean;
+  waiting?: string | undefined;
+}) {
+  const id = useId();
+  if (waiting !== undefined)
+    return (
+      <button
+        type="button"
+        className="app-door app-door--waiting"
+        aria-disabled="true"
+        aria-label={typeof children === 'string' ? children : undefined}
+        aria-describedby={id}
+      >
+        <span id={id}>{waiting}</span>
+      </button>
+    );
   const inside = (
     <>
       {children}
@@ -13,7 +38,7 @@ export function Door({ children, href, onPress }: { children: ReactNode; href?: 
       {inside}
     </a>
   ) : (
-    <button type="button" className="app-door" onClick={onPress}>
+    <button type="button" className="app-door" aria-disabled={disabled || undefined} onClick={disabled ? undefined : onPress}>
       {inside}
     </button>
   );

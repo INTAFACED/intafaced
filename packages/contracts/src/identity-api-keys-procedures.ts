@@ -25,7 +25,7 @@ export const IDENTITY_API_KEYS_CREATE = defineProcedure({
   kind: 'mutation',
   path: 'apiKeys.create',
   access: { caller: 'scope', scope: 'identity:write' },
-  refusals: {},
+  refusals: { 'identity.key_cap_unset': 'PRECONDITION_FAILED', 'identity.key_cap_reached': 'PRECONDITION_FAILED' },
   input: z.object({
     name: z.string().min(1).max(64),
     scopes: z.array(z.string()).min(1),

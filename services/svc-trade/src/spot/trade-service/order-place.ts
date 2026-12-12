@@ -22,7 +22,7 @@ import {
   requireSupportedType,
 } from '../risk.js';
 import { slippageToleranceFor } from '../slippage-tolerance.js';
-import { assertOperatorRiskOnPlace } from '../../admin/risk.js';
+import { assertMarketOpenOrders, assertOperatorRiskOnPlace, currentRisk } from '../../admin/risk.js';
 import { refusedBeforeEngine } from '../../ledger-public-code.js';
 import { BUYBACK_INVALID, isBuybackUser } from '../buyback-order.js';
 import { assertSubAccountOwned } from '../sub-account-ownership.js';
@@ -33,7 +33,7 @@ import { attributionFromPrincipal, withCallAttribution, type AuthAttribution } f
 import { type LifecycleAdmissionProof } from '../../lifecycle-proof.js';
 import { TradeError, type Market, type OrderRecord, type OrderType, type TimeInForce } from '../types.js';
 import { spotOrderMove, startSpotOrder } from '../order-status.js';
-import type { Queryable } from '@intafaced/db';
+import { transaction, type Queryable } from '@intafaced/db';
 import type { PlaceOrderInput, TradeServiceInternal } from '../trade-service.js';
 import { assertSamePlaceCommand } from './internal.js';
 import { openOrderDoor, riskPass, type RiskChecks } from '../../futures/overload.js';
@@ -189,7 +189,7 @@ export async function placeOrderInner(
       price: input.price ?? null,
       qty: input.qty,
       protective: protectiveExit,
-      rests: orderType !== 'market' && tif !== 'IOC' && tif !== 'FOK' && input.replacementOf == null && !protectiveExit,
+      rests: addsRestingOrder(orderType, tif, input) && !protectiveExit,
     },
     () => svc.touch(market.id),
     !svc.allowUnpublishedPairRules,
@@ -256,8 +256,9 @@ export async function placeOrderInner(
   if (!seeded && (input as { reduceOnly?: boolean }).reduceOnly !== true) {
     const limits = await svc.assertOwnerOrderLimit(market, input.qty, fundingPrice ?? marketSellLimitPrice ?? protectionPrice);
     checks = { door, limits };
-    if (orderType !== 'market' && tif !== 'IOC' && tif !== 'FOK' && input.replacementOf == null) {
-      await svc.assertOpenOrdersCap(userId, input.clientOrderId);
+    if (addsRestingOrder(orderType, tif, input)) {
+      const cap = await svc.openOrdersCapFor(userId, input.clientOrderId);
+      if (cap !== null) await svc.assertOpenOrdersCap(svc.sql, { cap, userId });
     }
   }
 
@@ -285,6 +286,41 @@ export async function placeOrderInner(
   });
   await svc.admitAccountOperation(principal, riskPass(kind, checks), businessId, evidence, parentBusinessId, input.subAccountId);
   return svc.executeAdmittedOrder(evidence);
+}
+
+function addsRestingOrder(orderType: OrderType, tif: TimeInForce, input: PlaceOrderInput): boolean {
+  return orderType !== 'market' && tif !== 'IOC' && tif !== 'FOK' && input.replacementOf == null;
+}
+
+async function insertWithinOpenOrderCaps<T>(
+  svc: TradeServiceInternal,
+  order: { orderId: string; userId: string; marketId: string; orderType: OrderType; tif: TimeInForce; input: PlaceOrderInput },
+  insert: (db: Queryable) => Promise<T[]>,
+): Promise<T[]> {
+  const { orderId, userId, marketId, input } = order;
+  const clientOrderId = input.clientOrderId ?? '';
+  if (!addsRestingOrder(order.orderType, order.tif, input)) return insert(svc.sql);
+  const reduces = 'reduceOnly' in input && input.reduceOnly === true;
+  const personCap = input.seeded === true || reduces ? null : await svc.openOrdersCapFor(userId, clientOrderId);
+  const throttle = (await currentRisk(svc.sql, marketId))?.throttle ?? null;
+  const marketCap =
+    throttle !== null && input.side === 'sell' && (await svc.isPendingBracketExit(userId, clientOrderId, { entryDone: true, marketId }))
+      ? null
+      : throttle;
+  if (personCap === null && marketCap === null) return insert(svc.sql);
+
+  return transaction(
+    svc.sql,
+    async (tx) => {
+      await tx`SELECT pg_advisory_xact_lock(hashtextextended(${`trade.open_orders:${userId}`}, 0))`;
+      const rows = await insert(tx);
+      if (rows.length === 0) return rows;
+      if (personCap !== null) await svc.assertOpenOrdersCap(tx, { cap: personCap, userId, exceptOrderId: orderId });
+      if (marketCap !== null) await assertMarketOpenOrders(tx, { cap: marketCap, marketId, userId, exceptOrderId: orderId });
+      return rows;
+    },
+    { isolation: 'read committed' },
+  );
 }
 
 export async function recordedFillSequence(svc: TradeServiceInternal, marketId: string): Promise<number | undefined> {
@@ -348,7 +384,7 @@ export async function executeAdmittedOrder(svc: TradeServiceInternal, evidence: 
       ? evidence.tierVolume
       : !seeded && input.subAccountId == null && !isPlacedForThem(input.clientOrderId);
   const feeIfc = readFeeIfc(evidence.feeIfc);
-  const inserted = await svc.sql<Array<{ id: string; created_at: Date }>>`
+  const insertOrder = async (db: Queryable) => db<Array<{ id: string; created_at: Date }>>`
     INSERT INTO trade.orders (
       id, user_id, sub_account_id, market_id, client_order_id, side, type,
       price, qty, status, tif, hold_asset, hold_amount, fee_discount_bps, fee_tier, tier_volume, fee_currency, fee_ifc_discount_bps,
@@ -370,6 +406,7 @@ export async function executeAdmittedOrder(svc: TradeServiceInternal, evidence: 
     ON CONFLICT DO NOTHING
     RETURNING id, created_at
   `;
+  const inserted = await insertWithinOpenOrderCaps(svc, { orderId, userId, marketId: market.id, orderType, tif, input }, insertOrder);
 
   if (inserted.length === 0) {
     const raced = await svc.findOrder(orderId);
