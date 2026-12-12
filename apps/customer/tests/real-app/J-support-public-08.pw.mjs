@@ -172,10 +172,10 @@ test(`${J} #5 /app with nothing set: the honest state, no store link and no vers
     await expect(page).toHaveURL('/app');
   };
   await openApp();
-  await expect(page.getByRole('heading', { level: 1, name: 'How can we help?' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: 'How can we help?', exact: true })).toBeVisible();
   const main = page.getByTestId('get-app');
-  await expect(main.getByRole('heading', { level: 2, name: 'Get the app' })).toBeFocused();
-  await expect(main.getByRole('heading', { name: 'There is no store app' })).toBeVisible();
+  await expect(main.getByRole('heading', { level: 2, name: 'Get the app', exact: true })).toBeFocused();
+  await expect(main.getByRole('heading', { name: 'There is no store app', exact: true })).toBeVisible();
   await expect(main.locator('a[href*="apps.apple.com"], a[href*="play.google.com"]')).toHaveCount(0);
   await expect(main.getByText(/\bv?\d+\.\d+\.\d+\b/)).toHaveCount(0);
   await expect(main.getByRole('link', { name: 'Open the web app' })).toHaveAttribute('href', '/money');
@@ -190,7 +190,7 @@ test(`${J} #5 /app with nothing set: the honest state, no store link and no vers
     const store = main.locator(`a[href="${STORE}"]`);
     await expect(store).toHaveCount(1);
     await expect(main.locator('a[href*="apps.apple.com"], a[href*="play.google.com"]')).toHaveCount(1);
-    await expect(main.getByRole('heading', { name: 'There is no store app' })).toHaveCount(0);
+    await expect(main.getByRole('heading', { name: 'There is no store app', exact: true })).toHaveCount(0);
   } finally {
     await setPublicSettings({ appStoreUrl: before }, `TEST journey ${J} #5: the store link put back`);
   }
