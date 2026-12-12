@@ -90,7 +90,6 @@ export function trackObscuringBars(root: HTMLElement = document.documentElement)
     const el = event.target;
     if (!(el instanceof Element) || bars.length === 0 || el.closest(`[${OBSCURES_ATTRIBUTE}]`)) return;
     if (!focusIsVisible(el)) return;
-    // A target Tab never reaches (tabindex -1: a room's main, a heading) is focused by code, which chose its own scroll.
     if (el.getAttribute('tabindex') === '-1') return;
     let topEdge = 0;
     let bottomEdge = window.innerHeight;

@@ -251,8 +251,6 @@ async function open(page) {
   await expect(selected(page).getByRole('button', { name: text('reviewFor'), exact: true })).toBeEnabled();
 }
 async function remount(page) {
-  // More has no door of its own since the four tabs (Home, Trade, Money, Account): an in-app link to it, pressed inside the
-  // app, moves without a reload as a door did.
   await page
     .locator('main')
     .first()

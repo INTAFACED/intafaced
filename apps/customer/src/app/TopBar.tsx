@@ -75,10 +75,6 @@ const Sparkle = () => (
   </svg>
 );
 
-/**
- * The desk's logo menu, its way back to the app (blueprint, "The spine": "Its logo opens a small menu: Home, Money,
- * Account, Help, Sign out").
- */
 function DeskMenu({ onSignOut }: { onSignOut: () => void }) {
   const { t } = shellCopy.useCopy();
   const { session } = useSession();
@@ -148,10 +144,6 @@ function DeskMenu({ onSignOut }: { onSignOut: () => void }) {
   );
 }
 
-/**
- * The bar parts the app draws into another frame's bar: the merchant portal's, and the desk's (its logo menu, the bell
- * and the account). Every other screen's bar is the app system's (Shell.tsx).
- */
 export function TopBar({ path, onSignOut }: { door?: Door; path: string; onSignOut: () => void }) {
   const { t } = shellCopy.useCopy();
   const { session, restoring } = useSession();

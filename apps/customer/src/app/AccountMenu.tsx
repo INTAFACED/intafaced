@@ -130,7 +130,6 @@ function Profiles({ close }: { close: () => void }) {
   );
 }
 
-/** Simple or Pro, kept here at every width while Home still has both layouts, so Pro can always be left. */
 function ModeRow() {
   const { t: tp } = proCopy.useCopy();
   const { t } = shellCopy.useCopy();

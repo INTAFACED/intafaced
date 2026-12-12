@@ -47,7 +47,6 @@ export function Shell({ door, path, children }: { door?: Door; path: string; chi
   const { session, restoring } = useSession();
   const { logoutNote, signOut, retrySignOut } = useSignOut();
   const slots = useBarSlots();
-  // One search on the page: the bar a screen this wide shows holds it (the app system's bars change at 1024).
   const wide = useMediaQuery('(min-width: 1024px)');
   useBannerOffset();
   const merchant = isMerchantArea(path);
@@ -87,9 +86,6 @@ export function Shell({ door, path, children }: { door?: Door; path: string; chi
               <a href="#main" className="skip-link">
                 {t('Skip to content')}
               </a>
-              {/* A screen with a bar of its own (the desk) draws no app bar: the account, the bell and the logo menu go
-                  into its bar, and only the phone's tab bar stays, so the way back is one tap. The room stays at one
-                  place in the tree either way, so the desk's bar arriving never remounts it. */}
               <AppShell
                 tab={slots ? 'trade' : tab}
                 links={APP_LINKS}

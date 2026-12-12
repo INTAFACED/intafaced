@@ -83,7 +83,6 @@ const simple = (page) =>
     (key) => localStorage.getItem(key) ?? localStorage.setItem(key, JSON.stringify({ layoutMode: 'simple' })),
     PREFERENCES_KEY,
   );
-/** The Simple or Pro choice, in the account menu: the one place it lives once the top bar has no switch. */
 const layoutChoice = async (page) => {
   const group = page.getByRole('group', { name: 'Simple or Pro layout', exact: true });
   if (!(await group.isVisible())) await page.getByRole('button', { name: 'Account menu', exact: true }).click();
