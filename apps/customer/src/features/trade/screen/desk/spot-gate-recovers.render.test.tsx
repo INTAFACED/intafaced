@@ -45,6 +45,8 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
+// Catches: the spot desk asking for the venue's market list once, so one refused read (HTTP 429) leaves it on an error until
+// the page is reloaded; asking once is valid code to types and lint, and no other test refuses this read first.
 it('opens by itself once the venue answers again, keeping the reason on screen until then (#15427)', async () => {
   const refused = {
     ok: false as const,
