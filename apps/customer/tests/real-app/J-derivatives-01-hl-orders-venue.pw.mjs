@@ -17,6 +17,7 @@ import {
   startVenueSession,
   testDeposit,
   venueInfo,
+  venueMinutePassed,
   venueRecord,
 } from './venue.mjs';
 import { moreOrderOptions } from './ticket-more.mjs';
@@ -141,6 +142,10 @@ test.beforeAll(async ({ browser }) => {
     // The smallest size on the venue's lot worth at least that value at that price.
     const amount = fromUnits((((value * SCALE) / toUnits(price) + lot - 1n) / lot) * lot);
     const { account } = run.read();
+    const began = Date.now();
+    // Connected first, as desk() is: otherwise the session start asks the wallet to connect too, and the one
+    // "Continue in wallet" startVenueSession answers goes to that, leaving the session's own signature unasked.
+    await connectVenueWallet(account, venue.key);
     await openVenueDesk(page, account, `/trade/spot/${SECOND_ASSET_PAIR}`, venue.key);
     await startVenueSession(page);
     await page.locator('[role=tab]', { hasText: /^Limit$/ }).click();
@@ -167,6 +172,8 @@ test.beforeAll(async ({ browser }) => {
     await expect
       .poll(besides, { timeout: 30_000, message: `the account holds ${spot.baseAsset} besides ${market.quoteAsset}` })
       .toContain(spot.baseAsset);
+    await page.close();
+    await venueMinutePassed(began);
   } finally {
     await page.close();
   }
