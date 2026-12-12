@@ -159,7 +159,7 @@ export function PublicRoutes({
           <PublicInformation path={path} />
         )}
       </Body>
-      {!framed && path !== '/findPwd' && (
+      {!framed && path !== '/findPwd' && path !== '/helpdetail' && (
         <footer className="public-footer">
           <Brand footer />
           <div>
