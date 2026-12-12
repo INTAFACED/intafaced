@@ -107,7 +107,6 @@ export const TRPC = {
     ].map((call) => [`identity:${call}`, securityRoom[call] ?? settled[call]]),
   ),
   'trade:staffAccess.mine': () => ({ rows: [] }),
-  'protocol:pqAccount.status': () => ({ available: true, account: null }),
   'identity:apiKeys.list': () => apiKeys(),
   'identity:developerKeys.list': () => developerKeys(),
   'identity:developerKeys.calls': (input) => developerKeyCalls(input),
