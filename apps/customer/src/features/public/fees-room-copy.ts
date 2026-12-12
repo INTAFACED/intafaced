@@ -124,5 +124,5 @@ export const feesRoomCopy = defineCopy('fees-room', {
   marketsByTier: 'The venue sets its rate by your tier, not by market.',
   byTier: 'by tier',
   capShort: 'capped at {cap}',
-  allMarkets: 'Show all {count} markets',
+  allMarkets: 'Show every market ({count})',
 });

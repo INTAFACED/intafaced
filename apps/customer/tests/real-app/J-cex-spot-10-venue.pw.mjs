@@ -196,8 +196,22 @@ async function openMyTier(page, s) {
   return section;
 }
 
-/** The volume the venue counted, as the page read it: the exact figure its drawn one rounds. */
-const countedVolume = (tier) => tier.locator('[data-cell="volume"]').getAttribute('data-value');
+/** "1234567.8" → "1,234,567.8": the thousands apart, as the page writes a figure. */
+const grouped = (value) => {
+  const [whole, fraction] = value.split('.');
+  const apart = whole.replace(/\B(?=(\d{3})+$)/g, ',');
+  return fraction ? `${apart}.${fraction}` : apart;
+};
+
+/** The volume the venue counted: the exact figure the page read, and the one it draws, to the cent with its asset. */
+async function expectVolume(tier, value, asset) {
+  const cell = tier.locator('[data-cell="volume"]');
+  await expect.poll(async () => sameDecimal(await cell.getAttribute('data-value'), value)).toBe(true);
+  const cent = 10n ** 16n;
+  const cents = fromUnits(((toUnits(value) + cent / 2n) / cent) * cent);
+  const [whole, fraction = ''] = cents.split('.');
+  await expect(cell).toHaveText(`${grouped(whole)}.${fraction.padEnd(2, '0')}${asset}`);
+}
 
 /** The next tier and where it starts, as the page draws it: "TEST tier 1 · 100,000". */
 const expectNextTier = async (tier, next) => {
@@ -214,10 +228,10 @@ async function expectSpotRates(page, rates) {
   await expect(cost.locator('[data-cell="cost-taker"]')).toHaveText(drawnPct(rates.takerFeeBps.value));
 }
 
-/** Every market row of Fees: past the first eight they open on "Show all". */
+/** Every market row of Fees: past the first eight they open on "Show every market". */
 async function showAllMarkets(page) {
   await expect(page.locator('[data-fees="venue-markets"]')).toBeVisible({ timeout: 20_000 });
-  const all = page.getByRole('button', { name: /^Show all \d+ markets$/ });
+  const all = page.getByRole('button', { name: /^Show every market \(\d+\)$/ });
   if (await all.isVisible()) await all.click();
 }
 
@@ -442,9 +456,13 @@ test(`${J} #2 opens the public fee page: the venue's schedule and our builder fe
       if (!listed(kind)) continue;
       if (listed('perpetual')) await section.getByRole('button', { name: chip, exact: true }).click();
       const table = section.locator(`[data-fees="venue-tiers"][data-product="${kind}"]`);
-      for (const tier of schedule.tiers) {
+      for (const [i, tier] of schedule.tiers.entries()) {
         const row = table.locator(`tr[data-tier="${tier.name}"]`);
         await expect(row.locator('[data-cell="from"]')).toHaveAttribute('data-value', tier.fromVolume);
+        // The first tier starts at nothing, so the page says where it ends.
+        await expect(row.locator('[data-cell="from"]')).toHaveText(
+          i === 0 && toUnits(tier.fromVolume) === 0n ? `Under ${grouped(schedule.tiers[1].fromVolume)}` : grouped(tier.fromVolume),
+        );
         await expect(row.locator('[data-cell="maker"]')).toHaveText(drawnPct(tier[kind].makerFeeBps.value));
         await expect(row.locator('[data-cell="taker"]')).toHaveText(drawnPct(tier[kind].takerFeeBps.value));
       }
@@ -500,10 +518,12 @@ test(`${J} #2 opens the public fee page: the venue's schedule and our builder fe
     await expect(out.getByRole('heading', { level: 2, name: 'Other fees', exact: true })).toBeVisible();
     const fee = out.locator('[data-cell="withdrawal-fee"]');
     await expect(fee).toContainText('The venue’s withdrawal fee');
-    await expect(fee).toContainText(terms.fee.known ? `${terms.fee.value} USDC` : 'Not published');
+    await expect(fee.getByTestId('fee-figure')).toHaveText(terms.fee.known ? `${terms.fee.value} USDC` : 'Not published');
     const networkFee = out.locator('[data-cell="withdrawal-network-fee"]');
     await expect(networkFee).toContainText('Network fee on withdrawals');
-    await expect(networkFee).toContainText(terms.networkFee.known ? `${terms.networkFee.value} USDC` : 'Not published');
+    await expect(networkFee.getByTestId('fee-figure')).toHaveText(
+      terms.networkFee.known ? `${terms.networkFee.value} USDC` : 'Not published',
+    );
     await expect(section.locator('[data-fees="venue-markets"]').getByText('Network fee', { exact: false })).toHaveCount(0);
     await expect(out.locator('[data-cell="withdrawal-arrival"]')).toHaveText(
       terms.arrivalSeconds === null
@@ -665,8 +685,7 @@ test(`${J} #5 opens My tier: the venue's tier, the volume and the stake it count
   await expect(
     tier.getByRole('heading', { level: 2, name: `Your tier, from ${schedule.volumeDays}-day volume`, exact: true }),
   ).toBeVisible();
-  await expect.poll(async () => sameDecimal(await countedVolume(tier), account.volume.value)).toBe(true);
-  await expect(tier.locator('[data-cell="volume"]')).toContainText(schedule.volumeAsset);
+  await expectVolume(tier, account.volume.value, schedule.volumeAsset);
   await expectNextTier(tier, tier1);
   const stake = page.getByTestId('tier-staking-line');
   await expect(stake).toHaveAttribute('data-counted', staking.countedStake);
@@ -723,7 +742,7 @@ test(`${J} #6 crosses a venue tier: the venue's tier read from the venue at its 
   expect(toUnits(after.account.volume.value)).toBe(traded);
   tier = await open();
   await expect(tier.locator('[data-cell="tier"]')).toHaveText(tier1.name);
-  await expect.poll(async () => sameDecimal(await countedVolume(tier), after.account.volume.value)).toBe(true);
+  await expectVolume(tier, after.account.volume.value, after.schedule.volumeAsset);
   await expect(page.locator('[data-cell="updated"] time')).toHaveAttribute('datetime', after.account.tierUpdatedAt);
   await expectSpotRates(page, after.account.spot);
   await expectNextTier(tier, tier2);
@@ -1097,7 +1116,7 @@ test(`${J} #11 reads the fee and volume API: the same rates and volume as the sc
   await signIn(page, s.account);
   const tier = await openMyTier(page, s);
   await expect(tier.locator('[data-cell="tier"]')).toHaveText(fees.tierName);
-  await expect.poll(async () => sameDecimal(await countedVolume(tier), fees.volume.value)).toBe(true);
+  await expectVolume(tier, fees.volume.value, read.body.value.schedule.volumeAsset);
   await expectSpotRates(page, fees.spot);
   await expect(page.locator('[data-cell="updated"] time')).toHaveAttribute('datetime', fees.tierUpdatedAt);
 });

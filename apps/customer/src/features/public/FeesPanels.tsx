@@ -741,7 +741,11 @@ export function PayLess({
 export function OtherFees({ fees }: { fees: VenuePublicFees | null }) {
   const { t } = feesRoomCopy.useCopy();
   const terms = fees?.value.withdrawal ?? null;
-  const end = (words: string) => <span className="app-label app-t2">{words}</span>;
+  const end = (words: string) => (
+    <span className="app-label app-t2" data-testid="fee-figure">
+      {words}
+    </span>
+  );
   return (
     <div data-fees="withdrawal">
       <Panel headingId="fees-other" title={t('otherTitle')}>
