@@ -47,8 +47,6 @@ export const session = (now) => ({
   expiresAt: new Date(now + 30 * 86_400_000).toISOString(),
 });
 
-/** The account's own agent key, "My assistant" (account.fixtures.mjs), which the assistant's connection names. */
-const TEST_AGENT_KEY = '3c4d5e6f-7a8b-4c9d-8e1f-2a3b4c5d6e7f';
 /** The product agents that open a session, each with the one task it runs. */
 const TEST_AGENT_TASKS = {
   navigator: 'navigator.plan',
@@ -255,7 +253,14 @@ export const REST = {
   [`venue/own-agents/${TEST_OWN_AGENTS[2].id}/allowances`]: () => ({ allowances: [] }),
   'venue/agent-accounts': () => ({ accounts: [testAgentAccount()] }),
   'venue/agent-accounts/connections': () => ({
-    connections: [{ keyId: TEST_AGENT_KEY, accountId: 'test-agent-account-1', subAccount: `0x${'51be'.repeat(10)}` }],
+    // The account's own agent key, "My assistant" (account.fixtures.mjs).
+    connections: [
+      {
+        keyId: developerKeys().keys.find((one) => one.kind === 'agent').id,
+        accountId: 'test-agent-account-1',
+        subAccount: `0x${'51be'.repeat(10)}`,
+      },
+    ],
     revokesWaiting: [],
   }),
   'venue/agent-accounts/terms': () => ({
