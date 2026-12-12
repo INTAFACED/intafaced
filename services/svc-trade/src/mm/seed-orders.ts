@@ -19,7 +19,7 @@ export function seedOrdersOver(sql: Sql, trade: Pick<TradeService, 'refuseSeedOr
           ${row.holdAsset}, ${row.holdAmount}::numeric, 0, true, ${JSON.stringify(row.lifecycleProof)}::text::jsonb,
           ${sessionId}, ${apiKeyId}
         )
-        ON CONFLICT (id) DO NOTHING
+        ON CONFLICT DO NOTHING
         RETURNING id
       `;
       if (inserted.length === 0) throw new Error(`seed order ${row.orderId} was placed before; its hold is not drawn again`);
