@@ -159,7 +159,7 @@ export type PublicCheckoutUnavailableReason = 'sandbox' | 'absent' | 'none-confi
 
 export type PublicCheckoutUnavailableCode = 'pay.checkout_rail_not_live' | 'pay.checkout_rails_unset' | 'pay.psp_unset';
 
-export function publicCheckoutUnavailableCode(reason: PublicCheckoutUnavailableReason): PublicCheckoutUnavailableCode {
+function publicCheckoutUnavailableCode(reason: PublicCheckoutUnavailableReason): PublicCheckoutUnavailableCode {
   if (reason === 'none-configured') return 'pay.checkout_rails_unset';
   if (reason === 'psp-unset') return 'pay.psp_unset';
   return 'pay.checkout_rail_not_live';
@@ -297,7 +297,7 @@ export function defaultChainFor(
 
 export const MEMORY_CHAIN_MAX_SEND_DELAY_MS = 12_000;
 
-export const MEMORY_CHAIN_MAX_BLOCK_MS = 60_000;
+const MEMORY_CHAIN_MAX_BLOCK_MS = 60_000;
 
 export function memoryChainPaceFromEnv(env: Record<string, string | undefined>): MemoryChainPace {
   const delay = env.PAY_TEST_CHAIN_SEND_DELAY_MS?.trim();

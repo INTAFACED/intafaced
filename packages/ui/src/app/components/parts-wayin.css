@@ -1,0 +1,281 @@
+/*
+ * The way in and help family's parts (project-state design/new-look/app-2026-12-11/system/app/parts-wayin.css, #15110):
+ * Help and its answers. Built only from --app- tokens, like parts.css; load after it and parts-shared.css (fields, notes and links are there). A raw number is a layout fact.
+ */
+
+/* ── a screen's columns: one on a phone; eight and four of twelve on a laptop ── */
+.app-cols {
+  display: grid;
+  gap: var(--app-gap-panel);
+  padding: var(--app-sp-4) var(--app-margin-phone) var(--app-sp-6);
+}
+.app-col {
+  display: grid;
+  gap: var(--app-gap-panel);
+  align-content: start;
+  min-inline-size: 0;
+}
+
+.app-inline {
+  display: flex;
+  align-items: end;
+  gap: var(--app-sp-2);
+}
+.app-inline > .app-field {
+  flex: 1;
+}
+.app-keys {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--app-sp-2);
+}
+
+/* ── the one designed empty or refused state: its mark, a title, a line, its keys ── */
+.app-deadend {
+  display: grid;
+  justify-items: center;
+  gap: var(--app-sp-2);
+  padding: var(--app-sp-6) var(--app-pad);
+  text-align: center;
+}
+.app-deadend__mark {
+  inline-size: var(--app-mark-l);
+  block-size: var(--app-mark-l);
+  display: grid;
+  place-items: center;
+  border-radius: var(--app-r-round);
+  background: var(--app-e2);
+  color: var(--app-text-2);
+  box-shadow: var(--app-hair-inset-rim);
+}
+.app-deadend p {
+  margin: 0;
+  max-inline-size: 44ch;
+  color: var(--app-text-2);
+}
+.app-deadend .app-keys {
+  justify-content: center;
+  margin-block-start: var(--app-sp-2);
+}
+
+/* ── a panel's body text and its own padding ── */
+.app-panel__body {
+  display: grid;
+  gap: var(--app-sp-3);
+  padding: 0 var(--app-pad) var(--app-pad);
+}
+.app-panel__body:first-child {
+  padding-block-start: var(--app-pad);
+}
+.app-panel__body p {
+  margin: 0;
+}
+.app-panel__body ul {
+  margin: 0;
+  padding-inline-start: var(--app-sp-5);
+  display: grid;
+  gap: var(--app-sp-1);
+}
+.app-subhead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--app-sp-2);
+  padding: var(--app-sp-3) var(--app-pad) var(--app-sp-1);
+  border-block-start: var(--app-hairline) solid var(--app-line);
+  font-size: var(--app-t-label);
+  line-height: var(--app-lh-label);
+  color: var(--app-text-2);
+}
+
+/* ── Help: the search on top ── */
+.app-helphead {
+  display: grid;
+  gap: var(--app-sp-3);
+  padding-block-start: var(--app-sp-2);
+}
+.app-helphead__search {
+  display: flex;
+  align-items: end;
+  gap: var(--app-sp-2);
+}
+.app-helphead__search > .app-field {
+  flex: 1;
+}
+.app-helphead__search .app-field__in {
+  background: var(--app-e1);
+}
+
+/* ── Help: topics, a list on a phone ── */
+.app-topics {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+}
+.app-topic {
+  display: grid;
+  gap: 2px;
+  padding: var(--app-sp-3) var(--app-pad);
+  position: relative;
+}
+.app-topics > li + li > .app-topic::before {
+  content: '';
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline: var(--app-pad);
+  block-size: var(--app-hairline);
+  background: var(--app-line);
+}
+.app-topic__name {
+  font-size: var(--app-t-body);
+  line-height: var(--app-lh-body);
+  font-weight: var(--app-w-body);
+}
+.app-topic__sections {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 2px;
+  font-size: var(--app-t-label);
+  line-height: var(--app-lh-label);
+  color: var(--app-text-2);
+}
+.app-topic a:hover {
+  color: var(--app-text-1);
+  text-decoration: underline;
+}
+
+/* ── an answer: crumbs, its words, and the vote ── */
+.app-crumbs {
+  display: flex;
+  align-items: center;
+  gap: var(--app-sp-1);
+  flex-wrap: wrap;
+  padding: var(--app-pad) var(--app-pad) 0;
+  font-size: var(--app-t-label);
+  color: var(--app-text-2);
+}
+.app-art__words {
+  display: grid;
+  gap: var(--app-sp-3);
+}
+.app-art__words p {
+  margin: 0;
+  font-size: var(--app-t-body);
+  line-height: var(--app-lh-body);
+}
+.app-art__meta {
+  padding: var(--app-sp-3) var(--app-pad) 0;
+  display: flex;
+  align-items: center;
+  gap: var(--app-sp-3);
+  flex-wrap: wrap;
+  font-size: var(--app-t-label);
+  color: var(--app-text-2);
+}
+.app-art__meta p {
+  margin: 0;
+}
+.app-vote {
+  display: grid;
+  gap: var(--app-sp-3);
+  padding: var(--app-pad);
+  border-block-start: var(--app-hairline) solid var(--app-line);
+}
+.app-vote fieldset {
+  border: 0;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: var(--app-sp-2);
+}
+
+/* ── answer rows: a title, its first line, and the way in ── */
+.app-answers {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.app-answer {
+  display: grid;
+  gap: var(--app-sp-1);
+  padding: var(--app-sp-3) var(--app-pad);
+  position: relative;
+}
+.app-answers > .app-answer + .app-answer::before {
+  content: '';
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline: var(--app-pad);
+  block-size: var(--app-hairline);
+  background: var(--app-line);
+}
+.app-answer h2 {
+  margin: 0;
+  font-size: var(--app-t-body);
+  line-height: var(--app-lh-body);
+  font-weight: var(--app-w-body);
+}
+.app-answer p {
+  margin: 0;
+  font-size: var(--app-t-label);
+  line-height: var(--app-lh-label);
+  color: var(--app-text-2);
+}
+
+@media (min-width: 1024px) {
+  .app-cols {
+    grid-template-columns: repeat(12, minmax(0, 1fr));
+    align-items: start;
+    padding: var(--app-sp-5) var(--app-margin-laptop) var(--app-sp-6);
+    max-inline-size: calc(var(--app-content-max) + var(--app-margin-laptop) * 2);
+    margin: 0 auto;
+  }
+  .app-c12 {
+    grid-column: span 12;
+  }
+  .app-c8 {
+    grid-column: span 8;
+  }
+  .app-c4 {
+    grid-column: span 4;
+  }
+  .app-helphead {
+    padding: var(--app-pad);
+    background: var(--app-e1);
+    border-radius: var(--app-r-panel);
+    box-shadow: var(--app-e1-depth);
+  }
+  .app-topics {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: var(--app-sp-2);
+    padding: 0 var(--app-sp-2) var(--app-sp-2);
+  }
+  .app-topic {
+    padding: var(--app-sp-4);
+    border-radius: var(--app-r-tile);
+    box-shadow: var(--app-hair-inset);
+  }
+  .app-topics > li + li > .app-topic::before {
+    display: none;
+  }
+  .app-crumbs {
+    padding: var(--app-sp-5) var(--app-sp-6) 0;
+  }
+  .app-vote {
+    padding: var(--app-pad) var(--app-sp-6);
+  }
+  .app-art__meta {
+    padding: var(--app-sp-3) var(--app-sp-6) 0;
+  }
+}
+.app-pre-line {
+  white-space: pre-line;
+}
+/* a key held while its field has nothing to judge: shown, not pressable (a hidden one would read as missing) */
+.app-key[aria-disabled='true'] {
+  color: var(--app-text-3);
+  cursor: not-allowed;
+}

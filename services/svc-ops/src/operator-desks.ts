@@ -116,7 +116,7 @@ export function approvalPayloadHash(actionType: string, fields: Record<string, s
 export function createOpsApprovalClient(
   baseUrl: string,
   internalSecret: string,
-  s2s?: { signer: ServiceSigner; mode: ServiceAuthMode },
+  s2s: { signer: ServiceSigner; mode: ServiceAuthMode } | undefined,
 ): ApprovalConsumer {
   return createIdentityApprovalClient({
     service: 'svc-ops',

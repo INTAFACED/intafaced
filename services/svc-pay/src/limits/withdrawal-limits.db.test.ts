@@ -194,7 +194,12 @@ describe('D-148 per-customer withdrawal limits (real Postgres)', () => {
       if (tier === undefined) return new Response('down', { status: 503 });
       return new Response(JSON.stringify({ userId, status: 'active', kycTier: tier }), { status: 200 });
     }) as typeof fetch;
-    const tierOf = createIdentityKycTierClient({ baseUrl: 'http://identity.test', internalSecret: 'x'.repeat(32), fetchImpl });
+    const tierOf = createIdentityKycTierClient({
+      s2s: undefined,
+      baseUrl: 'http://identity.test',
+      internalSecret: 'x'.repeat(32),
+      fetchImpl,
+    });
     const service = money(REQUIRED, tierOf);
     await fund(service);
     expect((await service.withdraw(request('10', 'wired'))).status).toBe('sent');
@@ -302,6 +307,7 @@ describe('D-148 per-customer withdrawal limits (real Postgres)', () => {
       const overrideOf = createIdentityLimitOverrideClient({
         baseUrl: 'http://identity.test',
         internalSecret: 'x'.repeat(32),
+        s2s: undefined,
         fetchImpl,
         now: () => clock,
       });

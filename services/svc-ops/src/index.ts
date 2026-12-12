@@ -119,12 +119,12 @@ const s2sKey = s2s.signer && s2s.s2sMode ? { signer: s2s.signer, mode: s2s.s2sMo
 const evaluationFeed = createEvaluationFeedClient({
   ledgerUrl: env.LEDGER_URL,
   secret: env.INTERNAL_SERVICE_SECRET,
-  ...(s2sKey ? { s2s: s2sKey } : {}),
+  s2s: s2sKey,
 });
 const notificationPort = createOutreachNotificationClient({
   notifyUrl: env.NOTIFY_URL,
   secret: env.OPS_NOTIFY_SERVICE_SECRET,
-  ...(s2sKey ? { s2s: s2sKey } : {}),
+  s2s: s2sKey,
 });
 
 const crm = new OutreachCrm(crmSql, outreachConfiguration, undefined, notificationPort, archivePublisher);
@@ -140,14 +140,14 @@ const reconciliationAlerts = crmSql
       correctiveTx: createCorrectiveTxClient({
         ledgerUrl: env.LEDGER_URL,
         secret: env.INTERNAL_SERVICE_SECRET,
-        ...(s2sKey ? { s2s: s2sKey } : {}),
+        s2s: s2sKey,
       }),
     })
   : null;
 let reconciliationBus: JetStreamEventBus | null = null;
 const staffHolds = new StaffHoldDesk({
   store: crmSql ? new SqlStaffHoldStore(crmSql) : undefined,
-  ledger: createStaffHoldLedger({ ledgerUrl: env.LEDGER_URL, secret: env.INTERNAL_SERVICE_SECRET, ...(s2sKey ? { s2s: s2sKey } : {}) }),
+  ledger: createStaffHoldLedger({ ledgerUrl: env.LEDGER_URL, secret: env.INTERNAL_SERVICE_SECRET, s2s: s2sKey }),
   approvals: approvalConsumer,
   settings: {
     confirmAccount: env.OPS_STAFF_HOLD_CONFIRM_ACCOUNT ?? null,
@@ -161,7 +161,7 @@ const staffHolds = new StaffHoldDesk({
 });
 const ledgerReversals = new LedgerReversalDesk({
   store: crmSql ? new SqlReversalStore(crmSql) : undefined,
-  ledger: createReversalLedger({ ledgerUrl: env.LEDGER_URL, secret: env.INTERNAL_SERVICE_SECRET, ...(s2sKey ? { s2s: s2sKey } : {}) }),
+  ledger: createReversalLedger({ ledgerUrl: env.LEDGER_URL, secret: env.INTERNAL_SERVICE_SECRET, s2s: s2sKey }),
   approvals: approvalConsumer,
   now: () => new Date(),
   onWorkerError: (requestNo, error) => {
@@ -179,7 +179,7 @@ const capitalSources = createCapitalSources({
   ledgerUrl: env.LEDGER_URL,
   bankUrl: env.BANK_URL,
   secret: env.INTERNAL_SERVICE_SECRET,
-  ...(s2sKey ? { s2s: s2sKey } : {}),
+  s2s: s2sKey,
 });
 const capitalVenues = createVenueReader(
   testVenuesFor(env.OPS_TEST_VENUE, env.OPS_TEST_VENUE_BUILDER_ACCOUNT, { APP_ENV: process.env.APP_ENV, NODE_ENV: process.env.NODE_ENV }),
@@ -187,12 +187,13 @@ const capitalVenues = createVenueReader(
 const founderAuthority = createFounderAuthority({
   identityUrl: env.IDENTITY_URL,
   serviceSecret: process.env.INTERNAL_SERVICE_SECRET,
+  s2s: s2sKey,
 });
 const operatorAuthority = operatorAuthorityFrom(founderAuthority);
 const watermarkReader = createWatermarkReader({
   urls: { ledger: env.LEDGER_URL, identity: env.IDENTITY_URL, bank: env.BANK_URL, pay: env.PAY_URL },
   secret: env.INTERNAL_SERVICE_SECRET,
-  ...(s2sKey ? { s2s: s2sKey } : {}),
+  s2s: s2sKey,
 });
 const appRouter = createOpsRouter(
   ops,
@@ -222,7 +223,7 @@ const appRouter = createOpsRouter(
     feeRevenue: createFeeRevenueClient({
       ledgerUrl: env.LEDGER_URL,
       secret: env.INTERNAL_SERVICE_SECRET,
-      ...(s2sKey ? { s2s: s2sKey } : {}),
+      s2s: s2sKey,
     }),
     alertRules: alertRuleStore ? new AlertRules(alertRuleStore, () => new Date().toISOString(), randomUUID, alertDesk) : undefined,
     alertState: alertState ?? undefined,

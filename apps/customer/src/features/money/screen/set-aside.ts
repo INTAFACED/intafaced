@@ -40,7 +40,7 @@ export function setAsideLines(split: LockSplit | undefined): SetAsideLine[] {
     .map(({ what, amount }) => ({ what, amount }));
 }
 
-export const shortId = (id: string) => (id.length > 8 ? id.slice(0, 8) : id);
+const shortId = (id: string) => (id.length > 8 ? id.slice(0, 8) : id);
 
 export function setAsideSum(split: LockSplit, total: Decimal): { setAside: Decimal; adds: boolean } | null {
   const available = dec(split.available);

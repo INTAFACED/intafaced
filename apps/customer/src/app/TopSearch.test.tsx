@@ -12,6 +12,7 @@ const fetcher = vi.fn();
 let helpCap: number | null = null;
 
 const input = () => host.querySelector<HTMLInputElement>('input[name="global-search"]')!;
+const panel = () => host.querySelector('.tb-search-panel');
 const rowTexts = () => Array.from(host.querySelectorAll('[role="option"]')).map((row) => row.textContent);
 async function type(value: string) {
   await act(async () => {
@@ -19,6 +20,13 @@ async function type(value: string) {
     input().dispatchEvent(new Event('input', { bubbles: true }));
   });
 }
+async function press(key: string, target: EventTarget = document.body) {
+  await act(async () => void target.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true })));
+}
+const venueDoorOff = () =>
+  new Response(JSON.stringify({ intafacedCode: 'trade.user_venue_off', code: 'trade.user_venue_off', message: 'venue door off' }), {
+    status: 422,
+  });
 
 async function mount(helpCap?: number | null) {
   await act(async () => {
@@ -75,6 +83,96 @@ describe('header search: where a page lives and the Help group', () => {
     await act(async () => void (await vi.advanceTimersByTimeAsync(300)));
     expect(rowTexts()).toEqual(['Sign-in and account access', 'Open Help']);
     expect(host.textContent).not.toContain('No results for');
+  });
+
+  it('counts a submitted search that found nothing once, with no words or session in the call, and Enter opens Help', async () => {
+    fetcher.mockImplementation(async (url: string) =>
+      String(url).includes('/venue/market-states')
+        ? venueDoorOff()
+        : String(url).includes('/api/v1/markets')
+          ? new Response(JSON.stringify([]), { status: 200 })
+          : String(url).includes('home.config')
+            ? new Response(
+                JSON.stringify({ result: { data: { workListCap: null, workListOrder: null, searchResultCap: null, revision: 0 } } }),
+                {
+                  status: 200,
+                },
+              )
+            : new Response('{}', { status: 503 }),
+    );
+    await mount();
+    await type('zzqx nothing here');
+    expect(host.textContent).toContain('No results for "zzqx nothing here"');
+    await press('Enter', input());
+    expect(window.location.pathname).toBe('/support');
+    await act(async () => input().focus());
+    await type('zzqx nothing');
+    await type('zzqx nothing here');
+    expect(panel()).not.toBeNull();
+    expect(host.textContent).toContain('No results for "zzqx nothing here"');
+    await press('Enter', input());
+    const misses = fetcher.mock.calls.filter(([url]) => String(url).includes('navMetrics.searchMiss'));
+    expect(misses).toHaveLength(1);
+    const [url, init] = misses[0] as [string, RequestInit];
+    expect(url).not.toContain('zzqx');
+    expect(String(init.body ?? '')).not.toContain('zzqx');
+    expect(JSON.parse(String(init.body))).toEqual({ kind: 'search_miss' });
+    expect(new Headers(init.headers).has('authorization')).toBe(false);
+  });
+
+  it('counts a miss once "No results" has stood for a moment, without Enter, and not the words passed while typing', async () => {
+    fetcher.mockImplementation(async (url: string) =>
+      String(url).includes('/venue/market-states')
+        ? venueDoorOff()
+        : String(url).includes('/api/v1/markets')
+          ? new Response(JSON.stringify([]), { status: 200 })
+          : String(url).includes('home.config')
+            ? new Response(
+                JSON.stringify({ result: { data: { workListCap: null, workListOrder: null, searchResultCap: null, revision: 0 } } }),
+                { status: 200 },
+              )
+            : new Response('{}', { status: 503 }),
+    );
+    const misses = () => fetcher.mock.calls.filter(([url]) => String(url).includes('navMetrics.searchMiss'));
+    await mount();
+    await type('zzqx');
+    await type('zzqx nothing');
+    expect(misses()).toHaveLength(0);
+    await act(async () => {
+      await vi.waitFor(() => expect(misses()).toHaveLength(1), { timeout: 3_000 });
+    });
+    await press('Enter', input());
+    expect(misses()).toHaveLength(1);
+  });
+
+  it('counts a one-letter search that found nothing, which Help is not asked about', async () => {
+    fetcher.mockImplementation(async (url: string) =>
+      String(url).includes('/venue/market-states')
+        ? venueDoorOff()
+        : String(url).includes('/api/v1/markets')
+          ? new Response(JSON.stringify([]), { status: 200 })
+          : new Response('{}', { status: 503 }),
+    );
+    await mount();
+    await type('ζ');
+    expect(host.textContent).toContain('No results for "ζ"');
+    await press('Enter', input());
+    expect(fetcher.mock.calls.filter(([url]) => String(url).includes('navMetrics.searchMiss'))).toHaveLength(1);
+  });
+
+  it('counts nothing while a group failed to answer, since it may have found something', async () => {
+    fetcher.mockImplementation(async (url: string) =>
+      String(url).includes('/venue/market-states')
+        ? venueDoorOff()
+        : String(url).includes('/api/v1/markets')
+          ? new Response(JSON.stringify([]), { status: 200 })
+          : new Response('{}', { status: 503 }),
+    );
+    await mount();
+    await type('zzqx nothing here');
+    expect(host.textContent).toContain('Help articles did not load.');
+    await press('Enter', input());
+    expect(fetcher.mock.calls.filter(([url]) => String(url).includes('navMetrics.searchMiss'))).toHaveLength(0);
   });
 });
 

@@ -1,4 +1,3 @@
-// volt-room: /appeal
 import { useMemo, useRef, useState, type FormEvent } from 'react';
 import { useMounted } from '../../shared/outside';
 import { Button, Field, TextArea } from '@intafaced/ui/lit';

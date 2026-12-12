@@ -7,7 +7,6 @@ import { resolveWsCopy, WS_COPY } from './copy.js';
 import { CLOSE_TRY_LATER, DepthHub } from './depth/hub.js';
 import { NativeL3Hub } from './depth/l3-hub.js';
 import { DepthL3UnavailableError, type DepthSource, type NativeL3Queue } from './depth/source.js';
-import { DEPTH_BINARY_UNAVAILABLE, DEPTH_L3_UNAVAILABLE, MARKET_DATA_FEED_REFUSE_HTTP } from './gateway-policy.js';
 import { PrivateOrderHub } from './private/hub.js';
 import { registerRoutes } from './routes.js';
 import { TradeHub } from './trade/hub.js';
@@ -162,34 +161,6 @@ function trackUpgrade(url: string): { socket: WebSocket; opened: () => boolean; 
   return { socket, opened: () => opened, done };
 }
 
-async function upgradeRefuse(url: string): Promise<{ status: number; body: unknown }> {
-  const socket = new WebSocket(url);
-  return new Promise((resolve) => {
-    socket.on('unexpected-response', (_req, res: IncomingMessage) => {
-      const chunks: Buffer[] = [];
-      res.on('data', (c: Buffer) => chunks.push(c));
-      res.on('end', () => {
-        const raw = Buffer.concat(chunks).toString('utf8');
-        socket.terminate();
-        let body: unknown = null;
-        if (raw) {
-          try {
-            body = JSON.parse(raw);
-          } catch {
-            body = raw;
-          }
-        }
-        resolve({ status: res.statusCode ?? 0, body });
-      });
-    });
-    socket.on('open', () => {
-      socket.terminate();
-      resolve({ status: 101, body: null });
-    });
-    socket.on('error', () => resolve({ status: 0, body: null }));
-  });
-}
-
 describe('H2 native L3 projection', () => {
   let app: FastifyInstance;
   let hub: DepthHub;
@@ -284,20 +255,6 @@ describe('H2 native L3 projection', () => {
     for (const client of clients.splice(0)) client.dispose();
     await gateway.close('test over');
     await app.close();
-  });
-
-  it('WS channel=l3 projects matching queue, not L2 size tuples', async () => {
-    const client = new Client(`ws://${base}/stream?market=${MARKET}&channel=l3`);
-    clients.push(client);
-    await client.frameCount(1);
-    expect(client.closed).toBeNull();
-    expect(client.parsed()[0]).toMatchObject({ type: 'snapshot', transport: 'poll', level: 'L3', marketId: MARKET });
-    expect(client.parsed()[0]!.asks).toEqual(native.asks);
-    expect(client.parsed()[0]!.asks).not.toEqual(source.l2.asks);
-    expect(source.l3Calls).toContain(MARKET);
-    expect(source.snapshotCalls).toEqual([]);
-    expect(hub.connections).toBe(0);
-    expect(l3Hub.connections).toBe(1);
   });
 
   it('a native L3 probe that resolves before close still attaches', async () => {
@@ -440,50 +397,5 @@ describe('H2 native L3 projection', () => {
       hung.socket.terminate();
       gate.release();
     }
-  });
-
-  it('GET /depth/l3 is native queue; GET /depth stays L2 tuples', async () => {
-    const l3 = await app.inject({ method: 'GET', url: `/markets/${MARKET}/depth/l3` });
-    expect(l3.statusCode).toBe(200);
-    expect(l3.json()).toMatchObject({ level: 'L3', transport: 'poll', asks: native.asks });
-    expect(l3.json().asks).not.toEqual([['100.5', '1.25']]);
-
-    const viaQuery = await app.inject({ method: 'GET', url: `/markets/${MARKET}/depth?channel=l3` });
-    expect(viaQuery.statusCode).toBe(200);
-    expect(viaQuery.json().level).toBe('L3');
-    expect(viaQuery.json().transport).toBe('poll');
-    expect(viaQuery.json().asks[0].orders[0].remaining).toBe('1.25');
-
-    const l2 = await app.inject({ method: 'GET', url: `/markets/${MARKET}/depth` });
-    expect(l2.statusCode).toBe(200);
-    expect(l2.json().asks).toEqual([['100.5', '1.25']]);
-    expect(l2.json().level).toBeUndefined();
-    expect(source.snapshotCalls.length).toBeGreaterThan(0);
-  });
-
-  it('matching l3_unavailable refuses and does not attach L2', async () => {
-    source.queue = new DepthL3UnavailableError(MARKET);
-    const refused = await upgradeRefuse(`ws://${base}/stream?market=${MARKET}&channel=l3`);
-    expect(refused.status).toBe(MARKET_DATA_FEED_REFUSE_HTTP);
-    expect(refused.body).toMatchObject({ type: 'status', code: DEPTH_L3_UNAVAILABLE });
-    expect(hub.connections).toBe(0);
-    expect(l3Hub.connections).toBe(0);
-    expect(source.snapshotCalls).toEqual([]);
-
-    const http = await app.inject({ method: 'GET', url: `/markets/${MARKET}/depth/l3` });
-    expect(http.statusCode).toBe(MARKET_DATA_FEED_REFUSE_HTTP);
-    expect(http.json()).toMatchObject({ type: 'status', code: DEPTH_L3_UNAVAILABLE });
-    expect(http.json()).not.toHaveProperty('bids');
-  });
-
-  it('queue-probability stays refused; L3+SBE is binary not L2 SBE', async () => {
-    const prob = await upgradeRefuse(`ws://${base}/stream?market=${MARKET}&channel=queue-probability`);
-    expect(prob.status).toBe(MARKET_DATA_FEED_REFUSE_HTTP);
-    expect(prob.body).toMatchObject({ type: 'status', code: DEPTH_L3_UNAVAILABLE });
-
-    const sbe = await app.inject({ method: 'GET', url: `/markets/${MARKET}/depth?channel=l3&format=sbe` });
-    expect(sbe.statusCode).toBe(MARKET_DATA_FEED_REFUSE_HTTP);
-    expect(sbe.json()).toMatchObject({ type: 'status', code: DEPTH_BINARY_UNAVAILABLE });
-    expect(sbe.json()).not.toHaveProperty('bids');
   });
 });

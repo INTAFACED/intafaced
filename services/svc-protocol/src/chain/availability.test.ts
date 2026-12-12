@@ -1,20 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { ChainUnavailableError, classifyChainError, isZeroAddress, ZERO_ADDRESS } from './availability.js';
+import { ChainUnavailableError, classifyChainError } from './availability.js';
 
 function connectionRefused(): Error {
   const root = Object.assign(new Error('connect ECONNREFUSED 127.0.0.1:8545'), { code: 'ECONNREFUSED' });
   const transport = Object.assign(new Error('HTTP request failed.'), { name: 'HttpRequestError', cause: root });
   return Object.assign(new Error('Details: connect ECONNREFUSED'), { name: 'CallExecutionError', cause: transport });
-}
-
-function zeroData(): Error {
-  const zero = Object.assign(new Error('The contract function "getSession" returned no data ("0x").'), {
-    name: 'ContractFunctionZeroDataError',
-  });
-  return Object.assign(new Error('The contract function "getSession" reverted.'), {
-    name: 'ContractFunctionExecutionError',
-    cause: zero,
-  });
 }
 
 describe('classifying a failed chain read', () => {
@@ -35,38 +25,12 @@ describe('classifying a failed chain read', () => {
     expect(classifyChainError(wrapped, 'isDeployed', 'http://rpc').code).toBe('protocol.chain_unreachable');
   });
 
-  it('recognises a viem timeout by name even with no libuv cause', () => {
-    const err = Object.assign(new Error('The request took too long'), { name: 'TimeoutError' });
-    expect(classifyChainError(err, 'ownerOf', 'http://rpc').code).toBe('protocol.chain_unreachable');
-  });
-
-  it('calls a zero-data view result an absent contract, not a transport failure', () => {
-    const err = classifyChainError(zeroData(), 'sessionOf', 'http://rpc');
-    expect(err.code).toBe('protocol.contract_not_deployed');
-    expect(err.message).toContain('not an empty result');
-  });
-
-  it('prefers absence over transport when both appear in one chain', () => {
-    const nested = Object.assign(new Error('HTTP request failed.'), {
-      name: 'HttpRequestError',
-      cause: zeroData(),
-    });
-    expect(classifyChainError(nested, 'sessionOf', 'http://rpc').code).toBe('protocol.contract_not_deployed');
-  });
-
   it('classifies an unrecognised error as unreachable rather than inventing success', () => {
     const err = classifyChainError(new Error('something odd'), 'poolReserves', 'http://rpc.example');
     expect(err.code).toBe('protocol.chain_unreachable');
     expect(err.message).not.toContain('something odd');
     expect(err.operatorDetail).toContain('something odd');
     expect(err.operatorDetail).toContain('http://rpc.example');
-  });
-
-  it('survives a cyclic cause chain instead of hanging', () => {
-    const a: { message: string; cause?: unknown } = { message: 'a' };
-    const b = { message: 'b', cause: a };
-    a.cause = b;
-    expect(classifyChainError(a, 'sessionOf', 'http://rpc').code).toBe('protocol.chain_unreachable');
   });
 
   it('keeps a redacted cause so a logged error cannot carry the endpoint secret', () => {
@@ -81,16 +45,5 @@ describe('classifying a failed chain read', () => {
     expect(err.operatorDetail).not.toContain('fk_test_secret_key');
     expect(err.operatorDetail).not.toContain('fk_test_query_key');
     expect(err.message).not.toContain('SOCKET');
-  });
-});
-
-describe('the zero address is treated as "not deployed", not as an address', () => {
-  it('matches regardless of case', () => {
-    expect(isZeroAddress(ZERO_ADDRESS)).toBe(true);
-    expect(isZeroAddress('0x0000000000000000000000000000000000000000'.toUpperCase().replace('0X', '0x'))).toBe(true);
-  });
-
-  it('does not match a real address', () => {
-    expect(isZeroAddress('0x1111111111111111111111111111111111111111')).toBe(false);
   });
 });

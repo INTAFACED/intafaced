@@ -1,7 +1,3 @@
-// volt-room: /pay/customers
-// volt-room: /pay/customers/:customerRef
-// volt-room: portal:customers
-// volt-room: portal:customer
 import { useMemo, useState } from 'react';
 import type { z } from 'zod';
 import { Button, Field } from '@intafaced/ui/lit';

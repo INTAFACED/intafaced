@@ -145,7 +145,7 @@ const entitlement = (status: string, forUser = userId) =>
   });
 
 function build(fetcher: typeof fetch) {
-  return createPayNamespaces({ founderAuthority: createFounderAuthority({ ...identity, fetcher }) });
+  return createPayNamespaces({ founderAuthority: createFounderAuthority({ s2s: undefined, ...identity, fetcher }) });
 }
 
 type Callable = (input: unknown) => Promise<unknown>;
@@ -251,7 +251,7 @@ describe('G7: static inventory of founder-only procedures', () => {
     expect(
       typeOf(
         createPayNamespaces({
-          founderAuthority: createFounderAuthority({ ...identity, fetcher: vi.fn() }),
+          founderAuthority: createFounderAuthority({ s2s: undefined, ...identity, fetcher: vi.fn() }),
           control: {} as ControlService,
         }),
       ),
@@ -268,7 +268,7 @@ describe('G7: static inventory of founder-only procedures', () => {
   });
 
   it('the check really fails: an admin:read-scoped founderAdmin procedure is reported', () => {
-    const authority = createFounderAuthority({ ...identity, fetcher: vi.fn() });
+    const authority = createFounderAuthority({ s2s: undefined, ...identity, fetcher: vi.fn() });
     const leaky = router({
       founderAdmin: router({
         ok: founderProcedure(authority).query(() => 1),
@@ -280,7 +280,7 @@ describe('G7: static inventory of founder-only procedures', () => {
   });
 
   it('the check also fails when founder authority is spliced in AFTER input parsing', () => {
-    const authority = createFounderAuthority({ ...identity, fetcher: vi.fn() });
+    const authority = createFounderAuthority({ s2s: undefined, ...identity, fetcher: vi.fn() });
     const late = router({
       founderAdmin: router({
         late: scopedProcedure('admin:read')
@@ -356,7 +356,7 @@ describe('founderAdmin.* refuses everyone who is not a live founder', () => {
   });
 
   it('G4: an unconfigured authority (no identity URL) refuses with 503', async () => {
-    const r = createPayNamespaces({ founderAuthority: createFounderAuthority({}) });
+    const r = createPayNamespaces({ founderAuthority: createFounderAuthority({ s2s: undefined }) });
     const caller = r.createCaller(ctxOf(base));
     await expect(procedureAt(caller, 'founderAdmin.merchants.list')({ limit: 10 })).rejects.toMatchObject({ code: 'SERVICE_UNAVAILABLE' });
   });

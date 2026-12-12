@@ -67,8 +67,9 @@ describe('J-p2p empty offer board (issue 14896)', () => {
   it('Asset offers USDT and USDC to pick, not a blank text box', async () => {
     const filters = (await renderBoard()).querySelector('[data-testid="pay-filters"]')!;
     const label = [...filters.querySelectorAll('label')].find((node) => node.textContent?.startsWith('Asset'));
-    const picker = label?.querySelector('select');
+    const picker = label ? document.getElementById(label.htmlFor) : null;
     expect(picker, 'Asset is a picker').toBeTruthy();
-    expect([...picker!.options].map((option) => option.value)).toEqual(['', 'USDT', 'USDC']);
+    expect(picker?.tagName).toBe('SELECT');
+    expect([...(picker as HTMLSelectElement).options].map((option) => option.value)).toEqual(['', 'USDT', 'USDC']);
   });
 });

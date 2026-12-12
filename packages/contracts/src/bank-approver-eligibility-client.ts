@@ -1,4 +1,5 @@
-import { serviceAuthHeadersForBody } from './service-auth.js';
+import { serviceCallSigner, type ServiceAuthMode } from './service-auth-http.js';
+import type { ServiceSigner } from './service-keys.js';
 import {
   bankApproverEligibilityInputSchema,
   bankApproverEligibilitySchema,
@@ -11,6 +12,7 @@ const UNAVAILABLE: BankApproverEligibilityResult = { state: 'unavailable', code:
 export function createBankApproverEligibilityClient(options: {
   bankUrl?: string;
   secret?: string;
+  s2s: { signer: ServiceSigner; mode: ServiceAuthMode } | undefined;
   fetcher?: typeof fetch;
   timeoutMs?: number;
 }): BankApproverEligibilityPort {
@@ -20,9 +22,12 @@ export function createBankApproverEligibilityClient(options: {
     if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password || url.search || url.hash) throw new Error();
     endpoint = `${url.href.replace(/\/$/, '')}/trpc/business.approverEligibility`;
   } catch {}
+  const secret = options.secret ?? '';
+  const keyed = options.s2s?.mode === 'keypair';
+  const sign = serviceCallSigner({ service: 'svc-pay', audience: 'svc-bank', legacySecret: secret, s2s: options.s2s });
   return {
     async check(raw) {
-      if (endpoint === null || !options.secret || options.secret.length < 32) return UNAVAILABLE;
+      if (endpoint === null || (!keyed && secret.length < 32)) return UNAVAILABLE;
       const parsed = bankApproverEligibilityInputSchema.safeParse(raw);
       if (!parsed.success) return UNAVAILABLE;
       const body = JSON.stringify(parsed.data);
@@ -36,7 +41,7 @@ export function createBankApproverEligibilityClient(options: {
           headers: {
             'content-type': 'application/json',
             'cache-control': 'no-store',
-            ...serviceAuthHeadersForBody('svc-pay', options.secret, body),
+            ...sign(body, { method: 'POST', url: new URL(endpoint), contentType: 'application/json' }),
           },
           body,
         });

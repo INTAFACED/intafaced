@@ -1,4 +1,3 @@
-// volt-room: /agents/connect
 import { useRef, useState, type FormEvent } from 'react';
 import type { ApiKeyCreateOutput, ApiKeyList } from '@intafaced/contracts/api-keys';
 import { Button, Checkbox, Field, Select, Tag } from '@intafaced/ui/lit';

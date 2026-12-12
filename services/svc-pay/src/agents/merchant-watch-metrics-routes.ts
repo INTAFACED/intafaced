@@ -6,8 +6,8 @@ import { verifyServiceRequest } from '@intafaced/contracts/service-auth-http';
 import type { MerchantWatchMetricsStore } from './merchant-watch-metrics-store.js';
 
 export const MERCHANT_WATCH_METRICS_PATH = '/internal/agents/merchant-watch-metrics' as const;
-export const MERCHANT_WATCH_METRICS_PUBLISH_PATH = '/internal/agents/merchant-watch-metrics/publish' as const;
-export const MERCHANT_WATCH_METRICS_REFRESH_PATH = '/internal/agents/merchant-watch-metrics/refresh' as const;
+const MERCHANT_WATCH_METRICS_PUBLISH_PATH = '/internal/agents/merchant-watch-metrics/publish' as const;
+const MERCHANT_WATCH_METRICS_REFRESH_PATH = '/internal/agents/merchant-watch-metrics/refresh' as const;
 
 export type MerchantWatchMetricsRefuse = {
   readonly ok: false;

@@ -107,7 +107,11 @@ describe('merchant portal gaps: dispute deadlines, evidence, invoices', () => {
   const finance = nid();
   let merchant = '';
 
-  const founderAuthority = createFounderAuthority({ ...identity, fetcher: async () => new Response('{}', { status: 404 }) });
+  const founderAuthority = createFounderAuthority({
+    s2s: undefined,
+    ...identity,
+    fetcher: async () => new Response('{}', { status: 404 }),
+  });
   const cleanScanner: DisputeEvidenceScanner = { scan: async () => 'clean' };
   const clean: DisputeEvidenceGate = { uploadEnabled: true, scanEnabled: true, scanner: cleanScanner };
   const routerFor = (gate: DisputeEvidenceGate = clean) =>

@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import * as app from '../index.js';
 
 type Cell = { on: boolean; locked?: boolean } | 'none';
-type Parts = { Matrix: React.ElementType; Field: React.ElementType };
+type Parts = { Matrix: React.ElementType };
 const parts: Partial<Parts> = { ...app };
 type MatrixProps = {
   label: string;
@@ -15,7 +15,6 @@ type MatrixProps = {
   onChange: (row: string, channel: string, next: boolean) => void;
 };
 const Matrix = (p: MatrixProps) => React.createElement(parts.Matrix!, p);
-const Field = (p: { name: string; defaultValue: string }) => React.createElement(parts.Field!, p);
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -68,13 +67,5 @@ describe('the account parts', () => {
     expect(sms.getAttribute('aria-checked')).toBe('false');
     act(() => sms.click());
     expect(sms.getAttribute('aria-checked')).toBe('true');
-  });
-
-  // Catches: a field whose name is not its box's label; tests find fields by label ("Key name", "Six-digit code").
-  it("labels a field's box with its name", () => {
-    expect(parts.Field, 'the APP system exports Field').toBeTypeOf('function');
-    const el = draw(<Field name="Key name" defaultValue="" />);
-    const box = el.querySelector('input')!;
-    expect(el.querySelector(`label[for="${box.id}"]`)?.textContent).toBe('Key name');
   });
 });

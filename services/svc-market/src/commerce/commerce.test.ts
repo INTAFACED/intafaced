@@ -188,7 +188,7 @@ describe('market.commerce', () => {
 
       const stakeServer = await startDelayedStakeServer(4);
       try {
-        const delayedVendors = new VendorService(sql, createStakeSource(stakeServer.url, STAKE_SECRET));
+        const delayedVendors = new VendorService(sql, createStakeSource(stakeServer.url, STAKE_SECRET, undefined));
         const delayedCommerce = new CommerceService(sql, delayedVendors, marketLedgerOver(ledger), { commissionBps: 500 });
 
         const pendingPurchase = delayedCommerce.purchase({
@@ -226,7 +226,7 @@ describe('market.commerce', () => {
 
       const stakeServer = await startDelayedStakeServer(2);
       try {
-        const delayedVendors = new VendorService(sql, createStakeSource(stakeServer.url, STAKE_SECRET));
+        const delayedVendors = new VendorService(sql, createStakeSource(stakeServer.url, STAKE_SECRET, undefined));
         const delayedCommerce = new CommerceService(sql, delayedVendors, marketLedgerOver(ledger), { commissionBps: 500 });
 
         const purchaseId = randomUUID();
@@ -279,7 +279,7 @@ describe('market.commerce', () => {
 
       const stakeServer = await startDelayedStakeServer(4);
       try {
-        const delayedVendors = new VendorService(sql, createStakeSource(stakeServer.url, STAKE_SECRET));
+        const delayedVendors = new VendorService(sql, createStakeSource(stakeServer.url, STAKE_SECRET, undefined));
         const delayedCommerce = new CommerceService(sql, delayedVendors, marketLedgerOver(ledger), { commissionBps: 500 });
 
         const pendingPurchase = delayedCommerce.purchase({
@@ -316,7 +316,7 @@ describe('market.commerce', () => {
 
       const stakeServer = await startDelayedStakeServer(2);
       try {
-        const delayedVendors = new VendorService(sql, createStakeSource(stakeServer.url, STAKE_SECRET));
+        const delayedVendors = new VendorService(sql, createStakeSource(stakeServer.url, STAKE_SECRET, undefined));
         const delayedCommerce = new CommerceService(sql, delayedVendors, marketLedgerOver(ledger), { commissionBps: 500 });
 
         const purchaseId = randomUUID();
@@ -354,7 +354,7 @@ describe('market.commerce', () => {
 
       const stakeServer = await startDelayedStakeServer(2);
       try {
-        const delayedVendors = new VendorService(sql, createStakeSource(stakeServer.url, STAKE_SECRET));
+        const delayedVendors = new VendorService(sql, createStakeSource(stakeServer.url, STAKE_SECRET, undefined));
         const delayedCommerce = new CommerceService(sql, delayedVendors, marketLedgerOver(ledger), { commissionBps: 500 });
 
         const read = delayedCommerce.publicListings({ limit: 50 });
@@ -386,7 +386,7 @@ describe('market.commerce', () => {
       const firstServer = await startDelayedStakeServer(4);
       let firstSettled;
       try {
-        const delayedVendors = new VendorService(sql, createStakeSource(firstServer.url, STAKE_SECRET));
+        const delayedVendors = new VendorService(sql, createStakeSource(firstServer.url, STAKE_SECRET, undefined));
         const delayedCommerce = new CommerceService(sql, delayedVendors, marketLedgerOver(ledger), { commissionBps: 500 });
 
         const pendingFirst = delayedCommerce.purchase({
@@ -409,7 +409,7 @@ describe('market.commerce', () => {
 
       const secondServer = await startDelayedStakeServer(2);
       try {
-        const delayedVendors = new VendorService(sql, createStakeSource(secondServer.url, STAKE_SECRET));
+        const delayedVendors = new VendorService(sql, createStakeSource(secondServer.url, STAKE_SECRET, undefined));
         const delayedCommerce = new CommerceService(sql, delayedVendors, marketLedgerOver(ledger), { commissionBps: 500 });
 
         const pendingSecond = delayedCommerce.purchase({

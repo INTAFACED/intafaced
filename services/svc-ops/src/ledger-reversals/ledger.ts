@@ -55,7 +55,7 @@ function reverseOutcomeOf(
 export function createReversalLedger(options: {
   ledgerUrl?: string;
   secret?: string;
-  s2s?: { signer: ServiceSigner; mode: ServiceAuthMode };
+  s2s: { signer: ServiceSigner; mode: ServiceAuthMode } | undefined;
   fetcher?: typeof fetch;
 }): ReversalLedger | undefined {
   const credentialed = Boolean(options.secret && options.secret.length >= 32) || options.s2s?.mode === 'keypair';

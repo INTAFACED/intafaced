@@ -113,7 +113,7 @@ export interface MarginCallNotifier {
   }): Promise<{ delivered: boolean }>;
 }
 
-export const stubMarginCallNotifier: MarginCallNotifier = {
+const stubMarginCallNotifier: MarginCallNotifier = {
   async notifyMarginCall() {
     return { delivered: false };
   },

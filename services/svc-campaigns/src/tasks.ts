@@ -170,7 +170,7 @@ export async function drawnOf(tx: Queryable, campaignId: string): Promise<bigint
   return parseAmount(drawn!.total);
 }
 
-export const welcomePeriodOf = (event: TaskEvent) => `welcome:${event}`;
+const welcomePeriodOf = (event: TaskEvent) => `welcome:${event}`;
 
 type WelcomeWindow = { opensAt: Date; closesAt: Date | null; state: 'open' | 'expired' | 'unset' };
 
@@ -186,7 +186,7 @@ function doneInWindow(at: Date | undefined, window: WelcomeWindow): Date | null 
   return at >= window.opensAt && at < window.closesAt ? at : null;
 }
 
-export function stepMatches(step: CampaignTasks['steps'][number], fill: Pick<FillEvent, 'side'> & { symbol: string | null }): boolean {
+function stepMatches(step: CampaignTasks['steps'][number], fill: Pick<FillEvent, 'side'> & { symbol: string | null }): boolean {
   if (step.event !== 'trade.fill') return false;
   if (step.market && step.market !== fill.symbol) return false;
   if (step.side && step.side !== fill.side) return false;
@@ -242,7 +242,7 @@ function lockTermsOf(tasks: CampaignTasks): LockTerms {
   return { form: 'bonus', seconds: lock.expirySeconds };
 }
 
-export function meetsGate(gate: KycGate, tier: CampaignParticipant['kycTier']): boolean {
+function meetsGate(gate: KycGate, tier: CampaignParticipant['kycTier']): boolean {
   return TIER_RANK[tier] >= GATE_RANK[gate];
 }
 
@@ -262,7 +262,7 @@ const WELCOME_DEPOSIT_ASSET = 'USDC';
 
 export type WelcomeDepositSource = { source: 'read' | 'unread' | 'no_wallet'; asOf: string | null };
 
-export function firstCountingDeposit(
+function firstCountingDeposit(
   deposits: readonly { depositRef: string; asset: string; amount: string; status: string; seenAt: string }[],
   paidToWallet: bigint,
 ): { depositRef: string; seenAt: Date } | null {

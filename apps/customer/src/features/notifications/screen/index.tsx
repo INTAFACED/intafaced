@@ -1,4 +1,3 @@
-// volt-room: /notifications
 import { RecordListTemplate } from '@intafaced/ui/lit/templates';
 import type { ScreenProps } from '../../../app/screen-types';
 import { alertsCopy } from './alerts-copy';

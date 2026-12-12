@@ -63,7 +63,7 @@ describe('a team member writes on pay:onboard; an owner still needs pay:write (J
   let db: TestDatabase | undefined;
   let sql!: Sql;
   const founderFetcher = vi.fn<typeof fetch>(async () => new Response('{}', { status: 200 }));
-  const founderAuthority = createFounderAuthority({ ...identity, fetcher: founderFetcher });
+  const founderAuthority = createFounderAuthority({ s2s: undefined, ...identity, fetcher: founderFetcher });
   const deps = (): MerchantOpsDeps => ({ sql, founderAuthority });
   const as = (userId: string, over: Partial<Principal> = {}) =>
     createMerchantOpsRouter(deps()).createCaller(ctxOf(principalOf(userId, over)));

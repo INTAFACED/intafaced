@@ -133,6 +133,8 @@
   { "path": "bots.recurring.create", "type": "mutation", "caller": "scope" },
   { "path": "bots.recurring.get", "type": "query", "caller": "scope" },
   { "path": "bots.recurring.list", "type": "query", "caller": "scope" },
+  { "path": "bots.recurring.pause", "type": "mutation", "caller": "scope" },
+  { "path": "bots.recurring.resume", "type": "mutation", "caller": "scope" },
   { "path": "bots.recurring.submitPermission", "type": "mutation", "caller": "scope" },
   { "path": "bots.recurring.terminate", "type": "mutation", "caller": "scope" },
   { "path": "bots.recurring.update", "type": "mutation", "caller": "scope" },

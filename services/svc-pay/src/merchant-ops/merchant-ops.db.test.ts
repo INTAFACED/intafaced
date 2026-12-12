@@ -76,7 +76,7 @@ describe('W15 merchant operations (Postgres)', () => {
   const settlementsB: string[] = [];
 
   const founderFetcher = vi.fn<typeof fetch>(async () => entitlementFor(founderUser));
-  const founderAuthority = createFounderAuthority({ ...identity, fetcher: founderFetcher });
+  const founderAuthority = createFounderAuthority({ s2s: undefined, ...identity, fetcher: founderFetcher });
   const noKick = () => undefined;
   const compose = (deps: MerchantOpsDeps) =>
     mergeRouters(createMerchantOpsRouter(deps), createFounderAdminRouter(deps.founderAuthority, { ops: createFounderOpsRouter(deps) }));

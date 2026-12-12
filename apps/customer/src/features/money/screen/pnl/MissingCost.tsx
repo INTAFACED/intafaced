@@ -1,12 +1,13 @@
 import { useState } from 'react';
-import { Button, Field } from '@intafaced/ui/lit';
+import { Fields, Key } from '@intafaced/ui/app';
+import { TextField } from '@intafaced/ui/app';
 import { moneyCopy } from '../copy';
 import { fmtAmount, refusalCopy } from '../deps';
 import { lotsMissingCost, type LotBook, type LotBookLot, type MissingBasis } from '../pnl-model';
 import type { BasisOutcome } from '../pnl-source';
 import { dayIn, stamp } from '../../../../shared/time';
 import { usePreferences } from '../../../../shared/preferences';
-import { Amount } from './parts';
+import { Amount, Card } from './parts';
 
 type Copy = ReturnType<typeof moneyCopy.useCopy>;
 
@@ -45,7 +46,6 @@ function BasisForm({
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const priceOk = PRICE.test(price.trim()) && /[1-9]/.test(price);
-  const id = `basis-${lot.id}`;
 
   async function save() {
     if (busy) return;
@@ -62,60 +62,61 @@ function BasisForm({
   return (
     <form
       data-testid="money-note-form"
-      className="lt-stack"
       aria-label={t('Enter a cost for this lot')}
       onSubmit={(event) => {
         event.preventDefault();
         void save();
       }}
     >
-      <p className="lt-hint">{t('Basis our record')}</p>
+      <p className="app-pline">{t('Basis our record')}</p>
       {lot.valuedAt !== null ? (
-        <p className="lt-hint">{t('Basis arrival hint', { value: `$${lot.valuedAt.usd}`, market: lot.valuedAt.market })}</p>
+        <p className="app-pline">{t('Basis arrival hint', { value: `${lot.valuedAt.usd}`, market: lot.valuedAt.market })}</p>
       ) : null}
-      <Field
-        label={t('Price per coin', { asset: lot.assetId })}
-        id={`${id}-price`}
-        inputMode="decimal"
-        autoComplete="off"
-        value={price}
-        aria-invalid={price !== '' && !priceOk ? true : undefined}
-        onChange={(event) => {
-          setPrice(event.target.value);
-          setMessage(null);
-        }}
-      />
-      <Field
-        label={t('Day acquired')}
-        id={`${id}-day`}
-        type="date"
-        value={day}
-        max={dayIn(new Date().toISOString(), timeZone)}
-        onChange={(event) => {
-          setDay(event.target.value);
-          setMessage(null);
-        }}
-      />
-      <Field
-        label={t('Price note')}
-        id={`${id}-note`}
-        type="text"
-        maxLength={200}
-        autoComplete="off"
-        value={note}
-        onChange={(event) => {
-          setNote(event.target.value);
-          setMessage(null);
-        }}
-      />
-      <div className="lt-actions">
-        <Button type="submit" tone="primary" disabled={busy}>
-          {t('Save price')}
-        </Button>
+      <div className="app-pnl-row">
+        <Fields>
+          <TextField
+            label={t('Price per coin', { asset: lot.assetId })}
+            bad={price !== '' && !priceOk}
+            inputMode="decimal"
+            autoComplete="off"
+            value={price}
+            aria-invalid={price !== '' && !priceOk ? true : undefined}
+            onChange={(event) => {
+              setPrice(event.target.value);
+              setMessage(null);
+            }}
+          />
+          <TextField
+            label={t('Day acquired')}
+            type="date"
+            value={day}
+            max={dayIn(new Date().toISOString(), timeZone)}
+            onChange={(event) => {
+              setDay(event.target.value);
+              setMessage(null);
+            }}
+          />
+          <TextField
+            label={t('Price note')}
+            type="text"
+            maxLength={200}
+            autoComplete="off"
+            value={note}
+            onChange={(event) => {
+              setNote(event.target.value);
+              setMessage(null);
+            }}
+          />
+        </Fields>
       </div>
-      <p className="lt-hint" role="status">
-        {message ?? ''}
-      </p>
+      <div className="app-pnl-row">
+        <Key variant="grey" type="submit" disabled={busy}>
+          {t('Save price')}
+        </Key>
+        <p className="app-pline" role="status">
+          {message ?? ''}
+        </p>
+      </div>
     </form>
   );
 }
@@ -141,21 +142,18 @@ export function MissingCost({
   const noLot = missing.items.filter((item) => item.kind === 'disposal' && item.lotId === null);
   if (lots.length === 0 && noLot.length === 0) return null;
   return (
-    <section id="missing-cost" data-testid="money-card" aria-label={t('Missing cost')}>
-      <header data-testid="money-card__head">
-        <h2>{t('Missing cost')}</h2>
-      </header>
-      <p data-testid="money-note" className="lt-hint">
+    <Card id="missing-cost" label={t('Missing cost')}>
+      <p data-testid="money-note" className="app-pline">
         {t('Missing cost lead')}
       </p>
-      <ul className="lt-rows">
+      <ul className="app-rows">
         {lots.map((item) => {
           const lot = book.lots.find((row) => row.id === item.lotId);
           const sales = missing.items.filter((other) => other.kind === 'disposal' && other.lotId === item.lotId);
           return (
-            <li key={item.lotId} data-missing-lot={item.lotId}>
-              <p>
-                <strong>{item.assetId}</strong>{' '}
+            <li key={item.lotId} data-missing-lot={item.lotId} className="app-ruled">
+              <p className="app-pline app-pline--ruled">
+                <b>{item.assetId}</b>{' '}
                 {lot
                   ? t('Missing lot line', {
                       source: t(
@@ -167,7 +165,7 @@ export function MissingCost({
                 <Amount value={`${fmtAmount(item.qty)} ${item.assetId}`} hidden={hidden} /> {t('Missing lot left')}
               </p>
               {sales.map((sale, index) => (
-                <p key={`${sale.saleTxId}:${index}`} data-testid="money-note" className="lt-hint" data-effect="unknown-share">
+                <p key={`${sale.saleTxId}:${index}`} data-testid="money-note" className="app-pline" data-effect="unknown-share">
                   {t('Unknown share', { qty: `${masked(sale.qty)} ${sale.assetId}` })}
                 </p>
               ))}
@@ -175,23 +173,25 @@ export function MissingCost({
                 open === lot.id ? (
                   <BasisForm lot={lot} copy={copy} onSave={(input) => onSave({ lotId: lot.id, ...input })} />
                 ) : (
-                  <Button type="button" tone="secondary" onClick={() => setOpen(lot.id)}>
-                    {t('Enter a cost')}
-                  </Button>
+                  <div className="app-pnl-row">
+                    <Key variant="line" onClick={() => setOpen(lot.id)}>
+                      {t('Enter a cost')}
+                    </Key>
+                  </div>
                 )
               ) : null}
             </li>
           );
         })}
         {noLot.map((item, index) => (
-          <li key={`no-lot:${item.saleTxId}:${item.assetId}:${index}`} data-effect="no-lot">
-            <p>{t('Missing cost no lot', { qty: `${masked(item.qty)} ${item.assetId}` })}</p>
+          <li key={`no-lot:${item.saleTxId}:${item.assetId}:${index}`} data-effect="no-lot" className="app-ruled">
+            <p className="app-pline app-pline--ruled">{t('Missing cost no lot', { qty: `${masked(item.qty)} ${item.assetId}` })}</p>
           </li>
         ))}
       </ul>
-      <p data-testid="money-note" className="lt-hint">
+      <p data-testid="money-note" className="app-pline">
         {t('Missing cost rule')}
       </p>
-    </section>
+    </Card>
   );
 }

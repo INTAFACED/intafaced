@@ -1,4 +1,3 @@
-// volt-room: /academy/programmes/:slug
 import { t as copyText } from '../copy';
 import { AcademyProgrammePage } from '../AcademyProgrammesList';
 import { useKitAcademyAction } from '../academy-reader/academy-action-kit';

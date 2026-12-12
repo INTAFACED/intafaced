@@ -24,9 +24,9 @@ import {
 import { requireSupportOps, type SupportService } from './support-service.js';
 import { userCopy } from './user-copy.js';
 
-export const SURVEY_CONFIGURE_ACTION = 'support.survey.configure' as const;
+const SURVEY_CONFIGURE_ACTION = 'support.survey.configure' as const;
 
-export function surveyConfigurePayloadHash(input: SupportSurveyConfigureInput): string {
+function surveyConfigurePayloadHash(input: SupportSurveyConfigureInput): string {
   return supportActionPayloadHash(SURVEY_CONFIGURE_ACTION, {
     surveyId: input.surveyId ?? 'new',
     newSurveyId: input.newSurveyId ?? '',

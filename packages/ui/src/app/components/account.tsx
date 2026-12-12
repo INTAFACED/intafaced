@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { Switch } from './form.js';
+import { Switch } from './controls.js';
 import { Icon } from './icon.js';
 
 export function OptRow({ name, end, children }: { name: ReactNode; end?: ReactNode; children: ReactNode }) {
@@ -66,7 +66,7 @@ export function Matrix({
                       <Icon name="lock" small />
                     </span>
                   ) : (
-                    <Switch label={name} on={cell.on} onChange={(next) => onChange(r.id, c.id, next)} />
+                    <Switch label={name} checked={cell.on} onChange={(next) => onChange(r.id, c.id, next)} />
                   )}
                 </td>
               );

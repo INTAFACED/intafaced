@@ -1,4 +1,3 @@
-// volt-room: /token
 import { useState } from 'react';
 import { Button, Field, Select, Text as KitText } from '@intafaced/ui/lit';
 import { CatalogueTemplate, KeyValue, SectionTabs } from '@intafaced/ui/lit/templates';

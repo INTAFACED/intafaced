@@ -1,6 +1,6 @@
 /*
  * The account and security family's own parts (Security, API keys, Post-quantum account, Verification, Settings,
- * Notifications; project-state#4760). Tokens only, like parts.css; load after it.
+ * Notifications; project-state#4760). Tokens only, like parts.css; load after it and parts-shared.css (switches, segments).
  */
 
 /* a choice inside a panel: its name over its segments */
@@ -94,7 +94,7 @@
   color: var(--app-text-2);
   display: inline-grid;
   place-items: center;
-  inline-size: 40px;
+  inline-size: var(--app-switch-w);
   block-size: var(--app-switch-h);
 }
 @media (max-width: 1023.98px) {

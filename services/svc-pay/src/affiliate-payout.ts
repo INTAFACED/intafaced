@@ -25,7 +25,7 @@ const FETCH_MS = 2_000;
 export function createAffiliatePayoutClient(
   baseUrl: string,
   internalSecret: string,
-  s2s?: { signer: ServiceSigner; mode: ServiceAuthMode },
+  s2s: { signer: ServiceSigner; mode: ServiceAuthMode } | undefined,
 ): AffiliatePayoutPort {
   const url = `${baseUrl.replace(/\/$/, '')}${AFFILIATE_PRODUCER_PAYOUT_PATH}`;
   const sign = serviceCallSigner({ service: 'svc-pay', audience: 'svc-identity', legacySecret: internalSecret, s2s });

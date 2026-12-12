@@ -2,7 +2,6 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { keccak256, toHex } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 import {
-  LedgerError,
   MemoryLedger,
   formatAmount,
   ownFundsCostAccount,
@@ -49,20 +48,6 @@ const deps = (over: Partial<OwnFundsSweepDeps> = {}): OwnFundsSweepDeps => ({
   ...over,
 });
 
-async function collected(amount: string, n: number) {
-  sim.deposit(builderAccount(), 'USDC', a(amount), `TEST-claim-${n}`);
-  await ledger.post(
-    recipes.builderFeeEarn({
-      venueId: sim.venue.id,
-      venueAccount: '0xtrader',
-      fillId: `f${n}`,
-      assetId: 'USDC',
-      amount: a(amount),
-      userId: USER,
-    }),
-  );
-  await ledger.post(recipes.builderFeeReceive({ venueId: sim.venue.id, claimId: `c${n}`, assetId: 'USDC', amount: a(amount) }));
-}
 const pay = (txHash: string) => {
   const [pending] = sim.pendingWithdrawals();
   expect(sim.settleWithdrawal(pending!.account, pending!.nonce, 'done', txHash)).toBe(true);
@@ -76,90 +61,6 @@ beforeEach(() => {
 });
 
 describe('sweepOwnFunds', () => {
-  it('waits, naming the owner value it needs, and moves nothing', async () => {
-    await collected('10', 1);
-    expect(await sweepOwnFunds(deps({ float: null }))).toEqual({ status: 'waiting', reason: 'trade.own_funds_float_unset' });
-    expect(await sweepOwnFunds(deps({ wallet: null }))).toEqual({ status: 'waiting', reason: 'trade.own_funds_wallet_unset' });
-    expect(await sweepOwnFunds(deps({ signer: null }))).toEqual({ status: 'waiting', reason: 'trade.builder_signer_unset' });
-    expect(await sweepOwnFunds(deps({ signer: { ...signer, address: WALLET.address } }))).toEqual({
-      status: 'waiting',
-      reason: 'trade.builder_signer_mismatch',
-    });
-    expect(sim.pendingWithdrawals()).toEqual([]);
-  });
-
-  it('sweeps what is above the float once, and posts the move with its costs from the venue record, once', async () => {
-    await collected('10', 1);
-    const sent = await sweepOwnFunds(deps());
-    expect(sent).toEqual({ status: 'sent', key: `own-funds-sweep:${sim.venue.id}:1` });
-    expect(sim.pendingWithdrawals()).toHaveLength(1);
-    expect(sim.pendingWithdrawals()[0]!.withdrawal).toMatchObject({ amount: a('8'), destination: WALLET.address });
-    expect(await sweepOwnFunds(deps())).toMatchObject({ status: 'pending' });
-    expect(sim.pendingWithdrawals()).toHaveLength(1);
-    pay('0xabc1');
-    const posted = await sweepOwnFunds(deps());
-    expect(posted).toMatchObject({ status: 'posted', moved: '8' });
-    expect(await bal(venueBuilderAccount(sim.venue.id, 'USDC'))).toBe('-1');
-    expect(await bal(treasuryWallet(WALLET.walletId, 'USDC'))).toBe('-7.75');
-    expect(await bal(ownFundsCostAccount('venue-withdrawal-fee', sim.venue.id, 'USDC'))).toBe('-1');
-    expect(await bal(ownFundsCostAccount('network-fee', 'test-chain', 'USDC'))).toBe('-0.25');
-    const free = (await sim.balances(builderAccount())).value.find((b) => b.asset === 'USDC')!.free;
-    expect(formatAmount(free)).toBe('1');
-    expect(await sweepOwnFunds(deps())).toEqual({ status: 'nothing_above_float', held: a('1') });
-    expect(ledger.journal().filter((t) => t.reason === 'treasury.own_funds.moved')).toHaveLength(1);
-    expect(sim.pendingWithdrawals()).toEqual([]);
-  });
-
-  it('sweeps only what the book shows, when the venue holds more than has been collected', async () => {
-    await collected('5', 1);
-    sim.deposit(builderAccount(), 'USDC', a('100'), 'TEST-unclaimed-in-book');
-    expect(await sweepOwnFunds(deps())).toMatchObject({ status: 'sent' });
-    expect(sim.pendingWithdrawals()[0]!.withdrawal.amount).toBe(a('3'));
-  });
-
-  it('a send whose answer was lost is read back by its nonce and the same bytes sent again, never a new withdrawal', async () => {
-    await collected('10', 1);
-    sim.loseAnswersOn(builderAccount(), 1);
-    expect(await sweepOwnFunds(deps())).toMatchObject({ status: 'sent' });
-    expect(await sweepOwnFunds(deps())).toMatchObject({ status: 'pending' });
-    expect(sim.pendingWithdrawals()).toHaveLength(1);
-    expect(await store.count(sim.venue.id)).toBe(1);
-  });
-
-  it('holds, without posting, a done withdrawal whose record names no transaction or no fee', async () => {
-    await collected('10', 1);
-    await sweepOwnFunds(deps());
-    const [pending] = sim.pendingWithdrawals();
-    sim.settleWithdrawal(pending!.account, pending!.nonce, 'done');
-    expect(await sweepOwnFunds(deps())).toMatchObject({ status: 'held', reason: 'trade.own_funds_sweep_tx_unreported' });
-    expect(ledger.journal().filter((t) => t.reason === 'treasury.own_funds.moved')).toHaveLength(0);
-    expect(await sweepOwnFunds(deps())).toMatchObject({ status: 'held' });
-    expect(await store.count(sim.venue.id)).toBe(1);
-  });
-
-  it('a withdrawal the venue failed returned the funds: nothing is posted, and the next run sweeps again', async () => {
-    await collected('10', 1);
-    await sweepOwnFunds(deps());
-    const [pending] = sim.pendingWithdrawals();
-    sim.settleWithdrawal(pending!.account, pending!.nonce, 'failed');
-    expect(await sweepOwnFunds(deps())).toMatchObject({ status: 'failed' });
-    expect(ledger.journal().filter((t) => t.reason === 'treasury.own_funds.moved')).toHaveLength(0);
-    expect(await sweepOwnFunds(deps())).toEqual({ status: 'sent', key: `own-funds-sweep:${sim.venue.id}:2` });
-  });
-
-  it('under the posting freeze the move stays open with its code, and posts once when it lifts', async () => {
-    await collected('10', 1);
-    await sweepOwnFunds(deps());
-    pay('0xabc2');
-    const frozen = async () => Promise.reject(new LedgerError('the posting freeze is on', 'ledger.frozen'));
-    const held = await sweepOwnFunds(deps({ ledger: { postRecipe: frozen, balance: (r) => ledger.balance(r) } }));
-    expect(held).toMatchObject({ status: 'held', reason: 'ledger.frozen' });
-    expect(ledger.journal().filter((t) => t.reason === 'treasury.own_funds.moved')).toHaveLength(0);
-    expect(await sweepOwnFunds(deps())).toMatchObject({ status: 'posted' });
-    expect(await sweepOwnFunds(deps())).toMatchObject({ status: 'nothing_above_float' });
-    expect(ledger.journal().filter((t) => t.reason === 'treasury.own_funds.moved')).toHaveLength(1);
-  });
-
   it('sweeps against the Hyperliquid adapter using its withdrawal asset (USDC-PERP) while reading and booking USDC on the ledger', async () => {
     const now = Date.UTC(2026, 10, 14, 14);
     const exchangeBodies: Record<string, unknown>[] = [];

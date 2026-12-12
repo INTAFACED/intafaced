@@ -297,6 +297,13 @@ const en = {
   durSeconds: '{s} s',
   durMinutes: '{m} min',
   durHours: '{h} h {m} min',
+  howTitle: 'How an order works',
+  howPickTitle: 'Pick an offer',
+  howPickBody: 'Its price, fee and amounts are held while you place the order.',
+  howPayTitle: 'Pay the seller',
+  howPayBody: 'By their payment method, outside the app, then mark it paid. No Cancel once paid: open a dispute instead.',
+  howReleaseTitle: 'The seller releases',
+  howReleaseBody: 'The coins leave escrow to you. If they don’t, open a dispute.',
 } as const;
 
 const es = {
@@ -602,6 +609,13 @@ const es = {
   durSeconds: '{s} s',
   durMinutes: '{m} min',
   durHours: '{h} h {m} min',
+  howTitle: 'Cómo funciona un pedido',
+  howPickTitle: 'Elige una oferta',
+  howPickBody: 'Su precio, su comisión y sus importes se mantienen mientras haces el pedido.',
+  howPayTitle: 'Paga al vendedor',
+  howPayBody: 'Con su método de pago, fuera de la app, y márcalo como pagado. Una vez pagado no se cancela: abre una disputa.',
+  howReleaseTitle: 'El vendedor libera',
+  howReleaseBody: 'Las monedas salen del depósito hacia ti. Si no lo hace, abre una disputa.',
 } satisfies Record<keyof typeof en, string>;
 
 const fr = {
@@ -916,6 +930,13 @@ const fr = {
   durSeconds: '{s} s',
   durMinutes: '{m} min',
   durHours: '{h} h {m} min',
+  howTitle: 'Comment fonctionne un ordre',
+  howPickTitle: 'Choisissez une offre',
+  howPickBody: 'Son prix, ses frais et ses montants sont tenus pendant que vous passez l’ordre.',
+  howPayTitle: 'Payez le vendeur',
+  howPayBody: 'Par son moyen de paiement, hors de l’app, puis marquez-le payé. Plus d’annulation une fois payé : ouvrez un litige.',
+  howReleaseTitle: 'Le vendeur libère',
+  howReleaseBody: 'Les cryptos quittent le séquestre vers vous. Sinon, ouvrez un litige.',
 } satisfies Record<keyof typeof en, string>;
 
 export const p2pDepth = defineCopy('pay.p2p.depth', en, { es, fr });

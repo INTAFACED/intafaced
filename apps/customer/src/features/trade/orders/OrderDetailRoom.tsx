@@ -1,4 +1,3 @@
-// volt-room: /trade/orders/:id
 import { useMemo, useRef, useState, type ReactNode } from 'react';
 import type { Trade } from '@intafaced/exchange-contract/schemas';
 import { Button, EmptyState, Text } from '@intafaced/ui/lit';

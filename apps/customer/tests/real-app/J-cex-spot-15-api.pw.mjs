@@ -837,7 +837,8 @@ test(`${J} #10 downloads historical tick, book and trade data: a file for a publ
   await page.goto('/developers');
   await page.getByRole('main').getByRole('link', { name: 'Open data downloads', exact: true }).click();
   await expect(page).toHaveURL(/\/developers\/downloads$/);
-  await expect(page.getByRole('heading', { name: 'Data downloads', level: 1, exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Developers', level: 1, exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Data downloads', level: 2, exact: true })).toBeFocused();
   const table = page.getByTestId('history-datasets-table');
   await expect(table).toBeVisible();
   // Each row shows the checksum of the very bytes downloaded above: an open window keeps the file first published.

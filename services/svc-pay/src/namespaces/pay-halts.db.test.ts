@@ -87,7 +87,7 @@ describe('payHalts.* with a real halt store', () => {
     new PayHaltStore(sql, loadHaltAutoTripConfig({}), knownRails);
   const router = (fetcher: typeof fetch, knownRails?: { has(railId: string): boolean }) =>
     createPayNamespaces({
-      founderAuthority: createFounderAuthority({ ...identity, fetcher }),
+      founderAuthority: createFounderAuthority({ s2s: undefined, ...identity, fetcher }),
       payHalts: { store: knownRails ? store(knownRails) : store(), merchants: pay },
     });
 
@@ -361,7 +361,7 @@ describe('payHalts.* with a real halt store', () => {
       await sql`INSERT INTO pay.withdrawals (user_id, asset_id, amount, rail, destination, client_ref, status) VALUES ('u1', 'USDT', 4, 'crypto-native', '{}'::jsonb, 'c1', 'held')`;
       const fetcher = fetcherFor([founderA]);
       const r = createPayNamespaces({
-        founderAuthority: createFounderAuthority({ ...identity, fetcher }),
+        founderAuthority: createFounderAuthority({ s2s: undefined, ...identity, fetcher }),
         treasury: {
           sql,
           limits: loadTreasuryLimits({ PAY_TREASURY_EXPOSURE_LIMITS: JSON.stringify({ EUR: '50' }) }),

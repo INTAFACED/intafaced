@@ -98,6 +98,33 @@
                 "name": "@intafaced/contracts",
                 "allowTypeImports": true,
                 "message": "The barrel runs all 210 contract files (40 MB in each service). Import the file that defines the name: @intafaced/contracts/<file>. node tooling/codemod/contracts-subpaths/rewrite.mjs rewrites it."
+              },
+              {
+                "name": "@intafaced/contracts/service-auth",
+                "importNames": ["serviceAuthHeadersForBody", "serviceAuthHeaders", "signServiceCall", "signServiceCallWithBody"],
+                "message": "A service call signed only with the shared secret is refused when S2S_AUTH_MODE=keypair, the only signing mode production allows. Sign it with serviceCallSigner from @intafaced/contracts/service-auth-http and pass the service's S2S key as s2s."
+              },
+              {
+                "name": "./service-auth.js",
+                "importNames": ["serviceAuthHeadersForBody", "serviceAuthHeaders", "signServiceCall", "signServiceCallWithBody"],
+                "message": "A service call signed only with the shared secret is refused when S2S_AUTH_MODE=keypair, the only signing mode production allows. Sign it with serviceCallSigner from @intafaced/contracts/service-auth-http and pass the service's S2S key as s2s."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["packages/contracts/src/service-auth-http.ts", "packages/contracts/src/index.ts"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "paths": [
+              {
+                "name": "@intafaced/contracts",
+                "allowTypeImports": true,
+                "message": "The barrel runs all 210 contract files (40 MB in each service). Import the file that defines the name: @intafaced/contracts/<file>. node tooling/codemod/contracts-subpaths/rewrite.mjs rewrites it."
               }
             ]
           }

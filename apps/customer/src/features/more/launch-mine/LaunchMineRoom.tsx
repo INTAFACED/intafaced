@@ -1,5 +1,3 @@
-// volt-room: /launch/mine
-// volt-room: /uc/innovation/myorders
 import { Select, Tag } from '@intafaced/ui/lit';
 import { RecordListTemplate, Tabs } from '@intafaced/ui/lit/templates';
 import { useSession } from '../../session';

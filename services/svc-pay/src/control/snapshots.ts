@@ -60,12 +60,7 @@ export interface FeePart {
   readonly amount: string;
 }
 
-export function feeParts(row: {
-  fee: string;
-  bpsFee: string | null;
-  flatFee: string | null;
-  feeBeforeClamp: string | null;
-}): FeePart[] | null {
+function feeParts(row: { fee: string; bpsFee: string | null; flatFee: string | null; feeBeforeClamp: string | null }): FeePart[] | null {
   if (row.bpsFee === null || row.feeBeforeClamp === null) return null;
   let fee: bigint, bps: bigint, flat: bigint, before: bigint;
   try {

@@ -83,6 +83,9 @@ beforeEach(async () => {
 });
 
 let clock = new Date('2026-10-25T03:00:00.000Z');
+function desk(fees: OwnerFeeSchedule, approvals = new MemoryApprovalBook(), key: Buffer | null = KEY) {
+  return { approvals, admin: new VipReviewAdmin({ sql: sql(), approvals, proofKey: key, scheduleAt: async () => fees, now: () => clock }) };
+}
 
 async function apply(userId: string = ALICE, requestId = 'vip-request-1'): Promise<string> {
   const store = new VipApplicationStore(sql(), KEY);
@@ -128,6 +131,21 @@ const counts = async () => {
 };
 
 describe('deciding a VIP application', () => {
+  it('answers the same approval sent twice at once with its one decision', async () => {
+    const { admin, approvals } = desk(TRIAL);
+    const id = await apply();
+    const ids = approveReview(approvals, id, 'approve', { tierId: 'test-vip-2', days: 30 });
+    const once = approvals.consume.bind(approvals);
+    let first: Awaited<ReturnType<typeof once>> | undefined;
+    approvals.consume = async (input) => (first ??= await once(input));
+    const both = await Promise.all([
+      admin.review(writer(), { applicationId: id, decision: 'approve', reason: REASON, ...ids }),
+      admin.review(writer(), { applicationId: id, decision: 'approve', reason: REASON, ...ids }),
+    ]);
+    expect(both.map((r) => r.application.status)).toEqual(['approved', 'approved']);
+    expect(await counts()).toMatchObject({ events: 2, trials: 1 });
+  });
+
   it('answers the same approval whose twin is decided while it checks, not refusing the trial that twin granted', async () => {
     const approvals = new MemoryApprovalBook();
     const once = approvals.consume.bind(approvals);

@@ -18,21 +18,27 @@ function Items({ title, items }: { title: string; items: readonly string[] }) {
   );
 }
 
+type Level = 2 | 3;
+
 export function ChangelogList({
   entries,
   language,
   unfiltered = false,
+  level = 2,
 }: {
   entries: readonly ChangelogEntry[];
   language?: string;
   unfiltered?: boolean;
+  level?: Level;
 }) {
+  const Heading = `h${level}` as const;
+  const Sub = `h${level + 1}` as 'h3' | 'h4';
   const { t } = liveCopy.useCopy();
   if (entries.length === 0 && unfiltered)
     return (
       <section role="status">
         <FirstState
-          level={2}
+          level={level}
           icon={<BookOpen size={24} />}
           title={t('changelogFirstTitle')}
           body={t('changelogFirstBody')}
@@ -58,7 +64,7 @@ export function ChangelogList({
             data-breaking={log?.breaking ? 'true' : 'false'}
             {...(entry.language ? { lang: entry.language, 'data-language': entry.language } : {})}
           >
-            <h2 className="lt-sheet-title">{entry.title}</h2>
+            <Heading className="lt-sheet-title">{entry.title}</Heading>
             {language && entry.language && entry.language !== language ? (
               <p className="lt-hint" lang={language} data-testid="changelog-not-in-language">
                 {t('notInLanguage')}
@@ -80,9 +86,9 @@ export function ChangelogList({
                 <Items title={t('retiredTitle')} items={log.retired} />
                 {log.before && log.after ? (
                   <div>
-                    <h3>{t('beforeTitle')}</h3>
+                    <Sub>{t('beforeTitle')}</Sub>
                     <pre className="lt-mono">{log.before}</pre>
-                    <h3>{t('afterTitle')}</h3>
+                    <Sub>{t('afterTitle')}</Sub>
                     <pre className="lt-mono">{log.after}</pre>
                   </div>
                 ) : null}
@@ -100,14 +106,25 @@ export function ChangelogList({
   );
 }
 
-export function UpcomingView({ data, language, first = false }: { data: UpcomingChanges; language?: string; first?: boolean }) {
+export function UpcomingView({
+  data,
+  language,
+  first = false,
+  level = 2,
+}: {
+  data: UpcomingChanges;
+  language?: string;
+  first?: boolean;
+  level?: Level;
+}) {
   const { t } = liveCopy.useCopy();
+  const Heading = `h${level}` as const;
   return (
     <>
       {data.upcoming.length === 0 && first ? (
         <section role="status">
           <FirstState
-            level={2}
+            level={level}
             icon={<CalendarClock size={24} />}
             title={t('upcomingNone')}
             body={t('upcomingFirstBody')}
@@ -119,12 +136,12 @@ export function UpcomingView({ data, language, first = false }: { data: Upcoming
           <p className="lt-empty-body">{t('upcomingNone')}</p>
         </section>
       ) : (
-        <ChangelogList entries={data.upcoming} language={language} />
+        <ChangelogList entries={data.upcoming} language={language} level={level} />
       )}
       <section className="lt-region" aria-labelledby="up-retired">
-        <h2 id="up-retired" className="lt-sheet-title">
+        <Heading id="up-retired" className="lt-sheet-title">
           {t('retiredListTitle')}
-        </h2>
+        </Heading>
         {data.retired.length === 0 ? (
           <p>{t('retiredListNone')}</p>
         ) : (

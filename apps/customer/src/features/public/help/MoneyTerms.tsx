@@ -2,7 +2,7 @@ import { useMemo } from 'react';
 import { useResource, type Resource } from '../../../shared/resource';
 import { useSession } from '../../session';
 import type { VenueStatus as Status } from '@intafaced/contracts/protocol-venue-account';
-import { createVenueAccountApi, type VenueDepositRoute } from '../../protocol';
+import { createVenueAccountApi, depositCoin, type VenueDepositRoute } from '../../protocol';
 import { useVenueApi, type VenuePublicFees } from '../../trade';
 import { FeesTestMark } from '../venue-fees-kit';
 import { moneyTermsCopy } from './money-terms-copy';
@@ -69,12 +69,12 @@ function DepositTerms({ route, t }: { route: VenueDepositRoute | null; t: T }) {
           </div>
           <div>
             <dt>{t('asset')}</dt>
-            <dd data-cell="asset">{route.asset}</dd>
+            <dd data-cell="asset">{depositCoin(route)}</dd>
           </div>
           <div>
             <dt>{t('minimum')}</dt>
             <dd data-cell="minimum">
-              {route.minimum ? t('amount', { amount: plain(route.minimum), asset: route.asset }) : t('notPublished')}
+              {route.minimum ? t('amount', { amount: plain(route.minimum), asset: depositCoin(route) }) : t('notPublished')}
             </dd>
           </div>
           <div>

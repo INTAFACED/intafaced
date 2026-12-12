@@ -48,7 +48,7 @@ export interface IdentityBoot {
 const isFunction = (a: unknown): a is (tx: unknown) => unknown => typeof a === 'function';
 const isListener = (a: unknown): a is (...args: unknown[]) => void => typeof a === 'function';
 
-export function recordingSql(answer: SqlAnswer = () => undefined): { sql: unknown; queries: SqlCall[] } {
+function recordingSql(answer: SqlAnswer = () => undefined): { sql: unknown; queries: SqlCall[] } {
   const queries: SqlCall[] = [];
   const fragments = new WeakMap<object, { call: SqlCall; text: string }>();
   const record = (text: string, values: unknown[]) => {
@@ -180,13 +180,7 @@ export async function bootIdentity(
   }
 }
 
-export async function loadIdentityEnv(env: Record<string, string | undefined> = {}): Promise<(typeof import('./env.js'))['env']> {
-  vi.resetModules();
-  stubIdentityEnv(env);
-  return (await import('./env.js')).env;
-}
-
-export async function principalWith(
+async function principalWith(
   scopes: readonly string[],
   opts: { userId?: string; mfa?: boolean; apiKeyId?: string } = {},
 ): Promise<Principal> {

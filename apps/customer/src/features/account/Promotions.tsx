@@ -1,5 +1,3 @@
-// volt-room: /uc/promotion
-// volt-room: /uc/invitingmining
 import { useRef, useState } from 'react';
 import { Button, Field } from '@intafaced/ui/lit';
 import { UserPlus } from 'lucide-react';

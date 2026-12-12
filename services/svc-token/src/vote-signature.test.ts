@@ -14,10 +14,15 @@ describe('createIdentityVoteSignatures', () => {
     vi.useFakeTimers({ toFake: ['Date'] });
     vi.setSystemTime(new Date('2026-11-06T09:00:00.500Z'));
     const calls: Array<{ url: string; init: RequestInit }> = [];
-    const port = createIdentityVoteSignatures('http://identity.test/', 's'.repeat(32), async (url, init) => {
-      calls.push({ url: String(url), init: init! });
-      return new Response(JSON.stringify({ state: 'linked', address: `0x${'cd'.repeat(20)}` }), { status: 200 });
-    });
+    const port = createIdentityVoteSignatures(
+      'http://identity.test/',
+      's'.repeat(32),
+      async (url, init) => {
+        calls.push({ url: String(url), init: init! });
+        return new Response(JSON.stringify({ state: 'linked', address: `0x${'cd'.repeat(20)}` }), { status: 200 });
+      },
+      undefined,
+    );
     const input = { userId: USER, message: 'TEST', signature: SIGNATURE };
     expect(await port.verify(input)).toEqual({ state: 'linked', address: `0x${'cd'.repeat(20)}` });
     expect(calls[0]!.url).toBe(`http://identity.test${WALLET_SIGNATURE_VERIFY_PATH}`);

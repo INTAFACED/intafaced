@@ -1,3 +1,4 @@
+import type { TaggedSql } from '../tagged-sql.js';
 export class BroadcastClosedError extends Error {
   constructor(readonly idempotencyKey: string) {
     super(`durable broadcast refused for ${idempotencyKey}: the key was answered not_sent and is closed`);
@@ -7,7 +8,7 @@ export class BroadcastClosedError extends Error {
 
 export const BROADCAST_PENDING = '__pending__' as const;
 
-export const BROADCAST_CLOSED = '__closed__' as const;
+const BROADCAST_CLOSED = '__closed__' as const;
 
 export type ClaimResult =
   | { readonly kind: 'mine' }
@@ -155,10 +156,7 @@ export class MemoryBroadcastStore implements BroadcastStore {
   }
 }
 
-export type BroadcastSql = {
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  (strings: TemplateStringsArray, ...values: any[]): Promise<readonly any[]>;
-};
+export type BroadcastSql = TaggedSql;
 
 const DEFAULT_PENDING_POLL_MS = 50;
 const DEFAULT_PENDING_MAX_WAITS = 200;

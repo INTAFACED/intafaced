@@ -8,6 +8,7 @@ import {
   venueWithdrawalReadSchema,
   venueWithdrawalsSchema,
   venueWithdrawalTermsSchema,
+  type VenueDepositRoute,
   type VenuePrepared,
   type VenueStatus,
 } from '@intafaced/contracts/protocol-venue-account';
@@ -72,6 +73,17 @@ export function createVenueAccountApi(api: ApiClient) {
   };
 }
 export type VenueAccountApi = ReturnType<typeof createVenueAccountApi>;
+
+/**
+ * External: Hyperliquid credits a deposit of USDC to its perpetual account and names that balance `USDC-PERP`; the coin the
+ * trader sends is USDC. A par coin's `-PERP` collateral name reads as the coin itself, any other asset as it is.
+ */
+const SENT_AS_ITSELF: ReadonlySet<string> = new Set(['USDC', 'USDT', 'USD']);
+export function depositCoin(route: Pick<VenueDepositRoute, 'asset'>): string {
+  const code = route.asset.toUpperCase();
+  const base = code.endsWith('-PERP') ? code.slice(0, -'-PERP'.length) : null;
+  return base && SENT_AS_ITSELF.has(base) ? base : route.asset;
+}
 
 export function plainDecimal(value: string): string {
   if (!value.includes('.')) return value;

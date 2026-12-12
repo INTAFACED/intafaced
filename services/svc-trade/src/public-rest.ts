@@ -122,6 +122,13 @@ export function bpsToRate(bps: number): string {
   return `${whole}.${String(frac).padStart(4, '0')}`.replace(/0+$/, '');
 }
 
+export function decimalPlaces(amount: string): number {
+  const dot = amount.indexOf('.');
+  if (dot < 0) return 0;
+  const frac = amount.slice(dot + 1).replace(/0+$/, '');
+  return frac.length;
+}
+
 function presentMarketHours(schedule: TradingSchedule):
   | {
       kind: 'continuous';
@@ -204,7 +211,7 @@ export const OPEN_POSITION_GATES_NOTE =
 
 export type ListingStatus = 'open' | 'upcoming' | 'delisting' | 'delisted' | 'halted';
 
-export function listingStatusOf(market: Pick<Market, 'status' | 'delistsAt'>): ListingStatus {
+function listingStatusOf(market: Pick<Market, 'status' | 'delistsAt'>): ListingStatus {
   switch (market.status) {
     case 'active':
       return 'open';
@@ -217,7 +224,7 @@ export function listingStatusOf(market: Pick<Market, 'status' | 'delistsAt'>): L
   }
 }
 
-export function openingWindowEndsAtOf(market: Pick<Market, 'openingWindowEndsAt'>, nowMs: number): string | null {
+function openingWindowEndsAtOf(market: Pick<Market, 'openingWindowEndsAt'>, nowMs: number): string | null {
   const ends = market.openingWindowEndsAt;
   return ends instanceof Date && !Number.isNaN(ends.getTime()) && ends.getTime() > nowMs ? ends.toISOString() : null;
 }
@@ -350,7 +357,7 @@ export function presentCcxtMarket(
   };
 }
 
-function presentOrderBook(symbol: string, depth: EngineDepth, nowMs: number) {
+export function presentOrderBook(symbol: string, depth: EngineDepth, nowMs: number) {
   return {
     symbol,
     bids: depth.bids.map(([p, q]) => [p, q] as [string, string]),
@@ -408,7 +415,7 @@ export function presentTicker(
   };
 }
 
-function presentPublicTrade(symbol: string, print: PublicTapePrint) {
+export function presentPublicTrade(symbol: string, print: PublicTapePrint) {
   const ts = print.ts.getTime();
   return {
     id: print.id,
