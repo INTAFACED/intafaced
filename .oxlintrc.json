@@ -58,6 +58,7 @@
     "garden/no-read-only-use-owner": "error",
     "garden/no-duplicate-wallet-bar": "error",
     "garden/no-hand-venue-answer": "error",
+    "garden/unread-is-not-empty": "error",
     "garden/no-switch-router": "error",
     "garden/no-bank-list": "error",
     "garden/no-box-own-read": "error",
