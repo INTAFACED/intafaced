@@ -2,7 +2,6 @@ import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import type { CopyMessage } from '../../../shared/i18n';
 import { chromeMessages } from './chrome/copy';
 import { portalMessages } from './copy';
 import { extensionMessages } from './extension-copy';
@@ -25,7 +24,7 @@ import { lookMessages } from './payments/look-copy';
 import { methodsMessages } from './payments/methods-copy';
 import { walletMessages } from './payments/wallet-copy';
 
-const catalogs: Record<string, Record<string, CopyMessage>> = {
+const catalogs: Record<string, Record<string, string>> = {
   'pay.portal': portalMessages,
   'pay.portal.w3c': w3cMessages,
   'pay.portal.w3c2': extensionMessages,

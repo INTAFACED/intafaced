@@ -1,4 +1,4 @@
-import { defineCopy, type CopyMessage } from '../../../../shared/i18n';
+import { defineCopy } from '../../../../shared/i18n';
 
 const en = {
   reference: 'Reference',
@@ -25,8 +25,7 @@ const en = {
   allAssets: 'All assets',
   moreFilters: 'More filters',
   clearFilters: 'Clear filters',
-  resultsExact: '{count} results',
-  resultsExactOne: '1 result',
+  resultsExact: '{n} results',
   exactTag: 'exact',
   newestShown: '{n} shown',
   newestMore: '{n} shown · Load more',
@@ -98,4 +97,4 @@ const en = {
   tipKey_revoked: 'This key no longer works.',
 } as const;
 export const uiCopy = defineCopy('pay.portal.ui', en);
-export const uiMessages: Record<string, CopyMessage> = en;
+export const uiMessages: Record<string, string> = en;

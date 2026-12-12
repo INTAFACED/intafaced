@@ -1,4 +1,4 @@
-import { defineCopy, type CopyMessage } from '../../shared/i18n';
+import { defineCopy } from '../../shared/i18n';
 
 const en = {
   title: 'Your documents',
@@ -15,7 +15,7 @@ const en = {
   state_ready: 'Ready',
   state_failed: 'Could not be made',
   retried: 'Made again after an interruption ({attempts} tries).',
-  lines: { one: '{count} line, fingerprint {fingerprint}', other: '{count} lines, fingerprint {fingerprint}' },
+  lines: '{count} lines, fingerprint {fingerprint}',
   range: '{from} to {to} (UTC)',
   download: 'Download',
   downloaded: 'Downloaded {name}.',
@@ -24,7 +24,7 @@ const en = {
   unfinished: 'A background export covers dates that have ended. End it today or earlier.',
 } as const;
 
-const es = {
+const es: Record<keyof typeof en, string> = {
   title: 'Tus documentos',
   lead: 'Las exportaciones largas se preparan en segundo plano. Pídela una vez: la misma petición es el mismo documento, y espera aquí hasta que la descargues.',
   makeLater: 'Preparar en segundo plano',
@@ -39,16 +39,16 @@ const es = {
   state_ready: 'Listo',
   state_failed: 'No se pudo preparar',
   retried: 'Preparado de nuevo tras una interrupción ({attempts} intentos).',
-  lines: { one: '{count} línea, huella {fingerprint}', other: '{count} líneas, huella {fingerprint}' },
+  lines: '{count} líneas, huella {fingerprint}',
   range: 'Del {from} al {to} (UTC)',
   download: 'Descargar',
   downloaded: 'Descargado {name}.',
   notReady: 'Ese documento se está preparando, así que no tiene archivo para descargar.',
   notFound: 'Ese documento no es tuyo o ya no existe.',
   unfinished: 'Una exportación en segundo plano cubre fechas ya terminadas. Termínala hoy o antes.',
-} satisfies Record<keyof typeof en, CopyMessage>;
+};
 
-const fr = {
+const fr: Record<keyof typeof en, string> = {
   title: 'Vos documents',
   lead: 'Les exports longs sont préparés en arrière-plan. Demandez une fois : la même demande est le même document, et il vous attend ici jusqu’au téléchargement.',
   makeLater: 'Préparer en arrière-plan',
@@ -63,13 +63,13 @@ const fr = {
   state_ready: 'Prêt',
   state_failed: 'N’a pas pu être préparé',
   retried: 'Préparé à nouveau après une interruption ({attempts} essais).',
-  lines: { one: '{count} ligne, empreinte {fingerprint}', other: '{count} lignes, empreinte {fingerprint}' },
+  lines: '{count} lignes, empreinte {fingerprint}',
   range: 'Du {from} au {to} (UTC)',
   download: 'Télécharger',
   downloaded: 'Téléchargé {name}.',
   notReady: 'Ce document est en préparation, il n’a donc pas de fichier à télécharger.',
   notFound: 'Ce document n’est pas à vous ou n’existe plus.',
   unfinished: 'Un export en arrière-plan couvre des dates terminées. Terminez-le aujourd’hui ou avant.',
-} satisfies Record<keyof typeof en, CopyMessage>;
+};
 
 export const statementDocumentsCopy = defineCopy('customer.money.statement-documents', en, { es, fr });

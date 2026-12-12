@@ -1,4 +1,4 @@
-import { defineCopy, type CopyMessage } from '../../../../../shared/i18n';
+import { defineCopy } from '../../../../../shared/i18n';
 import { registerRefusals } from '../../refusal';
 
 const en = {
@@ -87,8 +87,7 @@ const en = {
     'Keys made here work with test money. Your business is approved; INTAFACED has not opened live keys, and there is nothing for you to do.',
   keysBody: 'Revoking a key stops it working straight away. Open a key to sign its requests or limit where it can be used.',
   keysCount: 'Showing {shown} of {total} keys',
-  newestKeys: '{count} keys shown',
-  newestKeysOne: '1 key shown',
+  newestKeys: '{n} keys shown',
   noKeysTitle: 'No API keys yet',
   noKeysBody: 'Make a test key to start calling the API.',
   noKeysMatch: 'No keys match',
@@ -213,8 +212,7 @@ const en = {
   eventTypesLoading: 'Loading the list of events…',
   eventTypesUnavailable: 'The list of events cannot be shown right now, so an endpoint cannot be added yet.',
   capUnset: 'INTAFACED has not set how many endpoints a business may have, so none can be added. Endpoints you already have keep working.',
-  capShown: 'Up to {count} active endpoints per business.',
-  capShownOne: 'Up to 1 active endpoint per business.',
+  capShown: 'Up to {n} active endpoints per business.',
   errUrl_empty: 'Enter an address.',
   errUrl_invalid: 'This is not a web address.',
   errUrl_https: 'Use https:// so events cannot be read in transit.',
@@ -245,8 +243,7 @@ const en = {
   overlapHintUnset: 'INTAFACED has not set a longest overlap, so only 0 is allowed: the old secret stops at once.',
   overlapInvalid: 'Enter a whole number of seconds, 0 or more.',
   overlapTooLong: 'That is longer than the {max} seconds allowed.',
-  overlapEffect: 'For {count} seconds both secrets sign each event, so your system keeps working while you switch it over.',
-  overlapEffectOne: 'For 1 second both secrets sign each event, so your system keeps working while you switch it over.',
+  overlapEffect: 'For {n} seconds both secrets sign each event, so your system keeps working while you switch it over.',
   rotateAlreadyDone: 'This was already done. The secret was shown the first time and cannot be shown again.',
   disableAction: 'Turn off endpoint',
   disableReview: 'We stop sending events to it.',
@@ -304,8 +301,7 @@ const en = {
   policyRetries: 'If your system does not accept an event we try again after {waits} seconds.',
   policyUnset: 'INTAFACED has not set a retry policy, so nothing is sent. Events wait here as Waiting until it is set.',
   policyWindow: 'You can send an event again, or recover missed ones, for {days} days after it happened.',
-  policyWindowSeconds: 'You can send an event again, or recover missed ones, for {count} seconds after it happened.',
-  policyWindowSecondsOne: 'You can send an event again, or recover missed ones, for 1 second after it happened.',
+  policyWindowSeconds: 'You can send an event again, or recover missed ones, for {n} seconds after it happened.',
   policyWindowUnset: 'INTAFACED has not set how far back you may send events again, so events cannot be sent again or recovered.',
   policyUnavailable: 'How we send cannot be shown right now.',
   recoverTitle: 'Recover missed events',
@@ -316,11 +312,9 @@ const en = {
   recoverReview: 'Every event since then that this endpoint did not accept is queued to be sent again.',
   recoverPickEndpoint: 'Choose an endpoint first.',
   recoverPickSince: 'Choose a time first.',
-  recoverDone: '{count} missed events are queued to be sent again.',
-  recoverDoneOne: '1 missed event is queued to be sent again.',
+  recoverDone: '{n} missed events are queued to be sent again.',
   recoverNone: 'Nothing was missed since then: every event was accepted.',
-  recoverAgain: 'This was already done. {count} events were queued the first time.',
-  recoverAgainOne: 'This was already done. 1 event was queued the first time.',
+  recoverAgain: 'This was already done. {n} events were queued the first time.',
   retryAlready: 'This was already done. The event was queued the first time.',
   retryAction: 'Send again',
   retryQueued: 'Queued: “{event}” will be sent to the same address again. Its status updates here once your system answers.',
@@ -378,8 +372,7 @@ const en = {
   guideTimestamp: 'Timestamp',
   guideTimestampBody: 'The {header} header: when we signed it, in seconds since 1970.',
   guideTolerance: 'Tolerance',
-  guideToleranceBody: 'Refuse a delivery whose timestamp is more than {count} seconds from your clock.',
-  guideToleranceBodyOne: 'Refuse a delivery whose timestamp is more than 1 second from your clock.',
+  guideToleranceBody: 'Refuse a delivery whose timestamp is more than {n} seconds from your clock.',
   guideToleranceUnset: 'INTAFACED has not published a tolerance. Refuse deliveries whose timestamp is far from your clock.',
   guideRawBody: 'Raw body',
   guideRawBodyBody: 'Sign the body exactly as it arrived, before any parsing. Parsed and re-written JSON will not match.',
@@ -409,7 +402,7 @@ const en = {
     'Official libraries for TypeScript and Python exist but are not published. Until INTAFACED decides to publish them, call the API directly using the steps above.',
 } as const;
 export const developersCopy = defineCopy('pay.portal.settings.developers', en);
-export const developersMessages: Record<string, CopyMessage> = en;
+export const developersMessages: Record<string, string> = en;
 
 registerRefusals({
   'pay.webhook_url_invalid': () => 'That address was refused. Use a public https:// address that is not private or internal.',

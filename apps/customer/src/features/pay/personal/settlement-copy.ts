@@ -1,4 +1,4 @@
-import { defineCopy, type CopyMessage } from '../../../shared/i18n';
+import { defineCopy } from '../../../shared/i18n';
 
 const en = {
   label: 'Settlement',
@@ -17,7 +17,7 @@ const en = {
   days: '{count} days',
   hour: '1 hour',
   hours: '{count} hours',
-  minutes: { one: '{count} minute', other: '{count} minutes' },
+  minutes: '{count} minutes',
 } as const;
 const es = {
   label: 'Liquidación',
@@ -36,8 +36,8 @@ const es = {
   days: '{count} días',
   hour: '1 hora',
   hours: '{count} horas',
-  minutes: { one: '{count} minuto', other: '{count} minutos' },
-} satisfies Record<keyof typeof en, CopyMessage>;
+  minutes: '{count} minutos',
+} satisfies Record<keyof typeof en, string>;
 const fr = {
   label: 'Règlement',
   instant: 'Instantané',
@@ -55,7 +55,7 @@ const fr = {
   days: '{count} jours',
   hour: '1 heure',
   hours: '{count} heures',
-  minutes: { one: '{count} minute', other: '{count} minutes' },
-} satisfies Record<keyof typeof en, CopyMessage>;
+  minutes: '{count} minutes',
+} satisfies Record<keyof typeof en, string>;
 
 export const settlementCopy = defineCopy('pay.p2p.settlement', en, { es, fr });

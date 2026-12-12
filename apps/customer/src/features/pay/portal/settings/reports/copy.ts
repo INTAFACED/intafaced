@@ -1,4 +1,4 @@
-import { defineCopy, type CopyMessage } from '../../../../../shared/i18n';
+import { defineCopy } from '../../../../../shared/i18n';
 import { registerRefusals } from '../../refusal';
 
 const en = {
@@ -15,8 +15,7 @@ const en = {
   colFilters: 'You can filter by',
   colColumns: 'Columns',
   colLastReport: 'Your newest file',
-  columnCount: '{count} columns',
-  columnCountOne: '1 column',
+  columnCount: '{n} columns',
   filterDates: 'dates',
   filterStatus: 'status',
   filterAsset: 'asset',
@@ -47,8 +46,7 @@ const en = {
   assetLabel: 'Asset',
   assetHint: 'Optional. For example USDT. Leave blank for every asset.',
   columnsTitle: 'Columns',
-  allColumns: 'All {count} columns',
-  allColumnsOne: 'The 1 column',
+  allColumns: 'All {n} columns',
   feeLevelHidden: 'Your role gets the fee amount but not the pricing level behind it.',
   errRange: 'The last day must be on or after the first day.',
   errNoColumns: 'Choose at least one column.',
@@ -109,7 +107,7 @@ const en = {
   deleteReview: 'The file is deleted and can no longer be downloaded. The report itself can be requested again.',
 } as const;
 export const reportsCopy = defineCopy('pay.portal.settings.reports', en);
-export const reportsMessages: Record<string, CopyMessage> = en;
+export const reportsMessages: Record<string, string> = en;
 
 registerRefusals({
   'pay.export_ledger_unconfigured': () => 'Balance reports are not set up for this account. Nothing was requested.',

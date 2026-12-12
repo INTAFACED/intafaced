@@ -84,7 +84,7 @@ export function CampaignDraw({ campaign, version }: { campaign: CampaignView; ve
       </Section>
       <Section title={t('earnTitle')}>
         <p data-testid="draw-earn" data-per-fill={b.chancesPerFill}>
-          {t('earn', { count: b.chancesPerFill })}
+          {t('earn', { n: b.chancesPerFill })}
         </p>
         <ScrollTable label={t('capsLabel')} headers={[t('colUserType'), t('colCap')]}>
           {b.caps.map((c) => (

@@ -91,7 +91,7 @@ const messages = {
   'Save levels': 'Save levels',
   'Drawing name': '{kind} {n}',
   'Points label': 'Bar time and price',
-  'Row details': { one: '{count} point', other: '{count} points' },
+  'Row details': '{count} points',
 
   'Not saved on this device': 'Not saved on this device. The drawings stay on screen until you save again.',
   'Try saving again': 'Try saving again',
@@ -120,7 +120,7 @@ const messages = {
   'Refused bad-size': 'Pick one of the text sizes offered.',
   'Refused group': 'Check at least one drawing to group.',
 
-  'Measure bars {count}': { one: '{count} bar', other: '{count} bars' },
+  'Measure bars {count}': '{count} bars',
   'Measure change {diff} {pct}': 'Change {diff} ({pct}%)',
   'Measure price {diff}': 'Price {diff}',
   'Measure span {span}': 'Time {span}',
@@ -136,7 +136,7 @@ const messages = {
   'Figure risk': 'Risk {value} ({pct}%)',
   'Figure reward': 'Reward {value} ({pct}%)',
   'Figure ratio': 'Reward to risk {value}',
-  'Figure bars': { one: '{count} bar', other: '{count} bars' },
+  'Figure bars': '{count} bars',
   'Figure diff': 'Price difference {value}',
   'Figure pct': 'Change {value}%',
   'Figure span': 'Time span {value}',

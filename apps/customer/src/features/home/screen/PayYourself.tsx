@@ -450,7 +450,7 @@ function FromWallet({
   return (
     <section aria-label={t('fromWalletTitle', { partner })} data-testid="pay-in-route" className="lt-stack">
       <h2>{t('fromWalletTitle', { partner })}</h2>
-      <p className="lt-hint">{t('fromWalletNote', { partner, count: String(payIn.confirmations) })}</p>
+      <p className="lt-hint">{t('fromWalletNote', { partner, n: String(payIn.confirmations) })}</p>
       <dl>
         <div>
           <dt>{t('fromWalletAddress')}</dt>
@@ -488,7 +488,7 @@ function FromWallet({
         </div>
         <div>
           <dt>{t('fromWalletTime')}</dt>
-          <dd data-pay-in="time">{t('fromWalletTimeValue', { count: String(payIn.confirmations), network })}</dd>
+          <dd data-pay-in="time">{t('fromWalletTimeValue', { n: String(payIn.confirmations), network })}</dd>
         </div>
         <div>
           <dt>{t('fromWalletPartnerFee')}</dt>

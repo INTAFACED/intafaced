@@ -37,9 +37,9 @@ const en = {
   feeRebateAccrual: '{amount} {asset} back of a {fee} {asset} builder fee, filled {when}; paid from {payable}',
   validationFeeRebate:
     'This code gives a fee rebate coupon from {campaign}: {pct}% of our builder fee back on each venue fill, paid {delay} after it, up to {amount} {asset}. Claim by {claimBy}; use by {useBy}.',
-  delaySeconds: { one: '{count} second', other: '{count} seconds' },
-  delayMinutes: { one: '{count} minute', other: '{count} minutes' },
-  delayHours: { one: '{count} hour', other: '{count} hours' },
+  delaySeconds: '{n} seconds',
+  delayMinutes: '{n} minutes',
+  delayHours: '{n} hours',
   delayNone: 'straight away',
   useBy: 'Use by {when}',
   expiredAt: 'Expired {when}',

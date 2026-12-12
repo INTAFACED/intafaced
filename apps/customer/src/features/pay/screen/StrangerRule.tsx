@@ -61,7 +61,7 @@ export function StrangerRule() {
       </Radio>
       {rule?.strangers === 'hold' && rule.holdDays !== null ? (
         <p className="lt-hint" data-testid="stranger-hold-days">
-          {payCopy.t('Stranger hold days {n}', { count: String(rule.holdDays) })}
+          {payCopy.t('Stranger hold days {n}', { n: String(rule.holdDays) })}
         </p>
       ) : null}
       {rule && rule.holdDays === null ? <p className="lt-hint">{payCopy.t('Stranger hold unset')}</p> : null}

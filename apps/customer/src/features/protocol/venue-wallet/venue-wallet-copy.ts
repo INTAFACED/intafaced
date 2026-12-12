@@ -118,10 +118,7 @@ const en = {
   termsMinimumValue: 'Deposits under {amount} TEST USDC are not credited by the venue.',
   termsMinimumNone: 'The venue publishes no minimum.',
   termsArrival: 'Arrival',
-  termsArrivalValue: {
-    one: 'The venue credits a deposit after {count} confirmation on {network}.',
-    other: 'The venue credits a deposit after {count} confirmations on {network}.',
-  },
+  termsArrivalValue: 'The venue credits a deposit after {n} confirmations on {network}.',
   termsArrivalNone: 'The venue publishes no confirmation count.',
   termsSigned: 'Who signs',
   termsSignedValue: 'Your wallet signs each deposit: it is your own transfer to the venue.',

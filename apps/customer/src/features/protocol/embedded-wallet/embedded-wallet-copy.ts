@@ -39,10 +39,7 @@ const en = {
   exportOnce: '{provider} shows your key once. Keep it somewhere safe when it appears; a second export gives no key.',
   recoveryAdd: 'Add a recovery passkey',
   recoveryNone: '{provider} offers no recovery method.',
-  recoveryAdded: {
-    one: 'Recovery passkey added at {provider}. Your wallet now answers to {count} passkey.',
-    other: 'Recovery passkey added at {provider}. Your wallet now answers to {count} passkeys.',
-  },
+  recoveryAdded: 'Recovery passkey added at {provider}. Your wallet now answers to {count} passkeys.',
   exportTitle: 'Your key, from {provider}',
   exportWarning: 'Anyone with this key can move this wallet’s funds. It is shown only here, and INTAFACED never receives it.',
   exportHide: 'Hide my key',
