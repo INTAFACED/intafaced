@@ -1,8 +1,21 @@
 import type postgres from 'postgres';
+import { z } from 'zod';
 import { transaction, type Queryable } from '@intafaced/db';
-import { parseAmount } from '@intafaced/ledger-client';
-import { INVITEE_LIST_LIMIT, type CampaignReferral, type MyInvitee, type MyInvitees } from '@intafaced/contracts/campaigns-catalogue';
+import { formatAmount, parseAmount } from '@intafaced/ledger-client';
+import {
+  INVITEE_LIST_LIMIT,
+  REFERRAL_SIDES,
+  REWARD_STATES,
+  type CampaignLimits,
+  type CampaignReferral,
+  type InviteeReward,
+  type MyInvitee,
+  type MyInvitees,
+  type ReferralSide,
+} from '@intafaced/contracts/campaigns-catalogue';
 import type { MarketNames } from './markets.js';
+import type { PayoutSaga } from './payouts.js';
+import { drawnOf, limitRefusalOf, statusOf } from './tasks.js';
 
 type Sql = postgres.Sql;
 
@@ -47,14 +60,54 @@ function stepsOf(terms: CampaignReferral, totals: Totals): MyInvitee['steps'] {
   };
 }
 
+/** One side's reward key: the programme, the invitee it is for, the side and the account it is paid to. */
+export const referralRewardKey = (k: { campaignId: string; inviteeId: string; side: ReferralSide; accountId: string }) =>
+  `referral:${k.campaignId}:${k.inviteeId}:${k.side}:${k.accountId}`;
+
+/** The period a side's reward is kept under: one per invitee and side. */
+const referralPeriod = (inviteeId: string, side: ReferralSide) => `referral:${inviteeId}:${side}`;
+
+/** The campaign's budget and limits, read under its lock when a side's reward is written. */
+const CampaignRow = z.object({
+  budget_asset: z.string().nullable(),
+  budget_limit: z.string().nullable(),
+  limits: z.custom<CampaignLimits>((v) => typeof v === 'object' && v !== null && !Array.isArray(v)).nullable(),
+});
+type CampaignRow = z.infer<typeof CampaignRow>;
+
+/** One side's reward for one invitee, as the referrer's list reads it. */
+const RewardRow = z.object({
+  reward_key: z.string(),
+  invitee_id: z.string(),
+  side: z.enum(REFERRAL_SIDES),
+  asset: z.string(),
+  amount: z.string(),
+  state: z.enum(REWARD_STATES),
+  reason: z.string().nullable(),
+  hold_until: z.date().nullable(),
+  paid_chain_tx: z.string().nullable(),
+});
+type RewardRow = z.infer<typeof RewardRow>;
+
 export class ReferralService {
   private readonly sql: Sql;
   private readonly markets: MarketNames | null;
+  private readonly saga: PayoutSaga | null;
+  private readonly payTo: (accountId: string, forwarded: Record<string, string>) => Promise<boolean>;
   private readonly now: () => Date;
 
-  constructor(deps: { sql: Sql; markets: MarketNames | null; now?: () => Date }) {
+  constructor(deps: {
+    sql: Sql;
+    markets: MarketNames | null;
+    saga?: PayoutSaga | null;
+    /** Notes the caller's connected wallet on their open rewards, from their own request (`TaskService.recordPayTo`). */
+    payTo?: (accountId: string, forwarded: Record<string, string>) => Promise<boolean>;
+    now?: () => Date;
+  }) {
     this.sql = deps.sql;
     this.markets = deps.markets;
+    this.saga = deps.saga ?? null;
+    this.payTo = deps.payTo ?? (async () => false);
     this.now = deps.now ?? (() => new Date());
   }
 
@@ -100,7 +153,8 @@ export class ReferralService {
   ): Promise<boolean> {
     const at = new Date(rawAt);
     if (Number.isNaN(at.getTime())) return false;
-    return transaction(this.sql, async (tx) => {
+    const owed: string[] = [];
+    const kept = await transaction(this.sql, async (tx) => {
       const [invitee] = await tx<InviteeRow[]>`
         SELECT * FROM campaigns.referral_invitees WHERE invitee_id = ${userId.toLowerCase()} FOR UPDATE`;
       if (!invitee?.terms) return false;
@@ -124,9 +178,85 @@ export class ReferralService {
           INSERT INTO campaigns.audit_log (actor, action, target, detail)
           VALUES (${invitee.invitee_id}, ${'campaign.referral.qualify'}, ${invitee.campaign_id!},
             ${tx.json({ referrer: invitee.referrer_id, revision: invitee.revision })})`;
+        if (invitee.campaign_id) owed.push(...(await this.writeRewards(tx, { invitee, campaignId: invitee.campaign_id, terms })));
       }
       return true;
     });
+    await this.owe(owed);
+    return kept;
+  }
+
+  /**
+   * Each side's reward for a qualified invitee, written once by its key, from the terms copied at the attach (RF-6).
+   * Returns the keys written `qualified`, for the saga. The campaign row is locked so two invitees qualifying at once
+   * never both fit the budget's last room.
+   */
+  private async writeRewards(
+    tx: Queryable,
+    { invitee, campaignId, terms }: { invitee: InviteeRow; campaignId: string; terms: CampaignReferral },
+  ): Promise<string[]> {
+    const sides: { side: ReferralSide; accountId: string; reward: CampaignReferral['rewards']['referrer'] }[] = [
+      { side: 'referrer', accountId: invitee.referrer_id, reward: terms.rewards.referrer },
+    ];
+    if (terms.sides === 'double') sides.push({ side: 'referee', accountId: invitee.invitee_id, reward: terms.rewards.referee });
+    const [campaign] = CampaignRow.array().parse(
+      await tx`
+        SELECT budget_asset, budget_limit::text AS budget_limit, limits FROM campaigns.campaigns
+        WHERE id = ${campaignId} FOR UPDATE`,
+    );
+    const written: string[] = [];
+    for (const { side, accountId, reward } of sides) {
+      // A side with no reward cannot go live (`campaigns.reward_unset` refuses activation); a stored row without one owes nothing.
+      if (!reward) continue;
+      const key = referralRewardKey({ campaignId, inviteeId: invitee.invitee_id, side, accountId });
+      const refusal = await this.refusalOf(tx, { campaignId, accountId, campaign: campaign ?? null, reward });
+      const state = refusal ? 'withheld' : 'qualified';
+      // Both unique keys name the same row: the reward key is the programme, the period (invitee and side) and the account,
+      // so a clash on either is this side's reward already written.
+      const made = await tx`
+        INSERT INTO campaigns.reward_intents (reward_key, campaign_id, account_id, period, asset, amount, state, reason, form)
+        VALUES (${key}, ${campaignId}, ${accountId}, ${referralPeriod(invitee.invitee_id, side)}, ${reward.asset},
+          ${formatAmount(parseAmount(reward.amount))}, ${state}, ${refusal}, 'paid')
+        ON CONFLICT DO NOTHING`;
+      if (made.count === 0) continue;
+      await tx`INSERT INTO campaigns.redemption_attempts (reward_key, outcome, reason) VALUES (${key}, ${state}, ${refusal})`;
+      await tx`
+        INSERT INTO campaigns.audit_log (actor, action, target, detail)
+        VALUES ('svc-campaigns', 'campaign.referral.reward', ${campaignId},
+          ${tx.json({ rewardKey: key, side, state, reason: refusal })})`;
+      if (state === 'qualified') written.push(key);
+    }
+    return written;
+  }
+
+  /** Why one side's reward cannot be given now: the budget's asset, the campaign's limits or its budget's room. */
+  private async refusalOf(
+    tx: Queryable,
+    {
+      campaignId,
+      accountId,
+      campaign,
+      reward,
+    }: {
+      campaignId: string;
+      accountId: string;
+      campaign: CampaignRow | null;
+      reward: NonNullable<CampaignReferral['rewards']['referrer']>;
+    },
+  ): Promise<string | null> {
+    if (!campaign?.budget_limit || campaign.budget_asset !== reward.asset) return 'campaigns.budget_asset_mismatch';
+    const over = await limitRefusalOf(tx, campaignId, accountId, campaign.limits);
+    if (over) return over;
+    if ((await drawnOf(tx, campaignId)) + parseAmount(reward.amount) > parseAmount(campaign.budget_limit)) {
+      return 'campaigns.budget_exhausted';
+    }
+    return null;
+  }
+
+  /** Asks the saga to owe each new reward; one it cannot owe now stays for the reconciler, on the same key. */
+  private async owe(keys: readonly string[]): Promise<void> {
+    if (!this.saga) return;
+    for (const key of keys) await this.saga.attempt(key).catch(() => false);
   }
 
   private async inviteeOf(sql: Sql, userId: string): Promise<InviteeRow | null> {
@@ -143,8 +273,13 @@ export class ReferralService {
     return { verified: row?.verified ?? false, deposited: row?.deposited ?? '0', traded: row?.traded ?? '0' };
   }
 
-  async myInvitees(input: { referrerId: string }): Promise<MyInvitees> {
+  async myInvitees(input: { referrerId: string; forwarded?: Record<string, string> }): Promise<MyInvitees> {
     const referrer = input.referrerId.toLowerCase();
+    // The caller's own connected wallet, read from their own request, is noted on their open rewards: it is where their
+    // side of each referral reward is paid.
+    if (input.forwarded && Object.keys(input.forwarded).length > 0) {
+      await this.payTo(input.referrerId, input.forwarded).catch(() => false);
+    }
     const [{ total } = { total: 0 }] = await this.sql<{ total: number }[]>`
       SELECT count(*)::int AS total FROM campaigns.referral_invitees WHERE referrer_id = ${referrer}`;
     const rows = await this.sql<(InviteeRow & Totals & { name: string | null })[]>`
@@ -160,6 +295,7 @@ export class ReferralService {
       ORDER BY i.attached_at, i.invitee_id
       LIMIT ${INVITEE_LIST_LIMIT}`;
     const now = this.now();
+    const rewards = await this.rewardsOf(rows.map((r) => r.invitee_id));
     return {
       total,
       invitees: rows.map((r, index) => {
@@ -182,8 +318,42 @@ export class ReferralService {
           qualifiedAt: r.qualified_at ? r.qualified_at.toISOString() : null,
           windowClosesAt: closes ? closes.toISOString() : null,
           programme: r.campaign_id && r.name ? { id: r.campaign_id, name: r.name } : null,
+          rewards: {
+            mine: this.rewardOf(rewards.get(`${r.invitee_id}:referrer`), now, true),
+            theirs: this.rewardOf(rewards.get(`${r.invitee_id}:referee`), now, false),
+          },
         };
       }),
+    };
+  }
+
+  /** Each side's reward for these invitees, by `<invitee>:<side>`. */
+  private async rewardsOf(inviteeIds: string[]): Promise<Map<string, RewardRow>> {
+    if (inviteeIds.length === 0) return new Map();
+    const rows = RewardRow.array().parse(
+      await this.sql`
+        SELECT reward_key, split_part(period, ':', 2) AS invitee_id, split_part(period, ':', 3) AS side, asset,
+          amount::text AS amount, state, reason, hold_until, paid_chain_tx
+        FROM campaigns.reward_intents
+        WHERE period LIKE 'referral:%' AND split_part(period, ':', 2) = ANY(${inviteeIds})`,
+    );
+    return new Map(rows.map((r) => [`${r.invitee_id}:${r.side}`, r]));
+  }
+
+  /**
+   * One side's reward as the referrer sees it. Their own: its state, amount, reason and the chain transaction that paid
+   * it. Their invitee's: its state and amount only, never where it was paid (the chain transaction names the invitee's
+   * wallet, ENGINE EL-6).
+   */
+  private rewardOf(row: RewardRow | undefined, now: Date, mine: boolean): InviteeReward | null {
+    if (!row) return null;
+    return {
+      state: row.state,
+      status: statusOf(row.state, row.hold_until, now),
+      asset: row.asset,
+      amount: formatAmount(parseAmount(row.amount)),
+      reason: mine ? row.reason : null,
+      chainTx: mine && row.state === 'paid' ? row.paid_chain_tx : null,
     };
   }
 }
