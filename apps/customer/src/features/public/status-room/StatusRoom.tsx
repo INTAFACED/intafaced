@@ -36,7 +36,7 @@ import {
   type StatusPage,
 } from '../status';
 import { statusCopy } from '../status-copy';
-import { StatusComponents, StatusHero, StatusIncidents, say, whenUtc } from './StatusComponents';
+import { StatusComponents, StatusHero, StatusIncidents, whenUtc } from './StatusComponents';
 import { feedNotices, maintenancePhase, readNotices, type Notice } from '../notices-api';
 import { StatusBadgeShare } from './StatusBadgeShare';
 import { StatusSubscribe } from './StatusSubscribe';
@@ -211,7 +211,7 @@ function MarketModes({ load }: { load: Loadable<MarketMode[]> }) {
                   </span>
                   <span className="app-modes__effect">
                     {venueNote(row.symbol, shared)}
-                    {mode ? say(copy.t, `${mode}_effect`) : row.state === null ? copy.t('notReportedEffect') : copy.t('undescribed')}
+                    {mode ? copy.t(`${mode}_effect` as const) : row.state === null ? copy.t('notReportedEffect') : copy.t('undescribed')}
                     {row.maintenance ? (
                       <span data-testid={`status-maintenance-${row.symbol}`}>
                         {' '}
@@ -234,7 +234,6 @@ function MarketModes({ load }: { load: Loadable<MarketMode[]> }) {
   );
 }
 
-/** The end of a window: its time alone when it ends on the day it starts, so the line keeps one date. */
 const endOf = (start: string | null, end: string) =>
   start !== null && start.slice(0, 10) === end.slice(0, 10) ? `${end.slice(11, 16)} UTC` : whenUtc(end);
 
@@ -276,7 +275,7 @@ function Maintenance({ maintenance }: { maintenance: Loadable<MaintenanceWindow[
                       {window.endsAt ? endOf(window.startsAt, window.endsAt) : copy.t('endNotSet')}
                     </>
                   }
-                  trailing={phase ? <StatusWord tone={PHASE_TONE[phase]}>{say(copy.t, `phase_${phase}`)}</StatusWord> : undefined}
+                  trailing={phase ? <StatusWord tone={PHASE_TONE[phase]}>{copy.t(`phase_${phase}` as const)}</StatusWord> : undefined}
                 />
               </li>
             );
@@ -330,7 +329,7 @@ function Notices({ notices }: { notices: Loadable<Notice[]> }) {
               <Row
                 lead={<Icon name={NOTICE_ICON[notice.kind]} small />}
                 name={notice.title}
-                sub={[say(copy.t, `kind_${notice.kind}`), notice.category?.name, dayOf(notice.publishedAt)].filter(Boolean).join(' · ')}
+                sub={[copy.t(`kind_${notice.kind}` as const), notice.category?.name, dayOf(notice.publishedAt)].filter(Boolean).join(' · ')}
                 href={`/notice/${notice.id}`}
                 chevron
               />

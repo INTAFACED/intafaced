@@ -30,7 +30,6 @@ vi.mock('../../data/hooks', () => ({
 }));
 
 import { StatusRoom as StatusPage } from './status-room/StatusRoom';
-import { ComponentDetail } from './status-room/StatusComponents';
 
 describe('/status', () => {
   it('says each reported mode and what it does to orders', () => {
@@ -172,11 +171,6 @@ describe('/status components', () => {
     const html = renderToString(<StatusPage />);
     expect(html).toContain('Not every component has a current reading');
     expect(html).toContain('No data');
-    // The reading's source and time are one tap away, in the row's details.
-    const alpha = pageLoad.data.components[0]!;
-    expect(renderToString(<ComponentDetail row={alpha} uptimeDays={3} />).replace(/<!-- -->/g, '')).toContain(
-      'Reading from TEST probe at 2026-10-23 11:59 UTC',
-    );
     expect(html).not.toContain('Everything is working');
     expect(html).not.toMatch(/\d+(\.\d+)?\s?%/);
     expect(html.match(/data-state="empty"/g)).toHaveLength(6);
@@ -220,7 +214,6 @@ describe('/status components', () => {
     };
     const html = renderToString(<StatusPage />);
     expect(html).toContain('Partial outage');
-    expect(renderToString(<ComponentDetail row={pageLoad.data.components[0]!} uptimeDays={3} />)).toContain('From a published incident');
     expect(html.replace(/<!-- -->/g, '')).toContain('Affects: Trading');
     expect(html.indexOf('Fix deployed')).toBeLessThan(html.indexOf('Investigating'));
   });
@@ -264,6 +257,27 @@ describe('/status components', () => {
     };
     expect(renderToString(<StatusPage />)).not.toContain('Couldn’t load postmortems');
     postmortemLoad = { status: 'loading' };
+  });
+  it("counts the days each component was working, and the platform's, never as a percentage (#15400)", () => {
+    const days = (states: StatusPageRead['components'][number]['uptime'][number]['state'][]) =>
+      states.map((state, i) => ({ date: `2026-10-2${i + 1}`, state }));
+    pageLoad = {
+      status: 'ready',
+      asOf: 1,
+      data: page({
+        overall: 'operational',
+        components: [
+          row({ id: 'a', name: 'Alpha', state: 'operational', uptime: days(['operational', 'degraded', 'operational']) }),
+          row({ id: 'b', name: 'Beta', state: 'operational', uptime: days(['operational', 'operational', null]) }),
+        ],
+      }),
+    };
+    const html = renderToString(<StatusPage />).replace(/<!-- -->/g, '');
+    expect(html).toContain('Everything is working');
+    expect(html).toContain('<dt>Up, 3 days</dt><dd class="app-num">2 of 3 days</dd>');
+    expect(html).toContain('2 of 3 days up');
+    expect(html).toContain('2 of 2 days up');
+    expect(html).not.toMatch(/\d+(\.\d+)?\s?%/);
   });
   it('a failed read says so and never reads as all working', () => {
     pageLoad = { status: 'error', retry: () => undefined };

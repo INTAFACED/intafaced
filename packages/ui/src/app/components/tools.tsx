@@ -102,7 +102,6 @@ export function UptimeRow({
   testId?: string;
   stripTestId?: string;
   dataState?: string;
-  /** The row opens its details: the name is the press, and it covers the whole row. */
   onPress?: () => void;
   pressLabel?: string;
 }) {

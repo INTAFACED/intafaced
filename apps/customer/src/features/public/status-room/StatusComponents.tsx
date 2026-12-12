@@ -27,8 +27,6 @@ import { navigate } from '../../../app/location';
 import type { MaintenanceWindow, PublishedPostmortem, StatusPage } from '../status';
 import { statusCopy } from '../status-copy';
 
-/** A copy key built from a wire value; every one is in status-copy.ts. */
-export const say = (t: ReturnType<typeof statusCopy.useCopy>['t'], key: string): string => (t as unknown as (k: string) => string)(key);
 type T = ReturnType<typeof statusCopy.useCopy>['t'];
 type Component = StatusPage['components'][number];
 type Incident = StatusPage['incidents'][number];
@@ -63,13 +61,11 @@ const PHONE_DAYS = 60;
 
 export const whenUtc = (instant: string) => `${instant.slice(0, 16).replace('T', ' ')} UTC`;
 
-/** Days with a reading, and of those the days whose worst reading was working. Never a percentage: nothing samples on a clock. */
 function daysUp(uptime: readonly { state: string | null }[]): { up: number; read: number } {
   const read = uptime.filter((day) => day.state !== null);
   return { up: read.filter((day) => day.state === 'operational').length, read: read.length };
 }
 
-/** The platform's days: a day is up when every component read that day was working. */
 function platformDaysUp(components: readonly Component[]): { up: number; read: number } {
   const byDay = new Map<string, boolean>();
   for (const component of components)
@@ -130,7 +126,7 @@ export function StatusHero({
         {page.overall === 'none_defined' ? (
           <BigState icon="pulse" title={copy.t('notMeasured')} />
         ) : (
-          <BigState icon={OVERALL_ICON[page.overall]} title={say(copy.t, `overall_${page.overall}`)} />
+          <BigState icon={OVERALL_ICON[page.overall]} title={copy.t(`overall_${page.overall}` as const)} />
         )}
         <div className="app-balance__change">
           <span className="app-balance__when">
@@ -282,7 +278,7 @@ function basisOf(row: Component, t: T): ReactNode {
           {t('basis_reading')} {row.reading.source} {t('readingAt')} {whenUtc(row.reading.observedAt)}
         </>
       ) : (
-        say(t, `basis_${row.basis}`)
+        t(`basis_${row.basis}` as const)
       )}
       {row.source ? (
         <>
@@ -294,8 +290,7 @@ function basisOf(row: Component, t: T): ReactNode {
   );
 }
 
-/** What a component's row opens: its state and where that state comes from (a reading, a notice, or none). */
-export function ComponentDetail({ row, uptimeDays }: { row: Component; uptimeDays: number | null }) {
+function ComponentDetail({ row, uptimeDays }: { row: Component; uptimeDays: number | null }) {
   const copy = statusCopy.useCopy();
   return (
     <>
@@ -303,7 +298,7 @@ export function ComponentDetail({ row, uptimeDays }: { row: Component; uptimeDay
         <li data-testid="status-component-detail">
           <Row
             lead={<Icon name="pulse" small />}
-            name={<StatusWord tone={STATE_TONE[row.state]}>{say(copy.t, `state_${row.state}`)}</StatusWord>}
+            name={<StatusWord tone={STATE_TONE[row.state]}>{copy.t(`state_${row.state}` as const)}</StatusWord>}
             sub={basisOf(row, copy.t)}
           />
         </li>
@@ -323,10 +318,10 @@ function ComponentRow({ row, uptimeDays }: { row: Component; uptimeDays: number 
           key: day.date,
           mark: day.state ? DAY_MARK[day.state] : ('none' as const),
           state: day.state ?? 'empty',
-          title: `${day.date}: ${day.state ? say(copy.t, `state_${day.state}`) : copy.t('uptimeEmptyDay')}`,
+          title: `${day.date}: ${day.state ? copy.t(`state_${day.state}` as const) : copy.t('uptimeEmptyDay')}`,
         }));
   const up = daysUp(row.uptime);
-  const state = <StatusWord tone={STATE_TONE[row.state]}>{say(copy.t, `state_${row.state}`)}</StatusWord>;
+  const state = <StatusWord tone={STATE_TONE[row.state]}>{copy.t(`state_${row.state}` as const)}</StatusWord>;
   return (
     <UptimeRow
       testId={`status-component-${row.id}`}
@@ -404,7 +399,7 @@ function IncidentCard({
             }
             sub={
               <>
-                {incident.impact ? `${say(copy.t, `impact_${incident.impact}`)} · ` : null}
+                {incident.impact ? `${copy.t(`impact_${incident.impact}` as const)} · ` : null}
                 {copy.t('incidentAffects')}: {affected.length ? affected.join(', ') : copy.t('incidentNoComponent')}
               </>
             }

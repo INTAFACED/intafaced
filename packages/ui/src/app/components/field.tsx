@@ -21,7 +21,6 @@ export function Field({
   hint?: ReactNode;
   hintId?: string;
   bad?: boolean;
-  /** The label is said, not shown: a field whose placeholder names it in the drawing. */
   hideLabel?: boolean;
   children: ReactNode;
 }) {
