@@ -627,6 +627,7 @@ test(`${J} #5 opens the asset and network list: the same asset rows and precisio
   await signIn(page, who);
   await page.goto('/money');
   await page.mouse.move(0, 600);
+  await openWhere(page);
   await page.getByRole('link', { name: 'Supported assets and networks', exact: true }).click();
   await expect(page).toHaveURL(/\/uc\/assets$/);
   await expect(page.getByRole('heading', { name: 'Supported assets and networks', level: 1 })).toBeVisible();
