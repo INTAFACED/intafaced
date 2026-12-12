@@ -281,7 +281,7 @@
 </div>
 </div>
 <pre class="app-code app-code--short" aria-label="Place an order" role="region" tabindex="0">
-<code># Place an order with your own id. A repeat returns the first outcome.
+<code translate="no"># Place an order with your own id. A repeat returns the first outcome.
 BASE=http://localhost:3000
 call() {
   T=$(date +%s); N=$(openssl rand -hex 16)
@@ -313,11 +313,7 @@ call /api/v1/venue/submit '{"signature":{"digest":"'$DIGEST'",
 <section class="app-panel" aria-labelledby="dev-exchange-api">
 <div class="app-panel__head">
 <h2 class="app-head" id="dev-exchange-api">Exchange API</h2>
-<a class="app-link" href="/developers?at=sections">Your own orders need a key<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-<path d="m9.5 6 6 6-6 6">
-</path>
-</svg>
-</a>
+<a class="app-link" href="/developers?at=sections">Your own orders need a key</a>
 </div>
 <ul class="app-rows">
 <li>
@@ -423,11 +419,7 @@ call /api/v1/venue/submit '{"signature":{"digest":"'$DIGEST'",
 <section class="app-panel" data-testid="developers-home-hosts" aria-labelledby="dev-home-hosts">
 <div class="app-panel__head">
 <h2 class="app-head" id="dev-home-hosts">Base addresses</h2>
-<a class="app-link" href="/developers/hosts">By protocol and environment<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-<path d="m9.5 6 6 6-6 6">
-</path>
-</svg>
-</a>
+<a class="app-link" href="/developers/hosts">By protocol and environment</a>
 </div>
 <div class="app-only-p">
 <ul class="app-rows">
@@ -640,16 +632,11 @@ call /api/v1/venue/submit '{"signature":{"digest":"'$DIGEST'",
 <section class="app-panel" aria-labelledby="dev-home-changelog">
 <div class="app-panel__head">
 <h2 class="app-head" id="dev-home-changelog">Changelog<span class="app-panel__count">
-<a href="/developers/changelog/upcoming">1 upcoming breaking change</a>
+<a class="app-only-l" href="/developers/changelog/upcoming">1 upcoming breaking change</a>
 </span>
 </h2>
-<a class="app-link" href="/notice">Notices<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-<path d="m9.5 6 6 6-6 6">
-</path>
-</svg>
-</a>
+<a class="app-link" href="/notice">Notices</a>
 </div>
-<div class="app-devlog">
 <ul class="app-rows">
 <li>
 <a class="app-row" href="/developers/changelog">
@@ -734,25 +721,20 @@ call /api/v1/venue/submit '{"signature":{"digest":"'$DIGEST'",
 </a>
 </li>
 </ul>
-</div>
 </section>
 </div>
 <div class="app-tools__col" data-span="3">
 <section class="app-panel" aria-labelledby="dev-home-keys">
 <div class="app-panel__head">
 <h2 class="app-head" id="dev-home-keys">Your API keys</h2>
-<a class="app-link" href="/uc/safe/api-keys">API keys<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-<path d="m9.5 6 6 6-6 6">
-</path>
-</svg>
-</a>
+<a class="app-link" href="/uc/safe/api-keys">API keys</a>
 </div>
 <ul class="app-rows">
 <li>
 <a class="app-row" href="/uc/safe/api-keys/55555555-5555-4555-8555-555555555555">
 <span class="app-row__lead">
 <svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-<path d="M7.5 8h9a3 3 0 0 1 3 3v5.5a3 3 0 0 1-3 3h-9a3 3 0 0 1-3-3V11a3 3 0 0 1 3-3zM12 4.5V8M9.5 13.5v1M14.5 13.5v1">
+<path d="M8 11.5a4 4 0 1 1 0 8 4 4 0 0 1 0-8zM11 12.5 19.5 4M16 7l2.5 2.5M13.5 9.5l2 2">
 </path>
 </svg>
 </span>
@@ -851,11 +833,7 @@ call /api/v1/venue/submit '{"signature":{"digest":"'$DIGEST'",
 <section class="app-panel" aria-labelledby="dev-home-status">
 <div class="app-panel__head">
 <h2 class="app-head" id="dev-home-status">Service status</h2>
-<a class="app-link" href="/status">Status<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-<path d="m9.5 6 6 6-6 6">
-</path>
-</svg>
-</a>
+<a class="app-link" href="/status">Status</a>
 </div>
 <ul class="app-rows">
 <li>
