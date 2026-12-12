@@ -1,6 +1,6 @@
 import { privateKeyToAccount } from 'viem/accounts';
 import { expect } from './journey.mjs';
-import { chosePro, signIn, signUp, verifyBasic } from './desk.mjs';
+import { signIn, signUp, verifyBasic } from './desk.mjs';
 import { CHAIN_ID, fundOnTestChain, testChain } from './dex.mjs';
 import { api } from './stack.mjs';
 import { installTestWallet, TEST_WALLET } from './test-wallet.mjs';
@@ -140,7 +140,7 @@ export async function connectWallet(page, who, privateKey) {
 }
 
 /**
- * A new Pro person, verified, whose TEST wallet (from the file's own `walletKeyOf`) is funded on the TEST chain and
+ * A new person, verified, whose TEST wallet (from the file's own `walletKeyOf`) is funded on the TEST chain and
  * connected to their venue account: `{ who, key, wallet }`. A file that connects its own way passes its own.
  */
 export function traderOf(walletKeyOf, ways = {}) {
@@ -148,7 +148,6 @@ export function traderOf(walletKeyOf, ways = {}) {
   return async function trader(browser, prefix) {
     const context = await browser.newContext();
     const page = await context.newPage();
-    await chosePro(page);
     const who = await signUp(page, prefix);
     await verifyBasic(who);
     const key = walletKeyOf(who);

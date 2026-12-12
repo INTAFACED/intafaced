@@ -62,13 +62,7 @@
 <input role="combobox" aria-expanded="false" aria-autocomplete="list" aria-label="Search markets" autocomplete="off" spellcheck="false" placeholder="Search markets" data-slot="input" type="text" value="" name="global-search">
 <kbd aria-hidden="true">Ctrl K</kbd>
 </div>
-<span class="tb-mode max-[1000px]:hidden" id="base-ui-_r_1_" data-base-ui-tooltip-trigger="" data-slot="tooltip-trigger">
-<div class="lit-segmented" role="group" aria-label="Simple or Pro layout">
-<button type="button" aria-pressed="true">Simple</button>
-<button type="button" aria-pressed="false">Pro</button>
-</div>
-</span>
-<button type="button" tabindex="0" data-base-ui-click-trigger="" id="base-ui-_r_2_" aria-haspopup="dialog" aria-expanded="false" data-slot="popover-trigger" data-testid="tb-bell" aria-label="Notifications" class="tb-icon-button tb-bell">
+<button type="button" tabindex="0" data-base-ui-click-trigger="" id="base-ui-_r_1_" aria-haspopup="dialog" aria-expanded="false" data-slot="popover-trigger" data-testid="tb-bell" aria-label="Notifications" class="tb-icon-button tb-bell">
 <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-bell" aria-hidden="true">
 <path d="M10.268 21a2 2 0 0 0 3.464 0">
 </path>
@@ -123,8 +117,8 @@
 <div class="app-filters">
 <div class="app-actsearch">
 <div class="app-field">
-<label class="app-field__k" for="_r_3_">Search activity</label>
-<input placeholder="Name, @handle, coin, amount or reference" autocomplete="off" id="_r_3_" class="app-field__in" type="search" value="">
+<label class="app-field__k" for="_r_2_">Search activity</label>
+<input placeholder="Name, @handle, coin, amount or reference" autocomplete="off" id="_r_2_" class="app-field__in" type="search" value="">
 </div>
 </div>
 <div class="app-only-p">
@@ -139,31 +133,31 @@
 </div>
 <div class="app-filters app-only-l">
 <div class="app-field">
-<label class="app-field__k" for="_r_4_">Money in or out</label>
-<select id="_r_4_" class="app-field__in">
+<label class="app-field__k" for="_r_3_">Money in or out</label>
+<select id="_r_3_" class="app-field__in">
 <option value="all">All</option>
 <option value="in">Money in</option>
 <option value="out">Money out</option>
 </select>
 </div>
 <div class="app-field">
-<label class="app-field__k" for="_r_5_">From</label>
+<label class="app-field__k" for="_r_4_">From</label>
+<input id="_r_4_" class="app-field__in" type="date" value="">
+</div>
+<div class="app-field">
+<label class="app-field__k" for="_r_5_">To</label>
 <input id="_r_5_" class="app-field__in" type="date" value="">
 </div>
 <div class="app-field">
-<label class="app-field__k" for="_r_6_">To</label>
-<input id="_r_6_" class="app-field__in" type="date" value="">
-</div>
-<div class="app-field">
-<label class="app-field__k" for="_r_7_">Order</label>
-<select id="_r_7_" class="app-field__in">
+<label class="app-field__k" for="_r_6_">Order</label>
+<select id="_r_6_" class="app-field__in">
 <option value="desc">Newest first</option>
 <option value="asc">Oldest first</option>
 </select>
 </div>
 <div class="app-field">
-<label class="app-field__k" for="_r_8_">Account</label>
-<select id="_r_8_" class="app-field__in">
+<label class="app-field__k" for="_r_7_">Account</label>
+<select id="_r_7_" class="app-field__in">
 <option value="">All accounts</option>
 <option value="main">Main account</option>
 <option value="s1">Rent</option>
@@ -171,8 +165,8 @@
 </select>
 </div>
 <div class="app-field">
-<label class="app-field__k" for="_r_9_">Year</label>
-<select id="_r_9_" class="app-field__in">
+<label class="app-field__k" for="_r_8_">Year</label>
+<select id="_r_8_" class="app-field__in">
 <option value="">Any year</option>
 <option value="2026">2026</option>
 <option value="2025">2025</option>
@@ -184,8 +178,8 @@
 </select>
 </div>
 <div class="app-field">
-<label class="app-field__k" for="_r_10_">Withdrawal address</label>
-<input placeholder="Part of an address, 4+ characters" autocomplete="off" spellcheck="false" maxlength="128" id="_r_10_" class="app-field__in" type="search" value="">
+<label class="app-field__k" for="_r_9_">Withdrawal address</label>
+<input placeholder="Part of an address, 4+ characters" autocomplete="off" spellcheck="false" maxlength="128" id="_r_9_" class="app-field__in" type="search" value="">
 </div>
 <label class="app-tickrow app-acttick">
 <span>Only lines with a note</span>
@@ -482,12 +476,12 @@
 <div class="app-actpad">
 <div class="app-fields app-fields--two">
 <div class="app-field">
-<label class="app-field__k" for="_r_11_">Month</label>
-<input max="2026-09" id="_r_11_" class="app-field__in" type="month" value="2026-09">
+<label class="app-field__k" for="_r_10_">Month</label>
+<input max="2026-09" id="_r_10_" class="app-field__in" type="month" value="2026-09">
 </div>
 <div class="app-field">
-<label class="app-field__k" for="_r_12_">Format</label>
-<select id="_r_12_" class="app-field__in">
+<label class="app-field__k" for="_r_11_">Format</label>
+<select id="_r_11_" class="app-field__in">
 <option value="pdf">PDF</option>
 <option value="csv">CSV</option>
 </select>

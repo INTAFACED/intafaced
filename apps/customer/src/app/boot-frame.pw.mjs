@@ -34,7 +34,6 @@ async function boxes(browser, { width, height, frame }) {
   const page = await context.newPage();
   await page.addInitScript(
     ([user]) => {
-      localStorage.setItem('intafaced.customer.view.v1', JSON.stringify({ layoutMode: 'simple' }));
       localStorage.setItem(`intafaced.customer.home.started.open.v1:${user}`, 'closed');
     },
     [USER],

@@ -1,6 +1,5 @@
-import { Suspense, useMemo, useState, type ReactNode } from 'react';
+import { useMemo, useState, type ReactNode } from 'react';
 import { Col, Figures, Grid, IconKey, QuickActions, Tag, type QuickAction } from '@intafaced/ui/app';
-import { Skeleton } from '@intafaced/ui/lit/templates';
 import { AppScope } from '../../../shared/app-system';
 import { navigate } from '../../../app/location';
 import { isTestBuild } from '../../../shared/test-build';
@@ -46,14 +45,11 @@ import { HomeNotices } from './Notices';
 import { HomeInbox } from './HomeInbox';
 import { BackupReminder } from './BackupReminder';
 import { useHomeLayout } from './tiles-data';
-import { shownTiles, type HomeTileId } from './tiles';
+import { isHidden, orderedPanels, type HomePanelId, type HomeTileId } from './tiles';
 import { savePreferences, usePreferences } from '../../../shared/preferences';
-import { lazyRoom } from '../../../shared/lazy-room';
 import { useSession } from '../../session';
 import { AppHeroFigure, AppState, Shown } from './app-parts';
 import { Arrival, useArriving } from './Arrival';
-
-const HomePro = lazyRoom(() => import('./HomePro').then((module) => ({ default: module.HomePro })));
 
 type ActionId = 'deposit' | 'withdraw' | 'pay' | 'trade';
 type ActionMode = 'normal' | 'new' | 'refused';
@@ -234,7 +230,7 @@ function useIsNew(launch: boolean, portfolio: Loadable<HomePortfolio>, noBankYet
   return noBankYet || portfolio.status === 'empty' || (portfolio.status === 'ready' && portfolio.data.holdings.length === 0);
 }
 
-function HomeSimple() {
+export default function Home() {
   const { t } = homeCopy.useCopy();
   const command = commandCopy.useCopy();
   const { hideBalances, displayCurrency } = usePreferences();
@@ -292,13 +288,11 @@ function HomeSimple() {
   const arriving = useArriving(fresh);
 
   const home = useHomeLayout();
-  const main = shownTiles(home.layout, 'simple', 'main');
-  const side = shownTiles(home.layout, 'simple', 'side');
-  const started = useStartedTile(side.includes('started'));
-  const startedOpen = side.includes('started') && started.show;
+  const shows = (id: HomeTileId) => !isHidden(home.layout, id);
+  const started = useStartedTile(shows('started'));
+  const startedOpen = shows('started') && started.show;
   const [range, setRange] = useValueRange();
-  const shown = new Set<HomeTileId>([...main, ...side]);
-  const [needsYou, setNeedsYou] = useNeedsYou(shown.has('work'));
+  const [needsYou, setNeedsYou] = useNeedsYou(shows('work'));
   const toggleHidden = () => savePreferences({ hideBalances: !hideBalances });
 
   const hero = (
@@ -349,7 +343,7 @@ function HomeSimple() {
   );
 
   const marketsPanel =
-    showMarkets && shown.has('markets') ? (
+    showMarkets && shows('markets') ? (
       <MarketsPanel
         watch={popular ? popularRows : favoriteItems}
         popular={popular}
@@ -362,19 +356,21 @@ function HomeSimple() {
       />
     ) : null;
 
-  const nextStep =
-    startedOpen || shown.has('work') ? (
+  const work =
+    startedOpen || shows('work') ? (
       <section className="app-panel" data-testid="home-next" aria-label={command.t('Your next step')}>
         {startedOpen ? (
           <GetStarted steps={started.steps} onHide={started.hide} main />
         ) : (
-          <NextStepHead steps={shown.has('started') ? started.steps : []} />
+          <NextStepHead steps={shows('started') ? started.steps : []} />
         )}
-        {shown.has('work') ? <WorkList hidden={hideBalances} onShown={setNeedsYou} quietTitle /> : null}
+        {shows('work') ? <WorkList hidden={hideBalances} onShown={setNeedsYou} quietTitle /> : null}
       </section>
     ) : null;
 
-  const activityPanel = shown.has('activity') ? <ActivityPanel activity={activity} limit={activityLimit} hidden={hideBalances} /> : null;
+  const activityPanel = shows('activity') ? <ActivityPanel activity={activity} limit={activityLimit} hidden={hideBalances} /> : null;
+  const panels: Record<HomePanelId, ReactNode> = { work, markets: marketsPanel, activity: activityPanel };
+  const [first, second, third] = orderedPanels(home.layout).map((id) => panels[id]);
   const actions = <HomeActions mode={actionMode} onMove={setMove} />;
 
   return (
@@ -392,13 +388,13 @@ function HomeSimple() {
                 <Col span={8} stack="col">
                   {hero}
                   {arriving ? <Arrival item={arriving} /> : null}
-                  {nextStep}
+                  {first}
                   <PositionsPreview />
                 </Col>
                 <Col span={4} stack="col">
                   {actions}
-                  {marketsPanel}
-                  {activityPanel}
+                  {second}
+                  {third}
                 </Col>
               </>
             ) : (
@@ -407,20 +403,20 @@ function HomeSimple() {
                 <Col span={4} stack="col">
                   {actions}
                   <BackupReminder />
-                  {nextStep}
-                  {marketsPanel}
+                  {first}
+                  {second}
                 </Col>
                 <Col span={8}>
                   <OpenPositions hidden={hideBalances} />
                 </Col>
                 <Col span={4} stack="col">
-                  {activityPanel}
+                  {third}
                   <StandingSpendable hidden={hideBalances} panel="app-panel" fold />
                 </Col>
               </>
             )}
             <Col span={12}>
-              <CustomiseHome home={home} mode="simple" />
+              <CustomiseHome home={home} />
             </Col>
           </Grid>
           {move ? <MoveMoneySheet start={move} onClose={() => setMove(null)} /> : null}
@@ -434,15 +430,4 @@ function MarketsPanel({ watch, movers, ...rest }: Omit<Parameters<typeof HomeMar
   const symbols = useMemo(() => [...new Set([...watch, ...movers].map((item) => item.symbol))], [watch, movers]);
   const sparklines = useSparklines(symbols);
   return <HomeMarkets {...rest} watch={watch} movers={movers} sparklines={sparklines} />;
-}
-
-export default function Home() {
-  const { layoutMode } = usePreferences();
-  return layoutMode === 'pro' ? (
-    <Suspense fallback={<Skeleton shape="rows" />}>
-      <HomePro />
-    </Suspense>
-  ) : (
-    <HomeSimple />
-  );
 }

@@ -50,7 +50,7 @@ import { VerifyFirstNote } from '../../../shared/verify-first';
 import { WhereAllocation } from './WhereAllocation';
 import { WhereHoldingsChange } from './WhereHoldingsChange';
 import { isHiddenPath, navigate, refusalCopy } from './deps';
-import { buyHref } from './links';
+import { buyHref, deskHref } from './links';
 import { balanceEntriesHref } from './balance-entries-model';
 import { SourceActivity } from './SourceActivity';
 import { NO_FILTERS } from './activity-filter';
@@ -468,7 +468,7 @@ function TradingCard({
   const data = venue.data;
   const totals = data ? venueTotals(data) : null;
   const free = data ? (data.rows.find((r) => r.asset === totals?.asset) ?? data.rows.find((r) => /USDC/.test(r.asset))) : undefined;
-  const desk = buyHref(null, null, false, 'pro');
+  const desk = deskHref(null, false);
   return (
     <Panel
       title={t('Place trading')}

@@ -10,7 +10,6 @@ import { useHelpResultCap, useHelpSearch, type HelpState } from './search-help';
 import { paymentHref, usePaymentSearch, type PaymentState } from './search-payment';
 import { ShellIcon } from './icons';
 import { shellCopy } from './shell-copy';
-import { usePreferences } from '../shared/preferences';
 import { useEventListener, useTimeout } from '../shared/outside';
 import { useCommittedRef } from '../shared/committed-ref';
 import { isUsdQuote, listings } from '../features/home/screen/select';
@@ -37,7 +36,6 @@ const typingTarget = (target: EventTarget | null) =>
 
 export function TopSearch({ compact, helpCap }: { compact?: boolean; helpCap?: number | null }) {
   const { t, requestedLocale } = shellCopy.useCopy();
-  const { layoutMode } = usePreferences();
   const { mode } = useSession();
   const inputRef = useRef<HTMLInputElement>(null);
   const keysRef = useRef<((event: KeyboardEvent) => void) | null>(null);
@@ -131,7 +129,6 @@ export function TopSearch({ compact, helpCap }: { compact?: boolean; helpCap?: n
           query={query}
           pages={pages}
           helpCap={helpCap}
-          layoutMode={layoutMode}
           active={active}
           setActive={setActive}
           inputRef={inputRef}
@@ -171,7 +168,6 @@ interface PanelProps {
   pages: Row[];
   help: HelpState;
   payment: PaymentState;
-  layoutMode: 'simple' | 'pro';
   active: number;
   setActive: (index: number) => void;
   inputRef: RefObject<HTMLInputElement | null>;
@@ -185,7 +181,6 @@ function SearchPanel({
   pages,
   help,
   payment,
-  layoutMode,
   active,
   setActive,
   inputRef,
@@ -255,12 +250,7 @@ function SearchPanel({
         group: 'Coins',
         label: listing.base,
         hint: assetName(listing.base, names) ?? '',
-        href: coinHref(
-          listing.base,
-          layoutMode,
-          (listed.find((m) => m.base === listing.base && m.quote === 'USDT') ?? listing.market).symbol,
-          signedIn,
-        ),
+        href: coinHref(listing.base, signedIn),
         asset: listing.base,
         price: priceOf(listing.market),
       }));
@@ -275,12 +265,10 @@ function SearchPanel({
         label: market.symbol,
         hint: '',
         price: priceOf(market),
-        href: perps.has(market.symbol)
-          ? `/trade/futures/${encodeURIComponent(market.symbol)}`
-          : coinHref(market.base, layoutMode, market.symbol, signedIn),
+        href: perps.has(market.symbol) ? `/trade/futures/${encodeURIComponent(market.symbol)}` : coinHref(market.base, signedIn),
       }));
     return [...paymentList, ...coins, ...markets, ...pages, ...helpList];
-  }, [source, perps, tickers, pages, helpList, paymentList, layoutMode, query, signedIn]);
+  }, [source, perps, tickers, pages, helpList, paymentList, query, signedIn]);
 
   const found = rows.some((row) => row.key !== 'help:all');
   const settled = !loading && help.status !== 'loading' && payment.status !== 'loading' && words.length > 0;

@@ -62,13 +62,7 @@
 <input role="combobox" aria-expanded="false" aria-autocomplete="list" aria-label="Search markets" autocomplete="off" spellcheck="false" placeholder="Search markets" data-slot="input" type="text" value="" name="global-search">
 <kbd aria-hidden="true">Ctrl K</kbd>
 </div>
-<span class="tb-mode max-[1000px]:hidden" id="base-ui-_r_1_" data-base-ui-tooltip-trigger="" data-slot="tooltip-trigger">
-<div class="lit-segmented" role="group" aria-label="Simple or Pro layout">
-<button type="button" aria-pressed="true">Simple</button>
-<button type="button" aria-pressed="false">Pro</button>
-</div>
-</span>
-<button type="button" tabindex="0" data-base-ui-click-trigger="" id="base-ui-_r_2_" aria-haspopup="dialog" aria-expanded="false" data-slot="popover-trigger" data-testid="tb-bell" aria-label="Notifications" class="tb-icon-button tb-bell">
+<button type="button" tabindex="0" data-base-ui-click-trigger="" id="base-ui-_r_1_" aria-haspopup="dialog" aria-expanded="false" data-slot="popover-trigger" data-testid="tb-bell" aria-label="Notifications" class="tb-icon-button tb-bell">
 <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-bell" aria-hidden="true">
 <path d="M10.268 21a2 2 0 0 0 3.464 0">
 </path>
@@ -129,9 +123,9 @@
 <section aria-label="Request a price" class="lt-panel">
 <h2 class="lt-panel-title">Request a price</h2>
 <div class="lt-field">
-<span id="_r_3_">Pair</span>
+<span id="_r_2_">Pair</span>
 <div class="lt-select">
-<button type="button" role="combobox" class="lt-select-button" aria-labelledby="_r_3_" aria-haspopup="listbox" aria-expanded="false" aria-controls="_r_4_-list">
+<button type="button" role="combobox" class="lt-select-button" aria-labelledby="_r_2_" aria-haspopup="listbox" aria-expanded="false" aria-controls="_r_3_-list">
 <span>BTC-USDT</span>
 <span class="lt-select-mark" aria-hidden="true">
 </span>
@@ -143,12 +137,12 @@
 <button type="button" aria-pressed="false">Sell</button>
 </div>
 <div class="lt-field" data-unit="">
-<label for="_r_5_">Quantity</label>
+<label for="_r_4_">Quantity</label>
 <div class="lt-field-row lt-field-row-decimal">
-<input placeholder="0" id="_r_5_" dir="ltr" aria-describedby="_r_5_-hint" data-slot="input" inputmode="decimal" autocomplete="off" spellcheck="false" type="text" value="">
+<input placeholder="0" id="_r_4_" dir="ltr" aria-describedby="_r_4_-hint" data-slot="input" inputmode="decimal" autocomplete="off" spellcheck="false" type="text" value="">
 <span class="lt-field-unit">BTC</span>
 </div>
-<small id="_r_5_-hint">Size in BTC. Must be above zero.</small>
+<small id="_r_4_-hint">Size in BTC. Must be above zero.</small>
 </div>
 <fieldset class="m-0 flex flex-col gap-2 border-0 p-0">
 <legend class="lt-small">Providers</legend>
@@ -160,12 +154,12 @@
 </section>
 <div class="lt-stack min-w-0">
 <div class="lt-tabs" role="tablist">
-<button type="button" role="tab" id="_r_6_-tab-quotes" aria-controls="_r_6_-panel-quotes" aria-selected="true" tabindex="0" class="lt-tab">Quotes</button>
-<button type="button" role="tab" id="_r_6_-tab-export" aria-controls="_r_6_-panel-export" aria-selected="false" tabindex="-1" class="lt-tab">Request history export</button>
-<button type="button" role="tab" id="_r_6_-tab-allocation" aria-controls="_r_6_-panel-allocation" aria-selected="false" tabindex="-1" class="lt-tab">Allocation and give-up</button>
-<button type="button" role="tab" id="_r_6_-tab-rules" aria-controls="_r_6_-panel-rules" aria-selected="false" tabindex="-1" class="lt-tab">Rules</button>
+<button type="button" role="tab" id="_r_5_-tab-quotes" aria-controls="_r_5_-panel-quotes" aria-selected="true" tabindex="0" class="lt-tab">Quotes</button>
+<button type="button" role="tab" id="_r_5_-tab-export" aria-controls="_r_5_-panel-export" aria-selected="false" tabindex="-1" class="lt-tab">Request history export</button>
+<button type="button" role="tab" id="_r_5_-tab-allocation" aria-controls="_r_5_-panel-allocation" aria-selected="false" tabindex="-1" class="lt-tab">Allocation and give-up</button>
+<button type="button" role="tab" id="_r_5_-tab-rules" aria-controls="_r_5_-panel-rules" aria-selected="false" tabindex="-1" class="lt-tab">Rules</button>
 </div>
-<div class="lt-tab-panel lt-stack" role="tabpanel" id="_r_6_-panel-quotes" aria-labelledby="_r_6_-tab-quotes">
+<div class="lt-tab-panel lt-stack" role="tabpanel" id="_r_5_-panel-quotes" aria-labelledby="_r_5_-tab-quotes">
 <div class="lt-stack">
 <div class="lt-table-scroll" tabindex="0" role="region" aria-label="Quotes">
 <table class="lt-table lt-table-dense" data-mode="simple" role="grid">
@@ -220,8 +214,8 @@
 <p class="lt-hint">Quotes this browser knows. Each is read from the desk again before it is shown; the device keeps only the ids.</p>
 <form class="lt-field-row">
 <div class="lit-field-control min-w-64 flex-1">
-<label for="_r_7_">Open a quote that isn’t listed</label>
-<input autocomplete="off" spellcheck="false" id="_r_7_" data-slot="input" value="">
+<label for="_r_6_">Open a quote that isn’t listed</label>
+<input autocomplete="off" spellcheck="false" id="_r_6_" data-slot="input" value="">
 </div>
 <button disabled="" type="submit" class="lit-button" data-slot="button" data-variant="secondary" data-tone="secondary" data-size="sm">Open quote</button>
 <p class="lt-hint basis-full">Your quotes are listed above. Paste the reference of one that isn’t to look it up. Only your own quotes open.</p>
