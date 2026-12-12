@@ -647,6 +647,12 @@ dialog.app-sheet.app-wi::backdrop {
   background: var(--app-veil-light);
   backdrop-filter: none;
 }
+/* while the sheet is open the page behind ends at the screen's edge, as drawn: a desk taller than a phone would
+   otherwise run on under the sheet as a dark strip */
+body:has(dialog.app-sheet.app-wi[open]) > #root {
+  position: fixed;
+  inset: var(--if-banner-offset, 0px) 0 0 0;
+}
 .app-wi .app-sheet__head > .app-key--quiet:first-child {
   margin-inline-start: calc(var(--app-sp-2) * -1);
 }
