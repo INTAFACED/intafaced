@@ -68,7 +68,7 @@ export async function sendVenueWithdrawal(
   account: Pick<VenueAccountApi, 'prepareWithdrawal' | 'submit'>,
   sign: Sign,
   ask: WithdrawAsk,
-  stepUpApprovalId: string | null,
+  stepUpApprovalId: string,
 ): Promise<WithdrawSent> {
   const prepared = await account.prepareWithdrawal({
     owner: ask.owner,

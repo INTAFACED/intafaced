@@ -338,7 +338,7 @@ test(`${J} #5 an action the shell cannot run because an outside service is off s
   await person.goto('/home');
   await person.getByTestId('tb-bell').click();
   const pop = person.locator('.nf-pop__inner');
-  const empty = pop.locator('[data-slot="state-block"][data-kind="empty"]', { hasText: "You're all caught up." });
+  const empty = pop.getByText("You're all caught up.", { exact: true });
   const rows = pop.getByTestId('nf-row');
   await expect(empty.or(rows.first())).toBeVisible();
   const inbox = async () =>

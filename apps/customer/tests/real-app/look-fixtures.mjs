@@ -21,6 +21,15 @@ import {
   summary,
 } from '../../src/features/money/screen/money.fixtures.mjs';
 import { utcDay } from './clock.mjs';
+import {
+  categoryPrefsEmail,
+  channelsEmailSms,
+  deliveriesEmail,
+  inbox as notifyInbox,
+  inboxPolicy,
+  mutePrefs,
+  targetsEmail,
+} from '../../src/features/notifications/screen/notifications.fixtures.mjs';
 import { alertList, balances, hourlyCandles, markets, tickers } from '../../src/shared/wire.fixtures.mjs';
 import {
   apiKeys,
@@ -102,6 +111,20 @@ export const TRPC = {
     maintenance: [],
     history: { basis: 'incident_notices_only', days: [] },
   }),
+  // notify: the screen tests' TEST inbox, owned by the TEST account, with email set up and confirmed and no number for texts yet (/notifications).
+  'notify:notify.inboxPolicy': () => inboxPolicy,
+  'notify:notify.unreadCount': () => ({ count: notifyInbox().filter((item) => !item.readAt).length }),
+  'notify:notify.list': ({ limit = 20, unreadOnly = false } = {}) => {
+    const rows = notifyInbox()
+      .map((item) => ({ ...item, userId: owner }))
+      .filter((item) => !unreadOnly || !item.readAt);
+    return { items: rows.slice(0, limit), nextCursor: rows.length > limit ? rows[limit - 1].id : null };
+  },
+  'notify:notify.channels': () => channelsEmailSms,
+  'notify:notify.mutePrefs': () => mutePrefs,
+  'notify:notify.targets': () => targetsEmail(),
+  'notify:notify.categoryPrefs': () => categoryPrefsEmail(),
+  'notify:notify.deliveries': () => deliveriesEmail(),
   // bank
   'bank:portfolio.summary': () => summary(),
   // TEST: what the fixture person held a week ago and now (src/features/money/screen/money.pw.mjs, J-portfolio-06 #3).
