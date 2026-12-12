@@ -310,9 +310,12 @@ test(`${J} #2 types a stop price above the mark for a long, then one so close th
     const m = words.match(/would need at least (\S+) ETH, which loses (\S+) USDC at this stop/);
     expect(m, words).not.toBeNull();
     expect(sameDecimal(m[1], fromUnits(needLots))).toBe(true);
+    // The loss at the needed size, rounded up to the cent as every USDC figure on the desk is: never under the exact
+    // loss, and less than a cent over it.
+    expect(m[2], words).toMatch(/^\d{1,3}(,\d{3})*\.\d{2}$/);
     const minLoss = toUnits(m[2].replace(/,/g, '')) * 10_000n * S * S;
     const exact = lossScaled(t, needLots, entry, toUnits(far));
-    expect(minLoss >= exact && minLoss - exact < 10_000n * S * S).toBe(true);
+    expect(minLoss >= exact && minLoss - exact < 10_000n * S * S * 10n ** 16n).toBe(true);
     await expect(below).toHaveText(
       `Refused: ${fromUnits(worked)} ETH is under the venue’s minimum order of ${TEST_MIN_ORDER} USDC. It would need at least ${fromUnits(needLots)} ETH, which loses ${m[2]} USDC at this stop. Nothing was sent.`,
     );
