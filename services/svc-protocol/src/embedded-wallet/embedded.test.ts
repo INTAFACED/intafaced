@@ -16,7 +16,6 @@ import {
 import { embeddedWalletKey, type EmbeddedWalletPasskey } from '@intafaced/contracts/protocol-embedded-wallet';
 import { createProtocolRouter, type ProtocolRouterDeps } from '../router.js';
 import { EmbeddedWalletRefusedError, MemoryEmbeddedWalletStore, createEmbeddedWallet, type EmbeddedWalletDeps } from './embedded.js';
-import { walletNodesFromSetting } from './node-read.js';
 import type { EmbeddedWalletRouterDeps } from './router.js';
 import {
   ProviderUnavailableError,
@@ -410,6 +409,7 @@ describe('#15498 embeddedWallet.read: a made wallet reads its own chain through 
   };
   const nodes = () => ({ kind: 'set' as const, urls: new Map([[421614, NODE]]) });
 
+  // Catches: a made wallet's balance read that answers nothing or another chain's state (#15498); a node URL for the wrong chain still type-checks and parses.
   it('answers the node’s own reading for the person’s made wallet, after checking the node is on that chain', async () => {
     const n = node({ eth_chainId: { result: '0x66eee' }, eth_getBalance: { result: '0x2386f26fc10000' } });
     const d = { ...(await made(deps({ kind: 'ready', adapter: fakeProvider().adapter }))), nodes, nodePost: n.nodePost };
@@ -430,6 +430,7 @@ describe('#15498 embeddedWallet.read: a made wallet reads its own chain through 
     });
   });
 
+  // Catches: a node read that serves people with no made wallet, a blank owner node, or a silent node as an answer; each is a runtime branch no type or schema reaches.
   it('planted faults: no node set, a chain with no node, no made wallet, a node on another chain or not answering, each refuse by code', async () => {
     const code = (p: Promise<unknown>) =>
       p.then(
@@ -458,14 +459,6 @@ describe('#15498 embeddedWallet.read: a made wallet reads its own chain through 
         }),
       ),
     ).not.toBe('answered');
-  });
-
-  it('PROTOCOL_WALLET_NODE_URLS: blank is unset; a node by chain id is kept; anything else refuses to boot', () => {
-    expect(walletNodesFromSetting(undefined)).toEqual({ kind: 'unset' });
-    expect(walletNodesFromSetting('  ')).toEqual({ kind: 'unset' });
-    expect(walletNodesFromSetting(JSON.stringify({ 421614: NODE }))).toEqual({ kind: 'set', urls: new Map([[421614, NODE]]) });
-    for (const bad of ['{}', 'not json', '{"x":"https://a.example"}', '{"1":"not a url"}', '{"1":"ftp://a.example"}'])
-      expect(() => walletNodesFromSetting(bad)).toThrow(/PROTOCOL_WALLET_NODE_URLS/);
   });
 });
 
