@@ -74,7 +74,7 @@ function refusedLine(copy: Copy, result: Extract<Sent, { ok: false }>, file: Fil
   }
 }
 
-export function VipApplyView({ load, send }: { load: Loadable<VipApplications>; send: Send }) {
+function VipApplyView({ load, send }: { load: Loadable<VipApplications>; send: Send }) {
   const copy = feeTierCopy.useCopy();
   const [file, setFile] = useState<File | null>(null);
   const [note, setNote] = useState('');

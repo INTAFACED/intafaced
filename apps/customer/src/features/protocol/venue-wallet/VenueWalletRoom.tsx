@@ -1,4 +1,3 @@
-// volt-room: /wallet/venue
 import { useMemo, useRef, useState } from 'react';
 import { Button, Checkbox, Field, Select } from '@intafaced/ui/lit';
 import { FlowTemplate } from '@intafaced/ui/lit/templates';

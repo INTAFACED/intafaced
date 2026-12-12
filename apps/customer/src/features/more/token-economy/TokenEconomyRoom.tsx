@@ -1,4 +1,3 @@
-// volt-room: /token/economy
 import { MonitorTemplate, SectionTabs } from '@intafaced/ui/lit/templates';
 import { navigate } from '../../../app/location';
 import { buybackRunsCopy } from '../buyback-runs-copy';

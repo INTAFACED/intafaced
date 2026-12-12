@@ -1,9 +1,8 @@
-// volt-room: /money/activity/:id
 import { useRef, useState } from 'react';
 import { useWhenSet } from '../../../shared/outside';
-import { ArrowLeft, Check, Copy } from 'lucide-react';
-import { Amount, Button, StateBlock } from '@intafaced/ui/lit';
-import { KeyValue, RecordListTemplate, Skeleton, type KeyValueRow, type RoomState } from '@intafaced/ui/lit/templates';
+import type { ReactNode } from 'react';
+import { Door, Icon, Key, PFig, PLine, PageHead, Skel, Tag } from '@intafaced/ui/app';
+import { AmountText, AppFrame, StateNote } from './activity-app';
 import { coinHref, fmtAmount, navigate, refusalCopy, useActivity, type ActivityItem } from './deps';
 import { moneyCopy } from './copy';
 import { ActivityNote } from './ActivityNote';
@@ -17,14 +16,13 @@ import { withDeviceHandle } from '../../../data';
 
 type Copy = ReturnType<typeof moneyCopy.useCopy>;
 
-const READY: RoomState = { kind: 'ready' };
-const AMOUNT_TONE = { in: 'lt-up', out: 'lt-down' } as const;
+type Fact = { label: string; value: ReactNode; ltr?: boolean };
 
 function CopyButton({ value, copy }: { value: string; copy: Copy }) {
   const [done, setDone] = useState(false);
   return (
-    <Button
-      tone="secondary"
+    <Key
+      variant="line"
       onClick={() => {
         void navigator.clipboard?.writeText(value).then(
           () => {
@@ -35,9 +33,9 @@ function CopyButton({ value, copy }: { value: string; copy: Copy }) {
         );
       }}
     >
-      {done ? <Check size={16} aria-hidden="true" /> : <Copy size={16} aria-hidden="true" />}
+      {done ? <Icon name="check" small /> : null}
       {done ? copy.t('Copied') : copy.t('Copy reference')}
-    </Button>
+    </Key>
   );
 }
 
@@ -46,16 +44,16 @@ function RefundPointer({ item, copy }: { item: ActivityItem; copy: Copy }) {
   const handle = item.counterparty?.handle ?? null;
   if (!handle)
     return (
-      <p className="lt-hint" data-testid="money-refund">
+      <p className="app-pline" data-testid="money-refund">
         {copy.t('Refund unnamed note')}
       </p>
     );
   const sent = item.kind === 'transfer_out';
   const href = sent ? '/pay/request' : requestPath({ to: handle, amount: item.amount, asset: item.asset });
   return (
-    <p className="lt-hint" data-testid="money-refund">
+    <p className="app-pline" data-testid="money-refund">
       {copy.t(sent ? 'Refund sent note' : 'Refund received note', { handle })}{' '}
-      <a className="lt-link" href={href} data-testid="money-refund-link">
+      <a className="app-door" href={href} data-testid="money-refund-link">
         {sent ? copy.t('Refund sent link') : copy.t('Refund received link', { handle })}
       </a>
     </p>
@@ -83,7 +81,7 @@ export default function ActivityDetail({ rawId }: { rawId: string }) {
 
   const back = (
     <a
-      className="lt-button lt-button-secondary"
+      className="app-door"
       href="/money/activity"
       onClick={(event) => {
         if (event.metaKey || event.ctrlKey || event.shiftKey || event.button !== 0) return;
@@ -92,41 +90,55 @@ export default function ActivityDetail({ rawId }: { rawId: string }) {
         else navigate('/money/activity');
       }}
     >
-      <ArrowLeft size={16} aria-hidden="true" />
+      <Icon name="back" small />
       {t('Back to activity')}
     </a>
   );
 
   let pageTitle = t('Activity');
-  let body: React.ReactNode;
+  let body: ReactNode;
   if (activity.status === 'loading') {
     body = (
-      <div aria-busy="true" role="status" aria-label={t('Looking for this transaction')} className="lt-stack">
-        <Skeleton shape="rows" count={3} />
-      </div>
+      <section className="app-c8 app-panel" aria-busy="true" role="status" aria-label={t('Looking for this transaction')}>
+        <Skel rows={3} label={t('Looking for this transaction')} />
+      </section>
     );
   } else if (activity.status === 'error') {
-    body = <StateBlock kind="error" title={t('Couldn’t load this transaction')} onRetry={activity.retry} retryLabel={t('Try again')} />;
+    body = (
+      <section className="app-c8 app-panel">
+        <StateNote kind="error" title={t('Couldn’t load this transaction')} onRetry={activity.retry} retryLabel={t('Try again')} />
+      </section>
+    );
   } else if (activity.status === 'refused') {
     const words = refusalCopy(activity.code);
-    body = <StateBlock kind="refused" title={words.title} body={words.body} code={words.reference} action={words.action} />;
+    body = (
+      <section className="app-c8 app-panel">
+        <StateNote kind="refused" title={words.title} body={words.body} code={words.reference} action={words.action} />
+      </section>
+    );
   } else if (activity.status === 'empty' || (feed && !group && !feed.hasMore) || (feed && !group && pages.current >= DETAIL_MAX_PAGES)) {
     body = (
-      <StateBlock
-        kind="empty"
-        title={t('Transaction not found')}
-        body={t('Transaction not found body')}
-        action={{ label: t('Back to activity'), href: '/money/activity' }}
-      />
+      <section className="app-c8 app-panel">
+        <StateNote
+          kind="empty"
+          title={t('Transaction not found')}
+          body={t('Transaction not found body')}
+          action={{ label: t('Back to activity'), href: '/money/activity' }}
+        />
+      </section>
     );
   } else if (!group && feed?.moreFailed) {
-    body = <StateBlock kind="error" title={t('Couldn’t load this transaction')} onRetry={feed.loadMore} retryLabel={t('Try again')} />;
+    body = (
+      <section className="app-c8 app-panel">
+        <StateNote kind="error" title={t('Couldn’t load this transaction')} onRetry={feed.loadMore} retryLabel={t('Try again')} />
+      </section>
+    );
   } else if (!group) {
     body = (
-      <div aria-busy="true" role="status" aria-label={t('Looking for this transaction')} className="lt-stack">
-        <Skeleton shape="rows" count={3} />
-        <p className="lt-hint">{t('Looking for this transaction')}</p>
-      </div>
+      <section className="app-c8 app-panel" aria-busy="true" role="status" aria-label={t('Looking for this transaction')}>
+        <Skel rows={3} label={t('Looking for this transaction')} />
+        <PLine>{t('Looking for this transaction')}</PLine>
+      </section>
     );
   } else {
     const item = withDeviceHandle(group.main, userId ? readSent(userId) : []);
@@ -138,7 +150,7 @@ export default function ActivityDetail({ rawId }: { rawId: string }) {
     const amount = fmtAmount(item.amount);
     const bought = group.lines.find((line) => line.purchase === true)?.asset ?? null;
     const sharedOrderId = group.lines.length > 1 ? sharedOrder(group.lines) : null;
-    const facts: KeyValueRow[] = [
+    const facts: Fact[] = [
       { label: t('Type'), value: title },
       { label: t('Direction'), value: up ? t('Money in direction') : t('Money out direction') },
       { label: t('Asset'), value: item.asset },
@@ -146,111 +158,121 @@ export default function ActivityDetail({ rawId }: { rawId: string }) {
       ...(item.paymentNote ? [{ label: t('Payment note'), value: item.paymentNote }] : []),
       ...(item.spaceName ? [{ label: t('Account'), value: item.spaceName }] : []),
       { label: t('When'), value: <time dateTime={item.postedAt}>{stamp(item.postedAt, timeZone)}</time> },
-      { label: t('Reference'), value: <code className="lt-mono">{item.txId}</code>, ltr: true },
-      { label: t('Record number'), value: <code className="lt-mono">{item.id}</code>, ltr: true },
+      { label: t('Reference'), value: <code className="app-actmono">{item.txId}</code>, ltr: true },
+      { label: t('Record number'), value: <code className="app-actmono">{item.id}</code>, ltr: true },
     ];
     body = (
-      <div className="lt-stack">
-        <div className="lt-stack lt-stack-tight">
-          <Amount
-            value={cancelled ? `${amount} ${item.asset}` : `${up ? '+' : '−'}${amount} ${item.asset}`}
-            hidden={hideBalances}
-            className={holding || cancelled ? undefined : AMOUNT_TONE[item.direction]}
-          />
-          <p className="lt-row lt-hint">
-            {holding ? (
-              <span data-testid="money-act__hold" className="lt-muted lt-nowrap">
-                {t('Set aside')}
+      <>
+        <div className="app-c8 app-stack app-stack--col">
+          <section data-testid="money-card" className="app-panel" aria-label={t('Details')}>
+            <div className="app-panel__head">
+              <h2 className="app-head">{t('Details')}</h2>
+              <Tag>{holding ? t('Set aside') : t('Completed')}</Tag>
+            </div>
+            <PFig>
+              <span className="app-title">
+                <AmountText
+                  value={cancelled ? `${amount} ${item.asset}` : `${up ? '+' : '−'}${amount} ${item.asset}`}
+                  hidden={hideBalances}
+                  gain={!holding && !cancelled && up}
+                />
               </span>
-            ) : (
-              <span data-testid="money-act__done" className="lt-row lt-row-nowrap lt-nowrap">
-                <Check size={14} aria-hidden="true" />
-                {t('Completed')}
+              <span className="app-label app-t2">
+                {holding ? (
+                  <span data-testid="money-act__hold">{t('Set aside')}</span>
+                ) : (
+                  <span data-testid="money-act__done">{t('Completed')}</span>
+                )}
+                <span aria-hidden="true"> · </span>
+                <time dateTime={item.postedAt}>{stamp(item.postedAt, timeZone)}</time>
               </span>
-            )}
-            <span aria-hidden="true"> · </span>
-            <time dateTime={item.postedAt}>{stamp(item.postedAt, timeZone)}</time>
-          </p>
-          {holding && <p className="lt-hint">{t('Set aside note')}</p>}
+              {holding && <span className="app-label app-t2">{t('Set aside note')}</span>}
+            </PFig>
+            <dl className="app-lines" aria-label={t('Details')}>
+              {facts.map((fact) => (
+                <div key={fact.label}>
+                  <dt>{fact.label}</dt>
+                  <dd dir={fact.ltr ? 'ltr' : undefined}>{fact.value}</dd>
+                </div>
+              ))}
+            </dl>
+            <PLine top ruled>
+              {t('Reference note')}
+            </PLine>
+            <div className="app-panelkeys app-actkeys">
+              <CopyButton value={item.txId} copy={copy} />
+              <Key variant="line" href="/support">
+                {t('Report a problem')}
+              </Key>
+            </div>
+            <PLine top>{t('Report a problem note')}</PLine>
+            <RefundPointer item={item} copy={copy} />
+            {bought || item.orderId ? (
+              <div className="app-panelkeys app-actkeys">
+                {bought && <Door href={coinHref(bought, 'simple')}>{t('See {asset} history', { asset: bought })}</Door>}
+                {item.orderId && <Door href="/money/activity?tab=orders">{t('See the order')}</Door>}
+              </div>
+            ) : null}
+            <ActivityNote key={item.id} item={item} />
+          </section>
         </div>
-        <section data-testid="money-card" className="lt-panel lt-stack" aria-label={t('Details')}>
-          <h2>{t('Details')}</h2>
-          <KeyValue rows={facts} label={t('Details')} />
-          <p className="lt-hint">{t('Reference note')}</p>
-          <div className="lt-actions">
-            <CopyButton value={item.txId} copy={copy} />
-            <a className="lt-button lt-button-secondary" href="/support">
-              {t('Report a problem')}
-            </a>
-            {bought && (
-              <a className="lt-button lt-button-secondary" href={coinHref(bought, 'simple')}>
-                {t('See {asset} history', { asset: bought })}
-              </a>
-            )}
-            {item.orderId && (
-              <a className="lt-button lt-button-secondary" href="/money/activity?tab=orders">
-                {t('See the order')}
-              </a>
-            )}
-          </div>
-          <p className="lt-hint">{t('Report a problem note')}</p>
-          <RefundPointer item={item} copy={copy} />
-          <ActivityNote key={item.id} item={item} />
-        </section>
-        {group.lines.length > 1 && (
-          <section data-testid="money-card" className="lt-panel lt-stack" aria-label={t('Parts of this transaction')}>
-            <h2>{t('Parts of this transaction')}</h2>
-            {sharedOrderId && (
-              <p className="lt-hint" data-label="shared-reference">
-                {t('Parts share order')} <code className="lt-mono">{sharedOrderId}</code>
-              </p>
-            )}
-            <div className="lt-table-scroll">
-              <table data-testid="money-table" className="lt-table">
+        <div className="app-c4 app-stack app-stack--col">
+          {group.lines.length > 1 && (
+            <section data-testid="money-card" className="app-panel" aria-label={t('Parts of this transaction')}>
+              <div className="app-panel__head">
+                <h2 className="app-head">{t('Parts of this transaction')}</h2>
+              </div>
+              {sharedOrderId && (
+                <p className="app-pline" data-label="shared-reference">
+                  {t('Parts share order')} <code className="app-actmono">{sharedOrderId}</code>
+                </p>
+              )}
+              <table data-testid="money-table" className="app-table app-actparts-table">
                 <thead>
                   <tr>
-                    <th scope="col">{t('Part')}</th>
-                    <th scope="col">{t('Date')}</th>
-                    <th scope="col" className="lt-end">
-                      {t('Amount')}
+                    <th scope="col" className="app-table__l">
+                      {t('Part')}
                     </th>
+                    <th scope="col" className="app-table__l">
+                      {t('Date')}
+                    </th>
+                    <th scope="col">{t('Amount')}</th>
                   </tr>
                 </thead>
                 <tbody>
                   {group.lines.map((line) => (
                     <tr key={line.id}>
-                      <td data-label={t('Part')}>{titleFor(line, copy)}</td>
-                      <td data-testid="money-act__time" data-label={t('Date')} className="lt-nowrap">
+                      <td data-label={t('Part')} className="app-table__l">
+                        {titleFor(line, copy)}
+                      </td>
+                      <td data-testid="money-act__time" data-label={t('Date')} className="app-table__l app-t2">
                         <time dateTime={line.postedAt}>{stamp(line.postedAt, timeZone)}</time>
                       </td>
-                      <td data-label={t('Amount')} className="lt-end">
-                        <Amount
+                      <td data-label={t('Amount')}>
+                        <AmountText
                           value={`${line.direction === 'in' ? '+' : '−'}${fmtAmount(line.amount)} ${line.asset}`}
                           hidden={hideBalances}
-                          className={AMOUNT_TONE[line.direction]}
+                          gain={line.direction === 'in'}
                         />
                       </td>
                     </tr>
                   ))}
                 </tbody>
               </table>
-            </div>
-          </section>
-        )}
-      </div>
+            </section>
+          )}
+        </div>
+      </>
     );
   }
   return (
-    <div data-testid="if-money" data-density={layoutMode === 'pro' ? 'pro' : undefined}>
-      <RecordListTemplate
-        title={pageTitle}
-        state={READY}
-        mode={layoutMode === 'pro' ? 'pro' : 'simple'}
-        roomAction={back}
-        detailOnly
-        list={null}
-        detail={body}
-      />
-    </div>
+    <AppFrame>
+      <div data-testid="if-money" data-density={layoutMode === 'pro' ? 'pro' : undefined}>
+        <div className="app-grid">
+          <PageHead title={pageTitle} aside={back} lede={back} />
+          {body}
+        </div>
+      </div>
+    </AppFrame>
   );
 }

@@ -348,7 +348,7 @@ function Outcome({ data, unit }: { data: unknown; unit?: string }) {
     );
   return <span>{data === null ? copyText('components.none') : String(data)}</span>;
 }
-export function editedRequestChanged(sent: Record<string, unknown>, edited: Record<string, unknown>): boolean {
+function editedRequestChanged(sent: Record<string, unknown>, edited: Record<string, unknown>): boolean {
   return JSON.stringify(sent) !== JSON.stringify(edited);
 }
 export function MutationDialog({

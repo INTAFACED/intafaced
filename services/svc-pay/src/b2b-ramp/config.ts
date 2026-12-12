@@ -1,9 +1,9 @@
 import { isExplicitDevOrTest } from '@intafaced/config';
 import { B2bRampBootError } from './errors.js';
 
-export const B2B_RAMP_FLAG = 'pay.b2b_ramp' as const;
-export const B2B_RAMP_MODE_ENV = 'PAY_B2B_RAMP';
-export const B2B_RAMP_LICENCE_ENV = 'PAY_B2B_RAMP_LICENCE_ATTESTATION';
+const B2B_RAMP_FLAG = 'pay.b2b_ramp' as const;
+const B2B_RAMP_MODE_ENV = 'PAY_B2B_RAMP';
+const B2B_RAMP_LICENCE_ENV = 'PAY_B2B_RAMP_LICENCE_ATTESTATION';
 
 export const B2B_RAMP_DEFERRED = ['intake', 'batches', 'executions', 'events'] as const;
 

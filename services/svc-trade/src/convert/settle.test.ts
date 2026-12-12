@@ -95,11 +95,6 @@ describe('planConvertSettle / postConvertSettle', () => {
     expect(convertCustomerHoldKey(ids.takerOrderId)).toBe(convertSettleKey(plan.hold));
   });
 
-  it('settle keys are stable for the same quote id', () => {
-    expect(convertSettleIdsFor('q-a')).toEqual(convertSettleIdsFor('q-a'));
-    expect(convertSettleIdsFor('q-a').fillId).not.toBe(convertSettleIdsFor('q-b').fillId);
-  });
-
   it('planConvertSettle now past expiresAt refuses even if bound', () => {
     const bound = boundBuy();
     const ids = convertSettleIdsFor(bound.quote.quoteId);

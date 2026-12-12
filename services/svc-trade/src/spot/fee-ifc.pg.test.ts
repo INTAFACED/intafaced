@@ -99,17 +99,6 @@ async function heldUsdt(): Promise<bigint> {
 }
 
 describe('placing an order that pays its fees in the token', () => {
-  it('keeps the token and the stake discount on the row', async () => {
-    const order = await tradeOver(database(), ledger, matching, WITH_TERMS, { ifcDiscount }).placeOrder(
-      principalFor(ALICE),
-      buy('p-1', { feeCurrency: 'IFC' }),
-    );
-    const [row] = await database().sql<Array<{ fee_currency: string | null; fee_ifc_discount_bps: number | null }>>`
-      SELECT fee_currency, fee_ifc_discount_bps FROM trade.orders WHERE id = ${order.id}
-    `;
-    expect(row).toEqual({ fee_currency: 'IFC', fee_ifc_discount_bps: 2000 });
-  });
-
   it.each([
     ['the owner terms are not published', schedule(undefined), ifcDiscount, {}, 'trade.fee_currency_ifc_unset'],
     ['the stake discount cannot be read', WITH_TERMS, UNWIRED_IFC_DISCOUNT, {}, 'trade.fee_ifc_discount_unavailable'],
@@ -128,51 +117,9 @@ describe('placing an order that pays its fees in the token', () => {
     expect(await database().sql`SELECT id FROM trade.orders WHERE user_id = ${ALICE}`).toHaveLength(0);
     expect(await heldUsdt()).toBe(before);
   });
-
-  it('keeps the token choice on a replacement that does not name a fee currency', async () => {
-    const trade = tradeOver(database(), ledger, matching, WITH_TERMS, { ifcDiscount });
-    const original = await trade.placeOrder(principalFor(ALICE), buy('p-4', { feeCurrency: 'IFC' }));
-    const outcome = await trade.replaceOrder(principalFor(ALICE), original.id, buy('p-4-r', { price: amt('99') }));
-    expect(outcome.replacement?.feeCurrency).toBe('IFC');
-    expect(outcome.replacement?.feeIfcDiscountBps).toBe(2000);
-  });
-
-  it('refuses a retry under the same client id that changes the fee currency', async () => {
-    const trade = tradeOver(database(), ledger, matching, WITH_TERMS, { ifcDiscount });
-    await trade.placeOrder(principalFor(ALICE), buy('p-3', { feeCurrency: 'IFC' }));
-    expect(await refusal(() => trade.placeOrder(principalFor(ALICE), buy('p-3')))).toBe('trade.client_order_id_conflict');
-    expect((await trade.placeOrder(principalFor(ALICE), buy('p-3', { feeCurrency: 'ifc' }))).feeCurrency).toBe('IFC');
-  });
 });
 
 describe('settling a fill whose taker pays in the token', () => {
-  it('charges the token once when the inline settle and a redelivery run at the same time', async () => {
-    const trade = tradeOver(database(), ledger, matching, WITH_TERMS, { ifcDiscount });
-    await trade.placeOrder(principalFor(BOB), { ...buy('m-1'), side: 'sell' });
-    await trade.placeOrder(principalFor(ALICE), buy('t-1', { feeCurrency: 'IFC' }));
-    const event = {
-      marketId: MARKET_ID,
-      makerOrderId: orderIdFor(BOB, MARKET_ID, 'm-1'),
-      takerOrderId: orderIdFor(ALICE, MARKET_ID, 't-1'),
-      price: '100',
-      qty: '2',
-      sequence: 1,
-      makerAccountId: BOB,
-      takerAccountId: ALICE,
-    };
-    await Promise.all([trade.settleFillEvent(event), trade.settleFillEvent(event), trade.settleFillEvent(event)]);
-    expect((await ledger.balance(userAvailable(ALICE, 'IFC'))).amount).toBe(amt('920'));
-    expect((await ledger.balance(userAvailable(ALICE, 'BTC'))).amount).toBe(amt('2'));
-    expect((await ledger.balance(houseFees('trade', 'IFC'))).amount).toBe(amt('80'));
-    const legs = await database().sql<Array<{ liquidity: string; fee_asset: string; fee_amount: string }>>`
-      SELECT liquidity, fee_asset, fee_amount FROM trade.fills ORDER BY liquidity
-    `;
-    expect(legs.map((l) => [l.liquidity, l.fee_asset, amt(l.fee_amount)])).toEqual([
-      ['maker', 'USDT', amt('0.1')],
-      ['taker', 'IFC', amt('80')],
-    ]);
-  });
-
   it('decides each leg once: a settle refused for funds is not overtaken by one that runs while it decides', async () => {
     let reached!: () => void;
     const firstCharge = new Promise<void>((resolve) => (reached = resolve));

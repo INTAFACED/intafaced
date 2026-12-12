@@ -11,7 +11,7 @@ import {
 
 export { OPTIONS_FIXING_UNCONFIGURED, OPTIONS_SETTLEMENT_LAW_UNSET, type OptionStyle, type OptionType } from './options-policy.js';
 
-export function assertOptionsSettlementAssetLawStamped(settlementAssetLawConfigured: string): string {
+function assertOptionsSettlementAssetLawStamped(settlementAssetLawConfigured: string): string {
   const assetLaw = settlementAssetLawConfigured.trim();
   if (assetLaw.length === 0) {
     logRefusalSpec('trade.options_settlement_law_unset');
@@ -31,7 +31,7 @@ export interface OptionsContractTerms {
   readonly settlementFixing: string;
 }
 
-export const OPTIONS_PAPER_FIXING_STAMP = 'paper' as const;
+const OPTIONS_PAPER_FIXING_STAMP = 'paper' as const;
 
 export interface ResolveOptionsListingInput {
   readonly kind: MarketKind;

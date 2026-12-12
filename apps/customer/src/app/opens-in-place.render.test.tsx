@@ -10,6 +10,7 @@ vi.mock('../features/session/session', async (original) => {
     mutate: () => new Promise(() => undefined),
     call: () => new Promise(() => undefined),
     rest: () => new Promise(() => undefined),
+    plain: () => new Promise(() => undefined),
     canWrite: () => false,
   };
   const session = {
@@ -64,6 +65,11 @@ describe('a deleted address opens its target in place (beta blueprint, issue 150
     ['/status/confirm', 'Platform status · INTAFACED'],
     ['/status/manage', 'Platform status · INTAFACED'],
     ['/status/unsubscribe', 'Platform status · INTAFACED'],
+    ['/uc/safe/staff-access', 'Security · INTAFACED'],
+    ['/help/mule-policy', 'Help centre · INTAFACED'],
+    ['/help/official-channels', 'Help centre · INTAFACED'],
+    ['/developers/hosts', 'Developers · INTAFACED'],
+    ['/developers/downloads', 'Developers · INTAFACED'],
   ] as const) {
     // Catches: App redirecting a deleted address or drawing its old room instead of its target in place; App's routing is not typed against the room table and no other test renders these addresses.
     it(`${path} draws ${title} and keeps ${path} in the bar`, async () => {
@@ -85,4 +91,39 @@ describe('a deleted address opens its target in place (beta blueprint, issue 150
       expect(document.activeElement?.closest('[data-room="status"]')).not.toBeNull();
     }, 90_000);
   }
+  // Catches: Security opened from the staff-access address without its part, or with focus left at the top, so the customer never sees who looked at their account.
+  it('/uc/safe/staff-access opens Security at Staff access, focus on its heading', async () => {
+    await open('/uc/safe/staff-access');
+    await vi.waitFor(() => expect(document.activeElement?.textContent).toBe('Staff access'), { timeout: 60_000 });
+    expect(document.activeElement?.closest('[data-testid="staff-access"]')).not.toBeNull();
+    expect(location.pathname).toBe('/uc/safe/staff-access');
+  }, 90_000);
+  for (const [path, heading, part] of [
+    ['/help/mule-policy', 'Money mule policy', 'mule-policy'],
+    ['/help/official-channels', 'Official channels', 'official-channels'],
+  ] as const) {
+    // Catches: a folded help address opening Help without its article, or with focus left at the top, so the reader never sees the policy or channel list the link was for.
+    it(`${path} opens Help at ${heading}, focus on its heading`, async () => {
+      await open(path);
+      await vi.waitFor(() => expect(document.activeElement?.textContent).toBe(heading), { timeout: 60_000 });
+      expect(document.activeElement?.closest(`[data-testid="${part}"]`)?.closest('[data-room="help"]')).not.toBeNull();
+      expect(location.pathname).toBe(path);
+    }, 90_000);
+  }
+  // Catches: the base-addresses address opening Developers without its hosts table, or with focus left at the top, so a developer never sees the hosts the link was for.
+  it('/developers/hosts opens Developers at Base addresses, focus on its heading', async () => {
+    await open('/developers/hosts');
+    await vi.waitFor(() => expect(document.activeElement?.textContent).toBe('Base addresses'), { timeout: 60_000 });
+    expect(document.activeElement?.closest('[data-testid="developers-hosts"]')?.closest('[data-testid="developers-home"]')).not.toBeNull();
+    expect(location.pathname).toBe('/developers/hosts');
+  }, 90_000);
+  // Catches: the data-downloads address opening Developers without its datasets part, or with focus left at the top, so a trader never sees the files the link was for.
+  it('/developers/downloads opens Developers at Data downloads, focus on its heading', async () => {
+    await open('/developers/downloads');
+    await vi.waitFor(() => expect(document.activeElement?.textContent).toBe('Data downloads'), { timeout: 60_000 });
+    expect(
+      document.activeElement?.closest('[data-testid="data-downloads-room"]')?.closest('[data-testid="developers-home"]'),
+    ).not.toBeNull();
+    expect(location.pathname).toBe('/developers/downloads');
+  }, 90_000);
 });

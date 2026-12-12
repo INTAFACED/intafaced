@@ -1,5 +1,3 @@
-// volt-room: /pay/developer/deliveries
-// volt-room: portal:developer-deliveries
 import { useState } from 'react';
 import { Button, Field } from '@intafaced/ui/lit';
 import { DateTime } from '../../ui/DateTime';

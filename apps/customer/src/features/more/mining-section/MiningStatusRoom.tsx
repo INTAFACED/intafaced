@@ -1,4 +1,3 @@
-// volt-room: /mining/status
 import { Button, Tag } from '@intafaced/ui/lit';
 import { KeyValue, MonitorTemplate, SectionTabs } from '@intafaced/ui/lit/templates';
 import { navigate } from '../../../app/location';

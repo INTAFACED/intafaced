@@ -296,7 +296,8 @@ export const tradeRooms = areaRooms('trade', tradeCopy, [
     description: 'Historical tick, book and trade files with checksums',
     door: 'Trade',
     area: 'trade',
-    alias: '/developers/downloads',
+    alias: '/developers?at=downloads',
+    inPlace: true,
   },
   {
     path: '/copy/lead/apply',

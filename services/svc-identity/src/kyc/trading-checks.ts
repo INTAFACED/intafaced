@@ -52,7 +52,7 @@ export interface SanctionsPersonList {
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 const TEST_LABEL = /^TEST\b/;
 
-export function screeningName(value: string): string {
+function screeningName(value: string): string {
   return value
     .normalize('NFKD')
     .replace(/\p{M}+/gu, '')
@@ -86,7 +86,7 @@ export function parseSanctionsPersonsList(raw: string | undefined, appEnv: strin
   return { label: value.label.trim(), entries };
 }
 
-export function screenPerson(list: SanctionsPersonList, person: SanctionsPerson): 'clear' | 'hit' {
+function screenPerson(list: SanctionsPersonList, person: SanctionsPerson): 'clear' | 'hit' {
   const name = screeningName(person.legalName);
   const country = person.country.toUpperCase();
   return list.entries.some((e) => e.legalName === name && e.dateOfBirth === person.dateOfBirth && e.country === country) ? 'hit' : 'clear';
@@ -99,7 +99,7 @@ export async function tradingOnly(sql: Sql, userId: string): Promise<boolean> {
   return rows.length > 0 && rows.every((r) => r.reviewed_by === TRADING_CHECKS_REVIEWER);
 }
 
-export function screeningCountry(recorded: string | null, submitted: string): string {
+function screeningCountry(recorded: string | null, submitted: string): string {
   const onRecord = countryCode(recorded ?? '');
   if (!onRecord)
     throw new TradingCheckError('We do not have the country you gave at sign-up. Ask Support to add it.', 'kyc.country_unknown');
@@ -118,7 +118,7 @@ export function assertLegalName(value: string): string {
   return legalName;
 }
 
-export function tradingCheckKey(userId: string): string {
+function tradingCheckKey(userId: string): string {
   return `kyc:trading-checks:${userId}`;
 }
 

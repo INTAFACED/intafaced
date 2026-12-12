@@ -1,5 +1,3 @@
-// volt-room: /help
-// volt-room: /helpdetail
 import { useMemo, useRef, useState } from 'react';
 import { parsesAs, type ApiClient, type ApiResult } from '../../shared/api';
 import { SUPPORT_GET_KB, SUPPORT_SEARCH_KB } from '@intafaced/contracts/support-customer-procedures';
@@ -25,6 +23,9 @@ import { MONEY_ARTICLE_ID, MoneyTerms } from './help/MoneyTerms';
 import { canonicalUiLocale, uiLocaleDescriptor } from '../../shared/locale';
 import { supportKbParagraphs } from '@intafaced/contracts/support-kb-library';
 import { FailureNote, Waiting } from '../more';
+import { MulePolicyPart } from './help/MulePolicyRoom';
+import { OfficialChannelsPart } from './help/OfficialChannelsRoom';
+import type { HelpPart } from './help/help-part';
 
 type Actor = { client: ApiClient; owner: string | null; token: string | null };
 type Context = { actor: Actor; url: string };
@@ -34,7 +35,7 @@ type Read = { context: Context } & (
   { status: 'loading' | 'invalid' } | { status: 'failed'; failure: FailureResult } | { status: 'ready'; value: ReadValue }
 );
 
-export function PublicHelp() {
+export function PublicHelp({ at }: { at?: HelpPart } = {}) {
   useLocation();
   const { api, userId, session } = useSession();
   const { t, requestedLocale, languageFor } = copy.useCopy();
@@ -46,9 +47,11 @@ export function PublicHelp() {
   const contextRef = useRef<Context>({ actor, url: location.href });
   if (contextRef.current.actor !== actor || contextRef.current.url !== location.href) contextRef.current = { actor, url: location.href };
   const context = contextRef.current;
-  const selection = helpSelection(location.pathname, location.search);
+  const selection = at ? ({ kind: 'browse' } as const) : helpSelection(location.pathname, location.search);
   const mounted = useMounted(),
-    heading = useRef<HTMLHeadingElement | null>(null);
+    heading = useRef<HTMLHeadingElement | null>(null),
+    part = useRef<HTMLHeadingElement | null>(null);
+  useFocusStep([at], () => part.current);
   const [query, setQuery] = useState({ actor, text: '' }),
     [submitted, setSubmitted] = useState({ actor, text: '' });
   const [window, setWindow] = useState({ actor, limit: 100 });
@@ -311,7 +314,7 @@ export function PublicHelp() {
       {loaded.articles.length === 500 && <p className="lt-hint">{t('maximumWindow')}</p>}
     </>
   );
-  const body = settingsLoading ? null : switchedOff ? null : invalid ? (
+  const room = settingsLoading ? null : switchedOff ? null : invalid ? (
     <div className="lt-stack">
       <p>{t('invalidBody')}</p>
       <a href="/help" className="lt-link lt-link-alone" data-testid="help-link">
@@ -446,6 +449,14 @@ export function PublicHelp() {
       )}
     </div>
   );
+  const body = at ? (
+    <div className="lt-stack">
+      {at === 'mule-policy' ? <MulePolicyPart headingRef={part} /> : <OfficialChannelsPart headingRef={part} />}
+      {settingsLoading ? <Waiting label={t('loadingCatalogue')} /> : switchedOff ? <p role="status">{t('switchedOffBody')}</p> : room}
+    </div>
+  ) : (
+    room
+  );
   const contact = settingsLoading ? undefined : switchedOff ? (
     <div className="lt-stack">
       <div className="lt-stack" data-testid="help-request">
@@ -470,7 +481,7 @@ export function PublicHelp() {
           titleLang={titleLanguage}
           titleRef={heading}
           description={selection.kind === 'browse' && !switchedOff && !settingsLoading ? t('description') : undefined}
-          state={state}
+          state={at ? { kind: 'ready' } : state}
           meta={meta || undefined}
           body={body}
           contact={contact}

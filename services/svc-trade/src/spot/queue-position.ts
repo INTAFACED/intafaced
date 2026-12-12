@@ -4,7 +4,7 @@ import { MatchingNoBookError, MatchingUnavailableError, type EngineL3Queue } fro
 import { TradeError, type OrderRecord, type OrderSide } from './types.js';
 
 const QUEUE_FILL_METHOD = 'traded_through_window' as const;
-export const TRADE_QUEUE_PROBABILITY_UNSET = 'trade.queue_probability_unset' as const;
+const TRADE_QUEUE_PROBABILITY_UNSET = 'trade.queue_probability_unset' as const;
 const QUEUE_PROBABILITY_UNSET_MESSAGE =
   'the owner has not set the queue fill window, so no chance of a fill is estimated; the queue position stands alone';
 
@@ -18,7 +18,7 @@ export interface QueuePlace {
   readonly remaining: Amount;
 }
 
-export function placeInQueue(queue: EngineL3Queue, side: OrderSide, price: Amount, orderId: string): QueuePlace | null {
+function placeInQueue(queue: EngineL3Queue, side: OrderSide, price: Amount, orderId: string): QueuePlace | null {
   const levels = side === 'buy' ? queue.bids : queue.asks;
   const level = levels.find((row) => parseAmount(row.price) === price);
   if (!level) return null;
@@ -34,7 +34,7 @@ export function placeInQueue(queue: EngineL3Queue, side: OrderSide, price: Amoun
   return { ordersAhead, sizeAhead, remaining: parseAmount(mine.remaining) };
 }
 
-export function fillEstimate(place: QueuePlace, tradedThrough: Amount): string {
+function fillEstimate(place: QueuePlace, tradedThrough: Amount): string {
   const toClear = place.sizeAhead + place.remaining;
   if (toClear <= 0n) return formatAmount(ONE);
   const ratio = tradedThrough >= toClear ? ONE : div(tradedThrough, toClear, 'floor');

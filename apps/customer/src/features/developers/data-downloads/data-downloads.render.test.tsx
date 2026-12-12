@@ -26,7 +26,7 @@ vi.mock('../../session', () => ({
   }),
 }));
 
-import { DataDownloadsRoom } from './DataDownloadsRoom';
+import { DataDownloadsPart } from './DataDownloadsRoom';
 
 let host: HTMLDivElement;
 let root: Root;
@@ -45,13 +45,13 @@ afterEach(() => {
 
 async function mountAndFlush() {
   await act(async () => {
-    root.render(<DataDownloadsRoom />);
+    root.render(<DataDownloadsPart />);
     await Promise.resolve();
     await Promise.resolve();
   });
 }
 
-describe('DataDownloadsRoom (RC-cex-spot-05; J-cex-spot-15 #10)', () => {
+describe('DataDownloadsPart (RC-cex-spot-05; J-cex-spot-15 #10)', () => {
   it('renders datasets with published window, completeness, gaps, SHA-256 checksum, corrections and download link', async () => {
     const id = '11111111-1111-4111-8111-111111111111';
     const supId = '22222222-2222-4222-8222-222222222222';

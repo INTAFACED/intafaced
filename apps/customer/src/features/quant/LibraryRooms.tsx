@@ -1,4 +1,3 @@
-// volt-room: /quant/library
 import { QUANT_LIBRARY_TAGS, type QuantLibraryTag } from '@intafaced/contracts/quant-library';
 import { QUANT_LIBRARY_BROWSE } from '@intafaced/contracts/quant-library-procedures';
 import { useState } from 'react';

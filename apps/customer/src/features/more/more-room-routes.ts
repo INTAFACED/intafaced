@@ -54,7 +54,7 @@ export const MORE_ROUTES: readonly MoreRoute[] = [
   { pattern: '/blueprint/shared/:cardId', room: 'blueprint', kind: 'part', title: 'sharedCard' },
 ];
 
-export const RESERVED_SEGMENTS: Readonly<Record<MoreRoomId, readonly string[]>> = {
+const RESERVED_SEGMENTS: Readonly<Record<MoreRoomId, readonly string[]>> = {
   predict: ['positions', 'settings'],
   market: ['mine', 'strategy', 'purchases'],
   launch: ['new', 'check', 'requirements', 'mine'],

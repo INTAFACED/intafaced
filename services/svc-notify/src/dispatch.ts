@@ -14,7 +14,7 @@ import { withNotifySpan } from './tracing.js';
 import { EMPTY_MUTE_PREFS, isChannelMuted, type ChannelMutePrefs, type MuteableChannel, type NotifySeverity } from './preferences/mute.js';
 import type { OutOfAppPlan } from './preferences/gate.js';
 
-export const MAILED_KINDS: ReadonlySet<string> = new Set(['support.rate_request']);
+const MAILED_KINDS: ReadonlySet<string> = new Set(['support.rate_request']);
 
 export interface DispatchOptions {
   readonly maxAttempts: number;

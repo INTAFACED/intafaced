@@ -1,4 +1,3 @@
-// volt-room: /bank/direct-debits
 import { BANK_DIRECT_DEBITS_UNBLOCK } from '@intafaced/contracts/bank-direct-debits-procedures';
 import { BANK_DIRECT_DEBITS_REQUEST_REFUND } from '@intafaced/contracts/bank-direct-debits-procedures';
 import { BANK_DIRECT_DEBITS_BLOCK } from '@intafaced/contracts/bank-direct-debits-procedures';

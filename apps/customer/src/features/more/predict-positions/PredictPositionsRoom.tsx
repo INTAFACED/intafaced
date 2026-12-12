@@ -1,4 +1,3 @@
-// volt-room: /predict/positions
 import { RecordListTemplate } from '@intafaced/ui/lit/templates';
 import { PredictMarkets } from '../predict-room/PredictRoom';
 import { predictionCatalogueCopy } from '../prediction-catalogue-copy';

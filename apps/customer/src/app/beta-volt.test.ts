@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { betaHides, betaRoomList, betaRooms, setBetaAccess } from './beta-volt';
 import { betaOffFeatureFor, isHiddenPath } from './feature-registry';
 import { tabSpecs } from './menus';
-import { findRoom, resolveAlias, rooms, searchRooms } from './navigation';
+import { findRoom, opensInPlace, resolveAlias, rooms, searchRooms } from './navigation';
 import betaScreens from './beta-screens.json';
 import betaProofHeld from '../../../../tooling/ci/beta-proof-held.json';
 // @ts-expect-error: a plain .mjs script with no type declarations
@@ -244,8 +244,9 @@ describe("the beta's menus", () => {
     expect(betaHides('/help/official-channels', betaList)).toBe(false);
     expect(betaOffFeatureFor('/help/official-channels')).toBeUndefined();
     expect(isHiddenPath('/help/official-channels')).toBe(false);
-    expect(allServices().flatMap((group) => group.rooms.map((room) => room.path))).toContain('/help/official-channels');
-    expect(searchRooms('official channels', 'Personal').map((room) => room.path)).toContain('/help/official-channels');
+    expect(allServices().flatMap((group) => group.rooms.map((room) => room.path))).toContain('/help');
+    expect(opensInPlace('/help/official-channels')).toBe('/help?at=official-channels');
+    expect(searchRooms('help', 'Personal').map((room) => room.path)).toContain('/help');
     for (const blockedPath of ['/rulebook', '/support/chat']) {
       expect(betaOffFeatureFor(blockedPath)?.id, blockedPath).toBe('owner-blank-pages');
       expect(isHiddenPath(blockedPath), blockedPath).toBe(true);
@@ -273,7 +274,8 @@ describe("the beta's menus", () => {
     }
     expect(links().map(pathOf)).toContain('/support');
     const allRooms = allServices().flatMap((group) => group.rooms.map((room) => room.path));
-    for (const path of ['/trade/journal', '/trade/risk/rules', '/help/mule-policy']) expect(allRooms, path).toContain(path);
+    for (const path of ['/trade/journal', '/trade/risk/rules', '/help']) expect(allRooms, path).toContain(path);
+    expect(opensInPlace('/help/mule-policy')).toBe('/help?at=mule-policy');
     for (const blockedPath of ['/rulebook', '/support/chat'])
       expect(betaOffFeatureFor(blockedPath)?.id, blockedPath).toBe('owner-blank-pages');
   });

@@ -91,7 +91,7 @@ export function pricingVisibilityFor(role: MerchantRole): 'full' | 'fee_only' {
   return seesFullPricing(role) ? 'full' : 'fee_only';
 }
 
-export function capabilityFlags(role: MerchantRole): { [K in MerchantPermission]: boolean } {
+function capabilityFlags(role: MerchantRole): { [K in MerchantPermission]: boolean } {
   return Object.fromEntries(MERCHANT_PERMISSIONS.map((permission) => [permission, roleHasPermission(role, permission)])) as {
     [K in MerchantPermission]: boolean;
   };

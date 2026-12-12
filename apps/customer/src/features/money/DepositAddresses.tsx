@@ -44,7 +44,7 @@ export function DepositAddresses({ asset, network }: { asset: string; network: D
   );
 }
 
-export function DepositAddressesView({
+function DepositAddressesView({
   network,
   list,
   reload,

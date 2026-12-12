@@ -1,4 +1,3 @@
-// volt-room: /coin/:asset
 import { useMemo, useState } from 'react';
 import { useWhenSet } from '../../../shared/outside';
 import { MonitorTemplate, RoomBar, Skeleton } from '@intafaced/ui/lit/templates';

@@ -275,4 +275,3 @@ const messages = {
 } as const;
 
 export const chartsCopy = defineCopy('charts.workbench', messages);
-export const chartsMessages: Readonly<Record<string, string>> = messages;

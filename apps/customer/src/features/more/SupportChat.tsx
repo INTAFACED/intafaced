@@ -1,4 +1,3 @@
-// volt-room: /support/chat
 import { useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { SUPPORT_CHAT_AVAILABILITY } from '@intafaced/contracts/support-chat-availability-procedures';
 import { SUPPORT_CHAT_CLOSE } from '@intafaced/contracts/support-chat-close-procedures';

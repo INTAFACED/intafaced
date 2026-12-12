@@ -1,4 +1,3 @@
-// volt-room: /token/governance
 import type { ReactNode } from 'react';
 import { Button } from '@intafaced/ui/lit';
 import { RecordListTemplate, SectionTabs } from '@intafaced/ui/lit/templates';

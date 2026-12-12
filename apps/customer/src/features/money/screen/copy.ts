@@ -145,6 +145,9 @@ const messages = {
 
   'Profit and loss': 'Profit and loss',
   'Pnl indicator label': 'Indicator, not tax advice. It is worked out from your own trades and is not a tax form.',
+  'Pnl page words': 'What your trades made or lost.',
+  'Pnl indicator tag': 'Indicator, not tax advice',
+  'Open on the desk': 'Open on the desk',
   'Pnl method rule':
     'Each sale is matched against the lots you bought, one lot at a time, using the method you pick. The fee on a buy is inside the cost: you paid the full price and received the coins less the fee, so the average price includes it. Coins that arrived by deposit or transfer have no cost recorded, so a sale of them has no result.',
   'Matching method': 'Matching method',
@@ -416,6 +419,10 @@ const messages = {
   'Residual incomplete': 'Part of your trade history could not be read, so earlier trades may be missing.',
 
   Activity: 'Activity',
+  'Activity lede': 'Every move and trade, in one list.',
+  'All activity': 'All activity',
+  'Statements and exports': 'Statements and exports',
+  Filters: 'Filters',
   'Profit and loss hint': 'What your trades have made or lost',
   All: 'All',
   Deposits: 'Deposits',
