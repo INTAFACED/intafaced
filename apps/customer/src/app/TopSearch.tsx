@@ -13,6 +13,11 @@ const isMac = typeof navigator !== 'undefined' && /mac|iphone|ipad/i.test(naviga
 const typingTarget = (target: EventTarget | null) =>
   target instanceof HTMLElement && (target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName));
 
+const OPEN_SEARCH = 'intafaced:open-search';
+export function openTopSearch() {
+  window.dispatchEvent(new Event(OPEN_SEARCH));
+}
+
 export function useHeldSearch() {
   const [open, setOpen] = useState(false);
   const [used, setUsed] = useState(false);
@@ -55,6 +60,10 @@ export function TopSearch({ held, words, helpCap }: { held: Held; words?: string
       inputRef.current?.select();
       show();
     }
+  });
+  useEventListener<Event>(window, OPEN_SEARCH, () => {
+    inputRef.current?.focus();
+    show();
   });
   useEventListener<PointerEvent>(open ? document : null, 'pointerdown', (event) => {
     if (event.target instanceof Node && !boxRef.current?.contains(event.target) && !triggerRef.current?.contains(event.target)) close();

@@ -79,7 +79,9 @@ async function open(path: string) {
   await act(async () => root.render(<App />));
   await act(async () => {
     await vi.waitFor(() =>
-      expect(Boolean(host.querySelector('[data-testid="volt-kit"]')) || Boolean(host.textContent?.includes('Page not found'))).toBe(true),
+      expect(
+        Boolean(host.querySelector('[data-testid="volt-kit"]')) || Boolean(host.textContent?.includes('Nothing lives at this address.')),
+      ).toBe(true),
     );
   });
 }

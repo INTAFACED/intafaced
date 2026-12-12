@@ -537,6 +537,7 @@ test(`${J} #8 a deep link while signed out: public rooms open, private rooms ask
     .click();
   await expect(page).toHaveURL(/\/trade$/);
   await expect(page.getByRole('heading', { name: 'Page not found', exact: true })).toHaveCount(0);
+  await expect(page.getByText('Nothing lives at this address.', { exact: true })).toHaveCount(0);
   await expect(markets).toBeVisible();
   await expect(marketRow).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Sign in to continue', exact: true })).toHaveCount(0);
