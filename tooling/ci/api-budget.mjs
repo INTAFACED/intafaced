@@ -77,7 +77,6 @@ export function ghResetWait(stderr, { readReset = ghReset, ...opts } = {}) {
 
 export const pause = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
 
-/** A gh command run once more after a reset at most API_BUDGET_WAIT_MIN away; any other failure is thrown as it came. */
 export function budgetRetry(call, { wait = pause, waitFor = ghResetWait, log = console.log } = {}) {
   try {
     return call();
@@ -90,10 +89,6 @@ export function budgetRetry(call, { wait = pause, waitFor = ghResetWait, log = c
   }
 }
 
-/**
- * A check that died on a spent budget says so in place of its own verdict (intafaced#15507): true when `e` was that
- * refusal and the line is written, false for any other failure, which the caller throws.
- */
 export function reportBudget(e, { readReset = ghReset, log = console.log } = {}) {
   if (!isBudgetText(`${e?.stderr ?? ''}\n${e?.message ?? ''}`)) return false;
   let reset;
