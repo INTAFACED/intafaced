@@ -305,12 +305,22 @@ function useHomeReads() {
   };
 }
 
+function useOpened() {
+  const [move, setMove] = useState<MoveStart | null>(null);
+  const [where, setWhere] = useState(false);
+  const [spending, setSpending] = useState(false);
+  const [spent, setSpent] = useState(false);
+  const [range, setRange] = useValueRange();
+  return { move, setMove, where, setWhere, spending, setSpending, spent, setSpent, range, setRange };
+}
+
 export default function Home() {
   const launch = useLaunchVenue();
   const reads = useHomeReads();
+  const opened = useOpened();
   return (
     <StandingScope status={launch}>
-      <HomeFace launch={launch} {...reads} />
+      <HomeFace launch={launch} opened={opened} {...reads} />
     </StandingScope>
   );
 }
@@ -336,15 +346,12 @@ function HomeFace({
   work,
   backup,
   notice,
-}: ReturnType<typeof useHomeReads> & { launch: ReturnType<typeof useLaunchVenue> }) {
+  opened,
+}: ReturnType<typeof useHomeReads> & { launch: ReturnType<typeof useLaunchVenue>; opened: ReturnType<typeof useOpened> }) {
   const { t } = homeCopy.useCopy();
   const command = commandCopy.useCopy();
   const { hideBalances } = usePreferences();
-  const [move, setMove] = useState<MoveStart | null>(null);
-  const [where, setWhere] = useState(false);
-  const [spending, setSpending] = useState(false);
-  const [spent, setSpent] = useState(false);
-  const [range, setRange] = useValueRange();
+  const { move, setMove, where, setWhere, spending, setSpending, spent, setSpent, range, setRange } = opened;
   const start = useHomeStart();
   const fresh = launch
     ? start.state === 'new'
