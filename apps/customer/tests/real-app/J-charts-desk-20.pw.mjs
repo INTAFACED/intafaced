@@ -141,7 +141,10 @@ test.beforeAll(async ({ browser }) => {
     await act(first);
     // Minute 1: the stop moved further away, and a TEST print so the minute has its bar.
     await closedMinute(page, Date.now());
-    await act({ kind: 'cancel_order', symbol: SYMBOL, clientOrderKey: first.clientOrderKey });
+    await walletDoorAct(session, key, {
+      intent: { kind: 'cancel_order', symbol: SYMBOL, clientOrderKey: first.clientOrderKey },
+      removesStop: true,
+    });
     const moved = stop('90');
     await act(moved);
     await seedPrint(Date.now() - 1_000);

@@ -990,6 +990,7 @@ export class LiveRuns {
             signer: { role: 'agent', address: r.agentAddress },
             intent: { kind: 'cancel_order', symbol: o.symbol, clientOrderKey: o.actionKey },
             actionKey,
+            removesStop: true,
           },
           { liveRun: true },
         )
