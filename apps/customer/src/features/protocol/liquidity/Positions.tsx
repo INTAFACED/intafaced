@@ -21,7 +21,7 @@ import { NoWalletNote, useLiquiditySigning } from './signing';
 
 const SHARE_DECIMALS = 18;
 
-export const positionPath = (pool: string, account: string) => `/dex/positions/${pool.toLowerCase()}:${account.toLowerCase()}`;
+const positionPath = (pool: string, account: string) => `/dex/positions/${pool.toLowerCase()}:${account.toLowerCase()}`;
 function parsePositionId(id: string): { pool: string; account: string } | null {
   const [pool, account, ...rest] = id.split(':');
   return rest.length === 0 && pool && account && ADDRESS.test(pool) && ADDRESS.test(account) ? { pool, account } : null;
