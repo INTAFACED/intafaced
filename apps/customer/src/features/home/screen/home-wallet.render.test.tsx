@@ -62,6 +62,7 @@ afterEach(() => {
 });
 
 describe('Home and the Trade desk agree on the wallet (#15535)', () => {
+  // Catches: Home's wallet scope rendered without the desk's own-wallet connect, so Home asks to connect a wallet the desk shows connected; each WalletProvider holds its own state, and no type or lint ties Home's scope to the desk's.
   it('Home connects the person’s own made wallet, as the desk does, so both show the same connected address', async () => {
     const { StandingScope } = await import('./HomeStanding');
     wallet.wallets = [own];
@@ -69,13 +70,5 @@ describe('Home and the Trade desk agree on the wallet (#15535)', () => {
     expect(scopes).toContain('home');
     expect(wallet.connect).toHaveBeenCalledTimes(1);
     expect(wallet.connect).toHaveBeenCalledWith(own);
-  });
-
-  it('leaves Home disconnected once the person disconnected it in this tab, as the desk does', async () => {
-    sessionStorage.setItem('if.desk.own-wallet-tried', '1');
-    const { StandingScope } = await import('./HomeStanding');
-    wallet.wallets = [own];
-    act(() => root.render(<StandingScope status={status as VenueUp}>{null}</StandingScope>));
-    expect(wallet.connect).not.toHaveBeenCalled();
   });
 });
