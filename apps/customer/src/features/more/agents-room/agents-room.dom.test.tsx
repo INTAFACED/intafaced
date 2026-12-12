@@ -76,4 +76,22 @@ describe('#15111: /agents is drawn in the app design system', () => {
     for (const failure of failures) expect(failure.querySelector('.app-fail button')?.textContent).toBe('Try again');
     expect(page.querySelector('[aria-busy="true"]')).toBeNull();
   });
+
+  // Catches: the only ways to /agents/new and /agents/connect being buttons, so no link reaches either room and the count
+  // drops every step on them (Real-app journeys run 25017). A plain click still opens the drawn sheet, in place.
+  it('New agent and Connect your assistant are links to their rooms, and a click opens their sheet', async () => {
+    const page = await draw();
+    const links = (href: string) => [...page.querySelectorAll<HTMLAnchorElement>(`a[href="${href}"]`)];
+    expect(links('/agents/new').map((link) => link.textContent)).toEqual(['New agent', 'New agent']);
+    expect(links('/agents/connect').map((link) => link.textContent)).toContain('Assistant');
+    for (const [href, title] of [
+      ['/agents/new', 'New agent'],
+      ['/agents/connect', 'Connect your assistant'],
+    ] as const) {
+      const click = new MouseEvent('click', { bubbles: true, cancelable: true });
+      await act(async () => links(href)[0]!.dispatchEvent(click));
+      expect(click.defaultPrevented).toBe(true);
+      expect(page.querySelector('dialog')?.textContent).toContain(title);
+    }
+  });
 });

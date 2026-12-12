@@ -649,6 +649,7 @@
   padding: var(--app-sp-3) 0;
   min-block-size: var(--app-act-h);
   position: relative;
+  text-align: center;
   cursor: pointer;
   border: 0;
   background: transparent;
