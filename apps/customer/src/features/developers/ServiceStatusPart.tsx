@@ -1,4 +1,4 @@
-import { ReadingTemplate } from '@intafaced/ui/lit/templates';
+import type { Ref } from 'react';
 import { useSession } from '../session';
 import { liveCopy } from './developers-live-copy';
 import { readStatusFeed, STATUS_COMPONENT_IDS, type StatusFeed } from '../../shared/notify-reads';
@@ -7,32 +7,25 @@ import { ReadFailed, ReadLoading } from './ReadState';
 
 const when = (instant: string) => `${instant.slice(0, 16).replace('T', ' ')} UTC`;
 
-export function StatusPage() {
+/** Service status (API, webhooks, console) as a part of Platform status: /developers/status opens /status at it, in place. */
+export function ServiceStatusPart({ headingRef }: { headingRef?: Ref<HTMLHeadingElement> }) {
   const { t } = liveCopy.useCopy();
   const { api } = useSession();
   const { read, reload } = useRead((signal) => readStatusFeed(api, signal), [api]);
   return (
-    <div data-testid="developers-status">
-      <ReadingTemplate
-        title={t('statusTitle')}
-        description={t('statusLead')}
-        state={{ kind: 'ready' }}
-        body={
-          read.status === 'loading' ? (
-            <ReadLoading rows={4} label={t('loading')} />
-          ) : read.status === 'failed' ? (
-            <ReadFailed title={t('loadFailed')} onRetry={reload} retryLabel={t('tryAgain')} />
-          ) : (
-            <StatusView feed={read.data} />
-          )
-        }
-        footer={
-          <a className="lt-link lt-link-alone" href="/developers">
-            <span className="lt-arrow lt-arrow-back" aria-hidden="true" /> {t('back')}
-          </a>
-        }
-      />
-    </div>
+    <section className="lt-stack" data-testid="developers-status" aria-labelledby="st-service">
+      <h2 id="st-service" ref={headingRef} tabIndex={-1}>
+        {t('statusTitle')}
+      </h2>
+      <p>{t('statusLead')}</p>
+      {read.status === 'loading' ? (
+        <ReadLoading rows={4} label={t('loading')} />
+      ) : read.status === 'failed' ? (
+        <ReadFailed title={t('loadFailed')} onRetry={reload} retryLabel={t('tryAgain')} />
+      ) : (
+        <StatusView feed={read.data} />
+      )}
+    </section>
   );
 }
 
@@ -43,7 +36,7 @@ function StatusView({ feed }: { feed: StatusFeed }) {
     <>
       <p>{t('asOf', { when: when(feed.asOf) })}</p>
       <section aria-labelledby="st-components">
-        <h2 id="st-components">{t('componentsTitle')}</h2>
+        <h3 id="st-components">{t('componentsTitle')}</h3>
         <table className="lt-table">
           <thead>
             <tr>
@@ -70,7 +63,7 @@ function StatusView({ feed }: { feed: StatusFeed }) {
         </table>
       </section>
       <section aria-labelledby="st-incidents">
-        <h2 id="st-incidents">{t('incidentsTitle')}</h2>
+        <h3 id="st-incidents">{t('incidentsTitle')}</h3>
         {feed.incidents.length === 0 ? (
           <p>{t('incidentsNone')}</p>
         ) : (
@@ -96,7 +89,7 @@ function StatusView({ feed }: { feed: StatusFeed }) {
         )}
       </section>
       <section aria-labelledby="st-maintenance">
-        <h2 id="st-maintenance">{t('maintenanceTitle')}</h2>
+        <h3 id="st-maintenance">{t('maintenanceTitle')}</h3>
         {feed.maintenance.length === 0 ? (
           <p>{t('maintenanceNone')}</p>
         ) : (
@@ -114,7 +107,7 @@ function StatusView({ feed }: { feed: StatusFeed }) {
         )}
       </section>
       <section aria-labelledby="st-history">
-        <h2 id="st-history">{t('historyTitle')}</h2>
+        <h3 id="st-history">{t('historyTitle')}</h3>
         <p>{t('historyLead')}</p>
         {historyDays.length === 0 ? (
           <p>{t('historyNone')}</p>

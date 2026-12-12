@@ -49,7 +49,7 @@
 </nav>
 <div data-testid="tb-right" class="tb-right">
 <nav class="web3-switch max-[1280px]:hidden" aria-label="Switch between the Exchange and Web3">
-<a href="/developers/status" aria-current="page">Exchange</a>
+<a href="/status" aria-current="page">Exchange</a>
 <a href="/dex">Web3</a>
 </nav>
 <div class="tb-search ">
@@ -91,30 +91,91 @@
 <main id="main" tabindex="-1">
 <div class="public-shell">
 <div>
-<div data-testid="developers-status">
+<div data-room="status">
 <div class="lt-room" data-template="reading" data-state="ready" data-mode="simple">
 <header class="lt-title-row">
 <div>
-<h1 class="lt-title">Service status</h1>
-<p class="lt-description">Read by people and by programs. A component shows a problem only when an operator has published one; nothing here measures health.</p>
+<h1 class="lt-title">Platform status</h1>
+<p class="lt-description">Each component’s state comes from a recorded reading or a published notice, and each market’s trading mode from the same place the trading desk reads it.</p>
 </div>
 </header>
 <div class="lt-body">
 <div class="lt-grid lt-grid-reading-toc">
 <div class="lt-reading-main">
 <section class="lt-region" data-region="body" aria-label="Article">
+<div class="lt-stack">
+<section class="lt-stack" data-testid="developers-status" aria-labelledby="st-service">
+<h2 id="st-service" tabindex="-1">Service status</h2>
+<p>Read by people and by programs. A component shows a problem only when an operator has published one; nothing here measures health.</p>
 <div role="alert" data-kind="error">
 <p>Could not load this page.</p>
 <button type="button" class="lit-button" data-slot="button" data-variant="secondary" data-tone="secondary" data-size="md">Try again</button>
 </div>
 </section>
-</div>
-</div>
-<section class="lt-region" data-region="footer">
-<a class="lt-link lt-link-alone" href="/developers">
-<span class="lt-arrow lt-arrow-back" aria-hidden="true">
-</span> Developers</a>
+<p role="alert">Couldn’t load component status. Nothing here should be read as “all working”. <button type="button" class="lit-button" data-slot="button" data-variant="ghost" data-tone="quiet" data-size="md">Try again</button>
+</p>
+<section class="lt-stack" aria-labelledby="status-modes">
+<h2 id="status-modes">Trading modes</h2>
+<p class="lt-hint" data-testid="status-modes-asof">No market reported a mode, so there is no time to show.</p>
+<table class="lt-table" data-testid="status-modes">
+<thead>
+<tr>
+<th>Market</th>
+<th>Mode</th>
+<th>What it means</th>
+</tr>
+</thead>
+<tbody>
+<tr data-testid="status-mode-BTC-USDT" data-state="none">
+<td data-label="Market">BTC-USDT</td>
+<td data-label="Mode">Not reported</td>
+<td data-label="What it means">The service gave no mode for this market, so none is shown.</td>
+</tr>
+<tr data-testid="status-mode-ETH-USDT" data-state="none">
+<td data-label="Market">ETH-USDT</td>
+<td data-label="Mode">Not reported</td>
+<td data-label="What it means">The service gave no mode for this market, so none is shown.</td>
+</tr>
+<tr data-testid="status-mode-IFC-USDT" data-state="none">
+<td data-label="Market">IFC-USDT</td>
+<td data-label="Mode">Not reported</td>
+<td data-label="What it means">The service gave no mode for this market, so none is shown.</td>
+</tr>
+<tr data-testid="status-mode-SOL-USDT" data-state="none">
+<td data-label="Market">SOL-USDT</td>
+<td data-label="Mode">Not reported</td>
+<td data-label="What it means">The service gave no mode for this market, so none is shown.</td>
+</tr>
+<tr data-testid="status-mode-BTC-USDC" data-state="none">
+<td data-label="Market">BTC-USDC</td>
+<td data-label="Mode">Not reported</td>
+<td data-label="What it means">The service gave no mode for this market, so none is shown.</td>
+</tr>
+<tr data-testid="status-mode-XRP-USDT" data-state="none">
+<td data-label="Market">XRP-USDT</td>
+<td data-label="Mode">Not reported</td>
+<td data-label="What it means">The service gave no mode for this market, so none is shown.</td>
+</tr>
+<tr data-testid="status-mode-DOGE-USDT" data-state="none">
+<td data-label="Market">DOGE-USDT</td>
+<td data-label="Mode">Not reported</td>
+<td data-label="What it means">The service gave no mode for this market, so none is shown.</td>
+</tr>
+</tbody>
+</table>
 </section>
+<section class="lt-stack" aria-labelledby="status-maintenance">
+<h2 id="status-maintenance">Scheduled maintenance</h2>
+<p role="alert">Couldn’t load the maintenance schedule. <button type="button" class="lit-button" data-slot="button" data-variant="ghost" data-tone="quiet" data-size="md">Try again</button>
+</p>
+<a class="lt-link" href="/notice">Open notices <span class="lt-arrow lt-arrow-go" aria-hidden="true">
+</span>
+</a>
+</section>
+</div>
+</section>
+</div>
+</div>
 </div>
 </div>
 </div>
