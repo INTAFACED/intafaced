@@ -506,10 +506,17 @@ export async function signPrepared(key, prepared) {
 }
 
 /** One action the person's own wallet signs, through our door: prepared, signed, sent, and accepted by the venue. */
-export async function walletDoorAct(session, key, { subAccount = null, intent, actionKey = null }) {
+export async function walletDoorAct(session, key, { subAccount = null, intent, actionKey = null, removesStop = false }) {
   const owner = key.address.toLowerCase();
   const prepared = doorOk(
-    await session.post('/api/v1/venue/prepare', { owner, subAccount, signer: { role: 'owner', address: owner }, intent, actionKey }),
+    await session.post('/api/v1/venue/prepare', {
+      owner,
+      subAccount,
+      signer: { role: 'owner', address: owner },
+      intent,
+      actionKey,
+      removesStop,
+    }),
   );
   const sent = doorOk(
     await session.post('/api/v1/venue/submit', { actionKey: prepared.actionKey, signature: await signPrepared(key, prepared.prepared) }),
