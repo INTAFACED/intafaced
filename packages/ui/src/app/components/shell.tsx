@@ -5,7 +5,7 @@ import { Key } from './key.js';
 export type AppTab = 'home' | 'trade' | 'money' | 'account';
 export type ShellLinks = Record<AppTab, string>;
 export type PaletteItem = { id: string; name: string; sub?: string; href: string };
-export type GuestLinks = { desk: string; signIn: string };
+export type GuestLinks = { desk: string; signIn: string; signUp?: string };
 
 const TABS: readonly { id: AppTab; label: string; icon: IconName }[] = [
   { id: 'home', label: 'Home', icon: 'home' },
@@ -58,7 +58,7 @@ export function Palette({ items, onClose }: { items: readonly PaletteItem[]; onC
 
 export function TabBar({ tab, links, label = 'Main' }: { tab?: AppTab; links: ShellLinks; label?: string }) {
   return (
-    <nav data-system="app" className="app-tabbar" aria-label={label} data-obscures="bottom">
+    <nav data-system="app" className="app-tabbar" aria-label={label} data-layer="nav" data-obscures="bottom">
       {TABS.map((t) => (
         <a key={t.id} href={links[t.id]} aria-current={t.id === tab ? 'page' : undefined}>
           <Icon name={t.icon} />
@@ -81,11 +81,14 @@ export function Shell({
   search,
   phoneSearch = search,
   bell,
+  phoneBell = bell,
   account,
+  phoneAccount = account,
   guest,
   labels = {},
   testBar = true,
   bare = false,
+  host = false,
   children,
 }: {
   tab?: AppTab;
@@ -99,11 +102,14 @@ export function Shell({
   search?: ReactNode;
   phoneSearch?: ReactNode;
   bell?: ReactNode;
+  phoneBell?: ReactNode;
   account?: ReactNode;
+  phoneAccount?: ReactNode;
   guest?: GuestLinks;
-  labels?: { nav?: string; tabs?: string; signIn?: string; desk?: string };
+  labels?: { nav?: string; tabs?: string; signIn?: string; signUp?: string; desk?: string };
   testBar?: boolean;
   bare?: boolean;
+  host?: boolean;
   children: ReactNode;
 }) {
   const [searching, setSearching] = useState(false);
@@ -116,34 +122,38 @@ export function Shell({
     }
     if (e.key === 'Escape') setSearching(false);
   };
-  const bellKey =
-    bell !== undefined ? (
-      bell
-    ) : (
-      <button type="button" className="app-iconkey" aria-label={news ? `Notifications, ${news} new` : 'Notifications'}>
-        <Icon name="bell" />
-        {news > 0 && <span className="app-iconkey__news" aria-hidden="true" />}
-      </button>
-    );
-  const avatar =
-    account !== undefined ? (
-      account
-    ) : (
-      <a className="app-avatar" href={links.account} aria-label="Account">
-        {initials}
-      </a>
-    );
-  const guestKeys = guest && (
-    <>
-      <a className="app-topbar__link" href={guest.signIn}>
-        {labels.signIn ?? 'Sign in'}
-      </a>
-      <Key variant="lime" href={guest.desk}>
-        <Icon name="trade" small />
-        {labels.desk ?? 'Open the desk'}
-      </Key>
-    </>
+  const ownBell = (
+    <button type="button" className="app-iconkey" aria-label={news ? `Notifications, ${news} new` : 'Notifications'}>
+      <Icon name="bell" />
+      {news > 0 && <span className="app-iconkey__news" aria-hidden="true" />}
+    </button>
   );
+  const ownAvatar = (
+    <a className="app-avatar" href={links.account} aria-label="Account">
+      {initials}
+    </a>
+  );
+  const bellKey = bell !== undefined ? bell : ownBell;
+  const phoneBellKey = phoneBell !== undefined ? phoneBell : ownBell;
+  const avatar = account !== undefined ? account : ownAvatar;
+  const phoneAvatar = phoneAccount !== undefined ? phoneAccount : ownAvatar;
+  const guestKeys = (phone: boolean) =>
+    guest && (
+      <>
+        <a className="app-topbar__link" href={guest.signIn}>
+          {labels.signIn ?? 'Sign in'}
+        </a>
+        {guest.signUp !== undefined && (
+          <a className="app-topbar__link" href={guest.signUp}>
+            {labels.signUp ?? 'Sign up'}
+          </a>
+        )}
+        <Key variant="lime" href={guest.desk}>
+          <Icon name="trade" small />
+          <span className={phone ? 'app-key__name--phone' : undefined}>{labels.desk ?? 'Open the desk'}</span>
+        </Key>
+      </>
+    );
   return (
     <div
       data-system="app"
@@ -177,7 +187,7 @@ export function Shell({
             </button>
           )}
           {guest ? (
-            guestKeys
+            guestKeys(false)
           ) : (
             <>
               {bellKey}
@@ -197,7 +207,7 @@ export function Shell({
               INTAFACED
             </a>
           ) : (
-            avatar
+            phoneAvatar
           )}
           {title ? (
             <h1 className="app-title">{title}</h1>
@@ -214,10 +224,10 @@ export function Shell({
               <Icon name="search" />
             </button>
           )}
-          {guest ? guestKeys : bellKey}
+          {guest ? guestKeys(true) : phoneBellKey}
         </header>
       )}
-      <main id="main" tabIndex={-1} className={bare ? undefined : 'app-main'}>
+      <main id="main" tabIndex={-1} className={bare ? undefined : host ? 'app-main app-main--host' : 'app-main'}>
         {children}
       </main>
       {!guest && <TabBar tab={tab} links={links} label={labels.tabs} />}

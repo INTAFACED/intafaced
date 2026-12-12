@@ -819,7 +819,10 @@ test(`${J} #7 a market inside its opening window or the higher-risk zone shows a
   expect(zoneRecord).toMatchObject({ zone: 'higher_risk', zoneOrderCap: '100' });
 
   await page.goto('/trade');
+  // Pro is chosen in the account menu (the app's bar holds no Simple/Pro switch).
+  await page.getByRole('button', { name: 'Account menu', exact: true }).click();
   await page.getByRole('button', { name: 'Pro', exact: true }).click();
+  await page.keyboard.press('Escape');
   await page.getByRole('textbox', { name: 'Search markets', exact: true }).fill(zoned.base);
   const zoneRow = page
     .getByRole('grid', { name: 'Markets', exact: true })

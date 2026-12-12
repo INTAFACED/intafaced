@@ -44,6 +44,8 @@ describe('focus not obscured', () => {
         { edge: 'bottom', height: 10, reach: Number.NaN },
       ]),
     ).toEqual({ top: 96, bottom: 70 });
+    // A bar not drawn at this width (display: none) has no box: its top reads 0, yet it covers nothing.
+    expect(obscuredInsets([{ edge: 'bottom', height: 0, reach: 900 }])).toEqual({ top: 0, bottom: 0 });
     expect(OBSCURED_BOTTOM_VAR).toBe('--a11y-obscured-bottom');
   });
 

@@ -106,7 +106,7 @@ describe("the public reading screens open in the app's frame (#10314; blueprint,
     expect(host.querySelector('.if-app')).toBeNull();
   });
 
-  it("gives a signed-out visitor the app's bar with Sign in and Open the desk in place of the tabs, and no website header", async () => {
+  it("gives a signed-out visitor the app's bar with Sign in, Sign up and Open the desk in place of the tabs, and no website header", async () => {
     state.signedIn = false;
     await open('/help');
     expect(host.querySelector('.public-header')).toBeNull();
@@ -115,6 +115,7 @@ describe("the public reading screens open in the app's frame (#10314; blueprint,
     expect([...bar.querySelectorAll('a')].map((a) => [a.textContent, a.getAttribute('href')])).toEqual([
       ['INTAFACED', '/trade/futures'],
       ['Sign in', '/login?redirect=%2Fhelp'],
+      ['Sign up', '/register'],
       ['Open the desk', '/trade/futures'],
     ]);
     expect(host.querySelector('.app-tabbar'), 'no tab bar for a visitor').toBeNull();

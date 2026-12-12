@@ -16,7 +16,7 @@ export function measureGpu() {
     const c = getComputedStyle(el);
     return r.width > 0 && r.height > 0 && c.visibility !== 'hidden' && c.display !== 'none';
   };
-  const layer = '[data-layer="nav"], [data-layer="sheet"], header.tb, .mobile-doors, .app-tabbar, dialog, [role="dialog"]';
+  const layer = '[data-layer="nav"], [data-layer="sheet"], header.tb, .mobile-doors, dialog, [role="dialog"]';
   const pinned = (el) => {
     for (let n = el; n && n !== document.body; n = n.parentElement) if (/^(fixed|sticky)$/.test(getComputedStyle(n).position)) return true;
     return false;

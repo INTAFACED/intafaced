@@ -644,6 +644,12 @@
   :root .tb-search {
     display: none;
   }
+  /* The app system's phone bar is where search lives on a phone: there it stays, a key across the room left. */
+  :root .app-topbar-p .tb-search {
+    display: flex;
+    inline-size: auto;
+    min-inline-size: 0;
+  }
 }
 :root .tb-login,
 :root .tb-signup {
@@ -710,7 +716,7 @@
 /* The bell's count: a ring of the bar's own colour cuts it from the bell. At 18px the digit's whole text box (the
    font's ascent and descent) sits on the pill; at 15px its corners reached the ring and read 1:1, at 17px the pill's
    anti-aliased edge 4.3:1 (issue 10984). Its centre stays where the 15px pill's was. */
-:root .tb .tb-badge {
+:root :is(.tb, .app-topbar-l, .app-topbar-p) .tb-badge {
   inset-block-start: -0.3929rem;
   inset-inline-end: -0.5357rem;
   min-inline-size: 1.2857rem;
@@ -719,6 +725,16 @@
   font-size: 0.7857rem;
   line-height: 1.2857rem;
   box-shadow: 0 0 0 0.1429rem var(--lit-page);
+}
+/* In the app system's bars the count sits in the middle of its disc, its line no taller than its figure. */
+:root :is(.app-topbar-l, .app-topbar-p) .tb-badge {
+  display: grid;
+  place-items: center;
+  min-inline-size: 1.4286rem;
+  block-size: 1.4286rem;
+  /* it reaches no further past the bell than the bar's own margin, at any text size */
+  inset-inline-end: -0.2857rem;
+  line-height: 1;
 }
 /* The bar's icon keys at the desk's measure and in its icon tone (redesign/shell.css .topbar-icon). */
 :root .tb .tb-icon-button {
@@ -795,7 +811,7 @@
   :root .if-app {
     padding-block-end: max(7rem, calc(var(--a11y-obscured-bottom, 0rem) + 2.5rem));
   }
-  :root .mobile-doors {
+  :root :is(.mobile-doors, .app-bare > .app-tabbar) {
     inset-inline: 0.875rem;
     inset-block-end: max(0.875rem, env(safe-area-inset-bottom));
   }
@@ -805,7 +821,7 @@
     );
   }
 }
-:root .mobile-doors {
+:root :is(.mobile-doors, .app-bare > .app-tabbar) {
   gap: 0.125rem;
   padding: 0.375rem;
   border: 1px solid var(--lit-glass-rim-dim);
@@ -815,7 +831,7 @@
   backdrop-filter: var(--lit-glass-blur);
   box-shadow: var(--lit-glass-shadow);
 }
-:root .mobile-doors a {
+:root :is(.mobile-doors, .app-bare > .app-tabbar) a {
   min-block-size: 3.25rem;
   border-radius: var(--lit-radius-key);
   color: var(--lit-text-2);
@@ -826,7 +842,7 @@
     background-color var(--lit-t-quick) var(--lit-ease),
     color var(--lit-t-quick) var(--lit-ease);
 }
-:root .mobile-doors a[aria-current='page'] {
+:root :is(.mobile-doors, .app-bare > .app-tabbar) a[aria-current='page'] {
   background: var(--lit-text-1);
   color: var(--lit-page);
   font-weight: 600;
@@ -849,6 +865,11 @@
   .app-topbar-p .tb-search {
     flex: 1;
   }
+  /* The phone's bar holds the account at its start, so its menu opens from there into the screen. */
+  .app-topbar-p .tb-account-menu {
+    inset-inline-start: 0;
+    inset-inline-end: auto;
+  }
   .app-room,
   .app-bare > main {
     min-inline-size: 0;
@@ -860,8 +881,8 @@
   }
 }
 
-/* The desk keeps the dock it was built around: the app's four tabs in the desk's own glass pill, on a phone only, where
-   its frame and ticket leave room for it (--lit-dock-h). Unlayered, as the kit's tab bar is. */
+/* The desk keeps the dock it was built around: the app's four tabs in the doors' glass pill above (.mobile-doors), on a
+   phone only, where its frame and ticket leave room for it (--lit-dock-h). Unlayered, as the kit's tab bar is. */
 :root .app-bare > .app-tabbar {
   display: none;
 }
@@ -870,18 +891,8 @@
     display: flex;
     position: fixed;
     inset-block-start: auto;
-    inset-inline: var(--if-space-3-5);
-    inset-block-end: max(var(--if-space-3-5), env(safe-area-inset-bottom));
     z-index: 40;
     block-size: auto;
-    gap: var(--if-space-0-5);
-    padding: var(--if-space-1-5);
-    border: 1px solid var(--lit-glass-rim-dim);
-    border-radius: var(--lit-radius-key);
-    background: var(--lit-glass-bg);
-    -webkit-backdrop-filter: var(--lit-glass-blur);
-    backdrop-filter: var(--lit-glass-blur);
-    box-shadow: var(--lit-glass-shadow);
   }
   :root .app-bare > .app-tabbar a {
     flex: 1;
@@ -890,15 +901,5 @@
     align-items: center;
     justify-content: center;
     gap: var(--if-space-0-5);
-    min-block-size: calc(var(--if-space-1) * 13);
-    border-radius: var(--lit-radius-key);
-    color: var(--lit-text-2);
-    font-size: var(--lit-type-micro-size);
-    line-height: var(--lit-type-micro-line);
-    font-weight: var(--lit-type-label-weight);
-  }
-  :root .app-bare > .app-tabbar a[aria-current] {
-    background: var(--lit-text-1);
-    color: var(--lit-page);
   }
 }

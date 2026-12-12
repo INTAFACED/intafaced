@@ -19,7 +19,7 @@ import { callAs } from '../shared/api';
 import { IDENTITY_KYC_STATUS } from '@intafaced/contracts/identity-kyc-procedures';
 
 function Summary() {
-  const { api, userId } = useSession();
+  const { api, userId, profiles } = useSession();
   const { t } = accountMenuCopy.useCopy();
   const copy = accountMenuCopy.useCopy();
   const me = useResource((signal) => api.call(IDENTITY_ME, undefined, { signal, accept: handleNamed }), `menu-me:${userId}`);
@@ -54,6 +54,11 @@ function Summary() {
       )}
       {userId ? <small lang="zxx">{copy.t('summaryAccountId', { id: `${userId.slice(0, 8)}…` })}</small> : null}
       {!loading ? <small>{copy.t('summaryVerification', { level: levelKey ? t(levelKey) : t('summaryUnread') })}</small> : null}
+      {profiles.business ? (
+        <small aria-label={t('chipLabel')} data-testid="profile-chip">
+          {copy.t('chip', { name: profiles.business.name })}
+        </small>
+      ) : null}
     </li>
   );
 }

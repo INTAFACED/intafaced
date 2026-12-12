@@ -94,13 +94,22 @@ export function Shell({ door, path, children }: { door?: Door; path: string; chi
                 tab={slots ? 'trade' : tab}
                 links={APP_LINKS}
                 bare={Boolean(slots)}
+                host
                 testBar={false}
                 search={wide ? <TopSearch /> : null}
                 phoneSearch={wide ? null : <TopSearch />}
-                bell={session ? <BellPopover path={path} /> : null}
-                account={session ? <AccountButton onSignOut={signOut} /> : null}
-                guest={session || restoring ? undefined : { desk: DESK_PATH, signIn }}
-                labels={{ nav: t('Main navigation'), tabs: t('Main'), signIn: t('Sign in'), desk: t('Open the desk') }}
+                bell={session && wide ? <BellPopover path={path} /> : null}
+                phoneBell={session && !wide ? <BellPopover path={path} /> : null}
+                account={session && wide ? <AccountButton onSignOut={signOut} /> : null}
+                phoneAccount={session && !wide ? <AccountButton onSignOut={signOut} /> : null}
+                guest={session || restoring ? undefined : { desk: DESK_PATH, signIn, signUp: '/register' }}
+                labels={{
+                  nav: t('Main navigation'),
+                  tabs: t('Main'),
+                  signIn: t('Sign in'),
+                  signUp: t('Sign up'),
+                  desk: t('Open the desk'),
+                }}
               >
                 <div className="app-room" data-panels={drawsDeskTiles(path) ? 'tiles' : undefined}>
                   {slots && <TopBar door={door} path={path} onSignOut={signOut} />}
