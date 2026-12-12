@@ -1,9 +1,12 @@
 import type { Principal } from '@intafaced/auth';
 import { z } from 'zod';
 import { supportKbArticleSchema } from '@intafaced/contracts/support';
+import { mountRecord } from '@intafaced/contracts/procedure-mount';
+import { SUPPORT_KB_SEARCH_CLICK } from '@intafaced/contracts/support-customer-procedures';
 import { publicProcedure, scopedProcedure } from '@intafaced/contracts/trpc';
 import { SEARCH_QUERY_CONTRACT_MAX } from './kb-feedback.js';
-import { requireSupportOps, type SupportService } from './support-service.js';
+import { supportRefusal } from './record-refusal.js';
+import { kbViewerOf, requireSupportOps, type SupportService } from './support-service.js';
 
 const voteOutput = z.object({
   articleId: z.string(),
@@ -71,26 +74,14 @@ export function kbFeedbackProcedures(
         }
       }),
 
-    kbSearchClick: publicProcedure
-      .input(
-        z.object({
-          articleId: z.string().min(1).max(200),
-          query: z.string().min(1).max(SEARCH_QUERY_CONTRACT_MAX),
-          clientRequestId: z.string().min(1).max(200),
-        }),
-      )
-      .output(z.object({ recorded: z.boolean() }))
-      .mutation(async ({ ctx, input }) => {
-        try {
-          await helpCentreOpen(ctx.principal);
-          return await support.kbSearchClick({
-            ...input,
-            viewer: { signedIn: Boolean(ctx.principal), staff: Boolean(ctx.principal?.scopes.includes('support:ops')) },
-          });
-        } catch (err) {
-          mapError(err);
-        }
-      }),
+    kbSearchClick: mountRecord(
+      SUPPORT_KB_SEARCH_CLICK,
+      async ({ ctx, input }) => {
+        await helpCentreOpen(ctx.principal);
+        return support.kbSearchClick({ ...input, viewer: kbViewerOf(ctx.principal) });
+      },
+      supportRefusal,
+    ),
 
     kbAnswer: publicProcedure
       .input(

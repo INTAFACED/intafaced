@@ -52,7 +52,7 @@ export function createVenueAccountApi(api: ApiClient) {
       amount: string;
       destination: string;
       withdrawalKey: string;
-      stepUpApprovalId: string | null;
+      stepUpApprovalId: string;
     }) =>
       api.rest('/venue/prepare', venuePreparedSchema, {
         method: 'POST',

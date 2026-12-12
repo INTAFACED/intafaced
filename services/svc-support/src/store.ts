@@ -205,6 +205,7 @@ export interface SupportStore {
   listKbFeedbackSummary(limit: number): Promise<KbFeedbackCount[]>;
   recordSearchMiss(input: { query: string; at: string }): Promise<void>;
   listSearchMisses(limit: number): Promise<KbSearchMiss[]>;
+  listKbUse(): Promise<KbUse[]>;
   hasSearchClick(clientRequestId: string): Promise<boolean>;
   recordSearchClick(input: { query: string; articleId: string; clientRequestId: string; at: string }): Promise<void>;
 }
@@ -324,6 +325,8 @@ export type KbFeedbackCount = {
   helpful: number;
   unhelpful: number;
 };
+
+export type KbUse = { articleId: string; uses: number };
 
 export type KbSearchMiss = { query: string; at: string; resultCount: 0 };
 
@@ -605,6 +608,7 @@ function kbFromPg(row: PgKb): SupportKbArticle {
     version: revision,
     revision,
     published: row.published,
+    updatedAt: row.updated_at.toISOString(),
     ...topicOn(row),
     ...(row.audience ? { audience: row.audience } : {}),
     ...textOn(row),
@@ -1664,6 +1668,14 @@ export class MemorySupportStore implements SupportStore {
     return [...this.searchMisses].reverse().slice(0, limit);
   }
 
+  async listKbUse(): Promise<KbUse[]> {
+    const uses = new Map<string, number>();
+    const count = (articleId: string) => uses.set(articleId, (uses.get(articleId) ?? 0) + 1);
+    for (const click of this.searchClicks.values()) count(click.articleId);
+    for (const vote of this.feedback.values()) if (vote.helpful) count(vote.articleId);
+    return [...uses].map(([articleId, n]) => ({ articleId, uses: n }));
+  }
+
   async hasSearchClick(clientRequestId: string): Promise<boolean> {
     return this.searchClicks.has(clientRequestId);
   }
@@ -1726,6 +1738,7 @@ const KbAudienceChangeRow = z.object({
 const RatedTicketRow = z.object({ ticket_id: z.string() });
 const KbHeadRow = z.object({ revision: z.number(), published: z.boolean() });
 const KbVoteRow = z.object({ helpful: z.boolean(), ticket_id: z.string().nullable() });
+const KbUseRow = z.object({ article_id: z.string(), uses: z.number() });
 const KbFeedbackSummaryRow = z.object({ article_id: z.string(), version: z.number(), helpful: z.number(), unhelpful: z.number() });
 const SearchMissRow = z.object({ query: z.string(), created_at: z.date() });
 
@@ -3237,6 +3250,21 @@ export class PostgresSupportStore implements SupportStore {
     `,
     );
     return rows.map((row) => ({ query: row.query, at: toIso(row.created_at), resultCount: 0 as const }));
+  }
+
+  async listKbUse(): Promise<KbUse[]> {
+    const rows = KbUseRow.array().parse(
+      await this.sql`
+      SELECT article_id, count(*)::int AS uses
+      FROM (
+        SELECT article_id FROM support.kb_search_clicks
+        UNION ALL
+        SELECT article_id FROM support.kb_feedback WHERE helpful
+      ) AS used
+      GROUP BY article_id
+    `,
+    );
+    return rows.map((row) => ({ articleId: row.article_id, uses: row.uses }));
   }
 
   async hasSearchClick(clientRequestId: string): Promise<boolean> {
