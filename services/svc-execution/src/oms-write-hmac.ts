@@ -29,7 +29,7 @@ function readOmsWriteSecret(explicit?: string | null): string | undefined {
   return fromEnv.length >= MIN_SECRET_LENGTH ? fromEnv : undefined;
 }
 
-export function authorizeOmsWriteHmac(
+function authorizeOmsWriteHmac(
   headers: Record<string, string | string[] | undefined>,
   secret: string | undefined,
   rawBody: ServiceRawBody = { retained: false },

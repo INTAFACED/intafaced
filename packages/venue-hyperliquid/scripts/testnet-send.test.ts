@@ -11,6 +11,7 @@ const TO = '0xdeafb9ffaf6dc6dafe1c8d954741475a93dc5040';
 const TOKEN_ID = '0xeb62eee3685fc4c43992febcd9e75443';
 
 const OK = { status: 'ok', response: { type: 'default' } };
+const UNIFIED = { status: 'err', response: 'Action disabled when unified account is active' };
 
 function fakeNet(spot: Map<string, number>, exchangeAnswer: unknown = OK, mode: string = 'unifiedAccount') {
   const sent: Record<string, unknown>[] = [];
@@ -73,6 +74,60 @@ describe('testnet:send', () => {
     expect(r.sent).toHaveLength(0);
     expect(r.text).toContain(words);
     expect(r.text).not.toContain(FUNDER.slice(2));
+  });
+
+  it('falls back to usdSend when a unified account refuses spotSend, and sees it land', async () => {
+    const r = await run({}, fakeNet(new Map([[FUNDER_ADDR, 999]]), { spotSend: UNIFIED }));
+    expect(r.code).toBe(0);
+    expect(r.sent.map((b) => (b.action as { type: string }).type)).toEqual(['spotSend', 'usdSend']);
+    expect(r.text).toContain('destination 500');
+  });
+
+  it('falls back to sendAsset spot to spot when usdSend is refused for the account mode too', async () => {
+    const r = await run({}, fakeNet(new Map([[FUNDER_ADDR, 999]]), { spotSend: UNIFIED, usdSend: UNIFIED }));
+    expect(r.code).toBe(0);
+    const last = r.sent.at(-1) as { action: Record<string, unknown> };
+    expect(last.action).toMatchObject({
+      type: 'sendAsset',
+      sourceDex: 'spot',
+      destinationDex: 'spot',
+      token: `USDC:${TOKEN_ID}`,
+      amount: '500',
+    });
+  });
+
+  it('stops after a refusal that is not about the account mode, trying nothing else', async () => {
+    const r = await run({}, fakeNet(new Map([[FUNDER_ADDR, 999]]), { spotSend: { status: 'err', response: 'Insufficient balance' } }));
+    expect(r.code).toBe(1);
+    expect(r.sent).toHaveLength(1);
+  });
+
+  it('exits 1 when every form is refused for the account mode', async () => {
+    const r = await run({}, fakeNet(new Map([[FUNDER_ADDR, 999]]), { spotSend: UNIFIED, usdSend: UNIFIED, sendAsset: UNIFIED }));
+    expect(r.code).toBe(1);
+    expect(r.sent).toHaveLength(3);
+  });
+  it("sends to a default-mode destination's perps balance, never to spot, and sees it land there", async () => {
+    const net = fakeNet(new Map([[FUNDER_ADDR, 999]]), { usdSend: UNIFIED }, 'default');
+    const r = await run({ HL_SEND_AMOUNT: '110' }, net);
+    expect(r.code).toBe(0);
+    expect(r.sent.map((b) => (b.action as { type: string }).type)).toEqual(['usdSend', 'sendAsset']);
+    expect((r.sent[1] as { action: Record<string, unknown> }).action).toMatchObject({
+      sourceDex: 'spot',
+      destinationDex: '',
+      destination: TO,
+      amount: '110',
+    });
+    expect(net.perps.get(TO)).toBe(110);
+    expect(r.text).toContain('after: funder 889 spot USDC free, destination 110 perps');
+  });
+
+  it('sends to a unified destination in spot, where its one balance margins orders', async () => {
+    const net = fakeNet(new Map([[FUNDER_ADDR, 999]]), { spotSend: UNIFIED, usdSend: UNIFIED });
+    const r = await run({ HL_SEND_AMOUNT: '100' }, net);
+    expect(r.code).toBe(0);
+    expect((r.sent.at(-1) as { action: Record<string, unknown> }).action).toMatchObject({ type: 'sendAsset', destinationDex: 'spot' });
+    expect(r.text).toContain('destination 100 spot');
   });
 
   it('counts a send the venue accepted as delivered even if the recipient free balance moved during read-back', async () => {

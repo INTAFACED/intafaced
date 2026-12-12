@@ -37,7 +37,7 @@ export function assertListedVendorsListLimit(limit: number | undefined): number 
   return Math.min(50, n);
 }
 
-function assertApplicationsListLimit(limit: number | undefined): number {
+export function assertApplicationsListLimit(limit: number | undefined): number {
   if (limit === undefined || typeof limit !== 'number' || !Number.isFinite(limit)) {
     throw new MarketError(MARKET_APPLICATIONS_LIST_LIMIT_UNSET, MARKET_APPLICATIONS_LIST_LIMIT_UNSET);
   }
@@ -48,7 +48,7 @@ function assertApplicationsListLimit(limit: number | undefined): number {
   return Math.min(50, n);
 }
 
-function assertHistoryLimit(limit: number | undefined): number {
+export function assertHistoryLimit(limit: number | undefined): number {
   if (limit === undefined || typeof limit !== 'number' || !Number.isFinite(limit)) {
     throw new MarketError(MARKET_HISTORY_LIMIT_UNSET, MARKET_HISTORY_LIMIT_UNSET);
   }

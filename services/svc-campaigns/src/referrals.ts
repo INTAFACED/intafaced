@@ -22,12 +22,12 @@ type Totals = { verified: boolean; deposited: string; traded: string };
 
 const TIER_RANK: Record<string, number> = { basic: 1, full: 2, institutional: 3 };
 
-export function tierMeets(tier: string | null, needed: 'basic' | 'full' | null): boolean {
+function tierMeets(tier: string | null, needed: 'basic' | 'full' | null): boolean {
   if (!tier || !needed) return false;
   return (TIER_RANK[tier] ?? 0) >= TIER_RANK[needed]!;
 }
 
-export function quoteOf(symbol: string | null): string | null {
+function quoteOf(symbol: string | null): string | null {
   const m = symbol ? /^[A-Z0-9]{2,12}\/([A-Z0-9]{2,12})$/.exec(symbol) : null;
   return m ? m[1]! : null;
 }

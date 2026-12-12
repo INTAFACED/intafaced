@@ -6,12 +6,14 @@ import { withdrawNetwork } from './DepositTerms';
 import {
   canonicalAmount,
   createVenueAccountApi,
+  doorAtPress,
   outcomeUnknown,
   plainDecimal,
   scaledDecimal,
   venueDepositRouteSchema,
   venueDepositsSchema,
   type VenueDeposit,
+  type VenueStatus,
   toTokenUnits,
   venueWithdrawalKey,
   withDomainTypes,
@@ -221,6 +223,39 @@ describe('the venue deposit terms and list (J-dex-protocol-05 #1, #2)', () => {
     for (const explorerUrl of ['javascript:alert(1)', 'http://x.test/tx/1', '//x.test/tx/1'])
       expect(venueDepositsSchema.safeParse({ ...answer, value: [row({ explorerUrl })] }).success, explorerUrl).toBe(false);
     expect(venueDepositsSchema.safeParse({ ...answer, value: [row({ explorerUrl: 'https://x.test/tx/1' })] }).success).toBe(true);
+  });
+});
+
+describe('the venue door as a press finds it', () => {
+  const open: VenueStatus = { enabled: true, available: true, test: true, label: 'TEST', chainId: 31337, deposit: null };
+  const reader = (answer: VenueStatus | null) => {
+    const calls: number[] = [];
+    const read = async () => {
+      calls.push(1);
+      return answer ? ({ ok: true, data: answer } as const) : ({ ok: false, reason: 'unreachable', message: 'down' } as const);
+    };
+    return { calls, read };
+  };
+
+  it('a press before the first read lands reads the door now, and goes on when it is open', async () => {
+    const { calls, read } = reader(open);
+    expect(await doorAtPress({ status: 'loading' }, read)).toEqual(open);
+    expect(calls).toHaveLength(1);
+  });
+
+  it('a read that failed is read again at the press: "try again in a moment" is true', async () => {
+    const { calls, read } = reader(open);
+    const failed = { status: 'failed', failure: { ok: false, reason: 'unreachable', message: 'down' } } as const;
+    expect(await doorAtPress(failed, read)).toEqual(open);
+    expect(calls).toHaveLength(1);
+  });
+
+  it('a read already in is used as it is, with no second read; a door that is down at the press stays refused', async () => {
+    const { calls, read } = reader(open);
+    const down: VenueStatus = { enabled: true, available: false, refusal: { code: 'venue_down' } };
+    expect(await doorAtPress({ status: 'ready', data: down }, read)).toEqual(down);
+    expect(calls).toHaveLength(0);
+    expect(await doorAtPress({ status: 'loading' }, reader(null).read)).toBeNull();
   });
 });
 

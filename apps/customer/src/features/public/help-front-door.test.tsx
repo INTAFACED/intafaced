@@ -73,7 +73,7 @@ afterEach(async () => {
 
 describe('the help centre front door', () => {
   async function searchFor(words: string) {
-    const search = host.querySelector<HTMLInputElement>('input[name="help-search"]')!;
+    const search = host.querySelector<HTMLInputElement>('form[data-testid="help-search"] input')!;
     await act(async () => {
       Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(search, words);
       search.dispatchEvent(new Event('input', { bubbles: true }));
@@ -90,7 +90,7 @@ describe('the help centre front door', () => {
     await act(async () => contact.click());
     const prompt = host.querySelector('[data-testid="request-sign-in"]')!;
     expect(prompt.querySelector('a')!.getAttribute('href')).toBe('/login?redirect=%2Fsupport%2Fnew%3Fsubject%3Dlost%2Bphone');
-    expect(host.querySelector<HTMLInputElement>('input[name="help-search"]')!.value).toBe('lost phone');
+    expect(host.querySelector<HTMLInputElement>('form[data-testid="help-search"] input')!.value).toBe('lost phone');
     const top = [...host.querySelectorAll('[data-testid="help-request"] button')].find((b) => b.textContent === 'Send a request')!;
     expect(top).toBeDefined();
   });
@@ -98,7 +98,7 @@ describe('the help centre front door', () => {
 
 describe("the catalogue's status line (#13277)", () => {
   const statusLine = () =>
-    [...host.querySelectorAll('p.lt-hint[role="status"]')].find(
+    [...host.querySelectorAll('p[role="status"]')].find(
       (line) => line.textContent?.includes('Loading published answers') || line.textContent?.includes('answers shown'),
     );
   it('a failed read leaves the line out, so no "Loading" sits beside the failure', async () => {
@@ -123,12 +123,9 @@ describe("the catalogue's status line (#13277)", () => {
   });
 });
 
-describe('the help centre on the desk kit (#13332)', () => {
-  const primaries = () =>
-    host.querySelectorAll(
-      '[data-variant="primary"], .lt-button-primary, .lit-button:not([data-variant]), .lt-button:not(.lt-button-secondary)',
-    );
-  it('a failed read draws one primary button, the search, and Try again and the contact card are secondary', async () => {
+describe('the help centre on the app system (#13332, #15110)', () => {
+  const limes = () => host.querySelectorAll('.app-key--lime');
+  it('a failed read draws no lime key: reading has no single next step, so the search, Try again and the contact card are grey keys', async () => {
     const answers = world.query;
     world.query = async (module, procedure, input) =>
       procedure === 'searchKb' ? { ok: false, reason: 'unreachable', message: 'TEST unreachable' } : answers(module, procedure, input);
@@ -136,22 +133,23 @@ describe('the help centre on the desk kit (#13332)', () => {
     const search = host.querySelector<HTMLFormElement>('form[data-testid="help-search"]')!;
     const retry = [...host.querySelectorAll('button')].find((button) => button.textContent === 'Try again');
     expect(retry).toBeDefined();
-    expect(retry!.getAttribute('data-variant')).toBe('secondary');
-    expect([...primaries()]).toEqual([search.querySelector('button[type="submit"]')]);
+    expect(retry!.className).toBe('app-key app-key--grey');
+    expect(search.querySelector('button[type="submit"]')!.className).toBe('app-key app-key--grey');
+    expect([...limes()]).toEqual([]);
   });
   it('the search button sits on its field row, not on a line of its own', async () => {
     await mount();
     const search = host.querySelector<HTMLFormElement>('form[data-testid="help-search"]')!;
-    expect(search.className).toBe('lt-field-row');
+    expect(search.className).toBe('app-helphead__search');
     expect(search.getAttribute('role')).toBe('search');
     expect(search.querySelector(':scope > button[type="submit"]')).not.toBeNull();
-    expect(search.querySelector(':scope > .lt-field input[name="help-search"]')).not.toBeNull();
+    expect(search.querySelector(':scope > .app-field input')).not.toBeNull();
   });
   it("signed in, the contact card's button is secondary and sized to its words", async () => {
     world.signedIn = true;
     await mount();
     const desk = host.querySelector<HTMLAnchorElement>('[data-testid="contact-card"] a[href="/support"]')!;
-    expect(desk.className).toBe('lt-button lt-button-secondary');
-    expect(desk.parentElement!.className).toBe('lt-actions');
+    expect(desk.className).toBe('app-key');
+    expect(desk.parentElement!.className).toBe('app-keys');
   });
 });

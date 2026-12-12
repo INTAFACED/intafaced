@@ -183,7 +183,7 @@ function MonthGrid({ month, items, zone }: { month: string; items: readonly Cale
   );
 }
 
-function ItemList({ items }: { items: readonly CalendarItem[] }) {
+export function ItemList({ items }: { items: readonly CalendarItem[] }) {
   const { t } = calendarCopy.useCopy();
   return (
     <div role="region" aria-label={t('listView')} tabIndex={0}>
@@ -221,7 +221,7 @@ function ItemList({ items }: { items: readonly CalendarItem[] }) {
   );
 }
 
-function Sources({ view, items = view.items }: { view: CalendarView; items?: readonly CalendarItem[] }) {
+export function Sources({ view, items = view.items }: { view: CalendarView; items?: readonly CalendarItem[] }) {
   const { t } = calendarCopy.useCopy();
   return (
     <ul className="lt-rows" data-testid="cal-sources">

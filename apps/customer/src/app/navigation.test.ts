@@ -252,6 +252,8 @@ describe('route table', () => {
     expect(opensInPlace('/developers/downloads?kind=trades')).toBe('/developers?kind=trades&at=downloads');
     expect(opensInPlace('/developers/permissions')).toBe('/developers?at=permissions');
     expect(opensInPlace('/developers/idempotency')).toBe('/developers?at=idempotency');
+    expect(opensInPlace('/developers/changelog')).toBe('/developers?at=changelog');
+    expect(opensInPlace('/developers/changelog/upcoming')).toBe('/developers?at=upcoming');
     expect(opensInPlace('/uc/safe/staff-access')).toBe('/uc/safe?at=staff-access');
     expect(opensInPlace('/ops')).toBeUndefined();
     expect(opensInPlace('/view')).toBeUndefined();

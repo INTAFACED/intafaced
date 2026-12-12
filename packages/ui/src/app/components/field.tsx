@@ -78,7 +78,7 @@ export function ChooseField({
   label: ReactNode;
   name?: string;
   hint?: ReactNode;
-  options: readonly { value: string; label: string; disabled?: boolean }[];
+  options: readonly { value: string; label: string; disabled?: boolean; lang?: string }[];
   value: string;
   onChange: (value: string) => void;
   disabled?: boolean;
@@ -95,7 +95,7 @@ export function ChooseField({
         onChange={(event) => onChange(event.target.value)}
       >
         {options.map((option) => (
-          <option key={option.value} value={option.value} disabled={option.disabled}>
+          <option key={option.value} value={option.value} disabled={option.disabled} lang={option.lang}>
             {option.label}
           </option>
         ))}

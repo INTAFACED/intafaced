@@ -282,7 +282,7 @@ test(`${J} #4 publishes a breaking changelog entry with a release date: it shows
     await expect(card(a)).toHaveAttribute('data-status', 'draft');
     const publicRead = await signedOutVisitor(browser);
     await publicRead.goto('/developers/changelog');
-    await expect(publicRead.getByRole('heading', { name: 'Changelog', level: 1, exact: true })).toBeVisible();
+    await expect(publicRead.getByRole('heading', { name: 'Changelog', level: 2, exact: true })).toBeVisible();
     await expect(publicRead.getByRole('heading', { name: ENTRY.title, exact: true })).toHaveCount(0);
     await publicRead.context().close();
 
@@ -314,7 +314,7 @@ test(`${J} #4 publishes a breaking changelog entry with a release date: it shows
     await expect(page.getByRole('heading', { name: ENTRY.title, exact: true })).toHaveCount(0);
     // On the upcoming page until its date: the date is still ahead, so it is listed with its cutover.
     await page.goto('/developers/changelog/upcoming');
-    await expect(page.getByRole('heading', { name: 'Upcoming breaking changes', level: 1, exact: true })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Upcoming breaking changes', level: 2, exact: true })).toBeVisible();
     const upcoming = page.locator('article').filter({ has: page.getByRole('heading', { name: ENTRY.title, exact: true }) });
     await expect(upcoming).toContainText(`In effect ${releaseOn}`);
     await expect(upcoming).toContainText(ENTRY.migration);

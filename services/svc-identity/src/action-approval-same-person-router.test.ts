@@ -14,8 +14,10 @@ const authConfig = {
 };
 
 const A = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+const B = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
 const SESSION = '44444444-4444-4444-8444-444444444444';
 const HASH = `sha256:${'c'.repeat(64)}`;
+const TYPE = 'bank.step_up.transfers.toUser';
 
 async function sessionCtx(userId: string, extra: { apiKeyId?: string; subAccountId?: string } = {}): Promise<Context> {
   const { token } = await issueAccessToken(
@@ -23,6 +25,10 @@ async function sessionCtx(userId: string, extra: { apiKeyId?: string; subAccount
     authConfig,
   );
   return { principal: await verifyAccessToken(token, authConfig), service: null, region: 'DE', requestId: 'req-sp' };
+}
+
+function serviceCtx(service: string | null): Context {
+  return { principal: null, service, region: 'DE', requestId: 'req-sp' };
 }
 
 const passkey = {
@@ -39,6 +45,36 @@ function build(verify?: SamePersonFactorVerifier) {
 }
 
 describe('actionApproval.createSamePerson', () => {
+  it('verifies a TOTP code for this user and session, then mints an approval only they can spend, once', async () => {
+    const verify = vi.fn<SamePersonFactorVerifier>(async () => undefined);
+    const { r } = build(verify);
+    const caller = r.createCaller(await sessionCtx(A));
+    const a = await caller.actionApproval.createSamePerson({ actionType: TYPE, payloadHash: HASH, totpCode: '123456' });
+    expect(verify).toHaveBeenCalledWith({
+      userId: A,
+      sessionId: SESSION,
+      totpCode: '123456',
+      deviceBinding: { scope: TYPE, payloadHash: HASH },
+    });
+    expect(a).toMatchObject({ kind: 'same_person', status: 'APPROVED', requesterId: A, approverId: A });
+
+    const consumeInput = {
+      approvalId: a.approvalId,
+      operationId: a.operationId,
+      payloadHash: HASH,
+      targetService: 'svc-bank',
+      targetId: a.targetId,
+      expectedVersion: a.expectedVersion,
+      principalUserId: A,
+      principalSessionId: SESSION,
+    };
+    const bank = r.createCaller(serviceCtx('svc-bank'));
+    await expect(bank.actionApproval.consume({ ...consumeInput, principalUserId: B })).rejects.toMatchObject({ code: 'FORBIDDEN' });
+    await expect(caller.actionApproval.consume(consumeInput)).rejects.toMatchObject({ code: 'UNAUTHORIZED' });
+    await expect(bank.actionApproval.consume(consumeInput)).resolves.toMatchObject({ status: 'CONSUMED', kind: 'same_person' });
+    await expect(bank.actionApproval.consume(consumeInput)).rejects.toMatchObject({ code: 'PRECONDITION_FAILED' });
+  });
+
   it('refuses every identity.step_up.* security change before any factor check', async () => {
     const verify = vi.fn<SamePersonFactorVerifier>(async () => undefined);
     const { r, service } = build(verify);

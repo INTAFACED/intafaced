@@ -1,5 +1,6 @@
 import { createHash, createHmac, randomBytes, randomInt, timingSafeEqual } from 'node:crypto';
 import type { Sql, TransactionSql } from 'postgres';
+import { z } from 'zod';
 import type { TrustedDeviceState, TrustedDeviceTrustedBy } from '@intafaced/contracts';
 import type { PasswordResetMail } from './password-reset.js';
 import { queueFactorChangedNotice } from './factor-changed-notice.js';
@@ -17,6 +18,7 @@ export type TrustedDeviceErrorCode =
   | 'auth.device_authorisation_used'
   | 'auth.device_check_unwired'
   | 'auth.device_approval_unavailable'
+  | 'auth.device_signature_required'
   | 'auth.account_frozen'
   | 'auth.device_not_trusted'
   | 'auth.code_invalid'
@@ -145,7 +147,7 @@ export async function trustDevice(
 
 export async function gateDevice(
   deps: TrustedDeviceDeps,
-  input: { userId: string; mfa: boolean; deviceKey: string | null | undefined; label: string },
+  input: { userId: string; mfa: boolean; deviceKey: string | null | undefined; label: string; recoveryCode?: boolean },
 ): Promise<{ trustedDeviceId: string; deviceKey?: string }> {
   const now = deps.now();
   const live = await liveDevice(deps.sql, input.userId, input.deviceKey, now);
@@ -167,9 +169,25 @@ export async function gateDevice(
   );
 }
 
+const CountRow = z.object({ n: z.number().int() });
+
+async function hasKeyedDevice(q: Sql | TransactionSql, userId: string, now: Date): Promise<boolean> {
+  const [row] = CountRow.array().parse(
+    await q`
+      SELECT count(*)::int AS n FROM device_signing_keys k JOIN trusted_devices t ON t.id = k.trusted_device_id
+      WHERE k.user_id = ${userId} AND t.user_id = ${userId} AND k.revoked_at IS NULL AND t.removed_at IS NULL
+        AND (t.trusted_until IS NULL OR t.trusted_until > ${now})
+    `,
+  );
+  return (row?.n ?? 0) > 0;
+}
+
+const KEYED_DEVICE_REFUSAL =
+  'This account has a device that signs its approvals, so an emailed code alone cannot approve a new one. Approve this sign-in from that device. If you lost it, sign in again here with one of your recovery codes, then enter the emailed code.';
+
 async function openAuthorisation(
   deps: TrustedDeviceDeps,
-  input: { userId: string; mfa: boolean; label: string },
+  input: { userId: string; mfa: boolean; label: string; recoveryCode?: boolean },
   now: Date,
 ): Promise<DeviceAuthorisationDetails> {
   const ttl = intIn(deps.policy.flowTtlSeconds, 1, MAX_FLOW_TTL_SECONDS);
@@ -199,7 +217,8 @@ async function openAuthorisation(
       SELECT email, email_verified_at FROM users WHERE id = ${input.userId}
     `;
     const proved = Boolean(user?.email && user.email_verified_at);
-    mailed = codes && proved;
+    const keyedOnly = !input.recoveryCode && (await hasKeyedDevice(tx, input.userId, now));
+    mailed = codes && proved && !keyedOnly;
     if (!mailed) {
       const [trusted] = await tx<Array<{ n: number }>>`
         SELECT count(*)::int AS n FROM trusted_devices
@@ -239,8 +258,8 @@ async function openAuthorisation(
       `;
     }
     await tx`
-      INSERT INTO device_authorisations (flow_id, user_id, secret_hash, mfa, label, created_at)
-      VALUES (${id}, ${input.userId}, ${sha256(secret)}, ${input.mfa}, ${input.label}, ${now})
+      INSERT INTO device_authorisations (flow_id, user_id, secret_hash, mfa, label, recovery_code, created_at)
+      VALUES (${id}, ${input.userId}, ${sha256(secret)}, ${input.mfa}, ${input.label}, ${input.recoveryCode === true}, ${now})
     `;
     return id;
   });
@@ -260,11 +279,12 @@ type Waiting = {
   code_hash: string | null;
   expires_at: Date;
   approved_by_session: string | null;
+  recovery_code: boolean;
 };
 
 async function waiting(tx: TransactionSql, flowId: string): Promise<Waiting | undefined> {
   const [row] = await tx<Waiting[]>`
-    SELECT d.user_id, d.secret_hash, d.mfa, d.label, d.approved_at, d.completed_at, d.approved_by_session, f.status, f.attempts,
+    SELECT d.user_id, d.secret_hash, d.mfa, d.label, d.approved_at, d.completed_at, d.approved_by_session, d.recovery_code, f.status, f.attempts,
            f.code_hash, f.expires_at
     FROM device_authorisations d JOIN auth_flows f ON f.id = d.flow_id
     WHERE d.flow_id = ${flowId} AND f.kind = 'new_device'
@@ -298,6 +318,7 @@ export async function approveWithCode(deps: TrustedDeviceDeps, input: { flowId: 
     if (row.expires_at.getTime() <= now.getTime()) {
       throw new TrustedDeviceError('That code has expired. Sign in again for a new one.', 'auth.code_expired');
     }
+    if (!row.recovery_code && (await hasKeyedDevice(tx, row.user_id, now))) return 'keyed' as const;
     if (!row.code_hash || max === undefined || !subjectKey) return 'wrong' as const;
     if (row.status === 'locked' || row.attempts >= max) return 'locked' as const;
     const since = new Date(now.getTime() - (ttl ?? MAX_FLOW_TTL_SECONDS) * 1000);
@@ -323,6 +344,7 @@ export async function approveWithCode(deps: TrustedDeviceDeps, input: { flowId: 
   if (outcome === 'locked') {
     throw new TrustedDeviceError('Too many wrong codes. Sign in again for a new one.', 'auth.too_many_attempts');
   }
+  if (outcome === 'keyed') throw new TrustedDeviceError(KEYED_DEVICE_REFUSAL, 'auth.device_signature_required');
   if (outcome === 'wrong') throw new TrustedDeviceError('That code is not valid.', 'auth.code_invalid');
 }
 

@@ -10,6 +10,7 @@ import { HostsPart } from './HostsRoom';
 import { DataDownloadsPart } from './data-downloads/DataDownloadsRoom';
 import { IdempotencyPart } from './idempotency/IdempotencyPart';
 import { PermissionsPart } from './DocsPages';
+import { ChangelogPart, UpcomingPart } from './ChangelogPages';
 import './developers-home.css';
 
 const key = (id: string) => id.replace(/-/g, '_');
@@ -25,7 +26,7 @@ function sectionState(section: Section, t: PortalCopy): string | null {
   return section.waitsFor ? t('waitsFor', { blocker: t(blockerKey(section.id)) }) : t('unpublished');
 }
 
-const PARTS = ['hosts', 'downloads', 'permissions', 'idempotency'] as const;
+const PARTS = ['hosts', 'downloads', 'permissions', 'idempotency', 'changelog', 'upcoming'] as const;
 export type DevelopersPart = (typeof PARTS)[number];
 
 export const isDevelopersPart = (id: string | null): id is DevelopersPart => (PARTS as readonly (string | null)[]).includes(id);
@@ -57,6 +58,8 @@ export function DevelopersHome({ at }: { at?: DevelopersPart } = {}) {
             {at === 'downloads' ? <DataDownloadsPart headingRef={part} /> : null}
             {at === 'permissions' ? <PermissionsPart headingRef={part} /> : null}
             {at === 'idempotency' ? <IdempotencyPart headingRef={part} /> : null}
+            {at === 'changelog' ? <ChangelogPart headingRef={part} /> : null}
+            {at === 'upcoming' ? <UpcomingPart headingRef={part} /> : null}
             <DocsSearch />
             {at === 'hosts' ? null : (
               <section aria-labelledby="dev-hosts">
