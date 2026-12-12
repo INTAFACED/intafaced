@@ -1,44 +1,50 @@
 import { useMemo, useState, type KeyboardEvent, type ReactNode } from 'react';
-import { ChipGroup, Skel } from '@intafaced/ui/app';
+import { ChipGroup, Coin, Figures, Skel } from '@intafaced/ui/app';
 import { useCoinTicker } from './coin-prices';
 import { CoinChart } from './CoinChart';
 import { QuotePicker } from './QuotePicker';
 import { coinCopy } from './copy';
-import { fallbackSince, moveSince, startsLate, tickerMove, type Move } from './coin-math';
-import { num, partialWindowStart, splitNumber, stepOf, usePreferences, type Candle, type Loadable, type TickerRow } from './deps';
+import { dayHighLow, fallbackSince, moveSince, startsLate, tickerMove, type Move } from './coin-math';
+import { dec, num, partialWindowStart, splitNumber, stepOf, str, usePreferences, type Candle, type Loadable, type TickerRow } from './deps';
 import { Empty, Problem } from './parts';
 import { DEFAULT_RANGE, RANGES, rangeById, type RangeSpec } from './ranges';
-import { dayAndTime, updatedAt } from './time';
-import { useRangeCandles } from './use-range-candles';
+import { dayAndTime } from './time';
+import { useDayCandles, useRangeCandles } from './use-range-candles';
 
 type Copy = ReturnType<typeof coinCopy.useCopy>['t'];
 
 const RANGE_SUFFIX = {
-  '1D': 'Past day',
-  '1W': 'Past week',
-  '1M': 'Past month',
-  '6M': 'Past six months',
-  '1Y': 'Past year',
-  All: 'All time',
+  '1D': 'past 24 h',
+  '1W': 'past week',
+  '1M': 'past month',
+  '3M': 'past 3 months',
+  '1Y': 'past year',
 } as const satisfies Record<RangeSpec['id'], Parameters<Copy>[0]>;
 
 const UNKNOWN = '—';
 
-function Price({ value }: { value: string | null }) {
+const absOf = (value: string | null): string | null => {
+  const parsed = dec(value);
+  return parsed === null ? null : str(parsed < 0n ? -parsed : parsed);
+};
+
+/** The one hero figure: the price to its places, cents in grey, the market's quote after it (as drawn: 46,923.00 USDC). */
+function Price({ value, unit, testId = 'price' }: { value: string | null; unit: string; testId?: string }) {
   if (value === null)
     return (
-      <p className="app-hero app-num" data-testid="price">
+      <p className="app-hero app-num" data-testid={testId}>
         {UNKNOWN}
       </p>
     );
-  const { text, whole, cents } = splitNumber(num.priceUsd(value));
+  const { text, whole, cents } = splitNumber(num.price(value));
   return (
-    <p className="app-hero" data-testid="price">
-      <span role="img" aria-label={text}>
+    <p className="app-hero" data-testid={testId}>
+      <span role="img" aria-label={`${text} ${unit}`}>
         <span className="app-hero__figure">
           {whole}
           {cents ? <span className="app-hero__cents">{cents}</span> : null}
         </span>
+        <span className="app-hero__cur">{unit}</span>
       </span>
     </p>
   );
@@ -47,7 +53,8 @@ function Price({ value }: { value: string | null }) {
 const ARROW = { up: 'M12 6.5 18.5 17h-13z', down: 'M12 17.5 5.5 7h13z' } as const;
 
 function Change({ move, suffix }: { move: Move | null; suffix: ReactNode }) {
-  const value = move ? num.priceChange(move.change, move.changeRatio) : null;
+  const size = move ? absOf(move.change) : null;
+  const value = size === null ? null : `${num.price(size)}${move?.changeRatio ? ` (${num.share(absOf(move.changeRatio))})` : ''}`;
   const direction = value === null ? 'flat' : (move?.direction ?? 'flat');
   return (
     <div className="app-balance__change" data-testid="change">
@@ -88,21 +95,40 @@ function rove(event: KeyboardEvent<HTMLDivElement>) {
   buttons[next]?.focus();
 }
 
+/** The coin's head: its mark, its name and the market the page prices (BTC-PERP, perpetual). The h1 says "Bitcoin price". */
+export function CoinHead({ asset, name, market }: { asset: string; name: string | null; market: ReactNode }) {
+  const { t } = coinCopy.useCopy();
+  return (
+    <div className="coin-head" data-testid="coin-head">
+      <Coin asset={asset} />
+      <div className="coin-head__words">
+        <h1 className="coin-said">{t('{name} price', { name: name ?? asset })}</h1>
+        <span className="coin-head__name" data-testid="coin-name" aria-hidden="true">
+          {name ?? asset}
+        </span>
+        {market !== null ? <span className="coin-head__sub">{market}</span> : null}
+      </div>
+    </div>
+  );
+}
+
 export function PriceCard({
   asset,
+  name,
+  market,
   symbol,
   quotes,
   quote,
   onQuote,
-  perpetual = false,
   keys,
 }: {
   asset: string;
+  name: string | null;
+  market: ReactNode;
   symbol: string;
   quotes: readonly string[];
   quote: string;
   onQuote: (quote: string) => void;
-  perpetual?: boolean;
   keys: ReactNode;
 }) {
   const { t } = coinCopy.useCopy();
@@ -111,6 +137,7 @@ export function PriceCard({
   const [rangeId, setRangeId] = useState<RangeSpec['id']>(DEFAULT_RANGE);
   const range = rangeById(rangeId);
   const { candles } = useRangeCandles(symbol, range);
+  const day = useDayCandles(symbol);
   const [scrub, setScrub] = useState<Candle | null>(null);
   const [shownFor, setShownFor] = useState(`${rangeId}:${symbol}`);
   if (shownFor !== `${rangeId}:${symbol}`) {
@@ -132,7 +159,7 @@ export function PriceCard({
   const step = stepOf(range.interval);
   const suffix = scrub
     ? dayAndTime(scrub.t, timeZone)
-    : list && range.id !== 'All' && startsLate(list, step, step * range.limit, Date.now())
+    : list && startsLate(list, step, step * range.limit, Date.now())
       ? t('Since {time}', {
           time: dayAndTime(
             Math.max(list[0]!.t, ticker.status === 'ready' ? (partialWindowStart(ticker.data, Date.now()) ?? 0) : 0),
@@ -143,27 +170,19 @@ export function PriceCard({
         ? t('Since {time}', { time: dayAndTime(tickerSince, timeZone) })
         : t(RANGE_SUFFIX[rangeId]);
 
-  const updated = ticker.status === 'ready' ? ticker.asOf : null;
-  const scrubText = scrub ? num.priceUsd(scrub.c) : null;
-  const picker = <QuotePicker quotes={quotes} quote={quote} onQuote={onQuote} />;
-
   return (
-    <section data-testid="coin-price-card" className="app-panel app-heropanel coin-hero" aria-label={t('{name} price', { name: asset })}>
+    <section
+      data-testid="coin-price-card"
+      className="app-panel app-heropanel coin-hero"
+      aria-label={t('{name} price', { name: name ?? asset })}
+    >
       <div className="app-balance" data-testid="coin-price-card__figure">
+        <CoinHead asset={asset} name={name} market={market} />
         {ticker.status === 'loading' ? (
           <Skel rows={1} label={t('Last trade price')} />
         ) : ticker.status === 'ready' ? (
           <>
-            <span className="app-balance__label" data-testid="price-label">
-              {scrub ? t('Closing price') : perpetual ? t('Mark price') : t('Last trade price')}
-            </span>
-            {scrub ? (
-              <p className="app-hero app-num" data-testid="scrub-price">
-                {scrubText}
-              </p>
-            ) : (
-              <Price value={live} />
-            )}
+            {scrub ? <Price value={scrub.c} unit={quote} testId="scrub-price" /> : <Price value={live} unit={quote} />}
             <Change move={move} suffix={suffix} />
           </>
         ) : (
@@ -183,25 +202,52 @@ export function PriceCard({
       {keys || quotes.length > 1 ? (
         <div className="coin-keys">
           {keys}
-          {picker}
+          <QuotePicker quotes={quotes} quote={quote} onQuote={onQuote} />
         </div>
       ) : null}
+
+      <DayFigures ticker={tickerRow} day={day} quote={quote} />
 
       <div className="app-chartwrap app-bleed" data-testid="chart-area">
         <ChartBody asset={asset} candles={candles} range={rangeId} onScrub={setScrub} />
       </div>
-
-      <p className="app-pline" data-testid="updated">
-        {updated !== null ? t('Last updated {time}', { time: updatedAt(updated, timeZone) }) : ''}
-      </p>
     </section>
+  );
+}
+
+/**
+ * The day in one strip: 24 h high, low and volume. The venue's ticker gives them where it publishes them; where it leaves
+ * the high or low out, they are read from the same day's 5-minute candles the chart draws. The volume is the traded value in
+ * the market's quote, never a coin count; where no venue publishes it, it reads "—".
+ */
+function DayFigures({ ticker, day, quote }: { ticker: TickerRow | null; day: Loadable<Candle[]>; quote: string }) {
+  const { t } = coinCopy.useCopy();
+  const fromCandles = day.status === 'ready' ? dayHighLow(day.data, Date.now()) : null;
+  const high = ticker?.high24h ?? fromCandles?.high ?? null;
+  const low = ticker?.low24h ?? fromCandles?.low ?? null;
+  const volume = ticker?.quoteVolume24h ?? null;
+  return (
+    <div className="coin-day" data-testid="coin-stats">
+      <Figures
+        label={t('The past 24 hours')}
+        items={[
+          { label: t('24h high'), value: <span data-testid="stat-high">{num.price(high)}</span> },
+          { label: t('24h low'), value: <span data-testid="stat-low">{num.price(low)}</span> },
+          {
+            label: t('24h volume'),
+            value: <span data-testid="stat-volume">{volume === null ? UNKNOWN : `${num.sized(volume)} ${quote}`}</span>,
+          },
+        ]}
+      />
+    </div>
   );
 }
 
 function TickerProblem({ ticker }: { ticker: Loadable<TickerRow> }) {
   const { t } = coinCopy.useCopy();
-  if (ticker.status === 'error' || ticker.status === 'refused') return <Problem load={ticker} title={t('Couldn’t load the price')} />;
-  return <Empty name={t('Couldn’t load the price')} />;
+  if (ticker.status === 'error' || ticker.status === 'refused')
+    return <Problem load={ticker} title={t('Couldn’t load the price')} testId="coin-price-failed" />;
+  return <Empty testId="coin-price-failed" name={t('Couldn’t load the price')} />;
 }
 
 function ChartBody({
@@ -232,13 +278,6 @@ function ChartBody({
       </div>
     );
   return (
-    <CoinChart
-      candles={candles.data}
-
-      range={range}
-      timeZone={timeZone}
-      label={t('Price chart of {asset}', { asset })}
-      onScrub={onScrub}
-    />
+    <CoinChart candles={candles.data} range={range} timeZone={timeZone} label={t('Price chart of {asset}', { asset })} onScrub={onScrub} />
   );
 }

@@ -41,6 +41,22 @@ export function tickerMove(ticker: TickerRow | null): Move | null {
   };
 }
 
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/** The highest high and lowest low of the candles that opened in the 24 hours before `nowMs`; null with none. */
+export function dayHighLow(candles: readonly Candle[], nowMs: number): { high: Decimal; low: Decimal } | null {
+  let high: { at: bigint; text: Decimal } | null = null;
+  let low: { at: bigint; text: Decimal } | null = null;
+  for (const candle of candles) {
+    if (candle.t < nowMs - DAY_MS || candle.filled) continue;
+    const h = dec(candle.h);
+    const l = dec(candle.l);
+    if (h !== null && (high === null || h > high.at)) high = { at: h, text: candle.h };
+    if (l !== null && (low === null || l < low.at)) low = { at: l, text: candle.l };
+  }
+  return high && low ? { high: high.text, low: low.text } : null;
+}
+
 export function startsLate(candles: readonly Candle[], stepMs: number, spanMs: number, nowMs: number): boolean {
   const first = candles[0];
   if (!first) return false;

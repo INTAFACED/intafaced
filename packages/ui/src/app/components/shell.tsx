@@ -1,7 +1,7 @@
 import { useState, type KeyboardEvent, type ReactNode } from 'react';
 import { Icon, type IconName } from './icon.js';
 import { Key } from './key.js';
-import { PhoneTitle } from './layout.js';
+import { PhoneBack, PhoneTitle } from './layout.js';
 
 export type AppTab = 'home' | 'trade' | 'money' | 'account';
 export type ShellLinks = Record<AppTab, string>;
@@ -119,6 +119,7 @@ export function Shell({
 }) {
   const [searching, setSearching] = useState(false);
   const [roomTitle, setRoomTitle] = useState<ReactNode>();
+  const [backBeside, setBackBeside] = useState(false);
   const title = ownTitle ?? roomTitle;
   const ownSearch = search !== undefined || phoneSearch !== undefined;
   const onKey = (e: KeyboardEvent<HTMLDivElement>) => {
@@ -217,7 +218,7 @@ export function Shell({
                 INTAFACED
               </a>
             ))
-          ) : title && back ? (
+          ) : (title || backBeside) && back ? (
             <a className="app-iconkey" href={back.href} aria-label={back.label}>
               <Icon name="back" />
             </a>
@@ -242,7 +243,9 @@ export function Shell({
         </header>
       )}
       <main id="main" tabIndex={-1} className={bare ? undefined : host ? 'app-main app-main--host' : 'app-main'}>
-        <PhoneTitle value={setRoomTitle}>{children}</PhoneTitle>
+        <PhoneTitle value={setRoomTitle}>
+          <PhoneBack value={setBackBeside}>{children}</PhoneBack>
+        </PhoneTitle>
       </main>
       {!guest && <TabBar tab={tab} links={links} label={labels.tabs} />}
       {sheet}

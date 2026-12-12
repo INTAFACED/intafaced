@@ -91,6 +91,8 @@ async function openCoin(page) {
   await installTestWallet(page, { chainId, privateKey: state('walletKey') });
   await signIn(page, state('who'));
   await page.goto('/coin/BTC');
+  // The drawn coin page keeps the recurring buy one tap away, in its details (project-state decision PR #4839).
+  await page.getByRole('button', { name: 'Details', exact: true }).click();
   await page.getByRole('button', { name: 'Recurring buy', exact: true }).click();
   const box = page.getByRole('dialog', { name: 'Recurring buy' });
   await expect(box).toBeVisible();

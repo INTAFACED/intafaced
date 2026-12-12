@@ -25,6 +25,18 @@ describe('one number part', () => {
     ]);
   });
 
+  // Catches: a day's traded value written as a 13-digit figure, or its size word lost so 2.84 bn reads 2.84.
+  it('writes a day’s traded value with its size word, to two decimals', () => {
+    expect(['2840000000', '512300000', '8100', '999.5', '1234567890123', null].map((v) => num.sized(v))).toEqual([
+      '2.84 bn',
+      '512.30 m',
+      '8.10 k',
+      '999.50',
+      '1.23 tn',
+      '—',
+    ]);
+  });
+
   // Catches: a list rounding a balance up past what is held, or an order or receipt cut to six places; both are strings, so types pass it.
   it('cuts a coin amount down at six places in a list, and leaves the exact one alone', () => {
     expect(['0.1234569', '1.500000', '0.0000004', '0', '-2.1234567'].map((v) => num.coin(v))).toEqual([

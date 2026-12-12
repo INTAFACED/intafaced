@@ -1,6 +1,17 @@
 import { createContext, useContext, useLayoutEffect, type ReactNode } from 'react';
 
 export const PhoneTitle = createContext<((title: ReactNode) => void) | null>(null);
+export const PhoneBack = createContext<((on: boolean) => void) | null>(null);
+
+/** A page drawn with no title in the phone's bar but a Back key beside the search field (the coin page: data-back, no data-title). */
+export function BackBesideSearch() {
+  const toBar = useContext(PhoneBack);
+  useLayoutEffect(() => {
+    toBar?.(true);
+    return () => toBar?.(false);
+  }, [toBar]);
+  return null;
+}
 
 export type Span = 3 | 4 | 5 | 6 | 7 | 8 | 12;
 const only = (on: 'phone' | 'laptop' | undefined) => (on === 'phone' ? ' app-only-p' : on === 'laptop' ? ' app-only-l' : '');

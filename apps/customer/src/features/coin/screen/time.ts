@@ -44,11 +44,11 @@ export function dayAndTime(at: number, zone: Zone, language = 'en-GB'): string {
   return `${part('day')} ${part('month')}, ${part('hour')}:${part('minute')}`;
 }
 
-export function axisTime(at: number, zone: Zone, range: '1D' | '1W' | '1M' | '6M' | '1Y' | 'All', language = 'en-GB'): string {
+export function axisTime(at: number, zone: Zone, range: '1D' | '1W' | '1M' | '3M' | '1Y', language = 'en-GB'): string {
   const parts = dateTimeFormatter(
     range === '1D'
       ? { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: zoneName(zone) }
-      : range === '1W' || range === '1M'
+      : range === '1W' || range === '1M' || range === '3M'
         ? { day: 'numeric', month: 'short', timeZone: zoneName(zone) }
         : { month: 'short', year: 'numeric', timeZone: zoneName(zone) },
     language,
@@ -56,7 +56,7 @@ export function axisTime(at: number, zone: Zone, range: '1D' | '1W' | '1M' | '6M
   const part = (type: string) => parts.find((p) => p.type === type)?.value ?? '';
   return range === '1D'
     ? `${part('hour')}:${part('minute')}`
-    : range === '1W' || range === '1M'
+    : range === '1W' || range === '1M' || range === '3M'
       ? `${part('day')} ${part('month')}`
       : `${part('month')} ${part('year')}`;
 }
