@@ -18,7 +18,7 @@ export interface Spendable {
 }
 
 const sumOf = (rows: readonly { asset: string; amount: string }[]): string =>
-  formatAmount(rows.filter((r) => SPENDABLE_ASSETS.includes(r.asset)).reduce((sum, r) => sum + parseAmount(r.amount), 0n));
+  formatAmount(rows.reduce((sum, r) => sum + parseAmount(r.amount), 0n));
 
 export function sourceFigure(
   id: SourceFigure['id'],
