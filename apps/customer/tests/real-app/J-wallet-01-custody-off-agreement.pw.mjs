@@ -12,6 +12,7 @@ import { signedOnVenue } from './sources.mjs';
 import { testDeposit, venueForThisFile, venueRecord } from './venue.mjs';
 import { connectedNow } from './venue-wallet-room.mjs';
 import { search } from './header-search.mjs';
+import { pnlSheet } from './pnl-sheets.mjs';
 
 // Cross-screen agreement under the launch model (custody off: money held at the partner and venue, INTAFACED's ledger
 // empty). Guards against any screen falling back to a custodial branch or showing $0 while another shows the live
@@ -207,6 +208,7 @@ test('custody-off agreement (partner-funded TEST $1,000, empty ledger): Home, Mo
   await expect(bridge.locator('tr[data-leg="deposits"]')).toContainText(`+${DOLLARS}`);
   await expect(bridge.locator('tr[data-leg="closing"]')).toHaveAttribute('data-usd', AMOUNT);
   await expect(bridge.locator('tr[data-leg="closing"]')).toContainText(DOLLARS);
+  await pnlSheet(page, 'value');
   const worthSection = page.locator('section[aria-label="What your money was worth"]');
   await expect(worthSection.locator('tr[data-value-point]').last()).toHaveAttribute('data-usd', AMOUNT);
 

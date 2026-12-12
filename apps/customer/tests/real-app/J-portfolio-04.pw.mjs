@@ -6,6 +6,7 @@ import { closedMinute, utcDay } from './clock.mjs';
 import { ownSpotMarket, venueListingWrite } from './own-market.mjs';
 import { api, fromUnits, journeyState, toUnits } from './stack.mjs';
 import { signIn, signUp, verify } from './desk.mjs';
+import { pnlPage, pnlSheet } from './pnl-sheets.mjs';
 import { testWalletKey } from './test-wallet.mjs';
 import {
   openVenueDesk,
@@ -71,15 +72,14 @@ const writtenTime = (page, iso) =>
     return `${text.slice(0, text.lastIndexOf(' '))}, ${text.slice(text.lastIndexOf(' ') + 1)}`;
   }, iso);
 
+/** The same figure as the open table writes it, under its own "in USDC" head. */
+const plainCents = (units) => fmtLotUsd(units).replace('$', '');
+
 async function lotsPage(page, asset) {
-  await page.goto('/money/pnl');
-  const lots = page.getByRole('region', { name: 'Lots', exact: true });
+  await pnlPage(page);
+  const lots = (await pnlSheet(page, 'lots', asset)).getByRole('region', { name: 'Lots', exact: true });
   await expect(lots).toBeVisible({ timeout: 30_000 });
-  const picker = lots.getByLabel('Coin for lots', { exact: true });
-  if ((await picker.inputValue()) !== asset) {
-    await picker.selectOption(asset);
-    await expect(page).toHaveURL(new RegExp(`asset=${asset}`));
-  }
+  await expect(lots.getByLabel('Coin for lots', { exact: true })).toHaveValue(asset);
   return lots;
 }
 
@@ -220,30 +220,33 @@ test(`${J} #4 chooses FIFO, LIFO, HIFO or average cost for an account or an asse
 
   const expectMethod = async (method, source) => {
     const cost = costBy(method, buys, take);
-    const sale = page.getByRole('region', { name: 'Sales', exact: true }).locator('tr[data-sale]').first();
+    const sale = (await pnlSheet(page, 'closed')).getByRole('region', { name: 'Sales', exact: true }).locator('tr[data-sale]').first();
     await expect(sale.locator('[data-col="method"] [data-method]')).toHaveAttribute('data-method', method);
     await expect(sale.locator('[data-col="method"]')).toContainText(source);
     await expect(sale.locator('td').nth(2)).toHaveText(fmtLotUsd(cost));
     await expect(sale.locator('[data-col="result"]')).toHaveText(fmtLotUsd(proceeds - cost, true));
     await expect(page.locator(`tr[data-asset="${s.base}"][data-venue="${MAIN}"] [data-col="cost"]`)).toHaveText(
-      fmtLotUsd(totalCost - cost),
+      plainCents(totalCost - cost),
     );
   };
 
-  await lotsPage(page, s.base);
+  await pnlPage(page);
   await expectMethod('FIFO', '(standard)');
+  await pnlSheet(page, 'method');
   const choices = page.getByRole('region', { name: 'Your matching choices', exact: true });
   await choices.getByRole('combobox', { name: 'Method for all coins', exact: true }).selectOption('LIFO');
   await expect(choices.getByRole('status')).toHaveText('Saved. The figures above use it.');
   await expectMethod('LIFO', '(your method for all coins)');
   const coin = page.getByRole('region', { name: 'Lots', exact: true }).getByRole('combobox', { name: `Method for ${s.base}`, exact: true });
   for (const method of ['HIFO', 'AVERAGE', 'FIFO']) {
+    await pnlSheet(page, 'lots', s.base);
     await coin.selectOption(method);
     await expectMethod(method, '(your method for this coin)');
   }
   await page.reload();
   await expectMethod('FIFO', '(your method for this coin)');
   await stepPicture();
+  await pnlSheet(page, 'lots', s.base);
   await coin.selectOption('');
   await expectMethod('LIFO', '(your method for all coins)');
 });
@@ -272,13 +275,13 @@ test(`${J} #5 picks the lot for one sale and overrides a day: that sale uses tha
   const proceeds2 = sells.reduce((sum, f) => sum + sellProceedsOf(f), 0n);
   run.write({ sale2: fromUnits(proceeds2) });
 
-  await lotsPage(page, s.base);
+  const oldLot = await (await lotsPage(page, s.base)).locator('tbody tr').first().getAttribute('data-lot');
+  await pnlSheet(page, 'closed');
   const sales = page.getByRole('region', { name: 'Sales', exact: true }).locator('tr[data-sale]');
   await expect(sales).toHaveCount(2, { timeout: 30_000 });
   const [newest, oldest] = [sales.nth(0), sales.nth(1)];
 
   // Pick the older lot (price 80) for the newest sale while the account method is LIFO (price 50).
-  const oldLot = await page.getByRole('region', { name: 'Lots', exact: true }).locator('tbody tr').first().getAttribute('data-lot');
   await newest.getByRole('combobox', { name: 'Lot for this sale', exact: true }).selectOption(oldLot);
   const lifoCost = share(buys[1].cost, buys[1].qty, take);
   const pickedCost = share(buys[0].cost, buys[0].qty, take);
@@ -290,11 +293,13 @@ test(`${J} #5 picks the lot for one sale and overrides a day: that sale uses tha
   // Override today (UTC) to HIFO (price 80): the other sale switches from LIFO to HIFO; the picked sale still uses its lot.
   const choices = page.getByRole('region', { name: 'Your matching choices', exact: true });
   const day = utcDay(Date.now());
+  await pnlSheet(page, 'method');
   await choices.getByLabel('Day (UTC)', { exact: true }).fill(day);
   await choices.getByRole('combobox', { name: 'Method for that day', exact: true }).selectOption('HIFO');
   await choices.getByRole('button', { name: 'Save day method', exact: true }).click();
   await expect(choices.getByRole('list', { name: 'Saved day methods', exact: true })).toContainText(`${day} · All coins · HIFO`);
   const hifoCost = costBy('HIFO', buys, take);
+  await pnlSheet(page, 'closed');
   await expect(oldest.locator('[data-col="method"] [data-method]')).toHaveAttribute('data-method', 'HIFO');
   await expect(oldest.locator('[data-col="method"]')).toContainText('(your method for that day)');
   await expect(oldest.locator('[data-col="result"]')).toHaveText(fmtLotUsd(proceeds1 - hifoCost, true));
@@ -303,18 +308,22 @@ test(`${J} #5 picks the lot for one sale and overrides a day: that sale uses tha
   await stepPicture();
 
   // Put choices back to FIFO with no pick and no day method, ready for steps 6 and 7.
+  await pnlSheet(page, 'method');
   await choices.getByRole('list', { name: 'Saved day methods', exact: true }).getByRole('button', { name: 'Remove', exact: true }).click();
   await expect(choices.getByRole('list', { name: 'Saved day methods', exact: true })).toHaveCount(0);
+  await pnlSheet(page, 'closed');
   await newest.getByRole('combobox', { name: 'Lot for this sale', exact: true }).selectOption('');
+  await pnlSheet(page, 'method');
   await choices.getByRole('combobox', { name: 'Method for all coins', exact: true }).selectOption('FIFO');
   await expect(choices.getByRole('status')).toHaveText('Saved. The figures above use it.');
   const fifo1 = share(buys[0].cost, buys[0].qty, take);
+  await pnlSheet(page, 'closed');
   await expect(oldest.locator('[data-col="method"] [data-method]')).toHaveAttribute('data-method', 'FIFO');
   await expect(oldest.locator('[data-col="result"]')).toHaveText(fmtLotUsd(proceeds1 - fifo1, true));
   const left = fifoLeft(buys, [take, take]);
   const leftCost = left.reduce((sum, lot) => sum + lot.cost, 0n);
   await expect(newest.locator('[data-col="method"] [data-method]')).toHaveAttribute('data-method', 'FIFO');
-  await expect(page.locator(`tr[data-asset="${s.base}"][data-venue="${MAIN}"] [data-col="cost"]`)).toHaveText(fmtLotUsd(leftCost));
+  await expect(page.locator(`tr[data-asset="${s.base}"][data-venue="${MAIN}"] [data-col="cost"]`)).toHaveText(plainCents(leftCost));
 });
 
 test(`${J} #3 reads a deposit and a reward: each valued at the time it arrived, with the price source named`, async ({
@@ -350,7 +359,7 @@ test(`${J} #3 reads a deposit and a reward: each valued at the time it arrived, 
   await expect(depRow.locator('[data-col="price-source"]')).toHaveText(depSource);
   await expect(depRow.locator('[data-col="arrival"]')).toHaveText(`${depExpected} ${depSource}`);
   await expect(lots.locator('tbody tr[data-source="trade"] [data-col="cost"]').first()).not.toHaveText('Cost unknown');
-  await expect(page.locator(`tr[data-asset="${s.base}"][data-venue="${MAIN}"] [data-col="cost"]`)).toHaveText('Not known');
+  await expect(page.locator(`tr[data-asset="${s.base}"][data-venue="${MAIN}"] [data-col="cost"]`)).toHaveText('Enter cost');
 
   // 2. A staking reward on the venue (HYPE): ensure the venue lists its dollar spot market, print a fill so it has a
   // venue candle, stake and delegate HYPE signed in the person's wallet, and receive a TEST staking reward.
@@ -471,7 +480,7 @@ test(`${J} #6 sells into a lot with no basis: a warning naming the lot and "unkn
   await expect(item).toContainText('Deposit on');
   await expect(item).toContainText(`${fromUnits(toUnits(DEPOSIT_QTY) - part)} ${s.base} with no cost`);
   await expect(item.locator('[data-effect="unknown-share"]')).toHaveText(`Unknown share: ${fromUnits(part)} ${s.base} sold with no cost`);
-  const sale = page.getByRole('region', { name: 'Sales', exact: true }).locator('tr[data-sale]').first();
+  const sale = (await pnlSheet(page, 'closed')).getByRole('region', { name: 'Sales', exact: true }).locator('tr[data-sale]').first();
   await expect(sale.locator('td').nth(0)).toHaveText(SALE_3.amount);
   await expect(sale.locator('td').nth(1)).toHaveText(fmtLotUsd(proceeds));
   await expect(sale.locator('[data-col="result"]')).toContainText('Cost unknown');
@@ -511,19 +520,21 @@ test(`${J} #7 enters an entry price for that lot: the result recomputes, marked 
     'Customer-entered · our record: cost unknown',
   );
   const cost = boughtCost + (toUnits(part) * toUnits(PRICE)) / ONE;
-  const sale = page.getByRole('region', { name: 'Sales', exact: true }).locator('tr[data-sale]').first();
+  await expect(page.getByRole('region', { name: 'Missing cost', exact: true })).toHaveCount(0);
+  const sale = (await pnlSheet(page, 'closed')).getByRole('region', { name: 'Sales', exact: true }).locator('tr[data-sale]').first();
   await expect(sale.locator('td').nth(2)).toHaveText(fmtLotUsd(cost));
   await expect(sale.locator('[data-col="result"]')).toContainText(fmtLotUsd(toUnits(proceeds) - cost, true));
   await expect(sale.locator('[data-col="result"] [data-label="customer-entered"]')).toHaveText('Customer-entered');
-  await expect(page.getByRole('region', { name: 'Missing cost', exact: true })).toHaveCount(0);
   await stepPicture();
 
   // Taking the price back: the lot's cost is unknown again, the sale's result with it, and the venue's own balance is untouched.
+  await pnlSheet(page, 'lots', s.base);
   await lot.getByRole('button', { name: 'Remove my price', exact: true }).click();
   await expect(page.getByTestId('basis-notice')).toHaveText('Price removed. That lot’s cost is unknown again.');
   await expect(lot.locator('[data-col="cost"]')).toHaveText('Cost unknown');
-  await expect(sale.locator('[data-col="result"]')).toContainText('Cost unknown');
   await expect(page.getByRole('region', { name: 'Missing cost', exact: true })).toBeVisible();
+  await pnlSheet(page, 'closed');
+  await expect(sale.locator('[data-col="result"]')).toContainText('Cost unknown');
   expect(await venueBalance(s.owner, s.base)).toEqual(venueBefore);
 });
 

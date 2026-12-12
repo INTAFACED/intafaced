@@ -5,6 +5,7 @@ import path from 'node:path';
 import { api, fromUnits, journeyState, ROOT, signUpInBrowser, toUnits, signOutBrowser, restartService } from './stack.mjs';
 import { confirm, deskPath, held, openDesk, reviewSheet, signIn } from './desk.mjs';
 import { addAuthenticator, nextCode } from './identity-factors.mjs';
+import { pnlSheet } from './pnl-sheets.mjs';
 import { installTestWallet, testWalletKey } from './test-wallet.mjs';
 import { aboutYou, reachAboutYou, sheet } from './way-in.mjs';
 import { createPublicClient, http, pad } from 'viem';
@@ -1286,7 +1287,7 @@ test(`${J} #11 reads the bought lot on Profit and loss, sells it, and reads the 
   // A signed dollar result: the sale and its fees leave a non-zero result, which can be under $1.
   await expect(realised).toHaveText(new RegExp(`^[+−]${DOLLARS}$`), { timeout: 30_000 });
   await expect.poll(async () => shownUnits(await realised.innerText()), { timeout: 30_000 }).toBe(asShownUsd(realisedUsd));
-  await expect(main.locator('[data-testid=money-note][data-indicator=true]')).toHaveText(
+  await expect((await pnlSheet(page, 'method')).locator('[data-testid=money-note][data-indicator=true]')).toHaveText(
     'Indicator, not tax advice. It is worked out from your own trades and is not a tax form.',
   );
 });

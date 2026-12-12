@@ -5,6 +5,7 @@ import { HOUR, closedMinute, hourStart, minuteStart } from './clock.mjs';
 import { DEVICE_KEY, EDGE, ORIGIN, ROOT, api, bestPrices, fromUnits, fund, journeyState, tool, toUnits } from './stack.mjs';
 import { confirm, deskPath, fundedTrader, held, reviewLimit, signIn } from './desk.mjs';
 import { addAuthenticator, nextCode } from './identity-factors.mjs';
+import { pnlPage as pnl, pnlSheet } from './pnl-sheets.mjs';
 
 // J-portfolio-05, in the running app (docs/roadmap/journeys.json): "I see my profit and loss over time". One test per
 // step, titled "J-portfolio-05 #<n>", run in order on one TEST account. Step 1 builds the starting state through the real
@@ -201,16 +202,9 @@ async function valuesAt(qty, [from, to]) {
   return [...new Set(closes)].map((close) => times(qty, toUnits(close)));
 }
 
-async function pnl(page, query = '') {
-  await page.goto(`/money/pnl${query}`);
-  await expect(page.getByRole('heading', { name: 'Profit and loss', level: 1 })).toBeVisible();
-  await expect(page.getByRole('region', { name: 'Your result' })).toBeVisible();
-  return page;
-}
-
 /** Everything one view shows, read in one go so the price under it cannot move between the reads. */
 async function snapshot(page, view) {
-  const result = page.getByRole('region', { name: 'Your result' });
+  const result = (await pnlSheet(page, 'detail')).getByRole('region', { name: 'Show the result as', exact: true });
   await result.getByRole('group', { name: 'Show the result as' }).getByRole('button', { name: view, exact: true }).click();
   await expect(result.getByRole('button', { name: view, exact: true })).toHaveAttribute('aria-pressed', 'true');
   return page
@@ -223,7 +217,7 @@ async function snapshot(page, view) {
         viewName: main.querySelector('[data-figure="view"]')?.getAttribute('data-view') ?? null,
         realised: text('[data-figure="realised"]'),
         unrealised: text('[data-figure="unrealised"]'),
-        worth: main.querySelector('tr[data-asset="BTC"]')?.querySelectorAll('td')[3]?.textContent?.trim() ?? null,
+        price: text('tr[data-asset="BTC"] [data-col="price"]'),
         last: text('[data-label="last-trade"]'),
         saleFees: text('[data-figure="sale-fees"]'),
       };
@@ -325,6 +319,7 @@ test(`${J} #1 switches between all time, realised, unrealised, last transaction 
   // deposit (FIFO: the bought lot was used up) at its value when it left, less the price entered for it.
   const hand = await handCount();
   await pnl(page, '?asset=BTC');
+  await pnlSheet(page, 'closed');
   const sales = page.getByRole('region', { name: 'Sales' }).locator('tr[data-sale]');
   await expect(sales).toHaveCount(2);
   const out = sales.filter({ has: page.locator('th[data-kind="moved_out"]') });
@@ -343,7 +338,7 @@ test(`${J} #1 switches between all time, realised, unrealised, last transaction 
   await expect(page).toHaveURL(/view=realised/);
 
   // Unrealised, by hand: the 0.002 BTC still open from the deposit at what it would sell for now (read on each side of the
-  // screen read, as it can move), less 0.002 at the price entered. Money's worth is the same figure.
+  // screen read, as it can move), less 0.002 at the price entered. The price in the coin's own row gives the same figure.
   const lastBefore = await sellPrice();
   const unrealised = await snapshot(page, 'Unrealised');
   const lasts = [lastBefore, await sellPrice()];
@@ -352,7 +347,7 @@ test(`${J} #1 switches between all time, realised, unrealised, last transaction 
     lasts.some((last) => near(dollars(unrealised.view), openAt(last))),
     `${unrealised.view} at ${lasts}`,
   ).toBe(true);
-  expect(near(dollars(unrealised.view), dollars(unrealised.worth) - hand.openCost)).toBe(true);
+  expect(near(dollars(unrealised.view), openAt(unrealised.price.replaceAll(',', '')))).toBe(true);
   expect(unrealised.view).toBe(unrealised.unrealised);
 
   // All time is realised plus unrealised, on the same price, and each part is the hand count's. The page may still hold
@@ -382,7 +377,7 @@ test(`${J} #1 switches between all time, realised, unrealised, last transaction 
     `${day.view} at ${dayLasts}`,
   ).toBe(true);
   expect(day.view).toBe(day.unrealised);
-  await expect(page.getByRole('region', { name: 'Your result' })).toContainText(
+  await expect(page.getByRole('region', { name: 'Show the result as', exact: true })).toContainText(
     'A coin bought inside the 24 hours counts from what it cost',
   );
 
@@ -395,7 +390,8 @@ test(`${J} #2 turns "include transfers" off: the deposit and the withdrawal stop
   test.setTimeout(240_000);
   const hand = await handCount();
   await signInWithCode(page);
-  await pnl(page, '?asset=BTC');
+  await pnl(page);
+  await pnlSheet(page, 'detail');
   const transfers = page.getByRole('region', { name: 'Deposits and withdrawals' });
   const toggle = transfers.getByRole('switch', { name: 'Count deposits and withdrawals' });
   // On is where step 1 left it; an earlier attempt of this step may have stopped with it off, so it goes back on first.
@@ -417,9 +413,11 @@ test(`${J} #2 turns "include transfers" off: the deposit and the withdrawal stop
   expect((await snapshot(page, '24 hours')).view).toBe('Nothing open to measure');
 
   // They stay listed, marked: the deposit's lot and the withdrawal are not counted.
-  const lots = page.getByRole('region', { name: 'Lots' });
+  const lots = (await pnlSheet(page, 'lots', 'BTC')).getByRole('region', { name: 'Lots' });
   await expect(lots.locator('tbody tr[data-source="deposit"] [data-col="source"]')).toHaveText('Deposit Not counted');
   await expect(lots.locator('tbody tr[data-source="trade"] [data-col="source"]')).toHaveText('Bought');
+  await expect(lots.locator('p [data-label="not-counted"]')).toHaveText('+ 0.002 BTC that arrived by deposit or transfer, not counted');
+  await pnlSheet(page, 'closed');
   const out = page
     .getByRole('region', { name: 'Sales' })
     .locator('tr[data-sale]')
@@ -428,10 +426,10 @@ test(`${J} #2 turns "include transfers" off: the deposit and the withdrawal stop
   // The deposited coins still held are listed, named as not counted, with no unrealised figure.
   const held = page.locator('tr[data-asset="BTC"]');
   await expect(held.locator('[data-col="unrealised"]')).toHaveText('Not counted');
-  await expect(held.locator('th [data-label="not-counted"]')).toHaveText('+ 0.002 BTC that arrived by deposit or transfer, not counted');
 
   // The choice is saved: a reload keeps it.
   await page.reload();
+  await pnlSheet(page, 'detail');
   await expect(page.getByRole('switch', { name: 'Count deposits and withdrawals' })).not.toBeChecked();
   await expect(page.locator('[data-figure="realised"]')).toHaveText(usd(hand.saleResult, true));
 
@@ -446,6 +444,7 @@ test(`${J} #2 turns "include transfers" off: the deposit and the withdrawal stop
       return (await handCount()).realised.map((r) => usd(r, true)).includes(shown);
     })
     .toBe(true);
+  await pnlSheet(page, 'closed');
   await expect(out.locator('th [data-label="not-counted"]')).toHaveCount(0);
 });
 
@@ -469,8 +468,8 @@ test(`${J} #3 reads a sale's fee: inside the realised result, and on its own lin
   // The buy's fee in dollars: its share of what was paid (fee / what the buy grossed in BTC, 0.01).
   const { bps, saleFee, buyFeeUsd } = feesByHand();
   await signInWithCode(page);
-  await pnl(page, '?asset=BTC');
-  const sales = page.getByRole('region', { name: 'Sales' });
+  await pnl(page);
+  const sales = (await pnlSheet(page, 'closed')).getByRole('region', { name: 'Sales' });
   await expect(sales.getByRole('columnheader', { name: 'Fee' })).toBeVisible();
   const sold = sales.locator('tr[data-sale]').filter({ has: page.locator('th[data-kind="sale"]') });
   // The fee the fill took, in the coin it was taken in (to 8 places on screen) and in dollars.
@@ -502,8 +501,8 @@ test(`${J} #3 reads a sale's fee: inside the realised result, and on its own lin
 
 /** The over-time card for a range, once its line is drawn. */
 async function overTime(page, query) {
-  await page.goto(`/money/pnl${query}`);
-  const card = page.getByRole('region', { name: 'Profit and loss over time' });
+  await pnl(page, query);
+  const card = (await pnlSheet(page, 'detail')).getByRole('region', { name: 'Profit and loss over time' });
   await expect(card).toBeVisible();
   await expect(card.locator('svg[data-chart="pnl-cumulative"]')).toBeVisible({ timeout: 30_000 });
   return card;
@@ -604,7 +603,8 @@ test(`${J} #4 draws the cumulative result over a range: from zero before the fir
   // The link keeps the range, and a link that makes no sense is refused in words.
   await page.reload();
   await expect(page.getByRole('form', { name: 'Pick your own dates' }).getByLabel('From')).toHaveValue(today.day);
-  await page.goto('/money/pnl?from=2026-10-20&to=2026-10-01');
+  await pnl(page, '?from=2026-10-20&to=2026-10-01');
+  await pnlSheet(page, 'detail');
   await expect(page.getByRole('region', { name: 'Profit and loss over time' })).toContainText('This range can’t be read.');
 });
 
@@ -679,13 +679,13 @@ function readValue(page) {
       missing: Number(main.querySelector('[data-label="value-missing"]')?.getAttribute('data-count') ?? '0'),
       missingCoins: [...main.querySelectorAll('[data-label="value-missing"] li')].map((li) => li.getAttribute('data-asset')),
       legs: Object.fromEntries(
-        [...main.querySelectorAll('[data-bridge="value"] tr[data-leg]')].map((row) => [
+        [...main.querySelectorAll('[data-bridge="full"] tr[data-leg]')].map((row) => [
           row.getAttribute('data-leg'),
           row.getAttribute('data-usd'),
         ]),
       ),
       shown: Object.fromEntries(
-        [...main.querySelectorAll('[data-bridge="value"] tr[data-leg]')].map((row) => [
+        [...main.querySelectorAll('[data-bridge="full"] tr[data-leg]')].map((row) => [
           row.getAttribute('data-leg'),
           row.querySelector('td')?.textContent?.trim() ?? '',
         ]),
@@ -792,8 +792,8 @@ async function drawn(card) {
 }
 
 async function valueCards(page, query) {
-  await page.goto(`/money/pnl${query}`);
-  const card = page.getByRole('region', { name: 'What your money was worth' });
+  await pnl(page, query);
+  const card = (await pnlSheet(page, 'value')).getByRole('region', { name: 'What your money was worth' });
   await expect(card).toBeVisible();
   await expect(card.locator('svg[data-chart="value-over-time"]')).toBeVisible({ timeout: 30_000 });
   await expect(card.locator('[data-value-interval]')).toHaveCount(1);
@@ -805,7 +805,7 @@ test(`${J} #6 bridges the change in value: start, deposits, withdrawals, fees, m
   const { saleFee, buyFeeUsd } = feesByHand();
   await signInWithCode(page);
   await valueCards(page, '?range=1D');
-  const bridge = page.getByRole('region', { name: 'Change in value' });
+  const bridge = page.getByRole('region', { name: 'How it adds up' });
   await expect(bridge).toBeVisible();
   await expect(bridge.locator('tr[data-leg]')).toHaveCount(7);
 
@@ -854,8 +854,8 @@ test(`${J} #7 draws what the money was worth over time: a moment with no price i
   const svc = await bank();
   // The day is picked with the range control, as a person picks it, not typed into the link.
   await valueCards(page, '');
-  const range = page.getByRole('group', { name: 'Range' }).first();
   const card = page.getByRole('region', { name: 'What your money was worth' });
+  const range = card.getByRole('group', { name: 'Range' });
   // Now's BTC price, read around each of the page's requests for the day's line: the live end is valued at the newest
   // 5-minute candle's close when the service answered.
   const {
@@ -970,9 +970,7 @@ test(`${J} #7 draws what the money was worth over time: a moment with no price i
   expect(after.points.slice(0, firstMissing).every((p) => /^\d/.test(p.usd))).toBe(true);
   expect(after.points.slice(firstMissing).every((p) => p.usd === 'missing')).toBe(true);
   // The bridge to now is not known, and says which coin.
-  await expect(page.getByRole('region', { name: 'Change in value' }).locator('tr[data-leg="closing"]')).toHaveAttribute(
-    'data-usd',
-    'unknown',
-  );
+  for (const bridge of ['value', 'full'])
+    await expect(page.locator(`[data-bridge="${bridge}"] tr[data-leg="closing"]`)).toHaveAttribute('data-usd', 'unknown');
   expect(after.bridgeMissing).toBe('Not known, because there is no price at that time for: XAU.');
 });

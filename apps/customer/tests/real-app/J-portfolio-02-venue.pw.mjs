@@ -5,6 +5,7 @@ import { test, expect } from './journey.mjs';
 import { ownSpotMarket, venueListingWrite } from './own-market.mjs';
 import { DEVICE_KEY, EDGE, ORIGIN, fromUnits, journeyState, toUnits } from './stack.mjs';
 import { confirm, reviewSheet, signIn, signUp, verify } from './desk.mjs';
+import { pnlPage as pnl, pnlSheet } from './pnl-sheets.mjs';
 import { testWalletKey } from './test-wallet.mjs';
 import {
   continueInWallet,
@@ -86,6 +87,9 @@ function usd(units, signed = false) {
   return `${sign}$${whole}.${frac}`;
 }
 
+/** The same figure as the open table writes it, under its own "in USDC" head. */
+const cents = (units) => usd(units).replace('$', '');
+
 /**
  * What a venue sale paid, by hand from the venue's own fill: price times amount, rounded up as the venue settles it, less
  * everything the venue charged in USDC (its fee and our builder fee).
@@ -94,13 +98,6 @@ function proceedsOf(f) {
   const product = toUnits(f.price) * toUnits(f.amount);
   const notional = (product + ONE - 1n) / ONE;
   return notional - (f.feeAsset === 'USDC' ? toUnits(f.venueFee) + toUnits(f.builderFee) : 0n);
-}
-
-async function pnl(page, query = '') {
-  await page.goto(`/money/pnl${query}`);
-  const main = page.locator('main').first();
-  await expect(main.getByRole('heading', { name: 'Profit and loss', level: 1, exact: true })).toBeVisible();
-  return main;
 }
 
 /**
@@ -217,14 +214,14 @@ function paidOf(f, quote) {
 const gotOf = (f, base) => toUnits(f.amount) - (f.feeAsset === base ? toUnits(f.venueFee) + toUnits(f.builderFee) : 0n);
 /** The venue's own fee on a fill, in whichever coin it took it. */
 const feeOf = (f) => toUnits(f.venueFee) + toUnits(f.builderFee);
-/** fmtPct: the ratio half-up at 4 places, shown as a percent at 2, signed. */
+/** The ratio half-up at 4 places, shown as a percent at 2, with an arrow for its direction. */
 function pct(num, den) {
   const negative = num < 0n !== den < 0n;
   const a = num < 0n ? -num : num;
   const d = den < 0n ? -den : den;
   const bp = (a * 10000n * 2n + d) / (2n * d);
   const text = `${bp / 100n}.${(bp % 100n).toString().padStart(2, '0')}%`;
-  return `${bp === 0n ? '' : negative ? '−' : '+'}${text}`;
+  return `${bp === 0n ? '' : negative ? '▼ ' : '▲ '}${text}`;
 }
 
 /**
@@ -291,13 +288,14 @@ test(`${J} #1 buys a TEST coin on the venue desk, then reads the open lot: quant
   const main = await pnl(page);
   const row = await venueRow(main, s.owner, base);
   await expect(row).toBeVisible({ timeout: 30_000 });
-  await expect(row.locator('td').first()).toHaveText(fromUnits(qty));
-  await expect(row.locator('[data-col="cost"]')).toHaveText(usd(cost));
+  await expect(row.locator('[data-col="qty"]')).toHaveText(`${fromUnits(qty)} ${base}`);
+  await expect(row.locator('[data-col="cost"]')).toHaveText(cents(cost));
   // The fee came out of the coins received, so the price per coin is what was paid over what arrived: the fee is inside.
   const average = (cost * ONE) / qty;
   expect(average).toBeGreaterThan(toUnits(BUY_PRICE));
-  await expect(row.locator('[data-col="average"]')).toHaveText(usd(average));
-  await expect(main).toContainText('The fee on a buy is inside the cost');
+  await expect(row.locator('[data-col="average"]')).toHaveText(cents(average));
+  await expect(main.getByRole('columnheader', { name: 'Cost in USDC, fee inside', exact: true })).toBeVisible();
+  await expect(await pnlSheet(page, 'method')).toContainText('The fee on a buy is inside the cost');
 });
 
 test(`${J} #2 reads unrealised profit and loss for the coin, as an amount and a percent of the cost, at the venue's price now`, async ({
@@ -329,10 +327,10 @@ test(`${J} #2 reads unrealised profit and loss for the coin, as an amount and a 
   // places), less the lot's cost.
   const worth = (qty * book.bid + ONE / 2n) / ONE;
   const unrealised = worth - cost;
-  await expect(row.locator('[data-col="unrealised"]')).toHaveText(`${usd(unrealised, true)} (${pct(unrealised, cost)})`, {
+  await expect(row.locator('[data-col="unrealised"]')).toHaveText(`${usd(unrealised, true)} ${pct(unrealised, cost)}`, {
     timeout: 30_000,
   });
-  await expect(row.locator('td').nth(3)).toHaveText(usd(worth));
+  await expect(row.locator('[data-col="price"]')).toHaveText(cents(book.bid));
   await expect(main.locator('[data-figure="unrealised"]')).toHaveText(usd(unrealised, true));
   // The venue's book and the person's own balance are as they were: nothing the page read moved them.
   const after = await venueBook(symbol);
@@ -366,6 +364,7 @@ test(`${J} #3 sells the coins on the venue desk: a sale row with what was receiv
   trades.write({ realised: fromUnits(realised) });
 
   const main = await pnl(page);
+  await pnlSheet(page, 'closed');
   const sale = main.locator('tr[data-sale]').filter({ hasText: base }).first();
   await expect(sale).toBeVisible({ timeout: 30_000 });
   await expect(sale.locator('td').nth(0)).toHaveText(qty);
@@ -382,10 +381,12 @@ test(`${J} #4 reads the label: an indicator, not a tax form, with the method FIF
   await signIn(page, who);
   const main = await pnl(page);
   // The step's own words name the label: "Indicator, not tax advice".
-  await expect(main.locator('[data-indicator="true"]')).toContainText('Indicator, not tax advice');
+  await expect(main.getByRole('region', { name: 'Your result', exact: true })).toContainText('Indicator, not tax advice');
   const methods = main.getByRole('group', { name: 'Matching method', exact: true });
   await expect(methods.getByRole('button', { name: 'FIFO: oldest first', exact: true })).toHaveAttribute('aria-pressed', 'true');
-  await expect(main).toContainText('Each sale is matched against the lots you bought, one lot at a time, using the method you pick.');
+  const method = await pnlSheet(page, 'method');
+  await expect(method.locator('[data-indicator="true"]')).toContainText('Indicator, not tax advice');
+  await expect(method).toContainText('Each sale is matched against the lots you bought, one lot at a time, using the method you pick.');
 });
 
 test(`${J} #5 switches to LIFO (one lot: the same result), then asks for an unknown method and is refused`, async ({ page }) => {
@@ -470,21 +471,23 @@ test(`${J} #7 trades between two non-dollar coins on the venue: no dollar figure
   expect(toUnits((await venueBalance(s.owner, second.base)).total)).toBe(got);
 
   const main = await pnl(page);
+  await pnlSheet(page, 'closed');
   // The first coin that paid is a sale with no dollar proceeds, so its result is not known; never a made-up price.
   const sale = main.locator('tr[data-sale]').filter({ hasText: first.base }).first();
   await expect(sale).toBeVisible({ timeout: 30_000 });
   await expect(sale.locator('td').nth(0)).toHaveText(fromUnits(paid));
   await expect(sale.locator('td').nth(1)).toHaveText('Not known');
   await expect(sale.locator('[data-col="result"]')).not.toContainText('$');
-  // The second coin that arrived is a bought lot with no dollar cost: the lots list, picked for that coin.
-  const lots = main.getByRole('region', { name: 'Lots', exact: true });
-  await lots.getByLabel('Coin for lots', { exact: true }).selectOption(second.base);
+  // The second coin that arrived is a bought lot with no dollar cost: its row opens the lots list for that coin.
+  const lots = (await pnlSheet(page, 'lots', second.base)).getByRole('region', { name: 'Lots', exact: true });
   await expect(page).toHaveURL(new RegExp(`asset=${second.base}`));
   const lot = lots.locator('tbody tr[data-source="trade"]');
   await expect(lot).toHaveCount(1, { timeout: 30_000 });
   await expect(lot.locator('[data-col="qty"]')).toHaveText(fromUnits(got));
   await expect(lot.locator('[data-col="cost"]')).toHaveText('Cost unknown');
-  await expect((await venueRow(page.locator('main').first(), s.owner, second.base)).locator('[data-col="cost"]')).toHaveText('Not known');
+  await expect((await venueRow(page.locator('main').first(), s.owner, second.base)).locator('[data-col="cost"]')).toHaveText(
+    /^(Unknown|Enter cost)$/,
+  );
 });
 
 test(`${J} #6 sells coins that arrived from outside: the lot's cost is unknown unless the person enters it, never zero, and until then the result is unknown and the realised total blank`, async ({
@@ -582,6 +585,7 @@ test(`${J} #6 sells coins that arrived from outside: the lot's cost is unknown u
     // Profit and loss: the sale drew on the coins that arrived, whose cost is unknown, so its result is unknown and the
     // whole 0.02 is named as sold with no cost (Missing cost, PF-cost-basis-04).
     const main = await pnl(page);
+    await pnlSheet(page, 'closed');
     const sale = main.locator('tr[data-sale]').filter({ hasText: 'BTC' }).first();
     await expect(sale).toBeVisible({ timeout: 30_000 });
     await expect(sale.locator('td').nth(0)).toHaveText(SOLD);
@@ -590,31 +594,33 @@ test(`${J} #6 sells coins that arrived from outside: the lot's cost is unknown u
     await expect(sale.locator('[data-col="result"]')).toHaveText(`Cost unknown Unknown share: ${SOLD} BTC sold with no cost`);
     await expect(sale.locator('[data-col="result"] [data-effect="unknown-share"]')).toHaveCount(1);
     // Never a made-up cost: the realised total is blank while one sale's result is unknown.
-    await expect(main.locator('[data-figure="realised"]')).toHaveText('Not known');
-    await expect(main.getByRole('list', { name: 'Why some figures are not known', exact: true })).toBeVisible();
+    await expect(main.locator('[data-figure="realised"]')).toHaveText('Unknown');
+    const detail = await pnlSheet(page, 'detail');
+    await expect(detail.getByRole('list', { name: 'Why some figures are not known', exact: true })).toBeVisible();
     // The 0.03 BTC still held has no recorded cost either: unknown, never zero.
     const btc = main.locator('tr[data-asset="BTC"]');
     await expect(btc).toHaveCount(1);
-    await expect(btc.locator('td').first()).toHaveText(LEFT);
-    await expect(btc.locator('[data-col="cost"]')).toHaveText('Not known');
+    await expect(btc.locator('[data-col="qty"]')).toHaveText(`${LEFT} BTC`);
+    await expect(btc.locator('[data-col="cost"]')).toHaveText('Enter cost');
 
     // Unless the person enters it: a TEST price of 50000 per BTC for the coins that arrived. The sale then has a cost (0.02
     // at 50000 = $1,000.00) and a result (what the sale paid less that), both labelled customer-entered; the 0.03 still
     // held costs $1,500.00; and the realised total is no longer blank: it is that one result.
     const costSold = (toUnits(SOLD) * toUnits(ENTERED)) / ONE;
     const result = proceeds - costSold;
-    const missingCard = main.getByRole('region', { name: 'Missing cost', exact: true });
+    const missingCard = (await pnlSheet(page, 'lots', 'BTC')).getByRole('region', { name: 'Missing cost', exact: true });
     await missingCard.getByRole('button', { name: 'Enter a cost', exact: true }).click();
     const form = missingCard.getByRole('form', { name: 'Enter a cost for this lot', exact: true });
     await form.getByLabel('Price you paid per BTC, in USD', { exact: true }).fill(ENTERED);
     await form.getByLabel('Where this price comes from', { exact: true }).fill('TEST receipt');
     await form.getByRole('button', { name: 'Save price', exact: true }).click();
     await expect(page.getByTestId('basis-notice')).toHaveText('Price saved. The figures use it, marked customer-entered.');
+    await pnlSheet(page, 'closed');
     await expect(sale.locator('td').nth(1)).toHaveText(usd(proceeds));
     await expect(sale.locator('td').nth(2)).toHaveText(usd(costSold));
     await expect(sale.locator('[data-col="result"]')).toContainText(usd(result, true));
     await expect(sale.locator('[data-col="result"] [data-label="customer-entered"]')).toHaveText('Customer-entered');
-    await expect(btc.locator('[data-col="cost"]')).toHaveText(usd((toUnits(LEFT) * toUnits(ENTERED)) / ONE));
+    await expect(btc.locator('[data-col="cost"]')).toHaveText(cents((toUnits(LEFT) * toUnits(ENTERED)) / ONE));
     await expect(main.locator('[data-figure="realised"]')).toHaveText(usd(result, true));
 
     // Taking the price back, on the lot it was entered for, makes the cost unknown again and the total blank again.
@@ -628,10 +634,11 @@ test(`${J} #6 sells coins that arrived from outside: the lot's cost is unknown u
     await expect(page.getByTestId('basis-notice')).toHaveText('Price removed. That lot’s cost is unknown again.');
     await expect(pricedLot).toHaveCount(0);
     await pnl(page);
+    await pnlSheet(page, 'closed');
     await expect(sale.locator('td').nth(2)).toHaveText('Not known');
     await expect(sale.locator('[data-col="result"]')).toHaveText(`Cost unknown Unknown share: ${SOLD} BTC sold with no cost`);
-    await expect(main.locator('[data-figure="realised"]')).toHaveText('Not known');
-    await expect(btc.locator('[data-col="cost"]')).toHaveText('Not known');
+    await expect(main.locator('[data-figure="realised"]')).toHaveText('Unknown');
+    await expect(btc.locator('[data-col="cost"]')).toHaveText('Enter cost');
 
     // With balances hidden (the eye, the account's own choice) the quantity inside that sentence is masked too, as every
     // figure on the page is. The eye is pressed on Home, where a venue account's wallet stays connected (as
@@ -649,6 +656,7 @@ test(`${J} #6 sells coins that arrived from outside: the lot's cost is unknown u
     await eye('Hide balances');
     try {
       const hidden = await pnl(page);
+      await pnlSheet(page, 'closed');
       await expect(hidden.locator('tr[data-sale]').filter({ hasText: 'BTC' }).first().locator('[data-effect="unknown-share"]')).toHaveText(
         'Unknown share: •••• BTC sold with no cost',
       );
