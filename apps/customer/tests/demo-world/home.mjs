@@ -1,4 +1,4 @@
-import { valueOverTime } from '../real-app/look-fixtures.mjs';
+import { valueOverTime } from './value-over-time.mjs';
 
 const HOUR = 3_600_000;
 const STEP = { '5m': HOUR / 12, '15m': HOUR / 4, '1h': HOUR, '4h': 4 * HOUR, '1d': 24 * HOUR };
