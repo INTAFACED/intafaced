@@ -68,6 +68,7 @@ const read = (over: Record<string, unknown>) => ({
   withdrawals: [],
   conversions: [],
   orders: [],
+  funding: [],
   asOf: '2026-12-01T00:00:00.000Z',
   ...over,
 });

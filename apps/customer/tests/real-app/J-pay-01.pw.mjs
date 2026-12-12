@@ -920,11 +920,22 @@ test(`${J} #8 either person opens the balance page: the partner's balance with i
     await expect(row).toHaveAttribute('data-kind', side.direction === 'out' ? 'transfer_out' : 'transfer_in');
     await expect(row.getByTestId('money-act__status')).toHaveText('Completed');
     await expect(row.getByTestId('money-act__time').locator('time')).toHaveAttribute('datetime', /^\d{4}-\d{2}-\d{2}T/);
-    await expect(row).toContainText(`${side.direction === 'out' ? '−' : '+'}${AMOUNT} USDT`);
+    await expect(row.getByTestId('money-act__amount')).toContainText(
+      `${side.direction === 'out' ? '−' : '+'}${AMOUNT.includes('.') ? AMOUNT : `${AMOUNT}.00`}`,
+    );
     // Its fees, as the bank recorded them with the payment: our published fee and the network fee the partner stated,
     // the same figures the sender's quote gives for this send. The partner records a fee it takes as its own line, and
     // there is none in this account; the ledger posted no fee of ours either, so the person's ledger holds nothing.
-    await expect(row.getByTestId('money-act__fees')).toHaveText(fees);
+    await row.getByTestId('money-act__title').click();
+    const entry = page.getByTestId('money-entry');
+    for (const part of fees.split(' · ')) {
+      const amount = part.match(/^(Fee|Network fee) ([\d.,]+) USDT$/);
+      const cents = amount?.[2].includes('.') ? amount[2].padEnd(amount[2].indexOf('.') + 3, '0') : `${amount?.[2]}.00`;
+      const said = amount
+        ? `${amount[1]}${cents} USDT`
+        : { 'No fee': 'FeeNone', 'No network fee': 'Network feeNone', 'Network fee not known': 'Network feeNot reported' }[part];
+      await expect(entry, part).toContainText(said);
+    }
     await expect(list.locator('[data-testid="money-act"][data-kind="fee"]')).toHaveCount(0);
     expect(await ledgerUsdt(side.who)).toBe('0');
     await signOutBrowser(page.context());

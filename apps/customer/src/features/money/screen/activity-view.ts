@@ -35,6 +35,15 @@ export function tabHref(tab: Tab, asset: string | null = null): string {
   return query ? `/money/activity?${query}` : '/money/activity';
 }
 
+export const VIEWS = ['trades', 'orders', 'sources'] as const;
+export type View = (typeof VIEWS)[number];
+export function viewFromSearch(search: string): View | null {
+  const value = new URLSearchParams(search).get('view');
+  return (VIEWS as readonly string[]).includes(value ?? '') ? (value as View) : null;
+}
+export const viewHref = (view: View, asset: string | null = null): string =>
+  `/money/activity?view=${view}${asset ? `&asset=${encodeURIComponent(asset)}` : ''}`;
+
 export type LedgerEmpty = 'more' | 'asset' | 'tab' | 'all';
 export function ledgerEmpty(tab: LedgerTab, asset: string | null, hasMore: boolean): LedgerEmpty {
   if (hasMore && (tab !== 'all' || asset !== null)) return 'more';

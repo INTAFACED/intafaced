@@ -35,6 +35,7 @@ export { Field, Fields, FIELD_INPUT, TextField, CodeField, TextAreaField, UnitFi
 export { Switch, Tick, TickRow, Choice, ChoiceRow, Mark, Seg } from './components/controls.js';
 export {
   Pick,
+  PickSelect,
   Filters,
   RemoveChip,
   DayLabel,
@@ -46,6 +47,7 @@ export {
   PnlChart,
   type PnlPoint,
 } from './components/money-parts.js';
+export { SearchBox, DayField, KeyedField, SmallIconKey, RowName, LinkKey } from './components/activity-parts.js';
 export { Table, TableMark, type TableColumn, type TableRow } from './components/table.js';
 export { DeadEnd, CardNote, ShortAddress, DoneSoFar } from './components/wayin.js';
 export { Split, type SplitPart } from './components/split.js';

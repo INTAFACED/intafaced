@@ -12,6 +12,7 @@ import { signedOnVenue } from './sources.mjs';
 import { testDeposit, venueForThisFile, venueRecord } from './venue.mjs';
 import { connectedNow } from './venue-wallet-room.mjs';
 import { search } from './header-search.mjs';
+import { activityRows, openAccountLines, openActivityFilters, openTradeLines } from './activity-lines.mjs';
 
 // Cross-screen agreement under the launch model (custody off: money held at the partner and venue, INTAFACED's ledger
 // empty). Guards against any screen falling back to a custodial branch or showing $0 while another shows the live
@@ -183,8 +184,11 @@ test('custody-off agreement (partner-funded TEST $1,000, empty ledger): Home, Mo
 
   // Activity: shows +1,000 USDT deposit and exports live CSV; Trades tab also has live Export CSV.
   await page.goto('/money/activity');
-  const activity = page.getByTestId('activity-by-source');
-  await connectWhenAsked(page, activity);
+  await expect(activityRows(page).and(page.locator('[data-source="partner"]')).first().getByTestId('money-act__amount')).toContainText(
+    '+1,000.00 USDT',
+    { timeout: 30_000 },
+  );
+  const activity = await openAccountLines(page, { connect: false });
   const partnerRow = activity.locator('[data-testid="money-act"][data-source="partner"]').first();
   await expect(partnerRow).toBeVisible({ timeout: 30_000 });
   await expect(partnerRow.getByTestId('money-act__amount')).toContainText('1,000 USDT');
@@ -192,7 +196,7 @@ test('custody-off agreement (partner-funded TEST $1,000, empty ledger): Home, Mo
   expect(csv.name).toMatch(/^intafaced-activity-\d{4}-\d{2}-\d{2}\.csv$/);
   expect(csv.head).toEqual(EXPORT_HEAD);
   expect(csv.rows.some((row) => row[4] === 'USDT' && row[5] === AMOUNT && row.slice(8).every((cell) => cell === ''))).toBe(true);
-  await page.getByRole('tab', { name: 'Trades', exact: true }).click();
+  await openTradeLines(page, '/money/activity');
   const venueTrades = page.getByTestId('money-venue-trades');
   await expect(venueTrades).toBeVisible({ timeout: 30_000 });
   await expect(venueTrades.getByTestId('money-export').getByRole('button', { name: 'Export CSV', exact: true })).toBeVisible();
@@ -309,9 +313,7 @@ test('custody-off agreement (venue-funded TEST $1,000, empty ledger): Home, Mone
     await expect(page.getByText('You have no past orders.', { exact: true })).toHaveCount(0);
 
     // Activity: lists the venue order, exports it as CSV, and its Orders & Trades tabs show the venue panels.
-    await page.goto('/money/activity');
-    const activity = page.getByTestId('activity-by-source');
-    await connectWhenAsked(page, activity);
+    const activity = await openAccountLines(page, { connect: false });
     await expect(activity.locator(`[data-testid="money-act"][data-source="venue"][data-ref="${resting.venueClientOrderId}"]`)).toBeVisible({
       timeout: 30_000,
     });
@@ -319,13 +321,14 @@ test('custody-off agreement (venue-funded TEST $1,000, empty ledger): Home, Mone
     expect(csv.head).toEqual(EXPORT_HEAD);
     expect(csv.rows.some((row) => row[7] === resting.venueClientOrderId)).toBe(true);
 
-    await page.getByRole('tab', { name: 'Orders', exact: true }).click();
+    await page.goto('/money/activity');
+    await (await openActivityFilters(page)).getByRole('link', { name: /^Your orders/ }).click();
     await expect(page.getByTestId('money-venue-orders-full')).toBeVisible({ timeout: 30_000 });
     await expect(page.getByTestId('venue-order-history').locator(`tr[data-client-order-id="${resting.venueClientOrderId}"]`)).toBeVisible({
       timeout: 30_000,
     });
 
-    await page.getByRole('tab', { name: 'Trades', exact: true }).click();
+    await openTradeLines(page, '/money/activity');
     await expect(
       page.getByTestId('money-venue-trades').getByTestId('money-export').getByRole('button', { name: 'Export CSV', exact: true }),
     ).toBeVisible({

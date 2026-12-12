@@ -492,7 +492,7 @@ import { BANK_ACCOUNT_DETAILS_LIST } from './bank-account-details-procedures.js'
 
 import { BANK_ACCOUNTS_FEATURES, BANK_ACCOUNTS_PROFILE } from './bank-accounts-procedures.js';
 
-import { BANK_ACTIVITY_LIST, BANK_ACTIVITY_TAX_EFFECTS, BANK_ACTIVITY_NOTE_SET } from './bank-activity-procedures.js';
+import { BANK_ACTIVITY_LIST, BANK_ACTIVITY_TAX_EFFECTS, BANK_ACTIVITY_NOTES, BANK_ACTIVITY_NOTE_SET } from './bank-activity-procedures.js';
 
 import { BANK_ADD_MONEY_START } from './bank-add-money-2-procedures.js';
 
@@ -3403,7 +3403,12 @@ const part_bank_account_details_procedures: readonly ProcedureRecord[] = [BANK_A
 
 const part_bank_accounts_procedures: readonly ProcedureRecord[] = [BANK_ACCOUNTS_FEATURES, BANK_ACCOUNTS_PROFILE];
 
-const part_bank_activity_procedures: readonly ProcedureRecord[] = [BANK_ACTIVITY_LIST, BANK_ACTIVITY_TAX_EFFECTS, BANK_ACTIVITY_NOTE_SET];
+const part_bank_activity_procedures: readonly ProcedureRecord[] = [
+  BANK_ACTIVITY_LIST,
+  BANK_ACTIVITY_TAX_EFFECTS,
+  BANK_ACTIVITY_NOTES,
+  BANK_ACTIVITY_NOTE_SET,
+];
 
 const part_bank_add_money_2_procedures: readonly ProcedureRecord[] = [BANK_ADD_MONEY_START];
 
