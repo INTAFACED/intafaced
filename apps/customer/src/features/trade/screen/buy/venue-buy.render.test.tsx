@@ -33,13 +33,15 @@ vi.mock('../../../protocol/wallet/use-polled', () => ({
   usePolled: (_load: unknown, key: string) => ({
     data: key.endsWith('venue-pairs')
       ? PAIRS
-      : key.startsWith('trade-sheet-price:')
+      : key.includes('-price:')
         ? { value: { symbol: 'BTC/USDC', bid: '0.999', ask: '1.002' }, slippageCapBps: { known: true, value: '100' } }
-        : key.startsWith('trade-orders:')
-          ? { orders: [] }
-          : key.startsWith('trade-wallet-cash:')
-            ? null
-            : { conversions: [] },
+        : key.includes('-orders:')
+          ? { orders: [], value: [] }
+          : key.includes('-balances:')
+            ? { value: world.balances }
+            : key.startsWith('trade-wallet-cash:')
+              ? null
+              : { conversions: [] },
     failure: null,
     reload: () => undefined,
   }),
