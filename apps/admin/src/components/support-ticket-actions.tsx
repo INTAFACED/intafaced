@@ -3,7 +3,12 @@
 import { useRef, useState } from 'react';
 import { useResource } from '@/lib/hooks/use-resource';
 import type { SupportTicket, SupportTicketEvent } from '@intafaced/contracts';
-import { SUPPORT_SIGNATURE_MAX, supportMacroUnfilled, type SupportMacro } from '@intafaced/contracts/support-macros';
+import {
+  SUPPORT_PUBLIC_NAME_MAX,
+  SUPPORT_SIGNATURE_MAX,
+  supportMacroUnfilled,
+  type SupportMacro,
+} from '@intafaced/contracts/support-macros';
 import type { Part } from '@/lib/part';
 import { fetchMacroApply, fetchMacros, postSupportAction, type ActionReply, type MacroApplyReply } from '@/lib/support/browser';
 import type { SupportMacrosView } from '@/lib/support/types';
@@ -40,6 +45,7 @@ export interface ActionForm {
   readonly escSummary: string;
   readonly escCited: string;
   readonly signatureDraft: string | null;
+  readonly nameDraft: string | null;
 }
 
 export const emptyForm = (ticket: { status: string }): ActionForm => ({
@@ -52,6 +58,7 @@ export const emptyForm = (ticket: { status: string }): ActionForm => ({
   escSummary: '',
   escCited: '',
   signatureDraft: null,
+  nameDraft: null,
 });
 
 function effectiveStatus(ticket: { status: string }, form: ActionForm): string {
@@ -69,11 +76,20 @@ function buildRequest(
   form: ActionForm,
   expectedSequence?: number,
   sent?: number,
-  signature: { readonly signature: string | null; readonly revision: number } = { signature: null, revision: 0 },
+  signature: { readonly signature: string | null; readonly publicName: string | null; readonly revision: number } = {
+    signature: null,
+    publicName: null,
+    revision: 0,
+  },
 ): SupportActionRequest {
   const ticketId = ticket.id;
   if (kind === 'signature')
-    return { action: 'signature_set', signature: (form.signatureDraft ?? '').trim(), expectedRevision: signature.revision };
+    return {
+      action: 'signature_set',
+      signature: (form.signatureDraft ?? signature.signature ?? '').trim(),
+      publicName: (form.nameDraft ?? signature.publicName ?? '').trim() || null,
+      expectedRevision: signature.revision,
+    };
   if (kind === 'reply')
     return {
       action: 'reply',
@@ -145,11 +161,11 @@ function withMacro(body: string, text: string, signature: string | null): string
 
 function signatureOf(
   macros: SupportMacrosView | null | undefined,
-): { ok: true; signature: string | null; revision: number } | { ok: false; why: string } {
+): { ok: true; signature: string | null; publicName: string | null; revision: number } | { ok: false; why: string } {
   if (!macros) return { ok: false, why: 'Reading your signature first.' };
   if (macros.signature.kind !== 'ok')
     return { ok: false, why: 'Your signature could not be read, so the reply cannot be signed. Read it again first.' };
-  return { ok: true, signature: macros.signature.data.signature, revision: macros.signature.data.revision };
+  return { ok: true, ...macros.signature.data };
 }
 
 function Gated({ gate, label, onClick }: { gate: ActionGate; label: string; onClick: () => void }) {
@@ -173,14 +189,15 @@ export function TicketActionsView(p: TicketActionsViewProps) {
   const reply: ActionGate =
     gate.ok && p.trailUnread ? { ok: false, why: p.trailUnread } : gate.ok && !signed.ok ? { ok: false, why: signed.why } : gate;
   const signatureText = (form.signatureDraft ?? (signed.ok ? (signed.signature ?? '') : '')).trim();
+  const nameText = (form.nameDraft ?? (signed.ok ? (signed.publicName ?? '') : '')).trim();
   const signatureGate: ActionGate = p.busy
     ? { ok: false, why: 'A step is already in progress.' }
     : !signed.ok
       ? { ok: false, why: signed.why }
       : signatureText === ''
         ? { ok: false, why: 'Write your signature first.' }
-        : signatureText === signed.signature
-          ? { ok: false, why: 'This is already your signature.' }
+        : signatureText === signed.signature && nameText === (signed.publicName ?? '')
+          ? { ok: false, why: 'This is already your signature and name.' }
           : { ok: true };
   const noteGate = internalNoteGate(form.noteBody, p.busy);
   const unkeyed = p.trailUnread ?? p.notesUnread ?? null;
@@ -296,6 +313,18 @@ export function TicketActionsView(p: TicketActionsViewProps) {
           value={form.signatureDraft ?? (signed.ok ? (signed.signature ?? '') : '')}
           disabled={p.busy || editing || !signed.ok}
           onChange={(e) => p.onField({ signatureDraft: e.target.value })}
+        />
+      </div>
+      <div className="adm-field">
+        <label htmlFor="sd-public-name">The name customers see on your replies (blank: Support)</label>
+        <input
+          id="sd-public-name"
+          className="adm-input"
+          maxLength={SUPPORT_PUBLIC_NAME_MAX}
+          autoComplete="off"
+          value={form.nameDraft ?? (signed.ok ? (signed.publicName ?? '') : '')}
+          disabled={p.busy || editing || !signed.ok}
+          onChange={(e) => p.onField({ nameDraft: e.target.value })}
         />
       </div>
       {p.armed === 'signature' ? (
@@ -592,7 +621,7 @@ export function TicketActions({
               : kind === 'escalate'
                 ? { ...f, escSummary: '', escCited: '' }
                 : kind === 'signature'
-                  ? { ...f, signatureDraft: null }
+                  ? { ...f, signatureDraft: null, nameDraft: null }
                   : { ...f, statusNote: '' },
         );
       }

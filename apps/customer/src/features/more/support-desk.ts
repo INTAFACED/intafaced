@@ -24,7 +24,7 @@ function matchesFilter(status: TicketStatus, filter: StatusFilter): boolean {
   return status === filter;
 }
 
-function newestFirst<T extends { updatedAt: string }>(rows: readonly T[]): T[] {
+export function newestFirst<T extends { updatedAt: string }>(rows: readonly T[]): T[] {
   const time = (row: T) => {
     const at = Date.parse(row.updatedAt);
     return Number.isNaN(at) ? -Infinity : at;
@@ -88,7 +88,7 @@ export function requestActionStates(status: TicketStatus, rated: boolean): Recor
 }
 export type RequestActionId = 'close' | 'rate' | 'attach';
 
-export const RATING_SCORES = [5, 4, 3, 2, 1] as const;
+export const RATING_SCORES = [1, 2, 3, 4, 5] as const;
 export const RATING_NOTE_MAX = 500;
 
 export const KB_CATEGORIES = ['all', 'account', 'security', 'trading', 'money', 'general'] as const;

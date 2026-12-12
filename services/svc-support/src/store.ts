@@ -192,6 +192,7 @@ export interface SupportStore {
     ticketId: string;
     clientRequestId: string;
     storeKey: string;
+    name?: string;
     contentType: string;
     byteLength: number;
     maxCount: number;
@@ -288,6 +289,7 @@ export type AttachmentMeta = {
   id: string;
   ticketId: string;
   ownerId: string;
+  name: string | null;
   contentType: string;
   byteLength: number;
   storeKey: string;
@@ -1533,6 +1535,7 @@ export class MemorySupportStore implements SupportStore {
     ticketId: string;
     clientRequestId: string;
     storeKey: string;
+    name?: string;
     contentType: string;
     byteLength: number;
     maxCount: number;
@@ -1555,6 +1558,7 @@ export class MemorySupportStore implements SupportStore {
       id: input.id,
       ticketId: input.ticketId,
       ownerId: input.userId,
+      name: input.name ?? null,
       contentType: input.contentType,
       byteLength: input.byteLength,
       storeKey: input.storeKey,
@@ -2982,6 +2986,7 @@ export class PostgresSupportStore implements SupportStore {
     ticketId: string;
     clientRequestId: string;
     storeKey: string;
+    name?: string;
     contentType: string;
     byteLength: number;
     maxCount: number;
@@ -3004,7 +3009,7 @@ export class PostgresSupportStore implements SupportStore {
       if (prior[0]) {
         const [live] = PgAttachment.array().parse(
           await tx`
-          SELECT id, ticket_id, owner_id, content_type, byte_length, store_key, scan_state, uploaded_by, created_at
+          SELECT id, ticket_id, owner_id, file_name, content_type, byte_length, store_key, scan_state, uploaded_by, created_at
           FROM support.ticket_attachments WHERE id = ${prior[0].result.attachment.id}
         `,
         );
@@ -3022,19 +3027,20 @@ export class PostgresSupportStore implements SupportStore {
 
       const rows = PgAttachment.array().parse(
         await tx`
-        INSERT INTO support.ticket_attachments (id, ticket_id, owner_id, client_request_id, store_key, content_type, byte_length, scan_state, uploaded_by)
+        INSERT INTO support.ticket_attachments (id, ticket_id, owner_id, client_request_id, store_key, file_name, content_type, byte_length, scan_state, uploaded_by)
         VALUES (
           ${input.id},
           ${input.ticketId},
           ${input.userId},
           ${input.clientRequestId},
           ${input.storeKey},
+          ${input.name ?? null},
           ${input.contentType},
           ${input.byteLength},
           'scanning',
           ${input.operatorId ?? null}
         )
-        RETURNING id, ticket_id, owner_id, content_type, byte_length, store_key, scan_state, uploaded_by, created_at
+        RETURNING id, ticket_id, owner_id, file_name, content_type, byte_length, store_key, scan_state, uploaded_by, created_at
       `,
       );
       const attachment = attachmentFromPg(rows[0]!);
@@ -3049,7 +3055,7 @@ export class PostgresSupportStore implements SupportStore {
   async readAttachment(input: { userId: string; attachmentId: string; asOperator: boolean }): Promise<ReadAttachmentResult> {
     const rows = PgAttachmentWithAssignee.array().parse(
       await this.sql`
-      SELECT a.id, a.ticket_id, a.owner_id, a.content_type, a.byte_length, a.store_key, a.scan_state, a.uploaded_by, a.created_at, t.assignee_id
+      SELECT a.id, a.ticket_id, a.owner_id, a.file_name, a.content_type, a.byte_length, a.store_key, a.scan_state, a.uploaded_by, a.created_at, t.assignee_id
       FROM support.ticket_attachments AS a
       JOIN support.tickets AS t ON t.id = a.ticket_id
       WHERE a.id = ${input.attachmentId}
@@ -3070,7 +3076,7 @@ export class PostgresSupportStore implements SupportStore {
     `;
     const rows = PgAttachment.array().parse(
       await this.sql`
-      SELECT id, ticket_id, owner_id, content_type, byte_length, store_key, scan_state, uploaded_by, created_at
+      SELECT id, ticket_id, owner_id, file_name, content_type, byte_length, store_key, scan_state, uploaded_by, created_at
       FROM support.ticket_attachments WHERE id = ${input.attachmentId}
     `,
     );
@@ -3080,7 +3086,7 @@ export class PostgresSupportStore implements SupportStore {
   async listAttachmentsFor(ticketId: string, limit: number): Promise<AttachmentMeta[]> {
     const rows = PgAttachment.array().parse(
       await this.sql`
-      SELECT id, ticket_id, owner_id, content_type, byte_length, store_key, scan_state, uploaded_by, created_at
+      SELECT id, ticket_id, owner_id, file_name, content_type, byte_length, store_key, scan_state, uploaded_by, created_at
       FROM support.ticket_attachments WHERE ticket_id = ${ticketId}
       ORDER BY created_at, id LIMIT ${limit}
     `,
@@ -3091,7 +3097,7 @@ export class PostgresSupportStore implements SupportStore {
   async listScanningAttachments(limit: number): Promise<AttachmentMeta[]> {
     const rows = PgAttachment.array().parse(
       await this.sql`
-      SELECT id, ticket_id, owner_id, content_type, byte_length, store_key, scan_state, uploaded_by, created_at
+      SELECT id, ticket_id, owner_id, file_name, content_type, byte_length, store_key, scan_state, uploaded_by, created_at
       FROM support.ticket_attachments WHERE scan_state = 'scanning'
       ORDER BY created_at, id LIMIT ${limit}
     `,
@@ -3281,6 +3287,7 @@ const PgAttachment = z.object({
   id: z.string(),
   ticket_id: z.string(),
   owner_id: z.string(),
+  file_name: z.string().nullable(),
   content_type: z.string(),
   byte_length: z.number(),
   store_key: z.string(),
@@ -3296,6 +3303,7 @@ function attachmentFromPg(row: PgAttachment): AttachmentMeta {
     id: row.id,
     ticketId: row.ticket_id,
     ownerId: row.owner_id,
+    name: row.file_name,
     contentType: row.content_type,
     byteLength: Number(row.byte_length),
     storeKey: row.store_key,

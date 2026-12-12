@@ -34,6 +34,7 @@ import {
   rank,
   sessions,
 } from '../../src/features/account/screen/account.fixtures.mjs';
+import { supportCalls } from '../../src/features/more/support.fixtures.mjs';
 
 /** Rooms a signed-in person never sees as themselves (they redirect or sign in), so they render signed out. */
 export const SIGNED_OUT = ['/', '/login', '/register', '/reg', '/cannot-sign-in', '/recover-account', '/confirm-email'];
@@ -63,6 +64,7 @@ const TEST_OWN_AGENTS = [
 ];
 
 export const TRPC = {
+  ...supportCalls,
   // identity
   'identity:kyc.status': () => kyc('basic', [kycRecord()]),
   'identity:webauthn.list': () => passkeys(),

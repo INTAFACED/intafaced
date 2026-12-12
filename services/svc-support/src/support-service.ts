@@ -1878,6 +1878,7 @@ export class SupportService implements SupportContract {
     userId: string;
     ticketId: string;
     clientRequestId: string;
+    name?: string;
     contentType: string;
     bodyBase64: string;
   }): Promise<AttachmentMeta> {
@@ -1888,6 +1889,7 @@ export class SupportService implements SupportContract {
     operatorId: string;
     ticketId: string;
     clientRequestId: string;
+    name?: string;
     contentType: string;
     bodyBase64: string;
   }): Promise<AttachmentMeta> {
@@ -1901,6 +1903,7 @@ export class SupportService implements SupportContract {
     userId: string;
     ticketId: string;
     clientRequestId: string;
+    name?: string;
     contentType: string;
     bodyBase64: string;
     operatorId?: string;
@@ -1949,6 +1952,7 @@ export class SupportService implements SupportContract {
         ticketId: input.ticketId,
         clientRequestId: input.clientRequestId,
         storeKey,
+        ...(input.name === undefined ? {} : { name: input.name }),
         contentType: input.contentType,
         byteLength: bytes.byteLength,
         maxCount: desk.maxCount,

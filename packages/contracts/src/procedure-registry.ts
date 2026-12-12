@@ -2560,6 +2560,8 @@ import {
   SUPPORT_KB_FEEDBACK,
   SUPPORT_KB_RELATED,
   SUPPORT_MY_TICKET_PROPERTIES,
+  SUPPORT_MY_LINKED_RECORDS,
+  SUPPORT_REQUEST_TEAM,
   SUPPORT_REQUEST_FORMS,
 } from './support-customer-procedures.js';
 
@@ -2656,6 +2658,7 @@ import {
   SUPPORT_WITHDRAWAL_DESTINATIONS_READ,
   SUPPORT_VENUE_WITHDRAWALS_READ,
   SUPPORT_VENUE_LINKS_READ,
+  SUPPORT_LINKED_RECORDS_READ,
 } from './support-read-grants.js';
 
 import {
@@ -5578,6 +5581,8 @@ const part_support_customer_procedures: readonly ProcedureRecord[] = [
   SUPPORT_KB_FEEDBACK,
   SUPPORT_KB_RELATED,
   SUPPORT_MY_TICKET_PROPERTIES,
+  SUPPORT_MY_LINKED_RECORDS,
+  SUPPORT_REQUEST_TEAM,
   SUPPORT_REQUEST_FORMS,
 ];
 
@@ -5674,6 +5679,7 @@ const part_support_read_grants: readonly ProcedureRecord[] = [
   SUPPORT_WITHDRAWAL_DESTINATIONS_READ,
   SUPPORT_VENUE_WITHDRAWALS_READ,
   SUPPORT_VENUE_LINKS_READ,
+  SUPPORT_LINKED_RECORDS_READ,
 ];
 
 const part_support_safety_procedures: readonly ProcedureRecord[] = [

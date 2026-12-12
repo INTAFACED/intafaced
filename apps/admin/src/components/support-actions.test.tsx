@@ -37,7 +37,7 @@ const macrosView = (signature: string | null, revision = signature === null ? 0 
       },
     ],
   },
-  signature: { kind: 'ok', data: { signature, revision } },
+  signature: { kind: 'ok', data: { signature, publicName: null, revision } },
 });
 const base = (over: Partial<TicketActionsViewProps> = {}): TicketActionsViewProps => ({
   ticket: open,

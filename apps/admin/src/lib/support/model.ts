@@ -1,4 +1,4 @@
-import { SUPPORT_SIGNATURE_MAX } from '@intafaced/contracts/support-macros';
+import { SUPPORT_PUBLIC_NAME_MAX, SUPPORT_SIGNATURE_MAX } from '@intafaced/contracts/support-macros';
 import type { SupportKbAudience } from '@intafaced/contracts';
 import { KB_AUDIENCES } from './audience';
 import type { BulkChange } from './bulk';
@@ -270,7 +270,7 @@ export type SupportActionRequest =
       readonly reason: string;
     }
   | { readonly action: 'kb_unpublish'; readonly id: string; readonly baseRevision: number }
-  | { readonly action: 'signature_set'; readonly signature: string; readonly expectedRevision: number }
+  | { readonly action: 'signature_set'; readonly signature: string; readonly publicName: string | null; readonly expectedRevision: number }
   | { readonly action: 'kb_audience'; readonly id: string; readonly baseRevision: number; readonly audience: SupportKbAudience };
 
 const isText = (v: unknown, max: number): v is string => typeof v === 'string' && v.trim() !== '' && v.length <= max;
@@ -441,8 +441,16 @@ export function readActionRequest(raw: Record<string, unknown>): SupportActionRe
         ? { action: 'kb_audience', id: raw.id.trim(), baseRevision: raw.baseRevision, audience: raw.audience as SupportKbAudience }
         : null;
     case 'signature_set':
-      return Object.keys(raw).length === 3 && isText(raw.signature, SUPPORT_SIGNATURE_MAX) && isSequence(raw.expectedRevision)
-        ? { action: 'signature_set', signature: raw.signature.trim(), expectedRevision: raw.expectedRevision }
+      return Object.keys(raw).length === 4 &&
+        isText(raw.signature, SUPPORT_SIGNATURE_MAX) &&
+        (raw.publicName === null || isText(raw.publicName, SUPPORT_PUBLIC_NAME_MAX)) &&
+        isSequence(raw.expectedRevision)
+        ? {
+            action: 'signature_set',
+            signature: raw.signature.trim(),
+            publicName: raw.publicName === null ? null : raw.publicName.trim(),
+            expectedRevision: raw.expectedRevision,
+          }
         : null;
     default:
       return null;

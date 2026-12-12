@@ -28,12 +28,21 @@ export function Col({
   return <div className={cls}>{children}</div>;
 }
 
-export function PageHead({ title, words, aside, lede }: { title: ReactNode; words?: ReactNode; aside?: ReactNode; lede?: ReactNode }) {
+function usePhoneTitle(title: ReactNode) {
   const toBar = useContext(PhoneTitle);
   useLayoutEffect(() => {
     toBar?.(title);
     return () => toBar?.(undefined);
   }, [toBar, title]);
+}
+
+export function RoomTitle({ title }: { title: string }) {
+  usePhoneTitle(title);
+  return null;
+}
+
+export function PageHead({ title, words, aside, lede }: { title: ReactNode; words?: ReactNode; aside?: ReactNode; lede?: ReactNode }) {
+  usePhoneTitle(title);
   return (
     <>
       <div className="app-c12 app-pagehead app-only-l">

@@ -42,7 +42,14 @@ import { SupportService } from './support-service.js';
 import { PostgresSupportStore } from './store.js';
 import { createSupportRouter } from './router.js';
 import { SqlCheckBook, VerificationChecks } from './verification-checks.js';
-import { createReadOwners, createVenueLinksClient, createVenueWithdrawalsClient, ReadGrants, SqlReadGrantBook } from './read-grants.js';
+import {
+  createReadOwners,
+  createLinkedRecordsClient,
+  createVenueLinksClient,
+  createVenueWithdrawalsClient,
+  ReadGrants,
+  SqlReadGrantBook,
+} from './read-grants.js';
 import { SafetyCases, SqlSafetyBook } from './safety-cases.js';
 import { createTicketKbLoopObserver } from './ticket-kb-loop-observation.js';
 import { registerProcessHooks, startTelemetry } from '@intafaced/telemetry';
@@ -265,6 +272,9 @@ const links = new TicketLinks(
   env.LEDGER_CUSTODY_LAYER === 'off' ? (venueWithdrawals ?? (async () => null)) : null,
   env.LEDGER_CUSTODY_LAYER === 'off'
     ? (createVenueLinksClient({ tradeUrl: env.TRADE_URL, internalSecret: env.INTERNAL_SERVICE_SECRET, s2s: s2sKey }) ?? (async () => null))
+    : null,
+  env.LEDGER_CUSTODY_LAYER === 'off'
+    ? createLinkedRecordsClient({ tradeUrl: env.TRADE_URL, internalSecret: env.INTERNAL_SERVICE_SECRET, s2s: s2sKey })
     : null,
 );
 support.useRecoveryLinks(() => links.recoveryTickets());
