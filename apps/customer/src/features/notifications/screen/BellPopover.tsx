@@ -33,11 +33,7 @@ export function BellPopover({ path, icon = <Bell size={18} aria-hidden="true" />
         aria-label={unread ? copy.t('Notifications, {count} unread', { count: shown ?? 0 }) : copy.t('Notifications')}
       >
         {icon}
-        {unread ? (
-          <span data-testid="tb-badge" className="tb-badge">
-            {shown}
-          </span>
-        ) : null}
+        {unread ? <span data-testid="tb-badge" className="tb-badge" aria-hidden="true" /> : null}
       </PopoverTrigger>
       <PopoverContent
         side="bottom"
@@ -48,13 +44,23 @@ export function BellPopover({ path, icon = <Bell size={18} aria-hidden="true" />
         className="nf-pop w-[400px] max-w-[calc(100vw-16px)] p-0"
         initialFocus={inner}
       >
-        <BellContent unread={unread ?? 0} onClose={() => setOpen(false)} innerRef={inner} />
+        <BellContent unread={unread ?? 0} shown={shown} onClose={() => setOpen(false)} innerRef={inner} />
       </PopoverContent>
     </Popover>
   );
 }
 
-function BellContent({ unread, onClose, innerRef }: { unread: number; onClose: () => void; innerRef: RefObject<HTMLDivElement | null> }) {
+function BellContent({
+  unread,
+  shown,
+  onClose,
+  innerRef,
+}: {
+  unread: number;
+  shown: string | number | null;
+  onClose: () => void;
+  innerRef: RefObject<HTMLDivElement | null>;
+}) {
   const copy = notifyCopy.useCopy();
   const { inbox, state, markets } = useInboxView({ limit: POPOVER_ITEMS, unreadOnly: false });
   const anyUnread = state.status === 'ready' ? state.items.some((item) => !item.readAt) : unread > 0;
@@ -65,6 +71,11 @@ function BellContent({ unread, onClose, innerRef }: { unread: number; onClose: (
         <PopoverTitle data-testid="nf-pop__title" className="nf-pop__title">
           {copy.t('Notifications')}
         </PopoverTitle>
+        {unread && shown ? (
+          <span data-testid="nf-pop__count" className="nf-pop__count">
+            {copy.t('{count} new', { count: shown })}
+          </span>
+        ) : null}
         <Button tone="quiet" size="sm" disabled={!anyUnread || state.status !== 'ready'} onClick={() => void inbox.readAll()}>
           {copy.t('Mark all as read')}
         </Button>

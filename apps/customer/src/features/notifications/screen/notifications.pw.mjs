@@ -133,6 +133,12 @@ const title = (page) => page.getByRole('heading', { level: 1 });
 const ghosts = (locator) => locator.locator('[data-kind="loading"] .lt-ghost-item');
 const bell = (page) => page.getByTestId('tb-bell');
 const popup = (page) => page.getByTestId('nf-pop');
+/** The bell's count: in its spoken name, beside the drawn dot, which holds no figure. */
+const unreadIs = async (page, count) => {
+  await expect(bell(page)).toHaveAttribute('aria-label', `Notifications, ${count} unread`);
+  await expect(bell(page).getByTestId('tb-badge')).toBeVisible();
+  await expect(bell(page)).toHaveText('');
+};
 const shoot = (page, name) => page.screenshot({ path: join(shots, `${name}.png`) });
 const sizes = [
   { width: 1440, height: 900 },
@@ -162,8 +168,7 @@ test('bell: count, popover layout, words, and a click opens the trade in Activit
   const errors = watch(page);
   const api = await mock(page);
   await page.goto('/home');
-  await expect(bell(page)).toHaveAttribute('aria-label', 'Notifications, 3 unread');
-  await expect(bell(page).getByTestId('tb-badge')).toHaveText('3');
+  await unreadIs(page, 3);
   expect(api.calls('notify.unreadCount').length).toBe(1);
   expect(api.calls('notify.list').length).toBe(0);
 
@@ -172,6 +177,7 @@ test('bell: count, popover layout, words, and a click opens the trade in Activit
   await expect(page.getByTestId('nf-row').first()).toBeVisible();
   expect((await size(popup(page))).width).toBe(400);
   await expect(page.getByTestId('nf-pop__title')).toHaveText('Notifications');
+  await expect(page.getByTestId('nf-pop__count')).toHaveText('3 new');
   await expect(page.getByRole('button', { name: 'Mark all as read' })).toBeEnabled();
   expect(await page.getByTestId('nf-row').count()).toBe(8);
   expect(api.calls('notify.list')[0].input).toEqual({ limit: 8 });
@@ -196,7 +202,7 @@ test('bell: count, popover layout, words, and a click opens the trade in Activit
   await expect(popup(page)).toHaveCount(0);
   await expect.poll(() => api.calls('notify.markRead').length).toBe(1);
   expect(api.calls('notify.markRead')[0].input.ids).toHaveLength(1);
-  await expect(bell(page).getByTestId('tb-badge')).toHaveText('2');
+  await unreadIs(page, 2);
   expect(errors).toEqual([]);
 });
 
@@ -301,13 +307,13 @@ test('bell: the count is read again every 60 seconds and when the page changes',
   const api = await mock(page);
   await page.clock.install();
   await page.goto('/home');
-  await expect(bell(page).getByTestId('tb-badge')).toHaveText('3');
+  await unreadIs(page, 3);
   const before = api.calls('notify.unreadCount').length;
   api.state.items.unshift(fill(50, 0));
   await page.clock.runFor(45_000);
   expect(api.calls('notify.unreadCount').length).toBe(before);
   await page.clock.runFor(15_000);
-  await expect(bell(page).getByTestId('tb-badge')).toHaveText('4');
+  await unreadIs(page, 4);
   expect(api.calls('notify.unreadCount').length).toBe(before + 1);
 });
 

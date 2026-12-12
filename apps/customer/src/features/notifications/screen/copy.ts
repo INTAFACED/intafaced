@@ -7,6 +7,7 @@ export const notifyCopy = defineCopy('notifications', {
   'Notifications, {count} unread': 'Notifications, {count} unread',
   'Mark all as read': 'Mark all as read',
   'See all': 'See all',
+  '{count} new': '{count} new',
   All: 'All',
   Unread: 'Unread',
   TEST: 'TEST',

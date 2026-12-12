@@ -43,6 +43,11 @@
     letter-spacing: var(--lit-type-heading-tracking);
     color: var(--lit-text-1);
   }
+  .nf-pop__count {
+    margin-inline-end: auto;
+    font: var(--lit-type-label-weight) var(--lit-type-label-size) / var(--lit-type-label-line) var(--lit-font-ui);
+    color: var(--lit-text-2);
+  }
   .nf-pop__body {
     max-block-size: min(36rem, calc(100vh - 10.625rem));
     overflow-y: auto;
