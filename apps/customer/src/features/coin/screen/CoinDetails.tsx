@@ -78,11 +78,6 @@ export function holdingOf(portfolio: Loadable<PortfolioSummary>, asset: string):
   return 'unknown';
 }
 
-/**
- * The coin's details, one tap from the page (the About panel's "Details"): what the drawing leaves off the page but a
- * person or a proven step still needs. Your balance, market cap, its networks with contracts and links, and the
- * recurring buy (J-copy-bots-otc-16).
- */
 export function CoinDetails({
   asset,
   name,

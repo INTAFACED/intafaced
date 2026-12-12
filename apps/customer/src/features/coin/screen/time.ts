@@ -4,30 +4,6 @@ import { dateTimeFormatter } from '@intafaced/i18n/display';
 
 export type Zone = Preferences['timeZone'];
 
-export function updatedAt(at: number, zone: Zone, language = 'en-GB'): string {
-  const timeZone = zoneName(zone);
-  const parts = dateTimeFormatter(
-    {
-      day: 'numeric',
-      month: 'short',
-      year: 'numeric',
-      hour: '2-digit',
-      minute: '2-digit',
-      hour12: false,
-      timeZone,
-      timeZoneName: 'shortOffset',
-    },
-    language,
-  ).formatToParts(at);
-  const part = (type: string) => parts.find((p) => p.type === type)?.value ?? '';
-  const offset =
-    part('timeZoneName')
-      .replace('GMT', 'UTC')
-      .replace('−', '-')
-      .replace(/^UTC[+-]0$/, 'UTC') || 'UTC';
-  return `${part('day')} ${part('month')} ${part('year')}, ${part('hour')}:${part('minute')} (${offset})`;
-}
-
 export function dayAndTime(at: number, zone: Zone, language = 'en-GB'): string {
   const parts = dateTimeFormatter(
     {

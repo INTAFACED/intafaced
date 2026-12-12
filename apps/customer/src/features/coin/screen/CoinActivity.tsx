@@ -8,7 +8,6 @@ import type { Resource } from '../../../shared/resource';
 
 const SHOWN = 5;
 
-/** "Your Bitcoin activity", as drawn: the person's newest fills of this coin on the venue, each with its fee or result. */
 export function CoinActivity({ asset, name, account }: { asset: string; name: string; account: Resource<CoinAccount> }) {
   const { t } = coinCopy.useCopy();
   const all = `/money/activity?asset=${encodeURIComponent(asset)}`;

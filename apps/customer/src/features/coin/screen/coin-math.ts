@@ -43,7 +43,6 @@ export function tickerMove(ticker: TickerRow | null): Move | null {
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
-/** The highest high and lowest low of the candles that opened in the 24 hours before `nowMs`; null with none. */
 export function dayHighLow(candles: readonly Candle[], nowMs: number): { high: Decimal; low: Decimal } | null {
   let high: { at: bigint; text: Decimal } | null = null;
   let low: { at: bigint; text: Decimal } | null = null;

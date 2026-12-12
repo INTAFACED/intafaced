@@ -28,7 +28,6 @@ const absOf = (value: string | null): string | null => {
   return parsed === null ? null : str(parsed < 0n ? -parsed : parsed);
 };
 
-/** The one hero figure: the price to its places, cents in grey, the market's quote after it (as drawn: 46,923.00 USDC). */
 function Price({ value, unit, testId = 'price' }: { value: string | null; unit: string; testId?: string }) {
   if (value === null)
     return (
@@ -95,7 +94,6 @@ function rove(event: KeyboardEvent<HTMLDivElement>) {
   buttons[next]?.focus();
 }
 
-/** The coin's head: its mark, its name and the market the page prices (BTC-PERP, perpetual). The h1 says "Bitcoin price". */
 export function CoinHead({ asset, name, market }: { asset: string; name: string | null; market: ReactNode }) {
   const { t } = coinCopy.useCopy();
   return (
@@ -215,11 +213,6 @@ export function PriceCard({
   );
 }
 
-/**
- * The day in one strip: 24 h high, low and volume. The venue's ticker gives them where it publishes them; where it leaves
- * the high or low out, they are read from the same day's 5-minute candles the chart draws. The volume is the traded value in
- * the market's quote, never a coin count; where no venue publishes it, it reads "—".
- */
 function DayFigures({ ticker, day, quote }: { ticker: TickerRow | null; day: Loadable<Candle[]>; quote: string }) {
   const { t } = coinCopy.useCopy();
   const fromCandles = day.status === 'ready' ? dayHighLow(day.data, Date.now()) : null;

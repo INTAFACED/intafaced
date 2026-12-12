@@ -3,8 +3,7 @@ import { authoredRefusal, type ApiResult } from '../../../shared/api';
 import { useResource, type Resource } from '../../../shared/resource';
 import { marketCoin, tradingAccounts, useSession, venueApi } from './deps';
 
-/** How far back the page reads the person's own fills of this coin: the panel shows the newest few, "All" the rest. */
-export const ACTIVITY_DAYS = 90;
+const ACTIVITY_DAYS = 90;
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 export interface CoinAccount {
@@ -13,10 +12,6 @@ export interface CoinAccount {
   fills: VenueFill[];
 }
 
-/**
- * The person's own trading in this coin, as the venue records it for each of their wallets: open positions and fills.
- * One failed wallet fails the read, so a position is never left out without saying so.
- */
 export function useCoinAccount(asset: string): Resource<CoinAccount> | null {
   const { api, userId } = useSession();
   const { resource } = useResource(async (signal): Promise<ApiResult<CoinAccount>> => {

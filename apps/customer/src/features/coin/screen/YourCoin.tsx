@@ -9,11 +9,6 @@ import type { Resource } from '../../../shared/resource';
 const trendOf = (value: string | null) =>
   value === null ? '' : value.startsWith('-') || value.startsWith('−') ? ' app-down' : /[1-9]/.test(value) ? ' app-gain' : '';
 
-/**
- * "Your position", as drawn: an open perpetual position on the venue first (its side and leverage by the title, its result
- * and value, then size and entry). With none and coins held, the holding and the lot book's cost and result. Else one line
- * saying there is none.
- */
 export function YourPosition({ asset, account, holding }: { asset: string; account: Resource<CoinAccount>; holding: Holding | null }) {
   const { t } = coinCopy.useCopy();
   const position = account.status === 'ready' ? (account.data.positions[0] ?? null) : null;

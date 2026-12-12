@@ -177,8 +177,7 @@ export const venueChartCandles = ({ symbol, timeframe, limit }) => {
   return { venueId: 'test-venue', asOf: new Date().toISOString(), test: true, depth: count, value };
 };
 
-/** The TEST person's trading wallet, as protocol's venueWallet.status reads it. */
-export const TRADING_OWNER = '0x00000000000000000000000000000000000000a1';
+const TRADING_OWNER = '0x00000000000000000000000000000000000000a1';
 export const venueWallets = (
   connections = [
     { address: TRADING_OWNER, chainId: 84532, connectedAt: AS_OF, expiresAt: '2027-01-04T00:00:00.000Z', status: 'live', holdsKey: false },
@@ -186,7 +185,6 @@ export const venueWallets = (
 ) => ({
   connections,
 });
-/** An open TEST long of 0.15 BTC-PERP at 5×, entered at 90,000.00, marked at the ticker's 91,234. */
 export const venuePositions = (
   positions = [
     {
@@ -203,7 +201,6 @@ export const venuePositions = (
     },
   ],
 ) => ({ venueId: 'test-venue', asOf: AS_OF, value: positions });
-/** Two TEST fills: the long's opening buy, then a small sell of ETH that is not this page's coin. */
 export const venueFills = (now = Date.now()) => ({
   venueId: 'test-venue',
   asOf: AS_OF,

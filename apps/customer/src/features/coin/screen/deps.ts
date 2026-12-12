@@ -7,7 +7,6 @@ export {
   splitNumber,
   refusalCopy,
   useDataEnv,
-  useFavorites,
   everyMarket,
   useMarketCatalogue,
   usePortfolio,

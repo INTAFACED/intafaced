@@ -17,7 +17,6 @@ export function useRangeCandles(
   return { candles: thin ? { status: 'loading' } : loaded, interval: spec.interval, limit: spec.limit };
 }
 
-/** The past day's 5-minute candles: the chart's own 1D read, so on 1D it is one request, not two. */
 export function useDayCandles(symbol: string): Loadable<Candle[]> {
   const day = candleLadder('1D')[0]!;
   return useChartCandles(symbol, day.interval, day.limit);

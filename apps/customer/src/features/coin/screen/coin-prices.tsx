@@ -26,11 +26,6 @@ export function CoinPrices({ venue, children }: { venue: Prices | null; children
 
 const VENUE_TICKERS = 'venue-tickers';
 
-/**
- * One market's price out of the venue's prices. A read with no prices at all is a failed read, not a venue without
- * markets: the venue lists its markets in another read, so a market it lists and an empty price list together mean the
- * prices did not come (#15391: the phone said "No market for BTC" while the laptop showed its price).
- */
 function venueTickerOf(prices: Prices, symbol: string, retry: () => void): Loadable<TickerRow> {
   if (prices.status === 'empty') return { status: 'error', retry };
   if (prices.status !== 'ready') return prices as Loadable<never>;
@@ -60,7 +55,6 @@ export function useVenueTickerStates(symbols: readonly string[]): Readonly<Recor
   }, [venue, key, env]);
 }
 
-/** The venue's chart markets, read before the hero draws; while read or failed, the hero keeps the coin's head over its state. */
 export function VenueChartScope({ head, children }: { head: ReactNode; children: ReactNode }) {
   const { t } = coinCopy.useCopy();
   const read = useVenueChartMarkets();

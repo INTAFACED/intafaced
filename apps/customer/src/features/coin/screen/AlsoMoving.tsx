@@ -5,10 +5,6 @@ import { computeMovers, dec, marketName, num, type Loadable, type MarketRow, typ
 
 const SHOWN = 3;
 
-/**
- * "Also moving": the other coins that moved most in the past 24 hours, by the same prices the page reads, the biggest move
- * first whichever its direction. A coin is listed once, by its first market as Home lists it.
- */
 export function AlsoMoving({
   asset,
   markets,

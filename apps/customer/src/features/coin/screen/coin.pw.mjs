@@ -96,7 +96,6 @@ test('loaded, 1440x900: the drawn page: the hero with its keys, the day and the 
   await open(page);
   await ready(page);
 
-  // The coin's head is in the hero: no coin bar, no star, no Overview / About tabs.
   await expect(page.getByTestId('coin-head').getByTestId('coin-name')).toHaveText('Bitcoin');
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Bitcoin price');
   await expect(page.getByTestId('pair')).toHaveText('BTC/USDT, spot');
@@ -121,7 +120,6 @@ test('loaded, 1440x900: the drawn page: the hero with its keys, the day and the 
   const side = await texts(page.locator('.coin-side > section h2'));
   expect(side).toEqual(['Your positionLong 5x', 'About Bitcoin', 'Also moving']);
 
-  // The price: one hero size, two decimals, the quote after it.
   await expectPrice(page, '67,812.40 USDT');
   const heroType = await page.getByTestId('price').evaluate((node) => {
     const probe = document.createElement('span');
@@ -137,7 +135,6 @@ test('loaded, 1440x900: the drawn page: the hero with its keys, the day and the 
   await expect(page.getByTestId('change')).toContainText('1,812.40 (2.75%)');
   await expect(page.getByTestId('change')).toContainText('past 24 h');
   await expect(page.getByTestId('change').locator('[data-arrow="up"]')).toHaveCount(1);
-  // None of the old lines: no "Last trade price" label over it, no "Last updated" under the chart.
   await expect(page.getByTestId('coin-price-card')).not.toContainText(/Last trade price|Mark price|Last updated/);
   expect(await page.getByTestId('updated').count()).toBe(0);
 
@@ -147,13 +144,11 @@ test('loaded, 1440x900: the drawn page: the hero with its keys, the day and the 
     Math.round(await tokenPx(page, '--app-chart-h-l')),
   );
 
-  // The keys, as drawn: Buy or sell to the trade sheet for this coin, Trade on the desk to its market.
   await expect(page.getByTestId('buy-button')).toHaveText('Buy or sell');
   await expect(page.getByTestId('buy-button')).toHaveAttribute('href', '/trade/buy?asset=BTC');
   await expect(page.getByTestId('trade-button')).toHaveText('Trade on the desk');
   await expect(page.getByTestId('trade-button')).toHaveAttribute('href', '/trade/spot/BTC-USDT');
 
-  // The day in one strip in the hero, above the chart: high, low and the traded value in the quote.
   const strip = page.getByTestId('coin-price-card').getByTestId('coin-stats');
   expect(await texts(strip.locator('dt'))).toEqual(['24 h high', '24 h low', '24 h volume']);
   await expect(page.getByTestId('stat-high')).toHaveText('68,100.50');
@@ -161,7 +156,6 @@ test('loaded, 1440x900: the drawn page: the hero with its keys, the day and the 
   await expect(page.getByTestId('stat-volume')).toHaveText('83.71 m USDT');
   expect((await box(strip.locator('dl'))).y).toBeLessThan((await box(page.getByTestId('chart-area'))).y);
 
-  // Your position: the open TEST long on the venue.
   const position = page.getByTestId('your-coin');
   await expect(position.getByTestId('coin-h2')).toHaveText('Your positionLong 5x');
   await expect(position).toContainText('Unrealised P&L');
@@ -171,15 +165,12 @@ test('loaded, 1440x900: the drawn page: the hero with its keys, the day and the 
   await expect(position.locator('[data-figure="entry"]')).toHaveText('90,000.00');
 
   await expect(page.locator('#coin-about h2')).toHaveText('About Bitcoin');
-  // One paragraph on the page, as drawn; the rest one tap away in the details.
   expect(await page.locator('#coin-about p').count()).toBe(1);
 
-  // Also moving: other coins, biggest move first, never this one.
   const movers = page.getByTestId('coin-movers').locator('[data-row="mover"]');
   await expect(movers.first()).toBeVisible();
   expect((await texts(movers)).some((row) => /BTC/.test(row))).toBe(false);
 
-  // Your Bitcoin activity: this coin's fills on the venue, newest first, each with its fee.
   await expect(page.locator('#coin-recent-title')).toHaveText('Your Bitcoin activity');
   const rows = page.getByTestId('recent').locator('[data-row="fill"]');
   await expect(rows).toHaveCount(1);
@@ -189,7 +180,6 @@ test('loaded, 1440x900: the drawn page: the hero with its keys, the day and the 
   await expect(rows.first()).toContainText('Fee paid');
   await expect(page.getByTestId('coin-recent__all')).toHaveAttribute('href', '/money/activity?asset=BTC');
 
-  // What the drawing leaves off is one tap away: About's Details opens the coin's details.
   await page.getByTestId('coin-details-open').click();
   const details = page.getByRole('dialog', { name: 'Bitcoin details' });
   await expect(details.getByTestId('stat-balance')).toContainText('0.25 BTC');
@@ -414,7 +404,6 @@ test('loading: the final shape in skeletons, then the page', async ({ page }) =>
   await open(page);
   await expect(page.getByTestId('coin-loading')).toBeVisible();
   await expect(page.getByTestId('coin-loading').locator('[data-region="chart"] .app-skel').first()).toBeVisible();
-  // The placeholder stands where the hero will: the page does not jump when it comes.
   const waiting = Math.round((await box(page.getByTestId('coin-loading').locator('[data-region="chart"]'))).y);
   await expect(page.getByTestId('coin-loading').getByTestId('coin-name')).toHaveText('Bitcoin');
   await shot(page, 'loading-page');
@@ -608,7 +597,6 @@ for (const [asset, symbol, price] of [
     await expect(page.getByTestId('coin-price-card__figure')).not.toContainText(/Mark price|Last trade price/);
     await expect(page.getByTestId('coin-chart').locator('[data-chart]').first()).toBeAttached();
     await expect(page.getByTestId('pair')).toHaveText(`${symbol}, perpetual`);
-    // The venue publishes no 24 h high or low: they come from the day's own 5-minute candles, never a dash.
     await expect(page.getByTestId('stat-high')).toHaveText(/^[\d,]+\.\d{2}$/);
     await expect(page.getByTestId('stat-low')).toHaveText(/^[\d,]+\.\d{2}$/);
     expect(api.seen('venueChartCandles').some((call) => call.timeframe === '5m' && call.limit === 288)).toBe(true);
@@ -641,7 +629,6 @@ test('venue on: a listed coin whose price read came back with no prices says the
   await expect(page.getByTestId('coin-price-failed')).toContainText('Couldn’t load the price.');
   await expect(page.getByTestId('coin-nomarket')).toHaveCount(0);
   await expect(page.getByTestId('price')).toHaveCount(0);
-  // Try again asks the venue again; with its prices back, the price shows.
   api.set('venueTickers', venueTickers());
   await page.getByTestId('coin-price-failed').getByRole('button', { name: 'Try again' }).click();
   await expectPrice(page, '91,234.00 USDC');

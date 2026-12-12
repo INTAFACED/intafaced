@@ -3,7 +3,6 @@ import { createContext, useContext, useLayoutEffect, type ReactNode } from 'reac
 export const PhoneTitle = createContext<((title: ReactNode) => void) | null>(null);
 export const PhoneBack = createContext<((on: boolean) => void) | null>(null);
 
-/** A page drawn with no title in the phone's bar but a Back key beside the search field (the coin page: data-back, no data-title). */
 export function BackBesideSearch() {
   const toBar = useContext(PhoneBack);
   useLayoutEffect(() => {

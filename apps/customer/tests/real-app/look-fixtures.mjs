@@ -243,7 +243,7 @@ export const REST = {
   markets: () => markets,
   tickers: () => tickers(),
   // One market's ticker, as the coin page reads it (/ticker/BTC%2FUSDT): the same TEST prices as the list's.
-  ...Object.fromEntries(Object.keys(tickers()).map((symbol) => [`ticker/${encodeURIComponent(symbol)}`, () => tickers()[symbol]])),
+  ...Object.fromEntries(markets.map(({ symbol }) => [`ticker/${encodeURIComponent(symbol)}`, () => tickers()[symbol]])),
   'account/balance': () => balances(),
   'ohlcv/*': (symbol) => hourlyCandles(symbol),
   'account/trades': () => fills(),

@@ -59,7 +59,6 @@ const SIZE_WORDS = [
   [3, 'k'],
 ] as const;
 
-/** A day's traded value in words a person reads at a glance: 2.84 bn, 512.30 m, 8.10 k; under a thousand, to the cent. */
 function sized(value: Scaled): string {
   const size = abs(value);
   for (const [power, word] of SIZE_WORDS) {

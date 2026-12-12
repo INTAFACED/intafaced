@@ -94,7 +94,6 @@ function MarketsProblem({ markets }: { markets: Extract<Loadable<MarketRow[]>, {
   return <Problem load={markets} title={t('Couldn’t load the price')} testId="coin-problem" />;
 }
 
-/** While the markets are read: the page's own shape, its head already named, each panel in placeholder rows. */
 function PageSkeleton({ asset }: { asset: string }) {
   const { t } = coinCopy.useCopy();
   return (
@@ -129,7 +128,6 @@ function CoinPage({
   const { t } = copy;
   const name = coinName(asset, copy);
   const account = useCoinAccount(asset);
-  // More's "Recurring buy" tile opens /coin/BTC?open=repeat-buy: the details sheet opens with the form it holds.
   const [details, setDetails] = useState(() => new URLSearchParams(window.location.search).get('open') === 'repeat-buy');
   const wide = useMediaQuery('(min-width: 1024px)');
 
@@ -161,7 +159,6 @@ function CoinPage({
   const keys = market ? (
     <>
       {isHiddenPath('/trade/buy') ? null : (
-        // A laptop's one lime key is the bar's Trade (the drawing's B6), so here it is grey there.
         <Key variant={wide ? 'grey' : 'lime'} href={`/trade/buy?asset=${encodeURIComponent(asset)}`} data-testid="buy-button">
           <Icon name="trade" small />
           {t('Buy or sell')}
