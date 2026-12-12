@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useSession } from '../session';
 import type { ApiResult } from '../../shared/api';
 import { useResource } from '../../shared/resource';
+import { Button as FlushButton } from '@intafaced/ui/lit';
 import { Button, EmptyState, Failure, Loading } from './security-parts';
 import { stamp } from '../../shared/time';
 import { usePreferences } from '../../shared/preferences';
@@ -101,9 +102,9 @@ export function Devices({ onChanged }: { onChanged?: () => void }) {
         </ul>
       )}
       {folded > 0 && (
-        <Button tone="quiet" aria-expanded={showIdle} onClick={() => setShowIdle((value) => !value)}>
+        <FlushButton tone="quiet" flush aria-expanded={showIdle} onClick={() => setShowIdle((value) => !value)}>
           {showIdle ? t('showFewer') : t('showMore', { count: folded })}
-        </Button>
+        </FlushButton>
       )}
       {devices.length >= LIMIT && <p className="app-label app-t2">{t('window', { limit: LIMIT })}</p>}
       <div className="app-safe__acts">
