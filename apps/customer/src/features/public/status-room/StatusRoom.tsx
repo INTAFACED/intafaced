@@ -138,7 +138,7 @@ export function StatusRoom({ at, noticeId }: { at?: StatusRoomPart; noticeId?: s
           <Column span={4}>
             {ready ? <StatusSubscribe components={ready.components} /> : null}
             <Maintenance maintenance={maintenance} />
-            <Notices notices={notices} />
+            {at === 'notices' ? null : <Notices notices={notices} />}
             {ready ? <StatusIncidents page={ready} postmortems={postmortems} /> : null}
           </Column>
           {badge && ready ? (
@@ -165,6 +165,7 @@ function MarketModes({ load }: { load: Loadable<MarketMode[]> }) {
     <Panel
       title={copy.t('modesTitle')}
       count={copy.t('modesCount')}
+      countSaid={false}
       headingId="status-modes"
       action={
         shown ? (

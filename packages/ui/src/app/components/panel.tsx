@@ -3,6 +3,7 @@ import type { ReactNode, Ref } from 'react';
 export function Panel({
   title,
   count,
+  countSaid = true,
   action,
   tools,
   children,
@@ -14,6 +15,7 @@ export function Panel({
 }: {
   title?: ReactNode;
   count?: ReactNode;
+  countSaid?: boolean;
   action?: ReactNode;
   tools?: ReactNode;
   children?: ReactNode;
@@ -35,7 +37,11 @@ export function Panel({
         <div className="app-panel__head">
           <h2 className="app-head" id={headingId} ref={headingRef} tabIndex={headingRef === undefined ? undefined : -1}>
             {title}
-            {count !== undefined && <span className="app-panel__count">{count}</span>}
+            {count !== undefined && (
+              <span className="app-panel__count" aria-hidden={countSaid ? undefined : true}>
+                {count}
+              </span>
+            )}
           </h2>
           {action}
         </div>
