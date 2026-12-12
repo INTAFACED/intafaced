@@ -14,6 +14,7 @@ const APP_SYSTEM_PAGES = new Set([
   '/uc/safe/staff-access',
   '/view',
   '/uc/trade',
+  '/verification',
 ]);
 
 export default function AccountScreen({ path, search }: ScreenProps) {

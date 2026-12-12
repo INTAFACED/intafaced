@@ -364,23 +364,28 @@ for (const [tier, tag, status] of [
   ['basic', 'Basic', 'filled'],
   ['full', 'Full', 'filled'],
 ]) {
-  test(`verification: level "${tag}" as a big figure, then the request form, in plain words`, async ({ page }) => {
+  test(`verification: level "${tag}" as a big figure, then the request form one tap away, in plain words`, async ({ page }) => {
     const errors = watch(page);
     await mock(page, { 'kyc.status': () => kyc(tier, tier === 'none' ? [] : [kycRecord()]) });
     await open(page, '/verification');
     const level = page.getByTestId('verification__level-tag');
     await expect(level).toHaveText(tag);
     await expect(level).toHaveAttribute('data-status', status);
+    const bank = page.getByRole('region', { name: 'Verification for the bank', exact: true });
+    const ladder = page.getByRole('region', { name: 'What each level unlocks', exact: true });
     const sizeOf = (locator) => locator.evaluate((node) => parseFloat(getComputedStyle(node).fontSize));
-    expect(await sizeOf(level)).toBeGreaterThan(await sizeOf(page.getByTestId('verification__request')));
-    const box = (selector) => page.locator(selector).boundingBox();
-    const [tierBox, formBox, recordsBox] = [
-      await box('[data-testid="verification__tier"]'),
-      await box('[data-testid="verification__request"]'),
-      await box('[data-testid="verification__records"]'),
+    expect(await sizeOf(level)).toBeGreaterThan(await sizeOf(bank.locator('.app-pline').first()));
+    const [bankBox, capsBox, ladderBox] = [
+      await bank.boundingBox(),
+      await page.getByRole('region', { name: 'Capabilities', exact: true }).boundingBox(),
+      await ladder.boundingBox(),
     ];
-    expect(Math.round(tierBox.y)).toBeLessThan(Math.round(formBox.y));
-    expect(Math.round(recordsBox.x)).toBeGreaterThanOrEqual(Math.round(formBox.x + formBox.width));
+    expect(Math.round(bankBox.y)).toBeLessThan(Math.round(capsBox.y));
+    expect(Math.round(ladderBox.x)).toBeGreaterThanOrEqual(Math.round(bankBox.x + bankBox.width));
+    await page
+      .getByRole('region', { name: 'Your documents', exact: true })
+      .getByRole('button', { name: /^What we keep/ })
+      .click();
     await expect(page.getByTestId('verification__request')).toContainText(
       'Sending this asks for a review. It doesn’t change your level unless it’s approved.',
     );
@@ -432,28 +437,36 @@ test("desk look (#14308): the settings panel is a desk tile, its open section a 
     { width: 390, height: 844 },
   ]) {
     await page.setViewportSize(size);
-    await open(page, '/verification');
-    await expect(page.getByTestId('verification__level-tag')).toHaveText('Basic');
+    await open(page, '/uc/safe');
+    await expect(page.getByRole('region', { name: 'Passkeys', exact: true })).toBeVisible();
     const look = await deskLook(page);
     expect(look.frameEdge).toBe('rgba(0, 0, 0, 0)');
     expect(look.frameFill).toBe(look.panelFill);
     expect(look.openBars).toEqual(['0px', '0px']);
     expect(look.openFill).not.toBe('rgba(0, 0, 0, 0)');
-    expect(look.surfaces).toBeGreaterThan(0);
     expect(look.rimmed).toBe(0);
   }
   await page.setViewportSize({ width: 1440, height: 900 });
+  await open(page, '/verification');
+  await page
+    .getByRole('region', { name: 'Your documents', exact: true })
+    .getByRole('button', { name: /^What we keep/ })
+    .click();
   await page.getByTestId('verification__request').getByLabel('Country code').fill('DE');
   await page.getByRole('button', { name: 'Review request' }).click();
-  const dialog = page.getByRole('dialog');
-  await expect(dialog).toContainText('Review your request');
+  const dialog = page.getByRole('dialog', { name: 'Review your request' });
+  await expect(dialog).toContainText('Submit this request');
   const dialogLook = await dialog.evaluate((node) => {
     const css = getComputedStyle(node);
-    const title = getComputedStyle(node.querySelector('.lt-sheet-title'));
-    return { edge: css.borderTopColor, title: [Math.round(parseFloat(title.fontSize)), title.fontWeight] };
+    return {
+      edge: css.borderTopStyle === 'none' || parseFloat(css.borderTopWidth) === 0 ? 'rgba(0, 0, 0, 0)' : css.borderTopColor,
+      sheet: node.classList.contains('app-sheet'),
+    };
   });
+  expect(dialogLook.sheet).toBe(true);
   expect(dialogLook.edge).toBe('rgba(0, 0, 0, 0)');
-  expect(dialogLook.title).toEqual([13, '700']);
+  await expect(dialog).toHaveAttribute('aria-modal', 'true');
+  await expect(dialog.locator('.app-head').first()).toHaveText('Review your request');
   await snap(page, 'verification-review-1440x900');
   expect(errors).toEqual([]);
 });
@@ -461,6 +474,10 @@ test("desk look (#14308): the settings panel is a desk tile, its open section a 
 test('verification: empty and error states', async ({ page }) => {
   await mock(page, { 'kyc.status': () => kyc('none', []) });
   await open(page, '/verification');
+  await page
+    .getByRole('region', { name: 'Your documents', exact: true })
+    .getByRole('button', { name: /^What we keep/ })
+    .click();
   await expect(page.getByTestId('verification__records')).toContainText('No requests yet');
   await shootBoth(page, 'verification-empty');
   const failed = await page.context().newPage();

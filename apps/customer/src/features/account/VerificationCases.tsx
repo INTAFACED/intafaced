@@ -1,10 +1,9 @@
 import { useState } from 'react';
-import { StatusChip } from '@intafaced/ui/lit/templates';
+import { Icon, Key, Note, Panel, PFoot, PLine, Row, Skel, StatusWord } from '@intafaced/ui/app';
 import { type KycCase, type KycCaseState } from '@intafaced/contracts/identity-kyc-cases';
 import { useSession } from '../session';
 import { useResource } from '../../shared/resource';
-import { Button } from '@intafaced/ui/lit';
-import { Empty, Failure, Loading } from './kit-parts';
+import { Failure } from './kit-parts';
 import { usePreferences } from '../../shared/preferences';
 import { stamp } from '../../shared/time';
 import { verificationCasesCopy as copy } from './verification-cases-copy';
@@ -12,11 +11,11 @@ import { IDENTITY_KYC_HISTORY } from '@intafaced/contracts/identity-kyc-procedur
 
 type Tier = KycCase['tier'];
 const PAGE = 10;
-const tagOf: Record<KycCaseState, 'pending' | 'done' | 'failed'> = {
-  submitted: 'pending',
+const toneOf: Record<KycCaseState, 'waiting' | 'done' | 'plain'> = {
+  submitted: 'waiting',
   approved: 'done',
-  rejected: 'failed',
-  expired: 'failed',
+  rejected: 'plain',
+  expired: 'plain',
 };
 
 export function VerificationCases({
@@ -44,51 +43,61 @@ export function VerificationCases({
     </time>
   );
   const body = () => {
-    if (resource.status === 'loading') return <Loading />;
+    if (resource.status === 'loading') return <Skel rows={2} />;
     if (resource.status === 'failed')
       return (
         <>
-          <h3>
+          <PLine>
             <Copy k="failedTitle" />
-          </h3>
+          </PLine>
           <Failure result={resource.failure} retry={reload} />
         </>
       );
     const { cases } = resource.data;
     if (cases.length === 0)
       return (
-        <Empty title={t('empty')}>
-          <Copy k="intro" />
-        </Empty>
+        <Note
+          name={t('empty')}
+          sub={
+            <>
+              <Copy k="intro" />
+            </>
+          }
+        />
       );
     const newest = cases[0]!;
     return (
       <>
-        <ol className="lt-sections">
+        <ol className="app-rows">
           {cases.map((c) => (
-            <li key={c.id} className="lt-stack" data-testid="verification__case" data-case={c.id} data-state={c.state}>
-              <div className="lt-title-row">
-                <h3>
-                  <Copy k={c.tier} /> · <span lang="zxx">{c.jurisdiction}</span>
-                </h3>
-                <StatusChip status={tagOf[c.state]} label={t(c.state)} />
-              </div>
-              <p className="lt-muted">
-                <Copy k="submittedAt" /> {time(c.submittedAt)}
-                {c.decidedAt && (
+            <li key={c.id} data-testid="verification__case" data-case={c.id} data-state={c.state}>
+              <Row
+                lead={<Icon name="book" small />}
+                name={
                   <>
-                    {' · '}
-                    <Copy k="decidedAt" /> {time(c.decidedAt)}
+                    <Copy k={c.tier} /> · <span lang="zxx">{c.jurisdiction}</span>
                   </>
-                )}
-              </p>
+                }
+                sub={
+                  <ol className="app-inline" data-testid="verification__case-steps" aria-label={t('stepsTitle')}>
+                    {c.history.map((step) => (
+                      <li key={step.version} data-state={step.state}>
+                        <Copy k={`step_${step.state}`} /> · {time(step.at)}
+                      </li>
+                    ))}
+                  </ol>
+                }
+                trailing={<StatusWord tone={toneOf[c.state]}>{t(c.state)}</StatusWord>}
+              />
               {c.followsCaseId && (
-                <p className="lt-muted" data-testid="verification__case-follows">
-                  <Copy k="follows" />
-                </p>
+                <PLine>
+                  <span data-testid="verification__case-follows">
+                    <Copy k="follows" />
+                  </span>
+                </PLine>
               )}
               {c.state === 'rejected' && (
-                <div className="lt-stack" data-testid="verification__case-reason" data-reason={c.reason?.code ?? ''}>
+                <div className="app-pline" data-testid="verification__case-reason" data-reason={c.reason?.code ?? ''}>
                   {c.reason === null ? (
                     <p>
                       <Copy k="reasonMissing" />
@@ -98,7 +107,7 @@ export function VerificationCases({
                       <p>
                         <Copy k="reasonCode" params={{ code: c.reason.code }} />
                       </p>
-                      <p className="lt-muted">
+                      <p className="app-label app-t2">
                         <Copy k="reasonCodeUnlisted" />
                       </p>
                     </>
@@ -108,56 +117,45 @@ export function VerificationCases({
                         <Copy k="reason" params={{ text: c.reason.text }} />
                       </p>
                       {c.reason.guidance && (
-                        <p data-testid="verification__case-guidance">
+                        <p className="app-label app-t2" data-testid="verification__case-guidance">
                           <Copy k="whatToDo" params={{ text: c.reason.guidance }} />
                         </p>
                       )}
                     </>
                   )}
                   {c.note && (
-                    <p>
+                    <p className="app-label app-t2">
                       <Copy k="note" params={{ text: c.note }} />
                     </p>
                   )}
                   {c.id === newest.id && offered.includes(c.tier) && (
-                    <>
-                      <Button tone="secondary" disabled={resubmitDisabled} onClick={() => onResubmit(c.tier)}>
+                    <PFoot bare>
+                      <Key variant="grey" disabled={resubmitDisabled} onPress={() => onResubmit(c.tier)}>
                         <Copy k="resubmit" />
-                      </Button>
-                      <p className="lt-muted">
+                      </Key>
+                      <span className="app-label app-t2">
                         <Copy k="resubmitHelp" />
-                      </p>
-                    </>
+                      </span>
+                    </PFoot>
                   )}
                 </div>
               )}
-              <h4>
-                <Copy k="stepsTitle" />
-              </h4>
-              <ol className="lt-list" data-testid="verification__case-steps">
-                {c.history.map((step) => (
-                  <li key={step.version} data-state={step.state}>
-                    <Copy k={`step_${step.state}`} /> · {time(step.at)}
-                  </li>
-                ))}
-              </ol>
             </li>
           ))}
         </ol>
         {cases.length === limit && limit < 200 && (
-          <Button tone="secondary" onClick={() => setLimit((value) => Math.min(200, value + PAGE))}>
-            <Copy k="more" />
-          </Button>
+          <PFoot>
+            <Key variant="quiet" onPress={() => setLimit((value) => Math.min(200, value + PAGE))}>
+              <Copy k="more" />
+            </Key>
+          </PFoot>
         )}
       </>
     );
   };
   return (
-    <section className="lt-stack" aria-labelledby="verification-cases-title">
-      <h2 id="verification-cases-title">
-        <Copy k="title" />
-      </h2>
+    <Panel title={t('title')} headingId="verification-cases-title">
       {body()}
-    </section>
+    </Panel>
   );
 }
