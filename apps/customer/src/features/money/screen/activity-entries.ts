@@ -14,7 +14,7 @@ import {
   type VenueOrderHistoryRead,
 } from './activity-sources';
 import type { ActivityGroup } from './activity-view';
-import { titleOf as bankTitleOf } from './activity-view';
+import { groupInAsset, titleOf as bankTitleOf } from './activity-view';
 import type { activityPageCopy } from './activity-page-copy';
 import type { moneyCopy } from './copy';
 import { add, dec, str, sub, SCALE, type Scaled } from '../../../data/decimal';
@@ -638,7 +638,7 @@ export function ledgerEntries(groups: readonly ActivityGroup[], from: { t: T; ba
 const ACCOUNT_PLACE: Readonly<Record<string, Place>> = { [WALLET_ACCOUNT]: 'wallet', [VENUE_ACCOUNT]: 'trading' };
 
 export function keepEntry(entry: Entry, filters: ActivityFilters, zone: Zone, asset: string | null): boolean {
-  if (asset && !entry.assets.includes(asset)) return false;
+  if (asset && !(entry.group ? groupInAsset(entry.group, asset) : entry.assets.includes(asset))) return false;
   if (filters.dir !== 'all' && entry.sign !== (filters.dir === 'in' ? '+' : '−')) return false;
   if (!inRange(entry.at, filters, zone)) return false;
   if (filters.hasNote && entry.note === null) return false;

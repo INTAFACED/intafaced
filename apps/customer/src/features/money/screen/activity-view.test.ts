@@ -3,8 +3,10 @@ import {
   assetFromSearch,
   groupActivity,
   groupActivityPages,
+  groupInAsset,
   inTab,
   lineGroups,
+  ledgerEmpty,
   tradesEmpty,
   FILLS_PAGE,
   symbolHasAsset,
@@ -330,7 +332,38 @@ describe('groupActivity: only the same orderId groups lines', () => {
   });
 });
 
+describe('groupInAsset: a coin keeps whole orders', () => {
+  it('includes an order when any of its lines is in the coin, with all its lines, and plain lines only by their own coin', () => {
+    const { groups } = groupActivity([
+      L(0, 'trade', 'out', 'USDT', '100', 'o1'),
+      L(0, 'trade', 'in', 'BTC', '0.002', 'o1'),
+      L(0, 'fee', 'out', 'USDT', '0.1', 'o1'),
+      L(1000, 'deposit', 'in', 'USDT', '5'),
+      L(2000, 'other', 'in', 'ETH', '1'),
+    ]);
+    const inBtc = groups.filter((group) => groupInAsset(group, 'BTC'));
+    expect(inBtc).toHaveLength(1);
+    expect(inBtc[0]!.lines.map((line) => line.asset).sort()).toEqual(['BTC', 'USDT', 'USDT']);
+    expect(groups.filter((group) => groupInAsset(group, 'USDT'))).toHaveLength(2);
+    expect(groups.filter((group) => groupInAsset(group, 'ETH'))).toHaveLength(1);
+    expect(groups.filter((group) => groupInAsset(group, 'ZZZ'))).toHaveLength(0);
+  });
+});
+
 describe('empty states never claim there is nothing while older history may match', () => {
+  it('a coin filter or a narrow tab with more pages to read says "not found yet" and keeps Load more', () => {
+    expect(ledgerEmpty('all', 'BTC', true)).toBe('more');
+    expect(ledgerEmpty('deposits', null, true)).toBe('more');
+    expect(ledgerEmpty('transfers', 'BTC', true)).toBe('more');
+  });
+  it('once every page is read, the filter or tab can honestly say there is none', () => {
+    expect(ledgerEmpty('all', 'BTC', false)).toBe('asset');
+    expect(ledgerEmpty('deposits', null, false)).toBe('tab');
+    expect(ledgerEmpty('all', null, false)).toBe('all');
+  });
+  it('an unfiltered All with more pages is not a filtered search', () => {
+    expect(ledgerEmpty('all', null, true)).toBe('all');
+  });
   it('Trades: a filter matching nothing in a full page of fills says "latest"; below a full page it says none', () => {
     expect(tradesEmpty('BTC', FILLS_PAGE)).toBe('asset-latest');
     expect(tradesEmpty('BTC', FILLS_PAGE + 5)).toBe('asset-latest');

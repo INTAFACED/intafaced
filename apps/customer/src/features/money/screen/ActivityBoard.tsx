@@ -38,7 +38,7 @@ import { CHIPS, inChip, keepEntry, monthFigures, isMoney, moneyText, type Chip, 
 import { hasFilters, NO_FILTERS, rangeProblem, type ActivityFilters } from './activity-filter';
 import { activityPageCopy } from './activity-page-copy';
 import { dayOf, monthName, monthOf, whenOf, zoneWord } from './activity-time';
-import { assetFromSearch, fillFromSearch, tabFromSearch, tabHref, type Tab } from './activity-view';
+import { assetFromSearch, fillFromSearch, ledgerEmpty, tabFromSearch, tabHref, type Tab } from './activity-view';
 import { moneyCopy } from './copy';
 import { dec, navigate, refusalCopy, roundScaled, toFixedString, type ActivityFeed } from './deps';
 import { lastFullMonth } from './statement-model';
@@ -210,6 +210,7 @@ export function ActivityBoard({
     const rank = (name: string) => (name === unit ? Infinity : (seen.get(name) ?? 0));
     return [...seen.keys()].sort((a, b) => rank(b) - rank(a) || a.localeCompare(b));
   }, [entries, asset, unit]);
+  const nothing = ledgerEmpty(hasFilters(filters) ? 'filtered' : chip, asset, feed?.hasMore ?? false);
   const unseen = (feed?.hasMore ?? false) || read.narrowed;
   const years = useMemo(() => {
     const found = new Set([String(new Date().getUTCFullYear()), ...entries.map((one) => String(new Date(one.at).getUTCFullYear()))]);
@@ -285,7 +286,7 @@ export function ActivityBoard({
         <Note
           center
           tight
-          name={feed?.hasMore ? t('Nothing so far') : t('Nothing matches')}
+          name={t(nothing === 'more' ? 'Nothing so far' : 'Nothing matches')}
           keys={<LinkKey onPress={clear}>{t('Clear filters')}</LinkKey>}
         />
       </div>

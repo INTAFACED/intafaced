@@ -41,6 +41,13 @@ export function viewFromSearch(search: string): View | null {
 export const viewHref = (view: View, asset: string | null = null): string =>
   `/money/activity?view=${view}${asset ? `&asset=${encodeURIComponent(asset)}` : ''}`;
 
+export type LedgerEmpty = 'more' | 'asset' | 'tab' | 'all';
+export function ledgerEmpty(tab: Tab | 'filtered', asset: string | null, hasMore: boolean): LedgerEmpty {
+  if (hasMore && (tab !== 'all' || asset !== null)) return 'more';
+  if (asset !== null) return 'asset';
+  return tab === 'all' ? 'all' : 'tab';
+}
+
 export const FILLS_PAGE = 100;
 export type TradesEmpty = 'none' | 'asset' | 'asset-latest';
 export function tradesEmpty(asset: string | null, loaded: number): TradesEmpty {
@@ -205,6 +212,10 @@ export function groupActivityPages(
   if (starts.length <= 1) return groupActivity(items, order);
   const groups = starts.flatMap((start, i) => groupActivity(items.slice(start, starts[i + 1] ?? items.length), order).groups);
   return { groups };
+}
+
+export function groupInAsset(group: ActivityGroup, asset: string): boolean {
+  return group.lines.some((line) => line.asset === asset);
 }
 
 export function titleOf(
