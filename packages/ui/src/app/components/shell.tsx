@@ -1,6 +1,7 @@
 import { useState, type KeyboardEvent, type ReactNode } from 'react';
 import { Icon, type IconName } from './icon.js';
 import { Key } from './key.js';
+import { PhoneTitle } from './layout.js';
 
 export type AppTab = 'home' | 'trade' | 'money' | 'account';
 export type ShellLinks = Record<AppTab, string>;
@@ -71,7 +72,9 @@ export function TabBar({ tab, links, label = 'Main' }: { tab?: AppTab; links: Sh
 
 export function Shell({
   tab,
-  title,
+  title: ownTitle,
+  back,
+  brand = 'INTAFACED',
   links,
   palette = [],
   initials = '',
@@ -93,6 +96,8 @@ export function Shell({
 }: {
   tab?: AppTab;
   title?: string;
+  back?: { href: string; label: string };
+  brand?: ReactNode;
   links: ShellLinks;
   palette?: readonly PaletteItem[];
   initials?: string;
@@ -113,6 +118,8 @@ export function Shell({
   children: ReactNode;
 }) {
   const [searching, setSearching] = useState(false);
+  const [roomTitle, setRoomTitle] = useState<ReactNode>();
+  const title = ownTitle ?? roomTitle;
   const ownSearch = search !== undefined || phoneSearch !== undefined;
   const onKey = (e: KeyboardEvent<HTMLDivElement>) => {
     if (ownSearch) return;
@@ -165,7 +172,7 @@ export function Shell({
       {!bare && (
         <header className="app-topbar-l">
           <a className="app-topbar-l__brand" href={guest ? guest.desk : links.home} aria-label={guest ? 'INTAFACED' : 'INTAFACED, Home'}>
-            INTAFACED
+            {brand}
           </a>
           {!guest && (
             <nav aria-label={labels.nav ?? 'App'}>
@@ -204,16 +211,19 @@ export function Shell({
         <header className="app-topbar-p">
           {guest ? (
             <a className="app-topbar-l__brand" href={guest.desk} aria-label="INTAFACED">
-              INTAFACED
+              {brand}
+            </a>
+          ) : title && back ? (
+            <a className="app-iconkey" href={back.href} aria-label={back.label}>
+              <Icon name="back" />
             </a>
           ) : (
             phoneAvatar
           )}
-          {title ? (
-            <h1 className="app-title">{title}</h1>
-          ) : phoneSearch !== undefined ? (
+          {title && <h1 className="app-title">{title}</h1>}
+          {phoneSearch !== undefined ? (
             phoneSearch
-          ) : (
+          ) : title ? null : (
             <button type="button" className="app-search" onClick={() => setSearching(true)}>
               <Icon name="search" small />
               Search
@@ -228,7 +238,7 @@ export function Shell({
         </header>
       )}
       <main id="main" tabIndex={-1} className={bare ? undefined : host ? 'app-main app-main--host' : 'app-main'}>
-        {children}
+        <PhoneTitle value={setRoomTitle}>{children}</PhoneTitle>
       </main>
       {!guest && <TabBar tab={tab} links={links} label={labels.tabs} />}
       {sheet}

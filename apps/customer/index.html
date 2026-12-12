@@ -91,11 +91,11 @@
         }
         #boot-frame .bf-brand {
           display: block;
-          font-family: var(--app-font-ui);
-          font-size: var(--app-t-body);
-          font-weight: var(--app-w-strong);
-          letter-spacing: 0.08em;
-          color: var(--app-text-1);
+          block-size: var(--app-ic-s);
+          inline-size: calc(var(--app-ic-s) * 6.31);
+          background: var(--app-text-1);
+          -webkit-mask: url(/brand/lockup-topbar.svg) center / contain no-repeat;
+          mask: url(/brand/lockup-topbar.svg) center / contain no-repeat;
         }
         #boot-frame .bf-account,
         #boot-frame .bf-search,
@@ -441,7 +441,7 @@
   </head>
   <body>
     <div id="boot-frame" aria-hidden="true">
-      <div data-system="app" class="bf-top"><span class="bf-brand">INTAFACED</span><i class="bf-account"></i><i class="bf-search"></i></div>
+      <div data-system="app" class="bf-top"><span class="bf-brand"></span><i class="bf-account"></i><i class="bf-search"></i></div>
       <!-- Home's scope and grid, column for column as Home draws them while its reads are on their way (the render test
            holds the columns to Home's); a block below the fold of both sizes is left empty -->
       <div data-system="app" class="app-shell app-scope">

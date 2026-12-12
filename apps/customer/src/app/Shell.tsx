@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react';
-import { HideBalancesProvider, ToastProvider, TooltipProvider } from '@intafaced/ui/lit';
+import { BrandLockup, HideBalancesProvider, ToastProvider, TooltipProvider } from '@intafaced/ui/lit';
 import { Shell as AppShell } from '@intafaced/ui/app';
 import '@intafaced/ui/app/app.css';
 import '@intafaced/ui/app/parts.css';
@@ -21,6 +21,8 @@ import { AlertPopups } from '../features/notifications/screen/AlertPopups';
 import { BellPopover } from '../features/notifications/screen/BellPopover';
 import { DESK_PATH } from './way-in';
 import { APP_LINKS, appTab } from './app-links';
+
+const PARENT_BACK = { home: 'Back to Home', money: 'Back to Money', account: 'Back to Account' } as const;
 
 function drawsDeskTiles(path: string): boolean {
   const pathname = path.split(/[?#]/)[0] ?? path;
@@ -51,6 +53,9 @@ export function Shell({ door, path, children }: { door?: Door; path: string; chi
   useBannerOffset();
   const merchant = isMerchantArea(path);
   const tab = appTab(door, path);
+  const parent = tab === 'money' ? 'money' : tab === 'account' ? 'account' : 'home';
+  const root = Object.values(APP_LINKS).includes(path.split(/[?#]/)[0] ?? path);
+  const back = root ? undefined : { href: APP_LINKS[parent], label: t(PARENT_BACK[parent]) };
   const body = (
     <>
       {logoutNote === 'not-confirmed' && (
@@ -88,16 +93,18 @@ export function Shell({ door, path, children }: { door?: Door; path: string; chi
               </a>
               <AppShell
                 tab={slots ? 'trade' : tab}
+                back={back}
+                brand={<BrandLockup size={24} title="" />}
                 links={APP_LINKS}
                 bare={Boolean(slots)}
                 host
                 testBar={false}
-                search={wide ? <TopSearch /> : null}
-                phoneSearch={wide ? null : <TopSearch />}
+                search={wide ? <TopSearch words={t('Search markets and screens')} /> : null}
+                phoneSearch={wide ? null : <TopSearch words={t('Search')} />}
                 bell={session && wide ? <BellPopover path={path} /> : null}
                 phoneBell={session && !wide ? <BellPopover path={path} /> : null}
-                account={session && wide ? <AccountButton onSignOut={signOut} /> : null}
-                phoneAccount={session && !wide ? <AccountButton onSignOut={signOut} /> : null}
+                account={session && wide ? <AccountButton avatar onSignOut={signOut} /> : null}
+                phoneAccount={session && !wide ? <AccountButton avatar onSignOut={signOut} /> : null}
                 guest={session || restoring ? undefined : { desk: DESK_PATH, signIn, signUp: '/register' }}
                 labels={{
                   nav: t('Main navigation'),

@@ -18,7 +18,7 @@ import {
   JUDGE_BRIEF,
   JUDGE_SCHEMA,
 } from './test-judge.mjs';
-import { lookImages, waitForLook } from './look-pictures.mjs';
+import { drawnImages, lookImages, waitForLook } from './look-pictures.mjs';
 import { reachesLook } from './ci-affected.mjs';
 import { AUTO_REVERT_AUTHOR, AUTO_REVERT_BRANCH } from './journey-seal.mjs';
 import { exactReverse, revertTreeMatches } from './exact-revert.mjs';
@@ -993,6 +993,7 @@ export function eventPull(payload, repo) {
     userType: pr.user?.type,
     commits: pr.commits,
     ref: pr.head?.ref,
+    body: String(pr.body ?? ''),
   };
 }
 
@@ -1454,6 +1455,22 @@ async function cmdDiff(dir) {
       console.log(`export blobs: not read (${String(e.message).split('\n')[0]}); a changed export file stays whole`);
     }
   }
+  const psToken = (what) => {
+    const t = process.env.PROJECT_STATE_READ_TOKEN;
+    if (!t)
+      throw new Error(
+        `no project-state read token (the App token minted in ci-review.yml), so ${what} is unreadable and nothing is decided`,
+      );
+    return t;
+  };
+  const readDrawing = async (path, optional = false) => {
+    const url = `https://api.github.com/repos/INTAFACED/project-state/contents/${path}`;
+    const headers = { accept: 'application/vnd.github.raw+json', authorization: `Bearer ${psToken("the owner's drawings")}` };
+    const res = await fetch(url, { headers, signal: AbortSignal.timeout(60_000) });
+    if (optional && res.status === 404) return null;
+    if (!res.ok) throw new Error(`could not read the drawing ${path}: HTTP ${res.status}`);
+    return Buffer.from(await res.arrayBuffer());
+  };
   let images = [];
   if (Buffer.byteLength(diff) <= MAX_DIFF_BYTES) {
     const dir2 = join(process.env.RUNNER_TEMP ?? dir, 'look-pictures');
@@ -1474,17 +1491,11 @@ async function cmdDiff(dir) {
         maxBytes: MAX_IMAGES_TOTAL_BYTES,
       });
       console.log(`look pictures: ${got2.why}`);
-      images = got2.images;
+      const drawn = await drawnImages(dir2, { head: pull.head, read: readDrawing, notes: pull.body });
+      console.log(`drawings: ${drawn.filter((i) => i.data).length / 2} view(s) beside the real room`);
+      images = [...got2.images, ...drawn];
     } else console.log(`look pictures: none (${look.why})`);
   }
-  const psToken = (what) => {
-    const t = process.env.PROJECT_STATE_READ_TOKEN;
-    if (!t)
-      throw new Error(
-        `no project-state read token (the App token minted in ci-review.yml), so ${what} is unreadable and nothing is decided`,
-      );
-    return t;
-  };
   const loadWords = async () => readWordsApi(psToken('the step words'));
   console.log(
     await writeReviewInputs(dir, {

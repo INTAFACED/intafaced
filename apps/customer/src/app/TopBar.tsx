@@ -2,7 +2,10 @@ import { Suspense, useId, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { ChevronDown } from 'lucide-react';
 import { BrandMark, Button } from '@intafaced/ui/lit';
+import { IDENTITY_ME } from '@intafaced/contracts/identity-handles';
+import { handleNamed } from '../data/identity';
 import { useSession } from '../features/session/session';
+import { useResource } from '../shared/resource';
 import { useBarSlots } from '../shared/bar-slots';
 import { useEventListener } from '../shared/outside';
 import { useBannerOffset } from '../shared/banner-offset';
@@ -28,7 +31,14 @@ function usePopup() {
   return { open, setOpen, ref };
 }
 
-export function AccountButton({ onSignOut }: { onSignOut: () => void }) {
+function Initials() {
+  const { api, userId } = useSession();
+  const { resource } = useResource((signal) => api.call(IDENTITY_ME, undefined, { signal, accept: handleNamed }), `bar-me:${userId}`);
+  const handle = resource.status === 'ready' ? resource.data.handle : null;
+  return handle ? <span aria-hidden="true">{handle.slice(0, 2).toUpperCase()}</span> : <ShellIcon name="user" size={18} />;
+}
+
+export function AccountButton({ avatar = false, onSignOut }: { avatar?: boolean; onSignOut: () => void }) {
   const { t } = shellCopy.useCopy();
   const { open, setOpen, ref } = usePopup();
   const button = useRef<HTMLButtonElement>(null);
@@ -50,14 +60,14 @@ export function AccountButton({ onSignOut }: { onSignOut: () => void }) {
       <Button
         tone="bare"
         ref={button}
-        className="tb-icon-button"
+        className={avatar ? 'app-avatar' : 'tb-icon-button'}
         aria-label={t('Account menu')}
         aria-haspopup="true"
         aria-expanded={open}
         aria-controls={open ? id : undefined}
         onClick={() => setOpen(!open)}
       >
-        <ShellIcon name="user" size={18} />
+        {avatar ? <Initials /> : <ShellIcon name="user" size={18} />}
       </Button>
       {open && (
         <div className="tb-popover tb-account-menu" id={id}>

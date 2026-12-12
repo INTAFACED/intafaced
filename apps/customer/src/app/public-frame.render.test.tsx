@@ -112,7 +112,7 @@ describe("the public reading screens open in the app's frame (#10314; blueprint,
     expect(host.querySelector('.public-header')).toBeNull();
     const bar = host.querySelector('[data-system="app"] .app-topbar-l')!;
     expect(bar.querySelector('nav'), 'no tabs for a visitor').toBeNull();
-    expect([...bar.querySelectorAll('a')].map((a) => [a.textContent, a.getAttribute('href')])).toEqual([
+    expect([...bar.querySelectorAll('a')].map((a) => [a.getAttribute('aria-label') ?? a.textContent, a.getAttribute('href')])).toEqual([
       ['INTAFACED', '/trade/futures'],
       ['Sign in', '/login?redirect=%2Fhelp'],
       ['Sign up', '/register'],

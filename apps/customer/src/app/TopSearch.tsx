@@ -35,7 +35,7 @@ const isMac = typeof navigator !== 'undefined' && /mac|iphone|ipad/i.test(naviga
 const typingTarget = (target: EventTarget | null) =>
   target instanceof HTMLElement && (target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName));
 
-export function TopSearch({ compact, helpCap }: { compact?: boolean; helpCap?: number | null }) {
+export function TopSearch({ words, helpCap }: { words?: string; helpCap?: number | null }) {
   const { t, requestedLocale } = shellCopy.useCopy();
   const { layoutMode } = usePreferences();
   const { mode } = useSession();
@@ -82,7 +82,7 @@ export function TopSearch({ compact, helpCap }: { compact?: boolean; helpCap?: n
 
   return (
     <div
-      className={`tb-search ${compact ? 'tb-search--compact' : ''}`}
+      className="app-search tb-search"
       ref={boxRef}
       onBlur={(event) => {
         const next = event.relatedTarget;
@@ -102,7 +102,7 @@ export function TopSearch({ compact, helpCap }: { compact?: boolean; helpCap?: n
         aria-activedescendant={open ? `${listId}-${active}` : undefined}
         autoComplete="off"
         spellCheck={false}
-        placeholder={t('Search markets')}
+        placeholder={words ?? t('Search markets')}
         value={query}
         onFocus={() => {
           setUsed(true);
