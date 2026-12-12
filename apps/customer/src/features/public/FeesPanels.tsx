@@ -36,6 +36,7 @@ import {
   exampleCost,
   marketFor,
   placeIn,
+  ratedByTier,
   takerSaved,
   venueRates,
   type Account,
@@ -257,7 +258,7 @@ function Progress({ tier, t }: { tier: VenueFeeTier; t: T }) {
 
 function TierFigures({ account, fees, paid, t }: { account: Account; fees: VenuePublicFees | null; paid: PaidRead; t: T }) {
   const market = marketFor(fees?.value.markets ?? [], 'perpetual');
-  const { rates } = venueRates(account, market, 'perpetual');
+  const { rates } = venueRates(account, market, 'perpetual', fees?.value ?? null);
   const ours: Rate = market?.builderFeeBps ?? { known: false };
   return (
     <Figures
@@ -338,7 +339,7 @@ function Cost({ fees, account, product, t }: { fees: VenuePublicFees; account: A
   const { markets, schedule } = fees.value;
   const market = marketFor(markets, product);
   if (!market) return <PLine>{t('noMarket')}</PLine>;
-  const { rates, yours } = venueRates(account, market, product);
+  const { rates, yours, tier } = venueRates(account, market, product, fees.value);
   const ours = market.builderFeeBps;
   const caps = (kind: Product) => {
     const known = markets.flatMap((m) =>
@@ -358,10 +359,12 @@ function Cost({ fees, account, product, t }: { fees: VenuePublicFees; account: A
             key: 'venue',
             name: t('venueFee'),
             sub: yours
-              ? account?.tierName
-                ? t('venueFeeTier', { tier: account.tierName })
+              ? tier
+                ? t('venueFeeTier', { tier })
                 : t('venueFeeYours')
-              : t('venueFeeMarket', { symbol: market.symbol }),
+              : tier
+                ? t('venueFeeFirst', { tier })
+                : t('venueFeeMarket', { symbol: market.symbol }),
             cells: [
               <span data-cell="cost-maker">
                 <RateText rate={rates.makerFeeBps} />
@@ -464,7 +467,7 @@ function Ladder({ schedule, account, product, t }: { schedule: VenueFeeTiers; ac
                     <RateText rate={tier[product].makerFeeBps} /> · <RateText rate={tier[product].takerFeeBps} />
                   </>
                 }
-                note={t('makerTaker')}
+                note={<span className="app-t2">{t('makerTaker')}</span>}
               />
             </li>
           ))}
@@ -536,8 +539,8 @@ function PlacedLine({ tier, t }: { tier: Extract<TierRead, { state: 'ready' }>; 
 export function Markets({ fees }: { fees: VenuePublicFees }) {
   const { t } = feesRoomCopy.useCopy();
   const words = venueFeesCopy.useCopy();
-  const { markets, schedule } = fees.value;
-  const byTier = Boolean(schedule.tiers?.length) && markets.every((m) => !m.makerFeeBps.known && !m.takerFeeBps.known);
+  const { markets } = fees.value;
+  const byTier = ratedByTier(fees.value);
   const rate = (r: Rate) => (byTier ? t('byTier') : <RateCell rate={r} t={words.t} />);
   const cap = (m: Market) =>
     m.builderFeeCapBps.known ? words.t('pct', { pct: bpsToPercent(m.builderFeeCapBps.value) }) : words.t('notSet');
@@ -568,7 +571,7 @@ export function Markets({ fees }: { fees: VenuePublicFees }) {
                     </>
                   )
                 }
-                note={byTier ? undefined : t('makerTaker')}
+                note={byTier ? undefined : <span className="app-t2">{t('makerTaker')}</span>}
               />
             </li>
           ))}
@@ -620,7 +623,7 @@ export function PaidPanel({ read }: { read: PaidRead }) {
     <div data-fees="paid">
       <Panel headingId="fees-paid" title={t('paidTitle')} count={t('paidCount', { days })}>
         {read.state === 'loading' ? <Skel rows={3} label={t('paidLoading')} /> : null}
-        {read.state === 'signed-out' ? <Note name={t('paidTitle')} sub={t('paidSignedOutSub')} /> : null}
+        {read.state === 'signed-out' ? <Note name={t('paidSignedOut')} sub={t('paidNoneSub')} /> : null}
         {read.state === 'off' ? <Note name={t('paidOff')} sub={t('paidUnreadSub')} /> : null}
         {read.state === 'no-wallet' ? <Note name={t('paidNoWallet')} sub={t('paidNoneSub')} /> : null}
         {read.state === 'none' ? <Note name={t('paidNone')} sub={t('paidNoneSub')} /> : null}

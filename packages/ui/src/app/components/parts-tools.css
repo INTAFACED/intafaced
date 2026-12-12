@@ -368,6 +368,7 @@
 }
 .app-feehero h2:focus-visible {
   outline: none;
+  box-shadow: none;
 }
 @media (max-width: 1023.98px) {
   .app-panel.app-feehero {

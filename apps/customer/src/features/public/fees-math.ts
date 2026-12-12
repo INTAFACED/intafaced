@@ -29,12 +29,23 @@ export function marketFor(markets: readonly Market[], product: Product): Market 
   return of.find((m) => m.symbol.startsWith('BTC')) ?? of[0] ?? null;
 }
 
-export function venueRates(account: Account, market: Market | null, product: Product): { rates: VenueFeeRates; yours: boolean } {
+export const ratedByTier = ({ markets, schedule }: VenuePublicFees['value']): boolean =>
+  Boolean(schedule.tiers?.length) && markets.every((m) => !m.makerFeeBps.known && !m.takerFeeBps.known);
+
+export function venueRates(
+  account: Account,
+  market: Market | null,
+  product: Product,
+  fees: VenuePublicFees['value'] | null,
+): { rates: VenueFeeRates; yours: boolean; tier: string | null } {
   const own = account?.[product];
-  if (own && (own.makerFeeBps.known || own.takerFeeBps.known)) return { rates: own, yours: true };
+  if (own && (own.makerFeeBps.known || own.takerFeeBps.known)) return { rates: own, yours: true, tier: account.tierName };
+  const first = fees && ratedByTier(fees) ? fees.schedule.tiers?.[0] : undefined;
+  if (first) return { rates: first[product], yours: false, tier: first.name };
   return {
     rates: market ?? { makerFeeBps: { known: false }, takerFeeBps: { known: false } },
     yours: false,
+    tier: null,
   };
 }
 
