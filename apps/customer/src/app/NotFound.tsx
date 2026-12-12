@@ -1,15 +1,15 @@
 import { useId } from 'react';
 import { Column, Icon, Key, Mono, Row, Rows, StateCard, ToolsPage } from '@intafaced/ui/app';
 import { AppScope } from '../shared/app-system';
-import { appCopy } from './app-copy';
+import { notFoundCopy } from './not-found-copy';
 import { APP_LINKS } from './app-links';
 import { openTopSearch } from './TopSearch';
 import { useMediaQuery } from '../shared/outside';
 
 const isMac = typeof navigator !== 'undefined' && /mac|iphone|ipad/i.test(navigator.platform);
 
-export function NotFound({ path }: { path: string }) {
-  const { t } = appCopy.useCopy();
+export default function NotFound({ path }: { path: string }) {
+  const { t } = notFoundCopy.useCopy();
   const titleId = useId();
   const barHoldsTheLimeKey = useMediaQuery('(min-width: 1024px)');
   return (

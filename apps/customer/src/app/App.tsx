@@ -19,7 +19,6 @@ import { useBetaAccess } from './BetaAccess';
 import { LegacyRoom, preloadAccountRoutes, type LegacyArea } from './LegacyRoom';
 import { matchPath } from './path-match';
 import { preloadScreen, screens } from './screens';
-import { NotFound } from './NotFound';
 import { shellCopy } from './shell-copy';
 import { waitsForCopy, type WaitsFor } from './waits-for-copy';
 import { isMerchantArea } from '../features/pay/portal/chrome/model';
@@ -42,6 +41,7 @@ const ProtocolRoutes = lazyRoom(loadProtocol);
 const Web3Shell = lazyRoom(loadWeb3Shell);
 const DevFeatures = lazyRoom(() => import('./DevFeatures').then((m) => ({ default: m.DevFeatures })));
 const VoltKit = lazyRoom(() => import('./kit/VoltKit'));
+const NotFound = lazyRoom(() => import('./NotFound'));
 
 class RoomBoundary extends Component<{ children: ReactNode }, { failed: boolean }> {
   override state = { failed: false };
@@ -259,7 +259,12 @@ export function App() {
         <ProtocolRoutes path={path} />
       </Suspense>
     );
-  else body = <NotFound path={path} />;
+  else
+    body = (
+      <Suspense fallback={fallback}>
+        <NotFound path={path} />
+      </Suspense>
+    );
   const content = openingHome ? (
     framedFallback
   ) : redirectTo ? null : restoring ? (
