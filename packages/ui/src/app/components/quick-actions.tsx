@@ -1,7 +1,6 @@
 import { Icon, type IconName } from './icon.js';
 
-/** `name` is the accessible name when the shown label alone would repeat another control's on the same page; it holds the label. */
-export type QuickAction<Id extends string> = { id: Id; label: string; name?: string; icon: IconName; onPress: () => void };
+export type QuickAction<Id extends string> = { id: Id; label: string; accessibleName?: string; icon: IconName; onPress: () => void };
 
 export function QuickActions<Id extends string>({
   actions,
@@ -22,7 +21,7 @@ export function QuickActions<Id extends string>({
           key={a.id}
           type="button"
           className={a.id === lime ? 'app-act app-act--lime' : 'app-act'}
-          aria-label={a.name}
+          aria-label={a.accessibleName}
           onClick={a.onPress}
         >
           <span className="app-act__disc">

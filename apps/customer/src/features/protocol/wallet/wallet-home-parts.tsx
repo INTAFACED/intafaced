@@ -234,7 +234,7 @@ function Actions({ t }: { t: WalletT }) {
             id: 'send' as const,
             icon: 'send' as const,
             label: t('act_send'),
-            name: t('act_sendName'),
+            accessibleName: t('act_sendName'),
             onPress: () => navigate(WALLET_SECTIONS.send),
           },
         ]
