@@ -71,13 +71,15 @@
 <div class="app-reqhead__top">
 <h1 class="app-reqhead__title" lang="und">Deposit not showing</h1>
 <span data-testid="support-status" data-status="awaiting_reply">
-<span class="app-state app-state--live">
+<span class="app-state app-state--waiting">
 <span class="app-state__dot" aria-hidden="true">
 </span>Awaiting your reply</span>
 </span>
 </div>
 <p class="app-reqhead__meta">
-<span>Request <b lang="zxx">#7A2E4821</b>
+<span>Request <b>
+<span class="app-mono" lang="zxx">#7A2E4821</span>
+</b>
 </span>
 <span>Type <b>Problem</b>
 </span>
@@ -97,7 +99,7 @@
 </span>
 <span class="app-linked__main">
 <span class="app-linked__name">Deposit</span>
-<span>2,000 USDC · Today, 09:33</span>
+<span>2,000 USDC · 09:33</span>
 </span>
 <span class="app-state app-state--done">
 <span class="app-state__dot" aria-hidden="true">
@@ -109,7 +111,9 @@
 <b>You</b> · <time datetime="2026-10-21T09:40:00.000Z">09:40</time>
 </span>
 </span>
-<p class="app-msg__bubble" lang="und">TEST I deposited 2,000 USDC from my wallet at 09:32. My trading account still shows 5,520.52 USDC.</p>
+<div class="app-msg__bubble" lang="und">
+<p>TEST I deposited 2,000 USDC from my wallet at 09:32. My trading account still shows 5,520.52 USDC.</p>
+</div>
 </li>
 <li class="app-sysline">Rani from Support picked it up · 09:58</li>
 <li class="app-msg" data-author="team">
@@ -119,9 +123,10 @@
 <b>Rani from Support</b> · <time datetime="2026-10-21T10:04:00.000Z">10:04</time>
 </span>
 </span>
-<p class="app-msg__bubble" lang="und">TEST Thanks for writing. The deposit landed on the venue at 09:33, and your trading account reads 7,520.52 USDC now.
-
-Could you send a screenshot of the screen that showed the old figure? Then we can check why it did not refresh.</p>
+<div class="app-msg__bubble" lang="und">
+<p>TEST Thanks for writing. The deposit landed on the venue at 09:33, and your trading account reads 7,520.52 USDC now.</p>
+<p>Could you send a screenshot of the screen that showed the old figure? Then we can check why it did not refresh.</p>
+</div>
 </li>
 </ul>
 <div class="app-composer">
@@ -155,7 +160,7 @@ Could you send a screenshot of the screen that showed the old figure? Then we ca
 <dd>
 <button type="button" class="app-statuskey" aria-haspopup="dialog">
 <span data-status="awaiting_reply">
-<span class="app-state app-state--live">
+<span class="app-state app-state--waiting">
 <span class="app-state__dot" aria-hidden="true">
 </span>Awaiting your reply</span>
 </span>
@@ -169,7 +174,7 @@ Could you send a screenshot of the screen that showed the old figure? Then we ca
 <div>
 <dt>Request</dt>
 <dd>
-<span lang="zxx">#7A2E4821</span>
+<span class="app-mono" lang="zxx">#7A2E4821</span>
 </dd>
 </div>
 <div>
@@ -223,11 +228,7 @@ Could you send a screenshot of the screen that showed the old figure? Then we ca
 <section class="app-panel">
 <div class="app-panel__head">
 <h2 class="app-head">My requests</h2>
-<a class="app-link" href="/support/new">New request<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-<path d="m9.5 6 6 6-6 6">
-</path>
-</svg>
-</a>
+<a class="app-link" href="/support/new">New request</a>
 </div>
 <ul class="app-rows" aria-label="My requests">
 <li>
@@ -241,7 +242,7 @@ Could you send a screenshot of the screen that showed the old figure? Then we ca
 </span>
 </span>
 <span data-status="awaiting_reply">
-<span class="app-state app-state--live">
+<span class="app-state app-state--waiting">
 <span class="app-state__dot" aria-hidden="true">
 </span>Awaiting your reply</span>
 </span>
