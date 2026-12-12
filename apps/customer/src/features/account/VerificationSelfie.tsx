@@ -81,7 +81,15 @@ async function grab(video: HTMLVideoElement, type: string, maxBytes: number): Pr
   return frame;
 }
 
-export function VerificationSelfie({ recordsKey, disabled }: { recordsKey: string; disabled: boolean }) {
+export function VerificationSelfie({
+  recordsKey,
+  disabled,
+  inSheet = false,
+}: {
+  recordsKey: string;
+  disabled: boolean;
+  inSheet?: boolean;
+}) {
   const { api, userId } = useSession();
   const { t, Copy } = copy.useCopy();
   const { resource, reload } = useResource(
@@ -341,10 +349,17 @@ export function VerificationSelfie({ recordsKey, disabled }: { recordsKey: strin
   };
 
   return (
-    <section className="lt-stack" aria-labelledby="verification-selfie-title" data-testid="verification__selfie">
-      <h2 id="verification-selfie-title">
-        <Copy k="title" />
-      </h2>
+    <section
+      className="lt-stack"
+      aria-labelledby={inSheet ? undefined : 'verification-selfie-title'}
+      aria-label={inSheet ? t('title') : undefined}
+      data-testid="verification__selfie"
+    >
+      {!inSheet && (
+        <h2 id="verification-selfie-title">
+          <Copy k="title" />
+        </h2>
+      )}
       <p className="lt-muted">
         <Copy k="intro" />
       </p>

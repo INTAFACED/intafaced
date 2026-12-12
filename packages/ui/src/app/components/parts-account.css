@@ -289,6 +289,65 @@
   white-space: nowrap;
 }
 
+/* a level's details in its sheet: what it unlocks, asks for and its limits, each under a small heading */
+.app-details {
+  padding: 0 var(--app-pad) var(--app-sp-3);
+}
+.app-details ul {
+  margin: 0 0 var(--app-sp-3);
+  padding: 0;
+  list-style: none;
+}
+.app-details h3 {
+  margin: var(--app-sp-3) 0 var(--app-sp-1);
+}
+.app-details p {
+  margin: 0 0 var(--app-sp-1);
+}
+
+/* a short history on one line: each step after the last, separated by a comma */
+.app-inline {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: inline;
+}
+.app-inline > li {
+  display: inline;
+}
+.app-inline > li + li::before {
+  content: ', ';
+}
+
+/* figures that are words, such as what a level asks for: they wrap inside their column */
+.app-figwords .app-figs dd {
+  white-space: normal;
+}
+.app-figwords .app-figs dt {
+  white-space: normal;
+}
+
+/* Verification: a row whose line wraps keeps its breathing room, and a panel foot's text key never shrinks */
+.app-verify .app-row {
+  padding-block: var(--app-sp-2);
+}
+.app-verify .app-pfoot > .app-key {
+  flex: none;
+}
+.app-verify .app-pfoot {
+  flex-wrap: wrap;
+}
+.app-verify .app-pfoot > .app-label {
+  flex: 1 1 12em;
+  min-inline-size: 0;
+}
+/* a level's action reads at the size of "Your level" beside it, flush right, as drawn */
+.app-ladder .app-key--quiet {
+  padding-inline: 0;
+  font-size: var(--app-t-label);
+  line-height: var(--app-lh-label);
+}
+
 /* Settings: a row whose whole band is the device's own choice list (the value and chevron drawn, the list native) */
 .app-pickrow {
   cursor: pointer;
