@@ -479,16 +479,16 @@ function Move({ start, onClose }: { start: MoveTab; onClose: () => void }) {
   }
 
   const needWallet = !owner;
-  if (needWallet && !(tab === 'deposit' && from !== 'wallet'))
-    return plain(
-      <Note
-        center
-        tight
-        disc="money"
-        name={t('Need wallet')}
-        keys={isHiddenPath('/wallet') ? undefined : <Door href="/wallet">{t('Need wallet door')}</Door>}
-      />,
-    );
+  const needWalletNote = (
+    <Note
+      center
+      tight
+      disc="money"
+      name={t('Need wallet')}
+      keys={isHiddenPath('/wallet') ? undefined : <Door href="/wallet">{t('Need wallet door')}</Door>}
+    />
+  );
+  if (needWallet && !(tab === 'deposit' && from !== 'wallet')) return plain(needWalletNote);
   if (!venueUp && tab !== 'send') return plain(<Note center tight disc="alert" name={t('Venue off')} />);
 
   if (tab === 'deposit') {
@@ -526,18 +526,23 @@ function Move({ start, onClose }: { start: MoveTab; onClose: () => void }) {
           {t('Place partner')}
         </Key>,
       );
-    if (from === 'address' && routeOk)
+    if (from === 'address' && routeOk) {
+      const straight = routeOk.credits === 'account';
+      const address = straight ? routeOk.address : owner;
+      if (!address) return plain(needWalletNote);
       return plain(
         <>
           <RouteBox
             from={places.address}
-            to={places.trading}
+            to={straight ? places.trading : places.wallet}
             lines={[]}
             currency={coin}
             decimals={MOVE_PLACES}
             onFrom={() => setStep({ kind: 'pick', side: 'from' })}
           />
-          <p className="app-label app-t2">{t('Deposit address lead', { asset: coin, network, venue: venueName })}</p>
+          <p className="app-label app-t2">
+            {t(straight ? 'Deposit address lead' : 'Receive address lead', { asset: coin, network, venue: venueName })}
+          </p>
           <div className="app-box" data-testid="deposit-terms">
             <Lines
               lines={[
@@ -545,7 +550,7 @@ function Move({ start, onClose }: { start: MoveTab; onClose: () => void }) {
                   label: t('Line to address'),
                   value: (
                     <span className="app-num" data-testid="move-deposit-address">
-                      {routeOk.address}
+                      {address}
                     </span>
                   ),
                 },
@@ -554,9 +559,21 @@ function Move({ start, onClose }: { start: MoveTab; onClose: () => void }) {
               ]}
             />
           </div>
-          <CopyKey text={routeOk.address} t={t} />
+          <CopyKey text={address} t={t} />
         </>,
+        straight ? undefined : (
+          <Key
+            variant="lime"
+            onClick={() => {
+              setRevision((n) => n + 1);
+              setFrom('wallet');
+            }}
+          >
+            {t('Receive address next')}
+          </Key>
+        ),
       );
+    }
     if (!routeOk) return plain(<Note center tight disc="alert" name={t('Deposit no route')} />);
     return (
       <MoveMoney

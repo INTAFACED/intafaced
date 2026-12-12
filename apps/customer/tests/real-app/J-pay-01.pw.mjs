@@ -260,6 +260,7 @@ async function onSend(page) {
   await expect(page.getByRole('textbox', { name: 'Handle', exact: true })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Page not found' })).toHaveCount(0);
   await expect(page.getByText(/page not found/i)).toHaveCount(0);
+  await expect(page.getByText('Nothing lives at this address.', { exact: true })).toHaveCount(0);
 }
 
 /** The personal rooms the Pay card offers as its own tabs, beside Send. */
