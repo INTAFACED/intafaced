@@ -45,6 +45,11 @@ async function openMenu(page) {
 
 /** Type into the header search and return its open results panel. */
 async function search(page, words) {
+  // The bar's field opens the finder, which holds the one search box (intafaced issue 15401).
+  await page
+    .getByRole('button', { name: /^Search( markets and screens)?$/ })
+    .filter({ visible: true })
+    .click();
   await page.getByRole('combobox', { name: 'Search markets' }).fill(words);
   const panel = page.getByTestId('tb-search-panel');
   await expect(panel).toBeVisible();

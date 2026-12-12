@@ -6,10 +6,16 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 vi.mock('./use-notifications', () => ({
+  useUnreadCount: () => null,
   useInboxPolicy: () => ({ status: 'loading' }),
   useInboxView: () => ({ state: { status: 'loading' }, inbox: { reload: () => undefined, readAll: async () => undefined }, markets: [] }),
 }));
+vi.mock('./use-centre', () => ({ useCentre: () => ({ load: { status: 'loading' }, reload: () => undefined, mute: async () => true }) }));
+vi.mock('./use-category-prefs', () => ({
+  useCategoryPrefs: () => ({ load: { status: 'loading' }, reload: () => undefined, set: async () => 'saved' }),
+}));
 
+import { SessionProvider } from '../../session';
 import NotificationsPage from './NotificationsPage';
 import NotificationsScreen from './index';
 
@@ -25,7 +31,7 @@ afterEach(() => {
   host.remove();
 });
 
-const tabs = () => [...host.querySelectorAll<HTMLElement>('[role="tablist"] [role="tab"]')];
+const tabs = () => [...host.querySelectorAll<HTMLElement>('[role="tablist"][aria-label="Notification filters"] [role="tab"]')];
 const press = (key: string) =>
   act(() => void document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true })));
 const chosen = () => {
@@ -36,27 +42,45 @@ const chosen = () => {
 };
 
 describe('the inbox page', () => {
-  // Catches: /notifications falling back to the old kit's record list; the journeys read its words and test ids, which both looks carry, not the app scope.
-  it('is drawn in the app system: its page head, the four parts as links with Inbox current, and the inbox as one panel', () => {
-    act(() => root.render(<NotificationsScreen path="/notifications" search="" params={{}} />));
+  // Catches: /notifications falling back to the old kit's record list, or losing the drawn screen's parts: the journeys read
+  // the inbox's words and test ids, and the drawing puts the inbox beside the ways we reach you and the category table.
+  it('is drawn in the app system: its page head, Inbox and Preferences for a phone, and the four drawn panels', () => {
+    act(() =>
+      root.render(
+        <SessionProvider>
+          <NotificationsScreen path="/notifications" search="" params={{}} />
+        </SessionProvider>,
+      ),
+    );
     const scope = host.querySelector('[data-system="app"]');
     expect(scope?.querySelector('h1')?.textContent).toBe('Notifications');
-    const nav = scope?.querySelector('nav[aria-label="Notifications sections"]');
-    expect([...(nav?.querySelectorAll('a') ?? [])].map((a) => [a.textContent, a.getAttribute('aria-current')])).toEqual([
-      ['Inbox', 'page'],
-      ['Price alerts', null],
-      ['Preferences', null],
-      ['Delivery history', null],
+    expect(scope?.querySelector('nav[aria-label="Notifications sections"]')).toBeNull();
+    const panes = scope?.querySelector('[role="tablist"][aria-label="Notifications sections"]');
+    expect([...(panes?.querySelectorAll('[role="tab"]') ?? [])].map((tab) => [tab.textContent, tab.getAttribute('aria-selected')])).toEqual(
+      [
+        ['Inbox', 'true'],
+        ['Preferences', 'false'],
+      ],
+    );
+    expect([...(scope?.querySelectorAll('section.app-panel > .app-panel__head h2') ?? [])].map((h) => h.firstChild?.textContent)).toEqual([
+      'Inbox',
+      'Ways we reach you',
+      'What reaches you, by category',
     ]);
     const panel = scope?.querySelector('section.app-panel');
-    expect(panel?.querySelector('h2')?.textContent).toBe('Inbox');
     expect(panel?.querySelector('[data-testid="nf-card"] [data-kind="loading"] .app-skel')).not.toBeNull();
   });
 });
 
 describe('the inbox tabs', () => {
   it('Right, Left, Home and End move between All and Unread, and only the chosen tab is a Tab stop', () => {
-    act(() => root.render(<NotificationsPage />));
+    act(() =>
+      root.render(
+        <SessionProvider>
+          <NotificationsPage />
+        </SessionProvider>,
+      ),
+    );
     act(() => tabs()[0]!.focus());
     expect(chosen()).toBe('All');
     press('ArrowRight');

@@ -1,93 +1,51 @@
 /*
- * Notifications: the bell popover (UI-SPEC 5.12), drawn as the desk's alerts panel: a 3rem head strip with a hairline
- * under it, the rows, and a foot strip. Only the kit's role tokens (--lit-*) and its spacing and motion steps
- * (--if-space-*, --if-t-*, --if-ease) live here. The page's own look is notify-room.css, on the record-list template.
- *
- * The whole file is in `@layer components`: unlayered CSS beats every layer, so an unlayered link or button rule would
- * override the kit's utilities. The order is declared again so it holds in any bundle order. The popover is a portal
- * outside `.if-app`, so its rules are not scoped under a screen class.
+ * Notifications: the bell's panel, drawn in the app system (project-state design/new-look/app-2026-12-11/system/app,
+ * shots/notifications-panel-1440.png): the panel head with its count, the inbox rows, and "See all notifications" at its
+ * foot. The parts come from @intafaced/ui/app; only the panel's own frame lives here, on the app's role tokens. The
+ * popover is a portal outside the page, so its rules are not scoped under a screen class.
  */
-@layer theme, base, components, utilities;
-@layer components {
-  .nf-list {
-    margin: 0;
-    padding: 0;
-    list-style: none;
-  }
-  .nf-list > li + li {
-    border-block-start: 1px solid var(--lit-grid-line);
-  }
-
-  /* Bell popover, 25rem wide under the bell */
-  .nf-pop__inner {
-    display: flex;
-    flex-direction: column;
-    outline: none;
-    color: var(--lit-text-1);
-    font-family: var(--lit-font-ui);
-  }
-  .nf-pop__head {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: var(--if-space-3);
-    block-size: 3rem;
-    padding-block: 0;
-    padding-inline: var(--if-space-4) var(--if-space-2);
-    border-block-end: 1px solid var(--lit-line);
-    background: var(--lit-header-tint);
-  }
-  .nf-pop__title {
-    margin: 0;
-    font: var(--lit-type-heading-weight) var(--lit-type-heading-size) / var(--lit-type-heading-line) var(--lit-font-ui);
-    letter-spacing: var(--lit-type-heading-tracking);
-    color: var(--lit-text-1);
-  }
-  .nf-pop__body {
-    max-block-size: min(36rem, calc(100vh - 10.625rem));
-    overflow-y: auto;
-  }
-  .nf-pop__loading {
-    padding-block: var(--if-space-2);
-    padding-inline: var(--if-space-4);
-  }
-  .nf-pop__note {
-    margin: 0;
-    padding-block: var(--if-space-3);
-    padding-inline: var(--if-space-4);
-    font: var(--lit-type-label-weight) var(--lit-type-label-size) / var(--lit-type-label-line) var(--lit-font-ui);
-    color: var(--lit-warn-text);
-  }
-  .nf-pop__foot {
-    display: grid;
-    place-items: center;
-    block-size: 2.75rem;
-    border-block-start: 1px solid var(--lit-line);
-  }
-  .nf-pop__all {
-    display: grid;
-    place-items: center;
-    inline-size: 100%;
-    block-size: 100%;
-    color: var(--lit-text-2);
-    font: 500 var(--lit-type-body-size) / var(--lit-type-body-line) var(--lit-font-ui);
-    text-decoration: none;
-    transition:
-      background-color var(--if-t-fast) var(--if-ease),
-      color var(--if-t-fast) var(--if-ease);
-  }
-  .nf-pop__all:hover {
-    color: var(--lit-text-1);
-    background: var(--lit-solid-bg-raised);
-  }
-  .nf-pop__all:focus-visible {
-    outline: 2px solid var(--lit-focus);
-    outline-offset: -2px;
-  }
+.nf-pop__inner {
+  display: flex;
+  flex-direction: column;
+  outline: none;
+  overflow: hidden;
+  background: var(--app-e1);
+  border-radius: var(--app-r-panel);
+  box-shadow: var(--app-e1-depth);
+}
+.nf-pop__heading {
+  flex: 1;
+  display: flex;
+  align-items: baseline;
+  gap: var(--app-sp-2);
+}
+.nf-pop__heading .lt-pop-title.app-head {
+  flex: none;
+  margin: 0;
+  font-size: var(--app-t-head);
+  line-height: var(--app-lh-head);
+  font-weight: var(--app-w-head);
 }
 
-/* Unlayered: the kit's popover caps its measure outside any layer, so the bell's own width (UI-SPEC 5.12, its
-   width classes on the popover) comes back from the layers. */
+.nf-allow {
+  display: grid;
+  gap: var(--app-sp-2);
+  max-inline-size: 100%;
+}
+.nf-allow .app-key {
+  block-size: auto;
+  min-block-size: var(--app-key-h);
+  max-inline-size: 100%;
+  white-space: normal;
+  text-align: center;
+}
+
+/* Unlayered: the kit's popover caps its measure outside any layer, so the bell's own width (its width classes on the
+   popover) comes back from the layers. */
 .lt-pop.nf-pop {
   max-inline-size: revert-layer;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
 }
