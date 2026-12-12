@@ -143,12 +143,13 @@ pub fn list(
     let margins = c
         .query(
             "SELECT DISTINCT ON (l.id) \
-                    l.id::text AS loan_id, l.status::text, l.collateral_asset_id, c.ltv_bps, c.cure_collateral_amount::text, \
-                    floor(extract(epoch from c.grace_expires_at) * 1000)::int8 \
+                    l.id::text AS loan_id, l.status::text, l.collateral_asset_id, COALESCE(c.ltv_bps, 0), \
+                    COALESCE(c.cure_collateral_amount::text, '0'), \
+                    floor(extract(epoch from COALESCE(c.grace_expires_at, now())) * 1000)::int8 \
                FROM bank.loans l \
-               JOIN bank.loan_margin_calls c ON c.loan_id = l.id AND c.cleared_at IS NULL \
+               LEFT JOIN bank.loan_margin_calls c ON c.loan_id = l.id AND c.cleared_at IS NULL \
               WHERE l.user_id = $1 AND l.status IN ('active', 'margin_call', 'liquidating') \
-              ORDER BY l.id, c.sequence DESC",
+              ORDER BY l.id, c.sequence DESC NULLS LAST",
             &[&user_id],
         )
         .map_err(|e| pg(&e))?
