@@ -110,15 +110,16 @@ export const tableIn = (scope, name) => scope.getByRole('region', { name, exact:
 export const OWN_AGENT = 'TEST helper';
 
 /**
- * Creates the person's own agent from the "New agent" sheet's service starter (the builder, J-agents-03) with a per-session
+ * Creates the person's own agent from the builder's service starter (/agents/new, J-agents-03) with a per-session
  * cap, so a journey that starts from "an agent of the person's own" has one. Fails at the builder while it is unbuilt.
  */
 export async function createOwnAgent(page, { cap = '1', name = OWN_AGENT } = {}) {
   await page.goto('/agents');
   await clickNewAgent(page);
-  const picker = page.getByRole('region', { name: 'Templates', exact: true });
-  await picker.getByRole('button', { name: /^Service starter/ }).click(UNBUILT);
-  await page.getByRole('main').getByRole('button', { name: 'Make a draft from Service starter', exact: true }).click(UNBUILT);
+  await expect(page.getByRole('main').getByRole('dialog', { name: 'New agent', exact: true })).toBeVisible(UNBUILT);
+  await page.goto('/agents/new');
+  const picker = page.getByRole('main').getByRole('region', { name: 'Templates', exact: true });
+  await picker.getByRole('button', { name: 'Use the service starter', exact: true }).click(UNBUILT);
   const builder = page.getByRole('form', { name: 'Agent builder', exact: true });
   await builder.getByRole('textbox', { name: /^Name/ }).fill(name);
   await builder.getByRole('textbox', { name: /^Spend cap per session/ }).fill(cap);

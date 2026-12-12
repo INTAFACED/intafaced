@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react';
-import { Fail, Panel, PFoot, PLine, StatusWord } from '@intafaced/ui/app';
+import { Fail, Key, Panel, PFoot, PLine, StatusWord } from '@intafaced/ui/app';
 import { ownAgentDeletedSchema, OWN_AGENT_DELETE_CONFIRMATION, type OwnAgent } from '@intafaced/contracts/agents-own';
 import {
   AGENTS_OWN_DELETE,
@@ -128,6 +128,11 @@ export function MadeAgents() {
           </WordTable>
         )}
       </AppRead>
+      <PFoot bare>
+        <Key variant="grey" href="/agents/new">
+          {t('makeFromStarter')}
+        </Key>
+      </PFoot>
       {deleting ? (
         <div role="alertdialog" aria-label={t('deleteTitle')}>
           <PLine top ruled>
