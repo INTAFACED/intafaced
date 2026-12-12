@@ -123,6 +123,46 @@ describe('the look gate on planted pages', { concurrency: true }, () => {
     },
   );
 
+  // Catches: page text dimmed by an open modal's veil fails for a contrast nobody is asked to read (#15318), or the exemption
+  // grows to faint text a person does read; only a browser draws the veil, so no type, lint or other test sees it.
+  test('contrast: page text behind an open modal is not judged; text in it, over it or with none open still is', { skip }, async () => {
+    const buy = '<a class="buy" style="background:#c6ff4a;color:#111;font-size:13px">Buy</a>';
+    const veil = '<div style="position:fixed;inset:0;z-index:40;background:rgba(5,6,10,.7)"></div>';
+    const sheet = (body = '', attrs = 'role="dialog" aria-modal="true"', css = '') =>
+      `<section ${attrs} style="position:fixed;inset:200px 0 0 0;z-index:41;background:#fff;${css}">${body}</section>`;
+    const native = (body, how, css = '') =>
+      `<style>dialog::backdrop{background:rgba(5,6,10,.7)}</style><dialog style="background:#fff;${css}"><b>Move</b>${body}</dialog><script>document.querySelector('dialog').${how}</script>`;
+    const toast = (css = '') => `<div style="position:fixed;inset:0 0 auto 0;z-index:50;background:#fff;${css}">${GREY}</div>`;
+    const BUY = /^a\.buy "Buy" [123]\.\d\d < 4\.5$/;
+
+    const veiled = await contrastOn(buy + veil + sheet('', 'role="dialog"'));
+    assert.equal(veiled.length, 1, 'a role="dialog" without aria-modal exempts nothing');
+    assert.match(veiled[0], BUY);
+    for (const [css, what] of [
+      ['display:none', 'a closed modal'],
+      ['visibility:hidden', 'a hidden modal'],
+      ['opacity:0', 'a see-through modal'],
+      ['inset:0 auto auto 0;width:0;height:0;overflow:hidden', 'a zero-size modal'],
+      ['transform:translateY(100vh)', 'a modal parked off the screen'],
+    ])
+      assert.deepEqual(await contrastOn(buy + veil + sheet('', undefined, css)), veiled, `${what} exempts nothing`);
+
+    for (const [html, want, what] of [
+      [buy + veil + sheet(), [], 'behind an aria-modal sheet and its veil'],
+      [buy + veil + sheet(GREY), FAINT, 'faint text inside the sheet'],
+      [GREY + sheet(), FAINT, 'faint page text no veil covers'],
+      [buy + veil + sheet() + toast(), FAINT, 'a faint toast over the veil'],
+      [buy + veil + sheet() + toast('pointer-events:none'), FAINT, 'a faint toast over the veil that takes no press'],
+      [buy + native('', 'showModal()'), [], 'behind a showModal() dialog'],
+      [buy + native(GREY, 'showModal()'), FAINT, 'faint text inside the dialog'],
+      [GREY + native('', 'show()'), FAINT, 'a dialog opened by show() is not modal'],
+      [GREY + native('', 'close()'), FAINT, 'a closed dialog'],
+      [veil + sheet(GREY) + native('', 'showModal()'), [], 'in a sheet under a second modal'],
+      [buy + veil + sheet() + native(GREY, 'showModal()'), FAINT, 'in the second modal, the topmost'],
+    ])
+      assert.deepEqual(await contrastOn(html), want, what);
+  });
+
   test('contrast: a fixed dock is not measured as the background of text it covers only once vh content grows', { skip }, async () => {
     const room = (extra = '') => `<div style="background:#111;color:#ddd;padding-bottom:112px">
       <div style="height:308px"></div>${extra}<div style="height:min(40vh,280px)"></div>

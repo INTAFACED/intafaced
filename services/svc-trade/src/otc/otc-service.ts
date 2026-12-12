@@ -48,6 +48,7 @@ import {
 } from './maker-directory.js';
 import { TradingControlError, type TradingAdmissionPort } from '../controls/trading-controls.js';
 import { businessPayload } from '../controls/business-payload.js';
+import { riskPass } from '../futures/overload.js';
 import { assertEmailProved, type EmailProofSource } from '../spot/email-proof.js';
 
 export interface OtcDeskServiceOptions {
@@ -300,7 +301,12 @@ export class OtcDeskService {
       : acceptOtcQuote({ quote, now: this.s.now(), assertedPrice: asserted });
     if (asserted !== null && asserted !== bound.fillPrice)
       throw new OtcError('Last look is not permitted', 'trade.otc_last_look_forbidden');
-    await admission.admit(principal, 'order.place', `otc:${quote.quoteId}`, original?.payload ?? businessPayload({ quote, bound }));
+    await admission.admit(
+      principal,
+      riskPass('order.place', 'not_an_order_on_our_book'),
+      `otc:${quote.quoteId}`,
+      original?.payload ?? businessPayload({ quote, bound }),
+    );
     await this.s.store.saveBound(quote, bound);
     return presentBoundOtcFill(bound);
   }

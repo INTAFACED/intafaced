@@ -55,7 +55,16 @@ import {
   type MatchingClient,
 } from './matching-client.js';
 import { type ConvertTradeWire } from '../convert/quote.js';
-import { checkMaxOpenOrders, checkMaxOrder, resolveAdmissionLimits, resolveOpenOrdersCap } from '../futures/pretrade-limits.js';
+import type { RiskPass } from '../futures/overload.js';
+import {
+  checkMaxOpenOrders,
+  checkMaxOrder,
+  resolveAdmissionLimits,
+  resolveOpenOrdersCap,
+  withinLimits,
+  type PreTradeRefusal,
+  type WithinLimits,
+} from '../futures/pretrade-limits.js';
 import { SqlConvertQuoteStore, type ConvertQuoteStore } from '../convert/quote-store.js';
 import { exportConvertHistory, listConvertHistory, readConvertStatus, type ConvertListQuery } from '../convert/convert-history.js';
 import { type AuthAttribution } from './auth-attribution.js';
@@ -203,6 +212,8 @@ export interface PlaceOrderInput {
   seeded?: boolean;
   feeCurrency?: string;
   positionClose?: boolean;
+  reduceOnly?: boolean;
+  closePosition?: boolean;
   replacementOf?: string;
   replacementRequestHash?: string;
 }
@@ -627,7 +638,7 @@ export class TradeService {
 
   async admitAccountOperation(
     principal: Principal,
-    kind: TradingOperationKind,
+    pass: RiskPass,
     businessId: string,
     payload: unknown,
     parentBusinessId?: string,
@@ -638,26 +649,12 @@ export class TradeService {
     if (parentBusinessId && (!parent?.admission || !parent.grantId)) throw new TradingControlError('auth.credential_denied');
     return this.accountAdmission.admit(
       principal,
-      kind,
+      pass,
       businessId,
       payload,
       parentBusinessId && parent?.grantId ? { parentBusinessId, parentGrantId: parent.grantId } : undefined,
       subAccountId,
     );
-  }
-
-  async admitNativeQtyIncrease(principal: Principal, businessId: string, payload: Record<string, unknown>) {
-    if (!this.accountAdmission) throw new TradingControlError('authority.unavailable');
-    const original = await this.accountAdmission.original(principal.userId, businessId);
-    if (!original) return this.admitAccountOperation(principal, 'order.increase', businessId, payload);
-    const frozen = original.payload as Record<string, unknown>;
-    if (
-      !frozen ||
-      ['orderId', 'expectedVersion', 'qty', 'newHold', 'holdAsset'].some((key) => frozen[key] !== payload[key]) ||
-      (payload.extra !== '0' && (frozen.extra !== payload.extra || frozen.holdAmount !== payload.holdAmount))
-    )
-      throw new TradingControlError('operation.conflict');
-    return this.admitAccountOperation(principal, 'order.increase', businessId, frozen);
   }
 
   async placeCopyMirror(principal: Principal, input: PlaceOrderInput, followId: string): Promise<OrderRecord> {
@@ -1416,11 +1413,12 @@ export class TradeService {
     return market;
   }
 
-  private async assertOwnerOrderLimit(market: Market, qty: Amount, price: Amount | null): Promise<void> {
+  private async assertOwnerOrderLimit(market: Market, qty: Amount, price: Amount | null): Promise<WithinLimits> {
     const resolved = resolveAdmissionLimits();
     if ('refusal' in resolved) throw new TradeError(resolved.refusal.message, resolved.refusal.code as TradeErrorCode);
     const { limits } = resolved;
-    if (limits.maxOrder == null) return;
+    const held = (refusal: PreTradeRefusal | null) => withinLimits(refusal, (r) => new TradeError(r.message, r.code as TradeErrorCode));
+    if (limits.maxOrder == null) return held(null);
     let reference = price;
     if (reference == null) {
       const depth = await this.matching.depth(market.id, 1);
@@ -1433,8 +1431,7 @@ export class TradeService {
         'trade.limit_max_order',
       );
     }
-    const refusal = checkMaxOrder({ limits, quoteAsset: market.quoteAsset, price: reference, qty });
-    if (refusal) throw new TradeError(refusal.message, refusal.code as TradeErrorCode);
+    return held(checkMaxOrder({ limits, quoteAsset: market.quoteAsset, price: reference, qty }));
   }
 
   private async assertOpenOrdersCap(userId: string, clientOrderId: string): Promise<void> {
