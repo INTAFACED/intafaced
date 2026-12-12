@@ -1,5 +1,5 @@
 import { useId, useRef, useState, type FormEvent } from 'react';
-import { Button, Field } from '@intafaced/ui/lit';
+import { Door, Icon, Key, Row, Rows, TextField } from '@intafaced/ui/app';
 import {
   IDENTITY_AUTH_LOGIN_CODE_REQUEST,
   IDENTITY_AUTH_LOGIN_CODE_RESEND,
@@ -24,6 +24,7 @@ import { validAuthSession } from '../public-auth-guards';
 import { signInAnswerSchema, type SignInAnswer } from '../RecoveryCodeUsed';
 import { secondsLeft } from '../sign-up';
 import { wayInCopy } from './way-in-copy';
+import { WayInFoot, WayInLede, WayInRefusal } from './WayInFrame';
 
 type Refusal = Extract<ApiResult<unknown>, { ok: false }>;
 type Way = 'code' | 'passkey' | 'wallet';
@@ -211,42 +212,59 @@ export function SignInStep({
 
   if (device)
     return (
-      <DeviceApproval
-        waiting={device}
-        onSignedIn={() => onSignedIn(device.recoveryCodesLeft)}
-        onCancel={() => {
-          setDevice(null);
-          setSecond(null);
-          setSent(null);
-          onCodeStep(false);
-        }}
-      />
+      <div data-off-cards>
+        <DeviceApproval
+          waiting={device}
+          onSignedIn={() => onSignedIn(device.recoveryCodesLeft)}
+          onCancel={() => {
+            setDevice(null);
+            setSecond(null);
+            setSent(null);
+            onCodeStep(false);
+          }}
+        />
+      </div>
     );
 
+  const held = busy || restoring;
   return (
-    <div className="lt-stack">
+    <>
       {second ? (
-        <form ref={form} method="post" className="lt-stack" onSubmit={answerSecond} aria-label={t('secondTitle')}>
-          <p className="lt-muted">{t('secondBody')}</p>
+        <form ref={form} method="post" className="app-wi__form" onSubmit={answerSecond} aria-label={t('secondTitle')} data-off-cards>
+          <WayInLede>{t('secondBody')}</WayInLede>
           {second.options?.totp !== false && (
-            <>
-              <Field label={t('secondCode')} name="secondCode" autoComplete="one-time-code" maxLength={64} required disabled={busy} />
-              <Button tone="primary" block type="submit" disabled={busy}>
-                {busy ? t('checking') : t('continue')}
-              </Button>
-            </>
+            <TextField label={t('secondCode')} formName="secondCode" autoComplete="one-time-code" maxLength={64} required disabled={busy} />
           )}
           {second.options?.passkey && (
-            <Button tone="secondary" block disabled={busy} onClick={() => secondPasskey(second.options!.passkey!)}>
-              {t('secondPasskey')}
-            </Button>
+            <div className="app-box">
+              <Rows>
+                <li>
+                  <Row
+                    size="one"
+                    lead={<Icon name="key" small />}
+                    name={t('secondPasskey')}
+                    chevron
+                    onPress={() => {
+                      if (!busy) secondPasskey(second.options!.passkey!);
+                    }}
+                  />
+                </li>
+              </Rows>
+            </div>
+          )}
+          {second.options?.totp !== false && (
+            <WayInFoot>
+              <Key variant="lime" type="submit" aria-disabled={busy || undefined}>
+                {busy ? t('checking') : t('continue')}
+              </Key>
+            </WayInFoot>
           )}
         </form>
       ) : sent ? (
         <form
           ref={form}
           method="post"
-          className="lt-stack"
+          className="app-wi__form"
           aria-label={t('codeTitle')}
           onSubmit={(event) => {
             event.preventDefault();
@@ -254,12 +272,12 @@ export function SignInStep({
             if (typed) void once(() => withCode(typed, ''));
           }}
         >
-          <p role="status">{t('codeSent', { name: sent.name })}</p>
-          {resent && <p className="lt-muted">{codeWords.t('resent')}</p>}
-          <Field
+          <WayInLede role="status">{t('codeSent', { name: sent.name })}</WayInLede>
+          {resent && <p className="app-wi__lede">{codeWords.t('resent')}</p>}
+          <TextField
             key={sent.flowId}
             label={t('code')}
-            name="code"
+            formName="code"
             inputMode="numeric"
             autoComplete="one-time-code"
             maxLength={12}
@@ -267,32 +285,35 @@ export function SignInStep({
             disabled={busy}
             aria-describedby={problem ? problemId : undefined}
           />
-          <Button tone="primary" size="lg" block type="submit" disabled={busy}>
-            {busy ? t('checking') : t('continue')}
-          </Button>
-          <div className="lt-actions">
-            <Button tone="secondary" disabled={busy || wait > 0} onClick={resend}>
-              {codeWords.t('resend')}
-            </Button>
-            <Button
-              tone="quiet"
-              disabled={busy}
-              onClick={() => {
+          <div className="app-wi__doors">
+            {wait > 0 ? (
+              <span className="app-label">{codeWords.t('resendIn', { seconds: wait })}</span>
+            ) : (
+              <Door onPress={() => !busy && resend()}>{codeWords.t('resend')}</Door>
+            )}
+            <Door
+              onPress={() => {
+                if (busy) return;
                 setSent(null);
                 setRefusal(null);
                 onCodeStep(false);
               }}
             >
               {codeWords.t('differentName')}
-            </Button>
+            </Door>
           </div>
-          {wait > 0 && <small className="lt-muted">{codeWords.t('resendIn', { seconds: wait })}</small>}
+          <WayInFoot label={t('cardOf', { n: 2, of: 4 })}>
+            <Key variant="lime" type="submit" aria-disabled={busy || undefined}>
+              {busy ? t('checking') : t('continue')}
+            </Key>
+          </WayInFoot>
         </form>
       ) : (
-        <form ref={form} method="post" className="lt-stack" onSubmit={sendCode} aria-label={t('startTitle')}>
-          <Field
+        <form ref={form} method="post" className="app-wi__form" onSubmit={sendCode} aria-label={t('startTitle')}>
+          <WayInLede>{t('startBody')}</WayInLede>
+          <TextField
             label={t('identifier')}
-            name="identifier"
+            formName="identifier"
             autoComplete="username"
             maxLength={320}
             required
@@ -300,35 +321,39 @@ export function SignInStep({
             defaultValue={email}
             aria-describedby={problem ? problemId : undefined}
           />
-          <Button tone="primary" size="lg" block type="submit" disabled={busy || restoring}>
-            {busy ? t('sending') : t('continue')}
-          </Button>
-          <Button tone="secondary" block disabled={busy || restoring} onClick={passkey}>
-            {t('passkey')}
-          </Button>
-          <Button tone="secondary" block disabled={busy || restoring} onClick={() => void once((signal) => withWallet(signal, ''))}>
-            {t('wallet')}
-          </Button>
-          <Button tone="quiet" block disabled={busy} onClick={onPassword}>
-            {t('password')}
-          </Button>
+          <div className="app-box">
+            <Rows label={t('otherWays')}>
+              <li>
+                <Row size="one" lead={<Icon name="key" small />} name={t('passkey')} chevron onPress={() => !held && passkey()} />
+              </li>
+              <li>
+                <Row
+                  size="one"
+                  lead={<Icon name="plug" small />}
+                  name={t('wallet')}
+                  chevron
+                  onPress={() => !held && void once((signal) => withWallet(signal, ''))}
+                />
+              </li>
+              <li>
+                <Row size="one" lead={<Icon name="lock" small />} name={t('password')} chevron onPress={() => !busy && onPassword()} />
+              </li>
+            </Rows>
+          </div>
+          <WayInFoot label={t('cardOf', { n: 1, of: 4 })}>
+            <Key variant="lime" type="submit" aria-disabled={held || undefined}>
+              {busy ? t('sending') : t('continue')}
+            </Key>
+          </WayInFoot>
         </form>
       )}
-      {notice && (
-        <p className="lt-refusal" role="alert">
-          {notice}
-        </p>
-      )}
+      {notice && <WayInRefusal>{notice}</WayInRefusal>}
       {problem ? (
-        <div id={problemId} className="lt-refusal" role="alert">
-          <p className="lt-refusal-body">{problem}</p>
-          {code === 'auth.account_frozen' && (
-            <a className="lt-link" href="/help">
-              {codeWords.t('stateHelp')}
-            </a>
-          )}
+        <WayInRefusal id={problemId}>
+          <p>{problem}</p>
+          {code === 'auth.account_frozen' && <Door href="/help">{codeWords.t('stateHelp')}</Door>}
           {refusal?.code && <RefusalReference code={refusal.code} />}
-        </div>
+        </WayInRefusal>
       ) : (
         refusal && (
           <div id={problemId}>
@@ -336,6 +361,6 @@ export function SignInStep({
           </div>
         )
       )}
-    </div>
+    </>
   );
 }

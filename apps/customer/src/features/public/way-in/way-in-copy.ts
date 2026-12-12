@@ -3,7 +3,10 @@ import { defineCopy } from '../../../shared/i18n';
 const en = {
   close: 'Close',
   startTitle: 'Sign in or create your account',
+  startBody: 'New or returning, it starts with your email or phone number.',
   identifier: 'Email or phone number',
+  otherWays: 'Other ways in',
+  cardOf: 'Card {n} of {of}',
   continue: 'Continue',
   sending: 'Sending…',
   passkey: 'Use a passkey',
@@ -37,6 +40,7 @@ const en = {
   usPersonYes: 'I am a US person',
   opening: 'Opening your account…',
   walletTitle: 'Your wallet',
+  yourWallet: 'Your wallet',
   doneTitle: 'You’re in.',
   fundsComing: '25 TEST USDC is on its way to your wallet',
   fundsNote: 'This is test money on the venue’s test network. It is worth nothing outside it.',

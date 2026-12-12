@@ -1,6 +1,5 @@
 import { useState } from 'react';
-import { Button } from '@intafaced/ui/lit';
-import { Dialog } from '@intafaced/ui/lit/templates';
+import { Key, Lines } from '@intafaced/ui/app';
 import { accountStatusSchema, type AccountStatus } from '@intafaced/contracts/identity-account-status';
 import { IDENTITY_ACCOUNT_STATUS_MINE } from '@intafaced/contracts/identity-account-status-procedures';
 import { betaRooms } from '../../../app/beta-volt';
@@ -20,6 +19,7 @@ import { RecoveryCodeUsed } from '../RecoveryCodeUsed';
 import { AboutYou } from './AboutYou';
 import { SignInStep } from './SignInStep';
 import { wayInCopy } from './way-in-copy';
+import { WayInFoot, WayInFrame } from './WayInFrame';
 
 type Step = 'start' | 'code' | 'about' | 'signedIn' | 'wallet' | 'done' | 'checks';
 const TITLES = {
@@ -31,6 +31,7 @@ const TITLES = {
   done: 'doneTitle',
   checks: 'aboutTitle',
 } as const satisfies Record<Step, string>;
+const CARD: Partial<Record<Step, number>> = { start: 1, code: 2, about: 3, wallet: 4 };
 
 export default function WayInSheet({ way }: { way: WayIn }) {
   const { t } = wayInCopy.useCopy();
@@ -50,7 +51,7 @@ export default function WayInSheet({ way }: { way: WayIn }) {
   };
 
   return (
-    <Dialog title={t(TITLES[step])} closeLabel={t('close')} data-testid="way-in" onClose={() => (userId ? leave() : closeWayIn())}>
+    <WayInFrame title={t(TITLES[step])} closeLabel={t('close')} card={CARD[step]} onClose={() => (userId ? leave() : closeWayIn())}>
       {step === 'start' || step === 'code' ? (
         <SignInStep
           email={way.step === 'start' ? way.email : undefined}
@@ -91,7 +92,7 @@ export default function WayInSheet({ way }: { way: WayIn }) {
       ) : (
         <WalletStep onReady={() => setStep('done')} onOpen={leave} invited={Boolean(context.invite)} />
       )}
-    </Dialog>
+    </WayInFrame>
   );
 }
 
@@ -136,26 +137,46 @@ function YouAreIn({
   const desk = () =>
     onOpen(invited ? undefined : location.pathname.startsWith('/trade/') ? location.pathname + location.search : DESK_PATH);
   return (
-    <div className="lt-stack" data-testid="way-in-done">
-      <p data-embedded-address>{wallet.address}</p>
+    <div className="app-wi__form" data-testid="way-in-done">
+      <div className="app-box">
+        <Lines
+          lines={[
+            {
+              label: t('yourWallet'),
+              value: (
+                <span className="app-mono" data-embedded-address>
+                  {wallet.address}
+                </span>
+              ),
+            },
+          ]}
+        />
+      </div>
       {wallet.expiresAt ? <ConnectedUntil at={wallet.expiresAt} /> : null}
       {betaRooms() ? (
         <>
-          <p className="lt-strong">{t('fundsComing')}</p>
-          <p className="lt-muted">{t('fundsNote')}</p>
-          <Button tone="primary" size="lg" block onClick={desk}>
-            {t(invited ? 'continue' : 'openDesk')}
-          </Button>
+          <div className="app-wi__arrival">
+            <p className="app-head">{t('fundsComing')}</p>
+            <p className="app-wi__lede">{t('fundsNote')}</p>
+          </div>
+          <WayInFoot>
+            <Key variant="lime" onClick={desk}>
+              {t(invited ? 'continue' : 'openDesk')}
+            </Key>
+          </WayInFoot>
         </>
       ) : (
-        <>
-          <Button tone="primary" size="lg" block onClick={() => onOpen(wallet.made ? '/wallet/embedded' : '/wallet/venue')}>
+        <WayInFoot
+          label={
+            <Key variant="grey" onClick={desk}>
+              {t('lookAround')}
+            </Key>
+          }
+        >
+          <Key variant="lime" onClick={() => onOpen(wallet.made ? '/wallet/embedded' : '/wallet/venue')}>
             {t('addFunds')}
-          </Button>
-          <Button tone="secondary" block onClick={desk}>
-            {t('lookAround')}
-          </Button>
-        </>
+          </Key>
+        </WayInFoot>
       )}
     </div>
   );

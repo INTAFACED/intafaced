@@ -1,6 +1,5 @@
 import { useId, useMemo, useRef, useState, type FormEvent } from 'react';
-import { Button, Field, RadioTrack } from '@intafaced/ui/lit';
-import { SelectField } from '@intafaced/ui/lit/templates';
+import { ChooseField, Choice, Fields, Key, Note, TextField } from '@intafaced/ui/app';
 import { IDENTITY_AUTH_SIGN_UP_FINISH, IDENTITY_AUTH_SIGN_UP_PASSWORD_SCREENING } from '@intafaced/contracts/identity-auth-procedures';
 import type { ApiResult } from '../../../shared/api';
 import { RefusalReference } from '../../../shared/refusal-reference';
@@ -18,6 +17,7 @@ import { signUpCopy } from '../sign-up-copy';
 import { subdivisionOptions } from '../subdivisions';
 import { homeCountry } from './home-country';
 import { wayInCopy } from './way-in-copy';
+import { WayInFoot, WayInLede, WayInRefusal } from './WayInFrame';
 
 type Refusal = Extract<ApiResult<unknown>, { ok: false }>;
 const GENERAL_BLOCK = 'We cannot open accounts for this country right now.';
@@ -42,6 +42,7 @@ export function AboutYou({
   const [country, setCountry] = useState(() => homeCountry(countries.map((entry) => entry.code)));
   const [subdivision, setSubdivision] = useState('');
   const [nationality, setNationality] = useState('');
+  const [usPerson, setUsPerson] = useState<'' | 'no' | 'yes'>('');
   const [busy, setBusy] = useState(false);
   const [refusal, setRefusal] = useState<Refusal | null>(null);
   const flight = useRef(singleFlight()).current;
@@ -59,7 +60,6 @@ export function AboutYou({
     event.preventDefault();
     const data = new FormData(event.currentTarget);
     const field = (name: string) => String(data.get(name) ?? '').trim();
-    const usPerson = field('usPerson');
     await flight.run(async () => {
       setBusy(true);
       setRefusal(null);
@@ -103,56 +103,69 @@ export function AboutYou({
 
   const pick = countries.map((entry) => ({ value: entry.code, label: entry.name }));
   return (
-    <form ref={form} method="post" className="lt-stack" onSubmit={(event) => void open(event)} aria-label={t('aboutTitle')}>
-      <p>{t('aboutBody')}</p>
-      <Field label={t('legalName')} name="legalName" autoComplete="name" minLength={2} maxLength={200} required disabled={busy} />
-      <Field label={t('dateOfBirth')} name="dateOfBirth" type="date" autoComplete="bday" max={todayIso()} required disabled={busy} />
-      <SelectField
-        label={t('country')}
-        name="country"
-        required
-        disabled={busy}
-        value={country}
-        onChange={(next) => {
-          setCountry(next);
-          setSubdivision('');
-        }}
-        options={[{ value: '', label: words.t('countryPick'), disabled: true }, ...pick]}
-      />
-      {provinces.length > 0 && (
-        <SelectField
-          key={country}
-          label={words.t('subdivision')}
-          name="subdivision"
-          disabled={busy}
-          value={subdivision}
-          onChange={setSubdivision}
-          options={[{ value: '', label: words.t('subdivisionPick') }, ...provinces.map((p) => ({ value: p.code, label: p.name }))]}
-        />
-      )}
-      <SelectField
-        label={t('nationality')}
-        name="nationality"
-        required
-        disabled={busy}
-        value={nationality}
-        onChange={setNationality}
-        options={[{ value: '', label: t('nationalityPick'), disabled: true }, ...pick]}
-      />
-      <fieldset className="lt-group lt-stack" disabled={busy}>
-        <legend>{t('usPerson')}</legend>
-        <small className="lt-muted">{t('usPersonHint')}</small>
-        <RadioTrack
-          name="usPerson"
-          options={[
-            { value: 'no', label: t('usPersonNo') },
-            { value: 'yes', label: t('usPersonYes') },
-          ]}
-        />
+    <form ref={form} method="post" className="app-wi__form" onSubmit={(event) => void open(event)} aria-label={t('aboutTitle')}>
+      <WayInLede>{t('aboutBody')}</WayInLede>
+      <Fields>
+        <TextField label={t('legalName')} formName="legalName" autoComplete="name" minLength={2} maxLength={200} required disabled={busy} />
+        <Fields twoLaptop>
+          <TextField
+            label={t('dateOfBirth')}
+            formName="dateOfBirth"
+            type="date"
+            autoComplete="bday"
+            max={todayIso()}
+            required
+            disabled={busy}
+          />
+          <ChooseField
+            label={t('nationality')}
+            formName="nationality"
+            required
+            disabled={busy}
+            value={nationality}
+            onChange={setNationality}
+            options={[{ value: '', label: t('nationalityPick'), disabled: true }, ...pick]}
+          />
+        </Fields>
+        <Fields twoLaptop>
+          <ChooseField
+            label={t('country')}
+            formName="country"
+            required
+            disabled={busy}
+            value={country}
+            onChange={(next) => {
+              setCountry(next);
+              setSubdivision('');
+            }}
+            options={[{ value: '', label: words.t('countryPick'), disabled: true }, ...pick]}
+          />
+          {provinces.length > 0 && (
+            <ChooseField
+              key={country}
+              label={words.t('subdivision')}
+              formName="subdivision"
+              disabled={busy}
+              value={subdivision}
+              onChange={setSubdivision}
+              options={[{ value: '', label: words.t('subdivisionPick') }, ...provinces.map((p) => ({ value: p.code, label: p.name }))]}
+            />
+          )}
+        </Fields>
+      </Fields>
+      <fieldset className="app-box app-wi__pick" disabled={busy}>
+        <legend className="app-label">{t('usPerson')}</legend>
+        <Choice type="radio" name="usPerson" value="no" checked={usPerson === 'no'} onChange={(on) => on && setUsPerson('no')}>
+          {t('usPersonNo')}
+        </Choice>
+        <Choice type="radio" name="usPerson" value="yes" checked={usPerson === 'yes'} onChange={(on) => on && setUsPerson('yes')}>
+          {t('usPersonYes')}
+        </Choice>
+        <small className="app-field__hint">{t('usPersonHint')}</small>
       </fieldset>
-      <Field
+      <TextField
         label={words.t('password')}
-        name="password"
+        formName="password"
         type="password"
         autoComplete="new-password"
         hint={words.t('passwordRule')}
@@ -161,25 +174,27 @@ export function AboutYou({
         disabled={busy}
       />
       {screening.status === 'ready' && screening.data.breachedList === 'unset' && (
-        <p className="lt-note" role="status">
-          {words.t('screeningUnset')}
-        </p>
+        <div role="status">
+          <Note name={words.t('screeningUnset')} />
+        </div>
       )}
-      <Button tone="primary" size="lg" block type="submit" disabled={busy} aria-describedby={refusal ? problemId : undefined}>
-        {busy ? t('opening') : t('continue')}
-      </Button>
       {refusal && (
         <div id={problemId}>
           {problem ? (
-            <div className="lt-refusal" role="alert">
-              <p className="lt-refusal-body">{problem}</p>
+            <WayInRefusal>
+              <p>{problem}</p>
               {refusal.code && <RefusalReference code={refusal.code} />}
-            </div>
+            </WayInRefusal>
           ) : (
             <FailureNote result={refusal} />
           )}
         </div>
       )}
+      <WayInFoot label={t('cardOf', { n: 3, of: 4 })}>
+        <Key variant="lime" type="submit" aria-disabled={busy || undefined} aria-describedby={refusal ? problemId : undefined}>
+          {busy ? t('opening') : t('continue')}
+        </Key>
+      </WayInFoot>
     </form>
   );
 }

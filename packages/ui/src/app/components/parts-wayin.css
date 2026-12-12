@@ -483,3 +483,134 @@
   font-size: var(--app-t-label);
   line-height: var(--app-lh-label);
 }
+
+/* ── the way in: the system's sheet in the browser's modal dialog (way-in.html) ── */
+dialog.app-sheet.app-wi {
+  min-block-size: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  max-inline-size: none;
+  overflow: hidden;
+  background: var(--app-e3);
+  color: var(--app-text-1);
+}
+dialog.app-sheet.app-wi:not([open]) {
+  display: none;
+}
+dialog.app-sheet.app-wi::backdrop {
+  background: var(--app-veil);
+}
+.app-wi .app-sheet__head > .app-key--quiet {
+  inline-size: var(--app-icon-key);
+  block-size: var(--app-icon-key);
+  flex: none;
+  padding: 0;
+  border-radius: var(--app-r-round);
+  background: transparent;
+  color: var(--app-text-2);
+}
+.app-wi .app-sheet__head > .app-key--quiet:hover {
+  background: var(--app-e2);
+  color: var(--app-text-1);
+}
+.app-wi .app-sheet__body {
+  padding-block-end: 0;
+}
+/* the card's place in the four, under the head */
+.app-wi__cards {
+  flex: none;
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: var(--app-sp-1);
+  padding: 0 var(--app-pad) var(--app-sp-3);
+}
+.app-wi__cards > i {
+  block-size: var(--app-bar-thin);
+  border-radius: var(--app-r-mark);
+  background: var(--app-line-2);
+}
+.app-wi__cards > i[data-state='done'] {
+  background: var(--app-text-1);
+}
+.app-wi__cards > i[data-state='now'] {
+  background: linear-gradient(to right, var(--app-text-1) 0 50%, var(--app-line-2) 50%);
+}
+.app-wi__form {
+  display: grid;
+  gap: var(--app-sp-3);
+}
+.app-wi__lede {
+  margin: 0;
+  font-size: var(--app-t-body);
+  line-height: var(--app-lh-body);
+  color: var(--app-text-2);
+}
+.app-wi__doors {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--app-sp-2) var(--app-sp-5);
+}
+.app-wi__doors > .app-label {
+  color: var(--app-text-2);
+}
+/* the foot stays under the card as it scrolls; its key is the card's one lime key, at its own width */
+.app-wi__foot {
+  position: sticky;
+  inset-block-end: 0;
+  z-index: 1;
+  margin-inline: calc(var(--app-pad) * -1);
+  background: var(--app-e3);
+}
+/* a refused step: a plain notice with the bright rim, never the loss colour (families/wayin.md) */
+.app-wi__refusal {
+  display: flex;
+  gap: var(--app-sp-3);
+  align-items: flex-start;
+  padding: var(--app-sp-3);
+  border-radius: var(--app-r-field);
+  background: var(--app-e1);
+  box-shadow: var(--app-e-sunk), var(--app-hair-inset-control-on);
+}
+.app-wi__refusal-main {
+  display: grid;
+  gap: var(--app-sp-1);
+  min-inline-size: 0;
+}
+.app-wi__refusal-main p {
+  margin: 0;
+}
+.app-wi__pick {
+  display: grid;
+  gap: var(--app-sp-1);
+  margin: 0;
+  padding: var(--app-sp-2) var(--app-pad) var(--app-sp-3);
+  border: 0;
+}
+.app-wi__pick > legend {
+  padding: var(--app-sp-2) 0 0;
+  color: var(--app-text-2);
+}
+.app-wi__arrival {
+  display: grid;
+  gap: var(--app-sp-1);
+  padding: var(--app-pad);
+  border-radius: var(--app-r-panel);
+  background: var(--app-e1);
+  box-shadow: var(--app-e-sunk);
+}
+.app-wi__arrival p {
+  margin: 0;
+}
+/* on a phone the way-in sheet ends at its content */
+@media (max-width: 1023.98px) {
+  dialog.app-sheet.app-wi {
+    inset-block-start: auto;
+    max-block-size: calc(100% - var(--app-sp-6));
+  }
+}
+/* a returning account's second step or new device is no sign-up card */
+.app-wi:has([data-off-cards]) .app-wi__cards {
+  display: none;
+}

@@ -122,6 +122,8 @@ export function ChooseField({
   value,
   onChange,
   disabled = false,
+  required,
+  formName,
 }: {
   label: ReactNode;
   name?: string;
@@ -130,6 +132,8 @@ export function ChooseField({
   value: string;
   onChange: (value: string) => void;
   disabled?: boolean;
+  required?: boolean;
+  formName?: string;
 }) {
   const id = useId();
   return (
@@ -138,8 +142,10 @@ export function ChooseField({
         id={id}
         className={FIELD_INPUT}
         aria-label={name}
+        name={formName}
         value={value}
         disabled={disabled}
+        required={required}
         onChange={(event) => onChange(event.target.value)}
       >
         {options.map((option) => (
