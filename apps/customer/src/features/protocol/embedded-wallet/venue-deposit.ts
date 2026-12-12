@@ -27,7 +27,9 @@ export interface WalletFunds {
 const known = (units: bigint | null, decimals: number): Read =>
   units === null ? { known: false } : { known: true, units, amount: exactUnits(units, decimals) };
 
-export async function readWalletFunds(read: ChainRead, route: VenueDepositRoute, owner: string): Promise<WalletFunds> {
+type FundsRead = (method: 'eth_getBlockByNumber' | 'eth_call' | 'eth_getBalance', params: unknown[]) => Promise<unknown>;
+
+export async function readWalletFunds(read: FundsRead, route: VenueDepositRoute, owner: string): Promise<WalletFunds> {
   const block = (await read('eth_getBlockByNumber', ['latest', false]).catch(() => null)) as {
     number?: unknown;
     timestamp?: unknown;

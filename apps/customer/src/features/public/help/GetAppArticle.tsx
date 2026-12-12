@@ -5,12 +5,12 @@ import '@intafaced/ui/app/parts-shared.css';
 import '@intafaced/ui/app/parts-wayin.css';
 import { useSession } from '../../session';
 import { useAppStoreLink } from '../app-store-link';
-import { helpCopy } from '../help-copy';
+import { helpHomeCopy } from './help-home-copy';
 import { pagesCopy } from '../public-pages-copy';
 
 export function GetAppArticle() {
   const { t, languageFor } = pagesCopy.useCopy();
-  const help = helpCopy.useCopy();
+  const help = helpHomeCopy.useCopy();
   const { session } = useSession();
   const store = useAppStoreLink();
   return (
@@ -20,9 +20,9 @@ export function GetAppArticle() {
           <div className="app-c8 app-col">
             <Panel>
               <div className="app-panel__body">
-                <nav aria-label={help.t('breadcrumbs')} lang={help.languageFor('libraryHome')}>
+                <nav aria-label={help.t('crumbs')} lang={help.languageFor('help')}>
                   <a href="/help" className="app-link">
-                    {help.t('libraryHome')}
+                    {help.t('help')}
                   </a>
                 </nav>
                 <article className="app-art__words">

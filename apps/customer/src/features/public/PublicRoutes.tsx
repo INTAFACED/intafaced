@@ -156,7 +156,7 @@ export function PublicRoutes({
           <PublicInformation path={path} />
         )}
       </Body>
-      {path !== '/helpdetail' && (
+      {path !== '/help' && path !== '/helpdetail' && !library && (
         <footer className="public-footer">
           <Brand footer />
           <div>
