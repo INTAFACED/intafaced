@@ -37,7 +37,7 @@ const FIGURES = [
   },
   {
     name: 'net worth',
-    rooms: { '/home': { label: 'Assets' }, '/money': { label: 'Assets' } },
+    rooms: { '/home': { label: 'Total balance' }, '/money': { label: 'Total' } },
   },
   {
     name: 'spot USDC free',
