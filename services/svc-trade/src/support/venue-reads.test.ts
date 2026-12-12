@@ -81,7 +81,7 @@ describe('what the customer reads of the records the team linked', () => {
   // Catches: the customer's request showing another account's order or a deposit as theirs; both are plain strings to the types, and no journey links a record that stopped being theirs.
   it('answers only records of this customer, as their venue account has them now', async () => {
     const row = partial<StoredVenueAction>({
-      signature: '0xsigned',
+      signature: { digest: '0x1', signature: '0xsigned', signedBy: A },
       createdAt: new Date('2026-12-01T09:31:00.000Z'),
       lastOutcome: null,
       prepared: partial<StoredVenueAction['prepared']>({

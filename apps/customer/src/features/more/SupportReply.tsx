@@ -55,7 +55,7 @@ export function SupportReply({
     return (
       <div className="app-composer">
         <div className="app-composer__bar">
-          <p>{copy.t(canReply(ticket.status) ? 'replyReopens' : 'closedNote')}</p>
+          <p>{copy.t(canReply(ticket.status) ? 'replyReopens' : 'closedReply')}</p>
           <Key variant="grey" onClick={canReply(ticket.status) ? () => setReopening(true) : onFollowUp}>
             {copy.t('askFollowUp')}
           </Key>

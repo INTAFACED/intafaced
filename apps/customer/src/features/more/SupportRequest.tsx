@@ -202,7 +202,11 @@ export function SupportRequest({
                     />
                   )}
                 </AppRead>
-                {files.resource.status === 'failed' && <AppRead resource={files.resource} retry={files.reload} children={() => null} />}
+                {files.resource.status === 'failed' && (
+                  <AppRead resource={files.resource} retry={files.reload}>
+                    {() => null}
+                  </AppRead>
+                )}
                 <RequestAnswer key={row.id} ticket={row} onChanged={changed} onFiles={setChecking} onFollowUp={() => onFollowUp(row)} />
               </>
             )}

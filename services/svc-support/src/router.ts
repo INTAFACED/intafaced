@@ -898,7 +898,7 @@ export function createSupportRouter(
     requestTeam: mountRecord(
       SUPPORT_REQUEST_TEAM,
       async ({ ctx, input }) => {
-        const own = { userId: ctx.principal!.userId, ticketId: input.ticketId, limit: TEAM_ROWS_MAX };
+        const own = { userId: ctx.principal.userId, ticketId: input.ticketId, limit: TEAM_ROWS_MAX };
         const [comments, events] = await Promise.all([support.listComments(own), support.listTicketEvents(own)]);
         return macros.publicNames([
           ...comments.filter((row) => row.authorRole === 'operator').map((row) => row.authorId),

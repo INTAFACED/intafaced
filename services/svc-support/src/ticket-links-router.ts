@@ -28,7 +28,7 @@ export function ticketLinkProcedures(links: TicketLinks, mapError: (err: unknown
       }),
     myLinkedRecords: mountRecord(
       SUPPORT_MY_LINKED_RECORDS,
-      ({ ctx, input }) => links.mine(ctx.principal!.userId, input.ticketId),
+      ({ ctx, input }) => links.mine(ctx.principal.userId, input.ticketId),
       supportRefusal,
     ),
     ticketLinks: mountRecord(
