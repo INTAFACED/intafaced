@@ -3,7 +3,6 @@ import { defineCopy } from '../../../shared/i18n';
 const en = {
   title: 'Data downloads',
   description: 'Downloadable historical trades, candles and order book snapshots with SHA-256 checksums and completeness metrics.',
-  backToMarkets: 'Markets',
   filterKind: 'Dataset type',
   kindAll: 'All',
   kindTrades: 'Trades',

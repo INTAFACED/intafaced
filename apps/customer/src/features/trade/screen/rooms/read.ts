@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useMemo, useRef } from 'react';
 import { constantSource, type Source } from '../../../../data/source';
 import type { Fetcher } from '../../../../data/poll';
 import { useDataEnv, useSource, type Loadable } from './ui';
@@ -30,10 +30,10 @@ export function usePublicRead<T>(
   enabled = true,
 ): Loadable<T> {
   const env = useDataEnv();
+  const latest = useRef(load);
+  latest.current = load;
   const source = useMemo<Source<T>>(
-    () => (enabled ? env.poller.source<T>(key, load, { intervalMs }) : (constantSource(OFF) as Source<T>)),
-    // `load` closes over stable inputs the caller put in `key`.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    () => (enabled ? env.poller.source<T>(key, (signal) => latest.current(signal), { intervalMs }) : (constantSource(OFF) as Source<T>)),
     [env, key, intervalMs, enabled],
   );
   return useSource(source);
@@ -46,11 +46,13 @@ export function usePrivateRead<T>(
   enabled = true,
 ): Loadable<T> {
   const env = useDataEnv();
+  const latest = useRef(load);
+  latest.current = load;
   const source = useMemo<Source<T>>(() => {
     if (!env.userId) return constantSource(SIGNED_OUT) as Source<T>;
     if (!enabled) return constantSource(OFF) as Source<T>;
-    return env.poller.source<T>(`${key}:${env.userId}`, load, { intervalMs });
-  }, [env, key, intervalMs, enabled]); // eslint-disable-line react-hooks/exhaustive-deps
+    return env.poller.source<T>(`${key}:${env.userId}`, (signal) => latest.current(signal), { intervalMs });
+  }, [env, key, intervalMs, enabled]);
   return useSource(source);
 }
 
