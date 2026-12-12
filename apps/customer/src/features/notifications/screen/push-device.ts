@@ -17,6 +17,8 @@ type PushSubscriptionLike = {
   unsubscribe?(): Promise<boolean>;
 };
 
+export const browserHost = (): PushHost => (typeof window === 'undefined' ? { navigator: {} } : (window as unknown as PushHost));
+
 const PUSH_WORKER = '/push-sw.js';
 
 const asPermission = (value: string): DevicePermission => (value === 'granted' || value === 'denied' ? value : 'default');

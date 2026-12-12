@@ -140,7 +140,7 @@ export function Seg<Id extends string>({
   onKeyDown,
   pressed = false,
 }: {
-  options: readonly { id: Id; label: string }[];
+  options: readonly { id: Id; label: ReactNode }[];
   chosen: Id;
   onChoose: (id: Id) => void;
   label: string;
