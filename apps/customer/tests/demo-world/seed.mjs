@@ -228,7 +228,7 @@ function moneyParts(at) {
     const from = Date.parse(input.from ?? at(30 * DAY));
     const offset = Number.isInteger(input.utcOffsetMinutes) ? input.utcOffsetMinutes : 0;
     const to = input.to ? Date.parse(input.to) : Date.parse(at(0));
-    const days = Math.max(1, Math.min(dayCents.length, Math.ceil((to - from) / DAY)));
+    const days = to > from ? Math.max(1, Math.min(dayCents.length, Math.ceil((to - from) / DAY))) : dayCents.length;
     const byDay = Array.from({ length: days }, (_, i) => ({
       key: new Date(from + i * DAY + offset * 60_000).toISOString().slice(0, 10),
       usd: cents(dayCents[i % dayCents.length]),

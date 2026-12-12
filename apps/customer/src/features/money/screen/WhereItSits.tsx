@@ -970,7 +970,7 @@ function VenueSource({
         t={t}
       >
         {read.failure && !data ? (
-          <Fail name={t('Venue read failed', { detail: read.failure.message ?? '' })} />
+          <Fail name={t('Venue read failed', { detail: read.failure.message || t('Venue no reason') })} />
         ) : !data ? (
           <p className="app-pline">{t('Reading')}</p>
         ) : data.rows.length === 0 && vaults.length === 0 ? (
