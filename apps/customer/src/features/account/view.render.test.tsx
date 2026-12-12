@@ -27,8 +27,8 @@ afterEach(() => {
 });
 
 describe('Settings (/view)', () => {
-  // Catches: /view drifting from the drawn Settings screen (project-state design/new-look/app-2026-12-11/system/app/settings.html):
-  // its head, its panels in order, its choices as native controls a test finds by their labels, and the dark-only theme.
+  // Catches: /view drifting from the drawn Settings screen: its head, its panels in order, its choices as native controls a
+  // test finds by their labels, the dark-only theme, and Quick sizes one tap away in its sheet.
   it('is the drawn screen: Settings as its head, the drawn panels, each choice a native control by its label, and dark only', () => {
     act(() => root.render(<View />));
     const scope = host.querySelector('[data-system="app"]');
@@ -55,7 +55,9 @@ describe('Settings (/view)', () => {
       ['Match device', true],
     ]);
     expect(host.querySelector('[role="dialog"]')).toBeNull();
-    act(() => (scope?.querySelector('[data-testid="view-quick-sizes-row"]') as HTMLButtonElement).click());
+    const quickRow = scope?.querySelector<HTMLButtonElement>('[data-testid="view-quick-sizes-row"]');
+    expect(quickRow).toBeTruthy();
+    act(() => quickRow?.click());
     const sheet = host.querySelector('[role="dialog"]');
     expect(sheet?.querySelector('label')?.textContent).toContain('Quick sizes');
     expect([...(sheet?.querySelectorAll('button') ?? [])].some((b) => b.textContent === 'Save quick sizes')).toBe(true);

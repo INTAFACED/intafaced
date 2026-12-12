@@ -147,7 +147,7 @@ const messages = {
   'view.saved.to.account': 'Saved to your account',
   'view.display.currency.sub': 'Home and Money show values in it',
   'view.zone.device': 'Device',
-  'view.theme.dark.only': 'The beta is dark only, so Light and Match device can’t be chosen yet.',
+  'view.theme.dark.only': 'The beta is dark only, so Light and Match device are off.',
   'view.hide.balance.sub': 'Home, Money and Assets',
   'view.quick.sizes.none': 'None set',
   'view.confirm.send.locked': 'Always on: every order shows its summary before it is sent.',

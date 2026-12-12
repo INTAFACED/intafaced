@@ -464,7 +464,6 @@ test('verification: loading state', async ({ page }) => {
 });
 
 test('settings: the drawn screen, dark only, each choice saves to this device, no internal words', async ({ page }) => {
-  // The drawn Settings screen (project-state decision PR #4839: this test described the old Display screen and now matches the drawing).
   const errors = watch(page);
   await mock(page);
   await open(page, '/view');

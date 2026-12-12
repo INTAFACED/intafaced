@@ -140,7 +140,7 @@ export function Seg<Id extends string>({
   onKeyDown,
   pressed = false,
 }: {
-  options: readonly { id: Id; label: string }[];
+  options: readonly { id: Id; label: string; disabled?: boolean }[];
   chosen: Id;
   onChoose: (id: Id) => void;
   label: string;
@@ -154,7 +154,7 @@ export function Seg<Id extends string>({
     return (
       <div className={cls} role="group" aria-label={label}>
         {options.map((o) => (
-          <button key={o.id} type="button" aria-pressed={o.id === chosen} onClick={() => onChoose(o.id)}>
+          <button key={o.id} type="button" aria-pressed={o.id === chosen} disabled={o.disabled} onClick={() => onChoose(o.id)}>
             {o.label}
           </button>
         ))}

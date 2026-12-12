@@ -1,11 +1,9 @@
 import { useState, type ReactNode } from 'react';
-import { Fields, Key, PLine, Rows, Sheet, TextField } from '@intafaced/ui/app';
+import { Fields, Key, PLine, Rows, Sheet, SwitchRow, TextField } from '@intafaced/ui/app';
 import { savePreferences, usePreferences } from '../../shared/preferences';
 import { parseQuickSizes, quickSizesText } from './trading-settings';
 import { tradingSettingsCopy } from './trading-settings-copy';
-import { SwitchRow } from './SettingsRows';
 
-/** Settings' Quick sizes sheet (/view#quick, as drawn): the sizes, and the order form's after-send choice, one tap from the Quick sizes row. */
 export function QuickSizesSheet({ onClose, foot }: { onClose: () => void; foot?: ReactNode }) {
   const { t } = tradingSettingsCopy.useCopy();
   const preferences = usePreferences();

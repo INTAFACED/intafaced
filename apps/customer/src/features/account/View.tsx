@@ -1,6 +1,22 @@
 import { copy, t as copyText, Text } from './copy';
 import { useMemo, useState } from 'react';
-import { Banner, Col, Grid, Icon, Key, PageHead, Panel, Row, Rows, Seg } from '@intafaced/ui/app';
+import {
+  Banner,
+  Col,
+  FixedOn,
+  EndRow,
+  Grid,
+  Icon,
+  Key,
+  OptRow,
+  PageHead,
+  Panel,
+  PickRow,
+  Row,
+  Rows,
+  Seg,
+  SwitchRow,
+} from '@intafaced/ui/app';
 import '@intafaced/ui/app/app.css';
 import '@intafaced/ui/app/parts.css';
 import '@intafaced/ui/app/parts-shared.css';
@@ -19,9 +35,9 @@ import {
 import { useVenueMode } from '../trade';
 import { SettingsWays } from '../notifications';
 import { QuickSizesSheet } from './QuickSizesSheet';
-import { FixedRow, PickRow, SwitchRow } from './SettingsRows';
 import { tradingSettingsCopy } from './trading-settings-copy';
 import { useAccountViewStatus } from './ViewSync';
+import { dateTimeFormatter } from '@intafaced/i18n/display';
 import { customerCopyCoverage, useCopyRevision } from '../../shared/i18n';
 import { canonicalUiLocale, uiLocales, uiLocaleDescriptor, uiDirection } from '../../shared/locale';
 
@@ -59,7 +75,7 @@ function DeskSettingsLink() {
 
 function deviceZone(): string {
   try {
-    return Intl.DateTimeFormat().resolvedOptions().timeZone;
+    return dateTimeFormatter({}, 'en').resolvedOptions().timeZone;
   } catch {
     return 'UTC';
   }
@@ -162,28 +178,20 @@ export function View() {
               </Rows>
             </Panel>
             <Panel title={copyText('view.appearance')}>
-              <div className="app-optrow">
-                <div className="app-optrow__lab">{copyText('view.theme')}</div>
-                <div
-                  className="app-seg app-seg--n3"
-                  role="group"
-                  aria-label={copyText('view.theme')}
-                  aria-describedby="view-theme-dark-only"
-                >
-                  <button type="button" aria-pressed={scheme === 'dark'}>
-                    {copyText('view.dark')}
-                  </button>
-                  <button type="button" aria-pressed={scheme === 'light'} disabled>
-                    {copyText('view.light')}
-                  </button>
-                  <button type="button" aria-pressed={false} disabled>
-                    {copyText('view.match.device')}
-                  </button>
-                </div>
-                <p className="app-label app-t3" id="view-theme-dark-only">
-                  {copyText('view.theme.dark.only')}
-                </p>
-              </div>
+              <OptRow name={copyText('view.theme')}>
+                <Seg
+                  pressed
+                  label={copyText('view.theme')}
+                  options={[
+                    { id: 'dark', label: copyText('view.dark') },
+                    { id: 'light', label: copyText('view.light'), disabled: true },
+                    { id: 'system', label: copyText('view.match.device'), disabled: true },
+                  ]}
+                  chosen={scheme}
+                  onChoose={() => undefined}
+                />
+                <p className="app-label app-t3">{copyText('view.theme.dark.only')}</p>
+              </OptRow>
               <Rows>
                 <PickRow
                   icon="globe"
@@ -245,8 +253,7 @@ export function View() {
                   onChoose={(value) => save({ upColor: value as 'green' | 'red' })}
                 />
               </Rows>
-              <div className="app-optrow">
-                <div className="app-optrow__lab">{copyText('view.chart.on.phone')}</div>
+              <OptRow name={copyText('view.chart.on.phone')}>
                 <Seg
                   pressed
                   label={copyText('view.chart.on.phone')}
@@ -258,7 +265,7 @@ export function View() {
                   chosen={preferences.phoneChart}
                   onChoose={(phoneChart) => save({ phoneChart })}
                 />
-              </div>
+              </OptRow>
               <Rows>
                 <li>
                   <Row
@@ -284,10 +291,10 @@ export function View() {
                   checked={preferences.showFills}
                   onChange={(showFills) => save({ showFills })}
                 />
-                <FixedRow
+                <EndRow
                   name={copyText('view.confirm.before.send')}
                   sub={copyText('view.confirm.send.locked')}
-                  on={copyText('view.fixed.on')}
+                  end={<FixedOn words={copyText('view.fixed.on')} />}
                 />
                 <SwitchRow
                   name={copyText('view.confirm.before.cancel')}

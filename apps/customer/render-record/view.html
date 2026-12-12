@@ -154,12 +154,12 @@
 </div>
 <div class="app-optrow">
 <div class="app-optrow__lab">Theme</div>
-<div class="app-seg app-seg--n3" role="group" aria-label="Theme" aria-describedby="view-theme-dark-only">
+<div class="app-seg app-seg--n3" role="group" aria-label="Theme">
 <button type="button" aria-pressed="true">Dark</button>
 <button type="button" aria-pressed="false" disabled="">Light</button>
 <button type="button" aria-pressed="false" disabled="">Match device</button>
 </div>
-<p class="app-label app-t3" id="view-theme-dark-only">The beta is dark only, so Light and Match device can’t be chosen yet.</p>
+<p class="app-label app-t3">The beta is dark only, so Light and Match device are off.</p>
 </div>
 <ul class="app-rows">
 <li>
@@ -375,7 +375,7 @@
 </div>
 </li>
 <li>
-<div class="app-row app-row--plain">
+<label class="app-row app-row--plain" for="_r_10_">
 <span class="app-row__lead">
 <svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
 <path d="M5.5 5.5h13a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2v-9a2 2 0 0 1 2-2zM4 7l8 6 8-6">
@@ -383,15 +383,15 @@
 </svg>
 </span>
 <span class="app-row__main">
-<span class="app-row__name">Email</span>
-<span class="app-row__sub">test@example.com</span>
+<span class="app-row__name" id="_r_10_-name">Email</span>
+<span class="app-row__sub" id="_r_10_-sub">test@example.com</span>
 </span>
 <span class="app-switchbox">
-<input class="app-choice__in" aria-label="Send me updates by Email" type="checkbox" checked="">
+<input id="_r_10_" class="app-choice__in" aria-label="Send me updates by Email" aria-describedby="_r_10_-sub" type="checkbox" checked="">
 <span class="app-switch" aria-hidden="true">
 </span>
 </span>
-</div>
+</label>
 </li>
 <li>
 <div class="app-row app-row--plain">
