@@ -409,7 +409,7 @@ describe('#15498 embeddedWallet.read: a made wallet reads its own chain through 
   };
   const nodes = () => ({ kind: 'set' as const, urls: new Map([[421614, NODE]]) });
 
-  // Catches: a made wallet's balance read that answers nothing or another chain's state (#15498); a node URL for the wrong chain still type-checks and parses.
+  // Catches: a made wallet's balance read that answers nothing or another chain's state; a node URL for the wrong chain still type-checks and parses.
   it('answers the node’s own reading for the person’s made wallet, after checking the node is on that chain', async () => {
     const n = node({ eth_chainId: { result: '0x66eee' }, eth_getBalance: { result: '0x2386f26fc10000' } });
     const d = { ...(await made(deps({ kind: 'ready', adapter: fakeProvider().adapter }))), nodes, nodePost: n.nodePost };

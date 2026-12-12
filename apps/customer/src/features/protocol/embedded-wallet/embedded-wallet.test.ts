@@ -66,7 +66,7 @@ describe('the TEST provider client', () => {
     expect(await client.read('eth_chainId', [], 421614)).toBeNull();
   });
 
-  // Catches: a wallet made at the owner's provider whose client reads nothing, so Wallet, Money and Home show its balances unread (#15498); the client's read returns unknown, so types pass it.
+  // Catches: a wallet made at the owner's provider whose client reads nothing, so Wallet, Money and Home show its balances unread; the client's read returns unknown, so types pass it.
   it('#15498 a wallet made at the owner’s provider reads its chain through our node; a node error or refusal reads as nothing', async () => {
     const OWNER: ProtocolEmbeddedWalletProvider = {
       id: 'turnkey',
