@@ -187,6 +187,13 @@ describe('the venue deposit terms and list (J-dex-protocol-05 #1, #2)', () => {
     expect(same).not.toContain('The venue’s name for it');
   });
 
+  // Catches: Deposit naming the asset by the venue's perpetual-account name, USDC-PERP, not the coin a trader sends; both are plain strings.
+  it('names the coin the trader sends, USDC, when the venue credits it as its perpetual account’s USDC-PERP (#15210)', () => {
+    const html = renderToStaticMarkup(<DepositTerms route={{ ...route, asset: 'USDC-PERP' }} t={t} />);
+    expect(html).toContain('<dt>Asset</dt><dd>USDC</dd>');
+    expect(html).not.toContain('PERP');
+  });
+
   // Catches: the withdraw form's network relabelled away from the venue's own name, which only a full journey run saw; both labels are plain strings, so no type tells them apart.
   it('the withdraw form fills the network by the venue’s own name, else the app’s name for its chain (J-dex-protocol-05 #3, #14825)', () => {
     expect(withdrawNetwork(route)).toBe('TEST chain');

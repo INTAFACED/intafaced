@@ -2,8 +2,31 @@ import { useSyncExternalStore } from 'react';
 import { betaShownHref } from './beta-volt';
 import { betaHidden } from './feature-registry';
 
+let notOffered: { from: string; at: string } | null = null;
+const notOfferedListeners = new Set<() => void>();
+function setNotOffered(next: { from: string; at: string } | null) {
+  if (notOffered?.from === next?.from && notOffered?.at === next?.at) return;
+  notOffered = next;
+  for (const listener of notOfferedListeners) listener();
+}
+const pathOf = (href: string) => href.split(/[?#]/)[0] || '/';
+export function noteNotOffered(from: string, at: string) {
+  setNotOffered(pathOf(from) === pathOf(at) ? null : { from: pathOf(from), at: pathOf(at) });
+}
+export function useNotOffered(path: string): string | null {
+  const left = useSyncExternalStore(
+    (listener) => {
+      notOfferedListeners.add(listener);
+      return () => notOfferedListeners.delete(listener);
+    },
+    () => notOffered,
+  );
+  return left && left.at === path ? left.from : null;
+}
+
 export function navigate(to: string, replace = false) {
   const path = landingOf(to);
+  noteNotOffered(to, path);
   if (replace) history.replaceState(null, '', path);
   else history.pushState(null, '', path);
   window.dispatchEvent(new PopStateEvent('popstate'));
