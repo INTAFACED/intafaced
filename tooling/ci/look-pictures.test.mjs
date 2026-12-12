@@ -157,7 +157,7 @@ test('the images: a note naming every reached room, then a before and an after b
   );
 });
 
-function rooms(list) {
+function rooms(list, height = 1200) {
   const dir = mkdtempSync(join(tmpdir(), 'look-rank-'));
   const art = join(dir, 'look-pr-1');
   const reached = list.map(([route, paint]) => {
@@ -167,8 +167,8 @@ function rooms(list) {
       .replace(/^-/, '');
     mkdirSync(join(art, 'pictures', room), { recursive: true });
     const views = ['phone', 'computer'].map((vp) => {
-      writeFileSync(join(art, 'pictures', room, `${vp}.before.png`), picture(30, 1200));
-      writeFileSync(join(art, 'pictures', room, `${vp}.after.png`), picture(30, 1200, paint[vp]));
+      writeFileSync(join(art, 'pictures', room, `${vp}.before.png`), picture(30, height));
+      writeFileSync(join(art, 'pictures', room, `${vp}.after.png`), picture(30, height, paint[vp]));
       return { viewport: vp, before: `pictures/${room}/${vp}.before.png`, after: `pictures/${room}/${vp}.after.png` };
     });
     return { route, room, views };
@@ -258,7 +258,7 @@ test('#15264: a drawn room is shown beside its drawing, on the venue where it ha
         ]),
       );
     if (optional && path.includes('coin')) return null;
-    return picture(60, 2400);
+    return picture(60, 1800);
   };
   const got = await drawnImages(dir, { head: HEAD, read, notes: 'Not drawn: the fee tier' });
   assert.match(got[0].text, /The owner drew \/coin\/BTC, \/home\./);
@@ -267,6 +267,21 @@ test('#15264: a drawn room is shown beside its drawing, on the venue where it ha
   assert.ok(got.slice(1).every((i, n) => (n % 2 ? /^The real / : /^The owner's drawing of /).test(i.label)));
   assert.ok(asked.includes('coin-390.png'), 'a drawing without a full phone picture uses the first screen');
   assert.ok(!asked.some((a) => a.startsWith('home-empty')));
+  assert.match(got[1].label, /CUT at one screen/, 'a drawing with no whole picture says so');
+  const few = await drawnImages(dir, { head: HEAD, read, maxViews: 3, maxBytes: 10 });
+  assert.equal(few.length, 1);
+  assert.match(
+    few[0].text,
+    /Not shown, .*past the call's image bytes; .*past the 3 drawn views one review is shown/,
+    'what is left out is named',
+  );
+  const tall = rooms([['/home', paint]], 3364);
+  const whole = (await drawnImages(tall, { head: HEAD, read })).filter((i) => /^The real .* phone/.test(i.label));
+  assert.deepEqual(
+    whole.map((i) => /rows \d+ to \d+ of \d+/.exec(i.label)[0]),
+    ['rows 0 to 1899 of 3364', 'rows 1840 to 3363 of 3364'],
+    '#15415: the panels under row 1,900 of Fees reach the review, in slices nothing scales down',
+  );
   const unread = async () => {
     throw new Error('HTTP 500');
   };
