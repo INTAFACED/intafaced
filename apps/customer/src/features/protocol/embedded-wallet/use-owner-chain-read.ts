@@ -12,7 +12,7 @@ export interface OwnerReader {
 
 const nobody: OwnerChainRead = async () => null;
 
-export function ownerReader(
+function ownerReader(
   owner: string,
   chainId: number,
   connected: { address: string | null; read: OwnerChainRead },
