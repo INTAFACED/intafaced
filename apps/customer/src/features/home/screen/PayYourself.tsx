@@ -155,7 +155,7 @@ export default function PayYourself({
     fields: { withdrawalKey: a.moveKey, owner, subAccount: '', asset: a.asset, amount: a.amount, destination },
   });
 
-  async function send(a: Ask, destination: string, stepUpApprovalId: string | null) {
+  async function send(a: Ask, destination: string, stepUpApprovalId: string) {
     if (busy) return;
     setBusy(true);
     try {
@@ -379,6 +379,7 @@ export default function PayYourself({
             ) : (
               <div data-pay-step-up>
                 <StepUpConfirm
+                  needsFactor
                   key={ask.moveKey}
                   request={() => stepUp(ask, payIn.address)}
                   words={{
@@ -387,7 +388,6 @@ export default function PayYourself({
                     codeHint: t('stepUpCodeHint'),
                     codeShort: t('stepUpCodeShort'),
                     noFactor: t('stepUpNoFactor'),
-                    sendWithout: t('stepUpSendWithout'),
                   }}
                   disabled={busy}
                   onApproved={(id) => void send(ask, payIn.address, id)}

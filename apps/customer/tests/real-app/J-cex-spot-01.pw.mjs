@@ -1319,8 +1319,9 @@ test(`${J} #12 withdraws TEST 10 USDC from the venue to the wallet: the wallet s
   const person = account();
   const { owner } = run.read();
   // A session that has not stepped up asks the desk to withdraw, as a person can before they have any second factor:
-  // the desk's confirmation has nothing to confirm with, so the person sends the request without one. The door refuses
-  // it with the step-up refusal, and the desk names that reason; the wallet is not asked and nothing is withdrawn.
+  // the desk's confirmation has nothing to confirm with, so it offers to add a passkey there and no way to go on without
+  // one. Nothing is sent to the door, the wallet is not asked and nothing is withdrawn. The door's own refusal of a
+  // request with no confirmation is proven below.
   const unsteppedContext = await browser.newContext();
   try {
     const desk = await unsteppedContext.newPage();
@@ -1330,24 +1331,22 @@ test(`${J} #12 withdraws TEST 10 USDC from the venue to the wallet: the wallet s
     await deskPanel.getByRole('button', { name: /^Withdraw/ }).click();
     const deskForm = desk.getByRole('dialog', { name: /withdraw/i });
     await deskForm.getByRole('textbox', { name: /^Amount/ }).fill('10');
-    const refusal = desk.waitForResponse((r) => r.request().method() === 'POST' && new URL(r.url()).pathname === '/api/v1/venue/prepare');
+    const prepares = [];
+    desk.on('request', (r) => {
+      if (r.method() === 'POST' && new URL(r.url()).pathname === '/api/v1/venue/prepare') prepares.push(r.url());
+    });
     await deskForm
       .getByRole('button', { name: /withdraw|sign|confirm/i })
       .last()
       .click();
     const confirmIt = desk.getByRole('dialog', { name: 'Confirm it’s you' });
-    await expect(confirmIt).toContainText('You have no passkey or authenticator app, so this withdrawal cannot be confirmed.');
-    await confirmIt.getByRole('button', { name: 'Ask the venue without a confirmation' }).click();
-    const refused = await refusal;
-    const refusedBody = await refused.json();
-    expect(refused.status(), JSON.stringify(refusedBody).slice(0, 300)).toBe(403);
-    expect(refusedBody.intafacedCode, JSON.stringify(refusedBody).slice(0, 300)).toBe('identity.step_up_required');
-    expect(refused.request().postDataJSON().stepUpApprovalId ?? null, 'the desk sent no confirmation').toBeNull();
-    await expect(deskForm.getByTestId('venue-outcome')).toContainText(
-      'Refused before your wallet was asked: Confirm this with your passkey or authenticator code first',
-      { timeout: 15_000 },
-    );
-    expect(deskWallet.requests.length, 'the wallet is not asked when the door refuses').toBe(deskAsked);
+    await expect(confirmIt).toContainText('A withdrawal needs a second factor and you have none.');
+    const confirmKeys = confirmIt.getByTestId('step-up-confirm').getByRole('button');
+    await expect(confirmKeys, 'adding a passkey is the only way on').toHaveCount(1);
+    await expect(confirmKeys).toHaveText('Add passkey');
+    await expect(confirmKeys).toBeEnabled();
+    expect(prepares, 'the desk sends no withdrawal without a confirmation').toEqual([]);
+    expect(deskWallet.requests.length, 'the wallet is not asked without a confirmation').toBe(deskAsked);
     expect(wireUnits((await venueBalance(person, owner, 'USDC')).free)).toBe(free);
   } finally {
     await unsteppedContext.close();
