@@ -184,6 +184,116 @@
   padding: var(--app-pad);
   border-block-start: var(--app-hairline) solid var(--app-line);
 }
+.app-vote > form {
+  display: grid;
+  gap: var(--app-sp-3);
+}
+.app-vote__q {
+  display: flex;
+  align-items: center;
+  gap: var(--app-sp-3);
+  flex-wrap: wrap;
+}
+.app-vote__q > :first-child {
+  flex: 1;
+  min-inline-size: 12ch;
+  margin: 0;
+}
+.app-vote__name {
+  font-size: var(--app-t-body);
+  line-height: var(--app-lh-body);
+  font-weight: var(--app-w-body);
+}
+.app-crumbs .app-link {
+  margin: 0;
+}
+.app-crumbs > .app-ic {
+  color: var(--app-text-3);
+}
+
+/* ── a help answer as drawn: title, its line of facts, then words, steps, a fact box and a note ── */
+.app-article {
+  display: grid;
+  gap: var(--app-sp-3);
+  padding: var(--app-sp-2) var(--app-pad) var(--app-pad);
+}
+.app-article > *,
+.app-article__steps > li > span {
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+.app-article__words {
+  display: grid;
+  gap: var(--app-sp-3);
+}
+.app-article__words > p,
+.app-article__steps > li {
+  margin: 0;
+  font-size: var(--app-t-body);
+  line-height: var(--app-lh-read);
+}
+.app-article__words > p:first-child {
+  color: var(--app-text-2);
+}
+.app-article__words > .app-head {
+  margin-block-end: calc(var(--app-sp-3) * -1);
+}
+.app-article .app-title:focus,
+.app-deadend .app-title:focus {
+  outline: none;
+  box-shadow: none;
+}
+.app-vote__q > .app-key {
+  padding-inline: var(--app-sp-5);
+}
+.app-article__steps {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: var(--app-sp-2);
+}
+.app-article__steps > li {
+  display: flex;
+  gap: var(--app-sp-3);
+}
+.app-article__n {
+  flex: none;
+  inline-size: var(--app-sp-5);
+  block-size: var(--app-sp-5);
+  display: grid;
+  place-items: center;
+  border-radius: var(--app-r-round);
+  background: var(--app-e2);
+  font-size: var(--app-t-label);
+  font-weight: var(--app-w-strong);
+}
+.app-article__meta {
+  display: flex;
+  align-items: center;
+  gap: var(--app-sp-2) var(--app-sp-3);
+  flex-wrap: wrap;
+  font-size: var(--app-t-label);
+  line-height: var(--app-lh-label);
+  color: var(--app-text-2);
+}
+.app-article__meta > p {
+  margin: 0;
+}
+.app-article__meta > .app-field {
+  display: flex;
+  align-items: center;
+  gap: var(--app-sp-3);
+  margin-inline-start: auto;
+}
+.app-article__meta .app-field > label {
+  color: var(--app-text-3);
+}
+.app-article__meta select.app-field__in {
+  min-block-size: var(--app-key-h);
+  background: var(--app-e1);
+  font-size: var(--app-t-label);
+}
 .app-vote fieldset {
   border: 0;
   margin: 0;
@@ -266,6 +376,10 @@
   }
   .app-vote {
     padding: var(--app-pad) var(--app-sp-6);
+  }
+  .app-article {
+    padding: var(--app-sp-2) var(--app-sp-6) var(--app-sp-5);
+    max-inline-size: var(--app-article-max);
   }
   .app-art__meta {
     padding: var(--app-sp-3) var(--app-sp-6) 0;

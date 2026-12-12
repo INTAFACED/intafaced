@@ -485,6 +485,36 @@ export const SUPPORT_KB_RELATED = defineProcedure({
   ],
 });
 
+export const SUPPORT_KB_POPULAR = defineProcedure({
+  ...base,
+  name: 'support.kbPopular',
+  kind: 'query',
+  path: 'kbPopular',
+  access: PUBLIC,
+  refusals: refuse(),
+  input: z.object({ limit: z.number().int().positive().max(500) }),
+  output: z.array(supportKbArticleSchema),
+  samples: [
+    { verdict: 'accept', input: { limit: 6 } },
+    { verdict: 'refuse', input: { limit: 0 } },
+  ],
+});
+
+export const SUPPORT_KB_SEARCH_CLICK = defineProcedure({
+  ...base,
+  name: 'support.kbSearchClick',
+  kind: 'mutation',
+  path: 'kbSearchClick',
+  access: PUBLIC,
+  refusals: refuse('support.client_request_id_required', 'support.search_query_too_long'),
+  input: z.object({ articleId: z.string().min(1).max(200), query: z.string().min(1).max(200), clientRequestId }),
+  output: z.object({ recorded: z.boolean() }),
+  samples: [
+    { verdict: 'accept', input: { articleId: 'kb-account-access', query: 'password', clientRequestId: 'click:1' } },
+    { verdict: 'refuse', input: { articleId: 'kb-account-access', query: '', clientRequestId: 'click:1' } },
+  ],
+});
+
 export const SUPPORT_MY_TICKET_PROPERTIES = defineProcedure({
   ...base,
   name: 'support.myTicketProperties',
@@ -566,6 +596,8 @@ export const SUPPORT_CUSTOMER_PROCEDURES = [
   SUPPORT_ATTACHMENT_LIMITS,
   SUPPORT_KB_FEEDBACK,
   SUPPORT_KB_RELATED,
+  SUPPORT_KB_POPULAR,
+  SUPPORT_KB_SEARCH_CLICK,
   SUPPORT_MY_TICKET_PROPERTIES,
   SUPPORT_MY_LINKED_RECORDS,
   SUPPORT_REQUEST_TEAM,

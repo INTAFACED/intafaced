@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react';
-import { Col, DeadEnd, Grid, Key, Panel, RoomTitle } from '@intafaced/ui/app';
+import { Col, DeadEnd, Grid, Key, Panel, PhoneHead } from '@intafaced/ui/app';
 import '@intafaced/ui/app/app.css';
 import '@intafaced/ui/app/parts.css';
 import '@intafaced/ui/app/parts-shared.css';
@@ -51,7 +51,7 @@ function isTicketNotFound(failure: { code?: string; status?: number }): boolean 
 function RequestRoom({ title, main, side, children }: { title: string; main: ReactNode; side: ReactNode; children?: ReactNode }) {
   return (
     <div data-room="support-request" data-system="app" className="app-shell app-scope">
-      <RoomTitle title={title} />
+      <PhoneHead title={title} />
       <Grid>
         <Col span={8} stack>
           {main}
