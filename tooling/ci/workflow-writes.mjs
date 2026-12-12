@@ -202,7 +202,7 @@ async function seal({ repo, head, pr }) {
   if (!repo || !head || !pr) throw new Error('REPO, HEAD_SHA and PR_NUMBER are required');
   const { githubFetch, githubToken } = await import('./github-fetch.mjs');
   const get = async (path) => {
-    const res = await githubFetch(`https://api.github.com/repos/${repo}/${path}`, {
+    const res = await githubFetch(`/repos/${repo}/${path}`, {
       headers: { accept: 'application/vnd.github+json', authorization: `Bearer ${githubToken()}` },
     });
     if (!res.ok) throw new Error(`GET ${path}: HTTP ${res.status}`);

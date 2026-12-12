@@ -22,7 +22,7 @@ test('reads the raw file on the factory-switch branch', async () => {
     return { ok: true, status: 200, text: async () => 'run\n' };
   };
   assert.equal(await readSwitch({ repo: 'o/r', token: 't', fetchImpl }), 'run\n');
-  assert.equal(seen.url, 'https://api.github.com/repos/o/r/contents/FACTORY?ref=factory-switch');
+  assert.equal(seen.url, '/repos/o/r/contents/FACTORY?ref=factory-switch');
   assert.equal(seen.init.headers.accept, 'application/vnd.github.raw');
   assert.equal(seen.init.headers.authorization, 'Bearer t');
   await readSwitch({ repo: 'o/r', fetchImpl });

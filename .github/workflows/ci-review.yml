@@ -356,6 +356,7 @@ jobs:
         id: verdict
         if: steps.review.outputs.kind != 'down'
         env:
+          API_BUDGET_WAIT_MIN: '' # the verdict is already in hand; only the words about a third FAIL are read
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: node tooling/ci/ci-review.mjs judge "$RUNNER_TEMP/review"
 
@@ -687,7 +688,7 @@ jobs:
     needs: review
     if: ${{ !cancelled() && (needs.review.outputs.verdict == 'failure' || needs.review.outputs.tests == 'failure') }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 5
+    timeout-minutes: 70 # healthy run: seconds; up to 61 for a spent API budget's reset
     permissions:
       contents: read
       pull-requests: read # whether the pull request has merged
@@ -702,6 +703,7 @@ jobs:
           node-version-file: .node-version
       - name: Fix issue for a merged pull request
         env:
+          API_BUDGET_WAIT_MIN: 61 # a spent hourly budget: wait for its reset (tooling/ci/api-budget.mjs)
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           REPO: ${{ github.repository }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
