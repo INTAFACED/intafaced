@@ -18,7 +18,7 @@ export interface Spendable {
   readonly notCounted: readonly SourceFigure['id'][];
 }
 
-export const isSpendable = (asset: string): boolean => SPENDABLE_ASSETS.includes(asset);
+const isSpendable = (asset: string): boolean => SPENDABLE_ASSETS.includes(asset);
 
 const sumOf = (rows: readonly { asset: string; amount: string }[]): string =>
   formatAmount(rows.filter((r) => isSpendable(r.asset)).reduce((sum, r) => sum + parseAmount(r.amount), 0n));
