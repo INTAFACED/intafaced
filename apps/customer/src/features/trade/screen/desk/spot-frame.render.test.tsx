@@ -506,11 +506,14 @@ describe('the spot desk in the new desk’s frame (#12915)', () => {
       expect(links[0]!.closest('[hidden]')).toBeNull();
     });
 
-  it('wide, the market strip stays in the positions panel under the venue’s header', async () => {
+  // Catches: the market strip (limit-only, session and not-offered lines) drawn in the panel's scrolling body, out of
+  // view below the orders; the strip is in the page either way, so no type or text check sees it.
+  it('wide, the market strip holds its place in the positions panel, outside the part that scrolls', async () => {
     await renderSpot();
     const ticker = document.querySelector('[data-testid="dk-ticker"]')!;
     expect(count('dk-ticker')).toBe(1);
     expect(ticker.closest('[data-type="positions"]')).not.toBeNull();
+    expect(ticker.closest('.pd-panel-body')).toBeNull();
     expect(document.querySelector('.pd-phone-ticker')).toBeNull();
   });
 

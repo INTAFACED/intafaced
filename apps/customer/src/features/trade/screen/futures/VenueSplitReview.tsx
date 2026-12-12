@@ -244,10 +244,12 @@ export function VenueSplitReview({
         {holds.ticks}
         {hold.ticks}
         <Button
-          tone="primary"
+          tone={approved === false ? 'secondary' : 'primary'}
           disabled={approved !== true || holds.waits || (result !== null && result.kind !== 'rejected' && result.kind !== 'wallet_failed')}
           onClick={() => {
-            if (!hold.held()) onConfirm();
+            if (hold.held()) return;
+            setApproving(null);
+            onConfirm();
           }}
         >
           {confirmLabel}

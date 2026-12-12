@@ -43,6 +43,7 @@ import {
   type VenueDepositRoute,
 } from '../../protocol';
 import { useOwner, useVenueApi, useVenueMode } from '../../trade';
+import { useAddPasskey } from '../../account';
 import { useStepUpConfirm } from '../StepUpConfirm';
 import { AppFrame } from '../screen/activity-app';
 import { usePartnerRead } from '../screen/standing-data';
@@ -314,7 +315,7 @@ function Move({ start, onClose }: { start: MoveTab; onClose: () => void }) {
     setStep({ kind: 'stepUp', tab: kind, ask: { owner, asset: venue.asset, amount, destination, key } });
   }
 
-  async function payout(kind: 'withdraw' | 'pay', ask: WithdrawAsk, stepUpApprovalId: string | null) {
+  async function payout(kind: 'withdraw' | 'pay', ask: WithdrawAsk, stepUpApprovalId: string) {
     setStep({ kind: 'signing' });
     const sent = await sendVenueWithdrawal(account, wallet.sign, ask, stepUpApprovalId);
     if (!mounted.current) return;
@@ -691,20 +692,12 @@ function StepUpSheet({
   t,
 }: {
   ask: WithdrawAsk;
-  onApproved: (id: string | null) => void;
+  onApproved: (id: string) => void;
   onBack: () => void;
   onClose: () => void;
   t: T;
 }) {
-  const words = {
-    why: t('Step up why'),
-    code: t('Step up code'),
-    codeHint: t('Step up code hint'),
-    codeShort: t('Step up code short'),
-    noFactor: t('Step up no factor'),
-    sendWithout: t('Step up send without'),
-  };
-  const { factors, code, setCode, busy, problem, confirm, withCode } = useStepUpConfirm({
+  const { factors, reload, code, setCode, busy, problem, confirm, withCode } = useStepUpConfirm({
     request: () => ({
       scope: 'trade.step_up.venue.withdraw',
       purpose: 'venue.withdraw',
@@ -719,11 +712,19 @@ function StepUpSheet({
         destination: ask.destination,
       },
     }),
-    words,
+    words: { codeShort: t('Step up code short') },
     disabled: false,
     onApproved,
   });
+  const passkey = useAddPasskey(reload);
+  const kept = { amount: ask.amount, asset: ask.asset, address: shortAddress(ask.destination) };
   const none = factors.status === 'ready' && !factors.data.authenticator.on && factors.data.passkeys.count === 0;
+  const passkeyOnly = factors.status === 'ready' && !factors.data.authenticator.on && factors.data.passkeys.count > 0;
+  const usePasskey = (
+    <Key variant={passkeyOnly ? 'lime' : 'grey'} disabled={busy !== null} onClick={() => void confirm({ passkey: true }, 'passkey')}>
+      {t('Step up passkey')}
+    </Key>
+  );
   return (
     <Sheet
       title={t('Step up why')}
@@ -742,18 +743,21 @@ function StepUpSheet({
             center
             tight
             disc="lock"
-            name={words.noFactor}
+            name={t('Step up no factor')}
+            sub={t('Step up no factor body', kept)}
             keys={
-              <Key variant="lime" onClick={() => onApproved(null)}>
-                {words.sendWithout}
+              <Key variant="lime" disabled={passkey.busy} onClick={() => void passkey.add()}>
+                {passkey.busy ? t('Step up adding') : passkey.label}
               </Key>
             }
           />
+        ) : passkeyOnly ? (
+          <Note center tight disc="lock" name={t('Step up with passkey', kept)} keys={usePasskey} />
         ) : (
           <form onSubmit={withCode} noValidate>
             <TextField
-              label={words.code}
-              hint={words.codeHint}
+              label={t('Step up code')}
+              hint={t('Step up code hint')}
               name="step-up-code"
               autoComplete="one-time-code"
               inputMode="numeric"
@@ -767,11 +771,10 @@ function StepUpSheet({
                 {busy === 'code' ? t('Step up checking') : t('Step up confirm')}
               </Key>
             ) : null}
-            <Key variant="grey" disabled={busy !== null} onClick={() => void confirm({ passkey: true }, 'passkey')}>
-              {t('Step up passkey')}
-            </Key>
+            {usePasskey}
           </form>
         )}
+        {none && passkey.problem ? <ErrLine>{passkey.problem}</ErrLine> : null}
         {problem ? <ErrLine>{problem}</ErrLine> : null}
       </section>
     </Sheet>

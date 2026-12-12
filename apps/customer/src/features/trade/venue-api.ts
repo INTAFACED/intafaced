@@ -538,6 +538,7 @@ export function venueApi(api: ApiClient) {
       venueId?: string;
       signer?: { role: 'owner' | 'agent'; address: string };
       retryRefused?: boolean;
+      removesStop?: boolean;
       instant?: boolean;
     }) =>
       throughHeldReads(() =>
@@ -550,6 +551,7 @@ export function venueApi(api: ApiClient) {
           actionKey: input.actionKey ?? null,
           stepUpApprovalId: input.stepUpApprovalId ?? null,
           ...(input.retryRefused ? { retryRefused: true } : {}),
+          ...(input.removesStop ? { removesStop: true } : {}),
           ...(input.instant ? { instant: true } : {}),
         }),
       ),
