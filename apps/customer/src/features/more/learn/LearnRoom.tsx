@@ -28,7 +28,6 @@ type Retry = () => void;
 
 const itemHref = (slug: string) => `/academy/${encodeURIComponent(slug)}`;
 
-// Learn folds into Help (beta blueprint, issue 15059): /learn opens Help at this part, its address kept.
 export function LearnPart({ headingRef }: { headingRef?: Ref<HTMLHeadingElement> }) {
   const { userId } = useSession();
   return userId ? <SignedInLearn key={userId} headingRef={headingRef} /> : <LearnPage key="visitor" mine={null} headingRef={headingRef} />;

@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { betaHides, betaRoomList, betaShownHref, setBetaAccess, type BetaAccess, type BetaRooms } from './beta-volt';
 import { leaveTo, navigate } from './location';
 import { MOBILE_DOOR_ORDER, tabSpecs, type TabSpec } from './menus';
-import { findRoom, rooms } from './navigation';
+import { findRoom, opensInPlace, rooms } from './navigation';
 import betaScreens from './beta-screens.json';
 import { visibleSections, type Tile } from '../features/more/screen/tiles';
 import { moreCopy } from '../features/more/screen/copy';
@@ -143,7 +143,7 @@ describe("More on the beta: the redesign's account page (#14542); Learn is a par
     const tiles = visibleSections().flatMap((group) => group.tiles);
     const named = (tile: Tile) => `${moreCopy.t(tile.title)} ${tile.line ? moreCopy.t(tile.line) : ''}`;
     const first = (words: RegExp) => tiles.find((tile) => words.test(named(tile)))?.href;
-    expect(first(/Learn/)).toBeUndefined();
+    expect(opensInPlace('/learn')).toBe('/help?at=learn');
     expect(first(/^Account$|Your account|Investing/)).toBe('/account/investing');
     for (const href of ['/learn', '/academy/some-lesson', '/account/investing']) expect(betaAddressRedirect(href), href).toBeUndefined();
   });
