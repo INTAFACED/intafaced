@@ -329,6 +329,40 @@
   border-radius: var(--app-r-bar);
   background: var(--app-text-3);
 }
+/* ── profit and loss, day by day: gains rise from the zero line, losses hang below it ── */
+.app-gainbars {
+  position: relative;
+  display: flex;
+  gap: 3px;
+  block-size: var(--app-bars-h);
+  margin: 0 var(--app-pad) var(--app-sp-3);
+}
+.app-gainbars::before {
+  content: '';
+  position: absolute;
+  inset-inline: 0;
+  inset-block-start: var(--app-zero, 50%);
+  block-size: var(--app-hairline);
+  background: var(--app-line);
+}
+.app-gainbars > b {
+  position: relative;
+  flex: 1;
+  min-inline-size: 0;
+}
+.app-gainbars i {
+  position: absolute;
+  inset-inline: 0;
+  border-radius: var(--app-r-bar);
+}
+.app-gainbars__up {
+  inset-block-end: calc(100% - var(--app-zero, 50%));
+  background: var(--app-gain);
+}
+.app-gainbars__down {
+  inset-block-start: var(--app-zero, 50%);
+  background: var(--app-down);
+}
 .app-feepaid__fig {
   font-size: var(--app-t-head);
   line-height: var(--app-lh-head);
@@ -608,7 +642,8 @@
 
 /* ── a part drawn in words and tables inside a panel: inset from the panel's frame, its blocks spaced ── */
 @media (min-width: 1024px) {
-  .app-daybars {
+  .app-daybars,
+  .app-gainbars {
     block-size: var(--app-bars-h-l);
   }
   .app-feehero {

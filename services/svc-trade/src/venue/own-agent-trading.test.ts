@@ -113,7 +113,6 @@ describe("a person's own agent trading their venue sub-account under an allowanc
   let freeze: MemoryFreezeRead;
   let policy: FixedOwnAgentPolicy;
   let submitFault: 'none' | 'lost_after_send' = 'none';
-  /** TEST: the venue's fills as the P&L read gets them: each given a realised figure, plus one fill not ours. */
   let fillsAs: ((fills: readonly UserVenueFill[]) => readonly UserVenueFill[]) | null = null;
   let subA: UserVenueAccount;
   let subB: UserVenueAccount;

@@ -259,8 +259,6 @@ export const AGENTS_OWN_STATUS = defineProcedure({
   ],
 });
 
-/** The owner pauses their own agent: no run, session, tool call or venue order of it starts until they resume it; a
- *  call in flight finishes. Staff's quarantine and a kind switch still win over a resume. Twice is one pause. */
 export const AGENTS_OWN_PAUSE = defineProcedure({
   ...base,
   name: 'agents.own.pause',
@@ -276,7 +274,6 @@ export const AGENTS_OWN_PAUSE = defineProcedure({
   ],
 });
 
-/** The owner resumes their own paused agent. Twice, or on an agent not paused, answers its status unchanged. */
 export const AGENTS_OWN_RESUME = defineProcedure({
   ...base,
   name: 'agents.own.resume',

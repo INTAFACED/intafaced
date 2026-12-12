@@ -8,7 +8,7 @@ import { formatAmount, parseAmount } from '../../../shared/money';
 
 export type Allowance = z.infer<typeof allowanceSchema>;
 export type FleetAgent = OwnAgent & {
-  status: 'active' | 'quarantined' | 'disabled_by_kind' | null;
+  status: 'active' | 'paused' | 'quarantined' | 'disabled_by_kind' | null;
   allowance: Allowance | 'none' | 'unread';
 };
 export type Fleet = { agents: FleetAgent[]; today: { actions: number; refused: number } | null; readAt: string };

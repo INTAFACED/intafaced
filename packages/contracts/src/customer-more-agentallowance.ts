@@ -59,7 +59,6 @@ export const pnlFillSchema = z.object({
   realised: signedAmountSchema,
   filledAt: iso,
 });
-/** One agent's realised profit and loss from the venue's fills of its own orders (svc-trade `GET .../pnl`). */
 export const pnlSchema = z.object({
   asset: z.string().nullable(),
   days: z.array(z.object({ day: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), realised: signedAmountSchema })),

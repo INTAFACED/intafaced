@@ -145,17 +145,14 @@ export interface OwnAgentOrderView {
   readonly refusal: VenueRefusal | null;
   readonly replayed: boolean;
   readonly test: boolean;
-  /** When the agent asked for it: the allowance draw's own time, kept by us, never the venue's. */
   readonly placedAt: Date;
 }
 
-/** One day of an agent's realised profit and loss, from the venue's fills of the orders it placed. */
 export interface OwnAgentPnlDay {
   readonly day: string;
   readonly realised: Amount;
 }
 
-/** The fill that made or lost the most, as the venue reported it. */
 export interface OwnAgentPnlFill {
   readonly symbol: string;
   readonly side: 'buy' | 'sell';
@@ -165,11 +162,6 @@ export interface OwnAgentPnlFill {
   readonly filledAt: Date;
 }
 
-/**
- * What one agent made or lost: realised profit and loss on the venue's fills of the orders it placed (each order's
- * client id, matched to the venue's fill), in its allowance's asset, for the last PNL_DAYS UTC days. The venue is the
- * source; a fill with no realised figure (an opening fill) counts as nothing. Nothing is estimated or marked.
- */
 export interface OwnAgentPnlView {
   readonly asset: string | null;
   readonly days: readonly OwnAgentPnlDay[];
