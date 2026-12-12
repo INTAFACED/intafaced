@@ -170,7 +170,7 @@ export function Shell({
     >
       {!bare && testBar && <TestBar />}
       {!bare && (
-        <header className="app-topbar-l">
+        <header className="app-topbar-l" data-obscures="top">
           {brand ?? (
             <a className="app-topbar-l__brand" href={guest ? guest.desk : links.home} aria-label={guest ? 'INTAFACED' : 'INTAFACED, Home'}>
               INTAFACED
@@ -210,7 +210,7 @@ export function Shell({
         </header>
       )}
       {!bare && (
-        <header className="app-topbar-p">
+        <header className="app-topbar-p" data-obscures="top">
           {guest ? (
             (brand ?? (
               <a className="app-topbar-l__brand" href={guest.desk} aria-label="INTAFACED">

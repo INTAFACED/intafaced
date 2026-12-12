@@ -771,6 +771,15 @@
   }
 }
 
+/* The app system's bars stay on screen while a page scrolls, under the TEST banner: over the phone's tab bar (20), so
+   their menus never fall behind it, and under a sheet's veil (40). They take the shell's own ground, glow and all. */
+:root .app-shell > :is(.app-topbar-l, .app-topbar-p) {
+  position: sticky;
+  inset-block-start: var(--if-banner-offset, 0rem);
+  z-index: 30;
+  background: inherit;
+}
+
 /* The app's brand in the app system's bars, the lockup 16 pixels tall. */
 :root .app-topbar-l .tb-brand {
   block-size: var(--app-brand-h);
