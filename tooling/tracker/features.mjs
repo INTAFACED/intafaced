@@ -316,14 +316,10 @@ export const FEATURES = [
     owner: 'Phantom-X-007',
     dependsOn: ['trade.spot', 'token.staking'],
     requires: [
-      'services/svc-trade/src/otc/mount-vs-tracker.ts',
       'services/svc-trade/src/otc/otc-rfq-settle-donebar.test.ts',
       'services/svc-trade/src/otc/otc-mount.reachable.test.ts',
       'services/svc-trade/src/otc/otc-policy.ts',
       'services/svc-trade/src/otc/desk-law.ts',
-      'services/svc-trade/src/otc/otc-compose-wiring.ts',
-      'services/svc-trade/src/otc/otc-compose-wiring.test.ts',
-      'services/svc-trade/src/otc/otc-tracker-status-pin.test.ts',
     ],
     note:
       '**Done 2026-08-22:** RFQ→stake→fail-closed quote→ledger settle; TRADE_OTC_DESK_LAW owner env pass-through (blank = refuse). ' +
@@ -336,13 +332,7 @@ export const FEATURES = [
     status: 'done',
     owner: 'Phantom-X-007',
     dependsOn: ['trade.spot'],
-    requires: [
-      'services/svc-trade/src/copy/mount-vs-tracker.ts',
-      'services/svc-trade/src/copy/copy-policy.ts',
-      'services/svc-trade/src/copy/copy-auto-mirror-place-done-bar.test.ts',
-      'services/svc-trade/src/copy/copy-compose-wiring.ts',
-      'services/svc-trade/src/copy/copy-tracker-status-pin.test.ts',
-    ],
+    requires: ['services/svc-trade/src/copy/copy-policy.ts', 'services/svc-trade/src/copy/copy-auto-mirror-place-done-bar.test.ts'],
     note:
       '**Done 2026-08-22:** sovereign desk + follow/kill/unfollow; fee-share not profit-share; TRADE_COPY_FEE_SHARE_LAW + TRADE_COPY_JURISDICTION_LAW owner env pass-through (blank = refuse). ' +
       'Residual sockets: durable auto-mirror session-key + returns-ranked board — not invented here.',
@@ -353,14 +343,7 @@ export const FEATURES = [
     status: 'done',
     owner: 'Phantom-X-007',
     dependsOn: ['trade.spot', 'pay.rails'],
-    requires: [
-      'services/svc-trade/src/spot/forex-settlement.ts',
-      'services/svc-trade/src/spot/forex-settlement-public-doors.test.ts',
-      'services/svc-trade/src/spot/forex-mount-vs-tracker.ts',
-      'services/svc-trade/src/spot/forex-compose-wiring.ts',
-      'services/svc-trade/src/spot/forex-compose-wiring.test.ts',
-      'services/svc-trade/src/spot/forex-tracker-status-pin.test.ts',
-    ],
+    requires: ['services/svc-trade/src/spot/forex-settlement.ts', 'services/svc-trade/src/spot/forex-settlement-public-doors.test.ts'],
     note:
       '**Done 2026-08-22:** refuse-closed settlement posture on public doors; P0-05 TRADE_OPTIONS_SETTLEMENT_ASSET_LAW env pass-through (blank = refuse). ' +
       'Residual: fiat settle rails — never invent settlement asset.',
@@ -425,8 +408,6 @@ export const FEATURES = [
       'packages/venue-adapter/src/fabric/venues/factory.test.ts',
       'packages/venue-adapter/src/fabric/venues/trading-half-policy.ts',
       'packages/venue-adapter/src/fabric/venues/aggregation-trading-door.test.ts',
-      'packages/venue-adapter/src/aggregation-mount-vs-tracker.ts',
-      'packages/venue-adapter/src/aggregation-tracker-status-pin.test.ts',
       'packages/venue-contracts/src/latency.ts',
     ],
     note:
@@ -470,14 +451,11 @@ export const FEATURES = [
     owner: 'Phantom-X-007',
     dependsOn: ['venue.aggregation'],
     requires: [
-      'packages/connect-data-lake/src/mount-vs-tracker.ts',
-      'packages/connect-data-lake/src/mount-vs-tracker.test.ts',
       'packages/connect-data-lake/src/data-lake-stage1.ts',
       'packages/connect-data-lake/src/capture-policy.ts',
       'packages/connect-data-lake/src/capture-lake-consumer.ts',
       'packages/connect-data-lake/src/persistence-sink.ts',
       'packages/connect-data-lake/src/tick-fill-normalisation-pipeline.ts',
-      'packages/connect-data-lake/src/data-lake-tracker-status-pin.test.ts',
       'packages/venue-adapter/src/fabric/capture-lake.ts',
     ],
     note:
@@ -531,13 +509,10 @@ export const FEATURES = [
     owner: 'Phantom-X-007',
     dependsOn: ['execution.sor', 'trade.mm-bot'],
     requires: [
-      'packages/execution-mm/src/mount-vs-tracker.ts',
       'packages/execution-mm/src/market-making.ts',
       'packages/execution-mm/src/mm-policy.ts',
       'packages/execution-mm/src/mm-spread-skew-bands.ts',
       'packages/execution-mm/src/mm-spread-skew-bands.test.ts',
-      'packages/execution-mm/src/mm-compose-wiring.ts',
-      'packages/execution-mm/src/mm-tracker-status-pin.test.ts',
     ],
     note:
       '**Done 2026-08-22:** External-only MM half on SOR cost model; OMS mm.quote/mm.hedge wired; owner spread/skew bands env refuse-closed. ' +
@@ -1727,7 +1702,6 @@ export const FEATURES = [
     requires: [
       'packages/quant-honesty/src/quant-honesty.ts',
       'packages/quant-honesty/src/quant-studio-mount-vs-tracker.ts',
-      'packages/quant-honesty/src/quant-studio-tracker-status-pin.test.ts',
       'services/svc-quant/src/studio/save.ts',
       'services/svc-quant/src/studio/store.ts',
     ],
@@ -1746,7 +1720,6 @@ export const FEATURES = [
     requires: [
       'packages/quant-honesty/src/quant-honesty.ts',
       'packages/quant-honesty/src/quant-backtest-mount-vs-tracker.ts',
-      'packages/quant-honesty/src/quant-backtest-tracker-status-pin.test.ts',
       'services/svc-quant/src/backtest/run.ts',
     ],
     note:
