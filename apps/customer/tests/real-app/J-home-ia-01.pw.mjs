@@ -211,12 +211,10 @@ async function approvedPerson(browser, prefix) {
 }
 
 /** Presses "Verify now" where a bank room says what it needs: identity records the ask, and Verification opens. */
-async function asksToVerify(page, room) {
+async function asksToVerify(page, room, panel = page.getByRole('main')) {
   await page.goto(room);
-  const asked = page.waitForResponse((r) => r.request().method() === 'POST' && r.url().includes('/kyc.'), { timeout: 45_000 });
-  // Panels draw one by one and only the first keeps its link: one that drew early is hidden, so each try finds the shown one.
-  const verifyNow = page.getByRole('main').getByRole('link', { name: 'Verify now', exact: true }).first();
-  await expect(async () => verifyNow.click({ timeout: 3_000 })).toPass({ timeout: 40_000 });
+  const asked = page.waitForResponse((r) => r.request().method() === 'POST' && r.url().includes('/kyc.'));
+  await panel.getByRole('link', { name: 'Verify now', exact: true }).first().click();
   expect((await asked).status()).toBe(200);
   await expect(page).toHaveURL(/\/verification$/);
 }
@@ -264,7 +262,8 @@ test(`${J} #4 Needs you asks nobody to verify until they ask for the bank accoun
     await banking.goto('/home');
     await theirs.settled();
     await absentIn(banking.getByRole('main'), theirs.rows);
-    await asksToVerify(banking, '/bank');
+    // Its panels draw one by one and only the topmost keeps "Verify now": Your spaces, whose link is never hidden.
+    await asksToVerify(banking, '/bank', banking.locator('section:has(> header h2:text-is("Your spaces"))'));
     await banking.goto('/home');
     await expect(theirs.rows).toHaveCount(1);
     await expect(theirs.rows.first()).toHaveAttribute('data-kind', 'verification');
