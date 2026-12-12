@@ -110,7 +110,7 @@ export function recoveryReducer(state: RecoveryState, event: RecoveryEvent): Rec
       if (result.ok) return { ...state, step: 'done', code: '', busy: false, done: result.data, problem: null };
       if (result.code === 'auth.too_many_attempts') {
         const seconds = result.retryAfterSeconds || null;
-        const until = seconds && new Date(event.now + seconds * 1_000).toISOString();
+        const until = seconds === null ? null : new Date(event.now + seconds * 1_000).toISOString();
         return { ...state, step: 'code', code: '', busy: false, locked: { until, seconds }, problem: null };
       }
       const problem = passwordProblem(result);
