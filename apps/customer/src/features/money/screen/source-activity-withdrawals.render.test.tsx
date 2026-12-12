@@ -64,6 +64,7 @@ const read = (over: Record<string, unknown>) => ({
   fills: [],
   deposits: [],
   depositsOffered: true,
+  arrivals: [],
   withdrawals: [],
   conversions: [],
   orders: [],
@@ -118,6 +119,43 @@ describe('Activity: venue withdrawals (#13167)', () => {
     );
     expect(pending!.querySelector('[data-testid="money-act__status"]')?.textContent).toBe('Pending');
     expect(pending!.querySelector('[data-testid="money-act__time"] time')?.getAttribute('datetime')).toBe('2026-12-01T01:00:00.000Z');
+  });
+
+  // Catches: the beta's welcome gift, sent on the venue, left off Activity, or a bridge deposit listed twice.
+  it('lists money sent to the trading account with its amount, time and TEST label, and a bridge deposit once', () => {
+    const at = '2026-12-12T17:30:33.398Z';
+    const doc = render(
+      read({
+        deposits: [
+          {
+            depositRef: `421614:${HASH}`,
+            txHash: HASH,
+            asset: 'USDC-PERP',
+            amount: '60',
+            status: 'credited',
+            confirmations: 1,
+            required: 1,
+            reason: null,
+            seenAt: '2026-12-11T00:00:00.000Z',
+            explorerUrl: null,
+          },
+        ],
+        arrivals: [
+          { arrivalId: `421614:${HASH}`, kind: 'deposit', asset: 'USDC-PERP', amount: '60', arrivedAt: '2026-12-11T00:00:00.000Z' },
+          { arrivalId: 'transfer:0xgift', kind: 'transfer_in', asset: 'USDC-PERP', amount: '25', arrivedAt: at },
+        ],
+      }),
+    );
+    expect(doc.querySelectorAll('tr[data-testid="money-act"]')).toHaveLength(2);
+    const gift = doc.querySelector('tr[data-testid="money-act"][data-kind="transfer_in"]')!;
+    expect(gift.querySelector('[data-testid="money-act__title"]')?.textContent).toBe('Received in your trading account');
+    expect(gift.querySelector('[data-testid="money-act__amount"]')?.textContent).toMatch(/\+25(\.00)? USDC/);
+    expect(gift.querySelector('[data-testid="money-act__time"] time')?.getAttribute('datetime')).toBe(at);
+    expect(gift.querySelector('[data-testid="money-act__source"]')?.textContent).toContain('TEST');
+    const unread = render(read({ arrivals: null })).querySelector('[data-testid="money-source-note"][data-source="venue"]');
+    expect(unread?.textContent).toContain(
+      'Money sent to your trading account couldn’t be read from TEST venue right now, so none is listed.',
+    );
   });
 
   it('a venue with no deposit list says so, and a failed withdrawals read says none are listed, never an unexplained empty list', () => {
