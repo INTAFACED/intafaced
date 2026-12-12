@@ -61,6 +61,7 @@ vi.mock('./post-quantum-api', () => ({
 }));
 
 import { PostQuantumRoom } from './PostQuantumRoom';
+import { signingHost } from './signing-link';
 
 let host: HTMLDivElement;
 let root: Root;
@@ -97,6 +98,8 @@ describe('Post-quantum account (/uc/safe/post-quantum)', () => {
     expect(words('[data-pq-status="off"]')).toBe('Status: Off');
     expect(host.querySelectorAll('[data-pq-about] li')).toHaveLength(4);
     expect(words('button')).toBe('Turn it on with my passkey');
+    expect(() => new URL('http://sign.127.0.0.1:47300/')).toThrow();
+    expect(signingHost('http://127.0.0.1:47300')).toBe('sign.127.0.0.1:47300');
 
     const on = await open('on');
     expect(on.panels).toEqual(['Post-quantum account', 'Activity', 'Can approve', 'Withdrawal addresses', 'Rules on money out']);
