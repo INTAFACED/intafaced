@@ -73,6 +73,7 @@ describe('/fees', () => {
     expect(html).not.toContain('data-fees="own-book-off"');
   });
 
+  // Catches: a panel the drawing doesn't have rendered under its six again (our own book's tables, Your tier is the venue's); the types and journeys accept it anywhere on the page.
   it('#15413: the page holds only the drawn panels, and the tier heading opens the rest', () => {
     const page = renderToString(<FeesView load={ready(schedule)} />);
     expect(page).toContain('data-fees="tier-details"');
