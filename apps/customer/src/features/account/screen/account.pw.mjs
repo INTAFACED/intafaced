@@ -355,7 +355,6 @@ for (const [tier, tag, status] of [
     const level = page.getByTestId('verification__level-tag');
     await expect(level).toHaveText(tag);
     await expect(level).toHaveAttribute('data-status', status);
-    // The drawn screen (project-state decision PR #4839): the bank panel leads the left column, the levels the right.
     const bank = page.getByRole('region', { name: 'Verification for the bank', exact: true });
     const ladder = page.getByRole('region', { name: 'What each level unlocks', exact: true });
     const sizeOf = (locator) => locator.evaluate((node) => parseFloat(getComputedStyle(node).fontSize));
@@ -367,7 +366,6 @@ for (const [tier, tag, status] of [
     ];
     expect(Math.round(bankBox.y)).toBeLessThan(Math.round(capsBox.y));
     expect(Math.round(ladderBox.x)).toBeGreaterThanOrEqual(Math.round(bankBox.x + bankBox.width));
-    // The request form is one tap away, in Your requests.
     await page
       .getByRole('region', { name: 'Your documents', exact: true })
       .getByRole('button', { name: /^What we keep/ })
@@ -418,8 +416,6 @@ test("desk look (#14308): the settings panel is a desk tile, its open section a 
 }) => {
   const errors = watch(page);
   await mock(page, { 'kyc.status': () => kyc('basic', [kycRecord()]) });
-  // The settings frame now wraps the pages not yet on the app system; Verification is drawn without it (project-state
-  // decision PR #4839), so the frame's look is read on Security.
   for (const size of [
     { width: 1440, height: 900 },
     { width: 390, height: 844 },
@@ -432,8 +428,6 @@ test("desk look (#14308): the settings panel is a desk tile, its open section a 
     expect(look.frameFill).toBe(look.panelFill);
     expect(look.openBars).toEqual(['0px', '0px']);
     expect(look.openFill).not.toBe('rgba(0, 0, 0, 0)');
-    // Verification held the last kit surfaces inside the frame; it is drawn on the app system now, so any surface the
-    // frame still holds is checked unrimmed, and none need be left.
     expect(look.rimmed).toBe(0);
   }
   await page.setViewportSize({ width: 1440, height: 900 });
