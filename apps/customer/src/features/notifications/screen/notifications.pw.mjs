@@ -133,7 +133,6 @@ const title = (page) => page.getByRole('heading', { level: 1 });
 const ghosts = (locator) => locator.locator('[data-kind="loading"] .lt-ghost-item');
 const bell = (page) => page.getByTestId('tb-bell');
 const popup = (page) => page.getByTestId('nf-pop');
-/** The bell's count: in its spoken name, beside the drawn dot, which holds no figure. */
 const unreadIs = async (page, count) => {
   await expect(bell(page)).toHaveAttribute('aria-label', `Notifications, ${count} unread`);
   await expect(bell(page).getByTestId('tb-badge')).toBeVisible();

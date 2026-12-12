@@ -44,7 +44,7 @@ it('the open bell popover is placed against the window, so a page scroll never m
   expect((popup!.parentElement as HTMLElement).style.position).toBe('fixed');
 });
 
-// Catches: a figure drawn on the bell again, or the capped count gone from its name or panel (#15472); nothing else reads the
+// Catches: a figure drawn on the bell again, or the capped count gone from its name or panel; nothing else reads the
 // bell's drawn text outside a browser, and a figure there breaks the five text sizes on every screen at once.
 it('unread past the cap: the bell draws a dot with no figure, and its name and panel say the capped count (#15472)', async () => {
   unread.count = 250;
