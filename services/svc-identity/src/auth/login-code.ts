@@ -52,7 +52,6 @@ export interface LoginCodeAccepted {
   readonly accepted: true;
   readonly flowId: string;
   readonly resendAfterSeconds: number;
-  /** When the mailed code stops working (ISO 8601), so the card can say "Works until". */
   readonly expiresAt: string;
 }
 

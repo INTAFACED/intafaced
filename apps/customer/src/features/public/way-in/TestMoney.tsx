@@ -6,11 +6,6 @@ import { wayInCopy } from './way-in-copy';
 
 const GIFT_READ_EVERY_MS = 5_000;
 
-/**
- * The 25 TEST USDC the beta sends a new account, as the drawn three-stage bar. The app sees only the venue's own list of
- * money that arrived (`/arrivals`): until a USDC transfer lands there the first stage is the one in progress, then all
- * three are done. The send itself happens on the beta's box, which the app cannot read, so no stage is claimed early.
- */
 export function TestMoney({ address }: { address: string }) {
   const { t } = wayInCopy.useCopy();
   const venue = useVenueApi();
