@@ -1,7 +1,15 @@
 import type { ReactNode } from 'react';
 import { Amount } from './figure.js';
-import { Icon } from './icon.js';
+import { Icon, type IconName } from './icon.js';
 import type { Trend } from './row.js';
+
+export function IconKey({ icon, label, pressed, onPress }: { icon: IconName; label: string; pressed?: boolean; onPress: () => void }) {
+  return (
+    <button type="button" className="app-iconkey" aria-label={label} aria-pressed={pressed} onClick={onPress}>
+      <Icon name={icon} small />
+    </button>
+  );
+}
 
 export function BalanceHero({
   label,

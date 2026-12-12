@@ -7,6 +7,7 @@ export {
   createVenueAccountApi,
   depositCoin,
   toTokenUnits,
+  venueWithdrawalKey,
   withDomainTypes,
   withdrawalAfter,
   type VenueDepositRoute,

@@ -172,7 +172,7 @@ export const parts: readonly AppToken[] = [
   ['hair-inset-2', `inset 0 0 0 ${app('hairline')} ${app('line-2')}`, "a tag's or quiet key's drawn edge"],
   ['hair-inset-rim', `inset 0 0 0 ${app('hairline')} ${app('rim-hi')}`, "an avatar's or coin mark's edge"],
   ['hair-inset-control', `inset 0 0 0 ${app('hairline')} ${app('control-rim')}`, 'a line key, hovered'],
-  ['hair-inset-warn', `inset 0 0 0 ${app('hairline')} ${mix(app('warn'), 45, 'transparent')}`, "the TEST tag's edge"],
+  ['hair-ring-warn', `0 0 0 ${app('hairline')} ${mix(app('warn'), 45, 'transparent')}`, "the TEST tag's edge, outside its box"],
   ['chosen-rim', `inset 0 0 0 ${app('hairline')} ${mix(app('key'), 28, 'transparent')}`, "the chosen chip's pill edge"],
   ['screen', '100vh', 'the shell fills the screen'],
   ['sheet-gap', '96px', 'the room a laptop sheet leaves above and below'],

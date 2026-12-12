@@ -255,7 +255,7 @@ test('ready state at 1440x900: summary, assets, markets, words, numbers', async 
     'Customise Home',
     'Hide balances',
     'How the total is worked out',
-    'Assets',
+    'Money',
     'About this change',
     'Named spaces not included',
     'Buy',

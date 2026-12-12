@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Button, ButtonLink } from '@intafaced/ui/lit';
+import { Icon, Key } from '@intafaced/ui/app';
 import { useResource } from '../../../shared/resource';
 import { useEmbeddedWalletAddress } from '../../protocol';
 import { useSession } from '../../session';
@@ -22,22 +22,29 @@ function AfterFirstTrade({ person, wallet }: { person: string; wallet: string })
   const { resource } = useResource((signal) => venueApi(api).fills(wallet, EPOCH, signal), `home-backup:${wallet}`);
   if (away || resource.status !== 'ready' || resource.data.value.length === 0) return null;
   return (
-    <section data-testid="home-backup" className="lt-callout lt-stack-tight" aria-labelledby="home-backup-title">
-      <h2 id="home-backup-title">{t('Back up your wallet')}</h2>
-      <p className="lt-hint">{t('Back up why')}</p>
-      <div className="lt-actions">
-        <ButtonLink tone="secondary" href="/wallet/embedded">
+    <section data-testid="home-backup" className="app-panel" aria-labelledby="home-backup-title">
+      <div className="app-row app-row--card app-row--plain">
+        <span className="app-row__lead">
+          <Icon name="lock" small />
+        </span>
+        <span className="app-row__main">
+          <span className="app-row__name" role="heading" aria-level={2} id="home-backup-title">
+            {t('Back up your wallet')}
+          </span>
+          <span className="app-row__sub">{t('Back up why')}</span>
+        </span>
+        <Key variant="grey" href="/wallet/embedded">
           {t('Back up')}
-        </ButtonLink>
-        <Button
-          tone="quiet"
+        </Key>
+        <Key
+          variant="quiet"
           onClick={() => {
             writeDismissed(person);
             setAway(true);
           }}
         >
           {t('Later')}
-        </Button>
+        </Key>
       </div>
     </section>
   );

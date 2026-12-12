@@ -1,6 +1,9 @@
 import type { ReactNode } from 'react';
 
-export type TableColumn<C extends string> = { id: C; label: ReactNode; start?: boolean };
+export type TableColumn<C extends string> = { id: C; label: ReactNode; start?: boolean; laptopOnly?: boolean };
+
+const columnClass = (c: { start?: boolean; laptopOnly?: boolean }) =>
+  [c.start ? 'app-table__l' : '', c.laptopOnly ? 'app-hide-p' : ''].filter(Boolean).join(' ') || undefined;
 export type TableRow<C extends string> = { id: string; cells: Record<C, ReactNode>; onPress?: () => void; chosen?: boolean };
 
 export function Table<C extends string>({
@@ -17,7 +20,7 @@ export function Table<C extends string>({
       <thead>
         <tr>
           {columns.map((c) => (
-            <th key={c.id} scope="col" className={c.start ? 'app-table__l' : undefined}>
+            <th key={c.id} scope="col" className={columnClass(c)}>
               {c.label}
             </th>
           ))}
@@ -40,7 +43,7 @@ export function Table<C extends string>({
             }
           >
             {columns.map((c) => (
-              <td key={c.id} className={c.start ? 'app-table__l' : undefined}>
+              <td key={c.id} className={columnClass(c)}>
                 {r.cells[c.id]}
               </td>
             ))}

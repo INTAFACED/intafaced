@@ -1,0 +1,237 @@
+/*
+ * The coin page (/coin/:asset) on the APP system (project-state design/new-look/app-2026-12-11/system/app/coin.html, its
+ * "coin head" and "coin keys"). The page is drawn from the parts in packages/ui/src/app; this file only places them:
+ * the coin bar that stays under the top bar, the hero's areas (price, ranges, keys, chart, foot), the chart's axes,
+ * the stats' answers and the order of the panels on a phone. Every size, colour and duration is an --app- token or the
+ * frame's own top-bar edge; a raw number here is a layout fact.
+ */
+
+/* the recent fills: the desk's table, stacked one fill per block on a phone as the desk's room does */
+.coin-recent {
+  container: room / inline-size;
+}
+
+/* ── the coin bar: the coin head, staying under the frame's top bar while the page scrolls ── */
+.coin-bar {
+  position: sticky;
+  inset-block-start: var(--a11y-obscured-top, var(--lit-topbar-h));
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  gap: var(--app-sp-3);
+  min-block-size: var(--app-row-1);
+  margin-inline: calc(var(--app-margin-phone) * -1);
+  padding-inline: var(--app-margin-phone);
+  background: var(--app-e0);
+  border-block-end: var(--app-hairline) solid var(--app-line);
+}
+.coin-bar .app-coin {
+  inline-size: var(--app-mark-l);
+  block-size: var(--app-mark-l);
+}
+.coin-bar .app-coin svg {
+  inline-size: var(--app-ic);
+  block-size: var(--app-ic);
+}
+.coin-bar__name {
+  flex: 1;
+  min-inline-size: 0;
+  display: grid;
+  margin: 0;
+  font-size: var(--app-t-body);
+  line-height: var(--app-lh-body);
+  font-weight: var(--app-w-body);
+}
+.coin-star .app-key,
+.coin-stats dt .app-key {
+  inline-size: var(--app-mark-s);
+  block-size: var(--app-mark-s);
+  padding: 0;
+  color: var(--app-text-2);
+}
+.coin-star .app-key[aria-pressed='true'] {
+  color: var(--app-text-1);
+}
+.coin-star .app-key[aria-pressed='true'] svg {
+  fill: currentColor;
+}
+.coin-bar__sub {
+  font-size: var(--app-t-label);
+  line-height: var(--app-lh-label);
+  color: var(--app-text-2);
+}
+/* the h1's "price": said, not shown (the bar shows the name; the page's title is "Bitcoin price") */
+.coin-said {
+  position: absolute;
+  inline-size: var(--app-hairline);
+  block-size: var(--app-hairline);
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* ── the hero: the price, its ranges, the keys, the chart and the foot ── */
+.coin-ranges {
+  display: contents;
+}
+.coin-quote {
+  min-inline-size: 0;
+}
+.coin-quote .app-field {
+  display: flex;
+  align-items: center;
+  gap: var(--app-sp-2);
+}
+.coin-keys {
+  order: 5;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--app-sp-2);
+  padding: var(--app-sp-3) 0 var(--app-sp-1);
+}
+.coin-hero .app-pline {
+  order: 6;
+}
+.coin-hero .app-balance__change [data-arrow] {
+  margin-inline-end: var(--app-sp-1);
+}
+.coin-wait {
+  display: grid;
+  align-content: center;
+  min-block-size: var(--app-chart-h);
+}
+.coin-chart__host {
+  position: relative;
+}
+.coin-arrow {
+  display: inline-block;
+  vertical-align: middle;
+  fill: currentColor;
+  stroke: none;
+}
+.coin-axis {
+  position: absolute;
+  inset-inline-end: var(--app-pad);
+  inset-block: 0;
+  display: grid;
+  align-content: space-between;
+  padding-block: var(--app-sp-1);
+  font-size: var(--app-t-label);
+  line-height: var(--app-lh-label);
+  color: var(--app-text-3);
+  text-align: end;
+  pointer-events: none;
+}
+.coin-xaxis {
+  display: flex;
+  justify-content: space-between;
+  padding: var(--app-sp-2) var(--app-pad) 0;
+  font-size: var(--app-t-label);
+  line-height: var(--app-lh-label);
+  color: var(--app-text-3);
+}
+
+/* ── the stats: a term's answer opens under its line ── */
+.coin-stats .app-lines > div {
+  flex-wrap: wrap;
+}
+.coin-stats .app-lines dt {
+  display: flex;
+  align-items: center;
+  gap: var(--app-sp-1);
+}
+.coin-tip {
+  order: 1;
+  flex-basis: 100%;
+  margin: 0;
+  padding-block-end: var(--app-sp-2);
+  font-size: var(--app-t-label);
+  line-height: var(--app-lh-label);
+  color: var(--app-text-2);
+}
+.coin-stats dd a {
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+.coin-contract {
+  font-family: var(--app-font-mono);
+  overflow-wrap: anywhere;
+}
+
+/* ── words in a panel ── */
+.coin-words p {
+  margin: 0;
+  padding: 0 var(--app-pad) var(--app-sp-3);
+  font-size: var(--app-t-body);
+  line-height: var(--app-lh-body);
+  color: var(--app-text-2);
+}
+.coin-words p:last-child {
+  padding-block-end: var(--app-pad);
+}
+.coin-sub {
+  margin: 0;
+  padding: var(--app-sp-2) var(--app-pad) 0;
+  font-size: var(--app-t-body);
+  line-height: var(--app-lh-body);
+  font-weight: var(--app-w-strong);
+}
+.coin-more {
+  padding: 0 var(--app-pad) var(--app-pad);
+}
+
+/* a phone: one column in the design's order (price, the way to buy, your coin, stats, about, activity) */
+@media (max-width: 1023.98px) {
+  .coin-bar {
+    order: 0;
+  }
+  .coin-hero {
+    order: 1;
+  }
+  .coin-buy {
+    order: 2;
+  }
+  .coin-yours {
+    order: 3;
+  }
+  .coin-stats {
+    order: 4;
+  }
+  .coin-about {
+    order: 5;
+  }
+  .coin-recent {
+    order: 6;
+  }
+  .coin-repeat {
+    order: 7;
+  }
+}
+
+/* a laptop: the hero's price beside its ranges, then the keys, the chart and the foot */
+@media (min-width: 1024px) {
+  .coin-bar {
+    margin-inline: 0;
+    padding-inline: 0;
+  }
+  .coin-hero.app-heropanel {
+    grid-template-areas: 'bal chips' 'keys keys' 'chart chart' 'foot foot';
+  }
+  .coin-hero .coin-keys {
+    grid-area: keys;
+    padding: 0 var(--app-pad) var(--app-sp-3);
+  }
+  .coin-hero .app-pline {
+    grid-area: foot;
+  }
+  .coin-hero .app-chart {
+    margin-inline-end: 0;
+  }
+  .coin-hero .coin-chart--axis .app-chart {
+    margin-inline-end: calc(var(--app-sp-7) + var(--app-sp-6));
+  }
+  .coin-wait {
+    min-block-size: var(--app-chart-h-l);
+  }
+}

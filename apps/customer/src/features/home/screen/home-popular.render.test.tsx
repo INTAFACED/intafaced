@@ -107,17 +107,21 @@ describe("Home's Popular list with the venue on (intafaced issue 12748)", () => 
 });
 
 describe("Home's boot frame (intafaced issue 12858)", () => {
-  it("draws Home's own page grid, so Home's layout places the frame's boxes", () => {
+  it("draws Home's own scope, page grid and columns, so Home's layout places the frame's boxes", () => {
     shown.catalogue = {
       source: 'venue',
       markets: { status: 'loading' },
       perpetuals: { status: 'loading' },
       tickers: { status: 'loading' },
     };
-    const grid = /<div class="lt-page-grid[^>]*>/;
-    const frame = readFileSync(new URL('../../../../index.html', import.meta.url), 'utf8');
-    const home = renderToString(<Home />).match(grid)?.[0];
-    expect(home).toContain('data-layout=');
-    expect(frame.match(grid)?.[0]).toBe(home);
+    const page = readFileSync(new URL('../../../../index.html', import.meta.url), 'utf8');
+    const frame = page.slice(page.indexOf('<div id="boot-frame"'), page.indexOf('<div id="root">'));
+    const home = renderToString(<Home />);
+    const scope = /<div data-system="app" class="app-shell app-scope">(?:<h1 data-sr-only="">[^<]*<\/h1>)?\s*<div class="app-grid">/;
+    const columns = (html: string) => [...html.matchAll(/class="(app-c\d+[^"]*)"/g)].map((match) => match[1]);
+    expect(home).toMatch(scope);
+    expect(frame).toMatch(scope);
+    expect(columns(home)).toContain('app-c8');
+    expect(columns(frame)).toEqual(columns(home));
   });
 });
