@@ -1,5 +1,5 @@
 import test from 'node:test';
-import { API, budget, decide, failingTestPaths, main, missingLabels, ownerFor, probedJobs, redShas, settlesRed } from './main-trust.mjs';
+import { budget, decide, failingTestPaths, main, missingLabels, ownerFor, probedJobs, redShas, settlesRed } from './main-trust.mjs';
 
 const eq = (got, want, m) => {
   if (JSON.stringify(got) !== JSON.stringify(want)) throw new Error(`${m}: got ${JSON.stringify(got)} want ${JSON.stringify(want)}`);
@@ -70,7 +70,7 @@ test('each issue-opening path of main() opens its issue labelled, against a stub
     const realEnv = { ...process.env };
     const realLog = console.log;
     globalThis.fetch = async (url, init) => {
-      const path = String(url).replace(API, '');
+      const path = String(url).replace('https://api.github.com', '');
       const body = init.body ? JSON.parse(init.body) : null;
       calls.push({ method: init.method, path, body });
       const reply = (status, json) => new Response(json === undefined ? '' : JSON.stringify(json), { status });
@@ -147,7 +147,7 @@ test('a red main run waits out a spent API budget once and still opens its issue
     const realLog = console.log;
     let refused = false;
     globalThis.fetch = async (url, init) => {
-      const path = String(url).replace(API, '');
+      const path = String(url).replace('https://api.github.com', '');
       calls.push(`${init.method} ${path.split('?')[0]}`);
       const reply = (status, json, headers = {}) => new Response(json === undefined ? '' : JSON.stringify(json), { status, headers });
       if (!refused) {

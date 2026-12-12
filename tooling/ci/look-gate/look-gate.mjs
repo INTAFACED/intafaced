@@ -591,7 +591,7 @@ async function prepare(page, target = {}) {
   if (target.venue) return prepareDemoPage(page, { signedIn: target.venue.signedIn, node: target.venue.node, refusal: REFUSAL });
   const signedIn = Boolean(target.customer) && !world.SIGNED_OUT.includes(target.path);
   if (!target.admin)
-    await page.route('**/api/**', (route) => {
+    await page.route(/^https?:\/\/[^/]+\/(?:api|ws)\//, (route) => {
       const request = route.request();
       const answer = target.customer ? fixtureAnswer(request.url(), request.method(), request.postData(), { signedIn }) : null;
       if (answer) return route.fulfill({ status: answer.status, contentType: 'application/json', body: JSON.stringify(answer.json) });
