@@ -142,6 +142,7 @@ export const developerKeys = () => ({
 export const developerKeyCalls = ({ keyId }) => ({
   keyId,
   asOf: '2026-10-21T12:00:00.000Z',
+  total: { '7a1d2c3b-4e5f-4a6b-8c7d-9e0f1a2b3c4d': 1284, '55555555-5555-4555-8555-555555555555': 62 }[keyId] ?? 0,
   calls:
     {
       '7a1d2c3b-4e5f-4a6b-8c7d-9e0f1a2b3c4d': [
@@ -183,7 +184,7 @@ export const developerKeyCalls = ({ keyId }) => ({
           status: 200,
           errorCode: null,
           outsideIpList: false,
-          at: '2026-10-21T11:30:12.000Z',
+          at: '2026-10-20T08:00:00.000Z',
         },
       ],
     }[keyId] ?? [],

@@ -1,12 +1,14 @@
-import { useId, useState } from 'react';
-import { Icon, Key, Panel } from '@intafaced/ui/app';
+import { useId, useState, type ReactNode } from 'react';
+import { Icon, Key, Sheet } from '@intafaced/ui/app';
 import { useCoinTicker } from './coin-prices';
+import { aboutFor } from './about';
 import { coinCopy } from './copy';
 import {
   Amount,
   Money,
   num,
   partialWindowStart,
+  RecurringBuyButton,
   sinceLabel,
   usePreferences,
   useSupportedAssets,
@@ -76,15 +78,37 @@ export function holdingOf(portfolio: Loadable<PortfolioSummary>, asset: string):
   return 'unknown';
 }
 
-export function KeyStats({ asset, symbol, portfolio }: { asset: string; symbol: string | null; portfolio: Loadable<PortfolioSummary> }) {
+export function CoinDetails({
+  asset,
+  name,
+  symbol,
+  portfolio,
+  quotePicker = null,
+  onClose,
+}: {
+  asset: string;
+  name: string;
+  symbol: string | null;
+  portfolio: Loadable<PortfolioSummary>;
+  quotePicker?: ReactNode;
+  onClose: () => void;
+}) {
   const { t } = coinCopy.useCopy();
   const { timeZone, hideBalances } = usePreferences();
   const held = holdingOf(portfolio, asset);
+  const about = aboutFor(asset);
   return (
-    <div className="coin-stats" data-testid="coin-stats">
-      <Panel title={t('Key stats')} label={t('Key stats')}>
+    <Sheet title={t('{name} details', { name })} onClose={onClose} test={false}>
+      <div className="coin-details" data-testid="coin-details">
+        {quotePicker}
+        {about && about.length > 1 ? (
+          <div className="coin-words coin-words--sheet">
+            {about.slice(1).map((text) => (
+              <p key={text}>{text}</p>
+            ))}
+          </div>
+        ) : null}
         <dl className="app-lines">
-          {symbol ? <MarketRows symbol={symbol} asset={asset} /> : null}
           <Stat testId="stat-balance" label={t('Your balance')} rule={t('Your balance rule')}>
             {portfolio.status === 'loading' || held === 'unknown' ? (
               UNKNOWN
@@ -105,27 +129,11 @@ export function KeyStats({ asset, symbol, portfolio }: { asset: string; symbol: 
           <CoinNetworks asset={asset} />
         </dl>
         {symbol ? <YoungNote symbol={symbol} timeZone={timeZone} /> : null}
-      </Panel>
-    </div>
-  );
-}
-
-function MarketRows({ symbol, asset }: { symbol: string; asset: string }) {
-  const { t } = coinCopy.useCopy();
-  const ticker = useCoinTicker(symbol);
-  const row = ticker.status === 'ready' ? ticker.data : null;
-  return (
-    <>
-      <Stat testId="stat-high" label={t('24h high')} rule={t('24h high rule')}>
-        {num.priceUsd(row?.high24h)}
-      </Stat>
-      <Stat testId="stat-low" label={t('24h low')} rule={t('24h low rule')}>
-        {num.priceUsd(row?.low24h)}
-      </Stat>
-      <Stat testId="stat-volume" label={t('24h volume', { asset })} rule={t('24h volume rule')}>
-        {num.coin(row?.baseVolume24h)}
-      </Stat>
-    </>
+        <div className="coin-repeat">
+          <RecurringBuyButton asset={asset} />
+        </div>
+      </div>
+    </Sheet>
   );
 }
 
