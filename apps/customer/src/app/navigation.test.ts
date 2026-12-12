@@ -294,9 +294,9 @@ it('titles each desk market by its pair, so desk tabs can be told apart', () => 
 });
 
 it('a coin link needs a session for the coin page, so a signed-out visitor gets the public Buy card instead', () => {
-  expect(coinHref('BTC', 'simple')).toBe('/coin/BTC');
-  expect(coinHref('BTC', 'simple', null, false)).toBe('/trade/buy?asset=BTC');
-  expect(coinHref('BTC', 'pro', 'BTC/USDT', false)).toBe('/trade/spot/BTC-USDT');
+  expect(coinHref('BTC')).toBe('/coin/BTC');
+  expect(coinHref('BTC', false)).toBe('/trade/buy?asset=BTC');
+  expect(coinHref('A/B&C', false)).toBe('/trade/buy?asset=A%2FB%26C');
 });
 
 it('resolves each reserved Academy segment to its own row before the reader pattern (AC-order-01)', () => {

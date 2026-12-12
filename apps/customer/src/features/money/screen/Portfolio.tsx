@@ -65,10 +65,9 @@ function useChangeText(): (usd: string | null, pct: string | null) => string {
     );
 }
 
-type Mode = 'simple' | 'pro';
 const PILLS = [
-  { id: 'Buy', href: (mode: Mode) => buyHref(null, null, false, mode) },
-  { id: 'Sell', href: (mode: Mode) => buyHref(null, null, true, mode) },
+  { id: 'Buy', href: () => buyHref(null, null, false) },
+  { id: 'Sell', href: () => buyHref(null, null, true) },
   { id: 'Convert', href: () => (isHiddenPath('/trade/convert') ? null : '/trade/convert') },
   { id: 'Send', href: () => (isHiddenPath('/pay/send') ? null : '/pay/send') },
   { id: 'Receive', href: () => (isHiddenPath('/pay/receive') ? null : '/pay/receive') },
@@ -77,18 +76,18 @@ type PillId = (typeof PILLS)[number]['id'];
 type PillMode = 'normal' | 'empty' | 'refused';
 const PILLS_FOR: Record<PillMode, readonly PillId[] | null> = { normal: null, empty: ['Receive'], refused: ['Receive'] };
 
-function livePills(mode: PillMode, layout: Mode) {
+function livePills(mode: PillMode) {
   const wanted = PILLS_FOR[mode];
   const ordered = wanted ? wanted.map((id) => PILLS.find((pill) => pill.id === id)!) : PILLS;
   return ordered.flatMap((pill) => {
-    const href = pill.href(layout);
+    const href = pill.href();
     return href ? [{ id: pill.id, href }] : [];
   });
 }
 
-function ActionPills({ mode, layout }: { mode: PillMode; layout: Mode }) {
+function ActionPills({ mode }: { mode: PillMode }) {
   const { t } = moneyCopy.useCopy();
-  const pills = livePills(mode, layout);
+  const pills = livePills(mode);
   return (
     <nav data-testid="money-actions" className="lt-actions" aria-label={t('Actions')}>
       {pills.map((pill, index) => {
@@ -189,11 +188,11 @@ function isSmall(row: MoneyRow): boolean {
   return value !== null && value < SCALE;
 }
 
-function RowActions({ row, markets, copy, layout }: { row: MoneyRow; markets: Loadable<MarketRow[]>; copy: Copy; layout: Mode }) {
+function RowActions({ row, markets, copy }: { row: MoneyRow; markets: Loadable<MarketRow[]>; copy: Copy }) {
   const { t } = copy;
   const symbol = markets.status === 'ready' ? primarySymbolFor(row.asset, markets.data) : null;
-  const buy = symbol ? buyHref(row.asset, symbol, false, layout) : null;
-  const sell = symbol ? buyHref(row.asset, symbol, true, layout) : null;
+  const buy = symbol ? buyHref(row.asset, symbol, false) : null;
+  const sell = symbol ? buyHref(row.asset, symbol, true) : null;
   const send = isHiddenPath('/pay/send') ? null : `/pay/send?asset=${encodeURIComponent(row.asset)}`;
   const convert = row.class === 'cash' && !isHiddenPath('/trade/convert') ? `/trade/convert?from=${encodeURIComponent(row.asset)}` : null;
   const items = [
@@ -248,14 +247,12 @@ function CoinRow({
   hidden,
   markets,
   copy,
-  layout,
   held,
 }: {
   row: MoneyRow;
   hidden: boolean;
   markets: Loadable<MarketRow[]>;
   copy: Copy;
-  layout: Mode;
   held: Held;
 }) {
   const name = assetName(row.asset, copy);
@@ -311,9 +308,9 @@ function CoinRow({
       <td data-testid="money-cell--today" data-align="end" data-label={copy.t('Today')}>
         <ChangeLine text={today} sign={signOf(row.usdChange24h)} hidden={hidden} spoken={spokenOf(copy)} />
       </td>
-      {layout === 'pro' ? <HeldCells held={held} hidden={hidden} /> : null}
+      <HeldCells held={held} hidden={hidden} />
       <td>
-        <RowActions row={row} markets={markets} copy={copy} layout={layout} />
+        <RowActions row={row} markets={markets} copy={copy} />
       </td>
     </tr>
   );
@@ -325,7 +322,6 @@ function CoinTable({
   markets,
   copy,
   head,
-  layout,
   helds,
   label,
 }: {
@@ -334,12 +330,10 @@ function CoinTable({
   markets: Loadable<MarketRow[]>;
   copy: Copy;
   head: boolean;
-  layout: Mode;
   helds: ReadonlyMap<string, Held>;
   label: string;
 }) {
   const { t } = copy;
-  const pro = layout === 'pro';
   return (
     <div data-testid="money-table" className="lt-table-scroll" role="region" tabIndex={0} aria-label={label}>
       <table className="lt-table">
@@ -359,22 +353,18 @@ function CoinTable({
               <th scope="col" data-testid="money-cell--today" data-align="end">
                 {t('Today')}
               </th>
-              {pro ? (
-                <>
-                  <th scope="col" data-align="end">
-                    {t('Available')}
-                  </th>
-                  <th scope="col" data-align="end">
-                    {t('In orders')}
-                  </th>
-                  <th scope="col" data-align="end">
-                    {t('Locked')}
-                  </th>
-                  <th scope="col" data-align="end">
-                    {t('In spaces')}
-                  </th>
-                </>
-              ) : null}
+              <th scope="col" data-align="end">
+                {t('Available')}
+              </th>
+              <th scope="col" data-align="end">
+                {t('In orders')}
+              </th>
+              <th scope="col" data-align="end">
+                {t('Locked')}
+              </th>
+              <th scope="col" data-align="end">
+                {t('In spaces')}
+              </th>
               <th scope="col">
                 <span className="lt-sr">{t('Actions')}</span>
               </th>
@@ -383,7 +373,7 @@ function CoinTable({
         ) : null}
         <tbody>
           {rows.map((row) => (
-            <CoinRow key={row.asset} row={row} hidden={hidden} markets={markets} copy={copy} layout={layout} held={helds.get(row.asset)!} />
+            <CoinRow key={row.asset} row={row} hidden={hidden} markets={markets} copy={copy} held={helds.get(row.asset)!} />
           ))}
         </tbody>
       </table>
@@ -407,7 +397,6 @@ function HoldingsCard({
   markets,
   copy,
   collapseSmall,
-  layout,
   helds,
   note,
 }: {
@@ -419,7 +408,6 @@ function HoldingsCard({
   markets: Loadable<MarketRow[]>;
   copy: Copy;
   collapseSmall?: boolean;
-  layout: Mode;
   helds: ReadonlyMap<string, Held>;
   note: string | null;
 }) {
@@ -434,7 +422,7 @@ function HoldingsCard({
         <h2 id={`money-${id}-title`}>{title}</h2>
         <Shown testId="money-card__total" text={value(total)} hidden={hidden} />
       </header>
-      <CoinTable rows={main} hidden={hidden} markets={markets} copy={copy} head layout={layout} helds={helds} label={title} />
+      <CoinTable rows={main} hidden={hidden} markets={markets} copy={copy} head helds={helds} label={title} />
       {folded.length > 0 ? (
         <Fold
           data-testid="money-small"
@@ -453,7 +441,7 @@ function HoldingsCard({
             markets={markets}
             copy={copy}
             head={false}
-            layout={layout}
+
             helds={helds}
             label={t('Small balances')}
           />
@@ -498,13 +486,12 @@ function Accounts({ accounts, hidden, copy }: { accounts: NamedAccount[]; hidden
 export default function Portfolio() {
   const copy = moneyCopy.useCopy();
   const { t } = copy;
-  const { hideBalances, layoutMode, displayCurrency, timeZone } = usePreferences();
-  const layout: Mode = layoutMode === 'pro' ? 'pro' : 'simple';
+  const { hideBalances, displayCurrency, timeZone } = usePreferences();
   const [scope, setScope] = useState('combined');
   const portfolio = useMoneyPortfolio(scope, moneyUnitOf(displayCurrency));
   const scoped = scope !== 'combined';
-  const balances = useAssetBalances(layout === 'pro');
-  const lockSplit = useLockSplits(layout === 'pro');
+  const balances = useAssetBalances(portfolio.status === 'ready');
+  const lockSplit = useLockSplits(portfolio.status === 'ready');
   const markets = useMarkets();
   const accounts = useNamedAccounts();
   const atPartner = usePartnerRead().state !== 'none';
@@ -552,10 +539,10 @@ export default function Portfolio() {
       ),
     [view, balances, spaces, lockSplit, scoped],
   );
-  const note = layout === 'pro' && !scoped ? heldNote(spaces, allAdd([...helds.values()]), t) : null;
+  const note = !scoped ? heldNote(spaces, allAdd([...helds.values()]), t) : null;
   const noteFirst = cashRows.length > 0 ? 'cash' : 'crypto';
   const mode: PillMode = portfolio.status === 'refused' ? 'refused' : portfolio.status === 'empty' ? 'empty' : 'normal';
-  const buyTarget = buyHref(null, null, false, layout);
+  const buyTarget = buyHref(null, null, false);
 
   const loading = portfolio.status === 'loading';
   const label = (
@@ -646,7 +633,7 @@ export default function Portfolio() {
             hidden={hideBalances}
             markets={markets}
             copy={copy}
-            layout={layout}
+
             helds={helds}
             note={noteFirst === 'cash' ? note : null}
           />
@@ -661,7 +648,7 @@ export default function Portfolio() {
             markets={markets}
             copy={copy}
             collapseSmall
-            layout={layout}
+
             helds={helds}
             note={noteFirst === 'crypto' ? note : null}
           />
@@ -708,18 +695,13 @@ export default function Portfolio() {
 
   return (
     <UnitContext.Provider value={unit}>
-      <div
-        data-testid="if-money"
-        data-source={view?.source ?? undefined}
-        data-density={layout === 'pro' ? 'pro' : undefined}
-        data-unit={unit.code}
-      >
+      <div data-testid="if-money" data-source={view?.source ?? undefined} data-unit={unit.code}>
         <MoneyOverview
           title={t('Money')}
           state={loading ? { kind: 'loading' } : { kind: 'ready' }}
           hero={hero}
           heroReserve={3}
-          actions={loading ? null : <ActionPills mode={mode} layout={layout} />}
+          actions={loading ? null : <ActionPills mode={mode} />}
           sections={
             loading ? null : (
               <div className="lt-stack">

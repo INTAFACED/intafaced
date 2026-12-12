@@ -9,8 +9,7 @@
  *
  * Loaded with the kit's sheets (lit-look-styles.ts), after the kit's components. Two tiers, each property drawn in one:
  * - `@layer components`: the frame's structure. A layer gives way to the Tailwind utilities a part also carries
- *   (`max-[1000px]:hidden` on the Simple/Pro switch, `min-[1280px]:hidden` on the switch row), and the order is
- *   declared again so it holds in any bundle order.
+ *   (`min-[1280px]:hidden` on the account menu's switch row), and the order is declared again so it holds in any bundle order.
  * - unlayered, `:root`-led: the frame's look, which wins over the layered structure and over the kit's bare reset.
  *   A part drawn on the kit's bare Button (`.lit-bare`, a zero-specificity reset) is styled by `:where()` rules here,
  *   which win over that reset by coming after it; the desk's own reset (`.rd button`) comes later still, as before.
@@ -350,11 +349,6 @@
     flex-direction: column;
     gap: var(--if-space-1-5);
     padding: var(--if-space-2-5) var(--if-space-3);
-  }
-  .tb-account-mode__label {
-    font-size: var(--lit-type-micro-size);
-    line-height: var(--lit-type-micro-line);
-    color: var(--lit-text-2);
   }
   .tb-account-divider {
     block-size: 1px;

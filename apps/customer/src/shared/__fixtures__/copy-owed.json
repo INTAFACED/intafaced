@@ -34,7 +34,6 @@
     "customer.bank.card-safety.threeDSTriesLeft",
     "customer.home.Assets not counted",
     "customer.home.command.All {count} markets",
-    "customer.home.pro.Open orders count",
     "customer.money.activity.matches",
     "customer.money.cards.count",
     "customer.money.earn-pool-actions.earnedLatest",
@@ -714,14 +713,10 @@
     "customer.account": {
       "es,fr": [
         "view.charts.and.trading",
-        "view.default.view",
-        "view.default.view.hint",
         "view.explain",
         "view.language.fallback",
         "view.language.partial",
         "view.language.visit.only",
-        "view.pro",
-        "view.simple",
         "view.time.zone"
       ]
     },
@@ -1048,7 +1043,6 @@
         "Paths",
         "Payments",
         "Portfolio",
-        "Pro",
         "Profit and loss",
         "Reason",
         "Receive",
@@ -1060,7 +1054,6 @@
         "Settings",
         "Share your details to get paid",
         "Sign up",
-        "Simple",
         "Status",
         "Sub-account in use",
         "Swap one asset for another",

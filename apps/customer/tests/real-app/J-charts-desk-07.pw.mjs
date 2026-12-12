@@ -1,6 +1,6 @@
 // World: book
 import { test, expect } from './journey.mjs';
-import { chosePro, signIn, signUp } from './desk.mjs';
+import { signIn, signUp } from './desk.mjs';
 import { ORIGIN } from './stack.mjs';
 import { clickPlot, openWorkbench, pick, pointText, rows } from './charts-desk.mjs';
 import { readFileSync } from 'node:fs';
@@ -20,7 +20,6 @@ let who;
 test.beforeAll(async ({ browser }) => {
   const context = await browser.newContext({ baseURL: ORIGIN });
   page = await context.newPage();
-  await chosePro(page);
   who = await signUp(page, 'jcd07');
 });
 test.afterAll(async () => {
@@ -112,7 +111,7 @@ test(`${J} #7 opens the desk with a locale set; chart labels and number formats 
     await signIn(fr, who);
     await fr.evaluate((key) => {
       const saved = JSON.parse(localStorage.getItem(key) ?? '{}');
-      localStorage.setItem(key, JSON.stringify({ ...saved, layoutMode: 'pro', language: 'fr' }));
+      localStorage.setItem(key, JSON.stringify({ ...saved, language: 'fr' }));
     }, PREFERENCES);
     await fr.goto(DESK);
     const canvas = fr.getByRole('img', { name: /^Graphique des prix de / });
@@ -188,7 +187,6 @@ test(`${J} #4 opens the same account on another device; the layout and its autos
   const other = await browser.newContext({ baseURL: ORIGIN });
   const second = await other.newPage();
   try {
-    await chosePro(second);
     await signIn(second, who);
     await second.goto(DESK);
     const otherDesk = second.getByTestId('if-desk');
@@ -301,7 +299,6 @@ test(`${J} #6 saves a chart template with indicators and drawings and applies it
   const other = await browser.newContext({ baseURL: ORIGIN });
   const second = await other.newPage();
   try {
-    await chosePro(second);
     await signIn(second, who);
     await second.goto('/charts/ETH-USDT');
     await expect(host(second)).toBeVisible();

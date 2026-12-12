@@ -4,7 +4,7 @@ import { signIn, signUp } from './desk.mjs';
 import { nextCode } from './identity-factors.mjs';
 import { businessReadyPerson, openBusiness, uuidOf, verifiedBusiness } from './merchant.mjs';
 import { DEVICE_KEY, EDGE, ORIGIN } from './stack.mjs';
-import { chooseLayout, pageRow, search, searchGroup, settledSearch } from './header-search.mjs';
+import { pageRow, search, searchGroup, settledSearch } from './header-search.mjs';
 import { rooms } from '../../src/app/navigation.ts';
 import { blockedFeatureFor, isHiddenPath } from '../../src/app/feature-registry.ts';
 
@@ -47,13 +47,13 @@ async function dropdown(page, door) {
   );
 }
 
-test(`${J} #1 in Simple then in Pro the dropdowns are complete: /bank is its own Overview, not Money; Simple groups Advanced, Pro lists every row; every room is reachable by address and search`, async ({
+test(`${J} #1 the dropdowns are complete: /bank is its own Overview, not Money; each door lists every row, the advanced ones under Advanced; every room is reachable by address and search`, async ({
   page,
   stepPicture,
 }) => {
   test.setTimeout(600_000);
   // Every row of each door's dropdown for a signed-in person, in order (the app's menu table, apps/customer/src/app/menus.ts);
-  // `true` marks a row that sits under the Advanced heading in Simple.
+  // `true` marks a row that sits under the Advanced heading.
   const MENUS = {
     Money: [
       ['/money'],
@@ -95,27 +95,32 @@ test(`${J} #1 in Simple then in Pro the dropdowns are complete: /bank is its own
   const hrefs = (door) => MENUS[door].map(([href]) => href);
   const advancedOf = (door) => MENUS[door].filter(([, advanced]) => advanced).map(([href]) => href);
   await signIn(page, who);
-  await chooseLayout(page, 'Pro');
+  await page.goto('/home');
+  // The app has one layout: no Simple or Pro choice, and one menu that lists every row.
+  await expect(page.getByRole('group', { name: 'Simple or Pro layout' })).toHaveCount(0);
   // Five doors (owner decision 2026-10-26, "One Money door"): Assets and Bank are one Money door.
   const DOORS = ['Home', 'Money', 'Trade', 'Pay', 'More'];
   await expect(mainNav(page).getByTestId('tb-tab')).toHaveText(DOORS);
 
-  // Pro: every door lists every one of its rows, in order, flat (no Advanced group); Home is a plain link.
-  const pro = {};
+  // Every door lists every one of its rows, in order, the advanced ones last under their own Advanced heading; Home is a
+  // plain link.
+  const everyRow = [];
   for (const door of Object.keys(MENUS)) {
-    pro[door] = await dropdown(page, door);
+    const advanced = advancedOf(door);
+    // The venue-gated rows join once the venue-mode read answers, so the read waits for them.
+    await expect
+      .poll(async () => (await dropdown(page, door)).map((row) => row.href), { message: `${door}'s rows` })
+      .toEqual([...hrefs(door).filter((href) => !advanced.includes(href)), ...advanced]);
+    const rows = await dropdown(page, door);
     expect(
-      pro[door].map((row) => row.href),
-      `${door} in Pro`,
-    ).toEqual(hrefs(door));
-    expect(
-      pro[door].some((row) => row.advanced),
-      `${door} in Pro has an Advanced group`,
-    ).toBe(false);
+      rows.filter((row) => row.advanced).map((row) => row.href),
+      `${door}'s Advanced group`,
+    ).toEqual(advanced);
+    everyRow.push(...rows);
   }
   // Money holds the holdings and the bank's rooms alike, the portfolio first.
-  expect(pro.Money[0].href).toBe('/money');
-  expect(pro.Money.map((row) => row.href)).toEqual(
+  expect(everyRow[0].href).toBe('/money');
+  expect(hrefs('Money')).toEqual(
     expect.arrayContaining(['/uc/recharge', '/uc/withdraw', '/bank/spaces', '/bank/earn', '/bank/loans', '/bank/cards']),
   );
 
@@ -131,19 +136,6 @@ test(`${J} #1 in Simple then in Pro the dropdowns are complete: /bank is its own
   await expect(page).toHaveURL(/\/money$/);
   await expect(page.locator('main h1').first()).not.toHaveText('Bank');
   await expect(page.getByRole('navigation', { name: 'Bank rooms', exact: true })).toHaveCount(0);
-
-  // Simple: the same rows in every door, the advanced ones under their own Advanced heading.
-  await chooseLayout(page, 'Simple');
-  const everyRow = [];
-  for (const door of Object.keys(MENUS)) {
-    const simple = await dropdown(page, door);
-    expect(simple.map((row) => row.href).sort(), `${door} in Simple`).toEqual([...hrefs(door)].sort());
-    expect(
-      simple.filter((row) => row.advanced).map((row) => row.href),
-      `${door}'s Advanced group`,
-    ).toEqual(advancedOf(door));
-    everyRow.push(...simple);
-  }
 
   // Each blocked Advanced row opens to its blocker. Which rows are blocked is written here, not read from the registry
   // the app reads, so a row the registry stops marking blocked fails this step. The value is the registry row the note
@@ -165,7 +157,7 @@ test(`${J} #1 in Simple then in Pro the dropdowns are complete: /bank is its own
     'every blocked row named here sits under Advanced',
   ).toEqual([]);
 
-  // Every room of every door, in Simple, is still reachable by its address and by the header search under its name in the
+  // Every room of every door is reachable by its address and by the header search under its name in the
   // route table (apps/customer/src/app/navigation.ts). A Business-only room (Business approvals, /bank/business) is the
   // exception for search in Personal mode, as #5 says; it is still reached by its address here.
   const BUSINESS_ONLY = new Set(['/bank/business']);
@@ -234,7 +226,7 @@ test(`${J} #1 in Simple then in Pro the dropdowns are complete: /bank is its own
   await phoneBar.getByRole('link', { name: 'More', exact: true }).click();
   await expect(page).toHaveURL(/\/more$/);
 
-  // Back on the computer, in Simple: the five doors, and Trade's dropdown open with its Advanced group under its heading.
+  // Back on the computer: the five doors, and Trade's dropdown open with its Advanced group under its heading.
   // The window is tall enough for the whole open dropdown, so the step's picture shows every row, the last Advanced ones too.
   await page.setViewportSize({ width: 1440, height: 1400 });
   await page.goto('/home');
@@ -242,7 +234,7 @@ test(`${J} #1 in Simple then in Pro the dropdowns are complete: /bank is its own
   const trade = await dropdown(page, 'Trade');
   expect(
     trade.filter((row) => row.advanced).map((row) => row.href),
-    "Trade's Advanced group in Simple",
+    "Trade's Advanced group",
   ).toEqual(advancedOf('Trade'));
   await expect(
     mainNav(page).getByRole('group', { name: 'Trade', exact: true }).getByRole('list', { name: 'Advanced', exact: true }),
