@@ -205,6 +205,16 @@ test(`${J} #4 switching back returns the last Exchange room; a device with no hi
   await expect(fresh).toHaveURL(/\/trade\/futures$/);
   await stepPicture(fresh);
   await context.close();
+
+  const phone = await browser.newContext({ baseURL: ORIGIN, viewport: { width: 390, height: 844 } });
+  const visitor = await phone.newPage();
+  await visitor.goto('/dex');
+  await expectWeb3(visitor);
+  expect(
+    await visitor.evaluate(() => document.documentElement.scrollWidth),
+    'a signed-out phone visitor on /dex scrolls no wider than 390',
+  ).toBeLessThanOrEqual(390);
+  await phone.close();
 });
 
 test(`${J} #5 /dex signed out is the public read-only view with a prompt to sign in`, async ({ browser }) => {

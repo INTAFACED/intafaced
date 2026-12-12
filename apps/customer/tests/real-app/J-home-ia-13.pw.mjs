@@ -148,6 +148,21 @@ test(`${J} #1 each parked or blocked room's name in the header search finds it a
         .toEqual({ id, text: `Waits for: ${row.waitsFor}` });
   }
 
+  const LEFT_THE_MENU = [
+    ['/trade', 'Markets'],
+    ['/trade/futures', 'Futures'],
+    ['/trade/futures?open=account', 'Futures'],
+    ['/trade/spot/BTC-USDT', 'BTC/USDT'],
+  ];
+  for (const [href, name] of LEFT_THE_MENU) {
+    await page.goto(href);
+    await expect(page, `${href} by address`).toHaveURL(new RegExp(`${escape(href.split('?')[0])}(\\?|$)`));
+    await expect(page.locator('main'), `${href} by address`).not.toBeEmpty();
+    await page.goto('/home');
+    const panel = await search(page, name);
+    await expect(panel.getByRole('option', { name: new RegExp(`^${escape(name)}`) }).first(), `${name} (${href}) by search`).toBeVisible();
+  }
+
   // The step's picture: a blocked room found by its name, its row in the search with where it lives.
   await page.goto('/home');
   const panel = await search(page, rooms.find((room) => room.path === '/quant')?.title ?? 'Algo');
