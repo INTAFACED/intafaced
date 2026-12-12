@@ -53,6 +53,11 @@ import { SqlVenueSellQuoteStore, VenueSellQuotes } from './venue-sell-quotes.js'
 import { SqlConvertQuoteStore, VenueConverts } from './venue-convert.js';
 
 const SIGNER_RECOVERY_THREADS = 2;
+/**
+ * External: The Hyperliquid connector gives a signed action 10 s before it calls the outcome unknown, and the app gives a request 15 s.
+ * Between the two, so the connector's own answer is heard.
+ */
+const VENUE_SUBMIT_TIMEOUT_MS = 12_000;
 export function wireUserVenue(deps: {
   app: FastifyInstance;
   sql: Sql;
@@ -136,6 +141,7 @@ export function wireUserVenue(deps: {
           const venue = await HttpUserVenue.connect({
             baseUrl: url,
             timeoutMs: env.TRADE_USER_VENUE_TIMEOUT_MS,
+            submitTimeoutMs: Math.max(env.TRADE_USER_VENUE_TIMEOUT_MS, VENUE_SUBMIT_TIMEOUT_MS),
             onRead: readCallers.onRead,
           });
           testListingSeeds[i]!.connected(venue);
