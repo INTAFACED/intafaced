@@ -1,4 +1,5 @@
 import { useMemo } from 'react';
+import { Fail, Panel, PLine, Skel, Tag } from '@intafaced/ui/app';
 import { useDataEnv, useSource } from '../../data/hooks';
 import type { Loadable } from '../../data/types';
 import { useResource } from '../../shared/resource';
@@ -10,6 +11,7 @@ import {
   useVenueApi,
   useVenueMode,
   venueApi,
+  venueCopy,
   type VenueFeeRates,
   type VenueFeeTier,
   type VenueFeeTiers,
@@ -30,10 +32,15 @@ function RateCell({ rate, t }: { rate: Rate; t: T }) {
   return <span data-rate="fee">{t('pct', { pct: shown.value })}</span>;
 }
 
-function TiersTable({ schedule, current, t }: { schedule: VenueFeeTiers; current?: string | null; t: T }) {
-  if (!schedule.tiers) return <p data-fees="venue-tiers-blank">{t('tiersNotSet')}</p>;
-  return (
-    <table className="lt-table" data-fees="venue-tiers">
+function TiersTable({ schedule, current, t, app = false }: { schedule: VenueFeeTiers; current?: string | null; t: T; app?: boolean }) {
+  if (!schedule.tiers)
+    return (
+      <p className={app ? 'app-pline' : undefined} data-fees="venue-tiers-blank">
+        {t('tiersNotSet')}
+      </p>
+    );
+  const table = (
+    <table className={app ? 'app-table' : 'lt-table'} data-fees="venue-tiers">
       <caption>{t('tiersCaption', { days: String(schedule.volumeDays), asset: schedule.volumeAsset })}</caption>
       <thead>
         <tr>
@@ -49,7 +56,7 @@ function TiersTable({ schedule, current, t }: { schedule: VenueFeeTiers; current
         {schedule.tiers.map((tier) => (
           <tr key={tier.name} data-tier={tier.name} aria-current={current === tier.name ? 'true' : undefined}>
             <th scope="row">
-              <span className="lt-nowrap">{tier.name}</span>
+              <span className={app ? undefined : 'lt-nowrap'}>{tier.name}</span>
               {current === tier.name ? ` (${t('yours')})` : ''}
             </th>
             <td data-align="end" data-cell="from" data-label={t('colFrom', { asset: schedule.volumeAsset })}>
@@ -72,24 +79,40 @@ function TiersTable({ schedule, current, t }: { schedule: VenueFeeTiers; current
       </tbody>
     </table>
   );
+  return app ? <div className="app-feetable">{table}</div> : table;
 }
 
 export function VenueFeesView({ load }: { load: Loadable<VenuePublicFees> }) {
   const { t } = venueFeesCopy.useCopy();
   return (
-    <section aria-labelledby="fees-venue" data-fees="venue">
-      <h2 id="fees-venue">
-        {t('venueTitle')} {load.status === 'ready' ? <TestMark test={load.data.value.test} /> : null}
-      </h2>
-      <p>{t('venueLead')}</p>
-      {load.status === 'loading' ? <p role="status">{t('loading')}</p> : null}
-      {load.status === 'error' || load.status === 'refused' || load.status === 'empty' ? (
-        <p role="alert" data-fees="venue-unread">
-          {t('unread')}
-        </p>
-      ) : null}
-      {load.status === 'ready' ? <VenueFeesBody fees={load.data.value} t={t} /> : null}
-    </section>
+    <div data-fees="venue">
+      <Panel
+        headingId="fees-venue"
+        title={
+          <>
+            {t('venueTitle')} {load.status === 'ready' && load.data.value.test ? <AppTestMark /> : null}
+          </>
+        }
+      >
+        <PLine>{t('venueLead')}</PLine>
+        {load.status === 'loading' ? <Skel rows={3} label={t('loading')} /> : null}
+        {load.status === 'error' || load.status === 'refused' || load.status === 'empty' ? (
+          <div data-fees="venue-unread">
+            <Fail icon="refresh" name={t('unread')} />
+          </div>
+        ) : null}
+        {load.status === 'ready' ? <VenueFeesBody fees={load.data.value} t={t} /> : null}
+      </Panel>
+    </div>
+  );
+}
+
+function AppTestMark() {
+  const { t } = venueCopy.useCopy();
+  return (
+    <span data-testid="venue-test" title={t('Venue TEST note')}>
+      <Tag test>{t('TEST')}</Tag>
+    </span>
   );
 }
 
@@ -105,54 +128,58 @@ function VenueFeesBody({ fees, t }: { fees: VenuePublicFees['value']; t: T }) {
   const perpCaps = caps('perpetual');
   return (
     <>
-      <p data-testid="fees-venue-name">{t('venueName', { name: fees.venue.displayName })}</p>
-      <h3>{t('tiersTitle')}</h3>
-      <TiersTable schedule={fees.schedule} t={t} />
-      <h3>{t('marketsTitle')}</h3>
-      <p>{t('marketsRateNote')}</p>
-      <p data-fees="builder-cap">
+      <PLine>
+        <span data-testid="fees-venue-name">{t('venueName', { name: fees.venue.displayName })}</span>
+      </PLine>
+      <h3 className="app-subhead">{t('tiersTitle')}</h3>
+      <TiersTable schedule={fees.schedule} t={t} app />
+      <h3 className="app-subhead">{t('marketsTitle')}</h3>
+      <PLine>{t('marketsRateNote')}</PLine>
+      <p className="app-pline" data-fees="builder-cap">
         {t('capLine', {
           spot: spotCaps.length ? spotCaps.map((c) => `${c}%`).join(', ') : t('notSet'),
           perp: perpCaps.length ? perpCaps.map((c) => `${c}%`).join(', ') : t('notSet'),
         })}
       </p>
-      <table className="lt-table" data-fees="venue-markets">
-        <thead>
-          <tr>
-            <th scope="col">{t('colMarket')}</th>
-            <th scope="col">{t('colVenueMaker')}</th>
-            <th scope="col">{t('colVenueTaker')}</th>
-            <th scope="col">{t('colBuilder')}</th>
-            <th scope="col">{t('colCap')}</th>
-          </tr>
-        </thead>
-        <tbody>
-          {fees.markets.map((m) => (
-            <tr key={m.symbol} data-market={m.symbol}>
-              <th scope="row">{m.symbol}</th>
-              <td data-cell="venue-maker" data-label={t('colVenueMaker')}>
-                <RateCell rate={m.makerFeeBps} t={t} />
-              </td>
-              <td data-cell="venue-taker" data-label={t('colVenueTaker')}>
-                <RateCell rate={m.takerFeeBps} t={t} />
-              </td>
-              <td data-cell="builder-fee" data-label={t('colBuilder')}>
-                {m.builderFeeBps.known ? (
-                  <>
-                    {t('pct', { pct: bpsToPercent(m.builderFeeBps.value) })}
-                    {m.kind === 'spot' ? ` ${t('onSell')}` : ''}
-                  </>
-                ) : (
-                  t('notSet')
-                )}
-              </td>
-              <td data-cell="builder-cap" data-label={t('colCap')}>
-                {m.builderFeeCapBps.known ? t('pct', { pct: bpsToPercent(m.builderFeeCapBps.value) }) : t('notSet')}
-              </td>
+      <div className="app-feetable">
+        <table className="app-table" data-fees="venue-markets">
+          <thead>
+            <tr>
+              <th scope="col">{t('colMarket')}</th>
+              <th scope="col">{t('colVenueMaker')}</th>
+              <th scope="col">{t('colVenueTaker')}</th>
+              <th scope="col">{t('colBuilder')}</th>
+              <th scope="col">{t('colCap')}</th>
             </tr>
-          ))}
-        </tbody>
-      </table>
+          </thead>
+          <tbody>
+            {fees.markets.map((m) => (
+              <tr key={m.symbol} data-market={m.symbol}>
+                <th scope="row">{m.symbol}</th>
+                <td data-cell="venue-maker" data-label={t('colVenueMaker')}>
+                  <RateCell rate={m.makerFeeBps} t={t} />
+                </td>
+                <td data-cell="venue-taker" data-label={t('colVenueTaker')}>
+                  <RateCell rate={m.takerFeeBps} t={t} />
+                </td>
+                <td data-cell="builder-fee" data-label={t('colBuilder')}>
+                  {m.builderFeeBps.known ? (
+                    <>
+                      {t('pct', { pct: bpsToPercent(m.builderFeeBps.value) })}
+                      {m.kind === 'spot' ? ` ${t('onSell')}` : ''}
+                    </>
+                  ) : (
+                    t('notSet')
+                  )}
+                </td>
+                <td data-cell="builder-cap" data-label={t('colCap')}>
+                  {m.builderFeeCapBps.known ? t('pct', { pct: bpsToPercent(m.builderFeeCapBps.value) }) : t('notSet')}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
       {fees.withdrawal !== undefined ? <WithdrawalTerms terms={fees.withdrawal} t={t} /> : null}
     </>
   );
@@ -162,17 +189,23 @@ function WithdrawalTerms({ terms, t }: { terms: VenuePublicFees['value']['withdr
   if (!terms) {
     return (
       <section aria-labelledby="fees-withdrawal" data-fees="withdrawal">
-        <h3 id="fees-withdrawal">{t('withdrawalTitle', { asset: 'USDC' })}</h3>
-        <p data-cell="withdrawal-none">{t('withdrawalNone')}</p>
-        <p>{t('withdrawalNoTradingFee')}</p>
+        <h3 className="app-subhead" id="fees-withdrawal">
+          {t('withdrawalTitle', { asset: 'USDC' })}
+        </h3>
+        <p className="app-pline" data-cell="withdrawal-none">
+          {t('withdrawalNone')}
+        </p>
+        <PLine>{t('withdrawalNoTradingFee')}</PLine>
       </section>
     );
   }
   const { asset } = terms;
   return (
     <section aria-labelledby="fees-withdrawal" data-fees="withdrawal">
-      <h3 id="fees-withdrawal">{t('withdrawalTitle', { asset })}</h3>
-      <ul>
+      <h3 className="app-subhead" id="fees-withdrawal">
+        {t('withdrawalTitle', { asset })}
+      </h3>
+      <ul className="app-feelist">
         <li data-cell="withdrawal-fee" data-value={terms.fee.known ? terms.fee.value : ''}>
           {terms.fee.known ? t('withdrawalFee', { amount: terms.fee.value, asset }) : t('withdrawalFeeUnpublished')}
         </li>
@@ -187,7 +220,7 @@ function WithdrawalTerms({ terms, t }: { terms: VenuePublicFees['value']['withdr
             : t('withdrawalArrival', { minutes: String(Math.max(1, Math.ceil(terms.arrivalSeconds / 60))) })}
         </li>
       </ul>
-      <p>{t('withdrawalNoTradingFee')}</p>
+      <PLine>{t('withdrawalNoTradingFee')}</PLine>
     </section>
   );
 }
