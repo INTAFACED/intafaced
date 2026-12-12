@@ -20,6 +20,7 @@ export function Row({
   masked = false,
   testId,
   unread = false,
+  label,
 }: {
   lead?: ReactNode;
   name: ReactNode;
@@ -36,8 +37,9 @@ export function Row({
   masked?: boolean;
   testId?: string;
   unread?: boolean;
+  label?: string;
 }) {
-  const marks = { 'data-testid': testId, 'data-unread': unread || undefined };
+  const marks = { 'data-testid': testId, 'data-unread': unread || undefined, 'aria-label': href || onPress ? label : undefined };
   const plain = !href && !onPress;
   const cls = `app-row${size === 'one' ? ' app-row--one' : size === 'card' ? ' app-row--card' : ''}${plain ? ' app-row--plain' : ''}`;
   const inside = (
