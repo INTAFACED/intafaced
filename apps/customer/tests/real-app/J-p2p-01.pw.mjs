@@ -81,10 +81,11 @@ const keepSellerPasskey = (saved) => run.write({ sellerPasskey: saved });
 const sellerId = async (client, offerId) => (await client.query('offers.get', { offerId })).makerId;
 
 const eligibility = (page) => page.getByRole('region', { name: 'Before you trade' });
-/** Trading access, as a trader reaches it: the board's Verification row. */
+/** Trading access, as a trader reaches it: the board's Verification row, then its link. */
 async function openTradingAccess(page) {
   await page.goto('/p2p');
   await page.getByTestId('p2p-verification').click();
+  await page.getByRole('dialog').getByRole('link', { name: 'Trading access', exact: true }).click();
   await expect(page).toHaveURL(/\/p2p\/access$/);
 }
 const check = (page, id) => eligibility(page).locator(`li[data-check="${id}"]`);
@@ -136,8 +137,9 @@ test('J-p2p-01 #1 the P2P hub opens from More, lists every requirement, and a ta
     .first()
     .click();
   await expect(page).toHaveURL(/\/p2p$/);
-  // The board shows one Verification row; every room and requirement is one tap behind it, on Trading access.
+  // The board shows one Verification row; its sheet leads to Trading access, with every room and requirement.
   await page.getByTestId('p2p-verification').click();
+  await page.getByRole('dialog').getByRole('link', { name: 'Trading access', exact: true }).click();
   await expect(page).toHaveURL(/\/p2p\/access$/);
   // Every room by a real path.
   const rooms = page.getByRole('navigation', { name: 'P2P rooms' });

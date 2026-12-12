@@ -484,7 +484,7 @@ test('J-p2p-03 #5 methods over the owner cap refuse; a taker below the requireme
 
   // In the app, as the taker: the order form refuses while they type, with both numbers.
   await signIn(page, taker);
-  // Trading access opens an offer by its ID; the form is submitted from its field, as Enter does.
+  // The board's Verification row opens an offer by its ID; the form is submitted from its field, as Enter does.
   await page.goto('/p2p');
   await page.getByTestId('p2p-verification').click();
   const offerIdField = page.getByLabel('Offer ID', { exact: true });

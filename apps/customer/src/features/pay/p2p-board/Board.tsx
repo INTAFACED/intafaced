@@ -18,7 +18,8 @@ type Side = 'offers' | 'orders';
 export function P2PBoard({ pay, userId }: { pay: PersonalPayApi; userId: string | null }) {
   const { t } = boardCopy.useCopy();
   const [shown, setShown] = useState<Side>('offers');
-  const [arrival] = useState(readArrival);
+  const [arrival, setArrival] = useState(readArrival);
+  const [visit, setVisit] = useState(0);
   const { query, makerId, offerId } = arrival;
   const asked = { ...query, ...(makerId ? { makerId } : {}) };
   const first = useResource(
@@ -32,7 +33,16 @@ export function P2PBoard({ pay, userId }: { pay: PersonalPayApi; userId: string 
       <HowOrders pay={pay} />
     </OnlyOn>
   );
-  const verification = <Verification pay={pay} userId={userId} />;
+  const verification = (
+    <Verification
+      pay={pay}
+      userId={userId}
+      openOffer={(next) => {
+        setArrival({ ...arrival, offerId: next });
+        setVisit(visit + 1);
+      }}
+    />
+  );
   return (
     <AppScope>
       <Grid>
@@ -74,7 +84,7 @@ export function P2PBoard({ pay, userId }: { pay: PersonalPayApi; userId: string 
               />
             </Col>
             <Col span={8} stack="col" on={shown === 'offers' ? undefined : 'laptop'}>
-              <BoardOffers pay={pay} userId={userId} arrival={arrival} first={first.resource} retry={first.reload} />
+              <BoardOffers key={visit} pay={pay} userId={userId} arrival={arrival} first={first.resource} retry={first.reload} />
               {how}
               {verification}
             </Col>

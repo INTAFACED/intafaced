@@ -46,10 +46,10 @@ describe('person-to-person rooms with nothing chosen', () => {
     expect(current(html)).toEqual(['Your orders']);
   });
 
-  it('the board carries no rooms row, and its Verification row opens Trading access, which marks one tab only', () => {
+  it('the board carries no rooms row but a Verification row, and Trading access marks one tab only', () => {
     const board = render('/p2p');
     expect(current(board)).toEqual([]);
-    expect(board).toContain('href="/p2p/access"');
+    expect(board).toContain('data-testid="p2p-verification"');
     expect(current(render('/p2p/access')), 'the one marked tab the board used to hold is checked where the room tabs are now').toEqual([
       'Trading access',
     ]);
@@ -79,10 +79,6 @@ describe('person-to-person rooms with nothing chosen', () => {
 
   it('the offer board no longer talks about windows, references or responses', () => {
     const html = render('/p2p');
-    expect(
-      render('/p2p/access'),
-      'the ID box left the board for Trading access; Refresh is checked on the loaded board in p2p-empty-board.test.tsx',
-    ).toContain('Open a specific offer');
     expect(html).not.toMatch(/known offer reference|offer window|per response|complete history/i);
   });
 });

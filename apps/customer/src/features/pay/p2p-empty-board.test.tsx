@@ -7,7 +7,6 @@ import { betaHidden } from '../../app/feature-registry';
 import { rooms } from '../../app/navigation';
 import betaScreens from '../../app/beta-screens.json';
 import type { PersonalPayApi } from './pay-api';
-import { AccessRoom } from './p2p-access/AccessRoom';
 import { P2PBoard } from './p2p-board/Board';
 import { P2POffers } from './P2POffers';
 
@@ -46,25 +45,27 @@ async function render(page: ReactNode) {
   return host;
 }
 async function renderBoard() {
-  const board = await render(<P2PBoard pay={emptyPay} userId={trader} />);
-  expect(board.textContent, 'the empty board').toContain('No offers right now');
-  const door = board.querySelector('[data-testid="p2p-verification"]')?.closest('a');
-  expect(
-    door?.getAttribute('href'),
-    'the empty board used to list the next steps itself; its Verification row is now the way to them',
-  ).toBe('/p2p/access');
-  act(() => root?.unmount());
-  return render(
+  const page = await render(
     <>
-      <AccessRoom pay={emptyPay} userId={trader} />
+      <P2PBoard pay={emptyPay} userId={trader} />
       <P2POffers pay={emptyPay} userId={trader} />
     </>,
   );
+  expect(page.textContent, 'the empty board').toContain('No offers right now');
+  const door = page.querySelector<HTMLButtonElement>('button[data-testid="p2p-verification"]');
+  expect(door, 'the next steps the empty board used to list are one tap behind its Verification row').not.toBeNull();
+  await act(async () => door!.click());
+  return page;
 }
 const nextSteps = (page: HTMLElement) => {
-  const steps = page.querySelector('[data-testid="p2p-moves"]');
-  expect(steps, 'the next steps sit on Trading access, one tap from the drawn board (project-state decision PR #4839)').not.toBeNull();
-  return [...steps!.querySelectorAll('a')].map((a) => [a.getAttribute('href'), a.textContent]);
+  const steps = page.querySelector('[role="dialog"] [data-testid="p2p-moves"]');
+  expect(steps, 'the next steps open on the board itself (project-state decision PR #4839)').not.toBeNull();
+  const links = [...steps!.querySelectorAll('a')].map((a) => [a.getAttribute('href')!, a.textContent]);
+  expect(
+    links.filter(([href]) => betaHidden(href!)),
+    'next steps to rooms the beta hides',
+  ).toEqual([]);
+  return links.filter(([href]) => href !== '/p2p/access');
 };
 
 describe('J-p2p empty offer board (issue 14896)', () => {
@@ -102,6 +103,10 @@ describe('J-p2p empty offer board (issue 14896)', () => {
     history.replaceState(null, '', '/p2p?side=sell');
     const page = await render(<P2PBoard pay={emptyPay} userId={trader} />);
     expect([...page.querySelectorAll('button')].map((one) => one.textContent)).toContain('Refresh');
+    const row = page.querySelector<HTMLButtonElement>('[data-testid="p2p-verification"]')!;
+    await act(async () => row.click());
+    expect(page.querySelector('[role="dialog"]')?.textContent).toContain('Open a specific offer');
+    await act(async () => page.querySelector<HTMLButtonElement>('[role="dialog"] [aria-label="Close"]')!.click());
     const pick = [...page.querySelectorAll<HTMLButtonElement>('[data-testid="pay-filters"] button')].find((one) =>
       one.textContent?.startsWith('Asset'),
     );

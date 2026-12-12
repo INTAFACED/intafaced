@@ -277,16 +277,21 @@ function OffersPanel({ pay, userId, arrival, first }: Props & { first: OfferPage
   );
 }
 
-export function PostingLine({ className = 'app-link' }: { className?: string }) {
+export function usePosting(): { words: string; href?: string } {
   const { t } = p2pDepth.useCopy();
   const reasons = waitsForCopy.useCopy();
   const waits = betaHidden(CREATE_OFFER) ? blockedFeatureFor(CREATE_OFFER)?.waitsFor : undefined;
-  return waits ? (
-    <>{t('offersNonePostWaits', { reason: reasons.t(waits) })}</>
-  ) : (
-    <a className={className} href={CREATE_OFFER}>
-      {t('offersNonePost')}
+  return waits ? { words: t('offersNonePostWaits', { reason: reasons.t(waits) }) } : { words: t('offersNonePost'), href: CREATE_OFFER };
+}
+
+function PostingLine() {
+  const { words, href } = usePosting();
+  return href ? (
+    <a className="app-link" href={href}>
+      {words}
     </a>
+  ) : (
+    <>{words}</>
   );
 }
 
