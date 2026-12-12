@@ -3,7 +3,7 @@ import { API_DEPRECATIONS, API_VERSIONS, LATEST_API_VERSION } from '@intafaced/c
 import { IDENTITY_API_VERSION_GET, IDENTITY_API_VERSION_SET } from '@intafaced/contracts/identity-api-version-procedures';
 import type { ApiResult } from '../../shared/api';
 import { useResource } from '../../shared/resource';
-import { ChooseField, Key, Panel, PFoot, PLine, Skel } from '@intafaced/ui/app';
+import { ChooseField, Icon, Key, Panel, PLine, Row, Rows, Skel } from '@intafaced/ui/app';
 import { useSession } from '../session';
 import { apiVersionCopy as copy } from './api-version-copy';
 import { Failure } from './kit-parts';
@@ -52,48 +52,43 @@ export function ApiVersionPanel() {
   const versions = [...API_VERSIONS].reverse();
   return (
     <Panel title={t('title')} headingId="api-version-title" testId="api-version">
-      <PLine top>{t('intro')}</PLine>
       {resource.status === 'loading' && <Skel rows={1} label={t('loading')} />}
       {resource.status === 'failed' && <Failure result={resource.failure} retry={reload} />}
-      {resource.status === 'ready' && (
-        <p className="app-pline" data-testid="api-version__default">
-          <strong>{t('defaultLabel')}</strong>:{' '}
-          {resource.data.version === null ? (
-            t('notSet')
-          ) : (
-            <>
-              <code>{resource.data.version}</code>
-              {resource.data.setAt ? (
-                <span className="app-t2"> · {t('setAt', { when: `${resource.data.setAt.slice(0, 16).replace('T', ' ')} UTC` })}</span>
-              ) : null}
-            </>
-          )}
-        </p>
-      )}
-      <h3 className="app-subhead app-label app-t2">{t('versionsTitle')}</h3>
-      <ul className="app-cando" data-testid="api-version__versions">
-        {versions.map((version) => (
-          <li key={version}>
-            <code>{version}</code>
-            {version === LATEST_API_VERSION ? ` · ${t('newest')}` : ''}
-          </li>
-        ))}
-      </ul>
       <form onSubmit={(event) => void save(event)}>
-        <div className="app-optrow">
-          <ChooseField
-            label={t('choose')}
-            value={choice}
-            onChange={setChoice}
-            disabled={busy}
-            options={versions.map((version) => ({ value: version, label: version }))}
-          />
-        </div>
-        <PFoot>
-          <Key variant="grey" type="submit" aria-disabled={busy || resource.status !== 'ready' || undefined}>
-            {busy ? t('saving') : t('save')}
-          </Key>
-        </PFoot>
+        <Rows>
+          {resource.status === 'ready' && (
+            <li>
+              <Row
+                lead={<Icon name="sliders" small />}
+                name={
+                  <span data-testid="api-version__default">
+                    {t('defaultLabel')}: {resource.data.version === null ? t('notSet') : <code>{resource.data.version}</code>}
+                  </span>
+                }
+                sub={
+                  resource.data.version !== null && resource.data.setAt
+                    ? t('setAt', { when: `${resource.data.setAt.slice(0, 16).replace('T', ' ')} UTC` })
+                    : undefined
+                }
+              />
+            </li>
+          )}
+          <li className="app-optrow">
+            <ChooseField
+              label={t('choose')}
+              value={choice}
+              onChange={setChoice}
+              disabled={busy}
+              options={versions.map((version) => ({
+                value: version,
+                label: version === LATEST_API_VERSION ? `${version}, ${t('newest')}` : version,
+              }))}
+            />
+            <Key variant="grey" type="submit" aria-disabled={busy || resource.status !== 'ready' || undefined}>
+              {busy ? t('saving') : t('save')}
+            </Key>
+          </li>
+        </Rows>
       </form>
       {outcome?.kind === 'saved' || outcome?.kind === 'unchanged' ? (
         <p className="app-pline" role="status" data-testid="api-version__outcome">
@@ -106,25 +101,43 @@ export function ApiVersionPanel() {
         </p>
       ) : null}
       {outcome?.kind === 'failed' ? <Failure result={outcome.failure} /> : null}
-      <h3 className="app-subhead app-label app-t2">{t('deprecationsTitle')}</h3>
-      {API_DEPRECATIONS.length === 0 ? (
-        <PLine>{t('deprecationsNone')}</PLine>
-      ) : (
-        <ul className="app-cando" data-testid="api-version__deprecations">
-          {API_DEPRECATIONS.map((d) => (
-            <li key={d.id}>
-              <span>
-                <code>
-                  {d.method} {d.path} {d.field}
-                </code>{' '}
-                · {t('colReplacement')}: <code>{d.replacement}</code> · {t('colSince')} {d.deprecatedIn} · {t('colRemoval')}:{' '}
-                {d.sunset ?? t('removalNotSet')}
-              </span>
+      <details className="app-keys__more">
+        <summary className="app-link">{t('more')}</summary>
+        <PLine>{t('intro')}</PLine>
+        <h3 className="app-subhead app-label app-t2">{t('versionsTitle')}</h3>
+        <ul className="app-cando" data-testid="api-version__versions">
+          {versions.map((version) => (
+            <li key={version}>
+              <code>{version}</code>
+              {version === LATEST_API_VERSION ? ` · ${t('newest')}` : ''}
             </li>
           ))}
         </ul>
-      )}
-      <PLine ruled>{t('deprecationsNote')}</PLine>
+        <h3 className="app-subhead app-label app-t2">{t('deprecationsTitle')}</h3>
+        {API_DEPRECATIONS.length === 0 ? (
+          <PLine>{t('deprecationsNone')}</PLine>
+        ) : (
+          <ul className="app-cando" data-testid="api-version__deprecations">
+            {API_DEPRECATIONS.map((d) => (
+              <li key={d.id}>
+                <span>
+                  <code>
+                    {d.method} {d.path} {d.field}
+                  </code>{' '}
+                  · {t('colReplacement')}: <code>{d.replacement}</code> · {t('colSince')} {d.deprecatedIn} · {t('colRemoval')}:{' '}
+                  {d.sunset ?? t('removalNotSet')}
+                </span>
+              </li>
+            ))}
+          </ul>
+        )}
+        <PLine>{t('deprecationsNote')}</PLine>
+      </details>
+      <Rows>
+        <li>
+          <Row lead={<Icon name="code" small />} name={t('developers')} sub={t('developersWhat')} href="/developers/permissions" chevron />
+        </li>
+      </Rows>
     </Panel>
   );
 }
