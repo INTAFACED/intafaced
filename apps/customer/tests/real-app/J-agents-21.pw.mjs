@@ -289,7 +289,7 @@ test(`${J} #2 With the TEST ceiling back, opens Connect your assistant: what the
   expect(body200(await session.get(BASE)).accounts).toEqual([]);
 });
 
-test(`${J} #3 Creates an agent account with a cap of TEST 200 USDC and funds it with 150, with step-up: the agent's venue account (a venue sub-account, which the TEST venue offers); where the venue's agent permission would reach the person's other accounts, the app says so before the wallet is asked to sign (shown on the TEST venue switched to declare that reach), and where it reaches only the agent account the app says that; the wallet signs the move of 150 and the agent permission; balance 150.00 as the venue reports it, cap 200.00; the main venue account falls by exactly 150.00; a signature the wallet rejects moves nothing and makes no account`, async ({
+test(`${J} #3 Creates an agent account with a cap of TEST 200 USDC and funds it with 150, with step-up: the agent's venue account (a venue sub-account, which the TEST venue offers); where the venue's agent permission would reach the person's other accounts, the app says so before the wallet is asked to sign (shown on the TEST venue switched to declare that reach), and where it reaches only the agent account the app says that; the wallet signs the move of 150 and the agent permission; balance 150.00 as the venue reports it, cap 200.00; the main venue account falls by exactly 150.00; a signature the wallet rejects moves nothing and opens no agent account, and one rejected after the venue opened its sub-account leaves it empty, says so, and the next agent account takes it`, async ({
   browser,
   stepPicture,
 }) => {
@@ -397,21 +397,60 @@ test(`${J} #3 Creates an agent account with a cap of TEST 200 USDC and funds it 
     refused(await session.post(BASE, fields(randomUUID())), 403, 'identity.step_up_required');
     expect(body200(await session.get(BASE)).accounts).toEqual([]);
 
-    // The account: cap 200, first funding 150, with step-up and the browser wallet signing each venue action on /agents/connect.
-    await expect(createRoom.getByTestId('venue-wallet-address')).toHaveText(owner());
+    // Asks for cap 200 and a first move of 150 in the room, with step-up: the account the create answers.
+    const askFor200 = async () => {
+      await expect(createRoom.getByTestId('venue-wallet-address')).toHaveText(owner());
+      await createRoom.getByRole('button', { name: 'Create agent account', exact: true }).click();
+      await page.getByLabel('Cap (USDC)', { exact: true }).fill('200');
+      await page.getByLabel('First move in (USDC)', { exact: true }).fill('150');
+      await createRoom.locator('form').getByRole('button', { name: 'Create agent account', exact: true }).click();
+      await expect(reach).toHaveText(OWN);
+      const answer = page.waitForResponse(confirmedCreate);
+      await page.getByTestId('step-up-confirm').getByRole('button', { name: 'Use a passkey', exact: true }).click();
+      const res = await answer;
+      expect(res.status()).toBe(200);
+      const made = await res.json();
+      expect(made.accountId).toBeTruthy();
+      return made;
+    };
+
+    // A later signature rejected: the wallet signs opening the sub-account, then rejects the agent permission. The venue
+    // keeps the sub-account it opened, empty; nothing moved, no agent account is open, and the app says all of it.
+    const halfway = await askFor200();
+    const { next: opening } = halfway;
+    expect(opening.step).toBe('open_sub_account');
+    expect(opening.prepared.intent.kind).toBe('create_sub_account');
+    expect(opening.prepared.account.subAccount).toBeNull();
+    expect(opening.prepared.signer).toMatchObject({ role: 'owner', address: owner() });
+    const openedAnswer = answerTo(page, halfway.accountId, 'submit');
+    await sheet.getByRole('button', { name: 'Continue in wallet', exact: true }).click();
+    const openedRes = await openedAnswer;
+    expect(openedRes.status()).toBe(200);
+    const opened = await openedRes.json();
+    const leftOver = opened.subAccount;
+    expect(leftOver).toBeTruthy();
+    expect(opened.next.step).toBe('approve_agent');
+    testWallet.rejectNext();
+    await sheet.getByRole('button', { name: 'Continue in wallet', exact: true }).click();
+    await expect(createRoom.getByRole('alert').filter({ hasText: 'You rejected' })).toHaveText(
+      `You rejected the signature, so nothing moved and the agent account is not open. The venue had already opened its empty sub-account ${opened.name} under your earlier signature, and keeps it: it is listed above as Not opened, and your next agent account takes it, so no second sub-account is opened.`,
+    );
+    expect(testWallet.requests.at(-1).signature).toBeUndefined();
+    await expect(accountRow(page, halfway.accountId).getByTestId('agent-connect__status')).toHaveText('Not opened');
+    const subsAfterReject = (await record('/sub-accounts', { account: await acct(owner()) })).value;
+    expect(subsAfterReject).toHaveLength(subsBefore.length + 1);
+    expect(subsAfterReject.map((sub) => sub.subAccount)).toContain(leftOver);
+    expect(same(await venueUsdc(owner(), leftOver), '0')).toBe(true);
+    expect(same(await venueUsdc(owner()), mainBefore)).toBe(true);
+    expect((await record('/agents', { account: await acct(owner(), leftOver) })).value).toEqual([]);
+
+    // The account: cap 200, first funding 150, with step-up and the browser wallet signing each venue action on
+    // /agents/connect. It takes the left-over sub-account, so the venue opens no second one.
     const reqStart = testWallet.requests.length;
-    await createRoom.getByRole('button', { name: 'Create agent account', exact: true }).click();
-    await page.getByLabel('Cap (USDC)', { exact: true }).fill('200');
-    await page.getByLabel('First move in (USDC)', { exact: true }).fill('150');
-    await createRoom.locator('form').getByRole('button', { name: 'Create agent account', exact: true }).click();
-    await expect(reach).toHaveText(OWN);
-    const createReal = page.waitForResponse(confirmedCreate);
-    await page.getByTestId('step-up-confirm').getByRole('button', { name: 'Use a passkey', exact: true }).click();
-    const createRealRes = await createReal;
-    expect(createRealRes.status()).toBe(200);
-    let view = await createRealRes.json();
+    let view = await askFor200();
     const accountId = view.accountId;
-    expect(accountId).toBeTruthy();
+    expect(accountId).not.toBe(halfway.accountId);
+    expect(view.subAccount).toBe(leftOver);
 
     const signed = [];
     for (let i = 0; view.next && i < 5; i += 1) {
@@ -422,16 +461,14 @@ test(`${J} #3 Creates an agent account with a cap of TEST 200 USDC and funds it 
       expect(answered.status()).toBe(200);
       view = await answered.json();
     }
-    // The wallet signed, on its own main account: opening the sub-account, the agent permission for that sub-account (a
-    // key that is not the wallet), and the move of 150 from the main venue account into it, under agent:move:<moveId>.
-    expect(signed.map((step) => step.step)).toEqual(['open_sub_account', 'approve_agent', 'move_in']);
+    // The wallet signed, on its own main account: the agent permission for that sub-account (a key that is not the
+    // wallet), and the move of 150 from the main venue account into it, under agent:move:<moveId>.
+    expect(signed.map((step) => step.step)).toEqual(['approve_agent', 'move_in']);
     const signedRequests = testWallet.requests.slice(reqStart);
-    expect(signedRequests.map((r) => r.method)).toEqual(['eth_signTypedData_v4', 'eth_signTypedData_v4', 'eth_signTypedData_v4']);
+    expect(signedRequests.map((r) => r.method)).toEqual(['eth_signTypedData_v4', 'eth_signTypedData_v4']);
     expect(signedRequests.every((r) => Boolean(r.signature))).toBe(true);
     expect(signed.every((step) => step.prepared.signer.role === 'owner' && step.prepared.signer.address === owner())).toBe(true);
-    const [open, approve, move] = signed.map((step) => step.prepared);
-    expect(open.intent.kind).toBe('create_sub_account');
-    expect(open.account.subAccount).toBeNull();
+    const [approve, move] = signed.map((step) => step.prepared);
     expect(approve.intent.kind).toBe('approve_agent');
     expect(approve.account.subAccount).toBe(view.subAccount);
     expect(approve.intent.agentAddress).not.toBe(owner());
@@ -442,13 +479,15 @@ test(`${J} #3 Creates an agent account with a cap of TEST 200 USDC and funds it 
       subAccount: view.subAccount,
     });
     expect(same(move.intent.amount, '150')).toBe(true);
-    expect(signed[2].actionKey).toBe(`agent:move:${accountId}`);
+    expect(signed[1].actionKey).toBe(`agent:move:${accountId}`);
     expect(move.intent.moveKey).toBe(`agent:move:${accountId}`);
 
     // A venue sub-account under the person's wallet, with the agent permission on it and not on the main account.
     expect(view.status).toBe('open');
     const subs = (await record('/sub-accounts', { account: await acct(owner()) })).value;
-    expect(subs.map((sub) => sub.subAccount)).toContain(view.subAccount);
+    expect(view.subAccount).toBe(leftOver);
+    expect(subs.map((sub) => sub.subAccount)).toEqual(subsAfterReject.map((sub) => sub.subAccount));
+    expect(body200(await session.get(BASE)).accounts.map((a) => a.accountId)).toEqual([accountId]);
     expect((await record('/agents', { account: await acct(owner(), view.subAccount) })).value.map((a) => a.address)).toEqual([
       approve.intent.agentAddress,
     ]);
