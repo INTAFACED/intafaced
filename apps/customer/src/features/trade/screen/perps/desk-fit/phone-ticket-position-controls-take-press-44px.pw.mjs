@@ -59,3 +59,29 @@ test('desk at 390x844: every ticket and position control a finger uses answers a
   expect(positions.checked.length).toBeGreaterThan(2);
   expect(positions.out).toEqual([]);
 });
+
+// Catches: a press box drawn over a switch's knob, which puts its dot outside the pill; no type, lint or other test reads where the knob is drawn.
+test('desk at 390x844: "Size from my risk" keeps its dot inside the pill, off and on, and answers a press 44px tall (#15362)', async ({
+  page,
+}) => {
+  await openDesk(page, 390, 844);
+  await showPart(page, 'Order');
+  const ticket = page.getByTestId('perps-ticket').getByTestId('venue-ticket');
+  await ticket.getByRole('button', { name: 'More order options' }).click();
+  const risk = ticket.getByRole('switch', { name: 'Size from my risk', exact: true });
+  await risk.evaluate((el) => el.scrollIntoView({ block: 'center' }));
+  const drawn = () =>
+    risk.evaluate((el) => {
+      const px = (pseudo, name) => Number.parseFloat(getComputedStyle(el, pseudo)[name]);
+      const knob = new DOMMatrixReadOnly(getComputedStyle(el, '::after').transform);
+      const left = px('::after', 'left') + knob.m41;
+      const top = px('::after', 'top') + knob.m42;
+      const box = el.getBoundingClientRect();
+      const press = [-21, 21].map((y) => el.contains(document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2 + y)));
+      return { left, top, right: left + px('::after', 'width'), bottom: top + px('::after', 'height'), press };
+    });
+  expect(await drawn()).toEqual({ left: 3, top: 6, right: 15, bottom: 18, press: [true, true] });
+  await risk.click();
+  await expect(risk).toHaveAttribute('aria-checked', 'true');
+  expect(await drawn()).toEqual({ left: 17, top: 6, right: 29, bottom: 18, press: [true, true] });
+});
