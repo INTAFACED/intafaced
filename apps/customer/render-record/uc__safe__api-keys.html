@@ -98,6 +98,7 @@
 <header class="app-c12 app-pagehead">
 <h1 class="app-title">API keys</h1>
 <p class="app-label app-t2">Keys let your own programs read your account and trade for you. Each key holds only the permissions you give it.</p>
+<span class="app-label app-t3 app-only-l">3 of 3 keys</span>
 </header>
 <div class="app-c8 app-stack app-stack--col">
 <section class="app-panel" data-testid="security__card" aria-labelledby="api-keys-cap">
@@ -589,36 +590,30 @@
 <div class="app-panel__head">
 <h2 class="app-head" id="api-version-title">API version</h2>
 </div>
-<form>
 <ul class="app-rows">
 <li>
-<div class="app-row app-row--plain">
-<span class="app-row__lead">
+<details class="app-keys__choice">
+<summary class="app-row">
+<span class="app-row__lead" aria-hidden="true">
 <svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
 <path d="M4 7h9M17 7h3M4 17h3M11 17h9M15 5a2 2 0 1 1 0 4 2 2 0 0 1 0-4zM9 15a2 2 0 1 1 0 4 2 2 0 0 1 0-4z">
 </path>
 </svg>
 </span>
 <span class="app-row__main">
-<span class="app-row__name">
+<span class="app-row__name">Version to use by default</span>
+<span class="app-row__sub">
 <span data-testid="api-version__default">Account default: not set</span>
 </span>
 </span>
-</div>
-</li>
-<li class="app-optrow">
-<div class="app-field">
-<label class="app-field__k" for="_r_3_">Version to use by default</label>
-<select id="_r_3_" class="app-field__in">
-<option value="2026-11-20">2026-11-20, newest</option>
-</select>
-</div>
-<button type="submit" class="app-key app-key--grey">Set as default</button>
-</li>
-</ul>
-</form>
-<details class="app-keys__more">
-<summary class="app-link">Versions and deprecated fields</summary>
+<span class="app-row__chev">
+<svg class="app-ic app-ic--s" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+<path d="m9.5 6 6 6-6 6">
+</path>
+</svg>
+</span>
+</summary>
+<div class="app-keys__more">
 <p class="app-pline">Choose the API version your keys use when a program does not request a specific version. If neither is set, API calls are refused instead of switching automatically to a newer version.</p>
 <h3 class="app-subhead app-label app-t2">Available versions</h3>
 <ul class="app-cando" data-testid="api-version__versions">
@@ -633,8 +628,9 @@
 </li>
 </ul>
 <p class="app-pline">API responses flag deprecated fields automatically so you know when to update your integration.</p>
+</div>
 </details>
-<ul class="app-rows">
+</li>
 <li>
 <a class="app-row" href="/developers/permissions">
 <span class="app-row__lead">

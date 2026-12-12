@@ -468,6 +468,11 @@ export function ApiKeys() {
             <header className="app-c12 app-pagehead">
               <h1 className="app-title">{t('title')}</h1>
               <p className="app-label app-t2">{t('intro')}</p>
+              {resource.status === 'ready' && keys.length > 0 && resource.data.cap.limit !== null && (
+                <span className="app-label app-t3 app-only-l">
+                  {t('capShort', { live: resource.data.cap.live, limit: resource.data.cap.limit })}
+                </span>
+              )}
             </header>
             {keys.length > 0 ? (
               <>

@@ -21,7 +21,6 @@ const messages = {
   colSince: 'Deprecated in',
   colRemoval: 'Removal date',
   removalNotSet: 'removal date not set',
-  more: 'Versions and deprecated fields',
   developers: 'Developers',
   developersWhat: 'API guide and the permission table',
   deprecationsNote: 'API responses flag deprecated fields automatically so you know when to update your integration.',
@@ -31,7 +30,6 @@ const messages = {
 
 export const apiVersionCopy = defineCopy('account.api-version', messages, {
   es: {
-    more: 'Versiones y campos obsoletos',
     developers: 'Desarrolladores',
     developersWhat: 'Guía de la API y tabla de permisos',
     title: 'Versión de la API',
@@ -61,7 +59,6 @@ export const apiVersionCopy = defineCopy('account.api-version', messages, {
       'Una clave de API no puede cambiar la versión de la API. Inicia sesión en un dispositivo. No cambió nada.',
   },
   fr: {
-    more: 'Versions et champs obsolètes',
     developers: 'Développeurs',
     developersWhat: 'Guide de l’API et tableau des permissions',
     title: 'Version de l’API',

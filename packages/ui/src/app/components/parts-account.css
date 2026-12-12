@@ -263,11 +263,14 @@
   padding: var(--app-sp-2) var(--app-pad);
   border-block-start: var(--app-hairline) solid var(--app-line);
 }
-.app-keys__more > summary {
-  cursor: pointer;
-  min-block-size: var(--app-row-receipt);
-  display: flex;
-  align-items: center;
+.app-keys__choice > summary {
+  list-style: none;
+}
+.app-keys__choice > summary::-webkit-details-marker {
+  display: none;
+}
+.app-keys__choice[open] > summary .app-row__chev {
+  transform: rotate(90deg);
 }
 .app-keys__more .app-pline,
 .app-keys__more .app-cando li {
