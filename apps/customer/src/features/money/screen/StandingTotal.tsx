@@ -73,7 +73,7 @@ export function StandingTotal({
   displayCurrency: UiDisplayCurrency;
   hidden: boolean;
   testId: string;
-  face?: 'full' | 'open' | 'headline';
+  face?: 'full' | 'open' | 'headline' | 'figure';
   foldLead?: ReactNode;
   foldMore?: ReactNode;
   change?: ReactNode;
@@ -99,7 +99,7 @@ export function StandingTotal({
       ) : (
         <HeroTotal parts={btcTotal !== null ? btcParts(btcTotal) : usdParts(totalUsd)} hidden={hidden} unknownLabel={t('No total')} />
       )}{' '}
-      {test ? (
+      {test && face !== 'figure' ? (
         <span className="lt-test" data-testid="standing-test" title={t('TEST note')}>
           {t('TEST')}
         </span>
@@ -154,6 +154,13 @@ export function StandingTotal({
       ) : null}
     </>
   );
+  if (face === 'figure')
+    return (
+      <div data-testid={testId} data-standing="" data-face="figure">
+        {figure}
+        {change}
+      </div>
+    );
   if (face === 'headline')
     return (
       <section data-testid={testId} data-standing="" data-face="headline" className="lt-stack lt-stack-tight" aria-label={t('Title')}>

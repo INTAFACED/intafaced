@@ -10,8 +10,7 @@ import { venueConvertApi } from '../../trade';
 import { WalletBar, readAllVenueOrders, useEventTime, useTradingAddress, useVenueApi } from '../../trade';
 import type { VenueUp } from '../../trade';
 import { usePreferences } from '../../../shared/preferences';
-import { ActivityList, ActivityRow, Tag } from '@intafaced/ui/lit';
-import { Coin, Door, Icon, Key, PLine, Tag as AppTag, type IconName } from '@intafaced/ui/app';
+import { Door, Icon, Key, PLine, Row, Rows, Tag as AppTag, type IconName } from '@intafaced/ui/app';
 import { ActivityFrame, AmountText, AppFrame, KindMark, Side, SidePanel, StateNote } from './activity-app';
 import { coinHref, isHiddenPath, refusalCopy, useActivity, num } from './deps';
 import { buyHref } from './links';
@@ -29,6 +28,7 @@ import {
   type FillPartKind,
   partnerAccount,
   venueLines,
+  venueActivityRead,
   venueWithdrawalLines,
   walletLines,
   type SourceKind,
@@ -161,22 +161,7 @@ function Sources({
         converts.history(owner, signal),
         includeOrders ? readAllVenueOrders(venue, owner, signal) : Promise.resolve({ ok: true as const, data: [] }),
       ]);
-      if (!fills.ok) return fills;
-      if (!deposits.ok && !/not_offered/.test(`${deposits.code ?? ''} ${deposits.message}`)) return deposits;
-      if (!conversions.ok && !/venue_convert_unwired/.test(`${conversions.code ?? ''} ${conversions.message}`)) return conversions;
-      if (!orders.ok) return orders;
-      return {
-        ok: true as const,
-        data: {
-          fills: fills.data.value,
-          deposits: deposits.ok ? deposits.data.value : [],
-          depositsOffered: deposits.ok,
-          withdrawals: withdrawals.ok ? withdrawals.data.value : null,
-          conversions: conversions.ok ? conversions.data.conversions : [],
-          orders: orders.data,
-          asOf: fills.data.asOf,
-        },
-      };
+      return venueActivityRead(fills, deposits, withdrawals, conversions, orders);
     },
     `activity:venue:${owner ?? 'none'}:${includeOrders ? 'orders' : 'records'}`,
     READ_EVERY_MS,
@@ -201,6 +186,8 @@ function Sources({
         note: [
           t('Venue read', { name: venueName, time: readTime(read.asOf) }),
           read.depositsOffered ? null : t('Venue no deposit list', { name: venueName }),
+          read.depositsUnread ? t('Venue deposits unread', { name: venueName }) : null,
+          read.conversionsUnread ? t('Venue conversions unread', { name: venueName }) : null,
           read.withdrawals ? null : t('Venue withdrawals unread', { name: venueName }),
         ]
           .filter((sentence) => sentence !== null)
@@ -240,15 +227,26 @@ function Sources({
 
   if (recent !== undefined) {
     const newest = shown.slice(0, recent);
-    if (newest.length === 0) return <p className="lt-hint">{anyReading ? t('Venue reading') : t('Nothing yet body')}</p>;
+    const venueGaps = Boolean(venueRead.data?.depositsUnread || venueRead.data?.conversionsUnread);
+    const gap =
+      anyUnread || refusal || venueGaps ? (
+        <p className="app-pline" role="status" data-testid="assets-recent-unread">
+          {t('Recent part unread')}
+        </p>
+      ) : null;
+    if (newest.length === 0)
+      return (
+        gap ?? (
+          <p className="app-pline" data-testid="assets-recent-empty">
+            {anyReading ? t('Venue reading') : t('Nothing yet body')}
+          </p>
+        )
+      );
     return (
-      <div data-testid="assets-recent-list">
-        <ActivityList label={t('Activity')}>
-          {newest.map((line) => (
-            <RecentRow key={line.id} line={line} t={t} hidden={hidden} zone={timeZone} test={line.source === 'venue' && status.test} />
-          ))}
-        </ActivityList>
-      </div>
+      <>
+        <RecentLines lines={newest} t={t} hidden={hidden} zone={timeZone} />
+        {gap}
+      </>
     );
   }
 
@@ -514,16 +512,6 @@ function sourceLabel(line: SourceLine, t: T): string {
   return t('From partner', { name: line.sourceName });
 }
 
-const STATE_TONE = {
-  completed: 'up',
-  confirming: 'warn',
-  not_credited: 'warn',
-  failed: 'down',
-  set_aside: 'neutral',
-  cancelled: 'neutral',
-  pending: 'warn',
-} as const satisfies Record<SourceLine['state'], 'up' | 'warn' | 'down' | 'neutral'>;
-
 function stateWord(line: SourceLine, t: T): string {
   switch (line.state) {
     case 'completed':
@@ -545,42 +533,130 @@ function stateWord(line: SourceLine, t: T): string {
   }
 }
 
-function RecentRow({
-  line,
+const KIND_ICON: Partial<Record<SourceLine['kind'], IconName>> = {
+  deposit: 'deposit',
+  withdrawal: 'withdraw',
+  transfer_in: 'receive',
+  transfer_out: 'send',
+  order_hold: 'clock',
+  order_cancelled: 'close',
+  fee: 'clock',
+};
+
+function iconOf(line: SourceLine): IconName {
+  if (line.detail?.kind === 'trade') return 'trade';
+  if (line.source === 'wallet') return line.direction === 'in' ? 'receive' : 'send';
+  return KIND_ICON[line.kind] ?? SOURCE_ICON[line.source];
+}
+
+function shortDetail(line: SourceLine, t: T): string {
+  const d = line.detail;
+  if (d?.kind === 'trade')
+    return t('Detail trade', {
+      amount: num.coin(line.amount),
+      asset: line.asset,
+      quote: num.coin(d.quote.amount),
+      quoteAsset: d.quote.asset,
+    });
+  if (d?.kind === 'order')
+    return t('Detail order', { amount: num.coin(d.orderAmount), base: d.base, price: num.price(d.price), quote: d.quote });
+  if (d?.kind === 'withdrawal') return d.destination ? t('Detail to', { who: shortAddress(d.destination) }) : t('Detail to unknown');
+  if (d?.kind === 'sent_to') return t('Detail to', { who: shortAddress(d.address) });
+  if (d?.kind === 'space') return d.name;
+  if (line.counterparty) return t(line.direction === 'in' ? 'Detail from' : 'Detail to', { who: shortAddress(line.counterparty) });
+  if (line.source === 'venue' && line.kind === 'deposit') return t('Detail from wallet');
+  return sourceLabel(line, t);
+}
+
+const shortAddress = (value: string) => (/^0x[0-9a-fA-F]{10,}$/.test(value) ? `${value.slice(0, 6)}…${value.slice(-4)}` : value);
+
+function amountOf(line: SourceLine): { text: string; trend: 'gain' | 'loss' | null } {
+  const signed = line.state === 'completed' || line.state === 'set_aside';
+  const sign = signed ? (line.direction === 'in' ? '+' : '−') : '';
+  const text = line.baseUnits ? `${sign}${num.exact(line.amount)} ${line.asset}` : `${sign}${num.coin(line.amount)} ${line.asset}`;
+  return { text, trend: signed && line.direction === 'in' ? 'gain' : null };
+}
+
+function RecentLines({
+  lines,
   t,
   hidden,
   zone,
-  test,
 }: {
-  line: SourceLine;
+  lines: readonly SourceLine[];
   t: T;
   hidden: boolean;
   zone: ReturnType<typeof usePreferences>['timeZone'];
-  test: boolean;
 }) {
-  const signed = line.state === 'completed' || line.state === 'set_aside';
-  const amount = lineAmount(line, t, signed ? (line.direction === 'in' ? '+' : '−') : '');
+  const href = (line: SourceLine) => (line.entry && !isHiddenPath('/money/activity') ? detailHref(line.entry) : undefined);
+  const masked = (text: string) => (hidden ? '••••' : text);
   return (
-    <ActivityRow
-      icon={<Coin asset={line.asset} />}
-      title={titleOf(line, t)}
-      time={
-        <>
-          <time dateTime={line.at}>{stamp(line.at, zone)}</time> · {sourceLabel(line, t)}
-          {test ? (
-            <>
-              {' '}
-              <Tag tone="warn">{t('TEST')}</Tag>
-            </>
-          ) : null}
-        </>
-      }
-      amount={amount}
-      direction={line.direction}
-      hidden={hidden}
-      detail={<Tag tone={STATE_TONE[line.state]}>{stateWord(line, t)}</Tag>}
-      marks={{ row: { 'data-testid': 'assets-recent-row', 'data-source': line.source, 'data-ref': line.ref, 'data-state': line.state } }}
-    />
+    <div data-testid="assets-recent-list">
+      <div className="app-only-l">
+        <table className="app-table app-recent" aria-label={t('Activity')}>
+          <thead>
+            <tr>
+              <th scope="col" className="app-table__l">
+                {t('Recent what')}
+              </th>
+              <th scope="col">{t('Recent when')}</th>
+              <th scope="col">{t('Recent detail')}</th>
+              <th scope="col">{t('Recent amount')}</th>
+              <th scope="col">{t('Recent status')}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {lines.map((line) => {
+              const amount = amountOf(line);
+              const link = href(line);
+              return (
+                <tr key={line.id} data-testid="assets-recent-row" data-source={line.source} data-ref={line.ref} data-state={line.state}>
+                  <td className="app-table__l">
+                    <span className="app-table__mk">
+                      <KindMark icon={iconOf(line)} />
+                      {link ? (
+                        <a className="app-actlink" href={link}>
+                          {titleOf(line, t)}
+                        </a>
+                      ) : (
+                        <span>{titleOf(line, t)}</span>
+                      )}
+                    </span>
+                  </td>
+                  <td>
+                    <time dateTime={line.at}>{stamp(line.at, zone)}</time>
+                  </td>
+                  <td className="app-t2">{shortDetail(line, t)}</td>
+                  <td className={`app-num app-mask${amount.trend === 'gain' ? ' app-gain' : ''}`}>{masked(amount.text)}</td>
+                  <td className="app-t2">{stateWord(line, t)}</td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+      <div className="app-only-p">
+        <Rows label={t('Activity')}>
+          {lines.map((line) => {
+            const amount = amountOf(line);
+            return (
+              <li key={line.id} data-testid="assets-recent-item" data-ref={line.ref}>
+                <Row
+                  lead={<Icon name={iconOf(line)} small />}
+                  name={titleOf(line, t)}
+                  sub={stamp(line.at, zone)}
+                  value={masked(amount.text)}
+                  trend={amount.trend === 'gain' ? 'gain' : undefined}
+                  note={stateWord(line, t)}
+                  href={href(line)}
+                  masked={hidden}
+                />
+              </li>
+            );
+          })}
+        </Rows>
+      </div>
+    </div>
   );
 }
 

@@ -154,9 +154,17 @@ const LEVEL_SENTENCE = {
   institutional: 'Level institutional sentence',
 } as const;
 
-function YourLevel({ t }: { t: T }) {
+export function useLevel() {
   const { api, userId } = useSession();
-  const { resource } = useResource((signal) => api.call(IDENTITY_KYC_STATUS, { limit: 1 }, { signal }), `where-level:${userId ?? ''}`);
+  return useResource((signal) => api.call(IDENTITY_KYC_STATUS, { limit: 1 }, { signal }), `where-level:${userId ?? ''}`).resource;
+}
+
+export function levelWord(level: { tier: keyof typeof LEVEL_WORD }, t: T): string {
+  return t(LEVEL_WORD[level.tier]);
+}
+
+function YourLevel({ t }: { t: T }) {
+  const resource = useLevel();
   const room = isHiddenPath('/verification') ? null : '/verification';
   const level = resource.status === 'ready' ? resource.data : null;
   return (

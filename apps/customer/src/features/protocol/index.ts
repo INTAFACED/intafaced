@@ -54,6 +54,7 @@ export { createExplorerApi } from './explorer/explorer-api';
 export { exactUnits } from './tokens/format';
 export { networkLabel, roomStandingBlockers, type Slug } from './blockers';
 export { PostQuantumLink } from './post-quantum/PostQuantumLink';
+export { usePqStatus as usePostQuantumStatus } from './post-quantum/use-pq-status';
 export { PostQuantumRoom } from './post-quantum/loaders';
 export { createVenueWalletApi } from './venue-wallet/venue-wallet-api';
 export { useVenueDepositRoute, VenueDepositPanel } from './venue-wallet/VenueDepositPanel';

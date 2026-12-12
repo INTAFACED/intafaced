@@ -200,6 +200,7 @@ export function seededAccount(calls, { now, venueId }) {
       status: 200,
       json: { venueId, owner: (u.searchParams.get('owner') ?? '').toLowerCase(), current: null, asOf: at(0) },
     }),
+    ...moneySeeds({ at, venueId }),
     '/api/v1/venue/account-summary': asOf({
       asset: 'USDC-PERP',
       equity: dec(equity, 2),
@@ -209,5 +210,149 @@ export function seededAccount(calls, { now, venueId }) {
       marginRatio: { known: true, value: dec((usedMargin * SCALE) / 4n / equity, 4) },
       cross: null,
     }),
+  };
+}
+
+const DAY = 86_400_000;
+const hash = (n) => `0x${n.toString(16).padStart(64, '0')}`;
+const trpcOk = (data) => ({ status: 200, json: { result: { data } } });
+
+function moneyParts(at) {
+  const dayCents = [
+    4210, -1620, 3105, 880, -2390, 5120, 1460, -730, 2240, 0, 3890, -1150, 960, 2780, -3310, 1870, 4420, -560, 1290, 3360, -2040, 770, 2650,
+    1510, -1880, 3940, 610, 2280, -990, 4790,
+  ];
+  const cents = (c) => `${c < 0 ? '-' : ''}${Math.trunc(Math.abs(c) / 100)}.${String(Math.abs(c) % 100).padStart(2, '0')}`;
+  const pnlOverTime = (u) => {
+    const input = JSON.parse(u.searchParams.get('input') ?? '{}');
+    const from = Date.parse(input.from ?? at(30 * DAY));
+    const offset = Number.isInteger(input.utcOffsetMinutes) ? input.utcOffsetMinutes : 0;
+    const to = input.to ? Date.parse(input.to) : Date.parse(at(0));
+    const days = Math.max(1, Math.min(dayCents.length, Math.ceil((to - from) / DAY)));
+    const byDay = Array.from({ length: days }, (_, i) => ({
+      key: new Date(from + i * DAY + offset * 60_000).toISOString().slice(0, 10),
+      usd: cents(dayCents[i % dayCents.length]),
+    }));
+    const total = byDay.reduce((sum, d, i) => sum + dayCents[i % dayCents.length], 0);
+    return trpcOk({
+      indicator: 'indicator_not_tax_advice',
+      from: input.from ?? new Date(from).toISOString(),
+      to: input.to ?? new Date(to).toISOString(),
+      interval: '1d',
+      includeTransfers: false,
+      points: [],
+      periodUsd: cents(total),
+      feesUsd: '41.20',
+      byAsset: [],
+      byMarket: [],
+      byDay,
+      utcOffsetMinutes: offset,
+      residuals: [],
+    });
+  };
+  const sale = (txId, assetId, market, daysAgo, qty, proceeds, cost, realized) => ({
+    kind: 'sale',
+    counted: 'all',
+    market,
+    method: 'FIFO',
+    methodSource: 'default',
+    pickedLotId: null,
+    assetId,
+    txId,
+    disposedAt: at(daysAgo * DAY),
+    qty,
+    unmatchedQty: '0',
+    proceedsUsd: proceeds,
+    costUsd: cost,
+    realizedUsd: realized,
+    matches: [],
+  });
+  return { pnlOverTime, sale };
+}
+
+function moneySeeds({ at, venueId }) {
+  return {
+    '/api/v1/venue/deposits': {
+      status: 200,
+      json: {
+        venueId,
+        asOf: at(0),
+        value: [
+          {
+            depositRef: 'test-dep-2',
+            txHash: hash(0xd2),
+            asset: 'USDC',
+            amount: '2000',
+            status: 'credited',
+            confirmations: 12,
+            required: 12,
+            reason: null,
+            seenAt: at(2 * 3_600_000),
+            explorerUrl: null,
+          },
+          {
+            depositRef: 'test-dep-1',
+            txHash: hash(0xd1),
+            asset: 'USDC',
+            amount: '25000',
+            status: 'credited',
+            confirmations: 12,
+            required: 12,
+            reason: null,
+            seenAt: at(9 * DAY),
+            explorerUrl: null,
+          },
+        ],
+      },
+    },
+    '/api/v1/venue/withdrawals': {
+      status: 200,
+      json: {
+        venueId,
+        asOf: at(0),
+        value: [
+          {
+            nonce: '7',
+            asset: 'USDC',
+            amount: '250',
+            destination: '0x41d0aa00000000000000000000000000000c7e2c',
+            status: 'done',
+            fee: { known: true, value: '1' },
+            networkFee: { known: false },
+            txHash: hash(0xe7),
+            requestedAt: at(4 * DAY),
+            askedAt: at(4 * DAY),
+          },
+        ],
+      },
+    },
+  };
+}
+
+export function seededTrpc({ now }) {
+  const at = (msAgo) => new Date(now - msAgo).toISOString();
+  const { pnlOverTime, sale } = moneyParts(at);
+  return {
+    '/api/tax/trpc/pnlOverTime': pnlOverTime,
+    '/api/tax/trpc/lotBook': (u) => {
+      const method = JSON.parse(u.searchParams.get('input') ?? '{}')?.method ?? 'FIFO';
+      return trpcOk({
+        method,
+        preview: false,
+        choices: { status: 'unwired', code: 'tax.basis_store_unwired' },
+        indicator: 'indicator_not_tax_advice',
+        assets: [],
+        sales: [
+          sale('test-sale-sol', 'SOL', 'SOL/USDC', 10, '12', '1178.40', '860.00', '318.40'),
+          sale('test-sale-eth', 'ETH', 'ETH/USDC', 15, '0.5', '725.10', '872.00', '-146.90'),
+        ],
+        lots: [],
+        realizedUsd: '171.50',
+        includeTransfers: false,
+        feesUsd: '12.40',
+        termRule: { status: 'unset', code: 'tax.term_rule_unset' },
+        residuals: [],
+      });
+    },
   };
 }

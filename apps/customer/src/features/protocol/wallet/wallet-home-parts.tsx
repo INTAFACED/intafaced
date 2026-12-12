@@ -40,7 +40,7 @@ import { embeddedWalletCopy } from '../embedded-wallet/embedded-wallet-copy';
 import { createTradingSessionApi } from '../embedded-wallet/trading-session';
 import { useEmbeddedWalletStatus } from '../embedded-wallet/use-embedded-wallet-address';
 import { createExplorerApi } from '../explorer/explorer-api';
-import { createPostQuantumApi } from '../post-quantum/post-quantum-api';
+import { usePqStatus } from '../post-quantum/use-pq-status';
 import { WALLET_SECTIONS, type WalletSection, walletSections } from '../routes';
 import { activityRows } from './ActivityPanel';
 import type { walletCopy } from './copy';
@@ -361,12 +361,6 @@ function AddressCode({
       {modules.flatMap((row, y) => row.map((on, x) => (on ? <rect key={`${x}-${y}`} x={x} y={y} width={1} height={1} /> : null)))}
     </svg>,
   );
-}
-
-function usePqStatus() {
-  const transport = useApi();
-  const pq = useMemo(() => createPostQuantumApi(transport), [transport]);
-  return useResource((signal) => pq.status(signal), 'wallet-home:pq').resource;
 }
 
 export function ProtectionPanel({ view, t }: { view: WalletAddress; t: WalletT }) {

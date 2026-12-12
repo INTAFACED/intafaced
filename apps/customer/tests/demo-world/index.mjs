@@ -2,7 +2,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { fixtureAnswer } from '../../../../tooling/ci/look-gate/fixture-answer.mjs';
 import { headlinesAnswer } from './headlines.mjs';
 import { optionsAnswer } from './options.mjs';
-import { seededAccount } from './seed.mjs';
+import { seededAccount, seededTrpc } from './seed.mjs';
 
 function load() {
   const dir = new URL('../../../../tooling/shots/recording/', import.meta.url);
@@ -51,6 +51,7 @@ const VENUE_ID = RECORDING.calls.signedIn['GET /api/v1/venue/status']?.json?.ven
 const SEEDED = seededAccount(RECORDING.calls.signedIn, { now: DEMO_NOW, venueId: VENUE_ID });
 
 export const SEEDED_READS = Object.keys(SEEDED);
+const SEEDED_TRPC = seededTrpc({ now: DEMO_NOW });
 
 const PREFERENCES_GET = '/api/identity/trpc/preferences.get';
 const PREFERENCES_SET = '/api/identity/trpc/preferences.set';
@@ -119,6 +120,10 @@ export function demoAnswer(href, method, body, { signedIn, now = DEMO_NOW, prefe
   if (headlines) return headlines;
   if (signedIn && method === 'GET' && Object.hasOwn(SEEDED, url.pathname)) {
     const seeded = SEEDED[url.pathname];
+    return typeof seeded === 'function' ? seeded(url) : seeded;
+  }
+  if (signedIn && method === 'GET' && Object.hasOwn(SEEDED_TRPC, url.pathname)) {
+    const seeded = SEEDED_TRPC[url.pathname];
     return typeof seeded === 'function' ? seeded(url) : seeded;
   }
   if (signedIn && url.pathname.startsWith('/api/identity/trpc/kyc.')) {

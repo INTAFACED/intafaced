@@ -103,3 +103,11 @@
 :root .money-where__sections {
   gap: var(--lit-gap-section);
 }
+/* Where your money sits (the sheet): each panel the drawing leaves off Money, stacked; the three tiles one under another. */
+:root .money-where__sheet {
+  display: grid;
+  gap: var(--app-gap-panel);
+}
+:root .money-where__sheet .app-moneytiles {
+  grid-template-columns: minmax(0, 1fr);
+}

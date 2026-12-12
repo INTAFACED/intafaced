@@ -8,6 +8,7 @@ import { feeTierSchema } from '@intafaced/contracts/customer-public-fee-tier';
 import { publicFeeScheduleSchema } from '@intafaced/contracts/customer-public-fees';
 import { allowancesSchema } from '@intafaced/contracts/customer-more-agentallowance';
 import { tradingSessionStatusSchema } from '@intafaced/contracts/protocol-trading-session';
+import { venueDepositsSchema, venueWithdrawalsSchema } from '@intafaced/contracts/protocol-venue-account';
 import { ohlcvSchema, tickerSchema, tradeSchema } from '@intafaced/exchange-contract/schemas';
 import { accountBalancesSchema, orderSchema } from '@intafaced/exchange-contract/customer-reads';
 import { listingSchema } from '../../src/features/trade/trade-api';
@@ -39,6 +40,7 @@ const REST = {
   'venue/candles': door.venueCandlesReadSchema,
   'venue/chart-candles': door.venueChartCandlesReadSchema,
   'venue/convert/history': door.venueConvertHistorySchema,
+  'venue/deposits': venueDepositsSchema,
   'venue/convert/pairs': door.venueConvertPairsSchema,
   'venue/fee-tier': door.venueFeeTierSchema,
   'venue/fees': door.venuePublicFeesSchema,
@@ -59,6 +61,7 @@ const REST = {
   'venue/tickers': door.venueTickersReadSchema,
   'venue/trades': door.venueTradesReadSchema,
   'venue/vaults': asOf(z.array(door.venueVaultSchema)),
+  'venue/withdrawals': venueWithdrawalsSchema,
 };
 
 const restSchema = (path) =>
