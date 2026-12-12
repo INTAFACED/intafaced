@@ -1143,8 +1143,8 @@ dialog.app-sheet::backdrop {
   outline: var(--app-focus-ring);
   outline-offset: var(--app-focus-gap);
 }
-/* the amount shows its caret, as drawn, and no ring */
-.app-tradeentry .app-field__in:focus-visible {
+/* the new sheet's amount shows its caret, as drawn, and no ring; the page panel's keeps its ring */
+.app-tradesheet--dialog .app-tradeentry .app-field__in:focus-visible {
   outline: none;
   caret-color: var(--app-text-1);
 }
