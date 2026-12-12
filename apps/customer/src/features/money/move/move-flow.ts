@@ -1,4 +1,11 @@
-import { canonicalAmount, withDomainTypes, withdrawalAfter, type createVenueAccountApi, type TypedDataDocument } from '../../protocol';
+import {
+  canonicalAmount,
+  venueWithdrawalKey,
+  withDomainTypes,
+  withdrawalAfter,
+  type createVenueAccountApi,
+  type TypedDataDocument,
+} from '../../protocol';
 import type { SignResult } from '../../protocol';
 
 type VenueAccountApi = ReturnType<typeof createVenueAccountApi>;
@@ -102,6 +109,16 @@ export async function sendVenueWithdrawal(
     return { kind: 'refused', at: 'venue', detail: outcome.refusal.detail, code: `trade.venue.${outcome.refusal.code}`, again: false };
   if (!outcome.definite) return { kind: 'unknown', nonce, detail: outcome.reason };
   return { kind: 'sent', nonce };
+}
+
+export function withdrawKey(owner: string, askedAt: number): string {
+  return venueWithdrawalKey(owner, askedAt);
+}
+
+export function retryAsk(sent: WithdrawSent, ask: WithdrawAsk): WithdrawAsk | null {
+  if (sent.kind === 'wallet') return ask;
+  if (sent.kind === 'refused' && sent.again) return ask;
+  return null;
 }
 
 export type Pause = (ms: number) => Promise<void>;

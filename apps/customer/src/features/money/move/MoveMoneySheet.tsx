@@ -58,7 +58,9 @@ import {
   followDeposit,
   followWithdrawal,
   quickTyped,
+  retryAsk,
   sendVenueWithdrawal,
+  withdrawKey,
   type MoveTab,
   type WithdrawAsk,
 } from './move-flow';
@@ -307,7 +309,7 @@ function Move({ start, onClose }: { start: MoveTab; onClose: () => void }) {
     const allowed = await connections.authorize(owner, 'withdraw');
     if (!mounted.current) return;
     if (!allowed.ok) return setStep(connectFirst(allowed.message, allowed.code));
-    const key = kind === 'pay' ? manualMoveKey(owner, Date.now()) : `venue-withdraw:${owner}:${Date.now()}`;
+    const key = kind === 'pay' ? manualMoveKey(owner, Date.now()) : withdrawKey(owner, Date.now());
     const destination = kind === 'pay' && payIn ? payIn.address.toLowerCase() : owner;
     setStep({ kind: 'stepUp', tab: kind, ask: { owner, asset: venue.asset, amount, destination, key } });
   }
@@ -316,18 +318,19 @@ function Move({ start, onClose }: { start: MoveTab; onClose: () => void }) {
     setStep({ kind: 'signing' });
     const sent = await sendVenueWithdrawal(account, wallet.sign, ask, stepUpApprovalId);
     if (!mounted.current) return;
+    const again = retryAsk(sent, ask);
     if (sent.kind === 'wallet')
       return setStep({
         kind: 'refused',
         body: sent.status === 'rejected' ? t('Refused wallet rejected') : t('Refused wallet failed', { detail: sent.detail }),
-        retry: { tab: kind, ask },
+        ...(again ? { retry: { tab: kind, ask: again } } : {}),
       });
     if (sent.kind === 'refused')
       return setStep({
         kind: 'refused',
         body: sent.at === 'venue' ? t('Refused venue', { detail: sent.detail }) : t('Refused generic', { detail: sent.detail }),
         code: sent.code,
-        ...(sent.again ? { retry: { tab: kind, ask } } : {}),
+        ...(again ? { retry: { tab: kind, ask: again } } : {}),
       });
     let saved: string | true | undefined;
     if (kind === 'pay') {
