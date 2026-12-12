@@ -160,7 +160,6 @@ function halved({ width, height, data }) {
   return { width: w, height: h, data: out };
 }
 
-/** The owner's drawing beside the real room (project-state decision PR #4820): most changed rooms first, both sizes. */
 export async function drawnImages(dir, { head, read, notes = '', maxViews = MAX_DRAWN_VIEWS }) {
   const changed = [];
   for (const v of reachedViews(dir)) {
@@ -170,10 +169,9 @@ export async function drawnImages(dir, { head, read, notes = '', maxViews = MAX_
   }
   if (!changed.length) return [];
   const screens = JSON.parse((await read(`${DRAWINGS}/tools/screens.json`)).toString('utf8'));
-  // `venue /home` is Home as the beta draws it, its trading account connected: that one, not the plain /home beside it.
-  const onVenue = new Set(changed.flatMap((v) => (v.route.startsWith('venue ') ? [`${v.route.slice(6)} ${v.viewport}`] : [])));
+  const hasVenuePicture = new Set(changed.flatMap((v) => (v.route.startsWith('venue ') ? [`${v.route.slice(6)} ${v.viewport}`] : [])));
   const drawn = changed.flatMap((v) => {
-    if (onVenue.has(`${v.route} ${v.viewport}`)) return [];
+    if (hasVenuePicture.has(`${v.route} ${v.viewport}`)) return [];
     const route = v.route.replace(/^venue /, '');
     const shot = screens.find((s) => s.rows.includes(route))?.shot;
     return shot ? [{ ...v, route, shot }] : [];

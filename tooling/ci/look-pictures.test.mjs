@@ -237,8 +237,7 @@ test('the stream input carries the note as text and numbers only the pictures', 
   assert.match(c[8].text, /^Image 4 of 4: /);
 });
 
-// #15264: Home, Money and Account merged in their old layout, because the review never saw what was drawn.
-test('the drawings: a drawn room is shown beside its drawing, on the venue where it has one, and the gaps it names come along', async () => {
+test('#15264: a drawn room is shown beside its drawing, on the venue where it has one, and the gaps it names come along', async () => {
   const paint = { computer: [100, 900], phone: [100, 900] };
   const dir = rooms([
     ['/home', paint],
