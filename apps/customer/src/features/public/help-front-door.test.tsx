@@ -10,7 +10,6 @@ vi.mock('../../shared/preferences', async (original) => {
 
 const world = vi.hoisted(() => ({
   signedIn: false,
-  awaiting: { ok: true, data: { count: 0, longestWaiting: null } } as unknown,
   query: undefined as unknown as (module: string, procedure: string, input?: unknown) => Promise<unknown>,
 }));
 
@@ -54,12 +53,11 @@ beforeEach(() => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   history.replaceState(null, '', '/help');
   world.signedIn = false;
-  world.awaiting = { ok: true, data: { count: 0, longestWaiting: null } };
   world.query = async (_module, procedure) =>
-    procedure === 'awaitingMine'
-      ? world.awaiting
-      : procedure === 'kbLibrary'
-        ? { ok: true, data: { categories: [] } }
+    procedure === 'kbLibrary'
+      ? { ok: true, data: { categories: [] } }
+      : procedure === 'statusPage.read'
+        ? { ok: true, data: { overall: 'operational' } }
         : { ok: true, data: [] };
   host = document.createElement('div');
   document.body.append(host);
@@ -91,65 +89,80 @@ describe('the help centre front door', () => {
     const prompt = host.querySelector('[data-testid="request-sign-in"]')!;
     expect(prompt.querySelector('a')!.getAttribute('href')).toBe('/login?redirect=%2Fsupport%2Fnew%3Fsubject%3Dlost%2Bphone');
     expect(host.querySelector<HTMLInputElement>('form[data-testid="help-search"] input')!.value).toBe('lost phone');
-    const top = [...host.querySelectorAll('[data-testid="help-request"] button')].find((b) => b.textContent === 'Send a request')!;
-    expect(top).toBeDefined();
+    const card = [...host.querySelectorAll('[data-testid="help-request"] button')];
+    expect(card.some((button) => button.textContent?.startsWith('Send a request'))).toBe(true);
   });
 });
 
-describe("the catalogue's status line (#13277)", () => {
-  const statusLine = () =>
-    [...host.querySelectorAll('p[role="status"]')].find(
-      (line) => line.textContent?.includes('Loading published answers') || line.textContent?.includes('answers shown'),
-    );
-  it('a failed read leaves the line out, so no "Loading" sits beside the failure', async () => {
-    const answers = world.query;
-    world.query = async (module, procedure, input) =>
-      procedure === 'searchKb' ? { ok: false, reason: 'unreachable', message: 'TEST unreachable' } : answers(module, procedure, input);
+const ANSWER = {
+  id: 'kb-test',
+  title: 'TEST answer',
+  body: 'TEST words',
+  sectionId: null,
+  version: 1,
+  locale: 'en',
+  updatedAt: '2026-12-01T00:00:00.000Z',
+};
+const failedAnswers = () => {
+  const answers = world.query;
+  world.query = async (module, procedure, input) =>
+    procedure === 'kbPopular' ? { ok: false, reason: 'unreachable', message: 'TEST unreachable' } : answers(module, procedure, input);
+};
+
+// Catches: "Loading" beside a failed read, and no word of loading while the read waits.
+// The drawn screen has no status line (`project-state decision PR #4839`: an old-screen test may change to the drawn screen
+// when what it protected is carried over). Both cases still hold here, as strong: the panel of answers says it is loading,
+// and the count the line gave is the head's "Published answers".
+describe("the published answers' state (#13277)", () => {
+  const published = () => host.querySelector('.app-helphead__figs')?.textContent;
+  it('a failed read leaves the loading line out, so no "Loading" sits beside the failure', async () => {
+    failedAnswers();
     await mount();
-    expect(host.textContent).toContain('Trying again reloads the same list of answers.');
-    expect(host.textContent).not.toContain('Loading published answers');
-    expect([...host.querySelectorAll('p[role="status"]')].filter((line) => !line.textContent?.trim())).toEqual([]);
+    expect(host.textContent).toContain('The answers could not be loaded.');
+    expect(host.textContent).not.toContain('Loading answers');
+    expect(published()).toContain('Published answers—');
+    expect([...host.querySelectorAll('[role="status"]')].filter((line) => !line.textContent?.trim())).toEqual([]);
   });
-  it('the line says it is loading while the read waits, and the count once loaded', async () => {
+  it('the panel says it is loading while the read waits, and the count shows once loaded', async () => {
     let release: (value: unknown) => void = () => undefined;
     const answers = world.query;
     world.query = (module, procedure, input) =>
-      procedure === 'searchKb' ? new Promise((resolve) => (release = resolve)) : answers(module, procedure, input);
+      procedure === 'kbPopular' ? new Promise((resolve) => (release = resolve)) : answers(module, procedure, input);
     await mount();
-    expect(statusLine()?.textContent).toBe('Loading published answers…');
-    await act(async () => release({ ok: true, data: [] }));
+    expect(host.textContent).toContain('Loading answers');
+    expect(published()).toContain('Published answers—');
+    await act(async () => release({ ok: true, data: [ANSWER] }));
     await act(async () => undefined);
-    expect(statusLine()?.textContent).toBe('0 answers shown · up to 100');
+    expect(host.textContent).not.toContain('Loading answers');
+    expect(published()).toContain('Published answers1');
   });
 });
 
+// Catches: two loud buttons after a failed read, a search button on a line of its own, and a contact button stretched across its card.
+// The drawn search has no button and the drawn contact card has rows, not a button (`project-state decision PR #4839`), so
+// the same three checks read the field, the one "Try again" and the row that sends a request.
 describe('the help centre on the app system (#13332, #15110)', () => {
-  const limes = () => host.querySelectorAll('.app-key--lime');
-  it('a failed read draws no lime key: reading has no single next step, so the search, Try again and the contact card are grey keys', async () => {
-    const answers = world.query;
-    world.query = async (module, procedure, input) =>
-      procedure === 'searchKb' ? { ok: false, reason: 'unreachable', message: 'TEST unreachable' } : answers(module, procedure, input);
+  it('a failed read draws no lime key: Try again is the one grey key of its panel', async () => {
+    failedAnswers();
     await mount();
-    const search = host.querySelector<HTMLFormElement>('form[data-testid="help-search"]')!;
-    const retry = [...host.querySelectorAll('button')].find((button) => button.textContent === 'Try again');
-    expect(retry).toBeDefined();
-    expect(retry!.className).toBe('app-key app-key--grey');
-    expect(search.querySelector('button[type="submit"]')!.className).toBe('app-key app-key--grey');
-    expect([...limes()]).toEqual([]);
+    const retry = [...host.querySelectorAll('button')].filter((button) => button.textContent === 'Try again');
+    expect(retry.map((button) => button.className)).toEqual(['app-key app-key--grey']);
+    expect([...host.querySelectorAll('.app-key--lime')]).toEqual([]);
   });
-  it('the search button sits on its field row, not on a line of its own', async () => {
+  it('the search is one field that Enter sends, with no button on a line of its own', async () => {
     await mount();
     const search = host.querySelector<HTMLFormElement>('form[data-testid="help-search"]')!;
     expect(search.className).toBe('app-helphead__search');
     expect(search.getAttribute('role')).toBe('search');
-    expect(search.querySelector(':scope > button[type="submit"]')).not.toBeNull();
-    expect(search.querySelector(':scope > .app-field input')).not.toBeNull();
+    expect(search.querySelector(':scope > input')!.getAttribute('aria-label')).toBe('Search answers');
+    expect([...search.querySelectorAll('button')]).toEqual([]);
   });
-  it("signed in, the contact card's button is secondary and sized to its words", async () => {
+  it('signed in, the contact card sends a request from a quiet row, not a loud or stretched button', async () => {
     world.signedIn = true;
     await mount();
-    const desk = host.querySelector<HTMLAnchorElement>('[data-testid="contact-card"] a[href="/support"]')!;
-    expect(desk.className).toBe('app-key');
-    expect(desk.parentElement!.className).toBe('app-keys');
+    const send = host.querySelector<HTMLAnchorElement>('[data-testid="contact-card"] [data-testid="help-request"] a')!;
+    expect(send.getAttribute('href')).toBe('/support/new');
+    expect(send.className).toBe('app-row');
+    expect([...host.querySelectorAll('[data-testid="contact-card"] .app-key')]).toEqual([]);
   });
 });

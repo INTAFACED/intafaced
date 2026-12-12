@@ -1,6 +1,7 @@
 import { copyRules } from './copy-rules.js';
 import { absentRules } from './absent-rule.js';
 import { boxOwnReadRules } from './box-own-read-rule.js';
+import { oneGhRules } from './one-gh-rule.js';
 import { assetIdRules } from './asset-id-rule.js';
 import { moneyRules } from './money-rules.js';
 import { sharedMarketRules } from './shared-market-rule.js';
@@ -220,6 +221,7 @@ export default {
     ...copyRules,
     ...absentRules,
     ...boxOwnReadRules,
+    ...oneGhRules,
     ...assetIdRules,
     ...moneyRules,
     ...sharedMarketRules,
