@@ -3,6 +3,7 @@ import { router, TRPCError } from '@intafaced/contracts/trpc';
 import type { ProtocolEmbeddedWalletRefusal } from '@intafaced/contracts/protocol-embedded-wallet';
 import { gasSponsorFromSetting, type GasSponsorSetting } from './gas-sponsor.js';
 import {
+  PROTOCOL_EMBEDDED_WALLET_BACKED_UP,
   PROTOCOL_EMBEDDED_WALLET_CREATE,
   PROTOCOL_EMBEDDED_WALLET_OUTCOME,
   PROTOCOL_EMBEDDED_WALLET_SPEND,
@@ -95,8 +96,14 @@ export function createEmbeddedWalletRouter(deps: EmbeddedWalletRouterDeps) {
           provider,
           wallet: wallet ? embeddedWalletOut(wallet) : null,
           gasSponsor: deps.gasSponsor ?? gasSponsorFromSetting(undefined),
+          ...(wallet?.backedUpAt ? { backedUpAt: wallet.backedUpAt.toISOString() } : {}),
         };
       }),
+    ),
+    backedUp: mountProtocolRecord(PROTOCOL_EMBEDDED_WALLET_BACKED_UP, ({ ctx }) =>
+      guarded(async () => ({
+        backedUpAt: (await deps.store.markBackedUp(ctx.principal.userId, now()))?.backedUpAt?.toISOString() ?? null,
+      })),
     ),
     create: mountProtocolRecord(PROTOCOL_EMBEDDED_WALLET_CREATE, ({ ctx, input }) =>
       guarded(async () => {
@@ -122,4 +129,5 @@ export const unwiredEmbeddedWalletStore: EmbeddedWalletStore = {
   insert: async () => {
     throw new Error('embedded wallet store is not wired');
   },
+  markBackedUp: async () => null,
 };

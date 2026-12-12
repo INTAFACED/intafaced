@@ -421,6 +421,10 @@ describe('embeddedWallet.* mounted', () => {
       },
     });
     expect((await alice.embeddedWallet.status()).wallet).toEqual(made.wallet);
+    expect(await caller(d, signedIn(BOB)).embeddedWallet.backedUp()).toEqual({ backedUpAt: null });
+    expect((await alice.embeddedWallet.status()).backedUpAt).toBeUndefined();
+    const { backedUpAt } = await alice.embeddedWallet.backedUp();
+    expect((await alice.embeddedWallet.status()).backedUpAt).toBe(backedUpAt);
     expect(await alice.embeddedWallet.create({ passkey: PASSKEY })).toEqual({ created: false, wallet: made.wallet });
     expect((await caller(d, signedIn(BOB)).embeddedWallet.status()).wallet).toBeNull();
   });

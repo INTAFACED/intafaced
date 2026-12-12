@@ -28,12 +28,24 @@ export function Col({
   return <div className={cls}>{children}</div>;
 }
 
-export function PageHead({ title, words, aside, lede }: { title: ReactNode; words?: ReactNode; aside?: ReactNode; lede?: ReactNode }) {
+export function PageHead({
+  title,
+  phoneTitle = title,
+  words,
+  aside,
+  lede,
+}: {
+  title: ReactNode;
+  phoneTitle?: ReactNode;
+  words?: ReactNode;
+  aside?: ReactNode;
+  lede?: ReactNode;
+}) {
   const toBar = useContext(PhoneTitle);
   useLayoutEffect(() => {
-    toBar?.(title);
+    toBar?.(phoneTitle);
     return () => toBar?.(undefined);
-  }, [toBar, title]);
+  }, [toBar, phoneTitle]);
   return (
     <>
       <div className="app-c12 app-pagehead app-only-l">

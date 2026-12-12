@@ -2,6 +2,7 @@
 import { randomBytes } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
 import { test, expect } from './journey.mjs';
+import { openWalletCard } from './wallet-page.mjs';
 import { createPublicClient, createWalletClient, defineChain, http, parseAbi, parseUnits } from 'viem';
 import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts';
 import { chainRecordPath, GATE_URL } from '../../../../tooling/scripts/local-test-chain.mjs';
@@ -164,7 +165,7 @@ const holdingRow = (page, name) =>
 async function openPortfolio(page) {
   // No token answers of the wallet's own: every token read goes to the TEST chain.
   const wallet = await connectWallet(page, dex);
-  await walletSection(page, 'Overview');
+  await openWalletCard(page);
   await expect(portfolio(page)).toBeVisible(UNBUILT);
   await expect(portfolio(page).getByTestId('portfolio-total')).toBeVisible(UNBUILT);
   return wallet;
@@ -296,7 +297,7 @@ test(`${J} #4 opens the positions dashboard: pool, lending and venue positions i
   // A lending supply and a venue position, from the stack's TEST chain.
   fundOnTestChain(owner(), 'positions');
   await page.reload();
-  await walletSection(page, 'Overview');
+  await openWalletCard(page);
   await portfolio(page).getByRole('button', { name: 'Positions', exact: true }).click();
   const list = page.getByRole('region', { name: 'Positions' }).getByRole('list', { name: 'Positions' });
   await expect(list).toHaveCount(1);

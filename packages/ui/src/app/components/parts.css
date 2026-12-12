@@ -914,6 +914,13 @@
   background: var(--app-metal);
   box-shadow: var(--app-e1-depth);
 }
+.app-metal--press {
+  inline-size: 100%;
+  border: 0;
+  text-align: start;
+  color: inherit;
+  cursor: pointer;
+}
 .app-metal__engrave {
   position: absolute;
   z-index: -1;
