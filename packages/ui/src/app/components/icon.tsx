@@ -64,6 +64,7 @@ const PATHS = {
   flag: 'M5.5 20.5v-16M5.5 5h11l-2 3.8 2 3.7h-11',
   start: 'M5 19.5 19 5.5M10 5.5h9v9',
   desk: 'M5.5 4.5h13a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2v-11a2 2 0 0 1 2-2zM3.5 9h17M9.5 9v10.5',
+  sms: 'M4 5.5h16v11H9l-4 3.5v-3.5H4zM8 11h.01M12 11h.01M16 11h.01',
 } as const;
 
 export type IconName = keyof typeof PATHS;
