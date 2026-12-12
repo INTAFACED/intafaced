@@ -140,8 +140,8 @@ export function pickViews(views, maxViews = MAX_VIEWS) {
 
 export const DRAWINGS = 'design/new-look/app-2026-12-11/system/app';
 export const MAX_DRAWN_VIEWS = 12;
-// External: in a call with over 20 pictures one with a side over 3000 px is refused, and one 1440 px wide is scaled down past
-// 2576 rows (platform.claude.com/docs/en/build-with-claude/vision, 12 Dec 2026).
+// External: in a call with over 20 pictures the review model refuses one with a side over 3000 px, and scales one 1440 px wide down past
+// 2576 rows (its published picture limits, read 12 Dec 2026).
 const MAX_ROWS = 1900;
 const OVERLAP = 60;
 
