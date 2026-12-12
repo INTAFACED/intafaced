@@ -302,7 +302,6 @@ function Sources({
               />
             </SidePanel>
             {!source ? <TaxEffects /> : null}
-            {!source ? <CopiedFees /> : null}
           </Side>
           {shown.length === 0 && !anyReading && refusal ? (
             <RefusedBlock code={refusal.code} />
@@ -367,6 +366,7 @@ function Sources({
               </Key>
             </div>
           ) : null}
+          {!source ? <CopiedFees /> : null}
         </ActivityFrame>
       </div>
     </AppFrame>
